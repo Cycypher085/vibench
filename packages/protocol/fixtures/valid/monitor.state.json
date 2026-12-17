@@ -1,0 +1,58 @@
+{
+  "kind": "monitor.state",
+  "at": "2026-11-15T10:00:30.000Z",
+  "dispatcher": {
+    "pid": 4242,
+    "startedAt": "2026-11-15T08:00:00.000Z",
+    "rssBytes": 98304000
+  },
+  "machine": {
+    "cpuCount": 10,
+    "load1": 2.53,
+    "load5": 2.1,
+    "load15": 1.94,
+    "memTotalBytes": 34359738368,
+    "memUsedBytes": 30601641984,
+    "memPressure": "normal",
+    "diskTotalBytes": 994662584320,
+    "diskFreeBytes": 412316860416
+  },
+  "processes": [
+    {
+      "pid": 51234,
+      "startedAt": "2026-11-15T09:12:04.000Z",
+      "agent": "claude",
+      "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+      "held": true,
+      "leaderAlive": true,
+      "members": 4,
+      "rssBytes": 412000256,
+      "cpuPercent": 12.5,
+      "command": "/Users/me/.local/bin/claude --output-format stream-json --verbose --input-format stream-json --permission-prompt-tool stdio"
+    },
+    {
+      "pid": 52310,
+      "startedAt": "2026-11-15T09:40:11.000Z",
+      "agent": "codex",
+      "sessionId": "ses_01K6A9B3CD8N4Y0U5W6X7Z8A9B",
+      "held": true,
+      "leaderAlive": true,
+      "members": 1,
+      "rssBytes": 61440000,
+      "cpuPercent": 0,
+      "command": "/opt/homebrew/bin/codex app-server"
+    },
+    {
+      "pid": 40001,
+      "startedAt": "2026-11-14T22:05:47.000Z",
+      "agent": "claude",
+      "sessionId": "ses_01K69ZZ7QW2E3R4T5Y6U7I8O9P",
+      "held": false,
+      "leaderAlive": false,
+      "members": 2,
+      "rssBytes": 30547968,
+      "cpuPercent": null,
+      "command": "node /Users/me/Code/app/node_modules/.bin/vite --port 5173"
+    }
+  ]
+}

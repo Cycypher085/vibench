@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Thread C · Router 的生命线</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="thread.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif; color: #1d1d1d">
+<div class="page vb {{dk}}">
+<div class="thread v3">
+
+<div class="turn">
+<div class="l u"><span class="g"><span class="ar from-you"></span></span><div class="c">
+<div class="ubw"><div class="ub"><div class="ub-att"><span><span class="ic ic-img"></span>cli-output-sketch.png</span></div><p>CLI 的输出默认一行一个 Issue 就行，给 agent 用的加个 <code>--json</code>。大概长这样：</p></div></div>
+</div></div>
+<div class="act">
+<div class="l"><span class="g"><span class="nd"></span></span><div class="c"><button class="row tool"><span class="bd"><span class="ln"><span class="t">record_decision D3 · set_reminder</span><span class="end"><span class="tm">14:05</span></span></span></span></button></div></div>
+<div class="l fin"><span class="g"><span class="ar to-you"></span></span><div class="c">
+<div class="reply"><p>记了 <button class="ref">D3</button>，图也存下了，开 <button class="ref">T8</button> 时一起交给它。<button class="ref">T8</button> 照 <button class="wref"><span class="si si-waiting_user"></span>search-api</button> 的接口草案写，草案出来我就开。</p></div>
+</div></div>
+</div>
+</div>
+
+<div class="turn">
+<div class="l u"><span class="g"><span class="ki ic ic-at"></span><span class="gap"></span><span class="ar cross"></span></span><div class="c">
+<div class="ubw"><div class="ub"><p>迁移里 comments 也要建索引，评论里经常有关键信息。</p></div><div class="ub-note">直接发给了 <b>search-index</b></div></div>
+</div></div>
+<div class="l"><span class="g"><span class="ki ic ic-msg"></span><span class="ar in"></span></span><div class="c"><button class="row"><span class="bd"><span class="ln"><span class="who">search-web</span><span class="tid">T6</span><span class="t ex">搜索框和结果页的骨架做好了，用的假数据。有一处要用户定：搜索框放在顶栏，还是放在项目页里？</span><span class="end"><span class="tm">14:31</span></span></span></span></button></div></div>
+<div class="act">
+<div class="l st"><span class="g"></span><div class="c">2 条一起送到</div></div>
+<div class="l"><span class="g"><span class="ar to-you"></span></span><div class="c"><button class="row"><span class="bd"><span class="ln"><span class="t">替 <span class="wn">search-web</span> 问你 <span class="tid">Q3</span> 搜索框放在顶栏，还是放在项目页？</span><span class="end"><span class="now">已取消</span><span class="tm">14:31</span></span></span></span></button></div></div>
+<div class="l"><span class="g"><span class="ki ic ic-send"></span><span class="ar out"></span></span><div class="c"><button class="row"><span class="bd"><span class="ln"><span class="t">给 <span class="wn">search-web</span> 发了话：先做不依赖位置的部分</span><span class="end"><span class="tm">14:32</span></span></span></span></button></div></div>
+<div class="l fin"><span class="g"><span class="ar to-you"></span></span><div class="c">
+<div class="reply"><p><button class="wref"><span class="si si-working"></span>search-web</button> 问搜索框放在哪（<button class="ref">Q3</button>），我让它先做不依赖位置的部分。你直接跟 <button class="wref"><span class="si si-archived"></span>search-index</button> 说了评论也要建索引，它在 <button class="ref">T2</button> 里一起做。</p></div>
+</div></div>
+</div>
+</div>
+
+<div class="turn">
+<div class="l"><span class="g"><span class="ki ic ic-msg"></span><span class="ar in"></span></span><div class="c"><button class="row"><span class="bd"><span class="ln"><span class="who">search-index</span><span class="tid">T2</span><span class="t ex">T2 做完了。新表 issues_fts、comments_fts，迁移 0042 带触发器，14 个用例都过了。没做的：迁移只在测试库上跑过。</span><span class="end"><span class="tm">14:52</span></span></span></span></button></div></div>
+<div class="act">
+<div class="l"><span class="g"><span class="nd"></span></span><div class="c"><button class="row tool"><span class="bd"><span class="ln"><span class="t">set_task_status T2</span><span class="end"><span class="tm">14:52</span></span></span></span></button></div></div>
+<div class="l mk"><span class="g"><span class="ki ic ic-new"></span><span class="ar out"></span></span><div class="c"><button class="row mk"><span class="bd"><span class="ln"><span class="t">开了 <span class="wn">index-backfill</span><span class="role">execute</span></span><span class="end"><span class="now">等额度</span><span class="tm">14:53</span></span></span><span class="sub"><span class="tid">T9</span>迁移：给旧数据补索引</span></span></button></div></div>
+<div class="l mk"><span class="g"><span class="ki ic ic-new"></span><span class="ar out"></span></span><div class="c"><button class="row mk"><span class="bd"><span class="ln"><span class="t">开了 <span class="wn">search-perf</span><span class="role">verify · Codex</span></span><span class="end"><span class="now red">出错</span><span class="tm">14:53</span></span></span><span class="sub"><span class="tid">T12</span>性能：一万条 Issue 的搜索耗时</span></span></button></div></div>
+<div class="l"><span class="g"><span class="nd"></span></span><div class="c"><button class="row tool"><span class="bd"><span class="ln"><span class="t">set_status</span><span class="end"><span class="tm">14:53</span></span></span></span></button></div></div>
+<div class="l fin"><span class="g"><span class="ar to-you"></span></span><div class="c">
+<div class="reply">
+<p><button class="wref"><span class="si si-archived"></span>search-index</button> 交了 <button class="ref">T2</button>：<code>issues_fts</code>、<code>comments_fts</code> 两张索引表（评论也建了，照你说的）和迁移 0042，14 个单测都过了。</p>
+<ul>
+<li><button class="ref">T2</button> 改成 submitted，它的 review 放进 <button class="ref">T4</button>，和 <button class="ref">T3</button> 一起做。</li>
+<li><button class="ref">T2</button> 交了以后 <button class="ref">T9</button>、<button class="ref">T12</button> 就 ready 了：开了 <button class="wref"><span class="si si-waiting_system"></span>index-backfill</button> 给旧数据补索引，开了 <button class="wref"><span class="si si-error"></span>search-perf</button> 测一万条 Issue 的搜索耗时。</li>
+<li><button class="wref"><span class="si si-archived"></span>search-index</button> 说迁移只在测试库上跑过。<button class="ref">T9</button> 补索引时会在真实数据上跑一遍，到时候看耗时。</li>
+</ul>
+</div>
+</div></div>
+</div>
+</div>
+
+<div class="turn">
+<div class="l"><span class="g"><span class="ki ic ic-msg"></span><span class="ar in"></span></span><div class="c"><button class="row"><span class="bd"><span class="ln"><span class="who">search-api</span><span class="tid">T3</span><span class="t ex">T3 写到查询这一步，接口草案在 docs/search-api.md。卡在中文分词，需要用户定：A trigram、B jieba、C trigram 加 LIKE 兜底。我倾向 C。</span><span class="end"><span class="tm">15:01</span></span></span></span></button></div></div>
+<div class="act">
+<div class="l"><span class="g"><span class="ar to-you"></span></span><div class="c"><button class="row"><span class="bd"><span class="ln"><span class="t">替 <span class="wn">search-api</span> 问你 <span class="tid">Q2</span></span><span class="end"><span class="now amber">等你回答</span><span class="tm">15:01</span></span></span></span></button></div></div>
+<div class="l card"><span class="g"></span><div class="c">
+<div class="qcard">
+<div class="q-title">中文分词用哪种做法？</div>
+<div class="q-impact"><button class="ref">T3</button> 的查询等这个才能写；<button class="ref">T4</button> review、<button class="ref">T7</button> 高亮、<button class="ref">T10</button> 联调都排在 <button class="ref">T3</button> 后面。</div>
+<div class="q-opts">
+<button class="opt"><span class="key">A</span><span><span class="o-label">FTS5 自带的 trigram</span><span class="o-desc">不加依赖。两个字的词（比如「搜索」）搜不到，trigram 至少要三个字。</span></span></button>
+<button class="opt"><span class="key">B</span><span><span class="o-label">接 jieba 分词</span><span class="o-desc">搜得最准。Server 多一个原生依赖，安装版要为每个平台各编一份。</span></span></button>
+<button class="opt"><span class="key">C</span><span><span class="o-label">trigram，两个字的词用 LIKE 兜底</span><span class="rec">建议</span><span class="o-desc">不加依赖，短词也搜得到；短词在一万条 Issue 上会慢一些。</span></span></button>
+</div>
+<div class="q-own"><textarea rows="1" placeholder="或者自己写…" aria-label="自己写回答"></textarea></div>
+<div class="q-foot"><span class="q-sugg">C。先不加依赖，测出来短词太慢再换 B。</span><button class="q-view">看 search-api</button></div>
+</div>
+</div></div>
+<div class="l fin"><span class="g"><span class="ar to-you"></span></span><div class="c">
+<div class="reply"><p><button class="wref"><span class="si si-waiting_user"></span>search-api</button> 的 <button class="ref">T3</button> 写到查询这一步，要你定中文分词怎么做（<button class="ref">Q2</button>）。三个做法和影响都在上面的卡片上，我建议 C。<button class="wref"><span class="si si-waiting_user"></span>search-api</button> 在等你，别的 Worker 照常做。</p></div>
+</div></div>
+</div>
+</div>
+
+<div class="l ev"><span class="g"><span class="on"><span class="ic ic-swap"></span></span></span><div class="c">Router 的 context 用到 78%，换了一条 session（第 2 条），从简报接上</div></div>
+
+<div class="turn">
+<div class="l"><span class="g"><span class="ki ic ic-clock"></span><span class="ar in"></span></span><div class="c"><div class="row"><span class="bd"><span class="ln"><span class="who">系统</span><span class="t ex">search-index 空闲 20 分钟，标成 stalled</span><span class="end"><span class="tm">15:12</span></span></span></span></div></div></div>
+<div class="l"><span class="g"><span class="ki ic ic-clock"></span><span class="ar in"></span></span><div class="c"><div class="row"><span class="bd"><span class="ln"><span class="who">系统</span><span class="t ex">search-api 等你回答 Q2 已 10 分钟，标成 stalled</span><span class="end"><span class="tm">15:12</span></span></span></span></div></div></div>
+<div class="act">
+<div class="l st"><span class="g"></span><div class="c">2 条一起送到</div></div>
+<div class="l"><span class="g"><span class="nd"></span></span><div class="c"><button class="row tool"><span class="bd"><span class="ln"><span class="t">read_worker search-index · read_worker search-api</span><span class="end"><span class="tm">15:12</span></span></span></span></button></div></div>
+<div class="l"><span class="g"><span class="ki ic ic-archive"></span><span class="ar out"></span></span><div class="c"><button class="row"><span class="bd"><span class="ln"><span class="t">归档了 <span class="wn">search-index</span></span><span class="end"><span class="tm">15:12</span></span></span></span></button></div></div>
+<div class="l"><span class="g"><span class="nd"></span></span><div class="c"><button class="row tool"><span class="bd"><span class="ln"><span class="t">open_flag F1</span><span class="end"><span class="tm">15:12</span></span></span></span></button></div></div>
+<div class="l mk"><span class="g"><span class="ki ic ic-new"></span><span class="ar out"></span></span><div class="c"><button class="row mk"><span class="bd"><span class="ln"><span class="t">开了 <span class="wn">fts5-check</span><span class="role">不带 role</span></span><span class="end"><span class="now"><span class="dots"><i></i><i></i><i></i></span></span><span class="tm">15:13</span></span></span><span class="sub">查 Atlas、node 的 SQLite 带不带 FTS5 trigram，测短词用 LIKE 兜底的耗时</span></span></button></div></div>
+<div class="l fin"><span class="g"><span class="ar to-you"></span></span><div class="c">
+<div class="reply">
+<p>两个 Worker 停了够久：</p>
+<ul>
+<li><button class="wref"><span class="si si-archived"></span>search-index</button> 交了 <button class="ref">T2</button> 之后一直空着，没有要它做的了，我归档了它。</li>
+<li><button class="wref"><span class="si si-waiting_user"></span>search-api</button> 在等你回答 <button class="ref">Q2</button>，已经 10 分钟。<button class="ref">T3</button> 挡着 <button class="ref">T4</button> review、<button class="ref">T7</button> 高亮和 <button class="ref">T10</button> 联调，我开了 blocking 的 <button class="ref">F1</button>。</li>
+</ul>
+<p>为了让你答 <button class="ref">Q2</button> 时有数，我开了 <button class="wref"><span class="si si-working"></span>fts5-check</button>：查 Atlas 和 node 的 SQLite 带不带 trigram，再测短词用 LIKE 兜底在一万条上要多久，结果补在 <button class="ref">Q2</button> 下面。</p>
+</div>
+</div></div>
+</div>
+</div>
+
+<div class="turn">
+<div class="l"><span class="g"><span class="ki ic ic-msg"></span><span class="ar in"></span></span><div class="c"><button class="row"><span class="bd"><span class="ln"><span class="who">search-web</span><span class="tid">T6</span><span class="t ex">T6 的结果页做完了列表和分页。高亮的样式还没定，先用粗体占位。下一步做空结果和出错的样子。</span><span class="end"><span class="tm">15:36</span></span></span></span></button></div></div>
+<div class="act">
+<div class="l"><span class="g"><span class="ki ic ic-send"></span><span class="ar out"></span></span><div class="c"><button class="row"><span class="bd"><span class="ln"><span class="t">给 <span class="wn">search-web</span> 发了话：接着做空结果和出错的样子；高亮先保持粗体，等 highlight-style 的稿子</span><span class="end"><span class="tm">15:37</span></span></span></span></button></div></div>
+<div class="l mk"><span class="g"><span class="ki ic ic-new"></span><span class="ar out"></span></span><div class="c"><button class="row mk"><span class="bd"><span class="ln"><span class="t">开了 <span class="wn">highlight-style</span><span class="role">design</span></span><span class="end"><span class="now"><span class="dots"><i></i><i></i><i></i></span></span><span class="tm">15:37</span></span></span><span class="sub">出两版搜索结果里关键词高亮的样式，不建 Task</span></span></button></div></div>
+<div class="l wait"><span class="g"></span><div class="c"><div class="row live"><span>处理中</span></div></div></div>
+</div>
+<div class="l qc"><span class="g"></span><div class="c">排着，这一轮做完一起送到</div></div>
+<div class="l u"><span class="g"><span class="ar from-you q"></span></span><div class="c">
+<div class="ubw"><div class="ub"><p>高亮出两版就够了，别做得太花。</p></div></div>
+</div></div>
+<div class="l"><span class="g"><span class="ki ic ic-msg"></span><span class="ar in q"></span></span><div class="c"><button class="row"><span class="bd"><span class="ln"><span class="who">search-cli</span><span class="tid">T8</span><span class="t ex">T8 写完了：vibench search 默认一行一个 Issue，--json 照 D3，9 个用例都过了。</span><span class="end"><span class="tm">15:37</span></span></span></span></button></div></div>
+</div>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":880,"height":2600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { dk: this.props.dark ? 'dark' : '' };
+  }
+}
+</script>
+</body>
+</html>

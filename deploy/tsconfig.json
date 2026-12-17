@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "erasableSyntaxOnly": true,
+    "skipLibCheck": true,
+    "typeRoots": ["../apps/server/node_modules/@types"],
+    "types": ["node"]
+  },
+  "include": ["*.ts", "hosted/*.ts", "release/*.ts", "test/*.ts"],
+  "exclude": ["test/*.bun.ts"]
+}

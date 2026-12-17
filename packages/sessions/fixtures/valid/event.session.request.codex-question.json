@@ -1,0 +1,33 @@
+{
+  "kind": "event",
+  "name": "session.request",
+  "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+  "seq": 2,
+  "ts": "2026-09-28T10:15:30.123Z",
+  "payload": {
+    "requestId": "req_codex",
+    "name": "item/tool/requestUserInput",
+    "toolUseId": "item-2",
+    "input": {
+      "threadId": "thread-codex",
+      "turnId": "turn-1",
+      "itemId": "item-2",
+      "isBlocking": true,
+      "questions": [
+        {
+          "id": "language",
+          "header": "语言",
+          "question": "用什么语言？",
+          "isOther": true,
+          "isSecret": false,
+          "options": [
+            {
+              "label": "TypeScript",
+              "description": "沿用现有语言"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

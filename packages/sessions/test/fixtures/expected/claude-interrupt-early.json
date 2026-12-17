@@ -1,0 +1,39 @@
+[
+  {
+    "seq": 1,
+    "kind": "session_started",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_started",
+      "resumed": false,
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions"
+    },
+    "detail": null
+  },
+  {
+    "seq": null,
+    "kind": "interrupt",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "interrupt"
+    },
+    "detail": null
+  },
+  {
+    "seq": 10,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "outcome": "interrupted",
+      "subtype": "error_during_execution",
+      "durationMs": 818,
+      "numTurns": 2
+    },
+    "detail": null
+  }
+]

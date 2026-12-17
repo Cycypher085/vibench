@@ -1,0 +1,26 @@
+{
+  "name": "@vibench/relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "admin": "node src/cli.ts",
+    "test": "mise exec -- node ../../scripts/test-lock.ts vitest run --",
+    "test:slow": "VIBENCH_RELAY_SLOW=1 mise exec -- node ../../scripts/test-lock.ts vitest run --",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.3",
+    "@types/ws": "^8.18.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.2"
+  },
+  "dependencies": {
+    "@vibench/connection": "workspace:*",
+    "drizzle-orm": "1.0.0-rc.4",
+    "ws": "^8.22.0",
+    "zod": "^4.6.5"
+  },
+  "license": "AGPL-3.0-only"
+}

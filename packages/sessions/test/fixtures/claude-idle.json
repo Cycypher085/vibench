@@ -1,0 +1,429 @@
+{
+ "agent": "claude",
+ "source": "p1-verify sends-and-events.jsonl session 7",
+ "note": "A Router session with an MCP server that is connected: one input while idle, one turn.",
+ "steps": [
+  {
+   "event": {
+    "name": "session.started",
+    "ts": "2026-12-01T03:37:32.423Z",
+    "payload": {
+     "agentSessionId": "a293939e-21c2-40f1-a596-7fc51324799b",
+     "cwd": "/tmp/vibench-fixture/vibench-home/coordinators/crd_mcpreal/router",
+     "mcpServers": [
+      {
+       "name": "coordinator",
+       "status": "connected"
+      }
+     ],
+     "transcriptPath": "/Users/user/.claude/projects/-tmp-vibench-fixture-vibench-home-coordinators-crd-mcpreal-router/a293939e-21c2-40f1-a596-7fc51324799b.jsonl"
+    }
+   }
+  },
+  {
+   "send": "a",
+   "text": "Reply with exactly OK.",
+   "inputId": "1f06b323-4796-4b8a-b06d-ea7afd25af54"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:32.446Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "1f06b323-4796-4b8a-b06d-ea7afd25af54",
+      "state": "queued",
+      "uuid": "b5446074-65c5-452b-a961-f629da0c8f39",
+      "session_id": "a293939e-21c2-40f1-a596-7fc51324799b"
+     }
+    }
+   }
+  },
+  {
+   "receipt": "a"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:32.450Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "1f06b323-4796-4b8a-b06d-ea7afd25af54",
+      "state": "started",
+      "uuid": "5c5e321a-6fd3-47a3-95f7-462dcddaa4f4",
+      "session_id": "a293939e-21c2-40f1-a596-7fc51324799b"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:32.509Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/tmp/vibench-fixture/vibench-home/coordinators/crd_mcpreal/router",
+      "session_id": "a293939e-21c2-40f1-a596-7fc51324799b",
+      "tools": [
+       "mcp__coordinator__status_read",
+       "mcp__coordinator__worker_open"
+      ],
+      "mcp_servers": [
+       {
+        "name": "coordinator",
+        "status": "connected",
+        "source": "dynamic"
+       }
+      ],
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "terminal_slash_commands": [],
+      "apiKeySource": "none",
+      "claude_code_version": "2.1.332",
+      "output_style": "default",
+      "agents": [],
+      "skills": [],
+      "plugins": [],
+      "capabilities": [
+       "interrupt_receipt_v1",
+       "interrupt_cancel_queued_v1",
+       "interrupt_send_now_v1",
+       "interrupt_requeue_taken_v1",
+       "msg_lifecycle_v1",
+       "request_marker_lists_v1",
+       "ask_user_question_unanswered_v1",
+       "lifecycle_wakeup_source_v1",
+       "sdk_mcp_tools_list_changed",
+       "sdk_mcp_manifests",
+       "mcp_read_resource_v1",
+       "mcp_tool_ui_meta_v1",
+       "ui_surface_v1",
+       "mcp_call_result_not_for_model_v1",
+       "mcp_call_soft_error_result_v1",
+       "mcp_call_check_permissions_v1",
+       "voice_call_talk_line_v1",
+       "withdrawn_files_note_v2",
+       "withdrawn_tools_v1",
+       "ui_pane_widget_v1",
+       "reload_plugins_refuse_if_busy_v1",
+       "get_usage_detached_v1",
+       "silent_resend_files_v1"
+      ],
+      "analytics_disabled": false,
+      "product_feedback_disabled": false,
+      "served_by_anthropic": true,
+      "uuid": "e9dc2649-b9fe-454b-a13a-fef13d8b2cb7",
+      "sandbox_enabled": false,
+      "memory_paths": {
+       "auto": "/Users/user/.claude/projects/-tmp-vibench-fixture-vibench-home-coordinators-crd-mcpreal-router/memory/"
+      },
+      "original_cwd": "/tmp/vibench-fixture/vibench-home/coordinators/crd_mcpreal/router",
+      "additional_directories": [],
+      "messaging_socket_path": "/tmp/vibench-fixture/messaging.sock",
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "per_turn_effort_active": false,
+      "ultrathink_available": false,
+      "ultrathink_typed_raises": false,
+      "view_mode": "default",
+      "user_message_uuids": [
+       "1f06b323-4796-4b8a-b06d-ea7afd25af54"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:35.214Z",
+    "payload": {
+     "message": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Reply with exactly OK."
+      },
+      "session_id": "a293939e-21c2-40f1-a596-7fc51324799b",
+      "parent_tool_use_id": null,
+      "uuid": "1f06b323-4796-4b8a-b06d-ea7afd25af54",
+      "timestamp": "2026-12-01T03:37:32.493Z",
+      "isReplay": true
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:35.221Z",
+    "payload": {
+     "message": {
+      "type": "assistant",
+      "message": {
+       "model": "claude-sonnet-5",
+       "id": "msg_011ChaJpEnx1aps1B1PRJc9A",
+       "type": "message",
+       "role": "assistant",
+       "content": [
+        {
+         "type": "text",
+         "text": "OK"
+        }
+       ],
+       "container": null,
+       "stop_reason": null,
+       "stop_sequence": null,
+       "stop_details": null,
+       "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1212,
+        "cache_read_input_tokens": 0,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 1212
+        },
+        "output_tokens": 1,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+       },
+       "input_transformations": [],
+       "diagnostics": null,
+       "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "a293939e-21c2-40f1-a596-7fc51324799b",
+      "uuid": "bc50f191-a680-4ebb-b179-0fbe01a1d44e",
+      "timestamp": "2026-12-01T03:37:35.211Z",
+      "request_id": "req_011ChaJpEdX4EReaYcrFfd38",
+      "user_message_uuid": "1f06b323-4796-4b8a-b06d-ea7afd25af54",
+      "user_message_uuids": [
+       "1f06b323-4796-4b8a-b06d-ea7afd25af54"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:35.243Z",
+    "payload": {
+     "message": {
+      "type": "rate_limit_event",
+      "rate_limit_info": {
+       "status": "allowed",
+       "resetsAt": 1796098200,
+       "rateLimitType": "five_hour",
+       "overageStatus": "rejected",
+       "overageDisabledReason": "out_of_credits",
+       "isUsingOverage": false,
+       "unifiedWindows": {
+        "five_hour": {
+         "utilization": 0.54,
+         "resetsAt": 1796098200,
+         "status": "allowed"
+        },
+        "seven_day": {
+         "utilization": 0.19,
+         "resetsAt": 1796616000,
+         "status": "allowed"
+        }
+       }
+      },
+      "uuid": "c7e1e300-52f0-4834-9788-29cfc87d49fe",
+      "session_id": "a293939e-21c2-40f1-a596-7fc51324799b"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:35.259Z",
+    "payload": {
+     "message": {
+      "duration_api_ms": 3315,
+      "stop_reason": "end_turn",
+      "session_id": "a293939e-21c2-40f1-a596-7fc51324799b",
+      "total_cost_usd": 0.0050174,
+      "usage": {
+       "input_tokens": 2,
+       "cache_creation_input_tokens": 1212,
+       "cache_read_input_tokens": 0,
+       "output_tokens": 4,
+       "output_tokens_details": {
+        "thinking_tokens": 0
+       },
+       "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+       },
+       "service_tier": "standard",
+       "cache_creation": {
+        "ephemeral_1h_input_tokens": 1212,
+        "ephemeral_5m_input_tokens": 0
+       },
+       "inference_geo": "global",
+       "iterations": [
+        {
+         "input_tokens": 2,
+         "output_tokens": 4,
+         "cache_read_input_tokens": 0,
+         "cache_creation_input_tokens": 1212,
+         "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1212
+         },
+         "type": "message"
+        }
+       ],
+       "speed": "standard",
+       "fallback_credit": null
+      },
+      "modelUsage": {
+       "claude-haiku-5-5": {
+        "inputTokens": 1174,
+        "outputTokens": 16,
+        "cacheReadInputTokens": 0,
+        "cacheCreationInputTokens": 0,
+        "webSearchRequests": 0,
+        "costUSD": 0.00012539999999999999,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 0,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 0,
+        "canonicalModel": "claude-haiku-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+       },
+       "claude-sonnet-5": {
+        "inputTokens": 2,
+        "outputTokens": 4,
+        "cacheReadInputTokens": 0,
+        "cacheCreationInputTokens": 1212,
+        "webSearchRequests": 0,
+        "costUSD": 0.004892,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 64000,
+        "thinkingTokens": 0,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 1212,
+        "canonicalModel": "claude-sonnet-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+       }
+      },
+      "permission_denials": [],
+      "terminal_reason": "completed",
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "subagent_stats": {
+       "spawned": 0,
+       "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+       },
+       "started_in_background": 0,
+       "max_depth": 0,
+       "spawned_by_subagents": 0,
+       "completed": 0,
+       "failed": 0,
+       "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+       },
+       "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+       },
+       "by_type": {}
+      },
+      "safety_stops": 0,
+      "is_error": false,
+      "num_turns": 1,
+      "subtype": "success",
+      "api_error_status": null,
+      "result": "OK",
+      "ttft_ms": 2759,
+      "type": "result",
+      "duration_ms": 2804,
+      "uuid": "48270ac4-72c8-4e9f-bf1d-ba1bb4a5744b",
+      "ttft_stream_ms": 2289,
+      "time_to_request_ms": 623,
+      "first_content_frame_ms": 2289,
+      "user_message_uuid": "1f06b323-4796-4b8a-b06d-ea7afd25af54",
+      "user_message_uuids": [
+       "1f06b323-4796-4b8a-b06d-ea7afd25af54"
+      ],
+      "request_sent_wall_ms": 1796096253075,
+      "first_request_input_tokens": 1214,
+      "first_request_cache_read_input_tokens": 0,
+      "queued_turn_count": 0,
+      "result_index": 0,
+      "model_usage_since_last_result": {
+       "claude-haiku-5-5": {
+        "inputTokens": 1174,
+        "outputTokens": 16,
+        "cacheReadInputTokens": 0,
+        "cacheCreationInputTokens": 0,
+        "webSearchRequests": 0,
+        "costUSD": 0.00012539999999999999,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 0,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 0,
+        "canonicalModel": "claude-haiku-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+       },
+       "claude-sonnet-5": {
+        "inputTokens": 2,
+        "outputTokens": 4,
+        "cacheReadInputTokens": 0,
+        "cacheCreationInputTokens": 1212,
+        "webSearchRequests": 0,
+        "costUSD": 0.004892,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 64000,
+        "thinkingTokens": 0,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 1212,
+        "canonicalModel": "claude-sonnet-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+       }
+      },
+      "credential_expires_at": "2026-12-29T00:30:36.470Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:35.267Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "1f06b323-4796-4b8a-b06d-ea7afd25af54",
+      "state": "completed",
+      "uuid": "4faf3d36-89a8-48b0-a651-d2d8bc817365",
+      "session_id": "a293939e-21c2-40f1-a596-7fc51324799b"
+     }
+    }
+   }
+  }
+ ]
+}

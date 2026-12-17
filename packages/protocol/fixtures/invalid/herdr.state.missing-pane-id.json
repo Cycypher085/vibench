@@ -1,0 +1,66 @@
+{
+  "kind": "herdr.state",
+  "status": {
+    "state": "connected",
+    "serverVersion": "0.9.5",
+    "binaryVersion": "0.9.5",
+    "protocol": 1
+  },
+  "workspaces": [
+    {
+      "id": "w1",
+      "number": 1,
+      "label": "Vibench"
+    },
+    {
+      "id": "w2",
+      "number": 2,
+      "label": "Tools"
+    }
+  ],
+  "tabs": [
+    {
+      "id": "t1",
+      "workspaceId": "w1",
+      "label": "Server"
+    },
+    {
+      "id": "t2",
+      "workspaceId": "w1",
+      "label": "Web"
+    },
+    {
+      "id": "t3",
+      "workspaceId": "w2",
+      "label": "Research"
+    }
+  ],
+  "agents": [
+    {
+      "workspaceId": "w1",
+      "tabId": "t1",
+      "agent": "claude",
+      "status": "blocked",
+      "name": "backend",
+      "title": "API",
+      "cwd": "/Users/me/Code/vibench",
+      "stateChangeSeq": 7,
+      "completionSeq": 2
+    },
+    {
+      "paneId": "w1:p2",
+      "workspaceId": "w1",
+      "tabId": "t2",
+      "agent": "codex",
+      "status": "working",
+      "stateChangeSeq": 8
+    },
+    {
+      "paneId": "w2:p3",
+      "workspaceId": "w2",
+      "tabId": "t3",
+      "agent": "future_agent",
+      "status": "future_status"
+    }
+  ]
+}

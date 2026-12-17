@@ -1,0 +1,65 @@
+[
+  {
+    "seq": 1,
+    "kind": "session_started",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_started",
+      "resumed": false,
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions"
+    },
+    "detail": null
+  },
+  {
+    "seq": 7,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "ALPHA"
+    },
+    "detail": null
+  },
+  {
+    "seq": 8,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "outcome": "completed",
+      "subtype": "success",
+      "durationMs": 1684,
+      "numTurns": 1
+    },
+    "detail": null
+  },
+  {
+    "seq": 13,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "BETA"
+    },
+    "detail": null
+  },
+  {
+    "seq": 14,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "outcome": "completed",
+      "subtype": "success",
+      "durationMs": 2010,
+      "numTurns": 1
+    },
+    "detail": null
+  }
+]

@@ -1,0 +1,10 @@
+{
+  "kind": "command",
+  "id": "cmd_fs",
+  "name": "fs.readBytes",
+  "payload": {
+    "path": "/Users/me/Code/demo/tmp/evidence.bin",
+    "offset": 0,
+    "length": 4194305
+  }
+}

@@ -1,0 +1,432 @@
+{
+ "agent": "agy",
+ "source": "agy 1.5.32, lab recording e3-compact.jsonl (2026-12-16), through the driver's filter and turns",
+ "note": "A turn, a compaction (/compact), a turn after it.",
+ "steps": [
+  {
+   "event": {
+    "name": "session.started",
+    "ts": "2026-12-16T03:00:03.451Z",
+    "payload": {
+     "agentSessionId": "e5ea344d-b4fd-45a3-b1b2-461468c8fd53",
+     "cwd": "/tmp/vibench-fixture/repo",
+     "model": "gemini-4-hydrogen"
+    }
+   }
+  },
+  {
+   "send": "a",
+   "text": "Read a.txt and tell me what is in it.",
+   "inputId": "10000000-0000-4000-8000-000000000001"
+  },
+  {
+   "receipt": "a"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:03.451Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnStarted",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:03.457Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "e5ea344d-b4fd-45a3-b1b2-461468c8fd53",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 0,
+        "size": 1048576
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:07.663Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "e5ea344d-b4fd-45a3-b1b2-461468c8fd53",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10107,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 10000,
+           "outputTokens": 107,
+           "cachedReadTokens": 0,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 70,
+           "totalTokens": 10107
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:07.671Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "e5ea344d-b4fd-45a3-b1b2-461468c8fd53",
+       "update": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call_1974401130578152044",
+        "name": "read_file",
+        "status": "in_progress",
+        "kind": "read",
+        "title": "File a.txt",
+        "locations": [
+         {
+          "path": "/tmp/vibench-fixture/repo/a.txt"
+         }
+        ],
+        "rawInput": {
+         "Path": "/tmp/vibench-fixture/repo/a.txt"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:07.677Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "e5ea344d-b4fd-45a3-b1b2-461468c8fd53",
+       "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call_1974401130578152044",
+        "name": "read_file",
+        "status": "completed",
+        "kind": "read",
+        "title": "File a.txt",
+        "locations": [
+         {
+          "path": "/tmp/vibench-fixture/repo/a.txt"
+         }
+        ],
+        "rawInput": {
+         "Path": "/tmp/vibench-fixture/repo/a.txt"
+        },
+        "rawOutput": "Showing lines 1-1 of 1\n1: one",
+        "content": [
+         {
+          "type": "content",
+          "content": {
+           "type": "text",
+           "text": "Showing lines 1-1 of 1\n1: one"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:12.481Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "e5ea344d-b4fd-45a3-b1b2-461468c8fd53",
+       "update": {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+         "type": "text",
+         "text": "[a.txt](file:///tmp/vibench-fixture/repo/a.txt) contains:\n\n```\none\n```"
+        },
+        "messageId": "step-3"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:12.481Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "e5ea344d-b4fd-45a3-b1b2-461468c8fd53",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10197,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 12343,
+           "outputTokens": 164,
+           "cachedReadTokens": 7797,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 92,
+           "totalTokens": 20304
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:12.486Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnEnded",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000001",
+       "inputIds": [
+        "10000000-0000-4000-8000-000000000001"
+       ],
+       "stopReason": "end_turn",
+       "interrupted": false,
+       "usage": {
+        "inputTokens": 12343,
+        "outputTokens": 164,
+        "cachedReadTokens": 7797,
+        "cachedWriteTokens": 0,
+        "thoughtTokens": 92,
+        "totalTokens": 20304
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "compact": true
+  },
+  {
+   "compactReceipt": true
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:12.486Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnStarted",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000002"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:18.856Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "e5ea344d-b4fd-45a3-b1b2-461468c8fd53",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 12630,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 3644,
+           "outputTokens": 895,
+           "cachedReadTokens": 8091,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 71,
+           "totalTokens": 12630
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:18.857Z",
+    "payload": {
+     "message": {
+      "method": "vibench/compacted",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000002"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:18.857Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnEnded",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000002",
+       "inputIds": [],
+       "stopReason": "end_turn",
+       "interrupted": false,
+       "usage": {
+        "inputTokens": 3644,
+        "outputTokens": 895,
+        "cachedReadTokens": 8091,
+        "cachedWriteTokens": 0,
+        "thoughtTokens": 71,
+        "totalTokens": 12630
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "send": "b",
+   "text": "What was in a.txt?",
+   "inputId": "10000000-0000-4000-8000-000000000002"
+  },
+  {
+   "receipt": "b"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:18.857Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnStarted",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000003"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:22.798Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "e5ea344d-b4fd-45a3-b1b2-461468c8fd53",
+       "update": {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+         "type": "text",
+         "text": "[a.txt](file:///tmp/vibench-fixture/repo/a.txt) contains:\n\n```\none\n```"
+        },
+        "messageId": "step-7"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:22.798Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "e5ea344d-b4fd-45a3-b1b2-461468c8fd53",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 11038,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 10938,
+           "outputTokens": 100,
+           "cachedReadTokens": 0,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 65,
+           "totalTokens": 11038
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:22.800Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnEnded",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000003",
+       "inputIds": [
+        "10000000-0000-4000-8000-000000000002"
+       ],
+       "stopReason": "end_turn",
+       "interrupted": false,
+       "usage": {
+        "inputTokens": 10938,
+        "outputTokens": 100,
+        "cachedReadTokens": 0,
+        "cachedWriteTokens": 0,
+        "thoughtTokens": 65,
+        "totalTokens": 11038
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

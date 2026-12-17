@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>素材 · 手机上走一遍</title>
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/page.css">
+<script src="../shared/theme.js"></script>
+<script src="../shared/kit.js"></script>
+<style>
+/* ---------- Hero ---------- */
+.hero { padding-top: 32px; }
+.hero-grid { display: grid; gap: 24px; grid-template-areas: "copy" "steps" "phone"; }
+.hero-copy { grid-area: copy; }
+.hero-steps { grid-area: steps; }
+.hero-phone { grid-area: phone; display: flex; justify-content: center; }
+@media (min-width: 900px) {
+  .hero { padding-top: 40px; }
+  .hero-grid { grid-template-columns: minmax(0, 1fr) 410px; grid-template-areas: "copy phone" "steps phone"; column-gap: 72px; row-gap: 28px; grid-template-rows: auto 1fr; }
+  .hero-steps { align-self: start; }
+  .hero-phone { align-self: start; justify-content: flex-end; }
+}
+.tagline { margin: 20px 0 10px; font-size: 22px; line-height: 1.4; font-weight: 800; letter-spacing: 0.01em; }
+@media (min-width: 900px) { .tagline { font-size: 26px; } }
+.hero-sub { margin: 0 0 20px; max-width: 46ch; font-size: 15px; color: var(--muted-foreground); }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.trust { margin: 16px 0 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted-foreground); }
+.trust span { display: inline-flex; align-items: center; gap: 6px; }
+.trust .ic { color: var(--sig-done-ink); }
+
+.narr { padding: 14px 16px; }
+.narr-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.narr-head b { font-size: 15px; }
+.narr-head .count { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); }
+.narr-text { margin: 0; min-height: 3.4em; font-size: 14px; line-height: 1.7; }
+.narr-note { margin: 8px 0 0; min-height: 20px; font-size: 12px; color: var(--caution-ink); }
+.narr-steps { display: flex; gap: 6px; margin: 12px 0; }
+.narr-steps i { flex: 1; height: 4px; border-radius: 1px; background: var(--rule); }
+.narr-steps i.on { background: var(--plate); }
+.narr-ctl { display: flex; gap: 8px; flex-wrap: wrap; }
+.stepmark { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; border-radius: 2px; background: var(--plate); color: var(--plate-ink); font-size: 11px; font-weight: 700; }
+
+/* ---------- Phone ---------- */
+.phone { width: min(390px, 100%); height: 700px; flex-shrink: 0; }
+@media (min-width: 900px) { .phone { height: 740px; } }
+.phone .statusbar { background: var(--background); }
+.phone .screen { background: var(--background); scroll-behavior: auto; overscroll-behavior: contain; }
+.phone .topbar { flex-shrink: 0; }
+.phone .topbar .spacer { flex: 1; }
+.phone .topbar .home { border: 0; background: transparent; }
+.phone .topbar .home.on { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--foreground), inset 0 3px 0 var(--press-shade); }
+.phone button { cursor: pointer; }
+.pg { padding: 16px; display: flex; flex-direction: column; gap: 20px; }
+.lock { height: 100%; display: flex; flex-direction: column; align-items: center; padding: 56px 16px 16px; background: var(--desk); }
+.lock .lk-date { font-size: 14px; font-weight: 600; color: var(--muted-foreground); }
+.lock .lk-time { font-size: 28px; font-weight: 800; letter-spacing: 0.02em; margin: 2px 0 40px; font-family: var(--font-mono); }
+.notif { width: 100%; text-align: left; padding: 12px; background: var(--card); border: 1px solid var(--panel-edge); border-radius: 4px; display: block; }
+.notif:hover { border-color: var(--input); }
+.notif .nh { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; color: var(--muted-foreground); }
+.notif .nh .wordmark { font-size: 10px; padding: 4px 6px; box-shadow: inset 0 -2px 0 oklch(0 0 0 / 0.35); }
+.notif .nh .t-time { margin-left: auto; }
+.notif .nt { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+.notif .nb { margin-top: 2px; font-size: 13px; color: var(--muted-foreground); padding-left: 22px; }
+.lock .lk-hint { margin-top: 14px; font-size: 12px; color: var(--muted-foreground); }
+.lock .lk-bar { margin-top: auto; width: 120px; height: 4px; border-radius: 2px; background: var(--lamp-off); }
+
+.ihead .it { font-size: 17px; font-weight: 700; line-height: 1.4; }
+.ihead .it .faded { font-weight: 400; }
+.ihead .proj { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 700; }
+.ihead .irow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-top: 10px; font-size: 14px; }
+.ihead .irow b { font-weight: 700; }
+.ihead .irow .sub { font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); }
+.wf-plate { cursor: default; }
+.sep-note { margin-top: 6px; }
+
+.section.pending > .sheet .note { margin: 0 0 8px; }
+.qseg { margin: 10px 0 14px; }
+.qseg > button { height: 36px; }
+.qseg > button.on { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--foreground), inset 0 3px 0 var(--press-shade); }
+.qhead { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: var(--muted-foreground); }
+.qtext { margin: 2px 0 10px; font-size: 15px; font-weight: 700; line-height: 1.5; }
+.opts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.opt { display: flex; align-items: flex-start; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--input); border-radius: 3px; background: var(--secondary); box-shadow: inset 0 -2px 0 color-mix(in oklch, var(--input) 70%, transparent); }
+.opt:hover { background: var(--accent); }
+.opt .check { margin-top: 2px; }
+.opt b { display: block; font-size: 15px; }
+.opt span.d { display: block; font-size: 14px; }
+.opt.on { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--foreground), inset 0 3px 0 var(--press-shade); }
+.own { margin: -2px 0 12px; }
+.sumrow { display: grid; grid-template-columns: 20px 1fr; gap: 4px 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+.sumrow .qh { font-size: 12px; font-weight: 700; color: var(--muted-foreground); }
+.sumrow .ans { grid-column: 2; font-weight: 700; }
+
+.section > .sheet.flush { padding: 0; }
+.srow { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--rule); font-size: 14px; }
+.srow .nm { font-weight: 700; }
+.srow .model { font-family: var(--font-mono); font-size: 11px; color: var(--muted-foreground); }
+.srow .st { margin-left: auto; font-size: 13px; color: var(--muted-foreground); }
+.register.bare { border: 0; border-radius: 0; background: transparent; }
+.reg-row:last-child > .axis::before { bottom: auto; height: 22px; }
+.reg-row .md { font-size: 14px; line-height: 1.65; }
+.reg-row .tool-line b { color: var(--foreground); font-weight: 600; }
+.reg-row .tool-line.out { margin-top: 2px; color: var(--sig-done-ink); }
+.reg-row .user-msg { font-size: 14px; }
+.reg-row .sys { font-size: 13px; font-weight: 700; }
+.reg-row .sys small { font-weight: 400; color: var(--muted-foreground); margin-left: 6px; }
+.reg-row > .time { padding-top: 12px; }
+.reg-row.new > .entry { animation: rowin .25s ease-out; }
+@keyframes rowin { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.pbar { flex-shrink: 0; }
+.pbar .composer { display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
+.pbar .composer .indication { flex-direction: column; align-items: flex-start; gap: 0; min-height: 0; }
+.pbar .composer .who { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+
+/* Home */
+.stats { display: grid; grid-template-columns: 1fr 1fr; }
+.stats > div { padding: 12px 14px; border-bottom: 1px solid var(--rule); }
+.stats > div:nth-child(odd) { border-right: 1px solid var(--rule); }
+.stats > div:nth-child(n+3) { border-bottom: 0; }
+.stats .k { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted-foreground); font-weight: 600; }
+.stats .v { margin-top: 6px; font-size: 17px; font-weight: 700; font-family: var(--font-mono); }
+.stats .v small { font-family: var(--font-sans); font-weight: 400; font-size: 11px; color: var(--muted-foreground); margin-left: 6px; }
+.catbar { display: flex; border: 1px solid var(--input); border-radius: 3px; overflow-x: auto; background: var(--secondary); margin-bottom: 4px; scrollbar-width: none; }
+.catbar::-webkit-scrollbar { display: none; }
+.catbar > button { flex: 1 0 auto; height: 36px; padding: 0 12px; border: 0; border-left: 1px solid var(--input); background: transparent; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.catbar > button:first-child { border-left: 0; }
+.catbar > button:hover { background: var(--accent); }
+.catbar > button .n { font-size: 12px; font-weight: 600; color: var(--muted-foreground); }
+.catbar > button.zero { color: var(--muted-foreground); font-weight: 600; }
+.catbar > button.on { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--foreground), inset 0 3px 0 var(--press-shade); color: var(--foreground); }
+.pi { padding: 14px 0; border-bottom: 1px solid var(--rule); }
+.pi:last-child { border-bottom: 0; padding-bottom: 2px; }
+.pi .pt { font-size: 15px; font-weight: 700; line-height: 1.4; margin-bottom: 6px; }
+.pi .pt .id { font-weight: 400; color: var(--muted-foreground); }
+.pi .pp { margin: 6px 0 10px; font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); }
+.pi .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.pi .fault { margin: 0 0 10px; padding: 8px 10px; }
+.pi .fault pre { margin: 0; padding: 0; background: none; font-size: 11px; }
+.empty { padding: 20px 0 6px; font-size: 14px; color: var(--muted-foreground); }
+.section.pending > .sheet.listing { padding: 12px 14px; }
+
+/* Material only: no hero copy, the narration sits beside the phone. */
+.hero-grid { grid-template-areas: "steps" "phone"; }
+@media (min-width: 900px) {
+  .hero-grid { grid-template-columns: minmax(0, 1fr) 410px; grid-template-areas: "steps phone"; grid-template-rows: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .reg-row.new > .entry { animation: none; } }
+</style>
+</head>
+<body>
+<header class="sitebar"><div class="wrap"><span class="draft">Vibench landing 素材 · 手机上走一遍</span><button class="btn secondary iconbtn" id="themeBtn" type="button" aria-label="切换明暗主题" title="切换明暗主题"></button></div></header>
+<main>
+<section class="hero" id="top">
+  <div class="wrap hero-grid">
+    <div class="hero-steps">
+      <div class="card narr" aria-live="polite">
+        <div class="narr-head"><span class="stepmark" id="stepNo">1</span><b id="stepTitle">收到推送</b><span class="count" id="stepCount">1 / 6</span></div>
+        <p class="narr-text" id="stepText"></p>
+        <div class="narr-steps" id="stepBars"></div>
+        <div class="narr-ctl">
+          <button class="btn primary sm" type="button" id="autoBtn"><i data-ic="play"></i><span>自动播放</span></button>
+          <button class="btn secondary sm" type="button" id="resetBtn"><i data-ic="rotate"></i>重来</button>
+        </div>
+        <p class="narr-note" id="narrNote"></p>
+      </div>
+    </div>
+
+    <div class="hero-phone">
+      <div class="phone" id="phone" aria-label="Vibench 手机界面演示">
+        <div class="statusbar"><span>9:41</span><span aria-hidden="true">5G &nbsp;<svg width="22" height="11" viewBox="0 0 22 11" fill="none" stroke="currentColor" stroke-width="1.5" style="vertical-align:-1px"><rect x=".75" y=".75" width="18" height="9.5" rx="2"/><rect x="2.5" y="2.5" width="12" height="6" fill="currentColor" stroke="none"/><path d="M20.5 3.5v4"/></svg></span></div>
+        <div id="ptop"></div>
+        <div class="screen" id="screen"></div>
+        <div class="pbar" id="pbar"></div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<script>
+(function () {
+'use strict';
+var $ = VB.$, $$ = VB.$$, ic = VB.ic, inflateIcons = VB.inflateIcons;
+var CATS = [
+  ['all', '全部', ''],
+  ['fault', '出了问题', 'sig-cat-fault'],
+  ['decide', '要你决定', 'sig-cat-decide'],
+  ['stopped', '停下来了', 'sig-cat-stopped'],
+  ['wrapup', '可以收尾', 'sig-cat-wrapup']
+];
+var CATCLS = { fault: 'sig-cat-fault', decide: 'sig-cat-decide', stopped: 'sig-cat-stopped', wrapup: 'sig-cat-wrapup' };
+var ITEMS = {
+  22: { id: 22, title: '订单导出 CSV', proj: 'shop-api', cat: 'wrapup', tag: '验证通过了，等你确认', sess: '#2 verification', acts: [['report', '看报告'], ['ok', '确认通过', 1, 'check']] },
+  13: { id: 13, title: '登录接口', proj: 'shop-api', cat: 'decide', tag: 'Agent 有问题要问你', sess: '#1 execution', acts: [['open', '去处理']] },
+  12: { id: 12, title: '看板视图', proj: 'admin-web', cat: 'decide', tag: 'plan 等你审阅', sess: '#1 planning', acts: [['plan', '审阅 V1'], ['run', '执行 Plan', 1, 'play']] },
+  14: { id: 14, title: '更新 README', proj: 'shop-api', cat: 'stopped', tag: '回合结束，Agent 停下来了', sess: '#1 execution', acts: [['reply', '回复'], ['ok', '确认通过', 1, 'check']] },
+  17: { id: 17, title: '升级到 Vite 7', proj: 'admin-web', cat: 'fault', tag: '出错了', sess: '#1 execution', err: 'claude exited with code 1\nAPI Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}', acts: [['retry', '重试', 1], ['resume', '恢复会话']] }
+};
+var ORDER = [22, 13, 12, 14, 17];
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+function pendingHTML(items, filter, host) {
+  var counts = { all: items.length, fault: 0, decide: 0, stopped: 0, wrapup: 0 };
+  items.forEach(function (i) { counts[i.cat]++; });
+  var frame = ['fault', 'decide', 'stopped', 'wrapup'].filter(function (c) { return counts[c]; })[0];
+  var frameCls = filter !== 'all' ? CATCLS[filter] : frame ? CATCLS[frame] : 'sig-neutral';
+  var bar = CATS.map(function (c) {
+    var n = counts[c[0]];
+    return '<button type="button" class="' + (filter === c[0] ? 'on ' : '') + (n ? '' : 'zero') + '" data-act="filter" data-v="' + c[0] + '">' +
+      (c[2] ? '<i class="mark ' + c[2] + '"></i>' : '') + c[1] + ' <span class="n">' + n + '</span></button>';
+  }).join('');
+  var shown = items.filter(function (i) { return filter === 'all' || i.cat === filter; });
+  var list = shown.length ? shown.map(function (i) {
+    return '<div class="pi" data-id="' + i.id + '"><div class="pt"><span class="id">#' + i.id + '</span> ' + esc(i.title) + '</div>' +
+      '<span class="cat-tag ' + CATCLS[i.cat] + '"><i class="mark"></i>' + esc(i.tag) + '</span>' +
+      '<div class="pp">' + i.proj + ' · ' + i.sess + '</div>' +
+      (i.err ? '<div class="fault"><pre>' + esc(i.err) + '</pre></div>' : '') +
+      '<div class="acts">' + i.acts.map(function (a) {
+        return '<button type="button" class="btn sm ' + (a[2] ? 'primary' : 'secondary') + '" data-act="pi" data-k="' + a[0] + '" data-id="' + i.id + '">' + (a[3] ? ic(a[3], 14) : '') + a[1] + '</button>';
+      }).join('') + '</div></div>';
+  }).join('') : '<div class="empty">' + (items.length ? '这一类现在没有事。' : '没有在等你的事。灯都是安静的。') + '</div>';
+  return '<section class="section pending ' + frameCls + '"><div class="tab"><i class="mark ' + (frameCls === 'sig-neutral' ? 'ring' : 'fill') + '"></i>待你处理 <span class="count">' + items.length + ' 个 Issue</span></div>' +
+    '<div class="sheet listing"><div class="catbar" role="group" aria-label="分类">' + bar + '</div>' + list + '</div></section>';
+}
+
+/* ================= Hero phone ================= */
+var STEPS = [
+  ['收到推送', '锁屏上来了一条推送：Agent 有问题要问你。点开它，直达那一件。'],
+  ['回答问题', 'Agent 的提问是一张卡片，带选项和说明，不是终端里的一段话。选一个答案，两题答完提交。'],
+  ['Agent 接着干', '答案原样送回去。灯变蓝并呼吸，轨道通电，Agent 每做一步就多一行。'],
+  ['开发完成，等你看', '回合结束，这件事变绿：开发完成，等你看。测试 42 个全部通过。'],
+  ['确认通过', '点「确认通过」，这件事就进 Done 了。'],
+  ['回到首页', '回到首页，「待你处理」从 5 件变成 4 件。其余的，你可以接着点。']
+];
+var QS = [
+  { h: '登录状态', q: '登录状态保存在哪里？', o: [['Cookie', '服务端会话，HttpOnly cookie。'], ['localStorage', '前端保存 token。'], ['自己输入', '']] },
+  { h: '过期时间', q: '会话多久过期？', o: [['7 天', ''], ['30 天', ''], ['关闭浏览器就过期', '']] }
+];
+var TIMES = ['10:56', '10:57', '10:57', '11:08', '11:08', '11:08', '11:09', '11:09', '11:10', '11:10', '11:10'];
+var SUMMARY = '登录接口写好了：`POST /api/login` 校验用户名和密码，成功后写 HttpOnly cookie，会话 7 天过期。测试 42 个全部通过。';
+
+var S, timers = [], tick = null, noteTimer = null, runId = 0, autoOn = false;
+
+function freshState() {
+  return { view: 'lock', phase: 'ask', hf: 'all', q: { tab: 0, a: [null, null], own: '' }, rows: [], t0: 0, follow: false, maxStep: 1 };
+}
+function baseRows() {
+  return [
+    { k: 'user', text: '给项目加上登录接口：用户名和密码登录。写完跑一遍测试。' },
+    { k: 'prose', text: '开始之前有两件事要先和你确认。' },
+    { k: 'ask', text: '提问', sub: '共 2 题，等你回答' }
+  ];
+}
+function clearTimers() { timers.forEach(clearTimeout); timers = []; if (tick) { clearInterval(tick); tick = null; } }
+function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+
+function step() {
+  if (S.view === 'lock') return 1;
+  if (S.phase === 'ask') return 2;
+  if (S.phase === 'work') return 3;
+  if (S.phase === 'review') return 4;
+  if (S.view === 'home') return 6;
+  return 5;
+}
+function pending() {
+  var out = [];
+  ORDER.forEach(function (id) {
+    if (id === 13) {
+      if (S.phase === 'ask') out.push(ITEMS[13]);
+      else if (S.phase === 'review') out.push({ id: 13, title: '登录接口', proj: 'shop-api', cat: 'wrapup', tag: '开发完成，等你看', sess: '#1 execution', acts: [['open', '去处理', 1]] });
+    } else out.push(ITEMS[id]);
+  });
+  return out;
+}
+
+/* --- views --- */
+function topbar(kind) {
+  if (kind === 'lock') return '';
+  var home = '<button class="home' + (kind === 'home' ? ' on' : '') + '" type="button" data-act="home" aria-label="首页">' + ic('home', 20) + '</button>';
+  var right = '<span class="spacer"></span><span style="display:inline-flex;align-items:center;gap:4px;padding-right:6px"><span class="avatar" style="width:24px;height:24px;font-size:12px">M</span>' + ic('down', 14) + '</span>';
+  if (kind === 'home') return '<div class="topbar">' + home + '<span class="sep"></span><span class="crumb">首页</span>' + right + '</div>';
+  return '<div class="topbar">' + home + '<span class="sep"></span><span class="crumb" style="display:inline-flex;align-items:center;gap:2px">' + ic('left', 16) + 'shop-api</span><span class="spacer"></span><button class="home" type="button" data-act="nop" aria-label="新建 Issue">' + ic('plus', 18) + '</button><span style="display:inline-flex;align-items:center;gap:4px;padding-right:6px"><span class="avatar" style="width:24px;height:24px;font-size:12px">M</span>' + ic('down', 14) + '</span></div>';
+}
+function lockHTML() {
+  return '<div class="lock"><div class="lk-date">11月15日 周日</div><div class="lk-time">9:41</div>' +
+    '<button class="notif" type="button" data-act="push"><div class="nh"><span class="wordmark">VIBENCH</span><span class="t-time">现在</span></div>' +
+    '<div class="nt"><i class="lamp ask"></i>#13 登录接口 · Agent 有问题要问你</div><div class="nb">shop-api · 2 个问题等你回答</div></button>' +
+    '<div class="lk-hint">点一下通知</div><div class="lk-bar"></div></div>';
+}
+function homeHTML() {
+  var list = pending();
+  var work = 1 + (S.phase === 'work' ? 1 : 0);
+  var ends = 2 + (S.phase === 'done' ? 1 : 0);
+  return '<div class="pg"><div class="card stats">' +
+    '<div><div class="k"><i class="lamp sm ask"></i>待你处理</div><div class="v">' + list.length + '</div></div>' +
+    '<div><div class="k"><i class="lamp sm work"></i>Agent 在工作</div><div class="v">' + work + '</div></div>' +
+    '<div><div class="k">今天结束</div><div class="v">' + ends + '<small>1 取消</small></div></div>' +
+    '<div><div class="k"><i data-ic="check" data-s="14"></i>设备在线</div><div class="v">1/2<small>MacBook Pro 离线</small></div></div></div>' +
+    pendingHTML(list, S.hf) + '</div>';
+}
+function wfPlate() {
+  var m = S.phase === 'ask' || S.phase === 'work' ? ['In Progress', 'sig-wf-in-progress', 'fill'] : S.phase === 'review' ? ['In Review', 'sig-wf-in-review', 'fill'] : ['Done', 'sig-wf-done', 'check'];
+  return '<span class="wf-plate ' + m[1] + '"><i class="mark ' + m[2] + '"></i>' + m[0] + ' ' + ic('down', 12) + '</span>';
+}
+function indication() {
+  if (S.phase === 'ask') return '<i class="lamp sm ask"></i><b>提问</b><span class="sub">等了 12 分钟</span>';
+  if (S.phase === 'work') return '<i class="lamp sm work breathe"></i><b>Agent 在工作</b><span class="sub">#1 execution 已进行 <span id="elapsed">0</span> 秒</span>';
+  if (S.phase === 'review') return '<i data-ic="check" data-s="14"></i><b>开发完成，等你看</b>';
+  return '<i data-ic="check" data-s="14"></i><b>已完成</b><span class="sub">确认通过</span>';
+}
+function questionCard() {
+  var q = S.q, body;
+  var seg = '<div class="seg qseg" role="tablist">' + ['1', '2', '提交'].map(function (t, i) { return '<button type="button" role="tab" class="' + (q.tab === i ? 'on' : '') + '" data-act="qtab" data-v="' + i + '">' + t + '</button>'; }).join('') + '</div>';
+  if (q.tab < 2) {
+    var Q = QS[q.tab];
+    body = '<div class="qhead"><span>' + (q.tab + 1) + '/2 &nbsp;' + Q.h + '</span><span>单选</span></div><div class="qtext">' + Q.q + '</div><div class="opts">' +
+      Q.o.map(function (o, i) {
+        var on = q.a[q.tab] === i;
+        return '<button type="button" class="opt' + (on ? ' on' : '') + '" data-act="opt" data-i="' + i + '"><i class="check' + (on ? ' on' : '') + '"></i><span><b>' + o[0] + '</b>' + (o[1] ? '<span class="d">' + o[1] + '</span>' : '') + '</span></button>';
+      }).join('') + '</div>' +
+      (q.tab === 0 && q.a[0] === 2 ? '<div class="own"><input class="field" id="ownInput" type="text" placeholder="自己输入" value="' + esc(q.own) + '"></div>' : '') +
+      '<button type="button" class="btn primary lg block" data-act="next">下一题</button>';
+  } else {
+    var any = q.a[0] !== null || q.a[1] !== null;
+    body = QS.map(function (Q, k) {
+      var a = q.a[k];
+      var t = a === null ? '<span class="faded" style="font-weight:400">还没答</span>' : esc(k === 0 && a === 2 ? (q.own || '自己输入') : Q.o[a][0]);
+      return '<div class="sumrow"><span class="vmark">' + (k + 1) + '</span><span class="qh">' + Q.h + '</span><span class="ans">' + t + '</span></div>';
+    }).join('') + '<p class="t-note" style="margin:10px 0 12px">一页一题，可以只答一部分。</p>' +
+      '<button type="button" class="btn primary lg block" data-act="submit"' + (any ? '' : ' disabled') + '>提交</button>';
+  }
+  return '<section class="section pending sig-cat-decide"><div class="tab"><i class="mark"></i>待你处理 <span class="reason">Agent 有问题要问你</span></div><div class="sheet">' +
+    '<p class="t-note note">等了 12 分钟 · #1 execution</p><p class="t-note note" style="margin-bottom:0">共 2 题，一页一题，可以只答一部分。</p>' + seg + body + '</div></section>';
+}
+function reviewCard() {
+  return '<section class="section pending sig-cat-wrapup"><div class="tab"><i class="mark"></i>待你处理 <span class="reason">开发完成，等你看</span></div><div class="sheet">' +
+    '<p class="t-note note">刚刚 · #1 execution</p><div class="report-box"><div class="md" style="font-size:14px"><p>登录接口写好了：<code>POST /api/login</code> 校验用户名和密码，成功后写 HttpOnly cookie，会话 7 天过期。测试 42 个全部通过。</p></div></div>' +
+    '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button type="button" class="btn primary" data-act="accept">' + ic('check', 15) + '确认通过</button><button type="button" class="btn secondary" data-act="nop">打开会话</button></div></div></section>';
+}
+function regRows() {
+  var rows = S.rows, live = S.phase === 'work';
+  var lastTool = -1;
+  rows.forEach(function (r, i) { if (r.k === 'tool') lastTool = i; });
+  return rows.map(function (r, i) {
+    var node, body;
+    if (r.k === 'user') { node = '<i class="node node-user"></i>'; body = '<div class="user-msg">' + esc(r.text).replace(/\n/g, '<br>') + '</div>'; }
+    else if (r.k === 'prose') { node = '<i class="node node-prose" style="margin-top:20px"></i>'; body = '<div class="md"><p>' + esc(r.text).replace(/`([^`]+)`/g, '<code>$1</code>') + '</p></div>'; }
+    else if (r.k === 'ask') { node = '<i class="node lamp sm ask"></i>'; body = '<div class="sys">' + r.text + '<small>' + r.sub + '</small></div>'; }
+    else if (r.k === 'end') { node = '<i class="node lamp sm done"></i>'; body = '<div class="sys">回合结束<small>开发完成</small></div>'; }
+    else {
+      var running = live && i === lastTool && !r.out;
+      node = '<i class="node lamp sm ' + (running ? 'work breathe' : 'off') + '"></i>';
+      body = '<div class="tool-line"><b>' + r.name + '</b> ' + esc(r.arg) + '</div>' + (r.out ? '<div class="tool-line out">' + esc(r.out) + '</div>' : '');
+    }
+    return '<div class="reg-row' + (r.fresh ? ' new' : '') + '"><div class="axis' + (live ? ' live' : '') + '">' + node + '</div><div class="entry">' + body + '</div><div class="time">' + (TIMES[i] || '11:10') + '</div></div>';
+  }).join('');
+}
+function sessionBlock() {
+  var st = S.phase === 'ask' ? '等你回复' : S.phase === 'work' ? '工作中' : '已结束';
+  var lamp = S.phase === 'ask' ? 'ask' : S.phase === 'work' ? 'work breathe' : 'done';
+  return '<section class="section"><div class="tab">' + ic('msg', 15) + '会话 <span class="count">1 条</span></div><div class="sheet flush">' +
+    '<div class="srow"><i class="lamp sm ' + lamp + '"></i><span class="nm">#1 execution</span><span class="model">opus-5-5</span><span class="st">' + st + '</span><span class="plate faint sm">当前</span></div>' +
+    '<div class="register bare">' + regRows() + '</div></div></section>';
+}
+function issueHTML() {
+  var card = S.phase === 'ask' ? questionCard() : S.phase === 'review' ? reviewCard() : '';
+  return '<div class="pg"><div class="ihead"><div class="it"><span class="faded">#13</span> 登录接口</div><span class="proj">shop-api</span>' +
+    '<div class="irow">' + wfPlate() + indication() + '</div><div class="t-note sep-note">·今天 10:56 创建</div></div>' + card + sessionBlock() + '</div>';
+}
+function barHTML() {
+  if (S.view !== 'issue') return '';
+  var m = S.phase === 'ask' ? ['ask', '等你回复'] : S.phase === 'work' ? ['work breathe', 'Agent 在工作'] : S.phase === 'review' ? ['done', '开发完成，等你看'] : ['done', '已完成'];
+  return '<div class="composer"><div class="who"><i class="lamp lg ' + m[0] + '"></i><div class="indication">' + m[1] + '<span class="sub">#1 execution</span></div></div>' +
+    '<button type="button" class="btn secondary" data-act="nop">' + ic('msg', 15) + '打开会话</button></div>';
+}
+
+function render(opts) {
+  opts = opts || {};
+  var sc = $('#screen'), top = sc.scrollTop;
+  $('#ptop').innerHTML = topbar(S.view);
+  sc.innerHTML = S.view === 'lock' ? lockHTML() : S.view === 'home' ? homeHTML() : issueHTML();
+  $('#pbar').innerHTML = barHTML();
+  sc.scrollTop = opts.top ? 0 : S.follow ? sc.scrollHeight : top;
+  S.rows.forEach(function (r) { r.fresh = false; });
+  paintNarr();
+}
+function paintNarr() {
+  var n = step();
+  if (n > S.maxStep) S.maxStep = n;
+  var st = STEPS[n - 1];
+  $('#stepNo').textContent = n;
+  $('#stepTitle').textContent = st[0];
+  $('#stepCount').textContent = n + ' / 6';
+  var txt = st[1];
+  if (S.view === 'home' && S.phase !== 'done') txt = '这是首页的「待你处理」。点 #13 的「去处理」就回到那一件。';
+  $('#stepText').textContent = txt;
+  $('#stepBars').innerHTML = STEPS.map(function (_, i) { return '<i class="' + (i < n ? 'on' : '') + '"></i>'; }).join('');
+}
+function flash(msg) {
+  var el = $('#narrNote'); el.textContent = msg;
+  clearTimeout(noteTimer); noteTimer = setTimeout(function () { el.textContent = ''; }, 3200);
+}
+
+/* --- actions --- */
+function pick(q, i) { S.q.a[q] = i; S.q.tab = q; render(); if (q === 0 && i === 2) { var f = $('#ownInput'); if (f) f.focus(); } }
+function setTab(t) { S.q.tab = t; render(); }
+function submit() {
+  S.phase = 'work'; S.follow = true; S.t0 = Date.now();
+  var a0 = S.q.a[0] === null ? '（没答）' : S.q.a[0] === 2 ? (S.q.own || '自己输入') : QS[0].o[S.q.a[0]][0];
+  var a1 = S.q.a[1] === null ? '（没答）' : QS[1].o[S.q.a[1]][0];
+  S.rows = baseRows();
+  S.rows.push({ k: 'user', text: '登录状态：' + a0 + '\n过期时间：' + a1, fresh: true });
+  render();
+  var seq = [
+    [900, { k: 'tool', name: 'Read', arg: 'src/routes/auth.ts' }],
+    [1900, { k: 'tool', name: 'Edit', arg: 'src/routes/auth.ts' }],
+    [2900, { k: 'tool', name: 'Edit', arg: 'src/middleware/session.ts' }],
+    [3900, { k: 'tool', name: 'Bash', arg: 'pnpm test' }],
+    [5300, 'out'],
+    [6200, { k: 'prose', text: SUMMARY }],
+    [7000, { k: 'end' }]
+  ];
+  seq.forEach(function (s) {
+    later(function () {
+      if (s[1] === 'out') { var last = S.rows[S.rows.length - 1]; last.out = '42 passed'; }
+      else { s[1].fresh = true; S.rows.push(s[1]); }
+      if (s[1].k === 'end') { S.phase = 'review'; S.follow = false; }
+      render({});
+      if (S.phase === 'review') $('#screen').scrollTop = 0;
+    }, s[0]);
+  });
+  tick = setInterval(function () {
+    var e = $('#elapsed'); if (e) e.textContent = Math.max(1, Math.round((Date.now() - S.t0) / 1000));
+    if (S.phase !== 'work') { clearInterval(tick); tick = null; }
+  }, 500);
+}
+function accept() {
+  S.phase = 'done'; S.follow = false; render({ top: true });
+  later(function () { S.view = 'home'; S.hf = 'all'; render({ top: true }); }, 1700);
+}
+function reset() {
+  clearTimers(); stopAuto(); S = freshState(); S.rows = baseRows();
+  render({ top: true }); $('#narrNote').textContent = '';
+}
+
+$('#phone').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-act]'); if (!b) return;
+  var act = b.dataset.act;
+  if (act === 'push') { S.view = 'issue'; render({ top: true }); }
+  else if (act === 'qtab') setTab(+b.dataset.v);
+  else if (act === 'opt') pick(S.q.tab, +b.dataset.i);
+  else if (act === 'next') setTab(Math.min(2, S.q.tab + 1));
+  else if (act === 'submit') submit();
+  else if (act === 'accept') accept();
+  else if (act === 'home') { if (S.view !== 'lock') { S.view = 'home'; render({ top: true }); } }
+  else if (act === 'filter') { S.hf = b.dataset.v; render(); }
+  else if (act === 'pi') {
+    if (b.dataset.id === '13') { S.view = 'issue'; render({ top: true }); }
+    else flash('这个演示只走 #13。');
+  } else if (act === 'nop') flash('演示里先点主按钮。');
+});
+$('#phone').addEventListener('input', function (e) { if (e.target.id === 'ownInput') S.q.own = e.target.value; });
+$('#phone').addEventListener('pointerdown', function () { if (autoOn) stopAuto(); });
+
+/* --- auto play --- */
+function setAutoBtn() {
+  $('#autoBtn').innerHTML = ic(autoOn ? 'pause' : 'play') + '<span>' + (autoOn ? '暂停' : '自动播放') + '</span>';
+}
+function stopAuto() { autoOn = false; runId++; setAutoBtn(); }
+function wait(ms, id) { return new Promise(function (res, rej) { setTimeout(function () { id === runId ? res() : rej(); }, ms); }); }
+function autoPlay() {
+  if (S.phase === 'done' && S.view === 'home') reset();
+  var id = ++runId; autoOn = true; setAutoBtn();
+  (async function () {
+    try {
+      if (S.view === 'lock') { await wait(1600, id); S.view = 'issue'; render({ top: true }); }
+      if (S.phase === 'ask') {
+        await wait(1200, id); if (S.q.a[0] === null) pick(0, 0);
+        await wait(1000, id); setTab(1);
+        await wait(1000, id); if (S.q.a[1] === null) pick(1, 0);
+        await wait(1000, id); setTab(2);
+        await wait(1200, id); submit();
+      }
+      while (S.phase === 'work') await wait(250, id);
+      if (S.phase === 'review') { await wait(2200, id); accept(); }
+      while (!(S.phase === 'done' && S.view === 'home')) await wait(250, id);
+      await wait(600, id);
+      autoOn = false; setAutoBtn(); flash('演示完了。点「重来」再看一遍。');
+    } catch (err) { /* stopped */ }
+  })();
+}
+$('#autoBtn').addEventListener('click', function () { if (autoOn) stopAuto(); else autoPlay(); });
+$('#resetBtn').addEventListener('click', reset);
+
+S = freshState(); S.rows = baseRows();
+inflateIcons(document); setAutoBtn(); render({ top: true });
+})();
+</script>
+</body>
+</html>

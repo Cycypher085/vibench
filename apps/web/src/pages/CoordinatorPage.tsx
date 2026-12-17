@@ -1,0 +1,693 @@
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useIsMutating, useMutation, useMutationState } from '@tanstack/react-query';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useCoordinator, useCoordinatorList, useWatchedSession } from '@/app/coordinator-queries.ts';
+import { paths } from '@/app/paths.ts';
+import {
+  useClaudeApiCredentials,
+  useDevices,
+  useProjects,
+  useStreamState,
+  useTimeline,
+} from '@/app/queries.ts';
+import { afterCancelled, answerDrafts, api, coordinatorDrafts, sync } from '@/app/runtime.ts';
+import { CallDetail } from '@/features/coordinator/CallDetail.tsx';
+import { CoordinatorFileViewer } from '@/features/coordinator/CoordinatorFileViewer.tsx';
+import { CoordinatorWorkPage, type CoordinatorWork } from '@/features/coordinator/CoordinatorWorkPage.tsx';
+import { CoordinatorFrame, usePhone } from '@/features/coordinator/CoordinatorFrame.tsx';
+import { CoordinatorListPanel } from '@/features/coordinator/CoordinatorListPanel.tsx';
+import { StartDialog } from '@/features/coordinator/StartDialog.tsx';
+import { FirstRunStrip } from '@/features/setup-guide/FirstRunStrip.tsx';
+import type { ListToggle } from '@/features/coordinator/WorkHead.tsx';
+import { useMobileWork } from '@/features/coordinator/use-mobile-work.ts';
+import type { ThreadReading } from '@/features/coordinator/ThreadColumn.tsx';
+import type { WorkerSessionView, WorkerTalk } from '@/features/coordinator/WorkersColumn.tsx';
+import { useDraftStore } from '@/features/coordinator/use-draft-store.ts';
+import type { NarrowList } from '@/features/deck/sections.ts';
+import { attachmentDraft } from '@/features/attachments/use-attachment-draft.ts';
+import { MESSAGE_PLACE } from '@/lib/attachments.ts';
+import { useNow } from '@/features/workbench/use-now.ts';
+import {
+  cancelFailure,
+  type CoordinatorCommand,
+  commandFailure,
+  errorWords,
+  takeoverConflict,
+} from '@/lib/coordinator-error.ts';
+import { deckOrigin, focusState, otherAttention, workSearch } from '@/lib/deck-work.ts';
+import type { HomeTarget } from '@/lib/coordinator-home.ts';
+import {
+  focusToken,
+  keepListOpen,
+  leftTarget,
+  listLink,
+  readListOpen,
+  withoutLeftTarget,
+} from '@/lib/coordinator-list.ts';
+import { coordinatorQuota } from '@/lib/coordinator-quota.ts';
+import { updateOffer } from '@/lib/coordinator-talk.ts';
+import { heldAttachments, workerDraftKey } from '@/lib/coordinator-draft.ts';
+import { groupWaits, questionGroups } from '@/lib/coordinator-question.ts';
+import type { CoordinatorOverview, CoordinatorThreadCache } from '@/lib/coordinator-sync.ts';
+import { emptyThreadCache, hasNewer, threadBlocks, threadEntries } from '@/lib/coordinator-thread-cache.ts';
+import { sentDirectTo } from '@/lib/coordinator-thread.ts';
+import { workerViews } from '@/lib/coordinator-view.ts';
+import { workerThought } from '@/lib/coordinator-work.ts';
+import type { ReadTimelinePage } from '@/lib/sync.ts';
+
+/** A Coordinator's work page (`/coordinators/:coordinatorId`). */
+export function CoordinatorPage() {
+  const { coordinatorId: id = '' } = useParams();
+  const phone = usePhone();
+  const navigate = useNavigate();
+  const { state, key } = useLocation();
+  const [search, setSearch] = useSearchParams();
+  const read = useCoordinator(id);
+  const rows = useCoordinatorList(!phone, false).data?.coordinators ?? [];
+  // While another Coordinator is being read, its row says what the list needs of it.
+  const summary = read.overview.data?.detail.summary ?? rows.find((row) => row.id === id);
+  const projectId = summary?.projectId;
+
+  const [wanted, setWanted] = useState(() => readListOpen(window));
+  useEffect(() => keepListOpen(window, wanted), [wanted]);
+  const open = wanted && !phone;
+  // What the address newly points at in the left column is shown there: the list makes way, this once.
+  const pointed = leftTarget(search);
+  const place = `${id} ${pointed}`;
+  const [lastPlace, setLastPlace] = useState<string>();
+  if (place !== lastPlace) {
+    setLastPlace(place);
+    if (pointed && open) setWanted(false);
+  }
+  // The same thing pressed again has a new token; going on without one (an Issue's dialog) is not asking.
+  const token = focusToken(state);
+  const [asked, setAsked] = useState(token);
+  if (token !== undefined && token !== asked) setAsked(token);
+
+  const toggle = () => {
+    setWanted(!open);
+    // The user is done with the Flag or Task come for: named in the address, a reload would go to it again.
+    if (!open && pointed) setSearch(withoutLeftTarget(search), { state, replace: true, preventScrollReset: true });
+  };
+  const list: ListToggle | undefined = phone ? undefined : { open, waiting: otherAttention(rows, id), toggle };
+
+  const shell = useRef<HTMLDivElement>(null);
+  const lastOpen = useRef(open);
+  // Both layers have the switch: the focus goes to the one in sight, unless it is at work elsewhere.
+  useLayoutEffect(() => {
+    if (lastOpen.current === open) return;
+    lastOpen.current = open;
+    const held = document.activeElement;
+    if (held && held !== document.body && !held.closest('[inert]')) return;
+    shell.current
+      ?.querySelector<HTMLElement>(`${open ? '.clist' : '.left'} .list-toggle`)
+      ?.focus({ preventScroll: true });
+  }, [open]);
+
+  const link: NarrowList['link'] = (to, target) => listLink(to, target, { id, search, state, key, projectId });
+  const create = useRef<HTMLButtonElement>(null);
+  // The Coordinator the dialog was opened from: going to another closes it.
+  const [startingFrom, setStartingFrom] = useState<string | null>(null);
+  return (
+    <CoordinatorFrame>
+      <div ref={shell} className="relative h-full">
+        {/* Another Coordinator is another page: nothing of this one's state carries over. */}
+        <Work key={id} id={id} read={read} focusToken={asked} list={list} />
+        {open && (
+          <CoordinatorListPanel
+            head={{
+              title: summary && summary.title,
+              onHome: () => void navigate(paths.deck(deckOrigin(state, projectId ?? null))),
+              list,
+            }}
+            narrow={{ current: id, link }}
+            create={create}
+            onCreate={() => setStartingFrom(id)}
+          />
+        )}
+      </div>
+      {startingFrom === id && (
+        <StartDialog
+          projectId={projectId}
+          opener={create}
+          onClose={() => setStartingFrom(null)}
+          onStarted={(started) => {
+            setStartingFrom(null);
+            const { to, state } = link(started);
+            void navigate(to, { state });
+          }}
+        />
+      )}
+    </CoordinatorFrame>
+  );
+}
+
+interface WorkProps {
+  id: string;
+  /** Read above, so that the list beside knows the project while the page changes. */
+  read: ReturnType<typeof useCoordinator>;
+  focusToken: string | undefined;
+  list: ListToggle | undefined;
+}
+
+function Work({ id, read: { overview, thread }, focusToken, list }: WorkProps) {
+  const phone = usePhone();
+  const { state } = useLocation();
+  const denied = overview.data?.denied;
+  // What the cache held as the page opened; anything read since is new.
+  const [readBefore] = useState(overview.data?.reads);
+  if (overview.data && !denied)
+    return (
+      <Opened
+        key={id}
+        id={id}
+        overview={overview.data}
+        refreshed={overview.data.reads !== readBefore}
+        cache={thread ?? emptyThreadCache()}
+        readError={overview.error}
+        onReadAgain={() => void overview.refetch()}
+        focusToken={focusToken}
+        list={list}
+      />
+    );
+  return (
+    // Beside the list, which is wider than its column by the line.
+    <main className={`grid h-full place-items-center px-8 text-center ${list?.open ? 'ml-[281px]' : ''}`}>
+      {denied || overview.error ? (
+        <div className="max-w-md">
+          <p className="font-bold">读不到这个 Coordinator</p>
+          <p className="mt-1 text-sm text-destructive" role="alert">
+            {errorWords(denied ?? overview.error)}
+          </p>
+          <p className="mt-3 flex justify-center gap-4 text-sm">
+            <button type="button" className="underline underline-offset-4" onClick={() => void overview.refetch()}>
+              再读一次
+            </button>
+            <Link
+              className="underline underline-offset-4"
+              to={phone ? paths.coordinators() : paths.deck(deckOrigin(state, null))}
+            >
+              {phone ? '回到所有 Coordinator' : '回到首页'}
+            </Link>
+          </p>
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground" role="status">
+          正在读 Coordinator
+        </p>
+      )}
+    </main>
+  );
+}
+
+function Opened({
+  id,
+  overview,
+  refreshed,
+  cache,
+  readError,
+  onReadAgain,
+  focusToken,
+  list,
+}: Pick<WorkProps, 'id' | 'focusToken' | 'list'> & {
+  overview: CoordinatorOverview;
+  refreshed: boolean;
+  cache: CoordinatorThreadCache;
+  readError: Error | null;
+  onReadAgain: () => void;
+}) {
+  const navigate = useNavigate();
+  const now = useNow();
+  const [search, setSearch] = useSearchParams();
+  const { state } = useLocation();
+  const replaceSearch = (change: Parameters<typeof workSearch>[2]) => setSearch(...workSearch(search, state, change));
+  const { detail } = overview;
+  const { summary, meta } = detail;
+  const projects = useProjects();
+  const phone = usePhone();
+  const blocks = threadBlocks(cache);
+  const { mobile, issueNavigation } = useMobileWork(
+    phone,
+    detail,
+    new Map(projects.data?.map((p) => [p.id, p.name])),
+    new Date(now),
+    blocks,
+  );
+  const routerKey = ['coordinator-router', id];
+  const routerPending = useIsMutating({ mutationKey: routerKey }) > 0;
+  const retry = useMutation({ mutationKey: routerKey, mutationFn: () => sync.coordinators.retry(id) });
+  const switchRouter = useMutation({ mutationKey: routerKey, mutationFn: () => sync.coordinators.switchRouter(id) });
+  const device = useDevices().data?.find((each) => each.id === meta.deviceId);
+  const credentials = useClaudeApiCredentials().data;
+  const connected = useStreamState() === 'open';
+  const [commandError, setCommandError] = useState<string | null>(null);
+  // Whom the last words from the Router's input went straight to: said under it until the user types or sends.
+  const [sentTo, setSentTo] = useState<string | null>(null);
+
+  const workers = workerViews(detail.workers, detail.workerStates);
+  const openName = search.get('worker');
+  const opened = workers.find((worker) => worker.name === openName);
+  const requestedSession = search.get('workerSession');
+  const pickedSession =
+    requestedSession === null ? undefined : opened?.sessions.find((held) => held.n === Number(requestedSession));
+  const workerKey = ['coordinator-worker', id];
+  // Switching panels does not change the command's recipient.
+  const workerBusy = useMutationState({
+    filters: { mutationKey: workerKey, status: 'pending' },
+    select: (mutation) => {
+      const value = mutation.state.variables as string | { name: string };
+      return typeof value === 'string' ? value : value.name;
+    },
+  }).includes(openName ?? '');
+  const interrupt = useMutation({
+    mutationKey: workerKey,
+    mutationFn: (name: string) => sync.coordinators.interruptWorker(id, name),
+  });
+  const cancelKey = ['coordinator-cancel', id];
+  const cancelMessage = useMutation({
+    mutationKey: cancelKey,
+    mutationFn: (seq: number) => sync.coordinators.cancelMessage(id, seq),
+  });
+  const cancelling = useMutationState({
+    filters: { mutationKey: cancelKey, status: 'pending' },
+    select: (mutation) => mutation.state.variables as number,
+  });
+  // Said in the Worker's session it was pressed in, until something is cancelled or said there again.
+  const [cancelRefused, setCancelRefused] = useState<{ name: string | null; text: string } | null>(null);
+  const [offers, setOffers] = useState(new Map<string, boolean>());
+  const recordOffer = (name: string, event: 'first' | 'sent' | 'dismiss') => {
+    setOffers((current) => new Map(current).set(name, updateOffer(current.get(name), event)));
+  };
+  const dismiss = (name: string) => recordOffer(name, 'dismiss');
+  useEffect(() => {
+    for (const worker of workers) {
+      if (worker.takeover && offers.get(worker.name)) dismiss(worker.name);
+    }
+  }, [offers, workers]);
+  const ownership = useMutation({
+    mutationKey: workerKey,
+    mutationFn: async ({ name, summary }: { name: string; summary?: boolean }) => {
+      const taking = summary === undefined;
+      const action = taking ? sync.coordinators.takeOver(id, name) : sync.coordinators.handBack(id, name, summary);
+      return action.catch(async (error: unknown) => {
+        const conflict = takeoverConflict(error);
+        if (!conflict) throw error;
+        await sync.coordinators.refresh(id);
+        if (conflict !== (taking ? 'worker_taken_over' : 'nothing_to_hand_back')) throw error;
+        return undefined;
+      });
+    },
+    onSuccess: (_, { name }) => dismiss(name),
+  });
+  const missingSession = phone && requestedSession !== null && !pickedSession;
+  const shownSession = missingSession
+    ? undefined
+    : (pickedSession ?? opened?.currentSession ?? opened?.sessions.at(-1));
+  const session = useWorkerSession(id, opened?.name, shownSession);
+
+  const drafts = useDraftStore(coordinatorDrafts);
+  useSyncExternalStore(answerDrafts.subscribe, answerDrafts.version);
+  // A group with nothing open is closed for good: its draft says nothing any more.
+  useEffect(() => {
+    for (const group of questionGroups(detail.questions))
+      if (!groupWaits(group)) answerDrafts.clear(id, group.askedEntry);
+  }, [id, detail.questions]);
+  const attempt = (run: () => Promise<unknown>, failed: (error: unknown) => string) => {
+    setCommandError(null);
+    return run().catch((error: unknown) => setCommandError(failed(error)));
+  };
+  const read = (what: string, run: () => Promise<unknown>) => attempt(run, (error) => `${what}：${errorWords(error)}`);
+  const command = (name: CoordinatorCommand, run: () => Promise<unknown>) => {
+    answerDrafts.dismiss(id);
+    return attempt(run, (error) => commandFailure(name, error));
+  };
+  const deck = paths.deck(deckOrigin(state, meta.projectId));
+  const [endSucceeded, setEndSucceeded] = useState(false);
+  const end = () =>
+    command('end', async () => {
+      await sync.coordinators.end(id);
+      setEndSucceeded(true);
+    });
+  // The phone closes the title menu with history.back(). Wait for that pop before counting layers.
+  const afterEnd = useEffectEvent(() => {
+    if (mobile) mobile.home();
+    else void navigate(deck, { replace: true });
+  });
+  const leaving = endSucceeded && mobile?.layer !== 'menu';
+  useEffect(() => {
+    if (leaving) afterEnd();
+  }, [leaving]);
+
+  const entries = threadEntries(cache);
+  const flag = Number(search.get('flag'));
+  const goneTask = Number(search.get('task'));
+  const asked = Number(search.get('question'));
+  const focus: HomeTarget | null =
+    asked > 0
+      ? { kind: 'question', n: asked }
+      : flag > 0
+        ? { kind: 'flag', n: flag }
+        : search.get('focus') === 'router'
+          ? { kind: 'router' }
+          : null;
+  // A cached overview may predate the very question that brought the reader here.
+  const came = !phone && refreshed && focus ? focusState(focus, detail) : null;
+  // Waiting when the user came and handled while they were here, by them or elsewhere: they saw it, so the
+  // address only lets go of it. Coming for something again asks anew.
+  const arrival = focus && `${focus.kind} ${focus.kind === 'router' ? '' : focus.n} ${focusToken}`;
+  const [arrived, setArrived] = useState({ arrival, waited: false });
+  if (arrived.arrival !== arrival) setArrived({ arrival, waited: false });
+  else if (came?.waits && !arrived.waited) setArrived({ arrival, waited: true });
+  const letGo = useEffectEvent(() => replaceSearch({}));
+  // After End the page is on its way to the home page: going to this address would call that off.
+  const over = arrived.waited && !!came?.handled && !endSucceeded;
+  useEffect(() => {
+    if (over) letGo();
+  }, [over]);
+  const currentBlock = detail.router.currentBlock;
+
+  // The Router's block may lie before what the pages read hold: read it by its number.
+  const blockMissing =
+    currentBlock !== null &&
+    cache.segments.length > 0 &&
+    !entries.some(({ placement }) => placement.inBatch === currentBlock || placement.byBatch === currentBlock);
+  useEffect(() => {
+    if (!blockMissing || currentBlock === null) return;
+    sync.coordinators
+      .loadBlock(id, currentBlock)
+      .catch((error: unknown) => console.warn('could not read the current block', error));
+  }, [id, currentBlock, blockMissing]);
+
+  const unread = detail.lastSeq !== null && cache.segments.length === 0 && entries.length === 0;
+  const first = cache.segments[0];
+  const reading: ThreadReading = {
+    pending: unread && !readError,
+    error: unread && readError ? errorWords(readError) : null,
+    onRetry: onReadAgain,
+    hasOlder: first !== undefined && first.from > 1,
+    onOlder: () => read('读不到更早的', () => sync.coordinators.loadOlder(id)),
+    gaps: cache.segments.slice(0, -1).map((segment) => segment.to),
+    onGap: (after) => read('读不到这一段', () => sync.coordinators.loadGap(id, after)),
+    hasNewer: cache.segments.length > 0 && hasNewer(cache),
+    onNewer: () => read('读不到新内容', () => sync.coordinators.loadLatest(id)),
+    onFull: (seq) => read('读不到全文', () => sync.coordinators.loadEntry(id, seq)),
+    onAt: (seq) => read('读不到那条记录', () => sync.coordinators.loadAt(id, seq)),
+    focusBlock: !came?.handled && focus?.kind === 'router' ? currentBlock : null,
+    focusToken,
+    handled: came?.handled && !arrived.waited ? { words: came.handled, onClose: () => replaceSearch({}) } : undefined,
+    onView: (seq) => sync.coordinators.viewport(id, seq),
+  };
+
+  const work: CoordinatorWork = {
+    title: summary.title,
+    titleSetBy: meta.titleSetBy,
+    life: { state: summary.state, endedAt: summary.endedAt },
+    where: {
+      project: projects.data?.find((project) => project.id === meta.projectId)?.name ?? meta.projectId,
+      device: device?.name ?? meta.deviceId,
+      cwd: meta.cwd,
+    },
+    router: detail.router,
+    meta,
+    quota: coordinatorQuota(detail, { device, credentials, ended: summary.state === 'ended', now }),
+    status: detail.status,
+    flags: detail.flags,
+    tasks: detail.tasks,
+    decisions: detail.decisions,
+    questions: detail.questions,
+    artifacts: detail.artifacts,
+    reminders: detail.reminders,
+    recap: detail.recap,
+    workers,
+    renderThought: (sessionId) => <WorkerThought key={sessionId} sessionId={sessionId} />,
+    entries,
+    blocks,
+    projectId: meta.projectId,
+    // The desktop layout reports reading while the user is there; the phone's own reports it otherwise.
+    readMark: phone
+      ? undefined
+      : { id, connected, settledSeq: summary.settledReply?.seq ?? null, readSeq: summary.readSeq },
+  };
+
+  const ended = summary.state === 'ended';
+  const talk: WorkerTalk = {
+    draft: (name) => drafts.get(workerDraftKey(id, name)),
+    onDraft: (name, text) => drafts.edit(workerDraftKey(id, name), text),
+    onCompose: (name) => drafts.compose(workerDraftKey(id, name)),
+    attachments: (name) => {
+      const key = workerDraftKey(id, name);
+      return attachmentDraft(
+        drafts.get(key).attachments,
+        { get: () => heldAttachments(drafts.get(key)), set: (change) => drafts.attach(key, change) },
+        MESSAGE_PLACE,
+      );
+    },
+    onSend: (name, reactivate) => {
+      setCancelRefused(null);
+      // The draft's own send: words and files leave it at once and go once. A refusal puts both back, for
+      // the user to confirm or change and send again.
+      const sent: { promise?: Promise<unknown> } = {};
+      drafts.send(workerDraftKey(id, name), (text, attachments) => {
+        const worker = workers.find((w) => w.name === name)!;
+        sent.promise = sync.coordinators
+          .send(id, text, attachments, {
+            to: name,
+            via: 'session',
+            takenOver: !reactivate && !!worker.takeover,
+            ...(reactivate && { reactivate: true }),
+          })
+          .then(
+            (entry) => {
+              recordOffer(name, worker.takeoverAsked ? 'sent' : 'first');
+              return entry;
+            },
+            (error: unknown) => {
+              if (takeoverConflict(error))
+                void sync.coordinators.refresh(id).catch((reason: unknown) => setCommandError(errorWords(reason)));
+              throw error;
+            },
+          );
+        return sent.promise;
+      });
+      return sent.promise ?? Promise.resolve();
+    },
+    busy: workerBusy,
+    offer: !!opened && !!offers.get(opened.name),
+    onDismiss: dismiss,
+    onTakeOver: (name) => ownership.mutateAsync({ name }),
+    onHandBack: (name, summary) =>
+      ownership.mutateAsync(
+        { name, summary },
+        {
+          onSettled: summary ? mobile?.trackHandBack(name) : undefined,
+        },
+      ),
+    onInterrupt: interrupt.mutateAsync,
+  };
+  return (
+    <CoordinatorWorkPage
+      mobile={mobile}
+      issueNavigation={issueNavigation}
+      work={work}
+      now={new Date(now)}
+      openWorker={opened ? opened.name : null}
+      session={missingSession ? { items: null, missing: true } : session}
+      reading={reading}
+      commandError={commandError}
+      focus={focus}
+      focusToken={focusToken}
+      focusTask={goneTask > 0 ? goneTask : null}
+      onTask={(n) =>
+        mobile ? mobile.open('global', (next) => next.set('task', String(n))) : replaceSearch({ task: n })
+      }
+      answering={{
+        draft: (group) => answerDrafts.draft(id, group.askedEntry, group.questions),
+        change: (group, change) => answerDrafts.change(id, group, change),
+        sending: (group) => answerDrafts.sending(id, group),
+        failures: answerDrafts.failures(id),
+        submit: (group, { answers, note }) => {
+          setCommandError(null);
+          return answerDrafts.submit(
+            id,
+            group,
+            () => sync.coordinators.answerGroup(id, group, answers, note),
+            (error) => commandFailure('answer', error),
+          );
+        },
+        readEntry: (seq) => sync.coordinators.readEntry(id, seq),
+        afterCancelled,
+      }}
+      onOpenWorker={
+        mobile
+          ? mobile.workerPanel
+          : (name, session) => replaceSearch({ worker: name, workerSession: name ? (session ?? null) : null })
+      }
+      onWorkerSession={(number) =>
+        mobile ? mobile.workerPanel(openName, number, true) : replaceSearch({ workerSession: number })
+      }
+      draft={drafts.get(id)}
+      onDraft={(text) => {
+        setSentTo(null);
+        drafts.edit(id, text);
+      }}
+      onCompose={() => drafts.compose(id)}
+      sentTo={sentTo}
+      talk={ended ? undefined : talk}
+      attachments={attachmentDraft(
+        drafts.get(id).attachments,
+        { get: () => heldAttachments(drafts.get(id)), set: (change) => drafts.attach(id, change) },
+        MESSAGE_PLACE,
+      )}
+      files={{
+        coordinatorId: id,
+        url: (fileId) => api.coordinatorFileUrl(id, fileId),
+        page: (fileId) => api.coordinatorPageUrl(id, fileId),
+      }}
+      viewer={(view) => <CoordinatorFileViewer coordinatorId={id} {...view} />}
+      onSend={() =>
+        drafts.send(id, (text, attachments) => {
+          setCommandError(null);
+          setSentTo(null);
+          answerDrafts.dismiss(id);
+          // Said under the input only while nothing was written since: writing on before the receipt took it away.
+          const went = drafts.get(id).edit;
+          return sync.coordinators.send(id, text, attachments).then(
+            (entry) => {
+              if (drafts.get(id).edit === went) setSentTo(sentDirectTo(entry));
+            },
+            (error: unknown) => {
+              setCommandError(commandFailure('send', error));
+              throw error;
+            },
+          );
+        })
+      }
+      onRecap={
+        ended
+          ? undefined
+          : (text, open) => {
+              setCommandError(null);
+              setSentTo(null);
+              answerDrafts.dismiss(id);
+              return sync.coordinators.send(id, text).then(
+                () => null,
+                (error: unknown) => {
+                  const words = commandFailure('send', error);
+                  if (!open?.()) setCommandError(words);
+                  return words;
+                },
+              );
+            }
+      }
+      strip={(menu) => (
+        <FirstRunStrip
+          id={id}
+          work={work}
+          now={now}
+          onRetry={ended ? undefined : () => command('retry', () => retry.mutateAsync())}
+          onMenu={menu}
+        />
+      )}
+      list={list}
+      onHome={mobile?.home ?? (() => void navigate(deck))}
+      onRename={ended ? undefined : (text) => command('rename', () => sync.coordinators.rename(id, text))}
+      onEnd={ended ? undefined : end}
+      onReopen={ended ? () => command('reopen', () => sync.coordinators.reopen(id)) : undefined}
+      routerPending={routerPending}
+      onRetry={ended ? undefined : () => command('retry', () => retry.mutateAsync())}
+      onReloadPreference={ended ? undefined : () => sync.coordinators.reloadPreference(id)}
+      onSwitchRouter={ended ? undefined : () => switchRouter.mutateAsync()}
+      onSwitchWorker={ended ? undefined : (name) => sync.coordinators.switchWorker(id, name)}
+      cancelling={{
+        pending: cancelling,
+        failure: cancelRefused?.name === openName ? (cancelRefused?.text ?? null) : null,
+        cancel: ({ seq, to }, place) => {
+          setCancelRefused(null);
+          const run = () => cancelMessage.mutateAsync(seq);
+          if (place === 'thread') return attempt(run, (error) => cancelFailure(to, error));
+          return run().catch((error: unknown) => setCancelRefused({ name: to, text: cancelFailure(to, error) }));
+        },
+      }}
+    />
+  );
+}
+
+/** Mounted only for visible working rows with text enabled. Share the open session's cache and pushes. */
+function WorkerThought({ sessionId }: { sessionId: string }) {
+  const { data } = useTimeline(sessionId);
+  useWatchedSession(sessionId);
+  const text = data && workerThought(data.items);
+  // A long run of calls can fill a page. Stop at the first text or turn boundary.
+  const before = text === undefined && data?.hasOlder ? data.items[0]?.id : undefined;
+  useEffect(() => {
+    if (before !== undefined)
+      void sync.loadOlder(sessionId).catch((error: unknown) => console.warn('could not read Worker progress', error));
+  }, [sessionId, before]);
+  return text ?? null;
+}
+
+/** How many items of a Worker's session are read: the newest first, then more in front by itself, then as the user scrolls up. */
+const SESSION_ITEMS = { first: 20, fill: 30, older: 50 };
+
+/** The open Worker's session, read by its own `as_` id. */
+function useWorkerSession(
+  id: string,
+  name: string | undefined,
+  shown: { id: string; n: number } | undefined,
+): WorkerSessionView | null {
+  const sessionId = shown?.id;
+  const readPage: ReadTimelinePage | undefined =
+    shown && name
+      ? async (query) => {
+          const page = await api.listCoordinatorWorkerItems(id, name, shown.n, query);
+          if (page.sessionId !== shown.id) throw new Error('Worker 会话已变化，请重读');
+          return page;
+        }
+      : undefined;
+  const timeline = useTimeline(sessionId, readPage, SESSION_ITEMS.first);
+  useWatchedSession(sessionId);
+  const [older, setOlder] = useState<{ sessionId: string; loading: boolean; error: string | null }>();
+  /** The older page on its way: one at a time, whoever asks (the fill, the scroll, a reply looked for). */
+  const reading = useRef<{ sessionId: string }>(undefined);
+  const read = (limit: number) => {
+    if (!sessionId || reading.current?.sessionId === sessionId) return;
+    const mine = { sessionId };
+    reading.current = mine;
+    setOlder({ sessionId, loading: true, error: null });
+    const settled = (error: string | null) => {
+      // Another session was opened since: what is said there is its own.
+      if (reading.current !== mine) return;
+      reading.current = undefined;
+      setOlder({ sessionId, loading: false, error });
+    };
+    sync.loadOlder(sessionId, readPage, limit).then(
+      () => settled(null),
+      (error: unknown) => settled(errorWords(error)),
+    );
+  };
+  const held = timeline.data;
+  const short = !!held?.hasOlder && held.items.length < SESSION_ITEMS.first + SESSION_ITEMS.fill;
+  const filled = useRef<string>(undefined);
+  const fill = useEffectEvent(() => read(SESSION_ITEMS.fill));
+  useEffect(() => {
+    if (!sessionId || !short || filled.current === sessionId) return;
+    filled.current = sessionId;
+    fill();
+  }, [sessionId, short]);
+  if (!sessionId) return null;
+  const mine = older?.sessionId === sessionId ? older : undefined;
+  const failed = timeline.error && !held ? errorWords(timeline.error) : null;
+  const readOlder = () => read(SESSION_ITEMS.older);
+  return {
+    sessionId,
+    items: held?.items ?? null,
+    hasOlder: held?.hasOlder,
+    turnsBefore: held?.turnsBefore,
+    loadingOlder: mine?.loading,
+    onOlder: readOlder,
+    error: failed ?? mine?.error ?? null,
+    // Reading the whole timeline again would drop the history paged to: an older page is asked for again by itself.
+    onRetry: mine?.error ? readOlder : () => void timeline.refetch(),
+    renderCall: (call) => <CallDetail call={call} />,
+  };
+}

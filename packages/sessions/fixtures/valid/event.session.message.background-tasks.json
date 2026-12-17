@@ -1,0 +1,22 @@
+{
+  "kind": "event",
+  "name": "session.message",
+  "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+  "seq": 6,
+  "ts": "2026-09-28T14:44:06.777Z",
+  "payload": {
+    "message": {
+      "type": "system",
+      "subtype": "background_tasks_changed",
+      "tasks": [
+        {
+          "task_id": "bohgrnjov",
+          "task_type": "local_bash",
+          "description": "Sleep 8 seconds then print done"
+        }
+      ],
+      "uuid": "e3228d3a-9b60-4253-9450-00655a5e38b9",
+      "session_id": "4720a6b8-deb1-456f-a1e4-64d78c9fb238"
+    }
+  }
+}

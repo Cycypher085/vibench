@@ -1,0 +1,1 @@
+The user is handing you back to the Router. Write a standalone summary for the Router covering only what it did not see during the takeover: what you and the user discussed, what was concluded, which decisions were the user's, what is still open, and what should happen next.

@@ -1,0 +1,29 @@
+<div class="dk-iss">
+<div class="no"><span>{{d.pjName}} #{{d.id}}</span><span class="sep-dot">{{d.statusText}}</span><sc-if value="{{d.planned}}"><span class="sep-dot">准备做</span></sc-if></div>
+<div class="dk-ititle" contenteditable="true" spellcheck="false">{{d.title}}</div>
+<sc-if value="{{d.desc}}"><div class="dk-idesc" contenteditable="true" spellcheck="false">{{d.desc}}</div></sc-if>
+<sc-if value="{{d.noDesc}}"><div class="dk-idesc ph" contenteditable="true" spellcheck="false">没有描述，点这里写</div></sc-if>
+<div class="dk-ibar">
+<sc-if value="{{d.isOpen}}"><button class="dk-ib pri" onClick="{{d.startIt}}"><span class="ic ic-dk-play"></span>开工</button>
+<button class="dk-ib" onClick="{{d.togglePlan}}"><sc-if value="{{d.planned}}"><span class="ic ic-dk-flagf"></span></sc-if><sc-if value="{{d.notPlanned}}"><span class="ic ic-dk-flag"></span></sc-if>{{d.planLabel}}</button>
+<span style="position: relative"><button class="dk-ib {{d.closeOn}}" onClick="{{d.toggleClose}}">关掉<span class="ic ic-dk-down"></span></button>
+<sc-if value="{{d.closeMenu}}"><div class="menu dk-closemenu"><button class="mi" onClick="{{d.closeDone}}"><span>做完了</span><span class="c3">标成 done</span></button><button class="mi" onClick="{{d.closeDrop}}"><span>不做了</span><span class="c3">标成 dropped，误建的也这样关</span></button></div></sc-if></span></sc-if>
+<sc-if value="{{d.isClosed}}"><button class="dk-ib" onClick="{{d.reopenIt}}">重新打开</button></sc-if>
+<span class="grow"></span>
+<button class="dk-ib ghost" onClick="{{d.goPage}}" title="在原来的 Issue 页能看会话、直接启动会话">原来的 Issue 页<span class="ic ic-dk-ext"></span></button>
+</div>
+<sc-if value="{{d.doing}}"><div class="dk-busy"><span class="c3">在做（开工时记下的，不保证它此刻还在碰这个 Issue）</span><sc-for list="{{d.crefs}}" as="c"><button class="dk-cref" onClick="{{c.go}}"><span class="{{c.icls}}"></span><span class="nm">{{c.name}}</span><span class="w {{c.wcls}}">{{c.word}}</span></button></sc-for></div></sc-if>
+<dl class="dk-kv">
+<dt>来源</dt><dd>{{d.src}}</dd>
+<dt>附件</dt><dd><sc-for list="{{d.atts}}" as="a"><span class="dk-att"><span class="ic ic-dk-img"></span>{{a.name}}</span></sc-for><button class="dk-add">加附件</button></dd>
+<dt>依赖</dt><dd><sc-for list="{{d.deps}}" as="x"><span>{{x.text}}</span></sc-for><button class="dk-add">加依赖</button></dd>
+</dl>
+<div class="dk-acth">动态</div>
+<div class="dk-acts-list"><sc-for list="{{d.events}}" as="e" hint-placeholder-count="4">
+<sc-if value="{{e.isMade}}"><div class="dk-ev"><span class="ico"><span class="ic {{e.icon}}"></span></span><span><sc-if value="{{e.madeByUser}}"><span>你记下了这个 Issue</span></sc-if><sc-if value="{{e.madeByCoord}}"><span>Coordinator「</span><button class="dk-ev-lk" onClick="{{e.byGo}}">{{e.by}}</button><span>」建了这个 Issue</span></sc-if></span><span class="tm">{{e.at}}</span></div></sc-if>
+<sc-if value="{{e.isStart}}"><div class="dk-ev"><span class="ico"><span class="ic {{e.icon}}"></span></span><span>Coordinator「<button class="dk-ev-lk" onClick="{{e.go}}">{{e.coord}}</button>」开始对它工作</span><span class="tm">{{e.at}}</span></div></sc-if>
+<sc-if value="{{e.isComment}}"><div class="dk-ev cm"><span class="ico"><span class="ic {{e.icon}}"></span></span><span><span class="who">{{e.who}}</span><span class="c3"> 写了评论</span><span class="body" style="display: block">{{e.text}}</span></span><span class="tm">{{e.at}}</span></div></sc-if>
+<sc-if value="{{e.isClose}}"><div class="dk-ev"><span class="ico"><span class="ic {{e.icon}}"></span></span><span><span class="who">{{e.who}}</span> {{e.closeWord}}</span><span class="tm">{{e.at}}</span></div></sc-if>
+</sc-for></div>
+<div class="dk-cbox"><textarea rows="2" placeholder="写评论，回车发出" aria-label="写评论" onKeyDown="{{d.commentKey}}"></textarea></div>
+</div>

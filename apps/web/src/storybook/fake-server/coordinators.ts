@@ -1,0 +1,1158 @@
+import { BUILTIN_PREFERENCE_YAML } from '@vibench/prompts';
+import { effectivePreference } from '../../../../../packages/coordinator/src/preference/effective.ts';
+import { ROUTER_AGENTS } from '../../../../../packages/coordinator/src/preference/router-agents.ts';
+import type { ApiClient } from '@/lib/api/client.ts';
+import type {
+  DeckStartInput,
+  CreateCoordinatorInput,
+  CoordinatorModelChoice,
+  CoordinatorPreference,
+  CoordinatorPreferredModel,
+  AgentEntry,
+  DeviceCoordinatorPreferenceResponse,
+  CoordinatorAttachment,
+  CoordinatorEntryVNext,
+  CoordinatorQuestion,
+  CoordinatorQuestionGroupAnswerInput,
+  CoordinatorRouterMode,
+  Item,
+} from '@/lib/api/types.ts';
+import { checkTitle } from '@/lib/coordinator-lifecycle.ts';
+import { answerInput } from '@/lib/coordinator-question.ts';
+import { canCancel, isCancelled } from '@/lib/coordinator-thread.ts';
+import { fileKind } from '@/lib/files.ts';
+import { isBlank } from '@/lib/forms.ts';
+import { textOpening } from '@/lib/text-opening.ts';
+import { ATTACHMENTS_PER_ISSUE } from '@vibench/connection/attachments';
+import { composeDeckStart, QUESTIONS_CANCELLED_REASON, renderWithAttachments, WORKER_HANDBACK } from '@vibench/prompts';
+import type { HeldUpload } from './attachments.ts';
+import { pageBlob, SAMPLE_IMAGE } from './files.ts';
+import { record as activity } from './activities.ts';
+import { workerMessage, itemsOf, systemEvent, userMentions, userTalks } from '../coordinator/build.ts';
+import { type DemoCoordinator, freshCoordinator } from '../coordinator/home-demo.ts';
+import {
+  blocksFor,
+  blockView,
+  defaultsHeld,
+  detailView,
+  overviewView,
+  questionViews,
+  metaView,
+  routerView,
+  summaryView,
+  threadPageView,
+} from '../coordinator/project.ts';
+import {
+  demoAnswer,
+  demoEnd,
+  demoRename,
+  demoReopen,
+  demoRetry,
+  demoSend,
+  demoStartFailed,
+  demoSwitched,
+  demoSwitchRequested,
+  nextSeq,
+  type WorkDemo,
+} from '../coordinator/work-demo.ts';
+import { apiError, notFound, type Stage } from './stage.ts';
+import { listItems } from './sessions.ts';
+import { directoryEntries } from './agent-directory.ts';
+
+// The Coordinators (kb/plans/coordinator/first-ui.md「HTTP 与数据」): listed, made, read page by page,
+// spoken to, renamed, ended, reopened and retried. What a Coordinator holds and how its work goes on
+// is the demo's (src/storybook/coordinator/): a story plays a step with `playCoordinator`, which
+// pushes what the server would. A Worker's session is read and pushed by its own id like any session.
+
+type Calls = Pick<
+  ApiClient,
+  | 'listCoordinators'
+  | 'createCoordinator'
+  | 'listCoordinatorWorkerItems'
+  | 'getCoordinator'
+  | 'getCoordinatorTask'
+  | 'markCoordinatorRead'
+  | 'getCoordinatorThread'
+  | 'getCoordinatorEntry'
+  | 'getCoordinatorBlock'
+  | 'sendCoordinatorMessage'
+  | 'cancelCoordinatorMessage'
+  | 'interruptCoordinatorWorker'
+  | 'takeOverCoordinatorWorker'
+  | 'handBackCoordinatorWorker'
+  | 'coordinatorFileUrl'
+  | 'coordinatorFileInfo'
+  | 'coordinatorPageUrl'
+  | 'readCoordinatorFileText'
+  | 'answerCoordinatorQuestionGroup'
+  | 'renameCoordinator'
+  | 'getDeviceCoordinatorPreference'
+  | 'updateCoordinator'
+  | 'switchCoordinatorRouter'
+  | 'switchCoordinatorWorker'
+  | 'reloadCoordinatorPreference'
+  | 'endCoordinator'
+  | 'reopenCoordinator'
+  | 'retryCoordinatorRouter'
+>;
+
+function login(entry?: AgentEntry): DeviceCoordinatorPreferenceResponse['agents'][number]['login'] {
+  const answer = entry?.inspection;
+  if (!answer || entry.error || entry.stale || entry.agent !== answer.agent) return 'unknown';
+  if (answer.error && !['agent_not_found', 'agent_not_authenticated'].includes(answer.error.code)) return 'unknown';
+  if (!answer.installed || answer.error?.code === 'agent_not_found') return 'not_installed';
+  return answer.authenticated && !answer.error ? 'ready' : 'not_logged_in';
+}
+
+function devicePreference(stage: Stage, deviceId: string): DeviceCoordinatorPreferenceResponse {
+  if (!stage.device(deviceId).online)
+    throw apiError({ status: 503, code: 'dispatcher_offline', message: 'Dispatcher 不在线' });
+  const entries = directoryEntries(stage, deviceId);
+  const agents = (['claude', 'codex', 'agy'] as const).map((agent) => {
+    const entry = entries.find((e) => e.agent === agent && e.provider !== 'api');
+    return { agent, canRunCoordinator: ROUTER_AGENTS.includes(agent), login: login(entry) };
+  });
+  const preference = fileSettings(stage, { deviceId, path: '' });
+  preference.files = preference.files.filter((f) => f.scope === 'global');
+  const coordinator = selected(preference.router.models);
+  const worker = selected(preference.worker.models) ?? coordinator;
+  const models =
+    coordinator && worker
+      ? {
+          coordinator,
+          worker,
+          roles: preference.roles.map(({ name, models }) => ({ name, choice: selected(models) ?? worker })),
+        }
+      : null;
+  return { preference, agents, models };
+}
+function selected(models: CoordinatorPreferredModel[]) {
+  const choice = models.find((m) => m.choice)?.choice;
+  return choice?.model ? { agent: choice.agent, model: choice.model, effort: choice.effort } : null;
+}
+
+/** One counter for every read, answer and push, as the server's process has one. */
+let revision = 0;
+const nextRev = () => ++revision;
+
+export function coordinatorsOf(stage: Stage): DemoCoordinator[] {
+  return (stage.world.coordinators ??= []);
+}
+
+export function coordinatorOf(stage: Stage, id: string): DemoCoordinator {
+  const record = coordinatorsOf(stage).find((held) => held.id === id);
+  if (!record) throw notFound();
+  return record;
+}
+
+/** The items of an `as_` session, whichever Coordinator it is of; undefined when none has it. */
+export function coordinatorSessionItems(stage: Stage, sessionId: string): Item[] | undefined {
+  for (const record of coordinatorsOf(stage)) {
+    const items = record.demo.sessions[sessionId];
+    if (items) return items;
+    if (record.demo.work.router.sessions.some((session) => session.id === sessionId)) return [];
+    if (record.demo.work.workers.some((worker) => worker.sessions.some((session) => session.id === sessionId)))
+      return [];
+  }
+  return undefined;
+}
+
+function pushCoordinator(stage: Stage, id: string): void {
+  stage.push({
+    type: 'coordinator.updated',
+    rev: nextRev(),
+    summary: { ...structuredClone(summaryView(coordinatorOf(stage, id))), readSeq: null },
+  });
+}
+
+/**
+ * Applies a change to what a Coordinator holds and pushes what the server would: the items its
+ * sessions got or changed, to those subscribed, and the summary to everyone. `quiet` loses them all,
+ * as a dropped connection does.
+ */
+export function playCoordinator(
+  stage: Stage,
+  id: string,
+  change: (demo: WorkDemo) => WorkDemo,
+  { quiet = false }: { quiet?: boolean } = {},
+): void {
+  const record = coordinatorOf(stage, id);
+  // Each explicitly scripted change represents a separate second of work.
+  stage.coordinatorElapsed += 1000;
+  const before = record.demo.sessions;
+  const state = record.demo.work.life.state;
+  record.demo = change(record.demo);
+  if (state !== record.demo.work.life.state) lifecycle(stage, record, true);
+  if (quiet) return;
+  for (const [sessionId, items] of Object.entries(record.demo.sessions)) {
+    const held = new Map((before[sessionId] ?? []).map((item) => [item.id, item]));
+    for (const item of items) {
+      const old = held.get(item.id);
+      if (old === item) continue;
+      stage.push({
+        type: old ? 'session.item.updated' : 'session.item.created',
+        sessionId,
+        item: structuredClone(item),
+      });
+    }
+  }
+  pushCoordinator(stage, id);
+}
+
+const ended = () => apiError({ status: 409, code: 'coordinator_ended', message: '这个 Coordinator 已经结束' });
+const invalid = (message: string) => apiError({ status: 400, code: 'invalid_request', message });
+
+const MODES: readonly string[] = ['isolated', 'in-project'] satisfies CoordinatorRouterMode[];
+
+function checkMode(mode: string): CoordinatorRouterMode {
+  if (!MODES.includes(mode)) throw invalid('routerMode must be isolated or in-project');
+  return mode as CoordinatorRouterMode;
+}
+
+/**
+ * Another try of the Router's batch, in a new session (the fake always opens one), as packages/coordinator's
+ * startAttempt opens it: only legacy coordinators without preferences keep the replaced session's
+ * mode on automatic switches. Explicit switches are recorded in the Thread. A session
+ * that cannot be opened (routerStartFails) leaves the Router stopped on start_failed, a request kept.
+ */
+function retryInNewSession(record: DemoCoordinator, demo: WorkDemo, asked: boolean): WorkDemo {
+  if (record.routerStartFails !== undefined) return demoStartFailed(demo, record.routerStartFails, asked);
+  const setting = record.routerMode ?? 'isolated';
+  // The last registered session, the current one or one retired when the package gave up (lastRouterSession).
+  const from = demo.work.router.session ?? demo.work.router.sessions.at(-1);
+  const retried = demoRetry(demo);
+  const opened = retried.work.router.session;
+  if (opened) keepMode(record, opened.n, asked || record.preference || !from ? setting : sessionMode(record, from));
+  return asked && from ? demoSwitched(retried, from.n) : retried;
+}
+
+/** The mode a Router session was opened with: as kept, else the one stamped on it, else the setting. */
+function sessionMode(record: DemoCoordinator, session: { n: number; mode?: string }): string {
+  return record.routerSessionModes?.[session.n] ?? session.mode ?? record.routerMode ?? 'isolated';
+}
+
+/** Session n keeps `mode` from here on, unless it has one already. */
+function keepMode(record: DemoCoordinator, n: number, mode: string): void {
+  if (record.routerSessionModes?.[n] !== undefined) return;
+  record.routerSessionModes = { ...record.routerSessionModes, [n]: mode };
+}
+
+/**
+ * The uploads the user's words go with, as the server takes them (coordinator-files.ts
+ * takeAttachments): at most 20, each once, all held, no two of a name, or 409 attachments_invalid
+ * and nothing taken. Each becomes a stored file of the Coordinator; the pretend device has it at once.
+ */
+/** The uploads a message names, as the server's takeAttachments checks them (409 attachments_invalid); none taken. */
+function heldUploads(stage: Stage, ids: string[]): HeldUpload[] {
+  const refuse = (message: string) => apiError({ status: 409, code: 'attachments_invalid', message });
+  if (ids.length > ATTACHMENTS_PER_ISSUE) throw refuse(`一条消息最多 ${ATTACHMENTS_PER_ISSUE} 个附件`);
+  if (new Set(ids).size !== ids.length) throw refuse('同一个附件出现了两次');
+  const uploads = ids.map((upload) => stage.world.uploads?.[upload]);
+  if (uploads.some((upload) => upload === undefined)) throw refuse('有附件的上传已过期或不存在，请重新添加');
+  const held = uploads as HeldUpload[];
+  const clash = held.find((upload, index) => held.findIndex((other) => other.name === upload.name) !== index);
+  if (clash) throw refuse(`附件重名：${clash.name}`);
+  return held;
+}
+
+function takeUploads(stage: Stage, uploads: HeldUpload[]): CoordinatorAttachment[] {
+  return uploads.map((upload) => {
+    const fileId = `cfl_${stage.newId()}`;
+    (stage.world.fileUrls ??= {})[fileId] = upload.url;
+    delete stage.world.uploads![upload.id];
+    const { name, mime, size, width, height } = upload;
+    return { fileId, name, mime, size, width, height, delivered: true };
+  });
+}
+
+/**
+ * Where the bytes of a Coordinator's stored file are: the address the story gave, its text (an HTML
+ * page as a blob, same-origin like the server's), or for an Artifact that is an image a sample
+ * screenshot. Undefined for a file the story holds nothing of, and for an Artifact whose content was cleared.
+ */
+function storedUrl(stage: Stage, id: string, fileId: string): string | undefined {
+  const given = stage.world.fileUrls?.[fileId];
+  if (given) return given;
+  const artifact = stage.world.coordinators
+    ?.find((each) => each.id === id)
+    ?.demo.work.artifacts.find((each) => each.fileId === fileId);
+  if (!artifact || artifact.clearedAt) return undefined;
+  const text = stage.world.coordinatorTexts?.[fileId];
+  const kind = fileKind(artifact.mime);
+  if (kind === 'page' && text) return pageBlob(text);
+  if (kind === 'image') return SAMPLE_IMAGE;
+  return `data:${artifact.mime};charset=utf-8,${encodeURIComponent(text ?? '')}`;
+}
+
+/** As the Server's `file` (domain/coordinators.ts): the record of a cleared Artifact is there, its bytes are gone. */
+function stillStored(record: DemoCoordinator, fileId: string): void {
+  if (record.demo.work.artifacts.some((each) => each.fileId === fileId && each.clearedAt))
+    throw apiError({ status: 410, code: 'artifact_cleared', message: '这版 Artifact 的内容已清理' });
+}
+
+function workerOf(record: DemoCoordinator, name: string): DemoWorker {
+  const worker = record.demo.work.workers.find((held) => held.name === name);
+  if (!worker) throw apiError({ status: 404, code: 'not_found', message: 'Worker不存在' });
+  return worker;
+}
+
+function open(stage: Stage, id: string): DemoCoordinator {
+  const record = coordinatorOf(stage, id);
+  if (record.demo.work.life.state === 'ended') throw ended();
+  return record;
+}
+
+/** Every item is checked before any Question closes; those naming one no longer open are ignored. */
+function acceptedAnswers(
+  rows: readonly CoordinatorQuestion[],
+  items: CoordinatorQuestionGroupAnswerInput['answers'],
+): CoordinatorQuestionGroupAnswerInput['answers'] {
+  const seen = new Set<number>();
+  return items.flatMap((item) => {
+    const row = rows.find((each) => each.n === item.n);
+    if (!row || seen.has(item.n)) throw invalid('Choose a different Question from this group for each answer');
+    seen.add(item.n);
+    if (row.status !== 'open') return [];
+    if (item.option !== undefined && !row.options.some((option) => option.name === item.option))
+      throw invalid('Choose an option from this Question');
+    const answer = answerInput(item.option, item.text ?? '');
+    if (!answer) throw invalid('Choose an option or supply non-blank text');
+    return [{ n: item.n, ...answer }];
+  });
+}
+
+function publishChange(stage: Stage, { id, projectId }: DemoCoordinator) {
+  stage.push({ type: 'deck.changed', projectId, coordinatorId: id });
+}
+
+function lifecycle(stage: Stage, record: DemoCoordinator, changed: boolean) {
+  const { life, title, entries } = record.demo.work;
+  const data = { coordinatorId: record.id, title };
+  for (const id of record.issueIds ?? []) {
+    const at = entries.at(-1)?.at;
+    if (life.state === 'ended') activity(stage, id, 'coordinator_ended', data, null, null, at);
+    else activity(stage, id, 'coordinator_started', { ...data, reopened: changed }, null, null, at);
+  }
+  stage.push({
+    type: 'deck.changed',
+    projectId: record.projectId,
+    coordinatorId: record.id,
+    issueIds: record.issueIds ?? [],
+  });
+}
+
+// The story's global file overrides the mode and roles. Use the real resolver for the
+// remaining fields so that an installation with no Claude login can still preview its models.
+function fileSettings(stage: Stage, { deviceId, path }: { deviceId: string; path: string }): CoordinatorPreference {
+  const line = stage.world.coordinatorProjectErrorLine;
+  const catalog: Parameters<typeof effectivePreference>[1]['catalog'] = {};
+  for (const entry of directoryEntries(stage, deviceId)) {
+    if (entry.provider === 'api') continue;
+    const status = login(entry);
+    if (status === 'ready')
+      catalog[entry.agent] = Object.fromEntries(entry.inspection!.models.map((m) => [m.id, m.efforts]));
+    else if (status !== 'unknown') catalog[entry.agent] = false;
+  }
+  const base = effectivePreference(
+    [
+      {
+        scope: 'project',
+        path: path + '/.agents/coordinator.yaml',
+        state: line ? 'invalid' : 'missing',
+        problems: line ? ['第 ' + line + ' 行：roles 应为列表'] : [],
+        data: null,
+      },
+      {
+        scope: 'global',
+        path: '~/.agents/coordinator.yaml',
+        state: 'ok',
+        problems: [],
+        data: { router: { read_project: true }, roles: [] },
+      },
+    ],
+    { catalog, builtin: BUILTIN_PREFERENCE_YAML, appliedAt: new Date(stage.now()).toISOString() },
+  );
+  return { ...base, ...structuredClone(stage.world.coordinatorFile) };
+}
+
+/** GET /api/deck/preference: the files alone, with a model that cannot run kept as a problem. */
+export function previewPreference(stage: Stage, projectId: string) {
+  const project = stage.project(projectId);
+  if (!stage.device(project.deviceId).online)
+    throw apiError({ status: 503, code: 'dispatcher_offline', message: 'Dispatcher 不在线' });
+  return fileSettings(stage, project);
+}
+
+function applyFile(
+  stage: Stage,
+  record: DemoCoordinator,
+  input: Omit<CreateCoordinatorInput, 'projectId'>,
+  dropped?: string[],
+) {
+  const { provider, routerMode, features } = input;
+  const held = fileSettings(stage, { deviceId: record.deviceId, path: record.demo.work.where.cwd });
+  const line = stage.world.coordinatorProjectErrorLine;
+  if (dropped && line)
+    throw apiError({
+      status: 422,
+      code: 'coordinator_preference_invalid',
+      message: '项目文件 ' + held.files[0]!.path + ' 格式错误（第 ' + line + ' 行）',
+    });
+  let { routerModel } = input;
+  if (routerModel && !ROUTER_AGENTS.includes(routerModel.agent)) throw invalid('该 Agent 还不能运行 Coordinator');
+  const entries = directoryEntries(stage, record.deviceId);
+  const available = (choice: CoordinatorModelChoice) => {
+    const entry = entries.find(
+      (e) => e.agent === choice.agent && (choice.agent !== 'claude' || e.provider === (provider ?? 'subscription')),
+    );
+    if (entry?.error && (entry.error.code === 'claude_halted' || (choice.agent === 'claude' && provider === 'api')))
+      throw apiError({ ...entry.error, status: 409 });
+    return (
+      ROUTER_AGENTS.includes(choice.agent) &&
+      login(entry) === 'ready' &&
+      entry?.inspection?.models.some(
+        (m) => m.id === choice.model && (choice.effort === null || m.efforts.includes(choice.effort)),
+      )
+    );
+  };
+  if (dropped && routerModel && !available(routerModel)) {
+    dropped.push('router.models');
+    routerModel = undefined;
+  }
+  const written = held.router.models.find((m) => m.choice)?.choice;
+  const choice = routerModel ?? (written?.model ? { ...written, model: written.model } : undefined);
+  if (!choice || !available(choice))
+    throw apiError({
+      status: 422,
+      code: 'coordinator_model_unavailable',
+      message: '设备上没有可用的 Coordinator 模型',
+    });
+  const router = choice.agent === 'claude' && provider === 'api' ? { ...choice, provider } : choice;
+  const defaults = {
+    router,
+    default: selected(held.worker.models) ?? router,
+    ...Object.fromEntries(
+      held.roles.flatMap((r) => {
+        const choice = selected(r.models);
+        return choice ? [[r.name, choice]] : [];
+      }),
+    ),
+  };
+  const mode = routerMode === undefined ? (held.router.readProject ? 'in-project' : 'isolated') : checkMode(routerMode);
+  const notify = features?.notify_router ?? held.router.notify;
+  const overrides: CoordinatorPreference['overrides'] = [];
+  if (routerModel) overrides.push({ path: 'router.models', by: 'start' });
+  if (features?.notify_router !== undefined) overrides.push({ path: 'router.notify', by: 'start' });
+  if (routerMode) overrides.push({ path: 'router.readProject', by: 'start' });
+  const text = [choice.agent, choice.model, choice.effort].filter(Boolean).join('/');
+  const preference: CoordinatorPreference = {
+    ...held,
+    router: {
+      models: routerModel ? [{ text, choice: routerModel, problem: null }] : held.router.models,
+      notify,
+      readProject: mode === 'in-project',
+    },
+    overrides,
+  };
+  const { session, sessions } = record.demo.work.router;
+  const last = session ?? sessions.at(-1);
+  if (last) keepMode(record, last.n, sessionMode(record, last));
+  if (session && record.routerChoice?.sessionId !== session.id)
+    record.routerChoice = { sessionId: session.id, choice: defaultsHeld(record).router };
+  Object.assign(record, { preference, defaults, routerMode: mode, notifyRouter: notify });
+  return preference;
+}
+
+function prepare(stage: Stage, input: CreateCoordinatorInput) {
+  const project = stage.project(input.projectId);
+  const device = stage.device(project.deviceId);
+  if (!device.online) throw apiError({ status: 503, code: 'dispatcher_offline', message: 'Dispatcher 不在线' });
+  const where = { project: project.name, device: device.name, cwd: project.path };
+  const record = freshCoordinator('crd_' + stage.newId(), project.id, device.id, where, new Date(stage.now()));
+  applyFile(stage, record, input);
+  return record;
+}
+
+// Like deckStartMetadata on the server, resolve labels at read time without
+// changing the original message, its offsets or the Coordinator's own title.
+function currentLabels(stage: Stage, projectId: string, entry: CoordinatorEntryVNext): CoordinatorEntryVNext {
+  if (!entry.deckStart) return entry;
+  const { deckStart, ...rest } = entry;
+  const issues = deckStart.issues.flatMap(({ id }) => {
+    const issue = stage.world.issues.find((i) => i.id === id && i.projectId === projectId);
+    return issue ? [{ id, number: issue.number, title: issue.title }] : [];
+  });
+  return issues.length ? { ...rest, deckStart: { ...deckStart, issues } } : rest;
+}
+
+export function startDeck(stage: Stage, input: DeckStartInput) {
+  const { issueIds, text, attachments = [] } = input;
+  if (!issueIds.length && !attachments.length && isBlank(text)) throw invalid('请填写消息、选择 Issue 或添加附件');
+  if (new Set(issueIds).size !== issueIds.length) throw invalid('请勿重复选择 Issue');
+  const record = prepare(stage, input);
+  const issues = issueIds.map((id) => {
+    const issue = stage.world.issues.find((i) => i.id === id && i.projectId === input.projectId);
+    if (!issue) throw invalid('所选 Issue 不在这个项目中');
+    return { id, number: issue.number, title: issue.title };
+  });
+  const uploads = heldUploads(stage, attachments);
+  record.issueIds = [...issueIds];
+  if (issues.length === 1) {
+    // Match initialTitle in packages/coordinator.
+    const line = issues[0]!.title.replace(/[\r\n\u0085\u2028\u2029]+/gu, ' ').trim();
+    const title = [...line].slice(0, 80).join('').trimEnd();
+    if (title) record.demo = demoRename(record.demo, title);
+  }
+  const {
+    text: message,
+    prefixEnd,
+    userTextStart,
+  } = composeDeckStart(
+    issues.map((i) => i.number),
+    text,
+  );
+  record.demo = demoSend(record.demo, message, takeUploads(stage, uploads));
+  const entry = record.demo.work.entries.at(-1)!;
+  const firstSeq = entry.seq;
+  if (issues.length) entry.deckStart = { firstSeq, prefixEnd, userTextStart, issues };
+  coordinatorsOf(stage).push(record);
+  lifecycle(stage, record, false);
+  pushCoordinator(stage, record.id);
+  return { coordinator: detailView(record, nextRev()), firstSeq };
+}
+
+export function notifyRouter(
+  stage: Stage,
+  id: string,
+  session: NonNullable<CoordinatorEntryVNext['session']>,
+  turn: number,
+  text: string,
+) {
+  if (open(stage, id).notifyRouter === false) return false;
+  playCoordinator(stage, id, (demo) => {
+    const entry = workerMessage(nextSeq(demo), demo.now.toISOString(), session, turn, text);
+    return { ...demo, work: { ...demo.work, entries: [...demo.work.entries, entry] } };
+  });
+  return true;
+}
+
+export function coordinatorCalls(stage: Stage): Calls {
+  const answer = (record: DemoCoordinator) => ({
+    rev: nextRev(),
+    summary: summaryView(record),
+    meta: metaView(record),
+    router: routerView(record),
+  });
+  const act = (id: string, change: (demo: WorkDemo) => WorkDemo) => {
+    playCoordinator(stage, id, change);
+    return answer(coordinatorOf(stage, id));
+  };
+  return {
+    listCoordinators: () =>
+      stage.answer('listCoordinators', () => ({
+        rev: nextRev(),
+        coordinators: coordinatorsOf(stage).map((r) => summaryView(r)),
+      })),
+    getDeviceCoordinatorPreference: (id) =>
+      stage.answer('getDeviceCoordinatorPreference', () =>
+        structuredClone(stage.world.devicePreference ?? devicePreference(stage, id)),
+      ),
+    createCoordinator: (projectId, provider, options) => {
+      stage.coordinatorWrites.push({
+        call: 'create',
+        id: projectId,
+        ...(provider && { provider }),
+        ...options,
+      });
+      return stage.answer('createCoordinator', () => {
+        const record = prepare(stage, { projectId, provider, ...options });
+        coordinatorsOf(stage).push(record);
+        pushCoordinator(stage, record.id);
+        publishChange(stage, record);
+        return detailView(record, nextRev());
+      });
+    },
+    getCoordinator: (id, have) =>
+      stage
+        .answer('getCoordinator', () => detailView(coordinatorOf(stage, id), nextRev()))
+        .then((detail) => overviewView(detail, have)),
+    getCoordinatorTask: (id, n) =>
+      stage.answer('getCoordinatorTask', () => {
+        if (!Number.isSafeInteger(n) || n < 1) throw invalid('Invalid Task number');
+        const found = coordinatorOf(stage, id).demo.work.tasks.find((row) => row.n === n);
+        if (!found) throw notFound();
+        const { summary: _summary, latestNote: _latest, ...task } = found;
+        return task;
+      }),
+    markCoordinatorRead: (id, { seq }) =>
+      stage.answer('markCoordinatorRead', () => {
+        const record = coordinatorOf(stage, id);
+        if (!Number.isInteger(seq) || seq < 1 || seq >= nextSeq(record.demo)) throw invalid('Invalid seq');
+        record.readSeq = Math.max(record.readSeq ?? 0, seq);
+        return { readSeq: record.readSeq };
+      }),
+    listCoordinatorWorkerItems: (id, name, ordinal, query) =>
+      stage.answer('listCoordinatorWorkerItems', () => {
+        const worker = coordinatorOf(stage, id).demo.work.workers.find((held) => held.name === name);
+        const session = worker?.sessions.find((held) => held.n === ordinal);
+        if (!session) throw notFound();
+        return { sessionId: session.id, ...listItems(stage, session.id, query) };
+      }),
+    getCoordinatorThread: (id, query = {}) => {
+      stage.threadReads.push({ id, query: { ...query } });
+      return stage.answer('getCoordinatorThread', () => {
+        const record = coordinatorOf(stage, id);
+        const page = threadPageView(record, query, nextRev());
+        return { ...page, entries: page.entries.map((entry) => currentLabels(stage, record.projectId, entry)) };
+      });
+    },
+    getCoordinatorEntry: (id, seq) =>
+      stage.answer('getCoordinatorEntry', () => {
+        const record = coordinatorOf(stage, id);
+        const entry = record.demo.work.entries.find((held) => held.seq === seq);
+        if (!entry) throw apiError({ status: 404, code: 'entry_not_found', message: 'Thread 条目不存在' });
+        return {
+          rev: nextRev(),
+          entry: currentLabels(stage, record.projectId, entry),
+          blocks: blocksFor(record, [entry]),
+        };
+      }),
+    getCoordinatorBlock: (id, n) =>
+      stage.answer('getCoordinatorBlock', () => {
+        const record = coordinatorOf(stage, id);
+        if (!record.demo.work.blocks.some((block) => block.n === n)) throw notFound();
+        const block = blockView(record, n);
+        return { rev: nextRev(), block, attempts: block.attempts };
+      }),
+    // saveGroupAnswer (packages/coordinator/src/components/questions.ts) and its refusals, in its order.
+    answerCoordinatorQuestionGroup: (id, group, input) => {
+      stage.coordinatorWrites.push({ call: 'answer', id, group, ...structuredClone(input) });
+      return stage.answer('answerCoordinatorQuestionGroup', () => {
+        open(stage, id);
+        const asked = () =>
+          coordinatorOf(stage, id)
+            .demo.work.questions.filter((held) => held.askedEntry === group)
+            .sort((a, b) => a.n - b.n);
+        const rows = asked();
+        if (!rows.length) throw notFound();
+        if (!rows.some((row) => row.status === 'open'))
+          throw apiError({ status: 409, code: 'question_not_open', message: 'Question group is closed' });
+        const accepted = acceptedAnswers(rows, input.answers);
+        if (input.note !== undefined && typeof input.note !== 'string') throw invalid('Invalid note');
+        playCoordinator(stage, id, (demo) => demoAnswer(demo, group, accepted, input.note));
+        return {
+          rev: nextRev(),
+          questions: questionViews(coordinatorOf(stage, id)).filter((q) => q.askedEntry === group),
+          entry: coordinatorOf(stage, id).demo.work.entries.at(-1)!,
+        };
+      });
+    },
+    reloadCoordinatorPreference: (id) => {
+      stage.coordinatorWrites.push({ call: 'reload', id });
+      return stage.answer('reloadCoordinatorPreference', () => {
+        const record = open(stage, id);
+        const overrides = record.preference?.overrides ?? [];
+        const selected = (path: string) => overrides.some((o) => o.by === 'start' && o.path === path);
+        const dropped = overrides.filter((o) => o.by === 'session').map((o) => o.path);
+        const { agent, model, effort, provider } = defaultsHeld(record).router;
+        const preference = applyFile(
+          stage,
+          record,
+          {
+            provider: provider === 'api' ? 'api' : 'subscription',
+            routerMode: selected('router.readProject') ? record.routerMode : undefined,
+            routerModel: selected('router.models') && model ? { agent, model, effort } : undefined,
+            features: selected('router.notify') ? { notify_router: record.notifyRouter } : undefined,
+          },
+          dropped,
+        );
+        const { router: _router, ...updated } = act(id, (demo) => {
+          const event = systemEvent(nextSeq(demo), preference.appliedAt, {
+            event: 'preference_changed',
+            preference,
+            dropped,
+          });
+          return { ...demo, work: { ...demo.work, entries: [...demo.work.entries, event] } };
+        });
+        publishChange(stage, record);
+        return { ...updated, dropped };
+      });
+    },
+    // CoordinatorService.say and the package's say (commands.ts): to the Router, or to a Worker and its refusals.
+    sendCoordinatorMessage: (id, text, attachments = [], { to, via, takenOver, reactivate } = {}) => {
+      stage.coordinatorWrites.push({
+        call: 'send',
+        id,
+        text,
+        ...(to !== undefined && { name: to }),
+        ...(via !== undefined && { via }),
+        ...(reactivate !== undefined && { reactivate }),
+        ...(attachments.length > 0 && {
+          files: attachments.map((upload) => stage.world.uploads?.[upload]?.name ?? upload),
+        }),
+      });
+      return stage.answer('sendCoordinatorMessage', () => {
+        const record = open(stage, id);
+        if (isBlank(text) && attachments.length === 0) throw invalid('消息不能是空的');
+        if (to === undefined && (via !== undefined || reactivate !== undefined))
+          throw invalid('指定 Worker 后才能在会话里直接谈或重新启用');
+        // As the server (coordinators.ts say): the uploads are taken first, in the transaction a refusal rolls back.
+        const uploads = heldUploads(stage, attachments);
+        const worker = addressee(record, text, to);
+        if (worker?.status === 'archived' && !(to !== undefined && reactivate === true))
+          throw refused('worker_archived', `Worker ${worker.name} is archived`);
+        if (via === 'session' && typeof takenOver !== 'boolean') throw invalid('请提供接管状态');
+        if (via === 'session' && takenOver !== !!worker?.takeover)
+          throw refused('takeover_changed', '接管状态刚变了，请确认后再发');
+        const files = takeUploads(stage, uploads);
+        playCoordinator(stage, id, (demo) =>
+          worker ? demoToWorker(demo, id, worker.name, text, via, files) : demoSend(demo, text, files),
+        );
+        publishChange(stage, record);
+        const entry = record.demo.work.entries.at(-1)!;
+        return { rev: nextRev(), entry };
+      });
+    },
+    // cancelMessage (commands.ts): words nobody was given yet, never sent from then on. Again: nothing changes.
+    cancelCoordinatorMessage: (id, seq) => {
+      stage.coordinatorWrites.push({ call: 'cancel', id, seq });
+      return stage.answer('cancelCoordinatorMessage', () => {
+        const record = open(stage, id);
+        const find = () => coordinatorOf(stage, id).demo.work.entries.find((entry) => entry.seq === seq);
+        const said = find();
+        if (said?.kind !== 'user.message')
+          throw apiError({ status: 404, code: 'entry_not_found', message: '没有这条消息' });
+        if (!isCancelled(said)) {
+          if (said.placement.held === 'dropped')
+            throw refused('message_not_sent', 'the message was not sent: there is nothing to cancel');
+          if (!canCancel(said)) throw refused('message_already_sent', 'the message was already sent');
+          playCoordinator(stage, id, (demo) => demoCancel(demo, seq));
+          publishChange(stage, record);
+        }
+        return { rev: nextRev(), entry: find()! };
+      });
+    },
+    // interruptWorker (commands.ts): only a Worker with a turn going on.
+    interruptCoordinatorWorker: (id, name) => {
+      stage.coordinatorWrites.push({ call: 'interrupt', id, name });
+      return stage.answer('interruptCoordinatorWorker', () => {
+        const worker = workerOf(open(stage, id), name);
+        if (worker.status !== 'active' || !worker.interruptible)
+          throw refused('worker_not_working', `Worker ${name} is not working: there is no turn to interrupt`);
+        playCoordinator(stage, id, (demo) => demoInterrupt(demo, name));
+        return { rev: nextRev(), entry: coordinatorOf(stage, id).demo.work.entries.at(-1)! };
+      });
+    },
+    takeOverCoordinatorWorker: (id, name) =>
+      stage.answer('takeOverCoordinatorWorker', () => {
+        const worker = workerOf(open(stage, id), name);
+        if (worker.status !== 'active') throw refused('worker_archived', 'Worker 已归档');
+        if (worker.takeover) throw refused('worker_taken_over', '已经接管');
+        playCoordinator(stage, id, (demo) => {
+          const since = demo.now.toISOString();
+          return {
+            ...demo,
+            work: {
+              ...demo.work,
+              workers: changeWorker(demo, name, (held) => ({
+                ...held,
+                takeover: { since, talked: false },
+                takeoverAsked: true,
+              })),
+              entries: [
+                ...demo.work.entries,
+                referenceRecord(nextSeq(demo), since, { event: 'taken_over', worker: name }, [name]),
+              ],
+            },
+          };
+        });
+        return { rev: nextRev(), entry: coordinatorOf(stage, id).demo.work.entries.at(-1)! };
+      }),
+    handBackCoordinatorWorker: (id, name, summary = true) => {
+      stage.coordinatorWrites.push({ call: 'hand-back', id, name });
+      return stage.answer('handBackCoordinatorWorker', () => {
+        const worker = workerOf(open(stage, id), name);
+        if (worker.status !== 'active' || !worker.takeover)
+          throw refused('nothing_to_hand_back', `Worker ${name} has no direct conversation to hand back`);
+        playCoordinator(stage, id, (demo) => demoHandBack(demo, name, summary));
+        return { rev: nextRev(), entry: coordinatorOf(stage, id).demo.work.entries.at(-1)! };
+      });
+    },
+    // A Coordinator's stored files read where their upload was read (the story's own bytes), or, an
+    // Artifact's, as the text the story gave it; a fragment's skeleton is not played here.
+    coordinatorFileUrl: (id, fileId) => storedUrl(stage, id, fileId) ?? `/api/coordinators/${id}/files/${fileId}`,
+    coordinatorFileInfo: (id, fileId) =>
+      stage.answer('coordinatorFileInfo', () => {
+        const record = coordinatorOf(stage, id);
+        const { work } = record.demo;
+        stillStored(record, fileId);
+        const file =
+          work.entries.flatMap((entry) => entry.attachments ?? []).find((file) => file.fileId === fileId) ??
+          work.artifacts.find((file) => file.fileId === fileId);
+        if (!file) throw notFound();
+        return { name: file.name, mime: file.mime, size: file.size };
+      }),
+    coordinatorPageUrl: (id, fileId) =>
+      storedUrl(stage, id, fileId) ?? `/api/coordinators/${id}/files/${fileId}?view=page`,
+    readCoordinatorFileText: (id, fileId, limit) => {
+      stage.fileReads.push(fileId);
+      return stage.answer('readCoordinatorFileText', () => {
+        stillStored(coordinatorOf(stage, id), fileId);
+        const text = stage.world.coordinatorTexts?.[fileId];
+        if (text === undefined) throw notFound();
+        return textOpening(new TextEncoder().encode(text), limit);
+      });
+    },
+    renameCoordinator: (id, title) => {
+      stage.coordinatorWrites.push({ call: 'rename', id, text: title });
+      return stage.answer('renameCoordinator', () => {
+        const record = open(stage, id);
+        const problem = checkTitle(title);
+        if (problem) throw invalid(problem);
+        const { router: _router, ...renamed } = act(id, (demo) => demoRename(demo, title));
+        publishChange(stage, record);
+        return renamed;
+      });
+    },
+    updateCoordinator: (id, input) => {
+      stage.coordinatorWrites.push({
+        call: 'update',
+        id,
+        ...(input.title !== undefined && { text: input.title }),
+      });
+      return stage.answer('updateCoordinator', () => {
+        const record = open(stage, id);
+        if (typeof input.title !== 'string' || 'routerMode' in input) throw invalid('Give a title');
+        const problem = checkTitle(input.title);
+        if (problem) throw invalid(problem);
+        const title = input.title;
+        const { router: _router, ...updated } = act(id, (demo) =>
+          title === undefined ? demo : demoRename(demo, title),
+        );
+        publishChange(stage, record);
+        return updated;
+      });
+    },
+    // switchRouterSession (packages/coordinator/src/commands.ts): now on a stopped batch, none before a first session.
+    switchCoordinatorRouter: (id) => {
+      stage.coordinatorWrites.push({ call: 'switch-router', id });
+      return stage.answer('switchCoordinatorRouter', () => {
+        const record = open(stage, id);
+        const { router, blocks } = record.demo.work;
+        if (
+          router.state === 'stopped' &&
+          router.reason?.code !== 'end' &&
+          blocks.some((block) => block.state === 'processing')
+        ) {
+          const { meta: _meta, ...now } = act(id, (demo) => retryInNewSession(record, demo, true));
+          return { ...now, switched: 'now' as const };
+        }
+        if (router.sessions.length === 0) {
+          const { meta: _meta, ...none } = answer(record);
+          return { ...none, switched: 'none' as const };
+        }
+        if (!router.switchRequested) playCoordinator(stage, id, demoSwitchRequested);
+        const { meta: _meta, ...next } = answer(record);
+        return { ...next, switched: 'next' as const };
+      });
+    },
+    // switchWorkerSession (packages/coordinator/src/commands.ts) and the Server's refusals for it.
+    switchCoordinatorWorker: (id, name) => {
+      stage.coordinatorWrites.push({ call: 'switch-worker', id, name });
+      return stage.answer('switchCoordinatorWorker', () => {
+        const record = open(stage, id);
+        const worker = record.demo.work.workers.find((held) => held.name === name);
+        if (!worker) throw apiError({ status: 404, code: 'not_found', message: 'Worker不存在' });
+        if (worker.status !== 'active')
+          throw apiError({ status: 409, code: 'coordinator_switch_refused', message: `Worker ${name} is archived` });
+        if (!worker.fullContext)
+          throw apiError({
+            status: 409,
+            code: 'coordinator_switch_refused',
+            message: `Worker ${name} does not have full context`,
+          });
+        if (!worker.switchRequested)
+          playCoordinator(stage, id, (demo) => ({
+            ...demo,
+            work: {
+              ...demo.work,
+              workers: demo.work.workers.map((held) => (held.name === name ? switchRequested(held) : held)),
+            },
+          }));
+        return { rev: nextRev() };
+      });
+    },
+    endCoordinator: (id) => {
+      stage.coordinatorWrites.push({ call: 'end', id });
+      return stage.answer('endCoordinator', () => {
+        open(stage, id);
+        return act(id, demoEnd);
+      });
+    },
+    reopenCoordinator: (id) => {
+      stage.coordinatorWrites.push({ call: 'reopen', id });
+      return stage.answer('reopenCoordinator', () => {
+        if (coordinatorOf(stage, id).demo.work.life.state !== 'ended')
+          throw apiError({ status: 409, code: 'coordinator_not_ended', message: '这个 Coordinator 没有结束' });
+        return act(id, demoReopen);
+      });
+    },
+    retryCoordinatorRouter: (id) => {
+      stage.coordinatorWrites.push({ call: 'retry', id });
+      return stage.answer('retryCoordinatorRouter', () => {
+        const record = open(stage, id);
+        const { state, reason } = record.demo.work.router;
+        // Waiting for its device, the batch goes on by itself once the device is back.
+        const forDevice = state === 'waiting' && ['device_offline', 'claude_halted'].includes(reason?.code ?? '');
+        if (forDevice || !['stopped', 'waiting'].includes(state))
+          throw apiError({ status: 409, code: 'coordinator_retry_refused', message: '现在没有可以重试的一批' });
+        const { meta: _meta, ...retried } = act(id, (demo) =>
+          retryInNewSession(record, demo, demo.work.router.switchRequested),
+        );
+        return retried;
+      });
+    },
+  };
+}
+
+/**
+ * A Worker the user asked to switch, with the prediction the core gives for it now (workers/sessions.ts
+ * switchForInput): a dead session stays dead; a free one switches at its next input because it was asked; one at
+ * work predicts nothing until it is free.
+ */
+function switchRequested(held: WorkDemo['work']['workers'][number]): WorkDemo['work']['workers'][number] {
+  const free = held.state?.state !== 'working';
+  const nextInputSwitch = held.nextInputSwitch === 'dead' || !free ? held.nextInputSwitch : 'requested';
+  return { ...held, switchRequested: true, nextInputSwitch };
+}
+
+type DemoWorker = WorkDemo['work']['workers'][number];
+
+/**
+ * Who the words are for, as packages/coordinator control/address.ts tells: `to` given, that Worker (404 when there is
+ * none); otherwise an `@name` at the start, followed by whitespace or the end, that is one of its Workers; else the
+ * Router (undefined).
+ */
+function addressee(record: DemoCoordinator, text: string, to: string | undefined): DemoWorker | undefined {
+  const workers = record.demo.work.workers;
+  if (to !== undefined) {
+    const named = workers.find((held) => held.name === to);
+    if (!named) throw apiError({ status: 404, code: 'not_found', message: 'Worker不存在' });
+    return named;
+  }
+  const head = /^@(\S*)/u.exec(text);
+  return head ? workers.find((held) => held.name === head[1]) : undefined;
+}
+
+const refused = (code: string, message: string) => apiError({ status: 409, code: `coordinator_${code}`, message });
+
+/** A record of the system for the Router's reference, naming the Worker (packages/coordinator commands.ts). */
+function referenceRecord(
+  seq: number,
+  iso: string,
+  content: Extract<CoordinatorEntryVNext, { kind: 'system.event' }>['content'],
+  links: string[],
+): CoordinatorEntryVNext {
+  return { ...systemEvent(seq, iso, content), expects: 'info', links };
+}
+
+/**
+ * Items added to the end of a Worker's current session, numbered as the server's timeline numbers them: an input
+ * while it works belongs to the turn going on, one after a turn's end to the next.
+ */
+function sessionTail(demo: WorkDemo, worker: DemoWorker) {
+  const { n, id: sessionId } = worker.currentSession ?? worker.sessions.at(-1)!;
+  const held = demo.sessions[sessionId] ?? [];
+  const last = held.at(-1);
+  const ended =
+    last === undefined ? 0 : last.kind === 'turn_end' ? (last.turn ?? 0) : Math.max(0, (last.turn ?? 1) - 1);
+  return {
+    sessionId,
+    session: { n, id: sessionId },
+    held,
+    make: itemsOf(sessionId, Math.max(0, ...held.map((item) => item.id)), ended),
+  };
+}
+
+function withItems(demo: WorkDemo, sessionId: string, items: Item[]): WorkDemo['sessions'] {
+  return { ...demo.sessions, [sessionId]: [...(demo.sessions[sessionId] ?? []), ...items] };
+}
+
+const changeWorker = (demo: WorkDemo, name: string, change: (held: DemoWorker) => DemoWorker) =>
+  demo.work.workers.map((held) => (held.name === name ? change(held) : held));
+
+/**
+ * The user's words to a Worker (packages/coordinator commands.ts sayToWorker), as far as the stories need: an archived
+ * one reactivated first. Private speech cancels Questions. Its session gets the words as an
+ * input without an `origin`, and the entry names that session. A person's words clear its failures in a row
+ * (workers/sessions.ts sendToWorker, `human`).
+ */
+function demoToWorker(
+  demo: WorkDemo,
+  id: string,
+  name: string,
+  text: string,
+  via: 'session' | undefined,
+  files: CoordinatorAttachment[],
+): WorkDemo {
+  const iso = demo.now.toISOString();
+  let seq = nextSeq(demo);
+  const entries = [...demo.work.entries];
+  let worker = demo.work.workers.find((held) => held.name === name)!;
+  if (worker.status === 'archived') {
+    entries.push(referenceRecord(seq++, iso, { event: 'worker_reactivated', worker: name }, [name]));
+    worker = { ...worker, status: 'active', currentSession: worker.sessions.at(-1) ?? null };
+  }
+  let questions = demo.work.questions;
+  if (via === 'session' && worker.takeover) {
+    const cancelled = questions
+      .filter((each) => each.status === 'open' && each.forWorker === name)
+      .map((each) => each.n);
+    questions = questions.map((each) =>
+      cancelled.includes(each.n)
+        ? {
+            ...each,
+            status: 'cancelled',
+            cancelledBy: 'system',
+            cancelReason: QUESTIONS_CANCELLED_REASON,
+            statusSince: iso,
+            updatedAt: iso,
+          }
+        : each,
+    );
+    const ids = cancelled.map((n) => `Q${n}`);
+    if (ids.length > 0)
+      entries.push(
+        referenceRecord(seq++, iso, { event: 'questions_cancelled', worker: name, questions: ids }, [name, ...ids]),
+      );
+  }
+  const tail = sessionTail(demo, worker);
+  const said =
+    via === 'session'
+      ? userTalks(seq, iso, name, text, false, tail.session)
+      : userMentions(seq, iso, name, text, null, tail.session);
+  if (via === 'session' && !worker.takeover) said.expects = 'info';
+  if (files.length > 0) {
+    said.attachments = files;
+    Object.assign(said.content, { attachments: files.map((file) => file.fileId) });
+  }
+  entries.push(said);
+  const delivered = files.map(({ fileId, name, size, mime }) => ({
+    itemId: fileId,
+    name,
+    size,
+    mime,
+    path: `/Users/me/.vibench/attachments/${id}/${fileId}/${name}`,
+  }));
+  const input = tail.make.input(iso, renderWithAttachments(text, delivered));
+  delete input.origin;
+  const talking = {
+    ...worker,
+    takeoverAsked: worker.takeoverAsked || via === 'session',
+    takeover: via === 'session' && worker.takeover ? { ...worker.takeover, talked: true } : worker.takeover,
+    failStreak: 0,
+    failing: false,
+  };
+  return {
+    ...demo,
+    fresh: [],
+    sessions: withItems(demo, tail.sessionId, [input]),
+    work: { ...demo.work, entries, questions, workers: changeWorker(demo, name, () => talking) },
+  };
+}
+
+/** The words never go; what saying them did stays, but a talk of only those is none (reads.ts `talked`). */
+function demoCancel(demo: WorkDemo, seq: number): WorkDemo {
+  const at = demo.now.toISOString();
+  const entries = demo.work.entries.map((entry) =>
+    entry.seq === seq
+      ? {
+          ...entry,
+          placement: { ...entry.placement, held: 'dropped' as const, heldDetail: { kind: 'cancelled' as const, at } },
+        }
+      : entry,
+  );
+  const talked = (name: string, since: string) =>
+    entries.some(
+      (entry) =>
+        entry.kind === 'user.message' &&
+        entry.to === name &&
+        entry.expects === null &&
+        entry.at >= since &&
+        !isCancelled(entry),
+    );
+  const { to } = entries.find((entry) => entry.seq === seq)!;
+  const workers = demo.work.workers.map((held) =>
+    held.name === to && held.takeover
+      ? { ...held, takeover: { ...held.takeover, talked: talked(held.name, held.takeover.since) } }
+      : held,
+  );
+  return { ...demo, fresh: [], work: { ...demo.work, entries, workers } };
+}
+
+/** The hand-back (commands.ts handBack): recorded, and its request goes into the session; the Worker is at work on it. */
+function demoHandBack(demo: WorkDemo, name: string, summary: boolean): WorkDemo {
+  const iso = demo.now.toISOString();
+  if (!summary)
+    return {
+      ...demo,
+      work: {
+        ...demo.work,
+        workers: changeWorker(demo, name, (held) => ({ ...held, takeover: null, takeoverAsked: true })),
+        entries: [
+          ...demo.work.entries,
+          referenceRecord(nextSeq(demo), iso, { event: 'handed_back', worker: name, summary: false }, [name]),
+        ],
+      },
+    };
+  const worker = demo.work.workers.find((held) => held.name === name)!;
+  const tail = sessionTail(demo, worker);
+  const input = tail.make.input(iso, WORKER_HANDBACK);
+  input.origin = 'coordinator_handback';
+  return {
+    ...demo,
+    fresh: [],
+    sessions: withItems(demo, tail.sessionId, [input]),
+    work: {
+      ...demo.work,
+      entries: [
+        ...demo.work.entries,
+        referenceRecord(nextSeq(demo), iso, { event: 'handed_back', worker: name }, [name]),
+      ],
+      workers: changeWorker(demo, name, (held) => ({
+        ...held,
+        takeover: null,
+        takeoverAsked: true,
+        failStreak: 0,
+        failing: false,
+        interruptible: true,
+        state: { state: 'working', reason: null, since: iso },
+      })),
+    },
+  };
+}
+
+/** The user's interrupt (commands.ts interruptWorker): recorded, and the turn ends interrupted. */
+function demoInterrupt(demo: WorkDemo, name: string): WorkDemo {
+  const iso = demo.now.toISOString();
+  const worker = demo.work.workers.find((held) => held.name === name)!;
+  const tail = sessionTail(demo, worker);
+  const end = { ...tail.make.end(iso), outcome: 'interrupted' as const };
+  return {
+    ...demo,
+    fresh: [],
+    sessions: withItems(demo, tail.sessionId, [end]),
+    work: {
+      ...demo.work,
+      entries: [
+        ...demo.work.entries,
+        referenceRecord(nextSeq(demo), iso, { event: 'interrupt_requested', worker: name }, [name]),
+      ],
+      workers: changeWorker(demo, name, (held) => ({
+        ...held,
+        interruptible: false,
+        state: { state: 'idle', reason: null, since: iso },
+      })),
+    },
+  };
+}

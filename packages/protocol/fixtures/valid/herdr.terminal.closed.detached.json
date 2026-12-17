@@ -1,0 +1,5 @@
+{
+  "kind": "herdr.terminal.closed",
+  "streamId": "hterm_example",
+  "reason": "detached"
+}

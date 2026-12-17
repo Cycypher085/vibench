@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Issue 栏会话卡片</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/2d247a07afd361c5048ecf9392a61cdf">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&amp;family=Overpass+Mono:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+</style>
+</helmet>
+<div class="vb {{theme}}" style="width: 700px; min-height: 2800px;">
+<div class="board">
+
+<!-- A -->
+<section class="stack">
+  <p class="cap">A · 会话停了，最后一回合有回报 <span class="w">agent-session-manager#2，回合 2 之后</span></p>
+  <div>
+    <span class="seclabel"><svg class="ico lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>会话<span class="mono s13 mu" style="font-weight: 400;">2 条</span></span>
+    <div class="secsheet">
+      <div class="slhead"><span></span><span>#</span><span>名称</span><span>info</span><span style="text-align: right;">状态</span><span></span></div>
+      <div class="srow"><span class="lamp sm off"></span><span class="mono mu">#1</span><span class="nm">planning</span><span class="info"><b>opus-5-5</b> · 1 小时 9 分钟（18:58 起）</span><span class="st">已停止</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></div>
+      <div class="srow" style="border-bottom: 0;"><span class="lamp sm stopped"></span><span class="mono mu">#2</span><span class="nm">execution</span><span class="info"><b>sonnet-5-5</b> · ctx 61% · 1 小时 26 分钟（21:51 起）</span><span class="st">暂停连接<span class="plate" style="height: 20px; font-size: 11px;">当前</span></span><svg class="chev up" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></div>
+
+      <section class="scard" aria-label="选中的会话">
+        <div class="tier">
+          <p class="title">Usage 里的 session 在右侧抽屉打开</p>
+          <p class="hl s13 mu" style="flex-wrap: wrap; column-gap: 10px;"><span class="mono s12">Claude Code · claude-sonnet-5-5 · Effort xhigh</span><span><span class="mono">2</span> 个回合</span></p>
+        </div>
+
+        <div class="lastturn">
+          <div class="lthead">
+            <span class="b">最后一回合</span><span class="mu">·</span><span class="b">回合 2</span>
+            <span class="mono s12 mu">22:17 结束</span>
+            <span class="gap"></span>
+            <button type="button" class="btn ghost sm">在会话栏看<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+          </div>
+          <div class="ltbody">
+            <p class="hl s13"><span class="lamp sm done"></span><b>回合结束</b></p>
+            <p class="clamp2 s13">没能做成带截图的验收：屏幕唤醒后没锁、也亮着，screencapture 仍然失败，连整屏截图都不行。原因 报错是 could not create image from display，关掉沙箱也一样。</p>
+            <p class="rp clamp3b" style="margin-top: 4px; font-size: 13px;"><svg class="ico mu" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M9 14l2 2 4-4"></path></svg><span class="lbl">回报</span><span class="nofact">没做开发</span><span class="sep">·</span><span class="nofact">没做验证</span>没能做成带截图的验收：屏幕已唤醒，但 agent 没有屏幕录制权限，screencapture 失败，导览逻辑判定通过但没有截图，真点击验收也没做。请在有权限的终端运行 make screenshot-usage-view（ASM_DB 和 SHOT_DIR 指向 tmp/2026-11-19-usage-drawer/），或给 vibench-dispatcher 授屏幕录制权限后再让我跑。</p>
+          </div>
+        </div>
+
+        <div class="cardfoot">
+          <button type="button" class="btn ghost sm"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M15 4v16"></path></svg>在会话栏打开</button>
+          <button type="button" class="btn ghost sm mu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14H6L5 6"></path></svg>删除会话</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <ul class="note" style="padding-left: 1.1em; list-style: disc; display: grid; gap: 4px;">
+    <li>三层：<b>这条会话</b>（标题、配置、回合数，有总结和验证 / Code Review 记录时也在这层）→ <b>最后一回合</b>（白纸的块，标题写明「最后一回合 · 回合 2」）→ <b>现在</b>（Agent 在工作或在等你回答时才有，见 B、C）。从上到下和时间线同一个方向。</li>
+    <li>回合号和「2 个回合」都按会话栏回合卡的数法算，两边一致。「在会话栏看」打开会话栏并定位到回合 2。</li>
+    <li>回报和回合卡上一样：图标、「回报」、做了 / 没做开头，结论接在后面，最多三行。Agent 最后的话两行，在回报上面。</li>
+    <li>不再拿总结的第一句顶替 Agent 最后的话：总结属于整条会话，放在第一层。</li>
+  </ul>
+</section>
+
+<!-- B -->
+<section class="stack">
+  <p class="cap">B · Agent 在工作：进行中的回合和上一回合的回报分开 <span class="w">示意：回合 3 进行中</span></p>
+  <section class="scard" aria-label="选中的会话">
+    <div class="tier">
+      <p class="title">Usage 里的 session 在右侧抽屉打开</p>
+      <p class="hl s13 mu" style="flex-wrap: wrap; column-gap: 10px;"><span class="mono s12">Claude Code · claude-sonnet-5-5 · Effort xhigh</span><span><span class="mono">3</span> 个回合</span></p>
+      <p class="hl s13" style="margin-top: 2px;"><svg class="ico mu" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path></svg><span class="b s12" style="flex-shrink: 0;">总结</span><span class="trunc">抽屉功能已提交，截图验收因为屏幕录制权限一直没做成。</span></p>
+    </div>
+    <div class="lastturn">
+      <div class="lthead">
+        <span class="b">上一回合</span><span class="mu">·</span><span class="b">回合 2</span>
+        <span class="mono s12 mu">22:17 结束</span>
+        <span class="gap"></span>
+        <button type="button" class="btn ghost sm">在会话栏看<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+      </div>
+      <div class="ltbody">
+        <p class="hl s13"><span class="lamp sm done"></span><b>回合结束</b><span class="trunc">没能做成带截图的验收：屏幕唤醒后没锁、也亮着，screencapture 仍然失败…</span></p>
+        <p class="rp clamp3b" style="margin-top: 4px; font-size: 13px;"><svg class="ico mu" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M9 14l2 2 4-4"></path></svg><span class="lbl">回报</span><span class="nofact">没做开发</span><span class="sep">·</span><span class="nofact">没做验证</span>没能做成带截图的验收：屏幕已唤醒，但 agent 没有屏幕录制权限，screencapture 失败，导览逻辑判定通过但没有截图，真点击验收也没做。请在有权限的终端运行 make screenshot-usage-view（ASM_DB 和 SHOT_DIR 指向 tmp/2026-11-19-usage-drawer/），或给 vibench-dispatcher 授屏幕录制权限后再让我跑。</p>
+      </div>
+    </div>
+    <div class="now" role="status">
+      <span class="lamp md work breathe"></span>
+      <span class="what">回合 3 进行中</span>
+      <span class="mono s12 mu">3 分钟</span>
+      <span class="callrow grow"><span class="nm">Bash</span><span class="sum">make test 2&gt;&amp;1 | tail -20</span></span>
+    </div>
+    <div class="cardfoot">
+      <button type="button" class="btn ghost sm"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M15 4v16"></path></svg>在会话栏打开</button>
+      <button type="button" class="btn ghost sm mu" aria-disabled="true" style="opacity: 0.55;"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14H6L5 6"></path></svg>删除会话</button>
+    </div>
+  </section>
+  <ul class="note" style="padding-left: 1.1em; list-style: disc; display: grid; gap: 4px;">
+    <li>有回合在进行时，已结束的那块叫「上一回合」：结束那一行收成一行，回报照旧最多三行（和回合卡同一个规则），下面是「现在」。</li>
+    <li>「现在」是会话输入区状态行的小号：灯、哪一回合、多久、Agent 正在做的那一步（跟着推送变）。它在最下面，紧挨着操作。</li>
+    <li>总结那一行是示意（这条会话实际没有总结）。</li>
+  </ul>
+</section>
+
+<!-- C -->
+<section class="stack">
+  <p class="cap">C · 等你回答 <span class="w">示意：回合 3 停在提问上</span></p>
+  <section class="scard" aria-label="选中的会话">
+    <div class="tier">
+      <p class="title">Usage 里的 session 在右侧抽屉打开</p>
+      <p class="hl s13 mu" style="flex-wrap: wrap; column-gap: 10px;"><span class="mono s12">Claude Code · claude-sonnet-5-5 · Effort xhigh</span><span><span class="mono">3</span> 个回合</span></p>
+    </div>
+    <div class="lastturn">
+      <div class="lthead">
+        <span class="b">上一回合</span><span class="mu">·</span><span class="b">回合 2</span>
+        <span class="mono s12 mu">22:17 结束</span>
+        <span class="gap"></span>
+        <button type="button" class="btn ghost sm">在会话栏看<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+      </div>
+      <div class="ltbody">
+        <p class="hl s13"><span class="lamp sm done"></span><b>回合结束</b><span class="trunc">没能做成带截图的验收：屏幕唤醒后没锁、也亮着，screencapture 仍然失败…</span></p>
+        <p class="rp clamp3b" style="margin-top: 4px; font-size: 13px;"><svg class="ico mu" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M9 14l2 2 4-4"></path></svg><span class="lbl">回报</span><span class="nofact">没做开发</span><span class="sep">·</span><span class="nofact">没做验证</span>没能做成带截图的验收：屏幕已唤醒，但 agent 没有屏幕录制权限，screencapture 失败，导览逻辑判定通过但没有截图，真点击验收也没做。请在有权限的终端运行 make screenshot-usage-view（ASM_DB 和 SHOT_DIR 指向 tmp/2026-11-19-usage-drawer/），或给 vibench-dispatcher 授屏幕录制权限后再让我跑。</p>
+      </div>
+    </div>
+    <div class="now" style="border-color: var(--ask-edge);">
+      <span class="lamp md ask"></span>
+      <span class="what">等你回答：1 个问题</span>
+      <span class="s13 mu">回合 3</span>
+      <span class="gap"></span>
+      <button type="button" class="btn sm">去回答<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+    </div>
+    <div class="cardfoot">
+      <button type="button" class="btn ghost sm"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M15 4v16"></path></svg>在会话栏打开</button>
+      <button type="button" class="btn ghost sm mu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14H6L5 6"></path></svg>删除会话</button>
+    </div>
+  </section>
+  <ul class="note" style="padding-left: 1.1em; list-style: disc; display: grid; gap: 4px;">
+    <li>等你的事要醒目：「现在」这条用灯（按 Issue 等你的类别着色）、粗体、加深的边框，和上面的历史分开。底色仍是桌面色，不涂类别色：类别色留给待你处理。</li>
+    <li>「去回答」是新加的：打开会话栏并定位到那个提问。不要的话可以去掉，靠「在会话栏打开」。</li>
+  </ul>
+</section>
+
+<!-- D -->
+<section class="stack">
+  <p class="cap">D · 最后一回合没有回报：不拿更早回合的顶替 <span class="w">故事 designReported(true)</span></p>
+  <section class="scard" aria-label="选中的会话">
+    <div class="tier">
+      <p class="title">实现回报展示</p>
+      <p class="hl s13 mu" style="flex-wrap: wrap; column-gap: 10px;"><span class="mono s12">Claude Code · claude-opus-5-5 · Effort high</span><span><span class="mono">2</span> 个回合</span></p>
+    </div>
+    <div class="lastturn">
+      <div class="lthead">
+        <span class="b">最后一回合</span><span class="mu">·</span><span class="b">回合 2</span>
+        <span class="mono s12 mu">10:42 结束</span>
+        <span class="gap"></span>
+        <button type="button" class="btn ghost sm">在会话栏看<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+      </div>
+      <div class="ltbody">
+        <p class="hl s13"><span class="lamp sm done"></span><b>回合结束</b></p>
+        <p class="clamp2 s13">会话列表的结论最多两行，头部显示完整内容，这是上一回合就定下的。</p>
+      </div>
+    </div>
+    <div class="cardfoot">
+      <button type="button" class="btn ghost sm"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M15 4v16"></path></svg>在会话栏打开</button>
+      <button type="button" class="btn ghost sm mu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14H6L5 6"></path></svg>删除会话</button>
+    </div>
+  </section>
+  <p class="cap" style="margin-top: 4px;">最后一回合整理中、Reporter 失败时，那一行换成：</p>
+  <div class="lastturn">
+    <div class="ltbody">
+      <p class="rep" role="status"><span class="lamp sm work breathe"></span><span class="lbl">回报</span><span class="mu">整理中…</span></p>
+      <p class="rep"><span class="lamp sm fault"></span><span class="lbl">回报</span><span class="rfault">Reporter 没有回报：Reporter 连接中断，请重试</span></p>
+    </div>
+  </div>
+  <ul class="note" style="padding-left: 1.1em; list-style: disc; display: grid; gap: 4px;">
+    <li>回合 2 是直接回答，没跑 Reporter，块里就没有回报那一行，也不写「这回合没有回报」（和回合卡一致）。回合 1 的回报只在会话栏的回合 1 上。</li>
+    <li>备选：写一行淡字「这回合没有回报」。好处是读者知道不是漏了；坏处是又出现一句像「判错了」的话。设计稿选不写。</li>
+  </ul>
+</section>
+
+<!-- E -->
+<section class="stack">
+  <p class="cap">E · 验证会话：这条会话最近交的验证，单独一行写清 <span class="w">#3 verification</span></p>
+  <section class="scard" aria-label="选中的会话">
+    <div class="tier">
+      <p class="title">按需求和 plan 验证</p>
+      <p class="hl s13 mu" style="flex-wrap: wrap; column-gap: 10px;"><span class="mono s12">Codex · gpt-6.2-sol · Effort high</span><span><span class="mono">1</span> 个回合</span></p>
+      <p class="hl s13" style="margin-top: 4px; flex-wrap: wrap; row-gap: 4px;">
+        <span class="b s12" style="flex-shrink: 0;">最近交的验证</span>
+        <span class="verdict needs">待你确认</span>
+        <span>第 1 次</span>
+        <span class="mu">· 回合 1 交的 · 10:21</span>
+        <span class="gap"></span>
+        <button type="button" class="linkish">看验证记录</button>
+      </p>
+    </div>
+    <div class="lastturn">
+      <div class="lthead">
+        <span class="b">最后一回合</span><span class="mu">·</span><span class="b">回合 1</span>
+        <span class="mono s12 mu">10:21 结束</span>
+        <span class="gap"></span>
+        <button type="button" class="btn ghost sm">在会话栏看<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+      </div>
+      <div class="ltbody">
+        <p class="hl s13"><span class="lamp sm done"></span><b>回合结束</b></p>
+        <p class="clamp2 s13">验证做完了。抽屉打开、点标题跳转、Copy resume 只有图标都核对过，截图在 verification/preview/。真实鼠标点行和行高亮因为键鼠空闲不足没跑。</p>
+        <p class="rp clamp3b" style="margin-top: 4px; font-size: 13px;"><svg class="ico mu" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M9 14l2 2 4-4"></path></svg><span class="lbl">回报</span><span class="fact">做了验证</span><span class="verdict needs">待你确认 2 项</span>Usage 会话点击后在右侧抽屉打开、点标题跳转 Sessions、Copy resume 仅图标均已验证通过；真实鼠标交互和行高亮因键鼠空闲不足未执行，需用户确认。</p>
+      </div>
+    </div>
+    <div class="cardfoot">
+      <button type="button" class="btn ghost sm"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M15 4v16"></path></svg>在会话栏打开</button>
+      <button type="button" class="btn ghost sm mu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14H6L5 6"></path></svg>删除会话</button>
+    </div>
+  </section>
+  <ul class="note" style="padding-left: 1.1em; list-style: disc; display: grid; gap: 4px;">
+    <li>验证和 Code Review 的结论属于整条会话，放第一层，收成一行：结论标签、第几次、哪个回合交的、看记录。原来卡片里整段的结论和待确认项不再重复（最后一回合的回报里已有结论；完整的在验证记录和待你处理里）。</li>
+    <li>Agent 最后的话（Codex 的）这里是示意摘写，实际取时间线最后一段。</li>
+  </ul>
+</section>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":700,"height":2800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: this.props.night ? 'night' : '' };
+  }
+}
+</script>
+</body>
+</html>

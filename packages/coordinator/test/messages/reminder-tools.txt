@@ -1,0 +1,107 @@
+### list {"what":"reminders"}
+No pending reminders.
+
+### set_reminder {"after_minutes":1.5,"text":"Check CI"}
+Reminder R1 set for 2026-12-01T10:01:30.000Z.
+
+### set_reminder {"after_minutes":2,"text":"Check the deploy"}
+Reminder R2 set for 2026-12-01T10:02:00.000Z.
+
+### list {"what":"reminders"}
+R1 · 2026-12-01T10:01:30.000Z · Check CI
+R2 · 2026-12-01T10:02:00.000Z · Check the deploy
+
+### read {"id":"R1"}
+R1
+status: pending
+dueAt: 2026-12-01T10:01:30.000Z
+createdAt: 2026-12-01T10:00:00.000Z
+settledAt: null
+
+text:
+Check CI
+
+### read_status {}
+## Status of this Coordinator
+Title: None.
+Goal: None.
+Summary: None.
+Next: None.
+
+## Recent Decisions
+None.
+
+## Recent entries of the Thread
+ROUTER is you. Unnamed tool calls are yours. In tools write entry 12 as E:12.
+1 USER: Check on CI later.
+2 list({"what":"reminders"})
+3 set_reminder({"after_minutes":1.5,"text":"Check CI"}) → R1
+4 set_reminder({"after_minutes":2,"text":"Check the deploy"}) → R2
+5 list({"what":"reminders"}) → R1, R2
+6 read({"id":"R1"})
+
+## tasks
+None.
+
+## workers
+None.
+
+## flags
+None.
+
+## questions
+None.
+
+## artifacts
+None.
+
+## reminders
+R1 · 2026-12-01T10:01:30.000Z · Check CI
+R2 · 2026-12-01T10:02:00.000Z · Check the deploy
+
+## Role defaults
+- router: claude/claude-opus-5-5/high
+- default: claude
+- advisor: claude
+- design: claude
+- plan: claude
+- execute: claude
+- review: claude
+- verify: claude
+
+## Available models
+- claude: unknown
+- codex: unknown
+- agy: unknown
+
+### cancel_reminder {"id":"R2"}
+Reminder R2 cancelled.
+
+### read {"id":"R2"}
+R2
+status: cancelled
+dueAt: 2026-12-01T10:02:00.000Z
+createdAt: 2026-12-01T10:00:00.000Z
+settledAt: 2026-12-01T10:00:00.000Z
+
+text:
+Check the deploy
+
+### cancel_reminder {"id":"R2"}
+(rejected) Reminder R2 was already cancelled.
+
+### cancel_reminder {"id":"R3"}
+(rejected) No reminder R3 exists here. Use list reminders to find pending IDs.
+
+### read {"id":"R1"}
+R1
+status: fired
+dueAt: 2026-12-01T10:01:30.000Z
+createdAt: 2026-12-01T10:00:00.000Z
+settledAt: 2026-12-01T10:01:30.000Z
+
+text:
+Check CI
+
+### cancel_reminder {"id":"R1"}
+(rejected) Reminder R1 has already fired.

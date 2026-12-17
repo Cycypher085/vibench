@@ -1,0 +1,83 @@
+[
+  {
+    "seq": 1,
+    "kind": "session_started",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_started",
+      "resumed": false,
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions"
+    },
+    "detail": null
+  },
+  {
+    "seq": 12,
+    "kind": "tool_call",
+    "toolUseId": "toolu_011Z9S5gvyq28ZLJ5g6CiWn5",
+    "requestId": null,
+    "data": {
+      "kind": "tool_call",
+      "toolUseId": "toolu_011Z9S5gvyq28ZLJ5g6CiWn5",
+      "name": "Bash",
+      "summary": "sleep 120; echo BG-DONE",
+      "state": "done"
+    },
+    "detail": {
+      "input": {
+        "command": "sleep 120; echo BG-DONE",
+        "description": "Sleep 120 seconds then print BG-DONE",
+        "run_in_background": true
+      },
+      "result": {
+        "text": "Command running in background with ID: be0y7d0iv. Output is being written to: /tmp/vibench-fixture/claude-tmp/-tmp-vibench-fixture-repo/a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3/tasks/be0y7d0iv.output. You will be notified when it completes. To check interim output, use Read on that file path.",
+        "truncated": false
+      }
+    }
+  },
+  {
+    "seq": 17,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "STARTED"
+    },
+    "detail": null
+  },
+  {
+    "seq": 18,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "outcome": "completed",
+      "subtype": "success",
+      "durationMs": 6415,
+      "numTurns": 2,
+      "backgroundPending": true
+    },
+    "detail": null
+  },
+  {
+    "seq": null,
+    "kind": "background_stopped",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "background_stopped",
+      "reason": "timeout",
+      "minutes": 20,
+      "tasks": [
+        {
+          "taskId": "be0y7d0iv",
+          "description": "Sleep 120 seconds then print BG-DONE"
+        }
+      ]
+    },
+    "detail": null
+  }
+]

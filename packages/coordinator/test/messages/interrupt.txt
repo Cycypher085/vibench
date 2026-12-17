@@ -1,0 +1,13 @@
+Interrupt requested for notes. Its turn record will say how the turn ended. Send new instructions with message_worker if needed.
+
+---
+
+(rejected) This Worker has no turn to interrupt: only its background tasks are running. Message the Worker to check or stop them first. Archive it if that fails.
+
+---
+
+(rejected) This Worker is not working, so there is no turn to interrupt. If it is still starting or resuming, messages already sent reach it once it runs.
+
+---
+
+The user requested an interrupt for Worker notes. Its turn record says how the turn ended.

@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>A：确认的三处</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&amp;family=Overpass+Mono:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+:root{--bg:oklch(0.925 0.017 168);--fg:oklch(0.23 0.022 215);--edge:oklch(0.87 0.02 170);--desk:oklch(0.9 0.02 170);--card:oklch(0.99 0.004 168);--rule:oklch(0.885 0.028 205);--plate:oklch(0.22 0.018 220);--plate-ink:oklch(0.97 0.004 168);--pressed:oklch(0.855 0.026 180);--secondary:oklch(0.965 0.009 168);--muted:oklch(0.44 0.02 205);--input:oklch(0.72 0.022 190);--c-lamp:oklch(0.65 0.11 195);--c-edge:oklch(0.8 0.07 195);--c-ground:oklch(0.965 0.02 195);--c-ink:oklch(0.43 0.08 195);--g-lamp:oklch(0.64 0.13 150);--g-edge:oklch(0.8 0.08 150);--g-ground:oklch(0.965 0.025 150);--g-ink:oklch(0.42 0.09 150);--y-lamp:oklch(0.8 0.16 75);--wf:oklch(0.62 0.15 250);--review:oklch(0.62 0.13 160);--done:oklch(0.6 0.13 150);--todo:oklch(0.6 0.02 205);--mono:"Overpass Mono",ui-monospace,Menlo,monospace}
+.vb *{box-sizing:border-box}
+.vb p{margin:0}
+.ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mono{font-family:var(--mono)}
+.mut{color:var(--muted)}
+.mark{display:inline-block;width:10px;height:10px;border-radius:2px;flex:none}
+.lamp{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
+@keyframes breathe{0%,100%{opacity:1}50%{opacity:.35}}
+.breathe{animation:breathe 2.4s ease-in-out infinite}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 11px;border:1px solid var(--input);border-bottom-width:2px;border-radius:3px;background:var(--secondary);font-size:13px;font-weight:700;white-space:nowrap;flex:none;color:var(--fg)}
+.btn-main{background:var(--plate);border-color:var(--plate);color:var(--plate-ink)}
+.ibtn{width:36px;height:36px;padding:0}
+.plate{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 7px 0 10px;border:1.5px solid var(--fg);border-radius:2px;background:var(--card);font-size:12px;font-weight:700;letter-spacing:.06em;white-space:nowrap;flex:none}
+.strip{position:relative;background:var(--bg);border:1px solid var(--edge);border-radius:4px;height:54px;display:flex;align-items:center;gap:6px;padding:0 12px 0 16px}
+.navp{height:36px;display:flex;align-items:center;gap:8px;padding:0 7px 0 15px;border-radius:3px;white-space:nowrap;flex:none;font-size:14px;font-weight:700}
+.nav-c{background:var(--c-ground);box-shadow:inset 0 0 0 1px var(--c-edge);color:var(--c-ink)}
+.nav-g{background:var(--g-ground);box-shadow:inset 0 0 0 1px var(--g-edge);color:var(--g-ink)}
+.info{height:36px;display:flex;align-items:center;gap:8px;padding:0 8px;color:var(--muted);font-size:13px;white-space:nowrap;flex:none}
+.menu{position:absolute;z-index:2;right:10px;top:50px;width:262px;background:var(--card);border:1px solid var(--edge);border-radius:4px;padding:5px}
+.mi{display:grid;grid-template-columns:18px minmax(0,1fr);column-gap:10px;padding:8px 9px;border-radius:3px}
+.mi b{font-size:14px}
+.mi span.g{grid-column:2;font-size:12.5px;color:var(--muted)}
+.mi-first{background:var(--pressed);box-shadow:inset 0 0 0 1px var(--fg)}
+.msep{height:1px;background:var(--edge);margin:4px 6px}
+.cbox{background:var(--bg);border:1px solid var(--edge);border-radius:4px;padding:14px 16px 0}
+.tabstub{margin-top:14px;width:150px;height:14px;border:1px solid var(--edge);border-bottom:0;border-radius:4px 4px 0 0;background:var(--card)}
+.brief{display:flex;flex-wrap:wrap;align-items:center;column-gap:14px;row-gap:6px;font-size:13px;color:var(--muted)}
+.bi{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.bi b{color:var(--fg);font-weight:600;font-size:12.5px}
+.wt{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 6px;border:1px solid var(--input);border-radius:2px;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap;flex:none}
+.wt .n{font-family:var(--mono);font-size:11.5px;font-weight:600;color:var(--fg)}
+.wt-none{border-style:dashed}
+.fplate{display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid var(--input);border-radius:2px;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.fplate-ink{border:1.5px solid var(--fg);color:var(--fg)}
+.pc{background:var(--card);border:1px solid var(--edge);border-radius:4px;overflow:hidden;margin-top:10px}
+.now{background:var(--secondary);padding:0 14px}
+.row{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--edge);font-size:14px;line-height:1.55}
+.row:first-child{border-top:0}
+.lab{color:var(--muted);font-weight:600}
+.jump{font-size:13px;font-weight:700;text-decoration:underline;text-decoration-color:var(--input);text-underline-offset:3px}
+.sec{margin-top:30px}
+.sec h2{margin:0;font-size:18px;font-weight:700}
+.sec .lead{font-size:13.5px;line-height:1.65;color:var(--muted);margin-top:4px;max-width:1150px}
+.grid{display:grid;grid-template-columns:repeat(3,390px);column-gap:24px;row-gap:22px;margin-top:14px;align-items:start}
+.cell .cap{font-size:13px;line-height:1.5;margin-bottom:8px}
+.cell .cap b{font-size:14px}
+.wide{grid-column:span 2}
+.dstrip{position:relative;background:var(--bg);border:1px solid var(--edge);border-radius:4px;height:56px;display:flex;align-items:center;gap:8px;padding:0 24px}
+</style>
+</helmet>
+<div class="vb" style="width: 1300px; height: 2000px; overflow: hidden; background: var(--desk); color: var(--fg); font-family: Overpass, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', system-ui, sans-serif; padding: 26px 22px">
+
+  <div style="font-size: 20px; font-weight: 700">确认的三处：快捷按钮、运行状况、两块牌子</div>
+  <div class="mut" style="font-size: 13.5px; margin-top: 4px">A、B、C 都按建议定了。下面每一格是一种情况；手机按 390 宽画。</div>
+
+  <!-- ============ A ============ -->
+  <div class="sec">
+    <h2>A · 手机头部的快捷按钮</h2>
+    <p class="lead">手机上最多露一个主按钮：草稿是「启动」，已结束是「重新打开」。露出时 ⓘ 只留图标，点开照样是 Issue 信息。「确认通过」「完成」照今天窄屏的规则放进「⋯」第一项，待你处理的卡片上有同一个按钮；「编辑」进「⋯」。桌面照旧全部露出。</p>
+    <div class="grid">
+
+      <div class="cell">
+        <div class="cap"><b>平常</b> <span class="mut">· 没有快捷按钮：ⓘ 写创建日期</span></div>
+        <div class="strip">
+          <span class="navp nav-c"><span class="mark" style="background: var(--c-lamp)"></span>回合结束<svg class="ic" viewBox="0 0 24 24" width="16" height="16"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg></span>
+          <span style="flex: 1"></span>
+          <span class="info"><svg class="ic" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path></svg>11月20日创建<svg class="ic" viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6"></path></svg></span>
+          <span class="btn ibtn"><svg class="ic" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></span>
+        </div>
+      </div>
+
+      <div class="cell" style="height: 300px">
+        <div class="cap"><b>草稿</b> <span class="mut">· 露「启动」，ⓘ 只留图标；「编辑」在「⋯」里</span></div>
+        <div class="strip">
+          <span class="btn" style="height: 36px; gap: 8px; padding: 0 7px 0 14px; font-size: 14px"><svg class="ic" viewBox="0 0 24 24" width="16" height="16"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"></path></svg>Issue 信息<svg class="ic" viewBox="0 0 24 24" width="16" height="16"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg></span>
+          <span style="flex: 1"></span>
+          <span class="btn ibtn" style="background: transparent; border-color: transparent; color: var(--muted)" aria-label="Issue 信息"><svg class="ic" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path></svg></span>
+          <span class="btn btn-main" style="height: 36px">启动</span>
+          <span class="btn ibtn" style="background: var(--pressed); box-shadow: inset 0 0 0 1px var(--fg)"><svg class="ic" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></span>
+          <div class="menu">
+            <div class="mi mi-first"><svg class="ic" viewBox="0 0 24 24" width="16" height="16"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg><b>编辑</b><span class="g">改标题、描述和会话设置</span></div>
+            <div class="mi"><svg class="ic" viewBox="0 0 24 24" width="16" height="16"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"></path></svg><b>移到 Backlog</b><span class="g">保持草稿</span></div>
+            <div class="msep"></div>
+            <div class="mi"><svg class="ic" viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="10"></circle><path d="M15 9l-6 6M9 9l6 6"></path></svg><b>取消 Issue</b><span class="g">结束 Issue，记为已取消</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cell">
+        <div class="cap"><b>已结束</b> <span class="mut">· 露「重新打开」，ⓘ 只留图标</span></div>
+        <div class="strip">
+          <span class="btn" style="height: 36px; gap: 8px; padding: 0 7px 0 14px; font-size: 14px"><svg class="ic" viewBox="0 0 24 24" width="16" height="16"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2zM18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg>会话<svg class="ic" viewBox="0 0 24 24" width="16" height="16"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg></span>
+          <span style="flex: 1"></span>
+          <span class="btn ibtn" style="background: transparent; border-color: transparent; color: var(--muted)" aria-label="Issue 信息"><svg class="ic" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path></svg></span>
+          <span class="btn" style="height: 36px"><svg class="ic" viewBox="0 0 24 24" width="15" height="15"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5"></path></svg>重新打开</span>
+          <span class="btn ibtn"><svg class="ic" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></span>
+        </div>
+      </div>
+
+      <div class="cell" style="height: 290px">
+        <div class="cap"><b>验证通过了，等你确认</b> <span class="mut">· 「确认通过」是「⋯」第一项，卡片上也有</span></div>
+        <div class="strip">
+          <span class="navp nav-g" style="max-width: 200px"><span class="mark" style="background: var(--g-lamp)"></span><span style="overflow: hidden; text-overflow: ellipsis">验证通过了，等你确认</span><svg class="ic" viewBox="0 0 24 24" width="16" height="16"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg></span>
+          <span style="flex: 1"></span>
+          <span class="info" style="padding: 0 4px"><svg class="ic" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path></svg>11月20日创建</span>
+          <span class="btn ibtn" style="background: var(--pressed); box-shadow: inset 0 0 0 1px var(--fg)"><svg class="ic" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></span>
+          <div class="menu">
+            <div class="mi mi-first"><svg class="ic" viewBox="0 0 24 24" width="16" height="16"><path d="M20 6L9 17l-5-5"></path></svg><b>确认通过</b><span class="g">结束 Issue，记为已完成</span></div>
+            <div class="mi"><svg class="ic" viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="10"></circle><path d="M15 9l-6 6M9 9l6 6"></path></svg><b>取消 Issue</b><span class="g">结束 Issue，记为已取消</span></div>
+            <div class="msep"></div>
+            <div class="mi"><svg class="ic" viewBox="0 0 24 24" width="16" height="16"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"></path></svg><b>搁置</b><span class="g">先不处理，移出「待你处理」</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cell wide">
+        <div class="cap"><b>桌面</b> <span class="mut">· 照旧全部露出，放在状态牌和「⋯」之间</span></div>
+        <div class="dstrip">
+          <span class="navp nav-g"><span class="mark" style="background: var(--g-lamp)"></span>验证通过了，等你确认<span class="mut" style="font-size: 12px; font-weight: 400">等了 6 分</span><svg class="ic" viewBox="0 0 24 24" width="15" height="15"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg></span>
+          <span style="flex: 1"></span>
+          <span class="info"><svg class="ic" viewBox="0 0 24 24" width="17" height="17"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path></svg>11月20日创建<svg class="ic" viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6"></path></svg></span>
+          <span class="plate"><span class="mark" style="background: var(--review)"></span>In Review<svg class="ic" viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6"></path></svg></span>
+          <span class="btn btn-main"><svg class="ic" viewBox="0 0 24 24" width="15" height="15"><path d="M20 6L9 17l-5-5"></path></svg>确认通过</span>
+          <span class="btn" style="width: 34px; padding: 0"><svg class="ic" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></span>
+        </div>
+        <div class="cap" style="margin-top: 16px"><b>768–1024 宽</b> <span class="mut">· 会话栏是抽屉时，「会话」排在快捷按钮最前</span></div>
+        <div class="dstrip">
+          <span class="btn" style="gap: 8px; padding: 0 8px 0 14px; font-size: 14px"><svg class="ic" viewBox="0 0 24 24" width="16" height="16"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"></path></svg>Issue 信息<svg class="ic" viewBox="0 0 24 24" width="15" height="15"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg></span>
+          <span style="flex: 1"></span>
+          <span class="info"><svg class="ic" viewBox="0 0 24 24" width="17" height="17"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path></svg>今天创建<svg class="ic" viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6"></path></svg></span>
+          <span class="plate"><span class="mark" style="background: var(--todo)"></span>To Do<svg class="ic" viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6"></path></svg></span>
+          <span class="btn"><svg class="ic" viewBox="0 0 24 24" width="15" height="15"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>编辑</span>
+          <span class="btn btn-main">启动</span>
+          <span class="btn" style="width: 34px; padding: 0"><svg class="ic" viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></span>
+        </div>
+        <p class="mut" style="font-size: 12.5px; margin-top: 6px">草稿没有会话，所以这一格没有「会话」按钮；已经启动的 Issue 在这个宽度下，「会话」排在快捷按钮最前面。</p>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============ B ============ -->
+  <div class="sec">
+    <h2>B · 原来头部那句运行状况</h2>
+    <p class="lead">概况里会话那一项前面带一盏灯，颜色和呼吸跟会话列表一样；完整的那句话写进 Issue 信息的「会话」那一行。已结束的 Issue，时间那一项写结束的日期；草稿的会话那一项写「还没启动」。上半是内容区顶上的概况，下半是 Issue 信息顶上那一块的「会话」「时间」两行。</p>
+    <div class="grid">
+
+      <div class="cell">
+        <div class="cap"><b>Agent 在工作</b> <span class="mut">· 工作色的灯，呼吸</span></div>
+        <div class="cbox"><div class="brief">
+          <span class="wt"><svg class="ic" viewBox="0 0 24 24" width="12" height="12"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg><span class="n">↑3</span><span class="n">*</span></span>
+          <span class="bi"><span class="lamp breathe" style="background: var(--wf)"></span><b class="mono">#2 execute</b>· 共 2 条会话</span>
+          <span class="bi">刚刚更新</span>
+        </div><div class="tabstub"></div></div>
+        <div class="pc"><div class="now">
+          <div class="row"><span class="lab">会话</span><span style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span class="lamp breathe" style="background: var(--wf)"></span><span class="mono" style="font-size: 13px; font-weight: 600">#2 execute</span>Agent 在工作 <span class="mut">· 已进行 <span class="mono" style="font-size: 12.5px">5 分</span></span><span class="jump">共 2 条 ›</span></span></div>
+          <div class="row"><span class="lab">时间</span><span>刚刚更新 <span class="mut">· 11月20日 <span class="mono" style="font-size: 12.5px">16:54</span> 创建</span></span></div>
+        </div></div>
+      </div>
+
+      <div class="cell">
+        <div class="cap"><b>等你回复</b> <span class="mut">· 灯是原因所属分类的颜色</span></div>
+        <div class="cbox"><div class="brief">
+          <span class="wt"><svg class="ic" viewBox="0 0 24 24" width="12" height="12"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg><span class="n">↑3</span><span class="n">*</span></span>
+          <span class="bi"><span class="lamp" style="background: var(--c-lamp)"></span><b class="mono">#1 design</b>· 共 1 条会话</span>
+          <span class="bi">11 分钟前更新</span>
+        </div><div class="tabstub"></div></div>
+        <div class="pc"><div class="now">
+          <div class="row"><span class="lab">会话</span><span style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span class="lamp" style="background: var(--c-lamp)"></span><span class="mono" style="font-size: 13px; font-weight: 600">#1 design</span>回合结束 <span class="mut">· 等了 <span class="mono" style="font-size: 12.5px">11 分</span></span><span class="jump">共 1 条 ›</span></span></div>
+          <div class="row"><span class="lab">时间</span><span>11 分钟前更新 <span class="mut">· 11月20日 <span class="mono" style="font-size: 12.5px">16:54</span> 创建</span></span></div>
+        </div></div>
+      </div>
+
+      <div class="cell">
+        <div class="cap"><b>等待额度</b> <span class="mut">· 「停下来了」的黄</span></div>
+        <div class="cbox"><div class="brief">
+          <span class="bi">主分支</span>
+          <span class="bi"><span class="lamp" style="background: var(--y-lamp)"></span><b class="mono">#2 execute</b>· 共 2 条会话</span>
+          <span class="bi">40 分钟前更新</span>
+        </div><div class="tabstub"></div></div>
+        <div class="pc"><div class="now">
+          <div class="row"><span class="lab">会话</span><span style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span class="lamp" style="background: var(--y-lamp)"></span><span class="mono" style="font-size: 13px; font-weight: 600">#2 execute</span>等待额度 <span class="mut">· <span class="mono" style="font-size: 12.5px">17:00</span> 重置后继续</span><span class="jump">共 2 条 ›</span></span></div>
+          <div class="row"><span class="lab">时间</span><span>40 分钟前更新 <span class="mut">· 11月20日 <span class="mono" style="font-size: 12.5px">16:54</span> 创建</span></span></div>
+        </div></div>
+      </div>
+
+      <div class="cell">
+        <div class="cap"><b>已完成</b> <span class="mut">· 时间那项写结束的日期，灯是完成色</span></div>
+        <div class="cbox"><div class="brief">
+          <span class="wt" style="opacity: .6"><svg class="ic" viewBox="0 0 24 24" width="12" height="12"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg></span>
+          <span class="bi"><span class="lamp" style="background: var(--done)"></span><b class="mono">#3 merge</b>· 共 3 条会话</span>
+          <span class="bi">11月24日完成</span>
+        </div><div class="tabstub"></div></div>
+        <div class="pc"><div class="now">
+          <div class="row"><span class="lab">会话</span><span style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span class="lamp" style="background: var(--done)"></span><span class="mono" style="font-size: 13px; font-weight: 600">#3 merge</span>已结束<span class="jump">共 3 条 ›</span></span></div>
+          <div class="row"><span class="lab">时间</span><span>11月24日 <span class="mono" style="font-size: 12.5px">10:02</span> 完成 <span class="mut">· 11月20日 <span class="mono" style="font-size: 12.5px">16:54</span> 创建</span></span></div>
+        </div></div>
+        <p class="mut" style="font-size: 12.5px; margin-top: 6px">已取消的一样，写「11月24日取消」，灯是熄灭的灰。</p>
+      </div>
+
+      <div class="cell">
+        <div class="cap"><b>草稿</b> <span class="mut">· 会话那项写「还没启动」，时间写创建时间</span></div>
+        <div class="cbox"><div class="brief">
+          <span class="wt wt-none"><svg class="ic" viewBox="0 0 24 24" width="12" height="12"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg></span>
+          <span class="bi">还没启动</span>
+          <span class="bi">今天 <span class="mono" style="font-size: 12px">09:12</span> 创建</span>
+        </div><div class="tabstub"></div></div>
+        <div class="pc"><div class="now">
+          <div class="row"><span class="lab">会话</span><span class="mut">还没启动</span></div>
+          <div class="row"><span class="lab">时间</span><span>今天 <span class="mono" style="font-size: 12.5px">09:12</span> 创建</span></div>
+        </div></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============ C ============ -->
+  <div class="sec">
+    <h2>C · 头部原来的两块牌子</h2>
+    <p class="lead">「没有描述」（草稿）和「已搁置 · 原因」挪进概况，排在工作区那项后面。手机上放不下时会折行。</p>
+    <div class="grid">
+
+      <div class="cell">
+        <div class="cap"><b>草稿，还没写描述</b> <span class="mut">· 启动是灰的，原因就在这块牌子</span></div>
+        <div class="cbox"><div class="brief">
+          <span class="wt wt-none"><svg class="ic" viewBox="0 0 24 24" width="12" height="12"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg></span>
+          <span class="fplate fplate-ink">没有描述</span>
+          <span class="bi">还没启动</span>
+          <span class="bi">今天 <span class="mono" style="font-size: 12px">09:12</span> 创建</span>
+        </div><div class="tabstub"></div></div>
+      </div>
+
+      <div class="cell">
+        <div class="cap"><b>已搁置</b> <span class="mut">· 淡色的牌子，写搁置时在等的原因</span></div>
+        <div class="cbox"><div class="brief">
+          <span class="wt"><svg class="ic" viewBox="0 0 24 24" width="12" height="12"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg><span class="n">↑3</span></span>
+          <span class="fplate">已搁置 · 回合结束</span>
+          <span class="bi"><span class="lamp" style="background: var(--todo)"></span><b class="mono">#1 design</b>· 共 1 条会话</span>
+          <span class="bi">2 天前更新</span>
+        </div><div class="tabstub"></div></div>
+      </div>
+
+      <div class="cell wide">
+        <div class="cap"><b>桌面</b> <span class="mut">· 同一行，宽了就不折</span></div>
+        <div class="cbox" style="padding: 14px 24px 0"><div class="brief">
+          <span class="bi">主分支</span>
+          <span class="fplate">已搁置 · 验证没通过</span>
+          <span class="bi"><span class="lamp" style="background: var(--todo)"></span><b class="mono">#2 verify</b>· 共 2 条会话</span>
+          <span class="bi">3 天前更新</span>
+        </div><div class="tabstub"></div></div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1300,"height":2000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

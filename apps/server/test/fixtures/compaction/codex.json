@@ -1,0 +1,60 @@
+[
+  {
+    "method": "item/started",
+    "params": {
+      "item": {
+        "type": "contextCompaction",
+        "id": "01a1f481-8942-7fe2-b11a-e1fae474c2bb",
+        "startedAtMs": 1795103492418,
+        "completedAtMs": null
+      },
+      "threadId": "01a1f481-7327-7f81-8fee-0b8f03da0882",
+      "turnId": "01a1f481-893b-7d12-b2cb-fd9d24e5c836",
+      "startedAtMs": 1795103492418
+    },
+    "emittedAtMs": 1795103492419
+  },
+  {
+    "method": "thread/tokenUsage/updated",
+    "params": {
+      "threadId": "01a1f481-7327-7f81-8fee-0b8f03da0882",
+      "turnId": "01a1f481-893b-7d12-b2cb-fd9d24e5c836",
+      "tokenUsage": {
+        "total": {
+          "totalTokens": 14648,
+          "inputTokens": 14643,
+          "cachedInputTokens": 12160,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 5,
+          "reasoningOutputTokens": 0
+        },
+        "last": {
+          "totalTokens": 18015,
+          "inputTokens": 0,
+          "cachedInputTokens": 0,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 0,
+          "reasoningOutputTokens": 0
+        },
+        "modelContextWindow": 475000
+      }
+    },
+    "emittedAtMs": 1795103498696
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "contextCompaction",
+        "id": "01a1f481-8942-7fe2-b11a-e1fae474c2bb",
+        "startedAtMs": 1795103492418,
+        "completedAtMs": 1795103498696
+      },
+      "threadId": "01a1f481-7327-7f81-8fee-0b8f03da0882",
+      "turnId": "01a1f481-893b-7d12-b2cb-fd9d24e5c836",
+      "contentTokenCount": null,
+      "completedAtMs": 1795103498696
+    },
+    "emittedAtMs": 1795103498697
+  }
+]

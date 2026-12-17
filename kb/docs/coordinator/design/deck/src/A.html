@@ -1,0 +1,61 @@
+<div class="vb app dk {{darkCls}} {{inumCls}}" style="grid-template-columns: {{cols}}; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif; color: var(--text-1)">
+
+<aside class="col left">
+<header class="head">
+<div class="crumbs"><span class="ib on cur" title="Home"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.2 12 3.5l8.5 6.7"></path><path d="M5.5 8.8V20h13V8.8"></path><path d="M10 20v-5.5h4V20"></path></svg></span></div>
+<span class="grow"></span>
+<button class="ib" title="收起左栏" aria-label="收起左栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg></button>
+</header>
+<div class="scroll lbody" style="padding-top: 12px">
+<sc-if value="{{hasProjects}}">
+<div class="dk-cells"><sc-for list="{{pjCells}}" as="p" hint-placeholder-count="6"><button class="dk-cell {{p.selCls}}" onClick="{{p.pick}}"><span class="nm">{{p.name}}</span><span class="dk-cnt"><sc-if value="{{p.hasW}}"><span class="{{p.wcls}}" title="等你处理的事"><span class="{{p.wIcls}}"></span>{{p.w}}</span></sc-if><sc-if value="{{p.hasLive}}"><span title="进行中的 Coordinator"><span class="ic ic-dk-coord"></span>{{p.live}}</span></sc-if><span title="open 的 Issue"><span class="ic ic-dk-issue"></span>{{p.open}}</span></span><sc-if value="{{p.hasDot}}"><span class="pdot {{p.dot}}"></span></sc-if></button></sc-for></div>
+<div class="dk-cellfoot"><button onClick="{{toggleMore}}">{{moreLabel}}</button><span class="grow"></span><sc-if value="{{hasSel}}"><button class="icon" onClick="{{goSettings}}" title="{{selName}} 的设置" aria-label="{{selName}} 的设置"><span class="ic ic-dk-gear"></span></button></sc-if><button class="icon" onClick="{{addPj}}" title="添加 Project" aria-label="添加 Project"><span class="ic ic-dk-plus"></span></button></div>
+<div class="dk-line" style="margin: 12px -20px 16px"></div>
+<div class="dk-h"><sc-if value="{{hasSel}}"><button class="dk-hlink" onClick="{{goList}}" title="去 Issue 列表页：搜索、筛选、排序">Issue<span class="ic ic-dk-ext" style="width: 13px; -webkit-mask-size: 13px; mask-size: 13px"></span></button></sc-if><sc-if value="{{noSel}}"><span>Issue</span></sc-if><span class="grow"></span><sc-if value="{{hasSel}}"><button class="dk-tlink" onClick="{{goBoard}}"><span class="ic ic-dk-board" style="width: 14px; -webkit-mask-size: 14px; mask-size: 14px"></span>看板</button></sc-if></div>
+<!--@include parts/a-issues.html-->
+</sc-if>
+<sc-if value="{{noProjects}}"><div class="dk-empty" style="padding-top: 4px"><b>还没有 Project</b><br>Issue 和 Coordinator 都记在 Project 下面。</div><div class="dk-cellfoot"><button onClick="{{addPj}}"><span class="ic ic-dk-plus"></span>添加 Project</button></div></sc-if>
+</div>
+</aside>
+
+<div class="split"></div>
+
+<main class="col center" style="grid-template-rows: 52px auto minmax(0, 1fr)">
+<header class="head">
+<span class="ctitle">{{selName}}<span class="n">{{selWhere}}</span></span>
+<span class="grow"></span>
+
+<div class="dk-mbar"><button class="dk-mbtn {{avaOn}}" onClick="{{toggleAva}}" title="菜单" aria-label="菜单"><span class="ic ic-dk-menu"></span><span class="ic ic-dk-down"></span></button></div>
+</header>
+<sc-if value="{{hasProjects}}"><div class="dk-dock"><div class="dk-dock-in"><!--@include parts/composer.html--></div></div></sc-if>
+<sc-if value="{{noProjects}}"><div></div></sc-if>
+<div class="scroll">
+<sc-if value="{{noProjects}}"><div class="dk-zero"><div class="h">先添加一个 Project</div><div class="p">Project 是你机器上的一个代码仓库。添加之后，在这里写一句话就能开一个 Coordinator，也能随手记 Issue。</div><button class="dk-ib pri" onClick="{{addPj}}"><span class="ic ic-dk-plus"></span>添加 Project</button></div></sc-if>
+<sc-if value="{{hasProjects}}"><div class="dk-main">
+<section class="dk-sec"><div class="dk-h">等你处理</div>
+<!--@include parts/a-waits.html-->
+</section>
+<section class="dk-sec"><div class="dk-h">进行中的 Coordinator</div>
+<!--@include parts/a-coords.html-->
+</section>
+</div></sc-if>
+</div>
+<sc-if value="{{hasD}}"><button class="dk-veil" onClick="{{d.close}}" aria-label="关掉 Issue"></button>
+<section class="dk-sheet">
+<header class="head" style="padding-left: 20px"><span class="c2" style="font-size: 13px">Issue</span><span class="grow"></span><button class="ib" onClick="{{d.close}}" title="关掉，回到等你处理" aria-label="关掉 Issue"><span class="ic ic-dk-x"></span></button></header>
+<div class="scroll"><!--@include parts/detail.html--></div>
+</section></sc-if>
+</main>
+
+<div class="split"></div>
+
+<aside class="col right">
+<header class="head"><span class="rh-t">统计</span></header>
+<div class="scroll dk-rbody">
+<sc-if value="{{hasProjects}}"><!--@include parts/stats.html--></sc-if>
+<sc-if value="{{noProjects}}"><div class="dk-empty">有了 Project 之后，这里是它的工作量。</div></sc-if>
+</div>
+</aside>
+
+<!--@include parts/a-float.html-->
+</div>

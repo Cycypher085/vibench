@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>一个 Issue 走完全程</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./vb.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&amp;family=Overpass+Mono:wght@400;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="vb" data-theme="{{theme}}" style="min-height: 100vh">
+
+<section class="lp-wrap" style="max-width: 960px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 20px 40px; padding-top: 48px; padding-bottom: 24px">
+<div style="flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<h1 class="lp-h">写一句话。<br>剩下的，只在该你的时候叫你。</h1>
+<p class="lp-sub">一个 Issue，从写下来到合进主分支。下面这一条，你来走。</p>
+</div>
+<div class="readouts" style="flex: 1 1 240px; max-width: 320px">
+<div><span>你动手</span><b>{{acts}} 次</b></div>
+<div><span>Agent 的会话</span><b>{{nSess}} 条</b></div>
+</div>
+</section>
+
+<section class="lp-wrap" style="max-width: 960px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 20px">
+<span class="t-title" style="margin-right: 8px"><span class="num">#22</span> 订单导出 CSV</span>
+<sc-for list="{{wf}}" as="w" hint-placeholder-count="5">
+<span class="{{w.cls}}"><span class="{{w.mark}}"></span>{{w.name}}</span>
+</sc-for>
+</section>
+
+<section class="lp-wrap" style="max-width: 960px; padding-bottom: 72px">
+<div class="register">
+
+<sc-if value="{{isForm}}" hint-placeholder-val="{{ true }}">
+<div class="reg-row">
+<div class="axis"><span class="node node-user"></span></div>
+<div class="entry" style="display: flex; flex-direction: column; gap: 12px">
+<div class="t-label">新建 Issue · shop-api</div>
+<label class="t-label" for="c-desc">描述，原样发给 Agent</label>
+<textarea id="c-desc" class="field" rows="3" value="{{desc}}" onChange="{{onDesc}}"></textarea>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px">
+<div class="seg" style="flex: 0 1 280px">
+<button class="{{ag0}}" onClick="{{pickAg0}}">Claude Code</button>
+<button class="{{ag1}}" onClick="{{pickAg1}}">Codex</button>
+</div>
+<span class="t-note">先规划 · 独立工作区 · 做完自动 Code Review 和验证</span>
+</div>
+<div><button class="btn primary lg" onClick="{{start}}">▷ 保存并启动</button></div>
+</div>
+<div class="time">09:02</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isSent}}" hint-placeholder-val="{{ false }}">
+<div class="reg-row">
+<div class="axis"><span class="node node-user"></span></div>
+<div class="entry" style="display: flex; flex-direction: column; gap: 6px">
+<div class="t-label">你 · 新建并启动</div>
+<div class="user-msg">{{desc}}</div>
+</div>
+<div class="time">09:02</div>
+</div>
+</sc-if>
+
+<sc-if value="{{s2Stub}}" hint-placeholder-val="{{ true }}">
+<div class="reg-row stub"><div class="axis"><span class="node node-todo"></span></div><div class="entry">规划</div><div class="time"></div></div>
+</sc-if>
+
+<sc-if value="{{s2Work}}" hint-placeholder-val="{{ false }}">
+<div class="reg-row">
+<div class="axis live"><span class="node lamp work breathe"></span></div>
+<div class="entry">
+<div class="sess"><span class="mono">#1 planning</span><span class="t-note">{{agentName}}</span><span class="st sig-work">{{s2Label}}</span></div>
+<sc-for list="{{s2Lines}}" as="l" hint-placeholder-count="2">
+<div class="tl"><span class="{{l.node}}"></span><span class="tool-line">{{l.text}}</span></div>
+</sc-for>
+</div>
+<div class="time">09:03</div>
+</div>
+</sc-if>
+
+<sc-if value="{{s2Plan}}" hint-placeholder-val="{{ false }}">
+<div class="reg-row">
+<div class="axis"><span class="node lamp ask"></span></div>
+<div class="entry">
+<section class="sec pending sig-ask">
+<div class="tab"><span class="mark"></span>待你处理<span class="reason">plan 等你审阅</span></div>
+<div class="sheet" style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 8px"><span class="vmark">{{planV}}</span><b>订单导出 CSV：按当前筛选条件导出</b></div>
+<div class="md" onMouseUp="{{onSel}}" onTouchEnd="{{onSel}}">
+<sc-for list="{{plan}}" as="pp" hint-placeholder-count="6">
+<p class="{{pp.cls}}"><sc-for list="{{pp.segs}}" as="sg" hint-placeholder-count="1"><span class="{{sg.cls}}">{{sg.t}}</span></sc-for></p>
+</sc-for>
+</div>
+<p class="t-note">划选一段文字，就是一条批注。</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button class="{{sendCls}}" onClick="{{sendAnns}}">{{sendLabel}}</button>
+<button class="btn primary" onClick="{{execute}}">▷ 执行 Plan</button>
+</div>
+</div>
+</section>
+</div>
+<div class="time">09:14</div>
+</div>
+</sc-if>
+
+<sc-if value="{{s2Done}}" hint-placeholder-val="{{ false }}">
+<div class="reg-row">
+<div class="axis"><span class="node lamp off"></span></div>
+<div class="entry">
+<div class="sess"><span class="mono">#1 planning</span><span class="vmark">{{planV}}</span><span>Plan</span><span class="plate">已执行</span></div>
+</div>
+<div class="time">09:14</div>
+</div>
+</sc-if>
+
+<sc-if value="{{s3Stub}}" hint-placeholder-val="{{ true }}">
+<div class="reg-row stub"><div class="axis"><span class="node node-todo"></span></div><div class="entry">执行</div><div class="time"></div></div>
+</sc-if>
+
+<sc-if value="{{s3Work}}" hint-placeholder-val="{{ false }}">
+<div class="reg-row">
+<div class="axis live"><span class="node lamp work breathe"></span></div>
+<div class="entry">
+<div class="sess"><span class="mono">#2 execution</span><span class="t-note">{{agentName}} · vibench/22-order-csv</span><span class="st sig-work">Agent 在工作</span></div>
+<sc-for list="{{s3Lines}}" as="l" hint-placeholder-count="3">
+<div class="tl"><span class="{{l.node}}"></span><span class="tool-line">{{l.text}}</span></div>
+</sc-for>
+</div>
+<div class="time">09:21</div>
+</div>
+</sc-if>
+
+<sc-if value="{{s3Done}}" hint-placeholder-val="{{ false }}">
+<div class="reg-row">
+<div class="axis"><span class="node lamp off"></span></div>
+<div class="entry">
+<div class="sess"><span class="mono">#2 execution</span><span class="t-note">回合结束 · 5 步</span></div>
+<div class="md"><p>导出接口和按钮都加好了，测试 18 个全部通过。</p></div>
+</div>
+<div class="time">09:21</div>
+</div>
+</sc-if>
+
+<sc-if value="{{s4Stub}}" hint-placeholder-val="{{ true }}">
+<div class="reg-row stub"><div class="axis"><span class="node node-todo"></span></div><div class="entry">Code Review 和验证</div><div class="time"></div></div>
+</sc-if>
+
+<sc-if value="{{s4On}}" hint-placeholder-val="{{ false }}">
+<div class="reg-row">
+<div class="{{s4Axis}}"><span class="{{s4Node}}"></span></div>
+<div class="entry" style="display: flex; flex-direction: column; gap: 8px">
+<div>
+<div class="sess"><span class="mono">#3 review</span><span class="{{rvStCls}}">{{rvSt}}</span></div>
+<sc-for list="{{rvLines}}" as="l" hint-placeholder-count="1">
+<div class="tl"><span class="{{l.node}}"></span><span class="tool-line">{{l.text}}</span></div>
+</sc-for>
+<sc-if value="{{rvDone}}" hint-placeholder-val="{{ false }}">
+<span class="file">review-report.md</span>
+</sc-if>
+</div>
+<sc-if value="{{acOn}}" hint-placeholder-val="{{ false }}">
+<div>
+<div class="sess"><span class="mono">#4 verification</span>
+<sc-if value="{{acRun}}" hint-placeholder-val="{{ false }}"><span class="st sig-work">Agent 在工作</span></sc-if>
+<sc-if value="{{acDone}}" hint-placeholder-val="{{ false }}"><span class="vtag sig-done">通过</span></sc-if>
+</div>
+<sc-for list="{{acLines}}" as="l" hint-placeholder-count="1">
+<div class="tl"><span class="{{l.node}}"></span><span class="tool-line">{{l.text}}</span></div>
+</sc-for>
+</div>
+</sc-if>
+</div>
+<div class="time">09:48</div>
+</div>
+</sc-if>
+
+<sc-if value="{{s5Stub}}" hint-placeholder-val="{{ true }}">
+<div class="reg-row stub"><div class="axis"><span class="node node-todo"></span></div><div class="entry">等你验收</div><div class="time"></div></div>
+</sc-if>
+
+<sc-if value="{{s5Pending}}" hint-placeholder-val="{{ false }}">
+<div class="reg-row">
+<div class="axis"><span class="node lamp done"></span></div>
+<div class="entry">
+<section class="sec pending sig-done">
+<div class="tab"><span class="mark"></span>待你处理<span class="reason">验证通过了，等你确认</span></div>
+<div class="sheet" style="display: flex; flex-direction: column; gap: 12px">
+<div class="report-box">导出的行数和筛选结果一致，测试 18 个全部通过。</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><span class="file">verification-report.md</span><span class="file">export-sample.csv</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button class="btn secondary">看报告</button>
+<button class="btn primary" onClick="{{accept}}">✓ 确认通过</button>
+</div>
+</div>
+</section>
+</div>
+<div class="time">10:05</div>
+</div>
+</sc-if>
+
+<sc-if value="{{s5Done}}" hint-placeholder-val="{{ false }}">
+<div class="reg-row">
+<div class="axis"><span class="node node-user"></span></div>
+<div class="entry"><div class="t-label" style="line-height: 2.2">你 · 确认通过</div></div>
+<div class="time">10:05</div>
+</div>
+</sc-if>
+
+<sc-if value="{{s6Stub}}" hint-placeholder-val="{{ true }}">
+<div class="reg-row stub"><div class="axis"><span class="node node-todo"></span></div><div class="entry">合并</div><div class="time"></div></div>
+</sc-if>
+
+<sc-if value="{{s6Pending}}" hint-placeholder-val="{{ false }}">
+<div class="reg-row">
+<div class="axis"><span class="node lamp done"></span></div>
+<div class="entry">
+<section class="sec pending sig-done">
+<div class="tab"><span class="mark"></span>待你处理<span class="reason">等你合并</span></div>
+<div class="sheet" style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<span style="flex: 1 1 240px; min-width: 0"><span class="t-path">vibench/22-order-csv</span> <span class="t-note">领先 master 3 个提交</span></span>
+<button class="btn primary" onClick="{{merge}}">Merge</button>
+</div>
+</section>
+</div>
+<div class="time">10:06</div>
+</div>
+</sc-if>
+
+<sc-if value="{{s6Work}}" hint-placeholder-val="{{ false }}">
+<div class="reg-row">
+<div class="axis live"><span class="node lamp work breathe"></span></div>
+<div class="entry">
+<div class="sess"><span class="mono">#5 merge</span><span class="st sig-work">Agent 在工作</span></div>
+<sc-for list="{{s6Lines}}" as="l" hint-placeholder-count="2">
+<div class="tl"><span class="{{l.node}}"></span><span class="tool-line">{{l.text}}</span></div>
+</sc-for>
+</div>
+<div class="time">10:06</div>
+</div>
+</sc-if>
+
+<sc-if value="{{s6Done}}" hint-placeholder-val="{{ false }}">
+<div class="reg-row">
+<div class="axis"><span class="node lamp off"></span></div>
+<div class="entry">
+<div class="sess"><span class="mono">#5 merge</span><span>合并成功，已完成</span><span class="t-path faded">master ← vibench/22-order-csv</span></div>
+</div>
+<div class="time">10:06</div>
+</div>
+</sc-if>
+
+<sc-if value="{{s7Stub}}" hint-placeholder-val="{{ true }}">
+<div class="reg-row stub" style="border-bottom: 0"><div class="axis"><span class="node node-todo"></span></div><div class="entry">Done</div><div class="time"></div></div>
+</sc-if>
+
+<sc-if value="{{s7Done}}" hint-placeholder-val="{{ false }}">
+<div class="reg-row" style="border-bottom: 0">
+<div class="axis"><span class="node lamp done"></span></div>
+<div class="entry" style="display: flex; flex-direction: column; gap: 12px; padding-bottom: 16px">
+<p><b>走完了。</b>你动了 {{acts}} 次手，Agent 跑了 5 条会话。</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<a class="btn primary" href="#install">装到我的 Mac 上</a>
+<button class="btn ghost" onClick="{{reset}}">重来</button>
+</div>
+</div>
+<div class="time">现在</div>
+</div>
+</sc-if>
+
+</div>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":2000}}'>
+class Component extends DCLogic {
+  state = {
+    p: 0, tick: 0, acts: 0, ver: 1, anns: [], agent: 0,
+    desc: '订单列表加一个导出 CSV 的按钮，按当前筛选条件导出。\n写完跑一遍测试。',
+  };
+
+  componentWillUnmount() {
+    clearInterval(this._iv);
+  }
+
+  run(p, n, then) {
+    clearInterval(this._iv);
+    this.setState({ p: p, tick: 0 });
+    this._iv = setInterval(() => {
+      const t = this.state.tick + 1;
+      if (t > n) {
+        clearInterval(this._iv);
+        then();
+        return;
+      }
+      this.setState({ tick: t });
+    }, 850);
+  }
+
+  renderVals() {
+    const s = this.state;
+    const p = s.p;
+    const mk = (list, n, live) => {
+      const shown = list.slice(0, Math.max(0, Math.min(n + 1, list.length)));
+      return shown.map((t, i) => ({ text: t, node: live && i === shown.length - 1 ? 'lamp sm work breathe' : 'lamp sm off' }));
+    };
+
+    const PLAN = [
+      { h: true, t: 'Context' },
+      { t: '订单列表页现在只能在页面上看。加一个「导出 CSV」按钮，导出的内容和列表当前的筛选条件一致。' },
+      { h: true, t: '步骤' },
+      { t: '1. 新增 GET /api/orders/export，复用列表接口的筛选参数。' },
+      { t: s.ver > 1 ? '2. 按页查询、流式写出，不把全部订单读进内存。' : '2. 把符合条件的订单一次读进内存，再写成 CSV。' },
+      { t: '3. 列表页工具栏加「导出 CSV」按钮，带上当前的筛选条件。' },
+      { h: true, t: '验证' },
+      { t: '导出的行数和列表总数一致；pnpm test 全部通过。' },
+    ];
+    const plan = PLAN.map((x, i) => {
+      const a = s.anns.find((y) => y.i === i);
+      let segs = [{ t: x.t, cls: '' }];
+      if (a) {
+        const at = x.t.indexOf(a.s);
+        segs = [
+          { t: x.t.slice(0, at), cls: '' },
+          { t: a.s, cls: 'ann' },
+          { t: x.t.slice(at + a.s.length), cls: '' },
+        ].filter((g) => g.t.length > 0);
+      }
+      return { cls: x.h ? 'h' : '', segs: segs };
+    });
+
+    const idx = p === 0 ? 0 : p <= 6 ? 1 : p === 7 ? 2 : p <= 9 ? 3 : 4;
+    const WF = [
+      ['Backlog', 'sig-grey', 'mark dashed'],
+      ['In Progress', 'sig-work', 'mark'],
+      ['In Review', 'sig-ask', 'mark'],
+      ['To Merge', 'sig-done', 'mark'],
+      ['Done', 'sig-done', 'mark'],
+    ];
+    const wf = WF.map((w, i) => ({ name: w[0], mark: w[2], cls: (i === idx ? 'wf ' : 'wf faint ') + w[1] }));
+
+    let nSess = 0;
+    if (p >= 1) nSess = 1;
+    if (p >= 5) nSess = 2;
+    if (p >= 6) nSess = s.tick >= 2 || p > 6 ? 4 : 3;
+    if (p >= 9) nSess = 5;
+
+    const rvDone = p > 6 || (p === 6 && s.tick >= 2);
+    const acOn = rvDone;
+    const acDone = p > 6;
+    const RV = ['Bash git diff master...HEAD', 'Read src/routes/export.ts'];
+    const AC = ['Bash pnpm test', 'Bash curl -s "localhost:3000/api/orders/export?status=paid"', 'Write verification-report.md'];
+
+    return {
+      theme: this.props.dark ? 'dark' : 'light',
+      acts: s.acts,
+      nSess: nSess,
+      wf: wf,
+      agentName: s.agent === 0 ? 'Claude Code' : 'Codex',
+
+      isForm: p === 0,
+      isSent: p >= 1,
+      desc: s.desc,
+      onDesc: (e) => this.setState({ desc: e.target.value }),
+      ag0: s.agent === 0 ? 'on' : '',
+      ag1: s.agent === 1 ? 'on' : '',
+      pickAg0: () => this.setState({ agent: 0 }),
+      pickAg1: () => this.setState({ agent: 1 }),
+      start: () => {
+        this.setState({ acts: 1 });
+        this.run(1, 2, () => this.setState({ p: 2 }));
+      },
+
+      s2Stub: p === 0,
+      s2Work: p === 1 || p === 3,
+      s2Label: p === 3 ? '在按批注改 plan' : 'Agent 在工作',
+      s2Lines: p === 3 ? mk(['Read plan.md', 'Edit plan.md'], s.tick, true) : mk(['Read src/routes/orders.ts', 'Grep "filter" src/', 'Write plan.md'], s.tick, true),
+      s2Plan: p === 2 || p === 4,
+      s2Done: p >= 5,
+      planV: 'V' + s.ver,
+      plan: plan,
+      onSel: () => {
+        if (p !== 2 && p !== 4) return;
+        const sel = window.getSelection ? window.getSelection() : null;
+        const str = sel ? String(sel).trim() : '';
+        if (str.length < 2) return;
+        const i = PLAN.findIndex((x) => !x.h && x.t.indexOf(str) >= 0);
+        if (i < 0 || s.anns.some((a) => a.i === i)) return;
+        sel.removeAllRanges();
+        this.setState({ anns: s.anns.concat([{ i: i, s: str }]) });
+      },
+      sendCls: s.anns.length ? 'btn secondary' : 'btn secondary is-off',
+      sendLabel: s.anns.length ? '发送 ' + s.anns.length + ' 条批注' : '发送批注',
+      sendAnns: () => {
+        if (!s.anns.length) return;
+        this.setState({ acts: s.acts + 1 });
+        this.run(3, 2, () => this.setState({ p: 4, ver: s.ver + 1, anns: [] }));
+      },
+      execute: () => {
+        this.setState({ acts: s.acts + 1, anns: [] });
+        this.run(5, 5, () => this.run(6, 5, () => this.setState({ p: 7 })));
+      },
+
+      s3Stub: p < 5,
+      s3Work: p === 5,
+      s3Done: p >= 6,
+      s3Lines: mk(['Edit src/routes/orders.ts', 'Write src/routes/export.ts', 'Edit web/src/pages/Orders.tsx', 'Bash pnpm test', '18 passed (2.4s)'], s.tick, true),
+
+      s4Stub: p < 6,
+      s4On: p >= 6,
+      s4Axis: p === 6 ? 'axis live' : 'axis',
+      s4Node: p === 6 ? 'node lamp work breathe' : 'node lamp off',
+      rvDone: rvDone,
+      rvSt: rvDone ? '交了报告' : 'Agent 在工作',
+      rvStCls: rvDone ? 'st' : 'st sig-work',
+      rvLines: rvDone ? [] : mk(RV, s.tick, true),
+      acOn: acOn,
+      acRun: acOn && !acDone,
+      acDone: acDone,
+      acLines: acDone || !acOn ? [] : mk(AC, s.tick - 2, true),
+
+      s5Stub: p < 7,
+      s5Pending: p === 7,
+      s5Done: p >= 8,
+      accept: () => this.setState({ p: 8, acts: s.acts + 1 }),
+
+      s6Stub: p < 8,
+      s6Pending: p === 8,
+      s6Work: p === 9,
+      s6Done: p === 10,
+      s6Lines: mk(['Bash git merge --no-ff vibench/22-order-csv', 'Bash pnpm test', 'Bash git worktree remove'], s.tick, true),
+      merge: () => {
+        this.setState({ acts: s.acts + 1 });
+        this.run(9, 3, () => this.setState({ p: 10 }));
+      },
+
+      s7Stub: p < 10,
+      s7Done: p === 10,
+      reset: () => {
+        clearInterval(this._iv);
+        this.setState({ p: 0, tick: 0, acts: 0, ver: 1, anns: [] });
+      },
+    };
+  }
+}
+</script>
+</body>
+</html>

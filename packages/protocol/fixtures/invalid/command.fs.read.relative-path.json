@@ -1,0 +1,8 @@
+{
+  "kind": "command",
+  "id": "cmd_09",
+  "name": "fs.read",
+  "payload": {
+    "path": "plans/login-flow.md"
+  }
+}

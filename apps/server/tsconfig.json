@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The server runs as TypeScript directly on Node, which only strips types.
+    "erasableSyntaxOnly": true
+  },
+  "include": ["src", "test", "drizzle.config.ts"]
+}

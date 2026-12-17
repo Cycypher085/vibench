@@ -1,0 +1,109 @@
+import { entryId, entrySeq } from '../entry-id.ts';
+import { and, asc, desc, eq, inArray, max } from 'drizzle-orm';
+import type { Tx } from '../host.ts';
+import { crdDecisions, crdEntries, type DecisionRow } from '../schema.ts';
+import { questionRow } from './questions.ts';
+import { resolveArtifact } from './artifacts.ts';
+import { insertDecision, updateCoordinator } from '../store.ts';
+import { visibleToRouter } from '../entries.ts';
+
+// The Decisions (kb/docs/coordinator/foundation/ component): what the user chose and why, numbered D1,
+// D2… per coordinator. The first version records each as the user's.
+
+export const decisionId = (n: number) => `D${n}`;
+
+export interface NewDecision {
+  chose: string;
+  why: string;
+  links: string[];
+  /** The seq of the call that records it. */
+  entry: number;
+  at: string;
+}
+
+export function recordDecision(tx: Tx, coordinatorId: string, decision: NewDecision): DecisionRow {
+  const last = tx
+    .select({ n: max(crdDecisions.n) })
+    .from(crdDecisions)
+    .where(eq(crdDecisions.coordinatorId, coordinatorId))
+    .get();
+  const row: DecisionRow = {
+    coordinatorId,
+    n: (last?.n ?? 0) + 1,
+    chose: decision.chose,
+    why: decision.why,
+    by: 'user',
+    links: decision.links,
+    createdEntry: decision.entry,
+    createdAt: decision.at,
+  };
+  insertDecision(tx, row);
+  updateCoordinator(tx, coordinatorId, { updatedAt: decision.at });
+  return row;
+}
+
+/** All of them, oldest first. */
+export function allDecisions(tx: Tx, coordinatorId: string): DecisionRow[] {
+  return tx
+    .select()
+    .from(crdDecisions)
+    .where(eq(crdDecisions.coordinatorId, coordinatorId))
+    .orderBy(asc(crdDecisions.n))
+    .all();
+}
+
+/** The latest few, oldest first. */
+export function recentDecisions(tx: Tx, coordinatorId: string, count: number): DecisionRow[] {
+  return tx
+    .select()
+    .from(crdDecisions)
+    .where(eq(crdDecisions.coordinatorId, coordinatorId))
+    .orderBy(desc(crdDecisions.n))
+    .limit(count)
+    .all()
+    .reverse();
+}
+
+export function decisionRow(tx: Tx, coordinatorId: string, n: number): DecisionRow | undefined {
+  return tx
+    .select()
+    .from(crdDecisions)
+    .where(and(eq(crdDecisions.coordinatorId, coordinatorId), eq(crdDecisions.n, n)))
+    .get();
+}
+
+/**
+ * The ids (E:129, D12, Q4, A3) among these that name nothing of this coordinator. An entry hidden from the
+ * Router (entries.ts) is none.
+ */
+export function missingIds(tx: Tx, coordinatorId: string, ids: string[]): string[] {
+  const seqs = ids.flatMap((id) => entrySeq(id) ?? []);
+  const ns = ids.filter((id) => id.startsWith('D')).map((id) => Number(id.slice(1)));
+  const entries = new Set(
+    seqs.length
+      ? tx
+          .select({ seq: crdEntries.seq })
+          .from(crdEntries)
+          .where(and(eq(crdEntries.coordinatorId, coordinatorId), inArray(crdEntries.seq, seqs), visibleToRouter()))
+          .all()
+          .map((row) => entryId(row.seq))
+      : [],
+  );
+  const decisions = new Set(
+    ns.length
+      ? tx
+          .select({ n: crdDecisions.n })
+          .from(crdDecisions)
+          .where(and(eq(crdDecisions.coordinatorId, coordinatorId), inArray(crdDecisions.n, ns)))
+          .all()
+          .map((row) => decisionId(row.n))
+      : [],
+  );
+  return ids.filter(
+    (id) =>
+      !entries.has(id) &&
+      !decisions.has(id) &&
+      !(id.startsWith('Q') && questionRow(tx, coordinatorId, Number(id.slice(1)))) &&
+      !resolveArtifact(tx, coordinatorId, id),
+  );
+}

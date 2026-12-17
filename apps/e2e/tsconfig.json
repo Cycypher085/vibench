@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Plain Node runs the guardian script as TypeScript, which only strips types.
+    "erasableSyntaxOnly": true,
+    // The hosted checks run functions in the browser (page.evaluate).
+    "lib": ["es2024", "dom", "dom.iterable"]
+  },
+  "include": ["src", "scripts", "test", "vitest.config.ts"]
+}

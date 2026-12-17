@@ -1,0 +1,162 @@
+{
+  "85": {
+    "type": "rate_limit_event",
+    "rate_limit_info": {
+      "status": "rejected",
+      "resetsAt": 1792486800,
+      "rateLimitType": "five_hour",
+      "overageStatus": "rejected",
+      "overageDisabledReason": "org_level_disabled",
+      "isUsingOverage": false,
+      "unifiedWindows": {
+        "five_hour": {
+          "resetsAt": 1792486800
+        },
+        "seven_day": {
+          "resetsAt": 1792987200
+        }
+      }
+    },
+    "uuid": "02164136-a737-47ae-8146-683b84670524",
+    "session_id": "364570ee-14c5-464d-afb7-2afdcff99e8b"
+  },
+  "94": {
+    "type": "assistant",
+    "message": {
+      "diagnostics": null,
+      "id": "ca4b31f8-436f-4491-b5bf-e2e2c31b137a",
+      "container": null,
+      "model": "<synthetic>",
+      "role": "assistant",
+      "stop_details": null,
+      "stop_reason": "stop_sequence",
+      "stop_sequence": "",
+      "type": "message",
+      "content": [
+        {
+          "type": "text",
+          "text": "You've hit your session limit · resets 5pm (Asia/Singapore)"
+        }
+      ],
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "364570ee-14c5-464d-afb7-2afdcff99e8b",
+    "uuid": "ecfdebf2-1884-413e-8be2-f5db605f0002",
+    "timestamp": "2026-10-20T08:54:13.022Z",
+    "error": "rate_limit",
+    "request_id": "req_011CgDCzFeKLqKdUZnCWdaLG",
+    "is_api_error_message": true,
+    "api_error_status": 429,
+    "api_error": "usage_limit_reached",
+    "api_error_params": {
+      "rate_limit_info": {
+        "status": "rejected",
+        "resetsAt": 1792486800,
+        "rateLimitType": "five_hour",
+        "overageStatus": "rejected",
+        "overageDisabledReason": "org_level_disabled",
+        "isUsingOverage": false
+      }
+    },
+    "api_error_origin": "first_party"
+  },
+  "95": {
+    "duration_api_ms": 86230,
+    "stop_reason": "stop_sequence",
+    "session_id": "364570ee-14c5-464d-afb7-2afdcff99e8b",
+    "permission_denials": [],
+    "terminal_reason": "api_error",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subagent_stats": {
+      "spawned": 3,
+      "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 3
+      },
+      "started_in_background": 3,
+      "max_depth": 1,
+      "spawned_by_subagents": 0,
+      "completed": 0,
+      "failed": 2,
+      "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+      },
+      "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+      },
+      "by_type": {
+        "Explore": 3
+      }
+    },
+    "safety_stops": 0,
+    "is_error": true,
+    "num_turns": 10,
+    "subtype": "success",
+    "api_error_status": 429,
+    "api_error_origin": "first_party",
+    "api_error": "usage_limit_reached",
+    "result": "You've hit your session limit · resets 5pm (Asia/Singapore)",
+    "type": "result",
+    "duration_ms": 76857,
+    "uuid": "b34dcb25-a8ba-462d-aaa9-0509e8ae8203",
+    "user_message_uuid": "e4499e10-2468-4c13-8cbc-5f554432f796",
+    "queued_turn_count": 0,
+    "result_index": 0
+  },
+  "98": {
+    "is_error": false,
+    "duration_api_ms": 0,
+    "num_turns": 0,
+    "stop_reason": null,
+    "session_id": "364570ee-14c5-464d-afb7-2afdcff99e8b",
+    "permission_denials": [],
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "origin": {
+      "kind": "task-notification",
+      "producer": "session-task",
+      "runId": "0mvgg5dgt-d1618e00"
+    },
+    "subagent_stats": {
+      "spawned": 3,
+      "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 3
+      },
+      "started_in_background": 3,
+      "max_depth": 1,
+      "spawned_by_subagents": 0,
+      "completed": 0,
+      "failed": 2,
+      "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+      },
+      "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+      },
+      "by_type": {
+        "Explore": 3
+      }
+    },
+    "safety_stops": 0,
+    "subtype": "success",
+    "result": "",
+    "type": "result",
+    "duration_ms": 8,
+    "uuid": "cfb7fa8f-dd43-4f3f-aef5-2934c0e2076a",
+    "queued_turn_count": 0,
+    "result_index": 1
+  }
+}

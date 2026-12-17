@@ -1,0 +1,57 @@
+{
+  "kind": "command",
+  "id": "cmd_211",
+  "name": "sessions.open",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "options": {
+      "owner": "issue",
+      "deviceId": "dsp_macmini",
+      "cwd": "/Users/me/Code/demo",
+      "agent": "claude",
+      "provider": "subscription",
+      "model": "claude-sonnet-5",
+      "effort": "high",
+      "launch": {
+        "systemAppend": "Work on the Issue.",
+        "planMode": false,
+        "requests": "ask",
+        "permissions": "full",
+        "cliEnv": true,
+        "retryStart": true,
+        "claudeRuntime": {
+          "artifact": "on",
+          "claudeAiSkills": true,
+          "claudeAiPlugins": true,
+          "gitInstructions": true,
+          "manualOnlySkills": []
+        },
+        "interactive": false
+      },
+      "observeGit": true,
+      "autoInput": {
+        "resume": {
+          "text": "Go on.",
+          "textWithLost": "Go on. {count} background tasks were lost.",
+          "origin": "system"
+        },
+        "continue": {
+          "text": "Continue.",
+          "origin": "system"
+        }
+      },
+      "policy": {
+        "afterHalt": "resume",
+        "tasks": {
+          "timeoutMs": 1200000,
+          "message": {
+            "text": "后台任务还在跑，先收尾。",
+            "origin": "system"
+          }
+        }
+      }
+    },
+    "credential": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1.Lw2kE5r9TqZ1xVb7nM3cH8sJ0dF4gA6pY2uRtK9oW1i",
+    "cliCredential": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1.Qm8nT3v6YzA1cXk5bP9dG2hL7sJ0fR4wE6uNtB9oC1i"
+  }
+}

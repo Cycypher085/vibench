@@ -1,0 +1,100 @@
+node_modules/
+dist/
+tmp/
+# logs and their rotated copies
+*.log
+*.log.[0-9]*
+*.log-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*
+*.log.gz
+# vitest's own output (a json reporter without --outputFile); pnpm test --changed would count it as a change
+.vitest/
+.DS_Store
+# process-compose writes its port here
+.pc_env
+
+# env files
+.env
+.env.*
+*.env
+*.env.local
+*.env.bak*
+.envrc
+!.env.example
+
+# host config and identity, in case they get copied out of a Vibench home or a relay state dir
+config.toml
+dispatcher.toml
+credentials.json
+noise-key.json
+noise-identity-established
+**/relay/registration.json
+**/relay/direct.json
+
+# certificates, private keys and signing material
+*.pem
+*.key
+*.crt
+*.cer
+*.der
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+*.provisionprofile
+id_rsa
+id_ecdsa
+id_ed25519
+
+# local data: databases and their side files
+*.sqlite
+*.sqlite-*
+*.sqlite.bak
+# the copy the server makes before it migrates a database (apps/server/src/db/client.ts)
+*.sqlite.bak-*
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.sqlite3.bak*
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.db.bak
+*.db.bak-*
+
+# compressed databases and dumps; a synthetic test fixture needs its own `!` line next to it
+*.sqlite.gz
+*.sqlite.zip
+*.sqlite.zst
+*.sqlite.xz
+*.sqlite.bz2
+*.sqlite3.gz
+*.sqlite3.zip
+*.sqlite3.zst
+*.sqlite3.xz
+*.sqlite3.bz2
+*.db.gz
+*.db.zip
+*.db.zst
+*.db.xz
+*.db.bz2
+*.sql.gz
+*.sql.zip
+*.sql.zst
+*.sql.xz
+*.sql.bz2
+
+# a project's issues exported as JSON (apps/server/src/cli/dev-to-live.ts export)
+**/data/exports/
+
+# Legacy local data; keep ignored to avoid accidentally committing secrets
+.live/
+
+# go
+apps/dispatcher/bin/
+
+# Private session archive
+/kb/sessions/

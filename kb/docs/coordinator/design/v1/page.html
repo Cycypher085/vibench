@@ -1,0 +1,71 @@
+<title>Coordinator 工作页</title>
+<style>
+/*@include style.css*/
+</style>
+
+<div id="app" data-m="router">
+  <aside id="left" class="col">
+    <header class="head" id="leftHead"></header>
+    <div class="scroll" id="leftBody"></div>
+  </aside>
+  <div class="split" data-split="left"></div>
+
+  <main id="center" class="col">
+    <header class="head" id="centerHead"></header>
+    <div class="scroll" id="threadScroll"><div class="thread" id="thread"></div></div>
+    <div class="dock" id="dock">
+      <div class="dock-in">
+        <div class="mention" id="mention" hidden></div>
+        <div id="asks"></div>
+        <div class="composer" id="composer">
+          <div class="att" id="att"></div>
+          <textarea id="input" rows="1" placeholder="说要做的事，或者问进展" aria-label="对 Router 说"></textarea>
+        </div>
+        <div class="under" id="under">
+          <span class="ap" title="Autopilot"><span class="tr"></span>Autopilot</span>
+        </div>
+        <div class="ended-bar" id="endedBar" hidden>这个 Coordinator 已经 end<button data-act="reopen">Reopen</button></div>
+      </div>
+    </div>
+  </main>
+  <div class="split" data-split="right"></div>
+
+  <aside id="right" class="col">
+    <header class="head" id="rhList"></header>
+    <header class="head" id="rhDetail"></header>
+    <div class="scroll" id="wkList"></div>
+    <div id="wkDetail">
+      <div class="scroll" id="wkScroll"><div class="session" id="session"></div></div>
+      <div class="wdock" id="wdock">
+        <div class="wcomp" id="wcomp">
+          <div class="att" id="watt"></div>
+          <div class="wrow-in">
+            <textarea id="winput" rows="1" aria-label="对这个 Worker 说"></textarea>
+            <button class="stop" id="wstop" data-act="stop" title="打断" hidden><i></i></button>
+          </div>
+        </div>
+        <div class="wnote" id="wnote" hidden></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<nav class="mnav" id="mnav">
+  <button data-act="mpane" data-pane="left">概况</button>
+  <button data-act="mpane" data-pane="router">Router</button>
+  <button data-act="mpane" data-pane="right">Workers</button>
+</nav>
+
+<div class="pop" id="pop" hidden></div>
+<div class="menu" id="menu" hidden></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+/*@include ../shared/data.js*/
+</script>
+<script>
+/*@include ../shared/model.js*/
+</script>
+<script>
+/*@include app.js*/
+</script>

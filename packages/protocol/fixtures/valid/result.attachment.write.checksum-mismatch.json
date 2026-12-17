@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_att_2",
+  "name": "attachment.write",
+  "ok": false,
+  "error": {
+    "code": "checksum_mismatch",
+    "message": "the written file does not match the sha256 and size it was sent with"
+  }
+}

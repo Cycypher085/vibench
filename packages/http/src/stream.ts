@@ -1,0 +1,71 @@
+import type { VersionInfo } from './version.ts';
+// The push channel (GET /api/stream): one JSON object per message, told apart by `type`.
+
+import type { Appearance } from './appearance.ts';
+import type { ClaudeApiCredentialsView } from './claude-api.ts';
+import type { Device } from './common.ts';
+import type { CoordinatorSummary } from './coordinators.ts';
+import type { DeckChangedEvent } from './deck.ts';
+import type { HerdrDeviceView } from './herdr.ts';
+import type { IssueActivity } from './activities.ts';
+import type { Issue } from './issues.ts';
+import type { IssueItem } from './items.ts';
+import type { Item, Session } from './sessions.ts';
+
+export type PushEvent =
+  /** The connection is open. `streamId` names it in PUT /api/stream/:streamId/sessions. */
+  | { type: 'ready'; versions: VersionInfo; streamId: string }
+  /** Every 15 seconds, only to show that the connection is alive. */
+  | { type: 'ping' }
+  | { type: 'device.updated'; device: Device }
+  | { type: 'herdr.updated'; device: HerdrDeviceView }
+  /** The account's whole appearance settings, after every save (also back to the default). */
+  | { type: 'appearance.updated'; appearance: Appearance }
+  | { type: 'claude_api.updated'; credentials: ClaudeApiCredentialsView }
+  /** Something 设置向导 depends on changed: GET /api/setup-guide again. */
+  | { type: 'setup_guide.updated' }
+  | { type: 'issue.updated'; issue: Issue }
+  /** The whole item with all its versions, without their content. Sent on every connection. */
+  | { type: 'issue.item.updated'; issueId: string; item: IssueItem }
+  /**
+   * The item is gone with all its versions: the plan deleted as a whole, or an artifact that had no
+   * version left after a batch of artifacts was deleted. Its activities went with it: the issue's
+   * activities are read again. Sent before the resulting session item and issue updates.
+   */
+  | { type: 'issue.item.deleted'; issueId: string; itemId: string }
+  /**
+   * These versions are gone, their items stay (a version of the plan deleted alone, the artifact
+   * versions of a deleted batch). A later copy of an item that still has one of them is not to bring
+   * it back. Sent first, before the items' updates.
+   */
+  | { type: 'issue.item.versions.deleted'; issueId: string; versionIds: string[] }
+  /** Issue activity changes go to every connection, without a session subscription. */
+  | { type: 'issue.activity.updated'; issueId: string; activity: IssueActivity }
+  | { type: 'session.updated'; session: Session }
+  | CoordinatorUpdatedEvent
+  | DeckChangedEvent
+  /** Removed records; sent before the resulting issue and item updates. */
+  | { type: 'session.deleted'; issueId: string; sessionIds: string[] }
+  /** The timeline's two messages only go to connections that subscribed to the session. */
+  | { type: 'session.item.created'; sessionId: string; item: Item }
+  | { type: 'session.item.updated'; sessionId: string; item: Item };
+
+/**
+ * PUT /api/stream/:streamId/sessions: every session the connection looks at from now on, not a change
+ * to the ones before. At most 32. 404 `stream_not_found` when this login has no such connection.
+ */
+export interface StreamSessionsInput {
+  sessionIds: string[];
+}
+
+/** The sessions the Server now holds for the connection, without duplicates. */
+export interface StreamSessionsResponse {
+  sessionIds: string[];
+}
+
+/** Coarse refresh for all authenticated streams, even if only details or Thread placement changed. */
+export interface CoordinatorUpdatedEvent {
+  type: 'coordinator.updated';
+  rev: number;
+  summary: CoordinatorSummary;
+}

@@ -1,0 +1,139 @@
+[
+  {
+    "seq": 1,
+    "kind": "session_started",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_started",
+      "resumed": false,
+      "model": "gpt-6.1-sol"
+    },
+    "detail": null
+  },
+  {
+    "seq": 15,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "I’ll create notes.txt with the supplied text."
+    },
+    "detail": null
+  },
+  {
+    "seq": 17,
+    "kind": "tool_call",
+    "toolUseId": "exec-cfc50a43-553a-464a-afa6-aca920fa73ba",
+    "requestId": null,
+    "data": {
+      "kind": "tool_call",
+      "toolUseId": "exec-cfc50a43-553a-464a-afa6-aca920fa73ba",
+      "name": "commandExecution",
+      "summary": "/bin/zsh -lc \"python3 - <<'PY'\nfrom pathlib import Path\nPath('notes.txt').write_text(' '.join(['alpha bravo cedar delta'] * 256) + ' ')\nPY\"",
+      "state": "done"
+    },
+    "detail": {
+      "input": {
+        "type": "commandExecution",
+        "id": "exec-cfc50a43-553a-464a-afa6-aca920fa73ba",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/bin/zsh -lc \"python3 - <<'PY'\nfrom pathlib import Path\nPath('notes.txt').write_text(' '.join(['alpha bravo cedar delta'] * 256) + ' ')\nPY\"",
+        "cwd": "/tmp/vibench-fixture/repo",
+        "processId": "9285",
+        "source": "unifiedExecStartup",
+        "status": "inProgress",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "python3 - <<'PY'\nfrom pathlib import Path\nPath('notes.txt').write_text(' '.join(['alpha bravo cedar delta'] * 256) + ' ')\nPY"
+          }
+        ],
+        "aggregatedOutput": null,
+        "exitCode": null,
+        "durationMs": null,
+        "startedAtMs": 1796829270617,
+        "completedAtMs": null
+      },
+      "result": {
+        "text": "{\"type\":\"commandExecution\",\"id\":\"exec-cfc50a43-553a-464a-afa6-aca920fa73ba\",\"pluginId\":null,\"scriptPath\":null,\"command\":\"/bin/zsh -lc \\\"python3 - <<'PY'\\nfrom pathlib import Path\\nPath('notes.txt').write_text(' '.join(['alpha bravo cedar delta'] * 256) + ' ')\\nPY\\\"\",\"cwd\":\"/tmp/vibench-fixture/repo\",\"processId\":\"9285\",\"source\":\"unifiedExecStartup\",\"status\":\"completed\",\"commandActions\":[{\"type\":\"unknown\",\"command\":\"python3 - <<'PY'\\nfrom pathlib import Path\\nPath('notes.txt').write_text(' '.join(['alpha bravo cedar delta'] * 256) + ' ')\\nPY\"}],\"aggregatedOutput\":null,\"exitCode\":0,\"durationMs\":0,\"startedAtMs\":1796829270617,\"completedAtMs\":1796829270617}",
+        "truncated": false
+      }
+    }
+  },
+  {
+    "seq": 23,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "WROTE"
+    },
+    "detail": null
+  },
+  {
+    "seq": 28,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "subtype": "completed",
+      "outcome": "completed"
+    },
+    "detail": null
+  },
+  {
+    "seq": 32,
+    "kind": "compaction",
+    "toolUseId": "01a25b5e-e488-7e12-98f8-94a1208d4b19",
+    "requestId": null,
+    "data": {
+      "kind": "compaction",
+      "trigger": null,
+      "preTokens": null,
+      "postTokens": null,
+      "durationMs": null,
+      "state": "done"
+    },
+    "detail": null
+  },
+  {
+    "seq": 37,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "subtype": "completed",
+      "outcome": "completed"
+    },
+    "detail": null
+  },
+  {
+    "seq": 44,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "ZEBRA-4417"
+    },
+    "detail": null
+  },
+  {
+    "seq": 49,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "subtype": "completed",
+      "outcome": "completed"
+    },
+    "detail": null
+  }
+]

@@ -1,0 +1,134 @@
+### write_status {"goal":"An online shop for the bakery.","summary":"Nothing built yet."}
+(rejected) This is the first Status: give goal, summary, next and title. Missing: next, title.
+
+### write_status {"goal":"An online shop for the bakery.","summary":"Nothing built yet.","next":"Choose how to take payments.","title":"Bakery shop"}
+Status written: goal, summary, next, title.
+
+### write_status {"next":"Build the cart.","title":"Other"}
+(rejected) Omit title and supply the Status parts that changed.
+
+### write_status {}
+(rejected) Give at least one of goal, summary and next.
+
+### write_status {"next":"Build the cart."}
+Status written: next.
+
+### record_decision {"chose":"Stripe for payments. It was the user's call.","why":"They already use it for the café.","links":["E:2"]}
+Recorded D1.
+
+### record_decision {"chose":42}
+(rejected) Correct the following arguments before calling again: chose: Invalid input: expected string, received number; why: Invalid input: expected string, received undefined.
+
+### record_decision {"chose":"a","why":"b","links":["E:99","D7"]}
+(rejected) Unavailable to this call: E:99, D7. Use IDs from records visible to you.
+
+### read_status {}
+## Status of this Coordinator
+Title: Bakery shop
+Goal: An online shop for the bakery.
+Summary: Nothing built yet.
+Next: Build the cart.
+
+## Recent Decisions
+D1 Stripe for payments.
+
+## Recent entries of the Thread
+ROUTER is you. Unnamed tool calls are yours. In tools write entry 12 as E:12.
+1 SYSTEM: {"text":"A long note for reference.
+2 USER: Let us build the shop: {{title}} and $& stay as written.
+3 write_status({"goal":"An online shop for the bakery.","summary":"Nothing built yet."}) rejected
+4 write_status({"goal":"An online shop for the bakery.","summary":"Nothing built yet.","next":"Choose how to take payments.","title":"Bakery shop"})
+5 write_status({"next":"Build the cart.","title":"Other"}) rejected
+6 write_status({}) rejected
+7 write_status({"next":"Build the cart."})
+8 record_decision({"chose":"Stripe for payments. It was the user's call.","why":"They already use it for the café.","links":["E:2"]}) → D1
+9 record_decision({"chose":42}) rejected
+10 record_decision({"chose":"a","why":"b","links":["E:99","D7"]}) rejected
+
+## tasks
+None.
+
+## workers
+None.
+
+## flags
+None.
+
+## questions
+None.
+
+## artifacts
+None.
+
+## Role defaults
+- router: claude/claude-opus-5-5/high
+- default: claude
+- advisor: claude
+- design: claude
+- plan: claude
+- execute: claude
+- review: claude
+- verify: claude
+
+## Available models
+- claude: unknown
+- codex: unknown
+- agy: unknown
+
+### list {"what":"decisions"}
+D1 Stripe for payments.
+
+### list {"what":"entries","limit":2}
+ROUTER is you. Unnamed tool calls are yours. In tools write entry 12 as E:12.
+11 read_status({}) → D1, E:1, E:2, E:3, E:4, E:5, E:6, E:7, E:8, E:9, E:10
+12 list({"what":"decisions"}) → D1
+More before these: list with before "E:11".
+
+### list {"what":"tasks"}
+
+
+### read {"id":"E:1"}
+E:1
+kind: system.event
+from: system
+at: 2026-12-01T10:00:00.000Z
+expects: info
+in batch: 1
+
+content:
+{"text":"A long note
+[… 152 chars omitted …]
+nd more and more and more and more and more until the end."}
+
+### read {"id":"E:2"}
+E:2
+kind: user.message
+from: user
+to: router
+at: 2026-12-01T10:01:00.000Z
+expects: reply
+in batch: 1
+
+content:
+  Let us build the shop: {{title}} and $& stay as written.
+
+Payments first.  
+
+### read {"id":"D1"}
+D1
+by: user
+at: 2026-12-01T10:01:00.000Z
+recorded by: E:8
+links: E:2
+
+chose:
+Stripe for payments. It was the user's call.
+
+why:
+They already use it for the café.
+
+### read {"id":"D9"}
+(rejected) Unavailable to this call: D9. Use IDs from records visible to you.
+
+### fly {}
+(rejected) Tool fly is unavailable to this caller. Use a tool offered to this session.

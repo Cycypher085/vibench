@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>素材 · 几件事同时推进</title>
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/page.css">
+<script src="../shared/theme.js"></script>
+<script src="../shared/kit.js"></script>
+<style>
+.lane-panel { padding: 14px 16px 16px; display: flex; flex-direction: column; }
+.lane-panel .ph { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.lane-panel .ph h3 { margin: 0; color: var(--foreground); font-size: 15px; }
+.lane-panel .ph .sub { font-size: 13px; color: var(--muted-foreground); }
+.lane-panel .ctl { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: auto; padding-top: 14px; }
+.lane-panel .ctl .t-note { flex-basis: 100%; min-height: 20px; margin: 0; }
+
+/* the directory strip: who holds the project directory right now */
+.place { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 10px 0 6px; padding: 9px 12px; background: var(--desk); border: 1px solid var(--panel-edge); border-radius: 3px; font-size: 13px; }
+.place .path { font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); }
+.place .hold { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.place .hold.free { color: var(--muted-foreground); font-weight: 600; }
+
+.rows { display: flex; flex-direction: column; }
+.row { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.row:last-child { border-bottom: 0; }
+.row > .lamp { margin-top: 5px; }
+.row .rt { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 15px; font-weight: 700; }
+.row .rt .id { font-weight: 400; color: var(--muted-foreground); }
+.row .rs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 2px; font-size: 13px; }
+.row .rs .faded { font-size: 12px; }
+.row .rm { grid-column: 2; font-size: 12px; color: var(--muted-foreground); }
+.row .now { grid-column: 2; display: flex; align-items: baseline; gap: 6px; min-width: 0; margin-top: 4px; font-size: 12px; font-family: var(--font-mono); color: var(--muted-foreground); }
+.row .now b { color: var(--foreground); font-weight: 600; font-family: var(--font-sans); }
+.row .now span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.in { animation: rowin .3s ease-out; }
+.row .now.tick span { animation: tick .35s ease-out; }
+@keyframes rowin { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes tick { from { opacity: 0.2; } to { opacity: 1; } }
+
+.chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border-radius: 2px; font-family: var(--font-mono); font-size: 12px; font-weight: 400; border: 1px solid var(--input); background: var(--secondary); color: var(--foreground); }
+.chip.ahead { border-color: var(--sig-done-edge); background: var(--sig-done-ground); color: var(--sig-done-ink); }
+
+@media (prefers-reduced-motion: reduce) { .row.in, .row .now.tick span { animation: none; } }
+</style>
+</head>
+<body>
+<header class="sitebar"><div class="wrap"><span class="draft">Vibench landing 素材 · 几件事同时推进</span><button class="btn secondary iconbtn" id="themeBtn" type="button" aria-label="切换明暗主题" title="切换明暗主题"></button></div></header>
+<main>
+<section id="parallel">
+  <div class="wrap">
+    <div class="sec-head"><h2>几件事同时推进</h2></div>
+    <p class="sec-lead">在主分支上改的 Issue 一个接一个：后来的排队，前一个结束就自动开始，不用你盯着。想同时做几件，就给它们各开一个 worktree，各在各的目录里改，谁也不等谁。</p>
+    <div class="grid2">
+      <div class="panel lane-panel">
+        <div class="ph"><h3>主分支：一次一个，后来的排队</h3></div>
+        <div class="place"><i data-ic="folder" data-s="15"></i><span class="path">~/code/shop-api</span><span class="hold" id="mainHold"></span></div>
+        <div class="rows" id="queueRows"></div>
+        <div class="ctl">
+          <button class="btn primary" type="button" id="qGo"></button>
+          <button class="btn secondary" type="button" id="qReset"><i data-ic="rotate"></i>重来</button>
+          <p class="t-note" id="qNote"></p>
+        </div>
+      </div>
+      <div class="panel lane-panel">
+        <div class="ph"><h3>worktree：各开一个目录，同时做</h3><span class="sub" id="wtCount"></span></div>
+        <div class="rows" id="wtRows"></div>
+        <div class="ctl">
+          <button class="btn primary" type="button" id="wtGo"><i data-ic="plus"></i>再开一件</button>
+          <button class="btn secondary" type="button" id="wtReset"><i data-ic="rotate"></i>重来</button>
+          <p class="t-note" id="wtNote">不占主分支，不排队；做完确认通过，再由合并会话合回 main。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<script>
+(function () {
+'use strict';
+var $ = VB.$, ic = VB.ic, esc = VB.esc;
+
+/* ================= left: the main branch queue =================
+   Wording follows apps/web/src/lib/main-branch.ts: 占用主分支 · 2 小时 · 2 个 Issue 在等它,
+   排队中 · 第 1 位 · 等 #13. Accepting #13 releases the directory; the head of the queue starts on its own. */
+var MAIN = [
+  { id: 13, title: '登录接口', agent: 'Claude Code · opus-5-5' },
+  { id: 16, title: '导出超时', agent: 'Claude Code · opus-5-5' },
+  { id: 18, title: '库存扣减加锁', agent: 'Codex · gpt-5.5' }
+];
+var q, qTimers = [];
+function qFresh() { return { holder: 0, done: [], admitting: false }; } // indexes into MAIN
+function paintQueue() {
+  var holder = q.holder === null ? null : MAIN[q.holder];
+  var waiting = MAIN.filter(function (_, i) { return q.done.indexOf(i) < 0 && i !== q.holder; });
+  $('#mainHold').className = 'hold' + (holder ? '' : ' free');
+  $('#mainHold').innerHTML = holder
+    ? ic('lock', 14) + '#' + holder.id + ' 占用主分支 · ' + (q.holder === 0 ? '2 小时' : '刚刚') + (waiting.length ? ' · ' + waiting.length + ' 个 Issue 在等它' : '')
+    : '空出来了，队首马上开始…';
+  $('#queueRows').innerHTML = MAIN.map(function (it, i) {
+    var lamp, st, meta;
+    if (q.done.indexOf(i) >= 0) { lamp = 'done'; st = '确认通过'; meta = 'Done · 已释放主分支'; }
+    else if (i === q.holder) { lamp = 'work breathe'; st = 'Agent 在工作'; meta = i === 0 ? 'In Progress · 持有主分支' : '自动开始了 · 持有主分支'; }
+    else {
+      var pos = waiting.indexOf(it) + 1;
+      var ahead = (holder ? [holder] : []).concat(waiting.slice(0, pos - 1)).map(function (h) { return '#' + h.id; });
+      lamp = 'off'; st = '排队中 · 第 ' + pos + ' 位' + (ahead.length ? ' · 等 ' + ahead.join('、') : '');
+      meta = '前面的 Issue 结束、验证通过或释放后自动开始';
+    }
+    return '<div class="row' + (it.fresh ? ' in' : '') + '"><i class="lamp ' + lamp + '"></i><div><div class="rt"><span class="id">#' + it.id + '</span>' + esc(it.title) + '</div>' +
+      '<div class="rs"><b>' + st + '</b><span class="faded">' + it.agent + '</span></div></div><div class="rm">' + meta + '</div></div>';
+  }).join('');
+  var next = q.holder === null ? null : MAIN[q.holder];
+  $('#qGo').innerHTML = ic('check') + (next ? '#' + next.id + ' 确认通过' : '都做完了');
+  $('#qGo').disabled = !next || q.admitting;
+}
+$('#qGo').addEventListener('click', function () {
+  var was = q.holder; if (was === null) return;
+  q.done.push(was); q.holder = null; q.admitting = true;
+  $('#qNote').textContent = '#' + MAIN[was].id + ' 确认通过，放开了主分支。';
+  paintQueue();
+  qTimers.push(setTimeout(function () {
+    var nx = MAIN.findIndex(function (_, i) { return q.done.indexOf(i) < 0; });
+    q.holder = nx < 0 ? null : nx; q.admitting = false;
+    if (nx >= 0) $('#qNote').textContent = '#' + MAIN[nx].id + ' 轮到了，自动开始；你选的配置都保留。';
+    else $('#qNote').textContent = '队排完了。';
+    paintQueue();
+  }, 900));
+});
+$('#qReset').addEventListener('click', function () { qTimers.forEach(clearTimeout); qTimers = []; q = qFresh(); $('#qNote').textContent = ''; paintQueue(); });
+
+/* ================= right: worktrees side by side =================
+   Branch vibench/<number>, git facts 领先 N / 有改动 from apps/web/src/lib/worktree.ts. Every lane keeps
+   working on its own; 再开一件 adds one that starts at once instead of queueing. */
+var WT_BASE = [
+  { id: 15, title: '订单列表分页', agent: 'Codex · gpt-5.5', ahead: 2, dirty: true,
+    steps: [['Edit', 'src/routes/orders.ts'], ['Bash', 'pnpm test orders'], ['Edit', 'src/routes/orders.test.ts'], ['Bash', 'git commit -m "分页参数"'], ['Read', 'src/db/orders.ts']] },
+  { id: 19, title: '优惠券接口', agent: 'Claude Code · opus-5-5', ahead: 0, dirty: true,
+    steps: [['Read', 'src/routes/cart.ts'], ['Write', 'src/routes/coupons.ts'], ['Bash', 'pnpm typecheck'], ['Edit', 'src/routes/coupons.ts'], ['Bash', 'git commit -m "优惠券校验"']] },
+  { id: 20, title: '商品搜索按拼音', agent: 'Claude Code · sonnet-5-5', ahead: 1, dirty: false,
+    steps: [['Grep', 'searchProducts'], ['Edit', 'src/search/index.ts'], ['Bash', 'pnpm test search'], ['Bash', 'git commit -m "拼音索引"'], ['Edit', 'src/search/pinyin.ts']] }
+];
+var WT_MORE = [
+  { id: 21, title: '发票导出 PDF', agent: 'Codex · gpt-5.5', ahead: 0, dirty: false,
+    steps: [['Bash', 'git worktree add … vibench/21'], ['Read', 'src/routes/invoices.ts'], ['Write', 'src/pdf/invoice.ts'], ['Bash', 'pnpm test invoices'], ['Bash', 'git commit -m "发票 PDF"']] },
+  { id: 22, title: '后台操作日志', agent: 'Claude Code · opus-5-5', ahead: 0, dirty: false,
+    steps: [['Bash', 'git worktree add … vibench/22'], ['Read', 'src/admin/audit.ts'], ['Edit', 'src/admin/audit.ts'], ['Bash', 'pnpm test admin'], ['Bash', 'git commit -m "操作日志"']] }
+];
+var wts, wtTimer = null;
+function clone(x) { return JSON.parse(JSON.stringify(x)); }
+function wtFresh() { return WT_BASE.map(function (w) { var c = clone(w); c.at = 0; return c; }); }
+function gitChips(w) {
+  var out = [];
+  out.push(w.ahead ? '<span class="chip ahead">领先 ' + w.ahead + '</span>' : '<span class="chip">无新提交</span>');
+  if (w.dirty) out.push('<span class="chip">有改动</span>');
+  return out.join('');
+}
+function paintWts() {
+  $('#wtCount').textContent = 'shop-api · ' + wts.length + ' 个 worktree';
+  $('#wtRows').innerHTML = wts.map(function (w) {
+    var s = w.steps[w.at % w.steps.length];
+    return '<div class="row' + (w.fresh ? ' in' : '') + '" data-id="' + w.id + '"><i class="lamp work breathe"></i><div><div class="rt"><span class="id">#' + w.id + '</span>' + esc(w.title) + '</div>' +
+      '<div class="rs"><b>Agent 在工作</b><span class="faded">' + w.agent + '</span></div></div>' +
+      '<div class="rm" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px"><span class="chip">' + ic('branch', 12) + 'vibench/' + w.id + '</span>' + gitChips(w) + '</div>' +
+      '<div class="now' + (w.ticked ? ' tick' : '') + '"><b>' + s[0] + '</b><span>' + esc(s[1]) + '</span></div></div>';
+  }).join('');
+  wts.forEach(function (w) { w.fresh = false; w.ticked = false; });
+  $('#wtGo').disabled = wts.length >= WT_BASE.length + WT_MORE.length;
+}
+function step(w) {
+  w.at++;
+  var s = w.steps[w.at % w.steps.length];
+  if (s[0] === 'Bash' && s[1].indexOf('git commit') === 0) { w.ahead++; w.dirty = false; }
+  else if (s[0] === 'Edit' || s[0] === 'Write') w.dirty = true;
+  w.ticked = true;
+}
+function startTicking() {
+  if (VB.reduced || wtTimer) return;
+  var k = 0;
+  wtTimer = setInterval(function () { step(wts[k % wts.length]); k++; paintWts(); }, 1100);
+}
+$('#wtGo').addEventListener('click', function () {
+  var next = WT_MORE[wts.length - WT_BASE.length]; if (!next) return;
+  var w = clone(next); w.at = 0; w.fresh = true; wts.push(w);
+  $('#wtNote').textContent = '#' + w.id + ' 建了 worktree vibench/' + w.id + '，马上开始，不用等别人。';
+  paintWts();
+});
+$('#wtReset').addEventListener('click', function () {
+  wts = wtFresh(); $('#wtNote').textContent = '不占主分支，不排队；做完确认通过，再由合并会话合回 main。'; paintWts();
+});
+
+VB.inflateIcons(document);
+q = qFresh(); paintQueue();
+wts = wtFresh(); paintWts(); startTicking();
+})();
+</script>
+</body>
+</html>

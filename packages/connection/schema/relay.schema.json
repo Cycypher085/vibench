@@ -1,0 +1,464 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "anyOf": [
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "join"
+                },
+                "relayProtocol": {
+                  "type": "number",
+                  "const": 1
+                },
+                "invite": {
+                  "type": "string",
+                  "pattern": "^ri_[A-Za-z0-9_-]{43}$"
+                }
+              },
+              "required": [
+                "kind",
+                "relayProtocol",
+                "invite"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "host"
+                },
+                "relayProtocol": {
+                  "type": "number",
+                  "const": 1
+                },
+                "hostId": {
+                  "type": "string",
+                  "pattern": "^rh_[A-Za-z0-9_-]{43}$"
+                },
+                "credential": {
+                  "type": "string",
+                  "pattern": "^rc_[A-Za-z0-9_-]{43}$"
+                },
+                "versions": {
+                  "type": "object",
+                  "properties": {
+                    "apiVersion": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "tunnelVersion": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "dispatcherProtocolVersion": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "build": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "required": [
+                    "apiVersion",
+                    "tunnelVersion",
+                    "dispatcherProtocolVersion",
+                    "build"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "kind",
+                "relayProtocol",
+                "hostId",
+                "credential",
+                "versions"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "device"
+                },
+                "relayProtocol": {
+                  "type": "number",
+                  "const": 1
+                },
+                "hostId": {
+                  "type": "string",
+                  "pattern": "^rh_[A-Za-z0-9_-]{43}$"
+                }
+              },
+              "required": [
+                "kind",
+                "relayProtocol",
+                "hostId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "attach"
+                },
+                "relayProtocol": {
+                  "type": "number",
+                  "const": 1
+                },
+                "hostId": {
+                  "type": "string",
+                  "pattern": "^rh_[A-Za-z0-9_-]{43}$"
+                },
+                "generation": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{22}$"
+                },
+                "connectionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{22}$"
+                },
+                "attachToken": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{43}$"
+                }
+              },
+              "required": [
+                "kind",
+                "relayProtocol",
+                "hostId",
+                "generation",
+                "connectionId",
+                "attachToken"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "ping"
+                },
+                "nonce": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "kind",
+                "nonce"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "pong"
+                },
+                "nonce": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "kind",
+                "nonce"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "reject"
+                },
+                "connectionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{22}$"
+                },
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "tunnel_unavailable",
+                    "host_busy"
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "connectionId",
+                "code"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "device_state"
+                },
+                "connectionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{22}$"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "authenticated",
+                    "anonymous"
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "connectionId",
+                "state"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "joined"
+            },
+            "hostId": {
+              "type": "string",
+              "pattern": "^rh_[A-Za-z0-9_-]{43}$"
+            },
+            "credential": {
+              "type": "string",
+              "pattern": "^rc_[A-Za-z0-9_-]{43}$"
+            },
+            "joinedAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            }
+          },
+          "required": [
+            "kind",
+            "hostId",
+            "credential",
+            "joinedAt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "host_ready"
+            },
+            "generation": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22}$"
+            },
+            "heartbeatMs": {
+              "type": "number",
+              "const": 20000
+            }
+          },
+          "required": [
+            "kind",
+            "generation",
+            "heartbeatMs"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "paired"
+            },
+            "connectionId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22}$"
+            },
+            "versions": {
+              "type": "object",
+              "properties": {
+                "apiVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "tunnelVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "dispatcherProtocolVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "build": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": [
+                "apiVersion",
+                "tunnelVersion",
+                "dispatcherProtocolVersion",
+                "build"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "kind",
+            "connectionId",
+            "versions"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "incoming"
+            },
+            "generation": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22}$"
+            },
+            "connectionId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22}$"
+            },
+            "attachToken": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          },
+          "required": [
+            "kind",
+            "generation",
+            "connectionId",
+            "attachToken"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ping"
+            },
+            "nonce": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "kind",
+            "nonce"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "pong"
+            },
+            "nonce": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "kind",
+            "nonce"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "error"
+            },
+            "code": {
+              "type": "string",
+              "enum": [
+                "invalid_message",
+                "unsupported_relay_protocol",
+                "invite_invalid",
+                "invite_expired",
+                "invite_used",
+                "invite_revoked",
+                "host_unauthorized",
+                "host_revoked",
+                "host_offline",
+                "attach_invalid",
+                "host_replaced",
+                "rate_limited",
+                "capacity",
+                "service_unavailable",
+                "timeout"
+              ]
+            },
+            "retryAfterMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60000
+            }
+          },
+          "required": [
+            "kind",
+            "code"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  ]
+}

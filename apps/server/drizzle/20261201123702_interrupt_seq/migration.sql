@@ -1,0 +1,1 @@
+ALTER TABLE `as_sessions` ADD `interrupt_seq` integer DEFAULT 0 NOT NULL;

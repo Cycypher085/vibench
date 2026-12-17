@@ -1,0 +1,896 @@
+<title>模型选择 D：一行卡片加清单</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&family=Overpass+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a proposal document on Panel Enamel; each mock sits on its own stage at real size, a phone frame beside it. Tokens are the app's Signal Box values (apps/web/src/index.css). */
+:root {
+  --bg: oklch(0.925 0.017 168);
+  --desk: oklch(0.9 0.02 170);
+  --edge: oklch(0.87 0.02 170);
+  --paper: oklch(0.99 0.004 168);
+  --ink: oklch(0.23 0.022 215);
+  --faded: oklch(0.44 0.02 205);
+  --rule: oklch(0.885 0.028 205);
+  --track: oklch(0.62 0.02 205);
+  --plate: oklch(0.22 0.018 220);
+  --plate-ink: oklch(0.97 0.004 168);
+  --action: oklch(0.38 0.045 195);
+  --action-ink: oklch(0.97 0.004 168);
+  --pressed: oklch(0.855 0.026 180);
+  --secondary: oklch(0.965 0.009 168);
+  --accent: oklch(0.895 0.02 170);
+  --input: oklch(0.72 0.022 190);
+  --ring: oklch(0.5 0.12 60);
+  --hand: oklch(0.8 0.16 75);
+  --caution-ground: oklch(0.955 0.05 85);
+  --caution-ink: oklch(0.42 0.1 65);
+  --scrim: oklch(0.23 0.022 215 / 0.28);
+  --lip: color-mix(in oklch, var(--input) 70%, transparent);
+  --press-shade: oklch(0 0 0 / 0.1);
+  --font-sans: "Overpass", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "Overpass Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: oklch(0.2 0.014 225);
+    --desk: oklch(0.225 0.015 225);
+    --edge: oklch(0.27 0.015 225);
+    --paper: oklch(0.235 0.014 222);
+    --ink: oklch(0.93 0.01 168);
+    --faded: oklch(0.72 0.02 195);
+    --rule: oklch(0.31 0.02 215);
+    --track: oklch(0.5 0.02 205);
+    --plate: oklch(0.9 0.01 168);
+    --plate-ink: oklch(0.2 0.014 225);
+    --action: oklch(0.76 0.045 190);
+    --action-ink: oklch(0.2 0.014 225);
+    --pressed: oklch(0.345 0.02 215);
+    --secondary: oklch(0.29 0.015 222);
+    --accent: oklch(0.3 0.016 222);
+    --input: oklch(0.45 0.02 210);
+    --ring: oklch(0.78 0.15 75);
+    --hand: oklch(0.82 0.16 75);
+    --caution-ground: oklch(0.28 0.045 75);
+    --caution-ink: oklch(0.87 0.1 80);
+    --scrim: oklch(0 0 0 / 0.45);
+    --press-shade: oklch(0 0 0 / 0.3);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: oklch(0.2 0.014 225);
+  --desk: oklch(0.225 0.015 225);
+  --edge: oklch(0.27 0.015 225);
+  --paper: oklch(0.235 0.014 222);
+  --ink: oklch(0.93 0.01 168);
+  --faded: oklch(0.72 0.02 195);
+  --rule: oklch(0.31 0.02 215);
+  --track: oklch(0.5 0.02 205);
+  --plate: oklch(0.9 0.01 168);
+  --plate-ink: oklch(0.2 0.014 225);
+  --action: oklch(0.76 0.045 190);
+  --action-ink: oklch(0.2 0.014 225);
+  --pressed: oklch(0.345 0.02 215);
+  --secondary: oklch(0.29 0.015 222);
+  --accent: oklch(0.3 0.016 222);
+  --input: oklch(0.45 0.02 210);
+  --ring: oklch(0.78 0.15 75);
+  --hand: oklch(0.82 0.16 75);
+  --caution-ground: oklch(0.28 0.045 75);
+  --caution-ink: oklch(0.87 0.1 80);
+  --scrim: oklch(0 0 0 / 0.45);
+  --press-shade: oklch(0 0 0 / 0.3);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.6;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* ---------- document chrome ---------- */
+.doc {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding-block: 28px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  gap: 48px;
+}
+.doc-head { display: grid; gap: 12px; }
+.eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--faded); }
+h1 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 26px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+}
+.vmark {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 2px;
+  background: var(--plate);
+  color: var(--plate-ink);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+.thesis { margin: 0; max-width: 62ch; font-size: 16px; line-height: 1.7; }
+.alts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--faded); }
+.alts span.alt {
+  padding: 3px 10px;
+  border: 1px solid var(--input);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.alts span.alt.on { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--ink), inset 0 3px 0 var(--press-shade); border-color: var(--ink); font-weight: 700; }
+
+.section { display: grid; gap: 16px; }
+h2 { margin: 0; font-size: 18px; font-weight: 700; text-wrap: balance; }
+h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--faded); letter-spacing: 0.02em; }
+.lede { margin: 0; max-width: 66ch; color: var(--faded); font-size: 14px; line-height: 1.7; }
+
+.stage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 390px);
+  gap: 28px;
+  align-items: start;
+}
+@media (max-width: 980px) { .stage-row { grid-template-columns: minmax(0, 1fr); } }
+.stage-col { display: grid; gap: 8px; min-width: 0; }
+.frame-label { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--faded); }
+.stage {
+  min-width: 0;
+  max-width: 680px;
+  padding: 20px;
+  border: 1px dashed var(--input);
+  border-radius: 4px;
+  background: var(--bg);
+}
+.phone {
+  position: relative;
+  width: min(390px, 100%);
+  padding: 14px 12px 18px;
+  border: 1px solid var(--input);
+  border-radius: 18px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.phone::before {
+  content: "";
+  display: block;
+  width: 72px;
+  height: 4px;
+  margin: 0 auto 12px;
+  border-radius: 2px;
+  background: var(--rule);
+}
+.try {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+  color: var(--faded);
+}
+.try b { color: var(--ink); font-weight: 600; }
+kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  border: 1px solid var(--input);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 20px; align-items: start; }
+.mini { display: grid; gap: 8px; min-width: 0; }
+.mini .stage { padding: 14px; max-width: none; }
+.mini p { margin: 0; font-size: 13px; color: var(--faded); line-height: 1.6; }
+
+.rules { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; max-width: 76ch; }
+.rules li { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 12px; font-size: 14px; line-height: 1.7; }
+.rules li > b { font-weight: 700; }
+@media (max-width: 560px) { .rules li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+
+.steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; max-width: 76ch; counter-reset: step; }
+.steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; font-size: 14px; line-height: 1.7; counter-increment: step; }
+.steps li::before {
+  content: counter(step);
+  display: grid; place-items: center;
+  width: 22px; height: 22px; margin-top: 2px;
+  border-radius: 2px;
+  background: var(--plate); color: var(--plate-ink);
+  font-size: 12px; font-weight: 700;
+}
+
+.ledger { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 20px; }
+.ledger section { display: grid; gap: 8px; align-content: start; padding: 16px; border: 1px solid var(--edge); border-radius: 4px; background: var(--paper); }
+.ledger ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; line-height: 1.65; }
+code { font-family: var(--font-mono); font-size: 12.5px; padding: 0 3px; border-radius: 2px; background: var(--secondary); }
+
+/* ---------- the app, mocked ---------- */
+.pk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+.pk-label { font-size: 14px; font-weight: 600; }
+.pk-tools { display: flex; align-items: center; gap: 14px; }
+.pk-empty { margin: 0; font-size: 13px; color: var(--faded); }
+.ledger h3 + ul { margin-bottom: 8px; }
+.app { display: grid; gap: 12px; min-width: 0; font-size: 15px; }
+.m-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.m-section { font-size: 14px; font-weight: 700; color: var(--faded); }
+.m-link { font-size: 13px; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--input); text-underline-offset: 4px; }
+.kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.kind {
+  min-width: 0; min-height: 56px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  padding: 8px 10px;
+  border: 1px solid var(--input);
+  border-radius: 4px;
+  background: var(--paper);
+  text-align: left;
+  cursor: pointer;
+}
+.kind:hover { background: var(--secondary); }
+.kind b { font-size: 15px; line-height: 1.25; }
+.kind span { font-size: 12px; line-height: 1.4; color: var(--faded); }
+.kind[aria-checked="true"] { border-color: var(--ink); background: var(--accent); box-shadow: inset 0 0 0 1px var(--ink); }
+.cfg { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--edge); border-radius: 4px; background: var(--paper); }
+.cfg-title { font-size: 15px; font-weight: 700; line-height: 1.3; }
+.cfg-sub { margin-top: 2px; font-size: 13px; color: var(--faded); line-height: 1.5; }
+.cfg hr { margin: 0; border: 0; border-top: 1px solid var(--rule); }
+.first-msg { padding: 8px 12px; border-radius: 3px; background: var(--secondary); font-size: 13px; line-height: 1.6; }
+.first-msg b { margin-right: 1em; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 40px; padding: 0 14px;
+  border: 1px solid var(--input);
+  border-radius: 3px;
+  background: var(--secondary);
+  box-shadow: inset 0 -2px 0 var(--lip);
+  font-size: 15px; font-weight: 600; letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.btn:hover { background: var(--accent); }
+.btn:active { transform: translateY(1px); box-shadow: inset 0 1px 0 var(--lip); }
+.btn.sm { height: 32px; padding: 0 10px; font-size: 14px; }
+.btn.xs { height: 28px; padding: 0 8px; font-size: 13px; }
+.btn.ghost { border-color: transparent; background: transparent; box-shadow: none; }
+.btn.ghost:hover { background: var(--accent); }
+.btn.primary { border-color: var(--action); background: var(--action); color: var(--action-ink); box-shadow: inset 0 -2px 0 oklch(0 0 0 / 0.35); }
+.btn.latch[aria-pressed="true"] { background: var(--pressed); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink), inset 0 3px 0 var(--press-shade); }
+.linkbtn {
+  padding: 4px 2px;
+  border: 0; background: none;
+  font-size: 14px; font-weight: 600;
+  text-decoration: underline; text-decoration-color: var(--input); text-underline-offset: 4px;
+  cursor: pointer; white-space: nowrap;
+}
+.linkbtn:hover { text-decoration-color: var(--ink); }
+.linkbtn .n { font-family: var(--font-mono); font-size: 12px; font-weight: 400; color: var(--faded); }
+
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; color: var(--faded); line-height: 1.5; }
+.notice b { color: var(--ink); font-weight: 600; }
+.caution {
+  display: flex; gap: 8px; align-items: flex-start;
+  padding: 8px 12px;
+  border: 1px solid var(--hand);
+  border-radius: 3px;
+  background: var(--caution-ground); color: var(--caution-ink);
+  font-size: 13px; line-height: 1.55;
+}
+.caution svg { flex: none; margin-top: 2px; }
+.current { margin: 0; font-size: 13px; color: var(--faded); }
+
+.gauge { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; flex: none; }
+.gauge i { display: block; width: 3px; border-radius: 0.5px; background: var(--rule); }
+.gauge i:nth-child(1) { height: 3px; }
+.gauge i:nth-child(2) { height: 5px; }
+.gauge i:nth-child(3) { height: 7px; }
+.gauge i:nth-child(4) { height: 9px; }
+.gauge i:nth-child(5) { height: 11px; }
+.gauge i.on { background: var(--faded); }
+.miss .gauge i.on { background: var(--input); }
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.fu { display: grid; gap: 14px; padding: 16px; border: 1px solid var(--edge); border-radius: 4px; background: var(--paper); min-width: 0; }
+.fu-row { display: grid; gap: 8px; min-width: 0; }
+.fu-row + .fu-row { padding-top: 14px; border-top: 1px solid var(--rule); }
+.fu-name { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; }
+.fu-name .box { width: 16px; height: 16px; border-radius: 2px; background: var(--pressed); box-shadow: inset 0 0 0 2px var(--ink); display: grid; place-items: center; }
+.fu-name .box svg { display: block; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+
+/* ---------- D: one row of preset cards, 全部 / 更多 opens B's list of presets ---------- */
+.dk { display: grid; gap: 10px; min-width: 0; }
+.pk-grid { display: grid; gap: 8px; }
+.pc {
+  width: 100%; min-width: 0; min-height: 56px; height: 100%;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--input);
+  border-radius: 4px;
+  background: var(--paper);
+  text-align: left;
+  cursor: pointer;
+}
+.pc:hover { background: var(--secondary); }
+.pc[aria-checked="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.pc-name { max-width: 100%; font-size: 15px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.pc-eff { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 12px; line-height: 1.2; color: var(--faded); }
+.pc-note { padding: 0 4px; border: 1px solid var(--input); border-radius: 2px; font-size: 11px; line-height: 15px; }
+.pc.miss { border-style: dashed; }
+.pc.miss .pc-name { color: var(--faded); }
+.pc.more { align-items: center; padding: 6px 4px; border-style: dashed; background: transparent; }
+.pc.more .pc-name { display: inline-flex; align-items: center; gap: 2px; font-size: 14px; white-space: nowrap; overflow-wrap: normal; }
+.pc.more .pc-eff { font-family: var(--font-mono); }
+.pc.more:hover { background: var(--secondary); }
+.pc.more[aria-expanded="true"] { border-style: solid; border-color: var(--ink); background: var(--pressed); box-shadow: inset 0 0 0 1px var(--ink), inset 0 3px 0 var(--press-shade); }
+.pc.more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.narrow .pc:not(.more) { padding: 8px 8px; }
+.narrow .pc-name { font-size: 14px; }
+
+.mk-all { display: grid; border: 1px solid var(--edge); border-radius: 4px; background: var(--paper); overflow: hidden; }
+.mk-all-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 12px 6px; }
+.mk-all-head b { font-size: 14px; }
+.mk-group { padding: 8px 12px 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--faded); border-top: 1px solid var(--rule); }
+.mrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 2px 8px 2px 4px; }
+.mrow .pick {
+  min-width: 0; min-height: 44px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px;
+  padding: 4px 8px;
+  border: 0; border-radius: 3px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.mrow .pick:hover { background: var(--secondary); }
+.mrow .nm { font-size: 15px; font-weight: 700; }
+.mrow .id { font-family: var(--font-mono); font-size: 12px; color: var(--faded); }
+.mrow .last { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--faded); }
+.mrow .cur { padding: 0 4px; border: 1px solid var(--ink); border-radius: 2px; font-size: 11px; line-height: 15px; }
+.mrow.miss .nm { color: var(--faded); }
+.mk-all-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--faded); }
+.pk-head .sr + .pk-tools { margin-left: auto; }
+.fr-card { display: grid; min-width: 0; border: 1px solid var(--edge); border-radius: 4px; background: var(--paper); }
+.fr { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 0 10px; padding: 12px; min-width: 0; }
+.fr + .fr { border-top: 1px solid var(--rule); }
+.fr-box { width: 16px; height: 16px; margin-top: 2px; display: grid; place-items: center; border-radius: 2px; background: var(--pressed); box-shadow: inset 0 0 0 2px var(--ink); }
+.fr-main { display: grid; gap: 8px; min-width: 0; }
+.fr-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.fr-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; }
+.fr-tag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border: 1px solid var(--input); border-radius: 2px; font-size: 11px; font-weight: 700; color: var(--faded); white-space: nowrap; }
+.fr-sum { margin: 2px 0 0; font-size: 13px; line-height: 1.6; color: var(--faded); overflow-wrap: anywhere; }
+</style>
+
+<main class="doc">
+  <header class="doc-head">
+    <div class="eyebrow">ISSUE #68 · 重新设计模型选择 · 四版之四：A + B</div>
+    <h1><span class="vmark">D</span>一行卡片 + 清单</h1>
+    <p class="thesis">A 的卡片只留一行，放最近用过的几个 preset，点一下就选。其余的点「全部」或最后一格「更多」，在下面展开一张和 B 一样的清单：按 Agent 分组，每行写模型、模型 id 和 effort，右边是「移除」。</p>
+    <div class="alts">四版：<span class="alt">A 卡片栅格</span><span class="alt">B 模型 + 档位</span><span class="alt">C 最近 + 全部</span><span class="alt on">D 一行卡片 + 清单</span></div>
+  </header>
+
+  <section class="section">
+    <h2>新建 Issue 里</h2>
+    <div class="stage-row">
+      <div class="stage-col">
+        <span class="frame-label">桌面 · 平时只有一行</span>
+        <div class="stage" id="stage-wide"></div>
+      </div>
+      <div class="stage-col">
+        <span class="frame-label">手机 390 · 点了「全部」</span>
+        <div class="phone" id="stage-phone"></div>
+      </div>
+    </div>
+    <div class="try">
+      <span><b>试一试</b></span>
+      <span>点卡片直接选</span>
+      <span>点「全部」或「更多」，在清单里点 Sonnet 5.5 · medium：清单收起，它顶到这一行最后一张</span>
+      <span>在清单里移除一个，再撤销</span>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>怎么选、怎么藏</h2>
+    <ul class="rules">
+      <li><b>一行卡片</b><span>卡片和 A 一样：模型名大字，下面档位条和 effort，不写 Agent。只放一行：桌面四张、手机三张，最后一格是窄一点的「更多」，下面写还有几个没露出来。</span></li>
+      <li><b>顺序</b><span>按最近使用，表单打开时定下来，打开期间不变。只有一行，放最近用过的几个最有用，也不用像 A 那样整理。</span></li>
+      <li><b>全部</b><span>标题行右边的「全部 12」和最后一格「更多」打开同一张清单，就在这一行下面展开，再点一次收起。</span></li>
+      <li><b>清单</b><span>就是 B 的常用模型清单，只是每行是一个 preset：按 Agent 分组，组里按最近使用排，每行写模型名、模型 id、档位条和 effort。当前选中的标「当前」，设备上没有的标「设备没有」。不限高，跟着内容长。</span></li>
+      <li><b>在清单里选</b><span>点一行就选中它，清单收起。它不在那一行时顶替最后一张，前面的卡片不动。</span></li>
+      <li><b>细选</b><span>标题行和清单底部各一个，从设备的模型目录挑一个新组合，存为 preset 或只用于这一行。</span></li>
+      <li><b>跟随、自定义</b><span>跟随是这一行的第一张「跟随 / 提示词页」。细选里「只用于这一行」的值占最后一张，标「自定义」，下面可以存为 preset。</span></li>
+      <li><b>设备上没有</b><span>卡片和清单里的那一行都是虚线或灰字，标「设备没有」，仍能选，选了下面提示原因。</span></li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <h2>移除 preset</h2>
+    <p class="lede">移除只在清单里，一行卡片上没有移除按钮，选的时候碰不到。移除的是一个快捷项，所以不弹确认，给撤销。</p>
+    <ol class="steps">
+      <li><span>点「全部」或「更多」展开清单。</span></li>
+      <li><span>每行右边一个「移除」，常显，不靠悬停。</span></li>
+      <li><span>点了马上生效，那一行从清单里消失，清单不收起，可以接着删；清单下面写「已移除 Opus 5.5 · medium　撤销」，下一次操作前都能撤销。</span></li>
+      <li><span>移除的是当前选中的：这一行的值不变，最后一张变成「自定义」卡片，可以再存回去。已经存了这个组合的 Issue 和提示词页设置不受影响。</span></li>
+    </ol>
+  </section>
+
+  <section class="section">
+    <h2>其他地方和各种状态</h2>
+    <p class="lede">后续会话行不变：折叠着只写这一行跟随谁、现在用的是什么，右边「改」。这几行很少改，所以只有点了「改」，下面才展开这个选择组件，第一张是「跟随」。下面几个都可以点。</p>
+    <div class="cols">
+      <div class="mini">
+        <h3>后续会话：点「改」才展开</h3>
+        <div class="stage" id="mini-follow"></div>
+        <p>执行行跟随提示词页，折叠着，和现在一样；Code Review 点了「改」，下面展开的是新的选择组件，选了什么，上面那一行跟着变。</p>
+      </div>
+      <div class="mini">
+        <h3>选的不是 preset</h3>
+        <div class="stage" id="mini-custom"></div>
+        <p>细选里「只用于这一行」的 Fable 5.2 · max，占最后一张，可以就地存。</p>
+      </div>
+      <div class="mini">
+        <h3>这台设备上没有</h3>
+        <div class="stage" id="mini-missing"></div>
+        <p>不悄悄换成别的，提示原因。</p>
+      </div>
+      <div class="mini">
+        <h3>还没有 preset</h3>
+        <div class="stage" id="mini-empty"></div>
+        <p>只有当前值一张，没有「全部」和「更多」，加一句怎么存。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>要改什么，换来什么</h2>
+    <div class="ledger">
+      <section>
+        <h3>接口和数据</h3>
+        <ul>
+          <li>新增 <code>DELETE /api/agent-presets/:id</code>，返回 <code>{ presets, lastUsedId }</code>；删的是最近使用的那个，<code>lastUsedId</code> 置空。</li>
+          <li>每个 preset 记自己的最近使用时间 <code>lastUsedAt</code>（和 C 一样），<code>/use</code> 时更新，一行卡片的顺序由它算。要改成手动排序，就换成 A 的顺序列，清单里每行再加一个「移到最前」。</li>
+          <li>撤销就是用原来的 agent、model、effort 再 POST 一次。</li>
+          <li>preset 的含义不变，还是「Agent + 模型 + effort」，不用迁移数据。</li>
+          <li><code>API_VERSION</code> 加一并追加指纹。</li>
+        </ul>
+      </section>
+      <section>
+        <h3>好处</h3>
+        <ul>
+          <li>只占一行，比现在的下拉框只高一点（56px 对 44px）。</li>
+          <li>常用的一次点击；其余的展开清单再点一下。清单按 Agent 分组、写全模型 id，比现在的下拉框好认。</li>
+          <li>选和移除分开：卡片只管选，移除在清单里，给撤销。</li>
+          <li>不用迁移数据。</li>
+        </ul>
+        <h3>代价</h3>
+        <ul>
+          <li>一行只有三四张，第五常用的就要进清单。</li>
+          <li>卡片按最近使用排，每次打开表单位置可能不同。</li>
+          <li>preset 多了清单会长：12 个约 650px。到二三十个时可以在清单顶上加 C 的筛选框。</li>
+        </ul>
+      </section>
+    </div>
+  </section>
+</main>
+
+<script>
+// Shared sample data and helpers for the three model-picker proposals. Everything here is example data.
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const AGENT = { claude: 'Claude Code', codex: 'Codex' };
+const DEVICE = 'Atlas';
+
+// The device's model directory (what 细选 reads). gpt-6-codex is gone from this device.
+const DIRECTORY = {
+  'claude-opus-5-5': {
+    agent: 'claude',
+    name: 'Opus 5.5',
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    def: 'high',
+  },
+  'claude-fable-5-2': {
+    agent: 'claude',
+    name: 'Fable 5.2',
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    def: 'high',
+  },
+  'claude-sonnet-5-5': { agent: 'claude', name: 'Sonnet 5.5', efforts: ['low', 'medium', 'high'], def: 'medium' },
+  'claude-haiku-5-5': { agent: 'claude', name: 'Haiku 5.5', efforts: ['low', 'medium', 'high'], def: 'medium' },
+  'gpt-6.1-sol': { agent: 'codex', name: 'GPT-6.1 Sol', efforts: ['low', 'medium', 'high', 'xhigh'], def: 'medium' },
+};
+
+// Twelve saved presets, in the order the user keeps them; `used` is minutes since last started with (null: never).
+const SAMPLE = [
+  { id: 'p1', agent: 'claude', model: 'claude-opus-5-5', name: 'Opus 5.5', effort: 'xhigh', used: 40 },
+  { id: 'p2', agent: 'codex', model: 'gpt-6.1-sol', name: 'GPT-6.1 Sol', effort: 'high', used: 5 },
+  { id: 'p3', agent: 'claude', model: 'claude-opus-5-5', name: 'Opus 5.5', effort: 'high', used: 300 },
+  { id: 'p4', agent: 'claude', model: 'claude-sonnet-5-5', name: 'Sonnet 5.5', effort: 'medium', used: 1500 },
+  { id: 'p5', agent: 'claude', model: 'claude-opus-5-5', name: 'Opus 5.5', effort: 'max', used: 2900 },
+  { id: 'p6', agent: 'codex', model: 'gpt-6.1-sol', name: 'GPT-6.1 Sol', effort: 'xhigh', used: 180 },
+  { id: 'p7', agent: 'claude', model: 'claude-fable-5-2', name: 'Fable 5.2', effort: 'high', used: 4400 },
+  { id: 'p8', agent: 'claude', model: 'claude-sonnet-5-5', name: 'Sonnet 5.5', effort: 'high', used: 9000 },
+  { id: 'p9', agent: 'codex', model: 'gpt-6.1-sol', name: 'GPT-6.1 Sol', effort: 'medium', used: 12000 },
+  { id: 'p10', agent: 'claude', model: 'claude-haiku-5-5', name: 'Haiku 5.5', effort: 'low', used: null },
+  { id: 'p11', agent: 'claude', model: 'claude-opus-5-5', name: 'Opus 5.5', effort: 'medium', used: 20000 },
+  { id: 'p12', agent: 'codex', model: 'gpt-6-codex', name: 'GPT-6 Codex', effort: 'high', used: 40000 },
+];
+
+const FOLLOW_CURRENT = { agent: 'claude', model: 'claude-opus-5-5', name: 'Opus 5.5', effort: 'xhigh' };
+
+function esc(text) {
+  return String(text).replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+}
+function clone(list) {
+  return list.map((item) => ({ ...item }));
+}
+function gauge(effort) {
+  const level = EFFORTS.indexOf(effort) + 1;
+  return `<span class="gauge" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= level ? 'on' : ''}"></i>`).join('')}</span>`;
+}
+/** The full line for screen readers and the title attribute: Codex · gpt-6.1-sol · high. */
+function fullLine(p) {
+  return `${AGENT[p.agent]} · ${p.model} · ${p.effort ?? '默认'}`;
+}
+/** The short form the new pickers write: model name and effort, no agent. */
+function shortLine(p) {
+  return `${p.name} · ${p.effort ?? '默认'}`;
+}
+function missing(p) {
+  return !DIRECTORY[p.model];
+}
+function ago(min) {
+  if (min === null || min === undefined) return '没用过';
+  if (min < 2) return '刚刚';
+  if (min < 60) return `${min} 分钟前`;
+  if (min < 1440) return `${Math.round(min / 60)} 小时前`;
+  if (min < 2880) return '昨天';
+  return `${Math.round(min / 1440)} 天前`;
+}
+const ICON = {
+  warn: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.8 15 14H1L8 1.8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.2v3.6M8 11.6v.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  x: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  front:
+    '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2 1.5v9M10 6H4.5M7 3.5 4.5 6 7 8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  chevron:
+    '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m3 4.5 3 3 3-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  check:
+    '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="m2 5.2 2 2 4-4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  search:
+    '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="m10.5 10.5 3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+};
+
+const KINDS = [
+  { id: 'planning', name: '规划', tag: '先出 plan 再执行', msg: '描述，后接「规划」提示词' },
+  { id: 'design', name: '设计', tag: '出几版设计稿', msg: '描述，后接「设计」提示词' },
+  { id: 'default', name: '默认', tag: '原样交给 Agent', msg: '描述原文' },
+];
+
+/**
+ * The new issue's 初始会话 block around a picker: the three kind cards, then the configuration card
+ * with the picker mounted in it. Returns the element the picker mounts into.
+ */
+function mountStage(host, { kind = 'default' } = {}) {
+  host.innerHTML = `
+    <div class="app">
+      <div class="m-head"><span class="m-section">初始会话</span><span class="m-link">提示词页</span></div>
+      <div class="kinds" role="radiogroup" aria-label="初始会话">
+        ${KINDS.map((k) => `<button type="button" class="kind" role="radio" aria-checked="${k.id === kind}" data-kind="${k.id}"><b>${k.name}</b><span>${k.tag}</span></button>`).join('')}
+      </div>
+      <div class="cfg">
+        <div><div class="cfg-title" data-cfg-title></div><div class="cfg-sub">启动时按这里开第一条会话：用哪个模型、怎么开、首条消息发什么</div></div>
+        <hr>
+        <div data-picker></div>
+        <div class="first-msg"><b>首条消息</b><span data-msg></span></div>
+      </div>
+    </div>`;
+  const sync = (id) => {
+    const k = KINDS.find((each) => each.id === id);
+    host.querySelectorAll('.kind').forEach((el) => el.setAttribute('aria-checked', String(el.dataset.kind === id)));
+    host.querySelector('[data-cfg-title]').textContent = `${k.name}会话的配置`;
+    host.querySelector('[data-msg]').textContent = k.msg;
+  };
+  host.querySelector('.kinds').addEventListener('click', (event) => {
+    const el = event.target.closest('.kind');
+    if (el) sync(el.dataset.kind);
+  });
+  sync(kind);
+  return host.querySelector('[data-picker]');
+}
+
+/** A 后续会话 card with two rows, each a picker: 执行 follows the prompts page, Code Review has its own. */
+function mountFollowUps(host) {
+  host.innerHTML = `
+    <div class="fu">
+      <div class="fu-row" data-row="execute"></div>
+      <div class="fu-row" data-row="review"></div>
+    </div>`;
+  return { execute: host.querySelector('[data-row="execute"]'), review: host.querySelector('[data-row="review"]') };
+}
+
+/** A follow-up row's name with its checked box, used as the picker's label there. */
+function fuLabel(name) {
+  return `<span class="fu-name"><span class="box">${ICON.check}</span>${esc(name)}</span>`;
+}
+
+/** Re-render while keeping keyboard focus on the element with the same data-key. */
+function keepFocus(root, render) {
+  const active = document.activeElement;
+  const key = root.contains(active) ? active?.closest?.('[data-key]')?.dataset.key : undefined;
+  const act = key ? active.closest('[data-key]').dataset.act : undefined;
+  render();
+  if (!key) return;
+  const sel = `[data-key="${CSS.escape(key)}"]` + (act ? `[data-act="${CSS.escape(act)}"]` : '');
+  (root.querySelector(sel) ?? root.querySelector(`[data-key="${CSS.escape(key)}"]`))?.focus();
+}
+
+/** Width changes only; re-entrant renders that change height are ignored. */
+function onWidth(el, fn) {
+  let last = 0;
+  new ResizeObserver(() => {
+    const w = Math.round(el.clientWidth);
+    if (w && w !== last) {
+      last = w;
+      fn(w);
+    }
+  }).observe(el);
+}
+
+
+let uidSeq = 0;
+
+/**
+ * Proposal D: one row of preset cards by recent use; 全部 and 更多 open B's list of every preset, each with 移除.
+ * opts: presets, value ({kind:'preset',id} | {kind:'follow'} | {kind:'custom', agent, model, name, effort}), follow, open, labelHtml.
+ */
+function mountRowList(root, opts = {}) {
+  const uid = `dk${++uidSeq}`;
+  const s = {
+    presets: clone(opts.presets ?? SAMPLE),
+    value: opts.value ?? { kind: 'preset', id: 'p2' },
+    open: Boolean(opts.open),
+    notice: null,
+  };
+  // Recent use, read when the form opened; it stays put while the form is open.
+  const order = [...s.presets].sort((a, b) => (a.used ?? Infinity) - (b.used ?? Infinity)).map((p) => p.id);
+  const byId = (id) => s.presets.find((p) => p.id === id);
+  const ordered = () => order.map(byId).filter(Boolean);
+  const combo = () => (s.value.kind === 'preset' ? byId(s.value.id) : s.value.kind === 'custom' ? s.value : null);
+  const selKey = () => (s.value.kind === 'preset' ? s.value.id : s.value.kind);
+
+  function card(item) {
+    const on = item.key === selKey();
+    if (item.type === 'follow') {
+      return `<button type="button" class="pc follow" role="radio" aria-checked="${on}" data-key="follow" data-act="pick"><span class="pc-name">跟随</span><span class="pc-eff">${esc(opts.follow.label)}</span></button>`;
+    }
+    const p = item.p;
+    const miss = missing(p);
+    const note = item.type === 'custom' ? '自定义' : miss ? '设备没有' : '';
+    return `<button type="button" class="pc ${item.type}${miss ? ' miss' : ''}" role="radio" aria-checked="${on}" data-key="${item.key}" data-act="pick" title="${esc(fullLine(p))}" aria-label="${esc(fullLine(p) + (note ? '，' + note : ''))}">
+      <span class="pc-name">${esc(p.name)}</span>
+      <span class="pc-eff">${gauge(p.effort)}<span>${esc(p.effort)}</span>${note ? `<span class="pc-note">${note}</span>` : ''}</span>
+    </button>`;
+  }
+  function row(w) {
+    const narrow = w < 480;
+    const hasMore = s.presets.length > 0;
+    const moreW = hasMore ? (narrow ? 56 : 72) : 0;
+    const min = narrow ? 80 : 104;
+    const cols = Math.max(1, Math.floor((w - (hasMore ? moreW : -8) ) / (min + 8)));
+    const all = [...(opts.follow ? [{ key: 'follow', type: 'follow' }] : []), ...ordered().map((p) => ({ key: p.id, type: 'preset', p }))];
+    let shown = all.slice(0, cols);
+    const sel = s.value.kind === 'custom' ? { key: 'custom', type: 'custom', p: s.value } : all.find((item) => item.key === selKey());
+    if (sel && !shown.some((item) => item.key === sel.key)) shown = [...shown.slice(0, cols - 1), sel];
+    const hidden = s.presets.length - shown.filter((item) => item.type === 'preset').length;
+    const fill = Array(Math.max(0, cols - shown.length)).fill('<span></span>').join('');
+    return `<div class="pk-grid" style="grid-template-columns: repeat(${cols}, minmax(0, 1fr))${hasMore ? ` ${moreW}px` : ''}">
+      <div style="display: contents" role="radiogroup" aria-labelledby="${uid}-label">${shown.map(card).join('')}${fill}</div>
+      ${hasMore ? `<button type="button" class="pc more" data-key="more" data-act="toggle" aria-expanded="${s.open}" aria-controls="${uid}-list" aria-label="${s.open ? '收起清单' : `打开全部 ${s.presets.length} 个 preset${hidden ? `，还有 ${hidden} 个没露出来` : ''}`}">
+        <span class="pc-name">更多${ICON.chevron}</span><span class="pc-eff">${hidden ? `+${hidden}` : ''}</span>
+      </button>` : ''}
+    </div>`;
+  }
+  /** B's 常用模型 list (b.html list()), one preset per row. */
+  function list() {
+    const groups = ['claude', 'codex'].map((agent) => [agent, ordered().filter((p) => p.agent === agent)]).filter(([, ps]) => ps.length);
+    return `<div class="mk-all" id="${uid}-list">
+      <div class="mk-all-head"><b>全部 preset ${s.presets.length}</b><button type="button" class="linkbtn" data-key="close" data-act="toggle">收起</button></div>
+      ${groups
+        .map(([agent, ps]) => `<div class="mk-group">${AGENT[agent]}</div>${ps
+          .map((p) => {
+            const on = s.value.kind === 'preset' && s.value.id === p.id;
+            return `<div class="mrow${missing(p) ? ' miss' : ''}">
+              <button type="button" class="pick" data-key="${p.id}" data-act="pick-close"><span class="nm">${esc(p.name)}</span><span class="id">${esc(p.model)}</span><span class="last">${gauge(p.effort)}${esc(p.effort)}</span>${on ? '<span class="cur">当前</span>' : ''}${missing(p) ? '<span class="last">设备没有</span>' : ''}</button>
+              <button type="button" class="btn xs" data-key="${p.id}" data-act="del" aria-label="移除 preset ${esc(shortLine(p))}">移除</button>
+            </div>`;
+          })
+          .join('')}`)
+        .join('')}
+      <div class="mk-all-foot"><button type="button" class="btn sm" data-key="refine2" data-act="refine">细选</button><span>从设备的模型目录加一个</span></div>
+    </div>`;
+  }
+  function render() {
+    const w = root.clientWidth || 600;
+    const c = combo();
+    const notice = s.notice ? `<div class="notice" role="status">${s.notice.html}${s.notice.undo ? ' <button type="button" class="linkbtn" data-key="undo" data-act="undo">撤销</button>' : ''}</div>` : '';
+    root.innerHTML = `
+      <div class="dk${w < 480 ? ' narrow' : ''}">
+        <div class="pk-head">
+          <span class="pk-label${opts.labelHidden ? ' sr' : ''}" id="${uid}-label">${opts.labelHtml ?? '模型配置'}</span>
+          <span class="pk-tools">
+            ${s.presets.length || s.open ? `<button type="button" class="linkbtn" data-key="toggle" data-act="toggle" aria-expanded="${s.open}" aria-controls="${uid}-list">${s.open ? '收起' : `全部 <span class="n">${s.presets.length}</span>`}</button>` : ''}
+            <button type="button" class="btn sm" data-key="refine" data-act="refine">细选</button>
+          </span>
+        </div>
+        ${row(w)}
+        ${s.open ? list() : ''}
+        ${!s.presets.length && !s.open ? '<p class="pk-empty">还没有 preset。按「细选」挑一个组合，存为 preset 后就排在这一行。</p>' : ''}
+        ${s.value.kind === 'custom' && s.presets.length ? `<div class="notice">这个组合不在 preset 里。<button type="button" class="linkbtn" data-key="save" data-act="save">存为 preset</button></div>` : ''}
+        ${notice}
+        ${c && missing(c) ? `<div class="caution">${ICON.warn}<span>这台设备（${DEVICE}）上没有 ${esc(c.name)}，不能启动。换一个，或者到设备页看看这个模型去哪了。</span></div>` : ''}
+        ${s.value.kind === 'follow' ? `<p class="current">当前：${esc(shortLine(opts.follow.current))}</p>` : ''}
+      </div>`;
+    opts.onChange?.(s.value, combo());
+  }
+
+  function act(el) {
+    const key = el.dataset.key;
+    const kind = el.dataset.act;
+    if (kind !== 'undo') s.notice = null;
+    if (kind === 'pick') {
+      if (key === 'follow') s.value = { kind: 'follow' };
+      else if (key !== 'custom') s.value = { kind: 'preset', id: key };
+    } else if (kind === 'pick-close') {
+      s.value = { kind: 'preset', id: key };
+      s.open = false;
+      render();
+      root.querySelector(`.pk-grid [data-key="${key}"]`)?.focus();
+      return;
+    } else if (kind === 'toggle') {
+      s.open = !s.open;
+      if (key === 'close') {
+        render();
+        root.querySelector('[data-key="more"]')?.focus();
+        return;
+      }
+    } else if (kind === 'del') {
+      const dels = [...root.querySelectorAll('.mrow [data-act="del"]')];
+      const after = dels.findIndex((b) => b.dataset.key === key);
+      const focusKey = dels[after + 1]?.dataset.key ?? dels[after - 1]?.dataset.key;
+      const at = s.presets.findIndex((p) => p.id === key);
+      const [p] = s.presets.splice(at, 1);
+      const wasChosen = s.value.kind === 'preset' && s.value.id === key;
+      if (wasChosen) s.value = { kind: 'custom', agent: p.agent, model: p.model, name: p.name, effort: p.effort };
+      s.notice = { html: `已移除 <b>${esc(shortLine(p))}</b>`, undo: { p, at, wasChosen } };
+      render();
+      (focusKey ? root.querySelector(`.mrow [data-key="${focusKey}"][data-act="del"]`) : root.querySelector('[data-key="undo"]'))?.focus();
+      return;
+    } else if (kind === 'undo') {
+      const { p, at, wasChosen } = s.notice.undo;
+      s.presets.splice(at, 0, p);
+      if (wasChosen && s.value.kind === 'custom') s.value = { kind: 'preset', id: p.id };
+      s.notice = null;
+    } else if (kind === 'save') {
+      const { agent, model, name, effort } = s.value;
+      const p = { id: `n${Date.now()}`, agent, model, name, effort, used: null };
+      s.presets.push(p);
+      order.push(p.id);
+      s.value = { kind: 'preset', id: p.id };
+      s.notice = { html: `已存为 preset：<b>${esc(shortLine(p))}</b>` };
+    } else if (kind === 'refine') {
+      s.notice = { html: '这里打开现在的细选面板，这一版不改它。' };
+    }
+    keepFocus(root, render);
+  }
+
+  root.addEventListener('click', (event) => {
+    const el = event.target.closest('[data-act]');
+    if (el && root.contains(el) && !el.disabled) act(el);
+  });
+  root.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && s.open) {
+      event.preventDefault();
+      s.open = false;
+      render();
+      root.querySelector('[data-key="more"]')?.focus();
+      return;
+    }
+    const inList = Boolean(event.target.closest('.mk-all'));
+    const step = inList ? { ArrowDown: 1, ArrowUp: -1 }[event.key] : { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    const group = event.target.closest('.pk-grid, .mk-all');
+    if (!step || !group) return;
+    const all = [...group.querySelectorAll(inList ? '.pick' : '.pc')];
+    const at = all.indexOf(event.target);
+    if (at < 0) return;
+    const next = all[Math.min(all.length - 1, Math.max(0, at + step))];
+    if (next) {
+      event.preventDefault();
+      next.focus();
+    }
+  });
+  onWidth(root, () => keepFocus(root, render));
+  render();
+}
+
+mountRowList(mountStage(document.getElementById('stage-wide')));
+mountRowList(mountStage(document.getElementById('stage-phone')), { open: true });
+
+/** 后续会话 as it is today: each row its tick, name and one summary line; 改 opens the picker under it, one row at a time. */
+function mountFollowRows(host) {
+  const rows = [
+    { kind: 'execute', name: '执行', tag: '有 plan 时由你开始', value: { kind: 'follow' }, selection: null },
+    { kind: 'review', name: 'Code Review', tag: '', value: { kind: 'preset', id: 'p6' }, selection: SAMPLE.find((p) => p.id === 'p6') },
+  ];
+  let open = 'review';
+  const summary = (row) => (row.value.kind === 'follow' ? `跟随提示词页 · ${fullLine(FOLLOW_CURRENT)}` : fullLine(row.selection));
+  function render() {
+    host.innerHTML = `<div class="fr-card">${rows
+      .map((row) => `<div class="fr" data-row="${row.kind}">
+        <span class="fr-box">${ICON.check}</span>
+        <div class="fr-main">
+          <div class="fr-top">
+            <div><div class="fr-title">${row.name}${row.tag ? `<span class="fr-tag">${row.tag}</span>` : ''}</div><p class="fr-sum">${esc(summary(row))}</p></div>
+            <button type="button" class="btn" data-toggle="${row.kind}" aria-expanded="${open === row.kind}">${open === row.kind ? '收起' : '改'}</button>
+          </div>
+          ${open === row.kind ? '<div data-picker></div>' : ''}
+        </div>
+      </div>`)
+      .join('')}</div>`;
+    const row = rows.find((each) => each.kind === open);
+    if (!row) return;
+    mountRowList(host.querySelector(`[data-row="${row.kind}"] [data-picker]`), {
+      labelHtml: `${row.name}的 Agent`,
+      labelHidden: true,
+      value: row.value,
+      follow: { label: '提示词页', current: FOLLOW_CURRENT },
+      onChange: (value, selection) => {
+        row.value = value;
+        row.selection = selection;
+        const line = host.querySelector(`[data-row="${row.kind}"] .fr-sum`);
+        if (line) line.textContent = summary(row);
+      },
+    });
+  }
+  host.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-toggle]');
+    if (!button) return;
+    open = open === button.dataset.toggle ? null : button.dataset.toggle;
+    render();
+    host.querySelector(`[data-toggle="${button.dataset.toggle}"]`)?.focus();
+  });
+  render();
+}
+mountFollowRows(document.getElementById('mini-follow'));
+mountRowList(document.getElementById('mini-custom'), { value: { kind: 'custom', agent: 'claude', model: 'claude-fable-5-2', name: 'Fable 5.2', effort: 'max' } });
+mountRowList(document.getElementById('mini-missing'), { value: { kind: 'preset', id: 'p12' } });
+mountRowList(document.getElementById('mini-empty'), { presets: [], value: { kind: 'custom', agent: 'claude', model: 'claude-opus-5-5', name: 'Opus 5.5', effort: 'xhigh' } });
+</script>

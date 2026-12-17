@@ -1,0 +1,10 @@
+{
+  "kind": "command",
+  "id": "cmd_104",
+  "name": "sessions.send",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "text": "在 /api/auth 下加登录接口",
+    "origin": "router"
+  }
+}

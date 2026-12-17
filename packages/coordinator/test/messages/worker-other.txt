@@ -1,0 +1,9 @@
+Name: other
+
+Use notify_router only for a finding the Router should know while you keep working. Use add_task_note for progress on a Task. If you need an answer or have finished, say so in your final reply.
+
+Router message:
+  hello
+  
+
+Use read_status, list and read when needed.

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>A：Issue 概况与 Issue 信息的几种样子</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&amp;family=Overpass+Mono:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+:root{--bg:oklch(0.925 0.017 168);--fg:oklch(0.23 0.022 215);--edge:oklch(0.87 0.02 170);--desk:oklch(0.9 0.02 170);--card:oklch(0.99 0.004 168);--rule:oklch(0.885 0.028 205);--track:oklch(0.62 0.02 205);--plate:oklch(0.22 0.018 220);--plate-ink:oklch(0.97 0.004 168);--pressed:oklch(0.855 0.026 180);--secondary:oklch(0.965 0.009 168);--muted:oklch(0.44 0.02 205);--input:oklch(0.72 0.022 190);--c-lamp:oklch(0.65 0.11 195);--c-edge:oklch(0.8 0.07 195);--c-ground:oklch(0.965 0.02 195);--c-ink:oklch(0.43 0.08 195);--wf:oklch(0.62 0.15 250);--merge:oklch(0.6 0.14 300);--todo:oklch(0.6 0.02 205);--hand:oklch(0.8 0.16 75);--caution-ground:oklch(0.955 0.05 85);--caution-ink:oklch(0.42 0.1 65);--danger:oklch(0.58 0.21 27);--danger-ground:oklch(0.955 0.03 25);--danger-ink:oklch(0.42 0.16 27);--mono:"Overpass Mono",ui-monospace,Menlo,monospace}
+.vb *{box-sizing:border-box}
+.vb p{margin:0}
+.ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mono{font-family:var(--mono)}
+.mut{color:var(--muted)}
+.trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mark{display:inline-block;width:10px;height:10px;border-radius:2px;flex:none}
+.lamp{display:inline-block;border-radius:50%;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 11px;border:1px solid var(--input);border-bottom-width:2px;border-radius:3px;background:var(--secondary);font-size:13px;font-weight:700;white-space:nowrap;flex:none}
+.plate{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 7px 0 10px;border:1.5px solid var(--fg);border-radius:2px;background:var(--card);font-size:12px;font-weight:700;letter-spacing:.06em;white-space:nowrap;flex:none}
+.cbox{background:var(--bg);border:1px solid var(--edge);border-radius:4px;padding:14px 24px 16px}
+.strip{background:var(--bg);border:1px solid var(--edge);border-radius:4px;height:56px;display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;padding:0 24px}
+.navp{height:32px;display:flex;align-items:center;gap:8px;padding:0 8px 0 15px;border-radius:3px;background:var(--c-ground);box-shadow:inset 0 0 0 1px var(--c-edge);color:var(--c-ink);white-space:nowrap;flex:none}
+.navf{background:var(--danger-ground);box-shadow:inset 0 0 0 1px oklch(0.58 0.21 27 / .45);color:var(--danger-ink)}
+.info{height:32px;display:flex;align-items:center;gap:8px;padding:0 9px 0 10px;color:var(--muted);font-size:13px;white-space:nowrap;flex:none}
+.qb{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 6px;border:1px solid var(--input);border-radius:2px;font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap;flex:none;background:var(--card)}
+.qb-hold{border-color:transparent;box-shadow:inset 0 0 0 1px oklch(0.23 0.022 215 / .6);font-weight:700;color:var(--fg)}
+.wt{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 6px;border:1px solid var(--input);border-radius:2px;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap;flex:none}
+.wt .n{font-family:var(--mono);font-size:11.5px;font-weight:600;color:var(--fg)}
+.wt-caution{border-color:oklch(0.8 0.16 75 / .55);background:var(--caution-ground);color:var(--caution-ink)}
+.wt-caution .n{color:var(--caution-ink)}
+.wt-fault{border-color:oklch(0.58 0.21 27 / .45);background:var(--danger-ground);color:var(--danger-ink)}
+.wt-none{border-style:dashed}
+.lbl b{display:block;font-size:14.5px}
+.lbl span{display:block;font-size:12.5px;color:var(--muted);line-height:1.5;margin-top:2px}
+.pc{background:var(--card);border:1px solid var(--edge);border-radius:4px;overflow:hidden}
+.now{background:var(--secondary);padding:0 14px}
+.row{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--edge);font-size:14px;line-height:1.55}
+.row:first-child{border-top:0}
+.lab{color:var(--muted);font-weight:600}
+.small-plate{border:1px solid var(--input);border-radius:2px;padding:0 5px;font-size:11.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+.wl{display:grid;grid-template-columns:28px minmax(0,1fr);gap:6px;font-size:13px;line-height:1.55}
+.wl .g{font-family:var(--mono);font-size:12px;font-weight:600}
+.qlabel{font-size:11.5px;font-weight:700;letter-spacing:.04em;color:var(--muted);margin:6px 0 2px}
+.qrow{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:8px;padding:2px 0;font-size:13.5px;line-height:1.45}
+.slot{width:18px;height:18px;margin-top:1px;display:inline-grid;place-items:center;font-family:var(--mono);font-size:11px;font-weight:700;background:var(--plate);color:var(--plate-ink);border-radius:2px}
+.holdslot{width:18px;height:18px;margin-top:1px;display:inline-grid;place-items:center;border-radius:2px;box-shadow:inset 0 0 0 1px oklch(0.23 0.022 215 / .6)}
+.sub{grid-column:2;font-size:12.5px;color:var(--muted)}
+.jump{font-size:13px;font-weight:700;text-decoration:underline;text-decoration-color:var(--input);text-underline-offset:3px}
+.brief{display:flex;flex-wrap:wrap;align-items:center;column-gap:14px;row-gap:6px;font-size:13px;color:var(--muted)}
+.bi{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;background:none;border:0;padding:0;color:var(--muted)}
+.bi b{color:var(--fg);font-weight:600;font-size:12.5px}
+button.bi:hover span{text-decoration:underline;text-underline-offset:3px}
+.colh{font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--muted);margin-bottom:6px}
+.tabstub{margin-top:14px;width:150px;height:14px;border:1px solid var(--edge);border-bottom:0;border-radius:4px 4px 0 0;background:var(--card)}
+</style>
+</helmet>
+<div class="vb" style="width: 1860px; height: 3000px; overflow: hidden; background: var(--desk); color: var(--fg); font-family: Overpass, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', system-ui, sans-serif; padding: 26px 22px">
+
+  <div style="margin-bottom: 18px">
+    <div style="font-size: 20px; font-weight: 700">Issue 概况和 Issue 信息：各种工作区的样子</div>
+    <div class="mut" style="font-size: 13.5px; margin-top: 4px; line-height: 1.6">头部只剩区块导航、ⓘ（靠右）、状态牌（只在桌面）和 ⋯。worktree 标签、排队牌挪到内容区顶部的概况里，和当前会话、更新时间放在一行，直接画在背景上，不做卡片。<br>概况里的标签照旧可点：排队牌、占用牌打开主分支排队卡片，worktree 标签打开 worktree 详情；「#1 design · 共 1 条会话」跳到会话那块。往下滑之后要再看，点 ⓘ。</div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: 180px 780px 390px 390px; column-gap: 24px; row-gap: 16px; align-items: start">
+    <div class="lbl"><b>头部</b><span>每种情况都一样。</span></div>
+    <div><div class="colh">桌面头部（和正文同宽 780）</div><div class="strip"><span class="navp"><span class="mark" style="background: var(--c-lamp)"></span><b style="font-size: 14px">回合结束</b><span class="mut" style="font-size: 12px">等了 11 分</span><svg class="ic" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg></span><span style="flex: 1"></span><span class="info"><svg class="ic" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path></svg>11月20日创建<svg class="ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></span><span class="plate"><span class="mark" style="background: var(--wf)"></span>In Progress<svg class="ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></span><span class="btn" style="width: 34px; padding: 0"><svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></span></div></div>
+    <div><div class="colh">手机头部</div><div class="strip" style="padding: 0 12px 0 16px; gap: 6px; height: 54px"><span class="navp" style="padding: 0 7px 0 15px"><span class="mark" style="background: var(--c-lamp)"></span><b style="font-size: 14px">回合结束</b><svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg></span><span style="flex: 1"></span><span class="info"><svg class="ic" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path></svg>11月20日创建<svg class="ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></span><span class="btn" style="width: 36px; height: 36px; padding: 0"><svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></span></div></div>
+    <div><div class="colh">Issue 信息</div><p class="mut" style="font-size: 13px; line-height: 1.6">点 ⓘ 打开。桌面下拉、手机抽屉和正文的卡片是同一张。顶上浅底这块是「状态、工作区、会话、时间」，下面是描述等原来的几行（这里没画）。</p></div>
+    <div></div><div class="colh" style="margin: 8px 0 0">内容区顶部的 Issue 概况（桌面）</div><div class="colh" style="margin: 8px 0 0">内容区顶部的 Issue 概况（手机，会折行）</div><div class="colh" style="margin: 8px 0 0">Issue 信息顶上那一块</div>
+
+    <div class="lbl"><b>主分支</b><span>没在占用、没排队：只写「主分支」。</span></div>
+    <div class="cbox"><div class="brief"><span class="bi">主分支</span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#1 design</b><span>· 共 1 条会话</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>5 分钟前更新</span></div><div class="tabstub"></div></div>
+    <div class="cbox" style="padding: 14px 16px 16px"><div class="brief"><span class="bi">主分支</span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#1 design</b><span>· 共 1 条会话</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>5 分钟前更新</span></div><div class="tabstub"></div></div>
+    <div class="pc"><div class="now">
+      <div class="row"><span class="lab">状态</span><span><span class="plate"><span class="mark" style="background: var(--wf)"></span>In Progress<svg class="ic" viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6"></path></svg></span></span></div>
+      <div class="row"><span class="lab">工作区</span><div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span>主分支 <span class="mut">· 没有占用</span></span><span class="btn" style="height: 30px">改成 worktree</span></div></div>
+      <div class="row"><span class="lab">会话</span><div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span class="lamp" style="width: 9px; height: 9px; background: var(--c-lamp)"></span><span class="mono" style="font-size: 13px; font-weight: 600">#1 design</span><span>等你回复</span><span class="jump">共 1 条 ›</span></div></div>
+      <div class="row"><span class="lab">时间</span><span>5 分钟前更新 <span class="mut">· 11月20日 <span class="mono" style="font-size: 12.5px">16:54</span> 创建</span></span></div>
+    </div></div>
+
+    <div class="lbl"><b>主分支 · 占用中</b><span>占用牌原样（墨色框、粗字），点开是主分支排队卡片，释放在卡片底部。</span></div>
+    <div class="cbox"><div class="brief"><span class="qb qb-hold"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>占用主分支 · 3 小时<svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" style="opacity: .7"><path d="M6 9l6 6 6-6"></path></svg></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#1 design</b><span>· 共 1 条会话</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>5 分钟前更新</span></div><div class="tabstub"></div></div>
+    <div class="cbox" style="padding: 14px 16px 16px"><div class="brief"><span class="qb qb-hold"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>占用主分支 · 3 小时<svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" style="opacity: .7"><path d="M6 9l6 6 6-6"></path></svg></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#1 design</b><span>· 共 1 条会话</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>5 分钟前更新</span></div><div class="tabstub"></div></div>
+    <div class="pc"><div class="now">
+      <div class="row"><span class="lab">状态</span><span><span class="plate"><span class="mark" style="background: var(--wf)"></span>In Progress<svg class="ic" viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6"></path></svg></span></span></div>
+      <div class="row"><span class="lab">工作区</span><div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">主分支 <span class="qb qb-hold"><svg class="ic" viewBox="0 0 24 24" width="13" height="13"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>占用主分支 · 3 小时</span></div>
+        <div class="qlabel">排队 · 2</div>
+        <div class="qrow"><span class="slot">1</span><span class="trunc"><b>#117</b> 修复登录跳转</span><span class="sub">执行 plan V1 · 等了 40 分</span></div>
+        <div class="qrow"><span class="slot">2</span><span class="trunc"><b>#120</b> 看板拖动卡顿</span><span class="sub">启动 · 等了 12 分</span></div>
+        <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px"><span class="btn" style="height: 30px">释放主分支</span><span class="mut" style="font-size: 12.5px">释放后 #117 开始</span></div>
+      </div></div>
+      <div class="row"><span class="lab">会话</span><div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span class="lamp" style="width: 9px; height: 9px; background: var(--c-lamp)"></span><span class="mono" style="font-size: 13px; font-weight: 600">#1 design</span><span>等你回复</span><span class="jump">共 1 条 ›</span></div></div>
+      <div class="row"><span class="lab">时间</span><span>5 分钟前更新 <span class="mut">· 11月20日 <span class="mono" style="font-size: 12.5px">16:54</span> 创建</span></span></div>
+    </div></div>
+
+    <div class="lbl"><b>主分支 · 排队</b><span>排队牌（细框、淡字），点开同一张排队卡片。</span></div>
+    <div class="cbox"><div class="brief"><span class="qb"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>排队中 · 第 2 位<svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" style="opacity: .7"><path d="M6 9l6 6 6-6"></path></svg></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#1 design</b><span>· 共 1 条会话</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>5 分钟前更新</span></div><div class="tabstub"></div></div>
+    <div class="cbox" style="padding: 14px 16px 16px"><div class="brief"><span class="qb"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>排队中 · 第 2 位<svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" style="opacity: .7"><path d="M6 9l6 6 6-6"></path></svg></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#1 design</b><span>· 共 1 条会话</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>5 分钟前更新</span></div><div class="tabstub"></div></div>
+    <div class="pc"><div class="now">
+      <div class="row"><span class="lab">状态</span><span><span class="plate"><span class="mark" style="background: var(--wf)"></span>In Progress<svg class="ic" viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6"></path></svg></span></span></div>
+      <div class="row"><span class="lab">工作区</span><div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">主分支 <span class="qb"><svg class="ic" viewBox="0 0 24 24" width="13" height="13"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>排队中 · 第 2 位</span></div>
+        <div class="qlabel">占用</div>
+        <div class="qrow"><span class="holdslot"><svg class="ic" viewBox="0 0 24 24" width="11" height="11"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg></span><span class="trunc"><b>#112</b> 修复登录跳转</span><span class="sub">Agent 在工作 · 占用 1 小时</span></div>
+        <p style="margin-top: 6px"><span class="jump">立即开始、取消排队在「排队」那块 ›</span></p>
+      </div></div>
+      <div class="row"><span class="lab">会话</span><div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span class="lamp" style="width: 9px; height: 9px; background: var(--c-lamp)"></span><span class="mono" style="font-size: 13px; font-weight: 600">#1 design</span><span>等你回复</span><span class="jump">共 1 条 ›</span></div></div>
+      <div class="row"><span class="lab">时间</span><span>5 分钟前更新 <span class="mut">· 11月20日 <span class="mono" style="font-size: 12.5px">16:54</span> 创建</span></span></div>
+    </div></div>
+
+    <div class="lbl"><b>worktree</b><span>列表上那枚标签：↑ 领先、↓ 落后、* 有改动；点开是 worktree 详情。</span></div>
+    <div class="cbox"><div class="brief"><span class="wt"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg><span class="n">↑3</span><span class="n">*</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#1 design</b><span>· 共 1 条会话</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>5 分钟前更新</span></div><div class="tabstub"></div></div>
+    <div class="cbox" style="padding: 14px 16px 16px"><div class="brief"><span class="wt"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg><span class="n">↑3</span><span class="n">*</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#1 design</b><span>· 共 1 条会话</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>5 分钟前更新</span></div><div class="tabstub"></div></div>
+    <div class="pc"><div class="now">
+      <div class="row"><span class="lab">状态</span><span><span class="plate"><span class="mark" style="background: var(--wf)"></span>In Progress<svg class="ic" viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6"></path></svg></span></span></div>
+      <div class="row"><span class="lab">工作区</span><div>
+        <div style="display: flex; align-items: center; gap: 8px">worktree <span class="small-plate">使用中</span></div>
+        <div class="mono" style="font-size: 12.5px; margin-top: 2px">vb/115-issue-uploads <span class="mut">→ main</span></div>
+        <div style="margin-top: 4px; display: grid; gap: 2px"><div class="wl"><span class="g">↑3</span><span>这个分支有 3 个提交，main 还没有</span></div><div class="wl"><span class="g">*</span><span>有 2 个文件改了还没提交</span></div></div>
+        <p class="mut" style="font-size: 12.5px; margin-top: 3px">Atlas 上次查看是 4 分钟前</p>
+        <p style="margin-top: 4px"><span class="jump">合并、Rebase 在「worktree」那块 ›</span></p>
+      </div></div>
+      <div class="row"><span class="lab">会话</span><div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span class="lamp" style="width: 9px; height: 9px; background: var(--c-lamp)"></span><span class="mono" style="font-size: 13px; font-weight: 600">#1 design</span><span>等你回复</span><span class="jump">共 1 条 ›</span></div></div>
+      <div class="row"><span class="lab">时间</span><span>5 分钟前更新 <span class="mut">· 11月20日 <span class="mono" style="font-size: 12.5px">16:54</span> 创建</span></span></div>
+    </div></div>
+
+    <div class="lbl"><b>worktree · 合并会冲突</b><span>标签变琥珀色。</span></div>
+    <div class="cbox"><div class="brief"><span class="wt wt-caution"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg><span class="n">↑3</span><span class="n">↓2</span><span class="n">*</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#1 design</b><span>· 共 1 条会话</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>5 分钟前更新</span></div><div class="tabstub"></div></div>
+    <div class="cbox" style="padding: 14px 16px 16px"><div class="brief"><span class="wt wt-caution"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg><span class="n">↑3</span><span class="n">↓2</span><span class="n">*</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#1 design</b><span>· 共 1 条会话</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>5 分钟前更新</span></div><div class="tabstub"></div></div>
+    <div class="pc"><div class="now">
+      <div class="row"><span class="lab">状态</span><span><span class="plate"><span class="mark" style="background: var(--wf)"></span>In Progress<svg class="ic" viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6"></path></svg></span></span></div>
+      <div class="row"><span class="lab">工作区</span><div>
+        <div style="display: flex; align-items: center; gap: 8px">worktree <span class="small-plate">使用中</span></div>
+        <div class="mono" style="font-size: 12.5px; margin-top: 2px">vb/115-issue-uploads <span class="mut">→ main</span></div>
+        <div style="margin-top: 4px; display: grid; gap: 2px"><div class="wl"><span class="g">↑3</span><span>这个分支有 3 个提交，main 有 2 个新提交</span></div><div class="wl"><span class="g">*</span><span>有 2 个文件改了还没提交</span></div><div class="wl" style="color: var(--caution-ink)"><span class="g">!</span><span>现在合并到 main 会冲突</span></div></div>
+        <p class="mut" style="font-size: 12.5px; margin-top: 3px">Atlas 上次查看是 4 分钟前</p>
+      </div></div>
+      <div class="row"><span class="lab">会话</span><div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span class="lamp" style="width: 9px; height: 9px; background: var(--c-lamp)"></span><span class="mono" style="font-size: 13px; font-weight: 600">#1 design</span><span>等你回复</span><span class="jump">共 1 条 ›</span></div></div>
+      <div class="row"><span class="lab">时间</span><span>5 分钟前更新 <span class="mut">· 11月20日 <span class="mono" style="font-size: 12.5px">16:54</span> 创建</span></span></div>
+    </div></div>
+
+    <div class="lbl"><b>worktree · 目录不见了</b><span>标签变红；导航第一项是红的「目录丢失」。</span></div>
+    <div class="cbox"><div class="brief"><span class="wt wt-fault"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#1 design</b><span>· 共 1 条会话</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>2 小时前更新</span></div><div class="tabstub"></div></div>
+    <div class="cbox" style="padding: 14px 16px 16px"><div class="brief"><span class="wt wt-fault"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#1 design</b><span>· 共 1 条会话</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>2 小时前更新</span></div><div class="tabstub"></div></div>
+    <div class="pc"><div class="now">
+      <div class="row"><span class="lab">状态</span><span><span class="plate"><span class="mark" style="background: var(--wf)"></span>In Progress<svg class="ic" viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6"></path></svg></span></span></div>
+      <div class="row"><span class="lab">工作区</span><div>
+        <div style="display: flex; align-items: center; gap: 8px">worktree <span class="small-plate" style="border-color: oklch(0.58 0.21 27 / .45); background: var(--danger-ground); color: var(--danger-ink)">目录丢失</span></div>
+        <div class="mono" style="font-size: 12.5px; margin-top: 2px">vb/115-issue-uploads <span class="mut">→ main</span></div>
+        <div class="wl" style="margin-top: 4px; color: var(--danger-ink)"><span class="g">!</span><span>worktree 的目录不见了。手动恢复之后，到 worktree 那块重新检查</span></div>
+        <p style="margin-top: 4px"><span class="jump">重新检查在「待你处理」那块 ›</span></p>
+      </div></div>
+      <div class="row"><span class="lab">会话</span><div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span class="lamp" style="width: 9px; height: 9px; background: var(--c-lamp)"></span><span class="mono" style="font-size: 13px; font-weight: 600">#1 design</span><span>停下来了</span><span class="jump">共 1 条 ›</span></div></div>
+      <div class="row"><span class="lab">时间</span><span>2 小时前更新 <span class="mut">· 11月20日 <span class="mono" style="font-size: 12.5px">16:54</span> 创建</span></span></div>
+    </div></div>
+
+    <div class="lbl"><b>worktree · 合并在排队</b><span>标签和排队牌并排，各点各的。</span></div>
+    <div class="cbox"><div class="brief"><span class="wt"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg><span class="n">↑3</span></span><span class="qb"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>排队中 · 第 1 位<svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" style="opacity: .7"><path d="M6 9l6 6 6-6"></path></svg></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#2 rework</b><span>· 共 2 条会话</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>1 分钟前更新</span></div><div class="tabstub"></div></div>
+    <div class="cbox" style="padding: 14px 16px 16px"><div class="brief"><span class="wt"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg><span class="n">↑3</span></span><span class="qb"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>排队中 · 第 1 位<svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" style="opacity: .7"><path d="M6 9l6 6 6-6"></path></svg></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#2 rework</b><span>· 共 2 条会话</span></span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>1 分钟前更新</span></div><div class="tabstub"></div></div>
+    <div class="pc"><div class="now">
+      <div class="row"><span class="lab">状态</span><span><span class="plate"><span class="mark" style="background: var(--merge)"></span>To Merge<svg class="ic" viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6"></path></svg></span></span></div>
+      <div class="row"><span class="lab">工作区</span><div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">worktree <span class="small-plate">使用中</span> <span class="qb"><svg class="ic" viewBox="0 0 24 24" width="13" height="13"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>排队中 · 第 1 位</span></div>
+        <div class="mono" style="font-size: 12.5px; margin-top: 2px">vb/115-issue-uploads <span class="mut">→ main</span></div>
+        <div style="margin-top: 4px; display: grid; gap: 2px"><div class="wl"><span class="g">↑3</span><span>这个分支有 3 个提交，main 还没有</span></div></div>
+        <p class="mut" style="font-size: 12.5px; margin-top: 3px">等 <u>#112</u> 释放主分支后合并</p>
+      </div></div>
+      <div class="row"><span class="lab">会话</span><div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span class="lamp" style="width: 9px; height: 9px; background: var(--c-lamp)"></span><span class="mono" style="font-size: 13px; font-weight: 600">#2 rework</span><span>等你回复</span><span class="jump">共 2 条 ›</span></div></div>
+      <div class="row"><span class="lab">时间</span><span>1 分钟前更新 <span class="mut">· 11月20日 <span class="mono" style="font-size: 12.5px">16:54</span> 创建</span></span></div>
+    </div></div>
+
+    <div class="lbl"><b>worktree · 还没创建</b><span>草稿：虚线标签；还没有会话，时间写创建时间。</span></div>
+    <div class="cbox"><div class="brief"><span class="wt wt-none"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg></span><span class="bi">还没有会话</span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>今天 09:12 创建</span></div><div class="tabstub"></div></div>
+    <div class="cbox" style="padding: 14px 16px 16px"><div class="brief"><span class="wt wt-none"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg></span><span class="bi">还没有会话</span><span class="bi"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>今天 09:12 创建</span></div><div class="tabstub"></div></div>
+    <div class="pc"><div class="now">
+      <div class="row"><span class="lab">状态</span><span><span class="plate"><span class="mark" style="background: var(--todo)"></span>To Do<svg class="ic" viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6"></path></svg></span></span></div>
+      <div class="row"><span class="lab">工作区</span><div>
+        <div style="display: flex; align-items: center; gap: 8px">worktree <span class="small-plate" style="border-style: dashed">未创建</span></div>
+        <p class="mut" style="font-size: 13px; margin-top: 3px">启动时在主设备上创建 worktree 和任务分支 <span class="mono" style="font-size: 12px">vb/121-export-csv</span>，项目目录不受影响。</p>
+      </div></div>
+      <div class="row"><span class="lab">会话</span><span class="mut">还没有会话</span></div>
+      <div class="row"><span class="lab">时间</span><span>2 分钟前更新 <span class="mut">· 今天 <span class="mono" style="font-size: 12.5px">09:12</span> 创建</span></span></div>
+    </div></div>
+  </div>
+
+  <div style="margin-top: 26px; background: var(--card); border: 1px solid var(--edge); border-radius: 4px; padding: 12px 16px; font-size: 13.5px; line-height: 1.65">
+    <b>头部放不下时的让位顺序</b>（Workbench 里 Issue 栏拖窄、钉住的小窗口）<br>
+    <span class="mut">1. 导航去掉附注「等了 11 分」 → 2. ⓘ 只留图标 → 3. 和手机一样，状态牌收进 Issue 信息。概况本来就会折行，不用让位。</span>
+  </div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1860,"height":3000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

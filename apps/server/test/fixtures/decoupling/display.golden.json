@@ -1,0 +1,2362 @@
+{
+  "projects": [
+    {
+      "id": "b",
+      "deviceId": "mac",
+      "name": "Beta",
+      "path": "/beta",
+      "currentBranch": "main",
+      "createdAt": "2026-11-01T00:00:00.000Z",
+      "categoryCounts": [
+        {
+          "categoryId": "b_backlog",
+          "type": "backlog",
+          "name": "Backlog",
+          "position": 0,
+          "count": 0
+        },
+        {
+          "categoryId": "b_todo",
+          "type": "todo",
+          "name": "Next",
+          "position": 1,
+          "count": 0
+        },
+        {
+          "categoryId": "b_in_progress",
+          "type": "in_progress",
+          "name": "In Progress",
+          "position": 2,
+          "count": 0
+        },
+        {
+          "categoryId": "b_in_review",
+          "type": "in_review",
+          "name": "In Review",
+          "position": 3,
+          "count": 0
+        },
+        {
+          "categoryId": "b_to_merge",
+          "type": "to_merge",
+          "name": "To Merge",
+          "position": 4,
+          "count": 0
+        },
+        {
+          "categoryId": "b_done",
+          "type": "done",
+          "name": "Done",
+          "position": 5,
+          "count": 2
+        }
+      ],
+      "lastActivityAt": "2026-11-29T03:00:00.000Z",
+      "lastIssueCreatedAt": "2026-11-04T00:00:00.000Z"
+    },
+    {
+      "id": "a",
+      "deviceId": "mac",
+      "name": "Alpha",
+      "path": "/alpha",
+      "currentBranch": "main",
+      "createdAt": "2026-11-02T00:00:00.000Z",
+      "categoryCounts": [
+        {
+          "categoryId": "a_backlog",
+          "type": "backlog",
+          "name": "Backlog",
+          "position": 0,
+          "count": 1
+        },
+        {
+          "categoryId": "a_todo",
+          "type": "todo",
+          "name": "Next",
+          "position": 1,
+          "count": 1
+        },
+        {
+          "categoryId": "a_in_progress",
+          "type": "in_progress",
+          "name": "In Progress",
+          "position": 2,
+          "count": 17
+        },
+        {
+          "categoryId": "a_in_review",
+          "type": "in_review",
+          "name": "In Review",
+          "position": 3,
+          "count": 2
+        },
+        {
+          "categoryId": "a_to_merge",
+          "type": "to_merge",
+          "name": "To Merge",
+          "position": 4,
+          "count": 5
+        },
+        {
+          "categoryId": "a_done",
+          "type": "done",
+          "name": "Done",
+          "position": 5,
+          "count": 0
+        }
+      ],
+      "lastActivityAt": "2026-12-13T01:00:00.000Z",
+      "lastIssueCreatedAt": "2026-12-10T01:26:00.000Z"
+    }
+  ],
+  "issues": [
+    {
+      "id": "done",
+      "projectId": "b",
+      "number": 1,
+      "status": "done",
+      "toMergeAt": null,
+      "categoryId": "b_done",
+      "attention": null,
+      "shelf": null,
+      "errorText": null,
+      "endedAt": "2026-11-29T03:00:00.000Z",
+      "runEndedAt": "2026-11-29T03:00:00.000Z",
+      "revision": "2026-11-29T03:00:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "Done",
+        "type": "done"
+      },
+      "activities": [
+        {
+          "id": "create_done",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-11-03T00:00:00.000Z"
+        },
+        {
+          "id": "z_dequeue",
+          "kind": "dequeued",
+          "attention": null,
+          "updatedAt": "2026-11-29T03:00:00.000Z"
+        },
+        {
+          "id": "a_accept",
+          "kind": "accepted",
+          "attention": null,
+          "updatedAt": "2026-11-29T03:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i1",
+      "projectId": "a",
+      "number": 1,
+      "status": "running",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": {
+        "reason": "question",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:29:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i1",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:01:00.000Z"
+        },
+        {
+          "id": "new_issue",
+          "kind": "issue_created",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "begin",
+          "kind": "session_started",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "ask",
+          "kind": "question",
+          "attention": {
+            "since": "2026-12-12T02:00:00.000Z",
+            "until": null,
+            "outcome": null
+          },
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i10",
+      "projectId": "a",
+      "number": 10,
+      "status": "running",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": {
+        "reason": "verification_failed",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:20:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i10",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:10:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i11",
+      "projectId": "a",
+      "number": 11,
+      "status": "running",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": {
+        "reason": "verification_missing",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:19:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i11",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:11:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i12",
+      "projectId": "a",
+      "number": 12,
+      "status": "running",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": {
+        "reason": "review_missing",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:18:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i12",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:12:00.000Z"
+        },
+        {
+          "id": "review",
+          "kind": "review_requested",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "report",
+          "kind": "review_submitted",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i13",
+      "projectId": "a",
+      "number": 13,
+      "status": "pending_acceptance",
+      "toMergeAt": null,
+      "categoryId": "a_in_review",
+      "attention": {
+        "reason": "verification_needs_user",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:17:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Review",
+        "type": "in_review"
+      },
+      "activities": [
+        {
+          "id": "create_i13",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:13:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i14",
+      "projectId": "a",
+      "number": 14,
+      "status": "running",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": {
+        "reason": "development_done",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:16:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i14",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:14:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i15",
+      "projectId": "a",
+      "number": 15,
+      "status": "pending_merge",
+      "toMergeAt": "2026-12-11T03:00:00.000Z",
+      "categoryId": "a_to_merge",
+      "attention": {
+        "reason": "merge_ready",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:15:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "To Merge",
+        "type": "to_merge"
+      },
+      "activities": [
+        {
+          "id": "create_i15",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:15:00.000Z"
+        },
+        {
+          "id": "to_merge",
+          "kind": "accepted",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "ff",
+          "kind": "worktree_fast_forwarded",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i16",
+      "projectId": "a",
+      "number": 16,
+      "status": "pending_merge",
+      "toMergeAt": "2026-12-11T03:00:00.000Z",
+      "categoryId": "a_to_merge",
+      "attention": {
+        "reason": "merge_incomplete",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:14:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "To Merge",
+        "type": "to_merge"
+      },
+      "activities": [
+        {
+          "id": "create_i16",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:16:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i17",
+      "projectId": "a",
+      "number": 17,
+      "status": "pending_merge",
+      "toMergeAt": "2026-12-11T03:00:00.000Z",
+      "categoryId": "a_to_merge",
+      "attention": {
+        "reason": "merge_verification_failed",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:13:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "To Merge",
+        "type": "to_merge"
+      },
+      "activities": [
+        {
+          "id": "create_i17",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:17:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i18",
+      "projectId": "a",
+      "number": 18,
+      "status": "pending_merge",
+      "toMergeAt": "2026-12-11T03:00:00.000Z",
+      "categoryId": "a_to_merge",
+      "attention": {
+        "reason": "merge_needs_user",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:12:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "To Merge",
+        "type": "to_merge"
+      },
+      "activities": [
+        {
+          "id": "create_i18",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:18:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i19",
+      "projectId": "a",
+      "number": 19,
+      "status": "error",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": {
+        "reason": "queue_failed",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:11:00.000Z",
+      "queue": {
+        "kind": "start",
+        "deviceId": "mac",
+        "cwd": "/alpha",
+        "since": "2026-12-11T23:00:00.000Z",
+        "auto": false,
+        "version": null,
+        "sessionName": null,
+        "position": null,
+        "blockers": [],
+        "failure": {
+          "code": "master_dirty",
+          "message": "Uncommitted edits",
+          "at": "2026-12-12T02:00:00.000Z"
+        }
+      },
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i19",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:19:00.000Z"
+        },
+        {
+          "id": "failed",
+          "kind": "dequeued",
+          "attention": {
+            "since": "2026-12-12T02:00:00.000Z",
+            "until": null,
+            "outcome": null
+          },
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i2",
+      "projectId": "a",
+      "number": 2,
+      "status": "running",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": {
+        "reason": "plan",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:28:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [
+        "ii_z",
+        "ii_a"
+      ],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i2",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:02:00.000Z"
+        },
+        {
+          "id": "plan",
+          "kind": "plan_version",
+          "attention": {
+            "since": "2026-12-12T02:00:00.000Z",
+            "until": null,
+            "outcome": null
+          },
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "artifact",
+          "kind": "artifacts_submitted",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "removed",
+          "kind": "artifacts_deleted",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i20",
+      "projectId": "a",
+      "number": 20,
+      "status": "needs_attention",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": null,
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:10:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i20",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:20:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i21",
+      "projectId": "a",
+      "number": 21,
+      "status": "draft",
+      "toMergeAt": null,
+      "categoryId": "a_backlog",
+      "attention": null,
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:09:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "Backlog",
+        "type": "backlog"
+      },
+      "activities": [
+        {
+          "id": "create_i21",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:21:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i22",
+      "projectId": "a",
+      "number": 22,
+      "status": "draft",
+      "toMergeAt": null,
+      "categoryId": "a_todo",
+      "attention": null,
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:08:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [
+        "i15",
+        "i2"
+      ],
+      "attachmentIds": [],
+      "category": {
+        "name": "Next",
+        "type": "todo"
+      },
+      "activities": [
+        {
+          "id": "create_i22",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:22:00.000Z"
+        },
+        {
+          "id": "edit_title",
+          "kind": "edited",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "edit_run",
+          "kind": "edited",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i23",
+      "projectId": "a",
+      "number": 23,
+      "status": "waiting",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": null,
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:07:00.000Z",
+      "queue": {
+        "kind": "start",
+        "deviceId": "mac",
+        "cwd": "/alpha",
+        "since": "2026-12-12T01:50:00.000Z",
+        "auto": false,
+        "version": null,
+        "sessionName": null,
+        "position": 1,
+        "blockers": [
+          {
+            "id": "i25",
+            "number": 25,
+            "title": "Task 25",
+            "status": "running",
+            "queued": false
+          }
+        ],
+        "failure": null
+      },
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i23",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:23:00.000Z"
+        },
+        {
+          "id": "queue",
+          "kind": "queued",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i24",
+      "projectId": "a",
+      "number": 24,
+      "status": "waiting",
+      "toMergeAt": "2026-12-11T03:00:00.000Z",
+      "categoryId": "a_to_merge",
+      "attention": null,
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:06:00.000Z",
+      "queue": {
+        "kind": "merge",
+        "deviceId": "mac",
+        "cwd": "/alpha",
+        "since": "2026-12-12T01:50:00.000Z",
+        "auto": true,
+        "version": null,
+        "sessionName": null,
+        "position": 2,
+        "blockers": [
+          {
+            "id": "i25",
+            "number": 25,
+            "title": "Task 25",
+            "status": "running",
+            "queued": false
+          },
+          {
+            "id": "i23",
+            "number": 23,
+            "title": "Task 23",
+            "status": "waiting",
+            "queued": true
+          }
+        ],
+        "failure": null
+      },
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "To Merge",
+        "type": "to_merge"
+      },
+      "activities": [
+        {
+          "id": "create_i24",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:24:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i25",
+      "projectId": "a",
+      "number": 25,
+      "status": "running",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": null,
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:05:00.000Z",
+      "queue": null,
+      "mainHold": {
+        "since": "2026-12-12T01:45:00.000Z",
+        "queuedBehind": 2,
+        "deviceId": "mac",
+        "cwd": "/alpha"
+      },
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i25",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:25:00.000Z"
+        },
+        {
+          "id": "reclaim",
+          "kind": "main_reclaimed",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i26",
+      "projectId": "a",
+      "number": 26,
+      "status": "running",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": null,
+      "shelf": {
+        "reason": "turn_end",
+        "at": "2026-12-12T02:00:00.000Z"
+      },
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:04:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i26",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:26:00.000Z"
+        },
+        {
+          "id": "reply",
+          "kind": "agent_reply",
+          "attention": {
+            "since": "2026-12-12T01:00:00.000Z",
+            "until": "2026-12-12T02:00:00.000Z",
+            "outcome": "shelved"
+          },
+          "updatedAt": "2026-12-12T02:00:00.001Z"
+        },
+        {
+          "id": "z_shelf",
+          "kind": "shelved",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "a_comment",
+          "kind": "comment",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i3",
+      "projectId": "a",
+      "number": 3,
+      "status": "error",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": {
+        "reason": "error",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": "  launch failed  ",
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:27:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i3",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:03:00.000Z"
+        },
+        {
+          "id": "fault",
+          "kind": "error",
+          "attention": {
+            "since": "2026-12-12T02:00:00.000Z",
+            "until": null,
+            "outcome": null
+          },
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i4",
+      "projectId": "a",
+      "number": 4,
+      "status": "usage_limited",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": {
+        "reason": "usage_limit",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:26:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i4",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:04:00.000Z"
+        },
+        {
+          "id": "limit",
+          "kind": "usage_limit",
+          "attention": {
+            "since": "2026-12-12T02:00:00.000Z",
+            "until": null,
+            "outcome": null
+          },
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i5",
+      "projectId": "a",
+      "number": 5,
+      "status": "running",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": {
+        "reason": "turn_end",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:25:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i5",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:05:00.000Z"
+        },
+        {
+          "id": "execute",
+          "kind": "plan_executed",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "delete",
+          "kind": "plan_deleted",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "delete_version",
+          "kind": "plan_version_deleted",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "continued",
+          "kind": "usage_limit_continued",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "auto_cancelled",
+          "kind": "usage_limit_auto_cancelled",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i6",
+      "projectId": "a",
+      "number": 6,
+      "status": "running",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": {
+        "reason": "interrupted",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:24:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i6",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:06:00.000Z"
+        },
+        {
+          "id": "input",
+          "kind": "user_message",
+          "attention": {
+            "since": "2026-12-12T02:00:00.000Z",
+            "until": "2026-12-12T02:00:01.000Z",
+            "outcome": "handled"
+          },
+          "updatedAt": "2026-12-12T02:00:01.001Z"
+        },
+        {
+          "id": "stop",
+          "kind": "interrupt",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i7",
+      "projectId": "a",
+      "number": 7,
+      "status": "running",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": {
+        "reason": "resume_needed",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": "session_lost",
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:23:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i7",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:07:00.000Z"
+        },
+        {
+          "id": "lost",
+          "kind": "session_interrupted",
+          "attention": {
+            "since": "2026-12-12T02:00:00.000Z",
+            "until": null,
+            "outcome": null
+          },
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i8",
+      "projectId": "a",
+      "number": 8,
+      "status": "running",
+      "toMergeAt": null,
+      "categoryId": "a_in_progress",
+      "attention": {
+        "reason": "reopened",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:22:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Progress",
+        "type": "in_progress"
+      },
+      "activities": [
+        {
+          "id": "create_i8",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:08:00.000Z"
+        },
+        {
+          "id": "merged",
+          "kind": "accepted",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "again",
+          "kind": "reopened",
+          "attention": {
+            "since": "2026-12-12T02:00:00.000Z",
+            "until": null,
+            "outcome": null
+          },
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "i9",
+      "projectId": "a",
+      "number": 9,
+      "status": "pending_acceptance",
+      "toMergeAt": null,
+      "categoryId": "a_in_review",
+      "attention": {
+        "reason": "verification_passed",
+        "since": "2026-12-12T02:00:00.000Z",
+        "note": null,
+        "reportId": null
+      },
+      "shelf": null,
+      "errorText": null,
+      "endedAt": null,
+      "runEndedAt": null,
+      "revision": "2026-12-12T02:21:00.000Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": "2026-12-12T01:30:00.000Z",
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "In Review",
+        "type": "in_review"
+      },
+      "activities": [
+        {
+          "id": "create_i9",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-12-10T01:09:00.000Z"
+        },
+        {
+          "id": "verify",
+          "kind": "verification_requested",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "verify_plan",
+          "kind": "verification_plan_uploaded",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "verdict",
+          "kind": "verification_submitted",
+          "attention": {
+            "since": "2026-12-12T02:00:00.000Z",
+            "until": null,
+            "outcome": null
+          },
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        },
+        {
+          "id": "release",
+          "kind": "main_released",
+          "attention": null,
+          "updatedAt": "2026-12-12T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "old",
+      "projectId": "b",
+      "number": 2,
+      "status": "cancelled",
+      "toMergeAt": null,
+      "categoryId": "b_done",
+      "attention": null,
+      "shelf": null,
+      "errorText": null,
+      "endedAt": "2026-11-29T02:59:59.999Z",
+      "runEndedAt": "2026-11-29T02:59:59.999Z",
+      "revision": "2026-11-29T02:59:59.999Z",
+      "queue": null,
+      "mainHold": null,
+      "mainReleasedAt": null,
+      "dependsOn": [],
+      "attachmentIds": [],
+      "category": {
+        "name": "Done",
+        "type": "done"
+      },
+      "activities": [
+        {
+          "id": "create_old",
+          "kind": "created",
+          "attention": null,
+          "updatedAt": "2026-11-04T00:00:00.000Z"
+        },
+        {
+          "id": "cancel",
+          "kind": "cancelled",
+          "attention": null,
+          "updatedAt": "2026-11-29T02:59:59.999Z"
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "issue": {
+        "id": "i1",
+        "projectId": "a",
+        "number": 1,
+        "status": "running",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": {
+          "reason": "question",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:29:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": [],
+        "question": {
+          "first": "Continue?",
+          "count": 1
+        }
+      }
+    },
+    {
+      "issue": {
+        "id": "i2",
+        "projectId": "a",
+        "number": 2,
+        "status": "running",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": {
+          "reason": "plan",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:28:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": [
+          "ii_z",
+          "ii_a"
+        ]
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": [],
+        "plan": {
+          "itemId": "ii_plan",
+          "version": 1,
+          "title": "Review me"
+        }
+      }
+    },
+    {
+      "issue": {
+        "id": "i3",
+        "projectId": "a",
+        "number": 3,
+        "status": "error",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": {
+          "reason": "error",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": "  launch failed  ",
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:27:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i4",
+        "projectId": "a",
+        "number": 4,
+        "status": "usage_limited",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": {
+          "reason": "usage_limit",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:26:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i5",
+        "projectId": "a",
+        "number": 5,
+        "status": "running",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": {
+          "reason": "turn_end",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:25:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i6",
+        "projectId": "a",
+        "number": 6,
+        "status": "running",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": {
+          "reason": "interrupted",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:24:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i7",
+        "projectId": "a",
+        "number": 7,
+        "status": "running",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": {
+          "reason": "resume_needed",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": "session_lost",
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:23:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i8",
+        "projectId": "a",
+        "number": 8,
+        "status": "running",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": {
+          "reason": "reopened",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:22:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i9",
+        "projectId": "a",
+        "number": 9,
+        "status": "pending_acceptance",
+        "toMergeAt": null,
+        "categoryId": "a_in_review",
+        "attention": {
+          "reason": "verification_passed",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:21:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": "2026-12-12T01:30:00.000Z",
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Review",
+          "type": "in_review"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i10",
+        "projectId": "a",
+        "number": 10,
+        "status": "running",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": {
+          "reason": "verification_failed",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:20:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i11",
+        "projectId": "a",
+        "number": 11,
+        "status": "running",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": {
+          "reason": "verification_missing",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:19:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i12",
+        "projectId": "a",
+        "number": 12,
+        "status": "running",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": {
+          "reason": "review_missing",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:18:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i13",
+        "projectId": "a",
+        "number": 13,
+        "status": "pending_acceptance",
+        "toMergeAt": null,
+        "categoryId": "a_in_review",
+        "attention": {
+          "reason": "verification_needs_user",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:17:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Review",
+          "type": "in_review"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i14",
+        "projectId": "a",
+        "number": 14,
+        "status": "running",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": {
+          "reason": "development_done",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:16:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i15",
+        "projectId": "a",
+        "number": 15,
+        "status": "pending_merge",
+        "toMergeAt": "2026-12-11T03:00:00.000Z",
+        "categoryId": "a_to_merge",
+        "attention": {
+          "reason": "merge_ready",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:15:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "To Merge",
+          "type": "to_merge"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i16",
+        "projectId": "a",
+        "number": 16,
+        "status": "pending_merge",
+        "toMergeAt": "2026-12-11T03:00:00.000Z",
+        "categoryId": "a_to_merge",
+        "attention": {
+          "reason": "merge_incomplete",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:14:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "To Merge",
+          "type": "to_merge"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i17",
+        "projectId": "a",
+        "number": 17,
+        "status": "pending_merge",
+        "toMergeAt": "2026-12-11T03:00:00.000Z",
+        "categoryId": "a_to_merge",
+        "attention": {
+          "reason": "merge_verification_failed",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:13:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "To Merge",
+          "type": "to_merge"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i18",
+        "projectId": "a",
+        "number": 18,
+        "status": "pending_merge",
+        "toMergeAt": "2026-12-11T03:00:00.000Z",
+        "categoryId": "a_to_merge",
+        "attention": {
+          "reason": "merge_needs_user",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:12:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "To Merge",
+          "type": "to_merge"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i19",
+        "projectId": "a",
+        "number": 19,
+        "status": "error",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": {
+          "reason": "queue_failed",
+          "since": "2026-12-12T02:00:00.000Z",
+          "note": null,
+          "reportId": null
+        },
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:11:00.000Z",
+        "queue": {
+          "kind": "start",
+          "deviceId": "mac",
+          "cwd": "/alpha",
+          "since": "2026-12-11T23:00:00.000Z",
+          "auto": false,
+          "version": null,
+          "sessionName": null,
+          "position": null,
+          "blockers": [],
+          "failure": {
+            "code": "master_dirty",
+            "message": "Uncommitted edits",
+            "at": "2026-12-12T02:00:00.000Z"
+          }
+        },
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i20",
+        "projectId": "a",
+        "number": 20,
+        "status": "needs_attention",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": null,
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:10:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i21",
+        "projectId": "a",
+        "number": 21,
+        "status": "draft",
+        "toMergeAt": null,
+        "categoryId": "a_backlog",
+        "attention": null,
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:09:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "Backlog",
+          "type": "backlog"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i22",
+        "projectId": "a",
+        "number": 22,
+        "status": "draft",
+        "toMergeAt": null,
+        "categoryId": "a_todo",
+        "attention": null,
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:08:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [
+          "i15",
+          "i2"
+        ],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "Next",
+          "type": "todo"
+        },
+        "dependencies": [
+          {
+            "id": "i15",
+            "number": 15,
+            "title": "Task 15",
+            "status": "pending_merge"
+          },
+          {
+            "id": "i2",
+            "number": 2,
+            "title": "Task 2",
+            "status": "running"
+          }
+        ]
+      }
+    },
+    {
+      "issue": {
+        "id": "i23",
+        "projectId": "a",
+        "number": 23,
+        "status": "waiting",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": null,
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:07:00.000Z",
+        "queue": {
+          "kind": "start",
+          "deviceId": "mac",
+          "cwd": "/alpha",
+          "since": "2026-12-12T01:50:00.000Z",
+          "auto": false,
+          "version": null,
+          "sessionName": null,
+          "position": 1,
+          "blockers": [
+            {
+              "id": "i25",
+              "number": 25,
+              "title": "Task 25",
+              "status": "running",
+              "queued": false
+            }
+          ],
+          "failure": null
+        },
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i24",
+        "projectId": "a",
+        "number": 24,
+        "status": "waiting",
+        "toMergeAt": "2026-12-11T03:00:00.000Z",
+        "categoryId": "a_to_merge",
+        "attention": null,
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:06:00.000Z",
+        "queue": {
+          "kind": "merge",
+          "deviceId": "mac",
+          "cwd": "/alpha",
+          "since": "2026-12-12T01:50:00.000Z",
+          "auto": true,
+          "version": null,
+          "sessionName": null,
+          "position": 2,
+          "blockers": [
+            {
+              "id": "i25",
+              "number": 25,
+              "title": "Task 25",
+              "status": "running",
+              "queued": false
+            },
+            {
+              "id": "i23",
+              "number": 23,
+              "title": "Task 23",
+              "status": "waiting",
+              "queued": true
+            }
+          ],
+          "failure": null
+        },
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "To Merge",
+          "type": "to_merge"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i25",
+        "projectId": "a",
+        "number": 25,
+        "status": "running",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": null,
+        "shelf": null,
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:05:00.000Z",
+        "queue": null,
+        "mainHold": {
+          "since": "2026-12-12T01:45:00.000Z",
+          "queuedBehind": 2,
+          "deviceId": "mac",
+          "cwd": "/alpha"
+        },
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "i26",
+        "projectId": "a",
+        "number": 26,
+        "status": "running",
+        "toMergeAt": null,
+        "categoryId": "a_in_progress",
+        "attention": null,
+        "shelf": {
+          "reason": "turn_end",
+          "at": "2026-12-12T02:00:00.000Z"
+        },
+        "errorText": null,
+        "endedAt": null,
+        "runEndedAt": null,
+        "revision": "2026-12-12T02:04:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "In Progress",
+          "type": "in_progress"
+        },
+        "dependencies": []
+      }
+    },
+    {
+      "issue": {
+        "id": "done",
+        "projectId": "b",
+        "number": 1,
+        "status": "done",
+        "toMergeAt": null,
+        "categoryId": "b_done",
+        "attention": null,
+        "shelf": null,
+        "errorText": null,
+        "endedAt": "2026-11-29T03:00:00.000Z",
+        "runEndedAt": "2026-11-29T03:00:00.000Z",
+        "revision": "2026-11-29T03:00:00.000Z",
+        "queue": null,
+        "mainHold": null,
+        "mainReleasedAt": null,
+        "dependsOn": [],
+        "attachmentIds": []
+      },
+      "glance": {
+        "category": {
+          "name": "Done",
+          "type": "done"
+        },
+        "dependencies": []
+      }
+    }
+  ]
+}

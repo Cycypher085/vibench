@@ -1,0 +1,91 @@
+import { EditorView } from '@codemirror/view';
+
+// The prompt editors' look (DESIGN.md「Components」变量标签): the text as a field's, 16px so a phone
+// does not zoom in on it; a variable's tag a 2px-cornered mono tag on pressed paper under the field
+// rim, dashed when its value is empty; an expanded value on touched enamel, one the user changed on
+// the hand amber, where the user put a hand. Only the CSS custom properties of index.css, so night
+// follows by itself. The frame (border, ground, focus ring) is the wrapper's, as a Textarea's.
+
+export const promptTheme = EditorView.theme({
+  '&': { fontSize: '1rem', lineHeight: '1.625', color: 'var(--card-foreground)', backgroundColor: 'transparent' },
+  '&.cm-focused': { outline: 'none' },
+  '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit', overflowX: 'hidden' },
+  '.cm-content': { padding: '0', caretColor: 'var(--hand)', minHeight: '100%' },
+  // Let wrapped text shrink with its scroller even when a variable preview is a long single line.
+  '.cm-content.cm-lineWrapping': { minWidth: '0' },
+  '.cm-line': { padding: '0' },
+  '.cm-placeholder': { color: 'var(--muted-foreground)' },
+  '.cm-prompt-tag': {
+    display: 'inline-block',
+    maxWidth: '100%',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    verticalAlign: 'bottom',
+    margin: '0 1px',
+    padding: '0 0.3em',
+    border: '1px solid var(--input)',
+    borderRadius: '2px',
+    backgroundColor: 'var(--secondary)',
+    fontFamily: 'var(--font-mono)',
+    fontSize: '0.8125em',
+    lineHeight: '1.5',
+    cursor: 'pointer',
+    userSelect: 'none',
+  },
+  '.cm-prompt-tag:focus-visible': { outline: '2px solid var(--ring)', outlineOffset: '1px' },
+  '.cm-prompt-tag-empty': { borderStyle: 'dashed', color: 'var(--muted-foreground)' },
+  '.cm-prompt-tag-open': { borderColor: 'var(--ring)' },
+  '.cm-prompt-tag-block': {
+    display: 'inline-flex',
+    flexDirection: 'column',
+    width: '100%',
+    boxSizing: 'border-box',
+    margin: '2px 0',
+    padding: '4px 8px',
+    whiteSpace: 'normal',
+  },
+  '.cm-prompt-tag-block-head': { display: 'flex', gap: '0.75em', alignItems: 'baseline' },
+  '.cm-prompt-tag-meta': { color: 'var(--muted-foreground)', fontVariantNumeric: 'tabular-nums' },
+  '.cm-prompt-tag-first': {
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    color: 'var(--muted-foreground)',
+    fontFamily: 'var(--font-sans, inherit)',
+  },
+  '.cm-prompt-head': {
+    display: 'inline-block',
+    verticalAlign: 'bottom',
+    marginRight: '2px',
+    padding: '0 0.3em',
+    border: '1px solid var(--input)',
+    borderRadius: '2px',
+    color: 'var(--muted-foreground)',
+    fontFamily: 'var(--font-mono)',
+    fontSize: '0.75em',
+    lineHeight: '1.6',
+    whiteSpace: 'nowrap',
+    userSelect: 'none',
+  },
+  '.cm-prompt-head-edited': { borderColor: 'var(--hand)', color: 'var(--caution-ink)' },
+  '.cm-prompt-head button': {
+    font: 'inherit',
+    color: 'inherit',
+    background: 'none',
+    border: '0',
+    padding: '0',
+    cursor: 'pointer',
+    textDecoration: 'underline',
+    textUnderlineOffset: '2px',
+  },
+  '.cm-prompt-head-name': { cursor: 'pointer' },
+  '.cm-prompt-value': { backgroundColor: 'var(--accent)', borderRadius: '2px' },
+  '.cm-prompt-value-edited': { backgroundColor: 'color-mix(in oklch, var(--hand) 32%, transparent)' },
+  '.cm-prompt-unknown': {
+    textDecorationLine: 'underline',
+    textDecorationStyle: 'wavy',
+    textDecorationColor: 'var(--destructive)',
+    textUnderlineOffset: '3px',
+  },
+});

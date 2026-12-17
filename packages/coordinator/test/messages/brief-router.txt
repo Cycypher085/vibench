@@ -1,0 +1,66 @@
+This is a new session of the Router. Your earlier session's context is not here; this brief rebuilds it from the Coordinator's data: the Status, then the Thread before what you are sent now. What is already decided, created or opened stands; do not do it again.
+
+## Status of this Coordinator
+Title: Shop
+Goal: A shop that takes card payments.
+Summary: Planning the payment flow.
+Next: Build the cart.
+
+## Recent Decisions
+D1 Stripe for payments.
+D2 Ship without search.
+
+## tasks
+T1 doing · Cart page · coder · "Quantities done; totals next."
+T2 doing · Checkout · coder
+T3 dropped · Search
+
+## workers
+coder T1, T2 · /work/app · claude · active · working
+guide advisor · /work/app · claude · active · working
+
+## flags
+F1 open · Card data must not touch our server.
+
+## questions
+None.
+
+## artifacts
+None.
+
+## Role defaults
+- router: claude/claude-opus-5-5/high
+- default: claude
+- advisor: claude
+- design: claude
+- plan: claude
+- execute: claude
+- review: claude
+- verify: claude
+
+## The Thread before this, oldest first
+ROUTER is you. Unnamed tool calls are yours. In tools write entry 12 as E:12. Indented lines belong to the entry above. Use read for text ending in " …" or marked "chars omitted". Calls to set_task_status, read, read_status, list and initial_instructions are omitted:
+1 USER:
+    Build the shop: {{title}} and $& stay as written.
+  
+  Payments first.  
+2 write_status({"goal":"A shop that takes card payments.","summary":"Planning the payment flow.","next":"Build the cart.","title":"Shop"})
+3 record_decision({"chose":"Stripe for payments.","why":"The user already has an account.","links":["E:1"]}) → D1
+4 create_task({"title":"Cart page","content":"Build the cart page with quantities."}) → T1
+5 create_task({"title":"Checkout","content":"Stripe Checkout, with success and cancel pages."}) → T2
+6 create_task({"title":"Search","content":"Search the catalogue by name."}) → T3
+7 open_worker({"name":"guide","role":"advisor","message":"Plan the payment flow and the Tasks it needs."})
+8 open_worker({"name":"coder","task":"T1","message":"Build the cart page."})
+9–11 Read ×2, Grep
+12 ROUTER: Opened guide to plan payments and coder for the cart.
+13 @coder: Cart page built. Tests pass.
+14 @guide:
+  Plan: Stripe Checkout in a redirect.
+  
+  Steps: create the session, a success page, a webhook.
+15 message_worker({"name":"coder","message":"Add a remove button to each line."})
+16 drop_task({"id":"T3","reason":"Not needed for the first release."})
+17 open_flag({"title":"Card data must not touch our server.","impact":"PCI scope.","blocking":false}) → F1
+18 record_decision({"chose":"Ship without search.","why":"The user wants payments first."}) → D2
+19 message_worker({"name":"coder","task":"T2","message":"Now build checkout as guide planned."})
+20 ROUTER: Coder moves to checkout; search is dropped.

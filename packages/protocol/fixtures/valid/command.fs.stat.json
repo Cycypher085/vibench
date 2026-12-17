@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "id": "cmd_fs",
+  "name": "fs.stat",
+  "payload": {
+    "path": "/Users/me/Code/demo/tmp/evidence.bin",
+    "hash": true
+  }
+}

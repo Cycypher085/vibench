@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>回报的各种状态</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/2d247a07afd361c5048ecf9392a61cdf">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&amp;family=Overpass+Mono:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.vb .ways{display:grid;grid-template-columns:150px minmax(0,1fr);border:1px solid var(--edge);border-radius:4px;background:var(--card);overflow:hidden}
+.vb .ways>dt{padding:8px 10px;border-bottom:1px solid var(--rule);font-size:12px;color:var(--muted);line-height:1.45}
+.vb .ways>dd{margin:0;padding:6px 10px;border-bottom:1px solid var(--rule);display:flex;align-items:center;min-width:0}
+.vb .ways>dt:nth-last-child(2),.vb .ways>dd:last-child{border-bottom:0}
+.vb .ways .rp{font-size:13px}
+.vb .breathe-ink{animation:vbbreathe 2.4s ease-in-out infinite}
+@keyframes vbbreathe{0%,100%{opacity:1}50%{opacity:.45}}
+</style>
+</helmet>
+<div class="vb {{theme}}" style="width: 560px; min-height: 3300px;">
+<div class="board">
+
+<!-- 1. wording -->
+<section class="stack">
+  <p class="cap">1 · 回报开头的说法</p>
+  <dl class="ways">
+    <dt>开发完成，没验证</dt>
+    <dd><p class="rp clamp3b grow"><span class="lbl">回报</span><span class="fact">做了开发</span><span class="nofact">没做验证</span>功能和文档已提交（e00bb55），make test 全过……</p></dd>
+    <dt>开发没做完</dt>
+    <dd><p class="rp clamp3b grow"><span class="lbl">回报</span><span class="fact">开发没做完</span><span class="nofact">没做验证</span>抽屉已经能打开，还差 Esc 关闭和快捷键……</p></dd>
+    <dt>没做开发（只改文档、调研、聊天）</dt>
+    <dd><p class="rp clamp3b grow"><span class="lbl">回报</span><span class="nofact">没做开发</span><span class="sep">·</span><span class="nofact">没做验证</span>没能做成带截图的验收……</p></dd>
+    <dt>开发并自己验证，通过</dt>
+    <dd><p class="rp clamp3b grow"><span class="lbl">回报</span><span class="fact">做了开发</span><span class="fact">做了验证</span><span class="verdict pass">通过</span>测试和截图都核对过……</p></dd>
+    <dt>验证不通过</dt>
+    <dd><p class="rp clamp3b grow"><span class="lbl">回报</span><span class="fact">做了开发</span><span class="fact">做了验证</span><span class="verdict fail">不通过</span>抽屉关闭后焦点没有回到那一行……</p></dd>
+    <dt>验证会话，待你确认</dt>
+    <dd><p class="rp clamp3b grow"><span class="lbl">回报</span><span class="fact">做了验证</span><span class="verdict needs">待你确认 2 项</span>真实鼠标交互和行高亮没能执行……</p></dd>
+    <dt>验证会话，这回合没验证</dt>
+    <dd><p class="rp clamp3b grow"><span class="lbl">回报</span><span class="nofact">没做验证</span>在等你给屏幕录制权限……</p></dd>
+    <dt>Code Review 会话</dt>
+    <dd><p class="rp clamp3b grow"><span class="lbl">回报</span><span class="fact">交了 Code Review</span>3 处要改，1 处建议……</p></dd>
+    <dt>合并会话</dt>
+    <dd><p class="rp clamp3b grow"><span class="lbl">回报</span><span class="fact">合并成功</span>rebase 时 SessionList.tsx 有冲突，已按主分支的写法解决……</p></dd>
+    <dt>交了 plan</dt>
+    <dd><p class="rp clamp3b grow"><span class="lbl">回报</span><span class="nofact">没做开发</span><span class="fact">交了 plan</span>plan 写在 kb/plans/……</p></dd>
+  </dl>
+  <ul class="note" style="padding-left: 1.1em; list-style: disc; display: grid; gap: 4px;">
+    <li>「回报」这个词不改。口吻都是「这一回合」：做了 / 没做。原来的「不是开发」改成「没做开发」，「开发完成」改成「做了开发」，和「开发没做完」「做了验证」「没做验证」成对。会话卡片上这块有「最后一回合 · 回合 2」做标题，同一组说法也不会读成整条会话。</li>
+    <li>做了的事是带框的标签，没做的只是淡字：上下滚动时，有框的回合就是做了事的回合。验证结论沿用结论标签（通过 / 不通过 / 待你确认），不另造颜色。</li>
+    <li>标签后面直接接结论，整段最多三行（表里为了省地方只写了开头）。后续（开了验证会话、开发完成等你看）不在这三行里，展开才写。</li>
+  </ul>
+</section>
+
+<!-- 2. reporting -->
+<section class="stack">
+  <p class="cap">2 · 最后一回合，Reporter 正在整理</p>
+  <ol class="sheet">
+    <li class="row">
+      <div class="node"><span class="lamp sm done"></span></div>
+      <div class="cell">
+        <div class="th"><span class="no">回合 2</span><span class="facts">4 分钟</span><span class="gap"></span><span class="state">回合结束</span></div>
+        <p class="rep" role="status" style="min-height: 28px;"><span class="lamp sm work breathe"></span><span class="lbl">回报</span><span class="mu">整理中…</span></p>
+      </div>
+      <div class="time">22:13</div>
+    </li>
+  </ol>
+  <p class="note">只挂在 <span class="mono">Session.report.turnItemId</span> 指的那一回合。灯是工作的蓝色（Reporter 在工作），不能点。</p>
+</section>
+
+<!-- 3. reporting again -->
+<section class="stack">
+  <p class="cap">3 · 最后一回合在重新回报：旧的仍可读</p>
+  <ol class="sheet">
+    <li class="row">
+      <div class="node"><span class="lamp sm done"></span></div>
+      <div class="cell">
+        <div class="th"><span class="no">回合 2</span><span class="facts">4 分钟</span><span class="gap"></span><span class="state">回合结束</span></div>
+        <p class="rep" role="status" style="min-height: 26px; margin-top: 2px;"><span class="lamp sm work breathe"></span><span class="s12 sb">重新整理中</span><span class="s12 mu">新的回报生效前，下面是上一份</span></p>
+        <button type="button" class="repbtn" aria-expanded="true"><p class="rp grow"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M9 14l2 2 4-4"></path></svg><span class="lbl">回报</span><span class="nofact">没做开发</span><span class="sep">·</span><span class="nofact">没做验证</span>没能做成带截图的验收：屏幕已唤醒，但 agent 没有屏幕录制权限，screencapture 失败，导览逻辑判定通过但没有截图，真点击验收也没做。请在有权限的终端运行 make screenshot-usage-view，或给 vibench-dispatcher 授屏幕录制权限后再让我跑。</p><svg class="chev up" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+        <div class="repmore">
+          <div class="hl" style="flex-wrap: wrap; align-items: flex-end;"><dl class="rkv grow"><dt>之后</dt><dd>回合结束</dd><dt>交于</dt><dd class="mono s12 mu">22:17</dd></dl><button type="button" class="btn sm" disabled="disabled"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"></path><path d="M21 3v6h-6"></path></svg>整理中…</button></div>
+        </div>
+      </div>
+      <div class="time">22:13</div>
+    </li>
+  </ol>
+  <p class="note">进度单独一行放在回报上面，回报本身照常三行、照常能展开。新的生效后进度那一行消失，内容换成新的。</p>
+</section>
+
+<!-- 4. failed -->
+<section class="stack">
+  <p class="cap">4 · Reporter 失败：只在那一回合上，下一回合不受影响</p>
+  <ol class="sheet">
+    <li class="row">
+      <div class="node"><span class="lamp sm done"></span></div>
+      <div class="cell">
+        <div class="th"><span class="no">回合 3</span><span class="facts">8 分钟</span><span class="gap"></span><span class="state">回合结束</span></div>
+        <div class="rep" style="margin-top: 3px; min-height: 28px; align-items: flex-start;"><span class="lamp sm fault" style="margin-top: 5px;"></span><span class="lbl" style="padding-top: 1px;">回报</span><span class="rfault s13 grow pre">Reporter 没有回报：Reporter 连接中断，请重试</span></div>
+      </div>
+      <div class="time">22:40</div>
+    </li>
+    <li class="row">
+      <div class="node"><span class="n-stack" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div class="cell" style="padding-top: 4px; padding-bottom: 4px;"><div class="stepline"><span class="toolline grow">Bash 14 · Edit 5 · 文字 3 段</span><button type="button" class="turnkey stepkey" aria-expanded="false">展开 22 步<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div></div>
+      <div class="time"></div>
+    </li>
+  </ol>
+  <div class="gapband" style="background: transparent; height: 6px;"></div>
+  <ol class="sheet">
+    <li class="row">
+      <div class="node"><span class="lamp sm done"></span></div>
+      <div class="cell"><div class="th"><span class="no">回合 4</span><span class="facts">20 秒</span><span class="gap"></span><span class="state">回合结束</span></div></div>
+      <div class="time">22:52</div>
+    </li>
+    <li class="row user"><div class="node"><span class="n-user"></span></div><div class="cell"><p class="opening"><span class="you">你</span> 刚才那个失败是什么原因？</p></div><div class="time">22:52</div></li>
+    <li class="row"><div class="node"><span class="n-dot"></span></div><div class="cell"><p class="reply">Reporter 的连接在交回报前断了，和这次的改动无关。可以点重新回报再试一次。</p></div><div class="time">22:52</div></li>
+  </ol>
+  <ul class="note" style="padding-left: 1.1em; list-style: disc; display: grid; gap: 4px;">
+    <li>原因原样写出（红字，不是红底的故障框：这不是会话出了错）。</li>
+    <li>回合 4 只是聊天，没跑 Reporter，所以什么都不显示；回合 3 的失败留在回合 3 上，不挂到回合 4。</li>
+    <li>「重新回报」总是对最后一回合跑。所以只有最后一回合的回报上带这个键（展开后的底部；失败时就在失败那一行右边）。这里最后一回合是回合 4，回合 3 的失败上就没有它，要重跑用头部那个（见「会话栏头部」页）。</li>
+    <li>回合 4 没有中间步骤，就没有步骤那一行，也没有展开键：消息和回答都已经整条显示。</li>
+  </ul>
+</section>
+
+<!-- 5. no report -->
+<section class="stack">
+  <p class="cap">5 · 没有回报的回合：什么都不写</p>
+  <ol class="sheet">
+    <li class="row">
+      <div class="node"><span class="lamp sm off"></span></div>
+      <div class="cell"><div class="th"><span class="no">回合 5</span><span class="facts">1 分钟</span><span class="gap"></span><span class="state">已被你打断</span></div></div>
+      <div class="time">23:02</div>
+    </li>
+    <li class="row user"><div class="node"><span class="n-user"></span></div><div class="cell"><p class="opening"><span class="you">你</span> 先别改了，等我看完截图</p></div><div class="time">23:02</div></li>
+    <li class="row">
+      <div class="node"><span class="n-stack" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div class="cell" style="padding-top: 4px; padding-bottom: 4px;"><div class="ticks"><span class="tick"><i></i></span><span class="tick"><i></i></span><span class="tick"><i class="t"></i></span><span class="tick"><i></i></span><span class="tick"><i></i></span><span class="tick"><i></i></span></div><div class="stepline"><span class="toolline grow">Read 3 · Edit 2 · 文字 1 段</span><button type="button" class="turnkey stepkey" aria-expanded="false">展开 6 步<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div></div>
+      <div class="time"></div>
+    </li>
+  </ol>
+  <p class="note">直接回答、停在提问或 plan 上、被打断、回报作废、Reporter 上线前的旧回合都一样：没有回报那一段，也不写「没有回报」。</p>
+</section>
+
+<!-- 6. live / waiting -->
+<section class="stack">
+  <p class="cap">6 · 进行中、等你回答：还没有回报</p>
+  <ol class="sheet">
+    <li class="row">
+      <div class="node"><span class="lamp sm work breathe"></span></div>
+      <div class="cell"><div class="th"><span class="no">回合 6</span><span class="facts">3 分钟</span><span class="gap"></span><span class="state">进行中</span></div></div>
+      <div class="time">23:10</div>
+    </li>
+    <li class="row user"><div class="node"><span class="n-user"></span></div><div class="cell"><p class="opening"><span class="you">你</span> 看完了，15-drawer 那张的高亮太淡，调深一点</p></div><div class="time">23:10</div></li>
+    <li class="row">
+      <div class="node"><span class="n-stack" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div class="cell" style="padding-top: 4px; padding-bottom: 4px;">
+        <div class="ticks"><span class="tick"><i></i></span><span class="tick"><i></i></span><span class="tick"><i class="t"></i></span><span class="tick"><i></i></span><span class="tick"><i></i></span><span class="tick"><i></i></span><span class="tick"><i></i></span><span class="tick"><i class="t"></i></span><span class="tick"><i></i></span><span class="tick"><i></i></span><span class="tick"><i></i></span><span class="tick"><i></i></span><span class="tick"><i class="w breathe"></i></span></div>
+        <div class="stepline"><span class="lamp sm work breathe"></span><span class="callrow grow"><span class="nm">Bash</span><span class="sum">make test 2&gt;&amp;1 | tail -20</span></span><button type="button" class="turnkey stepkey" aria-expanded="false">展开 27 步<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+      </div>
+      <div class="time"></div>
+    </li>
+  </ol>
+  <div class="gapband" style="background: transparent; height: 6px;"></div>
+  <ol class="sheet">
+    <li class="row">
+      <div class="node"><span class="lamp sm ask"></span></div>
+      <div class="cell"><div class="th"><span class="no">回合 7</span><span class="facts">2 分钟</span><span class="gap"></span><span class="state">等你回答</span></div></div>
+      <div class="time">23:20</div>
+    </li>
+    <li class="row user"><div class="node"><span class="n-user"></span></div><div class="cell"><p class="opening"><span class="you">你</span> 高亮颜色你定，顺便把暗色也看一下</p></div><div class="time">23:20</div></li>
+    <li class="row">
+      <div class="node"><span class="n-stack" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div class="cell" style="padding-top: 4px; padding-bottom: 4px;"><div class="stepline"><span class="toolline grow">Read 4 · Bash 3 · 文字 2 段</span><button type="button" class="turnkey stepkey" aria-expanded="false">展开 9 步<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div></div>
+      <div class="time"></div>
+    </li>
+    <li class="row" style="background: color-mix(in oklch, var(--ask-ground) 70%, var(--card));">
+      <div class="node"><span class="lamp sm ask"></span></div>
+      <div class="cell"><p class="s13"><b>Agent 问了你 1 个问题</b></p><p class="s13 mu">暗色下的高亮用强调色还是用中性灰？</p></div>
+      <div class="time">23:22</div>
+    </li>
+  </ol>
+  <p class="note">工作中和等你时不跑 Reporter，回报那一段不出现。进行中的回合，统计行换成正在跑的那一步（灯在呼吸），展开键照旧在右端。在等的请求照旧折着也显示。</p>
+</section>
+
+<!-- 7. step nodes -->
+<section class="stack">
+  <p class="cap">7 · 展开后每一步的节点</p>
+  <ol class="sheet">
+    <li class="row"><div class="node"><span class="n-dot"></span></div><div class="cell"><p class="reply" style="font-size: 14px;">先写通道测试并把原有测试改成显式传 ReadLane::Table，再实现。</p></div><div class="time">21:52</div></li>
+    <li class="row"><div class="node"><span class="n-call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></span></div><div class="cell"><p class="callrow"><span class="nm">Read</span><span class="sum">crates/app/src/store.rs</span></p></div><div class="time"></div></li>
+    <li class="row"><div class="node"><span class="n-call e"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></span></div><div class="cell"><p class="callrow"><span class="nm">Bash</span><span class="sum">cd ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.6.1/</span><span class="err">出错</span></p></div><div class="time">21:54</div></li>
+    <li class="row"><div class="node"><span class="n-call w breathe-ink"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></span></div><div class="cell"><p class="callrow"><span class="nm">Bash</span><span class="sum">make test 2&gt;&amp;1 | tail -20</span><span class="s12 mu" style="font-family: var(--sans); flex-shrink: 0;">正在跑</span></p></div><div class="time">23:13</div></li>
+  </ol>
+  <ul class="note" style="padding-left: 1.1em; list-style: disc; display: grid; gap: 4px;">
+    <li>文字段落：圆点（不变）。工具调用：提示符一样的 <span class="mono">&gt;</span>，平常是灰色；出错是红色，右边写「出错」；正在跑是蓝色并呼吸，右边写「正在跑」。</li>
+    <li>和 DESIGN.md 的一处出入：One Axis Rule 原本给工具调用用灯。改成 <span class="mono">&gt;</span> 以后，展开的步骤里灯只剩下回合结束、在等你、系统行这些真正的状态，读起来更安静。颜色和文字照旧表达状态，不靠形状。实施时要改 DESIGN.md 这一条。</li>
+  </ul>
+</section>
+
+<!-- 8. a report outside any turn card -->
+<section class="stack">
+  <p class="cap">8 · 回报落在不画成回合卡的块上（压缩之后点了重新回报）</p>
+  <ol class="sheet">
+    <li class="row"><div class="node"><span class="lamp sm idle"></span></div><div class="cell"><p class="sysline"><b>上下文已压缩</b><span class="mu s12">Claude 的摘要</span></p></div><div class="time">23:40</div></li>
+    <li class="row"><div class="node"><span class="lamp sm done"></span></div><div class="cell"><p class="sysline"><b>回合结束</b></p></div><div class="time">23:41</div></li>
+    <li class="row">
+      <div class="node"><span class="n-report"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M9 14l2 2 4-4"></path></svg></span></div>
+      <div class="cell"><button type="button" class="repbtn" aria-expanded="false"><p class="rp grow clamp3b"><span class="lbl">回报</span><span class="nofact">没做开发</span><span class="sep">·</span><span class="nofact">没做验证</span>压缩后核对：之前的提交都在，工作区干净，抽屉的截图验收仍然欠着，等你给屏幕录制权限。</p><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+      <div class="time">23:42</div>
+    </li>
+  </ol>
+  <p class="note">这种块逐条显示，回报跟在它的结束条目后面，节点是 Reporter 的夹板图标（不是灯）。不挪到别的回合卡上。</p>
+</section>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":560,"height":3300}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: this.props.night ? 'night' : '' };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,282 @@
+{
+  "archive": [
+    {
+      "run": "round-3/pass-1",
+      "seq": 79,
+      "name": "download-docs",
+      "task": 5,
+      "status": "submitted",
+      "assignments": [
+        {
+          "task": 5,
+          "name": "download-docs",
+          "role": "execute",
+          "entry": 69,
+          "active": true
+        }
+      ]
+    },
+    {
+      "run": "round-3/pass-2",
+      "seq": 50,
+      "name": "download-server",
+      "task": 2,
+      "status": "submitted",
+      "assignments": [
+        {
+          "task": 2,
+          "name": "download-server",
+          "role": "execute",
+          "entry": 35,
+          "active": true
+        }
+      ]
+    }
+  ],
+  "approval": [
+    {
+      "run": "round-1/pass-1",
+      "through": 63,
+      "tasks": [
+        {
+          "n": 1,
+          "status": "done",
+          "createdEntry": 19,
+          "approvalEntry": 52
+        },
+        {
+          "n": 2,
+          "status": "done",
+          "createdEntry": 20,
+          "approvalEntry": 52
+        }
+      ],
+      "assignments": [
+        {
+          "task": 1,
+          "name": "server-archive",
+          "role": "execute",
+          "entry": 22,
+          "active": false
+        },
+        {
+          "task": 2,
+          "name": "cli-pull",
+          "role": "execute",
+          "entry": 23,
+          "active": true
+        },
+        {
+          "task": 1,
+          "name": "server-archive",
+          "role": "execute",
+          "entry": 31,
+          "active": false
+        },
+        {
+          "task": 2,
+          "name": "cli-pull",
+          "role": "execute",
+          "entry": 46,
+          "active": true
+        },
+        {
+          "task": 2,
+          "name": "cli-pull",
+          "role": "execute",
+          "entry": 61,
+          "active": true
+        }
+      ],
+      "turns": [
+        {
+          "seq": 37,
+          "name": "server-archive"
+        },
+        {
+          "seq": 63,
+          "name": "cli-pull"
+        }
+      ]
+    },
+    {
+      "run": "round-3/pass-1",
+      "through": 107,
+      "tasks": [
+        {
+          "n": 1,
+          "status": "done",
+          "createdEntry": 17,
+          "approvalEntry": 32
+        },
+        {
+          "n": 4,
+          "status": "done",
+          "createdEntry": 20,
+          "approvalEntry": 83
+        },
+        {
+          "n": 5,
+          "status": "done",
+          "createdEntry": 21,
+          "approvalEntry": 91
+        },
+        {
+          "n": 6,
+          "status": "done",
+          "createdEntry": 22,
+          "approvalEntry": 91
+        }
+      ],
+      "assignments": [
+        {
+          "task": 1,
+          "name": "download-design",
+          "role": "design",
+          "entry": 25,
+          "active": false
+        },
+        {
+          "task": 4,
+          "name": "download-cli",
+          "role": "execute",
+          "entry": 35,
+          "active": true
+        },
+        {
+          "task": 6,
+          "name": "download-verify",
+          "role": "verify",
+          "entry": 54,
+          "active": false
+        },
+        {
+          "task": 5,
+          "name": "download-docs",
+          "role": "execute",
+          "entry": 69,
+          "active": false
+        },
+        {
+          "task": 6,
+          "name": "download-reverify",
+          "role": "verify",
+          "entry": 81,
+          "active": false
+        },
+        {
+          "task": 5,
+          "name": "download-docs-fix",
+          "role": "execute",
+          "entry": 85,
+          "active": false
+        },
+        {
+          "task": 6,
+          "name": "download-docs-recheck",
+          "role": "verify",
+          "entry": 89,
+          "active": false
+        },
+        {
+          "task": 6,
+          "name": "download-help-verify",
+          "role": "verify",
+          "entry": 105,
+          "active": true
+        }
+      ],
+      "turns": [
+        {
+          "seq": 27,
+          "name": "download-design"
+        },
+        {
+          "seq": 56,
+          "name": "download-verify"
+        },
+        {
+          "seq": 77,
+          "name": "download-docs"
+        },
+        {
+          "seq": 83,
+          "name": "download-reverify"
+        },
+        {
+          "seq": 87,
+          "name": "download-docs-fix"
+        },
+        {
+          "seq": 91,
+          "name": "download-docs-recheck"
+        },
+        {
+          "seq": 104,
+          "name": "download-cli"
+        },
+        {
+          "seq": 107,
+          "name": "download-help-verify"
+        }
+      ]
+    },
+    {
+      "run": "round-3/pass-2",
+      "through": 105,
+      "tasks": [
+        {
+          "n": 1,
+          "status": "done",
+          "createdEntry": 19,
+          "approvalEntry": 33
+        },
+        {
+          "n": 3,
+          "status": "done",
+          "createdEntry": 21,
+          "approvalEntry": 94
+        },
+        {
+          "n": 4,
+          "status": "done",
+          "createdEntry": 22,
+          "approvalEntry": 94
+        }
+      ],
+      "assignments": [
+        {
+          "task": 1,
+          "name": "download-design",
+          "role": "design",
+          "entry": 26,
+          "active": false
+        },
+        {
+          "task": 3,
+          "name": "download-cli",
+          "role": "execute",
+          "entry": 37,
+          "active": true
+        },
+        {
+          "task": 4,
+          "name": "download-cli",
+          "role": "execute",
+          "entry": 74,
+          "active": true
+        }
+      ],
+      "turns": [
+        {
+          "seq": 28,
+          "name": "download-design"
+        },
+        {
+          "seq": 105,
+          "name": "download-cli"
+        }
+      ]
+    }
+  ]
+}

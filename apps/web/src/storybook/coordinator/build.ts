@@ -1,0 +1,672 @@
+import type {
+  CoordinatorArtifact,
+  CoordinatorBlockSummary,
+  CoordinatorDecision,
+  CoordinatorDetail,
+  CoordinatorEntryVNext,
+  CoordinatorFlag,
+  CoordinatorQuestion,
+  CoordinatorQuestionAnswerInput,
+  CoordinatorQuestionGroupAnswerInput,
+  CoordinatorRecap,
+  CoordinatorSummary,
+  CoordinatorTaskVNext,
+  CoordinatorTaskDetail,
+  CoordinatorWorkerState,
+  AssistantTextItem,
+  ToolCallItem,
+  TurnEndItem,
+  UserMessageItem,
+} from '../../lib/api/types.ts';
+import type { CoordinatorRow } from '../../lib/coordinator-home.ts';
+import type { WorkerView } from '../../lib/coordinator-view.ts';
+
+// Builders for the Coordinator's shapes in @vibench/http: only what differs from a plain default is
+// written at the call. The Coordinator work page's story and the tests of lib/coordinator-*.ts use them.
+
+type Base = Omit<CoordinatorEntryVNext, 'kind' | 'content'>;
+type Body = Pick<CoordinatorEntryVNext, 'kind' | 'content'>;
+
+/** Where an entry sits: only what it has is written. */
+const placed = (fields: Partial<Base['placement']> = {}): Base['placement'] => ({
+  inBatch: null,
+  byBatch: null,
+  byAttempt: null,
+  held: null,
+  heldDetail: null,
+  ...fields,
+});
+
+function entry(seq: number, at: string, body: Body, extra: Partial<Base> = {}): CoordinatorEntryVNext {
+  const base: Base = {
+    seq,
+    at,
+    from: 'router',
+    to: null,
+    expects: null,
+    links: [],
+    session: null,
+    inputSession: null,
+    placement: placed(),
+    turn: null,
+    rejected: false,
+  };
+  return { ...base, ...extra, ...body } as CoordinatorEntryVNext;
+}
+
+export function workerMessage(
+  seq: number,
+  at: string,
+  session: NonNullable<Base['session']>,
+  turn: number,
+  text: string,
+) {
+  return entry(
+    seq,
+    at,
+    { kind: 'worker.message', content: { text } },
+    { from: session.who, to: 'router', expects: 'info', session, turn, links: [session.who] },
+  );
+}
+
+/** The user's words to the Router; `inBatch` once a batch took them. */
+export function userSays(seq: number, at: string, text: string, inBatch: number | null = null): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    { kind: 'user.message', content: { text } },
+    { from: 'user', to: 'router', expects: 'reply', placement: placed({ inBatch }) },
+  );
+}
+
+/**
+ * The user's words in a Worker's own session (`via: 'session'`): to no one else, expecting nothing (hidden from
+ * the Router). `opens` on the first words of a talk.
+ */
+export function userTalks(
+  seq: number,
+  at: string,
+  name: string,
+  text: string,
+  opens = false,
+  inputSession: Base['inputSession'] = null,
+): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    { kind: 'user.message', content: { text, via: 'session', ...(opens && { opens: true as const }) } },
+    { from: 'user', to: name, inputSession },
+  );
+}
+
+/** The user's words to a Worker from the Router's box (`@name`): for the Router's reference, in a batch once one took them. */
+export function userMentions(
+  seq: number,
+  at: string,
+  name: string,
+  text: string,
+  inBatch: number | null = null,
+  inputSession: Base['inputSession'] = null,
+): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    { kind: 'user.message', content: { text } },
+    { from: 'user', to: name, expects: 'info', placement: placed({ inBatch }), inputSession },
+  );
+}
+
+/** The user's answer to Question `n`: to the Router, in a batch once one took it. */
+export function userAnswers(
+  seq: number,
+  at: string,
+  n: number,
+  answer: CoordinatorQuestionAnswerInput,
+  inBatch: number | null = null,
+): CoordinatorEntryVNext & { kind: 'user.answer' } {
+  return entry(
+    seq,
+    at,
+    { kind: 'user.answer', content: answer },
+    { from: 'user', to: 'router', expects: 'reply', links: [`Q${n}`], placement: placed({ inBatch }) },
+  ) as CoordinatorEntryVNext & { kind: 'user.answer' };
+}
+
+/**
+ * The user's submission of a group: each open Question of it answered or skipped, by `n`. `links` are
+ * those Questions.
+ */
+export function userGroupAnswers(
+  seq: number,
+  at: string,
+  answers: ReadonlyArray<CoordinatorQuestionGroupAnswerInput['answers'][number] | { n: number; skipped: true }>,
+  inBatch: number | null = null,
+  note?: string,
+): CoordinatorEntryVNext & { kind: 'user.answer' } {
+  return entry(
+    seq,
+    at,
+    { kind: 'user.answer', content: { answers: [...answers], ...(note?.trim() && { note }) } },
+    {
+      from: 'user',
+      to: 'router',
+      expects: 'reply',
+      links: answers.map(({ n }) => `Q${n}`),
+      placement: placed({ inBatch }),
+    },
+  ) as CoordinatorEntryVNext & { kind: 'user.answer' };
+}
+
+/**
+ * The Questions of one `ask_user` call, numbered from `from`: they share the call's seq as
+ * `askedEntry`, the Worker asked for and the time.
+ */
+export function questionGroup(
+  from: number,
+  shared: Partial<CoordinatorQuestion> & Pick<CoordinatorQuestion, 'askedEntry'>,
+  each: ReadonlyArray<readonly [words: string, fields?: Partial<CoordinatorQuestion>]>,
+): CoordinatorQuestion[] {
+  return each.map(([words, fields], index) => question(from + index, words, { ...shared, ...fields }));
+}
+
+/** An open Question; `askedEntry` is the seq of the Router's `ask_user` call. */
+export function question(n: number, words: string, fields: Partial<CoordinatorQuestion> = {}): CoordinatorQuestion {
+  const at = fields.createdAt ?? '2026-12-03T09:00:00.000Z';
+  return {
+    n,
+    question: words,
+    impact: '',
+    options: [{ name: '是' }, { name: '否' }],
+    recommend: '是',
+    forWorker: null,
+    sources: [],
+    materials: [],
+    links: [],
+    askedEntry: 1,
+    status: 'open',
+    statusSince: at,
+    answer: null,
+    answeredBy: null,
+    cancelledBy: null,
+    cancelReason: null,
+    createdAt: at,
+    updatedAt: at,
+    ...fields,
+  };
+}
+
+/**
+ * A tool the Router called while handling batch `byBatch` (null: in no block), as the Server records it
+ * (packages/coordinator tools/table.ts): a write keeps the words it answered (`result`), a read only the
+ * IDs it returned (`returned`, the same as `links`).
+ */
+export function routerCall(
+  seq: number,
+  at: string,
+  byBatch: number | null,
+  tool: string,
+  args: Record<string, unknown>,
+  links: string[] = [],
+  { read = false, result = 'ok' }: { read?: boolean; result?: string } = {},
+): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    { kind: 'router.call', content: read ? { tool, args, returned: links } : { tool, args, result } },
+    { placement: placed(byBatch === null ? {} : { byBatch, byAttempt: 1 }), links },
+  );
+}
+
+/** The user's `/recap` (API 124), as the Server marks it. */
+export function userRecap(seq: number, at: string, text: string, inBatch: number | null = null): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    { kind: 'user.message', content: { text, recap: true } },
+    { from: 'user', to: 'router', expects: 'reply', placement: placed({ inBatch }) },
+  );
+}
+
+/** The Router read what happened between two entries. */
+export function recapMaterials(
+  seq: number,
+  at: string,
+  byBatch: number,
+  recap: { from: number; until: number },
+  args: Record<string, unknown> = {},
+): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    { kind: 'router.call', content: { tool: 'get_recap_materials', args, returned: [], recap } },
+    { placement: placed({ byBatch, byAttempt: 1 }) },
+  );
+}
+
+/** The Router wrote the Recap. */
+export function recapWritten(
+  seq: number,
+  at: string,
+  byBatch: number,
+  written: CoordinatorRecap,
+  recap: { from: number; until: number },
+): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    { kind: 'router.call', content: { tool: 'write_recap', args: { ...written }, result: 'ok', recap } },
+    { placement: placed({ byBatch, byAttempt: 1 }) },
+  );
+}
+
+/**
+ * A call the Server refused, the Router's (`from: 'router'`) or a Worker's: nothing linked, why in
+ * `rejection`, no `result` or `returned`.
+ */
+export function refusedCall(
+  seq: number,
+  at: string,
+  from: string,
+  tool: string,
+  args: Record<string, unknown>,
+  rejection: string,
+  byBatch: number | null = null,
+): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    { kind: from === 'router' ? 'router.call' : 'worker.call', content: { tool, args, rejection } },
+    { from, rejected: true, placement: placed(byBatch === null ? {} : { byBatch, byAttempt: 1 }) },
+  );
+}
+
+/** The Router's reply that ends batch `byBatch`. */
+export function routerReply(seq: number, at: string, byBatch: number, reply: string): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    { kind: 'router.turn_end', content: { reply } },
+    { placement: placed({ byBatch, byAttempt: 1 }) },
+  );
+}
+
+/** A record of the system to the Router (expects `act`); `inBatch` once a batch took it. */
+export function systemEvent(
+  seq: number,
+  at: string,
+  content: Extract<CoordinatorEntryVNext, { kind: 'system.event' }>['content'],
+  inBatch: number | null = null,
+  links: string[] = [],
+): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    { kind: 'system.event', content },
+    { from: 'system', to: 'router', expects: 'act', placement: placed({ inBatch }), links },
+  );
+}
+
+export interface WorkerReplyOptions {
+  inBatch?: number | null;
+  task?: string;
+  git?: { branch: string | null; head: string | null; dirty: number; headChanged: boolean | null } | null;
+  role?: string | null;
+}
+
+/** A Worker's turn end, sent to the Router. */
+export function workerReply(
+  seq: number,
+  at: string,
+  name: string,
+  reply: string,
+  { inBatch = null, task, git = null, role = null }: WorkerReplyOptions = {},
+): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    {
+      kind: 'worker.turn_end',
+      content: {
+        workerSession: `as_${name}`,
+        reply,
+        outcome: 'completed',
+        error: null,
+        git,
+        contextUsage: null,
+        backgroundTasks: 0,
+        tasks: [],
+        role,
+        cwd: '/Users/me/code/vibench',
+        sessionNumber: 1,
+        turn: 1,
+        inferred: [],
+        unattributed: false,
+      },
+    },
+    { from: name, to: 'router', expects: 'reply', placement: placed({ inBatch }), links: task ? [task] : [] },
+  );
+}
+
+/**
+ * A Worker's write, as the Server records it: shown to the user only, between blocks. `links` has the
+ * Worker's name first, then what the write touched (`ids`); `result` is the words it answered.
+ */
+export function workerWrite(
+  seq: number,
+  at: string,
+  name: string,
+  tool: string,
+  args: Record<string, unknown>,
+  result: string,
+  ids: string[],
+): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    { kind: 'worker.call', content: { tool, args, result } },
+    { from: name, links: [name, ...ids] },
+  );
+}
+
+/** A Worker creating or dropping Tasks. */
+export function workerTaskOp(
+  seq: number,
+  at: string,
+  name: string,
+  tool: 'create_task' | 'drop_task',
+  ids: string[],
+): CoordinatorEntryVNext {
+  return workerWrite(seq, at, name, tool, {}, ids.join(', '), ids);
+}
+
+/** A Worker's `submit_artifact`: shown in its session only. `ids` empty for one that was refused. */
+export function workerSubmit(seq: number, at: string, name: string, ids: string[]): CoordinatorEntryVNext {
+  return ids.length === 0
+    ? refusedCall(seq, at, name, 'submit_artifact', {}, 'The file is not there.')
+    : workerWrite(seq, at, name, 'submit_artifact', {}, `Submitted ${ids.join(', ')}.`, ids);
+}
+
+/** An Artifact a Worker submitted: a page of `home.html`, unless said otherwise. */
+export function artifact(n: number, title: string, fields: Partial<CoordinatorArtifact> = {}): CoordinatorArtifact {
+  const name = fields.name ?? 'home.html';
+  return {
+    n,
+    title,
+    worker: 'search-web',
+    sessionNumber: 1,
+    turn: 1,
+    version: 1,
+    clearedAt: null,
+    turnEndEntry: null,
+    entry: n,
+    path: `/Users/me/code/vibench/design/${name}`,
+    name,
+    mime: 'text/html',
+    size: 2048,
+    fileId: `cfl_a${n}${(fields.version ?? 1) > 1 ? `_${fields.version}` : ''}`,
+    createdAt: '2026-12-03T09:00:00.000Z',
+    ...fields,
+  };
+}
+
+export type DemoTask = CoordinatorTaskDetail & CoordinatorTaskVNext;
+
+/** `note` is the Router's one note; `notes` says every author's. */
+export function task(
+  n: number,
+  title: string,
+  { note, ...fields }: Partial<DemoTask> & { note?: string } = {},
+): DemoTask {
+  const at = fields.createdAt ?? '2026-12-03T09:00:00.000Z';
+  return {
+    n,
+    title,
+    content: '',
+    parent: null,
+    dependsOn: [],
+    evidence: [],
+    status: 'todo',
+    statusSince: at,
+    notes: note ? [{ by: null, at, text: note }] : [],
+    latestNote: fields.notes?.at(-1) ?? (note ? { by: null, at, text: note } : null),
+    summary: Array.from(fields.content ?? '')
+      .slice(0, 200)
+      .join(''),
+    createdBy: 'router',
+    createdEntry: 1,
+    approvalEntry: null,
+    droppedReason: null,
+    createdAt: at,
+    updatedAt: at,
+    ready: true,
+    workers: [],
+    ...fields,
+  };
+}
+
+export function flag(n: number, title: string, fields: Partial<CoordinatorFlag> = {}): CoordinatorFlag {
+  const at = fields.createdAt ?? '2026-12-03T09:00:00.000Z';
+  return {
+    n,
+    title,
+    impact: '',
+    blocking: false,
+    blockingSince: null,
+    state: null,
+    status: 'open',
+    statusSince: at,
+    links: [],
+    createdEntry: 1,
+    createdAt: at,
+    updatedAt: at,
+    ...fields,
+  };
+}
+
+export function decision(
+  n: number,
+  chose: string,
+  why: string,
+  fields: Partial<CoordinatorDecision> = {},
+): CoordinatorDecision {
+  return { n, chose, why, by: 'user', links: [], createdEntry: 1, createdAt: '2026-12-03T09:00:00.000Z', ...fields };
+}
+
+export function worker(
+  name: string,
+  state: CoordinatorWorkerState | null,
+  fields: Partial<WorkerView> = {},
+): WorkerView {
+  const session = { n: 1, id: `as_${name}` };
+  return {
+    name,
+    role: null,
+    cwd: '/Users/me/code/vibench',
+    agent: 'claude',
+    provider: fields.agent && fields.agent !== 'claude' ? null : 'subscription',
+    model: 'claude-opus-5-5',
+    effort: 'high',
+    readOnly: false,
+    independentCheck: false,
+    fullContext: false,
+    canWriteTasks: false,
+    status: 'active',
+    switchRequested: false,
+    state,
+    takeover: null,
+    takeoverAsked: false,
+    interruptible: false,
+    failStreak: 0,
+    failing: false,
+    nextInputSwitch: null,
+    stalled: null,
+    longTurnSince: null,
+    authSource: null,
+    authMismatch: false,
+    currentSession: fields.status === 'archived' ? null : session,
+    sessions: [{ ...session, startedAt: '2026-12-03T09:00:00.000Z', endedAt: null, endedReason: null }],
+    activity: null,
+    lastMessage: null,
+    backgroundTasks: null,
+    lastTurnEndedAt: null,
+    contextUsage: null,
+    ...fields,
+  };
+}
+
+/** One Coordinator as the home page lists it: open, started, nothing waiting. */
+export function coordRow(id: string, fields: Partial<CoordinatorRow> = {}): CoordinatorRow {
+  const at = fields.createdAt ?? '2026-12-03T01:00:00.000Z';
+  return {
+    id,
+    title: 'Issue 全文搜索',
+    project: 'vibench',
+    state: 'open',
+    createdAt: at,
+    lastActivityAt: at,
+    endedAt: null,
+    started: true,
+    working: 0,
+    router: { state: 'idle', reason: null },
+    attention: [],
+    attentionCount: fields.attention?.length ?? 0,
+    ...fields,
+  };
+}
+
+export function blockSummary(
+  n: number,
+  state: string,
+  fields: Partial<CoordinatorBlockSummary> = {},
+): CoordinatorBlockSummary {
+  const none = { count: 0, firstSeq: null, lastSeq: null };
+  return {
+    n,
+    createdAt: '2026-12-03T01:00:00.000Z',
+    state,
+    inputs: none,
+    outputs: none,
+    replySeq: null,
+    attempts: [],
+    attemptCount: 0,
+    ...fields,
+  };
+}
+
+export function summaryOf(id: string, fields: Partial<CoordinatorSummary> = {}): CoordinatorSummary {
+  const at = fields.createdAt ?? '2026-12-03T01:00:00.000Z';
+  return {
+    id,
+    projectId: 'p-vibench',
+    readSeq: null,
+    settledReply: null,
+    deviceId: 'dev_local',
+    title: null,
+    state: 'open',
+    createdAt: at,
+    endedAt: null,
+    lastActivityAt: null,
+    started: false,
+    router: { state: 'idle', reason: null, since: at },
+    activeWorkerCount: 0,
+    workingWorkerCount: 0,
+    attention: [],
+    attentionCount: 0,
+    ...fields,
+  };
+}
+
+/** An overview with nothing in it yet, around its summary. */
+export function detailOf(summary: CoordinatorSummary, fields: Partial<CoordinatorDetail> = {}): CoordinatorDetail {
+  const choice = { agent: 'claude' as const, model: 'claude-sonnet-5', effort: null };
+  return {
+    rev: 1,
+    summary,
+    meta: {
+      preference: null,
+      projectId: summary.projectId,
+      deviceId: summary.deviceId,
+      cwd: '~/code/vibench',
+      state: summary.state,
+      createdAt: summary.createdAt,
+      endedAt: summary.endedAt,
+      title: summary.title,
+      titleSetBy: null,
+      routerMode: 'isolated',
+      features: {},
+      defaults: { router: choice, default: choice },
+    },
+    status: { goal: null, summary: null, next: null, updatedAt: null },
+    tasks: [],
+    decisions: [],
+    flags: [],
+    workers: [],
+    workerStates: [],
+    router: {
+      ...summary.router,
+      needsUser: summary.attention.some(({ kind }) => kind === 'router'),
+      autoRetries: 0,
+      switchRequested: false,
+      session: null,
+      sessions: [],
+      authSource: null,
+      authMismatch: false,
+      currentBlock: null,
+      pending: { count: 0 },
+    },
+    questions: [],
+    reminders: [],
+    lastSeq: null,
+    stableSeq: null,
+    overviewCard: { previous: null },
+    recap: { last: null, earlier: [], previous: null },
+    artifacts: [],
+    readSeq: summary.readSeq,
+    ...fields,
+  };
+}
+
+export const working = (since: string): CoordinatorWorkerState => ({ state: 'working', reason: null, since });
+export const idle = (since: string): CoordinatorWorkerState => ({ state: 'idle', reason: null, since });
+
+// Items of a Worker's session, as GET /api/sessions/:sessionId/items returns them: `turn` counts the
+// session's turns, one up after each end.
+
+type ItemBase = Pick<UserMessageItem, 'id' | 'sessionId' | 'seq' | 'createdAt' | 'updatedAt'>;
+
+/** Items of one session; `id` grows from `from` in the order they are made, as the server's does. */
+export function itemsOf(sessionId: string, from = 0, ended = 0) {
+  let id = from;
+  let turn = ended + 1;
+  const base = (at: string): ItemBase & { turn: number } => ({
+    id: ++id,
+    sessionId,
+    seq: null,
+    turn,
+    createdAt: at,
+    updatedAt: at,
+  });
+  return {
+    input: (at: string, text: string): UserMessageItem => ({
+      ...base(at),
+      kind: 'user_message',
+      text,
+      delivery: 'delivered',
+      origin: 'coordinator_router',
+    }),
+    step: (at: string, name: string, summary: string, state: ToolCallItem['state'] = 'done'): ToolCallItem => ({
+      ...base(at),
+      kind: 'tool_call',
+      toolUseId: `tu_${id + 1}`,
+      name,
+      summary,
+      state,
+    }),
+    text: (at: string, text: string): AssistantTextItem => ({ ...base(at), kind: 'assistant_text', text }),
+    end: (at: string): TurnEndItem => {
+      const item: TurnEndItem = { ...base(at), kind: 'turn_end', outcome: 'completed', subtype: 'success' };
+      turn += 1;
+      return item;
+    },
+  };
+}

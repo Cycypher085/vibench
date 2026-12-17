@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>存储页面原型</title>
+<style>
+/* ---------- 原型外壳，不属于产品 ---------- */
+* { box-sizing: border-box; }
+body { margin: 0; background: #eceef0; color: #1d1d1d; font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; -webkit-font-smoothing: antialiased; }
+.pt { position: sticky; top: 0; z-index: 90; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 16px; background: #fffdf3; border-bottom: 1px solid #e3dcbf; font-size: 13px; }
+.pt b { font-weight: 600; }
+.pt fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; padding: 0; border: 0; }
+.pt legend { float: left; margin-right: 6px; padding: 0; color: #6b6450; }
+.pt button { font: inherit; padding: 3px 9px; border: 1px solid #dcd4b4; border-radius: 6px; background: #fff; color: #3b3626; cursor: pointer; }
+.pt button[aria-pressed=true] { background: #3b3626; border-color: #3b3626; color: #fff; }
+.stage { padding: 20px 16px 8px; }
+.frame { margin: 0 auto; background: #fff; border-radius: 12px; overflow: clip; box-shadow: 0 1px 3px rgb(0 0 0 / 12%), 0 12px 40px rgb(0 0 0 / 8%); }
+.frame[data-view=desk] { max-width: 1440px; min-height: 900px; }
+.frame[data-view=phone] { width: 390px; max-width: 100%; height: 844px; overflow: auto; border-radius: 28px; }
+.frame[data-theme=dark] { background: #1b1b1b; }
+.notes { max-width: 1120px; margin: 0 auto; padding: 20px 16px 60px; }
+.notes h2 { margin: 20px 0 8px; font-size: 17px; }
+.notes ol, .notes ul { margin: 0; padding-left: 22px; }
+.notes li { margin: 6px 0; line-height: 1.65; }
+@media (max-width: 600px) {
+  .stage { padding: 0; }
+  .frame, .frame[data-view=phone] { width: 100%; height: auto; min-height: 0; border-radius: 0; overflow: visible; }
+  .pt { position: static; }
+}
+
+/* ---------- 产品样式：新版（Deck）的颜色，取自 coordinator.css 和 deck.css ---------- */
+.sp {
+  --bg: #fff; --pop: #fff; --fill: #f3f3f3; --fill-hover: #e9e9e9; --raise: #fff; --row-hover: #f5f5f5; --line: #e8e8e8;
+  --text-1: #1d1d1d; --text-2: #555; --muted: #6a6a6a; --amber: #996300; --red: #c93636; --green: #2e9b58;
+  --shadow: 0 10px 30px rgb(0 0 0 / 8%), 0 1px 3px rgb(0 0 0 / 6%);
+  --c-backup: #7a5ae0; --c-worktree: #12a594; --c-session: #2a6bd1; --c-program: #d6609f; --c-file: #8a9a1f; --c-other: #8a8a8a;
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  position: relative; container: storage / inline-size; min-height: inherit; background: var(--bg); color: var(--text-1); font-size: 14px; line-height: 20px; color-scheme: light;
+}
+[data-theme=dark] .sp {
+  --bg: #1b1b1b; --pop: #242424; --fill: #262626; --fill-hover: #333; --raise: #3a3a3a; --row-hover: #232323; --line: #303030;
+  --text-1: #ececec; --text-2: #b4b4b4; --muted: #949494; --amber: #e1a63a; --red: #ef6b6b; --green: #5cbf72;
+  --shadow: 0 12px 32px rgb(0 0 0 / 50%), 0 1px 3px rgb(0 0 0 / 40%);
+  --c-backup: #9a86f0; --c-worktree: #12a594; --c-session: #4f93ee; --c-program: #d9659f; --c-file: #93a32c; --c-other: #8e8e8e;
+  color-scheme: dark;
+}
+:where(.sp) :where(button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: left; cursor: pointer; }
+.sp :focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; border-radius: 6px; }
+:where(.sp) :where(p, h1, h2, ul, dl, dd) { margin: 0; padding: 0; }
+:where(.sp) :where(ul) { list-style: none; }
+.sp svg { display: block; flex: none; }
+.sp .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sp .mut { color: var(--muted); }
+.sp .warn { color: var(--amber); }
+
+/* 顶栏 */
+.head { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.head .home { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--text-2); }
+.head .home:hover { background: var(--row-hover); }
+.head .sep { color: var(--muted); }
+.head h1 { flex: 1; padding-left: 4px; font-size: 15px; font-weight: 500; }
+.menu-b { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 7px 0 9px; border: 1px solid var(--line); border-radius: 8px; }
+.menu-b:hover, .menu-b[aria-expanded=true] { background: var(--fill); }
+.menu { position: absolute; z-index: 40; top: 46px; right: 12px; width: 260px; padding: 6px; border-radius: 12px; background: var(--pop); box-shadow: var(--shadow); font-size: 13.5px; }
+.menu > button, .menu .mi { display: flex; width: 100%; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 7px; }
+.menu > button:hover, .menu .here { background: var(--fill); }
+.menu svg { color: var(--muted); }
+.menu small { margin-left: auto; font-size: 12px; color: var(--muted); }
+.menu hr { height: 1px; margin: 5px; border: 0; background: var(--line); }
+.menu .av { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--fill-hover); }
+.menu .mi small { display: block; margin: 0; }
+.menu .lab { padding: 3px 10px; font-size: 12px; color: var(--muted); }
+.menu .th { display: flex; margin: 2px 6px 4px; padding: 2px; border-radius: 8px; background: var(--fill); }
+.menu .th button { flex: 1; height: 26px; text-align: center; border-radius: 7px; font-size: 12.5px; }
+.menu .th [aria-pressed=true] { background: var(--raise); box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
+
+/* 页面 */
+.body { max-width: 1152px; margin: 0 auto; padding: 24px 32px 72px; }
+.top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; }
+.devs { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; background: var(--fill); }
+.devs button { display: flex; align-items: baseline; gap: 8px; min-height: 32px; padding: 6px 12px; border-radius: 8px; font-weight: 500; }
+.devs button small { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.devs button[aria-pressed=true] { background: var(--raise); box-shadow: 0 1px 2px rgb(0 0 0 / 14%); }
+.when { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--muted); }
+.btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text-1); font-weight: 500; }
+.btn:hover { background: var(--row-hover); }
+.btn:disabled { color: var(--muted); cursor: default; background: none; }
+.spin { animation: sp-spin 1.1s linear infinite; }
+@keyframes sp-spin { to { transform: rotate(360deg); } }
+.say { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 10px 14px; border-radius: 10px; background: var(--fill); font-size: 13.5px; }
+.say > span { flex: 1; }
+.say i { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); flex: none; }
+
+.over { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px 32px; margin-top: 28px; }
+.over dt { display: flex; align-items: center; gap: 4px; font-size: 13.5px; color: var(--text-2); }
+.over dd { font-size: 40px; line-height: 50px; font-weight: 600; letter-spacing: -0.02em; }
+.over dd small { font-size: 15px; line-height: 20px; font-weight: 400; letter-spacing: 0; color: var(--text-2); margin-left: 8px; }
+.over .disk { text-align: right; }
+.over .disk dt { justify-content: flex-end; }
+.over .disk dd { font-size: 24px; line-height: 38px; font-weight: 500; letter-spacing: -0.01em; }
+.bar { display: flex; gap: 2px; height: 12px; margin-top: 12px; border-radius: 6px; overflow: hidden; }
+.bar i { min-width: 3px; background: var(--c); }
+.bar.sk { background: var(--fill); }
+.miss { margin-top: 8px; font-size: 13.5px; }
+
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 0 56px; margin-top: 32px; align-items: start; }
+.sec + .sec { margin-top: 36px; }
+.sec > h2, .sh h2 { font-size: 15px; line-height: 24px; font-weight: 600; }
+.sh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.sh span { font-size: 13px; color: var(--muted); }
+.info { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--muted); }
+.info:hover, .info[aria-expanded=true] { background: var(--fill); color: var(--text-1); }
+.tip { position: relative; }
+.pop { position: absolute; z-index: 30; top: 28px; left: 0; width: 380px; max-width: calc(100cqw - 32px); padding: 14px 16px; border-radius: 12px; background: var(--pop); box-shadow: var(--shadow), 0 0 0 1px var(--line); font-size: 13px; line-height: 20px; font-weight: 400; letter-spacing: 0; color: var(--text-1); }
+.pop li + li { margin-top: 8px; }
+
+/* 分类 */
+.sw { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
+.cat { border-top: 1px solid var(--line); }
+.cat:last-child { border-bottom: 1px solid var(--line); }
+.cat-h { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 16px; align-items: center; gap: 2px 12px; width: 100%; padding: 11px 4px; }
+.cat-h:hover { background: var(--row-hover); }
+.cat-h b { font-size: 14.5px; font-weight: 500; }
+.cat-h .d { grid-column: 2; font-size: 13px; color: var(--muted); }
+.cat-h .num { font-size: 15px; font-weight: 500; }
+.cat-h .chev { color: var(--muted); transition: transform .15s; }
+.cat-h[aria-expanded=true] .chev { transform: rotate(90deg); }
+.items { margin: 0 0 12px 22px; padding: 4px 14px; border-radius: 10px; background: var(--fill); }
+.items > li { padding: 9px 0; }
+.items > li + li { border-top: 1px solid var(--line); }
+.it { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 12px; font-size: 13.5px; }
+.it .d { grid-column: 1 / -1; font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.it a { color: inherit; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; cursor: pointer; }
+.each { margin-top: 4px; font-size: 12.5px; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+.eachs li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 12.5px; line-height: 18px; color: var(--text-2); }
+.eachs code { min-width: 0; font: 12px/18px var(--mono); overflow-wrap: anywhere; }
+
+/* Agent 自己的记录：虚线框、没有颜色块，不在上面的横条里 */
+.own { padding: 14px 16px 8px; border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent); border-radius: 12px; }
+.own .t { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.own h2 { font-size: 15px; line-height: 24px; font-weight: 600; }
+.own .t .num { font-size: 15px; font-weight: 500; color: var(--text-2); }
+.own .ex { font-size: 13px; color: var(--text-2); }
+.own ul { margin-top: 8px; }
+.own li { padding: 8px 0; border-top: 1px solid var(--line); }
+
+/* 最近 7 天 */
+.chart { display: grid; grid-template-columns: minmax(0, 1fr) 54px; }
+.plot { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); height: 196px; }
+.grid { position: absolute; inset: 24px 0 24px; pointer-events: none; }
+.grid i { position: absolute; left: 0; right: 0; height: 1px; background: var(--line); }
+.axis { position: relative; margin: 24px 0; font-size: 11.5px; line-height: 14px; color: var(--muted); }
+.axis span { position: absolute; left: 8px; transform: translateY(50%); white-space: nowrap; }
+.day { position: relative; display: grid; grid-template-rows: 24px minmax(0, 1fr) 24px; justify-items: center; border-radius: 8px; }
+.day:disabled { cursor: default; }
+.day:not(:disabled):hover, .day[aria-pressed=true] { background: color-mix(in srgb, var(--fill) 75%, transparent); }
+.day .tt { align-self: end; font-size: 11.5px; line-height: 18px; font-weight: 600; white-space: nowrap; }
+.day .dt { align-self: center; font-size: 11.5px; line-height: 16px; color: var(--muted); white-space: nowrap; }
+.day[aria-pressed=true] .dt, .day.last .dt { color: var(--text-1); font-weight: 600; }
+.stack { position: relative; width: min(24px, 60%); height: 100%; }
+.stack i { position: absolute; left: 0; right: 0; background: var(--c); }
+.stack i.gap { border-top: 2px solid var(--bg); }
+.stack i:last-of-type { border-radius: 3px 3px 0 0; }
+.day .none { align-self: end; padding-bottom: 6px; font-size: 11px; line-height: 14px; color: var(--muted); text-align: center; }
+.ch-say { margin-top: 2px; font-size: 13px; color: var(--muted); }
+.chg { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 13.5px; }
+.chg th { padding: 4px 0; font-size: 12.5px; font-weight: 400; text-align: right; color: var(--muted); white-space: nowrap; }
+.chg th:first-child, .chg td:first-child { text-align: left; }
+.chg td { padding: 5px 0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chg td:first-child { width: 100%; }
+.chg td + td, .chg th + th { padding-left: 18px; }
+.chg .sw { display: inline-block; margin-right: 10px; }
+.chg .sum td { border-top: 1px solid var(--line); font-weight: 600; }
+.chg .most { font-weight: 600; }
+.back { font-size: 13px; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+
+/* 占用最多的 */
+.lg { display: flex; gap: 14px; font-size: 12.5px; }
+.lg em { display: inline-flex; align-items: center; gap: 6px; font-style: normal; }
+.rank { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 1px 10px; width: calc(100% + 16px); margin: 0 -8px; padding: 8px; border-radius: 8px; }
+.rank:hover { background: var(--row-hover); }
+.rank svg { margin-top: 2px; color: var(--muted); }
+.rank .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank .num { font-weight: 500; }
+.rank .d { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.rank .tr { grid-column: 2 / -1; display: flex; gap: 2px; height: 4px; margin-top: 4px; }
+.rank .tr i { min-width: 2px; border-radius: 2px; background: var(--c); }
+
+/* 还没有数字的地方 */
+.sk { border-radius: 5px; background: var(--fill-hover); animation: sp-pulse 1.6s ease-in-out infinite; }
+@keyframes sp-pulse { 50% { opacity: .5; } }
+.sk.w { display: inline-block; width: 52px; height: 14px; }
+.empty { padding: 14px 16px; border-radius: 10px; background: var(--fill); font-size: 13.5px; color: var(--text-2); }
+.zero { text-wrap: balance; max-width: 460px; margin: 96px auto; text-align: center; }
+.zero h2 { font-size: 20px; line-height: 28px; font-weight: 500; }
+.zero p { margin-top: 8px; color: var(--text-2); font-size: 14.5px; line-height: 23px; }
+.toast { position: fixed; z-index: 99; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 9px 16px; border-radius: 10px; background: #2b2b2b; color: #fff; font-size: 13.5px; }
+@media (prefers-reduced-motion: reduce) { .spin, .sk { animation: none; } }
+
+@container storage (max-width: 900px) {
+  .cols { grid-template-columns: minmax(0, 1fr); gap: 36px; max-width: 640px; margin-inline: auto; }
+}
+@container storage (max-width: 560px) {
+  .body { padding: 14px 16px 56px; }
+  .devs { width: 100%; }
+  .devs button { flex: 1 1 auto; flex-direction: column; gap: 0; align-items: flex-start; min-height: 48px; }
+  .when { width: 100%; justify-content: space-between; }
+  .btn { min-height: 40px; }
+  .over { margin-top: 18px; gap: 4px 12px; }
+  .over dd { font-size: 32px; line-height: 40px; }
+  .over .disk dd { font-size: 20px; line-height: 24px; }
+  .over dd small { display: block; margin: 0; font-size: 13px; line-height: 18px; }
+  .bar { height: 14px; border-radius: 7px; }
+  .items { margin-left: 0; }
+  .cat-h { padding-block: 12px; }
+  .each { min-height: 32px; }
+  .menu > button { min-height: 44px; }
+  .menu .th button { height: 36px; }
+}
+</style>
+</head>
+<body>
+<nav class="pt" aria-label="原型控制"></nav>
+<div class="stage"><div class="frame" data-view="desk" data-theme="light"><div class="sp"></div></div></div>
+<section class="notes">
+  <h2>数字从哪来</h2>
+  <ul>
+    <li>Atlas 是 2026-12-16 23:44 对 live 的只读实测，各类之和与磁盘上量到的 11.5 GB 完全相等。比 A64 写的 6.4 GB 多，是因为当晚发布前后多了几份备份。node 也是实测。</li>
+    <li><b>曲线里 12-16 以前的几天是示意</b>，按数据的创建时间大致反推，正式版从启用那天开始记。</li>
+  </ul>
+  <h2>已经定下的</h2>
+  <ol>
+    <li><b>布局</b>：上面是总占用和磁盘剩余，左边写空间用在哪里，右边写怎么涨、谁占得多。手机上从上到下排成一列。</li>
+    <li><b>入口</b>：右上角菜单里的「存储」，在「外观」上面。点开原型右上角的菜单就能看到。</li>
+    <li><b>从几点算新的一天</b>：按运行 Server 的那台机器的当地日期，零点换日期。</li>
+  </ol>
+  <h2>按规划画的，供你核对</h2>
+  <ul>
+    <li><b>Antigravity 是 8 MB，不是 654 MB</b>。654 MB 是整个 brain 目录，里面约 250 个会话几乎都是你在 Vibench 以外用的。和 Claude、Codex 一样，只算 Vibench 启动的会话，现在有 2 个。</li>
+    <li><b>数据库升级前自动留的副本算在「备份」</b>，其中设备会话库的有 945 MB。每种备份会不会自动清理都写出来了。</li>
+    <li>有一项没算出来时，当天不画进曲线，避免看起来像突然变小。</li>
+  </ul>
+</section>
+
+<script>
+(() => {
+const KB = 1024, MB = KB * KB, GB = MB * KB;
+/* 这一页 1000 MB 起就写 GB，100 GB 以下留一位小数 */
+const size = (b) => b < MB ? `${Math.round(b / KB)} KB` : b < 1000 * MB ? `${Math.round(b / MB)} MB` : `${b / GB < 100 ? (b / GB).toFixed(1) : Math.round(b / GB)} GB`;
+const sum = (list) => list.reduce((a, b) => a + b, 0);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const ic = (d, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const I = {
+  home: ic('<path d="M3.5 10.2 12 3.5l8.5 6.7"/><path d="M5.5 8.8V20h13V8.8"/><path d="M10 20v-5.5h4V20"/>', 18),
+  menu: ic('<path d="M4 6h16M4 12h16M4 18h16"/>'), down: ic('<path d="m6 9 6 6 6-6"/>', 12), chev: ic('<path d="m9 18 6-6-6-6"/>').replace('<svg', '<svg class="chev"'),
+  disk: ic('<path d="M22 12H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11zM6 16h.01M10 16h.01"/>', 15),
+  out: ic('<path d="m16 17 5-5-5-5M21 12H9M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>', 15),
+  redo: ic('<path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"/>', 14),
+  info: ic('<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>', 15),
+  crd: ic('<rect x="9" y="2.5" width="6" height="6" rx="1.2"/><rect x="2.5" y="15.5" width="6" height="6" rx="1.2"/><rect x="15.5" y="15.5" width="6" height="6" rx="1.2"/><path d="M12 8.5V12M5.5 15.5V13a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v2.5"/>'),
+  issue: ic('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 10h8M8 14h5"/>'),
+};
+
+/* 分类的顺序和颜色固定：横条、列表、曲线都用这一个顺序，不随数字变 */
+const CATS = [
+  ['backup', '备份', '升级、回滚等操作前留下的副本'],
+  ['worktree', 'Issue 的 worktree', 'Vibench 为 Issue 建的代码目录'],
+  ['session', '会话', 'Coordinator 和 Issue 的对话记录'],
+  ['program', '程序', '安装的 Vibench 版本'],
+  ['file', '文件', 'Artifact、附件和 Issue 的产物'],
+  ['other', '其他数据', '其余的记录，还有日志'],
+];
+const nameOf = Object.fromEntries(CATS.map(([k, n]) => [k, n]));
+
+const ATLAS = {
+  id: 'atlas', name: 'Atlas', disk: [44497317888, 494384795648], at: '今天 23:44', db: 465543168,
+  cats: {
+    backup: [
+      { n: '升级时留的数据库副本', d: '只留最近 5 份，升级时自动清理 · ~/.vibench/backups', b: 1873489920, each: [['12-16 22:57', 449896448], ['12-16 16:54', 386629632], ['12-16 14:01', 369401856], ['12-16 08:44', 342151168], ['12-15 21:55', 325410816]] },
+      { n: '手工和回滚时留的副本', d: '不会自动清理 · ~/.vibench/backups', b: 5081530368, each: [['pre-4ccae92d-20261216T145637Z', 1439305728], ['pre-941ba831-20261216T144201Z', 1431822336], ['pre-941ba831-20261216T1431Z', 1427521536], ['pre-p3b-20261114T144556Z', 426397696], ['before-rollback-20261210T174250.234Z', 178253824], ['before-rollback-20261210T171028.554Z', 178200576], ['主机身份和配置，3 份', 28672]] },
+      { n: '设备会话库升级前的副本', d: '不会自动清理 · ~/.vibench/dispatcher', b: 990797824, each: [['12-16 22:57', 982065152], ['12-11 的 5 份', 8732672]] },
+    ],
+    worktree: [
+      { n: '#115 用户为 issue 上传文件', d: 'vibench · 打开', b: 1205362688, go: 1 },
+      { n: '#47 系统性改善执行 issue 的返回速度', d: 'vibench · 打开', b: 1012027392, go: 1 },
+      { n: '#120 reporter 提供回复选项', d: 'vibench · 打开', b: 45531136, go: 1 },
+    ],
+    session: [
+      { n: '设备会话库', d: '原始事件 777 MB，会话结束 30 天后清理；整理后的时间线 170 MB', b: 1010130944 },
+      { n: 'Server 里的会话副本', d: '网页显示用，不会自动清理', b: 191115264 },
+      { n: '旧版 Issue 的会话', d: '改用设备会话库之前的会话，不会自动清理', b: 107659264 },
+    ],
+    program: [
+      { n: '安装的版本，3 个', d: '只留最近 3 个，升级时自动清理', b: 475328512, each: [['0.33.7-local.202612161457，正在用', 159330304], ['0.33.7-local.202612160853', 158007296], ['0.33.7-local.202612160601', 157990912]] },
+      { n: '命令行和后台程序', d: '~/.vibench/bin', b: 140115968 },
+    ],
+    file: [
+      { n: 'Artifact，200 个', b: 68263367 },
+      { n: 'Issue 的附件和产物，553 个', b: 65736704 },
+      { n: '放在设备上给 Agent 读的附件', b: 23863296 },
+      { n: '你发给 Coordinator 的附件，27 个', b: 8598073 },
+    ],
+    other: [
+      { n: 'Server 数据库的其余部分', d: '数据库文件共 444 MB：会话 285 MB 和文件 136 MB 已经算在上面两类里，这里是剩下的', b: 24170496 },
+      { n: '日志', b: 20652032 },
+      { n: '配置和运行时的小文件', b: 253952 },
+    ],
+  },
+  own: [
+    ['Claude Code', '221 个会话 · ~/.claude', 862712084],
+    ['Codex', '81 个会话，其中 5 个找不到记录，没有算进来 · ~/.codex', 198915203],
+    ['Antigravity', '2 个会话 · ~/.gemini/antigravity-cli', 8749056],
+  ],
+  past: { backup: [1570, 1580, 1600, 1600, 1620, 1905], worktree: [2158, 2158, 2158, 2158, 2158, 2158], session: [110, 140, 165, 165, 166, 667], program: [570, 572, 575, 580, 580, 585], file: [86, 87, 88, 88, 88, 150], other: [36, 37, 38, 38, 39, 41] },
+  top: [
+    ['c', 'Coordinator 机制优化', 'vibench', 431.8, 8.3], ['c', 'Coordinator 使用问题响应-the-glory-first', 'vibench', 313.6, 47.5],
+    ['c', '减少刷新与状态边界：收尾二期', 'recipe-box · 已结束', 62.9, 15.0], ['c', '开工入口界面优化', 'vibench', 69.1, 1.0],
+    ['c', '日志方案调研', 'notes-sync', 68.0, 0.2], ['c', '支持 Mermaid.js 图表', 'mdnotate · 已结束', 32.0, 0.3],
+    ['i', '#123 coordinator 手机版设计', 'vibench · 做完了', 19.4, 1.0], ['i', '#1 ios: 重新整理详情页最下方的按钮区域', 'condenser · 做完了', 2.1, 9.8],
+    ['c', 'recipe-box 使用体验问题处理-1', 'recipe-box · 已结束', 10.6, 0.1], ['i', '#105 compact 功能以及 compact 提醒', 'vibench · 做完了', 10.3, 0.2],
+  ],
+};
+const NODE = {
+  id: 'node', name: 'node', disk: [326302793728, 494384795648], at: '今天 23:44',
+  cats: {
+    backup: [{ n: '手工和回滚时留的副本', d: '不会自动清理 · ~/.vibench/backups', b: 491520 }, { n: '设备会话库升级前的副本', d: '不会自动清理 · ~/.vibench/dispatcher', b: 720896 }],
+    session: [{ n: '设备会话库', d: '这台设备上还没有会话，只有空的数据库', b: 217088 }],
+    program: [{ n: '命令行和后台程序', d: '~/.vibench/bin', b: 126226432 }],
+    other: [{ n: '日志', b: 266240 }, { n: '配置和运行时的小文件', b: 12288 }],
+  },
+  own: [], past: { backup: [.7, .7, .7, .7, .7, .7], session: [.2, .2, .2, .2, .2, .2], program: [120, 120, 120, 120, 120, 120], other: [.2, .2, .2, .2, .2, .25] }, top: [],
+};
+const DAYS = ['12-10', '12-11', '12-12', '12-13', '12-14', '12-15', '12-16'];
+
+const CASES = [['ok', '正常'], ['first', '第一次计算'], ['redo', '正在重新计算'], ['fail', '重新计算失败'], ['offline', '设备离线'], ['never', '离线，从没算过'], ['part', '有一项没算出来']];
+const SPANS = [['7', '满 7 天'], ['3', '第 3 天'], ['1', '第 1 天'], ['gap', '中间缺一天']];
+const s = { view: innerWidth < 600 ? 'phone' : 'desk', theme: 'light', kase: 'ok', span: '7', dev: 'atlas', open: new Set(), each: new Set(), day: null, menu: false, info: false, fresh: false };
+
+const caseOf = (id) => { const c = s.kase; return (['offline', 'never'].includes(c) ? 'node' : 'atlas') === id ? c : 'ok'; };
+function read(dev) {
+  const kase = caseOf(dev.id), lost = kase === 'part' ? ['worktree'] : [];
+  const now = Object.fromEntries(CATS.filter(([k]) => dev.cats[k]).map(([k]) => [k, lost.includes(k) ? null : sum(dev.cats[k].map((i) => i.b))]));
+  const from = { 7: 0, 3: 4, 1: 6, gap: 0 }[s.span];
+  const days = DAYS.map((d, i) => {
+    if (i < from) return { d, none: 'before' };
+    if (s.span === 'gap' && i === 3) return { d, none: 'gap' };
+    if (kase === 'offline' && i === 6) return { d, none: 'gap' };
+    if (lost.length && i === 6) return { d, none: 'part' };
+    return { d, v: i === (kase === 'offline' ? 5 : 6) ? now : Object.fromEntries(Object.keys(now).map((k) => [k, dev.past[k][i] * MB])) };
+  });
+  return { kase, lost, now, days, total: sum(Object.values(now).map((v) => v ?? 0)) };
+}
+const totalOf = (v) => sum(Object.values(v).map((x) => x ?? 0));
+const when = (dev, kase) => s.fresh && kase === 'ok' ? '刚刚' : kase === 'offline' ? '昨天 22:10' : kase === 'redo' || kase === 'fail' ? '今天 21:10' : dev.at;
+
+function header() {
+  return `<header class="head"><button class="home" data-go="首页" aria-label="回到首页" title="回到首页">${I.home}</button><span class="sep">›</span><h1>存储</h1>
+    <button class="menu-b" data-menu aria-label="导航与账号" aria-expanded="${s.menu}">${I.menu}${I.down}</button>
+    ${s.menu ? `<div class="menu"><div class="mi"><span class="av">R</span><span>alice<small>本机</small></span></div><hr>
+      <button class="here" data-menu>${I.disk}存储</button><hr>
+      <div class="lab">外观</div><div class="th"><button>自动</button><button data-theme-to="light" aria-pressed="${s.theme === 'light'}">浅色</button><button data-theme-to="dark" aria-pressed="${s.theme === 'dark'}">深色</button></div><hr>
+      <button data-go="旧版首页">${I.home.replace(/18/g, '15')}Signal Box<small>旧版</small></button><hr><button>${I.out}退出登录</button></div>` : ''}</header>`;
+}
+function top(r) {
+  const tabs = [ATLAS, NODE].map((d) => {
+    const k = caseOf(d.id), t = k === 'first' ? '正在计算' : k === 'never' ? '离线' : `${k === 'part' ? '至少 ' : ''}${size(read(d).total)}${k === 'offline' ? ' · 离线' : ''}`;
+    return `<button data-dev="${d.id}" aria-pressed="${s.dev === d.id}">${d.name}<small>${t}</small></button>`;
+  }).join('');
+  const dev = s.dev === 'atlas' ? ATLAS : NODE, k = r.kase;
+  const right = k === 'never' ? '' : k === 'first' ? `<span>第一次计算</span><button class="btn" disabled><span class="spin">${I.redo}</span>正在计算</button>`
+    : k === 'redo' ? `<span>下面是${when(dev, k)} 的结果</span><button class="btn" disabled><span class="spin">${I.redo}</span>正在重新计算</button>`
+    : k === 'offline' ? '' : `<span>${when(dev, k)}${s.fresh && k === 'ok' ? '' : ' '}算的</span><button class="btn" data-redo>${I.redo}重新计算</button>`;
+  const say = { offline: 'node 离线，下面是昨天 22:10 的结果。连上以后才能重新计算。', fail: '刚才没有重新算成：Atlas 在 2 分钟内没有回答。下面还是今天 21:10 的结果。' }[k];
+  return `<div class="top"><div class="devs" role="group" aria-label="设备">${tabs}</div>${right && `<div class="when">${right}</div>`}</div>${say ? `<div class="say" role="status"><i></i><span>${say}</span></div>` : ''}`;
+}
+function over(dev, r) {
+  const first = r.kase === 'first', part = r.lost.length > 0;
+  const tip = `<span class="tip"><button class="info" data-info aria-label="怎么算的" aria-expanded="${s.info}">${I.info}</button>${s.info ? `<ul class="pop">
+    <li>算的是 Vibench 自己的目录 <code>~/.vibench</code>。你的代码仓库不算，链接到别的磁盘上的内容也不算。</li>
+    ${dev.db ? `<li>同一份数据只算一次，下面各类加起来就是合计。Server 的数据库是一个 ${size(dev.db)} 的文件，里面的会话和文件分别算进「会话」和「文件」，其余算进「其他数据」。</li>` : ''}
+    <li>1 GB 按 1024 MB 算。访达按 1000 算，同样的内容会显示得大一点${first || part ? '' : `：${(r.total / 1e9 >= 1 ? (r.total / 1e9).toFixed(1) + ' GB' : Math.round(r.total / 1e6) + ' MB')}`}。</li></ul>` : ''}</span>`;
+  return `<dl class="over"><div><dt>Vibench 占用${tip}</dt><dd>${first ? '<span class="mut" style="font-size:24px;font-weight:500">正在计算</span>' : `${part ? '至少 ' : ''}${size(r.total)}`}</dd></div>
+    <div class="disk"><dt>磁盘剩余</dt><dd>${size(dev.disk[0])}<small>共 ${size(dev.disk[1])}</small></dd></div></dl>
+    ${first ? '<div class="bar sk"></div><p class="miss mut">第一次要把所有文件看一遍，一般几秒，worktree 多时会久一些。可以先离开，算完会留在这里。</p>'
+      : `<div class="bar" role="img" aria-label="${CATS.filter(([k]) => r.now[k]).map(([k, n]) => `${n} ${size(r.now[k])}`).join('，')}">${CATS.filter(([k]) => r.now[k]).map(([k, n]) => `<i style="--c:var(--c-${k});flex:${r.now[k]} 0 0" title="${n} ${size(r.now[k])}"></i>`).join('')}</div>`}
+    ${part ? `<p class="miss"><span class="warn">合计不完整：</span>Issue 的 worktree 没有算出来，没有加进来。</p>` : ''}`;
+}
+function categories(dev, r) {
+  const first = r.kase === 'first';
+  const rows = CATS.filter(([k]) => dev.cats[k]).map(([k, n, d]) => {
+    const open = s.open.has(k) && !first, lost = r.lost.includes(k);
+    const items = lost ? `<li><div class="it"><span>读取 <code>~/.vibench/worktrees</code> 超过 60 秒，停下了</span><span class="d">上次算出来是昨天：${size(dev.past[k][5] * MB)}。点「重新计算」再试。</span></div></li>`
+      : dev.cats[k].map((i, x) => {
+        const id = `${dev.id}${k}${x}`, all = s.each.has(id);
+        return `<li><div class="it"><span>${i.go ? `<a data-go="Issue「${esc(i.n)}」">${esc(i.n)}</a>` : esc(i.n)}</span><span class="num">${size(i.b)}</span>${i.d ? `<span class="d">${esc(i.d)}</span>` : ''}</div>
+        ${i.each ? `<button class="each" data-each="${id}" aria-expanded="${all}">${all ? '收起' : '看每一份'}</button>${all ? `<ul class="eachs">${i.each.map(([a, b]) => `<li><code>${esc(a)}</code><span class="num">${size(b)}</span></li>`).join('')}</ul>` : ''}` : ''}</li>`;
+      }).join('');
+    return `<li class="cat" style="--c:var(--c-${k})"><button class="cat-h" ${first ? 'disabled' : `data-cat="${k}"`} aria-expanded="${open}"><i class="sw"></i><b>${n}</b>
+      ${first ? '<span class="sk w"></span><span></span>' : `<span class="num">${lost ? '<span class="warn">没有算出来</span>' : size(r.now[k])}</span>${I.chev}`}<span class="d">${d}</span></button>${open ? `<ul class="items">${items}</ul>` : ''}</li>`;
+  }).join('');
+  return `<section class="sec"><div class="sh"><h2>空间用在哪里</h2></div><ul>${rows}</ul></section>`;
+}
+function own(dev, r) {
+  const first = r.kase === 'first', total = size(sum(dev.own.map((o) => o[2])));
+  if (!dev.own.length) return `<section class="sec own"><div class="t"><h2>Agent 自己的会话记录</h2></div><p class="ex" style="padding-bottom:6px">这台设备上还没有 Vibench 启动的会话。</p></section>`;
+  return `<section class="sec own"><div class="t"><h2>Agent 自己的会话记录</h2><span class="num">${first ? '<span class="sk w"></span>' : `另外 ${total}`}</span></div>
+    <p class="ex"><b style="font-weight:600">不算在 Vibench 的占用里。</b>这些文件由各个 Agent 自己写、自己清理。这里只算 Vibench 启动的会话，你在别处用 Agent 的记录不算。</p>
+    <ul>${dev.own.map(([n, d, b]) => `<li><div class="it"><span>${n}</span><span class="num">${first ? '<span class="sk w"></span>' : size(b)}</span>${first ? '' : `<span class="d">${d}</span>`}</div></li>`).join('')}</ul></section>`;
+}
+const diff = (a, b) => a == null || b == null ? '没法比' : Math.abs(a - b) < MB ? '没变' : `${a > b ? '多' : '少'} ${size(Math.abs(a - b))}`;
+/* 每段的高度就是它的数，间隙画在段里面，不把柱子撑高。太矮的段不留间隙。 */
+function stack(v, ceil) {
+  let low = 0;
+  return CATS.filter(([k]) => v[k]).map(([k], i, list) => {
+    const h = v[k] / ceil * 100, at = low;
+    low += h;
+    return `<i class="${h > 3 && i < list.length - 1 ? 'gap' : ''}" style="--c:var(--c-${k});bottom:${at}%;height:${h}%"></i>`;
+  }).join('');
+}
+function growth(dev, r) {
+  if (r.kase === 'first') return `<section class="sec"><div class="sh"><h2>最近 7 天</h2></div><p class="empty">算完以后从今天开始记，每天一次。</p></section>`;
+  const have = r.days.filter((d) => d.v), last = have.at(-1), started = have[0];
+  const max = Math.max(...have.map((d) => totalOf(d.v))), unit = max >= GB ? GB : MB;
+  const step = [1, 2, 4, 5, 10, 20, 25, 50, 100, 200, 250, 500].find((x) => x * 3 * unit >= max * 1.02) * unit, ceil = step * 3;
+  const pick = r.days.find((d) => d.d === s.day && d.none !== 'before'), shown = pick ?? last;
+  const cols = r.days.map((d) => {
+    const on = shown === d, label = d.d === '12-16' ? '今天' : d.d;
+    if (d.none) return `<button class="day" ${d.none === 'before' ? 'disabled' : `data-day="${d.d}"`} aria-pressed="${on}" aria-label="${label}，${d.none === 'part' ? '结果不完整' : '没有记录'}"><span></span><span class="none">${{ gap: '没有<br>记录', part: '结果<br>不完整' }[d.none] ?? ''}</span><span class="dt">${label}</span></button>`;
+    return `<button class="day ${d === last ? 'last' : ''}" data-day="${d.d}" aria-pressed="${on}" aria-label="${label}，${size(totalOf(d.v))}"><span class="tt num">${on ? size(totalOf(d.v)) : ''}</span><span class="stack">${stack(d.v, ceil)}</span><span class="dt">${label}</span></button>`;
+  }).join('');
+  const seen = have.length === 1 ? '今天开始记，每天一次。从明天起，下面会写每一类多了多少。' : have.length < 7 && s.span === '3' ? '12-14 开始记，每天一次，满 7 天后这里会画满。' : '';
+  const k = Object.keys(r.now), base = pick ? have.filter((d) => d.d < pick.d).at(-1) : have.length > 1 ? started : null;
+  let table;
+  if (shown.none) table = `<p class="empty" style="margin-top:12px">${shown.none === 'part' ? '今天的结果不完整，没有画进来。重新算出完整的结果以后会补上。' : `${shown.d === '12-16' ? '今天' : shown.d} 没有记录，这台设备那天没有连上。`}</p>`;
+  else {
+    const gains = k.map((x) => base && shown.v[x] != null && base.v[x] != null ? shown.v[x] - base.v[x] : 0), most = Math.max(...gains);
+    const row = (x, i) => `<tr><td><i class="sw" style="--c:var(--c-${x})"></i>${nameOf[x]}</td><td>${shown.v[x] == null ? '<span class="warn">没有算出来</span>' : size(shown.v[x])}</td>${base ? `<td class="${most > MB && gains[i] === most ? 'most' : gains[i] >= MB ? '' : 'mut'}">${diff(shown.v[x], base.v[x])}</td>` : ''}</tr>`;
+    const full = k.every((x) => shown.v[x] != null);
+    const dayName = (d) => d.d === '12-16' ? '今天' : d.d;
+    table = `<table class="chg"><thead><tr><th>${pick ? `<button class="back" data-day="">看整段的变化</button>` : ''}</th><th>${dayName(shown)}</th>${base ? `<th>比 ${dayName(base)}</th>` : ''}</tr></thead><tbody>${CATS.filter(([x]) => k.includes(x)).map(([x]) => row(x, k.indexOf(x))).join('')}
+      <tr class="sum"><td>合计</td><td>${full ? '' : '至少 '}${size(totalOf(shown.v))}</td>${base ? `<td>${full ? diff(totalOf(shown.v), totalOf(base.v)) : '没法比'}</td>` : ''}</tr></tbody></table>`;
+  }
+  return `<section class="sec"><div class="sh"><h2>最近 7 天</h2><span>${have.length > 1 ? '点某一天看那天的' : ''}</span></div>
+    <div class="chart"><div class="plot"><div class="grid">${[0, 1, 2, 3].map((i) => `<i style="bottom:${i / 3 * 100}%"></i>`).join('')}</div>${cols}</div><div class="axis">${[0, 1, 2, 3].map((i) => `<span style="bottom:${i / 3 * 100}%">${i ? `${i * step / unit} ${unit === GB ? 'GB' : 'MB'}` : '0'}</span>`).join('')}</div></div>
+    ${seen ? `<p class="ch-say">${seen}</p>` : ''}${table}</section>`;
+}
+function ranks(dev, r) {
+  const title = '占用最多的 Coordinator 和 Issue';
+  if (r.kase === 'first') return `<section class="sec"><div class="sh"><h2>${title}</h2></div>${[1, 2, 3].map(() => '<div class="sk" style="height:40px;margin-top:10px"></div>').join('')}</section>`;
+  if (!dev.top.length) return `<section class="sec"><div class="sh"><h2>${title}</h2></div><p class="empty">还没有 Coordinator 或 Issue 在这台设备上留下会话和文件。</p></section>`;
+  const max = dev.top[0][3] + dev.top[0][4];
+  return `<section class="sec"><div class="sh"><h2>${title}</h2><span class="lg"><em><i class="sw" style="--c:var(--c-session)"></i>会话</em><em><i class="sw" style="--c:var(--c-file)"></i>文件</em></span></div>
+    <ul>${dev.top.map(([t, n, p, a, b]) => `<li><button class="rank" data-go="${t === 'c' ? 'Coordinator' : 'Issue'}「${esc(n)}」" title="${esc(n)}">${t === 'c' ? I.crd : I.issue}<span class="n">${esc(n)}</span><span class="num">${size((a + b) * MB)}</span>
+      <span class="d">会话 ${size(a * MB)}，文件 ${size(b * MB)} · ${p}</span><span class="tr"><i style="--c:var(--c-session);width:${a / max * 100}%"></i><i style="--c:var(--c-file);width:${b / max * 100}%"></i></span></button></li>`).join('')}</ul></section>`;
+}
+function page() {
+  const dev = s.dev === 'atlas' ? ATLAS : NODE, r = read(dev);
+  const body = r.kase === 'never' ? `<div class="zero"><h2>还没有 node 的数据</h2><p>它现在离线。连上以后会自动算一次，结果会显示在这里。</p></div>`
+    : `${over(dev, r)}<div class="cols"><div>${categories(dev, r)}${own(dev, r)}</div><div>${growth(dev, r)}${ranks(dev, r)}</div></div>`;
+  return `${header()}<main class="body">${top(r)}${body}</main>`;
+}
+function controls() {
+  const set = (label, key, list) => `<fieldset><legend>${label}</legend>${list.map(([v, t]) => `<button data-set="${key}:${v}" aria-pressed="${s[key] === v}">${t}</button>`).join('')}</fieldset>`;
+  return `<b>原型</b>${set('宽度', 'view', [['desk', '桌面'], ['phone', '手机']])}${set('外观', 'theme', [['light', '浅色'], ['dark', '深色']])}${set('情况', 'kase', CASES)}${set('记了几天', 'span', SPANS)}`;
+}
+function render() {
+  const frame = document.querySelector('.frame');
+  frame.dataset.view = s.view; frame.dataset.theme = s.theme;
+  document.querySelector('.pt').innerHTML = controls();
+  document.querySelector('.sp').innerHTML = page();
+}
+let timer;
+function toast(text) {
+  document.querySelector('.toast')?.remove();
+  const el = Object.assign(document.createElement('div'), { className: 'toast', textContent: text });
+  document.body.append(el); clearTimeout(timer); timer = setTimeout(() => el.remove(), 1800);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button, a'), d = b?.dataset ?? {};
+  const wasMenu = s.menu, wasInfo = s.info;
+  if (!e.target.closest('.menu')) s.menu = false;
+  if (!e.target.closest('.pop')) s.info = false;
+  if (d.set) { const [k, v] = d.set.split(':'); s[k] = v; s.day = null; s.fresh = false; if (k === 'kase') { s.dev = ['offline', 'never'].includes(v) ? 'node' : 'atlas'; s.open = new Set(v === 'part' ? ['worktree'] : []); } }
+  else if ('menu' in d) s.menu = !wasMenu;
+  else if ('info' in d) s.info = !wasInfo;
+  else if (d.themeTo) s.theme = d.themeTo;
+  else if (d.dev) { s.dev = d.dev; s.day = null; }
+  else if (d.cat) s.open.has(d.cat) ? s.open.delete(d.cat) : s.open.add(d.cat);
+  else if (d.each) s.each.has(d.each) ? s.each.delete(d.each) : s.each.add(d.each);
+  else if ('day' in d) s.day = d.day === s.day ? null : d.day || null;
+  else if ('redo' in d) { s.kase = 'redo'; setTimeout(() => { if (s.kase === 'redo') { s.kase = 'ok'; s.fresh = true; render(); } }, 1600); }
+  else if (d.go) toast(`正式版会打开${d.go}`);
+  else if (wasMenu === s.menu && wasInfo === s.info) return;
+  render();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (s.menu || s.info)) { s.menu = s.info = false; render(); } });
+/* 供截图用：#kase=part&theme=dark&open=backup,session&menu=1 */
+for (const [k, v] of new URLSearchParams(location.hash.slice(1))) {
+  if (k === 'open') s.open = new Set(v.split(',')); else if (k === 'each') s.each = new Set(v.split(',')); else if (k === 'menu' || k === 'info') s[k] = true; else s[k] = v;
+}
+if (['offline', 'never'].includes(s.kase)) s.dev = 'node';
+render();
+})();
+</script>
+</body>
+</html>

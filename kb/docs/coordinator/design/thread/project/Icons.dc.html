@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>idle 和 archived 的图标</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="thread.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif; color: #1d1d1d">
+<div class="page vb {{dk}}">
+<div class="cmp">
+
+<section>
+<h2>原来的问题</h2>
+<p class="intro">idle 和 archived 都是同一个空心圆，左栏里还没开始的 Task（<code>todo</code>）也是它，像一个没打勾的选框。idle 已经换成虚线圆（D180），剩下 archived。它也得是圆：一排圆形图标，人才会自然地认出这是 state。</p>
+<div class="set">
+<span class="lb">Worker</span>
+<span><span class="si si-working"></span>工作中</span>
+<span><span class="si si-waiting_user"></span>等你回答</span>
+<span><span class="si si-waiting_system"></span>等系统</span>
+<span><span class="si si-error"></span>出错</span>
+<span><span class="si si-idle"></span>空闲</span>
+<span><span class="si si-ring"></span>已归档（原来）</span>
+</div>
+<div class="set">
+<span class="lb">Task</span>
+<span><span class="si si-todo"></span>todo</span>
+<span><span class="si si-doing"></span>doing</span>
+<span><span class="si si-submitted"></span>submitted</span>
+<span><span class="si si-done"></span>done</span>
+<span><span class="si si-dropped"></span>dropped</span>
+</div>
+</section>
+
+<section>
+<h2>archived 的三种：定了 A（D181）</h2>
+<p class="intro">每种放进三个地方看：和 Worker 的其它 state 排在一起、Workers 栏最下面「已归档」那一组、Router 回复里的名字。</p>
+
+<div class="cand">
+<div class="big"><span class="si si-arch-fill"></span></div>
+<div>
+<h3>A 实心灰圆<span class="rec">建议</span></h3>
+<p>环的各种样子都是「还在」：转着、等人、等系统、出错、空着。整个填满就是「合上了」，不会再动。和哪一个都不撞，Task 那一排里也没有实心的。</p>
+<div class="ctx">
+<div class="set"><span><span class="si si-working"></span>工作中</span><span><span class="si si-waiting_user"></span>等你回答</span><span><span class="si si-waiting_system"></span>等系统</span><span><span class="si si-error"></span>出错</span><span><span class="si si-idle"></span>空闲</span><span><span class="si si-arch-fill"></span>已归档</span></div>
+<div class="wl arch"><span class="si si-arch-fill"></span><span class="nm">search-index<span class="rl">execute</span></span><span class="du">15:03</span><span class="s2">实现 T2：Server 建索引和迁移 0042</span></div>
+<div class="wl arch"><span class="si si-arch-fill"></span><span class="nm">search-approach<span class="rl">plan</span></span><span class="du">13:17</span><span class="s2">做 T1：出全文搜索的方案</span></div>
+<div class="say"><button class="wref"><span class="si si-arch-fill"></span>search-index</button> 交了 <button class="ref">T2</button> 之后一直空着，没有要它做的了，我归档了它。<button class="wref"><span class="si si-working"></span>search-web</button> 接着做 <button class="ref">T6</button>。</div>
+</div>
+</div>
+</div>
+
+<div class="cand">
+<div class="big"><span class="si si-arch-check"></span></div>
+<div>
+<h3>B 圆里一个勾</h3>
+<p>「做完了，收起来了」。和 Task 的 done、Coordinator 的 ended 是同一个图，意思也接近：都是结束了、不用再管。缺点是左栏和 Workers 栏各有一个一样的勾，归档的 Worker 不一定做完了（也可能是放弃了）。</p>
+<div class="ctx">
+<div class="set"><span><span class="si si-working"></span>工作中</span><span><span class="si si-waiting_user"></span>等你回答</span><span><span class="si si-waiting_system"></span>等系统</span><span><span class="si si-error"></span>出错</span><span><span class="si si-idle"></span>空闲</span><span><span class="si si-arch-check"></span>已归档</span></div>
+<div class="wl arch"><span class="si si-arch-check"></span><span class="nm">search-index<span class="rl">execute</span></span><span class="du">15:03</span><span class="s2">实现 T2：Server 建索引和迁移 0042</span></div>
+<div class="wl arch"><span class="si si-arch-check"></span><span class="nm">search-approach<span class="rl">plan</span></span><span class="du">13:17</span><span class="s2">做 T1：出全文搜索的方案</span></div>
+<div class="say"><button class="wref"><span class="si si-arch-check"></span>search-index</button> 交了 <button class="ref">T2</button> 之后一直空着，没有要它做的了，我归档了它。<button class="wref"><span class="si si-working"></span>search-web</button> 接着做 <button class="ref">T6</button>。</div>
+</div>
+</div>
+</div>
+
+<div class="cand">
+<div class="big"><span class="si si-arch-flat"></span></div>
+<div>
+<h3>C 圆里一条平线</h3>
+<p>「从名单里拿掉了」。和等系统（圆里两竖）是同一种写法。缺点是像减号、禁止，容易读成被拦住了，和出错的距离太近。</p>
+<div class="ctx">
+<div class="set"><span><span class="si si-working"></span>工作中</span><span><span class="si si-waiting_user"></span>等你回答</span><span><span class="si si-waiting_system"></span>等系统</span><span><span class="si si-error"></span>出错</span><span><span class="si si-idle"></span>空闲</span><span><span class="si si-arch-flat"></span>已归档</span></div>
+<div class="wl arch"><span class="si si-arch-flat"></span><span class="nm">search-index<span class="rl">execute</span></span><span class="du">15:03</span><span class="s2">实现 T2：Server 建索引和迁移 0042</span></div>
+<div class="wl arch"><span class="si si-arch-flat"></span><span class="nm">search-approach<span class="rl">plan</span></span><span class="du">13:17</span><span class="s2">做 T1：出全文搜索的方案</span></div>
+<div class="say"><button class="wref"><span class="si si-arch-flat"></span>search-index</button> 交了 <button class="ref">T2</button> 之后一直空着，没有要它做的了，我归档了它。<button class="wref"><span class="si si-working"></span>search-web</button> 接着做 <button class="ref">T6</button>。</div>
+</div>
+</div>
+</div>
+</section>
+
+<section>
+<h2>空闲：虚线圆（定了）</h2>
+<div class="cand">
+<div class="big"><span class="si si-idle"></span></div>
+<div>
+<p>环断成八段，不转。和工作中那个（断开一截、在转）是同一家：转着的是在做，不转的虚线是空着、随时能接活。</p>
+<div class="ctx">
+<div class="wl"><span class="si si-idle"></span><span class="nm">search-split<span class="rl">advisor</span></span><span class="du">1 小时 48 分</span><span class="s2">把 Issue 全文搜索拆成 Task，写清每块的边界</span></div>
+<div class="rail"><span class="si si-waiting_user"></span><span class="si si-error"></span><span class="si si-working"></span><span class="si si-working"></span><span class="si si-waiting_system"></span><span class="si si-idle"></span><span class="si si-idle"></span></div>
+</div>
+</div>
+</div>
+</section>
+
+<section>
+<p class="intro">archived 选定后，和 idle 一起改进 brainstorm-7 画布的 <code>coord.css</code>；首页里没有在工作的 Coordinator 也用 idle 的图标，一起换。</p>
+</section>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":880,"height":1700}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props || {};
+    return { dk: (p.dark === true || p.dark === 'true') ? 'dark' : '' };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, expect, it, vi } from '@vibench/test-kit';
+import type { Logger } from '../src/logger.ts';
+import { Connector } from '../src/relay/connector.ts';
+import { HostRelay } from '../src/relay/host.ts';
+import type { DispatchTunnel } from '../src/relay/ingress.ts';
+import type { StreamRegistry } from '../src/relay/streams.ts';
+import { startTestServer } from './support/harness.ts';
+import { joinedHost } from './support/host.ts';
+
+// A relay that refuses the upgrade: the status goes to the log (server-on-bun M9). Bun's WebSocket shows only the
+// close code 1002, so it is read from `unexpected-response`. What the user sees stays `relay_unreachable`.
+
+const cleanups: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+async function refusingRelay() {
+  let attempts = 0;
+  const server = createServer();
+  server.on('upgrade', (_, socket) => {
+    attempts++;
+    socket.on('error', () => {});
+    socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  cleanups.push(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  return { url: `ws://127.0.0.1:${(server.address() as AddressInfo).port}/ws`, attempts: () => attempts };
+}
+
+function recordingLogger() {
+  return { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+}
+
+it('被拒的升级记下状态码，状态仍是连不上中转，照常重试', async () => {
+  const relay = await refusingRelay();
+  const logger = recordingLogger();
+  const connector = new Connector(
+    {
+      schema: 1,
+      relayUrl: relay.url,
+      hostId: 'rh_' + 'h'.repeat(43),
+      credential: 'rc_' + 'c'.repeat(43),
+      membership: 'joined',
+      enabled: true,
+      generation: 1,
+    },
+    { apiVersion: 1, tunnelVersion: 1, dispatcherProtocolVersion: 1, build: 'test' },
+    () => {},
+    { retryBaseMs: 1, logger },
+  );
+  cleanups.push(() => connector.stop());
+
+  connector.start();
+
+  await vi.waitFor(() => expect(relay.attempts()).toBeGreaterThanOrEqual(2), { timeout: 4000, interval: 5 });
+  expect(logger.warn).toHaveBeenCalledWith('relay refused the connection', { status: 403 });
+  expect(connector.status().lastError).toBe('relay_unreachable');
+});
+
+it('Server 把自己的日志交给中转连接', async () => {
+  const relay = await refusingRelay();
+  const logger = recordingLogger();
+
+  await startTestServer({ relayStateDir: joinedHost({ relayUrl: relay.url }) }, undefined, { logger });
+
+  await vi.waitFor(() => expect(logger.warn).toHaveBeenCalledWith('relay refused the connection', { status: 403 }), {
+    timeout: 4000,
+    interval: 5,
+  });
+});
+
+it('隧道没带日志时，不盖掉中转自己拿到的日志', async () => {
+  const relay = await refusingRelay();
+  const logger = recordingLogger();
+  const host = new HostRelay(
+    joinedHost({ relayUrl: relay.url }),
+    { apiVersion: 1, tunnelVersion: 1, dispatcherProtocolVersion: 1, build: 'test' },
+    { retryBaseMs: 1, logger },
+  );
+  // The type asks for a logger; this is the case where one is missing all the same.
+  host.setTunnelDispatch({} as DispatchTunnel, {} as StreamRegistry, undefined as unknown as Logger);
+  cleanups.push(() => host.close());
+
+  await host.start();
+
+  await vi.waitFor(() => expect(logger.warn).toHaveBeenCalledWith('relay refused the connection', { status: 403 }), {
+    interval: 5,
+  });
+});

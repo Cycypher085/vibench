@@ -1,0 +1,219 @@
+{
+ "agent": "agy",
+ "source": "agy 1.5.32, lab recording e4-mcp-1000.jsonl (2026-12-16), through the driver's filter and turns",
+ "note": "One turn that calls an MCP tool.",
+ "steps": [
+  {
+   "event": {
+    "name": "session.started",
+    "ts": "2026-12-16T03:00:03.909Z",
+    "payload": {
+     "agentSessionId": "413ad71a-4d75-4fd3-9d06-884d19cd1474",
+     "cwd": "/tmp/vibench-fixture/repo",
+     "model": "gemini-4-hydrogen"
+    }
+   }
+  },
+  {
+   "send": "a",
+   "text": "Call the slow_echo tool with text \"hey\" once and tell me its result or the exact error.",
+   "inputId": "10000000-0000-4000-8000-000000000001"
+  },
+  {
+   "receipt": "a"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:03.909Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnStarted",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:08.780Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "413ad71a-4d75-4fd3-9d06-884d19cd1474",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10595,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 10399,
+           "outputTokens": 196,
+           "cachedReadTokens": 0,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 156,
+           "totalTokens": 10595
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:08.780Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "413ad71a-4d75-4fd3-9d06-884d19cd1474",
+       "update": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call_3894150931426297245",
+        "name": "call_mcp_tool",
+        "status": "in_progress",
+        "kind": "execute",
+        "title": "MCP Tool slow_echo",
+        "rawInput": {
+         "Arguments": {
+          "text": "hey"
+         },
+         "ServerName": "vibench",
+         "ToolName": "slow_echo"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:09.787Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "413ad71a-4d75-4fd3-9d06-884d19cd1474",
+       "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call_3894150931426297245",
+        "name": "call_mcp_tool",
+        "status": "completed",
+        "kind": "execute",
+        "title": "MCP Tool slow_echo",
+        "rawInput": {
+         "Arguments": {
+          "text": "hey"
+         },
+         "ServerName": "vibench",
+         "ToolName": "slow_echo"
+        },
+        "rawOutput": "echo:hey",
+        "content": [
+         {
+          "type": "content",
+          "content": {
+           "type": "text",
+           "text": "echo:hey"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:13.433Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "413ad71a-4d75-4fd3-9d06-884d19cd1474",
+       "update": {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+         "type": "text",
+         "text": "The `slow_echo` tool returned:\n\n```\necho:hey\n```"
+        },
+        "messageId": "step-3"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:13.433Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "413ad71a-4d75-4fd3-9d06-884d19cd1474",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10657,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 12833,
+           "outputTokens": 233,
+           "cachedReadTokens": 8186,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 175,
+           "totalTokens": 21252
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:13.435Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnEnded",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000001",
+       "inputIds": [
+        "10000000-0000-4000-8000-000000000001"
+       ],
+       "stopReason": "end_turn",
+       "interrupted": false,
+       "usage": {
+        "inputTokens": 12833,
+        "outputTokens": 233,
+        "cachedReadTokens": 8186,
+        "cachedWriteTokens": 0,
+        "thoughtTokens": 175,
+        "totalTokens": 21252
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

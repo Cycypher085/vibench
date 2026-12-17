@@ -1,0 +1,57 @@
+This is a new session of the Router. Your earlier session's context is not here; this brief rebuilds it from the Coordinator's data: the Status, then the Thread before what you are sent now. What is already decided, created or opened stands; do not do it again.
+
+## Status of this Coordinator
+Title: Shop
+Goal: An online shop.
+Summary: Nothing yet.
+Next: Payments.
+
+## Recent Decisions
+D1 Stripe
+
+## tasks
+None.
+
+## workers
+None.
+
+## flags
+None.
+
+## questions
+None.
+
+## artifacts
+None.
+
+## Role defaults
+- router: claude/claude-opus-5-5/high
+- default: claude
+- advisor: claude
+- design: claude
+- plan: claude
+- execute: claude
+- review: claude
+- verify: claude
+
+## The Thread before this, oldest first
+ROUTER is you. Unnamed tool calls are yours. In tools write entry 12 as E:12. Indented lines belong to the entry above. Use read for text ending in " …" or marked "chars omitted". Calls to set_task_status, read, read_status, list and initial_instructions are omitted:
+None.
+
+Batch sent at 2026-12-01T10:01:00.000Z. 2 entries of the Thread, each between <entry-ihz4el> tags.
+
+<entry-ihz4el id="E:1" kind="system.event" from="system" at="2026-12-01T10:00:00.000Z" expects="info">
+{"text":"A long note
+[… 152 chars omitted …]
+nd more and more and more and more and more until the end."}
+</entry-ihz4el>
+
+<entry-ihz4el id="E:2" kind="user.message" from="user" at="2026-12-01T10:01:00.000Z" expects="reply">
+  Let us build the shop: {{title}} and $& stay as written.
+
+Payments first.  
+</entry-ihz4el>
+
+This batch was sent before and not finished. These calls were already made for it and took effect; do not make them again:
+- write_status {"goal":"An online shop.","summary":"Nothing yet.","next":"Payments.","title":"Shop"}
+- record_decision {"chose":"Stripe","why":"They use it."} → D1

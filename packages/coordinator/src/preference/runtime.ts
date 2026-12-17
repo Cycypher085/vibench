@@ -1,0 +1,201 @@
+import { BUILTIN_PREFERENCE_YAML, WORKER_ROLES, workerRoleDefinition } from '@vibench/prompts';
+import { coordinatorRow, type Ctx } from '../context.ts';
+import type { AgentCatalog, Tx } from '../host.ts';
+import type { CoordinatorRow } from '../schema.ts';
+import type { AgentChoice, RoleDefaults, RouterMode } from '../types.ts';
+import { appendEntry } from '../control/thread.ts';
+import { updateCoordinator } from '../store.ts';
+import { loadPreferences } from './load.ts';
+import { effectivePreference, patchPreference } from './effective.ts';
+import { firstChoice, resolveModel } from './resolve.ts';
+import type { Patch, Preference } from './schema.ts';
+
+type Target = Pick<CoordinatorRow, 'deviceId' | 'createdBy'> & { cwd?: string };
+export class PreferenceError extends Error {
+  readonly userMessage: string;
+  constructor(publicCode: PreferenceError['code'], message: string, userMessage = message) {
+    super(message);
+    this.userMessage = userMessage;
+    this.code = publicCode;
+  }
+  readonly code: 'missing' | 'invalid' | 'unavailable' | 'ended' | 'offline';
+}
+/** A host that already holds the catalog passes it. Otherwise the device is asked, and a failed check throws. */
+export async function inspectPreference(
+  ctx: Ctx,
+  target: Target,
+  provider: AgentChoice['provider'],
+  known?: AgentCatalog,
+) {
+  const { deviceId, cwd, createdBy } = target;
+  const local = ctx.host.localDeviceId?.() ?? deviceId;
+  const home = ctx.host.deviceHome?.(local);
+  const path = (base: string) => base.replace(/\/$/, '') + '/.agents/coordinator.yaml';
+  const files = await loadPreferences(
+    {
+      ...(cwd === undefined ? {} : { project: { deviceId, path: path(cwd) } }),
+      global: { deviceId: local, path: home ? path(home) : '~/.agents/coordinator.yaml' },
+    },
+    (device, file, options) => ctx.files.readFile(device, file, options),
+    10000,
+  );
+  const catalog =
+    known ??
+    (await ctx.host.inspectCatalog?.(deviceId, createdBy, provider, files)) ??
+    ctx.host.agentCatalog?.(deviceId, createdBy, provider) ??
+    {};
+  return { files, catalog, builtin: BUILTIN_PREFERENCE_YAML, appliedAt: ctx.now() };
+}
+export type Inspection = Awaited<ReturnType<typeof inspectPreference>>;
+export function applyPreference(preference: Preference, provider: AgentChoice['provider'], catalog: AgentCatalog = {}) {
+  const router = firstChoice(preference.router.models);
+  if (!router) {
+    const refused = (who: string) =>
+      sourceLabel(preference) +
+      ` 的 ${who} 模型不可用：` +
+      preference.router.models.map((m) => m.text + ' (' + m.problem + ')').join('、') +
+      '。设备模型：' +
+      JSON.stringify(catalog);
+    // The Agent reads the first, the user the second: 「Router」 is not a word of the page.
+    throw new PreferenceError('unavailable', refused('Router'), refused('Coordinator'));
+  }
+  const selected = router.agent === 'claude' && provider === 'api' ? { ...router, provider } : router;
+  const defaults: RoleDefaults = {
+    router: selected,
+    default: firstChoice(preference.worker.models) ?? selected,
+    ...Object.fromEntries(
+      preference.roles.flatMap((r) => {
+        const choice = firstChoice(r.models);
+        return choice ? [[r.name, choice]] : [];
+      }),
+    ),
+  };
+  const routerMode: RouterMode = preference.router.readProject ? 'in-project' : 'isolated';
+  return { preference, defaults, routerMode, features: { notify_router: preference.router.notify } };
+}
+export function workerChoice(defaults: RoleDefaults, role?: string) {
+  return (role && Object.hasOwn(defaults, role) && defaults[role]) || defaults.default;
+}
+
+export function previewModels(preference: Preference) {
+  if (!firstChoice(preference.router.models)) return null;
+  const { defaults } = applyPreference(preference, 'subscription');
+  function concrete({ agent, model, effort }: AgentChoice) {
+    if (!model) throw new Error('resolved preference missing model');
+    return { agent, model, effort };
+  }
+  return {
+    coordinator: concrete(defaults.router),
+    worker: concrete(defaults.default),
+    roles: preference.roles.map(({ name }) => ({ name, choice: concrete(workerChoice(defaults, name)) })),
+  };
+}
+
+function sourceLabel(p: Preference) {
+  return p.files.find((f) => f.scope === p.source)?.path ?? '内置配置';
+}
+export function startPreference(inspection: Inspection, provider: AgentChoice['provider'], start: Patch['router']) {
+  return applyPreference(effectivePreference(inspection.files, inspection, start), provider, inspection.catalog);
+}
+/** The files as a start would read them. Unlike a start, it keeps going when no Router model can run. */
+export async function previewPreference(ctx: Ctx, target: Target, catalog: AgentCatalog) {
+  const inspection = await inspectPreference(ctx, target, 'subscription', catalog);
+  return effectivePreference(inspection.files, inspection);
+}
+function legacy(row: CoordinatorRow, at: string): Preference {
+  const model = (choice: AgentChoice) => [
+    { text: [choice.agent, choice.model, choice.effort].filter(Boolean).join('/'), choice, problem: null },
+  ];
+  return {
+    source: 'builtin',
+    files: [],
+    appliedAt: at,
+    overrides: [],
+    guidelines: '',
+    router: {
+      models: model(row.defaults.router),
+      readProject: row.routerMode === 'in-project',
+      notify: row.features.notify_router !== false,
+    },
+    worker: { models: model(row.defaults.default) },
+    roles: WORKER_ROLES.map((name) => ({
+      name,
+      ...workerRoleDefinition(name),
+      models: row.defaults[name] ? model(row.defaults[name]) : [],
+    })),
+  };
+}
+function reload(current: Preference, inspection: Inspection) {
+  const { files, catalog } = inspection;
+  const failed = files.filter((f) => f.state === 'unreadable' || f.state === 'invalid');
+  if (failed.length)
+    throw new PreferenceError(
+      failed.some((f) => f.problems.includes('dispatcher_offline')) ? 'offline' : 'invalid',
+      failed.map((f) => f.path + ' ' + f.problems.join('; ')).join('\n'),
+      failed
+        .map(({ scope, path, state, errorLines }) => {
+          const file = (scope === 'project' ? '项目文件 ' : '全局文件 ') + path;
+          if (state === 'unreadable') return file + ' 无法读取';
+          if (!errorLines?.length) return file + ' 超过 64 KiB';
+          return file + ' 格式错误（第 ' + errorLines.join('、') + ' 行）';
+        })
+        .join('\n'),
+    );
+  if (!files.some((f) => f.data)) throw new PreferenceError('missing', '没有找到 coordinator.yaml');
+  const start: NonNullable<Patch['router']> = {};
+  const dropped: string[] = [];
+  for (const { by, path } of current.overrides) {
+    if (by === 'session') {
+      dropped.push(path);
+      continue;
+    }
+    if (path === 'router.readProject') start.read_project = current.router.readProject;
+    if (path === 'router.notify') start.notify = current.router.notify;
+    if (path === 'router.models') {
+      const models = current.router.models.map((m) => m.text);
+      if (models.some((m) => resolveModel(m, catalog, true).choice)) start.models = models;
+      else dropped.push(path);
+    }
+  }
+  return { preference: effectivePreference(files, inspection, start), dropped };
+}
+function patch(current: Preference, input: Patch, catalog: AgentCatalog, at: string) {
+  const names = new Set(current.roles.map((r) => r.name));
+  const seen = new Set<string>();
+  const problems: string[] = [];
+  for (const role of input.roles ?? []) {
+    if (!names.has(role.name) && !role.description) problems.push(role.name + ' 缺少 description');
+    if (seen.has(role.name)) problems.push(role.name + ' 重复');
+    names.add(role.name);
+    seen.add(role.name);
+  }
+  if (names.size > 30) problems.push('最多 30 个 role');
+  if (problems.length) throw new PreferenceError('invalid', problems.join('\n'));
+  return { preference: { ...patchPreference(current, input, catalog), appliedAt: at }, dropped: [] };
+}
+export function changePreference(ctx: Ctx, tx: Tx, id: string, inspection: Inspection | undefined, input: Patch = {}) {
+  const row = coordinatorRow(tx, id);
+  if (row?.status !== 'open') throw new PreferenceError('ended', '这个 Coordinator 已经结束');
+  const provider = row.defaults.router.provider;
+  const current = row.preference ?? legacy(row, ctx.now());
+  const catalog = inspection?.catalog ?? ctx.host.agentCatalog?.(row.deviceId, row.createdBy, provider) ?? {};
+  const { preference, dropped } = inspection ? reload(current, inspection) : patch(current, input, catalog, ctx.now());
+  const next = applyPreference(preference, provider, catalog);
+  updateCoordinator(tx, id, { ...next, features: { ...row.features, ...next.features }, updatedAt: ctx.now() });
+  if (inspection)
+    appendEntry(ctx, tx, id, {
+      at: ctx.now(),
+      kind: 'system.event',
+      from: 'system',
+      to: 'router',
+      expects: 'info',
+      links: [],
+      content: { event: 'preference_changed', preference, dropped },
+      byBatch: null,
+      byAttempt: null,
+      sessionId: null,
+      turn: null,
+      source: null,
+    });
+  return { preference, dropped };
+}

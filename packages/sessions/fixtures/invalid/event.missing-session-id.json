@@ -1,0 +1,10 @@
+{
+  "kind": "event",
+  "name": "session.ended",
+  "seq": 1,
+  "ts": "2026-09-28T10:15:30.123Z",
+  "payload": {
+    "reason": "stopped",
+    "exitCode": 0
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "kind": "result",
+  "id": "cmd_02",
+  "name": "session.start",
+  "ok": false,
+  "error": {
+    "code": "claude_not_found",
+    "message": "failed to start claude",
+    "detail": "exec: \"claude\": executable file not found in $PATH"
+  }
+}

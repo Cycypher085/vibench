@@ -1,0 +1,211 @@
+// The installed host's two LaunchAgents (spec T7, 逻辑变动「launchd 任务」): both run
+// `<home>/bin/vibench service-run <server|dispatcher>`, which delays restarts, waits for what the
+// service needs, cleans the environment, keeps the log and forwards stop signals to the child.
+// VIBENCH_LAUNCHCTL replaces launchctl in tests.
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+export type ServiceName = 'server' | 'dispatcher';
+export const SERVICES: readonly ServiceName[] = ['server', 'dispatcher'];
+
+/** The Dispatcher keeps the label of `vibench-dispatcher service install` (sub-devices, docs). */
+export const LABELS: Record<ServiceName, string> = {
+  server: 'com.vibench.server',
+  dispatcher: 'com.vibench.dispatcher',
+};
+
+/**
+ * Seconds launchd waits after SIGTERM before SIGKILL. The Dispatcher waits up to 5 s for the Server to
+ * acknowledge its last events (Timing.shutdownAckMs) and then stops its claude process groups.
+ */
+const EXIT_TIMEOUT: Record<ServiceName, number> = { server: 30, dispatcher: 15 };
+
+export interface PlistOptions {
+  service: ServiceName;
+  /** The Vibench home; passed on as VIBENCH_HOME only when it is not `<osHome>/.vibench`. */
+  home: string;
+  /** HOME. */
+  osHome: string;
+  /** The PATH of the terminal that ran setup: launchd's own PATH has no Homebrew, mise or ~/.local/bin. */
+  path: string;
+  /** For the probes: their own label, program and timeout. */
+  label?: string;
+  program?: string[];
+  exitTimeOut?: number;
+}
+
+export function plistPath(osHome: string, label: string): string {
+  return join(osHome, 'Library', 'LaunchAgents', `${label}.plist`);
+}
+
+export function plistContent(options: PlistOptions): string {
+  const { service, home, osHome } = options;
+  const log = join(home, 'logs', `launchd-${service}.log`);
+  const env: Record<string, string> = { HOME: osHome, PATH: options.path };
+  if (home !== join(osHome, '.vibench')) env.VIBENCH_HOME = home;
+  const program = options.program ?? [join(home, 'bin', 'vibench'), 'service-run', service];
+  const string = (value: string) => `<string>${xml(value)}</string>`;
+  const entry = (key: string, value: string) => `\t<key>${xml(key)}</key>${value}`;
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    '<plist version="1.0">',
+    '<dict>',
+    entry('Label', string(options.label ?? LABELS[service])),
+    entry('ProgramArguments', `<array>${program.map(string).join('')}</array>`),
+    entry('WorkingDirectory', string(home)),
+    entry(
+      'EnvironmentVariables',
+      `<dict>${Object.entries(env)
+        .map(([key, value]) => `<key>${xml(key)}</key>${string(value)}`)
+        .join('')}</dict>`,
+    ),
+    entry('RunAtLoad', '<true/>'),
+    entry('KeepAlive', '<true/>'),
+    entry('ThrottleInterval', '<integer>10</integer>'),
+    entry('ExitTimeOut', `<integer>${options.exitTimeOut ?? EXIT_TIMEOUT[service]}</integer>`),
+    // The login keychain (claude's credentials) is there only in the graphical session.
+    entry('LimitLoadToSessionType', string('Aqua')),
+    // bootout and kickstart -k send SIGTERM to service-run alone; once it has exited launchd sends SIGTERM
+    // (no SIGKILL) to what is left in its process group. claude runs in process groups of the Dispatcher's
+    // own, which launchd never signals: the Dispatcher stops them (KI-33). Measured in P3a, see the session.
+    entry('AbandonProcessGroup', '<false/>'),
+    entry('StandardOutPath', string(log)),
+    entry('StandardErrorPath', string(log)),
+    '</dict>',
+    '</plist>',
+    '',
+  ].join('\n');
+}
+
+/** Writes the plist (0644, atomically); false when it already had this content. */
+export function writePlist(path: string, content: string): boolean {
+  if (existsSync(path) && readFileSync(path, 'utf8') === content) return false;
+  mkdirSync(dirname(path), { recursive: true });
+  const temp = `${path}.tmp-${process.pid}`;
+  writeFileSync(temp, content, { mode: 0o644 });
+  chmodSync(temp, 0o644);
+  renameSync(temp, path);
+  return true;
+}
+
+export function removePlist(path: string): void {
+  rmSync(path, { force: true });
+}
+
+export interface ServiceState {
+  /** `running`, `not running`, … as launchctl print says it. */
+  state: string;
+  pid?: number;
+  /** How many times launchd started it since it was loaded. */
+  runs?: number;
+  /** Undefined while it has never exited. */
+  lastExitCode?: number;
+  /** The plist launchd loaded it from. */
+  path?: string;
+}
+
+export interface Launchctl {
+  /** Loads and starts (RunAtLoad) the job of this plist. Throws when launchctl fails, e.g. already loaded. */
+  bootstrap(plist: string): void;
+  /**
+   * Asks launchd to stop and unload: SIGTERM to the job's process, SIGKILL after ExitTimeOut. Returns at once,
+   * before the job has exited (measured); use stop() to wait. False when it was not loaded.
+   */
+  bootout(label: string): boolean;
+  /** bootout, then waits until launchd no longer lists the job; `gone` false when `timeoutMs` ran out first. */
+  stop(label: string, options?: { timeoutMs?: number; pollMs?: number }): Promise<{ wasLoaded: boolean; gone: boolean }>;
+  /** Undefined when not loaded. */
+  print(label: string): ServiceState | undefined;
+  /** Starts it now; `kill` stops the running instance first (restart). */
+  kickstart(label: string, options?: { kill?: boolean }): void;
+  /** Whether launchd may load it at login; kept by launchd across logins. */
+  enable(label: string): void;
+  disable(label: string): void;
+}
+
+export interface LaunchctlOptions {
+  /** VIBENCH_LAUNCHCTL names a stand-in for /bin/launchctl; the whole env goes to it. */
+  env?: Record<string, string | undefined>;
+  /** The gui/<uid> domain; this process's user by default. */
+  uid?: number;
+}
+
+/** launchctl print's 113 and bootout's 3: there is no such job in the domain. */
+const NOT_LOADED = [3, 113];
+
+export function launchctl(options: LaunchctlOptions = {}): Launchctl {
+  const env = options.env ?? process.env;
+  const bin = env.VIBENCH_LAUNCHCTL || '/bin/launchctl';
+  const domain = `gui/${options.uid ?? process.getuid!()}`;
+  const target = (label: string) => `${domain}/${label}`;
+  const run = (args: string[]) => {
+    const result = Bun.spawnSync([bin, ...args], { env: env as Record<string, string>, stdin: 'ignore' });
+    return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+  };
+  const check = (args: string[]) => {
+    const result = run(args);
+    if (result.code !== 0)
+      throw new Error(`launchctl ${args.join(' ')} 失败（${result.code}）：${(result.stderr || result.stdout).trim()}`);
+    return result;
+  };
+  const bootout = (label: string) => {
+    const result = run(['bootout', target(label)]);
+    if (result.code === 0) return true;
+    if (NOT_LOADED.includes(result.code)) return false;
+    throw new Error(`launchctl bootout ${target(label)} 失败（${result.code}）：${result.stderr.trim()}`);
+  };
+  const print = (label: string) => {
+    const result = run(['print', target(label)]);
+    if (NOT_LOADED.includes(result.code)) return undefined;
+    if (result.code !== 0) throw new Error(`launchctl print ${target(label)} 失败（${result.code}）：${result.stderr.trim()}`);
+    return parsePrint(result.stdout);
+  };
+  return {
+    bootstrap: (plist) => void check(['bootstrap', domain, plist]),
+    bootout,
+    print,
+    stop: async (label, wait = {}) => {
+      const wasLoaded = bootout(label);
+      const deadline = Date.now() + (wait.timeoutMs ?? 20_000);
+      while (print(label)) {
+        if (Date.now() >= deadline) return { wasLoaded, gone: false };
+        await Bun.sleep(wait.pollMs ?? 200);
+      }
+      return { wasLoaded, gone: true };
+    },
+    kickstart: (label, kick = {}) => void check(['kickstart', ...(kick.kill ? ['-k'] : []), target(label)]),
+    enable: (label) => void check(['enable', target(label)]),
+    disable: (label) => void check(['disable', target(label)]),
+  };
+}
+
+/** The top-level `key = value` lines of launchctl print (one tab deep). */
+export function parsePrint(text: string): ServiceState {
+  const fields = new Map<string, string>();
+  for (const line of text.split('\n')) {
+    const match = /^\t([a-z][a-z ]*?) = (.*)$/.exec(line);
+    if (match && !fields.has(match[1]!)) fields.set(match[1]!, match[2]!);
+  }
+  const integer = (key: string) => {
+    const match = /^-?\d+/.exec(fields.get(key) ?? '');
+    return match ? Number(match[0]) : undefined;
+  };
+  return {
+    state: fields.get('state') ?? 'unknown',
+    pid: integer('pid'),
+    runs: integer('runs'),
+    lastExitCode: integer('last exit code'),
+    path: fields.get('path'),
+  };
+}
+
+/** Escape text for a launchd plist. */
+function xml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;');
+}

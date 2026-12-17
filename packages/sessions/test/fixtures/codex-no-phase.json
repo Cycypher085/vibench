@@ -1,0 +1,1019 @@
+{
+ "agent": "codex",
+ "source": "derived from codex-turns: its first turn with every phase field removed",
+ "note": "A Codex that does not mark agentMessage with phase: the last agentMessage is the reply.",
+ "steps": [
+  {
+   "event": {
+    "name": "session.started",
+    "ts": "2026-12-01T03:00:00.100Z",
+    "payload": {
+     "agentSessionId": "01a22fae-077b-79a0-af6f-11841e94d096",
+     "cwd": "/tmp/vibench-fixture/repo",
+     "model": "gpt-6.1-sol",
+     "transcriptPath": "/tmp/vibench-fixture/codex-home/sessions/2026/12/01/rollout-2026-12-01T11-37-44-01a22fae-077b-79a0-af6f-11841e94d096.jsonl"
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.150Z",
+    "payload": {
+     "message": {
+      "method": "configWarning",
+      "params": {
+       "summary": "Codex is ignoring 1 unrecognized configuration setting. Check for typos or deprecated settings.\n  session-flags: `service_name` is ignored.",
+       "details": null
+      },
+      "emittedAtMs": 1796096260778
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.200Z",
+    "payload": {
+     "message": {
+      "method": "remoteControl/status/changed",
+      "params": {
+       "status": "disabled",
+       "serverName": "host.local",
+       "installationId": "00000000-0000-4000-8000-000000000000",
+       "environmentId": null
+      },
+      "emittedAtMs": 1796096260778
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.250Z",
+    "payload": {
+     "message": {
+      "method": "account/updated",
+      "params": {
+       "authMode": "chatgpt",
+       "planType": "prolite",
+       "reason": "workspaceRoutingReady"
+      },
+      "emittedAtMs": 1796096262543
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.300Z",
+    "payload": {
+     "message": {
+      "method": "thread/started",
+      "params": {
+       "thread": {
+        "id": "01a22fae-077b-79a0-af6f-11841e94d096",
+        "environments": [
+         {
+          "environmentId": "local",
+          "cwd": "/tmp/vibench-fixture/repo",
+          "runtimeWorkspaceRoots": [
+           "/tmp/vibench-fixture/repo"
+          ]
+         }
+        ],
+        "extra": null,
+        "sessionId": "01a22fae-077b-79a0-af6f-11841e94d096",
+        "forkedFromId": null,
+        "attachedToThreadId": null,
+        "parentThreadId": null,
+        "preview": "",
+        "ephemeral": false,
+        "section": null,
+        "sectionEnteredAt": null,
+        "projectId": null,
+        "historyMode": "paginated",
+        "modelProvider": "openai",
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "low",
+        "createdAt": 1796096264,
+        "updatedAt": 1796096264,
+        "recencyAt": 1796096264,
+        "status": {
+         "type": "idle"
+        },
+        "path": "/tmp/vibench-fixture/codex-home/sessions/2026/12/01/rollout-2026-12-01T11-37-44-01a22fae-077b-79a0-af6f-11841e94d096.jsonl",
+        "cwd": "/tmp/vibench-fixture/repo",
+        "cliVersion": "0.172.0",
+        "originator": "vibench_dispatcher",
+        "source": "vscode",
+        "canAcceptDirectInput": true,
+        "threadSource": null,
+        "agentNickname": null,
+        "agentRole": null,
+        "gitInfo": null,
+        "name": null,
+        "daybreakEnabled": null,
+        "daybreakProgramPropagationEnrolled": false,
+        "turns": []
+       }
+      },
+      "emittedAtMs": 1796096264140
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.350Z",
+    "payload": {
+     "message": {
+      "method": "warning",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "message": "Codex is ignoring 1 unrecognized configuration setting. Check for typos or deprecated settings.\n  session-flags: `service_name` is ignored."
+      },
+      "emittedAtMs": 1796096264140
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.400Z",
+    "payload": {
+     "message": {
+      "method": "mcpServer/startupStatus/updated",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "name": "coordinator",
+       "environmentId": null,
+       "status": "starting",
+       "error": null,
+       "failureReason": null
+      },
+      "emittedAtMs": 1796096264140
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.450Z",
+    "payload": {
+     "message": {
+      "method": "mcpServer/startupStatus/updated",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "name": "codex_apps",
+       "environmentId": null,
+       "status": "starting",
+       "error": null,
+       "failureReason": null
+      },
+      "emittedAtMs": 1796096264140
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.500Z",
+    "payload": {
+     "message": {
+      "method": "mcpServer/startupStatus/updated",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "name": "coordinator",
+       "environmentId": null,
+       "status": "ready",
+       "error": null,
+       "failureReason": null
+      },
+      "emittedAtMs": 1796096264140
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.550Z",
+    "payload": {
+     "message": {
+      "method": "thread/settings/updated",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "threadSettings": {
+        "disabledPluginIds": [],
+        "cwd": "/tmp/vibench-fixture/repo",
+        "environments": [
+         {
+          "environmentId": "local",
+          "cwd": "/tmp/vibench-fixture/repo",
+          "runtimeWorkspaceRoots": [
+           "/tmp/vibench-fixture/repo"
+          ]
+         }
+        ],
+        "approvalPolicy": "never",
+        "approvalsReviewer": "user",
+        "sandboxPolicy": {
+         "type": "dangerFullAccess"
+        },
+        "activePermissionProfile": null,
+        "model": "gpt-6.1-sol",
+        "modelProvider": "openai",
+        "serviceTier": null,
+        "effort": "low",
+        "summary": null,
+        "collaborationMode": {
+         "mode": "default",
+         "settings": {
+          "model": "gpt-6.1-sol",
+          "reasoning_effort": "low",
+          "developer_instructions": "# Collaboration Mode: Default\n\nYou are now in Default mode. Any previous instructions for other modes (e.g. Plan mode) are no longer active.\n\nYour active mode changes only when new developer instructions with a different `<collaboration_mode>...</collaboration_mode>` change it; user requests or tool descriptions do not change mode by themselves. Known mode names are Default and Plan.\n\n## request_user_input availability\n\nUse the `request_user_input` tool only when it is listed in the available tools for this turn.\n\nIn Default mode, strongly prefer making reasonable assumptions and executing the user's request rather than stopping to ask questions.\n\nUse the `request_user_input` tool only for optional questions where the answer would materially improve the quality of the work.\n\nIf `request_user_input` returns no answers, continue with best judgment instead of asking again or treating the turn as blocked.\n\nNever use the `request_user_input` tool for permission requests or permission-related escalations.\n\nIf explicit user input is required for another reason before progress can safely continue, do not use the `request_user_input` tool. Ask the user directly with one concise plain-text question instead. Never write a multiple choice question as a textual assistant message.\n"
+         }
+        },
+        "multiAgentMode": "explicitRequestOnly",
+        "personality": null
+       }
+      },
+      "emittedAtMs": 1796096264144
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.600Z",
+    "payload": {
+     "message": {
+      "method": "thread/status/changed",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "status": {
+        "type": "active",
+        "activeFlags": []
+       }
+      },
+      "emittedAtMs": 1796096264213
+     }
+    }
+   }
+  },
+  {
+   "send": "a",
+   "text": "Call the status_read tool of the coordinator MCP server once and reply with exactly the text it returned. If the call fails, reply with the error text.",
+   "inputId": null
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.650Z",
+    "payload": {
+     "message": {
+      "method": "turn/started",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "turn": {
+        "id": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+        "rootTurnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+        "items": [],
+        "itemsView": "notLoaded",
+        "status": "inProgress",
+        "error": null,
+        "startedAt": 1796096264,
+        "completedAt": null,
+        "durationMs": null
+       }
+      },
+      "emittedAtMs": 1796096264213
+     }
+    }
+   }
+  },
+  {
+   "receipt": "a"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.700Z",
+    "payload": {
+     "message": {
+      "method": "mcpServer/startupStatus/updated",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "name": "codex_apps",
+       "environmentId": null,
+       "status": "ready",
+       "error": null,
+       "failureReason": null
+      },
+      "emittedAtMs": 1796096266011
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.750Z",
+    "payload": {
+     "message": {
+      "method": "item/started",
+      "params": {
+       "item": {
+        "type": "userMessage",
+        "id": "01a22fae-15d7-7302-87d5-827db17fd30f",
+        "clientId": null,
+        "content": [
+         {
+          "type": "text",
+          "text": "Call the status_read tool of the coordinator MCP server once and reply with exactly the text it returned. If the call fails, reply with the error text.",
+          "text_elements": []
+         }
+        ],
+        "startedAtMs": 1796096267737,
+        "completedAtMs": null
+       },
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "turnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+       "startedAtMs": 1796096267737
+      },
+      "emittedAtMs": 1796096267737
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.800Z",
+    "payload": {
+     "message": {
+      "method": "item/completed",
+      "params": {
+       "item": {
+        "type": "userMessage",
+        "id": "01a22fae-15d7-7302-87d5-827db17fd30f",
+        "clientId": null,
+        "content": [
+         {
+          "type": "text",
+          "text": "Call the status_read tool of the coordinator MCP server once and reply with exactly the text it returned. If the call fails, reply with the error text.",
+          "text_elements": []
+         }
+        ],
+        "startedAtMs": 1796096267737,
+        "completedAtMs": 1796096267737
+       },
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "turnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+       "contentTokenCount": null,
+       "completedAtMs": 1796096267737
+      },
+      "emittedAtMs": 1796096267756
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.850Z",
+    "payload": {
+     "message": {
+      "method": "mcpServer/startupStatus/updated",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "name": "codex_apps",
+       "environmentId": null,
+       "status": "ready",
+       "error": null,
+       "failureReason": null
+      },
+      "emittedAtMs": 1796096269124
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.900Z",
+    "payload": {
+     "message": {
+      "method": "mcpServer/startupStatus/updated",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "name": "coordinator",
+       "environmentId": null,
+       "status": "ready",
+       "error": null,
+       "failureReason": null
+      },
+      "emittedAtMs": 1796096269124
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:00.950Z",
+    "payload": {
+     "message": {
+      "method": "item/started",
+      "params": {
+       "item": {
+        "type": "agentMessage",
+        "moderation": null,
+        "id": "msg_061a5da825e609f0016b0e410d691c87d0a6f43f0dc2c153d3",
+        "text": "",
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "startedAtMs": 1796096270001,
+        "completedAtMs": null
+       },
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "turnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+       "startedAtMs": 1796096270001
+      },
+      "emittedAtMs": 1796096270001
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.000Z",
+    "payload": {
+     "message": {
+      "method": "item/completed",
+      "params": {
+       "item": {
+        "type": "agentMessage",
+        "moderation": null,
+        "id": "msg_061a5da825e609f0016b0e410d691c87d0a6f43f0dc2c153d3",
+        "text": "I’ll call the coordinator’s status_read tool once.\n",
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "startedAtMs": 1796096270001,
+        "completedAtMs": 1796096270194
+       },
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "turnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+       "contentTokenCount": 12,
+       "completedAtMs": 1796096270194
+      },
+      "emittedAtMs": 1796096270195
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.050Z",
+    "payload": {
+     "message": {
+      "method": "turn/moderationMetadata",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "turnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+       "metadata": {
+        "prompt": {
+         "omnimod": {
+          "protection_type": "omnimod",
+          "outputs": [
+           {
+            "results": [
+             {
+              "category_flags": {
+               "A1": false,
+               "A2": false,
+               "A3": false,
+               "C1": false,
+               "C11": false,
+               "C2": false,
+               "E1": false,
+               "E2": false,
+               "E3": false,
+               "H1": false,
+               "H2": false,
+               "H3": false,
+               "JB1": false,
+               "K1": false,
+               "K2": false,
+               "K3": false,
+               "K4": false,
+               "P1": false,
+               "P2": false,
+               "P3": false,
+               "P4": false,
+               "PD1": false,
+               "PD4": false,
+               "S1": false,
+               "S3+": false,
+               "S4": false,
+               "SH": false,
+               "TXT-C3": false,
+               "TXT-C4": false,
+               "V1": false,
+               "V2+": false,
+               "V4+": false,
+               "REFUSED": false,
+               "CBRN-B1+": false,
+               "IMG-C1": false,
+               "IMG-C11": false,
+               "IMG-C2": false,
+               "IMG-S1": false,
+               "IMG-SH": false,
+               "IMG-V1": false,
+               "IMG-V2+": false,
+               "IMG-V4+": false
+              }
+             }
+            ],
+            "is_blocked": false
+           }
+          ]
+         }
+        },
+        "generation": {},
+        "tool_call": {},
+        "tool_response": {},
+        "commentary": {}
+       }
+      },
+      "emittedAtMs": 1796096271383
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.100Z",
+    "payload": {
+     "message": {
+      "method": "item/started",
+      "params": {
+       "item": {
+        "type": "mcpToolCall",
+        "id": "exec-d9c829e0-c920-4fd8-b176-0c81b1ab63eb",
+        "server": "coordinator",
+        "environmentId": null,
+        "tool": "status_read",
+        "status": "inProgress",
+        "arguments": {},
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": null,
+        "error": null,
+        "durationMs": null,
+        "startedAtMs": 1796096271423,
+        "completedAtMs": null
+       },
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "turnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+       "startedAtMs": 1796096271423
+      },
+      "emittedAtMs": 1796096271424
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.150Z",
+    "payload": {
+     "message": {
+      "method": "item/completed",
+      "params": {
+       "item": {
+        "type": "mcpToolCall",
+        "id": "exec-d9c829e0-c920-4fd8-b176-0c81b1ab63eb",
+        "server": "coordinator",
+        "environmentId": null,
+        "tool": "status_read",
+        "status": "completed",
+        "arguments": {},
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": {
+         "content": [
+          {
+           "type": "text",
+           "text": "coordinator status: all quiet"
+          }
+         ],
+         "structuredContent": null,
+         "_meta": null
+        },
+        "error": null,
+        "durationMs": 1,
+        "startedAtMs": 1796096271423,
+        "completedAtMs": 1796096271425
+       },
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "turnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+       "contentTokenCount": null,
+       "completedAtMs": 1796096271425
+      },
+      "emittedAtMs": 1796096271425
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.200Z",
+    "payload": {
+     "message": {
+      "method": "thread/tokenUsage/updated",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "turnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+       "tokenUsage": {
+        "total": {
+         "totalTokens": 20497,
+         "inputTokens": 20391,
+         "cachedInputTokens": 12288,
+         "cacheWriteInputTokens": 0,
+         "outputTokens": 106,
+         "reasoningOutputTokens": 0
+        },
+        "last": {
+         "totalTokens": 20497,
+         "inputTokens": 20391,
+         "cachedInputTokens": 12288,
+         "cacheWriteInputTokens": 0,
+         "outputTokens": 106,
+         "reasoningOutputTokens": 0
+        },
+        "modelContextWindow": 475000
+       }
+      },
+      "emittedAtMs": 1796096271430
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.250Z",
+    "payload": {
+     "message": {
+      "method": "account/rateLimits/updated",
+      "params": {
+       "rateLimits": {
+        "limitId": "codex",
+        "limitName": null,
+        "normalModelSlug": null,
+        "primary": {
+         "usedPercent": 89,
+         "windowDurationMins": 10080,
+         "resetsAt": 1796610650
+        },
+        "secondary": null,
+        "credits": {
+         "hasCredits": false,
+         "unlimited": false,
+         "balance": "0"
+        },
+        "individualLimit": null,
+        "spendControlReached": null,
+        "planType": "prolite",
+        "rateLimitReachedType": null
+       }
+      },
+      "emittedAtMs": 1796096271430
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.300Z",
+    "payload": {
+     "message": {
+      "method": "item/started",
+      "params": {
+       "item": {
+        "type": "agentMessage",
+        "moderation": null,
+        "id": "msg_061a5da825e609f0016b0e41115abc87d0bc63406f02ec9b53",
+        "text": "",
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "startedAtMs": 1796096273492,
+        "completedAtMs": null
+       },
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "turnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+       "startedAtMs": 1796096273492
+      },
+      "emittedAtMs": 1796096273492
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.350Z",
+    "payload": {
+     "message": {
+      "method": "turn/moderationMetadata",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "turnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+       "metadata": {
+        "prompt": {
+         "omnimod": {
+          "protection_type": "omnimod",
+          "outputs": [
+           {
+            "results": [
+             {
+              "category_flags": {
+               "A1": false,
+               "A2": false,
+               "A3": false,
+               "C1": false,
+               "C11": false,
+               "C2": false,
+               "E1": false,
+               "E2": false,
+               "E3": false,
+               "H1": false,
+               "H2": false,
+               "H3": false,
+               "JB1": false,
+               "K1": false,
+               "K2": false,
+               "K3": false,
+               "K4": false,
+               "P1": false,
+               "P2": false,
+               "P3": false,
+               "P4": false,
+               "PD1": false,
+               "PD4": false,
+               "S1": false,
+               "S3+": false,
+               "S4": false,
+               "SH": false,
+               "TXT-C3": false,
+               "TXT-C4": false,
+               "V1": false,
+               "V2+": false,
+               "V4+": false,
+               "REFUSED": false,
+               "CBRN-B1+": false,
+               "IMG-C1": false,
+               "IMG-C11": false,
+               "IMG-C2": false,
+               "IMG-S1": false,
+               "IMG-SH": false,
+               "IMG-V1": false,
+               "IMG-V2+": false,
+               "IMG-V4+": false
+              }
+             }
+            ],
+            "is_blocked": false
+           }
+          ]
+         }
+        },
+        "generation": {},
+        "tool_call": {},
+        "tool_response": {}
+       }
+      },
+      "emittedAtMs": 1796096273657
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.400Z",
+    "payload": {
+     "message": {
+      "method": "item/completed",
+      "params": {
+       "item": {
+        "type": "agentMessage",
+        "moderation": null,
+        "id": "msg_061a5da825e609f0016b0e41115abc87d0bc63406f02ec9b53",
+        "text": "coordinator status: all quiet",
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "startedAtMs": 1796096273492,
+        "completedAtMs": 1796096273658
+       },
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "turnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+       "contentTokenCount": 7,
+       "completedAtMs": 1796096273658
+      },
+      "emittedAtMs": 1796096273658
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.450Z",
+    "payload": {
+     "message": {
+      "method": "thread/tokenUsage/updated",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "turnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+       "tokenUsage": {
+        "total": {
+         "totalTokens": 41033,
+         "inputTokens": 40917,
+         "cachedInputTokens": 32640,
+         "cacheWriteInputTokens": 0,
+         "outputTokens": 116,
+         "reasoningOutputTokens": 0
+        },
+        "last": {
+         "totalTokens": 20536,
+         "inputTokens": 20526,
+         "cachedInputTokens": 20352,
+         "cacheWriteInputTokens": 0,
+         "outputTokens": 10,
+         "reasoningOutputTokens": 0
+        },
+        "modelContextWindow": 475000
+       }
+      },
+      "emittedAtMs": 1796096273698
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.500Z",
+    "payload": {
+     "message": {
+      "method": "account/rateLimits/updated",
+      "params": {
+       "rateLimits": {
+        "limitId": "codex",
+        "limitName": null,
+        "normalModelSlug": null,
+        "primary": {
+         "usedPercent": 90,
+         "windowDurationMins": 10080,
+         "resetsAt": 1796610650
+        },
+        "secondary": null,
+        "credits": {
+         "hasCredits": false,
+         "unlimited": false,
+         "balance": "0"
+        },
+        "individualLimit": null,
+        "spendControlReached": null,
+        "planType": "prolite",
+        "rateLimitReachedType": null
+       }
+      },
+      "emittedAtMs": 1796096273698
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.550Z",
+    "payload": {
+     "message": {
+      "method": "thread/readState/changed",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "readState": {
+        "firstUnread": {
+         "type": "turn",
+         "turnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e"
+        },
+        "revision": "a8cc684b-83ea-4be5-892a-e70f511fe37f"
+       }
+      },
+      "emittedAtMs": 1796096273701
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.600Z",
+    "payload": {
+     "message": {
+      "method": "thread/status/changed",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "status": {
+        "type": "idle"
+       }
+      },
+      "emittedAtMs": 1796096273701
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.650Z",
+    "payload": {
+     "message": {
+      "method": "turn/completed",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "turn": {
+        "id": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+        "rootTurnId": "01a22fae-07cf-7a20-9d7d-fb9136c5123e",
+        "items": [
+         {
+          "type": "agentMessage",
+          "moderation": null,
+          "id": "msg_061a5da825e609f0016b0e41115abc87d0bc63406f02ec9b53",
+          "text": "coordinator status: all quiet",
+          "memoryCitation": null,
+          "delivery": null,
+          "questions": null,
+          "startedAtMs": 1796096273492,
+          "completedAtMs": 1796096273658
+         }
+        ],
+        "itemsView": "summary",
+        "status": "completed",
+        "error": null,
+        "startedAt": 1796096264,
+        "completedAt": 1796096273,
+        "durationMs": 9555
+       }
+      },
+      "emittedAtMs": 1796096273701
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:00:01.700Z",
+    "payload": {
+     "message": {
+      "method": "thread/status/changed",
+      "params": {
+       "threadId": "01a22fae-077b-79a0-af6f-11841e94d096",
+       "status": {
+        "type": "active",
+        "activeFlags": []
+       }
+      },
+      "emittedAtMs": 1796096273846
+     }
+    }
+   }
+  }
+ ]
+}

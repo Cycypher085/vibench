@@ -1,0 +1,158 @@
+[
+  {
+    "jsonrpc": "2.0",
+    "id": 0,
+    "method": "initialize",
+    "params": {
+      "protocolVersion": "2025-06-18",
+      "capabilities": {
+        "elicitation": {
+          "form": {},
+          "url": {}
+        }
+      },
+      "clientInfo": {
+        "name": "codex-mcp-client",
+        "title": "Codex",
+        "version": "0.173.0"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/list",
+    "params": {
+      "_meta": {
+        "progressToken": 0
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "tools/call",
+    "params": {
+      "_meta": {
+        "callId": "exec-00000000-0000-4000-8000-000000000013",
+        "x-codex-turn-metadata": {
+          "session_id": "<redacted>",
+          "thread_id": "00000000-0000-7000-8000-000000000014",
+          "reasoning_effort": "low",
+          "turn_id": "00000000-0000-7000-8000-000000000015",
+          "model": "gpt-6.1-sol",
+          "sandbox": "none",
+          "sandbox_mode": "danger-full-access",
+          "auto_review_enabled": false,
+          "node_repl_auto_review_required": true,
+          "node_repl_disabled": false,
+          "workspaces": {
+            "/Users/demo1/Code/vibench/tmp/2000-01-01-coordinator-example/scripts/p6-record/sessions-demo-000001/codex-repo": {
+              "latest_git_commit_hash": "0000000000000000000000000000000000000016",
+              "has_changes": false
+            }
+          },
+          "turn_started_at_unix_ms": 1796190971302,
+          "codex_version": "0.173.0"
+        },
+        "threadId": "00000000-0000-7000-8000-000000000014",
+        "sessionId": "<redacted>",
+        "windowId": "00000000-0000-7000-8000-000000000014:0",
+        "itemId": "ctc_00000000000000000000000000000000000000000000000017",
+        "progressToken": 1
+      },
+      "name": "status_read",
+      "arguments": {}
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "tools/call",
+    "params": {
+      "_meta": {
+        "callId": "exec-00000000-0000-4000-8000-000000000018",
+        "x-codex-turn-metadata": {
+          "session_id": "<redacted>",
+          "thread_id": "00000000-0000-7000-8000-000000000014",
+          "reasoning_effort": "low",
+          "turn_id": "00000000-0000-7000-8000-000000000019",
+          "model": "gpt-6.1-sol",
+          "sandbox": "none",
+          "sandbox_mode": "danger-full-access",
+          "auto_review_enabled": false,
+          "node_repl_auto_review_required": true,
+          "node_repl_disabled": false,
+          "workspaces": {
+            "/Users/demo1/Code/vibench/tmp/2000-01-01-coordinator-example/scripts/p6-record/sessions-demo-000001/codex-repo": {
+              "latest_git_commit_hash": "0000000000000000000000000000000000000016",
+              "has_changes": false
+            }
+          },
+          "turn_started_at_unix_ms": 1796190981248,
+          "codex_version": "0.173.0"
+        },
+        "threadId": "00000000-0000-7000-8000-000000000014",
+        "sessionId": "<redacted>",
+        "windowId": "00000000-0000-7000-8000-000000000014:0",
+        "itemId": "ctc_00000000000000000000000000000000000000000000000020",
+        "progressToken": 2
+      },
+      "name": "sleep",
+      "arguments": {
+        "seconds": 120
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "method": "tools/call",
+    "params": {
+      "_meta": {
+        "callId": "exec-00000000-0000-4000-8000-000000000021",
+        "x-codex-turn-metadata": {
+          "session_id": "<redacted>",
+          "thread_id": "00000000-0000-7000-8000-000000000014",
+          "reasoning_effort": "low",
+          "turn_id": "00000000-0000-7000-8000-000000000022",
+          "model": "gpt-6.1-sol",
+          "sandbox": "none",
+          "sandbox_mode": "danger-full-access",
+          "auto_review_enabled": false,
+          "node_repl_auto_review_required": true,
+          "node_repl_disabled": false,
+          "workspaces": {
+            "/Users/demo1/Code/vibench/tmp/2000-01-01-coordinator-example/scripts/p6-record/sessions-demo-000001/codex-repo": {
+              "latest_git_commit_hash": "0000000000000000000000000000000000000016",
+              "has_changes": false
+            }
+          },
+          "turn_started_at_unix_ms": 1796190990178,
+          "codex_version": "0.173.0"
+        },
+        "threadId": "00000000-0000-7000-8000-000000000014",
+        "sessionId": "<redacted>",
+        "windowId": "00000000-0000-7000-8000-000000000014:0",
+        "itemId": "ctc_00000000000000000000000000000000000000000000000023",
+        "progressToken": 3
+      },
+      "name": "sleep",
+      "arguments": {
+        "seconds": 600
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "notifications/cancelled",
+    "params": {
+      "requestId": 4,
+      "reason": "MCP request cancelled by caller"
+    }
+  }
+]

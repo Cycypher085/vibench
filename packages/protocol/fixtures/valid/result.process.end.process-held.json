@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_process_end",
+  "name": "process.end",
+  "ok": false,
+  "error": {
+    "code": "process_held",
+    "message": "process group 40001 belongs to a session this dispatcher runs; stop the session instead"
+  }
+}

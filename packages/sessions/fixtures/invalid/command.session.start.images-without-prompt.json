@@ -1,0 +1,13 @@
+{
+  "kind": "command",
+  "id": "cmd_02",
+  "name": "session.start",
+  "payload": {
+    "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+    "permissions": "full",
+    "cwd": "/Users/me/Code/demo",
+    "images": [{ "path": "/Users/me/.vibench/attachments/i/a/design.png", "mime": "image/png" }],
+    "planMode": false,
+    "agent": "claude"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_stop_task",
+  "name": "session.stop_task",
+  "ok": false,
+  "error": {
+    "code": "session_not_found",
+    "message": "session ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A is not running on this dispatcher"
+  }
+}

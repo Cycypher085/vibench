@@ -1,0 +1,2 @@
+### write_status {"goal":"g","summary":"s","next":"n","title":"Bakery shop"}
+Status written: goal, summary, next. The title was not used: the user named this Coordinator "My bakery".

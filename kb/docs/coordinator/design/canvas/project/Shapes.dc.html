@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Worker 和 Task 的图标</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="thread.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif; color: #1d1d1d">
+<div class="page vb {{dk}}">
+<div class="cmp">
+
+<section>
+<h2>Task 的方形：定下的样子（D182 到 D184）</h2>
+<p class="intro">submitted 不用绿色。灰了以后，原来「中间一个小方点」和 doing（下半填满）太像；画了 A、B 两种新记号，最后都没用：submitted 是短暂的状态，干脆和 todo 一样是空方框（D184）。dropped 不反色：todo 的空方框，斜着划一条线。另一套只有三种样子的画法见「Task 的两套画法」。</p>
+<div class="fam">
+<span class="lb">原来</span>
+<span class="items"><span><span class="si sq sq-todo"></span>todo</span><span><span class="si sq sq-doing"></span>doing</span><span><span class="si sq sq-sub-old"></span>submitted</span><span><span class="si sq sq-done"></span>done</span><span><span class="si sq sq-drop-old"></span>dropped</span></span>
+<span class="lb">现在</span>
+<span class="items"><span><span class="si sq sq-todo"></span>todo</span><span><span class="si sq sq-doing"></span>doing</span><span><span class="si sq sq-submitted"></span>submitted</span><span><span class="si sq sq-done"></span>done</span><span><span class="si sq sq-dropped"></span>dropped</span></span>
+</div>
+
+<div class="cand">
+<div class="big"><span class="si sq sq-sub-check"></span></div>
+<div>
+<h3>submitted A：方框里一个勾，不填满（没用上）</h3>
+<p>Worker 说做完了，还没验收。done 是同一个勾、再把方框填满：勾是「做完了」，填满是「合上了」。从 todo 到 done 一路是空、半满、打勾、填满，看得出走到哪一步。缺点是没填满的勾也像做完了，第一次看可能当成 done。</p>
+<div class="ctx">
+<div class="test"><span class="si sq sq-todo"></span><span class="si sq sq-doing"></span><span class="si sq sq-sub-check"></span><span class="si sq sq-done"></span><span class="si sq sq-dropped"></span></div>
+<div class="kid"><span class="el">└</span><span class="si sq sq-sub-check"></span><span class="id">T2</span><span>Server：建索引和迁移 0042</span></div>
+<div class="kid"><span class="el">└</span><span class="si sq sq-doing"></span><span class="id">T3</span><span>Server：搜索接口和排序</span></div>
+</div>
+</div>
+</div>
+
+<div class="cand">
+<div class="big"><span class="si sq sq-sub-arrow"></span></div>
+<div>
+<h3>submitted B：方框里一个向上的箭头（没用上）</h3>
+<p>「交上去了」，等别人看。和别的记号都不像，不会当成 done。缺点是像上传、像优先级高，和勾那一路没有关系，要单独记。</p>
+<div class="ctx">
+<div class="test"><span class="si sq sq-todo"></span><span class="si sq sq-doing"></span><span class="si sq sq-sub-arrow"></span><span class="si sq sq-done"></span><span class="si sq sq-dropped"></span></div>
+<div class="kid"><span class="el">└</span><span class="si sq sq-sub-arrow"></span><span class="id">T2</span><span>Server：建索引和迁移 0042</span></div>
+<div class="kid"><span class="el">└</span><span class="si sq sq-doing"></span><span class="id">T3</span><span>Server：搜索接口和排序</span></div>
+</div>
+</div>
+</div>
+<p class="ans">下面各处都已换成定下的样子：submitted 和 todo 一样。</p>
+</section>
+
+<section>
+<h2>遮住文字看</h2>
+<p class="intro">同样十三个图标，顺序也一样，上面是现在的样子，下面是 Task 换成圆角方形以后的样子。先别看下面那行小字，试着说出每个是 Worker、Task 还是 Coordinator。</p>
+<div class="duo">
+<div>
+<h4>现在：都是圆</h4>
+<div class="test">
+<span class="si si-waiting_user"></span><span class="si si-doing"></span><span class="si si-working"></span><span class="si si-todo"></span><span class="si si-idle"></span><span class="si si-submitted"></span><span class="si si-archived"></span><span class="si si-done"></span><span class="si si-error"></span><span class="si si-dropped"></span><span class="si si-waiting_system"></span><span class="si si-arch-check"></span><span class="si si-todo ready"></span>
+</div>
+</div>
+<div>
+<h4>提议：Task 是方的</h4>
+<div class="test">
+<span class="si si-waiting_user"></span><span class="si sq sq-doing"></span><span class="si si-working"></span><span class="si sq sq-todo"></span><span class="si si-idle"></span><span class="si sq sq-submitted"></span><span class="si si-archived"></span><span class="si sq sq-done"></span><span class="si si-error"></span><span class="si sq sq-dropped"></span><span class="si si-waiting_system"></span><span class="si si-ended-fill"></span><span class="si sq sq-todo ready"></span>
+</div>
+</div>
+</div>
+<p class="ans">依次是：Worker 等你回答、Task doing、Worker 工作中、Task todo、Worker 空闲、Task submitted、Worker 已归档、Task done、Worker 出错、Task dropped、Worker 等系统、Coordinator ended、Task todo（能开始了）。现在最难分的三对：等你回答和 doing（都是圆里填一块），已归档和 submitted（都是圆里填满或填一点），Coordinator 的 ended 和 Task 的 done（一模一样）。</p>
+</section>
+
+<section>
+<h2>混在一起的地方</h2>
+<p class="intro">左栏只有 Task，Workers 栏的列表头上只有 Worker，各自都不难认。难认的是两种挨在一起的几处。</p>
+
+<div class="pair">
+<h3>Workers 栏：一个 Worker 和挂在它下面的 Task</h3>
+<p>session 顶部「手上的 Task」、窄条上 hover 浮出的卡片也是这样。</p>
+<div class="duo">
+<div>
+<h4>现在</h4>
+<div class="wl"><span class="si si-waiting_user"></span><span class="nm">search-api<span class="rl">execute</span></span><span class="du">1 小时 45 分</span><span class="s2">等你回答 Q2：中文分词用哪种做法？</span></div>
+<div class="kid"><span class="el">└</span><span class="si si-doing"></span><span class="id">T3</span><span>Server：搜索接口和排序</span></div>
+<div class="wl"><span class="si si-working"></span><span class="nm">search-web<span class="rl">execute</span></span><span class="du">1 小时 45 分</span><span class="s2">在做空结果和出错的样子</span></div>
+<div class="kid"><span class="el">└</span><span class="si si-doing"></span><span class="id">T6</span><span>Web：搜索框和结果页</span></div>
+<div class="wl"><span class="si si-archived"></span><span class="nm">search-index<span class="rl">execute</span></span><span class="du">15:03</span><span class="s2">实现 T2：Server 建索引和迁移 0042</span></div>
+<div class="kid"><span class="el">└</span><span class="si si-submitted"></span><span class="id">T2</span><span>Server：建索引和迁移 0042</span></div>
+</div>
+<div>
+<h4>提议</h4>
+<div class="wl"><span class="si si-waiting_user"></span><span class="nm">search-api<span class="rl">execute</span></span><span class="du">1 小时 45 分</span><span class="s2">等你回答 Q2：中文分词用哪种做法？</span></div>
+<div class="kid"><span class="el">└</span><span class="si sq sq-doing"></span><span class="id">T3</span><span>Server：搜索接口和排序</span></div>
+<div class="wl"><span class="si si-working"></span><span class="nm">search-web<span class="rl">execute</span></span><span class="du">1 小时 45 分</span><span class="s2">在做空结果和出错的样子</span></div>
+<div class="kid"><span class="el">└</span><span class="si sq sq-doing"></span><span class="id">T6</span><span>Web：搜索框和结果页</span></div>
+<div class="wl"><span class="si si-archived"></span><span class="nm">search-index<span class="rl">execute</span></span><span class="du">15:03</span><span class="s2">实现 T2：Server 建索引和迁移 0042</span></div>
+<div class="kid"><span class="el">└</span><span class="si sq sq-submitted"></span><span class="id">T2</span><span>Server：建索引和迁移 0042</span></div>
+</div>
+</div>
+</div>
+
+<div class="pair">
+<h3>左栏：Task 的卡片里「交给」谁</h3>
+<div class="duo">
+<div>
+<h4>现在</h4>
+<div class="card">
+<div class="ttl2"><span class="si si-doing"></span>T3 Server：搜索接口和排序</div>
+<div class="f"><span>状态</span><span>doing · 1 小时 45 分</span></div>
+<div class="f"><span>交给</span><span><button class="wref"><span class="si si-waiting_user"></span>search-api</button></span></div>
+<div class="f"><span>依赖</span><span><span class="si si-submitted"></span> T2</span></div>
+</div>
+</div>
+<div>
+<h4>提议</h4>
+<div class="card">
+<div class="ttl2"><span class="si sq sq-doing"></span>T3 Server：搜索接口和排序</div>
+<div class="f"><span>状态</span><span>doing · 1 小时 45 分</span></div>
+<div class="f"><span>交给</span><span><button class="wref"><span class="si si-waiting_user"></span>search-api</button></span></div>
+<div class="f"><span>依赖</span><span><span class="si sq sq-submitted"></span> T2</span></div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="pair">
+<h3>首页：Coordinator 的列表</h3>
+<p>Coordinator 本身就是 Router 加一群 Worker，用的是同一套圆。ended 原来是圆里一个勾，和 Task 的 done 一样；提议换成实心灰圆，和已归档的 Worker 一样是「合上了」。</p>
+<div class="duo">
+<div>
+<h4>现在</h4>
+<div class="wl"><span class="si si-waiting_user"></span><span class="nm">Issue 全文搜索</span><span class="du">15:37</span></div>
+<div class="wl"><span class="si si-idle"></span><span class="nm">CLI 补全脚本</span><span class="du">昨天</span></div>
+<div class="wl"><span class="si si-arch-check"></span><span class="nm">发布脚本拆分</span><span class="du">11-25</span></div>
+</div>
+<div>
+<h4>提议</h4>
+<div class="wl"><span class="si si-waiting_user"></span><span class="nm">Issue 全文搜索</span><span class="du">15:37</span></div>
+<div class="wl"><span class="si si-idle"></span><span class="nm">CLI 补全脚本</span><span class="du">昨天</span></div>
+<div class="wl"><span class="si si-ended-fill"></span><span class="nm">发布脚本拆分</span><span class="du">11-25</span></div>
+</div>
+</div>
+</div>
+</section>
+
+<section>
+<h2>提议的全套</h2>
+<div class="fam">
+<span class="lb">Worker</span>
+<span class="items"><span><span class="si si-working"></span>工作中</span><span><span class="si si-waiting_user"></span>等你回答</span><span><span class="si si-waiting_system"></span>等系统</span><span><span class="si si-error"></span>出错</span><span><span class="si si-idle"></span>空闲</span><span><span class="si si-archived"></span>已归档</span></span>
+<span class="lb">Coordinator</span>
+<span class="items"><span><span class="si si-working"></span>有在工作的</span><span><span class="si si-waiting_user"></span>等你</span><span><span class="si si-error"></span>Router 停下了</span><span><span class="si si-idle"></span>没有在工作的</span><span><span class="si si-ended-fill"></span>ended</span></span>
+<span class="lb">Task</span>
+<span class="items"><span><span class="si sq sq-todo"></span>todo</span><span><span class="si sq sq-todo ready"></span>todo，能开始了</span><span><span class="si sq sq-doing"></span>doing</span><span><span class="si sq sq-submitted"></span>submitted</span><span><span class="si sq sq-done"></span>done</span><span><span class="si sq sq-dropped"></span>dropped</span></span>
+</div>
+<ol class="rules">
+<li>外形说是什么：圆的是 Agent（Worker，和 Router 所在的 Coordinator），方的是 Task。</li>
+<li>里面的记号说现在怎样。同一个记号在圆里、方里尽量不重复。</li>
+<li>填满说「合上了」：已归档的 Worker、ended 的 Coordinator、done 的 Task。dropped 不填满，是在 todo 的空方框上斜着划一条线。</li>
+<li>颜色只给要人注意的：琥珀是等你，红是出错。别的都是灰，submitted 也是。</li>
+</ol>
+</section>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":880,"height":2500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props || {};
+    return { dk: (p.dark === true || p.dark === 'true') ? 'dark' : '' };
+  }
+}
+</script>
+</body>
+</html>

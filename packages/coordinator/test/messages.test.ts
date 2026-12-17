@@ -1,0 +1,311 @@
+import { describe, expect, it } from '@vibench/test-kit';
+import {
+  composeDeckStart, composeToolRejection, deckCoordinatorBackground, deckIssue, deckIssueList, deckIssueToolText,
+  type DeckIssueInput, type DeckIssueListInput, type RouterToolRejection,
+} from '@vibench/prompts';
+import { entryLine, entryText } from '../src/composer/batch.ts';
+import { routerLaunch } from '../src/composer/launch.ts';
+import { insertEntry } from '../src/store.ts';
+import { fc } from './support/property.ts';
+import { RUNTIME, type Scripted, scripted } from './support/world.ts';
+
+// Every text the coordinator sends its Router, verbatim (kb/plans/coordinator/coordinator-loop.md
+// 「逻辑变动」test/messages/): fixed data through the Composer and the tools, as the Router would get it.
+// The words live in @vibench/prompts; this is the one place their wording is guarded (packages/prompts'
+// own tests only check their structure). A change of words shows here as a diff to review: run
+// `VIBENCH_UPDATE_SNAPSHOTS=1 pnpm test test/messages.test.ts` and read it before committing.
+
+const snapshot = (name: string) => `./messages/${name}`;
+
+/** A coordinator with a long record for reference and the user's words, its first batch sent. */
+async function story() {
+  const w = await scripted({ truncateLimit: 80 });
+  const id = w.create();
+  insertEntry(w.db, id, {
+    at: w.clock.now().toISOString(),
+    kind: 'system.event',
+    from: 'system',
+    to: null,
+    expects: 'info',
+    links: [],
+    content: { text: `A long note for reference. ${'and more '.repeat(20)}until the end.` },
+    byBatch: null,
+    byAttempt: null,
+    sessionId: null,
+    turn: null,
+    source: null,
+  });
+  w.clock.advance(60_000);
+  w.say(id, '  Let us build the shop: {{title}} and $& stay as written.\n\nPayments first.  ');
+  await w.settle();
+  return { w, id, sent: w.router.unplayed()[0]! };
+}
+
+/** Each call and what it returned, one after another. */
+function calls(w: Scripted, sent: { coordinatorId: string; sessionId: string }, list: [string, unknown][]): string {
+  return list
+    .map(([tool, args]) => {
+      const result = w.call(sent, tool, args);
+      return `### ${tool} ${JSON.stringify(args)}\n${result.ok ? result.text : `(rejected) ${result.reason}`}`;
+    })
+    .join('\n\n');
+}
+
+describe('what the Router is sent', () => {
+  it('sends just the ordered Issue numbers and the exact first words to the Router', async () => {
+    const cases = [
+      composeDeckStart([12], ''),
+      composeDeckStart([34, 12], '  🦊 {{title}} $&\nWork on #99.'),
+      composeDeckStart([12], ' \t '),
+      composeDeckStart([], 'Work on #12.\n\n  🦊  '),
+    ];
+    const lines = cases.map(start => JSON.stringify(start));
+    for (const start of cases.slice(0, 2)) {
+      const w = await scripted();
+      const id = w.create();
+      const seq = w.say(id, start.text);
+      await w.settle();
+      expect(w.coordinators.entry(id, seq)).toMatchObject({ kind: 'user.message', content: { text: start.text } });
+      expect(w.thread(id).filter(e => e.kind === 'user.message')).toHaveLength(1);
+      lines.push(w.batches(id)[0]!.text);
+    }
+    await expect(lines.join('\n\n') + '\n').toMatchFileSnapshot(snapshot('deck-start.txt'));
+  });
+
+  it('describes project-wide Issue creation, handoff and state changes', async () => {
+    const w = deckIssueToolText;
+    const lines = [deckCoordinatorBackground('Demo', '/repo', 'Mac'), w.comment, w.text, w.create, w.title,
+      w.description, w.attachments, w.created(2), w.commented(1), w.timeout, w.blank, w.limit,
+      w.unreadable('/image', 'missing'), w.setState, w.issue, w.state, w.stateSet(1, 'done', true),
+      w.stateSet(2, 'dropped', false), w.stateSet(3, 'open', true), w.claiming(1), w.missing(99)];
+    await expect(lines.join('\n') + '\n').toMatchFileSnapshot(snapshot('issue-write.txt'));
+  });
+
+  it('uses Issue states for the list, dependencies, history and oversized previews', async () => {
+    const w = deckIssueToolText;
+    const rows: DeckIssueListInput[] = [
+      { number: 12, title: 'One', state: 'open', updatedAt: 'today', attention: 'question' },
+      { number: 34, title: 'Two', state: 'done', updatedAt: 'today' },
+      { number: 56, title: 'Three', state: 'dropped', updatedAt: 'yesterday' },
+    ];
+    const issue: DeckIssueInput = {
+      ...rows[0]!, dependsOn: rows.slice(1), description: 'Read {{this}}.', extraRequirements: 'Keep $&.',
+      workspace: 'main', worktree: null, history: [
+        { at: '10:00', kind: 'coordinator_started', title: null },
+        { at: '11:00', kind: 'coordinator_ended', title: 'Demo' },
+        { at: '11:15', kind: 'state_changed', from: 'open', to: 'done', by: 'User' },
+        { at: '11:25', kind: 'state_changed', from: 'done', to: 'open' },
+        { at: '11:30', kind: 'coordinator_started', title: 'Demo', reopened: true },
+      ],
+    };
+    const tree = { number: 12, full: true, type: null, attachments: null, plan: [{ version: 1, state: 'pending' }],
+      artifacts: null, verifications: null, reviews: null };
+    const path = '/device/snapshot.md';
+    const lines = [w.list, w.status, w.invalidStatus, deckIssueList([]), deckIssueList(rows), w.read,
+      deckIssue(issue, ['First', 'Last'], tree, ['plan/v1']),
+      deckIssue(issue, ['Last'], tree, ['plan/v1'], w.comments(10, path)),
+      w.file, w.path, w.delivered(path), w.failed('offline'), w.noMaterial(12)];
+    await expect(lines.join('\n') + '\n').toMatchFileSnapshot(snapshot('issue-read.txt'));
+  });
+
+  it('its system prompt and its tools', async () => {
+    const { w, id } = await story();
+    const launch = routerLaunch(w.coordinator(id), 'isolated', '/vb/coordinators/crd_1/router', RUNTIME);
+    await expect(launch.launch?.systemPrompt).toMatchFileSnapshot(snapshot('router-system-prompt.txt'));
+    const tools = w.coordinators.routerTools();
+    await expect(`${JSON.stringify(tools, null, 2)}\n`).toMatchFileSnapshot(snapshot('router-tools.json'));
+  });
+
+  it('records and reads reminders in the Router’s tools', async () => {
+    const w = await scripted({ clockEveryMs: 0 });
+    const id = w.create();
+    w.say(id, 'Check on CI later.');
+    await w.settle();
+    const sent = w.router.sent[0]!;
+    const before = calls(w, sent, [
+      ['list', { what: 'reminders' }],
+      ['set_reminder', { after_minutes: 1.5, text: 'Check CI' }],
+      ['set_reminder', { after_minutes: 2, text: 'Check the deploy' }],
+      ['list', { what: 'reminders' }],
+      ['read', { id: 'R1' }],
+      ['read_status', {}],
+      ['cancel_reminder', { id: 'R2' }],
+      ['read', { id: 'R2' }],
+      ['cancel_reminder', { id: 'R2' }],
+      ['cancel_reminder', { id: 'R3' }],
+    ]);
+    await w.tick(90_000);
+    const after = calls(w, sent, [
+      ['read', { id: 'R1' }],
+      ['cancel_reminder', { id: 'R1' }],
+    ]);
+    await expect(before + '\n\n' + after + '\n').toMatchFileSnapshot(snapshot('reminder-tools.txt'));
+  });
+
+  it("a batch: the user's words whole, a long record cut", async () => {
+    const { w, id } = await story();
+    await expect(w.batches(id)[0]!.text).toMatchFileSnapshot(snapshot('batch.txt'));
+  });
+
+  it('sends each answer in a group, including skipped questions, with the original text', async () => {
+    const { w, id, sent } = await story();
+    const question = {
+      question: 'Which do you prefer?',
+      impact: 'The next step depends on it.',
+      options: [{ name: 'a' }, { name: 'b' }],
+      recommend: 'a',
+    };
+    expect(w.call(sent, 'ask_user', { questions: [question, question, question] }).ok).toBe(true);
+    const askedEntry = w.coordinators.questions(id)[0]!.askedEntry;
+    const seq = w.coordinators.answerGroup(
+      id,
+      askedEntry,
+      [
+        { n: 1, option: 'a', text: '  Keep {{scope}} and $&.\nThis is the second line.' },
+        { n: 3, text: '  Use the temporary directory.' },
+      ],
+      'user',
+      '  Keep both.\n  Thanks.\n',
+    );
+    const text = entryText(w.coordinators.entry(id, seq)!);
+    await expect(text).toMatchFileSnapshot(snapshot('group-answer.txt'));
+    w.router.play();
+    await w.settle();
+    expect(w.router.sent).toHaveLength(2);
+    expect(w.router.sent.at(-1)!.text).toContain(text);
+    expect(text.endsWith('  Keep both.\n  Thanks.\n')).toBe(true);
+  });
+
+  it('previews the group note when every question was skipped, keeping the full answer intact', async () => {
+    const { w, id, sent } = await story();
+    const question = { question: 'Which?', impact: 'Build waits.', options: [{ name: 'a' }, { name: 'b' }], recommend: 'a' };
+    expect(w.call(sent, 'ask_user', { questions: [question] }).ok).toBe(true);
+    const group = w.coordinators.questions(id)[0]!.askedEntry;
+    const seq = w.coordinators.answerGroup(id, group, [], 'user', '  Keep both.\n  Thanks.\n');
+    const entry = w.coordinators.entry(id, seq)!;
+    fc.assert(fc.property(fc.integer({ min: 1, max: 300 }), length => {
+      const first = '🪵'.repeat(length) + '。';
+      const note = '  ' + first + '下一句。\n  ';
+      const sample = { ...entry, content: { ...entry.content, note } };
+      const points = Array.from('Q1 · (No answer provided) · ' + first);
+      const expected = points.length > 160 ? points.slice(0, 159).join('') + '…' : points.join('');
+      expect(entryLine(w.db, sample).text).toBe(expected);
+      expect(entryText(sample)).toBe('Q1\n(No answer provided)\n\nGroup note:\n' + note);
+    }));
+    expect(entryLine(w.db, entry).text).toBe('Q1 · (No answer provided) · Keep both.');
+  });
+
+  it('reads a stored single answer with the same text as its grouped equivalent', async () => {
+    const { w, id } = await story();
+    const answer = { option: 'b', text: '  Keep the original.\n  ' };
+    const legacy = insertEntry(w.db, id, {
+      at: w.clock.now().toISOString(),
+      kind: 'user.answer',
+      from: 'user',
+      to: 'router',
+      expects: 'reply',
+      links: ['Q7'],
+      content: answer,
+      byBatch: null,
+      byAttempt: null,
+      sessionId: null,
+      turn: null,
+      source: null,
+    });
+    const stored = w.coordinators.entry(id, legacy)!;
+    expect(entryText(stored)).toBe('Q7\nOption: b\n  Keep the original.\n  ');
+    expect(entryText(stored)).toBe(entryText({ ...stored, content: { answers: [{ n: 7, ...answer }] } }));
+  });
+
+  it('what each tool returns, and why a call is turned away', async () => {
+    const { w, sent } = await story();
+    const replies = calls(w, sent, [
+      ['write_status', { goal: 'An online shop for the bakery.', summary: 'Nothing built yet.' }],
+      [
+        'write_status',
+        {
+          goal: 'An online shop for the bakery.',
+          summary: 'Nothing built yet.',
+          next: 'Choose how to take payments.',
+          title: 'Bakery shop',
+        },
+      ],
+      ['write_status', { next: 'Build the cart.', title: 'Other' }],
+      ['write_status', {}],
+      ['write_status', { next: 'Build the cart.' }],
+      [
+        'record_decision',
+        {
+          chose: "Stripe for payments. It was the user's call.",
+          why: 'They already use it for the café.',
+          links: ['E:2'],
+        },
+      ],
+      ['record_decision', { chose: 42 }],
+      ['record_decision', { chose: 'a', why: 'b', links: ['E:99', 'D7'] }],
+      ['read_status', {}],
+      ['list', { what: 'decisions' }],
+      ['list', { what: 'entries', limit: 2 }],
+      ['list', { what: 'tasks' }],
+      ['read', { id: 'E:1' }],
+      ['read', { id: 'E:2' }],
+      ['read', { id: 'D1' }],
+      ['read', { id: 'D9' }],
+      ['fly', {}],
+    ]);
+    await expect(`${replies}\n`).toMatchFileSnapshot(snapshot('tool-replies.txt'));
+  });
+
+  it('write_status the first time, the user having named the coordinator', async () => {
+    const { w, sent } = await story();
+    w.client.prepare("UPDATE crd_coordinators SET title = 'My bakery', title_set_by = 'user'").run();
+    const reply = calls(w, sent, [['write_status', { goal: 'g', summary: 's', next: 'n', title: 'Bakery shop' }]]);
+    await expect(`${reply}\n`).toMatchFileSnapshot(snapshot('tool-replies-user-title.txt'));
+  });
+
+  it('a retry: in the same session, then in a new one, with what was done', async () => {
+    const { w, id, sent } = await story();
+    w.router.play(
+      {
+        calls: [
+          {
+            tool: 'write_status',
+            args: { goal: 'An online shop.', summary: 'Nothing yet.', next: 'Payments.', title: 'Shop' },
+          },
+          { tool: 'record_decision', args: { chose: 'Stripe', why: 'They use it.' } },
+          { tool: 'read_status' },
+        ],
+        end: { failed: 'turn_error', sawTurnEnd: true },
+      },
+      sent,
+    );
+    w.retry(id);
+    await w.settle();
+    const same = w.router.unplayed()[0]!;
+    expect(same.via).toBe('deliver');
+    await expect(same.text).toMatchFileSnapshot(snapshot('retry-same-session.txt'));
+    w.router.play({ end: { failed: 'session_failed' } }, same);
+    w.retry(id);
+    await w.settle();
+    const fresh = w.router.unplayed()[0]!;
+    expect(fresh.via).toBe('replace');
+    await expect(fresh.text).toMatchFileSnapshot(snapshot('retry-new-session.txt'));
+  });
+
+  it('every reason a call is turned away', async () => {
+    const all: RouterToolRejection[] = [
+      { kind: 'no_coordinator', coordinatorId: 'crd_9' },
+      { kind: 'coordinator_ended' },
+      { kind: 'session_replaced', sessionId: 'as_3' },
+      { kind: 'no_tool', name: 'fly' },
+      { kind: 'bad_arguments', issues: ['chose: Invalid input: expected string, received number'] },
+      { kind: 'status_first', missing: ['next', 'title'] },
+      { kind: 'status_nothing' },
+      { kind: 'status_title' },
+      { kind: 'not_found', ids: ['E:99', 'D7'] },
+      { kind: 'failed', message: 'cannot read properties of undefined' },
+    ];
+    const text = all.map((rejection) => `### ${rejection.kind}\n${composeToolRejection(rejection)}`).join('\n\n');
+    await expect(`${text}\n`).toMatchFileSnapshot(snapshot('rejections.txt'));
+  });
+});

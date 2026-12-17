@@ -1,0 +1,544 @@
+{
+ "agent": "agy",
+ "source": "agy 1.5.32, lab recording e1.jsonl (2026-12-16), through the driver's filter and turns",
+ "note": "One turn: a file read, edited and written, a command that exits 3, then the reply, which came in pieces.",
+ "steps": [
+  {
+   "event": {
+    "name": "session.started",
+    "ts": "2026-12-16T03:00:05.020Z",
+    "payload": {
+     "agentSessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+     "cwd": "/tmp/vibench-fixture/repo",
+     "model": "gemini-4-hydrogen"
+    }
+   }
+  },
+  {
+   "send": "a",
+   "text": "Do these one by one: 1) read a.txt 2) change the line \"two\" to \"TWO\" in a.txt with your edit tool 3) create b.txt with the content \"hello\" 4) run the shell command: echo \"S=$VIBENCH_SESSION\"; git status --short; exit 3",
+   "inputId": "10000000-0000-4000-8000-000000000001"
+  },
+  {
+   "receipt": "a"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:05.020Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnStarted",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:05.025Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 0,
+        "size": 1048576
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:09.743Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10214,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 10062,
+           "outputTokens": 152,
+           "cachedReadTokens": 0,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 116,
+           "totalTokens": 10214
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:09.744Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call_5021816376829810247",
+        "name": "read_file",
+        "status": "in_progress",
+        "kind": "read",
+        "title": "File a.txt",
+        "locations": [
+         {
+          "path": "/tmp/vibench-fixture/repo/a.txt"
+         }
+        ],
+        "rawInput": {
+         "Path": "/tmp/vibench-fixture/repo/a.txt"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:09.746Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call_5021816376829810247",
+        "name": "read_file",
+        "status": "completed",
+        "kind": "read",
+        "title": "File a.txt",
+        "locations": [
+         {
+          "path": "/tmp/vibench-fixture/repo/a.txt"
+         }
+        ],
+        "rawInput": {
+         "Path": "/tmp/vibench-fixture/repo/a.txt"
+        },
+        "rawOutput": "Showing lines 1-3 of 3\n1: one\n2: two\n3: three",
+        "content": [
+         {
+          "type": "content",
+          "content": {
+           "type": "text",
+           "text": "Showing lines 1-3 of 3\n1: one\n2: two\n3: three"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:14.235Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10329,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 12518,
+           "outputTokens": 226,
+           "cachedReadTokens": 7799,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 142,
+           "totalTokens": 20543
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:14.236Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call_8171005089799089061",
+        "name": "edit_file",
+        "status": "in_progress",
+        "kind": "edit",
+        "title": "File a.txt",
+        "locations": [
+         {
+          "path": "/tmp/vibench-fixture/repo/a.txt"
+         }
+        ],
+        "rawInput": {
+         "Path": "/tmp/vibench-fixture/repo/a.txt",
+         "Replacement": "TWO",
+         "Target": "two"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:14.240Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call_8171005089799089061",
+        "name": "edit_file",
+        "status": "completed",
+        "kind": "edit",
+        "title": "File a.txt",
+        "locations": [
+         {
+          "path": "/tmp/vibench-fixture/repo/a.txt"
+         }
+        ],
+        "rawInput": {
+         "Path": "/tmp/vibench-fixture/repo/a.txt",
+         "Replacement": "TWO",
+         "Target": "two"
+        },
+        "rawOutput": {},
+        "content": [
+         {
+          "type": "diff",
+          "path": "/tmp/vibench-fixture/repo/a.txt",
+          "added": 1,
+          "removed": 1
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:18.255Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10441,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 14695,
+           "outputTokens": 284,
+           "cachedReadTokens": 16005,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 158,
+           "totalTokens": 30984
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:18.255Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call_3479904309562922910",
+        "name": "write_file",
+        "status": "in_progress",
+        "kind": "edit",
+        "title": "File b.txt",
+        "locations": [
+         {
+          "path": "/tmp/vibench-fixture/repo/b.txt"
+         }
+        ],
+        "rawInput": {
+         "Content": "hello",
+         "Path": "/tmp/vibench-fixture/repo/b.txt"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:18.258Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call_3479904309562922910",
+        "name": "write_file",
+        "status": "completed",
+        "kind": "edit",
+        "title": "File b.txt",
+        "locations": [
+         {
+          "path": "/tmp/vibench-fixture/repo/b.txt"
+         }
+        ],
+        "rawInput": {
+         "Content": "hello",
+         "Path": "/tmp/vibench-fixture/repo/b.txt"
+        },
+        "rawOutput": {},
+        "content": [
+         {
+          "type": "diff",
+          "path": "/tmp/vibench-fixture/repo/b.txt",
+          "added": 1,
+          "removed": 0
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:24.436Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10553,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 16825,
+           "outputTokens": 373,
+           "cachedReadTokens": 24339,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 186,
+           "totalTokens": 41537
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:24.436Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call_6016357478976305404",
+        "name": "run_command",
+        "status": "in_progress",
+        "kind": "execute",
+        "title": "echo \"S=$VIBENCH_SESSION\"; git status --short; exit 3",
+        "rawInput": {
+         "CommandLine": "echo \"S=$VIBENCH_SESSION\"; git status --short; exit 3",
+         "WaitMsBeforeAsync": 5000,
+         "toolSummary": "Check session, git status, exit 3"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:24.473Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call_6016357478976305404",
+        "name": "run_command",
+        "status": "completed",
+        "kind": "execute",
+        "title": "echo \"S=$VIBENCH_SESSION\"; git status --short; exit 3",
+        "rawInput": {
+         "CommandLine": "echo \"S=$VIBENCH_SESSION\"; git status --short; exit 3",
+         "WaitMsBeforeAsync": 5000,
+         "toolSummary": "Check session, git status, exit 3"
+        },
+        "rawOutput": {
+         "output": "Command exited with code 3.\n\nCommand output:\nS=as_probe\r\n M a.txt\r\n?? b.txt\r\n",
+         "exit_code": 3
+        },
+        "content": [
+         {
+          "type": "content",
+          "content": {
+           "type": "text",
+           "text": "Command exited with code 3.\n\nCommand output:\nS=as_probe\r\n M a.txt\r\n?? b.txt\r\n"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:28.746Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+         "type": "text",
+         "text": "Completed all four steps:\n\n1. Read [a.txt](file:///tmp/vibench-fixture/repo/a.txt) (`one`, `two`, `three`).\n2. Updated `two` to `TWO` in [a.txt](file:///tmp/vibench-fixture/repo/a.txt).\n3. Created [b.txt](file:///tmp/vibench-fixture/repo/b.txt) with content `hello`.\n4. Ran `echo \"S=$VIBENCH_SESSION\"; git status --short; exit 3`, which exited with code `3` and output:\n   ```\n   S=as_probe\n    M a.txt\n   ?? b.txt\n   ```\n\nPINEAPPLE"
+        },
+        "messageId": "step-9"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:28.746Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "fdf91c49-19d7-4133-aa38-223798c2e4c2",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10795,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 19011,
+           "outputTokens": 567,
+           "cachedReadTokens": 32754,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 204,
+           "totalTokens": 52332
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:28.747Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnEnded",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000001",
+       "inputIds": [
+        "10000000-0000-4000-8000-000000000001"
+       ],
+       "stopReason": "end_turn",
+       "interrupted": false,
+       "usage": {
+        "inputTokens": 19011,
+        "outputTokens": 567,
+        "cachedReadTokens": 32754,
+        "cachedWriteTokens": 0,
+        "thoughtTokens": 204,
+        "totalTokens": 52332
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

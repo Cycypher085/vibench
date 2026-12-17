@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import type { CoordinatorModelChoice, CoordinatorPreference, CoordinatorPreferredModel } from '../src/lib/api/types.ts';
+import {
+  coordinatorModel,
+  legacySettings,
+  midwayChanges,
+  overrideMark,
+  overrideNames,
+  readingHint,
+  reloadedWords,
+} from '../src/lib/running-preference.ts';
+import type { CoordinatorSession } from '../src/lib/session-facts.ts';
+import { modelRow, startSource } from '../src/lib/start-preference.ts';
+import { agentDirectory } from '../src/storybook/fixtures.ts';
+
+// The settings on the title menu (kb/plans/2026-12-16-title-menu-config/index.md): what differs from the
+// file, and what the session at work does not follow yet.
+
+const entries = agentDirectory();
+const SONNET: CoordinatorModelChoice = { agent: 'claude', model: 'claude-sonnet-5-5', effort: null };
+const OPUS: CoordinatorModelChoice = { agent: 'claude', model: 'claude-opus-5-5', effort: 'high' };
+const listed = (choice: CoordinatorModelChoice): CoordinatorPreferredModel => ({ text: choice.model, choice, problem: null });
+const session: CoordinatorSession = {
+  n: 1,
+  id: 'as_router',
+  mode: 'isolated',
+  choice: SONNET,
+  startedAt: '2026-12-16T00:00:00.000Z',
+  lastActivityAt: null,
+  observedEffort: 'medium',
+  contextUsage: null,
+};
+
+describe('和文件不一样的项', () => {
+  const overrides: CoordinatorPreference['overrides'] = [
+    { path: 'router.models', by: 'start' },
+    { path: 'roles.develop', by: 'session' },
+    { path: 'router.readProject', by: 'session' },
+  ];
+
+  it('写是开工时选的，还是中途改的；和文件一样的不写', () => {
+    expect(overrideMark(overrides, 'router.models')).toBe('开工时选的');
+    expect(overrideMark(overrides, 'roles.develop')).toBe('中途改的');
+    expect(overrideMark(overrides, 'guidelines')).toBeUndefined();
+  });
+
+  it('提示只数中途改的，按菜单的顺序写名字', () => {
+    expect(midwayChanges(overrides)).toEqual({ count: '中途改了 2 项', names: '读项目、Roles 里的 develop' });
+    expect(midwayChanges(overrides.slice(0, 1))).toBeNull();
+  });
+
+  it('每一项都有名字，不认识的照写路径', () => {
+    expect(
+      overrideNames(['roles.ui-develop', 'worker.models', 'guidelines', 'router.notify', 'router.models', 'router.speed']),
+    ).toBe('Coordinator 模型、Worker 中途通知、Guidelines、Worker 模型、Roles 里的 ui-develop、router.speed');
+  });
+
+  it('重新读取以后：取消了哪些；开工时选的模型没了要说清楚', () => {
+    expect(reloadedWords([], overrides)).toBe('已重新读取');
+    expect(reloadedWords(['roles.develop', 'router.readProject'], overrides)).toBe(
+      '已重新读取，取消了中途改的：读项目、Roles 里的 develop',
+    );
+    expect(reloadedWords(['router.models'], overrides)).toBe(
+      '已重新读取，开工时选的 Coordinator 模型现在用不了，改按配置文件',
+    );
+  });
+});
+
+describe('Coordinator 的模型 coordinatorModel', () => {
+  const read = (choice: CoordinatorModelChoice, held: CoordinatorSession | null, more: { mode?: string; mark?: string } = {}) =>
+    coordinatorModel(modelRow([listed(choice)]), { session: held, mode: 'isolated', entries, ...more });
+
+  it('没写 effort：写当前会话实际用的那一档', () => {
+    expect(read(SONNET, session)).toEqual({
+      row: { kind: 'runs', choice: { ...SONNET, effort: 'medium' }, spares: [], skipped: [] },
+      hint: '没写 effort，这是默认档',
+    });
+  });
+
+  it.each([
+    ['还没有会话', null, 'isolated'],
+    ['不知道实际的 effort', { ...session, observedEffort: null }, 'isolated'],
+    ['下一条会话改成读项目，默认档可能不同', session, 'in-project'],
+  ])('没写 effort，%s：照写默认', (_, held, mode) => {
+    expect(read(SONNET, held, { mode })).toMatchObject({ row: { choice: SONNET }, hint: '' });
+  });
+
+  it('当前会话用的是别的模型或 effort：写它还是哪个', () => {
+    expect(read(OPUS, session, { mark: '中途改的' })).toMatchObject({
+      row: { choice: OPUS },
+      hint: '中途改的。现在这条会话还是 Sonnet 5.5 medium，换一条会话后才按这个来',
+    });
+    expect(read(OPUS, { ...session, choice: { ...OPUS, effort: 'low' }, observedEffort: null }).hint).toBe(
+      '现在这条会话还是 Opus 5.5 low，换一条会话后才按这个来',
+    );
+    expect(read(OPUS, { ...session, choice: OPUS, observedEffort: 'high' }).hint).toBe('');
+  });
+});
+
+it('读项目和当前会话不一样：写它还是哪种', () => {
+  expect(readingHint('in-project', session, '中途改的')).toBe('中途改的。现在这条会话还是「不读」，换一条会话后才按这个来');
+  expect(readingHint('isolated', { ...session, mode: 'in-project' }, undefined)).toBe(
+    '现在这条会话还是「可以读」，换一条会话后才按这个来',
+  );
+  expect(readingHint('isolated', session, undefined)).toBe('');
+  expect(readingHint('in-project', null, undefined)).toBe('');
+});
+
+describe('来源 startSource 的运行中说法', () => {
+  const file = (scope: 'project' | 'global', state: 'ok' | 'missing' | 'invalid') => ({
+    scope,
+    path: `/Users/dev/${scope === 'project' ? 'Code/app/' : ''}.agents/coordinator.yaml`,
+    state,
+    problems: state === 'invalid' ? ['第 2 行：roles 应为列表'] : [],
+  });
+  const of = (source: CoordinatorPreference['source'], states: ['ok' | 'missing' | 'invalid', 'ok' | 'missing']) =>
+    startSource(
+      { source, files: [file('project', states[0]), file('global', states[1])] } as CoordinatorPreference,
+      true,
+    );
+
+  it('不说「这次」和「开工后」', () => {
+    const said = [of('builtin', ['missing', 'missing']), of('project', ['ok', 'ok']), of('global', ['invalid', 'ok'])];
+    for (const { line, why, faults } of said)
+      expect([line, why, ...faults.map(({ text }) => text)].join()).not.toMatch(/这次|开工/);
+    expect(said[2]!.faults[0]!.text).toBe('项目配置文件写错了，没有用它。第 2 行：roles 应为列表');
+  });
+});
+
+describe('有配置文件之前开的 legacySettings', () => {
+  it('每个 role 用它存下的模型，没存的和 Worker 一样；没存模型名的写默认模型', () => {
+    const { router, worker, roles } = legacySettings({
+      defaults: { router: SONNET, default: { agent: 'claude', model: null, effort: null }, plan: OPUS },
+    });
+    expect(modelRow(router.models)).toMatchObject({ kind: 'runs', choice: SONNET });
+    expect(modelRow(worker.models)).toEqual({ kind: 'unchecked', text: '默认模型' });
+    expect(roles.map(({ name }) => name)).toEqual(['advisor', 'plan', 'design', 'execute', 'review', 'verify']);
+    expect(modelRow(roles[1]!.models)).toMatchObject({ kind: 'runs', choice: OPUS });
+    expect(roles[0]!.models).toEqual([]);
+  });
+});

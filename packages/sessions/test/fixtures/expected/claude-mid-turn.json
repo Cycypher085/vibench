@@ -1,0 +1,63 @@
+[
+  {
+    "seq": 1,
+    "kind": "session_started",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_started",
+      "resumed": false,
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions"
+    },
+    "detail": null
+  },
+  {
+    "seq": 6,
+    "kind": "tool_call",
+    "toolUseId": "toolu_01G5JFxFduBWBN421T1JRrbv",
+    "requestId": null,
+    "data": {
+      "kind": "tool_call",
+      "toolUseId": "toolu_01G5JFxFduBWBN421T1JRrbv",
+      "name": "Bash",
+      "summary": "sleep 8",
+      "state": "done"
+    },
+    "detail": {
+      "input": {
+        "command": "sleep 8",
+        "description": "Sleep for 8 seconds"
+      },
+      "result": {
+        "text": "(Bash completed with no output)",
+        "truncated": false
+      }
+    }
+  },
+  {
+    "seq": 13,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "DONE-ONE\nDONE-TWO"
+    },
+    "detail": null
+  },
+  {
+    "seq": 15,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "outcome": "completed",
+      "subtype": "success",
+      "durationMs": 11886,
+      "numTurns": 2
+    },
+    "detail": null
+  }
+]

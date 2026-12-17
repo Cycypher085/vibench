@@ -1,0 +1,188 @@
+import type { CoordinatorDetail, CoordinatorFlag, CoordinatorSummary } from './api/types.ts';
+import { type HomeAttention, type HomeTarget, inboxItem } from './coordinator-home.ts';
+import { openGroups } from './coordinator-question.ts';
+import { inlineTokens } from './coordinator-thread.ts';
+import { coordinatorRow, type WorkerView } from './coordinator-view.ts';
+import { shortSpan } from './coordinator-work.ts';
+
+export type MobileTarget = HomeTarget | { kind: 'reply'; n: number };
+
+export interface MobileItem {
+  key: string;
+  coordinator: string;
+  owner: string;
+  kind: MobileTarget['kind'];
+  target: MobileTarget;
+  title: string;
+  sub: string;
+  ago: string;
+  since: string;
+}
+
+/** Only for summaries beyond the cap. The overview has all flags and all members of each group. */
+export function fullAttention(detail: CoordinatorDetail): HomeAttention[] {
+  if (detail.summary.state !== 'open') return [];
+  const items: HomeAttention[] = detail.summary.attention.filter((item) => item.kind === 'router');
+  for (const { questions, askedEntry, forWorker, since } of openGroups(detail.questions)) {
+    const { question, impact } = questions[0]!;
+    items.push({
+      kind: 'question',
+      n: questions.find((q) => q.status === 'open')!.n,
+      askedEntry,
+      count: questions.length,
+      question,
+      impact,
+      forWorker,
+      since,
+    });
+  }
+  for (const flag of detail.flags) {
+    if (flag.status === 'open' && flag.blocking) {
+      items.push({
+        kind: 'flag',
+        n: flag.n,
+        title: flag.title,
+        impact: flag.impact,
+        since: flag.blockingSince ?? flag.statusSince,
+      });
+    }
+  }
+  return items;
+}
+
+const byWait = (a: MobileItem, b: MobileItem) => a.since.localeCompare(b.since) || a.key.localeCompare(b.key);
+const priority = { router: 0, question: 1, flag: 2, reply: 3 };
+
+export function mobileInbox(rows: readonly CoordinatorSummary[], names: ReadonlyMap<string, string>, now: Date) {
+  const waves: MobileItem[][] = [];
+  const replies: MobileItem[] = [];
+  const missing: string[] = [];
+  let total = 0;
+  for (const summary of rows) {
+    if (summary.state !== 'open') continue;
+    const row = coordinatorRow(summary, names);
+    const coordinator = row.id;
+    const owner = (row.title ?? '新的 Coordinator') + ' · ' + row.project;
+    const actions = new Map<string, MobileItem>();
+    for (const item of summary.attention) {
+      const identity = item.kind === 'router' ? item.since : item.kind === 'question' ? item.askedEntry : item.n;
+      const key = JSON.stringify([coordinator, item.kind, identity]);
+      const look = inboxItem(row, item, now);
+      const words =
+        item.kind === 'question'
+          ? {
+              title: (item.forWorker ?? 'Coordinator') + ' 问了 ' + item.count + ' 个问题',
+              sub: item.question,
+            }
+          : item.kind === 'flag'
+            ? { title: 'F' + item.n + ' · ' + item.title }
+            : {};
+      actions.set(key, { ...look, ...words, key, coordinator, owner, since: item.since });
+    }
+    total += Math.max(summary.attentionCount, actions.size);
+    if (summary.attentionCount > actions.size) missing.push(coordinator);
+    [...actions.values()]
+      .sort((a, b) => priority[a.kind] - priority[b.kind] || byWait(a, b))
+      .forEach((item, i) => (waves[i] ??= []).push(item));
+    const reply = summary.settledReply;
+    if (reply && reply.seq > (summary.readSeq ?? 0)) {
+      total++;
+      replies.push({
+        key: JSON.stringify([coordinator, 'reply', reply.seq]),
+        coordinator,
+        owner,
+        kind: 'reply',
+        target: { kind: 'reply', n: reply.seq },
+        since: reply.at,
+        ago: shortSpan(reply.at, now),
+        title: 'Coordinator 已回复',
+        sub: reply.preview,
+      });
+    }
+  }
+  return { items: [...waves.flatMap((wave) => wave.sort(byWait)), ...replies.sort(byWait)], missing, total };
+}
+
+/** A route entry owns a round. It carries identities only, never titles, previews or drafts. */
+export interface MobileRound {
+  current: string;
+  remaining: string[];
+  skipped: string[];
+}
+
+export function startRound(items: MobileItem[], key: string): MobileRound | null {
+  const keys = items.map((item) => item.key);
+  const at = keys.indexOf(key);
+  return at < 0 ? null : { current: key, remaining: [...keys.slice(at + 1), ...keys.slice(0, at)], skipped: [] };
+}
+
+/**
+ * What stands above the input of a work page: `lead` in the open, `other` counted behind 其他待办. While
+ * anything here waits for the user (`pending`, unread replies aside), one of it leads and the round offers
+ * nothing of another Coordinator. `flag` and `reply` are what the address already shows.
+ */
+export function workActions(
+  local: readonly MobileItem[],
+  { current, flag, reply }: { current?: string; flag: number; reply: number },
+) {
+  const shown = ({ target }: MobileItem) =>
+    (target.kind === 'flag' && target.n === flag) || (target.kind === 'reply' && target.n === reply);
+  const waits = local.filter((item) => item.kind !== 'reply');
+  // `local` has the kinds in order: the Router, Questions, Flags. The user's own choice leads among its kind.
+  const kind = waits[0]?.kind;
+  const lead =
+    waits.find((item) => item.kind === kind && (kind === 'flag' ? shown(item) : item.key === current)) ??
+    waits[0] ??
+    (current === undefined ? local[0] : undefined);
+  return {
+    pending: waits.length > 0,
+    lead,
+    leadShown: !!lead && shown(lead),
+    other: local.filter((item) => item !== lead && !shown(item)),
+  };
+}
+
+export function advanceRound(round: MobileRound, items: MobileItem[]): MobileRound | null {
+  const open = new Set(items.map((item) => item.key));
+  const [current, ...remaining] = round.remaining.filter((key) => open.has(key));
+  const skipped = open.has(round.current) ? [...round.skipped, round.current] : round.skipped;
+  return current ? { current, remaining, skipped } : null;
+}
+
+/** Never read past a pending reply on the strength of a later message alone. */
+export function readThrough(summary: CoordinatorSummary, visible: number[], foreground: boolean, covered: boolean) {
+  if (!foreground || covered || !visible.length) return null;
+  const held = summary.readSeq ?? 0;
+  const reply = summary.settledReply?.seq;
+  const cap = reply && reply > held && !visible.includes(reply) ? reply - 1 : Infinity;
+  const seq = Math.min(cap, Math.max(...visible));
+  return seq > held ? seq : null;
+}
+
+/**
+ * Worker names a line mentions: standing alone as in the Thread, plus a name that is a whole code span,
+ * plus any of these inside bold. Code and bold are not links in the Thread, but a Router may write names so.
+ */
+function namesIn(line: string, names: readonly string[]): string[] {
+  return inlineTokens(line, names).flatMap((token) =>
+    token.kind === 'worker'
+      ? [token.text]
+      : token.kind === 'code' && names.includes(token.text)
+        ? [token.text]
+        : token.kind === 'bold'
+          ? namesIn(token.text, names)
+          : [],
+  );
+}
+
+/** The Worker a Flag's card goes to: the one its words name, or the only one there is; else null. */
+export function flagWorker(
+  flag: Pick<CoordinatorFlag, 'title' | 'impact' | 'state'>,
+  workers: readonly Pick<WorkerView, 'name'>[],
+): string | null {
+  const names = workers.map((worker) => worker.name);
+  const lines = [flag.title, flag.impact, flag.state ?? ''].flatMap((text) => text.split('\n'));
+  const named = new Set(lines.flatMap((line) => namesIn(line, names)));
+  if (named.size === 1) return [...named][0]!;
+  return named.size === 0 && names.length === 1 ? names[0]! : null;
+}

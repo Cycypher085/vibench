@@ -1,0 +1,11 @@
+{
+  "kind": "result",
+  "id": "cmd_02",
+  "name": "session.start",
+  "ok": false,
+  "error": {
+    "code": "privacy_denied",
+    "message": "macOS denied access to Documents",
+    "detail": "Documents, denied: /Users/me/Documents/demo"
+  }
+}

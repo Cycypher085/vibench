@@ -1,0 +1,971 @@
+<title>行内展开提示词编辑器</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&family=Overpass+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one 1120px doc column on the panel enamel; the prototype sits on a dimmed stage like the real bottom sheet. */
+:root {
+  --bg: oklch(0.925 0.017 168);        /* panel enamel */
+  --desk: oklch(0.9 0.02 170);         /* desk enamel: bars, strips */
+  --edge: oklch(0.87 0.02 170);        /* panel seam */
+  --card: oklch(0.99 0.004 168);       /* register paper */
+  --fg: oklch(0.23 0.022 215);         /* ink */
+  --muted-fg: oklch(0.44 0.02 205);    /* faded ink */
+  --rule: oklch(0.885 0.028 205);
+  --track: oklch(0.62 0.02 205);
+  --plate: oklch(0.22 0.018 220);
+  --plate-ink: oklch(0.97 0.004 168);
+  --action: oklch(0.38 0.045 195);
+  --action-ink: oklch(0.97 0.004 168);
+  --pressed: oklch(0.855 0.026 180);
+  --secondary: oklch(0.965 0.009 168);
+  --muted: oklch(0.9 0.016 170);
+  --accent: oklch(0.895 0.02 170);
+  --input: oklch(0.72 0.022 190);
+  --ring: oklch(0.5 0.12 60);
+  --hand: oklch(0.8 0.16 75);          /* where the user put a hand */
+  --hand-ground: oklch(0.955 0.05 85);
+  --hand-ink: oklch(0.42 0.1 65);
+  --destructive: oklch(0.52 0.2 27);
+  --popover: oklch(0.99 0.004 168);
+  --scrim: oklch(0.64 0.018 205);
+  --font-sans: "Overpass", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "Overpass Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: oklch(0.2 0.014 225); --desk: oklch(0.225 0.015 225); --edge: oklch(0.27 0.015 225);
+    --card: oklch(0.235 0.014 222); --fg: oklch(0.93 0.01 168); --muted-fg: oklch(0.72 0.02 195);
+    --rule: oklch(0.31 0.02 215); --track: oklch(0.5 0.02 205); --plate: oklch(0.9 0.01 168);
+    --plate-ink: oklch(0.2 0.014 225); --action: oklch(0.76 0.045 190); --action-ink: oklch(0.2 0.014 225);
+    --pressed: oklch(0.345 0.02 215); --secondary: oklch(0.29 0.015 222); --muted: oklch(0.27 0.014 222);
+    --accent: oklch(0.3 0.016 222); --input: oklch(0.45 0.02 210); --ring: oklch(0.78 0.15 75);
+    --hand: oklch(0.82 0.16 75); --hand-ground: oklch(0.28 0.045 75); --hand-ink: oklch(0.87 0.1 80);
+    --destructive: oklch(0.68 0.19 27); --popover: oklch(0.26 0.015 222); --scrim: oklch(0.14 0.012 225);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: oklch(0.2 0.014 225); --desk: oklch(0.225 0.015 225); --edge: oklch(0.27 0.015 225);
+  --card: oklch(0.235 0.014 222); --fg: oklch(0.93 0.01 168); --muted-fg: oklch(0.72 0.02 195);
+  --rule: oklch(0.31 0.02 215); --track: oklch(0.5 0.02 205); --plate: oklch(0.9 0.01 168);
+  --plate-ink: oklch(0.2 0.014 225); --action: oklch(0.76 0.045 190); --action-ink: oklch(0.2 0.014 225);
+  --pressed: oklch(0.345 0.02 215); --secondary: oklch(0.29 0.015 222); --muted: oklch(0.27 0.014 222);
+  --accent: oklch(0.3 0.016 222); --input: oklch(0.45 0.02 210); --ring: oklch(0.78 0.15 75);
+  --hand: oklch(0.82 0.16 75); --hand-ground: oklch(0.28 0.045 75); --hand-ink: oklch(0.87 0.1 80);
+  --destructive: oklch(0.68 0.19 27); --popover: oklch(0.26 0.015 222); --scrim: oklch(0.14 0.012 225);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: 15px; line-height: 1.65; -webkit-font-smoothing: antialiased; }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+::selection { background: color-mix(in oklch, var(--hand) 45%, transparent); }
+
+/* ---------- document ---------- */
+.page { max-width: 1120px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 72px; display: grid; gap: 52px; }
+.hero { display: grid; gap: 14px; max-width: 760px; }
+.eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted-fg); }
+.mark { display: inline-grid; place-items: center; height: 20px; min-width: 20px; padding: 0 5px; border-radius: 2px; background: var(--plate); color: var(--plate-ink); font-size: 12px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.alts { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--input); border-radius: 3px; background: var(--secondary); overflow: hidden; width: max-content; max-width: 100%; }
+.alts a { padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--fg); text-decoration: none; border-right: 1px solid var(--input); white-space: nowrap; }
+.alts a:last-child { border-right: 0; }
+.alts a:hover { background: var(--accent); }
+.alts a[aria-current="page"] { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--fg), inset 0 3px 0 oklch(0 0 0 / 0.1); }
+h1 { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 700; letter-spacing: 0.01em; text-wrap: balance; }
+h1 .alt-letter { font-family: var(--font-mono); font-weight: 600; color: var(--muted-fg); margin-right: 10px; }
+.lede { margin: 0; font-size: 16px; line-height: 1.75; max-width: 68ch; }
+.keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 6px 0 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.keys div { padding: 10px 14px 10px 0; min-width: 0; }
+.keys div + div { padding-left: 14px; border-left: 1px solid var(--rule); }
+.keys dt { font-size: 12px; font-weight: 700; color: var(--muted-fg); letter-spacing: 0.04em; }
+.keys dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; }
+@media (max-width: 560px) { .keys { grid-template-columns: 1fr; } .keys div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--rule); } }
+
+section { display: grid; gap: 16px; min-width: 0; }
+.sec-head { display: grid; gap: 4px; max-width: 760px; }
+h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: 0.01em; }
+h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.sec-head p, .prose p { margin: 0; color: var(--muted-fg); font-size: 14px; max-width: 68ch; }
+.prose { display: grid; gap: 10px; max-width: 760px; }
+.prose p { color: var(--fg); font-size: 15px; }
+.prose ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+.prose li { max-width: 66ch; }
+.note { font-size: 13px; color: var(--muted-fg); }
+.spec { font-size: 12px; font-weight: 700; color: var(--muted-fg); }
+
+.tbl { overflow-x: auto; border: 1px solid var(--edge); border-radius: 4px; background: var(--card); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--rule); }
+tr:last-child td { border-bottom: 0; }
+thead th { font-size: 12px; font-weight: 700; color: var(--muted-fg); background: var(--desk); border-bottom: 1px solid var(--edge); }
+tbody th { font-weight: 700; white-space: nowrap; width: 1%; }
+td.cur, th.cur { background: color-mix(in oklch, var(--hand-ground) 70%, var(--card)); }
+thead th.cur { background: var(--hand-ground); color: var(--hand-ink); }
+
+.callout { border: 1px solid var(--hand); border-radius: 4px; background: var(--hand-ground); color: var(--fg); padding: 14px 16px; display: grid; gap: 10px; max-width: 860px; }
+.callout ol { margin: 0; padding-left: 1.3em; display: grid; gap: 8px; }
+.callout b { font-weight: 700; }
+
+.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+@media (min-width: 900px) { .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+/* ---------- prototype stage ---------- */
+.proto-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1100px) { .proto-grid { grid-template-columns: minmax(0, 700px) minmax(0, 1fr); } }
+.scene-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.scene-tabs .lbl { font-size: 12px; font-weight: 700; color: var(--muted-fg); }
+.seg { display: inline-flex; border: 1px solid var(--input); border-radius: 3px; background: var(--secondary); overflow: hidden; flex-shrink: 0; }
+.seg button { border: 0; border-right: 1px solid var(--input); background: transparent; padding: 3px 10px; font-size: 13px; font-weight: 600; cursor: pointer; line-height: 1.6; }
+.seg button:last-child { border-right: 0; }
+.seg button:hover { background: var(--accent); }
+.seg button[aria-pressed="true"] { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--fg), inset 0 3px 0 oklch(0 0 0 / 0.1); }
+.stage { background: var(--scrim); border-radius: 4px; padding-top: 44px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.stage.is-phone { width: 375px; max-width: 100%; height: 720px; padding-top: 52px; border-radius: 22px; border: 6px solid var(--plate); }
+.sheet { position: relative; container: sheet / inline-size; width: 100%; max-width: 672px; margin: 0 auto; background: var(--card); border-top: 1px solid var(--edge); border-radius: 4px 4px 0 0; display: flex; flex-direction: column; min-height: 0; }
+.stage.is-phone .sheet { flex: 1; border-radius: 10px 10px 0 0; }
+.sheet-grip { width: 36px; height: 4px; border-radius: 2px; background: var(--rule); margin: 8px auto 0; }
+.sheet-head { display: flex; align-items: center; gap: 8px; padding: 8px 16px 0; }
+.sheet-title { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: 700; }
+.x { width: 32px; height: 32px; border: 0; background: transparent; border-radius: 3px; cursor: pointer; color: var(--muted-fg); font-size: 18px; line-height: 1; }
+.x:hover { background: var(--accent); }
+.sheet-desc { margin: 4px 0 0; padding: 0 16px; font-size: 13px; line-height: 1.6; color: var(--muted-fg); }
+.sheet-body { min-height: 0; overflow-y: auto; padding: 14px 16px 16px; display: grid; gap: 16px; max-height: 620px; }
+.stage.is-phone .sheet-body { flex: 1; max-height: none; }
+.facts { display: grid; gap: 10px; }
+.fact .k { font-size: 12px; font-weight: 700; }
+.fact .v { font-size: 14px; margin-top: 1px; }
+.fact .v code { font-size: 12px; }
+.field { position: relative; display: grid; gap: 6px; min-width: 0; }
+.field-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.field-label { font-size: 14px; font-weight: 600; flex: 1; min-width: 8em; }
+.field-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.field-hint { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted-fg); }
+.box { border: 1px solid var(--input); border-radius: 3px; background: var(--card); min-width: 0; }
+.box:focus-within { border-color: var(--ring); }
+.fulltext { margin: 0; padding: 10px 12px; font-family: var(--font-sans); font-size: 15px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--secondary); border: 1px solid var(--input); border-radius: 3px; max-height: 460px; overflow: auto; }
+.sheet-foot { border-top: 1px solid var(--edge); padding: 10px 16px 14px; display: grid; gap: 10px; background: var(--card); }
+.status { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted-fg); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.status .changed { color: var(--fg); }
+.status .bad { color: var(--destructive); }
+.btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 14px; border: 1px solid var(--input); border-radius: 3px; background: var(--secondary); font-size: 15px; font-weight: 600; letter-spacing: 0.01em; cursor: pointer; white-space: nowrap; box-shadow: inset 0 -2px 0 color-mix(in oklch, var(--input) 70%, transparent); }
+.btn:hover { background: var(--accent); }
+.btn:active { transform: translateY(1px); box-shadow: inset 0 1px 0 color-mix(in oklch, var(--input) 70%, transparent); }
+.btn.primary { background: var(--action); border-color: var(--action); color: var(--action-ink); box-shadow: inset 0 -2px 0 oklch(0 0 0 / 0.35); }
+.btn.primary:hover { background: color-mix(in oklch, var(--action), var(--action-ink) 10%); }
+.btn.sm { height: 30px; padding: 0 10px; font-size: 13px; }
+.btn.ghost { background: transparent; border-color: transparent; box-shadow: none; }
+.btn.ghost:hover { background: var(--accent); }
+.btn:disabled { opacity: 0.45; pointer-events: none; }
+.linkbtn { border: 0; background: none; padding: 0; font-size: 13px; font-weight: 600; color: var(--fg); text-decoration: underline; text-decoration-color: var(--input); text-underline-offset: 3px; cursor: pointer; }
+.linkbtn:hover { text-decoration-color: var(--fg); }
+
+/* ---------- variable tag (shared look) ---------- */
+.var { display: inline-block; vertical-align: baseline; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; padding: 0 5px; margin: 0 1px; border-radius: 2px; background: var(--secondary); box-shadow: inset 0 0 0 1px var(--input); color: var(--fg); cursor: pointer; user-select: none; -webkit-user-select: none; }
+.var .br { color: var(--track); }
+.var:hover { background: var(--accent); }
+.var.on { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--fg); }
+.var.empty { box-shadow: none; outline: 1px dashed var(--input); outline-offset: -1px; color: var(--muted-fg); background: transparent; }
+.var .meta { font-family: var(--font-sans); color: var(--muted-fg); font-size: 11.5px; }
+.var.block { display: flex; flex-direction: column; gap: 2px; width: 100%; white-space: normal; padding: 6px 10px 7px; margin: 2px 0; line-height: 1.45; }
+.var.block .row1 { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.var.block .first { font-family: var(--font-sans); font-size: 13px; color: var(--muted-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plate { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; border-radius: 2px; font-family: var(--font-sans); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; line-height: 1; border: 1px solid var(--input); background: var(--card); color: var(--muted-fg); white-space: nowrap; }
+.plate.hand { border-color: var(--hand); background: var(--hand-ground); color: var(--hand-ink); }
+
+/* ---------- variable hint (popover) ---------- */
+.pop { position: absolute; z-index: 6; width: min(380px, calc(100% - 8px)); background: var(--popover); border: 1px solid var(--track); border-radius: 4px; padding: 12px; display: grid; gap: 8px; font-size: 13px; }
+.pop.docked { position: absolute; left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; border-radius: 6px 6px 0 0; border-width: 1px 0 0; padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px)); }
+.pop-head { display: flex; align-items: center; gap: 8px; }
+.pop-name { font-family: var(--font-mono); font-size: 13px; font-weight: 600; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pop-desc { margin: 0; color: var(--muted-fg); line-height: 1.55; }
+.pop-val { margin: 0; background: var(--secondary); border: 1px solid var(--rule); border-radius: 3px; padding: 7px 9px; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9.5em; overflow: auto; }
+.pop-val.mono { font-family: var(--font-mono); font-size: 12px; }
+.pop-val.empty { background: transparent; border-style: dashed; border-color: var(--input); color: var(--muted-fg); }
+.pop-meta { color: var(--muted-fg); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pop-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---------- phone section and specimens ---------- */
+.phone-row { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 860px) { .phone-row { grid-template-columns: 375px minmax(0, 1fr); } }
+.try { display: grid; gap: 10px; align-content: start; font-size: 14px; }
+.try h3 { font-size: 14px; }
+.try ol { margin: 0; padding-left: 1.3em; display: grid; gap: 8px; }
+.try li { line-height: 1.6; }
+.legend { display: grid; gap: 0; border-top: 1px solid var(--rule); }
+.legend > div { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--rule); align-items: start; }
+.legend .spm { min-width: 0; font-size: 15px; line-height: 1.7; }
+.legend .what b { display: block; font-size: 14px; }
+.legend .what span { font-size: 13px; color: var(--muted-fg); }
+@media (max-width: 520px) { .legend > div { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---------- A ---------- */
+.ce { padding: 10px 12px; min-height: 220px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.8; outline: none; caret-color: var(--fg); }
+.tools-lbl { font-size: 12px; font-weight: 700; color: var(--muted-fg); }
+.xp { background: color-mix(in oklch, var(--accent) 70%, transparent); border-bottom: 1px dashed var(--track); -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 1px 0; }
+.xp.edited { background: var(--hand-ground); border-bottom: 2px solid var(--hand); }
+.xp-tag { display: inline-flex; align-items: center; gap: 4px; vertical-align: 1px; font-family: var(--font-mono); font-size: 11px; line-height: 1.5; padding: 0 4px; margin-right: 3px; border: 1px solid var(--input); border-radius: 2px; background: var(--card); color: var(--muted-fg); cursor: pointer; user-select: none; -webkit-user-select: none; white-space: nowrap; }
+.xp-tag .act { font-family: var(--font-sans); font-weight: 700; color: var(--fg); }
+.xp-tag:hover { background: var(--accent); }
+.xp.edited .xp-tag { border-color: var(--hand); color: var(--hand-ink); }
+.xp-block { display: inline-block; width: 100%; padding: 6px 10px; margin: 2px 0; border: 1px dashed var(--track); border-radius: 3px; background: color-mix(in oklch, var(--accent) 45%, transparent); }
+.xp-block.edited { border: 1px solid var(--hand); background: var(--hand-ground); border-bottom-width: 1px; }
+.xp-block .xp-tag { display: flex; width: max-content; margin-bottom: 4px; }
+.ed-below { display: grid; gap: 6px; }
+.sib { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 13px; color: var(--fg); padding: 7px 10px; border: 1px solid var(--hand); border-radius: 3px; background: var(--hand-ground); }
+.sib code { font-size: 12px; }
+</style>
+<div class="page">
+<header class="hero">
+  <div class="eyebrow"><span class="mark">#100</span><span>会话提示词编辑器 · 三个方案</span></div>
+  <nav class="alts" aria-label="三个方案"><a href="a-inline-expand.html" aria-current="page">A · 行内展开</a><a href="b-variable-panel.html">B · 变量面板</a><a href="c-outline.html">C · 段落大纲</a></nav>
+  <h1><span class="alt-letter">A</span>行内展开</h1>
+  <p class="lede">提示词照常是一段能直接改的文字，Server 代入内容的地方换成变量标签。点标签看它是什么、填进去的是什么；按「展开改写」，标签就地换成它的值，和周围的文字一起改。改的是<b>这一处</b>的文字，不是变量本身。</p>
+  <dl class="keys">
+    <div><dt>改的单位</dt><dd>这一处（变量的一次出现）</dd></div>
+    <div><dt>编辑器</dt><dd>CodeMirror 6，变量是原子块</dd></div>
+    <div><dt>新依赖</dt><dd>有，MIT</dd></div>
+  </dl>
+</header>
+
+<section>
+  <div class="sec-head">
+    <h2>原型</h2>
+    <p>Merge 弹层和返工弹层，数据是 Vibench #88「issue 增加排队显示」。可以直接点、直接改；「全文」是发出去的原文。</p>
+  </div>
+  <div class="proto-grid">
+    <div id="proto-main"></div>
+    <aside class="try">
+      <h3>试一试</h3>
+      <ol>
+        <li>点第一行的 <code>{issueTitle}</code>，看提示：它是什么、填的是什么、多长。</li>
+        <li>点第二行的 <code>{target}</code>，按「展开改写」，把 <code>master</code> 改成 <code>develop</code>。只有这一处变；编辑框下面提醒其余 8 处还是 master，可以一键跟着改。</li>
+        <li>工具栏的「标签」切到「值」：没展开的标签直接写值，读起来就是成句的话。</li>
+        <li>在任何文字处直接打字，再看底部的状态和「全文」。</li>
+        <li>换到「返工」：验证报告有 7 行，单独占一行，画成一块；<code>{extraRequirements}</code> 是空的，虚线框。</li>
+      </ol>
+    </aside>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head">
+    <h2>手机上</h2>
+    <p>同一个弹层放在 375 像素宽的屏幕里。下面这个实例打开时已经点了 <code>{target}</code>。</p>
+  </div>
+  <div class="phone-row">
+    <div id="proto-phone"></div>
+    <div class="prose">
+      <p>弹层宽度不到 480 像素时，变量的提示不再挂在标签下面，而是贴在弹层底部，像键盘上方的工具条：不会盖住正在读的那一行，也不会被屏幕边缘裁掉。</p>
+      <p>标签是一个整体：光标走到它跟前会一步跨过去，退格一次删掉整个标签，撤销能找回来。iOS 上长按标签不会选中里面的字。</p>
+      <p>展开的值和普通文字一起参与选区和输入法组字，这正是这个方案最需要在真机上试的地方：在 node 和 iPhone 17 模拟器上，中文输入法跨过标签时组字是否完整。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><h2>变量的几种样子</h2><p>琥珀色只出现在你改过的地方，和 Vibench 里「你的手放在哪」的用法一致。</p></div>
+  <div class="legend">
+    <div><div class="spm">Merge it into <span class="var"><span class="br">{</span>target<span class="br">}</span></span></div><div class="what"><b>收起</b><span>默认的样子。点开看提示；不展开，发出时就是 Server 填的值。</span></div></div>
+    <div><div class="spm">Merge it into <span class="var">master</span></div><div class="what"><b>显示值</b><span>工具栏「标签」切到「值」，标签里写填进去的值，长路径只留末尾。</span></div></div>
+    <div><div class="spm"><span class="var empty"><span class="br">{</span>extraRequirements<span class="br">}</span><span class="meta"> 空</span></span></div><div class="what"><b>空值</b><span>虚线框。发出去这里什么都没有；展开后是一个空位，可以直接写。</span></div></div>
+    <div><div class="spm"><span class="var block"><span class="row1"><span><span class="br">{</span>lastVerificationReport<span class="br">}</span></span><span class="meta">239 字 · 7 行</span></span><span class="first">结论：没通过，有 2 项不符合要求。</span></span></div><div class="what"><b>段落变量</b><span>多行的值独占一行时画成一块，写首行和字数。展开后整段进编辑框。</span></div></div>
+    <div><div class="spm">Merge it into <span class="xp"><span class="xp-tag">target <span class="act">收起</span></span>master</span></div><div class="what"><b>展开</b><span>值变成可以改的文字，前面的小标签说明它从哪来；没改过可以点它收回去。</span></div></div>
+    <div><div class="spm">Merge it into <span class="xp edited"><span class="xp-tag">target · 已改 <span class="act">还原</span></span>develop</span></div><div class="what"><b>已改</b><span>琥珀色底。改过的不能直接收起，只能还原成 Server 的值再收起。</span></div></div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><h2>发出去的是什么</h2></div>
+  <div class="prose">
+    <ul>
+      <li><b>没改</b>：和现在一样，请求里不带正文，Server 按提示词页的模板渲染后发出。</li>
+      <li><b>改了</b>：Web 把文字和每个变量（展开的取改后的文字，没展开的取 Server 给的值）按顺序拼起来，作为正文发出，Server 原样转给 Agent。</li>
+      <li>分段由 Server 给：预览接口除了 <code>text</code> 再返回 <code>segments</code>（文字段和变量段），出自 <code>packages/prompts</code> 新加的 <code>renderSegments</code>，和 <code>renderPrompt</code> 同一个正则、同一次扫描。单元测试守住「分段拼回去等于 <code>renderPrompt</code> 的结果」，所以 Web 仍然不自己代入变量。</li>
+      <li>合并和 Rebase 的请求加一个可选的 <code>text</code>（改了 HTTP 结构，<code>API_VERSION</code> 加一）。新建会话本来就发正文，只是草稿从一段字符串变成分段。</li>
+      <li>新建会话的草稿存在浏览器里（刷新不丢），存成分段；旧版本存下的纯文字草稿照纯文字载入，没有标签。</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><h2>边界情况</h2></div>
+  <div class="tbl"><table>
+    <thead><tr><th>情况</th><th>怎么办</th></tr></thead>
+    <tbody>
+      <tr><th>同一变量出现多次</th><td>每处单独展开、单独改。改了一处，编辑框下面提醒「<code>target</code> 还有 8 处仍是 master」，按「其余也改」一起换掉。合并提示词里 <code>target</code> 出现 9 次，<code>branch</code> 和 <code>projectPath</code> 各 4 次。</td></tr>
+      <tr><th>值为空</th><td>虚线标签写「空」；展开后是空位，光标落在里面。</td></tr>
+      <tr><th>值很长</th><td>独占一行的长值画成段落块。展开后整段进编辑框，没改过可以再收起；一份 2,000 字的验证报告会把编辑框撑得很长，这是本方案的代价。</td></tr>
+      <tr><th>值里本身有 <code>{{…}}</code></th><td>分段是 Server 给的，Web 不再解析，Issue 描述里写的 <code>{{name}}</code> 原样是文字。</td></tr>
+      <tr><th>删掉一个标签</th><td>和删一个字一样，撤销能找回。发出去时那里就没有这个值。</td></tr>
+      <tr><th>没有变量的模板</th><td>就是普通的编辑框，没有工具栏的「标签」开关。</td></tr>
+      <tr><th>设计模板随开关换草稿</th><td>沿用现在的 <code>draftEdited</code>：没改过就整份换掉；改过先问。展开但没改不算改过。</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="sec-head"><h2>实现</h2></div>
+  <div class="prose">
+    <ul>
+      <li>编辑器用 CodeMirror 6：变量是 <code>Decoration.replace</code> 的 widget，<code>EditorView.atomicRanges</code> 让光标和删除把它当成一个字；展开时把 widget 换成值的文字，再用 <code>Decoration.mark</code> 标出这段范围，范围随编辑映射。全文仍是一段纯文本，正合 Agent 收到的形态。</li>
+      <li>不用 contenteditable 手写：原子块、撤销、输入法和粘贴的边角太多。原型为了能在这一页里跑，是用 contenteditable 简单拼的，行为以 CodeMirror 的为准。</li>
+      <li>体积约增加 60–80 KB gzip（<b>推测，未实测</b>），Web 和托管 Web 都要带；弹层打开时再懒加载，首页不受影响。CodeMirror 是 MIT，和 AGPL 兼容。</li>
+      <li>组件放 <code>features/prompts/</code>，给合并、Rebase、新建会话三个弹层共用；提示词页的编辑框以后也能换成它（不在这次范围）。</li>
+      <li>风险：iOS Safari 上跨过原子块的选区和中文组字。需要在真机上验过才能定。</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><h2>三个方案放在一起</h2><p>三页用同一份数据、同一种变量标签，只在「展开之后改什么、在哪改」上不同。</p></div>
+  <div class="tbl"><table><thead><tr><th></th><th class="cur">A · 行内展开（本页）</th><th>B · 变量面板</th><th>C · 段落大纲</th></tr></thead><tbody><tr><th>改的单位</th><td class="cur">这一处的文字（变量的一次出现）</td><td>变量的值，所有出现处一起变</td><td>一整段，外加末尾的补充</td></tr>
+<tr><th>固定的模板文字</th><td class="cur">和普通文字一样直接改</td><td>直接改，<code>{{name}}</code> 的花括号看得见</td><td>折起；展开一段、按「改这一段」才能改</td></tr>
+<tr><th>变量长什么样</th><td class="cur">行内标签，可以切换写名称或值</td><td>编辑框里高亮的 <code>{{name}}</code>，下面一张变量表</td><td>大纲里的只读标签</td></tr>
+<tr><th>最常见的「补一句」</th><td class="cur">光标放到末尾打字</td><td>光标放到末尾打字</td><td>专门的补充框</td></tr>
+<tr><th>手机上</th><td class="cur">富文本编辑器，iOS 选区和中文组字要真机验</td><td>原生 textarea，输入最稳</td><td>原生 textarea；大纲一屏能看全</td></tr>
+<tr><th>新依赖</th><td class="cur">CodeMirror 6（MIT，约 60–80 KB gzip，推测）</td><td>无</td><td>无</td></tr>
+<tr><th>Server 改动</th><td class="cur">预览返回分段；合并、Rebase 接受正文</td><td>预览接受覆盖值；弹层发模板和覆盖值，Server 渲染</td><td>同 A</td></tr>
+<tr><th>谁代入变量</th><td class="cur">Server 给分段，Web 只拼接</td><td>全在 Server</td><td>Server 给分段，Web 只拼接</td></tr>
+<tr><th>主要风险</th><td class="cur">编辑器的复杂度和移动端输入</td><td>高亮层和文字逐像素对齐</td><td>用户自己的模板分段不好认</td></tr></tbody></table></div>
+  <div class="prose">
+    <p><b>我的倾向（判断，不是结论）</b>：A 最贴近你描述的「高级编辑器」，也是唯一能让人读着完整句子改一处的；它的代价集中在一个依赖和 iOS 输入上，可以先在真机上做一个半天的试验再定。如果这几个弹层主要在手机上用，而且多数时候只是补一句话，C 更省事、更稳。B 是实现成本最低的退路：不加依赖，渲染全留在 Server，但花括号看得见，「高级」感最弱。</p>
+    <p>C 的补充框可以单独拿出来加到 A 或 B 上：它对应的正是现在快速返工里「要改的问题」那个框。</p>
+  </div>
+</section>
+<section>
+  <div class="sec-head"><h2>需要你定的事</h2></div>
+  <div class="callout">
+    <ol>
+      <li><b>合并和 Rebase 弹层现在是只读的</b>：提示词用 <code>&lt;pre&gt;</code> 显示，旁边写着「在提示词页里可以修改」，能改的只有新建会话（含返工）的草稿。三个方案都假定这次让合并、Rebase 也能改，改动只影响这一次，要给两个接口加正文字段。要不要这样做？</li>
+      <li><b>改过的合并提示词在时间线上怎么标</b>：现在它是 Server 代发的消息（<code>origin: merge</code>），画成系统的一行。改过之后它有一部分是你写的，是否加一个「你改过」的标记，展开原文时看得出来？</li>
+      <li><b>提示词页要不要一起换</b>：提示词页编辑的是模板本身，变量写作 <code>{{name}}</code>。A 和 C 的标签外观可以搬过去，B 本来就是提示词页的写法。这次先只做弹层，还是一起？</li>
+    </ol>
+  </div>
+</section>
+</div>
+<script>
+// Shared prototype base: the real merge and rework templates (packages/prompts defaults), sample
+// values for Vibench #88, segmenting like renderPrompt, the sheet chrome, the variable hint and
+// the full-text tab. Each page supplies window.EDITOR.
+
+const VAR_RE = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
+
+const MERGE_TEMPLATE = [
+  'You are in the {{phase}} phase of Vibench issue {{issueId}}: {{issueTitle}}',
+  'The work is in the git worktree `{{workdir}}`, on branch `{{branch}}`. Merge it into `{{target}}`, the branch checked out in the project directory `{{projectPath}}`.',
+  'Transcript of the session before this one: {{previousTranscript}}',
+  'Stay in this worktree. Never `cd` into the project directory; run every command there as `git -C "{{projectPath}}" <command>`.',
+  '',
+  "1. Commit any uncommitted changes in this worktree, with messages you write yourself, following the repository's commit conventions.",
+  '2. Rebase onto {{target}}: `git rebase {{target}}`. Resolve conflicts by keeping the intent of both sides; if you cannot tell what the right result is, ask the user.',
+  '3. If rebase had conflicts, use `vibench issue`, `vibench plan show`, and `vibench submission verification` (full reports and evidence paths; exact CLI usage is in the session instructions) to understand the intended behavior and previous verification. Check whether a submission was invalidated before relying on it. Resolve conflicts with both sides in mind, then verify only the features affected by the conflicted files; do not repeat full verification. Save a report and key screenshots for behavior verification. If conflicts only affect documentation, lockfiles or generated files without changing behavior, you may skip verification, but explain why. Without conflicts, do not repeat verification.',
+  "4. Run the checks the repository's instructions require. Fix failures in this worktree and commit the fixes.",
+  '5. Only merge when repository checks pass and any behavior verification passes or only needs human confirmation. If checks or verification fail, do not merge; stop and explain the failure. List any human confirmation items in your report. Check that the project directory is on {{target}} (`git -C "{{projectPath}}" symbolic-ref --short HEAD` prints {{target}}) and that {{target}} has not moved since step 2 (`git -C "{{workdir}}" merge-base --is-ancestor {{target}} {{branch}}` exits 0; if it exits 1, go back to step 2). Then merge: `git -C "{{projectPath}}" merge --no-ff --no-edit {{branch}}`. This keeps every commit and adds a merge commit.',
+  '',
+  'If the project directory is on another branch, or git refuses the merge because of uncommitted changes there, stop and ask the user; do not stash, commit or discard those changes. Apart from the merge itself, never modify the project directory. Never force-push, never delete branches, never touch other worktrees, and do not remove this worktree.',
+  '6. Finish with a report: merged or not, the merge commit, whether rebase had conflicts and in which files, the checks and behavior verification you ran (or why you skipped verification), their results, report and screenshot paths, and any items needing human confirmation.',
+  'After the merge, this session goes on in this worktree: make any further changes you are asked for in `{{workdir}}` and commit them to `{{branch}}` (that is "the current branch"), never in the project directory or on {{target}}. The next merge brings them into {{target}}.',
+].join('\n');
+
+const REWORK_TEMPLATE = [
+  'The work so far on Vibench issue {{issueId}} ({{issueTitle}}) has not met the requirements. In this session, find out why and fix it.',
+  '',
+  '1. Read the transcript of the session before this one, {{mainSessionName}} ({{mainSessionTitle}}): {{mainTranscript}}',
+  '   Latest plan, if the issue has one: {{planVersion}}. Read it with `vibench plan show` using the full command path in your system instructions.',
+  "2. Read the problems written at the end of this message, and the report of the latest verification below, if there is one. If nothing is written after `Problems:`, work out the problems yourself from the latest verification (`vibench submission verification`: its verdict, conclusion, items left for the user to confirm, report and evidence) and the Reporter's conclusion on {{mainSessionName}} (`vibench session <n>`).",
+  '   Find the cause of each problem before you change anything.',
+  '3. Fix them in `{{workdir}}`.',
+  '4. Check the whole result against the issue description and plan, including these additional acceptance requirements:',
+  '{{extraRequirements}}',
+  '5. Finish with a report: the cause of each problem, what you changed, and how you checked it.',
+  '',
+  'The report of the latest verification, if there is one:',
+  '{{lastVerificationReport}}',
+  '',
+  'Problems:',
+].join('\n');
+
+const WORKDIR = '/Users/me/.vibench/worktrees/vibench/88';
+const TRANSCRIPT = '/Users/me/.claude/projects/-Users-me--vibench-worktrees-vibench-88/9d3b71c4.jsonl';
+
+const SCENES = {
+  merge: {
+    key: 'merge',
+    tab: '合并 · Merge 弹层',
+    title: '合并到 master',
+    desc: '停下当前会话，在 worktree 里新开一条合并会话，第一条消息是下面的合并提示词。合并成功后 Issue 自动完成。',
+    facts: [
+      ['目标分支', '<code>vibench/88</code> <span class="note">并入</span> <code><b>master</b></code>'],
+      ['Agent 配置', 'Claude · Opus 5.5 · effort high'],
+    ],
+    label: '合并提示词',
+    fullNote: '发给合并会话的第一条消息，与下面一字不差。',
+    clean: '没有改动：按「提示词」页的合并提示词发送。',
+    primary: '开始合并',
+    template: MERGE_TEMPLATE,
+    tail: '\n\n',
+    tailLabel: '附在合并提示词最后',
+    tailPlaceholder: '比如：这次只跑单元测试，不做行为验证。',
+    values: {
+      phase: 'merge',
+      issueId: 'iss_01M6Q2X7R0B4N8V5T3K9HYZ2',
+      issueTitle: 'issue 增加排队显示',
+      workdir: WORKDIR,
+      branch: 'vibench/88',
+      target: 'master',
+      projectPath: '/Users/me/Code/vibench',
+      previousTranscript: TRANSCRIPT,
+    },
+    descs: {
+      issueId: 'Issue 的 ID',
+      phase: '阶段名，合并时是 merge',
+      issueTitle: 'Issue 的标题',
+      branch: '实际任务分支，例如 vibench/12 或 vibench/12-2',
+      target: '目标分支：建 worktree 时项目目录所在的分支，合并到这里',
+      workdir: 'Issue 的工作目录，也就是 worktree 的路径',
+      projectPath: '项目目录',
+      previousTranscript: '上一条会话的记录文件路径，没有时为空',
+    },
+  },
+  rework: {
+    key: 'rework',
+    tab: '返工 · 新建会话弹层',
+    title: '返工',
+    desc: '开一条新会话接着改，它成为主会话，原来的主会话停下。第一条消息是「返工」提示词，带着最近一次验证的报告。',
+    facts: [
+      ['会话 name', '<code>rework</code>'],
+      ['Agent 配置', 'Claude · Opus 5.5 · effort high'],
+    ],
+    label: '第一条消息',
+    fullNote: '新会话的第一条消息，与下面一字不差。',
+    clean: '还没改：第一条消息就是按这个 Issue 填好的返工草稿。',
+    primary: '新建会话',
+    template: REWORK_TEMPLATE,
+    tail: '\n',
+    tailLabel: '要改的问题（接在 Problems: 下面）',
+    tailPlaceholder: '可以不写，Agent 会自己从最近一次验证里找出问题。',
+    values: {
+      issueId: 'iss_01M6Q2X7R0B4N8V5T3K9HYZ2',
+      issueTitle: 'issue 增加排队显示',
+      mainSessionName: 'execution',
+      mainSessionTitle: '在 Issue 上显示排队位置',
+      mainTranscript: TRANSCRIPT,
+      planVersion: 'version 3',
+      workdir: WORKDIR,
+      extraRequirements: '',
+      lastVerificationReport: [
+        '结论：没通过，有 2 项不符合要求。',
+        '',
+        '1. 手机 Issue 页头部只写「排队中」，看不到排在第几位；plan 第 3 版要求写成「排在第 2 位」。',
+        '2. 在首页点「立即开始」后，侧栏卡片上的排队标记要刷新页面才消失：推送里没有带上 queue 的变化。',
+        '',
+        '通过的项：桌面 Workbench 的排队条、排队 popover 里的顺序、取消排队。',
+        '证据：tmp/2026-11-18-queue-display/report.md，截图在同目录的 screenshots/。',
+      ].join('\n'),
+    },
+    descs: {
+      issueId: 'Issue 的 ID',
+      issueTitle: 'Issue 的标题',
+      extraRequirements: 'Issue 的额外验收要求，没有时为空',
+      planVersion: 'Issue 的 plan 最新一版是第几版，没有 plan 时为空',
+      mainSessionName: '主会话的 name：新会话接替的那条，没有时为空',
+      mainSessionTitle: '主会话的 title；没有 title 时是它第一条消息的第一行',
+      mainTranscript: '主会话的记录文件路径，没有时为空',
+      workdir: '主会话的工作目录，新会话也在这里运行；worktree Issue 是 worktree 的路径',
+      lastVerificationReport: '最近一次 Agent 验证交上的报告原文，还没有验证交过结论时为空',
+    },
+  },
+};
+
+// What a machine printed is set in mono (DESIGN.md「The Mono Is Machinery Rule」).
+const MONO_VARS = new Set([
+  'issueId',
+  'phase',
+  'branch',
+  'target',
+  'workdir',
+  'projectPath',
+  'previousTranscript',
+  'mainTranscript',
+  'mainSessionName',
+  'planVersion',
+]);
+
+/** Like renderPrompt, one pass, but keeps the parts apart: what the server's preview would return. */
+function renderSegments(template, values) {
+  const segs = [];
+  let last = 0;
+  for (const m of template.matchAll(VAR_RE)) {
+    if (m.index > last) segs.push({ t: 'text', s: template.slice(last, m.index) });
+    const name = m[1];
+    segs.push(Object.hasOwn(values, name) ? { t: 'var', name, value: values[name] ?? '' } : { t: 'text', s: m[0] });
+    last = m.index + m[0].length;
+  }
+  if (last < template.length) segs.push({ t: 'text', s: template.slice(last) });
+  // A multi-line value alone on its line is drawn as a paragraph block.
+  segs.forEach((seg, i) => {
+    if (seg.t !== 'var') return;
+    const before = segs[i - 1],
+      after = segs[i + 1];
+    const startsLine = !before || (before.t === 'text' && before.s.endsWith('\n'));
+    const endsLine = !after || (after.t === 'text' && after.s.startsWith('\n'));
+    seg.block = startsLine && endsLine && (seg.value.includes('\n') || seg.value.length > 120);
+  });
+  return segs;
+}
+
+function renderText(template, values) {
+  return template.replace(VAR_RE, (w, name) => (Object.hasOwn(values, name) ? (values[name] ?? '') : w));
+}
+
+const len = (s) => Array.from(s).length;
+const fmt = (n) => n.toLocaleString('en-US');
+function sizeOf(value) {
+  if (!value) return '空';
+  const lines = value.split('\n').length;
+  return `${fmt(len(value))} 字${lines > 1 ? ` · ${lines} 行` : ''}`;
+}
+function occurrences(template, name) {
+  return [...template.matchAll(VAR_RE)].filter((m) => m[1] === name).length;
+}
+
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'html') el.innerHTML = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat())
+    if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+
+function copyText(text, button) {
+  const done = (ok) => {
+    const was = button.textContent;
+    button.textContent = ok ? '已复制' : '复制失败，已选中';
+    setTimeout(() => (button.textContent = was), 1400);
+  };
+  try {
+    navigator.clipboard.writeText(text).then(
+      () => done(true),
+      () => done(false),
+    );
+  } catch {
+    done(false);
+  }
+}
+
+/** The tag's label: the variable's name between faint braces, or its value. */
+function tagLabel(seg, showValue) {
+  if (showValue && seg.value) {
+    const v = seg.value.split('\n')[0];
+    return [h('span', {}, v.length > 34 ? '…' + v.slice(-32) : v)];
+  }
+  return [
+    h('span', { class: 'br' }, '{'),
+    seg.name,
+    h('span', { class: 'br' }, '}'),
+    seg.value ? null : h('span', { class: 'meta' }, ' 空'),
+  ];
+}
+
+/** A tag for a variable: inline, or a paragraph block for a long value alone on its line. */
+function makeTag(seg, { showValue = false, editable = false } = {}) {
+  const attrs = {
+    class: 'var' + (seg.block ? ' block' : '') + (seg.value ? '' : ' empty'),
+    role: 'button',
+    tabindex: '0',
+    'aria-label': `变量 ${seg.name}，点开看提示`,
+  };
+  if (editable) attrs.contenteditable = 'false';
+  if (seg.block) {
+    const first = seg.value.split('\n').find((l) => l.trim()) ?? '';
+    return h(
+      'span',
+      attrs,
+      h(
+        'span',
+        { class: 'row1' },
+        h('span', {}, h('span', { class: 'br' }, '{'), seg.name, h('span', { class: 'br' }, '}')),
+        h('span', { class: 'meta' }, sizeOf(seg.value)),
+      ),
+      h('span', { class: 'first' }, first),
+    );
+  }
+  return h('span', attrs, ...tagLabel(seg, showValue));
+}
+
+/** The hint a variable opens: what it is, what is filled in, and the page's actions. */
+const Hint = {
+  el: null,
+  close() {
+    this.el?.remove();
+    this.el = null;
+    this.onClose?.();
+    this.onClose = null;
+  },
+  open({ anchor, within, sheet, scene, seg, actions, onClose }) {
+    this.close();
+    const count = occurrences(scene.template, seg.name);
+    const val = seg.value
+      ? h('pre', { class: 'pop-val' + (MONO_VARS.has(seg.name) ? ' mono' : '') }, seg.value)
+      : h('p', { class: 'pop-val empty' }, '空：发出去时这里什么都没有。');
+    const pop = h(
+      'div',
+      { class: 'pop', role: 'dialog', 'aria-label': `变量 ${seg.name}` },
+      h(
+        'div',
+        { class: 'pop-head' },
+        h('span', { class: 'pop-name' }, seg.name),
+        count > 1 ? h('span', { class: 'plate' }, `出现 ${count} 次`) : null,
+        h('button', { class: 'x', 'aria-label': '关闭提示', onclick: () => this.close() }, '×'),
+      ),
+      h('p', { class: 'pop-desc' }, scene.descs[seg.name] ?? ''),
+      val,
+      h('div', { class: 'pop-meta' }, `由 Server 代入 · ${sizeOf(seg.value)}`),
+      h(
+        'div',
+        { class: 'pop-acts' },
+        actions.map((a) => {
+          const b = h(
+            'button',
+            { class: 'btn sm' + (a.primary ? ' primary' : ''), onclick: (e) => a.run(e.currentTarget) },
+            a.label,
+          );
+          return b;
+        }),
+      ),
+    );
+    this.el = pop;
+    this.onClose = onClose;
+    const docked = sheet.getBoundingClientRect().width < 480;
+    if (docked) {
+      pop.classList.add('docked');
+      sheet.append(pop);
+    } else {
+      within.append(pop);
+      const a = anchor.getBoundingClientRect();
+      const w = within.getBoundingClientRect();
+      const width = Math.min(380, w.width - 8);
+      let left = a.left - w.left;
+      left = Math.max(0, Math.min(left, w.width - width));
+      pop.style.left = `${left}px`;
+      pop.style.top = `${a.bottom - w.top + 6}px`;
+    }
+    pop.querySelector('.pop-acts .btn')?.focus({ preventScroll: true });
+  },
+};
+document.addEventListener('keydown', (e) => e.key === 'Escape' && Hint.close());
+document.addEventListener('pointerdown', (e) => {
+  if (Hint.el && !Hint.el.contains(e.target) && !e.target.closest('.var, .hl-hit')) Hint.close();
+});
+
+/** One prototype: the scene switch (optional) and the sheet with the page's editor in it. */
+function mountProto(root, { scene: first = 'merge', phone = false, tabs = true, after } = {}) {
+  let inst = null;
+  let current = first;
+  const tabBar = h('div', { class: 'scene-tabs' }, h('span', { class: 'lbl' }, '弹层'));
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': '换一个弹层' });
+  for (const key of Object.keys(SCENES)) {
+    seg.append(
+      h(
+        'button',
+        { type: 'button', 'aria-pressed': String(key === first), onclick: () => switchTo(key) },
+        SCENES[key].tab,
+      ),
+    );
+  }
+  tabBar.append(seg);
+  const stage = h('div', { class: 'stage' + (phone ? ' is-phone' : '') });
+  if (tabs) root.append(tabBar);
+  root.append(stage);
+
+  function switchTo(key) {
+    current = key;
+    [...seg.children].forEach((b, i) => b.setAttribute('aria-pressed', String(Object.keys(SCENES)[i] === key)));
+    build();
+  }
+
+  function build() {
+    Hint.close();
+    const scene = SCENES[current];
+    stage.textContent = '';
+    const status = h('p', { class: 'status', 'aria-live': 'polite' });
+    const primary = h('button', { class: 'btn primary', type: 'button' }, scene.primary);
+    const tools = h('div', { class: 'field-tools' });
+    const viewSeg = h('div', { class: 'seg', role: 'group', 'aria-label': '看编辑框还是全文' });
+    const host = h('div', { class: 'ed-host' });
+    const below = h('div', { class: 'ed-below' });
+    const full = h('pre', { class: 'fulltext', hidden: true });
+    const fullNote = h('p', { class: 'field-hint', hidden: true }, scene.fullNote);
+    const hint = h('p', { class: 'field-hint' }, EDITOR.hint(scene));
+    const field = h(
+      'div',
+      { class: 'field' },
+      h('div', { class: 'field-head' }, h('span', { class: 'field-label' }, scene.label), tools),
+      hint,
+      fullNote,
+      host,
+      full,
+      below,
+    );
+    const body = h(
+      'div',
+      { class: 'sheet-body' },
+      h(
+        'div',
+        { class: 'facts' },
+        scene.facts.map(([k, v]) =>
+          h('div', { class: 'fact' }, h('div', { class: 'k' }, k), h('div', { class: 'v', html: v })),
+        ),
+      ),
+      field,
+    );
+    const sheet = h(
+      'div',
+      { class: 'sheet' },
+      h('div', { class: 'sheet-grip' }),
+      h(
+        'div',
+        { class: 'sheet-head' },
+        h('h3', { class: 'sheet-title' }, scene.title),
+        h('button', { class: 'x', 'aria-label': '关闭' }, '×'),
+      ),
+      h('p', { class: 'sheet-desc' }, scene.desc),
+      body,
+      h(
+        'div',
+        { class: 'sheet-foot' },
+        status,
+        h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'button' }, '取消'), primary),
+      ),
+    );
+    stage.append(sheet);
+
+    const views = [
+      ['edit', '编辑'],
+      ['full', '全文'],
+    ];
+    for (const [k, label] of views) {
+      viewSeg.append(
+        h('button', { type: 'button', 'aria-pressed': String(k === 'edit'), onclick: () => setView(k) }, label),
+      );
+    }
+    function setView(k) {
+      Hint.close();
+      [...viewSeg.children].forEach((b, i) => b.setAttribute('aria-pressed', String(views[i][0] === k)));
+      const isFull = k === 'full';
+      host.hidden = below.hidden = hint.hidden = isFull;
+      full.hidden = fullNote.hidden = !isFull;
+      tools.querySelectorAll('[data-edit-only]').forEach((n) => (n.hidden = isFull));
+      if (isFull) full.textContent = inst.text();
+    }
+
+    const notify = () => {
+      if (!inst) return;
+      const st = inst.state();
+      status.textContent = '';
+      if (st.error) {
+        status.append(h('span', { class: 'bad' }, st.error));
+        primary.disabled = true;
+        return;
+      }
+      primary.disabled = false;
+      if (!st.changed) {
+        status.append(h('span', {}, scene.clean));
+        return;
+      }
+      status.append(
+        h('span', { class: 'changed' }, `${st.summary} 发出去的是你改过的全文。`),
+        h(
+          'button',
+          {
+            class: 'linkbtn',
+            type: 'button',
+            onclick: () => {
+              inst.reset();
+              notify();
+            },
+          },
+          '全部还原',
+        ),
+      );
+    };
+    inst = null;
+    inst = EDITOR.mount({ host, below, tools, sheet, body, field, scene, notify, phone });
+    tools.append(viewSeg);
+    notify();
+    if (after) requestAnimationFrame(() => requestAnimationFrame(() => after(inst, { sheet, scene, field })));
+  }
+  build();
+}
+
+/** Scrolls only the sheet body, never the page, so that el is in view. */
+function scrollIntoBody(body, el) {
+  if (!el) return;
+  const b = body.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  if (r.top < b.top) body.scrollTop -= b.top - r.top + 8;
+  else if (r.bottom > b.bottom) body.scrollTop += Math.min(r.bottom - b.bottom + 8, r.top - b.top - 8);
+}
+
+window.EDITOR = {
+  hint: () => '照常直接改文字。灰框是 Server 代入的变量：点它看填的是什么，按「展开改写」就地变成文字。',
+  mount(ctx) {
+    const { host, below, tools, sheet, field, scene, notify } = ctx;
+    const segs = renderSegments(scene.template, scene.values);
+    let showValue = false;
+    const ed = h('div', { class: 'ce', contenteditable: 'true', spellcheck: 'false', role: 'textbox', 'aria-multiline': 'true', 'aria-label': scene.label });
+    host.append(h('div', { class: 'box' }, ed));
+
+    const labelSeg = h('div', { class: 'seg', role: 'group', 'aria-label': '变量标签写名称还是值', 'data-edit-only': '' });
+    for (const [k, label] of [[false, '名称'], [true, '值']]) {
+      labelSeg.append(h('button', { type: 'button', 'aria-pressed': String(k === showValue), onclick: () => {
+        showValue = k;
+        [...labelSeg.children].forEach((b, i) => b.setAttribute('aria-pressed', String((i === 1) === k)));
+        ed.querySelectorAll('.var').forEach((t) => t.replaceWith(tag(+t.dataset.i)));
+      } }, label));
+    }
+    tools.append(h('span', { class: 'tools-lbl', 'data-edit-only': '' }, '标签'), labelSeg);
+
+    function tag(i) {
+      const t = makeTag(segs[i], { showValue, editable: true });
+      t.dataset.i = i;
+      t.addEventListener('click', () => openHint(t));
+      t.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openHint(t); } });
+      return t;
+    }
+    function openHint(t) {
+      const seg = segs[+t.dataset.i];
+      t.classList.add('on');
+      Hint.open({ anchor: t, within: field, sheet, scene, seg, onClose: () => t.classList.remove('on'), actions: [
+        { label: seg.value ? '展开改写' : '展开，在这里写', primary: true, run: () => { Hint.close(); expand(t); } },
+        seg.value && { label: '复制值', run: (b) => copyText(seg.value, b) },
+      ].filter(Boolean) });
+    }
+    function xpText(xp) {
+      let out = '';
+      xp.childNodes.forEach((n) => { if (!(n.classList && n.classList.contains('xp-tag'))) out += serialize(n, 'text'); });
+      return out;
+    }
+    function makeXp(i, text) {
+      const seg = segs[i];
+      const tg = h('span', { class: 'xp-tag', contenteditable: 'false', role: 'button', tabindex: '0' });
+      const xp = h('span', { class: 'xp' + (seg.block ? ' xp-block' : ''), 'data-i': i }, tg, h('span', { class: 'xp-body' }, text));
+      tg.addEventListener('click', () => collapse(xp));
+      tg.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); collapse(xp); } });
+      return xp;
+    }
+    function placeCaretEnd(node) {
+      const r = document.createRange();
+      r.selectNodeContents(node);
+      r.collapse(false);
+      const s = getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+    }
+    function expand(t) {
+      const i = +t.dataset.i;
+      const xp = makeXp(i, segs[i].value);
+      t.replaceWith(xp);
+      ed.focus({ preventScroll: true });
+      placeCaretEnd(xp.querySelector('.xp-body'));
+      refresh();
+    }
+    function collapse(xp) {
+      xp.replaceWith(tag(+xp.dataset.i));
+      refresh();
+    }
+    function serialize(node, mode) {
+      let out = '';
+      node.childNodes.forEach((c) => {
+        if (c.nodeType === 3) out += c.nodeValue;
+        else if (c.nodeName === 'BR') out += '\n';
+        else if (c.classList && c.classList.contains('var')) out += mode === 'text' ? segs[+c.dataset.i].value : `\u0000${c.dataset.i}\u0000`;
+        else if (c.classList && c.classList.contains('xp')) out += mode === 'text' ? xpText(c) : `\u0000${c.dataset.i}\u0000`;
+        else if (c.classList && c.classList.contains('xp-tag')) out += '';
+        else if (c.nodeName === 'DIV' || c.nodeName === 'P') out += (out && !out.endsWith('\n') ? '\n' : '') + serialize(c, mode);
+        else out += serialize(c, mode);
+      });
+      return out;
+    }
+    const skeleton0 = segs.map((s, i) => (s.t === 'text' ? s.s : `\u0000${i}\u0000`)).join('');
+    function isEdited(xp) { return xpText(xp) !== segs[+xp.dataset.i].value; }
+    function refresh() {
+      const xps = [...ed.querySelectorAll('.xp')];
+      for (const xp of xps) {
+        const seg = segs[+xp.dataset.i];
+        const edited = isEdited(xp);
+        xp.classList.toggle('edited', edited);
+        const tg = xp.querySelector('.xp-tag');
+        tg.textContent = '';
+        tg.append(edited ? `${seg.name} · 已改 ` : `${seg.name} `, h('span', { class: 'act' }, edited ? '还原' : '收起'));
+        tg.setAttribute('aria-label', edited ? `还原 ${seg.name} 并收起` : `收起 ${seg.name}`);
+      }
+      // A value changed here while other places still hold the old one.
+      below.textContent = '';
+      const seen = new Set();
+      for (const xp of xps.filter(isEdited)) {
+        const seg = segs[+xp.dataset.i];
+        if (seen.has(seg.name)) continue;
+        seen.add(seg.name);
+        const value = xpText(xp);
+        const others = [...ed.querySelectorAll('.var, .xp')].filter((n) => segs[+n.dataset.i].name === seg.name && n !== xp && (n.classList.contains('var') || !isEdited(n)));
+        if (!others.length || value.includes('\n') || !seg.value) continue;
+        below.append(h('div', { class: 'sib' },
+          h('span', {}, h('code', {}, seg.name), ` 还有 ${others.length} 处仍是 `, h('code', {}, seg.value), '。'),
+          h('button', { class: 'linkbtn', type: 'button', onclick: () => {
+            for (const n of others) {
+              if (n.classList.contains('var')) n.replaceWith(makeXp(+n.dataset.i, value));
+              else n.querySelector('.xp-body') ? (n.querySelector('.xp-body').textContent = value) : null;
+            }
+            refresh();
+          } }, `其余 ${others.length} 处也改成 ${value || '空'}`)));
+      }
+      notify();
+    }
+    ed.addEventListener('input', refresh);
+    ed.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); document.execCommand('insertLineBreak'); }
+    });
+    ed.addEventListener('paste', (e) => {
+      e.preventDefault();
+      document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+    });
+    function build() {
+      ed.textContent = '';
+      segs.forEach((seg, i) => ed.append(seg.t === 'text' ? document.createTextNode(seg.s) : tag(i)));
+      refresh();
+    }
+    build();
+    return {
+      text: () => serialize(ed, 'text'),
+      state() {
+        const tpl = serialize(ed, 'skeleton') !== skeleton0;
+        const n = [...ed.querySelectorAll('.xp')].filter(isEdited).length;
+        const parts = [tpl && '改了提示词的文字', n && `改了 ${n} 处变量`].filter(Boolean);
+        return { changed: parts.length > 0, summary: parts.join('，') + '。' };
+      },
+      reset: build,
+      demo() {
+        const t = [...ed.querySelectorAll('.var')].find((n) => segs[+n.dataset.i].name === 'target');
+        if (t) openHint(t);
+      },
+    };
+  },
+};
+mountProto(document.getElementById('proto-main'));
+mountProto(document.getElementById('proto-phone'), { phone: true, tabs: false, after: (inst) => inst.demo() });
+</script>

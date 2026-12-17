@@ -1,0 +1,123 @@
+/* Recap (kb/plans/2026-12-16-recap.html「界面」): the button by the input, the window that asks where to start,
+   the card in the Thread. Amber is only for 「等你处理」. */
+.crd {
+  --need: #fdf4e0;
+  --need-line: #ecd9ad;
+  --need-text: #8f5f00;
+  --rc-bar: #1d1d1d;
+  --rc-bar-2: #dcdcdc;
+}
+[data-theme='dark'] .crd {
+  --need: rgba(225, 166, 58, 0.13);
+  --need-line: rgba(225, 166, 58, 0.36);
+  --need-text: #ebb95b;
+  --rc-bar: #ececec;
+  --rc-bar-2: #4a4a4a;
+}
+
+/* The button */
+.crd .rc-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; margin: -4px 0 -4px 14px; padding: 0 11px 0 9px; border: 1px solid var(--conn); border-radius: 8px; font-size: 12.5px; font-weight: 550; color: var(--text-1); }
+.crd .rc-btn .ic { width: 14px; height: 14px; }
+.crd .rc-btn:hover, .crd .rc-btn[data-state='open'] { background: var(--fill); }
+.crd.mobile .rc-ph { height: 38px; padding: 0 14px; border: 1px solid var(--conn); border-radius: 19px; font-size: 14.5px; font-weight: 550; white-space: nowrap; }
+.crd.mobile .composer:has(> .rc-ph) { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+
+/* The window. It stands in the body: the page's own box is undone, its colours stay. */
+.crd.rc-pop { display: block; position: relative; z-index: 50; width: min(560px, var(--radix-popover-content-available-width)); height: auto; min-height: 0; max-height: var(--radix-popover-content-available-height); overflow-y: auto; overscroll-behavior: contain; padding: 12px; border: 1px solid var(--conn); border-radius: 14px; background: var(--pop); box-shadow: var(--shadow); outline: none; }
+.crd .pop-h { margin: 2px 0 8px; padding: 0 12px; font-size: 15px; line-height: 24px; font-weight: 600; }
+.crd .rc-opt { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 10px; padding: 8px 12px; border-radius: 9px; line-height: 21px; cursor: pointer; }
+.crd .rc-opt:hover { background: var(--row-hover); }
+.crd .rc-opt.on { background: var(--fill); }
+.crd .rc-opt:has(:focus-visible) { outline: 2px solid var(--text-1); outline-offset: -2px; }
+.crd .rc-opt input { appearance: none; width: 15px; height: 15px; margin: 3px 0 0; border: 1.5px solid var(--text-3); border-radius: 50%; outline: none; cursor: pointer; }
+.crd .rc-opt input:checked { border: 4.5px solid var(--text-1); }
+.crd .rc-opt > span > span { display: block; }
+.crd .o-t { font-size: 14px; font-weight: 550; color: var(--text-1); }
+.crd .rc-opt .o-q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 13.5px; color: var(--text-2); overflow-wrap: anywhere; }
+.crd .o-n { font-size: 13px; color: var(--text-2); }
+.crd .pop-in { display: block; width: calc(100% - 24px); margin: 8px 12px 0; padding: 8px 12px; border: 1px solid var(--conn); border-radius: 9px; outline: 0; background: var(--pop); resize: none; font-size: 14px; line-height: 22px; field-sizing: content; min-height: 40px; max-height: 128px; color: var(--text-2); }
+.crd .pop-in::placeholder { color: var(--text-2); opacity: 1; }
+.crd .pop-in.on, .crd .pop-in:focus { border-color: var(--text-1); color: var(--text-1); }
+.crd.rc-pop .cmd-err { margin: 8px 12px 0; }
+.crd .pop-f { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 0 12px 2px; font-size: 13px; line-height: 20px; color: var(--text-2); }
+.crd .pop-f > span { flex: 1; min-width: 0; max-height: 84px; overflow-y: auto; }
+.crd .pop-f code { padding: 1px 5px; border-radius: 5px; background: var(--fill); font: 12.5px/18px var(--font); color: var(--text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.crd .pop-f .send-b { padding: 5px 16px; font-size: 13.5px; line-height: 20px; }
+
+.crd.rc-pop.sheet { position: fixed; inset: auto 0 var(--keyboard, 0px); width: auto; max-height: calc(100dvh - var(--keyboard, 0px) - 24px); padding: 16px 10px max(14px, env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 18px 18px 0 0; }
+.crd.sheet .rc-opt { padding: 10px 12px; }
+.crd.sheet .pop-in { padding: 9px 12px; font-size: 16px; line-height: 24px; }
+.crd.sheet .pop-f .send-b { padding: 8px 20px; font-size: 15px; }
+
+/* The candidates of a `/`, as those of an `@`. */
+.crd-slash { width: min(520px, calc(100vw - 24px)); }
+
+/* The card */
+.crd .recap { overflow: hidden; padding-bottom: 4px; border: 1.5px solid var(--rc-bar); border-radius: 14px; background: var(--bg); color: var(--text-1); overflow-wrap: anywhere; }
+.crd .recap .rc-bar { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 18px; background: var(--rc-bar); color: var(--bg); font-size: 13.5px; line-height: 20px; }
+.crd .rc-bar b { font-size: 14.5px; font-weight: 650; white-space: nowrap; }
+.crd .rc-bar .ic { flex: none; }
+.crd .rc-bar .span { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--rc-bar-2); text-align: right; }
+.crd .rc-bar .ic-down { transform: rotate(180deg); }
+.crd .rc-bar b + .ic-down { margin-left: auto; }
+.crd .rc-head { padding: 16px 18px 0; font-size: 18px; line-height: 1.5; font-weight: 600; text-wrap: pretty; }
+.crd .rc-asked { margin: 14px 18px 0; padding: 13px 16px 14px; border-radius: 10px; background: var(--fill); }
+.crd .rc-said { margin-bottom: 5px; font-size: 13.5px; line-height: 21px; color: var(--text-2); }
+.crd .rc-asked .a { font-size: 15px; line-height: 1.7; }
+.crd .rc-sec { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 0 14px; padding: 15px 18px; }
+.crd .rc-sec + .rc-sec:not(.need + .rc-sec) { border-top: 1px solid var(--line); }
+.crd .rc-sec .name { font-size: 14px; line-height: 24px; font-weight: 600; }
+.crd .rc-sec ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0 0 0 1.3em; list-style: disc; }
+.crd .rc-sec li { font-size: 14.5px; line-height: 24px; }
+.crd .rc-sec li::marker { color: var(--text-3); }
+.crd .rc-sec strong { font-weight: 650; }
+.crd .rc-sec.need { grid-template-columns: 88px minmax(0, 1fr); margin: 14px 18px 2px; padding: 13px 16px; border: 1px solid var(--need-line); border-radius: 10px; background: var(--need); }
+.crd .rc-sec.need .name { color: var(--need-text); }
+.crd .recap .src { font-size: 12.5px; color: var(--blue); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.crd .recap .src:hover { color: var(--text-1); }
+.crd .recap .from .ref { font-size: 13px; white-space: nowrap; }
+.crd .rc-wait { padding: 15px 18px 12px; font-size: 14.5px; line-height: 24px; }
+.crd .rc-wait span { display: block; font-size: 13.5px; line-height: 22px; color: var(--text-2); }
+.crd .rc-wait .halt-b { display: block; margin-top: 10px; }
+
+.crd .recap > :is(.need, .rc-asked):last-child { margin-bottom: 14px; }
+.crd .recap > .rc-head:last-child { padding-bottom: 14px; }
+
+.crd .recap.old { padding: 0; border: 1px solid var(--conn); border-radius: 10px; }
+.crd .old-row { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 14px; font-size: 13.5px; line-height: 20px; }
+.crd .old-row:hover { background: var(--row-hover); }
+.crd .old-row b { flex: none; font-weight: 600; }
+.crd .old-row .ic { flex: none; }
+.crd .old-row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.crd .old-row .tm { flex: none; font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+/* Where a source led to. */
+.crd .th [data-lit]:not(.gcard) { outline: 2px solid var(--blue-line); outline-offset: 6px; border-radius: 4px; }
+
+/* A narrow middle column, and the phone: each section's name above its lines. */
+.crd .th-turn:has(> .recap) { container: recap / inline-size; }
+@container recap (max-width: 460px) {
+  .crd .rc-sec, .crd .rc-sec.need { grid-template-columns: minmax(0, 1fr); }
+  .crd .rc-bar .span .len { display: none; }
+  .crd .recap .rc-bar { padding: 9px 14px; }
+  .crd .rc-head { padding: 14px 14px 0; font-size: 17px; }
+  .crd .rc-asked { margin: 12px 14px 0; padding: 12px 14px; }
+  .crd .rc-sec { padding: 13px 14px; }
+  .crd .rc-sec .name { margin-bottom: 4px; font-size: 15px; }
+  .crd .rc-sec.need { margin: 12px 14px 2px; padding: 12px 14px; }
+  .crd .rc-wait { padding: 14px 14px 10px; }
+}
+.crd.mobile .rc-sec li { font-size: 15px; line-height: 25px; }
+.crd.mobile .old-row { min-height: 40px; }
+.crd.mobile .rc-wait .halt-b { min-height: 38px; padding-inline: 14px; font-size: 14.5px; }
+/* A finger's worth around a time, without moving the line. */
+.crd.mobile .recap .src { position: relative; font-size: 13.5px; }
+.crd.mobile .recap .src::after { content: ''; position: absolute; inset: -8px -6px; }
+
+/* The line under the input in the middle column of a 1024 window. */
+.crd .under { flex-wrap: wrap; row-gap: 8px; container-type: inline-size; }
+.crd .under > * { white-space: nowrap; }
+@container (max-width: 250px) {
+  .crd .under > .rc-btn { margin-left: 8px; padding: 0 10px; }
+  .crd .under > .rc-btn .ic { display: none; }
+}

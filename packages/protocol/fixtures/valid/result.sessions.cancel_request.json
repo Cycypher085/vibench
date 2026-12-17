@@ -1,0 +1,7 @@
+{
+  "kind": "result",
+  "id": "cmd_301",
+  "name": "sessions.cancel_request",
+  "ok": true,
+  "payload": {}
+}

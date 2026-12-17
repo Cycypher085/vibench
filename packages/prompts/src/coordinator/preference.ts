@@ -1,0 +1,174 @@
+import { heading } from '../render.ts';
+import { BUILTIN_PREFERENCE_YAML } from './builtin-preference.ts';
+
+interface Guidance {
+  source: string;
+  files: { path: string; state: string; problems: string[] }[];
+  roles: { name: string; fullContext: boolean; independentCheck: boolean }[];
+  guidelines: string;
+}
+
+export function preferenceGuidance(p: Guidance) {
+  const errors = p.files.filter((f) => ['invalid', 'unreadable'].includes(f.state));
+  return [
+    'Read Preference in read_status. The project .agents/coordinator.yaml replaces the host ~/.agents/coordinator.yaml entirely. Use initial_instructions for paths, schema and models. For this Coordinator alone call set_preference. For a lasting change open a Worker to edit the file, then call set_preference with reload true. Start a new project file as a complete copy of the global file. Ask if the scope is unclear. Report whether the change was saved.',
+    ...(errors.length
+      ? [
+          'Before opening any Worker tell the user which file failed and why. Offer to have a Worker repair it and reload. Using ' +
+            p.source +
+            '. ' +
+            errors.map((f) => f.path + ' ' + f.problems.join(', ')).join('\n'),
+        ]
+      : p.source === 'builtin'
+        ? [
+            'No coordinator.yaml exists. Before opening ANY Worker, call initial_instructions and ask exactly one Question via ask_user with three options: save the built-in configuration globally (recommended), adjust before saving, or use it this time without saving. Wait for the answer. After saving reload. Resume the original request. If the user already answered in this Coordinator honor that answer.',
+          ]
+        : []),
+    ...(p.guidelines
+      ? [
+          "The user's guidelines for this Coordinator. Where they differ from the instructions above or from a tool's description, follow the guidelines.\n" +
+            p.guidelines,
+        ]
+      : []),
+  ];
+}
+export const initialDescription =
+  'Inspect both coordinator.yaml files, show the schema, built-in YAML, device models and next steps. Does not change settings.';
+export const preferenceFields = {
+  reload: 'Read both files again and discard changes made during this Coordinator. Pass alone.',
+  router: 'Router models, project access and notifications.',
+  worker: 'Default model list for Workers.',
+  roles: 'Patch existing roles by name or add a role with a name and description.',
+  guidelines: 'Instructions for the Router. An empty string clears them.',
+};
+export const setDescription =
+  'Pass reload:true alone to reread both files, discarding session changes and preserving start choices. Otherwise patch settings for this Coordinator only. Roles merge by name. New roles need a description. An empty guidelines string clears them.';
+export function initialInstructions(p: Guidance, catalog: ModelCatalog, agents: readonly string[]) {
+  return [
+    p.files.map((f) => f.path + ' ' + f.state + ' ' + f.problems.join(', ')).join('\n'),
+    'Selected on reload if valid: ' + p.source,
+    'All keys are optional. Model lists use [agent/]model[/effort] in priority order. Agents: claude, codex, agy (Antigravity). Coordinator agents: ' +
+      agents.join(', ') +
+      '. The coordinator key in the file corresponds to router in set_preference. read_project allows project inspection, notify enables Worker notifications. roles replaces all roles. Each needs a unique name and description. instructions go to the Worker. read_only limits editing (instructions only on Codex and Antigravity), can_write_tasks enables Task creation, independent_check excludes implementers, full_context includes Thread history. guidelines is free text for the Router.',
+    'Example:\ncoordinator: {models: [sonnet], read_project: true, notify: true}\nworker: {models: [sonnet]}\nroles: [{name: scout, description: Inspect, read_only: true}]\nguidelines: Ask before deployment.',
+    'Built-in coordinator.yaml (save verbatim):\n' + BUILTIN_PREFERENCE_YAML,
+    'Available models:\n' + modelList(catalog),
+    'Always give the Worker the exact absolute path above. Never use ~ or $HOME as the Worker home may differ. Ask about scope or first use, then open a Worker to write the chosen file and call set_preference({reload:true}). A project file replaces the global file entirely. Copy the full global file first when creating one.',
+  ].join('\n\n');
+}
+
+export type ModelCatalog = Record<string, false | Readonly<Record<string, readonly string[]>> | undefined>;
+type Models = readonly { text: string; problem: string | null }[];
+
+export interface RoleLine {
+  name: string;
+  description: string;
+  models: Models;
+  readOnly?: boolean;
+  canWriteTasks?: boolean;
+  independentCheck?: boolean;
+  fullContext?: boolean;
+}
+
+export interface PreferenceView {
+  source: string;
+  files: { scope: string; path: string }[];
+  overrides: { path: string }[];
+  roles: RoleLine[];
+  guidelines: string;
+  router: { models: Models; readProject: boolean; notify: boolean };
+  worker: { models: Models };
+}
+
+function choices(models: Models) {
+  return models.map((m) => m.text + (m.problem ? ' (' + m.problem + ')' : '')).join(', ');
+}
+
+export function roleList(roles: readonly RoleLine[], options: { models?: boolean } = {}) {
+  return roles
+    .map((role) => {
+      const line = '- ' + role.name + ': ' + role.description;
+      if (!options.models) return line;
+      const details = [
+        'Models: ' + (choices(role.models) || 'Worker default') + '.',
+        role.readOnly && 'Read only.',
+        role.canWriteTasks && 'Can write Tasks.',
+        role.independentCheck && 'Independent check.',
+        role.fullContext && 'Full context.',
+      ];
+      return line + '\n  ' + details.filter(Boolean).join(' ');
+    })
+    .join('\n');
+}
+
+export function modelList(catalog: ModelCatalog) {
+  return ['claude', 'codex', 'agy']
+    .map((agent) => {
+      const models = catalog[agent];
+      const list =
+        models === false
+          ? 'unavailable'
+          : !models
+            ? 'unknown'
+            : Object.entries(models)
+                .map(([model, efforts]) => model + (efforts.length ? ' (' + efforts.join(', ') + ')' : ''))
+                .join(', ') || 'none';
+      return '- ' + agent + ': ' + list;
+    })
+    .join('\n');
+}
+
+export function preferenceText(p: PreferenceView, options: { models?: boolean } = {}) {
+  const file = p.files.find((f) => f.scope === p.source);
+  return [
+    'Config file: ' + (file ? file.path + ' (' + file.scope + ')' : 'none, built-in'),
+    ...(p.overrides.length ? ['Changed for this Coordinator only: ' + p.overrides.map((o) => o.path).join(', ')] : []),
+    ...(options.models
+      ? [
+          'Router: ' +
+            choices(p.router.models) +
+            '. Project access ' +
+            (p.router.readProject ? 'on' : 'off') +
+            ', notifications ' +
+            (p.router.notify ? 'on' : 'off') +
+            '.',
+          'Worker default: ' + choices(p.worker.models),
+        ]
+      : []),
+    'Worker roles:',
+    roleList(p.roles, options) || 'None.',
+  ].join('\n');
+}
+
+export function preferenceSections(p: PreferenceView, models: boolean) {
+  return [
+    ...(p.guidelines.trim() ? [heading('Guidelines') + '\n' + p.guidelines] : []),
+    heading('Preference') + '\n' + preferenceText(p, { models }),
+  ];
+}
+
+export function preferenceChanged(p: PreferenceView, dropped: string[], brief = false) {
+  if (brief) return 'Configuration reloaded.';
+  return [
+    'Configuration reloaded. Dropped: ' + (dropped.join(', ') || 'none') + '.',
+    ...preferenceSections(p, true),
+  ].join('\n\n');
+}
+
+export function preferenceResult(preference: PreferenceView, dropped: string[], changed: string[]) {
+  return [
+    'Changed: ' +
+      changed.join(', ') +
+      '. Dropped: ' +
+      (dropped.join(', ') || 'none') +
+      '. No file was written. Use these guidelines and roles now. Worker settings apply to new Workers and Router model and project access to its next session. Ignore models with a problem. Ask the user before opening a role with no usable model.',
+    ...preferenceSections(preference, true),
+  ].join('\n\n');
+}
+export function openRoleHelp(roles: RoleLine[]) {
+  return (
+    'Current roles and behavior:\n' +
+    roleList(roles, { models: true }) +
+    '\nAlways check read_status for changes. When a role or guidelines require a different model, explicitly pass the first available alternative distinct from the implementer.'
+  );
+}

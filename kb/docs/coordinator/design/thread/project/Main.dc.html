@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Thread A · 缩进</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="thread.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif; color: #1d1d1d">
+<div class="page vb {{dk}} {{iconsCls}}">
+<header class="head">
+<button class="ttl"><span>Issue 全文搜索</span><span class="ic ic-down"></span></button>
+<span class="rs">处理中 · 还排着 3 条</span>
+<span class="grow"></span>
+<button class="ib {{iconsOn}}" onClick="{{toggleIcons}}" title="{{iconsLabel}}" aria-label="{{iconsLabel}}"><span class="ic ic-state"></span></button>
+<button class="ib {{foldOn}}" onClick="{{toggleFold}}" title="{{foldLabel}}" aria-label="{{foldLabel}}"><sc-if value="{{unfold}}"><span class="ic ic-fold"></span></sc-if><sc-if value="{{fold}}"><span class="ic ic-unfold"></span></sc-if></button>
+</header>
+<div class="thread v1">
+
+<div class="turn">
+<div class="batch">
+<sc-if value="{{hb1}}"><button class="sum {{cb1}}" onClick="{{tb1}}">收到 1 条用户消息<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{sb1}}">
+<div class="ubw"><div class="ub"><div class="ub-att"><span><span class="ic ic-img"></span>cli-output-sketch.png</span></div><p>CLI 的输出默认一行一个 Issue 就行，给 agent 用的加个 <code>--json</code>。大概长这样：</p></div></div>
+</sc-if>
+</div>
+<div class="acts">
+<sc-if value="{{ha1}}"><button class="sum {{ca1}}" onClick="{{ta1}}">进行了 2 次工具调用<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{sa1}}">
+<button class="row tool"><span class="ic ic-tool"></span><span class="bd"><span class="ln"><span class="t">record_decision D3 · set_reminder</span><span class="end"><span class="tm">14:05</span></span></span></span></button>
+</sc-if>
+</div>
+<div class="reply"><p>记了 <button class="ref">D3</button>，图也存下了，开 <button class="ref">T8</button> 时一起交给它。<button class="ref">T8</button> 照 <button class="wref"><span class="si si-waiting_user"></span>search-api</button> 的接口草案写，草案出来我就开。</p></div>
+</div>
+
+<div class="turn">
+<div class="batch">
+<sc-if value="{{unfold}}"><div class="cap">收到 1 条 Worker 消息，1 条用户消息</div></sc-if>
+<sc-if value="{{hb2}}"><button class="sum {{cb2}}" onClick="{{tb2}}">收到 1 条 Worker 消息，1 条用户消息<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{sb2}}">
+<div class="ubw"><div class="ub"><p>迁移里 comments 也要建索引，评论里经常有关键信息。</p></div><div class="ub-note">直接发给了 <b>search-index</b></div></div>
+<button class="row"><span class="ic ic-in"></span><span class="bd"><span class="ln"><span class="who">search-web</span><span class="tid">T6</span><span class="t ex">搜索框和结果页的骨架做好了，用的假数据。有一处要用户定：搜索框放在顶栏，还是放在项目页里？</span><span class="end"><span class="git"><span class="ic ic-branch"></span>search-web · 2c7f0e1</span><span class="tm">14:31</span></span></span></span></button>
+</sc-if>
+</div>
+<div class="acts">
+<sc-if value="{{ha2}}"><button class="sum {{ca2}}" onClick="{{ta2}}">进行了 2 次工具调用<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{sa2}}">
+<button class="row"><span class="ic ic-ask"></span><span class="bd"><span class="ln"><span class="t"><span class="tid">Q3</span> 搜索框放在顶栏，还是放在项目页？ <span class="ex">来自 search-web</span></span><span class="end"><span class="now">已取消</span><span class="tm">14:31</span></span></span></span></button>
+<button class="row"><span class="ic ic-send"></span><span class="bd"><span class="ln"><span class="t">发给 <span class="wn">search-web</span>：先做不依赖位置的部分</span><span class="end"><span class="tm">14:32</span></span></span></span></button>
+</sc-if>
+</div>
+<div class="reply"><p><button class="wref"><span class="si si-working"></span>search-web</button> 问搜索框放在哪（<button class="ref">Q3</button>），我让它先做不依赖位置的部分。你直接跟 <button class="wref"><span class="si si-archived"></span>search-index</button> 说了评论也要建索引，它在 <button class="ref">T2</button> 里一起做。</p></div>
+</div>
+
+<div class="turn">
+<div class="batch">
+<sc-if value="{{hb3}}"><button class="sum {{cb3}}" onClick="{{tb3}}">收到 1 条 Worker 消息<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{sb3}}">
+<button class="row"><span class="ic ic-in"></span><span class="bd"><span class="ln"><span class="who">search-index</span><span class="tid">T2</span><span class="t ex">T2 做完了。新表 issues_fts、comments_fts，迁移 0042 带触发器，14 个用例都过了。没做的：迁移只在测试库上跑过。</span><span class="end"><span class="git"><span class="ic ic-branch"></span>main · a41c9e2</span><span class="tm">14:52</span></span></span></span></button>
+</sc-if>
+</div>
+<div class="acts">
+<sc-if value="{{ha3}}"><button class="sum {{ca3}}" onClick="{{ta3}}">进行了 4 次工具调用<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{sa3}}">
+<button class="row tool"><span class="ic ic-tool"></span><span class="bd"><span class="ln"><span class="t">set_task_status T2</span><span class="end"><span class="tm">14:52</span></span></span></span></button>
+<button class="row mk"><span class="ic ic-bot"></span><span class="bd"><span class="ln"><span class="t">创建 <span class="wn">index-backfill</span><span class="role">execute</span></span><span class="end"><span class="tm">14:53</span></span></span><span class="sub"><span class="tid">T9</span>迁移：给旧数据补索引</span></span></button>
+<button class="row mk"><span class="ic ic-bot"></span><span class="bd"><span class="ln"><span class="t">创建 <span class="wn">search-perf</span><span class="role">verify · Codex</span></span><span class="end"><span class="tm">14:53</span></span></span><span class="sub"><span class="tid">T12</span>性能：一万条 Issue 的搜索耗时</span></span></button>
+<button class="row tool"><span class="ic ic-tool"></span><span class="bd"><span class="ln"><span class="t">set_status</span><span class="end"><span class="tm">14:53</span></span></span></span></button>
+</sc-if>
+</div>
+<div class="reply">
+<p><button class="wref"><span class="si si-archived"></span>search-index</button> 交了 <button class="ref">T2</button>，在 main 上提交了 a41c9e2：<code>issues_fts</code>、<code>comments_fts</code> 两张索引表（评论也建了，照你说的）和迁移 0042，14 个单测都过了。</p>
+<ul>
+<li><button class="ref">T2</button> 改成 submitted，它的 review 放进 <button class="ref">T4</button>，和 <button class="ref">T3</button> 一起做。</li>
+<li><button class="ref">T2</button> 交了以后 <button class="ref">T9</button>、<button class="ref">T12</button> 就 ready 了：开了 <button class="wref"><span class="si si-waiting_system"></span>index-backfill</button> 给旧数据补索引，开了 <button class="wref"><span class="si si-error"></span>search-perf</button> 测一万条 Issue 的搜索耗时。</li>
+<li><button class="wref"><span class="si si-archived"></span>search-index</button> 说迁移只在测试库上跑过。<button class="ref">T9</button> 补索引时会在真实数据上跑一遍，到时候看耗时。</li>
+</ul>
+</div>
+</div>
+
+<div class="turn">
+<div class="batch">
+<sc-if value="{{hb4}}"><button class="sum {{cb4}}" onClick="{{tb4}}">收到 1 条 Worker 消息<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{sb4}}">
+<button class="row"><span class="ic ic-in"></span><span class="bd"><span class="ln"><span class="who">search-api</span><span class="tid">T3</span><span class="t ex">T3 写到查询这一步，接口草案在 docs/search-api.md。卡在中文分词，需要用户定：A trigram、B jieba、C trigram 加 LIKE 兜底。我倾向 C。</span><span class="end"><span class="git"><span class="ic ic-branch"></span><span class="dirty">有未提交的改动</span></span><span class="tm">15:01</span></span></span></span></button>
+</sc-if>
+</div>
+<div class="acts">
+<div class="qcard">
+<div class="q-from"><span>Q2</span><span>来自 <button class="wref"><span class="si si-waiting_user"></span>search-api</button></span></div>
+<div class="q-title">中文分词用哪种做法？</div>
+<div class="q-impact"><button class="ref">T3</button> 的查询等这个才能写；<button class="ref">T4</button> review、<button class="ref">T7</button> 高亮、<button class="ref">T10</button> 联调都排在 <button class="ref">T3</button> 后面。</div>
+<div class="q-opts">
+<button class="opt"><span class="key">A</span><span><span class="o-label">FTS5 自带的 trigram</span><span class="o-desc">不加依赖。两个字的词（比如「搜索」）搜不到，trigram 至少要三个字。</span></span></button>
+<button class="opt"><span class="key">B</span><span><span class="o-label">接 jieba 分词</span><span class="o-desc">搜得最准。Server 多一个原生依赖，安装版要为每个平台各编一份。</span></span></button>
+<button class="opt"><span class="key">C</span><span><span class="o-label">trigram，两个字的词用 LIKE 兜底</span><span class="rec">建议</span><span class="o-desc">不加依赖，短词也搜得到；短词在一万条 Issue 上会慢一些，fts5-check 在测多慢。</span></span></button>
+</div>
+<div class="q-own"><textarea rows="1" placeholder="或者自己写…" aria-label="自己写回答"></textarea></div>
+<div class="q-foot"><span class="q-sugg">建议 C。先不加依赖，测出来短词太慢再换 B。</span></div>
+</div>
+<sc-if value="{{ha4}}"><button class="sum {{ca4}}" onClick="{{ta4}}">进行了 1 次工具调用<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{sa4}}">
+<button class="row mk"><span class="ic ic-bot"></span><span class="bd"><span class="ln"><span class="t">创建 <span class="wn">fts5-check</span><span class="role">不带 role</span></span><span class="end"><span class="tm">15:01</span></span></span><span class="sub">查 Atlas、node 的 SQLite 带不带 FTS5 trigram，测短词用 LIKE 兜底的耗时</span></span></button>
+</sc-if>
+</div>
+<div class="reply"><p><button class="wref"><span class="si si-waiting_user"></span>search-api</button> 的 <button class="ref">T3</button> 写到查询这一步，要你定中文分词怎么做（<button class="ref">Q2</button>）。三个做法和影响都在上面的卡片上，我建议 C。为了让你答的时候有数，开了 <button class="wref"><span class="si si-working"></span>fts5-check</button> 去测短词用 LIKE 兜底有多慢。<button class="wref"><span class="si si-waiting_user"></span>search-api</button> 在等你，别的 Worker 照常做。</p></div>
+</div>
+
+<div class="sysline"><span class="ic ic-swap"></span><span>Router 的 context 用到 78%，换了一条 session（第 2 条），从简报接上。这一条起是 in-project</span></div>
+
+<div class="turn">
+<div class="batch">
+<sc-if value="{{hb5}}"><button class="sum {{cb5}}" onClick="{{tb5}}">收到 1 条系统消息<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{sb5}}">
+<div class="row"><span class="ic ic-clock"></span><span class="bd"><span class="ln"><span class="who">系统</span><span class="t ex">search-index 空闲 10 分钟</span><span class="end"><span class="tm">15:02</span></span></span></span></div>
+</sc-if>
+</div>
+<div class="acts">
+<sc-if value="{{ha5}}"><button class="sum {{ca5}}" onClick="{{ta5}}">进行了 3 次工具调用<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{sa5}}">
+<button class="row tool"><span class="ic ic-tool"></span><span class="bd"><span class="ln"><span class="t">Bash git show --stat a41c9e2 · Read apps/server/src/db/migrations/0042_search_index.sql</span><span class="end"><span class="tm">15:02</span></span></span></span></button>
+<button class="row"><span class="ic ic-archive"></span><span class="bd"><span class="ln"><span class="t">归档 <span class="wn">search-index</span></span><span class="end"><span class="tm">15:03</span></span></span></span></button>
+</sc-if>
+</div>
+<div class="reply">
+<p><button class="wref"><span class="si si-archived"></span>search-index</button> 交了 <button class="ref">T2</button> 以后空了 10 分钟。它的 a41c9e2 我看过了，迁移和 14 个用例都在里面。</p>
+<p><button class="ref">T2</button> 的 review 要和 <button class="ref">T3</button> 一起做（<button class="ref">T4</button>），还早；到时候 review 出的问题交给新的 Worker 改，我先归档了它。</p>
+</div>
+</div>
+
+<div class="turn">
+<div class="batch">
+<sc-if value="{{unfold}}"><div class="cap">收到 1 条 Worker 消息，1 条知会</div></sc-if>
+<sc-if value="{{hb6}}"><button class="sum {{cb6}}" onClick="{{tb6}}">收到 1 条 Worker 消息，1 条知会<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{sb6}}">
+<button class="row"><span class="ic ic-msg"></span><span class="bd"><span class="ln"><span class="who">fts5-check</span><span class="t ex">Atlas 上的 SQLite 3.46 带 trigram。node 连不上，在重试；短词的耗时接着测。</span><span class="end"><span class="now">回合中</span><span class="tm">15:34</span></span></span></span></button>
+<button class="row"><span class="ic ic-in"></span><span class="bd"><span class="ln"><span class="who">search-web</span><span class="tid">T6</span><span class="t ex">T6 的结果页做完了列表和分页。高亮的样式还没定，先用粗体占位。下一步做空结果和出错的样子。</span><span class="end"><span class="git"><span class="ic ic-branch"></span>search-web · 9b1e7d4</span><span class="tm">15:36</span></span></span></span></button>
+</sc-if>
+</div>
+<div class="acts">
+<sc-if value="{{ha6}}"><button class="sum {{ca6}}" onClick="{{ta6}}">进行了 2 次工具调用<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{sa6}}">
+<button class="row"><span class="ic ic-send"></span><span class="bd"><span class="ln"><span class="t">发给 <span class="wn">search-web</span>：接着做空结果和出错的样子；高亮先保持粗体，等 highlight-style 的稿子</span><span class="end"><span class="tm">15:37</span></span></span></span></button>
+<button class="row mk"><span class="ic ic-bot"></span><span class="bd"><span class="ln"><span class="t">创建 <span class="wn">highlight-style</span><span class="role">design</span></span><span class="end"><span class="tm">15:37</span></span></span><span class="sub">出两版搜索结果里关键词高亮的样式，不建 Task</span></span></button>
+</sc-if>
+<div class="row live"><span class="dots"><i></i><i></i><i></i></span><span>处理中</span></div>
+</div>
+<div class="sysline wcall"><span class="ic ic-tasks"></span><span><span class="who">search-split</span> 建了 <span class="tid">T14</span> 搜索接口加状态筛选、<span class="tid">T15</span> 结果页的状态筛选</span></div>
+<div class="queue">
+<sc-if value="{{unfold}}"><div class="cap">排着，这一轮做完一起送给 Router</div></sc-if>
+<sc-if value="{{hq6}}"><button class="sum {{cq6}}" onClick="{{tq6}}">排着 1 条 Worker 消息，2 条用户消息<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{sq6}}">
+<div class="ubw"><div class="ub"><p>高亮出两版就够了，别做得太花。</p></div></div>
+<button class="row"><span class="ic ic-in"></span><span class="bd"><span class="ln"><span class="who">search-cli</span><span class="tid">T8</span><span class="t ex">T8 写完了：vibench search 默认一行一个 Issue，--json 照 D3，9 个用例都过了。</span><span class="end"><span class="git"><span class="ic ic-branch"></span>main · 5d03a7f</span><span class="tm">15:37</span></span></span></span></button>
+<div class="ubw"><div class="ub"><p>结果页要能只看没关的 Issue，接口和 Web 各加一块，你拆一下。</p></div><div class="ub-note">直接发给了 <b>search-split</b></div></div>
+</sc-if>
+</div>
+</div>
+
+</div>
+<sc-if value="{{showNew}}"><div class="newhint"><button class="newbtn" onClick="{{goBottom}}"><span class="ic ic-down"></span>有新内容</button></div></sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"folded":{"editor":"boolean","default":false},"hideIcons":{"editor":"boolean","default":false},"newBelow":{"editor":"boolean","default":false},"dark":{"editor":"boolean","default":false},"$preview":{"width":880,"height":2600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const p = this.props || {};
+    const yes = (x) => x === true || x === 'true';
+    const fold = s.fold !== undefined ? s.fold : yes(p.folded);
+    const open = s.open || {};
+    // 文字里 Worker 名字前的 state 图标，默认显示（D179）
+    const icons = s.icons !== undefined ? s.icons : !yes(p.hideIcons);
+    const v = {
+      dk: yes(p.dark) ? 'dark' : '',
+      iconsCls: icons ? '' : 'noicons',
+      iconsOn: icons ? 'on' : '',
+      iconsLabel: icons ? '隐藏 Worker 的 state 图标' : '显示 Worker 的 state 图标',
+      toggleIcons: () => this.setState({ icons: !icons }),
+      fold: fold,
+      unfold: !fold,
+      foldOn: fold ? 'on' : '',
+      foldLabel: fold ? '展开全部' : '折叠',
+      toggleFold: () => this.setState({ fold: !fold, open: {} }),
+      // 往上翻了、下面又有新内容时，底部的提示（D207）。点了滚到底，提示消失
+      showNew: yes(p.newBelow) && !s.atBottom,
+      goBottom: () => {
+        const el = document.querySelector('.page');
+        if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+        this.setState({ atBottom: true });
+      },
+    };
+    // 每一块的一批（b）、Router 的动作（a）、排着的（q）各自能展开
+    ['b1', 'a1', 'b2', 'a2', 'b3', 'a3', 'b4', 'a4', 'b5', 'a5', 'b6', 'a6', 'q6'].forEach((k) => {
+      v['h' + k] = fold;
+      v['s' + k] = !fold || !!open[k];
+      v['c' + k] = open[k] ? 'open' : '';
+      v['t' + k] = () => {
+        const next = Object.assign({}, open);
+        next[k] = !open[k];
+        this.setState({ open: next });
+      };
+    });
+    return v;
+  }
+}
+</script>
+</body>
+</html>

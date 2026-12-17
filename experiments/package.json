@@ -1,0 +1,14 @@
+{
+  "name": "vibench-experiments",
+  "private": true,
+  "type": "module",
+  "description": "PRD 第 10 节技术点的验证脚本",
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.283"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.3",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

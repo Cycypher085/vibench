@@ -1,0 +1,154 @@
+{
+  "kind": "sessions.replica",
+  "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+  "base": 4,
+  "seq": 17,
+  "items": [
+    {
+      "id": 3,
+      "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+      "seq": 4,
+      "ord": null,
+      "kind": "assistant_text",
+      "toolUseId": null,
+      "requestId": null,
+      "data": {
+        "kind": "assistant_text",
+        "text": "好的，先看现有的路由。"
+      },
+      "detail": null,
+      "delivery": null,
+      "inputUuid": null,
+      "sentAt": null,
+      "inHistoryAt": null,
+      "turn": 1,
+      "turnInferred": false,
+      "turnUnknown": false,
+      "origin": null,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": 4,
+      "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+      "seq": 5,
+      "ord": null,
+      "kind": "turn_end",
+      "toolUseId": null,
+      "requestId": null,
+      "data": {
+        "kind": "turn_end",
+        "outcome": "completed",
+        "subtype": "success"
+      },
+      "detail": null,
+      "delivery": null,
+      "inputUuid": null,
+      "sentAt": null,
+      "inHistoryAt": null,
+      "turn": 1,
+      "turnInferred": false,
+      "turnUnknown": false,
+      "origin": null,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "last": true,
+  "session": {
+    "id": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "owner": "coordinator",
+    "deviceId": "dsp_macmini",
+    "cwd": "/Users/me/Code/demo",
+    "agent": "claude",
+    "provider": "subscription",
+    "authSource": null,
+    "claudeCredentialUserId": null,
+    "claudeCredentialVersion": null,
+    "model": "claude-sonnet-5",
+    "effort": null,
+    "launch": {
+      "mcpServers": [
+        {
+          "name": "coordinator",
+          "path": "/mcp/crd_x/worker"
+        }
+      ],
+      "builtinTools": "all"
+    },
+    "observeGit": true,
+    "agentSessionId": "claude-session",
+    "transcriptPath": null,
+    "status": "running",
+    "endReason": null,
+    "error": null,
+    "endedAt": null,
+    "dead": false,
+    "runSeq": 1,
+    "startSentAt": "2026-12-01T10:00:00.000Z",
+    "startedAt": "2026-12-01T10:00:00.000Z",
+    "turnActive": false,
+    "turnStartedAt": "2026-12-01T10:00:00.000Z",
+    "turnEndedAt": "2026-12-01T10:00:00.000Z",
+    "turnCount": 1,
+    "turnReply": null,
+    "interruptPending": false,
+    "interruptTurn": null,
+    "interruptAfter": null,
+    "interruptSeq": 0,
+    "stopRequested": false,
+    "stopAfter": null,
+    "pendingDeclines": [],
+    "backgroundTasks": 0,
+    "backgroundTaskDetails": [],
+    "busySeq": 1,
+    "busySince": null,
+    "quietSince": "2026-12-01T10:00:00.000Z",
+    "settleDueAt": null,
+    "settleCause": null,
+    "lastEnd": null,
+    "lastOutputAt": "2026-12-01T10:00:00.000Z",
+    "activity": null,
+    "activitySince": null,
+    "contextUsage": null,
+    "rateLimit": null,
+    "gitBase": {
+      "head": "c0ffee0"
+    },
+    "lastSeq": 5,
+    "autoInput": null,
+    "recovering": null,
+    "startKind": "first",
+    "recover": null,
+    "resumedAt": null,
+    "recoveryFailed": null,
+    "usage": null,
+    "offline": null,
+    "waitSeq": 0,
+    "release": null,
+    "createdAt": "2026-12-01T10:00:00.000Z",
+    "updatedAt": "2026-12-01T10:00:10.000Z"
+  },
+  "reports": [
+    {
+      "rev": 15,
+      "kind": "quota",
+      "payload": {
+        "agent": "claude",
+        "seq": 5,
+        "ts": "2026-12-09T10:00:00.000Z",
+        "observations": []
+      }
+    },
+    {
+      "rev": 16,
+      "kind": "balance",
+      "payload": {
+        "userId": "usr_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+        "version": "3",
+        "at": "2026-12-09T10:00:00.000Z",
+        "low": false
+      }
+    }
+  ]
+}

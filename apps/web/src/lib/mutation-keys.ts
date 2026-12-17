@@ -1,0 +1,11 @@
+/**
+ * Permission decisions and plan revisions share the input channel of their originating session. Senders
+ * disable themselves with `useIsMutating` on this key, never a flag of their own component: a
+ * revision sent from the review page may still be in flight after that page is left.
+ */
+export const mutationKeys = {
+  question: (sessionId: string, requestId: string) => ['question', sessionId, requestId] as const,
+  sessionAnswer: (sessionId: string | null | undefined) => ['session-answer', sessionId] as const,
+  /** Every save of the account's appearance (lib/appearance-save.ts), from whichever part of the page. */
+  appearance: ['appearance'] as const,
+};

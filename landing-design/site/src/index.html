@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[[title]]</title>
+<meta name="description" content="[[description]]">
+<meta property="og:title" content="[[title]]">
+<meta property="og:description" content="[[description]]">
+<meta property="og:type" content="website">
+<meta property="og:url" content="[[url]]">
+<link rel="icon" href="[[icon]]">
+<style>
+[[css]]
+</style>
+</head>
+<body class="lp day" id="top">
+<header class="bar">
+  <div class="wrap">
+    <a class="wordmark" href="#top">VIBENCH</a>
+    <nav>
+      <a href="[[docs]]" copy="nav.docs"></a>
+      <a href="[[repo]]" copy="nav.github"></a>
+      <a class="kb go sm" href="#install" copy="nav.install"></a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="line">
+  <svg class="rails" aria-hidden="true">
+    <defs><clipPath id="clip-a"><rect/></clipPath><clipPath id="clip-b"><rect/></clipPath></defs>
+    <path class="base" data-p="a"/><path class="base" data-p="b"/>
+    <g clip-path="url(#clip-a)"><path class="lit" data-p="a"/></g>
+    <g clip-path="url(#clip-b)"><path class="lit" data-p="b"/></g>
+    <g class="head" data-h="a"><circle r="9"/><circle r="4.5"/></g>
+    <g class="head" data-h="b"><circle r="9"/><circle r="4.5"/></g>
+  </svg>
+
+  <div class="stretch day">
+    <section class="hero">
+      <div class="wrap">
+        <h1 class="h-hero" copy="hero.title"></h1>
+        <p class="lead" copy="hero.lead"></p>
+        <div class="keys">
+          <button type="button" class="kb go" id="begin" aria-expanded="false" aria-controls="begin-steps" copy="hero.install"></button>
+          <a class="kb" href="[[docs]]" copy="hero.docs"></a>
+        </div>
+        <div class="begin-steps" id="begin-steps" hidden></div>
+      </div>
+    </section>
+
+    <section class="stop first on" data-stop="start">
+      <div class="when">09:12<small copy="hero.day"></small></div><div class="node"><i class="lamp"></i></div>
+      <div class="body">
+        <div class="win start-win bleed"><div class="crd dk solo"><section class="dk-start"><fieldset class="dk-start-box"><textarea rows="2" aria-label="要做的事" id="say" readonly></textarea></fieldset></section></div></div>
+        <p class="note" copy="hero.hint"></p>
+      </div>
+    </section>
+
+    <section class="stop" data-stop="split">
+      <div class="when">09:13</div><div class="node"><i class="lamp"></i></div>
+      <div class="body">
+        <h2 class="h-sec" copy="split.title"></h2>
+        <p class="say" copy="split.say"></p>
+        <div class="demo win split-win bleed" id="work" role="group"></div>
+      </div>
+    </section>
+
+    <section class="stop ask side" data-stop="ask">
+      <div class="when">11:38</div><div class="node"><i class="lamp"></i></div>
+      <div class="body">
+        <h2 class="h-sec" copy="ask.title"></h2>
+        <p class="say" copy="ask.say"></p>
+        <div class="demo pick bleed">
+          <div class="crd solo" id="answer"></div>
+          <div class="win preview"><header><span class="crd" style="display:contents"><span class="ic ic-page"></span></span><span id="pv-name"></span></header><div class="pv-body"><div id="preview"></div></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stop side" data-stop="talk">
+      <div class="when">14:20</div><div class="node"><i class="lamp"></i></div>
+      <div class="body">
+        <h2 class="h-sec" copy="talk.title"></h2>
+        <p class="say" copy="talk.say"></p>
+        <div class="demo ways bleed" id="ways">
+          <div class="way-tabs"><button type="button" class="way-tab" data-way="at" copy="talk.way.at"></button><button type="button" class="way-tab" data-way="open" copy="talk.way.open"></button></div>
+          <div class="stage">
+            <div class="way" data-way="at"><div class="win" id="mention" role="group"></div></div>
+            <div class="way" data-way="open"><div class="win" id="session" role="group"></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="sky dusk" id="dusk"><div class="wrap"><span class="when">17:40</span><p copy="dusk.say"></p></div>[[scene]]</div>
+
+  <div class="stretch night">
+    <section class="stop ask" data-stop="phone">
+      <div class="when">18:52</div><div class="node"><i class="lamp"></i></div>
+      <div class="body away">
+        <div class="away-text">
+          <h2 class="h-sec" copy="phone.title"></h2>
+          <p class="say" copy="phone.say"></p>
+          <p class="note" copy="phone.hint"></p>
+        </div>
+        <div class="away-phone bleed"><div id="phone" role="group"></div></div>
+        <div class="away-mac bleed">
+          <p class="note" copy="phone.mac"></p>
+          <div class="win" id="mac" role="group"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stop" data-stop="night">
+      <div class="when" copy="night.when"></div><div class="node"><i class="lamp"></i></div>
+      <div class="body night-grid">
+        <div>
+          <h2 class="h-sec" copy="night.title"></h2>
+          <p class="say" copy="night.say"></p>
+        </div>
+        <div>
+          <ul class="log">
+            <li><time>21:16</time><i class="lamp done"></i><p><b class="mono">search-page</b> <span copy="night.1"></span><span class="x" id="log-page" copy="night.1x"></span></p></li>
+            <li><time>23:05</time><i class="lamp white"></i><p><span copy="night.2"></span><span class="x" copy="night.2x"></span></p></li>
+            <li><time>01:30</time><i class="lamp ask"></i><p><b class="mono">search-index</b> <span copy="night.3"></span><span class="x" copy="night.3x"></span></p></li>
+            <li><time>02:10</time><i class="lamp work"></i><p><b class="mono">search-check</b> <span copy="night.4"></span><span class="x" copy="night.4x"></span></p></li>
+            <li><time>04:40</time><i class="lamp done"></i><p><span copy="night.5"></span> <span class="rep" id="log-report"></span><span class="x" copy="night.5x"></span></p></li>
+          </ul>
+        </div>
+        <div class="win kept bleed" id="kept" role="group"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="sky dawn"><div class="wrap"><span class="when" copy="dawn.when"></span><p copy="dawn.say"></p></div></div>
+
+  <div class="stretch day">
+    <section class="stop ask" data-stop="recap">
+      <div class="when">08:30</div><div class="node"><i class="lamp"></i></div>
+      <div class="body">
+        <h2 class="h-sec" copy="recap.title"></h2>
+        <p class="say" copy="recap.say"></p>
+        <div class="demo win recap-box bleed" id="recap" role="group"></div>
+        <div class="recap-foot"><button type="button" class="kb sm" id="replay"><i data-lu="rotate-ccw" data-s="15"></i><span copy="recap.replay"></span></button><p class="note recap-hint" copy="recap.hint"></p></div>
+      </div>
+    </section>
+
+    <section class="stop ok last" data-stop="final">
+      <div class="when">08:41</div><div class="node"><i class="lamp"></i></div>
+      <div class="body">
+        <h2 class="h-sec" copy="final.title"></h2>
+        <p class="say" copy="final.say"></p>
+        <div class="demo day-log bleed" id="day"></div>
+      </div>
+    </section>
+    <div class="stop-end"></div>
+  </div>
+</div>
+
+<section class="many">
+  <div class="wrap">
+    <h2 class="h-sec" copy="deck.title"></h2>
+    <p class="say" copy="deck.say"></p>
+    <div class="win" id="deck" role="group"></div>
+  </div>
+</section>
+
+<section class="band mac">
+  <div class="wrap">
+    <h2 class="h-sec" copy="mac.title"></h2>
+    <div class="facts">
+      <div>
+        <h3 class="h-sm"><i data-lu="monitor"></i><span copy="mac.local.title"></span></h3>
+        <p class="say" copy="mac.local.say"></p>
+      </div>
+      <div>
+        <h3 class="h-sm"><i data-logo="claude"></i><i data-logo="codex"></i><i data-logo="agy"></i><span copy="mac.account.title"></span></h3>
+        <p class="say" copy="mac.account.say"></p>
+      </div>
+      <div>
+        <h3 class="h-sm"><i data-lu="lock"></i><span copy="mac.relay.title"></span></h3>
+        <p class="say" copy="mac.relay.say"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band install" id="install">
+  <div class="wrap">
+    <h2 class="h-sec" copy="install.title"></h2>
+    <p class="say" copy="install.need"></p>
+    <ol class="steps">
+      <li><h3><span class="plate">1</span><span copy="install.1.title"></span></h3><div class="cmd"><code>[[install]]</code><button type="button" data-copy copy="copy.button"></button></div><p class="note" copy="install.1.say"></p></li>
+      <li><h3><span class="plate">2</span><span copy="install.2.title"></span></h3><p class="note" copy="install.2.say"></p></li>
+      <li><h3><span class="plate">3</span><span copy="install.3.title"></span></h3><p class="note" copy="install.3.say"></p></li>
+    </ol>
+    <p class="invite" copy="install.invite"></p>
+    <div class="keys in-more">
+      <a class="kb" href="[[docs]]"><i data-lu="book-open" data-s="17"></i><span copy="install.docs"></span></a>
+      <a class="kb" href="[[repo]]"><i data-lu="git-branch" data-s="17"></i><span copy="install.source"></span></a>
+      <span class="note" copy="install.license"></span>
+    </div>
+    <p class="note in-up" copy="install.upgrade"></p>
+  </div>
+</section>
+</main>
+
+<button type="button" class="kb sm back" id="back" hidden copy="recap.back"></button>
+
+<footer class="foot">
+  <div class="wrap">
+    <span class="wordmark">VIBENCH</span>
+    <a href="[[docs]]" copy="nav.docs"></a>
+    <a href="[[repo]]" copy="nav.github"></a>
+    <span>AGPL-3.0</span>
+    <span class="end" copy="foot.note"></span>
+  </div>
+</footer>
+
+<script>
+[[js]]
+</script>
+</body>
+</html>

@@ -1,0 +1,361 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { ChevronDown, ChevronRight, ChevronUp, Flag, X } from 'lucide-react';
+import { chipWords, stallNote, waitsForBackground, workerKey, workerStalled } from '@/lib/coordinator-work.ts';
+import { handBackProgress } from '@/lib/coordinator-talk.ts';
+import { flagWorker, workActions } from '@/lib/coordinator-mobile.ts';
+import { formatSpan } from '@/lib/format.ts';
+import type { WorkerView } from '@/lib/coordinator-view.ts';
+import type { CoordinatorWork } from './CoordinatorWorkPage.tsx';
+import type { MobileWork } from './use-mobile-work.ts';
+import { ItemRows, MoreItems } from './MobileInbox.tsx';
+import { onControl, Rich, WorkerIcon } from './parts.tsx';
+
+function priority(worker: WorkerView) {
+  if (worker.failing || workerKey(worker) === 'error') return 0;
+  if (workerStalled(worker)) return 1;
+  return workerKey(worker) === 'waiting_user' ? 2 : workerKey(worker) === 'working' ? 3 : 4;
+}
+
+/** Measure the chips in their own font, including the space needed to reach the rest. */
+function WorkerStrip({ work, mobile }: { work: CoordinatorWork; mobile: MobileWork }) {
+  const row = useRef<HTMLDivElement>(null);
+  const workers = work.workers
+    .filter((worker) => worker.status !== 'archived')
+    .sort((a, b) => priority(a) - priority(b));
+  const block = work.flags.find((f) => f.status === 'open' && f.blocking);
+  const [count, setCount] = useState(0);
+  useLayoutEffect(() => {
+    const root = row.current!;
+    const measure = () => {
+      const widths = [...root.querySelectorAll<HTMLElement>('.mob-measure > *')].map((el) => el.offsetWidth);
+      const more = widths.pop() ?? 0;
+      let space = root.clientWidth - (block ? (widths.shift() ?? 0) + 6 : 0);
+      let n = 0;
+      for (const width of widths) {
+        space -= width + 6;
+        if (space < more) break;
+        n++;
+      }
+      setCount(n);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    observer.observe(root.querySelector('.mob-measure')!);
+    return () => observer.disconnect();
+  }, [block, workers.length]);
+  const flag = block && (
+    <button type="button" className="mob-chip amber" onClick={() => mobile.target({ kind: 'flag', n: block.n })}>
+      <Flag size={13} />{' '}
+      <span>
+        F{block.n} · {block.title}
+      </span>
+    </button>
+  );
+  const chips = workers.map((worker) => (
+    <button type="button" key={worker.name} className="mob-chip" onClick={() => mobile.workerPanel(worker.name)}>
+      <WorkerIcon worker={worker} />
+      <span className="chip-name">{worker.name}</span>{' '}
+      <span className={`chip-state${waitsForBackground(worker) ? ' wait' : ''}`}>{chipWords(worker)}</span>
+    </button>
+  ));
+  return (
+    <div className="mob-strip" ref={row}>
+      <div className="mob-measure" aria-hidden="true" inert>
+        {flag}
+        {chips}
+        <span className="mob-more">另有 {workers.length} 个<ChevronRight size={14} /></span>
+      </div>
+      {flag}
+      {chips.slice(0, count)}
+      {!workers.length && !block && <span className="c3">没有在工作的 Worker</span>}
+      <button type="button" className="mob-more" onClick={() => mobile.open('workers')}>
+        {workers.length > count ? '另有 ' + (workers.length - count) + ' 个' : '全部 Worker'}
+        <ChevronRight size={14} />
+      </button>
+    </div>
+  );
+}
+
+export function Progress({
+  work,
+  mobile,
+  scroll,
+}: {
+  work: CoordinatorWork;
+  mobile: MobileWork;
+  scroll: RefObject<HTMLElement | null>;
+}) {
+  const [folded, setFolded] = useState(false);
+  const [full, setFull] = useState(false);
+  const line = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  const next = work.status.next || work.status.summary;
+  useLayoutEffect(() => {
+    const node = line.current;
+    if (!node || full) return;
+    const measure = () => setLong(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [full, next, folded]);
+  useLayoutEffect(() => {
+    if (!folded) return;
+    // Folding makes the viewport taller. Start measuring after that change, so the
+    // browser clamping scrollTop to zero cannot immediately undo a manual fold.
+    const root = scroll.current!;
+    let previous = root.scrollTop;
+    const restore = () => {
+      if (previous > 0 && root.scrollTop <= 0 && root.scrollHeight > root.clientHeight) setFolded(false);
+      previous = root.scrollTop;
+    };
+    root.addEventListener('scroll', restore);
+    return () => root.removeEventListener('scroll', restore);
+  }, [scroll, folded]);
+  const touch = useRef(0);
+  if (!next && !work.workers.length && !work.flags.length) return null;
+  return (
+    <section
+      className="mob-progress"
+      aria-label="进展"
+      data-folded={folded || undefined}
+      onTouchStart={(e) => {
+        touch.current = e.touches[0]!.clientY;
+      }}
+      onTouchEnd={(e) => {
+        const delta = e.changedTouches[0]!.clientY - touch.current;
+        if (delta > 54 && e.currentTarget.scrollTop === 0) mobile.open('global');
+        if (delta < -54 && e.currentTarget.scrollTop + e.currentTarget.clientHeight >= e.currentTarget.scrollHeight - 1)
+          setFolded(true);
+      }}
+    >
+      <div className="mob-line">
+        <div
+          className="mob-next"
+          onClick={(event) => {
+            if (onControl(event.target)) return;
+            if (folded) setFolded(false);
+            else setFull(!full);
+          }}
+        >
+          <small>{work.status.next ? '下一步' : '进展'}</small>
+          {long && !folded && (
+            <button type="button" className="mob-full" aria-expanded={full} onClick={() => setFull(!full)}>
+              {full ? '显示摘要' : '展开全文'}
+            </button>
+          )}
+          <div ref={line} className={`st-md${full && !folded ? '' : ' mob-clamp'}`}>
+            {next ? (
+              <Rich text={next} workers={work.workers} onWorker={(name) => mobile.workerPanel(name)} />
+            ) : (
+              '查看 Worker 和阻塞事项'
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          className="mob-icon"
+          aria-label={folded ? '展开进展' : '收起进展'}
+          onClick={() => setFolded(!folded)}
+        >
+          {folded ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+        </button>
+      </div>
+      {!folded && <WorkerStrip work={work} mobile={mobile} />}
+    </section>
+  );
+}
+
+export function MobileActions({ work, mobile, now }: { work: CoordinatorWork; mobile: MobileWork; now: Date }) {
+  const { round, following, inbox, local, summary, connected } = mobile;
+  const { pending, lead, leadShown, other } = workActions(local, {
+    current: round?.current,
+    flag: mobile.flag,
+    reply: mobile.reply,
+  });
+  const request = mobile.handBack;
+  const handback =
+    request?.seq !== undefined && handBackProgress(request.name, work.entries, work.blocks, null, request.seq);
+  const flag = work.flags.find((f) => f.n === mobile.flag && f.status === 'open');
+  const stalled = work.workers.find(workerStalled);
+  const pointed = flag && flagWorker(flag, work.workers);
+  const named = pointed ? work.workers.find((worker) => worker.name === pointed) : undefined;
+  const question = lead?.target.kind === 'question' ? lead.target.n : null;
+  const read = mobile.reply > 0 && (summary.readSeq ?? 0) >= mobile.reply;
+  const skipped = round?.skipped.filter((key) => inbox.items.some((i) => i.key === key)).length ?? 0;
+  return (
+    <div className="mob-actions">
+      {(mobile.unavailable || mobile.readFailure) && (
+        <p role="status">
+          {mobile.unavailable || mobile.readFailure}
+          {mobile.readFailure && (
+            <button type="button" className="lnk" onClick={mobile.retryRead}>
+              再读一次
+            </button>
+          )}
+          <button type="button" className="lnk" onClick={mobile.reset}>
+            回到当前进展
+          </button>
+        </p>
+      )}
+      {request && handback && (
+        <p role="status">
+          {request.name} · {handback}
+        </p>
+      )}
+      {mobile.recovering && !work.router.needsUser && (
+        <p role="status">{work.router.state === 'processing' ? '正在重试原来这一批' : '等待原来这一批处理完成'}</p>
+      )}
+      {mobile.recovered && !work.router.needsUser && (
+        <p className="mob-read" role="status">
+          ✓ Coordinator 已恢复
+        </p>
+      )}
+      {flag && (
+        <div className="mob-flag">
+          <strong>
+            F{flag.n}　{flag.title}
+          </strong>
+          <p>{flag.impact}</p>
+          {flag.state && <p className="mob-flag-state">{flag.state}</p>}
+          <small>
+            {flag.blocking
+              ? '已阻塞 ' + formatSpan(+now - Date.parse(flag.blockingSince ?? flag.statusSince)) + ' · 尚未解除'
+              : '已不再阻塞'}
+          </small>
+          {stalled ? (
+            <button type="button" className="mob-link" onClick={() => mobile.workerPanel(stalled.name)}>
+              {stalled.name}　{stallNote(stalled, now)}　<b>看现场</b>
+            </button>
+          ) : named ? (
+            <button type="button" className="lnk" onClick={() => mobile.workerPanel(named.name)}>
+              查看 {named.name}
+              {named.status === 'archived' ? '（已归档）' : ''}
+            </button>
+          ) : work.workers.length ? (
+            <button type="button" className="lnk" onClick={() => mobile.open('workers')}>
+              全部 Worker
+            </button>
+          ) : null}
+        </div>
+      )}
+      {read && !mobile.readFailure && !mobile.unavailable && <p className="mob-read">✓ 已读</p>}
+      {question && !work.router.needsUser && summary.state === 'open' && (
+        <button
+          type="button"
+          className="mob-need"
+          onClick={() => mobile.open('answer', (next) => next.set('question', String(question)))}
+        >
+          <span className="mob-copy">
+            <strong>{lead!.title}</strong>
+            <small>已等 {formatSpan(+now - Date.parse(lead!.since))}</small>
+          </span>
+          <b>回答</b>
+        </button>
+      )}
+      {lead && !leadShown && (lead.kind === 'flag' || lead.kind === 'reply') && (
+        <button type="button" className="mob-need" onClick={() => mobile.target(lead.target)}>
+          <span className="mob-copy">
+            <strong>{lead.title}</strong>
+            <small>{lead.sub}</small>
+          </span>
+          <b>查看</b>
+        </button>
+      )}
+      {other.length > 0 && (
+        <button type="button" className="mob-link" onClick={() => mobile.open('items')}>
+          其他待办 · {other.length} 件　{other[0]!.title}
+        </button>
+      )}
+      {round &&
+        !pending &&
+        !mobile.blocked &&
+        (!connected || !mobile.listReady ? (
+          <p>
+            待办尚未同步{' '}
+            <button type="button" className="lnk" onClick={mobile.retryList}>
+              重新读取
+            </button>{' '}
+            <button type="button" className="lnk" onClick={mobile.home}>
+              回待办
+            </button>
+          </p>
+        ) : inbox.missing.length ? (
+          <MoreItems inbox={inbox} />
+        ) : (
+          <button type="button" className="mob-need neutral" onClick={mobile.proceed}>
+            {following ? (
+              <span>
+                下一件 · {following.owner} · {following.title}
+              </span>
+            ) : (
+              <span>{skipped ? '还有 ' + skipped + ' 件未解除 · ' : '本轮已看完 · '}回待办</span>
+            )}
+          </button>
+        ))}
+    </div>
+  );
+}
+
+export function MobileSurfaces({
+  mobile,
+  answer,
+  hasViewer,
+}: {
+  mobile: MobileWork;
+  answer: ReactNode;
+  hasViewer: boolean;
+}) {
+  const { layer, close } = mobile;
+  useEffect(() => {
+    if (
+      !layer ||
+      layer === 'viewer' ||
+      layer === 'message' ||
+      layer === 'menu' ||
+      layer === 'settings' ||
+      layer === 'record' ||
+      layer === 'recap' ||
+      layer === 'issue'
+    )
+      return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) close();
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [layer, close]);
+  const surface = mobile.surface;
+  if (layer === 'viewer' && !hasViewer)
+    return (
+      <button type="button" className="mob-sheet" onClick={close}>
+        文件已关闭，回到进展
+      </button>
+    );
+  if (surface === 'answer')
+    return (
+      <div className="mob-tray" role="dialog" aria-label="答题">
+        {answer ?? (
+          <button type="button" onClick={close}>
+            这组问题已结束，回到进展
+          </button>
+        )}
+      </div>
+    );
+  if (!surface || surface === 'menu' || surface === 'quota' || surface === 'worker') return null;
+  const name = surface === 'global' ? '全局' : surface === 'items' ? '待办' : 'Worker';
+  return (
+    <>
+      {surface === 'items' && (
+        <div className="mob-sheet" role="dialog" aria-label="其他待办">
+          <h2>本页待办</h2>
+          <ItemRows items={mobile.local} onPick={(item) => mobile.target(item.target)} />
+        </div>
+      )}
+      <button type="button" className="mob-icon mob-close" aria-label={'关闭' + name} onClick={close}>
+        <X size={20} />
+      </button>
+    </>
+  );
+}

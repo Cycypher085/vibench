@@ -1,0 +1,93 @@
+import type { AgentCatalog } from '../host.ts';
+import type { LoadedFile } from './load.ts';
+import { parsePreference } from './parse.ts';
+import { resolveModel } from './resolve.ts';
+import type { Config, Patch, Preference, RolePreference } from './schema.ts';
+
+type Router = NonNullable<Config['router']>;
+type RolePatch = NonNullable<Patch['roles']>[number];
+
+function routerSettings(input: Router, catalog: AgentCatalog, prior?: Preference['router']) {
+  return {
+    models: input.models?.map((text) => resolveModel(text, catalog, true)) ?? prior?.models ?? [],
+    readProject: input.read_project ?? prior?.readProject ?? false,
+    notify: input.notify ?? prior?.notify ?? true,
+  };
+}
+
+function roleSettings(input: RolePatch, catalog: AgentCatalog, prior?: RolePreference): RolePreference {
+  const description = input.description ?? prior?.description;
+  if (!description) throw new Error('缺少 role 说明：' + input.name);
+  return {
+    name: input.name,
+    description,
+    instructions: input.instructions ?? prior?.instructions ?? '',
+    models: input.models?.map((text) => resolveModel(text, catalog)) ?? prior?.models ?? [],
+    readOnly: input.read_only ?? prior?.readOnly ?? false,
+    canWriteTasks: input.can_write_tasks ?? prior?.canWriteTasks ?? false,
+    independentCheck: input.independent_check ?? prior?.independentCheck ?? false,
+    fullContext: input.full_context ?? prior?.fullContext ?? false,
+  };
+}
+
+interface Options {
+  builtin: string;
+  catalog: AgentCatalog;
+  appliedAt: string;
+}
+
+export function effectivePreference(
+  files: LoadedFile[],
+  { builtin, catalog, appliedAt }: Options,
+  start?: Router,
+): Preference {
+  const defaults = parsePreference(builtin).data;
+  if (!defaults) throw new Error('内置配置无效');
+  const selected =
+    files.find((f) => f.scope === 'project' && f.data) ?? files.find((f) => f.scope === 'global' && f.data);
+  const config = selected?.data ?? defaults;
+  const result: Preference = {
+    source: selected?.scope ?? 'builtin',
+    files: files.map(({ data, errorLines, ...file }) => file),
+    appliedAt,
+    overrides: [],
+    router: routerSettings({ ...defaults.router, ...config.router }, catalog),
+    worker: {
+      models: (config.worker?.models ?? defaults.worker?.models ?? []).map((text) => resolveModel(text, catalog)),
+    },
+    roles: (config.roles ?? defaults.roles ?? []).map((role) => roleSettings(role, catalog)),
+    guidelines: config.guidelines ?? defaults.guidelines ?? '',
+  };
+  return start ? overlay(result, { router: start }, catalog, 'start') : result;
+}
+
+// The tool validates patches first. Re-resolving untouched aliases here would silently
+// change pinned model versions when the device catalog changes during a session.
+export function patchPreference(current: Preference, patch: Patch, catalog: AgentCatalog) {
+  return overlay(current, patch, catalog, 'session');
+}
+
+function overlay(current: Preference, patch: Patch, catalog: AgentCatalog, by: 'start' | 'session'): Preference {
+  const changed = new Set<string>();
+  const roles = new Map(current.roles.map((r) => [r.name, r]));
+  for (const role of patch.roles ?? []) {
+    roles.set(role.name, roleSettings(role, catalog, roles.get(role.name)));
+    changed.add('roles.' + role.name);
+  }
+  if (patch.router?.models) changed.add('router.models');
+  if (patch.router?.notify !== undefined) changed.add('router.notify');
+  if (patch.router?.read_project !== undefined) changed.add('router.readProject');
+  if (patch.worker?.models) changed.add('worker.models');
+  if (patch.guidelines !== undefined) changed.add('guidelines');
+  return {
+    ...current,
+    router: routerSettings(patch.router ?? {}, catalog, current.router),
+    worker: { models: patch.worker?.models?.map((text) => resolveModel(text, catalog)) ?? current.worker.models },
+    roles: [...roles.values()],
+    guidelines: patch.guidelines ?? current.guidelines,
+    overrides: [
+      ...current.overrides.filter((o) => !changed.has(o.path)),
+      ...Array.from(changed, (path) => ({ path, by })),
+    ],
+  };
+}

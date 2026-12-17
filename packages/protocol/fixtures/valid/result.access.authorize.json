@@ -1,0 +1,11 @@
+{
+  "kind": "result",
+  "id": "cmd_access",
+  "name": "access.authorize",
+  "ok": true,
+  "payload": {
+    "hostKeys": [
+      "ssh-ed25519 AAAA"
+    ]
+  }
+}

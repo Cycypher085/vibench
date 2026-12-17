@@ -1,0 +1,17 @@
+{
+  "kind": "sessions.event",
+  "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+  "owner": "issue",
+  "at": "2026-12-10T10:00:00.000Z",
+  "replicaSeq": 21,
+  "id": 7,
+  "uid": "b9a5d46e2f7c4e0b9d1a8f6c4e5b7dca",
+  "event": "request_closed",
+  "payload": {
+    "at": "2026-12-10T10:00:00.000Z",
+    "request": "req_01K9C0N2P3Q4R5S6T7V8W9X0Z1",
+    "state": "answered",
+    "reason": "answered",
+    "input": "5b7e2d90-4c1a-4f38-9d65-0a8c3e7f1b24"
+  }
+}

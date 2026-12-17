@@ -1,0 +1,30 @@
+{
+  "kind": "result",
+  "id": "cmd_changes",
+  "name": "repo.changes",
+  "ok": true,
+  "payload": {
+    "commits": [
+      {
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "committedAt": "2026-11-20T00:15:00Z",
+        "subject": "Fix login",
+        "files": [
+          {
+            "status": "M",
+            "path": "login.ts"
+          }
+        ],
+        "moreFiles": 1
+      }
+    ],
+    "moreCommits": 2,
+    "uncommitted": [
+      {
+        "status": "??",
+        "path": "notes.md"
+      }
+    ],
+    "moreUncommitted": 0
+  }
+}

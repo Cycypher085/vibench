@@ -1,0 +1,7 @@
+{
+  "kind": "result",
+  "id": "cmd_access",
+  "name": "access.revoke",
+  "ok": true,
+  "payload": {}
+}

@@ -1,0 +1,40 @@
+export const BUILTIN_PREFERENCE_YAML = `coordinator: { models: [sonnet, sol/medium, gemini-neon/medium, gemini-hydrogen/high], read_project: false, notify: true }
+worker: { models: [sonnet, sol/medium, gemini-neon/medium, gemini-hydrogen/high] }
+roles:
+  - name: plan
+    description: Discuss and write the tech plan.
+    models: [fable/high, astra/high, gemini-neon/high, gemini-hydrogen/high]
+    can_write_tasks: true
+    instructions: Deliver the findings and a plan for the user to review, without implementing it. Use a plan-writing skill if one is available.
+  - name: design
+    description: Make visual designs, and write a plan if needed. Use this rather than plan when the work is mostly UI and not of the hardest kind.
+    models: [opus/xhigh, astra/high, gemini-neon/high, gemini-hydrogen/high]
+  - name: advisor
+    description: Help with the Router's problems about the project and with decisions when needed.
+    models: [fable/high, astra/high, gemini-neon/high, gemini-hydrogen/high]
+    read_only: true
+    full_context: true
+  - name: develop
+    description: General code writing.
+    models: [astra/medium, opus/high, sonnet/high, sol/high, gemini-neon/medium, gemini-hydrogen/high]
+    instructions: &evidence When a visible change has no page or document to open, submit one file comparing before and after.
+  - name: ui-develop
+    description: Replaces develop when the work is mostly UI.
+    models: [opus/high, astra/medium, gemini-neon/medium, gemini-hydrogen/high]
+    instructions: *evidence
+  - name: core-develop
+    description: Difficult or core work, and refactoring.
+    models: [astra/high, opus/xhigh, gemini-neon/high, gemini-hydrogen/high]
+    instructions: *evidence
+  - name: review
+    description: Review code when a Worker's result is not convincing. Use a different model from the one that did the work.
+    models: [opus/high, astra/high, sonnet/high, sol/high, gemini-hydrogen/high, gemini-neon/high]
+    independent_check: true
+  - name: verify
+    description: Verify the work after development is completed.
+    models: [sonnet/high, sol/high, gemini-hydrogen/high, gemini-neon/medium]
+    independent_check: true
+  - name: chore
+    description: Odd jobs such as releases and disk cleanup.
+    models: [sonnet/high, sol/high, gemini-hydrogen/high, gemini-neon/medium]
+`;

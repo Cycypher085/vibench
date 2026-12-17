@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "id": "cmd_09",
+  "name": "fs.read",
+  "payload": {
+    "path": "/Users/me/.claude/plans/login-flow.md",
+    "maxBytes": 1048576
+  }
+}

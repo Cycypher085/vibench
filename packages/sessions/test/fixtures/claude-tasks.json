@@ -1,0 +1,789 @@
+{
+ "agent": "claude",
+ "source": "Claude Code 2.1.337, claude-sonnet-5 through the dev proxy, recorded 2026-12-09 by tmp/2026-12-07-runtime-layering/rl-p6-a0/record.ts: tasks",
+ "note": "A turn that leaves a background Bash task (sleep 120) running, then the task is stopped with stopTask: background_tasks_changed lists and clears it, task_notification says stopped.",
+ "steps": [
+  {
+   "event": {
+    "name": "session.started",
+    "ts": "2026-12-09T15:13:00.369Z",
+    "payload": {
+     "agentSessionId": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+     "cwd": "/tmp/vibench-fixture/repo",
+     "transcriptPath": "/Users/user/.claude/projects/-tmp-vibench-fixture-repo/a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3.jsonl"
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:00.369Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "hook_started",
+      "hook_id": "125d7500-180d-4d7a-a625-fdd1c8c14148",
+      "hook_name": "SessionStart:startup",
+      "hook_event": "SessionStart",
+      "uuid": "943222c5-3329-49f0-93f3-a26eb7c3c788",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "written_at": "2026-12-09T15:13:00.322Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:00.369Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "hook_started",
+      "hook_id": "e024063e-7c20-406c-9e88-37887cd6b4e8",
+      "hook_name": "SessionStart:startup",
+      "hook_event": "SessionStart",
+      "uuid": "7a195bb2-ee2e-4fd2-9f9a-4143e66cd212",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "written_at": "2026-12-09T15:13:00.322Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:00.369Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "hook_response",
+      "hook_id": "e024063e-7c20-406c-9e88-37887cd6b4e8",
+      "hook_name": "SessionStart:startup",
+      "hook_event": "SessionStart",
+      "output": "",
+      "stdout": "",
+      "stderr": "",
+      "exit_code": 0,
+      "outcome": "success",
+      "uuid": "77db1334-00ff-46f9-a81d-73f072ab19f2",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "written_at": "2026-12-09T15:13:00.332Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:00.369Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "hook_response",
+      "hook_id": "125d7500-180d-4d7a-a625-fdd1c8c14148",
+      "hook_name": "SessionStart:startup",
+      "hook_event": "SessionStart",
+      "output": "",
+      "stdout": "",
+      "stderr": "",
+      "exit_code": 0,
+      "outcome": "success",
+      "uuid": "1ba62c3d-5163-44cb-b01f-7dd704410d7f",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "written_at": "2026-12-09T15:13:00.337Z"
+     }
+    }
+   }
+  },
+  {
+   "send": "a",
+   "text": "Use the Bash tool with run_in_background set to true to run `sleep 120; echo BG-DONE`. Do not wait for it and do not check on it: right after starting it, reply with exactly STARTED.",
+   "inputId": "6c3ec574-c1d4-4bbf-be69-ce0cfe87ef94"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:00.374Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "6c3ec574-c1d4-4bbf-be69-ce0cfe87ef94",
+      "state": "queued",
+      "uuid": "c611d8a2-a7db-4b44-8de8-5e9ac69fb239",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "written_at": "2026-12-09T15:13:00.374Z"
+     }
+    }
+   }
+  },
+  {
+   "receipt": "a"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:00.376Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "6c3ec574-c1d4-4bbf-be69-ce0cfe87ef94",
+      "state": "started",
+      "uuid": "3869326f-2d99-431d-9e8b-a44d29f8a77f",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "written_at": "2026-12-09T15:13:00.375Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:00.437Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/tmp/vibench-fixture/repo",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "tools": [
+       "Task",
+       "AskUserQuestion",
+       "Bash",
+       "CronCreate",
+       "CronDelete",
+       "CronList",
+       "DesignSync",
+       "Edit",
+       "EnterPlanMode",
+       "EnterWorktree",
+       "ExitPlanMode",
+       "ExitWorktree",
+       "ListAgents",
+       "LSP",
+       "McpTaskCheck",
+       "Monitor",
+       "NotebookEdit",
+       "PushNotification",
+       "Read",
+       "RemoteTrigger",
+       "ScheduleWakeup",
+       "SendMessage",
+       "SendToProject",
+       "SendToProjectContext",
+       "Skill",
+       "TaskStop",
+       "ToolSearch",
+       "WebSearch",
+       "Workflow",
+       "Write"
+      ],
+      "mcp_servers": [],
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "terminal_slash_commands": [],
+      "apiKeySource": "none",
+      "claude_code_version": "2.1.337",
+      "output_style": "default",
+      "agents": [],
+      "skills": [],
+      "plugins": [],
+      "capabilities": [
+       "interrupt_receipt_v1",
+       "interrupt_cancel_queued_v1",
+       "interrupt_send_now_v1",
+       "interrupt_requeue_taken_v1",
+       "msg_lifecycle_v1",
+       "request_marker_lists_v1",
+       "ask_user_question_unanswered_v1",
+       "lifecycle_wakeup_source_v1",
+       "sdk_mcp_tools_list_changed",
+       "sdk_mcp_manifests",
+       "mcp_read_resource_v1",
+       "mcp_tool_ui_meta_v1",
+       "ui_surface_v1",
+       "mcp_call_result_not_for_model_v1",
+       "mcp_call_soft_error_result_v1",
+       "mcp_call_check_permissions_v1",
+       "voice_call_talk_line_v1",
+       "withdrawn_files_note_v2",
+       "withdrawn_tools_v1",
+       "file_attachments_keep_existing_v1",
+       "ui_pane_widget_v1",
+       "reload_plugins_refuse_if_busy_v1",
+       "get_usage_detached_v1",
+       "lifecycle_idle_v1",
+       "comment_images_v1"
+      ],
+      "analytics_disabled": false,
+      "product_feedback_disabled": false,
+      "served_by_anthropic": true,
+      "uuid": "5dba15b4-f243-46d1-aecf-94f0baeb76f5",
+      "sandbox_enabled": false,
+      "memory_paths": {
+       "auto": "/Users/user/.claude/projects/-tmp-vibench-fixture-repo/memory/"
+      },
+      "original_cwd": "/tmp/vibench-fixture/repo",
+      "additional_directories": [],
+      "messaging_socket_path": "/tmp/vibench-fixture/messaging.sock",
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "per_turn_effort_active": false,
+      "ultrathink_available": false,
+      "ultrathink_typed_raises": false,
+      "view_mode": "default",
+      "user_message_uuids": [
+       "6c3ec574-c1d4-4bbf-be69-ce0cfe87ef94"
+      ],
+      "written_at": "2026-12-09T15:13:00.437Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:01.398Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "commands_changed",
+      "commands": [],
+      "uuid": "a8dc96c4-edce-4d4f-9551-e0572d12ebcf",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "written_at": "2026-12-09T15:13:01.397Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:04.025Z",
+    "payload": {
+     "message": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Use the Bash tool with run_in_background set to true to run `sleep 120; echo BG-DONE`. Do not wait for it and do not check on it: right after starting it, reply with exactly STARTED."
+      },
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "parent_tool_use_id": null,
+      "uuid": "6c3ec574-c1d4-4bbf-be69-ce0cfe87ef94",
+      "timestamp": "2026-12-09T15:13:00.429Z",
+      "isReplay": true
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:04.031Z",
+    "payload": {
+     "message": {
+      "type": "assistant",
+      "message": {
+       "model": "claude-sonnet-5",
+       "id": "msg_011ChrNKYbjB4hxHT3uWr13V",
+       "type": "message",
+       "role": "assistant",
+       "content": [
+        {
+         "type": "thinking",
+         "thinking": "",
+         "signature": "EoYECu4CCBQYAipAL7mUPVqEZMIgn1B0oBhvBqnOrc44WIo+EFgP1YbqFfaIRgLD/z9GviZGcQzom9rRjlPSAHOuONAj9rZNDEPtlTIPY2xhdWRlLXNvbm5ldC01OABCCHRoaW5raW5nWiRiM2Y3ZTgxMy1iY2RiLTQ2ZmItODRkYy1mZDU4Nzg4NzA4NjhyEHfJkJc19bJ1yjWTtxChKhaIAQGaAREKD2NsYXVkZS1zb25uZXQtNagBgODl2AawAQLCAUwIChAAGh4BO+0BBOIB/yMCuz8DTzcFdG8FZV8FqVMR9TMEJq0gBDIEEnHPJToEsuhlYEIEk2e5bkoE8mlDU1ALWgTZBeFWYAJoAXAD2gFgChZwcmVmaXhfYmVmb3JlX2Jsb2NrX3YxEiBMokadgm/9k9SMFiPMOK/GfSx+rRz5UhnvYdcPnT+NVyIAMiDCwBPIapyS4i+Wbz2GF3aPi3pEyQKtzAl7+h4JivtOH0gJEgwo0KLRtwqDD8xpMfsaDBhuZ8Lt5NO6zd+i0iIwBT/UByDSPncOA7YYAGMve2gpv20G8f/dfGQWJU7Eu6N17GN7gBUMoGcWX28DFgmdKkWeFnCu/RGhiw4xYvEPNBefczAIa8c0KtCalIj1ye9EdcYPEiVSo0GvGsavlJFh2nJ9B7Ye7GpiS5+XbM0Rsvue0fMbprcYAQ=="
+        }
+       ],
+       "container": null,
+       "stop_reason": null,
+       "stop_sequence": null,
+       "stop_details": null,
+       "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 12267,
+        "cache_read_input_tokens": 24304,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 12267
+        },
+        "output_tokens": 2,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+       },
+       "input_transformations": [],
+       "diagnostics": null,
+       "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "uuid": "aa3ab094-93b5-4f83-9541-17f1e7da0c86",
+      "timestamp": "2026-12-09T15:13:04.024Z",
+      "request_id": "req_011ChrNKY3VWxtjZ7ih9P9ZJ",
+      "thinking_duration_ms": 592,
+      "thinking_display": "updates",
+      "user_message_uuid": "6c3ec574-c1d4-4bbf-be69-ce0cfe87ef94",
+      "user_message_uuids": [
+       "6c3ec574-c1d4-4bbf-be69-ce0cfe87ef94"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:04.783Z",
+    "payload": {
+     "message": {
+      "type": "assistant",
+      "message": {
+       "model": "claude-sonnet-5",
+       "id": "msg_011ChrNKYbjB4hxHT3uWr13V",
+       "type": "message",
+       "role": "assistant",
+       "content": [
+        {
+         "type": "tool_use",
+         "id": "toolu_011Z9S5gvyq28ZLJ5g6CiWn5",
+         "name": "Bash",
+         "input": {
+          "command": "sleep 120; echo BG-DONE",
+          "description": "Sleep 120 seconds then print BG-DONE",
+          "run_in_background": true
+         },
+         "caller": {
+          "type": "direct"
+         }
+        }
+       ],
+       "container": null,
+       "stop_reason": null,
+       "stop_sequence": null,
+       "stop_details": null,
+       "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 12267,
+        "cache_read_input_tokens": 24304,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 12267
+        },
+        "output_tokens": 2,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+       },
+       "input_transformations": [],
+       "diagnostics": null,
+       "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "uuid": "9f787d82-ec8b-4f91-b833-605c01495a5a",
+      "timestamp": "2026-12-09T15:13:04.778Z",
+      "request_id": "req_011ChrNKY3VWxtjZ7ih9P9ZJ",
+      "wire_tool_inputs": {
+       "toolu_011Z9S5gvyq28ZLJ5g6CiWn5": {
+        "command": "sleep 120; echo BG-DONE",
+        "description": "Sleep 120 seconds then print BG-DONE",
+        "run_in_background": true
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:04.801Z",
+    "payload": {
+     "message": {
+      "type": "rate_limit_event",
+      "rate_limit_info": {
+       "status": "allowed",
+       "resetsAt": 1796839200,
+       "rateLimitType": "five_hour",
+       "overageStatus": "rejected",
+       "overageDisabledReason": "out_of_credits",
+       "isUsingOverage": false,
+       "unifiedWindows": {
+        "five_hour": {
+         "utilization": 0.16,
+         "resetsAt": 1796839200,
+         "status": "allowed"
+        },
+        "seven_day": {
+         "utilization": 0.38,
+         "resetsAt": 1797220800,
+         "status": "allowed"
+        }
+       }
+      },
+      "uuid": "e1393599-39c4-4216-9b42-c9c71d969415",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "written_at": "2026-12-09T15:13:04.801Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:05.172Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "background_tasks_changed",
+      "tasks": [
+       {
+        "task_id": "be0y7d0iv",
+        "run_id": "0mxg9pcib-ec50cb05",
+        "task_type": "local_bash",
+        "description": "Sleep 120 seconds then print BG-DONE",
+        "start_time": 1796829185171
+       }
+      ],
+      "uuid": "31c12cc7-8bfb-46bc-9862-1982c20af792",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "written_at": "2026-12-09T15:13:05.171Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:05.172Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "task_started",
+      "task_id": "be0y7d0iv",
+      "run_id": "0mxg9pcib-ec50cb05",
+      "tool_use_id": "toolu_011Z9S5gvyq28ZLJ5g6CiWn5",
+      "description": "Sleep 120 seconds then print BG-DONE",
+      "is_backgrounded": true,
+      "task_type": "local_bash",
+      "uuid": "75e59389-6927-4b6d-a4a1-0f54a496b3af",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "written_at": "2026-12-09T15:13:05.172Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:05.176Z",
+    "payload": {
+     "message": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "tool_use_id": "toolu_011Z9S5gvyq28ZLJ5g6CiWn5",
+         "type": "tool_result",
+         "content": "Command running in background with ID: be0y7d0iv. Output is being written to: /tmp/vibench-fixture/claude-tmp/-tmp-vibench-fixture-repo/a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3/tasks/be0y7d0iv.output. You will be notified when it completes. To check interim output, use Read on that file path.",
+         "is_error": false
+        }
+       ]
+      },
+      "parent_tool_use_id": null,
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "uuid": "1b8f09a7-a550-4435-8878-839578109fe2",
+      "timestamp": "2026-12-09T15:13:05.174Z",
+      "tool_use_result": {
+       "stdout": "",
+       "stderr": "",
+       "interrupted": false,
+       "isImage": false,
+       "noOutputExpected": false,
+       "backgroundTaskId": "be0y7d0iv",
+       "backgroundOutputPath": "/tmp/vibench-fixture/claude-tmp/-tmp-vibench-fixture-repo/a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3/tasks/be0y7d0iv.output"
+      },
+      "tool_result_meta": [
+       {
+        "id": "toolu_011Z9S5gvyq28ZLJ5g6CiWn5",
+        "permission_decision": {
+         "decision": "accept",
+         "source": "config",
+         "reason_type": "mode"
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:06.773Z",
+    "payload": {
+     "message": {
+      "type": "assistant",
+      "message": {
+       "model": "claude-sonnet-5",
+       "id": "msg_011ChrNKnMxMsw2pW948utBV",
+       "type": "message",
+       "role": "assistant",
+       "content": [
+        {
+         "type": "text",
+         "text": "STARTED"
+        }
+       ],
+       "container": null,
+       "stop_reason": null,
+       "stop_sequence": null,
+       "stop_details": null,
+       "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1275,
+        "cache_read_input_tokens": 36571,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 1275
+        },
+        "output_tokens": 1,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+       },
+       "input_transformations": [],
+       "diagnostics": null,
+       "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "uuid": "73b38c32-c3fe-418c-979f-3490a301a634",
+      "timestamp": "2026-12-09T15:13:06.769Z",
+      "request_id": "req_011ChrNKnCYBguxGjcztZCrf"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:06.795Z",
+    "payload": {
+     "message": {
+      "duration_api_ms": 5141,
+      "stop_reason": "end_turn",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "total_cost_usd": 0.067831,
+      "usage": {
+       "input_tokens": 4,
+       "cache_creation_input_tokens": 13542,
+       "cache_read_input_tokens": 60875,
+       "output_tokens": 148,
+       "output_tokens_details": {
+        "thinking_tokens": 18
+       },
+       "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+       },
+       "service_tier": "standard",
+       "cache_creation": {
+        "ephemeral_1h_input_tokens": 13542,
+        "ephemeral_5m_input_tokens": 0
+       },
+       "inference_geo": "global",
+       "iterations": [
+        {
+         "input_tokens": 2,
+         "output_tokens": 6,
+         "cache_read_input_tokens": 36571,
+         "cache_creation_input_tokens": 1275,
+         "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1275
+         },
+         "type": "message"
+        }
+       ],
+       "speed": "standard",
+       "fallback_credit": null
+      },
+      "modelUsage": {
+       "claude-sonnet-5": {
+        "inputTokens": 4,
+        "outputTokens": 148,
+        "cacheReadInputTokens": 60875,
+        "cacheCreationInputTokens": 13542,
+        "webSearchRequests": 0,
+        "costUSD": 0.067831,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 64000,
+        "thinkingTokens": 18,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 13542,
+        "canonicalModel": "claude-sonnet-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+       }
+      },
+      "permission_denials": [],
+      "terminal_reason": "completed",
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "subagent_stats": {
+       "spawned": 0,
+       "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+       },
+       "started_in_background": 0,
+       "max_depth": 0,
+       "spawned_by_subagents": 0,
+       "completed": 0,
+       "failed": 0,
+       "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+       },
+       "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+       },
+       "by_type": {}
+      },
+      "safety_stops": 0,
+      "is_error": false,
+      "num_turns": 2,
+      "subtype": "success",
+      "api_error_status": null,
+      "result": "STARTED",
+      "ttft_ms": 3647,
+      "type": "result",
+      "duration_ms": 6415,
+      "uuid": "55ac1c77-56c1-4073-82ca-e516f9a55397",
+      "ttft_stream_ms": 3054,
+      "time_to_request_ms": 882,
+      "first_content_frame_ms": 3054,
+      "user_message_uuid": "6c3ec574-c1d4-4bbf-be69-ce0cfe87ef94",
+      "user_message_uuids": [
+       "6c3ec574-c1d4-4bbf-be69-ce0cfe87ef94"
+      ],
+      "request_sent_wall_ms": 1796829181260,
+      "first_request_input_tokens": 36573,
+      "first_request_cache_read_input_tokens": 24304,
+      "queued_turn_count": 0,
+      "result_index": 0,
+      "model_usage_since_last_result": {
+       "claude-sonnet-5": {
+        "inputTokens": 4,
+        "outputTokens": 148,
+        "cacheReadInputTokens": 60875,
+        "cacheCreationInputTokens": 13542,
+        "webSearchRequests": 0,
+        "costUSD": 0.067831,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 64000,
+        "thinkingTokens": 18,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 13542,
+        "canonicalModel": "claude-sonnet-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+       }
+      },
+      "credential_expires_at": "2026-12-29T00:30:36.074Z",
+      "written_at": "2026-12-09T15:13:06.795Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:06.799Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "6c3ec574-c1d4-4bbf-be69-ce0cfe87ef94",
+      "state": "completed",
+      "uuid": "cf584c27-ca21-401f-be03-b98d97f6f600",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "written_at": "2026-12-09T15:13:06.798Z"
+     }
+    }
+   }
+  },
+  {
+   "stopTask": "be0y7d0iv"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:08.377Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "task_updated",
+      "task_id": "be0y7d0iv",
+      "run_id": "0mxg9pcib-ec50cb05",
+      "patch": {
+       "status": "killed",
+       "end_time": 1796829188375
+      },
+      "uuid": "ff05d667-4c31-47c3-8dbb-d38967ecbd6a",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "written_at": "2026-12-09T15:13:08.376Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:08.378Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "task_notification",
+      "task_id": "be0y7d0iv",
+      "run_id": "0mxg9pcib-ec50cb05",
+      "tool_use_id": "toolu_011Z9S5gvyq28ZLJ5g6CiWn5",
+      "status": "stopped",
+      "output_file": "/tmp/vibench-fixture/claude-tmp/-tmp-vibench-fixture-repo/a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3/tasks/be0y7d0iv.output",
+      "summary": "Sleep 120 seconds then print BG-DONE",
+      "duration_ms": 3203,
+      "uuid": "a6bd2f86-c7f9-4a3b-a365-6061c63a5c83",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "written_at": "2026-12-09T15:13:08.378Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:13:08.379Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "background_tasks_changed",
+      "tasks": [],
+      "uuid": "64ef88bd-e8a1-4ccf-84fd-cd04b87efae2",
+      "session_id": "a1002f7e-4ada-471b-b7f7-1cdbb96fd5e3",
+      "written_at": "2026-12-09T15:13:08.378Z"
+     }
+    }
+   }
+  },
+  {
+   "stopTaskReceipt": true
+  }
+ ]
+}

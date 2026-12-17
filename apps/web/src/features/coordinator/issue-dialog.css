@@ -1,0 +1,109 @@
+/* The portal shares Coordinator colours and Deck controls, but has its own viewport. */
+.crd.issue-dialog {
+  --dk-muted: #666;
+  --side: #fafafa;
+  --text-2: var(--dk-muted);
+  position: fixed;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  width: min(720px, 100% - 48px);
+  height: min(860px, 100dvh - 64px);
+  overflow-wrap: anywhere;
+}
+[data-theme='dark'] .crd.issue-dialog {
+  --dk-muted: #aaa;
+  --side: #1f1f1f;
+  --bg: #242424;
+  --line: #383838;
+  --fill: #323232;
+}
+.issue-dialog > header {
+  gap: 8px;
+  height: 54px;
+  border-color: var(--line);
+  white-space: nowrap;
+}
+.issue-dialog > header button:last-child {
+  margin-left: auto;
+  flex: none;
+  border-radius: 8px;
+}
+.issue-dialog > header button:hover { background: var(--row-hover); }
+.issue-dialog .issue-back { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--dk-muted); }
+.issue-state, .issue-planned {
+  border-radius: 99px;
+  background: var(--fill);
+  color: var(--dk-muted);
+  font-size: 12.5px;
+  padding: 1px 9px;
+}
+.issue-state[data-state=open] { color: #217a43; background: #e6f4ea; }
+.issue-planned { color: #8f5f00; background: #fbf1dc; }
+[data-theme='dark'] .issue-state[data-state=open] { color: #7fd39a; background: #20382a; }
+[data-theme='dark'] .issue-planned { color: #eabf6a; background: #3b3020; }
+.issue-crumb { flex: 1; overflow: hidden; text-overflow: ellipsis; color: var(--dk-muted); font-size: 13px; }
+.issue-scroll { container: issue / size; position: relative; min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+.issue-scroll > [role=status] { padding: 24px; }
+.issue-dialog .dk-issue-words { padding: 22px 24px 0; }
+.issue-dialog .dk-issue-title { margin-top: 0; font-size: 20px; font-weight: 600; }
+.issue-dialog .dk-issue-side { padding: 18px 24px 0; }
+.issue-dialog .dk-issue-side > .dk-issue-buttons { margin: 0; gap: 8px; }
+.issue-dialog .dk-issue-side .dk-issue-buttons button { min-height: 34px; justify-content: center; }
+.issue-dialog .dk-issue-choices { left: auto; right: 0; }
+.issue-dialog .dk-issue-info { grid-template-columns: 44px minmax(0,1fr); margin-top: 18px; padding-top: 16px; }
+.issue-dialog .dk-issue-info :is(time,button) { color: var(--dk-muted); }
+.issue-dialog .dk-issue-info :is(button,a) { max-width: 100%; }
+.issue-dialog .dk-issue-working { min-width: 0; margin: 0; }
+.issue-dialog .dk-issue-more, .issue-dialog .dk-issue-error button { font-size: 13px; color: var(--blue); }
+.issue-dialog :is(.dk-issue-error,.dk-read) { color: var(--red); font-size: 13px; }
+.issue-dialog button:disabled { opacity: .55; cursor: default; }
+.issue-events { padding: 28px 24px; }
+.issue-events h3 { font-weight: 600; color: var(--dk-muted); margin-bottom: 8px; }
+.issue-foot { display: grid; grid-template-columns: minmax(0,1fr); }
+.issue-foot > div { padding: 12px 24px 14px; border-top: 1px solid var(--line); }
+.issue-foot .dk-issue-comment { margin: 0; }
+.issue-foot .dk-issue-comment textarea { height: 22px; }
+.issue-foot .dk-issue-comment:has(button) textarea { height: 66px; }
+
+@media (min-width: 900px) {
+  .crd.issue-dialog { width: min(980px, 100% - 48px); }
+  .issue-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 272px;
+    grid-template-rows: auto 1fr;
+    min-height: 100cqh;
+  }
+  .issue-dialog .dk-issue-side {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100cqh;
+    overflow-y: auto;
+    background: var(--side);
+    border-left: 1px solid var(--line);
+    padding: 22px 20px;
+  }
+  .issue-dialog .dk-issue-side > .dk-issue-buttons { flex-direction: column; align-items: stretch; }
+  .issue-dialog .dk-issue-close > button { width: 100%; }
+  .issue-dialog .dk-issue-info { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .issue-dialog .dk-issue-info dd { flex-direction: column; align-items: start; margin-bottom: 10px; }
+  .issue-dialog .dk-issue-working { max-width: 100%; }
+  .issue-foot { grid-template-columns: minmax(0, 1fr) 272px; }
+  .issue-foot::after { content: ''; background: var(--side); border-left: 1px solid var(--line); }
+}
+@media (width < 768px) {
+  .crd.issue-dialog { width: 100%; bottom: var(--keyboard); height: calc(100dvh - 44px - var(--keyboard)); }
+  .issue-dialog > header { padding-inline: 16px 8px; gap: 7px; }
+  .issue-dialog :is(.dk-issue-words,.dk-issue-side,.issue-events,.issue-foot > div) { padding-inline: 16px; }
+  .issue-dialog .dk-issue-side .dk-issue-buttons button { min-height: 40px; }
+  .issue-dialog .dk-issue-side .dk-issue-primary { flex: 1 0 100%; }
+  .issue-dialog .dk-issue-side .dk-issue-buttons > :not(.dk-issue-primary) { flex: 1; }
+  .issue-dialog .dk-issue-close > button { width: 100%; }
+  .issue-dialog .dk-issue-info :is(button,a) { min-height: 32px; }
+  .issue-dialog .dk :is(textarea, select) { font-size: 16px; }
+  .issue-dialog .dk-issue-event { grid-template-columns: 16px minmax(0,1fr); }
+  .issue-dialog .dk-issue-event time { grid-column: 2; }
+}

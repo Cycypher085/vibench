@@ -1,0 +1,335 @@
+import { fullOverview } from './support/overview.ts';
+import { crdEntries, crdReplyFiles } from '@vibench/coordinator';
+import { API_VERSION, TUNNEL_VERSION } from '@vibench/connection/version';
+import type { CoordinatorEntryResponse, CoordinatorMessageResponseVNext } from '@vibench/http';
+import { expect, it } from '@vibench/test-kit';
+import { purgeExpiredArtifacts, coordinatorFile } from '../src/domain/coordinator-files.ts';
+import { attachmentUploads } from '../src/db/schema.ts';
+import { coordinatorProject, started } from './support/coordinator.ts';
+import { FAKE_ATTACHMENT_ROOT } from './support/fake-dispatcher.ts';
+import type { TestServer } from './support/harness.ts';
+import { waitFor } from './support/harness.ts';
+
+// A Coordinator's files on the Server (kb/plans/coordinator/artifacts.md「审阅之后的修订」, 9b of
+// coordinator-interactions.md): the user's words with attachments, Artifacts' snapshots, the files a
+// Worker's reply mentions; the routes that read them and the read model.
+
+const root = '/api/coordinators';
+
+async function upload(server: TestServer, name: string, text: string) {
+  const response = await fetch(`${server.url}/api/attachments?name=${encodeURIComponent(name)}`, {
+    method: 'POST',
+    headers: { ...server.api.headers(), 'content-type': 'application/octet-stream' },
+    body: Buffer.from(text),
+  });
+  expect(response.status).toBe(201);
+  return ((await response.json()) as { upload: { id: string } }).upload.id;
+}
+
+async function setup() {
+  const env = await coordinatorProject();
+  const { host, project, user, dispatcher } = env;
+  const id = await host.create(project.id, user);
+  const other = await host.create(project.id, user);
+  const path = `${root}/${id}`;
+  return { ...env, id, other, path, start: () => dispatcher.waitForCommand('session.start') };
+}
+
+it('takes the user’s words with attachments: held, delivered, then sent with the paths; the files are read by id', async () => {
+  const { server, dispatcher, id, other, path } = await setup();
+  const a = await upload(server, 'notes.md', '# notes');
+  const b = await upload(server, 'log.txt', 'line');
+  const said = await server.api.post<CoordinatorMessageResponseVNext>(`${path}/messages`, {
+    text: '  ',
+    attachments: [a, b],
+  });
+  expect(said.status).toBe(201);
+  const entry = said.body.entry;
+  expect(entry).toMatchObject({
+    kind: 'user.message',
+    content: { text: '  ', attachments: [expect.stringMatching(/^cfl_/), expect.stringMatching(/^cfl_/)] },
+    placement: { held: 'attachments', heldDetail: null },
+    attachments: [
+      { name: 'notes.md', mime: 'text/markdown', size: 7, delivered: false },
+      { name: 'log.txt', mime: 'text/plain', size: 4, delivered: false },
+    ],
+  });
+  // The uploads moved: they cannot be given again.
+  expect(server.runtime.db.select().from(attachmentUploads).all()).toEqual([]);
+  const sessionId = (await dispatcher.waitForCommand('session.start')).payload.sessionId;
+  await started(dispatcher, sessionId);
+  const sent = await dispatcher.waitForCommand('session.send');
+  expect(sent.payload.text).toContain(`${FAKE_ATTACHMENT_ROOT}/${id}/`);
+  expect(sent.payload.text).toContain('/notes.md]');
+  const read = (await server.api.get<CoordinatorEntryResponse>(`${path}/thread/${entry.seq}`)).body.entry;
+  expect(read.placement).toMatchObject({ held: null });
+  expect(read.attachments!.map((f) => f.delivered)).toEqual([true, true]);
+
+  const fileId = read.attachments![0]!.fileId;
+  const file = await fetch(`${server.url}${path}/files/${fileId}`, { headers: server.api.headers() });
+  expect(file.status).toBe(200);
+  expect(await file.text()).toBe('# notes');
+  expect(file.headers.get('content-security-policy')).toBe('sandbox');
+  const etag = file.headers.get('etag')!;
+  const cached = await fetch(`${server.url}${path}/files/${fileId}`, {
+    headers: { ...server.api.headers(), 'if-none-match': etag },
+  });
+  expect(cached.status).toBe(304);
+  const ranged = await fetch(`${server.url}${path}/files/${fileId}`, {
+    headers: { ...server.api.headers(), range: 'bytes=2-4' },
+  });
+  expect([ranged.status, await ranged.text()]).toEqual([206, 'not']);
+  expect((await server.api.get(`${root}/${other}/files/${fileId}`)).status).toBe(404);
+  expect((await server.anonymous().get(`${path}/files/${fileId}`)).status).toBe(401);
+  // As an <img src> or a new tab reads it: the login cookie and the versions in the query, no headers.
+  const versions = `apiVersion=${API_VERSION}&tunnelVersion=${TUNNEL_VERSION}`;
+  const opened = await fetch(`${server.url}${path}/files/${fileId}?${versions}`, {
+    headers: { cookie: server.api.cookie! },
+  });
+  expect([opened.status, await opened.text()]).toEqual([200, '# notes']);
+  expect((await fetch(`${server.url}${path}/files/${fileId}?${versions}`)).status).toBe(401);
+});
+
+it('refuses words without text or attachments, and attachments that are not this login’s to give', async () => {
+  const { server, path } = await setup();
+  expect(await server.api.post(`${path}/messages`, { text: ' ' })).toMatchObject({
+    status: 400,
+    body: { error: { code: 'invalid_request' } },
+  });
+  const a = await upload(server, 'a.md', 'a');
+  const twin = await upload(server, 'a.md', 'again');
+  const invalid = { status: 409, body: { error: { code: 'attachments_invalid' } } };
+  expect(await server.api.post(`${path}/messages`, { text: 'x', attachments: [a, a] })).toMatchObject(invalid);
+  expect(await server.api.post(`${path}/messages`, { text: 'x', attachments: ['upl_missing'] })).toMatchObject(invalid);
+  expect(await server.api.post(`${path}/messages`, { text: 'x', attachments: [a, twin] })).toMatchObject(invalid);
+  server.runtime.db.update(attachmentUploads).set({ ownerId: 'usr_someone_else' }).run();
+  expect(await server.api.post(`${path}/messages`, { text: 'x', attachments: [a] })).toMatchObject(invalid);
+  expect(await server.api.post(`${path}/messages`, { text: 'x', attachments: Array(21).fill(a) })).toMatchObject({
+    status: 400,
+  });
+  // Nothing was said, and the uploads are still there.
+  expect(server.runtime.db.select().from(attachmentUploads).all()).toHaveLength(2);
+});
+
+it('an attachment of code or a diff opens as text, like an Artifact of the same name (S3)', async () => {
+  const { server, path } = await setup();
+  const diff = await upload(server, 'change.diff', '--- a\n+++ b\n');
+  const code = await upload(server, 'main.ts', 'export {};');
+  const said = await server.api.post<CoordinatorMessageResponseVNext>(`${path}/messages`, {
+    text: 'see',
+    attachments: [diff, code],
+  });
+  expect(said.body.entry.attachments?.map((a) => a.mime)).toEqual(['text/x-diff', 'text/plain']);
+  const file = await fetch(`${server.url}${path}/files/${said.body.entry.attachments![0]!.fileId}`, {
+    headers: server.api.headers(),
+  });
+  expect(file.headers.get('content-type')).toBe('text/x-diff; charset=utf-8');
+});
+
+it('an expired upload is refused, and words to an ended Coordinator keep the uploads (S5)', async () => {
+  const { server, path } = await setup();
+  const old = await upload(server, 'old.md', 'old');
+  server.runtime.db.update(attachmentUploads).set({ createdAt: '2026-01-01T00:00:00.000Z' }).run();
+  expect(await server.api.post(`${path}/messages`, { text: 'x', attachments: [old] })).toMatchObject({
+    status: 409,
+    body: { error: { code: 'attachments_invalid' } },
+  });
+  const fresh = await upload(server, 'fresh.md', 'fresh');
+  expect((await server.api.post(`${path}/end`, {})).status).toBe(200);
+  expect(await server.api.post(`${path}/messages`, { text: 'x', attachments: [fresh] })).toMatchObject({
+    status: 409,
+    body: { error: { code: 'coordinator_ended' } },
+  });
+  expect(
+    server.runtime.db
+      .select({ id: attachmentUploads.id })
+      .from(attachmentUploads)
+      .all()
+      .map((row) => row.id),
+  ).toContain(fresh);
+});
+
+it('clears all versions only after a full retention period since the last end, preserving attachments', async () => {
+  const { server, dispatcher, coordinators, id, path } = await setup();
+  const {
+    clock,
+    runtime: { db },
+  } = server;
+  clock.freeze();
+  const day = 86_400_000;
+  // Move only the cleanup clock by months. The fake device's heartbeat stays current.
+  const after = (elapsed: number) => new Date(clock.now().getTime() + elapsed);
+  const purge = (elapsed: number, days = 60) => purgeExpiredArtifacts(db, after(elapsed), days);
+  const empty = { coordinators: 0, files: 0, bytes: 0 };
+  const attachment = await upload(server, 'keep.txt', 'keep');
+  const said = await server.api.post<CoordinatorMessageResponseVNext>(`${path}/messages`, {
+    text: 'go',
+    attachments: [attachment],
+  });
+  const keep = said.body.entry.attachments![0]!.fileId;
+  const router = (await dispatcher.waitForCommand('session.start')).payload.sessionId;
+  await started(dispatcher, router);
+  await dispatcher.waitForCommand('session.send');
+  expect(
+    coordinators.callTool({ coordinatorId: id, sessionId: router }, 'open_worker', {
+      name: 'builder',
+      message: 'go',
+    }).ok,
+  ).toBe(true);
+  const sessionId = (await dispatcher.waitForCommand('session.start', 1)).payload.sessionId;
+  const submit = async (text: string) => {
+    const file = '/work/report.txt';
+    dispatcher.files.set(file, { bytes: Buffer.from(text), modifiedAt: clock.now().toISOString() });
+    expect(
+      await coordinators.callToolAsync({ coordinatorId: id, sessionId }, 'submit_artifact', {
+        path: file,
+        title: 'Report',
+      }),
+    ).toMatchObject({ ok: true });
+  };
+  await submit('one');
+  await submit('two');
+  const before = coordinators.artifacts(id);
+  expect(before).toHaveLength(2);
+  coordinators.end(id);
+  expect(purge(59 * day)).toEqual(empty);
+  coordinators.reopen(id);
+  expect(purge(60 * day)).toEqual(empty);
+  clock.advance(1000);
+  coordinators.end(id);
+  expect(purge(60 * day - 1)).toEqual(empty);
+  expect(purge(60 * day, 0)).toEqual(empty);
+  expect(purge(60 * day)).toEqual({ coordinators: 1, files: 2, bytes: 6 });
+  expect(purge(60 * day)).toEqual(empty);
+  const cleared = before.map((row) => ({ ...row, clearedAt: after(60 * day).toISOString() }));
+  expect(coordinators.artifacts(id)).toEqual(cleared);
+  for (const row of cleared) {
+    expect(coordinatorFile(db, id, row.fileId)).toBeUndefined();
+    expect(await server.api.get(`${path}/files/${row.fileId}`)).toMatchObject({
+      status: 410,
+      body: { error: { code: 'artifact_cleared' } },
+    });
+  }
+  const kept = await fetch(`${server.url}${path}/files/${keep}`, { headers: server.api.headers() });
+  expect(await kept.text()).toBe('keep');
+  coordinators.reopen(id);
+  await submit('two');
+  const latest = coordinators.artifacts(id)[2]!;
+  expect(latest).toMatchObject({ n: 1, version: 3, clearedAt: null });
+  expect(coordinatorFile(db, id, latest.fileId)?.bytes.toString()).toBe('two');
+  coordinators.end(id);
+  expect(purge(10 * day)).toEqual(empty);
+  expect(purge(10 * day, 10)).toEqual({ coordinators: 1, files: 1, bytes: 3 });
+  expect(coordinators.artifacts(id)).toEqual([...cleared, { ...latest, clearedAt: after(10 * day).toISOString() }]);
+});
+
+it('keeps an Artifact’s snapshot, lists it, and reads the files a reply mentions as they are now', async () => {
+  const { server, dispatcher, coordinators, id, other, path } = await setup();
+  coordinators.say(id, 'go');
+  const router = (await dispatcher.waitForCommand('session.start')).payload.sessionId;
+  await started(dispatcher, router);
+  await dispatcher.waitForCommand('session.send');
+  expect(
+    coordinators.callTool({ coordinatorId: id, sessionId: router }, 'open_worker', { name: 'builder', message: 'go' })
+      .ok,
+  ).toBe(true);
+  const worker = (await dispatcher.waitForCommand('session.start', 1)).payload.sessionId;
+  const at = '2026-12-08T00:00:00.000Z';
+  dispatcher.files.set('/work/report.html', { bytes: Buffer.from('<p>v1</p>'), modifiedAt: at });
+  const submitted = await coordinators.callToolAsync({ coordinatorId: id, sessionId: worker }, 'submit_artifact', {
+    path: '/work/report.html',
+    title: 'Report',
+  });
+  expect(submitted).toMatchObject({ ok: true, text: expect.stringMatching(/^A1-1\./) });
+  dispatcher.files.set('/work/report.html', { bytes: Buffer.from('<p>v2</p>'), modifiedAt: at });
+
+  const detail = (await fullOverview(server.api, path)).body;
+  expect(detail.artifacts).toEqual([
+    {
+      n: 1,
+      version: 1,
+      clearedAt: null,
+      title: 'Report',
+      worker: 'builder',
+      sessionNumber: 1,
+      turn: expect.anything(),
+      turnEndEntry: null,
+      entry: expect.any(Number),
+      path: '/work/report.html',
+      name: 'report.html',
+      mime: 'text/html',
+      size: 9,
+      fileId: expect.stringMatching(/^cfl_/),
+      createdAt: expect.any(String),
+    },
+  ]);
+  expect(detail.tasks.every((t) => Array.isArray(t.evidence))).toBe(true);
+  const snapshot = await fetch(`${server.url}${path}/files/${detail.artifacts[0]!.fileId}?view=page`, {
+    headers: server.api.headers(),
+  });
+  const page = await snapshot.text();
+  expect(page.endsWith('<p>v1</p>')).toBe(true);
+  expect(snapshot.headers.get('content-security-policy')).toContain('sandbox allow-scripts');
+
+  // A reply that mentions the file: its row is the package's; read by number, never by path.
+  server.runtime.db
+    .insert(crdEntries)
+    .values({
+      coordinatorId: id,
+      seq: 900,
+      at,
+      kind: 'worker.turn_end',
+      from: 'builder',
+      to: null,
+      expects: 'info',
+      links: [],
+      content: { reply: 'see /work/report.html' },
+      sessionId: worker,
+      turn: 1,
+      filesCheckedAt: at,
+    })
+    .run();
+  server.runtime.db
+    .insert(crdReplyFiles)
+    .values({ coordinatorId: id, n: 1, entry: 900, path: '/work/report.html', artifact: 1, artifactVersion: 1 })
+    .run();
+  const entry = (await server.api.get<CoordinatorEntryResponse>(`${path}/thread/900`)).body.entry;
+  expect(entry).toMatchObject({
+    replyFiles: [{ n: 1, path: '/work/report.html', name: 'report.html', artifact: 1, artifactVersion: 1 }],
+    replyFilesChecked: true,
+  });
+  const now = await fetch(`${server.url}${path}/reply-files/1`, { headers: server.api.headers() });
+  expect([now.status, await now.text()]).toEqual([200, '<p>v2</p>']);
+  // Opened in a new tab: the versions in the query. Its state is read with headers, as before.
+  const versions = `apiVersion=${API_VERSION}&tunnelVersion=${TUNNEL_VERSION}`;
+  const tab = await fetch(`${server.url}${path}/reply-files/1?${versions}`, {
+    headers: { cookie: server.api.cookie! },
+  });
+  expect([tab.status, await tab.text()]).toEqual([200, '<p>v2</p>']);
+  const state = await fetch(`${server.url}${path}/reply-files/1/state?${versions}`, {
+    headers: { cookie: server.api.cookie! },
+  });
+  expect(state.status).toBe(428);
+  expect(now.headers.get('x-file-changed')).toBeNull();
+  expect((await server.api.get(`${path}/reply-files/1/state`)).body).toEqual({
+    state: 'live',
+    size: 9,
+    modifiedAt: at,
+  });
+  dispatcher.files.delete('/work/report.html');
+  expect((await server.api.get(`${path}/reply-files/1/state`)).body).toEqual({ state: 'gone' });
+  expect((await server.api.get(`${path}/reply-files/1`)).status).toBe(410);
+  expect((await server.api.get(`${path}/reply-files/2`)).status).toBe(404);
+  expect((await server.api.get(`${root}/${other}/reply-files/1`)).status).toBe(404);
+  const fileId = detail.artifacts[0]!.fileId;
+  const db = server.runtime.db.$client;
+  db.prepare('DELETE FROM coordinator_files WHERE id = ?').run(fileId);
+  db.prepare('UPDATE crd_artifacts SET cleared_at = ? WHERE file_id = ?').run(at, fileId);
+  expect(await server.api.get(`${path}/files/${fileId}`)).toMatchObject({
+    status: 410,
+    body: { error: { code: 'artifact_cleared' } },
+  });
+  expect((await server.api.get(`${root}/${other}/files/${fileId}`)).status).toBe(404);
+  expect((await server.api.get(`${path}/files/unknown`)).status).toBe(404);
+  await waitFor(() => true);
+});

@@ -1,0 +1,13 @@
+{
+  "kind": "result",
+  "id": "cmd_09",
+  "name": "fs.read",
+  "ok": true,
+  "payload": {
+    "path": "/Users/me/.claude/plans/login-flow.md",
+    "content": "# Plan\n\n1. 加登录接口\n",
+    "size": 31,
+    "truncated": false,
+    "modifiedAt": "2026-09-28T10:15:30.123Z"
+  }
+}

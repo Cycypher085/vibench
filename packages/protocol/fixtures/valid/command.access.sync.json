@@ -1,0 +1,10 @@
+{
+  "kind": "command",
+  "id": "cmd_access",
+  "name": "access.sync",
+  "payload": {
+    "roots": [
+      "/Users/user/Code/project"
+    ]
+  }
+}

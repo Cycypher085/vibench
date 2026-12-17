@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "id": "cmd_fs",
+  "name": "fs.create",
+  "payload": {
+    "path": "demo/settings.yaml",
+    "content": ""
+  }
+}

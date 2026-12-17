@@ -1,0 +1,22 @@
+{
+  "kind": "hello",
+  "protocolVersion": 41,
+  "dispatcher": {
+    "hostname": "mini.local",
+    "id": "dsp_macmini",
+    "name": "Mac mini",
+    "version": "0.1.0",
+    "os": "darwin",
+    "arch": "arm64",
+    "home": "/Users/me",
+    "sshPublicKey": "ssh-ed25519 AAAATEST",
+    "claudeProxy": "none",
+    "autoUpdate": true
+  },
+  "claudeGuard": {
+    "state": "clear",
+    "reason": "",
+    "changedAt": "2026-10-16T10:00:00.000Z"
+  },
+  "sync": []
+}

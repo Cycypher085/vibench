@@ -1,0 +1,1 @@
+ALTER TABLE `as_replica_sessions` ADD `background_task_details` text DEFAULT '[]' NOT NULL;

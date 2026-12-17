@@ -1,0 +1,464 @@
+{
+ "agent": "agy",
+ "source": "agy 1.5.32, lab recording e5-server.jsonl (2026-12-16), through the driver's filter and turns",
+ "note": "A command agy was told to leave running: it is over after the turns that followed, twice reported, the second time with its output. Vibench would not have sent the session/cancel that ended it.",
+ "steps": [
+  {
+   "event": {
+    "name": "session.started",
+    "ts": "2026-12-16T03:00:03.221Z",
+    "payload": {
+     "agentSessionId": "2a756a33-5779-49d1-bc7d-6924eef60fdc",
+     "cwd": "/tmp/vibench-fixture/repo",
+     "model": "gemini-4-hydrogen"
+    }
+   }
+  },
+  {
+   "send": "a",
+   "text": "Start `sleep 5884` as a background command with WaitMsBeforeAsync 500 (it stands for a dev server that never exits). Do not wait for it and do not stop it. Then end your turn saying STARTED.",
+   "inputId": "10000000-0000-4000-8000-000000000001"
+  },
+  {
+   "receipt": "a"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:03.221Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnStarted",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:03.234Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "2a756a33-5779-49d1-bc7d-6924eef60fdc",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 0,
+        "size": 1048576
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:11.158Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "2a756a33-5779-49d1-bc7d-6924eef60fdc",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10150,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 10036,
+           "outputTokens": 114,
+           "cachedReadTokens": 0,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 65,
+           "totalTokens": 10150
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:11.161Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "2a756a33-5779-49d1-bc7d-6924eef60fdc",
+       "update": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call_15536668852283745444",
+        "name": "run_command",
+        "status": "in_progress",
+        "kind": "execute",
+        "title": "sleep 5884",
+        "rawInput": {
+         "CommandLine": "sleep 5884",
+         "IsDaemon": true,
+         "WaitMsBeforeAsync": 500,
+         "toolSummary": "Start background sleep daemon"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:15.643Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "2a756a33-5779-49d1-bc7d-6924eef60fdc",
+       "update": {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+         "type": "text",
+         "text": "STARTED"
+        },
+        "messageId": "step-3"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:15.643Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "2a756a33-5779-49d1-bc7d-6924eef60fdc",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10361,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 12594,
+           "outputTokens": 123,
+           "cachedReadTokens": 7794,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 72,
+           "totalTokens": 20511
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:15.646Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnEnded",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000001",
+       "inputIds": [
+        "10000000-0000-4000-8000-000000000001"
+       ],
+       "stopReason": "end_turn",
+       "interrupted": false,
+       "usage": {
+        "inputTokens": 12594,
+        "outputTokens": 123,
+        "cachedReadTokens": 7794,
+        "cachedWriteTokens": 0,
+        "thoughtTokens": 72,
+        "totalTokens": 20511
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "send": "b",
+   "text": "Reply with the word SECOND and nothing else. Leave the background command running.",
+   "inputId": "10000000-0000-4000-8000-000000000002"
+  },
+  {
+   "receipt": "b"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:15.686Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnStarted",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000002"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:19.374Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "2a756a33-5779-49d1-bc7d-6924eef60fdc",
+       "update": {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+         "type": "text",
+         "text": "SECOND"
+        },
+        "messageId": "step-5"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:19.374Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "2a756a33-5779-49d1-bc7d-6924eef60fdc",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10471,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 2144,
+           "outputTokens": 24,
+           "cachedReadTokens": 8303,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 22,
+           "totalTokens": 10471
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:19.378Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnEnded",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000002",
+       "inputIds": [
+        "10000000-0000-4000-8000-000000000002"
+       ],
+       "stopReason": "end_turn",
+       "interrupted": false,
+       "usage": {
+        "inputTokens": 2144,
+        "outputTokens": 24,
+        "cachedReadTokens": 8303,
+        "cachedWriteTokens": 0,
+        "thoughtTokens": 22,
+        "totalTokens": 10471
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "send": "c",
+   "text": "Reply THIRD.",
+   "inputId": "10000000-0000-4000-8000-000000000003"
+  },
+  {
+   "receipt": "c"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:19.427Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnStarted",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000003"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:19.430Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "2a756a33-5779-49d1-bc7d-6924eef60fdc",
+       "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call_15536668852283745444",
+        "name": "run_command",
+        "status": "failed",
+        "title": "sleep 5884"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:19.444Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "2a756a33-5779-49d1-bc7d-6924eef60fdc",
+       "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call_15536668852283745444",
+        "name": "run_command",
+        "status": "failed",
+        "kind": "execute",
+        "title": "sleep 5884",
+        "rawInput": {
+         "CommandLine": "sleep 5884",
+         "IsDaemon": true,
+         "WaitMsBeforeAsync": 500,
+         "toolSummary": "Start background sleep daemon"
+        },
+        "rawOutput": {
+         "output": "Command was terminated by signal or canceled.\n\nNo output from the command.",
+         "exit_code": -1
+        },
+        "content": [
+         {
+          "type": "content",
+          "content": {
+           "type": "text",
+           "text": "Command was terminated by signal or canceled.\n\nNo output from the command."
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:23.087Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "2a756a33-5779-49d1-bc7d-6924eef60fdc",
+       "update": {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+         "type": "text",
+         "text": "THIRD"
+        },
+        "messageId": "step-9"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:23.087Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "2a756a33-5779-49d1-bc7d-6924eef60fdc",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10923,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 2514,
+           "outputTokens": 11,
+           "cachedReadTokens": 8398,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 9,
+           "totalTokens": 10923
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:23.090Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnEnded",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000003",
+       "inputIds": [
+        "10000000-0000-4000-8000-000000000003"
+       ],
+       "stopReason": "end_turn",
+       "interrupted": false,
+       "usage": {
+        "inputTokens": 2514,
+        "outputTokens": 11,
+        "cachedReadTokens": 8398,
+        "cachedWriteTokens": 0,
+        "thoughtTokens": 9,
+        "totalTokens": 10923
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

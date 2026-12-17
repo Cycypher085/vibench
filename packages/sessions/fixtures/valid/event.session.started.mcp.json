@@ -1,0 +1,16 @@
+{
+  "kind": "event",
+  "name": "session.started",
+  "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+  "seq": 1,
+  "ts": "2026-12-01T10:15:30.123Z",
+  "payload": {
+    "cwd": "/Users/me/.vibench/coordinators/router",
+    "transcriptPath": "/Users/me/.claude/projects/-Users-me--vibench-coordinators-router/2017d63b-280b-49a1-85d9-1d572a218838.jsonl",
+    "agentSessionId": "2017d63b-280b-49a1-85d9-1d572a218838",
+    "mcpServers": [
+      { "name": "coordinator", "status": "connected" },
+      { "name": "linear", "status": "failed" }
+    ]
+  }
+}

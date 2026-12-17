@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>手机 Header 与菜单</title>
+<link rel="stylesheet" href="vibench.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&amp;family=Overpass+Mono:wght@400;700&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="vb" data-theme="dark" style="width:390px;height:844px;position:relative;overflow:hidden;display:flex;flex-direction:column">
+  <header class="topbar" style="padding:0 8px;gap:2px">
+    <a class="btn ghost icon" href="home.html" aria-label="回到首页"><span class="i i-home s18"></span></a>
+    <div class="vsep"></div>
+    <nav class="crumbs" aria-label="位置"><span class="here">项目</span></nav>
+    <div class="grow"></div>
+    <button class="btn ghost on" aria-label="导航与账号" style="padding:0 8px;gap:4px"><span class="usq">R</span><span class="i i-down s14"></span></button>
+  </header>
+  <div style="padding:16px;display:flex;flex-direction:column;gap:12px">
+    <div class="row" style="justify-content:space-between"><span class="sec-h">4 个项目</span><span class="btn sm"><span class="i i-plus"></span>添加项目</span></div>
+    <div class="card list">
+      <div class="lrow"><div class="grow"><div class="b">vibench</div><div class="t13 faded">1 等你 · 1 工作中 · 22 个 Issue</div></div><span class="i i-right faded"></span></div>
+      <div class="lrow"><div class="grow"><div class="b">agent-session-manager</div><div class="t13 faded">1 个 Issue</div></div><span class="i i-right faded"></span></div>
+      <div class="lrow"><div class="grow"><div class="b">vibench-mdev-sandbox</div><div class="t13 faded">3 个 Issue</div></div><span class="i i-right faded"></span></div>
+      <div class="lrow"><div class="grow"><div class="b">plan-review-demo</div><div class="t13 faded">2 个 Issue</div></div><span class="i i-right faded"></span></div>
+    </div>
+  </div>
+
+  <!-- the menu rises as a bottom sheet, within thumb reach -->
+  <div style="position:absolute;inset:0;background:oklch(0.22 0.018 220 / .6)"></div>
+  <div style="position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--seam);border-radius:6px 6px 0 0;padding:8px 8px max(12px, env(safe-area-inset-bottom))">
+    <div style="width:36px;height:4px;border-radius:2px;background:var(--input);margin:2px auto 8px"></div>
+    <a class="mi" href="projects.html" style="padding:12px;font-size:15px"><span class="i i-folder s18"></span><span>项目</span><span class="meta">4 个</span></a>
+    <a class="mi" href="prompts.html" style="padding:12px;font-size:15px"><span class="i i-prompts s18"></span><span>提示词</span></a>
+    <a class="mi" href="#" style="padding:12px;font-size:15px"><span class="i i-server s18"></span><span>设备</span><span class="meta">2 台 · 1 台在线</span></a>
+    <div class="msep"></div>
+    <div class="mlabel" style="padding:8px 12px 6px">外观</div>
+    <div style="padding:0 8px 8px">
+      <div class="seg"><button class="on"><span class="i i-monitor"></span>自动</button><button><span class="i i-sun"></span>浅色</button><button><span class="i i-moon"></span>深色</button></div>
+    </div>
+    <div class="msep"></div>
+    <div class="mi" style="padding:12px;font-size:15px;align-items:center"><span class="usq lg">R</span><span>alice<small>已登录</small></span></div>
+    <a class="mi" href="#" style="padding:12px;font-size:15px"><span class="i i-logout s18"></span><span>退出登录</span></a>
+  </div>
+</div>
+<script>
+// ?theme=light|dark overrides; otherwise follow the system.
+(function () {
+  var q = new URLSearchParams(location.search).get('theme');
+  var t = q || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  document.querySelectorAll('.vb').forEach(function (e) { e.setAttribute('data-theme', t); });
+})();
+</script>
+</body>
+</html>

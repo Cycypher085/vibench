@@ -1,0 +1,12 @@
+{
+  "kind": "herdr.state",
+  "status": {
+    "state": "unavailable",
+    "reason": "not_running",
+    "detail": "connect ENOENT: /Users/me/.config/herdr/herdr.sock",
+    "binaryVersion": "0.9.5"
+  },
+  "workspaces": [],
+  "tabs": [],
+  "agents": []
+}

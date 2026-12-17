@@ -1,0 +1,825 @@
+{
+  "projects": [
+    {
+      "id": "a",
+      "byNumber": [
+        "i26",
+        "i25",
+        "i24",
+        "i23",
+        "i22",
+        "i21",
+        "i20",
+        "i19",
+        "i18",
+        "i17",
+        "i16",
+        "i15",
+        "i14",
+        "i13",
+        "i12",
+        "i11",
+        "i10",
+        "i9",
+        "i8",
+        "i7",
+        "i6",
+        "i5",
+        "i4",
+        "i3",
+        "i2",
+        "i1"
+      ],
+      "byUpdated": [
+        "i1",
+        "i2",
+        "i3",
+        "i4",
+        "i5",
+        "i6",
+        "i7",
+        "i8",
+        "i9",
+        "i10",
+        "i11",
+        "i12",
+        "i13",
+        "i14",
+        "i15",
+        "i16",
+        "i17",
+        "i18",
+        "i19",
+        "i20",
+        "i21",
+        "i22",
+        "i23",
+        "i24",
+        "i25",
+        "i26"
+      ]
+    },
+    {
+      "id": "b",
+      "byNumber": [
+        "old",
+        "done"
+      ],
+      "byUpdated": [
+        "done",
+        "old"
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "done",
+      "workflow": {
+        "type": "done",
+        "name": "Done",
+        "tone": "ink"
+      },
+      "status": "已完成",
+      "lamp": "off",
+      "working": false,
+      "text": "已完成",
+      "attention": null,
+      "shelf": null,
+      "tab": "ended",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i1",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "运行中",
+      "lamp": "cat-decide",
+      "working": false,
+      "text": "Agent 在等你回答",
+      "attention": "提问",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i10",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "运行中",
+      "lamp": "cat-fault",
+      "working": false,
+      "text": "等你回复",
+      "attention": "验证没通过",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i11",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "运行中",
+      "lamp": "cat-stopped",
+      "working": false,
+      "text": "等你回复",
+      "attention": "验证会话没有给出结论",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i12",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "运行中",
+      "lamp": "cat-stopped",
+      "working": false,
+      "text": "等你回复",
+      "attention": "Code Review 没有交报告",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i13",
+      "workflow": {
+        "type": "in_review",
+        "name": "In Review",
+        "tone": "ink"
+      },
+      "status": "待验收",
+      "lamp": "cat-decide",
+      "working": false,
+      "text": "等你回复",
+      "attention": "待你确认",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i14",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "运行中",
+      "lamp": "cat-wrapup",
+      "working": false,
+      "text": "等你回复",
+      "attention": "开发完成，等你看",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i15",
+      "workflow": {
+        "type": "to_merge",
+        "name": "To Merge",
+        "tone": "ink"
+      },
+      "status": "待合并",
+      "lamp": "cat-wrapup",
+      "working": false,
+      "text": "等你回复",
+      "attention": "等你合并",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i16",
+      "workflow": {
+        "type": "to_merge",
+        "name": "To Merge",
+        "tone": "ink"
+      },
+      "status": "待合并",
+      "lamp": "cat-fault",
+      "working": false,
+      "text": "等你回复",
+      "attention": "合并没有完成",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i17",
+      "workflow": {
+        "type": "to_merge",
+        "name": "To Merge",
+        "tone": "ink"
+      },
+      "status": "待合并",
+      "lamp": "cat-fault",
+      "working": false,
+      "text": "等你回复",
+      "attention": "合并后验证没通过",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i18",
+      "workflow": {
+        "type": "to_merge",
+        "name": "To Merge",
+        "tone": "ink"
+      },
+      "status": "待合并",
+      "lamp": "cat-decide",
+      "working": false,
+      "text": "等你回复",
+      "attention": "已合并，还有项目要你确认",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i19",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "出错",
+      "lamp": "cat-fault",
+      "working": false,
+      "text": "启动失败",
+      "attention": "排队的任务没能开始",
+      "shelf": null,
+      "tab": "attention",
+      "queue": {
+        "task": "启动",
+        "place": null,
+        "failure": {
+          "code": "master_dirty",
+          "detail": "Uncommitted edits"
+        }
+      },
+      "hold": null
+    },
+    {
+      "id": "i2",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "运行中",
+      "lamp": "cat-decide",
+      "working": false,
+      "text": "Agent 在等你审阅",
+      "attention": "plan 审阅",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i20",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "待介入",
+      "lamp": "off",
+      "working": false,
+      "text": "待介入",
+      "attention": null,
+      "shelf": null,
+      "tab": "working",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i21",
+      "workflow": {
+        "type": "backlog",
+        "name": "Backlog",
+        "tone": "faint"
+      },
+      "status": "草稿",
+      "lamp": "idle",
+      "working": false,
+      "text": "草稿，还没有启动",
+      "attention": null,
+      "shelf": null,
+      "tab": "hold",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i22",
+      "workflow": {
+        "type": "todo",
+        "name": "Next",
+        "tone": "faint"
+      },
+      "status": "草稿",
+      "lamp": "idle",
+      "working": false,
+      "text": "草稿，还没有启动",
+      "attention": null,
+      "shelf": null,
+      "tab": "hold",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i23",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "排队中",
+      "lamp": "off",
+      "working": false,
+      "text": "排队中",
+      "attention": null,
+      "shelf": null,
+      "tab": "working",
+      "queue": {
+        "task": "启动",
+        "place": "排队中 · 第 1 位",
+        "failure": null
+      },
+      "hold": null
+    },
+    {
+      "id": "i24",
+      "workflow": {
+        "type": "to_merge",
+        "name": "To Merge",
+        "tone": "ink"
+      },
+      "status": "排队中",
+      "lamp": "idle",
+      "working": false,
+      "text": "等你回复",
+      "attention": null,
+      "shelf": null,
+      "tab": "working",
+      "queue": {
+        "task": "自动合并",
+        "place": "排队中 · 第 2 位",
+        "failure": null
+      },
+      "hold": null
+    },
+    {
+      "id": "i25",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "运行中",
+      "lamp": "work",
+      "working": true,
+      "text": "Agent 正在工作",
+      "attention": null,
+      "shelf": null,
+      "tab": "working",
+      "queue": null,
+      "hold": "占用主分支 · 1 天 1 小时"
+    },
+    {
+      "id": "i26",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "运行中",
+      "lamp": "idle",
+      "working": false,
+      "text": "等你回复",
+      "attention": null,
+      "shelf": "已搁置 · 回合结束",
+      "tab": "hold",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i3",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "出错",
+      "lamp": "cat-fault",
+      "working": false,
+      "text": "出错了，进程还在",
+      "attention": "出错",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i4",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "等待额度",
+      "lamp": "cat-stopped",
+      "working": false,
+      "text": "等待额度重置",
+      "attention": "等待额度",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i5",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "运行中",
+      "lamp": "cat-stopped",
+      "working": false,
+      "text": "等你回复",
+      "attention": "回合结束",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i6",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "运行中",
+      "lamp": "cat-stopped",
+      "working": false,
+      "text": "等你回复",
+      "attention": "你打断了",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i7",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "运行中",
+      "lamp": "cat-fault",
+      "working": false,
+      "text": "等你回复",
+      "attention": "中断，需要恢复",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i8",
+      "workflow": {
+        "type": "in_progress",
+        "name": "In Progress",
+        "tone": "ink"
+      },
+      "status": "运行中",
+      "lamp": "cat-stopped",
+      "working": false,
+      "text": "只能查看",
+      "attention": "重新打开",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "i9",
+      "workflow": {
+        "type": "in_review",
+        "name": "In Review",
+        "tone": "ink"
+      },
+      "status": "待验收",
+      "lamp": "cat-wrapup",
+      "working": false,
+      "text": "等你回复",
+      "attention": "验证通过了，等你确认",
+      "shelf": null,
+      "tab": "attention",
+      "queue": null,
+      "hold": null
+    },
+    {
+      "id": "old",
+      "workflow": {
+        "type": "cancelled",
+        "name": "Cancelled",
+        "tone": "faint"
+      },
+      "status": "已取消",
+      "lamp": "off",
+      "working": false,
+      "text": "已取消",
+      "attention": null,
+      "shelf": null,
+      "tab": null,
+      "queue": null,
+      "hold": null
+    }
+  ],
+  "tabs": [
+    {
+      "tab": "attention",
+      "groups": [
+        {
+          "projectId": "a",
+          "cards": [
+            {
+              "id": "i1",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i2",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i3",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i4",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i5",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i6",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i7",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i8",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i9",
+              "workflow": {
+                "type": "in_review",
+                "name": "In Review",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i10",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i11",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i12",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i13",
+              "workflow": {
+                "type": "in_review",
+                "name": "In Review",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i14",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i15",
+              "workflow": {
+                "type": "to_merge",
+                "name": "To Merge",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i16",
+              "workflow": {
+                "type": "to_merge",
+                "name": "To Merge",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i17",
+              "workflow": {
+                "type": "to_merge",
+                "name": "To Merge",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i18",
+              "workflow": {
+                "type": "to_merge",
+                "name": "To Merge",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i19",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tab": "working",
+      "groups": [
+        {
+          "projectId": "a",
+          "cards": [
+            {
+              "id": "i24",
+              "workflow": {
+                "type": "to_merge",
+                "name": "To Merge",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i25",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i20",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i23",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tab": "hold",
+      "groups": [
+        {
+          "projectId": "a",
+          "cards": [
+            {
+              "id": "i26",
+              "workflow": {
+                "type": "in_progress",
+                "name": "In Progress",
+                "tone": "ink"
+              }
+            },
+            {
+              "id": "i22",
+              "workflow": {
+                "type": "todo",
+                "name": "Next",
+                "tone": "faint"
+              }
+            },
+            {
+              "id": "i21",
+              "workflow": {
+                "type": "backlog",
+                "name": "Backlog",
+                "tone": "faint"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tab": "ended",
+      "groups": [
+        {
+          "projectId": "b",
+          "cards": [
+            {
+              "id": "done",
+              "workflow": {
+                "type": "done",
+                "name": "Done",
+                "tone": "ink"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

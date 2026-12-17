@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "id": "cmd_sub",
+  "name": "repo.status",
+  "payload": {
+    "path": "/Users/alice/Code/app",
+    "branch": "vibench/iss_test"
+  }
+}

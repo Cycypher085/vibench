@@ -1,0 +1,64 @@
+// Every other script of a fake package's server/cli/ (relay, set-user, session-stop, verification-remove,
+// dev-to-live): logs how it was called to <cwd>/run/fake-ops.log and answers like the real one where
+// `vibench` reads the answer. relay keeps its membership in <VIBENCH_RELAY_STATE_DIR>/fake-relay.json;
+// set-user refuses a second user name (user_exists) like the Server. A package without node/ runs it from its
+// bin/vibench as `ops.mjs --via <that bin/vibench> <script> …` (`__server-cli`); `program` says which ran it.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+
+const via = process.argv[2] === '--via';
+const program = via ? process.argv[3] : 'node';
+const script = via ? process.argv[4] : basename(process.argv[1], '.mjs');
+const args = process.argv.slice(via ? 5 : 2);
+const env = process.env;
+const stdin = process.stdin.isTTY ? '' : readFileSync(0, 'utf8');
+mkdirSync(join(process.cwd(), 'run'), { recursive: true });
+appendFileSync(
+  join(process.cwd(), 'run', 'fake-ops.log'),
+  JSON.stringify({
+    program,
+    script,
+    args,
+    stdin,
+    db: env.VIBENCH_DB_PATH ?? null,
+    relay: env.VIBENCH_RELAY_STATE_DIR ?? null,
+    agentKey: Boolean(env.VIBENCH_AGENT_KEY),
+    webOrigin: env.VIBENCH_WEB_ORIGIN ?? null,
+  }) + '\n',
+);
+
+if (script === 'relay') {
+  mkdirSync(env.VIBENCH_RELAY_STATE_DIR, { recursive: true });
+  const state = join(env.VIBENCH_RELAY_STATE_DIR, 'fake-relay.json');
+  const membership = existsSync(state) ? JSON.parse(readFileSync(state, 'utf8')).membership : 'unjoined';
+  const status = (m) => ({ relayUrl: m === 'joined' ? 'wss://relay.example' : null, hostId: m === 'joined' ? 'hst_1' : null, membership: m, enabled: m === 'joined', connection: m === 'joined' ? 'connected' : 'idle', devices: 0, lastError: null, observedAt: new Date().toISOString(), stale: false });
+  if (args[0] === 'status') console.log(JSON.stringify(status(membership), null, 2));
+  else if (args[0] === 'join') {
+    if (stdin.trim() !== 'INVITE-OK') {
+      console.error(JSON.stringify({ error: 'invite_invalid', message: '邀请码无效' }));
+      process.exit(1);
+    }
+    writeFileSync(state, JSON.stringify({ membership: 'joined' }));
+    console.log(JSON.stringify(status('joined'), null, 2));
+  } else if (args[0] === 'pair-link') {
+    if (membership !== 'joined') {
+      console.error(JSON.stringify({ error: 'relay_unjoined', message: '这台 Mac 还没有加入中转' }));
+      process.exit(1);
+    }
+    console.log('https://app.vibench.dev/pair#fake-link');
+    console.log('[QR]');
+  } else console.log(JSON.stringify(status(membership), null, 2));
+} else if (script === 'set-user') {
+  const file = join(process.cwd(), 'run', 'fake-user');
+  const name = args[0];
+  if (existsSync(file) && readFileSync(file, 'utf8') !== name) {
+    console.error('user_exists');
+    process.exit(1);
+  }
+  if ((stdin.split('\n')[0] ?? '').length < 8) {
+    console.error('the password needs at least 8 characters');
+    process.exit(1);
+  }
+  writeFileSync(file, name);
+  console.log(`Password set for ${name}. Existing logins were signed out.`);
+} else console.log(`${script} ran`);

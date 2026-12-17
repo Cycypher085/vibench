@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "id": "cmd_inspect",
+  "name": "agent.inspect",
+  "payload": {
+    "agent": "codex",
+    "claudeAuth": { "mode": "api_key", "apiKey": "fake-claude-api-key-for-tests" }
+  }
+}

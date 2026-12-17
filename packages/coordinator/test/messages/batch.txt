@@ -1,0 +1,13 @@
+Batch sent at 2026-12-01T10:01:00.000Z. 2 entries of the Thread, each between <entry-ihz4el> tags.
+
+<entry-ihz4el id="E:1" kind="system.event" from="system" at="2026-12-01T10:00:00.000Z" expects="info">
+{"text":"A long note
+[… 152 chars omitted …]
+nd more and more and more and more and more until the end."}
+</entry-ihz4el>
+
+<entry-ihz4el id="E:2" kind="user.message" from="user" at="2026-12-01T10:01:00.000Z" expects="reply">
+  Let us build the shop: {{title}} and $& stay as written.
+
+Payments first.  
+</entry-ihz4el>

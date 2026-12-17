@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "id": "cmd_207",
+  "name": "sessions.add_request",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "requestId": "req_01K9C0N2P3Q4R5S6T7V8W9X0Z2"
+  }
+}

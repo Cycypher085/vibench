@@ -1,0 +1,23 @@
+{
+  "name": "@vibench/test-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "bun": "./src/bun.ts",
+      "default": "./src/vitest.ts"
+    },
+    "./preload": "./src/preload.ts"
+  },
+  "scripts": {
+    "test": "mise exec -- node ../../scripts/test-lock.ts vitest run ::: bun test --isolate --",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "license": "AGPL-3.0-only",
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.2"
+  }
+}

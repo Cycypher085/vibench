@@ -1,0 +1,443 @@
+/* Deck 的样式，接在 coord.css（从 Coordinator 画布原样复制）后面。
+   规矩照 Coordinator 的工作页：不用卡片，一横一竖的线分区，靠文字灰度和缩进分层；
+   彩色只表示状态（琥珀 等你、红 出错、绿 做完了），蓝只给能点的引用。类名都带 dk-。 */
+
+/* ── 通用 ─────────────────────────────────────────── */
+.dk-cap { font-size: 12px; line-height: 18px; color: var(--text-3); padding: 10px 0 4px; }
+.dk-cap:first-child { padding-top: 0; }
+.dk-h { display: flex; align-items: center; gap: 6px; height: 28px; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: var(--text-2); min-width: 0; }
+.dk-h .n { color: var(--text-3); font-weight: 400; }
+.dk-h .grow { flex: 1; }
+.vb .dk-hlink { display: inline-flex; align-items: center; gap: 4px; border-radius: 6px; padding: 2px 6px; margin-left: -6px; }
+.vb .dk-hlink:hover { background: var(--row-hover); color: var(--text-1); }
+.dk-hlink .i { color: var(--text-3); }
+.vb .dk-tlink { font-size: 12px; font-weight: 400; color: var(--text-3); padding: 2px 6px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; }
+.vb .dk-tlink:hover { color: var(--text-1); background: var(--row-hover); }
+.dk-sec + .dk-sec { margin-top: 28px; }
+.dk-empty { font-size: 13px; line-height: 20px; color: var(--text-3); padding: 4px 0 8px; }
+.dk-empty b { color: var(--text-2); font-weight: 500; }
+.dk-line { height: 1px; background: var(--line); }
+.dk-kbd { display: inline-block; font: 11px/16px var(--mono); color: var(--text-3); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 6px; }
+.dk-pj { color: var(--text-3); }
+.dk-mono { font-family: var(--mono); font-size: 12px; }
+
+/* 头像和它的菜单 */
+.vb .dk-ava { width: 28px; height: 28px; border-radius: 50%; background: var(--fill-hover); color: var(--text-2); display: grid; place-items: center; font-size: 12.5px; font-weight: 500; flex: none; }
+.vb .dk-ava:hover, .vb .dk-ava.on { box-shadow: 0 0 0 3px var(--fill); color: var(--text-1); }
+.menu.dk-avamenu { top: 46px; right: 12px; min-width: 220px; }
+.dk-quota { font-size: 12.5px; color: var(--text-3); white-space: nowrap; padding: 0 10px; font-variant-numeric: tabular-nums; }
+.dk-quota b { font-weight: 500; color: var(--text-2); }
+
+/* ── Project 的选择：格子（Arc 的 Workspaces），不带底色，选中的那格有底色 ── */
+.dk-cells { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin: 0 -6px; }
+.vb .dk-cell { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 8px 10px 9px; border-radius: 10px; min-width: 0; }
+.vb .dk-cell:hover { background: var(--row-hover); }
+.vb .dk-cell.sel { background: var(--fill); }
+.dk-cell .nm { font-size: 14px; line-height: 20px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 12px; }
+.dk-cell .ln { font-size: 12px; line-height: 17px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dk-cell .ln .amber { color: var(--amber); }
+.dk-cell .ln .red { color: var(--red); }
+.dk-cell .pdot, .dk-prow .pdot, .dk-tile .pdot { position: absolute; width: 7px; height: 7px; border-radius: 50%; }
+.dk-cell .pdot { top: 11px; right: 10px; }
+.pdot.amber { background: var(--amber); }
+.pdot.red { background: var(--red); }
+.dk-cellfoot { display: flex; align-items: center; gap: 2px; margin: 6px -6px 0; }
+.vb .dk-cellfoot button { font-size: 12.5px; color: var(--text-3); padding: 4px 6px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; }
+.vb .dk-cellfoot button:hover { color: var(--text-1); background: var(--row-hover); }
+.dk-cellfoot .grow { flex: 1; }
+
+/* C：Project 一行一个，名字在左、数在右 */
+.vb .dk-prow { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; width: calc(100% + 16px); margin: 0 -8px; padding: 5px 8px 5px 22px; border-radius: 8px; font-size: 14px; line-height: 20px; }
+.vb .dk-prow:hover { background: var(--row-hover); }
+.vb .dk-prow.sel { background: var(--fill); font-weight: 500; }
+.dk-prow .pdot { left: 8px; top: 12px; }
+.dk-prow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-prow .ct { font-size: 12px; color: var(--text-3); font-weight: 400; font-variant-numeric: tabular-nums; }
+.dk-prow .ct .amber { color: var(--amber); }
+.dk-prow .ct .red { color: var(--red); }
+
+/* B：最左边一条 Project 的窄条 */
+.dk-rail { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0 16px; }
+.vb .dk-tile { position: relative; width: 60px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0 5px; border-radius: 10px; }
+.vb .dk-tile:hover { background: var(--row-hover); }
+.dk-tile .sq { width: 36px; height: 36px; border-radius: 10px; background: var(--fill); display: grid; place-items: center; font: 500 13px/1 var(--mono); color: var(--text-2); }
+.vb .dk-tile.sel .sq { background: var(--text-1); color: var(--bg); }
+.dk-tile .nm { width: 56px; font-size: 11px; line-height: 14px; color: var(--text-3); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-tile.sel .nm { color: var(--text-1); }
+.dk-tile .pdot { top: 2px; right: 9px; box-shadow: 0 0 0 2px var(--bg); }
+.dk-tile .wn { position: absolute; top: 27px; right: 7px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--bg); box-shadow: 0 0 0 1px var(--line); font-size: 10.5px; line-height: 16px; text-align: center; color: var(--amber); font-variant-numeric: tabular-nums; }
+.dk-tile .wn.red { color: var(--red); }
+.dk-rail .gap { height: 6px; width: 32px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+
+/* ── Issue 的行 ──────────────────────────────────── */
+.dk-irow { position: relative; }
+.vb .dk-ihit { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; width: calc(100% + 16px); margin: 0 -8px; padding: 6px 8px; border-radius: 8px; }
+.vb .dk-ihit:hover, .dk-irow:hover .dk-ihit, .vb .dk-ihit.sel { background: var(--row-hover); }
+.vb .dk-ihit.sel { background: var(--fill); }
+.dk-ihit .t1 { font-size: 14px; }
+.dk-ihit .t2 { -webkit-line-clamp: 2; }
+.dk-ihit .tm { transition: opacity 0.12s; }
+.dk-irow:hover .dk-ihit .tm { opacity: 0; }
+.dk-acts { position: absolute; top: 3px; right: -4px; display: flex; gap: 2px; opacity: 0; transition: opacity 0.12s; }
+.dk-irow:hover .dk-acts, .dk-acts:focus-within { opacity: 1; }
+.vb .dk-act { height: 26px; padding: 0 9px; border-radius: 7px; font-size: 12.5px; color: var(--text-2); background: var(--bg); border: 1px solid var(--line); display: inline-flex; align-items: center; gap: 5px; }
+.vb .dk-act:hover { color: var(--text-1); border-color: var(--conn); }
+.vb .dk-act.icon { width: 26px; padding: 0; justify-content: center; }
+.vb .dk-act.on { color: var(--text-1); }
+.dk-planned { color: var(--text-2); }
+/* 在做：那个 Coordinator 的 state 图标和名字，灰的，能点 */
+.vb .dk-cref { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; vertical-align: top; color: var(--text-2); }
+.vb button.dk-cref:hover { color: var(--blue); }
+.dk-cref .si { flex: none; }
+.dk-cref .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-cref .w { flex: none; color: var(--text-3); }
+.dk-cref .w.amber { color: var(--amber); }
+.dk-cref .w.red { color: var(--red); }
+.dk-crefs { display: flex; flex-direction: column; gap: 1px; margin-top: 2px; }
+/* B：在做的 Coordinator 只画成行尾的几个图标 */
+.dk-icons { display: inline-flex; align-items: center; gap: 3px; height: 20px; }
+.dk-icons .n { font-size: 12px; color: var(--text-3); margin-left: 2px; }
+.dk-tagsess { display: inline-block; font-size: 11.5px; line-height: 16px; padding: 0 6px; border-radius: 5px; background: var(--fill); color: var(--text-2); margin-left: 6px; vertical-align: 1px; }
+.dk-closed .t1 { color: var(--text-2); }
+
+/* ── 输入框 ──────────────────────────────────────── */
+.dk-dock { padding: 18px 32px 6px; }
+.dk-dock-in { max-width: 760px; margin: 0 auto; position: relative; }
+.dk-comp { background: var(--fill); border: 1px solid var(--line); border-radius: 16px; padding: 12px 12px 10px 16px; display: flex; flex-direction: column; gap: 10px; }
+.dk-comp:focus-within { border-color: var(--conn); }
+.dk-comp textarea { display: block; width: 100%; border: 0; outline: 0; background: transparent; resize: none; font-size: 15px; line-height: 24px; height: 48px; padding: 0; }
+.dk-big .dk-comp textarea { height: 78px; font-size: 16px; line-height: 26px; }
+.dk-hero-h { font-size: 22px; line-height: 30px; font-weight: 500; margin: 0 0 14px 4px; }
+.dk-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.dk-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 4px 0 9px; border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1px var(--line); font-size: 12.5px; color: var(--text-1); max-width: 320px; }
+.dk-chip .id { margin-right: 0; }
+.dk-chip .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vb .dk-chip button { width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; color: var(--text-3); flex: none; }
+.vb .dk-chip button:hover { background: var(--fill-hover); color: var(--text-1); }
+.dk-cf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.dk-cf .grow { flex: 1; }
+.vb .dk-tb { height: 30px; padding: 0 9px; border-radius: 8px; font-size: 13px; color: var(--text-2); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.vb .dk-tb:hover, .vb .dk-tb.on { background: var(--fill-hover); color: var(--text-1); }
+.vb .dk-tb.icon { width: 30px; padding: 0; justify-content: center; }
+.vb .dk-tb.need { color: var(--text-1); box-shadow: inset 0 0 0 1px var(--conn); }
+.dk-tb .i { color: var(--text-3); }
+.vb .dk-go { height: 30px; padding: 0 12px; border-radius: 8px; font-size: 13px; background: var(--text-1); color: var(--bg); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.vb .dk-go:hover { opacity: 0.88; }
+.vb .dk-go.off { background: var(--fill-hover); color: var(--text-3); cursor: not-allowed; }
+.dk-go .dk-kbd { color: inherit; border-color: currentColor; opacity: 0.6; margin-left: 2px; }
+.vb .dk-rec { height: 30px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--text-2); display: inline-flex; align-items: center; white-space: nowrap; }
+.vb .dk-rec:hover { background: var(--fill-hover); color: var(--text-1); }
+.dk-rec .dk-kbd { margin-left: 6px; }
+.dk-hint { font-size: 12.5px; line-height: 18px; color: var(--text-3); padding: 7px 6px 0; display: flex; gap: 6px; align-items: flex-start; }
+.dk-hint.err { color: var(--red); }
+.dk-hint .si { margin-top: 1px; }
+/* 选项：默认收着，展开在输入框里面 */
+.dk-opts { border-top: 1px solid var(--line); margin: 2px -12px 0 -16px; padding: 10px 16px 2px; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px 12px; align-items: center; font-size: 13px; }
+.dk-opts .k { color: var(--text-3); }
+.dk-opts .v { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.vb .dk-sel { height: 26px; padding: 0 8px 0 10px; border-radius: 7px; background: var(--bg); border: 1px solid var(--line); font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; }
+.dk-sel .i { color: var(--text-3); }
+.dk-opts .note { grid-column: 2; font-size: 12px; color: var(--text-3); }
+.dk-sw { width: 26px; height: 15px; border-radius: 8px; background: var(--text-1); position: relative; flex: none; }
+.dk-sw::after { content: ""; position: absolute; right: 2px; top: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); }
+/* 没选 Project 时输入框里选 Project 的菜单 */
+.menu.dk-pjmenu { min-width: 280px; top: auto; bottom: calc(100% + 6px); left: 0; }
+.dk-dock-in .menu.dk-pjmenu.down { top: calc(100% - 4px); bottom: auto; }
+.dk-pjmenu .mi .c3 { font-size: 12px; }
+.dk-pjmenu .mi.on { background: var(--fill); }
+
+/* ── 等你处理、Coordinator ───────────────────────── */
+.dk-main { max-width: 760px; margin: 0 auto; padding: 18px 32px 56px; }
+.dk-wrow .tm { color: var(--amber); }
+.dk-wrow .t1 .kind, .dk-wrow .t1 .id { color: var(--text-3); margin-right: 8px; }
+.dk-wrow .t2 .pj, .dk-crow .t2 .pj { color: var(--text-2); }
+.dk-grp { font-size: 12px; color: var(--text-3); padding: 12px 0 4px; display: flex; gap: 6px; }
+.dk-grp:first-child { padding-top: 2px; }
+.dk-crow .t1 .tags { color: var(--text-3); font-size: 12.5px; margin-left: 8px; }
+/* C：等你处理放在一块底色里，和工作页「等你回答」条同一种底色 */
+.dk-asks { background: var(--fill); border-radius: 14px; padding: 6px 12px 8px; }
+.dk-asks .dk-grp { padding-left: 2px; }
+.dk-asks .row:hover { background: var(--fill-hover); }
+.dk-asks .row { margin: 0 -4px; width: calc(100% + 8px); }
+
+/* ── 右栏：统计 ──────────────────────────────────── */
+.dk-rbody { padding: 16px 20px 48px; }
+.dk-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+.dk-num { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.dk-num .n { font-size: 24px; line-height: 30px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.dk-num .l { font-size: 12.5px; line-height: 18px; color: var(--text-3); }
+.dk-nlist { display: flex; flex-direction: column; }
+.dk-nlist .r { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 13.5px; border-bottom: 1px solid var(--line); }
+.dk-nlist .r:last-child { border-bottom: 0; }
+.dk-nlist .r .l { color: var(--text-2); }
+.dk-nlist .r .n { font-variant-numeric: tabular-nums; }
+/* 没选 Project：每个 Project 一行，点一行就是选中它 */
+.dk-ptab { display: flex; flex-direction: column; margin: 0 -8px; }
+.vb .dk-ptr { display: grid; grid-template-columns: minmax(0, 1fr) 40px 44px 52px; align-items: baseline; padding: 6px 8px; border-radius: 8px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.vb button.dk-ptr:hover { background: var(--row-hover); }
+.dk-ptr > span { text-align: right; }
+.dk-ptr > span:first-child { text-align: left; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-ptr.hd { font-size: 12px; color: var(--text-3); padding-top: 0; padding-bottom: 4px; }
+.dk-ptr.hd > span:first-child { color: var(--text-3); }
+.dk-ptr .amber { color: var(--amber); }
+.dk-ptr .zero { color: var(--text-3); }
+/* 给 Bot 留的位置：设计稿上的说明，不是界面 */
+.dk-slot { border: 1px dashed var(--conn); border-radius: 12px; padding: 14px 16px; font-size: 12.5px; line-height: 19px; color: var(--text-3); margin-bottom: 26px; }
+.dk-slot b { display: block; font-weight: 500; color: var(--text-2); margin-bottom: 2px; }
+
+/* ── Issue 打开 ──────────────────────────────────── */
+.dk-iss { max-width: 680px; margin: 0 auto; padding: 22px 32px 40px; }
+.dk-iss .no { font-size: 13px; color: var(--text-3); display: flex; align-items: center; gap: 8px; }
+.dk-ititle { font-size: 21px; line-height: 30px; font-weight: 500; margin-top: 6px; outline: none; border-radius: 6px; }
+.dk-ititle:hover, .dk-idesc:hover { box-shadow: 0 0 0 6px var(--row-hover); background: var(--row-hover); }
+.dk-ititle:focus, .dk-idesc:focus { box-shadow: 0 0 0 6px var(--fill); background: var(--fill); }
+.dk-idesc { font-size: 14.5px; line-height: 1.7; color: var(--text-1); margin-top: 10px; outline: none; border-radius: 6px; white-space: pre-line; }
+.dk-idesc.ph { color: var(--text-3); }
+.dk-ibar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 16px; position: relative; }
+.dk-ibar .grow { flex: 1; }
+.vb .dk-ib { height: 30px; padding: 0 11px; border-radius: 8px; font-size: 13px; color: var(--text-1); border: 1px solid var(--line); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.vb .dk-ib:hover { background: var(--row-hover); }
+.vb .dk-ib.pri { background: var(--text-1); color: var(--bg); border-color: var(--text-1); }
+.vb .dk-ib.pri:hover { opacity: 0.88; background: var(--text-1); }
+.vb .dk-ib.ghost { border-color: transparent; color: var(--text-2); }
+.vb .dk-ib.ghost:hover { color: var(--text-1); }
+.dk-ib .i { color: currentColor; opacity: 0.7; }
+.menu.dk-closemenu { top: 36px; left: 0; right: auto; min-width: 260px; }
+.dk-closemenu .mi { flex-direction: column; align-items: flex-start; gap: 0; }
+.dk-closemenu .mi .c3 { font-size: 12px; }
+.dk-kv { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px 14px; font-size: 13px; line-height: 20px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.dk-kv dt { color: var(--text-3); }
+.dk-kv dd { margin: 0; color: var(--text-1); min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.dk-att { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px 0 7px; border-radius: 7px; background: var(--fill); font-size: 12.5px; color: var(--text-2); }
+.vb .dk-add { font-size: 12.5px; color: var(--text-3); padding: 2px 6px; border-radius: 6px; }
+.vb .dk-add:hover { color: var(--text-1); background: var(--row-hover); }
+.dk-acth { font-size: 13px; font-weight: 500; color: var(--text-2); margin: 28px 0 8px; }
+.dk-acts-list { display: flex; flex-direction: column; }
+.dk-ev { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; padding: 6px 0; font-size: 13.5px; line-height: 20px; color: var(--text-2); }
+.dk-ev .ico { padding-top: 2px; color: var(--text-3); }
+.dk-ev .tm { font-size: 12px; }
+.dk-ev .who { color: var(--text-1); }
+.dk-ev.cm { padding: 10px 0; }
+.dk-ev.cm .body { color: var(--text-1); font-size: 14px; line-height: 1.65; margin-top: 3px; white-space: pre-line; }
+.dk-ev .lk { color: var(--text-1); text-decoration: underline; text-decoration-color: var(--conn); text-underline-offset: 3px; }
+.vb button.dk-ev-lk { color: var(--text-1); text-decoration: underline; text-decoration-color: var(--conn); text-underline-offset: 3px; display: inline; }
+.vb button.dk-ev-lk:hover { color: var(--blue); text-decoration-color: var(--blue); }
+.dk-cbox { margin-top: 12px; background: var(--fill); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
+.dk-cbox:focus-within { border-color: var(--conn); }
+.dk-cbox textarea { display: block; width: 100%; border: 0; outline: 0; background: transparent; resize: none; font-size: 14px; line-height: 22px; height: 44px; padding: 0; }
+.dk-cbox .f { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-3); }
+.dk-busy { margin-top: 14px; font-size: 13px; line-height: 20px; color: var(--text-2); display: flex; flex-direction: column; gap: 4px; }
+
+/* A：Issue 盖在中间栏上面，从左栏的边上出来 */
+.dk-sheet { position: absolute; top: 0; bottom: 0; left: 0; width: min(660px, 100%); z-index: 35; background: var(--bg); border-right: 1px solid var(--line); box-shadow: 18px 0 40px rgba(0, 0, 0, 0.07); display: grid; grid-template-rows: 52px minmax(0, 1fr); }
+.vb.dark .dk-sheet { box-shadow: 18px 0 40px rgba(0, 0, 0, 0.45); }
+.dk-sheet .dk-iss { margin: 0; }
+.dk-veil { position: absolute; inset: 0; z-index: 34; background: rgba(255, 255, 255, 0.35); cursor: default; }
+.vb.dark .dk-veil { background: rgba(0, 0, 0, 0.25); }
+
+/* 空的 */
+.dk-zero { padding: 120px 32px 0; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.dk-zero .h { font-size: 20px; line-height: 28px; font-weight: 500; }
+.dk-zero .p { font-size: 14.5px; line-height: 24px; color: var(--text-2); }
+.vb .dk-zero .dk-ib { align-self: flex-start; margin-top: 8px; }
+
+/* ── 线性图标（和 coord.css 的 .ic 同一种画法）────────────── */
+.ic-dk-new { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E"); }
+.ic-dk-play { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M10 8.5v7l5.5-3.5z'/%3E%3C/svg%3E"); }
+.ic-dk-cm { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12.5a7.5 7.5 0 0 1-10.9 6.7L4 20.5l1.4-4.6A7.5 7.5 0 1 1 20 12.5z'/%3E%3C/svg%3E"); }
+.ic-dk-done { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m8.5 12.3 2.4 2.4 4.6-5'/%3E%3C/svg%3E"); }
+.ic-dk-drop { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m6 18 12-12'/%3E%3C/svg%3E"); }
+.ic-dk-endc { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Crect x='9' y='9' width='6' height='6' rx='1'/%3E%3C/svg%3E"); }
+.ic-dk-x { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E"); }
+.ic-dk-plus { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
+.ic-dk-gear { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M12 2.8v2.4M12 18.8v2.4M4.2 6.6l2 1.2M17.8 16.2l2 1.2M4.2 17.4l2-1.2M17.8 7.8l2-1.2'/%3E%3Ccircle cx='12' cy='12' r='7'/%3E%3C/svg%3E"); }
+.ic-dk-board { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='4' width='17' height='16' rx='2'/%3E%3Cpath d='M9.2 4v16M14.8 4v10'/%3E%3C/svg%3E"); }
+.ic-dk-clip { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.2-8.2a3.4 3.4 0 0 1 4.8 4.8l-8.2 8.2a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4'/%3E%3C/svg%3E"); }
+.ic-dk-flag { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 21V4M5 4h11l-2 4 2 4H5'/%3E%3C/svg%3E"); }
+.ic-dk-flagf { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 21V4'/%3E%3Cpath d='M5 4h11l-2 4 2 4H5z' fill='black'/%3E%3C/svg%3E"); }
+.ic-dk-ext { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'/%3E%3C/svg%3E"); }
+.ic-dk-sliders { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h10M18 7h2M4 17h3M11 17h9'/%3E%3Ccircle cx='16' cy='7' r='2'/%3E%3Ccircle cx='9' cy='17' r='2'/%3E%3C/svg%3E"); }
+.ic-dk-stack { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3.5 8.5 4.5-8.5 4.5L3.5 8z'/%3E%3Cpath d='m3.5 12 8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5'/%3E%3C/svg%3E"); }
+.ic-dk-down { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.ic-dk-left { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 18-6-6 6-6'/%3E%3C/svg%3E"); }
+.ic-dk-list { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01'/%3E%3C/svg%3E"); }
+.ic-dk-img { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='4.5' width='17' height='15' rx='2'/%3E%3Ccircle cx='9' cy='10' r='1.6'/%3E%3Cpath d='m20.5 16-5-5-8 8.5'/%3E%3C/svg%3E"); }
+.ic-dk-coord { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='2.5' width='6' height='6' rx='1.2'/%3E%3Crect x='2.5' y='15.5' width='6' height='6' rx='1.2'/%3E%3Crect x='15.5' y='15.5' width='6' height='6' rx='1.2'/%3E%3Cpath d='M12 8.5V12M5.5 15.5V13a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v2.5'/%3E%3C/svg%3E"); }
+.ic-dk-issue { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4.5' y='3.5' width='15' height='17' rx='2.5'/%3E%3Cpath d='M8.5 8.5h7M8.5 12h7M8.5 15.5h4'/%3E%3C/svg%3E"); }
+
+/* ── A 第二轮（2026-12-10 用户）─────────────────────────────── */
+/* Project 的格子：第二行只有图标加数字，悬停看是什么 */
+.dk-cnt { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 17px; color: var(--text-3); font-variant-numeric: tabular-nums; min-width: 0; margin-top: 1px; }
+.dk-cnt > span { display: inline-flex; align-items: center; gap: 4px; }
+.dk-cnt .ic { width: 13px; height: 13px; -webkit-mask-size: 13px 13px; mask-size: 13px 13px; }
+.dk-cnt .si { transform: scale(0.8125); margin: -1.5px; }
+.dk-cnt .amber { color: var(--amber); }
+.dk-cnt .red { color: var(--red); }
+.vb .dk-cellfoot button.icon { width: 26px; height: 26px; padding: 0; justify-content: center; }
+/* Issue 只占一行：标题用正文色，右边在「全部」时是 Project、选了 Project 时是时间；双行时第二行是描述的第一句 */
+.dk-cap .n { margin-left: 6px; }
+.dk-i1s { gap: 0; }
+.vb .dk-i1 { align-items: baseline; padding: 6px 8px; }
+.dk-i1 .ti { font-size: 14px; line-height: 20px; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dk-i1 .rt { font-size: 12px; line-height: 20px; color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; transition: opacity 0.12s; }
+.dk-irow:hover .dk-i1 .rt { opacity: 0; }
+.dk-i1 .ds { grid-column: 1 / -1; font-size: 12.5px; line-height: 18px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vb .dk-i1.two { padding-top: 7px; padding-bottom: 7px; }
+.dk-closed .dk-i1 .ti { color: var(--text-2); }
+/* 中间栏：输入框和下面的列表同一个宽度、同一对左右边线。
+   框（输入框的边、行的悬停底色）贴着内容的两边；框里的字、图标、时间、按钮都缩进 12 */
+.dk-dock { padding: 18px 32px 6px; }
+.dk-dock-in { max-width: 696px; }
+.dk-comp { padding: 12px; padding-bottom: 10px; }
+.dk-opts { margin: 2px -12px 0; padding: 10px 12px 2px; }
+.dk-hint { padding: 7px 12px 0; }
+.center > .scroll { scrollbar-gutter: stable both-edges; }
+.vb .dk-main .row, .vb .dk-main .dk-ihit { margin: 0; width: 100%; padding-left: 12px; padding-right: 12px; }
+.dk-main .dk-h, .dk-main .dk-grp, .dk-main .dk-empty { padding-left: 12px; padding-right: 12px; }
+.vb .dk-main .foldrow { padding: 6px 12px; }
+.dk-main .dk-acts { right: 8px; }
+
+/* ── A 第三轮（2026-12-10 用户）：文字的层级和可读性 ─────────────────
+   原来结构比内容轻：栏标题中灰、分组标题浅灰小字、条目标题最黑，分组标题和时间、Project 名同一个浅灰，
+   看起来像元信息；浅灰 #8f8f8f 在白底上约 3.3:1，小字读不清。
+   现在：结构比内容重，靠字号、字重、颜色、间距一起拉开；灰只用三档，最浅的也过 4.5:1。
+     栏标题   14px 600 墨色      （Issue、等你处理、进行中的 Coordinator、工作量）
+     分组标题 12.5px 600 墨色    （正在进行、准备做、其余；Coordinator 里的、Issue 事件）
+     条目     14px 400 深灰，悬停和选中变墨色
+     元信息   12–12.5px 中灰    （时间、Project、第二行、数）
+   只在 A（根上的 .dk）生效 */
+.vb.dk { --text-2: #555555; --text-3: #707070; --item: #3d3d3d; }
+.vb.dk.dark { --text-2: #b4b4b4; --text-3: #8e8e8e; --item: #cdcdcd; }
+.dk .dk-h { font-size: 14px; font-weight: 600; color: var(--text-1); height: 30px; }
+.dk .dk-h .n, .dk .dk-cap .n, .dk .dk-grp .n { font-weight: 400; color: var(--text-3); }
+.dk .dk-h .n { margin-left: 0; }
+.dk .dk-cap .n { margin-left: 6px; }
+.dk .dk-h .c3 { color: var(--text-3); }
+.dk .dk-h .dk-hlink .i, .dk .dk-h .dk-hlink .ic { color: var(--text-3); }
+.dk .dk-cap { font-size: 12.5px; line-height: 18px; font-weight: 600; color: var(--text-1); padding: 16px 0 4px; }
+.dk .dk-h + .dk-cap { padding-top: 6px; }
+.dk .dk-grp { font-size: 12.5px; line-height: 18px; font-weight: 600; color: var(--text-1); padding: 16px 12px 4px; }
+.dk .dk-grp:first-child, .dk .dk-h + .dk-grp { padding-top: 6px; }
+.dk .dk-grp .sub { font-weight: 400; color: var(--text-3); }
+.dk .dk-sec + .dk-sec { margin-top: 36px; }
+/* 条目：比结构轻一档，悬停和选中变墨色 */
+.dk .dk-i1 .ti, .dk .dk-main .t1 { color: var(--item); }
+.dk .dk-irow:hover .dk-i1 .ti, .dk .dk-i1.sel .ti, .dk .dk-main .row:hover .t1 { color: var(--text-1); }
+.dk .dk-closed .dk-i1 .ti { color: var(--text-3); }
+.dk .dk-i1 .rt, .dk .dk-i1 .ds { color: var(--text-3); }
+.dk .dk-main .t2 { font-size: 12.5px; color: var(--text-3); }
+.dk .dk-main .t2 .pj { color: var(--text-2); }
+.dk .dk-main .t1 .id, .dk .dk-main .t1 .tags { color: var(--text-3); }
+.dk .dk-main .rows { gap: 4px; }
+.dk .dk-cell .nm { color: var(--text-1); }
+.dk .foldrow { color: var(--text-2); }
+.dk .dk-num .l, .dk .dk-ptr { color: var(--text-2); }
+/* 选项：输入框下面一块白的托盘，和灰的输入区分开；字小一号 */
+.dk .dk-comp { overflow: hidden; }
+.dk .dk-opts { margin: 2px -12px -10px; padding: 12px 12px 12px; background: var(--bg); border-top: 1px solid var(--line); grid-template-columns: 84px minmax(0, 1fr); gap: 8px 12px; font-size: 12px; }
+.dk .dk-opts .k { color: var(--text-3); font-size: 12px; }
+.dk .dk-opts .v .c3 { font-size: 12px; color: var(--text-3); }
+.vb.dk .dk-opts .dk-sel { height: 24px; font-size: 12px; background: var(--fill); border-color: transparent; }
+.dk .dk-opts .seg button { font-size: 12px; }
+.dk .dk-opts .note { font-size: 11.5px; line-height: 17px; color: var(--text-3); }
+.vb.dk .dk-opts .dk-add { font-size: 12px; }
+.dk .dk-acth { font-size: 14px; font-weight: 600; color: var(--text-1); margin-top: 30px; }
+
+/* ── A 第四轮（2026-12-10 用户）──
+   栏标题退一步：大字、浅一点，和墨色的分组标题分开，也不和条目混在一起。
+   分组标题前面一个小箭头，点了折叠（照 Orca）。
+   等你处理、进行中的 Coordinator：第二行只写是哪个 Coordinator（或 Issue 事件的种类），Project 挪到右边时间下面。 */
+.dk .dk-h, .dk .dk-acth { color: var(--text-3); }
+.dk .dk-h .dk-hlink { color: var(--text-3); }
+.dk .dk-h .dk-hlink:hover { color: var(--text-1); }
+.dk .dk-h .n { margin-left: 6px; }
+.vb .dk-gh { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; font-size: 12.5px; line-height: 18px; font-weight: 600; color: var(--text-1); padding: 14px 0 4px; }
+.dk-gh .n { font-weight: 400; color: var(--text-3); }
+.dk-gh .chev { flex: none; color: var(--text-3); transition: transform 0.15s; transform: rotate(-90deg); }
+.dk-gh.open .chev { transform: none; }
+.dk-gh:hover .chev { color: var(--text-1); }
+.vb .dk-h + .dk-gh { padding-top: 4px; }
+.vb .dk-main .dk-gh { padding-left: 12px; padding-right: 12px; }
+/* 左栏的条目和箭头后面的组名对齐：12 箭头 + 6 间距 */
+.dk .dk-gh + .dk-i1s, .dk .dk-gh + * > .dk-i1s { }
+.dk-tm2 { display: flex; flex-direction: column; align-items: flex-end; }
+.dk-tm2 .pjr { color: var(--text-3); font-size: 12px; line-height: 18px; }
+.dk-cn { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); }
+.dk-cn .ic { width: 12px; height: 12px; -webkit-mask-size: 12px 12px; mask-size: 12px 12px; color: var(--text-3); background: var(--text-3); }
+/* 两块之间的空白不比输入框到「等你处理」宽 */
+.dk .dk-sec + .dk-sec { margin-top: 22px; }
+.ic-dk-server { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='7' rx='2'/%3E%3Crect x='3' y='14' width='18' height='7' rx='2'/%3E%3Cpath d='M7 6.5h.01M7 17.5h.01'/%3E%3C/svg%3E"); }
+.ic-dk-bot { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 8V4H8'/%3E%3Crect x='4' y='8' width='16' height='12' rx='2'/%3E%3Cpath d='M2 14h2M20 14h2M15 13v2M9 13v2'/%3E%3C/svg%3E"); }
+.ic-dk-prompt { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 2.5H6a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 2.5V8h6M8.5 13h7M8.5 17h5'/%3E%3C/svg%3E"); }
+.ic-dk-term { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 17 6-6-6-6M12 19h8'/%3E%3C/svg%3E"); }
+.ic-dk-tag { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z'/%3E%3Ccircle cx='7.5' cy='7.5' r='1'/%3E%3C/svg%3E"); }
+.ic-dk-panels { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3Cpath d='M3 9h18M9 21V9'/%3E%3C/svg%3E"); }
+.ic-dk-logout { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'/%3E%3C/svg%3E"); }
+.ic-dk-monitor { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='3' width='20' height='14' rx='2'/%3E%3Cpath d='M8 21h8M12 17v4'/%3E%3C/svg%3E"); }
+.ic-dk-sun { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4'/%3E%3C/svg%3E"); }
+.ic-dk-moon { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/%3E%3C/svg%3E"); }
+
+/* ── A 第五轮（2026-12-10 用户）──
+   等你处理：Q4、F2、#198 是标题的一部分，用常规文字；左边的图标只和第一行对齐；第二行不放图标。
+   中间栏顶部不放额度（额度看设备）。头像菜单照现有的重排。 */
+.dk .dk-wrow .t1 .id, .dk .dk-crow .t1 .id { color: inherit; margin-right: 6px; }
+.dk .dk-main .row .ico { padding-top: 0; height: 20px; display: flex; align-items: center; }
+.dk .dk-main .row .ico > span { display: block; }
+.dk-cn { display: inline; color: var(--text-3); }
+.menu.dk-avamenu { min-width: 260px; padding: 6px; }
+.dk-avamenu .dk-mi { justify-content: flex-start; gap: 10px; padding: 7px 10px; font-size: 13.5px; color: var(--text-1); }
+.dk-avamenu .dk-mi .ic { width: 15px; height: 15px; -webkit-mask-size: 15px 15px; mask-size: 15px 15px; background: var(--text-3); flex: none; }
+.dk-avamenu .dk-mi .l { flex: 1; text-align: left; }
+.dk-avamenu .m { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.dk-me { justify-content: flex-start; gap: 10px; padding: 8px 10px; }
+.dk-me-ava { width: 30px; height: 30px; border-radius: 50%; background: var(--fill-hover); color: var(--text-2); display: grid; place-items: center; font-size: 13px; font-weight: 500; flex: none; }
+.dk-me-t { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.dk-me-t .nm { font-size: 14px; font-weight: 600; color: var(--text-1); line-height: 20px; }
+.dk-me-t .sub { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); line-height: 17px; }
+.dk-lamp { width: 7px; height: 7px; border-radius: 50%; background: var(--green, #2f9e5b); flex: none; }
+.dk-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 5px; background: var(--amber); color: #fff; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dk-mlabel { font-size: 12px; font-weight: 600; color: var(--text-3); padding: 6px 10px 4px; }
+.dk-avamenu .dk-theme { margin: 2px 6px 4px; }
+.dk-avamenu .dk-theme button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; font-size: 12.5px; }
+.dk-avamenu .dk-theme .ic { width: 13px; height: 13px; -webkit-mask-size: 13px 13px; mask-size: 13px 13px; }
+
+/* ── A 第六轮（2026-12-10 用户）：分组箭头的对齐 ──
+   组名和栏标题、条目的左边缘对齐，箭头挂在外面（两栏一样）。
+   左栏带编号（.inum，对照）：编号一列，箭头和编号对齐，组名和标题对齐。 */
+.vb.dk .left .dk-gh { gap: 4px; margin-left: -16px; width: calc(100% + 16px); }
+.vb.dk .dk-main .dk-gh { gap: 6px; margin-left: -18px; width: calc(100% + 18px); }
+.vb.dk.inum .left .dk-gh { gap: 28px; margin-left: 0; width: 100%; }
+.vb.dk.inum .left .dk-gh .n { margin-left: -22px; }
+.vb.dk.inum .dk-i1 { grid-template-columns: 32px minmax(0, 1fr) auto; column-gap: 8px; }
+.dk-i1 .no { font-size: 12px; line-height: 20px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ── A 第七轮（2026-12-10 用户）：箭头挪到组名右边，组名后面不写数 ──
+   组名本身就和栏标题、条目的左边缘对齐，不用再挂进边距。收起时箭头朝右，和「最近关掉的」那几行一样。 */
+.vb.dk .left .dk-gh, .vb.dk .dk-main .dk-gh, .vb.dk.inum .left .dk-gh { gap: 4px; margin-left: 0; width: 100%; }
+
+/* ── A 第八轮（2026-12-10 用户）──
+   右上角不是头像，是总菜单：一个菜单图标加向下的箭头，有边框，看得出点了会往下展开；
+   外面包一层 .dk-mbar，以后的快捷入口加在它左边，这一排当作 menu bar。账号在菜单里面。
+   左栏栏头的左右边距和下面的 Project 格子一样（14），Home 那块和格子的边对齐。 */
+.ic-dk-menu { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5h16M4 12h16M4 17.5h16'/%3E%3C/svg%3E"); }
+.dk-mbar { display: flex; align-items: center; gap: 4px; }
+.vb .dk-mbtn { display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px 0 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--text-2); background: var(--bg); }
+.vb .dk-mbtn:hover { background: var(--row-hover); color: var(--text-1); }
+.vb .dk-mbtn.on { background: var(--fill); color: var(--text-1); border-color: transparent; }
+.dk-mbtn .ic-dk-menu { width: 16px; height: 16px; -webkit-mask-size: 16px 16px; mask-size: 16px 16px; }
+.dk-mbtn .ic-dk-down { width: 12px; height: 12px; -webkit-mask-size: 12px 12px; mask-size: 12px 12px; opacity: 0.75; transition: transform 0.15s; }
+.dk-mbtn.on .ic-dk-down { transform: rotate(180deg); }
+.vb.dk .left .head { padding-left: 14px; padding-right: 14px; }
+.vb .dk-mbtn { color: var(--text-1); gap: 4px; padding: 0 7px 0 9px; }
+.dk-mbtn .ic-dk-down { background: var(--text-2); opacity: 1; }
+
+/* ── A 第九轮（2026-12-10 用户）：Project 格子 ──
+   没选中的也有底色（浅灰），选中的是白底加一圈深一点的边框和很轻的阴影，像从灰底里凸出来。
+   边框一直占着 1px（没选中时透明），选中时格子不跳。 */
+.vb.dk { --sel-line: #c2c2c2; }
+.vb.dk.dark { --sel-line: #5a5a5a; }
+.dk .dk-cells { gap: 6px; }
+.vb.dk .dk-cell { background: var(--fill); border: 1px solid transparent; padding: 7px 9px 8px; }
+.vb.dk .dk-cell:hover { background: var(--fill-hover); }
+.vb.dk .dk-cell.sel, .vb.dk .dk-cell.sel:hover { background: var(--bg); border-color: var(--sel-line); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
+.dk .dk-cell .pdot { top: 10px; right: 9px; }

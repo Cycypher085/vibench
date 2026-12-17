@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "id": "cmd_05",
+  "name": "session.send",
+  "payload": {
+    "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+    "text": "顺便把登出接口也加上"
+  }
+}

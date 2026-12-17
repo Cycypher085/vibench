@@ -1,0 +1,99 @@
+---
+created: 2026-09-29
+updated: 2026-12-17
+tags:
+  - storybook
+  - web
+  - testing
+---
+
+# Storybook：核心页面的故事
+
+写给改了 Web 核心页面、想看一眼或截图的人，包括 agent。回答：有哪些故事、怎么打开、怎么跑、怎么截图、写故事守哪几条规矩。
+
+**界面测到什么程度**：核心页面能打开、关键内容在就够了。界面改动在 dev 组或故事里截图看一眼。别的测试写哪种见 `kb/docs/testing.md`。
+
+## 有哪些故事
+
+Signal Box 的六个页面共 21 个故事，放在 apps/web/src/pages/。**每页以表中的数量为上限，新增故事先替换同页已有的一个。** Coordinator 的页面故事接应用路由和假 Server，组件故事使用演示数据。
+
+| 文件 | 演什么 |
+|---|---|
+| `HomePage.stories.tsx` | 2 个。手机看轮到你和工作中的 Issue，桌面从 Deck 切到 Signal Box、打开 Issue、返回并切回 Coordinator。 |
+| `ProjectPage.stories.tsx` | 3 个。项目列表、按类别分列的看板、空项目。 |
+| `IssuePage.stories.tsx` | 6 个。工作中、等回答、等审阅 plan、草稿、已完成、做事与验证回报。 |
+| `IssueFormPage.stories.tsx` | 4 个。空表单、常用模型配置、上次选择排在后面时仍显示、修改可启动的草稿。表单只在项目主设备上启动，没有执行设备选项。 |
+| `WorkbenchPage.stories.tsx` | 3 个。三栏布局、未选 Issue、写评论并在失败后重试。 |
+| `PlanReviewPage.stories.tsx` | 3 个。手机等审阅、手机查看批注和整体意见、桌面分栏审阅。 |
+| `pages/CoordinatorMobile.stories.tsx` | 手机导航、首页和工作屏走应用路由。手动走查从「01 · 从首页开始，自己走一遍」或「02 · 看进展」进入。场景 `scenes/coordinator-mobile.ts` 有全文搜索、发布流程、托管直连三条 Coordinator。覆盖同题号、取消首题、超过 20 件、只剩 F2、失效地址、权限撤回、离线重连、延迟回包、查看器逐层返回、旧回复分页、空列表、新建和重开。连续处理用假 Server 模拟别处已回答和 Router 恢复，检查返回后只剩未解除的 F2。走查修复（2026-12-15）：Flag 卡片直达文字里点名的已归档 Worker、内容和从列表进去一样，Router 改了文字按钮跟着变、没有 Worker 时没有按钮；只有「已归档」一组时默认展开；从列表进现场点 X 回工作屏、再后退离开工作屏，面包屑、后退、Escape 一次一层；输入行：圆形「＋」（加附件）、输入框、发送等高，加图前后输入框同宽、不显示附件个数，缩略图在输入行上面一行横滑，四行字时按钮贴底；一行式缩略图的上传中、失败重试、未引用插入、看大图、移除，一次 21 个说明没有添加；视口高 400 时，Worker 的输入行在加 6 张图、再选 21 个文件被拒之后仍看得见，Router 的输入行在加 6 张图之后仍看得见；没有附件时多行草稿的输入框照旧最高 104 像素。只剩后台任务的 Worker：标签、列表和会话头部写「等后台任务」，标签里的状态不被截断。 |
+| `test/coordinator-mobile-viewport.test.tsx` | Chromium 改变窗口宽度，量 Worker 条和 Thread 阅读位置。767 → 768 → 767 检查同一个 Thread、草稿、连接数和读取次数。用假时钟、页面可见性和扣住回执检查后台、面板遮挡、跳过候选和读旧回复时出现新回复。 |
+| `pages/CoordinatorMessages.stories.tsx` | Router 和 Worker 右侧的发送消息超过 2,048 字节或 40 行时，气泡保留开头两行和末尾最多 900 字节、15 行，中间渐隐。桌面同时展示带附件的消息和代码块，手机打开全文、返回会话，另有还在等附件的消息。独立滚动、复制原文、还原焦点和跨断点见 `test/coordinator-page-scroll.test.tsx`。 |
+| `pages/CoordinatorMobileFlow.stories.tsx` | 手机处理。Journey 从四件待办开始，在页面交两题和整组补充，跟进 F2，接管后说话并写总结交回，F2 解除后确认发布流程原批次恢复，读完最后的回复，回首页没有待办。Remaining 答完一组后剩下的一组和 F2 依次直接显示，都处理完才出现「下一件」。另有长 Thread 回执、材料返回、全跳过、取消、抢答冲突与失败留稿、两组草稿和 Router 再次停止、手动额度重试、打断、旧会话、交回失败、附件与归档确认、`@名字` 分流（输入框的读屏名称不说出收件人，KI-171）、首页加载与失败重读、360 宽下接管状态和写总结的进度各只占一行、按钮在右侧。Worker 的总结和 Router 的实际回复由故事分步推送。 |
+| `pages/CoordinatorPages.stories.tsx` | `/?new=1` 和工作页走应用的路由、数据层和假 Server（`fake-server/coordinators.ts`，场景 `scenes/coordinators.ts`）。首句进 Thread、接管、写总结交回与重新启用，完整旅程（首页 → 新建 → 说话 → Task 和 Worker → 改名 → End → 回首页 → Reopen，草稿还在）、从「等你处理」进去重试；漏推送后回到前台补上（别处新建的、Worker 旧条目的最后一次更新）、只靠推送读到别处的改动、两个会话的条目数字相同且换人时有晚到的回包、换五次 Worker 推送连接始终是同一条（只换订阅）且 Thread 不重读、往前翻位置不动、只载了历史时只提示不挪动、排着的消息跨着缺页时在组里读出中段；发话、End 被拒，列表和单条读不到；系统升级时程序结束的那一条，Thread 上写明原因、能 Reopen；新建被拒时原因写在选的项目下面（Esc 退回后留在首页，纠正后再点进空工作页），新建在途不能再点；10a：Router 不再自动重试（红色「要你处理」，「换一条会话再试」当场换）、等额度要人来管（首页标红「Router 在等额度」、进去说读不出时间）、Worker 连着失败到线（列表和会话里的说明，没有换会话按钮）、advisor 换会话（头部按钮、之后状态下面的说明、下拉写换掉的原因）、标题菜单里「换一条会话」（新会话没开出来时菜单里写「没换成」，自动重试开出新会话后消失，之后别处再要求也不再出来，KI-159）；10b：停滞的 Worker（列表第二行开头的「停滞」和琥珀色的时间、会话头部写多久没有输出、Thread 上那一句）、只剩后台任务的 Worker（写「等后台任务」，超过 60 分钟时间变琥珀色，任务结束后消失）、三个没到点的提醒（头部下面的信息条：最近的一个和「还有 2 个」，点开列出全部、再点收起，到点的从条上消失）、end 时还有没到点的提醒（条留着、写明先不触发和 Reopen 后会叫醒 Router，两行的提醒收起时接成一行、展开看全文，到点的记录下面写全文）；直通这一批（看得到）：Thread 上直接谈画成一行「你开始和〈名字〉直接谈」加「看这段对话」、会话里说的话和只由它引起的回合不画、交回打断重新启用和取消问题各一行、`@名字` 的气泡下写「直接发给了〈名字〉」；Workers 栏的「等你」两种第二行、会话头部「等你接着说，或者交回 Router」、会话气泡的「你直接说的」「交回时程序发的」、带 note 的 Task 小条点了在左栏定位（`?task=`）；直通这一批（做得了）：在 Worker 的会话里说两句（原样发出、气泡等推送带来）、点「交回」，状态行从「在直接谈」到「正在给 Router 写总结」再到没有；归档的 Worker 说话前先确认，取消不发、原稿留着，确认后带 `reactivate` 发出；在工作的 Worker 有「打断」，点了 Thread 上一行、停下后按钮消失；Router 输入框开头打 `@` 出候选（话中间的不出），上下键选、回车填进去不发送、Esc 关掉，填进去后输入框的读屏名称仍是「对 Router 说，或用 @名字 对某个 Worker 说」、不说出收件人（KI-171），发出后提示直接发给了谁、再打字去掉；在会话里说话被拒（`coordinator_worker_settling`），原稿留着、写明原因，替它问的问题会被取消的提示；审阅 B 的修正：从 Thread「看这段对话」进到那句话所在的旧会话，旧会话只读（没有输入框、交回、打断，有「去当前会话」），下拉选旧会话也一样；在会话里说话取消了替它问的问题，卡上用中文写原因；`@名字` 的回执晚于开始写下一句时不写「直接发给了」（假 Server 扣住回执）；给 Worker 的话带附件：在会话里带附件说话、只用「发送」按钮发附件（只有文字时没有这个按钮；发出后原稿和附件清掉，会话里只画文件名、悬停是设备上的路径），归档的带附件点「发送」也先确认，取消和被拒后原稿和附件都留着、确认后带着重新启用发出（同一个上传只传一次），Router 输入框 `@名字` 带附件用「发送」按钮照常发出，还在送、在等前一句、没送出的话在 Thread 上和 Worker 会话底部都看得到 |
+| `pages/CoordinatorList.stories.tsx` | 工作页左栏切成所有 Coordinator 的列表（`coordinator-list`）。开关前后头部不移位、焦点和左栏的滚动折叠、连换几个时列表不重建、点 Flag 和 Task 时让开、同一个问题再点一次、新建的弹窗（默认项目、稿子、Esc 的层次、开工失败和成功）、一个部分读不到、深色。 |
+| `pages/CoordinatorThread.stories.tsx` | 手机和桌面 Thread 的 Worker 交回行，覆盖长分支、提交号、未提交改动、无 Git 信息，以及长名字的回合中消息和写操作。同一次重启的几条系统消息合成一条：写全 Worker 名字、丢了几个后台任务、谁没恢复，窄时折行。悬停和键盘聚焦在 Worker 名字上看 model、effort、Context，浮窗在名字下方左对齐；创建行写 model、effort；行内代码里的名字能点。 |
+| `pages/CoordinatorCalls.stories.tsx` | 收起调用细节：头部的按钮、点开一处、界面设置里的同一个选项、End 之后、手机和深色。场景 `scenes/coordinator-calls.ts` 有每一种调用，块里的、交回上面的、块之间的。切换时的阅读位置、最底部、「上次看到这里」和头部在各种宽度下的样子见 `test/coordinator-call-fold.test.tsx`。 |
+| `pages/CoordinatorSessionPaging.stories.tsx` | 打开的 Worker 会话分段加载：先最新 20 条再自动补 30 条，往上滚自动接着读、正在看的那一行不动，读不到时等用户点重试，推送接不通也显示，点开的步骤不收起。用 `holdResponse` 扣住每一段，由故事逐段放行。 |
+| `pages/CoordinatorQuota.stories.tsx` | 头部的额度按钮和面板：一到三种 Agent（含 Antigravity）、快用完、旧数字收到推送后恢复、离线、没有数字、Claude API、手机（只有图标）和深色。场景 `scenes/coordinator-quota.ts`。各种宽度下头部不溢出、面板不出窗口见 `test/coordinator-quota-width.test.tsx`。 |
+| `pages/CoordinatorRecap.stories.tsx` | Recap：点按钮的弹框（默认、选更早的、自己写、没发出去）、输入框里的 `/` 提示、卡片的几种样子（正在整理、写好了、没写成、更早的收起、从时间开始、排着再取消），桌面、手机和深色。场景 `scenes/coordinator-recap.ts`，时间从现在往回数。 |
+| `pages/CoordinatorIssues.stories.tsx` | Thread 上 Router 和 Worker 的 Issue 操作，跟随交回、排着、回合中、删除和拒绝。点操作行就地打开 Issue，手机验证相邻两行的点击区域。 |
+| `pages/CoordinatorIssueDialog.stories.tsx` | 从 Thread 和 Worker 会话打开 Issue，定位早期评论，查看依赖、附件，逐层返回，保留编辑和评论，提到编号后聚焦 Router。跨 900、768 两个断点和常驻右栏见 `test/coordinator-issue-dialog.test.tsx`。 |
+| `features/setup-guide/SetupGuidePage.stories.tsx` | 设置向导的六步，照[视觉稿](../plans/2026-12-17-onboarding/design/setup-guide.html)的框，桌面和手机。桌面：一项授权的九种状态；Agent 一家都没有、只有 API Key、没有答复和在等授权；默认配置的新建、已有、写错、没有能用的模型、写不进去；手机的等扫码、连上、没加入中转；Project 不是 git 仓库时再试；第一次运行的在跑、没跑起来、完成。「Opens」从第一次登录自动进来，走「以后再说」回首页，留下卡片和菜单里的一行。场景在 `scenes/setup-guide.ts`。 |
+| `features/deck/DeckPage.stories.tsx` | 桌面首页整页：全部、选中项目、带 Issue 开工、读不到项目列表时照样记事和开工、空项目。开工的「选项」有三条：写明来自哪份配置文件，改一项变蓝并提示、恢复后消失；选模型的弹层里打开「细选」，对话框盖在弹层上面，取消和选定后弹层还在；配置文件写错、模型设备上没有时说明原因。 |
+| `pages/StoragePage.stories.tsx` | 存储页走应用的路由、数据层和假 Server（`fake-server/storage.ts`，场景 `scenes/storage.ts`：运行 Server 的 Atlas 和子设备 node）。从菜单进来、切设备、展开分类、手机一列看完再打开 Coordinator；第一次计算、正在重新计算、超过 1 小时自动重算、重新计算失败、离线、离线且从没算过、有一类没算出来、还没有会话、第一天、7 天里缺一天。 |
+| `pages/CoordinatorModels.stories.tsx` | Coordinator 的配置走应用的路由、数据层和假 Server。手机首页新建菜单的「高级」里为一个项目单独选模型，写出它现在用的，Esc 只关选择器；项目文件写错时用全局文件，「重新读取」只报项目文件和行号；标题菜单写当前会话的模型、实际 effort、Context、Total 和每秒走的 Last，不知道的照实说，显示生效的配置，中途改的变蓝，重新读取后列出取消的改动；End 之后写最后一条会话，Total 停住 |
+| `pages/CoordinatorQuestions.stories.tsx` | 成组提问和答题面板走应用的路由、数据层和假 Server（场景 `scenes/coordinator-questions.ts`：替一个 Worker 问的三题一组加 Router 自己的两题一组；另有 45 轮的长 Thread，早期的题在最新一页之前）。从「等你处理」直达面板，看提问时引的回复不进 Thread；逐题切换、选、写、跳过、改答，在核对页写整组补充，一次提交成一个气泡，组卡写每题结果且不能作答；两组换着答草稿各自留着，条的行和整张组卡打开面板；答题中途取消一题不挡提交，全部取消时说明原因后收起（等待用故事里的假时钟 `panelClock`）；提交失败留在面板上可再试，推送丢了而整组已取消时照实说；回执丢了只重读不重发；在途时换组换回仍是「正在提交」，前一组的晚回执不动后一组的面板和草稿；End 后没有面板和条、组卡点不开，Reopen 后草稿还在；在 Worker 的会话里开同一组，面板在那一栏下部；答过的历史单题从地址和回答气泡回到组卡、不开面板；没读到的段里问的单题；不在任何一块里的提问；答题中途程序取消（用户在 Worker 会话里说了话），面板用中文写原因 |
+| `pages/CoordinatorArtifacts.stories.tsx` | Coordinator 的 Artifact 走应用的路由、数据层和假 Server（场景 `scenes/coordinator-artifacts.ts`：两个 Worker、九个 Artifact，含两版 HTML 设计稿、Markdown、截图、diff、zip、同一文件交了三次；版本的几个故事用同一文件里的 `versionsWorld`）。左栏一个文件一条、先显示 6 条和「显示其余 1 个」、按类型全部列出、长标题一行；版本：换 Worker 和以前分开编号的归在一起、编号按钮切换版本、旧版提示、文字里带版本和不带版本的编号、内容已清理（本机和托管页面都不读文件）、旧版已清理而新版还在、手机上的版本行；查看器头部写谁交的和原路径，左右键走过页面、Markdown（排版）、zip（显示不了、能下载）、diff（着色）、图片，Esc 关掉后焦点回到那一条；Thread 上回复下面两个标签加「还有 1 个」、交的那次调用不成行、文字里的 `A1` 能点而没有这个编号的不是引用；答题面板的整组文件和完整消息入口排在题签上方，打开查看器切换文件，关掉后选的那一项还在 |
+| `features/coordinator/CoordinatorWorkPage.stories.tsx` | 桌面三栏（宽屏）：一条已有的工作续一句话。互动在 fixture（`src/storybook/coordinator/work-demo.ts`）：说的话进「排着」，左下角「演示」逐步放出 Router 收下这一批建 Task、开 Worker、Worker 做完回复、Router 汇报；点 Worker 进它的 session（随演示更新），点「Workers」回列表。Router 处理中、有 Worker 在工作时 End（确认里列出在工作的 Worker，之后只读、菜单只剩 Reopen），Reopen 后被截断的一轮接着做。发送失败时原稿留在输入框里，同步抛错后同一稿能再发。「从头开始，自己走一遍」是手动走查的入口，不接 Server |
+| `features/coordinator/CoordinatorHomePage.stories.tsx` | 桌面首页和工作页之间来回（`coordinator-home`）。fixture（`src/storybook/coordinator/home-demo.ts`）扮演 Server：三条 Coordinator（进行中、Router 停下了且有挡路的 Flag、昨天已 end），投影出首页的行。选项目新建（离线设备的项目不能选、写原因）→ 空工作页 → 说第一句 → Router 起名、建 Task、开 Worker → 看 Worker 的 session → 改名 → End → 回首页在「已 end」里找到 → 进去 Reopen 再说一句；另一条从「等你处理」进 Router 停下了的工作页，停下时说的话排着，点「重试」接着处理，回首页只剩 Flag，点它左栏定位。没发出的话按 Coordinator 分开保存：取消 End 还在，End 之后不能输入、不能改名，看别的 Coordinator 是空的，回首页再进去 Reopen 后原稿回来，补一行发出是完整的一条。发送回执扣住时离开、去别的 Coordinator 写、回来改稿再按 Enter：不重发，旧回执到了不清新稿（「放行」按钮在故事里扮演回执）；在首页或另一条 Coordinator 里放行，消息只送到发起的那条。选项目菜单的焦点落在第一个能选的项目上（都不能选时落在菜单本身），Escape 关上并把焦点还给「新建 Coordinator」。新建时展开「高级」选「可以读项目」，收起来标题写「高级 · 可以读项目」，点项目时带上。「从首页开始，自己走一遍」是手动入口 |
+
+`test/interface-boundary.test.ts` 检查源码的地址引用，`test/coordinator-loading.test.tsx` 在两种宽度核对旧书签、菜单和页面链接。
+
+浏览器测试（*.test.tsx）还覆盖 Issue 表单启动（issue-form-start）、生命周期（lifecycle）、模型配置（preset-picker）、滚动跟随（follow-end）和批注文本（annotation-text）。Coordinator 工作页的窗口缩窄或变矮后贴底、往上读不被拉回、本人发送不跳（`coordinator-thread-follow`，离底 24 px 内才算在末尾）、页面带用户去组卡、停下的块、较早的回复或 Worker 会话里的回复后，滚动通知还没到就又重画一次，人留在到的地方（`coordinator-late-scroll`，扣住 scroll 事件，到位的那次提交一结束就重画）、Coordinator 工作页在 1440 到 768 宽时重试、换一条会话再试、输入框和 End 确认点得到，Worker 会话里的「交回」「打断」和输入框点得到（`coordinator-narrow-desktop`）、有「等你回答」条时在窄和矮的窗口里重试、条、输入框和答题面板的按钮点得到、面板上面还看得见 Thread，键盘选答，Router 停下时快捷键和按钮都不能提交（`coordinator-question-narrow`）、答题面板按最高的一页定高、下沿贴着条、上面的 Thread 能读能滚，从 Worker 栏最大化到中栏再退出，刷新后选的还在，手机答题缩小窗口后仍能看到补充框和核对按钮、跨到桌面再回手机和重挂页面保留原稿，退出登录清掉（`coordinator-answer-panel`）、从首页回到读过的工作页定位到组卡和停下的块，缓存里还没有地址指的那题时读回来再打开面板（`coordinator-question-return`：像 `main.tsx` 那样在根上套 `StrictMode` 挂整个应用，故事套不出两遍 effect）、Coordinator 工作页往前翻和改窗口大小后看着的内容还在原处，包括更早的调用并进同一个工具行（`coordinator-page-scroll`）、手机定位到 Router 回复后项目的 Issue 列表才到或读不到，Issue 卡片不变高、回复不动（`coordinator-issue-card-late-list`，扣住 `listIssues` 的回答再放行）、Coordinator 两个页面推送连不上时有提示、页面和读的位置、草稿都不动（`coordinator-disconnect`，假时钟走过提示的 2 秒）、连接提示盖在页面上不改布局、最多一条、可收起、结果未确认要点、菜单的连接区和连接页、Workbench 的细线和栏头按钮点得到（`connection-toast`）。
+
+## 故事背后
+
+页面照常调用 `src/app/runtime.ts`；在 Storybook 和故事测试里它被换成 `src/storybook/runtime.ts`（`.storybook/fake-runtime.ts`），接口和推送由内存里的假 Server 回答（`src/storybook/fake-server.ts`，按领域分在 `fake-server/`）。每个故事从自己的数据（`parameters.world`）开始，缓存、`sessionStorage`、记住的布局和外观、plan 内嵌预览记住的尺寸都清空（`.storybook/preview.tsx`）。模块里另存的状态没清，故事就会因为前面跑过哪个故事而走不同的路：新加这类状态时在这里一起清。现成的数据在 `src/storybook/scenes.ts`（会话、Issue、首页、Workbench、plan 的各种情况）和 `fixtures.ts`（`world`、`issue`、`session` 等，只写和默认不同的字段）。
+
+## 打开
+
+- `storybook` 组（`process-compose.yaml`）：`http://localhost:4610` 或 `https://storybook.vibench-dev.localhost`。
+- 在 worktree 里或 4610 被占用：`cd apps/web && pnpm storybook -p <空闲端口>`。
+- 地址用 `localhost`，不用 `127.0.0.1`：Storybook 10.6 的开发服务器发现主机名不是 `localhost` 就不加载预览。
+- 默认是 390×844 的手机视口；故事的 `globals.viewport` 可以换成 `desktop`（1280×800）、`wide`（1440×900）等，列表在 `.storybook/preview.tsx`。工具栏的「主题」是自动、浅色、深色。
+
+## 跑
+
+```bash
+cd apps/web
+pnpm test:stories                                  # 所有页面的故事，另带 test/ 里几个浏览器测试
+STORIES=IssuePage pnpm test:stories                # 只加载、只跑路径里含 IssuePage 的故事文件
+STORIES=IssuePage pnpm test:stories -t 'Working '  # 再按导出名筛
+pnpm test:stories test/issue-form-start.test.tsx   # test/ 下一个浏览器测试
+```
+
+失败那一刻的截图在 `apps/web/.vitest/attachments/`。每台机器第一次要装无头 Chromium：`pnpm exec playwright install --only-shell chromium`。
+
+## 截图
+
+```bash
+ab(){ agent-browser --session <名字> "$@"; }
+curl -s http://localhost:4610/index.json        # 每个故事的 id，例如 page-issue--working
+ab set viewport 390 844 2
+ab open "http://localhost:4610/iframe.html?id=page-issue--working&viewMode=story&globals=theme:dark"
+ab screenshot "$OUT/01-issue-working.png"
+```
+
+- 直接打开 `iframe.html` 时 Storybook 不替你设视口，宽屏故事先 `ab set viewport 1440 900 2`。
+- play 会在打开时自动跑一遍；play 抛异常时 Storybook 照样显示画面，断言过没过以 `pnpm test:stories` 为准，截图只看样子。
+- 截图放在 `tmp/<日期>-<任务名>/`，用完 `ab close`。
+
+## 写故事的规矩
+
+- 页面故事写 `parameters.url`（用 `paths`），数据用现成的场景。
+- play：先 `findBy…` 等主要内容出现，再写 1–3 条 `expect`。
+- 不在 `waitFor` 里改 DOM（例如插元素量颜色）：会触发 MutationObserver 死循环，vitest 也不会超时。
+- 菜单、弹层、文件查看器打开时从透明淡入：`findBy…` 拿到之后马上 `toBeVisible` 会落在透明度为 0 的第一帧。断言它可见用 `waitFor`（`IssuePage` 故事里的 `shown`）。
+- 浏览器测试第一次打开的懒加载部件，在测试文件里直接 import：否则负载高时开发服务器送这个模块比 1 秒的默认等待还慢。
+- 读「今天」或日期的故事固定在中午：`parameters: { world: atNoon(场景()) }` 加 `beforeEach: noonClock`（`src/storybook/clock.ts`），否则过了午夜就失败。
+- 故事的 `name` 写中文，导出名用英文，导出名决定故事的 id。

@@ -1,0 +1,83 @@
+{
+  "source": {
+    "record": "~/.claude/projects/-Users-demo1-Code-vibench/00000000-0000-4000-8000-000000000004.jsonl",
+    "note": "dev 组里一个 plan mode 的 Issue，claude 在规划时提问（文件名里的 live 是当时认错了）。Claude Code 2.1.283，claude-opus-5-5，2026-09-29"
+  },
+  "toolUseId": "toolu_010000000000000000000026",
+  "input": {
+    "questions": [
+      {
+        "question": "Issue 自动进入 In Review 的触发条件是什么？现在还没有东西能表示“agent 已完成、材料已交”：完成报告由 Side Agent 生成（M3），附件和截图 PRD 里也还没有。",
+        "header": "Review 触发",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "先只做映射（推荐）",
+            "description": "写好“Issue 进入待验收 → 移到 In Review 列”这条规则并加测试，接到 M2/M3 的完成报告上。在那之前 In Review 列一直是空的；claude 停下来等你时，卡片留在 In Progress，用白灯提示“等你回复”。"
+          },
+          {
+            "label": "临时规则：会话停下就进 Review",
+            "description": "回合正常结束、没有后台任务、也没有未回答的提问，就把 Issue 置为待验收并移到 In Review；你追加消息后再回到 In Progress。马上就能用，但回合末尾用文字提问的情况也会被误判进 Review，而且改变了 M1 的状态语义，e2e 要跟着改。"
+          }
+        ]
+      },
+      {
+        "question": "卡片从 In Progress 拖回 Backlog 或 To Do 时应该怎么处理？Issue 启动后就有了会话，“取消启动”在 PRD 里没有定义。",
+        "header": "往回拖",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "不允许（推荐）",
+            "description": "启动过的 Issue 只能留在 In Progress 或之后的列。Backlog 和 To Do 之间可以来回拖，两者都可以拖进 In Progress。"
+          },
+          {
+            "label": "允许，会话停下来时才行",
+            "description": "只有 claude 没在工作时才能拖回。只换列，会话保持原样；之后再拖进 In Progress 就是用追加消息恢复。这需要一种新的“搁置”生命周期状态。"
+          },
+          {
+            "label": "允许，并结束会话",
+            "description": "拖回就停掉 claude 进程。拖一下就会造成破坏性后果。"
+          }
+        ]
+      },
+      {
+        "question": "默认的列有哪些？（标准叫法：Backlog / To Do / In Progress / In Review，用 “In Review” 代替 “Reviewing”。）",
+        "header": "默认列",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "再加一列 Done（推荐）",
+            "description": "共 5 列。验收通过（M4）后 Issue 进 Done。现在就建好这一列，之后就不用再补一次数据迁移。"
+          },
+          {
+            "label": "Done 和 Canceled 都加",
+            "description": "共 6 列。Canceled 列在看板上通常隐藏，所以还需要一个“隐藏”标记。"
+          },
+          {
+            "label": "只要你列的 4 列",
+            "description": "Backlog / To Do / In Progress / In Review。"
+          }
+        ]
+      },
+      {
+        "question": "这次改动有数据库迁移，而 live Server 直接运行 master 工作区的代码（没有 --watch，但崩溃后自动重启时会用上未提交的迁移，live 的数据库也没有备份）。在哪里开发、怎么分工？",
+        "header": "开发方式",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "worktree + 两个 agent 并行（推荐）",
+            "description": "开一个 worktree，Server 和 Web 各派一个 agent 同时做，Web 先按计划里定好的接口对着假 Server 开发。两边只改各自的目录，只有 Web 会改 pnpm-lock。合并后再清理 worktree。"
+          },
+          {
+            "label": "worktree + 顺序做",
+            "description": "同一个 worktree，先做 Server，再做 Web。更慢，但两个 agent 不会互相干扰。"
+          },
+          {
+            "label": "master 上顺序做",
+            "description": "不开 worktree。迁移文件写好测完再提交，承担 live 在开发中途重启的小概率风险。"
+          }
+        ]
+      }
+    ]
+  }
+}

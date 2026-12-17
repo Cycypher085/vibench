@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>素材 · 做上几天也不撑爆 context</title>
+<link rel="stylesheet" href="../coordinator-kit/lp.css">
+<style>
+.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.box { background: var(--paper); border-radius: 14px; box-shadow: 0 0 0 1px var(--seam); overflow: hidden; }
+.box .head { display: flex; align-items: center; gap: 10px; padding: 12px 18px; box-shadow: inset 0 -1px 0 var(--seam); font-size: 13px; }
+.meter { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; color: var(--meta); }
+.meter .bar { width: 120px; height: 6px; border-radius: 3px; background: var(--well); box-shadow: inset 0 0 0 1px var(--seam); overflow: hidden; }
+.meter .bar i { display: block; height: 100%; background: var(--action); border-radius: 3px; transition: width .8s ease-out, background-color .4s; }
+.meter.high .bar i { background: var(--amber); }
+.meter.high .pct { color: var(--amber-ink); font-weight: 600; }
+.body { padding: 18px 22px 20px; height: 430px; overflow-y: auto; scrollbar-width: thin; }
+.old { opacity: .45; }
+.brief { border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1px var(--seam); font-size: 13px; }
+.brief summary { cursor: pointer; padding: 8px 12px; color: var(--ink2); font-weight: 600; list-style: none; display: flex; gap: 6px; align-items: center; }
+.brief summary::-webkit-details-marker { display: none; }
+.brief summary svg { transition: transform .15s; transform: rotate(-90deg); }
+.brief[open] summary svg { transform: none; }
+.brief dl { margin: 0; padding: 0 12px 10px; display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 4px 10px; }
+.brief dt { color: var(--meta); }
+.brief dd { margin: 0; color: var(--ink2); }
+.facts { margin: 20px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.facts li { display: flex; gap: 10px; font-size: 14.5px; color: var(--ink2); }
+.facts li svg { margin-top: 4px; color: var(--meta); }
+@media (max-width: 760px) { .split { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
+</style>
+</head>
+<body>
+<header class="mat"><div class="wrap"><span class="wordmark">VIBENCH</span><span class="note">landing 素材 · 做上几天也不撑爆 context</span></div></header>
+
+<section class="band paper"><div class="wrap split">
+  <div>
+    <h2 class="sec">做上几天的大活，context 也不会撑爆</h2>
+    <p class="sec-lead">大活拆给 Worker 做，过程留在它们各自的会话里，回到 Router 的只有交回来的结果。进展和定过的事写在 Status、Tasks、Decisions 里，不靠 Router 记着。context 快满了，就换一条新的会话，从简报接上，接着往下做。</p>
+    <ul class="facts">
+      <li><span data-ic="spawn"></span><span>十几个 Worker 来回几十轮，Router 看到的是每一轮的结论</span></li>
+      <li><span data-ic="status"></span><span>目标、现状、谁在做什么、你定过什么，都在简报里</span></li>
+      <li><span data-ic="swap"></span><span>会话断了、进程没了、隔天再来，也是这样接上</span></li>
+    </ul>
+    <div class="row-cta"><button class="btn line" id="next"></button></div>
+  </div>
+  <div class="box">
+    <div class="head"><span class="ink" style="font-weight:600">Issue 全文搜索</span><span class="meta" id="sessno"></span><span class="meter" id="meter"><span>context</span><span class="bar"><i></i></span><span class="pct tab"></span></span></div>
+    <div class="body" id="body"><div class="th" id="th"></div></div>
+  </div>
+</div></section>
+
+<script src="../coordinator-kit/lp.js"></script>
+<script>
+{
+  const { ic, $ } = LP;
+  const W = (n, l = 'l-idle') => `<span class="wname"><span class="lamp ${l}"></span>${n}</span>`;
+  const DAY1 = [
+    ['div', '12 月 8 日'],
+    ['act', 'msg', `${W('search-approach')} 交了方案，你在 <span class="ref">Q1</span> 里认可了`],
+    ['act', 'spawn', `开了 ${W('search-index', 'l-work')}、${W('search-api', 'l-work')}，两块并行`],
+    ['reply', 'T2、T3 开工了，search-api 在 worktree 里，不和主分支抢。']
+  ];
+  const DAY2 = [
+    ['div', '12 月 9 日'],
+    ['act', 'msg', `${W('search-index')} 交了 <span class="ref">T2</span>，索引建好、回填跑过`],
+    ['act', 'archive', '归档了 search-index'],
+    ['act', 'spawn', `开了 ${W('search-ui', 'l-work')} 做结果页，交了两稿，你选了稿二（<span class="ref">D3</span>）`],
+    ['act', 'spawn', `开了 ${W('fts5-check', 'l-work')} 在 node 上跑基准：p95 38 ms`],
+    ['act', 'msg', `${W('search-api')} 交了 <span class="ref">T3</span>，review 提了两处，改完又交了一次`],
+    ['reply', 'T3 过了 review。结果页还差空状态，search-ui 在做。']
+  ];
+  const AFTER = [
+    ['sys', 'Router 的 context 用到 78%，换了一条 session（第 2 条），从简报接上'],
+    ['brief'],
+    ['reply', '接着做：T6 结果页的空状态在 search-ui 手上，做完就能合并。没有在等你的事。']
+  ];
+  const item = (x) => {
+    if (x[0] === 'div') return `<div class="divider">${x[1]}</div>`;
+    if (x[0] === 'act') return `<div class="act-line">${ic(x[1])}<span>${x[2]}</span></div>`;
+    if (x[0] === 'reply') return `<div class="reply">${x[1]}</div>`;
+    if (x[0] === 'sys') return `<div class="act-line" style="color:var(--ink2)">${ic('swap')}<span>${x[1]}</span></div>`;
+    return `<details class="brief"><summary>${ic('chev', 's')}简报</summary><dl>
+      <dt>目标</dt><dd>给 Issue 加全文搜索，标题和正文都能搜</dd>
+      <dt>现状</dt><dd>T2、T3 done；T6 结果页的空状态在做；基准 p95 38 ms</dd>
+      <dt>在做</dt><dd>search-ui · T6</dd>
+      <dt>定过的</dt><dd>D1 用 FTS5 · D2 已关掉的默认不搜 · D3 结果页用稿二</dd>
+      <dt>在等你</dt><dd>没有</dd>
+      <dt>最近的</dt><dd>Thread 上最近 20 条</dd></dl></details>`;
+  };
+  const STAGES = [
+    { items: DAY1, pct: 31, sess: 1, btn: '过了一天' },
+    { items: [...DAY1, ...DAY2], pct: 78, sess: 1, btn: '接着做' },
+    { items: [...DAY1, ...DAY2, ...AFTER], pct: 9, sess: 2, btn: '再看一遍', old: DAY1.length + DAY2.length }
+  ];
+  let st = 0, shown = 0;
+  function render() {
+    const s = STAGES[st];
+    $('#th').innerHTML = s.items.map((x, i) => {
+      const cls = (s.old && i < s.old ? 'old ' : '') + (i >= shown ? 'fade-in' : '');
+      return `<div class="${cls}">${item(x)}</div>`;
+    }).join('');
+    shown = s.items.length;
+    const m = $('#meter');
+    m.classList.toggle('high', s.pct >= 70);
+    m.querySelector('i').style.width = s.pct + '%';
+    m.querySelector('.pct').textContent = s.pct + '%';
+    $('#sessno').textContent = `· 第 ${s.sess} 条 session`;
+    $('#next').textContent = s.btn;
+    const b = $('#body'); b.scrollTo({ top: b.scrollHeight, behavior: 'smooth' });
+  }
+  $('#next').onclick = () => { st = (st + 1) % STAGES.length; if (st === 0) shown = 0; render(); };
+  render();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+You are working on subdevice "B". The master device is "A".
+The repository on the master is "/Users/a/Code/app"; your local checkout is "/Users/b/Code/app".
+The master's current branch is "main" and HEAD is aaaaaaaaaaaa.
+Before starting, run git fetch origin. Continue on task branch 'vibench/iss_test' if it already exists locally or on origin; otherwise create it from 'origin/main'.
+Use this task branch for all work. Do not discard existing local changes.
+If development needs untracked files (such as .env), copy only the needed files from the master project directory. For example (replace .env with the needed file):
+rsync -avz -e '/usr/bin/ssh -F '\''/Users/b/.vibench/ssh/config'\''' vibench-dsp_main:/Users/a/Code/app/.env ./.env
+For paths with spaces, rsync 3.x needs the entire remote source as one locally quoted argument. macOS openrsync also needs literal single quotes around the remote path inside that argument; do not reuse the same quoting for both clients.
+Follow the repository's instructions to set up the environment on this subdevice. Adjust machine-specific values for this device. Do not copy databases or large directories. If setup cannot be completed, or something only the user can provide is missing, stop and ask the user.
+When finished, commit your work and run git push origin 'vibench/iss_test'. Never force-push or delete a branch. The user will merge on the master.
+Do not attempt any other operations on the master device. Its SSH gate permits only repository reads, project file reads, and permitted branch pushes.

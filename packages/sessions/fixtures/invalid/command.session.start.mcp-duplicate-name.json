@@ -1,0 +1,16 @@
+{
+  "kind": "command",
+  "id": "cmd_37",
+  "name": "session.start",
+  "payload": {
+    "sessionId": "as_01K9C0M1N2P3Q4R5S6T7V8W9X0",
+    "agent": "codex",
+    "permissions": "full",
+    "cwd": "/Users/me/Code/demo",
+    "planMode": false,
+    "mcpServers": [
+      { "name": "coordinator", "url": "http://127.0.0.1:4620/mcp/crd_01K9C0K8M9N0P1Q2R3S4T5V6W7/worker" },
+      { "name": "coordinator", "url": "http://127.0.0.1:4621/mcp/crd_01K9C0K8M9N0P1Q2R3S4T5V6W7/worker" }
+    ]
+  }
+}

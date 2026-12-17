@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "id": "cmd_204",
+  "name": "sessions.release",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "commandId": "2d0b5071-8e3c-4f96-84b2-0a1e7d3f9b58"
+  }
+}

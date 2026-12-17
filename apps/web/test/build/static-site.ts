@@ -1,0 +1,102 @@
+import { readFileSync, statSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+
+// A static site for a built dist-hosted/, answering as app.vibench.dev's Caddy is to
+// (kb/plans/2026-10-29-hosted-pwa-relay/relay-service.md「双机部署方案」): what is never the static site's is 404,
+// a missing asset is 404, a file is itself, any other path is index.html. Every answer carries the CSP.
+// A check can make it serve another build (a release), go out of reach, or be slow or fail with some paths.
+
+/** Paths the static site never answers with a page: no API, no download fallback. */
+export const NOT_THE_SITE = /^\/(api|dispatcher|agent|cli|__download)(\/|$)/;
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.md': 'text/markdown; charset=utf-8',
+};
+
+/** What goes wrong with a path: answered `delay` ms late, never answered, not found, or its connection dropped unanswered. */
+type Fault = { delay: number } | 'hang' | 'missing' | 'drop';
+
+export interface StaticSite {
+  url: string;
+  /** Every path asked for, in order, answered or not. */
+  asked: string[];
+  /** The build it serves: a release swaps it. */
+  root: string;
+  /** Out of reach: every request's connection is dropped unanswered. */
+  down: boolean;
+  /** What goes wrong with a path, if anything. */
+  fault: (pathname: string) => Fault | undefined;
+  close(): Promise<void>;
+}
+
+export async function serveStatic(root: string, csp: string): Promise<StaticSite> {
+  const server: Server = createServer((request, response) => answer(site, csp, request, response));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  // localhost, not 127.0.0.1: an IP address cannot be a passkey's relying party.
+  const site: StaticSite = {
+    url: `http://localhost:${port}`,
+    asked: [],
+    root,
+    down: false,
+    fault: () => undefined,
+    close: () => {
+      // The requests left hanging would keep it open.
+      server.closeAllConnections();
+      return new Promise((resolve) => server.close(() => resolve()));
+    },
+  };
+  return site;
+}
+
+function answer(site: StaticSite, csp: string, request: IncomingMessage, response: ServerResponse) {
+  const pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://site').pathname);
+  site.asked.push(pathname);
+  if (site.down) return request.socket.destroy();
+  const fault = site.fault(pathname);
+  if (fault === 'hang') return;
+  if (fault === 'drop') return request.socket.destroy();
+  response.setHeader('Content-Security-Policy', csp);
+  if (fault === 'missing') return notFound(response);
+  const root = site.root;
+  const serve = () => {
+    const file = path.join(root, pathname);
+    const inside = file.startsWith(root + path.sep);
+    if (NOT_THE_SITE.test(pathname) || !inside) return notFound(response);
+    if (isFile(file)) return send(response, file, pathname.startsWith('/assets/'));
+    if (pathname.startsWith('/assets/')) return notFound(response);
+    return send(response, path.join(root, 'index.html'), false);
+  };
+  // The browser may have given up on it meanwhile.
+  if (fault) setTimeout(() => request.socket.destroyed || serve(), fault.delay);
+  else serve();
+}
+
+function isFile(file: string): boolean {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function send(response: ServerResponse, file: string, immutable: boolean) {
+  response.setHeader('Content-Type', TYPES[path.extname(file)] ?? 'application/octet-stream');
+  response.setHeader('Cache-Control', immutable ? 'public, max-age=31536000, immutable' : 'no-cache');
+  response.end(readFileSync(file));
+}
+
+function notFound(response: ServerResponse) {
+  response.statusCode = 404;
+  response.end('not found');
+}

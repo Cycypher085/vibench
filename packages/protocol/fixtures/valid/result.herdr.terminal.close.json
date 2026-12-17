@@ -1,0 +1,7 @@
+{
+  "kind": "result",
+  "id": "cmd_herdr.terminal.close",
+  "name": "herdr.terminal.close",
+  "ok": true,
+  "payload": {}
+}

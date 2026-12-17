@@ -1,0 +1,35 @@
+{
+  "kind": "sessions.event",
+  "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+  "owner": "coordinator",
+  "at": "2026-12-10T10:00:00.000Z",
+  "replicaSeq": 21,
+  "id": 3,
+  "uid": "d5c1f02a8b3e4a6d9f7c4b2e0a1d3f86",
+  "event": "turn_ended",
+  "payload": {
+    "at": "2026-12-01T10:00:00.000Z",
+    "turn": 1,
+    "inputs": [
+      "00000000-0000-4000-8000-000000000001"
+    ],
+    "inferred": [
+      "00000000-0000-4000-8000-000000000001"
+    ],
+    "unattributed": [],
+    "outcome": "completed",
+    "error": null,
+    "reply": "",
+    "hasReply": true,
+    "contextUsage": null,
+    "backgroundTasks": 0,
+    "backgroundTaskDetails": [],
+    "git": {
+      "branch": "main",
+      "head": "c0ffee0",
+      "dirty": 0,
+      "headChanged": false
+    },
+    "compact": true
+  }
+}

@@ -1,0 +1,77 @@
+import { BUILTIN_PREFERENCE_YAML } from '@vibench/prompts';
+import type { AgentId, ProtocolError } from '@vibench/protocol';
+import { AppError, commandFailed } from '../../errors.ts';
+
+/** The user reads it when they open the file; the parser and the Coordinator skip comments. */
+const HEADER = `# Vibench 的 Coordinator 配置，对这台 Mac 上所有的 Project 生效。
+# 管什么：Coordinator 和它派出的 Worker 各用什么模型、怎么分工。
+# 怎么选：每一行从左到右，用第一个能用的模型。以后多登录一家，会自动用上。
+# 怎么改：直接对 Coordinator 说，或者自己编辑这个文件。
+# 删掉这个文件，就回到 Vibench 内置的配置。
+`;
+
+/** The one text a new ~/.agents/coordinator.yaml is written with, and what 看看内容 shows before that. */
+export const PREFERENCE_TEXT = HEADER + BUILTIN_PREFERENCE_YAML;
+
+interface Choice {
+  agent: AgentId;
+  model: string;
+  effort: string | null;
+}
+
+/** What 第 3 步 reads of GET /api/devices/:id/coordinator-preference. */
+export interface DevicePreview {
+  preference: {
+    files: { scope: string; path: string; state: 'missing' | 'ok' | 'invalid' | 'unreadable'; problems: string[] }[];
+  };
+  agents: { agent: AgentId; login: 'ready' | 'not_installed' | 'not_logged_in' | 'unknown' }[];
+  /** null: nothing the configuration names for the Coordinator can be used on the device. */
+  models: { worker: Choice; roles: { name: string; choice: Choice }[] } | null;
+}
+
+interface Ports {
+  preview: () => Promise<DevicePreview>;
+  /** Makes a file on the device and never changes one (fs.create). */
+  create: (path: string, content: string) => Promise<{ ok: true } | { ok: false; error: ProtocolError }>;
+}
+
+/** The device may have done it without our hearing: the file says. */
+const UNHEARD = new Set(['command_timeout', 'dispatcher_disconnected']);
+
+export const globalFile = ({ preference }: Pick<DevicePreview, 'preference'>) => preference.files.find(({ scope }) => scope === 'global')!;
+const unreadable = (why: string) => new AppError(422, 'preference_unreadable', why);
+
+/** Refuses a configuration the first Coordinator could not start with. */
+function usable(read: DevicePreview): DevicePreview {
+  const file = globalFile(read);
+  if (file.state === 'unreadable') throw unreadable(`读不了 ${file.path}：${file.problems.join('；')}`);
+  if (!read.models) throw new AppError(422, 'coordinator_model_unavailable', '设备上没有 Coordinator 能用的模型');
+  return read;
+}
+
+/**
+ * 「就用这些」: makes the configuration file when the device has none, and answers what is there after. One that is
+ * there is the user's, right or wrong: never changed.
+ */
+export async function confirmDefaults({ preview, create }: Ports): Promise<DevicePreview> {
+  const before = usable(await preview());
+  const { path, state } = globalFile(before);
+  if (state !== 'missing') return before;
+  const made = await create(path, PREFERENCE_TEXT);
+  const error = made.ok ? null : made.error;
+  if (error && error.code !== 'file_exists' && !UNHEARD.has(error.code)) throw commandFailed(error);
+  const after = usable(await preview());
+  if (globalFile(after).state !== 'missing') return after;
+  if (error && UNHEARD.has(error.code)) throw commandFailed(error);
+  throw unreadable(`${path} 已经存在，但读不到内容。它可能是一个链接，指向的文件不在了`);
+}
+
+/**
+ * The agent of an Issue started on its own, where Claude is known not to be logged in: the built-in default is
+ * Claude. null: leave it. A Claude that only did not answer is not replaced.
+ */
+export function issueDefault({ agents, models }: Pick<DevicePreview, 'agents' | 'models'>): Choice | null {
+  const claude = agents.find(({ agent }) => agent === 'claude')?.login;
+  if (!models || (claude !== 'not_installed' && claude !== 'not_logged_in')) return null;
+  return models.roles.find(({ name }) => name === 'develop')?.choice ?? models.worker;
+}

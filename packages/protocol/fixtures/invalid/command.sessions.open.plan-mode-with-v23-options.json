@@ -1,0 +1,20 @@
+{
+  "kind": "command",
+  "id": "cmd_213",
+  "name": "sessions.open",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "options": {
+      "owner": "issue",
+      "deviceId": "dsp_macmini",
+      "cwd": "/Users/me/Code/demo",
+      "agent": "codex",
+      "launch": {
+        "planMode": true,
+        "requests": "ask",
+        "builtinTools": "none"
+      }
+    },
+    "credential": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1.Lw2kE5r9TqZ1xVb7nM3cH8sJ0dF4gA6pY2uRtK9oW1i"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "@vibench/cli",
+  "version": "0.33.9",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "mise exec -- node ../../scripts/test-lock.ts bun test --",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "mise exec -- bun build --compile --bytecode --format=esm --target=bun-darwin-arm64 --no-compile-autoload-dotenv --no-compile-autoload-bunfig --define VIBENCH_TEST_BREAK=null src/main.ts --outfile dist/vibench",
+    "build:test-break": "mise exec -- bun build --compile --bytecode --format=esm --target=bun-darwin-arm64 --no-compile-autoload-dotenv --no-compile-autoload-bunfig --define 'VIBENCH_TEST_BREAK=\"server-start\"' src/main.ts --outfile dist/vibench",
+    "install-local": "pnpm run build && mise exec -- bun scripts/install-local.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.2",
+    "@vibench/http": "workspace:*",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@vibench/connection": "workspace:*",
+    "@vibench/home": "workspace:*",
+    "@vibench/prompts": "workspace:*",
+    "@vibench/server": "workspace:*",
+    "reflect-metadata": "^0.2.2"
+  },
+  "license": "AGPL-3.0-only"
+}

@@ -1,0 +1,85 @@
+import {
+  type ActionRow,
+  asksQuestion,
+  type DrawnPiece,
+  type ThreadBetween,
+  type ThreadEntry,
+} from './coordinator-thread.ts';
+
+// The Thread with its calls folded (kb/docs/coordinator/ui/02-work.md「展开和折叠」): calls next to each
+// other become one line where they stood, everything else stays and keeps them apart. Grouping only: which
+// lines are open is the page's (features/coordinator/CallFold.tsx).
+
+/** Calls next to each other, drawn as one line. One seq is one call, however many share a row. */
+export interface CallFold<Row> {
+  kind: 'calls';
+  /** The Worker who made them all; null for the Router. */
+  worker: string | null;
+  rows: Row[];
+  seqs: number[];
+}
+
+/** Whether a row of the Router's actions is calls. A new kind has to say. */
+const CALLS: Record<ActionRow['kind'], boolean> = {
+  open_worker: true,
+  message_worker: true,
+  archive_worker: true,
+  issue: true,
+  tools: true,
+  question: false,
+};
+
+export function isFold<Row>(row: Row | CallFold<Row>): row is CallFold<Row> {
+  return typeof row === 'object' && row !== null && 'kind' in row && row.kind === 'calls';
+}
+
+/** `callsOf`: the calls a row stands for and whose they are; null for a row that stays. */
+function fold<Row>(
+  rows: readonly Row[],
+  callsOf: (row: Row) => { worker: string | null; seqs: number[] } | null,
+): (Row | CallFold<Row>)[] {
+  const out: (Row | CallFold<Row>)[] = [];
+  for (const row of rows) {
+    const calls = callsOf(row);
+    const last = out.at(-1);
+    if (!calls) out.push(row);
+    else if (last !== undefined && isFold(last) && last.worker === calls.worker) {
+      last.rows.push(row);
+      last.seqs.push(...calls.seqs);
+    } else out.push({ kind: 'calls', worker: calls.worker, rows: [row], seqs: [...calls.seqs] });
+  }
+  return out;
+}
+
+/** What the Router did in a block. */
+export function foldActions(rows: readonly ActionRow[]): (ActionRow | CallFold<ActionRow>)[] {
+  return fold(rows, (row) =>
+    CALLS[row.kind]
+      ? { worker: null, seqs: (row.kind === 'tools' ? row.entries : [row.entry]).map((entry) => entry.seq) }
+      : null,
+  );
+}
+
+/** What a Worker did in a turn, above the line of its reply. */
+export function foldWrites(writes: readonly ThreadEntry[]): CallFold<ThreadEntry> | null {
+  return writes.length > 0
+    ? { kind: 'calls', worker: writes[0]!.from, rows: [...writes], seqs: writes.map((entry) => entry.seq) }
+    : null;
+}
+
+/** The calls that belong to no block, among the pieces of the Thread. */
+export function foldPieces(pieces: readonly DrawnPiece[]): (DrawnPiece | CallFold<DrawnPiece>)[] {
+  return fold(pieces, (piece) =>
+    piece.kind === 'between' && isCall(piece)
+      ? { worker: piece.entry.kind === 'worker.call' ? piece.entry.from : null, seqs: [piece.entry.seq] }
+      : null,
+  );
+}
+
+function isCall({ entry }: ThreadBetween): boolean {
+  return entry.kind === 'worker.call' || (entry.kind === 'router.call' && !asksQuestion(entry));
+}
+
+export function foldWords(calls: number): string {
+  return `进行了 ${calls} 次调用`;
+}

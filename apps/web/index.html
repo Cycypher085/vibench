@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <!-- Added to the home screen: its name and icon, full screen; the status bar takes theme-color. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Vibench" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <script>
+      // The theme picked in the menu and the account's signal colours, on the first frame: without
+      // them the page would flash the other theme, or the default colours, until React starts.
+      // The same reading as src/lib/theme.ts (THEME_KEY, the values, THEME_COLOR) and
+      // src/lib/signal-cache.ts (SIGNALS_KEY, SIGNALS_STYLE_ID); change them together. One script:
+      // the hosted build moves it into a file of its own (build/web-build.ts moveInlineScripts).
+      (function () {
+        var choice;
+        try {
+          choice = window.localStorage.getItem('vibench.theme.v1');
+        } catch (error) {}
+        var dark = choice === 'dark' || (choice !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        // The hosted script can arrive after React has already picked the page's colours.
+        var current = document.documentElement.dataset.theme;
+        document.documentElement.dataset.theme = current || (dark ? 'dark' : 'light');
+        if (!current) {
+          // Before CoordinatorFrame mounts, anticipate the entry chosen by routes.tsx and deckEntry.
+          var path = window.location.pathname;
+          var deck = /^\/(projects(\/[^/]+(\/deck)?)?)?\/?$/i.test(path);
+          var work = deck || /^\/(coordinators(\/[^/]+)?|storage)\/?$/i.test(path);
+          document.querySelector('meta[name="theme-color"]').content = work
+            ? (dark ? '#1b1b1b' : '#ffffff')
+            : (dark ? '#121a1e' : '#dce8e3');
+        }
+        // The CSS the page last made of the account's colours; none or unreadable: the default ones.
+        // Already on the page: the hosted entry put it there (WebKit can run this file after the entry).
+        var signals;
+        try {
+          signals = window.localStorage.getItem('vibench.signals.v1');
+        } catch (error) {}
+        if (signals && !document.getElementById('vibench-signals')) {
+          var style = document.createElement('style');
+          style.id = 'vibench-signals';
+          style.textContent = signals;
+          document.head.appendChild(style);
+        }
+      })();
+    </script>
+    <title>Vibench</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

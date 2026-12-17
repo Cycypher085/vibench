@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>素材 · 推到手机上，在手机上答</title>
+<link rel="stylesheet" href="../coordinator-kit/lp.css">
+<style>
+.split { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 56px; align-items: center; }
+.phone { width: 300px; height: 600px; margin: 0 auto; border-radius: 44px; background: var(--plate); padding: 12px; box-shadow: 0 30px 60px -24px oklch(0.23 0.022 215 / .45); }
+.screen { height: 100%; border-radius: 34px; overflow: hidden; background: linear-gradient(170deg, oklch(0.42 0.04 200), oklch(0.28 0.03 220)); position: relative; display: flex; flex-direction: column; }
+.screen.app { background: var(--paper); }
+.lock-time { color: #fff; text-align: center; font: 700 56px/1 var(--sans); margin-top: 58px; letter-spacing: -.02em; }
+.lock-date { color: oklch(0.92 0.01 200); text-align: center; font-size: 14px; margin-top: 6px; }
+.noti { margin: 0 12px 8px; padding: 10px 12px; border-radius: 16px; background: oklch(0.97 0.005 168 / .9); font-size: 13px; color: var(--ink); text-align: left; width: calc(100% - 24px); }
+.noti .h { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--meta); }
+.noti .ap { width: 18px; height: 18px; border-radius: 5px; background: var(--plate); color: var(--plate-ink); font: 800 9px/18px var(--sans); text-align: center; letter-spacing: .04em; }
+.noti:hover { background: #fff; }
+.app-head { padding: 44px 16px 10px; box-shadow: inset 0 -1px 0 var(--seam); font-size: 15px; font-weight: 600; color: var(--ink); display: flex; gap: 6px; align-items: center; }
+@media (max-width: 760px) { .split { grid-template-columns: minmax(0, 1fr); gap: 32px; } }
+</style>
+</head>
+<body>
+<header class="mat"><div class="wrap"><span class="wordmark">VIBENCH</span><span class="note">landing 素材 · 推到手机上，在手机上答</span></div></header>
+
+<section class="band paper"><div class="wrap split">
+  <div>
+    <h2 class="sec">要你定的事，推到手机上，在手机上答</h2>
+    <p class="sec-lead">只有要你拍板的事才推送，Worker 在干活时不吵你。等久了没人答，再提醒你一次。答一题只要几秒，等着的那个 Worker 马上接着做，别的线不受影响。</p>
+    <p class="note" style="margin-top:14px">手机和你的 Mac 之间经中转加密连接，中转只转发看不懂的密文。点手机上的通知试试。</p>
+  </div>
+  <div class="phone"><div class="screen" id="screen"></div></div>
+</div></section>
+
+<script src="../coordinator-kit/lp.js"></script>
+<script>
+{
+  const { ic, $, $$ } = LP;
+  const W = (n, lamp) => `<span class="wname"><span class="lamp ${lamp}"></span>${n}</span>`;
+  let ph = 'lock';
+  function rPhone() {
+    const sc = $('#screen');
+    sc.className = 'screen' + (ph === 'lock' ? '' : ' app');
+    if (ph === 'lock') {
+      sc.innerHTML = `<p class="lock-time">15:02</p><p class="lock-date">12 月 10 日 星期四</p><div style="flex:1"></div>` +
+        [['15:02', 'Q2 等了 10 分钟', '已关掉的 Issue 默认要不要搜出来？'], ['14:52', 'Issue 全文搜索 · Router 问你', 'Q2 已关掉的 Issue 默认要不要搜出来？影响 T3 的接口默认值']].map((n) => `<button class="noti"><span class="h"><span class="ap">VB</span>Vibench<span style="flex:1"></span>${n[0]}</span><b style="font-weight:600;display:block;margin-top:4px">${n[1]}</b><span style="color:var(--ink2)">${n[2]}</span></button>`).join('') + '<div style="height:28px"></div>';
+      $$('#screen .noti').forEach((b) => b.onclick = () => { ph = 'ask'; rPhone(); });
+    } else if (ph === 'ask') {
+      sc.innerHTML = `<div class="app-head">${ic('back')}Issue 全文搜索</div><div class="fade-in" style="padding:16px;display:flex;flex-direction:column;gap:12px;flex:1"><p style="display:flex;gap:8px;font-weight:600;color:var(--ink);font-size:15px"><span class="vmark">Q2</span>已关掉的 Issue 默认要不要搜出来？</p><p class="meta" style="font-size:12.5px">影响：T3 的接口默认值 · 来自 search-api · 等了 10 分钟</p><div class="qopts" style="margin:0">${[['不要', '加一个开关才搜'], ['要', '排在 open 的后面']].map((o, i) => `<button class="qopt" data-o="${i}"><span class="rad"></span><span><b style="font-weight:600">${o[0]}</b><span class="od">${o[1]}</span></span></button>`).join('')}</div></div>`;
+      $$('#screen .qopt').forEach((b) => b.onclick = () => { b.classList.add('sel'); setTimeout(() => { ph = 'done'; rPhone(); }, 250); });
+    } else {
+      sc.innerHTML = `<div class="app-head">${ic('back')}Issue 全文搜索</div><div class="fade-in" style="padding:16px;display:flex;flex-direction:column;gap:12px"><div class="bubble">回答 Q2</div><div class="act-line">${ic('msg')}<span>转给 ${W('search-api', 'l-work')}</span></div><p class="reply" style="font-size:14px">收到，search-api 接着做 T3。没有别的在等你。</p><button class="tbtn line sm" id="relock" style="align-self:flex-start;margin-top:8px">再看一遍</button></div>`;
+      $('#relock').onclick = () => { ph = 'lock'; rPhone(); };
+    }
+  }
+  rPhone();
+}
+</script>
+</body>
+</html>

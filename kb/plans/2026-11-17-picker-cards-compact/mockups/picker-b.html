@@ -1,0 +1,591 @@
+<title>Picker 卡片方案 B</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400..800&family=Overpass+Mono:wght@400..700&display=swap">
+<style>
+/* Layout: one column on Vibench's enamel panel; each section is a register sheet holding a live mock-up, with the current row underneath for comparison. */
+:root {
+  --bg: oklch(0.925 0.017 168);
+  --fg: oklch(0.23 0.022 215);
+  --card: oklch(0.99 0.004 168);
+  --edge: oklch(0.87 0.02 170);
+  --rule: oklch(0.885 0.028 205);
+  --secondary: oklch(0.965 0.009 168);
+  --muted: oklch(0.44 0.02 205);
+  --input: oklch(0.72 0.022 190);
+  --accent: oklch(0.895 0.02 170);
+  --ring: oklch(0.5 0.12 60);
+  --action: oklch(0.38 0.045 195);
+  --gauge-off: color-mix(in oklch, var(--input) 45%, transparent);
+  --sans: "Overpass", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
+  --mono: "Overpass Mono", ui-monospace, "SF Mono", Menlo, "PingFang SC", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: oklch(0.2 0.014 225);
+    --fg: oklch(0.93 0.01 168);
+    --card: oklch(0.235 0.014 222);
+    --edge: oklch(0.27 0.015 225);
+    --rule: oklch(0.31 0.02 215);
+    --secondary: oklch(0.29 0.015 222);
+    --muted: oklch(0.72 0.02 195);
+    --input: oklch(0.45 0.02 210);
+    --accent: oklch(0.3 0.016 222);
+    --ring: oklch(0.78 0.15 75);
+    --action: oklch(0.76 0.045 190);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: oklch(0.2 0.014 225);
+  --fg: oklch(0.93 0.01 168);
+  --card: oklch(0.235 0.014 222);
+  --edge: oklch(0.27 0.015 225);
+  --rule: oklch(0.31 0.02 215);
+  --secondary: oklch(0.29 0.015 222);
+  --muted: oklch(0.72 0.02 195);
+  --input: oklch(0.45 0.02 210);
+  --accent: oklch(0.3 0.016 222);
+  --ring: oklch(0.78 0.15 75);
+  --action: oklch(0.76 0.045 190);
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.55;
+}
+main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding-block: 32px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  gap: 28px;
+}
+
+/* ---------- page chrome ---------- */
+header.top { display: grid; gap: 10px; }
+.eyebrow { font-size: 12.5px; color: var(--muted); letter-spacing: 0.02em; }
+.eyebrow b { color: var(--fg); font-weight: 700; }
+h1 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 800; text-wrap: balance; }
+h1 .key {
+  display: inline-grid; place-items: center;
+  width: 1.25em; height: 1.25em; margin-right: 0.35em;
+  font-family: var(--mono); font-size: 0.8em; font-weight: 700;
+  border: 1.5px solid var(--fg); border-radius: 4px; vertical-align: 0.12em;
+}
+.lede { margin: 0; max-width: 62ch; font-size: 15px; }
+.set { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12.5px; color: var(--muted); align-items: center; }
+.set span.v { border: 1px solid var(--edge); border-radius: 4px; padding: 1px 8px; background: var(--card); }
+.set span.v.on { border-color: var(--fg); background: var(--accent); color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); font-weight: 700; }
+
+.metrics {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px; background: var(--edge); border: 1px solid var(--edge); border-radius: 6px; overflow: hidden; margin: 0;
+}
+.metrics div { background: var(--card); padding: 10px 12px; display: grid; gap: 2px; }
+.metrics dt { font-size: 12px; color: var(--muted); }
+.metrics dd { margin: 0; font-family: var(--mono); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.metrics dd small { display: block; font-family: var(--sans); font-size: 11.5px; font-weight: 400; color: var(--muted); }
+
+section { display: grid; gap: 12px; }
+section > h2 {
+  margin: 0; padding-top: 16px; border-top: 1px solid var(--edge);
+  font-size: 14px; font-weight: 700; color: var(--muted);
+}
+section > p { margin: 0; max-width: 64ch; }
+.hint { font-size: 12.5px; color: var(--muted); }
+
+/* ---------- frames ---------- */
+.frames { display: grid; gap: 16px; }
+.frame { margin: 0; display: grid; gap: 8px; min-width: 0; }
+.frame-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+  font-size: 12.5px; color: var(--muted);
+}
+.frame-bar b { color: var(--fg); font-weight: 700; }
+.frame-bar label { display: inline-flex; align-items: center; gap: 8px; }
+.frame-bar input[type="range"] { width: 160px; accent-color: var(--action); }
+.frame-bar output { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--fg); }
+.sheet {
+  max-width: 100%; box-sizing: border-box;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 8px;
+  padding: 14px 14px 16px; display: grid; gap: 10px;
+}
+.sheet.phone { width: 373px; }
+.ctx { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+.ctx b { color: var(--fg); font-size: 14px; }
+.ctx code { font-family: var(--mono); font-size: 12.5px; color: var(--fg); }
+.versus {
+  display: flex; align-items: center; gap: 10px; margin-top: 4px;
+  font-size: 12px; color: var(--muted);
+}
+.versus::after { content: ""; flex: 1; border-top: 1px dashed var(--rule); }
+.stat { font-family: var(--mono); font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stat b { color: var(--fg); }
+
+/* ---------- picker: head line ---------- */
+.pk { display: grid; gap: 8px; min-width: 0; }
+.pk-head { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.pk-label { font-size: 14px; font-weight: 600; }
+.pk-aside { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+.linkish { font-size: 14px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--input); text-underline-offset: 4px; }
+.linkish .n { font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--muted); }
+.btn2 {
+  font-size: 13px; font-weight: 600; padding: 4px 12px; border-radius: 4px;
+  border: 1px solid var(--input); background: var(--secondary);
+  box-shadow: inset 0 -2px 0 color-mix(in oklch, var(--input) 70%, transparent);
+}
+
+/* ---------- picker: row ---------- */
+.pk-row { display: flex; align-items: stretch; min-width: 0; gap: 6px; }
+.pk-row.s-now { gap: 8px; }
+.pk-cards { flex: 1; min-width: 0; gap: inherit; }
+.pk-cards.grid { display: grid; }
+.pk-cards.flow { display: flex; }
+.pk-cards.flow > .card { flex: 1 1 auto; }
+
+/* ---------- cards: shared ---------- */
+.card {
+  appearance: none; margin: 0; font: inherit; color: var(--fg);
+  background: var(--card); border: 1px solid var(--input);
+  text-align: left; cursor: pointer; min-width: 0; box-sizing: border-box;
+  display: flex; transition: background-color 0.12s;
+}
+.card:hover:not(:disabled), .card.is-hover { background: var(--secondary); }
+.card[aria-checked="true"], .card[aria-checked="true"]:hover:not(:disabled) {
+  border-color: var(--fg); background: var(--accent); box-shadow: inset 0 0 0 1px var(--fg);
+}
+.card:focus-visible, .card.is-focus { outline: 2px solid var(--ring); outline-offset: 2px; }
+.card:disabled { opacity: 0.45; cursor: default; }
+.card.missing { border-style: dashed; }
+.card.missing .nm { color: var(--muted); }
+.nm { display: flex; align-items: center; min-width: 0; }
+.nm-t { min-width: 0; overflow-wrap: anywhere; }
+.mt { display: flex; align-items: center; flex-wrap: wrap; color: var(--muted); }
+.lg { flex: none; fill: currentColor; }
+.lg-claude { width: 1em; height: 0.6875em; }
+.lg-codex { width: 0.8615em; height: 0.875em; }
+.gg { display: inline-flex; align-items: flex-end; flex: none; }
+.gg i { display: block; background: var(--gauge-off); }
+.gg i.on { background: var(--muted); }
+.card.missing .gg i.on { background: var(--input); }
+.tag { font-family: var(--sans); border: 1px solid var(--input); border-radius: 2px; white-space: nowrap; color: var(--muted); }
+
+/* the current card, as it is today */
+.card.s-now {
+  font-family: var(--sans); flex-direction: column; justify-content: center; align-items: flex-start;
+  gap: 4px; min-height: 56px; padding: 8px 10px; border-radius: 4px;
+}
+.card.s-now.narrow { padding: 8px; }
+.card.s-now[aria-checked="true"] { background: var(--card); }
+.card.s-now[aria-checked="true"]:hover:not(:disabled) { background: var(--secondary); }
+.card.s-now .nm { display: block; font-size: 15px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.card.s-now.narrow .nm { font-size: 14px; }
+.card.s-now .lg { float: left; margin-right: 0.3em; }
+.card.s-now .lg-claude { margin-top: calc((1lh - 0.6875em) / 2 - 0.167em); }
+.card.s-now .lg-codex { margin-top: calc((1lh - 0.875em) / 2 - 0.167em); }
+.card.s-now .mt { font-size: 12px; line-height: 1.25; gap: 2px 6px; }
+.card.s-now .gg { gap: 2px; height: 11px; }
+.card.s-now .gg i { width: 3px; background: var(--rule); }
+.card.s-now .gg i.on { background: var(--muted); }
+.card.s-now .tag { font-size: 11px; line-height: 15px; padding: 0 4px; }
+
+/* the new cards: shared type */
+.card.s-a, .card.s-b, .card.s-c { font-family: var(--mono); border-radius: 4px; }
+.card.s-a .nm, .card.s-b .nm, .card.s-c .nm { font-size: 12px; font-weight: 600; line-height: 16px; gap: 0.4em; }
+.card.s-a .mt, .card.s-b .mt, .card.s-c .mt { font-size: 10.5px; line-height: 13px; gap: 2px 5px; }
+.card.s-a .gg, .card.s-b .gg, .card.s-c .gg { gap: 1.5px; height: 10px; }
+.card.s-a .gg i, .card.s-b .gg i, .card.s-c .gg i { width: 3px; }
+.card.s-a .tag, .card.s-b .tag, .card.s-c .tag { font-size: 10px; line-height: 13px; padding: 0 3px; }
+.card.s-a .lg, .card.s-b .lg, .card.s-c .lg { transform: translateY(-0.08em); }
+
+.card.s-a .nm-t, .card.s-b .nm-t, .card.s-c .nm-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.card.s-a .nm, .card.s-b .nm { max-width: 100%; white-space: nowrap; }
+.card.narrow.s-a .nm, .card.narrow.s-b .nm, .card.narrow.s-c .nm { font-size: 11px; gap: 0.3em; }
+
+/* A and B: two lines */
+.card.s-a, .card.s-b {
+  flex-direction: column; justify-content: center; align-items: flex-start;
+  gap: 2px; min-height: 42px; padding: 4px 8px;
+}
+.card.s-a { padding: 4px 7px; }
+.card.s-a .nm { font-size: 11.5px; }
+.card.narrow.s-a, .card.narrow.s-b { padding: 4px 6px; }
+/* C: one line */
+.card.s-c {
+  flex-direction: row; align-items: center; justify-content: space-between;
+  gap: 8px; height: 30px; padding: 0 8px; white-space: nowrap;
+}
+.card.s-c .mt { flex-wrap: nowrap; flex: none; }
+
+/* ---------- 更多 ---------- */
+.more {
+  flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border: 1px dashed var(--input); border-radius: 4px; box-sizing: border-box; color: var(--fg); cursor: default;
+}
+.more .mw { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; white-space: nowrap; }
+.more .mw svg { width: 0.85em; height: 0.85em; }
+.more .mn { font-family: var(--mono); color: var(--muted); }
+.more.s-now { gap: 4px; min-height: 56px; padding: 6px 4px; }
+.more.s-now .mw { font-size: 14px; }
+.more.s-now .mn { font-size: 12px; }
+.more.s-now .mw, .more.s-now .mn { line-height: 1.25; }
+.more.s-a, .more.s-b { gap: 1px; padding: 4px; }
+.more.s-a .mw, .more.s-b .mw, .more.s-c .mw { font-size: 12px; line-height: 16px; }
+.more.s-a .mn, .more.s-b .mn, .more.s-c .mn { font-size: 10.5px; line-height: 13px; }
+.more.s-c { flex-direction: row; gap: 6px; height: 30px; padding: 0 8px; }
+
+.measure { position: absolute; left: -9999px; top: 0; visibility: hidden; pointer-events: none; display: flex; gap: 6px; }
+.measure > * { flex: none !important; width: max-content !important; }
+
+/* ---------- 初始会话 mock ---------- */
+.kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.kind {
+  appearance: none; margin: 0; font: inherit; color: var(--fg); text-align: left; cursor: pointer;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 56px; min-width: 0;
+  padding: 8px 10px; border-radius: 4px; border: 1px solid var(--input); background: var(--card);
+}
+.kind:hover { background: var(--secondary); }
+.kind[aria-checked="true"], .kind[aria-checked="true"]:hover { border-color: var(--fg); background: var(--accent); box-shadow: inset 0 0 0 1px var(--fg); }
+.kind:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.kind b { font-size: 15px; line-height: 1.25; }
+.kind span { font-size: 12px; line-height: 1.4; color: var(--muted); }
+.cfg { border: 1px solid var(--edge); border-radius: 4px; padding: 12px; display: grid; gap: 10px; }
+.cfg-h { border-bottom: 1px solid var(--rule); padding-bottom: 10px; display: grid; gap: 2px; }
+.cfg-h b { font-size: 15px; }
+.cfg-h span { font-size: 13px; color: var(--muted); }
+.group-h { font-size: 14px; font-weight: 700; color: var(--muted); }
+
+/* ---------- specimens ---------- */
+.specimens { display: flex; flex-wrap: wrap; gap: 16px 18px; }
+.spec { flex: 0 0 auto; max-width: 100%; display: grid; gap: 6px; align-content: start; justify-items: start; min-width: 0; margin: 0; }
+.spec .card { max-width: 100%; }
+.spec .card.s-a { width: var(--spec-w, 124px); }
+.spec figcaption { font-size: 12px; color: var(--muted); }
+
+/* ---------- table, lists ---------- */
+.tbl { overflow-x: auto; border: 1px solid var(--edge); border-radius: 6px; background: var(--card); }
+table { border-collapse: collapse; width: 100%; min-width: 520px; font-size: 13px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--rule); }
+tr:last-child td { border-bottom: 0; }
+thead th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--secondary); }
+td:first-child { color: var(--muted); white-space: nowrap; }
+td.new { font-weight: 600; }
+td code, li code, p code { font-family: var(--mono); font-size: 0.9em; background: var(--secondary); border: 1px solid var(--rule); border-radius: 3px; padding: 0 3px; overflow-wrap: anywhere; }
+ol.changes { margin: 0; padding-left: 1.4em; display: grid; gap: 8px; max-width: 70ch; }
+ol.changes li::marker { font-family: var(--mono); color: var(--muted); }
+.tradeoff { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.tradeoff > div { background: var(--card); border: 1px solid var(--edge); border-radius: 6px; padding: 12px 14px; min-width: 0; }
+.tradeoff h3 { margin: 0 0 6px; font-size: 13px; }
+.tradeoff ul { margin: 0; padding-left: 1.1em; display: grid; gap: 5px; }
+.note { font-size: 13px; color: var(--muted); max-width: 66ch; margin: 0; }
+
+@media (prefers-reduced-motion: reduce) { .card, .kind { transition: none; } }
+</style>
+
+<main>
+  <header class="top">
+    <div class="eyebrow">Issue <b>#87</b> 调整 model picker 里的卡片 · 设计稿</div>
+    <h1><span class="key">B</span>按名称分宽</h1>
+    <p class="lede">卡片还是两行，但每张只占自己名称需要的宽度，一行剩下的空间平分给露出的几张。短名称不再陪长名称占地方，同样的行宽通常能比等宽网格多放一张。</p>
+    <div class="set" aria-label="三个方案">
+      <span>三个方案：</span>
+      <span class="v">A 等宽双行</span>
+      <span class="v on">B 按名称分宽</span>
+      <span class="v">C 单行</span>
+    </div>
+  </header>
+
+  <dl class="metrics"><div><dt>卡高</dt><dd>42px<small>现在 56–76px</small></dd></div><div><dt>名称</dt><dd>12px Mono<small>现在 15px 粗体</small></dd></div><div><dt>宽度</dt><dd>各按名称<small>剩下的空间平分</small></dd></div><div><dt>选中</dt><dd>accent 底<small>和初始会话一样</small></dd></div></dl>
+
+  <section>
+    <h2>在合并对话框里</h2>
+    <p class="hint">按截图里那 6 个 preset 摆。每个框上半是这个方案，虚线下面是现在的样子，宽度相同。点卡片可以换选中；「更多」「细选」「全部」在这里不响应。</p>
+    <div class="frames">
+      <figure class="frame">
+        <div class="frame-bar">
+          <b>桌面对话框</b>
+          <label for="w">行宽 <input type="range" id="w" min="300" max="698" step="2" value="640"> <output id="w-out" for="w">640px</output></label><span>截图里的对话框约 640px</span>
+        </div>
+        <div class="sheet" id="sheet-wide" style="width: 670px">
+          <div class="ctx"><b>目标分支</b><span><code>vibench/82</code> 并入 <code>master</code></span></div>
+          <div class="pk" data-style="b">
+            <div class="pk-head"><span class="pk-label">Agent 配置</span><span class="pk-aside"><span class="linkish">全部 <span class="n">6</span></span><span class="btn2">细选</span></span></div>
+            <div class="pk-row"></div>
+            <div class="stat" data-stat></div>
+          </div>
+          <div class="versus">现在</div>
+          <div class="pk" data-style="now">
+            <div class="pk-row"></div>
+            <div class="stat" data-stat></div>
+          </div>
+        </div>
+      </figure>
+      <figure class="frame">
+        <div class="frame-bar"><b>手机</b><span>行宽 343px（375pt 宽的屏幕，两侧各留 16px）</span></div>
+        <div class="sheet phone">
+          <div class="pk" data-style="b">
+            <div class="pk-head"><span class="pk-label">Agent 配置</span><span class="pk-aside"><span class="linkish">全部 <span class="n">6</span></span><span class="btn2">细选</span></span></div>
+            <div class="pk-row"></div>
+            <div class="stat" data-stat></div>
+          </div>
+          <div class="versus">现在</div>
+          <div class="pk" data-style="now">
+            <div class="pk-row"></div>
+            <div class="stat" data-stat></div>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>选中和「初始会话」一致</h2>
+    <p>新建 Issue 时这两组卡片上下挨着。选中的卡片用同一组样式：底色 <code>accent</code>，1px 墨色描边再加 1px 内描边。方案 B 的卡宽度不一，选中的那张靠底色就能一眼找到，不用数格子。</p>
+    <div class="sheet" style="width: 670px">
+      <div class="group-h">初始会话</div>
+      <div class="kinds" role="radiogroup" aria-label="初始会话">
+        <button type="button" role="radio" class="kind" aria-checked="true"><b>规划</b><span>先出 plan 再执行</span></button>
+        <button type="button" role="radio" class="kind" aria-checked="false"><b>设计</b><span>出几版设计稿</span></button>
+        <button type="button" role="radio" class="kind" aria-checked="false"><b>默认</b><span>原样交给 Agent</span></button>
+      </div>
+      <div class="cfg">
+        <div class="cfg-h"><b>规划会话的配置</b><span>启动时按这里开第一条会话：用哪个模型、怎么开、首条消息发什么</span></div>
+        <div class="pk" data-style="b">
+          <div class="pk-head"><span class="pk-label">模型配置</span><span class="pk-aside"><span class="linkish">全部 <span class="n">6</span></span><span class="btn2">细选</span></span></div>
+          <div class="pk-row"></div>
+        </div>
+      </div>
+    </div>
+    <p class="note">另外：「更多」展开时现在用的是 <code>pressed</code>，比 <code>accent</code> 深一级。三个方案都没动它；要不要也换成 accent 底，可以一起定。</p>
+  </section>
+
+  <section>
+    <h2>各种卡片</h2>
+    <div class="specimens" id="specimens"></div>
+  </section>
+
+  <section>
+    <h2>尺寸</h2>
+    <div class="tbl">
+      <table>
+        <thead><tr><th scope="col">项</th><th scope="col">现在</th><th scope="col">方案 B</th></tr></thead>
+        <tbody><tr><td>字体</td><td>Overpass（无衬线）</td><td class="new">Overpass Mono</td></tr><tr><td>名称</td><td>15px / 700，窄行 14px</td><td class="new">12px / 600，窄行 11px</td></tr><tr><td>effort</td><td>12px，gauge 11px 高</td><td class="new">10.5px，gauge 10px 高</td></tr><tr><td>卡高</td><td>至少 56px；名称折行时 76px</td><td class="new">42px，名称不折行</td></tr><tr><td>宽度</td><td>一行等分；每张至少 104px，窄行 80px</td><td class="new">每张按自己的名称宽；从左往右放到放不下为止，剩下的空间平分</td></tr><tr><td>内边距</td><td>8px 10px</td><td class="new">4px 8px，窄行 4px 6px</td></tr><tr><td>卡间距</td><td>8px</td><td class="new">6px</td></tr><tr><td>更多</td><td>72px 宽，窄行 56px</td><td class="new">52px 宽，窄行 44px</td></tr><tr><td>选中</td><td>墨色描边 + 内描边，底色不变</td><td class="new">accent 底 + 墨色描边 + 内描边</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>要改的地方</h2>
+    <ol class="changes"><li><code>features/agents/AgentPicker.tsx</code> 的 <code>Card</code>：加 <code>font-mono</code>；选中从 <code>border-foreground inset-ring inset-ring-foreground</code> 换成 <code>InitialSession.tsx</code> 里 <code>KindCards</code> 用的那组：<code>border-foreground bg-accent shadow-[inset_0_0_0_1px_var(--foreground)]</code>。</li><li><code>EffortGauge.tsx</code>：柱高 <code>[3,5,7,9,11]</code> 改成 <code>[2,4,6,8,10]</code>；没亮的柱子从 <code>bg-rule</code> 改成 <code>bg-input/45</code>。<code>rule</code> 色和 <code>accent</code> 底只差一点，选中后没亮的柱子会看不见。</li><li><code>Card</code> 的尺寸：<code>min-h-[42px] px-2 py-1</code>，名称 <code>text-xs font-semibold whitespace-nowrap</code>，effort 行 10.5px；窄行名称 11px、左右内边距 6px，手机上也能放下三张短名称。</li><li><code>lib/agent-picker.ts</code>：<code>rowCards</code> 的输入从列数 <code>cols</code> 改成行宽和每张卡的宽度。等宽字体每个字符一样宽（12px 时约 <span data-ch="12">7.4px</span>），卡宽 = 名称字符数 × 字宽 + logo、内边距和边框，不用量 DOM。从左往右累加到放不下为止，选中的那张仍占最后一位（<code>pin</code> 不变）。还是纯函数，单测改成按宽度断言。</li><li><code>AgentPicker.tsx</code>：卡片行从 <code>grid</code> 改成 <code>flex</code>，卡片 <code>flex: 1 1 auto</code>，基础宽度按内容，多出来的平分。</li></ol>
+  </section>
+
+  <section>
+    <h2>取舍</h2>
+    <div class="tradeoff">
+      <div><h3>好处</h3><ul><li>同样的行宽，三个方案里露出的张数最多；手机上和现在一样能放三张。</li><li>名称不折行，短名称也不留大片空白。</li><li>以后加了长名称的模型，只有那一张变宽，不拖累整行。</li></ul></div>
+      <div><h3>代价</h3><ul><li>卡片宽度不一，没有网格那么整齐。</li><li>露出几张取决于名称长短，换了 preset 张数会变。</li><li><code>rowCards</code> 要从「几列」改成「多宽」，对应的单测要重写一部分。</li></ul></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const STYLE = 'b';
+  const PRESETS = [
+    { id: 'p1', agent: 'claude', name: 'Opus 5.5', effort: 'xhigh' },
+    { id: 'p2', agent: 'claude', name: 'Fable 5.2', effort: 'high' },
+    { id: 'p3', agent: 'claude', name: 'Sonnet 5.5', effort: 'xhigh' },
+    { id: 'p4', agent: 'codex', name: 'GPT-6-Astra', effort: 'xhigh' },
+    { id: 'p5', agent: 'codex', name: 'GPT-6-Astra', effort: 'medium' },
+    { id: 'p6', agent: 'claude', name: 'Haiku 5.5', effort: 'low' },
+  ];
+  const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
+  const AGENT_NAMES = { claude: 'Claude Code', codex: 'Codex' };
+  const LOGOS = {
+    claude: { vb: '0 0 256 176', d: 'm147.487 0l70.081 175.78H256L185.919 0zM66.183 106.221l23.98-61.774l23.98 61.774zM70.07 0L0 175.78h39.18l14.33-36.914h73.308l14.328 36.914h39.179L110.255 0z' },
+    codex: { vb: '0 0 256 260', d: 'M239.184 106.203a64.72 64.72 0 0 0-5.576-53.103C219.452 28.459 191 15.784 163.213 21.74A65.586 65.586 0 0 0 52.096 45.22a64.72 64.72 0 0 0-43.23 31.36c-14.31 24.602-11.061 55.634 8.033 76.74a64.67 64.67 0 0 0 5.525 53.102c14.174 24.65 42.644 37.324 70.446 31.36a64.72 64.72 0 0 0 48.754 21.744c28.481.025 53.714-18.361 62.414-45.481a64.77 64.77 0 0 0 43.229-31.36c14.137-24.558 10.875-55.423-8.083-76.483m-97.56 136.338a48.4 48.4 0 0 1-31.105-11.255l1.535-.87l51.67-29.825a8.6 8.6 0 0 0 4.247-7.367v-72.85l21.845 12.636c.218.111.37.32.409.563v60.367c-.056 26.818-21.783 48.545-48.601 48.601M37.158 197.93a48.350 48.350 0 0 1-5.781-32.589l1.534.921l51.722 29.826a8.34 8.34 0 0 0 8.441 0l63.181-36.425v25.221a.87.87 0 0 1-.358.665l-52.335 30.184c-23.257 13.398-52.97 5.431-66.404-17.803M23.549 85.38a48.5 48.5 0 0 1 25.58-21.333v61.39a8.29 8.29 0 0 0 4.195 7.316l62.874 36.272l-21.845 12.636a.82.82 0 0 1-.767 0L41.353 151.53c-23.211-13.454-31.171-43.144-17.804-66.405zm179.466 41.695l-63.08-36.63L161.73 77.86a.82.82 0 0 1 .768 0l52.233 30.184a48.6 48.6 0 0 1-7.316 87.635v-61.391a8.54 8.54 0 0 0-4.4-7.213m21.742-32.69l-1.535-.922l-51.619-30.081a8.39 8.39 0 0 0-8.492 0L99.98 99.808V74.587a.72.72 0 0 1 .307-.665l52.233-30.133a48.652 48.652 0 0 1 72.236 50.391zM88.061 139.097l-21.845-12.585a.87.87 0 0 1-.41-.614V65.685a48.652 48.652 0 0 1 79.757-37.346l-1.535.87l-51.67 29.825a8.6 8.6 0 0 0-4.246 7.367zm11.868-25.58L128.067 97.3l28.188 16.218v32.434l-28.086 16.218l-28.188-16.218z' },
+  };
+  const CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  const NARROW_ROW = 480;
+
+  let chosen = 'p1';
+
+  const logo = (agent) => {
+    const m = LOGOS[agent];
+    return `<svg class="lg lg-${agent}" viewBox="${m.vb}" aria-hidden="true" focusable="false"><path d="${m.d}"/></svg>`;
+  };
+  const gauge = (effort, style) => {
+    const level = LEVELS.indexOf(effort) + 1;
+    if (!level) return '';
+    const heights = style === 'now' ? [3, 5, 7, 9, 11] : [2, 4, 6, 8, 10];
+    return `<span class="gg" aria-hidden="true">${heights.map((h, i) => `<i class="${i < level ? 'on' : ''}" style="height:${h}px"></i>`).join('')}</span>`;
+  };
+
+  /** One card of the row. `p` is a preset, or { follow: label }. */
+  function card(p, style, o = {}) {
+    const narrow = Boolean(o.narrow);
+    const tags = (o.tags || []).map((t) => `<span class="tag">${t}</span>`).join('');
+    const full = p.follow ? p.follow : `${AGENT_NAMES[p.agent]} · ${p.name} · ${p.effort}`;
+    const name = p.follow ? '<span class="nm-t">跟随</span>' : `${logo(p.agent)}<span class="nm-t">${p.name}</span>`;
+    const word = !(style === 'c' && narrow);
+    const meta = p.follow
+      ? `<span>${p.follow.replace(/^跟随/, '')}</span>`
+      : `${gauge(p.effort, style)}${word ? `<span>${p.effort}</span>` : ''}`;
+    const cls = ['card', `s-${style}`, narrow && 'narrow', o.missing && 'missing', o.extra].filter(Boolean).join(' ');
+    const label = [full, ...(o.tags || [])].join('，');
+    return `<button type="button" role="radio" class="${cls}" aria-checked="${Boolean(o.checked)}" aria-label="${label}" title="${full}"${o.id ? ` data-id="${o.id}"` : ''}${o.disabled ? ' disabled' : ''}${o.style ? ` style="${o.style}"` : ''}><span class="nm">${name}</span><span class="mt">${meta}${tags}</span></button>`;
+  }
+
+  function moreHTML(style, hidden, width) {
+    const w = width ? ` style="width:${width}px"` : '';
+    return `<span class="more s-${style}" aria-hidden="true" title="更多"${w}><span class="mw">更多${CHEVRON}</span>${hidden ? `<span class="mn">+${hidden}</span>` : ''}</span>`;
+  }
+
+  /** Natural width of an element rendered into the row's measuring box. */
+  function measureAll(root, htmls) {
+    let box = root.querySelector('.measure');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'measure';
+      box.setAttribute('aria-hidden', 'true');
+      root.appendChild(box);
+    }
+    box.innerHTML = htmls.join('');
+    const widths = [...box.children].map((el) => Math.ceil(el.getBoundingClientRect().width));
+    box.innerHTML = '';
+    return widths;
+  }
+
+  /** The chosen preset always shows: when it is past the visible ones, it takes the last place. */
+  function withChosen(count) {
+    const shown = PRESETS.slice(0, count);
+    const at = PRESETS.findIndex((p) => p.id === chosen);
+    if (at >= count) shown[count - 1] = PRESETS[at];
+    return shown;
+  }
+
+  function layout(root) {
+    const style = root.dataset.style;
+    const row = root.querySelector('.pk-row');
+    const width = row.clientWidth;
+    const narrow = width < NARROW_ROW;
+    const gap = style === 'now' ? 8 : 6;
+    row.classList.toggle('s-now', style === 'now');
+    let shown;
+    let cardsHTML;
+    if (style === 'now' || style === 'a') {
+      const more = style === 'now' ? (narrow ? 56 : 72) : (narrow ? 44 : 52);
+      let least;
+      if (style === 'now') least = narrow ? 80 : 104;
+      else {
+        // Column width: the longest name, up to 16 characters; monospace makes this a character count.
+        const cap = { id: 'cap', agent: 'codex', name: 'M'.repeat(16), effort: 'xhigh' };
+        const ws = measureAll(root, [...PRESETS, cap].map((p) => card(p, style, { narrow })));
+        least = Math.min(Math.max(...ws.slice(0, -1)), ws[ws.length - 1]);
+        root.dataset.least = least;
+      }
+      const cols = Math.max(1, Math.floor((width - more) / (least + gap)));
+      shown = withChosen(Math.min(cols, PRESETS.length));
+      cardsHTML = `<div class="pk-cards grid" role="radiogroup" aria-label="Agent 配置" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr))">${shown.map((p) => card(p, style, { narrow, checked: p.id === chosen, id: p.id })).join('')}</div>${moreHTML(style, PRESETS.length - shown.length, more)}`;
+    } else {
+      const ws = measureAll(root, PRESETS.map((p) => card(p, style, { narrow })));
+      const moreW = style === 'b' ? (narrow ? 44 : 52) : measureAll(root, [moreHTML(style, 9)])[0];
+      const room = width - moreW - gap;
+      const total = (list) => list.reduce((sum, p, i) => sum + ws[PRESETS.indexOf(p)] + (i ? gap : 0), 0);
+      let count = 0;
+      while (count < PRESETS.length && total(PRESETS.slice(0, count + 1)) <= room) count += 1;
+      shown = withChosen(Math.max(1, count));
+      while (shown.length > 1 && total(shown) > room) shown.splice(shown.length - 2, 1);
+      cardsHTML = `<div class="pk-cards flow" role="radiogroup" aria-label="Agent 配置">${shown.map((p) => card(p, style, { narrow, checked: p.id === chosen, id: p.id })).join('')}</div>${moreHTML(style, PRESETS.length - shown.length, style === 'b' ? moreW : 0)}`;
+    }
+    row.innerHTML = cardsHTML;
+    const stat = root.querySelector('[data-stat]');
+    if (stat) {
+      const tallest = Math.max(...[...row.querySelectorAll('.card')].map((el) => Math.round(el.getBoundingClientRect().height)));
+      stat.innerHTML = `露出 <b>${shown.length}</b> 张 · 更多 <b>+${PRESETS.length - shown.length}</b> · 卡高 <b>${tallest}px</b>`;
+    }
+  }
+
+  const roots = [...document.querySelectorAll('.pk[data-style]')];
+  const layoutAll = () => roots.forEach(layout);
+
+  function specimens() {
+    const host = document.getElementById('specimens');
+    const s = STYLE;
+    const base = PRESETS[0];
+    const items = [
+      ['普通', card(PRESETS[1], s)],
+      ['悬停', card(PRESETS[1], s, { extra: 'is-hover' })],
+      ['选中', card(base, s, { checked: true })],
+      ['键盘焦点', card(base, s, { checked: true, extra: 'is-focus' })],
+      ['跟随（后续会话）', card({ follow: '跟随提示词页' }, s, { checked: false })],
+      ['不在 preset 里', card({ agent: 'claude', name: 'Sonnet 5.5', effort: 'max' }, s, { tags: ['自定义'], checked: true })],
+      ['设备没有这个模型', card({ agent: 'codex', name: 'GPT-6-Astra', effort: 'high' }, s, { tags: ['设备没有'], missing: true })],
+      ['整行关掉', card(PRESETS[2], s, { disabled: true })],
+    ];
+    host.innerHTML = items.map(([cap, html]) => `<figure class="spec">${html}<figcaption>${cap}</figcaption></figure>`).join('');
+    if (s === 'a') {
+      const root = document.querySelector('.pk[data-style="a"]');
+      if (root && root.dataset.least) host.style.setProperty('--spec-w', `${root.dataset.least}px`);
+    }
+  }
+
+  function fillChars() {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;visibility:hidden;font-family:var(--mono);font-weight:600;white-space:pre';
+    probe.textContent = '0'.repeat(20);
+    document.body.appendChild(probe);
+    document.querySelectorAll('[data-ch]').forEach((el) => {
+      probe.style.fontSize = `${el.dataset.ch}px`;
+      el.textContent = `${(probe.getBoundingClientRect().width / 20).toFixed(1)}px`;
+    });
+    probe.remove();
+  }
+
+  // Choosing a card: every row follows, as one picker would.
+  document.addEventListener('click', (event) => {
+    const picked = event.target.closest('.pk-row .card[data-id]');
+    if (picked) {
+      chosen = picked.dataset.id;
+      layoutAll();
+      return;
+    }
+    const kind = event.target.closest('.kind');
+    if (kind) kind.parentElement.querySelectorAll('.kind').forEach((el) => el.setAttribute('aria-checked', String(el === kind)));
+  });
+
+  const slider = document.getElementById('w');
+  const wide = document.getElementById('sheet-wide');
+  slider.addEventListener('input', () => {
+    wide.style.width = `${Number(slider.value) + 30}px`;
+    document.getElementById('w-out').textContent = `${slider.value}px`;
+  });
+
+  const seen = new WeakMap();
+  const observer = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const w = Math.round(entry.contentRect.width);
+      if (seen.get(entry.target) === w) continue;
+      seen.set(entry.target, w);
+      layout(entry.target.closest('.pk'));
+    }
+  });
+
+  function start() {
+    layoutAll();
+    specimens();
+    fillChars();
+    roots.forEach((root) => observer.observe(root.querySelector('.pk-row')));
+  }
+  start();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { layoutAll(); specimens(); fillChars(); });
+})();
+</script>

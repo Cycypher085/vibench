@@ -1,0 +1,16 @@
+{
+  "kind": "result",
+  "id": "cmd_inspect",
+  "name": "agent.inspect",
+  "ok": true,
+  "payload": {
+    "agent": "codex",
+    "installed": false,
+    "authenticated": false,
+    "models": [],
+    "error": {
+      "code": "agent_not_found",
+      "message": "codex is not installed"
+    }
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "source": {
+    "record": null,
+    "note": "手写的，不是来自真实会话：两份真实数据里都没有多选题。字段照 Claude Code 2.1.283 的 AskUserQuestion 输入写，第 1 题可多选，第 2 题单选。2026-09-29"
+  },
+  "toolUseId": "toolu_handwritten_multi_select",
+  "input": {
+    "questions": [
+      {
+        "question": "登录接口要支持哪些登录方式？",
+        "header": "登录方式",
+        "multiSelect": true,
+        "options": [
+          {
+            "label": "用户名和密码",
+            "description": "最基本的一种。密码用 argon2 保存，连续输错 5 次锁定 10 分钟。"
+          },
+          {
+            "label": "GitHub",
+            "description": "OAuth 登录。需要你先在 GitHub 上建一个 OAuth App，把 client id 和 secret 给我。"
+          },
+          {
+            "label": "邮件验证码",
+            "description": "往邮箱发 6 位验证码，10 分钟内有效。项目里还没有发邮件的服务，要一起加。"
+          },
+          {
+            "label": "Passkey",
+            "description": "WebAuthn。体验最好，工作量也最大，前端要跟着改。"
+          }
+        ]
+      },
+      {
+        "question": "登录状态保存在哪里？",
+        "header": "登录状态",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "Cookie（推荐）",
+            "description": "服务端会话，HttpOnly cookie，前端拿不到。"
+          },
+          {
+            "label": "localStorage",
+            "description": "前端保存 token，每次请求自己带上。"
+          }
+        ]
+      }
+    ]
+  }
+}

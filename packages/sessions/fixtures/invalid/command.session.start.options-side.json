@@ -1,0 +1,14 @@
+{
+  "kind": "command",
+  "id": "cmd_34",
+  "name": "session.start",
+  "payload": {
+    "sessionId": "ses_01K6A8R0HD2N4P6Q8S0T2V4W6X",
+    "agent": "claude",
+    "permissions": "read",
+    "cwd": "/Users/me/Code/demo",
+    "prompt": "这个问题关联 plan 的哪一段？",
+    "planMode": false,
+    "builtinTools": "none"
+  }
+}

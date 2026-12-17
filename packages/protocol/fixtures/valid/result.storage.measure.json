@@ -1,0 +1,36 @@
+{
+  "kind": "result",
+  "id": "cmd_storage",
+  "name": "storage.measure",
+  "payload": {
+    "root": "/home/a",
+    "diskTotalBytes": 1000000,
+    "diskFreeBytes": 300000,
+    "entries": [
+      {
+        "path": "/home/a/logs",
+        "bytes": 4096
+      },
+      {
+        "path": "/tmp/wt/p/1",
+        "source": "worktrees",
+        "bytes": 0,
+        "error": "timeout"
+      }
+    ],
+    "store": {
+      "bytes": 81920,
+      "freeBytes": 4096,
+      "sessions": [
+        {
+          "id": "as_1",
+          "agent": "agy",
+          "eventBytes": 4321,
+          "itemBytes": 512,
+          "agentBytes": 4096
+        }
+      ]
+    }
+  },
+  "ok": true
+}

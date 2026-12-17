@@ -1,0 +1,29 @@
+### no_coordinator
+There is no Coordinator crd_9. Stop using this Coordinator address.
+
+### coordinator_ended
+This Coordinator has ended. Stop making calls here.
+
+### session_replaced
+Session as_3 is no longer the Router's: it was replaced. Stop making calls from this session.
+
+### no_tool
+Tool fly is unavailable to this caller. Use a tool offered to this session.
+
+### bad_arguments
+Correct the following arguments before calling again: chose: Invalid input: expected string, received number.
+
+### status_first
+This is the first Status: give goal, summary, next and title. Missing: next, title.
+
+### status_nothing
+Give at least one of goal, summary and next.
+
+### status_title
+Omit title and supply the Status parts that changed.
+
+### not_found
+Unavailable to this call: E:99, D7. Use IDs from records visible to you.
+
+### failed
+The tool failed: cannot read properties of undefined. Report the failure before relying on this action.

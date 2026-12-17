@@ -1,0 +1,21 @@
+{
+  "kind": "command",
+  "id": "cmd_205",
+  "name": "sessions.configure",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "commandId": "3e1c6182-9f4d-4a07-95c3-1b2f8e4a0c69",
+    "policy": {
+      "autoInput": null,
+      "afterHalt": "ignore",
+      "tasks": {
+        "timeoutMs": 1200000,
+        "message": {
+          "text": "后台任务还在跑，先收尾。",
+          "origin": "system"
+        }
+      }
+    },
+    "quota": "manual"
+  }
+}

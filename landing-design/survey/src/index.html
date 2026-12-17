@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vibench</title>
+<link rel="stylesheet" href="./survey.css">
+<script defer src="./survey.js"></script>
+<body class="lp" data-sky="day">
+<main>
+<a class="brand" href="/">Vibench</a>
+<noscript>NOSCRIPT</noscript>
+<h1 tabindex="-1"></h1>
+<p id="intro"></p>
+<form novalidate method="post" action="/survey/submit" hidden>
+<input name="website" hidden tabindex="-1" autocomplete="off">
+<div id="questions"></div>
+<p id="consent"></p>
+<p id="privacy"></p>
+<p role="alert"></p>
+<button type="submit"></button>
+</form>
+<section hidden><a id="retry" href="/survey"></a><a id="back" href="/#install"></a></section>
+</main>
+</body>
+</html>

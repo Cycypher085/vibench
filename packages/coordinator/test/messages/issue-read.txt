@@ -1,0 +1,50 @@
+List Issues in this project with their states, any execution awaiting user attention and the last update.
+Filter by Issue state (open, done or dropped). Omit to list all states.
+Only open, done and dropped are valid Issue states. Call list_issues without a filter to read the current states.
+No matching Issues in this project.
+#12 One [open] execution awaiting user: question updated today
+#34 Two [done] updated today
+#56 Three [dropped] updated yesterday
+Use read_issue for details and comments.
+Read an Issue in this project, including its history, comments and materials directory. Read the Issue and its comments first to see where work left off. If the Issue or comments are too large, the Router should pass the device path to a Worker to read the full text.
+#12 One [open]
+Workspace: main
+Depends on: #34 Two [done], #56 Three [dropped]
+Description:
+Read {{this}}.
+Extra acceptance requirements:
+Keep $&.
+Issue history (oldest first):
+- 10:00 Coordinator started
+- 11:00 Coordinator “Demo” ended
+- 11:15 open → done by User
+- 11:25 done → open
+- 11:30 Coordinator “Demo” reopened
+Comments (oldest first): 2
+First
+Last
+Materials (copy a path into read_issue_file):
+- plan/v1	pending
+#12 One [open]
+Workspace: main
+Depends on: #34 Two [done], #56 Three [dropped]
+Description:
+Read {{this}}.
+Extra acceptance requirements:
+Keep $&.
+Issue history (oldest first):
+- 10:00 Coordinator started
+- 11:00 Coordinator “Demo” ended
+- 11:15 open → done by User
+- 11:25 done → open
+- 11:30 Coordinator “Demo” reopened
+Comments: 10 total. Too large to include in full. Router: pass this path to a Worker for all comments: /device/snapshot.md
+Latest comments that fit (oldest first):
+Last
+Materials (copy a path into read_issue_file):
+- plan/v1	pending
+Read one material from an Issue in this Vibench project. A device path means the content was too large or requires a file viewer and is not included. The Router should pass that path to a Worker to open.
+Copy the exact material path from read_issue, e.g. plan/v1.
+Content omitted (large text or file). Router: pass this device path to a Worker: /device/snapshot.md
+Could not deliver this material to the device. offline
+Issue #12 has no such material. Use read_issue for its current paths.

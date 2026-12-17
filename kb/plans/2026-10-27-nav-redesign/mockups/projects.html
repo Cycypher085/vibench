@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>项目列表 B</title>
+<link rel="stylesheet" href="vibench.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&amp;family=Overpass+Mono:wght@400;700&amp;display=swap">
+<style>
+body{margin:0}
+.ptab{display:grid;grid-template-columns:minmax(0,1fr) repeat(5,56px) 20px;gap:0 6px;align-items:center;padding:10px 12px}
+.ptab .n{font-family:"Overpass Mono",ui-monospace,monospace;font-size:15px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.ptab .n.zero{color:var(--faded);opacity:.55;font-weight:400}
+.ptab .h{font-size:11px;font-weight:700;color:var(--faded);text-align:right;line-height:1.2}
+</style>
+</head>
+<body>
+<div class="vb" data-theme="dark" style="width:100%;padding-bottom:48px">
+  <header class="topbar">
+    <div class="column row g6">
+      <a class="btn ghost icon" href="home.html" aria-label="回到首页"><span class="i i-home s18"></span></a>
+      <div class="vsep"></div>
+      <nav class="crumbs" aria-label="位置"><span class="here">项目</span></nav>
+      <div class="grow"></div>
+      <a class="btn ghost sm" href="nav-header-menu.html"><span class="i i-workbench"></span>Workbench</a>
+      <a class="btn ghost sm" href="prompts.html"><span class="i i-prompts"></span>提示词</a>
+      <button class="btn ghost sm" aria-label="更多" style="padding:0 6px;gap:4px"><span class="usq">R</span><span class="i i-down s14"></span></button>
+    </div>
+  </header>
+
+  <main class="column" style="padding-top:20px;display:flex;flex-direction:column;gap:12px">
+    <div class="row g12">
+      <h2 class="sec-h" style="margin:0">4 个项目</h2>
+      <div class="seg sm" style="width:200px"><button class="on">全部</button><button>有在跑的</button></div>
+      <div class="grow"></div>
+      <button class="btn sm"><span class="i i-plus"></span>添加项目</button>
+    </div>
+
+    <div class="card">
+      <div class="ptab" style="border-bottom:1px solid var(--rule);padding-top:8px;padding-bottom:8px">
+        <span class="t12 b faded">项目 · 按最近动静排</span>
+        <span class="h">Backlog</span><span class="h">To Do</span><span class="h">In<br>Progress</span><span class="h">In<br>Review</span><span class="h">Done</span><span></span>
+      </div>
+      <div class="list">
+        <a class="ptab" href="#" style="text-decoration:none">
+          <div class="col-flex" style="min-width:0">
+            <div class="row g8"><span class="b">vibench</span><span class="lamp xs white"></span><span class="lamp xs amber breathe"></span></div>
+            <span class="t12 faded trunc"><span class="mono">master</span> · Atlas · <span class="mono">12 分钟前</span></span>
+          </div>
+          <span class="n">15</span><span class="n">1</span><span class="n">2</span><span class="n">1</span><span class="n">3</span><span class="i i-right faded"></span>
+        </a>
+        <a class="ptab" href="#" style="text-decoration:none">
+          <div class="col-flex" style="min-width:0">
+            <span class="b trunc">agent-session-manager</span>
+            <span class="t12 faded trunc"><span class="mono">master</span> · Atlas · 昨天</span>
+          </div>
+          <span class="n zero">0</span><span class="n zero">0</span><span class="n zero">0</span><span class="n zero">0</span><span class="n">1</span><span class="i i-right faded"></span>
+        </a>
+        <a class="ptab" href="#" style="text-decoration:none">
+          <div class="col-flex" style="min-width:0">
+            <span class="b trunc">vibench-mdev-sandbox</span>
+            <span class="t12 faded trunc"><span class="mono">main</span> · Atlas · <span class="mono">10月22日</span></span>
+          </div>
+          <span class="n zero">0</span><span class="n zero">0</span><span class="n zero">0</span><span class="n zero">0</span><span class="n">3</span><span class="i i-right faded"></span>
+        </a>
+        <a class="ptab" href="#" style="text-decoration:none">
+          <div class="col-flex" style="min-width:0">
+            <span class="b trunc">plan-review-demo</span>
+            <span class="t12 faded trunc"><span class="mono">master</span> · Atlas · <span class="mono">10月21日</span></span>
+          </div>
+          <span class="n zero">0</span><span class="n zero">0</span><span class="n zero">0</span><span class="n zero">0</span><span class="n">2</span><span class="i i-right faded"></span>
+        </a>
+      </div>
+      <div class="ptab" style="border-top:1px solid var(--rule);background:var(--secondary)">
+        <span class="t13 b faded">合计 31 个 Issue</span>
+        <span class="n">15</span><span class="n">1</span><span class="n">2</span><span class="n">1</span><span class="n">9</span><span></span>
+      </div>
+    </div>
+    <p class="note">点数字直接打开这个项目的看板，并只看那一列。</p>
+  </main>
+</div>
+<script>
+// ?theme=light|dark overrides; otherwise follow the system.
+(function () {
+  var q = new URLSearchParams(location.search).get('theme');
+  var t = q || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  document.querySelectorAll('.vb').forEach(function (e) { e.setAttribute('data-theme', t); });
+})();
+</script>
+</body>
+</html>

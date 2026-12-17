@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_att_1",
+  "name": "attachment.stat",
+  "ok": true,
+  "payload": {
+    "path": "/Users/me/.vibench/attachments/iss_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A/ii_01K6A8Q2ZB7M3X9T4V5W6Y7Z8B/design-login.png",
+    "present": false
+  }
+}

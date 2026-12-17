@@ -1,0 +1,11 @@
+{
+  "kind": "result",
+  "id": "cmd_12",
+  "name": "worktree.remove",
+  "ok": false,
+  "error": {
+    "code": "worktree_dirty",
+    "message": "worktree has uncommitted changes: /Users/me/.vibench/worktrees/demo/vibench-iss_01K8A1B2C3D4E5F6G7H8J9K0M1",
+    "detail": " M src/login.ts\n?? notes.txt"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_104",
+  "name": "sessions.send",
+  "ok": false,
+  "error": {
+    "code": "session_dead",
+    "message": "the session cannot be used any more"
+  }
+}

@@ -1,0 +1,286 @@
+import { entryId } from './entry-id.ts';
+import {
+  DIRECT_TALK_TEXT,
+  boardGroups,
+  composeBoardList,
+  composeReminderList,
+  composeRouterRecord,
+  deviceSections,
+  stalledText,
+  backgroundFields,
+  waitingText,
+  taskApprovalWarning,
+  taskNotesText,
+} from '@vibench/prompts';
+import { questions, questionRow } from './components/questions.ts';
+import { REMINDER_ID, reminderRow } from './components/reminders.ts';
+import { artifactId, resolveArtifact, displayArtifact, recentArtifacts } from './components/artifacts.ts';
+import { crdEntries, crdWorkerSessions } from './schema.ts';
+import { and, eq, gt, sql } from 'drizzle-orm';
+import { visibleToRouter } from './entries.ts';
+import { statusView } from './components/status.ts';
+import { assignedWorkerTasks, staleTaskApprovals, taskNotes } from './components/tasks.ts';
+import { composeStatus } from './composer/tools.ts';
+import { cut, firstSentence } from './composer/truncate.ts';
+import { readFlags, boardTasks, readReminders, readWorkers, readWorker } from './reads.ts';
+import type { Ctx } from './context.ts';
+import type { Tx } from './host.ts';
+import type { WorkerState } from './workers/state.ts';
+import type { CoordinatorRow } from './schema.ts';
+type Group = (typeof boardGroups)[number] | 'reminders';
+export function listBoard(
+  ctx: Pick<Ctx, 'host' | 'limits'>,
+  tx: Tx,
+  id: string,
+  what: Group,
+  archived = false,
+  forStatus = false,
+) {
+  switch (what) {
+    case 'reminders':
+      return composeReminderList(readReminders(tx, id));
+    case 'tasks': {
+      const approvals = forStatus ? staleTaskApprovals(tx, id) : undefined;
+      const tasks = boardTasks(tx, id);
+      const finished = (t: (typeof tasks)[number]) => t.status === 'done' || t.status === 'dropped';
+      const done = forStatus
+        ? tasks.filter(finished).sort((a, b) => b.statusSince.localeCompare(a.statusSince) || b.n - a.n)
+        : [];
+      const latest = done.slice(0, 20);
+      const shown = forStatus ? [...tasks.filter((t) => !finished(t)), ...latest] : tasks;
+      return composeBoardList({
+        kind: what,
+        finished: { shown: latest.length, total: done.length },
+        rows: shown.map((t) => ({
+          ...t,
+          title: firstSentence(t.title),
+          note: taskNotes(tx, id, t.n, 1)[0]?.text,
+          staleApproval: approvals?.get(t.n),
+        })),
+      });
+    }
+    case 'questions':
+      return composeBoardList({ kind: what, rows: questions(tx, id).filter((q) => !forStatus || q.status === 'open') });
+    case 'artifacts': {
+      // Newest first: twenty in a list, five in the Status (artifacts.md「读 Artifact」).
+      const { rows, total } = recentArtifacts(tx, id, forStatus ? 5 : 20);
+      return composeBoardList({
+        kind: what,
+        rows: rows.map((a) => ({
+          id: artifactId(a.n, a.version),
+          version: a.version ?? 1,
+          title: firstSentence(a.title),
+          worker: a.worker,
+          createdAt: a.createdAt,
+        })),
+        total,
+      });
+    }
+    case 'flags':
+      return composeBoardList({
+        kind: what,
+        rows: readFlags(tx, id)
+          .filter((f) => !forStatus || f.status === 'open')
+          .map((f) => ({ ...f, title: firstSentence(f.title) })),
+      });
+    case 'workers':
+      return composeBoardList({
+        kind: what,
+        rows: readWorkers(ctx, tx, id, archived).map((w) => ({
+          ...w,
+          takenOver: !!w.takeover,
+          tasks: assignedWorkerTasks(tx, id, w.name).map((t) => t.n),
+        })),
+      });
+  }
+}
+/** The Status as read_status reads it. entries: false leaves the recent entries out (a brief has its own). */
+export function boardStatus(
+  ctx: Pick<Ctx, 'host' | 'limits'>,
+  tx: Tx,
+  c: CoordinatorRow,
+  worker: boolean,
+  before?: number,
+  options: { entries?: boolean } = {},
+) {
+  const sections = [];
+  const links: string[] = [];
+  for (const what of boardGroups) {
+    const view = listBoard(ctx, tx, c.id, what, false, true);
+    sections.push({ name: what, text: view.text });
+    links.push(...view.links);
+  }
+  if (!worker) {
+    const reminders = composeReminderList(readReminders(tx, c.id));
+    if (reminders.links.length) {
+      sections.push(reminders);
+      links.push(...reminders.links);
+    }
+    const catalog = options.entries === false ? null : (ctx.host.agentCatalog?.(c.deviceId) ?? {});
+    sections.push(...deviceSections(c.defaults, catalog, !!c.preference));
+  }
+  const status = composeStatus(
+    tx,
+    statusView(tx, c, { before, entries: options.entries }),
+    worker,
+    sections,
+    worker ? null : c.preference,
+  );
+  return { text: status.text, ids: [...status.ids, ...links] };
+}
+function stateForReader(state: WorkerState | null, limit: number) {
+  if (state?.state !== 'error' || !state.reason.error) return state;
+  const { error } = state.reason;
+  return {
+    ...state,
+    reason: {
+      ...state.reason,
+      error: {
+        ...error,
+        message: error.message && cut(error.message, limit),
+        detail: error.detail && cut(error.detail, limit),
+      },
+    },
+  };
+}
+
+export function boardRecord(
+  ctx: Pick<Ctx, 'host' | 'limits'>,
+  tx: Tx,
+  id: string,
+  key: string,
+  limit: number,
+  allNotes = false,
+) {
+  let data: Record<string, unknown> | undefined;
+  const artifact = resolveArtifact(tx, id, key);
+  if (artifact) {
+    const { row: a, versions } = artifact;
+    const session = tx
+      .select({ n: crdWorkerSessions.n })
+      .from(crdWorkerSessions)
+      .where(eq(crdWorkerSessions.sessionId, a.sessionId))
+      .get();
+    const turnEnd = tx
+      .select({ seq: crdEntries.seq })
+      .from(crdEntries)
+      .where(
+        and(
+          eq(crdEntries.coordinatorId, id),
+          eq(crdEntries.kind, 'worker.turn_end'),
+          eq(crdEntries.sessionId, a.sessionId),
+          eq(crdEntries.turn, a.turn ?? -1),
+          // A turn only the user's words in the session caused: none to point to (entries.ts).
+          visibleToRouter(),
+        ),
+      )
+      .get();
+    const data = {
+      title: cut(a.title, limit),
+      worker: a.worker,
+      session: session?.n ?? null,
+      turn: a.turn,
+      turnEnd: turnEnd ? entryId(turnEnd.seq) : null,
+      path: a.path,
+      mime: a.mime,
+      size: a.size,
+      submittedAt: a.createdAt,
+      versions: versions.length,
+      latest: artifactId(a.n, versions.at(-1)!.version),
+    };
+
+    return { text: composeRouterRecord({ id: key, fields: recordFields(data), body: [] }), ids: [key] };
+  }
+  let note: string | undefined;
+  let body: { name: string; text: string }[] = [];
+  if (/^T[1-9]\d*$/.test(key)) {
+    const [t] = boardTasks(tx, id, Number(key.slice(1)));
+    if (t) {
+      const approval = staleTaskApprovals(tx, id, { task: t.n }).get(t.n);
+      if (approval !== undefined) note = taskApprovalWarning(t.n, approval);
+      const history = taskNotes(tx, id, t.n, allNotes ? -1 : 10);
+      body = taskNotesText(history, (history.at(-1)?.n ?? 1) - 1);
+      data = {
+        ...t,
+        title: cut(t.title, limit),
+        content: cut(t.content, limit),
+        droppedReason: t.droppedReason && cut(t.droppedReason, limit),
+        parent: t.parent && 'T' + t.parent,
+        dependsOn: t.dependsOn.map((n) => 'T' + n),
+        createdEntry: entryId(t.createdEntry),
+        approvalEntry: t.approvalEntry && entryId(t.approvalEntry),
+      };
+    }
+  } else if (/^Q[1-9]\d*$/.test(key)) {
+    const q = questionRow(tx, id, Number(key.slice(1)));
+    data = q;
+    // The group note lives on the answer entry, including when every question was skipped.
+    if (q && (q.status === 'answered' || q.status === 'skipped')) {
+      const answer = tx
+        .select({ content: crdEntries.content })
+        .from(crdEntries)
+        .where(
+          and(
+            eq(crdEntries.coordinatorId, id),
+            gt(crdEntries.seq, q.askedEntry),
+            eq(crdEntries.kind, 'user.answer'),
+            visibleToRouter(),
+            sql`${key} IN (SELECT value FROM json_each(${crdEntries.links}))`,
+          ),
+        )
+        .get();
+      if (typeof answer?.content.note === 'string') data = { ...q, groupNote: answer.content.note };
+    }
+  } else if (REMINDER_ID.test(key)) {
+    const reminder = reminderRow(tx, id, Number(key.slice(1)));
+    if (reminder) {
+      const { status, dueAt, createdAt, settledAt, text } = reminder;
+      data = { status, dueAt, createdAt, settledAt };
+      body = [{ name: 'text', text: cut(text, limit) }];
+    }
+  } else if (/^F[1-9]\d*$/.test(key)) {
+    const f = readFlags(tx, id).find((f) => f.n === Number(key.slice(1)));
+    if (f)
+      data = {
+        ...f,
+        links: f.links.map((ref) => displayArtifact(ref)),
+        title: cut(f.title, limit),
+        impact: cut(f.impact, limit),
+        state: f.state && cut(f.state, limit),
+        createdEntry: entryId(f.createdEntry),
+      };
+  } else {
+    const w = readWorker(ctx, tx, id, key);
+    if (w)
+      data = {
+        name: w.name,
+        role: w.role,
+        cwd: w.cwd,
+        agent: w.agent,
+        model: w.model,
+        effort: w.effort,
+        canWriteTasks: w.canWriteTasks,
+        createdAt: w.createdAt,
+        archivedAt: w.archivedAt,
+        status: w.status,
+        state: stateForReader(w.state, limit),
+        ...(w.longTurnSince ? { longTurnSince: w.longTurnSince } : {}),
+        ...(w.waitingSince
+          ? { activity: waitingText(w.waitingSince) }
+          : w.stalled
+            ? { stalled: stalledText(w.stalled) }
+            : {}),
+        ...backgroundFields(w.background),
+        // Only one the user talks with directly says so (coordinator-interactions.md「在会话里直接谈」).
+        ...(w.takeover ? { takeover: DIRECT_TALK_TEXT } : {}),
+      };
+  }
+  if (!data) return undefined;
+  return { text: composeRouterRecord({ id: key, fields: recordFields(data), body, note }), ids: [key] };
+}
+
+function recordFields(data: object) {
+  return Object.entries(data)
+    .filter(([name]) => name !== 'coordinatorId' && name !== 'n')
+    .map(([name, v]) => ({ name, value: typeof v === 'string' ? v : JSON.stringify(v) }));
+}

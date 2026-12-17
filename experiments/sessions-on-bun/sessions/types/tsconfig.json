@@ -1,0 +1,8 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node", "bun"],
+    "typeRoots": ["../../../../apps/dispatcher/node_modules/@types", "../../../../packages/sessions/node_modules/@types"]
+  },
+  "files": ["q1-types.ts"]
+}

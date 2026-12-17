@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Vibench's home-screen icon (kb/plans/2026-10-28-public-access/web-push.md; apps/web/DESIGN.md "The Signal
+  Box"): a black engraved plate on Panel Enamel, VIBENCH's V engraved in Plate Ink, and one lit
+  Route-Set White lamp with its track-grey rim, the "your move" that a notification says. The plate
+  stays inside the maskable safe zone (a circle of 40% radius), so one drawing serves every size.
+  Colours are DESIGN.md's tokens in sRGB: enamel #dce8e3 (theme-color), plate #111d20, ink #f3f6f4,
+  lamp #fcfefd, rim #798a8c; the plate's lower lip is the plate with 35% black, #0b1315,
+  as the VIBENCH plate on the login page has. favicon.svg is the plate alone.
+
+  The PNGs in public/icons/, from apps/web:
+    magick -background none -density 384 icons/icon.svg -resize 512x512 -depth 8 public/icons/icon-512.png
+    magick -background none -density 384 icons/icon.svg -resize 192x192 -depth 8 public/icons/icon-192.png
+    cp public/icons/icon-512.png public/icons/icon-maskable-512.png
+    magick -background '#dce8e3' -density 384 icons/icon.svg -resize 180x180 -alpha remove -alpha off -depth 8 public/icons/apple-touch-icon.png
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#dce8e3"/>
+  <rect x="112" y="112" width="288" height="288" rx="10" fill="#0b1315"/>
+  <rect x="112" y="112" width="288" height="278" rx="10" fill="#111d20"/>
+  <polygon points="181,192 227,192 256,271 285,192 331,192 276,342 236,342" fill="#f3f6f4"/>
+  <circle cx="364" cy="148" r="16" fill="#fcfefd" stroke="#798a8c" stroke-width="5"/>
+</svg>

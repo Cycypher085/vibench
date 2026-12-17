@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>素材 · 安装，三步</title>
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/page.css">
+<script src="../shared/theme.js"></script>
+<script src="../shared/kit.js"></script>
+<style>
+/* ---------- Install ---------- */
+.steps3 { display: grid; gap: 16px; }
+@media (min-width: 900px) { .steps3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.step3 { background: var(--card); border: 1px solid var(--panel-edge); border-radius: 4px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.step3 h3 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; }
+.step3 p { margin: 0; font-size: 14px; }
+.cmd { display: flex; align-items: stretch; background: var(--muted); border: 1px solid var(--panel-edge); border-radius: 3px; min-width: 0; }
+.cmd code { flex: 1; min-width: 0; padding: 10px 12px; font-size: 13px; overflow-x: auto; white-space: nowrap; display: block; }
+.cmd .btn { height: auto; border-radius: 0 2px 2px 0; border-width: 0 0 0 1px; border-color: var(--panel-edge); box-shadow: none; background: var(--secondary); padding: 0 10px; font-size: 12px; }
+.cmd .btn:active { transform: none; background: var(--pressed); }
+.ph { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; font-size: 11px; font-weight: 700; border: 1px dashed var(--muted-foreground); border-radius: 2px; color: var(--muted-foreground); }
+.facts.wide { grid-template-columns: 110px 1fr; }
+</style>
+</head>
+<body>
+<header class="sitebar"><div class="wrap"><span class="draft">Vibench landing 素材 · 安装，三步</span><button class="btn secondary iconbtn" id="themeBtn" type="button" aria-label="切换明暗主题" title="切换明暗主题"></button></div></header>
+<main>
+<section id="install">
+  <div class="wrap">
+    <div class="sec-head"><h2>安装，三步</h2></div>
+    <p class="sec-lead">要求：Apple Silicon 的 Mac，装好并登录了 Claude Code 或 Codex。不需要 sudo，装在你自己的用户目录下。</p>
+    <div class="steps3">
+      <div class="step3">
+        <h3><span class="vmark">1</span>装到 Mac</h3>
+        <div class="cmd"><code>curl -fsSL https://vibench.dev/install.sh | sh</code><button class="btn" type="button" data-copy="curl -fsSL https://vibench.dev/install.sh | sh"><i data-ic="copy" data-s="14"></i><span>复制</span></button></div>
+        <p class="t-note"><span class="ph">占位</span> 安装地址还没定。只认 Apple Silicon，先核对包的 SHA-256 再解开。</p>
+      </div>
+      <div class="step3">
+        <h3><span class="vmark">2</span>初始化</h3>
+        <div class="cmd"><code>vibench setup</code><button class="btn" type="button" data-copy="vibench setup"><i data-ic="copy" data-s="14"></i><span>复制</span></button></div>
+        <p class="t-note">新开一个终端运行。设好登录密码，接入中转，检查 Claude Code、Codex 登没登录，最后打印给手机扫的配对二维码。</p>
+      </div>
+      <div class="step3">
+        <h3><span class="vmark">3</span>手机扫码</h3>
+        <div class="cmd"><code>app.vibench.dev</code><button class="btn" type="button" data-copy="https://app.vibench.dev"><i data-ic="copy" data-s="14"></i><span>复制</span></button></div>
+        <p class="t-note">扫码打开 app.vibench.dev，就连上了这台 Mac。iPhone 上先添加到主屏幕再配对，才收得到推送。托管的中转目前要邀请码，也可以自建。</p>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<script>
+(function () {
+'use strict';
+var $ = VB.$, $$ = VB.$$, ic = VB.ic, inflateIcons = VB.inflateIcons;
+/* ================= copy buttons ================= */
+$$('[data-copy]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var v = b.dataset.copy, span = $('span', b);
+    function ok() { span.textContent = '已复制'; setTimeout(function () { span.textContent = '复制'; }, 1400); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(ok, ok); else ok();
+  });
+});
+inflateIcons(document);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+/* The quota button in the work page's head and its panel (kb/docs/coordinator/ui/02-work.md「额度」). How the
+   head itself gives way is in coordinator.css. */
+
+/* One button, a reading an agent. */
+.crd .qt { flex: none; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 8px; color: var(--text-2); }
+.crd .qt:hover, .crd .qt[aria-expanded='true'] { background: var(--fill); }
+.crd .q { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.crd .q > svg { display: block; flex: none; }
+.crd .q .n, .crd .q .nm { font-size: 13px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.crd .q .trk { stroke: currentColor; opacity: 0.2; }
+.crd .q .arc { stroke: currentColor; }
+.crd .q .mk { fill: var(--text-1); }
+.crd .q.low { color: var(--amber); }
+.crd .q.out { color: var(--red); }
+.crd .q.out .trk { opacity: 0.3; }
+.crd .q.none .trk { stroke-dasharray: 4 3.1; opacity: 0.6; }
+/* A number that may not hold now: the ring and mark pale, the number stays readable. */
+.crd .q.stale .arc { opacity: 0.4; }
+.crd .q.stale .mk { opacity: 0.45; }
+.crd.mobile .qt { justify-content: center; min-width: 38px; height: 38px; padding: 0 6px; gap: 8px; margin-left: 4px; }
+/* The phone: the marks and rings alone. What warns colours the mark too, as no number says it. */
+.crd.mobile .q .n { display: none; }
+.crd.mobile .q:is(.low, .out) .mk { fill: currentColor; }
+
+@container thread-head (max-width: 440px) {
+  .crd .q .w { display: none; }
+}
+/* Three agents and no room: the rings alone, but for a number that warns. */
+@container thread-head (max-width: 420px) {
+  .crd .qt[data-many] { gap: 5px; }
+  .crd .qt[data-many] .q:not(.low, .out) .n { display: none; }
+}
+/* The middle column of a 1024 window (302px). */
+@container thread-head (max-width: 340px) {
+  .crd:not(.mobile) .qt { gap: 7px; padding: 0 4px; }
+  .crd:not(.mobile) .q { gap: 3px; }
+  .crd:not(.mobile) .q .n { font-size: 12.5px; }
+  .crd:not(.mobile) .q > svg:not(.mk) { width: 24px; height: 24px; }
+}
+
+/* The panel: over the page by the button, on the phone a layer under the head. */
+.crd .qp-pop { display: block; width: 380px; max-width: calc(100vw - 16px); max-height: var(--radix-popover-content-available-height); overflow-y: auto; padding: 0; }
+.crd .qp-layer { position: absolute; z-index: 46; top: 52px; left: 12px; right: 12px; max-height: calc(100% - 64px); overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--pop); box-shadow: var(--shadow); }
+.crd .qp { color: var(--text-1); font-size: 13px; line-height: 20px; text-align: left; white-space: normal; }
+.crd .qp-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 16px 0; }
+.crd .qp-h strong { font-size: 14px; font-weight: 600; }
+.crd .qp-h span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: 12.5px; }
+.crd .qp-off { margin: 8px 16px 0; padding: 6px 10px; border-radius: 8px; background: var(--fill); font-size: 12.5px; }
+.crd .qa { padding: 10px 16px 14px; }
+.crd .qa + .qa { border-top: 1px solid var(--line); }
+.crd .qa-h { display: flex; align-items: center; gap: 7px; min-height: 22px; }
+.crd .qa-h > svg { flex: none; fill: currentColor; }
+.crd .qa-h b { font-weight: 600; font-size: 14px; }
+.crd .qa-h .plan { color: var(--text-2); }
+.crd .qa-h .st { font-size: 12.5px; font-weight: 600; }
+.crd .qa-h .st.low { color: var(--amber); }
+.crd .qa-h .st.out { color: var(--red); }
+.crd .qa-h .at { margin-left: auto; white-space: nowrap; font-size: 12px; color: var(--text-2); }
+.crd .qa-who { font-size: 12.5px; color: var(--text-2); }
+.crd .qa-old { font-size: 12.5px; }
+.crd .qa-none { margin-top: 6px; font-size: 12.5px; }
+
+/* A row a window: its name, what is left as a bar and a number, its reset. */
+.crd .qw { display: grid; grid-template-columns: minmax(70px, max-content) minmax(40px, 1fr) 36px 124px; gap: 5px 10px; align-items: center; margin-top: 8px; }
+.crd .qw-r { display: contents; }
+.crd .qw-r > :first-child { white-space: nowrap; }
+.crd.mobile .qw { grid-template-columns: minmax(82px, max-content) minmax(40px, 1fr) 36px 124px; gap: 5px 8px; }
+.crd .qw .wide { grid-column: 2 / -1; color: var(--text-2); font-size: 12.5px; }
+.crd .qw .bar { height: 6px; border-radius: 3px; background: var(--fill-hover); overflow: hidden; }
+.crd .qw .bar i { display: block; height: 100%; border-radius: 3px; background: var(--text-2); }
+.crd .qw .pc { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.crd .qw .at { text-align: right; white-space: nowrap; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.crd .qw .on .pc { color: var(--text-1); font-weight: 600; }
+.crd .qw .low .bar i { background: var(--amber); }
+.crd .qw .low .pc { color: var(--amber); font-weight: 600; }
+.crd .qw .out .pc { color: var(--red); font-weight: 600; }
+.crd .qw .out .bar { background: color-mix(in srgb, var(--red) 22%, var(--pop)); }
+.crd .qw .out .at { color: var(--text-1); }
+.crd .qw .stale .bar { opacity: 0.45; }
+.crd .qw .stale.on:not(.low, .out) .pc { color: var(--text-2); }
+.crd .qw-r .pc ~ .wide { margin-top: -5px; }
+.crd.mobile .qp { font-size: 14px; }

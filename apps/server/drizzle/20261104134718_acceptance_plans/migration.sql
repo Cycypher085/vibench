@@ -1,0 +1,2 @@
+ALTER TABLE `acceptance_submissions` ADD `planVersionId` text REFERENCES issue_item_versions(id);--> statement-breakpoint
+ALTER TABLE `sessions` ADD `acceptancePlanVersionId` text REFERENCES issue_item_versions(id);

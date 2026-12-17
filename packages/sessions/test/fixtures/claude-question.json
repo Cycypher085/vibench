@@ -1,0 +1,898 @@
+{
+ "agent": "claude",
+ "source": "Claude Code 2.1.337, claude-sonnet-5 through the dev proxy, recorded 2026-12-09 by tmp/2026-12-07-runtime-layering/rl-p6-a0/record.ts: question",
+ "note": "AskUserQuestion (interactive session): claude asks one single-choice question, the package answers it natively (allow with updatedInput.answers), claude replies Red-OK.",
+ "steps": [
+  {
+   "event": {
+    "name": "session.started",
+    "ts": "2026-12-09T15:07:11.888Z",
+    "payload": {
+     "agentSessionId": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+     "cwd": "/tmp/vibench-fixture/repo",
+     "transcriptPath": "/Users/user/.claude/projects/-tmp-vibench-fixture-repo/1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb.jsonl"
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:11.888Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "hook_started",
+      "hook_id": "477bc1d5-1dda-458a-b6ab-889eabe5dd47",
+      "hook_name": "SessionStart:startup",
+      "hook_event": "SessionStart",
+      "uuid": "f58f3c9a-205d-4eda-b81d-290e4c2f21e6",
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "written_at": "2026-12-09T15:07:11.847Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:11.888Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "hook_started",
+      "hook_id": "218a43f7-5b8a-46b1-aa8d-1cce9b56a67a",
+      "hook_name": "SessionStart:startup",
+      "hook_event": "SessionStart",
+      "uuid": "86e55c76-d93b-48c9-b87b-ae7963bb9955",
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "written_at": "2026-12-09T15:07:11.847Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:11.888Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "hook_response",
+      "hook_id": "218a43f7-5b8a-46b1-aa8d-1cce9b56a67a",
+      "hook_name": "SessionStart:startup",
+      "hook_event": "SessionStart",
+      "output": "",
+      "stdout": "",
+      "stderr": "",
+      "exit_code": 0,
+      "outcome": "success",
+      "uuid": "ca0e9f05-c00a-43c6-9048-1317338861d8",
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "written_at": "2026-12-09T15:07:11.858Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:11.888Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "hook_response",
+      "hook_id": "477bc1d5-1dda-458a-b6ab-889eabe5dd47",
+      "hook_name": "SessionStart:startup",
+      "hook_event": "SessionStart",
+      "output": "",
+      "stdout": "",
+      "stderr": "",
+      "exit_code": 0,
+      "outcome": "success",
+      "uuid": "0430841e-bbbd-4262-aae5-599e7ecd9193",
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "written_at": "2026-12-09T15:07:11.866Z"
+     }
+    }
+   }
+  },
+  {
+   "send": "a",
+   "text": "Use the AskUserQuestion tool to ask me one single-choice question with exactly two options, \"Red\" and \"Blue\": which colour do I prefer? When I have answered, reply with exactly the colour I chose followed by -OK.",
+   "inputId": "b69056bb-c225-4311-8df1-5bbb2d735654"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:11.892Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "b69056bb-c225-4311-8df1-5bbb2d735654",
+      "state": "queued",
+      "uuid": "bf51fd40-b9be-448c-87a8-3c690d85cd2b",
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "written_at": "2026-12-09T15:07:11.892Z"
+     }
+    }
+   }
+  },
+  {
+   "receipt": "a"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:11.894Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "b69056bb-c225-4311-8df1-5bbb2d735654",
+      "state": "started",
+      "uuid": "3f7ac92d-7439-4854-9324-9e18d22638c4",
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "written_at": "2026-12-09T15:07:11.894Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:11.952Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/tmp/vibench-fixture/repo",
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "tools": [
+       "Task",
+       "AskUserQuestion",
+       "Bash",
+       "CronCreate",
+       "CronDelete",
+       "CronList",
+       "DesignSync",
+       "Edit",
+       "EnterPlanMode",
+       "EnterWorktree",
+       "ExitPlanMode",
+       "ExitWorktree",
+       "ListAgents",
+       "LSP",
+       "McpTaskCheck",
+       "Monitor",
+       "NotebookEdit",
+       "PushNotification",
+       "Read",
+       "RemoteTrigger",
+       "ScheduleWakeup",
+       "SendMessage",
+       "SendToProject",
+       "SendToProjectContext",
+       "Skill",
+       "TaskStop",
+       "ToolSearch",
+       "WebSearch",
+       "Workflow",
+       "Write"
+      ],
+      "mcp_servers": [],
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "terminal_slash_commands": [],
+      "apiKeySource": "none",
+      "claude_code_version": "2.1.337",
+      "output_style": "default",
+      "agents": [],
+      "skills": [],
+      "plugins": [],
+      "capabilities": [
+       "interrupt_receipt_v1",
+       "interrupt_cancel_queued_v1",
+       "interrupt_send_now_v1",
+       "interrupt_requeue_taken_v1",
+       "msg_lifecycle_v1",
+       "request_marker_lists_v1",
+       "ask_user_question_unanswered_v1",
+       "lifecycle_wakeup_source_v1",
+       "sdk_mcp_tools_list_changed",
+       "sdk_mcp_manifests",
+       "mcp_read_resource_v1",
+       "mcp_tool_ui_meta_v1",
+       "ui_surface_v1",
+       "mcp_call_result_not_for_model_v1",
+       "mcp_call_soft_error_result_v1",
+       "mcp_call_check_permissions_v1",
+       "voice_call_talk_line_v1",
+       "withdrawn_files_note_v2",
+       "withdrawn_tools_v1",
+       "file_attachments_keep_existing_v1",
+       "ui_pane_widget_v1",
+       "reload_plugins_refuse_if_busy_v1",
+       "get_usage_detached_v1",
+       "lifecycle_idle_v1",
+       "comment_images_v1"
+      ],
+      "analytics_disabled": false,
+      "product_feedback_disabled": false,
+      "served_by_anthropic": true,
+      "uuid": "e18918f9-426b-4799-b9e1-d38be9c9b2ac",
+      "sandbox_enabled": false,
+      "memory_paths": {
+       "auto": "/Users/user/.claude/projects/-tmp-vibench-fixture-repo/memory/"
+      },
+      "original_cwd": "/tmp/vibench-fixture/repo",
+      "additional_directories": [],
+      "messaging_socket_path": "/tmp/vibench-fixture/messaging.sock",
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "per_turn_effort_active": false,
+      "ultrathink_available": false,
+      "ultrathink_typed_raises": false,
+      "view_mode": "default",
+      "user_message_uuids": [
+       "b69056bb-c225-4311-8df1-5bbb2d735654"
+      ],
+      "written_at": "2026-12-09T15:07:11.951Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:13.310Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "commands_changed",
+      "commands": [],
+      "uuid": "57f78256-96f7-41bb-82cc-b2c7836a0bba",
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "written_at": "2026-12-09T15:07:13.310Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:15.547Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "estimated_tokens": 50,
+      "estimated_tokens_delta": 50,
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "uuid": "311e9723-dceb-4611-aad3-6ac647f5e1ed",
+      "user_message_uuid": "b69056bb-c225-4311-8df1-5bbb2d735654"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:16.717Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "estimated_tokens": 150,
+      "estimated_tokens_delta": 100,
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "uuid": "7bba0cb1-8cdb-4f7a-b42e-b09ba4b15c45",
+      "user_message_uuid": "b69056bb-c225-4311-8df1-5bbb2d735654"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:17.760Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "estimated_tokens": 250,
+      "estimated_tokens_delta": 100,
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "uuid": "e60052a3-a751-4298-93ee-f15ffb13e9ee",
+      "user_message_uuid": "b69056bb-c225-4311-8df1-5bbb2d735654"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:18.851Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "estimated_tokens": 350,
+      "estimated_tokens_delta": 100,
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "uuid": "9c21200b-257d-4f3c-ab81-55a24883048f",
+      "user_message_uuid": "b69056bb-c225-4311-8df1-5bbb2d735654"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:19.262Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "estimated_tokens": 414,
+      "estimated_tokens_delta": 64,
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "uuid": "42a29809-feb1-46e9-b7a8-73f2e96ea2ea",
+      "user_message_uuid": "b69056bb-c225-4311-8df1-5bbb2d735654"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:19.262Z",
+    "payload": {
+     "message": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Use the AskUserQuestion tool to ask me one single-choice question with exactly two options, \"Red\" and \"Blue\": which colour do I prefer? When I have answered, reply with exactly the colour I chose followed by -OK."
+      },
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "parent_tool_use_id": null,
+      "uuid": "b69056bb-c225-4311-8df1-5bbb2d735654",
+      "timestamp": "2026-12-09T15:07:11.944Z",
+      "isReplay": true
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:19.266Z",
+    "payload": {
+     "message": {
+      "type": "assistant",
+      "message": {
+       "model": "claude-sonnet-5",
+       "id": "msg_011ChrMssNMwAZMo8LiX2q7v",
+       "type": "message",
+       "role": "assistant",
+       "content": [
+        {
+         "type": "thinking",
+         "thinking": "",
+         "signature": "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"
+        }
+       ],
+       "container": null,
+       "stop_reason": null,
+       "stop_sequence": null,
+       "stop_details": null,
+       "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 36538,
+        "cache_read_input_tokens": 0,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 36538
+        },
+        "output_tokens": 2,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+       },
+       "input_transformations": [],
+       "diagnostics": null,
+       "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "uuid": "ac6e8645-9dcd-46c7-9dfa-cabf5f614a23",
+      "timestamp": "2026-12-09T15:07:19.262Z",
+      "request_id": "req_011ChrMsrE9t5acU3DpbZocK",
+      "thinking_duration_ms": 4159,
+      "thinking_display": "updates",
+      "user_message_uuid": "b69056bb-c225-4311-8df1-5bbb2d735654",
+      "user_message_uuids": [
+       "b69056bb-c225-4311-8df1-5bbb2d735654"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:20.275Z",
+    "payload": {
+     "message": {
+      "type": "assistant",
+      "message": {
+       "model": "claude-sonnet-5",
+       "id": "msg_011ChrMssNMwAZMo8LiX2q7v",
+       "type": "message",
+       "role": "assistant",
+       "content": [
+        {
+         "type": "tool_use",
+         "id": "toolu_01PuR6P8ZUTTR4pqtkDgXbGJ",
+         "name": "AskUserQuestion",
+         "input": {
+          "questions": [
+           {
+            "question": "你更喜欢哪个颜色？",
+            "header": "颜色偏好",
+            "multiSelect": false,
+            "options": [
+             {
+              "label": "Red",
+              "description": "红色"
+             },
+             {
+              "label": "Blue",
+              "description": "蓝色"
+             }
+            ]
+           }
+          ]
+         },
+         "caller": {
+          "type": "direct"
+         }
+        }
+       ],
+       "container": null,
+       "stop_reason": null,
+       "stop_sequence": null,
+       "stop_details": null,
+       "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 36538,
+        "cache_read_input_tokens": 0,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 36538
+        },
+        "output_tokens": 2,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+       },
+       "input_transformations": [],
+       "diagnostics": null,
+       "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "uuid": "5b8d204b-b216-49e2-8cfc-626f0279e7a3",
+      "timestamp": "2026-12-09T15:07:20.270Z",
+      "request_id": "req_011ChrMsrE9t5acU3DpbZocK",
+      "wire_tool_inputs": {
+       "toolu_01PuR6P8ZUTTR4pqtkDgXbGJ": {
+        "questions": [
+         {
+          "question": "你更喜欢哪个颜色？",
+          "header": "颜色偏好",
+          "multiSelect": false,
+          "options": [
+           {
+            "label": "Red",
+            "description": "红色"
+           },
+           {
+            "label": "Blue",
+            "description": "蓝色"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.request",
+    "ts": "2026-12-09T15:07:20.292Z",
+    "payload": {
+     "requestId": "req_f20c2f7d-2557-4d8a-b3b3-f9e95c39e26d",
+     "name": "AskUserQuestion",
+     "toolUseId": "toolu_01PuR6P8ZUTTR4pqtkDgXbGJ",
+     "input": {
+      "questions": [
+       {
+        "question": "你更喜欢哪个颜色？",
+        "header": "颜色偏好",
+        "options": [
+         {
+          "label": "Red",
+          "description": "红色"
+         },
+         {
+          "label": "Blue",
+          "description": "蓝色"
+         }
+        ],
+        "multiSelect": false
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:20.294Z",
+    "payload": {
+     "message": {
+      "type": "rate_limit_event",
+      "rate_limit_info": {
+       "status": "allowed",
+       "resetsAt": 1796839200,
+       "rateLimitType": "five_hour",
+       "overageStatus": "rejected",
+       "overageDisabledReason": "out_of_credits",
+       "isUsingOverage": false,
+       "unifiedWindows": {
+        "five_hour": {
+         "utilization": 0.14,
+         "resetsAt": 1796839200,
+         "status": "allowed"
+        },
+        "seven_day": {
+         "utilization": 0.38,
+         "resetsAt": 1797220800,
+         "status": "allowed"
+        }
+       }
+      },
+      "uuid": "7d4c5fb0-52f5-4845-858c-5468c4cb58e0",
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "written_at": "2026-12-09T15:07:20.294Z"
+     }
+    }
+   }
+  },
+  {
+   "answer": "req_f20c2f7d-2557-4d8a-b3b3-f9e95c39e26d",
+   "response": {
+    "behavior": "allow",
+    "updatedInput": {
+     "questions": [
+      {
+       "question": "你更喜欢哪个颜色？",
+       "header": "颜色偏好",
+       "options": [
+        {
+         "label": "Red",
+         "description": "红色"
+        },
+        {
+         "label": "Blue",
+         "description": "蓝色"
+        }
+       ],
+       "multiSelect": false
+      }
+     ],
+     "answers": {
+      "你更喜欢哪个颜色？": "Red"
+     }
+    }
+   }
+  },
+  {
+   "answerReceipt": "req_f20c2f7d-2557-4d8a-b3b3-f9e95c39e26d"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:20.840Z",
+    "payload": {
+     "message": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "type": "tool_result",
+         "content": "Your questions have been answered: \"你更喜欢哪个颜色？\"=\"Red\". You can now continue with these answers in mind.",
+         "tool_use_id": "toolu_01PuR6P8ZUTTR4pqtkDgXbGJ"
+        }
+       ]
+      },
+      "parent_tool_use_id": null,
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "uuid": "9b5928fb-cd3c-4580-afe4-5fc32b2824c6",
+      "timestamp": "2026-12-09T15:07:20.838Z",
+      "tool_use_result": {
+       "questions": [
+        {
+         "question": "你更喜欢哪个颜色？",
+         "header": "颜色偏好",
+         "options": [
+          {
+           "label": "Red",
+           "description": "红色"
+          },
+          {
+           "label": "Blue",
+           "description": "蓝色"
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "你更喜欢哪个颜色？": "Red"
+       }
+      },
+      "tool_result_meta": [
+       {
+        "id": "toolu_01PuR6P8ZUTTR4pqtkDgXbGJ",
+        "permission_decision": {
+         "decision": "accept",
+         "source": "user_temporary"
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:22.242Z",
+    "payload": {
+     "message": {
+      "type": "assistant",
+      "message": {
+       "model": "claude-sonnet-5",
+       "id": "msg_011ChrMtQNgE9puLCpE2TevQ",
+       "type": "message",
+       "role": "assistant",
+       "content": [
+        {
+         "type": "text",
+         "text": "Red-OK"
+        }
+       ],
+       "container": null,
+       "stop_reason": null,
+       "stop_sequence": null,
+       "stop_details": null,
+       "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1585,
+        "cache_read_input_tokens": 36538,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 1585
+        },
+        "output_tokens": 2,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+       },
+       "input_transformations": [],
+       "diagnostics": null,
+       "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "uuid": "2b6ca825-7418-4bc8-9b86-c80826e3ecbf",
+      "timestamp": "2026-12-09T15:07:22.240Z",
+      "request_id": "req_011ChrMtQJThxYSBtNj9qwKk"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:22.253Z",
+    "payload": {
+     "message": {
+      "type": "rate_limit_event",
+      "rate_limit_info": {
+       "status": "allowed",
+       "resetsAt": 1796839200,
+       "rateLimitType": "five_hour",
+       "overageStatus": "rejected",
+       "overageDisabledReason": "out_of_credits",
+       "isUsingOverage": false,
+       "unifiedWindows": {
+        "five_hour": {
+         "utilization": 0.15,
+         "resetsAt": 1796839200,
+         "status": "allowed"
+        },
+        "seven_day": {
+         "utilization": 0.38,
+         "resetsAt": 1797220800,
+         "status": "allowed"
+        }
+       }
+      },
+      "uuid": "61df3532-bc2f-42c0-b115-0f399d438cc4",
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "written_at": "2026-12-09T15:07:22.253Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:22.260Z",
+    "payload": {
+     "message": {
+      "duration_api_ms": 8970,
+      "stop_reason": "end_turn",
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "total_cost_usd": 0.1651176,
+      "usage": {
+       "input_tokens": 4,
+       "cache_creation_input_tokens": 38123,
+       "cache_read_input_tokens": 36538,
+       "output_tokens": 531,
+       "output_tokens_details": {
+        "thinking_tokens": 387
+       },
+       "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+       },
+       "service_tier": "standard",
+       "cache_creation": {
+        "ephemeral_1h_input_tokens": 38123,
+        "ephemeral_5m_input_tokens": 0
+       },
+       "inference_geo": "global",
+       "iterations": [
+        {
+         "input_tokens": 2,
+         "output_tokens": 7,
+         "cache_read_input_tokens": 36538,
+         "cache_creation_input_tokens": 1585,
+         "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1585
+         },
+         "type": "message"
+        }
+       ],
+       "speed": "standard",
+       "fallback_credit": null
+      },
+      "modelUsage": {
+       "claude-sonnet-5": {
+        "inputTokens": 4,
+        "outputTokens": 531,
+        "cacheReadInputTokens": 36538,
+        "cacheCreationInputTokens": 38123,
+        "webSearchRequests": 0,
+        "costUSD": 0.1651176,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 64000,
+        "thinkingTokens": 387,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 38123,
+        "canonicalModel": "claude-sonnet-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+       }
+      },
+      "permission_denials": [],
+      "terminal_reason": "completed",
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "subagent_stats": {
+       "spawned": 0,
+       "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+       },
+       "started_in_background": 0,
+       "max_depth": 0,
+       "spawned_by_subagents": 0,
+       "completed": 0,
+       "failed": 0,
+       "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+       },
+       "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+       },
+       "by_type": {}
+      },
+      "safety_stops": 0,
+      "is_error": false,
+      "num_turns": 2,
+      "subtype": "success",
+      "api_error_status": null,
+      "result": "Red-OK",
+      "ttft_ms": 7367,
+      "type": "result",
+      "duration_ms": 10363,
+      "uuid": "b72cbfe0-729a-4f12-8ed3-eba203698602",
+      "ttft_stream_ms": 3207,
+      "time_to_request_ms": 833,
+      "first_content_frame_ms": 3208,
+      "user_message_uuid": "b69056bb-c225-4311-8df1-5bbb2d735654",
+      "user_message_uuids": [
+       "b69056bb-c225-4311-8df1-5bbb2d735654"
+      ],
+      "request_sent_wall_ms": 1796828832729,
+      "first_request_input_tokens": 36540,
+      "first_request_cache_read_input_tokens": 0,
+      "queued_turn_count": 0,
+      "result_index": 0,
+      "model_usage_since_last_result": {
+       "claude-sonnet-5": {
+        "inputTokens": 4,
+        "outputTokens": 531,
+        "cacheReadInputTokens": 36538,
+        "cacheCreationInputTokens": 38123,
+        "webSearchRequests": 0,
+        "costUSD": 0.1651176,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 64000,
+        "thinkingTokens": 387,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 38123,
+        "canonicalModel": "claude-sonnet-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+       }
+      },
+      "credential_expires_at": "2026-12-29T00:30:36.074Z",
+      "written_at": "2026-12-09T15:07:22.259Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-09T15:07:22.261Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "b69056bb-c225-4311-8df1-5bbb2d735654",
+      "state": "completed",
+      "uuid": "4ff1ec92-1a4d-441d-a2f7-b68e125394f4",
+      "session_id": "1add0711-a1a1-4b4b-9f8f-6bd2a19ba8eb",
+      "written_at": "2026-12-09T15:07:22.261Z"
+     }
+    }
+   }
+  }
+ ]
+}

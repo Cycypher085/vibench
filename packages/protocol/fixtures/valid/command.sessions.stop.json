@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "id": "cmd_107",
+  "name": "sessions.stop",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "commandId": "8a41f0d2-3c6e-4b19-a0f7-6e2d9c5b1a84"
+  }
+}

@@ -1,0 +1,870 @@
+---
+created: 2026-11-26
+updated: 2026-12-16
+tags:
+  - coordinator
+  - prd
+  - multi-agent
+---
+
+# Coordinator PRD
+
+> 状态：**第一版定稿**（2026-11-26，用户通读过）。之后的改动在这里注明日期。
+>
+> **2026-12-13 · 桌面入口现状**　下文保留第一版的需求和验收标准。桌面首页已由 [Deck](../web/home-and-projects.md#桌面首页-deck) 接手。5.4、5.8 和第 10 节中先建空页再说话的流程仍可从[原新建入口](ui/01-home.md)进入。日常开工在 Deck 输入框的「选项」里选模型，回车直接进[工作页](ui/02-work.md)。Home 上的数字是其他 Coordinator 等你处理的事项总数。
+>
+> 2026-11-26：brainstorm-5 改了界面的几处（D140 到 D146，见 `brainstorm-5.md`）：没有顶栏；Router 栏是弹性的；「等你回答」是通知条，在 Thread 里答；Thread 是对话的样子；两个输入框精简。改在 5.1、5.4、5.5、5.6、5.8、6、7、10、11。
+> 2026-11-26：brainstorm-6 重做了界面（D148 到 D157，见 `brainstorm-6.md`），参考设计是 `assets/brainstorm-6-reference.html`：风格以 Claude Projects 为纲领，不延续之前的设计；三栏改成左栏 component、中间 Router 栏、右边 Workers 栏；没有 tab，Workers 栏用层级导航和放大；`title ⌄` 是唯一的菜单；输入框没有附件按钮。改在 5.1、5.4 到 5.8、6、7、9、11。
+> 2026-11-27：brainstorm-7 在画布上补了首页、改了头部和放大（D158 到 D169，见 `brainstorm-7.md`）：左栏头部是只有图标的面包屑（Home › Coordinator），首页有自己的左栏和中间栏；`title ⌄` 在中间栏的头部；收起成窄条，hover 浮出内容；Workers 栏只有一个宽度；放大时 Workers 栏还是列表，Worker 的 session 在中间栏。画成什么样写在 `ui/`。改在 5.1、5.4、5.6。
+> 2026-11-27：brainstorm-8 重新设计了 Thread（D170 到 D178，见 `brainstorm-8.md`，画布 https://claude.ai/artifact/6yBDPfh6Vj1zzr6aVetD3k ）：一块按真实的先后画，送进去的一批 → Router 按先后做的事 → 它的回复，答题卡在回复上面；跟 Worker 有关的动作每个一行（创建、发给、归档），其余工具调用连着的合成一行；答题卡写「来自 名字」；「只看对话」换成折叠，旁边一个开关显示或隐藏 Worker 名字前的 state 图标（D179）。又理了状态图标（D180 到 D184）：空闲是虚线圆、已归档是实心灰圆，Task 换成圆角方形，submitted 不再是绿色。改在 5.1、5.4、5.5、10、11。
+> 2026-11-30：brainstorm-9 消化了两份反思笔记（D185 到 D208，见 `brainstorm-9.md`）：`leader` role 改名 `advisor`，不再是单例；Purpose 改名 `charter`；Router 有 `isolated` 和 `in-project` 两种模式；Task 的内容 Router 和 `advisor` 都能建、建了不改、`dropped` 级联，标 `done` 要带认可它的那条 entry；每个 Worker 都连 Coordinator 的 MCP，能读 component；`notify_router`（带开关）；`stalled` 只用于 `working`，另加 Question 的时钟和全局静默的检查；Worker 的回复带 git 的事实。改在 3、5.1 到 5.9、6、7、8、9、10、11、12。画布还是之前的画法，要补画的见 `ui/README.md`。
+> 2026-11-30：tech-design-1 把第 12 节里几项「还没核实」的测掉了，改在 3、12。
+> 2026-11-30：tech-design-1 定了四件事（D209 到 D212，见 `tech-design-1.md`），其中一件用户看得到：Worker 的回合结束了、后台任务还在跑时，它还算在工作，Router 照常被叫醒。改在 5.6。
+> 2026-12-01：Tech Design 第一轮 review 之后改了三处（见 `tech-design-1.md` 第 7 节）：归档的 Worker 不能重新启用，要再用就另开一个（5.6）；Claude 被暂停时怎么让用户看见（5.8）；第 10 节第 14 条的措辞。
+> 2026-12-01：Tech Design 第三轮 review 之后（见 `tech-design-1.md` 第 9 节）：5.9 补上 `foundation/` 里写着靠提示词的几条，加了 `design`、`plan`、`execute` 各交什么、文字用什么语言；5.8 的故障表加了 Router 在等的一行。
+> 2026-12-01：Router 的一条回复之后事情都停下来了，这条回复也通知用户（D245，5.8「通知」）。
+> 2026-12-01：用户定了归档的 Worker 可以由人重新启用（D244，5.6），改掉第一轮那一条；Worker 的 `error` 分两种（D243，5.6）。
+> 2026-12-01：Tech Design 第五轮 review 之后（见 `tech-design-1.md` 第 11 节）：Claude 被暂停不再要用户点「继续」，解除之后自己接着走（D233）；Router 在等额度、没到点时用户可以手动重试（D237）。改在 5.8。
+> 2026-12-02：brainstorm-11 把 Artifact 提到第一版（D266 到 D276，见 `brainstorm-11.md`）：Worker 用 `submit_artifact` 交要给用户看的文件，存快照，有短 ID；它显示在那条回复旁边、答题卡上、Worker 的 session 里和左栏的 Artifacts 一节，都在页面里的查看器打开；答题卡能就地展开那条回复的全文；回复里提到的文件可以点开。改在 5.1 到 5.7、5.9、7、9、10、11、12。画布还没画，见 `ui/README.md`。
+> 2026-12-03：Worker 不再有 `charter`（D282）：做什么、不能碰什么、什么算做完只写在 Task 里，Worker 身上只有名字和 role；派活默认先建 Task，只有一次性的小事直接开 Worker（D283）；Router 写的叫话（`message`），拼好送进 session 的叫输入（D284）。见 `tech-design-1.md` 第 19 节。改在 5.1、5.2、5.3、5.6、5.9、10、12。画布没改，见 `ui/README.md`。
+> 2026-12-03：第 8 期走查之后定了 Task 的生命周期（D285 到 D287，见 `tech-design-1.md` 第 20 节）：`done` 是终点，之后的改动建新 Task；验证不另建 Task，是同一个 Task 交给验证者；没结束的 Task 不能因为归档失去最后一个做它的 Worker。改在 5.3、5.9、10。
+> 2026-12-03：定了 Coordinator 的定位（D289，见 `tech-design-1.md` 第 21 节）：一个 Coordinator 是有目标、会结束的一次协作，可以跨几天；几周地跟一摊事是以后 long running 那一层的事。改在 2、7。
+> 2026-12-03：Task 有了 notes（D292 到 D294，见 `tech-design-1.md` 第 22 节）：只往后加的进度记录，Router 和做它的 Worker 都能加，最新的一条就是现状；不进 Thread；Worker 的 session 顶部有手上 Task 的小条。改在 5.2、5.6、5.7、5.9、10（第 40 条）。
+> 2026-12-03：从 Orca 的 Bot 拿了两条（D295 到 D297，见 `tech-design-1.md` 第 23 节）：提醒的工具叫 `set_reminder`，要等外面的事就留提醒；没到点的提醒显示在中间栏头部下面；Question 的问题写成一行。改在 5.5、5.9、10（第 41 条）。
+> 2026-12-04：回顾真实项目之后定了 D301 到 D304（plan 在 `kb/plans/2026-12-04-coordinator-questions-and-models/`）：Router 一次提一组 Question，答题面板里一次交，可以跳过；选模型的位置和默认值。改在 4、5.1 到 5.6、5.8、5.9、10。画布还没画，见 `ui/README.md`。
+> 2026-12-16：按已合入 master 的行为更新了几处：role 的名单、模型和行为由 coordinator.yaml 定（5.2、5.8、5.9）；用户接管和交回 Worker（5.2、5.3、第 10 节）；Question 的回答只在改变或结束已有 Decision 时才另记（5.9）。机制见 `foundation/07-coordinator-worker.md`、`10-components.md`、`11-main-loop.md`。
+> 依据：`foundation/`（设计的基石，不一致时以它为准）。讨论和决定在 `brainstorm-4.md`。
+> 用途：界面设计的 brief、Tech Design 的输入、验收标准的出处。只写用户看到什么、能做什么；机制链到 `foundation/`，不重写。
+> 写法：确定的写「必须」；没定的在原处标「待定」，并收进第 11 节。
+
+## 1. 一句话和简介
+
+**一个信息和操作入口，自主管理多个 Agent 会话持续进行长线工作。**
+
+在一个项目里开一个 Coordinator，用户只面对 Router 这一个入口：对它说要做什么，向它问进展，在它这里回答要自己决定的事。Router 把工作分给多个 Worker 并行去做；每个 Worker 的结果都先回到 Router，由它定下一步给谁。
+
+两件事让它撑得住长线工作：
+
+- **进展是有结构的数据。** Status、Tasks、Decisions、Flags 由 Agent 用工具写，界面直接画出来，不靠用户去读会话。Worker 做出来要给用户看的文件交成 Artifact，在这个页面里就打得开。
+- **过程不属于任何一条 session。** 全部输入、动作和返回记在 Thread 上，哪条 session 断了、换了，工作都接得上。
+
+## 2. 给谁用
+
+同时推进一件长线工作的开发者：这件事要跨天、分几个阶段、同时开着十来条 Agent 会话。也就是现在用 herdr 加 coordinator skill、在一排 tab 之间来回的人。
+
+第一版只为这样的重度用户写，不做新手引导。
+
+**什么时候用 Issue 就够**：一件定义清楚的事，一两条会话做得完。Coordinator 用在目标清楚、但怎么拆要边做边定，几条线并行，会跨天的事上。第一版两者互不相干。
+
+**一个 Coordinator 跟一个目标**：可以跨几天、分几个阶段，做完就 end。几周地跟着一个项目、跨好几件事，不是一个 Coordinator 越开越久，是以后 long running 那一层的事（第 7 节，D289）。
+
+## 3. 为什么做
+
+1. **每天都在痛。** 用 herdr 开一个协调会话、由它派出十几个子会话，有九个一直解决不了的问题，见下表。用户的话：需求就两点，看清会话的状态和层级，系统能自己反思自检。
+2. **做法已经验证过。** herdr 上的 coordinator skill 用了几周：协调者加子会话的分工是有效的，缺的是持久和看得见。
+3. **文件系统这条路到头了。** 靠提示词让 Agent 把现状写进 `status.md`，结构不稳，画不成界面。改成工具加固定结构的数据。展示就是效率：追踪长线工作的瓶颈是人处理不了大量的信息，只有展示能解决。
+4. **同类产品在出现**（Claude Projects 等，见第 9 节），说明方向是对的。我们还要它跑在用户自己的机器上，Worker 可以是 Claude Code 或 Codex，以后接进 Vibench 的 Issue。
+5. **风险在哪。** Router 经 harness 运行，`in-project` 的回合延迟还待实测，`isolated` 的结果在第 12 节。新的会话包要和旧的会话模块长期并存。两种 harness 连不记连接的 MCP 服务、Codex 挂 HTTP MCP，都已经实测可行（2026-11-30，见 `tech-design-1.md`）。
+
+| 痛点 | 具体是什么 | 第一版 | 靠什么 |
+|---|---|---|---|
+| 协调会话跨天就冷了 | context 满了、压缩过了，第二天接不上 | 解决 | Thread、component、简报、reopen |
+| 看不清全局 | 十几个 tab，不知道谁在做什么、谁在等我 | 解决 | 活跃 Worker 的列表、Tasks |
+| 离开一会儿就迷失 | 一小时后回来，对着一堆 tab 发呆 | 解决 | Status |
+| 协调者自己动手 | 它带着项目上下文，就会绕过子会话自己去做 | 解决 | Router 默认是 `isolated`：没有内置工具，不进项目。选了 `in-project` 时它只读，不自己动手靠提示词 |
+| 指令和问进展挤在一起 | 问一句「到哪了」，占的是做判断那条会话的 context | 解决 | Router 自己读 Status 回答，不打断正在工作的 Worker |
+| 会话卡住没人发现 | 停了、出错了、在等一句「开始」，没人回头看 | 大半 | 界面上标 `stalled`、`error`，列表上看得到每个 Worker 正在做哪一步；Worker 没动静够久、空闲够久，或者没人在工作而 Task 还没做完，程序叫醒 Router 去看 |
+| 汇报看不懂 | 要追问两次才知道瓶颈在哪、要不要我决定 | 大半 | Flag 和 Question 都有「影响」；Router 每个 turn 的回复要把重要的事说清楚 |
+| 越走越偏 | 在一个方向上过度钻研，自己不觉得 | 不解决 | 复盘在「以后」 |
+| 人不在就停 | 因为等一个小问题全部停下 | 不解决 | Autopilot 在「以后」。但一个提问不挡别的 Worker；等久了系统再通知用户一次 |
+
+## 4. 目标
+
+做完以后用户能做到：
+
+1. 不打开任何一条 session，看清有几条线在走、各在做什么、谁在等我、卡在哪。
+2. 任何一条 session 没了、换了，工作都接得上，包括 Router 的；end 之后能 reopen。
+3. 要我决定的事是一道题（Question），几道一起问时在答题面板里一次答完，在 Router 这里就能答，手机上也能答。答之前要看的东西（设计稿、plan、截图）在答题面板里就打得开，不用去设备上找文件。
+4. 问进展不打断正在干活的 session。
+5. 离开后回来，一屏内看出期间发生了什么、现在要我做什么。
+
+## 5. 它是什么
+
+### 5.1 术语
+
+对象的词以 `foundation/00-terms.md` 为准，一律用英文原文：Coordinator、Router、Worker、role、Thread、entry、Task、Status、Decision、Flag、Question、Artifact。这里只列界面的词。
+
+| 词 | 是什么 |
+|---|---|
+| 左栏 | 左边的一栏，是 Coordinator 的导航：头部是只有图标的面包屑（首页是 Home，进了一个 Coordinator 是 Home › Coordinator）；下面在首页是所有 Coordinator 的列表，在工作页是 Status、Flags、Tasks、Decisions、Artifacts 五节 |
+| 节 | 一个 component 在左栏里的展示：一个小标题，下面直接是条目 |
+| `title ⌄` | Router 栏头部最左边的 Coordinator 名字，点开是整页唯一的菜单：对 Coordinator 整体的操作。页面没有顶栏 |
+| Router 栏 | 中间的一栏：Thread、「等你回答」条和对 Router 说话的输入框 |
+| Workers 栏 | 右边的一栏：按 state 分组的 Worker 列表，点一个进到它的 session |
+| 放大 | Workers 栏头部的一个按钮：中间一栏换成选中的 Worker 的 session，Workers 栏还是列表 |
+| 窄条 | 左栏或 Workers 栏收起后的样子：48 宽，头部只剩展开按钮，下面是图标，鼠标移上去浮出内容 |
+| 答题面板 | 一组 Question 作答的地方：在 Router 栏下部浮出，逐题展开、选中不发出、最后一次提交（D302）。在 Worker 的 session 里同样 |
+| 组卡 | Thread 里提问的位置上那张小卡，代表一组 Question，每题一行写状态；不能作答，点了打开答题面板（D302） |
+| 查看器 | 在页面里打开一个 Artifact 或一个回复里提到的文件的地方，关掉回到原处 |
+| 「等你回答」条 | Router 栏输入框正上方的通知条，每组还有没回答的 Question 的一行 |
+| 折叠 | Thread 的一种看法：挨着的调用收成一行，写进行了几次，点了就地展开；话、消息、提问和回复都留着 |
+| Coordinator 首页 | Coordinator 自己的首页：所有 Coordinator 的列表，和所有等用户处理的事 |
+
+### 5.2 参与者
+
+| 参与者 | 是什么 | 能做什么 | 不能做什么 |
+|---|---|---|---|
+| 用户 | 一个人 | 对 Router 说话，可以带附件；直接对任何一个 Worker 说话（对归档的说话要先确认，确认了它就重新启用）；接管 Worker 并选择带总结或直接交回；打断一个 Worker 正在进行的 turn；回答 Question；手动给 Router 或 `advisor` role 的 Worker 换一条 session；新建（可以选 Router 的模式和实验功能）、改名、end 和 reopen 一个 Coordinator；换 Router 的模式 | 第一版不能直接改 component，也不能直接归档 Worker、换它的 Agent 或 Model，要改就告诉 Router |
+| Router | 用户的入口，全局的序点。每个 Coordinator 一个。有两种模式：`isolated`（默认）和 `in-project` | 回复用户；开 Worker、给它发话（可以带一个 Task）、打断它、归档它；向用户提问（一次 1 到 4 个，成一组），也能按题取消提过的问题；写 Status、Decisions、Flags；建 Task、标 `dropped`、改 Task 的 `status`、给 Task 加 note；给自己留提醒。`in-project` 时另能在项目里只读地看，加 Bash | `isolated` 时不进项目，没有内置工具。两种模式下都不改项目里的文件，都读不到 Worker 超长回复的全文：看不懂就追问那个 Worker，它归档后再请 `advisor` 解答。重大决策不自己做 |
+| Worker（`advisor` role） | 给 Router 答疑。可以没有，也可以同时有几个 | 只读项目，用 Bash 核查，读 entry 全文，读 component，用 `notify_router`。有专用目录时能写长答复 | 不改项目文件，不负责规划和拆任务，默认不能写 Task |
+| Worker | 为一件事开的 Agent，有名字，说它管哪一块。role 从 coordinator.yaml 的名单里选，或不带 | 在项目里什么都能做；每个 turn 结束时交一段回复；把要给用户看的文件交成 Artifact；读 Status、Tasks、Decisions、Flags、Questions、Artifacts；回合中用 `notify_router` 知会 Router 一声（实验功能）；在手上的 Task 上加 note，记做到哪了（D292）。开了 Task 开关的还能建 Task、标 `dropped`，默认只有 `plan` 开 | 不写 Status、Decisions、Flags，不改 Task 的 `status`；不直接向用户提问，问题写在回复里由 Router 问；不给别的 Worker 发消息 |
+| 系统 | 程序 | 记 Thread、把 entry 送给 Router；恢复和更换 session；算 Worker 的 state；盯着五种时钟，到点叫醒 Router 或再通知用户；给 Worker 的回复附上 git 的事实、这一回合交的 Artifact 和回复里提到的文件；存 Artifact 的快照；发通知 | 不做判断 |
+
+各角色的工具清单之后另排，这里只写到能做什么。
+
+### 5.3 运转的规则
+
+用户不需要操作这些规则，但界面上处处要让人看得出来。机制见 `foundation/11-main-loop.md`、`12-sessions-clock-faults.md`。
+
+1. **用户只对 Router 说话就够了。** 也可以随时直接对任何一个 Worker 说，有两个入口：在 Router 的输入框里写 `@名字`，是顺手带一句话，它的回复照常先到 Router；在 Worker 的会话里说话，默认给 Router 参考。用户随时能接管，交回时可选择写总结。
+2. **Worker 正常结束的回合叫醒 Router**，由它定去向：告诉用户、就疑问咨询 `advisor`、给另一个 Worker、回给它自己，或者只记下。记录时用户已接管且回合全由会话发话引起时，回复只给用户。被打断的回合不叫醒 Router。
+3. **Worker 之间不直接发消息**，都经 Router。它们共用一块信息板：每个 Worker 都能读 Status、Tasks、Decisions、Flags、Questions、Artifacts。
+4. **要用户回应的事只由 Router 问**，是 Question，一次可以问 1 到 4 个，成一组（D301）。回答在答题面板里一组一起交，先到 Router，Router 为这一组只醒一次，再由它转给要答案的 Worker；没答的题可以跳过，Router 会看到它没有回答（D303）。一个提问不挡别的 Worker。问题不用答了，Router 会取消它；用户接管提问的那个 Worker、又在它的 session 里说了话，替它问的那一组由程序取消（D248）。没接管时在会话里说话不取消。
+5. **重大决策不由 Router 自己做。** 后面的工作要以它为前提、定错了就得返工或收不回来的判断，Router 交给为它开的 Worker，或者问用户；交给谁做、先做哪个、记下什么是 Router 的事。交出去的结论回来后它照着执行，不自己重新评判。
+6. **派活默认先建 Task。** 要划边界、要写明什么算做完的工作，先建 Task 再交给 Worker；只有一次性的小事，Router 才直接开一个 Worker、只给一段话（D283）。Worker 身上只有名字和 role，工作写在 Task 和 Router 给它的话里（D282）。
+7. **Task 是一开始定的方向，建了不改。** Router 和开了 Task 开关的 Worker 都能建，默认只有 `plan` 开。要大改就 `dropped` 了重建，依赖它的一起清掉；`done` 之前的微调直接对 Worker 说，`done` 之后的改动建新 Task（D285）。Task 的进展由 Router 写；标成 `done` 时带着认可它的那条消息。验证不另建 Task，是同一个 Task 交给验证者（D286）。
+8. **Router 不被打断。** 它在处理时新来的话排着，等它这一个 turn 结束一起处理。用户随时可以发，不用等它停下。
+9. **Worker 正在工作时也收得到话。** Router 或用户发给它的话在回合中送达，它不用停。Worker 也能在回合中知会 Router 一声，不放下手里的活。
+10. **问进展由 Router 自己回答**，它读 Status，不去打断正在工作的 Worker。
+11. **用户写的话原样送到**，不改写。
+12. **session 可以换，身份不变。** Router 或一个 Worker 换了一条 session，名字不变，Thread 和 component 不变，工作接着走。程序自动换，Thread 上留一条记录。
+13. **球掉了，系统叫醒 Router。** 一个 Worker 工作中太久没动静、空闲太久，或者没人在工作而 Task 还没做完，都不靠用户发现。等用户回答太久，系统再通知用户一次，不叫醒 Router。
+14. **全部状态都在数据里。** end 之后可以 reopen，接着走。
+15. **用户要看的东西在这个页面里看完。** Worker 把要给用户看的文件交成 Artifact，程序存一份快照；它出现在那条回复旁边、Router 替它提的答题面板里，点了就在页面里打开。Worker 没交、只在回复里写了路径的，路径也点得开。用户不用为了做一个判断去开 Finder 或终端（D266）。
+
+### 5.4 界面总览
+
+一个 Coordinator 是一个铺满窗口的页面，桌面优先。**参考设计**是 brainstorm-7 的画布（https://claude.ai/artifact/KYrUTwrL1VMgYBdVkN4QGz ，源文件在 `design/canvas/`），每一页画成了什么样写在 `ui/`，界面的细节以它们为准；Thread 另有一张画布（https://claude.ai/artifact/6yBDPfh6Vj1zzr6aVetD3k ，源文件在 `design/thread/`，brainstorm-8），两张不一致时 Thread 以它为准；视觉沿用 brainstorm-6 的参考设计 `assets/brainstorm-6-reference.html`。这里只写必须有什么。
+
+```
+┌ 左栏              ┬ Router 栏                     ┬ Workers 栏           ┐
+│ Home › C      [◧] │ title ⌄ （Router 的状态）[对话]│ Workers       [⤢][◨] │
+├───────────────────┼───────────────────────────────┼──────────────────────┤
+│ Status            │ Thread                        │ 等你回答 · 1         │
+│ Flags · 3         │                               │ 出错 · 1             │
+│ Tasks · 11        │                               │ 工作中 · 4           │
+│ Decisions · 3     │ 「等你回答」条                │ 等系统 · 1           │
+│                   │ 输入框 · Autopilot            │ 已归档 · 2（折起）   │
+└───────────────────┴───────────────────────────────┴──────────────────────┘
+```
+
+**风格**（D148、D149、D150、D152）
+
+- 像一件纯粹的工具，看不出品牌：只用中性灰，彩色只表示要人注意的状态（琥珀色是等你，红色是出错）；Task 的 submitted 也是灰的（D183）。
+- 状态图标遮住文字也分得出是哪种对象：Worker 和 Coordinator 的是圆，Task 的是圆角方形（D182 到 D184）。另有一套 Task 不带图标的画法留作参考（done 绿勾、dropped 很浅、其余正文色）。全套见 `ui/00-layout.md`「状态图标」。浅色为主，带深色。
+- 整页只用一横一竖的线分区：三栏各自的头部一行，一条贯通的横线托住；栏之间各一条竖线。没有别的分区线，不用框和卡片，所有东西在一个平面上。
+- 层级靠文字的灰度、字号、缩进、树形的连接线和图标。只有能操作的东西有底色：用户的气泡、输入框、答题面板、选中的行。
+- 默认只给看最重要的，其余靠 hover、点击取（D153）。约定俗成的不写说明。
+
+**三个区域**
+
+| 区域 | 管什么 | 在不在 |
+|---|---|---|
+| 左栏 | 五个 component：Status、Flags、Tasks、Decisions、Artifacts。见 5.7 | 可以收起成窄条 |
+| Router 栏 | Thread、「等你回答」条和对 Router 说话的输入框。见 5.5 | 一直在 |
+| Workers 栏 | Worker 的列表，点一个进到它的 session。见 5.6 | 可以收起成窄条 |
+
+**头部**（D143、D160、D161、D166）
+
+页面没有顶栏，三栏各有自己的头部一行。每一栏的收起按钮在它自己的头部，收起后还在原处。
+
+- 左栏的头部是只有图标的面包屑：Home › Coordinator。点 Home 回到 Coordinator 首页；别的 Coordinator 有事等你时 Home 上有一个点。Coordinator 图标是当前位置。
+- Router 栏的头部：最左边是 `title ⌄`，点开是整页唯一的菜单：改名、换 Router 的 session、end（`ended` 时是 reopen，end 要确认）、项目和设备、Router 的 Agent 和 Model、Router 和 Worker 的模型（同一个控件，D304，改了只影响之后新开的）、Router 的模式（能换，下一条 Router session 生效）、第几条 session、context 占用、主题（浅色、深色、跟随系统）、重置布局。`ended` 时 `title` 旁边标「已 end」。后面是 Router 不空闲时的状态（在处理、还排着几条、在等系统、出错），空闲时不写。右边是展开和折叠调用细节的按钮（见 5.5）；Worker 的 state 图标的开关（D179）没有做。
+- Workers 栏的头部：在列表时是「Workers」、放大、收起；进到一个 Worker 时是面包屑「Workers › 名字」、⋯（这个 Worker 的详情，见 5.6）、放大、收起；放大时放大按钮换成收回。
+
+**宽度**（D141、D165）
+
+- Router 栏是弹性的那一栏，左右两栏的宽度由用户拖竖线定，双击竖线回到默认。
+- Workers 栏展开时只有一个宽度：列表、进到一个 Worker、放大都用它，不跟着内容变。
+- 窗口窄了先缩 Workers 栏、再缩左栏，Router 栏保住一个最小宽度。
+- 左栏和 Workers 栏收起后是窄条（D160、D167、D168）：头部只剩展开按钮。左栏的窄条上是当前位置的一个图标和五个 component 的图标；Workers 栏的窄条上每个 Worker 一个 state 图标。鼠标移到图标上，旁边浮出那个 component 的内容或那个 Worker 的大致情况；点图标展开那一栏。
+
+**Workers 栏的层级导航和放大**（D151、D162 到 D164）
+
+- 没有 tab。在列表里点一个 Worker，进到它的 session；面包屑回到列表。一次只看一个。
+- 放大：Workers 栏还是列表，Router 栏换成选中的那个 Worker 的 session，适合连着看几个。头部是面包屑「Coordinator › 这个 Worker」，要看得出这是 Coordinator 里的一个 Worker、不是 Thread（D264）；中间栏和 Workers 栏外面一圈边框，表示这是临时的状态（D265）。点列表里另一个就换过去，↑↓ 也能换，再点一次放大按钮、点面包屑里的 Coordinator 或 Esc 收回。收回后 Workers 栏进到刚才看的那个 Worker。
+- `advisor` role 的 Worker 和归档的 Worker 都一样点进去。
+
+**栏之间的跳转**
+
+对象的短 ID 和 Worker 的名字在界面上都是可以点的引用。写在文字里的 Worker 名字（Router 的回复、答题面板、卡片）是蓝色的链接，前面带它现在的 state 图标；Thread 里的可以用头部的开关隐藏（D179）。Thread 里一行开头已经有表示哪一类的图标时（进来的消息、Router 的动作），名字前不再加 state 图标。短 ID 用正文的颜色加一条淡下划线，hover 时变蓝（D157）。
+
+| 点哪里 | 到哪里 |
+|---|---|
+| Workers 栏里的一行、任何地方出现的 Worker 名字、Thread 里 Router 创建、发给、归档 Worker 的那一行 | Workers 栏进到它的 session，收起着就展开 |
+| 任何地方出现的 `T3`、`F3`、`D12` | 左栏定位到那一条，闪一下 |
+| 任何地方出现的 `A3`（最新版）、`A3-1`（那一版）、Artifact 的标签、Worker 回复里提到的文件 | 在查看器里打开，不离开现在的位置。放大时也一样，不退出放大 |
+| 「等你回答」条里的一行，任何地方出现的 `Q2`，组卡上的「去回答」 | 打开那一组的答题面板（`Q2` 时展开 Q2）；Thread 不滚动（D302） |
+| Thread 里一行 Worker 回复的卡片上「打开 session 并定位」 | Workers 栏进到它的 session，滚到那条回复 |
+| 答题面板、组卡上的「来自 名字」 | Workers 栏进到它的 session，那里画着同一张组卡 |
+| 左栏一条数据的卡片上「在 Thread 里看」 | Router 栏滚到和它有关的那一条 |
+| Worker session 里一条回复下方的「在 Thread 里看」 | Router 栏滚到 Router 处理这条回复的那一块 |
+
+放大时有几处不同：Worker 的名字换 Router 栏里的 session，短 ID 只在左栏定位，都不退出放大；`Q2` 和「在 Thread 里看」退出放大。见 `ui/03-workers.md`。
+
+**查看器**（D271、D274，没画）
+
+Artifact 和回复里提到的文件都在页面里打开，不跳到别的页面，不让用户去设备上找。放在哪（浮在页面上、占中间栏，还是别的）留给画布。必须有：
+
+- 从哪里点开的，关掉就回到哪里：Thread 滚动的位置、开着的答题面板、Workers 栏在看的 session 都不变。
+- 头部写着：标题、ID、谁交的、什么时候交的、原路径。写明这是交的时候的快照。
+- 按文件的类型显示：HTML 渲染成页面（放在沙箱里），Markdown 排好版，图片直接显示，diff 着色，其余的文本原样显示。显示不了的类型写明，给下载。都能下载原文件。
+- 一组里的几个之间能直接切换：从答题面板点开的是这一题的材料，从一条回复点开的是那一回合交的。两版设计稿来回对着看，不用关了再开。
+- 回复里提到的文件（不是 Artifact）用同一个查看器，头部写明「这是文件现在的样子，不是快照」，没有 ID。文件不在了、设备够不着，照实写。
+- 手机上铺满屏。
+
+查看的能力（页面的沙箱、页面规范、Markdown 和图片的显示）复用 Vibench 现有的，样子按 Coordinator 的画布画。
+
+**入口：Coordinator 首页**
+
+Coordinator 有自己的首页，是一个新的页面，管两件事：
+
+1. **新建和管理。** 所有 Coordinator 的列表，和新建的入口。每一行必须有：`title`、属于哪个项目、`open` 还是 `ended`、几个 Worker 在工作、有没有在等用户、最近一次活动是什么时候。`ended` 的收起。
+2. **集中显示所有等用户处理的事。** `open` 的 Question（一组一条）、`blocking` 的 Flag、停下了的 Router。每条必须写明是哪个 Coordinator、什么事、等了多久，点开直达。
+
+首页只有左栏和 Router 栏的位置：左栏是 Coordinator 的列表，中间是等用户处理的事，没有 Workers 栏。画法见 `ui/01-home.md`。
+
+第一版不伸进现有的页面：项目页、首页的「轮到你」、Workbench 里都不放 Coordinator 的东西。现有的导航里只加一个到 Coordinator 首页的入口。
+
+**手机**
+
+三栏变成三屏，一次看一屏，默认是 Router 屏。功能和桌面相同，不按屏删减。参考设计里在底部切换（概况、Router、Workers），只做到能用；手机另做一轮设计。
+
+### 5.5 Router 栏
+
+Thread、「等你回答」条和对 Router 说话的输入框；头部见 5.4。数据见 `foundation/08-thread.md`、`10-components.md`。
+
+**Thread 上显示什么**（D170 到 D178，画法见 `ui/02-work.md`）
+
+显示的单位是 Router 的一个 turn，合成一块。不把 entry 一条条排成日志。
+
+**一块按真实的先后**（D170）：送进去的一批 → Router 按先后做的事 → 它最后的回复。组卡画在 Router 提问的位置，所以在回复上面。先后是 Router 经历的先后：Router 处理时又到的话不插进这一块，排在它下面，写明「排着」；这一轮结束后，它们就是下一批。`@名字` 直接发给 Worker 的话画在发的时候，Router 在下一批看到它，所以算进下一批。会话里未接管时说的话也按点名的方式显示。接管和两种交回各记一行，接管期间的私密消息与回合不逐条画。旧的直接谈开始记录保留。
+
+**像对话**（D144）：用户的话靠右，是有最大宽度的浅底气泡；Router 的回复和组卡靠左。不重要的默认藏起来，hover、点击时才出来：
+
+- 时间默认不显示，鼠标移到一条上时出现（D153）。
+- 不加多余的标记：发给 Router 的话不标发给谁，Router 的回复不标「Router」。只有 `@名字` 直接发给 Worker 的话，在气泡下方标出发给了谁。
+
+| 分量 | 是什么 |
+|---|---|
+| 清楚地显示 | 用户的话；Router 每个 turn 的回复，不管是谁引起的；组卡 |
+| 轻：一件一行 | 进来的 Worker 消息和系统消息；Router 对 Worker 的动作；Router 的其余工具调用，连着的合成一行 |
+
+- **Router 的回复是用户了解发生过什么的主线。** 一个 batch 里可能有几条消息；Router 每个 turn 收尾时必须把这一轮逐件说清楚：了解到了什么（哪个 Worker 做完了什么、结论是什么），自己做了什么。用户往回翻，只读 Router 的回复就知道经过。见 5.9。醒目靠字号和颜色，不靠位置：它在一块的最后。
+- **进来的一批**：每条一行，以发送者开头。Worker 的消息必须有：是谁、关于哪个 Task（有的话）、一句摘录；git 的事实只在有变化时带上：这一回合 HEAD 变了写新的 commit，有没提交的改动写一句，都没有就不写，完整的在卡片里（D250）；这一回合交了 Artifact 的，行尾每个一个标签（类型图标加标题），点了在查看器里打开，放不下的写「还有 N 个」，全部在卡片里（D271）；系统的消息写「系统」和是什么事。用户的话是气泡。Worker 的消息、系统的消息、Router 的动作各用一种图标，不共用（D175）。一批不止一条时，上面写一行有哪几类、各几条：「收到 1 条 Worker 消息，1 条用户消息」，按 Worker、用户、系统的顺序，没有的不写（D173、D178）。
+- **Worker 回合中的两种动态**（D191、D193，画在 Thread 的画布上）：它用 `notify_router` 发来的话，画在它发的时候，标明是回合中发的、它还在工作，Router 在下一批里看到；它对 Task 的操作（建、`dropped`），画在块和块之间，像换 session 那样的一行淡字，连着的合成一行，只给用户看，不送给 Router（D251）。
+- **Router 做的事**：往里缩一格，左边一条竖线，按调用的先后排。
+  - 跟 Worker 有关的每个一行，句子以动词开头，写明对象（D171、D175）：「创建 index-backfill」带 role（和不是默认的 Agent），下面一行是交给它的第一件事（一个 Task 或一段话），比别的动作重一档；「发给 search-web：……」；「归档 search-index」；打断也是一行。点了进到那个 Worker 的 session。
+  - 其余工具调用（D172、D174）：连着的几个合成一行，一个工具图标加工具名和对象 ID，比如 `set_task_status T2 · open_flag F1`；被 Worker 的动作隔开就分成两行，不挪位置。Router 的读取和写 Status 也算在里面。`in-project` 的 Router 读文件、跑命令的调用也算在里面，只写工具和对象，不写结果（D187）。这一行只占一行，超出的省略，全部在卡片里（D252）。
+  - 只写当时做了什么，行尾不写 Worker 现在的 state。
+- **轻的那一档点了**：鼠标移上去整行高亮。Worker 消息和工具调用的那一行，点了在下方浮出一张卡片，不嵌进 Thread、不推开下面的内容，一次只开一张：Worker 消息的卡片是全文，下面列着这一回合交的 Artifact，全文里提到的文件可以点，能「打开 session 并定位」到那条回复；工具调用的卡片每个调用一行，写时间、参数、返回。
+- **系统记录**：不属于哪个 turn 的（换了 session、恢复、end 和 reopen）自成一行。要 Router 处理的系统事件（停滞的提醒、启动失败、提醒到点）在送进去的一批里。
+- 回复里出现的 Worker 名字和短 ID 是可以点的引用（见 5.4）。
+- **Artifact 在 Thread 上没有自己的一行**（D271）。交了很多也不会在 Thread 上堆起来：它跟着交它的那条回复走，回合还没结束时先出现在左栏和那个 Worker 的 session 里。
+
+**展开和折叠**（D178，2026-12-16 改成只收调用）
+
+头部右边的按钮切换两种看法，手机在界面设置里切换。默认展开，记住上次的选择。
+
+- 展开：上面说的全部。
+- 折叠：挨着的调用（Router 的和 Worker 自己的）在原处合成一行「进行了 5 次调用」，Worker 的写上是谁。点一行，就地展开；再点收起。按按钮时，各处的开合回到默认。
+- 其余都不折：用户的话、进来的消息、提问的组卡、Router 的回复、「处理中」、系统记录、排着的话。
+
+**这一栏还必须有**
+
+- 上次看到哪的分界：一条「上次看到这里」的分界线，打开页面时 Thread 停在这里。
+- 往回翻：Thread 一直在，换过 session、end 又 reopen 都是连着的。
+- 跟随（D207）：停在底部时新内容自动跟着滚；往上翻了就不拽，底部出一个「有新内容」的提示，点了回到底。不做成开关。
+- Router 现在的状态：写在头部（见 5.4）；在处理时，正在处理的那一块里，Router 做的事下面有一行「处理中」，排着的话在它下面。
+- 没到点的提醒（D296）：头部下面一条细的信息条，有 Router 给自己留的、还没到点的提醒才出现。一个时一行：时钟图标、到点的时间、那句话（「15:30　看 CI 跑完没有」）；几个时只写最近到点的一个，后面「还有 N 个」，点开列出全部。只能看，要取消对 Router 说。到点或被取消就从条上消失，到点那一刻 Thread 上照旧多一行系统记录。
+
+**Question、组卡和答题面板**
+
+要用户回应的事都是 Question，只由 Router 提。Router 一次可以提 1 到 4 个，这几题是一组（Question group，D301）：替同一个 Worker 问，或者都不是替哪个 Worker 问的。每题仍有自己的短 ID（Q1、Q2…）、问题、影响、options 和 `status`，Router 仍按题取消。一组只通知一次（5.8「通知」）。
+
+用户在**答题面板**里答，一次答一组（D302）。面板里的每一题必须有：
+
+- 来自哪个 Worker：面板头部写一次，「来自 名字 · 3 个问题」，不是替 Worker 问的写「Router 的问题」；名字可以点过去（D176）
+- 它的那条回复：能就地展开全文，不用离开 Thread 去它的 session 里找（D270）。全文里提到的文件可以点
+- 材料由程序推算（D270）。每题取来源回复提交的 Artifact，加上题目、影响、选项里写到的 Artifact。指定和未指定 Worker 的提问都不带只在回复正文提到的文件。面板合并整组材料，去重后显示，点开可在查看器里切换。没有材料就不显示这一行。
+- 问题
+- 影响：不答会怎样，现在挡着什么
+- options，建议的那个标出来
+- 建议
+- 直接写一段话回答的地方，不必选 option
+- 现在的 `status`：`open`；`answered`，写明答了什么；`skipped`，写「没回答」（D303）；`cancelled`，写明原因
+
+规则：
+
+- **「等你回答」条在输入框的正上方**，不随 Thread 滚走。它只是一条通知条，从不展开：每个有 `open` 的 Question 的组一行（来自哪个 Worker、问了几个问题和第一题的问题、等了多久），最多三行，再多写「还有 N 个」；没有 `open` 的就整条消失。只有一题的组照旧写那一题。问题因此要写成一行、以问号结尾，推送通知里也只看得到这一句；不答会怎样写在影响里（D297）。
+- **只在面板里答**（D302）。点「等你回答」条里的一行（或任何地方出现的 `Q2`），在 Router 栏下部浮出答题面板，约 Thread 区域三分之一高，上面的 Thread 照常能读、能滚动；点 `Q2` 时面板里 Q2 展开。同一时间只显示一组。
+- **逐题展开、选中不发出、最后一次提交。** 点一个 option 是选中它，下一题自动展开；收起的题点了能再改。每题有「跳过」。底部是进度和「提交」按钮。随时可以提交，没碰过的题算跳过。
+- **可以跳过**（D303）。没答的题不挡提交，提交前写明还有几题没答、Router 会看到它们没有回答。跳过的题离开等待，Thread 上标「没回答」，要不要再问由 Router 定。
+- 答到一半收起面板、换到别的组、刷新页面，已经选的和写的都留着。
+- **Thread 里提问的位置是一张组卡**（D302），代表这一组：每题一行，写状态（等着、已答、没回答、已取消）、Q 编号和问题，答了的写答了什么；还有没提交的题时有「去回答」，点了打开面板。组卡不能直接作答。
+- 同一组也以组卡的样子出现在它来自的那个 Worker 的 session 里，点了在当前这一栏下部打开同样的面板（见 5.6）。
+- **看材料、读回复、回答，都不离开面板所在的地方。** 还没回答的题，材料那一行一直看得到，不用先展开什么。
+- 提交之后面板收起，这一组离开「等你回答」条；Thread 上多一个用户气泡「回答 Q1–Q3」，每题一行。回答先到 Router：一组一条 `user.answer`，Router 只醒一次，由它转给要答案的 Worker。
+- Router 取消一个 Question 后，面板里那一题变成「已取消」、写着原因，不挡提交；一组全部取消，它离开「等你回答」条，组卡上写已取消。
+
+**输入**（D146、D153）
+
+- 输入框只留必要的：没有发送按钮（Enter 发送，Shift+Enter 换行，输入法选字时的 Enter 不算），没有附件按钮，没有标签和快捷键的说明。
+- 附件拖进输入框或粘贴，在输入框里显示成缩略图，可以去掉。
+- 默认对 Router 说，不标。写 `@名字` 是直接对那个 Worker 说：输入时弹出候选，输入框里不另外标出发给谁；发出后有一条提示「直接发给了 名字」，Thread 上那条话标出发给了谁。
+- Router 在处理时也能发，不用等它停下。发出去的话必须看得出是还排着，还是 Router 已经在看。
+- 还没交给 Router 或 Worker 的话可以取消，点一下就生效，Thread 上收成一行「已取消 N 条消息」，点开看原文。Router 和 Worker 看不到取消的话。Worker 工作途中已经收到的不能取消。
+- Router 把话交给 Worker 时，附件跟着走。
+- 输入框底下是 Autopilot 的开关，第一版灰着，只写「Autopilot」，不加说明（见第 7 节）。
+- 用户写的话原样送到。
+- 提到一个对象时直接写它的短 ID（`T3`、`F3`），Router 读得懂。
+- `ended` 时没有输入框，那里写着已经 end，旁边是 reopen。
+
+### 5.6 Workers 栏
+
+上一级是 Worker 的列表，点一个进到它的 session（D151）。数据见 `foundation/07-coordinator-worker.md`。
+
+**Worker 的列表**
+
+按 state 分组，每组一个小标题带个数，能折起（D152）。组的顺序就是要你注意的顺序：等你回答、出错、工作中、等系统、空闲；没有 Worker 的组不显示。归档的另成一组，默认折起。
+
+每行必须有：
+
+- state 图标、名字、role、进入现在的 state 多久
+- 第二行一句它现在的情况（D157、D207），按这个顺序取：替它问的 `open` Question、`waiting_system` 的原因、出错的原因、在工作时它正在做的那一步和这一步持续了多久、它的 Task 的现状；都没有就写 Router 最近一次发给它的话的开头
+- `stalled` 时第二行前面标「停滞」，时间变成琥珀色。回合已结束、只剩后台任务的除外：第二行从回合结束起就写「等后台任务 · 12 分钟」，超过 60 分钟只把这个时间变成琥珀色（T61）
+- 模型名常驻在这一行，悬停时再显示 effort（2026-12-04 改掉 D207 的「和默认不同才标」）
+- 手上的 Task 用 └ 挂在下面，点了到左栏
+
+一个 Worker 给人看的状态只有三样：在不在场（`active`、`archived`）、球在谁手里（state）、是不是停滞（`stalled`）。
+
+| state | 球在谁手里 | 界面上要让人看出 |
+|---|---|---|
+| `working` | Worker | 它在工作，多久了。回合结束了、它起的后台任务还在跑时也算在工作，第二行写明在等后台任务、等了多久（D212、T61） |
+| `waiting_user` | 用户 | 它在等我回答，等了多久 |
+| `waiting_system` | 系统 | 它没在工作，在等什么（比如等额度，几点恢复） |
+| `idle` | 没人 | 它停着，没有人欠它什么 |
+| `error` | 坏了 | 它出错了。两种，写明是哪一种：恢复不了；或者进程出错退出了，再给它发话会回来 |
+
+`stalled` 只用于 `working`（D197、D198）：它太久没有输出，或者这个 turn 太长，可能卡住了。标上的同时系统提醒 Router 去看。等你回答的不标，只显示等了多久；空闲太久的也不标，系统提醒 Router 一次，Router 和用户都不再需要它就归档。`advisor` role 的 Worker 就是普通的一行。
+
+**一个 Worker 的 session**
+
+上面写着：
+
+- 名字、role、模型和 effort
+- state、进入多久了、是不是 `stalled`；`waiting_system` 时写明原因
+- 手上的 Task：每个没结束的（`doing`、`submitted`）一条小条，最近交给它的在最前；小条上是状态图标、ID、标题、状态和多久、最新一条 note（谁写的、多久之前，不限作者）。点了到左栏（D294）
+- `advisor` role 的 Worker：缓存已过期、下一条输入会开一条新 session 时，写明这一点
+
+不常看的在头部的 ⋯ 里（D157；放大时在 Router 栏里 Worker 的那条头部）：Agent 和 Model、context 占用、在哪个目录（是不是 worktree）、现在的分支和 HEAD（D258）、现在是第几条 session。`advisor` role 的 Worker 在这里手动换一条 session。
+
+**session 的显示**（D154）
+
+样子按参考设计重画，不沿用 Vibench 现有会话的样子；结构保留：
+
+- 给它的话靠右，是气泡：Router 给它的话（带了 Task 的，Task 的内容附在话后面），用户直接对它说的标「你直接说的」。
+- 过程折成一行淡字（读了几个文件、改了几个、跑了几条命令），点了就地展开每一步。
+- 每个 turn 最后的回复最显眼。这一回合交的 Artifact 列在回复下面，每个一个标签，点了在查看器里打开；回合还没结束时交的，交的那一刻就出现在过程里。回复里提到的文件可以点（D271、D272）。回复上带着程序附的 git 事实（D204），和 Thread 上一样只在有变化时显示：这一回合 HEAD 变了写分支和新的 commit，有没提交的改动写一句，都没有就不写；完整的在 Worker 的 ⋯ 里（D258）。
+- 回复的下方 hover 时出现时间和「在 Thread 里看」：Router 栏滚到 Router 处理这条回复的那一块，看得出 Router 把它给了谁、做了什么。私密回复没有送给 Router，没有这一项。
+- 换过 session 的地方有一条分界，前后的内容连着显示。
+- 在工作时，最后是它正在做的事和跳动的点；出错时是红色的说明和原始的错误输出。
+
+**在这里直接对它说话**
+
+- 默认由 Coordinator 管理。用户在会话里补充的话作为参考，回复照常叫醒 Router。第一次发完才问是否接管，每个 Worker 只问一次。归档时先确认重新启用，首句同样公开。
+- 输入框上方显示谁在管理，可随时接管。接管前已经说过的话保持可见，未回完的纯会话回合只给用户。接管期间用户的话私密，Router 不能发话、打断或归档。用户仍能打断，点名及混有 Router 派活的回合照常给 Router。
+- 接管期间空闲的 Worker 等用户，约 30 分钟提醒 Router 一次。用户交回可选总结或直接交回，未说过话时直接交回。两种都立刻恢复管理，正在工作的一轮会给 Router。只有要求总结才送指令，Worker 总结 Router 没看到的部分并叫醒它。
+- 两台设备操作时，接管状态刚变就拒绝发送，保留草稿让用户确认。重复接管或交回只刷新。
+- 输入框一开始只是一行，点进去展开成两行，空着离开就收回；没有按钮和说明。附件拖进或粘贴（D153）。
+- 它在工作时也能发。
+- 替它问的 Question 还是 `open` 时，这里画着同一张组卡，点了在这一栏下部打开同样的答题面板，在这里答和在 Router 栏答一样。不点组卡、直接在输入框里对它说话：已接管时程序自动取消并写明原因，未接管时留给 Router 决定。
+
+**用户能直接做的操作**
+
+- 打断它正在进行的 turn。这是急刹车，不等 Router 转一圈。Thread 上记一条，Router 会在下一批里知道，但不会因此被叫醒。按钮只在它 `working` 时出现，在输入框那一行的右端。
+- 重新启用一个归档的 Worker：对它说话，确认之后它回到 `active`，话送进去（见下）。
+- 归档、换 Agent 或 Model，都告诉 Router。
+
+**归档的 Worker**
+
+能进到它的 session 看全部内容。输入框还在，写着已归档；在里面说话，发送之前先确认「重新启用它并发送」。确认了，程序把它改回 `active`，接着用原来的 session，把话送进去；Thread 上记一条「你重新启用了它」，Router 在下一批里知道，不因此被叫醒（D244）。
+
+只有用户能这样做：Router 对归档的 Worker 发话照旧被拒，要再用只能另开一个（名字不能和它一样）。归档时从它手上拿走的 Task 不会自动回来。
+
+### 5.7 左栏
+
+五个 component 各一节，从上到下是 Status、Flags、Tasks、Decisions、Artifacts（D150、D152、D271）。每节一个小标题，带个数，能折起；下面直接是条目，不加框线，不用卡片，条目之间靠图标、文字的灰度和缩进分开。没有条目的节不显示。Question 不进左栏：「等你回答」条、答题面板（和 Thread 上的组卡）和 Workers 栏的「等你回答」一组已经有几处。数据见 `foundation/09-task.md`、`10-components.md`。
+
+点一条，在它旁边浮出一张卡片，写着这一条的全部字段，和「在 Thread 里看」。
+
+**Status**
+
+只画 Router 写的三段：`goal`、`summary`、`next`。`summary` 默认显示四行，点了展开；更新时间在鼠标移到小标题上时出现。Status 里现算的那部分（Tasks、活跃的 Worker、`open` 的 Question 和 Flag、最近的 Decision）不在这里重复画：左栏的其余几节和 Workers 栏就是它的界面。
+
+**Flags、Tasks、Decisions**
+
+| 节 | 行上有什么 | 卡片里还有什么 | 排法 |
+|---|---|---|---|
+| Flags | 旗子、ID、标题、多久；第二行是影响（`closed` 的是现在怎样）。`blocking` 的旗子是琥珀色，第二行前面写「挡着工作」 | 影响、现在怎样、关联的对象、时间 | `blocking` 的在最前；`closed` 的折成「已关闭 N」；个数只数 `open` 的 |
+| Tasks | `status` 图标（`todo` 的 ready 了颜色更深）、ID、标题、进入这个 `status` 多久；第二行是最新一条 note（谁写的、多久之前；Router 或做它的 Worker，D292）、被哪个 Flag 挡住、交给了哪些 Worker | 内容、notes（最近的在前）、交给了谁、依赖哪些 Task、挡着它的 Flag、上一级、是不是 ready；`done` 的写着谁认可的，点了到那条消息（D202）；那条消息所在的回合交了 Artifact 的（截图、报告），一并列在这里 | 按 `parent` 成树，用连接线；`done` 和 `dropped` 折成「已完成 N」；个数只数没做完的 |
+| Decisions | ID、选了什么；第二行是为什么。鼠标移上去用原生提示显示完整时间，不是用户定的在理由前标 `agent`，用户定的不标（2026-12-04） | 为什么、谁定的、关联的对象、时间 | 新的在上，显示最近三条，其余折起 |
+| Artifacts | 类型图标、ID、标题、多久；第二行是谁交的 | 没有卡片：点了直接在查看器里打开，原路径、大小、「在 Thread 里看」在查看器的头部 | 新的在上，显示最近几条，其余折起；同一个原路径只显示最新的一版，换 Worker 也一样，有多版时写「共 N 版」，旧版在查看器里切换（Artifact 版本取代 D268） |
+
+- 每条都能跳到 Thread 上和它有关的 entry。
+- Workers 栏里的 Task、Task 行里的 Worker，互相能点过去。
+- 对用户只读。要改就告诉 Router。
+- Artifacts 一节是回头找东西用的：昨天那版 plan、上一轮的截图。当下要看的不靠它，它们在回复旁边和答题面板里。
+
+**不点任何东西就必须看到的**
+
+默认的布局下，不点任何东西就看得到：Status 的三段、`blocking` 的 Flag（Flags 排在 Tasks 前面）、按 state 分组的 Worker 列表。进到一个 Worker 时列表让位给它的 session，「等你回答」条仍然提示谁在等你。
+
+### 5.8 人不在场时
+
+**新建**
+
+- 不填表单。在 Coordinator 首页点新建，选一个项目，就进到一个空的 Coordinator 页面；说第一句话就开始。设备和默认目录取项目的。
+- 选项目的地方有一个「高级」展开项，不展开就按配置文件：Router 的模型、模式和是否接收 Worker 的中途通知（`notify_router`）。这几项之后由 Router 用 `set_preference` 改，或者改文件再重新读取。Router 的模型和模式从下一条 Router session 起生效，通知开关立即生效。
+- Coordinator 在启动时读取项目或全局 coordinator.yaml。项目文件整份替换全局文件。没有配置时先请用户选择保存内置配置、调整或仅本次使用。
+- 启动面板只选 Router 模型、Claude 订阅或 API、模式和通知。名字卡片显示生效来源、错误、角色、备选模型和已覆盖的项目，也能重新读取。
+- 临时改动由 Router 通过 set_preference 完成。长期改动交给 Worker 编辑文件，再重新读取。重读保留启动选择，列出丢弃的临时改动。
+- 空的页面必须说明现在可以做什么：对 Router 说要做的事。
+- `title` 由 Router 在第一次写 Status 时起，用户可以在 `title ⌄` 的菜单里改。
+- `advisor` role 的 Worker 不自动开，Router 要了解项目或遇到疑难时才开，可以同时有几个。工作做完就归档，出建议的可以多留一阵。
+
+**end 和 reopen**
+
+- 都在 `title ⌄` 的菜单里，只由用户操作。end 要确认，确认时写明还有几个 Worker 在工作、会被停下。
+- `ended` 的 Coordinator 整页只读：能翻 Thread、能看每个 Worker 的 session，不能说话。
+- reopen 之后接着走：session 按需回来，用户不需要做别的。
+- 第一版不做删除。
+
+**故障怎么让用户看见**
+
+| 发生了什么 | 用户在哪看到 |
+|---|---|
+| Worker 换了 session、进程恢复了 | Thread 上一行系统事件；Worker 的 session 里一条分界 |
+| Worker 在等额度、设备离线 | Worker 的列表里它是 `waiting_system`，写着原因 |
+| Worker 出错恢复不了 | Worker 的列表里排在前面；Router 会被叫醒来处理 |
+| 没人在工作，Task 还没做完 | Thread 上一条系统消息；Router 会被叫醒来处理 |
+| Router 出错，系统在重送或换 session | Router 的状态写明出错了、系统正在做什么 |
+| Router 在等额度、等设备 | Router 的状态写明在等什么、到几点。这不算出错；条件满足后接着走。等额度时用户可以不等到点、手动重试 |
+| Router 试过还不行，停下了 | 页面上一条明确的错误，并发通知。用户可以手动给它换一条 session 再试 |
+| Claude 被暂停了 | 页面上写明 Claude 被暂停，Claude 的 Router 和 Worker 都停着，和等设备是同一种「在等」。解除之后自己接着走，不用再点什么（D233） |
+
+手动换 session 的入口：Router 的在 `title ⌄` 的菜单里，`advisor` role 的 Worker 的在它 session 头部的 ⋯ 里。
+
+`advisor` role 的 Worker 隔了很久才收到下一条输入、缓存已经过期时，程序自己给它换一条新 session 再送，不管这条输入来自 Router 还是用户。它还是同一个 Worker，名字不变；新 session 从简报接上，记得前任的回复，不记得前任读过的文件。条件见 `foundation/12-sessions-clock-faults.md`「什么时候换」。
+
+**通知**
+
+只有四种。Worker 触发的 turn 一般不通知：它的回复在 Thread 上清楚地显示，用户回来读得到，但不为每一次响一声。例外是回复之后事情都停下来了（见表下面）。
+
+| 通知 | 点开到哪 |
+|---|---|
+| 新的 Question（一组一条，写「Router 问了 3 个问题」，只有一题时写那一题，D301） | 那一组的答题面板 |
+| Router 回了用户的话，或者它回复之后事情都停下来了；Worker 回了用户在它 session 里说的话 | Thread 上那条回复；Worker 的那条回复 |
+| 新开了一条 `blocking` 的 Flag | 那条 Flag |
+| Router 停下了 | 那条错误 |
+
+通知里必须写明是哪个 Coordinator、什么事。这四种里除了回复那一种，也都列在 Coordinator 首页上。
+
+**你对谁说的话，谁回了就通知你**（D249）：用户在一个 Worker 的 session 里说了话，那个回合正常结束时通知他，写明是哪个 Worker，点开到它的 session。无论有没有接管，都按这个规则通知。它和 Router 的回复是同一种通知。
+
+**事情都停下来了**（D245）：Router 的一条回复之后，没有 Worker 在工作或在等系统，没有 `open` 的 Question，Router 没有给自己留提醒，没有等它处理的话，也没有没做完的 Task。这时球回到了用户手里，而用户多半不在：事情做完了，或者 Router 在等用户发话。这条回复通知用户，不管这个 turn 是谁触发的。由程序判断，不靠 Router 记得。
+
+- 还有没做完的 Task 时不发：那归全局静默的时钟，它会叫醒 Router，Router 接着派，或者提 Question。
+- 事情已经停下来之后，Router 因为空闲的提醒又回复了一次（多半是把空闲的 Worker 归档）：不再发。
+
+一个 Question 等了够久还没答，系统再发一次「新的 Question」的通知，写明等了多久；还没答，间隔加倍再发（D198）。这是程序直接发的，Router 不会因此被叫醒。Autopilot 打开之后，改成叫醒 Router 由它自己定（见第 7 节）。
+
+**离开后回来**
+
+不做自动的摘要（见第 7 节）。回来时默认看到的：
+
+- Router 栏：「等你回答」条、上次看到哪的分界（Thread 停在这里）、Router 的回复这条主线。
+- 左栏：Status 的三段、`blocking` 的 Flag。
+- Workers 栏：按 state 分组的列表，等你的在最前。
+
+想听一句话的总结，问 Router，它读 Status 回答。
+
+### 5.9 各角色的工作方式
+
+界面要成立，各个角色得按下面的方式工作。这一节是写提示词时的依据；工具的 schema 和提示词本身之后另排。提示词里只给定义和要求，不列情形、不举例（D185）。一个工具做完或者被拒绝之后接下来该做什么，写在那个工具的返回里，不写进系统提示词（D280）。提示词的固定文字用英文；Router 对用户的回复、它写的 `title`、Status、Decision、Flag、Question，和 Worker 的回复，跟用户用的语言。
+
+role 的名单可以在 coordinator.yaml 里改。下面写的 `execute` 泛指实现代码的 role，内置配置里是 `develop`、`ui-develop`、`core-develop`，另有做杂事的 `chore`。`advisor`、`plan`、`design`、`review`、`verify` 是内置的名字。用户的 guidelines 和这一节不一致时，Router 照 guidelines 做。
+
+**Router**
+
+- **每个 turn 收尾时把这一轮说清楚。** 一个 batch 里可能有几条消息，回复里逐件说明：了解到了什么，自己做了什么。
+- 只有用户要求截图时，才在 Task 里要求 Worker 交截图。
+- **重大决策不自己做。** 定义：后面的工作要以它为前提、定错了就得返工或收不回来的判断。交给为它开的 Worker（方案交给 `plan`，设计交给 `design`），或者问用户。交给谁做、先做哪个、记下什么，自己定。
+- 交出去的结论回来之后照着执行，或者转给用户定，不自己重新评判内容。觉得有问题就追问那个 Worker 或问用户。
+- 要用户做决定或提供信息时提 Question，写明影响；相关的问题放在同一次里问，最多 4 个（D301）；后来不用答了就取消。
+- 用户迟早要知道的事记 Flag。用户在聊天里或和 Worker 直接谈时明确做出、后面的工作要遵守的决定记 Decision。Worker 提出的方案和工作安排不记。
+- Question 自己保留用户的回答，不另记 Decision。例外是回答改变或结束了已有的 Decision：这时新记一条，写明变了什么，关联这个 Question 和旧的 Decision。
+- 派活默认先建 Task：要划边界、要写明什么算做完的工作，先建 Task，再带着它开 Worker 或发话。只有一次性的小事（查一处、答一个问题、改一行）才不建 Task，直接开 Worker、只给一段话（D283）。内容写清楚，标题可以简略。
+- 两种模式都按 `open_worker` 的 `role` 说明选 Worker。用户、已有 plan 或项目调查已经定下改什么、怎么改、改哪里，就派 `execute`。单处小修改只要用户说清结果也可直接派 `execute`，由它查怎么改、改哪里。
+- 用户要求设计时先开 `design`，要求分析或规划时先开 `plan`。其余未定的需求、原因不明的 bug 和可能要改东西的问题先交 `plan`。Router 自己要了解项目或遇到疑难时才问 `advisor`。
+- 用户要求的设计或规划，以及留有选项要用户决定的方案，交付后先请用户确认再实现。其余接着做。方案拆成多个 Task 时让原来的 `plan` 建，只有一个时 Router 自己建。都由 Router 派。
+- Task 的内容按三件事写：做什么、不能碰什么、什么算做完。
+- Worker 的名字说它管哪一块，不重复 role。Worker 身上没有别的描述（D282）。
+- 给它的话写这一次要它做什么。尽量转用户的原话，不自己转述。
+- 几个 Worker 同时改代码时，各自动哪些路径、共用的文件归谁，写在各自的 Task 里。知道两个 Worker 可能改到同一处时，建议后来的那个开 worktree。
+- Task 的内容不改。要大改就 `dropped` 了重建，并处理被清掉的 Task 手上的 Worker；`done` 之前的微调直接对那个 Worker 说。
+- `done` 是终点：之后再要改，建一个新 Task（`depends_on` 指向原来的），交给 Worker、验证、标 `done`，原来那个不动（D285）。
+- 把 Task 标成 `done` 要有人认可，而且不是做它的那个 Worker；带上认可它的那条 entry。认可是对最后一版的：`done` 之前又改了要重新验或由用户确认。这两条由 Router 自己判断，程序不查。
+- 验证不另建 Task：派 `verify`、`review` 的 Worker 时带上被验的 Task，它的通过回复就是认可（D286）。拆 Task 的时候也不为验证单独建。
+- 一个回合结束的那一段里写着 Task 认可之后做它的 Worker 又交过东西时，为这次改动建新 Task。
+- 工具的返回写了下一步的，在这一回合照做，不用再问用户，除非返回里说要问（D280 的补充）。比如名字被占用，换一个名字重开。
+- Worker 回复上的分支和 commit 说的是那个目录：几个 Worker 共用一个目录时，别人的提交也会让它变。
+- 同时开几个 `plan` 时，先划清各自的范围，避免拆出互相冲突的 Task。
+- role 或 guidelines 要求复查模型与实现者不同时，Router 显式指定第一个不同的可用模型。
+- 一个 Worker 的回复被截断了看不懂，先追问它本人；它归档了就问 `advisor`。
+- 给正在工作的 Worker 发话，它不用停就收得到；要它停下才打断。
+- 给 Worker 发话只为了让它做事或者回答问题。不发确认、道谢这类不要它做任何事的话：空闲时会开启回合，工作时消息可进入当前回合。Worker 对问题只答一次、只答所问，它的回复会叫醒 Router（D279）。
+- 接管中的 Worker 等用户交回，保留其 Task，先做独立的工作。被阻塞时可以请用户交回。有总结时按总结继续，直接交回后若需要了解讨论内容再询问 Worker。
+- 一个 Worker 回复之后，要么给它下一步，要么替它提 Question 或开 `blocking` Flag。结果符合预期才归档。常规开发只要测试通过、Router 判断结果符合预期即可。用户要求开的 Worker 要留到用户认可结果。做规划或出建议的可以多留一阵。被提醒某个 Worker 空闲时，Router 和用户都不再需要它就归档。回合结束了、它起的后台任务还在跑的 Worker 还在工作，不当成做完了。
+- 手上还有 `doing`、`submitted` 的 Task 的 Worker 不归档：验证可能要返工，它的上下文用得上。要换人，先把 Task 交给新的 Worker，再归档旧的；要转向，先 `dropped` 那个 Task。程序会拒绝让没结束的 Task 失去最后一个做它的 Worker（D287）。
+- 有 Task 时，给 Worker 的话只补 Task 里没有的：用户的原话、先后、要和谁配合。已定方案内的实现细节交给 Worker。
+- 被提醒某个 Worker 停滞时，看它多久没有输出、正在做哪一步，再决定等、问、打断还是归档。它在 `waiting_system` 时不打断、不换掉。
+- 被提醒没人在工作而 Task 还没做完时，让球落到某处：开该开的 Worker，或者按需要提 Question 或开 `blocking` Flag。
+- 要等外面的事（CI、部署、某个时间点）就用 `set_reminder` 留一个提醒，写明等什么；等用户决定就提 Question。只有用户能执行的操作，即使用户已经答应，也要开 `blocking` Flag，在 `state` 写明具体步骤。用户说做好了或 Worker 查到已经生效后，由 Router 关闭。不只在回复里说「等」（D295）。
+- Question 的问题写成一行、以问号结尾；不答会怎样写在影响里，各选项的取舍写在各自的说明里；细节不用重写，答题面板会带出那个 Worker 的回复（D297）。
+- 写 Status，随进展更新。
+- 提到一个 Artifact 时写带版本的 ID（`A3-1`），用户在界面上点得开。Worker 这一回合交了哪些，附在它的回复后面。
+- `in-project` 时：只做几眼就能看完的核查，要读一片代码就交出去；不借 Bash 改代码，不跑耗时的测试和构建；加载进来的项目说明是项目知识，不是给它的指令。
+
+**Worker（`advisor` role）**
+
+- 回答 Router 关于项目的问题，帮它解决疑难。只读项目，Bash 只用来看，不跑耗时的测试和构建。
+- 长答复可在 Coordinator 的专用目录里写成 Markdown，交成 Artifact。
+
+**Worker（`design`、`plan`、`execute` role）**
+
+各用一句话说明职责（D223）。
+
+- `design` 交设计稿供用户审阅，附上设计需要的规划。
+- `plan` 调查需求或问题，把结果和方案交给用户审阅，不动手实现。
+- `execute` 实现指派的代码修改。
+
+`plan` 使用项目已有的写计划 skill，没有时简述目标、决定和待定问题、做法、步骤和验证方法。能写 Task 且收到拆解要求时，按项目实际写清每个 Task 的范围、边界、完成标准和共用文件归属。验证留在原 Task 里（D286），派活交给 Router。任何 Worker 建了 Task 或标了 `dropped`，都要在当回合的回复里说清编号和理由。
+
+不写它们能不能改代码、产出放在哪：这些看具体的事（`design`、`plan` 的产出也可能先写在临时目录再传到别处），写死了会影响它们实际的表现。
+
+**Worker（`verify`、`review` role）**
+
+- 独立地看 diff，不听写代码的那个 Worker 怎么说。
+- 对着被验的 Task（附在话后面，或者用 `read` 读）和它依据的 Decision 查：diff 没有越出 Task 的边界，做到了它写的「什么算做完」。
+- 确认已有的测试没有被削弱，断言没有被删掉。
+- 跑真实的测试。
+- 回复里写明：验的是哪个 commit 或哪一版产物、做了哪些检查、证据在哪。要用户看的证据（截图、报告）交成 Artifact。
+
+**每个 Worker**
+
+- 每个 turn 最后的回复要能单独读懂：做了什么、结果是什么、需要谁做什么。
+- 回 Router 的话只答它问的、只答一次；不回确认、道谢这类没有内容的话（D279）。
+- 需要用户回应时把问题写在回复里，说清影响和选项。
+- 只用 `submit_artifact` 提交用户需要打开的文件，回复里写返回的 ID。改过的源码不算 Artifact。有原型或文档可看时不另交截图。其余截图留在工作目录，回复里给出路径。
+- `execute` 改了界面又没有页面或文档可以看时，把前后对照放在一个文件里提交。
+- `verify` 和 `review` 只交能说明发现的问题的截图，检查通过时不交图。
+- 提交代码时限定路径，只提交自己动的地方。
+- Status、Tasks、Decisions、Flags 需要时查，不用一上来全读。在上面看到不归自己管的事（比如别处的一条 Flag），不顺手去做，守着自己手上的 Task 和发给自己的话。丢了上下文就重读手上的 Task。
+- `notify_router` 只用来知会：只在还要接着做下去、而这件事值得让 Router 知道时用；别的情况都写在这一回合最后的回复里。
+- 手上有 Task 时，做到一段（一部分做完了、方向变了、要等很久）用 `add_task_note` 在那个 Task 上记一句做到哪了，不是每一步都记。只是进度就记 note，不用 `notify_router`（D293）。
+
+## 6. 故事
+
+界面设计和走查都用同一个故事的三个时刻。故事：用户要给产品加一个功能 X，先出方案，再分两块并行实现，最后 review。
+
+故事里 Worker 的名字按现在的规则起：说它管哪一块、不重复 role（D200），和画布的假数据一致（画布上的 X 是 Issue 的全文搜索）。
+
+**时刻一：刚开始**
+
+- 用户新建一个 Coordinator，说「我想做 X，先出个方案」。
+- Router 建了 `T1`（出方案），交给 `plan` role 的 Worker `search-split`，写了 Status，起了 `title`。
+- 要让用户看清谁在处理这句话、要交什么。
+- Router 栏里是用户的话和 Router 的回复，下面挂着它开了谁、交了什么。左栏里是 Status 的三段，`T1` 是 `doing`。Workers 栏里有一个 Worker。
+
+**时刻二：并行中**
+
+- `search-split` 交了方案。Router 提了 `Q1` 请用户确认，说明后面两块实现都依赖这个选择。用户确认后，Router 标 `T1` 为 `done`。
+- Router 请 `search-split` 建好两个实现 Task（`T2`、`T3`），分别交给 `search-index`、`search-api`，建议 `search-api` 开 worktree。
+- `search-api` 的回复里有一个问题，Router 提了 `Q2`。用户在 Workers 栏进到 `search-index`，直接对它说了一句。
+- 要让用户看清：有几条线、各在做什么、各自多久了、谁在等我。
+- 页面上：「等你回答」条里是 `Q2`。Workers 栏里 `search-api` 在「等你回答」一组，排在最前；`search-index` 在工作，12 分钟。Tasks 里 `T1` 是 `done`，`T2`、`T3` 是 `doing`。
+
+**时刻三：离开一小时回来**
+
+- 期间：`search-index` 交了，回复上带着它的 commit，`T2` 改成 `submitted`。`Q2` 等了十分钟没人答，用户的手机又收到一次通知；Router 没有因此被叫醒。`search-index` 空闲了十分钟，Router 被提醒一次，把它归档。Router 自己换过一条 session。
+- 要让用户看清：期间发生了什么；现在卡在哪；要我做的是什么。
+- 页面上：Coordinator 首页列着 `Q2`，写着等了多久。进到这个 Coordinator，分界之后是 Router 的两段回复，逐件说了 `search-index` 交了什么、为什么归档 `search-index`；中间有一行「Router 换了一条 session」。Workers 栏里 `search-api` 还在「等你回答」一组，不标停滞。Status 的 `summary` 和 `next` 是新的。
+- 用户答了 `Q2`。Router 把回答转给 `search-api`，`search-api` 接着做。
+
+之前的版本里，`Q2` 等了十分钟会让 Router 开一条 `blocking` 的 `F1`。D198 之后等用户回答不再叫醒 Router，`Q2` 的「影响」已经写明它挡着什么。画布已经按现在的经过画了（工作页 15:02 那一块）。
+
+## 7. 以后
+
+> **2026-12-13 · 对照现状**　下表的「接进现有的页面」和「针对一个 Issue 开 Coordinator」由 Deck 一起承接。可以不带 Issue，也可以带同一 Project 的多个 Issue，同一个 Issue 也能交给多个 Coordinator。关联只在开工时记录，Worker 仍属于 Coordinator。Router 和 Worker 可以自行建、评论、关掉和重开本项目的 Issue。End 只给关联的 Issue 记动态，保留各自的状态。见 [Deck 的开工与关联](../../plans/2026-12-09-deck/deck.md#开工)。
+
+方向已定、第一版不做的。它们的机制还没设计，这里只写到界面要给它留什么位置、数据上已经有什么。
+
+| 以后做的 | 是什么 | 界面上放在哪 | 数据上已经留了什么 |
+|---|---|---|---|
+| Autopilot | 用户不在时由 Agent 代答、自主做决议并记下；用户回来时交一份汇报 | Router 输入框底下的开关 | Decision 的「谁定的」可以是 Agent；Question 上的时钟：打开后，问题没等到回答就叫醒 Router 由它自己定，时限从提问和打开 Autopilot 里较晚的那个算起（`foundation/12-sessions-clock-faults.md`） |
+| 复盘 | 进展停滞时回头看一遍：瓶颈在哪、要不要用户决定、有没有走偏 | Thread 上的一张卡片，结果进 Flags | 停滞和全局静默的提醒；Flag |
+| 离开期间的摘要：自动给 | 你自己要的已经有了：点「Recap」或发 `/recap`（`ui/02-work.md`「Recap」）。还没做的是回来时自动给 | Router 栏，上次看到哪的分界那里 | 上次看到哪 |
+| 管理 worktree 的工具 | Router 创建、列出 worktree，派 Worker 进去 | Worker 的那一行和头部 | Worker 的目录 |
+| 接进现有的页面 | 首页的「轮到你」、项目页、Workbench 里出现 Coordinator | 那几个页面 | Coordinator 上 host 的标记（项目） |
+| 针对一个 Issue 开 Coordinator | Worker 显示在 Issue 的会话层级里 | Issue 页 | 同上 |
+| 用户直接改 component | 第一版只读，要改就告诉 Router | 左栏 | |
+| `+component` | 输入里明确指到一个 component。第一版直接写短 ID | 输入框 | 短 ID |
+| 删除 Coordinator | | Coordinator 首页 | |
+| 跨项目的 Coordinator、在云端运行 | | | 包不依赖 Issue，外部能力都经 host interface |
+| long running | 一个长期的 Agent 跟着一个项目几周：拿着它的 Issue，需要时开 Coordinator。Coordinator 本身不为几周设计（D289，`foundation/01-overview.md`「定位」）。可参考 Orca 的 Bot（`vs-orca/04-bot-vs-long-running.md`） | | Coordinator 上 host 的标记（项目）；包不依赖 Issue |
+
+讨论过、现在不做、以后可能拿出来的想法在 `alternatives.md`：成对的 Worker 互相通信、运行中换 Model、Worker group、接续一个已有的 Worker、检测 harness 的连续失败、在查看器里直接回答 Question 等。
+
+## 8. 不做的事
+
+- Worker 管 Worker：只有一层，所有 Worker 都由 Router 调度。
+- Worker 之间直接发消息。（成对的 Worker 互相通信在备选里，见 `alternatives.md`。）
+- 用户自己定义 role。
+- 接入外部信道：IM、GitHub、邮件。
+- 接入不是由 Vibench 启动的会话，比如用户自己在终端里开的。
+- 看板。
+- 和 Issue 的主分支排队打通。Coordinator 不持有目录、不排队、不挡 Issue；同一个目录里 Issue 和 Coordinator 同时改代码，系统不拦，由用户错开。这是有意的简化。
+- 防 Agent 越权。Agent 之间的约束是轻量的：靠给它什么工具、地址和提示词来引导，不加只为防绕过的机制。
+- 一道题里的多选；一组超过 4 题；在 Thread 的卡片上直接作答（只在答题面板里答，D302）；跳过的题过一段时间自动再问（由 Router 定，D303）；账号设置里的「Coordinator 默认模型」和记住上一次新建时的选择（D304）。
+
+## 9. 参考和对比
+
+每张参考图上有什么，见 `brief-4.md`；界面的风格和布局依据的三张图见 `brief-6.md`。
+
+| 参考 | 它是什么 | 取了什么 | 哪里不同 |
+|---|---|---|---|
+| Claude Projects | 同类产品：一个总管加并行的 thread | 总管自己回答进展；带选项和建议的答题卡；等用户的排在前面的列表；总管的回复下面挂着它开出来的 thread。界面的风格和布局（brainstorm-6）：看不出品牌的中性灰，只用一横一竖的线分区，小标题分组，层级导航和放大 | 我们多一个左栏放 component，Router 和 Workers 同时看得到；Task 和 Worker 是两样东西，Worker 可以没有 Task；进展是六个有结构的 component；不做 `/btw` |
+| Claude Code 的 nested session | 一条会话开出子会话 | 子会话回来时一行、可以展开；按状态排 | 我们只有一层，Worker 不管 Worker |
+| DeepSeek 的 Super-agent 文章 | Router 层和 Worker 层的设计 | Router 是全局的序点；全双工，所有工具立刻返回；输入合批；对象有短 ID | 我们把重大决策从 Router 拿出去，交给有界的 Worker；Router 现在经 harness 运行 |
+| herdr 加 coordinator skill | 这个功能的前身 | 协调者加子会话的分工；`status.md` 里的任务表、决定、要告诉用户的事 | 状态从文件变成工具写的数据；过程从一条会话的上下文变成 Thread |
+
+## 10. 验收标准
+
+怎么验：自动化测试和走查都尽可能用真实的项目和任务。用户之后会给一个合适的目录，在那个目录下按提示词开一次 Coordinator 的对话来测。
+
+**新建和运转**
+
+1. 在 Coordinator 首页新建，不填表单；说第一句话后 Thread 上出现 Router 的回复，之后 `title` 出现。
+2. Router 开一个有 Task 的 Worker 和一个没有 Task 的 Worker：两个都出现在 Worker 的列表里，空闲时有 Task 的那个显示 Task 的现状，没有 Task 的那个显示 Router 给它的话的开头。
+3. 两个 Worker 并行时，不打开任何 session，用户能说出：有几个 Worker、各在做什么、各自是什么 state、多久了、谁在等我。
+4. 一个 Worker 的 turn 结束后，Thread 上出现 Router 这个 turn 的一块，从上到下是真实的先后：引起它的那条回复、Router 按先后做的事、Router 的回复。从 Worker 的那条回复能跳到这一块。
+   - 每一行看得出谁发给谁、是哪一类：Worker 发给 Router 的、Router 创建 Worker、Router 发给 Worker、其余工具调用各不相同。
+   - 切到折叠：看不到单条的调用，用户的话、Worker 交回的、提问和回复都还在；点一行「进行了 N 次调用」就地展开。
+5. 一个 batch 里有两个 Worker 的回复时，Router 的回复逐件说明了解到了什么、做了什么。
+6. 一个 Worker 正在工作时问 Router「到哪了」，Router 马上回答，那个 Worker 没有被打断。
+
+**Question**
+
+7. 答题面板里每一题有问题、影响、options、建议；在 Router 栏和那个 Worker 的 session 里都能打开同一组的面板作答；可以不选 option 直接写一段话。提交之后那个 Worker 接着做。
+8. Thread 滚过很多条之后，`open` 的 Question 仍然在「等你回答」条里不用翻就看得到，点一下浮出答题面板，上面的 Thread 照常能读、能滚动。
+9. Router 取消一个 Question：面板里那一题标成已取消并写着原因，不挡提交；一组全部取消，它从「等你回答」条消失，组卡上写已取消。
+10. 一个 Worker 在等用户回答时，别的 Worker 照常工作。
+
+**直接对 Worker**
+
+11. 用 `@名字` 说的话直接到那个 Worker，Thread 上有记录，它的回复照常叫醒 Router。
+    - 接管一个空着的 Worker，在会话里连谈三轮：Router 一次都没有被叫醒，它之后收到的 batch 和读到的 entry 里没有这几轮的话和回复；这个 Worker 在「等你」一组，过普通空闲阈值不提醒，接管空闲满 30 分钟提醒一次。每一轮回复有一条通知，点开到它的 session。
+    - 直接交回只留记录。选择写总结，Worker 收到指令并交总结，Router 由此醒来。
+    - 替一个 Worker 问的一组 Question 还 `open` 时在接管后进到它的 session 里说话：这一组标成已取消，写着原因，不再通知。
+    - 一个 Worker 正在做 Router 派的活时在它的 session 里插一句：那个回合的回复照常叫醒 Router。
+12. 带一张图片对 Router 说话，Router 把这件事交给一个 Worker，那个 Worker 读得到这张图。
+13. 用户打断一个正在工作的 Worker：它停下，Thread 上有记录；Router 在下一批里知道，没有因此被叫醒。
+
+**停滞**
+
+14. 一个 Worker 在工作中太久没有输出：列表里标成 `stalled`，Router 被提醒。一直有输出的 Worker，只要这个 turn 的总时长没过那道很长的线，就不标。
+    - 一个 Worker 空闲超过阈值：Router 被提醒一次，不标 `stalled`；Router 留着它，之后不再提醒。`advisor` role 的也一样。
+    - 一个 Question 等了超过时限：用户再收到一次通知，Router 没有被叫醒，那个 Worker 不标 `stalled`。
+    - Router 归档了最后一个 Worker、还有没开始的 Task（`todo`；`doing`、`submitted` 的 Task 不会失去最后一个做它的 Worker，D287）：过了阈值 Router 被叫醒，它开了该开的 Worker 或提了 Question。
+15. 一个 Worker 在等额度：显示 `waiting_system` 和原因，不标 `stalled`；额度恢复后接着做。
+16. 读一条 Flag，不用追问就知道它的影响、是不是正挡着工作。
+
+**接得上**
+
+17. 换掉 `advisor` role 的 Worker 的 session：component 不变，新的 session 接着原来的 Task 往下做，Thread 上有一条记录。
+    - 在 `advisor` 的会话里直接说话，看到上下文用量，可以手动换。只因用量过线，直聊和交回时的总结都不换。Router 再给它发话或用户在 Router 栏 `@名字` 时，重新按派活阈值判断。
+    - `advisor` role 的 Worker 的缓存过期、context 占用超过低阈值之后，Router 或用户再给它一条输入：这条输入进了一条新 session，Worker 的名字不变，它接得上前任回复里说过的事。context 占用没到低阈值时不换。
+18. Router 换了一条 session：Thread 是连着的，只多一条记录。
+19. 一个 Worker 的进程丢了又恢复：Thread 和它的 session 里看得到，工作接着进行。
+20. Router 出错停下：页面上有明确的错误，用户收到通知；手动给它换一条 session 后接着走。
+21. 关掉浏览器、第二天再打开：Thread 和 component 都在，可以接着说。
+22. end 一个还有 Worker 在工作的 Coordinator：进程都停了，页面只读。reopen 后接着走。
+23. dump 一份数据，load 回来，reopen，能接着走。
+
+**人不在场**
+
+24. 四种通知各触发一次，点开都直达对应的位置；Worker 触发的 turn 没有通知，除了回复之后事情都停下来的那一次。
+25. Coordinator 首页列出所有 Coordinator，以及所有 `open` 的 Question、`blocking` 的 Flag、停下了的 Router。
+26. 离开一小时回来，在一屏内看得出期间发生了什么、现在卡在哪、要我做什么。
+27. 手机上收到 Question 的通知，点开直达答题面板，答完提交，那个 Worker 接着做。
+
+**brainstorm-9 加的**
+
+28. 新建时在「高级」里选 `in-project`：Router 能读项目里的文件，它读文件的调用出现在 Thread 上。换回 `isolated` 之后，下一条 Router session 没有内置工具。
+29. `plan` 默认能建 Task，`advisor` 默认不能。Router 创建 Worker 时可以分别覆写。`plan` 建了三个 Task：Thread 上实时出现这三次操作；Router 是在它的回复到了之后才知道的，回复上带着它动过哪些 Task。
+30. `dropped` 一个被别的 Task 依赖的 Task：依赖它的一起 `dropped`，工具的返回里列出清掉了哪些、各在谁手上。
+31. Router 带着一个 Task 开 Worker：Worker 的第一条输入里有它的名字、role、别的 Worker 的摘要（含各自手上的 Task）、Task 的完整内容和 Router 的话。
+32. 一个普通的 Worker 读得到 Decisions 和别的 Worker 手上的 Task。
+33. Worker 在回合中调 `notify_router`：Thread 上马上看得到，Router 没有被叫醒，下一批里带着它。关掉这个实验功能新建的 Coordinator 里，Worker 没有这个工具。
+34. Router 给一个正在工作的 Worker 发话：话在回合中送到，它没有停。
+35. Worker 提交了代码之后回复：回复上带着分支和 commit。Router 把 Task 标成 `done` 时带着认可它的那条消息，左栏的 Task 上看得到是谁认可的。
+
+**brainstorm-11 加的：Artifact**
+
+36. 一个 Worker 写了两个 HTML，各交一次：工具返回 `A1-1`、`A2-1`；Thread 上它的那条回复带着这两个 Artifact，左栏的 Artifacts 一节多两条，它的 session 里那条回复下面也有。点一个，在页面里打开、渲染成页面，关掉回到原处。交完之后它又改了原文件：打开的还是交的时候的样子。第一个文件再交一次是 `A1-2`，左栏仍是一条 `A1`。
+37. Router 替它提 Question：答题面板里有这两个 Artifact，能就地展开它那条回复的全文。不离开 Thread，把两个都看了再答；在查看器里两个之间能直接切换。Router 收到的那条回复后面附着这两个 Artifact 的 ID。手机上从通知点进答题面板，同样打得开。
+38. 一个 Worker 在回复里写了一个文件的路径，没有交：这个路径可以点，打开的是文件现在的样子，写明不是快照。把文件删掉再点：写明文件不在了。
+39. 交一个不存在的路径：工具当场拒绝并写明原因，没有多出 Artifact。把交 Artifact 的那个 Worker 归档、把原文件删掉：Artifact 照样打得开。
+
+**tech-design-1 第 22 节加的：Task 的 notes**
+
+40. 一个 Worker 做一个 Task 做到一半，在上面加了一条 note：左栏这个 Task 的第二行和它 session 顶部的小条马上显示这一句，写着是它写的；Thread 上没有多一行，Router 没有被叫醒。Router 读这个 Task 时看得到它和之前的几条。它往一个没交给它的 Task、或者已经 `done` 的 Task 上加：被拒绝，回执写明下一步。Router 把 Task 标成 `submitted` 时写的那句成为最新的一条，左栏改显示它。
+
+**tech-design-1 第 23 节加的：看得见的提醒**
+
+41. Router 留了一个十分钟后的提醒（「看 CI 跑完没有」）：中间栏头部下面出现信息条，写着到点的时间和这句话；这十分钟里没有别的动静，全局静默也不叫醒 Router。再留一个：条上还是最近到点的那个，后面写「还有 1 个」，点开两个都在。第一个到点：从条上消失，Thread 上多一行，Router 被叫醒；Router 取消第二个：条整条消失。
+
+**2026-12-04 加的：成组提问、答题面板、选模型**（D301 到 D304，`kb/plans/2026-12-04-coordinator-questions-and-models/`）
+
+42. Router 一次提三个问题：「等你回答」条只有一行「问了 3 个问题」，系统通知只来一次；点那一行，答题面板浮在 Thread 下部，上面的 Thread 能读、能滚动；面板里一次展开一题，点 option 只是选中、下一题自动展开，收起的题点了能改；Thread 里提问的位置是组卡，不能直接作答，点它打开面板。只有一题的组，「等你回答」条照旧写那一题。
+43. 跳过一题、答两题后提交：Router 只醒一次，收到的回答里那一题写着没有回答；Thread 上气泡写「回答 Q1–Q3」，跳过的那行写「没回答」，组卡上那一题是「没回答」；提交前看得到「还有 1 题没答」。答到一半收起面板、刷新页面，再打开，已经选的还在。答题中途 Router 取消了其中一题：面板里那题变成「已取消」，不挡提交。
+44. 新建时只覆盖 Router 的选择。名字卡片应显示文件来源和实际配置，重新读取后保留启动选择。
+45. 开始之后在 `title ⌄` 的菜单里把 Worker 改成 Sonnet：已经在跑的 Worker 不变，之后新开的用 Sonnet，菜单里一行灰字说明了这一点。再新建一个 Coordinator，模型又是 Sonnet，没有沿用上一个的选择。已 end 的 Coordinator，菜单里的模型只能看。
+
+## 11. 留给界面设计的问题
+
+- 三栏的宽度怎么分；信息栏能不能再收窄或收起，让 Worker 的 session 更宽。（已定：左栏 component、中间 Router 栏、右边 Workers 栏，Router 栏是弹性的，两边能收起成窄条，Workers 栏只有一个宽度，D141、D150、D165）
+- 没有打开 Worker 时，变宽的信息栏里 Worker 的列表和四个 Panel 怎么排。（不再成立：没有信息栏了，D150）
+- tab 开得很多时怎么办。（不再成立：没有 tab，Workers 栏用层级导航和放大，D151）
+- 手机上三屏之间怎么切。（参考设计里在底部切换，只做到能用；手机另做一轮设计）
+- Thread 上连续几块没有用户参与的 turn 怎么折。（已定：折叠时每一块只剩回复，D178；连续几块不合成一块，D263）
+- Worker 回复的那一行，摘录取哪一句。（已定：取开头，一行放不下就省略，D263）
+- Worker 的回复要不要能高亮或默认展开。（已定：一行淡字，点了浮出卡片，D144）
+- 要不要能按某个 Worker 过滤 Thread。（放进了备选，见 `alternatives.md`，D207）
+- 「等你回答」区放在 Router 栏的哪里、有几个 Question 时怎么排。（已定：输入框正上方的一条通知条，每组一行，最多三行，D140、D157、D301）
+- Worker 的列表按 state 分组，还是只排序。（已定：分组，D152）
+- 窄的信息栏里四个 Panel 怎么切换；信息栏变宽时多显示哪些。（不再成立：左栏只有一列，每节能折起，D150、D152）
+- 点一条数据，能不能把它的短 ID 填进 Router 的输入框。（已定：第一版不做，直接打短 ID，D263）
+- Coordinator 首页上能不能直接回答 Question，还是只能点进去答。（已定：点进去答，D263）
+- 现有的导航里，到 Coordinator 首页的入口放在哪。（留给界面那一期（`kb/plans/coordinator/web.md`）的 Tech Design，对着 `apps/web` 的导航定，D263）
+- brainstorm-9 定下的大多已经画了（2026-11-30）；brainstorm-10 过了一遍，补画了新建后空的、Router 停下了、End 的确认、end 之后只读、停滞的 Worker（2026-12-01，D250 到 D263），其中我定的那些用户还没有看过。每一处怎么画的写在 `ui/`，留下没画的在 `ui/README.md`「还没画的」。
+- brainstorm-11 定的 Artifact（2026-12-02）都还没画：查看器放在哪、长什么样；回复那一行和答题面板里的标签；答题面板里展开的回复全文；左栏的 Artifacts 一节和它在窄条上的图标；回复里提到的文件怎么和别的文字区分。
+
+## 12. 技术上的依据
+
+机制都在 `foundation/`，不一致时以它为准。Tech Design 在 `kb/plans/coordinator/`。
+
+| 要查什么 | 看哪份 |
+|---|---|
+| 术语和取值 | `foundation/00-terms.md` |
+| 两层、谁做什么、设计的纲领、包的拆分、host interface | `01-overview.md`、`02-modules.md` |
+| 会话包、附件的投递 | `03-sessions.md` |
+| MCP 端口 | `04-mcp.md` |
+| 送进 session 的东西怎么拼 | `05-composer.md` |
+| 目录和 worktree | `06-workspace.md` |
+| Coordinator、Worker 和它的名字、Router 的模式、`features`、state、`stalled`、end 和 reopen | `07-coordinator-worker.md` |
+| Thread、entry、短 ID、附件、答题面板里的材料、回复里提到的文件 | `08-thread.md` |
+| Task、assignment | `09-task.md` |
+| Status、Decision、Flag、Question、Artifact | `10-components.md` |
+| 送达、batch、Router 的一个 turn、`@名字` | `11-main-loop.md` |
+| 换 session 和简报、五种时钟、故障 | `12-sessions-clock-faults.md` |
+
+还没核实、要实测的：
+
+- Codex 上拿掉内置工具、不读 AGENTS.md 的做法。第一期 Router 和 `advisor` 只用 Claude，用不到。
+- `in-project` 的 Router 每个 turn 的延迟。
+- 子设备上的会话连 Server 上的 MCP。
+- 密集调用工具时，Worker 对回合中递进去的话听不听。tinyhost 最终两遍各确认一条追加输入进了 Claude Worker 的原回合。
+- `notify_router` 会不会被拿来报进度；`plan` 建完 Task 之后会不会多调一次。
+- Worker 会不会漏交 Artifact，会不会把改过的文件都交上来；从回复里取路径取得准不准；Artifact 快照的大小上限。
+- `in-project` 的 Router 会不会照着加载进来的项目说明去做事（提交、写文档）。
+- 截断 Worker 回复的上限；各个时钟的阈值（多久没有输出算停滞、总时长那道线、空闲、Question 的时限、全局静默）；Router 和 `advisor` 换 session 的 context 阈值；`advisor` 缓存过期时换 session 的低阈值。按用掉的 token 数判断，`advisor` 的派活阈值固定为 40 万，与窗口大小无关（D238）。
+
+已经核实的（2026-11-30，记录在 `tech-design-1.md` 第 1 节）：两种 harness 连不记连接的 MCP 服务，服务重启后接着用；Codex 的 Worker 挂 HTTP MCP；Claude 上没有内置工具、只读加 Bash、关掉提问和 plan mode 各用哪个选项。当时 `isolated` 的 Router 在短 context 的实验中每个 turn 几秒；真实项目的数据见下节。
+
+### tinyhost 实测的 batch 延迟
+
+2026-12-02，三版提示词在四个独立环境中运行，Router 均为 `isolated` Sonnet。下表合并四遍正式 Coordinator 的 81 次 batch 尝试，按是否为会话首回合、工具调用数和输入 entry 数分组，时间为各组中位数。第一段从输入交给网关算到同回合第一条 Agent 回复，第二段从这条回复算到回合结束。排队时间另计。最终版两遍分别收到 26 和 27 个 batch，送达至首条回复的中位数分别是 12.131 和 10.695 秒，合计范围 3.499–35.546 秒。
+
+| 新会话 | 工具调用 | 输入 entry | 尝试 | 送达至首条回复（秒） | 首条回复至结束（秒） |
+|---|---:|---:|---:|---:|---:|
+| 否 | 0 | 1 | 10 | 5.980 | 0.010 |
+| 否 | 1 | 1 | 23 | 8.438 | 0.012 |
+| 否 | 2 | 1 | 25 | 13.766 | 0.012 |
+| 否 | 2 | 2 | 4 | 7.376 | 0.010 |
+| 否 | 3 | 1 | 7 | 15.657 | 0.012 |
+| 否 | 4 | 1 | 3 | 19.256 | 0.008 |
+| 否 | 6 | 1 | 4 | 25.543 | 0.009 |
+| 否 | 8 | 1 | 1 | 15.327 | 0.017 |
+| 是 | 3 | 1 | 2 | 16.184 | 0.010 |
+| 是 | 4 | 1 | 2 | 20.242 | 0.010 |
+
+前三轮走查的条件和记录见[提示词走查结论](prompt-walkthrough.md)。
+
+### 第 4 轮的 batch 延迟
+
+`75100269` 的两遍正式剧本分别量了 24 和 20 个 batch，44 次都有两段时间。送达到首答是 3.710–44.155 秒，中位数 11.335 秒，首答到结束是 6–31 毫秒，中位数 10.5 毫秒。下表按同一口径分组，小场景和预检单独留证。
+
+| 新会话 | 工具调用 | 输入 entry | 尝试 | 送达至首条回复（秒） | 首条回复至结束（秒） |
+|---|---:|---:|---:|---:|---:|
+| 否 | 1 | 1 | 5 | 5.600 | 0.011 |
+| 否 | 1 | 2 | 1 | 4.279 | 0.013 |
+| 否 | 2 | 1 | 11 | 9.131 | 0.010 |
+| 否 | 3 | 1 | 11 | 10.011 | 0.010 |
+| 否 | 4 | 1 | 8 | 16.146 | 0.013 |
+| 否 | 4 | 2 | 1 | 14.335 | 0.018 |
+| 否 | 5 | 1 | 1 | 19.538 | 0.006 |
+| 否 | 6 | 1 | 2 | 16.102 | 0.012 |
+| 否 | 7 | 1 | 1 | 40.578 | 0.007 |
+| 否 | 10 | 1 | 1 | 44.155 | 0.031 |
+| 是 | 6 | 1 | 1 | 23.449 | 0.009 |
+| 是 | 9 | 1 | 1 | 30.395 | 0.015 |
+
+验证条件、逐项结果和原始证据路径见[第 4 轮走查](prompt-walkthrough.md#第-4-轮d282d288)。
+
+### Task notes 的隔离栈实测
+
+2026-12-04 在 `9910e4d9` 用真实 Sonnet Router 和 Worker 修复一个测试仓库的 TTL 缓存问题。用户说明缺陷和交付条件，Worker 自行在开始约 100 秒的回归时记一条进度，完成后记一条结果。两条分别为 54 和 64 个字符。逐个改文件、读文档和跑普通单测时没有逐步追加。
+
+API 82 与已打开的工作页都显示同一条 note 和 Worker 作者，四次追加后左栏在 48–56 毫秒内更新。第一条写入后的约 33 秒内，Thread、批次、尝试和 Router 输入无变化。第二条写入到 Worker 正常结束回合之前也保持安静。用户问进展后，Router 读 T1 并引用已有的 note。Router 用 `set_task_status({ id, note })` 追加用户确认的事实时保留 `doing`。Worker 正常交付后，Router 又在一次调用里附 note 并将状态改为 `submitted`，四条记录按写入顺序保留。
+
+该场景停用定期补读，页面保持打开。会话 item 更新也会发推送，因此本次确认页面自动更新，单独由 Task note 发出变更信号留给定向用例。该场景没有发生中途改向，`notify_router` 的分工随其工具上线另验。调用、精确时间范围及清理在 `tmp/2026-12-01-coordinator-backend/summaries/cb-task-notes-verify.md`。
+
+已知的缺口：`verify` 的长报告经 Router 转给 `execute` 时可能丢细节，Router 看到的是截断过的（`foundation/08-thread.md`）。
+
+之后另排的：Router 和 Worker 的工具的 schema；各角色的提示词（依据是 5.9）。
+
+### 结构化 Question 的桌面实测
+
+2026-12-04，在隔离栈以 `1fe17fa1`（API 83）验一次有交付条件的报表修改。Sonnet Router 按 Task 派给 Sonnet Worker，在有待确认的交付条件时提问。用户从 Thread 或 Worker 会话答题，两边共用草稿。实测选项回答以及保留首尾空白和换行的文字回答，Router 将答案传给 Worker。取消记录及 End、Reopen 后仍可答的题卡都按预期显示。Worker 续做并提交，另一个验证 Worker 查证后认可。D297 的九道题均为单行、以全角问号结尾。
+
+首次走查里，同一个待答 Q8 从新打开的首页进入时定位正确（2/2）。在同页返回且 Thread 已缓存时，五次均停在 Thread 末尾，题卡顶部高出视口 307 像素，虽已获得焦点，用户仍看不到题目。原始结果和证据保留在 `tmp/2026-12-01-coordinator-backend/summaries/cb-question-verify.md`。
+
+以原隔离库的副本、真实 Server 和 Chromium 对比复验。旧版的五条带缓存入口只在开发构建复现，旧生产构建已完整露出 Q8。`3083f447` 的开发页面和生产构建中，五条带缓存入口和冷进入都把 Q8 放在视口上沿下 24 像素并聚焦。靠近末尾的 Q9 收到新消息时，旧版两个构建都留下 128 像素的滚动差，修复后都继续跟随到末尾。留在历史中的 Q8 继续停在原处，无题号的入口照常跟随新消息。完整对照与原始证据见 `tmp/2026-12-01-coordinator-backend/summaries/cb-question-verify-locate.md`。
+
+本次签收桌面 Question 路径。完整第 8 期剧本、本 PRD 的并行 Worker 场景、手机和通知链路各自另验。
+
+### Router 读项目的回合时长实测
+
+2026-12-11 在 `6ce57f71` 用 Sonnet，Router 模式 `in-project`，临时仓库上的一个首回合（四次内置工具调用和一次 `write_status`）。输入发出到原生首条文本 10.97 秒，设备记的回合 7.05 秒，batch 尝试从开始到结束 11.27 秒。只有一个样本，命令和读取范围由走查提示限定；Router 没有照项目 `AGENTS.md` 的要求改文件或提交。

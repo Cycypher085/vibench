@@ -1,0 +1,920 @@
+<title>排队与 Worktree 标签</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&family=Overpass+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a design-review document on Vibench's own panel enamel; each scene is a bench of real-size mocks with short notes under it. */
+:root {
+  --sans: "Overpass", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
+  --mono: "Overpass Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --bg: oklch(0.925 0.017 168);
+  --desk: oklch(0.9 0.02 170);
+  --edge: oklch(0.87 0.02 170);
+  --card: oklch(0.99 0.004 168);
+  --rule: oklch(0.885 0.028 205);
+  --track: oklch(0.62 0.02 205);
+  --fg: oklch(0.23 0.022 215);
+  --muted-fg: oklch(0.44 0.02 205);
+  --secondary: oklch(0.965 0.009 168);
+  --accent: oklch(0.895 0.02 170);
+  --input: oklch(0.72 0.022 190);
+  --plate: oklch(0.22 0.018 220);
+  --plate-ink: oklch(0.97 0.004 168);
+  --action: oklch(0.38 0.045 195);
+  --action-ink: oklch(0.97 0.004 168);
+  --focus: oklch(0.5 0.12 60);
+  --lamp-white: oklch(0.995 0.002 168);
+  --lamp-off: oklch(0.84 0.012 185);
+  --hand: oklch(0.8 0.16 75);
+  --caution-ground: oklch(0.955 0.05 85);
+  --caution-ink: oklch(0.42 0.1 65);
+  --work-lamp: oklch(0.62 0.15 250);
+  --work-edge: oklch(0.78 0.09 250);
+  --stop-lamp: oklch(0.88 0.16 98);
+  --stop-edge: oklch(0.84 0.15 95);
+  --ask-lamp: oklch(0.78 0.16 65);
+  --done-lamp: oklch(0.63 0.16 150);
+  --grey-lamp: oklch(0.62 0.015 200);
+  --ink-rim: color-mix(in oklch, var(--fg) 60%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: oklch(0.2 0.014 225); --desk: oklch(0.225 0.015 225); --edge: oklch(0.27 0.015 225);
+    --card: oklch(0.235 0.014 222); --rule: oklch(0.31 0.02 215); --track: oklch(0.5 0.02 205);
+    --fg: oklch(0.93 0.01 168); --muted-fg: oklch(0.72 0.02 195); --secondary: oklch(0.29 0.015 222);
+    --accent: oklch(0.3 0.016 222); --input: oklch(0.45 0.02 210); --plate: oklch(0.9 0.01 168);
+    --plate-ink: oklch(0.2 0.014 225); --action: oklch(0.76 0.045 190); --action-ink: oklch(0.2 0.014 225);
+    --focus: oklch(0.78 0.15 75); --lamp-white: oklch(0.97 0.004 168); --lamp-off: oklch(0.36 0.014 215);
+    --hand: oklch(0.82 0.16 75); --caution-ground: oklch(0.28 0.045 75); --caution-ink: oklch(0.87 0.1 80);
+    --work-lamp: oklch(0.7 0.14 250); --work-edge: oklch(0.55 0.1 250); --stop-lamp: oklch(0.88 0.15 98);
+    --stop-edge: oklch(0.72 0.13 95); --ask-lamp: oklch(0.8 0.15 65); --done-lamp: oklch(0.7 0.17 150);
+    --grey-lamp: oklch(0.55 0.015 210);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: oklch(0.2 0.014 225); --desk: oklch(0.225 0.015 225); --edge: oklch(0.27 0.015 225);
+  --card: oklch(0.235 0.014 222); --rule: oklch(0.31 0.02 215); --track: oklch(0.5 0.02 205);
+  --fg: oklch(0.93 0.01 168); --muted-fg: oklch(0.72 0.02 195); --secondary: oklch(0.29 0.015 222);
+  --accent: oklch(0.3 0.016 222); --input: oklch(0.45 0.02 210); --plate: oklch(0.9 0.01 168);
+  --plate-ink: oklch(0.2 0.014 225); --action: oklch(0.76 0.045 190); --action-ink: oklch(0.2 0.014 225);
+  --focus: oklch(0.78 0.15 75); --lamp-white: oklch(0.97 0.004 168); --lamp-off: oklch(0.36 0.014 215);
+  --hand: oklch(0.82 0.16 75); --caution-ground: oklch(0.28 0.045 75); --caution-ink: oklch(0.87 0.1 80);
+  --work-lamp: oklch(0.7 0.14 250); --work-edge: oklch(0.55 0.1 250); --stop-lamp: oklch(0.88 0.15 98);
+  --stop-edge: oklch(0.72 0.13 95); --ask-lamp: oklch(0.8 0.15 65); --done-lamp: oklch(0.7 0.17 150);
+  --grey-lamp: oklch(0.55 0.015 210);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.6; }
+.doc {
+  max-width: 1040px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 80px;
+  display: grid; gap: 56px;
+}
+.mono { font-family: var(--mono); font-size: 0.86em; font-variant-numeric: tabular-nums; }
+.num { color: var(--muted-fg); font-weight: 400; font-variant-numeric: tabular-nums; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ---------- document type ---------- */
+.eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--muted-fg); }
+h1 { margin: 6px 0 0; font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: 0.01em; text-wrap: balance; }
+h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: 0.01em; text-wrap: balance; }
+h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--muted-fg); }
+.lead { margin: 12px 0 0; max-width: 40em; font-size: 15px; }
+.sec { display: grid; gap: 16px; }
+.sec-head { display: grid; gap: 4px; }
+.sec-head p { margin: 0; max-width: 42em; font-size: 13.5px; color: var(--muted-fg); }
+.notes { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; font-size: 13.5px; max-width: 46em; }
+.notes li::marker { color: var(--track); }
+.cap { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; font-size: 12px; font-weight: 700; color: var(--muted-fg); }
+.cap .w { font-family: var(--mono); font-weight: 400; font-size: 11px; }
+
+/* ---------- variant strip ---------- */
+.variants { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 20px; }
+.variant { border: 1px solid var(--edge); border-radius: 4px; background: var(--card); padding: 10px 12px; font-size: 13px; }
+.variant b { display: block; font-size: 13.5px; }
+.variant span { color: var(--muted-fg); }
+.variant.this { box-shadow: inset 0 0 0 1px var(--ink-rim); border-color: transparent; }
+@media (max-width: 720px) { .variants { grid-template-columns: 1fr; } }
+
+/* ---------- benches ---------- */
+.stage { position: relative; display: grid; gap: 10px; }
+.bench { border: 1px solid var(--edge); border-radius: 4px; background: var(--bg); padding: 16px; }
+.hscroll { overflow-x: auto; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 860px) { .pair { grid-template-columns: 1fr; } }
+
+/* ---------- Vibench parts ---------- */
+.ic { width: 13px; height: 13px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lamp { display: inline-block; flex-shrink: 0; width: 11px; height: 11px; border-radius: 50%; border: 1px solid var(--track); background: var(--lamp-white); }
+.lamp.sm { width: 8px; height: 8px; }
+.lamp.work { background: var(--work-lamp); border-color: var(--work-edge); }
+.lamp.stop { background: var(--stop-lamp); border-color: var(--stop-edge); }
+.lamp.off { background: var(--lamp-off); border-color: var(--lamp-off); }
+.lamp.breathe { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .lamp.breathe { animation: none; } }
+.wf { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 2px; background: var(--card); box-shadow: inset 0 0 0 1px var(--ink-rim); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; line-height: 1; }
+.wf.faint { background: transparent; color: var(--muted-fg); box-shadow: inset 0 0 0 1px var(--input); font-weight: 600; }
+.sq { width: 8px; height: 8px; border-radius: 1px; flex-shrink: 0; }
+.sq.prog { background: var(--work-lamp); }
+.sq.review { background: var(--ask-lamp); }
+.sq.merge { background: var(--done-lamp); }
+.sq.todo { border: 1.5px solid var(--grey-lamp); }
+.sq.done { background: var(--done-lamp); position: relative; }
+.tag { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border: 1px solid var(--input); border-radius: 2px; font-size: 12px; font-weight: 600; color: var(--muted-fg); white-space: nowrap; line-height: 1; }
+.tag .ic { width: 12px; height: 12px; }
+.ord { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 2px; background: var(--plate); color: var(--plate-ink); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 3px; border: 1px solid var(--input); background: var(--secondary); color: var(--fg); font: 700 13px/1 var(--sans); cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--accent); }
+.btn.primary { background: var(--action); color: var(--action-ink); border-color: transparent; }
+.btn.ghost { background: transparent; border-color: transparent; }
+.btn.ghost:hover { background: var(--accent); }
+.btn[disabled] { opacity: 0.55; cursor: not-allowed; }
+.icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 3px; color: var(--muted-fg); }
+.icon-btn .ic { width: 16px; height: 16px; }
+
+/* the queue badge (this variant) */
+.qb { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 3px 0 6px; border: 1px solid var(--input); border-radius: 2px; background: transparent; color: var(--muted-fg); font: 600 12px/1 var(--sans); white-space: nowrap; cursor: pointer; }
+.qb .ic { width: 12px; height: 12px; }
+.qb .ord { min-width: 14px; height: 14px; font-size: 10.5px; }
+.qb:hover, .qb[aria-expanded="true"] { background: var(--secondary); color: var(--fg); border-color: var(--track); }
+.qb.hold { padding: 0 6px; border-color: transparent; box-shadow: inset 0 0 0 1px var(--ink-rim); background: var(--card); color: var(--fg); font-weight: 700; }
+.qb.hold.alone { box-shadow: none; border-color: var(--input); background: transparent; color: var(--muted-fg); font-weight: 600; }
+.qb.lg { height: 24px; padding: 0 6px; font-size: 12.5px; }
+.qb.lg .ic { width: 13px; height: 13px; }
+.qb .chev { width: 12px; height: 12px; opacity: 0.7; margin-left: -1px; }
+
+/* tokens this page adds to the shared set */
+:root { --pressed: oklch(0.855 0.026 180); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --pressed: oklch(0.345 0.02 215); } }
+:root[data-theme="dark"] { --pressed: oklch(0.345 0.02 215); }
+
+/* the project's queue strip: issue numbers in a row, the holder solid black */
+.strip { position: relative; z-index: 1; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 30px; padding: 4px 6px; border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--muted-fg); font: 600 12px/1 var(--sans); cursor: pointer; text-align: left; }
+.strip:hover, .strip[aria-expanded="true"] { background: var(--secondary); border-color: var(--input); }
+.strip > .ic { width: 13px; height: 13px; }
+.strip .grp { display: inline-flex; align-items: center; gap: 6px; }
+.strip .dev { font-family: var(--mono); font-size: 11px; font-weight: 400; }
+.cars { display: inline-flex; }
+.cars .b { display: inline-grid; place-items: center; min-width: 32px; height: 22px; padding: 0 4px; margin-left: -1px; border: 1px solid var(--muted-fg); background: transparent; color: var(--fg); font-family: var(--mono); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+.cars .b:first-child { margin-left: 0; border-radius: 2px 0 0 2px; }
+.cars .b:last-child { border-radius: 0 2px 2px 0; }
+.cars .b:only-child { border-radius: 2px; }
+.cars .b.hold { position: relative; z-index: 1; background: var(--plate); border-color: var(--plate); color: var(--plate-ink); }
+.cars .b.none { border-style: dashed; color: var(--muted-fg); font-family: var(--sans); }
+.cars .b.more { color: var(--muted-fg); border-color: var(--input); min-width: 28px; }
+#strips { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.strip .grp { flex-wrap: nowrap; }
+
+/* page chrome mocks: the top bar, the list's toolbar */
+.topbar { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 8px; border: 1px solid var(--edge); border-radius: 4px; background: var(--bg); font-size: 14px; overflow-x: auto; }
+.topbar .home { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 3px; color: var(--fg); flex-shrink: 0; }
+.topbar .home .ic { width: 16px; height: 16px; }
+.topbar .crumbs { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.topbar .crumbs .sep { color: var(--track); }
+.topbar .crumbs .faded { color: var(--muted-fg); }
+.topbar .crumbs b { font-weight: 700; }
+.topbar .plus { color: var(--muted-fg); font-size: 16px; padding: 0 4px; }
+.topbar .right { margin-left: auto; color: var(--muted-fg); font-size: 13px; white-space: nowrap; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.seg { display: inline-flex; border: 1px solid var(--input); border-radius: 3px; background: var(--card); overflow: hidden; }
+.seg span { padding: 6px 12px; font-size: 13px; font-weight: 700; }
+.seg span.on { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--fg), inset 0 3px 0 oklch(0 0 0 / 0.1); }
+.toolbar .count { font-size: 13px; color: var(--muted-fg); }
+.toolbar .grow { flex: 1; }
+.btn .ic { width: 15px; height: 15px; }
+.phone .toolbar .btn.primary { width: 100%; height: 44px; }
+
+/* ---------- list: table from 1024px ---------- */
+.table { min-width: 720px; border: 1px solid var(--edge); border-radius: 4px; background: var(--card); overflow: hidden; }
+.thead, .trow { display: grid; grid-template-columns: minmax(0, 1fr) 9.5rem 6.5rem; column-gap: 12px; align-items: center; padding: 0 14px; }
+.thead { padding-block: 8px; border-bottom: 1px solid var(--rule); font-size: 12px; font-weight: 700; color: var(--muted-fg); }
+.thead span:last-child, .trow time { text-align: right; }
+.trows { list-style: none; margin: 0; padding: 0; }
+.trow { position: relative; padding-block: 10px; border-bottom: 1px solid var(--rule); }
+.trow:last-child { border-bottom: 0; }
+.trow:hover { background: var(--secondary); }
+.rowlink { position: absolute; inset: 0; z-index: 0; }
+.tmain { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tbody { min-width: 0; flex: 1; }
+.ttitle { font-size: 15px; font-weight: 700; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.small { margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; color: var(--muted-fg); line-height: 1.3; }
+.trow time { font-family: var(--mono); font-size: 12px; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
+.pagehead { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.pagehead b { font-size: 17px; }
+.pagehead span { font-size: 13px; color: var(--muted-fg); }
+
+/* ---------- list: phone ---------- */
+.phone { width: 100%; max-width: 390px; border: 1px solid var(--edge); border-radius: 4px; background: var(--bg); padding: 12px; }
+.mlist { list-style: none; margin: 0; padding: 0; border: 1px solid var(--edge); border-radius: 4px; background: var(--card); overflow: hidden; }
+.mrow { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px; border-bottom: 1px solid var(--rule); }
+.mrow:last-child { border-bottom: 0; }
+.mrow:hover { background: var(--secondary); }
+.mbody { min-width: 0; flex: 1; }
+.mtitle { font-size: 15px; font-weight: 700; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mright { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.mright .chev { width: 16px; height: 16px; color: var(--muted-fg); }
+
+/* ---------- issue header ---------- */
+.ihead { display: flex; align-items: flex-start; gap: 16px; padding: 16px 12px 14px 20px; border: 1px solid var(--edge); border-radius: 4px 4px 0 0; background: var(--bg); }
+.ihead-main { min-width: 0; flex: 1; }
+.ihead h4 { margin: 0; font-size: 17px; line-height: 1.35; font-weight: 700; letter-spacing: 0.01em; overflow-wrap: anywhere; }
+.where { margin-top: 4px; font-size: 13px; }
+.where a { font-weight: 600; text-decoration: underline; text-decoration-color: var(--input); text-underline-offset: 3px; }
+.facts { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; }
+.standing { display: inline-flex; align-items: center; gap: 6px; }
+.standing b { font-weight: 700; }
+.made { color: var(--muted-fg); }
+.ibody { border: 1px solid var(--edge); border-top: 0; border-radius: 0 0 4px 4px; background: var(--bg); padding: 12px 20px 16px; }
+.stub { height: 10px; border-radius: 2px; background: var(--edge); }
+.stub + .stub { margin-top: 8px; }
+.popslot { padding: 6px 0 0; }
+
+/* ---------- the queue card ---------- */
+.pop { width: 352px; max-width: 100%; background: var(--card); border: 1px solid var(--edge); border-radius: 4px; font-size: 13px; color: var(--fg); text-align: left; }
+.pop.float { position: absolute; z-index: 30; }
+.pop-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; padding: 10px 12px 9px; border-bottom: 1px solid var(--rule); }
+.pop-title { font-size: 14px; font-weight: 700; }
+.where-line { font-family: var(--mono); font-size: 11px; color: var(--muted-fg); }
+.pop-place { padding: 10px 12px 0; display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; font-weight: 700; }
+.pop-place + .pop-label { padding-top: 4px; }
+.pop-place.next { border-top: 1px solid var(--rule); margin-top: 6px; }
+.pop-label { padding: 9px 12px 3px; font-size: 12px; font-weight: 700; color: var(--muted-fg); }
+.pop-empty { padding: 3px 12px 6px 42px; font-size: 12.5px; color: var(--muted-fg); }
+.prow { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px; align-items: center; margin: 0 6px; padding: 6px; border-radius: 3px; text-decoration: none; color: inherit; }
+.prow:hover { background: var(--secondary); }
+.prow .slot { display: inline-grid; place-items: center; width: 20px; height: 20px; }
+.prow .slot.lock { border-radius: 2px; box-shadow: inset 0 0 0 1px var(--ink-rim); }
+.prow .slot.lock .ic { width: 12px; height: 12px; }
+.prow .t { font-weight: 700; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prow .s { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 12.5px; color: var(--muted-fg); }
+.prow.me { box-shadow: inset 0 0 0 1px var(--ink-rim); }
+.me-tag { font-size: 11px; font-weight: 700; color: var(--muted-fg); border: 1px solid var(--input); border-radius: 2px; padding: 3px 4px 2px; line-height: 1; white-space: nowrap; }
+.pop-foot { margin-top: 6px; border-top: 1px solid var(--rule); background: var(--desk); padding: 10px 12px; border-radius: 0 0 4px 4px; font-size: 12.5px; color: var(--muted-fg); display: grid; gap: 8px; }
+.pop-foot .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.caution { border: 1px solid color-mix(in oklch, var(--hand) 55%, transparent); background: var(--caution-ground); color: var(--caution-ink); border-radius: 3px; padding: 8px 10px; font-size: 12.5px; line-height: 1.55; }
+.caution b { display: block; margin-bottom: 2px; }
+
+/* ---------- glyph sheet ---------- */
+.glyphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0; border: 1px solid var(--edge); border-radius: 4px; background: var(--card); overflow: hidden; }
+.glyph { display: grid; gap: 8px; align-content: start; padding: 14px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin: 0 -1px -1px 0; }
+.glyph .say { font-size: 12.5px; color: var(--muted-fg); }
+
+/* ---------- edge cases, data, trade-offs ---------- */
+.cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+.case { display: grid; gap: 8px; }
+.case p { margin: 0; font-size: 13px; color: var(--muted-fg); }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+.box { border: 1px solid var(--edge); border-radius: 4px; background: var(--card); padding: 14px 16px; }
+.box h3 { margin-bottom: 8px; color: var(--fg); }
+.box ul { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; font-size: 13.5px; }
+code { font-family: var(--mono); font-size: 0.86em; background: var(--secondary); border-radius: 2px; padding: 1px 4px; }
+
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 50; max-width: calc(100% - 32px); background: var(--plate); color: var(--plate-ink); border-radius: 3px; padding: 8px 12px; font-size: 13px; }
+/* fault colours this page adds to the shared set */
+:root { --danger: oklch(0.58 0.21 27); --danger-ground: oklch(0.955 0.03 25); --danger-ink: oklch(0.42 0.16 27); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --danger: oklch(0.66 0.2 27); --danger-ground: oklch(0.27 0.05 27); --danger-ink: oklch(0.86 0.08 27); } }
+:root[data-theme="dark"] { --danger: oklch(0.66 0.2 27); --danger-ground: oklch(0.27 0.05 27); --danger-ink: oklch(0.86 0.08 27); }
+
+/* the worktree badge: the branch icon, then ↑ahead ↓behind as a terminal prompt has them */
+.wt { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 6px; border: 1px solid var(--input); border-radius: 2px; background: transparent; color: var(--muted-fg); font: 600 12px/1 var(--sans); white-space: nowrap; cursor: pointer; }
+.wt .ic { width: 12px; height: 12px; }
+.wt .ar { font-family: var(--mono); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--fg); }
+.wt:hover, .wt[aria-expanded="true"] { background: var(--secondary); border-color: var(--track); }
+.wt.caution { border-color: color-mix(in oklch, var(--hand) 55%, transparent); background: var(--caution-ground); color: var(--caution-ink); }
+.wt.caution .ar { color: var(--caution-ink); }
+.wt.fault { border-color: color-mix(in oklch, var(--danger) 45%, transparent); background: var(--danger-ground); color: var(--danger-ink); }
+.wt.none { border-style: dashed; }
+.wt.off { color: var(--track); border-color: var(--rule); }
+
+/* its detail card */
+.pop.wtpop { width: 330px; }
+.wtpop .pop-title { display: inline-flex; align-items: center; gap: 6px; }
+.wtpop .pop-title .ic { width: 14px; height: 14px; }
+.wt-facts { padding: 9px 12px; display: grid; gap: 4px; font-size: 12.5px; border-bottom: 1px solid var(--rule); }
+.wt-facts div { display: flex; gap: 10px; min-width: 0; }
+.wt-facts .k { color: var(--muted-fg); flex-shrink: 0; width: 4.5em; }
+.wt-facts .mono { overflow-wrap: anywhere; }
+.wt-lines { padding: 9px 12px 10px; display: grid; gap: 7px; font-size: 13px; line-height: 1.5; }
+.wt-line { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 6px; align-items: baseline; }
+.wt-line .g { font-family: var(--mono); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wt-line.caution { color: var(--caution-ink); }
+.wt-line.fault { color: var(--danger-ink); }
+.wt-line.faded { color: var(--muted-fg); }
+
+/* the old → new table */
+.map { width: 100%; border-collapse: collapse; font-size: 13px; }
+.map th, .map td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+.map th { font-size: 12px; color: var(--muted-fg); font-weight: 700; }
+.map td:first-child { white-space: nowrap; }
+.map .old { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border: 1px solid var(--input); border-radius: 2px; font-size: 12px; font-weight: 600; color: var(--muted-fg); white-space: nowrap; }
+.map .old .ic { width: 12px; height: 12px; }
+.opt { font-size: 11px; font-weight: 700; color: var(--muted-fg); border: 1px dashed var(--input); border-radius: 2px; padding: 2px 4px 1px; margin-left: 4px; }
+
+.lamp.ask { background: var(--ask-lamp); border-color: var(--ask-lamp); }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+</svg>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+</svg>
+
+<main class="doc">
+  <header>
+    <div class="eyebrow">ISSUE #88 · 排队显示 · 综合方案</div>
+    <h1>排队与 worktree 标签</h1>
+    <p class="lead">排队标签和 Issue 页头部用方案 A，图标统一成沙漏：排队的写顺位，占用的只写「占用」。项目页另加一条排队条，取自方案 B 的区间图：一串带 Issue 编号的方块连成一条，占用者是第一块，实心黑底白字，后面排队的是空心块。点标签、头部或排队条，打开的都是同一张卡片，也就是方案 A 那张。worktree 的标签顺便改掉：不再写「领先 3」，改成终端提示符那样的分支图标加 ↑↓ 数字，悬停或点击看详情。</p>
+    <div class="variants" aria-label="三部分">
+      <div class="variant"><b>排队标签和头部</b><span>方案 A，锁换成沙漏，占用不写人数；卡片底部能释放。</span></div>
+      <div class="variant"><b>排队条</b><span>方案 B 的区间图改成编号方块，放在项目页。</span></div>
+      <div class="variant this"><b>worktree 标签（新）</b><span>分支图标加 ↑多 ↓少，详情卡说清楚。</span></div>
+    </div>
+  </header>
+
+  <section class="sec" aria-labelledby="s-glyph">
+    <div class="sec-head">
+      <h2 id="s-glyph">标签</h2>
+      <p>标签只说它所在的这个 Issue：在排队、排第几，或者占着主分支。有几个人在等、在等谁，都去卡片和排队条里看。</p>
+    </div>
+    <div class="glyphs" id="glyphs"></div>
+  </section>
+
+  <section class="sec" aria-labelledby="s-strip">
+    <div class="sec-head">
+      <h2 id="s-strip">排队条</h2>
+      <p>每个方块是一个 Issue 的编号，按顺序连成一条。第一块实心黑底白字，是占着主分支的 Issue；后面的空心块按排队的顺序排。整条是一个按钮，点开是卡片。</p>
+    </div>
+    <div class="glyphs" id="strips"></div>
+  </section>
+
+  <section class="sec" aria-labelledby="s-wt">
+    <div class="sec-head">
+      <h2 id="s-wt">worktree 标签</h2>
+      <p>开了 worktree 的 Issue 都有这个标签。↑ 后面是这个分支有、目标分支（多数是 master）没有的提交数，↓ 后面是目标分支有、这个分支没有的提交数，和终端提示符里分支后面的箭头一个意思。两边一样时只有图标。颜色只在要注意时出现：合并会冲突是琥珀色，目录丢失、回收失败是红色。</p>
+    </div>
+    <div class="glyphs" id="wt-glyphs"></div>
+    <div class="cap">详情卡：鼠标悬停打开，移开就关；点击打开并停住，手机上点一下打开</div>
+    <div class="cases" id="wt-cards"></div>
+    <div class="box hscroll">
+      <table class="map">
+        <thead><tr><th>现在的标签</th><th>新标签</th><th>情况</th></tr></thead>
+        <tbody id="wt-map"></tbody>
+      </table>
+    </div>
+    <ul class="notes">
+      <li>没提交的改动现在会占掉标签（「有改动」），新标签不显示它，只在详情卡里写。终端提示符常用 <span class="mono">*</span> 表示有改动，要不要加上由你定，上表最后一行是加上的样子。</li>
+      <li>Issue 栏里 worktree 那块的提交行（现在是「领先 3 · 落后 2」）换成和详情卡一样的说法，两处不再一处说「领先」一处说「多」。</li>
+      <li>标签出现在列表（桌面和手机）、看板卡片和 Workbench 侧栏卡片上，三处是同一个部件。手机列表原来不显示 worktree，这次一起加上。</li>
+    </ul>
+  </section>
+
+  <section class="sec" aria-labelledby="s-list">
+    <div class="sec-head">
+      <h2 id="s-list">项目页</h2>
+      <p>排队条有两个位置可选。<b>位置 ①（推荐）</b>放在列表和看板共用的工具条里，「列表 / 看板」切换和数量后面。<b>位置 ②</b> 放在顶栏项目名的后面。下面的表格和手机列表放的是位置 ①，标签在每行的小字里。</p>
+    </div>
+    <div class="stage" id="stage-list">
+      <div class="cap">位置 ① · 1024px 起 · 工具条和表格</div>
+      <div class="bench hscroll">
+        <div class="toolbar" id="toolbar-desk"></div>
+        <div class="table">
+          <div class="thead" aria-hidden="true"><span>Issue</span><span>工作流状态</span><span>动过</span></div>
+          <ul class="trows" id="table-rows"></ul>
+        </div>
+      </div>
+      <div class="cap">位置 ① · 手机 · 390px</div>
+      <div class="bench"><div class="phone"><div class="toolbar" id="toolbar-phone"></div><ul class="mlist" id="phone-rows"></ul></div></div>
+      <div class="cap">位置 ② · 顶栏项目名后面</div>
+      <div class="bench"><div class="topbar" id="topbar"></div></div>
+    </div>
+    <ul class="notes">
+      <li>推荐位置 ①：设计规范要求顶栏只放面包屑和去别处的入口，不放状态；而且手机的顶栏只剩当前页的名字，放不下。工具条是列表和看板共用的，两边都能看到排队条。</li>
+      <li>项目里没有 Issue 占用、也没有 Issue 排队时，不显示排队条。只有占用者时显示一块黑的，说明这时新开改代码的会话要排队。</li>
+      <li>排队时，小字里的状态文字由标签代替。原来这里会写「等你回复」，可这时给它发消息会取消排队，容易误导。</li>
+      <li>小字里先放 worktree 标签，再放排队标签。表格里的 worktree 标签悬停就能看详情卡。</li>
+    </ul>
+  </section>
+
+  <section class="sec" aria-labelledby="s-head">
+    <div class="sec-head">
+      <h2 id="s-head">Issue 页头部</h2>
+      <p>标签放在头部第三行，取代原来的「排队中 · 第 2 位」那段文字；占用者的标签取代原来的锁标。下面的卡片是展开的样子。</p>
+    </div>
+    <div class="stage" id="stage-head">
+      <div class="cap">排队中的 #87 · 桌面</div>
+      <div id="head-87"></div>
+      <div class="cap">占用主分支的 #84 · 桌面 · 卡片底部能释放</div>
+      <div id="head-84"></div>
+      <div class="cap">排队中的 #87 · 手机</div>
+      <div class="bench"><div class="phone" id="head-87-phone" style="padding:0;overflow:hidden"></div></div>
+    </div>
+    <ul class="notes">
+      <li>原来点锁标直接弹出「释放主分支」底部弹层；现在点开是卡片，「释放主分支」在卡片底部，按下后在卡片里原地确认，确认的文字照旧。Agent 在工作或 Reporter 在整理时按钮置灰，旁边写原因。</li>
+      <li>Issue 栏里的「排队」块不变，「立即开始」「取消排队」还在那里。</li>
+    </ul>
+  </section>
+
+  <section class="sec" aria-labelledby="s-card">
+    <div class="sec-head">
+      <h2 id="s-card">卡片</h2>
+      <p>一张卡片对应整个项目，按目录分组；绝大多数项目只有一个目录，就不出分组头。</p>
+    </div>
+    <ul class="notes">
+      <li><b>占用</b>：沙漏、Issue、它现在的灯和状态、占用了多久。用户最想知道的是它为什么还不放，多数时候答案是在等你。</li>
+      <li><b>排队</b>：顺位号、Issue、轮到后要做的事、等了多久。</li>
+      <li>打开卡片的那个 Issue 加墨色边框，写「这个 Issue」；从排队条打开时没有这一行。每行整行是链接。</li>
+      <li>卡片开着时照常接收推送：有 Issue 放开或开始，行会挪动。</li>
+    </ul>
+  </section>
+
+  <section class="sec" aria-labelledby="s-edge">
+    <div class="sec-head">
+      <h2 id="s-edge">边界情况</h2>
+      <p>每种情况上面是排队条，下面是点开后的卡片。</p>
+    </div>
+    <div class="cases" id="cases"></div>
+  </section>
+</main>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const ic = (id, cls = 'ic') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+const BUSY = 'Agent 正在工作或 Reporter 正在整理，请等它停下来';
+
+const H84 = { n: 84, title: '看板拖动后保留滚动位置', lamp: 'stop', state: '回合结束，等你回复', since: '3 小时' };
+const Q = {
+  86: { n: 86, title: '设备页显示进程的内存曲线', what: '执行 plan V2', waited: '42 分钟' },
+  87: { n: 87, title: 'Codex 会话的附件投递', what: '新建会话 <span class="mono">rework</span>', waited: '18 分钟' },
+  90: { n: 90, title: '合并后清理 worktree 目录', what: '自动合并', waited: '4 分钟' },
+};
+const LONG = Array.from({ length: 9 }, (_, i) => ({ n: 93 + i, title: `排队的 Issue ${i + 1}`, what: '启动', waited: `${40 - i * 4} 分钟` }));
+const PLACES = {
+  atlas: { device: 'Atlas', path: '~/Code/vibench', holders: [H84], queue: [Q[86], Q[87], Q[90]] },
+  solo: { device: 'Atlas', path: '~/Code/vibench', holders: [H84], queue: [] },
+  node: {
+    device: 'node', path: '~/src/vibench',
+    holders: [{ n: 79, title: '子设备上的 e2e 冒烟检查', lamp: 'work breathe', state: 'Agent 正在工作', since: '25 分钟', busy: true }],
+    queue: [{ n: 92, title: '冒烟检查的日志收进证据', what: '启动', waited: '3 分钟' }],
+  },
+  twin: {
+    device: 'Atlas', path: '~/Code/vibench',
+    holders: [H84, { n: 91, title: '修 dev 组的端口冲突', lamp: 'work breathe', state: 'Agent 正在工作 · 立即开始进来的', since: '6 分钟', busy: true }],
+    queue: [Q[86], Q[87]],
+  },
+  offline: { device: 'Atlas', path: '~/Code/vibench', offline: true, holders: [], queue: [Q[86], Q[87]] },
+  long: { device: 'Atlas', path: '~/Code/vibench', holders: [H84], queue: LONG },
+};
+
+const WT = {
+  85: { branch: 'vibench/85-usage-continue-hint', state: 'active', ahead: 1, behind: 0, dirty: 2, checked: '1 分钟前' },
+  90: { branch: 'vibench/90-recycle-after-merge', state: 'active', ahead: 3, behind: 2, dirty: 0, checked: '4 分钟前' },
+  81: { branch: 'vibench/81-home-device-readout', state: 'active', ahead: 0, behind: 0, dirty: 0, checked: '12 分钟前' },
+  80: { branch: 'vibench/80-session-list-density', state: 'active', ahead: 5, behind: 8, dirty: 0, conflict: true, checked: '20 分钟前' },
+};
+const WT_SAMPLES = {
+  s1: { branch: 'vibench/77-plan-strip', state: 'active', ahead: 3, behind: 0, dirty: 0, checked: '2 分钟前' },
+  s2: { branch: 'vibench/76-retry-notice', state: 'active', ahead: 0, behind: 12, dirty: 0, checked: '2 分钟前' },
+  merged: { branch: 'vibench/70-board-scroll', state: 'active', ahead: 0, behind: 1, merged: true, dirty: 0, checked: '昨天' },
+  missing: { branch: 'vibench/74-artifact-links', state: 'missing', checked: '5 分钟前' },
+  failed: { branch: 'vibench/72-tmp-preserve', state: 'recycle_failed', checked: '1 小时前' },
+  none: { branch: 'vibench/91-draft', state: 'none' },
+  recycled: { branch: 'vibench/68-old-work', state: 'recycled', branchDeleted: true, checked: '3 天前' },
+  dirty: { branch: 'vibench/77-plan-strip', state: 'active', ahead: 3, behind: 0, dirty: 4, checked: '2 分钟前', star: true },
+};
+const ISSUES = [
+  { n: 85, title: '额度用完后的继续提示', lamp: 'work breathe', text: 'Agent 正在工作', wt: 85, wf: ['prog', 'In Progress'], when: '刚刚' },
+  { n: 90, title: '合并后清理 worktree 目录', lamp: 'idle', wt: 90, wf: ['merge', 'To Merge'], when: '4 分钟前', queue: { place: 'atlas', pos: 3 } },
+  { n: 87, title: 'Codex 会话的附件投递', lamp: 'idle', wf: ['prog', 'In Progress'], when: '18 分钟前', queue: { place: 'atlas', pos: 2 } },
+  { n: 86, title: '设备页显示进程的内存曲线', lamp: 'idle', wf: ['prog', 'In Progress'], when: '42 分钟前', queue: { place: 'atlas', pos: 1 } },
+  { n: 84, title: '看板拖动后保留滚动位置', lamp: 'stop', text: '等你回复', wf: ['review', 'In Review'], when: '2 小时前', hold: { place: 'atlas', since: '3 小时' } },
+  { n: 81, title: '首页的设备读数', lamp: 'ask', text: 'Agent 在等你审阅', wt: 81, wf: ['prog', 'In Progress'], when: '3 小时前' },
+  { n: 80, title: '会话列表更紧凑', lamp: 'stop', text: '等你回复', wt: 80, wf: ['review', 'In Review'], when: '5 小时前' },
+  { n: 89, title: '设置页的快捷键说明', lamp: 'idle', text: '草稿，还没有启动', wf: ['todo', 'To Do', true], when: '昨天' },
+  { n: 83, title: '删除会话前在原处确认', lamp: 'off', text: '进程已结束', wf: ['done', 'Done'], when: '昨天' },
+];
+const byN = Object.fromEntries(ISSUES.map((i) => [i.n, i]));
+const wfPlate = ([sq, name, faint]) => `<span class="wf${faint ? ' faint' : ''}"><span class="sq ${sq}"></span>${name}</span>`;
+
+// ---- the worktree badge and its card ----
+const DIRTY_STAR = false;
+const wtOf = (key) => WT[key] || WT_SAMPLES[key];
+function wtTone(w) {
+  if (w.state === 'none') return ' none';
+  if (w.state === 'missing' || w.state === 'recycle_failed') return ' fault';
+  if (w.state === 'recycled') return ' off';
+  if (w.conflict) return ' caution';
+  return '';
+}
+function wtSaid(w) {
+  const said = ['使用 worktree'];
+  if (w.state === 'none') said.push('还没创建');
+  else if (w.state === 'missing') said.push('目录丢失');
+  else if (w.state === 'recycle_failed') said.push('回收失败');
+  else if (w.state === 'recycled') said.push('已回收');
+  else if (w.merged) said.push('已并入 master');
+  else {
+    if (w.ahead) said.push(`比 master 多 ${w.ahead} 个提交`);
+    if (w.behind) said.push(`master 有 ${w.behind} 个新提交`);
+    if (!w.ahead && !w.behind) said.push('和 master 一样');
+    if (w.conflict) said.push('合并会冲突');
+  }
+  return said.join('，');
+}
+function wtBadge(key, { stat = false } = {}) {
+  const w = wtOf(key);
+  const parts = [];
+  if (w.state === 'active' && !w.merged) {
+    if (w.ahead) parts.push(`<span class="ar">↑${w.ahead}</span>`);
+    if (w.behind) parts.push(`<span class="ar">↓${w.behind}</span>`);
+    if ((DIRTY_STAR || w.star) && w.dirty) parts.push('<span class="ar">*</span>');
+  }
+  return `<button type="button" class="wt${wtTone(w)}" data-wt="${key}"${stat ? ' data-static="1"' : ''} aria-haspopup="dialog" aria-expanded="false" aria-label="${wtSaid(w)}，查看详情">${ic('branch')}${parts.join('')}</button>`;
+}
+const STATE_PLATE = { active: '使用中', missing: '目录丢失', recycle_failed: '回收失败', recycled: '已回收', none: '还没创建' };
+function wtCard(key) {
+  const w = wtOf(key);
+  const line = (g, text, cls = '') => `<div class="wt-line${cls ? ' ' + cls : ''}"><span class="g">${g}</span><span>${text}</span></div>`;
+  const lines = [];
+  if (w.state === 'none') lines.push(line('', '启动时在主设备上创建 worktree 和任务分支。', 'faded'));
+  else if (w.state === 'missing') lines.push(line('!', 'worktree 的目录不见了。到 Issue 页的 worktree 那块重建或回收。', 'fault'));
+  else if (w.state === 'recycle_failed') lines.push(line('!', '回收没有成功，目录可能还在。到 Issue 页的 worktree 那块看原因。', 'fault'));
+  else if (w.state === 'recycled') lines.push(line('', `已回收：目录已删除，任务分支${w.branchDeleted ? '已合并并删除' : '还在'}。`, 'faded'));
+  else if (w.merged) lines.push(line('✓', '已并入 master，没有要合并的提交。'));
+  else {
+    if (w.ahead) lines.push(line(`↑${w.ahead}`, `这个分支有 ${w.ahead} 个提交，master 还没有。`));
+    if (w.behind) lines.push(line(`↓${w.behind}`, `master 有 ${w.behind} 个新提交，这个分支还没有。`));
+    if (!w.ahead && !w.behind) lines.push(line('=', '和 master 一样，还没有新提交。'));
+  }
+  if (w.state === 'active' && w.dirty) lines.push(line('*', `有 ${w.dirty} 个文件改了还没提交。`));
+  if (w.state === 'active' && w.conflict) lines.push(line('!', '现在合并到 master 会冲突。', 'caution'));
+  return `<div class="pop-head"><span class="pop-title">${ic('branch')}使用 worktree</span><span class="wf faint">${STATE_PLATE[w.state] || w.state}</span></div>
+    <div class="wt-facts"><div><span class="k">任务分支</span><span class="mono">${w.branch}</span></div><div><span class="k">合并到</span><span class="mono">master</span></div></div>
+    <div class="wt-lines">${lines.join('')}</div>
+    ${w.checked ? `<div class="pop-foot">Atlas 上次查看是 ${w.checked}。</div>` : ''}`;
+}
+function wtPopEl(key, floating) {
+  const el = document.createElement('div');
+  el.className = 'pop wtpop' + (floating ? ' float' : '');
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'worktree 详情');
+  el.innerHTML = wtCard(key);
+  return el;
+}
+
+// ---- the badge: an hourglass, then 排队 and the place, or 占用 ----
+function badge(issue, { lg = false } = {}) {
+  if (issue.queue) {
+    const { pos, place } = issue.queue;
+    const body = lg ? `排队中 · 第 ${pos} 位${ic('chev', 'ic chev')}` : `排队 <span class="ord">${pos}</span>`;
+    return `<button type="button" class="qb${lg ? ' lg' : ''}" data-places="${place}" data-me="${issue.n}" aria-haspopup="dialog" aria-expanded="false" aria-label="排队中，第 ${pos} 位，查看主分支排队">${ic('hourglass')}${body}</button>`;
+  }
+  if (issue.hold) {
+    const { place, since } = issue.hold;
+    const body = lg ? `占用主分支 · ${since}${ic('chev', 'ic chev')}` : '占用';
+    return `<button type="button" class="qb hold${lg ? ' lg' : ''}" data-places="${place}" data-me="${issue.n}" aria-haspopup="dialog" aria-expanded="false" aria-label="占用主分支，查看主分支排队">${ic('hourglass')}${body}</button>`;
+  }
+  return '';
+}
+
+// ---- the strip: issue numbers in a row, the holder solid ----
+const CAP = 5;
+function strip(keys) {
+  const multi = keys.length > 1;
+  const said = [];
+  const groups = keys.map((k) => {
+    const p = PLACES[k];
+    const blocks = [];
+    if (!p.holders.length) blocks.push('<span class="b none">–</span>');
+    p.holders.forEach((h) => blocks.push(`<span class="b hold">#${h.n}</span>`));
+    p.queue.slice(0, CAP).forEach((q) => blocks.push(`<span class="b">#${q.n}</span>`));
+    if (p.queue.length > CAP) blocks.push(`<span class="b more">+${p.queue.length - CAP}</span>`);
+    const holders = p.holders.length ? `${p.holders.map((h) => `#${h.n}`).join('、')} 占用` : '没有 Issue 占用';
+    const queued = p.queue.length ? `，${p.queue.length} 个在排队` : '';
+    said.push(`${multi ? p.device + '：' : ''}${holders}${queued}`);
+    return `<span class="grp">${multi ? `<span class="dev">${p.device}</span>` : ''}<span class="cars">${blocks.join('')}</span></span>`;
+  });
+  return `<button type="button" class="strip" data-places="${keys.join(',')}" data-me="0" aria-haspopup="dialog" aria-expanded="false" aria-label="主分支排队：${said.join('；')}。查看主分支排队">${ic('hourglass')}${groups.join('')}</button>`;
+}
+
+// ---- the card (方案 A), the holder marked by the hourglass ----
+function holderRow(h, me) {
+  const mine = h.n === me;
+  return `<a class="prow${mine ? ' me' : ''}" href="#" data-open="${h.n}">
+    <span class="slot lock">${ic('hourglass')}</span>
+    <span class="t"><span class="num">#${h.n}</span> ${h.title}</span>
+    ${mine ? '<span class="me-tag">这个 Issue</span>' : '<span></span>'}
+    <span class="s"><span class="lamp sm ${h.lamp}"></span>${h.state} · 占用 <span class="mono">${h.since}</span></span>
+  </a>`;
+}
+function queueRow(q, pos, me) {
+  const mine = q.n === me;
+  return `<a class="prow${mine ? ' me' : ''}" href="#" data-open="${q.n}">
+    <span class="slot"><span class="ord">${pos}</span></span>
+    <span class="t"><span class="num">#${q.n}</span> ${q.title}</span>
+    ${mine ? '<span class="me-tag">这个 Issue</span>' : '<span></span>'}
+    <span class="s">${q.what} · 等了 <span class="mono">${q.waited}</span></span>
+  </a>`;
+}
+const whereLine = (p) => `<span class="where-line">${p.device} · ${p.path}</span>`;
+function placeBody(p, me) {
+  let h = '<div class="pop-label">占用</div>';
+  if (!p.holders.length) h += `<div class="pop-empty">没有 Issue 占用${p.offline ? `。${p.device} 离线，上线后 #${p.queue[0].n} 开始` : ''}</div>`;
+  p.holders.forEach((x) => (h += holderRow(x, me)));
+  h += `<div class="pop-label">排队${p.queue.length ? ` · ${p.queue.length}` : ''}</div>`;
+  if (!p.queue.length) h += '<div class="pop-empty">没有 Issue 在排队</div>';
+  p.queue.forEach((x, i) => (h += queueRow(x, i + 1, me)));
+  return h;
+}
+function footFor(keys, me) {
+  for (const k of keys) {
+    const p = PLACES[k];
+    const hold = p.holders.find((x) => x.n === me);
+    if (!hold) continue;
+    if (hold.busy) return `<div class="pop-foot"><div class="acts"><button type="button" class="btn" disabled>释放主分支</button></div><span>${BUSY}</span></div>`;
+    const next = p.queue[0];
+    return `<div class="pop-foot" data-foot data-next="${next ? next.n : ''}"><div class="acts"><button type="button" class="btn" data-release>释放主分支</button><span>${next ? `释放后 #${next.n} 马上开始` : '没有 Issue 在等它'}</span></div></div>`;
+  }
+  return '<div class="pop-foot">前面的 Issue 结束、验收通过或释放后，按顺序自动开始。</div>';
+}
+function card(keys, me) {
+  const multi = keys.length > 1;
+  let h = `<div class="pop-head"><span class="pop-title">主分支排队</span>${multi ? `<span class="where-line">${keys.length} 个目录</span>` : whereLine(PLACES[keys[0]])}</div>`;
+  keys.forEach((k, idx) => {
+    const p = PLACES[k];
+    if (multi) h += `<div class="pop-place${idx ? ' next' : ''}">${p.device} ${whereLine(p)}</div>`;
+    h += placeBody(p, me);
+  });
+  return h + footFor(keys, me);
+}
+function popEl(keys, me, floating) {
+  const el = document.createElement('div');
+  el.className = 'pop' + (floating ? ' float' : '');
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', '主分支排队');
+  el.innerHTML = card(keys, me);
+  return el;
+}
+
+// ---- scenes ----
+function tableRow(i) {
+  const small = [];
+  if (i.hold) small.push(`<span>${i.text}</span>`, badge(i));
+  else if (i.queue) { if (i.wt) small.push(wtBadge(i.wt)); small.push(badge(i)); }
+  else { small.push(`<span>${i.text}</span>`); if (i.wt) small.push(wtBadge(i.wt)); }
+  return `<li class="trow"><a class="rowlink" href="#" data-open="${i.n}" aria-label="#${i.n} ${i.title}"></a>
+    <div class="tmain"><span class="lamp ${i.lamp}"></span><div class="tbody">
+      <div class="ttitle"><span class="num">#${i.n}</span> ${i.title}</div>
+      <div class="small">${small.join('')}</div></div></div>
+    <span>${wfPlate(i.wf)}</span><time>${i.when}</time></li>`;
+}
+function phoneRow(i) {
+  const lead = i.queue ? badge(i) : `<span>${i.text}</span>`;
+  const tail = i.hold ? badge(i) : '';
+  const wt = i.wt ? wtBadge(i.wt) : '';
+  return `<li class="mrow"><a class="rowlink" href="#" data-open="${i.n}" aria-label="#${i.n} ${i.title}"></a>
+    <span class="lamp ${i.lamp}"></span>
+    <div class="mbody"><div class="mtitle"><span class="num">#${i.n}</span> ${i.title}</div>
+      <div class="small">${lead}<span aria-hidden="true">·</span><span class="mono">${i.when}</span>${wt}${tail}</div></div>
+    <div class="mright">${wfPlate(i.wf)}${ic('right', 'chev')}</div></li>`;
+}
+const seg = '<span class="seg" aria-hidden="true"><span class="on">列表</span><span>看板</span></span>';
+document.getElementById('toolbar-desk').innerHTML = `${seg}<span class="count">9 个 Issue</span>${strip(['atlas'])}<span class="grow"></span><span class="btn primary">${ic('plus')}新建 Issue</span>`;
+document.getElementById('toolbar-phone').innerHTML = `${seg}<span class="count">9 个</span>${strip(['atlas'])}<span class="btn primary">${ic('plus')}新建 Issue</span>`;
+document.getElementById('topbar').innerHTML = `<span class="home">${ic('home')}</span><span class="crumbs"><span class="faded">项目</span><span class="sep">/</span><b>vibench</b><span class="plus">＋</span></span>${strip(['atlas'])}<span class="right">Workbench</span>`;
+document.getElementById('table-rows').innerHTML = ISSUES.map(tableRow).join('');
+document.getElementById('phone-rows').innerHTML = ISSUES.map(phoneRow).join('');
+
+function header(i, standing = '') {
+  return `<div class="ihead"><div class="ihead-main">
+      <h4><span class="num">#${i.n}</span> ${i.title}</h4>
+      <div class="where"><a href="#">vibench</a></div>
+      <div class="facts">${wfPlate(i.wf)}${standing}${badge(i, { lg: true })}<span class="made">· 今天 <span class="mono">10:42</span> 创建</span></div>
+    </div><span class="icon-btn" aria-hidden="true">${ic('more')}</span></div>`;
+}
+function alignStatic(btn, pop, slot) {
+  const place = () => {
+    const b = btn.getBoundingClientRect();
+    const s = slot.getBoundingClientRect();
+    pop.style.marginLeft = Math.max(0, Math.min(b.left - s.left, s.width - pop.offsetWidth)) + 'px';
+  };
+  place();
+  addEventListener('resize', place);
+}
+function headScene(id, issue, standing) {
+  const host = document.getElementById(id);
+  host.innerHTML = `<div>${header(issue, standing)}<div class="ibody"><div class="popslot"></div><div style="margin-top:12px"><div class="stub" style="width:40%"></div><div class="stub" style="width:72%"></div></div></div></div>`;
+  const slot = host.querySelector('.popslot');
+  const btn = host.querySelector('.qb');
+  const pop = popEl([(issue.queue || issue.hold).place], issue.n, false);
+  slot.appendChild(pop);
+  btn.setAttribute('aria-expanded', 'true');
+  btn.dataset.static = '1';
+  alignStatic(btn, pop, slot);
+}
+headScene('head-87', byN[87]);
+headScene('head-84', byN[84], '<span class="standing"><span class="lamp sm stop"></span><b>回合结束</b><span class="made">等了 <span class="mono">2 小时</span></span></span>');
+
+(function phoneHead() {
+  const host = document.getElementById('head-87-phone');
+  const i = byN[87];
+  host.innerHTML = `<div class="ihead" style="border:0;border-bottom:1px solid var(--edge);border-radius:0;padding:14px 8px 12px 16px">
+      <div class="ihead-main"><h4><span class="num">#${i.n}</span> ${i.title}</h4>
+      <div class="where"><a href="#">vibench</a></div>
+      <div class="facts">${wfPlate(i.wf)}${badge(i, { lg: true })}</div></div>
+      <span class="icon-btn" aria-hidden="true">${ic('more')}</span></div>
+    <div style="padding:6px 12px 14px"><div class="popslot"></div></div>`;
+  const pop = popEl(['atlas'], 87, false);
+  pop.style.width = '100%';
+  host.querySelector('.popslot').appendChild(pop);
+  const btn = host.querySelector('.qb');
+  btn.setAttribute('aria-expanded', 'true');
+  btn.dataset.static = '1';
+})();
+
+(function glyphs() {
+  const g = [
+    [badge({ n: 86, queue: { place: 'atlas', pos: 1 } }), '排队，第 1 位：前面的放开后，下一个就是它。'],
+    [badge({ n: 87, queue: { place: 'atlas', pos: 2 } }), '排队，第 2 位。数字块和 plan 版本号 V2 是同一种黑色序号块。'],
+    [badge({ n: 84, hold: { place: 'atlas', since: '3 小时' } }), '占用主分支：墨色边框、字加粗，是这一行里最重的标签。有没有人在等都一样。'],
+    [badge({ n: 87, queue: { place: 'atlas', pos: 2 } }, { lg: true }), 'Issue 页头部，排队的。'],
+    [badge({ n: 84, hold: { place: 'atlas', since: '3 小时' } }, { lg: true }), 'Issue 页头部，占用的：多写占用了多久。'],
+  ];
+  document.getElementById('glyphs').innerHTML = g.map(([b, s]) => `<div class="glyph"><div>${b}</div><div class="say">${s}</div></div>`).join('');
+  const st = [
+    [strip(['atlas']), '#84 占用，#86、#87、#90 依次排队。'],
+    [strip(['solo']), '只有占用者，没人排队：一块黑的。'],
+    [strip(['twin']), '两个 Issue 同时占用（有人按了「仍然执行」或「立即开始」）：两块黑的。'],
+    [strip(['offline']), '没人占用，队首在等设备上线：第一块是虚线。'],
+    [strip(['long']), '排得很长：排队的最多画 5 块，后面写 +4。'],
+    [strip(['atlas', 'node']), '一个项目两个目录：各一段，前面写设备名。'],
+  ];
+  document.getElementById('strips').innerHTML = st.map(([b, s]) => `<div class="glyph"><div>${b}</div><div class="say">${s}</div></div>`).join('');
+})();
+
+(function worktree() {
+  const g = [
+    ['s1', '这个分支有 3 个提交，master 还没有。'],
+    ['s2', 'master 有 12 个新提交，这个分支还没有。'],
+    [90, '两边都有对方没有的提交。'],
+    [81, '开了 worktree，和 master 一样：只有图标。'],
+    [80, '合并会冲突：琥珀色。'],
+    ['missing', '目录丢失：红色。回收失败也是。'],
+    ['none', '还没创建（没启动的草稿）：虚线。'],
+    ['merged', '已并入 master：只有图标。'],
+  ];
+  document.getElementById('wt-glyphs').innerHTML = g.map(([k, s]) => `<div class="glyph"><div>${wtBadge(k)}</div><div class="say">${s}</div></div>`).join('');
+  const host = document.getElementById('wt-cards');
+  [[90, '两边都有新提交'], [80, '合并会冲突'], ['missing', '目录丢失']].forEach(([k, say]) => {
+    const d = document.createElement('div');
+    d.className = 'case';
+    d.innerHTML = `<p><b>${say}。</b></p><div>${wtBadge(k, { stat: true })}</div>`;
+    d.querySelector('.wt').setAttribute('aria-expanded', 'true');
+    d.appendChild(wtPopEl(k, false));
+    host.appendChild(d);
+  });
+  const old = (t) => `<span class="old">${ic('branch')}${t}</span>`;
+  const rows = [
+    [old('领先 3'), wtBadge('s1'), '有自己的提交'],
+    [old('领先 3'), wtBadge(90), '有自己的提交，master 也往前走了（原来不显示落后）'],
+    [old('无新提交'), wtBadge(81), '和 master 一样'],
+    [old('有改动'), wtBadge(85), '有没提交的改动：标签照常写提交差异，改动写进详情卡'],
+    [old('会冲突'), wtBadge(80), '合并会冲突'],
+    [old('已合并'), wtBadge('merged'), '已并入 master'],
+    [old('使用中'), wtBadge(81), '还没查看过 git'],
+    [old('未创建'), wtBadge('none'), '还没创建'],
+    [old('目录丢失'), wtBadge('missing'), '目录丢失（回收失败同样是红色）'],
+    [old('已回收'), wtBadge('recycled'), '已回收，Issue 多半已结束'],
+    [old('有改动'), wtBadge('dirty') + '<span class="opt">可选</span>', '加上 * 表示有没提交的改动'],
+  ];
+  document.getElementById('wt-map').innerHTML = rows.map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`).join('');
+})();
+
+(function cases() {
+  const list = [
+    { keys: ['solo'], me: 84, say: '<b>占用但没人在等。</b>卡片照样能开，底部照样能释放。' },
+    { keys: ['atlas', 'node'], me: 0, say: '<b>一个项目两个目录。</b>主设备的项目目录和子设备 node 的仓库目录各排各的，卡片按目录分组。' },
+    { keys: ['twin'], me: 87, say: '<b>两个 Issue 同时占用。</b>两个都列在占用里，说明是怎么进来的。' },
+    { keys: ['offline'], me: 86, say: '<b>目录空着，队首却没开始。</b>设备离线时条目留着。占用那里说清楚在等设备上线。' },
+  ];
+  const host = document.getElementById('cases');
+  list.forEach((c) => {
+    const d = document.createElement('div');
+    d.className = 'case';
+    d.innerHTML = `<p>${c.say}</p><div>${strip(c.keys).replace('class="strip"', 'class="strip" data-static="1"')}</div>`;
+    d.appendChild(popEl(c.keys, c.me, false));
+    host.appendChild(d);
+  });
+  const fail = document.createElement('div');
+  fail.className = 'case';
+  fail.innerHTML = '<p><b>排队的任务没能开始。</b>条目标失败后就不在队里了：没有标签，不进排队条和卡片。这个 Issue 回到排队之前的状态，去「待你处理」里说原因（关注 <code>queue_failed</code>），和现在一样。</p>';
+  host.appendChild(fail);
+})();
+
+// ---- interaction ----
+let open = null;
+function closeOpen() {
+  if (!open) return;
+  open.pop.remove();
+  open.btn.setAttribute('aria-expanded', 'false');
+  open = null;
+}
+function openFrom(btn, hover = false) {
+  const stage = btn.closest('.stage') || btn.closest('.sec');
+  stage.style.position = 'relative';
+  const pop = btn.dataset.wt ? wtPopEl(btn.dataset.wt, true) : popEl(btn.dataset.places.split(','), Number(btn.dataset.me), true);
+  stage.appendChild(pop);
+  const b = btn.getBoundingClientRect();
+  const s = stage.getBoundingClientRect();
+  pop.style.top = b.bottom - s.top + 6 + 'px';
+  pop.style.left = Math.max(0, Math.min(b.left - s.left, s.width - pop.offsetWidth)) + 'px';
+  btn.setAttribute('aria-expanded', 'true');
+  open = { btn, pop, hover };
+  if (!hover) pop.querySelector('a, button')?.focus({ preventScroll: true });
+}
+let hoverTimer;
+const canHover = matchMedia('(hover: hover)').matches;
+document.addEventListener('mouseover', (e) => {
+  if (!canHover) return;
+  const t = e.target.closest('.wt');
+  if (t && !t.dataset.static) {
+    clearTimeout(hoverTimer);
+    if (open && open.btn === t) return;
+    if (open && !open.hover) return;
+    hoverTimer = setTimeout(() => { closeOpen(); openFrom(t, true); }, 250);
+    return;
+  }
+  if (open && open.hover && e.target.closest('.pop.float')) clearTimeout(hoverTimer);
+});
+document.addEventListener('mouseout', (e) => {
+  if (!canHover) return;
+  const from = e.target.closest('.wt, .pop.float');
+  if (!from || (e.relatedTarget && from.contains(e.relatedTarget))) return;
+  clearTimeout(hoverTimer);
+  if (open && open.hover) hoverTimer = setTimeout(() => { if (open && open.hover && !open.pop.matches(':hover') && !open.btn.matches(':hover')) closeOpen(); }, 200);
+});
+let toastTimer;
+function toast(text) {
+  const t = document.getElementById('toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), 2200);
+}
+const titleOf = (n) => Object.values(PLACES).flatMap((p) => [...p.holders, ...p.queue]).find((x) => x.n === n)?.title || byN[n]?.title || '';
+document.addEventListener('click', (e) => {
+  const trigger = e.target.closest('.qb, .strip, .wt');
+  if (trigger) {
+    e.preventDefault();
+    if (trigger.dataset.static) return;
+    if (open && open.btn === trigger && open.hover) { open.hover = false; return; }
+    const same = open && open.btn === trigger;
+    closeOpen();
+    if (!same) openFrom(trigger);
+    return;
+  }
+  const foot = e.target.closest('[data-foot]');
+  if (foot) {
+    if (e.target.closest('[data-release]')) {
+      foot.dataset.back = foot.innerHTML;
+      foot.innerHTML = `<div class="caution"><b>释放主分支</b>释放后，排在最前面的 Issue 会马上开始。之后这个 Issue 新建改代码的会话要排队；给它改代码的旧会话发消息会直接重新占用。这个 Issue 的状态不变。</div><div class="acts"><button type="button" class="btn primary" data-done>释放主分支</button><button type="button" class="btn ghost" data-undo>先不</button></div>`;
+      return;
+    }
+    if (e.target.closest('[data-done]')) { foot.innerHTML = `<div>已释放。${foot.dataset.next ? `#${foot.dataset.next} 开始了` : '没有 Issue 在等'}（演示）。</div>`; return; }
+    if (e.target.closest('[data-undo]')) { foot.innerHTML = foot.dataset.back; return; }
+  }
+  const link = e.target.closest('[data-open]');
+  if (link) {
+    e.preventDefault();
+    const n = Number(link.dataset.open);
+    toast(`会打开 #${n} ${titleOf(n)}`);
+    if (link.closest('.pop.float')) closeOpen();
+    return;
+  }
+  if (open && !e.target.closest('.pop')) closeOpen();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && open) {
+    const btn = open.btn;
+    closeOpen();
+    btn.focus();
+  }
+});
+</script>

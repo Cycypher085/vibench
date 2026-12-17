@@ -1,0 +1,7 @@
+{
+  "kind": "command",
+  "name": "session.stop",
+  "payload": {
+    "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A"
+  }
+}

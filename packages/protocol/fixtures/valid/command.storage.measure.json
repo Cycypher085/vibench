@@ -1,0 +1,6 @@
+{
+  "kind": "command",
+  "id": "cmd_storage",
+  "name": "storage.measure",
+  "payload": {}
+}

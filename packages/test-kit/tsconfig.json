@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "erasableSyntaxOnly": true,
+    // src/bun.ts and its modules run under bun test (bun:test, Bun.*); bun-types brings the node types along.
+    "types": ["bun"]
+  },
+  "include": ["src", "test"]
+}

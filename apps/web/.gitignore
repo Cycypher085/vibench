@@ -1,0 +1,6 @@
+# What the story tests leave behind: screenshots of failed tests.
+.vitest/
+# `storybook build`
+storybook-static/
+# `pnpm build:hosted`: the hosted page for app.vibench.dev.
+dist-hosted/

@@ -1,0 +1,38 @@
+body.lp {overflow-x:visible}
+main {max-width:730px;margin:auto;padding:40px 22px 80px}
+.brand {display:inline-flex;align-items:center;gap:9px;background:var(--plate);color:var(--plate-ink);padding:4px 14px;border-radius:6px;font:700 18px/1.6 var(--mono-lp)}
+.brand:before {content:"";width:10px;height:10px;border-radius:50%;background:var(--ask)}
+.lp h1 {font-size:clamp(32px,6vw,44px);letter-spacing:-.04em;margin:26px 0 6px}
+#intro {color:var(--faded);overflow-wrap:anywhere;margin-bottom:28px}
+fieldset {min-width:0;border:0;scroll-margin:24px}
+.lp fieldset {margin-top:30px}
+legend {width:100%;padding:0;font-weight:650;font-size:19px;margin-bottom:10px}
+small {font-weight:400;color:var(--faded);font-size:14px;margin-left:10px}
+.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+#permission .grid,#sandbox .grid {grid-template-columns:repeat(2,1fr)}
+label {display:flex;align-items:center;gap:8px;cursor:pointer;padding:8px 12px;min-height:46px;font-size:16px;line-height:1.45}
+label,input[type=email],input[type=text],textarea {border-radius:8px;background:var(--paper);border:1px solid var(--seam)}
+label:hover {border-color:var(--track)}
+label:has(:checked) {background:var(--pressed);border-color:var(--action);box-shadow:inset 0 0 0 1px var(--action)}
+input {margin:0;accent-color:var(--action)}
+input[type=email],input[type=text],textarea {width:100%;font:inherit;padding:10px 12px;color:inherit}
+input[type=text] {margin-top:10px}
+.row {display:grid;grid-template-columns:1fr repeat(4,64px);gap:6px;align-items:center;margin-bottom:6px}
+.row label {justify-content:center;position:relative}
+.row input {position:absolute;opacity:0}
+.row label:has(:focus-visible){outline:2px solid var(--ask-ink)}
+.row label:has(:checked){background:var(--action);color:white}
+.lp #warning,.lp .error,[role=alert] {color:#963717;margin-top:8px}
+.lp #consent {margin:10px 0 20px}
+#privacy {border-top:1px solid var(--seam);padding-top:16px;color:var(--faded);font-size:15px}
+#privacy a,section a {text-decoration:underline}
+.lp button,#back {display:block;text-align:center;background:var(--action);color:white;padding:13px;border-radius:9px;margin-top:20px;font-weight:600;width:100%}
+button:disabled{opacity:.65}
+@media(max-width:540px){
+ main{padding:24px 16px 48px}
+ .row{grid-template-columns:repeat(4,1fr)}
+ .row span{grid-column:1/-1}
+ .grid{grid-template-columns:repeat(2,1fr)}
+ label{padding:8px;gap:5px;font-size:15px}
+ #permission .grid,#sandbox .grid{grid-template-columns:1fr}
+}

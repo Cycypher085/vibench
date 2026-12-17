@@ -1,0 +1,1001 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Deck C · 输入框在中间</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="coord.css">
+<link rel="stylesheet" href="deck.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="vb app {{darkCls}}" style="grid-template-columns: {{cols}}; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif; color: var(--text-1)">
+
+<aside class="col left">
+<header class="head">
+<div class="crumbs"><span class="ib on cur" title="Home"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.2 12 3.5l8.5 6.7"></path><path d="M5.5 8.8V20h13V8.8"></path><path d="M10 20v-5.5h4V20"></path></svg></span></div>
+<span class="grow"></span>
+<button class="ib" title="收起左栏" aria-label="收起左栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg></button>
+</header>
+<div class="scroll lbody" style="padding-top: 12px">
+<sc-if value="{{hasProjects}}">
+<div class="dk-h"><span>Project</span><span class="grow"></span><sc-if value="{{hasSel}}"><button class="dk-tlink" onClick="{{goSettings}}"><span class="ic ic-dk-gear" style="width: 14px; -webkit-mask-size: 14px; mask-size: 14px"></span>设置</button></sc-if><button class="dk-tlink" onClick="{{addPj}}"><span class="ic ic-dk-plus" style="width: 14px; -webkit-mask-size: 14px; mask-size: 14px"></span>添加</button></div>
+<div class="rows"><sc-for list="{{pjCells}}" as="p" hint-placeholder-count="6"><button class="dk-prow {{p.selCls}}" onClick="{{p.pick}}"><sc-if value="{{p.hasDot}}"><span class="pdot {{p.dot}}"></span></sc-if><span class="nm">{{p.name}}</span><span class="ct"><sc-if value="{{p.hasW}}"><span class="{{p.wcls}}">{{p.wText}}</span><span> · </span></sc-if><span>{{p.rest}}</span></span></button></sc-for></div>
+<button class="foldrow" style="padding-left: 14px" onClick="{{toggleMore}}"><span>{{moreLabel}}</span></button>
+<div class="dk-line" style="margin: 12px -20px 16px"></div>
+<div class="dk-h"><sc-if value="{{hasSel}}"><button class="dk-hlink" onClick="{{goList}}" title="去 Issue 列表页：搜索、筛选、排序">Issue<span class="n">{{openN}}</span><span class="ic ic-dk-ext" style="width: 13px; -webkit-mask-size: 13px; mask-size: 13px"></span></button></sc-if><sc-if value="{{noSel}}"><span>Issue</span><span class="n">{{openN}}</span></sc-if><span class="grow"></span><sc-if value="{{hasSel}}"><button class="dk-tlink" onClick="{{goBoard}}"><span class="ic ic-dk-board" style="width: 14px; -webkit-mask-size: 14px; mask-size: 14px"></span>看板</button></sc-if></div>
+<sc-if value="{{noIssues}}"><div class="dk-empty">没有 open 的 Issue。在中间的输入框里写一句话，按 <b>⌘↵</b> 记成一个。</div></sc-if>
+<sc-if value="{{hasFresh}}"><div class="dk-cap">刚记的</div><div class="rows"><sc-for list="{{fresh}}" as="it"><div class="dk-irow"><button class="dk-ihit {{it.selCls}}" onClick="{{it.open}}"><span class="main"><span class="t1"><span class="id">#{{it.id}}</span>{{it.title}}<sc-if value="{{it.session}}"><span class="dk-tagsess">有会话</span></sc-if></span><sc-if value="{{it.rowText}}"><sc-if value="{{it.doing}}"><span class="dk-crefs"><sc-for list="{{it.crefs}}" as="c"><span class="dk-cref t2" style="margin-top: 0"><span class="{{c.icls}}"></span><span class="nm">{{c.name}}</span><span class="w {{c.wcls}}">{{c.word}}</span></span></sc-for></span></sc-if></sc-if><sc-if value="{{it.rowSum}}"><sc-if value="{{it.doing}}"><span class="t2"><sc-if value="{{it.many}}"><span class="dk-cref"><span class="dk-icons"><sc-for list="{{it.crefs}}" as="c"><span class="{{c.icls}}"></span></sc-for></span><span class="nm">{{it.manyText}}</span></span></sc-if><sc-if value="{{it.one}}"><span class="dk-cref"><span class="{{it.c0.icls}}"></span><span class="nm">在「{{it.c0.name}}」里做</span><span class="w {{it.c0.wcls}}">{{it.c0.word}}</span></span></sc-if></span></sc-if></sc-if><sc-if value="{{it.meta}}"><span class="t2">{{it.meta}}</span></sc-if></span><sc-if value="{{it.iconsRight}}"><span class="dk-icons" title="{{it.manyText}}"><sc-for list="{{it.crefs}}" as="c"><span class="{{c.icls}}"></span></sc-for></span></sc-if><sc-if value="{{it.timeRight}}"><span class="tm">{{it.at}}</span></sc-if></button><span class="dk-acts"><button class="dk-act" onClick="{{it.startIt}}">开工</button><button class="dk-act icon" onClick="{{it.togglePlan}}" title="{{it.planLabel}}" aria-label="{{it.planLabel}}"><sc-if value="{{it.planned}}"><span class="ic ic-dk-flagf"></span></sc-if><sc-if value="{{it.notPlanned}}"><span class="ic ic-dk-flag"></span></sc-if></button></span></div>
+</sc-for></div></sc-if>
+<sc-if value="{{hasPlanned}}"><div class="dk-cap">准备做</div><div class="rows"><sc-for list="{{planned}}" as="it" hint-placeholder-count="3"><div class="dk-irow"><button class="dk-ihit {{it.selCls}}" onClick="{{it.open}}"><span class="main"><span class="t1"><span class="id">#{{it.id}}</span>{{it.title}}<sc-if value="{{it.session}}"><span class="dk-tagsess">有会话</span></sc-if></span><sc-if value="{{it.rowText}}"><sc-if value="{{it.doing}}"><span class="dk-crefs"><sc-for list="{{it.crefs}}" as="c"><span class="dk-cref t2" style="margin-top: 0"><span class="{{c.icls}}"></span><span class="nm">{{c.name}}</span><span class="w {{c.wcls}}">{{c.word}}</span></span></sc-for></span></sc-if></sc-if><sc-if value="{{it.rowSum}}"><sc-if value="{{it.doing}}"><span class="t2"><sc-if value="{{it.many}}"><span class="dk-cref"><span class="dk-icons"><sc-for list="{{it.crefs}}" as="c"><span class="{{c.icls}}"></span></sc-for></span><span class="nm">{{it.manyText}}</span></span></sc-if><sc-if value="{{it.one}}"><span class="dk-cref"><span class="{{it.c0.icls}}"></span><span class="nm">在「{{it.c0.name}}」里做</span><span class="w {{it.c0.wcls}}">{{it.c0.word}}</span></span></sc-if></span></sc-if></sc-if><sc-if value="{{it.meta}}"><span class="t2">{{it.meta}}</span></sc-if></span><sc-if value="{{it.iconsRight}}"><span class="dk-icons" title="{{it.manyText}}"><sc-for list="{{it.crefs}}" as="c"><span class="{{c.icls}}"></span></sc-for></span></sc-if><sc-if value="{{it.timeRight}}"><span class="tm">{{it.at}}</span></sc-if></button><span class="dk-acts"><button class="dk-act" onClick="{{it.startIt}}">开工</button><button class="dk-act icon" onClick="{{it.togglePlan}}" title="{{it.planLabel}}" aria-label="{{it.planLabel}}"><sc-if value="{{it.planned}}"><span class="ic ic-dk-flagf"></span></sc-if><sc-if value="{{it.notPlanned}}"><span class="ic ic-dk-flag"></span></sc-if></button></span></div>
+</sc-for></div></sc-if>
+<sc-if value="{{hasRest}}"><div class="dk-cap">其余的，新记的在上</div><div class="rows"><sc-for list="{{rest}}" as="it" hint-placeholder-count="5"><div class="dk-irow"><button class="dk-ihit {{it.selCls}}" onClick="{{it.open}}"><span class="main"><span class="t1"><span class="id">#{{it.id}}</span>{{it.title}}<sc-if value="{{it.session}}"><span class="dk-tagsess">有会话</span></sc-if></span><sc-if value="{{it.rowText}}"><sc-if value="{{it.doing}}"><span class="dk-crefs"><sc-for list="{{it.crefs}}" as="c"><span class="dk-cref t2" style="margin-top: 0"><span class="{{c.icls}}"></span><span class="nm">{{c.name}}</span><span class="w {{c.wcls}}">{{c.word}}</span></span></sc-for></span></sc-if></sc-if><sc-if value="{{it.rowSum}}"><sc-if value="{{it.doing}}"><span class="t2"><sc-if value="{{it.many}}"><span class="dk-cref"><span class="dk-icons"><sc-for list="{{it.crefs}}" as="c"><span class="{{c.icls}}"></span></sc-for></span><span class="nm">{{it.manyText}}</span></span></sc-if><sc-if value="{{it.one}}"><span class="dk-cref"><span class="{{it.c0.icls}}"></span><span class="nm">在「{{it.c0.name}}」里做</span><span class="w {{it.c0.wcls}}">{{it.c0.word}}</span></span></sc-if></span></sc-if></sc-if><sc-if value="{{it.meta}}"><span class="t2">{{it.meta}}</span></sc-if></span><sc-if value="{{it.iconsRight}}"><span class="dk-icons" title="{{it.manyText}}"><sc-for list="{{it.crefs}}" as="c"><span class="{{c.icls}}"></span></sc-for></span></sc-if><sc-if value="{{it.timeRight}}"><span class="tm">{{it.at}}</span></sc-if></button><span class="dk-acts"><button class="dk-act" onClick="{{it.startIt}}">开工</button><button class="dk-act icon" onClick="{{it.togglePlan}}" title="{{it.planLabel}}" aria-label="{{it.planLabel}}"><sc-if value="{{it.planned}}"><span class="ic ic-dk-flagf"></span></sc-if><sc-if value="{{it.notPlanned}}"><span class="ic ic-dk-flag"></span></sc-if></button></span></div>
+</sc-for></div></sc-if>
+<sc-if value="{{hasRecent}}"><button class="foldrow {{recentCls}}" style="margin-top: 14px" onClick="{{toggleRecent}}"><span>{{recentLabel}}</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button>
+<sc-if value="{{recentOpen}}"><div class="rows dk-closed"><sc-for list="{{recent}}" as="it"><div class="dk-irow"><button class="dk-ihit {{it.selCls}}" onClick="{{it.open}}"><span class="main"><span class="t1"><span class="id">#{{it.id}}</span>{{it.title}}</span><span class="t2"><sc-if value="{{it.hasPj}}"><span class="pre-dot">{{it.pj}}</span></sc-if><span>{{it.closedText}}</span></span></span><span class="tm">{{it.at}}</span></button><span class="dk-acts"><button class="dk-act" onClick="{{it.reopen}}">重新打开</button></span></div></sc-for></div></sc-if></sc-if>
+<sc-if value="{{hasClosed}}"><button class="foldrow {{closedCls}}" onClick="{{toggleClosed}}"><span>{{closedLabel}}</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button></sc-if>
+
+</sc-if>
+<sc-if value="{{noProjects}}"><div class="dk-empty" style="padding-top: 4px"><b>还没有 Project</b><br>Issue 和 Coordinator 都记在 Project 下面。</div><div class="dk-cellfoot"><button onClick="{{addPj}}"><span class="ic ic-dk-plus"></span>添加 Project</button></div></sc-if>
+</div>
+</aside>
+
+<div class="split"></div>
+
+<section class="col" style="display: grid; grid-template-rows: 52px minmax(0, 1fr)">
+<sc-if value="{{hasD}}">
+<header class="head" style="padding-left: 20px"><span class="c2" style="font-size: 13px">Issue</span><span class="grow"></span><button class="ib" onClick="{{d.close}}" title="收起 Issue" aria-label="收起 Issue"><span class="ic ic-dk-x"></span></button></header>
+<div class="scroll"><div class="dk-iss">
+<div class="no"><span>{{d.pjName}} #{{d.id}}</span><span class="sep-dot">{{d.statusText}}</span><sc-if value="{{d.planned}}"><span class="sep-dot">准备做</span></sc-if></div>
+<div class="dk-ititle" contenteditable="true" spellcheck="false">{{d.title}}</div>
+<sc-if value="{{d.desc}}"><div class="dk-idesc" contenteditable="true" spellcheck="false">{{d.desc}}</div></sc-if>
+<sc-if value="{{d.noDesc}}"><div class="dk-idesc ph" contenteditable="true" spellcheck="false">没有描述，点这里写</div></sc-if>
+<div class="dk-ibar">
+<sc-if value="{{d.isOpen}}"><button class="dk-ib pri" onClick="{{d.startIt}}"><span class="ic ic-dk-play"></span>开工</button>
+<button class="dk-ib" onClick="{{d.togglePlan}}"><sc-if value="{{d.planned}}"><span class="ic ic-dk-flagf"></span></sc-if><sc-if value="{{d.notPlanned}}"><span class="ic ic-dk-flag"></span></sc-if>{{d.planLabel}}</button>
+<span style="position: relative"><button class="dk-ib {{d.closeOn}}" onClick="{{d.toggleClose}}">关掉<span class="ic ic-dk-down"></span></button>
+<sc-if value="{{d.closeMenu}}"><div class="menu dk-closemenu"><button class="mi" onClick="{{d.closeDone}}"><span>做完了</span><span class="c3">标成 done</span></button><button class="mi" onClick="{{d.closeDrop}}"><span>不做了</span><span class="c3">标成 dropped，误建的也这样关</span></button></div></sc-if></span></sc-if>
+<sc-if value="{{d.isClosed}}"><button class="dk-ib" onClick="{{d.reopenIt}}">重新打开</button></sc-if>
+<span class="grow"></span>
+<button class="dk-ib ghost" onClick="{{d.goPage}}" title="在原来的 Issue 页能看会话、直接启动会话">原来的 Issue 页<span class="ic ic-dk-ext"></span></button>
+</div>
+<sc-if value="{{d.doing}}"><div class="dk-busy"><span class="c3">在做（开工时记下的，不保证它此刻还在碰这个 Issue）</span><sc-for list="{{d.crefs}}" as="c"><button class="dk-cref" onClick="{{c.go}}"><span class="{{c.icls}}"></span><span class="nm">{{c.name}}</span><span class="w {{c.wcls}}">{{c.word}}</span></button></sc-for></div></sc-if>
+<dl class="dk-kv">
+<dt>来源</dt><dd>{{d.src}}</dd>
+<dt>附件</dt><dd><sc-for list="{{d.atts}}" as="a"><span class="dk-att"><span class="ic ic-dk-img"></span>{{a.name}}</span></sc-for><button class="dk-add">加附件</button></dd>
+<dt>依赖</dt><dd><sc-for list="{{d.deps}}" as="x"><span>{{x.text}}</span></sc-for><button class="dk-add">加依赖</button></dd>
+</dl>
+<div class="dk-acth">动态</div>
+<div class="dk-acts-list"><sc-for list="{{d.events}}" as="e" hint-placeholder-count="4">
+<sc-if value="{{e.isMade}}"><div class="dk-ev"><span class="ico"><span class="ic {{e.icon}}"></span></span><span><sc-if value="{{e.madeByUser}}"><span>你记下了这个 Issue</span></sc-if><sc-if value="{{e.madeByCoord}}"><span>Coordinator「</span><button class="dk-ev-lk" onClick="{{e.byGo}}">{{e.by}}</button><span>」建了这个 Issue</span></sc-if></span><span class="tm">{{e.at}}</span></div></sc-if>
+<sc-if value="{{e.isStart}}"><div class="dk-ev"><span class="ico"><span class="ic {{e.icon}}"></span></span><span>Coordinator「<button class="dk-ev-lk" onClick="{{e.go}}">{{e.coord}}</button>」开始对它工作</span><span class="tm">{{e.at}}</span></div></sc-if>
+<sc-if value="{{e.isComment}}"><div class="dk-ev cm"><span class="ico"><span class="ic {{e.icon}}"></span></span><span><span class="who">{{e.who}}</span><span class="c3"> 写了评论</span><span class="body" style="display: block">{{e.text}}</span></span><span class="tm">{{e.at}}</span></div></sc-if>
+<sc-if value="{{e.isClose}}"><div class="dk-ev"><span class="ico"><span class="ic {{e.icon}}"></span></span><span><span class="who">{{e.who}}</span> {{e.closeWord}}</span><span class="tm">{{e.at}}</span></div></sc-if>
+</sc-for></div>
+<div class="dk-cbox"><textarea rows="2" placeholder="写评论，回车发出" aria-label="写评论" onKeyDown="{{d.commentKey}}"></textarea></div>
+</div>
+</div>
+</sc-if>
+</section>
+
+<div class="split" style="{{dSplit}}"></div>
+
+<main class="col center" style="grid-template-rows: 52px minmax(0, 1fr)">
+<header class="head">
+<span class="ctitle">{{selName}}<span class="n">{{selWhere}}</span></span>
+<span class="grow"></span>
+<button class="dk-ava {{avaOn}}" onClick="{{toggleAva}}" aria-label="账号和设置">R</button>
+</header>
+<div class="scroll">
+<sc-if value="{{noProjects}}"><div class="dk-zero"><div class="h">先添加一个 Project</div><div class="p">Project 是你机器上的一个代码仓库。添加之后，在这里写一句话就能开一个 Coordinator，也能随手记 Issue。</div><button class="dk-ib pri" onClick="{{addPj}}"><span class="ic ic-dk-plus"></span>添加 Project</button></div></sc-if>
+<sc-if value="{{hasProjects}}">
+<div class="dk-dock dk-big" style="padding-top: {{heroTop}}"><div class="dk-dock-in">
+<sc-if value="{{heroTitle}}"><div class="dk-hero-h">要做什么？</div></sc-if>
+<div class="dk-comp">
+<sc-if value="{{hasTags}}"><div class="dk-tags"><sc-for list="{{tags}}" as="t"><span class="dk-chip"><span class="id">#{{t.id}}</span><span class="t">{{t.title}}</span><button onClick="{{t.remove}}" title="拿掉这个 Issue" aria-label="拿掉 #{{t.id}}"><span class="ic ic-dk-x" style="width: 12px; height: 12px; -webkit-mask-size: 12px; mask-size: 12px"></span></button></span></sc-for></div></sc-if>
+<textarea id="{{taId}}" rows="2" placeholder="{{ph}}" aria-label="写一句话开工，或者记成 Issue" onKeyDown="{{startKey}}"></textarea>
+<div class="dk-cf">
+<sc-if value="{{needPj}}"><button class="dk-tb {{pjPickCls}}" onClick="{{togglePick}}"><span class="ic ic-dk-list"></span><span>{{pjPickLabel}}</span><span class="ic ic-dk-down" style="width: 12px; -webkit-mask-size: 12px; mask-size: 12px"></span></button></sc-if>
+<button class="dk-tb icon" onClick="{{attach}}" title="加附件：拖进来或粘贴" aria-label="加附件"><span class="ic ic-dk-clip"></span></button>
+<button class="dk-tb {{optsOn}}" onClick="{{toggleOpts}}"><span class="ic ic-dk-sliders"></span><span>选项</span></button>
+<span class="grow"></span>
+<button class="dk-rec" onClick="{{recordNow}}" title="第一行是标题，其余是描述；记下之后留在这一页">记成 Issue<span class="dk-kbd">⌘↵</span></button>
+<button class="dk-go" onClick="{{startNow}}">开工<span class="dk-kbd">↵</span></button>
+</div>
+<sc-if value="{{opts}}"><div class="dk-opts">
+<span class="k">模型</span><span class="v"><span class="c3">Router</span><span class="dk-sel">Sonnet 5.5<span class="ic ic-dk-down" style="width: 12px; -webkit-mask-size: 12px; mask-size: 12px"></span></span><span class="c3">Worker</span><span class="dk-sel">Sonnet 5.5<span class="ic ic-dk-down" style="width: 12px; -webkit-mask-size: 12px; mask-size: 12px"></span></span><button class="dk-add">按 role 分别选</button></span>
+<span class="k">Router 的模式</span><span class="v"><span class="seg"><button class="on">isolated</button><button>in-project</button></span><span class="c3" style="font-size: 12px">不读写这个仓库，只调度</span></span>
+<span class="k">实验功能</span><span class="v"><span class="dk-mono">notify_router</span><span class="dk-sw"></span><span class="c3" style="font-size: 12px">Worker 在回合中知会 Router 一声，不叫醒它</span></span>
+<span class="note">每次都从默认开始，不记上一次的选择。实验功能建好之后不能改；模型和模式之后在 Coordinator 的 title 菜单里还能换。</span>
+</div></sc-if>
+</div>
+<sc-if value="{{pickMenu}}"><div class="menu dk-pjmenu down"><div class="mcap">开在哪个 Project 里</div><sc-for list="{{pickList}}" as="p"><button class="mi {{p.cls}}" onClick="{{p.pick}}"><span>{{p.name}}</span><span class="c3">{{p.where}}</span></button></sc-for></div></sc-if>
+<sc-if value="{{hasHint}}"><div class="dk-hint {{hintCls}}"><span>{{hint}}</span></div></sc-if>
+
+<div class="dk-quota" style="padding: 8px 6px 0; text-align: right">Claude 额度：5 小时剩 <b>62%</b> · 7 天剩 <b>71%</b></div>
+</div></div>
+<div class="dk-main" style="padding-top: 26px">
+<section class="dk-sec"><div class="dk-h">等你处理<span class="n">{{waitN}}</span><span class="grow"></span><span class="c3" style="font-weight: 400; font-size: 12px">{{orderText}}</span></div>
+<sc-if value="{{noWait}}"><div class="dk-empty">没有在等你的事</div></sc-if>
+<sc-if value="{{hasAny}}"><div class="dk-asks"><sc-if value="{{noWait}}"><div class="dk-empty">没有在等你的事</div></sc-if>
+<sc-if value="{{groups}}"><div class="dk-grp"><span>Coordinator 里的</span></div></sc-if>
+<div class="rows"><sc-for list="{{waits}}" as="w" hint-placeholder-count="3"><button class="row dk-wrow" onClick="{{w.go}}"><span class="ico"><sc-if value="{{w.isFlag}}"><span class="ic ic-dk-flagf amber" style="background: var(--amber)"></span></sc-if><sc-if value="{{w.icls}}"><span class="{{w.icls}}"></span></sc-if></span><span class="main"><span class="t1"><sc-if value="{{w.hasId}}"><span class="id">{{w.id}}</span></sc-if>{{w.title}}</span><span class="t2"><sc-if value="{{w.hasPj}}"><span class="pj pre-dot">{{w.pj}}</span></sc-if><span class="pre-dot">{{w.coord}}</span><span>{{w.sub}}</span></span></span><span class="tm">{{w.wait}}</span></button></sc-for></div>
+<sc-if value="{{groups}}"><div class="dk-grp" style="padding-top: 16px"><span>Issue 事件</span><span>· 在 Issue 上直接启动的会话，点了去原来的 Issue 页</span></div>
+<div class="rows"><sc-for list="{{events}}" as="e"><button class="row dk-wrow" onClick="{{e.go}}"><span class="ico"><span class="si si-waiting_user"></span></span><span class="main"><span class="t1"><span class="id">{{e.id}}</span>{{e.title}}</span><span class="t2"><sc-if value="{{e.hasPj}}"><span class="pj pre-dot">{{e.pj}}</span></sc-if><span>{{e.kind}}</span></span></span><span class="tm">{{e.wait}}</span></button></sc-for></div></sc-if>
+</div></sc-if>
+</section>
+<section class="dk-sec"><div class="dk-h">进行中的 Coordinator<span class="n">{{liveN}}</span><span class="grow"></span><span class="c3" style="font-weight: 400; font-size: 12px">最近有活动的在上</span></div>
+<sc-if value="{{noLive}}"><div class="dk-empty">没有进行中的 Coordinator。在上面的输入框里写一句话就能开始。</div></sc-if>
+<div class="rows"><sc-for list="{{live}}" as="c" hint-placeholder-count="4"><button class="row dk-crow" onClick="{{c.go}}"><span class="ico"><span class="{{c.icls}}"></span></span><span class="main"><span class="t1">{{c.title}}<sc-if value="{{c.hasTags}}"><span class="tags">{{c.tags}}</span></sc-if></span><span class="t2"><sc-if value="{{c.hasPj}}"><span class="pj pre-dot">{{c.pj}}</span></sc-if><span>{{c.workText}}</span><sc-if value="{{c.wait}}"><span class="sep-dot {{c.waitCls}}">{{c.wait}}</span></sc-if></span></span><span class="tm">{{c.at}}</span></button></sc-for></div>
+<sc-if value="{{hasEnded}}"><button class="foldrow {{endedCls}}" onClick="{{toggleEnded}}"><span>{{endedLabel}}</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button>
+<sc-if value="{{endedOpen}}"><div class="rows"><sc-for list="{{ended}}" as="c"><div class="dk-irow"><div class="dk-ihit" style="grid-template-columns: 16px minmax(0, 1fr) auto; cursor: default"><span class="ico" style="padding-top: 2px"><span class="{{c.icls}}"></span></span><span class="main"><span class="t1 c2">{{c.title}}</span><span class="t2">{{c.sub}}</span></span><span class="tm">{{c.at}}</span></div><span class="dk-acts"><button class="dk-act" onClick="{{c.reopen}}">重新打开</button></span></div></sc-for></div></sc-if></sc-if>
+
+</section>
+</div>
+</sc-if>
+</div>
+</main>
+
+<div class="split"></div>
+
+<aside class="col right">
+<header class="head"><span class="rh-t">统计</span></header>
+<div class="scroll dk-rbody">
+<sc-if value="{{hasProjects}}"><div class="dk-h">工作量<span class="grow"></span><span class="c3" style="font-weight: 400; font-size: 12px">{{selName}}</span></div>
+<div class="dk-nums"><sc-for list="{{nums}}" as="n" hint-placeholder-count="4"><div class="dk-num"><span class="n">{{n.n}}</span><span class="l">{{n.l}}</span></div></sc-for></div>
+<sc-if value="{{noSel}}"><div class="dk-ptab" style="margin-top: 22px">
+<div class="dk-ptr hd"><span>Project</span><span>等你</span><span>open</span><span>进行中</span></div>
+<sc-for list="{{ptab}}" as="r"><button class="dk-ptr" onClick="{{r.pick}}" title="选中 {{r.name}}"><span class="nm">{{r.name}}</span><span class="{{r.wcls}}">{{r.w}}</span><span>{{r.open}}</span><span class="{{r.lcls}}">{{r.live}}</span></button></sc-for>
+</div></sc-if>
+<sc-if value="{{botSlot}}"><div class="dk-slot" style="margin: 28px 0 0"><b>给 Bot 留的位置（这一期没有）</b>有了 Bot 之后，这一栏上面是它的 conversation、Inbox、Routines，统计挪到下面。Bot 做出来之前这里没有入口。</div></sc-if>
+</sc-if>
+</div>
+</aside>
+
+<sc-if value="{{menuBack}}"><button class="menu-back" onClick="{{closeMenus}}" aria-label="关掉菜单"></button></sc-if>
+<sc-if value="{{avaMenu}}"><div class="menu dk-avamenu" style="right: {{avaRight}}"><button class="mi">连接</button><button class="mi">外观</button><button class="mi">账号</button><button class="mi">提示词</button><button class="mi">Agents</button><button class="mi">设备</button><div class="msep"></div><button class="mi">Workbench</button></div></sc-if>
+<sc-if value="{{hasToast}}"><div class="toast" style="bottom: 24px; right: {{toastRight}}"><span>{{toast}}</span><button class="ib" onClick="{{clearToast}}" aria-label="关掉提示"><span class="ic ic-dk-x"></span></button></div></sc-if>
+
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"project": {"editor": "enum", "options": ["", "vibench", "vibench-site", "tinyhost", "dotfiles", "notes-sync", "orbit-ops", "recipe-box"], "default": ""}, "issue": {"editor": "text", "default": ""}, "tags": {"editor": "text", "default": ""}, "opts": {"editor": "boolean", "default": false}, "recentOpen": {"editor": "boolean", "default": false}, "noProjects": {"editor": "boolean", "default": false}, "botSlot": {"editor": "boolean", "default": true}, "dark": {"editor": "boolean", "default": false}, "$preview": {"width": 1440, "height": 900}}'>
+const VARIANT = 'C';
+// Deck 画布三版共用的假数据和逻辑。build.py 把它拼进 DeckA、DeckB、DeckC，前面加一行 const VARIANT。
+// 时刻和 Coordinator 画布的故事一样：今天 15:40。Coordinator 的名字、Q2、F2 沿用那边的故事。
+
+const PJS = [
+  { id: 'vibench', name: 'vibench', where: 'Atlas · ~/Code/vibench', mono: 'vb', closed: 86, weekDone: 6 },
+  {
+    id: 'vibench-site',
+    name: 'vibench-site',
+    where: 'Atlas · ~/Code/vibench-site',
+    mono: 'vs',
+    closed: 12,
+    weekDone: 2,
+    dot: 'amber',
+  },
+  {
+    id: 'tinyhost',
+    name: 'tinyhost',
+    where: 'node · ~/src/tinyhost',
+    mono: 'th',
+    closed: 9,
+    weekDone: 1,
+    offline: true,
+  },
+  { id: 'dotfiles', name: 'dotfiles', where: 'Atlas · ~/dotfiles', mono: 'df', closed: 4, weekDone: 0 },
+  { id: 'notes-sync', name: 'notes-sync', where: 'Atlas · ~/Code/notes-sync', mono: 'ns', closed: 3, weekDone: 0 },
+  { id: 'orbit-ops', name: 'orbit-ops', where: 'Atlas · ~/ops/orbit', mono: 'mo', closed: 7, weekDone: 0, more: true },
+  {
+    id: 'recipe-box',
+    name: 'recipe-box',
+    where: 'Atlas · ~/Code/recipe-box',
+    mono: 'rb',
+    closed: 0,
+    weekDone: 0,
+    more: true,
+  },
+];
+
+// coords：开工时记下的关系（只增不减）；by：建它的 Coordinator，没有就是用户记的
+const ISSUES = [
+  {
+    id: 236,
+    pj: 'vibench',
+    title: 'Issue 全文搜索',
+    planned: true,
+    at: '11-28',
+    coords: ['C7', 'C8'],
+    atts: ['search-mock.png'],
+    before: [241],
+    desc: 'Issue 多了以后找不到旧的。要能按标题、描述、评论搜，三端（Web、CLI、托管 Web）一样。\n中文要能搜，结果里高亮关键词。',
+  },
+  { id: 241, pj: 'vibench', title: 'Issue 列表按标签筛选', planned: true, at: '12-06', after: [236], desc: '' },
+  {
+    id: 238,
+    pj: 'vibench',
+    title: '托管 Web 断线后自动重连',
+    planned: true,
+    at: '12-03',
+    coords: ['C5'],
+    desc: '手机锁屏再打开，页面停在「连不上」，要手动刷新。',
+  },
+  {
+    id: 240,
+    pj: 'vibench',
+    title: '设置页的深色模式有几处没跟着变',
+    at: '今天 14:31',
+    by: 'C5',
+    desc: '在做离线提示时看到的：设置页「设备」一节的表格边框和按钮在深色下还是浅色。',
+  },
+  { id: 233, pj: 'vibench', title: 'Dispatcher 进程登记改成按会话', at: '12-02', coords: ['C6'], desc: '' },
+  { id: 239, pj: 'vibench', title: 'Worker 的 session 里显示 context 占用', at: '12-05', desc: '' },
+  { id: 229, pj: 'vibench', title: 'CLI 的 zsh 补全', at: '11-30', coords: ['C3'], desc: '' },
+  { id: 198, pj: 'vibench', title: 'Codex 的额度显示', at: '11-20', session: '验证没通过', desc: '' },
+  { id: 224, pj: 'vibench', title: 'relay 的日志太吵', at: '11-26', desc: '' },
+  { id: 8, pj: 'vibench-site', title: '第二版首屏', planned: true, at: '12-04', coords: ['C4'], desc: '' },
+  { id: 9, pj: 'vibench-site', title: '价格页的 FAQ', at: '12-01', desc: '' },
+  { id: 12, pj: 'tinyhost', title: '版本下载页', planned: true, at: '12-07', session: 'plan 等你审阅', desc: '' },
+  { id: 11, pj: 'tinyhost', title: '上传大小的限制写进文档', at: '12-02', desc: '' },
+  { id: 3, pj: 'dotfiles', title: 'mise 的配置迁移完', at: '11-18', desc: '' },
+  { id: 5, pj: 'notes-sync', title: '冲突时两份都留着', at: '11-22', desc: '' },
+  { id: 2, pj: 'orbit-ops', title: '备份脚本加上校验', at: '11-12', desc: '' },
+  // 最近 24 小时里关掉的
+  {
+    id: 235,
+    pj: 'vibench',
+    title: 'Thread 的折叠记住上次的选择',
+    at: '11-27',
+    status: 'done',
+    closedAt: '14:20',
+    closedBy: 'C7',
+    coords: ['C7'],
+    desc: '',
+  },
+  {
+    id: 230,
+    pj: 'vibench',
+    title: '去掉旧的 LIKE 搜索',
+    at: '11-25',
+    status: 'dropped',
+    closedAt: '13:52',
+    closedBy: 'C7',
+    coords: ['C7'],
+    desc: '',
+  },
+  {
+    id: 7,
+    pj: 'vibench-site',
+    title: '导航栏在窄屏上换行',
+    at: '12-01',
+    status: 'done',
+    closedAt: '昨天 18:05',
+    closedBy: 'user',
+    desc: '',
+  },
+];
+
+const COORDS = [
+  {
+    id: 'C7',
+    pj: 'vibench',
+    title: 'Issue 全文搜索',
+    icon: 'waiting_user',
+    working: 5,
+    wait: 1,
+    at: '15:37',
+    start: '今天 13:05',
+  },
+  {
+    id: 'C6',
+    pj: 'vibench',
+    title: 'Dispatcher 进程登记重构',
+    icon: 'waiting_user',
+    working: 2,
+    wait: 1,
+    at: '15:21',
+    start: '今天 10:12',
+  },
+  {
+    id: 'C8',
+    pj: 'vibench',
+    title: '搜索的性能基线',
+    icon: 'working',
+    working: 1,
+    wait: 0,
+    at: '15:10',
+    start: '今天 13:40',
+  },
+  {
+    id: 'C5',
+    pj: 'vibench',
+    title: '托管 Web 的离线提示',
+    icon: 'error',
+    working: 0,
+    halted: true,
+    at: '14:48',
+    start: '今天 11:30',
+  },
+  {
+    id: 'C4',
+    pj: 'vibench-site',
+    title: '落地页第二版',
+    icon: 'waiting_user',
+    working: 1,
+    wait: 1,
+    at: '12:30',
+    start: '今天 09:40',
+  },
+  { id: 'C3', pj: 'vibench', title: 'CLI 补全脚本', icon: 'idle', working: 0, at: '昨天', start: '昨天 16:02' },
+  { id: 'C2', pj: 'vibench', title: '发布脚本拆分', icon: 'ended', ended: '11-25', at: '11-25' },
+  { id: 'C1', pj: 'vibench', title: '中转的限流', icon: 'ended', ended: '11-24', at: '11-24' },
+  { id: 'C0', pj: 'vibench-site', title: '落地页第一版', icon: 'ended', ended: '11-20', at: '11-20' },
+];
+
+// 等你处理：Coordinator 的一组
+const WAITS = [
+  {
+    kind: 'q',
+    coord: 'C7',
+    pj: 'vibench',
+    id: 'Q2–Q3',
+    title: '问了 2 个问题：中文分词用哪种做法？',
+    sub: 'search-api 问 · T3 写不了查询，T4、T7 排在后面',
+    min: 39,
+  },
+  {
+    kind: 'router',
+    coord: 'C5',
+    pj: 'vibench',
+    title: 'Router 停下了',
+    sub: '重送三次都没有回复，进去换一条 session 再试',
+    min: 52,
+  },
+  {
+    kind: 'flag',
+    coord: 'C6',
+    pj: 'vibench',
+    id: 'F2',
+    title: 'node 连不上，子设备的联调停着',
+    sub: '挡着工作 · ssh 一直超时',
+    min: 64,
+  },
+  {
+    kind: 'q',
+    coord: 'C4',
+    pj: 'vibench-site',
+    id: 'Q4',
+    title: '首屏放一段录屏，还是一张静图？',
+    sub: 'hero-media 问 · 两版稿都等这个',
+    min: 190,
+  },
+];
+// 等你处理：Issue 事件（Issue 执行会话里等你的事，点了去原来的 Issue 页）
+const EVENTS = [
+  { issue: 12, pj: 'tinyhost', kind: 'plan 等你审阅', min: 25 },
+  { issue: 198, pj: 'vibench', kind: '验证没通过', min: 122 },
+];
+
+// 点开的 Issue 的动态里多出来的评论
+const COMMENTS = {
+  236: [
+    { at: '12-06 09:30', who: '你', text: '先搜标题和描述，评论以后再说。' },
+    {
+      at: '今天 14:20',
+      coord: 'C7',
+      text: '方案定了：SQLite FTS5，Server、Web、CLI 共用一个搜索接口。索引表和迁移已经交了（T2）。\n停在：查询卡在中文分词的做法，在等你回答 Q2。还没做的：关键词高亮、给旧数据补索引。',
+    },
+  ],
+  240: [],
+};
+
+const WORD = { waiting_user: '等你', error: '停下了', working: '在工作', idle: '空闲' };
+const WCLS = { waiting_user: 'amber', error: 'red', working: '', idle: '' };
+
+const ago = (m) => (m < 60 ? m + ' 分钟' : Math.floor(m / 60) + ' 小时' + (m % 60 ? ' ' + (m % 60) + ' 分' : ''));
+const coordOf = (id) => COORDS.find((c) => c.id === id);
+const pjOf = (id) => PJS.find((p) => p.id === id);
+
+class Component extends DCLogic {
+  st() {
+    const s = this.state || {};
+    const p = this.props || {};
+    const v = (k, d) => (s[k] !== undefined ? s[k] : p[k] !== undefined && p[k] !== null && p[k] !== '' ? p[k] : d);
+    const b = (k, d) => {
+      const x = v(k, d);
+      return x === true || x === 'true';
+    };
+    const tagsProp =
+      typeof p.tags === 'string' && p.tags
+        ? p.tags
+            .split(',')
+            .map((x) => Number(x.trim()))
+            .filter(Boolean)
+        : [];
+    return {
+      pj: v('project', ''),
+      issue: Number(v('issue', 0)) || 0,
+      tags: s.tags || tagsProp,
+      opts: b('opts', false),
+      pjPick: s.pjPick !== undefined ? s.pjPick : '',
+      menu: s.menu || null,
+      moreOpen: !!s.moreOpen,
+      recentOpen: s.recentOpen !== undefined ? s.recentOpen : b('recentOpen', false),
+      closedOpen: !!s.closedOpen,
+      endedOpen: !!s.endedOpen,
+      noProjects: b('noProjects', false),
+      botSlot: b('botSlot', true),
+      dark: b('dark', false),
+      hint: s.hint || null,
+      toast: s.toast || '',
+      planned: s.planned || {},
+      status: s.status || {},
+      added: s.added || [],
+      myComments: s.myComments || {},
+    };
+  }
+  set(x) {
+    this.setState(x);
+  }
+  toast(text) {
+    this.set({ toast: text });
+    clearTimeout(this._tt);
+    this._tt = setTimeout(() => this.set({ toast: '' }), 3600);
+  }
+  ta() {
+    return document.getElementById('dk-ta-' + VARIANT);
+  }
+
+  // Issue 的当前样子：状态和「准备做」可以在画布里改
+  issues(s) {
+    const all = ISSUES.concat(s.added);
+    return all.map((i) => {
+      const status = s.status[i.id] ? s.status[i.id].to : i.status || 'open';
+      const closedAt = s.status[i.id] ? '15:40' : i.closedAt;
+      const closedBy = s.status[i.id] ? 'user' : i.closedBy;
+      const planned = s.planned[i.id] !== undefined ? s.planned[i.id] : !!i.planned;
+      return Object.assign({}, i, { status, closedAt, closedBy, planned });
+    });
+  }
+  // 在做：Issue 是 open，带着它的 Coordinator 里有没 end 的（D370）
+  doing(i) {
+    if (i.status !== 'open') return [];
+    return (i.coords || []).map(coordOf).filter((c) => c && !c.ended);
+  }
+  inPj(s, x) {
+    return !s.pj || x.pj === s.pj;
+  }
+
+  start(s, text) {
+    const pj = s.pj || s.pjPick;
+    if (!pj) {
+      this.set({ hint: { err: true, text: '先选一个 Project 再开工', need: true } });
+      return;
+    }
+    const P = pjOf(pj);
+    if (P && P.offline) {
+      this.set({
+        hint: {
+          err: true,
+          text: '开不了：' + P.name + ' 在 node 上，node 10 分钟前离线了。写的话和带着的 Issue 都还在。',
+        },
+      });
+      return;
+    }
+    if (!text.trim() && !s.tags.length) return;
+    const one = s.tags.length === 1 ? this.issues(s).find((i) => i.id === s.tags[0]) : null;
+    const name = one ? one.title : text.trim().split('\n')[0].slice(0, 24);
+    this.toast('画布里不跳转。真实的界面会建好 Coordinator「' + name + '」，把这句话交给 Router，进到它的工作页');
+    const el = this.ta();
+    if (el) el.value = '';
+    this.set({ tags: [], hint: null });
+  }
+  record(s, text) {
+    const t = text.trim();
+    if (!t) {
+      this.set({ hint: { err: true, text: '写点什么再记：第一行是标题，其余是描述' } });
+      return;
+    }
+    const pj = s.pj || s.pjPick;
+    if (!pj) {
+      this.set({ hint: { err: true, text: '先选一个 Project，Issue 记在它下面', need: true } });
+      return;
+    }
+    const lines = t.split('\n');
+    const id = 242 + s.added.length;
+    const it = { id, pj, title: lines[0], desc: lines.slice(1).join('\n'), at: '刚刚', fresh: true };
+    const el = this.ta();
+    if (el) el.value = '';
+    this.set({ added: s.added.concat([it]), hint: null });
+    this.toast('记成了 #' + id + '，在左栏最上面');
+  }
+
+  issueRow(s, i, opts) {
+    const doing = this.doing(i);
+    const P = pjOf(i.pj);
+    const src = i.by ? coordOf(i.by).title + ' 建的' : '';
+    const closedWho = i.closedBy === 'user' ? '你' : i.closedBy ? coordOf(i.closedBy).title : '';
+    return {
+      id: i.id,
+      title: i.title,
+      at: i.status === 'open' ? i.at : i.closedAt,
+      pj: s.pj ? '' : P.name,
+      hasPj: !s.pj,
+      planned: i.planned,
+      doing: doing.length > 0,
+      notDoing: doing.length === 0,
+      doingN: doing.length,
+      many: doing.length > 1,
+      manyText: '在 ' + doing.length + ' 个 Coordinator 里做',
+      crefs: doing.map((c) => ({
+        icls: 'si si-' + c.icon,
+        name: c.title,
+        word: WORD[c.icon],
+        wcls: WCLS[c.icon],
+        go: () => this.toast('画布里不跳转：进到「' + c.title + '」的工作页'),
+      })),
+      src,
+      hasSrc: !!src,
+      session: i.session || '',
+      fresh: !!i.fresh,
+      closedText: (i.status === 'done' ? '做完了' : '不做了') + (closedWho ? ' · ' + closedWho + ' 关的' : ''),
+      isDone: i.status === 'done',
+      notPlanned: !i.planned,
+      // A 在行里写出每个 Coordinator；B 只在行尾画几个图标；C 一个时写名字，几个时写「在 N 个 Coordinator 里做」
+      rowText: VARIANT === 'A',
+      rowSum: VARIANT === 'C',
+      one: doing.length === 1,
+      c0: doing.length ? { icls: 'si si-' + doing[0].icon, name: doing[0].title, word: WORD[doing[0].icon], wcls: WCLS[doing[0].icon] } : {},
+      iconsRight: VARIANT === 'B' && doing.length > 0,
+      timeRight: !(VARIANT === 'B' && doing.length > 0),
+      meta: [s.pj ? '' : P.name, src, i.fresh ? '刚记的' : ''].filter(Boolean).join(' · '),
+      selCls: s.issue === i.id ? 'sel' : '',
+      open: () => this.set({ issue: s.issue === i.id ? 0 : i.id, menu: null }),
+      startIt: () => {
+        if (s.tags.includes(i.id)) return;
+        this.set({ tags: s.tags.concat([i.id]), hint: null, pjPick: s.pj ? s.pjPick : s.pjPick || i.pj });
+      },
+      inTags: s.tags.includes(i.id),
+      planLabel: i.planned ? '去掉「准备做」' : '标上「准备做」',
+      togglePlan: () => this.set({ planned: Object.assign({}, s.planned, { [i.id]: !i.planned }) }),
+      reopen: () => this.set({ status: Object.assign({}, s.status, { [i.id]: { to: 'open' } }) }),
+    };
+  }
+
+  detail(s, all) {
+    const i = all.find((x) => x.id === s.issue);
+    if (!i) return null;
+    const row = this.issueRow(s, i);
+    const P = pjOf(i.pj);
+    const evs = [];
+    evs.push({
+      at: i.at,
+      kind: 'made',
+      text: i.by ? '' : '你记下了这个 Issue',
+      by: i.by ? coordOf(i.by).title : '',
+      byGo: i.by ? () => this.toast('画布里不跳转：进到「' + coordOf(i.by).title + '」的工作页') : null,
+    });
+    (i.coords || []).forEach((cid) => {
+      const c = coordOf(cid);
+      evs.push({
+        at: c.start || c.ended,
+        kind: 'start',
+        coord: c.title,
+        go: () => this.toast('画布里不跳转：进到「' + c.title + '」的工作页'),
+      });
+    });
+    (COMMENTS[i.id] || []).forEach((m) =>
+      evs.push({
+        at: m.at,
+        kind: 'comment',
+        who: m.coord ? coordOf(m.coord).title : m.who,
+        isCoord: !!m.coord,
+        text: m.text,
+      }),
+    );
+    if (i.status !== 'open')
+      evs.push({ at: i.closedAt, kind: i.status, who: i.closedBy === 'user' ? '你' : coordOf(i.closedBy).title });
+    (s.myComments[i.id] || []).forEach((m) => evs.push({ at: '15:40', kind: 'comment', who: '你', text: m }));
+    const order = (e) =>
+      e.at.startsWith('今天')
+        ? '2' + e.at.slice(3)
+        : e.at === '刚刚' || e.at === '15:40' || /^\d\d:\d\d$/.test(e.at)
+          ? '2' + e.at
+          : e.at.startsWith('昨天')
+            ? '1' + e.at
+            : '0' + e.at;
+    evs.sort((a, b) => (order(a) < order(b) ? -1 : 1));
+    const icon = { made: 'ic-dk-plus', start: 'ic-dk-play', comment: 'ic-dk-cm', done: 'ic-dk-done', dropped: 'ic-dk-drop' };
+    const events = evs.map((e) => ({
+      at: e.at,
+      isMade: e.kind === 'made',
+      madeByCoord: e.kind === 'made' && !!e.by,
+      madeByUser: e.kind === 'made' && !e.by,
+      by: e.by,
+      byGo: e.byGo,
+      isStart: e.kind === 'start',
+      coord: e.coord,
+      go: e.go,
+      isComment: e.kind === 'comment',
+      who: e.who,
+      whoCls: e.isCoord ? 'who' : 'who',
+      text: e.text,
+      isClose: e.kind === 'done' || e.kind === 'dropped',
+      closeWord: e.kind === 'done' ? '标成做完了' : '标成不做了',
+      icon: icon[e.kind],
+    }));
+    const deps = [];
+    (i.after || []).forEach((d) => deps.push({ text: '等 #' + d + ' 做完' }));
+    (i.before || []).forEach((d) => deps.push({ text: '#' + d + ' 等它做完' }));
+    return Object.assign({}, row, {
+      pjName: P.name,
+      desc: i.desc || '',
+      noDesc: !i.desc,
+      atts: (i.atts || []).map((n) => ({ name: n })),
+      hasAtts: !!(i.atts && i.atts.length),
+      src: i.by ? coordOf(i.by).title + ' 建的 · ' + i.at : '你记的 · ' + i.at,
+      deps,
+      hasDeps: deps.length > 0,
+      events,
+      isOpen: i.status === 'open',
+      isClosed: i.status !== 'open',
+      statusText: i.status === 'open' ? (row.doing ? '在做' : '没开工') : i.status === 'done' ? '做完了' : '不做了',
+      closeOn: s.menu === 'close' ? 'on' : '',
+      closeMenu: s.menu === 'close',
+      toggleClose: () => this.set({ menu: s.menu === 'close' ? null : 'close' }),
+      closeDone: () => this.set({ menu: null, status: Object.assign({}, s.status, { [i.id]: { to: 'done' } }) }),
+      closeDrop: () => this.set({ menu: null, status: Object.assign({}, s.status, { [i.id]: { to: 'dropped' } }) }),
+      reopenIt: () => this.set({ status: Object.assign({}, s.status, { [i.id]: { to: 'open' } }) }),
+      goPage: () =>
+        this.toast('画布里不跳转：去 ' + P.name + ' #' + i.id + ' 原来的 Issue 页，在那里能看会话、直接启动会话'),
+      close: () => this.set({ issue: 0, menu: null }),
+      commentKey: (e) => {
+        const composing = e.nativeEvent && e.nativeEvent.isComposing;
+        if (e.key !== 'Enter' || e.shiftKey || composing || e.keyCode === 229) return;
+        e.preventDefault();
+        const t = e.target.value.trim();
+        if (!t) return;
+        e.target.value = '';
+        this.set({ myComments: Object.assign({}, s.myComments, { [i.id]: (s.myComments[i.id] || []).concat([t]) }) });
+      },
+    });
+  }
+
+  renderVals() {
+    const s = this.st();
+    const all = this.issues(s);
+    const sel = s.pj ? pjOf(s.pj) : null;
+
+    // ── Project ──
+    const waitsOf = (pid) =>
+      WAITS.filter((w) => !pid || w.pj === pid).length + EVENTS.filter((e) => !pid || e.pj === pid).length;
+    const haltOf = (pid) => WAITS.some((w) => w.kind === 'router' && (!pid || w.pj === pid));
+    const liveOf = (pid) => COORDS.filter((c) => !c.ended && (!pid || c.pj === pid)).length;
+    const openOf = (pid) => all.filter((i) => i.status === 'open' && (!pid || i.pj === pid)).length;
+    const cell = (P) => {
+      const pid = P ? P.id : '';
+      const w = waitsOf(pid);
+      const live = liveOf(pid);
+      const open = openOf(pid);
+      const rest = [];
+      if (live) rest.push(live + ' 个进行中');
+      else rest.push(open + ' 个 Issue');
+      return {
+        id: pid,
+        name: P ? P.name : '全部',
+        mono: P ? P.mono : '',
+        isAll: !P,
+        notAll: !!P,
+        w,
+        hasW: w > 0,
+        wText: '等你 ' + w,
+        wcls: haltOf(pid) && P ? 'red' : 'amber',
+        rest: rest.join(''),
+        restSep: w > 0,
+        dot: P && P.dot ? P.dot : '',
+        hasDot: !!(P && P.dot),
+        selCls: s.pj === pid ? 'sel' : '',
+        pick: () =>
+          this.set({
+            project: pid,
+            issue: 0,
+            menu: null,
+            hint: null,
+            pjPick: '',
+            tags: s.tags.filter((t) => !pid || (all.find((i) => i.id === t) || {}).pj === pid),
+          }),
+      };
+    };
+    const shown = PJS.filter((P) => !P.more);
+    const more = PJS.filter((P) => P.more);
+    const selInMore = sel && sel.more;
+    const pjCells = [cell(null)].concat((s.moreOpen || selInMore ? PJS : shown).map(cell));
+
+    // ── Issue ──
+    const mine = all.filter((i) => this.inPj(s, i));
+    const open = mine.filter((i) => i.status === 'open');
+    const fresh = open.filter((i) => i.fresh).reverse();
+    const planned = open.filter((i) => i.planned && !i.fresh);
+    const rest = open.filter((i) => !i.planned && !i.fresh);
+    const recent = mine.filter((i) => i.status !== 'open');
+    const closedN = (s.pj ? sel.closed : PJS.reduce((n, P) => n + P.closed, 0)) + recent.length;
+    const row = (i) => this.issueRow(s, i);
+    const doingN = open.filter((i) => this.doing(i).length).length;
+
+    // ── 等你处理 ──
+    const waits = WAITS.filter((w) => this.inPj(s, w))
+      .slice()
+      .sort((a, b) => (VARIANT === 'B' ? a.min - b.min : b.min - a.min))
+      .map((w) => {
+        const c = coordOf(w.coord);
+        return {
+          isQ: w.kind === 'q',
+          isFlag: w.kind === 'flag',
+          isRouter: w.kind === 'router',
+          icls: w.kind === 'q' ? 'si si-waiting_user' : w.kind === 'router' ? 'si si-error' : '',
+          id: w.id || '',
+          hasId: !!w.id,
+          title: w.title,
+          coord: c.title,
+          pj: s.pj ? '' : pjOf(w.pj).name,
+          hasPj: !s.pj,
+          sub: w.sub,
+          wait: ago(w.min),
+          go: () =>
+            this.toast(
+              '画布里不跳转：进到「' +
+                c.title +
+                '」的工作页，' +
+                (w.kind === 'q'
+                  ? '这一组的答题面板开着'
+                  : w.kind === 'flag'
+                    ? '左栏定位到 ' + w.id
+                    : 'Thread 停在停下的那一块'),
+            ),
+        };
+      });
+    const events = EVENTS.filter((e) => this.inPj(s, e))
+      .slice()
+      .sort((a, b) => (VARIANT === 'B' ? a.min - b.min : b.min - a.min))
+      .map((e) => {
+        const i = all.find((x) => x.id === e.issue);
+        return {
+          title: i.title,
+          id: '#' + i.id,
+          kind: e.kind,
+          pj: s.pj ? '' : pjOf(e.pj).name,
+          hasPj: !s.pj,
+          wait: ago(e.min),
+          go: () => this.toast('画布里不跳转：去 ' + pjOf(e.pj).name + ' #' + i.id + ' 原来的 Issue 页'),
+        };
+      });
+    const waitN = waits.length + events.length;
+
+    // ── Coordinator ──
+    const live = COORDS.filter((c) => !c.ended && this.inPj(s, c)).map((c) => {
+      const iss = all.filter((i) => (i.coords || []).includes(c.id));
+      return {
+        icls: 'si si-' + c.icon,
+        title: c.title,
+        pj: s.pj ? '' : pjOf(c.pj).name,
+        hasPj: !s.pj,
+        workText: c.working ? c.working + ' 个在工作' : '没有在工作的',
+        wait: c.halted ? 'Router 停下了' : c.wait ? '等你 ' + c.wait : '',
+        waitCls: c.halted ? 'red' : 'amber',
+        tags: iss.map((i) => '#' + i.id).join(' '),
+        hasTags: iss.length > 0,
+        at: c.at,
+        go: () => this.toast('画布里不跳转：进到「' + c.title + '」的工作页'),
+      };
+    });
+    const ended = COORDS.filter((c) => c.ended && this.inPj(s, c)).map((c) => ({
+      icls: 'si si-ended',
+      title: c.title,
+      sub: (s.pj ? '' : pjOf(c.pj).name + ' · ') + c.ended + ' end',
+      at: c.at,
+      reopen: () => this.toast('重新打开「' + c.title + '」：它回到进行中，带过的 Issue 的动态里记一条'),
+    }));
+
+    // ── 统计（只有工作量，D378）──
+    const nums = [
+      { n: open.length, l: 'open 的 Issue' },
+      { n: open.filter((i) => i.planned).length, l: '其中准备做' },
+      { n: live.length, l: '进行中的 Coordinator' },
+      { n: s.pj ? sel.weekDone : PJS.reduce((n, P) => n + P.weekDone, 0), l: '这周做完的 Issue' },
+    ];
+    const ptab = PJS.map((P) => {
+      const w = waitsOf(P.id);
+      const o = openOf(P.id);
+      const l = liveOf(P.id);
+      return {
+        name: P.name,
+        w: w || '–',
+        wcls: w ? 'amber' : 'zero',
+        open: o,
+        planned: all.filter((i) => i.pj === P.id && i.status === 'open' && i.planned).length || '–',
+        live: l || '–',
+        lcls: l ? '' : 'zero',
+        done: P.weekDone || '–',
+        dcls: P.weekDone ? '' : 'zero',
+        pick: () => this.set({ project: P.id, issue: 0, menu: null, hint: null }),
+      };
+    });
+
+    // ── 输入框 ──
+    const tagIssues = s.tags.map((id) => all.find((i) => i.id === id)).filter(Boolean);
+    const tags = tagIssues.map((i) => ({
+      id: i.id,
+      title: i.title,
+      remove: () => this.set({ tags: s.tags.filter((t) => t !== i.id), hint: null }),
+    }));
+    const busy = tagIssues.filter((i) => this.doing(i).length);
+    const busyText = busy
+      .map(
+        (i) =>
+          '#' +
+          i.id +
+          ' 正在「' +
+          this.doing(i)
+            .map((c) => c.title)
+            .join('」「') +
+          '」里做',
+      )
+      .join('；');
+    const pjPick = s.pjPick ? pjOf(s.pjPick) : null;
+    const startKey = (e) => {
+      const composing = e.nativeEvent && e.nativeEvent.isComposing;
+      if (e.key !== 'Enter' || e.shiftKey || composing || e.keyCode === 229) return;
+      e.preventDefault();
+      if (e.metaKey || e.ctrlKey) this.record(s, e.target.value);
+      else this.start(s, e.target.value);
+    };
+
+    const d = this.detail(s, all);
+    const L = VARIANT === 'C' ? 300 : VARIANT === 'B' ? 320 : 300;
+    let cols;
+    if (VARIANT === 'A') cols = '300px 1px minmax(0, 1fr) 1px 300px';
+    if (VARIANT === 'B') cols = '76px 1px 320px 1px minmax(0, 1fr) 1px 280px';
+    if (VARIANT === 'C')
+      cols = d ? '300px 1px 500px 1px minmax(0, 1fr) 0px 0px' : '300px 1px 0px 0px minmax(0, 1fr) 1px 260px';
+
+    const noPj = s.noProjects;
+    const emptyPj = !!sel && !mine.length && !live.length && !ended.length;
+    const hint = s.hint ? s.hint : busy.length ? { text: busyText + '。照样能再开一个。' } : null;
+
+    return {
+      darkCls: s.dark ? 'dark' : '',
+      cols,
+      L,
+      // Project
+      pjCells,
+      pjShown: [cell(null)].concat(shown.map(cell)),
+      pjMore: more.map(cell),
+      moreLabel: s.moreOpen || selInMore ? '收起' : '另外 ' + more.length + ' 个',
+      toggleMore: () => this.set({ moreOpen: !s.moreOpen }),
+      moreOpen: s.moreOpen || selInMore,
+      hasSel: !!sel,
+      noSel: !sel,
+      selName: sel ? sel.name : '全部',
+      selWhere: sel ? sel.where : PJS.length + ' 个 Project',
+      goSettings: () => this.toast('画布里不跳转：去 ' + (sel ? sel.name : '') + ' 的设置页'),
+      addPj: () => this.toast('画布里不跳转：添加 Project（原来项目列表上的那个入口）'),
+      goBoard: () => this.toast('画布里不跳转：去 ' + (sel ? sel.name : '') + ' 的看板'),
+      goList: () =>
+        sel ? this.toast('画布里不跳转：去 ' + sel.name + ' 原来的 Issue 列表页，那里能搜索、筛选') : null,
+      noProjects: noPj,
+      hasProjects: !noPj,
+      emptyPj,
+      notEmptyPj: !emptyPj && !noPj,
+      // Issue
+      fresh: fresh.map(row),
+      hasFresh: fresh.length > 0,
+      planned: planned.map(row),
+      hasPlanned: planned.length > 0,
+      rest: rest.map(row),
+      hasRest: rest.length > 0,
+      openN: open.length,
+      doingN,
+      noIssues: !open.length,
+      recent: recent.map(row),
+      hasRecent: recent.length > 0,
+      recentLabel: '最近关掉的 · ' + recent.length,
+      recentOpen: s.recentOpen,
+      recentCls: s.recentOpen ? 'open' : '',
+      toggleRecent: () => this.set({ recentOpen: !s.recentOpen }),
+      closedLabel: '全部已关掉的 · ' + closedN,
+      closedCls: s.closedOpen ? 'open' : '',
+      toggleClosed: () => this.toast('画布里只画了最近 24 小时的。这一行展开是全部 done 和 dropped 的，按关掉的时间排'),
+      // 等你处理
+      waits,
+      events,
+      hasWaits: waits.length > 0,
+      hasEvents: events.length > 0,
+      groups: events.length > 0,
+      noGroups: events.length === 0,
+      waitN,
+      noWait: waitN === 0,
+      orderText: VARIANT === 'B' ? '最新的在上' : '等得最久的在上',
+      // Coordinator
+      live,
+      hasLive: live.length > 0,
+      noLive: live.length === 0,
+      liveN: live.length,
+      ended,
+      hasEnded: ended.length > 0,
+      endedLabel: '最近结束的 · ' + ended.length,
+      endedOpen: s.endedOpen,
+      endedCls: s.endedOpen ? 'open' : '',
+      toggleEnded: () => this.set({ endedOpen: !s.endedOpen }),
+      // 统计
+      nums,
+      ptab,
+      botSlot: s.botSlot,
+      // 输入框
+      taId: 'dk-ta-' + VARIANT,
+      tags,
+      hasTags: tags.length > 0,
+      ph: tags.length
+        ? '补一句话，或者直接回车开工'
+        : sel
+          ? '写一句话，回车开一个 Coordinator'
+          : '写一句话，回车开一个 Coordinator（先选 Project）',
+      startKey,
+      startNow: () => {
+        const el = this.ta();
+        this.start(s, el ? el.value : '');
+      },
+      recordNow: () => {
+        const el = this.ta();
+        this.record(s, el ? el.value : '');
+      },
+      needPj: !sel,
+      pjPickLabel: pjPick ? pjPick.name : '选 Project',
+      pjPickCls: (s.menu === 'pick' ? 'on ' : '') + (!pjPick && s.hint && s.hint.need ? 'need' : ''),
+      togglePick: () => this.set({ menu: s.menu === 'pick' ? null : 'pick' }),
+      pickMenu: s.menu === 'pick',
+      pickList: PJS.map((P) => ({
+        name: P.name,
+        where: P.where,
+        cls: s.pjPick === P.id ? 'on' : '',
+        pick: () => this.set({ pjPick: P.id, menu: null, hint: null }),
+      })),
+      optsOn: s.opts ? 'on' : '',
+      opts: s.opts,
+      toggleOpts: () => this.set({ opts: !s.opts }),
+      attach: () => this.toast('附件：拖进来或粘贴，和工作页的输入框一样'),
+      hint: hint ? hint.text : '',
+      hasHint: !!hint,
+      hintCls: hint && hint.err ? 'err' : '',
+      // Issue 打开
+      d: d || {},
+      hasD: !!d,
+      noD: !d,
+      dSplit: '',
+      moreShort: s.moreOpen || selInMore ? '−' : '+' + more.length,
+      heroTop: '44px',
+      heroTitle: true,
+      hasAny: waitN > 0,
+      avaRight: (VARIANT === 'A' ? 313 : VARIANT === 'B' ? 293 : d ? 12 : 273) + 'px',
+      toastRight: (VARIANT === 'A' ? 325 : VARIANT === 'B' ? 305 : d ? 24 : 285) + 'px',
+      hasClosed: closedN > 0,
+      // 头像菜单
+      avaOn: s.menu === 'ava' ? 'on' : '',
+      avaMenu: s.menu === 'ava',
+      toggleAva: () => this.set({ menu: s.menu === 'ava' ? null : 'ava' }),
+      menuBack: !!s.menu && s.menu !== 'close',
+      closeMenus: () => this.set({ menu: null }),
+      toast: s.toast,
+      hasToast: !!s.toast,
+      clearToast: () => this.set({ toast: '' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

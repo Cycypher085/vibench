@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "id": "cmd_access",
+  "name": "access.authorize",
+  "payload": {
+    "deviceId": "dsp_sub",
+    "publicKey": "ssh-ed25519 AAAA",
+    "roots": [
+      "/Users/user/Code/project"
+    ]
+  }
+}

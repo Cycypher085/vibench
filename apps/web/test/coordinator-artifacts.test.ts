@@ -1,0 +1,297 @@
+import { describe, expect, it } from 'vitest';
+import { fc } from '../../../packages/connection/test/support/property.ts';
+import type { CoordinatorArtifact } from '../src/lib/api/types.ts';
+import {
+  allCleared,
+  artifactFiles,
+  artifactGroups,
+  artifactId,
+  artifactKind,
+  namedArtifact,
+  newerThan,
+  parseArtifactId,
+  questionFiles,
+  storedArtifact,
+  storedId,
+  versionsOf,
+  viewGroup,
+} from '../src/lib/coordinator-artifacts.ts';
+import { artifact, question } from '../src/storybook/coordinator/build.ts';
+
+// The Artifacts section of the left column and the groups the viewer steps through
+// (kb/plans/2026-12-16-artifact-versions-and-storage/artifact-versions.md): which submissions are one
+// file, in which order, under which heading, how many are left out, and which version an ID means.
+
+const NOW = new Date(2026, 11, 8, 15, 0);
+const at = (daysAgo: number, minute = 0) => new Date(2026, 11, 8 - daysAgo, 14, minute).toISOString();
+const ids = (list: readonly CoordinatorArtifact[]) => list.map(artifactId);
+const latest = (row: { versions: CoordinatorArtifact[] }) => artifactId(row.versions[0]!);
+
+describe('Artifact 是哪一类', () => {
+  it('HTML 是页面，Markdown 是文档，diff 自成一类，日志和 JSON 是文本，PDF 和 zip 是其他', () => {
+    expect(artifactKind('text/html; charset=utf-8')).toBe('page');
+    expect(artifactKind('text/markdown')).toBe('doc');
+    expect(artifactKind('image/png')).toBe('image');
+    expect(artifactKind('image/svg+xml')).toBe('image');
+    expect(artifactKind('text/x-diff')).toBe('diff');
+    expect(artifactKind('text/plain')).toBe('text');
+    expect(artifactKind('application/json')).toBe('text');
+    expect(artifactKind('application/pdf')).toBe('other');
+    expect(artifactKind('application/zip')).toBe('other');
+  });
+});
+
+describe('编号', () => {
+  it('写出和读回一致；不是编号的读不出', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 9999 }), fc.integer({ min: 1, max: 999 }), (n, version) => {
+        expect(parseArtifactId(artifactId({ n, version }))).toEqual({ n, version });
+        expect(parseArtifactId(`A${n}`)).toEqual({ n, version: null });
+      }),
+    );
+    for (const other of ['A0', 'A1-0', 'A1-', 'A01', 'A1-01', 'A1-2-3', 'Q2', 'A4 纸', 'a1', 'A1-x', ' A1'])
+      expect(parseArtifactId(other), other).toBeNull();
+  });
+
+  // A60 was one file's number before versions; its next submission is A60-2.
+  const list = [
+    artifact(58, '旧稿', { path: '/d/plan.md', entry: 3 }),
+    artifact(60, '新稿', { path: '/d/plan.md', entry: 5 }),
+    artifact(60, '再新稿', { path: '/d/plan.md', version: 2, entry: 9 }),
+  ];
+
+  it('文字里的裸编号是那个编号的最新版，带版本的是那一版，没有的读不出', () => {
+    expect(namedArtifact('A60', list)?.title).toBe('再新稿');
+    expect(namedArtifact('A60-1', list)?.title).toBe('新稿');
+    // The same file has newer ones under another number: A58 still opens what it was.
+    expect(namedArtifact('A58', list)?.title).toBe('旧稿');
+    expect(namedArtifact('A60-3', list)).toBeUndefined();
+    expect(namedArtifact('A7', list)).toBeUndefined();
+    expect(namedArtifact('T60', list)).toBeUndefined();
+  });
+
+  it('程序存的裸编号是第 1 版，写出来带版本，别的编号原样', () => {
+    expect(storedArtifact('A60', list)?.title).toBe('新稿');
+    expect(storedArtifact('A60-2', list)?.title).toBe('再新稿');
+    expect(storedArtifact('A7', list)).toBeUndefined();
+    expect(['A58', 'A60-2', 'T3', 'E:12', 'search-web'].map(storedId)).toEqual([
+      'A58-1',
+      'A60-2',
+      'T3',
+      'E:12',
+      'search-web',
+    ]);
+  });
+});
+
+describe('一个文件的各版', () => {
+  it('同一路径是一个文件：换 Worker、以前分开编号的都在一起；各版和各文件都按交的先后，不按编号', () => {
+    const list = [
+      artifact(1, '首页 A', { path: '/d/a.html', entry: 1 }),
+      artifact(2, '首页 B', { path: '/d/b.html', entry: 2 }),
+      artifact(3, '首页 A 改', { path: '/d/a.html', entry: 3 }),
+      artifact(4, '说明', { path: '/d/c.md', entry: 4 }),
+      artifact(3, '首页 A 再改', { path: '/d/a.html', version: 2, worker: 'search-api', entry: 7 }),
+      artifact(2, '首页 B 改', { path: '/d/b.html', version: 2, entry: 6 }),
+    ];
+    expect(artifactFiles(list).map(({ versions }) => ids(versions))).toEqual([
+      ['A3-2', 'A3-1', 'A1-1'],
+      ['A2-2', 'A2-1'],
+      ['A4-1'],
+    ]);
+    expect(ids(versionsOf(list[0]!, list))).toEqual(['A3-2', 'A3-1', 'A1-1']);
+    expect(newerThan(list[0]!, list)).toBe(list[4]);
+    expect(newerThan(list[4]!, list)).toBeNull();
+    expect(newerThan(list[3]!, list)).toBeNull();
+  });
+
+  it('内容全部清掉才算都已清理', () => {
+    const cleared = artifact(1, '旧', { clearedAt: at(0) });
+    expect(allCleared([cleared])).toBe(true);
+    expect(allCleared([cleared, artifact(1, '新', { version: 2 })])).toBe(false);
+    expect(allCleared([])).toBe(false);
+  });
+});
+
+describe('左栏的分组', () => {
+  const list = [
+    artifact(1, 'plan', { path: '/d/plan.md', name: 'plan.md', mime: 'text/markdown', createdAt: at(1) }),
+    artifact(2, '首页 A', { path: '/d/a.html', createdAt: at(1, 5) }),
+    artifact(3, '截图', { path: '/d/shot.png', name: 'shot.png', mime: 'image/png', createdAt: at(0) }),
+    artifact(2, '首页 A 改', { path: '/d/a.html', version: 2, entry: 4, createdAt: at(0, 5) }),
+    artifact(5, '包', { path: '/d/out.zip', name: 'out.zip', mime: 'application/zip', createdAt: at(0, 9) }),
+  ];
+
+  it('按时间：新的在上，跨了天就按天分段', () => {
+    const { groups, rest } = artifactGroups(artifactFiles(list), { by: 'time', now: NOW, limit: null });
+    expect(groups.map((group) => [group.label, group.rows.map(latest)])).toEqual([
+      ['今天', ['A5-1', 'A2-2', 'A3-1']],
+      ['昨天', ['A1-1']],
+    ]);
+    expect(rest).toBe(0);
+  });
+
+  it('按时间：都在同一天就不写段名', () => {
+    const today = list.filter((each) => each.entry >= 3);
+    const { groups } = artifactGroups(artifactFiles(today), { by: 'time', now: NOW, limit: null });
+    expect(groups.map((group) => group.label)).toEqual([null]);
+  });
+
+  it('按时间：只显示最新的几条，其余的数文件，不数版', () => {
+    const { groups, rest } = artifactGroups(artifactFiles(list), { by: 'time', now: NOW, limit: 1 });
+    expect(groups.map((group) => [group.label, group.rows.map(latest)])).toEqual([[null, ['A5-1']]]);
+    // A2 in its two versions, A3 and A1.
+    expect(rest).toBe(3);
+  });
+
+  it('按类型：页面、文档、图片、diff、文本、其他的顺序，没有的不写，全部列出', () => {
+    const { groups, rest } = artifactGroups(artifactFiles(list), { by: 'type', now: NOW, limit: 1 });
+    expect(groups.map((group) => [group.label, group.rows.map(latest)])).toEqual([
+      ['页面', ['A2-2']],
+      ['文档', ['A1-1']],
+      ['图片', ['A3-1']],
+      ['其他', ['A5-1']],
+    ]);
+    expect(rest).toBe(0);
+  });
+});
+
+describe('查看器切换的一组', () => {
+  const a1 = artifact(1, 'A', { path: '/d/a.html', entry: 1 });
+  const b = artifact(2, 'B', { path: '/d/b.html', entry: 2 });
+  const a2 = artifact(1, 'A 改', { path: '/d/a.html', version: 2, entry: 3 });
+  const c = artifact(3, 'C', { path: '/d/c.html', entry: 4 });
+  const list = [a1, b, a2, c];
+
+  it('从左栏和文字打开：每个文件一个，最新的版；点的是旧版就换成那一版，位置不变', () => {
+    expect(ids(viewGroup(list, a2))).toEqual(['A3-1', 'A1-2', 'A2-1']);
+    expect(ids(viewGroup(list, a1))).toEqual(['A3-1', 'A1-1', 'A2-1']);
+  });
+
+  it('从标签打开：就是那几个，顺序照给的；同一文件给了两版也只占一个位置', () => {
+    expect(ids(viewGroup(list, b, [b, a1]))).toEqual(['A2-1', 'A1-1']);
+    expect(ids(viewGroup(list, a1, [a1, a2, b]))).toEqual(['A1-1', 'A2-1']);
+    expect(ids(viewGroup(list, b, [a1, a2, b]))).toEqual(['A1-2', 'A2-1']);
+  });
+});
+
+describe('任意一组 Artifact', () => {
+  const some = fc
+    .array(
+      fc.record({
+        worker: fc.constantFrom('search-web', 'search-api'),
+        path: fc.constantFrom('/d/a.html', '/d/b.md', '/d/c.png', '/d/d.diff', '/d/e.zip'),
+        mime: fc.constantFrom(
+          'text/html',
+          'text/markdown',
+          'image/png',
+          'text/x-diff',
+          'application/zip',
+          'text/plain',
+        ),
+        daysAgo: fc.integer({ min: 0, max: 3 }),
+      }),
+      { maxLength: 24 },
+    )
+    .map((drawn) =>
+      // Numbered as submitted: a later one is never earlier in time.
+      [...drawn]
+        .sort((a, b) => b.daysAgo - a.daysAgo)
+        .map((each, index) =>
+          artifact(index + 1, `第 ${index + 1} 个`, {
+            entry: index + 1,
+            worker: each.worker,
+            path: each.path,
+            mime: each.mime,
+            createdAt: at(each.daysAgo, index),
+          }),
+        ),
+    );
+
+  it('每一版恰好在一个文件里；一个文件里路径相同、从新到旧；查看的一组每个文件恰好一个', () => {
+    fc.assert(
+      fc.property(some, fc.nat(), (list, pick) => {
+        const files = artifactFiles(list);
+        expect(
+          files
+            .flatMap(({ versions }) => versions)
+            .map(({ entry }) => entry)
+            .sort((a, b) => a - b),
+        ).toEqual(list.map(({ entry }) => entry));
+        for (const { versions } of files) {
+          expect(new Set(versions.map(({ path }) => path)).size).toBe(1);
+          expect(versions.map(({ entry }) => entry)).toEqual(versions.map(({ entry }) => entry).sort((a, b) => b - a));
+        }
+        const firsts = files.map(({ versions }) => versions[0]!.entry);
+        expect(firsts).toEqual([...firsts].sort((a, b) => b - a));
+        if (list.length === 0) return;
+        const opened = list[pick % list.length]!;
+        const group = viewGroup(list, opened);
+        expect(group).toContain(opened);
+        expect(group.map(({ path }) => path)).toEqual(files.map(({ versions }) => versions[0]!.path));
+      }),
+    );
+  });
+
+  it('按时间：显示的加其余的等于文件数；按类型：每个文件恰好在一段里，没有其余的', () => {
+    fc.assert(
+      fc.property(some, fc.option(fc.integer({ min: 0, max: 8 }), { nil: null }), (list, limit) => {
+        const rows = artifactFiles(list);
+        const byTime = artifactGroups(rows, { by: 'time', now: NOW, limit });
+        const shown = byTime.groups.flatMap((group) => group.rows);
+        expect(shown.length + byTime.rest).toBe(rows.length);
+        if (limit !== null) expect(shown.length).toBeLessThanOrEqual(limit);
+        const byType = artifactGroups(rows, { by: 'type', now: NOW, limit });
+        expect(byType.rest).toBe(0);
+        expect(
+          byType.groups
+            .flatMap((group) => group.rows)
+            .map(latest)
+            .sort(),
+        ).toEqual(rows.map(latest).sort());
+      }),
+    );
+  });
+});
+
+describe('问题卡整组的参考文件', () => {
+  const list = ['image/png', 'text/html', 'image/jpeg', 'text/markdown', 'text/plain']
+    .map((mime, i) => artifact(i + 1, '文件' + i, { mime, path: '/d/' + i }));
+
+  it('题中点名的图和页面、文档优先，组内去重，纯图片至少展示一张', () => {
+    expect(questionFiles([
+      question(1, '看 A3', { materials: ['A1-1', 'A2-1', 'A3-1'] }),
+      question(2, '下一题', { materials: ['A1-1', 'A4-1'] }),
+    ], list)).toEqual({ main: ['A2-1', 'A3-1', 'A4-1'], rest: ['A1-1'], label: '另有 1 张图' });
+    expect(questionFiles([question(1, '用图', { materials: ['A3', 'A1', 'A5'] })], list))
+      .toEqual({ main: ['A3-1'], rest: ['A1-1', 'A5-1'], label: '另有 2 个文件' });
+  });
+
+  it('同一文件只留一版：题里写了哪版留哪版，两版都写了都留，都没写留最新的', () => {
+    const html = { mime: 'text/html', path: '/d/a.html' };
+    const versions = [
+      artifact(1, '初稿', { ...html, entry: 1 }),
+      artifact(5, '二稿', { ...html, entry: 2 }),
+      artifact(5, '三稿', { ...html, version: 2, entry: 3 }),
+    ];
+    const main = (...asked: [words: string, materials: string[]][]) =>
+      questionFiles(asked.map(([words, materials], i) => question(i + 1, words, { materials })), versions).main;
+    expect(main(['行吗？', ['A5-2']], ['用 A5-1 吗？', ['A5-1']])).toEqual(['A5-1']);
+    expect(main(['A5-1 还是 A5-2？', ['A5-1', 'A5-2']])).toEqual(['A5-1', 'A5-2']);
+    expect(main(['A5-1 还是 A5？', ['A5-1', 'A5-2']])).toEqual(['A5-1', 'A5-2']);
+    expect(main(['行吗？', ['A1', 'A5', 'A5-2']])).toEqual(['A5-2']);
+    // A part of a longer word names nothing.
+    expect(main(['看 A5-1x 和 xA1-1', ['A5-1', 'A5-2']])).toEqual(['A5-2']);
+  });
+
+  it('两组文件恰好覆盖已知材料且各自保持第一次出现的顺序', () => {
+    fc.assert(fc.property(fc.array(fc.integer({ min: 1, max: 8 })), (drawn) => {
+      const materials = drawn.map((n) => `A${n}-1`);
+      const { main, rest } = questionFiles([question(1, '看 A1-1', { materials })], list);
+      const known = [...new Set(materials.filter((id) => parseArtifactId(id)!.n <= list.length))];
+      expect(main.length > 0).toBe(known.length > 0);
+      expect([...main, ...rest].sort()).toEqual([...known].sort());
+      for (const group of [main, rest]) expect(group).toEqual(known.filter((id) => group.includes(id)));
+    }), { seed: 20261215 });
+  });
+});

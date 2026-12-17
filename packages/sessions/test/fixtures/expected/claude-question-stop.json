@@ -1,0 +1,121 @@
+[
+  {
+    "seq": 1,
+    "kind": "session_started",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_started",
+      "resumed": false,
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions"
+    },
+    "detail": null
+  },
+  {
+    "seq": 14,
+    "kind": "tool_call",
+    "toolUseId": "toolu_018h8PGhCLJDDrWnR8kPbux1",
+    "requestId": null,
+    "data": {
+      "kind": "tool_call",
+      "toolUseId": "toolu_018h8PGhCLJDDrWnR8kPbux1",
+      "name": "AskUserQuestion",
+      "summary": "",
+      "state": "unfinished"
+    },
+    "detail": {
+      "input": {
+        "questions": [
+          {
+            "question": "你更喜欢哪个颜色？",
+            "header": "颜色偏好",
+            "options": [
+              {
+                "label": "Red",
+                "description": "红色"
+              },
+              {
+                "label": "Blue",
+                "description": "蓝色"
+              }
+            ],
+            "multiSelect": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "seq": 15,
+    "kind": "request",
+    "toolUseId": "toolu_018h8PGhCLJDDrWnR8kPbux1",
+    "requestId": "req_704e6e2c-24c8-4991-a712-6a9b2e180d58",
+    "data": {
+      "kind": "request",
+      "requestId": "req_704e6e2c-24c8-4991-a712-6a9b2e180d58",
+      "toolName": "AskUserQuestion",
+      "state": "cancelled",
+      "input": {
+        "questions": [
+          {
+            "question": "你更喜欢哪个颜色？",
+            "header": "颜色偏好",
+            "options": [
+              {
+                "label": "Red",
+                "description": "红色"
+              },
+              {
+                "label": "Blue",
+                "description": "蓝色"
+              }
+            ],
+            "multiSelect": false
+          }
+        ]
+      },
+      "request": {
+        "kind": "question",
+        "native": true,
+        "questions": [
+          {
+            "id": "0",
+            "question": "你更喜欢哪个颜色？",
+            "header": "颜色偏好",
+            "multiSelect": false,
+            "labels": [
+              "Red",
+              "Blue"
+            ],
+            "options": [
+              {
+                "label": "Red",
+                "description": "红色"
+              },
+              {
+                "label": "Blue",
+                "description": "蓝色"
+              }
+            ],
+            "allowCustom": true,
+            "isBlocking": true
+          }
+        ]
+      }
+    },
+    "detail": null
+  },
+  {
+    "seq": 18,
+    "kind": "session_ended",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_ended",
+      "reason": "stopped",
+      "exitCode": 1
+    },
+    "detail": null
+  }
+]

@@ -1,0 +1,140 @@
+{
+  "workers": {
+    "onboarding-plan": "新用户引导的方案",
+    "landing-page": "落地页",
+    "distribution-plan": "下载、安装与更新的方案",
+    "coordinator-rename": "界面用词统一",
+    "multi-agent-router": "多 Agent 主会话的方案",
+    "onboarding-ui": "设置向导的页面设计",
+    "update-notice": "更新提示",
+    "multi-agent-shared": "多 Agent 主会话一期：公共部分",
+    "multi-agent-codex": "多 Agent 主会话二期：Codex",
+    "multi-agent-agy": "多 Agent 主会话三期：Antigravity",
+    "landing-copy": "落地页文案",
+    "survey-page": "调查页的方案",
+    "setup-guide": "实现设置向导",
+    "survey-build": "调查页和整站发布",
+    "survey-copy": "调查页文案",
+    "site-publish": "整站发布",
+    "recap-copy": "Recap 一段的文案",
+    "landing-v2": "落地页第二轮改版"
+  },
+  "commits": {
+    "079f8049": {
+      "worker": "onboarding-plan",
+      "title": "新用户引导和 macOS 权限的方案"
+    },
+    "af75227d": {
+      "worker": "distribution-plan",
+      "title": "稳定版的分发、安装与更新：总方案和四期"
+    },
+    "0b796aa4": {
+      "worker": "landing-page",
+      "title": "落地页第四轮：三个整页粗稿"
+    },
+    "82b3f4c6": {
+      "worker": "coordinator-rename",
+      "title": "界面用词统一"
+    },
+    "15e50bc6": {
+      "worker": "onboarding-plan",
+      "title": "新用户引导的方案，按用户的意见改"
+    },
+    "08af70f6": {
+      "worker": "onboarding-ui",
+      "title": "设置向导的页面设计，带可点的原型"
+    },
+    "e3f974ee": {
+      "worker": "multi-agent-router",
+      "title": "方案：Codex 和 Antigravity 也能运行 Coordinator"
+    },
+    "6c904041": {
+      "worker": "multi-agent-router",
+      "title": "多 Agent 主会话的方案定稿"
+    },
+    "8a78d9da": {
+      "worker": "update-notice",
+      "title": "稳定版每天检查更新，有新版时在页面上提示"
+    },
+    "ead597a0": {
+      "worker": "landing-page",
+      "title": "完整的落地页：一天一条线"
+    },
+    "b0013a6c": {
+      "worker": "landing-copy",
+      "title": "润色落地页全部文案"
+    },
+    "bb743561": {
+      "worker": "onboarding-ui",
+      "title": "设置向导第三步只讲 Coordinator"
+    },
+    "6fbe37fb": {
+      "worker": "multi-agent-codex",
+      "title": "Codex 支持隔离启动、连续附图和额度恢复"
+    },
+    "fb71c5f9": {
+      "worker": "survey-page",
+      "title": "调查页的方案"
+    },
+    "eb43a7dc": {
+      "worker": "landing-page",
+      "title": "文案定稿后复查两个宽度的排版"
+    },
+    "1bcfe36c": {
+      "worker": "landing-page",
+      "title": "「向我索取」链到调查页"
+    },
+    "f2d62161": {
+      "worker": "survey-build",
+      "title": "拼装 vibench.dev 的首页和调查页"
+    },
+    "fd104e5e": {
+      "worker": "survey-copy",
+      "title": "润色调查页全部文案"
+    },
+    "4364c017": {
+      "worker": "multi-agent-codex",
+      "title": "开放 Codex 作为 Coordinator 主会话"
+    },
+    "b9b1d1ad": {
+      "worker": "multi-agent-agy",
+      "title": "开放 Antigravity 作为 Coordinator 主会话"
+    },
+    "2f6a9ec7": {
+      "worker": null,
+      "title": "多 Agent 主会话三期一起合入"
+    },
+    "c7d7f8e9": {
+      "worker": "setup-guide",
+      "title": "设置向导：从第一次登录到第一个 Coordinator 交出结果的六步"
+    },
+    "67d4fcf3": {
+      "worker": "setup-guide",
+      "title": "设置向导：三家 Agent 走查的结果"
+    },
+    "e2bdf64a": {
+      "worker": "setup-guide",
+      "title": "设置向导的验收标准在真实环境走完"
+    },
+    "f6221bee": {
+      "worker": "landing-page",
+      "title": "演示里的「菜谱站」改成「网站」"
+    },
+    "b294b388": {
+      "worker": "landing-page",
+      "title": "08:30 的 Recap 能选从哪里看起，每条都能点回原处"
+    },
+    "0fd70bf3": {
+      "worker": "recap-copy",
+      "title": "Recap 一段的文案定稿"
+    },
+    "eb1d6c6c": {
+      "worker": "landing-page",
+      "title": "手机宽度下 Recap 弹框贴底弹出"
+    },
+    "7d8a2477": {
+      "worker": "landing-page",
+      "title": "写明落地页是怎么搭的，交接给下一轮改版"
+    }
+  }
+}

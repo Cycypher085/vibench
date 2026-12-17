@@ -1,0 +1,1 @@
+ALTER TABLE `crd_router_sessions` ADD `recap_tools` integer DEFAULT false NOT NULL;

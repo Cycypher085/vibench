@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>提示词列表 A</title>
+<link rel="stylesheet" href="vibench.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&amp;family=Overpass+Mono:wght@400;700&amp;display=swap">
+<style>
+body{margin:0}
+.prow{display:grid;grid-template-columns:20px minmax(0,1fr) 16px;gap:4px 12px;padding:12px 14px;text-decoration:none;align-items:start}
+.prow>.i:first-child{margin-top:4px;color:var(--faded)}
+.prow>.i:last-child{margin-top:4px;color:var(--faded)}
+</style>
+</head>
+<body>
+<div class="vb" data-theme="dark" style="width:100%;padding-bottom:48px">
+  <header class="topbar">
+    <div class="column row g6">
+      <a class="btn ghost icon" href="home.html" aria-label="回到首页"><span class="i i-home s18"></span></a>
+      <div class="vsep"></div>
+      <nav class="crumbs" aria-label="位置"><span class="here">提示词</span></nav>
+      <div class="grow"></div>
+      <a class="btn ghost sm" href="nav-header-menu.html"><span class="i i-workbench"></span>Workbench</a>
+      <a class="btn ghost sm on" href="prompts.html" aria-current="page"><span class="i i-prompts"></span>提示词</a>
+      <button class="btn ghost sm" aria-label="更多" style="padding:0 6px;gap:4px"><span class="usq">R</span><span class="i i-down s14"></span></button>
+    </div>
+  </header>
+
+  <main class="column" style="padding-top:16px;display:flex;flex-direction:column;gap:24px">
+    <p class="note">Server 按这里的提示词给 Agent 发消息。账号内一份，所有项目共用；项目自己的做法（检查命令、提交规范）写在仓库的说明里。改动只影响之后新开的会话。</p>
+
+    <section class="col-flex g10">
+      <h2 class="sec-h" style="margin:0">做完之后的接力</h2>
+      <div class="card list">
+        <a class="prow" href="prompt-detail.html">
+          <span class="i i-filesearch"></span>
+          <div class="col-flex g4">
+            <div class="row g8"><span class="b">Code Review</span><span class="plate sm">已修改</span><div class="grow"></div><span class="t12 faded">修改于 2 天前</span></div>
+            <p class="t13 faded trunc">做事的会话申请下一环、回合正常结束后，Code Review 会话的第一条消息。</p>
+            <div class="row g6 t12 faded"><span class="i i-bot s12"></span>默认 Agent：<span class="ink sb">与执行相同</span></div>
+          </div>
+          <span class="i i-right"></span>
+        </a>
+        <a class="prow" href="prompt-detail.html">
+          <span class="i i-clipcheck"></span>
+          <div class="col-flex g4">
+            <div class="row g8"><span class="b">验收</span><span class="plate white sm">默认</span></div>
+            <p class="t13 faded trunc">Agent 验收开始时，验收会话的第一条消息。</p>
+            <div class="row g6 t12 faded"><span class="i i-bot s12"></span>默认 Agent：<span class="mono ink">Claude Code · claude-opus-5-5 · high</span></div>
+          </div>
+          <span class="i i-right"></span>
+        </a>
+        <a class="prow" href="prompt-detail.html">
+          <span class="i i-selfcheck"></span>
+          <div class="col-flex g4">
+            <div class="row g8"><span class="b">自我验收</span><span class="plate white sm">默认</span></div>
+            <p class="t13 faded trunc">后面没有勾选的环节时，做事的会话自己验收，提交报告和证据。</p>
+          </div>
+          <span class="i i-right"></span>
+        </a>
+        <a class="prow" href="prompt-detail.html">
+          <span class="i i-rework"></span>
+          <div class="col-flex g4">
+            <div class="row g8"><span class="b">返工</span><span class="plate white sm">默认</span></div>
+            <p class="t13 faded trunc">验收没通过时开返工会话用的内置模板，带上最近一次验收报告。</p>
+          </div>
+          <span class="i i-right"></span>
+        </a>
+      </div>
+    </section>
+
+    <section class="col-flex g10">
+      <h2 class="sec-h" style="margin:0">worktree</h2>
+      <div class="card list">
+        <a class="prow" href="prompt-detail.html">
+          <span class="i i-merge"></span>
+          <div class="col-flex g4">
+            <div class="row g8"><span class="b">合并</span><span class="plate white sm">默认</span></div>
+            <p class="t13 faded trunc">在 worktree 上点「合并」时，合并会话的第一条消息。</p>
+          </div>
+          <span class="i i-right"></span>
+        </a>
+      </div>
+    </section>
+
+    <section class="col-flex g10">
+      <h2 class="sec-h" style="margin:0">每条会话都带</h2>
+      <div class="card list">
+        <a class="prow" href="prompt-detail.html">
+          <span class="i i-note"></span>
+          <div class="col-flex g4">
+            <div class="row g8"><span class="b">会话说明</span><span class="plate sm">已修改</span><div class="grow"></div><span class="t12 faded">修改于 10月24日</span></div>
+            <p class="t13 faded trunc">这是 Issue 的第几条会话、前面的会话和记录在哪。追加在系统说明里，不算用户消息。</p>
+          </div>
+          <span class="i i-right"></span>
+        </a>
+      </div>
+    </section>
+
+    <section class="col-flex g10">
+      <h2 class="sec-h" style="margin:0">Side Agent</h2>
+      <div class="card list">
+        <a class="prow" href="prompt-detail.html">
+          <span class="i i-search"></span>
+          <div class="col-flex g4">
+            <div class="row g8"><span class="b">找总结</span><span class="plate white sm">默认</span></div>
+            <p class="t13 faded trunc">让 Side Agent 读会话最后几段回复和工具调用，找出它写的总结文件。</p>
+            <div class="row g6 t12 faded"><span class="i i-bot s12"></span>模型：<span class="mono ink">claude-haiku-5-5</span></div>
+          </div>
+          <span class="i i-right"></span>
+        </a>
+      </div>
+    </section>
+
+    <section class="col-flex g10">
+      <div class="row g8"><h2 class="sec-h" style="margin:0">会话模板</h2><span class="sec-h tab">2</span><div class="grow"></div><button class="btn sm"><span class="i i-plus"></span>新建模板</button></div>
+      <p class="note">在会话列表里新建会话时可以选一个起草，Server 按 Issue 填好变量。</p>
+      <div class="card list">
+        <a class="prow" href="prompt-detail.html">
+          <span class="i i-layers"></span>
+          <div class="col-flex g4">
+            <div class="row g8"><span class="b">返工</span><span class="plate white sm">内置</span><span class="mono t12 b faded">rework</span></div>
+            <p class="t13 faded">正文就是上面的「返工」提示词，在那里改，不能删除。</p>
+          </div>
+          <span class="i i-right"></span>
+        </a>
+        <a class="prow" href="prompt-detail.html">
+          <span class="i i-layers"></span>
+          <div class="col-flex g4">
+            <div class="row g8"><span class="b">补测试</span><span class="mono t12 b faded">add-tests</span><div class="grow"></div><span class="t12 faded">修改于 10月20日</span></div>
+            <p class="t13 faded trunc">给 {{issueTitle}} 补上缺的行为测试，先写测试复现，再改实现…</p>
+          </div>
+          <span class="i i-right"></span>
+        </a>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+// ?theme=light|dark overrides; otherwise follow the system.
+(function () {
+  var q = new URLSearchParams(location.search).get('theme');
+  var t = q || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  document.querySelectorAll('.vb').forEach(function (e) { e.setAttribute('data-theme', t); });
+})();
+</script>
+</body>
+</html>

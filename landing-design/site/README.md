@@ -1,0 +1,105 @@
+# 落地页是怎么搭的
+
+给接着改 `site/` 的人：每一块演示由哪段代码画、改哪里会牵动别处、哪些地方和产品还不一样。方向和要求见 `../AGENTS.md`。
+
+## 哪些是源文件，哪些会被覆盖
+
+| 文件 | 说明 |
+|---|---|
+| `index.html`、`review.html`、`copy.md` | **生成的，手改会被下一次 `build.py` 覆盖** |
+| `copy.toml` | 全部文案，每条带意图。`[facts]` 是版本号、链接和安装命令 |
+| `src/index.html` | 页面骨架。`copy="编号"` 填文案，`[[名字]]` 填 `facts` 和生成的内容 |
+| `src/kit.js` | 演示的故事和产品部件，全部挂在 `K` 上，只拼 DOM |
+| `src/page.js` | 把部件装进页面、记访客的回答、画轨道 |
+| `src/kit.css` | 页面外壳（信号楼配色）和把产品样式装进来要的几条。**调查页也用它** |
+| `src/page.css` | 这一页各站的排版 |
+| `src/dusk.svg` | 17:40 的画，`build.py` 直接嵌进页面。太阳、时钟和进度线由 `page.js` 的 `leave()` 跟着滚动改 |
+| `src/review.css`、`src/review.js` | 只进校对页 |
+
+产品部件的样式不在这里：`build.py` 从 `apps/web/src/features/{coordinator,deck}` 读 9 个 CSS 文件（`PRODUCT_CSS`）拼在最前面。要调产品部件的样子，在 `kit.css` 或 `page.css` 里覆盖，不去改 `apps/web`。
+
+**生成时读的是工作树里的 `apps/web`，包括别人还没提交的改动。** 生成前看一眼 `git status apps/web/src/features`，提交前看 `index.html` 的 diff 里有没有和这次改动无关的样式。
+
+## 故事和访客的回答
+
+- `STORY`（`kit.js`）是整页共用的一件活：要说的话、四个 Worker、四个 Task、三道题。
+- 访客的回答只有一份，是 `page.js` 里的 `A = { q1, q2, q3 }`，没答的按建议算（`big`、`yes`、`fill`）。答完调用 `settle()`，把后面每一站重画一遍。新加的一站要跟着回答变，就在 `settle()` 里加一行。
+- `K.at(n, A)` 是纯函数，返回故事第 n 步时工作页的样子（0–8，含义写在函数上面）。09:13 依次播 0→4；18:52 的 Mac 用 6 和 7；夜里那一栏用 8。5 给 11:38 交完答案后的记录用。
+- `K.sync(box, items)` 按 key 更新一列：没变的不动，新的淡入。往 Thread 里加行时给稳定的 key，否则整列重新淡入。
+
+## 每一站
+
+| 站 | 容器 | 部件 | 对应的产品代码（`apps/web/src/`） |
+|---|---|---|---|
+| 首屏「开始使用」 | `#begin-steps` | `page.js` 把 `#install` 的前提和三步复制一份，点按钮就地展开、再点收起，不滚动。内容只改页尾那一份 | 没有 |
+| 09:12 | `#say` | `K.startTools` | `features/deck/StartComposer.tsx` |
+| 09:13 | `#work` | `K.Work`，滚到 40% 可见时自动播一次；`K.viewer` 打开 A1-1，`K.tips` 是整页共用的编号悬停卡 | `features/coordinator/ThreadColumn.tsx`、`WorkersColumn.tsx` |
+| 11:38 | `#answer`、`#preview` | `K.answer`；旁边的设计稿是 `K.site` | `features/coordinator/AnswerPanel.tsx` |
+| 14:20 | `#ways`，里面是 `#mention`、`#session` | `K.ways` 让两扇窗轮流到前面，`K.mention` 演 @ 直通，`K.session` 是 Worker 会话 | `ThreadColumn.tsx`、`WorkersColumn.tsx`、`lib/coordinator-mention.ts`、`lib/coordinator-talk.ts` |
+| 17:40 | `#dusk` | `dusk.svg` | 没有，是插画 |
+| 18:52 | `#phone`、`#mac` | `K.phone`、`K.Work`（深色） | `features/coordinator/mobile.css`、`ThreadColumn.tsx` |
+| 夜里 | `.log`（静态）、`#kept` | `K.Work` 只要左栏（深色） | `features/coordinator/LeftColumn.tsx` |
+| 08:30 | `#recap` | `K.recapPage`、`K.recap` | `RecapStart.tsx`、`RecapCard.tsx`、`lib/coordinator-recap.ts` |
+| 08:41 | `#day` | `K.day`，数据在 `DAY`，滚到了从头扫一遍 | 没有，产品里没有这张图 |
+| Deck | `#deck` | `K.deck`，自己记状态，不跟访客的回答 | `features/deck/*.tsx` |
+
+要照产品画新的一块时，先在 Storybook 的 `CoordinatorWorkPage.stories.tsx` 里看实物。Artifact 打开后的界面是 `CoordinatorFileViewer.tsx`，`@名字` 直接跟 Worker 说话的输入是 `ThreadColumn.tsx` 加 `lib/coordinator-mention.ts`。
+
+### 08:30 的弹框和卡片
+
+- `STARTS` 是两个能选的起点。只有手动发给 Coordinator 的话算起点，答题和直接跟 Worker 说的话不算，产品也这么算。间隔（「14 小时 50 分」）是手写的，改了时刻要一起改。
+- `K.recap(A, key)` 返回卡片的 HTML。分区的次序照产品：等你处理、你该知道的、完成了、你定下的。
+- `K.recapPage` 管输入栏、弹框和发出。窄于 768 px 时换成手机版：`hand()` 代替 `desk()`，弹框装进 `.rc-layer` 贴底。窗口宽度变了会自己换。
+- 同一格里叠了两层 `.th`：`.ghost` 是看不见的整张卡片，先把高度占住；`.now` 是看得见的。发出之前 `.now` 显示 `before()` 拼的夜里记录，贴底对齐。改卡片或记录的高度时两层一起看。
+- `play()` 在提示语露出 90% 后自动演一遍，访客动过手（`run` 不为 0）或已经发出过（`sent`）就不演。「重新播放」调 `play(true)`，从点 Recap 之前重来。
+- 卡片里的出处点了走 `page.js` 的 `goSource()`：时刻在 `.log` 里按 `<time>` 的文字找，T 和 D 在 `#kept` 里按编号找，A4-1 是 `#log-report`。**改夜里的时刻，或者去掉哪个编号，这里会找不到元素而报错。**
+
+### 14:20 的两扇窗
+
+- 没人动手时两扇窗一直轮流。访客点了、按了键，自动演示就停，不会替他接着发。
+- 答题的结果变了，`settle()` 调 `ways.reset()` 从头来；没变就不重画，访客说过的话还在。
+
+### 08:41 的时间线
+
+- 时刻和提交号写在 `DAY`，和前面每一站、`before()` 里夜里的记录是同一套。改一处要两处一起改。
+- 访客的回答会改四次提交的标题，编号是 `final.c.*`。
+- 画在页面的纸面上，不装进 `.win`，免得让人以为产品里有这张图。图角上注明是演示数据，不能去掉。
+- 真实的一天存在 `../materials/real-day/`，仓库公开后再考虑放上来。
+
+### 轨道
+
+`measure()` 和 `light()` 按 `data-stop` 的名字（`start`、`split`、`ask`、`talk`、`night`）和各站 `.lamp` 的位置画线。主线走到底；第二条从 `split` 分出来，到 `night` 并回去；11:38 没答时第二条停在黄灯前。各站高度变了会自己重量，改名字或删站要同时改这两个函数。
+
+## 改之前要知道的
+
+- **同一条文案用在几处。** `demo.say` 同时是 09:12 的输入、Thread 的第一条消息、Recap 的第二个起点；`night.1`、`night.4`、`night.4x`、`night.5` 和 `demo.sum`、`demo.next` 也出现在 08:30 卡片之前的记录里。改之前在 `kit.js` 里搜一下编号。Deck 列表里的文字写在 `DECK` 里，不在 `copy.toml`。
+- **`build.py` 直接取了几条文案**：`slots()` 要 `demo.q1.big`、`install.contact`，删掉或改名会生成失败。由脚本拼出编号的文案要登记在 `DYNAMIC`，否则会报「没有用到」。
+- **`T('编号')` 取不到就抛错**，后面的脚本全部不执行，而 `build.py` 不检查这一点。改完要在浏览器里打开看。
+- `copy="编号"` 必须是标签的最后一个属性，标签里面留空。
+- 图标由 `build.py` 按字面搜 `K.lu('名字'` 和 `data-lu="名字"` 收集，名字不能用变量拼。`K.ic('名字')` 用的是产品 CSS 里的图标。
+- `.win` 会裁掉伸出去的东西。产品的浮层挂在 `body` 上，这里没有，要伸到窗口外面的说明、连线和悬停卡片得放在 `.win` 外面。
+- `.win .crd .head` 关了鼠标事件，窗口顶栏里放按钮要单独打开。
+- `.crd` 是尺寸容器，高度不跟内容走。要跟内容走，照 `.recap-box > .crd` 把 `container-type` 改成 `inline-size`。
+- 深色是在 `.crd` 的外层元素上设 `data-theme="dark"`（`K.Work` 传 `dark: true`，`K.phone` 一直是深色）。
+- 09:13 和 Deck 显示几栏只在打开页面时按 900 px 判断一次，拖窗口不会换，要刷新。
+
+## 演示里的滚动区不能截住整页
+
+产品样式给滚动区写了 `overscroll-behavior: contain`，鼠标停在上面时整页滚不动，没有内容可滚的也一样。`kit.css` 用一条规则统一放开：`.lp .crd, .lp .crd * { overscroll-behavior: auto !important }`，滚到底以后整页接着走。新加的演示只要在 `.crd` 里就生效；在 `.crd` 外面自己写滚动区时，不要写 `contain`，也不要拦滚轮事件。
+
+## 和产品不一样的地方
+
+2026-12-17 对着产品代码查的，还没改的有这些。
+
+| 哪里 | 页面上 | 产品 |
+|---|---|---|
+| 08:30 弹框里「都不是？」的输入框 | 只是摆着，不能打字。**用户定的，不补** | 能写起点 |
+| 18:52 手机的输入框 | 占位字「说要做的事…」。**用户定的，不改** | 「对 Coordinator 说…」 |
+| 各处 Coordinator 的输入框 | 只读，Recap 和添加附件除 08:30 外都按不动 | 能用 |
+| Thread 里的文件 | 只有 09:13 的 A1-1 点得开，别的点了没反应 | 点了打开文件 |
+| 11:38 的答题面板 | 没答完不能提交；底栏写「选了不会发出去，最后一起交」 | 可以少答就提交；每题有「写一段话」「跳过这题」 |
+| Deck 的「选项」和 Project 选择 | 按不动 | 能用 |
+
+## 每次改完看什么
+
+截一两张图确认能用就交给用户，桌面和手机宽度各看一眼改动的地方。**不要铺开做浏览器测试**，细节由用户在浏览器里核对（用户 2026-12-17 定的，为了缩短开发周期）。然后按 `../AGENTS.md`「改完给用户核对」把本地版开给用户。

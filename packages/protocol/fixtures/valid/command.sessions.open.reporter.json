@@ -1,0 +1,28 @@
+{
+  "kind": "command",
+  "id": "cmd_212",
+  "name": "sessions.open",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "options": {
+      "owner": "issue",
+      "deviceId": "dsp_macmini",
+      "cwd": "/Users/me/Code/demo",
+      "agent": "claude",
+      "provider": "subscription",
+      "launch": {
+        "permissions": "read_with_cli",
+        "cli": "/Users/me/.vibench/bin/vibench",
+        "cliEnv": true,
+        "requests": "decline"
+      },
+      "policy": {
+        "afterHalt": "wait",
+        "tasks": null,
+        "statusItems": true
+      }
+    },
+    "credential": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1.Lw2kE5r9TqZ1xVb7nM3cH8sJ0dF4gA6pY2uRtK9oW1i",
+    "cliCredential": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1.Qm8nT3v6YzA1cXk5bP9dG2hL7sJ0fR4wE6uNtB9oC1i"
+  }
+}

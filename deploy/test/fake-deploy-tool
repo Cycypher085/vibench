@@ -1,0 +1,95 @@
+#!/bin/bash
+# The pnpm, ~/.vibench/bin/vibench, codesign and security of deploy/test/deploy-all.test.ts, linked under each
+# name: logs "<name> <arguments>" to $FAKE_CALLS and answers from $FAKE_STATE. Checked in, so that macOS scans one
+# file once instead of a new executable per test.
+name=$(basename "$0")
+echo "$name $*" >> "$FAKE_CALLS"
+# Like an installed CLI predating session support, even an empty marker blocks status and upgrade.
+if [ "$name" = vibench ]; then
+  [ -z "${VIBENCH_URL+x}${VIBENCH_SESSION+x}${VIBENCH_SESSION_AUTH+x}${VIBENCH_DEVICE_HOME+x}" ] || exit 41
+  [ -z "$FAKE_CHECK_ENV" ] || { [ "$VIBENCH_CODESIGN_IDENTITY" = "$FAKE_CHECK_ENV" ] && command -v rm-guard >/dev/null; } || exit 42
+fi
+archive=vibench-0.19.0-local.202611140900-darwin-arm64
+online() { printf '{"current":"%s","versions":["%s"]}\n' "$(cat "$FAKE_STATE/$1")" "$(cat "$FAKE_STATE/$1")"; }
+# Someone else commits in the release checkout while the script runs: move-head-<when> holds the checkout's path.
+move_head() {
+  [ -f "$FAKE_STATE/move-head-$1" ] || return 0
+  git -C "$(cat "$FAKE_STATE/move-head-$1")" -c user.name=Other -c user.email=other@example.invalid \
+    commit -q --allow-empty -m "merged $1 the check" || exit
+  rm "$FAKE_STATE/move-head-$1"
+}
+case "$name $*" in
+  "pnpm -s relay:release status --host "*) online relay ;;
+  "pnpm -s hosted status --profile nightly --host "*) online hosted; move_head before ;;
+  "pnpm test:hosted" | "pnpm exec "*"scripts/deploy-checks.ts "*)
+    move_head during
+    # Where the check ran: the directory, the commit checked out there and the environment files it found.
+    {
+      pwd -P
+      git rev-parse HEAD
+      for f in .pc_env apps/web/.env; do [ -f "$f" ] && echo "$f=$(cat "$f")"; done
+    } > "$FAKE_STATE/hosted-check"
+    # scripts/test-run.ts writes its log under the checkout's tmp/test-runs/.
+    mkdir -p tmp/test-runs
+    echo "fake hosted run" > tmp/test-runs/hosted-fake.log
+    [ ! -f "$FAKE_STATE/hosted-fail" ] || { echo "✗ pnpm --dir apps/e2e test:hosted" >&2; exit 1; }
+    ;;
+  "pnpm -s hosted build --profile nightly --ref "*)
+    file="$PWD/tmp/releases/hosted-nightly/$7.tar"
+    mkdir -p "$(dirname "$file")"
+    tar -cf "$file" -C "$FAKE_STATE" ./build.json || exit
+    chmod 644 "$file" || exit
+    if [ -f "$FAKE_STATE/private-hosted-archive" ]; then chmod 600 "$file" || exit; fi
+    digest=$(shasum -a 256 "$file")
+    printf '{"archive":"%s","sha256":"%s"}\n' "$file" "${digest%% *}"
+    ;;
+  "pnpm -s hosted deploy "*" --check-only")
+    # For the permission failure, use the real local preflight before the fake deploy or upgrade.
+    if [ -f "$FAKE_STATE/private-hosted-archive" ]; then
+      shift 3
+      exec node "$FAKE_HOSTED_CLI" hosted deploy "$@"
+    fi
+    ;;
+  "pnpm -s release build"*)
+    if [ -n "$FAKE_CHECK_ENV" ]; then
+      [ "${VIBENCH_URL+x}${VIBENCH_SESSION+x}${VIBENCH_SESSION_AUTH+x}${VIBENCH_DEVICE_HOME+x}" = xxxx ] || exit 43
+    fi
+    # build.ts: progress on standard error, one JSON line on standard output.
+    echo "[release 0s] archiving" >&2
+    printf '%s' "${VIBENCH_CODESIGN_IDENTITY-<unset>}" > "$FAKE_STATE/release-identity"
+    ref=HEAD
+    [ "$4" != --ref ] || ref=$5
+    git rev-parse "$ref" > "$FAKE_STATE/release-ref"
+    printf '{"archive":"%s","release":"%s","version":"0.19.0-local.202611140900"}\n' \
+      "$PWD/tmp/releases/vibench/$archive.tar.gz" "$PWD/tmp/releases/vibench/$archive.release.json"
+    ;;
+  "pnpm "*) ;;
+  "vibench status --json")
+    # No live.json: a home without an installed version, as installedHome() says it.
+    [ -f "$FAKE_STATE/live.json" ] || { echo "这不是安装版的目录：$HOME/.vibench 下没有 current。" >&2; exit 1; }
+    cat "$FAKE_STATE/live.json"
+    ;;
+  "vibench upgrade "*)
+    [ -z "$FAKE_UPGRADE_EXIT" ] || exit "$FAKE_UPGRADE_EXIT"
+    # The installed build is the commit the package was built from.
+    printf '{"home":"x","version":"0.19.0-local.202611140900","build":"%s"}\n' "$(cat "$FAKE_STATE/release-ref")" \
+      > "$FAKE_STATE/live.json"
+    ;;
+  "codesign -dv "*)
+    # The installed bin/vibench's signature, on standard error as codesign prints it. live-team: a team id, or
+    # adhoc; no file: not signed at all.
+    file=$2
+    if [ ! -f "$FAKE_STATE/live-team" ]; then echo "$file: code object is not signed at all" >&2; exit 1; fi
+    team=$(cat "$FAKE_STATE/live-team")
+    if [ "$team" = adhoc ]; then
+      printf 'Executable=%s\nIdentifier=vibench\nSignature=adhoc\nTeamIdentifier=not set\n' "$file" >&2
+    else
+      printf 'Executable=%s\nIdentifier=dev.vibench.cli\nAuthority=Developer ID Application: Someone (%s)\nTeamIdentifier=%s\n' \
+        "$file" "$team" "$team" >&2
+    fi
+    ;;
+  "security find-identity -v -p codesigning")
+    if [ -f "$FAKE_STATE/identities" ]; then cat "$FAKE_STATE/identities"; else echo "     0 valid identities found"; fi
+    ;;
+  *) echo "fake-deploy-tool: unexpected $name $*" >&2; exit 2 ;;
+esac

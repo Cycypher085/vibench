@@ -1,0 +1,1 @@
+ALTER TABLE `crd_workers` DROP COLUMN `charter`;

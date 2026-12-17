@@ -1,0 +1,8 @@
+{
+  "kind": "command",
+  "id": "cmd_01",
+  "name": "session.fork",
+  "payload": {
+    "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "kind": "command",
+  "id": "cmd_209",
+  "name": "sessions.send",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "inputId": "6b4f94b5-c270-4d3a-88f6-4e5c1b7d3f9c",
+    "text": "登录页改成这样 [Image #1]",
+    "images": [
+      {
+        "path": "/Users/me/.vibench/attachments/iss_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A/ii_01K6A8Q2ZB7M3X9T4V5W6Y7Z8B/design-login.png",
+        "mime": "image/png"
+      }
+    ],
+    "fresh": "yes"
+  }
+}

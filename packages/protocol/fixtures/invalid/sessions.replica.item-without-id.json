@@ -1,0 +1,33 @@
+{
+  "kind": "sessions.replica",
+  "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+  "base": 4,
+  "seq": 17,
+  "items": [
+    {
+      "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+      "seq": 1,
+      "ord": null,
+      "kind": "session_started",
+      "toolUseId": null,
+      "requestId": null,
+      "data": {
+        "kind": "session_started",
+        "resumed": false,
+        "model": "claude-opus-5-5"
+      },
+      "detail": null,
+      "delivery": null,
+      "inputUuid": null,
+      "sentAt": null,
+      "inHistoryAt": null,
+      "turn": 1,
+      "turnInferred": false,
+      "turnUnknown": false,
+      "origin": null,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "last": false
+}

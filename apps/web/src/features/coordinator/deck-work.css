@@ -1,0 +1,11 @@
+.crd .th-start {
+  max-width: 100%;
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.crd .th-tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.crd .th-tags > :is(span, button) { max-width: 100%; border-radius: 6px; background: var(--fill); padding: 3px 8px; }
+.crd .th-tags > button:hover { background: var(--fill-hover); }
+.crd .th-prefix { margin-top: 6px; white-space: pre-wrap; color: var(--text-2); }
+.crd .th-prefix > span { font-size: 12px; margin-right: 8px; font-weight: 600; }

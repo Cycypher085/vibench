@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_fs",
+  "name": "fs.create",
+  "ok": false,
+  "error": {
+    "code": "file_exists",
+    "message": "file exists: /Users/me/.config/demo/settings.yaml"
+  }
+}

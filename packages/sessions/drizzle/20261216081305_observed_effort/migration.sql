@@ -1,0 +1,1 @@
+ALTER TABLE `as_sessions` ADD `observed_effort` text;

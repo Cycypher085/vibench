@@ -1,0 +1,696 @@
+import { ROUTER_AGENTS } from './preference/router-agents.ts';
+import type { Preference } from './preference/schema.ts';
+import { applyPreference } from './preference/runtime.ts';
+import { effectiveFeatures } from './features.ts';
+import { QUESTIONS_CANCELLED_REASON, WORKER_HANDBACK } from '@vibench/prompts';
+import { cancelWorkerQuestions, saveGroupAnswer } from './components/questions.ts';
+import { addressee } from './control/address.ts';
+import { setTakeover } from './store.ts';
+import { type Ctx, coordinatorRow } from './context.ts';
+import { personRetries, processingBatch } from './control/delivery.ts';
+import { appendEntry } from './control/thread.ts';
+import { CoordinatorsError } from './host.ts';
+import {
+  clearQuiet,
+  closeAttempt,
+  endAttempt,
+  insertCoordinator,
+  setRouterSwitch,
+  setWorkerSwitch,
+  updateCoordinator,
+} from './store.ts';
+import { lastRouterSession, openAttempt } from './control/router.ts';
+import { cancelled, hasWaitingInputs } from './entries.ts';
+import { acceptDeferredInput, sendToWorker, stopActiveWorkers, workerRow } from './workers/sessions.ts';
+import { interruptWorker as interruptSession, reactivate } from './workers/registry.ts';
+import { forgetDeliveries, forgetDelivery, scheduleDeliveries } from './control/attachments.ts';
+import { scheduleReplyFiles } from './files/reply-files.ts';
+import { insertAttachments, recordWorkerInput, setHeld } from './store.ts';
+import type { Tx } from './host.ts';
+import { readEntry } from './reads.ts';
+import type { EntryRow } from './schema.ts';
+import type {
+  AttemptVia,
+  EndCause,
+  HandedBackContent,
+  WorkerReactivatedContent,
+  InterruptRequestedContent,
+  QuestionAnswerInput,
+  QuestionsCancelledContent,
+  RoleDefaults,
+  RouterMode,
+  RouterSwitched,
+  SwitchRequestedContent,
+  UserMessageContent,
+} from './types.ts';
+
+/** The host runs the callbacks in order immediately after its outermost commit, discarding them on rollback. */
+export interface CoordinatorTransaction {
+  tx: Tx;
+  afterCommit(effect: () => void): void;
+}
+
+// Collect effects for this synchronous command, including any synchronous reports from the Router.
+// A failed savepoint contributes nothing, even when the host catches the failure and commits other work.
+function command<T>(ctx: Ctx, scope: Partial<CoordinatorTransaction> | undefined, write: (tx: Tx) => T): T {
+  const effects: (() => void)[] = [];
+  const previous = ctx.afterCommit;
+  ctx.afterCommit = (effect) => effects.push(effect);
+  let result!: T;
+  try {
+    (scope?.tx ?? ctx.db).transaction((tx) => {
+      result = write(tx);
+    });
+  } finally {
+    ctx.afterCommit = previous;
+  }
+  const publish = () => {
+    for (const effect of effects) effect();
+  };
+  if (scope?.afterCommit) scope.afterCommit(publish);
+  else previous(publish);
+  return result;
+}
+
+const TITLE_LIMIT = 80;
+const TITLE_BREAK = /[\r\n\u0085\u2028\u2029]+/u;
+
+function initialTitle(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const line = raw.split(TITLE_BREAK).join(' ').trim();
+  return Array.from(line).slice(0, TITLE_LIMIT).join('').trimEnd() || null;
+}
+
+export interface CreateInput {
+  preference?: Preference;
+  /** The host's mark of what it belongs to. */
+  hostTag: string;
+  createdBy: string;
+  deviceId: string;
+  /** The default directory of the work. */
+  cwd: string;
+  routerMode: RouterMode;
+  /** An initial title supplied on the user's behalf. An empty title leaves naming to the Router. */
+  title?: string;
+  features?: Record<string, unknown>;
+  /** The Router's and each role's agent, model and effort, as the host has them now: kept. */
+  defaults: RoleDefaults;
+}
+
+const ROUTER_MODES: RouterMode[] = ['isolated', 'in-project'];
+
+function checkMode(mode: RouterMode): void {
+  if (!ROUTER_MODES.includes(mode)) throw new CoordinatorsError('not_supported', `no Router mode ${mode}`);
+}
+
+/** A new coordinator. Its Router starts with the first words, in the mode given. */
+export function create(ctx: Ctx, input: CreateInput, scope?: CoordinatorTransaction): string {
+  checkMode(input.routerMode);
+  checkDefaults(input.defaults);
+  const id = ctx.host.newId();
+  const now = ctx.now();
+  const title = initialTitle(input.title);
+  command(ctx, scope, (tx) => {
+    insertCoordinator(tx, {
+      id,
+      hostTag: input.hostTag,
+      createdBy: input.createdBy,
+      deviceId: input.deviceId,
+      cwd: input.cwd,
+      status: 'open',
+      endedAt: null,
+      title,
+      titleSetBy: title ? 'user' : null,
+      ...(input.preference
+        ? applyPreference(input.preference, input.defaults.router.provider)
+        : {
+            preference: null,
+            routerMode: input.routerMode,
+            features: effectiveFeatures(input),
+            defaults: input.defaults,
+          }),
+      goal: null,
+      summary: null,
+      next: null,
+      statusUpdatedAt: null,
+      routerState: 'idle',
+      routerReason: null,
+      routerStateSince: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+    ctx.changed(id);
+  });
+  return id;
+}
+
+function requireState(tx: Tx, id: string, state: 'open' | 'ended') {
+  const row = coordinatorRow(tx, id);
+  if (!row) throw new CoordinatorsError('not_found', `no coordinator ${id}`);
+  if (row.status !== state) {
+    if (row.status === 'ended')
+      throw new CoordinatorsError('not_allowed', `coordinator ${id} has ended`, 'coordinator_ended');
+    throw new CoordinatorsError('coordinator_not_ended', `coordinator ${id} is open`);
+  }
+  return row;
+}
+
+/** The Router and `default` are required, every choice names an Agent, and the Router's agent must be enabled. */
+export function checkDefaults(defaults: RoleDefaults): void {
+  const refuse = (why: string): never => {
+    throw new CoordinatorsError('invalid_defaults', why);
+  };
+  for (const role of ['router', 'default']) if (!defaults[role]) refuse(`no Agent, Model and Effort for ${role}`);
+  for (const [role, choice] of Object.entries(defaults)) if (!choice?.agent) refuse(`no Agent for ${role}`);
+  if (!ROUTER_AGENTS.includes(defaults.router.agent)) refuse('this agent cannot run the Coordinator');
+}
+
+export function rename(ctx: Ctx, id: string, title: string): void {
+  ctx.db.transaction((tx) => {
+    requireState(tx, id, 'open');
+    const trimmed = title.trim();
+    if (!trimmed || TITLE_BREAK.test(trimmed) || Array.from(trimmed).length > TITLE_LIMIT)
+      throw new CoordinatorsError('invalid_title', 'a title must be one line of at most 80 code points');
+    updateCoordinator(tx, id, { title: trimmed, titleSetBy: 'user', updatedAt: ctx.now() });
+    ctx.changed(id);
+  });
+}
+
+type Lifecycle =
+  | { event: 'coordinator_ended'; cause?: EndCause }
+  | { event: 'coordinator_reopened' }
+  | SwitchRequestedContent;
+
+/** Expects nothing: for who reads the Thread, never sent to the Router. */
+function lifecycleEntry(ctx: Ctx, tx: Tx, id: string, content: Lifecycle, at: string) {
+  return appendEntry(ctx, tx, id, {
+    at,
+    kind: 'system.event',
+    from: 'system',
+    to: null,
+    expects: null,
+    links: [],
+    content: { ...content },
+    byBatch: null,
+    byAttempt: null,
+    sessionId: null,
+    turn: null,
+    source: null,
+  });
+}
+
+export function end(ctx: Ctx, id: string, cause?: EndCause, scope?: CoordinatorTransaction) {
+  return command(ctx, scope, (tx) => {
+    const row = requireState(tx, id, 'open');
+    const at = ctx.now();
+    const entry = lifecycleEntry(ctx, tx, id, { event: 'coordinator_ended', ...(cause && { cause }) }, at);
+    updateCoordinator(tx, id, { status: 'ended', endedAt: at });
+    const attempt = openAttempt(tx, id);
+    // Stopped already: left for a person (final), so that neither reopen nor tick sends the batch again.
+    if (row.routerState === 'stopped' && row.routerReason && !row.routerReason.final)
+      updateCoordinator(tx, id, { routerReason: { ...row.routerReason, final: true } });
+    if (attempt && row.routerState === 'stopped') closeAttempt(tx, attempt, at);
+    else if (attempt) {
+      endAttempt(tx, attempt, { at, outcome: 'failed', reason: 'end', sawTurnEnd: false, error: null });
+      updateCoordinator(tx, id, { routerState: 'stopped', routerStateSince: at, routerReason: { code: 'end', entry } });
+    }
+    ctx.router.stop(tx, id);
+    stopActiveWorkers(ctx.host, tx, id);
+    ctx.afterCommit(() => forgetDeliveries(ctx, id));
+    return { at, seq: entry };
+  });
+}
+
+export function reopen(ctx: Ctx, id: string, scope?: CoordinatorTransaction) {
+  return command(ctx, scope, (tx) => {
+    const row = requireState(tx, id, 'ended');
+    const at = ctx.now();
+    // The idle and Question clocks count from the reopen at the earliest; the quiet starts again (10b).
+    updateCoordinator(tx, id, { status: 'open', endedAt: null, reopenedAt: at });
+    clearQuiet(tx, id);
+    const seq = lifecycleEntry(ctx, tx, id, { event: 'coordinator_reopened' }, at);
+    // A person's action: the batch it ended in counts its automatic retries from zero again.
+    if (row.routerState === 'stopped' && row.routerReason?.code === 'end')
+      personRetries(ctx, tx, { ...row, status: 'open' });
+    // Stopped before the end on a version whose end did not mark final yet: left for a person all the same.
+    else if (row.routerState === 'stopped' && row.routerReason && !row.routerReason.final)
+      updateCoordinator(tx, id, { routerReason: { ...row.routerReason, final: true } });
+    ctx.afterCommit(() => {
+      scheduleDeliveries(ctx, id);
+      scheduleReplyFiles(ctx, id);
+    });
+    return { at, seq };
+  });
+}
+
+/** One decision from the user for the group, delivered together in one Thread entry. */
+export function answerGroup(
+  ctx: Ctx,
+  id: string,
+  group: number,
+  items: readonly QuestionAnswerInput[],
+  by: string,
+  note?: string,
+) {
+  return ctx.db.transaction((tx) => {
+    requireState(tx, id, 'open');
+    const at = ctx.now();
+    const { links, answers } = saveGroupAnswer(tx, id, group, items, by, at);
+    return appendEntry(ctx, tx, id, {
+      at,
+      kind: 'user.answer',
+      from: 'user',
+      to: 'router',
+      expects: 'reply',
+      links,
+      content: { answers, ...(note?.trim() ? { note } : {}) },
+      byBatch: null,
+      byAttempt: null,
+      sessionId: null,
+      turn: null,
+      source: null,
+    });
+  });
+}
+
+/** An attachment of the user's words, as the host keeps it (its bytes are the host's, files.read). */
+export interface NewAttachment {
+  fileId: string;
+  name: string;
+  mime: string;
+  size: number;
+  sha256: string;
+  width: number | null;
+  height: number | null;
+}
+
+export interface SayOptions extends Partial<CoordinatorTransaction> {
+  /** The Worker the words are for, by name; the start of the words is not read then. */
+  to?: string;
+  /** session: said in that Worker's own session (only with to). */
+  via?: 'session';
+  takenOver?: boolean;
+  /** Brings an archived Worker back (only with to; G3). */
+  reactivate?: boolean;
+  attachments?: readonly NewAttachment[];
+}
+
+/**
+ * The user's words (kb/plans/coordinator/coordinator-interactions.md「直通」). For the Router, unless they are
+ * for a Worker: to, or an @name at the start that is one of its Workers (control/address.ts). With
+ * attachments: held until they are on the device, which is tried after the commit; the content
+ * keeps the words as written and the attachments' ids. tx: the host's transaction, when it moves the bytes
+ * in the same one (step 1 of「一句带附件的话」). Returns the entry's seq; whom it went to is its to.
+ */
+export function say(ctx: Ctx, coordinatorId: string, text: string, options: SayOptions = {}): number {
+  const attachments = options.attachments ?? [];
+  if (options.to === undefined && (options.via !== undefined || options.reactivate !== undefined))
+    throw new CoordinatorsError('invalid_message', 'via and reactivate are for words to a Worker named by to');
+  if ((options.via === 'session') !== (typeof options.takenOver === 'boolean'))
+    throw new CoordinatorsError('invalid_message', 'takenOver is required only for session messages');
+  if (options.via !== undefined && options.via !== 'session')
+    throw new CoordinatorsError('invalid_message', `no way of saying ${String(options.via)}`);
+  return command(ctx, options, (tx) => {
+    requireState(tx, coordinatorId, 'open');
+    const worker = addressee(tx, coordinatorId, text, options.to);
+    if (worker) return sayToWorker(ctx, tx, coordinatorId, worker.name, text, options);
+    const seq = appendEntry(ctx, tx, coordinatorId, {
+      at: ctx.now(),
+      kind: 'user.message',
+      from: 'user',
+      to: 'router',
+      expects: 'reply',
+      links: [],
+      content: {
+        text,
+        ...(/^\/overview(?:\s|$)/.test(text) ? { overview: true } : {}),
+        ...(/^\/recap(?:\s|$)/.test(text) ? { recap: true } : {}),
+        ...(attachments.length ? { attachments: attachments.map((a) => a.fileId) } : {}),
+      },
+      byBatch: null,
+      byAttempt: null,
+      sessionId: null,
+      turn: null,
+      source: null,
+      held: attachments.length ? 'attachments' : null,
+    });
+    if (attachments.length) keepAttachments(ctx, tx, coordinatorId, seq, attachments);
+    return seq;
+  });
+}
+
+function keepAttachments(
+  ctx: Ctx,
+  tx: Tx,
+  coordinatorId: string,
+  seq: number,
+  attachments: readonly NewAttachment[],
+): void {
+  insertAttachments(
+    tx,
+    attachments.map((a, position) => ({
+      coordinatorId,
+      entry: seq,
+      position,
+      ...a,
+      path: null,
+      deliveredAt: null,
+    })),
+  );
+  ctx.afterCommit(() => scheduleDeliveries(ctx, coordinatorId));
+}
+
+function settling(name: string): never {
+  throw new CoordinatorsError(
+    'not_allowed',
+    `Worker ${name}'s last turn is still on its way: try again in a few seconds`,
+    'worker_settling',
+  );
+}
+
+/**
+ * Words for a Worker, in the caller's transaction: recorded, then sent through the one way in
+ * (sendToWorker), as written and with no origin. During takeover, session speech is private and cancels open Questions for this Worker. Through
+ * the Router's box (@name or to): for the Router's reference, which wakes nobody either. Either way a
+ * person's words: they clear the Worker's failures in a row and are not refused at the cap (D281). Refused,
+ * all of it rolled back: an archived Worker without explicit reactivation or its last turn's record still
+ * on its way while its process is gone (worker_settling).
+ */
+function sayToWorker(ctx: Ctx, tx: Tx, id: string, name: string, text: string, options: SayOptions): number {
+  const worker = workerRow(tx, id, name)!;
+  const archived = worker.status === 'archived';
+  if (archived && !(options.to !== undefined && options.reactivate === true))
+    throw new CoordinatorsError('not_allowed', `Worker ${name} is archived`, 'worker_archived');
+  const attachments = options.attachments ?? [];
+  const held = attachments.length ? 'attachments' : hasWaitingInputs(tx, id, name) ? 'worker' : null;
+  const at = ctx.now();
+  const inSession = options.via === 'session';
+  const content: UserMessageContent = { text };
+  if (inSession) {
+    if (options.takenOver !== (worker.takenOverAt !== null))
+      throw new CoordinatorsError('not_allowed', 'Worker takeover changed', 'takeover_changed');
+    content.via = 'session';
+    if (!worker.takeoverAsked) setTakeover(tx, id, name, worker.takenOverAt);
+  }
+  if (archived) {
+    const seq = appendEntry(ctx, tx, id, {
+      at,
+      kind: 'system.event',
+      from: 'system',
+      to: 'router',
+      expects: 'info',
+      links: [name],
+      content: { event: 'worker_reactivated', worker: name } satisfies WorkerReactivatedContent,
+      byBatch: null,
+      byAttempt: null,
+      sessionId: null,
+      turn: null,
+      source: null,
+    });
+    reactivate(tx, id, name, seq);
+  }
+  if (held && !acceptDeferredInput(ctx, tx, id, name)) settling(name);
+  if (attachments.length) content.attachments = attachments.map((a) => a.fileId);
+  if (inSession && worker.takenOverAt) {
+    const questions = cancelWorkerQuestions(tx, id, name, QUESTIONS_CANCELLED_REASON, at);
+    if (questions.length) {
+      const record: QuestionsCancelledContent = { event: 'questions_cancelled', worker: name, questions };
+      appendEntry(ctx, tx, id, {
+        at,
+        kind: 'system.event',
+        from: 'system',
+        to: 'router',
+        expects: 'info',
+        links: [name, ...questions],
+        content: record as unknown as Record<string, unknown>,
+        byBatch: null,
+        byAttempt: null,
+        sessionId: null,
+        turn: null,
+        source: null,
+      });
+    }
+  }
+  const seq = appendEntry(ctx, tx, id, {
+    at,
+    kind: 'user.message',
+    from: 'user',
+    to: name,
+    expects: inSession && worker.takenOverAt ? null : 'info',
+    held,
+    links: [],
+    content: content as unknown as Record<string, unknown>,
+    byBatch: null,
+    byAttempt: null,
+    sessionId: null,
+    turn: null,
+    source: null,
+  });
+  if (attachments.length) keepAttachments(ctx, tx, id, seq, attachments);
+  if (held === 'worker') ctx.afterCommit(() => scheduleDeliveries(ctx, id, { due: true }));
+  if (held) return seq;
+  sendHumanInput(ctx, tx, id, name, text, seq, inSession ? 'direct' : 'addressed');
+  return seq;
+}
+
+function sendHumanInput(
+  ctx: Ctx,
+  tx: Tx,
+  id: string,
+  name: string,
+  text: string,
+  seq: number,
+  human: 'direct' | 'addressed',
+  origin?: string,
+): void {
+  const sent = sendToWorker(ctx, tx, id, name, text, { seq, human, origin });
+  if ('refusal' in sent) {
+    if (sent.refusal.kind === 'worker_settling') settling(name);
+    // Not for a person's words (human): never a refusal for the user.
+    throw new Error(`Worker ${name} has failed ${sent.refusal.failStreak} times in a row`);
+  }
+  recordWorkerInput(tx, id, seq, sent.sessionId, sent.inputId);
+}
+
+/**
+ * The user cancels words of theirs that nobody was given yet (08-thread.md「取消还没送出的话」): never sent, and
+ * not there for the Router and the Workers (entries.ts cancelled). Whether they can still be cancelled is read
+ * and written in one transaction, as giving them is (pump, sendToWorker): only one of the two happens. Again:
+ * nothing changes. What saying them did (a Worker brought back, Questions cancelled, the takeover) stays. What
+ * waited behind them goes on: the Router's by the look, a Worker's in order. Returns the seq. Refused:
+ * message_not_found, message_already_sent, message_not_sent.
+ */
+export function cancelMessage(ctx: Ctx, id: string, seq: number, scope?: CoordinatorTransaction): number {
+  return command(ctx, scope, (tx) => {
+    requireState(tx, id, 'open');
+    const entry = readEntry(tx, id, seq);
+    if (entry?.kind !== 'user.message')
+      throw new CoordinatorsError(
+        'not_found',
+        `no words of the user at ${seq} in coordinator ${id}`,
+        'message_not_found',
+      );
+    if (cancelled(entry)) return seq;
+    if (entry.held === 'dropped')
+      throw new CoordinatorsError(
+        'not_allowed',
+        'the message was not sent: there is nothing to cancel',
+        'message_not_sent',
+      );
+    if (!waitsToBeGiven(entry))
+      throw new CoordinatorsError('not_allowed', 'the message was already sent', 'message_already_sent');
+    setHeld(tx, id, seq, 'dropped', { kind: 'cancelled', at: ctx.now() });
+    ctx.kick(id);
+    ctx.afterCommit(() => {
+      forgetDelivery(ctx, id, seq);
+      if (entry.to !== 'router') scheduleDeliveries(ctx, id, { due: true });
+    });
+    return seq;
+  });
+}
+
+/** The Router's words wait until a batch takes them; a Worker's only while something holds them. */
+function waitsToBeGiven(entry: EntryRow): boolean {
+  return entry.to === 'router' ? entry.inBatch === null : entry.held !== null;
+}
+
+export function takeOver(ctx: Ctx, id: string, name: string): number {
+  return changeTakeover(ctx, id, name, { event: 'taken_over', worker: name });
+}
+
+export function handBack(ctx: Ctx, id: string, name: string, summary: boolean): number {
+  return changeTakeover(ctx, id, name, { event: 'handed_back', worker: name, ...(summary ? {} : { summary: false }) });
+}
+
+function changeTakeover(
+  ctx: Ctx,
+  id: string,
+  name: string,
+  content: HandedBackContent | { event: 'taken_over'; worker: string },
+): number {
+  return ctx.db.transaction((tx) => {
+    requireState(tx, id, 'open');
+    const worker = workerRow(tx, id, name);
+    if (!worker) throw new CoordinatorsError('not_found', 'No such Worker', 'worker_not_found');
+    const take = content.event === 'taken_over';
+    if (take && worker.status === 'archived')
+      throw new CoordinatorsError('not_allowed', 'Worker is archived', 'worker_archived');
+    if (take && worker.takenOverAt)
+      throw new CoordinatorsError('not_allowed', 'Worker already taken over', 'worker_taken_over');
+    if (!take && !worker.takenOverAt)
+      throw new CoordinatorsError('not_allowed', 'Worker is not taken over', 'nothing_to_hand_back');
+    const summary = !take && content.summary !== false;
+    const waiting = summary && hasWaitingInputs(tx, id, name);
+    if (waiting && !acceptDeferredInput(ctx, tx, id, name)) settling(name);
+    const at = ctx.now();
+    setTakeover(tx, id, name, take ? at : null);
+    const seq = appendEntry(ctx, tx, id, {
+      at,
+      kind: 'system.event',
+      from: 'system',
+      to: 'router',
+      expects: 'info',
+      links: [name],
+      content: { ...content },
+      held: waiting ? 'worker' : null,
+      byBatch: null,
+      byAttempt: null,
+      sessionId: null,
+      turn: null,
+      source: null,
+    });
+    if (!summary) return seq;
+    if (waiting) {
+      scheduleDeliveries(ctx, id, { due: true });
+      return seq;
+    }
+    sendHumanInput(ctx, tx, id, name, WORKER_HANDBACK, seq, 'direct', 'coordinator_handback');
+    return seq;
+  });
+}
+
+/** Why there was nothing to interrupt, for the host's message. */
+const NOT_WORKING = {
+  background_only: (name: string) => `Worker ${name} has no turn to interrupt: only its background tasks are running`,
+  idle: (name: string) => `Worker ${name} is not working: there is no turn to interrupt`,
+  not_running: (name: string) =>
+    `Worker ${name} is not working (not running yet or any more): there is no turn to interrupt`,
+  archived: (name: string) => `Worker ${name} is archived and not working: there is no turn to interrupt`,
+};
+
+/**
+ * The user interrupts a Worker's turn (coordinator-interactions.md「打断」): the command goes out and a record of
+ * the request is kept for the Router's reference, which wakes nobody. Returns its seq. How the turn ends is its
+ * own record's: an interrupted one is for reference, one that ended first a reply as usual. Refused, nothing
+ * recorded and no command: worker_not_working (only background tasks running, not working, archived; the
+ * message says which), worker_not_found.
+ */
+export function interruptWorker(ctx: Ctx, id: string, name: string): number {
+  return ctx.db.transaction((tx) => {
+    requireState(tx, id, 'open');
+    const worker = workerRow(tx, id, name);
+    if (!worker) throw new CoordinatorsError('not_found', `no Worker ${name} in coordinator ${id}`, 'worker_not_found');
+    const outcome = worker.status === 'active' ? interruptSession(ctx.host, tx, id, name, 'user') : 'archived';
+    if (outcome !== 'turn')
+      throw new CoordinatorsError('not_allowed', NOT_WORKING[outcome](name), 'worker_not_working');
+    const content: InterruptRequestedContent = { event: 'interrupt_requested', worker: name };
+    return appendEntry(ctx, tx, id, {
+      at: ctx.now(),
+      kind: 'system.event',
+      from: 'system',
+      to: 'router',
+      expects: 'info',
+      links: [name],
+      content: content as unknown as Record<string, unknown>,
+      byBatch: null,
+      byAttempt: null,
+      sessionId: null,
+      turn: null,
+      source: null,
+    });
+  });
+}
+
+/**
+ * The user's retry of the Router's batch: only when the Router is stopped or waiting. Refused while it
+ * waits for the device with the input kept (it goes by itself). How it went: in the same session or a new
+ * one. A person's action: the package's giving up gone, two automatic retries again (10a).
+ */
+export function retryRouter(ctx: Ctx, coordinatorId: string): { via: AttemptVia } {
+  return ctx.db.transaction((tx) => {
+    const coordinator = requireState(tx, coordinatorId, 'open');
+    if (coordinator.routerState !== 'stopped' && coordinator.routerState !== 'waiting')
+      throw new CoordinatorsError(
+        'not_allowed',
+        `the Coordinator is ${coordinator.routerState}: only a stopped or waiting one is retried`,
+      );
+    const way = personRetries(ctx, tx, coordinator);
+    if (way === 'refused')
+      throw new CoordinatorsError(
+        'not_allowed',
+        'the Coordinator waits for its device: the batch goes on by itself once the device can be reached',
+      );
+    return { via: way };
+  });
+}
+
+/**
+ * The user asks for a new session of the Router (kb/plans/coordinator/clocks-and-recovery.md「换 session」),
+ * by its state. Stopped (not by an end): switched now, a retry in a new session in the coordinator's mode,
+ * a person's action, with router_switch kept if the new session cannot be opened. Whether a session is
+ * left does not matter (the package retires it when it gives up).
+ * No session ever: none, the first is new anyway. Otherwise noted (router_switch) for the next time
+ * something is sent to it (delivery.ts plannedSwitch), with a switch_requested record for the user; asked
+ * already, nothing changes. by: who, for the log. The record's look (appendEntry) sends words held by an
+ * in-project session's turn of its own to a new session at once: the request is the way out of that turn.
+ */
+export function switchRouterSession(ctx: Ctx, id: string, by: string): { switched: RouterSwitched } {
+  return ctx.db.transaction((tx) => {
+    const coordinator = requireState(tx, id, 'open');
+    const switched = ((): RouterSwitched => {
+      if (
+        coordinator.routerState === 'stopped' &&
+        coordinator.routerReason?.code !== 'end' &&
+        processingBatch(tx, id)
+      ) {
+        setRouterSwitch(tx, id, true);
+        personRetries(ctx, tx, { ...coordinator, routerSwitch: true }, 'replace');
+        return 'now';
+      }
+      if (!lastRouterSession(tx, id)) return 'none';
+      if (!coordinator.routerSwitch) {
+        setRouterSwitch(tx, id, true);
+        lifecycleEntry(ctx, tx, id, { event: 'switch_requested', who: 'router' }, ctx.now());
+        ctx.changed(id);
+      }
+      return 'next';
+    })();
+    ctx.log.info('a new Router session asked for', { coordinatorId: id, by, switched });
+    return { switched };
+  });
+}
+
+/**
+ * The user asks for a new session of a Worker with full context (kb/plans/coordinator/clocks-and-recovery.md「换 session」):
+ * only noted; it happens at its next input while it is free (workers/sessions.ts sendToWorker). Asked
+ * already: nothing changes. by: who asked, for the log.
+ */
+export function switchWorkerSession(ctx: Ctx, id: string, name: string, by: string): void {
+  ctx.db.transaction((tx) => {
+    requireState(tx, id, 'open');
+    const worker = workerRow(tx, id, name);
+    if (!worker) throw new CoordinatorsError('not_found', `no Worker ${name} in coordinator ${id}`, 'worker_not_found');
+    if (worker.status !== 'active')
+      throw new CoordinatorsError('not_allowed', `Worker ${name} is archived`, 'switch_refused');
+    if (!worker.fullContext)
+      throw new CoordinatorsError(
+        'not_allowed',
+        `Worker ${name} is not an advisor: only an advisor's session is switched on request`,
+        'switch_refused',
+      );
+    if (worker.switchRequested) return;
+    setWorkerSwitch(tx, id, name, true);
+    ctx.log.info('a new Worker session asked for', { coordinatorId: id, worker: name, by });
+    ctx.changed(id);
+  });
+}

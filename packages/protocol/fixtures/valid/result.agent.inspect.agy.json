@@ -1,0 +1,44 @@
+{
+  "kind": "result",
+  "id": "cmd_inspect",
+  "name": "agent.inspect",
+  "ok": true,
+  "payload": {
+    "account": null,
+    "agent": "agy",
+    "installed": true,
+    "version": "1.5.32",
+    "authenticated": true,
+    "models": [
+      {
+        "id": "gemini-4-neon",
+        "displayName": "Gemini 4 Neon",
+        "isDefault": true,
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "defaultEffort": "high"
+      },
+      {
+        "id": "gemini-4-carbon",
+        "displayName": "Gemini 4 Carbon",
+        "isDefault": false,
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "defaultEffort": "medium"
+      },
+      {
+        "id": "gemini-pro-orchestrator",
+        "displayName": "Orchestrator (Carbon)",
+        "isDefault": false,
+        "efforts": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>导航总览</title>
+<link rel="stylesheet" href="vibench.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&amp;family=Overpass+Mono:wght@400;700&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="vb spec" data-theme="dark" style="width:1440px;height:800px;padding:48px;display:flex;gap:48px">
+
+  <!-- left: the header of every page but the Workbench -->
+  <div style="width:880px;display:flex;flex-direction:column;gap:12px">
+    <div class="spec-cap">其他页面的 Header · 桌面 ≥1024px（/projects 为例，下拉已展开）</div>
+    <div class="frame" style="position:relative;height:540px">
+      <header class="topbar">
+        <div class="column row g6">
+          <a class="btn ghost icon" href="home.html" aria-label="回到首页"><span class="i i-home s18"></span></a>
+          <div class="vsep"></div>
+          <nav class="crumbs" aria-label="位置"><span class="here">项目</span></nav>
+          <div class="grow"></div>
+          <a class="btn ghost sm" href="nav-header-menu.html"><span class="i i-workbench"></span>Workbench</a>
+          <a class="btn ghost sm" href="prompts.html"><span class="i i-prompts"></span>提示词</a>
+          <button class="btn ghost sm on" aria-label="更多" style="padding:0 6px;gap:4px"><span class="usq">R</span><span class="i i-down s14"></span></button>
+        </div>
+      </header>
+      <div class="column" style="padding-top:20px;opacity:.55">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px"><span class="sec-h">4 个项目</span><span class="btn sm"><span class="i i-plus"></span>添加项目</span></div>
+        <div class="card list">
+          <div class="lrow"><div class="grow"><div class="b">vibench</div><div class="t12 faded"><span class="mono">master</span> · Atlas</div></div></div>
+          <div class="lrow"><div class="grow"><div class="b">agent-session-manager</div><div class="t12 faded"><span class="mono">master</span> · Atlas</div></div></div>
+          <div class="lrow"><div class="grow"><div class="b">vibench-mdev-sandbox</div><div class="t12 faded"><span class="mono">main</span> · Atlas</div></div></div>
+        </div>
+      </div>
+      <div class="menu" style="position:absolute;top:56px;right:120px">
+        <a class="mi hi" href="#"><span class="i i-server"></span><span>设备</span><span class="meta">2 台 · 1 台在线</span></a>
+        <div class="msep"></div>
+        <div class="mlabel">外观</div>
+        <div style="padding:2px 6px 6px">
+          <div class="seg sm"><button class="on"><span class="i i-monitor s14"></span>自动</button><button><span class="i i-sun s14"></span>浅色</button><button><span class="i i-moon s14"></span>深色</button></div>
+        </div>
+        <div class="msep"></div>
+        <div class="mi" style="align-items:center"><span class="usq">R</span><span>alice<small>已登录</small></span></div>
+        <a class="mi" href="#"><span class="i i-logout"></span><span>退出登录</span></a>
+      </div>
+    </div>
+
+    <div class="spec-cap" style="margin-top:20px">640–1023px：没有 Workbench（Workbench 从 1024px 起才在 Header 出现）</div>
+    <div class="frame" style="width:640px">
+      <header class="topbar" style="padding:0 16px">
+        <a class="btn ghost icon" href="home.html" aria-label="回到首页"><span class="i i-home s18"></span></a>
+        <div class="vsep"></div>
+        <nav class="crumbs" aria-label="位置"><span class="here">设备</span></nav>
+        <div class="grow"></div>
+        <a class="btn ghost sm" href="prompts.html"><span class="i i-prompts"></span>提示词</a>
+        <button class="btn ghost sm" aria-label="更多" style="padding:0 6px;gap:4px"><span class="usq">R</span><span class="i i-down s14"></span></button>
+      </header>
+    </div>
+  </div>
+
+  <!-- right: the Workbench sidebar's header -->
+  <div style="width:416px;display:flex;flex-direction:column;gap:12px">
+    <div class="spec-cap">Workbench 侧栏 · 标题不动，菜单按钮在右（下拉已展开）</div>
+    <div class="frame" style="position:relative;height:540px;display:flex">
+      <aside style="width:340px;border-right:1px solid var(--seam);display:flex;flex-direction:column">
+        <div class="topbar" style="padding:0 8px;gap:2px">
+          <a class="btn ghost icon" href="home.html" aria-label="回到首页"><span class="i i-home s18"></span></a>
+          <div class="vsep"></div>
+          <nav class="crumbs" aria-label="位置"><span class="here">Workbench</span></nav>
+          <div class="grow"></div>
+          <button class="btn ghost sm on" aria-label="导航与账号" style="padding:0 6px;gap:4px"><span class="usq">R</span><span class="i i-down s14"></span></button>
+          <button class="btn ghost icon" aria-label="收起侧栏"><span class="i i-fold s18"></span></button>
+        </div>
+        <div style="padding:12px;display:flex;flex-direction:column;gap:12px;opacity:.55">
+          <div class="seg"><button class="on"><span class="lamp xs white"></span>待关注<span class="cnt">2</span></button><button>进行中<span class="cnt">1</span></button><button>未开始<span class="cnt">17</span></button><button>已结束<span class="cnt">9</span></button></div>
+          <div class="row g8"><span class="t14 b">vibench</span><span class="t13 faded">2</span></div>
+          <div class="card list">
+            <div class="lrow top"><span class="lamp white" style="margin-top:4px"></span><div class="grow"><div class="b">重构「阶段」，进一步解耦 session 侧栏</div><div class="t13 faded">plan 等你审阅 · 等了 <span class="mono">12 分钟</span></div></div></div>
+            <div class="lrow top"><span class="lamp white" style="margin-top:4px"></span><div class="grow"><div class="b">pin issue 并能快速切换</div><div class="t13 faded">验收通过了，等你确认</div></div></div>
+          </div>
+        </div>
+      </aside>
+      <div class="grow"></div>
+      <div class="menu" style="position:absolute;top:56px;left:32px">
+        <a class="mi hi" href="projects.html"><span class="i i-folder"></span><span>项目</span><span class="meta">4 个</span></a>
+        <a class="mi" href="prompts.html"><span class="i i-prompts"></span><span>提示词</span></a>
+        <a class="mi" href="#"><span class="i i-server"></span><span>设备</span><span class="meta">2 台 · 1 台在线</span></a>
+        <div class="msep"></div>
+        <div class="mlabel">外观</div>
+        <div style="padding:2px 6px 6px">
+          <div class="seg sm"><button class="on"><span class="i i-monitor s14"></span>自动</button><button><span class="i i-sun s14"></span>浅色</button><button><span class="i i-moon s14"></span>深色</button></div>
+        </div>
+        <div class="msep"></div>
+        <div class="mi" style="align-items:center"><span class="usq">R</span><span>alice<small>已登录</small></span></div>
+        <a class="mi" href="#"><span class="i i-logout"></span><span>退出登录</span></a>
+      </div>
+    </div>
+
+    <div class="spec-cap" style="margin-top:20px">侧栏收起成 56px 窄条时</div>
+    <div class="frame" style="width:56px;height:150px">
+      <div class="col-flex" style="align-items:center;gap:4px;padding:6px 0">
+        <a class="btn ghost icon" href="home.html" aria-label="回到首页"><span class="i i-home s18"></span></a>
+        <button class="btn ghost icon" aria-label="导航与账号"><span class="usq">R</span></button>
+        <button class="btn ghost icon" aria-label="展开侧栏"><span class="i i-panel-r s18"></span></button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+// ?theme=light|dark overrides; otherwise follow the system.
+(function () {
+  var q = new URLSearchParams(location.search).get('theme');
+  var t = q || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  document.querySelectorAll('.vb').forEach(function (e) { e.setAttribute('data-theme', t); });
+})();
+</script>
+</body>
+</html>

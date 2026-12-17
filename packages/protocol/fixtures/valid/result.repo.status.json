@@ -1,0 +1,15 @@
+{
+  "kind": "result",
+  "id": "cmd_sub",
+  "name": "repo.status",
+  "payload": {
+    "currentBranch": "main",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "dirty": 0,
+    "branchHead": {
+      "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "committedAt": "2026-10-21T00:00:00.000Z"
+    }
+  },
+  "ok": true
+}

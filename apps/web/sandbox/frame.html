@@ -1,0 +1,28 @@
+<!doctype html>
+<!--
+  The sandbox site's only page (frame.ts): served with the build's sandboxCsp, framed by the hosted
+  page only. It renders one HTML artifact in a sandboxed srcdoc frame that fills it.
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Vibench 页面沙箱</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+      }
+      iframe {
+        border: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+    </style>
+    <script src="frame.js" defer></script>
+  </head>
+  <body></body>
+</html>

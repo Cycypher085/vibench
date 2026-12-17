@@ -1,0 +1,231 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-10T08:44:35Z"
+  },
+  "title": "Deck 画布",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "DeckA.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Deck A · 工作页的同胞 · 全部",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckANum.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "A · 全部 · 左栏 Issue 带编号（对照）",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckAProject.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "A · 选了 vibench，输入框带两个 Issue、「选项」展开",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckAIssue.dc.html": {
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "A · 选了 vibench，打开 #236",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckAMenu.dc.html": {
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "A · 点开右上角的菜单",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckAEmpty.dc.html": {
+      "x": 7600,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "A · 空的 Project（recipe-box）",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckANone.dc.html": {
+      "x": 9120,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "A · 一个 Project 都没有",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckB.dc.html": {
+      "x": 0,
+      "y": 1320,
+      "w": 1440,
+      "h": 900,
+      "title": "Deck B · Project 一条窄条 · 全部",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckBProject.dc.html": {
+      "x": 1520,
+      "y": 1320,
+      "w": 1440,
+      "h": 900,
+      "title": "B · 选了 vibench，输入框带两个 Issue、「选项」展开",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckBIssue.dc.html": {
+      "x": 3040,
+      "y": 1320,
+      "w": 1440,
+      "h": 900,
+      "title": "B · 选了 vibench，打开 #236",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckBEmpty.dc.html": {
+      "x": 4560,
+      "y": 1320,
+      "w": 1440,
+      "h": 900,
+      "title": "B · 空的 Project（recipe-box）",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckBNone.dc.html": {
+      "x": 6080,
+      "y": 1320,
+      "w": 1440,
+      "h": 900,
+      "title": "B · 一个 Project 都没有",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckC.dc.html": {
+      "x": 0,
+      "y": 2640,
+      "w": 1440,
+      "h": 900,
+      "title": "Deck C · 输入框在中间 · 全部",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckCProject.dc.html": {
+      "x": 1520,
+      "y": 2640,
+      "w": 1440,
+      "h": 900,
+      "title": "C · 选了 vibench，输入框带两个 Issue、「选项」展开",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckCIssue.dc.html": {
+      "x": 3040,
+      "y": 2640,
+      "w": 1440,
+      "h": 900,
+      "title": "C · 选了 vibench，打开 #236",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckCEmpty.dc.html": {
+      "x": 4560,
+      "y": 2640,
+      "w": 1440,
+      "h": 900,
+      "title": "C · 空的 Project（recipe-box）",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeckCNone.dc.html": {
+      "x": 6080,
+      "y": 2640,
+      "w": 1440,
+      "h": 900,
+      "title": "C · 一个 Project 都没有",
+      "expand": "fill",
+      "is_interactive": true
+    }
+  },
+  "order": [
+    "DeckA.dc.html",
+    "DeckANum.dc.html",
+    "DeckAProject.dc.html",
+    "DeckAIssue.dc.html",
+    "DeckAMenu.dc.html",
+    "DeckAEmpty.dc.html",
+    "DeckANone.dc.html",
+    "DeckB.dc.html",
+    "DeckBProject.dc.html",
+    "DeckBIssue.dc.html",
+    "DeckBEmpty.dc.html",
+    "DeckBNone.dc.html",
+    "DeckC.dc.html",
+    "DeckCProject.dc.html",
+    "DeckCIssue.dc.html",
+    "DeckCEmpty.dc.html",
+    "DeckCNone.dc.html"
+  ],
+  "notes": {
+    "titleA": {
+      "x": 0,
+      "y": -300,
+      "text": "Deck A · 工作页的同胞",
+      "kind": "title1",
+      "maxW": 10560
+    },
+    "whyA": {
+      "x": -560,
+      "y": 0,
+      "w": 480,
+      "text": "用户选了这一版（2026-12-10），保留 Issue 点开后从左栏边上出来、盖在中间栏上的抽屉。第二轮改了三处：中间栏的输入框和下面的列表同宽，框的边对齐、框里的字和按钮都缩进 12；Project 的格子第二行只有图标加数字（等你、进行中的 Coordinator、open 的 Issue），悬停看是什么，设置和添加只留图标；Issue 分「正在进行」「准备做」「其余」三类，不显示编号、Coordinator 和状态；一行（用户定的）：标题在左，右边在「全部」时是 Project，选了 Project 时是时间。第三、四轮：栏标题大字、浅一点，分组标题墨色加粗，前面一个小箭头、点了折叠；条目深灰，元信息中灰，最浅的也过 4.5:1。「等你处理」和「进行中的 Coordinator」第二行只写是哪个 Coordinator（Issue 事件写种类），Project 挪到右边时间下面；不写排序说明。输入框的「选项」展开成下面一块白的托盘，字小一号。第五轮：中间栏顶部不放额度（额度看设备）；右上角是总菜单（菜单图标加向下的箭头，以后在它左边加快捷入口，当作 menu bar），内容沿用现在的头像菜单，去掉 Deck 取代了的「项目」，加 Workbench，账号在菜单最上面。分组的箭头在组名右边（和「最近关掉的」一样），组名和栏标题后面都不写数；组名和栏标题、条目的左边缘对齐。另画一框左栏带 Issue 编号作对照。",
+      "fill": "gray"
+    },
+    "titleB": {
+      "x": 0,
+      "y": 1020,
+      "text": "Deck B · Project 一条窄条",
+      "kind": "title1",
+      "maxW": 7520
+    },
+    "whyB": {
+      "x": -560,
+      "y": 1320,
+      "w": 480,
+      "text": "没选（2026-12-10），留作对照，不再改。Project 放到最左边一条 76 宽的窄条，左栏整栏都给 Issue；Issue 点开后占掉中间栏；在做的 Issue 只在行尾画几个 state 图标；「等你处理」最新的在上。",
+      "fill": "gray"
+    },
+    "titleC": {
+      "x": 0,
+      "y": 2340,
+      "text": "Deck C · 输入框在中间",
+      "kind": "title1",
+      "maxW": 7520
+    },
+    "whyC": {
+      "x": -560,
+      "y": 2640,
+      "w": 480,
+      "text": "没选（2026-12-10），留作对照，不再改。中间栏像一个启动器，大的输入框在上面；Project 一行一个；Issue 点开后在左栏右边多出一栏，把中间栏推窄；「等你处理」放在一块底色里；额度在输入框下面。",
+      "fill": "gray"
+    }
+  },
+  "designSystems": []
+}

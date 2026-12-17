@@ -1,0 +1,354 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-11-27T01:56:24Z"
+  },
+  "title": "Coordinator 界面画布",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "① 首页",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Work.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "② 工作页",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "WorkerOpen.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "②b 工作页 · 进到一个 Worker",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Max.dc.html": {
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "③ Workers 放大",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Rails.dc.html": {
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "④ 左栏和 Workers 栏收起",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Heads.dc.html": {
+      "x": 0,
+      "y": 2000,
+      "w": 1440,
+      "h": 860,
+      "title": "栏头部的几种样子"
+    },
+    "Popovers.dc.html": {
+      "x": 1520,
+      "y": 2000,
+      "w": 1440,
+      "h": 1160,
+      "title": "点开的菜单和卡片"
+    },
+    "Hover.dc.html": {
+      "x": 3040,
+      "y": 2000,
+      "w": 1440,
+      "h": 900,
+      "title": "收起时 hover 的浮窗",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "New.dc.html": {
+      "x": 4560,
+      "y": 2000,
+      "w": 1440,
+      "h": 900,
+      "title": "新建：选项目和「高级」",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "ThreadFolded.dc.html": {
+      "x": 0,
+      "y": 4000,
+      "w": 1440,
+      "h": 900,
+      "title": "②c 工作页 · Thread 折叠",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "ThreadFollow.dc.html": {
+      "x": 1520,
+      "y": 4000,
+      "w": 1440,
+      "h": 900,
+      "title": "②d 工作页 · 往上翻了，有新内容",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Icons.dc.html": {
+      "x": 0,
+      "y": 8300,
+      "w": 880,
+      "h": 1700,
+      "title": "idle 和 archived 的图标"
+    },
+    "Shapes.dc.html": {
+      "x": 960,
+      "y": 8300,
+      "w": 880,
+      "h": 2500,
+      "title": "Worker 和 Task 的图标"
+    },
+    "TaskAlt.dc.html": {
+      "x": 1920,
+      "y": 8300,
+      "w": 880,
+      "h": 1900,
+      "title": "Task 的两套画法"
+    },
+    "Lifeline.dc.html": {
+      "x": 2880,
+      "y": 8300,
+      "w": 880,
+      "h": 2600,
+      "title": "C · Router 的生命线（没选，留作对照）"
+    },
+    "Empty.dc.html": {
+      "x": 0,
+      "y": 6100,
+      "w": 1440,
+      "h": 900,
+      "title": "⑤ 新建后空的 Coordinator",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Halted.dc.html": {
+      "x": 1520,
+      "y": 6100,
+      "w": 1440,
+      "h": 900,
+      "title": "⑥ 工作页 · Router 停下了",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "EndConfirm.dc.html": {
+      "x": 3040,
+      "y": 6100,
+      "w": 1440,
+      "h": 900,
+      "title": "⑦ 工作页 · End 的确认",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Ended.dc.html": {
+      "x": 4560,
+      "y": 6100,
+      "w": 1440,
+      "h": 900,
+      "title": "⑧ 工作页 · end 之后只读",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Stalled.dc.html": {
+      "x": 6080,
+      "y": 6100,
+      "w": 1440,
+      "h": 900,
+      "title": "⑨ 工作页 · 停滞的 Worker",
+      "expand": "fill",
+      "is_interactive": true
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Work.dc.html",
+    "WorkerOpen.dc.html",
+    "Max.dc.html",
+    "Rails.dc.html",
+    "Hover.dc.html",
+    "New.dc.html",
+    "Heads.dc.html",
+    "Popovers.dc.html",
+    "ThreadFolded.dc.html",
+    "ThreadFollow.dc.html",
+    "Empty.dc.html",
+    "Halted.dc.html",
+    "EndConfirm.dc.html",
+    "Ended.dc.html",
+    "Stalled.dc.html",
+    "Icons.dc.html",
+    "Shapes.dc.html",
+    "TaskAlt.dc.html",
+    "Lifeline.dc.html"
+  ],
+  "notes": {
+    "row1": {
+      "x": 0,
+      "y": -300,
+      "text": "页面：每个画框都能点，从不同的状态开始",
+      "kind": "title1",
+      "maxW": 7520
+    },
+    "n1": {
+      "x": 0,
+      "y": 980,
+      "w": 440,
+      "fill": "gray",
+      "text": "① 首页\n\n左栏头部只有一个 Home 图标，下面是所有 Coordinator 的列表，ended 的折起来。没有选中的 Coordinator，所以也没有 component 可看。\n\n中间是「等你处理」：所有 Coordinator 里等你的 Question、blocking 的 Flag、停下的 Router，按 Coordinator 分组。首页没有 Workers 栏。\n\n点「Issue 全文搜索」或它下面的事进到 ②；其余几个只有列表数据，点了出一条提示。"
+    },
+    "n2": {
+      "x": 1520,
+      "y": 980,
+      "w": 440,
+      "fill": "gray",
+      "text": "② 工作页\n\n左栏头部是只有图标的面包屑：Home › Coordinator。点 Home 回首页；Home 上的点表示别的 Coordinator 有事等你，红色是有 Router 停下了。下面是这个 Coordinator 的 Status、Flags、Tasks、Decisions。\n\ntitle ⌄ 在中间栏头部的最左边。\n\nWorkers 栏展开时一直是 440 宽：列表、进到一个 Worker、放大都一样，不跟着内容变。"
+    },
+    "n3": {
+      "x": 3040,
+      "y": 980,
+      "w": 440,
+      "fill": "gray",
+      "text": "②b 进到一个 Worker\n\n右栏进到 search-api 的 session，宽度不变。右边属性里的 tweak「paper」开着时，在看 Worker 的 session 的那一栏是灰的纸（D264，默认关，D265）。\n\n这时点放大：右栏回到列表，search-api 的 session 移到中间，就是 ③。"
+    },
+    "n4": {
+      "x": 4560,
+      "y": 980,
+      "w": 440,
+      "fill": "gray",
+      "text": "③ Workers 放大\n\nWorkers 栏不变，还是列表，search-api 选中。放大按钮只换图标，再点一次就收回；收回后右栏停在中间最后看的那个 Worker。\n\n中间栏头部是面包屑：Issue 全文搜索 › search-api（状态、role、多久），右边是 ⋯。点 Coordinator 那一段就是收回放大，回到 Thread；它后面的点表示 Thread 那边有等你回答的，Router 停下了是红点。中间栏和 Workers 栏外面一圈琥珀色的边框，表示这是临时的状态，收回就没了（D265）。右边属性里的 tweak「paper」开着时，中间栏还会换成灰的纸（D264，默认关）。底部是对它说话的输入框。\n\n点列表里别的行，中间换成它的 session。点 T3、F2 只在左栏定位，不退出放大；点 Q2、「在 Thread 里看」才回到 Thread。"
+    },
+    "n5": {
+      "x": 6080,
+      "y": 980,
+      "w": 440,
+      "fill": "gray",
+      "text": "④ 收起\n\n左栏收起成 48 宽的窄条：头部只有一个按钮，再点就展开。下面只有当前位置的一个图标（这里是 Coordinator，首页是 Home），要回首页先展开。再下面是四节的图标和个数，有 blocking 的 Flag 时旗子是琥珀色。\n\nWorkers 栏照同样的做法收起：每个 Worker 一个状态图标，等你的、出错的在前。\n\n两边的图标 hover 都会浮出内容，见下面一排的「收起时 hover 的浮窗」。点图标是展开那一栏。"
+    },
+    "row2": {
+      "x": 0,
+      "y": 1700,
+      "text": "栏头部、点开和浮出的东西",
+      "kind": "title1",
+      "maxW": 6000
+    },
+    "n6": {
+      "x": 3040,
+      "y": 2980,
+      "w": 440,
+      "fill": "gray",
+      "text": "收起时 hover 的浮窗\n\n两栏都收起。这一框把两个浮窗都固定开着，右边的属性里能换成别的 component、别的 Worker；鼠标移开会关掉，再移上图标会重新浮出。\n\n左栏：浮窗在图标右边，内容就是展开时那一节，能点里面的 T3、F2。\n\nWorkers 栏：浮窗在图标左边，是这个 Worker 的大致情况：名字、role、状态和多久、charter、它的 Task、在等你的 Question 或现在在做的。点「打开 session」展开进到它。"
+    },
+    "n7": {
+      "x": 4560,
+      "y": 2980,
+      "w": 440,
+      "fill": "gray",
+      "text": "新建：选项目和「高级」（brainstorm-9）\n\n首页点「新建 Coordinator」，在它下面浮出选项目的菜单：项目和它的设备、目录。点一个项目就进到一个空的 Coordinator（⑤）。\n\n下面是「高级」，不展开就用默认。这一框把它展开着：Router 的模式（isolated 默认、in-project），选哪个下面一行说明它是什么；实验功能现在只有 notify_router，默认开。实验功能创建后不能改，Router 的模式之后在 title ⌄ 的菜单里还能换。"
+    },
+    "nb9": {
+      "x": 6080,
+      "y": 2000,
+      "w": 440,
+      "fill": "gray",
+      "text": "brainstorm-9 之后改了什么（2026-11-30）\n\n· 名字：Worker 的名字说它管哪一块（search-api、fts5-check）；只读的判断者是 advisor role，职责写在 charter 里。\n· 15:02 起：search-index 空闲 10 分钟，Router 被提醒一次，看过它的提交后归档。Q2 等了很久只是再通知你一次，不叫醒 Router、不开 Flag，search-api 不标停滞。\n· Workers 列表：工作中的第二行是正在做的那一步和多久；和默认不同的 Agent 或 Model 跟在 role 后面（execute · Codex）。\n· session 顶部：charter 只显示第一行，有更多时点了展开。回复下面是 git 的事实。\n· 左栏 done 的 T1 写着「你认可的」，点了到 Thread 里你对 Q1 的回答。\n· title ⌄ 的菜单里多了 Router 的模式。\n\n工作页的 Thread 在 brainstorm-10 换成了新画法，见下面「Thread」那一排的便签。"
+    },
+    "row3": {
+      "x": 0,
+      "y": 3700,
+      "text": "Thread：折叠、有新内容（brainstorm-10 从 Thread 画布搬来）",
+      "kind": "title1",
+      "maxW": 2960
+    },
+    "n8": {
+      "x": 0,
+      "y": 4980,
+      "w": 440,
+      "fill": "gray",
+      "text": "②c Thread 折叠\n\n② 工作页点中间栏头部右边第二个开关就是这样。每一块只留 Router 的回复：送进去的一批折成「收到 1 条 Worker 消息，1 条用户消息 ›」，Router 做的事折成「进行了 N 次工具调用 ›」，点了就地展开。\n\n不折的：还没回答的答题卡（Q2）、处理中、块和块之间的记录（换 session、search-split 建了 T14、T15）。排着的也折。\n\n这一框还把头部第一个开关关了：文字里 Worker 的名字前不带 state 图标。"
+    },
+    "n9": {
+      "x": 1520,
+      "y": 4980,
+      "w": 440,
+      "fill": "gray",
+      "text": "②d 往上翻了，有新内容\n\nThread 停在「上次看到这里」，下面又来了新内容：可见区域底边往上 24、居中一个小胶囊「有新内容」，点了滚到底，胶囊消失。\n\n它贴着 Thread 的底边，所以在「等你回答」条的上面，不盖住它（D253）。"
+    },
+    "nb10": {
+      "x": 3040,
+      "y": 4000,
+      "w": 440,
+      "fill": "gray",
+      "text": "brainstorm-10 改了什么（2026-12-01）\n\n· 工作页的 Thread 换成 brainstorm-8 的画法：一块是 Router 的一个 turn，送进去的一批 → 它按先后做的事（缩进、左边一条竖线）→ 它的回复。头部是两个开关：名字前的 state 图标、折叠。\n· git 的事实只在有变化时出现：这一回合提交了写 commit，有没提交的改动写一句（D250）。\n· Worker 对 Task 的操作是块和块之间的一行（D251）。\n· 在答题卡上回答，下一批里是你的气泡，下面「回答 Q1」点了回到提问那里收起的一行（D254）。\n· 结尾跟上了 Thread 画布：Router 在处理 15:36 那一批，下面排着 3 条；search-cli 交了 T8，search-split 建了 T14、T15。\n· 回答 Q2：回答排进「排着」，search-api 变成空闲，等 Router 转给它。\n· 各 role 默认的 Model 照 foundation：Worker 都是 Opus，Router 是 Sonnet。Workers 列表上标出来的只剩两个 Codex 和用 Sonnet 的 fts5-check（D257）。\n· session 里回复下面的 git 事实也只在有变化时出现（D258）。\n· 「点开的菜单和卡片」：Thread 一行换成新画法；画了工具调用那一行的卡片，每个调用带返回的大概（D259）。\n· 放大时中间栏头部是面包屑 Coordinator › Worker，点 Coordinator 收回；中间栏和 Workers 栏外面一圈琥珀色的边框（D265）；灰的纸改成 tweak「paper」，默认关（D264、D265，你在 ③ 上的留言）。\n· 补了原来没画的五框：新建后空的、Router 停下了、End 的确认、end 之后只读、停滞的 Worker（D260 到 D262），在下面一排。\n\nThread 画布（design/thread）从此不再改；它的几框都搬到了这张画布上。"
+    },
+    "row4": {
+      "x": 0,
+      "y": 8000,
+      "text": "记录：Thread 画布上的几框（brainstorm-8，静态，不再改）",
+      "kind": "title1",
+      "maxW": 3760
+    },
+    "row5": {
+      "x": 0,
+      "y": 5800,
+      "text": "原来没画的几页：新建后空的、Router 停下了、end、停滞（brainstorm-10）",
+      "kind": "title1",
+      "maxW": 7520
+    },
+    "n10": {
+      "x": 0,
+      "y": 7080,
+      "w": 440,
+      "fill": "gray",
+      "text": "⑤ 新建后空的 Coordinator\n\n首页点「新建 Coordinator」、选一个项目就到这里（D260）。还没有 title，写「新的 Coordinator」，灰的；Router 第一次写 Status 时起名。\n\n中间说现在能做什么：对 Router 说要做的事；下面两行灰字是项目和 Router 的模式。输入框的占位文字带一个例子。\n\n左栏四节各一行灰字，说以后这里会出现什么；Workers 栏一行「还没有 Worker」。有了内容就换成内容。\n\n回首页，它排在列表最前，写「还没开始」。"
+    },
+    "n11": {
+      "x": 1520,
+      "y": 7080,
+      "w": 440,
+      "fill": "gray",
+      "text": "⑥ Router 停下了\n\n假如 15:38 送进去的那一批（原来排着的三条）一直没有回复：系统原样重送一次，再换一条 session（第 3 条）带着简报重来，还不行就停下（foundation/12）。这三步记在那一块里，最后一行是红的，带最后一次的错误（D261）。\n\n输入框上面一条「Router 停下了」，右边是唯一的动作「换一条 session 再试」；title ⌄ 里的「换 Router 的 session」也一样。点了这一块接着处理。头部写「停下了」，红的。\n\nWorker 照常在做，你说的话、回答都排着，等它恢复后一起送进去。首页上它列在「等你处理」里；通知画不了。"
+    },
+    "n12": {
+      "x": 3040,
+      "y": 7080,
+      "w": 440,
+      "fill": "gray",
+      "text": "⑦ End 的确认\n\ntitle ⌄ 里点 End，菜单换成这一张（D262）：还有几个 Worker 在工作、是谁，会被停下；Router 这一轮和排着的话也停在这里。end 之后只能看，Reopen 能接着做。\n\n点 End 就是 ⑧。"
+    },
+    "n13": {
+      "x": 4560,
+      "y": 7080,
+      "w": 440,
+      "fill": "gray",
+      "text": "⑧ end 之后只读\n\n15:40 在处理中的时候 end 了（D262）。数据都不改：那一轮没有回复，写一行「end 时停下了」；排着的三条留着，写明 Reopen 之后接着送；最后一行是 end 本身。\n\n输入框换成一行「已经 end，只能看」和 Reopen。答题卡收成一行「end 时还没回答」，不能答。Worker 的 session 能看，不能说话。\n\n没有进程在跑：工作中、等系统的都算空闲；search-api 还在等你回答，search-perf 还是出错（state 照 foundation/07 现算）。title ⌄ 里只有改名和 Reopen。首页上它挪进「已 end」。"
+    },
+    "n14": {
+      "x": 6080,
+      "y": 7080,
+      "w": 440,
+      "fill": "gray",
+      "text": "⑨ 停滞的 Worker\n\n假如 fts5-check 15:24 知会了一声之后，ssh node.ts 一直没有输出（node 连不上）。过了 15 分钟，程序把它标成停滞，给 Router 一条提醒（foundation/12「停滞」）。\n\nWorkers 列表：它还在「工作中」，第二行开头琥珀色的「停滞」，后面是卡住的那一步和多久，右边的时间也是琥珀色。session 顶部同样写「停滞」。\n\nThread：提醒是一条系统消息，写停了多久、在做哪一步、context、手上的 Task。Router 正在处理，所以它排在「排着」里，这一轮做完一起送进去，怎么办由 Router 定。\n\n知会跟着 15:33 那一批送进去了，所以这一框里 15:36 那一批只有 search-web。"
+    }
+  },
+  "designSystems": []
+}

@@ -1,0 +1,7 @@
+{
+  "kind": "result",
+  "id": "cmd_process_end",
+  "name": "process.end",
+  "ok": true,
+  "payload": {}
+}

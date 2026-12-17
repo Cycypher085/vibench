@@ -1,0 +1,138 @@
+[
+  {
+    "seq": 1,
+    "kind": "session_started",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_started",
+      "resumed": false,
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions"
+    },
+    "detail": null
+  },
+  {
+    "seq": 17,
+    "kind": "tool_call",
+    "toolUseId": "toolu_01PuR6P8ZUTTR4pqtkDgXbGJ",
+    "requestId": null,
+    "data": {
+      "kind": "tool_call",
+      "toolUseId": "toolu_01PuR6P8ZUTTR4pqtkDgXbGJ",
+      "name": "AskUserQuestion",
+      "summary": "",
+      "state": "done"
+    },
+    "detail": {
+      "input": {
+        "questions": [
+          {
+            "question": "你更喜欢哪个颜色？",
+            "header": "颜色偏好",
+            "multiSelect": false,
+            "options": [
+              {
+                "label": "Red",
+                "description": "红色"
+              },
+              {
+                "label": "Blue",
+                "description": "蓝色"
+              }
+            ]
+          }
+        ]
+      },
+      "result": {
+        "text": "Your questions have been answered: \"你更喜欢哪个颜色？\"=\"Red\". You can now continue with these answers in mind.",
+        "truncated": false
+      }
+    }
+  },
+  {
+    "seq": 18,
+    "kind": "request",
+    "toolUseId": "toolu_01PuR6P8ZUTTR4pqtkDgXbGJ",
+    "requestId": "req_f20c2f7d-2557-4d8a-b3b3-f9e95c39e26d",
+    "data": {
+      "kind": "request",
+      "requestId": "req_f20c2f7d-2557-4d8a-b3b3-f9e95c39e26d",
+      "toolName": "AskUserQuestion",
+      "state": "answered",
+      "input": {
+        "questions": [
+          {
+            "question": "你更喜欢哪个颜色？",
+            "header": "颜色偏好",
+            "options": [
+              {
+                "label": "Red",
+                "description": "红色"
+              },
+              {
+                "label": "Blue",
+                "description": "蓝色"
+              }
+            ],
+            "multiSelect": false
+          }
+        ]
+      },
+      "request": {
+        "kind": "question",
+        "native": true,
+        "questions": [
+          {
+            "id": "0",
+            "question": "你更喜欢哪个颜色？",
+            "header": "颜色偏好",
+            "multiSelect": false,
+            "labels": [
+              "Red",
+              "Blue"
+            ],
+            "options": [
+              {
+                "label": "Red",
+                "description": "红色"
+              },
+              {
+                "label": "Blue",
+                "description": "蓝色"
+              }
+            ],
+            "allowCustom": true,
+            "isBlocking": true
+          }
+        ]
+      }
+    },
+    "detail": null
+  },
+  {
+    "seq": 21,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "Red-OK"
+    },
+    "detail": null
+  },
+  {
+    "seq": 23,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "outcome": "completed",
+      "subtype": "success",
+      "durationMs": 10363,
+      "numTurns": 2
+    },
+    "detail": null
+  }
+]

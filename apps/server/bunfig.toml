@@ -1,0 +1,9 @@
+# Bun in this directory: the scripts in package.json, and `bun test`.
+# No .env loaded unless a script names it (--env-file): Bun would load .env, .env.local and the like on its own, the
+# tests too; under Node nothing was loaded by itself.
+env = false
+
+# The flags that have no key here (--parallel, --timeout) are in package.json.
+[test]
+root = "test"
+preload = ["../../scripts/test-guard.ts", "@vibench/test-kit/preload"]

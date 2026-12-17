@@ -1,0 +1,30 @@
+{
+  "kind": "command",
+  "id": "cmd_32",
+  "name": "session.start",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "agent": "claude",
+    "permissions": "full",
+    "cwd": "/Users/me/.vibench/coordinators/crd_01K9C0K8M9N0P1Q2R3S4T5V6W7/router",
+    "planMode": false,
+    "model": "claude-sonnet-5",
+    "env": {
+      "VIBENCH_MCP_TOKEN": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1.Lw2kE5r9TqZ1xVb7nM3cH8sJ0dF4gA6pY2uRtK9oW1i"
+    },
+    "mcpServers": [
+      {
+        "name": "coordinator",
+        "required": true,
+        "url": "http://127.0.0.1:4620/mcp/crd_01K9C0K8M9N0P1Q2R3S4T5V6W7/router",
+        "bearerTokenEnv": "VIBENCH_MCP_TOKEN"
+      }
+    ],
+    "mcpStrict": true,
+    "builtinTools": "none",
+    "loadSettings": false,
+    "interactive": false,
+    "systemPrompt": "You are the Router of a Coordinator. Use only the tools of the coordinator server.",
+    "ensureCwd": true
+  }
+}

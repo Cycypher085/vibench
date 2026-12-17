@@ -1,0 +1,854 @@
+# 落地页的全部文字。改这里，再运行 python3 landing-design/site/build.py，页面和 copy.md 会一起更新。
+#
+# text    页面上的文字
+# intent  这一段想传达什么，改字时守住它
+# keep    不能变的事实或写法（没有就不写）
+#
+# 标题里的 | 是允许换行的地方，不会显示出来。
+# {大括号} 里的词由页面按访客的选择填，要留着。
+# demo 开头的是产品演示里的对话和记录，要像 Agent 和人真的会说的话，长度尽量别变，太长会被截断。
+
+# 事实：版本、命令和链接。不润色，发布时改这里。
+[facts]
+version = "1.0.0"
+install = "curl -fsSL https://vibench.dev/install.sh | sh"
+upgrade = "vibench upgrade"
+url = "https://vibench.dev/"
+docs = "/docs"
+repo = "https://github.com/reorx/vibench"
+contact = "/survey"
+
+# ───── 网页标题和分享 ─────
+
+["meta.title"]
+text = "Vibench：交代一句话，几个 Agent 分头做完"
+intent = "浏览器标签和分享卡片的标题"
+
+["meta.description"]
+text = "在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。"
+intent = "搜索结果和分享卡片里的一句介绍"
+
+# ───── 顶栏 ─────
+
+["nav.docs"]
+text = "文档"
+intent = "去同站的文档（/docs）"
+
+["nav.github"]
+text = "GitHub"
+intent = "去源码"
+
+["nav.install"]
+text = "安装"
+intent = "跳到安装一段"
+
+# ───── 首屏 ─────
+
+["hero.title"]
+text = "交代一句话，|几个 Agent |分头做完"
+intent = "这是什么：你说一句，几个 Agent 一起干完"
+
+["hero.lead"]
+text = "Vibench 在你自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话：它负责拆任务、分派下去、盯住进度，需要你拿主意时才来找你。"
+intent = "怎么做到的：只和 Coordinator 说话；在自己的 Mac 上；要决定时才找你"
+keep = "第一次出现 Coordinator，读完要知道它是替你带 Agent 的那个"
+
+["hero.install"]
+text = "开始使用"
+intent = "主按钮，在按钮下面就地展开安装三步，不往下滚，免得跳过中间的内容"
+keep = "用户定的说法"
+
+["hero.docs"]
+text = "看文档"
+intent = "次按钮，去文档"
+
+["hero.day"]
+text = "周三"
+intent = "09:12 下面的小字，交代这是哪天"
+
+["hero.hint"]
+text = "这一页就是一件事从头到尾的过程。点「开工」，跟着它走一天。"
+intent = "邀请动手，并说明整页是按时间走的"
+keep = "「开工」是按钮上的字"
+
+# ───── 09:13 分工 ─────
+
+["split.title"]
+text = "先出方案，|再分给几个 Worker 同时做"
+intent = "核心机制：先想清楚，再分给几个 Worker 并行"
+
+["split.say"]
+text = "每个 Worker 都是独立的 Agent，只负责一块。规划、写代码、做设计、检查，可以各选各的模型，Claude Code、Codex、Antigravity 混着派。"
+intent = "Worker 是什么；不同的活可以用不同的模型"
+
+["split.spot"]
+text = "点开看它写的方案"
+intent = "09:13 那张图里，从 A1-1 拉出来的说明：Agent 交的文件能直接打开看"
+keep = "很短，手机宽度要和文件名排在一行"
+
+# ───── 11:38 拍板 ─────
+
+["ask.title"]
+text = "要你定的事，|攒成几道题一次问完"
+intent = "只在需要决定时打扰，并且一次问完"
+
+["ask.say"]
+text = "Agent 交的设计稿和方案就摆在题目旁边，边看边想，在一个地方完成思考和决定。"
+intent = "材料就在题旁边，看和定在一处"
+keep = "用户定的说法"
+
+["ask.again"]
+text = "重新选"
+intent = "提交以后想换个答案"
+
+# ───── 14:20 插手 ─────
+
+["talk.title"]
+text = "想插手，|直接跟那个 Worker 说"
+intent = "控制权在你：随时可以绕过 Coordinator 直接介入"
+
+["talk.say"]
+text = "平时不用管。想看进展或调整方向，点开任意 Worker 就能看到它在做什么：补一句、打断它，或者直接接管自己聊，聊完再交回去。"
+intent = "看得到每个 Worker 在做什么；能补一句、打断、接管再交回"
+
+["talk.way.at"]
+text = "在对话里 @ 它"
+intent = "两扇窗的第一扇：不离开 Coordinator 的对话，开头打 @ 就直接发给那个 Worker"
+
+["talk.way.open"]
+text = "点开它，直接聊"
+intent = "两扇窗的第二扇：打开 Worker 的会话，刚才 @ 的那句已经在里面"
+
+# ───── 17:40 天黑 ─────
+
+["dusk.say"]
+text = "你离开了 Mac，Coordinator 继续工作"
+intent = "人走了，活还在跑。旁边的图画的是没人的桌子和还亮着的 Mac"
+keep = "用户定的说法"
+
+# ───── 18:52 手机 ─────
+
+["phone.title"]
+text = "路上掏出手机，|答完一题它接着做"
+intent = "离开电脑也能推进：问题推到手机，几秒答完"
+
+["phone.say"]
+text = "要你定的事会推到锁屏，点开就是那道题。看进展、派新任务、跟 Worker 对话，手机上也都能做，打开网页就能用。"
+intent = "手机能做的不只是答题；不用装 App"
+
+["phone.hint"]
+text = "点那条通知，答一题试试。"
+intent = "邀请操作旁边那部手机"
+
+["phone.mac"]
+text = "这时候 Mac 上"
+intent = "下面那块界面的小标题：手机上答了，Mac 上的 Worker 马上接着动"
+
+# ───── 夜里 ─────
+
+["night.when"]
+text = "夜里"
+intent = "时间栏"
+
+["night.title"]
+text = "你睡了，|它还在往下走"
+intent = "撑得住长活：没人看着也往下走"
+
+["night.say"]
+text = "方案、进展和你定过的事都单独记着，不靠单次对话的记性。对话快满就换一条接着做；哪个 Worker 卡住了，Coordinator 会去处理。"
+intent = "为什么不会越做越乱：进展单独记着、对话满了就换、卡住了有人管"
+
+["night.1"]
+text = "交了搜索页，手机端也验过"
+intent = "21:16，接在 search-page 后面"
+
+["night.1x"]
+text = "按你选的{q1}做的"
+intent = "你白天的决定落到了结果里"
+
+["night.2"]
+text = "Coordinator 的上下文满了，换了一个新的会话"
+intent = "23:05，长活不会因为对话太长而断"
+keep = "用户定的说法"
+
+["night.2x"]
+text = "接着之前的工作继续做，不丢失进度，更省 token"
+intent = "换会话不丢东西，还省"
+keep = "用户定的说法"
+
+["night.3"]
+text = "20 分钟没动静"
+intent = "01:30，接在 search-index 后面"
+
+["night.3x"]
+text = "Coordinator 去看了一眼：测试卡住了，让它重跑"
+intent = "卡住了有人管，不用你发现"
+
+["night.4"]
+text = "发现单搜「葱」字查不到结果"
+intent = "02:10，接在 search-check 后面：检查的是另一个 Worker"
+
+["night.4x"]
+text = "退回给 search-index 去修"
+intent = "查出问题自己会返工"
+
+["night.5"]
+text = "修好了，20 条真实搜索全部通过"
+intent = "04:40，做完了"
+
+["night.5x"]
+text = "没有急事，不吵醒你"
+intent = "只在要你定时才打扰"
+
+# ───── 天亮 ─────
+
+["dawn.when"]
+text = "周四"
+intent = "时间栏：第二天了"
+
+["dawn.say"]
+text = "天亮了。"
+intent = "过渡"
+
+# ───── 08:30 Recap ─────
+
+["recap.title"]
+text = "不用翻记录，|点一下就能接上"
+intent = "先说好处：离开多久，回来点一下就接得上"
+
+["recap.say"]
+text = "Recap 把你上次说话以后的事整理成一页：要你处理的排最前面，每一条都能点回原记录。想从更早看起也行。"
+intent = "一页看完发生了什么，先看要你处理的；从哪里看起由你选"
+keep = "Recap 是界面上按钮的名字。默认从你上一条消息开始；要自己点，不会自动写"
+
+["recap.hint"]
+text = "点里面的 04:40 试试，会回到夜里那一行。"
+intent = "邀请点出处，让人看到每一条真的有据可查"
+keep = "04:40 是卡片里能点的时间"
+
+["recap.replay"]
+text = "重新播放"
+intent = "从点 Recap 之前重新演一遍"
+
+["recap.back"]
+text = "回到 Recap"
+intent = "点了出处、跳到夜里以后，底下浮着的按钮，带人回来"
+
+# ───── 08:41 这一天的时间线 ─────
+
+["final.title"]
+text = "你说了几句话，|它们做了一天一夜"
+intent = "结果不看做出来的东西，看这一天的产出：人只出现几回，活一直在往下走"
+
+["final.say"]
+text = "谁在什么时候工作、留下了哪些提交，都在这张图上。灰底的那一段，你不在 Mac 前。"
+intent = "教人怎么看这张图"
+keep = "灰底是图里的颜色"
+
+["final.n.commits"]
+text = "次 git 提交"
+intent = "图上面的数字：16"
+
+["final.n.away"]
+text = "次是你走了以后交的"
+intent = "图上面的数字：7。这是整张图最要紧的一句"
+
+["final.n.workers"]
+text = "个 Worker 分头做"
+intent = "图上面的数字：4"
+
+["final.n.you"]
+text = "次你说话、答题或回来看"
+intent = "图上面的数字：6。和前面几个对比，说明人花的工夫很少"
+
+["final.you"]
+text = "你"
+intent = "图的第一行"
+
+["final.away"]
+text = "你不在 Mac 前"
+intent = "写在灰底那一段上"
+
+["final.key.work"]
+text = "在工作"
+intent = "图例：深蓝的横条"
+
+["final.key.idle"]
+text = "待命"
+intent = "图例：浅蓝的横条，只有 Coordinator 有：等 Worker 交活，或者等你"
+
+["final.key.ask"]
+text = "等你回答"
+intent = "图例：黄色的横条"
+
+["final.key.commit"]
+text = "一次 git 提交"
+intent = "图例：黑点"
+
+["final.hint"]
+text = "点一个黑点，看那次交了什么。"
+intent = "图下面那一行，还没点的时候"
+
+["final.demo"]
+text = "时刻和提交是演示数据"
+intent = "图的角上，说明不是真实记录"
+keep = "必须注明"
+
+["final.you.1"]
+text = "一句话开工"
+intent = "点「你」那一行 09:12 的圆圈时显示"
+
+["final.you.2"]
+text = "答了两道题"
+intent = "点「你」那一行 11:46 的圆圈时显示"
+
+["final.you.3"]
+text = "直接跟 search-page 说了一句"
+intent = "点「你」那一行 14:20 的圆圈时显示"
+
+["final.you.4"]
+text = "走之前交代先别上线"
+intent = "点「你」那一行 17:40 的圆圈时显示"
+
+["final.you.5"]
+text = "在手机上答了一题"
+intent = "点「你」那一行 18:52 的圆圈时显示"
+
+["final.you.6"]
+text = "回来看 Recap"
+intent = "点「你」那一行 08:30 的圆圈时显示"
+
+["final.c.index1"]
+text = "建全文索引的表和迁移"
+intent = "点黑点时显示的提交说明：search-index 10:36"
+
+["final.c.index2"]
+text = "写出搜索接口"
+intent = "点黑点时显示的提交说明：search-index 12:18"
+
+["final.c.syn_yes"]
+text = "加上同义词表，番茄和西红柿算一样"
+intent = "点黑点时显示的提交说明：search-index 14:02，访客选了要同义词"
+
+["final.c.syn_no"]
+text = "按原词匹配，写什么搜什么"
+intent = "点黑点时显示的提交说明：search-index 14:02，访客选了不要同义词"
+
+["final.c.index4"]
+text = "给接口补测试"
+intent = "点黑点时显示的提交说明：search-index 16:25"
+
+["final.c.fill1"]
+text = "从步骤里补出 303 道老菜谱的用料"
+intent = "点黑点时显示的提交说明：search-index 20:40，访客选了补"
+
+["final.c.fill2"]
+text = "拿不准的 9 道单独列出来"
+intent = "点黑点时显示的提交说明：search-index 22:31，访客选了补"
+
+["final.c.skip1"]
+text = "没写用料的 312 道，按菜名能搜到"
+intent = "点黑点时显示的提交说明：search-index 20:40，访客选了先不补"
+
+["final.c.skip2"]
+text = "结果按匹配程度排序"
+intent = "点黑点时显示的提交说明：search-index 22:31，访客选了先不补"
+
+["final.c.index7"]
+text = "修好测试卡住的地方"
+intent = "点黑点时显示的提交说明：search-index 01:44"
+
+["final.c.index8"]
+text = "只搜一个字也能查到"
+intent = "点黑点时显示的提交说明：search-index 02:49"
+
+["final.c.page1"]
+text = "搜索页的两版设计稿"
+intent = "点黑点时显示的提交说明：search-page 11:33"
+
+["final.c.page2"]
+text = "按{q1}写出搜索页"
+intent = "点黑点时显示的提交说明：search-page 13:10，{q1} 是访客选的那一版"
+
+["final.c.page3"]
+text = "手机上搜索框固定在顶部"
+intent = "点黑点时显示的提交说明：search-page 14:41，对应 14:20 那句话"
+
+["final.c.page4"]
+text = "接上搜索接口"
+intent = "点黑点时显示的提交说明：search-page 16:52"
+
+["final.c.page5"]
+text = "搜不到时给几个词试试"
+intent = "点黑点时显示的提交说明：search-page 19:20"
+
+["final.c.page6"]
+text = "调好手机上的排版"
+intent = "点黑点时显示的提交说明：search-page 21:08"
+
+# ───── Deck ─────
+
+["deck.title"]
+text = "这样的工作方式，|可以同时进行很多个"
+intent = "从一件活到很多件活：所有项目在一个首页上"
+keep = "用户定的说法"
+
+["deck.say"]
+text = "打开 Vibench 的工作台：所有项目里谁在等你、哪几件在做，一眼看全。突然想到的事按 ⌘↵ 先记成 Issue，以后挑一条就能开工。"
+intent = "Deck 的三个用处：看谁在等你、看进行中的、随手记下想做的"
+keep = "开头那半句是用户定的。Issue 是界面上的词"
+
+# ───── 在你的 Mac 上 ─────
+
+["mac.title"]
+text = "在你的 Mac 上跑，|用你自己的账号"
+intent = "不是又一个云服务：机器和账号都是你自己的"
+
+["mac.local.title"]
+text = "代码和记录都存在本机"
+intent = "数据在哪"
+
+["mac.local.say"]
+text = "Agent 直接改你本地的仓库。对话、进展和它们交的文件也都存在这台 Mac 上。离开时让 Mac 开着、不睡眠，手机就能随时连回来。"
+intent = "代码、对话、进展都不离开这台 Mac；人走开时 Mac 开着就行"
+keep = "Agent 自己仍会把内容发给它的模型服务商，不能写成「数据从不出本机」。Mac 睡眠或关机，活就停、手机也连不上"
+
+["mac.account.title"]
+text = "用现成的订阅"
+intent = "不用另买额度"
+
+["mac.account.say"]
+text = "Claude Code、Codex、Antigravity，登录了哪家就用哪家，几家都有就混着派。不用再买一份额度。"
+intent = "三家都行，有一家就够"
+
+["mac.relay.title"]
+text = "手机连回来，中间看不见"
+intent = "从外面访问是安全的"
+
+["mac.relay.say"]
+text = "手机和 Mac 之间端到端加密，中转服务器只能看到密文。"
+intent = "中转看不到内容"
+
+# ───── 安装 ─────
+
+["install.title"]
+text = "即刻安装，|开始 Agent 工作的最佳实践"
+intent = "行动"
+keep = "用户定的说法"
+
+["install.need"]
+text = "需要一台 Apple Silicon 的 Mac，并已登录 Claude Code、Codex、Antigravity 中的任意一个。"
+intent = "先说清楚要什么，免得装到一半才发现不行"
+keep = "两个条件都是硬要求；「登录」指订阅账号，只有 Claude API Key 的人走不完设置向导。如果 1.0.0 赶不上 Codex、Antigravity 运行 Coordinator，这句和 mac.account.say 要改回「登录了 Claude Code」"
+
+["install.1.title"]
+text = "在终端运行这一行"
+intent = "只有一行命令"
+keep = "命令是 curl -fsSL https://vibench.dev/install.sh | sh，不进文案"
+
+["install.1.say"]
+text = "装在你自己的目录里，不用 sudo。"
+intent = "打消对 curl | sh 的顾虑"
+
+["install.2.title"]
+text = "跟着向导走"
+intent = "装完自动开始设置"
+
+["install.2.say"]
+text = "先在终端设一个登录密码，接着浏览器会自动打开向导：检查 Agent、选好项目，启动第一个 Coordinator。"
+intent = "设置有人带着做，做完就已经用上了"
+
+["install.3.title"]
+text = "手机扫码"
+intent = "手机也连上"
+
+["install.3.say"]
+text = "不用装 App。iPhone 先添加到主屏幕，才能收到通知。"
+intent = "手机上是同一个网页；iPhone 多一步"
+
+["install.invite"]
+text = "手机连回来需要邀请码，{contact}。没有也不耽误，先在 Mac 上用，功能一点不少。"
+intent = "邀请码是什么时候要、怎么拿；没有也能先用"
+keep = "{contact} 是链接，文字在下一条"
+
+["install.contact"]
+text = "向我索取"
+intent = "点了去调查页，填完留邮箱，等作者发邀请码"
+keep = "用户定的说法"
+
+["install.docs"]
+text = "看文档"
+intent = "去文档"
+
+["install.source"]
+text = "GitHub 上的源码"
+intent = "去源码"
+
+["install.license"]
+text = "源码公开，按 AGPL-3.0 授权。"
+intent = "可以自己看、自己改"
+
+["install.upgrade"]
+text = "当前版本 {version}，以后运行 {command} 就能升到最新稳定版。"
+intent = "以后怎么升级"
+keep = "{version} 链接到 GitHub Releases，{command} 是 vibench upgrade"
+
+["copy.button"]
+text = "复制"
+intent = "复制命令的按钮"
+
+["copy.done"]
+text = "已复制"
+intent = "复制成功"
+
+["copy.fail"]
+text = "选中再复制"
+intent = "浏览器不让自动复制时"
+
+# ───── 页脚 ─────
+
+["foot.note"]
+text = "页面里的项目、时间和对话都是演示"
+intent = "说明演示是虚构的"
+
+# ───── 演示：你说的话和整件活 ─────
+
+["demo.say"]
+text = "给网站加搜索功能，搜索页做两个不同版本给我挑"
+intent = "贯穿全页的那句话，要像随口一说，又交代清楚要两版设计"
+keep = "用户定的说法"
+
+["demo.title"]
+text = "网站加搜索"
+intent = "Coordinator 给这件活起的名字"
+
+["demo.task1"]
+text = "搜索方案"
+intent = "T1 的名字"
+
+["demo.task2"]
+text = "索引和搜索接口"
+intent = "T2 的名字"
+
+["demo.task3"]
+text = "搜索页"
+intent = "T3 的名字"
+
+["demo.task4"]
+text = "检查"
+intent = "T4 的名字"
+
+["demo.task1.body"]
+text = "看一遍现在的数据和页面，写一份搜索方案：数据怎么存、接口长什么样、分几块做。"
+intent = "鼠标停在 T1 上看到的内容。四条都是 Coordinator 写给 Worker 的任务，两三行"
+
+["demo.task2.body"]
+text = "给菜名和用料建全文索引，出搜索接口。老数据一起进索引，缺的先记下来再问。"
+intent = "鼠标停在 T2 上看到的内容"
+
+["demo.task3.body"]
+text = "先出两版搜索页设计给用户挑，选定以后再写页面，手机上也要好用。"
+intent = "鼠标停在 T3 上看到的内容"
+
+["demo.task4.body"]
+text = "T2、T3 都交了再开始。拿 20 条真实的搜索逐条核对，查出问题退回给对应的 Worker。"
+intent = "鼠标停在 T4 上看到的内容"
+
+# ───── 演示：A1-1 打开以后的方案 ─────
+
+["demo.plan.how"]
+text = "怎么做"
+intent = "方案的第一个小标题"
+
+["demo.plan.how1"]
+text = "用数据库自带的全文索引，不加新依赖。"
+intent = "和 search-plan 交活时说的一致"
+
+["demo.plan.how2"]
+text = "菜名和用料分开建，菜名对上的排在前面。"
+intent = "像一份真的方案"
+
+["demo.plan.how3"]
+text = "边输入边查，不用按回车。"
+intent = "像一份真的方案"
+
+["demo.plan.split"]
+text = "分两块，可以同时做"
+intent = "第二个小标题：为什么接下来能分给两个 Worker"
+
+["demo.plan.ask"]
+text = "要你定的"
+intent = "第三个小标题，预告 11:38 的两道题"
+
+["demo.plan.ask1"]
+text = "搜索页用哪一版，等两版设计稿出来再问。"
+intent = "预告 Q1"
+
+["demo.plan.ask2"]
+text = "搜「番茄」要不要也出「西红柿」。"
+intent = "预告 Q2"
+
+# ───── 演示：对话 ─────
+
+["demo.open1"]
+text = "看现在的数据和页面，写搜索方案"
+intent = "交给 search-plan 的活"
+
+["demo.reply1"]
+text = "先让 @search-plan 出方案，定了再分开做。"
+intent = "Coordinator 回话：先出方案"
+keep = "@名字 会变成可以点的 Worker，要留着"
+
+["demo.back1"]
+text = "方案写好了，用数据库自带的全文索引，不加新依赖。"
+intent = "search-plan 交活"
+
+["demo.open2"]
+text = "建索引，出搜索接口"
+intent = "交给 search-index 的活"
+
+["demo.open3"]
+text = "先出两版设计，别急着写页面"
+intent = "交给 search-page 的活"
+
+["demo.reply2"]
+text = "方案在 A1。分两块同时做："
+intent = "Coordinator 回话：开始并行"
+
+["demo.reply2a"]
+text = "@search-index 做 T2：索引和搜索接口"
+intent = "第一块"
+
+["demo.reply2b"]
+text = "@search-page 做 T3：先出两版设计给你挑"
+intent = "第二块"
+
+["demo.reply2c"]
+text = "T4 的检查等两边都交了再开。"
+intent = "有先后的活会等"
+
+["demo.reply4"]
+text = "记下了（D1、D2），两边继续做。都交了就让 search-check 检查。"
+intent = "答完题马上接着做，答案记成了 Decision"
+
+["demo.send3"]
+text = "按{q1}写页面"
+intent = "把答案转给 search-page"
+
+["demo.send2_yes"]
+text = "加同义词表，番茄和西红柿算一样"
+intent = "把答案转给 search-index"
+
+["demo.send2_no"]
+text = "不做同义词，写什么搜什么"
+intent = "把答案转给 search-index"
+
+# ───── 演示：Workers 栏和左栏 ─────
+
+["demo.line.plan"]
+text = "方案写好了"
+intent = "search-plan 现在的情况，一行放得下"
+
+["demo.line.page"]
+text = "先看一遍现有首页"
+intent = "search-page 刚开始做"
+
+["demo.line.q3"]
+text = "Q3 老菜谱的用料要不要补？"
+intent = "search-index 停下来等你，是手机上那道题的短说法"
+
+["demo.goal"]
+text = "网站支持按菜名和用料搜索，手机上一屏能看到结果。"
+intent = "Status：这件活的目标"
+
+["demo.sum"]
+text = "4 个 Task 都做完了，检查通过，还没上线。"
+intent = "Status：做到哪了"
+
+["demo.next"]
+text = "等你看一眼，要上线就说一声。"
+intent = "Status：下一步"
+
+["demo.d1"]
+text = "搜索页用{q1}"
+intent = "D1，记下 Q1 的答案"
+
+["demo.d2_yes"]
+text = "番茄和西红柿算一样"
+intent = "D2，Q2 选了要"
+
+["demo.d2_no"]
+text = "写什么搜什么，不做同义词"
+intent = "D2，Q2 选了不要"
+
+["demo.d3_fill"]
+text = "老菜谱的用料从步骤里补"
+intent = "D3，Q3 选了补"
+
+["demo.d3_skip"]
+text = "老菜谱的用料先不补"
+intent = "D3，Q3 选了不补"
+
+["demo.report"]
+text = "检查报告"
+intent = "search-check 交的文件"
+
+# ───── 演示：题目 ─────
+
+["demo.q1"]
+text = "搜索页用哪一版？"
+intent = "Q1"
+
+["demo.q1.impact"]
+text = "定了 search-page 才能往下写页面。"
+intent = "不答会怎样"
+
+["demo.q1.big"]
+text = "大图"
+intent = "选项 A，后面多处会用到这个词"
+
+["demo.q1.big.desc"]
+text = "一眼看出是什么菜，一屏 6 道"
+intent = "选项 A 的好处"
+
+["demo.q1.rows"]
+text = "紧凑列表"
+intent = "选项 B，后面多处会用到这个词"
+
+["demo.q1.rows.desc"]
+text = "一屏十几道，能看到用料和时间"
+intent = "选项 B 的好处"
+
+["demo.q2"]
+text = "搜「番茄」，要不要也出「西红柿」？"
+intent = "Q2"
+
+["demo.q2.impact"]
+text = "要的话，search-index 得加一张同义词表。"
+intent = "选了会多做什么"
+
+["demo.q2.yes"]
+text = "要"
+intent = "选项 A"
+
+["demo.q2.yes.desc"]
+text = "两种叫法都搜得到"
+intent = "选项 A 的结果"
+
+["demo.q2.no"]
+text = "不要"
+intent = "选项 B"
+
+["demo.q2.no.desc"]
+text = "写什么搜什么"
+intent = "选项 B 的结果"
+
+["demo.q3"]
+text = "有 312 道老菜谱没写用料，要不要从步骤里补出来？"
+intent = "手机上的 Q3，会出现在锁屏通知里"
+
+["demo.q3.impact"]
+text = "不补的话，按用料搜不到它们。"
+intent = "不补会怎样"
+
+["demo.q3.fill"]
+text = "补，拿不准的标出来"
+intent = "选项 A"
+
+["demo.q3.skip"]
+text = "先不补"
+intent = "选项 B"
+
+# ───── 演示：跟 Worker 说话 ─────
+
+["demo.talk.task"]
+text = "做 T3：按{q1}写搜索页"
+intent = "Coordinator 交给它的活"
+
+["demo.talk.now"]
+text = "卡片和结果页写好了，正在接 T2 的接口。"
+intent = "它做到哪了"
+
+["demo.talk.say"]
+text = "手机上搜索框要一直露着，别跟着页面滚走。"
+intent = "第一扇窗里用 @ 发给 search-page 的一句"
+
+["demo.talk.reply"]
+text = "好，搜索框改成固定在顶部，往下滚也一直在。"
+intent = "Worker 照做"
+
+["demo.talk.more"]
+text = "再加一个清空按钮。"
+intent = "第二扇窗里预填的一句，接着上一句往下聊，访客按发送就行"
+
+["demo.talk.more_reply"]
+text = "加好了，输入了字才显示。"
+intent = "Worker 照做"
+
+["demo.talk.reply_any"]
+text = "收到，这就改。"
+intent = "访客自己打了别的话时的回答"
+
+["demo.talk.back"]
+text = "交回了。刚才聊的要点我已经整理发给 Coordinator。"
+intent = "接管以后交回，Coordinator 不会漏掉"
+
+# ───── 演示：手机 ─────
+
+["demo.phone.ask"]
+text = "@search-index 做到一半，有一件事要你定。别的没停。"
+intent = "点开通知看到的第一句"
+
+["demo.phone.reply"]
+text = "转给 @search-index 了，它接着做。你忙你的。"
+intent = "答完就不用管了"
+
+# ───── 演示：Recap ─────
+
+["demo.recap.head"]
+text = "搜索做完了，检查也过了，等你看一眼再上线。"
+intent = "一句话的结论"
+
+["demo.recap.leave"]
+text = "我先走了，你们接着做，做完先别上线。"
+intent = "17:40 走之前跟 Coordinator 说的话，是 Recap 默认的起点，也解释了为什么停在上线前"
+
+["demo.recap.out"]
+text = "都做完了，还没上线。"
+intent = "紧跟在上面那句话后面，说它办得怎么样"
+
+["demo.recap.out_all"]
+text = "方案定了，两版设计你选了{q1}，现在能搜了，还没上线。"
+intent = "选了从 09:12 开始时，跟在「给网站加搜索……」后面，说它办得怎么样"
+
+["demo.recap.need"]
+text = "要不要现在上线。你说一声，Coordinator 就安排。"
+intent = "等你处理的那一条"
+
+["demo.recap.done1"]
+text = "搜索页按{q1}写完，手机端也验过。"
+intent = "完成了 1"
+
+["demo.recap.done2_fill"]
+text = "312 道老菜谱补上了用料，9 道拿不准的单独列了出来。"
+intent = "完成了 2，Q3 选了补"
+
+["demo.recap.done2_skip"]
+text = "索引和接口写完，老菜谱的用料按你说的先不补。"
+intent = "完成了 2，Q3 选了不补"
+
+["demo.recap.done3"]
+text = "20 条真实搜索逐条检查，全部通过。"
+intent = "完成了 3"
+
+["demo.nudge"]
+text = "测试好像卡住了，停掉重跑一遍。"
+intent = "Recap 之前的记录里，Coordinator 发给 search-index 的一句，对应夜里 01:30"
+
+["demo.fixed"]
+text = "单搜一个字也能查到了。"
+intent = "Recap 之前的记录里，search-index 返工以后交回来的一句，对应夜里 02:10 的问题"
+
+["demo.recap.know"]
+text = "单搜一个字（比如「葱」）一开始查不到结果，检查时发现，夜里已经修好。"
+intent = "不用处理、但该知道的事，和夜里 02:10 那条对得上"

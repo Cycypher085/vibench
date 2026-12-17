@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_14",
+  "name": "worktree.fast_forward",
+  "ok": false,
+  "error": {
+    "code": "not_fast_forward",
+    "message": "vibench/iss_01K8A1B2C3D4E5F6G7H8J9K0M1 has commits main does not have"
+  }
+}

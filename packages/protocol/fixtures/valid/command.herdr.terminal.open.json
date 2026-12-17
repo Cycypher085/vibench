@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "id": "cmd_herdr.terminal.open",
+  "name": "herdr.terminal.open",
+  "payload": {
+    "streamId": "hterm_example",
+    "paneId": "pExample",
+    "cols": 62,
+    "rows": 30,
+    "takeover": false
+  }
+}

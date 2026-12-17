@@ -1,0 +1,168 @@
+/* Deck A. The frame and reading column come from DeckLayout. */
+.dk .dk-start, .dk .dk-start-box { min-width: 0; }
+.dk .dk-start-box {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--fill);
+}
+.dk .dk-start-box:focus-within { border-color: var(--conn); }
+.dk .dk-start-box textarea {
+  width: 100%;
+  min-height: 48px;
+  max-height: 192px;
+  field-sizing: content;
+  resize: none;
+  outline: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font-size: 15px;
+  line-height: 24px;
+}
+.dk .dk-start-box textarea::placeholder { color: var(--text-3); }
+.dk .dk-start-tags, .dk .dk-start-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.dk .dk-start-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(100%, 320px);
+  height: 26px;
+  padding: 0 4px 0 9px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--line);
+  background: var(--raise);
+  font-size: 12.5px;
+}
+.dk .dk-start-tag > span:first-child { font-family: var(--mono); color: var(--text-3); }
+.dk .dk-start-tag [title], .dk .dk-target span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dk .dk-start-tag button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--text-3);
+  border-radius: 5px;
+}
+.dk .dk-start-tools { gap: 4px; }
+.dk .dk-start-space { flex: 1; }
+.dk .dk-start-tools > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.dk .dk-start-tools > button > b { color: var(--blue); font-weight: 500; }
+.dk .dk-start-tools > .dk-target { max-width: 35%; }
+.dk .dk-target svg { flex: none; }
+.dk .dk-start-tools > button[aria-label="加附件"] { width: 30px; padding: 0; }
+.dk .dk-start-tag button:hover,
+.dk .dk-start-tools > button:not(.dk-start-go):is(:hover, [aria-expanded=true]):enabled {
+  background: var(--fill-hover);
+  color: var(--text-1);
+}
+.dk .dk-start-tools kbd {
+  font: 11px/16px var(--mono);
+  border: 1px solid var(--conn);
+  border-radius: 4px;
+  padding: 0 4px;
+  color: var(--text-3);
+}
+.dk .dk-start-tools > .dk-start-go {
+  background: var(--text-1);
+  color: var(--bg);
+  padding: 0 12px;
+  gap: 8px;
+}
+.dk .dk-start-go:hover:enabled { opacity: 0.88; }
+.dk .dk-start-go kbd { border-color: currentColor; color: inherit; opacity: 0.65; }
+.dk .dk-start-tools > button:disabled { color: var(--text-3); cursor: not-allowed; }
+.dk .dk-start-tools > .dk-start-go:disabled { background: var(--fill-hover); }
+.dk .dk-start-hint {
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 18px;
+  padding: 7px 6px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.dk .dk-start-hint.red { color: var(--red); }
+.dk .dk-start-hint button { margin-left: 6px; text-decoration: underline; }
+
+.dk .dk-target-menu {
+  position: relative;
+  z-index: 10;
+  min-width: 280px;
+  max-width: min(480px, var(--radix-dropdown-menu-content-available-width));
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow: auto;
+  border-radius: 12px;
+  padding: 6px;
+  background: var(--pop);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  color: var(--text-3);
+  outline: none;
+}
+.dk .dk-target-menu > div { padding: 7px 10px; }
+.dk .dk-target-menu [role=menuitem] {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+  outline: none;
+  cursor: pointer;
+  color: var(--text-1);
+  font-size: 13.5px;
+}
+.dk .dk-target-menu small { color: var(--text-3); font-size: 12px; text-align: right; }
+.dk .dk-target-menu [data-selected=true] { background: var(--fill); }
+.dk .dk-target-menu [data-highlighted] { background: var(--fill-hover); }
+
+/* 选项 (StartOptions.tsx): what can be changed for this start. The rest is the title menu's too (coordinator/preference.css). */
+.dk .dk-start-options {
+  margin: 2px -12px -10px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 15px 15px;
+}
+.dk .dk-start-options .pf-row { align-items: center; gap: 12px; min-height: 24px; }
+.dk .dk-start-options .pf-row > div { align-items: center; gap: 4px 10px; }
+.dk .dk-start-options .pf-hint > .pf-link:not(:first-child) { margin-left: 8px; }
+.dk .dk-so-blank { height: 14px; width: 180px; max-width: 100%; border-radius: 5px; background: var(--fill-hover); }
+.dk .dk-so-switch { display: inline-flex; border-radius: 9px; background: var(--fill); padding: 2px; }
+.dk .dk-so-switch label { position: relative; cursor: pointer; }
+.dk .dk-so-switch label span { display: block; border: 1px solid transparent; border-radius: 7px; padding: 2px 11px; }
+.dk .dk-so-switch input:checked + span {
+  color: var(--text-1);
+  font-weight: 500;
+  background: var(--raise);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
+.dk .dk-so-switch[data-changed] input:checked + span {
+  color: var(--blue);
+  background: var(--blue-fill);
+  border-color: var(--blue-line);
+  box-shadow: none;
+}
+.dk .dk-so-switch input:focus-visible + span { outline: 2px solid var(--text-2); }

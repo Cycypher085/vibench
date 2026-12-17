@@ -1,0 +1,14 @@
+{
+  "kind": "sessions.event",
+  "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+  "owner": "issue",
+  "at": "2026-12-10T10:00:00.000Z",
+  "replicaSeq": 21,
+  "id": 8,
+  "uid": "c0b6e57f3a8d4f1c8e2b9a7d5f6c8edb",
+  "event": "input_delivered",
+  "payload": {
+    "at": "2026-12-10T10:00:00.000Z",
+    "input": "5b7e2d90-4c1a-4f38-9d65-0a8c3e7f1b24"
+  }
+}

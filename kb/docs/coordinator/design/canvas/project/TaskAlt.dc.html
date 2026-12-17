@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Task 的两套画法</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="thread.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif; color: #1d1d1d">
+<div class="page vb {{dk}}">
+<div class="cmp">
+
+<section>
+<h2>Task 的两套画法（D184）</h2>
+<p class="intro">左边是定下的方形：submitted 和 todo 一样是空方框，一共四种样子。右边是留作参考的第二套，只有三种样子：做完的前面一个绿色的小勾，取消的整行很浅，其余都是正文色，不带图标。两套用同一份假数据（15:40）。</p>
+<div class="duo">
+<div>
+<h4>第一套：方形（定了）</h4>
+<div class="fam" style="grid-template-columns: 1fr; margin-top: 0">
+<span class="items"><span><span class="si sq sq-todo"></span>todo</span><span><span class="si sq sq-todo ready"></span>todo，能开始了</span><span><span class="si sq sq-doing"></span>doing</span><span><span class="si sq sq-submitted"></span>submitted</span><span><span class="si sq sq-done"></span>done</span><span><span class="si sq sq-dropped"></span>dropped</span></span>
+</div>
+</div>
+<div>
+<h4>第二套：只有三种（留作参考）</h4>
+<div class="fam" style="grid-template-columns: 1fr; margin-top: 0">
+<span class="items"><span><span class="ok"></span>done</span><span style="color: var(--text-3); opacity: 0.6">dropped，整行很浅</span><span style="color: var(--text-1)">其余：todo、doing、submitted</span></span>
+</div>
+</div>
+</div>
+</section>
+
+<section>
+<div class="pair">
+<h3>左栏：Tasks 节</h3>
+<p>「已完成 2」平时折着，这里展开了。按 parent 成树，T6、T7 是 T5 的子 Task。</p>
+<div class="duo">
+<div>
+<h4>第一套</h4>
+<p class="sec">Tasks</p>
+<div class="tl"><span class="si sq sq-submitted"></span><span class="tt"><span class="id">T2</span>Server：建索引和迁移 0042</span><span class="du">48 分</span><span class="s2">两张索引表和迁移已交，review 放进 T4 · search-index</span></div>
+<div class="tl"><span class="si sq sq-doing"></span><span class="tt"><span class="id">T3</span>Server：搜索接口和排序</span><span class="du">1 小时 45 分</span><span class="s2">接口草案出了，查询卡在中文分词（Q2）· search-api</span></div>
+<div class="tl"><span class="si sq sq-todo"></span><span class="tt"><span class="id">T4</span>review：Server 部分</span><span class="du">1 小时 48 分</span><span class="s2">等 T3</span></div>
+<div class="tl"><span class="si sq sq-doing"></span><span class="tt"><span class="id">T5</span>Web：搜索</span><span class="du">1 小时 45 分</span><span class="s2">两块：T6 在做，T7 等 T3</span></div>
+<div class="tl child"><span class="si sq sq-doing"></span><span class="tt"><span class="id">T6</span>Web：搜索框和结果页</span><span class="du">1 小时 45 分</span><span class="s2">在做空结果和出错的样子 · search-web</span></div>
+<div class="tl child"><span class="si sq sq-todo"></span><span class="tt"><span class="id">T7</span>Web：结果里的关键词高亮</span><span class="du">1 小时 48 分</span><span class="s2">等 T3</span></div>
+<div class="tl"><span class="si sq sq-todo"></span><span class="tt"><span class="id">T11</span>文档：server-api.md 和 glossary</span><span class="du">1 小时 48 分</span><span class="s2">等 T3</span></div>
+<div class="grp">已完成 2</div>
+<div class="tl"><span class="si sq sq-done"></span><span class="tt"><span class="id">T1</span>出方案：Issue 全文搜索</span><span class="du">13:17</span><span class="s2">方案定了：SQLite FTS5，三端共用一个接口</span></div>
+<div class="tl"><span class="si sq sq-dropped"></span><span class="tt"><span class="id">T13</span>去掉旧的 LIKE 搜索</span><span class="du">13:52</span><span class="s2">按 D2 不做：留作 FTS5 用不了时的后备</span></div>
+</div>
+<div>
+<h4>第二套</h4>
+<p class="sec">Tasks</p>
+<div class="tl alt"><span class="tt"><span class="id">T2</span>Server：建索引和迁移 0042</span><span class="du">48 分</span><span class="s2">两张索引表和迁移已交，review 放进 T4 · search-index</span></div>
+<div class="tl alt"><span class="tt"><span class="id">T3</span>Server：搜索接口和排序</span><span class="du">1 小时 45 分</span><span class="s2">接口草案出了，查询卡在中文分词（Q2）· search-api</span></div>
+<div class="tl alt"><span class="tt"><span class="id">T4</span>review：Server 部分</span><span class="du">1 小时 48 分</span><span class="s2">等 T3</span></div>
+<div class="tl alt"><span class="tt"><span class="id">T5</span>Web：搜索</span><span class="du">1 小时 45 分</span><span class="s2">两块：T6 在做，T7 等 T3</span></div>
+<div class="tl alt child"><span class="tt"><span class="id">T6</span>Web：搜索框和结果页</span><span class="du">1 小时 45 分</span><span class="s2">在做空结果和出错的样子 · search-web</span></div>
+<div class="tl alt child"><span class="tt"><span class="id">T7</span>Web：结果里的关键词高亮</span><span class="du">1 小时 48 分</span><span class="s2">等 T3</span></div>
+<div class="tl alt"><span class="tt"><span class="id">T11</span>文档：server-api.md 和 glossary</span><span class="du">1 小时 48 分</span><span class="s2">等 T3</span></div>
+<div class="grp">已完成 2</div>
+<div class="tl alt done"><span class="tt"><span class="ok"></span><span class="id">T1</span>出方案：Issue 全文搜索</span><span class="du">13:17</span><span class="s2">方案定了：SQLite FTS5，三端共用一个接口</span></div>
+<div class="tl alt dropped"><span class="tt"><span class="id">T13</span>去掉旧的 LIKE 搜索</span><span class="du">13:52</span><span class="s2">按 D2 不做：留作 FTS5 用不了时的后备</span></div>
+</div>
+</div>
+</div>
+
+<div class="pair">
+<h3>Workers 栏：Worker 下面挂着的 Task</h3>
+<div class="duo">
+<div>
+<h4>第一套</h4>
+<div class="wl"><span class="si si-waiting_user"></span><span class="nm">search-api<span class="rl">execute</span></span><span class="du">1 小时 45 分</span><span class="s2">等你回答 Q2：中文分词用哪种做法？</span></div>
+<div class="kid"><span class="el">└</span><span class="si sq sq-doing"></span><span class="id">T3</span><span>Server：搜索接口和排序</span></div>
+<div class="wl arch"><span class="si si-archived"></span><span class="nm">search-index<span class="rl">execute</span></span><span class="du">15:03</span><span class="s2">实现 T2：Server 建索引和迁移 0042</span></div>
+<div class="kid"><span class="el">└</span><span class="si sq sq-submitted"></span><span class="id">T2</span><span>Server：建索引和迁移 0042</span></div>
+<div class="wl arch"><span class="si si-archived"></span><span class="nm">search-approach<span class="rl">plan</span></span><span class="du">13:17</span><span class="s2">做 T1：出全文搜索的方案</span></div>
+<div class="kid"><span class="el">└</span><span class="si sq sq-done"></span><span class="id">T1</span><span>出方案：Issue 全文搜索</span></div>
+</div>
+<div>
+<h4>第二套</h4>
+<div class="wl"><span class="si si-waiting_user"></span><span class="nm">search-api<span class="rl">execute</span></span><span class="du">1 小时 45 分</span><span class="s2">等你回答 Q2：中文分词用哪种做法？</span></div>
+<div class="kid"><span class="el">└</span><span class="id">T3</span><span>Server：搜索接口和排序</span></div>
+<div class="wl arch"><span class="si si-archived"></span><span class="nm">search-index<span class="rl">execute</span></span><span class="du">15:03</span><span class="s2">实现 T2：Server 建索引和迁移 0042</span></div>
+<div class="kid"><span class="el">└</span><span class="id">T2</span><span>Server：建索引和迁移 0042</span></div>
+<div class="wl arch"><span class="si si-archived"></span><span class="nm">search-approach<span class="rl">plan</span></span><span class="du">13:17</span><span class="s2">做 T1：出全文搜索的方案</span></div>
+<div class="kid"><span class="el">└</span><span class="ok"></span><span class="id">T1</span><span>出方案：Issue 全文搜索</span></div>
+</div>
+</div>
+</div>
+
+<div class="pair">
+<h3>Task 的卡片</h3>
+<div class="duo">
+<div>
+<h4>第一套</h4>
+<div class="card">
+<div class="ttl2"><span class="si sq sq-doing"></span>T3 Server：搜索接口和排序</div>
+<div class="f"><span>状态</span><span>doing · 1 小时 45 分</span></div>
+<div class="f"><span>交给</span><span><button class="wref"><span class="si si-waiting_user"></span>search-api</button></span></div>
+<div class="f"><span>依赖</span><span><span class="si sq sq-submitted"></span> T2　<span class="si sq sq-done"></span> T1</span></div>
+</div>
+</div>
+<div>
+<h4>第二套</h4>
+<div class="card">
+<div class="ttl2">T3 Server：搜索接口和排序</div>
+<div class="f"><span>状态</span><span>doing · 1 小时 45 分</span></div>
+<div class="f"><span>交给</span><span><button class="wref"><span class="si si-waiting_user"></span>search-api</button></span></div>
+<div class="f"><span>依赖</span><span>T2　<span class="ok"></span>T1</span></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section>
+<h2>两套的差别</h2>
+<ol class="rules">
+<li>第一套靠外形分出 Task 和 Agent：方的是 Task，圆的是 Worker 和 Coordinator。四种样子：空方框（todo、submitted）、下半填满（doing）、填满带勾（done）、划一条线（dropped）。</li>
+<li>第二套 Task 不带图标，和 Worker 的圆自然分开。看不出 todo 和 doing，要读第二行的现状和交给了谁。</li>
+<li>第二套的 done 用绿色，是它自己的例外：第一套里颜色只给要人注意的（琥珀、红）。</li>
+</ol>
+</section>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":880,"height":1900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props || {};
+    return { dk: (p.dark === true || p.dark === 'true') ? 'dark' : '' };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+[
+  {
+    "seq": 1,
+    "kind": "session_started",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_started",
+      "resumed": false,
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions"
+    },
+    "detail": null
+  },
+  {
+    "seq": 10,
+    "kind": "tool_call",
+    "toolUseId": "toolu_01G7pre7PNVjfKR1rzphvPKq",
+    "requestId": null,
+    "data": {
+      "kind": "tool_call",
+      "toolUseId": "toolu_01G7pre7PNVjfKR1rzphvPKq",
+      "name": "Bash",
+      "summary": "sleep 6; echo BG-DONE",
+      "state": "done"
+    },
+    "detail": {
+      "input": {
+        "command": "sleep 6; echo BG-DONE",
+        "description": "Sleep 6 seconds then print done message",
+        "run_in_background": true
+      },
+      "result": {
+        "text": "Command running in background with ID: bs10m0n9s. Output is being written to: /tmp/vibench-fixture/claude-tmp/-tmp-vibench-fixture-repo/dfe0d3f4-79b6-4767-a0f8-58c0720a6838/tasks/bs10m0n9s.output. You will be notified when it completes. To check interim output, use Read on that file path.",
+        "truncated": false
+      }
+    }
+  },
+  {
+    "seq": 15,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "STARTED"
+    },
+    "detail": null
+  },
+  {
+    "seq": 16,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "outcome": "completed",
+      "subtype": "success",
+      "durationMs": 5765,
+      "numTurns": 2,
+      "backgroundPending": true
+    },
+    "detail": null
+  },
+  {
+    "seq": 26,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "Background task finished (BG-DONE)."
+    },
+    "detail": null
+  },
+  {
+    "seq": 27,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "outcome": "completed",
+      "subtype": "success",
+      "durationMs": 4229,
+      "numTurns": 1
+    },
+    "detail": null
+  }
+]

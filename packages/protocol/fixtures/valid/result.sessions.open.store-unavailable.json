@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_101",
+  "name": "sessions.open",
+  "ok": false,
+  "error": {
+    "code": "store_unavailable",
+    "message": "the session store of this device cannot be used"
+  }
+}

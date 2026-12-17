@@ -1,0 +1,292 @@
+{
+ "agent": "agy",
+ "source": "agy 1.5.32, lab recording e4-cancel.jsonl (2026-12-16), through the driver's filter and turns",
+ "note": "A turn interrupted while its command runs, then another one. The recording goes on; left out.",
+ "steps": [
+  {
+   "event": {
+    "name": "session.started",
+    "ts": "2026-12-16T03:00:02.402Z",
+    "payload": {
+     "agentSessionId": "7c2925c7-fb65-44c5-b276-5e3d69303d1a",
+     "cwd": "/tmp/vibench-fixture/repo",
+     "model": "gemini-4-hydrogen"
+    }
+   }
+  },
+  {
+   "send": "a",
+   "text": "Run the shell command `sleep 47; echo never` with WaitMsBeforeAsync 60000.",
+   "inputId": "10000000-0000-4000-8000-000000000001"
+  },
+  {
+   "receipt": "a"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:02.402Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnStarted",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:02.408Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "7c2925c7-fb65-44c5-b276-5e3d69303d1a",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 0,
+        "size": 1048576
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:07.207Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "7c2925c7-fb65-44c5-b276-5e3d69303d1a",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10170,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 10008,
+           "outputTokens": 162,
+           "cachedReadTokens": 0,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 111,
+           "totalTokens": 10170
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:07.209Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "7c2925c7-fb65-44c5-b276-5e3d69303d1a",
+       "update": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call_15669397347829821093",
+        "name": "run_command",
+        "status": "in_progress",
+        "kind": "execute",
+        "title": "sleep 47; echo never",
+        "rawInput": {
+         "CommandLine": "sleep 47; echo never",
+         "WaitMsBeforeAsync": 60000,
+         "toolSummary": "Run sleep 47 and echo never"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "interrupt": true
+  },
+  {
+   "interruptReceipt": true
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:08.230Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "7c2925c7-fb65-44c5-b276-5e3d69303d1a",
+       "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call_15669397347829821093",
+        "name": "run_command",
+        "status": "failed",
+        "kind": "execute",
+        "title": "sleep 47; echo never",
+        "rawInput": {
+         "CommandLine": "sleep 47; echo never",
+         "WaitMsBeforeAsync": 60000,
+         "toolSummary": "Run sleep 47 and echo never"
+        },
+        "rawOutput": {
+         "output": "Command was terminated by signal or canceled.\n\nNo output from the command.",
+         "exit_code": -1
+        },
+        "content": [
+         {
+          "type": "content",
+          "content": {
+           "type": "text",
+           "text": "Command was terminated by signal or canceled.\n\nNo output from the command."
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:08.232Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnEnded",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000001",
+       "inputIds": [
+        "10000000-0000-4000-8000-000000000001"
+       ],
+       "stopReason": "cancelled",
+       "interrupted": true,
+       "usage": {
+        "inputTokens": 10008,
+        "outputTokens": 162,
+        "cachedReadTokens": 0,
+        "cachedWriteTokens": 0,
+        "thoughtTokens": 111,
+        "totalTokens": 10170
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "send": "b",
+   "text": "Reply with OK.",
+   "inputId": "10000000-0000-4000-8000-000000000002"
+  },
+  {
+   "receipt": "b"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:08.267Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnStarted",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000002"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:12.067Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "7c2925c7-fb65-44c5-b276-5e3d69303d1a",
+       "update": {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+         "type": "text",
+         "text": "OK"
+        },
+        "messageId": "step-4"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:12.067Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "7c2925c7-fb65-44c5-b276-5e3d69303d1a",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10283,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 2474,
+           "outputTokens": 17,
+           "cachedReadTokens": 7792,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 15,
+           "totalTokens": 10283
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:12.069Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnEnded",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000002",
+       "inputIds": [
+        "10000000-0000-4000-8000-000000000002"
+       ],
+       "stopReason": "end_turn",
+       "interrupted": false,
+       "usage": {
+        "inputTokens": 2474,
+        "outputTokens": 17,
+        "cachedReadTokens": 7792,
+        "cachedWriteTokens": 0,
+        "thoughtTokens": 15,
+        "totalTokens": 10283
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

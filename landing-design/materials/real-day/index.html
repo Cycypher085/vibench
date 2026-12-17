@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>素材 · 真实的一天</title>
+<style>
+/* 令牌抄自 site/src/kit.css 的白天配色 */
+:root { --ground: oklch(0.925 0.017 168); --paper: oklch(0.99 0.004 168); --seam: oklch(0.82 0.02 175); --track: oklch(0.62 0.02 205); --ink: oklch(0.23 0.022 215); --faded: oklch(0.44 0.02 205); --work: oklch(0.62 0.15 250); --ask: oklch(0.78 0.16 65); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.7 -apple-system, "PingFang SC", sans-serif; }
+main { width: min(1060px, 100% - 36px); margin: 36px auto 80px; }
+h1 { margin: 0; font-size: 28px; line-height: 1.35; }
+p { margin: 6px 0; color: var(--faded); max-width: 46em; }
+.draft { display: inline-block; margin-bottom: 14px; padding: 3px 10px; border-radius: 3px; background: var(--ink); color: var(--paper); font-size: 13px; }
+.panel { margin-top: 20px; padding: 20px 22px 14px; background: var(--paper); border: 1px solid var(--seam); border-radius: 4px; }
+.nums { display: flex; flex-wrap: wrap; gap: 10px 40px; margin-bottom: 18px; }
+.nums p { margin: 0; font-size: 14px; }
+.nums b { display: block; font-size: 28px; line-height: 1.2; color: var(--ink); }
+/* 行多，窄屏不压缩，横着滑 */
+.wide { overflow-x: auto; }
+.wide > div { min-width: 860px; }
+svg { display: block; width: 100%; overflow: visible; }
+svg .tick, svg .name { font: 12px ui-monospace, Menlo, monospace; fill: var(--ink); }
+svg .tick { fill: var(--faded); }
+svg .hold { font-family: -apple-system, "PingFang SC", sans-serif; fill: var(--faded); }
+svg .grid { stroke: var(--seam); stroke-dasharray: 2 4; }
+svg .base { stroke: var(--track); }
+svg .you { fill: var(--paper); stroke: var(--ink); stroke-width: 1.8; }
+svg .you.answer { fill: var(--ask); }
+svg .work { fill: var(--work); }
+svg .work.held { fill: oklch(0.8 0.02 230); }
+svg .commit { stroke: var(--ink); stroke-width: 1.8; }
+svg .commit.held { stroke: oklch(0.66 0.02 215); stroke-width: 1.2; }
+svg .hit { fill: transparent; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 10px; font-size: 13px; color: var(--faded); }
+.key i { display: inline-block; width: 20px; height: 9px; margin-right: 6px; border-radius: 2px; background: var(--work); }
+.key i.held { background: oklch(0.8 0.02 230); }
+.key i.say, .key i.answer { width: 10px; height: 10px; border: 2px solid var(--ink); border-radius: 50%; background: var(--paper); vertical-align: -1px; }
+.key i.answer { background: var(--ask); }
+.line { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--seam); min-height: 64px; font-size: 15px; color: var(--ink); max-width: none; }
+</style>
+</head>
+<body>
+<main>
+  <span class="draft">素材草稿，不上页面，不公开</span>
+  <h1>真实的一天</h1>
+  <p id="lead"></p>
+  <div class="panel">
+    <div class="nums" id="nums"></div>
+    <div class="wide"><div><svg id="chart" role="img" aria-label="这一天的时间线"></svg></div></div>
+    <div class="key"><span><i></i>在工作</span><span><i class="held"></i>名字待定</span><span><i class="say"></i>你说话</span><span><i class="answer"></i>你答题</span><span>竖线是一次提交，长而深的写得出标题</span></div>
+    <p class="line" id="line">把鼠标移到图上，或者点一下，看那一条是什么。</p>
+  </div>
+</main>
+<script src="data.js"></script>
+<script src="chart.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const day = window.DAY, clockOf = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
+const from = Math.floor(Math.min(day.you[0].at, day.workers[0].spans[0][0]) / 60) * 60;
+const shown = day.commits.filter((c) => c.at >= from);
+const hours = day.workers.flatMap((w) => w.spans).reduce((sum, [a, b]) => sum + b - a, 0) / 60;
+const held = (list) => list.filter((x) => x.hold).length;
+$('lead').textContent = `${day.day}，Vibench 自己的一个 Coordinator，画到 ${clockOf(day.asOf)}。还有 ${held(day.workers)} 个 Worker 的名字和 ${held(shown)} 次提交的标题待定。`;
+$('nums').innerHTML = [[day.workers.length, '个 Worker'], [hours.toFixed(1), '小时，所有 Worker 加起来'], [shown.length, '次提交，含别的会话和合并'], [day.you.length, '次你说话或答题']].map(([n, t]) => `<p><b>${n}</b>${t}</p>`).join('');
+const say = {
+  you: (x, c) => `${c(x.at)}　你${x.kind === 'answer' ? '答了题' : '说了话'}`,
+  coordinator: (x, c) => `${c(x.span[0])}–${c(x.span[1])}　Coordinator 在安排`,
+  worker: (x, c) => `${c(x.span[0])}–${c(x.span[1])}　${x.hold ? '这个 Worker 的名字待定' : `${x.name}：${x.task}`}`,
+  commit: (x, c) => `${c(x.at)}　${x.hold ? `标题待定${x.merge ? '（合并）' : ''}` : `${x.title}　${x.worker ?? '没有对上 Worker'}　${x.sha}`}`,
+};
+const draw = () => drawDay($('chart'), day, { from, onPick: (x, c) => ($('line').textContent = say[x.type](x, c)) });
+draw();
+addEventListener('resize', draw);
+</script>
+</body>
+</html>

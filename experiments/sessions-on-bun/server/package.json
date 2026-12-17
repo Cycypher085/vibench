@@ -1,0 +1,14 @@
+{
+  "name": "vibench-experiment-server-on-bun",
+  "private": true,
+  "type": "module",
+  "description": "第 3 期实验（rl-p3-server）：Server 上 Bun 与打包，Q2、Q5、Q6、Q8、Q9。见 README.md",
+  "dependencies": {
+    "@hono/node-server": "2.1.6",
+    "hono": "4.13.10",
+    "sirv": "3.0.2",
+    "web-push": "3.6.7",
+    "ws": "8.22.0",
+    "ws-real": "npm:ws@8.22.0"
+  }
+}

@@ -1,0 +1,97 @@
+[
+  {
+    "seq": 1,
+    "kind": "session_started",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_started",
+      "resumed": false,
+      "model": "gpt-6.1-sol"
+    },
+    "detail": null
+  },
+  {
+    "seq": 16,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "I’ll run `sleep 30`, then reply with DONE."
+    },
+    "detail": null
+  },
+  {
+    "seq": 18,
+    "kind": "tool_call",
+    "toolUseId": "exec-96411815-79ce-47b3-a86d-f16a3734453a",
+    "requestId": null,
+    "data": {
+      "kind": "tool_call",
+      "toolUseId": "exec-96411815-79ce-47b3-a86d-f16a3734453a",
+      "name": "commandExecution",
+      "summary": "/bin/zsh -lc 'sleep 30'",
+      "state": "unfinished"
+    },
+    "detail": {
+      "input": {
+        "type": "commandExecution",
+        "id": "exec-96411815-79ce-47b3-a86d-f16a3734453a",
+        "pluginId": null,
+        "scriptPath": null,
+        "command": "/bin/zsh -lc 'sleep 30'",
+        "cwd": "/tmp/vibench-fixture/repo",
+        "processId": "15089",
+        "source": "unifiedExecStartup",
+        "status": "inProgress",
+        "commandActions": [
+          {
+            "type": "unknown",
+            "command": "sleep 30"
+          }
+        ],
+        "aggregatedOutput": null,
+        "exitCode": null,
+        "durationMs": null,
+        "startedAtMs": 1796118002743,
+        "completedAtMs": null
+      }
+    }
+  },
+  {
+    "seq": 22,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "subtype": "interrupted",
+      "outcome": "interrupted"
+    },
+    "detail": null
+  },
+  {
+    "seq": 29,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "AFTER"
+    },
+    "detail": null
+  },
+  {
+    "seq": 34,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "subtype": "completed",
+      "outcome": "completed"
+    },
+    "detail": null
+  }
+]

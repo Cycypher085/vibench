@@ -1,0 +1,7 @@
+{
+  "kind": "result",
+  "id": "cmd_106",
+  "name": "sessions.interrupt",
+  "ok": true,
+  "payload": {}
+}

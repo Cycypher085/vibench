@@ -1,0 +1,6 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+
+patchedDependencies:
+  '@codemirror/commands@6.11.1': patches/@codemirror__commands@6.11.1.patch

@@ -1,0 +1,45 @@
+{
+  "source": {
+    "record": null,
+    "note": "手写的，不是来自真实会话：真实数据里没有多选题。两题，第 1 题可多选，第 2 题单选；第 1 题有一个 label 带逗号加空格，用来看选中的 label 原样放进数组。2026-09-29"
+  },
+  "toolUseId": "toolu_handwritten_multi_select",
+  "input": {
+    "questions": [
+      {
+        "question": "这次要支持哪些登录方式？",
+        "header": "登录方式",
+        "multiSelect": true,
+        "options": [
+          {
+            "label": "用户名和密码",
+            "description": "现在就有的方式，保留。"
+          },
+          {
+            "label": "邮箱验证码",
+            "description": "不用记密码，要接一个发信服务。"
+          },
+          {
+            "label": "Passkey, 指纹或面容",
+            "description": "最安全，要求浏览器支持 WebAuthn。"
+          }
+        ]
+      },
+      {
+        "question": "登录状态保持多久？",
+        "header": "保持时间",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "180 天",
+            "description": "和现在一样，每次访问顺延。"
+          },
+          {
+            "label": "30 天",
+            "description": "更保守，手机上要更经常重新登录。"
+          }
+        ]
+      }
+    ]
+  }
+}

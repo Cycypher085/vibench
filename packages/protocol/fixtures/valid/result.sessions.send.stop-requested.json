@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_104",
+  "name": "sessions.send",
+  "ok": false,
+  "error": {
+    "code": "stop_requested",
+    "message": "a stop is under way"
+  }
+}

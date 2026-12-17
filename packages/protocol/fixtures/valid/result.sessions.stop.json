@@ -1,0 +1,7 @@
+{
+  "kind": "result",
+  "id": "cmd_107",
+  "name": "sessions.stop",
+  "ok": true,
+  "payload": {}
+}

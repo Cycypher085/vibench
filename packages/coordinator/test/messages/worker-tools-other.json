@@ -1,0 +1,122 @@
+[
+  {
+    "name": "add_task_note",
+    "description": "Append one sentence on progress to an assigned Task when a stage finishes, the approach changes or a long wait begins. Skip routine steps. A progress note does not wake the Router.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "pattern": "^T[1-9]\\d*$",
+          "description": "Task ID: T followed by a positive integer without leading zeros."
+        },
+        "note": {
+          "type": "string",
+          "description": "Progress in at most 200 Unicode code points."
+        }
+      },
+      "required": [
+        "task",
+        "note"
+      ]
+    }
+  },
+  {
+    "name": "notify_router",
+    "description": "Use this only when you will keep working and have a finding the Router should know. The message goes into the next batch without waking the Router. Use add_task_note for progress on an assigned Task. If you need an answer or have finished, end the turn with your reply.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string",
+          "description": "What the Router should know while you continue working."
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "submit_artifact",
+    "description": "Submit one file for the user to open as an Artifact. Changed source code is not an Artifact. The file is copied as it is now; submitting the same path again adds a version to the same Artifact, even across Workers. Include the version even for the first submission (A5-1). Refer to it by the returned ID in your reply.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Absolute path of the file, or relative to your working directory."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Short title for the user."
+        }
+      },
+      "required": [
+        "path",
+        "title"
+      ]
+    }
+  },
+  {
+    "name": "read_status",
+    "description": "Read the current Status, Tasks, Decisions, active Workers and open Flags and Questions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "list",
+    "description": "List tasks, decisions, flags, workers, questions or artifacts, one per line.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "what": {
+          "type": "string",
+          "enum": [
+            "tasks",
+            "flags",
+            "workers",
+            "decisions",
+            "questions",
+            "artifacts"
+          ],
+          "description": "tasks, decisions, flags, workers, questions or artifacts"
+        },
+        "archived": {
+          "description": "Include archived Workers.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "what"
+      ]
+    }
+  },
+  {
+    "name": "read",
+    "description": "Read a Task, Decision, Flag, Question, Artifact or Worker. A Question includes its options and any answer. For Artifacts, use a versioned ID like A5-1 or A5-2 to read that version and see the latest ID. You get records only; to see the file, read its original path, which gives the file as it is now.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Use the Worker name or a prefix followed by a positive integer without leading zeros. Prefixes: T for a Task, D for a Decision, F for a Flag, A for an Artifact, Q for a Question."
+        },
+        "notes": {
+          "description": "Use all to read the entire Task note history; the default is the latest ten.",
+          "type": "string",
+          "const": "all"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  }
+]

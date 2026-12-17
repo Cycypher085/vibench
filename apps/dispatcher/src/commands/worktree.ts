@@ -1,0 +1,247 @@
+import { cpSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import type { CommandPayload, ResultPayload } from '@vibench/protocol';
+import { CommandError } from '../errors.ts';
+import { git, gitQuery, statusEntries } from '../git.ts';
+import { repoValidate } from './repo.ts';
+
+/** Lines of `git status` shown when a dirty worktree refuses removal or a fast-forward. */
+const DIRTY_DETAIL_LINES = 20;
+
+/**
+ * Makes the worktree of an issue. Without a path it goes to
+ * <worktreeRoot>/<directory name of the repository>/<branch with every / replaced by ->.
+ */
+export async function worktreeCreate(
+  { repoPath, branch, mode, base, path }: CommandPayload<'worktree.create'>,
+  worktreeRoot: string,
+): Promise<ResultPayload<'worktree.create'>> {
+  const repo = await repoValidate({ path: repoPath });
+  await requireBranchName(repo.path, branch);
+  if (base) await requireBranchName(repo.path, base);
+  const target = base ?? repo.currentBranch;
+  if (!target)
+    throw new CommandError('worktree_no_target', `the repository is not on a branch (detached HEAD): ${repo.path}`);
+  if (!(await branchCommit(repo.path, target)))
+    throw new CommandError('worktree_no_target', `target branch does not exist or has no commits: ${target}`);
+  const at = path ?? join(worktreeRoot, basename(repo.path), branch.split('/').at(-1)!);
+
+  // A directory deleted by hand stays registered and blocks a new worktree at the same path.
+  const pruned = await git(repo.path, ['worktree', 'prune']);
+  if (pruned.exitCode) throw new CommandError('git_failed', 'git worktree prune failed', pruned.stderr);
+  const branchExists = (await branchCommit(repo.path, branch)) !== null;
+  if (mode === 'new' && branchExists)
+    throw new CommandError('worktree_branch_exists', `branch already exists: ${branch}`);
+  if (lstatSync(at, { throwIfNoEntry: false })) {
+    if (mode === 'restore' && (await isWorktreeOf(repo.path, at)) && (await checkedOutBranch(at)) === branch)
+      return { path: at, branch, target, baseCommit: await headOf(at), createdBranch: false };
+    throw new CommandError('worktree_path_exists', `path is occupied: ${at}`);
+  }
+
+  mkdirSync(dirname(at), { recursive: true });
+  const added = await git(
+    repo.path,
+    branchExists ? ['worktree', 'add', at, branch] : ['worktree', 'add', '-b', branch, at, `refs/heads/${target}`],
+  );
+  if (added.exitCode) throw new CommandError('git_failed', 'git worktree add failed', added.stderr);
+  return { path: at, branch, target, baseCommit: await headOf(at), createdBranch: !branchExists };
+}
+
+/** What git says about the worktree and its branch compared with target. */
+export async function worktreeStatus({
+  repoPath,
+  path,
+  branch,
+  target,
+}: CommandPayload<'worktree.status'>): Promise<ResultPayload<'worktree.status'>> {
+  const repo = await repoValidate({ path: repoPath });
+  await requireBranchName(repo.path, branch);
+  await requireBranchName(repo.path, target);
+  const exists = await isWorktreeOf(repo.path, path);
+  const dirty = exists ? (await statusEntries(path)).length : null;
+  const head = await branchCommit(repo.path, branch);
+  const targetCommit = await branchCommit(repo.path, target);
+  // Without both branches there is nothing to compare; merge-tree would even report a missing one as a conflict.
+  if (!head || !targetCommit)
+    return {
+      exists,
+      branchExists: head !== null,
+      head: null,
+      ahead: null,
+      behind: null,
+      mergeBase: null,
+      dirty,
+      wouldConflict: null,
+      integrated: null,
+    };
+
+  const log = await gitQuery(repo.path, ['log', '-1', '--format=%H%x00%s%x00%cI', head, '--']);
+  if (log.exitCode) throw new CommandError('git_failed', 'cannot read the last commit', log.stderr);
+  const [commit, subject, committedAt] = log.stdout.replace(/\n$/, '').split('\0');
+  const counts = await gitQuery(repo.path, ['rev-list', '--left-right', '--count', `${targetCommit}...${head}`]);
+  if (counts.exitCode) throw new CommandError('git_failed', 'cannot count commits', counts.stderr);
+  const [behind, ahead] = counts.stdout.trim().split(/\s+/).map(Number);
+  const base = await gitQuery(repo.path, ['merge-base', targetCommit, head]);
+  // 1 without output: the two share no history.
+  if (base.exitCode > 1) throw new CommandError('git_failed', 'git merge-base failed', base.stderr);
+  const merged = await gitQuery(repo.path, [
+    'merge-tree',
+    '--write-tree',
+    '--quiet',
+    '--allow-unrelated-histories',
+    targetCommit,
+    head,
+  ]);
+  if (merged.exitCode !== 0 && merged.exitCode !== 1)
+    throw new CommandError('git_failed', 'git merge-tree failed', merged.stderr);
+  return {
+    exists,
+    branchExists: true,
+    head: { commit: commit!, subject: subject!, committedAt: new Date(committedAt!).toISOString() },
+    ahead: ahead!,
+    behind: behind!,
+    mergeBase: base.exitCode === 0 ? base.stdout.trim() : null,
+    dirty,
+    wouldConflict: merged.exitCode === 1,
+    integrated: await isAncestor(repo.path, head, targetCommit),
+  };
+}
+
+/**
+ * Moves the branch, checked out in a clean worktree, to target with `git merge --ff-only`. Whether it should
+ * is the server's call; this only refuses what git could not do cleanly.
+ */
+export async function worktreeFastForward({
+  repoPath,
+  path,
+  branch,
+  target,
+}: CommandPayload<'worktree.fast_forward'>): Promise<ResultPayload<'worktree.fast_forward'>> {
+  const repo = await repoValidate({ path: repoPath });
+  await requireBranchName(repo.path, branch);
+  await requireBranchName(repo.path, target);
+  if (!lstatSync(path, { throwIfNoEntry: false })) throw new CommandError('path_not_found', `no such worktree: ${path}`);
+  if (!(await isWorktreeOf(repo.path, path)) || (await checkedOutRef(path)) !== `refs/heads/${branch}`)
+    throw new CommandError('path_occupied', `not the worktree of ${branch} in ${repo.path}: ${path}`);
+  const changes = await statusEntries(path);
+  if (changes.length)
+    throw new CommandError(
+      'worktree_dirty',
+      `worktree has uncommitted changes: ${path}`,
+      changes.slice(0, DIRTY_DETAIL_LINES).join('\n'),
+    );
+  const targetCommit = await branchCommit(repo.path, target);
+  if (!targetCommit) throw new CommandError('worktree_no_target', `target branch does not exist or has no commits: ${target}`);
+  const before = await headOf(path);
+  if (!(await isAncestor(repo.path, before, targetCommit)))
+    throw new CommandError('not_fast_forward', `${branch} has commits ${target} does not have`);
+
+  const merged = await git(path, ['merge', '--ff-only', '--quiet', targetCommit]);
+  if (merged.exitCode) throw new CommandError('git_failed', 'git merge --ff-only failed', merged.stderr);
+  const head = await headOf(path);
+  const moved = await gitQuery(path, ['rev-list', '--count', `${before}..${head}`]);
+  if (moved.exitCode) throw new CommandError('git_failed', 'cannot count commits', moved.stderr);
+  return { before, head, commits: Number(moved.stdout.trim()) };
+}
+
+/**
+ * Removes the worktree directory, first copying its tmp/ to preserveTmpTo, and with deleteMergedBranch
+ * also the branch once it is merged into target. Refuses uncommitted changes unless forced.
+ */
+export async function worktreeRemove({
+  repoPath,
+  path,
+  branch,
+  target,
+  force,
+  deleteMergedBranch,
+  preserveTmpTo,
+}: CommandPayload<'worktree.remove'>): Promise<ResultPayload<'worktree.remove'>> {
+  const repo = await repoValidate({ path: repoPath });
+  await requireBranchName(repo.path, branch);
+  await requireBranchName(repo.path, target);
+  const exists = await isWorktreeOf(repo.path, path);
+  if (!exists && lstatSync(path, { throwIfNoEntry: false }))
+    throw new CommandError('path_occupied', `not a worktree of ${repo.path}: ${path}`);
+  if (exists && !force) {
+    const changes = await statusEntries(path);
+    if (changes.length)
+      throw new CommandError(
+        'worktree_dirty',
+        `worktree has uncommitted changes: ${path}`,
+        changes.slice(0, DIRTY_DETAIL_LINES).join('\n'),
+      );
+  }
+
+  const preserved = exists && preserveTmpTo ? preserveTmp(path, preserveTmpTo) : null;
+  const removed = await git(
+    repo.path,
+    exists ? ['worktree', 'remove', ...(force ? ['--force'] : []), path] : ['worktree', 'prune'],
+  );
+  if (removed.exitCode) throw new CommandError('git_failed', 'git worktree remove failed', removed.stderr);
+
+  const head = await branchCommit(repo.path, branch);
+  if (!head) return { branchDeleted: true, preserved };
+  const targetCommit = await branchCommit(repo.path, target);
+  if (!deleteMergedBranch || !targetCommit || !(await isAncestor(repo.path, head, targetCommit)))
+    return { branchDeleted: false, preserved };
+  // The directory is gone already, so a branch git will not delete (checked out elsewhere) is just kept.
+  const deleted = await git(repo.path, ['branch', '-D', branch]);
+  return { branchDeleted: deleted.exitCode === 0, preserved };
+}
+
+/** Copies <path>/tmp into `to`, keeping files already there. null when there is no tmp/ directory. */
+function preserveTmp(path: string, to: string): string | null {
+  const tmp = join(path, 'tmp');
+  if (!lstatSync(tmp, { throwIfNoEntry: false })?.isDirectory()) return null;
+  cpSync(tmp, to, { recursive: true, force: false, errorOnExist: false });
+  return to;
+}
+
+async function requireBranchName(repo: string, name: string): Promise<void> {
+  const valid = await gitQuery(repo, ['check-ref-format', `refs/heads/${name}`]);
+  if (valid.exitCode || name.startsWith('-'))
+    throw new CommandError('invalid_command', `not a valid branch name: ${name}`);
+}
+
+/** The commit a local branch points at, or null when there is no such branch (or it has no commits yet). */
+async function branchCommit(repo: string, name: string): Promise<string | null> {
+  const resolved = await gitQuery(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}^{commit}`]);
+  return resolved.exitCode ? null : resolved.stdout.trim();
+}
+
+async function isAncestor(repo: string, commit: string, of: string): Promise<boolean> {
+  const checked = await gitQuery(repo, ['merge-base', '--is-ancestor', commit, of]);
+  if (checked.exitCode > 1) throw new CommandError('git_failed', 'git merge-base failed', checked.stderr);
+  return checked.exitCode === 0;
+}
+
+/** `path` is the root of a worktree that belongs to the repository at `repo`. */
+async function isWorktreeOf(repo: string, path: string): Promise<boolean> {
+  if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) return false;
+  const top = await gitQuery(path, ['rev-parse', '--show-toplevel', '--git-common-dir']);
+  const ours = await gitQuery(repo, ['rev-parse', '--git-common-dir']);
+  if (top.exitCode || ours.exitCode) return false;
+  const [toplevel, commonDir] = top.stdout.trim().split('\n');
+  return (
+    realpathSync(toplevel!) === realpathSync(path) &&
+    realpathSync(resolve(path, commonDir!)) === realpathSync(resolve(repo, ours.stdout.trim()))
+  );
+}
+
+/** The full ref the worktree has checked out, e.g. refs/heads/vibench/12; null when HEAD is detached. */
+async function checkedOutRef(path: string): Promise<string | null> {
+  const head = await gitQuery(path, ['symbolic-ref', '--quiet', 'HEAD']);
+  return head.exitCode ? null : head.stdout.trim();
+}
+
+async function checkedOutBranch(path: string): Promise<string | null> {
+  const head = await gitQuery(path, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
+  return head.exitCode ? null : head.stdout.trim();
+}
+
+async function headOf(path: string): Promise<string> {
+  const head = await gitQuery(path, ['rev-parse', 'HEAD']);
+  if (head.exitCode) throw new CommandError('git_failed', 'cannot read HEAD of the worktree', head.stderr);
+  return head.stdout.trim();
+}

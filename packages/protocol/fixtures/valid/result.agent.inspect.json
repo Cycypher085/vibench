@@ -1,0 +1,25 @@
+{
+  "kind": "result",
+  "id": "cmd_inspect",
+  "name": "agent.inspect",
+  "ok": true,
+  "payload": {
+    "agent": "codex",
+    "installed": true,
+    "version": "0.161.0",
+    "authenticated": true,
+    "models": [
+      {
+        "id": "gpt-6.1-sol",
+        "displayName": "GPT-6.1 Sol",
+        "isDefault": true,
+        "efforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "defaultEffort": "medium"
+      }
+    ]
+  }
+}

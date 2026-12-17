@@ -1,0 +1,738 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { paths } from '@/app/paths.ts';
+import { question, systemEvent, userSays, userTalks, workerReply } from '@/storybook/coordinator/build.ts';
+import { demoAnswer, demoEnd, replyAdvance } from '@/storybook/coordinator/work-demo.ts';
+import imageUrl from '@/storybook/data/login-ok.png';
+import { coordinatorOf, playCoordinator } from '@/storybook/fake-server/coordinators.ts';
+import { storyRouter } from '@/storybook/route.ts';
+import { answerDrafts, panelClock, queryClient, server } from '@/storybook/runtime.ts';
+import { ARTIFACTS_ID, artifactsWorld } from '@/storybook/scenes/coordinator-artifacts.ts';
+import { ASKING_ID, askingWorld } from '@/storybook/scenes/coordinator-questions.ts';
+import { mobileWorld } from '@/storybook/scenes/coordinator-mobile.ts';
+import { CoordinatorsPage } from './CoordinatorsPage.tsx';
+
+const meta = {
+  title: 'Coordinator/手机处理',
+  id: 'coordinator-mobile-flow',
+  component: CoordinatorsPage,
+  parameters: { url: paths.coordinators(), world: mobileWorld() },
+} satisfies Meta<typeof CoordinatorsPage>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const body = () => within(document.body);
+const button = (name: string | RegExp) => body().findByRole('button', { name });
+const click = async (name: string | RegExp) => userEvent.click(await button(name));
+const field = (name: string) => body().findByRole('textbox', { name });
+const back = () => storyRouter.current!.navigate(-1);
+/** Nothing of another Coordinator is offered while something here waits. */
+const noNext = () =>
+  expect(
+    within(document.querySelector<HTMLElement>('.mob-actions')!).queryByRole('button', { name: /下一件|回待办/ }),
+  ).toBeNull();
+const closeFlags = () =>
+  playCoordinator(server, 'search', (demo) => ({
+    ...demo,
+    work: { ...demo.work, flags: demo.work.flags.map((flag) => ({ ...flag, status: 'closed' as const })) },
+  }));
+const tray = () => body().findByRole('dialog', { name: '答题' });
+const questions = paths.coordinator('search', { target: { kind: 'question', n: 2 } });
+const release = paths.coordinator('release', { target: { kind: 'router' } });
+const site = paths.coordinator('search') + '?worker=fts5-check';
+
+export const Journey: Story = {
+  name: '01–13、15 · 交两题，跟进 F2 到解除，等原批次恢复，读完回待办',
+  play: async () => {
+    await click(/从第一件开始.*4 件/);
+    const panel = await tray();
+    const thread = document.querySelector('.th-scroll')!;
+    expect(panel.clientHeight).toBeLessThan(window.innerHeight);
+    expect(thread.closest('[inert]')).toBeNull();
+    await click(/trigram.*建议/);
+    await body().findByRole('region', { name: 'Question Q3' });
+    await click('Q2');
+    await click('补充说明');
+    await userEvent.type(await field('自己写回答'), '  先试  ');
+    await click('Q3');
+    await click('写一段话');
+    await userEvent.type(await field('自己写回答'), ' 用 LIKE ');
+    await click('核对答案');
+    await userEvent.type(await field('整组补充'), '  测完再定  ');
+    expect(server.coordinatorWrites).toEqual([]);
+    // Read the top of the Thread while checking the answers. Submitting should show the receipt.
+    thread.scrollTop = 0;
+    thread.dispatchEvent(new Event('scroll'));
+    await click('提交');
+    await waitFor(() => expect(document.querySelector('.th .ub')).not.toBeNull());
+    const note = await body().findByText('测完再定', { exact: false, selector: '.ub-line' });
+    await waitFor(() =>
+      expect(note.getBoundingClientRect().bottom).toBeLessThanOrEqual(thread.getBoundingClientRect().bottom + 1),
+    );
+    expect(server.coordinatorWrites).toEqual([
+      {
+        call: 'answer',
+        id: 'search',
+        group: 2,
+        answers: [
+          { n: 2, option: 'trigram', text: '  先试  ' },
+          { n: 3, text: ' 用 LIKE ' },
+        ],
+        note: '  测完再定  ',
+      },
+    ]);
+    playCoordinator(server, 'search', (demo) => replyAdvance(demo, () => '已转给开发。'));
+    await body().findByText('已转给开发。');
+    await click(/F2.*性能验证被阻塞.*查看/);
+    await click(/fts5-check.*看现场/);
+    await click('展开全屏');
+    await click('回到半屏');
+    await click('接管');
+    await button('交回');
+    await userEvent.type(await field('对 fts5-check 说'), ' 先测{Enter}一万条 ');
+    expect(server.coordinatorWrites).toHaveLength(1);
+    await click('发送给 fts5-check');
+    await waitFor(() => expect(body().getByRole('button', { name: '交回' })).toBeEnabled());
+    await click('交回');
+    await click('写总结再交回');
+    await body().findByText('正在给 Coordinator 写总结');
+    playCoordinator(server, 'search', (demo) => {
+      const sent = demo.work.entries.at(-1)!;
+      const summary = {
+        ...workerReply(sent.seq + 1, sent.at, 'fts5-check', '耗时 38 ms'),
+        links: ['fts5-check', 'E:' + sent.seq],
+      };
+      return replyAdvance(
+        { ...demo, work: { ...demo.work, entries: [...demo.work.entries, summary] } },
+        () => '继续查另一台设备。',
+      );
+    });
+    await within(document.querySelector<HTMLElement>('.right')!).findByText('Coordinator 已收到总结');
+    await back();
+    await within(document.querySelector<HTMLElement>('.center')!).findByText('继续查另一台设备。');
+    expect(document.querySelector('.mob-actions')).not.toHaveTextContent('Coordinator 已收到总结');
+    noNext();
+    closeFlags();
+    await click(/^下一件.*发布流程整理/);
+    await click('换一条会话再试');
+    await body().findByText(/正在重试原来这一批/);
+    noNext();
+    playCoordinator(server, 'release', (demo) => replyAdvance(demo, () => '发布说明已生成。'));
+    await body().findByText(/Coordinator 已恢复/);
+    await click(/^下一件.*托管直连/);
+    await body().findByText(/✓ 已读/);
+    await click(/本轮已看完.*回待办/);
+    await body().findByText('没有在等你的事');
+    const entries = coordinatorOf(server, 'search').demo.work.entries;
+    expect(entries.filter((e) => e.kind === 'user.answer')).toHaveLength(1);
+    expect(entries.find((e) => e.kind === 'user.message' && e.to === 'fts5-check')).toMatchObject({
+      content: { via: 'session', text: ' 先测\n一万条 ' },
+      expects: null,
+      placement: { inBatch: null },
+    });
+    expect(server.coordinatorWrites.map((w) => w.call)).toEqual(['answer', 'send', 'hand-back', 'switch-router']);
+  },
+};
+
+/** search-api's two questions, then one of fts5-check's, then F2; another Coordinator waits behind them. */
+function remainingWorld() {
+  const world = mobileWorld();
+  const { work } = world.coordinators![0]!.demo;
+  const asked = { askedEntry: 3, forWorker: 'fts5-check', createdAt: new Date(Date.now() - 600_000).toISOString() };
+  work.questions = [...work.questions, question(4, '短词搜索单独建索引吗？', asked)];
+  return world;
+}
+
+export const Remaining: Story = {
+  name: '答完一组，剩下的一组和 Flag 依次直接显示，全部处理完才出现下一件',
+  parameters: { world: remainingWorld() },
+  play: async () => {
+    const closed = () => waitFor(() => expect(body().queryByRole('dialog', { name: '答题' })).toBeNull());
+    await click(/从第一件开始/);
+    await click('核对答案');
+    await click('提交');
+    await closed();
+    const left = await button(/fts5-check 问了 1 个问题.*回答/);
+    expect(left).toBeVisible();
+    noNext();
+    // Shown, not opened: the panel waits for the user.
+    expect(body().queryByRole('dialog', { name: '答题' })).toBeNull();
+    await userEvent.click(left);
+    await body().findByRole('region', { name: 'Question Q4' });
+    await click('收起');
+    await closed();
+    await click(/fts5-check 问了 1 个问题.*回答/);
+    await click(/是.*建议/);
+    await click('提交');
+    await closed();
+    await button(/F2.*性能验证被阻塞.*查看/);
+    noNext();
+    closeFlags();
+    await button(/^下一件.*发布流程整理/);
+  },
+};
+
+export const ReviewWords: Story = {
+  name: '核对页逐字匹配提交后的回答，忽略纯空白补充，保留正文首尾空白',
+  parameters: { url: questions },
+  play: async () => {
+    const words = async (n: number) => (await button('改答 Q' + n)).querySelector('small')!.nextSibling!.textContent;
+    await click(/trigram.*建议/);
+    await click('写一段话');
+    await userEvent.type(await field('自己写回答'), '  保留  ');
+    await click('核对答案');
+    const pure = await words(2);
+    await click('改答 Q2');
+    await click('补充说明');
+    await userEvent.type(await field('自己写回答'), '   ');
+    await click('核对答案');
+    const reviewed = [await words(2), await words(3)];
+    await click('提交');
+    await waitFor(() => expect(document.querySelectorAll('.th .ub-line')).toHaveLength(2));
+    expect(server.coordinatorWrites[0]).toMatchObject({
+      answers: [
+        { n: 2, option: 'trigram' },
+        { n: 3, text: '  保留  ' },
+      ],
+    });
+    const sent = Array.from(document.querySelectorAll('.th .ub-line'), (line) => line.lastChild!.textContent);
+    expect([pure, ...reviewed]).toEqual([sent[0], ...sent]);
+  },
+};
+
+export const Sending: Story = {
+  name: '同组提交在途时不能从题页进入核对',
+  parameters: { url: questions },
+  play: async () => {
+    const review = await button('核对答案');
+    void answerDrafts.submit(
+      'search',
+      2,
+      () => new Promise(() => {}),
+      () => '',
+    );
+    await waitFor(() => expect(body().getByRole('button', { name: '跳过这题' })).toBeDisabled());
+    expect(review).toBeDisabled();
+  },
+};
+
+export const LongThread: Story = {
+  name: '在托盘上方翻到旧消息，提交回到自己的回答，随后看到 Router 回复',
+  parameters: { url: paths.coordinator(ASKING_ID) + '?question=1', world: askingWorld() },
+  play: async () => {
+    await click(/trigram.*建议/);
+    await userEvent.type(await field('整组补充'), '继续测性能');
+    const thread = document.querySelector<HTMLElement>('.th-scroll')!;
+    expect(thread.scrollHeight).toBeGreaterThan(thread.clientHeight);
+    thread.scrollTop = 0;
+    thread.dispatchEvent(new Event('scroll'));
+    await click('提交');
+    const words = within(thread);
+    const receipt = await words.findByText(/继续测性能/, { selector: '.ub-line' });
+    const inside = (node: HTMLElement) => {
+      expect(node.getBoundingClientRect().top).toBeGreaterThanOrEqual(thread.getBoundingClientRect().top);
+      expect(node.getBoundingClientRect().bottom).toBeLessThanOrEqual(thread.getBoundingClientRect().bottom + 1);
+    };
+    await waitFor(() => inside(receipt));
+    playCoordinator(server, ASKING_ID, (demo) => replyAdvance(demo, () => '开始跑基准。'));
+    const reply = await words.findByText('开始跑基准。');
+    await waitFor(() => inside(reply));
+  },
+};
+
+export const Review: Story = {
+  name: '03–05 · 全屏材料返回、收起续答、全跳过、失败留稿',
+  parameters: { world: artifactsWorld(), url: paths.coordinator(ARTIFACTS_ID) + '?question=1' },
+  play: async () => {
+    const panel = await tray();
+    await userEvent.click(within(panel).getByRole('button', { name: '最大化' }));
+    await within(panel).findByRole('region', { name: '完整消息' });
+    await click('写一段话');
+    await userEvent.type(await field('自己写回答'), '暂定');
+    await userEvent.click(
+      within(within(panel).getByRole('group', { name: '这组问题的参考文件' })).getByRole('button', { name: /A7/ }),
+    );
+    await waitFor(() => expect(storyRouter.current!.state.location.state.layers.at(-1)).toBe('viewer'));
+    await back();
+    expect(await field('自己写回答')).toHaveValue('暂定');
+    expect(within(panel).getByRole('button', { name: '退出最大化' })).toBeVisible();
+    expect(within(panel).getByRole('button', { name: /A 版/ })).toBeVisible();
+    await click('跳过这题');
+    await click('收起');
+    await click(/问了 2 个问题.*回答/);
+    await body().findByRole('region', { name: 'Question Q2' });
+    await click('跳过这题');
+    await body().findByText(/2 题没答.*「没回答」.*离开等待/);
+    await userEvent.type(await field('整组补充'), '暂缓');
+    server.world.answers.answerCoordinatorQuestionGroup = {
+      fail: { status: 500, code: 'internal_error', message: '服务器出错' },
+    };
+    await click('提交');
+    await body().findByText(/服务器出错/);
+    expect(await field('整组补充')).toHaveValue('暂缓');
+    delete server.world.answers.answerCoordinatorQuestionGroup;
+    await click('提交');
+    await waitFor(() => expect(body().queryByRole('dialog', { name: '答题' })).toBeNull());
+    expect(server.coordinatorWrites.at(-1)).toMatchObject({ answers: [], note: '暂缓' });
+  },
+};
+
+export const Cancel: Story = {
+  name: '首题取消仍能继续，全组取消解释后收起',
+  parameters: { url: questions },
+  play: async () => {
+    await click('写一段话');
+    const cancel = (n: number) =>
+      playCoordinator(server, 'search', (demo) => ({
+        ...demo,
+        work: {
+          ...demo.work,
+          questions: demo.work.questions.map((q) =>
+            q.n === n ? { ...q, status: 'cancelled', cancelReason: '已经决定' } : q,
+          ),
+        },
+      }));
+    cancel(2);
+    await body().findByRole('region', { name: 'Question Q3' });
+    expect(document.body).not.toHaveTextContent('这道题已经结束');
+    await click('核对答案');
+    await body().findByText(/1 题没答/);
+    cancel(3);
+    await body().findByText('这组问题已经取消');
+    panelClock.fire();
+    await waitFor(() => expect(body().queryByRole('dialog', { name: '答题' })).toBeNull());
+    expect(server.coordinatorWrites).toEqual([]);
+  },
+};
+
+function conflictWorld() {
+  const world = mobileWorld();
+  const demo = world.coordinators![1]!.demo;
+  demo.work.questions = [
+    question(1, '保留发布说明？', { askedEntry: 2 }),
+    question(2, '发布到哪里？', { askedEntry: 3 }),
+  ];
+  return world;
+}
+
+export const Recovery: Story = {
+  name: '07–08 · 两组草稿，200 后再次停止，重试成功再交',
+  parameters: { url: release, world: conflictWorld() },
+  play: async () => {
+    await click(/其他待办/);
+    const sheet = within(await body().findByRole('dialog', { name: '其他待办' }));
+    await userEvent.click(sheet.getByText('保留发布说明？'));
+    await click('核对答案');
+    await userEvent.type(await field('整组补充'), '发布草稿');
+    expect(await button('提交')).toBeDisabled();
+    await click('收起');
+    server.world.answers.switchCoordinatorRouter = { holdResponse: true };
+    const change = await button('换一条会话再试');
+    change.click();
+    change.click();
+    await waitFor(() => expect(server.responseHeld('switchCoordinatorRouter')).toBe(true));
+    expect(server.coordinatorWrites.map((w) => w.call)).toEqual(['switch-router']);
+    playCoordinator(server, 'release', (demo) => ({
+      ...demo,
+      work: {
+        ...demo.work,
+        router: {
+          ...demo.work.router,
+          state: 'stopped',
+          reason: { code: 'turn_timeout', final: true, entry: 2 },
+        },
+      },
+    }));
+    expect(await button('换一条会话再试')).toBeDisabled();
+    delete server.world.answers.switchCoordinatorRouter;
+    server.releaseResponse('switchCoordinatorRouter');
+    await waitFor(() => expect(body().getByRole('button', { name: '换一条会话再试' })).toBeEnabled());
+    await click('换一条会话再试');
+    await body().findByText(/正在重试原来这一批/);
+    playCoordinator(server, 'release', (demo) => replyAdvance(demo));
+    await body().findByText(/Coordinator 已恢复/);
+    await click(/问了 1 个问题.*回答/);
+    expect(await field('整组补充')).toHaveValue('发布草稿');
+    await click('提交');
+    await waitFor(() =>
+      expect(server.coordinatorWrites.at(-1)).toMatchObject({ call: 'answer', group: 2, note: '发布草稿' }),
+    );
+  },
+};
+
+export const Contested: Story = {
+  name: '另一个页面抢先交，409 重读不重发',
+  parameters: { url: questions },
+  play: async () => {
+    await click('核对答案');
+    playCoordinator(server, 'search', (demo) => demoAnswer(demo, 2, [{ n: 2, text: '别处已答' }]), { quiet: true });
+    await click('提交');
+    await body().findByText(/已经答过或取消了/);
+    expect(server.coordinatorWrites).toHaveLength(1);
+    expect(coordinatorOf(server, 'search').demo.work.entries.filter((e) => e.kind === 'user.answer')).toHaveLength(1);
+  },
+};
+
+export const Interrupt: Story = {
+  name: '10 · 打断在状态行，在途禁用，等系统时隐藏，旧会话只读',
+  parameters: { url: site },
+  play: async () => {
+    await click('展开全屏');
+    const stop = await button('打断');
+    expect(stop.closest('.wd-state')).not.toBeNull();
+    server.world.answers.interruptCoordinatorWorker = { hang: true };
+    stop.click();
+    stop.click();
+    await waitFor(() => expect(stop).toBeDisabled());
+    expect(server.coordinatorWrites.map((w) => w.call)).toEqual(['interrupt']);
+    playCoordinator(server, 'search', (demo) => ({
+      ...demo,
+      work: {
+        ...demo.work,
+        workers: demo.work.workers.map((w) =>
+          w.name !== 'fts5-check'
+            ? w
+            : {
+                ...w,
+                state: { state: 'waiting_system', since: demo.now.toISOString(), reason: { kind: 'device_offline' } },
+                currentSession: { ...w.currentSession!, n: 2 },
+                sessions: [
+                  { ...w.sessions[0]!, id: 'as_old', endedAt: demo.now.toISOString() },
+                  { ...w.sessions[0]!, n: 2 },
+                ],
+              },
+        ),
+      },
+    }));
+    await waitFor(() => expect(body().queryByRole('button', { name: '打断' })).toBeNull());
+    await userEvent.selectOptions(await body().findByRole('combobox', { name: 'Worker 会话' }), '1');
+    await button('去当前会话');
+    expect(body().queryByRole('textbox', { name: '对 fts5-check 说' })).toBeNull();
+  },
+};
+
+export const AttachmentBack: Story = {
+  name: '浏览器返回只关预览，保留 Worker、Router 草稿和已发附件所在的 Thread',
+  parameters: { url: site },
+  play: async () => {
+    const png = await fetch(imageUrl).then((response) => response.blob());
+    const preview = async (name: string) => {
+      const before = storyRouter.current!.state.location;
+      await click('查看附件 ' + name);
+      await body().findByRole('dialog', { name });
+      await back();
+      await waitFor(() => expect(body().queryByRole('dialog', { name })).toBeNull());
+      expect(storyRouter.current!.state.location).toEqual(before);
+    };
+    await field('对 fts5-check 说');
+    const worker = within(document.querySelector<HTMLElement>('.right')!);
+    await userEvent.upload(worker.getByLabelText('选择附件'), new File([png], 'worker.png', { type: 'image/png' }));
+    await preview('worker.png');
+    expect(await field('对 fts5-check 说')).toHaveValue('![[worker.png]]');
+    await back();
+    await field('对 Coordinator 说，或用 @名字 对某个 Worker 说');
+    const thread = within(document.querySelector<HTMLElement>('.center')!);
+    await userEvent.upload(thread.getByLabelText('选择附件'), [
+      new File([png], 'router.png', { type: 'image/png' }),
+      new File(['日志'], 'log.txt', { type: 'text/plain' }),
+    ]);
+    await preview('router.png');
+    const send = await button('发送消息');
+    await waitFor(() => expect(send).toBeEnabled());
+    await userEvent.click(send);
+    await preview('log.txt');
+    await field('对 Coordinator 说，或用 @名字 对某个 Worker 说');
+  },
+};
+
+export const Files: Story = {
+  name: '10–11 · 附件未送达，归档确认，@ 与直接谈分流',
+  parameters: { url: site },
+  play: async () => {
+    await button('发送给 fts5-check');
+    playCoordinator(server, 'search', (demo) => {
+      const message = userTalks(4, demo.now.toISOString(), 'fts5-check', '补充日志');
+      message.placement.held = 'dropped';
+      message.placement.heldDetail = {
+        kind: 'attachments_failed',
+        code: 'file_too_large',
+        at: message.at,
+        file: 'err.log',
+        message: '过大',
+      };
+      return { ...demo, work: { ...demo.work, entries: [...demo.work.entries, message] } };
+    });
+    await within(document.querySelector<HTMLElement>('.right')!).findByText(/err.log/);
+    await back();
+    const input = await field('对 Coordinator 说，或用 @名字 对某个 Worker 说');
+    await userEvent.type(input, '@fts5-check 检查');
+    // With @fts5-check in it the field still says both ways and names no addressee (KI-171).
+    await expect(input).toHaveAccessibleName('对 Coordinator 说，或用 @名字 对某个 Worker 说');
+    await expect(input).not.toHaveAccessibleName(/fts5-check/);
+    // Sent straight to fts5-check: the button names no addressee.
+    expect(body().queryByRole('button', { name: '发送给 Coordinator' })).toBeNull();
+    await click('发送消息');
+    await body().findByText(/Coordinator 下一批会看到这句话/);
+    await click(/另有 .* 个|全部 Worker/);
+    await click(/已归档/);
+    await click(/prototype/);
+    const right = within(document.querySelector<HTMLElement>('.right')!);
+    await userEvent.upload(right.getByLabelText('选择附件'), new File(['a'], 'test.txt', { type: 'text/plain' }));
+    const send = await button('发送给 prototype');
+    await waitFor(() => expect(send).toBeEnabled());
+    await click('发送给 prototype');
+    await click('重新启用它并发送');
+    await body().findByText('要由你接管 prototype 吗？');
+    await click('不用接管');
+    await waitFor(() =>
+      expect(server.coordinatorWrites.at(-1)).toMatchObject({ via: 'session', reactivate: true, files: ['test.txt'] }),
+    );
+    expect(server.coordinatorWrites[0]).not.toHaveProperty('via');
+  },
+};
+
+export const HandBackScope: Story = {
+  name: '收起现场后只跟踪本次交回，其他 Worker 交回不覆盖，结束后清除',
+  parameters: { url: site },
+  play: async () => {
+    await click('接管');
+    await button('交回');
+    await userEvent.type(await field('对 fts5-check 说'), '试一次');
+    await click('发送给 fts5-check');
+    await waitFor(() => expect(body().getByRole('button', { name: '交回' })).toBeEnabled());
+    await click('交回');
+    await click('写总结再交回');
+    await body().findByText('正在给 Coordinator 写总结');
+    await back();
+    const dock = within(document.querySelector<HTMLElement>('.mob-actions')!);
+    await dock.findByText(/fts5-check · 已发起交回/);
+    playCoordinator(server, 'search', (demo) => {
+      const sent = demo.work.entries.at(-1)!;
+      const other = systemEvent(sent.seq + 1, sent.at, { event: 'handed_back', worker: 'review' });
+      const failed = {
+        ...workerReply(sent.seq + 2, sent.at, 'fts5-check', ''),
+        links: ['fts5-check', 'E:' + sent.seq],
+      };
+      return { ...demo, work: { ...demo.work, entries: [...demo.work.entries, other, failed] } };
+    });
+    await dock.findByText(/fts5-check · 总结没有完成/);
+    expect(dock.queryByText(/review ·/)).toBeNull();
+    playCoordinator(server, 'search', demoEnd);
+    await waitFor(() => expect(document.querySelector('.mob-actions')).not.toHaveTextContent('总结没有完成'));
+  },
+};
+
+export const LateHandBack: Story = {
+  name: '换到另一个 Worker 再收起现场，先前的交回回执晚到不再提示',
+  parameters: { url: site },
+  play: async () => {
+    await click('接管');
+    await button('交回');
+    await userEvent.type(await field('对 fts5-check 说'), '试一次');
+    await click('发送给 fts5-check');
+    server.world.answers.handBackCoordinatorWorker = { holdResponse: true };
+    await waitFor(() => expect(body().getByRole('button', { name: '交回' })).toBeEnabled());
+    await click('交回');
+    await click('写总结再交回');
+    await waitFor(() => expect(server.responseHeld('handBackCoordinatorWorker')).toBe(true));
+    await back();
+    await click(/另有 .* 个|全部 Worker/);
+    const workers = () => within(document.querySelector<HTMLElement>('.right')!);
+    await waitFor(() => expect(document.querySelector('.crd')).toHaveAttribute('data-surface', 'workers'));
+    await userEvent.click(await workers().findByRole('button', { name: /search-api/ }));
+    await field('对 search-api 说');
+    await back();
+    await workers().findByRole('button', { name: /fts5-check/ });
+    delete server.world.answers.handBackCoordinatorWorker;
+    server.releaseResponse('handBackCoordinatorWorker');
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    await back();
+    await button('查看全局');
+    expect(document.querySelector('.mob-actions')).not.toHaveTextContent('已发起交回');
+  },
+};
+
+export const HandBackFailure: Story = {
+  name: '交回被拒时保留接管状态，重试在途不能再交',
+  parameters: { url: site },
+  play: async () => {
+    const right = within((await field('对 fts5-check 说')).closest<HTMLElement>('.right')!);
+    await right.findByText('Coordinator 看得到你在这里说的话');
+    await click('接管');
+    await button('交回');
+    await userEvent.type(await field('对 fts5-check 说'), '只在这里说');
+    await click('发送给 fts5-check');
+    server.world.answers.handBackCoordinatorWorker = {
+      fail: { status: 500, code: 'internal_error', message: '无法交回' },
+    };
+    await waitFor(() => expect(body().getByRole('button', { name: '交回' })).toBeEnabled());
+    await click('交回');
+    await click('写总结再交回');
+    await right.findByText(/无法交回/);
+    expect(right.getByText(/Coordinator 看不到这段对话/)).toHaveTextContent('你已接管，Coordinator 看不到这段对话');
+    expect(document.body).not.toHaveTextContent('Coordinator 已收到总结');
+    await waitFor(() => expect(right.getByRole('button', { name: '交回' })).toBeEnabled());
+    server.world.answers.handBackCoordinatorWorker = { hang: true };
+    await waitFor(() => expect(body().getByRole('button', { name: '交回' })).toBeEnabled());
+    await click('交回');
+    await click('写总结再交回');
+    expect(await button('交回')).toBeDisabled();
+    await back();
+    await click(/另有 .* 个|全部 Worker/);
+    // In the list: the Thread's lines name it too.
+    const list = within(document.querySelector<HTMLElement>('.right')!);
+    await userEvent.click(await list.findByRole('button', { name: /fts5-check/ }));
+    expect(await button('交回')).toBeDisabled();
+    expect(server.coordinatorWrites.filter((w) => w.call === 'hand-back')).toHaveLength(2);
+  },
+};
+
+export const Usage: Story = {
+  name: '手动额度重试，不把离线和自动重试当作最终停止',
+  parameters: { url: release },
+  play: async () => {
+    await button('换一条会话再试');
+    const change = (
+      state: 'waiting' | 'stopped',
+      code: 'device_offline' | 'turn_timeout' | 'usage_limit',
+      manual = false,
+    ) =>
+      playCoordinator(server, 'release', (demo) => ({
+        ...demo,
+        work: { ...demo.work, router: { ...demo.work.router, state, reason: { code, manual, entry: 1 } } },
+      }));
+    change('waiting', 'device_offline');
+    await body().findByText('Coordinator 在等设备');
+    expect(body().queryByRole('button', { name: /重试|再试/ })).toBeNull();
+    change('stopped', 'turn_timeout');
+    await within(await body().findByRole('status', { name: 'Coordinator 的状态' })).findByText(/马上自动重试/);
+    expect(body().queryByRole('button', { name: /重试|再试/ })).toBeNull();
+    change('waiting', 'usage_limit', true);
+    const retry = await button('重试');
+    retry.click();
+    retry.click();
+    await body().findByText(/正在重试原来这一批/);
+    expect(server.coordinatorWrites.map((w) => w.call)).toEqual(['retry']);
+  },
+};
+
+export const InvalidSession: Story = {
+  name: '不存在的旧会话不会把话误发到当前会话',
+  parameters: { url: site + '&workerSession=404' },
+  play: async () => {
+    await body().findByText('找不到这条 Worker 会话');
+    expect(body().queryByRole('button', { name: '发送给 fts5-check' })).toBeNull();
+    await click('去当前会话');
+    await button('发送给 fts5-check');
+  },
+};
+
+export const Loading: Story = {
+  name: '正在加载手机首页',
+  parameters: { world: { ...mobileWorld(), answers: { listCoordinators: { hang: true } } } },
+  play: async () => {
+    await body().findByText(/正在读.*Coordinator 列表/);
+  },
+};
+
+export const EndFromInbox: Story = {
+  name: '在标题菜单确认 End 后回到原来的待办首页',
+  play: async () => {
+    await button(/从第一件开始/);
+    const key = storyRouter.current!.state.location.key;
+    await click(/^Issue 全文搜索/);
+    await click('Issue 全文搜索');
+    await userEvent.click(await body().findByRole('button', { name: 'End' }));
+    await click('End');
+    await button(/从第一件开始/);
+    expect(storyRouter.current!.state.location.key).toBe(key);
+  },
+};
+
+export const RetryList: Story = {
+  name: '加载失败后重新读取，点名称再回首页只退一层',
+  parameters: {
+    world: {
+      ...mobileWorld(),
+      answers: { listCoordinators: { fail: { status: 500, code: 'internal_error', message: '列表读取失败' } } },
+    },
+  },
+  play: async () => {
+    await button('再读一次');
+    delete server.world.answers.listCoordinators;
+    await click('再读一次');
+    await button(/从第一件开始/);
+    const key = storyRouter.current!.state.location.key;
+    await click(/^Issue 全文搜索/);
+    await click('回待办首页');
+    await button(/从第一件开始/);
+    expect(storyRouter.current!.state.location.key).toBe(key);
+  },
+};
+
+const narrow = {
+  globals: { viewport: { value: 'screen', isRotated: false } },
+  parameters: {
+    url: site,
+    viewport: { options: { screen: { name: '窄', styles: { width: '360px', height: '800px' }, type: 'mobile' } } },
+  },
+};
+/** The words take one line box, with the whole button to their right on the same line. */
+async function expectOneLine(text: string, action: string) {
+  const words = await body().findByText(text);
+  const range = document.createRange();
+  range.selectNodeContents(words);
+  expect(range.getClientRects()).toHaveLength(1);
+  const line = words.getBoundingClientRect();
+  const hand = (await button(action)).getBoundingClientRect();
+  expect(hand.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+  expect(hand.left).toBeGreaterThan(line.right - 1);
+  expect(Math.abs(hand.top + hand.height / 2 - (line.top + line.height / 2))).toBeLessThan(4);
+}
+
+export const TalkLine: Story = {
+  name: '360 宽接管状态和写总结的进度各只占一行，按钮在右边完整可见',
+  ...narrow,
+  play: async () => {
+    await click('接管');
+    await button('交回');
+    await userEvent.type(await field('对 fts5-check 说'), '只在这里说');
+    await click('发送给 fts5-check');
+    await expectOneLine('你已接管，Coordinator 看不到这段对话', '交回');
+    await waitFor(() => expect(body().getByRole('button', { name: '交回' })).toBeEnabled());
+    await click('交回');
+    await click('写总结再交回');
+    await expectOneLine('正在给 Coordinator 写总结', '接管');
+    expect(body().getAllByText(/正在给 Coordinator 写总结/)).toHaveLength(1);
+  },
+};
+
+export const CancelSend: Story = {
+  name: '手机上取消发送：按钮一直在，取消后收成一行；Worker 会话里也一样',
+  parameters: { url: site },
+  play: async () => {
+    await button('发送给 fts5-check');
+    playCoordinator(server, 'search', (demo) => {
+      const at = demo.now.toISOString();
+      const seq = Math.max(...demo.work.entries.map((entry) => entry.seq)) + 1;
+      const waiting = userTalks(seq + 1, at, 'fts5-check', '顺便看看 LIKE');
+      waiting.placement.held = 'worker';
+      return {
+        ...demo,
+        work: { ...demo.work, entries: [...demo.work.entries, userSays(seq, at, '重复的一句'), waiting] },
+      };
+    });
+    const right = within(document.querySelector<HTMLElement>('.right')!);
+    const cancel = await right.findByRole('button', { name: '取消发送' });
+    expect(cancel.getBoundingClientRect().height).toBeGreaterThanOrEqual(36);
+    await userEvent.click(cancel);
+    await userEvent.click(await right.findByRole('button', { name: '已取消 1 条消息' }));
+    await expect(right.getByText('顺便看看 LIKE')).toBeVisible();
+    await back();
+    const thread = within(document.querySelector<HTMLElement>('.center')!);
+    await userEvent.click(await thread.findByRole('button', { name: '取消发送' }));
+    await userEvent.click(await thread.findByRole('button', { name: '已取消 1 条消息' }));
+    await expect(thread.getByText('重复的一句')).toBeVisible();
+    expect(server.coordinatorWrites.map((write) => write.call)).toEqual(['cancel', 'cancel']);
+  },
+};

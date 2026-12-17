@@ -1,0 +1,348 @@
+{
+ "agent": "agy",
+ "source": "agy 1.5.32, lab recording e2a.jsonl (2026-12-16), through the driver's filter and turns",
+ "note": "Two turns; an input sent while the second runs a command joins it, and its prompt returns at once.",
+ "steps": [
+  {
+   "event": {
+    "name": "session.started",
+    "ts": "2026-12-16T03:00:02.689Z",
+    "payload": {
+     "agentSessionId": "ae6a3b99-f511-4736-9c18-5e2cc5200e56",
+     "cwd": "/tmp/vibench-fixture/repo",
+     "model": "gemini-4-hydrogen"
+    }
+   }
+  },
+  {
+   "send": "a",
+   "text": "Remember the number 4711. Reply with just OK.",
+   "inputId": "10000000-0000-4000-8000-000000000001"
+  },
+  {
+   "receipt": "a"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:02.689Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnStarted",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:02.697Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "ae6a3b99-f511-4736-9c18-5e2cc5200e56",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 0,
+        "size": 1048576
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:06.777Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "ae6a3b99-f511-4736-9c18-5e2cc5200e56",
+       "update": {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+         "type": "text",
+         "text": "OK PINEAPPLE"
+        },
+        "messageId": "step-1"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:06.777Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "ae6a3b99-f511-4736-9c18-5e2cc5200e56",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10069,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 10015,
+           "outputTokens": 54,
+           "cachedReadTokens": 0,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 50,
+           "totalTokens": 10069
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:06.781Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnEnded",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000001",
+       "inputIds": [
+        "10000000-0000-4000-8000-000000000001"
+       ],
+       "stopReason": "end_turn",
+       "interrupted": false,
+       "usage": {
+        "inputTokens": 10015,
+        "outputTokens": 54,
+        "cachedReadTokens": 0,
+        "cachedWriteTokens": 0,
+        "thoughtTokens": 50,
+        "totalTokens": 10069
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "send": "b",
+   "text": "Run the shell command `sleep 6; echo done-sleeping` with WaitMsBeforeAsync 10000, then tell me what it printed.",
+   "inputId": "10000000-0000-4000-8000-000000000002"
+  },
+  {
+   "receipt": "b"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:06.782Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnStarted",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000002"
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:11.070Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "ae6a3b99-f511-4736-9c18-5e2cc5200e56",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10251,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 2363,
+           "outputTokens": 78,
+           "cachedReadTokens": 7810,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 31,
+           "totalTokens": 10251
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:11.071Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "ae6a3b99-f511-4736-9c18-5e2cc5200e56",
+       "update": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call_8816172669063951297",
+        "name": "run_command",
+        "status": "in_progress",
+        "kind": "execute",
+        "title": "sleep 6; echo done-sleeping",
+        "rawInput": {
+         "CommandLine": "sleep 6; echo done-sleeping",
+         "WaitMsBeforeAsync": 10000,
+         "toolSummary": "Sleep and echo"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "send": "c",
+   "text": "Also mention the word BANANA in your answer.",
+   "inputId": "10000000-0000-4000-8000-000000000003"
+  },
+  {
+   "receipt": "c"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:17.121Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "ae6a3b99-f511-4736-9c18-5e2cc5200e56",
+       "update": {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "call_8816172669063951297",
+        "name": "run_command",
+        "status": "completed",
+        "kind": "execute",
+        "title": "sleep 6; echo done-sleeping",
+        "rawInput": {
+         "CommandLine": "sleep 6; echo done-sleeping",
+         "WaitMsBeforeAsync": 10000,
+         "toolSummary": "Sleep and echo"
+        },
+        "rawOutput": {
+         "output": "Command exited with code 0.\n\nCommand output:\ndone-sleeping\r\n",
+         "exit_code": 0
+        },
+        "content": [
+         {
+          "type": "content",
+          "content": {
+           "type": "text",
+           "text": "Command exited with code 0.\n\nCommand output:\ndone-sleeping\r\n"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:20.857Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "ae6a3b99-f511-4736-9c18-5e2cc5200e56",
+       "update": {
+        "sessionUpdate": "agent_message_chunk",
+        "content": {
+         "type": "text",
+         "text": "The command printed `done-sleeping`. BANANA\n\nPINEAPPLE"
+        },
+        "messageId": "step-6"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:20.857Z",
+    "payload": {
+     "message": {
+      "method": "session/update",
+      "params": {
+       "sessionId": "ae6a3b99-f511-4736-9c18-5e2cc5200e56",
+       "update": {
+        "sessionUpdate": "usage_update",
+        "used": 10414,
+        "size": 1048576,
+        "_meta": {
+         "antigravity": {
+          "turnUsage": {
+           "inputTokens": 2241,
+           "outputTokens": 49,
+           "cachedReadTokens": 8124,
+           "cachedWriteTokens": 0,
+           "thoughtTokens": 35,
+           "totalTokens": 10414
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-16T03:00:20.862Z",
+    "payload": {
+     "message": {
+      "method": "vibench/turnEnded",
+      "params": {
+       "turnId": "00000000-0000-4000-8000-000000000002",
+       "inputIds": [
+        "10000000-0000-4000-8000-000000000002",
+        "10000000-0000-4000-8000-000000000003"
+       ],
+       "stopReason": "end_turn",
+       "interrupted": false,
+       "usage": {
+        "inputTokens": 2241,
+        "outputTokens": 49,
+        "cachedReadTokens": 8124,
+        "cachedWriteTokens": 0,
+        "thoughtTokens": 35,
+        "totalTokens": 10414
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>素材 · 审阅 plan</title>
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/page.css">
+<script src="../shared/theme.js"></script>
+<script src="../shared/kit.js"></script>
+<style>
+.planbox { position: relative; }
+.plan-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: var(--desk); border: 1px solid var(--panel-edge); border-bottom: 0; border-radius: 4px 4px 0 0; }
+.plan-bar .ptitle { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plan-paper { position: relative; background: var(--card); border: 1px solid var(--panel-edge); border-radius: 0 0 4px 4px; padding: 18px 20px 22px; }
+.plan-paper .md { font-size: 15px; }
+.plan-paper .md h1 { font-size: 17px; margin-top: 0; }
+.plan-paper .md h2 { font-size: 15px; color: var(--muted-foreground); }
+.plan-paper ::selection { background: color-mix(in oklch, var(--hand) 45%, transparent); }
+.ann { border-radius: 1px; color: inherit; }
+.ann.flash { background: color-mix(in oklch, var(--hand) 55%, transparent); }
+.ann-pop { position: absolute; z-index: 5; }
+.ann-pop .btn { box-shadow: inset 0 -2px 0 oklch(0 0 0 / 0.35); }
+.ann-form { margin-top: 12px; padding: 12px; border: 1px solid var(--hand); border-radius: 3px; background: var(--caution-ground); }
+.ann-form .q { font-size: 13px; margin: 0 0 8px; color: var(--caution-ink); }
+.ann-form .q em { font-style: normal; background: color-mix(in oklch, var(--hand) 28%, transparent); border-bottom: 2px solid var(--hand); color: var(--foreground); }
+.ann-form .row { display: flex; gap: 8px; }
+.ann-form .field { min-height: 36px; padding: 6px 10px; font-size: 15px; }
+.anns-head { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 12px; font-weight: 700; color: var(--muted-foreground); }
+.anns { margin: 6px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.anns li { display: grid; grid-template-columns: 20px 1fr auto; gap: 4px 10px; align-items: start; padding: 8px 4px; border-bottom: 1px solid var(--rule); font-size: 14px; cursor: pointer; }
+.anns li.flash { background: var(--accent); }
+.anns .aq { font-size: 12px; color: var(--muted-foreground); }
+.anns .ac { font-weight: 600; }
+.anns .who { font-size: 11px; font-weight: 600; color: var(--muted-foreground); margin-left: 6px; }
+.plan-send { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.plan-send .btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.plan-send textarea.field { min-height: 64px; }
+.hintline { font-size: 12px; color: var(--muted-foreground); margin: 0 0 12px; display: flex; align-items: center; gap: 6px; }
+</style>
+</head>
+<body>
+<header class="sitebar"><div class="wrap"><span class="draft">Vibench landing 素材 · 审阅 plan</span><button class="btn secondary iconbtn" id="themeBtn" type="button" aria-label="切换明暗主题" title="切换明暗主题"></button></div></header>
+<main>
+<section id="plan">
+  <div class="wrap">
+    <div class="sec-head"><h2>审阅 plan</h2></div>
+    <p class="sec-lead">Agent 交上来的是一份可以划词批注的 plan，不是终端里滚过去的一大段字。选中任意一句话，写一句意见，发回去；或者直接在新会话里执行。</p>
+    <div class="grid2 wide-left">
+      <div>
+        <div class="planbox" id="planbox">
+          <div class="plan-bar"><span class="vmark">V1</span><span class="ptitle">审阅 plan：先看 Agent 打算怎么做，再让它动手</span><span class="plate amber sm">等你审阅</span></div>
+          <div class="plan-paper">
+            <div class="md" id="planmd">
+              <h1>审阅 plan：先看 Agent 打算怎么做，再让它动手</h1>
+              <h2>Context</h2>
+              <p>改动大一点，直接让 Agent 写代码，常常写到一半才发现方向不对。先开一条规划会话：它读代码，把拿不准的事问清楚，交上来一份 plan。这份 plan 在手机上也排成一份文档，读起来和读需求一样。</p>
+              <h2>已确认的决定</h2>
+              <ul>
+                <li>规划会话只交 plan，不改代码。</li>
+                <li>每交一次是一个新版本：V1、V2……旧版本留着，可以对照着看改了哪里。</li>
+                <li>选中任意一段文字就能批注。批注带着你划的原文，和整体意见一起原样发回，一字不改。</li>
+                <li>满意了就点「执行 Plan」，Agent 在新会话里照着做。</li>
+              </ul>
+              <h2>步骤</h2>
+              <ol>
+                <li>规划会话读代码，<mark class="ann" data-id="1">有拿不准的先问你</mark>，然后交 V1。</li>
+                <li>你划词批注、写整体意见，一起发回。</li>
+                <li>Agent 在同一条会话里改出 V2，再交给你看。</li>
+                <li>点「执行 Plan」。主分支被别的 Issue 占着就排队，也可以改到 worktree 里马上开始。</li>
+              </ol>
+              <h2>验证</h2>
+              <ul>
+                <li>执行完自动接上验证，需要的话再加一轮 Code Review，结论交回给你。</li>
+              </ul>
+            </div>
+            <div class="ann-pop" id="annPop" hidden><button class="btn primary sm" type="button" id="annBtn"><i data-ic="pen"></i>批注</button></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <p class="hintline"><i data-ic="pen"></i>选中左边的一段文字，点「批注」。手机上长按选字。</p>
+        <div class="ann-form" id="annForm" hidden>
+          <p class="q">批注：<em id="annQuote"></em></p>
+          <div class="row"><input class="field" id="annText" type="text" placeholder="写一句意见" maxlength="120"><button class="btn primary sm" type="button" id="annAdd" style="height:36px">添加</button><button class="btn ghost sm" type="button" id="annCancel" style="height:36px">取消</button></div>
+        </div>
+        <p class="anns-head">批注 <span id="annCount"></span></p>
+        <ul class="anns" id="annList"></ul>
+        <div class="plan-send">
+          <textarea class="field" id="planAll" placeholder="整体意见（可选）"></textarea>
+          <div class="btns">
+            <button class="btn primary" type="button" id="planSend" disabled><i data-ic="send"></i><span>发送给 Agent</span></button>
+            <button class="btn secondary" type="button" id="planRun"><i data-ic="play"></i>执行 Plan</button>
+          </div>
+          <div class="report-box sig-neutral" id="planOut" hidden style="--s-ground:var(--secondary);--s-edge:var(--input)"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<script>
+(function () {
+'use strict';
+var $ = VB.$, ic = VB.ic, esc = VB.esc;
+
+// The plan arrives with one annotation already on it, as if you had started reading before the visitor.
+var anns = [{ id: 1, quote: '有拿不准的先问你', text: '问题一次问完，别做到一半再停下来问', seeded: true }];
+var pendingRange = null, annId = 1;
+var planmd = $('#planmd'), paper = $('.plan-paper'), pop = $('#annPop');
+
+function selInPlan() {
+  var sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+  var r = sel.getRangeAt(0);
+  if (!planmd.contains(r.commonAncestorContainer)) return null;
+  if (!String(sel).trim()) return null;
+  return r;
+}
+function showPop() {
+  if (!$('#annForm').hidden) return;
+  var r = selInPlan();
+  if (!r) { pop.hidden = true; return; }
+  var rect = r.getBoundingClientRect(), pr = paper.getBoundingClientRect();
+  pop.hidden = false;
+  pop.style.left = Math.max(4, Math.min(pr.width - 84, rect.left - pr.left + rect.width / 2 - 36)) + 'px';
+  pop.style.top = Math.max(2, rect.top - pr.top - 40) + 'px';
+}
+document.addEventListener('selectionchange', function () { clearTimeout(showPop.t); showPop.t = setTimeout(showPop, 120); });
+pop.addEventListener('mousedown', function (e) { e.preventDefault(); });
+pop.addEventListener('pointerdown', function (e) { e.preventDefault(); });
+$('#annBtn').addEventListener('click', function () {
+  var r = selInPlan(); if (!r) return;
+  pendingRange = r.cloneRange();
+  $('#annQuote').textContent = String(r).trim().slice(0, 60);
+  $('#annForm').hidden = false; pop.hidden = true;
+  window.getSelection().removeAllRanges();
+  $('#annText').value = ''; $('#annText').focus();
+});
+function closeForm() { $('#annForm').hidden = true; pendingRange = null; }
+$('#annCancel').addEventListener('click', closeForm);
+function addAnn() {
+  var text = $('#annText').value.trim();
+  if (!pendingRange) return;
+  var id = ++annId, quote = pendingRange.toString().trim();
+  var m = document.createElement('mark'); m.className = 'ann'; m.dataset.id = id;
+  try { pendingRange.surroundContents(m); }
+  catch (e) { var frag = pendingRange.extractContents(); m.appendChild(frag); pendingRange.insertNode(m); }
+  anns.push({ id: id, quote: quote, text: text || '（没写意见）' });
+  closeForm(); paintAnns();
+}
+$('#annAdd').addEventListener('click', addAnn);
+$('#annText').addEventListener('keydown', function (e) { if (e.key === 'Enter') addAnn(); });
+
+function paintAnns() {
+  $('#annCount').textContent = anns.length ? anns.length : '';
+  $('#annList').innerHTML = anns.map(function (a, i) {
+    return '<li data-id="' + a.id + '"><span class="vmark">' + (i + 1) + '</span><div><div class="aq">“' + esc(a.quote.slice(0, 40)) + (a.quote.length > 40 ? '…' : '') + '”</div><div class="ac">' + esc(a.text) + (a.seeded ? '<span class="who">之前写的</span>' : '') + '</div></div><button class="btn ghost xs" type="button" data-rm="' + a.id + '" aria-label="删除批注">' + ic('x', 14) + '</button></li>';
+  }).join('');
+  syncSend();
+}
+function flash(id) {
+  var li = $('#annList li[data-id="' + id + '"]'), mk = planmd.querySelector('mark[data-id="' + id + '"]');
+  [li, mk].forEach(function (el) { if (!el) return; el.classList.add('flash'); setTimeout(function () { el.classList.remove('flash'); }, 900); });
+}
+$('#annList').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-rm]');
+  if (!b) { var li = e.target.closest('li'); if (li) flash(li.dataset.id); return; }
+  var id = b.dataset.rm, mk = planmd.querySelector('mark[data-id="' + id + '"]');
+  if (mk) { var p = mk.parentNode; while (mk.firstChild) p.insertBefore(mk.firstChild, mk); p.removeChild(mk); p.normalize(); }
+  anns = anns.filter(function (a) { return String(a.id) !== id; }); paintAnns();
+});
+planmd.addEventListener('click', function (e) { var mk = e.target.closest('mark.ann'); if (mk) flash(mk.dataset.id); });
+
+function syncSend() {
+  var n = anns.length, has = $('#planAll').value.trim().length > 0;
+  $('#planSend span').textContent = n ? (has ? '发送整体意见和 ' + n + ' 条批注' : '发送 ' + n + ' 条批注') : '发送整体意见';
+  $('#planSend').disabled = !(n || has);
+}
+$('#planAll').addEventListener('input', syncSend);
+function planOut(html) { var o = $('#planOut'); o.hidden = false; o.innerHTML = html; }
+$('#planSend').addEventListener('click', function () {
+  planOut('<b>已发送给 Agent，它在改 plan。</b> 每条批注带着划的原文，原样发送，一字不改；改好了是 V2。<br><span class="t-note">共 ' + anns.length + ' 条批注' + ($('#planAll').value.trim() ? '，含整体意见' : '') + '。</span>');
+});
+$('#planRun').addEventListener('click', function () {
+  planOut('<b>已在新会话里执行这份 plan。</b> <span class="t-note">Claude Code · claude-opus-5-5 · Effort high，Issue 变为 In Progress。</span>');
+});
+
+VB.inflateIcons(document);
+paintAnns();
+})();
+</script>
+</body>
+</html>

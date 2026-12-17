@@ -1,0 +1,362 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { paths } from '@/app/paths.ts';
+import { PermissionRow } from '@/features/devices/PermissionRows.tsx';
+import type { PermissionId, PermissionState } from '@/lib/permissions.ts';
+import type { World } from '@/storybook/fake-server.ts';
+import { storyRouter } from '@/storybook/route.ts';
+import { server } from '@/storybook/runtime.ts';
+import {
+  away,
+  before,
+  defaults,
+  failing,
+  FIRST_RUN_ID,
+  firstRunWorld,
+  guideWorld,
+  ready,
+} from '@/storybook/scenes/setup-guide.ts';
+import { SetupGuidePage } from './SetupGuidePage.tsx';
+
+// 设置向导，照 kb/plans/2026-12-17-onboarding/design/setup-guide.html 的框。场景在 storybook/scenes/setup-guide.ts。
+
+const wide = { viewport: { value: 'desktop', isRotated: false } };
+const phone = { viewport: { value: 'phone', isRotated: false } };
+
+const meta = {
+  title: '页面/设置向导',
+  id: 'page-setup-guide',
+  component: SetupGuidePage,
+  globals: wide,
+} satisfies Meta<typeof SetupGuidePage>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const fail = (status: number, code: string, message: string) => ({ fail: { status, code, message } });
+const body = () => within(document.body);
+const at = (step: Parameters<typeof before>[0], parts?: Parameters<typeof guideWorld>[1]) => ({
+  url: paths.welcome(step),
+  world: guideWorld(before(step), parts),
+});
+const onPhone = (story: Story, name: string): Story => ({ name, globals: phone, parameters: story.parameters });
+const where = () => {
+  const { pathname, search } = storyRouter.current!.state.location;
+  return pathname + search;
+};
+/** At most one black button in sight, the rule of every step. */
+const oneBlack = () =>
+  expect(document.querySelectorAll('.sg-btn.go:enabled, .dk-start-go:enabled').length).toBeLessThanOrEqual(1);
+const next = (name: string) => body().findByRole('button', { name });
+
+// ---- 第 1 步 ----
+
+export const Permissions: Story = {
+  name: '第 1 步 · 系统授权',
+  parameters: at('permissions'),
+  play: async () => {
+    await body().findByRole('heading', { name: '先定好 Agent 在这台 Mac 上能做什么' });
+    oneBlack();
+    await userEvent.click(await next('先跳过'));
+    await body().findByRole('heading', { name: '登录你平时用的 Agent' });
+    expect(server.world.setupGuide!.steps[0]).toEqual({ id: 'permissions', status: 'skipped' });
+  },
+};
+export const Offline: Story = {
+  name: '后台没在运行',
+  parameters: at('permissions', { online: false }),
+  play: async () => {
+    await body().findByText('vibench service start dispatcher');
+    expect(await next('继续')).toBeDisabled();
+  },
+};
+const NINE: [PermissionId, PermissionState][] = [
+  ['full_disk_access', 'off'],
+  ['full_disk_access', 'wait'],
+  ['screen_recording', 'wait'],
+  ['automation', 'wait'],
+  ['accessibility', 'on'],
+  ['accessibility', 'late'],
+  ['accessibility', 'locked'],
+  ['automation', 'denied'],
+  ['local_network', 'na'],
+  ['developer_tools', 'unknown'],
+  ['local_network', 'asked'],
+];
+export const PermissionStates: Story = {
+  name: '一项授权的九种状态',
+  render: () => (
+    <div className="crd dk sg" style={{ display: 'block', overflow: 'auto', height: '100dvh' }}>
+      <div className="sg-body">
+        {NINE.map(([id, state], i) => (
+          <PermissionRow key={i} id={id} state={state} device="Atlas" holder="Vibench" first={i === 0} onOpen={() => undefined} />
+        ))}
+      </div>
+    </div>
+  ),
+};
+
+// ---- 第 2 步 ----
+
+export const Agents: Story = {
+  name: '第 2 步 · 有一个能用，没装的收成一行',
+  parameters: at('agents'),
+  play: async () => {
+    const codex = await body().findByRole('group', { name: 'Codex' });
+    await waitFor(() => expect(codex).toHaveTextContent('个人说明也会被读到'));
+    await waitFor(async () => expect(await next('继续')).toBeEnabled());
+    oneBlack();
+    await userEvent.click(await next('怎么装 Antigravity'));
+    body().getByRole('link', { name: '安装说明' });
+  },
+};
+export const NoAgent: Story = {
+  name: '一个都没有',
+  parameters: at('agents', { agents: [away('claude'), away('codex', false), away('agy', false)] }),
+  play: async () => {
+    await body().findByText('至少登录一个 Agent 才能继续。');
+    expect(await next('继续')).toBeDisabled();
+    body().getByText('npm install -g @openai/codex');
+    // Logged in meanwhile: asked again, without a reload.
+    server.world.agents = [ready('claude'), away('codex', false), away('agy', false)];
+    await userEvent.click(await next('重新检查'));
+    await waitFor(async () => expect(await next('继续')).toBeEnabled());
+  },
+};
+export const OddAgents: Story = {
+  name: '没有答复，在等系统授权',
+  parameters: at('agents', {
+    agents: [failing('claude', 'command_timeout', '超时'), failing('codex', 'privacy_pending'), away('agy', false)],
+  }),
+  play: async () => {
+    await body().findByText(/现在没有设代理/);
+    await userEvent.click(await next('去第 1 步允许'));
+    await body().findByText('Codex 的配置文件');
+  },
+};
+
+// ---- 第 3 步 ----
+
+export const Defaults: Story = {
+  name: '第 3 步 · 登录了两家',
+  parameters: at('defaults'),
+  play: async () => {
+    await body().findByText(/按你登录的 Claude Code 和 Codex 排好了/);
+    oneBlack();
+    await userEvent.click(await next('看看内容'));
+    body().getByText(/删掉这个文件，就回到/);
+    await userEvent.click(await next('就用这些'));
+    await waitFor(() => expect(where()).toBe('/welcome?step=phone'));
+  },
+};
+export const DefaultsLoading: Story = {
+  name: '还在查',
+  parameters: at('defaults', { answers: { getDeviceCoordinatorPreference: { hang: true } } }),
+  play: async () => {
+    await body().findByText('和你对话，安排并跟进工作');
+    expect(await next('就用这些')).toBeDisabled();
+  },
+};
+export const DefaultsCodex: Story = {
+  name: '只登录了 Codex',
+  parameters: at('defaults', { devicePreference: defaults(['not_logged_in', 'ready', 'not_installed']) }),
+};
+export const DefaultsPartial: Story = {
+  name: '有一家没答复',
+  parameters: at('defaults', { devicePreference: defaults(['unknown', 'ready', 'not_installed']) }),
+};
+export const DefaultsKept: Story = {
+  name: '已经有配置文件',
+  parameters: at('defaults', { devicePreference: defaults(['ready', 'ready', 'not_installed'], { state: 'ok' }) }),
+};
+export const DefaultsBroken: Story = {
+  name: '已有的文件写错了',
+  parameters: at('defaults', {
+    devicePreference: defaults(['ready', 'ready', 'not_installed'], {
+      state: 'invalid',
+      problems: ['第 12 行：roles 里的 review 没有 description'],
+    }),
+  }),
+};
+export const DefaultsNoModel: Story = {
+  name: '已有的文件选不出模型',
+  parameters: at('defaults', {
+    devicePreference: defaults(['not_logged_in', 'ready', 'not_installed'], {
+      state: 'ok',
+      candidates: [{ text: 'sonnet', choice: null, problem: 'unknown_model' }],
+    }),
+  }),
+  play: async () => {
+    await body().findByText('没有能用的模型');
+    expect(await next('就用这些')).toBeDisabled();
+    oneBlack();
+  },
+};
+export const DefaultsFailed: Story = {
+  name: '写不进去',
+  parameters: at('defaults', {
+    answers: { decideSetupGuide: fail(502, 'not_permitted', '~/.agents 这个文件夹没有写入权限') },
+  }),
+  play: async () => {
+    await waitFor(async () => expect(await next('就用这些')).toBeEnabled());
+    await userEvent.click(await next('就用这些'));
+    await body().findByText('配置文件没写进去，这一步还没完成');
+    await next('再试一次');
+  },
+};
+
+// ---- 第 4 步 ----
+
+export const Phone: Story = {
+  name: '第 4 步 · 等手机扫码',
+  parameters: at('phone'),
+  play: async () => {
+    await body().findByRole('img', { name: '配对链接的二维码' });
+    await next('先跳过');
+  },
+};
+const PASSKEY = {
+  id: 'pk_1',
+  name: 'iPhone',
+  createdAt: '2026-12-17T03:00:00.000Z',
+  lastUsedAt: null,
+  usable: true,
+};
+export const PhoneLinked: Story = {
+  name: '连上了',
+  parameters: {
+    url: paths.welcome('phone'),
+    world: guideWorld({ ...before('phone'), phone: 'done' }, { passkeys: [PASSKEY] }),
+  },
+  play: async () => {
+    await body().findByText('iPhone 已连上');
+    oneBlack();
+  },
+};
+export const PhoneUnjoined: Story = {
+  name: '没加入中转',
+  parameters: at('phone', {
+    relayStatus: { membership: 'unjoined', pairing: { available: false, reason: 'relay_unjoined' } } as World['relayStatus'],
+  }),
+};
+
+// ---- 第 5 步 ----
+
+export const ProjectStep: Story = {
+  name: '第 5 步 · 填路径，不是 git 仓库，再试一次就添加',
+  parameters: at('project', {
+    answers: { addProject: fail(400, 'not_a_git_repo', '不是 git 仓库') },
+  }),
+  play: async () => {
+    const field = await body().findByRole('textbox', { name: /仓库所在的文件夹/ });
+    await userEvent.type(field, '~/code/recipe-box');
+    await userEvent.click(await next('添加'));
+    await body().findByText('git -C ~/code/recipe-box init');
+    expect(field).toHaveValue('~/code/recipe-box');
+    oneBlack();
+    server.world.answers = {};
+    await userEvent.click(await next('再试一次'));
+    await body().findByText('recipe-box');
+    await waitFor(async () => expect(await next('继续')).toBeEnabled());
+    oneBlack();
+  },
+};
+export const ProjectNotGit: Story = { name: '不是 git 仓库', parameters: ProjectStep.parameters, play: async () => {
+  await userEvent.type(await body().findByRole('textbox', { name: /仓库所在的文件夹/ }), '~/code/recipe-box');
+  await userEvent.click(await next('添加'));
+  await body().findByText('git -C ~/code/recipe-box init');
+} };
+
+// ---- 第 6 步 ----
+
+export const FirstRun: Story = {
+  name: '第 6 步 · 开始，进到真的工作页',
+  parameters: at('first_run'),
+  play: async () => {
+    await body().findByText(/会用掉一点 Claude Code 的额度/);
+    oneBlack();
+    await userEvent.click(await next('开始'));
+    await waitFor(() => expect(where()).toMatch(/^\/coordinators\//));
+    await body().findByText('设置向导 · 最后一步');
+    expect(server.world.setupGuide!.firstCoordinatorId).toBe(where().split('/').at(-1));
+  },
+};
+const work = (kind: Parameters<typeof firstRunWorld>[0]) => ({
+  url: paths.coordinator(FIRST_RUN_ID),
+  world: firstRunWorld(kind),
+});
+export const Running: Story = {
+  name: '在跑',
+  parameters: work('running'),
+  play: async () => {
+    await body().findByText('Coordinator 派了一个 Worker 去读仓库，等它回来。');
+  },
+};
+export const Failed: Story = {
+  name: '没跑起来',
+  parameters: work('limit'),
+  play: async () => {
+    await body().findByText('没跑起来：Claude Code 的额度用完了');
+  },
+};
+export const Done: Story = {
+  name: '设置完成；看配置打开标题菜单，关掉以后不再出现',
+  parameters: work('done'),
+  play: async () => {
+    const strip = await body().findByRole('status', { name: '设置向导' });
+    expect(strip).toHaveTextContent('设置完成');
+    await userEvent.click(within(strip).getByRole('button', { name: '看配置' }));
+    await body().findByRole('dialog', { name: 'Coordinator 的菜单' });
+    await userEvent.keyboard('{Escape}');
+  },
+};
+
+// ---- 向导外面 ----
+
+const AWAY = { ...before('project') };
+export const Opens: Story = {
+  name: '第一次登录自动进来；「以后再说」回首页，留一张卡片和菜单里的一行',
+  parameters: { url: paths.home(), world: guideWorld(AWAY, { guide: { shouldOpen: true } }) },
+  play: async () => {
+    await waitFor(() => expect(where()).toBe('/welcome?step=project'));
+    await userEvent.click(await next('以后再说'));
+    await waitFor(() => expect(where()).toBe('/'));
+    await body().findByText('设置还差 2 步');
+    await userEvent.click(await next('导航与账号'));
+    await body().findByRole('menuitem', { name: /设置向导/ });
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(await next('关掉这张卡片'));
+    await waitFor(() => expect(body().queryByText('设置还差 2 步')).toBeNull());
+  },
+};
+export const Card: Story = { name: '首页的卡片', parameters: { url: paths.home(), world: guideWorld(AWAY) } };
+export const Over: Story = {
+  name: '做完以后：旧地址回首页，菜单里没有它',
+  parameters: { url: paths.welcome('agents'), world: guideWorld(before('first_run'), { setupGuide: undefined }) },
+  play: async () => {
+    await waitFor(() => expect(where()).toBe('/'));
+    await userEvent.click(await next('导航与账号'));
+    await body().findByRole('menuitem', { name: '存储' });
+    expect(body().queryByRole('menuitem', { name: /设置向导/ })).toBeNull();
+  },
+};
+
+// ---- 手机 ----
+
+export const PhonePermissions: Story = {
+  ...onPhone(Permissions, '手机 · 第 1 步，展开六步'),
+  play: async () => {
+    await userEvent.click(await next('系统授权 1 / 6'));
+    await userEvent.click(await next('没做 Agent'));
+    await body().findByRole('heading', { name: '登录你平时用的 Agent' });
+  },
+};
+export const PhoneFirstStep = onPhone(Permissions, '手机 · 第 1 步');
+export const PhoneAgents = onPhone(NoAgent, '手机 · 第 2 步');
+export const PhoneDefaults = onPhone(Defaults, '手机 · 第 3 步');
+export const PhonePair = onPhone(PhoneLinked, '手机 · 第 4 步');
+export const PhoneProject = onPhone(ProjectStep, '手机 · 第 5 步');
+export const PhoneFirstRun = onPhone(FirstRun, '手机 · 第 6 步');
+export const PhoneRunning = onPhone(Running, '手机 · 在跑');
+export const PhoneDone = onPhone(Done, '手机 · 设置完成');
+export const PhoneCard = onPhone(Card, '手机 · 首页的卡片');

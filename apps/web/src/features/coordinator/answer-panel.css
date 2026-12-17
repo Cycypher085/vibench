@@ -1,0 +1,185 @@
+/* 问题卡。颜色只用 .crd 已有的变量；选中用灰底加黑字母块，不用蓝（蓝是可点的引用）。 */
+.crd .apn { container-type: inline-size; position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; max-height: min(64cqh, 600px, var(--available, 100cqh)); background: var(--pop); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); font-size: 14px; color: var(--text-1); overflow: hidden; outline: 0; overflow-wrap: anywhere; }
+.crd .col.right > .apn { left: 12px; right: 12px; bottom: 12px; z-index: 4; }
+.crd .qp-head { flex: none; display: flex; align-items: center; gap: 2px; padding: 6px 8px 6px 18px; font-size: 13px; color: var(--text-2); }
+.crd .qp-number { flex: 1; color: var(--text-1); font-size: 15px; font-weight: 600; }
+.crd .qp-origin { flex: 1; min-width: 0; color: var(--text-2); font-size: 13px; }
+.crd.mobile .qp-origin { font-size: 14px; }
+.crd .qp-from { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.crd .qp-from .wref { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.crd .qp-from .qp-whole { flex: none; }
+.crd .qp-count { flex: none; }
+@container (max-width: 460px) {
+  .crd .qp-from .qp-count { display: none; }
+}
+@container (max-width: 315px) {
+  .crd .qp-head { padding-inline: 6px; }
+  .crd .qp-from { gap: 3px; }
+  .crd .qp-from .qp-whole { padding-inline: 5px; }
+  .crd .qp-from .qp-whole .ic, .crd .qp-from .wref .si { display: none; }
+}
+.crd .qp-ic { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--text-2); }
+.crd .qp-ic:hover { background: var(--row-hover); color: var(--text-1); }
+.crd .qp-low { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+
+/* Tab：灰槽里的白片，有几题、在哪一题、答了没有一眼看清 */
+.crd .qp-tabs { flex: none; display: flex; gap: 2px; margin: 0 12px; padding: 3px; border-radius: 11px; background: var(--fill); }
+.crd .qp-tabs button { flex: 1 1 0; min-width: 0; padding: 5px 10px; border-radius: 8px; color: var(--text-2); }
+.crd .qp-tabs button:hover { color: var(--text-1); }
+.crd .qp-tabs button[aria-current] { background: var(--pop); color: var(--text-1); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+[data-theme='dark'] .crd .qp-tabs button[aria-current] { background: var(--raise); }
+.crd .qp-tab-n { display: flex; align-items: center; gap: 4px; font-size: 13px; line-height: 18px; font-weight: 500; white-space: nowrap; }
+.crd .qp-tab-n .ic { width: 14px; height: 14px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; color: var(--green); }
+.crd .qp-tab-n { justify-content: center; }
+
+.crd .qp-pages { flex: 0 1 auto; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.crd .qp-page { grid-area: 1 / 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 18px 10px; visibility: hidden; }
+.crd .qp-page[data-shown] { visibility: visible; }
+.crd .qp-title { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.45; white-space: pre-wrap; }
+.crd .qp-impact { margin: 2px 0 10px; font-size: 13px; line-height: 1.55; color: var(--text-2); white-space: pre-wrap; }
+/* 主要的文件有边框、字黑；其余的收成一行「另有 N 张图」，点开才铺出来，限高滚动 */
+.crd .qp-filebox { margin: 0 0 10px; }
+.crd .qp-shared { flex: none; max-height: min(20cqh, 148px); overflow-y: auto; padding: 0 12px; }
+.crd .qp-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.crd .qp-main { display: contents; }
+.crd .qp-main .achips { display: contents; }
+.crd .qp-main .achip, .crd button.achip.qp-whole { height: 28px; line-height: 28px; background: none; box-shadow: inset 0 0 0 1px var(--conn); color: var(--text-1); }
+.crd .qp-main button.achip:hover, .crd button.achip.qp-whole:hover { background: var(--row-hover); }
+.crd .qp-rest { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; font-size: 12.5px; line-height: 28px; white-space: nowrap; color: var(--text-2); }
+.crd .qp-rest:hover { color: var(--text-1); }
+.crd .qp-others { margin-top: 8px; max-height: 84px; overflow-y: auto; }
+.crd .qp-opts { margin: 0 -8px; display: flex; flex-direction: column; gap: 2px; }
+.crd .qp-opt { padding: 7px 10px 7px 8px; }
+.crd .qp-opt .key { background: var(--fill); }
+.crd .qp-opt:hover:not(:disabled) { background: var(--row-hover); }
+.crd .qp-opt:hover .key { background: var(--fill-hover); }
+.crd .qp-opt.chosen, .crd .qp-opt.chosen:hover:not(:disabled) { background: var(--fill); }
+.crd .qp-opt.chosen .key { background: var(--text-1); color: var(--bg); }
+.crd .qp-opt.chosen .o-label { font-weight: 600; }
+.crd .qp-words { width: 100%; margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); outline: 0; resize: none; font-size: 14px; line-height: 21px; field-sizing: content; min-height: 39px; max-height: 150px; }
+.crd .qp-words:hover { border-color: var(--conn); }
+.crd .qp-words:focus { border-color: var(--text-2); }
+.crd .qp-gone { padding: 18px; overflow-y: auto; color: var(--text-2); }
+
+.crd .qp-foot { flex: none; max-height: 42%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 10px 18px; border-top: 1px solid var(--line); }
+.crd .qp-foot .cmd-err { margin: 0; }
+.crd .qp-bar { display: flex; align-items: center; gap: 8px; }
+.crd .qp-progress { font-size: 13px; color: var(--text-1); min-width: 0; }
+.crd .qp-progress small { display: block; font-size: 12.5px; color: var(--text-2); }
+.crd .qp-btn { flex: none; min-height: 32px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--conn); font-size: 13.5px; text-align: center; white-space: nowrap; }
+.crd .qp-btn:hover:not(:disabled) { background: var(--row-hover); }
+.crd .qp-btn.plain { border-color: transparent; color: var(--text-2); padding: 0 8px; }
+.crd .qp-btn.solid { background: var(--text-1); border-color: var(--text-1); color: var(--bg); }
+.crd .qp-btn.solid:hover:not(:disabled) { opacity: 0.86; background: var(--text-1); }
+.crd .qp-btn:disabled { opacity: 0.5; cursor: default; }
+.crd .qp-to { display: inline-flex; overflow-x: auto; align-self: flex-start; min-width: 0; padding: 2px; border-radius: 9px; background: var(--fill); font-size: 12.5px; }
+.crd .qp-to button { flex: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 10px; border-radius: 7px; color: var(--text-2); }
+.crd .qp-to button[aria-checked='true'] { background: var(--pop); color: var(--text-1); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+[data-theme='dark'] .crd .qp-to button[aria-checked='true'] { background: var(--raise); }
+
+.crd .qp-review { margin: 0 -6px; }
+.crd .qp-review button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: pre-wrap; }
+.crd .qp-review button:hover { background: var(--row-hover); }
+.crd .qp-review small { display: block; font-size: 12.5px; color: var(--text-2); }
+.crd .qp-review em { font-style: normal; color: var(--text-2); }
+.crd .qp-edit { color: var(--blue); font-size: 13px; }
+
+/* ── 最大化：盖住中间整栏（标题栏留着），上面消息、下面问题 ── */
+.crd .col.center:has(.apn[data-max]) :is(.dock, .dock-in, .apn-anchor) { position: static; }
+.crd .apn[data-max] { inset: 52px 0 0; max-height: none; z-index: 6; border: 0; border-radius: 0; box-shadow: none; background: var(--bg); }
+.crd .apn[data-max] .qp-head { padding: 8px 32px; border-bottom: 1px solid var(--line); }
+.crd .apn[data-max] > :is(.qp-src, .qp-low) { width: 100%; max-width: 824px; margin: 0 auto; padding-left: 32px; padding-right: 32px; }
+/* Let the active page take its intrinsic height first. Only the message grows into free space. */
+.crd .qp-src { flex: 1 0 0; min-height: 30%; overflow-y: auto; overscroll-behavior: contain; padding-top: 12px; }
+.crd .qp-src[data-sized] { min-height: 0; max-height: calc(100% - 240px); }
+.crd .qp-src .qp-origin, .crd .qp-src .qp-to { margin-bottom: 10px; }
+.crd .qp-src .qp-to { display: flex; width: fit-content; max-width: 100%; }
+.crd .qp-src-who { font-size: 13px; color: var(--text-2); }
+.crd .qp-msg .reply { font-size: 14.5px; }
+.crd .qp-grip { flex: none; position: relative; height: 17px; cursor: row-resize; touch-action: none; }
+.crd .qp-grip::before { content: ''; position: absolute; left: 0; right: 0; top: 8px; height: 1px; background: var(--line); }
+.crd .qp-grip::after { content: ''; position: absolute; left: 50%; top: 6px; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--conn); }
+.crd .qp-grip:hover::after { background: var(--text-3); }
+.crd .apn[data-max] .qp-low { padding-bottom: 8px; }
+.crd .qp-src[data-sized] ~ .qp-low { flex-grow: 1; }
+.crd .apn[data-max] .qp-tabs { margin: 4px 0 0; }
+.crd .apn[data-max] .qp-pages { flex: 1 1 auto; }
+.crd .apn[data-max] .qp-page:not([data-shown]) { display: none; }
+.crd .apn[data-max] .qp-page { padding: 12px 8px 10px; }
+.crd .apn[data-max] .qp-foot { padding: 10px 0 6px; }
+
+/* ── 手机：同一套结构，字和触摸目标放大 ── */
+.crd.mobile[data-surface='answer']:has(.apn) { grid-template-rows: minmax(0, 1fr) fit-content(max(74%, min(96%, 460px))); }
+.crd.mobile .mob-tray .apn { position: relative; max-height: 100%; border-radius: 18px 18px 0 0; border-width: 1px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.1); font-size: 15px; }
+.crd.mobile .mob-tray:has(.apn) { display: flex; flex-direction: column; }
+.crd.mobile .mob-tray .apn { flex: 0 1 auto; min-height: 0; }
+.crd.mobile .qp-head { padding: 4px 8px 4px 16px; font-size: 14px; }
+.crd.mobile .qp-ic { width: 40px; height: 40px; }
+.crd.mobile .qp-tabs { margin: 0 10px; }
+.crd.mobile .qp-tabs button { min-height: 40px; padding: 4px 6px; }
+.crd.mobile .qp-tab-n { font-size: 14px; }
+.crd.mobile .qp-page { padding: 10px 16px; }
+.crd.mobile .qp-opt { min-height: 44px; }
+.crd.mobile .o-label { font-size: 15.5px; }
+.crd.mobile .o-desc, .crd.mobile .qp-impact { font-size: 14px; }
+.crd.mobile .qp-words { font-size: 16px; line-height: 22px; min-height: 42px; }
+.crd.mobile .apn :is(.qp-main .achip, button.achip) { height: 34px; line-height: 34px; font-size: 14px; }
+.crd.mobile .qp-rest { font-size: 14px; line-height: 34px; }
+.crd.mobile .qp-others { max-height: 118px; }
+.crd.mobile .qp-foot { padding: 8px 12px var(--safe) 16px; }
+.crd.mobile .qp-btn { min-height: 42px; padding: 0 16px; font-size: 15px; }
+.crd.mobile .qp-btn.plain { padding: 0 6px; }
+.crd.mobile .qp-progress { font-size: 14px; }
+.crd.mobile .qp-progress small { display: block; margin: 0; font-size: 12px; line-height: 16px; }
+.crd.mobile .qp-to { font-size: 14px; max-width: 100%; }
+.crd.mobile .qp-to button { min-height: 34px; }
+/* 手机最大化：整屏 */
+.crd.mobile[data-surface='answer']:has(.apn[data-max]) { grid-template-rows: 0 minmax(0, 1fr); }
+.crd.mobile .mob-tray .apn[data-max] { flex: 1; inset: auto; border: 0; border-radius: 0; box-shadow: none; }
+.crd.mobile .apn[data-max] .qp-head { padding: 4px 8px 4px 16px; }
+.crd.mobile .apn[data-max] > :is(.qp-src, .qp-low) { padding-left: 14px; padding-right: 14px; }
+.crd.mobile .apn[data-max] .qp-low { padding-bottom: 0; }
+.crd.mobile .apn[data-max] .qp-foot { padding: 8px 0 var(--safe); }
+.crd.mobile .apn[data-max] .qp-page { padding: 10px 2px; }
+.crd.mobile .apn[data-max] .qp-opts { margin: 0 -2px; }
+/* 只有一个主要文件时和「另有 N 张图」挤在一行 */
+.crd.mobile .qp-src .qp-files:not(:has(.achips > :nth-child(2))) { flex-wrap: nowrap; }
+.crd.mobile .qp-rest { flex: none; }
+.crd.mobile .qp-src { padding-top: 8px; }
+.crd.mobile .qp-src:not([data-sized]) { min-height: 32%; }
+.crd.mobile .qp-msg .reply { font-size: 15px; line-height: 1.65; }
+.crd.mobile .qp-grip { height: 21px; }
+.crd.mobile .qp-grip::before { top: 10px; }
+.crd.mobile .qp-grip::after { top: 8px; }
+/* 键盘弹出、可视高度不够时先让出消息。看高度，不看焦点：按焦点改布局会让点 Tab 的那一下落空 */
+@container (max-height: 560px) {
+  .crd.mobile .qp-shared { display: none; }
+  .crd.mobile .apn[data-max] :is(.qp-src, .qp-grip) { display: none; }
+  .crd.mobile .apn[data-max] .qp-low { flex-grow: 1; }
+}
+
+.crd .qp-cancel, .crd .apn-other { margin: 4px 16px; max-height: 48px; overflow-y: auto; font-size: 13px; }
+.crd .qp-clear { float: right; margin: 0 0 0 8px; line-height: 23px; font-size: 13px; }
+.crd .qp-page:focus { outline: none; }
+.crd .qp-words:not([hidden]) { display: block; }
+.crd .qp-words[hidden] { display: none; }
+.crd .qp-review button { text-align: left; }
+.crd .qp-review span { min-width: 0; }
+.crd .qp-foot .qp-bar { flex: none; }
+@container (max-width: 360px) {
+  .crd.mobile .qp-btn { padding: 0 9px; font-size: 14px; }
+  .crd.mobile .qp-bar { gap: 4px; }
+}
+
+/* At the minimum desktop width the dock may be just 238px wide. */
+@container (max-width: 370px) {
+  .crd:not(.mobile) .apn[data-max] > :is(.qp-head, .qp-src, .qp-low) { padding-inline: 10px; }
+  .crd:not(.mobile) .apn:not([data-max]) .qp-foot { padding: 6px; font-size: 12px; gap: 4px; }
+  .crd:not(.mobile) .apn .qp-bar { gap: 2px; }
+  .crd:not(.mobile) .apn .qp-btn { padding: 0 6px; font-size: 12px; }
+}
+@container (max-height: 640px) {
+  .crd:not(.mobile) .apn:not([data-max]) .qp-shared { max-height: 32px; }
+  .crd:not(.mobile) .apn:not([data-max]) .qp-head { padding-block: 0; }
+  .crd:not(.mobile) .apn:not([data-max]) .qp-tabs button { padding-block: 2px; }
+}

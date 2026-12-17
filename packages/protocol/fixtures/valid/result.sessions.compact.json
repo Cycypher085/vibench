@@ -1,0 +1,7 @@
+{
+  "kind": "result",
+  "id": "cmd_203",
+  "name": "sessions.compact",
+  "ok": true,
+  "payload": {}
+}

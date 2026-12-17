@@ -1,0 +1,11 @@
+{
+  "kind": "event",
+  "name": "session.request_cancelled",
+  "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+  "seq": 9,
+  "ts": "2026-09-28T10:15:30.100Z",
+  "payload": {
+    "requestId": "req_01",
+    "reason": "halted"
+  }
+}

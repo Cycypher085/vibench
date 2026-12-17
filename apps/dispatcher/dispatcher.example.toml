@@ -1,0 +1,82 @@
+# Vibench dispatcher config. Copy to <Vibench home>/dispatcher.toml, or pass --config <path>.
+# The Vibench home is $VIBENCH_HOME, default ~/.vibench; the default paths below are all under it.
+# (~/.config/vibench/dispatcher.toml, the old location, is still read for the default home.)
+# Every key can be overridden by the environment variable named after it.
+
+# Where the server runs. http(s) and ws(s) both work; /dispatcher/ws is appended when there is no path.
+# VIBENCH_SERVER_URL
+server_url = "http://127.0.0.1:3000"
+
+# Per-device credential from pair, or the legacy shared server secret.
+# VIBENCH_DISPATCHER_TOKEN
+token = "change-me"
+
+# Stable identity of this machine. Defaults to dsp_<hostname>.
+# VIBENCH_DISPATCHER_ID
+# dispatcher_id = "dsp_macmini"
+
+# Shown in the web UI. Defaults to the hostname.
+# VIBENCH_DISPATCHER_NAME
+# dispatcher_name = "Mac mini"
+
+# The claude executable. Defaults to the first `claude` in PATH. Set it when the dispatcher runs
+# with a minimal PATH, e.g. from launchd.
+# VIBENCH_CLAUDE_PATH
+# claude_path = "~/.local/bin/claude"
+
+# Proxy for Claude processes: an HTTP(S) proxy URL, or "none" for direct access.
+# Default: none (claude connects directly). Empty/invalid values fail; an unreachable proxy never
+# falls back to direct access.
+# VIBENCH_CLAUDE_PROXY
+# claude_proxy = "http://127.0.0.1:7890"
+
+# Worktrees are created at <worktree_root>/<repository name>/<worktree name>.
+# VIBENCH_WORKTREE_ROOT
+# Default: <Vibench home>/worktrees
+# worktree_root = "~/.vibench/worktrees"
+
+# Copies of Issue attachments are delivered to <attachment_root>/<issue>/<attachment>/<file name>
+# before a session starts, outside every repository. They are only copies; nothing cleans them up.
+# VIBENCH_ATTACHMENT_ROOT
+# Default: <Vibench home>/attachments
+# attachment_root = "~/.vibench/attachments"
+
+# Session events are written here before they are sent and stay until the server has acknowledged
+# them, so that a dispatcher that is killed or restarted can still deliver them. One file per
+# session under <state_dir>/sessions/. The default has the dispatcher id and the server's host in
+# it: two dispatchers must never share a state directory, each would report the other's sessions
+# as gone. Pointing the dispatcher at another server_url therefore starts with an empty one.
+# Default: <Vibench home>/dispatcher/<dispatcher id>@<server host>
+# VIBENCH_STATE_DIR
+# state_dir = "~/.vibench/dispatcher/dsp_macmini@vibench.example.com"
+
+# Codex app-server executable; otherwise discovered on PATH.
+# codex_path = "/absolute/path/to/codex"
+
+# The agy (Antigravity CLI) executable; otherwise discovered on PATH. It uses this account's own ~/.gemini.
+# VIBENCH_AGY_PATH
+# agy_path = "~/.local/bin/agy"
+
+# Proxy for agy processes: an HTTP(S) proxy URL. Unset or "none": agy connects to Google directly. It follows
+# neither claude_proxy nor the proxy variables the dispatcher was started with.
+# VIBENCH_AGY_PROXY
+# agy_proxy = "http://127.0.0.1:7890"
+
+# Pair sets this to true; legacy configurations default to false.
+# VIBENCH_AUTO_UPDATE (true/false). When true, a compiled dispatcher that the server turns away for
+# its protocol version downloads the server's build, verifies it, replaces itself and exits for the
+# service to start it again. A failed attempt is not repeated for 10 minutes.
+auto_update = false
+
+# Observe this device's herdr Agent directory. Disabled by default; enable only on the intended
+# dispatcher (normally live). Other dispatchers on the same Mac should leave it disabled.
+# VIBENCH_HERDR (true/false)
+herdr = false
+
+# herdr executable: prefer ~/.local/bin/herdr, otherwise discover it on PATH.
+# VIBENCH_HERDR_PATH
+# herdr_path = "~/.local/bin/herdr"
+
+# Named session, for isolated verification only. Omit for the user's default session.
+# VIBENCH_HERDR_SESSION. Inherited HERDR_* never select a socket or reach the herdr CLI.
+# herdr_session = "vb-accept-2026-11-06"

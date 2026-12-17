@@ -1,0 +1,7 @@
+{
+  "kind": "result",
+  "id": "cmd_02",
+  "name": "session.start",
+  "ok": true,
+  "payload": {}
+}

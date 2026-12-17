@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>A 手机：占用主分支，Issue 信息抽屉</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&amp;family=Overpass+Mono:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+:root{--bg:oklch(0.925 0.017 168);--fg:oklch(0.23 0.022 215);--edge:oklch(0.87 0.02 170);--desk:oklch(0.9 0.02 170);--card:oklch(0.99 0.004 168);--rule:oklch(0.885 0.028 205);--track:oklch(0.62 0.02 205);--plate:oklch(0.22 0.018 220);--plate-ink:oklch(0.97 0.004 168);--action:oklch(0.38 0.045 195);--action-ink:oklch(0.97 0.004 168);--pressed:oklch(0.855 0.026 180);--secondary:oklch(0.965 0.009 168);--muted:oklch(0.44 0.02 205);--input:oklch(0.72 0.022 190);--c-lamp:oklch(0.65 0.11 195);--c-edge:oklch(0.8 0.07 195);--c-ground:oklch(0.965 0.02 195);--c-ink:oklch(0.43 0.08 195);--wf:oklch(0.62 0.15 250);--mono:"Overpass Mono",ui-monospace,Menlo,monospace}
+.vb *{box-sizing:border-box}
+:where(.vb button){font:inherit;color:inherit;cursor:pointer;margin:0}
+.vb a{color:inherit;text-decoration:none}
+.vb p{margin:0}
+.ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 11px;border:1px solid var(--input);border-bottom-width:2px;border-radius:3px;background:var(--secondary);font-size:13px;font-weight:700;white-space:nowrap}
+.plate{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 7px 0 10px;border:1.5px solid var(--fg);border-radius:2px;background:var(--card);font-size:12px;font-weight:700;letter-spacing:.06em;white-space:nowrap;flex:none}
+.mark{display:inline-block;width:10px;height:10px;border-radius:2px;flex:none}
+.lamp{display:inline-block;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px oklch(0 0 0 / .14)}
+.mono{font-family:var(--mono)}
+.mut{color:var(--muted)}
+.trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tab{position:relative;z-index:1;display:inline-flex;align-items:center;gap:8px;margin-bottom:-1px;padding:9px 14px 8px;background:var(--card);border:1px solid var(--edge);border-bottom:0;border-radius:4px 4px 0 0;font-size:15px;font-weight:700}
+.sheet{background:var(--card);border:1px solid var(--edge);border-radius:0 4px 4px 4px}
+.tile{border:1px solid var(--input);border-radius:3px;overflow:hidden;background:var(--card)}
+.tile-face{height:62px;background:var(--secondary);display:flex;align-items:center;justify-content:center;color:var(--muted);border-bottom:1px solid var(--edge)}
+.row{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:11px 0;border-top:1px solid var(--rule);font-size:14px;line-height:1.55}
+.lab{color:var(--muted);font-weight:600}
+.now{margin:0 -14px;padding:0 14px;background:var(--secondary);border-bottom:1px solid var(--edge)}
+.now .row{border-top-color:var(--edge)}
+.now .row:first-child{border-top:0}
+.who{width:22px;height:22px;border:1px solid var(--input);border-radius:3px;display:flex;align-items:center;justify-content:center;flex:none;color:var(--muted);background:var(--card)}
+.drawer{background:var(--card);border-top:1px solid var(--edge);border-radius:4px 4px 0 0;padding:6px 12px 18px}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--edge);margin:2px auto 8px}
+.qb{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 6px;border:1px solid var(--input);border-radius:2px;font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap;background:var(--card)}
+.qb-hold{border-color:transparent;box-shadow:inset 0 0 0 1px oklch(0.23 0.022 215 / .6);font-weight:700;color:var(--fg)}
+.small-plate{border:1px solid var(--input);border-radius:2px;padding:0 5px;font-size:11.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+.wl{display:grid;grid-template-columns:28px minmax(0,1fr);gap:6px;font-size:13px;line-height:1.55}
+.wl .g{font-family:var(--mono);font-size:12px;font-weight:600}
+.qlabel{font-size:11.5px;font-weight:700;letter-spacing:.04em;color:var(--muted);margin:8px 0 2px}
+.qrow{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:8px;padding:3px 0;font-size:13.5px;line-height:1.45}
+.slot{width:18px;height:18px;margin-top:1px;display:inline-grid;place-items:center;font-family:var(--mono);font-size:11px;font-weight:700;background:var(--plate);color:var(--plate-ink);border-radius:2px}
+.sub{grid-column:2;font-size:12.5px;color:var(--muted)}
+.jump{font-size:13px;font-weight:700;text-decoration:underline;text-decoration-color:var(--input);text-underline-offset:3px;background:none;border:0;padding:0}
+.pop{position:absolute;z-index:23;background:var(--card);border:1px solid var(--edge);border-radius:4px}
+.wt{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 6px;border:1px solid var(--input);border-radius:2px;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap;flex:none}
+.wt .n{font-family:var(--mono);font-size:11.5px;font-weight:600;color:var(--fg)}
+.holdslot{width:18px;height:18px;display:inline-grid;place-items:center;border-radius:2px;box-shadow:inset 0 0 0 1px oklch(0.23 0.022 215 / .6)}
+.qc{margin:0 6px;padding:6px;display:grid;grid-template-columns:20px minmax(0,1fr) auto;column-gap:10px;row-gap:2px;align-items:center;border-radius:3px;font-size:13.5px}
+.qc.me{box-shadow:inset 0 0 0 1px oklch(0.23 0.022 215 / .6)}
+.qsub{grid-column:2 / 4;display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+.brief{display:flex;flex-wrap:wrap;align-items:center;column-gap:14px;row-gap:6px;font-size:13px;color:var(--muted)}
+.bi{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;background:none;border:0;padding:0;color:var(--muted)}
+.bi b{color:var(--fg);font-weight:600;font-size:12.5px}
+button.bi:hover span{text-decoration:underline;text-underline-offset:3px}
+</style>
+</helmet>
+<div class="vb" style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font-family: Overpass, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', system-ui, sans-serif; box-sizing: border-box">
+
+  <header style="height: 56px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 4px; border-bottom: 1px solid var(--edge)">
+    <nav aria-label="位置" style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 3px; font-size: 15px">
+      <a href="#" aria-label="回到项目 vibench" style="flex: 0 1 auto; max-width: 108px; min-width: 0; height: 40px; display: flex; align-items: center; gap: 1px; padding-right: 2px; font-weight: 600; color: var(--muted)">
+        <svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>
+        <span class="trunc">vibench</span>
+      </a>
+      <span aria-hidden="true" style="color: var(--input); flex: none">/</span>
+      <h1 class="trunc" style="margin: 0; flex: 1 1 auto; padding-left: 3px; font-size: 15px; font-weight: 700; letter-spacing: 0.01em"><span class="mut" style="font-weight: 600">#115</span> 用户为 issue 上传文件</h1>
+    </nav>
+    <div style="display: flex; align-items: center; flex: none">
+      <button type="button" aria-label="新建 Issue" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border: 0; background: transparent"><svg class="ic" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+      <button type="button" aria-label="首页" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border: 0; background: transparent"><svg class="ic" viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></button>
+      <button type="button" aria-label="菜单" style="height: 40px; display: flex; align-items: center; gap: 3px; padding: 0 4px 0 6px; border: 0; background: transparent"><span style="width: 26px; height: 26px; border-radius: 3px; background: var(--plate); color: var(--plate-ink); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center">D</span><svg class="ic" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+    </div>
+  </header>
+
+  <div style="height: 54px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--edge)">
+    <div style="flex: 0 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, max-content)">
+      <sc-if value="{{ curPending }}" hint-placeholder-val="{{ true }}">
+        <button type="button" onClick="{{ openToc }}" aria-label="区块导航，现在在待你处理：回合结束。点开目录" style="width: 100%; min-width: 0; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 7px 0 15px; border: 0; border-radius: 3px; background: var(--c-ground); box-shadow: {{ navRing }}; color: var(--c-ink); text-align: left">
+          <span class="mark" style="background: var(--c-lamp)"></span>
+          <span class="trunc" style="font-size: 14px; font-weight: 700">{{ cur.name }}</span>
+          <svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg>
+        </button>
+      </sc-if>
+      <sc-if value="{{ curPlain }}" hint-placeholder-val="{{ false }}">
+        <button type="button" onClick="{{ openToc }}" aria-label="区块导航，点开目录" class="btn" style="width: 100%; min-width: 0; height: 36px; justify-content: flex-start; gap: 8px; padding: 0 7px 0 14px; text-align: left; background: {{ navBg }}; box-shadow: {{ navPlainRing }}">
+          <svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="{{ cur.icon }}"></path></svg>
+          <span class="trunc" style="font-size: 14px">{{ cur.name }}</span>
+          <svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg>
+        </button>
+      </sc-if>
+    </div>
+    <span style="flex: 1"></span>
+    <button type="button" onClick="{{ openInfo }}" aria-label="Issue 信息：11月20日创建。点开查看状态、工作区和其余信息" style="flex: none; height: 36px; display: flex; align-items: center; gap: 7px; padding: 0 9px 0 10px; border: 0; border-radius: 3px; color: var(--muted); font-size: 13px; background: {{ infoBg }}; box-shadow: {{ infoRing }}">
+      <svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path></svg>
+      <span style="white-space: nowrap">11月20日创建</span>
+      <svg class="ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+    </button>
+    <button type="button" class="btn" aria-label="更多操作" style="width: 36px; height: 36px; padding: 0; flex: none">
+      <svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>
+    </button>
+  </div>
+
+  <div data-scroller="a" ref="{{ setScroller }}" onScroll="{{ spy }}" style="flex: 1; min-height: 0; overflow-y: auto; position: relative">
+    <div style="padding: 14px 16px 48px; display: flex; flex-direction: column; gap: 22px">
+
+      <div class="brief" aria-label="Issue 概况" style="position: relative; margin-bottom: -8px">
+        <sc-if value="{{ isMain }}" hint-placeholder-val="{{ true }}"><span class="bi">主分支</span></sc-if>
+          <sc-if value="{{ isWorktree }}" hint-placeholder-val="{{ false }}">
+            <div style="flex: none">
+              <button type="button" onClick="{{ toggleWt }}" aria-label="worktree：这个分支有 3 个提交，有没提交的改动" class="wt" style="cursor: pointer; background: {{ wtBg }}"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg><span class="n">↑3</span><span class="n">*</span></button>
+              <sc-if value="{{ wtOpen }}" hint-placeholder-val="{{ false }}">
+                <div role="dialog" aria-label="worktree 详情" class="pop" style="left: 0; top: calc(100% + 6px); width: 330px; padding: 0; overflow: hidden">
+                  <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--rule)"><b style="display: flex; align-items: center; gap: 6px; font-size: 14px"><svg class="ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg>使用 worktree</b><span class="small-plate">使用中</span></div>
+                  <div style="padding: 8px 12px; border-bottom: 1px solid var(--rule); font-size: 12.5px; display: grid; gap: 3px"><div style="display: flex; gap: 10px"><span class="mut" style="width: 4.5em; flex: none">任务分支</span><span class="mono">vb/115-issue-uploads</span></div><div style="display: flex; gap: 10px"><span class="mut" style="width: 4.5em; flex: none">合并到</span><span class="mono">main</span></div></div>
+                  <div style="padding: 9px 12px; display: grid; gap: 2px"><div class="wl"><span class="g">↑3</span><span>这个分支有 3 个提交，main 还没有</span></div><div class="wl"><span class="g">*</span><span>有 2 个文件改了还没提交</span></div></div>
+                  <p class="mut" style="background: var(--desk); border-top: 1px solid var(--rule); padding: 9px 12px; font-size: 12.5px">Atlas 上次查看是 4 分钟前</p>
+                </div>
+              </sc-if>
+            </div>
+          </sc-if>
+          <sc-if value="{{ hold }}" hint-placeholder-val="{{ true }}">
+            <div style="flex: none">
+              <button type="button" onClick="{{ toggleQueue }}" aria-label="占用主分支 · 3 小时，打开主分支排队" class="qb qb-hold" style="cursor: pointer; background: {{ qbBg }}"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>占用主分支 · 3 小时<svg class="ic" viewBox="0 0 24 24" width="12" height="12" style="opacity: .7" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+              <sc-if value="{{ queueOpen }}" hint-placeholder-val="{{ true }}">
+                <div role="dialog" aria-label="主分支排队" class="pop" style="left: 0; right: 0; top: calc(100% + 6px); padding: 0; overflow: hidden">
+                  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 10px 12px 8px; border-bottom: 1px solid var(--rule)"><b style="font-size: 14px">主分支排队</b><span class="mono mut" style="font-size: 11px">Atlas · …/Code/vibench</span></div>
+                  <div style="padding: 2px 0 6px">
+                    <div class="qlabel" style="padding: 0 12px">占用</div>
+                    <div class="qc me"><span class="holdslot"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg></span><span class="trunc"><b>#115 用户为 issue 上传文件</b></span><span class="small-plate">这个 Issue</span><span class="qsub"><span class="lamp" style="width: 8px; height: 8px; background: var(--c-lamp)"></span>等你回复 · 占用 3 小时</span></div>
+                    <div class="qlabel" style="padding: 0 12px">排队 · 2</div>
+                    <div class="qc"><span class="slot">1</span><span class="trunc"><b>#117 修复登录跳转</b></span><span></span><span class="qsub">执行 plan V1 · 等了 40 分</span></div>
+                    <div class="qc"><span class="slot">2</span><span class="trunc"><b>#120 看板拖动卡顿</b></span><span></span><span class="qsub">启动 · 等了 12 分</span></div>
+                  </div>
+                  <div style="background: var(--desk); border-top: 1px solid var(--rule); padding: 10px 12px; display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted)"><button type="button" class="btn" style="height: 28px; color: var(--fg)">释放主分支</button>释放后 #117 开始</div>
+                </div>
+              </sc-if>
+            </div>
+          </sc-if>
+          <sc-if value="{{ queued }}" hint-placeholder-val="{{ false }}">
+            <div style="flex: none">
+              <button type="button" onClick="{{ toggleQueue }}" aria-label="排队中 · 第 2 位，打开主分支排队" class="qb" style="cursor: pointer; background: {{ qbBg }}"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>排队中 · 第 2 位<svg class="ic" viewBox="0 0 24 24" width="12" height="12" style="opacity: .7" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+              <sc-if value="{{ queueOpen }}" hint-placeholder-val="{{ false }}">
+                <div role="dialog" aria-label="主分支排队" class="pop" style="left: 0; right: 0; top: calc(100% + 6px); padding: 0; overflow: hidden">
+                  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 10px 12px 8px; border-bottom: 1px solid var(--rule)"><b style="font-size: 14px">主分支排队</b><span class="mono mut" style="font-size: 11px">Atlas · …/Code/vibench</span></div>
+                  <div style="padding: 2px 0 6px">
+                    <div class="qlabel" style="padding: 0 12px">占用</div>
+                    <div class="qc"><span class="holdslot"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg></span><span class="trunc"><b>#112 修复登录跳转</b></span><span></span><span class="qsub"><span class="lamp" style="width: 8px; height: 8px; background: var(--wf)"></span>Agent 在工作 · 占用 1 小时</span></div>
+                    <div class="qlabel" style="padding: 0 12px">排队 · 2</div>
+                    <div class="qc"><span class="slot">1</span><span class="trunc"><b>#110 导出 CSV</b></span><span></span><span class="qsub">执行 plan V2 · 等了 25 分</span></div>
+                    <div class="qc me"><span class="slot">2</span><span class="trunc"><b>#115 用户为 issue 上传文件</b></span><span class="small-plate">这个 Issue</span><span class="qsub">新建会话 · 等了 8 分</span></div>
+                  </div>
+                  <div style="background: var(--desk); border-top: 1px solid var(--rule); padding: 10px 12px; font-size: 12.5px; color: var(--muted)">前面的 Issue 结束、验证通过或释放后，按顺序自动开始。</div>
+                </div>
+              </sc-if>
+            </div>
+          </sc-if>
+        <button type="button" class="bi" onClick="{{ goSessions }}" aria-label="当前会话 #1 design，共 1 条会话。跳到会话"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><b class="mono">#1 design</b><span>· 共 1 条会话</span></button>
+        <span class="bi" title="11月24日 10:00 更新"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>5 分钟前更新</span>
+      </div>
+
+      <section data-sec="pending" aria-label="待你处理">
+        <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 8px">
+          <div class="tab" style="border: 1.5px solid var(--c-edge); border-bottom: 0">
+            <span class="mark" style="background: var(--c-lamp)"></span>
+            <span>待你处理</span>
+            <span style="color: var(--c-ink)">回合结束</span>
+          </div>
+          <span class="mono mut" style="font-size: 12px; padding-bottom: 9px">#1 design</span>
+        </div>
+        <div class="sheet" style="border: 1.5px solid var(--c-edge); padding: 14px; display: flex; flex-direction: column; gap: 12px">
+          <div style="background: var(--c-ground); border: 1px solid var(--c-edge); border-radius: 3px; padding: 10px 12px; font-size: 14px; line-height: 1.6">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap">
+              <svg class="ic" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 14l2 2 4-4"></path></svg>
+              <b>回报</b>
+              <span class="mut" style="font-size: 12px">没做开发</span>
+              <span class="mut" style="font-size: 12px">没做验证</span>
+            </div>
+            <p>A 页已按你的意见改成第 2 版（文件柜用树、与 vibench tree 对齐，动态加「只看文件」）；B、C 未动。请查看页面，并确认回复里列的几处自定决定。</p>
+          </div>
+          <div style="font-size: 15px; line-height: 1.7">
+            <p>A 页按你的意见改好了，存在原来的路径，作为它的第 2 版：<code class="mono" style="font-size: 12px; background: var(--secondary); padding: 1px 4px; border-radius: 2px; word-break: break-all">tmp/2026-11-23-issue-file-uploads/a-cards-and-cabinet.html</code></p>
+            <p style="margin-top: 8px">B、C 两页没动。手机宽度（390）和桌面都渲染过，没有横向滚动。</p>
+          </div>
+          <div>
+            <button type="button" class="btn" style="height: 40px; padding: 0 18px; background: var(--action); color: var(--action-ink); border-color: var(--action); font-size: 14px">回复</button>
+          </div>
+        </div>
+      </section>
+
+      <sc-if value="{{ queued }}" hint-placeholder-val="{{ false }}">
+        <section data-sec="queue" aria-label="排队">
+          <div class="tab">
+            <svg class="ic" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>
+            <span>排队</span><span class="mut" style="font-size: 13px">排队中 · 第 2 位 · 等 <u>#112</u></span>
+          </div>
+          <div class="sheet" style="padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+            <p style="font-size: 15px; line-height: 1.6">在等主分支：前面的 Issue 结束、验证通过或释放后，自动新建会话。</p>
+            <p style="font-size: 13px"><u>#112 修复登录跳转</u> <span class="mut">· Agent 在工作</span></p>
+            <div style="display: flex; gap: 8px"><button type="button" class="btn">立即开始</button><button type="button" class="btn">取消排队</button></div>
+          </div>
+        </section>
+      </sc-if>
+
+      <section data-sec="sessions" aria-label="Issue 的会话">
+        <div class="tab">
+          <svg class="ic" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2zM18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg>
+          <span>会话</span><span class="mut" style="font-size: 13px">1 条</span>
+        </div>
+        <div class="sheet">
+          <div style="display: flex; gap: 10px; padding: 12px 14px; align-items: flex-start; border-bottom: 1px solid var(--rule)">
+            <span class="lamp" style="width: 11px; height: 11px; margin-top: 6px; background: var(--c-lamp)"></span>
+            <div style="min-width: 0; flex: 1">
+              <div style="display: flex; gap: 6px; align-items: baseline; min-width: 0"><span class="mono" style="font-size: 13px; font-weight: 600; flex: none">#1 design</span><span class="trunc" style="font-size: 15px; font-weight: 700">用户为 issue 上传文件</span></div>
+              <div class="mut" style="font-size: 13px">等你回复 · 2 个回合 · 开始于 11月23日 <span class="mono">12:16</span></div>
+            </div>
+          </div>
+          <div class="mut" style="padding: 10px 14px; font-size: 13px; font-weight: 600">＋ 新建会话</div>
+        </div>
+      </section>
+
+      <sc-if value="{{ isWorktree }}" hint-placeholder-val="{{ false }}">
+        <section data-sec="worktree" aria-label="worktree">
+          <div class="tab">
+            <svg class="ic" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0"></path></svg>
+            <span>worktree</span><span class="small-plate">使用中</span>
+          </div>
+          <div class="sheet" style="padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+            <div><div class="mono" style="font-size: 13px; font-weight: 600">vb/115-issue-uploads <span class="mut" style="font-weight: 400">→ main</span></div><div class="mut" style="font-size: 13px">这个分支有 3 个提交，main 还没有 · 有 2 个文件改了还没提交</div></div>
+            <div style="display: flex; gap: 8px"><button type="button" class="btn">合并</button><button type="button" class="btn">刷新</button></div>
+          </div>
+        </section>
+      </sc-if>
+
+      <section data-sec="artifacts" aria-label="产物">
+        <div class="tab">
+          <svg class="ic" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73zM12 22V12M3.3 7l7.703 4.734a2 2 0 0 0 1.994 0L20.7 7M7.5 4.27l9 5.15"></path></svg>
+          <span>产物</span><span class="mut" style="font-size: 13px">共 2 批</span>
+        </div>
+        <div class="sheet" style="padding: 14px">
+          <div style="font-size: 15px; font-weight: 700">方案 A 第 2 版：卡片 + 文件柜（树）</div>
+          <div class="mut" style="font-size: 13px; margin: 2px 0 10px">交于 25 分钟前 · <span class="mono">#1 design</span></div>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+            <div class="tile">
+              <div class="tile-face"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10 12.5L8 15l2 2.5M14 12.5l2 2.5-2 2.5M14 2v4a2 2 0 0 0 2 2h4M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"></path></svg></div>
+              <div style="padding: 6px 8px 7px"><div class="mono trunc" style="font-size: 11.5px; font-weight: 600">a-cards-and-cabinet.html</div><div class="mut" style="font-size: 11.5px">84 KB</div></div>
+            </div>
+          </div>
+          <div style="height: 1px; background: var(--rule); margin: 16px 0 14px"></div>
+          <div style="font-size: 15px; font-weight: 700">Issue 文件上传设计方案</div>
+          <div class="mut" style="font-size: 13px; margin: 2px 0 10px">交于 11月23日 <span class="mono">12:35</span> · <span class="mono">#1 design</span></div>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+            <div class="tile">
+              <div class="tile-face"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10 12.5L8 15l2 2.5M14 12.5l2 2.5-2 2.5M14 2v4a2 2 0 0 0 2 2h4M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"></path></svg></div>
+              <div style="padding: 6px 8px 7px"><div class="mono trunc" style="font-size: 11.5px; font-weight: 600">a-cards-and-cabinet.html</div><div class="mut" style="font-size: 11.5px">63 KB</div></div>
+            </div>
+            <div class="tile">
+              <div class="tile-face"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10 12.5L8 15l2 2.5M14 12.5l2 2.5-2 2.5M14 2v4a2 2 0 0 0 2 2h4M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"></path></svg></div>
+              <div style="padding: 6px 8px 7px"><div class="mono trunc" style="font-size: 11.5px; font-weight: 600">b-tabbed-files-card.html</div><div class="mut" style="font-size: 11.5px">63 KB</div></div>
+            </div>
+            <div class="tile">
+              <div class="tile-face"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10 12.5L8 15l2 2.5M14 12.5l2 2.5-2 2.5M14 2v4a2 2 0 0 0 2 2h4M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"></path></svg></div>
+              <div style="padding: 6px 8px 7px"><div class="mono trunc" style="font-size: 11.5px; font-weight: 600">c-current-and-archive.html</div><div class="mut" style="font-size: 11.5px">66 KB</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section data-sec="info" aria-label="Issue 信息">
+        <div class="tab">
+          <svg class="ic" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"></path></svg>
+          <span>Issue 信息</span>
+        </div>
+        <div class="sheet" style="padding: 0 14px 2px; overflow: hidden">
+          <div class="now">
+            <div class="row"><span class="lab">状态</span><span><button type="button" class="plate" aria-label="工作流状态 In Progress"><span class="mark" style="background: var(--wf)"></span>In Progress<svg class="ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></span></div>
+            <div class="row"><span class="lab">工作区</span>
+              <sc-if value="{{ isMain }}" hint-placeholder-val="{{ true }}"><div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span>主分支 <span class="mut">· 没有占用</span></span><button type="button" class="btn" style="height: 30px">改成 worktree</button></div></sc-if>
+              <sc-if value="{{ hold }}" hint-placeholder-val="{{ false }}"><div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">主分支 <span class="qb qb-hold"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>占用主分支 · 3 小时</span></div>
+                <div class="qlabel">排队 · 2</div>
+                <div class="qrow"><span class="slot">1</span><span class="trunc"><b>#117</b> 修复登录跳转</span><span class="sub">执行 plan V1 · 等了 40 分</span></div>
+                <div class="qrow"><span class="slot">2</span><span class="trunc"><b>#120</b> 看板拖动卡顿</span><span class="sub">启动 · 等了 12 分</span></div>
+                <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap"><button type="button" class="btn" style="height: 30px">释放主分支</button><span class="mut" style="font-size: 12.5px">释放后 #117 开始</span></div>
+              </div></sc-if>
+              <sc-if value="{{ queued }}" hint-placeholder-val="{{ false }}"><div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">主分支 <span class="qb"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>排队中 · 第 2 位</span></div>
+                <div class="qlabel">占用</div>
+                <div class="qrow"><span style="width: 18px; height: 18px; display: inline-grid; place-items: center; border-radius: 2px; box-shadow: inset 0 0 0 1px oklch(0.23 0.022 215 / .6)"><svg class="ic" viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg></span><span class="trunc"><b>#112</b> 修复登录跳转</span><span class="sub">Agent 在工作 · 占用 1 小时</span></div>
+                <p style="margin-top: 6px"><button type="button" class="jump" onClick="{{ goQueue }}">立即开始、取消排队在「排队」那块 ›</button></p>
+              </div></sc-if>
+              <sc-if value="{{ isWorktree }}" hint-placeholder-val="{{ false }}"><div>
+                <div style="display: flex; align-items: center; gap: 8px">worktree <span class="small-plate">使用中</span></div>
+                <div class="mono" style="font-size: 12.5px; margin-top: 2px">vb/115-issue-uploads <span class="mut">→ main</span></div>
+                <div style="margin-top: 4px; display: grid; gap: 2px"><div class="wl"><span class="g">↑3</span><span>这个分支有 3 个提交，main 还没有</span></div><div class="wl"><span class="g">*</span><span>有 2 个文件改了还没提交</span></div></div>
+                <p class="mut" style="font-size: 12.5px; margin-top: 3px">Atlas 上次查看是 4 分钟前</p>
+                <p style="margin-top: 4px"><button type="button" class="jump" onClick="{{ goWorktree }}">合并、刷新在「worktree」那块 ›</button></p>
+              </div></sc-if>
+            </div>
+            <div class="row"><span class="lab">会话</span><div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span class="lamp" style="width: 9px; height: 9px; background: var(--c-lamp)"></span><span class="mono" style="font-size: 13px; font-weight: 600">#1 design</span><span>等你回复</span><button type="button" class="jump" onClick="{{ goSessions }}">共 1 条 ›</button></div></div>
+            <div class="row"><span class="lab">时间</span><span>5 分钟前更新 <span class="mut">· 11月20日 <span class="mono" style="font-size: 12.5px">16:54</span> 创建</span></span></div>
+          </div>
+          <div class="row" style="border-top: 0"><span class="lab">描述</span><div><p>有的时候，用户想自己给 Issue 上传文件。比方说这个 Issue 本身已经有设计图，想上传一个 Artifact；或者想上传一个从其他地方写好的 Plan…</p><div style="font-weight: 700; margin-top: 4px; font-size: 13px">展开描述 ⌄</div></div></div>
+          <div class="row"><span class="lab">初始会话</span><span>设计 · 设计 skill</span></div>
+          <div class="row"><span class="lab">后续会话</span><span style="display: flex; gap: 8px"><span style="flex: 1">执行 · 跟随提示词页<br>Code Review 关闭 · 不验证</span><u style="font-weight: 700; font-size: 13px; flex: none">修改</u></span></div>
+          <div class="row"><span class="lab">Agent</span><span>Claude Code · <span class="mono" style="font-size: 12.5px">claude-opus-5-5</span> · Effort xhigh</span></div>
+          <div class="row"><span class="lab">依赖</span><span class="mut">没有</span></div>
+          <div class="row"><span class="lab">plan</span><span style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span style="background: var(--plate); color: var(--plate-ink); font-size: 11px; font-weight: 700; padding: 2px 5px; border-radius: 2px">V1</span><span style="border: 1.5px solid var(--fg); border-radius: 2px; padding: 1px 6px; font-size: 12px; font-weight: 700">等你审阅</span><span class="mut">打开审阅 ›</span></span></div>
+        </div>
+      </section>
+
+      <section data-sec="activity" aria-label="动态">
+        <div style="display: flex; align-items: center; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--edge)">
+          <svg class="ic" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13"></path></svg>
+          <span style="font-size: 15px; font-weight: 700">动态</span><span class="mut" style="font-size: 13px; font-weight: 700">12 条</span>
+          <button type="button" class="btn" style="margin-left: auto; height: 30px">隐藏细节</button>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 16px; padding-top: 14px">
+          <div><button type="button" class="btn"><svg class="ic" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM12 7v6M9 10h6"></path></svg>写评论</button></div>
+          <div style="display: flex; gap: 10px">
+            <span class="who"><svg class="ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM2 14h2M20 14h2M15 13v2M9 13v2"></path></svg></span>
+            <div style="min-width: 0; font-size: 14px; line-height: 1.55"><p><b>Agent</b> 交了产物「方案 A 第 2 版：卡片 + 文件柜（树）」（1 个文件）</p><p class="mut" style="font-size: 12.5px">会话 1 · design · 今天 <span class="mono">10:00</span></p></div>
+          </div>
+          <div style="display: flex; gap: 10px">
+            <span class="who"><svg class="ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM2 14h2M20 14h2M15 13v2M9 13v2"></path></svg></span>
+            <div style="min-width: 0; flex: 1; font-size: 14px; line-height: 1.55"><p><b>Agent</b> 回复了你 <span class="mut" style="font-size: 12.5px">会话 1 · design · 今天 <span class="mono">10:00</span></span></p>
+              <div style="margin-top: 6px; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 3px; background: var(--c-ground); box-shadow: inset 0 0 0 1px var(--c-edge); font-size: 13px"><span class="mark" style="background: var(--c-lamp)"></span><b style="color: var(--c-ink)">等你回复</b><span class="mut trunc">在上方「待你处理」里回复</span></div>
+            </div>
+          </div>
+          <div style="display: flex; gap: 10px">
+            <span style="width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; flex: none"><span style="width: 10px; height: 10px; background: var(--plate); border-radius: 1px"></span></span>
+            <div style="min-width: 0; font-size: 14px; line-height: 1.55"><p><b>你</b> 发了消息 <span class="mut" style="font-size: 12.5px">会话 1 · design · 今天 <span class="mono">09:49</span></span></p><p style="margin-top: 2px">选择 A，但要做修改：文件柜改成树，和 vibench tree 一样…</p></div>
+          </div>
+          <div style="display: flex; gap: 10px">
+            <span class="who"><svg class="ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM2 14h2M20 14h2M15 13v2M9 13v2"></path></svg></span>
+            <div style="min-width: 0; font-size: 14px; line-height: 1.55"><p><b>Agent</b> 交了产物「Issue 文件上传设计方案」（3 个文件）</p><p class="mut" style="font-size: 12.5px">会话 1 · design · 11月23日 <span class="mono">12:35</span></p></div>
+          </div>
+          <div style="display: flex; gap: 10px">
+            <span class="who"><svg class="ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM2 14h2M20 14h2M15 13v2M9 13v2"></path></svg></span>
+            <div style="min-width: 0; font-size: 14px; line-height: 1.55"><p><b>会话 1 · design</b> 开始</p><p class="mut" style="font-size: 12.5px">11月23日 <span class="mono">12:16</span></p></div>
+          </div>
+          <div style="display: flex; gap: 10px">
+            <span style="width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; flex: none"><span style="width: 10px; height: 10px; background: var(--plate); border-radius: 1px"></span></span>
+            <div style="min-width: 0; font-size: 14px; line-height: 1.55"><p><b>你</b> 创建了 Issue</p><p class="mut" style="font-size: 12.5px">11月20日 <span class="mono">16:54</span></p></div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <div style="height: 66px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 16px; background: var(--desk); border-top: 1px solid var(--edge)">
+    <span class="lamp" style="width: 16px; height: 16px; background: var(--c-lamp)"></span>
+    <div style="flex: 1; min-width: 0; line-height: 1.25"><div style="font-size: 16px; font-weight: 700">等你回复</div><div class="mono mut" style="font-size: 12px">#1 design</div></div>
+    <button type="button" class="btn" style="height: 42px; padding: 0 14px; font-size: 14px"><svg class="ic" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2zM18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg>打开会话</button>
+  </div>
+
+  <sc-if value="{{ anyPop }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closePop }}" style="position: absolute; inset: 0; z-index: 15"></div>
+  </sc-if>
+
+  <sc-if value="{{ toc }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ close }}" style="position: absolute; inset: 0; z-index: 20; background: oklch(0.23 0.022 215 / 0.34); display: flex; flex-direction: column; justify-content: flex-end">
+      <div onClick="{{ stop }}" role="dialog" aria-label="跳到区块" class="drawer">
+        <div class="grab"></div>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 0 4px 10px">
+          <span style="font-size: 15px; font-weight: 700; flex: 1">跳到</span>
+          <button type="button" onClick="{{ close }}" aria-label="关闭" class="btn" style="width: 34px; padding: 0"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"></path></svg></button>
+        </div>
+        <nav aria-label="跳到区块" style="display: grid">
+          <sc-for list="{{ secs }}" as="item" hint-placeholder-count="5">
+            <button type="button" onClick="{{ item.go }}" style="width: 100%; display: flex; align-items: center; gap: 12px; height: 52px; margin-bottom: 4px; padding: 0 14px; border: 0; border-radius: 3px; text-align: left; background: {{ item.bg }}; box-shadow: {{ item.ring }}; color: {{ item.color }}">
+              <sc-if value="{{ item.pending }}" hint-placeholder-val="{{ false }}"><span class="mark" style="background: var(--c-lamp)"></span></sc-if>
+              <sc-if value="{{ item.plain }}" hint-placeholder-val="{{ true }}"><svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="{{ item.icon }}"></path></svg></sc-if>
+              <span style="font-size: 15px; font-weight: 700">{{ item.name }}</span>
+              <span class="mut" style="font-size: 13px">{{ item.meta }}</span>
+              <span style="margin-left: auto; display: flex; color: var(--fg)">
+                <sc-if value="{{ item.active }}" hint-placeholder-val="{{ false }}"><svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-label="当前"><path d="M20 6L9 17l-5-5"></path></svg></sc-if>
+              </span>
+            </button>
+          </sc-for>
+        </nav>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ info }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ close }}" style="position: absolute; inset: 0; z-index: 20; background: oklch(0.23 0.022 215 / 0.34); display: flex; flex-direction: column; justify-content: flex-end">
+      <div onClick="{{ stop }}" role="dialog" aria-label="Issue 信息" class="drawer" style="max-height: 86%; display: flex; flex-direction: column; padding: 6px 0 0">
+        <div class="grab"></div>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 0 16px 8px">
+          <svg class="ic mut" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path></svg>
+          <span style="font-size: 15px; font-weight: 700; flex: 1">Issue 信息</span>
+          <button type="button" onClick="{{ close }}" aria-label="关闭" class="btn" style="width: 34px; padding: 0"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"></path></svg></button>
+        </div>
+        <div style="overflow-y: auto; padding: 0 16px 14px; border-top: 1px solid var(--edge)">
+          <div class="now" style="margin: 0 -16px; padding: 0 16px">
+            <div class="row"><span class="lab">状态</span><span><button type="button" class="plate" aria-label="工作流状态 In Progress"><span class="mark" style="background: var(--wf)"></span>In Progress<svg class="ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></span></div>
+            <div class="row"><span class="lab">工作区</span>
+              <sc-if value="{{ isMain }}" hint-placeholder-val="{{ true }}"><div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span>主分支 <span class="mut">· 没有占用</span></span><button type="button" class="btn" style="height: 30px">改成 worktree</button></div></sc-if>
+              <sc-if value="{{ hold }}" hint-placeholder-val="{{ false }}"><div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">主分支 <span class="qb qb-hold"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>占用主分支 · 3 小时</span></div>
+                <div class="qlabel">排队 · 2</div>
+                <div class="qrow"><span class="slot">1</span><span class="trunc"><b>#117</b> 修复登录跳转</span><span class="sub">执行 plan V1 · 等了 40 分</span></div>
+                <div class="qrow"><span class="slot">2</span><span class="trunc"><b>#120</b> 看板拖动卡顿</span><span class="sub">启动 · 等了 12 分</span></div>
+                <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap"><button type="button" class="btn" style="height: 30px">释放主分支</button><span class="mut" style="font-size: 12.5px">释放后 #117 开始</span></div>
+              </div></sc-if>
+              <sc-if value="{{ queued }}" hint-placeholder-val="{{ false }}"><div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">主分支 <span class="qb"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg>排队中 · 第 2 位</span></div>
+                <div class="qlabel">占用</div>
+                <div class="qrow"><span style="width: 18px; height: 18px; display: inline-grid; place-items: center; border-radius: 2px; box-shadow: inset 0 0 0 1px oklch(0.23 0.022 215 / .6)"><svg class="ic" viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"></path></svg></span><span class="trunc"><b>#112</b> 修复登录跳转</span><span class="sub">Agent 在工作 · 占用 1 小时</span></div>
+                <p style="margin-top: 6px"><button type="button" class="jump" onClick="{{ goQueue }}">立即开始、取消排队在「排队」那块 ›</button></p>
+              </div></sc-if>
+              <sc-if value="{{ isWorktree }}" hint-placeholder-val="{{ false }}"><div>
+                <div style="display: flex; align-items: center; gap: 8px">worktree <span class="small-plate">使用中</span></div>
+                <div class="mono" style="font-size: 12.5px; margin-top: 2px">vb/115-issue-uploads <span class="mut">→ main</span></div>
+                <div style="margin-top: 4px; display: grid; gap: 2px"><div class="wl"><span class="g">↑3</span><span>这个分支有 3 个提交，main 还没有</span></div><div class="wl"><span class="g">*</span><span>有 2 个文件改了还没提交</span></div></div>
+                <p class="mut" style="font-size: 12.5px; margin-top: 3px">Atlas 上次查看是 4 分钟前</p>
+                <p style="margin-top: 4px"><button type="button" class="jump" onClick="{{ goWorktree }}">合并、刷新在「worktree」那块 ›</button></p>
+              </div></sc-if>
+            </div>
+            <div class="row"><span class="lab">会话</span><div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span class="lamp" style="width: 9px; height: 9px; background: var(--c-lamp)"></span><span class="mono" style="font-size: 13px; font-weight: 600">#1 design</span><span>等你回复</span><button type="button" class="jump" onClick="{{ goSessions }}">共 1 条 ›</button></div></div>
+            <div class="row"><span class="lab">时间</span><span>5 分钟前更新 <span class="mut">· 11月20日 <span class="mono" style="font-size: 12.5px">16:54</span> 创建</span></span></div>
+          </div>
+          <div class="row" style="border-top: 0"><span class="lab">描述</span><div><p>有的时候，用户想自己给 Issue 上传文件。比方说这个 Issue 本身已经有设计图，想上传一个 Artifact；或者想上传一个从其他地方写好的 Plan…</p><div style="font-weight: 700; margin-top: 4px; font-size: 13px">展开描述 ⌄</div></div></div>
+          <div class="row"><span class="lab">初始会话</span><span>设计 · 设计 skill</span></div>
+          <div class="row"><span class="lab">后续会话</span><span style="display: flex; gap: 8px"><span style="flex: 1">执行 · 跟随提示词页<br>Code Review 关闭 · 不验证</span><u style="font-weight: 700; font-size: 13px; flex: none">修改</u></span></div>
+          <div class="row"><span class="lab">Agent</span><span>Claude Code · <span class="mono" style="font-size: 12.5px">claude-opus-5-5</span> · Effort xhigh</span></div>
+          <div class="row"><span class="lab">依赖</span><span class="mut">没有</span></div>
+          <div class="row"><span class="lab">plan</span><span style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><span style="background: var(--plate); color: var(--plate-ink); font-size: 11px; font-weight: 700; padding: 2px 5px; border-radius: 2px">V1</span><span style="border: 1.5px solid var(--fg); border-radius: 2px; padding: 1px 6px; font-size: 12px; font-weight: 700">等你审阅</span><span class="mut">打开审阅 ›</span></span></div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["pending","queue","sessions","worktree","artifacts","info","activity"],"default":"pending"},"sheet":{"editor":"enum","options":["none","toc","info"],"default":"info"},"workspace":{"editor":"enum","options":["main","hold","queued","worktree"],"default":"hold"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  setScroller = (el) => { if (el) this.scroller = el; };
+
+  box() {
+    return this.scroller || document.querySelector('[data-scroller]');
+  }
+
+  componentDidMount() {
+    const start = this.props.start ?? 'pending';
+    const sheet = this.props.sheet ?? 'info';
+    setTimeout(() => {
+      this.jump(start, 'auto');
+      if (sheet !== 'none') this.setState({ sheet: sheet });
+    }, 150);
+  }
+
+  spy = () => {
+    const el = this.box();
+    if (!el) return;
+    const secs = el.querySelectorAll('[data-sec]');
+    if (!secs.length) return;
+    const top = el.scrollTop;
+    let active = secs[0].getAttribute('data-sec');
+    for (let i = 0; i < secs.length; i++) {
+      if (secs[i].offsetTop <= top + 72) active = secs[i].getAttribute('data-sec');
+    }
+    if (top > 0 && top + el.clientHeight >= el.scrollHeight - 2) active = secs[secs.length - 1].getAttribute('data-sec');
+    if (active !== (this.state || {}).active) this.setState({ active: active });
+  };
+
+  jump(id, behavior) {
+    const el = this.box();
+    if (el) {
+      const t = el.querySelector('[data-sec="' + id + '"]');
+      const first = el.querySelector('[data-sec]');
+      const top = !t || t === first ? 0 : Math.max(0, t.offsetTop - 12);
+      el.scrollTo({ top: top, behavior: behavior || 'smooth' });
+    }
+    this.setState({ active: id, sheet: 'none', pop: 'none' });
+  }
+
+  renderVals() {
+    const st = this.state || {};
+    const ws = this.props.workspace ?? 'hold';
+    const worktree = ws === 'worktree';
+    const queued = ws === 'queued';
+    const hold = ws === 'hold';
+    const active = st.active || (this.props.start ?? 'pending');
+    const sheet = st.sheet || 'none';
+    const pop = st.pop || 'none';
+    const queueOpen = pop === 'queue' && (hold || queued);
+    const wtOpen = pop === 'worktree' && worktree;
+    const icons = {
+      queue: 'M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2',
+      sessions: 'M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2zM18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1',
+      worktree: 'M6 3v12M18 9a9 9 0 0 1-9 9M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+      artifacts: 'M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73zM12 22V12M3.3 7l7.703 4.734a2 2 0 0 0 1.994 0L20.7 7M7.5 4.27l9 5.15',
+      info: 'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8',
+      activity: 'M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13'
+    };
+    const base = [
+      { id: 'pending', name: '回合结束', meta: '等了 11 分', pending: true },
+      { id: 'queue', name: '排队', meta: '第 2 位' },
+      { id: 'sessions', name: '会话', meta: '1 条' },
+      { id: 'worktree', name: 'worktree', meta: '↑3 *' },
+      { id: 'artifacts', name: '产物', meta: '共 2 批' },
+      { id: 'info', name: 'Issue 信息', meta: '' },
+      { id: 'activity', name: '动态', meta: '12 条' }
+    ].filter((s) => (worktree || s.id !== 'worktree') && (queued || s.id !== 'queue'));
+    const secs = base.map((s) => {
+      const on = s.id === active;
+      return {
+        id: s.id,
+        name: s.name,
+        meta: s.meta,
+        pending: !!s.pending,
+        plain: !s.pending,
+        icon: icons[s.id] || '',
+        active: on,
+        bg: s.pending ? 'var(--c-ground)' : on ? 'var(--pressed)' : 'transparent',
+        ring: on ? 'inset 0 0 0 1px var(--fg), inset 0 2px 0 oklch(0 0 0 / 0.07)' : s.pending ? 'inset 0 0 0 1px var(--c-edge)' : 'none',
+        color: s.pending ? 'var(--c-ink)' : 'var(--fg)',
+        go: () => this.jump(s.id)
+      };
+    });
+    const cur = secs.find((s) => s.active) || secs[0];
+    const toc = sheet === 'toc';
+    const info = sheet === 'info';
+    return {
+      secs: secs,
+      cur: cur,
+      curPending: cur.pending,
+      curPlain: cur.plain,
+      isWorktree: worktree,
+      isMain: ws === 'main',
+      hold: hold,
+      queued: queued,
+      toc: toc,
+      info: info,
+      navRing: toc ? 'inset 0 0 0 1px var(--fg)' : 'inset 0 0 0 1px var(--c-edge)',
+      navBg: toc ? 'var(--pressed)' : 'var(--secondary)',
+      navPlainRing: toc ? 'inset 0 0 0 1px var(--fg)' : 'none',
+      infoBg: info ? 'var(--pressed)' : 'transparent',
+      infoRing: info ? 'inset 0 0 0 1px var(--fg)' : 'none',
+      openToc: () => this.setState({ sheet: 'toc' }),
+      openInfo: () => this.setState({ sheet: 'info' }),
+      goQueue: () => this.jump('queue'),
+      goSessions: () => this.jump('sessions'),
+      queueOpen: queueOpen,
+      wtOpen: wtOpen,
+      anyPop: queueOpen || wtOpen,
+      qbBg: queueOpen ? 'var(--secondary)' : 'var(--card)',
+      wtBg: wtOpen ? 'var(--secondary)' : 'transparent',
+      toggleQueue: () => this.setState({ pop: queueOpen ? 'none' : 'queue' }),
+      toggleWt: () => this.setState({ pop: wtOpen ? 'none' : 'worktree' }),
+      closePop: () => this.setState({ pop: 'none' }),
+      goWorktree: () => this.jump('worktree'),
+      close: () => this.setState({ sheet: 'none' }),
+      stop: (e) => e.stopPropagation(),
+      spy: this.spy,
+      setScroller: this.setScroller
+    };
+  }
+}
+</script>
+</body>
+</html>

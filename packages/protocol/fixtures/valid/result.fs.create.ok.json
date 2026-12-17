@@ -1,0 +1,7 @@
+{
+  "kind": "result",
+  "id": "cmd_fs",
+  "name": "fs.create",
+  "ok": true,
+  "payload": {}
+}

@@ -1,0 +1,8 @@
+/* 校对页：每段文字标出编号和想传达什么 */
+.rv { position: fixed; right: 16px; bottom: 16px; z-index: 60; display: flex; gap: 8px; }
+.rv button { padding: 9px 13px; border-radius: 3px; background: oklch(0.22 0.018 220); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.2; }
+.rv button[aria-pressed='true'] { background: var(--ask); color: oklch(0.2 0.014 225); }
+[data-intent]::after { display: none; }
+.show-intent [data-intent] { outline: 1.5px dashed var(--ask); outline-offset: 5px; }
+.show-intent [data-intent]::after { content: attr(data-k) ' · ' attr(data-intent); display: block; width: fit-content; max-width: 46em; margin-top: 8px; padding: 5px 8px; background: oklch(0.955 0.05 85); color: oklch(0.36 0.1 65); font: 500 12.5px/1.5 'PingFang SC', sans-serif; letter-spacing: 0; text-align: left; border-radius: 2px; }
+

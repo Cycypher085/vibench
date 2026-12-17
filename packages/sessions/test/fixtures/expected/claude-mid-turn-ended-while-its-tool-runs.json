@@ -1,0 +1,44 @@
+[
+  {
+    "seq": 1,
+    "kind": "session_started",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_started",
+      "resumed": false,
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions"
+    },
+    "detail": null
+  },
+  {
+    "seq": 6,
+    "kind": "tool_call",
+    "toolUseId": "toolu_01G5JFxFduBWBN421T1JRrbv",
+    "requestId": null,
+    "data": {
+      "kind": "tool_call",
+      "toolUseId": "toolu_01G5JFxFduBWBN421T1JRrbv",
+      "name": "Bash",
+      "summary": "sleep 8",
+      "state": "unfinished"
+    },
+    "detail": {
+      "input": {
+        "command": "sleep 8",
+        "description": "Sleep for 8 seconds"
+      }
+    }
+  },
+  {
+    "seq": 7,
+    "kind": "session_interrupted",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_interrupted"
+    },
+    "detail": null
+  }
+]

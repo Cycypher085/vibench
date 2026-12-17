@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "id": "cmd_203",
+  "name": "sessions.compact",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "commandId": "1c9a4f60-7d2b-4e85-b3a1-9f0d6c2e8a47"
+  }
+}

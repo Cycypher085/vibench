@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Bun's JavaScriptCore JIT and bun:ffi need it under the Hardened Runtime: without it JIT is off (8× slower)
+	     and the Dispatcher's dlopen (src/durable-sync.ts) throws "bun:ffi requires the JIT" at load.
+	     Notarization allows it. See kb/docs/deployment.md「构建发布包」. -->
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+</dict>
+</plist>

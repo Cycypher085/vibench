@@ -1,0 +1,34 @@
+{
+  "name": "@vibench/sessions",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./claude": "./src/adapters/claude/index.ts",
+    "./codex": "./src/adapters/codex/index.ts",
+    "./agy": "./src/adapters/agy/index.ts",
+    "./testing": "./src/testing.ts",
+    "./fixtures/*": "./fixtures/*"
+  },
+  "scripts": {
+    "test": "mise exec -- node ../../scripts/test-lock.ts bun test --isolate --",
+    "typecheck": "tsc -p tsconfig.json",
+    "db:generate": "drizzle-kit generate",
+    "gen:migrations": "mise exec -- bun scripts/device-migrations.ts"
+  },
+  "license": "AGPL-3.0-only",
+  "dependencies": {
+    "@vibench/http": "workspace:*",
+    "@vibench/protocol": "workspace:*",
+    "drizzle-orm": "1.0.0-rc.4",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.3",
+    "@vibench/test-kit": "workspace:*",
+    "drizzle-kit": "1.0.0-rc.4",
+    "fast-check": "^4.10.2",
+    "typescript": "^7.0.2"
+  }
+}

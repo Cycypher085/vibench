@@ -1,0 +1,1 @@
+CREATE INDEX `session_items_continuation` ON `session_items` (`sessionId`,`id`) WHERE "session_items"."kind" IN ('user_message', 'session_started', 'session_interrupted', 'session_ended');

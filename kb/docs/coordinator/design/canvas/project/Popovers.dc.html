@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>点开的菜单和卡片</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="coord.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="vb sheet {{darkCls}}" style="width: 1440px; height: 1160px; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif; color: var(--text-1)">
+<h1 class="sheet-h">点开的菜单和卡片</h1>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; align-items: start">
+
+<div style="display: flex; flex-direction: column; gap: 36px">
+<div>
+<p class="cap"><b>title ⌄ 的菜单</b>　整页唯一的菜单。去掉了「回到 Coordinator 首页」，左栏的 Home 代替它。这里画的是刚把 Router 的模式从 in-project 换成 isolated：要到下一条 Router session 才生效</p>
+<button class="title-btn on" style="margin-bottom: 6px"><span>Issue 全文搜索</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<div class="menu" style="position: static; width: 300px">
+<button class="mi">改名</button>
+<button class="mi">换 Router 的 session</button>
+<button class="mi">End</button>
+<div class="msep"></div>
+<div class="minfo"><div>vibench · Atlas · ~/Code/vibench</div><div>Router：Claude Code · Sonnet 5.5 · 第 2 条 session · context 22%</div></div>
+<div class="mi static"><span>Router 的模式</span><span class="seg"><button class="on">isolated</button><button>in-project</button></span></div>
+<div class="minfo">下一条 Router session 起是 isolated，这一条还是 in-project</div>
+<div class="msep"></div>
+<div class="mi static"><span>主题</span><span class="seg"><button class="on">浅色</button><button>深色</button></span></div>
+<button class="mi">重置布局</button>
+</div>
+</div>
+<div>
+<p class="cap"><b>Worker 的 ⋯</b>　进到一个 Worker 时在 Workers 栏头部，放大时在中间栏的 Worker 头部。advisor role 的在这里手动换 session</p>
+<div class="menu" style="position: static; width: 300px; padding: 12px 14px">
+<dl class="pop-kv" style="margin: 0"><dt>Agent</dt><dd>Claude Code</dd><dt>Model</dt><dd>Opus 5.5</dd><dt>Context</dt><dd>12%</dd><dt>目录</dt><dd>~/Code/vibench</dd><dt>分支</dt><dd>main · 5d03a7f</dd><dt>Session</dt><dd>第 2 条</dd></dl>
+<div class="pop-f"><button class="lnk">换一条 session</button></div>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 36px">
+<div>
+<p class="cap"><b>Thread 里一行 Worker 的回复</b>　点了在这一行下方浮出全文，不推开下面的内容。行尾只在有变化时写 git 的事实（D250），卡片里是全部：分支、HEAD、有没有没提交的改动</p>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div class="th-row" style="background: var(--row-hover); margin: 0; width: 100%"><span class="ic ic-in"></span><span class="bd"><span class="ln"><span class="who">search-api</span><span class="tid">T3</span><span class="t ex">T3 写到查询这一步，接口草案在 docs/search-api.md。卡在中文分词…</span></span></span><span class="end"><span class="git"><span class="ic ic-branch"></span><span class="dirty">有未提交的改动</span></span></span></div>
+<div class="pop">
+<div class="pop-h"><span class="nm">search-api</span><span>T3</span><span>15:01</span></div>
+<div class="pop-b"><p>T3 写到查询这一步，接口草案在 <code>docs/search-api.md</code>。</p><p>卡在中文分词，需要用户定：A trigram、B jieba、C trigram 加 LIKE 兜底。我倾向 C。定了以后大约 40 分钟写完查询和排序。</p></div>
+<div class="rgit"><svg class="i" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v12"></path><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg><span>search-api · 3f8d20c</span><span class="dirty">有未提交的改动</span></div>
+<div class="pop-f"><button class="lnk">打开 session 并定位</button></div>
+</div>
+</div>
+</div>
+<div>
+<p class="cap"><b>工具调用那一行</b>　连着的合成一行，点了在下方浮出，每个调用一行：时间、工具和参数，下面淡一档是返回的大概。in-project 的 Bash、Read 也在这里。创建、发给、归档 Worker 各自一行，不在里面</p>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div class="th-row tool" style="background: var(--row-hover); margin: 0; width: 100%"><span class="ic ic-tool"></span><span class="bd"><span class="ln"><span class="t">Bash git show --stat a41c9e2 · Read apps/server/src/db/migrations/0042_search_index.sql</span></span></span></div>
+<div class="pop">
+<div class="pop-h"><span>Router 的 2 次工具调用</span></div>
+<div class="pop-calls">
+<span class="tm">15:02</span><div><div class="c">Bash git show --stat a41c9e2</div><div class="r">6 files changed, 412 insertions(+)：0042_search_index.sql、search/index.ts、14 个用例</div></div>
+<span class="tm">15:02</span><div><div class="c">Read apps/server/src/db/migrations/0042_search_index.sql</div><div class="r">118 行</div></div>
+</div>
+</div>
+</div>
+</div>
+<div>
+<p class="cap"><b>鼠标移到一条消息上</b>　时间出现在它下方</p>
+<div style="display: flex; flex-direction: column; padding-bottom: 20px">
+<div class="ub-wrap msg"><div class="ub"><p>CLI 的输出默认一行一个 Issue 就行，给 agent 用的加个 --json。</p></div><span class="at" style="opacity: 1">14:05</span></div>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 36px">
+<div>
+<p class="cap"><b>左栏的一条 Task</b>　点了在它右边浮出全部字段</p>
+<div class="pop">
+<div class="pop-h"><span>T3</span><span>doing</span><span>1 小时 45 分钟</span></div>
+<div class="pop-t">Server：搜索接口和排序</div>
+<div class="pop-b c2"><p>出 <code>GET /api/search</code>，按相关度排，同分按更新时间。先写接口草案到 <code>docs/search-api.md</code>，T8 照它写。</p></div>
+<dl class="pop-kv"><dt>现状</dt><dd>接口草案出了，查询卡在中文分词的做法（Q2）</dd><dt>交给</dt><dd style="color: var(--blue)">search-api</dd><dt>依赖</dt><dd>T2</dd></dl>
+<div class="pop-f"><button class="lnk">在 Thread 里看</button></div>
+</div>
+</div>
+<div>
+<p class="cap"><b>done 的 Task</b>　写着谁认可的，点了到那条消息（D202）</p>
+<div class="pop">
+<div class="pop-h"><span>T1</span><span>done</span><span>2 小时 23 分钟</span></div>
+<div class="pop-t">出方案：Issue 全文搜索</div>
+<div class="pop-b c2"><p>比较 SQLite FTS5、外部搜索服务和现有的 LIKE，写一份方案到 <code>kb/plans/</code>，推荐一种。</p></div>
+<dl class="pop-kv"><dt>现状</dt><dd>方案定了：SQLite FTS5，三端共用一个搜索接口（D1）</dd><dt>交给</dt><dd style="color: var(--blue)">search-approach</dd><dt>认可</dt><dd><button class="lnk">你 · 13:16 回答 Q1</button></dd></dl>
+<div class="pop-f"><button class="lnk">在 Thread 里看</button></div>
+</div>
+</div>
+<div>
+<p class="cap"><b>左栏的一条 Flag</b>　不挡路的旗子是灰的；挡着工作的是琥珀色，头部写「挡着工作」</p>
+<div class="pop">
+<div class="pop-h"><span>F2</span><span>15:33</span></div>
+<div class="pop-t">search-perf 起不来</div>
+<dl class="pop-kv"><dt>影响</dt><dd>T12 拿不到数：一万条 Issue 能不能 200ms 内返回，现在没人知道。不挡别的 Task。</dd><dt>现在</dt><dd>等 T3 写完，再开一个 Worker 看它的启动日志。</dd><dt>关联</dt><dd>T12、search-perf</dd></dl>
+<div class="pop-f"><button class="lnk">在 Thread 里看</button></div>
+</div>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1160}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { darkCls: this.props.dark ? 'dark' : '' };
+  }
+}
+</script>
+</body>
+</html>

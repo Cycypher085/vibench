@@ -1,0 +1,20 @@
+{
+  "kind": "welcome",
+  "protocolVersion": 41,
+  "serverTime": "2026-09-28T10:15:30.123Z",
+  "sync": [],
+  "sessionsConfig": {
+    "serverUrl": "http://127.0.0.1:4620",
+    "idleTimeoutMs": 3600000,
+    "autoResume": true,
+    "declineWords": {
+      "claude": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.",
+      "codex": {
+        "unsupported_request": "暂不支持 Codex 请求：{name}",
+        "question_format": "Codex 提问格式无法识别",
+        "secret_question": "暂不支持秘密提问；已取消，请不要在普通消息中提交秘密答案",
+        "duplicate_question_id": "Codex 题目 ID 重复"
+      }
+    }
+  }
+}

@@ -1,0 +1,1 @@
+ALTER TABLE `issue_item_versions` ADD `artifactVersions` text;

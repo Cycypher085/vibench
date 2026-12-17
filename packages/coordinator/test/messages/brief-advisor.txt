@@ -1,0 +1,156 @@
+Name: guide
+
+Role: advisor — Answer the Router’s questions about the project and advise it on difficulties. Leave project files unchanged. You may leave comments on Vibench Issues. Use Bash only for inspection and avoid lengthy tests and builds.
+
+If the answer needs more than a reply, write it as a Markdown file in /vb/coordinators/crd_1/plans, submit it with submit_artifact and refer to it by the returned ID in your reply. Write files nowhere else.
+
+Other active Workers:
+coder · T1, T2 · /work/app
+
+Use notify_router only for a finding the Router should know while you keep working. Use add_task_note for progress on a Task. If you need an answer or have finished, say so in your final reply.
+
+This is a new session for you. Your earlier session's context is not here; this brief rebuilds it from the Coordinator's data.
+
+## Messages sent to you, oldest first
+Whole ones are between <brief-k2x9q0> tags; older ones are one line each:
+<brief-k2x9q0 id="E:7" from="router" at="2026-12-01T10:00:00.000Z">
+Plan the payment flow and the Tasks it needs.
+</brief-k2x9q0>
+
+## Status of this Coordinator
+Title: Shop
+Goal: A shop that takes card payments.
+Summary: Planning the payment flow.
+Next: Build the cart.
+
+## Recent Decisions
+D1 Stripe for payments.
+D2 Ship without search.
+
+## tasks
+T1 doing · Cart page · coder · "Quantities done; totals next."
+T2 doing · Checkout · coder
+T3 dropped · Search
+
+## workers
+coder T1, T2 · /work/app · claude · active · working
+guide advisor · /work/app · claude · active · working
+
+## flags
+F1 open · Card data must not touch our server.
+
+## questions
+None.
+
+## artifacts
+None.
+
+## Open Flags
+<brief-k2x9q0 id="F1">
+F1
+title: Card data must not touch our server.
+impact: PCI scope.
+blocking: false
+blockingSince: null
+state: null
+status: open
+statusSince: 2026-12-01T10:03:00.000Z
+links: []
+createdEntry: E:17
+createdAt: 2026-12-01T10:03:00.000Z
+updatedAt: 2026-12-01T10:03:00.000Z
+</brief-k2x9q0>
+
+## Open Tasks
+<brief-k2x9q0 id="T1">
+T1
+title: Cart page
+content: Build the cart page with quantities.
+parent: null
+dependsOn: []
+status: doing
+statusSince: 2026-12-01T10:00:00.000Z
+createdBy: router
+createdEntry: E:4
+approvalEntry: null
+droppedReason: null
+createdAt: 2026-12-01T10:00:00.000Z
+updatedAt: 2026-12-01T10:00:00.000Z
+ready: false
+workers: ["coder"]
+
+Notes:
+coder · 2026-12-01T10:03:00.000Z
+Quantities done; totals next.
+</brief-k2x9q0>
+<brief-k2x9q0 id="T2">
+T2
+title: Checkout
+content: Stripe Checkout, with success and cancel pages.
+parent: null
+dependsOn: []
+status: doing
+statusSince: 2026-12-01T10:03:00.000Z
+createdBy: router
+createdEntry: E:5
+approvalEntry: null
+droppedReason: null
+createdAt: 2026-12-01T10:00:00.000Z
+updatedAt: 2026-12-01T10:03:00.000Z
+ready: false
+workers: ["coder"]
+</brief-k2x9q0>
+
+## Decisions
+<brief-k2x9q0 id="D1">
+D1
+by: user
+at: 2026-12-01T10:00:00.000Z
+recorded by: E:3
+links: E:1
+
+chose:
+Stripe for payments.
+
+why:
+The user already has an account.
+</brief-k2x9q0>
+<brief-k2x9q0 id="D2">
+D2
+by: user
+at: 2026-12-01T10:03:00.000Z
+recorded by: E:18
+
+chose:
+Ship without search.
+
+why:
+The user wants payments first.
+</brief-k2x9q0>
+
+## Done and dropped Tasks
+<brief-k2x9q0 id="T3">
+T3
+title: Search
+content: Search the catalogue by name.
+parent: null
+dependsOn: []
+status: dropped
+statusSince: 2026-12-01T10:03:00.000Z
+createdBy: router
+createdEntry: E:6
+approvalEntry: null
+droppedReason: Not needed for the first release.
+createdAt: 2026-12-01T10:00:00.000Z
+updatedAt: 2026-12-01T10:03:00.000Z
+ready: false
+workers: []
+</brief-k2x9q0>
+
+## Your replies in earlier sessions, oldest first
+Recent ones are whole, between <brief-k2x9q0> tags; older ones are one line each:
+<brief-k2x9q0 id="E:14" from="guide" at="2026-12-01T10:03:00.000Z">
+Plan: Stripe Checkout in a redirect.
+
+Steps: create the session, a success page, a webhook.
+</brief-k2x9q0>

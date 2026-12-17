@@ -1,0 +1,66 @@
+import { parseArgs } from 'node:util';
+import { relayCommand } from '../relay/management.ts';
+import { relayCommandSchema, safeError } from '../relay/rpc.ts';
+import { endPasskeyLoginsOffline, pairLink, printPairLink } from './owner.ts';
+import { relayStateDir, DEFAULT_RELAY_URL } from '../relay/state.ts';
+
+const messages: Record<string, string> = {
+  join_unknown: '加入结果未确认；请管理员按邀请 id/备注查名单，撤销可能已创建的主机后发新邀请码。不要重试旧邀请码。',
+  host_revoked: '中转资格已被撤销',
+  not_joined: '这台主机还没有加入中转，需要邀请码',
+  already_joined: '已经加入中转；先运行 relay leave --yes 放弃旧资格。主机 ID 将改变，所有设备须重新配对。',
+  confirmation_required: '需要 leave --yes：主机 ID 将改变，所有设备须重新配对；管理员仍需另行撤销旧主机。',
+  invite_invalid: '邀请码无效',
+  invite_expired: '邀请码已过期',
+  invite_used: '邀请码已经使用',
+  invite_revoked: '邀请码已被撤销',
+  relay_unjoined: '这台 Mac 还没有加入中转，不能生成配对链接；先用邀请码 relay join',
+  relay_revoked: '中转资格已被撤销，不能生成配对链接；要 relay leave --yes 后用新邀请码重新加入',
+  relay_disabled: '中转已关闭，不能生成配对链接；先 relay on',
+  web_origin_missing: '没有设置 VIBENCH_WEB_ORIGIN（托管网页的地址），不能生成配对链接',
+  host_identity_unavailable: '主机的 Noise 身份文件不可用（缺失、损坏或权限不对），不能生成配对链接',
+  user_missing: '还没有创建账号，先运行 user:set',
+  state_busy: '状态目录被另一个进程占着，而且没有运行中的 Server 回应',
+  configuration_error: 'Server 没在运行，离线生成需要完整配置（VIBENCH_DB_PATH、VIBENCH_AGENT_KEY 或 VIBENCH_DISPATCHER_SECRET、VIBENCH_WEB_ORIGIN）',
+};
+async function main(): Promise<void> {
+  const args = process.argv.slice(2).filter((arg) => arg !== '--');
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { url: { type: 'string' }, 'invite-stdin': { type: 'boolean' }, yes: { type: 'boolean' } },
+  });
+  const command = positionals[0];
+  if (positionals.length !== 1) throw new Error('invalid_message');
+  if (command === 'pair-link') {
+    if (values.url || values['invite-stdin'] || values.yes) throw new Error('invalid_message');
+    printPairLink(await pairLink(process.env));
+    return;
+  }
+  let input: unknown = { command };
+  if (command === 'join') {
+    if (!values['invite-stdin'] || values.yes) throw new Error('invalid_message');
+    let invite = '';
+    for await (const chunk of process.stdin) {
+      invite += chunk.toString();
+      if (invite.length > 256) throw new Error('invalid_message');
+    }
+    input = { command, url: values.url ?? DEFAULT_RELAY_URL, invite: invite.trim() };
+  } else if (values.url || values['invite-stdin'] || (values.yes && command !== 'leave'))
+    throw new Error('invalid_message');
+  if (command === 'leave') input = { command, yes: values.yes };
+  const parsed = relayCommandSchema.safeParse(input);
+  if (!parsed.success) throw new Error('invalid_message');
+  const status = await relayCommand(relayStateDir(process.env), parsed.data, {
+    hostChanged: () => endPasskeyLoginsOffline(process.env),
+  });
+  console.log(JSON.stringify(status, null, 2));
+  if (status.membership === 'revoked') console.error(messages.host_revoked);
+  if (command === 'leave')
+    console.error('已放弃旧资格；再次加入后主机 ID 将改变，所有设备须重新配对。请管理员另行撤销旧主机。');
+}
+main().catch((error) => {
+  const code = safeError(error);
+  console.error(JSON.stringify({ error: code, message: messages[code] ?? code }));
+  process.exitCode = 1;
+});

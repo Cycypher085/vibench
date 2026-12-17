@@ -1,0 +1,640 @@
+<title>宽屏页面 · Issue 列表与顶栏</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&family=Overpass+Mono:wght@400;600;700&display=swap">
+<style>
+:root{
+  --doc:oklch(0.975 0.004 200);--doc-ink:oklch(0.23 0.022 215);--doc-faded:oklch(0.46 0.02 205);--doc-edge:oklch(0.88 0.012 200);
+  --bg:oklch(0.925 0.017 168);--fg:oklch(0.23 0.022 215);--edge:oklch(0.87 0.02 170);--desk:oklch(0.9 0.02 170);
+  --card:oklch(0.99 0.004 168);--rule:oklch(0.885 0.028 205);--track:oklch(0.62 0.02 205);
+  --plate:oklch(0.22 0.018 220);--plate-ink:oklch(0.97 0.004 168);--action:oklch(0.38 0.045 195);--action-ink:oklch(0.97 0.004 168);
+  --pressed:oklch(0.855 0.026 180);--secondary:oklch(0.965 0.009 168);--faded:oklch(0.44 0.02 205);--input:oklch(0.72 0.022 190);
+  --muted:oklch(0.9 0.016 170);--accent:oklch(0.895 0.02 170);--lamp-white:oklch(0.995 0.002 168);--lamp-off:oklch(0.84 0.012 185);
+  --blue:oklch(0.62 0.15 250);--amber:oklch(0.78 0.16 65);--yellow:oklch(0.88 0.16 98);--green:oklch(0.63 0.16 150);--red:oklch(0.58 0.21 27);--grey:oklch(0.62 0.015 200);
+  --ann:oklch(0.55 0.2 330);--ann-ink:#fff;--good:oklch(0.5 0.13 150);--bad:oklch(0.52 0.18 27);
+  --lip:oklch(0 0 0/.14);--sheet-dim:oklch(0.2 0.02 220/.38);--press-shade:oklch(0 0 0/.1);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --doc:oklch(0.17 0.012 225);--doc-ink:oklch(0.93 0.01 168);--doc-faded:oklch(0.72 0.02 195);--doc-edge:oklch(0.3 0.015 222);
+  --bg:oklch(0.2 0.014 225);--fg:oklch(0.93 0.01 168);--edge:oklch(0.27 0.015 225);--desk:oklch(0.225 0.015 225);
+  --card:oklch(0.235 0.014 222);--rule:oklch(0.31 0.02 215);--track:oklch(0.5 0.02 205);
+  --plate:oklch(0.9 0.01 168);--plate-ink:oklch(0.2 0.014 225);--action:oklch(0.76 0.045 190);--action-ink:oklch(0.2 0.014 225);
+  --pressed:oklch(0.345 0.02 215);--secondary:oklch(0.29 0.015 222);--faded:oklch(0.72 0.02 195);--input:oklch(0.45 0.02 210);
+  --muted:oklch(0.27 0.014 222);--accent:oklch(0.3 0.016 222);--lamp-white:oklch(0.97 0.004 168);--lamp-off:oklch(0.36 0.014 215);
+  --blue:oklch(0.7 0.14 250);--amber:oklch(0.8 0.15 65);--yellow:oklch(0.88 0.15 98);--green:oklch(0.7 0.17 150);--red:oklch(0.66 0.2 27);--grey:oklch(0.55 0.015 210);
+  --ann:oklch(0.74 0.17 330);--ann-ink:oklch(0.18 0.02 330);--good:oklch(0.78 0.13 150);--bad:oklch(0.74 0.15 27);
+  --lip:oklch(0 0 0/.35);--sheet-dim:oklch(0 0 0/.5);--press-shade:oklch(0 0 0/.25);
+  color-scheme:dark;
+}}
+*{box-sizing:border-box}
+body{background:var(--doc);color:var(--doc-ink);font:15px/1.6 "Overpass","PingFang SC","Hiragino Sans GB","Noto Sans SC",system-ui,sans-serif}
+.mono{font-family:"Overpass Mono",ui-monospace,"SF Mono",Menlo,monospace;font-variant-numeric:tabular-nums}
+.doc{max-width:1360px;margin:0 auto;padding:28px 20px 80px}
+.doc h1{font-size:22px;margin:0 0 6px}
+.doc h2.sec{font-size:18px;margin:56px 0 6px;padding-top:20px;border-top:1px solid var(--doc-edge)}
+.doc h3{font-size:15px;margin:28px 0 8px}
+.doc .lead{color:var(--doc-faded);margin:0 0 16px;max-width:880px}
+.toc{display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 0 0;padding:0;list-style:none;font-size:14px}
+.toc a{color:var(--doc-ink)}
+.notes{margin:14px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:8px 28px;max-width:1280px}
+.notes li{display:flex;gap:10px;font-size:14px;line-height:1.6}
+.notes li .ann{margin-top:2px}
+.ann{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border-radius:3px;background:var(--ann);color:var(--ann-ink);font:700 11px/1 "Overpass Mono",monospace;flex:none;vertical-align:middle}
+.cap{font-size:13px;color:var(--doc-faded);margin:6px 0 10px}
+.mine{font-size:11px;font-weight:700;padding:1px 5px;border-radius:2px;border:1px solid var(--ann);color:var(--ann);margin-left:4px;white-space:nowrap}
+
+/* the frames */
+.fit{width:100%;overflow:hidden}
+.win{border:1px solid var(--doc-edge);border-radius:8px;overflow:hidden;background:var(--bg);color:var(--fg)}
+.chrome{height:30px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--doc-edge);font-size:12px;color:var(--doc-faded)}
+.chrome i{width:9px;height:9px;border-radius:50%;background:var(--doc-faded);opacity:.45;display:inline-block}
+.chrome .url{margin-left:10px;padding:2px 10px;border-radius:4px;background:var(--doc);font-family:"Overpass Mono",monospace;font-size:11px}
+
+/* app parts */
+.app{font-size:15px;line-height:1.5;color:var(--fg);background:var(--bg)}
+.ic{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.s18{width:18px;height:18px}.ic.s14{width:14px;height:14px}
+.row{display:flex;align-items:center}.grow{flex:1}
+.topbar{height:52px;border-bottom:1px solid var(--edge);background:var(--bg);display:flex;align-items:center;gap:6px;padding:0 8px}
+.hb{width:40px;height:40px;border-radius:3px;display:grid;place-items:center;color:var(--fg)}
+.seam{width:1px;height:20px;background:var(--edge);margin:0 4px}
+.crumbs{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;letter-spacing:.01em}
+.crumbs a{color:var(--faded);text-decoration:none;font-weight:600}
+.crumbs .sl{color:var(--input);font-weight:400}
+.nav{height:36px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:3px;font-size:14px;font-weight:600;color:var(--fg)}
+.nav.cur{background:var(--accent)}
+.acct{display:inline-flex;align-items:center;gap:4px;padding:0 6px;height:36px}
+.usq{width:20px;height:20px;border-radius:2px;background:var(--plate);color:var(--plate-ink);font:700 11px/20px "Overpass Mono",monospace;text-align:center}
+.btn{height:36px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:3px;font-weight:600;font-size:14px;line-height:1;font-family:inherit;border:1px solid var(--input);background:var(--secondary);color:var(--fg);box-shadow:inset 0 -2px 0 var(--lip);white-space:nowrap}
+.btn.primary{background:var(--action);color:var(--action-ink);border-color:transparent;box-shadow:inset 0 -3px 0 var(--lip)}
+.btn.ghost{background:transparent;border-color:transparent;box-shadow:none}
+.btn.lg{height:46px;font-size:16px;justify-content:center}
+.link{font-size:13px;font-weight:700;color:var(--fg);text-decoration:underline;text-decoration-color:var(--input);text-underline-offset:3px;white-space:nowrap}
+.seg{display:inline-flex;border:1px solid var(--input);border-radius:3px;overflow:hidden;background:var(--card)}
+.seg span{padding:7px 10px;font-size:13px;font-weight:700;line-height:1;border-left:1px solid var(--input);white-space:nowrap}
+.seg span:first-child{border-left:0}
+.seg .on{background:var(--pressed);box-shadow:inset 0 0 0 1px var(--fg),inset 0 3px 0 var(--press-shade)}
+.seg.sm span{padding:6px 9px;font-size:12px}
+.card{background:var(--card);border:1px solid var(--edge);border-radius:4px}
+.faded{color:var(--faded)}
+.t13{font-size:13px}.t12{font-size:12px}
+.lbl{font-size:12px;font-weight:700}
+.field{height:42px;display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--input);border-radius:3px;background:var(--card);box-shadow:inset 0 1px 2px oklch(0 0 0/.07);font-size:16px;color:var(--faded)}
+.field.focus{border-color:var(--amber);box-shadow:0 0 0 3px oklch(0.8 0.16 75/.3)}
+.field .val{color:var(--fg)}
+.kbd{font:600 11px/1 "Overpass Mono",monospace;border:1px solid var(--input);border-bottom-width:2px;border-radius:3px;padding:3px 5px;color:var(--faded)}
+.caret{display:inline-block;width:1.5px;height:18px;background:var(--amber);vertical-align:-3px;margin-left:1px}
+.count{font-size:13px;color:var(--faded);white-space:nowrap}
+.count b{color:var(--fg);font-family:"Overpass Mono",monospace;font-weight:700}
+
+/* lamps, marks, plates */
+.lamp{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
+.lamp.white{background:var(--lamp-white);box-shadow:inset 0 0 0 1.5px var(--track)}
+.lamp.off{background:var(--lamp-off);box-shadow:inset 0 0 0 1px oklch(0 0 0/.12)}
+.lamp.work{background:var(--blue);animation:breathe 2.4s ease-in-out infinite}
+.lamp.ask{background:var(--amber)}.lamp.fault{background:var(--red)}.lamp.done{background:var(--green)}
+@keyframes breathe{50%{opacity:.45}}
+.wm{width:10px;height:10px;flex:none;display:inline-block}
+.plate{display:inline-flex;align-items:center;gap:6px;padding:5px 7px;border-radius:2px;font-size:12px;font-weight:700;line-height:1;letter-spacing:.08em;white-space:nowrap}
+.plate.ink{background:var(--card);border:1px solid var(--fg);color:var(--fg)}
+.plate.faint{border:1px solid var(--input);color:var(--faded)}
+.plate.empty{border:1px dashed var(--input);color:var(--fg);letter-spacing:.02em;padding:3px 5px}
+.wt{display:inline-flex;align-items:center;gap:4px;font:600 11px/1 "Overpass Mono",monospace;padding:3px 5px;border:1px solid var(--rule);border-radius:2px;color:var(--faded)}
+.cb{width:16px;height:16px;border:1px solid var(--input);border-radius:2px;background:var(--card);display:inline-grid;place-items:center;flex:none;box-shadow:inset 0 1px 1px oklch(0 0 0/.06)}
+.cb.on{background:var(--pressed);border-color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg)}
+.cb.on::after{content:"";width:8px;height:4px;border-left:2px solid var(--fg);border-bottom:2px solid var(--fg);transform:translateY(-1px) rotate(-45deg)}
+
+/* issue list */
+.wide{max-width:1184px;margin:0 auto;padding:20px 16px 56px}
+.toolbar{display:flex;align-items:center;gap:8px;margin-bottom:16px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
+.tbl .tr{display:grid;grid-template-columns:minmax(0,1fr) 150px 92px 20px;align-items:center;gap:12px;padding:0 14px;border-bottom:1px solid var(--rule)}
+.tbl .tr:last-child{border-bottom:0}
+.tbl .th{height:34px;font-size:12px;font-weight:700;color:var(--faded)}
+.tbl .td{min-height:60px;padding-top:9px;padding-bottom:9px}
+.iss{display:flex;gap:12px;align-items:flex-start;min-width:0}
+.iss .lamp{margin-top:5px}
+.iss .t{font-size:15px;font-weight:700;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iss .n{font-weight:400;color:var(--faded)}
+.iss .s{margin-top:3px;font-size:13px;color:var(--faded);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.when{font:400 12px "Overpass Mono",monospace;color:var(--faded);text-align:right;font-variant-numeric:tabular-nums}
+.chev{color:var(--faded)}
+.fadeout{height:46px;background:linear-gradient(var(--card),transparent);border:1px solid var(--edge);border-top:0;border-radius:0 0 4px 4px;opacity:.7}
+.side{display:flex;flex-direction:column;gap:20px}
+.blk-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;min-height:18px}
+
+/* the workflow filter */
+.flt{padding:4px}
+.fr{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:3px;font-size:14px;font-weight:600;position:relative}
+.fr .cnt{margin-left:auto;font:400 12px "Overpass Mono",monospace;color:var(--faded);font-variant-numeric:tabular-nums}
+.fr .cb{visibility:hidden;margin-right:-2px}
+.fr.hover{background:var(--secondary)}
+.fr.hover .cb,.fr.keep .cb{visibility:visible}
+.fr.off .nm{color:var(--faded);font-weight:400}
+.fr.off .wm{opacity:.5}
+.fr.grp .nm{font-weight:700}
+.fr.lit{background:var(--pressed);box-shadow:inset 0 0 0 1px var(--fg),inset 0 3px 0 var(--press-shade)}
+.fr.lit .cnt{color:var(--fg)}
+.fr .sp{width:10px;flex:none}
+.fdiv{height:1px;background:var(--rule);margin:4px 6px}
+.fr.it{padding-left:12px}
+.ptr{position:absolute;left:22px;bottom:-9px;width:12px;height:16px}
+.empty{border:1px dashed var(--input);border-radius:4px;padding:16px;font-size:14px;color:var(--faded);line-height:1.7}
+.hl{background:oklch(0.8 0.16 75/.35);border-radius:2px;padding:0 1px}
+
+/* states */
+.fstates{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.fstate{padding:14px;border:1px solid var(--doc-edge);border-radius:8px;background:var(--bg);color:var(--fg)}
+.fstate .state-cap{margin:0 0 10px}
+.states{display:grid;gap:18px}
+.state{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;padding:16px;border:1px solid var(--doc-edge);border-radius:8px;background:var(--bg);color:var(--fg)}
+.state-cap{grid-column:1/-1;font-size:13px;line-height:1.6;color:var(--doc-faded);margin:-2px 0 -4px}
+.state-cap b{color:var(--fg)}
+
+/* phone */
+.phones{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.phone{width:390px;height:800px;border:1px solid var(--doc-edge);border-radius:28px;overflow:hidden;position:relative;background:var(--bg);color:var(--fg);flex:none}
+.phone .topbar{padding:0 6px}
+.ptitle{font-size:17px;font-weight:700;letter-spacing:.01em;padding:14px 16px 0}
+.pbody{padding:12px 16px;display:flex;flex-direction:column;gap:12px}
+.prow{display:flex;gap:12px;align-items:flex-start;padding:12px;border-bottom:1px solid var(--rule)}
+.prow:last-child{border-bottom:0}
+.prow .lamp{margin-top:5px}
+.prow .t{font-size:15px;font-weight:700;line-height:1.35}
+.prow .side-p{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}
+.dim{position:absolute;inset:0;background:var(--sheet-dim)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--edge);border-radius:6px 6px 0 0;padding:6px 0 0}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--input);margin:4px auto 8px}
+.sheet .sh{display:flex;align-items:center;justify-content:space-between;padding:0 16px 8px}
+.sheet .flt{padding:0 10px}
+.sheet .fr{height:42px;font-size:15px}
+.sheet .fr .cb{visibility:visible;width:20px;height:20px}
+.sheet-foot{border-top:1px solid var(--edge);background:var(--desk);padding:10px 16px 26px;display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+
+/* the home button section */
+.mtable{border-collapse:collapse;font-size:14px;margin:6px 0 4px;background:var(--card);color:var(--fg);border:1px solid var(--doc-edge)}
+.mtable td{font-family:"Overpass Mono",monospace;font-variant-numeric:tabular-nums}
+.mtable td:first-child{font-family:inherit}
+.mtable th,.mtable td{border:1px solid var(--doc-edge);padding:7px 14px;text-align:right}
+.mtable th:first-child,.mtable td:first-child{text-align:left}
+.mtable th{font-size:12px;color:var(--faded)}
+.mtable .bad{color:var(--bad);font-weight:700}
+.mtable .good{color:var(--good);font-weight:700}
+.versus{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.vcol h4{margin:0 0 8px;font-size:14px}
+.mini{position:relative;width:100%;aspect-ratio:1920/330;border:1px solid var(--doc-edge);border-radius:4px;background:var(--bg);overflow:hidden;margin-bottom:10px}
+.mini .bar{position:absolute;left:0;right:0;top:0;height:16%;border-bottom:1px solid var(--edge)}
+.mini .hm{position:absolute;top:3%;width:2.1%;aspect-ratio:1;border-radius:2px;background:var(--fg)}
+.mini .rt{position:absolute;top:5.5%;height:5%;width:7%;border-radius:2px;background:var(--input);opacity:.7}
+.mini .blk{position:absolute;border-radius:2px;background:var(--card);border:1px solid var(--edge)}
+.mini .lbl2{position:absolute;bottom:6%;right:1.5%;font-size:11px;font-weight:700;color:var(--faded);background:var(--bg);padding:0 4px}
+.mini .xv{position:absolute;top:17%;font:600 10px "Overpass Mono",monospace;color:var(--ann);transform:translateX(-10%)}
+.guide{position:absolute;top:0;bottom:0;width:0;border-left:1.5px dashed var(--ann)}
+.flag{display:grid;grid-template-columns:300px minmax(0,1fr);gap:28px;align-items:start;margin-top:12px}
+.menu{background:var(--card);color:var(--fg);border:1px solid var(--edge);border-radius:4px;padding:6px;font-size:14px}
+.menu .mi{display:flex;align-items:center;gap:8px;height:34px;padding:0 8px;border-radius:3px;font-weight:600}
+.menu .ml{font-size:12px;font-weight:700;color:var(--faded);padding:8px 8px 6px}
+.menu .ms{padding:0 8px 8px}
+.menu .sep{height:1px;background:var(--rule);margin:6px 2px}
+.menu .new{outline:2px dashed var(--ann);outline-offset:2px;border-radius:3px}
+@media (max-width:1000px){.versus,.flag{grid-template-columns:1fr}.fstates{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-wb" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol>
+  <symbol id="i-pointer" viewBox="0 0 12 16"><path d="M1 1v12l3-3 2.2 4.6 1.8-.9L5.8 9.2H10z" fill="var(--fg)" stroke="var(--card)" stroke-width="1"/></symbol>
+  <!-- workflow marks: square, by the state's type -->
+  <symbol id="wm-backlog" viewBox="0 0 10 10"><rect x=".75" y=".75" width="8.5" height="8.5" rx="1.5" fill="none" stroke="var(--grey)" stroke-width="1.3" stroke-dasharray="2 1.4"/></symbol>
+  <symbol id="wm-todo" viewBox="0 0 10 10"><rect x=".9" y=".9" width="8.2" height="8.2" rx="1.5" fill="none" stroke="var(--grey)" stroke-width="1.6"/></symbol>
+  <symbol id="wm-progress" viewBox="0 0 10 10"><rect width="10" height="10" rx="1.5" fill="var(--blue)"/></symbol>
+  <symbol id="wm-review" viewBox="0 0 10 10"><rect width="10" height="10" rx="1.5" fill="var(--amber)"/></symbol>
+  <symbol id="wm-merge" viewBox="0 0 10 10"><rect width="10" height="10" rx="1.5" fill="var(--green)"/></symbol>
+  <symbol id="wm-done" viewBox="0 0 10 10"><rect width="10" height="10" rx="1.5" fill="var(--green)"/><path d="M2.6 5.2 4.3 6.9 7.5 3.3" fill="none" stroke="var(--card)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="wm-cancel" viewBox="0 0 10 10"><rect width="10" height="10" rx="1.5" fill="var(--grey)"/><path d="M3.3 3.3l3.4 3.4M6.7 3.3 3.3 6.7" stroke="var(--card)" stroke-width="1.4" stroke-linecap="round"/></symbol>
+</svg>
+
+<main class="doc">
+  <h1>宽屏页面重设计：Issue 列表，以及 Home 按钮的位置</h1>
+  <p class="lead">第三版，按 11 月 11 日的两轮反馈改过：工作流状态筛选改成「点一项只看它，勾选框多选」，增加「全部」「常用」「已结束」三组，组下的状态缩进，复选框在缩进的位置；删掉项目信息块和列表上方那一行；Issue 数挪到「列表 / 看板」那一行；顶栏铺满窗口由环境变量控制。项目列表、提示词、Agents、设备四页只换容器宽度，写在 plan 里，这里不画。颜色、字号、牌子和灯都照 <span class="mono t13">apps/web/DESIGN.md</span> 和 <span class="mono t13">index.css</span> 的值画，跟随系统的浅色和深色。</p>
+  <ul class="toc">
+    <li><a href="#desk">1 · 桌面：Issue 列表</a></li>
+    <li><a href="#filter">2 · 工作流状态筛选</a></li>
+    <li><a href="#states">3 · 搜索与进入方式</a></li>
+    <li><a href="#phone">4 · 手机</a></li>
+    <li><a href="#home">5 · Home 按钮的位置</a></li>
+  </ul>
+
+  <!-- ============ 1 · desktop ============ -->
+  <h2 class="sec" id="desk">1 · 桌面：Issue 列表（窗口 1280）</h2>
+  <p class="lead">地址还是 <span class="mono t13">/projects/:projectId</span>。1024 像素起分成两栏，比例和首页一样（右栏 22.5rem），1024 以下回到一栏（见第 4 节）。</p>
+
+  <div class="fit" data-w="1280"><div class="win" style="width:1280px">
+    <div class="chrome"><i></i><i></i><i></i><span class="url">vibench.localhost/projects/prj_01M3P5…</span></div>
+    <div class="app">
+      <header class="topbar">
+        <a class="hb" aria-label="回到首页"><svg class="ic s18"><use href="#i-home"/></svg></a>
+        <span class="ann">1</span>
+        <span class="seam"></span>
+        <nav class="crumbs"><a>项目</a><span class="sl">/</span><span>vibench</span></nav>
+        <span class="grow"></span>
+        <a class="nav"><svg class="ic"><use href="#i-wb"/></svg>Workbench</a>
+        <a class="nav cur"><svg class="ic"><use href="#i-folder"/></svg>项目</a>
+        <span class="acct"><span class="usq">D</span><svg class="ic s14"><use href="#i-down"/></svg></span>
+      </header>
+
+      <div class="wide">
+        <div class="toolbar">
+          <span class="seg"><span class="on">列表</span><span>看板</span></span>
+          <span class="faded row" style="padding:0 6px"><svg class="ic s18"><use href="#i-info"/></svg></span>
+          <span class="count" style="margin-left:6px">显示 <b>16</b> 个，共 <b>51</b> 个 Issue</span>
+          <span class="ann">2</span>
+          <span class="grow"></span>
+          <span class="ann">3</span>
+          <span class="btn primary"><svg class="ic"><use href="#i-plus"/></svg>新建 Issue</span>
+        </div>
+
+        <div class="cols">
+          <section>
+            <div class="card tbl">
+              <div class="tr th"><span>Issue <span class="ann">4</span></span><span>工作流状态</span><span style="text-align:right">动过</span><span></span></div>
+              <div class="tr td">
+                <div class="iss"><span class="lamp work"></span><div style="min-width:0"><div class="t"><span class="n">#27</span> 设备页的卡片上显示额度</div><div class="s"><span>Agent 正在工作</span><span>·</span><span class="wt">worktree · 有改动</span></div></div></div>
+                <span><span class="plate ink"><svg class="wm"><use href="#wm-progress"/></svg>In Progress</span></span>
+                <span class="when">14:32</span><svg class="ic s14 chev"><use href="#i-right"/></svg>
+              </div>
+              <div class="tr td">
+                <div class="iss"><span class="lamp ask"></span><div style="min-width:0"><div class="t"><span class="n">#26</span> Issue 列表改成宽屏两栏</div><div class="s"><span>plan 等你审阅</span></div></div></div>
+                <span><span class="plate ink"><svg class="wm"><use href="#wm-progress"/></svg>In Progress</span></span>
+                <span class="when">14:05</span><svg class="ic s14 chev"><use href="#i-right"/></svg>
+              </div>
+              <div class="tr td">
+                <div class="iss"><span class="lamp fault"></span><div style="min-width:0"><div class="t"><span class="n">#25</span> Reporter 回报失败后重试</div><div class="s"><span>出错了，进程还在</span></div></div></div>
+                <span><span class="plate ink"><svg class="wm"><use href="#wm-progress"/></svg>In Progress</span></span>
+                <span class="when">11:48</span><svg class="ic s14 chev"><use href="#i-right"/></svg>
+              </div>
+              <div class="tr td">
+                <div class="iss"><span class="lamp done"></span><div style="min-width:0"><div class="t"><span class="n">#24</span> 托管 Web 的离线外壳按清单缓存</div><div class="s"><span>验收通过，可以收尾</span></div></div></div>
+                <span><span class="plate ink"><svg class="wm"><use href="#wm-review"/></svg>In Review</span></span>
+                <span class="when">昨天</span><svg class="ic s14 chev"><use href="#i-right"/></svg>
+              </div>
+              <div class="tr td">
+                <div class="iss"><span class="lamp off"></span><div style="min-width:0"><div class="t"><span class="n">#23</span> Codex 会话的额度并进设备卡片</div><div class="s"><span>进程已结束</span><span>·</span><span class="wt">worktree · 领先 3</span></div></div></div>
+                <span><span class="plate ink"><svg class="wm"><use href="#wm-merge"/></svg>To Merge</span></span>
+                <span class="when">11月9日</span><svg class="ic s14 chev"><use href="#i-right"/></svg>
+              </div>
+              <div class="tr td">
+                <div class="iss"><span class="lamp white"></span><div style="min-width:0"><div class="t"><span class="n">#22</span> 首页「最近动过」加项目筛选</div><div class="s"><span>草稿，还没有启动</span></div></div></div>
+                <span><span class="plate faint"><svg class="wm"><use href="#wm-todo"/></svg>To Do</span></span>
+                <span class="when">11月8日</span><svg class="ic s14 chev"><use href="#i-right"/></svg>
+              </div>
+              <div class="tr td">
+                <div class="iss"><span class="lamp white"></span><div style="min-width:0"><div class="t"><span class="n">#21</span> 时间线的回合号在翻页后偏移</div><div class="s"><span>草稿，还没有启动</span><span>·</span><span class="plate empty">无描述</span></div></div></div>
+                <span><span class="plate faint"><svg class="wm"><use href="#wm-todo"/></svg>To Do</span></span>
+                <span class="when">11月6日</span><svg class="ic s14 chev"><use href="#i-right"/></svg>
+              </div>
+              <div class="tr td">
+                <div class="iss"><span class="lamp white"></span><div style="min-width:0"><div class="t"><span class="n">#20</span> 重构「阶段」，进一步解耦 session 侧栏</div><div class="s"><span>草稿，还没有启动</span></div></div></div>
+                <span><span class="plate faint"><svg class="wm"><use href="#wm-backlog"/></svg>Backlog</span></span>
+                <span class="when">10月22日</span><svg class="ic s14 chev"><use href="#i-right"/></svg>
+              </div>
+              <div class="tr td">
+                <div class="iss"><span class="lamp white"></span><div style="min-width:0"><div class="t"><span class="n">#18</span> issue (auto) code review</div><div class="s"><span>草稿，还没有启动</span></div></div></div>
+                <span><span class="plate faint"><svg class="wm"><use href="#wm-backlog"/></svg>Backlog</span></span>
+                <span class="when">10月9日</span><svg class="ic s14 chev"><use href="#i-right"/></svg>
+              </div>
+            </div>
+            <div class="fadeout"></div>
+          </section>
+
+          <aside class="side">
+            <div>
+              <div class="field"><svg class="ic"><use href="#i-search"/></svg><span class="grow">搜索标题，或 #编号</span><span class="kbd">/</span></div>
+              <div class="row" style="gap:6px;margin-top:6px"><span class="ann">5</span><span class="t12 faded">按 / 聚焦；Esc 清空</span></div>
+            </div>
+
+            <div>
+              <div class="blk-h"><span class="lbl">工作流状态 <span class="ann">6</span></span></div>
+              <div class="card flt">
+                <div class="fr grp"><span class="nm">全部</span><span class="cnt">51</span></div>
+                <div class="fdiv"></div>
+                <div class="fr grp lit"><span class="nm">常用</span><span class="cnt">16</span></div>
+                <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-backlog"/></svg><span class="nm">Backlog</span><span class="cnt">9</span></div>
+                <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-todo"/></svg><span class="nm">To Do</span><span class="cnt">2</span></div>
+                <div class="fr it hover"><span class="cb on"></span><svg class="wm"><use href="#wm-progress"/></svg><span class="nm">In Progress</span><span class="cnt">3</span><svg class="ptr"><use href="#i-pointer"/></svg></div>
+                <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-review"/></svg><span class="nm">In Review</span><span class="cnt">1</span></div>
+                <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-merge"/></svg><span class="nm">To Merge</span><span class="cnt">1</span></div>
+                <div class="fdiv"></div>
+                <div class="fr grp off"><span class="nm">已结束</span><span class="cnt">35</span></div>
+                <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-done"/></svg><span class="nm">Done</span><span class="cnt">31</span></div>
+                <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-cancel"/></svg><span class="nm">Cancelled</span><span class="cnt">4</span></div>
+              </div>
+            </div>
+
+            <div>
+              <div class="blk-h"><span class="lbl">排序 <span class="ann">7</span></span></div>
+              <span class="seg sm"><span class="on">编号</span><span>最近动过</span></span>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </div></div>
+
+  <ul class="notes">
+    <li><span class="ann">1</span><span>顶栏铺满整个窗口，Home 按钮固定在窗口左上角，和 Issue 页、Workbench 的位置一样。构建时的环境变量可以切回跟正文同宽（见第 5 节）。正文仍然居中，宽度和首页一样（<span class="mono t13">WIDE_PAGE</span>，74rem）。</span></li>
+    <li><span class="ann">2</span><span>Issue 数放在「列表 / 看板」切换的右边：列表页写「显示 16 个，共 51 个 Issue」，没有筛掉任何 Issue 时只写「共 51 个 Issue」；看板页也在同一位置写「共 51 个 Issue」。列表上方原来那一行（隐藏了几个、显示全部）删掉了。</span></li>
+    <li><span class="ann">3</span><span>「新建 Issue」从占满一行的大按钮改成普通尺寸，放在工具行右侧，仍然是这一页唯一的主按钮。</span></li>
+    <li><span class="ann">4</span><span>宽屏下用表格：工作流状态和「动过」各占一列竖着对齐，和首页「最近动过的 Issue」的表格一样。灯、#N、标题和第二行（说明、worktree 标记、无描述）沿用现在的 <span class="mono t13">IssueSummary</span>。</span></li>
+    <li><span class="ann">5</span><span>搜索沿用依赖选择框的 <span class="mono t13">matchesIssue</span>：输入标题片段（不分大小写），或输入 <span class="mono t13">12</span>、<span class="mono t13">#12</span> 按编号精确查找。按 / 聚焦是建议加的。</span></li>
+    <li><span class="ann">6</span><span>工作流状态的交互见第 2 节。图里是默认：「常用」亮着，鼠标停在 In Progress 上，复选框才出现在它的缩进里。原来右栏最下面的项目信息块已经删掉。</span></li>
+    <li><span class="ann">7</span><span>排序是建议加的：「编号」（新的在前，和现在一样，是默认）或「最近动过」。</span></li>
+  </ul>
+
+  <!-- ============ 2 · the filter ============ -->
+  <h2 class="sec" id="filter">2 · 工作流状态筛选</h2>
+  <p class="lead">规则：<b>点一行就是只看它</b>，那一行亮起来（按下去的样子，和分段切换里选中的一样）。<b>「全部」「常用」「已结束」</b>是三组，选择正好等于一组时那一组亮；具体的状态缩进在组下面。<b>复选框用来多选</b>，就在缩进的位置：平时只看到缩进，鼠标停在那一行上，复选框出现在缩进里，点它是加上或去掉这一项。数量靠右。没选上的行文字变淡。</p>
+
+  <div class="fit" data-w="1300"><div class="fstates" style="width:1300px">
+    <div class="fstate">
+      <p class="state-cap"><b>默认 · 常用亮</b>：打开页面就是这样，等于点了一下「常用」。</p>
+      <div class="card flt">
+        <div class="fr grp"><span class="nm">全部</span><span class="cnt">51</span></div>
+        <div class="fdiv"></div>
+        <div class="fr grp lit"><span class="nm">常用</span><span class="cnt">16</span></div>
+        <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-backlog"/></svg><span class="nm">Backlog</span><span class="cnt">9</span></div>
+        <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-todo"/></svg><span class="nm">To Do</span><span class="cnt">2</span></div>
+        <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-progress"/></svg><span class="nm">In Progress</span><span class="cnt">3</span></div>
+        <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-review"/></svg><span class="nm">In Review</span><span class="cnt">1</span></div>
+        <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-merge"/></svg><span class="nm">To Merge</span><span class="cnt">1</span></div>
+        <div class="fdiv"></div>
+        <div class="fr grp off"><span class="nm">已结束</span><span class="cnt">35</span></div>
+        <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-done"/></svg><span class="nm">Done</span><span class="cnt">31</span></div>
+        <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-cancel"/></svg><span class="nm">Cancelled</span><span class="cnt">4</span></div>
+      </div>
+    </div>
+
+    <div class="fstate">
+      <p class="state-cap"><b>点 In Progress · 只看它</b>：只有它亮，其余变淡。再点「常用」就回到前五项。</p>
+      <div class="card flt">
+        <div class="fr grp off"><span class="nm">全部</span><span class="cnt">51</span></div>
+        <div class="fdiv"></div>
+        <div class="fr grp off"><span class="nm">常用</span><span class="cnt">16</span></div>
+        <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-backlog"/></svg><span class="nm">Backlog</span><span class="cnt">9</span></div>
+        <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-todo"/></svg><span class="nm">To Do</span><span class="cnt">2</span></div>
+        <div class="fr it lit"><span class="cb on"></span><svg class="wm"><use href="#wm-progress"/></svg><span class="nm">In Progress</span><span class="cnt">3</span></div>
+        <div class="fr it off hover"><span class="cb"></span><svg class="wm"><use href="#wm-review"/></svg><span class="nm">In Review</span><span class="cnt">1</span><svg class="ptr"><use href="#i-pointer"/></svg></div>
+        <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-merge"/></svg><span class="nm">To Merge</span><span class="cnt">1</span></div>
+        <div class="fdiv"></div>
+        <div class="fr grp off"><span class="nm">已结束</span><span class="cnt">35</span></div>
+        <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-done"/></svg><span class="nm">Done</span><span class="cnt">31</span></div>
+        <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-cancel"/></svg><span class="nm">Cancelled</span><span class="cnt">4</span></div>
+      </div>
+      <p class="t12 faded" style="margin:8px 0 0">鼠标移到 In Review 上，出现它的复选框；勾上就是下一张图。</p>
+    </div>
+
+    <div class="fstate">
+      <p class="state-cap"><b>再勾 In Review · 组合</b>：选择不等于任何一项时没有行亮，这时勾上的复选框一直显示，不用悬停也看得出选了哪些。</p>
+      <div class="card flt">
+        <div class="fr grp off"><span class="nm">全部</span><span class="cnt">51</span></div>
+        <div class="fdiv"></div>
+        <div class="fr grp off"><span class="nm">常用</span><span class="cnt">16</span></div>
+        <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-backlog"/></svg><span class="nm">Backlog</span><span class="cnt">9</span></div>
+        <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-todo"/></svg><span class="nm">To Do</span><span class="cnt">2</span></div>
+        <div class="fr it keep"><span class="cb on"></span><svg class="wm"><use href="#wm-progress"/></svg><span class="nm">In Progress</span><span class="cnt">3</span></div>
+        <div class="fr it keep"><span class="cb on"></span><svg class="wm"><use href="#wm-review"/></svg><span class="nm">In Review</span><span class="cnt">1</span></div>
+        <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-merge"/></svg><span class="nm">To Merge</span><span class="cnt">1</span></div>
+        <div class="fdiv"></div>
+        <div class="fr grp off"><span class="nm">已结束</span><span class="cnt">35</span></div>
+        <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-done"/></svg><span class="nm">Done</span><span class="cnt">31</span></div>
+        <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-cancel"/></svg><span class="nm">Cancelled</span><span class="cnt">4</span></div>
+      </div>
+      <p class="t12 faded" style="margin:8px 0 0">取消勾选，只剩一项时那一项亮；一项都不剩时回到「常用」。</p>
+    </div>
+
+    <div class="fstate">
+      <p class="state-cap"><b>点「全部」</b>：七项都显示，「全部」亮。「已结束」（Done + Cancelled）也是一样的一组。</p>
+      <div class="card flt">
+        <div class="fr grp lit"><span class="nm">全部</span><span class="cnt">51</span></div>
+        <div class="fdiv"></div>
+        <div class="fr grp"><span class="nm">常用</span><span class="cnt">16</span></div>
+        <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-backlog"/></svg><span class="nm">Backlog</span><span class="cnt">9</span></div>
+        <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-todo"/></svg><span class="nm">To Do</span><span class="cnt">2</span></div>
+        <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-progress"/></svg><span class="nm">In Progress</span><span class="cnt">3</span></div>
+        <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-review"/></svg><span class="nm">In Review</span><span class="cnt">1</span></div>
+        <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-merge"/></svg><span class="nm">To Merge</span><span class="cnt">1</span></div>
+        <div class="fdiv"></div>
+        <div class="fr grp"><span class="nm">已结束</span><span class="cnt">35</span></div>
+        <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-done"/></svg><span class="nm">Done</span><span class="cnt">31</span></div>
+        <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-cancel"/></svg><span class="nm">Cancelled</span><span class="cnt">4</span></div>
+      </div>
+    </div>
+  </div></div>
+
+  <ul class="notes">
+    <li><span class="ann">a</span><span><b>亮</b>只看选择是否<b>正好</b>等于那一组或那一项：前五项再加上 Done 时，「常用」不亮，因为它说的是「只看常用」。同一时刻最多亮一行。</span></li>
+    <li><span class="ann">b</span><span><b>数量</b>是这个项目里每种状态有多少个，有搜索词时只算匹配的。「常用」「已结束」「全部」的数量是各自那几项相加。</span></li>
+    <li><span class="ann">c</span><span><b>键盘</b>：每行能用 Tab 走到；行获得焦点时也显示复选框（<span class="mono t12">:focus-within</span>），空格切换勾选，回车等于点这一行。</span></li>
+    <li><span class="ann">d</span><span><b>地址</b>：选择存在 <span class="mono t12">?state=</span>：<span class="mono t12">all</span>、<span class="mono t12">ended</span>、单个类型，或用逗号连起来的组合；默认的「常用」不写。旧链接 <span class="mono t12">?category=done</span> 当作「已结束」，其余类别当作那一项。</span></li>
+  </ul>
+
+  <!-- ============ 3 · search and entry ============ -->
+  <h2 class="sec" id="states">3 · 搜索与进入方式</h2>
+  <p class="lead">搜索、筛选和排序都存在地址里（<span class="mono t13">?state=…&amp;q=…&amp;sort=…</span>，默认值不写），所以后退、刷新和复制出去的链接打开的都是同一个结果。下面只画列表和右栏。</p>
+
+  <div class="fit" data-w="1000"><div class="states" style="width:1000px">
+    <div class="state">
+      <div class="state-cap"><b>A · 搜索「额度」</b>：列表只剩匹配的。Done 那一行的数是 3，说明已结束的 Issue 里还有匹配，点 Done 或「全部」就能看到，不用再单独写一行提示。工具行写「显示 2 个，共 51 个 Issue」。</div>
+      <section>
+        <div class="card tbl">
+          <div class="tr td"><div class="iss"><span class="lamp work"></span><div style="min-width:0"><div class="t"><span class="n">#27</span> 设备页的卡片上显示<span class="hl">额度</span></div><div class="s"><span>Agent 正在工作</span></div></div></div><span><span class="plate ink"><svg class="wm"><use href="#wm-progress"/></svg>In Progress</span></span><span class="when">14:32</span><svg class="ic s14 chev"><use href="#i-right"/></svg></div>
+          <div class="tr td"><div class="iss"><span class="lamp off"></span><div style="min-width:0"><div class="t"><span class="n">#23</span> Codex 会话的<span class="hl">额度</span>并进设备卡片</div><div class="s"><span>进程已结束</span></div></div></div><span><span class="plate ink"><svg class="wm"><use href="#wm-merge"/></svg>To Merge</span></span><span class="when">11月9日</span><svg class="ic s14 chev"><use href="#i-right"/></svg></div>
+        </div>
+      </section>
+      <aside class="side" style="gap:14px">
+        <div class="field focus"><svg class="ic"><use href="#i-search"/></svg><span class="grow"><span class="val">额度</span><span class="caret"></span></span><svg class="ic s14"><use href="#i-x"/></svg></div>
+        <div class="card flt">
+          <div class="fr grp"><span class="nm">全部</span><span class="cnt">5</span></div>
+          <div class="fdiv"></div>
+          <div class="fr grp lit"><span class="nm">常用</span><span class="cnt">2</span></div>
+          <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-backlog"/></svg><span class="nm">Backlog</span><span class="cnt">0</span></div>
+          <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-todo"/></svg><span class="nm">To Do</span><span class="cnt">0</span></div>
+          <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-progress"/></svg><span class="nm">In Progress</span><span class="cnt">1</span></div>
+          <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-review"/></svg><span class="nm">In Review</span><span class="cnt">0</span></div>
+          <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-merge"/></svg><span class="nm">To Merge</span><span class="cnt">1</span></div>
+          <div class="fdiv"></div>
+          <div class="fr grp off"><span class="nm">已结束</span><span class="cnt">3</span></div>
+          <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-done"/></svg><span class="nm">Done</span><span class="cnt" style="color:var(--fg);font-weight:700">3</span></div>
+          <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-cancel"/></svg><span class="nm">Cancelled</span><span class="cnt">0</span></div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="state">
+      <div class="state-cap"><b>B · 从项目列表点 Done 的数字进来</b>（<span class="mono">?category=done</span>）：已取消的 Issue 在服务端也归在 Done 类别里，所以这里等于「已结束」，显示的总数和刚才点的数字一样。点 In Review 等其他类别的数字进来，就是只看那一项。</div>
+      <section>
+        <div class="card tbl">
+          <div class="tr td"><div class="iss"><span class="lamp off"></span><div style="min-width:0"><div class="t"><span class="n">#19</span> 看板验收 2026-10-09</div><div class="s"><span>进程已结束</span></div></div></div><span><span class="plate faint"><svg class="wm"><use href="#wm-cancel"/></svg>Cancelled</span></span><span class="when">10月27日</span><svg class="ic s14 chev"><use href="#i-right"/></svg></div>
+          <div class="tr td"><div class="iss"><span class="lamp off"></span><div style="min-width:0"><div class="t"><span class="n">#16</span> Foreman execution</div><div class="s"><span>进程已结束</span></div></div></div><span><span class="plate ink"><svg class="wm"><use href="#wm-done"/></svg>Done</span></span><span class="when">10月20日</span><svg class="ic s14 chev"><use href="#i-right"/></svg></div>
+        </div>
+      </section>
+      <aside class="side" style="gap:14px">
+        <div class="field"><svg class="ic"><use href="#i-search"/></svg><span class="grow">搜索标题，或 #编号</span><span class="kbd">/</span></div>
+        <div class="card flt">
+          <div class="fr grp off"><span class="nm">全部</span><span class="cnt">51</span></div>
+          <div class="fdiv"></div>
+          <div class="fr grp off"><span class="nm">常用</span><span class="cnt">16</span></div>
+          <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-backlog"/></svg><span class="nm">Backlog</span><span class="cnt">9</span></div>
+          <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-todo"/></svg><span class="nm">To Do</span><span class="cnt">2</span></div>
+          <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-progress"/></svg><span class="nm">In Progress</span><span class="cnt">3</span></div>
+          <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-review"/></svg><span class="nm">In Review</span><span class="cnt">1</span></div>
+          <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-merge"/></svg><span class="nm">To Merge</span><span class="cnt">1</span></div>
+          <div class="fdiv"></div>
+          <div class="fr grp lit"><span class="nm">已结束</span><span class="cnt">35</span></div>
+          <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-done"/></svg><span class="nm">Done</span><span class="cnt">31</span></div>
+          <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-cancel"/></svg><span class="nm">Cancelled</span><span class="cnt">4</span></div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="state">
+      <div class="state-cap"><b>C · 筛选后没有 Issue</b>：列表处说清楚是被什么挡住的，并给出解除的办法。项目一个 Issue 都没有时，仍用现在那句「还没有 Issue。新建一个……」。</div>
+      <section>
+        <div class="empty">常用里没有匹配「herdr 终端」的 Issue，已结束的里有 2 个。<br><a class="link">看全部</a>　<a class="link">清空搜索</a></div>
+      </section>
+      <aside class="side" style="gap:14px">
+        <div class="field"><svg class="ic"><use href="#i-search"/></svg><span class="grow"><span class="val">herdr 终端</span></span><svg class="ic s14"><use href="#i-x"/></svg></div>
+        <p class="t13 faded" style="margin:0;line-height:1.6">别的地方也都没有匹配时，只写「没有匹配「herdr 终端」的 Issue」和「清空搜索」。</p>
+      </aside>
+    </div>
+  </div></div>
+
+  <!-- ============ 4 · phone ============ -->
+  <h2 class="sec" id="phone">4 · 手机（390）</h2>
+  <p class="lead">1024 像素以下是一栏：搜索框和「筛选」按钮放在列表上面，工作流状态和排序放进底部弹层。手机没有悬停，所以弹层里的复选框一直显示在缩进的位置。点名字就是只看它，点复选框是多选，两者规则和桌面一样。地址也一样，桌面上复制的链接在手机上打开，看到的是同一个结果。</p>
+
+  <div class="phones">
+    <div class="phone">
+      <header class="topbar">
+        <a class="hb"><svg class="ic s18"><use href="#i-home"/></svg></a><span class="seam"></span>
+        <nav class="crumbs"><a class="row" style="gap:2px"><svg class="ic s14"><use href="#i-left"/></svg>项目</a></nav>
+        <span class="grow"></span><a class="hb"><svg class="ic s18"><use href="#i-menu"/></svg></a>
+      </header>
+      <div class="ptitle">vibench</div>
+      <div class="pbody">
+        <div class="row" style="gap:8px"><span class="seg"><span class="on">列表</span><span>看板</span></span><span class="faded row"><svg class="ic s18"><use href="#i-info"/></svg></span><span class="count">显示 <b>16</b>，共 <b>51</b></span></div>
+        <span class="btn primary lg"><svg class="ic"><use href="#i-plus"/></svg>新建 Issue</span>
+        <div class="row" style="gap:8px">
+          <div class="field grow" style="height:44px"><svg class="ic"><use href="#i-search"/></svg><span>搜索标题或 #编号</span></div>
+          <span class="btn" style="height:44px"><svg class="ic"><use href="#i-filter"/></svg>常用</span>
+        </div>
+        <div class="card">
+          <div class="prow"><span class="lamp work"></span><div style="min-width:0;flex:1"><div class="t"><span class="faded" style="font-weight:400">#27</span> 设备页的卡片上显示额度</div><div class="t13 faded">Agent 正在工作 · <span class="mono t12">14:32</span></div></div><span class="side-p"><span class="plate ink"><svg class="wm"><use href="#wm-progress"/></svg>In Progress</span></span></div>
+          <div class="prow"><span class="lamp ask"></span><div style="min-width:0;flex:1"><div class="t"><span class="faded" style="font-weight:400">#26</span> Issue 列表改成宽屏两栏</div><div class="t13 faded">plan 等你审阅 · <span class="mono t12">14:05</span></div></div><span class="side-p"><span class="plate ink"><svg class="wm"><use href="#wm-progress"/></svg>In Progress</span></span></div>
+          <div class="prow"><span class="lamp fault"></span><div style="min-width:0;flex:1"><div class="t"><span class="faded" style="font-weight:400">#25</span> Reporter 回报失败后重试</div><div class="t13 faded">出错了，进程还在 · <span class="mono t12">11:48</span></div></div><span class="side-p"><span class="plate ink"><svg class="wm"><use href="#wm-progress"/></svg>In Progress</span></span></div>
+          <div class="prow"><span class="lamp done"></span><div style="min-width:0;flex:1"><div class="t"><span class="faded" style="font-weight:400">#24</span> 托管 Web 的离线外壳按清单缓存</div><div class="t13 faded">验收通过，可以收尾 · <span class="mono t12">昨天</span></div></div><span class="side-p"><span class="plate ink"><svg class="wm"><use href="#wm-review"/></svg>In Review</span></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="phone">
+      <header class="topbar">
+        <a class="hb"><svg class="ic s18"><use href="#i-home"/></svg></a><span class="seam"></span>
+        <nav class="crumbs"><a class="row" style="gap:2px"><svg class="ic s14"><use href="#i-left"/></svg>项目</a></nav>
+        <span class="grow"></span><a class="hb"><svg class="ic s18"><use href="#i-menu"/></svg></a>
+      </header>
+      <div class="ptitle">vibench</div>
+      <div class="pbody"><span class="btn primary lg"><svg class="ic"><use href="#i-plus"/></svg>新建 Issue</span></div>
+      <div class="dim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="sh"><span style="font-size:17px;font-weight:700">筛选</span></div>
+        <div class="flt">
+          <div class="fr grp"><span class="nm">全部</span><span class="cnt">51</span></div>
+          <div class="fdiv"></div>
+          <div class="fr grp lit"><span class="nm">常用</span><span class="cnt">16</span></div>
+          <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-backlog"/></svg><span class="nm">Backlog</span><span class="cnt">9</span></div>
+          <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-todo"/></svg><span class="nm">To Do</span><span class="cnt">2</span></div>
+          <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-progress"/></svg><span class="nm">In Progress</span><span class="cnt">3</span></div>
+          <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-review"/></svg><span class="nm">In Review</span><span class="cnt">1</span></div>
+          <div class="fr it"><span class="cb on"></span><svg class="wm"><use href="#wm-merge"/></svg><span class="nm">To Merge</span><span class="cnt">1</span></div>
+          <div class="fdiv"></div>
+          <div class="fr grp off"><span class="nm">已结束</span><span class="cnt">35</span></div>
+          <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-done"/></svg><span class="nm">Done</span><span class="cnt">31</span></div>
+          <div class="fr it off"><span class="cb"></span><svg class="wm"><use href="#wm-cancel"/></svg><span class="nm">Cancelled</span><span class="cnt">4</span></div>
+        </div>
+        <div class="row" style="gap:12px;padding:10px 20px 14px"><span class="lbl faded">排序</span><span class="seg sm"><span class="on">编号</span><span>最近动过</span></span></div>
+        <div class="sheet-foot"><span class="btn ghost lg" style="height:44px">取消</span><span class="btn primary lg" style="height:44px">看 16 个</span></div>
+      </div>
+    </div>
+
+    <div style="flex:1;min-width:280px;max-width:420px;font-size:14px;line-height:1.7">
+      <h3 style="margin-top:0">手机上的取舍</h3>
+      <ul style="padding-left:18px;margin:0">
+        <li>「筛选」按钮上写着亮着的那一行：<b>常用</b>、<b>全部</b>、<b>已结束</b>、<b>In Progress</b>；是组合时写 <b>2 种状态</b>。不用打开弹层就知道当前在看什么。</li>
+        <li>弹层里改了先不生效，主按钮写出结果数「看 16 个」，点了才生效。桌面上点了马上生效，因为列表就在旁边，看得到变化。</li>
+        <li>Issue 数也在「列表 / 看板」那一行，手机上写短一点：「显示 16，共 51」。</li>
+        <li>行的样子和现在一样（两行，状态牌在右边）。表格只在桌面上用。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ============ 5 · home button ============ -->
+  <h2 class="sec" id="home">5 · Home 按钮的位置</h2>
+  <p class="lead">顶栏里面那一层容器的宽度跟着页面变：窄页面是 42rem，首页是 74rem，Issue 页不限宽、铺满窗口，Workbench 用自己侧栏的头部。所以 Home 按钮离窗口左边的距离在每一页都不一样。下面是在 dev 环境里实际量的数（单位 px）：</p>
+
+  <table class="mtable">
+    <tr><th>窗口宽度</th><th>首页</th><th>设备 · 项目 · 提示词（窄页面）</th><th>Issue 页</th><th>Workbench</th></tr>
+    <tr><td>1440（现在）</td><td class="bad">140</td><td class="bad">396</td><td>12</td><td>8</td></tr>
+    <tr><td>1920（现在）</td><td class="bad">380</td><td class="bad">636</td><td>12</td><td>8</td></tr>
+    <tr><td>1920，四页改宽，<span class="mono t12">VIBENCH_TOP_BAR=column</span></td><td class="bad">380</td><td class="bad">380</td><td>12</td><td>8</td></tr>
+    <tr><td>默认（不设，或 <span class="mono t12">=full</span>）</td><td class="good">8</td><td class="good">8</td><td class="good">8</td><td class="good">8</td></tr>
+  </table>
+  <p class="cap">Issue 页和 Workbench 都铺满窗口，Home 的位置不随窗口宽度变。</p>
+
+  <div class="versus">
+    <div class="vcol">
+      <h4>跟正文（窗口 1920）</h4>
+      <div class="mini"><div class="bar"></div><span class="hm" style="left:19.8%"></span><span class="xv" style="left:19.8%">380</span><span class="rt" style="left:71%"></span><div class="blk" style="left:19.3%;right:19.3%;top:24%;height:14%"></div><div class="blk" style="left:19.3%;right:39%;top:44%;height:46%"></div><div class="blk" style="left:62.5%;right:19.3%;top:44%;height:46%"></div><span class="lbl2">首页 · Issue 列表 · 设备……</span></div>
+      <div class="mini"><div class="bar"></div><span class="hm" style="left:.6%"></span><span class="xv" style="left:.6%">12</span><span class="rt" style="left:89%"></span><div class="blk" style="left:10%;right:35%;top:24%;height:66%"></div><div style="position:absolute;left:75%;top:16%;bottom:0;border-left:1px solid var(--edge)"></div><span class="lbl2">Issue 页</span></div>
+      <div class="mini"><div style="position:absolute;left:0;top:0;bottom:0;width:17%;border-right:1px solid var(--edge)"></div><div class="bar" style="right:83%"></div><span class="hm" style="left:.4%"></span><span class="xv" style="left:.4%">8</span><div class="blk" style="left:1.5%;width:14%;top:24%;height:10%"></div><div class="blk" style="left:1.5%;width:14%;top:38%;height:10%"></div><div class="blk" style="left:20%;right:30%;top:8%;height:84%"></div><span class="lbl2">Workbench</span></div>
+    </div>
+    <div class="vcol">
+      <h4>铺满窗口（默认），正文仍居中</h4>
+      <div class="mini"><span class="guide" style="left:1.45%"></span><div class="bar"></div><span class="hm" style="left:.4%"></span><span class="xv" style="left:.4%">8</span><span class="rt" style="left:89%"></span><div class="blk" style="left:19.3%;right:19.3%;top:24%;height:14%"></div><div class="blk" style="left:19.3%;right:39%;top:44%;height:46%"></div><div class="blk" style="left:62.5%;right:19.3%;top:44%;height:46%"></div><span class="lbl2">首页 · Issue 列表 · 设备……</span></div>
+      <div class="mini"><span class="guide" style="left:1.45%"></span><div class="bar"></div><span class="hm" style="left:.4%"></span><span class="xv" style="left:.4%">8</span><span class="rt" style="left:89%"></span><div class="blk" style="left:10%;right:35%;top:24%;height:66%"></div><div style="position:absolute;left:75%;top:16%;bottom:0;border-left:1px solid var(--edge)"></div><span class="lbl2">Issue 页</span></div>
+      <div class="mini"><span class="guide" style="left:1.45%"></span><div style="position:absolute;left:0;top:0;bottom:0;width:17%;border-right:1px solid var(--edge)"></div><div class="bar" style="right:83%"></div><span class="hm" style="left:.4%"></span><span class="xv" style="left:.4%">8</span><div class="blk" style="left:1.5%;width:14%;top:24%;height:10%"></div><div class="blk" style="left:1.5%;width:14%;top:38%;height:10%"></div><div class="blk" style="left:20%;right:30%;top:8%;height:84%"></div><span class="lbl2">Workbench</span></div>
+    </div>
+  </div>
+
+  <h3>怎么切换</h3>
+  <ul style="font-size:14px;line-height:1.8;max-width:900px;padding-left:18px">
+    <li>不在界面上放开关，用构建时的环境变量 <span class="mono t12">VIBENCH_TOP_BAR</span>：<b>不设或 <span class="mono t12">full</span></b> 是铺满窗口（默认），<b><span class="mono t12">column</span></b> 是跟正文同宽，也就是现在的行为。别的值构建时报错。</li>
+    <li>dev：写进 <span class="mono t12">apps/web/.env</span>，重启 <span class="mono t12">web</span> 进程。live：写进 live 工作区的 <span class="mono t12">apps/web/.env</span>，或部署时放在进程环境里，下次部署生效。托管 Web 只读进程环境，不传就是默认。</li>
+    <li>两种都试过、定下默认之后，删掉这个变量和「跟正文」那条路径。</li>
+  </ul>
+</main>
+
+<script>
+(function(){
+  function fit(){
+    document.querySelectorAll('.fit').forEach(function(box){
+      var w=+box.dataset.w, inner=box.firstElementChild;
+      inner.style.zoom = Math.min(1, box.clientWidth / w);
+    });
+  }
+  window.addEventListener('resize', fit);
+  fit();
+})();
+</script>

@@ -1,0 +1,1806 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Coordinator 工作页</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="coord.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="vb app {{darkCls}}" style="grid-template-columns: {{cols}}; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif; color: var(--text-1)">
+
+<aside class="col left {{leftCls}}">
+<sc-if value="{{leftFull}}" hint-placeholder-val="{{ true }}">
+<header class="head">
+<div class="crumbs">
+<sc-if value="{{isHome}}"><span class="ib on cur" title="Home"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.2 12 3.5l8.5 6.7"></path><path d="M5.5 8.8V20h13V8.8"></path><path d="M10 20v-5.5h4V20"></path></svg></span></sc-if>
+<sc-if value="{{isWork}}"><button class="ib" onClick="{{goHome}}" title="Home" aria-label="Home"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.2 12 3.5l8.5 6.7"></path><path d="M5.5 8.8V20h13V8.8"></path><path d="M10 20v-5.5h4V20"></path></svg><sc-if value="{{hasHomeDot}}"><span class="dot {{homeDot}}"></span></sc-if></button><span class="sep">›</span><span class="ib on cur" title="{{title}}"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="6" rx="1.2"></rect><rect x="2.5" y="15.5" width="6" height="6" rx="1.2"></rect><rect x="15.5" y="15.5" width="6" height="6" rx="1.2"></rect><path d="M12 8.5V12"></path><path d="M5.5 15.5V13a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v2.5"></path></svg></span></sc-if>
+</div>
+<span class="grow"></span>
+<button class="ib" onClick="{{toggleLeft}}" title="收起左栏" aria-label="收起左栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg></button>
+</header>
+</sc-if>
+<sc-if value="{{showLbody}}" hint-placeholder-val="{{ true }}">
+<div class="scroll lbody {{flyCls}}" style="top: {{flyTop}}px; max-height: {{flyMax}}" onMouseEnter="{{flyKeepL}}" onMouseLeave="{{flyLeaveL}}">
+<sc-if value="{{isHome}}">
+<button class="newrow {{newOn}}" onClick="{{newCoord}}"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg><span>新建 Coordinator</span></button>
+<div class="rows">
+<sc-for list="{{coordsOpen}}" as="c" hint-placeholder-count="5"><button class="row {{c.cls}}" onClick="{{c.go}}"><span class="ico"><span class="{{c.icls}}"></span></span><span class="main"><span class="t1">{{c.title}}</span><span class="t2"><span>{{c.sub}}</span><sc-if value="{{c.wait}}"><span class="sep-dot {{c.waitCls}}">{{c.wait}}</span></sc-if></span></span><span class="tm">{{c.ago}}</span></button></sc-for>
+</div>
+<button class="foldrow {{endedFoldCls}}" onClick="{{toggleEnded}}"><span>{{endedLabel}}</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button>
+<sc-if value="{{endedOpen}}"><div class="rows">
+<sc-for list="{{coordsEnded}}" as="c" hint-placeholder-count="2"><button class="row" onClick="{{c.go}}"><span class="ico"><span class="{{c.icls}}"></span></span><span class="main"><span class="t1 c2">{{c.title}}</span><span class="t2"><span>{{c.sub}}</span></span></span><span class="tm">{{c.ago}}</span></button></sc-for>
+</div></sc-if>
+</sc-if>
+<sc-if value="{{isWork}}">
+<section class="sec {{sx.statusCls}}" id="sec-status"><button class="sec-h" onClick="{{sx.foldStatus}}"><span>Status</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg><span class="sec-meta">{{sx.updated}}</span></button>
+<sc-if value="{{sx.statusOpen}}"><sc-if value="{{sx.statusEmpty}}"><div class="sec-empty">{{sx.statusEmptyText}}</div></sc-if><sc-if value="{{sx.statusHas}}"><div class="st">
+<div class="st-goal"><sc-for list="{{sx.goal}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if></sc-for></div>
+<button class="st-sumb" onClick="{{sx.toggleSum}}"><span class="st-sum {{sx.sumCls}}"><sc-for list="{{sx.sum}}" as="s"><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.notCode}}"><span>{{s.text}}</span></sc-if></sc-for></span></button>
+<div class="st-next"><span class="lbl">下一步</span><sc-for list="{{sx.next}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if></sc-for></div>
+</div></sc-if></sc-if>
+</section>
+<section class="sec {{sx.flagsCls}}" id="sec-flags"><button class="sec-h" onClick="{{sx.foldFlags}}"><span>Flags</span><span class="n">{{sx.flagsN}}</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<sc-if value="{{sx.flagsOpen}}"><sc-if value="{{sx.flagsNone}}"><div class="sec-empty">{{sx.flagsEmptyText}}</div></sc-if><div class="rows">
+<sc-for list="{{sx.flags}}" as="f" hint-placeholder-count="3"><div class="row {{f.hl}}" id="{{f.domId}}"><span class="ico {{f.icoCls}}"><svg class="i" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><path d="M4 22v-7"></path></svg></span><span class="main"><span class="t1"><span class="id">{{f.id}}</span>{{f.title}}</span><span class="t2"><sc-if value="{{f.blocking}}"><span class="amber pre-dot">挡着工作</span></sc-if><sc-for list="{{f.segs}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if></sc-for></span></span><span class="tm">{{f.ago}}</span></div></sc-for>
+</div></sc-if>
+</section>
+<section class="sec {{sx.tasksCls}}" id="sec-tasks"><button class="sec-h" onClick="{{sx.foldTasks}}"><span>Tasks</span><span class="n">{{sx.tasksN}}</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<sc-if value="{{sx.tasksOpen}}">
+<sc-if value="{{sx.tasksNone}}"><div class="sec-empty">{{sx.tasksEmptyText}}</div></sc-if>
+<div class="rows">
+<sc-for list="{{sx.tasks}}" as="t" hint-placeholder-count="6"><div class="{{t.cls}}" id="{{t.domId}}"><span class="ico"><span class="{{t.icls}}"></span></span><span class="main"><span class="t1"><span class="id">{{t.id}}</span>{{t.title}}</span><span class="t2"><sc-if value="{{t.blocked}}"><span class="amber pre-dot">{{t.blocked}}</span></sc-if><sc-for list="{{t.segs}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if></sc-for><sc-if value="{{t.who}}"><span class="sep-dot">{{t.who}}</span></sc-if></span></span><span class="tm">{{t.ago}}</span></div></sc-for>
+</div>
+<sc-if value="{{sx.hasDone}}"><button class="foldrow {{sx.doneFoldCls}}" onClick="{{sx.toggleDone}}"><span>{{sx.doneLabel}}</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button></sc-if>
+<sc-if value="{{sx.doneOpen}}"><div class="rows">
+<sc-for list="{{sx.doneTasks}}" as="t"><div class="{{t.cls}}" id="{{t.domId}}"><span class="ico"><span class="{{t.icls}}"></span></span><span class="main"><span class="t1 c2"><span class="id">{{t.id}}</span>{{t.title}}</span><span class="t2"><sc-if value="{{t.okText}}"><span class="pre-dot"><button class="ref" onClick="{{t.okGo}}">{{t.okText}}</button></span></sc-if><sc-for list="{{t.segs}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if></sc-for></span></span><span class="tm">{{t.ago}}</span></div></sc-for>
+</div></sc-if>
+</sc-if>
+</section>
+<section class="sec {{sx.decCls}}" id="sec-decisions"><button class="sec-h" onClick="{{sx.foldDec}}"><span>Decisions</span><span class="n">{{sx.decN}}</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<sc-if value="{{sx.decOpen}}"><sc-if value="{{sx.decNone}}"><div class="sec-empty">{{sx.decEmptyText}}</div></sc-if><div class="rows">
+<sc-for list="{{sx.decs}}" as="d" hint-placeholder-count="3"><div class="row noico {{d.hl}}" id="{{d.domId}}"><span class="main"><span class="t1"><span class="id">{{d.id}}</span><sc-for list="{{d.choice}}" as="s"><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.notCode}}"><span>{{s.text}}</span></sc-if></sc-for></span><span class="t2">{{d.why}}</span></span><span class="tm hov">{{d.by}}</span></div></sc-for>
+</div></sc-if>
+</section>
+</sc-if>
+</div>
+</sc-if>
+<sc-if value="{{leftRail}}">
+<header class="head" style="padding: 0 8px; justify-content: center">
+<button class="ib" onClick="{{toggleLeft}}" title="展开左栏" aria-label="展开左栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg></button>
+</header>
+<div class="rail">
+<sc-if value="{{isHome}}"><span class="ib on cur" title="Home"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.2 12 3.5l8.5 6.7"></path><path d="M5.5 8.8V20h13V8.8"></path><path d="M10 20v-5.5h4V20"></path></svg></span></sc-if>
+<sc-if value="{{isWork}}">
+<span class="ib on cur" title="{{title}}"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="6" rx="1.2"></rect><rect x="2.5" y="15.5" width="6" height="6" rx="1.2"></rect><rect x="15.5" y="15.5" width="6" height="6" rx="1.2"></rect><path d="M12 8.5V12"></path><path d="M5.5 15.5V13a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v2.5"></path></svg></span>
+<div class="rail-gap"></div>
+<button class="rail-i {{rail.statusSel}}" id="fl-status" onClick="{{rail.status}}" onMouseEnter="{{rail.statusIn}}" onMouseLeave="{{flyLeaveL}}" aria-label="Status"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14"></path><path d="M5 12h14"></path><path d="M5 17h9"></path></svg></button>
+<button class="rail-i {{rail.flagCls}} {{rail.flagsSel}}" id="fl-flags" onClick="{{rail.flags}}" onMouseEnter="{{rail.flagsIn}}" onMouseLeave="{{flyLeaveL}}" aria-label="{{rail.flagsTitle}}"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><path d="M4 22v-7"></path></svg><span class="rn">{{rail.flagsN}}</span></button>
+<button class="rail-i {{rail.tasksSel}}" id="fl-tasks" onClick="{{rail.tasks}}" onMouseEnter="{{rail.tasksIn}}" onMouseLeave="{{flyLeaveL}}" aria-label="{{rail.tasksTitle}}"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 7 1.8 1.8L9 5.5"></path><path d="m4 16 1.8 1.8L9 14.5"></path><path d="M12.5 7.5H20"></path><path d="M12.5 16.5H20"></path></svg><span class="rn">{{rail.tasksN}}</span></button>
+<button class="rail-i {{rail.decsSel}}" id="fl-decisions" onClick="{{rail.decs}}" onMouseEnter="{{rail.decsIn}}" onMouseLeave="{{flyLeaveL}}" aria-label="{{rail.decsTitle}}"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"></path><path d="M6 6.5h9.5l2.5 2.5-2.5 2.5H6z"></path></svg><span class="rn">{{rail.decsN}}</span></button>
+</sc-if>
+</div>
+</sc-if>
+</aside>
+<div class="split"></div>
+
+<main class="col center {{centerCls}}">
+<sc-if value="{{isHome}}">
+<header class="head"><span class="ctitle">等你处理<span class="n">{{inboxN}}</span></span></header>
+<div class="scroll"><div class="inbox">
+<sc-for list="{{inbox}}" as="g" hint-placeholder-count="3"><section class="ibg">
+<button class="ibg-h" onClick="{{g.go}}"><span>{{g.title}}</span><span class="c3">{{g.project}}</span></button>
+<div class="rows"><sc-for list="{{g.items}}" as="it"><button class="row ib-row" onClick="{{it.go}}"><span class="ico"><sc-if value="{{it.isFlag}}"><span class="amber"><svg class="i" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><path d="M4 22v-7"></path></svg></span></sc-if><sc-if value="{{it.icls}}"><span class="{{it.icls}}"></span></sc-if></span><span class="main"><span class="t1"><sc-if value="{{it.kind}}"><span class="kind">{{it.kind}}</span></sc-if><span>{{it.title}}</span></span><span class="t2">{{it.sub}}</span></span><span class="tm">{{it.ago}}</span></button></sc-for></div>
+</section></sc-for>
+<sc-if value="{{noInbox}}"><div class="empty">没有在等你的事</div></sc-if>
+</div></div>
+</sc-if>
+
+<sc-if value="{{isThread}}">
+<header class="head">
+<button class="title-btn {{titleCls}} {{titleOn}}" onClick="{{menuTitle}}"><span>{{title}}</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<sc-if value="{{rstate}}"><span class="rstate {{rstateCls}}">{{rstate}}</span></sc-if>
+<span class="grow"></span>
+<sc-if value="{{hasToggles}}"><button class="ib {{iconsOn}}" onClick="{{toggleIcons}}" title="{{iconsLabel}}" aria-label="{{iconsLabel}}"><span class="ic ic-state"></span></button>
+<button class="ib {{foldOn}}" onClick="{{toggleFold}}" title="{{foldLabel}}" aria-label="{{foldLabel}}"><sc-if value="{{unfold}}"><span class="ic ic-fold"></span></sc-if><sc-if value="{{fold}}"><span class="ic ic-unfold"></span></sc-if></button></sc-if>
+</header>
+<div class="scroll" id="thread-scroll"><div class="th {{thCls}}">
+<sc-if value="{{threadEmpty}}"><div class="th-empty"><div class="h">对 Router 说要做的事</div><div class="p">它把事情拆成 Task，开 Worker 去做；要你定的会问你。你不在时它接着推进，等你的事会通知你。</div><div class="meta"><div>{{emptyWhere}}</div><div>{{emptyMode}}</div></div></div></sc-if>
+<sc-for list="{{T}}" as="b" hint-placeholder-count="4">
+<sc-if value="{{b.isSeen}}"><div class="divider seen" id="seen"><span class="wave"></span><span>上次看到这里</span><span class="wave"></span></div></sc-if>
+<sc-if value="{{b.isSys}}"><div class="th-sys {{b.cls}}"><span class="{{b.icon}}"></span><span><sc-if value="{{b.who}}"><span class="who">{{b.who}}</span><span> </span></sc-if><sc-for list="{{b.segs}}" as="x"><sc-if value="{{x.isTid}}"><span class="tid">{{x.text}}</span></sc-if><sc-if value="{{x.isText}}"><span>{{x.text}}</span></sc-if></sc-for></span></div></sc-if>
+<sc-if value="{{b.isTurn}}"><div class="th-turn {{b.cls}}" id="{{b.domId}}">
+<div class="th-batch">
+<sc-if value="{{b.bCap}}"><div class="th-cap">{{b.capText}}</div></sc-if>
+<sc-if value="{{b.bSum}}"><button class="th-sum {{b.bCls}}" onClick="{{b.bToggle}}">{{b.capText}}<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{b.bShow}}">
+<sc-for list="{{b.items}}" as="t">
+<sc-if value="{{t.isUser}}"><div class="ub-wrap msg {{t.flashCls}}" id="{{t.domId}}"><div class="ub"><sc-if value="{{t.hasAtts}}"><div class="ub-att"><sc-for list="{{t.atts}}" as="a"><span><span class="ic ic-img"></span>{{a.name}}</span></sc-for></div></sc-if><sc-for list="{{t.blocks}}" as="k"><sc-if value="{{k.isP}}"><p><sc-for list="{{k.segs}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref wref" onClick="{{s.go}}"><span class="{{s.icls}}"></span>{{s.text}}</button></sc-if></sc-for></p></sc-if></sc-for></div><sc-if value="{{t.noteText}}"><div class="ub-note"><span>{{t.noteText}}</span><sc-if value="{{t.noteRef}}"><button class="ref" onClick="{{t.noteGo}}">{{t.noteRef}}</button></sc-if></div></sc-if><span class="at">{{t.at}}</span></div></sc-if>
+<sc-if value="{{t.isIn}}"><button class="th-row {{t.flashCls}}" id="{{t.domId}}" onClick="{{t.go}}"><span class="ic ic-in"></span><span class="bd"><span class="ln"><span class="who">{{t.who}}</span><sc-if value="{{t.tid}}"><span class="tid">{{t.tid}}</span></sc-if><span class="t ex">{{t.ex}}</span><span class="end"><sc-if value="{{t.hasGit}}"><span class="git"><span class="ic ic-branch"></span><sc-if value="{{t.gitRef}}"><span>{{t.gitRef}}</span></sc-if><sc-if value="{{t.gitSep}}"><span>·</span></sc-if><sc-if value="{{t.gitDirty}}"><span class="dirty">有未提交的改动</span></sc-if></span></sc-if><span class="tm">{{t.at}}</span></span></span></span></button></sc-if>
+<sc-if value="{{t.isMsg}}"><button class="th-row {{t.flashCls}}" id="{{t.domId}}" onClick="{{t.go}}"><span class="ic ic-msg"></span><span class="bd"><span class="ln"><span class="who">{{t.who}}</span><span class="t ex">{{t.ex}}</span><span class="end"><span>回合中</span><span class="tm">{{t.at}}</span></span></span></span></button></sc-if>
+<sc-if value="{{t.isSysIn}}"><div class="th-row {{t.errCls}}" id="{{t.domId}}"><span class="ic ic-clock"></span><span class="bd"><span class="ln"><span class="who">系统</span><span class="t ex">{{t.text}}</span><span class="end"><span class="tm">{{t.at}}</span></span></span></span></div></sc-if>
+</sc-for>
+</sc-if>
+</div>
+<sc-if value="{{b.hasActs}}"><div class="th-acts">
+<sc-if value="{{b.aSumTop}}"><button class="th-sum {{b.aCls}}" onClick="{{b.aToggle}}">{{b.aSum}}<span class="ic ic-chev"></span></button></sc-if>
+<sc-for list="{{b.rows}}" as="r">
+<sc-if value="{{r.isNote}}"><div class="th-row {{r.cls}}"><span class="{{r.icon}}"></span><span class="bd"><span class="ln"><span class="t">{{r.text}}</span><span class="end"><span class="tm">{{r.at}}</span></span></span></span></div></sc-if>
+<sc-if value="{{r.isTool}}"><button class="th-row tool"><span class="ic ic-tool"></span><span class="bd"><span class="ln"><span class="t">{{r.text}}</span><span class="end"><span class="tm">{{r.at}}</span></span></span></span></button></sc-if>
+<sc-if value="{{r.isMk}}"><button class="th-row mk" onClick="{{r.go}}"><span class="ic ic-bot"></span><span class="bd"><span class="ln"><span class="t">创建 <span class="wn">{{r.name}}</span><span class="role">{{r.role}}</span></span><span class="end"><span class="tm">{{r.at}}</span></span></span><span class="sub"><sc-if value="{{r.subTid}}"><span class="tid">{{r.subTid}}</span></sc-if><span>{{r.subText}}</span></span></span></button></sc-if>
+<sc-if value="{{r.isSend}}"><button class="th-row" onClick="{{r.go}}"><span class="ic ic-send"></span><span class="bd"><span class="ln"><span class="t">发给 <span class="wn">{{r.name}}</span>：{{r.text}}</span><span class="end"><span class="tm">{{r.at}}</span></span></span></span></button></sc-if>
+<sc-if value="{{r.isArc}}"><button class="th-row" onClick="{{r.go}}"><span class="ic ic-archive"></span><span class="bd"><span class="ln"><span class="t">归档 <span class="wn">{{r.name}}</span></span><span class="end"><span class="tm">{{r.at}}</span></span></span></span></button></sc-if>
+<sc-if value="{{r.isQLine}}"><button class="th-row {{r.lineCls}} {{r.flashCls}}" id="{{r.domId}}" onClick="{{r.go}}"><span class="{{r.lineIcon}}"></span><span class="bd"><span class="ln"><span class="t"><span class="tid">{{r.id}}</span><span>{{r.lineText}}</span> <span class="ex">{{r.lineEx}}</span></span><span class="end"><sc-if value="{{r.isCancelled}}"><span>已取消</span></sc-if><span class="tm">{{r.at}}</span></span></span></span></button></sc-if>
+<sc-if value="{{r.isCard}}"><div class="qcard {{r.focusCls}}" id="{{r.domId}}"><div class="q-from"><span>{{r.id}}</span><span>来自 <button class="ref wref" onClick="{{r.goWorker}}"><span class="{{r.fromIcls}}"></span>{{r.from}}</button></span></div><div class="q-title">{{r.question}}</div><div class="q-impact"><sc-for list="{{r.impact}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref wref" onClick="{{s.go}}"><span class="{{s.icls}}"></span>{{s.text}}</button></sc-if></sc-for></div>
+<div class="q-opts"><sc-for list="{{r.options}}" as="o"><button class="opt" onClick="{{o.pick}}"><span class="key">{{o.key}}</span><span><span class="o-label">{{o.label}}</span><sc-if value="{{o.isRec}}"><span class="rec">建议</span></sc-if><span class="o-desc">{{o.desc}}</span></span><span class="ent"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 10l-5 5 5 5"></path><path d="M20 4v7a4 4 0 0 1-4 4H4"></path></svg></span></button></sc-for></div>
+<div class="q-own"><textarea rows="1" placeholder="或者自己写…" aria-label="自己写回答"></textarea></div>
+<div class="q-foot"><span class="q-sugg">{{r.sugg}}</span></div>
+</div></sc-if>
+</sc-for>
+<sc-if value="{{b.aSumBottom}}"><button class="th-sum" onClick="{{b.aToggle}}">{{b.aSum}}<span class="ic ic-chev"></span></button></sc-if>
+<sc-if value="{{b.live}}"><div class="th-row th-live"><span class="dots"><i></i><i></i><i></i></span><span>处理中</span></div></sc-if>
+</div></sc-if>
+<sc-if value="{{b.hasReply}}"><div class="reply msg"><sc-for list="{{b.reply}}" as="k"><sc-if value="{{k.isP}}"><p><sc-for list="{{k.segs}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref wref" onClick="{{s.go}}"><span class="{{s.icls}}"></span>{{s.text}}</button></sc-if></sc-for></p></sc-if><sc-if value="{{k.isUl}}"><ul><sc-for list="{{k.items}}" as="li"><li><sc-for list="{{li.segs}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref wref" onClick="{{s.go}}"><span class="{{s.icls}}"></span>{{s.text}}</button></sc-if></sc-for></li></sc-for></ul></sc-if></sc-for><span class="at">{{b.replyAt}}</span></div></sc-if>
+</div></sc-if>
+</sc-for>
+</div>
+<sc-if value="{{showNew}}"><div class="newhint"><button class="newbtn" onClick="{{goBottom}}"><span class="ic ic-down"></span>有新内容</button></div></sc-if>
+</div>
+<div class="dock"><div class="dock-in">
+<sc-if value="{{haltBar}}"><div class="halt"><span class="si si-error"></span><button class="halt-t" onClick="{{goHalt}}"><span class="w">Router 停下了</span><span>15:38 那一批送了三次都没有回复，Worker 照常在做</span></button><button class="halt-b" onClick="{{retry}}">换一条 session 再试</button></div></sc-if>
+<sc-if value="{{hasAsks}}"><div class="asks"><sc-for list="{{asks}}" as="q"><button class="ask" onClick="{{q.go}}"><span class="si si-waiting_user"></span><span class="ask-t"><span class="w">{{q.who}}</span><span>{{q.question}}</span></span><span class="ask-tm">{{q.ago}}</span></button></sc-for></div></sc-if>
+<sc-if value="{{showComposer}}"><div class="composer"><textarea rows="1" placeholder="{{composerPh}}" aria-label="对 Router 说" onKeyDown="{{composerKey}}"></textarea></div>
+<div class="under"><span class="ap" title="Autopilot"><span class="tr"></span>Autopilot</span></div></sc-if>
+<sc-if value="{{showEnded}}"><div class="endbar"><span>已经 end，只能看</span><button class="lnk" onClick="{{mReopen}}">Reopen</button></div></sc-if>
+</div></div>
+</sc-if>
+
+<sc-if value="{{isMaxC}}">
+<header class="head">
+<div class="mcrumb"><button class="mc-co" onClick="{{toggleMax}}" title="回到 Thread" aria-label="回到 Thread"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="6" rx="1.2"></rect><rect x="2.5" y="15.5" width="6" height="6" rx="1.2"></rect><rect x="15.5" y="15.5" width="6" height="6" rx="1.2"></rect><path d="M12 8.5V12"></path><path d="M5.5 15.5V13a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v2.5"></path></svg><span class="t">{{title}}</span><sc-if value="{{hasCoDot}}"><span class="dot {{coDot}}"></span></sc-if></button><span class="sep">›</span></div>
+<div class="wbar"><span class="{{cw.icls}}"></span><span class="wn">{{cw.name}}</span><sc-if value="{{cw.role}}"><span class="role">{{cw.role}}</span></sc-if><span class="ws"><span class="pre-dot"></span><span>{{cw.stateText}}</span><sc-if value="{{cw.stalled}}"><span class="amber">停滞</span></sc-if><sc-if value="{{cw.reason}}"><span class="c3">{{cw.reason}}</span></sc-if></span></div>
+<span class="grow"></span>
+<button class="ib {{moreOn}}" onClick="{{menuMore}}" title="详情" aria-label="详情"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></button>
+</header>
+<div class="scroll" id="wk-scroll"><div class="session inmax">
+<div class="wd-charter"><sc-if value="{{cw.chOne}}"><sc-for list="{{cw.charter}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if></sc-for></sc-if><sc-if value="{{cw.chMore}}"><button class="wd-chb {{cw.chCls}}" onClick="{{cw.toggleCh}}" title="{{cw.chTitle}}"><span>{{cw.ch1}}</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></sc-if><sc-if value="{{cw.chOpen}}"><div class="wd-chrest"><sc-for list="{{cw.chRest}}" as="l"><p><sc-for list="{{l.segs}}" as="s"><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.notCode}}"><span>{{s.text}}</span></sc-if></sc-for></p></sc-for></div></sc-if></div>
+<sc-if value="{{cw.hasTasks}}"><div class="wd-tasks rows"><sc-for list="{{cw.tasks}}" as="k"><button class="row kid" onClick="{{k.go}}"><span class="ico"><span class="{{k.icls}}"></span></span><span class="main"><span class="t1"><span class="id">{{k.id}}</span>{{k.title}}</span></span><span class="tm">{{k.status}}</span></button></sc-for></div></sc-if>
+<sc-if value="{{cw.note}}"><div class="wd-note"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg><span>{{cw.note}}</span></div></sc-if>
+<div class="divider"><span class="wave"></span><span>今天</span><span class="wave"></span></div>
+<div class="sitems">
+<sc-for list="{{cw.items}}" as="it" hint-placeholder-count="4">
+<sc-if value="{{it.isUser}}"><div class="ub-wrap msg"><div class="ub"><sc-if value="{{it.hasAtts}}"><div class="ub-att"><sc-for list="{{it.atts}}" as="a"><span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"></path></svg>{{a.name}}</span></sc-for></div></sc-if><sc-for list="{{it.blocks}}" as="k"><sc-if value="{{k.isP}}"><p><sc-for list="{{k.segs}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref wref" onClick="{{s.go}}"><span class="{{s.icls}}"></span>{{s.text}}</button></sc-if></sc-for></p></sc-if><sc-if value="{{k.isUl}}"><ul><sc-for list="{{k.items}}" as="li"><li><sc-for list="{{li.segs}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref wref" onClick="{{s.go}}"><span class="{{s.icls}}"></span>{{s.text}}</button></sc-if></sc-for></li></sc-for></ul></sc-if></sc-for></div><sc-if value="{{it.noteText}}"><div class="ub-note"><span>{{it.noteText}}</span></div></sc-if><span class="at">{{it.at}}</span></div></sc-if>
+<sc-if value="{{it.isProc}}"><div><button class="proc {{it.cls}}" onClick="{{it.toggle}}"><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg><span>{{it.summary}}</span></button><sc-if value="{{it.open}}"><div class="steps"><sc-for list="{{it.steps}}" as="x"><div>{{x.t}}</div></sc-for></div></sc-if></div></sc-if>
+<sc-if value="{{it.isReply}}"><div class="reply msg" id="{{it.domId}}"><sc-for list="{{it.blocks}}" as="k"><sc-if value="{{k.isP}}"><p><sc-for list="{{k.segs}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref wref" onClick="{{s.go}}"><span class="{{s.icls}}"></span>{{s.text}}</button></sc-if></sc-for></p></sc-if><sc-if value="{{k.isUl}}"><ul><sc-for list="{{k.items}}" as="li"><li><sc-for list="{{li.segs}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref wref" onClick="{{s.go}}"><span class="{{s.icls}}"></span>{{s.text}}</button></sc-if></sc-for></li></sc-for></ul></sc-if></sc-for><sc-if value="{{it.hasGit}}"><div class="rgit"><svg class="i" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v12"></path><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg><span>{{it.gitRef}}</span><sc-if value="{{it.gitDirty}}"><span class="{{it.dirtyCls}}">有未提交的改动</span></sc-if></div></sc-if><span class="at"><span>{{it.at}}</span><sc-if value="{{it.hasEntry}}"><button onClick="{{it.inThread}}">在 Thread 里看</button></sc-if></span></div></sc-if>
+<sc-if value="{{it.isOpen}}"><div class="qcard" id="{{it.domId}}"><div class="q-title">{{it.question}}</div><div class="q-impact"><sc-for list="{{it.impact}}" as="s"><sc-if value="{{s.notCode}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if></sc-for></div>
+<div class="q-opts"><sc-for list="{{it.options}}" as="o"><button class="opt" onClick="{{o.pick}}"><span class="key">{{o.key}}</span><span><span class="o-label">{{o.label}}</span><sc-if value="{{o.isRec}}"><span class="rec">建议</span></sc-if><span class="o-desc">{{o.desc}}</span></span><span class="ent"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 10l-5 5 5 5"></path><path d="M20 4v7a4 4 0 0 1-4 4H4"></path></svg></span></button></sc-for></div>
+<div class="q-own"><textarea rows="1" placeholder="或者自己写…" aria-label="自己写回答"></textarea></div>
+<div class="q-foot"><span class="q-sugg">{{it.sugg}}</span></div>
+</div></sc-if>
+<sc-if value="{{it.isDone}}"><div class="qdone {{it.doneCls}}"><sc-if value="{{it.ok}}"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8.5 12.2 2.4 2.4 4.6-4.8"></path></svg></sc-if><sc-if value="{{it.cancelled}}"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M5.6 18.4 18.4 5.6"></path></svg></sc-if><span><span class="id">{{it.id}}</span><span>{{it.doneText}}</span></span></div></sc-if>
+<sc-if value="{{it.isDiv}}"><div class="divider"><span class="wave"></span><span>{{it.text}}</span><span class="wave"></span></div></sc-if>
+<sc-if value="{{it.isSys}}"><div class="ssys"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg><span>{{it.text}}</span></div></sc-if>
+<sc-if value="{{it.isErr}}"><div class="serr"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v4.5"></path><path d="M12 16h.01"></path></svg><div><div>{{it.text}}</div><div class="raw">{{it.raw}}</div></div></div></sc-if>
+<sc-if value="{{it.isLive}}"><div class="live">{{it.text}}</div></sc-if>
+</sc-for>
+<sc-if value="{{cw.tail}}"><div class="composing" style="padding-top: 2px"><span class="dots"><i></i><i></i><i></i></span><span>工作中</span></div></sc-if>
+</div>
+</div></div>
+<div class="wdock">
+<sc-if value="{{cw.canTalk}}"><div class="wcomp"><textarea rows="1" placeholder="{{cw.placeholder}}" aria-label="对这个 Worker 说" onKeyDown="{{workerKey}}"></textarea><sc-if value="{{cw.showStop}}"><button class="stop" onClick="{{stopWorker}}" title="打断" aria-label="打断"><i></i></button></sc-if></div></sc-if>
+<sc-if value="{{cw.archNote}}"><div class="wnote">{{cw.archNote}}</div></sc-if>
+</div>
+</sc-if>
+</main>
+
+<sc-if value="{{showRight}}">
+<div class="split"></div>
+<aside class="col right {{rightCls}} {{rightPaper}}">
+<sc-if value="{{rList}}">
+<header class="head"><span class="rh-t">Workers</span><span class="grow"></span>
+<button class="ib" onClick="{{toggleMax}}" title="{{maxTitle}}" aria-label="{{maxTitle}}"><sc-if value="{{isMax}}"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6"></path><path d="M20 10h-6V4"></path><path d="M14 10l7-7"></path><path d="M3 21l7-7"></path></svg></sc-if><sc-if value="{{notMax}}"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M9 21H3v-6"></path><path d="M21 3l-7 7"></path><path d="M3 21l7-7"></path></svg></sc-if></button>
+<button class="ib" onClick="{{toggleRight}}" title="收起 Workers 栏" aria-label="收起 Workers 栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18"></path></svg></button>
+</header>
+<div class="scroll wklist">
+<sc-if value="{{noWorkers}}"><div class="wk-empty">还没有 Worker。Router 开了会出现在这里，按球在谁手里分组</div></sc-if>
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="4"><section class="sec grp {{g.foldCls}}"><button class="sec-h" onClick="{{g.toggle}}"><span>{{g.label}}</span><span class="n">{{g.n}}</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<sc-if value="{{g.open}}"><div class="rows"><sc-for list="{{g.rows}}" as="w"><button class="row w {{w.cls}}" onClick="{{w.go}}"><span class="ico"><span class="{{w.icls}}"></span></span><span class="main"><span class="t1"><span class="nm">{{w.name}}</span><sc-if value="{{w.role}}"><span class="role">{{w.role}}</span></sc-if></span><span class="t2"><sc-if value="{{w.stalled}}"><span class="amber pre-dot">停滞</span></sc-if><span>{{w.line2}}</span><sc-if value="{{w.stepFor}}"><span class="sep-dot">{{w.stepFor}}</span></sc-if></span></span><span class="tm {{w.tmCls}}">{{w.ago}}</span></button><sc-for list="{{w.kids}}" as="k"><button class="{{k.cls}}" onClick="{{k.go}}"><span class="ico"><span class="{{k.icls}}"></span></span><span class="main"><span class="t1"><span class="id">{{k.id}}</span>{{k.title}}</span></span><span></span></button></sc-for></sc-for></div></sc-if>
+</section></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{rDetail}}">
+<header class="head"><div class="bc"><button onClick="{{back}}">Workers</button><span class="sep">›</span><span class="cur">{{cw.name}}</span></div><span class="grow"></span>
+<button class="ib {{moreOn}}" onClick="{{menuMore}}" title="详情" aria-label="详情"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></button>
+<button class="ib" onClick="{{toggleMax}}" title="放大" aria-label="放大"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M9 21H3v-6"></path><path d="M21 3l-7 7"></path><path d="M3 21l7-7"></path></svg></button>
+<button class="ib" onClick="{{toggleRight}}" title="收起 Workers 栏" aria-label="收起 Workers 栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18"></path></svg></button>
+</header>
+<div class="wdetail">
+<div class="scroll" id="wk-scroll"><div class="session">
+<div class="wd-name"><span>{{cw.name}}</span><sc-if value="{{cw.role}}"><span class="role">{{cw.role}}</span></sc-if></div>
+<div class="wd-state"><span class="{{cw.icls}}"></span><span>{{cw.stateText}}</span><sc-if value="{{cw.stalled}}"><span class="amber">停滞</span></sc-if><sc-if value="{{cw.reason}}"><span class="c3">{{cw.reason}}</span></sc-if></div>
+<div class="wd-charter"><sc-if value="{{cw.chOne}}"><sc-for list="{{cw.charter}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if></sc-for></sc-if><sc-if value="{{cw.chMore}}"><button class="wd-chb {{cw.chCls}}" onClick="{{cw.toggleCh}}" title="{{cw.chTitle}}"><span>{{cw.ch1}}</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></sc-if><sc-if value="{{cw.chOpen}}"><div class="wd-chrest"><sc-for list="{{cw.chRest}}" as="l"><p><sc-for list="{{l.segs}}" as="s"><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.notCode}}"><span>{{s.text}}</span></sc-if></sc-for></p></sc-for></div></sc-if></div>
+<sc-if value="{{cw.hasTasks}}"><div class="wd-tasks rows"><sc-for list="{{cw.tasks}}" as="k"><button class="row kid" onClick="{{k.go}}"><span class="ico"><span class="{{k.icls}}"></span></span><span class="main"><span class="t1"><span class="id">{{k.id}}</span>{{k.title}}</span></span><span class="tm">{{k.status}}</span></button></sc-for></div></sc-if>
+<sc-if value="{{cw.note}}"><div class="wd-note"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg><span>{{cw.note}}</span></div></sc-if>
+<div class="divider"><span class="wave"></span><span>今天</span><span class="wave"></span></div>
+<div class="sitems">
+<sc-for list="{{cw.items}}" as="it" hint-placeholder-count="4">
+<sc-if value="{{it.isUser}}"><div class="ub-wrap msg"><div class="ub"><sc-if value="{{it.hasAtts}}"><div class="ub-att"><sc-for list="{{it.atts}}" as="a"><span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"></path></svg>{{a.name}}</span></sc-for></div></sc-if><sc-for list="{{it.blocks}}" as="k"><sc-if value="{{k.isP}}"><p><sc-for list="{{k.segs}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref wref" onClick="{{s.go}}"><span class="{{s.icls}}"></span>{{s.text}}</button></sc-if></sc-for></p></sc-if><sc-if value="{{k.isUl}}"><ul><sc-for list="{{k.items}}" as="li"><li><sc-for list="{{li.segs}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref wref" onClick="{{s.go}}"><span class="{{s.icls}}"></span>{{s.text}}</button></sc-if></sc-for></li></sc-for></ul></sc-if></sc-for></div><sc-if value="{{it.noteText}}"><div class="ub-note"><span>{{it.noteText}}</span></div></sc-if><span class="at">{{it.at}}</span></div></sc-if>
+<sc-if value="{{it.isProc}}"><div><button class="proc {{it.cls}}" onClick="{{it.toggle}}"><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg><span>{{it.summary}}</span></button><sc-if value="{{it.open}}"><div class="steps"><sc-for list="{{it.steps}}" as="x"><div>{{x.t}}</div></sc-for></div></sc-if></div></sc-if>
+<sc-if value="{{it.isReply}}"><div class="reply msg" id="{{it.domId}}"><sc-for list="{{it.blocks}}" as="k"><sc-if value="{{k.isP}}"><p><sc-for list="{{k.segs}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref wref" onClick="{{s.go}}"><span class="{{s.icls}}"></span>{{s.text}}</button></sc-if></sc-for></p></sc-if><sc-if value="{{k.isUl}}"><ul><sc-for list="{{k.items}}" as="li"><li><sc-for list="{{li.segs}}" as="s"><sc-if value="{{s.isText}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isB}}"><strong>{{s.text}}</strong></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.isRef}}"><button class="ref" onClick="{{s.go}}">{{s.text}}</button></sc-if><sc-if value="{{s.isWk}}"><button class="ref wref" onClick="{{s.go}}"><span class="{{s.icls}}"></span>{{s.text}}</button></sc-if></sc-for></li></sc-for></ul></sc-if></sc-for><sc-if value="{{it.hasGit}}"><div class="rgit"><svg class="i" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v12"></path><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg><span>{{it.gitRef}}</span><sc-if value="{{it.gitDirty}}"><span class="{{it.dirtyCls}}">有未提交的改动</span></sc-if></div></sc-if><span class="at"><span>{{it.at}}</span><sc-if value="{{it.hasEntry}}"><button onClick="{{it.inThread}}">在 Thread 里看</button></sc-if></span></div></sc-if>
+<sc-if value="{{it.isOpen}}"><div class="qcard" id="{{it.domId}}"><div class="q-title">{{it.question}}</div><div class="q-impact"><sc-for list="{{it.impact}}" as="s"><sc-if value="{{s.notCode}}"><span>{{s.text}}</span></sc-if><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if></sc-for></div>
+<div class="q-opts"><sc-for list="{{it.options}}" as="o"><button class="opt" onClick="{{o.pick}}"><span class="key">{{o.key}}</span><span><span class="o-label">{{o.label}}</span><sc-if value="{{o.isRec}}"><span class="rec">建议</span></sc-if><span class="o-desc">{{o.desc}}</span></span><span class="ent"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 10l-5 5 5 5"></path><path d="M20 4v7a4 4 0 0 1-4 4H4"></path></svg></span></button></sc-for></div>
+<div class="q-own"><textarea rows="1" placeholder="或者自己写…" aria-label="自己写回答"></textarea></div>
+<div class="q-foot"><span class="q-sugg">{{it.sugg}}</span></div>
+</div></sc-if>
+<sc-if value="{{it.isDone}}"><div class="qdone {{it.doneCls}}"><sc-if value="{{it.ok}}"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8.5 12.2 2.4 2.4 4.6-4.8"></path></svg></sc-if><sc-if value="{{it.cancelled}}"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M5.6 18.4 18.4 5.6"></path></svg></sc-if><span><span class="id">{{it.id}}</span><span>{{it.doneText}}</span></span></div></sc-if>
+<sc-if value="{{it.isDiv}}"><div class="divider"><span class="wave"></span><span>{{it.text}}</span><span class="wave"></span></div></sc-if>
+<sc-if value="{{it.isSys}}"><div class="ssys"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg><span>{{it.text}}</span></div></sc-if>
+<sc-if value="{{it.isErr}}"><div class="serr"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v4.5"></path><path d="M12 16h.01"></path></svg><div><div>{{it.text}}</div><div class="raw">{{it.raw}}</div></div></div></sc-if>
+<sc-if value="{{it.isLive}}"><div class="live">{{it.text}}</div></sc-if>
+</sc-for>
+<sc-if value="{{cw.tail}}"><div class="composing" style="padding-top: 2px"><span class="dots"><i></i><i></i><i></i></span><span>工作中</span></div></sc-if>
+</div>
+</div></div>
+<div class="wdock">
+<sc-if value="{{cw.canTalk}}"><div class="wcomp"><textarea rows="1" placeholder="{{cw.placeholder}}" aria-label="对这个 Worker 说" onKeyDown="{{workerKey}}"></textarea><sc-if value="{{cw.showStop}}"><button class="stop" onClick="{{stopWorker}}" title="打断" aria-label="打断"><i></i></button></sc-if></div></sc-if>
+<sc-if value="{{cw.archNote}}"><div class="wnote">{{cw.archNote}}</div></sc-if>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{rRail}}">
+<header class="head"><button class="ib" onClick="{{toggleRight}}" title="展开 Workers 栏" aria-label="展开 Workers 栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18"></path></svg></button></header>
+<div class="rail rw">
+<sc-for list="{{railWorkers}}" as="w" hint-placeholder-count="8"><button class="rail-i {{w.sel}}" id="{{w.domId}}" onClick="{{w.go}}" onMouseEnter="{{w.enter}}" onMouseLeave="{{flyLeaveR}}" aria-label="{{w.title}}"><span class="{{w.icls}}"></span></button></sc-for>
+</div>
+<sc-if value="{{hasFw}}"><div class="wfly" style="top: {{fw.top}}px" onMouseEnter="{{flyKeepR}}" onMouseLeave="{{flyLeaveR}}">
+<div class="wd-name"><span>{{fw.name}}</span><sc-if value="{{fw.role}}"><span class="role">{{fw.role}}</span></sc-if></div>
+<div class="wd-state"><span class="{{fw.icls}}"></span><span>{{fw.stateText}}</span><sc-if value="{{fw.stalled}}"><span class="amber">停滞</span></sc-if><sc-if value="{{fw.reason}}"><span class="c3">{{fw.reason}}</span></sc-if></div>
+<div class="wd-charter"><sc-for list="{{fw.charter}}" as="s"><sc-if value="{{s.isCode}}"><code>{{s.text}}</code></sc-if><sc-if value="{{s.notCode}}"><span>{{s.text}}</span></sc-if></sc-for></div>
+<sc-if value="{{fw.hasTasks}}"><div class="wd-tasks rows"><sc-for list="{{fw.tasks}}" as="k"><button class="row kid" onClick="{{k.go}}"><span class="ico"><span class="{{k.icls}}"></span></span><span class="main"><span class="t1"><span class="id">{{k.id}}</span>{{k.title}}</span></span><span class="tm">{{k.status}}</span></button></sc-for></div></sc-if>
+<sc-if value="{{fw.ask}}"><div class="wfly-now"><span class="si si-waiting_user"></span><span>{{fw.ask}}</span></div></sc-if>
+<sc-if value="{{fw.now}}"><div class="wfly-now"><span class="lbl">现在</span><span>{{fw.now}}</span></div></sc-if>
+<sc-if value="{{fw.note}}"><div class="wd-note"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg><span>{{fw.note}}</span></div></sc-if>
+<div class="pop-f"><button class="lnk" onClick="{{fw.open}}">打开 session</button></div>
+</div></sc-if>
+</sc-if>
+</aside>
+<sc-if value="{{isMaxC}}"><div class="maxframe" style="left: {{maxL}}px" aria-hidden="true"></div></sc-if>
+</sc-if>
+
+<sc-if value="{{menuAny}}"><button class="menu-back" onClick="{{closeMenu}}" aria-label="关掉菜单"></button></sc-if>
+<sc-if value="{{menuTitleOpen}}"><div class="menu at-title" style="left: {{menuLeft}}px">
+<button class="mi" onClick="{{mRename}}">改名</button>
+<sc-if value="{{canSwitch}}"><button class="mi" onClick="{{mSwitch}}">换 Router 的 session</button></sc-if>
+<sc-if value="{{notEnded}}"><button class="mi" onClick="{{mEnd}}">End</button></sc-if>
+<sc-if value="{{showEnded}}"><button class="mi" onClick="{{mReopen}}">Reopen</button></sc-if>
+<div class="msep"></div>
+<div class="minfo"><div>{{menuWhere}}</div><div>{{menuRouter}}</div></div>
+<sc-if value="{{notEnded}}"><div class="mi static"><span>Router 的模式</span><span class="seg"><button class="{{modeIso}}" onClick="{{setIso}}">isolated</button><button class="{{modeIn}}" onClick="{{setIn}}">in-project</button></span></div>
+<sc-if value="{{modeNote}}"><div class="minfo">{{modeNote}}</div></sc-if></sc-if>
+<div class="msep"></div>
+<div class="mi static"><span>主题</span><span class="seg"><button class="{{lightOn}}" onClick="{{setLight}}">浅色</button><button class="{{darkOn}}" onClick="{{setDark}}">深色</button></span></div>
+<button class="mi" onClick="{{mReset}}">重置布局</button>
+</div></sc-if>
+<sc-if value="{{menuEndOpen}}"><div class="menu at-title confirm" style="left: {{menuLeft}}px" role="dialog" aria-label="End 这个 Coordinator">
+<div class="ct">End 这个 Coordinator？</div>
+<sc-if value="{{endHasWorking}}"><div class="cb">还有 {{endN}} 个 Worker 在工作，会被停下：{{endWho}}。Router 这一轮和排着的话也停在这里。</div></sc-if>
+<div class="cb">end 之后只能看，不能说话。Reopen 能接着做，session 按需回来。</div>
+<div class="cf"><button class="no" onClick="{{closeMenu}}">取消</button><button class="yes" onClick="{{doEnd}}">End</button></div>
+</div></sc-if>
+<sc-if value="{{menuNewOpen}}"><div class="menu at-new">
+<div class="mcap">选一个项目，进到一个空的 Coordinator</div>
+<sc-for list="{{projects}}" as="pj"><button class="mi" onClick="{{pj.go}}"><span class="pj"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"></path></svg><span>{{pj.name}}</span></span><span class="pj-w">{{pj.where}}</span></button></sc-for>
+<div class="msep"></div>
+<button class="mi madv {{advCls}}" onClick="{{toggleAdv}}"><span>高级</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+<sc-if value="{{advOpen}}"><div class="advb">
+<div class="mi static"><span>Router 的模式</span><span class="seg"><button class="{{nIso}}" onClick="{{nSetIso}}">isolated</button><button class="{{nIn}}" onClick="{{nSetIn}}">in-project</button></span></div>
+<div class="minfo">{{nModeDesc}}</div>
+<div class="mcap">实验功能</div>
+<button class="mi" onClick="{{nToggleNotify}}" aria-label="notify_router"><span class="fe"><span class="fe-n">notify_router</span><span class="fe-d">Worker 在回合中知会 Router 一声，不叫醒它</span></span><span class="sw {{nNotifyCls}}"></span></button>
+<div class="minfo">实验功能创建后不能改。Router 的模式之后在 title ⌄ 的菜单里还能换，下一条 Router session 生效</div>
+</div></sc-if>
+</div></sc-if>
+<sc-if value="{{menuMoreOpen}}"><div class="menu at-more" style="right: {{moreRight}}px">
+<dl class="pop-kv" style="margin: 0"><dt>Agent</dt><dd>{{cw.agent}}</dd><dt>Model</dt><dd>{{cw.model}}</dd><dt>Context</dt><dd>{{cw.ctx}}</dd><dt>目录</dt><dd>{{cw.dir}}</dd><dt>分支</dt><dd>{{cw.head}}</dd><dt>Session</dt><dd>{{cw.sess}}</dd></dl>
+<sc-if value="{{cw.isAdvisor}}"><div class="pop-f"><button class="lnk" onClick="{{switchAdvisor}}">换一条 session</button></div></sc-if>
+</div></sc-if>
+<sc-if value="{{hasToast}}"><div class="toast"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg><span>{{toast}}</span><button class="ib" onClick="{{closeToast}}" title="关掉" aria-label="关掉"><svg class="i" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["work","home"],"default":"work"},"worker":{"editor":"text","default":""},"expanded":{"editor":"boolean","default":false},"leftRail":{"editor":"boolean","default":false},"rightRail":{"editor":"boolean","default":false},"flyLeft":{"editor":"enum","options":["","status","flags","tasks","decisions"],"default":""},"flyRight":{"editor":"text","default":""},"newOpen":{"editor":"boolean","default":false},"advanced":{"editor":"boolean","default":false},"folded":{"editor":"boolean","default":false},"hideIcons":{"editor":"boolean","default":false},"newBelow":{"editor":"boolean","default":false},"coord":{"editor":"enum","options":["C7","new"],"default":"C7"},"halted":{"editor":"boolean","default":false},"endConfirm":{"editor":"boolean","default":false},"ended":{"editor":"boolean","default":false},"stalled":{"editor":"boolean","default":false},"paper":{"editor":"boolean","default":false},"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  data() {
+    return {
+      now: '15:40',
+      coordinator: { id: 'C7', title: 'Issue 全文搜索', where: 'vibench · Atlas · ~/Code/vibench', mode: 'in-project' },
+      lastSeen: 130,
+      status: {
+        updatedAt: '15:37',
+        goal: '给 Vibench 加 Issue 的全文搜索：Server 建索引、出搜索接口，Web 有搜索框和结果页，CLI 有 `vibench search`。中文要搜得到，一万条 Issue 内 200ms 返回。',
+        summary: '方案已定（D1）。T2 索引和迁移已交，等和 T3 一起 review。T3 搜索接口卡在中文分词的做法上（Q2），T4 review、T7 高亮、T10 联调排在它后面，fts5-check 在测短词的耗时。Web（T6）和 CLI（T8）在并行；T9 补索引在等额度，16:00 恢复；search-perf 起不来（F2）。',
+        next: '等你回答 Q2 → search-api 接着写 T3 的查询 → T2、T3 一起交给 review（T4）。T3 写完再开一个 Worker 看 search-perf 的启动日志（F2）。',
+      },
+      workers: [
+        { name: 'search-split', role: 'advisor', status: 'active', state: 'working', since: '15:38', charter: '把 Issue 全文搜索拆成 Task，写清每块的边界\n不碰：不改代码，不指定 Task 由谁做，不动 Task 的进展。\n做完：这一期要做的都拆成 Task，每块能单独交给一个 Worker，依赖写清楚。', tasks: [], agent: 'Claude Code', model: 'Opus 5.5', context: 0.12, dir: '~/Code/vibench', session: 2, step: { text: 'Read ResultList.tsx', since: '15:39' } },
+        { name: 'search-api', role: 'execute', status: 'active', state: 'waiting_user', since: '15:01', charter: '实现 T3：Server 的搜索接口和排序\n不碰：T2 的索引表和迁移，要改先在回复里说。\n做完：接口照 `docs/search-api.md`，测试都过，提交在 search-api 分支上。', tasks: ['T3'], question: 'Q2', agent: 'Claude Code', model: 'Opus 5.5', context: 0.44, dir: '~/Code/vibench-wt/search-api', worktree: true, head: 'search-api · 3f8d20c', session: 1 },
+        { name: 'search-perf', role: 'verify', status: 'active', state: 'error', since: '15:32', charter: '验 T12：一万条 Issue 的搜索耗时', tasks: ['T12'], agent: 'Codex', model: 'gpt-5-codex', context: 0.37, dir: '~/Code/vibench', session: 1, error: '进程启动后立即退出（code 1），自动恢复两次都失败' },
+        { name: 'index-backfill', role: 'execute', status: 'active', state: 'waiting_system', since: '15:04', charter: '实现 T9：给旧数据补索引', tasks: ['T9'], agent: 'Claude Code', model: 'Opus 5.5', context: 0.29, dir: '~/Code/vibench', session: 1, reason: '等额度，16:00 恢复' },
+        { name: 'fts5-check', role: null, status: 'active', state: 'working', since: '15:01', charter: '查 Atlas、node 的 SQLite 带不带 FTS5 trigram，测短词用 LIKE 兜底的耗时\n不碰：不改代码，不碰 live 的库。\n做完：两台机器的 SQLite 版本、一万条上短词查询的耗时，数字写在回复里。', tasks: [], agent: 'Claude Code', model: 'Sonnet 5.5', context: 0.18, dir: '~/Code/vibench', session: 1, step: { text: 'Bash ssh node.ts sqlite3 --version', since: '15:34' } },
+        { name: 'search-cli', role: 'execute', status: 'active', state: 'idle', since: '15:37', charter: '实现 T8：CLI 的 vibench search', tasks: ['T8'], agent: 'Codex', model: 'gpt-5-codex', context: 0.21, dir: '~/Code/vibench', session: 1 },
+        { name: 'search-web', role: 'execute', status: 'active', state: 'working', since: '15:37', charter: '实现 T6：Web 的搜索框和结果页', tasks: ['T6'], agent: 'Claude Code', model: 'Opus 5.5', context: 0.52, dir: '~/Code/vibench-wt/search-web', worktree: true, head: 'search-web · 9b1e7d4', session: 2, step: { text: 'Edit EmptyState.tsx', since: '15:38' } },
+        { name: 'highlight-style', role: 'design', status: 'active', state: 'working', since: '15:37', charter: '给搜索结果的关键词高亮出两版样式\n不碰：不改 apps/web 的代码，稿子放在 tmp/ 下。\n做完：两版的截图和 CSS，浅色、深色下都看得清。', tasks: [], agent: 'Claude Code', model: 'Opus 5.5', context: 0.09, dir: '~/Code/vibench', session: 1, step: { text: 'Write variant-a.html', since: '15:39' } },
+        { name: 'search-index', role: 'execute', status: 'archived', state: 'idle', since: '14:52', archivedAt: '15:03', charter: '实现 T2：Server 建索引和迁移 0042', tasks: ['T2'], agent: 'Claude Code', model: 'Opus 5.5', context: 0.47, dir: '~/Code/vibench', session: 1 },
+        { name: 'search-approach', role: 'plan', status: 'archived', state: 'idle', since: '13:05', archivedAt: '13:17', charter: '做 T1：出全文搜索的方案', tasks: ['T1'], agent: 'Claude Code', model: 'Opus 5.5', context: 0.39, dir: '~/Code/vibench', session: 1 },
+      ],
+      // 不在 worktree 里的 Worker 都在主目录，Worker 的 ⋯ 里写这里现在的分支和 HEAD（D258）
+      mainHead: 'main · 5d03a7f',
+      // 各 role 默认的 Agent 和 Model，照 foundation/05：Worker 都是 Claude Code、Opus（D257）。Workers 列表上只标和默认不同的
+      roleDefaults: {
+        advisor: ['Claude Code', 'Opus 5.5'], plan: ['Claude Code', 'Opus 5.5'], design: ['Claude Code', 'Opus 5.5'], review: ['Claude Code', 'Opus 5.5'],
+        execute: ['Claude Code', 'Opus 5.5'], verify: ['Claude Code', 'Opus 5.5'], none: ['Claude Code', 'Opus 5.5'],
+      },
+      projects: [
+        { name: 'vibench', where: 'Atlas · ~/Code/vibench' },
+        { name: 'vibench-site', where: 'Atlas · ~/Code/vibench-site' },
+      ],
+      tasks: [
+        { id: 'T1', title: '出方案：Issue 全文搜索', status: 'done', since: '13:17', parent: null, depends: [], workers: ['search-approach'], note: '方案定了：SQLite FTS5，三端共用一个搜索接口（D1）', ok: { who: 'user', entry: 30 } },
+        { id: 'T2', title: 'Server：建索引和迁移 0042', status: 'submitted', since: '14:52', parent: null, depends: ['T1'], workers: ['search-index'], note: '两张索引表和迁移已交，单测过了；review 放进 T4' },
+        { id: 'T3', title: 'Server：搜索接口和排序', status: 'doing', since: '13:55', parent: null, depends: ['T2'], workers: ['search-api'], note: '接口草案出了，查询卡在中文分词的做法（Q2）' },
+        { id: 'T4', title: 'review：Server 部分', status: 'todo', since: '13:52', parent: null, depends: ['T2', 'T3'], workers: [], note: '等 T3' },
+        { id: 'T5', title: 'Web：搜索', status: 'doing', since: '13:55', parent: null, depends: [], workers: [], note: '两块：T6 在做，T7 等 T3' },
+        { id: 'T6', title: 'Web：搜索框和结果页', status: 'doing', since: '13:55', parent: 'T5', depends: [], workers: ['search-web'], note: '列表和分页做完了，在做空结果和出错的样子' },
+        { id: 'T7', title: 'Web：结果里的关键词高亮', status: 'todo', since: '13:52', parent: 'T5', depends: ['T3'], workers: [], note: '等 T3 的 snippet 字段；样式先让 highlight-style 出稿' },
+        { id: 'T8', title: 'CLI：vibench search', status: 'doing', since: '15:31', parent: null, depends: [], workers: ['search-cli'], note: '写完了，9 个用例都过了；Router 还没看' },
+        { id: 'T9', title: '迁移：给旧数据补索引', status: 'doing', since: '14:53', parent: null, depends: ['T2'], workers: ['index-backfill'], note: '等额度，16:00 恢复' },
+        { id: 'T10', title: '联调：三端对一遍', status: 'todo', since: '13:52', parent: null, depends: ['T3', 'T6', 'T8'], workers: [], note: '等 T3、T6、T8' },
+        { id: 'T11', title: '文档：server-api.md 和 glossary', status: 'todo', since: '13:52', parent: null, depends: ['T3'], workers: [], note: '等 T3' },
+        { id: 'T12', title: '性能：一万条 Issue 的搜索耗时', status: 'doing', since: '14:53', parent: null, depends: ['T2'], workers: ['search-perf'], note: 'search-perf 起不来（F2）' },
+        { id: 'T14', title: 'Server：搜索接口加状态筛选', status: 'todo', since: '15:39', parent: null, depends: ['T3'], workers: [], note: 'search-split 建的，还没交给谁', by: 'search-split' },
+        { id: 'T15', title: 'Web：结果页的状态筛选', status: 'todo', since: '15:39', parent: 'T5', depends: ['T14', 'T6'], workers: [], note: 'search-split 建的，还没交给谁', by: 'search-split' },
+        { id: 'T13', title: '去掉旧的 LIKE 搜索', status: 'dropped', since: '13:52', parent: null, depends: [], workers: [], note: '按 D2 不做：留作 FTS5 用不了时的后备' },
+      ],
+      decisions: [
+        { id: 'D3', choice: 'CLI 的输出默认一行一个 Issue，加 `--json` 给 Agent 用', why: '人看列表，Agent 要结构化的结果', by: 'user' },
+        { id: 'D2', choice: '旧的 LIKE 搜索先不删，作为 FTS5 用不了时的后备', why: 'node 上的 SQLite 带不带 FTS5 没核实（F3）', by: 'user' },
+        { id: 'D1', choice: '用 SQLite FTS5 做全文索引，不加外部搜索服务', why: '安装版是单机的，多一个服务就多一份部署和升级', by: 'user' },
+      ],
+      flags: [
+        { id: 'F2', title: 'search-perf 起不来', blocking: false, status: 'open', at: '15:33', links: ['T12'], impact: 'T12 拿不到数：一万条 Issue 能不能 200ms 内返回，现在没人知道。不挡别的 Task。' },
+        { id: 'F3', title: 'node 的 SQLite 版本没核实', blocking: false, status: 'open', at: '13:38', links: [], impact: 'node 上的 SQLite 要是不带 FTS5，搜索在那台机器上会退回 LIKE（D2），慢，也不分词。' },
+      ],
+      questions: [
+        {
+          id: 'Q1', status: 'answered', at: '13:05', worker: 'search-approach', task: 'T1', answer: 'A', answerEntry: 30,
+          question: '全文搜索用哪种做法？',
+          impact: 'T1 的方案等这个定；之后的 Task 都按它拆。',
+          options: [
+            { key: 'A', label: '用 SQLite FTS5，不加外部服务', desc: '安装版还是单机一个进程；中文分词要另想办法。' },
+            { key: 'B', label: '外挂 Meilisearch', desc: '中文开箱就能搜；多一个服务要部署和升级。' },
+          ],
+          recommend: 'A',
+          suggestion: 'A。安装版是单机的，多一个服务就多一份部署和升级。',
+        },
+        {
+          id: 'Q2', status: 'open', at: '15:01', worker: 'search-api', task: 'T3',
+          question: '中文分词用哪种做法？',
+          impact: 'T3 的查询等这个才能写；T4 review、T7 高亮、T10 联调都排在 T3 后面。',
+          options: [
+            { key: 'A', label: 'FTS5 自带的 trigram', desc: '不加依赖。两个字的词（比如「搜索」）搜不到，trigram 至少要三个字。' },
+            { key: 'B', label: '接 jieba 分词', desc: '搜得最准。Server 多一个原生依赖，安装版要为每个平台各编一份。' },
+            { key: 'C', label: 'trigram，两个字的词用 LIKE 兜底', desc: '不加依赖，短词也搜得到；短词在一万条 Issue 上会慢一些，fts5-check 在测多慢。' },
+          ],
+          recommend: 'C',
+          suggestion: 'C。先不加依赖，测出来短词太慢再换 B。',
+        },
+        { id: 'Q3', status: 'cancelled', at: '14:31', worker: 'search-web', question: '搜索框放在顶栏，还是放在项目页？', options: [], cancelReason: 'search-web 查到顶栏已经留了 ⌘K 的位置，照现有惯例放顶栏，不用你定了。' },
+      ],
+      // Thread：一块是 Router 的一个 turn（brainstorm-8 D170）。batch 是送进去的一批，calls 是它按先后做的事，reply 是回复。
+      // event 是块和块之间的系统记录；wcall 是 Worker 对 Task 的操作，也在块和块之间（D251）；queue 是 Router 处理时排着的
+      thread: [
+        {
+          id: 'b5', kind: 'turn',
+          batch: [{ seq: 20, at: '13:05', kind: 'worker.turn_end', from: 'search-approach', task: 'T1', git: { ref: 'main · 7c3e5a1' }, text: '方案写在 `kb/plans/2026-11-26-issue-search.md`。两个做法：A 用 SQLite 自带的 FTS5；B 外挂一个 Meilisearch。我推荐 A。' }],
+          calls: [{ seq: 21, at: '13:05', tool: 'set_task_status', obj: 'T1' }, { seq: 22, at: '13:05', act: 'ask', question: 'Q1' }],
+          reply: { at: '13:06', text: 'search-approach 交了 T1 的方案，两个做法要你定（Q1），它推荐 A：不加外部服务。' },
+        },
+        {
+          id: 'b6', kind: 'turn',
+          batch: [{ seq: 30, at: '13:16', kind: 'user.answer', question: 'Q1', text: 'A：用 SQLite FTS5，不加外部服务。' }],
+          calls: [
+            { seq: 31, at: '13:16', tool: 'record_decision', obj: 'D1' },
+            { seq: 32, at: '13:16', tool: 'set_task_status', obj: 'T1' },
+            { seq: 33, at: '13:17', act: 'archive', worker: 'search-approach' },
+            { seq: 34, at: '13:17', act: 'send', worker: 'search-split', text: '按方案拆实现的 Task' },
+          ],
+          reply: { at: '13:17', text: '记了 D1：用 SQLite FTS5，不加外部服务。T1 算做完了，认可它的是你这句回答；search-approach 交完方案，我归档了它。\n\n让 search-split 按方案拆实现的 Task。' },
+        },
+        {
+          id: 'b7', kind: 'turn',
+          batch: [{ seq: 40, at: '14:05', kind: 'user.message', text: 'CLI 的输出默认一行一个 Issue 就行，给 agent 用的加个 `--json`。大概长这样：', attachments: [{ name: 'cli-output-sketch.png' }] }],
+          calls: [{ seq: 41, at: '14:05', tool: 'record_decision', obj: 'D3' }, { seq: 42, at: '14:05', tool: 'set_reminder' }],
+          reply: { at: '14:06', text: '记了 D3，图也存下了，开 T8 时一起交给它。T8 照 search-api 的接口草案写，草案出来我就开。' },
+        },
+        {
+          id: 'b9', kind: 'turn',
+          batch: [
+            { seq: 118, at: '14:28', kind: 'user.message', to: 'search-index', text: '迁移里 comments 也要建索引，评论里经常有关键信息。' },
+            { seq: 121, at: '14:31', kind: 'worker.turn_end', from: 'search-web', task: 'T6', git: { ref: 'search-web · 2c7f0e1' }, text: '搜索框和结果页的骨架做好了，用的假数据。有一处要用户定：搜索框放在顶栏，还是放在项目页里？' },
+          ],
+          calls: [{ seq: 122, at: '14:31', act: 'ask', question: 'Q3' }, { seq: 123, at: '14:32', act: 'send', worker: 'search-web', text: '先做不依赖位置的部分' }],
+          reply: { at: '14:32', text: 'search-web 问搜索框放在哪（Q3），我让它先做不依赖位置的部分。你直接跟 search-index 说了评论也要建索引，它在 T2 里一起做。' },
+        },
+        {
+          id: 'b10', kind: 'turn',
+          batch: [{ seq: 127, at: '14:33', kind: 'worker.turn_end', from: 'search-web', task: 'T6', text: '查了一下：顶栏右边已经留了 ⌘K 的位置，Workbench 也用它，搜索框放那里和现有的惯例一致。Q3 可以不问了。' }],
+          calls: [{ seq: 128, at: '14:34', tool: 'cancel_question', obj: 'Q3' }, { seq: 129, at: '14:34', act: 'send', worker: 'search-web', text: '放顶栏，接着做' }],
+          reply: { at: '14:34', text: '取消了 Q3：search-web 查到顶栏已经留了 ⌘K 的位置，照惯例放顶栏。你想放别处就告诉我。' },
+        },
+        {
+          id: 'b11', kind: 'turn',
+          batch: [{ seq: 133, at: '14:52', kind: 'worker.turn_end', from: 'search-index', task: 'T2', git: { ref: 'main · a41c9e2' }, text: 'T2 做完了。新表 `issues_fts`、`comments_fts`，迁移 0042 带触发器，14 个用例都过了。没做的：迁移只在测试库上跑过。' }],
+          calls: [
+            { seq: 134, at: '14:52', tool: 'set_task_status', obj: 'T2' },
+            { seq: 135, at: '14:53', act: 'create', worker: 'index-backfill', first: { task: 'T9' } },
+            { seq: 137, at: '14:53', act: 'create', worker: 'search-perf', first: { task: 'T12' } },
+            { seq: 139, at: '14:53', tool: 'set_status' },
+          ],
+          reply: { at: '14:53', text: 'search-index 交了 T2，在 main 上提交了 a41c9e2：`issues_fts`、`comments_fts` 两张索引表（评论也建了，照你说的）和迁移 0042，14 个单测都过了。\n\n- T2 改成 submitted，它的 review 放进 T4，和 T3 一起做。\n- T2 交了以后 T9、T12 就 ready 了：开了 index-backfill 给旧数据补索引，开了 search-perf 测一万条 Issue 的搜索耗时。\n- search-index 说迁移只在测试库上跑过。T9 补索引时会在真实数据上跑一遍，到时候看耗时。' },
+        },
+        {
+          id: 'b12', kind: 'turn',
+          batch: [{ seq: 140, at: '15:01', kind: 'worker.turn_end', from: 'search-api', task: 'T3', git: { dirty: true }, text: 'T3 写到查询这一步，接口草案在 `docs/search-api.md`。卡在中文分词，需要用户定：A trigram、B jieba、C trigram 加 LIKE 兜底。我倾向 C。' }],
+          calls: [{ seq: 141, at: '15:01', act: 'ask', question: 'Q2' }, { seq: 142, at: '15:01', act: 'create', worker: 'fts5-check', first: { text: '查 Atlas、node 的 SQLite 带不带 FTS5 trigram，测短词用 LIKE 兜底的耗时' } }],
+          reply: { at: '15:01', text: 'search-api 的 T3 写到查询这一步，要你定中文分词怎么做（Q2）。三个做法和影响都在上面的卡片上，我建议 C。为了让你答的时候有数，开了 fts5-check 去测短词用 LIKE 兜底有多慢。search-api 在等你，别的 Worker 照常做。' },
+        },
+        { id: 'e13', kind: 'event', entry: { seq: 143, at: '15:02', icon: 'swap', text: 'Router 的 context 用到 78%，换了一条 session（第 2 条），从简报接上。这一条起是 in-project' } },
+        {
+          id: 'b15', kind: 'turn',
+          batch: [{ seq: 144, at: '15:02', kind: 'system.event', event: 'idle', text: 'search-index 空闲 10 分钟' }],
+          calls: [
+            { seq: 145, at: '15:02', tool: 'Bash', obj: 'git show --stat a41c9e2' },
+            { seq: 146, at: '15:02', tool: 'Read', obj: 'apps/server/src/db/migrations/0042_search_index.sql' },
+            { seq: 147, at: '15:03', act: 'archive', worker: 'search-index' },
+          ],
+          reply: { at: '15:03', text: 'search-index 交了 T2 以后空了 10 分钟。它的 a41c9e2 我看过了，迁移和 14 个用例都在里面。\n\nT2 的 review 要和 T3 一起做（T4），还早；到时候 review 出的问题交给新的 Worker 改，我先归档了它。' },
+        },
+        {
+          id: 'b14', kind: 'turn',
+          batch: [{ seq: 148, at: '15:04', kind: 'system.event', event: 'waiting_system', text: 'index-backfill 碰到额度上限，等额度，16:00 恢复' }],
+          calls: [],
+          reply: { at: '15:04', text: 'index-backfill 在等额度，16:00 会自己接着做 T9，不用管。' },
+        },
+        { id: 'e16', kind: 'event', entry: { seq: 153, at: '15:17', icon: 'info', text: 'search-web 的进程断了，已恢复成第 2 条 session，接着做 T6' } },
+        {
+          id: 'b17', kind: 'turn',
+          batch: [{ seq: 154, at: '15:31', kind: 'system.event', event: 'reminder', text: '提醒到点：T3 的接口草案出了就开 T8' }],
+          calls: [{ seq: 155, at: '15:31', act: 'create', worker: 'search-cli', first: { task: 'T8' } }],
+          reply: { at: '15:31', text: 'search-api 的接口草案已经在 `docs/search-api.md`，T8 不用等 T3 写完。开了 search-cli（Codex）照草案写 CLI，输出照 D3，你那张图也交给它了。' },
+        },
+        {
+          id: 'b18', kind: 'turn',
+          batch: [{ seq: 158, at: '15:33', kind: 'system.event', event: 'error', text: 'search-perf 启动失败：进程退出（code 1），自动恢复两次都失败' }],
+          calls: [{ seq: 159, at: '15:33', tool: 'open_flag', obj: 'F2' }],
+          reply: { at: '15:33', text: 'search-perf 起不来，系统试了两次都失败，原因要看日志。T12 不挡别的 Task，F2 记成不挡路；等 T3 写完再开一个 Worker 去看它的启动日志。' },
+        },
+        {
+          id: 'b19', kind: 'turn', processing: true,
+          batch: [
+            { seq: 160, at: '15:34', kind: 'worker.message', from: 'fts5-check', text: 'Atlas 上的 SQLite 3.46 带 trigram。node 连不上，在重试；短词的耗时接着测。' },
+            { seq: 161, at: '15:36', kind: 'worker.turn_end', from: 'search-web', task: 'T6', git: { ref: 'search-web · 9b1e7d4' }, text: 'T6 的结果页做完了列表和分页。高亮的样式还没定，先用粗体占位。下一步做空结果和出错的样子。' },
+          ],
+          calls: [
+            { seq: 162, at: '15:37', act: 'send', worker: 'search-web', text: '接着做空结果和出错的样子；高亮先保持粗体，等 highlight-style 的稿子' },
+            { seq: 163, at: '15:37', act: 'create', worker: 'highlight-style', first: { text: '出两版搜索结果里关键词高亮的样式，不建 Task' } },
+          ],
+        },
+        { id: 'w19', kind: 'wcall', entry: { seq: 167, at: '15:39', worker: 'search-split', tasks: ['T14', 'T15'] } },
+        {
+          id: 'q19', kind: 'queue',
+          batch: [
+            { seq: 164, at: '15:37', kind: 'user.message', text: '高亮出两版就够了，别做得太花。' },
+            { seq: 165, at: '15:37', kind: 'worker.turn_end', from: 'search-cli', task: 'T8', git: { ref: 'main · 5d03a7f' }, text: 'T8 写完了：vibench search 默认一行一个 Issue，--json 照 D3，9 个用例都过了。' },
+            { seq: 166, at: '15:38', kind: 'user.message', to: 'search-split', text: '结果页要能只看没关的 Issue，接口和 Web 各加一块，你拆一下。' },
+          ],
+        },
+      ],
+      sessions: {
+        'search-split': [
+          { kind: 'input', from: 'router', at: '13:17', text: 'Q1 的回答是 A，记成 D1：用 SQLite FTS5，不加外部服务。方案在 `kb/plans/2026-11-26-issue-search.md`。按方案拆实现。' },
+          { kind: 'process', summary: '读了 24 个文件 · 跑了 3 条命令 · 建了 12 个 Task', steps: ['Read kb/plans/2026-11-26-issue-search.md', 'Read apps/web/src/app/TopBar.tsx', 'Read apps/cli/src/commands/issues.ts', 'create_task T2 … T13'] },
+          { kind: 'input', from: 'router', at: '13:39', text: '用户定了 D2：旧的 LIKE 搜索先不删，留作 FTS5 用不了时的后备。' },
+          { kind: 'process', summary: '读了 7 个文件 · 跑了 1 条命令 · 改了 1 个 Task', steps: ['Read apps/server/src/search/like.ts', 'update_task T13 status=dropped'] },
+          { kind: 'reply', at: '13:52', text: '**这一回合对 Task 的改动**\n\n- 新增 T2 到 T12：Server 两块、review、Web 两块、CLI、补索引、联调、文档、性能验证\n- 新增 T13 去掉旧的 LIKE 搜索，按 D2 改成 dropped\n\n**希望下一步**\n\n- T2、T3、T6 现在就能开。T3 先出一份接口草案放在 `docs/search-api.md`，T8 照它写。' },
+          { kind: 'divider', text: '缓存过期，15:38 开了第 2 条 session，从简报接上' },
+          { kind: 'input', from: 'user', at: '15:38', text: '结果页要能只看没关的 Issue，接口和 Web 各加一块，你拆一下。' },
+          { kind: 'process', summary: '读了 4 个文件 · 建了 2 个 Task', steps: ['Read docs/search-api.md', 'Read apps/server/src/http/routes/search.ts', 'create_task T14', 'create_task T15'] },
+          { kind: 'live', text: 'Read apps/web/src/features/search/ResultList.tsx' },
+        ],
+        'search-api': [
+          { kind: 'input', from: 'router', at: '13:55', text: '**T3 Server：搜索接口和排序**\n\n出 `GET /api/search`，按相关度排，同分按更新时间。先写接口草案到 `docs/search-api.md`，T8 照它写。和 T2 改同一个目录，建议开 worktree。\n\n交：接口、排序、测试。' },
+          { kind: 'process', summary: '读了 11 个文件 · 改了 4 个 · 跑了 3 条命令', steps: ['Bash git worktree add ../vibench-wt/search-api -b search-api', 'Read apps/server/src/search/index.ts', 'Write docs/search-api.md', 'Edit apps/server/src/http/routes/search.ts', 'Bash pnpm test test/search-api.test.ts → 6 passed'] },
+          { kind: 'reply', at: '15:01', entry: 140, git: { dirty: true }, text: 'T3 写到查询这一步，接口草案在 `docs/search-api.md`（`GET /api/search?q=&project=`，返回 Issue、命中的 snippet 和分数）。\n\n卡在中文分词，需要用户定：\n\n- **A. FTS5 自带的 trigram**：不加依赖。两个字的词（比如「搜索」）搜不到，trigram 至少三个字。\n- **B. 接 jieba 分词**：搜得最准。Server 多一个原生依赖，安装版要为每个平台各编一份。\n- **C. trigram，两个字的词用 LIKE 兜底**：不加依赖，短词也搜得到，代价是短词在一万条上会慢一些。\n\n我倾向 C。定了以后大约 40 分钟写完查询和排序。' },
+          { kind: 'question', question: 'Q2' },
+        ],
+        'search-web': [
+          { kind: 'reply', at: '14:31', entry: 121, git: { ref: 'search-web · 2c7f0e1' }, text: '搜索框和结果页的骨架做好了，用的假数据。\n\n有一处要用户定：搜索框放在顶栏，还是放在项目页里？顶栏是全局搜，项目页只搜这个项目。' },
+          { kind: 'question', question: 'Q3' },
+          { kind: 'input', from: 'router', at: '14:34', text: '就放顶栏。接着做结果页。' },
+          { kind: 'process', summary: '读了 9 个文件 · 改了 5 个 · 跑了 2 条命令', steps: ['Edit apps/web/src/app/TopBar.tsx', 'Edit apps/web/src/pages/SearchPage.tsx', 'Bash pnpm test test/search-page.test.tsx → 7 passed'] },
+          { kind: 'divider', text: '进程断了，15:17 恢复成第 2 条 session，从简报接上' },
+          { kind: 'process', summary: '读了 6 个文件 · 改了 3 个 · 跑了 1 条命令', steps: ['Read apps/web/src/pages/SearchPage.tsx', 'Edit apps/web/src/features/search/ResultList.tsx', 'Bash pnpm test test/search-page.test.tsx → 9 passed'] },
+          { kind: 'reply', at: '15:36', entry: 161, git: { ref: 'search-web · 9b1e7d4' }, text: 'T6 的结果页做完了列表和分页：\n\n- 顶栏的搜索框，⌘K 聚焦，回车进结果页 `/search?q=`\n- 结果页按项目分组，每条显示标题、状态、命中的一句\n- 分页每页 20 条，滚到底自动加载\n\n高亮的样式还没定，先用粗体占位。下一步做空结果和出错的样子。' },
+          { kind: 'input', from: 'router', at: '15:37', text: '接着做空结果和出错的样子；高亮先保持粗体，等 highlight-style 的稿子。' },
+          { kind: 'live', text: 'Edit apps/web/src/features/search/EmptyState.tsx' },
+        ],
+        'search-cli': [
+          { kind: 'input', from: 'router', at: '15:31', text: '**T8 CLI：vibench search**\n\n照 `docs/search-api.md` 的草案写 `vibench search <词>`。输出默认一行一个 Issue，`--json` 给 Agent 用（D3）。用户画的样子见附件。', attachments: [{ name: 'cli-output-sketch.png' }] },
+          { kind: 'process', summary: '读了 7 个文件 · 改了 1 个', steps: ['Read docs/search-api.md', 'Read apps/cli/src/commands/issues.ts'] },
+          { kind: 'reply', at: '15:37', entry: 165, git: { ref: 'main · 5d03a7f' }, text: 'T8 写完了：\n\n- `vibench search <词>` 默认一行一个 Issue：编号、状态、标题\n- `--json` 照 D3 输出结构化的结果\n- 9 个用例都过了，在 main 上提交了 5d03a7f' },
+        ],
+        'index-backfill': [
+          { kind: 'input', from: 'router', at: '14:53', text: '**T9 迁移：给旧数据补索引**\n\n给已有的 Issue 和评论补索引。在 live 数据的副本上跑，记下耗时。不碰 live 的库。' },
+          { kind: 'process', summary: '读了 5 个文件 · 跑了 3 条命令', steps: ['Bash sqlite3 -readonly … VACUUM INTO tmp/live-copy.sqlite', 'Write apps/server/scripts/backfill-search.ts'] },
+          { kind: 'system', text: '碰到额度上限。等额度，16:00 恢复，恢复后接着这个 turn' },
+        ],
+        'search-perf': [
+          { kind: 'input', from: 'router', at: '14:53', text: '**T12 性能：一万条 Issue 的搜索耗时**\n\n造一万条 Issue、三万条评论，测 `GET /api/search` 的 p50、p95，目标 200ms 内。\n\n交：数字、脚本、怎么复现。' },
+          { kind: 'process', summary: '造了 10,000 条 Issue · 跑了 5 条命令', steps: ['Write apps/e2e/scripts/seed-search.ts', 'Bash pnpm --filter @vibench/e2e tsx scripts/seed-search.ts --issues 10000'] },
+          { kind: 'error', text: '进程退出（code 1）', raw: 'codex app-server exited with code 1\nerror: failed to resume thread 019ac3e2: rollout file truncated at line 412' },
+          { kind: 'system', text: '自动恢复第 1 次：失败' },
+          { kind: 'system', text: '自动恢复第 2 次：失败，停在 error' },
+        ],
+        'fts5-check': [
+          { kind: 'input', from: 'router', at: '15:01', text: '查两件事，结果写清数字：\n\n- Atlas 和 node 上的 SQLite 版本，带不带 FTS5 的 trigram tokenizer\n- 一万条 Issue 上，两个字的词用 LIKE 兜底，一次查询要多久' },
+          { kind: 'process', summary: '跑了 6 条命令', steps: ['Bash sqlite3 --version → 3.46.1', 'Bash sqlite3 :memory: "create virtual table t using fts5(x, tokenize=trigram)" → ok', 'Bash ssh node.ts sqlite3 --version → 连接超时，重试'] },
+          { kind: 'live', text: 'ssh node.ts sqlite3 --version' },
+        ],
+        'highlight-style': [
+          { kind: 'input', from: 'router', at: '15:37', text: '给搜索结果的关键词高亮出两版样式。命中的词在标题和命中的一句里都要高亮；配色用现有的 hand 琥珀，深色下也要看得清。交两版截图和 CSS。不建 Task，T7 开工时用。' },
+          { kind: 'live', text: 'Write tmp/search-highlight/variant-a.html' },
+        ],
+        'search-index': [
+          { kind: 'input', from: 'user', at: '14:28', text: '迁移里 comments 也要建索引，评论里经常有关键信息。' },
+          { kind: 'process', summary: '改了 2 个文件 · 跑了 2 条命令', steps: ['Edit apps/server/src/db/migrations/0042_search_index.sql', 'Bash pnpm test test/search-index.test.ts → 14 passed'] },
+          { kind: 'reply', at: '14:52', entry: 133, git: { ref: 'main · a41c9e2' }, text: 'T2 做完了。\n\n- 新表 `issues_fts`、`comments_fts`，tokenizer 先用 `unicode61`，分词的做法留给 T3 定\n- 迁移 `0042_search_index.sql`，带触发器\n- 14 个用例都过了\n\n没做的：迁移只在测试库（20 条假数据）上跑过，旧数据的补索引在 T9。' },
+          { kind: 'system', text: '空闲 10 分钟，15:03 Router 归档了它' },
+        ],
+        'search-approach': [
+          { kind: 'reply', at: '13:05', entry: 20, git: { ref: 'main · 7c3e5a1' }, text: '方案写在 `kb/plans/2026-11-26-issue-search.md`。两个做法：\n\n- **A. SQLite 自带的 FTS5**：Server 建索引、出一个搜索接口，Web 和 CLI 都调它\n- **B. 外挂 Meilisearch**：中文开箱就能搜，多一个服务\n\n我推荐 A。' },
+          { kind: 'question', question: 'Q1' },
+          { kind: 'system', text: '13:17 Router 归档了它' },
+        ],
+      },
+      coords: [
+        { id: 'C7', title: 'Issue 全文搜索', project: 'vibench', icon: 'waiting_user', at: '15:37' },
+        { id: 'C6', title: 'Dispatcher 进程登记重构', project: 'vibench', icon: 'waiting_user', sub: 'vibench · 2 个在工作', wait: '等你 1', waitCls: 'amber', at: '15:21' },
+        { id: 'C5', title: '托管 Web 的离线提示', project: 'vibench', icon: 'error', sub: 'vibench', wait: 'Router 停下了', waitCls: 'red', at: '14:48' },
+        { id: 'C4', title: '落地页第二版', project: 'vibench-site', icon: 'waiting_user', sub: 'vibench-site · 1 个在工作', wait: '等你 1', waitCls: 'amber', at: '12:30' },
+        { id: 'C3', title: 'CLI 补全脚本', project: 'vibench', icon: 'idle', sub: 'vibench · 没有在工作的', atLabel: '昨天' },
+        { id: 'C2', title: '发布脚本拆分', project: 'vibench', icon: 'ended', ended: true, sub: 'vibench · 11-25 end', atLabel: '11-25' },
+        { id: 'C1', title: '中转的限流', project: 'vibench', icon: 'ended', ended: true, sub: 'vibench · 11-24 end', atLabel: '11-24' },
+      ],
+      inbox: [
+        { coord: 'C7', items: [
+          { kind: 'q', id: 'Q2', title: '中文分词用哪种做法？', sub: 'search-api 问 · T3 写不了查询，T4、T7、T10 排在它后面', at: '15:01' },
+        ] },
+        { coord: 'C5', items: [
+          { kind: 'router', title: 'Router 停下了', sub: '重送三次都失败。可以在 title 菜单里给它换一条 session 再试', at: '14:48' },
+        ] },
+        { coord: 'C6', items: [
+          { kind: 'flag', id: 'F2', title: 'node 连不上，子设备的联调停着', sub: '挡着工作 · 联调要在 node 上跑，ssh 一直超时', at: '14:40' },
+        ] },
+        { coord: 'C4', items: [
+          { kind: 'q', id: 'Q4', title: '首屏放一段录屏，还是一张静图？', sub: 'hero-media 问 · 首屏的两版稿都等这个', at: '12:30' },
+        ] },
+      ],
+    };
+  }
+
+  // 「Issue 全文搜索」的数据；新建的空 Coordinator 另有一份（D260）
+  D7() {
+    if (!this._D7) this._D7 = this.data();
+    return this._D7;
+  }
+  D() {
+    const s = this._s || {};
+    if (s.coord !== 'new') return this.D7();
+    const k = s.newPj + ':' + s.nMode;
+    if (!this._DN || this._DNk !== k) {
+      this._DN = this.dataNew(s.newPj, s.nMode);
+      this._DNk = k;
+    }
+    return this._DN;
+  }
+  dataNew(name, mode) {
+    const base = this.D7();
+    const pj = base.projects.find((p) => p.name === name) || base.projects[0];
+    return Object.assign({}, base, {
+      coordinator: { id: 'new', title: '', untitled: true, where: pj.name + ' · ' + pj.where, mode },
+      lastSeen: 0,
+      status: null,
+      workers: [],
+      tasks: [],
+      decisions: [],
+      flags: [],
+      questions: [],
+      thread: [],
+      sessions: {},
+    });
+  }
+
+  st() {
+    const s = this.state || {};
+    const p = this.props || {};
+    const v = (k, d) => (s[k] !== undefined ? s[k] : p[k] !== undefined && p[k] !== null && p[k] !== '' ? p[k] : d);
+    const b = (k) => {
+      const x = v(k, false);
+      return x === true || x === 'true';
+    };
+    // 停下了、end 了、回答了 Q2 都是「Issue 全文搜索」的模拟，换到新建的 Coordinator 时不带过去
+    const coord = v('coord', 'C7') === 'new' ? 'new' : 'C7';
+    const c7 = coord === 'C7';
+    return {
+      coord,
+      newPj: s.newPj || 'vibench',
+      created: !!s.created || !c7,
+      halted: c7 && (s.halted !== undefined ? s.halted : b('halted')),
+      retried: c7 && !!s.retried,
+      ended: c7 && (s.ended !== undefined ? s.ended : b('ended')),
+      stalled: c7 && b('stalled'),
+      view: v('view', 'work') === 'home' ? 'home' : 'work',
+      worker: v('worker', null),
+      expanded: b('expanded'),
+      leftRail: b('leftRail'),
+      rightRail: b('rightRail'),
+      dark: b('dark'),
+      paper: b('paper'),
+      flyL: v('flyLeft', null) || null,
+      flyR: v('flyRight', null) || null,
+      flyTopL: s.flyTopL !== undefined ? s.flyTopL : 64,
+      flyTopR: s.flyTopR !== undefined ? s.flyTopR : 64,
+      // Thread 的折叠和名字前的 state 图标（D178、D179）；open 记每一块各段的开合，键是「块 id:段」
+      fold: s.fold !== undefined ? s.fold : b('folded'),
+      icons: s.icons !== undefined ? s.icons : !b('hideIcons'),
+      open: s.open || {},
+      // 往上翻了、下面又有新内容（D207）；点了滚到底就消失
+      newBelow: b('newBelow') && !s.atBottom,
+      menu: s.menu !== undefined ? s.menu : b('newOpen') ? 'new' : b('endConfirm') ? 'end' : null,
+      adv: s.adv !== undefined ? s.adv : b('advanced'),
+      nMode: s.nMode || 'isolated',
+      nNotify: s.nNotify !== undefined ? s.nNotify : true,
+      rMode: s.rMode || '',
+      hlE: s.hlE || null,
+      chOpen: s.chOpen || {},
+      toast: s.toast || '',
+      hl: s.hl || null,
+      sumOpen: !!s.sumOpen,
+      endedOpen: !!s.endedOpen,
+      doneOpen: !!s.doneOpen,
+      sec: s.sec || {},
+      grp: s.grp || {},
+      proc: s.proc || {},
+      answered: c7 ? s.answered || null : null,
+      focusQ: s.focusQ || null,
+    };
+  }
+
+  // ── 小工具 ───────────────────────────────────────
+  later(fn) {
+    setTimeout(fn, 60);
+  }
+  scrollTo(id) {
+    this.later(() => {
+      const el = document.getElementById(id);
+      const sc = el && el.closest('.scroll');
+      if (sc) sc.scrollTop = Math.max(0, el.offsetTop - sc.clientHeight / 2 + el.offsetHeight / 2);
+    });
+  }
+  scrollSessionEnd() {
+    this.later(() => {
+      const el = document.getElementById('wk-scroll');
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+  }
+  scrollSeen() {
+    this.later(() => {
+      const seen = document.getElementById('seen');
+      const ts = document.getElementById('thread-scroll');
+      if (seen && ts) ts.scrollTop = Math.max(0, seen.offsetTop - 12);
+    });
+  }
+  componentDidMount() {
+    this.scrollSeen();
+    this.scrollSessionEnd();
+    const p = this.props || {};
+    if (p.flyLeft || p.flyRight)
+      this.later(() => {
+        const patch = {};
+        if (p.flyLeft) patch.flyTopL = this.topOf('fl-' + p.flyLeft);
+        if (p.flyRight) patch.flyTopR = this.topOf('fr-' + p.flyRight);
+        this.setState(patch);
+      });
+  }
+  // 窄条上一个图标相对它那一栏的位置（画布缩放时也对）
+  topOf(id) {
+    const el = document.getElementById(id);
+    const col = el && el.closest('.col');
+    if (!col) return 64;
+    const r = el.getBoundingClientRect();
+    const c = col.getBoundingClientRect();
+    const k = c.height && col.offsetHeight ? c.height / col.offsetHeight : 1;
+    return Math.max(8, Math.round((r.top - c.top) / k) - 8);
+  }
+  flyIn(side, key) {
+    if (side === 'L') {
+      clearTimeout(this._ftL);
+      this.set({ flyLeft: key, flyTopL: this.topOf('fl-' + key) });
+    } else {
+      clearTimeout(this._ftR);
+      this.set({ flyRight: key, flyTopR: this.topOf('fr-' + key) });
+    }
+  }
+  flyLeave(side) {
+    const k = side === 'L' ? '_ftL' : '_ftR';
+    clearTimeout(this[k]);
+    this[k] = setTimeout(() => this.set(side === 'L' ? { flyLeft: null } : { flyRight: null }), 160);
+  }
+  flyKeep(side) {
+    clearTimeout(side === 'L' ? this._ftL : this._ftR);
+  }
+  toMin(t) {
+    const m = /^(\d\d):(\d\d)$/.exec(t || '');
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  }
+  agoS(t) {
+    const a = this.toMin(t);
+    if (a === null) return t || '';
+    const d = this.toMin(this.D().now) - a;
+    if (d < 1) return 'now';
+    if (d < 60) return d + 'm';
+    return Math.floor(d / 60) + 'h' + String(d % 60).padStart(2, '0') + 'm';
+  }
+  agoL(t) {
+    const a = this.toMin(t);
+    if (a === null) return t || '';
+    const d = this.toMin(this.D().now) - a;
+    if (d < 1) return '刚刚';
+    if (d < 60) return d + ' 分钟';
+    return Math.floor(d / 60) + ' 小时' + (d % 60 ? ' ' + (d % 60) + ' 分钟' : '');
+  }
+  worker(n) {
+    return this.D().workers.find((w) => w.name === n) || null;
+  }
+  task(id) {
+    return this.D().tasks.find((t) => t.id === id) || null;
+  }
+  eff(w) {
+    if (!w) return w;
+    const s = this._s;
+    if (w.name === 'search-api' && s.answered) w = Object.assign({}, w, { state: 'idle', question: null, since: '15:40' });
+    // 停滞（画框 ⑨）：fts5-check 的 ssh 从 15:24 起没有输出，15:39 程序标了停滞
+    if (s.stalled && w.name === 'fts5-check' && w.state === 'working') w = Object.assign({}, w, { stalled: true, step: { text: w.step.text, since: '15:24' } });
+    // end 停掉了所有进程：工作中、等系统的都没有进程了，算空闲（等你回答、出错的照旧）
+    if (s.ended && w.status === 'active' && (w.state === 'working' || w.state === 'waiting_system'))
+      w = Object.assign({}, w, { state: 'idle', since: '15:40', step: null, reason: '' });
+    return w;
+  }
+  // charter 的第一行是一句话，界面上只要一行的地方取它；其余几行是不碰什么、什么算做完
+  ch1(w) {
+    return String(w.charter || '').split('\n')[0];
+  }
+  chRest(w) {
+    return String(w.charter || '').split('\n').slice(1).filter(Boolean);
+  }
+  // 和这个 role 默认不同的 Agent 或 Model（D207）；Agent 不同时只写 Agent
+  mark(w) {
+    const d = this.D().roleDefaults[w.role || 'none'];
+    if (!d) return '';
+    if (w.agent !== d[0]) return w.agent;
+    return w.model !== d[1] ? w.model : '';
+  }
+  isReady(t) {
+    return t.depends.every((id) => {
+      const d = this.task(id);
+      return d && (d.status === 'submitted' || d.status === 'done');
+    });
+  }
+  tIcon(t) {
+    return t.status === 'todo' ? 'si si-todo' + (this.isReady(t) ? ' ready' : '') : 'si si-' + t.status;
+  }
+  wIcon(w) {
+    return 'si si-' + (w.status === 'archived' ? 'archived' : w.state);
+  }
+
+  // ── 文字：markdown-lite 切成段 ───────────────────
+  nameRe() {
+    if (!this._nameRe || this._nameReD !== this.D()) {
+      this._nameReD = this.D();
+      const names = this.D()
+        .workers.map((w) => w.name)
+        .sort((a, b) => b.length - a.length)
+        .map((n) => n.replace(/-/g, '\\-'));
+      this._nameRe = new RegExp(
+        '(\\*\\*[^*]+\\*\\*|`[^`]+`|\\b[TFDQ]\\d+\\b|(?<![A-Za-z0-9_-])(?:' + (names.length ? names.join('|') : '(?!)') + ')(?![A-Za-z0-9_-]))',
+        'g',
+      );
+    }
+    return this._nameRe;
+  }
+  seg(kind, text) {
+    const o = { text, isText: kind === 'text', isB: kind === 'b', isCode: kind === 'code', isRef: kind === 'ref', isWk: kind === 'wk', notCode: kind !== 'code' };
+    if (kind === 'ref') o.go = () => this.goRef(text);
+    if (kind === 'wk') {
+      const w = this.worker(text);
+      o.icls = w ? this.wIcon(this.eff(w)) : '';
+      o.go = () => this.openWorker(text);
+    }
+    return o;
+  }
+  inline(s) {
+    const re = this.nameRe();
+    re.lastIndex = 0;
+    const out = [];
+    let last = 0;
+    let m;
+    s = String(s || '');
+    while ((m = re.exec(s))) {
+      if (m.index > last) out.push(this.seg('text', s.slice(last, m.index)));
+      const t = m[0];
+      if (t.indexOf('**') === 0) out.push(this.seg('b', t.slice(2, -2)));
+      else if (t.charAt(0) === '`') out.push(this.seg('code', t.slice(1, -1)));
+      else if (/^[TFDQ]\d+$/.test(t)) out.push(this.seg('ref', t));
+      else out.push(this.seg('wk', t));
+      last = m.index + t.length;
+    }
+    if (last < s.length) out.push(this.seg('text', s.slice(last)));
+    return out;
+  }
+  md(text) {
+    return String(text || '')
+      .split(/\n\n+/)
+      .map((p) => {
+        const lines = p.split('\n');
+        if (lines.every((l) => /^- /.test(l)))
+          return { isP: false, isUl: true, items: lines.map((l) => ({ segs: this.inline(l.slice(2)) })) };
+        return { isP: true, isUl: false, segs: this.inline(p.replace(/\n/g, ' ')) };
+      });
+  }
+  excerpt(text, n) {
+    const t = String(text || '')
+      .replace(/\*\*|`/g, '')
+      .replace(/\n+- /g, ' ')
+      .replace(/\s*\n+\s*/g, ' ');
+    return t.length > n ? t.slice(0, n) + '…' : t;
+  }
+
+  // ── 动作 ─────────────────────────────────────────
+  set(p) {
+    this.setState(p);
+  }
+  toast(text) {
+    this.set({ toast: text });
+    clearTimeout(this._tt);
+    this._tt = setTimeout(() => this.set({ toast: '' }), 3600);
+  }
+  goHome() {
+    this.set({ view: 'home', menu: null, flyLeft: null, flyRight: null });
+  }
+  openCoord(id) {
+    if (id === 'new') return this.set({ view: 'work', coord: 'new', menu: null, worker: null, expanded: false });
+    if (id !== 'C7') return this.toast('这是设计稿，只有「Issue 全文搜索」有假数据');
+    const back = this._s.coord !== 'C7';
+    this.set(Object.assign({ view: 'work', coord: 'C7', menu: null }, back ? { worker: null, expanded: false } : {}));
+    this.scrollSeen();
+  }
+  openInbox(cid, it) {
+    if (cid !== 'C7') return this.toast('这是设计稿，只有「Issue 全文搜索」有假数据');
+    if (it.kind === 'router') {
+      this.set({ view: 'work', coord: 'C7', menu: null, expanded: false });
+      this.scrollTo('th-b20');
+      return;
+    }
+    this.set({ coord: 'C7' });
+    this.goRef(it.id);
+  }
+  // Router 停下了：手动给它换一条 session，重送那一批（PRD 5.8）
+  retry() {
+    this.set({ retried: true, menu: null });
+    this.toast('给 Router 换了一条 session（第 4 条），从简报接上，重送 15:38 那一批');
+    this.scrollTo('th-b20');
+  }
+  openWorker(n, entry) {
+    if (!this.worker(n)) return;
+    const s = this._s;
+    if (s.expanded && !s.rightRail && s.view === 'work') this.set({ worker: n, menu: null });
+    else this.set({ worker: n, rightRail: false, view: 'work', menu: null, flyRight: null });
+    if (entry) this.scrollTo('s-' + entry);
+    else this.scrollSessionEnd();
+  }
+  toggleMax() {
+    const s = this._s;
+    if (s.expanded) {
+      this.set({ expanded: false, menu: null });
+      this.scrollSeen();
+      this.scrollSessionEnd();
+      return;
+    }
+    const first = this.sortedActive()[0];
+    this.set({ expanded: true, worker: s.worker || (first ? first.name : null), menu: null });
+    this.scrollSessionEnd();
+  }
+  toggleRight() {
+    const s = this._s;
+    if (s.rightRail) this.set({ rightRail: false, flyRight: null });
+    else this.set({ rightRail: true, expanded: false, menu: null, flyRight: null });
+    this.scrollSessionEnd();
+  }
+  goRef(id) {
+    const s = this._s;
+    const k = id.charAt(0);
+    if (k === 'Q') {
+      const q = this.D().questions.find((x) => x.id === id);
+      if (!q) return;
+      const open = id === 'Q2' && !s.answered;
+      this.set(Object.assign({ view: 'work', expanded: false, focusQ: open ? id : null, menu: null }, this.reveal('q-' + id + '-thread')));
+      this.scrollTo('q-' + id + '-thread');
+      return;
+    }
+    const key = k === 'T' ? 'tasks' : k === 'F' ? 'flags' : 'decisions';
+    const patch = { view: 'work', leftRail: false, hl: id, sec: Object.assign({}, s.sec, { [key]: false }), menu: null };
+    const t = k === 'T' ? this.task(id) : null;
+    if (t && (t.status === 'done' || t.status === 'dropped')) patch.doneOpen = true;
+    this.set(patch);
+    this.scrollTo('L-' + id);
+    clearTimeout(this._ht);
+    this._ht = setTimeout(() => this.set({ hl: null }), 1700);
+  }
+  openSec(key) {
+    const s = this._s;
+    this.set({ leftRail: false, flyLeft: null, sec: Object.assign({}, s.sec, { [key]: false }) });
+    this.scrollTo('sec-' + key);
+  }
+  inThread(entry) {
+    this.set(Object.assign({ expanded: false, view: 'work' }, this.reveal('e-' + entry)));
+    this.scrollTo('e-' + entry);
+  }
+  // 折叠时，要滚到的那一条可能收在一批或 Router 做的事里：把那一段打开
+  reveal(domId) {
+    const s = this._s;
+    if (!s.fold) return {};
+    let key = null;
+    this.TH().forEach((b) => {
+      (b.batch || []).forEach((e) => {
+        if ('e-' + e.seq === domId) key = b.id + ':b';
+      });
+      (b.calls || []).forEach((c) => {
+        if (c.act === 'ask' && 'q-' + c.question + '-thread' === domId) key = b.id + ':a';
+      });
+    });
+    if (domId === 'e-q2a') {
+      const q = this.TH().find((b) => b.kind === 'queue');
+      if (q) key = q.id + ':b';
+    }
+    return key ? { open: Object.assign({}, s.open, { [key]: true }) } : {};
+  }
+  // 到 Thread 里的一条 entry，闪一下（done 的 Task 点「谁认可的」）
+  goEntry(seq) {
+    this.set(Object.assign({ expanded: false, view: 'work', hlE: 'e-' + seq, menu: null }, this.reveal('e-' + seq)));
+    this.scrollTo('e-' + seq);
+    clearTimeout(this._he);
+    this._he = setTimeout(() => this.set({ hlE: null }), 1700);
+  }
+  goQ(id) {
+    const domId = 'q-' + id + '-thread';
+    this.set(Object.assign({ expanded: false, view: 'work', hlE: domId, menu: null }, this.reveal(domId)));
+    this.scrollTo(domId);
+    clearTimeout(this._he);
+    this._he = setTimeout(() => this.set({ hlE: null }), 1700);
+  }
+  answer(key) {
+    this.set({ answered: key, focusQ: null });
+    this.toast(this._s.halted && !this._s.retried ? 'Router 停下了，回答排着，等它恢复后一起送给它；它再转给 search-api' : 'Router 正在处理，回答排在后面，这一轮做完一起送给它；它再转给 search-api');
+  }
+  keyHandler(sent) {
+    return (e) => {
+      const composing = e.nativeEvent && e.nativeEvent.isComposing;
+      if (e.key !== 'Enter' || e.shiftKey || composing || e.keyCode === 229) return;
+      e.preventDefault();
+      const v = e.target.value;
+      if (!v.trim()) return;
+      e.target.value = '';
+      this.toast(sent(v));
+    };
+  }
+
+  // 停滞（画框 ⑨）：fts5-check 15:24 知会了一声之后，ssh node.ts 一直没有输出。
+  // 知会跟着 15:33 那一批送进去；15:39 程序标它停滞，提醒排在「排着」里，Router 这一轮做完就看到
+  stallTH(thread) {
+    const note = thread.find((b) => b.id === 'b19').batch.find((e) => e.seq === 160);
+    return thread.map((b) => {
+      if (b.id === 'b18')
+        return Object.assign({}, b, {
+          batch: [Object.assign({}, note, { at: '15:24' })].concat(b.batch),
+          reply: { at: b.reply.at, text: b.reply.text + '\n\nfts5-check 知会说 Atlas 带 trigram，node 连不上，它在重试。' },
+        });
+      if (b.id === 'b19') return Object.assign({}, b, { batch: b.batch.filter((e) => e.seq !== 160) });
+      if (b.id === 'q19')
+        return Object.assign({}, b, {
+          batch: b.batch.concat([{ seq: 169, at: '15:39', kind: 'system.event', event: 'stalled', text: 'fts5-check 停滞：15 分钟没有输出。在做 Bash ssh node.ts sqlite3 --version，context 18%，没有 Task' }]),
+        });
+      return b;
+    });
+  }
+  // Router 停下了（D261）：15:36 那一批照常做完；排着的三条在 15:38 送进去，没有回复，系统重送、换 session 都不行，停下了。
+  // end 了（D262）：15:40 在处理中的时候 end，这一轮没有回复，排着的没送出去。别的经过不变
+  TH() {
+    const D = this.D();
+    const s = this._s;
+    if (D.coordinator.id !== 'C7') return D.thread;
+    const th = s.stalled ? this.stallTH(D.thread) : D.thread;
+    if (!s.halted && !s.ended) return th;
+    const by = (id) => th.find((b) => b.id === id);
+    const rest = th.filter((b) => ['b19', 'w19', 'q19'].indexOf(b.id) < 0);
+    if (s.ended) {
+      const b19 = by('b19');
+      return rest.concat([
+        Object.assign({}, b19, { processing: false, calls: b19.calls.concat([{ at: '15:40', icon: 'stop', note: 'end 时停下了，这一轮没有回复' }]) }),
+        by('w19'),
+        Object.assign({}, by('q19'), { caption: '排着：end 时还没送给 Router，Reopen 之后接着送' }),
+        { id: 'e-end', kind: 'event', entry: { seq: 168, at: '15:40', icon: 'stop', text: '你 end 了这个 Coordinator：停下了 Router 和 4 个在工作的 Worker' } },
+      ]);
+    }
+    const notes = [
+      { at: '15:39', icon: 'clock', note: '没有回复，原样重送了一次' },
+      { at: '15:39', icon: 'swap', note: '还是没有，换了一条 session（第 3 条），带着简报重来' },
+      { at: '15:40', icon: 'alert', cls: 'err', note: '还是没有，停下了。最后一次的错误：overloaded_error（529）' },
+    ];
+    if (s.retried) notes.push({ at: '15:41', icon: 'swap', note: '你给 Router 换了一条 session（第 4 条），重送这一批' });
+    const out = rest.concat([
+      Object.assign({}, by('b19'), {
+        processing: false,
+        reply: { at: '15:38', text: 'search-web 的列表和分页做完了，我让它接着做空结果和出错的样子，高亮先用粗体占位；另开了 highlight-style 出两版高亮的稿子。fts5-check 知会说 Atlas 带 trigram，node 还连不上，它在重试。' },
+      }),
+      { id: 'b20', kind: 'turn', processing: s.retried, lead: '送进去', batch: by('q19').batch, calls: notes },
+      by('w19'),
+    ]);
+    if (s.answered) out.push({ id: 'q20', kind: 'queue', batch: [], caption: s.retried ? '' : '排着，Router 恢复后一起送给它' });
+    return out;
+  }
+
+  // ── 画面要的数据 ──────────────────────────────────
+  sortedActive() {
+    const order = ['waiting_user', 'error', 'working', 'waiting_system', 'idle'];
+    const act = this.D()
+      .workers.filter((w) => w.status === 'active')
+      .map((w) => this.eff(w));
+    const out = [];
+    order.forEach((st) => act.filter((w) => w.state === st).forEach((w) => out.push(w)));
+    return out;
+  }
+  questionVM(qid, where) {
+    const s = this._s;
+    const q = this.D().questions.find((x) => x.id === qid);
+    if (!q) return null;
+    const domId = 'q-' + qid + '-' + where;
+    const base = { id: qid, domId, question: q.question, from: q.worker, flashCls: s.hlE === domId ? 'flash' : '' };
+    const ans = qid === 'Q2' && s.answered ? s.answered : q.status === 'answered' ? q.answer : null;
+    if (ans) {
+      const o = q.options.find((x) => x.key === ans);
+      const text = '你选了 ' + (o ? o.key + '：' + o.label : ans);
+      const entry = qid === 'Q2' ? 'q2a' : q.answerEntry;
+      // 答过的收成一行；点了到下一批里你回答的那个气泡（D254）
+      return Object.assign(base, {
+        isOpen: false, isDone: true, ok: true, cancelled: false, doneCls: 'ok', doneText: ' ' + text,
+        isQLine: true, isCancelled: false, lineCls: 'ok', lineIcon: 'ic ic-ok', lineText: ' ' + text, lineEx: '',
+        go: () => this.goEntry(entry),
+      });
+    }
+    if (q.status === 'cancelled')
+      return Object.assign(base, {
+        isOpen: false, isDone: true, ok: false, cancelled: true, doneCls: 'cancelled', doneText: ' 已取消：' + q.cancelReason,
+        isQLine: true, isCancelled: true, lineCls: '', lineIcon: 'ic ic-ask', lineText: ' ' + q.question, lineEx: '来自 ' + q.worker,
+        go: () => this.openWorker(q.worker),
+      });
+    if (s.ended)
+      return Object.assign(base, {
+        isOpen: false, isDone: true, ok: false, cancelled: true, doneCls: 'cancelled', doneText: ' 没有回答，end 了',
+        isQLine: true, isCancelled: false, lineCls: '', lineIcon: 'ic ic-ask', lineText: ' ' + q.question, lineEx: '来自 ' + q.worker + '，end 时还没回答',
+        go: () => this.openWorker(q.worker),
+      });
+    const w = this.worker(q.worker);
+    return Object.assign(base, {
+      isOpen: true,
+      isDone: false,
+      isQLine: false,
+      impact: this.inline(q.impact),
+      options: q.options.map((o) => ({ key: o.key, label: o.label, desc: o.desc, isRec: q.recommend === o.key, pick: () => this.answer(o.key) })),
+      sugg: '建议 ' + q.suggestion,
+      fromIcls: w ? this.wIcon(this.eff(w)) : '',
+      goWorker: () => this.openWorker(q.worker),
+      focusCls: s.focusQ === qid && where === 'thread' ? 'focus' : '',
+    });
+  }
+  bubbleVM(t, o) {
+    const atts = t.attachments || [];
+    let noteText = '';
+    let noteRef = '';
+    let noteGo = null;
+    if (o.to) {
+      noteText = '直接发给了 ';
+      noteRef = o.to;
+      noteGo = () => this.openWorker(o.to);
+    } else if (o.direct) noteText = '你直接说的';
+    else if (o.answer) {
+      // 在答题卡上回答，也是你的话：一个气泡，下面「回答 Q1」点了回到提问那里收起的一行（D254）
+      noteText = '回答 ';
+      noteRef = o.answer;
+      noteGo = () => this.goQ(o.answer);
+    }
+    const domId = o.domId || '';
+    const flashCls = domId && this._s.hlE === domId ? 'flash' : '';
+    return { isUser: true, blocks: this.md(t.text), hasAtts: atts.length > 0, atts, noteText, noteRef, noteGo, at: t.at || '', domId, flashCls };
+  }
+
+  // ── Thread：brainstorm-8 的画法（D170 起），brainstorm-10 从 Thread 画布搬来 ──
+  // 一批不止一条时上面那行字：按 Worker 消息、知会、用户、系统的顺序，没有的不写
+  capText(list, lead) {
+    const n = [0, 0, 0, 0];
+    list.forEach((e) => {
+      if (e.kind === 'worker.turn_end') n[0]++;
+      else if (e.kind === 'worker.message') n[1]++;
+      else if (e.kind === 'user.message' || e.kind === 'user.answer') n[2]++;
+      else n[3]++;
+    });
+    const words = [' 条 Worker 消息', ' 条知会', ' 条用户消息', ' 条系统消息'];
+    return lead + ' ' + n.map((k, i) => (k ? k + words[i] : '')).filter(Boolean).join('，');
+  }
+  entryVM(e) {
+    const domId = 'e-' + e.seq;
+    const flashCls = this._s.hlE === domId ? 'flash' : '';
+    if (e.kind === 'user.message' || e.kind === 'user.answer')
+      return this.bubbleVM(e, { to: e.to, answer: e.kind === 'user.answer' ? e.question : '', domId });
+    if (e.kind === 'worker.turn_end') {
+      // git 的事实只在有变化时出现：这一回合 HEAD 变了写 commit，有没提交的改动写一句（D250）
+      const g = e.git || null;
+      return {
+        isIn: true, who: e.from, tid: e.task || '', ex: this.excerpt(e.text, 200), at: e.at, domId, flashCls,
+        hasGit: !!g, gitRef: g && g.ref ? g.ref : '', gitDirty: !!(g && g.dirty), gitSep: !!(g && g.ref && g.dirty),
+        go: () => this.openWorker(e.from, e.seq),
+      };
+    }
+    if (e.kind === 'worker.message') return { isMsg: true, who: e.from, ex: this.excerpt(e.text, 200), at: e.at, domId, flashCls, go: () => this.openWorker(e.from) };
+    return { isSysIn: true, text: e.text, at: e.at, domId, errCls: e.event === 'error' ? 'err' : '' };
+  }
+  // Router 做的事：跟 Worker 有关的每个一行，其余工具调用连着的合成一行（D171、D172）；n 是「进行了 N 次工具调用」，不算还没回答的答题卡
+  actRows(calls) {
+    const rows = [];
+    let tool = null;
+    let n = 0;
+    calls.forEach((c) => {
+      // 系统在这一轮里做的事（重送、换 session、end 时停下）：一行，不算进工具调用，折叠时也留着
+      if (c.note) {
+        tool = null;
+        rows.push({ isNote: true, keep: true, icon: 'ic ic-' + c.icon, cls: c.cls || '', text: c.note, at: c.at });
+        return;
+      }
+      if (c.tool) {
+        n++;
+        const txt = c.tool + (c.obj ? ' ' + c.obj : '');
+        if (tool) tool.text += ' · ' + txt;
+        else {
+          tool = { isTool: true, text: txt, at: c.at };
+          rows.push(tool);
+        }
+        return;
+      }
+      tool = null;
+      if (c.act === 'ask') {
+        const q = this.questionVM(c.question, 'thread');
+        if (q.isOpen) rows.push(Object.assign({ isCard: true, at: c.at }, q));
+        else {
+          n++;
+          rows.push(Object.assign({ at: c.at }, q));
+        }
+        return;
+      }
+      n++;
+      const go = () => this.openWorker(c.worker);
+      if (c.act === 'create') {
+        const w = this.worker(c.worker);
+        const mk = w ? this.mark(w) : '';
+        const t = c.first.task ? this.task(c.first.task) : null;
+        rows.push({ isMk: true, name: c.worker, role: (w && w.role ? w.role : '不带 role') + (mk ? ' · ' + mk : ''), subTid: t ? t.id : '', subText: t ? t.title : c.first.text, at: c.at, go });
+      } else if (c.act === 'send') rows.push({ isSend: true, name: c.worker, text: c.text, at: c.at, go });
+      else if (c.act === 'archive') rows.push({ isArc: true, name: c.worker, at: c.at, go });
+    });
+    return { rows, n };
+  }
+  threadVM() {
+    const s = this._s;
+    const D = this.D();
+    const out = [];
+    let seen = false;
+    const opened = (k) => !!s.open[k];
+    const toggle = (k) => () => this.set({ open: Object.assign({}, s.open, { [k]: !s.open[k] }) });
+    this.TH().forEach((b) => {
+      const first = b.entry ? b.entry.seq : b.batch.length ? b.batch[0].seq : Infinity;
+      if (!seen && first > D.lastSeen) {
+        out.push({ isSeen: true });
+        seen = true;
+      }
+      if (b.kind === 'event') {
+        out.push({ isSys: true, cls: '', icon: 'ic ic-' + (b.entry.icon || 'info'), who: '', segs: [{ isText: true, text: b.entry.text }] });
+        return;
+      }
+      if (b.kind === 'wcall') {
+        // Worker 对 Task 的操作：块和块之间一行，不进一批，不送给 Router（D251）。Router 处理时在处理中那一块和「排着」之间
+        const segs = [{ isText: true, text: '建了' }];
+        b.entry.tasks.forEach((id, i) => {
+          const t = this.task(id);
+          segs.push({ isTid: true, text: id }, { isText: true, text: (t ? t.title : '') + (i < b.entry.tasks.length - 1 ? '、' : '') });
+        });
+        out.push({ isSys: true, cls: 'tight', icon: 'ic ic-tasks', who: b.entry.worker, segs });
+        return;
+      }
+      const isQ = b.kind === 'queue';
+      const entries = b.batch.slice();
+      if (isQ && s.answered) {
+        const q = D.questions.find((x) => x.id === 'Q2');
+        const o = q.options.find((x) => x.key === s.answered);
+        entries.push({ seq: 'q2a', at: '15:40', kind: 'user.answer', question: 'Q2', text: o ? o.key + '：' + o.label : s.answered });
+      }
+      const bk = b.id + ':b';
+      const capText = isQ ? this.capText(entries, '排着') : this.capText(entries, b.lead || '收到');
+      const ar = isQ ? { rows: [], n: 0 } : this.actRows(b.calls || []);
+      const ak = b.id + ':a';
+      const aSum = s.fold && ar.n > 0;
+      const aAll = !aSum || opened(ak);
+      const rows = aAll ? ar.rows : ar.rows.filter((r) => r.isCard || r.keep);
+      const live = !!b.processing;
+      out.push({
+        isTurn: true,
+        domId: 'th-' + b.id,
+        cls: isQ ? 'tight' : '',
+        // 展开时，一批不止一条才写上面那行；排着的总写「排着，这一轮做完一起送给 Router」
+        bCap: !s.fold && (isQ || entries.length > 1 || !!b.lead),
+        capText: !s.fold && isQ ? b.caption || '排着，这一轮做完一起送给 Router' : capText,
+        bSum: s.fold,
+        bCls: opened(bk) ? 'open' : '',
+        bToggle: toggle(bk),
+        bShow: !s.fold || opened(bk),
+        items: entries.map((e) => this.entryVM(e)),
+        hasActs: rows.length > 0 || live || aSum,
+        aSum: '进行了 ' + ar.n + ' 次工具调用',
+        aSumTop: aSum && aAll,
+        aSumBottom: aSum && !aAll,
+        aCls: opened(ak) ? 'open' : '',
+        aToggle: toggle(ak),
+        rows,
+        live,
+        hasReply: !!b.reply,
+        reply: b.reply ? this.md(b.reply.text) : [],
+        replyAt: b.reply ? b.reply.at : '',
+      });
+    });
+    return out;
+  }
+  leftVM() {
+    const s = this._s;
+    const D = this.D();
+    const flying = s.leftRail ? s.flyL : null;
+    const fold = (k) => flying !== k && !!s.sec[k];
+    const cls = (k) => (fold(k) ? 'folded' : '') + (flying === k ? ' flyon' : '');
+    const plain = (segs) => segs;
+    const openFlags = D.flags.filter((f) => f.status === 'open').sort((a, b) => (b.blocking ? 1 : 0) - (a.blocking ? 1 : 0));
+    const fin = (t) => t.status === 'done' || t.status === 'dropped';
+    const tree = [];
+    const add = (t, depth) => {
+      tree.push({ t, depth });
+      D.tasks.filter((c) => c.parent === t.id).forEach((c) => add(c, depth + 1));
+    };
+    D.tasks.filter((t) => !t.parent).forEach((t) => add(t, 0));
+    const active = tree.filter((x) => !fin(x.t));
+    const done = tree.filter((x) => fin(x.t));
+    const taskVM = (t, o) => {
+      const blk = D.flags.find((f) => f.status === 'open' && f.blocking && f.links.indexOf(t.id) > -1);
+      const who = t.workers
+        .map((n) => this.worker(n))
+        .filter((w) => w && w.status === 'active')
+        .map((w) => w.name)
+        .join('、');
+      return {
+        id: t.id,
+        title: t.title,
+        icls: this.tIcon(t),
+        cls: ['row', o.child ? 'child' : '', o.parent ? 'parent' : '', o.mid ? 'mid' : '', s.hl === t.id ? 'flash' : ''].join(' '),
+        blocked: blk ? '被 ' + blk.id + ' 挡住' : '',
+        segs: this.inline(t.note),
+        who,
+        okText: t.status === 'done' && t.ok ? (t.ok.who === 'user' ? '你认可的' : t.ok.who + ' 认可的') : '',
+        okGo: () => t.ok && this.goEntry(t.ok.entry),
+        ago: this.agoS(t.since),
+        domId: 'L-' + t.id,
+      };
+    };
+    const tasks = active.map((x, i) => {
+      const next = active[i + 1];
+      const sibs = active.filter((y) => y.t.parent === x.t.parent);
+      const last = x.depth > 0 && sibs[sibs.length - 1].t === x.t;
+      return taskVM(x.t, { child: x.depth > 0, parent: !!(next && next.t.parent === x.t.id), mid: x.depth > 0 && !last });
+    });
+    const st = D.status;
+    // 新建的 Coordinator 每节写一句会出现什么；有过内容的写「没有」（D260）
+    const fresh = !!D.coordinator.untitled;
+    return {
+      statusHas: !!st,
+      statusEmpty: !st,
+      statusEmptyText: 'Router 开始工作后，在这里写目标、进展和下一步',
+      flagsNone: openFlags.length === 0,
+      flagsEmptyText: fresh ? '要你留意的事。挡着工作的是琥珀色，排在最前' : '没有',
+      tasksNone: active.length === 0 && done.length === 0,
+      tasksEmptyText: fresh ? 'Router 拆出来的 Task 和各自的进展' : '没有',
+      decNone: D.decisions.length === 0,
+      decEmptyText: fresh ? '定下的事和为什么' : '没有',
+      hasDone: done.length > 0,
+      updated: st ? st.updatedAt + ' 更新' : '',
+      statusCls: cls('status'),
+      statusOpen: !fold('status'),
+      foldStatus: () => this.set({ sec: Object.assign({}, s.sec, { status: !fold('status') }) }),
+      goal: st ? this.inline(st.goal) : [],
+      sum: st ? plain(this.inline(st.summary)) : [],
+      sumCls: s.sumOpen ? '' : 'clamp',
+      toggleSum: () => this.set({ sumOpen: !s.sumOpen }),
+      next: st ? this.inline(st.next) : [],
+      flagsCls: cls('flags'),
+      flagsOpen: !fold('flags'),
+      foldFlags: () => this.set({ sec: Object.assign({}, s.sec, { flags: !fold('flags') }) }),
+      flagsN: openFlags.length ? '· ' + openFlags.length : '',
+      flags: openFlags.map((f) => ({
+        id: f.id,
+        title: f.title,
+        blocking: !!f.blocking,
+        icoCls: f.blocking ? 'amber' : '',
+        segs: this.inline(f.impact),
+        ago: this.agoS(f.at),
+        domId: 'L-' + f.id,
+        hl: s.hl === f.id ? 'flash' : '',
+      })),
+      tasksCls: cls('tasks'),
+      tasksOpen: !fold('tasks'),
+      foldTasks: () => this.set({ sec: Object.assign({}, s.sec, { tasks: !fold('tasks') }) }),
+      tasksN: active.length ? '· ' + active.length : '',
+      tasks,
+      doneLabel: '已完成 ' + done.length,
+      doneFoldCls: s.doneOpen ? 'open' : '',
+      doneOpen: s.doneOpen,
+      toggleDone: () => this.set({ doneOpen: !s.doneOpen }),
+      doneTasks: done.map((x) => taskVM(x.t, {})),
+      decCls: cls('decisions'),
+      decOpen: !fold('decisions'),
+      foldDec: () => this.set({ sec: Object.assign({}, s.sec, { decisions: !fold('decisions') }) }),
+      decN: D.decisions.length ? '· ' + D.decisions.length : '',
+      decs: D.decisions.map((d) => ({ id: d.id, choice: this.inline(d.choice), why: d.why, by: d.by === 'user' ? '你定的' : 'Agent 定的', domId: 'L-' + d.id, hl: s.hl === d.id ? 'flash' : '' })),
+    };
+  }
+  // 列表第二行：一句话，和工作中时这一步持续了多久（D207）
+  workerLine2(w) {
+    const q = w.question ? this.D().questions.find((x) => x.id === w.question) : null;
+    const one = this.ch1(w).replace(/`/g, '');
+    if (q) return { text: q.question, dur: '' };
+    if (w.status === 'archived') return { text: one, dur: '' };
+    if (w.state === 'waiting_system') return { text: w.reason || one, dur: '' };
+    if (w.state === 'error') return { text: w.error || one, dur: '' };
+    if (w.state === 'working' && w.step) return { text: w.step.text, dur: this.agoL(w.step.since) };
+    const t = w.tasks.map((id) => this.task(id)).find(Boolean);
+    return { text: (t && t.note ? t.note : one).replace(/`/g, ''), dur: '' };
+  }
+  groupsVM(maxSel) {
+    const s = this._s;
+    const D = this.D();
+    const labels = { waiting_user: '等你回答', error: '出错', working: '工作中', waiting_system: '等系统', idle: '空闲' };
+    const act = this.sortedActive();
+    const row = (w) => {
+      const arch = w.status === 'archived';
+      const tasks = arch ? [] : w.tasks.map((id) => this.task(id)).filter(Boolean);
+      const sel = s.worker === w.name && maxSel;
+      const l2 = this.workerLine2(w);
+      return {
+        name: w.name,
+        role: [w.role, this.mark(w)].filter(Boolean).join(' · '),
+        icls: this.wIcon(w),
+        stalled: !!w.stalled,
+        line2: l2.text,
+        stepFor: l2.dur,
+        ago: arch ? '' : this.agoS(w.since),
+        tmCls: w.stalled ? 'amber' : '',
+        cls: [tasks.length ? 'parent' : '', sel ? 'sel' : '', s.expanded && !sel ? 'dim' : ''].join(' '),
+        go: () => this.openWorker(w.name),
+        kids: tasks.map((t, i) => ({
+          id: t.id,
+          title: t.title,
+          icls: this.tIcon(t),
+          cls: 'row child kid' + (i < tasks.length - 1 ? ' mid' : ''),
+          go: () => this.goRef(t.id),
+        })),
+      };
+    };
+    const out = [];
+    Object.keys(labels).forEach((st) => {
+      const ws = act.filter((w) => w.state === st);
+      if (!ws.length) return;
+      const key = 'g-' + st;
+      const folded = !!s.grp[key];
+      out.push({ label: labels[st], n: '· ' + ws.length, foldCls: folded ? 'folded' : '', open: !folded, toggle: () => this.set({ grp: Object.assign({}, s.grp, { [key]: !folded }) }), rows: ws.map(row) });
+    });
+    const arch = D.workers.filter((w) => w.status === 'archived');
+    if (arch.length) {
+      const folded = s.grp.archived === undefined ? true : !!s.grp.archived;
+      out.push({ label: '已归档', n: '· ' + arch.length, foldCls: folded ? 'folded' : '', open: !folded, toggle: () => this.set({ grp: Object.assign({}, s.grp, { archived: !folded }) }), rows: arch.map(row) });
+    }
+    return out;
+  }
+  sessionItems(w) {
+    const s = this._s;
+    const list = (this.D().sessions[w.name] || []).slice();
+    return list
+      .map((it, i) => {
+        const id = w.name + ':' + i;
+        if (it.kind === 'input') return this.bubbleVM(it, { direct: it.from === 'user' });
+        if (it.kind === 'process') {
+          const open = !!s.proc[id];
+          return { isProc: true, summary: it.summary, open, cls: open ? 'open' : '', steps: it.steps.map((t) => ({ t })), toggle: () => this.set({ proc: Object.assign({}, s.proc, { [id]: !open }) }) };
+        }
+        if (it.kind === 'reply')
+          return { isReply: true, blocks: this.md(it.text), at: it.at, hasGit: !!it.git, gitRef: it.git && it.git.ref ? it.git.ref : '', gitDirty: !!(it.git && it.git.dirty), dirtyCls: it.git && it.git.ref ? 'dirty' : 'dirty solo', hasEntry: !!it.entry, domId: it.entry ? 's-' + it.entry : '', inThread: () => this.inThread(it.entry) };
+        if (it.kind === 'question') return this.questionVM(it.question, 's');
+        if (it.kind === 'divider') return { isDiv: true, text: it.text };
+        if (it.kind === 'system') return { isSys: true, text: it.text };
+        if (it.kind === 'error') return { isErr: true, text: it.text, raw: it.raw };
+        if (it.kind === 'live') return w.state === 'working' ? { isLive: true, text: it.text } : null;
+        return null;
+      })
+      .filter(Boolean);
+  }
+  workerVM(w) {
+    const arch = w.status === 'archived';
+    const ended = !!this._s.ended;
+    const words = { working: '工作中', waiting_user: '等你回答', waiting_system: '等系统', idle: '空闲', error: '出错' };
+    const word = arch ? '已归档' : words[w.state];
+    const dur = arch ? (w.archivedAt ? w.archivedAt + ' 归档' : '') : this.agoL(w.since);
+    const tasks = w.tasks.map((id) => this.task(id)).filter(Boolean);
+    const rest = this.chRest(w);
+    const chOpen = rest.length > 0 && !!this._s.chOpen[w.name];
+    return {
+      name: w.name,
+      role: w.role || '',
+      icls: this.wIcon(w),
+      stateText: dur ? word + ' · ' + dur : word,
+      stalled: !!w.stalled,
+      reason: !arch && w.state === 'waiting_system' ? w.reason : '',
+      charter: this.inline(this.ch1(w)),
+      ch1: this.ch1(w).replace(/`/g, ''),
+      chOne: rest.length === 0,
+      chMore: rest.length > 0,
+      chOpen,
+      chCls: chOpen ? 'open' : '',
+      chTitle: chOpen ? '收起' : '展开 charter 全文',
+      chRest: rest.map((l) => ({ segs: this.inline(l) })),
+      toggleCh: () => this.set({ chOpen: Object.assign({}, this._s.chOpen, { [w.name]: !chOpen }) }),
+      hasTasks: tasks.length > 0,
+      tasks: tasks.map((t) => ({ id: t.id, title: t.title, icls: this.tIcon(t), status: t.status, go: () => this.goRef(t.id) })),
+      note: w.cacheExpired ? '缓存已过期，下一条输入会开第 ' + (w.session + 1) + ' 条 session' : '',
+      items: this.sessionItems(w),
+      tail: !arch && w.state === 'working',
+      canTalk: !arch && !ended,
+      archNote: ended ? 'Coordinator 已经 end，只能看' : arch ? '已归档。要再用，告诉 Router' : '',
+      placeholder: '对 ' + w.name + ' 说…',
+      showStop: !arch && !ended && w.state === 'working',
+      agent: w.agent,
+      model: w.model,
+      ctx: Math.round(w.context * 100) + '%',
+      dir: w.dir + (w.worktree ? '（worktree）' : ''),
+      head: w.head || this.D().mainHead,
+      sess: '第 ' + w.session + ' 条',
+      isAdvisor: w.role === 'advisor',
+    };
+  }
+  flyWorkerVM(w) {
+    const vm = this.workerVM(w);
+    const q = w.question ? this.D().questions.find((x) => x.id === w.question) : null;
+    const l2 = this.workerLine2(w);
+    const line = l2.dur ? l2.text + ' · ' + l2.dur : l2.text;
+    const same = l2.text === this.ch1(w).replace(/`/g, '') || l2.text === w.reason;
+    return Object.assign(vm, {
+      top: this._s.flyTopR,
+      ask: q ? '等你回答 ' + q.id + '：' + q.question : '',
+      now: !q && !same ? line : '',
+      open: () => this.openWorker(w.name),
+    });
+  }
+  coordsVM() {
+    const s = this._s;
+    const D = this.D7();
+    const working = D.workers.filter((w) => w.status === 'active' && this.eff(w).state === 'working').length;
+    const wait = (s.answered || s.ended ? 0 : 1) + D.flags.filter((f) => f.status === 'open' && f.blocking).length;
+    const halted = s.halted && !s.retried;
+    const out = D.coords.map((c) => {
+      const live = c.id === 'C7';
+      if (live && s.ended) return { id: c.id, ended: true, title: c.title, sub: c.project + ' · 今天 15:40 end', wait: '', waitCls: '', icls: 'si si-ended', ago: '15:40', cls: s.view === 'home' && s.coord === 'C7' ? 'sel' : '', go: () => this.openCoord(c.id) };
+      return {
+        id: c.id,
+        ended: !!c.ended,
+        title: c.title,
+        sub: live ? c.project + ' · ' + working + ' 个在工作' : c.sub,
+        wait: live ? (halted ? 'Router 停下了' : wait ? '等你 ' + wait : '') : c.wait || '',
+        waitCls: live ? (halted ? 'red' : 'amber') : c.waitCls || '',
+        icls: 'si si-' + (live && halted ? 'error' : live && !wait ? 'working' : c.icon),
+        ago: c.atLabel || this.agoS(c.at),
+        cls: c.id === s.coord && s.view === 'home' ? 'sel' : '',
+        go: () => this.openCoord(c.id),
+      };
+    });
+    if (s.created)
+      out.unshift({ id: 'new', ended: false, title: '新的 Coordinator', sub: s.newPj + ' · 还没开始', wait: '', waitCls: '', icls: 'si si-idle', ago: '刚刚', cls: s.coord === 'new' && s.view === 'home' ? 'sel' : '', go: () => this.openCoord('new') });
+    return out;
+  }
+  inboxVM() {
+    const s = this._s;
+    const D = this.D7();
+    return D.inbox
+      .filter((g) => !(g.coord === 'C7' && s.ended))
+      .map((g) => {
+        const c = D.coords.find((x) => x.id === g.coord);
+        const halt = g.coord === 'C7' && s.halted && !s.retried ? [{ kind: 'router', title: 'Router 停下了', sub: '15:38 那一批送了三次都没有回复。进去换一条 session 再试', at: '15:40' }] : [];
+        const items = halt
+          .concat(g.items)
+          .filter((it) => !(it.id === 'Q2' && s.answered))
+          .map((it) => ({
+            kind: it.id || '',
+            title: it.title,
+            sub: it.sub,
+            ago: this.agoL(it.at),
+            isFlag: it.kind === 'flag',
+            icls: it.kind === 'q' ? 'si si-waiting_user' : it.kind === 'router' ? 'si si-error' : '',
+            go: () => this.openInbox(g.coord, it),
+          }));
+        return { title: c.title, project: c.project, items, go: () => this.openCoord(c.id) };
+      })
+      .filter((g) => g.items.length);
+  }
+
+  renderVals() {
+    const s = (this._s = this.st());
+    const D = this.D();
+    const home = s.view === 'home';
+    const max = !home && s.expanded && !s.rightRail;
+    const cwRaw = !home && !s.rightRail && s.worker ? this.worker(s.worker) : null;
+    const cw = cwRaw ? this.workerVM(this.eff(cwRaw)) : null;
+    const L = s.leftRail ? 48 : 280;
+    const R = s.rightRail ? 48 : 440;
+    const fwRaw = !home && s.rightRail && s.flyR ? this.worker(s.flyR) : null;
+    const fw = fwRaw ? this.flyWorkerVM(this.eff(fwRaw)) : null;
+    const others = this.D7().inbox.filter((g) => g.coord !== D.coordinator.id);
+    const homeDot = home ? '' : others.some((g) => g.items.some((i) => i.kind === 'router')) ? 'red' : others.length ? 'amber' : '';
+    const coords = this.coordsVM();
+    const inbox = home ? this.inboxVM() : [];
+    const inboxCount = inbox.reduce((n, g) => n + g.items.length, 0);
+    const openFlags = D.flags.filter((f) => f.status === 'open');
+    const unfinished = D.tasks.filter((t) => t.status !== 'done' && t.status !== 'dropped').length;
+    const asks = s.answered || home || s.ended || s.coord !== 'C7' ? [] : [{ who: 'search-api 问：', question: '中文分词用哪种做法？', ago: this.agoS('15:01'), go: () => this.goRef('Q2') }];
+    const empty = { name: '', role: '', icls: '', stateText: '', charter: [], chRest: [], tasks: [], items: [] };
+    const fresh = !!D.coordinator.untitled;
+    const toastSent = (v) => (fresh ? '发给了 Router：它开始工作，title 由它第一次写 Status 时起（设计稿不送出）' : /^@[A-Za-z0-9_-]+\s/.test(v) ? '直接发给了 ' + v.slice(1).split(/\s/)[0] + '（设计稿不送出）' : '发给了 Router（设计稿不送出）');
+    const halted = s.halted && !s.retried;
+    const rMode = s.rMode || D.coordinator.mode;
+    const qb = fresh ? null : this.TH().find((b) => b.kind === 'queue');
+    const qn = qb ? qb.batch.length + (s.answered ? 1 : 0) : 0;
+    const qs = qn ? ' · 还排着 ' + qn + ' 条' : '';
+    let rstate = '处理中' + qs;
+    if (fresh) rstate = '';
+    else if (s.ended) rstate = '已 end · 15:40';
+    else if (halted) rstate = '停下了' + qs;
+    else if (s.halted) rstate = '处理中 · 第 4 条 session' + qs;
+    const rSess = s.halted ? (s.retried ? 4 : 3) : 2;
+    const endWorking = this.sortedActive().filter((w) => w.state === 'working').map((w) => w.name);
+    return {
+      darkCls: s.dark ? 'dark' : '',
+      cols: home ? L + 'px 1px minmax(0, 1fr)' : L + 'px 1px minmax(0, 1fr) 1px ' + R + 'px',
+      leftFull: !s.leftRail,
+      leftRail: s.leftRail,
+      isHome: home,
+      isWork: !home,
+      homeDot,
+      hasHomeDot: !!homeDot,
+      goHome: () => this.goHome(),
+      toggleLeft: () => this.set({ leftRail: !s.leftRail, menu: null, flyLeft: null }),
+      leftCls: s.leftRail ? 'railed' : '',
+      showLbody: !s.leftRail || (!home && !!s.flyL),
+      flyCls: s.leftRail ? 'fly' : '',
+      flyTop: s.leftRail ? s.flyTopL : 0,
+      flyMax: s.leftRail ? 'calc(100% - ' + (s.flyTopL + 12) + 'px)' : 'none',
+      flyKeepL: () => this.flyKeep('L'),
+      flyLeaveL: () => this.flyLeave('L'),
+      flyKeepR: () => this.flyKeep('R'),
+      flyLeaveR: () => this.flyLeave('R'),
+      newOn: s.menu === 'new' ? 'on' : '',
+      newCoord: () => this.set({ menu: s.menu === 'new' ? null : 'new' }),
+      menuNewOpen: home && s.menu === 'new',
+      projects: D.projects.map((pj) => ({
+        name: pj.name,
+        where: pj.where,
+        go: () => this.set({ menu: null, view: 'work', coord: 'new', newPj: pj.name, created: true, worker: null, expanded: false }),
+      })),
+      advOpen: s.adv,
+      advCls: s.adv ? 'open' : '',
+      toggleAdv: () => this.set({ adv: !s.adv }),
+      nIso: s.nMode === 'isolated' ? 'on' : '',
+      nIn: s.nMode === 'in-project' ? 'on' : '',
+      nSetIso: () => this.set({ nMode: 'isolated' }),
+      nSetIn: () => this.set({ nMode: 'in-project' }),
+      nModeDesc: s.nMode === 'isolated' ? '默认。Router 在项目之外，没有内置工具，项目里的事都交给 Worker' : 'Router 在项目里只读地看几眼，加 Bash，不改文件',
+      nNotifyCls: s.nNotify ? 'on' : '',
+      nToggleNotify: () => this.set({ nNotify: !s.nNotify }),
+      coordsOpen: coords.filter((c) => !c.ended),
+      coordsEnded: coords.filter((c) => c.ended),
+      endedLabel: '已 end · ' + coords.filter((c) => c.ended).length,
+      endedOpen: s.endedOpen,
+      endedFoldCls: s.endedOpen ? 'open' : '',
+      toggleEnded: () => this.set({ endedOpen: !s.endedOpen }),
+      sx: this.leftVM(),
+      rail: {
+        status: () => this.openSec('status'),
+        flags: () => this.openSec('flags'),
+        tasks: () => this.openSec('tasks'),
+        decs: () => this.openSec('decisions'),
+        statusIn: () => this.flyIn('L', 'status'),
+        flagsIn: () => this.flyIn('L', 'flags'),
+        tasksIn: () => this.flyIn('L', 'tasks'),
+        decsIn: () => this.flyIn('L', 'decisions'),
+        statusSel: s.flyL === 'status' ? 'sel' : '',
+        flagsSel: s.flyL === 'flags' ? 'sel' : '',
+        tasksSel: s.flyL === 'tasks' ? 'sel' : '',
+        decsSel: s.flyL === 'decisions' ? 'sel' : '',
+        flagCls: openFlags.some((f) => f.blocking) ? 'amber' : '',
+        flagsN: String(openFlags.length),
+        flagsTitle: 'Flags · ' + openFlags.length,
+        tasksN: String(unfinished),
+        tasksTitle: 'Tasks · ' + unfinished,
+        decsN: String(D.decisions.length),
+        decsTitle: 'Decisions · ' + D.decisions.length,
+      },
+      inbox,
+      inboxN: '· ' + inboxCount,
+      noInbox: inboxCount === 0,
+      isThread: !home && !max,
+      isMaxC: max,
+      title: fresh ? '新的 Coordinator' : D.coordinator.title,
+      titleCls: fresh ? 'untitled' : '',
+      titleOn: s.menu === 'title' || s.menu === 'end' ? 'on' : '',
+      menuTitle: () => this.set({ menu: s.menu === 'title' ? null : 'title' }),
+      rstate,
+      rstateCls: halted ? 'err' : '',
+      threadEmpty: fresh,
+      hasToggles: !fresh,
+      emptyWhere: D.coordinator.where,
+      emptyMode: 'Router 是 ' + rMode + '：' + (rMode === 'isolated' ? '它不进项目，项目里的事都交给 Worker 去看、去做' : '它能在项目里只读地看几眼，改代码还是交给 Worker'),
+      haltBar: halted,
+      retry: () => this.retry(),
+      goHalt: () => this.scrollTo('th-b20'),
+      showComposer: !s.ended,
+      showEnded: s.ended,
+      composerPh: fresh ? '说要做的事，比如：给 Issue 加全文搜索，Server、Web、CLI 都要' : '说要做的事，或者问进展',
+      noWorkers: !home && !this.sortedActive().length && !D.workers.length,
+      notEnded: !s.ended,
+      canSwitch: !s.ended && !fresh,
+      menuWhere: D.coordinator.where,
+      menuRouter: fresh ? 'Router：Claude Code · Sonnet 5.5 · 还没开始' : 'Router：Claude Code · Sonnet 5.5 · 第 ' + rSess + ' 条 session · context ' + (s.halted ? (s.retried ? '2%' : '3%') : '22%'),
+      menuEndOpen: s.menu === 'end' && !home && !max,
+      endN: endWorking.length,
+      endWho: endWorking.join('、'),
+      endHasWorking: endWorking.length > 0,
+      doEnd: () => this.set({ ended: true, menu: null, worker: null, expanded: false }),
+      mReopen: () => {
+        this.set({ ended: false, menu: null });
+        this.toast('Reopen 了：Router 和 Worker 的 session 按需回来，排着的 3 条接着送给 Router');
+      },
+      thCls: s.icons ? '' : 'noicons',
+      iconsOn: s.icons ? 'on' : '',
+      iconsLabel: s.icons ? '隐藏 Worker 的 state 图标' : '显示 Worker 的 state 图标',
+      toggleIcons: () => this.set({ icons: !s.icons }),
+      fold: s.fold,
+      unfold: !s.fold,
+      foldOn: s.fold ? 'on' : '',
+      foldLabel: s.fold ? '展开全部' : '折叠',
+      toggleFold: () => this.set({ fold: !s.fold, open: {} }),
+      showNew: s.newBelow,
+      goBottom: () => {
+        const el = document.getElementById('thread-scroll');
+        if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+        this.set({ atBottom: true });
+      },
+      T: home || max ? [] : this.threadVM(),
+      asks,
+      hasAsks: asks.length > 0,
+      composerKey: this.keyHandler(toastSent),
+      workerKey: this.keyHandler(() => '直接发给了 ' + (cw ? cw.name : '') + '（设计稿不送出）'),
+      stopWorker: () => this.toast('打断了 ' + (cw ? cw.name : '') + ' 这个 turn，Router 会知道'),
+      cw: cw || empty,
+      moreOn: s.menu === 'more' ? 'on' : '',
+      menuMore: () => this.set({ menu: s.menu === 'more' ? null : 'more' }),
+      showRight: !home,
+      rightCls: s.rightRail ? 'railed' : '',
+      // 在看一个 Worker 的 session 的那一栏换成灰的纸（D264）。是个 tweak，默认关（D265）
+      rightPaper: s.paper && !home && !s.rightRail && !!cw && !max ? 'paper' : '',
+      centerCls: s.paper && max ? 'paper' : '',
+      // 放大时中间栏和 Workers 栏一起框起来，左边和左栏的分界线对齐（D265）
+      maxL: L,
+      // 放大时面包屑上 Coordinator 那一段的点：Thread 那边有等你回答的是琥珀色，Router 停下了是红色（D264）
+      coDot: halted ? 'red' : asks.length ? 'amber' : '',
+      hasCoDot: max && (halted || asks.length > 0),
+      rList: !home && !s.rightRail && (!cw || max),
+      rDetail: !home && !s.rightRail && !!cw && !max,
+      rRail: !home && s.rightRail,
+      groups: home ? [] : this.groupsVM(max),
+      railWorkers: this.sortedActive().map((w) => ({
+        title: w.name,
+        icls: this.wIcon(w),
+        domId: 'fr-' + w.name,
+        sel: s.flyR === w.name ? 'sel' : '',
+        enter: () => this.flyIn('R', w.name),
+        go: () => this.openWorker(w.name),
+      })),
+      hasFw: !!fw,
+      fw: fw || { charter: [], tasks: [] },
+      isMax: max,
+      notMax: !max,
+      maxTitle: max ? '收回' : '放大',
+      toggleMax: () => this.toggleMax(),
+      toggleRight: () => this.toggleRight(),
+      back: () => this.set({ worker: null, menu: null }),
+      menuAny: !!s.menu,
+      closeMenu: () => this.set({ menu: null }),
+      menuTitleOpen: s.menu === 'title' && !home && !max,
+      menuMoreOpen: s.menu === 'more' && !!cw,
+      menuLeft: L + 13,
+      moreRight: max ? R + 11 : 10 + 32 + 32 + 4,
+      mRename: () => {
+        this.set({ menu: null });
+        this.toast('改名：title 变成输入框，回车保存');
+      },
+      mSwitch: () => {
+        if (halted) return this.retry();
+        this.set({ menu: null });
+        this.toast('Router 换了一条 session，从简报接上');
+      },
+      mEnd: () => this.set({ menu: 'end' }),
+      mReset: () => this.set({ menu: null, leftRail: false, rightRail: false, expanded: false, worker: null }),
+      lightOn: s.dark ? '' : 'on',
+      darkOn: s.dark ? 'on' : '',
+      setLight: () => this.set({ dark: false }),
+      setDark: () => this.set({ dark: true }),
+      // Router 的模式：这一条 session 是 in-project，换了从下一条起生效
+      modeIso: rMode === 'isolated' ? 'on' : '',
+      modeIn: rMode === 'in-project' ? 'on' : '',
+      setIso: () => this.set({ rMode: 'isolated' }),
+      setIn: () => this.set({ rMode: 'in-project' }),
+      modeNote: !fresh && rMode !== D.coordinator.mode ? '下一条 Router session 起是 ' + rMode + '，这一条还是 ' + D.coordinator.mode : '',
+      switchAdvisor: () => {
+        this.set({ menu: null });
+        this.toast((cw ? cw.name : '') + ' 换了一条 session，从简报接上');
+      },
+      toast: s.toast,
+      hasToast: !!s.toast,
+      closeToast: () => this.set({ toast: '' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

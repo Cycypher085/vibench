@@ -1,0 +1,10 @@
+{
+  "kind": "event",
+  "name": "session.agent_session_changed",
+  "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+  "seq": 9,
+  "ts": "2026-11-13T01:49:13.735Z",
+  "payload": {
+    "transcriptPath": "/Users/me/.claude/projects/-Users-me-Code-demo/5c0e9a52-7d1b-4f3e-9a61-2f8b4d07c3e1.jsonl"
+  }
+}

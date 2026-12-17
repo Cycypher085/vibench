@@ -1,0 +1,10 @@
+{
+  "kind": "command",
+  "id": "cmd_206",
+  "name": "sessions.configure",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "commandId": "4f2d7293-a05e-4b18-a6d4-2c3a9f5b1d7a",
+    "quota": "manual"
+  }
+}

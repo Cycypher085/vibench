@@ -1,0 +1,222 @@
+/* One screen, with the three columns retaining their DOM, scroll positions and drafts. */
+.crd.mobile {
+  --safe: max(10px, env(safe-area-inset-bottom, 0px));
+  min-height: 0;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.crd.mobile .split { display: none; }
+.crd.mobile .head { flex: none; height: 48px; padding: 0 8px; }
+.crd.mobile h1, .crd.mobile .title-btn { font-size: 17px; font-weight: 600; }
+.crd.mobile h2 { font-size: 15px; font-weight: 600; padding: 12px 0 4px; }
+.crd.mobile h2 span { color: var(--text-3); font-weight: 400; padding-left: 4px; }
+.crd.mobile .mob-icon, .crd.mobile .mob-send {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  color: var(--text-2);
+  border-radius: 50%;
+}
+.crd.mobile button:active { opacity: .7; }
+.crd.mobile .scroll { padding-bottom: var(--safe); }
+.crd.mobile .mob-copy { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.crd.mobile .mob-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd.mobile .mob-copy strong { color: var(--text-1); font-size: 15px; font-weight: 600; }
+.crd.mobile .mob-copy small { color: var(--text-2); font-size: 12.5px; }
+.crd.mobile .mob-link {
+  min-height: 34px;
+  text-align: left;
+  width: 100%;
+  color: var(--text-2);
+  font-size: 13px;
+  padding: 5px;
+  overflow-wrap: anywhere;
+}
+.crd.mobile .mob-item {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  text-align: left;
+  gap: 9px;
+  padding: 11px 0;
+  font-size: 14px;
+  color: var(--text-2);
+  border-bottom: 1px solid var(--line);
+}
+.crd.mobile .mob-item svg { display: inline-block; vertical-align: -3px; }
+.crd.mobile .mob-item small { color: var(--text-3); }
+.crd.mobile .mob-ago { font-size: 12px; white-space: nowrap; color: var(--text-3); }
+.crd.home.mobile .lbody { padding: 0 16px var(--safe); }
+.crd.home.mobile:has(.mob-start) .left { padding-bottom: calc(64px + var(--safe)); }
+.crd.home.mobile .newrow { position: absolute; top: 4px; right: 14px; margin: 0; width: auto; min-height: 40px; }
+.crd.home.mobile .newrow .ic { color: var(--text-1); }
+.crd.home.mobile .menu.at-new { top: 46px; left: auto; right: 12px; max-width: calc(100% - 24px); }
+.crd.home.mobile .mob-start {
+  position: absolute;
+  inset: auto 16px var(--safe);
+  height: 50px;
+  border-radius: 25px;
+  background: var(--text-1);
+  color: var(--bg);
+  font-weight: 600;
+  font-size: 16px;
+  text-align: center;
+}
+.crd.home.mobile .mob-start span { font-size: 14px; font-weight: 400; opacity: .75; margin-left: 5px; }
+.crd.home.mobile .row { padding-block: 9px; }
+.crd.mobile .col.center { display: flex; flex-direction: column; }
+.crd.mobile .th-scroll { flex: 1; padding: 0; }
+.crd.mobile .th { padding: 16px; gap: 28px; }
+.crd.mobile .ub-cancel { min-height: 36px; padding: 0 8px; font-size: 13px; }
+.crd.mobile .ub-gone-t { min-height: 36px; font-size: 13px; }
+.crd.mobile .th > .th-sys + .th-sys { margin-top: -18px; }
+.crd.mobile .th > .th-write + .th-write { margin-top: -26px; }
+.crd.mobile button.th-issue { position: relative; }
+/* Extend into free space only. Adjacent actions share a 2px gap, including the gap before the reply. */
+.crd.mobile button.th-issue::after { content: ''; position: absolute; inset: -6px 0; }
+.crd.mobile .th-acts > :not(:first-child) > button.th-issue::after, .crd.mobile .th-write + .th-write > button.th-issue::after { top: -1px; }
+.crd.mobile .th-acts > :not(:last-child) > button.th-issue::after, .crd.mobile .th-work button.th-issue::after, .crd.mobile .th-write:has(+ .th-write) > button.th-issue::after { bottom: -1px; }
+.crd.mobile .th-calls > :not(:first-child) > button.th-issue::after { top: -1px; }
+.crd.mobile .th-fold { min-height: 36px; align-items: center; }
+.crd.mobile .th-fold > .ic { margin-top: 0; }
+.crd.mobile button.th-issue .issue-title, .crd.mobile .th-issue .tm { display: none; }
+.crd.mobile .turn-end .tm, .crd.mobile .turn-end .end:not(:has(.git)) { display: none; }
+.crd.mobile .th-write .t { flex: 0 0 auto; max-width: calc(100% - 8px); }
+.crd.mobile .th-empty { padding-top: 32px; }
+.crd.mobile .th [data-last-read]::after {
+  display: block;
+  content: '上次看到这里';
+  text-align: center;
+  font-size: 12px;
+  color: var(--blue);
+  margin-top: 12px;
+  background: linear-gradient(var(--blue-line), var(--blue-line)) left center / calc(50% - 52px) 1px no-repeat,
+    linear-gradient(var(--blue-line), var(--blue-line)) right center / calc(50% - 52px) 1px no-repeat;
+}
+.crd.mobile .mob-progress { padding: 6px 12px 9px 16px; max-height: 32%; overflow: auto; flex: none; border-bottom: 1px solid var(--line); }
+.crd.mobile .mob-line { display: flex; align-items: flex-start; gap: 4px; }
+.crd.mobile .mob-next { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; min-width: 0; padding: 4px 0; }
+.crd.mobile .mob-next > :is(small, .mob-full) { font-size: 13px; color: var(--text-2); }
+.crd.mobile .mob-next > .st-md { flex: 1 0 100%; min-width: 0; }
+.crd.mobile [data-folded] .mob-next { flex-wrap: nowrap; gap: 8px; }
+.crd.mobile [data-folded] .mob-next > small { flex: none; }
+.crd.mobile [data-folded] .mob-next > .st-md { flex: 1 1 0; }
+.crd.mobile .mob-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.crd.mobile [data-folded] .mob-clamp { -webkit-line-clamp: 1; }
+.crd.mobile .mob-strip, .crd.mobile .mob-measure, .crd.mobile .mob-chip, .crd.mobile .mob-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+.crd.mobile .mob-strip { position: relative; overflow: hidden; padding-top: 4px; }
+.crd.mobile .mob-measure { position: absolute; visibility: hidden; width: max-content; right: 100%; }
+.crd.mobile .mob-chip.amber { max-width: min(125px, 32vw); }
+.crd.mobile .left h1 { padding-left: 8px; }
+.crd.mobile:not(.home) .left .t2 { -webkit-line-clamp: unset; }
+.crd.mobile .mob-chip { background: var(--fill); border-radius: 8px; padding: 6px 8px; min-width: 0; max-width: min(155px, 41vw); }
+.crd.mobile .mob-chip > span:last-child, .crd.mobile .mob-chip > .chip-name { text-overflow: ellipsis; overflow: hidden; }
+/* A long name gives way, the state is always whole; 「等后台任务」 is longer than the others, its chip too. */
+.crd.mobile .mob-chip > .chip-name { min-width: 0; }
+.crd.mobile .mob-chip > .chip-state { flex: none; }
+.crd.mobile .mob-chip:has(> .chip-state.wait) { max-width: min(180px, 47vw); }
+.crd.mobile .mob-more { flex: none; color: var(--text-2); margin-left: auto; min-height: 34px; gap: 1px; }
+.crd.mobile .dock { padding: 6px 10px var(--safe); max-height: 49%; flex: none; overflow-y: auto; }
+.crd.mobile .dock-in { gap: 5px; }
+.crd.mobile .mob-actions:empty { display: none; }
+.crd.mobile .mob-actions { font-size: 13px; color: var(--text-2); }
+.crd.mobile .mob-actions .lnk { margin-left: 8px; min-height: 32px; }
+.crd.mobile .mob-flag { padding: 8px 12px; border-radius: 12px; background: var(--fill); font-size: 14px; color: var(--text-1); }
+.crd.mobile .mob-flag-state { white-space: pre-wrap; overflow-wrap: anywhere; }
+.crd.mobile .mob-flag small { color: var(--amber); font-size: 12px; }
+.crd.mobile .mob-need {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  padding: 8px 8px 8px 12px;
+  background: color-mix(in srgb, var(--amber) 12%, var(--bg));
+  color: var(--text-1);
+  text-align: left;
+  font-size: 14px;
+}
+.crd.mobile .mob-need b { color: var(--bg); background: var(--text-1); border-radius: 18px; padding: 7px 16px; }
+.crd.mobile .mob-need.neutral { background: var(--fill); justify-content: center; font-weight: 600; min-height: 44px; }
+.crd.mobile .mob-read { color: var(--green); text-align: right; padding: 4px; }
+.crd.mobile .halt { flex-wrap: wrap; }
+.crd.mobile .halt-t { flex-basis: 80%; flex-wrap: wrap; row-gap: 0; white-space: normal; }
+.crd.mobile .composer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; padding: 0; gap: 6px; align-items: end; border: none; background: none; }
+.crd.mobile .composer textarea { background: var(--fill); border-radius: 20px; padding: 7px 14px; font-size: 16px; max-height: 104px; }
+/* field-sizing follows the placeholder: at 320 px 「对 Coordinator 说…」 would take three lines. */
+.crd.mobile .composer textarea::placeholder { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* The files stand in one line above the input line and give up their height first: the dock is a column
+   in which only the input shrinks, and in the input only the files' row, which then scrolls on its own.
+   Should what stands above the input still overflow the dock, the input sticks to the dock's foot. */
+.crd.mobile .dock { display: flex; flex-direction: column; }
+.crd.mobile .dock-in { flex: 0 1 auto; min-height: 0; width: 100%; }
+.crd.mobile .composer { min-height: 0; position: sticky; bottom: 0; z-index: 1; background: var(--bg); }
+.crd.mobile .composer:has(> .composer-files) { grid-template-rows: minmax(0, auto) auto; }
+.crd.mobile .composer-files { grid-column: 1 / -1; align-self: stretch; max-height: 116px; overflow-y: auto; overscroll-behavior: contain; }
+.crd.mobile .mob-attach { background: var(--fill); }
+.crd.mobile .mob-send { color: white; background: var(--blue); }
+.crd.mobile .mob-send:disabled { background: var(--fill); color: var(--text-3); }
+.crd.mobile:not(.home) > :is(.left,.right), .crd.mobile .mob-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: var(--bg);
+  visibility: hidden;
+}
+.crd.mobile[data-surface='global'] > .left,
+.crd.mobile:is([data-surface='worker'],[data-surface='workers']) > .right,
+.crd.mobile .mob-sheet { visibility: visible; }
+.crd.mobile .mob-sheet { overflow-y: auto; padding: 14px 16px var(--safe); }
+/* Keep the Thread in its own scroll area above the tray, including while editing. */
+.crd.mobile[data-surface='answer'] .center :is(.mob-progress,.dock) { display: none; }
+.crd.mobile .mob-tray { grid-row: 2; min-height: 0; position: relative; z-index: 4; }
+
+/* In a short visual viewport (including the soft keyboard) keep the controls in view. */
+.crd.mobile[data-surface='worker'] > .col.right {
+  top: auto;
+  height: min(100%, max(66%, 440px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px 18px 0 0;
+  /* Over the Thread, white on white: an edge and a shadow cast upwards (A5). */
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.1);
+}
+[data-theme='dark'] .crd.mobile[data-surface='worker'] > .col.right { box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5); }
+.crd.mobile[data-surface='worker'] > .col.right[data-full] { height: 100%; border-radius: 0; border-top: none; box-shadow: none; }
+.crd.mobile[data-surface='worker']:not(.home) .right .head { padding-inline: 14px 6px; }
+.crd.mobile .mob-maximize { margin-left: auto; }
+.crd.mobile .session-scroll { flex: 1; min-height: 0; }
+.crd.mobile .session select { min-width: 0; flex: 1; }
+.crd.mobile .wd-state { padding: 6px 14px; flex-wrap: wrap; margin: 0; overflow-y: auto; max-height: 23%; flex: none; }
+.crd.mobile .wd-state { border-bottom: 1px solid var(--line); gap: 4px 8px; }
+.crd.mobile .wd-state .wk-int { margin-left: auto; color: var(--red); min-height: 32px; }
+.crd.mobile .wd-state .wk-int:disabled { color: var(--text-3); }
+.crd.mobile .mob-activity { flex-basis: 100%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.crd.mobile .wd-talk { padding: 6px 14px; flex: 0 1 auto; min-height: 48px; max-height: 44%; }
+.crd.mobile .wd-talk .wd-sw { min-height: 36px; font-size: 14px; }
+.crd.mobile .right .wk-dock { max-height: 42%; }
+.crd.mobile .wk-under { white-space: normal; }
+.crd.mobile .mob-close { position: absolute; z-index: 11; right: 6px; top: 5px; background: var(--bg); }
+.crd.mobile:not(.home) :is(.left,.right) .head { padding-right: 48px; }
+.crd.mobile:not(.home) .left .t1, .crd.mobile:not(.home) .left .t2 { white-space: normal; }
+.crd.mobile .lbody [role=button] { cursor: pointer; }
+.crd.mobile .session { padding-inline: 14px; }
+@media (max-height: 500px) {
+  .crd.mobile .mob-strip, .crd.mobile .mob-next > :is(small, .mob-full) { display: none; }
+  .crd.mobile .mob-progress { padding-block: 0; max-height: 44px; }
+  .crd.mobile .mob-clamp { -webkit-line-clamp: 1; }
+  .crd.mobile .dock { max-height: 56%; }
+  /* With files only: leaves their row its height above a tall draft. Without, the input is as tall as ever. */
+  .crd.mobile .composer:has(> .composer-files) textarea { max-height: 66px; }
+}

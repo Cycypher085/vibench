@@ -1,0 +1,11 @@
+{
+  "kind": "event",
+  "name": "session.ended",
+  "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+  "seq": 10,
+  "ts": "2026-09-28T10:15:30.123Z",
+  "payload": {
+    "reason": "stopped",
+    "exitCode": 0
+  }
+}

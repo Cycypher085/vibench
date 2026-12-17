@@ -1,0 +1,21 @@
+{
+  "kind": "result",
+  "id": "cmd_13",
+  "name": "worktree.status",
+  "ok": true,
+  "payload": {
+    "exists": false,
+    "branchExists": true,
+    "head": {
+      "commit": "9b8a7c6d5e4f30211a2b3c4d5e6f7a8b9c0d1e2f",
+      "subject": "Add the login endpoint",
+      "committedAt": "2026-10-22T09:30:00.000Z"
+    },
+    "ahead": 3,
+    "behind": 0,
+    "mergeBase": "5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d",
+    "dirty": null,
+    "wouldConflict": false,
+    "integrated": false
+  }
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设置向导 · 视觉稿</title>
+<style>
+/* 和 Tailwind 的 preflight 起同样的作用，产品的样式是在它上面写的 */
+*, *::before, *::after { box-sizing: border-box; }
+h1, h2, h3, h4, p, ol, ul, dl, dd, figure { margin: 0; padding: 0; font-size: inherit; font-weight: inherit; }
+ol, ul { list-style: none; }
+html, body { height: 100%; margin: 0; }
+svg { display: block; }
+[hidden] { display: none !important; }
+/* 看稿的工具条，不属于设计 */
+body { display: grid; grid-template-rows: auto minmax(0, 1fr); background: #fff; font: 13px/20px -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif; }
+#tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 14px; background: #2b3a4a; color: #fff; }
+#tools :is(button, select) { height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: #42566b; color: #fff; font: inherit; cursor: pointer; }
+#tools button[aria-pressed='true'] { background: #fff; color: #2b3a4a; }
+#tools p { flex: 1 1 320px; min-width: 0; color: #d5dee7; }
+#stage { min-height: 0; overflow: auto; }
+.is-bare #tools { display: none; }
+.is-bare { grid-template-rows: minmax(0, 1fr); }
+.is-phone #stage { display: grid; place-items: center; background: #dfe5ea; }
+.is-phone #stage > .crd { width: 390px; height: min(844px, 100%); border-radius: 0; }
+.is-phone:not(.is-bare) #stage > .crd { box-shadow: 0 0 0 1px #b9c4ce, 0 12px 40px rgb(0 0 0 / 18%); }
+</style>
+<style>/*__PRODUCT_CSS__*/</style>
+<style>/*__GUIDE_CSS__*/</style>
+</head>
+<body>
+<nav id="tools" aria-label="看稿">
+  <button id="prev" aria-label="上一框">‹</button>
+  <select id="frame" aria-label="画框"></select>
+  <button id="next" aria-label="下一框">›</button>
+  <button id="phone" aria-pressed="false">手机</button>
+  <button id="dark" aria-pressed="false">深色</button>
+  <p id="note"></p>
+</nav>
+<div id="stage"></div>
+<script>
+const MARKS = /*__MARKS__*/;
+const QR = `/*__QR__*/`;
+/*__FRAMES__*/
+</script>
+</body>
+</html>

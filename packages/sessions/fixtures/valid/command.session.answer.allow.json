@@ -1,0 +1,34 @@
+{
+  "kind": "command",
+  "id": "cmd_08",
+  "name": "session.answer",
+  "payload": {
+    "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+    "requestId": "req_01",
+    "response": {
+      "behavior": "allow",
+      "updatedInput": {
+        "questions": [
+          {
+            "question": "登录状态保存在哪里？",
+            "header": "登录状态",
+            "multiSelect": false,
+            "options": [
+              {
+                "label": "Cookie",
+                "description": "服务端会话，HttpOnly cookie。"
+              },
+              {
+                "label": "localStorage",
+                "description": "前端保存 token。"
+              }
+            ]
+          }
+        ],
+        "answers": {
+          "登录状态保存在哪里？": "Cookie"
+        }
+      }
+    }
+  }
+}

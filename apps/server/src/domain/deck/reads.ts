@@ -1,0 +1,197 @@
+import { crdCoordinators as c, crdEntries as e } from '@vibench/coordinator';
+import type {
+  DeckAttentionResponse,
+  DeckCoordinatorsResponse,
+  DeckCounts,
+  DeckIssueEventsResponse,
+  DeckProjectsResponse,
+  DeckScopeQuery,
+  DeckStatsResponse,
+} from '@vibench/http';
+import { and, eq, max, sql } from 'drizzle-orm';
+import type { Db, Tx } from '../../db/client.ts';
+import { issues } from '../../db/schema.ts';
+import { projectCommentWatermarks } from '../issues/activities.ts';
+import { waitingForUserRuns } from '../issue-sessions/runs.ts';
+import { attentionRows, coordinatorRows } from './coordinator-reads.ts';
+import { projectDirectory, scopeOf } from './scope.ts';
+
+export { deckIssue, deckIssues } from './issue-reads.ts';
+
+export function deckAttention(db: Db, { projectId }: DeckScopeQuery = {}, now = new Date()): DeckAttentionResponse {
+  return db.transaction((tx) => ({
+    scope: scopeOf(tx, projectId),
+    asOf: now.toISOString(),
+    rows: attentionRows(tx, projectId),
+  }));
+}
+
+export function deckCoordinators(
+  db: Db,
+  { projectId }: DeckScopeQuery = {},
+  now = new Date(),
+  failureCap?: number,
+): DeckCoordinatorsResponse {
+  return db.transaction((tx) => ({
+    scope: scopeOf(tx, projectId),
+    asOf: now.toISOString(),
+    ...coordinatorRows(tx, projectId, now, failureCap),
+  }));
+}
+
+export function deckIssueEvents(db: Db, { projectId }: DeckScopeQuery = {}, now = new Date()): DeckIssueEventsResponse {
+  return db.transaction((tx) => {
+    const scope = scopeOf(tx, projectId);
+    const rows = waitingForUserRuns(tx, projectId);
+    rows.sort((a, b) => a.since.localeCompare(b.since) || a.id.localeCompare(b.id));
+    return { scope, asOf: now.toISOString(), rows };
+  });
+}
+
+function week(now: Date) {
+  const monday = new Date(now);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const weekStart = monday.toISOString();
+  monday.setDate(monday.getDate() + 7);
+  return { weekStart, nextChangeAt: monday.toISOString() };
+}
+
+function zero(): DeckCounts {
+  return { waitingCount: 0, issueWaitingCount: 0, routerStopped: false, openIssueCount: 0, openCoordinatorCount: 0 };
+}
+
+/** Aggregate each source separately. Relations and page limits do not participate in any count. */
+function counts(tx: Tx, now: Date, { projectId, withActivity }: DeckScopeQuery & { withActivity?: boolean }) {
+  const scope = scopeOf(tx, projectId);
+  const projects = scope ? [scope] : projectDirectory(tx);
+  const asOf = now.toISOString();
+  const { weekStart, nextChangeAt } = week(now);
+  const totals = { ...zero(), plannedCount: 0, doneThisWeekCount: 0 };
+  const byId = new Map(projects.map((p) => [p.id, zero()]));
+  const own = tx
+    .select({
+      projectId: issues.projectId,
+      ...(withActivity && {
+        updatedAt: max(issues.updatedAt),
+        createdAt: max(issues.createdAt),
+        // Every Issue contributes its own updatedAt in ms plus one for creation. Unlike revision,
+        // this excludes execution-only edits. Split the sum to keep SQLite's integer accumulators
+        // small, and return text so the driver never rounds the total to a JS number.
+        seconds: sql<string>`cast(sum(unixepoch(${issues.updatedAt})) as text)`,
+        millisWithCreation: sql<string>`cast(sum(cast(substr(strftime('%f', ${issues.updatedAt}), 4) as integer) + 1) as text)`,
+      }),
+      open: sql<number>`count(*) filter (where ${issues.state}='open')`,
+      planned: sql<number>`count(*) filter (where ${issues.state}='open' and ${issues.planned})`,
+      done: sql<number>`count(*) filter (where ${issues.state}='done' and ${issues.endedAt} between ${weekStart} and ${asOf})`,
+    })
+    .from(issues)
+    .where(projectId === undefined ? undefined : eq(issues.projectId, projectId))
+    .groupBy(issues.projectId)
+    .all();
+  for (const row of own) {
+    byId.get(row.projectId)!.openIssueCount = row.open;
+    totals.plannedCount += row.planned;
+    totals.doneThisWeekCount += row.done;
+  }
+  const coordinators = tx
+    .select({
+      projectId: c.hostTag,
+      ...(withActivity && {
+        createdAt: max(c.createdAt),
+        createdCount: sql<number>`count(*)`,
+      }),
+      open: sql<number>`count(*) filter (where ${c.status}='open')`,
+    })
+    .from(c)
+    .where(projectId === undefined ? undefined : eq(c.hostTag, projectId))
+    .groupBy(c.hostTag)
+    .all();
+  for (const row of coordinators) {
+    const count = byId.get(row.projectId);
+    if (count) count.openCoordinatorCount = row.open;
+  }
+  for (const event of attentionRows(tx, projectId)) {
+    const count = byId.get(event.projectId)!;
+    count.waitingCount++;
+    if (event.kind === 'router') count.routerStopped = true;
+  }
+  for (const event of waitingForUserRuns(tx, projectId)) byId.get(event.projectId)!.issueWaitingCount++;
+  for (const count of byId.values()) {
+    totals.waitingCount += count.waitingCount;
+    totals.issueWaitingCount += count.issueWaitingCount;
+    totals.routerStopped ||= count.routerStopped;
+    totals.openIssueCount += count.openIssueCount;
+    totals.openCoordinatorCount += count.openCoordinatorCount;
+  }
+  return { projects, scope, asOf, weekStart, nextChangeAt, totals, byId, own, coordinators };
+}
+
+export function deckStats(db: Db, { projectId }: DeckScopeQuery = {}, now = new Date()): DeckStatsResponse {
+  return db.transaction((tx) => {
+    const { projects, scope, asOf, weekStart, nextChangeAt, totals, byId } = counts(tx, now, { projectId });
+    const rows = scope ? [] : projects.map(({ id, name }) => ({ projectId: id, projectName: name, ...byId.get(id)! }));
+    return { scope, asOf, weekStart, nextChangeAt, totals, rows };
+  });
+}
+
+function entryWatermarks(tx: Tx) {
+  const latest = tx
+    .select({ projectId: c.hostTag, at: max(e.at).as('latest_at'), total: sql<number>`count(*)`.as('entry_count') })
+    .from(c)
+    .innerJoin(e, eq(c.id, e.coordinatorId))
+    .groupBy(c.hostTag)
+    .as('latest');
+  const ties = tx
+    .select({ projectId: c.hostTag, id: c.id, seq: e.seq, at: e.at, total: latest.total })
+    .from(c)
+    .innerJoin(latest, eq(latest.projectId, c.hostTag))
+    .innerJoin(e, and(eq(e.coordinatorId, c.id), eq(e.at, latest.at)))
+    .all();
+  return Map.groupBy(ties, (row) => row.projectId);
+}
+
+export function deckProjects(db: Db, now = new Date()): DeckProjectsResponse {
+  return db.transaction((tx) => {
+    const { projects, asOf, totals, byId, own, coordinators } = counts(tx, now, { withActivity: true });
+    const { plannedCount, doneThisWeekCount, ...summary } = totals;
+    const comments = new Map(projectCommentWatermarks(tx).map((r) => [r.projectId, r]));
+    const issueById = new Map(own.map((r) => [r.projectId, r]));
+    const coordinatorsByProject = new Map(coordinators.map((r) => [r.projectId, r]));
+    const entries = entryWatermarks(tx);
+    const rows = projects
+      .map((p) => {
+        const issue = issueById.get(p.id);
+        const comment = comments.get(p.id);
+        const coordinator = coordinatorsByProject.get(p.id);
+        const ties = entries.get(p.id);
+        // Maxima give the actual activity time, but miss changes to older rows and tied timestamps.
+        const activityTotal =
+          BigInt(issue?.seconds ?? 0) * 1000n +
+          BigInt(issue?.millisWithCreation ?? 0) +
+          BigInt(coordinator?.createdCount ?? 0) +
+          BigInt(ties?.[0]?.total ?? 0) +
+          BigInt(comment?.position ?? 0);
+        const watermark = {
+          activityTotal: activityTotal.toString(),
+          issueUpdatedAt: issue?.updatedAt ?? null,
+          commentPosition: comment?.position ?? null,
+          coordinatorCreatedAt: coordinator?.createdAt ?? null,
+          entryAt: ties?.[0]?.at ?? null,
+          entryKey:
+            ties
+              ?.map(({ id, seq }) => id + ':' + seq)
+              .sort()
+              .join(',') ?? null,
+        };
+        const lastActivityAt =
+          [issue?.createdAt, watermark.issueUpdatedAt, comment?.at, watermark.coordinatorCreatedAt, watermark.entryAt]
+            .filter((at): at is string => !!at)
+            .sort()
+            .at(-1) ?? null;
+        return { ...p, ...byId.get(p.id)!, watermark, lastActivityAt };
+      })
+      .sort((a, b) => (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? '') || a.id.localeCompare(b.id));
+    return { scope: null, asOf, rows, totals: summary };
+  });
+}

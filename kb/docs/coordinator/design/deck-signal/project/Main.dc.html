@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Deck · 信号楼主题</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="signal.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&amp;family=Overpass+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="vb {{shapeCls}}" style="width:100%; min-width:1200px; height:900px; display:flex; overflow:hidden; position:relative; background:var(--paper)">
+
+  <!-- 左栏：记录 -->
+  <aside class="scroll" style="width:300px; flex-shrink:0; background:var(--bg); box-shadow:1px 0 0 var(--seam); padding:0 12px 24px; display:flex; flex-direction:column; z-index:2">
+    <div style="height:52px; flex-shrink:0; display:flex; align-items:center; gap:4px; padding:0 4px 0 8px">
+      <span style="background:var(--plate); color:var(--action-ink); font-weight:700; font-size:11px; letter-spacing:.16em; padding:3px 7px; border-radius:var(--r-plate)">VIBENCH</span>
+      <span style="flex:1"></span>
+      <sc-if value="{{hasProject}}" hint-placeholder-val="{{false}}">
+        <button class="ibtn" aria-label="{{crumb}} 的设置" title="{{crumb}} 的设置"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+      </sc-if>
+      <sc-if value="{{hasAny}}" hint-placeholder-val="{{true}}">
+        <button class="ibtn" aria-label="添加 Project" title="添加 Project"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </sc-if>
+    </div>
+
+    <sc-if value="{{none}}" hint-placeholder-val="{{false}}">
+      <section aria-label="Project" style="padding:12px 10px; display:flex; flex-direction:column; gap:10px; align-items:flex-start">
+        <p style="font-size:13px; line-height:1.6; color:var(--ink2)"><b class="ink" style="font-weight:600">还没有 Project</b><br>Issue 和 Coordinator 都记在 Project 下面。</p>
+        <button class="tbtn line" onClick="{{addProject}}"><svg class="ic s" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加 Project</button>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{hasAny}}" hint-placeholder-val="{{true}}">
+    <section aria-label="Project" style="display:flex; flex-direction:column; gap:6px; padding-top:4px">
+      <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px">
+        <sc-for list="{{tiles}}" as="t" hint-placeholder-count="6">
+          <button class="tile {{t.cls}}" onClick="{{t.pick}}" aria-pressed="{{t.on}}">
+            <sc-if value="{{t.dot}}" hint-placeholder-val="{{false}}"><span class="dot" title="有新东西"></span></sc-if>
+            <span class="name ell">{{t.name}}</span>
+            <span class="nums">
+              <sc-if value="{{t.hasWait}}" hint-placeholder-val="{{true}}"><span title="{{t.waitTitle}}"><span class="lamp {{t.waitLamp}}" style="width:7px;height:7px"></span><span class="tab">{{t.wait}}</span></span></sc-if>
+              <sc-if value="{{t.hasWork}}" hint-placeholder-val="{{true}}"><span title="进行中的 Coordinator"><svg class="ic s" viewBox="0 0 24 24" style="width:12px;height:12px"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 11 15.7 7M8.3 13l7.4 4"/></svg><span class="tab">{{t.work}}</span></span></sc-if>
+              <span title="open 的 Issue"><svg class="ic s" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg><span class="tab">{{t.issues}}</span></span>
+            </span>
+          </button>
+        </sc-for>
+      </div>
+      <button class="tbtn sm" style="align-self:center; color:var(--meta)" onClick="{{toggleMore}}">{{moreLabel}}</button>
+    </section>
+
+    <section aria-label="Issue" style="display:flex; flex-direction:column; padding-top:20px">
+      <div style="display:flex; align-items:center; gap:4px; padding:0 2px 0 10px; height:32px">
+        <sc-if value="{{hasProject}}" hint-placeholder-val="{{false}}"><a href="#" class="coltitle" style="align-items:center" title="去 {{crumb}} 的 Issue 列表，在那里搜索和筛选">Issue<svg class="ic s" viewBox="0 0 24 24" style="width:13px; height:13px"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a></sc-if>
+        <sc-if value="{{all}}" hint-placeholder-val="{{true}}"><h2 class="coltitle">Issue</h2></sc-if>
+        <span style="flex:1"></span>
+        <sc-if value="{{hasProject}}" hint-placeholder-val="{{false}}"><button class="ibtn" aria-label="看板" title="看板"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15M14.5 4.5v15"/></svg></button></sc-if>
+      </div>
+
+      <sc-if value="{{noIssues}}" hint-placeholder-val="{{false}}">
+        <p class="meta" style="padding:8px 10px; font-size:13px; line-height:1.6">没有 open 的 Issue。在中间的输入框里写一句话，按 <span class="kbd">⌘↵</span> 记成一个。</p>
+      </sc-if>
+
+      <sc-for list="{{issueGroups}}" as="g" hint-placeholder-count="3">
+        <div style="display:flex; flex-direction:column; padding-top:12px">
+          <button class="grp {{g.foldCls}}" onClick="{{g.fold}}" style="padding-left:10px" aria-expanded="{{g.open}}">{{g.label}}<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+          <sc-if value="{{g.open}}" hint-placeholder-val="{{true}}">
+            <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="3">
+              <div class="row {{r.cls}}">
+                <button onClick="{{r.open}}" class="ell" style="flex:1; height:32px; font-size:14px; color:inherit">{{r.title}}</button>
+                <span class="meta hide-on-hover ell" style="font-size:12.5px; flex-shrink:0; max-width:90px">{{r.meta}}</span>
+                <span class="acts">
+                  <button class="ibtn" style="width:26px; height:26px; color:{{r.flagColor}}" onClick="{{r.togglePlan}}" aria-pressed="{{r.planned}}" aria-label="{{r.planLabel}}" title="{{r.planLabel}}"><svg class="ic s" viewBox="0 0 24 24"><path d="M6 21V4h11l-2 4 2 4H6"/></svg></button>
+                  <button class="tbtn sm line" onClick="{{r.start}}">开工</button>
+                </span>
+              </div>
+            </sc-for>
+          </sc-if>
+        </div>
+      </sc-for>
+
+      <div style="display:flex; flex-direction:column; padding-top:12px; gap:4px">
+        <sc-if value="{{hasRecent}}" hint-placeholder-val="{{true}}"><button class="grp {{recentFoldCls}}" onClick="{{toggleRecent}}" style="padding-left:10px">{{recentLabel}}<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button></sc-if>
+        <sc-if value="{{showRecent}}" hint-placeholder-val="{{false}}">
+          <sc-for list="{{recent}}" as="r" hint-placeholder-count="2">
+            <div class="row row2">
+              <div style="flex:1; min-width:0"><p class="ell" style="font-size:14px">{{r.title}}</p><p class="meta ell" style="font-size:12px">{{r.sub}}</p></div>
+              <span class="acts"><button class="tbtn sm line" onClick="{{r.reopen}}">重新打开</button></span>
+            </div>
+          </sc-for>
+        </sc-if>
+        <sc-if value="{{hasClosed}}" hint-placeholder-val="{{true}}"><button class="grp folded" onClick="{{showClosed}}" style="padding-left:10px">{{closedLabel}}<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button></sc-if>
+      </div>
+    </section>
+    </sc-if>
+  </aside>
+
+  <!-- 中间栏：执行 -->
+  <main style="flex:1; min-width:0; display:flex; flex-direction:column; position:relative">
+    <header style="height:52px; flex-shrink:0; display:flex; align-items:center; gap:10px; padding:0 16px 0 24px; box-shadow:0 1px 0 var(--seam)">
+      <h1 style="font-size:15px; font-weight:600; color:var(--ink)">{{crumb}}</h1>
+      <span class="meta" style="font-size:13px">{{where}}</span>
+      <span style="flex:1"></span>
+      <!-- menu bar：以后的快捷入口加在总菜单左边 -->
+      <span style="display:flex; align-items:center; gap:4px">
+        <button class="tbtn line {{menuCls}}" onClick="{{toggleMenu}}" aria-label="菜单" aria-expanded="{{menu}}" title="菜单" style="padding:0 6px 0 8px; gap:2px">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><svg class="ic s chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </span>
+    </header>
+
+    <sc-if value="{{menu}}" hint-placeholder-val="{{false}}">
+      <button class="backdrop" onClick="{{closeMenus}}" aria-label="关掉菜单"></button>
+      <div class="menu" style="top:46px; right:14px; width:260px">
+        <button class="mi" style="height:auto; padding:8px 10px 10px">
+          <span style="width:32px; height:32px; border-radius:var(--r-face); background:var(--plate); color:var(--action-ink); font-weight:700; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0">R</span>
+          <span style="display:flex; flex-direction:column; align-items:flex-start"><span class="ink" style="font-weight:600; font-size:14px">alice</span><span class="meta" style="font-size:12px; display:inline-flex; align-items:center; gap:6px"><span class="lamp l-done" style="width:7px; height:7px"></span>Atlas · 本机</span></span>
+        </button>
+        <hr>
+        <button class="mi">设备<span style="flex:1"></span><span class="meta" style="font-size:12px">2 台 · 1 台在线</span></button>
+        <button class="mi">Agents</button>
+        <button class="mi">提示词</button>
+        <button class="mi" title="2 个 Agent 在等你">herdr<span style="flex:1"></span><span style="font-size:12px; font-weight:600; color:var(--amber-ink); display:inline-flex; align-items:center; gap:4px"><span class="lamp l-ask" style="width:7px;height:7px"></span>2</span></button>
+        <hr>
+        <div class="mi" style="cursor:default">外观<span style="flex:1"></span><span class="seg"><span class="tbtn sm">自动</span><span class="tbtn sm pressed">浅色</span><span class="tbtn sm">深色</span></span></div>
+        <button class="mi">颜色和分类</button>
+        <hr>
+        <button class="mi">Workbench</button>
+        <hr>
+        <button class="mi">退出登录</button>
+      </div>
+    </sc-if>
+
+    <div class="scroll" style="flex:1; padding:28px 32px 48px">
+      <sc-if value="{{none}}" hint-placeholder-val="{{false}}">
+        <div style="max-width:420px; margin:180px auto 0; display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center">
+          <h2 class="ink" style="font-size:18px; font-weight:600">先添加一个 Project</h2>
+          <p style="font-size:14px; line-height:1.65; color:var(--ink2)">Project 是你机器上的一个代码仓库。添加之后，在这里写一句话就能开一个 Coordinator，也能随手记 Issue。</p>
+          <button class="tbtn" onClick="{{addProject}}" style="background:var(--action); color:var(--action-ink); height:32px; padding:0 14px; margin-top:4px"><svg class="ic s" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加 Project</button>
+          <sc-if value="{{hasFlash}}" hint-placeholder-val="{{false}}"><p class="meta" style="font-size:12.5px">{{flash}}</p></sc-if>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{hasAny}}" hint-placeholder-val="{{true}}">
+      <div style="max-width:696px; margin:0 auto; display:flex; flex-direction:column; gap:36px">
+
+        <!-- 输入框 -->
+        <section aria-label="开工" style="display:flex; flex-direction:column">
+          <div class="composer" style="position:relative; z-index:1">
+            <sc-if value="{{hasTags}}" hint-placeholder-val="{{false}}">
+              <div style="display:flex; gap:6px; flex-wrap:wrap; padding:12px 14px 0">
+                <sc-for list="{{chips}}" as="c" hint-placeholder-count="1">
+                  <span class="pill"><span class="meta tab">#{{c.id}}</span><span class="ell" style="max-width:220px">{{c.title}}</span><button class="x" onClick="{{c.remove}}" aria-label="拿掉 #{{c.id}}"><svg class="ic" viewBox="0 0 24 24" style="width:11px;height:11px"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span>
+                </sc-for>
+              </div>
+            </sc-if>
+            <textarea rows="2" placeholder="{{placeholder}}" value="{{text}}" onChange="{{onText}}"></textarea>
+            <div style="display:flex; align-items:center; gap:4px; padding:6px 10px 10px">
+              <sc-if value="{{all}}" hint-placeholder-val="{{true}}">
+                <span style="position:relative">
+                  <button class="{{pickCls}}" onClick="{{togglePick}}" style="height:28px; padding:0 8px 0 12px; font-weight:600">{{pickLabel}}<svg class="ic s" viewBox="0 0 24 24" style="width:12px; height:12px"><path d="m6 9 6 6 6-6"/></svg></button>
+                  <sc-if value="{{pickOpen}}" hint-placeholder-val="{{false}}">
+                    <div class="menu" style="top:34px; left:0; width:300px">
+                      <p class="meta" style="font-size:12px; padding:4px 10px 6px">开在哪个 Project 里</p>
+                      <sc-for list="{{pickList}}" as="p" hint-placeholder-count="5">
+                        <button class="mi" onClick="{{p.pick}}"><span class="ink">{{p.name}}</span><span style="flex:1"></span><span class="meta" style="font-size:12px">{{p.where}}</span></button>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                </span>
+              </sc-if>
+              <button class="ibtn" aria-label="加附件" title="加附件，也可以拖进来或粘贴"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+              <button class="tbtn {{optsCls}}" onClick="{{toggleOpts}}" style="color:var(--meta)">选项<svg class="ic s" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+              <span style="flex:1"></span>
+              <button class="tbtn" onClick="{{saveIssue}}" disabled="{{cantSave}}" style="opacity:{{saveOpacity}}">记成 Issue <span class="kbd">⌘↵</span></button>
+              <button class="send" onClick="{{send}}" disabled="{{cantSend}}" aria-label="开工（回车）" title="开工（回车）"><svg class="ic" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+            </div>
+          </div>
+          <sc-if value="{{opts}}" hint-placeholder-val="{{false}}">
+            <div class="tray" style="display:grid; grid-template-columns:auto 1fr; gap:10px 14px; align-items:center">
+              <span class="ink" style="font-weight:600">模型</span>
+              <span style="display:flex; gap:8px; align-items:center"><span class="meta">Router</span><select class="select mono"><option>Sonnet 5.5</option><option>Opus 5.5</option></select><span class="meta">Worker</span><select class="select mono"><option>Sonnet 5.5</option><option>Opus 5.5</option></select><button class="tbtn sm" style="color:var(--meta)">按 role 分别选</button></span>
+              <span class="ink" style="font-weight:600">Router 的模式</span>
+              <span style="display:flex; gap:8px; align-items:center"><span class="seg"><span class="tbtn sm pressed mono">isolated</span><span class="tbtn sm mono">in-project</span></span><span class="meta" style="font-size:11.5px">不读写这个仓库，只调度</span></span>
+              <span class="ink" style="font-weight:600">实验功能</span>
+              <span style="display:flex; gap:8px; align-items:center"><span class="mono ink">notify_router</span><span class="sw" role="switch" aria-checked="false"></span><span class="meta" style="font-size:11.5px">Worker 在回合中知会 Router 一声，不叫醒它</span></span>
+              <span class="meta" style="grid-column:1 / -1; font-size:11.5px; line-height:1.6; padding-top:2px">每次都从默认开始，不记上一次的选择。实验功能建好之后不能改；模型和模式之后在 Coordinator 的 title 菜单里还能换。</span>
+            </div>
+          </sc-if>
+          <sc-if value="{{busyNote}}" hint-placeholder-val="{{false}}">
+            <p style="margin:10px 4px 0; font-size:12.5px; color:var(--amber-ink); display:flex; gap:6px; align-items:flex-start"><span class="lamp l-ask" style="margin-top:5px"></span><span>{{busyText}}</span></p>
+          </sc-if>
+          <sc-if value="{{hasErr}}" hint-placeholder-val="{{false}}"><p style="margin:10px 4px 0; font-size:12.5px; color:var(--red-ink)">{{err}}</p></sc-if>
+          <sc-if value="{{hasFlash}}" hint-placeholder-val="{{false}}"><p class="meta" style="margin:10px 4px 0; font-size:12.5px">{{flash}}</p></sc-if>
+        </section>
+
+        <!-- 等你处理 -->
+        <section aria-label="等你处理" style="display:flex; flex-direction:column">
+          <h2 class="coltitle" style="padding:0 12px; height:28px">等你处理</h2>
+          <sc-if value="{{noWait}}" hint-placeholder-val="{{false}}"><p class="meta" style="padding:8px 12px; font-size:13px">没有在等你的事</p></sc-if>
+          <sc-for list="{{waitGroups}}" as="g" hint-placeholder-count="2">
+            <div style="display:flex; flex-direction:column; padding-top:8px">
+              <sc-if value="{{g.titled}}" hint-placeholder-val="{{true}}"><button class="grp {{g.foldCls}}" onClick="{{g.fold}}" style="padding-left:12px" aria-expanded="{{g.open}}">{{g.label}}<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button></sc-if>
+              <sc-if value="{{g.open}}" hint-placeholder-val="{{true}}">
+                <sc-for list="{{g.rows}}" as="w" hint-placeholder-count="2">
+                  <a href="#" class="row row2" style="padding:9px 12px; gap:12px" title="{{w.kind}}">
+                    <span class="sq {{w.sq}}" style="margin-top:6px"></span>
+                    <span style="flex:1; min-width:0; display:flex; flex-direction:column; gap:1px">
+                      <span class="ink ell" style="font-size:14px">{{w.what}}</span>
+                      <span class="meta ell" style="font-size:12.5px">{{w.from}}</span>
+                    </span>
+                    <span style="display:flex; flex-direction:column; align-items:flex-end; gap:1px; flex-shrink:0; font-size:12.5px" class="meta">
+                      <span class="tab" style="color:var(--amber-ink)">{{w.wait}}</span><span>{{w.ptag}}</span>
+                    </span>
+                  </a>
+                </sc-for>
+              </sc-if>
+            </div>
+          </sc-for>
+        </section>
+
+        <!-- 进行中的 Coordinator -->
+        <section aria-label="进行中的 Coordinator" style="display:flex; flex-direction:column">
+          <h2 class="coltitle" style="padding:0 12px; height:28px">进行中的 Coordinator</h2>
+          <sc-if value="{{noCoords}}" hint-placeholder-val="{{false}}"><p class="meta" style="padding:8px 12px; font-size:13px">没有进行中的 Coordinator。在上面的输入框里写一句话就能开始。</p></sc-if>
+          <div style="display:flex; flex-direction:column; padding-top:4px">
+            <sc-for list="{{coords}}" as="c" hint-placeholder-count="4">
+              <a href="#" class="row row2" style="padding:9px 12px; gap:12px">
+                <span class="lamp l-{{c.lamp}}" style="margin-top:6px" title="{{c.lampLabel}}"></span>
+                <span style="flex:1; min-width:0; display:flex; flex-direction:column; gap:1px">
+                  <span style="display:flex; align-items:center; gap:8px; min-width:0"><span class="ink ell" style="font-size:14px">{{c.name}}</span><sc-for list="{{c.issues}}" as="i" hint-placeholder-count="1"><span class="meta tab" style="font-size:12px">{{i}}</span></sc-for></span>
+                  <span class="meta ell" style="font-size:12.5px">{{c.workText}}<sc-if value="{{c.hasTail}}" hint-placeholder-val="{{false}}"> · <span style="color:{{c.tailColor}}">{{c.tail}}</span></sc-if></span>
+                </span>
+                <span style="display:flex; flex-direction:column; align-items:flex-end; gap:1px; flex-shrink:0; font-size:12.5px" class="meta"><span>{{c.act}}</span><span>{{c.ptag}}</span></span>
+              </a>
+            </sc-for>
+            <sc-if value="{{hasEnded}}" hint-placeholder-val="{{true}}"><button class="grp {{endedFoldCls}}" onClick="{{toggleEnded}}" style="padding-left:12px; margin-top:8px">{{endedLabel}}<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button></sc-if>
+            <sc-if value="{{showEnded}}" hint-placeholder-val="{{false}}">
+              <sc-for list="{{ended}}" as="e" hint-placeholder-count="2">
+                <div class="row row2" style="padding:9px 12px; gap:12px"><span class="lamp l-off" style="margin-top:6px"></span><span style="flex:1; min-width:0; display:flex; flex-direction:column; gap:1px"><span class="meta ell" style="font-size:14px">{{e.name}}</span><span class="meta ell" style="font-size:12.5px">{{e.sub}}</span></span><span class="acts"><button class="tbtn sm line" onClick="{{e.reopen}}">重新打开</button></span></div>
+              </sc-for>
+            </sc-if>
+          </div>
+        </section>
+      </div>
+      </sc-if>
+    </div>
+  </main>
+
+  <!-- 右栏：统计 -->
+  <aside style="width:300px; flex-shrink:0; background:var(--bg); box-shadow:-1px 0 0 var(--seam); display:flex; flex-direction:column">
+    <header style="height:52px; flex-shrink:0; display:flex; align-items:center; padding:0 20px; box-shadow:0 1px 0 var(--seam)"><span style="font-size:15px; color:var(--ink2)">统计</span></header>
+    <div class="scroll" style="flex:1; padding:16px 20px 48px">
+      <sc-if value="{{none}}" hint-placeholder-val="{{false}}"><p class="meta" style="font-size:13px">有了 Project 之后，这里是它的工作量。</p></sc-if>
+      <sc-if value="{{hasAny}}" hint-placeholder-val="{{true}}">
+      <section aria-label="工作量">
+        <h2 style="display:flex; align-items:center; height:30px; margin-bottom:4px; font-size:14px; font-weight:600; color:var(--meta)">工作量<span style="flex:1"></span><span style="font-size:12px; font-weight:400">{{crumb}}</span></h2>
+        <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px 12px">
+          <sc-for list="{{readouts}}" as="r" hint-placeholder-count="4">
+            <div style="display:flex; flex-direction:column; min-width:0"><span class="ink tab" style="font-size:24px; line-height:30px; font-weight:600">{{r.n}}</span><span style="font-size:12.5px; line-height:18px; color:var(--ink2)">{{r.label}}</span></div>
+          </sc-for>
+        </div>
+        <sc-if value="{{all}}" hint-placeholder-val="{{true}}">
+          <div style="display:flex; flex-direction:column; margin:22px -8px 0">
+            <div class="meta tab" style="display:grid; grid-template-columns:minmax(0, 1fr) 40px 44px 52px; padding:0 8px 4px; font-size:12px"><span>Project</span><span style="text-align:right">等你</span><span style="text-align:right">open</span><span style="text-align:right">进行中</span></div>
+            <sc-for list="{{statRows}}" as="r" hint-placeholder-count="5">
+              <button onClick="{{r.pick}}" title="选中 {{r.name}}" class="tab ptr" style="display:grid; grid-template-columns:minmax(0, 1fr) 40px 44px 52px; align-items:baseline; padding:6px 8px; border-radius:var(--r-row); font-size:13px; color:var(--ink2)"><span class="ink ell" style="text-align:left">{{r.name}}</span><span style="text-align:right; color:{{r.waitColor}}; font-weight:{{r.waitWeight}}">{{r.wait}}</span><span style="text-align:right; color:{{r.openColor}}">{{r.open}}</span><span style="text-align:right; color:{{r.liveColor}}">{{r.live}}</span></button>
+            </sc-for>
+          </div>
+        </sc-if>
+      </section>
+      <sc-if value="{{botSlot}}" hint-placeholder-val="{{true}}">
+        <section aria-label="给 Bot 留的位置" style="margin-top:28px; border:1px dashed var(--input); border-radius:var(--r-box); padding:14px 16px; font-size:12.5px; line-height:19px; color:var(--meta)">
+          <b style="display:block; font-weight:600; color:var(--ink2); margin-bottom:2px">给 Bot 留的位置（这一期没有）</b>有了 Bot 之后，这一栏上面是它的 conversation、Inbox、Routines，统计挪到下面。Bot 做出来之前这里没有入口。
+        </section>
+      </sc-if>
+      </sc-if>
+    </div>
+  </aside>
+
+  <!-- 打开的 Issue：从左栏边上出来的抽屉，中间栏剩下的部分蒙一层 -->
+  <sc-if value="{{issueOpen}}" hint-placeholder-val="{{false}}">
+    <button class="scrim" style="left:960px; right:300px" onClick="{{closeIssue}}" aria-label="关掉 Issue"></button>
+    <div class="drawer" style="left:300px; width:660px">
+      <div style="height:52px; flex-shrink:0; display:flex; align-items:center; gap:6px; padding:0 12px 0 24px; box-shadow:0 1px 0 var(--seam)">
+        <span class="meta" style="font-size:13px; font-weight:600">Issue</span>
+        <span style="flex:1"></span>
+        <span class="kbd">Esc</span>
+        <button class="ibtn" onClick="{{closeIssue}}" aria-label="关掉" title="关掉"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="scroll" style="flex:1; padding:22px 32px 40px">
+        <div style="display:flex; flex-direction:column; gap:20px">
+          <div style="display:flex; flex-direction:column; gap:10px">
+            <p class="meta tab" style="font-size:12.5px">{{cur.headLine}}</p>
+            <h2 contenteditable="true" spellcheck="false" style="font-size:19px; font-weight:600; color:var(--ink); line-height:1.35; outline:none">{{cur.title}}</h2>
+            <p contenteditable="true" spellcheck="false" style="font-size:15px; line-height:1.65; color:{{cur.descColor}}; white-space:pre-wrap; outline:none">{{cur.desc}}</p>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding-top:4px">
+              <button class="tbtn" onClick="{{cur.start}}" style="background:var(--action); color:var(--action-ink)">开工</button>
+              <button class="tbtn line" onClick="{{cur.togglePlan}}"><svg class="ic s" viewBox="0 0 24 24"><path d="M6 21V4h11l-2 4 2 4H6"/></svg>{{cur.planLabel}}</button>
+              <span style="position:relative">
+                <button class="tbtn line {{cur.closeCls}}" onClick="{{cur.toggleClose}}">关掉<svg class="ic s" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+                <sc-if value="{{cur.closeMenu}}" hint-placeholder-val="{{false}}">
+                  <div class="menu" style="top:32px; left:0; width:270px">
+                    <button class="mi" onClick="{{cur.closeIt}}"><span class="ink">做完了</span><span style="flex:1"></span><span class="meta" style="font-size:12px">标成 done</span></button>
+                    <button class="mi" onClick="{{cur.closeIt}}"><span class="ink">不做了</span><span style="flex:1"></span><span class="meta" style="font-size:12px">标成 dropped，误建的也这样关</span></button>
+                  </div>
+                </sc-if>
+              </span>
+              <span style="flex:1"></span>
+              <a href="#" class="tbtn" title="在原来的 Issue 页能看会话、直接启动会话">原来的 Issue 页<svg class="ic s" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+            </div>
+          </div>
+
+          <sc-if value="{{cur.doing}}" hint-placeholder-val="{{false}}">
+            <div style="display:flex; flex-direction:column; gap:8px">
+              <span class="meta" style="font-size:12.5px">在做（开工时记下的，不保证它此刻还在碰这个 Issue）</span>
+              <div style="display:flex; gap:6px; flex-wrap:wrap">
+                <sc-for list="{{cur.coords}}" as="c" hint-placeholder-count="1"><a href="#" class="pill"><span class="lamp l-{{c.lamp}}" style="width:8px;height:8px"></span><span class="ink">{{c.name}}</span><span style="color:{{c.sayColor}}">{{c.say}}</span></a></sc-for>
+              </div>
+            </div>
+          </sc-if>
+
+          <div style="display:grid; grid-template-columns:72px 1fr; gap:10px 12px; align-items:center; font-size:13px">
+            <span class="meta">来源</span><span style="color:var(--ink2)">{{cur.src}}</span>
+            <span class="meta">附件</span><span style="display:flex; gap:6px; align-items:center; flex-wrap:wrap"><sc-if value="{{cur.hasAtt}}" hint-placeholder-val="{{true}}"><span class="pill mono" style="font-size:12px">export-sample.csv</span></sc-if><button class="tbtn sm" style="color:var(--meta)">加附件</button></span>
+            <span class="meta">依赖</span><span style="display:flex; gap:6px; align-items:center; flex-wrap:wrap"><sc-if value="{{cur.hasDep}}" hint-placeholder-val="{{true}}"><span class="pill"><span class="meta tab">#38</span>退款接口要做幂等</span></sc-if><button class="tbtn sm" style="color:var(--meta)">加依赖</button></span>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:4px; padding-top:8px; box-shadow:0 -1px 0 var(--seam)">
+            <h3 class="coltitle" style="height:36px; font-size:14px; align-items:center">动态</h3>
+            <sc-for list="{{cur.activity}}" as="a" hint-placeholder-count="3">
+              <div style="display:flex; flex-direction:column; gap:6px; padding:{{a.pad}}; border-radius:var(--r-card); background:{{a.bg}}">
+                <div style="display:flex; align-items:center; gap:10px; font-size:13px">
+                  <span style="width:20px; height:20px; border-radius:{{a.markRadius}}; background:{{a.markBg}}; color:{{a.markInk}}; font-size:11px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0">{{a.mark}}</span>
+                  <span class="ell" style="flex:1"><b class="ink" style="font-weight:600">{{a.who}}</b> <span class="meta">{{a.what}}</span></span>
+                  <span class="meta tab" style="font-size:12px">{{a.when}}</span>
+                </div>
+                <sc-if value="{{a.hasBody}}" hint-placeholder-val="{{false}}"><p style="font-size:14px; line-height:1.6; color:var(--ink); padding-left:30px; white-space:pre-wrap">{{a.body}}</p></sc-if>
+              </div>
+            </sc-for>
+            <div class="composer" style="display:flex; align-items:flex-end; gap:6px; padding-right:8px; margin-top:8px"><textarea rows="1" placeholder="写评论，回车发出" style="font-size:14px; padding:11px 14px"></textarea><button class="send" style="width:28px; height:28px; margin-bottom:7px" aria-label="发出评论"><svg class="ic s" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"project":{"editor":"enum","options":["all","shop-api","admin-web","vibench","docs-site","tinyhost","blog"],"default":"all"},"issue":{"editor":"text","default":""},"tags":{"editor":"text","default":""},"opts":{"editor":"boolean","default":false},"menuOpen":{"editor":"boolean","default":false},"noProjects":{"editor":"boolean","default":false},"botSlot":{"editor":"boolean","default":true},"shape":{"editor":"enum","options":["round","square"],"default":"round"},"$preview":{"width":1440,"height":900}}'>
+// 数据和 Deck A 的画布对不上没关系：两份画布各有各的假数据，要对齐的是有什么、怎么写、点了怎样（ui/04-deck.md）。
+const PROJECTS = [
+  { id: 'shop-api', wait: 3, work: 3, dot: true, issues: 6, where: 'Atlas · ~/Code/shop-api' },
+  { id: 'admin-web', wait: 1, work: 0, dot: true, issues: 2, where: 'Atlas · ~/Code/admin-web' },
+  { id: 'vibench', wait: 1, work: 2, dot: false, issues: 2, halted: true, where: 'Atlas · ~/Code/vibench' },
+  { id: 'docs-site', wait: 0, work: 0, dot: false, issues: 2, where: 'Atlas · ~/Code/docs-site' },
+  { id: 'tinyhost', wait: 0, work: 0, dot: false, issues: 1, where: 'node · ~/Code/tinyhost', offline: true },
+];
+const MORE = [
+  { id: 'landing', wait: 0, work: 0, dot: false, issues: 0, where: 'Atlas · ~/Code/landing' },
+  { id: 'dotfiles', wait: 0, work: 0, dot: false, issues: 0, where: 'Atlas · ~/dotfiles' },
+  { id: 'blog', wait: 0, work: 0, dot: false, issues: 0, where: 'Atlas · ~/Code/blog' },
+  { id: 'mac-setup', wait: 0, work: 0, dot: false, issues: 0, where: 'Atlas · ~/mac-setup' },
+];
+const ALL_P = [...PROJECTS, ...MORE];
+const ISSUES = [
+  { id: 41, p: 'shop-api', title: '订单导出 CSV', planned: true, age: '2 天前', src: '你记的 · 2 天前', att: true, dep: true, coords: [{ name: '订单导出 CSV', lamp: 'ask', say: '等你' }] },
+  { id: 36, p: 'shop-api', title: '登录接口加限流', age: '3 天前', src: '你记的 · 3 天前', coords: [{ name: '登录限流', lamp: 'ask', say: '等你' }, { name: '限流压测', lamp: 'idle', say: '空闲' }] },
+  { id: 12, p: 'vibench', title: 'Deck 的界面设计', age: '今天', src: '你记的 · 今天', coords: [{ name: 'Deck 三版设计', lamp: 'work', say: '在工作' }] },
+  { id: 38, p: 'shop-api', title: '退款接口要做幂等', planned: true, age: '昨天', src: '你记的 · 昨天' },
+  { id: 27, p: 'admin-web', title: '看板视图', planned: true, age: '3 天前', src: '你记的 · 3 天前' },
+  { id: 44, p: 'shop-api', title: 'CSV 导出的时区不对', age: '12 分钟前', src: 'Coordinator「订单导出 CSV」建的 · 12 分钟前', byCoord: '订单导出 CSV' },
+  { id: 15, p: 'vibench', title: 'Deck 的深色模式', age: '昨天', src: '你记的 · 昨天' },
+  { id: 35, p: 'shop-api', title: '整理错误码', age: '5 天前', src: '你记的 · 5 天前' },
+  { id: 42, p: 'shop-api', title: '订单列表加按金额筛选', age: '4 天前', src: '你记的 · 4 天前' },
+  { id: 31, p: 'admin-web', title: '用户列表导出', age: '上周', src: '你记的 · 上周' },
+  { id: 9, p: 'docs-site', title: 'API 文档补鉴权一节', age: '上周', src: '你记的 · 上周' },
+  { id: 11, p: 'docs-site', title: '首页加搜索框', age: '5 天前', src: '你记的 · 5 天前' },
+  { id: 5, p: 'tinyhost', title: '上传大小的限制写进文档', age: '上周', src: '你记的 · 上周' },
+];
+const RECENT = [
+  { id: 34, p: 'shop-api', title: '升级依赖到最新', how: '做完了' },
+  { id: 29, p: 'admin-web', title: '试一下 Deno', how: '不做了' },
+];
+const CLOSED = { 'shop-api': 18, 'admin-web': 6, vibench: 5, 'docs-site': 1, tinyhost: 1 };
+// sq：信号楼的分类方块。琥珀 = 要你定（Question、Flag、plan 审阅），红 = 出了问题（Router 停下了、验证没通过）
+const WAIT_C = [
+  { sq: 'sq-fault', kind: 'Router 停下了', what: 'Router 停下了：claude 退出（exit 1）', from: '迁移到 Postgres 17', p: 'vibench', wait: '1 小时' },
+  { sq: 'sq-decide', kind: 'Flag，挡着工作', what: 'F2 要一个生产库的只读账号才能压测', from: '登录限流', p: 'shop-api', wait: '40 分钟' },
+  { sq: 'sq-decide', kind: '一组 Question', what: 'Q4–Q6 问了 3 个问题：导出文件用哪种编码？', from: '订单导出 CSV', p: 'shop-api', wait: '12 分钟' },
+];
+const WAIT_I = [
+  { sq: 'sq-fault', kind: 'Issue 事件', what: '#22 修复价格舍入', from: '验证没通过', p: 'shop-api', wait: '2 小时' },
+  { sq: 'sq-decide', kind: 'Issue 事件', what: '#27 看板视图', from: 'plan 等你审阅', p: 'admin-web', wait: '25 分钟' },
+];
+const COORDS = [
+  { name: 'Deck 三版设计', p: 'vibench', lamp: 'work', lampLabel: '在工作', working: 1, wait: 0, issues: ['#12'], act: '刚刚' },
+  { name: '登录限流', p: 'shop-api', lamp: 'ask', lampLabel: '等你', working: 3, wait: 1, issues: ['#36'], act: '1 分钟前' },
+  { name: '订单导出 CSV', p: 'shop-api', lamp: 'ask', lampLabel: '等你', working: 2, wait: 1, issues: ['#41'], act: '2 分钟前' },
+  { name: '迁移到 Postgres 17', p: 'vibench', lamp: 'fault', lampLabel: 'Router 停下了', working: 0, halted: true, issues: [], act: '1 小时前' },
+  { name: '限流压测', p: 'shop-api', lamp: 'idle', lampLabel: '空闲', working: 0, wait: 0, issues: ['#36'], act: '2 小时前' },
+];
+const ENDED = [{ name: '依赖升级', p: 'shop-api', when: '昨天' }, { name: '首页文案', p: 'admin-web', when: '3 天前' }];
+// [open, 其中准备做, 进行中的 Coordinator, 这周做完, 等你]
+const STATS = { 'shop-api': [6, 2, 3, 4, 3], 'admin-web': [2, 1, 0, 2, 1], vibench: [2, 0, 2, 3, 1], 'docs-site': [2, 0, 0, 0, 0], tinyhost: [1, 0, 0, 0, 0] };
+const DESC41 = '财务每月要导一次订单。按日期范围导出 CSV：订单号、下单时间、金额、状态、买家邮箱。\n数据量大的月份有 20 万行，要能在后台生成，生成好了给下载链接。';
+const SAY_COLOR = { 等你: 'var(--amber-ink)', 在工作: 'var(--ink2)', 空闲: 'var(--meta)' };
+
+class Component extends DCLogic {
+  // null 的几项从属性取起始值（画框换起始状态用），点过之后以 state 为准
+  state = { proj: null, open: null, tags: null, opts: null, menu: null, more: false, recent: false, ended: false, text: '', pick: '', pickOpen: false, planned: {}, added: [], flash: '', err: '', fold: {}, closeMenu: false };
+
+  renderVals() {
+    const s = this.state;
+    const P = this.props || {};
+    const flag = (v, d) => (v == null || v === '' ? d : String(v) === 'true');
+    const none = flag(P.noProjects, false);
+    const proj = s.proj ?? (P.project || 'all');
+    const openId = s.open ?? (Number(P.issue) || 0);
+    const tagIds = s.tags ?? String(P.tags || '').split(',').map(Number).filter(Boolean);
+    const opts = s.opts ?? flag(P.opts, false);
+    const menu = s.menu ?? flag(P.menuOpen, false);
+    const all = proj === 'all';
+    const inP = (x) => all || x.p === proj;
+    const set = (patch) => this.setState(patch);
+    const isPlanned = (i) => (s.planned[i.id] ?? !!i.planned);
+    const addTag = (id) => set({ tags: tagIds.includes(id) ? tagIds : [...tagIds, id], open: 0, flash: '', err: '' });
+    const folder = (key) => ({ open: !s.fold[key], foldCls: s.fold[key] ? 'folded' : '', fold: () => set({ fold: { ...s.fold, [key]: !s.fold[key] } }) });
+    const flash = (text) => set({ flash: text, err: '' });
+    const projOf = (id) => ALL_P.find((x) => x.id === id);
+
+    const more = s.more || MORE.some((m) => m.id === proj);
+    const list = [{ id: 'all', wait: 5, work: 5, dot: false, issues: 13 }, ...PROJECTS, ...(more ? MORE : [])];
+    const tiles = none ? [] : list.map((t) => ({
+      name: t.id === 'all' ? '全部' : t.id, on: proj === t.id, cls: proj === t.id ? 'on' : '',
+      dot: t.dot && proj !== t.id, wait: t.wait, work: t.work, issues: t.issues, hasWait: t.wait > 0, hasWork: t.work > 0,
+      waitLamp: t.halted ? 'l-fault' : 'l-ask', waitTitle: t.halted ? '等你处理的事（有 Router 停下了）' : '等你处理的事',
+      pick: () => set({ proj: t.id, open: 0, menu: false, pick: '', err: '' }),
+    }));
+
+    const allIssues = [...s.added, ...ISSUES];
+    const pool = none ? [] : allIssues.filter(inP);
+    const row = (i) => ({
+      ...i, planned: isPlanned(i), cls: openId === i.id ? 'on' : '', meta: all ? i.p : i.age,
+      flagColor: isPlanned(i) ? 'var(--ink)' : 'var(--meta)', planLabel: isPlanned(i) ? '去掉「准备做」' : '标上「准备做」',
+      start: () => addTag(i.id), open: () => set({ open: i.id, menu: false, closeMenu: false }),
+      togglePlan: () => set({ planned: { ...s.planned, [i.id]: !isPlanned(i) } }),
+    });
+    const doing = pool.filter((i) => i.coords);
+    const planned = pool.filter((i) => !i.coords && isPlanned(i));
+    const rest = pool.filter((i) => !i.coords && !isPlanned(i));
+    const issueGroups = [['doing', '正在进行', doing], ['planned', '准备做', planned], ['rest', '其余', rest]]
+      .filter((g) => g[2].length).map(([k, label, rows]) => ({ label, rows: rows.map(row), ...folder(k) }));
+    const recent = none ? [] : RECENT.filter(inP).map((r) => ({ ...r, sub: r.how + ' · ' + r.p, reopen: () => flash('（原型）重新打开 #' + r.id + '：它回到「其余」') }));
+    const closedN = all ? Object.values(CLOSED).reduce((a, b) => a + b, 0) : (CLOSED[proj] || 0);
+
+    const cur0 = openId ? allIssues.find((i) => i.id === openId) : null;
+    let cur = {};
+    if (cur0) {
+      const isDoing = !!cur0.coords;
+      const ev = (mark, who, what, when, body, round) => ({ mark, markRadius: round ? 'var(--r-face)' : 'var(--r-mark)', markBg: round ? 'var(--plate)' : 'oklch(0.38 0.045 195 / .14)', markInk: round ? 'var(--action-ink)' : 'var(--action)', who, what, when, hasBody: !!body, body: body || '', pad: body ? '12px' : '6px 0', bg: body ? 'var(--well)' : 'transparent' });
+      const act = [];
+      if (cur0.id === 41) {
+        act.push(ev('C', '订单导出 CSV', '写了评论', '10 分钟前', '列定好了，分片导出在做。时区的问题另记成 #44。还差编码和金额位数要你定，问题已经提了。'));
+        act.push(ev('C', 'Coordinator「订单导出 CSV」', '开始对它工作', '14:02'));
+      } else if (isDoing) cur0.coords.forEach((c) => act.push(ev('C', 'Coordinator「' + c.name + '」', '开始对它工作', '今天')));
+      if (cur0.byCoord) act.push(ev('C', 'Coordinator「' + cur0.byCoord + '」', '建了这个 Issue', cur0.age));
+      else act.push(ev('R', '你', '记下了这个 Issue', cur0.age, '', true));
+      const desc = cur0.id === 41 ? DESC41 : cur0.desc;
+      const statusText = isDoing ? '在做' : '没开工';
+      cur = {
+        ...cur0, doing: isDoing, coords: (cur0.coords || []).map((c) => ({ ...c, sayColor: SAY_COLOR[c.say] || 'var(--meta)' })),
+        headLine: cur0.p + ' #' + cur0.id + ' · ' + statusText + (isPlanned(cur0) ? ' · 准备做' : ''),
+        desc: desc || '没有描述，点这里写', descColor: desc ? 'var(--ink)' : 'var(--meta)', activity: act, hasAtt: !!cur0.att, hasDep: !!cur0.dep,
+        planLabel: isPlanned(cur0) ? '去掉「准备做」' : '标上「准备做」', togglePlan: () => set({ planned: { ...s.planned, [cur0.id]: !isPlanned(cur0) } }),
+        start: () => addTag(cur0.id), closeMenu: s.closeMenu, closeCls: s.closeMenu ? 'pressed' : '', toggleClose: () => set({ closeMenu: !s.closeMenu }),
+        closeIt: () => set({ closeMenu: false, open: 0, flash: '（原型）关掉了 #' + cur0.id + '，在左栏「最近关掉的」里' }),
+      };
+    }
+
+    const chips = tagIds.map((id) => allIssues.find((i) => i.id === id)).filter(Boolean).map((i) => ({ id: i.id, title: i.title, remove: () => set({ tags: tagIds.filter((x) => x !== i.id) }) }));
+    const busy = chips.map((c) => allIssues.find((i) => i.id === c.id)).filter((i) => i.coords);
+    const busyText = busy.map((i) => '#' + i.id + ' 正在' + i.coords.map((c) => '「' + c.name + '」').join('') + '里做').join('；') + '。照样能再开一个。';
+    const tagProj = chips.length ? allIssues.find((i) => i.id === chips[0].id).p : '';
+    const pickVal = s.pick || tagProj;
+    const target = all ? pickVal : proj;
+    const hasText = s.text.length > 0;
+    const offline = (id) => { const x = projOf(id); return x && x.offline; };
+    const send = () => {
+      if (!target) return set({ err: '先选一个 Project 再开工', flash: '' });
+      if (offline(target)) return set({ err: '开不了：' + target + ' 在 node 上，node 10 分钟前离线了。写的话和带着的 Issue 都还在。', flash: '' });
+      set({ flash: '（原型）Coordinator 建好了，下一步进到它的工作页。', err: '', text: '', tags: [] });
+    };
+    const saveIssue = () => {
+      if (!target) return set({ err: '先选一个 Project，Issue 记在它下面', flash: '' });
+      const lines = s.text.split('\n');
+      const id = 45 + s.added.length;
+      set({ added: [{ id, p: target, title: lines[0], age: '刚刚', src: '你记的 · 刚刚', desc: lines.slice(1).join('\n') }, ...s.added], text: '', err: '', flash: '记下了 #' + id + '，在左栏「其余」的最上面。' });
+    };
+
+    const waitC = none ? [] : WAIT_C.filter(inP);
+    const waitI = none ? [] : WAIT_I.filter(inP);
+    const W = (w) => ({ ...w, ptag: all ? w.p : '' });
+    const waitGroups = [];
+    if (waitC.length) waitGroups.push({ label: 'Coordinator 里的', titled: waitI.length > 0, rows: waitC.map(W), ...(waitI.length ? folder('wc') : { open: true, foldCls: '', fold: () => {} }) });
+    if (waitI.length) waitGroups.push({ label: 'Issue 事件', titled: true, rows: waitI.map(W), ...folder('wi') });
+
+    const coords = none ? [] : COORDS.filter(inP).map((c) => ({
+      ...c, ptag: all ? c.p : '', workText: c.working ? c.working + ' 个在工作' : '没有在工作的',
+      hasTail: !!(c.halted || c.wait), tail: c.halted ? 'Router 停下了' : '等你 ' + c.wait, tailColor: c.halted ? 'var(--red-ink)' : 'var(--amber-ink)',
+    }));
+    const ended = none ? [] : ENDED.filter(inP).map((e) => ({ ...e, sub: (all ? e.p + ' · ' : '') + e.when + ' end', reopen: () => flash('（原型）重新打开「' + e.name + '」：它回到进行中，带过的 Issue 的动态里记一条') }));
+
+    const st = all ? Object.values(STATS).reduce((a, r) => a.map((x, k) => x + r[k]), [0, 0, 0, 0, 0]) : (STATS[proj] || [0, 0, 0, 0, 0]);
+    const readouts = [
+      { label: 'open 的 Issue', n: st[0] }, { label: '其中准备做', n: st[1] },
+      { label: '进行中的 Coordinator', n: st[2] }, { label: '这周做完的 Issue', n: st[3] },
+    ];
+    const dash = (n) => (n ? n : '–');
+    const statRows = Object.keys(STATS).map((k) => {
+      const r = STATS[k];
+      return { name: k, wait: dash(r[4]), waitColor: r[4] ? 'var(--amber-ink)' : 'var(--meta)', waitWeight: r[4] ? '600' : '400', open: r[0], openColor: r[0] ? 'var(--ink2)' : 'var(--meta)', live: dash(r[2]), liveColor: r[2] ? 'var(--ink2)' : 'var(--meta)', pick: () => set({ proj: k, open: 0, err: '' }) };
+    });
+
+    const cantSend = !(hasText || chips.length > 0);
+    const cantSave = !hasText;
+    return {
+      none, hasAny: !none, all: all && !none, hasProject: !all && !none, crumb: all ? '全部' : proj,
+      where: none ? '' : (all ? ALL_P.length + ' 个 Project' : (projOf(proj) || {}).where), tiles,
+      toggleMore: () => set({ more: !more }), moreLabel: more ? '收起' : '另外 ' + MORE.length + ' 个',
+      addProject: () => flash('（原型）画布里不跳转：添加 Project'),
+      noIssues: pool.length === 0, issueGroups,
+      recent, hasRecent: recent.length > 0, recentLabel: '最近关掉的 · ' + recent.length, showRecent: s.recent, recentFoldCls: s.recent ? '' : 'folded', toggleRecent: () => set({ recent: !s.recent }),
+      hasClosed: closedN > 0, closedLabel: '全部已关掉的 · ' + closedN, showClosed: () => flash('（原型）去 Issue 列表页看全部已关掉的'),
+      menu, menuCls: menu ? 'pressed chev-up' : '', toggleMenu: () => set({ menu: !menu }), closeMenus: () => set({ menu: false }),
+      issueOpen: !!cur0, cur, closeIssue: () => set({ open: 0, closeMenu: false }),
+      hasTags: chips.length > 0, chips, busyNote: busy.length > 0, busyText,
+      placeholder: chips.length ? '补一句话，或者直接回车开工' : (all ? '写一句话，回车开一个 Coordinator（先选 Project）' : '写一句话，回车开一个 Coordinator'),
+      text: s.text, onText: (e) => set({ text: e.target.value, flash: '', err: '' }),
+      pickLabel: pickVal ? '在 ' + pickVal : '选 Project', pickCls: pickVal ? 'pill' : 'pill ask', pickOpen: s.pickOpen, togglePick: () => set({ pickOpen: !s.pickOpen }),
+      pickList: PROJECTS.map((x) => ({ name: x.id, where: x.where + (x.offline ? '（离线）' : ''), pick: () => set({ pick: x.id, pickOpen: false, err: '' }) })),
+      opts, optsCls: opts ? 'pressed' : '', toggleOpts: () => set({ opts: !opts }),
+      cantSend, cantSave, saveOpacity: cantSave ? '0.5' : '1', send, saveIssue,
+      hasErr: !!s.err, err: s.err, hasFlash: !!s.flash, flash: s.flash,
+      noWait: waitC.length + waitI.length === 0, waitGroups,
+      coords, noCoords: coords.length === 0,
+      ended, hasEnded: ended.length > 0, endedLabel: '最近结束的 · ' + ended.length, showEnded: s.ended, endedFoldCls: s.ended ? '' : 'folded', toggleEnded: () => set({ ended: !s.ended }),
+      readouts, statRows, botSlot: flag(P.botSlot, true),
+      shapeCls: P.shape === 'square' ? 'sq-edge' : '',
+    };
+  }
+}
+</script>
+</body>
+</html>

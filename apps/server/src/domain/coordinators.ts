@@ -1,0 +1,732 @@
+import type { WebEventBus } from '../bus.ts';
+import { deckCoordinatorBackground } from '@vibench/prompts';
+import type { AdmissionCheck } from './issues/core.ts';
+import { isBlank } from './text.ts';
+import { coordinatorTransaction, startDeck } from './deck/start.ts';
+import { recordDeckLifecycle } from './deck/relations.ts';
+import { coordinatorIssueTools } from './coordinator-issues.ts';
+import { join } from 'node:path';
+import {
+  PreferenceError,
+  ROUTER_AGENTS,
+  previewModels,
+  CoordinatorsError,
+  createCoordinators,
+  crdCoordinators,
+  crdEntries,
+  crdRouterSessions,
+  crdWorkerSessions,
+  crdWorkers,
+  OWNER,
+  type Coordinators,
+  type CreateInput,
+} from '@vibench/coordinator';
+import type {
+  ClaudeProvider,
+  CoordinatorBlockResponse,
+  CoordinatorDetailVNext,
+  CoordinatorTaskDetail,
+  CoordinatorCancelMessageResponse,
+  CoordinatorEntryCommandResponse,
+  CoordinatorEntryResponse,
+  CoordinatorLifecycleResponse,
+  CoordinatorListResponse,
+  CoordinatorMessageInput,
+  CoordinatorMessageResponseVNext,
+  CoordinatorPreferenceReloadResponse,
+  CreateCoordinatorInput,
+  CoordinatorQuestionGroupAnswerInput,
+  CoordinatorQuestionGroupAnswerResponse,
+  CoordinatorReadResponse,
+  CoordinatorRenameResponse,
+  CoordinatorRetryResponseVNext,
+  CoordinatorRouterSwitchResponse,
+  CoordinatorSummary,
+  CoordinatorThreadPageVNext,
+  CoordinatorThreadQuery,
+  CoordinatorUpdatedEvent,
+  CoordinatorWorkerActionResponse,
+  CoordinatorWorkerItemsQuery,
+  CoordinatorWorkerItemsResponseVNext,
+  CoordinatorWorkerSwitchResponse,
+  DeckPreferenceResponse,
+  DeviceCoordinatorPreferenceResponse,
+  DeckStartInput,
+  DeckStartResponse,
+  Item,
+  ItemPage,
+  ItemWithDetail,
+  UpdateCoordinatorInput,
+} from '@vibench/http';
+import { vibenchPaths } from '@vibench/home';
+import type { AgentId } from '@vibench/protocol';
+import type { SessionsApi } from '@vibench/sessions';
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import type { Config } from '../config.ts';
+import type { Db, Tx } from '../db/client.ts';
+import { devices } from '../db/schema.ts';
+import { AppError, commandFailed, invalidRequest, notFound } from '../errors.ts';
+import type { DispatcherGateway } from '../gateway/gateway.ts';
+import { newId } from '../ids.ts';
+import type { Logger } from '../logger.ts';
+import type { AgentDirectory } from './agent-directory.ts';
+import { assertClaudeAllowed } from './claude-guard.ts';
+import { accountClaudeRuntime } from './claude-runtime.ts';
+import { vibenchHomeOf } from './devices.ts';
+import { coordinatorFile, coordinatorFilesHost, takeAttachments, typeByName } from './coordinator-files.ts';
+import type { ServedFile } from './file-serving.ts';
+import { requireProject } from './queries.ts';
+import {
+  blockView,
+  coordinatorDetail,
+  overviewRead,
+  deckStartMetadata,
+  questionView,
+  coordinatorMeta,
+  coordinatorRouter,
+  coordinatorSummary,
+  entryBlocks,
+  entryPreview,
+  entryView,
+} from './coordinator-views.ts';
+
+let revision = 0;
+
+type AgentEntry = Awaited<ReturnType<AgentDirectory['list']>>['agents'][number];
+type Login = DeviceCoordinatorPreferenceResponse['agents'][number]['login'];
+
+function loginOf(agent: AgentId, entry?: AgentEntry): Login {
+  const answer = entry?.inspection;
+  if (!answer || entry.stale || entry.error || answer.agent !== agent) return 'unknown';
+  if (answer.error && !['agent_not_found', 'agent_not_authenticated'].includes(answer.error.code)) return 'unknown';
+  if (!answer.installed || answer.error?.code === 'agent_not_found') return 'not_installed';
+  return answer.authenticated && !answer.error ? 'ready' : 'not_logged_in';
+}
+
+interface Options {
+  db: Db;
+  bus: WebEventBus;
+  gateway: DispatcherGateway;
+  agentDirectory: AgentDirectory;
+  sessions: SessionsApi;
+  isAdmitting: AdmissionCheck;
+  now: () => Date;
+  random: () => number;
+  logger: Logger;
+  coordinatorLimits?: Config['coordinatorLimits'];
+}
+
+export class CoordinatorService {
+  readonly coordinators: Coordinators;
+  private readonly options: Options;
+
+  constructor(options: Options) {
+    this.options = options;
+    const { db, now, random, sessions, logger } = options;
+    this.coordinators = createCoordinators(
+      {
+        ...options.coordinatorLimits,
+        db,
+        now,
+        random,
+        sessions,
+        log: logger,
+        background: ({ hostTag, cwd, deviceId }) => {
+          const device = db.select({ name: devices.name }).from(devices).where(eq(devices.id, deviceId)).get();
+          return deckCoordinatorBackground(requireProject(db, hostTag).name, cwd, device?.name ?? deviceId);
+        },
+        newId: () => newId('crd'),
+        routerDir: (deviceId, id) => {
+          const home = deviceHome(db, deviceId);
+          return home ? join(vibenchPaths(home).coordinators, id, 'router') : undefined;
+        },
+        planDir: (deviceId, id) => {
+          const home = deviceHome(db, deviceId);
+          return home ? join(vibenchPaths(home).coordinators, id, 'plans') : undefined;
+        },
+        claudeRuntime: (createdBy) => accountClaudeRuntime(db, createdBy),
+        files: coordinatorFilesHost(db, now),
+        // The device's $HOME, for ~/ in Workers' paths (B5): not the Vibench home.
+        deviceHome: (deviceId) =>
+          db.select({ home: devices.home }).from(devices).where(eq(devices.id, deviceId)).get()?.home ?? undefined,
+        localDeviceId: () => options.gateway.localDeviceId(),
+        inspectCatalog: async (deviceId, userId, provider) => {
+          this.assertDevice(db, deviceId);
+          const { catalog } = await this.readCatalog(deviceId, userId, provider, true);
+          return catalog;
+        },
+        agentCatalog: (deviceId, userId, provider) => this.agentCatalog(deviceId, userId, provider),
+      },
+      { tools: coordinatorIssueTools(db, options.gateway, sessions, options.bus, now, options.isAdmitting) },
+    );
+  }
+
+  /** refresh: ask the device even when its last answer is recent. */
+  private async readCatalog(
+    deviceId: string,
+    userId: string,
+    provider: ClaudeProvider | null | undefined,
+    refresh: boolean,
+  ) {
+    const { agentDirectory, logger } = this.options;
+    const ids = ['claude', 'codex', 'agy'] as const;
+    const entries = await Promise.all(
+      ids.map(async (agent) => {
+        const choice = agent === 'claude' ? { provider: provider ?? 'subscription', userId } : undefined;
+        const result = await agentDirectory.list(deviceId, refresh, undefined, agent, choice).catch((error) => {
+          logger.warn('could not inspect agent', { agent, deviceId, error: String(error) });
+          return undefined;
+        });
+        return result?.agents[0];
+      }),
+    );
+    const catalog: ReturnType<AgentDirectory['agentCatalog']> = {};
+    const agents = ids.map((agent, i) => {
+      const entry = entries[i];
+      const login = loginOf(agent, entry);
+      if (login === 'ready')
+        catalog[agent] = Object.fromEntries(entry!.inspection!.models.map(({ id, efforts }) => [id, efforts]));
+      else if (login !== 'unknown') catalog[agent] = false;
+      return { agent, canRunCoordinator: ROUTER_AGENTS.includes(agent), login };
+    });
+    if (provider === 'api' && entries[0]?.error) throw commandFailed(entries[0].error);
+    return { catalog, agents };
+  }
+
+  agentCatalog(
+    deviceId: string,
+    userId?: string,
+    provider?: ClaudeProvider | null,
+  ): ReturnType<AgentDirectory['agentCatalog']> {
+    return this.options.agentDirectory.agentCatalog(deviceId, userId, provider);
+  }
+
+  async create(
+    projectId: string,
+    createdBy: string,
+    provider: ClaudeProvider = 'subscription',
+    options: Omit<CreateCoordinatorInput, 'projectId' | 'provider'> = {},
+  ): Promise<string> {
+    const prepared = await this.prepare(projectId, createdBy, provider, options);
+    const id = coordinatorCommand(() =>
+      coordinatorTransaction(this.options.db, (scope) => {
+        this.checkPrepared(scope.tx, prepared);
+        return this.coordinators.create(prepared, scope);
+      }),
+    );
+    this.publishChange(id, projectId);
+    return id;
+  }
+
+  async startDeck(input: DeckStartInput, createdBy: string): Promise<DeckStartResponse> {
+    if (!input.issueIds.length && !input.attachments?.length && isBlank(input.text))
+      throw invalidRequest('请选择 Issue、填写消息或添加附件');
+    const prepared = await this.prepare(input.projectId, createdBy, input.provider ?? 'subscription', input, true);
+    const { db, now, bus } = this.options;
+    const { id, firstSeq, events } = coordinatorCommand(() =>
+      coordinatorTransaction(db, (scope) => {
+        this.checkPrepared(scope.tx, prepared);
+        return startDeck(this.coordinators, scope, prepared, input, now());
+      }),
+    );
+    bus.publish(events);
+    return { coordinator: this.detail(id, createdBy), firstSeq };
+  }
+
+  async devicePreference(deviceId: string, createdBy: string): Promise<DeviceCoordinatorPreferenceResponse> {
+    this.assertDevice(this.options.db, deviceId);
+    const { catalog, agents } = await this.readCatalog(deviceId, createdBy, 'subscription', false);
+    const preference = await this.coordinators.previewPreference({ deviceId, createdBy }, catalog);
+    return { preference, agents, models: previewModels(preference) };
+  }
+
+  async previewPreference(projectId: string, createdBy: string): Promise<DeckPreferenceResponse> {
+    const { db } = this.options;
+    const { deviceId, path } = requireProject(db, projectId);
+    this.assertDevice(db, deviceId);
+    const { catalog } = await this.readCatalog(deviceId, createdBy, 'subscription', false);
+    return { preference: await this.coordinators.previewPreference({ createdBy, deviceId, cwd: path }, catalog) };
+  }
+
+  private async prepare(
+    projectId: string,
+    createdBy: string,
+    provider: ClaudeProvider,
+    options: Omit<CreateCoordinatorInput, 'projectId' | 'provider'>,
+    validateRepo = false,
+  ): Promise<CreateInput> {
+    const { db } = this.options;
+    const project = requireProject(db, projectId);
+    const { deviceId } = project;
+    this.assertDevice(db, deviceId);
+
+    const { routerMode, routerModel, features } = options;
+    if (routerModel && !ROUTER_AGENTS.includes(routerModel.agent))
+      throw invalidRequest('该 Agent 还不能运行 Coordinator');
+    if (validateRepo) {
+      const result = await this.options.gateway.sendCommand(deviceId, 'repo.validate', { path: project.path });
+      if (!result.ok) throw commandFailed(result.error);
+      if (result.payload.path !== project.path) throw projectChanged();
+    }
+    const target = { hostTag: projectId, createdBy, deviceId, cwd: project.path };
+    const settings = await this.coordinators
+      .preparePreference(target, provider, {
+        ...(routerMode ? { read_project: routerMode === 'in-project' } : {}),
+        ...(routerModel
+          ? { models: [[routerModel.agent, routerModel.model, routerModel.effort].filter(Boolean).join('/')] }
+          : {}),
+        notify: features?.notify_router,
+      })
+      .catch((error) => {
+        if (
+          error instanceof PreferenceError &&
+          error.code === 'unavailable' &&
+          (!routerModel || routerModel.agent === 'claude')
+        )
+          assertClaudeAllowed(db, deviceId, 'claude');
+        return preferenceFailure(error);
+      });
+    return { ...target, ...settings };
+  }
+
+  private checkPrepared(tx: Tx, input: CreateInput) {
+    const { hostTag, deviceId, cwd, createdBy, defaults } = input;
+    const project = requireProject(tx, hostTag);
+    if (project.deviceId !== deviceId || project.path !== cwd) throw projectChanged();
+    this.assertDevice(tx, deviceId);
+    assertClaudeAllowed(tx, deviceId, defaults.router.agent);
+    if (defaults.router.provider === 'api') {
+      const error = this.options.agentDirectory.apiReadiness(deviceId, createdBy);
+      if (error) throw commandFailed(error);
+    }
+  }
+
+  private publishChange(coordinatorId: string, projectId: string) {
+    this.options.bus.publish([{ type: 'deck.changed', projectId, coordinatorId }]);
+  }
+
+  async reloadPreference(id: string, user: string): Promise<CoordinatorPreferenceReloadResponse> {
+    this.require(id);
+    const dropped = await this.coordinators.reloadPreference(id).catch(preferenceFailure);
+    const next = this.require(id);
+    return { rev: ++revision, summary: this.summary(next, user), meta: coordinatorMeta(next), dropped };
+  }
+
+  list(user: string): CoordinatorListResponse {
+    const marks = this.coordinators.readMarks(user);
+    const coordinators = this.coordinators
+      .list()
+      .map((row) => coordinatorSummary(this.options.db, this.coordinators, row, marks.get(row.id) ?? null));
+    coordinators.sort(
+      (a, b) =>
+        Number(a.state === 'ended') - Number(b.state === 'ended') ||
+        (b.lastActivityAt ?? b.createdAt).localeCompare(a.lastActivityAt ?? a.createdAt) ||
+        a.id.localeCompare(b.id),
+    );
+    return { rev: ++revision, coordinators };
+  }
+
+  detail(id: string, user: string): CoordinatorDetailVNext {
+    return coordinatorDetail(
+      this.options.db,
+      this.coordinators,
+      this.options.sessions,
+      this.require(id),
+      ++revision,
+      this.coordinators.readMarks(user, id).get(id) ?? null,
+    );
+  }
+
+  overview(id: string, user: string, have?: Record<string, string>) {
+    return overviewRead(this.detail(id, user), have);
+  }
+
+  task(id: string, n: number): CoordinatorTaskDetail {
+    this.require(id);
+    const found = this.coordinators.tasksWithNotes(id).find((task) => task.n === n);
+    if (!found) throw notFound('Task');
+    const { coordinatorId: _id, ...task } = found;
+    return { ...task, evidence: this.coordinators.taskEvidence(id).get(n) ?? [] };
+  }
+
+  markRead(id: string, user: string, seq: number): CoordinatorReadResponse {
+    this.require(id);
+    const readSeq = this.coordinators.markRead(id, user, seq);
+    if (readSeq === null) throw invalidRequest('已读位置必须在第一条和最后一条消息之间。');
+    return { readSeq };
+  }
+
+  answerGroup(
+    id: string,
+    group: number,
+    input: CoordinatorQuestionGroupAnswerInput,
+    by: string,
+  ): CoordinatorQuestionGroupAnswerResponse {
+    const api = this.coordinators;
+    const seq = coordinatorCommand(() => api.answerGroup(id, group, input.answers, by, input.note));
+    const entry = api.entry(id, seq);
+    const references = api.questionReferences(id);
+    const questions = api
+      .questions(id)
+      .filter((q) => q.askedEntry === group)
+      .map((q) => questionView(q, references));
+    if (!entry || !questions.length) throw new Error(`Missing committed Question group answer ${id}/${group}`);
+    return { rev: ++revision, questions, entry: entryView(api, entry) };
+  }
+
+  /** A file of the Coordinator (an attachment or an Artifact's snapshot), to serve; 404 for another's. */
+  file(id: string, fileId: string): ServedFile {
+    this.require(id);
+    const row = coordinatorFile(this.options.db, id, fileId);
+    if (!row) {
+      if (this.coordinators.artifactByFile(id, fileId)?.clearedAt)
+        throw new AppError(410, 'artifact_cleared', '这版 Artifact 的内容已清理');
+      throw new AppError(404, 'not_found', '文件不存在');
+    }
+    const { name, mime, size, sha256, bytes, createdAt } = row;
+    return { name, mime, size, sha256, bytes, deviceId: null, path: null, modifiedAt: createdAt };
+  }
+
+  /** A file a Worker's reply mentions, as it is now on the Coordinator's device: by its number only (B3). */
+  replyFile(id: string, n: number): ServedFile & { deviceId: string; path: string } {
+    const row = this.require(id);
+    const file = this.coordinators.replyFile(id, n);
+    if (!file) throw new AppError(404, 'not_found', '文件不存在');
+    const name = file.path.slice(file.path.lastIndexOf('/') + 1);
+    return {
+      name,
+      mime: typeByName(name),
+      size: 0,
+      sha256: null,
+      bytes: null,
+      deviceId: row.deviceId,
+      path: file.path,
+      modifiedAt: null,
+    };
+  }
+
+  /** With attachments (upload ids of ownerId): moved into coordinator_files in the same transaction as the words. */
+  say(id: string, input: CoordinatorMessageInput, ownerId: string): CoordinatorMessageResponseVNext {
+    const { text, attachments = [], to, via, takenOver, reactivate } = input;
+    const options = { to, via, takenOver, reactivate };
+    const { db, now } = this.options;
+    const { hostTag } = this.require(id);
+    const seq = coordinatorCommand(() =>
+      coordinatorTransaction(db, (scope) => {
+        const taken = takeAttachments(scope.tx, id, ownerId, attachments, now());
+        return this.coordinators.say(id, text, { ...options, attachments: taken, ...scope });
+      }),
+    );
+    this.publishChange(id, hostTag);
+    return this.entryCommandResponse(id, seq);
+  }
+
+  /** The user's words at seq, not given to the Router or a Worker yet. */
+  cancelMessage(id: string, seq: number): CoordinatorCancelMessageResponse {
+    return this.entryCommandResponse(
+      id,
+      coordinatorCommand(() => this.coordinators.cancelMessage(id, seq)),
+    );
+  }
+
+  interruptWorker(id: string, name: string): CoordinatorWorkerActionResponse {
+    return this.entryCommandResponse(
+      id,
+      coordinatorCommand(() => this.coordinators.interruptWorker(id, name)),
+    );
+  }
+
+  takeOver(id: string, name: string): CoordinatorWorkerActionResponse {
+    return this.entryCommandResponse(
+      id,
+      coordinatorCommand(() => this.coordinators.takeOver(id, name)),
+    );
+  }
+
+  handBack(id: string, name: string, summary: boolean): CoordinatorWorkerActionResponse {
+    return this.entryCommandResponse(
+      id,
+      coordinatorCommand(() => this.coordinators.handBack(id, name, summary)),
+    );
+  }
+
+  private entryCommandResponse(id: string, seq: number): CoordinatorEntryCommandResponse {
+    const entry = this.coordinators.entry(id, seq);
+    if (!entry) throw new Error(`Missing newly added Coordinator entry ${id}/${seq}`);
+    return { rev: ++revision, entry: entryView(this.coordinators, entry) };
+  }
+
+  thread(id: string, page: CoordinatorThreadQuery): CoordinatorThreadPageVNext {
+    this.require(id);
+    const api = this.coordinators;
+    const { entries, hasBefore, hasAfter, lastSeq, stableSeq } = api.threadPage(id, page);
+    const start = deckStartMetadata(this.options.db, id);
+    return {
+      rev: ++revision,
+      entries: entries.map((entry) => entryPreview(api, entry, start)),
+      blocks: entryBlocks(api, id, entries),
+      hasBefore,
+      hasAfter,
+      lastSeq,
+      stableSeq,
+    };
+  }
+
+  entry(id: string, seq: number): CoordinatorEntryResponse {
+    this.require(id);
+    const api = this.coordinators;
+    const entry = api.entry(id, seq);
+    if (!entry) throw new AppError(404, 'entry_not_found', 'Thread 条目不存在');
+    const start = deckStartMetadata(this.options.db, id);
+    return { rev: ++revision, entry: entryView(api, entry, undefined, start), blocks: entryBlocks(api, id, [entry]) };
+  }
+
+  block(id: string, n: number): CoordinatorBlockResponse {
+    this.require(id);
+    const view = this.coordinators.batch(id, n);
+    if (!view) throw notFound('Thread 块');
+    return { rev: ++revision, ...blockView(this.coordinators, id, view) };
+  }
+
+  workerItems(
+    id: string,
+    name: string,
+    { session, ...page }: CoordinatorWorkerItemsQuery,
+  ): CoordinatorWorkerItemsResponseVNext {
+    this.require(id);
+    const worker = this.coordinators.worker(id, name);
+    if (!worker) throw notFound('Worker');
+    const selected = worker.sessions.findLast((row) =>
+      session === undefined ? row.endedAt === null : row.n === session,
+    );
+    if (!selected) throw notFound('Worker 会话');
+    const sessionId = selected.sessionId;
+    const owner = this.sessionOwner(sessionId);
+    if (owner?.coordinatorId !== id || owner.who !== name || owner.n !== selected.n) throw notFound('Worker 会话');
+    return { sessionId, ...this.readItems(sessionId, page) };
+  }
+
+  sessionItems(sessionId: string, page: CoordinatorThreadQuery): ItemPage {
+    if (!this.sessionOwner(sessionId)) throw notFound('会话');
+    return this.readItems(sessionId, page);
+  }
+
+  sessionItem(sessionId: string, itemId: number): ItemWithDetail {
+    if (!this.sessionOwner(sessionId)) throw notFound('会话');
+    const item = this.options.sessions.item(sessionId, itemId);
+    if (!item) throw notFound('会话条目');
+    return item as ItemWithDetail;
+  }
+
+  sessionOwner(sessionId: string): ReturnType<Coordinators['ownerOfSession']> {
+    if (this.options.sessions.describe(sessionId)?.owner !== OWNER) return null;
+    return this.coordinators.ownerOfSession(sessionId);
+  }
+
+  retry(id: string, user: string): CoordinatorRetryResponseVNext {
+    this.require(id);
+    coordinatorCommand(() => this.coordinators.retryRouter(id));
+    const row = this.require(id);
+    return { rev: ++revision, summary: this.summary(row, user), router: this.router(row) };
+  }
+
+  switchRouterSession(id: string, by: string): CoordinatorRouterSwitchResponse {
+    const { switched } = coordinatorCommand(() => this.coordinators.switchRouterSession(id, by));
+    const row = this.require(id);
+    return { rev: ++revision, summary: this.summary(row, by), router: this.router(row), switched };
+  }
+
+  switchWorkerSession(id: string, name: string, by: string): CoordinatorWorkerSwitchResponse {
+    coordinatorCommand(() => this.coordinators.switchWorkerSession(id, name, by));
+    return { rev: ++revision };
+  }
+
+  update(id: string, input: UpdateCoordinatorInput, by: string): CoordinatorRenameResponse {
+    coordinatorCommand(() => this.coordinators.rename(id, input.title));
+    const row = this.require(id);
+    this.publishChange(id, row.hostTag);
+    return { rev: ++revision, summary: this.summary(row, by), meta: coordinatorMeta(row) };
+  }
+
+  /**
+   * At start, before the Coordinators are looked at: ends each open one whose Router's current session, or an
+   * active Worker's current session, is from before the sessions ran on the devices (sessions-on-device.md
+   * question 10). Such a session is on no device and dead; the Thread says the upgrade ended it, and the user
+   * can reopen it. Once a Coordinator: reopened, it keeps its dead Workers until its Router opens others, and a
+   * later start does not end it again.
+   */
+  endUpgraded(legacy: (sessionId: string) => boolean): void {
+    const { db, logger } = this.options;
+    const open = db
+      .select({ id: crdCoordinators.id })
+      .from(crdCoordinators)
+      .where(eq(crdCoordinators.status, 'open'))
+      .all();
+    for (const { id } of open) {
+      const router = db
+        .select({ sessionId: crdRouterSessions.sessionId })
+        .from(crdRouterSessions)
+        .where(and(eq(crdRouterSessions.coordinatorId, id), isNull(crdRouterSessions.endedAt)))
+        .all();
+      const workers = db
+        .select({ sessionId: crdWorkerSessions.sessionId })
+        .from(crdWorkerSessions)
+        .innerJoin(
+          crdWorkers,
+          and(
+            eq(crdWorkers.coordinatorId, crdWorkerSessions.coordinatorId),
+            eq(crdWorkers.name, crdWorkerSessions.name),
+          ),
+        )
+        .where(
+          and(eq(crdWorkers.coordinatorId, id), eq(crdWorkers.status, 'active'), isNull(crdWorkerSessions.endedAt)),
+        )
+        .all();
+      if (![...router, ...workers].some(({ sessionId }) => legacy(sessionId))) continue;
+      const endedBefore = db
+        .select({ seq: crdEntries.seq })
+        .from(crdEntries)
+        .where(
+          and(
+            eq(crdEntries.coordinatorId, id),
+            eq(crdEntries.kind, 'system.event'),
+            sql`json_extract(${crdEntries.content}, '$.event') = 'coordinator_ended'`,
+            sql`json_extract(${crdEntries.content}, '$.cause') = 'system_upgrade'`,
+          ),
+        )
+        .get();
+      if (endedBefore) continue;
+      this.changeLifecycle(id, 'end', 'system_upgrade');
+      logger.info('a Coordinator on sessions from before the upgrade is ended', { coordinatorId: id });
+    }
+  }
+
+  private changeLifecycle(id: string, action: 'end' | 'reopen', cause?: 'system_upgrade') {
+    const events = coordinatorCommand(() =>
+      coordinatorTransaction(this.options.db, (scope) => {
+        const { at } = action === 'end' ? this.coordinators.end(id, cause, scope) : this.coordinators.reopen(id, scope);
+        return recordDeckLifecycle(scope.tx, id, action, at);
+      }),
+    );
+    this.options.bus.publish(events);
+  }
+
+  lifecycle(id: string, action: 'end' | 'reopen', user: string): CoordinatorLifecycleResponse {
+    this.changeLifecycle(id, action);
+    const row = this.require(id);
+    return { rev: ++revision, summary: this.summary(row, user), meta: coordinatorMeta(row), router: this.router(row) };
+  }
+
+  updated(id: string): CoordinatorUpdatedEvent | null {
+    const row = this.coordinators.get(id);
+    return row ? { type: 'coordinator.updated', rev: ++revision, summary: this.summary(row) } : null;
+  }
+
+  private summary(row: ReturnType<CoordinatorService['require']>, user?: string): CoordinatorSummary {
+    // coordinator.updated is broadcast to every login. Never put a user's private cursor on it.
+    const readSeq = user === undefined ? null : (this.coordinators.readMarks(user, row.id).get(row.id) ?? null);
+    return coordinatorSummary(this.options.db, this.coordinators, row, readSeq);
+  }
+
+  private router(row: ReturnType<CoordinatorService['require']>) {
+    return coordinatorRouter(
+      this.options.db,
+      this.options.sessions,
+      row,
+      this.coordinators.threadState(row.id).pendingCount,
+    );
+  }
+
+  private readItems(sessionId: string, page: CoordinatorThreadQuery): ItemPage {
+    // Sessions returns the shared ItemPage shape with item JSON typed as records.
+    return this.options.sessions.items(sessionId, page) as ItemPage;
+  }
+
+  private require(id: string) {
+    const row = this.coordinators.get(id);
+    if (!row) throw notFound('Coordinator');
+    return row;
+  }
+
+  private assertDevice(tx: Tx, deviceId: string): void {
+    const { gateway } = this.options;
+    if (!gateway.isOnline(deviceId)) throw commandFailed({ code: 'dispatcher_offline', message: 'Dispatcher 不在线' });
+    // 放开非主机设备时要同时提供向主机写入全局 coordinator.yaml 的通道。
+    if (!gateway.isLoopback(deviceId))
+      throw new AppError(422, 'coordinator_device_not_local', '当前 Coordinator 只支持 Server 所在的设备');
+    if (!deviceHome(tx, deviceId))
+      throw new AppError(422, 'coordinator_device_home_unknown', '设备没有报告 Vibench 根目录或 HOME');
+  }
+}
+
+function projectChanged() {
+  return new AppError(409, 'project_changed', '项目的设备或目录已变化，请重新读取项目再开工');
+}
+
+function coordinatorCommand<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    if (!(error instanceof CoordinatorsError)) throw error;
+    switch (error.refusal) {
+      case 'coordinator_ended':
+        throw new AppError(409, 'coordinator_ended', error.message);
+      case 'worker_not_found':
+        throw notFound('Worker');
+      case 'message_not_found':
+        throw new AppError(404, 'entry_not_found', '没有这条消息');
+      case 'switch_refused':
+        throw new AppError(409, 'coordinator_switch_refused', error.message);
+      case 'worker_archived':
+      case 'worker_settling':
+      case 'worker_not_working':
+      case 'worker_taken_over':
+      case 'takeover_changed':
+      case 'nothing_to_hand_back':
+      case 'message_already_sent':
+      case 'message_not_sent':
+        throw new AppError(409, `coordinator_${error.refusal}`, error.message);
+    }
+    switch (error.code) {
+      case 'not_found':
+        throw notFound('Coordinator');
+      case 'question_not_found':
+        throw notFound('Question');
+      case 'question_not_open':
+        throw new AppError(409, 'question_not_open', error.message);
+      case 'invalid_answer':
+      case 'invalid_defaults':
+      case 'invalid_title':
+      case 'invalid_message':
+        throw invalidRequest(error.message);
+      case 'coordinator_not_ended':
+        throw new AppError(409, 'coordinator_not_ended', error.message);
+      case 'not_allowed':
+        throw new AppError(409, 'coordinator_retry_refused', error.message);
+      default:
+        throw error;
+    }
+  }
+}
+
+function preferenceFailure(error: unknown): never {
+  if (!(error instanceof PreferenceError)) throw error;
+  const codes = {
+    missing: [404, 'coordinator_preference_missing'],
+    invalid: [422, 'coordinator_preference_invalid'],
+    unavailable: [422, 'coordinator_model_unavailable'],
+    ended: [409, 'coordinator_ended'],
+    offline: [503, 'dispatcher_offline'],
+  } as const;
+  const [status, code] = codes[error.code];
+  throw new AppError(status, code, error.userMessage);
+}
+
+function deviceHome(tx: Tx, deviceId: string): string | null {
+  const row = tx
+    .select({ home: devices.home, vibenchHome: devices.vibenchHome })
+    .from(devices)
+    .where(eq(devices.id, deviceId))
+    .get();
+  return row ? vibenchHomeOf(row) : null;
+}

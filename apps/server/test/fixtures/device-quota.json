@@ -1,0 +1,51 @@
+{
+  "claude": {
+    "type": "rate_limit_event",
+    "rate_limit_info": {
+      "status": "allowed",
+      "resetsAt": 1790754000,
+      "rateLimitType": "five_hour",
+      "overageStatus": "rejected",
+      "overageDisabledReason": "org_level_disabled_until",
+      "isUsingOverage": false,
+      "unifiedWindows": {
+        "five_hour": {
+          "utilization": 0.23,
+          "resetsAt": 1790754000
+        },
+        "seven_day": {
+          "utilization": 0.35,
+          "resetsAt": 1791190800
+        }
+      }
+    },
+    "uuid": "836b28cc-c9ab-4f89-85bb-cd10dabb9613",
+    "session_id": "159b9d37-2a90-4bdb-8c61-6576b0ab37ea"
+  },
+  "codex": {
+    "method": "account/rateLimits/updated",
+    "params": {
+      "rateLimits": {
+        "limitId": "codex",
+        "limitName": null,
+        "normalModelSlug": null,
+        "primary": {
+          "usedPercent": 29,
+          "windowDurationMins": 10080,
+          "resetsAt": 1792309552
+        },
+        "secondary": null,
+        "credits": {
+          "hasCredits": false,
+          "unlimited": false,
+          "balance": "0"
+        },
+        "individualLimit": null,
+        "spendControlReached": null,
+        "planType": "prolite",
+        "rateLimitReachedType": null
+      }
+    },
+    "emittedAtMs": 1791713311175
+  }
+}

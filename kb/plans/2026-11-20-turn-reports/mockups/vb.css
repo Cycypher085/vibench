@@ -1,0 +1,332 @@
+/* Vibench's panel, register and lamps, for the turn-report design canvas (tokens from apps/web/src/index.css). */
+.vb {
+  --sans: "Overpass", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
+  --mono: "Overpass Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --bg: oklch(0.925 0.017 168);
+  --desk: oklch(0.9 0.02 170);
+  --edge: oklch(0.87 0.02 170);
+  --card: oklch(0.99 0.004 168);
+  --rule: oklch(0.885 0.028 205);
+  --track: oklch(0.62 0.02 205);
+  --fg: oklch(0.23 0.022 215);
+  --muted: oklch(0.44 0.02 205);
+  --secondary: oklch(0.965 0.009 168);
+  --worn: oklch(0.9 0.016 170);
+  --accent: oklch(0.895 0.02 170);
+  --input: oklch(0.72 0.022 190);
+  --pressed: oklch(0.855 0.026 180);
+  --plate: oklch(0.22 0.018 220);
+  --plate-ink: oklch(0.97 0.004 168);
+  --action: oklch(0.38 0.045 195);
+  --action-ink: oklch(0.97 0.004 168);
+  --ring: oklch(0.5 0.12 60);
+  --lamp-white: oklch(0.995 0.002 168);
+  --lamp-off: oklch(0.84 0.012 185);
+  --danger: oklch(0.58 0.21 27);
+  --danger-ground: oklch(0.955 0.03 25);
+  --danger-ink: oklch(0.42 0.16 27);
+  --caution-ground: oklch(0.955 0.05 85);
+  --caution-ink: oklch(0.42 0.1 65);
+  --hand: oklch(0.8 0.16 75);
+  --work: oklch(0.62 0.15 250);
+  --work-ink: oklch(0.45 0.14 255);
+  --ask: oklch(0.78 0.16 65);
+  --ask-edge: oklch(0.8 0.13 65);
+  --ask-ground: oklch(0.965 0.04 70);
+  --ask-ink: oklch(0.48 0.13 55);
+  --done: oklch(0.63 0.16 150);
+  --done-edge: oklch(0.78 0.1 150);
+  --done-ink: oklch(0.44 0.11 150);
+  --fault: oklch(0.58 0.21 27);
+  --fault-edge: oklch(0.75 0.12 25);
+  --stopped: oklch(0.88 0.16 98);
+  --stopped-edge: oklch(0.84 0.15 95);
+  --stopped-ground: oklch(0.975 0.045 98);
+  --stopped-ink: oklch(0.45 0.08 85);
+  --ink-rim: color-mix(in oklch, var(--fg) 60%, transparent);
+  font-family: var(--sans);
+  color: var(--fg);
+  background: var(--bg);
+  font-size: 15px;
+  line-height: 1.625;
+  -webkit-font-smoothing: antialiased;
+}
+.vb.night {
+  --bg: oklch(0.2 0.014 225);
+  --desk: oklch(0.225 0.015 225);
+  --edge: oklch(0.27 0.015 225);
+  --card: oklch(0.235 0.014 222);
+  --rule: oklch(0.31 0.02 215);
+  --track: oklch(0.5 0.02 205);
+  --fg: oklch(0.93 0.01 168);
+  --muted: oklch(0.72 0.02 195);
+  --secondary: oklch(0.29 0.015 222);
+  --worn: oklch(0.27 0.014 222);
+  --accent: oklch(0.3 0.016 222);
+  --input: oklch(0.45 0.02 210);
+  --pressed: oklch(0.345 0.02 215);
+  --plate: oklch(0.9 0.01 168);
+  --plate-ink: oklch(0.2 0.014 225);
+  --action: oklch(0.76 0.045 190);
+  --action-ink: oklch(0.2 0.014 225);
+  --ring: oklch(0.78 0.15 75);
+  --lamp-white: oklch(0.97 0.004 168);
+  --lamp-off: oklch(0.36 0.014 215);
+  --danger: oklch(0.66 0.2 27);
+  --danger-ground: oklch(0.27 0.05 27);
+  --danger-ink: oklch(0.86 0.08 27);
+  --caution-ground: oklch(0.28 0.045 75);
+  --caution-ink: oklch(0.87 0.1 80);
+  --work: oklch(0.7 0.14 250);
+  --work-ink: oklch(0.84 0.08 250);
+  --ask: oklch(0.8 0.15 65);
+  --ask-edge: oklch(0.66 0.13 65);
+  --ask-ground: oklch(0.28 0.05 65);
+  --ask-ink: oklch(0.86 0.1 70);
+  --done: oklch(0.7 0.17 150);
+  --done-edge: oklch(0.55 0.1 150);
+  --done-ink: oklch(0.84 0.1 150);
+  --fault: oklch(0.66 0.2 27);
+  --fault-edge: oklch(0.55 0.13 27);
+  --stopped: oklch(0.88 0.15 98);
+  --stopped-edge: oklch(0.72 0.13 95);
+  --stopped-ground: oklch(0.27 0.045 95);
+  --stopped-ink: oklch(0.86 0.1 95);
+  color-scheme: dark;
+}
+.vb *, .vb *::before, .vb *::after { box-sizing: border-box; }
+.vb p, .vb h1, .vb h2, .vb h3, .vb ol, .vb ul { margin: 0; }
+.vb ol, .vb ul { padding: 0; list-style: none; }
+.vb button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; }
+.vb a { color: inherit; }
+.vb :focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; border-radius: 2px; }
+.vb .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.vb .mu { color: var(--muted); }
+.vb .b { font-weight: 700; }
+.vb .sb { font-weight: 600; }
+.vb .s12 { font-size: 12px; }
+.vb .s13 { font-size: 13px; line-height: 1.6; }
+.vb .grow { flex: 1 1 auto; min-width: 0; }
+.vb .trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vb .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.vb .gap { flex: 1 1 auto; }
+.vb .hl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vb .stack { display: flex; flex-direction: column; gap: 8px; }
+.vb .ico { width: 14px; height: 14px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.vb .ico.lg { width: 16px; height: 16px; }
+
+/* ---- lamps (components/signals.tsx) ---- */
+.vb .lamp { display: inline-block; flex-shrink: 0; border-radius: 50%; border: 1px solid; }
+.vb .lamp.sm { width: 10px; height: 10px; }
+.vb .lamp.md { width: 14px; height: 14px; }
+.vb .lamp.lg { width: 18px; height: 18px; }
+.vb .lamp.done { background: var(--done); border-color: color-mix(in oklch, var(--done), black 25%); }
+.vb .lamp.work { background: var(--work); border-color: color-mix(in oklch, var(--work), black 28%); }
+.vb .lamp.ask { background: var(--ask); border-color: color-mix(in oklch, var(--ask), black 25%); }
+.vb .lamp.fault { background: var(--fault); border-color: color-mix(in oklch, var(--fault), black 25%); }
+.vb .lamp.stopped { background: var(--stopped); border-color: color-mix(in oklch, var(--stopped), black 25%); }
+.vb .lamp.idle { background: var(--lamp-white); border-color: var(--track); }
+.vb .lamp.off { background: var(--lamp-off); border-color: color-mix(in oklch, var(--lamp-off), black 18%); box-shadow: inset 0 1px 2px oklch(0 0 0 / 0.25); }
+.vb.night .lamp.done { box-shadow: 0 0 7px 1px color-mix(in oklch, var(--done) 50%, transparent); }
+.vb.night .lamp.work { box-shadow: 0 0 7px 1px color-mix(in oklch, var(--work) 55%, transparent); }
+.vb.night .lamp.ask { box-shadow: 0 0 7px 1px color-mix(in oklch, var(--ask) 55%, transparent); }
+.vb.night .lamp.fault { box-shadow: 0 0 7px 1px color-mix(in oklch, var(--fault) 55%, transparent); }
+.vb.night .lamp.stopped { box-shadow: 0 0 7px 1px color-mix(in oklch, var(--stopped) 55%, transparent); }
+.vb .breathe { animation: vb-breathe 1.4s ease-in-out infinite; }
+@keyframes vb-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .vb .breathe { animation: none; } }
+
+/* ---- plates and tags ---- */
+.vb .plate { display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border: 1px solid var(--ink-rim); border-radius: 2px; background: var(--card); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; line-height: 1; white-space: nowrap; }
+.vb .plate.faint { border-color: var(--input); color: var(--muted); background: transparent; }
+/* A fact of the turn's report that something was done: a rimmed tag, never a plate or a lamp. */
+.vb .fact { display: inline-flex; align-items: center; height: 22px; padding: 0 6px 1px; border: 1px solid var(--ink-rim); border-radius: 2px; background: var(--card); font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; flex-shrink: 0; }
+/* A fact that nothing of the kind was done: faded words, no rim. */
+.vb .nofact { font-size: 12px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+/* VerdictTag (features/submissions/verdict.tsx): a band at its foot in the verdict's colour. */
+.vb .verdict { position: relative; display: inline-flex; align-items: center; height: 22px; padding: 0 7px 3px; border: 1px solid; border-radius: 2px; background: var(--card); font-size: 12px; font-weight: 700; line-height: 1; white-space: nowrap; flex-shrink: 0; overflow: hidden; }
+.vb .verdict::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; }
+.vb .verdict.pass { border-color: var(--done-edge); color: var(--done-ink); }
+.vb .verdict.pass::after { background: var(--done); }
+.vb .verdict.fail { border-color: var(--fault-edge); color: var(--danger-ink); }
+.vb .verdict.fail::after { background: var(--fault); }
+.vb .verdict.needs { border-color: var(--ask-edge); color: var(--ask-ink); }
+.vb .verdict.needs::after { background: var(--ask); }
+.vb .edited { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; border: 1px solid var(--input); border-radius: 2px; font-size: 11px; color: var(--muted); }
+.vb .vmark { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 4px; border-radius: 2px; background: var(--plate); color: var(--plate-ink); font-family: var(--mono); font-size: 11px; font-weight: 600; }
+
+/* ---- buttons and keys ---- */
+.vb .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--input); border-radius: 3px; background: var(--card); box-shadow: 0 2px 0 color-mix(in oklch, var(--input) 70%, transparent); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.vb .btn:hover { background: var(--accent); }
+.vb .btn.ghost { border-color: transparent; background: transparent; box-shadow: none; }
+.vb .btn.ghost:hover { background: var(--accent); }
+.vb .btn.primary { background: var(--action); color: var(--action-ink); border-color: var(--action); }
+.vb .btn.danger { background: oklch(0.55 0.2 27); color: white; border-color: oklch(0.45 0.2 27); }
+.vb .btn.sm { height: 28px; padding: 0 8px; font-size: 12.5px; }
+.vb .btn[disabled] { opacity: 0.55; cursor: default; }
+/* The turn's own key: opens every step of the turn; latched in while the turn is open. */
+.vb .turnkey { display: inline-flex; align-items: center; gap: 3px; height: 26px; padding: 0 6px 0 8px; border: 1px solid var(--input); border-radius: 3px; background: var(--card); box-shadow: 0 2px 0 color-mix(in oklch, var(--input) 70%, transparent); font-size: 12px; font-weight: 600; white-space: nowrap; flex-shrink: 0; position: relative; }
+.vb .turnkey::before { content: ""; position: absolute; inset: -8px -4px; }
+.vb .turnkey:hover { background: var(--accent); }
+.vb .turnkey.on { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--fg), inset 0 3px 0 oklch(0 0 0 / 0.1); border-color: transparent; }
+.vb .chev { width: 14px; height: 14px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; color: var(--muted); }
+.vb .chev.up { transform: rotate(180deg); }
+.vb .linkish { font-size: 13px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--input); text-underline-offset: 4px; }
+.vb .linkish:hover { text-decoration-color: var(--fg); }
+
+/* ---- the register (features/timeline/parts.tsx Sheet / Row) ---- */
+.vb .sheet { position: relative; display: flex; flex-direction: column; background: var(--card); border-top: 1px solid var(--edge); border-bottom: 1px solid var(--edge); }
+.vb .sheet::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(1rem - 1px); width: 2px; background: color-mix(in oklch, var(--track) 60%, transparent); z-index: 1; }
+.vb .sheet::after { content: ""; position: absolute; top: 0; bottom: 0; right: 3rem; width: 1px; background: var(--rule); z-index: 1; }
+.vb .gapband { height: 14px; background: var(--bg); position: relative; }
+.vb .gapband::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(1rem - 1px); width: 2px; background: color-mix(in oklch, var(--track) 60%, transparent); }
+.vb .row { position: relative; display: grid; grid-template-columns: 2rem minmax(0, 1fr) 3rem; border-bottom: 1px solid var(--rule); }
+.vb .row:last-child { border-bottom: 0; }
+.vb .row.user { background: var(--secondary); }
+.vb .row.lit { background: var(--accent); }
+.vb .node { position: relative; z-index: 2; display: flex; height: 36px; align-items: center; justify-content: center; }
+.vb .cell { min-width: 0; padding: 8px 8px 8px 0; }
+.vb .time { padding: 10px 10px 0 0; text-align: right; font-family: var(--mono); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.vb .n-user { display: block; width: 12px; height: 12px; border-radius: 2px; background: var(--plate); }
+.vb .n-dot { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--track); }
+.vb .n-stack { display: flex; flex-direction: column; align-items: center; gap: 3px; background: var(--card); padding: 2px 0; }
+.vb .n-stack i { display: block; width: 4px; height: 4px; border-radius: 50%; background: var(--track); }
+/* The Reporter's node: its clipboard drawn on the track, never round (it is not a lamp). */
+.vb .n-report { display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; background: var(--card); color: var(--muted); }
+.vb .row.user .n-report { background: var(--secondary); }
+
+/* ---- a turn card ---- */
+.vb .th { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: 13px; }
+.vb .th .no { font-weight: 700; flex-shrink: 0; }
+.vb .th .facts { font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vb .th .err { font-size: 12px; font-weight: 700; color: var(--danger-ink); flex-shrink: 0; }
+.vb .th .state { font-size: 12px; color: var(--muted); flex-shrink: 0; }
+/* What folds by itself: the opening message, the reply, the report. */
+.vb .fold { display: flex; width: calc(100% + 12px); align-items: center; gap: 8px; margin: -3px -6px; padding: 3px 6px; border-radius: 2px; min-height: 28px; }
+.vb .fold:hover { background: color-mix(in oklch, var(--accent) 70%, transparent); }
+.vb .you { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; flex-shrink: 0; }
+.vb .opening { font-size: 13.5px; line-height: 1.6; }
+.vb .origin { font-size: 13px; color: var(--muted); }
+.vb .msgfull { font-size: 15px; line-height: 1.625; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vb .foldfoot { display: flex; align-items: center; gap: 4px; height: 30px; margin-top: 2px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.vb .foldfoot:hover { color: var(--fg); }
+.vb .reply { font-size: 15px; line-height: 1.625; overflow-wrap: anywhere; }
+.vb .clamp3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.vb .clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.vb .replybtn { display: block; width: calc(100% + 12px); margin: -3px -6px; padding: 3px 6px; border-radius: 2px; }
+.vb .replybtn:hover { background: color-mix(in oklch, var(--accent) 70%, transparent); }
+.vb .md { font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; }
+.vb .md p + p, .vb .md p + ul, .vb .md ul + p { margin-top: 8px; }
+.vb .md ul { padding-left: 1.1em; list-style: disc; }
+.vb .md li::marker { color: var(--track); }
+.vb .md code { font-family: var(--mono); font-size: 0.86em; background: var(--worn); padding: 1px 4px; border-radius: 2px; }
+.vb .md strong { font-weight: 700; }
+
+/* ---- the report on a turn ---- */
+.vb .rep { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
+.vb .rep .lbl { font-size: 12px; font-weight: 700; flex-shrink: 0; margin-right: 2px; }
+.vb .rep .start { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.vb .rep .sep { color: var(--input); flex-shrink: 0; }
+.vb .rbox { margin-top: 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--secondary); padding: 10px 12px; font-size: 13.5px; line-height: 1.65; display: flex; flex-direction: column; gap: 10px; }
+.vb .rbox .hr { border-top: 1px solid var(--edge); padding-top: 10px; }
+.vb .rkv { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 4px; font-size: 13px; align-items: baseline; }
+.vb .rkv dt { font-size: 12px; font-weight: 700; color: var(--muted); }
+.vb .rkv dd { margin: 0; min-width: 0; }
+.vb .tiles { display: flex; flex-wrap: wrap; gap: 6px; }
+.vb .tile { width: 92px; border: 1px solid var(--edge); border-radius: 3px; background: var(--card); overflow: hidden; font-size: 11px; }
+.vb .tile .pic { height: 56px; background: repeating-linear-gradient(135deg, var(--worn) 0 6px, var(--secondary) 6px 12px); display: flex; align-items: center; justify-content: center; color: var(--muted); font-family: var(--mono); font-size: 10px; }
+.vb .tile .nm { padding: 3px 5px; font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vb .rfault { color: var(--danger-ink); }
+.vb .ticks { display: flex; flex-wrap: wrap; align-items: center; margin: 0 -2px; }
+.vb .tick { display: flex; align-items: center; height: 24px; padding: 0 2px; }
+.vb .tick i { display: block; width: 6px; height: 16px; border-radius: 1px; background: var(--lamp-off); }
+.vb .tick i.e { background: var(--fault); }
+.vb .tick i.t { width: 6px; height: 6px; border-radius: 50%; background: var(--track); margin: 0 1px; }
+.vb .tick i.w { background: var(--work); }
+.vb .toolline { display: flex; align-items: center; height: 24px; font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vb .callrow { display: flex; align-items: center; gap: 8px; min-width: 0; font-family: var(--mono); font-size: 13px; }
+.vb .callrow .nm { font-weight: 700; flex-shrink: 0; }
+.vb .callrow .sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.vb .sysline { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+
+/* ---- session pane chrome ---- */
+.vb .pane { display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--edge); overflow: hidden; }
+.vb .phead { flex-shrink: 0; border-bottom: 1px solid var(--edge); padding: 6px 6px 10px 16px; display: flex; flex-direction: column; gap: 4px; }
+.vb .scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-top: 10px; }
+.vb .composer { flex-shrink: 0; border-top: 1px solid var(--edge); background: var(--desk); padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.vb .field { min-height: 44px; border: 1px solid var(--input); border-radius: 3px; background: var(--card); padding: 10px 12px; font-size: 16px; color: var(--muted); }
+.vb .cfg { font-size: 13px; color: var(--muted); }
+.vb .cfg b { color: var(--fg); font-weight: 700; }
+
+/* ---- the issue column: a section, the session list, the card ---- */
+.vb .seclabel { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--edge); border-bottom: 0; border-radius: 4px 4px 0 0; background: var(--card); font-size: 15px; font-weight: 700; position: relative; top: 1px; }
+.vb .secsheet { border: 1px solid var(--edge); border-radius: 0 4px 4px 4px; background: var(--card); padding: 6px 18px 14px; }
+.vb .slhead { display: grid; grid-template-columns: 24px 36px minmax(0, 1fr) minmax(0, 1.2fr) auto 22px; gap: 8px; align-items: center; height: 36px; border-bottom: 1px solid var(--rule); font-size: 12px; font-weight: 700; color: var(--muted); }
+.vb .srow { display: grid; grid-template-columns: 24px 36px minmax(0, 1fr) minmax(0, 1.2fr) auto 22px; gap: 8px; align-items: center; min-height: 52px; border-bottom: 1px solid var(--rule); font-size: 14px; }
+.vb .srow .nm { font-family: var(--mono); font-weight: 700; }
+.vb .srow .info { font-family: var(--mono); font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vb .srow .info b { color: var(--fg); }
+.vb .srow .st { font-size: 13px; color: var(--muted); text-align: right; display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.vb .scard { margin: 2px 0 12px; border: 1px solid var(--rule); border-radius: 4px; background: var(--secondary); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.vb .scard .title { font-size: 15px; font-weight: 700; line-height: 1.4; }
+.vb .tier { display: flex; flex-direction: column; gap: 4px; }
+.vb .tierlabel { font-size: 12px; font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+/* The last turn's block: paper on the card, its head the way to it in the session pane. */
+.vb .lastturn { border: 1px solid var(--rule); border-radius: 4px; background: var(--card); }
+.vb .lthead { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--rule); font-size: 13px; }
+.vb .ltbody { padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+.vb .ltrow { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 1.6; }
+.vb .ltrow > .k { width: 46px; flex-shrink: 0; font-size: 12px; font-weight: 700; color: var(--muted); padding-top: 1px; }
+.vb .ltrow > .v { min-width: 0; flex: 1 1 auto; }
+/* What goes on now: the composer's indication row in small, the session's desk. */
+.vb .now { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 3px; background: var(--desk); font-size: 14px; }
+.vb .now .what { font-weight: 700; flex-shrink: 0; }
+.vb .now.ask { border-color: var(--ask-edge); background: var(--ask-ground); }
+.vb .now.ask .what { color: var(--ask-ink); }
+.vb .cardfoot { display: flex; align-items: center; gap: 4px; margin-left: -8px; }
+
+/* ---- revision 2 (2026-11-20): the report as a paragraph of three lines, the steps' key on the strip ---- */
+/* The report folded: its facts lead a paragraph of the conclusion, cut after three lines. */
+.vb .rp { font-size: 13.5px; line-height: 1.65; color: var(--fg); overflow-wrap: anywhere; }
+.vb .rp .lbl { font-size: 12px; font-weight: 700; margin-right: 6px; }
+.vb .rp .ico { vertical-align: -2px; margin-right: 4px; color: var(--muted); }
+.vb .rp .fact, .vb .rp .verdict { display: inline-flex; height: 20px; vertical-align: 1px; margin-right: 4px; }
+.vb .rp .verdict { padding-bottom: 3px; }
+.vb .rp .nofact { margin-right: 6px; }
+.vb .rp .sep { color: var(--input); margin-right: 6px; }
+.vb .clamp3b { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.vb .repbtn { display: flex; align-items: flex-start; gap: 6px; width: calc(100% + 12px); margin: 0 -6px; padding: 3px 6px; border-radius: 2px; text-align: left; }
+.vb .repbtn:hover { background: color-mix(in oklch, var(--accent) 70%, transparent); }
+.vb .repbtn .chev { margin-top: 4px; }
+.vb .repmore { margin-top: 8px; border-top: 1px solid var(--rule); padding-top: 8px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+/* A message the server wrote: what it is on a small line, its start on the next. */
+.vb .origin2 { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.vb .origin2 .what { font-size: 12px; color: var(--muted); }
+.vb .origin2 .start { font-size: 13.5px; line-height: 1.55; color: var(--fg); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A call's node: a prompt's chevron on the track, in the call's state. */
+.vb .n-call { display: flex; align-items: center; justify-content: center; width: 16px; height: 18px; background: var(--card); color: var(--muted); }
+.vb .n-call svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.vb .n-call.e { color: var(--danger); }
+.vb .n-call.w { color: var(--work); }
+.vb .row.lit .n-call, .vb .row.lit .n-dot { box-shadow: 0 0 0 3px var(--accent); }
+.vb .row.lit .n-call { background: var(--accent); }
+.vb .row.lit { background: var(--accent); outline: 2px solid var(--ring); outline-offset: -2px; }
+.vb .callrow .err { font-family: var(--sans); font-size: 12px; font-weight: 700; color: var(--danger-ink); flex-shrink: 0; }
+/* The strip stays over the steps it opened, while that turn is in view. */
+.vb .row.stuck { position: sticky; top: 0; z-index: 4; background: var(--card); box-shadow: 0 1px 0 var(--rule); }
+.vb button.tick { border-radius: 2px; }
+.vb button.tick:hover i { transform: scaleY(1.25); }
+.vb button.tick:hover i.t { transform: scale(1.5); }
+.vb .tick i { transition: transform 0.15s; }
+.vb .tick.on i { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ring); }
+.vb .stepline { display: flex; align-items: center; gap: 8px; height: 26px; min-width: 0; font-size: 13px; }
+.vb .stepline .place { font-family: var(--mono); font-size: 12px; color: var(--muted); flex-shrink: 0; }
+.vb .stepkey { margin-left: auto; }
+.vb .endkey { display: flex; align-items: center; min-height: 36px; }
+
+/* ---- the review document around the mocks (only on gallery boards) ---- */
+.vb .cap { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: 0.02em; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.vb .cap .w { font-family: var(--mono); font-weight: 400; font-size: 11px; }
+.vb .board { padding: 24px; display: flex; flex-direction: column; gap: 22px; }
+.vb .note { font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+.vb .annot { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 2px; background: var(--hand); color: oklch(0.2 0.02 60); font-family: var(--mono); font-size: 11px; font-weight: 700; flex-shrink: 0; }

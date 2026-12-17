@@ -1,0 +1,102 @@
+import { CancelledError } from '@tanstack/react-query';
+import { ApiError } from './api/client.ts';
+import { deviceErrorWords, SIGNAL_BOX_AGENTS } from './device-error.ts';
+
+/** The refusals of talking with Workers and interrupting them (web.md P5), said by their code. */
+const TAKEOVER_CHANGED = '接管状态刚变了，请确认后再发';
+const REFUSALS: Record<string, string> = {
+  coordinator_worker_settling: '它上一轮的记录还没到齐，过几秒再发。',
+  coordinator_worker_archived: '它已经归档了。到它的会话里说话可以重新启用它。',
+  coordinator_worker_not_working: '它现在没有可以打断的回合。',
+  coordinator_nothing_to_hand_back: '你现在没有接管这个 Worker。',
+  coordinator_worker_taken_over: '这个 Worker 已被接管，请确认最新状态。',
+  coordinator_takeover_changed: TAKEOVER_CHANGED,
+  coordinator_message_not_sent: '这条消息没有送出，不用取消。',
+};
+
+/**
+ * What the server said, as it said it: its message and, when there is one, the raw detail. The refusals
+ * of talking with Workers are said in the page's own words.
+ */
+export function errorWords(error: unknown): string {
+  if (error instanceof ApiError) {
+    const refusal = REFUSALS[error.code];
+    if (refusal) return refusal;
+    const message = error.detail ? `${error.message}：${error.detail}` : error.message;
+    if (error.code === 'claude_api_key_missing' || error.code === 'claude_api_transport_unprotected') {
+      const hint = deviceErrorWords(error, { retry: '试', agentsPage: SIGNAL_BOX_AGENTS })?.hint;
+      if (hint) return `${message.replace(/。$/, '')}。${hint}`;
+    }
+    return message;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
+export type CoordinatorCommand =
+  | 'send'
+  | 'create'
+  | 'answer'
+  | 'rename'
+  | 'reload'
+  | 'switch'
+  | 'end'
+  | 'reopen'
+  | 'retry'
+  | 'takeover'
+  | 'handback'
+  | 'interrupt'
+  | 'cancel';
+
+/** As each reads before 「没成功」: an English name with its space. */
+const NAMES = {
+  answer: '回答',
+  rename: '改名',
+  reload: '重新读取配置',
+  switch: '换会话',
+  end: 'End ',
+  reopen: 'Reopen ',
+  retry: '重试',
+  takeover: '接管',
+  handback: '交回',
+  interrupt: '打断',
+  cancel: '取消发送',
+} as const;
+
+/**
+ * The answer was lost on the way: the server may have done it. These commands are the server's own
+ * writes, so only the request's trip leaves that open (R5; lib/delivery.ts is for sends to a device).
+ * The API client throws an ApiError for every refusal and for a request that got no response; anything
+ * else came after the server answered 2xx, such as a direct connection dropping while the body is read.
+ */
+const answerLost = (error: unknown) =>
+  !(error instanceof ApiError) || ['outcome_unknown', 'network_error'].includes(error.code);
+
+export function takeoverConflict(error: unknown) {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const code = error.code.replace(/^coordinator_/, '');
+  return ['worker_taken_over', 'takeover_changed', 'nothing_to_hand_back'].includes(code) ? code : null;
+}
+
+/** What a failed command says. One whose answer was lost is never called undone, nor asked for again. */
+export function commandFailure(command: CoordinatorCommand, error: unknown): string {
+  // The words were waiting when the connection changed under them (coordinator-sync.ts).
+  if (error instanceof CancelledError) return '没发出去，原稿还在：连接换过了';
+  if (command === 'send' && takeoverConflict(error)) return TAKEOVER_CHANGED;
+  const why = errorWords(error);
+  const lost = answerLost(error);
+  if (command === 'send')
+    return lost ? `不确定送到没有，原稿还在。Thread 里没出现再发：${why}` : `没发出去，原稿还在：${why}`;
+  if (command === 'create') return lost ? `不确定建成没有，列表里没出现再建：${why}` : `没有建成：${why}`;
+  // Someone else's answer or the Router's cancel got there first; the page reads the group again.
+  if (command === 'answer' && error instanceof ApiError && error.code === 'question_not_open')
+    return '这一组问题已经答过或取消了，你的回答没有送出。页面上是现在的状态';
+  const name = NAMES[command];
+  return lost ? `不确定这次${name}成没成，以页面读回的状态为准：${why}` : `${name}没成功：${why}`;
+}
+
+/** Why words said to `to` (a Worker's name; the Router otherwise) were not cancelled: too late names who has them. */
+export function cancelFailure(to: string | null, error: unknown): string {
+  if (error instanceof ApiError && error.code === 'coordinator_message_already_sent')
+    return `${to === null || to === 'router' ? 'Coordinator' : to} 已经收到，取消不了`;
+  return commandFailure('cancel', error);
+}

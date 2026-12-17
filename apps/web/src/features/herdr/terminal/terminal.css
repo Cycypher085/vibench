@@ -1,0 +1,4 @@
+/* Keep repeated glyphs monospaced in both xterm's width cache and its rendered rows. */
+.herdr-terminal .xterm { padding: 0; font-variant-ligatures: none; }
+.herdr-terminal .xterm-viewport { overflow: hidden !important; }
+.herdr-terminal .xterm:focus-within { outline: 1px solid var(--ring); outline-offset: 2px; }

@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_01",
+  "name": "repo.validate",
+  "ok": true,
+  "payload": {
+    "path": "/Users/me/Code/demo",
+    "currentBranch": null
+  }
+}

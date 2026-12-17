@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Deck B · Project 一条窄条 · 选了 vibench，输入框带两个 Issue、「选项」展开</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="coord.css">
+<link rel="stylesheet" href="deck.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="height: 100vh; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif; color: #1d1d1d">
+<dc-import name="DeckB" project="vibench" tags="236,241" opts="{{ true }}" dark="{{dark}}" hint-size="100%,100vh"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark": {"editor": "boolean", "default": false}, "$preview": {"width": 1440, "height": 900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { dark: this.props.dark ?? false };
+  }
+}
+</script>
+</body>
+</html>

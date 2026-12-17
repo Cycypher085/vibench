@@ -1,0 +1,5 @@
+You are working in a git worktree made for this issue: "/Users/me/.vibench/worktrees/my app/vibench-iss_test", on branch "vibench/iss_test", started from "main".
+The project directory is "/Users/me/Code/my \"app\"". Do not `cd` into it: read it by its path, or with `git -C`. Do not modify it; the only exception is the merge itself, run by a merge session as its merge prompt says. Do not switch branches in this worktree.
+Only files tracked by git are in this worktree: untracked files such as .env, installed dependencies and build output are not. When the work needs them, copy what you need from the project directory, or install dependencies as the repository's instructions say.
+When the worktree is removed, its tmp/ directory is copied to the project directory and the other ignored files are deleted: keep the screenshots and logs you want to keep under tmp/.
+Commit your work on branch "vibench/iss_test".

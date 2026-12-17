@@ -1,0 +1,151 @@
+{
+  "type": "session_snapshot",
+  "snapshot": {
+    "version": "0.9.5",
+    "protocol": 22,
+    "focused_workspace_id": "w1",
+    "focused_tab_id": "w1:t1",
+    "focused_pane_id": "w1:p1",
+    "workspaces": [
+      {
+        "workspace_id": "w1",
+        "number": 1,
+        "label": "vibench-herdr",
+        "focused": true,
+        "pane_count": 2,
+        "tab_count": 2,
+        "active_tab_id": "w1:t1",
+        "agent_status": "idle"
+      }
+    ],
+    "tabs": [
+      {
+        "tab_id": "w1:t1",
+        "workspace_id": "w1",
+        "number": 1,
+        "label": "1",
+        "focused": true,
+        "pane_count": 1,
+        "agent_status": "idle"
+      },
+      {
+        "tab_id": "w1:t2",
+        "workspace_id": "w1",
+        "number": 2,
+        "label": "probe",
+        "focused": false,
+        "pane_count": 1,
+        "agent_status": "unknown"
+      }
+    ],
+    "panes": [
+      {
+        "pane_id": "w1:p1",
+        "terminal_id": "term_65f979d89924e1",
+        "workspace_id": "w1",
+        "tab_id": "w1:t1",
+        "focused": true,
+        "cwd": "/home/tester/Code/vibench-herdr",
+        "foreground_cwd": "/home/tester/Code/vibench-herdr",
+        "agent": "codex",
+        "terminal_title": "vibench-herdr",
+        "terminal_title_stripped": "vibench-herdr",
+        "agent_status": "idle",
+        "scroll": {
+          "offset_from_bottom": 0,
+          "max_offset_from_bottom": 0,
+          "viewport_rows": 39
+        },
+        "revision": 4
+      },
+      {
+        "pane_id": "w1:p2",
+        "terminal_id": "term_65f979db91bd22",
+        "workspace_id": "w1",
+        "tab_id": "w1:t2",
+        "focused": false,
+        "cwd": "/private/tmp",
+        "foreground_cwd": "/private/tmp",
+        "terminal_title": "/private/tmp",
+        "terminal_title_stripped": "/private/tmp",
+        "agent_status": "unknown",
+        "scroll": {
+          "offset_from_bottom": 0,
+          "max_offset_from_bottom": 0,
+          "viewport_rows": 39
+        },
+        "revision": 2
+      }
+    ],
+    "layouts": [
+      {
+        "workspace_id": "w1",
+        "tab_id": "w1:t1",
+        "zoomed": false,
+        "area": {
+          "x": 0,
+          "y": 0,
+          "width": 94,
+          "height": 39
+        },
+        "focused_pane_id": "w1:p1",
+        "panes": [
+          {
+            "pane_id": "w1:p1",
+            "focused": true,
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 94,
+              "height": 39
+            }
+          }
+        ],
+        "splits": []
+      },
+      {
+        "workspace_id": "w1",
+        "tab_id": "w1:t2",
+        "zoomed": false,
+        "area": {
+          "x": 0,
+          "y": 0,
+          "width": 94,
+          "height": 39
+        },
+        "focused_pane_id": "w1:p2",
+        "panes": [
+          {
+            "pane_id": "w1:p2",
+            "focused": true,
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 94,
+              "height": 39
+            }
+          }
+        ],
+        "splits": []
+      }
+    ],
+    "agents": [
+      {
+        "terminal_id": "term_65f979d89924e1",
+        "agent": "codex",
+        "terminal_title": "vibench-herdr",
+        "terminal_title_stripped": "vibench-herdr",
+        "agent_status": "idle",
+        "workspace_id": "w1",
+        "tab_id": "w1:t1",
+        "pane_id": "w1:p1",
+        "focused": true,
+        "state_change_seq": 2,
+        "completion_seq": 2,
+        "cwd": "/home/tester/Code/vibench-herdr",
+        "foreground_cwd": "/home/tester/Code/vibench-herdr",
+        "revision": 4
+      }
+    ]
+  }
+}

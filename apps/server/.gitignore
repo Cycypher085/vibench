@@ -1,0 +1,6 @@
+# everything local dev and test runs leave: databases and backups, exports, and the relay state dir (relay
+# credential, Noise private key, owner lock, control socket; src/relay/state.ts, identity.ts)
+/data/
+
+# the synthetic old databases the switch test reads (test/support/legacy-db.ts)
+!/test/fixtures/legacy-*.sqlite.gz

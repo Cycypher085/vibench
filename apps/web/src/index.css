@@ -1,0 +1,908 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/overpass";
+@import "@fontsource-variable/overpass-mono";
+
+/*
+ * Overpass draws the backtick (U+0060) with no width, on top of the next letter: `sleep` reads
+ * as "s̀leep". People and claude write backticks all the time, so the sans takes this one
+ * character from Overpass Mono, the same file that is already loaded for the mono face.
+ */
+@font-face {
+  font-family: "Vibench Backtick";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/overpass-mono/files/overpass-mono-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0060;
+}
+
+/*
+ * Enamel panel by day, the same panel at night. The CSS reads only <html data-theme>: the user's
+ * pick in the menu, auto worked out into light or dark by the page (index.html, app/theme.tsx).
+ */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@theme inline {
+  --font-sans: "Vibench Backtick", "Overpass Variable", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  --font-mono: "Overpass Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-terminal: var(--terminal-background);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-panel-edge: var(--panel-edge);
+  --color-desk: var(--desk);
+  --color-rule: var(--rule);
+  --color-track: var(--track);
+  --color-plate: var(--plate);
+  --color-plate-ink: var(--plate-ink);
+  --color-action: var(--action);
+  --color-action-ink: var(--action-ink);
+  --color-pressed: var(--pressed);
+  --color-lamp-white: var(--lamp-white);
+  --color-lamp-off: var(--lamp-off);
+  --color-danger: var(--danger);
+  --color-danger-fill: var(--danger-fill);
+  --color-danger-ground: var(--danger-ground);
+  --color-danger-ink: var(--danger-ink);
+  --color-caution-ground: var(--caution-ground);
+  --color-caution-ink: var(--caution-ink);
+  --color-hand: var(--hand);
+  --color-plate-amber: var(--plate-amber);
+  /* The signal slot an element is in (a .sig-<slot> class on it or above it): bg-s-lamp, border-s-edge… */
+  --color-s-lamp: var(--s-lamp);
+  --color-s-edge: var(--s-edge);
+  --color-s-ground: var(--s-ground);
+  --color-s-ink: var(--s-ink);
+
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 6px;
+  --radius-2xl: 8px;
+}
+
+:root {
+  /* Terminal ANSI colors assume a dark surface, regardless of the surrounding app theme. */
+  --terminal-background: oklch(0.235 0.014 222);
+  --terminal-foreground: oklch(0.93 0.01 168);
+  --terminal-selection: oklch(0.3 0.016 222);
+
+  /*
+   * The register's paper and its ink by day and by night, both here: the appearance page's swatch
+   * sheet draws each colour on either (kb/plans/2026-11-10-theme-settings/appearance-settings.md).
+   */
+  --card-light: oklch(0.99 0.004 168);
+  --card-dark: oklch(0.235 0.014 222);
+  --foreground-light: oklch(0.23 0.022 215);
+  --foreground-dark: oklch(0.93 0.01 168);
+
+  /* The panel: pale gray-green enamel. */
+  --background: oklch(0.925 0.017 168);
+  --foreground: var(--foreground-light);
+  --panel-edge: oklch(0.87 0.02 170);
+  /* The control desk: the same enamel, one shade deeper. */
+  --desk: oklch(0.9 0.02 170);
+  /* The register: ruled paper on the desk. */
+  --card: var(--card-light);
+  --card-foreground: oklch(0.23 0.022 215);
+  --popover: oklch(0.99 0.004 168);
+  --popover-foreground: oklch(0.23 0.022 215);
+  --rule: oklch(0.885 0.028 205);
+  --track: oklch(0.62 0.02 205);
+
+  /*
+   * Engraving black: the small engraved marks alone (an ordinal, the user's marker, the account's
+   * initial, the wordmark), never what is chosen, a button or a status plate (DESIGN.md「Colors」).
+   */
+  --plate: oklch(0.22 0.018 220);
+  --plate-ink: oklch(0.97 0.004 168);
+  /* The primary button: deep blue-green enamel under light lettering, lighter than the plates. */
+  --action: oklch(0.38 0.045 195);
+  --action-ink: oklch(0.97 0.004 168);
+  --primary: var(--action);
+  --primary-foreground: var(--action-ink);
+  /* What is chosen or held down: the enamel one shade deeper than the panel, always under an ink rim. */
+  --pressed: oklch(0.855 0.026 180);
+
+  /* Day and night both here: grey in the signal palette is these three, and is drawn in either theme. */
+  --secondary-light: oklch(0.965 0.009 168);
+  --secondary-dark: oklch(0.29 0.015 222);
+  --muted-foreground-light: oklch(0.44 0.02 205);
+  --muted-foreground-dark: oklch(0.72 0.02 195);
+  --input-light: oklch(0.72 0.022 190);
+  --input-dark: oklch(0.45 0.02 210);
+  --secondary: var(--secondary-light);
+  --secondary-foreground: oklch(0.23 0.022 215);
+  --muted: oklch(0.9 0.016 170);
+  --muted-foreground: var(--muted-foreground-light);
+  --accent: oklch(0.895 0.02 170);
+  --accent-foreground: oklch(0.23 0.022 215);
+  --border: oklch(0.82 0.02 175);
+  --input: var(--input-light);
+  --ring: oklch(0.5 0.12 60);
+
+  /* The white lamp (idle, ready, resumed) and the unlit one: neutral, never assigned a colour. */
+  --lamp-white: oklch(0.995 0.002 168);
+  --lamp-off: oklch(0.84 0.012 185);
+  /* Red as a surface under white letters (plates, the interrupt button), not as a lamp. */
+  --danger-fill: oklch(0.55 0.2 27);
+  /* The red of a fault box's edge and of what did not send: fixed, whatever 出错 is painted in. */
+  --danger: oklch(0.58 0.21 27);
+  /* Where the user put a hand: the caret, the selection, plan annotations, a drop target, a caution's edge. */
+  --hand: oklch(0.8 0.16 75);
+  /* The amber plate (a device not logged in or not ready, a worktree gone), under dark letters. */
+  --plate-amber: oklch(0.8 0.16 75);
+
+  --destructive: oklch(0.52 0.2 27);
+  --danger-ground: oklch(0.955 0.03 25);
+  --danger-ink: oklch(0.42 0.16 27);
+  --caution-ground: oklch(0.955 0.05 85);
+  --caution-ink: oklch(0.42 0.1 65);
+
+  /*
+   * The signal palette (kb/plans/2026-11-10-theme-settings/index.md): each colour in four uses, lamp (round
+   * lamps and square marks), edge (a frame), ground (under text) and ink (text on its ground). Each
+   * has a day and a night value, so a page can draw the other theme too; the plain name follows
+   * data-theme. Twelve colours, in the palette's order (lib/signal-scheme.ts HUES); the appearance page
+   * draws each in both themes from the raw values (its swatch sheet).
+   */
+  --hue-red-lamp-light: oklch(0.58 0.21 27);
+  --hue-red-edge-light: oklch(0.75 0.12 25);
+  --hue-red-ground-light: oklch(0.955 0.03 25);
+  --hue-red-ink-light: oklch(0.42 0.16 27);
+  --hue-red-lamp-dark: oklch(0.66 0.2 27);
+  --hue-red-edge-dark: oklch(0.55 0.13 27);
+  --hue-red-ground-dark: oklch(0.27 0.05 27);
+  --hue-red-ink-dark: oklch(0.86 0.08 27);
+  --hue-orange-lamp-light: oklch(0.68 0.18 45);
+  --hue-orange-edge-light: oklch(0.78 0.12 45);
+  --hue-orange-ground-light: oklch(0.96 0.04 45);
+  --hue-orange-ink-light: oklch(0.47 0.14 45);
+  --hue-orange-lamp-dark: oklch(0.74 0.17 45);
+  --hue-orange-edge-dark: oklch(0.58 0.13 45);
+  --hue-orange-ground-dark: oklch(0.28 0.05 45);
+  --hue-orange-ink-dark: oklch(0.86 0.09 45);
+  --hue-amber-lamp-light: oklch(0.78 0.16 65);
+  --hue-amber-edge-light: oklch(0.8 0.13 65);
+  --hue-amber-ground-light: oklch(0.965 0.04 70);
+  --hue-amber-ink-light: oklch(0.48 0.13 55);
+  --hue-amber-lamp-dark: oklch(0.8 0.15 65);
+  --hue-amber-edge-dark: oklch(0.66 0.13 65);
+  --hue-amber-ground-dark: oklch(0.28 0.05 65);
+  --hue-amber-ink-dark: oklch(0.86 0.1 70);
+  --hue-yellow-lamp-light: oklch(0.88 0.16 98);
+  --hue-yellow-edge-light: oklch(0.84 0.15 95);
+  --hue-yellow-ground-light: oklch(0.975 0.045 98);
+  --hue-yellow-ink-light: oklch(0.45 0.08 85);
+  --hue-yellow-lamp-dark: oklch(0.88 0.15 98);
+  --hue-yellow-edge-dark: oklch(0.72 0.13 95);
+  --hue-yellow-ground-dark: oklch(0.27 0.045 95);
+  --hue-yellow-ink-dark: oklch(0.86 0.1 95);
+  --hue-lime-lamp-light: oklch(0.78 0.17 125);
+  --hue-lime-edge-light: oklch(0.82 0.13 125);
+  --hue-lime-ground-light: oklch(0.97 0.045 125);
+  --hue-lime-ink-light: oklch(0.45 0.1 125);
+  --hue-lime-lamp-dark: oklch(0.82 0.17 125);
+  --hue-lime-edge-dark: oklch(0.62 0.12 125);
+  --hue-lime-ground-dark: oklch(0.27 0.045 125);
+  --hue-lime-ink-dark: oklch(0.86 0.1 125);
+  --hue-green-lamp-light: oklch(0.63 0.16 150);
+  --hue-green-edge-light: oklch(0.78 0.1 150);
+  --hue-green-ground-light: oklch(0.965 0.03 150);
+  --hue-green-ink-light: oklch(0.44 0.11 150);
+  --hue-green-lamp-dark: oklch(0.7 0.17 150);
+  --hue-green-edge-dark: oklch(0.55 0.1 150);
+  --hue-green-ground-dark: oklch(0.27 0.04 150);
+  --hue-green-ink-dark: oklch(0.84 0.1 150);
+  --hue-teal-lamp-light: oklch(0.65 0.11 195);
+  --hue-teal-edge-light: oklch(0.8 0.07 195);
+  --hue-teal-ground-light: oklch(0.965 0.02 195);
+  --hue-teal-ink-light: oklch(0.43 0.08 195);
+  --hue-teal-lamp-dark: oklch(0.72 0.11 195);
+  --hue-teal-edge-dark: oklch(0.55 0.08 195);
+  --hue-teal-ground-dark: oklch(0.27 0.035 195);
+  --hue-teal-ink-dark: oklch(0.85 0.07 195);
+  --hue-blue-lamp-light: oklch(0.62 0.15 250);
+  --hue-blue-edge-light: oklch(0.78 0.09 250);
+  --hue-blue-ground-light: oklch(0.965 0.02 250);
+  --hue-blue-ink-light: oklch(0.45 0.14 255);
+  --hue-blue-lamp-dark: oklch(0.7 0.14 250);
+  --hue-blue-edge-dark: oklch(0.55 0.1 250);
+  --hue-blue-ground-dark: oklch(0.27 0.04 250);
+  --hue-blue-ink-dark: oklch(0.84 0.08 250);
+  --hue-indigo-lamp-light: oklch(0.55 0.17 275);
+  --hue-indigo-edge-light: oklch(0.76 0.09 275);
+  --hue-indigo-ground-light: oklch(0.965 0.02 275);
+  --hue-indigo-ink-light: oklch(0.42 0.15 275);
+  --hue-indigo-lamp-dark: oklch(0.66 0.15 275);
+  --hue-indigo-edge-dark: oklch(0.52 0.12 275);
+  --hue-indigo-ground-dark: oklch(0.27 0.045 275);
+  --hue-indigo-ink-dark: oklch(0.84 0.08 275);
+  --hue-purple-lamp-light: oklch(0.58 0.17 305);
+  --hue-purple-edge-light: oklch(0.78 0.09 305);
+  --hue-purple-ground-light: oklch(0.965 0.025 305);
+  --hue-purple-ink-light: oklch(0.43 0.15 305);
+  --hue-purple-lamp-dark: oklch(0.7 0.15 305);
+  --hue-purple-edge-dark: oklch(0.55 0.12 305);
+  --hue-purple-ground-dark: oklch(0.27 0.045 305);
+  --hue-purple-ink-dark: oklch(0.85 0.08 305);
+  --hue-pink-lamp-light: oklch(0.66 0.17 350);
+  --hue-pink-edge-light: oklch(0.8 0.09 350);
+  --hue-pink-ground-light: oklch(0.965 0.025 350);
+  --hue-pink-ink-light: oklch(0.47 0.15 350);
+  --hue-pink-lamp-dark: oklch(0.74 0.15 350);
+  --hue-pink-edge-dark: oklch(0.57 0.12 350);
+  --hue-pink-ground-dark: oklch(0.28 0.045 350);
+  --hue-pink-ink-dark: oklch(0.86 0.08 350);
+  --hue-grey-lamp-light: oklch(0.62 0.015 200);
+  --hue-grey-edge-light: var(--input-light);
+  --hue-grey-ground-light: var(--secondary-light);
+  --hue-grey-ink-light: var(--muted-foreground-light);
+  --hue-grey-lamp-dark: oklch(0.55 0.015 210);
+  --hue-grey-edge-dark: var(--input-dark);
+  --hue-grey-ground-dark: var(--secondary-dark);
+  --hue-grey-ink-dark: var(--muted-foreground-dark);
+
+  --hue-red-lamp: var(--hue-red-lamp-light);
+  --hue-red-edge: var(--hue-red-edge-light);
+  --hue-red-ground: var(--hue-red-ground-light);
+  --hue-red-ink: var(--hue-red-ink-light);
+  --hue-orange-lamp: var(--hue-orange-lamp-light);
+  --hue-orange-edge: var(--hue-orange-edge-light);
+  --hue-orange-ground: var(--hue-orange-ground-light);
+  --hue-orange-ink: var(--hue-orange-ink-light);
+  --hue-amber-lamp: var(--hue-amber-lamp-light);
+  --hue-amber-edge: var(--hue-amber-edge-light);
+  --hue-amber-ground: var(--hue-amber-ground-light);
+  --hue-amber-ink: var(--hue-amber-ink-light);
+  --hue-yellow-lamp: var(--hue-yellow-lamp-light);
+  --hue-yellow-edge: var(--hue-yellow-edge-light);
+  --hue-yellow-ground: var(--hue-yellow-ground-light);
+  --hue-yellow-ink: var(--hue-yellow-ink-light);
+  --hue-lime-lamp: var(--hue-lime-lamp-light);
+  --hue-lime-edge: var(--hue-lime-edge-light);
+  --hue-lime-ground: var(--hue-lime-ground-light);
+  --hue-lime-ink: var(--hue-lime-ink-light);
+  --hue-green-lamp: var(--hue-green-lamp-light);
+  --hue-green-edge: var(--hue-green-edge-light);
+  --hue-green-ground: var(--hue-green-ground-light);
+  --hue-green-ink: var(--hue-green-ink-light);
+  --hue-teal-lamp: var(--hue-teal-lamp-light);
+  --hue-teal-edge: var(--hue-teal-edge-light);
+  --hue-teal-ground: var(--hue-teal-ground-light);
+  --hue-teal-ink: var(--hue-teal-ink-light);
+  --hue-blue-lamp: var(--hue-blue-lamp-light);
+  --hue-blue-edge: var(--hue-blue-edge-light);
+  --hue-blue-ground: var(--hue-blue-ground-light);
+  --hue-blue-ink: var(--hue-blue-ink-light);
+  --hue-indigo-lamp: var(--hue-indigo-lamp-light);
+  --hue-indigo-edge: var(--hue-indigo-edge-light);
+  --hue-indigo-ground: var(--hue-indigo-ground-light);
+  --hue-indigo-ink: var(--hue-indigo-ink-light);
+  --hue-purple-lamp: var(--hue-purple-lamp-light);
+  --hue-purple-edge: var(--hue-purple-edge-light);
+  --hue-purple-ground: var(--hue-purple-ground-light);
+  --hue-purple-ink: var(--hue-purple-ink-light);
+  --hue-pink-lamp: var(--hue-pink-lamp-light);
+  --hue-pink-edge: var(--hue-pink-edge-light);
+  --hue-pink-ground: var(--hue-pink-ground-light);
+  --hue-pink-ink: var(--hue-pink-ink-light);
+  --hue-grey-lamp: var(--hue-grey-lamp-light);
+  --hue-grey-edge: var(--hue-grey-edge-light);
+  --hue-grey-ground: var(--hue-grey-ground-light);
+  --hue-grey-ink: var(--hue-grey-ink-light);
+
+  /*
+   * The assignment: which colour of the palette each slot is painted in, for day and night at once
+   * (the palette switches itself). lib/signal-scheme.ts DEFAULT_SCHEME says the same.
+   * Agent lamps: at work, waiting on you, done, a fault.
+   */
+  --sig-work-lamp: var(--hue-blue-lamp);
+  --sig-work-edge: var(--hue-blue-edge);
+  --sig-work-ground: var(--hue-blue-ground);
+  --sig-work-ink: var(--hue-blue-ink);
+  --sig-ask-lamp: var(--hue-amber-lamp);
+  --sig-ask-edge: var(--hue-amber-edge);
+  --sig-ask-ground: var(--hue-amber-ground);
+  --sig-ask-ink: var(--hue-amber-ink);
+  --sig-done-lamp: var(--hue-green-lamp);
+  --sig-done-edge: var(--hue-green-edge);
+  --sig-done-ground: var(--hue-green-ground);
+  --sig-done-ink: var(--hue-green-ink);
+  --sig-fault-lamp: var(--hue-red-lamp);
+  --sig-fault-edge: var(--hue-red-edge);
+  --sig-fault-ground: var(--hue-red-ground);
+  --sig-fault-ink: var(--hue-red-ink);
+  /* The categories of 待你处理: 出了问题, 要你决定, 停下来了, 可以收尾. */
+  --sig-cat-fault-lamp: var(--hue-red-lamp);
+  --sig-cat-fault-edge: var(--hue-red-edge);
+  --sig-cat-fault-ground: var(--hue-red-ground);
+  --sig-cat-fault-ink: var(--hue-red-ink);
+  --sig-cat-decide-lamp: var(--hue-amber-lamp);
+  --sig-cat-decide-edge: var(--hue-amber-edge);
+  --sig-cat-decide-ground: var(--hue-amber-ground);
+  --sig-cat-decide-ink: var(--hue-amber-ink);
+  --sig-cat-stopped-lamp: var(--hue-yellow-lamp);
+  --sig-cat-stopped-edge: var(--hue-yellow-edge);
+  --sig-cat-stopped-ground: var(--hue-yellow-ground);
+  --sig-cat-stopped-ink: var(--hue-yellow-ink);
+  --sig-cat-wrapup-lamp: var(--hue-green-lamp);
+  --sig-cat-wrapup-edge: var(--hue-green-edge);
+  --sig-cat-wrapup-ground: var(--hue-green-ground);
+  --sig-cat-wrapup-ink: var(--hue-green-ink);
+  /* Workflow states, by type. */
+  --sig-wf-backlog-lamp: var(--hue-grey-lamp);
+  --sig-wf-backlog-edge: var(--hue-grey-edge);
+  --sig-wf-backlog-ground: var(--hue-grey-ground);
+  --sig-wf-backlog-ink: var(--hue-grey-ink);
+  --sig-wf-todo-lamp: var(--hue-grey-lamp);
+  --sig-wf-todo-edge: var(--hue-grey-edge);
+  --sig-wf-todo-ground: var(--hue-grey-ground);
+  --sig-wf-todo-ink: var(--hue-grey-ink);
+  --sig-wf-in-progress-lamp: var(--hue-blue-lamp);
+  --sig-wf-in-progress-edge: var(--hue-blue-edge);
+  --sig-wf-in-progress-ground: var(--hue-blue-ground);
+  --sig-wf-in-progress-ink: var(--hue-blue-ink);
+  --sig-wf-in-review-lamp: var(--hue-amber-lamp);
+  --sig-wf-in-review-edge: var(--hue-amber-edge);
+  --sig-wf-in-review-ground: var(--hue-amber-ground);
+  --sig-wf-in-review-ink: var(--hue-amber-ink);
+  --sig-wf-to-merge-lamp: var(--hue-green-lamp);
+  --sig-wf-to-merge-edge: var(--hue-green-edge);
+  --sig-wf-to-merge-ground: var(--hue-green-ground);
+  --sig-wf-to-merge-ink: var(--hue-green-ink);
+  --sig-wf-done-lamp: var(--hue-green-lamp);
+  --sig-wf-done-edge: var(--hue-green-edge);
+  --sig-wf-done-ground: var(--hue-green-ground);
+  --sig-wf-done-ink: var(--hue-green-ink);
+  --sig-wf-cancelled-lamp: var(--hue-grey-lamp);
+  --sig-wf-cancelled-edge: var(--hue-grey-edge);
+  --sig-wf-cancelled-ground: var(--hue-grey-ground);
+  --sig-wf-cancelled-ink: var(--hue-grey-ink);
+  /* Verdicts: passed, did not pass, waiting on you. */
+  --sig-verdict-pass-lamp: var(--hue-green-lamp);
+  --sig-verdict-pass-edge: var(--hue-green-edge);
+  --sig-verdict-pass-ground: var(--hue-green-ground);
+  --sig-verdict-pass-ink: var(--hue-green-ink);
+  --sig-verdict-fail-lamp: var(--hue-red-lamp);
+  --sig-verdict-fail-edge: var(--hue-red-edge);
+  --sig-verdict-fail-ground: var(--hue-red-ground);
+  --sig-verdict-fail-ink: var(--hue-red-ink);
+  --sig-verdict-needs-user-lamp: var(--hue-amber-lamp);
+  --sig-verdict-needs-user-edge: var(--hue-amber-edge);
+  --sig-verdict-needs-user-ground: var(--hue-amber-ground);
+  --sig-verdict-needs-user-ink: var(--hue-amber-ink);
+
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --background: oklch(0.2 0.014 225);
+  --foreground: var(--foreground-dark);
+  --panel-edge: oklch(0.27 0.015 225);
+  --desk: oklch(0.225 0.015 225);
+  --card: var(--card-dark);
+  --card-foreground: oklch(0.93 0.01 168);
+  --popover: oklch(0.26 0.015 222);
+  --popover-foreground: oklch(0.93 0.01 168);
+  --rule: oklch(0.31 0.02 215);
+  --track: oklch(0.5 0.02 205);
+
+  --plate: oklch(0.9 0.01 168);
+  --plate-ink: oklch(0.2 0.014 225);
+  --action: oklch(0.76 0.045 190);
+  --action-ink: oklch(0.2 0.014 225);
+  --pressed: oklch(0.345 0.02 215);
+
+  --secondary: var(--secondary-dark);
+  --secondary-foreground: oklch(0.93 0.01 168);
+  --muted: oklch(0.27 0.014 222);
+  --muted-foreground: var(--muted-foreground-dark);
+  --accent: oklch(0.3 0.016 222);
+  --accent-foreground: oklch(0.93 0.01 168);
+  --border: oklch(0.34 0.016 220);
+  --input: var(--input-dark);
+  --ring: oklch(0.78 0.15 75);
+
+  --lamp-white: oklch(0.97 0.004 168);
+  --lamp-off: oklch(0.36 0.014 215);
+  --danger-fill: oklch(0.52 0.19 27);
+  --danger: oklch(0.66 0.2 27);
+  --hand: oklch(0.82 0.16 75);
+  --plate-amber: oklch(0.82 0.16 75);
+
+  --destructive: oklch(0.68 0.19 27);
+  --danger-ground: oklch(0.27 0.05 27);
+  --danger-ink: oklch(0.86 0.08 27);
+  --caution-ground: oklch(0.28 0.045 75);
+  --caution-ink: oklch(0.87 0.1 80);
+
+  --hue-red-lamp: var(--hue-red-lamp-dark);
+  --hue-red-edge: var(--hue-red-edge-dark);
+  --hue-red-ground: var(--hue-red-ground-dark);
+  --hue-red-ink: var(--hue-red-ink-dark);
+  --hue-orange-lamp: var(--hue-orange-lamp-dark);
+  --hue-orange-edge: var(--hue-orange-edge-dark);
+  --hue-orange-ground: var(--hue-orange-ground-dark);
+  --hue-orange-ink: var(--hue-orange-ink-dark);
+  --hue-amber-lamp: var(--hue-amber-lamp-dark);
+  --hue-amber-edge: var(--hue-amber-edge-dark);
+  --hue-amber-ground: var(--hue-amber-ground-dark);
+  --hue-amber-ink: var(--hue-amber-ink-dark);
+  --hue-yellow-lamp: var(--hue-yellow-lamp-dark);
+  --hue-yellow-edge: var(--hue-yellow-edge-dark);
+  --hue-yellow-ground: var(--hue-yellow-ground-dark);
+  --hue-yellow-ink: var(--hue-yellow-ink-dark);
+  --hue-lime-lamp: var(--hue-lime-lamp-dark);
+  --hue-lime-edge: var(--hue-lime-edge-dark);
+  --hue-lime-ground: var(--hue-lime-ground-dark);
+  --hue-lime-ink: var(--hue-lime-ink-dark);
+  --hue-green-lamp: var(--hue-green-lamp-dark);
+  --hue-green-edge: var(--hue-green-edge-dark);
+  --hue-green-ground: var(--hue-green-ground-dark);
+  --hue-green-ink: var(--hue-green-ink-dark);
+  --hue-teal-lamp: var(--hue-teal-lamp-dark);
+  --hue-teal-edge: var(--hue-teal-edge-dark);
+  --hue-teal-ground: var(--hue-teal-ground-dark);
+  --hue-teal-ink: var(--hue-teal-ink-dark);
+  --hue-blue-lamp: var(--hue-blue-lamp-dark);
+  --hue-blue-edge: var(--hue-blue-edge-dark);
+  --hue-blue-ground: var(--hue-blue-ground-dark);
+  --hue-blue-ink: var(--hue-blue-ink-dark);
+  --hue-indigo-lamp: var(--hue-indigo-lamp-dark);
+  --hue-indigo-edge: var(--hue-indigo-edge-dark);
+  --hue-indigo-ground: var(--hue-indigo-ground-dark);
+  --hue-indigo-ink: var(--hue-indigo-ink-dark);
+  --hue-purple-lamp: var(--hue-purple-lamp-dark);
+  --hue-purple-edge: var(--hue-purple-edge-dark);
+  --hue-purple-ground: var(--hue-purple-ground-dark);
+  --hue-purple-ink: var(--hue-purple-ink-dark);
+  --hue-pink-lamp: var(--hue-pink-lamp-dark);
+  --hue-pink-edge: var(--hue-pink-edge-dark);
+  --hue-pink-ground: var(--hue-pink-ground-dark);
+  --hue-pink-ink: var(--hue-pink-ink-dark);
+  --hue-grey-lamp: var(--hue-grey-lamp-dark);
+  --hue-grey-edge: var(--hue-grey-edge-dark);
+  --hue-grey-ground: var(--hue-grey-ground-dark);
+  --hue-grey-ink: var(--hue-grey-ink-dark);
+
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply bg-background font-sans text-foreground antialiased;
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  body {
+    @apply min-h-dvh bg-background;
+    font-feature-settings: "tnum" 0;
+    caret-color: var(--hand);
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--hand) 45%, transparent);
+    color: inherit;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Room for the home indicator on phones. */
+  .pb-safe {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+}
+
+/*
+ * What is chosen is pressed in (DESIGN.md「The Chosen Is Pressed Rule」): the pressed enamel under ink
+ * lettering, a 1px ink rim inside its edge and a shallow shadow under its top edge, the weight kept so
+ * nothing moves. Drawn with the inset ring and inset shadow, so a focus ring still adds to it.
+ */
+@utility pressed-in {
+  @apply bg-pressed text-foreground inset-ring inset-ring-foreground inset-shadow-[0_3px_0_oklch(0_0_0/0.1)];
+}
+
+/*
+ * Signal slots (lib/signal-scheme.ts): a .sig-<slot> on an element points --s-lamp/edge/ground/ink
+ * at that slot's colour, for bg-s-lamp, border-s-edge, bg-s-ground and text-s-ink in and under it.
+ * sig-neutral is the grey of a reason the Web does not know, never assigned.
+ */
+@layer components {
+  .sig-work {
+    --s-lamp: var(--sig-work-lamp);
+    --s-edge: var(--sig-work-edge);
+    --s-ground: var(--sig-work-ground);
+    --s-ink: var(--sig-work-ink);
+  }
+  .sig-ask {
+    --s-lamp: var(--sig-ask-lamp);
+    --s-edge: var(--sig-ask-edge);
+    --s-ground: var(--sig-ask-ground);
+    --s-ink: var(--sig-ask-ink);
+  }
+  .sig-done {
+    --s-lamp: var(--sig-done-lamp);
+    --s-edge: var(--sig-done-edge);
+    --s-ground: var(--sig-done-ground);
+    --s-ink: var(--sig-done-ink);
+  }
+  .sig-fault {
+    --s-lamp: var(--sig-fault-lamp);
+    --s-edge: var(--sig-fault-edge);
+    --s-ground: var(--sig-fault-ground);
+    --s-ink: var(--sig-fault-ink);
+  }
+  .sig-cat-fault {
+    --s-lamp: var(--sig-cat-fault-lamp);
+    --s-edge: var(--sig-cat-fault-edge);
+    --s-ground: var(--sig-cat-fault-ground);
+    --s-ink: var(--sig-cat-fault-ink);
+  }
+  .sig-cat-decide {
+    --s-lamp: var(--sig-cat-decide-lamp);
+    --s-edge: var(--sig-cat-decide-edge);
+    --s-ground: var(--sig-cat-decide-ground);
+    --s-ink: var(--sig-cat-decide-ink);
+  }
+  .sig-cat-stopped {
+    --s-lamp: var(--sig-cat-stopped-lamp);
+    --s-edge: var(--sig-cat-stopped-edge);
+    --s-ground: var(--sig-cat-stopped-ground);
+    --s-ink: var(--sig-cat-stopped-ink);
+  }
+  .sig-cat-wrapup {
+    --s-lamp: var(--sig-cat-wrapup-lamp);
+    --s-edge: var(--sig-cat-wrapup-edge);
+    --s-ground: var(--sig-cat-wrapup-ground);
+    --s-ink: var(--sig-cat-wrapup-ink);
+  }
+  .sig-wf-backlog {
+    --s-lamp: var(--sig-wf-backlog-lamp);
+    --s-edge: var(--sig-wf-backlog-edge);
+    --s-ground: var(--sig-wf-backlog-ground);
+    --s-ink: var(--sig-wf-backlog-ink);
+  }
+  .sig-wf-todo {
+    --s-lamp: var(--sig-wf-todo-lamp);
+    --s-edge: var(--sig-wf-todo-edge);
+    --s-ground: var(--sig-wf-todo-ground);
+    --s-ink: var(--sig-wf-todo-ink);
+  }
+  .sig-wf-in-progress {
+    --s-lamp: var(--sig-wf-in-progress-lamp);
+    --s-edge: var(--sig-wf-in-progress-edge);
+    --s-ground: var(--sig-wf-in-progress-ground);
+    --s-ink: var(--sig-wf-in-progress-ink);
+  }
+  .sig-wf-in-review {
+    --s-lamp: var(--sig-wf-in-review-lamp);
+    --s-edge: var(--sig-wf-in-review-edge);
+    --s-ground: var(--sig-wf-in-review-ground);
+    --s-ink: var(--sig-wf-in-review-ink);
+  }
+  .sig-wf-to-merge {
+    --s-lamp: var(--sig-wf-to-merge-lamp);
+    --s-edge: var(--sig-wf-to-merge-edge);
+    --s-ground: var(--sig-wf-to-merge-ground);
+    --s-ink: var(--sig-wf-to-merge-ink);
+  }
+  .sig-wf-done {
+    --s-lamp: var(--sig-wf-done-lamp);
+    --s-edge: var(--sig-wf-done-edge);
+    --s-ground: var(--sig-wf-done-ground);
+    --s-ink: var(--sig-wf-done-ink);
+  }
+  .sig-wf-cancelled {
+    --s-lamp: var(--sig-wf-cancelled-lamp);
+    --s-edge: var(--sig-wf-cancelled-edge);
+    --s-ground: var(--sig-wf-cancelled-ground);
+    --s-ink: var(--sig-wf-cancelled-ink);
+  }
+  .sig-verdict-pass {
+    --s-lamp: var(--sig-verdict-pass-lamp);
+    --s-edge: var(--sig-verdict-pass-edge);
+    --s-ground: var(--sig-verdict-pass-ground);
+    --s-ink: var(--sig-verdict-pass-ink);
+  }
+  .sig-verdict-fail {
+    --s-lamp: var(--sig-verdict-fail-lamp);
+    --s-edge: var(--sig-verdict-fail-edge);
+    --s-ground: var(--sig-verdict-fail-ground);
+    --s-ink: var(--sig-verdict-fail-ink);
+  }
+  .sig-verdict-needs-user {
+    --s-lamp: var(--sig-verdict-needs-user-lamp);
+    --s-edge: var(--sig-verdict-needs-user-edge);
+    --s-ground: var(--sig-verdict-needs-user-ground);
+    --s-ink: var(--sig-verdict-needs-user-ink);
+  }
+  .sig-neutral {
+    --s-lamp: var(--hue-grey-lamp);
+    --s-edge: var(--hue-grey-edge);
+    --s-ground: var(--hue-grey-ground);
+    --s-ink: var(--hue-grey-ink);
+  }
+}
+
+/* Current travelling down the track while claude works. */
+@keyframes current {
+  from {
+    background-position: 0 -48px;
+  }
+  to {
+    background-position: 0 48px;
+  }
+}
+
+@keyframes lamp-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.track-live {
+  background-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    var(--sig-work-lamp) 40%,
+    var(--sig-work-lamp) 60%,
+    transparent 100%
+  );
+  background-size: 100% 48px;
+  background-color: color-mix(in oklch, var(--sig-work-lamp) 35%, transparent);
+  animation: current 1.1s linear infinite;
+}
+
+.lamp-breathe {
+  animation: lamp-breathe 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track-live {
+    animation: none;
+    background-image: none;
+    background-color: var(--sig-work-lamp);
+  }
+  .lamp-breathe {
+    animation: none;
+  }
+}
+
+/*
+ * The layer the annotation library (@recogito/text-annotator) draws the marks of a plan's
+ * annotations on. Its own stylesheet is not loaded: it also sets the selection colour of the whole
+ * page, stops overscrolling everywhere, and blends the layer with multiply, which drowns the marks
+ * on the night panel. These are the rules of it the marks need, kept to the annotated container.
+ */
+.r6o-annotatable {
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+.r6o-annotatable.no-focus-outline {
+  outline: none;
+}
+.r6o-annotatable.hovered * {
+  cursor: pointer;
+}
+.r6o-annotatable .r6o-span-highlight-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 1;
+}
+.r6o-annotatable .r6o-span-highlight-layer.hidden {
+  display: none;
+}
+.r6o-annotatable .r6o-span-highlight-layer .r6o-annotation {
+  position: absolute;
+  display: block;
+  border-style: solid;
+  border-width: 0;
+  box-sizing: content-box;
+}
+
+/* claude's prose on the register sheet. */
+@layer components {
+  .md {
+    font-size: 0.9375rem;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+  }
+  .md > * + * {
+    margin-top: 0.7em;
+  }
+  .md h1,
+  .md h2,
+  .md h3,
+  .md h4 {
+    font-weight: 700;
+    line-height: 1.35;
+    margin-top: 1.1em;
+    text-wrap: balance;
+  }
+  .md > :first-child {
+    margin-top: 0;
+  }
+  .md h1 {
+    font-size: 1.0625rem;
+  }
+  .md h2 {
+    font-size: 1rem;
+  }
+  .md h3,
+  .md h4 {
+    font-size: 1rem;
+  }
+  .md ul,
+  .md ol {
+    padding-left: 1.35em;
+  }
+  .md ul {
+    list-style: square;
+  }
+  .md ol {
+    list-style: decimal;
+  }
+  .md li + li {
+    margin-top: 0.25em;
+  }
+  .md li::marker {
+    color: var(--muted-foreground);
+  }
+  .md a {
+    text-decoration: underline;
+    text-decoration-color: var(--input);
+  }
+  .md a:hover {
+    text-decoration-color: currentColor;
+  }
+  .md strong {
+    font-weight: 700;
+  }
+  .md :not(pre) > code {
+    font-size: 0.85em;
+    padding: 0.1em 0.35em;
+    border-radius: 3px;
+    background: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .md pre {
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    padding: 0.75rem;
+    border-radius: 4px;
+    background: var(--muted);
+    overflow-x: auto;
+  }
+  .md blockquote {
+    padding-left: 0.85em;
+    border-left: 1px solid var(--input);
+    color: var(--muted-foreground);
+  }
+  .md hr {
+    border: 0;
+    border-top: 1px solid var(--rule);
+  }
+  .md table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+  }
+  .md th,
+  .md td {
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--rule);
+    text-align: left;
+    white-space: nowrap;
+  }
+  .md th {
+    font-weight: 700;
+    background: var(--secondary);
+  }
+}
+
+/*
+ * The connection notices (app/ConnectionSignals.tsx): over the page, under the top bar, taking no
+ * room in it. A page with no top bar has the line at the top of the window instead, and its notices
+ * where a top bar's height would end, which is under its columns' headers.
+ */
+.connection-toasts {
+  position: fixed;
+  inset-inline: 0;
+  top: calc(var(--top-banners-height, 0px) + var(--top-bar-height, calc(env(safe-area-inset-top) + 3.25rem)) + 0.5rem);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.75rem;
+  pointer-events: none;
+}
+/* The Workbench's Issue column has a header of two rows: under it. */
+body:has([data-tall-headers]) .connection-toasts {
+  top: calc(var(--top-banners-height, 0px) + env(safe-area-inset-top) + 6.5rem);
+}
+.connection-line {
+  position: fixed;
+  inset-inline: 0;
+  top: env(safe-area-inset-top);
+  z-index: 45;
+  height: 2px;
+  pointer-events: none;
+}
+body:has([data-top-bar]) .connection-line {
+  display: none;
+}
+/* The login page already says when logging in can happen (data-login-wait): only a refresh to do is said besides. */
+body:has([data-login-wait]) [data-slot='connection-toast'][data-tone='caution'] {
+  display: none;
+}
+/* 已重新连接 stays about two seconds and fades. */
+.connection-restored {
+  animation: connection-restored 2s forwards;
+}
+@keyframes connection-restored {
+  0%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

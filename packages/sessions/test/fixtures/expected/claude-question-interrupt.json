@@ -1,0 +1,137 @@
+[
+  {
+    "seq": 1,
+    "kind": "session_started",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_started",
+      "resumed": false,
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions"
+    },
+    "detail": null
+  },
+  {
+    "seq": 16,
+    "kind": "tool_call",
+    "toolUseId": "toolu_01LvEu5QajgtzJ4ej2voYZEg",
+    "requestId": null,
+    "data": {
+      "kind": "tool_call",
+      "toolUseId": "toolu_01LvEu5QajgtzJ4ej2voYZEg",
+      "name": "AskUserQuestion",
+      "summary": "",
+      "state": "unfinished"
+    },
+    "detail": {
+      "input": {
+        "questions": [
+          {
+            "question": "Which colour do you prefer?",
+            "header": "Colour",
+            "options": [
+              {
+                "label": "Red",
+                "description": "You prefer Red"
+              },
+              {
+                "label": "Blue",
+                "description": "You prefer Blue"
+              }
+            ],
+            "multiSelect": false
+          }
+        ]
+      },
+      "result": {
+        "text": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.\n\nNote: The user's next message may contain a correction or preference. Pay close attention — if they explain what went wrong or how they'd prefer you to work, consider saving that to memory for future sessions.",
+        "truncated": false
+      }
+    }
+  },
+  {
+    "seq": 17,
+    "kind": "request",
+    "toolUseId": "toolu_01LvEu5QajgtzJ4ej2voYZEg",
+    "requestId": "req_f0224878-e5da-47e4-98f8-837b24d2bbbb",
+    "data": {
+      "kind": "request",
+      "requestId": "req_f0224878-e5da-47e4-98f8-837b24d2bbbb",
+      "toolName": "AskUserQuestion",
+      "state": "cancelled",
+      "input": {
+        "questions": [
+          {
+            "question": "Which colour do you prefer?",
+            "header": "Colour",
+            "options": [
+              {
+                "label": "Red",
+                "description": "You prefer Red"
+              },
+              {
+                "label": "Blue",
+                "description": "You prefer Blue"
+              }
+            ],
+            "multiSelect": false
+          }
+        ]
+      },
+      "request": {
+        "kind": "question",
+        "native": true,
+        "questions": [
+          {
+            "id": "0",
+            "question": "Which colour do you prefer?",
+            "header": "Colour",
+            "multiSelect": false,
+            "labels": [
+              "Red",
+              "Blue"
+            ],
+            "options": [
+              {
+                "label": "Red",
+                "description": "You prefer Red"
+              },
+              {
+                "label": "Blue",
+                "description": "You prefer Blue"
+              }
+            ],
+            "allowCustom": true,
+            "isBlocking": true
+          }
+        ]
+      }
+    },
+    "detail": null
+  },
+  {
+    "seq": null,
+    "kind": "interrupt",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "interrupt"
+    },
+    "detail": null
+  },
+  {
+    "seq": 22,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "outcome": "interrupted",
+      "subtype": "error_during_execution",
+      "durationMs": 7631,
+      "numTurns": 3
+    },
+    "detail": null
+  }
+]

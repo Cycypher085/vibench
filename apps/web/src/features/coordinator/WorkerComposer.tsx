@@ -1,0 +1,174 @@
+import { type KeyboardEvent, useRef, useState } from 'react';
+import { ArrowUp } from 'lucide-react';
+import type { AttachmentDraft } from '../attachments/use-attachment-draft.ts';
+import type { CoordinatorQuestion } from '../../lib/api/types.ts';
+import { type ComposerDraft, hasContent, sendButton, sendHold } from '../../lib/coordinator-draft.ts';
+import { commandFailure } from '../../lib/coordinator-error.ts';
+import {
+  INTERRUPT_TITLE,
+  reactivateQuestion,
+  talkCancelsNote,
+  talkLabel,
+  talkPlaceholder,
+} from '../../lib/coordinator-talk.ts';
+import type { WorkerView } from '../../lib/coordinator-view.ts';
+import { HoverTip } from './HoverTip.tsx';
+import { useComposerFiles, useComposition } from './composer-files.tsx';
+import { submits } from './parts.tsx';
+
+// Talking with a Worker in its session (kb/plans/coordinator/web.md P5, P7): at the foot of the Workers
+// column while a Worker's session is open. What the user writes goes to that Worker only, exactly as
+// written; the Router does not see it. Files come as in the Router's input (composer-files.tsx) and go
+// with the words once every one is uploaded; the words may then be blank. Words to an archived Worker
+// reactivate it, once the user confirms on a line above the input; cancelling, or a refusal, leaves the
+// words and files in the draft. The interrupt sits at the right end of the line under it.
+
+export interface WorkerComposerProps {
+  phone?: boolean;
+  worker: WorkerView;
+  /** The draft of words to this Worker, held by whoever renders the page (lib/coordinator-draft.ts). */
+  draft: ComposerDraft;
+  onDraft: (text: string) => void;
+  /** An input method began picking characters in the input (DraftStore.compose); call what it returns when done. */
+  onCompose: () => () => void;
+  /** The files of the draft; without it the input takes words only. */
+  attachments?: AttachmentDraft;
+  /** Sends the draft, reactivating an archived Worker; rejects with why not. */
+  onSend: (reactivate: boolean) => Promise<unknown>;
+  /** Interrupts its turn; rejects with why not. Without it there is no button. */
+  onInterrupt?: () => Promise<unknown>;
+  /** All the Questions: those asked for this Worker and open are cancelled by talking to it. */
+  questions: readonly CoordinatorQuestion[];
+}
+
+export function WorkerComposer({
+  phone,
+  worker,
+  draft,
+  onDraft,
+  onCompose,
+  attachments,
+  onSend,
+  onInterrupt,
+  questions,
+}: WorkerComposerProps) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  const files = useComposerFiles(field, draft, onDraft, attachments, { row: phone });
+  const composition = useComposition(onCompose);
+  const [confirming, setConfirming] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [interrupting, setInterrupting] = useState(false);
+  const archived = worker.status === 'archived';
+  const cancels = archived || !worker.takeover ? null : talkCancelsNote(worker.name, questions);
+  // Nothing to send, a file not uploaded, or the draft already on its way.
+  const held = !hasContent(draft) || sendHold(draft) !== undefined || draft.sending !== null;
+  const send = (reactivate: boolean) => {
+    setConfirming(false);
+    setFailure(null);
+    files.sent();
+    onSend(reactivate).catch((error: unknown) => setFailure(commandFailure('send', error)));
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (phone || !submits(event)) return;
+    if (held) return;
+    if (archived) setConfirming(true);
+    else send(false);
+  };
+  const interrupt = () => {
+    if (!onInterrupt) return;
+    setInterrupting(true);
+    setFailure(null);
+    onInterrupt().then(
+      () => setInterrupting(false),
+      (error: unknown) => {
+        setInterrupting(false);
+        setFailure(commandFailure('interrupt', error));
+      },
+    );
+  };
+  const canInterrupt = onInterrupt !== undefined && worker.interruptible;
+  const picker = phone ? null : files.picker();
+  // With files, a button says how they go (KI-162); to an archived Worker it asks first, as Enter does.
+  const button = phone ? undefined : sendButton(draft);
+  return (
+    <div className="dock wk-dock">
+      <div className="dock-in">
+        {confirming ? (
+          <div className="halt plain wk-confirm" role="group" aria-label="重新启用">
+            <span className="halt-t">{reactivateQuestion(worker.name)}</span>
+            {/* A file added meanwhile holds the words back until it is uploaded. */}
+            <button type="button" className="halt-b" disabled={held} onClick={() => send(true)}>
+              重新启用它并发送
+            </button>
+            <button type="button" className="halt-b" onClick={() => setConfirming(false)}>
+              取消
+            </button>
+          </div>
+        ) : null}
+        <div className="composer" data-dragging={files.dragging || undefined}>
+          {phone && files.strip}
+          {phone && files.iconPicker}
+          <textarea
+            ref={field}
+            aria-label={talkLabel(worker.name)}
+            placeholder={talkPlaceholder(worker)}
+            rows={1}
+            value={draft.text}
+            onChange={(event) => {
+              onDraft(event.target.value);
+              files.remember();
+            }}
+            onSelect={files.remember}
+            onBlur={files.remember}
+            onKeyDown={onKeyDown}
+            {...composition}
+            {...files.fieldProps}
+          />
+          {phone && (
+            <button
+              type="button"
+              className="mob-send"
+              aria-label={'发送给 ' + worker.name}
+              disabled={held || confirming}
+              onClick={() => (archived ? setConfirming(true) : send(false))}
+            >
+              <ArrowUp size={21} />
+            </button>
+          )}
+          {!phone && files.strip}
+        </div>
+        {failure ? (
+          <p className="cmd-err" role="alert">
+            {failure}
+          </p>
+        ) : null}
+        {cancels || canInterrupt || picker ? (
+          <div className="under wk-under">
+            {cancels ? <span className="wk-note">{cancels}</span> : null}
+            <span className="ml-auto flex items-center gap-2.5">
+              {picker}
+              {button ? (
+                <button
+                  type="button"
+                  className="send-b"
+                  aria-label={'发送给 ' + worker.name}
+                  disabled={button.disabled || confirming}
+                  onClick={() => (archived ? setConfirming(true) : send(false))}
+                >
+                  发送
+                </button>
+              ) : null}
+              {canInterrupt ? (
+                <HoverTip tip={INTERRUPT_TITLE}>
+                  <button type="button" className="wk-int" disabled={interrupting} onClick={interrupt}>
+                    打断
+                  </button>
+                </HoverTip>
+              ) : null}
+            </span>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}

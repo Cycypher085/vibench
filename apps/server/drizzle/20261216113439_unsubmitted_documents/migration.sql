@@ -1,0 +1,1 @@
+ALTER TABLE `crd_reply_files` ADD `unsubmitted` integer DEFAULT false NOT NULL;

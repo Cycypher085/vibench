@@ -1,0 +1,506 @@
+import { cn } from 'cn';
+import { File as FileIcon, FileCode, FileText, FileType2, Plus, RotateCw, TextCursorInput, X } from 'lucide-react';
+import { Dialog } from 'radix-ui';
+import { createContext, type ReactNode, useContext, useRef, useState } from 'react';
+import { api, artifacts } from '@/app/runtime.ts';
+import { FaultBox } from '@/components/panel.tsx';
+import { Button } from '@/components/ui/button';
+import { FileDialog, Caption, opensInViewer, TILE, TileName } from '@/features/files/FileViewer.tsx';
+import { PreviewThumb } from '@/features/files/hosted-files.tsx';
+import { fileKind, formatSize } from '@/lib/files.ts';
+import {
+  type AttachmentPlace,
+  attachmentCount,
+  attachmentRef,
+  ISSUE_PLACE,
+  pickedAttachments,
+  unreferenced,
+} from '@/lib/attachments.ts';
+import type { AttachmentDraft, DraftAttachment } from './use-attachment-draft.ts';
+
+export interface LocalImageView {
+  name: string;
+  url: string;
+  what: string;
+}
+
+/** A page with its own viewer history can take over previews of unsent images. */
+export const OpenLocalImage = createContext<((image: LocalImageView) => void) | null>(null);
+
+/**
+ * The attachments of the issue form, under the description (kb/plans/2026-11-04-issue-attachments.md
+ * 「附件区域」): a small 「＋ 添加附件」 button (taller and wider on a phone, to be easy to tap) with the
+ * count beside it once there are any, then a tile each, an image as its thumbnail, anything else its
+ * icon, name and size. × takes one out, with its placeholders (on a device with a mouse it shows on
+ * hovering the tile, else always). A tile says when it is uploading, when its upload failed (重试),
+ * and when the description does not refer to it (插入到描述). Pressing one opens it: the issue's own
+ * in the artifact viewer, an image added here large. The input of a Coordinator uses it for the files
+ * of the user's words, with their words (`place`) and smaller tiles (`compact`); on a phone the tiles
+ * stand in one line above its input (`row`), small, the line scrolling sideways.
+ */
+export function AttachmentStrip({
+  issueId,
+  draft,
+  description,
+  onAdd,
+  onRemove,
+  onInsert,
+  refused,
+  fault,
+  disabled = false,
+  place = ISSUE_PLACE,
+  compact = false,
+  row = false,
+  picker = true,
+}: {
+  /** The draft the attachments are saved on; none for a new issue. */
+  issueId?: string;
+  draft: AttachmentDraft;
+  description: string;
+  onAdd: (files: File[]) => void;
+  onRemove: (key: string) => void;
+  onInsert: (name: string) => void;
+  /** The files of the last addition that could not be added, and why. */
+  refused: { name: string; reason: string }[];
+  /** The save turned the list down (409 attachments_invalid): what the server said. */
+  fault?: string;
+  disabled?: boolean;
+  /** Where the files go, for what the tiles say: an issue's description unless told. */
+  place?: AttachmentPlace;
+  /** Smaller tiles, for an input with little room. */
+  compact?: boolean;
+  /** One line of small tiles, scrolling sideways, never wrapping: above a phone's input. */
+  row?: boolean;
+  /** Its own 「＋ 添加附件」 and count; without, the owner offers the picker (AttachmentPicker). */
+  picker?: boolean;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [opened, setOpened] = useState<DraftAttachment>();
+  const openImage = useContext(OpenLocalImage);
+  const loose = new Set(
+    unreferenced(
+      description,
+      draft.items.map((item) => item.name),
+    ),
+  );
+  const saved = draft.items.flatMap((item) => (item.saved ? [attachmentRef(item.saved)] : []));
+  const viewable = saved.filter(opensInViewer);
+  const openedSaved = opened?.saved ? viewable.findIndex((ref) => ref.id === opened.saved!.fileId) : -1;
+  const count = attachmentCount(draft.items.length);
+  return (
+    <section aria-label="附件" className={row ? 'space-y-1' : 'space-y-2'}>
+      {picker && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <button
+            type="button"
+            onClick={() => input.current?.click()}
+            disabled={disabled}
+            className="inline-flex h-10 min-w-32 items-center justify-center gap-1.5 rounded-md border border-dashed border-input bg-card px-4 text-[0.9375rem] font-semibold text-muted-foreground transition-colors outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:h-8 sm:min-w-0 sm:px-2.5 sm:text-sm"
+          >
+            <Plus aria-hidden className="size-4 sm:size-3.5" />
+            {/* Centred on the cap height: Chinese falls back to PingFang under Overpass's line box and sat 2–3px high. */}
+            <span className="[text-box:trim-both_cap_alphabetic]">添加附件</span>
+          </button>
+          {count && <span className="text-[0.8125rem] text-muted-foreground tabular">{count}</span>}
+          <input
+            ref={input}
+            type="file"
+            multiple
+            hidden
+            aria-label="选择附件"
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? []);
+              // The same file can be picked again later.
+              event.target.value = '';
+              if (files.length) onAdd(pickedAttachments(files, navigator));
+            }}
+          />
+        </div>
+      )}
+      {draft.items.length > 0 && row && (
+        <ul className="flex gap-1.5 overflow-x-auto pb-1">
+          {draft.items.map((item) => (
+            <RowTile
+              key={item.key}
+              issueId={issueId}
+              item={item}
+              loose={loose.has(item.name)}
+              place={place}
+              disabled={disabled}
+              onOpen={() => {
+                if (item.url && openImage) openImage({ name: item.name, url: item.url, what: place.unsaved });
+                else setOpened(item);
+              }}
+              onRemove={() => onRemove(item.key)}
+              onRetry={() => draft.retry(item.key)}
+              onInsert={() => onInsert(item.name)}
+            />
+          ))}
+        </ul>
+      )}
+      {draft.items.length > 0 && !row && (
+        <ul
+          className={cn(
+            'grid gap-2',
+            compact
+              ? 'grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))]'
+              : 'grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]',
+          )}
+        >
+          {draft.items.map((item) => (
+            <li key={item.key} className="group relative flex min-w-0 flex-col gap-1">
+              <Tile
+                issueId={issueId}
+                item={item}
+                loose={loose.has(item.name)}
+                place={place}
+                onOpen={() => {
+                  if (item.url && openImage) openImage({ name: item.name, url: item.url, what: place.unsaved });
+                  else setOpened(item);
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => onRemove(item.key)}
+                disabled={disabled}
+                aria-label={`删除附件 ${item.name}`}
+                className="absolute top-0 right-0 flex size-10 items-start justify-end p-1 outline-none focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
+              >
+                <span className="flex size-7 items-center justify-center rounded-sm border border-input bg-card text-foreground [&_svg]:size-4">
+                  <X aria-hidden />
+                </span>
+              </button>
+              {item.status === 'failed' && item.file ? (
+                <TileAction icon={<RotateCw />} onClick={() => draft.retry(item.key)} disabled={disabled}>
+                  重试
+                </TileAction>
+              ) : (
+                loose.has(item.name) && (
+                  <TileAction icon={<TextCursorInput />} onClick={() => onInsert(item.name)} disabled={disabled}>
+                    {place.insert}
+                  </TileAction>
+                )
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {refused.length > 0 && (
+        <ul role="status" aria-label="没有添加的文件" className="text-[0.8125rem] leading-relaxed text-caution-ink">
+          {refused.map((file, index) => (
+            <li key={index}>
+              没有添加 <span className="font-mono wrap-anywhere">{file.name}</span>：{file.reason}
+            </li>
+          ))}
+        </ul>
+      )}
+      {fault && <FaultBox title={place.fault} detail={fault} />}
+      {opened && openedSaved >= 0 && issueId && (
+        <FileDialog
+          issueId={issueId}
+          files={viewable}
+          index={openedSaved}
+          onIndex={(index) => setOpened(draft.items.find((item) => item.saved?.fileId === viewable[index]?.id))}
+          onClose={() => setOpened(undefined)}
+        />
+      )}
+      {opened?.url && (
+        <LocalImage name={opened.name} url={opened.url} what={place.unsaved} onClose={() => setOpened(undefined)} />
+      )}
+    </section>
+  );
+}
+
+/**
+ * 「＋ 添加附件」 and how many there are, for an input that keeps it apart from its tiles (the
+ * Coordinator's: a line under the input, so that the input is no taller until there are files).
+ */
+export function AttachmentPicker({
+  count,
+  onAdd,
+  disabled = false,
+  className,
+}: {
+  count: number;
+  onAdd: (files: File[]) => void;
+  disabled?: boolean;
+  className?: string;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const words = attachmentCount(count);
+  return (
+    <span className={cn('inline-flex items-center gap-2', className)}>
+      <button
+        type="button"
+        onClick={() => input.current?.click()}
+        disabled={disabled}
+        // Inline: a page's own button rule (the Coordinator's) must not make the line under its input taller.
+        style={{ fontSize: '0.75rem', lineHeight: '14px' }}
+        className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+      >
+        <Plus aria-hidden className="size-3.5" />
+        添加附件
+      </button>
+      {words && (
+        <span style={{ lineHeight: '14px' }} className="text-xs text-muted-foreground tabular">
+          {words}
+        </span>
+      )}
+      <input
+        ref={input}
+        type="file"
+        multiple
+        hidden
+        aria-label="选择附件"
+        onChange={(event) => {
+          const files = Array.from(event.target.files ?? []);
+          // The same file can be picked again later.
+          event.target.value = '';
+          if (files.length) onAdd(pickedAttachments(files, navigator));
+        }}
+      />
+    </span>
+  );
+}
+
+/** A tile: its face (thumbnail or icon) and caption; pressing it opens it when it can be looked at here. */
+function Tile({
+  issueId,
+  item,
+  loose,
+  place,
+  onOpen,
+}: {
+  issueId?: string;
+  item: DraftAttachment;
+  loose: boolean;
+  place: AttachmentPlace;
+  onOpen: () => void;
+}) {
+  const note = tileNote(item, loose, place);
+  const opens = tileOpens(item, issueId);
+  const face = (
+    <>
+      <span
+        className={cn(
+          'flex aspect-[4/3] w-full items-center justify-center overflow-hidden border-b border-input bg-secondary text-muted-foreground [&_svg]:size-6',
+          item.status === 'uploading' && 'animate-pulse',
+        )}
+      >
+        <Face issueId={issueId} item={item} />
+      </span>
+      <Caption file={item} note={note} />
+    </>
+  );
+  return opens ? (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`查看附件 ${item.name}`}
+      data-status={item.status}
+      className={cn(TILE, item.status === 'failed' && 'border-danger-ink')}
+    >
+      {face}
+    </button>
+  ) : (
+    <div
+      data-status={item.status}
+      className={cn(TILE, 'hover:bg-card', item.status === 'failed' && 'border-danger-ink')}
+    >
+      {face}
+    </div>
+  );
+}
+
+/** What a tile says after its size: uploading, failed, or not in the words. */
+function tileNote(item: DraftAttachment, loose: boolean, place: AttachmentPlace): string | undefined {
+  return item.status === 'uploading'
+    ? '上传中…'
+    : item.status === 'failed'
+      ? `上传失败：${item.error ?? ''}`
+      : loose
+        ? place.loose
+        : undefined;
+}
+
+/** Whether pressing a tile can show its file here. */
+function tileOpens(item: DraftAttachment, issueId: string | undefined): boolean {
+  return item.saved ? opensInViewer(attachmentRef(item.saved)) && issueId !== undefined : item.url !== undefined;
+}
+
+/**
+ * A tile of the one-line strip: a small thumbnail with its name and note beside it, 重试 or the insert
+ * under them, × at its corner. The same states and actions as a tile of the grid, in less height.
+ */
+function RowTile({
+  issueId,
+  item,
+  loose,
+  place,
+  disabled,
+  onOpen,
+  onRemove,
+  onRetry,
+  onInsert,
+}: {
+  issueId?: string;
+  item: DraftAttachment;
+  loose: boolean;
+  place: AttachmentPlace;
+  disabled: boolean;
+  onOpen: () => void;
+  onRemove: () => void;
+  onRetry: () => void;
+  onInsert: () => void;
+}) {
+  const note = tileNote(item, loose, place);
+  const failed = item.status === 'failed';
+  const face = (
+    <span className="flex min-w-0 items-center gap-2 p-1 pr-8">
+      <span
+        className={cn(
+          'flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-secondary text-muted-foreground [&_svg]:size-5',
+          item.status === 'uploading' && 'animate-pulse',
+        )}
+      >
+        <Face issueId={issueId} item={item} />
+      </span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <TileName name={item.name} />
+        <span className={cn('truncate text-xs', failed ? 'text-danger-ink' : 'text-muted-foreground')} title={note}>
+          {note ?? <span className="font-mono tabular">{formatSize(item.size)}</span>}
+        </span>
+      </span>
+    </span>
+  );
+  const action =
+    failed && item.file
+      ? { words: '重试', icon: <RotateCw aria-hidden />, run: onRetry }
+      : loose
+        ? { words: place.insert, icon: <TextCursorInput aria-hidden />, run: onInsert }
+        : null;
+  return (
+    <li
+      data-status={item.status}
+      className={cn(
+        'relative flex w-44 shrink-0 flex-col rounded-md border border-input bg-card',
+        failed && 'border-danger-ink',
+      )}
+    >
+      {tileOpens(item, issueId) ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`查看附件 ${item.name}`}
+          className="min-w-0 rounded-md text-left outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {face}
+        </button>
+      ) : (
+        face
+      )}
+      <button
+        type="button"
+        onClick={onRemove}
+        disabled={disabled}
+        aria-label={`删除附件 ${item.name}`}
+        className="absolute top-0 right-0 flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4"
+      >
+        <X aria-hidden />
+      </button>
+      {action && (
+        <button
+          type="button"
+          onClick={action.run}
+          disabled={disabled}
+          className="flex h-7 items-center gap-1 border-t border-input px-2 text-xs font-semibold text-foreground outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 [&_svg]:size-3.5"
+        >
+          {action.icon}
+          {action.words}
+        </button>
+      )}
+    </li>
+  );
+}
+
+/** The thumbnail of an image, else its kind's icon. */
+function Face({ issueId, item }: { issueId?: string; item: DraftAttachment }) {
+  const [broken, setBroken] = useState(false);
+  const kind = fileKind(item.mime);
+  const icon = <KindIcon kind={kind} />;
+  if (kind !== 'image' || broken) return icon;
+  if (item.url)
+    return <img src={item.url} alt="" onError={() => setBroken(true)} className="size-full object-cover object-top" />;
+  if (!item.saved || !issueId) return icon;
+  const url = api.fileUrl(issueId, item.saved.fileId);
+  if (artifacts.access.kind === 'tunnel') return <PreviewThumb url={url} mime={item.mime} fallback={icon} />;
+  return (
+    <img
+      src={url}
+      alt=""
+      loading="lazy"
+      onError={() => setBroken(true)}
+      className="size-full object-cover object-top"
+    />
+  );
+}
+
+export function KindIcon({ kind }: { kind: ReturnType<typeof fileKind> }) {
+  return kind === 'text' ? (
+    <FileText />
+  ) : kind === 'page' ? (
+    <FileCode />
+  ) : kind === 'pdf' ? (
+    <FileType2 />
+  ) : (
+    <FileIcon />
+  );
+}
+
+function TileAction({
+  icon,
+  onClick,
+  disabled,
+  children,
+}: {
+  icon: ReactNode;
+  onClick: () => void;
+  disabled: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Button type="button" variant="ghost" size="sm" className="h-10 w-full" onClick={onClick} disabled={disabled}>
+      {icon}
+      {children}
+    </Button>
+  );
+}
+
+/** An image added on this page, large, from the page's own copy of it. */
+export function LocalImage({ name, url, what, onClose }: LocalImageView & { onClose: () => void }) {
+  return (
+    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-[oklch(0.15_0.02_220/0.6)]" />
+        <Dialog.Content className="fixed inset-4 z-50 mx-auto flex max-w-6xl flex-col overflow-hidden rounded-lg border border-panel-edge bg-card text-card-foreground outline-none md:inset-8">
+          <div className="flex shrink-0 items-center gap-3 border-b border-panel-edge py-1.5 pr-1.5 pl-4">
+            <Dialog.Title className="min-w-0 flex-1 truncate font-mono text-sm font-bold">{name}</Dialog.Title>
+            <Dialog.Description className="sr-only">{what}</Dialog.Description>
+            <Dialog.Close asChild>
+              <Button variant="ghost" size="icon" aria-label="关闭">
+                <X />
+              </Button>
+            </Dialog.Close>
+          </div>
+          <div className="flex min-h-0 flex-1 items-center justify-center bg-secondary p-4">
+            <img
+              src={url}
+              alt={name}
+              className="max-h-full max-w-full rounded-sm border border-input bg-card object-contain"
+            />
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

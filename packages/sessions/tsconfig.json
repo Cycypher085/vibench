@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Node (the Server) runs it as TypeScript directly, which only strips types.
+    "erasableSyntaxOnly": true
+  },
+  "include": ["src", "test"]
+}

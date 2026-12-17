@@ -1,0 +1,154 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Main.dc.html": {
+      "h": 2600,
+      "title": "A · 展开",
+      "w": 880,
+      "x": 0,
+      "y": 0,
+      "is_interactive": true
+    },
+    "Folded.dc.html": {
+      "h": 1900,
+      "title": "A · 折叠",
+      "w": 880,
+      "x": 960,
+      "y": 0,
+      "is_interactive": true
+    },
+    "Icons.dc.html": {
+      "h": 1700,
+      "title": "idle 和 archived 的图标",
+      "w": 880,
+      "x": 1920,
+      "y": 0
+    },
+    "Lifeline.dc.html": {
+      "h": 2600,
+      "title": "C · Router 的生命线（没选，留作对照）",
+      "w": 880,
+      "x": 2880,
+      "y": 0
+    },
+    "Shapes.dc.html": {
+      "h": 2500,
+      "title": "Worker 和 Task 的图标",
+      "w": 880,
+      "x": 3840,
+      "y": 0
+    },
+    "TaskAlt.dc.html": {
+      "h": 1900,
+      "title": "Task 的两套画法",
+      "w": 880,
+      "x": 4800,
+      "y": 0
+    },
+    "Follow.dc.html": {
+      "h": 900,
+      "title": "A · 往上翻了，有新内容",
+      "w": 880,
+      "x": 960,
+      "y": 2040,
+      "is_interactive": true
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-11-27T06:30:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "noteOrder": [
+    "title",
+    "common",
+    "na",
+    "nf",
+    "ni",
+    "nc",
+    "ns",
+    "nt",
+    "nw"
+  ],
+  "notes": {
+    "common": {
+      "fill": "gray",
+      "text": "A 的规则（D170 到 D178）\n\n· 一块是 Router 的一个 turn，从上到下就是真实的先后：送进去的一批 → 它按先后做的事 → 它最后的回复。答题卡在它提问的位置，所以在回复上面。\n\n· 进来的一批顶格，每行以发送者开头：Worker 的消息是箭头图标，系统的是时钟图标，你的话是靠右的气泡。一批不止一条时，上面写「收到 1 条 Worker 消息，1 条用户消息」。\n\n· Router 做的事往里缩一格，左边一条竖线。跟 Worker 有关的每个一行：「创建 index-backfill」是机器人图标、名字加粗，下面一行是交给它的第一件事；「发给 search-web：…」是纸飞机；「归档 search-index」是盒子。\n\n· 其余工具调用：连着的合成一行，扳手图标加工具名和对象 ID；被 Worker 的动作隔开就分成两行。读取也算。\n\n· 答题卡顶上写「Q2 来自 search-api」，点名字进到它的 session。\n\n· 回复里的 Worker 名字是蓝色链接，前面是它现在的 state 图标（D179，小点那一版作废）。\n\n· 中间栏头部右边两个开关：Worker 的 state 图标（默认开），展开和折叠。\n\n· brainstorm-9 加的（D187、D191、D193、D204）：两个 turn 之间发生的，都画在下一块的「一批」那一段，Router 在处理时画在「排着」里，按时间排。Worker 回合中的知会是对话气泡图标，行尾写「回合中」，算进「收到 N 条」（「1 条知会」）；它不叫醒 Router，跟下一批一起送。Worker 对 Task 的操作是列表加号图标，整行淡一档，行尾写「不送给 Router」，不算进条数，也不随折叠收起。\n\n· Worker 回复那一行的行尾是 git 的事实：分支 · commit，有没提交的改动时接一句「有未提交的改动」。\n\n· in-project 的 Router 读文件、跑命令，和别的工具调用合成同一种扳手行，只写工具和路径或命令。",
+      "w": 480,
+      "x": -560,
+      "y": -480
+    },
+    "na": {
+      "fill": "gray",
+      "text": "A · 展开\n\n这一框能点：头部右边第一个开关隐藏或显示 Worker 名字前的 state 图标；第二个切到折叠，再点每一块里的那行字就地展开。属性里能从折叠开始（就是右边一框）、从隐藏图标开始，能换深色。\n\n第三版：回复和答题卡里的 Worker 名字前面改回 state 图标，加了控制它的开关（D179）。已归档的 search-index 是实心灰圆（D181，见「idle 和 archived 的图标」）。\n\n第二版改的照旧：Worker 的消息用箭头图标；「创建」是机器人图标；「发给 名字」；答题卡写「来自 名字」。动作那一行的行尾不写 Worker 现在的情况。\n\nbrainstorm-9 改的（D198）：15:02 那一块重写了。search-index 空闲 10 分钟，系统提醒一次（不标 stalled），Router 看了一眼它的 commit 就归档了它；Q2 等了十分钟只是再通知你一次，不叫醒 Router，所以没有 F1。fts5-check 改在 15:01 提问时就开了。换 session 那一行写明新的一条是 in-project（假设你之前在 title 菜单里换过），所以 15:02 那一块有 Bash 和 Read。15:34 fts5-check 的知会跟 15:36 search-web 的回复一起送到；排着的里面有你直接发给 search-split 的话，它建 T14、T15 那一行不送给 Router。",
+      "w": 880,
+      "x": 0,
+      "y": -480
+    },
+    "nf": {
+      "fill": "gray",
+      "text": "A · 折叠\n\n除了 Router 的回复，别的都折起来：进来的一批写成「收到 1 条 Worker 消息，1 条用户消息」，Router 做的事写成「进行了 4 次工具调用」，左边的竖线留着。点那行字就地展开成左边那一框的样子，再点收起。头部的开关切回展开时，各块的开合都回到默认。\n\n我加的三处：还没回答的答题卡不折，它在等你，所以 15:01 那一块只有卡片和回复；「处理中」不折；不属于哪个 turn 的系统记录（换 session）本来就一行，照旧显示。\n\nbrainstorm-9 加的：Worker 对 Task 的操作那一行不折，和换 session 那种系统记录一样；知会跟着那一批一起折，摘要里写「1 条知会」。",
+      "w": 880,
+      "x": 960,
+      "y": -480
+    },
+    "ni": {
+      "fill": "gray",
+      "text": "idle 和 archived 的图标\n\n原来 idle、archived 和 Task 的 todo 是同一个空心圆，像没打勾的选框。\n\nidle 定了虚线圆（D180）。archived 不用盒子：都是圆，才认得出是 state 图标。在圆里画了三种，定了 A 实心灰圆（D181）。\n\n两个都已改进 brainstorm-7 画布的 coord.css。",
+      "w": 880,
+      "x": 1920,
+      "y": -480
+    },
+    "nc": {
+      "fill": "gray",
+      "text": "没选（D174），留作对照。\n\nC · Router 的生命线\n\n左边那条竖线就是 Router，贯穿整个 Thread。线的左边是 Worker 和系统，右边是你。箭头指向线的，是发给 Router 的；从线上指出去的，是 Router 发出的（向左给 Worker，向右给你）；线上的小圆圈是 Router 自己的工具调用。开 Worker 时，箭头那头是加号图标。\n\n线平时是虚的，Router 在处理时是实的。实线开始之前到线上的那几条就是一批，不用另外标。还排着的箭头碰不到线；你直接发给 Worker 的话从线上跨过去。\n\n这一框只换了名字，经过还是 brainstorm-9 之前的（15:12 标 stalled、开 F1），不再更新。",
+      "w": 880,
+      "x": 2880,
+      "y": -480
+    },
+    "ns": {
+      "fill": "gray",
+      "text": "Worker 和 Task 的图标（D182 到 D184，定了）\n\nWorker、Task、Coordinator 原来都用圆，遮住文字分不出是哪种，好几对还长得很像。\n\nTask 换成圆角方形，三条规矩：外形说是什么（圆是 Agent，方是 Task）；填满说「合上了」（已归档、ended、done）；颜色只给要人注意的（琥珀、红）。Coordinator 的 ended 换成实心灰圆。\n\nsubmitted 不用绿色，和 todo 一样是空方框（D184），画过的 A、B 两种记号没用上；dropped 不反色，是 todo 的空方框斜划一条线（D183）。\n\n这一框有遮住文字的对照、三处两种图标挨在一起的地方，和全套。",
+      "w": 880,
+      "x": 3840,
+      "y": -480
+    },
+    "nt": {
+      "fill": "gray",
+      "text": "Task 的两套画法（D184）\n\n第一套是定下的方形，优先用它。第二套留作参考，以后可能切过去：Task 不带图标，只有三种样子：done 前面一个绿色的小勾，dropped 整行很浅，其余（todo、doing、submitted）都是正文色。\n\n两套放进同样的三处对照：左栏 Tasks 节、Workers 栏里挂着的 Task、Task 的卡片。",
+      "w": 880,
+      "x": 4800,
+      "y": -480
+    },
+    "title": {
+      "kind": "title1",
+      "maxW": 5680,
+      "text": "Thread 和状态图标（brainstorm-8）",
+      "w": 240,
+      "x": 0,
+      "y": -760
+    },
+    "nw": {
+      "fill": "gray",
+      "text": "A · 往上翻了，有新内容（D207）\n\n停在底部时新内容自动跟着滚；往上翻了就不拽，底部出一个「有新内容」，点了滚到底，提示消失。不做成开关。\n\n静态画框画不了滚动，这一框是 A · 展开停在顶上、下面又有了新内容的样子。属性 newBelow 打开它。",
+      "w": 880,
+      "x": 960,
+      "y": 3020
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Folded.dc.html",
+    "Follow.dc.html",
+    "Icons.dc.html",
+    "Lifeline.dc.html",
+    "Shapes.dc.html",
+    "TaskAlt.dc.html"
+  ],
+  "pages": [],
+  "title": "Coordinator Thread 的几种画法"
+}

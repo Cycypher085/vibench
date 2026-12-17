@@ -1,0 +1,16 @@
+{
+  "name": "vibench-experiment-sessions-on-bun-sessions",
+  "private": true,
+  "type": "module",
+  "description": "runtime-layering 第 3 期实验：Q1、Q3、Q4、Q7（会话包在 Bun 上直接运行）",
+  "scripts": {
+    "q1": "bun q1-sqlite.ts",
+    "q1:node": "node q1-sqlite.ts node",
+    "q3": "bun q3-parity.ts",
+    "q3:race": "bun test ./q3-race.test.ts",
+    "q4": "bun test --coverage --coverage-reporter=lcov --coverage-reporter=text --coverage-dir=../../../tmp/2026-12-07-runtime-layering/rl-p3-sessions/q4/coverage-local-all ./q4-replay.test.ts ./q4-scenarios.test.ts",
+    "q7": "bun q7-coordinator.ts",
+    "q7:plain": "bun q7-coordinator.ts plain",
+    "types": "../../../packages/sessions/node_modules/.bin/tsc -p types/tsconfig.json"
+  }
+}

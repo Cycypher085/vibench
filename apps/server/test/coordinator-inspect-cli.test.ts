@@ -1,0 +1,559 @@
+import { execFile } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import {
+  crdAttachments,
+  crdBatchAttempts,
+  crdBatches,
+  crdCoordinators,
+  crdEntries,
+  crdQuestions,
+  crdRouterSessions,
+  crdWorkerSessions,
+  crdWorkers,
+} from '@vibench/coordinator';
+import { asReplicaSessions } from '@vibench/sessions';
+import { afterAll, beforeAll, describe, expect, it } from '@vibench/test-kit';
+import { type CostEvent, coordinatorIdOf, costOf, runCost } from '../src/cli/coordinator-inspect.ts';
+import { openDatabase } from '../src/db/client.ts';
+import { writeDeviceStore } from './support/device-store.ts';
+
+const command = promisify(execFile);
+const C = 'crd_T';
+const at = (minute: number, second = 0) =>
+  `2026-12-04T08:${String(minute).padStart(2, '0')}:${String(second).padStart(2, '0')}.000Z`;
+
+describe('runCost', () => {
+  it('adds the last total of each run of the process', () => {
+    expect(runCost([])).toBe(0);
+    expect(runCost([0.1, 0.25])).toBe(0.25);
+    // A restarted process counts from zero again.
+    expect(runCost([1, 1.5, 0.5])).toBe(2);
+    expect(runCost([0.2, 0.2, 0.3, 0.1, 0.4])).toBeCloseTo(0.7);
+    // A restart marked by its start, even when the new run goes above the last total.
+    expect(runCost([null, 0.2, null, 0.5])).toBeCloseTo(0.7);
+    expect(runCost([null, null])).toBe(0);
+  });
+
+  it('equals the sum of the runs for any sequence of runs marked by their starts', () => {
+    let seed = 0xc0de;
+    const next = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed >>> 16;
+    };
+    for (let i = 0; i < 300; i++) {
+      const runs = Array.from({ length: 1 + (next() % 4) }, () => {
+        let total = 0;
+        return Array.from({ length: 1 + (next() % 5) }, () => (total += 0.001 + (next() % 1000) / 100));
+      });
+      const expected = runs.reduce((sum, run) => sum + run.at(-1)!, 0);
+      expect(runCost(runs.flatMap((run) => [null, ...run]))).toBeCloseTo(expected, 9);
+    }
+  });
+});
+
+// The events of the two sessions the summary below shows, which the device's store has (writeDeviceStore).
+const result = (total: number): CostEvent => ({ name: 'session.message', type: 'result', total });
+const ROUTER_EVENTS: CostEvent[] = [result(0.1), result(0.25)];
+const WORKER_EVENTS: CostEvent[] = [
+  { name: 'session.started', type: null, total: null },
+  result(1),
+  result(1.5),
+  { name: 'session.started', type: null, total: null },
+  result(0.5),
+  { name: 'session.message', type: 'assistant', total: null },
+];
+
+describe('costOf', () => {
+  it('Router: the last cumulative total. Worker: two runs, the last turn cut off', () => {
+    expect(costOf(ROUTER_EVENTS)).toEqual({ cost: 0.25, lastTurnOpen: false });
+    expect(costOf(WORKER_EVENTS)).toEqual({ cost: 2, lastTurnOpen: true });
+    expect(costOf([])).toEqual({ cost: null, lastTurnOpen: false });
+  });
+});
+
+describe('coordinatorIdOf', () => {
+  it('takes an ID or the page address the user pasted', () => {
+    expect(coordinatorIdOf('crd_01ABC')).toBe('crd_01ABC');
+    expect(coordinatorIdOf('https://vibench-dev.localhost/coordinators/crd_01ABC')).toBe('crd_01ABC');
+    expect(coordinatorIdOf('https://app.vibench.dev/h/x/coordinators/crd_01ABC?q=2#t')).toBe('crd_01ABC');
+    expect(() => coordinatorIdOf('as_01ABC')).toThrow();
+  });
+});
+
+describe('coordinator:inspect', () => {
+  let tmp: string;
+  let dbPath: string;
+  let storePath: string;
+  const inspect = async (...args: string[]) =>
+    (
+      await command(process.execPath, [
+        join(import.meta.dirname, '../src/cli/coordinator-inspect.ts'),
+        ...args,
+        '--db',
+        dbPath,
+        '--device-db',
+        storePath,
+      ])
+    ).stdout;
+  /** Without a device store of this machine: the home holds none. */
+  const inspectWithoutStore = async (...args: string[]) =>
+    (
+      await command(
+        process.execPath,
+        [join(import.meta.dirname, '../src/cli/coordinator-inspect.ts'), ...args, '--db', dbPath],
+        { env: { ...process.env, VIBENCH_HOME: join(tmp, 'no-home') } },
+      )
+    ).stdout;
+
+  beforeAll(() => {
+    tmp = mkdtempSync(join(tmpdir(), 'vibench-coordinator-review-'));
+    dbPath = join(tmp, 'server.sqlite');
+    storePath = join(tmp, 'sessions.sqlite');
+    // Their events, as the device stored them: the Router's two results, the Worker's two runs with a turn cut off.
+    const stored = (events: CostEvent[]) =>
+      events.map((event, index) => ({
+        seq: index + 1,
+        name: event.name,
+        at: at(10, index + 1),
+        payload: event.type === null ? {} : { message: { type: event.type, total_cost_usd: event.total } },
+      }));
+    writeDeviceStore(storePath, [
+      { id: 'as_r', events: stored(ROUTER_EVENTS) },
+      { id: 'as_w', events: stored(WORKER_EVENTS) },
+    ]);
+    const db = openDatabase(dbPath);
+    try {
+      seed(db);
+    } finally {
+      // The commands below open the file from other processes; Bun's close() alone is deferred to garbage collection.
+      // Live may predate the checkout's latest migration.
+      for (const column of ['long_turn_key', 'long_turn_count', 'long_turn_next_at'])
+        db.$client.exec('ALTER TABLE crd_workers DROP COLUMN ' + column);
+      db.$client.exec('PRAGMA journal_mode = DELETE');
+      db.$client.close();
+    }
+  });
+  afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+
+  it('reads a thread on the older database and keeps only related batches when filtering', async () => {
+    const full = await inspect(C, 'thread');
+    expect(full).toContain('batch 4 attempt 2: 10');
+    expect(full).toContain('rejected: bad');
+    expect(full).toContain('→ Accepted');
+    expect(full).toContain('临时目录');
+    const part = await inspect(C, 'thread', '--who', 'x-advisor', '--seq', '3-6', '--short');
+    expect(part).toContain('batch 2: 4');
+    expect(part).not.toContain('batch 1:');
+    expect(part).toContain('@x-advisor: 有两个问题');
+    expect(part.match(/^\d+ \d\d:\d\d/gm)).toHaveLength(1);
+    await expect(inspect(C, 'thread', '--json')).rejects.toThrow('flow --json');
+    await expect(inspect('crd_UNKNOWN', 'thread')).rejects.toThrow(dbPath);
+  });
+
+  it('keeps the same ordered entries in both views, with every original speech in full', async () => {
+    const path = join(tmp, 'history.sqlite');
+    const db = openDatabase(path);
+    seed(db);
+    let state = 51;
+    const words: string[] = [];
+    for (let seq = 15; seq <= 100; seq++) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      const kind = (['user.message', 'worker.turn_end', 'worker.call', 'system.event', 'router.turn_end'] as const)[
+        state % 5
+      ]!;
+      const text = '原文' + seq + '\n' + '字'.repeat(state % 500) + '  ';
+      const content =
+        kind === 'worker.call'
+          ? { tool: 'read', args: { id: 'T1' } }
+          : kind === 'system.event'
+            ? { event: 'test' }
+            : kind === 'user.message'
+              ? { text, via: 'session', attachments: [] }
+              : { reply: text, outcome: 'failed', error: 'turn error' };
+      if ('text' in content || 'reply' in content) words.push(text);
+      db.insert(crdEntries)
+        .values({
+          coordinatorId: C,
+          seq,
+          kind,
+          from: kind.startsWith('worker') ? 'dev' : kind.split('.')[0]!,
+          at: '2026-12-07T00:00:00Z',
+          links: [],
+          content,
+          ...(seq === 22 ? { held: 'dropped' as const, heldDetail: { kind: 'cancelled' as const, at: at(2) } } : {}),
+        })
+        .run();
+    }
+    db.insert(crdAttachments)
+      .values({
+        coordinatorId: C,
+        entry: 20,
+        fileId: 'f',
+        position: 0,
+        name: 'doc',
+        mime: 'text/plain',
+        size: 1,
+        sha256: 'x',
+        path: '/device/doc',
+      })
+      .run();
+    db.$client.exec('PRAGMA journal_mode = DELETE');
+    db.$client.close();
+    const run = async (...args: string[]) =>
+      (
+        await command(process.execPath, [
+          join(import.meta.dirname, '../src/cli/coordinator-inspect.ts'),
+          C,
+          'thread',
+          '--db',
+          path,
+          ...args,
+        ])
+      ).stdout;
+    const full = await run();
+    const short = await run('--short');
+    for (const output of [full, short])
+      expect([...output.matchAll(/^(\d+) \d\d:\d\d/gm)].map((m) => Number(m[1]))).toEqual(
+        Array.from({ length: 100 }, (_, i) => i + 1),
+      );
+    for (const text of words) expect(full.replace(/\n  /g, '\n')).toContain(text);
+    for (const token of ['[private] USER:', '[cancelled] USER:', 'turn error', '@dev read(', '/device/doc', 'SYSTEM:'])
+      expect(full).toContain(token);
+    expect(full.match(/^\[\d{4}-/gm)).toHaveLength(2);
+    expect(short).toMatch(/ …$/m);
+    expect(short).toMatch(/\d+ chars omitted/);
+  });
+
+  it('lists the Coordinators when no ID is given', async () => {
+    const out = await inspect();
+    expect(out).toContain(C);
+    expect(out).toContain('下载功能');
+  });
+
+  it('explains why an expired session is excluded from the cost total', async () => {
+    const path = join(tmp, 'expired.sqlite');
+    const ago = (days: number) => new Date(Date.now() - days * 86400000).toISOString();
+    writeDeviceStore(path, [
+      { id: 'as_r', endedAt: ago(8) },
+      {
+        id: 'as_w',
+        endedAt: ago(6),
+        events: [
+          { seq: 1, at: ago(6), name: 'session.message', payload: { message: { type: 'result', total_cost_usd: 3 } } },
+        ],
+      },
+    ]);
+    const { stdout } = await command(process.execPath, [
+      join(import.meta.dirname, '../src/cli/coordinator-inspect.ts'),
+      C,
+      '--db',
+      dbPath,
+      '--device-db',
+      path,
+    ]);
+    expect(stdout).toMatch(/花费读不到（Router #1）.*超过 7 天/);
+    expect(stdout).toMatch(/合计 \$3\.00.*不含/);
+  });
+
+  it('summarizes the models, sessions, costs, Questions and what is worth a look', async () => {
+    const out = await inspect(`https://vibench-dev.localhost/coordinators/${C}`);
+    expect(out).toContain('下载功能');
+    expect(out).toMatch(/router\s+claude\s+claude-sonnet-5-5/);
+    expect(out).toMatch(/advisor\s+claude\s+claude-opus-5-5\s+xhigh/);
+    // A role without a key runs on the Worker's, and the listing says it follows.
+    expect(out).toMatch(/verify\s+claude\s+claude-opus-5-5\s+xhigh\s+跟着 Worker/);
+    expect(out).not.toMatch(/advisor\s+claude\s+claude-opus-5-5\s+xhigh\s+跟着 Worker/);
+    // Router: the last cumulative total. Worker: two runs, the last turn cut off.
+    expect(out).toMatch(/Router #1.*\$0\.25/);
+    expect(out).toMatch(/x-advisor.*\$2\.00/);
+    expect(out).toContain('最后一个回合没跑完');
+    expect(out).toContain('合计 $2.25');
+    expect(out).not.toContain('花费读不到');
+    expect(out).toContain('Q1 answered');
+    expect(out).toContain('Q1、Q2 在 B2 里一起提出，回答分 2 次送达（B3、B4）');
+    expect(out).toContain('重试 1');
+    expect(out).toContain('被拒绝的调用 1 次');
+    expect(out).toContain('x-advisor 的名字里带着 role（advisor）');
+    expect(out).toContain('flow --who y-advisor');
+    expect(out).not.toContain('y-advisor 的名字里带着 role（advisor）');
+    expect(out).toContain('pnpm session:inspect as_w items');
+  });
+
+  it('shows the flow in time order with the batch each entry went in or came from', async () => {
+    const out = await inspect(C, 'flow');
+    const lines = out.split('\n');
+    const index = (text: string) => lines.findIndex((line) => line.includes(text));
+    expect(index('B1 建成')).toBeGreaterThan(-1);
+    expect(index('B1 建成')).toBeLessThan(index('open_worker'));
+    expect(index('open_worker')).toBeLessThan(index('x-advisor 的会话 1 开始'));
+    expect(out).toMatch(/E:5 .*ask_user.*要先做哪个/);
+    expect(out).toMatch(/B4\.1 结束 failed/);
+    expect(out).toMatch(/E:11 .*write_status.*被拒绝/);
+
+    const worker = await inspect(C, 'flow', '--who', 'x-advisor');
+    expect(worker).toContain('E:4');
+    expect(worker).not.toContain('E:8');
+  });
+
+  it('prints the whole inspection as JSON', async () => {
+    const data = JSON.parse(await inspect(C, '--json'));
+    expect(data.coordinator.id).toBe(C);
+    expect(data.sessions.find((s: { name: string }) => s.name === 'x-advisor')).toMatchObject({
+      cost: 2,
+      costNote: null,
+      lastTurnCut: true,
+    });
+  });
+
+  it('says why the cost is unknown when the sessions are on a device this machine has no store of', async () => {
+    const out = await inspectWithoutStore(C);
+    expect(out).toMatch(/Router #1.*\s-\s/);
+    expect(out).toContain('合计 $0.00');
+    expect(out).toContain('花费读不到（Router #1、x-advisor #1）：本机没有设备库');
+    const data = JSON.parse(await inspectWithoutStore(C, '--json'));
+    expect(data.sessions.find((s: { name: string }) => s.name === 'x-advisor')).toMatchObject({ cost: null });
+    expect(data.sessions[0].costNote).toContain('本机没有设备库');
+  });
+
+  it('passes --device-db on in the commands it suggests', async () => {
+    expect(await inspect(C)).toContain(`pnpm session:inspect as_w items --db ${dbPath} --device-db ${storePath}`);
+  });
+
+  it('shows grouped answers and skips without treating them as separate Router deliveries', async () => {
+    const summary = await inspect(C);
+    expect(summary).toMatch(/Q4 skipped.*没回答/);
+    expect(summary).toContain('Q1、Q2 在 B2 里一起提出，回答分 2 次送达');
+    expect(summary).not.toContain('Q3、Q4 在 B4 里一起提出，回答分');
+    const flow = await inspect(C, 'flow');
+    expect(flow).toMatch(/E:14 .*Q3.*临时目录.*Q4.*没回答/);
+  });
+});
+
+function seed(db: ReturnType<typeof openDatabase>) {
+  const opus = { agent: 'claude' as const, model: 'claude-opus-5-5', effort: 'xhigh' };
+  db.insert(crdCoordinators)
+    .values({
+      id: C,
+      hostTag: 'prj_T',
+      createdBy: 'usr_T',
+      deviceId: 'dsp_T',
+      cwd: '/repo',
+      status: 'open',
+      title: '下载功能',
+      routerMode: 'isolated',
+      features: {},
+      defaults: { router: { agent: 'claude', model: 'claude-sonnet-5-5', effort: null }, default: opus, advisor: opus },
+      goal: '加一个下载功能',
+      routerState: 'idle',
+      routerStateSince: at(30),
+      createdAt: at(0),
+      updatedAt: at(30),
+    })
+    .run();
+  const session = (id: string, model: string, effort: string | null) => ({
+    id,
+    owner: 'coordinator',
+    deviceId: 'dsp_T',
+    cwd: '/repo',
+    agent: 'claude' as const,
+    model,
+    effort,
+    launch: {},
+    observeGit: false,
+    status: 'ended' as const,
+    createdAt: at(1),
+    updatedAt: at(30),
+  });
+  db.insert(asReplicaSessions)
+    .values([session('as_r', 'claude-sonnet-5-5', null), session('as_w', 'claude-opus-5-5', 'xhigh')])
+    .run();
+  db.insert(crdRouterSessions)
+    .values({ coordinatorId: C, n: 1, sessionId: 'as_r', mode: 'isolated', startedAt: at(1) })
+    .run();
+  const advisor: typeof crdWorkers.$inferInsert = {
+    coordinatorId: C,
+    name: 'x-advisor',
+    role: 'advisor',
+    fullContext: true,
+    cwd: '/repo',
+    agent: 'claude',
+    model: 'claude-opus-5-5',
+    effort: 'xhigh',
+    canWriteTasks: true,
+    status: 'archived',
+    createdAt: at(2),
+    archivedAt: at(29),
+  };
+  db.insert(crdWorkers)
+    .values([advisor, { ...advisor, name: 'y-advisor', fullContext: false }])
+    .run();
+  db.insert(crdWorkerSessions)
+    .values({ coordinatorId: C, name: 'x-advisor', n: 1, sessionId: 'as_w', startedAt: at(2, 30), endedAt: at(29) })
+    .run();
+  type E = typeof crdEntries.$inferInsert;
+  const entry = (
+    seq: number,
+    minute: number,
+    kind: E['kind'],
+    from: string,
+    content: Record<string, unknown>,
+    more: Partial<E> = {},
+  ) => ({
+    coordinatorId: C,
+    seq,
+    at: at(minute, seq),
+    kind,
+    from,
+    links: [],
+    content,
+    ...more,
+  });
+  const by = (batch: number, attempt = 1) => ({ byBatch: batch, byAttempt: attempt });
+  db.insert(crdEntries)
+    .values([
+      entry(1, 1, 'user.message', 'user', { text: '加一个下载功能' }, { to: 'router', expects: 'reply', inBatch: 1 }),
+      entry(
+        2,
+        2,
+        'router.call',
+        'router',
+        { tool: 'open_worker', args: { name: 'x-advisor', role: 'advisor', message: '调查' }, result: 'Accepted' },
+        { ...by(1), links: ['x-advisor'] },
+      ),
+      entry(3, 2, 'router.turn_end', 'router', { reply: '交给了 x-advisor' }, by(1)),
+      entry(
+        4,
+        5,
+        'worker.turn_end',
+        'x-advisor',
+        { reply: '有两个问题' },
+        { to: 'router', expects: 'reply', inBatch: 2, links: ['x-advisor'] },
+      ),
+      entry(
+        5,
+        6,
+        'router.call',
+        'router',
+        { tool: 'ask_user', args: { question: '要先做哪个？', options: [] }, result: 'Asked Q1.' },
+        by(2),
+      ),
+      entry(
+        6,
+        6,
+        'router.call',
+        'router',
+        { tool: 'ask_user', args: { question: '放在哪里？', options: [] }, result: 'Asked Q2.' },
+        by(2),
+      ),
+      entry(7, 6, 'router.turn_end', 'router', { reply: '有两个问题等你' }, by(2)),
+      entry(
+        8,
+        8,
+        'user.answer',
+        'user',
+        { option: '先做后台' },
+        { to: 'router', expects: 'reply', inBatch: 3, links: ['Q1'] },
+      ),
+      entry(9, 8, 'router.turn_end', 'router', { reply: '记下了 Q1' }, by(3)),
+      entry(
+        10,
+        9,
+        'user.answer',
+        'user',
+        { option: '放在根目录' },
+        { to: 'router', expects: 'reply', inBatch: 4, links: ['Q2'] },
+      ),
+      entry(
+        11,
+        9,
+        'router.call',
+        'router',
+        { tool: 'write_status', args: { summary: 'x' }, rejection: 'bad' },
+        { ...by(4, 2), rejected: true },
+      ),
+      entry(12, 9, 'router.turn_end', 'router', { reply: '都记下了' }, by(4, 2)),
+      entry(
+        13,
+        9,
+        'router.call',
+        'router',
+        { tool: 'ask_user', args: { questions: [{ question: '目录？' }, { question: '命名？' }] }, result: 'Q3, Q4' },
+        { ...by(4, 2), links: ['Q3', 'Q4'] },
+      ),
+      entry(
+        14,
+        10,
+        'user.answer',
+        'user',
+        {
+          answers: [
+            { n: 3, text: '临时目录' },
+            { n: 4, skipped: true },
+          ],
+        },
+        { to: 'router', expects: 'reply', inBatch: 5, links: ['Q3', 'Q4'] },
+      ),
+    ])
+    .run();
+  const batch = (n: number, minute: number, through: number) => ({
+    coordinatorId: C,
+    n,
+    createdAt: at(minute, through - 1),
+    state: 'done' as const,
+    throughEntry: through,
+    text: `batch ${n}`,
+  });
+  db.insert(crdBatches)
+    .values([batch(1, 1, 1), batch(2, 5, 4), batch(3, 8, 8), batch(4, 9, 10), batch(5, 10, 14)])
+    .run();
+  const attempt = (b: number, n: number, minute: number, outcome: 'replied' | 'failed', reason?: string) => ({
+    coordinatorId: C,
+    batch: b,
+    n,
+    routerSession: 1,
+    text: `batch ${b}`,
+    via: 'deliver' as const,
+    startedAt: at(minute, 20 + n),
+    endedAt: at(minute, 40 + n),
+    outcome,
+    reason: reason ?? null,
+  });
+  db.insert(crdBatchAttempts)
+    .values([
+      attempt(1, 1, 1, 'replied'),
+      attempt(2, 1, 6, 'replied'),
+      attempt(3, 1, 8, 'replied'),
+      attempt(4, 1, 9, 'failed', 'turn_error'),
+      attempt(4, 2, 9, 'replied'),
+      attempt(5, 1, 10, 'replied'),
+    ])
+    .run();
+  const question = (n: number, asked: number, answeredMinute: number, option: string) => ({
+    coordinatorId: C,
+    n,
+    question: n === 1 ? '要先做哪个？' : '放在哪里？',
+    impact: '范围',
+    options: [{ name: option }],
+    recommend: option,
+    forWorker: 'x-advisor',
+    links: [],
+    askedEntry: asked,
+    status: 'answered' as const,
+    statusSince: at(answeredMinute),
+    answer: { option },
+    answeredBy: 'usr_T',
+    createdAt: at(6, asked),
+    updatedAt: at(answeredMinute),
+  });
+  db.insert(crdQuestions)
+    .values([
+      question(1, 5, 8, '先做后台'),
+      question(2, 6, 9, '放在根目录'),
+      { ...question(3, 13, 10, '临时目录'), question: '目录？', answer: { text: '临时目录' } },
+      { ...question(4, 13, 10, '默认'), question: '命名？', status: 'skipped', answer: null },
+    ])
+    .run();
+}

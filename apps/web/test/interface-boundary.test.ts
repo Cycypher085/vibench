@@ -1,0 +1,39 @@
+import { globSync, readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { fc } from '../../../packages/connection/test/support/property.ts';
+import { paths, v1 } from '../src/app/paths.ts';
+
+it('两个菜单之外，页面和功能区只引用本界面的地址', () => {
+  const root = new URL('../src/', import.meta.url);
+  const found: string[] = [];
+  for (const file of globSync('{pages,features,components}/**/*.{ts,tsx}', { cwd: root })) {
+    if (file.endsWith('.stories.tsx')) continue;
+    const source = readFileSync(new URL(file, root), 'utf8');
+    const modern = /^(features\/(deck|coordinator|storage|setup-guide)\/|pages\/(Coordinator|Storage)|features\/agents\/ProviderStatus)/.test(file);
+    for (const [, group, name] of source.matchAll(/\b(paths|v1)\.(\w+)\s*\(/g)) {
+      if (file === 'features/deck/DeckHeader.tsx' && name === 'home') continue;
+      if (file === 'components/app-header.tsx' && name === 'coordinators') continue;
+      // An Issue has no address of its own in the new interface yet.
+      if (file === 'features/storage/OwnerLink.tsx' && name === 'issue') continue;
+      // The Claude API Key is set on the old interface's Agents page alone.
+      if (file === 'features/setup-guide/AgentsStep.tsx' && name === 'agents') continue;
+      if (
+        modern
+          ? group === 'v1'
+          : group === 'paths' && /^(deck|projectSettings|newCoordinator|coordinators?)$/.test(name!)
+      )
+        found.push(file + ':' + name);
+    }
+    if (/(?:to=|href=|navigate\()\s*['"]\/(?!\/)/.test(source)) found.push(file + ':硬编码');
+  }
+  expect(found).toEqual([]);
+});
+
+it('两套命令行批准链接保留同一份验证码', () => {
+  fc.assert(
+    fc.property(fc.string(), (code) => {
+      expect(v1.cliAuthorize(code)).toBe('/v1' + paths.cliAuthorize(code));
+    }),
+    { seed: 1216 },
+  );
+});

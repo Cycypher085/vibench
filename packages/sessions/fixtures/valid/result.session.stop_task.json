@@ -1,0 +1,7 @@
+{
+  "kind": "result",
+  "id": "cmd_stop_task",
+  "name": "session.stop_task",
+  "ok": true,
+  "payload": {}
+}

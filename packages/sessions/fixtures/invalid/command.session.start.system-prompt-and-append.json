@@ -1,0 +1,14 @@
+{
+  "kind": "command",
+  "id": "cmd_35",
+  "name": "session.start",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "agent": "claude",
+    "permissions": "full",
+    "cwd": "/Users/me/Code/demo",
+    "planMode": false,
+    "systemPrompt": "You are the Router of a Coordinator.",
+    "systemAppend": "Reply in Chinese."
+  }
+}

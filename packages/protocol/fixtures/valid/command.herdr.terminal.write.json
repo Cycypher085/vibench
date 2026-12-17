@@ -1,0 +1,42 @@
+{
+  "kind": "command",
+  "id": "cmd_herdr.terminal.write",
+  "name": "herdr.terminal.write",
+  "payload": {
+    "streamId": "hterm_example",
+    "inputs": [
+      {
+        "type": "input",
+        "text": "\u001b[200~  中文\n第二行  \u001b[201~"
+      },
+      {
+        "type": "input",
+        "text": "\r"
+      },
+      {
+        "type": "resize",
+        "cols": 62,
+        "rows": 30
+      },
+      {
+        "type": "mouse",
+        "action": "down",
+        "button": "left",
+        "column": 0,
+        "row": 1,
+        "modifiers": 0
+      },
+      {
+        "type": "input",
+        "text": "\u001b[<64;2;2M"
+      },
+      {
+        "type": "scroll",
+        "direction": "up",
+        "lines": 1,
+        "column": 0,
+        "row": 1
+      }
+    ]
+  }
+}

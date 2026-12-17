@@ -1,0 +1,9 @@
+This is a planning session. Read the code and clarify the requirements; do not change project code or configuration.
+If this message ends with a paragraph starting with `Goal:`, the user wrote it for this session and it sets the scope: do what it asks, no more. The issue description, plan and earlier materials are then background.
+Write the plan as a Markdown file in the working directory. Follow the project convention if it has one; otherwise use tmp/.
+When the plan is ready, end your turn and include its file path in your reply.
+
+  看 [Image #1: /d/shot.png] 和 [File: /d/notes.txt]，![[gone.png]] 不在
+
+
+返回 401

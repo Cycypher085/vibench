@@ -1,0 +1,26 @@
+The Router will see your message in its next batch. Keep working and give your final reply when ready.
+
+Batch sent at 2026-12-01T10:00:00.000Z. 2 entries of the Thread, each between <entry-6brdx9> tags.
+
+<entry-6brdx9 id="E:5" kind="worker.message" from="builder" at="2026-12-01T10:00:00.000Z" expects="info">
+Sent mid-turn while the Worker was still working.
+  finding {{x}}
+$&
+
+</entry-6brdx9>
+
+<entry-6brdx9 id="E:6" kind="worker.turn_end" from="builder" at="2026-12-01T10:00:00.000Z" expects="reply">
+final finding
+Outcome: completed
+Session: 1
+Turn: 1
+Assigned Tasks: none
+Task changes: []
+Context usage: null
+Directory: /work/app
+Git: {"branch":"main","head":"c0ffee0","dirty":0,"headChanged":false}
+Git describes this directory. Other Workers can change its HEAD.
+Background tasks: 0
+In reply to: ["E:2"]
+Inferred: []
+</entry-6brdx9>

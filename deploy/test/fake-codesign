@@ -1,0 +1,45 @@
+#!/bin/sh
+# Stands in for /usr/bin/codesign in deploy/test (deploy/release/sign.ts, verify.ts). It "signs" a file by
+# appending a comment line with the identifier and identity (so the bytes change, as with the real one) and
+# answers --verify and -dv from that line; a file without one is ad-hoc, like a fresh Bun binary.
+#   FAKE_CODESIGN_LOG   each call is appended: what it did, and whether build.json is already next to bin/
+#   FAKE_CODESIGN_FAIL  sign | verify: that kind of call fails
+for file; do :; done
+built=no
+[ -e "$(dirname "$file")/../build.json" ] && built=yes
+mode=$1
+identity=
+identifier=
+while [ $# -gt 1 ]; do
+  case $1 in
+    --sign) identity=$2; shift ;;
+    --identifier) identifier=$2; shift ;;
+  esac
+  shift
+done
+log() { if [ -n "$FAKE_CODESIGN_LOG" ]; then printf '%s\n' "$*" >> "$FAKE_CODESIGN_LOG"; fi; }
+line=$(grep '^# fake-signature ' "$file" | tail -n 1)
+case $mode in
+  --sign)
+    log "sign $identifier build.json=$built"
+    if [ "$FAKE_CODESIGN_FAIL" = sign ]; then echo "$identity: no identity found" >&2; exit 1; fi
+    grep -v '^# fake-signature ' "$file" > "$file.fake-codesign" && cat "$file.fake-codesign" > "$file" && rm "$file.fake-codesign"
+    printf '# fake-signature %s|%s\n' "$identifier" "$identity" >> "$file"
+    ;;
+  --verify)
+    log "verify $(basename "$file")"
+    if [ "$FAKE_CODESIGN_FAIL" = verify ]; then echo "$file: invalid signature (code or signature have been modified)" >&2; exit 1; fi
+    ;;
+  -dv)
+    if [ -n "$line" ]; then
+      rest=${line#\# fake-signature }
+      id=${rest%%|*}
+      who=${rest#*|}
+      team=$(printf '%s' "$who" | sed -n 's/.*(\([A-Z0-9]\{10\}\))$/\1/p')
+      printf 'Executable=%s\nIdentifier=%s\nCodeDirectory v=20500 size=1 flags=0x10000(runtime) hashes=1+0 location=embedded\nAuthority=%s\nAuthority=Developer ID Certification Authority\nAuthority=Apple Root CA\nTeamIdentifier=%s\n' "$file" "$id" "$who" "$team" >&2
+    else
+      printf 'Executable=%s\nIdentifier=a.out\nCodeDirectory v=20400 size=1 flags=0x20002(adhoc,linker-signed) hashes=1+0 location=embedded\nSignature=adhoc\nTeamIdentifier=not set\n' "$file" >&2
+    fi
+    ;;
+  *) echo "fake-codesign: unknown call $mode" >&2; exit 2 ;;
+esac

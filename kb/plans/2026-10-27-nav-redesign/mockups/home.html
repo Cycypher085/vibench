@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>首页 B</title>
+<link rel="stylesheet" href="vibench.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&amp;family=Overpass+Mono:wght@400;700&amp;display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="vb" data-theme="dark" style="width:100%;padding-bottom:48px">
+  <header class="topbar">
+    <div class="row g6" style="width:100%;max-width:1152px;margin:0 auto;padding:0 16px">
+      <a class="btn ghost icon on" href="home.html" aria-label="回到首页" aria-current="page"><span class="i i-home s18"></span></a>
+      <div class="vsep"></div>
+      <nav class="crumbs" aria-label="位置"><span class="here">首页</span></nav>
+      <div class="grow"></div>
+      <a class="btn ghost sm" href="nav-header-menu.html"><span class="i i-workbench"></span>Workbench</a>
+      <a class="btn ghost sm" href="prompts.html"><span class="i i-prompts"></span>提示词</a>
+      <button class="btn ghost sm" aria-label="更多" style="padding:0 6px;gap:4px"><span class="usq">R</span><span class="i i-down s14"></span></button>
+    </div>
+  </header>
+
+  <div style="width:100%;max-width:1152px;margin:0 auto;padding:20px 16px 0;display:flex;flex-direction:column;gap:24px">
+
+    <!-- readouts -->
+    <div class="card" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr))">
+      <a href="issue-desktop.html" class="col-flex g4" style="padding:14px 16px;text-decoration:none">
+        <span class="row g6 t13 faded sb"><span class="lamp sm white"></span>待你处理</span>
+        <span class="mono b" style="font-size:17px">2</span>
+      </a>
+      <a href="issue-desktop.html" class="col-flex g4" style="padding:14px 16px;border-left:1px solid var(--rule);text-decoration:none">
+        <span class="row g6 t13 faded sb"><span class="lamp sm amber breathe"></span>Agent 在工作</span>
+        <span class="mono b" style="font-size:17px">1</span>
+      </a>
+      <div class="col-flex g4" style="padding:14px 16px;border-left:1px solid var(--rule)">
+        <span class="t13 faded sb">今天结束</span>
+        <span class="row g8"><span class="mono b" style="font-size:17px">1</span><span class="t12 faded">1 取消</span></span>
+      </div>
+      <div class="col-flex g4" style="padding:14px 16px;border-left:1px solid var(--rule)">
+        <span class="row g6 t13 faded sb"><span class="lamp sm green"></span>设备在线</span>
+        <span class="row g8"><span class="mono b" style="font-size:17px">1/2</span><span class="t12 faded">Orbit 离线</span></span>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap">
+      <!-- left: issues -->
+      <div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:24px">
+
+        <section class="blk pending">
+          <div class="blk-head"><div class="blk-label"><span class="lamp sm white"></span>待你处理<span class="cnt">2 个 Issue</span></div></div>
+          <div class="blk-sheet list" style="padding:0 16px">
+            <div class="row g12" style="padding:14px 0">
+              <div class="grow col-flex g4">
+                <a href="issue-desktop.html" class="b" style="text-decoration:none">重构「阶段」，进一步解耦 session 侧栏</a>
+                <div class="t13 faded"><span class="b" style="color:var(--pending-ink)">plan 等你审阅</span> · 等了 <span class="mono">12 分钟</span> · vibench · <span class="mono t12">#1 planning</span></div>
+              </div>
+              <a class="btn sm" href="issue-desktop.html">审阅 V2</a>
+              <button class="btn sm primary"><span class="i i-play s14"></span>执行 Plan</button>
+            </div>
+            <div class="row g12" style="padding:14px 0;border-top:1px solid color-mix(in oklch,var(--pending-edge) 45%,transparent)">
+              <div class="grow col-flex g4">
+                <a href="issue-desktop.html" class="b" style="text-decoration:none">pin issue 并能快速切换</a>
+                <div class="t13 faded"><span class="b" style="color:var(--pending-ink)">验收通过了，等你确认</span> · 等了 <span class="mono">3 分钟</span> · vibench · <span class="mono t12">#3 acceptance</span></div>
+              </div>
+              <a class="btn sm" href="issue-desktop.html">看报告</a>
+              <button class="btn sm primary"><span class="i i-check s14"></span>验收通过</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="col-flex g10">
+          <div class="row g8"><span class="lamp sm amber breathe"></span><h2 class="sec-h" style="margin:0;color:var(--fg)">进行中</h2><span class="sec-h tab">1</span></div>
+          <div class="card list">
+            <a class="lrow top" href="issue-desktop.html">
+              <span class="lamp amber breathe" style="margin-top:5px"></span>
+              <div class="grow col-flex g4">
+                <div class="row g8"><span class="b">issue attach image</span><span class="t13 faded">vibench</span></div>
+                <div class="mono t12 faded trunc"><span class="b ink">Edit</span> apps/web/src/features/issue/attachments.tsx</div>
+              </div>
+              <div class="col-flex" style="align-items:flex-end">
+                <span class="mono t12 faded">#2 execution</span>
+                <span class="t12 faded">已进行 <span class="mono">8 分钟</span></span>
+              </div>
+            </a>
+          </div>
+        </section>
+
+        <section class="col-flex g10">
+          <div class="row g8"><h2 class="sec-h" style="margin:0">最近动过的 Issue</h2><div class="grow"></div><a class="link t13" href="issue-desktop.html">在 Workbench 看全部</a></div>
+          <div class="card">
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) 168px 76px 92px;gap:0 12px;padding:8px 14px;border-bottom:1px solid var(--rule)" class="t12 b faded"><span>Issue</span><span>项目</span><span>状态</span><span style="text-align:right">时间</span></div>
+            <div class="list">
+              <a href="issue-desktop.html" style="display:grid;grid-template-columns:minmax(0,1fr) 168px 76px 92px;gap:0 12px;padding:10px 14px;align-items:center;text-decoration:none"><span class="trunc sb">看板验收 2026-10-09</span><span class="t13 faded trunc">vibench</span><span><span class="plate white sm">已取消</span></span><span class="mono t12 faded" style="text-align:right">今天 20:46</span></a>
+              <a href="issue-desktop.html" style="display:grid;grid-template-columns:minmax(0,1fr) 168px 76px 92px;gap:0 12px;padding:10px 14px;align-items:center;text-decoration:none"><span class="trunc sb">save session to consistent place</span><span class="t13 faded trunc">agent-session-manager</span><span><span class="plate sm">已完成</span></span><span class="mono t12 faded" style="text-align:right">昨天 18:15</span></a>
+              <a href="issue-desktop.html" style="display:grid;grid-template-columns:minmax(0,1fr) 168px 76px 92px;gap:0 12px;padding:10px 14px;align-items:center;text-decoration:none"><span class="trunc sb">把 planner 变成 issue 的一个阶段。</span><span class="t13 faded trunc">vibench</span><span><span class="plate white sm">已取消</span></span><span class="mono t12 faded" style="text-align:right">昨天 10:31</span></a>
+              <a href="issue-desktop.html" style="display:grid;grid-template-columns:minmax(0,1fr) 168px 76px 92px;gap:0 12px;padding:10px 14px;align-items:center;text-decoration:none"><span class="trunc sb">V3 slow steps on Orbit (upgrade probe)</span><span class="t13 faded trunc">vibench-mdev-sandbox</span><span><span class="plate sm">已完成</span></span><span class="mono t12 faded" style="text-align:right">10月22日</span></a>
+              <a href="issue-desktop.html" style="display:grid;grid-template-columns:minmax(0,1fr) 168px 76px 92px;gap:0 12px;padding:10px 14px;align-items:center;text-decoration:none"><span class="trunc sb">D 走查：回合卡</span><span class="t13 faded trunc">plan-review-demo</span><span><span class="plate white sm">已取消</span></span><span class="mono t12 faded" style="text-align:right">10月21日</span></a>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- right: system -->
+      <aside style="flex:1 1 340px;max-width:380px;display:flex;flex-direction:column;gap:24px">
+        <section class="col-flex g10">
+          <div class="row g8"><h2 class="sec-h" style="margin:0">项目</h2><span class="sec-h tab">4</span><div class="grow"></div><a class="link t13" href="projects.html">全部</a></div>
+          <div class="card list">
+            <a class="lrow" href="projects.html" style="padding:10px 14px"><div class="grow col-flex" style="min-width:0"><span class="b trunc">vibench</span><span class="t12 faded">22 个 Issue · <span class="mono">12 分钟前</span></span></div><span class="lamp xs white"></span><span class="t12 b">1</span><span class="lamp xs amber"></span><span class="t12 b">1</span><span class="i i-right faded"></span></a>
+            <a class="lrow" href="projects.html" style="padding:10px 14px"><div class="grow col-flex" style="min-width:0"><span class="b trunc">agent-session-manager</span><span class="t12 faded">1 个 Issue · 昨天</span></div><span class="i i-right faded"></span></a>
+            <a class="lrow" href="projects.html" style="padding:10px 14px"><div class="grow col-flex" style="min-width:0"><span class="b trunc">vibench-mdev-sandbox</span><span class="t12 faded">3 个 Issue · <span class="mono">10月22日</span></span></div><span class="i i-right faded"></span></a>
+            <a class="lrow" href="projects.html" style="padding:10px 14px"><div class="grow col-flex" style="min-width:0"><span class="b trunc">plan-review-demo</span><span class="t12 faded">2 个 Issue · <span class="mono">10月21日</span></span></div><span class="i i-right faded"></span></a>
+          </div>
+        </section>
+        <section class="col-flex g10">
+          <div class="row g8"><h2 class="sec-h" style="margin:0">设备与额度</h2><div class="grow"></div><a class="link t13" href="#">管理</a></div>
+          <div class="card">
+            <div class="row g10" style="padding:12px 14px"><span class="lamp green"></span><span class="b grow">Atlas</span><span class="t12 faded">主设备</span><span class="plate sm">就绪</span></div>
+            <div style="border-top:1px solid var(--rule);padding:10px 14px 12px;display:flex;flex-direction:column;gap:8px">
+              <div class="t12 faded"><span class="b ink">Claude</span> · Max</div>
+              <div class="row g8"><span class="t12 b" style="width:44px">5 小时</span><div class="qbar grow"><i style="width:92%"></i></div><span class="mono t12" style="width:34px;text-align:right">92%</span></div>
+              <div class="t12 caution-ink row g4" style="padding-left:52px"><span class="i i-alert s12"></span><span class="mono">22:10</span> 重置</div>
+              <div class="row g8"><span class="t12 b" style="width:44px">7 天</span><div class="qbar grow"><i style="width:38%"></i></div><span class="mono t12" style="width:34px;text-align:right">38%</span></div>
+              <div class="t12 faded" style="margin-top:4px"><span class="b ink">Codex</span> · prolite</div>
+              <div class="row g8"><span class="t12 b" style="width:44px">7 天</span><div class="qbar grow"><i style="width:25%"></i></div><span class="mono t12" style="width:34px;text-align:right">25%</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="row g10" style="padding:12px 14px"><span class="lamp"></span><span class="b grow">Orbit</span><span class="t12 faded">子设备</span><span class="plate white sm">离线</span></div>
+            <div style="border-top:1px solid var(--rule);padding:10px 14px 12px;display:flex;flex-direction:column;gap:8px">
+              <div class="t12 faded"><span class="b ink">Claude</span> · Pro · 最近一次已知</div>
+              <div class="row g8"><span class="t12 b" style="width:44px">5 小时</span><div class="qbar dim grow"><i style="width:8%"></i></div><span class="mono t12 faded" style="width:34px;text-align:right">8%</span></div>
+              <div class="row g8"><span class="t12 b" style="width:44px">7 天</span><div class="qbar dim grow"><i style="width:1%"></i></div><span class="mono t12 faded" style="width:34px;text-align:right">1%</span></div>
+              <div class="t12 faded">已过重置时间 · <span class="mono">10月22日 22:00</span> 断开</div>
+            </div>
+          </div>
+        </section>
+
+      </aside>
+    </div>
+  </div>
+</div>
+<script>
+// ?theme=light|dark overrides; otherwise follow the system.
+(function () {
+  var q = new URLSearchParams(location.search).get('theme');
+  var t = q || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  document.querySelectorAll('.vb').forEach(function (e) { e.setAttribute('data-theme', t); });
+})();
+</script>
+</body>
+</html>

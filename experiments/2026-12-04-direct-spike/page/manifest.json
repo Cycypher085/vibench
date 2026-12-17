@@ -1,0 +1,9 @@
+{
+  "name": "Vibench 直连实验",
+  "short_name": "直连实验",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#1f6feb"
+}

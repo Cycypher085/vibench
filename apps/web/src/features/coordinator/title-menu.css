@@ -1,0 +1,30 @@
+/* The title menu (TitleMenu.tsx): where the Coordinator runs, the session it is on, its settings (preference.css). */
+.crd .menu.about { width: 640px; padding: 0; }
+.crd .menu.about > .pf { padding: 12px 14px 14px; }
+.crd .menu.about hr { height: 1px; border: 0; margin: 12px 0; background: var(--line); }
+.crd .menu.about > .pf > .pf-head + section { margin-top: 6px; }
+.crd .menu.about .pf-value { color: var(--text-1); }
+.crd .menu.about .end {
+  margin: -3px -10px -3px -8px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  font-weight: 500;
+  color: var(--red);
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+.crd .menu.about .end:is(:hover, :focus-visible) { color: var(--red); background: var(--red-fill); text-decoration-color: currentColor; }
+/* The model keeps the width of its name, which is an ID until the device has said what it has. */
+.crd .menu.about dl { display: grid; grid-template-columns: minmax(min-content, 2fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.6fr); gap: 8px 16px; margin-top: 8px; }
+.crd .menu.about dt { color: var(--text-3); }
+.crd .menu.about dd { color: var(--text-1); font-variant-numeric: tabular-nums; }
+.crd .menu.about dd small { display: block; font-size: inherit; color: var(--text-3); }
+@container (max-width: 560px) {
+  .crd .menu.about dl { grid-template-columns: minmax(min-content, 1.3fr) minmax(0, 1fr); }
+}
+@container (max-width: 290px) {
+  .crd .menu.about dl > :first-child { grid-column: 1 / -1; }
+}
+.crd.mobile .menu.about hr { margin: 8px 0; }
+.crd.mobile .menu.about .pf-head { align-items: center; min-height: 36px; }
+.crd.mobile .menu.about > .pf > .pf-head + section { margin-top: 0; }
+.crd.mobile .menu.about .end::after { inset: -6px 0; }

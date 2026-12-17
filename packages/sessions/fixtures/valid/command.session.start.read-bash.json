@@ -1,0 +1,26 @@
+{
+  "kind": "command",
+  "id": "cmd_33",
+  "name": "session.start",
+  "payload": {
+    "sessionId": "as_01K9C0P3Q4R5S6T7V8W9X0Y1Z2",
+    "agent": "claude",
+    "permissions": "full",
+    "cwd": "/Users/me/Code/demo",
+    "prompt": "看一下登录接口现在怎么处理过期的 token。",
+    "planMode": false,
+    "env": {
+      "VIBENCH_MCP_TOKEN": "as_01K9C0P3Q4R5S6T7V8W9X0Y1Z2.Pz8mQ1w4Ey7rT0uI3oA6sD9fG2hJ5kL8zX1cV4bN7mQ"
+    },
+    "mcpServers": [
+      {
+        "name": "coordinator",
+        "url": "http://127.0.0.1:4620/mcp/crd_01K9C0K8M9N0P1Q2R3S4T5V6W7/worker",
+        "bearerTokenEnv": "VIBENCH_MCP_TOKEN"
+      }
+    ],
+    "mcpStrict": true,
+    "builtinTools": "read_bash",
+    "interactive": false
+  }
+}

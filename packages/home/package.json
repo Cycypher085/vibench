@@ -1,0 +1,19 @@
+{
+  "name": "@vibench/home",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "mise exec -- node ../../scripts/test-lock.ts bun test --isolate --",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.3",
+    "@vibench/test-kit": "workspace:*",
+    "typescript": "^7.0.2"
+  },
+  "license": "AGPL-3.0-only"
+}

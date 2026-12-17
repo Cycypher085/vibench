@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>栏头部的几种样子</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="coord.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="vb sheet {{darkCls}}" style="width: 1440px; height: 860px; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif; color: var(--text-1)">
+<h1 class="sheet-h">栏头部的几种样子</h1>
+<div style="display: flex; gap: 56px; align-items: flex-start">
+
+<div style="display: flex; flex-direction: column; gap: 36px; width: 752px">
+<div>
+<p class="cap"><b>左栏</b>　头部是只有图标的面包屑，右边是收起按钮。收起后是 48 宽的窄条，头部只剩这一个按钮，下面只有当前位置的图标</p>
+<div style="display: flex; gap: 32px; align-items: flex-start">
+
+<div>
+<p class="cap">Home</p>
+<div class="frame left" style="width: 280px; height: 270px">
+<header class="head"><div class="crumbs"><span class="ib on cur" title="Home"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.2 12 3.5l8.5 6.7"></path><path d="M5.5 8.8V20h13V8.8"></path><path d="M10 20v-5.5h4V20"></path></svg></span></div><span class="grow"></span><button class="ib" aria-label="收起左栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg></button></header>
+<div class="lbody" style="overflow: hidden">
+<button class="newrow"><svg class="i" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg><span>新建 Coordinator</span></button>
+<div class="rows">
+<button class="row sel"><span class="ico"><span class="si si-waiting_user"></span></span><span class="main"><span class="t1">Issue 全文搜索</span><span class="t2"><span>vibench · 4 个在工作</span><span class="sep-dot amber">等你 1</span></span></span><span class="tm">3m</span></button>
+<button class="row"><span class="ico"><span class="si si-waiting_user"></span></span><span class="main"><span class="t1">Dispatcher 进程登记重构</span><span class="t2"><span>vibench · 2 个在工作</span><span class="sep-dot amber">等你 1</span></span></span><span class="tm">19m</span></button>
+</div>
+</div>
+</div>
+</div>
+
+<div>
+<p class="cap">进到一个 Coordinator：Home › Coordinator</p>
+<div class="frame left" style="width: 280px; height: 270px">
+<header class="head"><div class="crumbs"><button class="ib" title="Home"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.2 12 3.5l8.5 6.7"></path><path d="M5.5 8.8V20h13V8.8"></path><path d="M10 20v-5.5h4V20"></path></svg><span class="dot red"></span></button><span class="sep">›</span><span class="ib on cur" title="Issue 全文搜索"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="6" rx="1.2"></rect><rect x="2.5" y="15.5" width="6" height="6" rx="1.2"></rect><rect x="15.5" y="15.5" width="6" height="6" rx="1.2"></rect><path d="M12 8.5V12"></path><path d="M5.5 15.5V13a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v2.5"></path></svg></span></div><span class="grow"></span><button class="ib" aria-label="收起左栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg></button></header>
+<div class="lbody" style="overflow: hidden">
+<section class="sec"><div class="sec-h"><span>Status</span></div><div class="st"><div class="st-goal">给 Vibench 加 Issue 的全文搜索：Server 建索引、出搜索接口…</div></div></section>
+<section class="sec"><div class="sec-h"><span>Flags</span><span class="n">· 2</span></div><div class="rows"><div class="row"><span class="ico"><svg class="i" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><path d="M4 22v-7"></path></svg></span><span class="main"><span class="t1"><span class="id">F2</span>search-perf 起不来</span></span><span class="tm">7m</span></div></div></section>
+</div>
+</div>
+</div>
+
+<div>
+<p class="cap">收起 · Coordinator</p>
+<div class="frame left" style="width: 48px; height: 270px">
+<header class="head" style="padding: 0 8px; justify-content: center"><button class="ib" aria-label="展开左栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg></button></header>
+<div class="rail">
+<span class="ib on cur" title="Issue 全文搜索"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="6" rx="1.2"></rect><rect x="2.5" y="15.5" width="6" height="6" rx="1.2"></rect><rect x="15.5" y="15.5" width="6" height="6" rx="1.2"></rect><path d="M12 8.5V12"></path><path d="M5.5 15.5V13a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v2.5"></path></svg></span>
+<div class="rail-gap"></div>
+<button class="rail-i" aria-label="Status"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14"></path><path d="M5 12h14"></path><path d="M5 17h9"></path></svg></button>
+<button class="rail-i" aria-label="Flags · 2"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><path d="M4 22v-7"></path></svg><span class="rn">2</span></button>
+<button class="rail-i" aria-label="Tasks · 11"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 7 1.8 1.8L9 5.5"></path><path d="m4 16 1.8 1.8L9 14.5"></path><path d="M12.5 7.5H20"></path><path d="M12.5 16.5H20"></path></svg><span class="rn">11</span></button>
+<button class="rail-i" aria-label="Decisions · 3"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"></path><path d="M6 6.5h9.5l2.5 2.5-2.5 2.5H6z"></path></svg><span class="rn">3</span></button>
+</div>
+</div>
+</div>
+
+<div>
+<p class="cap">收起 · Home</p>
+<div class="frame left" style="width: 48px; height: 270px">
+<header class="head" style="padding: 0 8px; justify-content: center"><button class="ib" aria-label="展开左栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg></button></header>
+<div class="rail">
+<span class="ib on cur" title="Home"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.2 12 3.5l8.5 6.7"></path><path d="M5.5 8.8V20h13V8.8"></path><path d="M10 20v-5.5h4V20"></path></svg></span>
+</div>
+</div>
+</div>
+
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 14px">
+<p class="cap" style="margin: 0"><b>中间栏</b>　每种状态一条自己的头部</p>
+<div>
+<p class="cap">工作页：title ⌄ 在最左，Router 不空闲时后面写它的状态，空闲时不写</p>
+<div class="frame" style="width: 752px"><header class="head" style="border-bottom: 0"><button class="title-btn"><span>Issue 全文搜索</span><svg class="i" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><span class="rstate">处理中 · 还排着 1 条</span><span class="grow"></span><button class="ib" aria-label="只看对话"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg></button></header></div>
+</div>
+<div>
+<p class="cap">放大时：面包屑 Coordinator › Worker，点 Coordinator 那一段就是收回放大；点表示 Thread 那边有等你回答的（停下了是红色）。放大时中间栏和 Workers 栏外面有一圈琥珀色的框（这里没画）。tweak「paper」开着时整栏是灰的纸。⋯ 里是 Agent、Model、context、目录和第几条 session</p>
+<div class="frame {{paperCls}}" style="width: 752px"><header class="head" style="border-bottom: 0"><div class="mcrumb"><button class="mc-co" title="回到 Thread"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="6" rx="1.2"></rect><rect x="2.5" y="15.5" width="6" height="6" rx="1.2"></rect><rect x="15.5" y="15.5" width="6" height="6" rx="1.2"></rect><path d="M12 8.5V12"></path><path d="M5.5 15.5V13a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v2.5"></path></svg><span class="t">Issue 全文搜索</span><span class="dot amber"></span></button><span class="sep">›</span></div><div class="wbar"><span class="si si-waiting_user"></span><span class="wn">search-api</span><span class="role">execute</span><span class="ws"><span class="pre-dot"></span><span>等你回答 · 39 分钟</span></span></div><span class="grow"></span><button class="ib" aria-label="详情"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></button></header></div>
+</div>
+<div>
+<p class="cap">首页：等你处理的个数</p>
+<div class="frame" style="width: 752px"><header class="head" style="border-bottom: 0"><span class="ctitle">等你处理<span class="n">· 4</span></span></header></div>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 14px; width: 520px">
+<p class="cap" style="margin: 0"><b>Workers 栏</b>　展开时一直是 440 宽，列表、进到一个 Worker、放大都一样。放大、收起都在这一栏自己的头部</p>
+<div>
+<p class="cap">列表</p>
+<div class="frame right" style="width: 440px; display: block"><header class="head" style="border-bottom: 0"><span class="rh-t">Workers</span><span class="grow"></span><button class="ib" aria-label="放大"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M9 21H3v-6"></path><path d="M21 3l-7 7"></path><path d="M3 21l7-7"></path></svg></button><button class="ib" aria-label="收起 Workers 栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18"></path></svg></button></header></div>
+</div>
+<div>
+<p class="cap">进到一个 Worker：面包屑、⋯、放大、收起。tweak「paper」开着时整栏是灰的纸</p>
+<div class="frame right {{paperCls}}" style="width: 440px; display: block"><header class="head" style="border-bottom: 0"><div class="bc"><button>Workers</button><span class="sep">›</span><span class="cur">search-api</span></div><span class="grow"></span><button class="ib" aria-label="详情"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></button><button class="ib" aria-label="放大"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M9 21H3v-6"></path><path d="M21 3l-7 7"></path><path d="M3 21l7-7"></path></svg></button><button class="ib" aria-label="收起 Workers 栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18"></path></svg></button></header></div>
+</div>
+<div>
+<p class="cap">放大中：放大按钮换成收回的图标，再点一次就收回</p>
+<div class="frame right" style="width: 440px; display: block"><header class="head" style="border-bottom: 0"><span class="rh-t">Workers</span><span class="grow"></span><button class="ib" aria-label="收回"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6"></path><path d="M20 10h-6V4"></path><path d="M14 10l7-7"></path><path d="M3 21l7-7"></path></svg></button><button class="ib" aria-label="收起 Workers 栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18"></path></svg></button></header></div>
+</div>
+<div style="display: flex; gap: 20px; align-items: flex-start">
+<div class="frame right railed" style="width: 48px; height: 340px"><header class="head"><button class="ib" aria-label="展开 Workers 栏"><svg class="i" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18"></path></svg></button></header>
+<div class="rail rw">
+<button class="rail-i" title="search-api" aria-label="search-api"><span class="si si-waiting_user"></span></button>
+<button class="rail-i" title="search-perf" aria-label="search-perf"><span class="si si-error"></span></button>
+<button class="rail-i" title="fts5-check" aria-label="fts5-check"><span class="si si-working"></span></button>
+<button class="rail-i" title="search-cli" aria-label="search-cli"><span class="si si-working"></span></button>
+<button class="rail-i" title="search-web" aria-label="search-web"><span class="si si-working"></span></button>
+<button class="rail-i" title="highlight-style" aria-label="highlight-style"><span class="si si-working"></span></button>
+<button class="rail-i" title="index-backfill" aria-label="index-backfill"><span class="si si-waiting_system"></span></button>
+<button class="rail-i" title="search-split" aria-label="search-split"><span class="si si-idle"></span></button>
+</div>
+</div>
+<p class="cap" style="margin: 0; padding-top: 4px; max-width: 360px">收起：和左栏一样变成窄条，头部只有展开按钮。每个在场的 Worker 一个状态图标，顺序和列表的分组一样，等你的、出错的在前；鼠标移上去在左边浮出它的大致情况（见「收起时 hover 的浮窗」），点了展开进到它的 session</p>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"paper":{"editor":"boolean","default":false},"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { darkCls: this.props.dark ? 'dark' : '', paperCls: this.props.paper ? 'paper' : '' };
+  }
+}
+</script>
+</body>
+</html>

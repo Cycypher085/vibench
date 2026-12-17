@@ -1,0 +1,125 @@
+/* A Coordinator's settings, on the start options and on the title menu (preference.tsx). The wrapper is the size
+   container: the Roles fold to two columns and the rows to one by the room they get, not by the window. */
+.crd .pf {
+  --text-2: #555;
+  --text-3: #707070;
+  --red: #c93636;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+[data-theme='dark'] .crd .pf {
+  --text-2: #b4b4b4;
+  --text-3: #8e8e8e;
+  --red: #ef6b6b;
+}
+.crd .pf code { font: 12px/18px var(--mono); padding: 0; background: none; }
+.crd .pf .red { color: var(--red); }
+.crd .pf .model-face { color: var(--text-1); }
+/* The name is what stands on the line of the words beside it, not the mark before it. */
+.crd .pf .model-name { align-self: baseline; }
+.crd .pf .pf-own { color: var(--blue); font-weight: 500; }
+.crd .pf :is(.model-pick, .pf-own) .model-face { color: inherit; }
+.crd .pf-link {
+  position: relative;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--conn);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.crd .pf-link:hover:enabled { color: var(--text-1); text-decoration-color: currentColor; }
+.crd .pf-link:disabled { cursor: default; color: var(--text-3); text-decoration: none; }
+
+/* A line and what can be done about it, at its end. */
+.crd .pf-head { display: flex; align-items: baseline; gap: 4px 12px; font-size: 13px; line-height: 20px; color: var(--text-1); }
+.crd .pf-head > span:first-child { min-width: 0; }
+.crd .pf-acts { display: flex; align-items: baseline; gap: 16px; flex: none; margin-left: auto; }
+/* The path and its ⓘ wrap together. */
+.crd .pf-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.crd .pf-file code { min-width: 0; }
+.crd .pf-say { margin-top: 6px; white-space: pre-wrap; }
+
+.crd .pf-info {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  vertical-align: -4px;
+  border-radius: 50%;
+  color: var(--text-3);
+}
+.crd .pf-info:is(:hover, [aria-expanded='true']) { color: var(--text-1); background: var(--fill-hover); }
+.crd .pf-note {
+  border-radius: 10px;
+  padding: 9px 12px;
+  background: var(--fill);
+  color: var(--text-1);
+  line-height: 19px;
+}
+.crd .pf-head + .pf-note { margin-top: 8px; }
+.crd .pf-note p + p { margin-top: 5px; }
+.crd .pf-note b { font-weight: 600; }
+/* What differs from the file, only while something does. */
+.crd .pf-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 8px -4px 0;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--blue-fill);
+  color: var(--blue);
+}
+.crd .pf-bar b { font-weight: 600; }
+.crd .pf-bar .pf-link { margin-left: auto; color: inherit; text-decoration-color: var(--blue-line); }
+
+.crd .pf-rows { display: grid; gap: 8px; margin-top: 12px; }
+.crd .pf-rows + .pf-rows { border-top: 1px solid var(--line); padding-top: 12px; }
+.crd .pf-group { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-3); }
+.crd .pf-group strong { flex: none; font-size: 13.5px; line-height: 20px; font-weight: 600; color: var(--text-1); }
+.crd .pf-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 2px 12px; align-items: baseline; min-height: 20px; }
+.crd .pf-row > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
+.crd .pf-row > .pf-line { flex-wrap: nowrap; }
+.crd .pf-line > .pf-own { flex: none; }
+/* At the end of the line, so that 收起 stands where 展开 was. */
+.crd .pf-line > .pf-link { margin-left: auto; }
+.crd .pf-clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .pf-hint { color: var(--text-3); }
+.crd .pf-text {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  color: var(--text-1);
+  white-space: pre-wrap;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.crd .pf-roles { border: 1px solid var(--line); border-radius: 10px; }
+.crd .pf-roles li {
+  display: grid;
+  grid-template-columns: 104px 208px minmax(0, 1fr);
+  gap: 2px 12px;
+  align-items: start;
+  padding: 6px 10px;
+}
+.crd .pf-roles li + li { border-top: 1px solid var(--line); }
+.crd .pf-roles b { font-weight: 500; color: var(--text-1); }
+.crd .pf-roles small { display: block; font-size: inherit; color: var(--text-3); }
+@container (max-width: 560px) {
+  .crd .pf-roles li { grid-template-columns: 94px minmax(0, 1fr); padding-block: 8px; }
+  .crd .pf-roles li > :last-child { grid-column: 1 / -1; }
+}
+@container (max-width: 290px) {
+  .crd :is(.pf-row, .pf-roles li) { grid-template-columns: minmax(0, 1fr); }
+}
+/* A finger's reach around what is small to look at. */
+.crd.mobile .pf-link::after { content: ''; position: absolute; inset: -9px -8px; }
+.crd.mobile .pf-info::after { content: ''; position: absolute; inset: -9px; }
+.crd.mobile .pf-rows { gap: 14px; }

@@ -1,0 +1,65 @@
+Name: coder
+
+Other active Workers:
+guide · advisor · /work/app
+
+Use notify_router only for a finding the Router should know while you keep working. Use add_task_note for progress on a Task. If you need an answer or have finished, say so in your final reply.
+
+This is a new session for you. Your earlier session's context is not here; this brief rebuilds it from the Coordinator's data.
+
+## Your assigned Tasks
+<brief-k2x9q0 id="T1">
+T1
+title: Cart page
+content: Build the cart page with quantities.
+parent: null
+dependsOn: []
+status: doing
+statusSince: 2026-12-01T10:00:00.000Z
+createdBy: router
+createdEntry: E:4
+approvalEntry: null
+droppedReason: null
+createdAt: 2026-12-01T10:00:00.000Z
+updatedAt: 2026-12-01T10:00:00.000Z
+ready: false
+workers: ["coder"]
+
+Notes:
+coder · 2026-12-01T10:03:00.000Z
+Quantities done; totals next.
+</brief-k2x9q0>
+<brief-k2x9q0 id="T2">
+T2
+title: Checkout
+content: Stripe Checkout, with success and cancel pages.
+parent: null
+dependsOn: []
+status: doing
+statusSince: 2026-12-01T10:03:00.000Z
+createdBy: router
+createdEntry: E:5
+approvalEntry: null
+droppedReason: null
+createdAt: 2026-12-01T10:00:00.000Z
+updatedAt: 2026-12-01T10:03:00.000Z
+ready: false
+workers: ["coder"]
+</brief-k2x9q0>
+
+## Messages sent to you, oldest first
+Whole ones are between <brief-k2x9q0> tags; older ones are one line each:
+<brief-k2x9q0 id="E:8" from="router" at="2026-12-01T10:00:00.000Z">
+Build the cart page.
+
+With Task T1.
+</brief-k2x9q0>
+<brief-k2x9q0 id="E:15" from="router" at="2026-12-01T10:03:00.000Z" delivered="no">
+Add a remove button to each line.
+</brief-k2x9q0>
+
+## Your last reply
+It is between <brief-k2x9q0> tags:
+<brief-k2x9q0 id="E:13" from="coder" at="2026-12-01T10:03:00.000Z">
+Cart page built. Tests pass.
+</brief-k2x9q0>

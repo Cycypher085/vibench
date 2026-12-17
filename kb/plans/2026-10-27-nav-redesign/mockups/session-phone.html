@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>会话页 手机</title>
+<link rel="stylesheet" href="vibench.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&amp;family=Overpass+Mono:wght@400;700&amp;display=swap">
+<style>
+body{margin:0}
+.ticks{display:flex;gap:3px;align-items:center;flex-wrap:wrap}
+.ticks>i{width:6px;height:16px;border-radius:1px;background:var(--off)}
+.ticks>b{width:6px;height:6px;border-radius:50%;background:var(--track)}
+.ticks>i.wait{background:var(--white);box-shadow:inset 0 0 0 1px var(--track)}
+.turn{display:grid;grid-template-columns:32px minmax(0,1fr) 44px;background:var(--card);border-top:1px solid var(--seam);border-bottom:1px solid var(--seam)}
+.turn>.node{display:flex;justify-content:center;padding-top:14px;position:relative}
+.turn>.node::before{content:"";position:absolute;left:15px;top:0;bottom:0;width:2px;background:color-mix(in oklch,var(--track) 60%,transparent)}
+.turn>.node>.lamp{position:relative;z-index:1}
+.turn>.time{border-left:1px solid var(--rule);font-size:11px;padding:14px 0 0 6px;color:var(--faded)}
+</style>
+</head>
+<body>
+<div class="vb" data-theme="dark" style="width:390px;height:844px;display:flex;flex-direction:column;overflow:hidden">
+  <header class="topbar" style="padding:0 8px;gap:2px">
+    <a class="btn ghost icon" href="home.html" aria-label="回到首页"><span class="i i-home s18"></span></a>
+    <div class="vsep"></div>
+    <a class="btn ghost" href="issue-phone.html" style="padding:0 8px 0 2px;gap:2px;max-width:250px"><span class="i i-left s18"></span><span class="trunc">重构「阶段」，进一步解耦 session 侧栏</span></a>
+    <div class="grow"></div>
+    <a class="btn ghost icon" href="nav-phone-menu.html" aria-label="导航与账号"><span class="usq">R</span></a>
+  </header>
+
+  <div style="padding:12px 16px;border-bottom:1px solid var(--seam);display:flex;flex-direction:column;gap:6px">
+    <div class="row g8"><span class="mono t14"><span style="opacity:.8">#2</span> <span class="b">planning</span></span><span class="plate sm">当前</span><div class="grow"></div><button class="btn sm" style="padding:0 8px"><span class="i i-sessions s14"></span>换会话</button></div>
+    <div class="row g6"><span class="b trunc">阶段拆分的规划</span><span class="i i-pencil s14 faded"></span></div>
+    <div class="t12 faded">Claude Code <span class="mono">· opus-5-5 · high</span> · 开始于 <span class="mono">20:30</span> · Atlas</div>
+  </div>
+
+  <div style="flex:1 1 auto;overflow:hidden;padding:12px 0;display:flex;flex-direction:column;gap:12px">
+    <div class="turn">
+      <div class="node"><span class="lamp sm green"></span></div>
+      <div style="padding:10px 4px 12px;display:flex;flex-direction:column;gap:6px">
+        <div class="row g8"><span class="t13 b">回合 1</span><span class="mono t12 faded">9 步 · 3 分 12 秒</span><div class="grow"></div><span class="i i-down s14 faded"></span></div>
+        <div class="t13 trunc"><span class="t12 b">你</span> 重构「阶段」，进一步解耦 session 侧栏…</div>
+        <div class="ticks"><b></b><i></i><i></i><i></i><b></b><i></i><i></i><i></i><b></b></div>
+        <div class="mono t12 faded">Read 4 · Grep 2 · Bash 1 · 文字 3 段</div>
+        <div class="t14" style="line-height:1.6">我先读了侧栏和 Issue 的现有结构：阶段现在是侧栏按会话分组算出来的，没有存在 Issue 上…</div>
+      </div>
+      <div class="time mono">20:30</div>
+    </div>
+    <div class="turn">
+      <div class="node"><span class="lamp sm white"></span></div>
+      <div style="padding:10px 4px 12px;display:flex;flex-direction:column;gap:6px">
+        <div class="row g8"><span class="t13 b">回合 2</span><span class="mono t12 faded">6 步 · 2 分 05 秒</span><div class="grow"></div><span class="t12 faded">等你回答</span></div>
+        <div class="t13 trunc"><span class="t12 b">你</span> 侧栏不要再分阶段，阶段放进 Issue 本身…</div>
+        <div class="ticks"><i></i><i></i><b></b><i></i><i></i><i class="wait"></i></div>
+        <a class="row g8 t13" href="nav-breadcrumbs.html" style="background:var(--accent);border-radius:3px;padding:8px;text-decoration:none"><span class="lamp xs white"></span><span class="b">Plan V2 等你审阅</span><div class="grow"></div><span class="i i-right s14 faded"></span></a>
+      </div>
+      <div class="time mono">20:36</div>
+    </div>
+  </div>
+
+  <div class="desk" style="padding:10px 16px max(14px, env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px">
+    <div class="row g10"><span class="lamp lg white"></span><span class="b">等你回复</span><span class="t12 faded">Plan V2 等你审阅</span></div>
+    <div class="row g8" style="align-items:flex-end">
+      <div class="field grow faded">给 planning 发消息…</div>
+      <button class="btn primary icon" aria-label="发送" style="width:44px;height:44px"><span class="i i-up s18"></span></button>
+    </div>
+  </div>
+</div>
+<script>
+// ?theme=light|dark overrides; otherwise follow the system.
+(function () {
+  var q = new URLSearchParams(location.search).get('theme');
+  var t = q || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  document.querySelectorAll('.vb').forEach(function (e) { e.setAttribute('data-theme', t); });
+})();
+</script>
+</body>
+</html>

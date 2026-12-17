@@ -1,0 +1,143 @@
+import { backgroundText, waitingText, type BackgroundInput } from './background.ts';
+import { DIRECT_TALK_TEXT } from './direct.ts';
+
+export const boardGroups = ['tasks', 'workers', 'flags', 'questions', 'artifacts'] as const;
+
+type BoardList =
+  | {
+      kind: 'tasks';
+      finished?: { shown: number; total: number };
+      rows: {
+        n: number;
+        status: string;
+        ready: boolean;
+        title: string;
+        workers: string[];
+        note?: string | null;
+        staleApproval?: number;
+      }[];
+    }
+  | { kind: 'questions'; rows: { n: number; question: string; status: string; forWorker: string | null }[] }
+  | { kind: 'flags'; rows: { n: number; status: string; blocking: boolean; title: string }[] }
+  /** Newest first; total: how many there are, when more than the rows. */
+  | {
+      kind: 'artifacts';
+      rows: { id: string; version: number; title: string; worker: string; createdAt: string }[];
+      total?: number;
+    }
+  | {
+      kind: 'workers';
+      rows: {
+        name: string;
+        role: string | null;
+        tasks: number[];
+        cwd: string;
+        agent: string;
+        model: string | null;
+        status: string;
+        state: { state: string } | null;
+        /** 10b: past a stall line (workers/stall.ts in the coordinator package); null or absent: not stalled. */
+        background?: BackgroundInput;
+        waitingSince?: string | null;
+        longTurnSince?: string | null;
+        stalled?: { line: 'silent' | 'turn'; since: string } | null;
+        /** The user has taken over this Worker. */
+        takenOver?: boolean;
+      }[];
+    };
+
+export interface ReminderTextInput {
+  id: string;
+  dueAt: string;
+  text: string;
+}
+
+export function reminderLine(reminder: ReminderTextInput): string {
+  return `${reminder.id} · ${reminder.dueAt} · ${reminder.text}`;
+}
+
+export function composeReminderList(reminders: readonly ReminderTextInput[]) {
+  return {
+    name: 'reminders',
+    text: reminders.length ? reminders.map(reminderLine).join('\n') : 'No pending reminders.',
+    links: reminders.map((reminder) => reminder.id),
+  };
+}
+
+const details = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ');
+/** A Worker past a stall line (10b), as a list of Workers and the read of one say it. */
+export function stalledText(stalled: { line: 'silent' | 'turn'; since: string }): string {
+  return stalled.line === 'turn' ? waitingText(stalled.since) : 'stalled: no output since ' + stalled.since;
+}
+export type WorkerSummary = { name: string; role: string | null; tasks: number[]; cwd: string };
+const taskIds = (tasks: number[]) => tasks.map((n) => 'T' + n).join(', ');
+export function workerSummary(w: WorkerSummary) {
+  return details([w.name, w.role, taskIds(w.tasks), w.cwd]);
+}
+export function taskNotesText(notes: { author: string | null; text: string; at: string }[], older: number) {
+  if (!notes.length) return [];
+  const lines = notes.map((n) => (n.author ?? 'Router') + ' · ' + n.at + '\n' + n.text);
+  if (older) lines.push(older + ' earlier notes. Use read with notes="all" for the full history.');
+  return [{ name: 'Notes', text: lines.join('\n\n') }];
+}
+export function taskApprovalWarning(task: number, approval: number): string {
+  return `T${task} was approved by E:${approval} before a later implementation turn. Create a new Task for this change and have it verified.`;
+}
+function lines(list: BoardList): [string, string][] {
+  switch (list.kind) {
+    case 'tasks':
+      return list.rows.map((t) => [
+        'T' + t.n,
+        details([
+          t.status,
+          t.ready ? 'ready' : '',
+          t.title,
+          t.workers.join(', '),
+          t.note == null ? undefined : JSON.stringify(t.note),
+          t.staleApproval === undefined ? undefined : taskApprovalWarning(t.n, t.staleApproval),
+        ]),
+      ]);
+    case 'questions':
+      return list.rows.map((q) => ['Q' + q.n, details([q.status, q.forWorker, q.question])]);
+    case 'flags':
+      return list.rows.map((f) => ['F' + f.n, details([f.status, f.blocking ? 'blocking' : '', f.title])]);
+    case 'artifacts':
+      return list.rows.map((a) => [
+        a.id,
+        details([a.title, a.worker, a.createdAt, a.version + (a.version === 1 ? ' version' : ' versions')]),
+      ]);
+    case 'workers':
+      return list.rows.map((w) => [
+        w.name,
+        details([
+          w.role,
+          taskIds(w.tasks),
+          w.cwd,
+          w.agent,
+          w.model,
+          w.status,
+          w.state?.state,
+          w.waitingSince ? waitingText(w.waitingSince) : w.stalled && stalledText(w.stalled),
+          w.longTurnSince ? 'turn running since ' + w.longTurnSince : '',
+          w.takenOver ? DIRECT_TALK_TEXT : '',
+        ]) + (w.background ? '\n' + backgroundText(w.background).join('\n') : ''),
+      ]);
+  }
+}
+export function finishedTasksNote(shown: number, total: number) {
+  return `The latest ${shown} of ${total} finished Tasks. list tasks shows all.`;
+}
+
+export function composeBoardList(list: BoardList) {
+  const rows = lines(list);
+  const more =
+    list.kind === 'artifacts' && list.total !== undefined && list.total > rows.length
+      ? ['The latest ' + rows.length + ' of ' + list.total + ' Artifacts.']
+      : [];
+  if (list.kind === 'tasks' && list.finished && list.finished.shown < list.finished.total)
+    more.push(finishedTasksNote(list.finished.shown, list.finished.total));
+  return {
+    text: [...rows.map(([id, line]) => id + ' ' + line), ...more].join('\n'),
+    links: rows.map(([id]) => id),
+  };
+}

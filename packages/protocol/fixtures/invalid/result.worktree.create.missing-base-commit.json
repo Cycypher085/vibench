@@ -1,0 +1,1 @@
+{"kind":"result","id":"cmd_10","name":"worktree.create","ok":true,"payload":{"path":"/Users/me/.vibench/worktrees/demo/vibench-iss_01K8A1B2C3D4E5F6G7H8J9K0M1","branch":"vibench/iss_01K8A1B2C3D4E5F6G7H8J9K0M1","target":"main","createdBranch":true}}

@@ -1,0 +1,1094 @@
+{
+ "agent": "claude",
+ "source": "p3 record replies",
+ "note": "Talk, a tool call, then one line (result is only the last text); then a reply of three paragraphs.",
+ "steps": [
+  {
+   "event": {
+    "name": "session.started",
+    "ts": "2026-12-01T09:39:34.097Z",
+    "payload": {
+     "agentSessionId": "949f2751-d632-4843-9057-50bb5584ecbf",
+     "cwd": "/tmp/vibench-fixture/repo",
+     "transcriptPath": "/Users/user/.claude/projects/-tmp-vibench-fixture-repo/949f2751-d632-4843-9057-50bb5584ecbf.jsonl"
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:34.097Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "hook_started",
+      "hook_id": "eb60ea3a-36c2-447e-806b-6f6e8c68a2d1",
+      "hook_name": "SessionStart:startup",
+      "hook_event": "SessionStart",
+      "uuid": "82055230-218f-4b6c-9d16-5b5aef9f992f",
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:34.097Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "hook_response",
+      "hook_id": "eb60ea3a-36c2-447e-806b-6f6e8c68a2d1",
+      "hook_name": "SessionStart:startup",
+      "hook_event": "SessionStart",
+      "output": "",
+      "stdout": "",
+      "stderr": "",
+      "exit_code": 0,
+      "outcome": "success",
+      "uuid": "f9db7eb6-fc3c-4be6-98ff-652c790475ae",
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf"
+     }
+    }
+   }
+  },
+  {
+   "send": "a",
+   "text": "First write one short sentence saying you will check the date. Then use the Bash tool to run `date`. After the tool result, reply with exactly FINAL-LINE and nothing else.",
+   "inputId": "d067c32e-0165-4ccd-8b33-a8e04fa8889a"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:34.101Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "d067c32e-0165-4ccd-8b33-a8e04fa8889a",
+      "state": "queued",
+      "uuid": "87897975-5ef7-4528-adca-9dc69753b07e",
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf"
+     }
+    }
+   }
+  },
+  {
+   "receipt": "a"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:34.103Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "d067c32e-0165-4ccd-8b33-a8e04fa8889a",
+      "state": "started",
+      "uuid": "f54442ab-e460-4c88-84a2-707b6494d42b",
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:34.180Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/tmp/vibench-fixture/repo",
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "tools": [
+       "Task",
+       "Bash",
+       "CronCreate",
+       "CronDelete",
+       "CronList",
+       "DesignSync",
+       "Edit",
+       "EnterWorktree",
+       "ExitWorktree",
+       "ListAgents",
+       "LSP",
+       "McpTaskCheck",
+       "Monitor",
+       "NotebookEdit",
+       "PushNotification",
+       "Read",
+       "RemoteTrigger",
+       "ScheduleWakeup",
+       "SendMessage",
+       "Skill",
+       "TaskStop",
+       "ToolSearch",
+       "WebSearch",
+       "Workflow",
+       "Write"
+      ],
+      "mcp_servers": [],
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "terminal_slash_commands": [],
+      "apiKeySource": "none",
+      "claude_code_version": "2.1.332",
+      "output_style": "default",
+      "agents": [],
+      "skills": [],
+      "plugins": [],
+      "capabilities": [
+       "interrupt_receipt_v1",
+       "interrupt_cancel_queued_v1",
+       "interrupt_send_now_v1",
+       "interrupt_requeue_taken_v1",
+       "msg_lifecycle_v1",
+       "request_marker_lists_v1",
+       "ask_user_question_unanswered_v1",
+       "lifecycle_wakeup_source_v1",
+       "sdk_mcp_tools_list_changed",
+       "sdk_mcp_manifests",
+       "mcp_read_resource_v1",
+       "mcp_tool_ui_meta_v1",
+       "ui_surface_v1",
+       "mcp_call_result_not_for_model_v1",
+       "mcp_call_soft_error_result_v1",
+       "mcp_call_check_permissions_v1",
+       "voice_call_talk_line_v1",
+       "withdrawn_files_note_v2",
+       "withdrawn_tools_v1",
+       "ui_pane_widget_v1",
+       "reload_plugins_refuse_if_busy_v1",
+       "get_usage_detached_v1",
+       "silent_resend_files_v1"
+      ],
+      "analytics_disabled": false,
+      "product_feedback_disabled": false,
+      "served_by_anthropic": true,
+      "uuid": "dec4458c-f343-4b59-a0cc-a508f7f3682f",
+      "sandbox_enabled": false,
+      "memory_paths": {
+       "auto": "/Users/user/.claude/projects/-tmp-vibench-fixture-repo/memory/"
+      },
+      "original_cwd": "/tmp/vibench-fixture/repo",
+      "additional_directories": [],
+      "messaging_socket_path": "/tmp/vibench-fixture/messaging.sock",
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "per_turn_effort_active": false,
+      "ultrathink_available": false,
+      "ultrathink_typed_raises": false,
+      "view_mode": "default",
+      "user_message_uuids": [
+       "d067c32e-0165-4ccd-8b33-a8e04fa8889a"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:35.085Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "commands_changed",
+      "commands": [],
+      "uuid": "fa6a8a18-0477-4f44-a693-db6deef5842c",
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:37.947Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "estimated_tokens": 50,
+      "estimated_tokens_delta": 50,
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "uuid": "b1b1e042-5050-4905-abc0-446bc34422b0",
+      "user_message_uuid": "d067c32e-0165-4ccd-8b33-a8e04fa8889a"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:39.310Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "estimated_tokens": 150,
+      "estimated_tokens_delta": 100,
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "uuid": "baa12933-3b8c-4bb3-a957-59243b07c311",
+      "user_message_uuid": "d067c32e-0165-4ccd-8b33-a8e04fa8889a"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:40.538Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "estimated_tokens": 250,
+      "estimated_tokens_delta": 100,
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "uuid": "c6246724-7ea6-4620-a163-d1e18c746ed1",
+      "user_message_uuid": "d067c32e-0165-4ccd-8b33-a8e04fa8889a"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:41.131Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "thinking_tokens",
+      "estimated_tokens": 368,
+      "estimated_tokens_delta": 118,
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "uuid": "05125364-9a2b-4b55-bda6-521307859c82",
+      "user_message_uuid": "d067c32e-0165-4ccd-8b33-a8e04fa8889a"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:41.132Z",
+    "payload": {
+     "message": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "First write one short sentence saying you will check the date. Then use the Bash tool to run `date`. After the tool result, reply with exactly FINAL-LINE and nothing else."
+      },
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "parent_tool_use_id": null,
+      "uuid": "d067c32e-0165-4ccd-8b33-a8e04fa8889a",
+      "timestamp": "2026-12-01T09:39:34.169Z",
+      "isReplay": true
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:41.138Z",
+    "payload": {
+     "message": {
+      "type": "assistant",
+      "message": {
+       "model": "claude-sonnet-5",
+       "id": "msg_011ChanRVNuFkT86y42SruDA",
+       "type": "message",
+       "role": "assistant",
+       "content": [
+        {
+         "type": "thinking",
+         "thinking": "",
+         "signature": "ErcLCu4CCBQYAipA6kSESaxHNZ5Dxhq79HwkdErsoAbh0rGC8+8ky1mZbKY644XC96whTOoRTApVLz2thEP8CZ9qUTei86yJ00PdzzIPY2xhdWRlLXNvbm5ldC01OABCCHRoaW5raW5nWiRiM2Y3ZTgxMy1iY2RiLTQ2ZmItODRkYy1mZDU4Nzg4NzA4NjhyEHfJkJc19bJ1yjWTtxChKhaIAQGaAREKD2NsYXVkZS1zb25uZXQtNagB3au62AawAQLCAUwIChAAGh4BO+0BBOIBhtwCOCwDTzcFeoQFZV8FZp4R71IEJq0gBDIEEnHPJToEyiiS3EIE5tmu2koEVsNNAlAKWgTZBeFWYAJoAXAD2gFgChZwcmVmaXhfYmVmb3JlX2Jsb2NrX3YxEiCDNDFLHn4s08HxwnznawJTnvjtoTosQp6L9PfuwV39qiIAMiDCwBPIapyS4i+Wbz2GF3aPi3pEyQKtzAl7+h4JivtOH0gJEgwpTu+lu8JpefbYCKcaDLPZAbPa+33v80UtBCIwHGMpgV2D/HRdWycL8h77UoFpWzoNrTu8OtgM3DGBbg/iSsx0InGkkiejNFTxnxNbKvUH4OS5rCcbk9QAZdgqPCpDcZekjAC3AN+DzrorHN46G83Yxql1r9awdnNKPRr7P6etX4Ni/ApUUtuRpcxiuC4HTwDa0DsqjHjJSpCyoBQbWJBkSWUJ9sWOEX5Fme5NMFfFjWA3ctQwRQkzoz7yhfWSuDHbCpNdnC9+O93B8qHY9bMqi81mMd+cGd+sLSbW5QL/NQ7D1UWIhikyizvRBC4VVcGVAKz9pUZ7Cyqo5VqxWwpOKpGuKasclm50BJ0vPiHKFqnDkwbDGe3C3ux7zky79v/8dAIOk/6ajwNFvl3m2yJviC9tfWZAedTihjZ5xamhwQ9PxmAhg/DY1pusUVYbspZe0pRyDMbQN/YNS0QqI/g59kutC6E9j/dkjtUPDtsJ/DH1pIC0Q7nP+HqOnzMQNDKRmyTV790zsdraBOlL7IR0QVzz3p2QjDHrymUSyk+99vBnjmS1rBzIDZ7hZ9kLf2XrocOZRh0Yc5p4rmp4o9mMFrpNpsNO8ELB1jTsVKSBMvro5/4EVWlnuB+PcudeBhNQPRSr1Ju/eP/S6VIuhX2KMVcumDDmHIFqs2FXgHs06LxE90xyrOwPUJdIOzTtHoNW4ZvbE/kPJb7Fk9VsV+CfB2ClTuy+OVKZvRxQUVkGBv2VVGc/6EfE0r25ciSziY5uJKTuuaYg644PXK6GmvwgdcdNpI33kAJ6S64qM+WVOim3L9phdkHTzOkdykt4ZZIuXcPm9Mk9ZvG76AgPVJTqpMDvbjcIziqL6TPJMeWJLWMSvuCQjS71L2ZvA7UTMi7ShToXjBp/HcwpR9aPcv0wdpLdrFCxBRHesyi8GMsOZQEja9vQzvVyvMMdQyQR72xoKdqD7VO4ixqxlMa14aa1fv6K2dWHed7zNsPJkz+rcBnq+zZkHhyNrdSVQ460GsJJ+14rjVJme3Dxh8Z1pHL4SbG6NUv638/hgiyglpeToDFHjrxvzTb37cJGJtgMgyQxw9ELUtcKCBfkqpIT48E+nyWj97mJv6VsQCd56yKQOxSEjNFLtGKFEL24tds4Ty1xqQWwtXJpslTLc/5TZwRwJNHb7UYtRhli0+rBXkv+lH6ucY/2efm/NiZgJInSkzI7qUEAJYSS/awZqmtCucemESqaqCuQXu+OanvM0Ril7RZvtmXN5WGYJ2bvqBluFj0FNvsmqH90qpzdIAfIkpq1skqot/9/q0XU8KvIxkyOW5u6cxTbQRGUccW4iX4HeXtLUm5gJpkwgZLIdyT02O8lM+ccHo/BB3k0WvACZ50lDDwZupghDIIhxXjdknFUmAyP1jqe2+pz07iCBZHDtFkmgt1xpWgLk2QVOScIJJwwuGMK8ecYAQ=="
+        }
+       ],
+       "container": null,
+       "stop_reason": null,
+       "stop_sequence": null,
+       "stop_details": null,
+       "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 12303,
+        "cache_read_input_tokens": 22676,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 12303
+        },
+        "output_tokens": 2,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+       },
+       "input_transformations": [],
+       "diagnostics": null,
+       "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "uuid": "f5bd1aea-6473-47e8-81cb-6a6d6b1c5a07",
+      "timestamp": "2026-12-01T09:39:41.131Z",
+      "request_id": "req_011ChanRUBEWPZ2TzQnAkd5d",
+      "thinking_duration_ms": 3907,
+      "thinking_display": "updates",
+      "user_message_uuid": "d067c32e-0165-4ccd-8b33-a8e04fa8889a",
+      "user_message_uuids": [
+       "d067c32e-0165-4ccd-8b33-a8e04fa8889a"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:41.364Z",
+    "payload": {
+     "message": {
+      "type": "assistant",
+      "message": {
+       "model": "claude-sonnet-5",
+       "id": "msg_011ChanRVNuFkT86y42SruDA",
+       "type": "message",
+       "role": "assistant",
+       "content": [
+        {
+         "type": "text",
+         "text": "我先确认一下当前日期。"
+        }
+       ],
+       "container": null,
+       "stop_reason": null,
+       "stop_sequence": null,
+       "stop_details": null,
+       "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 12303,
+        "cache_read_input_tokens": 22676,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 12303
+        },
+        "output_tokens": 2,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+       },
+       "input_transformations": [],
+       "diagnostics": null,
+       "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "uuid": "69752121-8936-42b9-9ce9-f921038695d4",
+      "timestamp": "2026-12-01T09:39:41.361Z",
+      "request_id": "req_011ChanRUBEWPZ2TzQnAkd5d"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:41.713Z",
+    "payload": {
+     "message": {
+      "type": "assistant",
+      "message": {
+       "model": "claude-sonnet-5",
+       "id": "msg_011ChanRVNuFkT86y42SruDA",
+       "type": "message",
+       "role": "assistant",
+       "content": [
+        {
+         "type": "tool_use",
+         "id": "toolu_01LydTCtGn3gTFuEeakVcTXP",
+         "name": "Bash",
+         "input": {
+          "command": "date",
+          "description": "Show current date and time"
+         },
+         "caller": {
+          "type": "direct"
+         }
+        }
+       ],
+       "container": null,
+       "stop_reason": null,
+       "stop_sequence": null,
+       "stop_details": null,
+       "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 12303,
+        "cache_read_input_tokens": 22676,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 12303
+        },
+        "output_tokens": 2,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+       },
+       "input_transformations": [],
+       "diagnostics": null,
+       "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "uuid": "5649ad96-4e38-467b-a725-778d11594137",
+      "timestamp": "2026-12-01T09:39:41.709Z",
+      "request_id": "req_011ChanRUBEWPZ2TzQnAkd5d",
+      "wire_tool_inputs": {
+       "toolu_01LydTCtGn3gTFuEeakVcTXP": {
+        "command": "date",
+        "description": "Show current date and time"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:41.726Z",
+    "payload": {
+     "message": {
+      "type": "rate_limit_event",
+      "rate_limit_info": {
+       "status": "allowed",
+       "resetsAt": 1796134200,
+       "rateLimitType": "five_hour",
+       "overageStatus": "rejected",
+       "overageDisabledReason": "out_of_credits",
+       "isUsingOverage": false,
+       "unifiedWindows": {
+        "five_hour": {
+         "utilization": 0.06,
+         "resetsAt": 1796134200,
+         "status": "allowed"
+        },
+        "seven_day": {
+         "utilization": 0.29,
+         "resetsAt": 1796616000,
+         "status": "allowed"
+        }
+       }
+      },
+      "uuid": "ef44f19d-3918-450f-ba6c-2eb56e50d60c",
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:42.159Z",
+    "payload": {
+     "message": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "tool_use_id": "toolu_01LydTCtGn3gTFuEeakVcTXP",
+         "type": "tool_result",
+         "content": "Tue Dec  1 17:39:42 +08 2026",
+         "is_error": false
+        }
+       ]
+      },
+      "parent_tool_use_id": null,
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "uuid": "9094168b-a279-4585-a6bf-945967dbf54d",
+      "timestamp": "2026-12-01T09:39:42.157Z",
+      "tool_use_result": {
+       "stdout": "Tue Dec  1 17:39:42 +08 2026",
+       "stderr": "",
+       "interrupted": false,
+       "isImage": false,
+       "noOutputExpected": false
+      },
+      "tool_result_meta": [
+       {
+        "id": "toolu_01LydTCtGn3gTFuEeakVcTXP",
+        "permission_decision": {
+         "decision": "accept",
+         "source": "config",
+         "reason_type": "mode"
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:43.423Z",
+    "payload": {
+     "message": {
+      "type": "assistant",
+      "message": {
+       "model": "claude-sonnet-5",
+       "id": "msg_011ChanRwqNw9f6zhsD11SZb",
+       "type": "message",
+       "role": "assistant",
+       "content": [
+        {
+         "type": "text",
+         "text": "FINAL-LINE"
+        }
+       ],
+       "container": null,
+       "stop_reason": null,
+       "stop_sequence": null,
+       "stop_details": null,
+       "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1067,
+        "cache_read_input_tokens": 34979,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 1067
+        },
+        "output_tokens": 1,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+       },
+       "input_transformations": [],
+       "diagnostics": null,
+       "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "uuid": "be96cfa7-490b-45e7-a868-dd45dabc0d74",
+      "timestamp": "2026-12-01T09:39:43.422Z",
+      "request_id": "req_011ChanRwgh6WDAocv3QWoVh"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:43.441Z",
+    "payload": {
+     "message": {
+      "duration_api_ms": 8075,
+      "stop_reason": "end_turn",
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "total_cost_usd": 0.069229,
+      "usage": {
+       "input_tokens": 4,
+       "cache_creation_input_tokens": 13370,
+       "cache_read_input_tokens": 57655,
+       "output_tokens": 421,
+       "output_tokens_details": {
+        "thinking_tokens": 325
+       },
+       "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+       },
+       "service_tier": "standard",
+       "cache_creation": {
+        "ephemeral_1h_input_tokens": 13370,
+        "ephemeral_5m_input_tokens": 0
+       },
+       "inference_geo": "global",
+       "iterations": [
+        {
+         "input_tokens": 2,
+         "output_tokens": 10,
+         "cache_read_input_tokens": 34979,
+         "cache_creation_input_tokens": 1067,
+         "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1067
+         },
+         "type": "message"
+        }
+       ],
+       "speed": "standard",
+       "fallback_credit": null
+      },
+      "modelUsage": {
+       "claude-sonnet-5": {
+        "inputTokens": 4,
+        "outputTokens": 421,
+        "cacheReadInputTokens": 57655,
+        "cacheCreationInputTokens": 13370,
+        "webSearchRequests": 0,
+        "costUSD": 0.069229,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 64000,
+        "thinkingTokens": 325,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 13370,
+        "canonicalModel": "claude-sonnet-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+       }
+      },
+      "permission_denials": [],
+      "terminal_reason": "completed",
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "subagent_stats": {
+       "spawned": 0,
+       "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+       },
+       "started_in_background": 0,
+       "max_depth": 0,
+       "spawned_by_subagents": 0,
+       "completed": 0,
+       "failed": 0,
+       "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+       },
+       "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+       },
+       "by_type": {}
+      },
+      "safety_stops": 0,
+      "is_error": false,
+      "num_turns": 2,
+      "subtype": "success",
+      "api_error_status": null,
+      "result": "FINAL-LINE",
+      "ttft_ms": 7027,
+      "type": "result",
+      "duration_ms": 9335,
+      "uuid": "b6c0cf42-6cd7-42fb-b710-1ae13cf3f6f2",
+      "ttft_stream_ms": 3119,
+      "time_to_request_ms": 817,
+      "first_content_frame_ms": 3119,
+      "user_message_uuid": "d067c32e-0165-4ccd-8b33-a8e04fa8889a",
+      "user_message_uuids": [
+       "d067c32e-0165-4ccd-8b33-a8e04fa8889a"
+      ],
+      "request_sent_wall_ms": 1796117974921,
+      "first_request_input_tokens": 34981,
+      "first_request_cache_read_input_tokens": 22676,
+      "queued_turn_count": 0,
+      "result_index": 0,
+      "model_usage_since_last_result": {
+       "claude-sonnet-5": {
+        "inputTokens": 4,
+        "outputTokens": 421,
+        "cacheReadInputTokens": 57655,
+        "cacheCreationInputTokens": 13370,
+        "webSearchRequests": 0,
+        "costUSD": 0.069229,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 64000,
+        "thinkingTokens": 325,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 13370,
+        "canonicalModel": "claude-sonnet-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+       }
+      },
+      "credential_expires_at": "2026-12-29T00:30:36.470Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:43.442Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "d067c32e-0165-4ccd-8b33-a8e04fa8889a",
+      "state": "completed",
+      "uuid": "e06d98d8-b576-47c1-9bc4-7d1ad7586676",
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf"
+     }
+    }
+   }
+  },
+  {
+   "send": "b",
+   "text": "Without using any tool, reply with exactly three short paragraphs separated by blank lines: the first is ALPHA PARAGRAPH, the second BETA PARAGRAPH, the third GAMMA PARAGRAPH.",
+   "inputId": "0cc6b44a-5726-472e-98a9-d3a31fc18475"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:43.488Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "0cc6b44a-5726-472e-98a9-d3a31fc18475",
+      "state": "queued",
+      "uuid": "9882e12a-bf99-4fcc-bebd-da39a4766261",
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf"
+     }
+    }
+   }
+  },
+  {
+   "receipt": "b"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:43.489Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "0cc6b44a-5726-472e-98a9-d3a31fc18475",
+      "state": "started",
+      "uuid": "be4fa9a7-d05a-4c75-9171-4534ee8d49a8",
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:43.501Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/tmp/vibench-fixture/repo",
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "tools": [
+       "Task",
+       "Bash",
+       "CronCreate",
+       "CronDelete",
+       "CronList",
+       "DesignSync",
+       "Edit",
+       "EnterWorktree",
+       "ExitWorktree",
+       "ListAgents",
+       "ListMcpResourcesTool",
+       "LSP",
+       "McpTaskCheck",
+       "Monitor",
+       "NotebookEdit",
+       "PushNotification",
+       "Read",
+       "ReadMcpResourceDirTool",
+       "ReadMcpResourceTool",
+       "RemoteTrigger",
+       "ScheduleWakeup",
+       "SendMessage",
+       "Skill",
+       "TaskStop",
+       "ToolSearch",
+       "WebSearch",
+       "Workflow",
+       "Write"
+      ],
+      "mcp_servers": [],
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "terminal_slash_commands": [],
+      "apiKeySource": "none",
+      "claude_code_version": "2.1.332",
+      "output_style": "default",
+      "agents": [],
+      "skills": [],
+      "plugins": [],
+      "capabilities": [
+       "interrupt_receipt_v1",
+       "interrupt_cancel_queued_v1",
+       "interrupt_send_now_v1",
+       "interrupt_requeue_taken_v1",
+       "msg_lifecycle_v1",
+       "request_marker_lists_v1",
+       "ask_user_question_unanswered_v1",
+       "lifecycle_wakeup_source_v1",
+       "sdk_mcp_tools_list_changed",
+       "sdk_mcp_manifests",
+       "mcp_read_resource_v1",
+       "mcp_tool_ui_meta_v1",
+       "ui_surface_v1",
+       "mcp_call_result_not_for_model_v1",
+       "mcp_call_soft_error_result_v1",
+       "mcp_call_check_permissions_v1",
+       "voice_call_talk_line_v1",
+       "withdrawn_files_note_v2",
+       "withdrawn_tools_v1",
+       "ui_pane_widget_v1",
+       "reload_plugins_refuse_if_busy_v1",
+       "get_usage_detached_v1",
+       "silent_resend_files_v1"
+      ],
+      "analytics_disabled": false,
+      "product_feedback_disabled": false,
+      "served_by_anthropic": true,
+      "uuid": "ae29feaf-5e9a-4b31-9ad6-f16ca95d898d",
+      "sandbox_enabled": false,
+      "memory_paths": {
+       "auto": "/Users/user/.claude/projects/-tmp-vibench-fixture-repo/memory/"
+      },
+      "original_cwd": "/tmp/vibench-fixture/repo",
+      "additional_directories": [],
+      "messaging_socket_path": "/tmp/vibench-fixture/messaging.sock",
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "per_turn_effort_active": false,
+      "ultrathink_available": false,
+      "ultrathink_typed_raises": false,
+      "view_mode": "default",
+      "user_message_uuids": [
+       "0cc6b44a-5726-472e-98a9-d3a31fc18475"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:45.305Z",
+    "payload": {
+     "message": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Without using any tool, reply with exactly three short paragraphs separated by blank lines: the first is ALPHA PARAGRAPH, the second BETA PARAGRAPH, the third GAMMA PARAGRAPH."
+      },
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "parent_tool_use_id": null,
+      "uuid": "0cc6b44a-5726-472e-98a9-d3a31fc18475",
+      "timestamp": "2026-12-01T09:39:43.495Z",
+      "isReplay": true
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:45.305Z",
+    "payload": {
+     "message": {
+      "type": "assistant",
+      "message": {
+       "model": "claude-sonnet-5",
+       "id": "msg_011ChanS3XggQG1Yg9EEeZHb",
+       "type": "message",
+       "role": "assistant",
+       "content": [
+        {
+         "type": "text",
+         "text": "ALPHA PARAGRAPH\n\nBETA PARAGRAPH\n\nGAMMA PARAGRAPH"
+        }
+       ],
+       "container": null,
+       "stop_reason": null,
+       "stop_sequence": null,
+       "stop_details": null,
+       "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 127,
+        "cache_read_input_tokens": 36046,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 127
+        },
+        "output_tokens": 9,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+       },
+       "input_transformations": [],
+       "diagnostics": null,
+       "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "uuid": "472cc896-d96d-4d45-93a1-a1441aeed4aa",
+      "timestamp": "2026-12-01T09:39:45.304Z",
+      "request_id": "req_011ChanS3PkKGct2vdw2n6A2",
+      "user_message_uuid": "0cc6b44a-5726-472e-98a9-d3a31fc18475",
+      "user_message_uuids": [
+       "0cc6b44a-5726-472e-98a9-d3a31fc18475"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:45.320Z",
+    "payload": {
+     "message": {
+      "duration_api_ms": 9886,
+      "stop_reason": "end_turn",
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf",
+      "total_cost_usd": 0.0773602,
+      "usage": {
+       "input_tokens": 2,
+       "cache_creation_input_tokens": 127,
+       "cache_read_input_tokens": 36046,
+       "output_tokens": 41,
+       "output_tokens_details": {
+        "thinking_tokens": 0
+       },
+       "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+       },
+       "service_tier": "standard",
+       "cache_creation": {
+        "ephemeral_1h_input_tokens": 127,
+        "ephemeral_5m_input_tokens": 0
+       },
+       "inference_geo": "global",
+       "iterations": [
+        {
+         "input_tokens": 2,
+         "output_tokens": 41,
+         "cache_read_input_tokens": 36046,
+         "cache_creation_input_tokens": 127,
+         "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 127
+         },
+         "type": "message"
+        }
+       ],
+       "speed": "standard",
+       "fallback_credit": null
+      },
+      "modelUsage": {
+       "claude-sonnet-5": {
+        "inputTokens": 6,
+        "outputTokens": 462,
+        "cacheReadInputTokens": 93701,
+        "cacheCreationInputTokens": 13497,
+        "webSearchRequests": 0,
+        "costUSD": 0.0773602,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 64000,
+        "thinkingTokens": 325,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 13497,
+        "canonicalModel": "claude-sonnet-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+       }
+      },
+      "permission_denials": [],
+      "terminal_reason": "completed",
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "subagent_stats": {
+       "spawned": 0,
+       "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+       },
+       "started_in_background": 0,
+       "max_depth": 0,
+       "spawned_by_subagents": 0,
+       "completed": 0,
+       "failed": 0,
+       "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+       },
+       "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+       },
+       "by_type": {}
+      },
+      "safety_stops": 0,
+      "is_error": false,
+      "num_turns": 1,
+      "subtype": "success",
+      "api_error_status": null,
+      "result": "ALPHA PARAGRAPH\n\nBETA PARAGRAPH\n\nGAMMA PARAGRAPH",
+      "ttft_ms": 1814,
+      "type": "result",
+      "duration_ms": 1829,
+      "uuid": "a8677409-c176-4050-9dd9-6096cd819492",
+      "ttft_stream_ms": 1211,
+      "time_to_request_ms": 18,
+      "first_content_frame_ms": 1211,
+      "user_message_uuid": "0cc6b44a-5726-472e-98a9-d3a31fc18475",
+      "user_message_uuids": [
+       "0cc6b44a-5726-472e-98a9-d3a31fc18475"
+      ],
+      "request_sent_wall_ms": 1796117983508,
+      "first_request_input_tokens": 36175,
+      "first_request_cache_read_input_tokens": 36046,
+      "queued_turn_count": 0,
+      "result_index": 1,
+      "model_usage_since_last_result": {
+       "claude-sonnet-5": {
+        "inputTokens": 2,
+        "outputTokens": 41,
+        "cacheReadInputTokens": 36046,
+        "cacheCreationInputTokens": 127,
+        "webSearchRequests": 0,
+        "costUSD": 0.008131200000000002,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 64000,
+        "thinkingTokens": 0,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 127,
+        "canonicalModel": "claude-sonnet-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+       }
+      },
+      "credential_expires_at": "2026-12-29T00:30:36.470Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:45.320Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "0cc6b44a-5726-472e-98a9-d3a31fc18475",
+      "state": "completed",
+      "uuid": "b09a54e7-89bb-42aa-a657-2d1c8e503c54",
+      "session_id": "949f2751-d632-4843-9057-50bb5584ecbf"
+     }
+    }
+   }
+  }
+ ]
+}

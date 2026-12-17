@@ -1,0 +1,70 @@
+import { expect, onTestFinished } from '@vibench/test-kit';
+import { asc } from 'drizzle-orm';
+import { cancelled, hiddenFromRouter, saidInSession } from '../../src/entries.ts';
+import { crdEntries, type EntryRow } from '../../src/schema.ts';
+import type { TestDb } from './db.ts';
+
+// hiddenFromRouter hits nothing but the talk in a Worker's session (kb/plans/coordinator/
+// coordinator-interactions.md G1a「hiddenFromRouter：对 10b 做完时的各种 entry 一条都不命中」): checked on
+// the Thread of every test world when its test ends, so that every kind of entry any test makes, now and
+// later, is the sample. Hidden and allowed: the words said in the session, and a Worker's turn whose
+// every E:n is such words, or a delivery failure for such words; and the user's words cancelled.
+
+/** Anything hidden without evidence of a private input, turn or delivery failure. */
+function unexplainedHidden(rows: EntryRow[]): EntryRow[] {
+  const taken = new Set<string>();
+  const said = new Set<string>();
+  const previous = new Map<string, EntryRow>();
+  const onlySaid = (e: EntryRow) => {
+    const refs = e.links.filter((l) => l.startsWith('E:'));
+    if (e.kind !== 'worker.turn_end' || !e.sessionId) return false;
+    const prior = previous.get(e.sessionId);
+    previous.set(e.sessionId, e);
+    return (
+      (e.content.outcome === 'completed' || e.content.outcome === 'interrupted') &&
+      (refs.length ? refs.every((l) => said.has(e.coordinatorId + '/' + e.from + '/' + l)) : prior?.expects === null)
+    );
+  };
+  const privateDelivery = (e: EntryRow) =>
+    e.kind === 'system.event' &&
+    (e.content.event === 'input_failed' || e.content.event === 'input_unknown') &&
+    e.content.automatic === false &&
+    !e.links.some((link) => link.startsWith('E:'));
+  const privateFile = (e: EntryRow) =>
+    e.kind === 'system.event' &&
+    e.content.event === 'attachment_delivery_failed' &&
+    e.links.length === 1 &&
+    rows.some(
+      (source) =>
+        source.coordinatorId === e.coordinatorId &&
+        source.seq === e.content.entry &&
+        source.expects === null &&
+        saidInSession(source) &&
+        e.links[0] === 'E:' + source.seq,
+    );
+  return rows.filter((e) => {
+    const key = e.coordinatorId + '/';
+    if (e.kind === 'system.event') {
+      if (e.content.event === 'taken_over') taken.add(key + e.content.worker);
+      if (e.content.event === 'handed_back') taken.delete(key + e.content.worker);
+    }
+    if (saidInSession(e)) said.add(key + e.to + '/E:' + e.seq);
+    const turn = onlySaid(e);
+    if (!hiddenFromRouter(e)) return false;
+    if (cancelled(e)) return e.kind !== 'user.message' || e.inBatch !== null || e.inputId !== null;
+    if (e.kind === 'user.message') return !taken.has(key + e.to) || !saidInSession(e);
+    if (e.kind === 'worker.turn_end') return !taken.has(key + e.from) || !turn;
+    return !privateDelivery(e) && !privateFile(e);
+  });
+}
+
+/** When the test ends (before the database goes), every entry of the world is checked. */
+export function checkHiddenAtEnd(testDb: () => TestDb): void {
+  onTestFinished(() => {
+    const db = testDb();
+    // A test that closed the database itself (a restart that failed) has no Thread left to read.
+    if (!db.client.isOpen) return;
+    const rows = db.db.select().from(crdEntries).orderBy(asc(crdEntries.coordinatorId), asc(crdEntries.seq)).all();
+    expect(unexplainedHidden(rows).map((e) => `${e.coordinatorId} E:${e.seq} ${e.kind}`)).toEqual([]);
+  });
+}

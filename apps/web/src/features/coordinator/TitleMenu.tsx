@@ -1,0 +1,317 @@
+import { type FormEvent, type KeyboardEvent, useState } from 'react';
+import type { AgentEntry } from '../../lib/api/types.ts';
+import { commandFailure } from '../../lib/coordinator-error.ts';
+import {
+  checkTitle,
+  endConfirm,
+  type HeldSwitch,
+  heldSwitch,
+  heldSwitchWords,
+  type RouterSwitchAnswer,
+  switchedWords,
+} from '../../lib/coordinator-lifecycle.ts';
+import { type CoordinatorSession, contextWords, sessionEffort, sessionTimes } from '../../lib/session-facts.ts';
+import { homePath } from '../../lib/start-preference.ts';
+import { useDeviceDirectory } from '../session/AgentSelector.tsx';
+import { useNow } from '../workbench/use-now.ts';
+import type { CoordinatorActions, CoordinatorWork } from './CoordinatorWorkPage.tsx';
+import { ModelFace } from './Models.tsx';
+import { Line, useNote } from './preference.tsx';
+import { PreferenceSection } from './PreferenceSection.tsx';
+import './title-menu.css';
+
+// The configuration remains visible after End. Reopen enables changes again.
+interface Props
+  extends Pick<
+    CoordinatorActions,
+    'onRename' | 'onEnd' | 'onReopen' | 'onReloadPreference' | 'onSwitchRouter' | 'routerPending'
+  > {
+  work: CoordinatorWork;
+  /** The Router is on a turn or has words queued: End stops them too. */
+  routerBusy: boolean;
+  onClose: () => void;
+}
+
+export function TitleMenu({
+  work,
+  routerBusy,
+  onClose,
+  onRename,
+  onEnd,
+  onReopen,
+  onReloadPreference,
+  onSwitchRouter,
+  routerPending,
+}: Props) {
+  const [mode, setMode] = useState<'menu' | 'rename' | 'end'>('menu');
+  const { meta, where, life, router } = work;
+  const ended = life.state === 'ended';
+  const { data: entries } = useDeviceDirectory(meta?.deviceId);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && !event.defaultPrevented) onClose();
+  };
+  const act = (run?: () => void) => () => {
+    onClose();
+    run?.();
+  };
+  return (
+    <>
+      <button type="button" className="menu-back" aria-label="关掉菜单" onClick={onClose} />
+      {mode === 'rename' && onRename ? (
+        <Rename title={work.title} onSave={(text) => act(() => onRename(text))()} onCancel={onClose} />
+      ) : mode === 'end' && onEnd ? (
+        <div className="menu at-title confirm" role="dialog" aria-label="End 这个 Coordinator" onKeyDown={onKeyDown}>
+          <div className="ct">End 这个 Coordinator？</div>
+          {endConfirm(work.workers, routerBusy).lines.map((line) => (
+            <p key={line} className="cb">
+              {line}
+            </p>
+          ))}
+          <div className="cf">
+            <button type="button" className="no" onClick={onClose}>
+              取消
+            </button>
+            <button type="button" className="yes" autoFocus onClick={act(onEnd)}>
+              End
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="menu at-title about" role="dialog" aria-label="Coordinator 的菜单" onKeyDown={onKeyDown}>
+          <div className="pf">
+            <Line
+              acts={
+                <>
+                  {!ended && onRename && (
+                    <button type="button" className="pf-link" autoFocus onClick={() => setMode('rename')}>
+                      改名
+                    </button>
+                  )}
+                  {!ended && onEnd && (
+                    <button type="button" className="pf-link end" onClick={() => setMode('end')}>
+                      End
+                    </button>
+                  )}
+                  {ended && onReopen && (
+                    <button type="button" className="pf-link" autoFocus onClick={act(onReopen)}>
+                      Reopen
+                    </button>
+                  )}
+                </>
+              }
+            >
+              {where.project} · {where.device} · <code>{homePath(where.cwd, meta?.preference?.files ?? [])}</code>
+            </Line>
+            <Session
+              router={router}
+              endedAt={ended ? (life.endedAt ?? router.since) : null}
+              api={meta?.defaults.router.provider === 'api'}
+              entries={entries}
+              busy={routerPending}
+              onSwitch={ended ? undefined : onSwitchRouter}
+            />
+            {meta && (
+              <>
+                <hr />
+                <PreferenceSection
+                  meta={meta}
+                  session={ended ? null : router.session}
+                  entries={entries}
+                  reload={ended ? undefined : onReloadPreference}
+                />
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The session the Coordinator is on as it is now, and 换一条会话: what the server did is written under it, no dialog. */
+function Session({
+  router,
+  endedAt,
+  api,
+  entries,
+  busy,
+  onSwitch,
+}: {
+  router: CoordinatorWork['router'];
+  /** When the Coordinator ended; null while it has not. */
+  endedAt: string | null;
+  /** It runs on the Claude API, which is paid for by use. */
+  api: boolean;
+  entries: AgentEntry[] | undefined;
+  busy?: boolean;
+  onSwitch?: () => Promise<RouterSwitchAnswer>;
+}) {
+  const { session, switchRequested } = router;
+  const about = useNote(
+    '当前会话',
+    <>
+      <p>
+        Coordinator 现在用的会话，是它的第 {session?.n} 条。<b>Total</b> 从这条会话开始算，空闲的时间也算在内。
+        <b>Last</b> 从它上一次收到或发出消息算起。
+      </p>
+      <p>换一条会话，就是开一条新会话接着做，它会收到一份到目前为止的简报。Coordinator 开始忘事、答非所问时用。</p>
+    </>,
+  );
+  // held: a switch that did not happen, said only while that request stands (heldSwitchWords, KI-159).
+  const [state, setState] = useState<{
+    pending: boolean;
+    said: string | null;
+    failed: boolean;
+    held: HeldSwitch | null;
+  }>({ pending: false, said: null, failed: false, held: null });
+  const ask = () => {
+    setState({ pending: true, said: null, failed: false, held: null });
+    onSwitch!().then(
+      (answer) => {
+        const held = heldSwitch(answer);
+        setState({ pending: false, said: held ? null : switchedWords(answer).text, failed: false, held });
+      },
+      (error: unknown) => setState({ pending: false, said: commandFailure('switch', error), failed: true, held: null }),
+    );
+  };
+  // The request answered (a later retry opened a session), its words go for good; an error of the request stays.
+  const heldWords = heldSwitchWords(state.held, router);
+  const said = heldWords ?? state.said;
+  const failed = heldWords !== null || state.failed;
+  const asked = switchRequested && heldWords === null;
+  const ended = endedAt !== null;
+  return (
+    <section aria-label="当前会话">
+      <Line
+        acts={
+          session &&
+          onSwitch &&
+          !asked && (
+            <button type="button" className="pf-link" disabled={state.pending || busy} onClick={ask}>
+              换一条会话
+            </button>
+          )
+        }
+      >
+        {!session
+          ? ended
+            ? '没有开过会话'
+            : '还没有会话，说第一句话就会开一条'
+          : ended
+            ? '最后一条会话'
+            : asked
+              ? '当前会话，下一批话会送进新的一条'
+              : '当前会话'}{' '}
+        {session && !ended && about.button}
+      </Line>
+      {session && !ended && about.note}
+      {session && <SessionFacts session={session} endedAt={endedAt} api={api} entries={entries} />}
+      {session && !ended && (
+        <p className="pf-say">
+          {session.contextUsage?.usedTokens != null &&
+            `上下文已用 ${session.contextUsage.usedTokens.toLocaleString('en-US')} token。`}
+          超过 150K token 后，空闲时收到下一批消息会自动换会话。
+        </p>
+      )}
+      {said && (
+        <p className={failed ? 'pf-say red' : 'pf-say'} role={failed ? 'alert' : 'status'}>
+          {said}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function SessionFacts({
+  session,
+  endedAt,
+  api,
+  entries,
+}: {
+  session: CoordinatorSession;
+  endedAt: string | null;
+  api: boolean;
+  entries: AgentEntry[] | undefined;
+}) {
+  const { agent, model } = session.choice;
+  const { total, last } = sessionTimes(session, useNow(1000), endedAt);
+  return (
+    <dl>
+      <div>
+        <dt>模型</dt>
+        <dd>
+          <ModelFace
+            choice={{ agent, model: model ?? '默认模型', effort: sessionEffort(session) }}
+            entries={entries}
+            noEffort="effort 未知"
+          />
+          {api && <small>用 Claude API</small>}
+        </dd>
+      </div>
+      <div>
+        <dt>Context</dt>
+        <dd>{contextWords(session.contextUsage)}</dd>
+      </div>
+      <div>
+        <dt>Total</dt>
+        <dd>{total}</dd>
+      </div>
+      {last && (
+        <div>
+          <dt>Last</dt>
+          <dd>{last}</dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+/** The name as typed goes out as it is; the rule only decides whether it can be saved. */
+function Rename({
+  title,
+  onSave,
+  onCancel,
+}: {
+  title: string | null;
+  onSave: (text: string) => void;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState(title ?? '');
+  const [touched, setTouched] = useState(false);
+  const problem = checkTitle(text);
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (problem === null) onSave(text);
+  };
+  return (
+    <form
+      className="menu at-title confirm"
+      aria-label="改名"
+      onSubmit={onSubmit}
+      onKeyDown={(event) => event.key === 'Escape' && onCancel()}
+    >
+      <div className="ct">改名</div>
+      <input
+        className="rn-in"
+        aria-label="名字"
+        autoFocus
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          setTouched(true);
+        }}
+      />
+      <p className={`cb${touched && problem ? ' red' : ''}`}>
+        {touched && problem ? problem : '你起的名字优先，Coordinator 不会再改它'}
+      </p>
+      <div className="cf">
+        <button type="button" className="no" onClick={onCancel}>
+          取消
+        </button>
+        <button type="submit" className="yes" disabled={problem !== null}>
+          保存
+        </button>
+      </div>
+    </form>
+  );
+}

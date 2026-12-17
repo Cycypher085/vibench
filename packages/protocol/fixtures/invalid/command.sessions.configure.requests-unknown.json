@@ -1,0 +1,10 @@
+{
+  "kind": "command",
+  "id": "cmd_208",
+  "name": "sessions.configure",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "commandId": "6b4f94b5-c27a-4d3a-88f6-4e5c1b7d3f9c",
+    "requests": "cancel_all"
+  }
+}

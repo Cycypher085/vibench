@@ -1,0 +1,1 @@
+{"kind":"result","id":"cmd_13","name":"worktree.status","ok":true,"payload":{"branchExists":true,"head":null,"ahead":0,"behind":0,"mergeBase":null,"dirty":0,"wouldConflict":false,"integrated":true}}

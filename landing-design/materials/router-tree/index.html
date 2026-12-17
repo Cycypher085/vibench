@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>素材 · Router 分给 Worker</title>
+<link rel="stylesheet" href="../coordinator-kit/lp.css">
+<style>
+.tree { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 0 64px; align-items: center; padding: 28px; margin-top: 28px; box-shadow: 0 0 0 1px var(--seam); }
+.tree svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.tree svg.wires path { transition: stroke .2s; }
+.node { position: relative; z-index: 1; background: var(--paper); border-radius: 12px; box-shadow: 0 0 0 1px var(--seam); padding: 10px 12px; display: flex; gap: 10px; align-items: flex-start; width: 100%; }
+button.node:hover { box-shadow: 0 0 0 1px var(--input); }
+.node.on { box-shadow: 0 0 0 1.5px var(--ink); }
+.node .lamp { margin-top: 6px; }
+.node .who { font-size: 14px; color: var(--ink); font-weight: 600; }
+.node .what { font-size: 12.5px; color: var(--meta); }
+.agent { display: inline-flex; height: 18px; padding: 0 6px; border-radius: 5px; font: 600 11px/18px var(--mono); background: var(--well); box-shadow: inset 0 0 0 1px var(--seam); color: var(--ink2); margin-left: 6px; }
+.wlist { display: flex; flex-direction: column; gap: 10px; }
+.router { display: flex; flex-direction: column; gap: 12px; }
+.say { background: var(--well); border-radius: 12px; box-shadow: inset 0 0 0 1px var(--seam); padding: 12px 14px; font-size: 14px; color: var(--ink); }
+@media (max-width: 760px) { .tree { grid-template-columns: minmax(0, 1fr); gap: 20px; } .tree svg.wires { display: none; } }
+</style>
+</head>
+<body>
+<header class="mat"><div class="wrap"><span class="wordmark">VIBENCH</span><span class="note">landing 素材 · Router 分给 Worker</span></div></header>
+
+<section class="band paper"><div class="wrap">
+  <h2 class="sec">一个 Coordinator 里：你对 Router 说，它分给 Worker</h2>
+  <p class="sec-lead">Router 不自己动手改代码，只拆活、派活、看结果、定下一步。每个 Worker 管一块，做完把回复交回 Router。点一个 Worker，看它刚交了什么。</p>
+  <div class="frame tree" id="tree"></div>
+</div></section>
+
+<script src="../coordinator-kit/lp.js"></script>
+<script>
+{
+  const { $, $$ } = LP;
+  const WK = [
+    { n: 'search-split', role: 'advisor', ag: 'claude', st: 'l-idle', what: '空闲 · 只读，帮 Router 拆', reply: '拆成 T2 建索引、T3 搜索接口，T4 review 等它们做完。' },
+    { n: 'search-index', role: 'execute', ag: 'codex', st: 'l-work', what: '跑回填 · 12 分钟', reply: '迁移写好了，回填 3,214 条在跑，还剩一半。' },
+    { n: 'search-api', role: 'execute · worktree', ag: 'claude', st: 'l-ask', what: '等你回答 Q2 · 48 分钟', reply: '分页和高亮做完了。已关掉的 Issue 要不要默认搜出来？这个我定不了。' },
+    { n: 'search-review', role: 'review', ag: 'codex', st: 'l-idle', what: '等 T2、T3', reply: '还没开始。' }
+  ];
+  let on = 2;
+  function rTree() {
+    $('#tree').innerHTML = `<svg class="wires" id="wires"></svg><div class="router"><div class="say">给 Issue 加全文搜索。先出个方案，我看过再动手。</div><div class="node" id="rnode"><span class="lamp l-idle"></span><div><p class="who">Router<span class="agent">claude</span></p><p class="what">在等 Worker 的回复</p></div></div><div class="reply fade-in" style="font-size:14px;padding:0 4px" id="treply"></div></div><div class="wlist">${WK.map((w, i) => `<button class="node ${i === on ? 'on' : ''}" data-i="${i}"><span class="lamp ${w.st}"></span><span style="flex:1"><span class="who" style="display:block">${w.n}<span class="agent">${w.ag}</span></span><span class="what" style="display:block">${w.role} · ${w.what}</span></span></button>`).join('')}</div>`;
+    $('#treply').innerHTML = `<span class="meta" style="font-size:12px;display:block">${WK[on].n} 交回来的</span>${WK[on].reply}`;
+    $$('#tree [data-i]').forEach((b) => b.onclick = () => { on = +b.dataset.i; rTree(); });
+    requestAnimationFrame(wires);
+  }
+  function wires() {
+    const t = $('#tree'), sv = $('#wires'), box = t.getBoundingClientRect(), r = $('#rnode').getBoundingClientRect();
+    const x0 = r.right - box.left, y0 = r.top + r.height / 2 - box.top;
+    sv.innerHTML = $$('#tree .wlist .node').map((n, i) => {
+      const b = n.getBoundingClientRect(), x1 = b.left - box.left, y1 = b.top + b.height / 2 - box.top, mx = (x0 + x1) / 2;
+      return `<path d="M${x0} ${y0} C${mx} ${y0} ${mx} ${y1} ${x1} ${y1}" fill="none" stroke="${i === on ? 'var(--ink)' : 'var(--seam)'}" stroke-width="${i === on ? 1.6 : 1.4}"/>`;
+    }).join('');
+  }
+  const ro = new ResizeObserver(() => wires());
+  rTree(); ro.observe($('#tree'));
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+[
+  {
+    "method": "turn/started",
+    "params": {
+      "threadId": "00000000-0000-7000-8000-000000000006",
+      "turn": {
+        "id": "00000000-0000-7000-8000-000000000007",
+        "items": [],
+        "itemsView": "notLoaded",
+        "status": "inProgress",
+        "error": null,
+        "startedAt": 1791517916,
+        "completedAt": null,
+        "durationMs": null
+      }
+    },
+    "emittedAtMs": 1791517916259
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "userMessage",
+        "id": "00000000-0000-7000-8000-000000000008",
+        "clientId": null,
+        "content": [
+          {
+            "type": "text",
+            "text": "  Reply exactly P2_OK without tools.\n\t",
+            "text_elements": []
+          }
+        ]
+      },
+      "threadId": "00000000-0000-7000-8000-000000000006",
+      "turnId": "00000000-0000-7000-8000-000000000007",
+      "completedAtMs": 1791517921797
+    },
+    "emittedAtMs": 1791517921798
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "agentMessage",
+        "id": "msg_00000000000000000000000000000000000000000000000009",
+        "text": "P2_OK",
+        "phase": "final_answer",
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null
+      },
+      "threadId": "00000000-0000-7000-8000-000000000006",
+      "turnId": "00000000-0000-7000-8000-000000000007",
+      "completedAtMs": 1791517923899
+    },
+    "emittedAtMs": 1791517923900
+  },
+  {
+    "method": "turn/completed",
+    "params": {
+      "threadId": "00000000-0000-7000-8000-000000000006",
+      "turn": {
+        "id": "00000000-0000-7000-8000-000000000007",
+        "items": [
+          {
+            "type": "agentMessage",
+            "id": "msg_00000000000000000000000000000000000000000000000009",
+            "text": "P2_OK",
+            "phase": "final_answer",
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null
+          }
+        ],
+        "itemsView": "summary",
+        "status": "completed",
+        "error": null,
+        "startedAt": 1791517916,
+        "completedAt": 1791517923,
+        "durationMs": 7694
+      }
+    },
+    "emittedAtMs": 1791517923905
+  },
+  {
+    "method": "turn/started",
+    "params": {
+      "threadId": "00000000-0000-7000-8000-000000000006",
+      "turn": {
+        "id": "00000000-0000-7000-8000-000000000010",
+        "items": [],
+        "itemsView": "notLoaded",
+        "status": "inProgress",
+        "error": null,
+        "startedAt": 1791517923,
+        "completedAt": null,
+        "durationMs": null
+      }
+    },
+    "emittedAtMs": 1791517923939
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "userMessage",
+        "id": "00000000-0000-7000-8000-000000000011",
+        "clientId": null,
+        "content": [
+          {
+            "type": "text",
+            "text": "We need a tiny greeting CLI. You must first ask me which language to use through request_user_input, with Python and JavaScript options. Do not inspect files or write code. After my answer produce a short implementation plan.",
+            "text_elements": []
+          }
+        ]
+      },
+      "threadId": "00000000-0000-7000-8000-000000000006",
+      "turnId": "00000000-0000-7000-8000-000000000010",
+      "completedAtMs": 1791517923960
+    },
+    "emittedAtMs": 1791517923965
+  },
+  {
+    "method": "item/tool/requestUserInput",
+    "id": 0,
+    "params": {
+      "threadId": "00000000-0000-7000-8000-000000000006",
+      "turnId": "00000000-0000-7000-8000-000000000010",
+      "itemId": "call_00000000000000000000000000000012",
+      "questions": [
+        {
+          "id": "language",
+          "header": "Language",
+          "question": "Which language should the greeting CLI use?",
+          "isOther": true,
+          "isSecret": false,
+          "options": [
+            {
+              "label": "Python (Recommended)",
+              "description": "Use a small script with Python’s standard library."
+            },
+            {
+              "label": "JavaScript",
+              "description": "Use a small Node.js script."
+            }
+          ]
+        }
+      ],
+      "isBlocking": true,
+      "autoResolutionMs": null
+    }
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "plan",
+        "id": "00000000-0000-7000-8000-000000000010-plan",
+        "text": "## Greeting CLI in JavaScript\n\n- Create a Node.js script using only built-in functionality.\n- Accept an optional name as the first command-line argument.\n- Print `Hello, <name>!` when provided; otherwise print `Hello, world!`.\n- Run with `node greet.js [name]`.\n\n## Validation\n\nCheck that no argument prints `Hello, world!` and `Alice` prints `Hello, Alice!`.\n\n## Defaults\n\nUse JavaScript with Node.js; no dependencies or package setup.\n"
+      },
+      "threadId": "00000000-0000-7000-8000-000000000006",
+      "turnId": "00000000-0000-7000-8000-000000000010",
+      "completedAtMs": 1791517932839
+    },
+    "emittedAtMs": 1791517932840
+  },
+  {
+    "method": "turn/completed",
+    "params": {
+      "threadId": "00000000-0000-7000-8000-000000000006",
+      "turn": {
+        "id": "00000000-0000-7000-8000-000000000010",
+        "items": [],
+        "itemsView": "notLoaded",
+        "status": "completed",
+        "error": null,
+        "startedAt": 1791517923,
+        "completedAt": 1791517932,
+        "durationMs": 8909
+      }
+    },
+    "emittedAtMs": 1791517932842
+  }
+]

@@ -1,0 +1,10 @@
+{
+  "kind": "herdr.terminal.frame",
+  "streamId": "hterm_example",
+  "bytes": "G1s/MjAyNmgbWz8yNWwbXTg7OxtcG1syNzszSBtbMDszOTs0OW1hG1szMDszMkggICAgICAgICAgICAbWzBtG1syNzs0SBtbPzI1aBtbPzIwMjZsG1syNzs0SBtbPzI1aA==",
+  "encoding": "ansi",
+  "full": false,
+  "height": 30,
+  "seq": 2,
+  "width": 45
+}

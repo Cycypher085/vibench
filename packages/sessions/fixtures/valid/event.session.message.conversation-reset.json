@@ -1,0 +1,18 @@
+{
+  "kind": "event",
+  "name": "session.message",
+  "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+  "seq": 8,
+  "ts": "2026-11-13T01:49:13.718Z",
+  "payload": {
+    "message": {
+      "type": "conversation_reset",
+      "new_conversation_id": "4b173fc6-cb1c-4b47-9034-f3411ba95522",
+      "uuid": "4b173fc6-cb1c-4b47-9034-f3411ba95522",
+      "trigger": "clear",
+      "user_message_uuid": "31d8bff4-5d27-47e5-bcc7-6b98a7734fb2",
+      "timestamp": "2026-11-13T01:49:13.716Z",
+      "session_id": "2017d63b-280b-49a1-85d9-1d572a218838"
+    }
+  }
+}

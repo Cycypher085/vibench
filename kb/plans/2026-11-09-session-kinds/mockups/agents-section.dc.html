@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>B2 · 定稿候选</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&amp;family=Overpass+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:oklch(0.23 0.022 215)}a:hover{color:oklch(0.22 0.018 220)}
+.vb{--background:oklch(0.925 0.017 168);--foreground:oklch(0.23 0.022 215);--panel-edge:oklch(0.87 0.02 170);--card:oklch(0.99 0.004 168);--rule:oklch(0.885 0.028 205);--plate:oklch(0.22 0.018 220);--plate-ink:oklch(0.97 0.004 168);--secondary:oklch(0.965 0.009 168);--muted-fg:oklch(0.44 0.02 205);--accent:oklch(0.895 0.02 170);--input:oklch(0.72 0.022 190);--caution-ground:oklch(0.955 0.05 85);--caution-ink:oklch(0.42 0.1 65);font-family:Overpass,"PingFang SC","Noto Sans SC",system-ui,sans-serif;color:var(--foreground);background:var(--background)}
+.vb *{box-sizing:border-box}
+.vb button,.vb select{font-family:inherit;color:inherit}
+.sim{border:1px dashed var(--input);border-radius:4px;padding:8px 10px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted-fg)}
+.seg{display:flex;border:1px solid var(--input);border-radius:3px;overflow:hidden;background:var(--card)}
+.seg button{flex:1 1 0;min-height:40px;border:0;border-left:1px solid var(--input);background:transparent;font-size:14px;font-weight:600;padding:0 4px;cursor:pointer}
+.seg button:first-child{border-left:0}
+.seg button.on{background:var(--plate);color:var(--plate-ink)}
+.seg button:disabled{opacity:.45;cursor:default}
+.lbl{font-size:14px;font-weight:600}
+.note{font-size:13px;line-height:1.625;color:var(--muted-fg);margin:0}
+.grp{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-top:1px solid var(--panel-edge);padding-top:16px}
+.grp h3{margin:0;font-size:14px;font-weight:700;color:var(--muted-fg)}
+.lnk{font-size:13px;font-weight:600;color:var(--foreground);text-decoration:underline;text-decoration-color:var(--input);text-underline-offset:4px;white-space:nowrap}
+.lnk svg{width:12px;height:12px;margin-left:2px;vertical-align:-1px}
+.pick{display:flex;gap:8px;min-width:0}
+.pick select{flex:1 1 auto;min-width:0;height:44px;border:1px solid var(--input);border-radius:3px;background:var(--card);padding:0 8px;font-size:16px}
+.btn2{height:44px;padding:0 14px;border:1px solid var(--input);border-radius:3px;background:var(--secondary);font-size:14px;font-weight:600;box-shadow:inset 0 -2px 0 color-mix(in oklch,var(--input) 70%,transparent);cursor:pointer;flex:none}
+.btn2.sm{height:40px;padding:0 12px}
+.latch{height:44px;min-width:64px;border:1px solid var(--input);border-radius:3px;background:var(--secondary);font-size:14px;font-weight:700;letter-spacing:.08em;box-shadow:inset 0 -2px 0 color-mix(in oklch,var(--input) 70%,transparent);cursor:pointer;flex:none}
+.latch.on{background:var(--plate);color:var(--plate-ink);border-color:var(--plate);box-shadow:inset 0 2px 0 oklch(0 0 0/.4)}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kcard{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;padding:8px 10px;min-height:56px;border:1px solid var(--input);border-radius:4px;background:var(--card);cursor:pointer}
+.kcard.on{background:var(--accent);border-color:var(--plate);box-shadow:inset 0 0 0 1px var(--plate)}
+.kcard:disabled{cursor:default;opacity:.45}
+.kname{font-size:15px;font-weight:700;line-height:1.3}
+.ktext{font-size:12px;line-height:1.4;color:var(--muted-fg)}
+.tag{display:inline-flex;align-items:center;height:18px;padding:0 5px;border-radius:2px;border:1px solid var(--input);font-size:11px;font-weight:700;color:var(--muted-fg);white-space:nowrap}
+.sheet{display:flex;flex-direction:column;gap:12px;padding:12px;background:var(--card);border:1px solid var(--panel-edge);border-radius:4px}
+.send{font-size:13px;line-height:1.55;padding:8px 10px;background:var(--secondary);border-radius:3px}
+.send b{font-weight:700}
+.caution{background:var(--caution-ground);color:var(--caution-ink);border-radius:3px;padding:8px 10px;font-size:13px;line-height:1.6;margin:0}
+.list{background:var(--card);border:1px solid var(--panel-edge);border-radius:4px}
+.fu{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:10px;padding:12px;border-top:1px solid var(--rule)}
+.fu:first-child{border-top:0}
+.fu input[type=checkbox]{width:18px;height:18px;margin:3px 0 0;accent-color:var(--plate)}
+.ord{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:2px;background:var(--plate);color:var(--plate-ink);font-size:12px;font-weight:700;margin-top:1px}
+.ord.off{background:transparent;color:var(--muted-fg);border:1px dashed var(--input)}
+.stack{display:flex;flex-direction:column;min-width:0}
+.dim{opacity:.55}
+.mono{font-family:"Overpass Mono",ui-monospace,monospace;font-size:12px}
+.field{display:flex;align-items:center;min-height:44px;flex:1;border:1px solid var(--input);border-radius:3px;background:var(--card);padding:0 12px;font-size:16px}
+</style>
+</helmet>
+<div class="vb" style="width:390px;height:1540px;padding:16px;display:flex;flex-direction:column;gap:20px">
+  <div class="sim">
+    <span style="flex:none">模拟</span>
+    <div class="seg" style="flex:1">
+      <sc-for list="{{simSegs}}" as="s" hint-placeholder-count="2"><button type="button" class="{{s.cls}}" onClick="{{s.pick}}">{{s.label}}</button></sc-for>
+    </div>
+  </div>
+
+  <fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;min-width:0">
+    <legend class="lbl" style="padding:0;margin-bottom:8px">工作区</legend>
+    <div class="seg">
+      <sc-for list="{{wsSegs}}" as="w" hint-placeholder-count="2"><button type="button" class="{{w.cls}}" disabled="{{w.disabled}}" onClick="{{w.pick}}">{{w.label}}</button></sc-for>
+    </div>
+  </fieldset>
+
+  <section style="display:flex;flex-direction:column;gap:12px">
+    <div>
+      <h2 style="margin:0;font-size:14px;font-weight:600">Agents</h2>
+      <p class="note" style="margin-top:4px">这个 Issue 开哪些会话、各用哪个 Agent，以及每种 Agent 怎么运行。</p>
+    </div>
+
+    <div class="grp"><h3>初始会话</h3><a class="lnk" href="#prompts">提示词页<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg></a></div>
+
+    <div class="cards" role="radiogroup" aria-label="初始会话">
+      <sc-for list="{{kinds}}" as="k" hint-placeholder-count="3">
+        <button type="button" role="radio" aria-checked="{{k.on}}" class="{{k.cls}}" disabled="{{k.disabled}}" onClick="{{k.pick}}">
+          <span class="kname">{{k.label}}</span>
+          <span class="ktext">{{k.text}}</span>
+        </button>
+      </sc-for>
+    </div>
+    <p class="note">{{kindNote}}</p>
+
+    <div class="sheet">
+      <div class="stack" style="gap:2px;padding-bottom:10px;border-bottom:1px solid var(--rule)">
+        <h4 style="margin:0;font-size:15px;font-weight:700">{{sheetTitle}}</h4>
+        <p class="note">{{sheetNote}}</p>
+      </div>
+      <sc-if value="{{draft}}" hint-placeholder-val="{{ true }}">
+        <div class="stack" style="gap:8px">
+          <label class="lbl" for="b2-agent">模型配置</label>
+          <div class="pick">
+            <select id="b2-agent" value="{{agent}}" onChange="{{pickAgent}}">
+              <option value="opus">Claude Code · claude-opus-5-5 · xhigh</option>
+              <option value="sonnet">Claude Code · claude-sonnet-5-5 · high</option>
+              <option value="codex">Codex · gpt-6.1-sol · high</option>
+            </select>
+            <button type="button" class="btn2">细选</button>
+          </div>
+        </div>
+      </sc-if>
+      <sc-if value="{{started}}" hint-placeholder-val="{{ false }}">
+        <div class="stack" style="gap:4px">
+          <span class="lbl">模型配置</span>
+          <span class="note">{{agentText}} · {{kindExtra}}</span>
+        </div>
+      </sc-if>
+      <sc-if value="{{showPlanLatch}}" hint-placeholder-val="{{ true }}">
+        <div style="display:flex;gap:16px;align-items:flex-start;justify-content:space-between">
+          <div class="stack" style="gap:2px">
+            <span class="lbl">plan mode</span>
+            <p class="note">开：Agent 自己的 plan mode，交出 plan 后等你审阅。关：用「规划」提示词，写好的 plan 由 Reporter 交上来，一样能批注、执行。</p>
+          </div>
+          <button type="button" role="switch" aria-checked="{{planMode}}" aria-label="plan mode" class="{{planCls}}" onClick="{{togglePlan}}">{{planText}}</button>
+        </div>
+      </sc-if>
+      <sc-if value="{{showDesignLatch}}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;gap:16px;align-items:flex-start;justify-content:space-between">
+          <div class="stack" style="gap:2px">
+            <span class="lbl">设计 skill</span>
+            <p class="note">开：这条会话带上 artifact-design、artifact-diagramming（Artifact「只要设计 skill」；已是全开的保持全开），发描述原文。关：用「设计」提示词。</p>
+          </div>
+          <button type="button" role="switch" aria-checked="{{skills}}" aria-label="设计 skill" class="{{skillCls}}" onClick="{{toggleSkills}}">{{skillText}}</button>
+        </div>
+      </sc-if>
+      <sc-if value="{{codexNote}}" hint-placeholder-val="{{ false }}">
+        <p class="caution">Codex 没有设计 skill，用「设计」提示词。</p>
+      </sc-if>
+      <sc-if value="{{draft}}" hint-placeholder-val="{{ true }}">
+        <div class="send"><b>首条消息</b>　{{sendText}}<sc-if value="{{usesPrompt}}" hint-placeholder-val="{{ true }}">　<a class="lnk" href="#prompt">{{promptName}}</a></sc-if></div>
+      </sc-if>
+    </div>
+
+    <div class="grp" style="margin-top:8px"><h3>后续会话</h3></div>
+    <p class="note">执行在你审阅 plan 后点「执行」时开；Code Review、验收在 Reporter 回报开发完成后开，都勾上时先 Code Review；合并在你点 Merge 时开。勾上才开，勾上后可以换 Agent。</p>
+
+    <div class="list">
+      <div class="fu">
+        <input type="checkbox" id="b2-exec" checked="{{ true }}" disabled="{{ true }}">
+        <div class="stack" style="gap:6px">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+            <div class="stack" style="gap:2px">
+              <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><label class="lbl" for="b2-exec">执行</label><span class="tag">有 plan 时由你开始</span></span>
+              <span class="note">{{follow}}</span>
+            </div>
+            <button type="button" class="btn2 sm" onClick="{{openExec}}">{{execBtn}}</button>
+          </div>
+          <sc-if value="{{execOpen}}" hint-placeholder-val="{{ false }}">
+            <div class="pick"><select aria-label="执行的 Agent"><option>跟随提示词页</option><option>Claude Code · claude-opus-5-5 · xhigh</option><option>Claude Code · claude-sonnet-5-5 · high</option><option>Codex · gpt-6.1-sol · high</option></select><button type="button" class="btn2">细选</button></div>
+          </sc-if>
+          <p class="note">用「执行」提示词开一条会话实施 plan，和初始会话用的模型无关。</p>
+        </div>
+      </div>
+      <div class="fu">
+        <input type="checkbox" id="b2-review" checked="{{review}}" onChange="{{toggleReview}}">
+        <div class="stack" style="gap:6px">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+            <div class="stack" style="gap:2px">
+              <label class="lbl" for="b2-review">Code Review</label>
+              <span class="note">{{reviewSummary}}</span>
+            </div>
+            <sc-if value="{{review}}" hint-placeholder-val="{{ false }}"><button type="button" class="btn2 sm" onClick="{{openReview}}">{{reviewBtn}}</button></sc-if>
+          </div>
+          <sc-if value="{{reviewOpen}}" hint-placeholder-val="{{ false }}">
+            <div class="pick"><select aria-label="Code Review 的 Agent"><option>跟随提示词页</option><option>Claude Code · claude-opus-5-5 · xhigh</option><option>Codex · gpt-6.1-sol · high</option></select><button type="button" class="btn2">细选</button></div>
+          </sc-if>
+        </div>
+      </div>
+      <div class="fu">
+        <input type="checkbox" id="b2-acc" checked="{{acceptance}}" onChange="{{toggleAcceptance}}">
+        <div class="stack" style="gap:6px">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+            <div class="stack" style="gap:2px">
+              <label class="lbl" for="b2-acc">验收</label>
+              <span class="note">{{accSummary}}</span>
+            </div>
+            <sc-if value="{{acceptance}}" hint-placeholder-val="{{ true }}"><button type="button" class="btn2 sm" onClick="{{openAcc}}">{{accBtn}}</button></sc-if>
+          </div>
+          <sc-if value="{{accOpen}}" hint-placeholder-val="{{ false }}">
+            <div class="pick"><select aria-label="验收的 Agent"><option>跟随提示词页</option><option>Claude Code · claude-opus-5-5 · xhigh</option><option>Codex · gpt-6.1-sol · high</option></select><button type="button" class="btn2">细选</button></div>
+          </sc-if>
+        </div>
+      </div>
+      <div class="{{mergeFuCls}}">
+        <input type="checkbox" id="b2-merge" checked="{{mergeOn}}" disabled="{{ true }}">
+        <div class="stack" style="gap:6px">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+            <div class="stack" style="gap:2px">
+              <span style="display:flex;gap:6px;align-items:center"><label class="lbl" for="b2-merge">合并</label><span class="tag">跟随工作区</span></span>
+              <span class="note">{{mergeSummary}}</span>
+            </div>
+            <sc-if value="{{mergeOn}}" hint-placeholder-val="{{ true }}"><button type="button" class="btn2 sm" onClick="{{openMerge}}">{{mergeBtn}}</button></sc-if>
+          </div>
+          <sc-if value="{{mergeOpen}}" hint-placeholder-val="{{ false }}">
+            <div class="pick"><select aria-label="合并的 Agent"><option>跟随提示词页</option><option>Claude Code · claude-opus-5-5 · xhigh</option></select><button type="button" class="btn2">细选</button></div>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+    <p class="note">验收：这一轮已经验收过时直接显示结论，不重复验收。合并：验收通过后进 To Merge，点 Merge 才开始，合并成功后 Issue 自动完成。</p>
+
+    <div class="grp" style="margin-top:8px"><h3>运行方式</h3><a class="lnk" href="#agents">Agents 页</a></div>
+    <div class="stack" style="gap:8px">
+      <span class="lbl">Claude</span>
+      <div style="display:flex;gap:8px"><span class="field">跟随 Agents 页</span><button type="button" class="btn2">调整</button></div>
+      <p class="note">当前：Artifact 关 · 同步的 skill 关 · 同步的插件关 · git 指令关</p>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1540}}'>
+class Component extends DCLogic {
+  constructor(...args) {
+    super(...args);
+    this.state = { started: false, workspace: 'worktree', kind: 'planning', agent: 'opus', planMode: true, skills: true, review: false, acceptance: true, open: '' };
+  }
+  renderVals() {
+    const s = this.state;
+    const set = (patch) => () => this.setState(patch);
+    const claude = s.agent !== 'codex';
+    const AGENTS = { opus: 'Claude Code · claude-opus-5-5 · xhigh', sonnet: 'Claude Code · claude-sonnet-5-5 · high', codex: 'Codex · gpt-6.1-sol · high' };
+    const KINDS = [
+      { id: 'planning', label: '规划', text: '先出 plan 再执行', note: 'Agent 先写 plan、不改代码；你在审阅页批注、发回，满意了点「执行」另开一条执行会话。' },
+      { id: 'design', label: '设计', text: '出几版设计稿', note: '按描述出几版设计稿，交成产物给你挑，不改项目代码。' },
+      { id: 'default', label: '默认', text: '原样交给 Agent', note: '不加提示词和配置，把 Issue 的描述原样交给 Agent，由它自己决定怎么做：直接开发、先和你讨论都行。' }
+    ];
+    const kind = KINDS.find((k) => k.id === s.kind);
+    const native = (s.kind === 'planning' && s.planMode) || (s.kind === 'design' && claude && s.skills);
+    const usesPrompt = s.kind !== 'default' && !native;
+    let sendText = '描述原文';
+    if (s.kind === 'planning' && native) sendText = '描述原文，以 plan mode 启动';
+    else if (s.kind === 'design' && native) sendText = '描述原文；这条会话带上设计 skill';
+    else if (usesPrompt) sendText = '按「' + kind.label + '」提示词生成，描述原样代入';
+    let kindExtra = '描述原文';
+    if (s.kind === 'planning') kindExtra = native ? 'plan mode' : '规划提示词';
+    if (s.kind === 'design') kindExtra = native ? '带设计 skill' : '设计提示词';
+    const draft = !s.started;
+    const merge = s.workspace === 'worktree';
+    const follow = '跟随提示词页 · Claude Code · claude-opus-5-5 · xhigh';
+    const toggleOpen = (key) => () => this.setState({ open: s.open === key ? '' : key });
+    return {
+      draft,
+      started: s.started,
+      simSegs: [
+        { label: '草稿', cls: s.started ? '' : 'on', pick: set({ started: false }) },
+        { label: '已启动', cls: s.started ? 'on' : '', pick: set({ started: true }) }
+      ],
+      wsSegs: [
+        { label: '主分支（项目目录）', cls: merge ? '' : 'on', disabled: s.started, pick: set({ workspace: 'main' }) },
+        { label: 'worktree', cls: merge ? 'on' : '', disabled: s.started, pick: set({ workspace: 'worktree' }) }
+      ],
+      kinds: KINDS.map((k) => ({
+        label: k.label, text: k.text,
+        on: k.id === s.kind, cls: k.id === s.kind ? 'kcard on' : 'kcard',
+        disabled: s.started && k.id !== s.kind, pick: s.started ? () => {} : set({ kind: k.id })
+      })),
+      kindNote: kind.note,
+      kindExtra,
+      sheetTitle: kind.label + '会话的配置',
+      sheetNote: s.started ? '第一条会话已按这里开出，启动后不能再改。' : '启动时按这里开第一条会话：用哪个模型、怎么开、首条消息发什么。',
+      agent: s.agent,
+      agentText: AGENTS[s.agent],
+      pickAgent: (event) => this.setState({ agent: event.target.value }),
+      showPlanLatch: draft && s.kind === 'planning',
+      showDesignLatch: draft && claude && s.kind === 'design',
+      planMode: s.planMode,
+      planCls: s.planMode ? 'latch on' : 'latch',
+      planText: s.planMode ? '开' : '关',
+      togglePlan: set({ planMode: !s.planMode }),
+      skills: s.skills,
+      skillCls: s.skills ? 'latch on' : 'latch',
+      skillText: s.skills ? '开' : '关',
+      toggleSkills: set({ skills: !s.skills }),
+      codexNote: draft && !claude && s.kind === 'design',
+      sendText,
+      usesPrompt,
+      promptName: '「' + kind.label + '」提示词',
+      follow,
+      execBtn: s.open === 'exec' ? '收起' : '改',
+      openExec: toggleOpen('exec'),
+      execOpen: s.open === 'exec',
+      review: s.review,
+      toggleReview: () => this.setState({ review: !s.review, open: s.open === 'review' ? '' : s.open }),
+      reviewOrd: s.review ? 'ord' : 'ord off',
+      reviewSummary: s.review ? follow : '不开。勾上后做完先审查改动，交一份报告。',
+      reviewBtn: s.open === 'review' ? '收起' : '改',
+      openReview: toggleOpen('review'),
+      reviewOpen: s.review && s.open === 'review',
+      acceptance: s.acceptance,
+      toggleAcceptance: () => this.setState({ acceptance: !s.acceptance, open: s.open === 'acc' ? '' : s.open }),
+      accOrd: s.acceptance ? 'ord' : 'ord off',
+      accSummary: s.acceptance ? follow : '不验收。开发完成后等你自己看。',
+      accBtn: s.open === 'acc' ? '收起' : '改',
+      openAcc: toggleOpen('acc'),
+      accOpen: s.acceptance && s.open === 'acc',
+      mergeOn: merge,
+      mergeFuCls: merge ? 'fu' : 'fu dim',
+      mergeOrd: merge ? 'ord' : 'ord off',
+      mergeSummary: merge ? follow : '主分支的 Issue 不用合并。',
+      mergeBtn: s.open === 'merge' ? '收起' : '改',
+      openMerge: toggleOpen('merge'),
+      mergeOpen: merge && s.open === 'merge'
+    };
+  }
+}
+</script>
+</body>
+</html>

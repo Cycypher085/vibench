@@ -1,0 +1,30 @@
+{
+  "name": "vibench",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.15.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "mise exec -- node scripts/test-run.ts unit",
+    "test:remote": "mise exec -- node scripts/remote-test.ts",
+    "test:stories": "mise exec -- node scripts/test-run.ts stories",
+    "test:hosted": "mise exec -- node scripts/test-run.ts hosted",
+    "test:deploy": "mise exec -- node scripts/test-run.ts deploy",
+    "test:all": "mise exec -- node scripts/test-run.ts all",
+    "typecheck": "mise exec -- node scripts/test-lock.ts pnpm typecheck:deploy ::: pnpm -r typecheck --",
+    "typecheck:deploy": "pnpm --dir apps/server exec tsc -p ../../deploy/tsconfig.json",
+    "verified": "mise exec -- node scripts/verified.ts",
+    "check:terminology": "mise exec -- node scripts/residual.ts",
+    "api:contract": "node scripts/api-contract.ts",
+    "hosted": "mise exec -- node deploy/hosted/cli.ts hosted",
+    "relay:release": "mise exec -- node deploy/hosted/cli.ts relay",
+    "release": "mise exec -- node deploy/release/cli.ts",
+    "test:publish": "mise exec -- node scripts/test-lock.ts node --test deploy/test/hosted.test.ts --"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "license": "AGPL-3.0-only"
+}

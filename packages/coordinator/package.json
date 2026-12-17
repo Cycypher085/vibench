@@ -1,0 +1,30 @@
+{
+  "name": "@vibench/coordinator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "mise exec -- node ../../scripts/test-lock.ts bun test --isolate --",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "license": "AGPL-3.0-only",
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^26.6.3",
+    "@vibench/test-kit": "workspace:*",
+    "drizzle-kit": "1.0.0-rc.4",
+    "fast-check": "^4.10.2",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@vibench/prompts": "workspace:*",
+    "@vibench/protocol": "workspace:*",
+    "@vibench/sessions": "workspace:*",
+    "drizzle-orm": "1.0.0-rc.4",
+    "js-yaml": "4.3.2",
+    "zod": "^4.6.5"
+  }
+}

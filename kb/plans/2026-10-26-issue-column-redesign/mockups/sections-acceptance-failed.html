@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>B 手风琴会话 · 验收没通过</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&amp;family=Overpass+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:oklch(0.925 0.017 168)}
+a{color:oklch(0.23 0.022 215)}a:hover{color:oklch(0.44 0.02 205)}
+.ib{--plate:oklch(0.22 0.018 220);--pink:oklch(0.97 0.004 168);--amber:oklch(0.8 0.16 75);--lw:oklch(0.995 0.002 168);--green:oklch(0.63 0.16 150);--red:oklch(0.58 0.21 27);--off:oklch(0.84 0.012 185);--bg:oklch(0.925 0.017 168);--seam:oklch(0.87 0.02 170);--card:oklch(0.99 0.004 168);--rule:oklch(0.885 0.028 205);--track:oklch(0.62 0.02 205);--ink:oklch(0.23 0.022 215);--faded:oklch(0.44 0.02 205);--pressed:oklch(0.965 0.009 168);--worn:oklch(0.9 0.016 170);--touched:oklch(0.895 0.02 170);--rim:oklch(0.72 0.022 190);--ylw:oklch(0.84 0.15 95);--ybg:oklch(0.975 0.045 98);--yink:oklch(0.45 0.08 85);width:640px;background:var(--bg);color:var(--ink);font-family:Overpass,"PingFang SC","Hiragino Sans GB","Noto Sans SC",system-ui,sans-serif;font-size:15px;line-height:1.625;-webkit-font-smoothing:antialiased}
+.ib *{box-sizing:border-box}
+.ib h3,.ib p{margin:0}
+.ib button{font-family:inherit;color:inherit;text-align:left}
+.ib code{font-family:"Overpass Mono",ui-monospace,Menlo,monospace;font-size:13px;background:var(--worn);padding:0 4px;border-radius:2px}
+.mono{font-family:"Overpass Mono",ui-monospace,Menlo,monospace}
+.faded{color:var(--faded)}
+.note{font-size:13px;color:var(--faded)}
+.b{font-weight:700}
+.row{display:flex;align-items:center;gap:8px}
+.grow{flex:1;min-width:0}
+.trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.chev{transition:transform .15s ease-out}
+.chev.up{transform:rotate(180deg)}
+.lamp{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+.l-amber{background:var(--amber);box-shadow:inset 0 0 0 1px oklch(0.66 0.15 70)}
+.l-white{background:var(--lw);box-shadow:inset 0 0 0 1px var(--track)}
+.l-green{background:var(--green);box-shadow:inset 0 0 0 1px oklch(0.5 0.15 150)}
+.l-off{background:var(--off);box-shadow:inset 0 1px 2px oklch(0 0 0 / .25)}
+.plate{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:2px;background:var(--plate);color:var(--pink);font-size:12px;font-weight:700;letter-spacing:.08em;line-height:1;white-space:nowrap;flex:none}
+.plate.sm{height:20px;padding:0 6px;font-size:11px;letter-spacing:.06em}
+.np{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 4px;border-radius:2px;background:var(--plate);color:var(--pink);font-size:12px;font-weight:700;line-height:1;flex:none}
+.vt{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:2px;background:var(--card);color:var(--ink);font-size:12px;font-weight:700;line-height:1;flex:none;box-shadow:inset 0 0 0 1px var(--red),inset 0 -3px 0 var(--red)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 14px;border-radius:3px;border:1px solid var(--rim);background:var(--pressed);font-size:15px;font-weight:600;letter-spacing:.01em;box-shadow:inset 0 -2px 0 color-mix(in oklch,var(--rim) 70%,transparent);cursor:pointer;white-space:nowrap;flex:none}
+.ib .btn.p{background:var(--plate);border-color:var(--plate);color:var(--pink);box-shadow:inset 0 -2px 0 oklch(0 0 0 / .35)}
+.btn.s{height:32px;padding:0 10px;font-size:13px}
+.hdr{display:flex;gap:16px;align-items:flex-start;padding:16px 20px;border-bottom:1px solid var(--seam)}
+.hdr .t{font-size:17px;font-weight:700;letter-spacing:.01em;line-height:1.4}
+.hdr .meta{margin-top:6px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;color:var(--faded)}
+.proj{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--rim)}
+.hdr .acts{display:flex;gap:8px;flex:none}
+.file{display:flex;gap:10px;align-items:flex-start;width:100%;padding:12px;border:1px solid var(--rim);border-radius:4px;background:var(--card);cursor:pointer}
+.prose{font-size:15px;line-height:1.7}
+.prose p+p{margin-top:.7em}
+.facts{display:grid;grid-template-columns:96px minmax(0,1fr)}
+.facts>div{padding:9px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.facts>.k{font-size:12px;font-weight:700;padding-top:11px}
+.facts>.last{border-bottom:0}
+.clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.evs{display:flex;flex-direction:column;gap:14px}
+.ev{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px}
+.who{width:20px;height:20px;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;line-height:1}
+.who.u{background:var(--plate);color:var(--pink)}
+.who.a{background:var(--pressed);box-shadow:inset 0 0 0 1px var(--rim)}
+.who.s{background:var(--worn);color:var(--faded)}
+.who .ic{width:13px;height:13px}
+.ev .l1{font-size:13px;line-height:20px}
+.ev .tm{font-size:12px;color:var(--faded);margin-left:4px}
+.say{margin-top:6px;padding:8px 12px;background:var(--card);border:1px solid var(--seam);border-radius:4px;font-size:14px}
+.wait{margin-top:6px;display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;background:var(--ybg);border:0;box-shadow:inset 0 0 0 1px var(--ylw);border-radius:4px;font-size:13px;cursor:pointer}
+.act{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0;background:transparent;border:0;font-size:13px;font-weight:600;cursor:pointer}
+.ul{font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--rim)}
+.rep{margin-top:10px;padding:12px;background:var(--card);border:1px solid var(--seam);border-radius:4px}
+.lblrow{display:flex;align-items:center;gap:6px;margin:16px 0 6px;font-size:12px;font-weight:700}
+.lblrow .ic{width:14px;height:14px;color:var(--faded)}
+.tiles{display:flex;gap:8px;flex-wrap:wrap}
+.tile{width:136px;border:1px solid var(--rim);border-radius:4px;background:var(--card);overflow:hidden;padding:0;cursor:pointer}
+.face{height:96px;padding:10px;background:var(--pressed);display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--rule)}
+.face i{display:block;height:6px;border-radius:1px;background:var(--worn)}
+.face i.bar{height:10px;width:55%;background:var(--rim)}
+.face i.s{width:70%}
+.face.txt{align-items:center;justify-content:center;color:var(--faded)}
+.face.txt .ic{width:28px;height:28px}
+.tile .cap{display:block;padding:6px 8px;font-size:12px;line-height:1.4}
+.dg{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;align-items:baseline}
+.dg .k{font-size:12px;font-weight:700;color:var(--faded)}
+.sc-t{font-size:15px;font-weight:700;line-height:1.4}
+.sc-m{display:flex;flex-wrap:wrap;gap:0 10px;font-size:13px;line-height:1.5;color:var(--faded)}
+.sc-l{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px;line-height:1.5}
+.sc-l .ic{width:14px;height:14px;color:var(--faded)}
+.sc-v{margin-top:6px}
+.outs{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:4px}
+.out{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0;background:transparent;border:0;font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--rim)}
+.out .ic{width:14px;height:14px;color:var(--faded)}
+/* B：档案夹标签 */
+.secs{padding:20px 20px 32px;display:flex;flex-direction:column;gap:24px}
+.tabrow{display:flex;align-items:flex-end;gap:8px}
+.tab{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;background:var(--card);border:1px solid var(--seam);border-bottom:0;border-radius:4px 4px 0 0;margin-bottom:-1px;position:relative;z-index:1}
+.tab h3{font-size:15px;font-weight:700}
+.tab .cnt{font-size:13px;font-weight:700;color:var(--faded)}
+.tab .ic{color:var(--faded)}
+.tabrow .acts{margin-left:auto;display:flex;align-items:center;gap:8px;padding-bottom:6px}
+.sheet{background:var(--card);border:1px solid var(--seam);border-radius:0 4px 4px 4px;padding:16px}
+.foot{display:flex;align-items:center;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid var(--rule)}
+/* 待你处理：黄框、浅黄底 */
+.k .tab{background:var(--ybg);border:2px solid var(--ylw);border-bottom:0;margin-bottom:-2px;padding:0 13px}
+.k .tab .cnt{color:var(--yink)}
+.k .sheet{background:var(--ybg);border:2px solid var(--ylw)}
+/* 动态：历史记录，不用纸面，直接放在底色上 */
+.hist{margin-top:8px}
+.hist .tab{background:transparent;border:0;padding:0 15px;margin-bottom:0}
+.hist .hb{border-top:1px solid var(--seam);padding:16px 17px 0}
+
+/* 会话：手风琴 */
+.slh,.ah{display:grid;grid-template-columns:18px 26px 92px minmax(0,1fr) auto 16px;gap:8px;align-items:center}
+.slh{padding:0 8px 6px;font-size:12px;font-weight:700;color:var(--faded);border-bottom:1px solid var(--rule)}
+.ai{border-bottom:1px solid var(--rule)}
+.ah{width:100%;min-height:44px;padding:0 8px;background:transparent;border:0;font-size:14px;cursor:pointer}
+.ah:hover{background:var(--pressed)}
+.ah .n{font-size:13px;opacity:.75}
+.ah .nm{font-size:13px;font-weight:700}
+.ah .st{display:flex;gap:6px;align-items:center;justify-content:flex-end;font-size:13px;color:var(--faded);white-space:nowrap}
+.ah>.ic{color:var(--faded)}
+.info{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;white-space:nowrap;font-size:12px;color:var(--faded)}
+.info i{font-style:normal;opacity:.6}
+.info .md{color:var(--ink);font-weight:700}
+.acard{margin:2px 0 12px;padding:12px 14px;background:var(--pressed);border:1px solid var(--rule);border-radius:4px;box-shadow:0 1px 3px oklch(0.22 0.018 220 / .08);display:flex;flex-direction:column;gap:4px}
+.acard .sc-m .mono{font-size:12px}
+.addrow{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;align-items:center;width:100%;min-height:44px;padding:0 8px;background:transparent;border:0;font-size:14px;font-weight:600;color:var(--faded);cursor:pointer}
+.addrow:hover{background:var(--pressed);color:var(--ink)}
+</style>
+</helmet>
+<div class="ib" style="min-height: 2900px">
+  <header class="hdr" id="hdr">
+    <div class="grow">
+      <div class="t">save session to consistent place</div>
+      <div class="meta"><a class="proj" href="#hdr">agent-session-manager</a><span class="plate">进行中</span><span>类别 In Progress</span></div>
+      <div class="meta"><span class="lamp l-white"></span><span class="b" style="color: oklch(0.23 0.022 215)">验收没通过</span><span>等了 <span class="mono">2 分钟</span></span></div>
+    </div>
+    <div class="acts"><button class="btn">搁置</button><button class="btn">取消 Issue</button><button class="btn p">验收通过</button></div>
+  </header>
+
+  <div class="secs">
+    <section class="k" id="pending">
+      <div class="tabrow">
+        <div class="tab"><span class="lamp l-white" aria-label="等你处理"></span><h3>待你处理</h3><span class="cnt">验收没通过</span></div>
+        <div class="acts"><span class="note">等了 <span class="mono">2 分钟</span> · <span class="mono">#3 acceptance</span></span></div>
+      </div>
+      <div class="sheet">
+        <div class="row"><span class="vt">不通过</span><span class="b" style="font-size: 14px">第 1 次验收</span><span class="note">交于 <span class="mono">12:41</span></span></div>
+        <p style="margin-top: 8px">验收会话认为工作还没有达到验收标准。看完报告，开一条返工会话修正。</p>
+        <div class="rep">
+          <div class="note" style="font-size: 12px"><span class="mono">report.md</span> · 报告的开头</div>
+          <div class="prose" style="margin-top: 4px"><p><b>结论：不通过。</b>标准 2 没有满足：subagent 的记录文件没有一起复制，删除原 session 后，收藏里的子任务一栏是空的。</p></div>
+        </div>
+        <div class="note" style="margin-top: 8px">后面还有标准逐条的检查和 3 个产物 · <a class="ul" href="#rec">看完整的报告和产物</a></div>
+        <div class="row" style="margin-top: 12px"><button class="btn" style="flex: 1 1 0"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17l-5-5 5-5"></path><path d="M20 18v-2a4 4 0 0 0-4-4H4"></path></svg>回复</button><button class="btn p" style="flex: 1.4 1 0"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M9 15h6"></path><path d="M12 18v-6"></path></svg>开返工会话</button></div>
+      </div>
+    </section>
+    <section>
+      <div class="tabrow">
+        <div class="tab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"></path><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg><h3>会话</h3><span class="cnt">3 条</span></div>
+      </div>
+      <div class="sheet">
+        <div class="slh"><span></span><span>#</span><span>名称</span><span>info</span><span style="text-align: right">状态</span><span></span></div>
+        <div class="ai">
+          <button class="ah" onClick="{{t1}}"><span class="lamp l-off" aria-label="进程已结束"></span><span class="mono n">#1</span><span class="mono nm">planning</span><span class="info"><span class="mono md">opus-5-5</span><i>•</i><span>ctx <span class="mono">61%</span></span><i>•</i><span>14 分钟（<span class="mono">11:00</span> 起）</span></span><span class="st">已结束</span><svg class="{{c1}}" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+          <sc-if value="{{o1}}" hint-placeholder-val="{{false}}">
+          <div class="acard">
+            <div class="sc-t">save session to consistent place</div>
+            <div class="sc-m"><span class="mono">Claude Code · claude-opus-5-5 · xhigh</span><span>2 个回合</span></div>
+            <div class="sc-l"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg><span class="b" style="flex: none">总结</span><span class="trunc">定下了收藏的做法：复制到独立目录，清理时跳过，交上 plan V1。</span></div>
+            <div class="row" style="margin-top: 2px"><button class="act"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18"></path></svg>在会话栏打开</button></div>
+          </div>
+          </sc-if>
+        </div>
+        <div class="ai">
+          <button class="ah" onClick="{{t2}}"><span class="lamp l-off" aria-label="进程已结束"></span><span class="mono n">#2</span><span class="mono nm">execution</span><span class="info"><span class="mono md">opus-5-5</span><i>•</i><span>ctx <span class="mono">78%</span></span><i>•</i><span>32 分钟（<span class="mono">12:02</span> 起）</span></span><span class="st">已结束</span><svg class="{{c2}}" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+          <sc-if value="{{o2}}" hint-placeholder-val="{{false}}">
+          <div class="acard">
+            <div class="sc-t">Session 收藏：独立的收藏目录，不受清理影响</div>
+            <div class="sc-m"><span class="mono">Claude Code · claude-opus-5-5 · xhigh</span><span>6 个回合</span></div>
+            <div class="sc-l"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg><span class="b" style="flex: none">总结</span><span class="trunc">收藏命令和独立的收藏目录做好了，清理时跳过收藏，测试全过。</span></div>
+            <div class="row" style="margin-top: 2px"><button class="act"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18"></path></svg>在会话栏打开</button></div>
+          </div>
+          </sc-if>
+        </div>
+        <div class="ai">
+          <button class="ah" onClick="{{t3}}"><span class="lamp l-white" aria-label="在等你"></span><span class="mono n">#3</span><span class="mono nm">acceptance</span><span class="info"><span class="mono md">opus-5-5</span><i>•</i><span>ctx <span class="mono">41%</span></span><i>•</i><span>6 分钟（<span class="mono">12:35</span> 起）</span></span><span class="st"><span class="vt">不通过</span><span class="plate sm">当前</span></span><svg class="{{c3}}" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+          <sc-if value="{{o3}}" hint-placeholder-val="{{true}}">
+          <div class="acard">
+            <div class="sc-t">按验收标准验收</div>
+            <div class="sc-m"><span class="mono">Claude Code · claude-opus-5-5 · xhigh</span><span>1 个回合</span></div>
+            <div class="sc-l b"><span class="lamp l-white"></span>验收没通过，等你处理</div>
+            <div class="sc-v">
+              <div class="row" style="flex-wrap: wrap"><span class="vt">不通过</span><span class="b" style="font-size: 14px">第 1 次验收</span><span class="note">交于 <span class="mono">12:41</span></span></div>
+              <div class="clamp2" style="font-size: 14px; margin-top: 4px">结论：不通过。标准 2 没有满足：subagent 的记录文件没有一起复制，删除原 session 后，收藏里的子任务一栏是空的。</div>
+              <span class="outs"><button class="out"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"></path></svg><span class="mono">favorites-list.png</span></button><button class="out"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"></path></svg><span class="mono">open-after-clean.png</span></button><button class="out"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg><span class="mono">check.log</span></button></span>
+            </div>
+            <div class="row" style="margin-top: 2px"><button class="act"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18"></path></svg>在会话栏打开</button></div>
+          </div>
+          </sc-if>
+        </div>
+        <button class="addrow"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg><span>新建会话</span></button>
+      </div>
+    </section>
+    <section id="rec">
+      <div class="tabrow">
+        <div class="tab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="m9 14 2 2 4-4"></path></svg><h3>验收记录</h3><span class="cnt">共 1 次</span></div>
+      </div>
+      <div class="sheet">
+        <div class="row" style="flex-wrap: wrap"><span class="vt">不通过</span><span class="b" style="font-size: 14px">第 1 次验收</span><span class="note">交于 <span class="mono">12:41</span></span></div>
+        <div class="lblrow"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path></svg>报告<span class="mono faded" style="font-weight: 400">report.md</span></div>
+        <div class="prose">
+          <p><b>结论：不通过。</b>标准 2 没有满足。</p>
+          <p>标准 1：收藏一条 session 后，<code>~/.asm/favorites/</code> 下有它的记录和元数据，内容和原 session 一致。通过。</p>
+          <p>标准 2：subagent 的记录文件没有一起复制。删除原 session 后在收藏里打开，主对话完整，子任务一栏是空的（见截图 2）。不通过。</p>
+        </div>
+        <div class="lblrow">产物<span class="faded">3</span></div>
+        <div class="tiles">
+          <button class="tile"><span class="face"><i class="bar"></i><i></i><i class="s"></i><i></i><i class="s"></i></span><span class="cap"><span class="mono b trunc" style="display: block">favorites-list.png</span><span class="mono faded">184 KB</span></span></button>
+          <button class="tile"><span class="face"><i class="bar"></i><i></i><i></i><i class="s"></i></span><span class="cap"><span class="mono b trunc" style="display: block">open-after-clean.png</span><span class="mono faded">201 KB</span></span></button>
+          <button class="tile"><span class="face txt"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg></span><span class="cap"><span class="mono b trunc" style="display: block">check.log</span><span class="mono faded">4 KB</span></span></button>
+        </div>
+        <div class="foot"><span class="note grow">由验收会话 <span class="mono b" style="color: oklch(0.23 0.022 215)">#3 acceptance</span> 交上</span><button class="btn s"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18"></path></svg>打开这条会话</button></div>
+      </div>
+    </section>
+    <section>
+      <div class="tabrow">
+        <div class="tab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg><h3>Issue 信息</h3></div>
+      </div>
+      <div class="sheet" style="padding-top: 4px; padding-bottom: 4px">
+        <div class="facts">
+          <div class="k">描述</div>
+          <div><div class="clamp">Agent 的 session 通常不会持久存在，有的 Agent 会定期清理，只保留最近 n 天的 session。因此，我希望给 session manager 增加一个“收藏”功能，可以将某条 session 保存到独立的收藏目录下，且不受清理机制的影响。也就是说，即使原 session 被清理，收藏里的仍然可以打开。</div><button class="act faded">展开描述<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></div>
+          <div class="k">验收标准</div>
+          <div style="white-space: pre-line">1. 收藏一条 session 后，收藏目录里有它的完整副本。
+2. 删除原 session 后，收藏里的仍能完整打开，包括子任务。</div>
+          <div class="k">Agent 验收</div>
+          <div class="row"><span class="grow">完成后自动验收 <span class="faded">· 与 Issue 相同</span></span><a class="ul" href="#hdr">修改</a></div>
+          <div class="k">Agent</div>
+          <div class="mono" style="font-size: 13px">Claude Code · claude-opus-5-5 · xhigh</div>
+          <div class="k">工作区</div>
+          <div>主分支 · plan mode 开</div>
+          <div class="k">依赖</div>
+          <div class="faded">没有</div>
+          <div class="k">被依赖</div>
+          <div class="faded">没有</div>
+          <div class="k">plan</div>
+          <div class="row"><span class="np">V1</span>已执行</div>
+          <div class="k last">创建时间</div>
+          <div class="last">今天 <span class="mono">11:00</span></div>
+        </div>
+      </div>
+    </section>
+    <section class="hist">
+      <div class="tabrow">
+        <div class="tab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h.01"></path><path d="M3 12h.01"></path><path d="M3 18h.01"></path><path d="M8 6h13"></path><path d="M8 12h13"></path><path d="M8 18h13"></path></svg><h3>动态</h3><span class="cnt">7 条</span></div>
+        <div class="acts"><button class="btn s">隐藏细节</button></div>
+      </div>
+      <div class="hb">
+        <div class="evs">
+          <div class="ev">
+            <span class="who a"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg></span>
+            <div>
+              <div class="l1"><b>Agent</b> 交上了验收结论：不通过<span class="tm">会话 3 · acceptance · 今天 <span class="mono">12:41</span></span></div>
+              <button class="wait"><span class="lamp l-white"></span><b>等你处理</b><span class="faded grow">在上方「待你处理」里回复</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path></svg></button>
+            </div>
+          </div>
+          <div class="ev">
+            <span class="who s"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2"></rect><rect width="20" height="8" x="2" y="14" rx="2"></rect><path d="M6 6h.01"></path><path d="M6 18h.01"></path></svg></span>
+            <div>
+              <div class="l1"><b>系统</b> 开始了验收<span class="tm">会话 3 · acceptance · 今天 <span class="mono">12:35</span></span></div>
+              <div class="mono faded" style="font-size: 12px">Claude Code · claude-opus-5-5 · xhigh</div>
+              <button class="act"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"></path><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg>打开会话 3</button>
+            </div>
+          </div>
+          <div class="ev">
+            <span class="who a"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg></span>
+            <div>
+              <div class="l1"><b>Agent</b> 申请了验收<span class="tm">会话 2 · execution · 今天 <span class="mono">12:34</span></span></div>
+              <div class="note">回合结束后开始第 1 次验收</div>
+            </div>
+          </div>
+          <div class="ev">
+            <span class="who u">你</span>
+            <div>
+              <div class="l1"><b>你</b> 执行了 plan V1<span class="tm">今天 <span class="mono">12:02</span></span></div>
+              <div class="note">新会话 2 · execution 以最大权限开始</div>
+            </div>
+          </div>
+          <div class="ev">
+            <span class="who a"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg></span>
+            <div>
+              <div class="l1"><b>Agent</b> 交上了 plan V1<span class="tm">会话 1 · planning · 今天 <span class="mono">11:12</span></span></div>
+              <div class="say"><span class="row"><span class="np">V1</span><span class="b trunc grow">Session 收藏：独立的收藏目录，不受清理影响</span><span class="note" style="flex: none">已执行</span></span></div>
+            </div>
+          </div>
+          <button class="act faded" style="margin-left: 30px">显示更早的 2 条<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":640,"height":2900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const open = st.open === undefined ? '3' : st.open;
+    const v = {};
+    ['1', '2', '3'].forEach((k) => {
+      v['o' + k] = open === k;
+      v['c' + k] = open === k ? 'ic chev up' : 'ic chev';
+      v['t' + k] = () => this.setState({ open: open === k ? '' : k });
+    });
+    return v;
+  }
+}
+</script>
+</body>
+</html>

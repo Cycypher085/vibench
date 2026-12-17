@@ -1,0 +1,34 @@
+{
+  "kind": "command",
+  "id": "cmd_201",
+  "name": "sessions.answer",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "requestId": "req_01K9C0N2P3Q4R5S6T7V8W9X0Z1",
+    "inputId": "5b7e2d90-4c1a-4f38-9d65-0a8c3e7f1b24",
+    "native": {
+      "behavior": "allow",
+      "updatedInput": {
+        "answers": {
+          "q1": "Yes"
+        }
+      }
+    },
+    "message": {
+      "text": "选 Yes",
+      "origin": "user",
+      "interrupt": false
+    },
+    "submission": {
+      "answers": [
+        {
+          "question": "q1",
+          "labels": [
+            "Yes"
+          ]
+        }
+      ],
+      "comment": "走这个"
+    }
+  }
+}

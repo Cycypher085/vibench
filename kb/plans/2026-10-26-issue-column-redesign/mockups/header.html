@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>H3 一个主操作＋更多</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&amp;family=Overpass+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:oklch(0.925 0.017 168)}
+a{color:oklch(0.23 0.022 215)}a:hover{color:oklch(0.44 0.02 205)}
+.ib{--plate:oklch(0.22 0.018 220);--pink:oklch(0.97 0.004 168);--amber:oklch(0.8 0.16 75);--lw:oklch(0.995 0.002 168);--green:oklch(0.63 0.16 150);--red:oklch(0.58 0.21 27);--off:oklch(0.84 0.012 185);--bg:oklch(0.925 0.017 168);--seam:oklch(0.87 0.02 170);--card:oklch(0.99 0.004 168);--rule:oklch(0.885 0.028 205);--track:oklch(0.62 0.02 205);--ink:oklch(0.23 0.022 215);--faded:oklch(0.44 0.02 205);--pressed:oklch(0.965 0.009 168);--worn:oklch(0.9 0.016 170);--touched:oklch(0.895 0.02 170);--rim:oklch(0.72 0.022 190);--ylw:oklch(0.84 0.15 95);--ybg:oklch(0.975 0.045 98);--yink:oklch(0.45 0.08 85);width:640px;background:var(--bg);color:var(--ink);font-family:Overpass,"PingFang SC","Hiragino Sans GB","Noto Sans SC",system-ui,sans-serif;font-size:15px;line-height:1.625;-webkit-font-smoothing:antialiased}
+.ib *{box-sizing:border-box}
+.ib h3,.ib p{margin:0}
+.ib button{font-family:inherit;color:inherit;text-align:left}
+.ib code{font-family:"Overpass Mono",ui-monospace,Menlo,monospace;font-size:13px;background:var(--worn);padding:0 4px;border-radius:2px}
+.mono{font-family:"Overpass Mono",ui-monospace,Menlo,monospace}
+.faded{color:var(--faded)}
+.note{font-size:13px;color:var(--faded)}
+.b{font-weight:700}
+.row{display:flex;align-items:center;gap:8px}
+.grow{flex:1;min-width:0}
+.trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.chev{transition:transform .15s ease-out}
+.chev.up{transform:rotate(180deg)}
+.lamp{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+.l-amber{background:var(--amber);box-shadow:inset 0 0 0 1px oklch(0.66 0.15 70)}
+.l-white{background:var(--lw);box-shadow:inset 0 0 0 1px var(--track)}
+.l-green{background:var(--green);box-shadow:inset 0 0 0 1px oklch(0.5 0.15 150)}
+.l-off{background:var(--off);box-shadow:inset 0 1px 2px oklch(0 0 0 / .25)}
+.plate{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:2px;background:var(--plate);color:var(--pink);font-size:12px;font-weight:700;letter-spacing:.08em;line-height:1;white-space:nowrap;flex:none}
+.plate.sm{height:20px;padding:0 6px;font-size:11px;letter-spacing:.06em}
+.np{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 4px;border-radius:2px;background:var(--plate);color:var(--pink);font-size:12px;font-weight:700;line-height:1;flex:none}
+.vt{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:2px;background:var(--card);color:var(--ink);font-size:12px;font-weight:700;line-height:1;flex:none;box-shadow:inset 0 0 0 1px var(--red),inset 0 -3px 0 var(--red)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 14px;border-radius:3px;border:1px solid var(--rim);background:var(--pressed);font-size:15px;font-weight:600;letter-spacing:.01em;box-shadow:inset 0 -2px 0 color-mix(in oklch,var(--rim) 70%,transparent);cursor:pointer;white-space:nowrap;flex:none}
+.ib .btn.p{background:var(--plate);border-color:var(--plate);color:var(--pink);box-shadow:inset 0 -2px 0 oklch(0 0 0 / .35)}
+.btn.s{height:32px;padding:0 10px;font-size:13px}
+.hdr{display:flex;gap:16px;align-items:flex-start;padding:16px 20px;border-bottom:1px solid var(--seam)}
+.hdr .t{font-size:17px;font-weight:700;letter-spacing:.01em;line-height:1.4}
+.hdr .meta{margin-top:6px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;color:var(--faded)}
+.proj{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--rim)}
+.hdr .acts{display:flex;gap:8px;flex:none}
+.file{display:flex;gap:10px;align-items:flex-start;width:100%;padding:12px;border:1px solid var(--rim);border-radius:4px;background:var(--card);cursor:pointer}
+.prose{font-size:15px;line-height:1.7}
+.prose p+p{margin-top:.7em}
+.facts{display:grid;grid-template-columns:96px minmax(0,1fr)}
+.facts>div{padding:9px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.facts>.k{font-size:12px;font-weight:700;padding-top:11px}
+.facts>.last{border-bottom:0}
+.clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.evs{display:flex;flex-direction:column;gap:14px}
+.ev{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px}
+.who{width:20px;height:20px;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;line-height:1}
+.who.u{background:var(--plate);color:var(--pink)}
+.who.a{background:var(--pressed);box-shadow:inset 0 0 0 1px var(--rim)}
+.who.s{background:var(--worn);color:var(--faded)}
+.who .ic{width:13px;height:13px}
+.ev .l1{font-size:13px;line-height:20px}
+.ev .tm{font-size:12px;color:var(--faded);margin-left:4px}
+.say{margin-top:6px;padding:8px 12px;background:var(--card);border:1px solid var(--seam);border-radius:4px;font-size:14px}
+.wait{margin-top:6px;display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;background:var(--ybg);border:0;box-shadow:inset 0 0 0 1px var(--ylw);border-radius:4px;font-size:13px;cursor:pointer}
+.act{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0;background:transparent;border:0;font-size:13px;font-weight:600;cursor:pointer}
+.ul{font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--rim)}
+.rep{margin-top:10px;padding:12px;background:var(--card);border:1px solid var(--seam);border-radius:4px}
+.lblrow{display:flex;align-items:center;gap:6px;margin:16px 0 6px;font-size:12px;font-weight:700}
+.lblrow .ic{width:14px;height:14px;color:var(--faded)}
+.tiles{display:flex;gap:8px;flex-wrap:wrap}
+.tile{width:136px;border:1px solid var(--rim);border-radius:4px;background:var(--card);overflow:hidden;padding:0;cursor:pointer}
+.face{height:96px;padding:10px;background:var(--pressed);display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--rule)}
+.face i{display:block;height:6px;border-radius:1px;background:var(--worn)}
+.face i.bar{height:10px;width:55%;background:var(--rim)}
+.face i.s{width:70%}
+.face.txt{align-items:center;justify-content:center;color:var(--faded)}
+.face.txt .ic{width:28px;height:28px}
+.tile .cap{display:block;padding:6px 8px;font-size:12px;line-height:1.4}
+.dg{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;align-items:baseline}
+.dg .k{font-size:12px;font-weight:700;color:var(--faded)}
+.sc-t{font-size:15px;font-weight:700;line-height:1.4}
+.sc-m{display:flex;flex-wrap:wrap;gap:0 10px;font-size:13px;line-height:1.5;color:var(--faded)}
+.sc-l{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px;line-height:1.5}
+.sc-l .ic{width:14px;height:14px;color:var(--faded)}
+.sc-v{margin-top:6px}
+.outs{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:4px}
+.out{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0;background:transparent;border:0;font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--rim)}
+.out .ic{width:14px;height:14px;color:var(--faded)}
+/* B：档案夹标签 */
+.secs{padding:20px 20px 32px;display:flex;flex-direction:column;gap:24px}
+.tabrow{display:flex;align-items:flex-end;gap:8px}
+.tab{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;background:var(--card);border:1px solid var(--seam);border-bottom:0;border-radius:4px 4px 0 0;margin-bottom:-1px;position:relative;z-index:1}
+.tab h3{font-size:15px;font-weight:700}
+.tab .cnt{font-size:13px;font-weight:700;color:var(--faded)}
+.tab .ic{color:var(--faded)}
+.tabrow .acts{margin-left:auto;display:flex;align-items:center;gap:8px;padding-bottom:6px}
+.sheet{background:var(--card);border:1px solid var(--seam);border-radius:0 4px 4px 4px;padding:16px}
+.foot{display:flex;align-items:center;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid var(--rule)}
+/* 待你处理：黄框、浅黄底 */
+.k .tab{background:var(--ybg);border:2px solid var(--ylw);border-bottom:0;margin-bottom:-2px;padding:0 13px}
+.k .tab .cnt{color:var(--yink)}
+.k .sheet{background:var(--ybg);border:2px solid var(--ylw)}
+/* 动态：历史记录，不用纸面，直接放在底色上 */
+.hist{margin-top:8px}
+.hist .tab{background:transparent;border:0;padding:0 15px;margin-bottom:0}
+.hist .hb{border-top:1px solid var(--seam);padding:16px 17px 0}
+
+/* 头部方案的画板 */
+.cap{display:flex;align-items:baseline;gap:8px;padding:18px 20px 8px;border-top:1px dashed var(--rim);font-size:12px;color:var(--faded)}
+.cap b{color:var(--ink);font-size:13px}
+.blk:first-child .cap{border-top:0}
+.hd{position:relative;border-bottom:1px solid var(--seam)}
+.t{font-size:17px;font-weight:700;letter-spacing:.01em;line-height:1.4}
+.crumb{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px;color:var(--faded)}
+.crumb .sep{opacity:.6}
+.proj{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--rim)}
+.ph{display:inline-flex;align-items:center;gap:6px;font-size:13px;min-width:0}
+.ph b{font-weight:700}
+.plate.w{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--rim)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;background:var(--ybg);box-shadow:inset 0 0 0 1px var(--ylw);border:0;border-radius:3px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;flex:none}
+.chip .ic{width:14px;height:14px}
+.ib .btn.sq{width:32px;padding:0}
+.ctx{position:relative;height:64px;overflow:hidden;padding:16px 20px 0}
+.ctx::after{content:"";position:absolute;left:0;right:0;bottom:0;height:28px;background:linear-gradient(to bottom,transparent,var(--bg))}
+.ctx.tall{height:200px}
+.ctx .sheet{height:120px}
+.menu{position:absolute;z-index:5;width:260px;padding:4px;background:var(--card);border:1px solid var(--rim);border-radius:4px;box-shadow:0 8px 24px oklch(0.22 0.018 220 / .18)}
+.mi{display:grid;grid-template-columns:16px minmax(0,1fr);gap:10px;align-items:start;width:100%;padding:8px 10px;background:transparent;border:0;border-radius:3px;cursor:pointer}
+.mi.on{background:var(--pressed)}
+.mi .ic{margin-top:3px;color:var(--faded)}
+.mi .mt{display:block;font-size:14px;font-weight:600;line-height:1.4}
+.mi .md{display:block;font-size:12px;color:var(--faded);line-height:1.4}
+.msep{height:1px;margin:4px 6px;background:var(--rule)}
+/* 状态牌做成的下拉按钮（H2） */
+.sbtn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px 0 10px;border-radius:2px;border:0;background:var(--plate);color:var(--pink);font-size:12px;font-weight:700;letter-spacing:.08em;cursor:pointer;flex:none}
+.sbtn .ic{width:14px;height:14px}
+.sbtn.w{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--rim)}
+/* H1：工具条＋标题 */
+.h1 .bar{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px 0 20px;border-bottom:1px solid var(--rule)}
+.h1 .body{padding:12px 20px 14px}
+.h1 .meta{margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+/* H2：状态下拉 */
+.h2{padding:14px 20px 14px}
+.h2 .t{margin-top:4px}
+.h2 .srow{margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+/* H3：一个主操作＋更多 */
+.h3{display:flex;gap:16px;align-items:flex-start;padding:16px 12px 14px 20px}
+.h3 .meta{margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.h3 .crumb{margin-top:4px}
+.h3 .acts{display:flex;gap:8px;flex:none}
+/* 滚动后收起的一行 */
+.cmp{display:flex;align-items:center;gap:10px;height:52px;padding:0 12px 0 20px;box-shadow:0 2px 6px oklch(0.22 0.018 220 / .08)}
+.cmp .t{font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+</style>
+</helmet>
+<div class="ib" style="min-height: 1560px">
+  <div class="blk">
+    <div class="cap"><b>草稿（标题较长）</b><span>右边只放此刻该做的那一个操作，其余收进「⋯」</span></div>
+    <header class="hd h3">
+      <div class="grow">
+        <div class="t">Session 收藏支持按项目筛选，并在列表里标出原 session 是否已被清理</div>
+        <div class="crumb"><a class="proj" href="#">agent-session-manager</a><span class="sep">/</span><span>Backlog</span></div>
+        <div class="meta"><span class="plate w">草稿</span><span class="note">还没启动</span><span class="note">· 今天 <span class="mono">10:40</span> 创建</span></div>
+      </div>
+      <div class="acts"><button class="btn s"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"></path><path d="m15 5 4 4"></path></svg>编辑</button><button class="btn s p">启动</button></div>
+      
+    </header>
+    <div class="ctx"><section><div class="tabrow"><div class="tab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg><h3>Issue 信息</h3></div></div><div class="sheet"></div></section></div>
+  </div>
+  <div class="blk">
+    <div class="cap"><b>进行中 · plan 等你审阅</b><span>此刻该做的在「待你处理」里，头部只有「⋯」；点开的样子</span></div>
+    <header class="hd h3">
+      <div class="grow">
+        <div class="t">save session to consistent place</div>
+        <div class="crumb"><a class="proj" href="#">agent-session-manager</a><span class="sep">/</span><span>In Progress</span></div>
+        <div class="meta"><span class="plate">进行中</span><span class="ph"><span class="lamp l-white"></span><b>等你审阅 plan V1</b><span class="note">等了 <span class="mono">3 分钟</span></span></span><span class="note">· 今天 <span class="mono">11:00</span> 创建</span></div>
+      </div>
+      <div class="acts"><button class="btn s sq" aria-label="更多操作"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></button></div>
+      <div class="menu" style="right: 12px; top: 52px"><button class="mi on"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg><span><span class="mt">验收通过</span><span class="md">结束 Issue，记为已完成</span></span></button><button class="mi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="m15 9-6 6"></path><path d="m9 9 6 6"></path></svg><span><span class="mt">取消 Issue</span><span class="md">结束 Issue，记为已取消</span></span></button><div class="msep"></div><button class="mi"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"></rect><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"></path><path d="M10 12h4"></path></svg><span><span class="mt">搁置</span><span class="md">先不处理，移出「待你处理」</span></span></button></div>
+    </header>
+    <div class="ctx tall"><section class="k"><div class="tabrow"><div class="tab"><span class="lamp l-white"></span><h3>待你处理</h3><span class="cnt">plan 等你审阅</span></div></div><div class="sheet"></div></section></div>
+  </div>
+  <div class="blk">
+    <div class="cap"><b>进行中 · Agent 在工作</b><span></span></div>
+    <header class="hd h3">
+      <div class="grow">
+        <div class="t">save session to consistent place</div>
+        <div class="crumb"><a class="proj" href="#">agent-session-manager</a><span class="sep">/</span><span>In Progress</span></div>
+        <div class="meta"><span class="plate">进行中</span><span class="ph"><span class="lamp l-amber"></span><b>Agent 在工作</b><span class="mono" style="font-size: 12px">#2 execution</span><span class="note">已进行 <span class="mono">8 分钟</span></span></span><span class="note">· 今天 <span class="mono">11:00</span> 创建</span></div>
+      </div>
+      <div class="acts"><button class="btn s sq" aria-label="更多操作"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></button></div>
+      
+    </header>
+    <div class="ctx"><section><div class="tabrow"><div class="tab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"></path><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg><h3>会话</h3><span class="cnt">2 条</span></div></div><div class="sheet"></div></section></div>
+  </div>
+  <div class="blk">
+    <div class="cap"><b>进行中 · 验收通过，等你确认</b><span>这时结束 Issue 就是下一步，「验收通过」露出来</span></div>
+    <header class="hd h3">
+      <div class="grow">
+        <div class="t">save session to consistent place</div>
+        <div class="crumb"><a class="proj" href="#">agent-session-manager</a><span class="sep">/</span><span>In Progress</span></div>
+        <div class="meta"><span class="plate">进行中</span><span class="ph"><span class="lamp l-white"></span><b>验收通过，等你确认</b><span class="note">等了 <span class="mono">1 分钟</span></span></span><span class="note">· 今天 <span class="mono">11:00</span> 创建</span></div>
+      </div>
+      <div class="acts"><button class="btn s p"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>验收通过</button><button class="btn s sq" aria-label="更多操作"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></button></div>
+      
+    </header>
+    <div class="ctx"><section class="k"><div class="tabrow"><div class="tab"><span class="lamp l-white"></span><h3>待你处理</h3><span class="cnt">验收通过</span></div></div><div class="sheet"></div></section></div>
+  </div>
+  <div class="blk">
+    <div class="cap"><b>已完成</b><span></span></div>
+    <header class="hd h3">
+      <div class="grow">
+        <div class="t">save session to consistent place</div>
+        <div class="crumb"><a class="proj" href="#">agent-session-manager</a><span class="sep">/</span><span>Done</span></div>
+        <div class="meta"><span class="plate">已完成</span><span class="ph"><span class="lamp l-green"></span><span>今天 <span class="mono">14:20</span> 验收通过</span></span><span class="note">· 今天 <span class="mono">11:00</span> 创建</span></div>
+      </div>
+      <div class="acts"><button class="btn s"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>重新打开</button></div>
+      
+    </header>
+    <div class="ctx"><section><div class="tabrow"><div class="tab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"></path><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg><h3>会话</h3><span class="cnt">2 条</span></div></div><div class="sheet"></div></section></div>
+  </div>
+  <div class="blk">
+    <div class="cap"><b>滚动后</b><span>往下滚过「待你处理」之后，头部收成一行；黄色那块点了回到「待你处理」</span></div>
+    <header class="hd cmp"><span class="plate">进行中</span><span class="t">save session to consistent place</span><button class="chip"><span class="lamp l-white"></span>等你审阅 plan V1<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path></svg></button><button class="btn s sq" aria-label="更多操作"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg></button></header>
+    <div class="ctx"><section><div class="tabrow"><div class="tab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg><h3>Issue 信息</h3></div></div><div class="sheet"></div></section></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":640,"height":1560}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

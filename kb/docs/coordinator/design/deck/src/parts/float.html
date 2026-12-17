@@ -1,0 +1,3 @@
+<sc-if value="{{menuBack}}"><button class="menu-back" onClick="{{closeMenus}}" aria-label="关掉菜单"></button></sc-if>
+<sc-if value="{{avaMenu}}"><div class="menu dk-avamenu" style="right: {{avaRight}}"><button class="mi">连接</button><button class="mi">外观</button><button class="mi">账号</button><button class="mi">提示词</button><button class="mi">Agents</button><button class="mi">设备</button><div class="msep"></div><button class="mi">Workbench</button></div></sc-if>
+<sc-if value="{{hasToast}}"><div class="toast" style="bottom: 24px; right: {{toastRight}}"><span>{{toast}}</span><button class="ib" onClick="{{clearToast}}" aria-label="关掉提示"><span class="ic ic-dk-x"></span></button></div></sc-if>

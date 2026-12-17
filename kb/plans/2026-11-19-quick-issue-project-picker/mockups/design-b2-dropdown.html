@@ -1,0 +1,716 @@
+<title>方案二修订版 项目下拉框</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&family=Overpass+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one 1180px column; prose at ~66ch, mockup rows use the full width and zoom to fit. */
+:root {
+  --bg: oklch(0.925 0.017 168);          /* panel enamel */
+  --desk: oklch(0.9 0.02 170);
+  --edge: oklch(0.87 0.02 170);          /* panel seam */
+  --card: oklch(0.99 0.004 168);         /* register paper */
+  --rule: oklch(0.885 0.028 205);
+  --ink: oklch(0.23 0.022 215);
+  --faded: oklch(0.44 0.02 205);
+  --secondary: oklch(0.965 0.009 168);
+  --accent: oklch(0.895 0.02 170);
+  --pressed: oklch(0.855 0.026 180);
+  --input: oklch(0.72 0.022 190);
+  --plate: oklch(0.22 0.018 220);
+  --plate-ink: oklch(0.97 0.004 168);
+  --action: oklch(0.38 0.045 195);
+  --action-ink: oklch(0.97 0.004 168);
+  --ring: oklch(0.5 0.12 60);
+  --hand: oklch(0.8 0.16 75);
+  --hand-ink: oklch(0.24 0.05 65);
+  --amber: oklch(0.78 0.16 65);  --amber-edge: oklch(0.8 0.13 65);  --amber-ground: oklch(0.965 0.04 70);  --amber-ink: oklch(0.48 0.13 55);
+  --green: oklch(0.63 0.16 150); --green-edge: oklch(0.78 0.1 150);  --green-ground: oklch(0.965 0.03 150); --green-ink: oklch(0.44 0.11 150);
+  --blue: oklch(0.62 0.15 250);
+  --red: oklch(0.58 0.21 27);
+  --yellow: oklch(0.88 0.16 98);
+  --bezel: oklch(0.27 0.015 220);
+  --scrim: oklch(0.18 0.02 220 / 0.42);
+  --kbd: oklch(0.83 0.008 230);
+  --kbd-key: oklch(0.985 0.002 230);
+  --kbd-mod: oklch(0.7 0.01 230);
+  --thumb-1: oklch(0.8 0.16 75 / 0.36);
+  --thumb-2: oklch(0.8 0.16 75 / 0.2);
+  --thumb-3: oklch(0.8 0.16 75 / 0.09);
+  --font-sans: "Overpass", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "Overpass Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: oklch(0.2 0.014 225); --desk: oklch(0.225 0.015 225); --edge: oklch(0.29 0.015 225); --card: oklch(0.235 0.014 222);
+  --rule: oklch(0.31 0.02 215); --ink: oklch(0.93 0.01 168); --faded: oklch(0.72 0.02 195); --secondary: oklch(0.29 0.015 222);
+  --accent: oklch(0.3 0.016 222); --pressed: oklch(0.345 0.02 215); --input: oklch(0.45 0.02 210);
+  --plate: oklch(0.9 0.01 168); --plate-ink: oklch(0.2 0.014 225); --action: oklch(0.76 0.045 190); --action-ink: oklch(0.2 0.014 225);
+  --ring: oklch(0.78 0.15 75); --hand: oklch(0.82 0.16 75); --hand-ink: oklch(0.2 0.04 65);
+  --amber: oklch(0.8 0.15 65); --amber-edge: oklch(0.66 0.13 65); --amber-ground: oklch(0.28 0.05 65); --amber-ink: oklch(0.86 0.1 70);
+  --green: oklch(0.7 0.17 150); --green-edge: oklch(0.55 0.1 150); --green-ground: oklch(0.27 0.04 150); --green-ink: oklch(0.84 0.1 150);
+  --blue: oklch(0.7 0.14 250); --red: oklch(0.66 0.2 27); --yellow: oklch(0.88 0.15 98);
+  --bezel: oklch(0.4 0.012 220); --scrim: oklch(0.08 0.01 220 / 0.55);
+  --kbd: oklch(0.3 0.008 230); --kbd-key: oklch(0.44 0.008 230); --kbd-mod: oklch(0.36 0.008 230);
+  --thumb-1: oklch(0.82 0.16 75 / 0.3); --thumb-2: oklch(0.82 0.16 75 / 0.17); --thumb-3: oklch(0.82 0.16 75 / 0.07);
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: oklch(0.2 0.014 225); --desk: oklch(0.225 0.015 225); --edge: oklch(0.29 0.015 225); --card: oklch(0.235 0.014 222);
+  --rule: oklch(0.31 0.02 215); --ink: oklch(0.93 0.01 168); --faded: oklch(0.72 0.02 195); --secondary: oklch(0.29 0.015 222);
+  --accent: oklch(0.3 0.016 222); --pressed: oklch(0.345 0.02 215); --input: oklch(0.45 0.02 210);
+  --plate: oklch(0.9 0.01 168); --plate-ink: oklch(0.2 0.014 225); --action: oklch(0.76 0.045 190); --action-ink: oklch(0.2 0.014 225);
+  --ring: oklch(0.78 0.15 75); --hand: oklch(0.82 0.16 75); --hand-ink: oklch(0.2 0.04 65);
+  --amber: oklch(0.8 0.15 65); --amber-edge: oklch(0.66 0.13 65); --amber-ground: oklch(0.28 0.05 65); --amber-ink: oklch(0.86 0.1 70);
+  --green: oklch(0.7 0.17 150); --green-edge: oklch(0.55 0.1 150); --green-ground: oklch(0.27 0.04 150); --green-ink: oklch(0.84 0.1 150);
+  --blue: oklch(0.7 0.14 250); --red: oklch(0.66 0.2 27); --yellow: oklch(0.88 0.15 98);
+  --bezel: oklch(0.4 0.012 220); --scrim: oklch(0.08 0.01 220 / 0.55);
+  --kbd: oklch(0.3 0.008 230); --kbd-key: oklch(0.44 0.008 230); --kbd-mod: oklch(0.36 0.008 230);
+  --thumb-1: oklch(0.82 0.16 75 / 0.3); --thumb-2: oklch(0.82 0.16 75 / 0.17); --thumb-3: oklch(0.82 0.16 75 / 0.07);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.65 var(--font-sans); -webkit-font-smoothing: antialiased; }
+.mono { font-family: var(--font-mono); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 80px; display: flex; flex-direction: column; gap: 64px; }
+
+/* ---------- document ---------- */
+.head { display: flex; flex-direction: column; gap: 18px; }
+.eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--faded); }
+.wm { background: var(--plate); color: var(--plate-ink); padding: 3px 7px 2px; border-radius: 2px; font-size: 11px; letter-spacing: 0.16em; }
+h1 { font-size: 26px; line-height: 1.3; margin: 0; letter-spacing: 0.01em; text-wrap: balance; }
+h1 .no { color: var(--faded); font-weight: 600; margin-right: 10px; }
+.lede { margin: 0; max-width: 66ch; font-size: 16px; }
+.facts { display: flex; flex-wrap: wrap; gap: 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.fact { flex: 1 1 200px; padding: 10px 16px 10px 0; display: flex; flex-direction: column; gap: 2px; }
+.fact + .fact { padding-left: 16px; border-left: 1px solid var(--rule); }
+.fact span { font-size: 12px; font-weight: 700; color: var(--faded); letter-spacing: 0.04em; }
+.fact b { font-size: 17px; }
+
+.switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.opt { background: var(--card); border: 1px solid var(--edge); border-radius: 4px; padding: 12px 14px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.opt.cur { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--ink), inset 0 3px 0 oklch(0 0 0 / 0.12); border-color: transparent; }
+.opt-h { display: flex; align-items: baseline; gap: 8px; }
+.opt-h b { font-size: 15px; }
+.opt-h span { font-size: 12px; font-weight: 700; color: var(--faded); letter-spacing: 0.06em; }
+.opt-h em { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; padding: 2px 6px 1px; border: 1px solid var(--ink); border-radius: 2px; background: var(--card); }
+.opt dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; font-size: 13px; }
+.opt dt { color: var(--faded); }
+.opt dd { margin: 0; font-weight: 600; }
+.opt .file { font-family: var(--font-mono); font-size: 12px; color: var(--faded); overflow-wrap: anywhere; }
+.lean { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px dashed var(--input); border-radius: 4px; font-size: 14px; max-width: 100%; }
+.lean b.tagp { flex: none; font-size: 11px; letter-spacing: 0.08em; padding: 3px 6px 2px; background: var(--plate); color: var(--plate-ink); border-radius: 2px; margin-top: 1px; }
+.lean p { margin: 0; }
+
+section.part { display: flex; flex-direction: column; gap: 20px; }
+.sec-h { display: flex; flex-direction: column; gap: 4px; max-width: 72ch; }
+.sec-h .kick { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--faded); }
+h2 { font-size: 19px; line-height: 1.35; margin: 0; text-wrap: balance; }
+.sec-h p { margin: 4px 0 0; }
+h3 { font-size: 15px; margin: 0; }
+
+.rules { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; max-width: 76ch; }
+.rules li { position: relative; padding-left: 20px; }
+.rules li::before { content: ""; position: absolute; left: 3px; top: 0.62em; width: 7px; height: 7px; background: var(--input); border-radius: 1px; }
+.rules b { font-weight: 700; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
+.two > div { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.code { font-family: var(--font-mono); font-size: 13px; }
+.note { font-size: 13px; color: var(--faded); max-width: 76ch; margin: 0; }
+
+/* ---------- figures ---------- */
+.seq { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 24px 20px; align-items: start; }
+.shot { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.shot figcaption { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.5; }
+.shot figcaption .stepno { flex: none; }
+.fitbox { width: 100%; overflow-x: auto; overflow-y: hidden; }
+[data-fit] { zoom: 0.7; }
+.stepno, .mk { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 2px; background: var(--hand); color: var(--hand-ink); font: 700 12px/1 var(--font-sans); padding-top: 1px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--faded); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; border: 1px solid var(--edge); }
+.bars { display: flex; flex-direction: column; gap: 10px; }
+.bar-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; align-items: center; }
+.bar-row > span { font-size: 13px; font-weight: 700; color: var(--faded); }
+.barwrap { width: 392px; border: 1px solid var(--edge); border-radius: 4px; overflow: hidden; background: var(--bg); }
+.barwrap.wide { width: 1282px; }
+
+/* ---------- phone ---------- */
+.phone { position: relative; width: 404px; height: var(--h, 760px); border: 7px solid var(--bezel); border-radius: 48px; background: var(--bg); overflow: hidden; }
+.screen { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 41px; background: var(--bg); }
+.status { flex: none; height: 46px; display: flex; align-items: center; justify-content: space-between; padding: 6px 30px 0 34px; font-size: 15px; font-weight: 700; }
+.status svg { height: 12px; width: auto; }
+.body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.hi { position: absolute; z-index: 9; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--ink); opacity: 0.85; }
+
+.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ic.s { width: 14px; height: 14px; }
+.ic.m { width: 16px; height: 16px; }
+
+.tb { flex: none; height: 52px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-bottom: 1px solid var(--edge); background: var(--bg); }
+.tb-l { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.tb-r { display: flex; align-items: center; gap: 2px; }
+.tb-t { font-size: 15px; font-weight: 700; padding: 0 8px; letter-spacing: 0.01em; white-space: nowrap; }
+.tb-up { display: inline-flex; align-items: center; gap: 2px; height: 40px; padding: 0 8px 0 2px; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.ib { position: relative; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 3px; color: var(--ink); }
+.ib.cur { background: var(--accent); }
+.mb { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 8px; border-radius: 3px; }
+.mb.cur { background: var(--accent); }
+.um { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 2px; background: var(--plate); color: var(--plate-ink); font-size: 11px; font-weight: 700; padding-top: 1px; }
+.um.lg { width: 28px; height: 28px; font-size: 13px; }
+.seam { width: 1px; height: 20px; background: var(--edge); margin: 0 4px; flex: none; }
+.tg { outline: 2px solid var(--hand); outline-offset: 1px; }
+.mk { position: absolute; z-index: 3; top: -9px; left: -9px; }
+.mk.r { left: auto; right: -9px; }
+
+/* home page, phone */
+.pg { padding: 16px; display: flex; flex-direction: column; gap: 22px; }
+.ro { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--edge); border-radius: 4px; background: var(--desk); }
+.roc { padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.roc:nth-child(2n) { border-left: 1px solid var(--edge); }
+.roc:nth-child(n+3) { border-top: 1px solid var(--edge); }
+.rl { font-size: 13px; color: var(--faded); display: flex; align-items: center; gap: 6px; }
+.rv { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rv small { font-size: 12px; font-weight: 400; color: var(--faded); margin-left: 4px; }
+.lamp { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.lamp.lg { width: 13px; height: 13px; }
+.l-amber { background: var(--amber); } .l-blue { background: var(--blue); } .l-green { background: var(--green); }
+.sq { display: inline-block; width: 9px; height: 9px; border-radius: 1px; flex: none; }
+.s-red { background: var(--red); } .s-amber { background: var(--amber); } .s-green { background: var(--green); } .s-yellow { background: var(--yellow); } .s-blue { background: var(--blue); } .s-hand { background: var(--hand); }
+.blk-tab { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; background: var(--card); border: 1px solid var(--edge); border-bottom: none; border-radius: 4px 4px 0 0; font-weight: 700; font-size: 15px; position: relative; top: 1px; }
+.blk-tab small { font-size: 12px; font-weight: 400; color: var(--faded); }
+.blk-sheet { background: var(--card); border: 1px solid var(--edge); border-radius: 0 4px 4px 4px; padding: 12px 14px; }
+.flt { display: flex; border: 1px solid var(--input); border-radius: 3px; overflow: hidden; margin-bottom: 4px; white-space: nowrap; }
+.seg { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; font-size: 13px; font-weight: 600; background: var(--secondary); }
+.seg + .seg { border-left: 1px solid var(--input); }
+.seg small { font-size: 11px; color: var(--faded); }
+.seg.on { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--ink); }
+.seg.off { color: var(--faded); }
+.wr { padding: 14px 0; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.wr:last-child { border-bottom: none; padding-bottom: 2px; }
+.wt { font-size: 16px; font-weight: 700; }
+.no { color: var(--faded); font-weight: 600; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; padding: 2px 7px; border: 1px solid; border-radius: 2px; }
+.t-green { background: var(--green-ground); color: var(--green-ink); border-color: var(--green-edge); }
+.t-amber { background: var(--amber-ground); color: var(--amber-ink); border-color: var(--amber-edge); }
+.wm2 { font-size: 12.5px; color: var(--faded); }
+.row-btns { display: flex; gap: 8px; }
+.btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid var(--input); border-radius: 3px; background: var(--secondary); font-size: 14px; font-weight: 600; white-space: nowrap; box-shadow: inset 0 -2px 0 oklch(0 0 0 / 0.08); }
+.btn.pri { background: var(--action); color: var(--action-ink); border-color: var(--action); }
+.btn.lg { height: 44px; font-size: 15px; }
+.btn.out { background: var(--secondary); }
+.sh { font-size: 14px; font-weight: 700; color: var(--faded); display: flex; gap: 8px; align-items: baseline; }
+.sh small { font-weight: 400; }
+.list { background: var(--card); border: 1px solid var(--edge); border-radius: 4px; }
+.li { padding: 12px 14px; display: flex; gap: 10px; align-items: flex-start; }
+.li + .li { border-top: 1px solid var(--rule); }
+.li .lamp { margin-top: 7px; }
+.li b { font-size: 15px; }
+.li .sub { font-size: 12.5px; color: var(--faded); }
+
+/* issue page, phone */
+.ih { padding: 14px 16px 16px; border-bottom: 1px solid var(--edge); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.ih .wt { font-size: 17px; }
+.ul { font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--input); }
+.plate { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--ink); border-radius: 2px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; background: var(--card); }
+.plate.faint { border-color: var(--input); color: var(--faded); background: transparent; font-weight: 600; padding: 1px 6px; font-size: 11px; }
+.ist { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+
+/* sheets */
+.scrim { position: absolute; inset: 0; z-index: 4; background: var(--scrim); }
+.sheet { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--edge); border-radius: 8px 8px 0 0; padding: 10px 8px 30px; display: flex; flex-direction: column; }
+.grab { display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--input); margin: 0 auto 8px; flex: none; }
+.mrow { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 3px; font-size: 15px; font-weight: 600; }
+.mrow > .ic { color: var(--faded); }
+.mrow .meta { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--faded); display: inline-flex; align-items: center; gap: 2px; }
+.mrow.new { color: var(--ink); }
+.mrow.new > .ic { color: var(--ink); }
+.mrow.hl { background: var(--accent); }
+.mrule { height: 1px; background: var(--rule); margin: 4px 6px; }
+.mlab { font-size: 12px; font-weight: 700; color: var(--faded); padding: 8px 12px 6px; }
+.tgl { display: flex; margin: 0 8px 8px; border: 1px solid var(--input); border-radius: 3px; overflow: hidden; background: var(--secondary); }
+.tgl span { flex: 1; height: 42px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 600; }
+.tgl span + span { border-left: 1px solid var(--input); }
+.tgl span.on { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--ink); }
+.urow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.urow span:nth-child(2) { flex: 1; display: flex; flex-direction: column; line-height: 1.3; }
+.urow small { font-size: 12px; color: var(--faded); }
+.phead { display: flex; align-items: center; gap: 4px; padding: 0 4px 6px 0; border-bottom: 1px solid var(--rule); margin-bottom: 4px; }
+.phead b { font-size: 16px; }
+.phead .muted { color: var(--faded); font-size: 14px; margin-left: 6px; }
+.prow { position: relative; display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 12px; border-radius: 3px; }
+.prow + .prow { border-top: 1px solid var(--rule); }
+.prow .pn { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.prow .pn b { font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.prow .pn small { font-size: 12.5px; color: var(--faded); }
+.prow .lamps { display: inline-flex; gap: 8px; align-items: center; font-size: 12px; font-weight: 700; }
+.prow .lamps span { display: inline-flex; gap: 4px; align-items: center; }
+.prow > .ic { color: var(--faded); }
+.unsaved { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--faded); }
+
+.quick { padding: 10px 0 0; }
+.qhead { font-size: 17px; font-weight: 700; padding: 0 16px 8px; }
+.qhead .muted { font-weight: 400; color: var(--faded); margin-left: 6px; }
+.qproj { display: flex; align-items: center; gap: 8px; padding: 0 0 10px 16px; }
+.qproj .ql { font-size: 13px; color: var(--faded); flex: none; }
+.chips { display: flex; gap: 6px; overflow: hidden; min-width: 0; padding: 3px 12px 3px 3px; }
+.chips.fade { -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); mask-image: linear-gradient(90deg, #000 82%, transparent); }
+.chip { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid var(--input); border-radius: 3px; background: var(--secondary); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.chip small { font-size: 11px; font-weight: 600; color: var(--faded); }
+.chip.on { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--ink), inset 0 3px 0 oklch(0 0 0 / 0.12); border-color: var(--ink); }
+.chip .dot { position: absolute; top: -4px; right: -4px; width: 9px; height: 9px; border-radius: 1px; background: var(--hand); border: 1px solid var(--card); }
+.qbody { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 10px; }
+.fld { border: 1px solid var(--input); border-radius: 3px; background: var(--card); min-height: 44px; padding: 10px 12px; font-size: 16px; line-height: 1.4; }
+.fld.focus { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 30%, transparent); }
+.fld.ph { color: var(--faded); }
+.fld.ta { min-height: 70px; }
+.caret { display: inline-block; width: 2px; height: 19px; background: var(--hand); vertical-align: -3px; margin-left: 1px; animation: blink 1.05s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+.qline { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.qline .muted { color: var(--faded); font-weight: 400; }
+.qsum { font-size: 12.5px; color: var(--faded); }
+.qfoot { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--edge); }
+.qfoot .btn:first-child { flex: 1; }
+.qfoot .btn:last-child { flex: 1.4; }
+
+.kbd { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; height: 262px; background: var(--kbd); padding: 8px 3px 0; display: flex; flex-direction: column; gap: 11px; }
+.kr { display: flex; gap: 6px; justify-content: center; }
+.k { width: 33px; height: 42px; border-radius: 5px; background: var(--kbd-key); display: grid; place-items: center; font-size: 17px; color: var(--ink); box-shadow: 0 1px 0 oklch(0 0 0 / 0.25); }
+.k.md { background: var(--kbd-mod); font-size: 14px; }
+.k.w { width: 46px; }
+.k.sp { flex: 1; font-size: 14px; }
+.kr.r2 { padding: 0 18px; }
+
+.strip { flex: none; position: relative; z-index: 2; background: var(--desk); border-top: 1px solid var(--edge); padding: 10px 0 30px 14px; display: flex; align-items: center; gap: 8px; }
+.strip .sl2 { font-size: 13px; font-weight: 700; color: var(--faded); flex: none; }
+.strip .chips { padding-right: 24px; }
+
+.thumb { position: absolute; z-index: 7; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 112% 86% at 100% 100%, var(--thumb-1) 0 58%, var(--thumb-2) 58% 92%, var(--thumb-3) 92% 124%, transparent 124%); }
+.thumb.left { background: radial-gradient(ellipse 112% 86% at 0% 100%, var(--thumb-1) 0 58%, var(--thumb-2) 58% 92%, var(--thumb-3) 92% 124%, transparent 124%); }
+
+/* ---------- desktop ---------- */
+.desk { position: relative; width: 1282px; height: var(--h, 560px); border: 1px solid var(--edge); border-radius: 6px; background: var(--bg); overflow: hidden; }
+.addr { height: 34px; display: flex; align-items: center; justify-content: center; background: var(--desk); border-bottom: 1px solid var(--edge); }
+.addr span { font: 12px var(--font-mono); color: var(--faded); padding: 3px 14px; border-radius: 3px; background: var(--bg); border: 1px solid var(--edge); }
+.dtb { height: 52px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-bottom: 1px solid var(--edge); background: var(--bg); }
+.dtb .tb-l { gap: 2px; }
+.cr { font-size: 15px; font-weight: 600; color: var(--faded); padding: 4px 6px; white-space: nowrap; }
+.cr.h { color: var(--ink); font-weight: 700; }
+.sl { color: var(--input); padding: 0 2px; }
+.cplus { display: inline-grid; place-items: center; width: 24px; height: 24px; color: var(--faded); position: relative; border-radius: 3px; }
+.nb { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 3px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.nb .ic { width: 16px; height: 16px; }
+.nb.cur { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--ink); }
+.nb.hov { background: var(--accent); }
+.nb.out { border: 1px solid var(--input); background: var(--secondary); box-shadow: inset 0 -2px 0 oklch(0 0 0 / 0.08); }
+.dmb { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 6px; border-radius: 3px; }
+.dmb.cur { background: var(--accent); }
+.dpg { max-width: 1152px; margin: 0 auto; padding: 20px 16px; display: flex; flex-direction: column; gap: 22px; }
+.dro { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--edge); border-radius: 4px; background: var(--desk); }
+.dro .roc + .roc { border-left: 1px solid var(--edge); }
+.dro .roc { border-top: none !important; }
+.dcols { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+.dwr { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.dwr:last-child { border-bottom: none; }
+.dwr .l { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.dwr .l > div { display: flex; gap: 8px; align-items: center; }
+.ah { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 700; color: var(--faded); margin-bottom: 8px; }
+.ah .lnk { margin-left: auto; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--input); font-size: 13px; }
+.plist { background: var(--card); border: 1px solid var(--edge); border-radius: 4px; margin-bottom: 20px; }
+.pr { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; }
+.pr + .pr { border-top: 1px solid var(--rule); }
+.pr .pn { flex: 1; display: flex; flex-direction: column; line-height: 1.35; }
+.pr .pn b { font-size: 15px; }
+.pr .pn small { font-size: 12px; color: var(--faded); }
+.pr .lamps { display: inline-flex; gap: 8px; font-size: 12px; font-weight: 700; }
+.pr .lamps span { display: inline-flex; align-items: center; gap: 4px; }
+.pr > .ic { color: var(--faded); }
+.pplus { position: relative; display: inline-grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--input); border-radius: 3px; background: var(--secondary); }
+.pplus .ic { width: 16px; height: 16px; }
+.dev { background: var(--card); border: 1px solid var(--edge); border-radius: 4px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.dev .t { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+.dev .t .plate { margin-left: auto; }
+.meter { height: 6px; background: var(--secondary); border: 1px solid var(--edge); border-radius: 1px; position: relative; overflow: hidden; }
+.meter i { position: absolute; inset: 0 auto 0 0; background: var(--faded); }
+.dd { position: absolute; z-index: 8; background: var(--card); border: 1px solid var(--edge); border-radius: 4px; padding: 4px; width: 260px; display: flex; flex-direction: column; }
+.dd .mrow { min-height: 34px; font-size: 14px; padding: 0 8px; }
+.dd .mrow > .ic { width: 16px; height: 16px; }
+.dd .mlab { padding: 6px 8px 4px; }
+.dd .tgl { margin: 0 4px 6px; }
+.dd .tgl span { height: 30px; font-size: 13px; }
+.dd .tgl .ic { width: 14px; height: 14px; }
+.dock { width: 420px; border: 1px solid var(--edge); border-radius: 4px; background: var(--card); overflow: hidden; }
+.dock-h { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 6px 0 12px; background: var(--desk); border-bottom: 1px solid var(--edge); font-size: 14px; font-weight: 700; }
+.dock-h .sp { flex: 1; }
+.dock-h .ib { width: 30px; height: 30px; color: var(--faded); }
+.dock-b { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.sel { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 10px; border: 1px solid var(--input); border-radius: 3px; background: var(--card); font-size: 14px; font-weight: 600; }
+.wbh { display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 8px; border: 1px solid var(--edge); border-radius: 4px; background: var(--bg); width: 340px; }
+.wbh .t { flex: 1; font-size: 15px; font-weight: 700; padding: 0 6px; }
+
+@media (max-width: 900px) {
+  .seq { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .two { grid-template-columns: 1fr; gap: 20px; }
+}
+@media (max-width: 760px) { .switch { grid-template-columns: 1fr; } }
+@media (max-width: 560px) {
+  .seq { grid-template-columns: 1fr; }
+  .bar-row { grid-template-columns: 1fr; gap: 6px; }
+  h1 { font-size: 22px; }
+}
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+</style>
+
+<style>
+/* ---------- v2: the project field and its list ---------- */
+.qhead2 { position: relative; display: flex; align-items: center; gap: 8px; padding: 0 12px 10px 16px; }
+.qhead2 > b { font-size: 17px; }
+.qhead2 .sp { flex: 1; }
+.qhead2 .ql { font-size: 13px; color: var(--faded); }
+.psel { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 36px; max-width: 200px; padding: 0 8px 0 11px; border: 1px solid var(--input); border-radius: 3px; background: var(--secondary); font-size: 15px; font-weight: 600; white-space: nowrap; box-shadow: inset 0 -2px 0 oklch(0 0 0 / 0.08); }
+.psel .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.psel .ic { color: var(--faded); }
+.psel.open { background: var(--pressed); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink), inset 0 3px 0 oklch(0 0 0 / 0.12); }
+.psel.open .ic:last-of-type { transform: rotate(180deg); }
+.psel.full { display: flex; max-width: none; height: 44px; font-size: 16px; padding: 0 10px 0 12px; background: var(--card); box-shadow: none; }
+.psel.full .t { flex: 1; }
+.psel.locked { background: transparent; border-style: dashed; color: var(--faded); }
+.psel.sm { height: 30px; font-size: 14px; max-width: 180px; }
+.psel.one { background: transparent; border-color: transparent; box-shadow: none; padding-right: 4px; }
+.pdrop { position: absolute; z-index: 7; left: 10px; right: 10px; top: 100%; margin-top: -4px; background: var(--card); border: 1px solid var(--input); border-radius: 4px; padding: 4px; display: flex; flex-direction: column; }
+.pdrop .scroll { max-height: var(--mh, 232px); overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 84%, transparent); mask-image: linear-gradient(180deg, #000 84%, transparent); }
+.pdrop.all { position: static; margin: 8px 0 0; }
+.pdrop.all .scroll { max-height: none; -webkit-mask-image: none; mask-image: none; }
+.pcap { font-size: 12px; font-weight: 700; color: var(--faded); padding: 4px 8px 6px; letter-spacing: 0.02em; }
+.popt { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 46px; padding: 0 10px 0 8px; border-radius: 3px; border-top: 1px solid var(--rule); font-size: 15px; font-weight: 600; }
+.scroll > .popt:first-child, .pdiv + .popt, .popt.on, .popt.on + .popt { border-top-color: transparent; }
+.popt.on { background: var(--pressed); box-shadow: inset 0 0 0 1px var(--ink); }
+.popt .nm { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.popt .nm .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popt time { font: 12.5px var(--font-mono); color: var(--faded); font-variant-numeric: tabular-nums; }
+.popt .mk { top: 13px; left: auto; right: 64px; }
+.dock.v2 .pdrop .scroll { -webkit-mask-image: none; mask-image: none; }
+.pdiv { font-size: 12px; font-weight: 600; color: var(--faded); padding: 10px 8px 4px; border-top: 1px solid var(--rule); }
+.resumed { display: flex; align-items: center; justify-content: space-between; margin: 0 16px 8px; padding: 2px 2px 2px 12px; border-radius: 3px; background: var(--secondary); font-size: 13px; color: var(--faded); }
+.resumed .btn { height: 28px; font-size: 13px; background: transparent; border-color: transparent; box-shadow: none; color: var(--ink); }
+
+/* phone pages with a form */
+.fpg { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.fpg h1 { font-size: 17px; margin: 0; }
+.fhead { position: relative; display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.fhead .sp { flex: 1; }
+.fhead .ql { font-size: 13px; color: var(--faded); }
+.fhead .plate { font-size: 11px; padding: 1px 6px; }
+.fhead .pdrop { left: auto; right: 0; width: 320px; top: 100%; margin-top: 4px; }
+.fhead .btn { height: 36px; }
+.dform { width: 672px; margin: 0 auto; padding: 20px 16px; display: flex; flex-direction: column; gap: 18px; }
+.dform .fhead .pdrop { right: 76px; }
+.ff { display: flex; flex-direction: column; gap: 6px; }
+.ff > label { font-size: 14px; font-weight: 700; }
+.ff > small { font-size: 12.5px; color: var(--faded); line-height: 1.45; }
+
+/* the list on its own, with what each part means */
+.anat { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 36px; align-items: start; }
+.pbox { width: 380px; background: var(--card); border: 1px solid var(--edge); border-radius: 6px; padding: 14px 14px 10px; }
+.pbox .row { display: flex; align-items: center; gap: 8px; }
+.pbox .row b { font-size: 17px; flex: 1; }
+.pbox .row .ql { font-size: 13px; color: var(--faded); }
+
+/* what changed since the first version */
+.chg { width: 100%; border-collapse: collapse; font-size: 14px; }
+.chg th, .chg td { text-align: left; vertical-align: top; padding: 9px 14px 9px 0; border-top: 1px solid var(--rule); }
+.chg thead th { font-size: 12px; font-weight: 700; color: var(--faded); letter-spacing: 0.04em; border-top: none; padding-top: 0; }
+.chg td:first-child { font-weight: 700; width: 24%; }
+.chg td:nth-child(2) { color: var(--faded); width: 30%; }
+.tablewrap { overflow-x: auto; }
+.tablewrap .chg { min-width: 560px; }
+
+.dock.v2 { position: relative; overflow: visible; }
+.dock.v2 .dock-h { position: relative; border-radius: 4px 4px 0 0; }
+.dock.v2 .dock-h .ql { font-size: 13px; font-weight: 400; color: var(--faded); }
+.dock.v2 .pdrop { left: auto; right: 64px; width: 300px; top: 100%; margin-top: 2px; }
+.dock.v2 .flab { font-size: 13px; font-weight: 700; }
+.dock.v2 .qsum { margin-top: 2px; }
+
+@media (max-width: 900px) { .anat { grid-template-columns: 1fr; } }
+@media (max-width: 560px) {
+  .fact + .fact { border-left: none; padding-left: 0; border-top: 1px solid var(--rule); }
+  .tablewrap .chg { min-width: 0; }
+  .chg thead { display: none; }
+  .chg tr { display: block; border-top: 1px solid var(--rule); padding: 10px 0; }
+  .chg td { display: block; width: auto !important; border: none; padding: 2px 0; }
+  .chg td:nth-child(n+2)::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 700; color: var(--faded); margin-top: 6px; }
+}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-chev-d" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="i-panels" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></symbol>
+<symbol id="i-scroll" viewBox="0 0 24 24"><path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></symbol>
+<symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></symbol>
+<symbol id="i-server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/></symbol>
+<symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></symbol>
+<symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></symbol>
+<symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+<symbol id="i-logout" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></symbol>
+<symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="i-sidebar" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></symbol>
+</svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+</svg>
+<div class="wrap">
+<header class="head">
+ <div class="eyebrow"><span class="wm">VIBENCH</span><span>ISSUE #91 · 首页按钮右置和新的快捷入口 · 设计稿修订版第二稿 2026-11-19</span></div>
+ <h1><span class="no">方案二 · 修订版</span>顶栏常驻 ＋，项目用下拉框选</h1>
+ <p class="lede">在第一版方案二上按你的三点改：从哪点 ＋ 都是同一个带项目选择的表单；项目用下拉框，不再横着滑；列表按最近新建 Issue 的时间排，越近越靠前。⌂ 和 ＋ 的位置、桌面顶栏的分工不变。</p>
+ <div class="facts"><div class="fact"><span>从首页到能打字</span><b>1 次点按</b></div><div class="fact"><span>换项目</span><b>再点 2 次：打开、选</b></div><div class="fact"><span>列表顺序</span><b>最近新建过 Issue 的在前</b></div></div>
+ <h3>这一版改了什么</h3>
+ <div class="tablewrap"><table class="chg"><thead><tr><th>你的要求</th><th>第一版</th><th>这一版</th></tr></thead><tbody><tr><td>表单要一致：在项目里点 ＋ 和在首页点，都要有项目选择</td><td data-label="第一版">只有首页打开的面板顶上有一排项目；新建 Issue 页没有项目选择</td><td data-label="这一版">速记面板、钉住窗口、新建 Issue 页都有同一个项目下拉框，位置都在标题那一行的右边；从哪进都一样，只是默认选中的不同。草稿修改页同一位置显示项目，不能换</td></tr><tr><td>项目用下拉框，不要左右滑</td><td data-label="第一版">一排项目按钮，放不下就横着滑</td><td data-label="这一版">标题那一行一个下拉框，点开是竖着的列表，多了上下滚</td></tr><tr><td>列表按最近新建 Issue 排序，越近越前</td><td data-label="第一版">默认的排第一，其余按最近动过</td><td data-label="这一版">只按每个项目最近一次新建 Issue 的时间排，右边写着那个时间；默认选中的不挪位置</td></tr></tbody></table></div>
+ <p class="note">第二稿：新建 Issue 页的项目从表单第一项挪到标题那一行右边，和速记面板、钉住窗口一致；草稿修改页跟着挪。第一版在同一个文件夹的 design-b-topbar-plus.html。方案一、方案三没有选，不再更新。</p>
+</header>
+<section class="part"><div class="sec-h"><span class="kick">手机 · 从首页新建</span><h2>点 ＋ 就能写；要换项目，点下拉框再点项目</h2><p>最常见的情况是接着给最近的项目建，点一下就能打字。换项目多两下，键盘一直在。</p></div><div class="seq" style="--n:4"><figure class="shot"><div class="fitbox"><div class="phone" data-fit="404" style="--h:760px"><div class="screen"><div class="status"><span>9:41</span><svg viewBox="0 0 64 12" aria-hidden="true"><g fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><rect x="36" y="1" width="22" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="38" y="3" width="15" height="6" rx="1.5"/><rect x="59.5" y="4" width="1.8" height="4" rx="1"/></g></svg></div><div class="tb"><div class="tb-l"><span class="tb-t">首页</span></div><div class="tb-r"><span class="ib tg"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg><i class="mk ">1</i></span><span class="ib cur"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div><div class="body"><div class="pg">
+ <div class="ro">
+  <div class="roc"><span class="rl"><i class="lamp l-amber"></i>待你处理</span><span class="rv">3</span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-blue"></i>Agent 在工作</span><span class="rv">1</span></div>
+  <div class="roc"><span class="rl">今天结束</span><span class="rv">2<small>1 取消</small></span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-green"></i>设备在线</span><span class="rv">1/2<small>MacBook Pro 离线</small></span></div>
+ </div>
+ <div>
+  <div class="blk-tab"><i class="lamp lg l-amber"></i>待你处理<small>3 个 Issue</small></div>
+  <div class="blk-sheet">
+   <div class="flt"><span class="seg on">全部 <small>3</small></span><span class="seg off"><i class="sq s-red"></i>出了问题 <small>0</small></span><span class="seg"><i class="sq s-amber"></i>要你决定 <small>2</small></span><span class="seg"><i class="sq s-green"></i>可以收尾 <small>1</small></span></div>
+   <div class="wr"><div class="wt"><span class="no">#22</span>订单导出 CSV</div><span class="tag t-green"><i class="sq s-green"></i>验收通过了，等你确认</span><div class="wm2">shop-api · <span class="mono">#2 acceptance</span></div><div class="row-btns"><span class="btn">看报告</span><span class="btn pri">验收通过</span></div></div>
+   <div class="wr"><div class="wt"><span class="no">#13</span>订单列表分页</div><span class="tag t-amber"><i class="sq s-amber"></i>Agent 有问题要问你</span><div class="wm2">shop-api · <span class="mono">#1 planning</span></div><div class="row-btns"><span class="btn">去处理</span></div></div>
+   <div class="wr"><div class="wt"><span class="no">#12</span>看板视图</div><span class="tag t-amber"><i class="sq s-amber"></i>plan 等你审阅</span><div class="wm2">admin-web · <span class="mono">#1 planning</span></div><div class="row-btns"><span class="btn">审阅 V1</span><span class="btn pri">执行 Plan</span></div></div>
+  </div>
+ </div>
+</div></div><i class="hi"></i></div></div></div><figcaption><span class="stepno">1</span><span>首页顶栏右边是 ＋、⌂、菜单。点 ＋。</span></figcaption></figure><figure class="shot"><div class="fitbox"><div class="phone" data-fit="404" style="--h:760px"><div class="screen"><div class="status"><span>9:41</span><svg viewBox="0 0 64 12" aria-hidden="true"><g fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><rect x="36" y="1" width="22" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="38" y="3" width="15" height="6" rx="1.5"/><rect x="59.5" y="4" width="1.8" height="4" rx="1"/></g></svg></div><div class="tb"><div class="tb-l"><span class="tb-t">首页</span></div><div class="tb-r"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg></span><span class="ib cur"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div><div class="body"><div class="pg">
+ <div class="ro">
+  <div class="roc"><span class="rl"><i class="lamp l-amber"></i>待你处理</span><span class="rv">3</span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-blue"></i>Agent 在工作</span><span class="rv">1</span></div>
+  <div class="roc"><span class="rl">今天结束</span><span class="rv">2<small>1 取消</small></span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-green"></i>设备在线</span><span class="rv">1/2<small>MacBook Pro 离线</small></span></div>
+ </div>
+ <div>
+  <div class="blk-tab"><i class="lamp lg l-amber"></i>待你处理<small>3 个 Issue</small></div>
+  <div class="blk-sheet">
+   <div class="flt"><span class="seg on">全部 <small>3</small></span><span class="seg off"><i class="sq s-red"></i>出了问题 <small>0</small></span><span class="seg"><i class="sq s-amber"></i>要你决定 <small>2</small></span><span class="seg"><i class="sq s-green"></i>可以收尾 <small>1</small></span></div>
+   <div class="wr"><div class="wt"><span class="no">#22</span>订单导出 CSV</div><span class="tag t-green"><i class="sq s-green"></i>验收通过了，等你确认</span><div class="wm2">shop-api · <span class="mono">#2 acceptance</span></div><div class="row-btns"><span class="btn">看报告</span><span class="btn pri">验收通过</span></div></div>
+   <div class="wr"><div class="wt"><span class="no">#13</span>订单列表分页</div><span class="tag t-amber"><i class="sq s-amber"></i>Agent 有问题要问你</span><div class="wm2">shop-api · <span class="mono">#1 planning</span></div><div class="row-btns"><span class="btn">去处理</span></div></div>
+   <div class="wr"><div class="wt"><span class="no">#12</span>看板视图</div><span class="tag t-amber"><i class="sq s-amber"></i>plan 等你审阅</span><div class="wm2">admin-web · <span class="mono">#1 planning</span></div><div class="row-btns"><span class="btn">审阅 V1</span><span class="btn pri">执行 Plan</span></div></div>
+  </div>
+ </div>
+</div></div><div class="scrim"></div><div class="sheet quick" style="bottom:262px;padding-bottom:0;border-radius:8px 8px 0 0">
+<i class="grab"></i>
+<div class="qhead2"><b>新建 Issue</b><span class="sp"></span><span class="ql">建在</span><span class="psel"><span class="t">shop-api</span><svg class="ic m" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div>
+
+<div class="qbody">
+ <div class="fld focus"><i class="caret"></i><span style="color:var(--faded)">标题</span></div>
+ <div class="fld ta ph">描述（可以先不写，启动前再补）</div>
+ <div class="qline"><svg class="ic m" aria-hidden="true"><use href="#i-clip"/></svg>添加附件<span class="muted">也可以粘贴、拖进来</span></div>
+ <div class="qsum">其余沿用上次：规划 · 主工作区 · Mac mini</div>
+</div>
+<div class="qfoot"><span class="btn lg">完整表单</span><span class="btn lg pri">存为草稿</span></div>
+</div><div class="kbd"><div class="kr"><span class="k">q</span><span class="k">w</span><span class="k">e</span><span class="k">r</span><span class="k">t</span><span class="k">y</span><span class="k">u</span><span class="k">i</span><span class="k">o</span><span class="k">p</span></div><div class="kr r2"><span class="k">a</span><span class="k">s</span><span class="k">d</span><span class="k">f</span><span class="k">g</span><span class="k">h</span><span class="k">j</span><span class="k">k</span><span class="k">l</span></div><div class="kr"><span class="k md w">⇧</span><span class="k">z</span><span class="k">x</span><span class="k">c</span><span class="k">v</span><span class="k">b</span><span class="k">n</span><span class="k">m</span><span class="k md w">⌫</span></div><div class="kr" style="padding:0 3px"><span class="k md w">123</span><span class="k md">，</span><span class="k sp">空格</span><span class="k md" style="width:80px">换行</span></div></div><i class="hi"></i></div></div></div><figcaption><span>速记面板升起，键盘已经弹出。标题那一行右边是项目下拉框，默认选列表第一个：最近新建过 Issue 的 shop-api。</span></figcaption></figure><figure class="shot"><div class="fitbox"><div class="phone" data-fit="404" style="--h:760px"><div class="screen"><div class="status"><span>9:41</span><svg viewBox="0 0 64 12" aria-hidden="true"><g fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><rect x="36" y="1" width="22" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="38" y="3" width="15" height="6" rx="1.5"/><rect x="59.5" y="4" width="1.8" height="4" rx="1"/></g></svg></div><div class="tb"><div class="tb-l"><span class="tb-t">首页</span></div><div class="tb-r"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg></span><span class="ib cur"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div><div class="body"><div class="pg">
+ <div class="ro">
+  <div class="roc"><span class="rl"><i class="lamp l-amber"></i>待你处理</span><span class="rv">3</span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-blue"></i>Agent 在工作</span><span class="rv">1</span></div>
+  <div class="roc"><span class="rl">今天结束</span><span class="rv">2<small>1 取消</small></span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-green"></i>设备在线</span><span class="rv">1/2<small>MacBook Pro 离线</small></span></div>
+ </div>
+ <div>
+  <div class="blk-tab"><i class="lamp lg l-amber"></i>待你处理<small>3 个 Issue</small></div>
+  <div class="blk-sheet">
+   <div class="flt"><span class="seg on">全部 <small>3</small></span><span class="seg off"><i class="sq s-red"></i>出了问题 <small>0</small></span><span class="seg"><i class="sq s-amber"></i>要你决定 <small>2</small></span><span class="seg"><i class="sq s-green"></i>可以收尾 <small>1</small></span></div>
+   <div class="wr"><div class="wt"><span class="no">#22</span>订单导出 CSV</div><span class="tag t-green"><i class="sq s-green"></i>验收通过了，等你确认</span><div class="wm2">shop-api · <span class="mono">#2 acceptance</span></div><div class="row-btns"><span class="btn">看报告</span><span class="btn pri">验收通过</span></div></div>
+   <div class="wr"><div class="wt"><span class="no">#13</span>订单列表分页</div><span class="tag t-amber"><i class="sq s-amber"></i>Agent 有问题要问你</span><div class="wm2">shop-api · <span class="mono">#1 planning</span></div><div class="row-btns"><span class="btn">去处理</span></div></div>
+   <div class="wr"><div class="wt"><span class="no">#12</span>看板视图</div><span class="tag t-amber"><i class="sq s-amber"></i>plan 等你审阅</span><div class="wm2">admin-web · <span class="mono">#1 planning</span></div><div class="row-btns"><span class="btn">审阅 V1</span><span class="btn pri">执行 Plan</span></div></div>
+  </div>
+ </div>
+</div></div><div class="scrim"></div><div class="sheet quick" style="bottom:262px;padding-bottom:0;border-radius:8px 8px 0 0">
+<i class="grab"></i>
+<div class="qhead2"><b>新建 Issue</b><span class="sp"></span><span class="ql">建在</span><span class="psel open tg"><span class="t">shop-api</span><svg class="ic m" aria-hidden="true"><use href="#i-chev-d"/></svg><i class="mk ">2</i></span><div class="pdrop" style="--mh:226px"><div class="pcap">按最近新建 Issue 排序</div><div class="scroll"><div class="popt on"><svg class="ic m" aria-hidden="true"><use href="#i-check"/></svg><span class="nm"><span class="t">shop-api</span></span><time>12 分钟前</time></div><div class="popt tg"><span></span><span class="nm"><span class="t">admin-web</span></span><time>10:58</time><i class="mk r">3</i></div><div class="popt"><span></span><span class="nm"><span class="t">docs-site</span></span><time>昨天</time></div><div class="popt"><span></span><span class="nm"><span class="t">ios-app</span></span><time>11月12日</time></div><div class="popt"><span></span><span class="nm"><span class="t">infra</span></span><time>11月3日</time></div><div class="pdiv">还没建过 Issue</div><div class="popt"><span></span><span class="nm"><span class="t">landing</span></span><time></time></div></div></div></div>
+
+<div class="qbody">
+ <div class="fld focus">首页加快捷新建入口<i class="caret"></i></div>
+ <div class="fld ta ph">描述（可以先不写，启动前再补）</div>
+ <div class="qline"><svg class="ic m" aria-hidden="true"><use href="#i-clip"/></svg>添加附件<span class="muted">也可以粘贴、拖进来</span></div>
+ <div class="qsum">其余沿用上次：规划 · 主工作区 · Mac mini</div>
+</div>
+<div class="qfoot"><span class="btn lg">完整表单</span><span class="btn lg pri">存为草稿</span></div>
+</div><div class="kbd"><div class="kr"><span class="k">q</span><span class="k">w</span><span class="k">e</span><span class="k">r</span><span class="k">t</span><span class="k">y</span><span class="k">u</span><span class="k">i</span><span class="k">o</span><span class="k">p</span></div><div class="kr r2"><span class="k">a</span><span class="k">s</span><span class="k">d</span><span class="k">f</span><span class="k">g</span><span class="k">h</span><span class="k">j</span><span class="k">k</span><span class="k">l</span></div><div class="kr"><span class="k md w">⇧</span><span class="k">z</span><span class="k">x</span><span class="k">c</span><span class="k">v</span><span class="k">b</span><span class="k">n</span><span class="k">m</span><span class="k md w">⌫</span></div><div class="kr" style="padding:0 3px"><span class="k md w">123</span><span class="k md">，</span><span class="k sp">空格</span><span class="k md" style="width:80px">换行</span></div></div><i class="hi"></i></div></div></div><figcaption><span class="stepno">2</span><span>要建在别的项目：点下拉框（2），列表从框下面展开，按最近新建 Issue 排序，暂时盖住标题框。键盘不收，光标还在标题里。点 admin-web（3）。</span></figcaption></figure><figure class="shot"><div class="fitbox"><div class="phone" data-fit="404" style="--h:760px"><div class="screen"><div class="status"><span>9:41</span><svg viewBox="0 0 64 12" aria-hidden="true"><g fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><rect x="36" y="1" width="22" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="38" y="3" width="15" height="6" rx="1.5"/><rect x="59.5" y="4" width="1.8" height="4" rx="1"/></g></svg></div><div class="tb"><div class="tb-l"><span class="tb-t">首页</span></div><div class="tb-r"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg></span><span class="ib cur"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div><div class="body"><div class="pg">
+ <div class="ro">
+  <div class="roc"><span class="rl"><i class="lamp l-amber"></i>待你处理</span><span class="rv">3</span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-blue"></i>Agent 在工作</span><span class="rv">1</span></div>
+  <div class="roc"><span class="rl">今天结束</span><span class="rv">2<small>1 取消</small></span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-green"></i>设备在线</span><span class="rv">1/2<small>MacBook Pro 离线</small></span></div>
+ </div>
+ <div>
+  <div class="blk-tab"><i class="lamp lg l-amber"></i>待你处理<small>3 个 Issue</small></div>
+  <div class="blk-sheet">
+   <div class="flt"><span class="seg on">全部 <small>3</small></span><span class="seg off"><i class="sq s-red"></i>出了问题 <small>0</small></span><span class="seg"><i class="sq s-amber"></i>要你决定 <small>2</small></span><span class="seg"><i class="sq s-green"></i>可以收尾 <small>1</small></span></div>
+   <div class="wr"><div class="wt"><span class="no">#22</span>订单导出 CSV</div><span class="tag t-green"><i class="sq s-green"></i>验收通过了，等你确认</span><div class="wm2">shop-api · <span class="mono">#2 acceptance</span></div><div class="row-btns"><span class="btn">看报告</span><span class="btn pri">验收通过</span></div></div>
+   <div class="wr"><div class="wt"><span class="no">#13</span>订单列表分页</div><span class="tag t-amber"><i class="sq s-amber"></i>Agent 有问题要问你</span><div class="wm2">shop-api · <span class="mono">#1 planning</span></div><div class="row-btns"><span class="btn">去处理</span></div></div>
+   <div class="wr"><div class="wt"><span class="no">#12</span>看板视图</div><span class="tag t-amber"><i class="sq s-amber"></i>plan 等你审阅</span><div class="wm2">admin-web · <span class="mono">#1 planning</span></div><div class="row-btns"><span class="btn">审阅 V1</span><span class="btn pri">执行 Plan</span></div></div>
+  </div>
+ </div>
+</div></div><div class="scrim"></div><div class="sheet quick" style="bottom:262px;padding-bottom:0;border-radius:8px 8px 0 0">
+<i class="grab"></i>
+<div class="qhead2"><b>新建 Issue</b><span class="sp"></span><span class="ql">建在</span><span class="psel"><span class="t">admin-web</span><svg class="ic m" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div>
+
+<div class="qbody">
+ <div class="fld focus">首页加快捷新建入口<i class="caret"></i></div>
+ <div class="fld ta ph">描述（可以先不写，启动前再补）</div>
+ <div class="qline"><svg class="ic m" aria-hidden="true"><use href="#i-clip"/></svg>添加附件<span class="muted">也可以粘贴、拖进来</span></div>
+ <div class="qsum">其余沿用上次：规划 · 主工作区 · Mac mini</div>
+</div>
+<div class="qfoot"><span class="btn lg">完整表单</span><span class="btn lg pri">存为草稿</span></div>
+</div><div class="kbd"><div class="kr"><span class="k">q</span><span class="k">w</span><span class="k">e</span><span class="k">r</span><span class="k">t</span><span class="k">y</span><span class="k">u</span><span class="k">i</span><span class="k">o</span><span class="k">p</span></div><div class="kr r2"><span class="k">a</span><span class="k">s</span><span class="k">d</span><span class="k">f</span><span class="k">g</span><span class="k">h</span><span class="k">j</span><span class="k">k</span><span class="k">l</span></div><div class="kr"><span class="k md w">⇧</span><span class="k">z</span><span class="k">x</span><span class="k">c</span><span class="k">v</span><span class="k">b</span><span class="k">n</span><span class="k">m</span><span class="k md w">⌫</span></div><div class="kr" style="padding:0 3px"><span class="k md w">123</span><span class="k md">，</span><span class="k sp">空格</span><span class="k md" style="width:80px">换行</span></div></div><i class="hi"></i></div></div></div><figcaption><span>列表收起，框里换成 admin-web，写好的标题还在。接着写描述，或者直接「存为草稿」。</span></figcaption></figure></div><ul class="rules"><li><b>默认建在哪</b>：面包屑里有项目的页面（项目的列表和看板、Issue、会话、plan 审阅），默认是那个项目。别的页面先看有没有写了没存的速记，有就接着它，顶上写「接着上次没存的」；没有就选列表第一个，也就是最近新建过 Issue 的项目。</li><li><b>换项目时写好的内容跟着走</b>：标题、描述、附件都不丢。设备和「依赖」是各个项目自己的，换了就回到新项目的默认（主设备、不依赖别的 Issue），最下面那行的设备名跟着换。</li><li><b>换到一个有没存速记的项目</b>：面板里还什么都没写，就直接接着那一份；已经写了，就带着现在写的过去，那一份先留着，这一份存了或清空之后，下次点 ＋ 再接着它。</li><li><b>存之前看得到建在哪</b>：项目名一直在标题那一行，不用展开。</li></ul></section><section class="part"><div class="sec-h"><span class="kick">一致</span><h2>在哪点 ＋，都是同一个表单、同一个项目选择</h2><p>第一版只有首页打开的面板能换项目。这一版里速记面板、钉住窗口和新建 Issue 页都有项目选择，而且都在标题那一行的右边；在项目里点也一样，只是默认选中当前项目。</p></div><div class="seq" style="--n:3"><figure class="shot"><div class="fitbox"><div class="phone" data-fit="404" style="--h:760px"><div class="screen"><div class="status"><span>9:41</span><svg viewBox="0 0 64 12" aria-hidden="true"><g fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><rect x="36" y="1" width="22" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="38" y="3" width="15" height="6" rx="1.5"/><rect x="59.5" y="4" width="1.8" height="4" rx="1"/></g></svg></div><div class="tb"><div class="tb-l"><span class="tb-up"><svg class="ic " aria-hidden="true"><use href="#i-chev-l"/></svg><span>docs-site</span></span></div><div class="tb-r"><span class="ib tg"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg><i class="mk ">1</i></span><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div><div class="body"><div class="ih"><div class="wt"><span class="no">#7</span>文档站搜索</div><span class="ul">docs-site</span><span class="plate"><i class="sq s-blue"></i>In Progress</span><div class="ist"><i class="lamp l-blue"></i><b>Agent 在工作</b><span class="mono">#1 execution</span><span style="color:var(--faded)">已进行 10 分钟</span></div></div>
+<div class="pg"><div><div class="blk-tab">会话<small>1 条</small></div><div class="blk-sheet"><div class="li" style="padding:6px 0"><i class="lamp l-blue"></i><div><b class="mono" style="font-size:14px">execution</b><div class="sub mono">opus-5-5 · 10 分钟</div></div></div></div></div>
+<div><div class="blk-tab">Issue 信息</div><div class="blk-sheet" style="font-size:14px">文档站加全文搜索，标题和正文都能搜到。</div></div></div></div><div class="scrim"></div><div class="sheet quick" style="bottom:262px;padding-bottom:0;border-radius:8px 8px 0 0">
+<i class="grab"></i>
+<div class="qhead2"><b>新建 Issue</b><span class="sp"></span><span class="ql">建在</span><span class="psel open"><span class="t">docs-site</span><svg class="ic m" aria-hidden="true"><use href="#i-chev-d"/></svg></span><div class="pdrop" style="--mh:226px"><div class="pcap">按最近新建 Issue 排序</div><div class="scroll"><div class="popt"><span></span><span class="nm"><span class="t">shop-api</span></span><time>12 分钟前</time></div><div class="popt"><span></span><span class="nm"><span class="t">admin-web</span><span class="unsaved"><i class="sq s-hand"></i>有没存的</span></span><time>10:58</time></div><div class="popt on"><svg class="ic m" aria-hidden="true"><use href="#i-check"/></svg><span class="nm"><span class="t">docs-site</span><span class="plate faint">当前</span></span><time>昨天</time></div><div class="popt"><span></span><span class="nm"><span class="t">ios-app</span></span><time>11月12日</time></div><div class="popt"><span></span><span class="nm"><span class="t">infra</span></span><time>11月3日</time></div><div class="pdiv">还没建过 Issue</div><div class="popt"><span></span><span class="nm"><span class="t">landing</span></span><time></time></div></div></div></div>
+
+<div class="qbody">
+ <div class="fld focus"><i class="caret"></i><span style="color:var(--faded)">标题</span></div>
+ <div class="fld ta ph">描述（可以先不写，启动前再补）</div>
+ <div class="qline"><svg class="ic m" aria-hidden="true"><use href="#i-clip"/></svg>添加附件<span class="muted">也可以粘贴、拖进来</span></div>
+ <div class="qsum">其余沿用上次：规划 · 主工作区 · Mac mini</div>
+</div>
+<div class="qfoot"><span class="btn lg">完整表单</span><span class="btn lg pri">存为草稿</span></div>
+</div><div class="kbd"><div class="kr"><span class="k">q</span><span class="k">w</span><span class="k">e</span><span class="k">r</span><span class="k">t</span><span class="k">y</span><span class="k">u</span><span class="k">i</span><span class="k">o</span><span class="k">p</span></div><div class="kr r2"><span class="k">a</span><span class="k">s</span><span class="k">d</span><span class="k">f</span><span class="k">g</span><span class="k">h</span><span class="k">j</span><span class="k">k</span><span class="k">l</span></div><div class="kr"><span class="k md w">⇧</span><span class="k">z</span><span class="k">x</span><span class="k">c</span><span class="k">v</span><span class="k">b</span><span class="k">n</span><span class="k">m</span><span class="k md w">⌫</span></div><div class="kr" style="padding:0 3px"><span class="k md w">123</span><span class="k md">，</span><span class="k sp">空格</span><span class="k md" style="width:80px">换行</span></div></div><i class="hi"></i></div></div></div><figcaption><span class="stepno">1</span><span>在 docs-site 的 Issue 页点 ＋：同一个面板，同一个下拉框，默认是 docs-site，标「当前」。顺序不变，它还在第三行，只是被选中。</span></figcaption></figure><figure class="shot"><div class="fitbox"><div class="phone" data-fit="404" style="--h:760px"><div class="screen"><div class="status"><span>9:41</span><svg viewBox="0 0 64 12" aria-hidden="true"><g fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><rect x="36" y="1" width="22" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="38" y="3" width="15" height="6" rx="1.5"/><rect x="59.5" y="4" width="1.8" height="4" rx="1"/></g></svg></div><div class="tb"><div class="tb-l"><span class="tb-up"><svg class="ic " aria-hidden="true"><use href="#i-chev-l"/></svg><span>docs-site</span></span></div><div class="tb-r"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div><div class="body"><div class="fpg">
+ <div class="fhead"><h1>新建 Issue</h1><span class="sp"></span><span class="ql">建在</span><span class="psel open tg"><span class="t">docs-site</span><svg class="ic m" aria-hidden="true"><use href="#i-chev-d"/></svg><i class="mk ">2</i></span><div class="pdrop" style="--mh:232px"><div class="pcap">按最近新建 Issue 排序</div><div class="scroll"><div class="popt"><span></span><span class="nm"><span class="t">shop-api</span></span><time>12 分钟前</time></div><div class="popt"><span></span><span class="nm"><span class="t">admin-web</span><span class="unsaved"><i class="sq s-hand"></i>有没存的</span></span><time>10:58</time></div><div class="popt on"><svg class="ic m" aria-hidden="true"><use href="#i-check"/></svg><span class="nm"><span class="t">docs-site</span><span class="plate faint">当前</span></span><time>昨天</time></div><div class="popt"><span></span><span class="nm"><span class="t">ios-app</span></span><time>11月12日</time></div><div class="popt"><span></span><span class="nm"><span class="t">infra</span></span><time>11月3日</time></div><div class="pdiv">还没建过 Issue</div><div class="popt"><span></span><span class="nm"><span class="t">landing</span></span><time></time></div></div></div></div>
+ <div class="ff"><label>标题</label><div class="fld focus">文档站加搜索<i class="caret"></i></div><small>用于列表和通知。</small></div>
+ <div class="ff"><label>描述</label><div class="fld ta" style="min-height:120px"></div><small>一字不改地发给 Agent；可以粘贴、拖入或添加文件。</small></div>
+ <div class="ff"><label>额外验收要求</label><div class="fld ta"></div></div>
+ <div class="ff"><label>设备</label><div class="fld" style="min-height:44px">Mac mini（主设备）</div></div>
+</div></div><i class="hi"></i></div></div></div><figcaption><span class="stepno">2</span><span>新建 Issue 页（面板里点「完整表单」，或项目页的「新建 Issue」）：项目也在标题那一行右边（2），点开是同一份列表。换项目时页面地址跟着换，写好的内容不丢。</span></figcaption></figure><figure class="shot"><div class="fitbox"><div class="phone" data-fit="404" style="--h:760px"><div class="screen"><div class="status"><span>9:41</span><svg viewBox="0 0 64 12" aria-hidden="true"><g fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><rect x="36" y="1" width="22" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="38" y="3" width="15" height="6" rx="1.5"/><rect x="59.5" y="4" width="1.8" height="4" rx="1"/></g></svg></div><div class="tb"><div class="tb-l"><span class="tb-up"><svg class="ic " aria-hidden="true"><use href="#i-chev-l"/></svg><span>文档站搜索</span></span></div><div class="tb-r"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg></span><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div><div class="body"><div class="fpg">
+ <div class="fhead"><h1>修改</h1><span class="plate">草稿</span><span class="sp"></span><span class="ql">建在</span><span class="psel locked"><svg class="ic m" aria-hidden="true"><use href="#i-lock"/></svg><span class="t">docs-site</span></span></div>
+ <div class="ff"><label>标题</label><div class="fld">文档站搜索</div><small>用于列表和通知。</small></div>
+ <div class="ff"><label>描述</label><div class="fld ta" style="min-height:120px"></div><small>一字不改地发给 Agent；可以粘贴、拖入或添加文件。</small></div>
+ <div class="ff"><label>额外验收要求</label><div class="fld ta"></div></div>
+ <div class="ff"><label>设备</label><div class="fld" style="min-height:44px">Mac mini（主设备）</div></div>
+</div></div><i class="hi"></i></div></div></div><figcaption><span>草稿的修改页：同一个位置显示项目，带锁，点不开。Issue 建好以后就属于这个项目了。</span></figcaption></figure></div><h3>桌面的新建 Issue 页</h3><figure class="shot"><div class="fitbox"><div class="desk" data-fit="1282" style="--h:560px"><div class="addr"><span>vibench-live.localhost</span></div><div class="dtb"><div class="tb-l"><span class="cr">项目</span><span class="sl">/</span><span class="cr">docs-site</span><span class="sl">/</span><span class="cr h">新建 Issue</span></div><div class="tb-r" style="gap:4px"><span class="nb out"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg>新建 Issue</span><span class="seam"></span><span class="nb"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg>首页</span><span class="nb"><svg class="ic " aria-hidden="true"><use href="#i-panels"/></svg>Workbench</span><span class="nb"><svg class="ic " aria-hidden="true"><use href="#i-folder"/></svg>项目</span><span class="dmb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div><div class="dform">
+ <div class="fhead"><span class="sp"></span><span class="ql">建在</span><span class="psel open tg"><span class="t">docs-site</span><svg class="ic m" aria-hidden="true"><use href="#i-chev-d"/></svg><i class="mk ">1</i></span><div class="pdrop" style="--mh:400px"><div class="pcap">按最近新建 Issue 排序</div><div class="scroll"><div class="popt"><span></span><span class="nm"><span class="t">shop-api</span></span><time>12 分钟前</time></div><div class="popt"><span></span><span class="nm"><span class="t">admin-web</span><span class="unsaved"><i class="sq s-hand"></i>有没存的</span></span><time>10:58</time></div><div class="popt on"><svg class="ic m" aria-hidden="true"><use href="#i-check"/></svg><span class="nm"><span class="t">docs-site</span><span class="plate faint">当前</span></span><time>昨天</time></div><div class="popt"><span></span><span class="nm"><span class="t">ios-app</span></span><time>11月12日</time></div><div class="popt"><span></span><span class="nm"><span class="t">infra</span></span><time>11月3日</time></div><div class="pdiv">还没建过 Issue</div><div class="popt"><span></span><span class="nm"><span class="t">landing</span></span><time></time></div></div></div><span class="btn"><svg class="ic m" aria-hidden="true"><use href="#i-pin"/></svg>钉住</span></div>
+ <div class="ff"><label>标题</label><div class="fld focus">文档站加搜索<i class="caret"></i></div><small>用于列表和通知。</small></div>
+ <div class="ff"><label>描述</label><div class="fld ta" style="min-height:110px"></div><small>一字不改地发给 Agent；可以粘贴、拖入或添加文件。</small></div>
+ <div class="ff"><label>额外验收要求</label><div class="fld ta"></div></div>
+</div></div></div><figcaption><span>桌面上页面标题是顶栏面包屑的最后一段，项目放在表单最上面那一行的右边，挨着「钉住」（1），也就是标题的右下方。点开是同一份列表。</span></figcaption></figure><ul class="rules"><li><b>一个下拉框，一个位置</b>：速记面板、钉住窗口、新建 Issue 页，项目都在标题那一行的右边，前面一个「建在」。列表、排序、默认值都一样。表单里的字段从标题开始，三处一样。</li><li><b>从哪进都一样</b>：首页、项目页、Issue 页的 ＋，项目页的「新建 Issue」按钮，Workbench 侧栏项目组的 ＋，打开的都是带项目选择的表单，区别只在默认选中哪个。</li><li><b>「完整表单」带着项目</b>：面板里选的项目，到了新建页还是它。</li></ul></section><section class="part"><div class="sec-h"><span class="kick">下拉框</span><h2>一份竖着的列表，按最近新建 Issue 排序</h2><p>不再横着滑。点开是一份列表，最近给哪个项目建过 Issue，它就在最上面。</p></div><div class="anat"><div class="fitbox"><div data-fit="380" data-max="1"><div class="pbox"><div class="row"><b>新建 Issue</b><span class="ql">建在</span><span class="psel open"><span class="t">docs-site</span><svg class="ic m" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div><div class="pdrop all"><div class="pcap">按最近新建 Issue 排序</div><div class="scroll"><div class="popt"><span></span><span class="nm"><span class="t">shop-api</span></span><time>12 分钟前</time></div><div class="popt"><span></span><span class="nm"><span class="t">admin-web</span><span class="unsaved"><i class="sq s-hand"></i>有没存的</span></span><time>10:58</time></div><div class="popt on"><svg class="ic m" aria-hidden="true"><use href="#i-check"/></svg><span class="nm"><span class="t">docs-site</span><span class="plate faint">当前</span></span><time>昨天</time></div><div class="popt"><span></span><span class="nm"><span class="t">ios-app</span></span><time>11月12日</time></div><div class="popt"><span></span><span class="nm"><span class="t">infra</span></span><time>11月3日</time></div><div class="pdiv">还没建过 Issue</div><div class="popt"><span></span><span class="nm"><span class="t">landing</span></span><time></time></div></div></div></div></div></div><div><ul class="rules"><li><b>排序</b>：按每个项目最近一次新建 Issue 的时间，越近越靠前。网页上建的、命令行建的都算。刚在一个项目建完，下次它就在第一行。</li><li><b>右边的时间</b>：最近一次新建的时间。一小时内写「12 分钟前」，今天写「10:58」，更早写「昨天」「11月12日」，和首页项目栏的写法一样。</li><li><b>还没建过 Issue 的项目</b>：排在最后，上面一行小字「还没建过 Issue」，新添加的项目在前。</li><li><b>选中的</b>：按下去的样子，前面打勾。打开时选中的那一行一定在看得见的地方。</li><li><b>「当前」</b>：在项目里打开时，那个项目带「当前」。只标出来，不挪到第一行，顺序始终只按新建时间。</li><li><b>有没存的</b>：项目里有一份写了没存的速记，名字后面写「有没存的」。</li><li><b>项目多了</b>：手机上键盘弹着时露出五行左右，再多在列表里上下滚，底边淡出提示还有。</li><li><b>不收键盘</b>：打开下拉框、选项目都不抢输入框的焦点，键盘一直在，选完光标回到原来的位置。点列表外面或再点一下框就收起。</li><li><b>只有一个项目</b>：框照样在，写着项目名，没有箭头，点不开。</li><li><b>一个项目都没有</b>：点 ＋ 去项目页添加项目。</li></ul></div></div><div class="seq" style="--n:3"><figure class="shot"><div class="fitbox"><div class="phone" data-fit="404" style="--h:560px"><div class="screen"><div class="status"><span>9:41</span><svg viewBox="0 0 64 12" aria-hidden="true"><g fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><rect x="36" y="1" width="22" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="38" y="3" width="15" height="6" rx="1.5"/><rect x="59.5" y="4" width="1.8" height="4" rx="1"/></g></svg></div><div class="tb"><div class="tb-l"><span class="tb-t">首页</span></div><div class="tb-r"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg></span><span class="ib cur"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div><div class="body"><div class="pg">
+ <div class="ro">
+  <div class="roc"><span class="rl"><i class="lamp l-amber"></i>待你处理</span><span class="rv">3</span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-blue"></i>Agent 在工作</span><span class="rv">1</span></div>
+  <div class="roc"><span class="rl">今天结束</span><span class="rv">2<small>1 取消</small></span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-green"></i>设备在线</span><span class="rv">1/2<small>MacBook Pro 离线</small></span></div>
+ </div>
+ <div>
+  <div class="blk-tab"><i class="lamp lg l-amber"></i>待你处理<small>3 个 Issue</small></div>
+  <div class="blk-sheet">
+   <div class="flt"><span class="seg on">全部 <small>3</small></span><span class="seg off"><i class="sq s-red"></i>出了问题 <small>0</small></span><span class="seg"><i class="sq s-amber"></i>要你决定 <small>2</small></span><span class="seg"><i class="sq s-green"></i>可以收尾 <small>1</small></span></div>
+   <div class="wr"><div class="wt"><span class="no">#22</span>订单导出 CSV</div><span class="tag t-green"><i class="sq s-green"></i>验收通过了，等你确认</span><div class="wm2">shop-api · <span class="mono">#2 acceptance</span></div><div class="row-btns"><span class="btn">看报告</span><span class="btn pri">验收通过</span></div></div>
+   <div class="wr"><div class="wt"><span class="no">#13</span>订单列表分页</div><span class="tag t-amber"><i class="sq s-amber"></i>Agent 有问题要问你</span><div class="wm2">shop-api · <span class="mono">#1 planning</span></div><div class="row-btns"><span class="btn">去处理</span></div></div>
+   <div class="wr"><div class="wt"><span class="no">#12</span>看板视图</div><span class="tag t-amber"><i class="sq s-amber"></i>plan 等你审阅</span><div class="wm2">admin-web · <span class="mono">#1 planning</span></div><div class="row-btns"><span class="btn">审阅 V1</span><span class="btn pri">执行 Plan</span></div></div>
+  </div>
+ </div>
+</div></div><div class="scrim"></div><div class="sheet quick" style="bottom:262px;padding-bottom:0;border-radius:8px 8px 0 0">
+<i class="grab"></i>
+<div class="qhead2"><b>新建 Issue</b><span class="sp"></span><span class="ql">建在</span><span class="psel one"><span class="t">shop-api</span></span></div>
+
+<div class="qbody">
+ <div class="fld focus"><i class="caret"></i><span style="color:var(--faded)">标题</span></div>
+ <div class="fld ta ph">描述（可以先不写，启动前再补）</div>
+ <div class="qline"><svg class="ic m" aria-hidden="true"><use href="#i-clip"/></svg>添加附件<span class="muted">也可以粘贴、拖进来</span></div>
+ <div class="qsum">其余沿用上次：规划 · 主工作区 · Mac mini</div>
+</div>
+<div class="qfoot"><span class="btn lg">完整表单</span><span class="btn lg pri">存为草稿</span></div>
+</div><div class="kbd"><div class="kr"><span class="k">q</span><span class="k">w</span><span class="k">e</span><span class="k">r</span><span class="k">t</span><span class="k">y</span><span class="k">u</span><span class="k">i</span><span class="k">o</span><span class="k">p</span></div><div class="kr r2"><span class="k">a</span><span class="k">s</span><span class="k">d</span><span class="k">f</span><span class="k">g</span><span class="k">h</span><span class="k">j</span><span class="k">k</span><span class="k">l</span></div><div class="kr"><span class="k md w">⇧</span><span class="k">z</span><span class="k">x</span><span class="k">c</span><span class="k">v</span><span class="k">b</span><span class="k">n</span><span class="k">m</span><span class="k md w">⌫</span></div><div class="kr" style="padding:0 3px"><span class="k md w">123</span><span class="k md">，</span><span class="k sp">空格</span><span class="k md" style="width:80px">换行</span></div></div><i class="hi"></i></div></div></div><figcaption><span>只有一个项目：标题那一行照样写着建在哪，但不是下拉框。</span></figcaption></figure></div></section><section class="part"><div class="sec-h"><span class="kick">手机 · ⌂ 和 ＋ 的位置</span><h2>右边固定三个：＋、⌂、菜单</h2><p>和第一版一样：⌂ 在右数第二，＋ 每一页都在（新建 Issue 页本身除外），右边三个按钮的位置从此不变。</p></div><div class="seq" style="--n:2;max-width:760px"><figure class="shot"><div class="fitbox"><div class="phone" data-fit="404" style="--h:520px"><div class="screen"><div class="status"><span>9:41</span><svg viewBox="0 0 64 12" aria-hidden="true"><g fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><rect x="36" y="1" width="22" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="38" y="3" width="15" height="6" rx="1.5"/><rect x="59.5" y="4" width="1.8" height="4" rx="1"/></g></svg></div><div class="tb"><div class="tb-l"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="seam"></span><span class="tb-t">首页</span></div><div class="tb-r"><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div><div class="body"><div class="pg">
+ <div class="ro">
+  <div class="roc"><span class="rl"><i class="lamp l-amber"></i>待你处理</span><span class="rv">3</span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-blue"></i>Agent 在工作</span><span class="rv">1</span></div>
+  <div class="roc"><span class="rl">今天结束</span><span class="rv">2<small>1 取消</small></span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-green"></i>设备在线</span><span class="rv">1/2<small>MacBook Pro 离线</small></span></div>
+ </div>
+ <div>
+  <div class="blk-tab"><i class="lamp lg l-amber"></i>待你处理<small>3 个 Issue</small></div>
+  <div class="blk-sheet">
+   <div class="flt"><span class="seg on">全部 <small>3</small></span><span class="seg off"><i class="sq s-red"></i>出了问题 <small>0</small></span><span class="seg"><i class="sq s-amber"></i>要你决定 <small>2</small></span><span class="seg"><i class="sq s-green"></i>可以收尾 <small>1</small></span></div>
+   <div class="wr"><div class="wt"><span class="no">#22</span>订单导出 CSV</div><span class="tag t-green"><i class="sq s-green"></i>验收通过了，等你确认</span><div class="wm2">shop-api · <span class="mono">#2 acceptance</span></div><div class="row-btns"><span class="btn">看报告</span><span class="btn pri">验收通过</span></div></div>
+   <div class="wr"><div class="wt"><span class="no">#13</span>订单列表分页</div><span class="tag t-amber"><i class="sq s-amber"></i>Agent 有问题要问你</span><div class="wm2">shop-api · <span class="mono">#1 planning</span></div><div class="row-btns"><span class="btn">去处理</span></div></div>
+   <div class="wr"><div class="wt"><span class="no">#12</span>看板视图</div><span class="tag t-amber"><i class="sq s-amber"></i>plan 等你审阅</span><div class="wm2">admin-web · <span class="mono">#1 planning</span></div><div class="row-btns"><span class="btn">审阅 V1</span><span class="btn pri">执行 Plan</span></div></div>
+  </div>
+ </div>
+</div></div><div class="thumb"></div><i class="hi"></i></div></div></div><figcaption><span>现在：⌂ 在左上角，首页没有 ＋</span></figcaption></figure><figure class="shot"><div class="fitbox"><div class="phone" data-fit="404" style="--h:520px"><div class="screen"><div class="status"><span>9:41</span><svg viewBox="0 0 64 12" aria-hidden="true"><g fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><rect x="36" y="1" width="22" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="38" y="3" width="15" height="6" rx="1.5"/><rect x="59.5" y="4" width="1.8" height="4" rx="1"/></g></svg></div><div class="tb"><div class="tb-l"><span class="tb-t">首页</span></div><div class="tb-r"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg></span><span class="ib cur"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div><div class="body"><div class="pg">
+ <div class="ro">
+  <div class="roc"><span class="rl"><i class="lamp l-amber"></i>待你处理</span><span class="rv">3</span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-blue"></i>Agent 在工作</span><span class="rv">1</span></div>
+  <div class="roc"><span class="rl">今天结束</span><span class="rv">2<small>1 取消</small></span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-green"></i>设备在线</span><span class="rv">1/2<small>MacBook Pro 离线</small></span></div>
+ </div>
+ <div>
+  <div class="blk-tab"><i class="lamp lg l-amber"></i>待你处理<small>3 个 Issue</small></div>
+  <div class="blk-sheet">
+   <div class="flt"><span class="seg on">全部 <small>3</small></span><span class="seg off"><i class="sq s-red"></i>出了问题 <small>0</small></span><span class="seg"><i class="sq s-amber"></i>要你决定 <small>2</small></span><span class="seg"><i class="sq s-green"></i>可以收尾 <small>1</small></span></div>
+   <div class="wr"><div class="wt"><span class="no">#22</span>订单导出 CSV</div><span class="tag t-green"><i class="sq s-green"></i>验收通过了，等你确认</span><div class="wm2">shop-api · <span class="mono">#2 acceptance</span></div><div class="row-btns"><span class="btn">看报告</span><span class="btn pri">验收通过</span></div></div>
+   <div class="wr"><div class="wt"><span class="no">#13</span>订单列表分页</div><span class="tag t-amber"><i class="sq s-amber"></i>Agent 有问题要问你</span><div class="wm2">shop-api · <span class="mono">#1 planning</span></div><div class="row-btns"><span class="btn">去处理</span></div></div>
+   <div class="wr"><div class="wt"><span class="no">#12</span>看板视图</div><span class="tag t-amber"><i class="sq s-amber"></i>plan 等你审阅</span><div class="wm2">admin-web · <span class="mono">#1 planning</span></div><div class="row-btns"><span class="btn">审阅 V1</span><span class="btn pri">执行 Plan</span></div></div>
+  </div>
+ </div>
+</div></div><div class="thumb"></div><i class="hi"></i></div></div></div><figcaption><span>修订版：＋、⌂、菜单</span></figcaption></figure></div><div class="legend"><span><i style="background:var(--thumb-1)"></i>右手拇指顺手</span><span><i style="background:var(--thumb-2)"></i>够得着</span><span><i style="background:var(--thumb-3)"></i>要伸一下</span><span><i style="background:transparent"></i>要换手或用两只手</span></div><p class="note">拇指范围按右手单手、6.1 英寸屏画的示意，不是测量。左手单手时左右对调，左上角仍然是两只手都难够的位置之一。</p><h3>改后每一页的顶栏</h3><div class="bars"><div class="bar-row"><span>首页</span><div class="fitbox"><div class="barwrap" data-fit="392"><div class="tb"><div class="tb-l"><span class="tb-t">首页</span></div><div class="tb-r"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg></span><span class="ib cur"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div></div></div></div><div class="bar-row"><span>项目 shop-api</span><div class="fitbox"><div class="barwrap" data-fit="392"><div class="tb"><div class="tb-l"><span class="tb-up"><svg class="ic " aria-hidden="true"><use href="#i-chev-l"/></svg><span>项目</span></span></div><div class="tb-r"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg></span><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div></div></div></div><div class="bar-row"><span>Issue #12</span><div class="fitbox"><div class="barwrap" data-fit="392"><div class="tb"><div class="tb-l"><span class="tb-up"><svg class="ic " aria-hidden="true"><use href="#i-chev-l"/></svg><span>shop-api</span></span></div><div class="tb-r"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg></span><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div></div></div></div><div class="bar-row"><span>设备</span><div class="fitbox"><div class="barwrap" data-fit="392"><div class="tb"><div class="tb-l"><span class="tb-t">设备</span></div><div class="tb-r"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg></span><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div></div></div></div><div class="bar-row"><span>新建 Issue 页</span><div class="fitbox"><div class="barwrap" data-fit="392"><div class="tb"><div class="tb-l"><span class="tb-up"><svg class="ic " aria-hidden="true"><use href="#i-chev-l"/></svg><span>shop-api</span></span></div><div class="tb-r"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="mb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div></div></div></div></div><ul class="rules"><li><b>右边从外往里</b>：菜单、⌂、＋，每一页都一样，⌂ 固定在右数第二。</li><li><b>左边</b>：首页写「首页」，深层页面「‹ 上一级」。</li><li><b>新建 Issue 页本身</b>没有 ＋，右边只有 ⌂ 和菜单。</li><li><b>范围</b>：640 像素以下这样排；640 起见下面的桌面部分。</li></ul></section><section class="part"><div class="sec-h"><span class="kick">桌面</span><h2>顶栏重新分工，窗口里同一个项目下拉框</h2><p>顶栏和第一版一样：左边说在哪，右边是去哪和新建。钉住窗口和新建页换成同一个项目下拉框。</p></div><figure class="shot"><div class="fitbox"><div class="desk" data-fit="1282" style="--h:470px"><div class="addr"><span>vibench-live.localhost</span></div><div class="dtb"><div class="tb-l"><span class="cr h">首页</span></div><div class="tb-r" style="gap:4px"><span class="nb out tg"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg>新建 Issue<i class="mk ">1</i></span><span class="seam"></span><span class="nb cur"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg>首页</span><span class="nb"><svg class="ic " aria-hidden="true"><use href="#i-panels"/></svg>Workbench</span><span class="nb"><svg class="ic " aria-hidden="true"><use href="#i-folder"/></svg>项目</span><span class="dmb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div><div class="dpg">
+ <div class="dro">
+  <div class="roc"><span class="rl"><i class="lamp l-amber"></i>待你处理</span><span class="rv">3</span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-blue"></i>Agent 在工作</span><span class="rv">1</span></div>
+  <div class="roc"><span class="rl">今天结束</span><span class="rv">2<small>1 取消</small></span></div>
+  <div class="roc"><span class="rl"><i class="lamp l-green"></i>设备在线</span><span class="rv">1/2<small>MacBook Pro 离线</small></span></div>
+ </div>
+ <div class="dcols">
+  <div>
+   <div class="blk-tab"><i class="lamp lg l-amber"></i>待你处理<small>3 个 Issue</small></div>
+   <div class="blk-sheet">
+    <div class="dwr"><div class="l"><div class="wt"><span class="no">#22</span>订单导出 CSV</div><div><span class="tag t-green"><i class="sq s-green"></i>验收通过了，等你确认</span><span class="wm2">shop-api · <span class="mono">#2 acceptance</span></span></div></div><span class="btn">看报告</span><span class="btn pri">验收通过</span></div>
+    <div class="dwr"><div class="l"><div class="wt"><span class="no">#13</span>订单列表分页</div><div><span class="tag t-amber"><i class="sq s-amber"></i>Agent 有问题要问你</span><span class="wm2">shop-api · <span class="mono">#1 planning</span></span></div></div><span class="btn">去处理</span></div>
+    <div class="dwr"><div class="l"><div class="wt"><span class="no">#12</span>看板视图</div><div><span class="tag t-amber"><i class="sq s-amber"></i>plan 等你审阅</span><span class="wm2">admin-web · <span class="mono">#1 planning</span></span></div></div><span class="btn">审阅 V1</span><span class="btn pri">执行 Plan</span></div>
+   </div>
+  </div>
+  <div>
+   <div class="ah">项目<span>3</span><span class="lnk">全部</span></div>
+   <div class="plist">
+    <div class="pr"><span class="pn"><b>shop-api</b><small>8 个 Issue · 1 分钟前</small></span><span class="lamps"><span><i class="lamp l-amber"></i>2</span><span><i class="lamp l-blue"></i>1</span></span><svg class="ic m" aria-hidden="true"><use href="#i-chev-r"/></svg></div>
+    <div class="pr"><span class="pn"><b>admin-web</b><small>3 个 Issue · 1 分钟前</small></span><span class="lamps"><span><i class="lamp l-amber"></i>1</span></span><svg class="ic m" aria-hidden="true"><use href="#i-chev-r"/></svg></div>
+    <div class="pr"><span class="pn"><b>docs-site</b><small>1 个 Issue · 11月15日</small></span><svg class="ic m" aria-hidden="true"><use href="#i-chev-r"/></svg></div>
+   </div>
+   <div class="ah">设备与额度<span class="lnk">管理</span></div>
+   <div class="dev"><div class="t"><i class="lamp l-green" style="width:12px;height:12px"></i>Mac mini<span class="plate">就绪</span></div>
+    <div style="display:grid;grid-template-columns:44px 1fr 36px;gap:6px 10px;align-items:center"><span>5 小时</span><span class="meter"><i style="width:92%"></i></span><span class="mono">92%</span><span>7 天</span><span class="meter"><i style="width:38%"></i></span><span class="mono">38%</span></div>
+   </div>
+  </div>
+ </div>
+</div></div></div><figcaption><span>桌面首页：左边只有「首页」，右边是「＋ 新建 Issue」、三个去处和菜单。⌂ 变成带字的「首页」，在首页时按下去。</span></figcaption></figure><h3>Issue 页的顶栏，现在和改后</h3><div class="bars"><div class="bar-row"><span>现在</span><div class="fitbox"><div class="barwrap wide" data-fit="1282"><div class="dtb"><div class="tb-l"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="seam"></span><span class="cr">项目</span><span class="sl">/</span><span class="cr">shop-api</span><span class="cplus"><svg class="ic m" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="sl">/</span><span class="cr h"><span class="no">#12</span>登录接口</span></div><div class="tb-r" style="gap:4px"><span class="nb"><svg class="ic " aria-hidden="true"><use href="#i-panels"/></svg>Workbench</span><span class="nb"><svg class="ic " aria-hidden="true"><use href="#i-folder"/></svg>项目</span><span class="dmb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div></div></div></div><div class="bar-row"><span>修订版</span><div class="fitbox"><div class="barwrap wide" data-fit="1282"><div class="dtb"><div class="tb-l"><span class="cr">项目</span><span class="sl">/</span><span class="cr">shop-api</span><span class="sl">/</span><span class="cr h"><span class="no">#12</span>登录接口</span></div><div class="tb-r" style="gap:4px"><span class="nb out"><svg class="ic " aria-hidden="true"><use href="#i-plus"/></svg>新建 Issue</span><span class="seam"></span><span class="nb"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg>首页</span><span class="nb"><svg class="ic " aria-hidden="true"><use href="#i-panels"/></svg>Workbench</span><span class="nb"><svg class="ic " aria-hidden="true"><use href="#i-folder"/></svg>项目</span><span class="dmb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span></div></div></div></div></div></div><div class="seq" style="--n:2;max-width:980px"><figure class="shot"><div class="fitbox"><div class="dock v2"><div class="dock-h">新建 Issue<span class="sp"></span><span class="ql">建在</span><span class="psel open sm tg"><span class="t">shop-api</span><svg class="ic m" aria-hidden="true"><use href="#i-chev-d"/></svg><i class="mk ">2</i></span><span class="ib"><svg class="ic m" aria-hidden="true"><use href="#i-minus"/></svg></span><span class="ib"><svg class="ic m" aria-hidden="true"><use href="#i-x"/></svg></span><div class="pdrop" style="--mh:400px"><div class="pcap">按最近新建 Issue 排序</div><div class="scroll"><div class="popt on"><svg class="ic m" aria-hidden="true"><use href="#i-check"/></svg><span class="nm"><span class="t">shop-api</span></span><time>12 分钟前</time></div><div class="popt"><span></span><span class="nm"><span class="t">admin-web</span></span><time>10:58</time></div><div class="popt"><span></span><span class="nm"><span class="t">docs-site</span><span class="unsaved"><i class="sq s-hand"></i>有没存的</span></span><time>昨天</time></div><div class="popt"><span></span><span class="nm"><span class="t">ios-app</span></span><time>11月12日</time></div><div class="popt"><span></span><span class="nm"><span class="t">infra</span></span><time>11月3日</time></div><div class="pdiv">还没建过 Issue</div><div class="popt"><span></span><span class="nm"><span class="t">landing</span></span><time></time></div></div></div></div>
+<div class="dock-b"><span class="flab">标题</span><div class="fld focus">首页加快捷新建入口<i class="caret"></i></div><span class="flab">描述</span><div class="fld ta" style="min-height:120px"></div><span class="flab">额外验收要求</span><div class="fld ta"></div><span class="flab">设备</span><div class="fld" style="min-height:40px;padding:8px 12px;font-size:15px">Mac mini（主设备）</div><div class="qsum">换项目时设备回到新项目的主设备，依赖清空。</div></div></div></div><figcaption><span>点「新建 Issue」打开钉住窗口，默认选列表第一个。标题栏里是同一个项目下拉框（2），同样按最近新建排序；有没存的那一份的项目写着「有没存的」。</span></figcaption></figure><figure class="shot"><div class="fitbox"><div class="wbh"><span class="t">Workbench</span><span class="ib" style="width:36px;height:36px"><svg class="ic " aria-hidden="true"><use href="#i-house"/></svg></span><span class="dmb"><span class="um">M</span><svg class="ic s" aria-hidden="true"><use href="#i-chev-d"/></svg></span><span class="ib" style="width:36px;height:36px"><svg class="ic " aria-hidden="true"><use href="#i-sidebar"/></svg></span></div></div><figcaption><span>Workbench 侧栏：⌂ 挪到菜单左边。项目组标题上的 ＋ 照旧，打开的窗口默认选中那个项目。</span></figcaption></figure></div><ul class="rules"><li><b>左边只说在哪</b>：面包屑从窗口左边开始；项目名后面的小 ＋ 去掉，新建只有右边这一个。</li><li><b>右边是去处和唯一的动作</b>：「＋ 新建 Issue」、分隔线、「首页」「Workbench」「项目」、菜单。在哪一处，哪一个按下去。</li><li><b>窗口窄时</b>：去处只留图标（现在的 compact 规则），「新建 Issue」也只留 ＋。640 到 1024 像素之间没有 Workbench 按钮，和现在一样。</li><li><b>钉住窗口</b>：默认项目的规则和手机一样，只是不接着没存的那份（没存的都在右边的窄条上看得见）。窗口里换项目，窄条上那一份的项目名跟着换。</li><li><b>新建 Issue 页</b>：项目在表单最上面那一行的右边，挨着「钉住」，见上面「一致」一节。草稿的修改页同一个位置显示项目，带锁，不能换。</li></ul></section><section class="part"><div class="sec-h"><span class="kick">取舍</span><h2>比第一版多两下点按，换来表单处处一样</h2></div><div class="two"><div><h3>好处</h3><ul class="rules"><li>任何一页点一下就能写，默认的项目多数时候就是要的那个。</li><li>表单只有一种：从哪进都有项目选择，看到的列表和顺序都一样。</li><li>项目多了也放得下，竖着的列表比横着滑的一排容易找。</li></ul></div><div><h3>代价</h3><ul class="rules"><li>换项目要点两下（打开、选），第一版的一排按钮是一下。</li><li>排序要 Server 多给一个时间：每个项目最近一次新建 Issue 的时间。接口版本要加一，网页和主机要一起升级。</li><li>顶栏的约定要改：＋ 从「面包屑里项目后面的例外」变成每一页右边的固定按钮，桌面每一页的顶栏都变了。</li></ul></div></div><div style="display:flex;flex-direction:column;gap:10px"><h3>要改的地方</h3><ul class="rules"><li>Server：项目列表多一个字段「最近一次新建 Issue 的时间」，接口版本加一。</li><li>网页：一个新的项目下拉框，放进速记面板、钉住窗口和新建 Issue 页；顶栏的 ＋、⌂ 挪到右边。</li><li>文档：网页的顶栏约定、设计规范里的拇指规则、「从顶栏新建」和首页的顶栏说明。</li><li>开发计划见 <span class="code">kb/plans/2026-11-19-quick-issue-project-picker/index.md</span>。</li></ul></div></section>
+</div>
+<script>
+(function () {
+  function fit() {
+    document.querySelectorAll('[data-fit]').forEach(function (el) {
+      var w = +el.getAttribute('data-fit');
+      var room = el.parentElement.clientWidth;
+      var max = +(el.getAttribute('data-max') || 1);
+      el.style.zoom = String(Math.max(0.2, Math.min(max, room / w)).toFixed(3));
+    });
+  }
+  fit();
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(document.documentElement);
+  else window.addEventListener('resize', fit);
+})();
+</script>

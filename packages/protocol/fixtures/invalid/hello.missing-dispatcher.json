@@ -1,0 +1,14 @@
+{
+  "kind": "hello",
+  "protocolVersion": 4,
+  "claudeGuard": {
+    "state": "clear",
+    "reason": "",
+    "changedAt": "2026-10-16T10:00:00.000Z"
+  },
+  "sessionsStore": {
+    "state": "unavailable",
+    "reason": "not_implemented"
+  },
+  "sync": []
+}

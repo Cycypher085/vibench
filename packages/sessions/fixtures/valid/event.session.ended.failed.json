@@ -1,0 +1,15 @@
+{
+  "kind": "event",
+  "name": "session.ended",
+  "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+  "seq": 3,
+  "ts": "2026-09-28T10:15:30.123Z",
+  "payload": {
+    "reason": "failed",
+    "exitCode": 1,
+    "error": {
+      "message": "claude exited with code 1",
+      "detail": "Invalid API key · Please run /login"
+    }
+  }
+}

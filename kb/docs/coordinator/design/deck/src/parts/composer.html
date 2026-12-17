@@ -1,0 +1,20 @@
+<div class="dk-comp">
+<sc-if value="{{hasTags}}"><div class="dk-tags"><sc-for list="{{tags}}" as="t"><span class="dk-chip"><span class="id">#{{t.id}}</span><span class="t">{{t.title}}</span><button onClick="{{t.remove}}" title="拿掉这个 Issue" aria-label="拿掉 #{{t.id}}"><span class="ic ic-dk-x" style="width: 12px; height: 12px; -webkit-mask-size: 12px; mask-size: 12px"></span></button></span></sc-for></div></sc-if>
+<textarea id="{{taId}}" rows="2" placeholder="{{ph}}" aria-label="写一句话开工，或者记成 Issue" onKeyDown="{{startKey}}"></textarea>
+<div class="dk-cf">
+<sc-if value="{{needPj}}"><button class="dk-tb {{pjPickCls}}" onClick="{{togglePick}}"><span class="ic ic-dk-list"></span><span>{{pjPickLabel}}</span><span class="ic ic-dk-down" style="width: 12px; -webkit-mask-size: 12px; mask-size: 12px"></span></button></sc-if>
+<button class="dk-tb icon" onClick="{{attach}}" title="加附件：拖进来或粘贴" aria-label="加附件"><span class="ic ic-dk-clip"></span></button>
+<button class="dk-tb {{optsOn}}" onClick="{{toggleOpts}}"><span class="ic ic-dk-sliders"></span><span>选项</span></button>
+<span class="grow"></span>
+<button class="dk-rec" onClick="{{recordNow}}" title="第一行是标题，其余是描述；记下之后留在这一页">记成 Issue<span class="dk-kbd">⌘↵</span></button>
+<button class="dk-go" onClick="{{startNow}}">开工<span class="dk-kbd">↵</span></button>
+</div>
+<sc-if value="{{opts}}"><div class="dk-opts">
+<span class="k">模型</span><span class="v"><span class="c3">Router</span><span class="dk-sel">Sonnet 5.5<span class="ic ic-dk-down" style="width: 12px; -webkit-mask-size: 12px; mask-size: 12px"></span></span><span class="c3">Worker</span><span class="dk-sel">Sonnet 5.5<span class="ic ic-dk-down" style="width: 12px; -webkit-mask-size: 12px; mask-size: 12px"></span></span><button class="dk-add">按 role 分别选</button></span>
+<span class="k">Router 的模式</span><span class="v"><span class="seg"><button class="on">isolated</button><button>in-project</button></span><span class="c3" style="font-size: 12px">不读写这个仓库，只调度</span></span>
+<span class="k">实验功能</span><span class="v"><span class="dk-mono">notify_router</span><span class="dk-sw"></span><span class="c3" style="font-size: 12px">Worker 在回合中知会 Router 一声，不叫醒它</span></span>
+<span class="note">每次都从默认开始，不记上一次的选择。实验功能建好之后不能改；模型和模式之后在 Coordinator 的 title 菜单里还能换。</span>
+</div></sc-if>
+</div>
+<sc-if value="{{pickMenu}}"><div class="menu dk-pjmenu down"><div class="mcap">开在哪个 Project 里</div><sc-for list="{{pickList}}" as="p"><button class="mi {{p.cls}}" onClick="{{p.pick}}"><span>{{p.name}}</span><span class="c3">{{p.where}}</span></button></sc-for></div></sc-if>
+<sc-if value="{{hasHint}}"><div class="dk-hint {{hintCls}}"><span>{{hint}}</span></div></sc-if>

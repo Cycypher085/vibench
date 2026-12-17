@@ -1,0 +1,87 @@
+[
+  {
+    "seq": 1,
+    "kind": "session_started",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_started",
+      "resumed": false,
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions"
+    },
+    "detail": null
+  },
+  {
+    "seq": 10,
+    "kind": "tool_call",
+    "toolUseId": "toolu_01MKUV1XES5jum8kLoYP89Sp",
+    "requestId": null,
+    "data": {
+      "kind": "tool_call",
+      "toolUseId": "toolu_01MKUV1XES5jum8kLoYP89Sp",
+      "name": "Bash",
+      "summary": "sleep 30",
+      "state": "error"
+    },
+    "detail": {
+      "input": {
+        "command": "sleep 30",
+        "description": "Pause for 30 seconds"
+      },
+      "result": {
+        "text": "<tool_use_error>Blocked: standalone sleep 30. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block.</tool_use_error>",
+        "truncated": false
+      }
+    }
+  },
+  {
+    "seq": null,
+    "kind": "interrupt",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "interrupt"
+    },
+    "detail": null
+  },
+  {
+    "seq": 14,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "outcome": "interrupted",
+      "subtype": "error_during_execution",
+      "durationMs": 4842,
+      "numTurns": 3
+    },
+    "detail": null
+  },
+  {
+    "seq": 20,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "AFTER"
+    },
+    "detail": null
+  },
+  {
+    "seq": 21,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "outcome": "completed",
+      "subtype": "success",
+      "durationMs": 1843,
+      "numTurns": 1
+    },
+    "detail": null
+  }
+]

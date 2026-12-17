@@ -1,0 +1,14 @@
+Q1
+Option: a
+  Keep {{scope}} and $&.
+This is the second line.
+
+Q2
+(No answer provided)
+
+Q3
+  Use the temporary directory.
+
+Group note:
+  Keep both.
+  Thanks.

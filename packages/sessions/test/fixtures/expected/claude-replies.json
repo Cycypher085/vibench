@@ -1,0 +1,99 @@
+[
+  {
+    "seq": 1,
+    "kind": "session_started",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_started",
+      "resumed": false,
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions"
+    },
+    "detail": null
+  },
+  {
+    "seq": 14,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "我先确认一下当前日期。"
+    },
+    "detail": null
+  },
+  {
+    "seq": 15,
+    "kind": "tool_call",
+    "toolUseId": "toolu_01LydTCtGn3gTFuEeakVcTXP",
+    "requestId": null,
+    "data": {
+      "kind": "tool_call",
+      "toolUseId": "toolu_01LydTCtGn3gTFuEeakVcTXP",
+      "name": "Bash",
+      "summary": "date",
+      "state": "done"
+    },
+    "detail": {
+      "input": {
+        "command": "date",
+        "description": "Show current date and time"
+      },
+      "result": {
+        "text": "Tue Dec  1 17:39:42 +08 2026",
+        "truncated": false
+      }
+    }
+  },
+  {
+    "seq": 18,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "FINAL-LINE"
+    },
+    "detail": null
+  },
+  {
+    "seq": 19,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "outcome": "completed",
+      "subtype": "success",
+      "durationMs": 9335,
+      "numTurns": 2
+    },
+    "detail": null
+  },
+  {
+    "seq": 25,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "ALPHA PARAGRAPH\n\nBETA PARAGRAPH\n\nGAMMA PARAGRAPH"
+    },
+    "detail": null
+  },
+  {
+    "seq": 26,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "outcome": "completed",
+      "subtype": "success",
+      "durationMs": 1829,
+      "numTurns": 1
+    },
+    "detail": null
+  }
+]

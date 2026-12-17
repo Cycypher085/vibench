@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "id": "cmd_208",
+  "name": "sessions.forget",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "commandId": "5a3e83a4-b16f-4c29-b7e5-3d4b0a6c2e8b"
+  }
+}

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>素材 · 一句话开一个 Coordinator</title>
+<link rel="stylesheet" href="../coordinator-kit/lp.css">
+<style>
+.cw { display: grid; grid-template-columns: 236px minmax(0, 1fr) 272px; height: 620px; }
+.cw > div { display: flex; flex-direction: column; min-height: 0; }
+.scrollv { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--seam) transparent; }
+.crumb { display: flex; align-items: center; gap: 6px; color: var(--meta); }
+.sec-t { font-size: 12.5px; font-weight: 600; color: var(--ink); padding: 14px 10px 4px; }
+.status p { font-size: 13px; color: var(--ink2); padding: 2px 10px; line-height: 1.55; border-radius: 6px; transition: background-color .9s ease-out; }
+.status p b { font-weight: 600; color: var(--meta); font-size: 12px; margin-right: 6px; }
+.status p.flash { background: var(--blue-ground); transition: none; }
+.empty { font-size: 13px; color: var(--meta); padding: 4px 10px; line-height: 1.55; }
+.title-btn { font-size: 15px; font-weight: 600; color: var(--ink); display: inline-flex; gap: 4px; align-items: center; }
+.rstate { font-size: 12.5px; color: var(--meta); display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; }
+.thread { flex: 1; padding: 20px 28px 12px; position: relative; }
+.thread .th { min-height: 100%; }
+.hint-c { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--meta); font-size: 14px; padding: 0 20%; transition: opacity .3s; }
+.pending { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--meta); padding-left: 2px; }
+.pending[hidden] { display: none; }
+.pending .dots::after { content: ""; animation: dots 1.2s steps(4) infinite; }
+@keyframes dots { 0% { content: ""; } 25% { content: "·"; } 50% { content: "··"; } 75% { content: "···"; } }
+.bottom { padding: 0 20px 16px; }
+.askbar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin-bottom: 8px; border-radius: 10px; background: var(--amber-ground); box-shadow: inset 0 0 0 1px var(--amber-edge); font-size: 13.5px; color: var(--ink); }
+.askbar .imp { color: var(--amber-ink); font-size: 12.5px; }
+.go { animation: ring 1.6s ease-out infinite; }
+@keyframes ring { 0% { box-shadow: 0 0 0 0 oklch(0.38 0.045 195 / .45); } 70%, 100% { box-shadow: 0 0 0 10px oklch(0.38 0.045 195 / 0); } }
+.lamp, .sq { transition: background-color .4s, box-shadow .4s; }
+.wk .top1 { display: flex; gap: 6px; align-items: baseline; }
+.wk .role { font-size: 12px; color: var(--meta); }
+.wk .sub { font-size: 12.5px; color: var(--meta); }
+.wk .hold { font-size: 12px; color: var(--meta); display: flex; gap: 4px; }
+.wk .hold .ref { font-size: 12px; }
+.tk .sub { font-size: 12px; color: var(--meta); }
+.chip-a { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--well); box-shadow: inset 0 0 0 1px var(--seam); font-size: 12px; color: var(--ink2); vertical-align: middle; }
+.th .t-time { font-family: var(--mono); font-size: 11px; color: var(--meta); }
+@media (max-width: 1000px) { .cw { grid-template-columns: minmax(0, 1fr) 250px; } .cw > .pane-l { display: none; } }
+@media (max-width: 640px) { .cw { grid-template-columns: minmax(0, 1fr); height: 560px; } .cw > .pane-r { display: none; } .thread { padding: 16px; } .bottom { padding: 0 12px 12px; } }
+</style>
+</head>
+<body>
+<header class="mat"><div class="wrap"><span class="wordmark">VIBENCH</span><span class="note">landing 素材 · 一句话开一个 Coordinator</span></div></header>
+
+<section class="hero"><div class="wrap">
+  <h1 class="title">说一句要做什么，<br>它分给几个 Agent 同时做</h1>
+  <p class="lead">Vibench 在你自己的 Mac 上运行 Claude Code 和 Codex。开一个 Coordinator，你只对 Router 说话：它拆开这件事、开 Worker 去做、盯着每条线，要你定的事才来问你。</p>
+  <div class="row-cta"><a class="btn primary" href="#">装到我的 Mac</a><span class="note">下面这个页面能点：按发送，看它走一遍。</span></div>
+
+  <div class="frame" style="margin-top:36px" id="frame">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">app.vibench.dev</span><span style="width:46px"></span></div>
+    <div class="cw">
+      <div class="pane-l">
+        <div class="pane-head"><span class="crumb"><span data-ic="home"></span>›<span data-ic="spawn"></span></span></div>
+        <div class="scrollv" style="flex:1; padding:0 8px 12px">
+          <p class="sec-t">Status</p><div class="status" id="status"><p class="empty" style="padding:2px 10px">还没有</p></div>
+          <p class="sec-t">Tasks</p><div id="tasks"><p class="empty">还没有</p></div>
+        </div>
+      </div>
+      <div style="background:var(--paper)">
+        <div class="pane-head" style="padding:0 20px"><span class="title-btn" id="ctitle">新的 Coordinator</span><span data-ic="chev" data-cls="s"></span><span class="rstate" id="rstate"></span></div>
+        <div class="thread scrollv" id="thread"><div class="hint-c" id="hint">写一句要做的事，按发送。<br>Router 会接着往下拆。</div><div class="th" id="th"><div class="pending" id="pending" hidden><span class="lamp l-work"></span>Router 在处理<span class="dots"></span></div></div></div>
+        <div class="bottom">
+          <div id="askslot"></div>
+          <div class="composer">
+            <textarea id="say" rows="2" readonly placeholder="写一句话，回车开工"></textarea>
+            <div class="bar"><span class="pill" style="height:24px"><span class="meta">在</span>vibench</span><span style="flex:1"></span><button class="send" id="send" aria-label="发出" title="发出（回车）" disabled></button></div>
+          </div>
+        </div>
+      </div>
+      <div class="pane-r">
+        <div class="pane-head"><span class="coltitle">Workers</span></div>
+        <div class="scrollv" style="flex:1; padding:6px 8px 12px" id="workers"><p class="empty">还没有 Worker。Router 开了会出现在这里。</p></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<script src="../coordinator-kit/lp.js"></script>
+<script>
+{
+  const { ic, esc, $, $$, reduced } = LP;
+  const wait = (ms) => new Promise((r) => setTimeout(r, reduced ? Math.min(ms, 150) : ms));
+  const SENTENCE = '给 Issue 加全文搜索。先出个方案，我看过再动手。';
+  const W = (n, lamp = 'l-work') => `<span class="wname"><span class="lamp ${lamp}"></span>${n}</span>`;
+  const settle = (el) => el.addEventListener('animationend', () => el.classList.remove('fade-in'), { once: true });
+
+  /* ---------- model ---------- */
+  let m;
+  const fresh = () => ({ title: '新的 Coordinator', busy: false, tasks: [], workers: [], status: null });
+  const say = $('#say'), sendBtn = $('#send'), th = $('#th'), pending = $('#pending'), thread = $('#thread');
+  sendBtn.innerHTML = ic('send');
+
+  /* ---------- Thread: append only, the new line fades in, nothing else redraws ---------- */
+  function scrollDown() { thread.scrollTo({ top: thread.scrollHeight, behavior: reduced ? 'auto' : 'smooth' }); }
+  function add(cls, html) {
+    $('#hint').style.opacity = 0;
+    const d = document.createElement('div');
+    d.className = cls + ' fade-in';
+    d.innerHTML = html;
+    settle(d);
+    th.insertBefore(d, pending);
+    scrollDown();
+    return d;
+  }
+  const user = (t) => add('bubble', esc(t));
+  const act = (icon, h) => add('act-line', ic(icon) + `<span>${h}</span>`);
+  const reply = (h) => add('reply', `<p>${h}</p>`);
+  const divider = (t) => add('divider', t);
+  function busy(on) {
+    m.busy = on;
+    pending.hidden = !on;
+    $('#rstate').innerHTML = on ? '<span class="lamp l-work"></span>在处理' : '';
+    if (on) { th.appendChild(pending); scrollDown(); }
+  }
+  function title(t) {
+    m.title = t;
+    const el = $('#ctitle');
+    el.textContent = t; el.classList.remove('fade-in'); void el.offsetWidth; el.classList.add('fade-in');
+  }
+  function status(now, next) {
+    m.status = [now, next];
+    $('#status').innerHTML = `<p class="flash"><b>现在</b>${now}</p><p class="flash"><b>下一步</b>${next}</p>`;
+    requestAnimationFrame(() => requestAnimationFrame(() => $$('#status p').forEach((p) => p.classList.remove('flash'))));
+  }
+
+  /* ---------- Tasks and Workers: keyed rows, updated in place ---------- */
+  const tEls = new Map(), wEls = new Map(), gEls = new Map();
+  function rTasks() {
+    const box = $('#tasks');
+    if (!m.tasks.length) { box.innerHTML = '<p class="empty">还没有</p>'; tEls.clear(); return; }
+    box.querySelector('.empty')?.remove();
+    for (const t of m.tasks) {
+      let el = tEls.get(t.id);
+      if (!el) { el = document.createElement('div'); el.className = 'row row2 tk fade-in'; settle(el); tEls.set(t.id, el); box.appendChild(el); }
+      const key = t.s + t.to;
+      if (el.dataset.k === key) continue;
+      el.dataset.k = key;
+      el.innerHTML = `<span class="sq sq-${t.s}"></span><div class="main"><p class="l1"><span class="meta tab">${t.id}</span> ${t.t}</p><p class="sub">${t.to ? '交给 ' + t.to : t.s === 'todo' ? '还没交给谁' : ''}</p></div>`;
+    }
+  }
+  const GROUPS = [['ask', '等你回答'], ['work', '工作中'], ['idle', '空闲'], ['off', '已归档']];
+  function rWorkers() {
+    const box = $('#workers');
+    if (!m.workers.length) { box.innerHTML = '<p class="empty">还没有 Worker。Router 开了会出现在这里。</p>'; wEls.clear(); gEls.clear(); return; }
+    const want = [];
+    for (const [k, label] of GROUPS) {
+      const ws = m.workers.filter((w) => w.st === k);
+      if (!ws.length) continue;
+      if (!gEls.has(k)) { const g = document.createElement('p'); g.className = 'grp'; g.textContent = label; gEls.set(k, g); }
+      want.push(gEls.get(k));
+      for (const w of ws) {
+        let el = wEls.get(w.n);
+        if (!el) { el = document.createElement('div'); el.className = 'row row2 wk fade-in'; settle(el); wEls.set(w.n, el); }
+        const hold = m.tasks.filter((t) => t.to === w.n && t.s !== 'done');
+        const key = [w.st, w.step, hold.map((t) => t.id).join()].join('|');
+        if (el.dataset.k !== key) {
+          el.dataset.k = key;
+          el.innerHTML = `<span class="lamp l-${w.st}"></span><div class="main"><p class="top1"><span class="l1" style="${w.st === 'off' ? 'color:var(--meta)' : ''}">${w.n}</span><span class="role">${w.role} · ${w.ag}</span></p><p class="sub ell">${w.step}</p>${hold.map((t) => `<p class="hold">└ <span class="ref">${t.id}</span> ${t.t}</p>`).join('')}</div>`;
+        }
+        want.push(el);
+      }
+    }
+    const same = want.length === box.children.length && want.every((n, i) => box.children[i] === n);
+    if (!same) box.replaceChildren(...want);
+  }
+  const worker = (n, patch) => { Object.assign(m.workers.find((x) => x.n === n), patch); rWorkers(); };
+  const task = (id, patch) => { Object.assign(m.tasks.find((t) => t.id === id), patch); rTasks(); rWorkers(); };
+
+  function askBar() {
+    const el = $('#askslot');
+    el.innerHTML = `<div class="askbar fade-in"><span class="lamp l-ask"></span><span style="flex:1"><b style="font-weight:600">Q1 方案要你确认</b> <span class="imp">影响：后面两块都照它做</span></span><button class="tbtn line sm" id="goq">去回答</button></div>`;
+    $('#goq').onclick = () => {
+      el.innerHTML = `<div class="qpanel fade-in" style="margin-bottom:8px"><div class="qhead"><span class="lamp l-ask"></span><span class="ink" style="font-weight:600">Q1 方案要你确认</span><span class="meta">来自 search-approach</span><span style="flex:1"></span><span class="chip-a">${ic('file', 's')}A1 方案.md</span></div>
+        <div class="qitem" style="box-shadow:none"><div class="qopts" style="margin-left:0">${[['照方案做', 'SQLite FTS5，建索引和接口分两块并行'], ['先只搜标题', '正文以后再说，一块就够'], ['换成外部服务', 'Meilisearch，多一个要部署的进程']].map((o) => `<button class="qopt"><span class="rad"></span><span><b style="font-weight:600">${o[0]}</b><span class="od">${o[1]}</span></span></button>`).join('')}</div></div></div>`;
+      $$('#askslot .qopt').forEach((b) => b.onclick = () => { b.classList.add('sel'); setTimeout(() => answer(b.querySelector('b').textContent), reduced ? 0 : 250); });
+    };
+  }
+
+  /* ---------- the story ---------- */
+  async function play() {
+    sendBtn.classList.remove('go'); sendBtn.disabled = true; sendBtn.onclick = null;
+    user(say.value); say.value = ''; say.placeholder = '问它进展，或者再交代一句';
+    busy(true); await wait(1100);
+    m.workers.push({ n: 'search-split', role: 'advisor', ag: 'claude', st: 'work', step: 'Read src/db/schema.ts' }); rWorkers();
+    act('spawn', `开了 ${W('search-split')} <span class="meta">advisor，只读</span>`); await wait(600);
+    worker('search-split', { step: 'Grep "issues" · 读了 14 个文件' }); await wait(700);
+    busy(false);
+    reply(`先让 ${W('search-split')} 读一遍项目，看搜索要动哪几块，再定怎么分。`); await wait(1600);
+
+    m.tasks.push({ id: 'T1', t: '出方案', s: 'todo', to: '' }); rTasks();
+    worker('search-split', { st: 'idle', step: '交了回复' });
+    act('task', `${W('search-split', 'l-idle')} 建了 <span class="ref">T1</span> 出方案`);
+    busy(true); await wait(1000);
+    m.workers.push({ n: 'search-approach', role: 'design', ag: 'claude', st: 'work', step: 'Read src/http/issues.ts' });
+    task('T1', { s: 'doing', to: 'search-approach' });
+    act('spawn', `开了 ${W('search-approach')} <span class="meta">design</span>，交给它 <span class="ref">T1</span>`); await wait(500);
+    title('Issue 全文搜索'); status('search-approach 在出方案', '方案出来请你确认'); await wait(700);
+    busy(false);
+    reply(`${W('search-approach')} 在出方案。出来了我拿给你看，你点头之前不动代码。`); await wait(1200);
+    worker('search-approach', { step: 'Bash sqlite3 :memory: "select fts5()"' }); await wait(1300);
+
+    divider('14 分钟后'); await wait(600);
+    worker('search-approach', { st: 'idle', step: '交了 A1 方案.md' }); task('T1', { s: 'sub' });
+    act('msg', `${W('search-approach', 'l-idle')} 交了方案 <span class="chip-a">${ic('file', 's')}A1 方案.md</span>`);
+    busy(true); await wait(1000); busy(false);
+    reply('方案用 SQLite 自带的 FTS5，索引和接口能分开做。这一步要你确认，问在下面。');
+    status('方案交了，等你确认', '确认后分两块并行');
+    worker('search-approach', { st: 'ask', step: '等你回答 Q1' });
+    await wait(300); askBar();
+  }
+  async function answer(choice) {
+    $('#askslot').innerHTML = '';
+    user('回答 Q1：' + choice);
+    busy(true); await wait(1000);
+    task('T1', { s: 'done' }); worker('search-approach', { st: 'off', step: '已归档' });
+    act('status', '记了 <span class="ref">D1</span> 用 FTS5，归档了 search-approach'); await wait(800);
+    worker('search-split', { st: 'work', step: 'Read migrations/ · 读了 6 个文件' }); await wait(1300);
+    m.tasks.push({ id: 'T2', t: '建索引', s: 'todo', to: '' }, { id: 'T3', t: '搜索接口', s: 'todo', to: '' }, { id: 'T4', t: 'review', s: 'todo', to: '' }); rTasks();
+    worker('search-split', { st: 'idle', step: '交了回复' });
+    act('task', `${W('search-split', 'l-idle')} 建了 <span class="ref">T2</span> <span class="ref">T3</span>，<span class="ref">T4</span> 等它们做完再 review`); await wait(1000);
+    m.workers.push({ n: 'search-index', role: 'execute', ag: 'codex', st: 'work', step: 'Write migrations/0042_fts.sql' }, { n: 'search-api', role: 'execute', ag: 'claude', st: 'work', step: 'Edit src/http/search.ts' });
+    task('T2', { s: 'doing', to: 'search-index' }); task('T3', { s: 'doing', to: 'search-api' });
+    act('spawn', `开了 ${W('search-index')} 做 <span class="ref">T2</span>，${W('search-api')} 在 worktree 里做 <span class="ref">T3</span>`); await wait(600);
+    status('两块并行：建索引、写接口', '都交了之后 review');
+    busy(false);
+    reply(`两块同时开工，互不挡路：${W('search-index')} 建索引，${W('search-api')} 写接口。都交了我再开 review。`);
+    await wait(1400);
+    worker('search-index', { step: 'Bash bun run migrate · 1 分钟' });
+    await wait(900);
+    worker('search-api', { step: 'Bash bun test test/search.test.ts' });
+    sendBtn.disabled = false; sendBtn.title = '再看一遍'; sendBtn.setAttribute('aria-label', '再看一遍'); sendBtn.classList.add('go');
+    sendBtn.onclick = () => { reset(); typeIn(); };
+  }
+
+  /* ---------- start: the sentence types itself when the frame comes into view ---------- */
+  function reset() {
+    m = fresh();
+    th.replaceChildren(pending); pending.hidden = true;
+    $('#hint').style.opacity = 1; $('#askslot').innerHTML = '';
+    $('#ctitle').textContent = m.title; $('#rstate').innerHTML = '';
+    $('#status').innerHTML = '<p class="empty" style="padding:2px 10px">还没有</p>';
+    tEls.clear(); wEls.clear(); gEls.clear(); rTasks(); rWorkers();
+    say.value = ''; say.placeholder = '写一句话，回车开工';
+    sendBtn.disabled = true; sendBtn.classList.remove('go');
+  }
+  async function typeIn() {
+    if (reduced) say.value = SENTENCE;
+    else for (const ch of SENTENCE) { say.value += ch; await wait(55); }
+    sendBtn.disabled = false; sendBtn.title = '发出（回车）'; sendBtn.classList.add('go');
+    sendBtn.onclick = play;
+  }
+  reset();
+  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); typeIn(); } }, { threshold: 0.4 });
+  io.observe($('#frame'));
+}
+</script>
+</body>
+</html>

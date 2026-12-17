@@ -1,0 +1,485 @@
+import { NOTIFY, stepWords } from './worker-steps.ts';
+import type {
+  AssistantTextItem,
+  AuthMismatchItem,
+  CoordinatorFlag,
+  CoordinatorQuestion,
+  CoordinatorTaskVNext,
+  Item,
+  ToolCallItem,
+  TurnEndItem,
+  UserMessageItem,
+} from './api/types.ts';
+import { openQuestions } from './coordinator-question.ts';
+import { firstLine, stallLength, switchWords } from './coordinator-thread.ts';
+import type { WorkerView } from './coordinator-view.ts';
+import { formatClock, formatSpan, formatWhen } from './format.ts';
+import { agentLabel, serverMessageLine } from './labels.ts';
+import { contextWords } from './session-facts.ts';
+import { shortModel } from './session-card.ts';
+import { providerErrorWords, SIGNAL_BOX_AGENTS } from './device-error.ts';
+import { endsBlock } from './timeline.ts';
+import { isTurn, toBlocks } from './turns.ts';
+
+// The left column and the Workers column of the Coordinator work page
+// (kb/docs/coordinator/ui/02-work.md「左栏」, 03-workers.md): what goes in which group, in which order,
+// and what each row says.
+
+/** How long, short enough for the right edge of a row: 39m, 1h45m, 2h02m, 3d. */
+export function shortSpan(since: string, now: Date): string {
+  const minutes = Math.max(0, Math.floor((now.getTime() - new Date(since).getTime()) / 60_000));
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h${String(minutes % 60).padStart(2, '0')}m`;
+  return `${Math.floor(hours / 24)}d`;
+}
+
+/** The state an icon and a group go by: the Worker's state, or archived. */
+export type WorkerKey = 'waiting_user' | 'error' | 'working' | 'waiting_system' | 'idle' | 'archived';
+
+const GROUPS: { key: WorkerKey; label: string }[] = [
+  // Two reasons wait for the user (prd.md 5.6): a Question asked for it, a talk not handed back.
+  { key: 'waiting_user', label: '等你' },
+  { key: 'error', label: '出错' },
+  { key: 'working', label: '工作中' },
+  { key: 'waiting_system', label: '等系统' },
+  { key: 'idle', label: '空闲' },
+  { key: 'archived', label: '已归档' },
+];
+
+type WorkerStanding = Pick<WorkerView, 'status' | 'state'>;
+
+export function workerKey(worker: WorkerStanding): WorkerKey {
+  if (worker.status === 'archived') return 'archived';
+  const state = worker.state?.state;
+  return GROUPS.some((group) => group.key === state) ? (state as WorkerKey) : 'idle';
+}
+
+/** The state in a Worker's session head: its group's name, but waiting for the user says for what. */
+export function stateWords(worker: WorkerStanding): string {
+  const key = workerKey(worker);
+  if (key === 'waiting_user' && worker.state?.state === 'waiting_user')
+    return worker.state.waitingFor === 'conversation' ? '等你接着说，或者交回 Coordinator' : '等你回答';
+  return GROUPS.find((group) => group.key === key)!.label;
+}
+
+/** Groups in the order that asks for attention first; empty groups are left out, archived ones last. */
+export function workerGroups<W extends WorkerStanding>(workers: readonly W[]) {
+  return GROUPS.map(({ key, label }) => ({
+    key,
+    label,
+    workers: workers.filter((worker) => workerKey(worker) === key),
+  })).filter((group) => group.workers.length > 0);
+}
+
+/** Tasks in its hands: given to it and not over yet. */
+export function workerTasks(name: string, tasks: readonly CoordinatorTaskVNext[]): CoordinatorTaskVNext[] {
+  return tasks.filter((task) => task.workers.includes(name) && task.status !== 'done' && task.status !== 'dropped');
+}
+
+/**
+ * The second line of a Task in a Worker's session head: who wrote its latest note, how long ago, its first line;
+ * null without a note.
+ */
+export function taskNoteLine(task: Pick<CoordinatorTaskVNext, 'latestNote'>, now: Date): string | null {
+  const note = task.latestNote;
+  return note ? `${note.by ?? 'Coordinator'} · ${formatWhen(note.at, now)} · ${firstLine(note.text)}` : null;
+}
+
+/** A Task's latest note with who wrote it, 「builder：写了一半」; the Router's own have no `by`. */
+export function latestNote(task: Pick<CoordinatorTaskVNext, 'latestNote'>): string | null {
+  const note = task.latestNote;
+  return note ? `${note.by ?? 'Coordinator'}：${note.text}` : null;
+}
+
+/** Written before a Decision's reason when it was not the user's; the user's own carry nothing. */
+export function decisionMark(decision: { by: string }): 'agent' | null {
+  return decision.by === 'user' ? null : 'agent';
+}
+
+/** The model a Worker was opened with, short, and its effort; the agent's name when no model is set. */
+export function workerModel(worker: Pick<WorkerView, 'agent' | 'model' | 'effort'>): { model: string; effort: string } {
+  return { model: worker.model ? shortModel(worker.model) : agentLabel(worker.agent), effort: worker.effort ?? '默认' };
+}
+
+/** What a Worker's name says on hover: the same, and how full its context is; null when not known. */
+export function workerFacts(worker: Parameters<typeof workerModel>[0] & Pick<WorkerView, 'contextUsage'>) {
+  const { model, effort } = workerModel(worker);
+  const usage = worker.contextUsage;
+  const context = usage === null || usage.percent === null ? null : contextWords(usage);
+  return { setup: `${model} · ${effort}`, context };
+}
+
+/** The step a Worker is on: the tool, what it is at, and for how long. */
+export interface WorkerStep {
+  tool: string;
+  detail: string;
+  span: string;
+}
+
+/** An activity is written as the tool's name, a space, the call's summary. */
+export function workerStep(activity: { text: string; since: string }, now: Date): WorkerStep {
+  const [, tool = '', detail = ''] = /^(\S*)\s*([\s\S]*)$/.exec(activity.text)!;
+  const words = stepWords({ name: tool, summary: detail });
+  const compact = words.kind === 'run' || tool === 'fileChange' || tool === 'imageView' || words.tool === NOTIFY;
+  return {
+    tool: compact ? words.tool : tool,
+    detail: compact ? [words.object, ...(words.added ? [`+${words.added} −${words.removed}`] : [])].join(' ') : detail,
+    span: formatSpan(now.getTime() - new Date(activity.since).getTime()),
+  };
+}
+
+/** The latest public progress text in this turn. Undefined means the page may start mid-turn. */
+export function workerThought(items: readonly Item[]): string | null | undefined {
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index]!;
+    if (endsBlock(item)) return null;
+    if (item.kind === 'assistant_text' && typeof item.text === 'string') {
+      const line = firstLine(item.text).trim();
+      if (line) return line;
+    }
+  }
+  return undefined;
+}
+
+/** 「等后台任务 · 12 分钟」; `long`: past the long-turn limit, the time alone turns amber. */
+export interface BackgroundWait {
+  words: string;
+  span: string;
+  long: boolean;
+}
+
+/** The words for a session looked at (`viewing`, its id) that is not the one the Worker has now (review B2). */
+function whoseSession(worker: Pick<WorkerView, 'currentSession'>, viewing?: string): string {
+  const current = worker.currentSession;
+  return viewing !== undefined && current && viewing !== current.id ? `会话 ${current.n}（当前）` : '';
+}
+
+/**
+ * A Worker whose turn is over and whose background tasks still run, counted from the turn's end; null
+ * otherwise. It is never called stalled, however long (T61). Over or not is read from `interruptible`, true
+ * all through a turn, not from the times: a turn can begin in the millisecond the last one ended (KI-160).
+ * The Server gives the `turn` line only to such a wait past 60 minutes.
+ */
+export function backgroundWait(
+  worker: Pick<
+    WorkerView,
+    'status' | 'state' | 'interruptible' | 'backgroundTasks' | 'lastTurnEndedAt' | 'stalled' | 'currentSession'
+  >,
+  now: Date,
+  viewing?: string,
+): BackgroundWait | null {
+  if (!waitsForBackground(worker)) return null;
+  return {
+    words: `${whoseSession(worker, viewing)}等后台任务`,
+    span: formatSpan(now.getTime() - new Date(worker.lastTurnEndedAt!).getTime()),
+    long: worker.stalled?.line === 'turn',
+  };
+}
+
+/** Its turn is over and background tasks still run: the rule behind `backgroundWait`. */
+export function waitsForBackground(
+  worker: Pick<WorkerView, 'status' | 'state' | 'interruptible' | 'backgroundTasks' | 'lastTurnEndedAt'>,
+): boolean {
+  return (
+    worker.status !== 'archived' &&
+    worker.state?.state === 'working' &&
+    !worker.interruptible &&
+    (worker.backgroundTasks ?? 0) > 0 &&
+    worker.lastTurnEndedAt !== null
+  );
+}
+
+/**
+ * The second line of a Worker's row, the first that applies: the open Question asked for it, a talk with the
+ * user not handed back, why it waits for the system, why it failed, that it waits for its background tasks,
+ * the step it is on while working, the latest note of its Task
+ * (the list has no line of its own for notes, D293), the Router's last words to it.
+ */
+export function workerLine(
+  worker: Pick<WorkerView, 'name' | 'activity' | 'lastMessage' | 'failing' | 'failStreak'> &
+    Parameters<typeof backgroundWait>[0],
+  {
+    tasks,
+    questions = [],
+    now,
+  }: { tasks: readonly CoordinatorTaskVNext[]; questions?: readonly CoordinatorQuestion[]; now: Date },
+): string | WorkerStep | BackgroundWait | null {
+  const state = worker.state;
+  const asked =
+    worker.status === 'archived'
+      ? undefined
+      : openQuestions(questions).find((question) => question.forWorker === worker.name);
+  if (asked) return `Q${asked.n} ${asked.question}`;
+  if (worker.status !== 'archived' && state?.state === 'waiting_user' && state.waitingFor === 'conversation')
+    return '你已接管，等你接着说';
+  if (worker.status !== 'archived' && state?.state === 'waiting_system') {
+    const reason = state.reason;
+    if (reason.kind === 'usage_limit') {
+      const at = reason.continueAt ?? reason.resetsAt;
+      return at ? `等额度，${formatClock(at)} 恢复` : '等额度';
+    }
+    return reason.kind === 'device_offline' ? '等设备上线' : 'Claude 暂停中';
+  }
+  // Failed too many times in a row: said before any other error, the program no longer starts it.
+  if (worker.status !== 'archived' && worker.failing) return `连着失败 ${worker.failStreak} 次，已停止自动拉起`;
+  if (worker.status !== 'archived' && state?.state === 'error') return errorText(state.reason);
+  if (worker.status !== 'archived' && state?.state === 'working') {
+    return backgroundWait(worker, now) ?? (worker.activity ? workerStep(worker.activity, now) : null);
+  }
+  const note = workerTasks(worker.name, tasks).find((task) => task.latestNote)?.latestNote;
+  if (note) return note.text;
+  return worker.lastMessage ? firstLine(worker.lastMessage.text) : null;
+}
+
+/**
+ * A row of a Worker the Server says is stalled (`stalled`, only ever while it works): 「停滞」 before its
+ * second line and its time in amber (03-workers.md, frame ⑨). An archived one is not marked, nor one that
+ * only waits for its background tasks (`backgroundWait`).
+ */
+export function workerStalled(worker: Pick<WorkerView, 'stalled'> & Parameters<typeof waitsForBackground>[0]): boolean {
+  return worker.status !== 'archived' && worker.stalled !== null && !waitsForBackground(worker);
+}
+
+/** What a Worker's chip says on the phone, with no time: the list and the session have it. */
+export function chipWords(worker: Parameters<typeof workerStalled>[0]): string {
+  if (waitsForBackground(worker)) return '等后台任务';
+  return workerStalled(worker) ? '停滞' : stateWords(worker);
+}
+
+/**
+ * Behind the state in a Worker's session head: 「停滞 · 15 分钟没有输出」, 「这一轮已经跑了 72 分钟」, else
+ * null. The stall is the current session's: looking at one it switched away from (`viewing`, its id), the
+ * words name the current one (review B2). Null while it only waits for its background tasks: `backgroundWait`
+ * has the words for that.
+ */
+export function stallNote(
+  worker: Pick<WorkerView, 'longTurnSince' | 'currentSession'> & Parameters<typeof workerStalled>[0],
+  now: Date,
+  viewing?: string,
+): string | null {
+  if (worker.status === 'archived' || waitsForBackground(worker)) return null;
+  const whose = whoseSession(worker, viewing);
+  if (!worker.stalled)
+    return worker.longTurnSince ? `${whose}${stallLength('turn', worker.longTurnSince, now.toISOString())}` : null;
+  const { line, since } = worker.stalled;
+  return `${whose}停滞 · ${stallLength(line, since, now.toISOString())}`;
+}
+
+type ErrorReason = Extract<NonNullable<WorkerView['state']>, { state: 'error' }>['reason'];
+
+/** Why a Worker's session failed: the provider's words for its error, its message, else the kind. */
+function errorText(reason: ErrorReason): string {
+  return (
+    providerErrorWords(reason.error?.code, SIGNAL_BOX_AGENTS) ??
+    reason.error?.message ??
+    (reason.kind === 'start_failed' ? '没有启动起来' : '进程出错退出')
+  );
+}
+
+/** The error note of a Worker that failed too many times in a row (`failing`), or null. */
+export function workerFailingNote(worker: Pick<WorkerView, 'failing' | 'failStreak' | 'state'>): string | null {
+  if (!worker.failing) return null;
+  const last = worker.state?.state === 'error' ? `（最近一次：${errorText(worker.state.reason)}）` : '';
+  // The user's own words clear the count and start it again (D281).
+  return `这个 Worker 连着失败了 ${worker.failStreak} 次${last}，程序不会再拉它起来。可以让 Coordinator 另开一个 Worker 接手，再归档它。在下面对它说话，它会重新开始。`;
+}
+
+const SWITCH_NOTE: Record<string, string> = {
+  dead: '这条会话不能用了。',
+  requested: '已要求换会话。',
+  cache_expired: '隔得久了，缓存已过期。',
+};
+
+/**
+ * The Server predicts a Router message. Only the tokens reason does not apply to direct talk.
+ * A request with no switch predicted for the next input
+ * is only said as registered: the page does not guess what comes later. Null otherwise, and for a Worker at
+ * its failure cap: its next input is refused (workers/sessions.ts sendToWorker), the failing note says so.
+ */
+export function workerSwitchNote(
+  worker: Pick<
+    WorkerView,
+    'nextInputSwitch' | 'switchRequested' | 'failing' | 'state' | 'fullContext' | 'status' | 'name' | 'contextUsage'
+  >,
+): string | null {
+  if (worker.failing) return null;
+  const why = worker.nextInputSwitch;
+  if (why && why !== 'tokens')
+    return `${SWITCH_NOTE[why] ?? `${switchWords(why)}。`}下一条发给它的话会进一条新会话，带着简报。`;
+  const usage = worker.contextUsage;
+  if (canSwitchWorker(worker) && usage?.usedTokens != null) {
+    const percent = usage.percent === null ? '' : `（${usage.percent}%）`;
+    const dispatch = why === 'tokens' ? `Coordinator 派活或你在 Coordinator 栏 @${worker.name} 时会换。` : '';
+    return `上下文已用 ${usage.usedTokens.toLocaleString('en-US')} token${percent}。直接对话不会因用量自动换会话，可点「换一条会话」。${dispatch}`;
+  }
+  if (!worker.switchRequested) return null;
+  return worker.state?.state === 'working' ? '已登记换会话的要求，这一轮做完之前不换。' : '已登记换会话的要求。';
+}
+
+/** The user can ask for a new session: an active full-context Worker not asked for one already, not at its failure cap. */
+export function canSwitchWorker(
+  worker: Pick<WorkerView, 'fullContext' | 'status' | 'switchRequested' | 'failing'>,
+): boolean {
+  return worker.fullContext && worker.status === 'active' && !worker.switchRequested && !worker.failing;
+}
+
+/** A session in the Worker's session picker: the current one, or one switched away from and why. */
+export function workerSessionOption(session: WorkerView['sessions'][number], currentId: string | null): string {
+  if (session.id === currentId) return `会话 ${session.n}（当前）`;
+  return session.endedReason ? `会话 ${session.n} · 已换（${switchWords(session.endedReason)}）` : `会话 ${session.n}`;
+}
+
+export interface TaskRow {
+  task: CoordinatorTaskVNext;
+  depth: number;
+  /** The last child under its parent: the connector line stops here. */
+  last: boolean;
+}
+
+/** Tasks not over as a tree by `parent`; done and dropped ones folded away in 「已完成 N」. */
+export function taskRows(tasks: readonly CoordinatorTaskVNext[]): { open: TaskRow[]; finished: TaskRow[] } {
+  const over = (task: CoordinatorTaskVNext) => task.status === 'done' || task.status === 'dropped';
+  const open = tasks.filter((task) => !over(task));
+  const ids = new Set(open.map((task) => task.n));
+  const rows: TaskRow[] = [];
+  const add = (task: CoordinatorTaskVNext, depth: number, last: boolean) => {
+    rows.push({ task, depth, last });
+    const children = open.filter((child) => child.parent === task.n);
+    children.forEach((child, index) => add(child, depth + 1, index === children.length - 1));
+  };
+  for (const task of open.filter((task) => task.parent === null || !ids.has(task.parent))) add(task, 0, false);
+  return { open: rows, finished: tasks.filter(over).map((task) => ({ task, depth: 0, last: false })) };
+}
+
+/** A Task's second line in the left column: the blocking Flag that names it, its latest note, whom it is given to. */
+export function taskLine(
+  task: CoordinatorTaskVNext,
+  flags: readonly CoordinatorFlag[],
+): { blockedBy: number | null; text: string } {
+  const flag = flags.find((each) => each.status === 'open' && each.blocking && each.links.includes(`T${task.n}`));
+  const given = task.workers.length > 0 ? `交给 ${task.workers.join('、')}` : null;
+  const text = [latestNote(task), given].filter(Boolean).join(' · ');
+  return { blockedBy: flag?.n ?? null, text };
+}
+
+export function flagRows(flags: readonly CoordinatorFlag[]): CoordinatorFlag[] {
+  const open = flags.filter((flag) => flag.status === 'open');
+  return [...open.filter((flag) => flag.blocking), ...open.filter((flag) => !flag.blocking)];
+}
+
+// A Worker's session (03-workers.md「session 的内容」), turn by turn: what it was given, the steps
+// folded into one line, the reply that ends the turn. Turns go by the persisted `Item.turn`, so a
+// turn split across pages is one turn again once the older page is in, whatever number of inputs it
+// took. What has no turn (an input no turn handled yet, the session getting ready) stays in the
+// block of the register it sits in (`toBlocks`), as the Workbench's session pane draws it.
+
+/**
+ * What an input in a Worker's session says besides its words: the user's own (no `origin`: said in the session
+ * or with `@name`), under the bubble; the brief of a new session and the hand-back's request, the program's,
+ * above it. The Router's and the first input go unmarked.
+ */
+export function workerInputNote(
+  item: Pick<UserMessageItem, 'origin'>,
+): { text: string; place: 'above' | 'below' } | null {
+  if (item.origin === undefined || item.origin === null) return { text: '你直接说的', place: 'below' };
+  if (item.origin === 'coordinator_brief' || item.origin === 'coordinator_handback')
+    return { text: serverMessageLine(item.origin, 'delivered'), place: 'above' };
+  return null;
+}
+
+/** Inputs and runs of steps in the order they came. */
+type TurnPart =
+  | { kind: 'input'; item: UserMessageItem }
+  | { kind: 'auth_mismatch'; item: AuthMismatchItem }
+  | { kind: 'steps'; id: number; steps: (ToolCallItem | AssistantTextItem)[] };
+
+export interface SessionTurn {
+  /** The lowest item id in it: stable while newer items arrive. */
+  key: number;
+  /** The persisted turn number; null while nothing in it has one. */
+  turn: number | null;
+  parts: TurnPart[];
+  reply: AssistantTextItem | null;
+  ended: boolean;
+  /** How it ended other than by coming to its end, or null. */
+  broke: string | null;
+  /** The step it is on, while the turn is not over. */
+  running: ToolCallItem | null;
+}
+
+export function sessionTurns(items: readonly Item[]): SessionTurn[] {
+  const groups = new Map<string, Item[]>();
+  for (const block of toBlocks([...items])) {
+    // The turn the block's own work belongs to: a user's message may have been handled by a later one.
+    const own = block.find((item) => item.kind !== 'user_message' && item.turn != null)?.turn ?? null;
+    for (const item of block) {
+      const turn = item.turn ?? own;
+      const key = turn === null ? `block:${block[0]!.id}` : `turn:${turn}`;
+      const group = groups.get(key);
+      if (group) group.push(item);
+      else groups.set(key, [item]);
+    }
+  }
+  const turns: SessionTurn[] = [];
+  for (const group of groups.values()) {
+    const turn = turnOf(group.sort((a, b) => a.id - b.id));
+    if (turn.parts.length > 0 || turn.reply || turn.broke) turns.push(turn);
+  }
+  return turns.sort((a, b) => a.key - b.key);
+}
+
+function turnOf(items: Item[]): SessionTurn {
+  const turn: SessionTurn = {
+    key: items[0]!.id,
+    turn: items.find((item) => item.turn != null)?.turn ?? null,
+    parts: [],
+    reply: null,
+    ended: false,
+    broke: null,
+    running: null,
+  };
+  for (const item of items) {
+    // The server numbers the mark of a stopped or lost process with the turn not over yet: content
+    // after it means the turn went on (a reopen, a release, a recovery), whatever the mark said.
+    if (isTurn([item])) {
+      turn.ended = false;
+      turn.broke = null;
+    }
+    if (item.kind === 'user_message') turn.parts.push({ kind: 'input', item: item as UserMessageItem });
+    else if (item.kind === 'auth_mismatch') turn.parts.push({ kind: 'auth_mismatch', item: item as AuthMismatchItem });
+    else if (item.kind === 'tool_call' || item.kind === 'assistant_text') {
+      const step = item as ToolCallItem | AssistantTextItem;
+      const last = turn.parts.at(-1);
+      if (last?.kind === 'steps') last.steps.push(step);
+      else turn.parts.push({ kind: 'steps', id: step.id, steps: [step] });
+    } else if (endsBlock(item)) {
+      turn.ended = true;
+      // A turn_end says how the turn came out; a process's mark only adds to it.
+      turn.broke = item.kind === 'turn_end' ? brokeWords(item) : (brokeWords(item) ?? turn.broke);
+    }
+  }
+  const last = turn.parts.at(-1);
+  const final = last?.kind === 'steps' ? last.steps.at(-1) : undefined;
+  if (turn.ended && last?.kind === 'steps' && final?.kind === 'assistant_text') {
+    turn.reply = final as AssistantTextItem;
+    last.steps.pop();
+    if (last.steps.length === 0) turn.parts.pop();
+  }
+  if (!turn.ended) {
+    const calls = turn.parts.flatMap((part) => (part.kind === 'steps' ? part.steps : []));
+    const call = calls.findLast((step): step is ToolCallItem => step.kind === 'tool_call');
+    turn.running = call?.state === 'running' ? call : null;
+  }
+  return turn;
+}
+
+function brokeWords(item: Item): string | null {
+  if (item.kind === 'session_interrupted') return '进程中断了';
+  if (item.kind !== 'turn_end') return null;
+  const { outcome, errorText } = item as TurnEndItem;
+  if (outcome === 'interrupted') return '这一轮被打断了';
+  if (outcome === 'usage_limit') return '额度用完了';
+  if (outcome === 'error') return errorText ? `这一轮出错了：${errorText}` : '这一轮出错了';
+  return null;
+}

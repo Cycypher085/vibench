@@ -1,0 +1,7 @@
+<div class="dk-h">工作量<span class="grow"></span><span class="c3" style="font-weight: 400; font-size: 12px">{{selName}}</span></div>
+<div class="dk-nums"><sc-for list="{{nums}}" as="n" hint-placeholder-count="4"><div class="dk-num"><span class="n">{{n.n}}</span><span class="l">{{n.l}}</span></div></sc-for></div>
+<sc-if value="{{noSel}}"><div class="dk-ptab" style="margin-top: 22px">
+<div class="dk-ptr hd"><span>Project</span><span>等你</span><span>open</span><span>进行中</span></div>
+<sc-for list="{{ptab}}" as="r"><button class="dk-ptr" onClick="{{r.pick}}" title="选中 {{r.name}}"><span class="nm">{{r.name}}</span><span class="{{r.wcls}}">{{r.w}}</span><span>{{r.open}}</span><span class="{{r.lcls}}">{{r.live}}</span></button></sc-for>
+</div></sc-if>
+<sc-if value="{{botSlot}}"><div class="dk-slot" style="margin: 28px 0 0"><b>给 Bot 留的位置（这一期没有）</b>有了 Bot 之后，这一栏上面是它的 conversation、Inbox、Routines，统计挪到下面。Bot 做出来之前这里没有入口。</div></sc-if>

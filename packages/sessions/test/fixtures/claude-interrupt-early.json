@@ -1,0 +1,355 @@
+{
+ "agent": "claude",
+ "source": "p3 record interrupt-early",
+ "note": "Interrupted right after claude took the input (its receipt), before any assistant message: a turn without any text.",
+ "steps": [
+  {
+   "event": {
+    "name": "session.started",
+    "ts": "2026-12-01T09:39:13.200Z",
+    "payload": {
+     "agentSessionId": "692679a9-b83a-42f8-a53e-5875c3e91dc0",
+     "cwd": "/tmp/vibench-fixture/repo",
+     "transcriptPath": "/Users/user/.claude/projects/-tmp-vibench-fixture-repo/692679a9-b83a-42f8-a53e-5875c3e91dc0.jsonl"
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:13.200Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "hook_started",
+      "hook_id": "15585703-1e5c-4afa-addb-bb983f5828d0",
+      "hook_name": "SessionStart:startup",
+      "hook_event": "SessionStart",
+      "uuid": "fd16a468-f244-4363-874c-bd15d6156a66",
+      "session_id": "692679a9-b83a-42f8-a53e-5875c3e91dc0"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:13.200Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "hook_response",
+      "hook_id": "15585703-1e5c-4afa-addb-bb983f5828d0",
+      "hook_name": "SessionStart:startup",
+      "hook_event": "SessionStart",
+      "output": "",
+      "stdout": "",
+      "stderr": "",
+      "exit_code": 0,
+      "outcome": "success",
+      "uuid": "3288c9c4-3ad7-45d2-9b5f-469e97020fcd",
+      "session_id": "692679a9-b83a-42f8-a53e-5875c3e91dc0"
+     }
+    }
+   }
+  },
+  {
+   "send": "a",
+   "text": "Write a 400-word story about a lighthouse keeper.",
+   "inputId": "bef5cb74-9472-4b44-88f4-00d4a3cbe8ed"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:13.207Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "bef5cb74-9472-4b44-88f4-00d4a3cbe8ed",
+      "state": "queued",
+      "uuid": "4597b37f-f593-4046-9065-c1f5fbfed1a8",
+      "session_id": "692679a9-b83a-42f8-a53e-5875c3e91dc0"
+     }
+    }
+   }
+  },
+  {
+   "receipt": "a"
+  },
+  {
+   "interrupt": true
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:13.212Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "bef5cb74-9472-4b44-88f4-00d4a3cbe8ed",
+      "state": "started",
+      "uuid": "b3ad1079-5098-42be-b120-12d0c280095c",
+      "session_id": "692679a9-b83a-42f8-a53e-5875c3e91dc0"
+     }
+    }
+   }
+  },
+  {
+   "interruptReceipt": true
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:13.283Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/tmp/vibench-fixture/repo",
+      "session_id": "692679a9-b83a-42f8-a53e-5875c3e91dc0",
+      "tools": [
+       "Task",
+       "Bash",
+       "CronCreate",
+       "CronDelete",
+       "CronList",
+       "DesignSync",
+       "Edit",
+       "EnterWorktree",
+       "ExitWorktree",
+       "ListAgents",
+       "LSP",
+       "McpTaskCheck",
+       "Monitor",
+       "NotebookEdit",
+       "PushNotification",
+       "Read",
+       "RemoteTrigger",
+       "ScheduleWakeup",
+       "SendMessage",
+       "Skill",
+       "TaskStop",
+       "ToolSearch",
+       "WebSearch",
+       "Workflow",
+       "Write"
+      ],
+      "mcp_servers": [],
+      "model": "claude-sonnet-5",
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "terminal_slash_commands": [],
+      "apiKeySource": "none",
+      "claude_code_version": "2.1.332",
+      "output_style": "default",
+      "agents": [],
+      "skills": [],
+      "plugins": [],
+      "capabilities": [
+       "interrupt_receipt_v1",
+       "interrupt_cancel_queued_v1",
+       "interrupt_send_now_v1",
+       "interrupt_requeue_taken_v1",
+       "msg_lifecycle_v1",
+       "request_marker_lists_v1",
+       "ask_user_question_unanswered_v1",
+       "lifecycle_wakeup_source_v1",
+       "sdk_mcp_tools_list_changed",
+       "sdk_mcp_manifests",
+       "mcp_read_resource_v1",
+       "mcp_tool_ui_meta_v1",
+       "ui_surface_v1",
+       "mcp_call_result_not_for_model_v1",
+       "mcp_call_soft_error_result_v1",
+       "mcp_call_check_permissions_v1",
+       "voice_call_talk_line_v1",
+       "withdrawn_files_note_v2",
+       "withdrawn_tools_v1",
+       "ui_pane_widget_v1",
+       "reload_plugins_refuse_if_busy_v1",
+       "get_usage_detached_v1",
+       "silent_resend_files_v1"
+      ],
+      "analytics_disabled": false,
+      "product_feedback_disabled": false,
+      "served_by_anthropic": true,
+      "uuid": "61d6db1e-3a68-4953-a8b5-3810af27ffa0",
+      "sandbox_enabled": false,
+      "memory_paths": {
+       "auto": "/Users/user/.claude/projects/-tmp-vibench-fixture-repo/memory/"
+      },
+      "original_cwd": "/tmp/vibench-fixture/repo",
+      "additional_directories": [],
+      "messaging_socket_path": "/tmp/vibench-fixture/messaging.sock",
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "per_turn_effort_active": false,
+      "ultrathink_available": false,
+      "ultrathink_typed_raises": false,
+      "view_mode": "default",
+      "user_message_uuids": [
+       "bef5cb74-9472-4b44-88f4-00d4a3cbe8ed"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:13.964Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "commands_changed",
+      "commands": [],
+      "uuid": "acf9b6ea-837f-408c-b800-2e030a3c4cd1",
+      "session_id": "692679a9-b83a-42f8-a53e-5875c3e91dc0"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:14.030Z",
+    "payload": {
+     "message": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Write a 400-word story about a lighthouse keeper."
+      },
+      "session_id": "692679a9-b83a-42f8-a53e-5875c3e91dc0",
+      "parent_tool_use_id": null,
+      "uuid": "bef5cb74-9472-4b44-88f4-00d4a3cbe8ed",
+      "timestamp": "2026-12-01T09:39:13.272Z",
+      "isReplay": true
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:14.031Z",
+    "payload": {
+     "message": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "type": "text",
+         "text": "[Request interrupted by user]"
+        }
+       ]
+      },
+      "parent_tool_use_id": null,
+      "session_id": "692679a9-b83a-42f8-a53e-5875c3e91dc0",
+      "uuid": "dffd6ee7-db71-4ef6-aa50-f34550544dab",
+      "timestamp": "2026-12-01T09:39:14.030Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:14.033Z",
+    "payload": {
+     "message": {
+      "duration_api_ms": 0,
+      "stop_reason": null,
+      "session_id": "692679a9-b83a-42f8-a53e-5875c3e91dc0",
+      "total_cost_usd": 0,
+      "usage": {
+       "output_tokens_details": {
+        "thinking_tokens": 0
+       },
+       "input_tokens": 0,
+       "cache_creation_input_tokens": 0,
+       "cache_read_input_tokens": 0,
+       "output_tokens": 0,
+       "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+       },
+       "service_tier": "standard",
+       "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 0
+       },
+       "inference_geo": "",
+       "iterations": [],
+       "speed": "standard",
+       "fallback_credit": null
+      },
+      "modelUsage": {},
+      "permission_denials": [],
+      "terminal_reason": "aborted_streaming",
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "subagent_stats": {
+       "spawned": 0,
+       "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+       },
+       "started_in_background": 0,
+       "max_depth": 0,
+       "spawned_by_subagents": 0,
+       "completed": 0,
+       "failed": 0,
+       "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+       },
+       "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+       },
+       "by_type": {}
+      },
+      "safety_stops": 0,
+      "is_error": true,
+      "num_turns": 2,
+      "subtype": "error_during_execution",
+      "errors": [
+       "[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null"
+      ],
+      "user_message_uuid": "bef5cb74-9472-4b44-88f4-00d4a3cbe8ed",
+      "type": "result",
+      "duration_ms": 818,
+      "uuid": "31fc2f7f-37a1-45e6-ad5f-6517fca43bae",
+      "user_message_uuids": [
+       "bef5cb74-9472-4b44-88f4-00d4a3cbe8ed"
+      ],
+      "queued_turn_count": 0,
+      "result_index": 0,
+      "model_usage_since_last_result": {},
+      "credential_expires_at": "2026-12-29T00:30:36.470Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T09:39:14.034Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "bef5cb74-9472-4b44-88f4-00d4a3cbe8ed",
+      "state": "cancelled",
+      "uuid": "b5aa5323-66ac-42be-afdb-bd70dd6a6d22",
+      "session_id": "692679a9-b83a-42f8-a53e-5875c3e91dc0"
+     }
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>素材 · Tasks 和 Workers</title>
+<link rel="stylesheet" href="../coordinator-kit/lp.css">
+<style>
+.tw { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); height: 520px; margin-top: 28px; }
+.tw > div { display: flex; flex-direction: column; min-height: 0; }
+.scrollv { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--seam) transparent; }
+.sec-t { font-size: 12.5px; font-weight: 600; color: var(--ink); padding: 14px 10px 4px; }
+.tk { transition: background-color 1.2s ease-out; }
+.tk.flash { background: var(--amber-ground); transition: none; }
+.tk .sub, .wk .sub { font-size: 12.5px; color: var(--meta); }
+.tk .side, .wk .side { font-size: 12px; }
+.link { color: var(--blue-ink); font-weight: 600; cursor: pointer; }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.okby { color: var(--ink2); text-decoration: underline; text-decoration-color: var(--input); text-underline-offset: 3px; }
+.wk { cursor: pointer; }
+.wk:hover { background: var(--hover); }
+.wk .top1 { display: flex; gap: 6px; align-items: baseline; }
+.wk .role { font-size: 12px; color: var(--meta); }
+.wk .hold { font-size: 12px; color: var(--meta); }
+.wk .hold button { color: var(--ink2); }
+.wk .hold button:hover { color: var(--ink); text-decoration: underline; }
+.crumbs { display: flex; gap: 6px; align-items: center; font-size: 14px; }
+.crumbs button { color: var(--meta); font-weight: 600; }
+.crumbs button:hover { color: var(--ink); }
+.sess { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+.strip { display: flex; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--seam); font-size: 12.5px; color: var(--ink2); width: 100%; }
+.strip:hover { box-shadow: inset 0 0 0 1px var(--input); }
+.fold { font-size: 12.5px; color: var(--meta); }
+.gitf { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--meta); }
+.gitf .mono { font-size: 11.5px; }
+@media (max-width: 760px) { .tw { grid-template-columns: minmax(0, 1fr); height: auto; } .tw > .pane-l { box-shadow: 0 1px 0 var(--seam); } }
+</style>
+</head>
+<body>
+<header class="mat"><div class="wrap"><span class="wordmark">VIBENCH</span><span class="note">landing 素材 · Tasks 和 Workers</span></div></header>
+
+<section class="band paper"><div class="wrap">
+  <h2 class="sec">谁在做什么，不用点开会话看</h2>
+  <p class="sec-lead">Router 把工作记成 Task，交给 Worker 去做。左边每个 Task 写着交给了谁、最新的进展；右边每个 Worker 写着此刻在做哪一步，手上挂着它的 Task。点 Worker 的名字进到它的会话，看它最后交了什么、git 上动了什么；点 T3 这样的编号，回到左边那一条。</p>
+  <div class="frame tw" style="box-shadow:0 0 0 1px var(--seam)">
+    <div class="pane-l"><div class="pane-head"><span class="coltitle">Tasks</span></div><div class="scrollv" style="flex:1;padding:4px 8px 12px" id="tasks"></div></div>
+    <div style="background:var(--bg)"><div class="pane-head" id="rhead"></div><div class="scrollv" style="flex:1" id="rbody"></div></div>
+  </div>
+</div></section>
+
+<script src="../coordinator-kit/lp.js"></script>
+<script>
+{
+  const { ic, $, $$ } = LP;
+  const TASKS = [
+    { id: 'T1', t: '出方案', s: 'done', age: '2 时', to: 'search-approach', ok: '你认可的' },
+    { id: 'T2', t: '建索引', s: 'sub', age: '8 分', to: 'search-index', note: '回填跑完，3,214 条 2.1 秒 · search-index · 8 分钟前' },
+    { id: 'T3', t: '搜索接口', s: 'doing', age: '41 分', to: 'search-api', note: '分页和高亮做完，在补测试 · search-api · 3 分钟前' },
+    { id: 'T4', t: 'review', s: 'todo', age: '41 分', to: '', note: '依赖 T2、T3' },
+    { id: 'T5', t: '在 node 上跑基准', s: 'doing', age: '6 分', to: 'fts5-check', note: '' }
+  ];
+  const WK = [
+    { n: 'search-api', st: 'ask', role: 'execute', ag: 'claude', age: '12 分', now: 'Q2 已关掉的 Issue 默认要不要搜出来？', msg: '做 T3：搜索接口，支持分页和命中高亮。在 worktree 里做。', fold: '读了 11 个文件 · 改了 4 个 · 跑了 3 条命令', reply: '分页和高亮做完了，测试在补。有一处我定不了：已关掉的 Issue 默认要不要搜出来？先按不搜写了。', git: { dirty: true } },
+    { n: 'fts5-check', st: 'work', role: 'verify', ag: 'codex', age: '6 分', now: 'Bash ssh node.ts sqlite3 --version · 2 分钟', msg: '做 T5：在 node 上用 3,214 条数据跑一遍搜索的基准，记下 p50 和 p95。', fold: '跑了 2 条命令', reply: '' },
+    { n: 'search-index', st: 'idle', role: 'execute', ag: 'codex', age: '8 分', now: '回填跑完，3,214 条 2.1 秒', msg: '做 T2：给 Issue 的标题和正文建 FTS5 索引，旧数据回填。', fold: '读了 7 个文件 · 改了 3 个 · 跑了 5 条命令', reply: '索引建好了，迁移跑过，旧数据回填 3,214 条用了 2.1 秒。', git: { branch: 'main', commit: 'a41c9e2' } },
+    { n: 'search-split', st: 'idle', role: 'advisor', ag: 'claude', age: '43 分', now: '把方案拆成可以并行的几块', msg: '把 A1 方案拆成可以并行的几块，写清依赖。', fold: '读了 9 个文件', reply: '拆成 T2 建索引、T3 搜索接口，两块不碰同一个文件；T4 review 等它们都交了再开。' },
+    { n: 'search-approach', st: 'off', role: 'design', ag: 'claude', age: '2 时', now: '已归档', msg: '做 T1：出搜索的方案，比较 FTS5 和外部服务。', fold: '读了 12 个文件 · 跑了 2 条命令', reply: '方案交了，见 A1 方案.md：用 FTS5，索引和接口能分开做。' }
+  ];
+  const GROUPS = [['ask', '等你回答'], ['work', '工作中'], ['idle', '空闲'], ['off', '已归档']];
+  let inside = '';
+
+  function rTasks() {
+    $('#tasks').innerHTML = TASKS.map((t) => `<div class="row row2 tk" id="task-${t.id}"><span class="sq sq-${t.s}"></span><div class="main"><p class="l1"><span class="meta tab">${t.id}</span> ${t.t}</p><p class="sub">${t.ok ? `<span class="okby">${t.ok}</span> · ` : ''}${t.note ? t.note + ' · ' : ''}${t.to ? `交给 <span class="link" data-w="${t.to}">${t.to}</span>` : '还没交给谁'}</p></div><span class="side tab">${t.age}</span></div>`).join('');
+  }
+  function rRight() {
+    if (!inside) {
+      $('#rhead').innerHTML = '<span class="coltitle">Workers</span>';
+      $('#rbody').innerHTML = '<div style="padding:4px 8px 12px">' + GROUPS.map(([k, label]) => {
+        const ws = WK.filter((w) => w.st === k);
+        return ws.length ? `<p class="grp">${label}</p>` + ws.map((w) => {
+          const hold = TASKS.filter((t) => t.to === w.n && t.s !== 'done');
+          return `<div class="row row2 wk" data-w="${w.n}"><span class="lamp l-${w.st}"></span><div class="main"><p class="top1"><span class="l1" ${k === 'off' ? 'style="color:var(--meta)"' : ''}>${w.n}</span><span class="role">${w.role} · ${w.ag}</span></p><p class="sub ell">${w.now}</p>${hold.map((t) => `<p class="hold">└ <button data-t="${t.id}">${t.id} ${t.t}</button></p>`).join('')}</div><span class="side tab" style="${k === 'ask' ? 'color:var(--amber-ink);font-weight:600' : 'color:var(--meta)'}">${w.age}</span></div>`;
+        }).join('') : '';
+      }).join('') + '</div>';
+    } else {
+      const w = WK.find((x) => x.n === inside), hold = TASKS.filter((t) => t.to === w.n && (t.s === 'doing' || t.s === 'sub'));
+      $('#rhead').innerHTML = `<span class="crumbs"><button id="up">Workers</button><span class="meta">›</span><span class="ink" style="font-weight:600">${w.n}</span></span>`;
+      const git = w.git ? (w.git.branch ? `<p class="gitf">${ic('git', 's')}<span class="mono">${w.git.branch} · ${w.git.commit}</span></p>` : `<p class="gitf">${ic('git', 's')}<span>有未提交的改动</span></p>`) : '';
+      $('#rbody').innerHTML = `<div class="sess fade-in">
+        <p style="display:flex;gap:8px;align-items:center;font-size:13px"><span class="lamp l-${w.st}"></span><span class="ink">${{ ask: '等你回答', work: '在工作', idle: '空闲', off: '已归档' }[w.st]} · ${w.age}</span><span class="meta">${w.role} · ${w.ag}</span></p>
+        ${hold.map((t) => `<button class="strip" data-t="${t.id}"><span class="sq sq-${t.s}"></span><span class="meta tab">${t.id}</span><span style="flex:1">${t.t}</span><span class="meta">${t.note ? t.note.split(' · ')[0] : ''}</span></button>`).join('')}
+        <div class="divider">今天</div>
+        <div class="bubble">${w.msg}</div>
+        <p class="fold">${w.fold}</p>
+        ${w.reply ? `<div class="reply">${w.reply}</div>${git}` : `<p class="act-line"><span class="lamp l-work"></span>${w.now}</p>`}
+      </div>`;
+      $('#up').onclick = () => { inside = ''; rRight(); };
+    }
+    wire();
+  }
+  function flashTask(id) {
+    const el = $('#task-' + id);
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    el.classList.add('flash');
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('flash')));
+  }
+  function wire() {
+    $$('[data-w]').forEach((el) => el.onclick = (e) => { e.stopPropagation(); inside = el.dataset.w; rRight(); });
+    $$('[data-t]').forEach((el) => el.onclick = (e) => { e.stopPropagation(); flashTask(el.dataset.t); });
+  }
+  rTasks(); rRight();
+}
+</script>
+</body>
+</html>

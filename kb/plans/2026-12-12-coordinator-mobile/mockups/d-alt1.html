@@ -1,0 +1,546 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>D Alt 1 · Coordinator 手机版</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+
+:root{color-scheme:light dark;
+--pg:light-dark(#ffffff,#101010);--bg:light-dark(#ffffff,#1b1b1b);
+--fill:light-dark(#f2f2f2,#2a2a2a);--fill2:light-dark(#e4e4e4,#363636);--line:light-dark(#e6e6e6,#2f2f2f);
+--t1:light-dark(#1d1d1d,#ececec);--t2:light-dark(#5c5c5c,#a8a8a8);--t3:light-dark(#747474,#8c8c8c);
+--amber:light-dark(#9a6800,#e1a63a);--amber-f:light-dark(#fbf2de,#33291a);
+--red:light-dark(#c63434,#ef6b6b);--red-f:light-dark(#fbeaea,#382121);
+--blue:light-dark(#2563c9,#8ab4f8);--green:light-dark(#2b8a50,#5cbf72);
+--bezel:light-dark(#1b1b1b,#000);--edge:light-dark(#1b1b1b,#3c3c3c);--scrim:light-dark(rgba(0,0,0,.26),rgba(0,0,0,.55));
+--sys:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+--mono:ui-monospace,"SF Mono",Menlo,monospace;
+--gut:max(5vw,16px,env(safe-area-inset-left,0px));--side:max(var(--gut),calc((100vw - 1240px)/2))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--t1);font:16px/1.6 var(--sys);overflow-x:clip;-webkit-font-smoothing:antialiased}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:var(--gut);padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{padding-bottom:18px}
+.tophead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px 56px;align-items:end}
+h1{font-size:clamp(34px,5vw,48px);line-height:1.08;letter-spacing:-.02em;margin:0;font-weight:700}
+.ver{display:inline-grid;place-items:center;width:1.2em;height:1.2em;border-radius:.26em;background:var(--t1);color:var(--pg);font-size:.78em;margin-right:.38em;vertical-align:.1em}
+.lede{font-size:17px;max-width:38em;margin:14px 0 0;color:var(--t2)}
+.figs{display:flex;gap:28px;margin:0}
+.figs div{border-top:2px solid var(--t1);padding-top:8px;width:8.2em}
+.figs dt{font-size:13px;color:var(--t2);line-height:1.35;min-height:2.7em}
+.figs dd{margin:6px 0 0;font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1;white-space:nowrap}
+.figs dd small{font-size:15px;font-weight:600;margin-left:3px}
+.filmbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 var(--side) 14px}
+.filmbar p{margin:0;font-size:14px;color:var(--t2)}
+.navs{display:flex;gap:8px;flex:none}
+.navb{width:40px;height:40px;border-radius:50%;border:1px solid var(--fill2);background:var(--pg);color:var(--t1);display:grid;place-items:center;cursor:pointer}
+.navb:hover{background:var(--fill)}
+.navb svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.strip{display:flex;gap:28px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px var(--side) 20px;scroll-padding-inline:var(--side);scrollbar-width:thin;outline:none}
+.shot{flex:none;width:min(360px,calc(100vw - 2*var(--gut)));margin:0;scroll-snap-align:start}
+.shot figcaption{margin-top:14px;font-size:14.5px;color:var(--t2);line-height:1.55}
+.shot figcaption b{display:block;color:var(--t1);font-size:16px;margin-bottom:3px}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 40px}
+.cols h2,.cmpwrap h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
+.cols ul,.shared ul{margin:0;padding-left:1.1em}
+.cols li,.shared li{margin:0 0 8px}
+.cmpwrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px 48px;align-items:start}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{font-size:13.5px;color:var(--t2);font-weight:600;border-bottom:1.5px solid var(--t1);white-space:nowrap}
+td:first-child{color:var(--t2);width:42%}
+.cur{background:var(--fill);color:var(--t1);font-weight:600}
+thead th.cur{color:var(--t1)}
+.foot{font-size:14px;color:var(--t2);border-top:1px solid var(--line);padding-top:18px}
+.foot a{color:var(--blue)}
+@media(max-width:900px){.cols{grid-template-columns:1fr}.cmpwrap{grid-template-columns:1fr}}
+@media(max-width:760px){.tophead{grid-template-columns:1fr}.figs{gap:14px}.figs div{flex:1;width:auto}.figs dd{font-size:28px}}
+@media(max-width:600px){table{font-size:13.5px}th,td{padding:7px 5px}}
+
+/* ── 手机里的界面：照 Coordinator 现在的视觉（中性灰，琥珀=等你，红=出错，蓝=能点的引用） ── */
+.ph{position:relative;height:760px;border-radius:48px;border:9px solid var(--bezel);box-shadow:0 0 0 1px var(--edge);background:var(--bg);overflow:hidden;font:15px/1.45 var(--sys);color:var(--t1)}
+.ph :where(button){font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+.ph p{margin:0}
+.ph code{font:12.5px var(--mono);background:var(--fill);padding:0 4px;border-radius:4px}
+.scr{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+.di{position:absolute;top:9px;left:50%;width:92px;height:27px;border-radius:14px;background:#000;transform:translateX(-50%);z-index:9}
+.hi{position:absolute;bottom:7px;left:50%;width:116px;height:5px;border-radius:3px;background:var(--t1);transform:translateX(-50%);z-index:9}
+.sb{height:46px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:2px 24px 0 32px;font-weight:600;font-size:15px}
+.sbr{width:66px;height:13px;color:var(--t1)}
+.ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ic.s{width:16px;height:16px}
+.hd{height:46px;flex:none;display:flex;align-items:center;gap:2px;padding:0 8px}
+.ib{width:38px;height:38px;display:grid;place-items:center;border-radius:10px;color:var(--t2);position:relative;flex:none}
+.dot{position:absolute;top:7px;right:6px;width:8px;height:8px;border-radius:50%;box-shadow:0 0 0 2px var(--bg)}
+.dot.am{background:var(--amber)}.dot.dr{background:var(--red)}
+.ttl{font-weight:600;font-size:17px;display:flex;align-items:center;gap:3px;white-space:nowrap;overflow:hidden;padding-left:2px}
+.ttl .ic{color:var(--t3)}
+.grow{flex:1}
+.seg{display:flex;border-bottom:1px solid var(--line);flex:none;padding:0 6px}
+.seg span{flex:1;text-align:center;padding:8px 0 10px;font-size:14.5px;color:var(--t2);position:relative;display:flex;justify-content:center;align-items:center;gap:5px}
+.seg .on{color:var(--t1);font-weight:600}
+.seg .on::after{content:"";position:absolute;left:26%;right:26%;bottom:-1px;height:2px;background:var(--t1);border-radius:2px}
+.seg i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.seg .n{color:var(--t3);font-weight:400;font-size:13px}
+.body{flex:1;min-height:0;overflow:hidden;padding:8px 16px}
+/* Thread */
+.seen{display:flex;align-items:center;gap:8px;color:var(--blue);font-size:12.5px;margin:2px 0 10px}
+.seen::before,.seen::after{content:"";flex:1;height:1px;background:currentColor;opacity:.35}
+.fold{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--t2);padding:3px 0 3px 10px;border-left:2px solid var(--fill2);margin:8px 0 6px;width:100%}
+.fold .ic{color:var(--t3)}
+.rp{margin:4px 0 14px;font-size:15px;line-height:1.5}
+.sys{font-size:13px;color:var(--t3);text-align:center;margin:8px 0}
+.wn{color:var(--blue);white-space:nowrap;text-decoration:none}
+.sid{text-decoration:underline;text-decoration-color:var(--fill2);text-underline-offset:3px;text-decoration-thickness:1.5px}
+.gc{border:1px solid var(--line);border-radius:14px;padding:10px 12px 8px;margin:6px 0 12px}
+.gc h4{font-size:13.5px;font-weight:600;margin:0 0 4px;display:flex;gap:6px;align-items:center}
+.gq{display:grid;grid-template-columns:auto 1fr auto;gap:8px;font-size:13.5px;padding:4px 0;align-items:baseline}
+.gq b{font-weight:500;color:var(--t2)}
+.gq span:last-child{color:var(--amber);font-size:12.5px;white-space:nowrap}
+.gc .go{display:block;margin-top:6px;font-size:13.5px;font-weight:600;color:var(--t1);padding:7px 0 2px;border-top:1px solid var(--line);width:100%}
+/* 底部 */
+.wait{flex:none;margin:0 10px 6px;background:var(--amber-f);border-radius:12px;padding:8px 12px;display:grid;grid-template-columns:auto 1fr auto;gap:1px 8px;align-items:center;font-size:13.5px}
+.wait .q{grid-column:2/4;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wait .tm{color:var(--amber);font-size:12.5px;white-space:nowrap}
+.cmp{flex:none;display:flex;align-items:flex-end;gap:8px;padding:6px 10px 28px}
+.fld{flex:1;min-height:38px;border-radius:19px;background:var(--fill);padding:8px 14px;color:var(--t3);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rb{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--fill);color:var(--t2)}
+.rb.send{background:var(--fill2);color:var(--t3)}
+.stop{height:38px;border-radius:19px;padding:0 13px;display:flex;gap:6px;align-items:center;border:1.5px solid var(--red);color:var(--red);font-size:14px;font-weight:600;flex:none}
+/* 状态图标：16px，外形说是什么（圆=Agent，圆角方=Task），里面的记号说现在怎样 */
+.si{position:relative;display:inline-block;width:16px;height:16px;flex:none;vertical-align:-3px}
+.si::before{content:"";position:absolute;left:1.75px;top:1.75px;width:12.5px;height:12.5px;border-radius:50%;border:1.5px solid currentColor}
+.si::after{content:"";position:absolute}
+.wn .si{margin-right:3px}
+.si-idle,.si-archived,.si-todo,.si-submitted,.si-done{color:var(--t3)}
+.si-idle::before{border-style:dashed}
+.si-archived::before{background:currentColor}
+.si-working{color:var(--t2);animation:spin 1.6s linear infinite}
+.si-working::before{border-right-color:transparent}
+.si-waiting_user{color:var(--amber)}
+.si-waiting_user::after{left:4.25px;top:4.25px;width:7.5px;height:7.5px;border-radius:50%;background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
+.si-waiting_system{color:var(--t2)}
+.si-waiting_system::after{left:5.9px;top:5.6px;width:4.2px;height:4.8px;border-left:1.5px solid currentColor;border-right:1.5px solid currentColor}
+.si-error{color:var(--red)}
+.si-error::after{left:7.2px;top:4.6px;width:1.6px;height:4px;border-radius:1px;background:currentColor;box-shadow:0 5.2px 0 0 currentColor}
+.si-todo::before,.si-doing::before,.si-submitted::before,.si-done::before{border-radius:3.5px}
+.si-doing{color:var(--t2)}
+.si-doing::after{left:4.25px;top:8px;width:7.5px;height:3.75px;border-radius:0 0 1.5px 1.5px;background:currentColor}
+.si-done::before{background:currentColor}
+.si-done::after{left:5.6px;top:4.4px;width:3.4px;height:5.8px;border-right:1.6px solid var(--bg);border-bottom:1.6px solid var(--bg);transform:rotate(40deg)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.si-working{animation:none}}
+/* 列表和节 */
+.lbl{font-size:13px;color:var(--t2);font-weight:600;margin:14px 0 4px;display:flex;gap:6px;align-items:baseline}
+.lbl:first-child{margin-top:4px}
+.lbl .n{color:var(--t3);font-weight:400}
+.kv{margin:0}
+.kv dt{font-size:12.5px;color:var(--t3);margin-top:6px}
+.kv dd{margin:0;font-size:14.5px;line-height:1.5}
+.c2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.c3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.row{display:grid;grid-template-columns:22px 1fr auto;column-gap:4px;padding:6px 0;align-items:baseline}
+.row .r1{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .r1 em{font-style:normal;color:var(--t3);font-size:13px;font-weight:400;margin-left:5px}
+.row .tm{font-size:12.5px;color:var(--t3);white-space:nowrap;padding-left:8px}
+.row .tm.am{color:var(--amber)}
+.row .l2{grid-column:2/4;font-size:13.5px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .tk{grid-column:2/4;font-size:13px;color:var(--t2);display:flex;gap:5px;align-items:center;margin-top:2px}
+.am{color:var(--amber)}.red{color:var(--red)}
+.grp{font-size:13px;color:var(--t2);font-weight:600;margin:9px 0 0;display:flex;gap:6px}
+.grp:first-child{margin-top:2px}
+.grp .n{color:var(--t3);font-weight:400}
+.flag{width:16px;height:16px;color:var(--amber);stroke-width:1.8}
+/* 底部升起的面板 */
+.scrim{position:absolute;inset:0;background:var(--scrim);z-index:3}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg);border-radius:18px 18px 0 0;display:flex;flex-direction:column;z-index:4}
+.grab{width:38px;height:5px;border-radius:3px;background:var(--fill2);margin:7px auto 2px;flex:none}
+.shd{display:flex;align-items:center;gap:6px;padding:6px 16px 8px;font-size:14px;flex:none}
+.shd b{font-weight:600}
+.sbody{flex:1;min-height:0;overflow:hidden;padding:0 16px}
+.qn{font-size:12.5px;color:var(--t3);font-weight:600}
+.qt{font-size:16px;font-weight:600;line-height:1.4;margin:1px 0 4px}
+.imp{font-size:13.5px;color:var(--t2);margin-bottom:8px}
+.imp b{font-weight:600;color:var(--t1);margin-right:4px}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.tag{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 9px;border-radius:8px;background:var(--fill);font-size:13px;white-space:nowrap}
+.tag .ic{width:14px;height:14px;color:var(--t2)}
+.opt{display:grid;grid-template-columns:18px 1fr;gap:1px 10px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;margin-top:6px;width:100%;align-items:start}
+.ph .opt{text-align:left}
+.rd{width:18px;height:18px;border-radius:50%;border:1.6px solid var(--t3);margin-top:1px}
+.opt.sel{border-color:var(--t1);background:var(--fill)}
+.opt.sel .rd{border:5.5px solid var(--t1)}
+.opt .sub{grid-column:2;font-size:13px;color:var(--t2)}
+.rec{font-size:12px;color:var(--t2);border:1px solid var(--fill2);border-radius:6px;padding:0 5px;margin-left:6px;font-weight:400}
+.alt{display:flex;gap:18px;font-size:13.5px;color:var(--t2);padding:9px 2px 4px}
+.qrow{display:grid;grid-template-columns:auto 1fr auto;gap:8px;padding:10px 0;border-top:1px solid var(--line);margin-top:8px;font-size:14px;align-items:baseline}
+.qrow .qn{font-size:13px}
+.sfoot{flex:none;display:flex;align-items:center;justify-content:space-between;padding:10px 16px 30px;border-top:1px solid var(--line)}
+.sfoot span{font-size:13.5px;color:var(--t2)}
+.pbtn{height:40px;border-radius:20px;padding:0 22px;background:var(--t1);color:var(--bg)!important;font-weight:600;font-size:15px}
+/* Worker 的 session */
+.wsub{flex:none;padding:0 16px 10px;border-bottom:1px solid var(--line);font-size:13.5px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;color:var(--t2)}
+.ub{margin:10px 0 12px auto;max-width:86%;background:var(--fill);border-radius:16px 16px 4px 16px;padding:8px 12px;width:fit-content;font-size:14.5px}
+.ubl{font-size:12.5px;color:var(--t3);text-align:right;margin-top:8px}
+.proc{font-size:13px;color:var(--t2);margin:6px 0;display:flex;gap:6px;align-items:center}
+.now{font-size:13.5px;margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--fill)}
+.now code{background:none;padding:0}
+.dots{display:inline-flex;gap:3px;margin-left:4px;vertical-align:2px}
+.dots i{width:4px;height:4px;border-radius:50%;background:var(--t3);animation:blink 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes blink{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.dots i{animation:none}}
+[hidden]{display:none!important}
+.ver.w{width:auto;padding:0 .24em}
+/* 首页，来自 B */
+.lg{display:flex;align-items:center;padding:4px 10px 2px 18px;flex:none}
+.lg h3{margin:0;font-size:28px;font-weight:700;letter-spacing:-.02em;flex:1}
+.qh{font-size:13px;color:var(--t2);font-weight:600;padding:8px 18px 2px;display:flex;gap:6px;flex:none}
+.qh .n{color:var(--t3);font-weight:400}
+.td,.crow{display:grid;grid-template-columns:24px 1fr auto;column-gap:6px;padding:9px 18px 9px 16px;border-bottom:1px solid var(--line);align-items:baseline}
+.crow{border:0;padding-block:7px}
+.td .a,.crow .a{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crow .a{font-weight:500}
+.td .tm,.crow .tm{font-size:12.5px;color:var(--t3);white-space:nowrap;padding-left:8px}
+.td .tm.am{color:var(--amber)}
+.td .b{grid-column:2/4;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.td .c,.crow .b{grid-column:2/4;font-size:13px;color:var(--t3)}
+.ph .big{flex:none;margin:8px 16px 30px;height:50px;border-radius:25px;background:var(--t1);color:var(--bg);font-weight:600;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px;width:calc(100% - 32px)}
+.fillsp{flex:1;min-height:0}
+/* 工作屏，来自 C */
+.stl{display:flex;align-items:center;gap:8px;padding:0 12px 6px 16px;font-size:13.5px;flex:none}
+.stl .nx{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stl .nx b{color:var(--t3);font-weight:500;margin-right:6px}
+.fchip{display:inline-flex;align-items:center;gap:3px;height:24px;padding:0 8px 0 6px;border-radius:12px;background:var(--amber-f);color:var(--amber);font-size:12.5px;white-space:nowrap;flex:none}
+.fchip .ic{width:14px;height:14px}
+.live{display:flex;gap:6px;overflow:hidden;padding:2px 12px 10px;border-bottom:1px solid var(--line);flex:none}
+.live.over .wc:last-child{-webkit-mask-image:linear-gradient(90deg,#000 30%,transparent);mask-image:linear-gradient(90deg,#000 30%,transparent)}
+.pvt{flex:none;margin:0;padding:8px 16px 0;font-size:12.5px;color:var(--t3);text-align:center}
+.wc{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 10px 0 8px;border-radius:16px;border:1px solid var(--line);font-size:13.5px;white-space:nowrap;flex:none;background:var(--bg)}
+.wc small{font-size:12px;color:var(--t3)}
+.wc.amb{background:var(--amber-f);border-color:transparent}
+.wc.amb small{color:var(--amber)}
+.wc.err{background:var(--red-f);border-color:transparent}
+.wc.err small{color:var(--red)}
+.wc.pick{border-color:var(--t1)}
+.ctxb{display:flex;flex-direction:column;justify-content:flex-end;border-top:1px solid var(--line)}
+.gc.done h4 .tm{margin-left:auto;color:var(--t3);font-weight:400;font-size:12.5px}
+.gc.done .ic{color:var(--green)}
+.gq [data-st]{color:var(--amber)}
+.hint{flex:none;position:relative;margin:9px 12px 0;padding:8px 6px 8px 12px;border-radius:12px;background:var(--t1);color:var(--bg);font-size:13.5px;display:flex;gap:8px;align-items:center;line-height:1.4}
+.hint::before{content:"";position:absolute;top:-5px;left:30px;width:10px;height:10px;background:inherit;transform:rotate(45deg);border-radius:2px}
+.hint span{flex:1}
+.ph .hint button{font-weight:600;white-space:nowrap;padding:4px 8px}
+/* 输入框上面那一格 */
+.need{flex:none;margin:0 10px 6px;border-radius:12px;padding:7px 7px 7px 11px;display:flex;align-items:center;gap:9px;font-size:13.5px;background:var(--amber-f);line-height:1.35}
+.need .t{flex:1;display:grid}
+.need .l1{display:flex;gap:6px;white-space:nowrap}
+.need .l1 b{overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.need .l1 em{font-style:normal;font-size:12.5px;color:var(--amber);flex:none}
+.need small{font-size:12.5px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.need.er{background:var(--red-f)}
+.need.er .l1 em{color:var(--red)}
+.need.nt{background:var(--fill)}
+.need.nt .l1 em{color:var(--t3)}
+.need>.ic{color:var(--green)}
+.gob{height:32px;padding:0 13px;border-radius:16px;border:0;background:var(--t1);color:var(--bg);font:600 13.5px var(--sys);flex:none;white-space:nowrap;cursor:pointer}
+.ph .gob{color:var(--bg)}
+.need.er .gob{background:var(--red)}
+/* 托盘：B 的一题一页放进 C 的托盘 */
+.tray{flex:none;background:var(--fill);padding:8px 14px 30px;display:flex;flex-direction:column}
+.trh{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--t2);padding-bottom:6px}
+.trh .lkb{display:flex;align-items:center;gap:2px;color:var(--t2)}
+.dots2{display:flex;gap:4px}
+.dots2 i{width:6px;height:6px;border-radius:50%;background:var(--fill2)}
+.dots2 i.on{background:var(--t1)}
+.qt2{font-size:18px;font-weight:600;line-height:1.38;letter-spacing:-.01em;margin:0 0 6px}
+.tray .imp{margin-bottom:8px}
+.tray .tag{background:var(--bg)}
+.ph .opt.bo{grid-template-columns:1fr;min-height:54px;border-radius:14px;padding:9px 14px;border-width:1.5px;margin-top:8px}
+.opt.bo .sub{grid-column:1}
+.opt.bo>span:first-child{font-size:16px;font-weight:600}
+.tray .opt{background:var(--bg);border-color:var(--bg)}
+.ph .tray .opt.bo{min-height:50px;margin-top:7px;padding:7px 14px}
+.tray .opt.sel{border-color:var(--t1);box-shadow:inset 0 0 0 1px var(--t1)}
+.trf{display:flex;align-items:center;gap:18px;padding-top:12px;font-size:13.5px;color:var(--t2)}
+.trf .kb{display:flex;align-items:center;gap:5px;color:var(--t1)}
+.ph .trf .sugg{margin-left:auto;font-weight:600;color:var(--t1);display:flex;align-items:center;gap:2px}
+.rvt{font-size:19px;font-weight:600;letter-spacing:-.01em;margin:2px 0 2px}
+.rv{margin-top:8px;padding:9px 12px;border-radius:12px;background:var(--bg);display:grid;grid-template-columns:1fr auto;gap:2px 10px}
+.rv .q{font-size:13px;color:var(--t2)}
+.rv .a{font-size:16px;font-weight:600}
+.rv .chg{grid-column:2;grid-row:1/3;align-self:center;font-size:14px;color:var(--blue)}
+.fld2{margin-top:8px;min-height:42px;border-radius:12px;background:var(--bg);padding:10px 14px;color:var(--t3);font-size:15px}
+.tray .note{font-size:13.5px;color:var(--t2);margin:8px 2px 0}
+.ph .pbtn.full{width:100%;height:46px;border-radius:23px;margin-top:12px;display:flex;align-items:center;justify-content:center}
+/* Router 停下了 */
+.ecard{background:var(--red-f);border-radius:14px;padding:10px 12px;margin:10px 0 6px;font-size:14px}
+.ecard h4{margin:0 0 3px;font-size:14.5px;color:var(--red);display:flex;gap:6px;align-items:center}
+.ecard .g{color:var(--t2);font-size:13.5px;margin-top:6px}
+.steps{margin:6px 0 0 2px;padding:0;list-style:none;border-left:2px solid color-mix(in srgb,var(--red) 30%,transparent)}
+.steps li{padding:2px 0 2px 10px;font-size:13.5px}
+.steps b{font-weight:500;color:var(--t2);margin-right:8px;font-variant-numeric:tabular-nums}
+/* Worker 半屏 */
+.whd{display:flex;align-items:center;gap:8px;padding:4px 12px 4px 16px;flex:none}
+.whd b{font-size:17px;font-weight:600}
+.whd em{font-style:normal;color:var(--t3);font-size:13px}
+.wst{flex:none;padding:0 16px 9px;font-size:13.5px;color:var(--t2);border-bottom:1px solid var(--line)}
+.ubl.l{text-align:left}
+.ub.l{margin-left:0;border-radius:16px 16px 16px 4px}
+/* 下拉 */
+.topsheet{position:absolute;left:0;right:0;top:0;bottom:104px;z-index:4;background:var(--bg);border-radius:0 0 22px 22px;display:flex;flex-direction:column}
+.tsh{display:flex;align-items:center;gap:6px;padding:2px 16px 4px;font-size:17px;font-weight:600;flex:none}
+.tsh span:last-child{font-size:13px;font-weight:400;color:var(--t3)}
+.tsb{flex:1;min-height:0;overflow:hidden;padding:0 16px}
+.grabtxt{flex:none;display:grid;justify-items:center;gap:4px;padding:6px 0 10px;font-size:12.5px;color:var(--t3)}
+.grabtxt i{width:38px;height:5px;border-radius:3px;background:var(--fill2)}
+.below{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column}
+.more2{font-size:13px;color:var(--t3);padding:2px 0 0 26px;margin:0}
+/* 页面里的几节 */
+.slotsec{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px 48px;align-items:start}
+.slotsec h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em;line-height:1.35}
+.slotsec .lead p{margin:0 0 10px;color:var(--t2)}
+.slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 28px}
+.slot h3{font-size:15.5px;margin:0 0 8px;font-weight:600}
+.slot p{margin:8px 0 0;font-size:14.5px;color:var(--t2)}
+.demo{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:10px 0 0;max-width:380px;font:15px/1.45 var(--sys)}
+.demo .cmp{padding-bottom:10px}
+.cols h3{font-size:15px;margin:0 0 6px}
+table.wide{min-width:640px}
+td:first-child{width:34%}
+@media(max-width:900px){.slotsec{grid-template-columns:1fr}}
+@media(max-width:640px){.slots{grid-template-columns:1fr}}
+
+.ver.w{width:auto;font-size:.48em;vertical-align:.32em;padding:0 .55em;height:1.8em}
+.top{padding-top:30px}.lede{max-width:55em;font-size:15px}
+.filmbar{gap:8px}.chap{display:flex;gap:6px;overflow:auto;scrollbar-width:none}
+.chap button{font:500 14px var(--sys);border:0;border-radius:24px;white-space:nowrap;padding:11px 15px;background:var(--fill);color:var(--t2);cursor:pointer}
+.chap .active{color:var(--bg);background:var(--t1)}
+.strip{gap:24px}.body{overflow:auto;scrollbar-width:thin}.ph .rp{margin:8px 0 14px}
+.td .b,.need small,.need .l1,.need .l1 b{white-space:normal}
+.td{padding-block:7px}.td .a{font-size:14px}.ph .gob{min-height:42px;border-radius:24px}
+.plan{padding:5px 16px 12px;border-bottom:1px solid var(--line);font-size:14px;flex:none}
+.plan strong{color:var(--t2);font-size:12px;margin-right:8px}
+.alerts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px;font-size:13px}
+.alerts button{display:flex;align-items:center;gap:5px;background:var(--fill);padding:6px 9px;border-radius:8px}
+.alerts .bad{color:var(--red);background:var(--red-f)}.alerts .warn{background:var(--amber-f);color:var(--amber)}
+.ph .more{display:flex;align-items:center;justify-content:space-between;color:var(--t2);padding:0 16px;min-height:42px;font-size:13.5px;width:100%}
+.ph .more:after{content:'›';font-size:20px}.ph .link{font-size:14px;color:var(--blue);min-height:42px}
+.tabs,.actions,.lineup{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.tabs{margin-bottom:8px;justify-content:flex-start}.tabs button{height:42px;min-width:44px;text-align:center;font-weight:550;border-radius:12px;font-size:14px}
+.tabs .current{background:var(--t1);color:var(--bg)}.tabs button:last-child{margin-left:auto;color:var(--t2)}
+.actions{margin-top:10px;font-size:14px}.ph .actions button{min-height:44px}
+.ph .gob:disabled{opacity:.45}.ph .qt2{font-size:18px;margin-bottom:8px}
+.ph .edit{background:var(--bg);padding:12px;border-radius:12px;margin:10px 0;line-height:1.6}
+.edit:after{content:'';display:inline-block;vertical-align:middle;height:19px;border-right:2px solid var(--blue)}
+.keyboard{padding:6px 4px 34px;background:var(--fill2);flex:none}
+.keyboard div{display:flex;justify-content:center;gap:4px;margin:8px 0}
+.keyboard span{width:9%;background:var(--bg);border-radius:6px;text-align:center;line-height:38px;box-shadow:0 1px 1px #0003;font-size:18px}
+.keyboard .widekey{width:22%;font-size:14px}.keyboard .space{width:50%;font-size:14px}
+.ph .good{color:var(--green);font-size:14px;font-weight:600;margin:10px 0}
+.ph .wst{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ph .private{margin:6px 12px 0;border-radius:12px;padding:10px;background:var(--amber-f);font-size:13px}
+.ph .private b{display:block;color:var(--amber);margin-bottom:3px}
+.ph .stop{height:42px}.ph .fld.written{color:var(--t1);white-space:normal}
+.ph .note{font-size:13px;color:var(--t2);margin:6px 0}.ph .rv .a{overflow-wrap:anywhere}
+.ph .rv .chg{min-width:36px;text-align:right;min-height:44px}
+[data-to]{cursor:pointer}.ph button:not([data-to]):not([data-q]):not([data-act]){cursor:default}
+.cols{border-top:1px solid var(--line);padding-top:24px;font-size:15px;color:var(--t2)}
+.cols h2{color:var(--t1)}.foot{margin-top:30px;font-size:13px;color:var(--t3)}
+@media(max-width:480px){.shot{width:calc(100vw - 24px)}.strip{padding-inline:12px;scroll-padding-inline:12px}.ph{border-width:6px;height:758px}.navs{gap:4px}.navb{height:36px;width:36px}.ph .tray{padding-inline:11px}.actions{gap:6px}.td,.crow{padding-inline:12px}.ph .fld{font-size:14px}.ph .need{margin-inline:7px}.ph .gob{padding-inline:11px}.top h1{font-size:28px}}
+
+#p10 .send{background:var(--blue);color:var(--bg)}
+#p14 .tsb{overflow:auto}#p14 .c2{display:block}
+#p14 .row .l2,#p14 .row .r1{white-space:normal}
+#p3 .gq{padding:2px 0}#p3 .body .rp{font-size:14px;margin:0}
+#p6 .gc h4{flex-wrap:wrap}#p6 .gc h4 .tm{flex:none}
+.ph .altcase{display:block;color:var(--blue);font-size:13px;padding:9px 0}
+.navb:disabled{opacity:.35}
+#p7 .body{padding-block:0}#p7 .altcase{padding-block:5px}#p3 .rv .a{max-height:90px;overflow:auto;white-space:pre-wrap}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-back" viewBox="0 0 20 20"><path d="M12.5 4.5 7 10l5.5 5.5"/></symbol>
+<symbol id="i-down" viewBox="0 0 20 20"><path d="m5.5 7.5 4.5 4.5 4.5-4.5"/></symbol>
+<symbol id="i-right" viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></symbol>
+<symbol id="i-more" viewBox="0 0 20 20"><circle cx="4.5" cy="10" r="1.4" fill="currentColor" stroke="none"/><circle cx="10" cy="10" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10" r="1.4" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-send" viewBox="0 0 20 20"><path d="M10 15.5v-11M5.5 9 10 4.5 14.5 9"/></symbol>
+<symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></symbol>
+<symbol id="i-stop" viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10" rx="2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-flag" viewBox="0 0 20 20"><path d="M5 17.5V3.5M5 4h9.5l-2 3.5 2 3.5H5"/></symbol>
+<symbol id="i-fold" viewBox="0 0 20 20"><path d="M4 5.5h12M7 10h9M7 14.5h9"/></symbol>
+<symbol id="i-file" viewBox="0 0 20 20"><path d="M5.5 2.8h6l3.5 3.5v10.9H5.5z"/><path d="M11.5 2.8v3.5H15"/></symbol>
+<symbol id="i-msg" viewBox="0 0 20 20"><path d="M3.5 4.5h13v8.5h-7l-3.5 3v-3H3.5z"/></symbol>
+<symbol id="i-tool" viewBox="0 0 20 20"><path d="M12.8 3.2a3.6 3.6 0 0 0-3.4 4.8l-5.6 5.6a1.6 1.6 0 0 0 2.3 2.3l5.6-5.6a3.6 3.6 0 0 0 4.8-3.4l-2.2 2.2-2.2-.5-.5-2.2z"/></symbol>
+<symbol id="i-sys" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.5"/></symbol>
+<symbol id="i-x" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></symbol>
+<symbol id="i-thread" viewBox="0 0 20 20"><path d="M4 5.5h12M4 10h12M4 14.5h7"/></symbol>
+<symbol id="i-kbd" viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10" rx="2"/><path d="M5.6 8.3h.01M8.6 8.3h.01M11.4 8.3h.01M14.4 8.3h.01M6.5 11.8h7"/></symbol>
+<symbol id="i-layers" viewBox="0 0 20 20"><path d="M10 3.5 17 7.3l-7 3.8-7-3.8z"/><path d="m3 11 7 3.8 7-3.8"/></symbol>
+<symbol id="i-check" viewBox="0 0 20 20"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></symbol>
+<symbol id="i-at" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M13 10v1.2a2.3 2.3 0 0 0 4.3 1.1A7 7 0 1 0 14 16.3"/></symbol>
+<symbol id="i-open" viewBox="0 0 20 20"><path d="M7.5 4.5h8v8M15.5 4.5l-11 11"/></symbol>
+<symbol id="i-handback" viewBox="0 0 20 20"><path d="M8 5.5 4.5 9 8 12.5"/><path d="M4.5 9H12a3.5 3.5 0 0 1 0 7h-1.5"/></symbol>
+<symbol id="i-sbr" viewBox="0 0 70 13"><g fill="currentColor"><rect x="0" y="8" width="3" height="4" rx=".8"/><rect x="4.5" y="6" width="3" height="6" rx=".8"/><rect x="9" y="3.5" width="3" height="8.5" rx=".8"/><rect x="13.5" y="1" width="3" height="11" rx=".8"/></g><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M22 5.2a8 8 0 0 1 11 0"/><path d="M24.6 8a4.3 4.3 0 0 1 5.8 0"/></g><circle cx="27.5" cy="10.8" r="1.3" fill="currentColor"/><rect x="40" y="1" width="24" height="11" rx="3.2" fill="none" stroke="currentColor" stroke-opacity=".4"/><rect x="42" y="3" width="16" height="7" rx="1.6" fill="currentColor"/><rect x="65.4" y="4.6" width="1.8" height="3.8" rx=".8" fill="currentColor" fill-opacity=".4"/></symbol>
+</defs></svg>
+
+<header class="band top"><div class="wrap"><h1><span class="ver w">D · ALT 1</span>逐件处理，保留现场</h1><p class="lede">15:40，离开一小时后回来。答两道题，恢复停下的 Router，再找 Worker 跟进性能验证。左右滑动看 15 个画面，或点主按钮走一遍。</p></div></header><div class="filmbar"><nav class="chap"><button data-to="1">待办</button><button data-to="3">答题</button><button data-to="7">重试</button><button data-to="9">跟进阻塞</button><button data-to="11">交回</button><button data-to="13">收尾</button></nav>    <div class="navs"><button class="navb prev" aria-label="上一个画面"><svg viewBox="0 0 20 20"><path d="M12.5 4.5 7 10l5.5 5.5"/></svg></button><button class="navb next" aria-label="下一个画面"><svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg></button></div></div><main class="strip" tabindex="0"><figure class="shot" id="p1"><div class="ph"><div class="scr">    <div class="sb"><span>15:40</span><svg class="sbr"><use href="#i-sbr"/></svg></div>    <div class="lg"><h3>Coordinator</h3><button class="ib" aria-label="新建 Coordinator"><svg class="ic"><use href="#i-plus"/></svg></button></div>
+    <div class="qh">等你处理 <span class="n">4</span></div>
+    <div class="td" data-to="3"><i class="si si-waiting_user"></i><span class="a">search-api 问了 2 个问题</span><span class="tm am">39 分钟</span><span class="b">分词用 trigram 还是 jieba？</span><span class="c">Issue 全文搜索</span></div>
+    <div class="td" data-to="7"><i class="si si-error"></i><span class="a">Router 停下了</span><span class="tm">12 分钟</span><span class="b">同一批话送了三次都没有回复</span><span class="c">发布流程整理</span></div>
+    <div class="td" data-to="9"><svg class="ic flag"><use href="#i-flag"/></svg><span class="a">F2 阻塞了性能验证</span><span class="tm">32 分钟</span><span class="b">verify-perf 起不来，一万条的耗时没人验</span><span class="c">Issue 全文搜索</span></div>
+    <div class="td" data-to="13"><svg class="ic s" style="color:var(--t2)"><use href="#i-msg"/></svg><span class="a">Router 已回复</span><span class="tm">5 分钟</span><span class="b">手机验收通过，Safari 待验</span><span class="c">托管直连收尾</span></div>
+    <div class="qh" style="padding-top:16px">Coordinator <span class="n">3</span></div>
+    <div class="crow" data-to="2"><i class="si si-waiting_user"></i><span class="a">Issue 全文搜索</span><span class="tm">刚刚</span><span class="b">4 个在工作，1 个等你，1 个出错</span></div>
+    <div class="crow" data-to="7"><i class="si si-error"></i><span class="a">发布流程整理</span><span class="tm">12 分钟前</span><span class="b">Router 停下了，2 个在工作</span></div>
+    <div class="crow" data-to="13"><i class="si si-idle"></i><span class="a">托管直连收尾</span><span class="tm">5 分钟前</span><span class="b">没有在工作的</span></div>
+    <div class="fillsp"></div>
+    <button class="big" data-to="3">从第一件开始<span style="opacity:.65;font-weight:400">4 件</span></button></div><i class="di"></i><i class="hi"></i></div><figcaption><b>01　从待办直达问题</b>点第一件直接答题。点下面的 Coordinator 名称，先看全局进展。</figcaption></figure>
+<figure class="shot" id="p2"><div class="ph"><div class="scr">    <div class="sb"><span>15:40</span><svg class="sbr"><use href="#i-sbr"/></svg></div>    <div class="hd"><button class="ib" data-to="1" aria-label="回到首页"><svg class="ic"><use href="#i-back"/></svg><i class="dot am"></i></button><button class="ttl">Issue 全文搜索<svg class="ic s"><use href="#i-down"/></svg></button><span class="grow"></span><button class="ib" data-to="14" aria-label="下拉看全局"><svg class="ic"><use href="#i-layers"/></svg></button></div><div class="plan"><strong>下一步</strong>等你定下分词方案。search-api 完成 T3 后，和 T2 一起交给 review。<div class="alerts"><button class="bad" data-to="9">F2 · verify-perf 启动失败</button><button class="warn" data-to="10">fts5-check 停滞</button><button data-act="all">另有 4 个 ›</button></div></div><div class="body"><div class="seen">上次看到这里 · 14:40</div><p class="rp">search-index 已交 T2，测试通过。现在只差你定下中文分词方案。</p>      <div class="gc" style="margin-bottom:8px"><h4><i class="si si-waiting_user"></i>search-api 问了 2 个问题</h4>
+        <div class="gq"><b>Q2</b><span>中文分词用 FTS5 trigram，还是接 jieba？</span><span data-st>待答</span></div>
+        <div class="gq"><b>Q3</b><span>两个字以下的搜索词用 LIKE 兜底吗？</span><span>待答</span></div></div></div><div class="need "><div class="t"><b>search-api 问了 2 个问题</b><small>已等 39 分钟 · 挡着 T3</small></div><button class="gob" data-to="3">回答</button></div><button class="more" data-to="9">还有 1 个阻塞事项 · F2</button>    <div class="cmp"><button class="rb" aria-label="加附件"><svg class="ic"><use href="#i-plus"/></svg></button><div class="fld">对 Router 说…</div><button class="rb send" aria-label="发送"><svg class="ic"><use href="#i-send"/></svg></button></div></div><i class="di"></i><i class="hi"></i></div><figcaption><b>02　同时看见问题和阻塞</b>异常按原因露出，点「另有 4 个」看全部 Worker。阅读长对话时，顶部可缩成一行。</figcaption></figure>
+<figure class="shot" id="p3"><div class="ph"><div class="scr">    <div class="sb"><span>15:40</span><svg class="sbr"><use href="#i-sbr"/></svg></div>    <div class="hd"><button class="ib" data-to="1" aria-label="回到首页"><svg class="ic"><use href="#i-back"/></svg><i class="dot am"></i></button><button class="ttl">Issue 全文搜索<svg class="ic s"><use href="#i-down"/></svg></button><span class="grow"></span><button class="ib" data-to="14" aria-label="下拉看全局"><svg class="ic"><use href="#i-layers"/></svg></button></div><div class="body">      <div class="gc" style="margin-bottom:8px"><h4><i class="si si-waiting_user"></i>search-api 问了 2 个问题</h4>
+        <div class="gq"><b>Q2</b><span>中文分词用 FTS5 trigram，还是接 jieba？</span><span data-st>待答</span></div>
+        <div class="gq"><b>Q3</b><span>两个字以下的搜索词用 LIKE 兜底吗？</span><span>待答</span></div></div><p class="rp">T3 在等你的选择。</p></div><div class="tray"><div class="tabs"><button data-q="2" class="current">Q2</button><button data-q="3" class="">Q3</button><button data-act="check">核对</button><button class="" data-to="2">收起</button></div>      <p class="qt2">中文分词用 FTS5 trigram，还是接 jieba？</p>
+      <p class="imp"><b>影响</b>T3 的查询和 T2 的索引都照它写，现在挡着 T3。</p>
+      <div class="tags"><span class="tag"><svg class="ic"><use href="#i-file"/></svg>A4 分词方案对比</span><span class="tag"><svg class="ic"><use href="#i-file"/></svg>A5 耗时实测</span></div>
+      <div data-q>
+        <button class="opt bo"><span>FTS5 trigram<span class="rec">建议</span></span><span class="sub">不加依赖，Atlas 的 SQLite 已确认带</span></button>
+        <button class="opt bo"><span>jieba 分词</span><span class="sub">词切得更准，要加一个原生依赖</span></button>
+        <button class="opt bo"><span>两个都做，按配置切</span></button>
+      </div><div class="actions"><button class="link" data-to="4">写一段话</button><button data-act="skip">跳过</button><button class="gob" data-act="check">核对答案</button></div></div></div><i class="di"></i><i class="hi"></i></div><figcaption><b>03　题号随时可以点</b>试着选一项、切题或直接核对。草稿留在这张画面，只有提交才发给 Router。</figcaption></figure>
+<figure class="shot" id="p4"><div class="ph"><div class="scr">    <div class="sb"><span>15:41</span><svg class="sbr"><use href="#i-sbr"/></svg></div>    <div class="hd"><button class="ib" data-to="1" aria-label="回到首页"><svg class="ic"><use href="#i-back"/></svg><i class="dot am"></i></button><button class="ttl">Issue 全文搜索<svg class="ic s"><use href="#i-down"/></svg></button><span class="grow"></span><button class="ib" data-to="14" aria-label="下拉看全局"><svg class="ic"><use href="#i-layers"/></svg></button></div><div class="body"><p class="sys">Q2 已选 FTS5 trigram</p><p class="rp">短词用 LIKE 可能拖慢查询。建议测完耗时再定。</p></div><div class="tray" style="padding-bottom:8px"><div class="tabs"><button data-q="2" class="">Q2</button><button data-q="3" class="current">Q3</button><button data-act="check">核对</button><button class="" data-to="2">收起</button></div><p class="qt2">两个字以下的搜索词用 LIKE 兜底吗？</p><span class="tag"><svg class="ic s"><use href="#i-file"/></svg> A5 耗时实测</span><div class="edit">先用 LIKE，测完一万条数据再决定。</div><div class="actions"><button class="link" data-to="3">返回选项</button><span class="note">草稿已保存</span><button class="gob" data-to="5">核对答案</button></div></div><div class="keyboard" aria-hidden="true"><div><span>q</span><span>w</span><span>e</span><span>r</span><span>t</span><span>y</span><span>u</span><span>i</span><span>o</span><span>p</span></div><div><span>a</span><span>s</span><span>d</span><span>f</span><span>g</span><span>h</span><span>j</span><span>k</span><span>l</span></div><div><span>⇧</span><span>z</span><span>x</span><span>c</span><span>v</span><span>b</span><span>n</span><span>m</span><span>⌫</span></div><div><span class="widekey">123</span><span class="space">空格</span><span class="widekey">换行</span></div></div></div><i class="di"></i><i class="hi"></i></div><figcaption><b>04　键盘出现，题目留在原位</b>示意输入 Q3。选项折叠，材料入口和核对按钮留在键盘上方。收起键盘后恢复选项。</figcaption></figure>
+<figure class="shot" id="p5"><div class="ph"><div class="scr">    <div class="sb"><span>15:41</span><svg class="sbr"><use href="#i-sbr"/></svg></div>    <div class="hd"><button class="ib" data-to="1" aria-label="回到首页"><svg class="ic"><use href="#i-back"/></svg><i class="dot am"></i></button><button class="ttl">Issue 全文搜索<svg class="ic s"><use href="#i-down"/></svg></button><span class="grow"></span><button class="ib" data-to="14" aria-label="下拉看全局"><svg class="ic"><use href="#i-layers"/></svg></button></div><div class="body"><p class="sys">Router 换了一条 session · 15:02</p><p class="rp">这两题的回答会一起交给 Router，由它转给 search-api。</p></div><div class="tray"><div class="lineup"><b class="rvt">核对答案</b><button class="link" data-to="2">收起</button></div><div id="review"><div class="rv"><span class="q">Q2　中文分词方案</span><span class="a">FTS5 trigram</span><button class="chg" data-to="3">改</button></div><div class="rv"><span class="q">Q3　短词搜索</span><span class="a">先用 LIKE，测完一万条数据再决定。</span><button class="chg" data-to="4">改</button></div></div><div class="fld2">可以再给 Router 补一句</div><p class="note" id="count">两题都已回答</p><div class="actions"><button data-act="cancel">模拟取消</button><button data-act="omit">模拟跳过</button><button class="gob" data-to="6">提交</button></div></div></div><i class="di"></i><i class="hi"></i></div><figcaption><b>05　提交前看清哪些题没答</b>点「模拟取消」或「模拟跳过」查看边界状态。取消的题不计入未答，跳过的题会离开等待。</figcaption></figure>
+<figure class="shot" id="p6"><div class="ph"><div class="scr">    <div class="sb"><span>15:41</span><svg class="sbr"><use href="#i-sbr"/></svg></div>    <div class="hd"><button class="ib" data-to="1" aria-label="回到首页"><svg class="ic"><use href="#i-back"/></svg><i class="dot am"></i></button><button class="ttl">Issue 全文搜索<svg class="ic s"><use href="#i-down"/></svg></button><span class="grow"></span><button class="ib" data-to="14" aria-label="下拉看全局"><svg class="ic"><use href="#i-layers"/></svg></button></div><div class="plan"><strong>下一步</strong>search-api 接着写 T3，完成后和 T2 一起交给 review。<div class="alerts"><button class="bad" data-to="9">F2 · verify-perf 启动失败</button><button class="warn" data-to="10">fts5-check 停滞</button><button data-act="all">另有 4 个 ›</button></div></div><div class="body">      <div class="gc done"><h4><svg class="ic s"><use href="#i-check"/></svg>你回答了 2 个问题<span class="tm">15:41</span></h4>
+        <div class="gq"><b>Q2</b><span>FTS5 trigram</span><span></span></div>
+        <div class="gq"><b>Q3</b><span>先用 LIKE，测完一万条数据再决定。</span><span></span></div></div>
+      <p class="rp">收到，已转给 <a class="wn"><i class="si si-working"></i>search-api</a>，它接着写 <span class="sid">T3</span>。短词走 LIKE 的耗时，我让 <a class="wn"><i class="si si-working"></i>fts5-check</a> 恢复后测。</p></div><div class="need nt"><div class="t"><b>发布流程整理</b><small>Router 停下了 · 还剩 3 件</small></div><button class="gob" data-to="7">下一件</button></div><button class="more" data-to="9">本页还有 1 个阻塞事项</button>    <div class="cmp"><button class="rb" aria-label="加附件"><svg class="ic"><use href="#i-plus"/></svg></button><div class="fld">对 Router 说…</div><button class="rb send" aria-label="发送"><svg class="ic"><use href="#i-send"/></svg></button></div></div><i class="di"></i><i class="hi"></i></div><figcaption><b>06　确认 Router 已接手</b>下一件标明去向。手动切到「发布流程整理」之前，还能先处理本页的 F2。</figcaption></figure>
+<figure class="shot" id="p7"><div class="ph"><div class="scr">    <div class="sb"><span>15:41</span><svg class="sbr"><use href="#i-sbr"/></svg></div>    <div class="hd"><button class="ib" data-to="1" aria-label="回到首页"><svg class="ic"><use href="#i-back"/></svg><i class="dot am"></i></button><button class="ttl">发布流程整理<svg class="ic s"><use href="#i-down"/></svg></button><span class="grow"></span><button class="ib" aria-label="下拉看全局"><svg class="ic"><use href="#i-layers"/></svg></button></div><div class="plan"><strong>下一步</strong>等你看过发布说明，再给 v0.9 打 tag。<div class="alerts"><span>2 个 Worker 在工作</span></div></div><div class="body">
+      <div class="seen">上次看到这里 15:05</div>
+      <p class="ubl">你说的 · 15:16</p>
+      <div class="ub" style="margin-top:4px">changelog 也一起生成，按 PR 分组</div>
+      <div class="ecard"><h4><i class="si si-error"></i>Router 停下了</h4>
+        <p>同一批话送了三次都没有回复，系统不再自动重试。</p>
+        <ul class="steps"><li><b>15:16</b>送进去，10 分钟没有回复</li><li><b>15:27</b>换了一条 session 重送，进程退出了</li><li><b>15:28</b>再送一次，进程又退出了</li></ul>
+        <p class="g">这一批里还有 release-notes 的 1 条回复，再试时一起送。</p></div><button class="altcase" data-act="groups">试试同时有两组问题</button></div><div class="need er"><div class="t"><b>Router 停下了</b><small>2 条消息待处理</small></div><button class="gob" data-to="8">换 session 再试</button></div><button class="more" data-to="9">本轮先略过，去看 F2</button>    <div class="cmp"><button class="rb" aria-label="加附件"><svg class="ic"><use href="#i-plus"/></svg></button><div class="fld">对 Router 说…</div><button class="rb send" aria-label="发送"><svg class="ic"><use href="#i-send"/></svg></button></div></div><i class="di"></i><i class="hi"></i></div><figcaption><b>07　重试时保留现场</b>试点「换 session 再试」。等待期间禁用重复重试，仍可以去处理别的事。</figcaption></figure>
+<figure class="shot" id="p8"><div class="ph"><div class="scr">    <div class="sb"><span>15:42</span><svg class="sbr"><use href="#i-sbr"/></svg></div>    <div class="hd"><button class="ib" data-to="1" aria-label="回到首页"><svg class="ic"><use href="#i-back"/></svg><i class="dot am"></i></button><button class="ttl">发布流程整理<svg class="ic s"><use href="#i-down"/></svg></button><span class="grow"></span><button class="ib" aria-label="下拉看全局"><svg class="ic"><use href="#i-layers"/></svg></button></div><div class="plan"><strong>下一步</strong>等你看过发布说明，再给 v0.9 打 tag。<div class="alerts"><span>2 个 Worker 在工作</span></div></div><div class="body"><div class="ub">changelog 也一起生成，按 PR 分组</div><p class="sys">15:41　换了一条 session 重试</p><p class="good">✓ Router 已恢复 · 2 条消息已处理</p><p class="rp">收到。release-notes 已经交了初稿，我让 changelog 按 PR 分组。两份都好后再请你确认。</p></div><div class="need nt"><div class="t"><b>Issue 全文搜索</b><small>F2 阻塞性能验证 · 还剩 2 件</small></div><button class="gob" data-to="9">下一件</button></div>    <div class="cmp"><button class="rb" aria-label="加附件"><svg class="ic"><use href="#i-plus"/></svg></button><div class="fld">对 Router 说…</div><button class="rb send" aria-label="发送"><svg class="ic"><use href="#i-send"/></svg></button></div></div><i class="di"></i><i class="hi"></i></div><figcaption><b>08　恢复后再移出待办</b>收到成功回执才移除故障。若重试失败，保留错误和重试入口。下一件带你回到全文搜索。</figcaption></figure>
+<figure class="shot" id="p9"><div class="ph"><div class="scr">    <div class="sb"><span>15:42</span><svg class="sbr"><use href="#i-sbr"/></svg></div>    <div class="hd"><button class="ib" data-to="1" aria-label="回到首页"><svg class="ic"><use href="#i-back"/></svg><i class="dot am"></i></button><button class="ttl">Issue 全文搜索<svg class="ic s"><use href="#i-down"/></svg></button><span class="grow"></span><button class="ib" data-to="14" aria-label="下拉看全局"><svg class="ic"><use href="#i-layers"/></svg></button></div><div class="plan"><strong>下一步</strong>search-api 接着写 T3，完成后和 T2 一起交给 review。<div class="alerts"><button class="bad" data-to="9">F2 · verify-perf 启动失败</button><button class="warn" data-to="10">fts5-check 停滞</button><button data-act="all">另有 4 个 ›</button></div></div><div class="body"><div class="ecard"><h4>F2　性能验证被阻塞</h4><p>verify-perf 启动失败。一万条 Issue 的短词搜索耗时还没有人验证。</p><p class="g">已阻塞 34 分钟 · 尚未解除</p></div><p class="rp">fts5-check 也在检查 SQLite。它已经 15 分钟没有输出，可以先看它卡在哪里。</p></div><div class="need "><div class="t"><b>fts5-check</b><small>15 分钟没有输出</small></div><button class="gob" data-to="10">看现场</button></div><button class="more" data-to="13">本轮先略过，去看 Router 回复</button>    <div class="cmp"><button class="rb" aria-label="加附件"><svg class="ic"><use href="#i-plus"/></svg></button><div class="fld">对 Router 说…</div><button class="rb send" aria-label="发送"><svg class="ic"><use href="#i-send"/></svg></button></div></div><i class="di"></i><i class="hi"></i></div><figcaption><b>09　回到 F2，先找能接手的人</b>首页的 Flag 直达这里。点 fts5-check 看停滞原因，也可以先略过，F2 仍保留在首页。</figcaption></figure>
+<figure class="shot" id="p10"><div class="ph"><div class="scr">    <div class="sb"><span>15:43</span><svg class="sbr"><use href="#i-sbr"/></svg></div>    <div class="hd"><button class="ib" data-to="1" aria-label="回到首页"><svg class="ic"><use href="#i-back"/></svg><i class="dot am"></i></button><button class="ttl">Issue 全文搜索<svg class="ic s"><use href="#i-down"/></svg></button><span class="grow"></span><button class="ib" data-to="14" aria-label="下拉看全局"><svg class="ic"><use href="#i-layers"/></svg></button></div><div class="plan"><strong>下一步</strong>search-api 接着写 T3，完成后和 T2 一起交给 review。<div class="alerts"><button class="bad" data-to="9">F2 · verify-perf 启动失败</button><button class="warn" data-to="10">fts5-check 停滞</button><button data-act="all">另有 4 个 ›</button></div></div><div class="body"></div>    <div class="scrim" data-to="9" style="opacity:.6"></div>
+    <div class="sheet" style="top:205px">
+      <div class="grab"></div>
+      <div class="whd"><i class="si si-working"></i><b>fts5-check</b><em>verify · Sonnet 5.5</em><span class="grow"></span><button class="ib" style="width:32px;height:32px" aria-label="上拉到整屏"><svg class="ic s"><use href="#i-open"/></svg></button></div><div class="wst"><span>工作中 27 分钟<br><span class="am">15 分钟没有输出</span></span><button class="stop" data-act="stop">打断</button></div>      <div class="body" style="padding-top:4px">
+        <p class="ubl">Router 派的 · 15:16</p>
+        <div class="ub" style="margin-top:4px">检查两台机器的 SQLite 是否支持 trigram。</div>
+        <button class="fold"><svg class="ic s"><use href="#i-tool"/></svg>调用了 6 次工具<svg class="ic s"><use href="#i-right"/></svg></button>
+        <p class="rp" style="font-size:14.5px;margin-bottom:6px">Atlas 的 SQLite 是 3.47，带 trigram。接着查 node。</p>
+        <p class="now">正在跑 <code>ssh node.ts 'sqlite3 --version'</code><span class="dots"><i></i><i></i><i></i></span></p>
+      </div>      <p class="pvt">在这里说的话 Router 看不到</p>    <div class="cmp"><button class="rb" aria-label="加附件"><svg class="ic"><use href="#i-plus"/></svg></button><div class="fld written">先在 Atlas 测一万条。</div><button class="rb send" data-to="11" aria-label="发送"><svg class="ic"><use href="#i-send"/></svg></button></div></div></div><i class="di"></i><i class="hi"></i></div><figcaption><b>10　发送和打断分开</b>右下角始终发送。打断在状态行，等待系统时隐藏。点发送，查看直接对话。</figcaption></figure>
+<figure class="shot" id="p11"><div class="ph"><div class="scr">    <div class="sb"><span>15:44</span><svg class="sbr"><use href="#i-sbr"/></svg></div>    <div class="hd"><button class="ib" data-to="1" aria-label="回到首页"><svg class="ic"><use href="#i-back"/></svg><i class="dot am"></i></button><button class="ttl">Issue 全文搜索<svg class="ic s"><use href="#i-down"/></svg></button><span class="grow"></span><button class="ib" data-to="14" aria-label="下拉看全局"><svg class="ic"><use href="#i-layers"/></svg></button></div><div class="plan"><strong>下一步</strong>search-api 接着写 T3，完成后和 T2 一起交给 review。<div class="alerts"><button class="bad" data-to="9">F2 · verify-perf 启动失败</button><button class="warn" data-to="10">fts5-check 直接谈</button><button data-act="all">另有 4 个 ›</button></div></div><div class="body"></div>    <div class="scrim" data-to="9" style="opacity:.6"></div>
+    <div class="sheet" style="top:205px">
+      <div class="grab"></div>
+      <div class="whd"><i class="si si-working"></i><b>fts5-check</b><em>verify · Sonnet 5.5</em><span class="grow"></span><button class="ib" style="width:32px;height:32px" aria-label="上拉到整屏"><svg class="ic s"><use href="#i-open"/></svg></button></div><div class="private"><b>你正在和 fts5-check 直接谈</b>Router 看不到这段对话。</div><div class="body"><div class="ub">先在 Atlas 测一万条。</div><p class="rp">Atlas 上短词查询耗时 38 ms。node 还没有连上，暂时只有一台机器的结果。</p></div><div class="need nt"><div class="t"><b>交给 Router 跟进</b><small>只送总结，保留原对话</small></div><button class="gob" data-to="12">交回 Router</button></div>    <div class="cmp"><button class="rb" aria-label="加附件"><svg class="ic"><use href="#i-plus"/></svg></button><div class="fld">对 fts5-check 说…</div><button class="rb send" aria-label="发送"><svg class="ic"><use href="#i-send"/></svg></button></div></div></div><i class="di"></i><i class="hi"></i></div><figcaption><b>11　直接谈，明确谁在接手</b>隐私提示和交回入口一直留在面板里。交回后，Worker 把总结交给 Router，原对话仍留在这里。</figcaption></figure>
+<figure class="shot" id="p12"><div class="ph"><div class="scr">    <div class="sb"><span>15:45</span><svg class="sbr"><use href="#i-sbr"/></svg></div>    <div class="hd"><button class="ib" data-to="1" aria-label="回到首页"><svg class="ic"><use href="#i-back"/></svg><i class="dot am"></i></button><button class="ttl">Issue 全文搜索<svg class="ic s"><use href="#i-down"/></svg></button><span class="grow"></span><button class="ib" data-to="14" aria-label="下拉看全局"><svg class="ic"><use href="#i-layers"/></svg></button></div><div class="plan"><strong>下一步</strong>search-api 接着写 T3，完成后和 T2 一起交给 review。<div class="alerts"><button class="bad" data-to="9">F2 · verify-perf 启动失败</button><button class="" data-to="10">fts5-check 已回复</button><button data-act="all">另有 4 个 ›</button></div></div><div class="body"><p class="sys">你把 fts5-check 交回了 Router</p><p class="good">✓ Router 已收到总结</p><p class="rp">Atlas 的耗时是 38 ms。我会继续查 node 的连接，在两台机器都验证完之前保留 F2。</p></div><div class="need nt"><div class="t"><b>托管直连收尾</b><small>Router 已回复</small></div><button class="gob" data-to="13">下一件</button></div><button class="more" data-to="9">F2 仍在阻塞 · 查看进展</button>    <div class="cmp"><button class="rb" aria-label="加附件"><svg class="ic"><use href="#i-plus"/></svg></button><div class="fld">对 Router 说…</div><button class="rb send" aria-label="发送"><svg class="ic"><use href="#i-send"/></svg></button></div></div><i class="di"></i><i class="hi"></i></div><figcaption><b>12　已交回，阻塞仍在</b>Worker 发回总结后再显示回执。Router 还在跟进 F2，你可以继续看下一件。</figcaption></figure>
+<figure class="shot" id="p13"><div class="ph"><div class="scr">    <div class="sb"><span>15:46</span><svg class="sbr"><use href="#i-sbr"/></svg></div>    <div class="hd"><button class="ib" data-to="1" aria-label="回到首页"><svg class="ic"><use href="#i-back"/></svg><i class="dot am"></i></button><button class="ttl">托管直连收尾<svg class="ic s"><use href="#i-down"/></svg></button><span class="grow"></span><button class="ib" aria-label="下拉看全局"><svg class="ic"><use href="#i-layers"/></svg></button></div><div class="plan"><strong>下一步</strong>在 Safari 上复查直连。<div class="alerts"><span>所有 Worker 已停下</span></div></div><div class="body"><div class="seen">上次看到这里</div><p class="rp">直连已经发到 live，手机验收通过。Safari 还没验，等你决定什么时候继续。</p><p class="good">✓ 已读 · 15:46</p></div><div class="need nt"><div class="t"><b>本轮已看完</b><small>还有 1 个阻塞事项</small></div><button class="gob" data-to="15">回待办</button></div>    <div class="cmp"><button class="rb" aria-label="加附件"><svg class="ic"><use href="#i-plus"/></svg></button><div class="fld">对 Router 说…</div><button class="rb send" aria-label="发送"><svg class="ic"><use href="#i-send"/></svg></button></div></div><i class="di"></i><i class="hi"></i></div><figcaption><b>13　读到回复，结束这一轮</b>回复出现在视口里才记为已读。回到待办后，仍能找到这轮尚未解除的 F2。</figcaption></figure>
+<figure class="shot" id="p14"><div class="ph"><div class="scr">    <div class="below">
+      <div class="cmp"><button class="rb" aria-label="加附件"><svg class="ic"><use href="#i-plus"/></svg></button><div class="fld">对 Router 说…</div><button class="rb send" aria-label="发送"><svg class="ic"><use href="#i-send"/></svg></button></div>
+    </div>
+    <div class="scrim"></div>
+    <div class="topsheet">
+      <div class="sb"><span>15:46</span><svg class="sbr"><use href="#i-sbr"/></svg></div>
+      <div class="tsh">Issue 全文搜索<span class="grow"></span><span>Status 15:45 更新</span></div>
+      <div class="tsb">
+        <dl class="kv">
+          <dt>目标</dt><dd class="c2">让 Web 和 CLI 都能搜 Issue 全文。</dd>
+          <dt>现状</dt><dd class="c2">已定 trigram。Atlas 已验证，node 待测。</dd>
+          <dt>下一步</dt><dd>search-api 接着写 T3 → T2、T3 一起交给 review。</dd>
+        </dl>
+        <div class="lbl">Flags <span class="n">1</span></div>
+        <div class="row" data-to="9"><svg class="ic flag"><use href="#i-flag"/></svg><span class="r1">F2 verify-perf 起不来</span><span class="tm">38 分钟</span><span class="l2"><span class="am">挡着工作</span> node 的耗时仍待验证</span></div>
+        <div class="lbl">Tasks <span class="n">7</span></div>
+        <div class="row"><i class="si si-doing"></i><span class="r1">T3 搜索接口和排序</span><span class="tm">42 分钟</span><span class="l2">search-api · 接着写，用 FTS5 trigram</span></div>
+        <p class="more2">还有 6 个</p>
+        <div class="lbl">Decisions <span class="n">2</span></div>
+        <div class="row"><svg class="ic s" style="color:var(--t2)"><use href="#i-check"/></svg><span class="r1">D2 中文分词用 FTS5 trigram</span><span class="tm">15:41</span><span class="l2">你回答 Q2 时定的</span></div>
+      </div>
+      <div class="grabtxt"><i></i>上推收起，往下还有 Artifacts</div>
+    </div></div><i class="di"></i><i class="hi"></i></div><figcaption><b>14　随时从标题打开全局</b>Status、Flags、Tasks、Decisions 和 Artifacts 保持原来的顺序。点 F2 回现场。</figcaption></figure>
+<figure class="shot" id="p15"><div class="ph"><div class="scr">    <div class="sb"><span>15:46</span><svg class="sbr"><use href="#i-sbr"/></svg></div>    <div class="lg"><h3>Coordinator</h3><button class="ib" aria-label="新建 Coordinator"><svg class="ic"><use href="#i-plus"/></svg></button></div>
+    <div class="qh">等你处理 <span class="n">1</span></div>    <div class="td" data-to="9"><svg class="ic flag"><use href="#i-flag"/></svg><span class="a">F2 仍在阻塞</span><span class="tm">38 分钟</span><span class="b">Atlas 已测完，node 仍待验证</span><span class="c">Issue 全文搜索</span></div>    <div class="qh" style="padding-top:16px">Coordinator <span class="n">3</span></div>
+    <div class="crow"><i class="si si-working"></i><span class="a">Issue 全文搜索</span><span class="tm">刚刚</span><span class="b">Router 正在跟进 F2</span></div>
+    <div class="crow"><i class="si si-working"></i><span class="a">发布流程整理</span><span class="tm">4 分钟前</span><span class="b">Router 已恢复，2 个在工作</span></div>
+    <div class="crow"><i class="si si-idle"></i><span class="a">托管直连收尾</span><span class="tm">5 分钟前</span><span class="b">没有在工作的</span></div>
+    <div class="fillsp"></div><button class="big" data-to="9">查看未解除的 F2</button></div><i class="di"></i><i class="hi"></i></div><figcaption><b>15　留下未解决的事</b>重试成功、提交答案、读到回复，各自移出待办。F2 留在列表中，等 Router 确认解除。</figcaption></figure></main><footer class="band"><div class="wrap"><div class="cols"><div><h2>一件主操作，其他事可见</h2>故障优先，其次是等你回答的问题。两者同时出现时，点下方的「还有 2 组问题」可选组、读材料、存草稿。恢复后再提交。正常工作时隐藏操作条。</div><div><h2>离开答题页也保留草稿</h2>按组和题号保存选择与文字。收起、切组、刷新后恢复。选项逐题确认，取消的题显示原因。多组之间手动切换，避免误答下一组。</div><div><h2>略过只影响这一轮</h2>待办独立放在 Coordinator 首页。略过后继续下一件，回首页仍能看到未完成的事。重试成功、问题提交、读到回复或 Flag 解除后，对应待办才消失。</div></div><p class="foot">D Alt 1　／　Coordinator 手机版设计实验　·　样例数据。各画面是独立快照；第 3 屏可试答，第 5 屏可切换取消与跳过。键盘、消息、重试和回执均为演示，未连接真实服务，刷新会重置演示。</p></div></footer><script>const $=s=>document.querySelector(s),strip=$('.strip'),shots=[...document.querySelectorAll('.shot')],chap=[...document.querySelectorAll('.chap button')]
+const step=()=>shots[1].offsetLeft-shots[0].offsetLeft
+function jump(n){strip.scrollTo({left:(n-1)*step(),behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})}
+function update(){
+ const i=Math.round(strip.scrollLeft/step())+1,active=chap.filter(b=>+b.dataset.to<=i).pop()
+ chap.forEach(b=>b.classList.toggle('active',b===active))
+ $('.prev').disabled=i===1;$('.next').disabled=strip.scrollWidth-strip.clientWidth-strip.scrollLeft<3
+}
+strip.onscroll=update;update()
+$('.prev').onclick=()=>jump(Math.round(strip.scrollLeft/step()))
+$('.next').onclick=()=>jump(Math.round(strip.scrollLeft/step())+2)
+const tray=$('#p3 .tray'),first=tray.innerHTML,answers=['',''],rv=$('#review'),original=rv.innerHTML
+let current=0
+const drafts=['','']
+function safe(t){const span=document.createElement('span');span.textContent=t;return span.innerHTML}
+function quiz(i){
+ current=i;tray.innerHTML=first
+ if(i===1){
+ tray.querySelector('.qt2').textContent='两个字以下的搜索词用 LIKE 兜底吗？'
+ tray.querySelector('.imp').textContent='影响短词搜索的速度和覆盖范围。'
+ tray.querySelector('.tags').firstElementChild.remove()
+ tray.querySelector('div[data-q]').innerHTML='<button class="opt bo"><span>用 LIKE 兜底</span></button><button class="opt bo"><span>暂不支持短词</span></button>'
+ }
+ tray.querySelectorAll('button[data-q]').forEach((b,j)=>b.classList.toggle('current',j===i))
+ tray.querySelectorAll('.opt').forEach(b=>b.classList.toggle('sel',b.firstElementChild.firstChild.textContent===answers[i]))
+}
+function check(){
+ const missing=answers.filter(x=>!x).length
+ tray.innerHTML='<b class="rvt">核对答案</b>'+answers.map((x,i)=>'<div class="rv"><span class="q">Q'+(i+2)+'</span><span class="a">'+(safe(x)||'没回答')+'</span><button class="chg" data-q="'+(i+2)+'">改</button></div>').join('')+'<p class="note">'+(missing?'还有 '+missing+' 题没答。提交后 Router 会看到「没回答」，这些题将离开等待。':'两题都已回答')+'</p><button class="pbtn full" data-act="submit">提交</button>'
+}
+function choose(x){
+ answers[current]=x
+ document.querySelectorAll('#p3 .gq')[current].lastElementChild.textContent=x?'已选':'跳过'
+ if(current===0)quiz(1);else check()
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button,[data-to]');if(!b)return
+ const a=b.dataset.act,frame=b.closest('figure')?.id
+ if(b.matches('.opt'))return choose(b.firstElementChild.firstChild.textContent)
+ if(b.matches('button[data-q]')){quiz(+b.dataset.q-2);return jump(3)}
+ if(a==='check'){if(frame==='p3'&&tray.querySelector('textarea')&&drafts[current].trim())answers[current]=drafts[current];return frame==='p3'?check():jump(5)}
+ if(a==='skip')return choose('')
+ if(a==='submit'){
+ tray.innerHTML='<p class="good">✓ 已提交给 Router</p><p class="note">这是答题演示。后续画面展示示例答案。</p><div class="actions"><button data-act="reset">再试一次</button><button class="gob" data-to="6">看示例回执</button></div>';return
+ }
+ if(a==='reset'){answers.fill('');drafts.fill('');document.querySelectorAll('#p3 .gq').forEach(r=>r.lastElementChild.textContent='待答');quiz(0);return}
+ if(a==='cancel'||a==='omit'){
+ const mode=rv.dataset.mode===a?'':a;rv.dataset.mode=mode;rv.innerHTML=original
+ if(mode)rv.lastElementChild.innerHTML=mode==='cancel'?'<span class="q">Q3　已取消</span><span class="a">Router 已确认短词策略</span>':'<span class="q">Q3　短词搜索</span><span class="a">没回答</span><button class="chg" data-to="4">改</button>'
+ $('#count').textContent=!mode?'两题都已回答':mode==='cancel'?'提交 1 题，已取消的题不计入未答。':'还有 1 题没答。Router 会看到「没回答」，Q3 将离开等待。'
+ return
+ }
+ if(a==='groups'){
+ const box=b.closest('.ph'),panel=document.createElement('div')
+ panel.className='scrim';panel.innerHTML='<div class="sheet" style="padding:16px 16px 36px"><div class="lineup"><b>2 组问题等你</b><button class="link">收起</button></div><p class="note">Router 停下了。可以先准备答案，恢复后再交。</p><button class="more">release-notes · 2 题 · 18 分钟</button><button class="more">changelog · 1 题 · 6 分钟</button><div class="private">Router 停下了　仍有 2 条消息待处理</div></div>'
+ panel.onclick=e=>{if(e.target.matches('.more')){panel.querySelector('.private').textContent=e.target.textContent.startsWith('release')?'发布说明是否包含内部改动？':'要按 PR 还是按模块分组？';return}panel.remove()};box.append(panel);return
+ }
+ if(frame==='p5'&&b.dataset.to==='6'&&rv.dataset.mode){
+ $('#count').textContent=rv.dataset.mode==='cancel'?'✓ 已提交 Q2，Q3 已取消。':'✓ 已提交 Q2，Q3 标为没回答。';return
+ }
+ if(a==='all'){
+ const box=b.closest('.ph'),panel=document.createElement('div')
+ panel.className='scrim';panel.innerHTML='<div class="sheet" style="padding:18px 20px 40px"><div class="lineup"><b>全部 Worker · 6</b><button class="link">收起</button></div>'+['verify-perf · 启动失败',frame==='p12'?'fts5-check · 已回复':'fts5-check · 停滞','search-api · '+(frame==='p2'?'等你回答':'工作中'),'search-web · 工作中','search-cli · 工作中','review · 等待任务'].map(x=>'<p style="padding:12px 0;border-top:1px solid var(--line)">'+x+'</p>').join('')+'</div>'
+ panel.onclick=()=>panel.remove();box.append(panel);return
+ }
+ if(a==='stop'){b.closest('.wst').innerHTML='<span>已打断 fts5-check</span>';$('#p10 .now').textContent='已停止运行';return}
+ if(frame==='p3'&&b.dataset.to==='4'){
+ tray.querySelector('div[data-q]').innerHTML='<textarea aria-label="自定义回答" rows="3" style="width:100%;font:16px var(--sys);padding:12px;border:0;border-radius:12px;background:var(--bg);color:var(--t1)" placeholder="写下你的回答"></textarea>'
+ const field=tray.querySelector('textarea');field.value=drafts[current];field.oninput=()=>drafts[current]=field.value
+ tray.querySelector('.actions').innerHTML='<button data-act="backopts">返回选项</button><button class="gob" data-act="save">保存回答</button>';field.focus();return
+ }
+ if(a==='backopts')return quiz(current)
+ if(a==='save'&&drafts[current].trim())return choose(drafts[current])
+ if(b.dataset.to==='8'){b.disabled=true;b.textContent='正在重试…';setTimeout(()=>{b.disabled=false;b.textContent='换 session 再试';jump(8)},650);return}
+ if(b.dataset.to)jump(+b.dataset.to)
+})</script></html>

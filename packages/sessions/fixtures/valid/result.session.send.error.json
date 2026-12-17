@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_05",
+  "name": "session.send",
+  "ok": false,
+  "error": {
+    "code": "session_not_found",
+    "message": "session is not running on this dispatcher"
+  }
+}

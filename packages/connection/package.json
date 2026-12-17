@@ -1,0 +1,36 @@
+{
+  "name": "@vibench/connection",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./version": "./src/version.ts",
+    "./usage": "./src/usage.ts",
+    "./relay": "./src/relay.ts",
+    "./tunnel": "./src/tunnel.ts",
+    "./passkey": "./src/passkey.ts",
+    "./push": "./src/push.ts",
+    "./attachments": "./src/attachments.ts",
+    "./artifact-page": "./src/artifact-page.ts",
+    "./fixtures/push": "./fixtures/push.ts"
+  },
+  "scripts": {
+    "test": "mise exec -- node ../../scripts/test-lock.ts vitest run ::: bun test --isolate --",
+    "typecheck": "tsc -p tsconfig.json",
+    "gen:schema": "mise exec -- bun scripts/gen-relay-schema.ts && mise exec -- bun scripts/gen-tunnel-schema.ts",
+    "tunnel:contract": "mise exec -- bun scripts/tunnel-contract.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.3",
+    "@vibench/test-kit": "workspace:*",
+    "fast-check": "^4.10.2",
+    "typescript": "^7.0.2",
+    "typescript-ast": "npm:typescript@5.9.3",
+    "vitest": "^5.0.2"
+  },
+  "dependencies": {
+    "@vibench/http": "workspace:*",
+    "zod": "^4.6.5"
+  },
+  "license": "AGPL-3.0-only"
+}

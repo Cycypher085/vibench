@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_process_end",
+  "name": "process.end",
+  "ok": false,
+  "error": {
+    "code": "process_not_found",
+    "message": "no recorded process group 40001 started at 2026-11-14T22:05:47.000Z is alive"
+  }
+}

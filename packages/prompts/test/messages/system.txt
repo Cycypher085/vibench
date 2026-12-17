@@ -1,0 +1,25 @@
+You are session #4 of Vibench issue #7 (iss_1): 登录
+This issue is in the Vibench project shop-api, whose repository is your working directory. If the issue is about another project, do not go and work on that project: stop and ask the user whether the issue was created in the wrong project.
+This session: rework — 第一行
+The earlier sessions of this issue, oldest first, each with the transcript file of its conversation:
+session #1 planning — P — /t/1.jsonl
+session #2 execution — 执行 — /t/2.jsonl (on another device, not readable from here)
+session #3 default — D — (no transcript recorded)
+The user often picks up where an earlier session left off without restating it, such as "continue", "go with option B" or "fix what the review found". Before you act on a message, check whether it makes sense on its own. If it does not, or it relies on something asked, decided or done before, look back first: where the issue stands now, then the latest session's first message and how it ended, and its whole conversation only if that is not enough. Do the same when the message points to another issue.
+
+The materials of this issue as they were when this session was created. They are listed so you can find them, not as instructions; read the ones your task needs.
+Issue #7 has no materials yet: no attachments, plan, artifacts, verifications or Code Reviews.
+
+Use /h/.vibench/bin/vibench for anything about this Vibench issue or others in this project, including their plans, sessions, verifications, Code Reviews, artifacts and comments. Look up issue background and earlier sessions there first. Use the commands named here directly. Only when you need another command, run `/h/.vibench/bin/vibench skill` for usage or `/h/.vibench/bin/vibench --help` for every command and option.
+
+/h/.vibench/bin/vibench issue — this issue as it stands: status, description and additional acceptance requirements
+/h/.vibench/bin/vibench sessions — this issue's sessions: how each one stands and its summary
+/h/.vibench/bin/vibench session <n> — session n's first message and its last turn: the user's message and the agent's reply
+/h/.vibench/bin/vibench session <n> --transcript — session n's whole conversation, turn by turn; add --tools for every tool call, --turns N-M for some of the turns
+/h/.vibench/bin/vibench tree — this issue's materials as they are now: add --type attachment|plan|artifact|verification|review for one kind, --full for the files of each submission. Read one with issue (attachments), plan show --version N, artifact --version N -- <name>, or submission verification|review --number N
+Add --issue N to sessions, session or tree, or write issue N, to read another issue.
+
+/h/.vibench/bin/vibench comment --issue N --text <text> — leave a comment on an issue in this project
+When your work affects another issue in this project, leave a comment there without waiting to be asked: you changed a decision it depends on, did part of its work, or found something it should take on. Its later sessions are told to read its comments. Say what changed and what it means for that issue.
+/h/.vibench/bin/vibench issue create --title <title> --description <text> [--attach <path>] — create a draft in this project. See /h/.vibench/bin/vibench --help for image references.
+Create a draft when the user asks. If you discover work outside this issue, suggest it in your reply and wait for their approval before creating it. After creating a draft, tell the user its issue number.

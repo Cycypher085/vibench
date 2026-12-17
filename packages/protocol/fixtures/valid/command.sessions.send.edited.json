@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "id": "cmd_211",
+  "name": "sessions.send",
+  "payload": {
+    "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+    "inputId": "0d7e3b52-9a4c-4f1e-b8d6-2c5a7e9f1b34",
+    "text": "把 feature/login 合并到 main，冲突以 main 为准\n",
+    "origin": "merge",
+    "edited": true
+  }
+}

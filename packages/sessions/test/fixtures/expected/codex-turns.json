@@ -1,0 +1,108 @@
+[
+  {
+    "seq": 1,
+    "kind": "session_started",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "session_started",
+      "resumed": false,
+      "model": "gpt-6.1-sol"
+    },
+    "detail": null
+  },
+  {
+    "seq": 19,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "I’ll call the coordinator’s status_read tool once.\n"
+    },
+    "detail": null
+  },
+  {
+    "seq": 21,
+    "kind": "tool_call",
+    "toolUseId": "exec-d9c829e0-c920-4fd8-b176-0c81b1ab63eb",
+    "requestId": null,
+    "data": {
+      "kind": "tool_call",
+      "toolUseId": "exec-d9c829e0-c920-4fd8-b176-0c81b1ab63eb",
+      "name": "mcpToolCall",
+      "summary": "status_read",
+      "state": "done"
+    },
+    "detail": {
+      "input": {
+        "type": "mcpToolCall",
+        "id": "exec-d9c829e0-c920-4fd8-b176-0c81b1ab63eb",
+        "server": "coordinator",
+        "environmentId": null,
+        "tool": "status_read",
+        "status": "inProgress",
+        "arguments": {},
+        "appContext": null,
+        "mcpAppUi": null,
+        "pluginId": null,
+        "readOnlyHint": null,
+        "result": null,
+        "error": null,
+        "durationMs": null,
+        "startedAtMs": 1796096271423,
+        "completedAtMs": null
+      },
+      "result": {
+        "text": "{\"type\":\"mcpToolCall\",\"id\":\"exec-d9c829e0-c920-4fd8-b176-0c81b1ab63eb\",\"server\":\"coordinator\",\"environmentId\":null,\"tool\":\"status_read\",\"status\":\"completed\",\"arguments\":{},\"appContext\":null,\"mcpAppUi\":null,\"pluginId\":null,\"readOnlyHint\":null,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"coordinator status: all quiet\"}],\"structuredContent\":null,\"_meta\":null},\"error\":null,\"durationMs\":1,\"startedAtMs\":1796096271423,\"completedAtMs\":1796096271425}",
+        "truncated": false
+      }
+    }
+  },
+  {
+    "seq": 27,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "coordinator status: all quiet"
+    },
+    "detail": null
+  },
+  {
+    "seq": 32,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "subtype": "completed",
+      "outcome": "completed"
+    },
+    "detail": null
+  },
+  {
+    "seq": 39,
+    "kind": "assistant_text",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "assistant_text",
+      "text": "APPEND91E968B4"
+    },
+    "detail": null
+  },
+  {
+    "seq": 44,
+    "kind": "turn_end",
+    "toolUseId": null,
+    "requestId": null,
+    "data": {
+      "kind": "turn_end",
+      "subtype": "completed",
+      "outcome": "completed"
+    },
+    "detail": null
+  }
+]

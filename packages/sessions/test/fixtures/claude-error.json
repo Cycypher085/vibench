@@ -1,0 +1,393 @@
+{
+ "agent": "claude",
+ "source": "p1-verify sends-and-events.jsonl session 5",
+ "note": "A model that does not exist: the turn fails at once, result subtype success with is_error true.",
+ "steps": [
+  {
+   "event": {
+    "name": "session.started",
+    "ts": "2026-12-01T03:37:18.445Z",
+    "payload": {
+     "agentSessionId": "762be3b7-3367-48e9-8680-1b5025ce16f4",
+     "cwd": "/tmp/vibench-fixture/repo",
+     "transcriptPath": "/Users/user/.claude/projects/-tmp-vibench-fixture-repo/762be3b7-3367-48e9-8680-1b5025ce16f4.jsonl"
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:18.445Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "hook_started",
+      "hook_id": "869b32e2-d6c4-4f7d-b673-d366e1c808a2",
+      "hook_name": "SessionStart:startup",
+      "hook_event": "SessionStart",
+      "uuid": "4ece9787-3987-4294-84e0-5f1cc61197bd",
+      "session_id": "762be3b7-3367-48e9-8680-1b5025ce16f4"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:18.445Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "hook_response",
+      "hook_id": "869b32e2-d6c4-4f7d-b673-d366e1c808a2",
+      "hook_name": "SessionStart:startup",
+      "hook_event": "SessionStart",
+      "output": "",
+      "stdout": "",
+      "stderr": "",
+      "exit_code": 0,
+      "outcome": "success",
+      "uuid": "be60e099-5ddc-4096-a306-e645806fd806",
+      "session_id": "762be3b7-3367-48e9-8680-1b5025ce16f4"
+     }
+    }
+   }
+  },
+  {
+   "send": "a",
+   "text": "Reply with OK.",
+   "inputId": "3c0298f6-250e-4851-b6e7-ed7cb59cc186"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:18.451Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "3c0298f6-250e-4851-b6e7-ed7cb59cc186",
+      "state": "queued",
+      "uuid": "24eb5fad-436a-498f-ac26-00b8c85f7005",
+      "session_id": "762be3b7-3367-48e9-8680-1b5025ce16f4"
+     }
+    }
+   }
+  },
+  {
+   "receipt": "a"
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:18.456Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "3c0298f6-250e-4851-b6e7-ed7cb59cc186",
+      "state": "started",
+      "uuid": "086b2d01-bd22-4f00-b856-55950eb02041",
+      "session_id": "762be3b7-3367-48e9-8680-1b5025ce16f4"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:19.371Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/tmp/vibench-fixture/repo",
+      "session_id": "762be3b7-3367-48e9-8680-1b5025ce16f4",
+      "tools": [
+       "Task",
+       "AskUserQuestion",
+       "Bash",
+       "CronCreate",
+       "CronDelete",
+       "CronList",
+       "DesignSync",
+       "Edit",
+       "EnterPlanMode",
+       "EnterWorktree",
+       "ExitPlanMode",
+       "ExitWorktree",
+       "ListAgents",
+       "LSP",
+       "McpTaskCheck",
+       "Monitor",
+       "NotebookEdit",
+       "PushNotification",
+       "Read",
+       "RemoteTrigger",
+       "ReportFindings",
+       "ScheduleWakeup",
+       "SendMessage",
+       "SendToProject",
+       "SendToProjectContext",
+       "Skill",
+       "TaskStop",
+       "ToolSearch",
+       "WebSearch",
+       "Workflow",
+       "Write"
+      ],
+      "mcp_servers": [],
+      "model": "claude-mcpreal-no-such-model",
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "terminal_slash_commands": [],
+      "apiKeySource": "none",
+      "claude_code_version": "2.1.332",
+      "output_style": "default",
+      "agents": [],
+      "skills": [],
+      "plugins": [],
+      "capabilities": [
+       "interrupt_receipt_v1",
+       "interrupt_cancel_queued_v1",
+       "interrupt_send_now_v1",
+       "interrupt_requeue_taken_v1",
+       "msg_lifecycle_v1",
+       "request_marker_lists_v1",
+       "ask_user_question_unanswered_v1",
+       "lifecycle_wakeup_source_v1",
+       "sdk_mcp_tools_list_changed",
+       "sdk_mcp_manifests",
+       "mcp_read_resource_v1",
+       "mcp_tool_ui_meta_v1",
+       "ui_surface_v1",
+       "mcp_call_result_not_for_model_v1",
+       "mcp_call_soft_error_result_v1",
+       "mcp_call_check_permissions_v1",
+       "voice_call_talk_line_v1",
+       "withdrawn_files_note_v2",
+       "withdrawn_tools_v1",
+       "ui_pane_widget_v1",
+       "reload_plugins_refuse_if_busy_v1",
+       "get_usage_detached_v1",
+       "silent_resend_files_v1"
+      ],
+      "analytics_disabled": false,
+      "product_feedback_disabled": false,
+      "served_by_anthropic": true,
+      "uuid": "ed6162cf-804f-429d-bdc0-cf4b14cae1fd",
+      "sandbox_enabled": false,
+      "memory_paths": {
+       "auto": "/Users/user/.claude/projects/-tmp-vibench-fixture-repo/memory/"
+      },
+      "original_cwd": "/tmp/vibench-fixture/repo",
+      "additional_directories": [],
+      "messaging_socket_path": "/tmp/vibench-fixture/messaging.sock",
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "per_turn_effort_active": false,
+      "ultrathink_available": false,
+      "ultrathink_typed_raises": false,
+      "view_mode": "default",
+      "user_message_uuids": [
+       "3c0298f6-250e-4851-b6e7-ed7cb59cc186"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:20.120Z",
+    "payload": {
+     "message": {
+      "type": "system",
+      "subtype": "commands_changed",
+      "commands": [],
+      "uuid": "da75fabb-42d4-46ec-9ef9-2e80b333f859",
+      "session_id": "762be3b7-3367-48e9-8680-1b5025ce16f4"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:20.916Z",
+    "payload": {
+     "message": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Reply with OK."
+      },
+      "session_id": "762be3b7-3367-48e9-8680-1b5025ce16f4",
+      "parent_tool_use_id": null,
+      "uuid": "3c0298f6-250e-4851-b6e7-ed7cb59cc186",
+      "timestamp": "2026-12-01T03:37:19.344Z",
+      "isReplay": true
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:20.920Z",
+    "payload": {
+     "message": {
+      "type": "assistant",
+      "message": {
+       "diagnostics": null,
+       "id": "fc698779-18e2-43d9-bc3d-be905d2ed268",
+       "container": null,
+       "model": "<synthetic>",
+       "role": "assistant",
+       "stop_details": null,
+       "stop_reason": "stop_sequence",
+       "stop_sequence": "",
+       "type": "message",
+       "usage": {
+        "output_tokens_details": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "server_tool_use": {
+         "web_search_requests": 0,
+         "web_fetch_requests": 0
+        },
+        "service_tier": null,
+        "cache_creation": {
+         "ephemeral_1h_input_tokens": 0,
+         "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": null,
+        "iterations": null,
+        "speed": null,
+        "fallback_credit": null
+       },
+       "content": [
+        {
+         "type": "text",
+         "text": "There's an issue with the selected model (claude-mcpreal-no-such-model). It may not exist or you may not have access to it."
+        }
+       ],
+       "context_management": null
+      },
+      "parent_tool_use_id": null,
+      "session_id": "762be3b7-3367-48e9-8680-1b5025ce16f4",
+      "uuid": "c77ddbad-b6c2-4b07-8e97-8ea9d0c2f3bc",
+      "timestamp": "2026-12-01T03:37:20.913Z",
+      "error": "model_not_found",
+      "request_id": "req_011ChaJoGc4nL19bq1Awpmrt",
+      "is_api_error_message": true,
+      "api_error_status": 404,
+      "api_error_type": "not_found_error",
+      "user_message_uuid": "3c0298f6-250e-4851-b6e7-ed7cb59cc186",
+      "user_message_uuids": [
+       "3c0298f6-250e-4851-b6e7-ed7cb59cc186"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:20.925Z",
+    "payload": {
+     "message": {
+      "duration_api_ms": 0,
+      "stop_reason": "stop_sequence",
+      "session_id": "762be3b7-3367-48e9-8680-1b5025ce16f4",
+      "total_cost_usd": 0,
+      "usage": {
+       "output_tokens_details": {
+        "thinking_tokens": 0
+       },
+       "input_tokens": 0,
+       "cache_creation_input_tokens": 0,
+       "cache_read_input_tokens": 0,
+       "output_tokens": 0,
+       "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+       },
+       "service_tier": "standard",
+       "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 0
+       },
+       "inference_geo": "",
+       "iterations": [],
+       "speed": "standard",
+       "fallback_credit": null
+      },
+      "modelUsage": {},
+      "permission_denials": [],
+      "terminal_reason": "api_error",
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "subagent_stats": {
+       "spawned": 0,
+       "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+       },
+       "started_in_background": 0,
+       "max_depth": 0,
+       "spawned_by_subagents": 0,
+       "completed": 0,
+       "failed": 0,
+       "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+       },
+       "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+       },
+       "by_type": {}
+      },
+      "safety_stops": 0,
+      "is_error": true,
+      "num_turns": 1,
+      "subtype": "success",
+      "api_error_status": 404,
+      "api_error_type": "not_found_error",
+      "result": "There's an issue with the selected model (claude-mcpreal-no-such-model). It may not exist or you may not have access to it.",
+      "type": "result",
+      "duration_ms": 2463,
+      "uuid": "25724408-634b-42d0-9ae7-608548d26713",
+      "user_message_uuid": "3c0298f6-250e-4851-b6e7-ed7cb59cc186",
+      "user_message_uuids": [
+       "3c0298f6-250e-4851-b6e7-ed7cb59cc186"
+      ],
+      "queued_turn_count": 0,
+      "result_index": 0,
+      "model_usage_since_last_result": {},
+      "credential_expires_at": "2026-12-29T00:30:36.470Z"
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "name": "session.message",
+    "ts": "2026-12-01T03:37:20.927Z",
+    "payload": {
+     "message": {
+      "type": "command_lifecycle",
+      "command_uuid": "3c0298f6-250e-4851-b6e7-ed7cb59cc186",
+      "state": "cancelled",
+      "uuid": "775b4389-831a-4ce5-a053-f5972e686948",
+      "session_id": "762be3b7-3367-48e9-8680-1b5025ce16f4"
+     }
+    }
+   }
+  }
+ ]
+}

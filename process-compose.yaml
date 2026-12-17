@@ -1,0 +1,129 @@
+# 本地开发环境。用法见 AGENTS.md「本地开发环境」。
+#
+#   dev        真实的 Server、Dispatcher 和 Web。数据库保留在 apps/server/data/dev.sqlite。
+#   storybook  Web 的组件工作台：组件和页面的各种状态，背后是内存里的假 Server，不连 Server、不启动 claude。
+#              用法见 kb/docs/storybook.md。
+#
+# 两组的端口不同，默认一起启动；只要一组时用 `process-compose up -n dev`。控制端口在 .pc_env 里。
+# 这里的密钥和密码只用于本机的开发环境，所有进程都只监听 127.0.0.1。
+
+version: "0.5"
+is_strict: true
+log_level: info
+
+processes:
+  # Portless 是全机共享代理；只注册固定端口，不接管应用进程，也不在 down 时停止代理。
+  # 首次运行先安装 Portless；443 代理由 root 的 LaunchDaemon 常驻，见 AGENTS.md「Portless 域名入口」。
+  portless-routes:
+    namespace: dev
+    command: "portless proxy start && portless alias vibench-dev 4621 && portless alias storybook.vibench-dev 4610"
+    log_location: tmp/process-compose/portless-routes.log
+
+  # 数据库还不存在时创建用户 dev。set-user 会让已有的登录失效，所以不是每次启动都运行。
+  init-user:
+    namespace: dev
+    working_dir: apps/server
+    command: "[ -f data/dev.sqlite ] || printf 'vibench-dev\\n' | mise exec -- bun src/cli/set-user.ts dev"
+    environment: &server_env
+      - "VIBENCH_HOST=127.0.0.1"
+      - "VIBENCH_PORT=4620"
+      - "VIBENCH_DISPATCHER_SECRET=vibench-dev-secret"
+      - "VIBENCH_DB_PATH=./data/dev.sqlite"
+      - "VIBENCH_WEB_ORIGIN=http://localhost:4621"
+    log_location: tmp/process-compose/init-user.log
+    # 逐行写入，`down` 之后还在。行首的 ERR 表示这一行来自标准错误输出，不表示出错。
+    log_configuration: &log
+      flush_each_line: true
+      disable_json: true
+      no_metadata: true
+      no_color: true
+      add_timestamp: true
+      rotation:
+        max_size_mb: 10
+        max_backups: 3
+
+  # 可选的本机公开地址等配置放在未提交的 tmp/dev-server.env；不读 apps/server/.env。
+  server:
+    namespace: dev
+    working_dir: apps/server
+    command: "mise exec -- bun --env-file=../../tmp/dev-server.env src/main.ts"
+    environment: *server_env
+    depends_on:
+      init-user:
+        condition: process_completed_successfully
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        port: 4620
+        path: /healthz
+      initial_delay_seconds: 1
+      period_seconds: 2
+    log_location: tmp/process-compose/server.log
+    log_configuration: *log
+
+  # 由 agent 启动时，环境里带着 Claude Code 自己的变量，会传给 Dispatcher 启动的 claude。
+  # 去掉的变量与 apps/e2e/src/run.ts 的 isForeign 相同（VIBENCH_ 除外，下面要用）。
+  # 改了代码不会自动重启：重启会结束所有 claude 会话。
+  dispatcher:
+    namespace: dev
+    working_dir: apps/dispatcher
+    command: |
+      unset NODE_ENV TEST $(compgen -e | grep -E '^(CLAUDE|VITEST)')
+      exec mise exec -- bun run src/main.ts
+    environment:
+      - "VIBENCH_SERVER_URL=http://127.0.0.1:4620"
+      - "VIBENCH_DISPATCHER_TOKEN=vibench-dev-secret"
+      # dev 的 Vibench 根目录：命令行、dispatcher.toml、state_dir、附件、ssh、worktree 都在下面。~/.vibench 是 live 的，
+      # Dispatcher 的守卫不让开发进程用它。Claude 代理写在 ~/.vibench.dev/dispatcher.toml 的 claude_proxy，不放这里。
+      - "VIBENCH_HOME=${HOME}/.vibench.dev"
+    depends_on:
+      server:
+        condition: process_healthy
+    shutdown:
+      # 退出时最多等 5 秒让 Server 确认最后的事件（Timing.shutdownAckMs）。
+      timeout_seconds: 15
+      # 只给 Dispatcher 发信号，不发给整个进程组：claude 是它的子进程、与它同组，直接收到 SIGTERM 的 claude
+      # 可能抢在 Dispatcher 之前退出，被记成异常结束（Issue 出错，不会自动恢复）。claude 由 Dispatcher 结束；
+      # Dispatcher 超时被强制结束时，claude 的标准输入关闭，自己退出。上面的 command 以 exec 结尾，
+      # 所以这个进程就是 Dispatcher。
+      parent_only: true
+    log_location: tmp/process-compose/dispatcher.log
+    log_configuration: *log
+
+  web:
+    namespace: dev
+    working_dir: apps/web
+    # Build on start or explicit restart. Serve the result without reading source on requests.
+    command: |
+      mise exec -- pnpm build --mode development --outDir ../../tmp/process-compose/web-dev --emptyOutDir &&
+      exec mise exec -- pnpm preview --mode development --outDir ../../tmp/process-compose/web-dev
+    environment:
+      - "VIBENCH_SERVER_URL=http://127.0.0.1:4620"
+      - "VIBENCH_WEB_PORT=4621"
+    depends_on:
+      server:
+        condition: process_healthy
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        port: 4621
+        path: /
+      initial_delay_seconds: 1
+      period_seconds: 2
+    log_location: tmp/process-compose/web.log
+    log_configuration: *log
+
+  # 只读 apps/web 的代码。改了代码由 Vite 热更新，不用重启。
+  storybook:
+    namespace: storybook
+    working_dir: apps/web
+    command: "mise exec -- pnpm storybook -p 4610 --exact-port"
+    readiness_probe:
+      http_get:
+        host: 127.0.0.1
+        port: 4610
+        path: /iframe.html
+      initial_delay_seconds: 2
+      period_seconds: 2
+    log_location: tmp/process-compose/storybook.log
+    log_configuration: *log

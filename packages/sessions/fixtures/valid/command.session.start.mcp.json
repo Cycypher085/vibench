@@ -1,0 +1,24 @@
+{
+  "kind": "command",
+  "id": "cmd_31",
+  "name": "session.start",
+  "payload": {
+    "sessionId": "as_01K9C0M1N2P3Q4R5S6T7V8W9X0",
+    "agent": "claude",
+    "permissions": "full",
+    "cwd": "/Users/me/Code/demo",
+    "prompt": "把登录接口的错误码整理成一张表。",
+    "planMode": false,
+    "env": {
+      "VIBENCH_MCP_TOKEN": "as_01K9C0M1N2P3Q4R5S6T7V8W9X0.q3Zr0xQm8yJb2nVfL5tKc9WsHd1pGe7aUo4iRz6XlEw"
+    },
+    "mcpServers": [
+      {
+        "name": "coordinator",
+        "url": "http://127.0.0.1:4620/mcp/crd_01K9C0K8M9N0P1Q2R3S4T5V6W7/worker",
+        "bearerTokenEnv": "VIBENCH_MCP_TOKEN"
+      }
+    ],
+    "interactive": false
+  }
+}

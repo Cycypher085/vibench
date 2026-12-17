@@ -1,0 +1,24 @@
+## Status of this Coordinator
+Title: None.
+Goal: None.
+Summary: None.
+Next: None.
+
+## Recent Decisions
+D1 use SQLite
+
+## tasks
+T1 doing · Build · guide, maker
+
+## workers
+guide advisor · T1 · /work/app · claude · custom · active · working
+maker T1 · /work/app · claude · custom · active · working
+
+## flags
+F1 open · blocking · Review
+
+## questions
+None.
+
+## artifacts
+None.

@@ -1,0 +1,11 @@
+{
+  "kind": "result",
+  "id": "cmd_herdr.terminal.open",
+  "name": "herdr.terminal.open",
+  "ok": false,
+  "error": {
+    "code": "herdr_disabled",
+    "message": "control could not open",
+    "detail": "  original reason\n"
+  }
+}

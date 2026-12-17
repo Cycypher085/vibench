@@ -1,0 +1,195 @@
+// The management commands that hand the work to the Server's own scripts in the current version
+// (its bin/vibench __server-cli, node-admin.ts, with the Server's environment from config.toml), and the small
+// ones around the services: `user`, `pair-link`, `relay …`, `logs`, `service …`, `dir`, and the author's
+// operations (import-issues, stop-session, remove-verification, import-dev, sync-dev)
+// with the same arguments. Their output is collected and printed through the terminal (AdminIO), so a
+// pairing link's QR code is printed for the terminal.
+import { existsSync } from 'node:fs';
+import { isAbsolute, join, resolve } from 'node:path';
+import type { AdminContext } from './context.ts';
+import { leaveWithDirectCleanup } from './direct.ts';
+import { confirmStop } from './io.ts';
+import { LABELS, SERVICES, type ServiceName } from './launchd.ts';
+import { scriptFailure, serverScript, type Ran, type RelayStatus } from './node-admin.ts';
+import { logOf, stopAll } from './services.ts';
+
+/** Prints what a script printed; throws with its error when it failed. */
+function printed(ctx: AdminContext, ran: Ran, what: string): void {
+  if (ran.stdout) ctx.io.out(ran.stdout);
+  if (ran.code !== 0) throw new Error(`${what}失败：${scriptFailure(ran)}`);
+  if (ran.stderr) ctx.io.err(ran.stderr);
+}
+
+/** relay.mjs join: the invite goes through standard input, never argv. */
+export function relayJoin(ctx: AdminContext, invite: string, url?: string): RelayStatus {
+  const ran = serverScript(ctx, 'relay', ['join', '--invite-stdin', ...(url ? ['--url', url] : [])], {
+    input: invite.trim(),
+    timeoutMs: 60_000,
+  });
+  if (ran.code !== 0) throw new Error(`加入中转失败：${scriptFailure(ran)}`);
+  return JSON.parse(ran.stdout) as RelayStatus;
+}
+
+/** The phone's pairing link and its QR code (relay.mjs pair-link). */
+export function pairLink(ctx: AdminContext): void {
+  printed(ctx, serverScript(ctx, 'relay', ['pair-link'], { timeoutMs: 30_000 }), '生成配对链接');
+}
+
+/** set-user.mjs: the password on standard input. False when another user already exists (one account per host). */
+export function setUser(ctx: AdminContext, name: string, password: string): boolean {
+  const ran = serverScript(ctx, 'set-user', [name], { input: `${password}\n`, timeoutMs: 30_000 });
+  if (ran.code === 0) return true;
+  if (scriptFailure(ran) === 'user_exists') return false;
+  throw new Error(`设置账号失败：${scriptFailure(ran)}`);
+}
+
+export async function askPassword(ctx: AdminContext): Promise<string> {
+  const first = await ctx.io.ask('密码（至少 8 个字符）：', { secret: true });
+  const second = await ctx.io.ask('再输一次：', { secret: true });
+  if (first !== second) throw new Error('两次输入的密码不一样，什么都没有改');
+  if (first.length < 8) throw new Error('密码至少要 8 个字符，什么都没有改');
+  return first;
+}
+
+/** `vibench user <name>`: creates the account, or sets a new password (every login is signed out). */
+export async function userCommand(ctx: AdminContext, name: string): Promise<void> {
+  const password = await askPassword(ctx);
+  if (!setUser(ctx, name, password))
+    throw new Error('这台主机已经有另一个账号了（一台主机只有一个账号）：改密码用 vibench user <那个名字>');
+  ctx.io.out(`已为 ${name} 设置密码，原来的登录都已退出。\n`);
+}
+
+/** `vibench relay join|status|on|off|leave|pair-link`. */
+export async function relayCommand(
+  ctx: AdminContext,
+  args: string[],
+  options: { url?: string; yes: boolean },
+): Promise<void> {
+  const [command] = args;
+  if (command === 'join') {
+    const invite = (await ctx.io.ask('邀请码：', { secret: true })).trim();
+    if (!invite) throw new Error('没有输入邀请码，什么都没有改');
+    const status = relayJoin(ctx, invite, options.url);
+    ctx.io.out(`已加入中转 ${status.relayUrl ?? ''}。手机配对：vibench pair-link\n`);
+    return;
+  }
+  if (command === 'pair-link') return pairLink(ctx);
+  if (!command || !['status', 'on', 'off', 'leave'].includes(command))
+    throw new Error('用法：vibench relay join [--url <中转>] | status | on | off | leave --yes | pair-link');
+  const confirmedLeave = command === 'leave' && options.yes;
+  const run = () => printed(
+    ctx,
+    serverScript(ctx, 'relay', [command, ...(confirmedLeave ? ['--yes'] : [])], { timeoutMs: 60_000 }),
+    `relay ${command} `,
+  );
+  if (command === 'leave') leaveWithDirectCleanup(ctx, run);
+  else run();
+}
+
+/** `vibench logs [server|dispatcher] [-f] [-n N]`: tail of logs/<service>.log, the terminal's own. */
+export function logsCommand(
+  ctx: AdminContext,
+  service: ServiceName,
+  options: { follow: boolean; lines: number },
+): number {
+  const file = logOf(ctx, service);
+  if (!existsSync(file)) throw new Error(`还没有 ${file}：${service} 还没有在后台服务里运行过`);
+  const result = Bun.spawnSync(
+    ['/usr/bin/tail', '-n', String(options.lines), ...(options.follow ? ['-F'] : []), file],
+    { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' },
+  );
+  return result.exitCode ?? 0;
+}
+
+/** Which services a `service` command acts on, in the order it acts: starting the Server first, stopping it last. */
+function targets(service: ServiceName | undefined, starting: boolean): ServiceName[] {
+  if (service) return [service];
+  return starting ? [...SERVICES] : [...SERVICES].reverse();
+}
+
+/** `vibench service start|stop|restart|status|enable|disable [server|dispatcher] [--yes]`. */
+export async function serviceCommand(
+  ctx: AdminContext,
+  action: string,
+  service: ServiceName | undefined,
+  yes: boolean,
+): Promise<void> {
+  const stopsDispatcher = service !== 'server' && ['stop', 'restart', 'disable'].includes(action);
+  switch (action) {
+    case 'status':
+      for (const name of targets(service, true)) {
+        const printed = ctx.launchctl.print(LABELS[name]);
+        ctx.io.out(
+          `${name}：${ctx.services.loaded(name) ? '运行中' : '没有运行'}${printed?.pid ? `（pid ${printed.pid}）` : ''}\n`,
+        );
+      }
+      return;
+    case 'start':
+    case 'enable':
+      for (const name of targets(service, true)) await ctx.services.start(name, { freshPath: action === 'enable' });
+      ctx.io.out(action === 'enable' ? '已注册并启动，登录后自动启动。\n' : '已启动。\n');
+      return;
+    case 'stop':
+    case 'restart':
+    case 'disable':
+      if (stopsDispatcher) await confirmStop(ctx.io, `vibench service ${action}`, yes);
+      if (!service && action !== 'disable') await stopAll(ctx.services);
+      else
+        for (const name of targets(service, false))
+          await (action === 'disable' ? ctx.services.disable(name) : ctx.services.stop(name));
+      if (action === 'restart') for (const name of targets(service, true)) await ctx.services.start(name);
+      ctx.io.out(
+        action === 'restart'
+          ? '已重启。\n'
+          : action === 'stop'
+            ? '已停止；下次登录仍会自动启动（不想要就 vibench service disable）。\n'
+            : '已停止，登录后不再自动启动（vibench service enable 恢复）。\n',
+      );
+      return;
+    default:
+      throw new Error('用法：vibench service start|stop|restart|status|enable|disable [server|dispatcher] [--yes]');
+  }
+}
+
+/** A folder named on the command line, from where the command was run. */
+function fromHere(path: string, cwd: string): string {
+  return isAbsolute(path) ? path : resolve(cwd, path);
+}
+
+/**
+ * The author's operations on this
+ * host's database. import-dev and sync-dev need --from: the development database is not guessed.
+ */
+export function opsCommand(ctx: AdminContext, command: string, args: string[], cwd: string): void {
+  const db = ctx.paths.database;
+  let script: string;
+  let scriptArgs: string[];
+  switch (command) {
+    case 'import-issues': {
+      const [folder, ...rest] = args;
+      if (!folder) throw new Error('用法：vibench import-issues <目录> [--project <项目>]');
+      const path = fromHere(folder, cwd);
+      if (!existsSync(join(path, 'project.json'))) throw new Error(`${path} 里没有 project.json`);
+      [script, scriptArgs] = ['dev-to-live', ['import-json', path, ...rest, '--to', db]];
+      break;
+    }
+    case 'stop-session':
+      [script, scriptArgs] = ['session-stop', [...args, '--db', db]];
+      break;
+    case 'remove-verification':
+      [script, scriptArgs] = ['verification-remove', [...args, '--db', db]];
+      break;
+    case 'import-dev':
+    case 'sync-dev': {
+      const from = args.indexOf('--from');
+      if (from < 0 || !args[from + 1]) throw new Error(`vibench ${command} 要 --from <开发库的路径>`);
+      const rest = [...args];
+      rest[from + 1] = fromHere(args[from + 1]!, cwd);
+      [script, scriptArgs] = ['dev-to-live', [command === 'import-dev' ? 'import' : 'sync', ...rest, '--to', db]];
+      break;
+    }
+    default:
+      throw new Error(`不认识的运维命令：${command}`);
+  }
+  printed(ctx, serverScript(ctx, script, scriptArgs, { timeoutMs: 600_000 }), `${command} `);
+}

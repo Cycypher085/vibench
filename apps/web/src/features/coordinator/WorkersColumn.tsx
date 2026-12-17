@@ -1,0 +1,962 @@
+import { type ReactNode, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Maximize2, Minimize2, X } from 'lucide-react';
+import type { CoordinatorQuestion, CoordinatorTaskVNext, Item, ToolCallItem } from '../../lib/api/types.ts';
+import {
+  type BackgroundWait,
+  backgroundWait,
+  canSwitchWorker,
+  type SessionTurn,
+  workerStep,
+  sessionTurns,
+  shortSpan,
+  stallNote,
+  stateWords,
+  taskNoteLine,
+  workerGroups,
+  workerInputNote,
+  workerKey,
+  workerLine,
+  workerFailingNote,
+  workerModel,
+  workerSessionOption,
+  workerStalled,
+  workerSwitchNote,
+  workerTasks,
+} from '../../lib/coordinator-work.ts';
+import { commandFailure } from '../../lib/coordinator-error.ts';
+import type { ComposerDraft } from '../../lib/coordinator-draft.ts';
+import {
+  takeoverRow,
+  HAND_BACK_LINE,
+  handBackProgress,
+  INTERRUPT_TITLE,
+  handBackOptions,
+  PAST_SESSION_NOTE,
+  pastSessionTarget,
+  talkLine,
+  unsentTalk,
+} from '../../lib/coordinator-talk.ts';
+import { cancelledRows, heldWords, type BlockRef, type ThreadEntry } from '../../lib/coordinator-thread.ts';
+import type { AttachmentDraft } from '../attachments/use-attachment-draft.ts';
+import { SentMessage } from './SentMessage.tsx';
+import { CancelButton, CancelledLine, CancelMessages } from './CancelMessage.tsx';
+import type { WorkerView } from '../../lib/coordinator-view.ts';
+import { providerLabel } from '../../lib/claude-provider.ts';
+import { providerErrorWords, SIGNAL_BOX_AGENTS } from '../../lib/device-error.ts';
+import { ClaudeAuthObservation } from '../session/ClaudeAuthObservation.tsx';
+import { Entry } from '../timeline/entries.tsx';
+import { dayLabel, formatSpan } from '../../lib/format.ts';
+import { useFollowEnd } from '../workbench/use-follow-end.ts';
+import { type QuestionGroup, questionGroups, workerQuestionCards } from '../../lib/coordinator-question.ts';
+import { HoverTip } from './HoverTip.tsx';
+import { Ic, Rich, TaskIcon, taskWords, WorkerIcon, WorkerName } from './parts.tsx';
+import { GroupCard } from './QuestionCard.tsx';
+import { useScrollAnchor } from './use-scroll-anchor.ts';
+import { WorkerSteps, StepDetails } from './WorkerSteps.tsx';
+import { WorkerComposer } from './WorkerComposer.tsx';
+
+// The Workers column (ui/03-workers.md): the list grouped by whose turn it is, or one Worker's
+// session in its place, same width. In the session the user talks with the Worker at its foot, hands
+// the talk back to the Router and interrupts its turn (web.md P5–P7); the cards of the groups of
+// Questions asked for it open the answer panel at the foot of this column instead. Maximise, collapse
+// and the ⋯ menu come later.
+
+/** How far above what shows the top of a session may be for the page before to be read: a screen and a half. */
+const OLDER_AHEAD = '150%';
+
+/**
+ * Talking with Workers in their sessions (web.md P5–P7), by the Worker's name; without it the sessions are
+ * read only. Each command rejects with why it did not go.
+ */
+export interface WorkerTalk {
+  busy?: boolean;
+  /** The draft of words to that Worker, one per Coordinator and Worker. */
+  draft: (name: string) => ComposerDraft;
+  onDraft: (name: string, text: string) => void;
+  onCompose: (name: string) => () => void;
+  /** The files of that Worker's draft; without it its input takes words only. */
+  attachments?: (name: string) => AttachmentDraft;
+  /** Sends that Worker's draft in its session, reactivating an archived one. */
+  onSend: (name: string, reactivate: boolean) => Promise<unknown>;
+  offer: boolean;
+  onDismiss: (name: string) => void;
+  onTakeOver: (name: string) => Promise<unknown>;
+  onHandBack: (name: string, summary: boolean) => Promise<unknown>;
+  onInterrupt: (name: string) => Promise<unknown>;
+}
+
+/** What the right column has of the open Worker's session. */
+export interface WorkerSessionView {
+  missing?: boolean;
+  /** Oldest first; null while they load. */
+  items: readonly Item[] | null;
+  /** Which session they are of: another one starts at its end. */
+  sessionId?: string;
+  /** A question's source, consumed once the reply is in view. */
+  focusReply?: { turn: number; done: () => void };
+  hasOlder?: boolean;
+  /** Turns before the first one held. */
+  turnsBefore?: number;
+  loadingOlder?: boolean;
+  /** Reads the page before; nothing while one is on its way. Asked for by itself as the top comes near. */
+  onOlder?: () => void;
+  error?: string | null;
+  onRetry?: () => void;
+  /** A tool call's input and result, loaded on demand. */
+  renderCall?: (call: ToolCallItem) => ReactNode;
+}
+
+interface Props {
+  phone?: boolean;
+  showTools: boolean;
+  renderThought?: (sessionId: string) => ReactNode;
+  onClose?: () => void;
+  blocks?: readonly BlockRef[];
+  workers: readonly WorkerView[];
+  tasks: readonly CoordinatorTaskVNext[];
+  questions: readonly CoordinatorQuestion[];
+  /** The Coordinator ended. */
+  ended: boolean;
+  /** Opens the answer panel; without it nothing can be answered. */
+  onGroup?: (group: QuestionGroup) => void;
+  /** The answer panel, when it stands in this column. */
+  panel?: ReactNode;
+  open: string | null;
+  /** The open Worker's session. */
+  session: WorkerSessionView | null;
+  now: Date;
+  onOpen: (name: string | null) => void;
+  onSession?: (number: number) => void;
+  /** Asks for a new session of a full-context Worker; without it there is no button. */
+  onSwitch?: (name: string) => Promise<void>;
+  /** Finds a Task in the left column, from a chip of the Tasks in the Worker's hands. */
+  onTask?: (n: number) => void;
+  /** Talking with the open Worker; without it (ended) its session is read only. */
+  talk?: WorkerTalk;
+  /** The Thread's entries at hand: the user's words to the open Worker not in its session yet stand at its foot. */
+  entries?: readonly ThreadEntry[];
+}
+
+export function WorkersColumn({
+  phone,
+  showTools,
+  renderThought,
+  blocks = [],
+  onClose,
+  workers,
+  tasks,
+  questions,
+  ended,
+  onGroup,
+  panel = null,
+  open,
+  session,
+  now,
+  onOpen,
+  onSession,
+  onSwitch,
+  onTask,
+  talk,
+  entries = [],
+}: Props) {
+  const [full, setFull] = useState<string | null>(null);
+  const expanded = !!open && full === open;
+  const current = open ? workers.find((worker) => worker.name === open) : undefined;
+  return (
+    <aside className="col right" data-full={expanded || undefined} aria-label="Workers">
+      <header className="head">
+        {current ? (
+          <nav className="bc" aria-label="Workers 的位置">
+            <button type="button" onClick={() => onOpen(null)}>
+              Workers
+            </button>
+            <span className="sep">›</span>
+            <span className="cur">{current.name}</span>
+          </nav>
+        ) : (
+          <span className="rh-t">Workers</span>
+        )}
+        {phone && current && (
+          <>
+            <button
+              type="button"
+              className="mob-icon mob-maximize"
+              aria-label={expanded ? '回到半屏' : '展开全屏'}
+              onClick={() => setFull(expanded ? null : current.name)}
+            >
+              {expanded ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+            </button>
+            <button type="button" className="mob-icon" aria-label="关闭Worker" onClick={onClose}>
+              <X size={20} />
+            </button>
+          </>
+        )}
+      </header>
+      {current && session?.missing ? (
+        <div className="th-more">
+          <span role="alert">找不到这条 Worker 会话</span>
+          <button className="lnk" type="button" onClick={() => onOpen(current.name)}>
+            去当前会话
+          </button>
+        </div>
+      ) : current ? (
+        <WorkerSession
+          key={`${current.name}:${session?.sessionId ?? ''}`}
+          phone={phone}
+          blocks={blocks}
+          worker={current}
+          tasks={tasks}
+          // The contract does not say which turn a Question was asked after: the cards stand at the end.
+          asked={questionGroups(questions).filter((group) => group.forWorker === current.name)}
+          ended={ended}
+          onGroup={onGroup}
+          paneled={panel !== null}
+          session={session ?? { items: null }}
+          now={now}
+          workers={workers}
+          onWorker={onOpen}
+          onSession={onSession}
+          onSwitch={onSwitch}
+          onTask={onTask}
+          talk={talk}
+          questions={questions}
+          entries={entries}
+        />
+      ) : (
+        <WorkerList
+          workers={workers}
+          tasks={tasks}
+          questions={questions}
+          now={now}
+          onOpen={onOpen}
+          showTools={showTools}
+          renderThought={renderThought}
+        />
+      )}
+      {panel}
+    </aside>
+  );
+}
+
+/** 「等后台任务 · 12 分钟」, the time amber once it is long (T61). */
+function Wait({ wait }: { wait: BackgroundWait }) {
+  return (
+    <>
+      {wait.words} · <span className={wait.long ? 'amber' : undefined}>{wait.span}</span>
+    </>
+  );
+}
+
+function WorkerList({
+  workers,
+  showTools,
+  renderThought,
+  tasks,
+  questions,
+  now,
+  onOpen,
+}: Pick<Props, 'workers' | 'tasks' | 'questions' | 'now' | 'showTools' | 'renderThought'> & {
+  onOpen: (name: string) => void;
+}) {
+  // Untouched it follows whether Archived is the only group; once tapped it follows the user.
+  const [archivedTapped, setArchivedTapped] = useState<boolean | null>(null);
+  const groups = workerGroups(workers);
+  const archivedOpen = archivedTapped ?? groups.every((group) => group.key === 'archived');
+  if (groups.length === 0)
+    return (
+      <div className="scroll wklist">
+        <p className="sec-empty">还没有 Worker。Coordinator 开了会出现在这里，按球在谁手里分组</p>
+      </div>
+    );
+  return (
+    <div className="scroll wklist">
+      {groups.map((group) => {
+        const folded = group.key === 'archived' && !archivedOpen;
+        return (
+          <section key={group.key} className={`grp sec${folded ? ' folded' : ''}`} aria-label={group.label}>
+            <button
+              type="button"
+              className="sec-h"
+              aria-expanded={!folded}
+              onClick={() => group.key === 'archived' && setArchivedTapped(!archivedOpen)}
+            >
+              {group.label}
+              <span className="n">· {group.workers.length}</span>
+              <Ic name="down" />
+            </button>
+            {folded ? null : (
+              <div className="rows">
+                {group.workers.map((worker) => {
+                  const line = workerLine(worker, { tasks, questions, now });
+                  const stalled = workerStalled(worker);
+                  const mark = stalled ? <span className="amber stall">停滞</span> : null;
+                  const hands = workerTasks(worker.name, tasks);
+                  const { model, effort } = workerModel(worker);
+                  return (
+                    <div key={worker.name}>
+                      <button type="button" className="row w" onClick={() => onOpen(worker.name)}>
+                        <span className="ico">
+                          <WorkerIcon worker={worker} />
+                        </span>
+                        <span className="main">
+                          <span className="t1">
+                            <WorkerName className="nm" name={worker.name} workers={workers} />
+                            {worker.role ? <span className="role">{worker.role}</span> : null}
+                            <span className="model">
+                              {worker.role ? '· ' : ''}
+                              {model}
+                              <span className="eff"> · {effort}</span>
+                            </span>
+                          </span>
+                          {typeof line === 'string' ? (
+                            <span className="t2">
+                              {mark}
+                              {line}
+                            </span>
+                          ) : line && 'words' in line ? (
+                            <span className="t2">
+                              <Wait wait={line} />
+                            </span>
+                          ) : group.key === 'working' ? (
+                            <span className="worker-progress">
+                              {mark}
+                              {renderThought && worker.currentSession && (
+                                <span className="t2 thought">{renderThought(worker.currentSession.id)}</span>
+                              )}
+                              {showTools && line && (
+                                <span className="t2 step-line">
+                                  <span className="tool">{line.tool}</span> <span className="arg">{line.detail}</span>{' '}
+                                  <span className="span">· {line.span}</span>
+                                </span>
+                              )}
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className={`tm${stalled ? ' amber' : ''}`}>
+                          {worker.state ? shortSpan(worker.state.since, now) : ''}
+                        </span>
+                      </button>
+                      {hands.length > 0 ? (
+                        <div className="kids">
+                          {hands.map((task) => (
+                            <span key={task.n} className="kid">
+                              <TaskIcon task={task} />
+                              <span className="id">T{task.n}</span>
+                              <HoverTip tip={task.title} named>
+                                <span className="t">{task.title}</span>
+                              </HoverTip>
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function WorkerQuestions({
+  asked,
+  ended,
+  workers,
+  onWorker,
+  onGroup,
+}: Pick<Props, 'ended' | 'workers' | 'onGroup'> & {
+  asked: readonly QuestionGroup[];
+  onWorker: (name: string) => void;
+}) {
+  const { history, pending, count } = workerQuestionCards(asked, ended);
+  // Don't expand newly closed rows over the conversation, e.g. when sending a direct message.
+  const [expandedCount, setExpandedCount] = useState<number | null>(null);
+  const expanded = expandedCount === count;
+  return (
+    <>
+      {count > 0 && (
+        <div className="wd-history">
+          <button
+            type="button"
+            className="wd-history-toggle"
+            aria-expanded={expanded}
+            onClick={() => setExpandedCount(expanded ? null : count)}
+          >
+            <Ic name="clock" />
+            {ended ? `历史问题（${count} 个）` : `已处理 ${count} 个问题`}
+            <Ic name="chev" />
+          </button>
+          {expanded &&
+            history.map((group) => (
+              <GroupCard key={group.askedEntry} group={group} ended={ended} workers={workers} onWorker={onWorker} />
+            ))}
+        </div>
+      )}
+      {pending.map(({ group, card }) => (
+        <GroupCard
+          key={group.askedEntry}
+          group={card}
+          ended={ended}
+          workers={workers}
+          onWorker={onWorker}
+          onOpen={onGroup && (() => onGroup(group))}
+        />
+      ))}
+    </>
+  );
+}
+
+function WorkerSession({
+  phone,
+  blocks,
+  worker,
+  tasks,
+  asked,
+  ended,
+  onGroup,
+  paneled,
+  session,
+  now,
+  workers,
+  onWorker,
+  onSession,
+  onSwitch,
+  onTask,
+  talk,
+  questions,
+  entries,
+}: {
+  phone?: boolean;
+  blocks: readonly BlockRef[];
+  worker: WorkerView;
+  tasks: readonly CoordinatorTaskVNext[];
+  asked: readonly QuestionGroup[];
+  ended: boolean;
+  onGroup?: (group: QuestionGroup) => void;
+  paneled: boolean;
+  session: WorkerSessionView;
+  now: Date;
+  workers: readonly WorkerView[];
+  onWorker: (name: string) => void;
+  onSession?: (number: number) => void;
+  onSwitch?: (name: string) => Promise<void>;
+  onTask?: (n: number) => void;
+  talk?: WorkerTalk;
+  questions: readonly CoordinatorQuestion[];
+  entries: readonly ThreadEntry[];
+}) {
+  const hands = workerTasks(worker.name, tasks);
+  // An earlier session is read only: what is said, handed back or interrupted goes to the Worker as it is now.
+  const current = pastSessionTarget(worker, session.sessionId);
+  // Words go into the session it has now: they wait at the foot of that one only.
+  const unsent = current === null && session.items !== null ? cancelledRows(unsentTalk(entries, worker.name)) : [];
+  const cancelFailure = useContext(CancelMessages)?.failure;
+  const progress =
+    phone && current === null && !worker.takeover && handBackProgress(worker.name, entries, blocks, session.items);
+  const row = takeoverRow(
+    worker,
+    !!talk && !paneled && current === null,
+    !!talk?.offer,
+    talkLine(worker, session.items) === 'handing' ? progress || HAND_BACK_LINE.handing : null,
+    entries,
+  );
+  const [interruptError, setInterruptError] = useState('');
+  const interrupting = useRef(false);
+  const failingNote = workerFailingNote(worker);
+  const switchNote = workerSwitchNote(worker);
+  const stall = stallNote(worker, now, session.sessionId);
+  const wait = backgroundWait(worker, now, session.sessionId);
+  const { model, effort } = workerModel(worker);
+  const { items } = session;
+  const turns = sessionTurns(items ?? []);
+  const recovery = worker.state?.state === 'error' ? worker.state.reason : undefined;
+  const recoveryError = providerErrorWords(recovery?.error?.code, SIGNAL_BOX_AGENTS);
+  const scroll = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const { hold, following } = useFollowEnd(scroll, content, {
+    loaded: items !== null,
+    lastId: items?.at(-1)?.id,
+    ownLast: false,
+    followPx: 24,
+  });
+  // The line at the top stands above what is read: its words changing must not move that either.
+  const drawn = useMemo(() => ({}), [items, session.hasOlder, session.loadingOlder, session.error]);
+  const { moved } = useScrollAnchor(scroll, drawn, following);
+  const edge = useRef<HTMLDivElement>(null);
+  const older = useEffectEvent(() => session.onOlder?.());
+  // A failure waits for the user to ask again.
+  const wantsOlder = items !== null && !!session.hasOlder && !session.loadingOlder && !session.error;
+  const oldestId = items?.[0]?.id;
+  // Observed anew after each page: one that left the top still near says so at once, until the column is full.
+  useEffect(() => {
+    if (!wantsOlder || !edge.current) return;
+    const observer = new IntersectionObserver((seen) => seen.at(-1)!.isIntersecting && older(), {
+      root: scroll.current,
+      rootMargin: `${OLDER_AHEAD} 0px 0px`,
+    });
+    observer.observe(edge.current);
+    return () => observer.disconnect();
+  }, [wantsOlder, oldestId]);
+  const requestedBefore = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const target = session.focusReply;
+    const root = scroll.current;
+    if (!target || !root?.clientHeight || !items || session.loadingOlder || session.error) return;
+    const turn = root.querySelector<HTMLElement>(`.sturn[data-turn="${target.turn}"]`);
+    const message = turn?.querySelector<HTMLElement>('.reply');
+    // A page can start partway through a turn. Ask for the preceding page at most once per boundary.
+    const oldest = items[0];
+    if (!message && session.hasOlder && oldest && (oldest.turn == null || oldest.turn >= target.turn)) {
+      if (requestedBefore.current !== oldest.id) {
+        requestedBefore.current = oldest.id;
+        session.onOlder?.();
+      }
+      return;
+    }
+    requestedBefore.current = undefined;
+    const node = message ?? turn;
+    if (node) {
+      root.scrollTop += node.getBoundingClientRect().top - root.getBoundingClientRect().top - 16;
+      if (root.scrollHeight - root.scrollTop - root.clientHeight > 24) hold();
+      moved();
+      node.tabIndex = -1;
+      node.focus({ preventScroll: true });
+    }
+    target.done();
+  }, [items, session, hold, moved]);
+  const activity =
+    phone && current === null && workerKey(worker) === 'working' && worker.activity
+      ? workerStep(worker.activity, now)
+      : null;
+  const status = (
+    <div className="wd-state">
+      <WorkerIcon worker={worker} />
+      <span>
+        {stateWords(worker)}
+        {worker.state ? ` · ${formatSpan(now.getTime() - new Date(worker.state.since).getTime())}` : ''}
+      </span>
+      {wait ? (
+        <span>
+          <Wait wait={wait} />
+        </span>
+      ) : stall ? (
+        <span className={workerStalled(worker) ? 'amber' : undefined}>{stall}</span>
+      ) : null}
+      {phone && current === null && talk && worker.interruptible && workerKey(worker) === 'working' && (
+        <HoverTip tip={INTERRUPT_TITLE}>
+          <button
+            type="button"
+            className="wk-int"
+            disabled={talk.busy}
+            onClick={() => {
+              if (talk.busy || interrupting.current) return;
+              interrupting.current = true;
+              setInterruptError('');
+              void talk
+                .onInterrupt(worker.name)
+                .catch((error: unknown) => setInterruptError(commandFailure('interrupt', error)))
+                .finally(() => {
+                  interrupting.current = false;
+                });
+            }}
+          >
+            打断
+          </button>
+        </HoverTip>
+      )}
+      {activity && (
+        <span className="mob-activity">
+          {activity.tool} {activity.detail}
+        </span>
+      )}
+      {interruptError && (
+        <span role="alert" className="wd-err">
+          {interruptError}
+        </span>
+      )}
+    </div>
+  );
+  let day = '';
+  return (
+    <>
+      {phone && status}
+      <div className="scroll session-scroll" ref={scroll} aria-label={`${worker.name} 的 session`}>
+        <div className="session" ref={content}>
+          <div className="wd-name">
+            {worker.name}
+            {worker.role ? <span className="role">{worker.role}</span> : null}
+            <span className="role">
+              {worker.role ? '· ' : ''}
+              {model} · {effort}
+            </span>
+            {onSwitch && (!phone || current === null) && canSwitchWorker(worker) ? (
+              <SwitchSession name={worker.name} onSwitch={onSwitch} />
+            ) : null}
+          </div>
+          {worker.agent === 'claude' && (
+            <section aria-label="Worker 配置" className="space-y-1 text-xs">
+              <p>{providerLabel(worker.provider)}</p>
+              <ClaudeAuthObservation authSource={worker.authSource} authMismatch={worker.authMismatch} />
+            </section>
+          )}
+          {onSession && worker.sessions.length > 1 && (
+            <label className="flex items-center gap-2 text-xs">
+              Worker 会话
+              <select
+                className="rounded border border-input bg-card px-2 py-1"
+                value={worker.sessions.find((held) => held.id === session.sessionId)?.n}
+                onChange={(event) => onSession(Number(event.target.value))}
+              >
+                {worker.sessions.map((held) => (
+                  <option key={held.id} value={held.n}>
+                    {workerSessionOption(held, worker.currentSession?.id ?? null)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {/* What its next input does is said under its state (workerSwitchNote), a dead session too. */}
+          {failingNote || recoveryError ? (
+            <p className="wnote" role="alert">
+              {failingNote ?? recoveryError}
+            </p>
+          ) : null}
+          {!phone && status}
+          {switchNote ? <p className="wd-note">{switchNote}</p> : null}
+          {hands.length > 0 ? (
+            <div className="wd-tasks">
+              {hands.map((task) => {
+                const note = taskNoteLine(task, now);
+                return (
+                  <HoverTip key={task.n} tip={`${task.title}\n点一下在左栏找到这个 Task`}>
+                    <button
+                      type="button"
+                      className="wd-task"
+                      onClick={() => onTask?.(task.n)}
+                    >
+                      <TaskIcon task={task} />
+                      <span className="id">T{task.n}</span>
+                      <span className="t">{task.title}</span>
+                      <span className="end">
+                        {taskWords(task.status)} · {shortSpan(task.statusSince, now)}
+                      </span>
+                      {note ? <span className="nt">{note}</span> : null}
+                    </button>
+                  </HoverTip>
+                );
+              })}
+            </div>
+          ) : null}
+          {session.error ? (
+            <div className="th-more" role="alert">
+              <span className="red">{items ? `读不到更早的内容：${session.error}` : session.error}</span>
+              {session.onRetry ? (
+                <button type="button" className="lnk" onClick={session.onRetry}>
+                  {items ? '重试' : '再读一次'}
+                </button>
+              ) : null}
+            </div>
+          ) : session.hasOlder ? (
+            <div className="th-more" ref={edge}>
+              {session.loadingOlder ? (
+                <span role="status">正在读取更早的内容</span>
+              ) : (
+                <button type="button" className="lnk" onClick={session.onOlder}>
+                  {session.turnsBefore ? `更早的（之前还有 ${session.turnsBefore} 个回合）` : '更早的'}
+                </button>
+              )}
+            </div>
+          ) : null}
+          <StepDetails phone={!!phone} items={items ?? []} renderCall={session.renderCall} hold={hold} moved={moved}>
+            {items === null ? (
+              session.error ? null : (
+                <p className="wnote" role="status">
+                  正在读 session
+                </p>
+              )
+            ) : turns.length === 0 && asked.length === 0 ? (
+              <p className="wnote">还没有内容</p>
+            ) : null}
+            {turns.map((turn) => {
+              const first = turn.parts[0];
+              const at =
+                first && first.kind !== 'steps'
+                  ? first.item.createdAt
+                  : (first?.steps[0]?.createdAt ?? turn.reply?.createdAt);
+              const label = at ? dayLabel(new Date(at), now) : day;
+              const changed = label !== day;
+              day = label;
+              return (
+                <div key={turn.key} className="sturn" data-turn={turn.turn ?? undefined}>
+                  {changed ? <div className="day">{label}</div> : null}
+                  <Turn
+                    turn={turn}
+                    live={workerKey(worker) === 'working' && turn === turns.at(-1)}
+                    workers={workers}
+                    onWorker={onWorker}
+                  />
+                </div>
+              );
+            })}
+            {unsent.map((row) =>
+              'seq' in row ? (
+                <UnsentWords key={row.seq} entry={row} />
+              ) : (
+                <CancelledLine key={`c${row.entries[0]!.seq}`} entries={row.entries} place="worker">
+                  {(entry) => <UnsentWords entry={entry} />}
+                </CancelledLine>
+              ),
+            )}
+            {cancelFailure && current === null ? (
+              <p className="wd-err" role="alert">
+                {cancelFailure}
+              </p>
+            ) : null}
+            {items !== null && asked.length > 0 && (
+              <WorkerQuestions asked={asked} ended={ended} workers={workers} onWorker={onWorker} onGroup={onGroup} />
+            )}
+            {paneled ? <div className="apn-space" aria-hidden="true" /> : null}
+          </StepDetails>
+        </div>
+      </div>
+      {row && talk && (
+        <TakeoverControls
+          key={JSON.stringify([worker.name, worker.takeover?.since])}
+          name={worker.name}
+          row={row}
+          talk={talk}
+          working={workerKey(worker) === 'working'}
+          progress={progress || null}
+        />
+      )}
+      {/* The answer panel takes the foot of the column while it is open. */}
+      {talk && !paneled && current !== null ? (
+        <div className="dock wk-dock">
+          <div className="dock-in">
+            <div className="under wk-under">
+              <span className="wk-note">{PAST_SESSION_NOTE}</span>
+              {onSession ? (
+                <button type="button" className="wk-int" onClick={() => onSession(current)}>
+                  去当前会话
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : talk && !paneled ? (
+        <WorkerComposer
+          phone={phone}
+          worker={worker}
+          draft={talk.draft(worker.name)}
+          onDraft={(text) => talk.onDraft(worker.name, text)}
+          onCompose={() => talk.onCompose(worker.name)}
+          attachments={talk.attachments?.(worker.name)}
+          onSend={(reactivate) => talk.onSend(worker.name, reactivate)}
+          onInterrupt={phone ? undefined : () => talk.onInterrupt(worker.name)}
+          questions={questions}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The user's words to the Worker that are not in its session yet, or never went (lib/coordinator-talk.ts unsentTalk):
+ * at its foot, drawn as the Thread draws the user's words (a placeholder of a file as its name, the files under the
+ * bubble, files alone with blank words have no bubble), and under them what became of them (API 101).
+ */
+function UnsentWords({ entry }: { entry: ThreadEntry }) {
+  const text = entry.kind === 'user.message' ? entry.content.text : '';
+  const held = heldWords(entry);
+  return (
+    <div className="ub-wrap" data-anchor={`unsent-${entry.seq}`}>
+      <SentMessage
+        text={text}
+        at={entry.at}
+        files={entry.attachments}
+        preview={entry.truncated ? entry.seq : undefined}
+      />
+      {held ? (
+        <span
+          role="status"
+          className={`px-1 pt-0.5 text-xs leading-[18px] ${held.tone === 'error' ? 'text-danger-ink' : 'text-muted-foreground'}`}
+        >
+          {held.text}
+        </span>
+      ) : null}
+      <CancelButton entry={entry} place="worker" />
+    </div>
+  );
+}
+
+function TakeoverControls({
+  name,
+  row,
+  talk,
+  working,
+  progress,
+}: {
+  name: string;
+  row: NonNullable<ReturnType<typeof takeoverRow>>;
+  talk: WorkerTalk;
+  working: boolean;
+  progress: string | null;
+}) {
+  const [choosing, setChoosing] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const options = handBackOptions(name, working);
+  const run = (summary: boolean) => {
+    setChoosing(false);
+    setFailure(null);
+    const taking = row.action === '接管';
+    const pending = taking ? talk.onTakeOver(name) : talk.onHandBack(name, summary);
+    void pending.catch((error: unknown) => setFailure(commandFailure(taking ? 'takeover' : 'handback', error)));
+  };
+  const offer = 'detail' in row && row.detail;
+  const busy = talk.busy || (row.action === '交回' && talk.draft(name).sending !== null);
+  return (
+    <div className="wd-talk" data-choosing={choosing || undefined}>
+      {choosing ? (
+        <>
+          <strong>{options.title}</strong>
+          <button type="button" className="wd-sw" disabled={busy} onClick={() => run(true)}>
+            写总结再交回
+          </button>
+          <span>{options.summary}</span>
+          <button type="button" className="wd-sw" disabled={busy} onClick={() => run(false)}>
+            直接交回
+          </button>
+          <span>
+            {options.direct}
+            {options.warning}
+          </span>
+          <button type="button" className="wd-sw" onClick={() => setChoosing(false)}>
+            取消
+          </button>
+          <span>{options.cancel}</span>
+        </>
+      ) : (
+        <>
+          {progress && progress !== row.title && <strong role="status">{progress}</strong>}
+          {offer ? (
+            <strong role="status">{row.title}</strong>
+          ) : (
+            <span role={progress === row.title ? 'status' : undefined}>{row.title}</span>
+          )}
+          {offer && <div>{offer}</div>}
+          <button
+            type="button"
+            className="wd-sw"
+            disabled={busy}
+            onClick={() => (row.action === '交回' && row.choose ? setChoosing(true) : run(false))}
+          >
+            {row.action}
+          </button>
+          {offer && (
+            <button type="button" className="wd-sw" disabled={busy} onClick={() => talk.onDismiss(name)}>
+              不用接管
+            </button>
+          )}
+        </>
+      )}
+      {failure && (
+        <span className="wd-err" role="alert">
+          {failure}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** 「换一条会话」 in the head of a full-context Worker's session; why it did not go, under the head. */
+function SwitchSession({ name, onSwitch }: { name: string; onSwitch: (name: string) => Promise<void> }) {
+  const [state, setState] = useState<{ pending: boolean; failure: string | null }>({ pending: false, failure: null });
+  return (
+    <>
+      <HoverTip tip="下一条发给它的话会进一条新会话，带着简报。它正在工作时等这一轮做完。">
+        <button
+          type="button"
+          className="wd-sw"
+          disabled={state.pending}
+          onClick={() => {
+            setState({ pending: true, failure: null });
+            onSwitch(name).then(
+              () => setState({ pending: false, failure: null }),
+              (error: unknown) => setState({ pending: false, failure: commandFailure('switch', error) }),
+            );
+          }}
+        >
+          换一条会话
+        </button>
+      </HoverTip>
+      {state.failure ? (
+        <span className="wd-err" role="alert">
+          {state.failure}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+function Turn({
+  turn,
+  live,
+  workers,
+  onWorker,
+}: {
+  turn: SessionTurn;
+  /** It is working now: an unfinished turn shows its step and 「工作中」. */
+  live: boolean;
+  workers: readonly WorkerView[];
+  onWorker: (name: string) => void;
+}) {
+  return (
+    <>
+      {turn.parts.map((part) => {
+        const note = part.kind === 'input' ? workerInputNote(part.item) : null;
+        return part.kind === 'input' ? (
+          <div key={part.item.id} className="ub-wrap" data-anchor={part.item.id}>
+            {/* The program's (a new session's brief, the hand-back's request) above; the user's own below. */}
+            {note?.place === 'above' ? <span className="c3">{note.text}</span> : null}
+            <SentMessage text={part.item.text} at={part.item.createdAt} worker />
+            {note?.place === 'below' ? <span className="c3">{note.text}</span> : null}
+            {part.item.delivery !== 'delivered' ? (
+              <span className="c3">{DELIVERY[part.item.delivery] ?? part.item.delivery}</span>
+            ) : null}
+          </div>
+        ) : part.kind === 'auth_mismatch' ? (
+          <Entry key={part.item.id} item={part.item} showTime />
+        ) : (
+          <WorkerSteps
+            key={part.id}
+            steps={part.steps}
+            live={
+              live && !turn.ended && (turn.running ? part.steps.includes(turn.running) : part === turn.parts.at(-1))
+            }
+          />
+        );
+      })}
+      {turn.reply ? (
+        <div className="reply" data-anchor={turn.reply.id}>
+          <Rich text={turn.reply.text} workers={workers} onWorker={onWorker} />
+        </div>
+      ) : null}
+      {turn.broke ? <p className="wnote">{turn.broke}</p> : null}
+      {live && !turn.ended ? (
+        <div className="live" role="status">
+          <span className="dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span>工作中</span>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+const DELIVERY: Record<string, string> = { pending: '还没送到', failed: '没送到', unknown: '不确定送到没有' };

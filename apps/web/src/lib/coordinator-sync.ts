@@ -1,0 +1,947 @@
+import { CancelledError, type QueryClient } from '@tanstack/react-query';
+import { ApiError, type ApiClient } from './api/client.ts';
+import type {
+  ClaudeProvider,
+  CoordinatorBlockSummary,
+  CreateCoordinatorInput,
+  CoordinatorRouterSwitchResponse,
+  CoordinatorDetail,
+  CoordinatorOverviewRead,
+  CoordinatorParts,
+  CoordinatorMessageInput,
+  CoordinatorQuestion,
+  CoordinatorQuestionGroupAnswerInput,
+  CoordinatorSummary,
+  CoordinatorThreadPage,
+  CoordinatorThreadQuery,
+  CoordinatorUpdatedEvent,
+} from './api/types.ts';
+import type { ThreadEntry } from './coordinator-thread.ts';
+import {
+  applyEntry,
+  applyRead,
+  emptyThreadCache,
+  newGeneration,
+  nextRead,
+  resumeRound,
+  type SeqRange,
+  startRound,
+  type ThreadCache,
+} from './coordinator-thread-cache.ts';
+import { queryKeys } from './query-keys.ts';
+
+// The Coordinator pages' share of the sync (kb/plans/coordinator/first-ui.md「粗刷新、分页和连接代次」):
+// what is read, kept and dropped for the home page and the work page. Part of ServerSync, which hands
+// it the pushes and each `ready`.
+//
+// - A connection generation starts with each `ready`. A response to a request of an earlier one is
+//   dropped; a write answered late is read again instead, and never sent again by itself. `rev` is
+//   only compared within a generation.
+// - A coarse push (`coordinator.updated`) updates the summary and has an open Coordinator read again:
+//   the overview, then the Thread's pages past what is checked. At most one such round at a time per
+//   Coordinator, one more after it for whatever asked meanwhile.
+// - Only what a mounted page watches is read again, on a push, a `ready` or a catch-up (`poke`).
+
+export type CoordinatorApi = Pick<
+  ApiClient,
+  | 'listCoordinators'
+  | 'createCoordinator'
+  | 'getCoordinator'
+  | 'markCoordinatorRead'
+  | 'getCoordinatorThread'
+  | 'getCoordinatorEntry'
+  | 'getCoordinatorBlock'
+  | 'sendCoordinatorMessage'
+  | 'cancelCoordinatorMessage'
+  | 'interruptCoordinatorWorker'
+  | 'takeOverCoordinatorWorker'
+  | 'handBackCoordinatorWorker'
+  | 'answerCoordinatorQuestionGroup'
+  | 'renameCoordinator'
+  | 'updateCoordinator'
+  | 'switchCoordinatorRouter'
+  | 'switchCoordinatorWorker'
+  | 'reloadCoordinatorPreference'
+  | 'endCoordinator'
+  | 'reopenCoordinator'
+  | 'retryCoordinatorRouter'
+>;
+
+export type CoordinatorThreadCache = ThreadCache<ThreadEntry, CoordinatorBlockSummary>;
+
+/** Whom the user's words go to besides the Router (POST /messages `to`, `via`, `reactivate`). */
+type Target = Pick<CoordinatorMessageInput, 'to' | 'via' | 'takenOver' | 'reactivate'>;
+
+/** Which read wrote a part. */
+interface Stamp {
+  gen: number;
+  rev: number;
+}
+
+export interface CoordinatorList {
+  coordinators: CoordinatorSummary[];
+  stamps: Record<string, Stamp>;
+}
+
+/** `questions` is when the list was last read; what an answer's receipt wrote since is marked by `n`. */
+type Part = 'summary' | 'meta' | 'router' | 'questions' | 'rest';
+
+export interface CoordinatorOverview {
+  /** A cached page must stop displaying the Thread when a subsequent read denies access. */
+  denied?: ApiError;
+  detail: CoordinatorDetail;
+  stamps: Record<Part, Stamp>;
+  digests: Partial<CoordinatorOverviewRead['digests']>;
+  /**
+   * The Questions an answer's receipt wrote, by `n`, each with that receipt's stamp: two answers can
+   * come back in either order, so one says nothing about how old what is held of another is.
+   */
+  answered: Record<number, Stamp>;
+  /** How many times the whole of it was read. Pushes, receipts and marks of what was read do not count. */
+  reads: number;
+}
+
+/** A command's answer brings some of the overview's parts. */
+type Parts = Partial<Pick<CoordinatorDetail, 'summary' | 'meta' | 'router'>> & { rev: number };
+
+interface Run {
+  again: boolean;
+  pendingPush?: string;
+  done: Promise<void>;
+  /** What the observer asked to be told when this run ends (read to its end, or not). */
+  ended?: (completed: boolean) => void;
+}
+
+/** The traffic recorder's view of the rounds (lib/traffic-recorder.ts). Runs are named `list`, `coordinator <id>`. */
+export interface RoundObserver {
+  /** A push asked for this run: the Coordinator it is about is open. */
+  asked(name: string): void;
+  /**
+   * The run starts; what it returns is called once the run ended: true when read to its end, false
+   * when it failed or a new connection dropped it.
+   */
+  round(name: string): ((completed: boolean) => void) | undefined;
+}
+
+/** How many entries a page asks for while checking. */
+const PAGE = 200;
+/** How many rounds in a row a higher watermark seen on the way may start without anything else asking. */
+const CHAIN = 5;
+/** What is read around one entry the user goes to: this many before it, in a page of `AROUND_PAGE`. */
+const AROUND = 25;
+const AROUND_PAGE = 50;
+
+const newer = (held: Stamp | undefined, read: Stamp) =>
+  !held || read.gen > held.gen || (read.gen === held.gen && read.rev >= held.rev);
+
+export class CoordinatorSync {
+  private readonly queryClient: QueryClient;
+  private readonly api: CoordinatorApi;
+
+  /** Reads a Worker session's timeline again (ServerSync.refreshTimeline). */
+  private readonly catchUpSession: (sessionId: string) => Promise<void>;
+  private gen = 0;
+  private listWatchers = 0;
+  private readonly watched = new Map<string, number>();
+  private readonly sessions = new Map<string, number>();
+  /** The first seq each open Thread has in view, for what a long catch-up reads first. */
+  private readonly inView = new Map<string, number>();
+  /** Monotonic clock, advanced between scripted steps by the story runtime. */
+  pushNow = () => performance.now();
+  private readonly pushes = new Map<string, { next: number; timer?: ReturnType<typeof setTimeout> }>();
+  private readonly runs = new Map<string, Run>();
+  /** Rows pushed while the list was not read yet: merged into it when it is. */
+  private readonly early = new Map<string, { summary: CoordinatorSummary; stamp: Stamp }>();
+  private observer: RoundObserver | undefined;
+
+  constructor(queryClient: QueryClient, api: CoordinatorApi, catchUpSession: (sessionId: string) => Promise<void>) {
+    this.queryClient = queryClient;
+    this.api = api;
+    this.catchUpSession = catchUpSession;
+  }
+
+  // ---- what is held ----
+
+  list(): CoordinatorSummary[] | undefined {
+    return this.queryClient.getQueryData<CoordinatorList>(queryKeys.coordinators)?.coordinators;
+  }
+
+  detail(id: string): CoordinatorOverview | undefined {
+    return this.queryClient.getQueryData<CoordinatorOverview>(queryKeys.coordinator(id));
+  }
+
+  thread(id: string): CoordinatorThreadCache {
+    return this.queryClient.getQueryData<CoordinatorThreadCache>(queryKeys.coordinatorThread(id)) ?? emptyThreadCache();
+  }
+
+  // ---- what is looked at ----
+
+  watchList(): () => void {
+    this.listWatchers += 1;
+    return once(() => {
+      this.listWatchers -= 1;
+    });
+  }
+
+  watch(id: string): () => void {
+    const leave = counted(this.watched, id);
+    return once(() => {
+      leave();
+      if (!this.watched.has(id)) {
+        clearTimeout(this.pushes.get(id)?.timer);
+        this.pushes.delete(id);
+      }
+    });
+  }
+
+  /** The reader of a Thread has `seq` at the top of the view; 0 when unknown. */
+  viewport(id: string, seq: number): void {
+    this.inView.set(id, seq);
+  }
+
+  /** A Worker session open in the right column: caught up along with the page. */
+  watchSession(sessionId: string): () => void {
+    return counted(this.sessions, sessionId);
+  }
+
+  // ---- reading ----
+
+  refreshList(): Promise<void> {
+    return this.single('list', () => this.readList());
+  }
+
+  /** The list's overflow needs the overview only. Do not visit or subscribe to any Thread here. */
+  async expandAttention(id: string) {
+    const gen = this.gen;
+    const { detail, digests } = await this.overview(id);
+    if (gen !== this.gen) throw new CancelledError();
+    this.storeDetail(detail, gen, digests);
+    return { detail, gen };
+  }
+
+  /** Personal progress has no business revision. An older snapshot can carry a newer mark. */
+  async markRead(id: string, seq: number): Promise<void> {
+    const gen = this.gen;
+    const { readSeq } = await this.api.markCoordinatorRead(id, { seq });
+    if (gen !== this.gen) return;
+    this.mergeRead(id, readSeq);
+    this.queryClient.setQueryData<CoordinatorList>(
+      queryKeys.coordinators,
+      (held) =>
+        held && {
+          ...held,
+          coordinators: held.coordinators.map((row) => (row.id === id ? withRead(row, readSeq) : row)),
+        },
+    );
+  }
+
+  private mergeRead(id: string, seq: number | null): void {
+    const held = this.detail(id);
+    if (!held || !seq || (held.detail.readSeq ?? 0) >= seq) return;
+    this.queryClient.setQueryData<CoordinatorOverview>(queryKeys.coordinator(id), {
+      ...held,
+      digests: without(held.digests, 'summary'),
+      detail: { ...held.detail, readSeq: seq, summary: withRead(held.detail.summary, seq) },
+    });
+  }
+
+  refresh(id: string): Promise<void> {
+    const push = this.pushes.get(id);
+    if (push) {
+      clearTimeout(push.timer);
+      delete push.timer;
+    }
+    return this.single(`coordinator ${id}`, () => this.readCoordinator(id));
+  }
+
+  /** The query function of the home page's list. */
+  async loadList(): Promise<CoordinatorList> {
+    return this.load(
+      () => this.single('list', () => this.readList(), { join: true }),
+      () => this.queryClient.getQueryData<CoordinatorList>(queryKeys.coordinators),
+    );
+  }
+
+  /** The query function of a work page: the overview and the Thread's latest page. */
+  async loadDetail(id: string): Promise<CoordinatorOverview> {
+    return this.load(
+      () => this.single(`coordinator ${id}`, () => this.readCoordinator(id), { join: true }),
+      () => this.detail(id),
+    );
+  }
+
+  /** Who is told of each round (the traffic recorder, while it records). */
+  observe(observer: RoundObserver | undefined): void {
+    this.observer = observer;
+  }
+
+  /** A new connection (`ready`): reads in flight and open rounds are dropped, what is shown stays. */
+  ready(): void {
+    this.gen += 1;
+    this.dropRuns();
+    this.early.clear();
+    for (const [key, cache] of this.queryClient.getQueriesData<CoordinatorThreadCache>({
+      queryKey: ['coordinator-thread'],
+    })) {
+      if (cache) this.queryClient.setQueryData(key, newGeneration(cache));
+    }
+    this.catchUpCoordinators();
+  }
+
+  /** Reads what is looked at again, without a push having said so: back in front, or the slow timer. */
+  poke(): void {
+    this.catchUpCoordinators();
+    for (const sessionId of this.sessions.keys()) this.quietly(this.catchUpSession(sessionId));
+  }
+
+  updated({ rev, summary }: CoordinatorUpdatedEvent): void {
+    const stamp = { gen: this.gen, rev };
+    if (this.queryClient.getQueryData(queryKeys.coordinators)) this.storeRow(summary, stamp);
+    else if (newer(this.early.get(summary.id)?.stamp, stamp)) this.early.set(summary.id, { summary, stamp });
+    this.storeParts(summary.id, { rev, summary }, this.gen);
+    if (!this.watched.has(summary.id)) return;
+    this.observer?.asked(`coordinator ${summary.id}`);
+    this.pushRefresh(summary.id);
+  }
+
+  private pushRefresh(id: string) {
+    if (!this.watched.has(id)) return;
+    const run = this.runs.get(`coordinator ${id}`);
+    if (run) {
+      run.pendingPush = id;
+      return;
+    }
+    const now = this.pushNow();
+    const push = this.pushes.get(id);
+    if (push && now < push.next) {
+      push.timer ??= setTimeout(
+        () => {
+          delete push.timer;
+          this.pushRefresh(id);
+        },
+        Math.ceil(push.next - now),
+      );
+      return;
+    }
+    clearTimeout(push?.timer);
+    this.pushes.set(id, { next: now + 1000 });
+    this.quietly(this.refresh(id));
+  }
+
+  // ---- the Thread beyond what a round reads ----
+
+  /** The page before the oldest entry held. */
+  loadOlder(id: string): Promise<void> {
+    return this.single(`older ${id}`, async () => {
+      const first = this.thread(id).segments[0];
+      if (first && first.from > 1) await this.readPage(id, { before: first.from });
+      return false;
+    });
+  }
+
+  /** What follows a stretch of history that stops at `after`. */
+  loadGap(id: string, after: number): Promise<void> {
+    return this.single(`gap ${id} ${after}`, async () => {
+      await this.readPage(id, { after });
+      return false;
+    });
+  }
+
+  /** The latest page, for a reader who only has history loaded and asks for what is new. */
+  loadLatest(id: string): Promise<void> {
+    return this.single(`latest ${id}`, async () => {
+      await this.readPage(id, {});
+      return false;
+    });
+  }
+
+  /**
+   * A block the pages read hold nothing of (the Router's current one, from a link to it): found by
+   * its number, then the page from where it starts.
+   */
+  loadBlock(id: string, n: number): Promise<void> {
+    return this.single(`block ${id} ${n}`, async () => {
+      const { block } = await this.api.getCoordinatorBlock(id, n);
+      const first = Math.min(block.inputs.firstSeq ?? Infinity, block.outputs.firstSeq ?? Infinity);
+      if (Number.isFinite(first)) await this.readPage(id, { after: first - 1 });
+      return false;
+    });
+  }
+
+  /**
+   * The page holding entry `seq`, from a little before it: an answer card long past what is loaded.
+   * `seq` runs from 1 without holes, so the cursor is arithmetic. A stretch read this way is a segment
+   * like any other, with its gap to the rest.
+   */
+  loadAt(id: string, seq: number): Promise<void> {
+    return this.single(`at ${id} ${seq}`, async () => {
+      await this.readPage(id, { after: Math.max(0, seq - AROUND), limit: AROUND_PAGE });
+      return false;
+    });
+  }
+
+  /**
+   * One entry in full, for what quotes it away from its place (a card showing a Worker's reply). It
+   * is not put in the Thread's cache: an entry alone belongs to no loaded stretch and would be drawn
+   * between whatever is there. What is already loaded in full is returned without asking.
+   */
+  async readEntry(id: string, seq: number): Promise<ThreadEntry> {
+    const held = this.thread(id).entries.get(seq)?.value;
+    if (held && !held.truncated) return held;
+    return (await this.api.getCoordinatorEntry(id, seq)).entry;
+  }
+
+  /** An entry cut short, read in full. */
+  loadEntry(id: string, seq: number): Promise<void> {
+    return this.single(`entry ${id} ${seq}`, async () => {
+      const gen = this.gen;
+      const cacheGen = this.thread(id).gen;
+      const { rev, entry, blocks } = await this.api.getCoordinatorEntry(id, seq);
+      if (gen === this.gen) this.changeThread(id, (cache) => applyEntry(cache, { gen: cacheGen, rev, entry, blocks }));
+      return false;
+    });
+  }
+
+  // ---- commands: sent once; what an earlier connection answers is read again, not applied ----
+
+  async create(
+    projectId: string,
+    provider?: ClaudeProvider,
+    options?: Omit<CreateCoordinatorInput, 'projectId' | 'provider'>,
+  ): Promise<string> {
+    const gen = this.gen;
+    try {
+      const detail = await this.api.createCoordinator(projectId, provider, options);
+      if (gen === this.gen) this.storeDetail(detail, gen);
+      return detail.summary.id;
+    } catch (error) {
+      // Its answer may be all that was lost: the list says whether it is there.
+      this.quietly(this.refreshList());
+      throw error;
+    }
+  }
+
+  send(id: string, text: string, attachments: string[] = [], target?: Target): Promise<ThreadEntry> {
+    // Without a target the words go as before: three arguments, the Server reads an @name itself.
+    return this.entryCommand(id, () =>
+      target
+        ? this.api.sendCoordinatorMessage(id, text, attachments, target)
+        : this.api.sendCoordinatorMessage(id, text, attachments),
+    );
+  }
+
+  /** Cancels words not given to anyone yet. Too late or not, the Thread is read again and shows what became of them. */
+  cancelMessage(id: string, seq: number): Promise<ThreadEntry> {
+    return this.entryCommand(id, () => this.api.cancelCoordinatorMessage(id, seq));
+  }
+
+  /** Interrupts a Worker's turn; the record of the request goes into the Thread. */
+  interruptWorker(id: string, name: string): Promise<ThreadEntry> {
+    return this.entryCommand(id, () => this.api.interruptCoordinatorWorker(id, name));
+  }
+
+  /** Hands the Worker the user talks with back to the Router; the record goes into the Thread. */
+  takeOver(id: string, name: string): Promise<ThreadEntry> {
+    return this.entryCommand(id, () => this.api.takeOverCoordinatorWorker(id, name));
+  }
+  handBack(id: string, name: string, summary = true): Promise<ThreadEntry> {
+    return this.entryCommand(id, () => this.api.handBackCoordinatorWorker(id, name, summary));
+  }
+
+  /**
+   * A command answered with the entry it recorded: merged into the Thread by its seq, then read again.
+   * Resolves with the entry, so that the page can say what came of it (whom the words went to).
+   */
+  private async entryCommand(
+    id: string,
+    run: () => Promise<{ rev: number; entry: ThreadEntry }>,
+  ): Promise<ThreadEntry> {
+    const cacheGen = this.thread(id).gen;
+    const answered: { entry?: ThreadEntry } = {};
+    await this.command(
+      id,
+      async () => {
+        const answer = await run();
+        answered.entry = answer.entry;
+        return answer;
+      },
+      ({ rev, entry }) =>
+        this.changeThread(id, (cache) => applyEntry(cache, { gen: cacheGen, rev, entry, blocks: [] })),
+    );
+    return answered.entry!;
+  }
+
+  /**
+   * The user's answers to a group of Questions, `group` being its `askedEntry`: the ones not listed
+   * are skipped. Sent once; a refusal or a lost receipt is settled by reading.
+   */
+  async answerGroup(
+    id: string,
+    group: number,
+    answers: CoordinatorQuestionGroupAnswerInput['answers'],
+    note?: string,
+  ): Promise<void> {
+    const gen = this.gen;
+    const cacheGen = this.thread(id).gen;
+    await this.command(
+      id,
+      () => this.api.answerCoordinatorQuestionGroup(id, group, { answers, ...(note !== undefined && { note }) }),
+      ({ rev, questions, entry }) => {
+        // Every one of them, the skipped and the cancelled too: an older read must not reopen any.
+        for (const question of questions) this.storeQuestion(id, question, { gen, rev });
+        this.changeThread(id, (cache) => applyEntry(cache, { gen: cacheGen, rev, entry, blocks: [] }));
+      },
+    );
+  }
+
+  rename(id: string, title: string): Promise<void> {
+    return this.partsCommand(id, () => this.api.renameCoordinator(id, title));
+  }
+
+  async reloadPreference(id: string): Promise<string[]> {
+    let dropped: string[] = [];
+    await this.partsCommand(id, async () => {
+      const response = await this.api.reloadCoordinatorPreference(id);
+      dropped = response.dropped;
+      return response;
+    });
+    return dropped;
+  }
+
+  end(id: string): Promise<void> {
+    return this.partsCommand(id, () => this.api.endCoordinator(id));
+  }
+
+  reopen(id: string): Promise<void> {
+    return this.partsCommand(id, () => this.api.reopenCoordinator(id));
+  }
+
+  retry(id: string): Promise<void> {
+    return this.partsCommand(id, () => this.api.retryCoordinatorRouter(id));
+  }
+
+  /**
+   * Resolves with what the server did (switched now, noted for the next batch, or nothing to switch yet) and
+   * the Router as it answered: a switch tried now whose session did not open still has the request.
+   */
+  async switchRouter(id: string): Promise<Pick<CoordinatorRouterSwitchResponse, 'switched' | 'router'>> {
+    let answer: CoordinatorRouterSwitchResponse | undefined;
+    await this.partsCommand(id, async () => {
+      answer = await this.api.switchCoordinatorRouter(id);
+      return answer;
+    });
+    return { switched: answer!.switched, router: answer!.router };
+  }
+
+  /** Noted for the Worker's next input; the read that follows every command shows it. */
+  switchWorker(id: string, name: string): Promise<void> {
+    return this.command(
+      id,
+      () => this.api.switchCoordinatorWorker(id, name),
+      () => {},
+    );
+  }
+
+  /** Another account or host: nothing waiting here is sent, and no answer on its way is applied. */
+  forget(): void {
+    this.gen += 1;
+    this.dropRuns();
+    this.early.clear();
+  }
+
+  /** Another server, another cache (the stories, between one and the next). */
+  dispose(): void {
+    this.forget();
+    this.watched.clear();
+    this.sessions.clear();
+    this.inView.clear();
+    this.listWatchers = 0;
+  }
+
+  // ---- the inside ----
+
+  private catchUpCoordinators(): void {
+    if (this.listWatchers > 0) this.quietly(this.refreshList());
+    for (const id of this.watched.keys()) this.quietly(this.refresh(id));
+  }
+
+  /** A background read that failed leaves what is shown; the next push, `ready` or catch-up tries again. */
+  private quietly(read: Promise<void>): void {
+    read.catch((error: unknown) => console.warn('could not read the Coordinator again', error));
+  }
+
+  /**
+   * One run of `name` at a time; one more after it for whatever asked meanwhile. `round` true: go
+   * again. `join`: a first read, which the run on its way answers as well: it asks for nothing new.
+   */
+  private single(
+    name: string,
+    round: () => Promise<boolean>,
+    { join = false, chain = 0 }: { join?: boolean; chain?: number } = {},
+  ): Promise<void> {
+    const held = this.runs.get(name);
+    if (held) {
+      if (!join) held.again = true;
+      return held.done;
+    }
+    const gen = this.gen;
+    const run = { again: false, ended: this.observer?.round(name) } as Run;
+    this.runs.set(name, run);
+    const finish = (more: boolean, completed: boolean) => {
+      // A newer generation cleared it, and may have its own run under this name.
+      if (this.runs.get(name) !== run) return;
+      run.ended?.(completed);
+      this.runs.delete(name);
+      const chained = more && chain < CHAIN;
+      if (gen === this.gen && (run.again || chained))
+        this.quietly(this.single(name, round, { chain: run.again ? 0 : chain + 1 }));
+      else if (gen === this.gen && run.pendingPush) this.pushRefresh(run.pendingPush);
+    };
+    run.done = round().then(
+      (more) => finish(more, true),
+      (error: unknown) => {
+        finish(false, false);
+        // A request of a connection since replaced: its successor reads instead.
+        if (gen === this.gen) throw error;
+      },
+    );
+    return run.done;
+  }
+
+  /** The runs on their way belong to what came before: none of them ends as read. */
+  private dropRuns(): void {
+    for (const run of this.runs.values()) run.ended?.(false);
+    this.runs.clear();
+    for (const push of this.pushes.values()) clearTimeout(push.timer);
+    this.pushes.clear();
+  }
+
+  /** A query function: waits for the run, and for the next one if a `ready` replaced it. */
+  private async load<T>(refresh: () => Promise<void>, held: () => T | undefined): Promise<T> {
+    for (;;) {
+      const gen = this.gen;
+      await refresh();
+      const state = held();
+      if (state !== undefined) return state;
+      if (gen === this.gen) throw new Error('the read brought nothing');
+    }
+  }
+
+  private async readList(): Promise<boolean> {
+    const gen = this.gen;
+    const { rev, coordinators } = await this.api.listCoordinators();
+    if (gen !== this.gen) return false;
+    const stamp = { gen, rev };
+    for (const row of coordinators) this.mergeRead(row.id, row.readSeq);
+    this.queryClient.setQueryData<CoordinatorList>(queryKeys.coordinators, (held) =>
+      [...coordinators.map((summary) => ({ summary, stamp })), ...[...this.early.values()]].reduce(
+        (list, { summary, stamp }) =>
+          withRow(list, {
+            summary: withRead(summary, this.detail(summary.id)?.detail.readSeq),
+            stamp,
+          }),
+        held ?? { coordinators: [], stamps: {} },
+      ),
+    );
+    this.early.clear();
+    return false;
+  }
+
+  private async overview(id: string) {
+    // Omitted parts belong to the snapshot sent with have. A command, another
+    // read or even cache eviction may intervene before this request returns.
+    const base = this.detail(id);
+    const read = await this.api.getCoordinator(id, base?.digests);
+    return { detail: assembleOverview(read, base?.detail), digests: read.digests };
+  }
+
+  /**
+   * One round (「粗刷新」3): the overview fixes R, T and L, then pages are read until what the round
+   * owes is covered. The first time, the latest page is read beside the overview. True when a higher
+   * watermark was seen on the way, or an old read brought entries to check again.
+   */
+  private async readCoordinator(id: string): Promise<boolean> {
+    const gen = this.gen;
+    const held = this.thread(id);
+    const cacheGen = held.gen;
+    const overview = this.overview(id);
+    const latest = held.segments.length === 0 ? this.api.getCoordinatorThread(id, {}) : undefined;
+    // Awaited below; a failure while the overview is still on its way is not left unhandled.
+    latest?.catch(() => undefined);
+    const { detail, digests } = await overview.catch((error: unknown) => {
+      if (gen === this.gen && error instanceof ApiError && [403, 404].includes(error.status)) {
+        this.queryClient.setQueryData<CoordinatorOverview>(
+          queryKeys.coordinator(id),
+          (held) => held && { ...held, denied: error },
+        );
+      }
+      throw error;
+    });
+    if (gen !== this.gen) return false;
+    this.storeDetail(detail, gen, digests);
+    const { rev, stableSeq, lastSeq } = detail;
+    // A round the budget or a failure left open goes on from what it covered.
+    const resumed = this.thread(id).round !== null;
+    this.changeThread(id, (cache) =>
+      cache.round ? resumeRound(cache) : startRound(cache, { gen: cacheGen, rev, stableSeq, lastSeq }),
+    );
+    if (latest) {
+      const page = await latest;
+      if (gen !== this.gen) return false;
+      this.applyPage(id, {}, page, cacheGen);
+    }
+    let asked: string | undefined;
+    for (;;) {
+      const next = nextRead(this.thread(id), this.inView.get(id));
+      // The same range asked twice: that read did not count, so asking again would not end.
+      if (!next || JSON.stringify(next) === asked) break;
+      asked = JSON.stringify(next);
+      const query = 'latest' in next ? {} : { after: next.after, limit: Math.min(PAGE, next.through - next.after) };
+      const page = await this.api.getCoordinatorThread(id, query);
+      if (gen !== this.gen) return false;
+      this.applyPage(id, query, page, cacheGen);
+    }
+    const { round, nextTarget, verified, doubt } = this.thread(id);
+    // A resumed round ended where it was fixed to: this overview's end may lie past it.
+    return round === null && (resumed || (nextTarget ?? 0) > verified || doubt.length > 0);
+  }
+
+  /** One page the user asked for, read again if a `ready` came while it was on its way. */
+  private async readPage(id: string, query: CoordinatorThreadQuery): Promise<void> {
+    for (;;) {
+      const gen = this.gen;
+      const cacheGen = this.thread(id).gen;
+      const page = await this.api.getCoordinatorThread(id, query);
+      if (gen !== this.gen) continue;
+      this.applyPage(id, query, page, cacheGen);
+      return;
+    }
+  }
+
+  private applyPage(id: string, query: CoordinatorThreadQuery, page: CoordinatorThreadPage, gen: number): void {
+    const { rev, stableSeq, lastSeq, entries, blocks, hasAfter } = page;
+    const covers = coveredBy(query, page);
+    const tail = query.before === undefined && !hasAfter;
+    this.changeThread(id, (cache) => applyRead(cache, { gen, rev, stableSeq, lastSeq, entries, blocks, covers, tail }));
+  }
+
+  private changeThread(id: string, change: (cache: CoordinatorThreadCache) => CoordinatorThreadCache): void {
+    this.queryClient.setQueryData<CoordinatorThreadCache>(queryKeys.coordinatorThread(id), change(this.thread(id)));
+  }
+
+  private async command<T>(id: string, run: () => Promise<T>, apply: (answer: T) => void): Promise<void> {
+    const gen = this.gen;
+    try {
+      const answer = await run();
+      if (gen === this.gen) apply(answer);
+    } finally {
+      // The answer, or what became of a command whose outcome is unknown, is confirmed by reading.
+      this.quietly(this.refresh(id));
+    }
+  }
+
+  private partsCommand(id: string, run: () => Promise<Parts>): Promise<void> {
+    const gen = this.gen;
+    return this.command(id, run, (answer) => {
+      this.storeParts(id, answer, gen);
+      if (answer.summary && this.queryClient.getQueryData(queryKeys.coordinators))
+        this.storeRow(answer.summary, { gen, rev: answer.rev });
+    });
+  }
+
+  private storeRow(summary: CoordinatorSummary, stamp: Stamp): void {
+    this.queryClient.setQueryData<CoordinatorList>(queryKeys.coordinators, (held) =>
+      held ? withRow(held, { summary, stamp }) : held,
+    );
+  }
+
+  private storeDetail(detail: CoordinatorDetail, gen: number, received: CoordinatorOverview['digests'] = {}): void {
+    const stamp = { gen, rev: detail.rev };
+    const key = queryKeys.coordinator(detail.summary.id);
+    const listed = this.list()?.find((row) => row.id === detail.summary.id);
+    const incoming = withRead(withRead(detail.summary, listed?.readSeq), detail.readSeq);
+    this.queryClient.setQueryData<CoordinatorOverview>(key, (held) => {
+      const digests = { ...received };
+      if (incoming !== detail.summary) delete digests.summary;
+      if (!held) {
+        const stamps = { summary: stamp, meta: stamp, router: stamp, questions: stamp, rest: stamp };
+        return {
+          detail: { ...detail, summary: incoming, readSeq: incoming.readSeq },
+          stamps,
+          digests,
+          answered: {},
+          reads: 1,
+        };
+      }
+      const { stamps } = held;
+      const rest = newer(stamps.rest, stamp) ? detail : held.detail;
+      const summary = newer(stamps.summary, stamp)
+        ? withRead(incoming, held.detail.readSeq)
+        : withRead(held.detail.summary, incoming.readSeq);
+      // Only attach digests to values adopted intact. A receipt can supersede
+      // one question even while the read wins for the rest of the list.
+      if (rest !== detail) {
+        // Personal read progress is independent of the business revision.
+        return {
+          ...held,
+          detail: { ...rest, summary, readSeq: summary.readSeq },
+          digests: summary === rest.summary ? held.digests : without(held.digests, 'summary'),
+          reads: held.reads + 1,
+        };
+      }
+      if (summary !== detail.summary) delete digests.summary;
+      if (!newer(stamps.meta, stamp)) delete digests.meta;
+      if (!newer(stamps.router, stamp)) delete digests.router;
+      if (!newer(stamps.questions, stamp) || Object.values(held.answered).some((answer) => !newer(answer, stamp)))
+        delete digests.questions;
+      return {
+        digests,
+        detail: {
+          ...rest,
+          summary,
+          readSeq: summary.readSeq,
+          meta: newer(stamps.meta, stamp) ? detail.meta : held.detail.meta,
+          router: newer(stamps.router, stamp) ? detail.router : held.detail.router,
+          questions: newer(stamps.questions, stamp)
+            ? readQuestions(held, detail.questions, stamp)
+            : held.detail.questions,
+        },
+        answered: held.answered,
+        reads: held.reads + 1,
+        stamps: {
+          summary: newer(stamps.summary, stamp) ? stamp : stamps.summary,
+          meta: newer(stamps.meta, stamp) ? stamp : stamps.meta,
+          router: newer(stamps.router, stamp) ? stamp : stamps.router,
+          questions: newer(stamps.questions, stamp) ? stamp : stamps.questions,
+          rest: newer(stamps.rest, stamp) ? stamp : stamps.rest,
+        },
+      };
+    });
+    if (this.queryClient.getQueryData(queryKeys.coordinators)) this.storeRow(incoming, stamp);
+  }
+
+  /** One Question as a command's answer has it, into a held overview. */
+  private storeQuestion(id: string, question: CoordinatorQuestion, stamp: Stamp): void {
+    this.queryClient.setQueryData<CoordinatorOverview>(queryKeys.coordinator(id), (held) => {
+      // A list read since this receipt, or a later receipt of the same Question, already says it.
+      if (!held || !newer(held.stamps.questions, stamp) || !newer(held.answered[question.n], stamp)) return held;
+      const questions = held.detail.questions.map((each) => (each.n === question.n ? question : each));
+      return {
+        ...held,
+        digests: without(held.digests, 'questions'),
+        detail: { ...held.detail, questions },
+        answered: { ...held.answered, [question.n]: stamp },
+      };
+    });
+  }
+
+  /** Some parts of a held overview, from a push or a command's answer. */
+  private storeParts(id: string, { rev, summary, meta, router }: Parts, gen: number): void {
+    const stamp = { gen, rev };
+    if (summary) this.mergeRead(id, summary.readSeq);
+    this.queryClient.setQueryData<CoordinatorOverview>(queryKeys.coordinator(id), (held) => {
+      if (!held) return held;
+      const next = { ...held, digests: { ...held.digests }, detail: { ...held.detail }, stamps: { ...held.stamps } };
+      if (summary && newer(next.stamps.summary, stamp)) {
+        next.detail.summary = withRead(summary, held.detail.readSeq);
+        delete next.digests.summary;
+        next.stamps.summary = stamp;
+      }
+      if (meta && newer(next.stamps.meta, stamp)) {
+        next.detail.meta = meta;
+        delete next.digests.meta;
+        next.stamps.meta = stamp;
+      }
+      if (router && newer(next.stamps.router, stamp)) {
+        next.detail.router = router;
+        delete next.digests.router;
+        next.stamps.router = stamp;
+      }
+      return next;
+    });
+  }
+}
+
+function without(held: CoordinatorOverview['digests'], key: keyof CoordinatorParts) {
+  const next = { ...held };
+  delete next[key];
+  return next;
+}
+
+export function assembleOverview(
+  { parts, digests: _digests, ...head }: CoordinatorOverviewRead,
+  base?: CoordinatorDetail,
+): CoordinatorDetail {
+  const { status, workerStates, archivedWorkerStates, ...other } = parts;
+  const result = { ...base, ...other, ...head } as CoordinatorDetail;
+  if (status) {
+    const { recap, overviewCard, ...fields } = status;
+    result.status = fields;
+    result.overviewCard = overviewCard;
+    result.recap = recap;
+  }
+  if (workerStates || archivedWorkerStates || parts.workers) {
+    const observations = new Map(base?.workerStates.map((w) => [w.name, w]));
+    for (const state of workerStates ?? []) observations.set(state.name, state);
+    for (const state of archivedWorkerStates ?? []) observations.set(state.name, state);
+    result.workerStates = result.workers.map((w) => observations.get(w.name)!);
+  }
+  return result;
+}
+
+/** A read's Questions, but for those a later receipt wrote: an older read never reopens one. */
+function readQuestions(held: CoordinatorOverview, read: CoordinatorQuestion[], stamp: Stamp): CoordinatorQuestion[] {
+  const own = new Map(held.detail.questions.map((question) => [question.n, question]));
+  return read.map((question) => (newer(held.answered[question.n], stamp) ? question : own.get(question.n)!));
+}
+
+function withRead(summary: CoordinatorSummary, seq: number | null | undefined) {
+  return seq && seq > (summary.readSeq ?? 0) ? { ...summary, readSeq: seq } : summary;
+}
+
+/** The list with a row in, unless what it holds of that Coordinator is newer. Rows never leave. */
+function withRow(
+  list: CoordinatorList,
+  { summary, stamp }: { summary: CoordinatorSummary; stamp: Stamp },
+): CoordinatorList {
+  const known = list.coordinators.find((row) => row.id === summary.id);
+  const replace = newer(list.stamps[summary.id], stamp);
+  const next = replace || !known ? withRead(summary, known?.readSeq) : withRead(known, summary.readSeq);
+  if (next === known) return list;
+  return {
+    coordinators: known
+      ? list.coordinators.map((row) => (row.id === summary.id ? next : row))
+      : [...list.coordinators, summary],
+    stamps: replace ? { ...list.stamps, [summary.id]: stamp } : list.stamps,
+  };
+}
+
+/** The `seq` range a page holds in full: from its cursor, or its first entry, to where it stops. */
+function coveredBy(
+  { after, before }: CoordinatorThreadQuery,
+  { entries, hasBefore, hasAfter, lastSeq }: CoordinatorThreadPage,
+): SeqRange {
+  const first = hasBefore ? (entries[0]?.seq ?? 1) : 1;
+  if (before !== undefined) return [first, before - 1];
+  if (after !== undefined)
+    return [after + 1, hasAfter ? (entries.at(-1)?.seq ?? after) : Math.max(after, lastSeq ?? 0)];
+  return [first, lastSeq ?? 0];
+}
+
+function once(run: () => void): () => void {
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    run();
+  };
+}
+
+function counted(map: Map<string, number>, key: string): () => void {
+  map.set(key, (map.get(key) ?? 0) + 1);
+  return once(() => {
+    const left = (map.get(key) ?? 1) - 1;
+    if (left > 0) map.set(key, left);
+    else map.delete(key);
+  });
+}

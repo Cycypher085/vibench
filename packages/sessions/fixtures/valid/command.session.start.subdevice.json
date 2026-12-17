@@ -1,0 +1,14 @@
+{
+  "kind": "command",
+  "id": "cmd_02",
+  "name": "session.start",
+  "payload": {
+    "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+    "permissions": "full",
+    "cwd": "/Users/me/Code/demo",
+    "prompt": "\u7ed9\u9879\u76ee\u52a0\u4e0a\u767b\u5f55\u63a5\u53e3",
+    "planMode": false,
+    "agent": "claude",
+    "systemAppend": "Subdevice instructions.\nKeep unchanged. "
+  }
+}

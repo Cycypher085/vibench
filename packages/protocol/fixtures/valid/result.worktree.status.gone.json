@@ -1,0 +1,17 @@
+{
+  "kind": "result",
+  "id": "cmd_13",
+  "name": "worktree.status",
+  "ok": true,
+  "payload": {
+    "exists": false,
+    "branchExists": false,
+    "head": null,
+    "ahead": null,
+    "behind": null,
+    "mergeBase": null,
+    "dirty": null,
+    "wouldConflict": null,
+    "integrated": null
+  }
+}

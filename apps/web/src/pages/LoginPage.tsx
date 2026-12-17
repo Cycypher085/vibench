@@ -1,0 +1,334 @@
+import { useMutation } from '@tanstack/react-query';
+import { KeyRound, Link2Off } from 'lucide-react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { useAuthMethods } from '@/app/queries.ts';
+import { api, hosted, queryClient, webauthn } from '@/app/runtime.ts';
+import { ShellUpdateBanner } from '@/app/ShellUpdateBanner.tsx';
+import { VersionBanner } from '@/app/VersionBanner.tsx';
+import { ConnectionSignals } from '@/app/ConnectionSignals.tsx';
+import { logoutNoticeOf } from '@/app/use-logout.ts';
+import { ApiFault, CautionBox, FaultBox, Lamp, RowsSkeleton } from '@/components/panel.tsx';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Wordmark } from '@/components/wordmark.tsx';
+import { DisconnectSheet } from '@/features/account/DisconnectSheet.tsx';
+import { ApiError, OutcomeUnknownError } from '@/lib/api/client.ts';
+import type { User } from '@/lib/api/types.ts';
+import { formatWait, nextPathFrom } from '@/lib/auth-redirect.ts';
+import { forgetUnknownPasskey, passkeyFailure } from '@/lib/passkey.ts';
+import { queryKeys } from '@/lib/query-keys.ts';
+import type { ConnectionState } from '@/lib/tunnel/connection.ts';
+import { loginWait } from '@/lib/tunnel/connection-notice.ts';
+
+/**
+ * The login page. The entrance decides how (GET /api/auth/methods): here on the Mac, the user name
+ * and password only (decision 41: the local entrance takes no passkey login); in the hosted page's
+ * tunnel, a passkey only. Either way it goes on to where the user was going (`?next=`, a
+ * notification's link included), else the home page. Come from 退出登录 on the hosted page, it first
+ * says what the host did not hear (use-logout.ts; security review 5). While the hosted page's
+ * connection cannot take a request (the Mac offline), the methods cannot be read: it says when
+ * logging in can happen instead of a fault, and reads them again once the connection is back.
+ */
+export function LoginPage() {
+  const methods = useAuthMethods();
+  const loggedOut = logoutNoticeOf(useLocation().state);
+  const connection = useConnectionState();
+  const wait = refused(methods.error) && connection ? loginWait(connection) : undefined;
+  useConnectionBack(connection, () => {
+    if (methods.isError) void methods.refetch();
+  });
+  return (
+    <LoginFrame>
+      {loggedOut && (
+        <CautionBox className="mb-6">
+          <p role="status" className="font-semibold">
+            {loggedOut.title}
+          </p>
+          <p>{loggedOut.body}</p>
+        </CautionBox>
+      )}
+      {methods.isPending ? (
+        <RowsSkeleton rows={2} />
+      ) : wait ? (
+        <WaitLine text={wait} then="连上之后这里会出现登录按钮，不用刷新。" />
+      ) : methods.error ? (
+        methods.isFetching ? (
+          <RowsSkeleton rows={2} />
+        ) : (
+          <ApiFault error={methods.error} title="读不到登录方式">
+            <Button variant="secondary" onClick={() => void methods.refetch()}>
+              再试一次
+            </Button>
+          </ApiFault>
+        )
+      ) : methods.data.ingress === 'local' ? (
+        <PasswordLogin />
+      ) : methods.data.passkey ? (
+        <PasskeyLogin />
+      ) : (
+        <FaultBox title="这台 Mac 没有设置托管网页的地址（VIBENCH_WEB_ORIGIN），这里不能用通行密钥登录" />
+      )}
+    </LoginFrame>
+  );
+}
+
+/** The hosted page's connection state, as it changes; undefined on the Mac's own page. */
+function useConnectionState(): ConnectionState | undefined {
+  const connection = hosted.connection;
+  return useSyncExternalStore(connection?.watch ?? noWatch, () => connection?.state);
+}
+
+const noWatch = () => () => undefined;
+
+/** The connection is up: connected, logged in or waiting for a login. */
+function canTakeRequests(state: ConnectionState): boolean {
+  return state.status === 'connected' || state.status === 'auth_required';
+}
+
+/** Calls `back` when the hosted page's connection can take requests again after it could not. */
+function useConnectionBack(state: ConnectionState | undefined, back: () => void): void {
+  const up = state ? canTakeRequests(state) : undefined;
+  const before = useRef(up);
+  const latest = useRef(back);
+  latest.current = back;
+  useEffect(() => {
+    const was = before.current;
+    before.current = up;
+    if (up && was === false) latest.current();
+  }, [up]);
+}
+
+/** A request the hosted page's connection could not take (lib/tunnel/connection.ts's refusalError): not sent. */
+function refused(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'network_error';
+}
+
+/** When logging in can happen, in place of a fault; the connection's notice keeps quiet meanwhile (index.css). */
+function WaitLine({ text, then }: { text: string; then: string }) {
+  return (
+    <p role="status" data-login-wait className="text-[0.9375rem] leading-relaxed text-muted-foreground">
+      {text}。{then}
+    </p>
+  );
+}
+
+/** The narrow column with the wordmark. */
+function LoginFrame({ children }: { children: ReactNode }) {
+  return (
+    <ConnectionSignals>
+    <VersionBanner />
+    <ShellUpdateBanner />
+    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5 py-10">
+      <div className="mb-10">
+        <Wordmark />
+        <p className="mt-4 text-[0.9375rem] leading-relaxed text-muted-foreground">
+          管理你 Mac mini 上的 Claude Code 和 Codex：看进展、发消息、启动任务。
+        </p>
+      </div>
+      {children}
+    </main>
+    </ConnectionSignals>
+  );
+}
+
+/** Logged in: who it is goes into the cache, and the page goes on to where the user was going. */
+function useLoggedIn() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return (user: User) => {
+    queryClient.setQueryData(queryKeys.me, user);
+    void navigate(nextPathFrom(location.search), { replace: true });
+  };
+}
+
+/**
+ * In the hosted page's tunnel: the system's passkey sheet, no password to guess. Without a passkey
+ * for this Mac (deleted on the account page, or gone from the device) the way back is pairing again:
+ * 断开这台主机, then a new link. Every Mac shares one web origin, so the sheet also lists the others'
+ * passkeys: one of those is refused (passkey_other_host) and left alone, and the user picks again.
+ */
+function PasskeyLogin() {
+  const [disconnecting, setDisconnecting] = useState(false);
+  const loggedIn = useLoggedIn();
+  const supported = webauthn.supported();
+  const connection = useConnectionState();
+  const login = useMutation({
+    mutationFn: async () => {
+      const options = await api.passkeyLoginOptions();
+      const response = await webauthn.authenticate(options);
+      return api.passkeyLogin(response).catch(async (error: unknown) => {
+        // One of this Mac's own passkeys it no longer has (deleted on the account page): the system may
+        // hide it from now on, checked against the pinned host ID. Best effort; browsers without the signal ignore it.
+        const hostId = hosted.connection?.hostId;
+        if (hostId) await forgetUnknownPasskey(webauthn, hostId, error, options, response);
+        // The tunnel may now be bound to a login this page never got: logging in again needs a new one.
+        if (error instanceof OutcomeUnknownError) void hosted.connection?.resume({ handshake: true }).catch(() => undefined);
+        throw error;
+      });
+    },
+    onSuccess: loggedIn,
+  });
+
+  const error = login.error;
+  const failure = error ? passkeyFailure(error) : undefined;
+  const hostName = hosted.connection?.state.hostName ?? '这台 Mac';
+  // Pressed while the Mac was offline: said as when it can log in, and gone once the connection is back.
+  const wait = refused(error) && connection ? loginWait(connection) : undefined;
+  useConnectionBack(connection, () => {
+    if (refused(login.error)) login.reset();
+  });
+  return (
+    <div className="space-y-5">
+      <div className="space-y-2.5">
+        <Button
+          type="button"
+          size="lg"
+          className="w-full"
+          disabled={!supported || login.isPending}
+          onClick={() => login.mutate()}
+        >
+          <KeyRound />
+          {login.isPending ? '验证中…' : '用通行密钥登录'}
+        </Button>
+        <p className="text-[0.8125rem] leading-relaxed text-muted-foreground">
+          这台设备上没有能用的通行密钥（例如在 Mac 上删掉了）？断开这台主机，再用 Mac 账号页「连接新设备」生成的配对链接重新配对。
+        </p>
+        {hosted.connection && (
+          <Button type="button" variant="secondary" size="lg" className="w-full" onClick={() => setDisconnecting(true)}>
+            <Link2Off />
+            断开这台主机
+          </Button>
+        )}
+      </div>
+      {disconnecting && <DisconnectSheet onClose={() => setDisconnecting(false)} />}
+      {!supported || failure === 'unsupported' ? (
+        <CautionBox>这个浏览器不支持通行密钥</CautionBox>
+      ) : wait ? (
+        <WaitLine text={wait} then="连上之后再点一次「用通行密钥登录」。" />
+      ) : error instanceof ApiError && error.code === 'passkey_unknown' ? (
+        <p role="alert" className="flex items-start gap-2 text-sm leading-relaxed font-semibold text-danger-ink">
+          <Lamp tone="fault" size="sm" className="mt-1.5" />
+          {error.message}
+        </p>
+      ) : error instanceof ApiError && error.code === 'passkey_other_host' ? (
+        <CautionBox>
+          <p role="alert" className="font-semibold">
+            这把通行密钥是别的 Mac 的
+          </p>
+          <p>
+            {`系统把所有 Mac 的通行密钥列在一起。再点一次「用通行密钥登录」，换一把${inText(hostName)}的。名字相同的有两把时，其中一把是${inText(hostName)}重新加入中转之前添加的，已经不能用。`}
+          </p>
+        </CautionBox>
+      ) : error instanceof OutcomeUnknownError ? (
+        <CautionBox>
+          <p role="alert" className="font-semibold">
+            连接断了，再试一次
+          </p>
+          <p>请求途中和 Mac 的连接断了，会自动重新连上。再点一次「用通行密钥登录」。</p>
+        </CautionBox>
+      ) : error && failure !== 'cancelled' ? (
+        <ApiFault error={error} />
+      ) : null}
+    </div>
+  );
+}
+
+/** A host's name inside Chinese text: a space on the side where it meets the Chinese with a Latin letter or digit. */
+function inText(name: string): string {
+  return `${/^[A-Za-z0-9]/.test(name) ? ' ' : ''}${name}${/[A-Za-z0-9]$/.test(name) ? ' ' : ''}`;
+}
+
+/** Here on the Mac: the user name and the password, as before. */
+function PasswordLogin() {
+  const loggedIn = useLoggedIn();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [lockedUntil, setLockedUntil] = useState<number | undefined>();
+  const secondsLeft = useSecondsUntil(lockedUntil);
+  const locked = secondsLeft > 0;
+
+  const login = useMutation({
+    mutationFn: () => api.login(username, password),
+    onSuccess: loggedIn,
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 'login_locked' && error.retryAfterSeconds) {
+        setLockedUntil(Date.now() + error.retryAfterSeconds * 1000);
+      }
+    },
+  });
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!locked) login.mutate();
+  };
+
+  const error = login.error;
+  const wrongPassword = error instanceof ApiError && error.code === 'invalid_credentials';
+  const lockError = error instanceof ApiError && error.code === 'login_locked';
+
+  return (
+    <form onSubmit={submit} className="space-y-5" noValidate>
+      <div className="space-y-2">
+        <Label htmlFor="username">用户名</Label>
+        <Input
+          id="username"
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
+          aria-invalid={wrongPassword || undefined}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="password">密码</Label>
+        <Input
+          id="password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          aria-invalid={wrongPassword || undefined}
+        />
+      </div>
+
+      {locked ? (
+        <CautionBox>
+          登录失败次数过多，已锁定。还要等 <strong className="tabular">{formatWait(secondsLeft)}</strong>。
+          已经登录的设备不受影响。
+        </CautionBox>
+      ) : wrongPassword ? (
+        <p role="alert" className="flex items-center gap-2 text-sm font-semibold text-danger-ink">
+          <Lamp tone="fault" size="sm" />
+          用户名或密码不正确
+        </p>
+      ) : error && !lockError ? (
+        <ApiFault error={error} />
+      ) : null}
+
+      <Button
+        type="submit"
+        size="lg"
+        className="w-full"
+        disabled={username === '' || password === '' || locked || login.isPending}
+      >
+        {login.isPending ? '登录中…' : locked ? `锁定中 · ${formatWait(secondsLeft)}` : '登录'}
+      </Button>
+    </form>
+  );
+}
+
+/** Whole seconds left until the given moment, updated every second. */
+function useSecondsUntil(until: number | undefined): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (until === undefined) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [until]);
+  return until === undefined ? 0 : Math.max(0, Math.ceil((until - now) / 1000));
+}

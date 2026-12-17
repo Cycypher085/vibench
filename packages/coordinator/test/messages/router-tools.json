@@ -1,0 +1,880 @@
+[
+  {
+    "name": "write_status",
+    "description": "Write the Coordinator's Status: what the work is for (goal), where it is now (summary) and what comes next (next). The first time, give all three and a title, a few words that name the work. After that, give only the parts that change, and no title. Write summary and next as Markdown lists, one matter per item.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "goal": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the work is for, in a sentence or two."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where the work is now."
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What comes next."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A few words that name the work. Only with the first Status."
+        }
+      }
+    }
+  },
+  {
+    "name": "record_decision",
+    "description": "Record a user choice from chat or a direct conversation that later work must follow. Record a Question answer only when it changes or ends a prior Decision. Exclude proposals and work assignments.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "chose": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What was chosen."
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why it was chosen."
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:(?:E:|[DQ])[1-9]\\d*|A([1-9]\\d*)(?:-([1-9]\\d*))?)$"
+          },
+          "description": "Related IDs. Use E: for a visible entry, D for a Decision, Q for a Question and A for an Artifact, each followed by a positive integer without leading zeros. Artifact IDs require a version, e.g. A5-1 or A5-2."
+        }
+      },
+      "required": [
+        "chose",
+        "why"
+      ]
+    }
+  },
+  {
+    "name": "read_status",
+    "description": "Read the current Status, Tasks, Decisions, active Workers and open Flags and Questions. Includes recent entries, pending reminders, role defaults and device choices.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "list",
+    "description": "List tasks, decisions, flags, workers, questions, artifacts, reminders or entries, one per line. Reminders are pending only, earliest due first.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "what": {
+          "type": "string",
+          "enum": [
+            "tasks",
+            "flags",
+            "workers",
+            "decisions",
+            "questions",
+            "artifacts",
+            "reminders",
+            "entries"
+          ],
+          "description": "tasks, decisions, flags, workers, questions, artifacts, reminders or entries"
+        },
+        "archived": {
+          "description": "Include archived Workers.",
+          "type": "boolean"
+        },
+        "before": {
+          "type": "string",
+          "pattern": "^E:[1-9]\\d*$",
+          "description": "Entries only. List entries before this ID, which is E: followed by a positive integer without leading zeros. Default: the latest."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Entries only: how many, at most 100. Default 20."
+        }
+      },
+      "required": [
+        "what"
+      ]
+    }
+  },
+  {
+    "name": "read",
+    "description": "Read a Task, Decision, Flag, Question, Artifact, reminder, entry or Worker. A Question includes its options and any answer. For Artifacts, use a versioned ID like A5-1 or A5-2 to read that version and see the latest ID. You get records only; to see the file, read its original path, which gives the file as it is now. Overview and Recap cards are omitted from new session briefs, so when the user refers to one, use id /overview or /recap to read the latest saved card.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Use the Worker name or a prefix followed by a positive integer without leading zeros. Prefixes: T for a Task, D for a Decision, F for a Flag, A for an Artifact, Q for a Question, R for a reminder and E: for an entry."
+        },
+        "notes": {
+          "description": "Use all to read the entire Task note history; the default is the latest ten.",
+          "type": "string",
+          "const": "all"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "set_reminder",
+    "description": "Set a reminder with a short note. The reminder wakes you at its due time.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "after_minutes": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 10080,
+          "description": "Minutes from now, from 1 to 10080 (7 days). Fractions are allowed."
+        },
+        "text": {
+          "type": "string",
+          "description": "What to check or do when the reminder is due. Use 1 to 500 characters with at least one non-whitespace character."
+        }
+      },
+      "required": [
+        "after_minutes",
+        "text"
+      ]
+    }
+  },
+  {
+    "name": "cancel_reminder",
+    "description": "Cancel a pending reminder.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^R[1-9]\\d*$",
+          "description": "Reminder ID, such as R3."
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "get_recap_materials",
+    "description": "Get what happened from a start up to the user's /recap: every Task, Question, Decision, Flag and Artifact touched, as it stands now, and one line for each message and reply. Give at most one start. With none, it starts from the user's last message before /recap.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "since_entry": {
+          "description": "An entry ID, such as E:473.",
+          "type": "string",
+          "pattern": "^E:[1-9]\\d*$"
+        },
+        "since_time": {
+          "description": "A time with its UTC offset, such as 2026-12-16T14:00+08:00.",
+          "type": "string"
+        },
+        "since_message": {
+          "description": "Words from one of the user's own messages, as they wrote them.",
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "write_recap",
+    "description": "Write the recap the user asked for with /recap. Call get_recap_materials first. The user reads it as a card on the Thread.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "headline": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "One sentence with what matters most to the user now, starting with what waits for them."
+        },
+        "outcome": {
+          "description": "What came of the message or matter the recap starts from: the answer itself, not that it was answered. If nothing has come of it yet, say where it stands. Leave it out when the recap starts from a time.",
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "One or two plain sentences that make sense without opening the references."
+            },
+            "refs": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?:(?:E:|[TQFD])[1-9]\\d*|A([1-9]\\d*)(?:-([1-9]\\d*))?)$"
+              },
+              "description": "IDs this rests on: E:, T, Q, D, F or A followed by a number. Always specify the Artifact version, e.g. A5-1 or A5-2. Cite the entry that says it, not the /recap message."
+            }
+          },
+          "required": [
+            "text",
+            "refs"
+          ],
+          "additionalProperties": false
+        },
+        "waiting": {
+          "description": "What only the user can do or decide, including what a reply left to them without asking a Question.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "One or two plain sentences that make sense without opening the references."
+              },
+              "refs": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:(?:E:|[TQFD])[1-9]\\d*|A([1-9]\\d*)(?:-([1-9]\\d*))?)$"
+                },
+                "description": "IDs this rests on: E:, T, Q, D, F or A followed by a number. Always specify the Artifact version, e.g. A5-1 or A5-2. Cite the entry that says it, not the /recap message."
+              }
+            },
+            "required": [
+              "text",
+              "refs"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "findings": {
+          "description": "What the user needs to know and has not acted on: risks, gaps, surprises.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "One or two plain sentences that make sense without opening the references."
+              },
+              "refs": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:(?:E:|[TQFD])[1-9]\\d*|A([1-9]\\d*)(?:-([1-9]\\d*))?)$"
+                },
+                "description": "IDs this rests on: E:, T, Q, D, F or A followed by a number. Always specify the Artifact version, e.g. A5-1 or A5-2. Cite the entry that says it, not the /recap message."
+              }
+            },
+            "required": [
+              "text",
+              "refs"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "done": {
+          "description": "Work that finished, with its result and whether it was verified.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "One or two plain sentences that make sense without opening the references."
+              },
+              "refs": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:(?:E:|[TQFD])[1-9]\\d*|A([1-9]\\d*)(?:-([1-9]\\d*))?)$"
+                },
+                "description": "IDs this rests on: E:, T, Q, D, F or A followed by a number. Always specify the Artifact version, e.g. A5-1 or A5-2. Cite the entry that says it, not the /recap message."
+              }
+            },
+            "required": [
+              "text",
+              "refs"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "decided": {
+          "description": "What the user settled, including answers to Questions.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "One or two plain sentences that make sense without opening the references."
+              },
+              "refs": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:(?:E:|[TQFD])[1-9]\\d*|A([1-9]\\d*)(?:-([1-9]\\d*))?)$"
+                },
+                "description": "IDs this rests on: E:, T, Q, D, F or A followed by a number. Always specify the Artifact version, e.g. A5-1 or A5-2. Cite the entry that says it, not the /recap message."
+              }
+            },
+            "required": [
+              "text",
+              "refs"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "running": {
+          "description": "Work still going on and what it waits for.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "One or two plain sentences that make sense without opening the references."
+              },
+              "refs": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^(?:(?:E:|[TQFD])[1-9]\\d*|A([1-9]\\d*)(?:-([1-9]\\d*))?)$"
+                },
+                "description": "IDs this rests on: E:, T, Q, D, F or A followed by a number. Always specify the Artifact version, e.g. A5-1 or A5-2. Cite the entry that says it, not the /recap message."
+              }
+            },
+            "required": [
+              "text",
+              "refs"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "headline"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_overview_materials",
+    "description": "Get the goal, previous work lines, all Tasks and supporting records for /overview.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "write_overview",
+    "description": "Save the Overview card on the Thread. If asked for corrections, call once more with just those lines, omitting highlight.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "highlight": {
+          "description": "The single most important thing to notice in one or two sentences.",
+          "type": "string"
+        },
+        "waiting": {
+          "description": "One action or decision only the user can take per line, most blocking first. Start with the affected Task IDs and cite Questions or Flags.",
+          "type": "string"
+        },
+        "lines": {
+          "type": "string",
+          "description": "One flush-left header per work line: name: current situation. Indent Task rows and start each with IDs, optionally followed by what is happening or blocking it. Group finished IDs with spaces or ranges. Indented rows without leading IDs are work without a Task. Omit titles and statuses, supplied automatically. Example:\nRelease: waiting for approval\n  T1: needs a date Q2\n  T2 T3-T5\n  A public guide still needs a Task"
+        }
+      },
+      "required": [
+        "lines"
+      ]
+    }
+  },
+  {
+    "name": "ask_user",
+    "description": "Ask the user one to four related Questions in a single call. Write each as one line ending in a question mark. Explain what waits in impact and each trade-off in the option description. Set for_worker to ask the whole group on behalf of one Worker whose reply supplies the details.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "questions": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "question": {
+                "type": "string",
+                "description": "One-line question for the user."
+              },
+              "impact": {
+                "type": "string",
+                "description": "Impact if this remains unresolved."
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                },
+                "description": "At least two options with distinct names and optional descriptions."
+              },
+              "recommend": {
+                "type": "string",
+                "description": "Name of the recommended option."
+              }
+            },
+            "required": [
+              "question",
+              "impact",
+              "options",
+              "recommend"
+            ]
+          },
+          "description": "One to four related Questions in the order the user should answer them."
+        },
+        "for_worker": {
+          "description": "Active Worker asking this whole group of Questions.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "questions"
+      ]
+    }
+  },
+  {
+    "name": "cancel_question",
+    "description": "Cancel an open Question when later information resolves it. Give the reason.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^Q[1-9]\\d*$",
+          "description": "Short ID of the record."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Reason for this action."
+        }
+      },
+      "required": [
+        "id",
+        "reason"
+      ]
+    }
+  },
+  {
+    "name": "open_worker",
+    "description": "Open a Worker with a permanent name and initial message. Assign an existing Task for scoped work. The call returns immediately.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Permanent name saying what the Worker does, such as export-planning or cli-pull. Leave out the role."
+        },
+        "message": {
+          "type": "string",
+          "description": "Message for this assignment. Preserve the user's own words where possible."
+        },
+        "role": {
+          "description": "What the Worker is for. Each role is told:\nadvisor: Answer the Router’s questions about the project and advise it on difficulties. Leave project files unchanged.\ndesign: Deliver a design for the user to review, with any planning it requires.\nplan: Investigate the assigned request or problem, then deliver the findings and a plan for the user to review, without implementing it. When asked to create Tasks, give each project-grounded scope, boundaries and completion criteria. Identify shared paths and which Task owns each.\nexecute: Implement the assigned code changes.\nreview: Review the changes for defects.\nverify: Verify the result against its requirements.\nOmit it for a one-off request that fits none of these.",
+          "type": "string"
+        },
+        "task": {
+          "description": "Task ID: T followed by a positive integer without leading zeros.",
+          "type": "string",
+          "pattern": "^T[1-9]\\d*$"
+        },
+        "cwd": {
+          "description": "Absolute working directory.",
+          "type": "string"
+        },
+        "agent": {
+          "description": "Agent to run.",
+          "type": "string",
+          "enum": [
+            "claude",
+            "codex",
+            "agy"
+          ]
+        },
+        "provider": {
+          "description": "Claude only. Pass subscription or api only when the user explicitly requests that Provider. Omit the field to inherit the role default.",
+          "type": "string",
+          "enum": [
+            "subscription",
+            "api"
+          ]
+        },
+        "model": {
+          "description": "Model to use.",
+          "type": "string"
+        },
+        "effort": {
+          "description": "Reasoning effort.",
+          "type": "string"
+        },
+        "can_write_tasks": {
+          "description": "Whether this Worker can create and drop Tasks. Omit to use the role setting.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "message"
+      ]
+    }
+  },
+  {
+    "name": "message_worker",
+    "description": "Send a message to an active Worker, optionally assigning a Task. When assigning verification, pass the Task being verified. A working Worker receives the message during its turn. Refused while the user has taken over this Worker.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Permanent name saying what the Worker does, such as export-planning or cli-pull. Leave out the role."
+        },
+        "message": {
+          "type": "string",
+          "description": "Message for this assignment. Preserve the user's own words where possible."
+        },
+        "task": {
+          "description": "Task ID: T followed by a positive integer without leading zeros.",
+          "type": "string",
+          "pattern": "^T[1-9]\\d*$"
+        }
+      },
+      "required": [
+        "name",
+        "message"
+      ]
+    }
+  },
+  {
+    "name": "interrupt_worker",
+    "description": "Interrupt the current turn of a working Worker so that it stops what it is doing. Background tasks keep running. To change its direction, call this first, wait for the result, then call message_worker; never call both in the same step. Refused while the user has taken over this Worker.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Permanent name saying what the Worker does, such as export-planning or cli-pull. Leave out the role."
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "archive_worker",
+    "description": "Stop and archive a Worker and return its unfinished Tasks. A doing or submitted Task must keep an active implementer. Refused while the user has taken over this Worker.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Permanent name saying what the Worker does, such as export-planning or cli-pull. Leave out the role."
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "create_task",
+    "description": "Create a Task with fixed content and optional parent or dependencies.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Short title."
+        },
+        "content": {
+          "type": "string",
+          "description": "Detailed scope, boundaries and completion criteria. Fixed after creation."
+        },
+        "parent": {
+          "description": "Parent Task ID.",
+          "type": "string",
+          "pattern": "^T[1-9]\\d*$"
+        },
+        "depends_on": {
+          "description": "Prerequisite Task IDs.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^T[1-9]\\d*$"
+          }
+        }
+      },
+      "required": [
+        "title",
+        "content"
+      ]
+    }
+  },
+  {
+    "name": "drop_task",
+    "description": "Drop a Task and its unfinished children and dependants. A material scope change requires replacement Tasks. The Router directs affected Workers after the drop.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^T[1-9]\\d*$",
+          "description": "Short ID of the record."
+        },
+        "reason": {
+          "description": "Reason for this action.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "set_task_status",
+    "description": "Before a Task is done, pass id and note without status to append a note by itself. Mark delivered work submitted. Mark it done only with an entry explicitly approving this revision from the user or an independent Worker, unless the user guidelines accept the implementer’s own evidence, in which case cite its evidence entry. Use a new Task depending on this one for any work after done.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^T[1-9]\\d*$",
+          "description": "Short ID of the record."
+        },
+        "status": {
+          "description": "New status.",
+          "type": "string",
+          "enum": [
+            "submitted",
+            "done"
+          ]
+        },
+        "note": {
+          "description": "Progress in at most 200 Unicode code points.",
+          "type": "string"
+        },
+        "approval_entry": {
+          "description": "Approval entry ID: E: followed by a positive integer without leading zeros.",
+          "type": "string",
+          "pattern": "^E:[1-9]\\d*$"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "open_flag",
+    "description": "Record a finding the user needs to know or an action only the user can take, its impact and whether it blocks work.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Short title."
+        },
+        "impact": {
+          "type": "string",
+          "description": "Impact if this remains unresolved."
+        },
+        "blocking": {
+          "type": "boolean",
+          "description": "Whether this blocks work."
+        },
+        "state": {
+          "description": "Current situation, or the exact steps for a user action.",
+          "type": "string"
+        },
+        "links": {
+          "description": "Related record IDs. Artifact IDs require a version, e.g. A5-1 or A5-2.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "title",
+        "impact",
+        "blocking"
+      ]
+    }
+  },
+  {
+    "name": "update_flag",
+    "description": "Update an open Flag or close it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^F[1-9]\\d*$",
+          "description": "Short ID of the record."
+        },
+        "impact": {
+          "description": "Impact if this remains unresolved.",
+          "type": "string"
+        },
+        "blocking": {
+          "description": "Whether this blocks work.",
+          "type": "boolean"
+        },
+        "state": {
+          "description": "Current situation, or the exact steps for a user action.",
+          "type": "string"
+        },
+        "status": {
+          "description": "New status.",
+          "type": "string",
+          "const": "closed"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "initial_instructions",
+    "description": "Inspect both coordinator.yaml files, show the schema, built-in YAML, device models and next steps. Does not change settings.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "set_preference",
+    "description": "Pass reload:true alone to reread both files, discarding session changes and preserving start choices. Otherwise patch settings for this Coordinator only. Roles merge by name. New roles need a description. An empty guidelines string clears them.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "router": {
+          "description": "Router models, project access and notifications.",
+          "type": "object",
+          "properties": {
+            "models": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "read_project": {
+              "type": "boolean"
+            },
+            "notify": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "worker": {
+          "description": "Default model list for Workers.",
+          "type": "object",
+          "properties": {
+            "models": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "roles": {
+          "description": "Patch existing roles by name or add a role with a name and description.",
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,31}$"
+              },
+              "description": {
+                "type": "string"
+              },
+              "instructions": {
+                "type": "string"
+              },
+              "models": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "read_only": {
+                "type": "boolean"
+              },
+              "can_write_tasks": {
+                "type": "boolean"
+              },
+              "independent_check": {
+                "type": "boolean"
+              },
+              "full_context": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "guidelines": {
+          "description": "Instructions for the Router. An empty string clears them.",
+          "type": "string"
+        },
+        "reload": {
+          "description": "Read both files again and discard changes made during this Coordinator. Pass alone.",
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+]

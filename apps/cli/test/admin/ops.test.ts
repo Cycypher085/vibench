@@ -1,0 +1,183 @@
+// The commands around the services and the Server's scripts (spec C4 ops.ts): `service …` against the real
+// launchdServices and a fake launchctl (order, confirmation, a fresh PATH on enable), `user` and `relay join`
+// (secrets through standard input, never argv), and the author's operations with `vibench`'s arguments
+// pointed at this host's database.
+import { afterAll, describe, expect, test } from 'bun:test';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { LABELS, plistPath } from '../../src/admin/launchd.ts';
+import { relayStatus } from '../../src/admin/node-admin.ts';
+import { opsCommand, relayCommand, serviceCommand, userCommand, logsCommand } from '../../src/admin/ops.ts';
+import { launchdServices, plistPathValue } from '../../src/admin/services.ts';
+import { installedHost } from './support/host.ts';
+import { tempDir } from '../support/run.ts';
+
+const work = tempDir('vb-ops-');
+afterAll(() => work.remove());
+let count = 0;
+const root = () => join(work.path, String(++count));
+
+async function launchdHost(options: { answers?: string[]; interactive?: boolean } = {}) {
+  const host = await installedHost(root(), { running: false, ...options });
+  const { ctx } = host;
+  ctx.services = launchdServices({
+    home: ctx.home,
+    osHome: ctx.osHome,
+    launchctl: ctx.launchctl,
+    path: '/opt/new/bin:/usr/bin:/bin',
+  });
+  const log = () =>
+    readFileSync(join(host.launchctlDir, 'launchctl.log'), 'utf8')
+      .trim()
+      .split('\n')
+      .filter((line) => /bootstrap|bootout/.test(line))
+      .map((line) => line.replace(/^launchctl (\w+) .*com\.vibench\.(\w+).*$/, '$1 $2'));
+  return { ...host, log };
+}
+
+const ops = (home: string) =>
+  readFileSync(join(home, 'run', 'fake-ops.log'), 'utf8')
+    .trim()
+    .split('\n')
+    .map(
+      (line) =>
+        JSON.parse(line) as {
+          program: string;
+          script: string;
+          args: string[];
+          stdin: string;
+          db: string;
+          agentKey: boolean;
+        },
+    );
+
+describe.concurrent('vibench service', () => {
+  test('start and restart: the Server first up, the Dispatcher first down; restart asks first', async () => {
+    const host = await launchdHost({ interactive: false });
+    const { ctx } = host;
+    expect(existsSync(ctx.paths.logs)).toBe(false);
+    await serviceCommand(ctx, 'start', undefined, false);
+    // The plists log to logs/launchd-*.log: launchd needs the folder, install.sh does not make it.
+    expect(existsSync(ctx.paths.logs)).toBe(true);
+    await expect(serviceCommand(ctx, 'restart', undefined, false)).rejects.toThrow('会停掉 Dispatcher');
+    await serviceCommand(ctx, 'restart', undefined, true);
+    // Only the Server: the sessions go on, nothing to confirm.
+    await serviceCommand(ctx, 'stop', 'server', false);
+    expect(host.log()).toEqual([
+      'bootstrap server',
+      'bootstrap dispatcher',
+      'bootout dispatcher',
+      'bootout server',
+      'bootstrap server',
+      'bootstrap dispatcher',
+      'bootout server',
+    ]);
+    await serviceCommand(ctx, 'status', undefined, false);
+    expect(host.io.stdout).toContain('server：没有运行\ndispatcher：运行中（pid 4242）\n');
+  }, 30_000);
+
+  test('enable writes the plist with the terminal’s PATH; start keeps the one it has; disable removes it', async () => {
+    const host = await launchdHost();
+    const { ctx } = host;
+    const plist = plistPath(ctx.osHome, LABELS.server);
+    mkdirSync(join(plist, '..'), { recursive: true });
+    await serviceCommand(ctx, 'start', 'server', false);
+    expect(plistPathValue(plist)).toBe('/opt/new/bin:/usr/bin:/bin');
+    writeFileSync(plist, readFileSync(plist, 'utf8').replace('/opt/new/bin:', '/opt/old/bin:'));
+    await serviceCommand(ctx, 'stop', 'server', false);
+    await serviceCommand(ctx, 'start', 'server', false);
+    expect(plistPathValue(plist)).toBe('/opt/old/bin:/usr/bin:/bin');
+    await serviceCommand(ctx, 'enable', 'server', false);
+    expect(plistPathValue(plist)).toBe('/opt/new/bin:/usr/bin:/bin');
+    await serviceCommand(ctx, 'disable', 'server', false);
+    expect(Bun.file(plist).size).toBe(0);
+    expect(readFileSync(join(host.launchctlDir, 'launchctl.log'), 'utf8')).toContain(
+      'disable gui/501/com.vibench.server',
+    );
+    await expect(serviceCommand(ctx, 'reload', undefined, false)).rejects.toThrow('用法：vibench service');
+  }, 30_000);
+});
+
+describe.concurrent('the Server’s scripts', () => {
+  test('user: the password twice, through standard input; another account is refused', async () => {
+    const host = await installedHost(root(), {
+      running: false,
+      answers: ['password1', 'password1', 'password2', 'password2', 'a', 'b'],
+    });
+    const { ctx } = host;
+    await userCommand(ctx, 'me');
+    expect(host.io.stdout).toContain('已为 me 设置密码');
+    expect(ops(host.home)[0]).toMatchObject({ script: 'set-user', args: ['me'], stdin: 'password1\n', agentKey: true });
+    await expect(userCommand(ctx, 'other')).rejects.toThrow('这台主机已经有另一个账号了');
+    await expect(userCommand(ctx, 'me')).rejects.toThrow('两次输入的密码不一样');
+  }, 30_000);
+
+  test('relay join: the invite through standard input; a bad one says why', async () => {
+    const host = await installedHost(root(), { running: false, answers: ['WRONG', 'INVITE-OK'] });
+    const { ctx } = host;
+    await expect(relayCommand(ctx, ['join'], { yes: false })).rejects.toThrow('加入中转失败：邀请码无效');
+    await relayCommand(ctx, ['join'], { url: 'wss://relay.example', yes: false });
+    expect(ops(host.home).at(-1)).toMatchObject({
+      args: ['join', '--invite-stdin', '--url', 'wss://relay.example'],
+      stdin: 'INVITE-OK',
+    });
+    expect(ops(host.home).every((op) => !op.args.includes('INVITE-OK'))).toBe(true);
+    await relayCommand(ctx, ['leave'], { yes: true });
+    expect(ops(host.home).at(-1)?.args).toEqual(['leave', '--yes']);
+    await relayCommand(ctx, ['pair-link'], { yes: false });
+    expect(host.io.stdout).toContain('https://app.vibench.dev/pair#fake-link');
+  }, 30_000);
+
+  test('the author’s operations: vibench’s arguments, on this host’s database', async () => {
+    const host = await installedHost(root(), { running: false });
+    const { ctx } = host;
+    const cwd = root();
+    mkdirSync(join(cwd, 'export'), { recursive: true });
+    await expect(Promise.resolve().then(() => opsCommand(ctx, 'import-issues', ['export'], cwd))).rejects.toThrow(
+      '里没有 project.json',
+    );
+    writeFileSync(join(cwd, 'export', 'project.json'), '{}');
+    opsCommand(ctx, 'import-issues', ['export', '--project', 'app'], cwd);
+    opsCommand(ctx, 'stop-session', ['ses_1'], cwd);
+    opsCommand(ctx, 'remove-verification', ['iss_1', '--number', '2', '--apply'], cwd);
+    expect(() => opsCommand(ctx, 'sync-dev', ['app'], cwd)).toThrow('vibench sync-dev 要 --from <开发库的路径>');
+    opsCommand(ctx, 'sync-dev', ['app', '--from', 'dev.sqlite'], cwd);
+    const db = ctx.paths.database;
+    expect(ops(host.home).map((op) => [op.script, op.args])).toEqual([
+      ['dev-to-live', ['import-json', join(cwd, 'export'), '--project', 'app', '--to', db]],
+      ['session-stop', ['ses_1', '--db', db]],
+      ['verification-remove', ['iss_1', '--number', '2', '--apply', '--db', db]],
+      ['dev-to-live', ['sync', 'app', '--from', join(cwd, 'dev.sqlite'), '--to', db]],
+    ]);
+    expect(() => logsCommand(ctx, 'server', { follow: false, lines: 10 })).toThrow('server 还没有在后台服务里运行过');
+  }, 30_000);
+
+  test('a version without node/: every script by the current version’s bin/vibench __server-cli, input and environment as before', async () => {
+    const host = await installedHost(root(), {
+      running: false,
+      installed: { node: false },
+      answers: ['password1', 'password1', 'INVITE-OK'],
+    });
+    const { ctx } = host;
+    expect(existsSync(join(ctx.paths.current, 'node'))).toBe(false);
+    await userCommand(ctx, 'me');
+    await relayCommand(ctx, ['join'], { yes: false });
+    expect(relayStatus(ctx)).toMatchObject({ membership: 'joined' });
+    const cwd = root();
+    mkdirSync(join(cwd, 'export'), { recursive: true });
+    writeFileSync(join(cwd, 'export', 'project.json'), '{}');
+    opsCommand(ctx, 'import-issues', ['export'], cwd);
+    opsCommand(ctx, 'stop-session', ['ses_1'], cwd);
+    opsCommand(ctx, 'remove-verification', ['iss_1', '--number', '2'], cwd);
+    const db = ctx.paths.database;
+    const program = join(ctx.paths.current, 'bin', 'vibench');
+    expect(ops(host.home).map((op) => [op.program, op.script, op.args, op.stdin, op.db, op.agentKey])).toEqual([
+      [program, 'set-user', ['me'], 'password1\n', db, true],
+      [program, 'relay', ['join', '--invite-stdin'], 'INVITE-OK', db, true],
+      [program, 'relay', ['status'], '', db, true],
+      [program, 'dev-to-live', ['import-json', join(cwd, 'export'), '--to', db], '', db, true],
+      [program, 'session-stop', ['ses_1', '--db', db], '', db, true],
+      [program, 'verification-remove', ['iss_1', '--number', '2', '--db', db], '', db, true],
+    ]);
+  }, 30_000);
+});

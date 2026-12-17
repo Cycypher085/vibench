@@ -1,0 +1,81 @@
+/* The Coordinator's model before it starts (Models.tsx), in the Deck's options and the phone's new menu.
+   The button stands under .crd, whose own button rules are not in a layer, hence the two classes here. */
+.model-face {
+  /* EffortGauge takes its inks from these: it follows the text, blue when changed. */
+  --muted-foreground: currentColor;
+  --input: color-mix(in srgb, currentColor 50%, transparent);
+  --logo-lift: 0.1em;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.model-face .model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.model-face .model-effort { opacity: 0.8; }
+.crd .model-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 8px 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--text-1);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.crd .model-pick > svg { flex: none; color: var(--text-3); }
+.crd .model-pick .model-words { min-width: 0; overflow-wrap: anywhere; }
+.crd .model-pick:is(:hover, [aria-expanded='true']):enabled { background: var(--fill-hover); }
+.crd .model-pick[data-changed] { border-color: var(--blue-line); background: var(--blue-fill); color: var(--blue); }
+.crd .model-pick[data-changed] > svg { color: inherit; }
+.crd .model-pick[data-bad] { color: var(--red); }
+.crd .model-pick:disabled { cursor: default; opacity: 0.6; }
+
+/* The popover hangs from the body, out of .crd's reach: the shared picker in the Coordinator's neutral greys. */
+.model-pop {
+  --popover: #ffffff;
+  --popover-foreground: #1d1d1d;
+  --foreground: #1d1d1d;
+  --background: #ffffff;
+  --card: #ffffff;
+  --card-foreground: #1d1d1d;
+  --secondary: #f5f5f5;
+  --secondary-foreground: #1d1d1d;
+  --accent: #f0f0f0;
+  --accent-foreground: #1d1d1d;
+  --muted-foreground: #5f5f5f;
+  --input: #c4c4c4;
+  --border: #d2d2d2;
+  --rule: #e8e8e8;
+  --panel-edge: #e0e0e0;
+  --pressed: #e4e4e4;
+  --ring: #555555;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 10%), 0 1px 3px rgb(0 0 0 / 8%);
+}
+[data-theme='dark'] .model-pop {
+  --popover: #242424;
+  --popover-foreground: #ececec;
+  --foreground: #ececec;
+  --background: #1b1b1b;
+  --card: #242424;
+  --card-foreground: #ececec;
+  --secondary: #2e2e2e;
+  --secondary-foreground: #ececec;
+  --accent: #3a3a3a;
+  --accent-foreground: #ececec;
+  --muted-foreground: #b4b4b4;
+  --input: #565656;
+  --border: #474747;
+  --rule: #363636;
+  --panel-edge: #3a3a3a;
+  --pressed: #1b1b1b;
+  --ring: #b4b4b4;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 50%), 0 1px 3px rgb(0 0 0 / 40%);
+}

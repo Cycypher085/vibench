@@ -1,0 +1,7 @@
+{
+  "kind": "result",
+  "id": "cmd_208",
+  "name": "sessions.forget",
+  "ok": true,
+  "payload": {}
+}

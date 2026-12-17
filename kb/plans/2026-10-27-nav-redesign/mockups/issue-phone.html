@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Issue 详情 手机 A</title>
+<link rel="stylesheet" href="vibench.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&amp;family=Overpass+Mono:wght@400;700&amp;display=swap">
+<style>
+body{margin:0}
+.ev{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px}
+.who{width:20px;height:20px;border-radius:2px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+.who.you{background:var(--plate);color:var(--plate-ink)}
+.who.agent{background:var(--secondary);border:1px solid var(--input);color:var(--faded)}
+.who.sys{background:var(--muted);color:var(--faded)}
+</style>
+</head>
+<body>
+<div class="vb" data-theme="dark" style="width:390px;height:2160px;display:flex;flex-direction:column;overflow:hidden">
+  <header class="topbar" style="padding:0 8px;gap:2px">
+    <a class="btn ghost icon" href="home.html" aria-label="回到首页"><span class="i i-home s18"></span></a>
+    <div class="vsep"></div>
+    <a class="btn ghost" href="projects.html" style="padding:0 8px 0 2px;gap:2px"><span class="i i-left s18"></span>vibench</a>
+    <div class="grow"></div>
+    <a class="btn ghost icon" href="nav-phone-menu.html" aria-label="导航与账号"><span class="usq">R</span></a>
+  </header>
+
+  <div style="padding:14px 16px;border-bottom:1px solid var(--seam);display:flex;flex-direction:column;gap:4px">
+    <div class="row g8" style="align-items:flex-start"><h1 class="title grow" style="margin:0;white-space:normal">重构「阶段」，进一步解耦 session 侧栏</h1><button class="btn sm icon" aria-label="更多操作"><span class="i i-more"></span></button></div>
+    <div class="t13 faded">vibench<span style="opacity:.6"> / </span>In Progress</div>
+    <div class="row g8 wrap" style="margin-top:6px"><span class="plate">等待中</span><span class="lamp sm white"></span><span class="t14 b">plan 等你审阅</span><span class="t13 faded">等了 <span class="mono">12 分钟</span></span></div>
+  </div>
+
+  <main style="padding:16px 12px;display:flex;flex-direction:column;gap:24px;flex:1 1 auto">
+    <div class="blk pending">
+      <div class="blk-head"><div class="blk-label"><span class="lamp sm white"></span>待你处理<span class="cnt">plan 等你审阅</span></div></div>
+      <div class="blk-sheet col-flex g12" style="padding:12px">
+        <div class="t12 faded">等了 <span class="mono">12 分钟</span> · <span class="mono">#1 planning</span></div>
+        <div class="card" style="padding:12px">
+          <div class="row g8"><span class="plate">V2</span><span class="mono t12 faded">148 行</span></div>
+          <div class="b" style="margin-top:6px">阶段拆成 Issue 的接力环节，侧栏只读会话列表</div>
+          <div class="t13 faded" style="margin-top:6px">## 目标 把「阶段」从 session 侧栏里拿出来，变成 Issue 自己的接力环节…</div>
+        </div>
+        <div class="row g8"><a class="btn wide" href="nav-breadcrumbs.html" style="flex:1 1 0">审阅</a><button class="btn primary" style="flex:1.4 1 0"><span class="i i-play s14"></span>执行 Plan</button></div>
+      </div>
+    </div>
+
+    <div class="blk">
+      <div class="blk-head"><div class="blk-label"><span class="i i-sessions"></span>会话<span class="cnt">2 条</span></div></div>
+      <div class="blk-sheet list" style="padding:0 4px">
+        <a href="session-phone.html" class="row g10" style="padding:12px 8px;text-decoration:none">
+          <span class="lamp sm white"></span>
+          <div class="grow col-flex" style="min-width:0">
+            <div class="row g6"><span class="mono t13" style="opacity:.75">#2</span><span class="mono t13 b">planning</span><span class="plate sm">当前</span></div>
+            <span class="t12 faded trunc"><span class="mono b ink">opus-5-5</span> • ctx <span class="mono">34%</span> • 18 分钟</span>
+          </div>
+          <span class="t13 faded">等你回答</span><span class="i i-right faded"></span>
+        </a>
+        <a href="session-phone.html" class="row g10" style="padding:12px 8px;text-decoration:none">
+          <span class="lamp sm"></span>
+          <div class="grow col-flex" style="min-width:0">
+            <div class="row g6"><span class="mono t13" style="opacity:.75">#1</span><span class="mono t13 b">planning</span></div>
+            <span class="t12 faded trunc"><span class="mono b ink">sonnet-5</span> • ctx <span class="mono">71%</span> • 6 分钟（昨天 <span class="mono">10:20</span> 起）</span>
+          </div>
+          <span class="t13 faded">已停止</span><span class="i i-right faded"></span>
+        </a>
+      </div>
+    </div>
+
+    <div class="blk">
+      <div class="blk-head"><div class="blk-label"><span class="i i-doc"></span>Issue 信息</div></div>
+      <div class="blk-sheet flush facts">
+        <div style="grid-template-columns:72px 1fr"><span class="k">描述</span><span>阶段（planning / execution）现在由侧栏按会话分组显示。改成 Issue 的接力环节… <a class="link t13" href="#">展开</a></span></div>
+        <div style="grid-template-columns:72px 1fr"><span class="k">做完后</span><span>Code Review<br><span class="faded">然后</span> 验收</span></div>
+        <div style="grid-template-columns:72px 1fr"><span class="k">Agent</span><span>Claude Code <span class="mono t12 faded">· opus-5-5 · high</span></span></div>
+        <div style="grid-template-columns:72px 1fr"><span class="k">工作区</span><span>主分支 <span class="faded">· plan mode 开</span></span></div>
+        <div style="grid-template-columns:72px 1fr"><span class="k">创建</span><span class="mono t13">今天 20:30</span></div>
+      </div>
+    </div>
+
+    <div class="blk history">
+      <div class="blk-head" style="justify-content:space-between"><div class="blk-label"><span class="i i-list"></span>动态<span class="cnt">5 条</span></div><button class="btn sm" style="margin-bottom:4px">隐藏细节</button></div>
+      <div class="blk-rule"></div>
+      <div class="col-flex g12" style="padding-top:14px">
+        <div class="ev"><span class="who agent"><span class="i i-bot s12"></span></span>
+          <div class="col-flex g6"><div class="t13"><span class="b">Agent</span> 提交了 Plan V2 <span class="t12 faded">· 今天 <span class="mono">20:41</span></span></div>
+            <div class="row g8" style="background:var(--pending-ground);border:1px solid var(--pending-edge);border-radius:4px;padding:6px 10px"><span class="lamp xs white"></span><span class="t13 b">等你审阅</span><span class="t13 faded grow trunc">在上方「待你处理」里回复</span><span class="i i-up s14 faded"></span></div></div></div>
+        <div class="ev"><span class="who you">你</span>
+          <div class="col-flex g6"><div class="t13"><span class="b">你</span> 批注了 Plan V1，要求修改 <span class="t12 faded">· <span class="mono">20:36</span></span></div>
+            <div class="card t14" style="padding:8px 12px">侧栏不要再分阶段，阶段放进 Issue 本身，接力环节用 Issue 设置里的勾选决定。</div></div></div>
+        <div class="ev"><span class="who agent"><span class="i i-bot s12"></span></span>
+          <div class="t13"><span class="b">Agent</span> 提交了 Plan V1 <span class="t12 faded">· <span class="mono">20:33</span></span></div></div>
+        <div class="ev"><span class="who sys"><span class="i i-server s12"></span></span>
+          <div class="col-flex g4"><div class="t13"><span class="b">系统</span> 开始了会话 #2 planning <span class="t12 faded">· <span class="mono">20:30</span></span></div><div class="t13 faded">Claude Code · <span class="mono t12">claude-opus-5-5 · high</span></div></div></div>
+        <div class="ev"><span class="who you">你</span>
+          <div class="t13"><span class="b">你</span> 创建了 Issue <span class="t12 faded">· 昨天 <span class="mono">10:18</span></span></div></div>
+      </div>
+    </div>
+  </main>
+
+  <div class="desk" style="padding:10px 16px 14px;display:flex;align-items:center;gap:10px">
+    <span class="lamp lg white"></span>
+    <div class="grow col-flex" style="line-height:1.3"><span class="b">等你回复</span><span class="t12 faded mono">#2 planning</span></div>
+    <a class="btn" href="session-phone.html"><span class="i i-sessions s14"></span>打开会话</a>
+  </div>
+</div>
+<script>
+// ?theme=light|dark overrides; otherwise follow the system.
+(function () {
+  var q = new URLSearchParams(location.search).get('theme');
+  var t = q || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  document.querySelectorAll('.vb').forEach(function (e) { e.setAttribute('data-theme', t); });
+})();
+</script>
+</body>
+</html>

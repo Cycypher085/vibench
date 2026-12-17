@@ -1,0 +1,39 @@
+#!/bin/sh
+# Stands in for launchctl and portless in test/admin (VIBENCH_LAUNCHCTL, a portless on PATH): one file,
+# reached through links named after the tool, so macOS scans one new executable, not one per test.
+# Records each call in $FAKE_TOOL_LOG; launchctl keeps the loaded labels as files in $FAKE_TOOL_STATE.
+name=$(basename "$0")
+printf '%s %s\n' "$name" "$*" >> "$FAKE_TOOL_LOG"
+case "$name" in
+  portless)
+    [ -n "$FAKE_PORTLESS_SLEEP" ] && sleep "$FAKE_PORTLESS_SLEEP"
+    # `portless list` prints $FAKE_PORTLESS_LIST as it is.
+    if [ "$1" = list ]; then printf '%s' "$FAKE_PORTLESS_LIST"; exit "${FAKE_PORTLESS_EXIT:-0}"; fi
+    echo "alias $2 -> 127.0.0.1:$3"
+    exit "${FAKE_PORTLESS_EXIT:-0}" ;;
+  launchctl)
+    verb=$1
+    case "$verb" in
+      bootstrap)
+        label=$(basename "$3" .plist)
+        if [ -e "$FAKE_TOOL_STATE/$label" ]; then echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; fi
+        if ! grep -q '<key>Label</key>' "$3"; then echo "Bootstrap failed: 22: Invalid argument" >&2; exit 22; fi
+        : > "$FAKE_TOOL_STATE/$label" ;;
+      bootout)
+        label=${2##*/}
+        if [ ! -e "$FAKE_TOOL_STATE/$label" ]; then echo "Boot-out failed: 3: No such process" >&2; exit 3; fi
+        rm "$FAKE_TOOL_STATE/$label"
+        # Like launchd: bootout returns at once; the job stays listed while it exits ($FAKE_LAUNCHCTL_LINGER prints).
+        if [ -n "$FAKE_LAUNCHCTL_LINGER" ]; then echo "$FAKE_LAUNCHCTL_LINGER" > "$FAKE_TOOL_STATE/$label.linger"; fi ;;
+      print)
+        label=${2##*/}
+        linger="$FAKE_TOOL_STATE/$label.linger"
+        if [ ! -e "$FAKE_TOOL_STATE/$label" ] && [ -e "$linger" ] && [ "$(cat "$linger")" -gt 0 ]; then
+          echo $(( $(cat "$linger") - 1 )) > "$linger"
+        elif [ ! -e "$FAKE_TOOL_STATE/$label" ]; then echo "Could not find service \"$label\" in domain for user gui: 501" >&2; exit 113; fi
+        printf '%s = {\n\tactive count = 1\n\tpath = /x/%s.plist\n\ttype = LaunchAgent\n\tstate = running\n\n\tprogram = /h/bin/vibench\n\targuments = {\n\t\t/h/bin/vibench\n\t\tservice-run\n\t}\n\n\truns = 2\n\tpid = 4242\n\tlast exit code = 143: Terminated: 15\n\n\tproperties = keepalive | runatload\n}\n' "$2" "$label" ;;
+      kickstart|enable|disable) ;;
+      *) echo "Unrecognized subcommand: $verb" >&2; exit 64 ;;
+    esac ;;
+  *) echo "fake-tool: unknown name $name" >&2; exit 64 ;;
+esac

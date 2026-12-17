@@ -1,0 +1,45 @@
+Startup failed. {"message":"Directory missing"} This Worker has 1 consecutive failure and will not be brought back automatically.
+Related: ["helper"]
+
+---
+
+The process exited with an error. {"exitCode":137} Undelivered: E:2. Already in the conversation history: E:3. History unconfirmed: E:4. This Worker has 3 consecutive failures and will not be brought back automatically.
+Related: ["helper"]
+
+---
+
+Recovery failed (start_failed). {"code":"cwd_not_found"} This Worker has 3 consecutive failures and will not be brought back automatically.
+Related: ["helper"]
+
+---
+
+Worker helper has 3 consecutive failures. Most recent failure: process exited with code 137. Tell the user what happened and ask how to proceed with ask_user. Do not send this Worker more messages. It comes back once the user talks with it directly; after that you can message it again. Open another Worker for the same work only if the user asks.
+
+---
+
+This Worker's session has just changed and its record has not reached the Thread yet. Wait for that record, then decide whether to send this message again.
+
+---
+
+This Worker has an earlier input waiting for delivery. Wait for its next update before deciding whether to send your message again.
+
+---
+
+The process exited with an error. Send a message to bring it back.
+Not sent: E:7, E:9 (refused while this record was on its way). Decide now whether to send again.
+Related: ["helper"]
+
+---
+
+Worker helper moved from session 1 to session 2: its session could not come back. The new session began with a brief of the work; the old context is gone.
+Not sent: E:7 (refused while this record was on its way). Decide now whether to send again.
+Related: ["helper"]
+
+---
+
+Done.
+Outcome: completed
+Session: 1
+Turn: 2
+In reply to: ["E:5"]
+Not sent: E:7 (refused while this record was on its way). Decide now whether to send again.

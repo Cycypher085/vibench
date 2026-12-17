@@ -1,0 +1,3891 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body><title>Coordinator 工作页</title>
+<style>
+/* 三栏：左 component、中 Router、右 Workers。整页只有一横一竖：各栏头部的底边连成一条横线，栏之间各一条竖线。
+   只用中性灰；彩色只表示状态：绿 做完等你看、琥珀 要你注意、红 出错、蓝 可以点的引用。 */
+:root {
+  --bg: #ffffff;
+  --pop: #ffffff;
+  --fill: #f3f3f3;
+  --fill-hover: #e9e9e9;
+  --raise: #ffffff;
+  --row-hover: #f5f5f5;
+  --line: #e8e8e8;
+  --conn: #d2d2d2;
+  --text-1: #1d1d1d;
+  --text-2: #6e6e6e;
+  --text-3: #9c9c9c;
+  --green: #2e9b58;
+  --amber: #c4860a;
+  --red: #d23f3f;
+  --blue: #2a6bd1;
+  --blue-fill: #e9f0fc;
+  --blue-line: rgba(42, 107, 209, 0.32);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1b1b;
+    --pop: #242424;
+    --fill: #2a2a2a;
+    --fill-hover: #333333;
+    --raise: #3a3a3a;
+    --row-hover: #232323;
+    --line: #2e2e2e;
+    --conn: #474747;
+    --text-1: #ececec;
+    --text-2: #9b9b9b;
+    --text-3: #6c6c6c;
+    --green: #5cbf72;
+    --amber: #e1a63a;
+    --red: #ef6b6b;
+    --blue: #8ab4f8;
+    --blue-fill: rgba(138, 180, 248, 0.14);
+    --blue-line: rgba(138, 180, 248, 0.4);
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1b1b1b;
+  --pop: #242424;
+  --fill: #2a2a2a;
+  --fill-hover: #333333;
+  --raise: #3a3a3a;
+  --row-hover: #232323;
+  --line: #2e2e2e;
+  --conn: #474747;
+  --text-1: #ececec;
+  --text-2: #9b9b9b;
+  --text-3: #6c6c6c;
+  --green: #5cbf72;
+  --amber: #e1a63a;
+  --red: #ef6b6b;
+  --blue: #8ab4f8;
+  --blue-fill: rgba(138, 180, 248, 0.14);
+  --blue-line: rgba(138, 180, 248, 0.4);
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text-1);
+  font: 14px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; }
+textarea, input { font: inherit; color: inherit; }
+::placeholder { color: var(--text-3); opacity: 1; }
+:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; border-radius: 6px; }
+p { margin: 0; }
+code { font-family: var(--mono); font-size: 0.86em; background: var(--fill); padding: 0.1em 0.3em; border-radius: 4px; }
+#left code { background: none; padding: 0; font-size: 0.9em; }
+.amber { color: var(--amber); }
+.red { color: var(--red); }
+.green { color: var(--green); }
+.c2 { color: var(--text-2); }
+.c3 { color: var(--text-3); }
+.i { display: block; flex: none; }
+.si { display: block; flex: none; }
+.spin { animation: spin 1.6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── 骨架 ─────────────────────────────────────────── */
+#app {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 280px 1px minmax(0, 1fr) 1px 360px;
+  min-height: 0;
+}
+.col { min-width: 0; min-height: 0; overflow: hidden; grid-row: 1; }
+#left { grid-column: 1; }
+.split[data-split="left"] { grid-column: 2; grid-row: 1; }
+#center { grid-column: 3; }
+.split[data-split="right"] { grid-column: 4; grid-row: 1; }
+#right { grid-column: 5; }
+.col[hidden] { display: none !important; }
+.split { background: var(--line); position: relative; z-index: 5; cursor: col-resize; }
+.split[hidden] { display: none !important; }
+.split::before { content: ""; position: absolute; top: 0; bottom: 0; left: -5px; right: -5px; }
+.split::after { content: ""; position: absolute; top: 0; bottom: 0; left: -0.5px; width: 2px; background: var(--conn); opacity: 0; transition: opacity 0.12s; }
+.split:hover::after, .split.drag::after { opacity: 1; }
+body.dragging, body.dragging * { cursor: col-resize !important; user-select: none !important; }
+
+.head {
+  height: 52px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px 0 12px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+  white-space: nowrap;
+}
+.head .grow { flex: 1; min-width: 0; }
+.ib {
+  width: 32px; height: 32px; flex: none;
+  display: grid; place-items: center;
+  border-radius: 8px;
+  color: var(--text-2);
+  position: relative;
+}
+.ib:hover { background: var(--row-hover); color: var(--text-1); }
+.ib.on { background: var(--fill); color: var(--text-1); }
+.ib .dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg); }
+.ib .dot.amber { background: var(--amber); }
+.ib .dot.red { background: var(--red); }
+.title-btn {
+  display: flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 8px; border-radius: 8px;
+  font-size: 15px; font-weight: 500; min-width: 0;
+}
+.title-btn:hover { background: var(--row-hover); }
+.title-btn .tt { overflow: hidden; text-overflow: ellipsis; }
+.title-btn .i { color: var(--text-3); }
+.title-btn .ended-tag { font-weight: 400; color: var(--text-3); font-size: 13px; }
+.title-edit {
+  height: 32px; padding: 0 8px; border-radius: 8px;
+  border: 1px solid var(--conn); background: var(--bg);
+  font-size: 15px; font-weight: 500; min-width: 0; flex: 1; outline: none;
+}
+.rstate { font-size: 13px; color: var(--text-3); display: flex; align-items: center; gap: 8px; padding-left: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rstate.red { color: var(--red); }
+
+/* ── 左栏 ─────────────────────────────────────────── */
+#left { display: grid; grid-template-rows: 52px minmax(0, 1fr); }
+#left .head { padding-left: 10px; }
+.scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--conn) transparent; }
+#leftBody { padding: 16px 20px 48px; }
+.sec + .sec { margin-top: 26px; }
+.sec-h {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  height: 28px; margin-bottom: 6px;
+  color: var(--text-2); font-size: 13px; font-weight: 500;
+}
+.sec-h .n { color: var(--text-3); font-weight: 400; }
+.sec-h .i { color: var(--text-3); transition: transform 0.15s; }
+.sec.folded .sec-h .i { transform: rotate(-90deg); }
+.sec.folded .sec-b { display: none; }
+.sec-meta { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--text-3); opacity: 0; transition: opacity 0.12s; }
+.sec-h:hover .sec-meta { opacity: 1; }
+
+.st { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; line-height: 1.65; }
+.st-goal { color: var(--text-1); font-size: 14px; }
+.st-sum { color: var(--text-2); cursor: pointer; }
+.st-sum.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.st-next { color: var(--text-2); }
+.st-next .lbl { color: var(--text-3); margin-right: 6px; }
+.st a.ref, .t2 a.ref { color: inherit; text-decoration: none; }
+.st a.ref:hover, .t2 a.ref:hover { color: var(--blue); }
+
+.rows { display: flex; flex-direction: column; gap: 2px; }
+.row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  padding: 7px 8px;
+  margin: 0 -8px;
+  border-radius: 8px;
+  cursor: pointer;
+  position: relative;
+}
+.row.noico { grid-template-columns: minmax(0, 1fr) auto; }
+.row:hover, .row.sel, .row.popped { background: var(--row-hover); }
+.row .ico { padding-top: 2px; color: var(--text-3); }
+.row .main { min-width: 0; }
+.t1 { font-size: 14px; line-height: 20px; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t2 {
+  font-size: 13px; line-height: 18px; color: var(--text-2); margin-top: 2px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.id { color: var(--text-3); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.tm { font-size: 12px; line-height: 20px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tm.hov { opacity: 0; transition: opacity 0.12s; }
+.row:hover .tm.hov { opacity: 1; }
+.foldrow {
+  display: flex; align-items: center; gap: 4px; padding: 6px 0; margin-top: 4px;
+  font-size: 13px; color: var(--text-3);
+}
+.foldrow:hover { color: var(--text-1); }
+.foldrow .i { transition: transform 0.15s; }
+.foldrow.open .i { transform: rotate(90deg); }
+
+/* 树：子项缩进，用 └ 挂在父项的图标下面 */
+.row.child { margin-left: 16px; }
+.row.parent::after {
+  content: ""; position: absolute; left: 15.25px; top: 27px; bottom: -2px;
+  border-left: 1.5px solid var(--conn);
+}
+.row.child::before {
+  content: ""; position: absolute; left: -8.75px; top: -2px; width: 13px; height: 19px;
+  border-left: 1.5px solid var(--conn); border-bottom: 1.5px solid var(--conn);
+  border-bottom-left-radius: 8px;
+}
+.row.child:not(.last)::after {
+  content: ""; position: absolute; left: -8.75px; top: -2px; bottom: -2px;
+  border-left: 1.5px solid var(--conn);
+}
+.row.kid { padding-top: 5px; padding-bottom: 5px; }
+.row.kid .t1 { font-size: 13px; color: var(--text-2); line-height: 18px; }
+.row.kid .ico { padding-top: 1px; }
+.row.kid.child::before { height: 16px; }
+
+.flash { animation: flash 1.6s ease-out; border-radius: 8px; }
+@keyframes flash {
+  0%, 35% { background-color: var(--fill-hover); box-shadow: 0 0 0 6px var(--fill-hover); }
+  100% { background-color: transparent; box-shadow: 0 0 0 6px transparent; }
+}
+
+/* ── 中间：Router 栏 ───────────────────────────────── */
+#center { display: grid; grid-template-rows: 52px minmax(0, 1fr) auto; position: relative; }
+#threadScroll { min-height: 0; position: relative; }
+.thread { max-width: 760px; margin: 0 auto; padding: 4px 32px 28px; }
+.blk { display: flex; flex-direction: column; gap: 16px; padding-top: 30px; }
+.blk.slim { padding-top: 22px; }
+.msg { position: relative; }
+.msg .at {
+  position: absolute; top: calc(100% + 2px);
+  font-size: 12px; line-height: 14px; color: var(--text-3); white-space: nowrap;
+  opacity: 0; transition: opacity 0.12s; pointer-events: none;
+}
+.msg:hover > .at { opacity: 1; }
+.msg .at a { pointer-events: auto; color: var(--text-2); text-decoration: none; margin-left: 10px; }
+.msg .at a:hover { color: var(--text-1); text-decoration: underline; }
+
+.ub-wrap { align-self: flex-end; max-width: 78%; display: flex; flex-direction: column; align-items: flex-end; }
+.ub { background: var(--fill); border-radius: 18px; padding: 10px 16px; font-size: 15px; line-height: 1.6; color: var(--text-1); overflow-wrap: anywhere; }
+.ub p + p { margin-top: 0.6em; }
+.ub-note { font-size: 12px; color: var(--text-3); margin-top: 6px; padding-right: 8px; }
+.ub-note a.ref { color: var(--text-2); text-decoration: none; }
+.ub-wrap .at { right: 8px; }
+.ub-wrap.noted .at { top: calc(100% + 2px); }
+.ub-att { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.ub-att span {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--raise); border-radius: 8px; padding: 4px 9px 4px 7px;
+  font-size: 12px; color: var(--text-2);
+}
+.ub-att img { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; display: block; }
+.ub-att span.img { padding: 3px; }
+
+.reply { font-size: 15px; line-height: 1.72; color: var(--text-1); overflow-wrap: anywhere; }
+.reply p { margin: 0 0 0.75em; }
+.reply p:last-of-type { margin-bottom: 0; }
+.reply ul, .reply ol { margin: 0.2em 0 0.75em; padding-left: 1.4em; }
+.reply ul:last-child, .reply ol:last-child { margin-bottom: 0; }
+.reply li { margin: 0.3em 0; }
+.reply li::marker { color: var(--text-3); }
+.reply strong { font-weight: 600; }
+.reply .at { left: 0; }
+/* 引用：Worker 的名字是蓝色的链接（参考图 1）；短 ID 用正文色，一条淡下划线，hover 才变蓝 */
+a.ref {
+  color: inherit; text-decoration: underline; text-decoration-color: var(--conn);
+  text-underline-offset: 3px; text-decoration-thickness: 1px; cursor: pointer;
+}
+a.ref:hover { color: var(--blue); text-decoration-color: var(--blue); }
+.reply a.ref[data-ref^="worker:"] { color: var(--blue); text-decoration-color: var(--blue-line); }
+a.wref { white-space: nowrap; }
+a.wref .si { display: inline-block; vertical-align: -2.5px; margin-right: 5px; }
+
+/* 淡的一行：Worker 的回复、系统事件、它派出的 Worker、其余的动作 */
+.faint {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; line-height: 20px; color: var(--text-3);
+  padding: 4px 8px; margin: -4px -8px; border-radius: 8px; cursor: pointer;
+  min-width: 0; position: relative;
+}
+.faint:hover, .faint.popped { background: var(--row-hover); }
+.faint > .id { margin-right: 0; }
+.faint .ex .id { margin-right: 6px; }
+.faint .tail { flex: none; font-size: 12px; }
+.faint .nm { color: var(--text-2); flex: none; }
+.faint .ex { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.faint .fat { flex: none; margin-left: auto; padding-left: 8px; font-size: 12px; opacity: 0; transition: opacity 0.12s; font-variant-numeric: tabular-nums; }
+.faint:hover .fat { opacity: 1; }
+.faint .i { color: var(--text-3); }
+.faint.err .i { color: var(--red); }
+.faint.sel .nm, .faint.sel .ex { color: var(--text-1); }
+.faint a.ref { color: inherit; text-decoration: none; }
+.hook {
+  flex: none; align-self: stretch; width: 12px; margin: 10px 0 -12px 3px;
+  border-left: 1.5px solid var(--conn); border-top: 1.5px solid var(--conn);
+  border-top-left-radius: 8px;
+}
+.elbow {
+  flex: none; align-self: flex-start; width: 12px; height: 13px; margin: -3px 0 0 3px;
+  border-left: 1.5px solid var(--conn); border-bottom: 1.5px solid var(--conn);
+  border-bottom-left-radius: 8px;
+}
+.subs { display: flex; flex-direction: column; gap: 6px; margin-top: -4px; }
+.qwrap { display: flex; flex-direction: column; gap: 10px; }
+
+.dots { display: inline-flex; gap: 3px; align-items: center; flex: none; color: var(--text-3); }
+.dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.25; animation: dot 1.2s infinite; }
+.dots i:nth-child(2) { animation-delay: 0.15s; }
+.dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes dot { 0%, 70%, 100% { opacity: 0.25; } 35% { opacity: 1; } }
+.composing { display: flex; align-items: center; gap: 12px; color: var(--text-3); font-size: 14px; padding-top: 28px; }
+
+.divider { display: flex; align-items: center; gap: 14px; color: var(--text-3); font-size: 13px; padding-top: 30px; }
+.divider.first { padding-top: 22px; }
+.divider .wave {
+  flex: 1; height: 6px; background: var(--conn);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 3c1.5 0 1.5-2 3-2s1.5 2 3 2 1.5 2 3 2 1.5-2 3-2' fill='none' stroke='black' stroke-width='1.1'/%3E%3C/svg%3E") repeat-x left center / 12px 6px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 3c1.5 0 1.5-2 3-2s1.5 2 3 2 1.5 2 3 2 1.5-2 3-2' fill='none' stroke='black' stroke-width='1.1'/%3E%3C/svg%3E") repeat-x left center / 12px 6px;
+}
+.divider.seen { color: var(--text-2); }
+.divider.seen .wave { background: var(--text-3); }
+
+/* 答题卡 */
+.qcard {
+  background: var(--fill); border-radius: 16px; padding: 16px 12px 10px;
+  max-width: 620px; transition: box-shadow 0.15s;
+}
+.qcard.focus { box-shadow: 0 0 0 2px var(--text-1); }
+.qcard:focus { outline: none; }
+.q-title { font-size: 16px; font-weight: 500; line-height: 1.5; padding: 0 6px; }
+.q-impact { font-size: 13px; color: var(--text-2); line-height: 1.6; padding: 0 6px; margin: 4px 0 10px; }
+.opt {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) 18px; column-gap: 12px; align-items: center;
+  width: 100%; padding: 10px 8px; border-radius: 10px; position: relative;
+}
+.opt + .opt::before { content: ""; position: absolute; left: 50px; right: 8px; top: 0; height: 1px; background: var(--line); }
+.opt:hover, .opt:focus-visible { background: var(--fill-hover); outline: none; }
+.opt:hover::before, .opt:hover + .opt::before, .opt:focus-visible::before, .opt:focus-visible + .opt::before { opacity: 0; }
+.key {
+  width: 30px; height: 30px; border-radius: 8px; background: var(--raise);
+  display: grid; place-items: center; font-size: 13px; font-weight: 500; color: var(--text-2);
+}
+.o-label { font-size: 14.5px; color: var(--text-1); }
+.rec { display: inline-block; font-size: 12px; line-height: 18px; color: var(--blue); background: var(--blue-fill); border-radius: 6px; padding: 0 7px; margin-left: 8px; vertical-align: 1px; }
+.o-desc { display: block; font-size: 13px; color: var(--text-2); margin-top: 2px; line-height: 1.55; }
+.opt .ent { color: var(--text-2); opacity: 0; }
+.opt:hover .ent, .opt:focus-visible .ent { opacity: 1; }
+.q-own { position: relative; padding: 2px 8px 0 50px; }
+.q-own::before { content: ""; position: absolute; left: 50px; right: 8px; top: 0; height: 1px; background: var(--line); }
+.q-own textarea {
+  display: block; width: 100%; border: 0; outline: 0; background: transparent; resize: none;
+  font-size: 14px; line-height: 22px; padding: 9px 0; height: 40px; color: var(--text-1);
+}
+.q-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 6px 0; }
+.q-sugg { font-size: 13px; color: var(--text-2); min-width: 0; }
+.q-view { font-size: 13px; color: var(--text-1); padding: 6px 8px; border-radius: 8px; flex: none; }
+.q-view:hover { background: var(--fill-hover); }
+.qcard.off .opt, .qcard.off .q-own { pointer-events: none; opacity: 0.55; }
+.qdone { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); cursor: pointer; padding: 4px 8px; margin: -4px -8px; border-radius: 8px; align-self: flex-start; }
+.qdone:hover { background: var(--row-hover); }
+.qdone .si, .qdone .i { flex: none; }
+.qdone.ok .i { color: var(--green); }
+.qdone.cancelled { color: var(--text-3); }
+.qdone .id { margin-right: 0; }
+
+/* 底部：「等你回答」条和输入框 */
+.dock { padding: 6px 32px 14px; }
+.dock-in { max-width: 696px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; position: relative; }
+.asks { display: flex; flex-direction: column; background: var(--fill); border-radius: 14px; padding: 4px; }
+.ask {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; align-items: center;
+  padding: 7px 10px; border-radius: 10px; font-size: 13.5px;
+}
+.ask:hover { background: var(--fill-hover); }
+.ask-t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-1); }
+.ask-t .w { color: var(--text-2); }
+.ask-tm { font-size: 12px; color: var(--amber); font-variant-numeric: tabular-nums; }
+.ask.more { grid-template-columns: 1fr; color: var(--text-2); font-size: 13px; }
+.composer {
+  background: var(--fill); border: 1px solid var(--line); border-radius: 16px;
+  padding: 12px 16px; display: flex; flex-direction: column; gap: 10px;
+  transition: border-color 0.12s;
+}
+.composer:focus-within { border-color: var(--conn); }
+.composer textarea {
+  display: block; width: 100%; border: 0; outline: 0; background: transparent; resize: none;
+  font-size: 15px; line-height: 24px; height: 24px; max-height: 192px; padding: 0; overflow-y: auto;
+}
+.composer.drop { border-color: var(--text-2); border-style: dashed; }
+.att { display: flex; flex-wrap: wrap; gap: 8px; }
+.att:empty { display: none; }
+.chip {
+  position: relative; width: 52px; height: 52px; border-radius: 10px; background: var(--raise) center / cover no-repeat;
+  display: grid; place-items: center; color: var(--text-3); overflow: hidden;
+}
+.chip .rm {
+  position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6); color: #fff; display: grid; place-items: center; opacity: 0;
+}
+.chip:hover .rm { opacity: 1; }
+.under { display: flex; padding: 0 6px; }
+.ap { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); cursor: not-allowed; }
+.ap .tr { width: 24px; height: 14px; border-radius: 7px; background: var(--fill-hover); position: relative; }
+.ap .tr::after { content: ""; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--bg); }
+.ended-bar { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 14px; font-size: 14px; color: var(--text-3); }
+.ended-bar button { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--conn); }
+.mention {
+  position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 30;
+  background: var(--pop); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
+  padding: 6px; min-width: 240px;
+}
+.mention button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 8px; font-size: 14px; }
+.mention button.on { background: var(--row-hover); }
+.mention .role { color: var(--text-3); font-size: 12px; margin-left: auto; }
+
+/* ── 右栏：Workers ─────────────────────────────────── */
+#right { display: grid; grid-template-rows: 52px minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+#right .head { padding-left: 20px; }
+#rhDetail, #wkDetail { display: none; }
+#right.detail #rhList, #right.detail #wkList { display: none; }
+#right.detail #rhDetail { display: flex; }
+#right.detail #wkDetail { display: grid; }
+.rh-t { font-size: 15px; color: var(--text-2); }
+.bc { display: flex; align-items: center; gap: 6px; font-size: 15px; min-width: 0; }
+.bc button { color: var(--text-2); border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
+.bc button:hover { color: var(--text-1); background: var(--row-hover); }
+.bc .sep { color: var(--text-3); }
+.bc .cur { color: var(--text-1); overflow: hidden; text-overflow: ellipsis; }
+#wkList { padding: 14px 20px 48px; }
+.grp + .grp { margin-top: 22px; }
+.row.w .t1 .role { font-size: 12px; color: var(--text-3); margin-left: 8px; }
+.row.w .tm { padding-left: 8px; }
+.wkids { margin-top: 2px; }
+
+#wkDetail { grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.session { max-width: 760px; margin: 0 auto; padding: 22px 28px 32px; }
+.wd-name { font-size: 18px; font-weight: 500; line-height: 26px; }
+.wd-name .role { font-size: 13px; color: var(--text-3); font-weight: 400; margin-left: 8px; }
+.wd-state { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin-top: 6px; }
+.wd-purpose { font-size: 14px; color: var(--text-2); margin-top: 8px; line-height: 1.6; }
+.wd-tasks { margin-top: 8px; }
+.wd-note { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin-top: 10px; }
+.wd-note .i { color: var(--text-3); }
+.sitems { display: flex; flex-direction: column; gap: 18px; padding-top: 18px; }
+.sitems .ub-wrap { max-width: 86%; }
+.proc { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-3); cursor: pointer; padding: 4px 8px; margin: -4px -8px; border-radius: 8px; align-self: flex-start; max-width: 100%; }
+.proc:hover { background: var(--row-hover); color: var(--text-2); }
+.proc .i { transition: transform 0.15s; }
+.proc.open .i { transform: rotate(90deg); }
+.steps { margin: 2px 0 0 7px; padding-left: 14px; border-left: 1.5px solid var(--conn); display: flex; flex-direction: column; gap: 2px; font: 12px/1.7 var(--mono); color: var(--text-2); overflow-wrap: anywhere; }
+.live { font: 12px/1.7 var(--mono); color: var(--text-3); overflow-wrap: anywhere; }
+.serr { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.6; }
+.serr .i { color: var(--red); margin-top: 3px; }
+.serr .raw { font: 12px/1.7 var(--mono); color: var(--text-2); white-space: pre-wrap; margin-top: 4px; overflow-wrap: anywhere; }
+.ssys { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text-3); }
+.sitems .reply .at { pointer-events: auto; }
+
+.wdock { padding: 6px 28px 14px; }
+.wcomp {
+  max-width: 704px; margin: 0 auto; background: var(--fill); border: 1px solid var(--line); border-radius: 16px;
+  padding: 10px 10px 10px 16px; display: flex; flex-direction: column; gap: 8px; transition: border-color 0.12s;
+}
+.wcomp:focus-within { border-color: var(--conn); }
+.wrow-in { display: flex; align-items: flex-end; gap: 8px; }
+.wcomp textarea {
+  flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; resize: none;
+  font-size: 14.5px; line-height: 22px; height: 22px; padding: 0; max-height: 176px; margin-bottom: 2px;
+}
+.stop { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; flex: none; color: var(--text-1); }
+.stop:hover { background: var(--fill-hover); }
+.stop i { width: 11px; height: 11px; border-radius: 3px; background: currentColor; }
+.wnote { text-align: center; font-size: 13px; color: var(--text-3); padding: 12px; }
+
+/* 放大：Workers 铺满整个窗口，左列表右 session */
+#app.expanded { grid-template-columns: 0 0 0 0 minmax(0, 1fr) !important; }
+#app.expanded #left, #app.expanded #center, #app.expanded .split { display: none !important; }
+#app.expanded #right { grid-template-columns: 320px minmax(0, 1fr); }
+#app.expanded #rhList, #app.expanded #wkList { display: flex; border-right: 1px solid var(--line); }
+#app.expanded #wkList { display: block; }
+#app.expanded #rhDetail { display: flex; grid-column: 2; grid-row: 1; }
+#app.expanded #wkDetail { display: grid; grid-column: 2; grid-row: 2; }
+#app.expanded #rhList { grid-column: 1; grid-row: 1; }
+#app.expanded #wkList { grid-column: 1; grid-row: 2; }
+#app.expanded .row.w:not(.sel) .t1 .nm { color: var(--text-2); }
+
+/* ── 浮着的东西 ───────────────────────────────────── */
+.pop {
+  position: fixed; z-index: 40; background: var(--pop); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow); padding: 14px 16px; width: max-content; max-width: min(540px, calc(100vw - 24px));
+  max-height: min(60vh, 520px); overflow: auto; font-size: 14px; line-height: 1.65;
+}
+.pop-h { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); margin-bottom: 6px; }
+.pop-h .nm { color: var(--text-2); }
+.pop-t { font-size: 15px; font-weight: 500; line-height: 1.5; margin-bottom: 6px; }
+.pop-b p + p, .pop-b ul, .pop-b ol { margin-top: 0.6em; }
+.pop-b ul, .pop-b ol { padding-left: 1.3em; margin-bottom: 0.6em; }
+.pop-kv { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 6px 12px; font-size: 13px; margin: 10px 0 0; }
+.pop-kv dt { color: var(--text-3); }
+.pop-kv dd { margin: 0; color: var(--text-1); }
+.pop-f { display: flex; gap: 16px; margin-top: 12px; font-size: 13px; }
+.lnk { color: var(--text-1); text-decoration: underline; text-decoration-color: var(--conn); text-underline-offset: 3px; }
+.lnk:hover { text-decoration-color: var(--text-1); }
+.pop-acts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; font-size: 13.5px; }
+.pop-acts .tm { line-height: inherit; }
+.pop-opts { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--text-2); }
+.pop-opts .on { color: var(--text-1); }
+.menu {
+  position: fixed; z-index: 50; background: var(--pop); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow); padding: 6px; min-width: 260px; font-size: 14px;
+}
+.mi { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 8px 10px; border-radius: 8px; }
+.mi:hover { background: var(--row-hover); }
+.mi[disabled] { color: var(--text-3); cursor: default; background: none; }
+.msep { height: 1px; background: var(--line); margin: 6px 4px; }
+.minfo { padding: 6px 10px; font-size: 12.5px; color: var(--text-3); line-height: 1.55; }
+.seg { display: flex; gap: 2px; background: var(--fill); border-radius: 8px; padding: 2px; }
+.seg button { padding: 2px 8px; border-radius: 6px; font-size: 12.5px; color: var(--text-2); }
+.seg button.on { background: var(--pop); color: var(--text-1); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); }
+.confirm { padding: 10px 10px 6px; max-width: 300px; }
+.confirm p { font-size: 14px; line-height: 1.6; }
+.confirm .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.btn { height: 32px; padding: 0 14px; border-radius: 8px; font-size: 14px; }
+.btn.solid { background: var(--text-1); color: var(--bg); }
+.btn.plain:hover { background: var(--row-hover); }
+.toast {
+  position: fixed; right: 24px; bottom: 112px; z-index: 60;
+  display: flex; align-items: center; gap: 12px; max-width: 420px;
+  background: var(--fill); border-radius: 14px; padding: 12px 10px 12px 16px; box-shadow: var(--shadow);
+  font-size: 14px;
+}
+.toast .i { color: var(--text-2); }
+.toast .ib { width: 26px; height: 26px; }
+
+.mnav { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spin, .dots i, .flash { animation: none; }
+  .dots i { opacity: 0.6; }
+}
+
+/* 窄屏：一次一栏 */
+@media (max-width: 899px) {
+  #app { grid-template-columns: minmax(0, 1fr) !important; height: calc(100% - 56px - env(safe-area-inset-bottom, 0px)); }
+  #app .split { display: none !important; }
+  #app > * { grid-column: 1 !important; }
+  #app .col { display: none !important; }
+  #app[data-m="left"] #left, #app[data-m="router"] #center, #app[data-m="right"] #right { display: grid !important; }
+  .hide-m { display: none !important; }
+  .thread, .dock, .session, .wdock { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  #leftBody, #wkList { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .mnav {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; gap: 4px;
+    padding: 8px max(16px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    background: var(--bg); border-top: 1px solid var(--line);
+  }
+  .mnav button { flex: 1; text-align: center; height: 40px; border-radius: 10px; font-size: 14px; color: var(--text-2); position: relative; }
+  .mnav button.on { background: var(--fill); color: var(--text-1); }
+  .toast { right: 16px; left: 16px; bottom: 140px; }
+}
+
+</style>
+
+<div id="app" data-m="router">
+  <aside id="left" class="col">
+    <header class="head" id="leftHead"></header>
+    <div class="scroll" id="leftBody"></div>
+  </aside>
+  <div class="split" data-split="left"></div>
+
+  <main id="center" class="col">
+    <header class="head" id="centerHead"></header>
+    <div class="scroll" id="threadScroll"><div class="thread" id="thread"></div></div>
+    <div class="dock" id="dock">
+      <div class="dock-in">
+        <div class="mention" id="mention" hidden></div>
+        <div id="asks"></div>
+        <div class="composer" id="composer">
+          <div class="att" id="att"></div>
+          <textarea id="input" rows="1" placeholder="说要做的事，或者问进展" aria-label="对 Router 说"></textarea>
+        </div>
+        <div class="under" id="under">
+          <span class="ap" title="Autopilot"><span class="tr"></span>Autopilot</span>
+        </div>
+        <div class="ended-bar" id="endedBar" hidden>这个 Coordinator 已经 end<button data-act="reopen">Reopen</button></div>
+      </div>
+    </div>
+  </main>
+  <div class="split" data-split="right"></div>
+
+  <aside id="right" class="col">
+    <header class="head" id="rhList"></header>
+    <header class="head" id="rhDetail"></header>
+    <div class="scroll" id="wkList"></div>
+    <div id="wkDetail">
+      <div class="scroll" id="wkScroll"><div class="session" id="session"></div></div>
+      <div class="wdock" id="wdock">
+        <div class="wcomp" id="wcomp">
+          <div class="att" id="watt"></div>
+          <div class="wrow-in">
+            <textarea id="winput" rows="1" aria-label="对这个 Worker 说"></textarea>
+            <button class="stop" id="wstop" data-act="stop" title="打断" hidden><i></i></button>
+          </div>
+        </div>
+        <div class="wnote" id="wnote" hidden></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<nav class="mnav" id="mnav">
+  <button data-act="mpane" data-pane="left">概况</button>
+  <button data-act="mpane" data-pane="router">Router</button>
+  <button data-act="mpane" data-pane="right">Workers</button>
+</nav>
+
+<div class="pop" id="pop" hidden></div>
+<div class="menu" id="menu" hidden></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+/*
+ * 三版共用的假数据：PRD 故事的时刻三（离开一小时回来），规模放大。
+ * 功能：给 Vibench 加 Issue 的全文搜索。现在是 2026-11-26 15:40，用户上次看到 14:35。
+ * 时间都是当天的 "HH:MM"。文字是 markdown-lite（段落、- 列表、**粗体**、`代码`），
+ * 里面的 T3、F1、D2、Q2、#133 和 Worker 的名字由 CoordModel.fmt() 变成可点的引用。
+ */
+window.COORD_DATA = {
+  now: '15:40',
+  coordinator: {
+    id: 'C7',
+    title: 'Issue 全文搜索',
+    project: 'vibench',
+    device: 'HostA',
+    dir: '~/Code/vibench',
+    status: 'open',
+    createdAt: '09:12',
+  },
+  router: {
+    state: 'idle', // idle | processing | waiting_system | error
+    queued: 0,
+    session: 2,
+    sessionSince: '15:02',
+    agent: 'Claude Code',
+    model: 'Opus 5.5',
+    context: 0.22,
+  },
+  lastSeen: { seq: 130, at: '14:35' },
+
+  status: {
+    updatedAt: '15:37',
+    goal: '给 Vibench 加 Issue 的全文搜索：Server 建索引、出搜索接口，Web 有搜索框和结果页，CLI 有 `vibench search`。中文要搜得到，一万条 Issue 内 200ms 返回。',
+    summary:
+      '方案已定（D1）。T2 索引和迁移已交，等和 T3 一起 review。T3 搜索接口卡在中文分词的做法上（Q2、F1），T4 review、T7 高亮、T10 联调排在它后面。Web（T6）和 CLI（T8）在并行；T9 补索引在等额度，16:00 恢复；verify-perf 起不来（F2）。',
+    next: '等你回答 Q2 → exec-b 接着写 T3 的查询 → T2、T3 一起交给 review（T4）。F2 等 lead 看 verify-perf 的启动日志。',
+  },
+
+  workers: [
+    {
+      name: 'lead',
+      role: 'leader',
+      status: 'active',
+      state: 'idle',
+      since: '13:52',
+      stalled: false,
+      purpose: '读项目、拆 Task、写 Task 的说明',
+      tasks: [],
+      agent: 'Claude Code',
+      model: 'Opus 5.5',
+      context: 0.61,
+      dir: '~/Code/vibench',
+      worktree: false,
+      session: 1,
+      cacheExpired: true,
+    },
+    {
+      name: 'exec-b',
+      role: 'execute',
+      status: 'active',
+      state: 'waiting_user',
+      since: '15:01',
+      stalled: true,
+      stalledSince: '15:11',
+      purpose: '实现 T3：Server 的搜索接口和排序',
+      tasks: ['T3'],
+      question: 'Q2',
+      agent: 'Claude Code',
+      model: 'Opus 5.5',
+      context: 0.44,
+      dir: '~/Code/vibench-wt/search-api',
+      worktree: true,
+      session: 1,
+    },
+    {
+      name: 'verify-perf',
+      role: 'verify',
+      status: 'active',
+      state: 'error',
+      since: '15:32',
+      stalled: false,
+      purpose: '验 T12：一万条 Issue 的搜索耗时',
+      tasks: ['T12'],
+      agent: 'Codex',
+      model: 'gpt-5-codex',
+      context: 0.37,
+      dir: '~/Code/vibench',
+      worktree: false,
+      session: 1,
+      error: '进程启动后立即退出（code 1），自动恢复两次都失败',
+    },
+    {
+      name: 'exec-e',
+      role: 'execute',
+      status: 'active',
+      state: 'waiting_system',
+      since: '15:04',
+      stalled: false,
+      purpose: '实现 T9：给旧数据补索引',
+      tasks: ['T9'],
+      agent: 'Claude Code',
+      model: 'Sonnet 5.5',
+      context: 0.29,
+      dir: '~/Code/vibench',
+      worktree: false,
+      session: 1,
+      reason: '等额度，16:00 恢复',
+    },
+    {
+      name: 'probe-fts5',
+      role: null,
+      status: 'active',
+      state: 'working',
+      since: '15:13',
+      stalled: false,
+      purpose: '查 HostA、node 的 SQLite 带不带 FTS5 trigram，测短词用 LIKE 兜底的耗时',
+      tasks: [],
+      agent: 'Claude Code',
+      model: 'Sonnet 5.5',
+      context: 0.18,
+      dir: '~/Code/vibench',
+      worktree: false,
+      session: 1,
+      doing: "ssh node.example 'sqlite3 --version'",
+    },
+    {
+      name: 'exec-d',
+      role: 'execute',
+      status: 'active',
+      state: 'working',
+      since: '15:31',
+      stalled: false,
+      purpose: '实现 T8：CLI 的 vibench search',
+      tasks: ['T8'],
+      agent: 'Codex',
+      model: 'gpt-5-codex',
+      context: 0.21,
+      dir: '~/Code/vibench',
+      worktree: false,
+      session: 1,
+      doing: 'Edit apps/cli/src/commands/search.ts',
+    },
+    {
+      name: 'exec-c',
+      role: 'execute',
+      status: 'active',
+      state: 'working',
+      since: '15:37',
+      stalled: false,
+      purpose: '实现 T6：Web 的搜索框和结果页',
+      tasks: ['T6'],
+      agent: 'Claude Code',
+      model: 'Sonnet 5.5',
+      context: 0.52,
+      dir: '~/Code/vibench-wt/search-web',
+      worktree: true,
+      session: 2,
+      doing: 'Edit apps/web/src/features/search/EmptyState.tsx',
+    },
+    {
+      name: 'design-hl',
+      role: 'design',
+      status: 'active',
+      state: 'working',
+      since: '15:37',
+      stalled: false,
+      purpose: '给搜索结果的关键词高亮出两版样式，配色用现有的 hand 琥珀',
+      tasks: [],
+      agent: 'Claude Code',
+      model: 'Opus 5.5',
+      context: 0.09,
+      dir: '~/Code/vibench',
+      worktree: false,
+      session: 1,
+      doing: 'Write tmp/search-highlight/variant-a.html',
+    },
+    {
+      name: 'exec-a',
+      role: 'execute',
+      status: 'archived',
+      state: 'idle',
+      since: '14:52',
+      archivedAt: '15:12',
+      stalled: false,
+      purpose: '实现 T2：Server 建索引和迁移 0042',
+      tasks: ['T2'],
+      agent: 'Claude Code',
+      model: 'Sonnet 5.5',
+      context: 0.47,
+      dir: '~/Code/vibench',
+      worktree: false,
+      session: 1,
+    },
+    {
+      name: 'plan-search',
+      role: 'plan',
+      status: 'archived',
+      state: 'idle',
+      since: '13:05',
+      archivedAt: '13:17',
+      stalled: false,
+      purpose: '做 T1：出全文搜索的方案',
+      tasks: ['T1'],
+      agent: 'Claude Code',
+      model: 'Opus 5.5',
+      context: 0.39,
+      dir: '~/Code/vibench',
+      worktree: false,
+      session: 1,
+    },
+  ],
+
+  // status 进入的时间是 since；ready、被哪条 blocking 的 Flag 挡着由 CoordModel 现算
+  tasks: [
+    {
+      id: 'T1',
+      title: '出方案：Issue 全文搜索',
+      status: 'done',
+      since: '13:17',
+      parent: null,
+      depends: [],
+      workers: ['plan-search'],
+      note: '方案定了：SQLite FTS5，三端共用一个搜索接口（D1）',
+      entry: 17,
+      desc: '比较三条路：SQLite FTS5、外部搜索服务、继续用 LIKE。交一份方案和推荐，写在 `kb/plans/`。',
+    },
+    {
+      id: 'T2',
+      title: 'Server：建索引和迁移 0042',
+      status: 'submitted',
+      since: '14:52',
+      parent: null,
+      depends: ['T1'],
+      workers: ['exec-a'],
+      note: '两张索引表和迁移已交，单测过了；review 放进 T4',
+      entry: 134,
+      desc: '新建 `issues_fts`、`comments_fts` 两张 FTS5 表和迁移 0042，带触发器。T3 也改 `apps/server/src/search/`。交：迁移、测试。',
+    },
+    {
+      id: 'T3',
+      title: 'Server：搜索接口和排序',
+      status: 'doing',
+      since: '13:55',
+      parent: null,
+      depends: ['T2'],
+      workers: ['exec-b'],
+      note: '接口草案出了，查询卡在中文分词的做法（Q2）',
+      entry: 141,
+      desc: '出 `GET /api/search`，按相关度排，同分按更新时间。先写接口草案到 `docs/search-api.md`，T8 照它写。和 T2 改同一个目录，建议开 worktree。',
+    },
+    {
+      id: 'T4',
+      title: 'review：Server 部分',
+      status: 'todo',
+      since: '13:52',
+      parent: null,
+      depends: ['T2', 'T3'],
+      workers: [],
+      note: '等 T3',
+      entry: 26,
+      desc: 'review T2、T3 的改动：迁移能不能回滚、索引触发器、查询的注入和排序。',
+    },
+    {
+      id: 'T5',
+      title: 'Web：搜索',
+      status: 'doing',
+      since: '13:55',
+      parent: null,
+      depends: [],
+      workers: [],
+      note: '两块：T6 在做，T7 等 T3',
+      entry: 26,
+      desc: 'Web 端的搜索，拆成 T6、T7。',
+    },
+    {
+      id: 'T6',
+      title: 'Web：搜索框和结果页',
+      status: 'doing',
+      since: '13:55',
+      parent: 'T5',
+      depends: [],
+      workers: ['exec-c'],
+      note: '列表和分页做完了，在做空结果和出错的样子',
+      entry: 161,
+      desc: '顶栏加搜索框，回车进 `/search?q=`。结果页按项目分组，每条显示标题、状态、命中的一句。接口没出之前用假数据。交：页面、Storybook 故事。',
+    },
+    {
+      id: 'T7',
+      title: 'Web：结果里的关键词高亮',
+      status: 'todo',
+      since: '13:52',
+      parent: 'T5',
+      depends: ['T3'],
+      workers: [],
+      note: '等 T3 的 snippet 字段；样式先让 design-hl 出稿',
+      entry: 162,
+      desc: '命中的词在标题和命中的一句里高亮。依赖 T3 返回的 snippet。',
+    },
+    {
+      id: 'T8',
+      title: 'CLI：vibench search',
+      status: 'doing',
+      since: '15:31',
+      parent: null,
+      depends: [],
+      workers: ['exec-d'],
+      note: '照 T3 的接口草案在写，输出按 D3',
+      entry: 156,
+      desc: '`vibench search <词>`：默认一行一个 Issue，`--json` 给 Agent 用（D3）。照 `docs/search-api.md` 的草案写。',
+    },
+    {
+      id: 'T9',
+      title: '迁移：给旧数据补索引',
+      status: 'doing',
+      since: '14:53',
+      parent: null,
+      depends: ['T2'],
+      workers: ['exec-e'],
+      note: '等额度，16:00 恢复',
+      entry: 136,
+      desc: '给已有的 Issue 和评论补索引。在 live 数据的副本上跑，记下耗时。不碰 live 的库。',
+    },
+    {
+      id: 'T10',
+      title: '联调：三端对一遍',
+      status: 'todo',
+      since: '13:52',
+      parent: null,
+      depends: ['T3', 'T6', 'T8'],
+      workers: [],
+      note: '等 T3、T6、T8',
+      entry: 26,
+      desc: '在 `pnpm stack` 里用 Web 和 CLI 各搜一遍同一组词，结果要一致。',
+    },
+    {
+      id: 'T11',
+      title: '文档：server-api.md 和 glossary',
+      status: 'todo',
+      since: '13:52',
+      parent: null,
+      depends: ['T3'],
+      workers: [],
+      note: '等 T3',
+      entry: 26,
+      desc: '`kb/docs/server-api.md` 加搜索接口，glossary 加「全文搜索」。',
+    },
+    {
+      id: 'T12',
+      title: '性能：一万条 Issue 的搜索耗时',
+      status: 'doing',
+      since: '14:53',
+      parent: null,
+      depends: ['T2'],
+      workers: ['verify-perf'],
+      note: 'verify-perf 起不来（F2）',
+      entry: 158,
+      desc: '造一万条 Issue、三万条评论，测 `GET /api/search` 的 p50、p95。目标 200ms 内。',
+    },
+    {
+      id: 'T13',
+      title: '去掉旧的 LIKE 搜索',
+      status: 'dropped',
+      since: '13:52',
+      parent: null,
+      depends: [],
+      workers: [],
+      note: '按 D2 不做：留作 FTS5 用不了时的后备',
+      entry: 26,
+      desc: '删掉 `searchIssuesLike` 和它的调用。',
+    },
+  ],
+
+  decisions: [
+    {
+      id: 'D3',
+      choice: 'CLI 的输出默认一行一个 Issue，加 `--json` 给 Agent 用',
+      why: '人看列表，Agent 要结构化的结果',
+      by: 'user',
+      at: '14:05',
+      entry: 41,
+      links: ['T8'],
+    },
+    {
+      id: 'D2',
+      choice: '旧的 LIKE 搜索先不删，作为 FTS5 用不了时的后备',
+      why: 'node 上的 SQLite 带不带 FTS5 没核实（F3）',
+      by: 'user',
+      at: '13:38',
+      entry: 22,
+      links: ['T13', 'F3'],
+    },
+    {
+      id: 'D1',
+      choice: '用 SQLite FTS5 做全文索引，不加外部搜索服务',
+      why: '安装版是单机的，多一个服务就多一份部署和升级',
+      by: 'user',
+      at: '13:16',
+      entry: 16,
+      links: ['Q1', 'T1'],
+    },
+  ],
+
+  flags: [
+    {
+      id: 'F1',
+      title: 'T3 被中文分词的做法挡住',
+      blocking: true,
+      status: 'open',
+      at: '15:12',
+      entry: 149,
+      links: ['T3', 'Q2', 'exec-b'],
+      impact: 'T3 写不了查询；T4 review、T7 高亮、T10 联调都排在 T3 后面，开不了。',
+      now: '等你回答 Q2。probe-fts5 在查两台机器的 SQLite 带不带 trigram，结果会补在 Q2 下面。',
+    },
+    {
+      id: 'F2',
+      title: 'verify-perf 起不来',
+      blocking: false,
+      status: 'open',
+      at: '15:33',
+      entry: 159,
+      links: ['verify-perf', 'T12'],
+      impact: 'T12 拿不到数：一万条 Issue 能不能 200ms 内返回，现在没人知道。不挡别的 Task。',
+      now: '自动恢复两次都失败（code 1）。等 lead 看启动日志，再决定换 Agent 还是改 Task。',
+    },
+    {
+      id: 'F3',
+      title: 'node 的 SQLite 版本没核实',
+      blocking: false,
+      status: 'open',
+      at: '13:38',
+      entry: 23,
+      links: ['D2'],
+      impact: 'node 上的 SQLite 要是不带 FTS5，搜索在那台机器上会退回 LIKE（D2），慢，也不分词。',
+      now: 'probe-fts5 在查。',
+    },
+  ],
+
+  questions: [
+    {
+      id: 'Q2',
+      status: 'open',
+      at: '15:01',
+      worker: 'exec-b',
+      task: 'T3',
+      entry: 141,
+      question: '中文分词用哪种做法？',
+      impact: 'T3 的查询等这个才能写；T4 review、T7 高亮、T10 联调都排在 T3 后面。',
+      options: [
+        {
+          key: 'A',
+          label: 'FTS5 自带的 trigram',
+          desc: '不加依赖。两个字的词（比如「搜索」）搜不到，trigram 至少要三个字。',
+        },
+        { key: 'B', label: '接 jieba 分词', desc: '搜得最准。Server 多一个原生依赖，安装版要为每个平台各编一份。' },
+        {
+          key: 'C',
+          label: 'trigram，两个字的词用 LIKE 兜底',
+          desc: '不加依赖，短词也搜得到；短词在一万条 Issue 上会慢一些，probe-fts5 在测多慢。',
+        },
+      ],
+      recommend: 'C',
+      suggestion: 'C。先不加依赖，测出来短词太慢再换 B。',
+    },
+    {
+      id: 'Q3',
+      status: 'cancelled',
+      at: '14:31',
+      worker: 'exec-c',
+      task: 'T6',
+      entry: 122,
+      question: '搜索框放在顶栏，还是放在项目页？',
+      impact: 'T6 结果页的入口和范围（全局搜还是只搜一个项目）跟着它定。',
+      options: [
+        { key: 'A', label: '顶栏', desc: '全局搜，所有项目。' },
+        { key: 'B', label: '项目页', desc: '只搜这个项目。' },
+      ],
+      recommend: 'A',
+      suggestion: 'A，和 Workbench 的 ⌘K 一致。',
+      cancelledAt: '14:34',
+      cancelReason: 'exec-c 查到顶栏已经留了 ⌘K 的位置，照现有惯例放顶栏，不用你定了。',
+    },
+    {
+      id: 'Q1',
+      status: 'answered',
+      at: '13:05',
+      worker: 'plan-search',
+      task: 'T1',
+      entry: 13,
+      question: '索引做在哪一层？',
+      impact: '后面所有 Task 都照它拆；定之前 lead 没法拆实现。',
+      options: [
+        { key: 'A', label: 'SQLite FTS5', desc: '不加服务，安装版不用多装东西。中文要另外处理分词。' },
+        { key: 'B', label: '外部搜索服务（Meilisearch）', desc: '中文最好。多部署一个进程，升级也多一份。' },
+        { key: 'C', label: '继续用 LIKE', desc: '最省事。一万条以上明显慢，也不能按相关度排。' },
+      ],
+      recommend: 'A',
+      suggestion: 'A。',
+      answeredAt: '13:16',
+      answer: 'A',
+    },
+  ],
+
+  /*
+   * Thread，按 Router 的 turn 成块。
+   * kind: "turn"（triggers 引起它的 entry，calls 它的动作，reply 它的回复）
+   *       "event"（单独一行系统事件，Router 不用回应）
+   *       "direct"（用户 @名字 直接对 Worker 说，Router 知道）
+   * call.hidden: Router 的读取和写 Status，默认不显示。call.question: 这里画答题卡。
+   */
+  thread: [
+    {
+      id: 'b1',
+      kind: 'turn',
+      at: '09:12',
+      triggers: [
+        {
+          seq: 1,
+          at: '09:12',
+          kind: 'user.message',
+          from: 'user',
+          text: '我想给 Vibench 加 Issue 的全文搜索：Server、Web、CLI 都要能搜，中文也要搜得到。先出个方案。',
+        },
+      ],
+      calls: [{ seq: 2, at: '09:12', tool: 'open_worker', text: '开了 lead（leader）' }],
+      reply: { seq: 3, at: '09:13', text: '收到。我开了 lead 去读项目、定第一步，它拆好我再派人出方案。' },
+    },
+
+    {
+      id: 'b2',
+      kind: 'turn',
+      at: '09:31',
+      triggers: [
+        {
+          seq: 4,
+          at: '09:31',
+          kind: 'worker.turn_end',
+          from: 'lead',
+          text: '**这一回合对 Task 的改动**\n\n- 新增 T1 出方案：Issue 全文搜索。说明里写了要比较的三条路（SQLite FTS5、外部搜索服务、继续用 LIKE），交一份方案和推荐。\n\n**希望下一步**\n\n- 开一个 plan role 的 Worker 做 T1。方案出来之前先不拆实现。',
+        },
+      ],
+      calls: [
+        { seq: 5, at: '09:31', tool: 'open_worker', text: '开了 plan-search（plan）' },
+        { seq: 6, at: '09:32', tool: 'assign_task', text: '把 T1 交给 plan-search' },
+        { seq: 7, at: '09:32', tool: 'write_status', text: '写了 Status，起了 title「Issue 全文搜索」', hidden: true },
+      ],
+      reply: {
+        seq: 8,
+        at: '09:32',
+        text: 'lead 建了 T1（出方案），说明里列了三条路：FTS5、外部搜索服务、继续用 LIKE。我开了 plan-search 去做，标题定为「Issue 全文搜索」。方案出来我找你确认。',
+      },
+    },
+
+    {
+      id: 'b3',
+      kind: 'turn',
+      at: '13:05',
+      triggers: [
+        {
+          seq: 12,
+          at: '13:05',
+          kind: 'worker.turn_end',
+          from: 'plan-search',
+          task: 'T1',
+          text: '方案写在 `kb/plans/2026-11-26-issue-search.md`。\n\n结论：用 SQLite 自带的 FTS5 建索引，Server 出一个搜索接口，Web 和 CLI 都调它。\n\n- **FTS5**：不加服务，安装版不用多装东西。中文要另外处理分词。\n- **外部搜索服务（Meilisearch）**：中文最好，但要多部署一个进程，升级也多一份。\n- **继续用 LIKE**：最省事，一万条以上明显慢，也不能按相关度排。\n\n需要用户定：索引做在哪一层。我推荐 FTS5。',
+        },
+      ],
+      calls: [{ seq: 13, at: '13:05', tool: 'ask_user', text: '替 plan-search 提了 Q1', question: 'Q1' }],
+      reply: {
+        seq: 14,
+        at: '13:05',
+        text: 'plan-search 交了方案，推荐 SQLite FTS5。有一件要你定：索引做在哪一层（Q1）。',
+      },
+    },
+
+    {
+      id: 'b4',
+      kind: 'turn',
+      at: '13:16',
+      triggers: [{ seq: 15, at: '13:16', kind: 'user.answer', from: 'user', question: 'Q1', text: 'A：SQLite FTS5' }],
+      calls: [
+        { seq: 16, at: '13:16', tool: 'record_decision', text: '记了 D1' },
+        { seq: 17, at: '13:17', tool: 'set_task_status', text: 'T1 改成 done' },
+        { seq: 18, at: '13:17', tool: 'archive_worker', text: '归档了 plan-search' },
+        { seq: 19, at: '13:17', tool: 'send_to_worker', text: '给 lead 发了话：按 D1 拆实现' },
+      ],
+      reply: {
+        seq: 20,
+        at: '13:17',
+        text: '记了 D1：用 SQLite FTS5，不加外部服务。T1 改成 done，plan-search 归档了。我让 lead 按方案拆实现。',
+      },
+    },
+
+    {
+      id: 'b5',
+      kind: 'turn',
+      at: '13:38',
+      triggers: [
+        {
+          seq: 21,
+          at: '13:38',
+          kind: 'user.message',
+          from: 'user',
+          text: '旧的 LIKE 搜索先别删，留着当后备。node 上的 sqlite 我不确定有没有 FTS5。',
+        },
+      ],
+      calls: [
+        { seq: 22, at: '13:38', tool: 'record_decision', text: '记了 D2' },
+        { seq: 23, at: '13:38', tool: 'open_flag', text: '开了 F3' },
+        { seq: 24, at: '13:39', tool: 'send_to_worker', text: '给 lead 发了话：用户定了 D2' },
+      ],
+      reply: {
+        seq: 25,
+        at: '13:39',
+        text: '记了 D2：旧的 LIKE 搜索留着，FTS5 用不了时退回它。node 的 SQLite 版本没核实，记成 F3，不挡现在的工作。',
+      },
+    },
+
+    {
+      id: 'b6',
+      kind: 'turn',
+      at: '13:52',
+      triggers: [
+        {
+          seq: 26,
+          at: '13:52',
+          kind: 'worker.turn_end',
+          from: 'lead',
+          text: '**这一回合对 Task 的改动**\n\n- 新增 T2 Server：建索引和迁移 0042（依赖 T1）\n- 新增 T3 Server：搜索接口和排序（依赖 T2）\n- 新增 T4 review：Server 部分（依赖 T2、T3）\n- 新增 T5 Web：搜索，下面两块：T6 搜索框和结果页、T7 结果里的关键词高亮（T7 依赖 T3 的 snippet 字段）\n- 新增 T8 CLI：vibench search\n- 新增 T9 迁移：给旧数据补索引（依赖 T2）\n- 新增 T10 联调（依赖 T3、T6、T8）、T11 文档（依赖 T3）、T12 性能验证（依赖 T2）\n- 新增 T13 去掉旧的 LIKE 搜索，按 D2 改成 dropped\n\nT2 和 T3 都会改 `apps/server/src/search/`，写在两个 Task 的说明里了。\n\n**希望下一步**\n\n- T2、T3、T6 现在就能开。T3 先出一份接口草案放在 `docs/search-api.md`，T8 照它写。',
+        },
+      ],
+      calls: [
+        { seq: 27, at: '13:54', tool: 'open_worker', text: '开了 exec-a（execute）' },
+        { seq: 28, at: '13:54', tool: 'assign_task', text: '把 T2 交给 exec-a' },
+        { seq: 29, at: '13:55', tool: 'open_worker', text: '开了 exec-b（execute），建议开 worktree' },
+        { seq: 30, at: '13:55', tool: 'assign_task', text: '把 T3 交给 exec-b' },
+        { seq: 31, at: '13:55', tool: 'open_worker', text: '开了 exec-c（execute）' },
+        { seq: 32, at: '13:55', tool: 'assign_task', text: '把 T6 交给 exec-c' },
+        { seq: 33, at: '13:55', tool: 'write_status', text: '更新了 Status', hidden: true },
+      ],
+      reply: {
+        seq: 34,
+        at: '13:55',
+        text: 'lead 拆了 13 个 Task（T13 按 D2 是 dropped）。现在能开的三个都开了：\n\n- exec-a 做 T2 索引和迁移\n- exec-b 做 T3 搜索接口。它和 exec-a 都改 `apps/server/src/search/`，我建议它开了 worktree\n- exec-c 做 T6 搜索框和结果页\n\n其余的等依赖：T9、T12 等 T2，T4、T7、T10、T11 等 T3。',
+      },
+    },
+
+    {
+      id: 'b7',
+      kind: 'turn',
+      at: '14:05',
+      triggers: [
+        {
+          seq: 40,
+          at: '14:05',
+          kind: 'user.message',
+          from: 'user',
+          text: 'CLI 的输出默认一行一个 Issue 就行，给 agent 用的加个 --json。大概长这样：',
+          attachments: [{ name: 'cli-output-sketch.png', size: '84 KB' }],
+        },
+      ],
+      calls: [
+        { seq: 41, at: '14:05', tool: 'record_decision', text: '记了 D3' },
+        { seq: 42, at: '14:05', tool: 'set_reminder', text: '给自己留了提醒：T3 的接口草案出了就开 T8' },
+      ],
+      reply: {
+        seq: 43,
+        at: '14:06',
+        text: '记了 D3，图也存下了，开 T8 时一起交给它。T8 照 exec-b 的接口草案写，草案出来我就开。',
+      },
+    },
+
+    {
+      id: 'b8',
+      kind: 'direct',
+      at: '14:28',
+      entry: {
+        seq: 118,
+        at: '14:28',
+        kind: 'user.message',
+        from: 'user',
+        to: 'exec-a',
+        text: '迁移里 comments 也要建索引，评论里经常有关键信息。',
+      },
+    },
+
+    {
+      id: 'b9',
+      kind: 'turn',
+      at: '14:31',
+      triggers: [
+        {
+          seq: 121,
+          at: '14:31',
+          kind: 'worker.turn_end',
+          from: 'exec-c',
+          task: 'T6',
+          text: '搜索框和结果页的骨架做好了，用的假数据。\n\n有一处要用户定：搜索框放在顶栏，还是放在项目页里？顶栏是全局搜，项目页只搜这个项目。',
+        },
+      ],
+      calls: [
+        { seq: 122, at: '14:31', tool: 'ask_user', text: '替 exec-c 提了 Q3', question: 'Q3' },
+        { seq: 123, at: '14:32', tool: 'send_to_worker', text: '给 exec-c 发了话：先做不依赖位置的部分' },
+      ],
+      reply: { seq: 124, at: '14:32', text: 'exec-c 问搜索框放在哪（Q3）。我让它先做不依赖位置的部分。' },
+    },
+
+    {
+      id: 'b10',
+      kind: 'turn',
+      at: '14:33',
+      triggers: [
+        {
+          seq: 127,
+          at: '14:33',
+          kind: 'worker.turn_end',
+          from: 'exec-c',
+          task: 'T6',
+          text: '结果列表和分页先做了。顺便查了一下：顶栏右边已经留了 ⌘K 的位置，Workbench 也用它，搜索框放那里和现有的惯例一致。',
+        },
+      ],
+      calls: [
+        { seq: 128, at: '14:34', tool: 'cancel_question', text: '取消了 Q3', question: 'Q3' },
+        { seq: 129, at: '14:34', tool: 'send_to_worker', text: '给 exec-c 发了话：放顶栏，接着做' },
+      ],
+      reply: {
+        seq: 130,
+        at: '14:34',
+        text: '取消了 Q3：exec-c 查到顶栏已经留了 ⌘K 的位置，照惯例放顶栏。你想放别处就告诉我。',
+      },
+    },
+
+    // ── 上次看到这里（14:35，#130）──
+
+    {
+      id: 'b11',
+      kind: 'turn',
+      at: '14:52',
+      triggers: [
+        {
+          seq: 133,
+          at: '14:52',
+          kind: 'worker.turn_end',
+          from: 'exec-a',
+          task: 'T2',
+          text: 'T2 做完了。\n\n- 新表 `issues_fts`、`comments_fts`（FTS5，tokenizer 先用 `unicode61`，分词的做法留给 T3 定）\n- 迁移 `0042_search_index.sql`，带触发器，Issue 和评论改了自动更新索引\n- `pnpm test test/search-index.test.ts`：14 个用例都过了\n\n没做的：迁移只在测试库（20 条假数据）上跑过，没在真实数据上跑过，旧数据的补索引在 T9。',
+        },
+      ],
+      calls: [
+        { seq: 134, at: '14:52', tool: 'set_task_status', text: 'T2 改成 submitted，T9、T12 因此 ready' },
+        { seq: 135, at: '14:53', tool: 'open_worker', text: '开了 exec-e（execute）' },
+        { seq: 136, at: '14:53', tool: 'assign_task', text: '把 T9 交给 exec-e' },
+        { seq: 137, at: '14:53', tool: 'open_worker', text: '开了 verify-perf（verify，Codex）' },
+        { seq: 138, at: '14:53', tool: 'assign_task', text: '把 T12 交给 verify-perf' },
+      ],
+      reply: {
+        seq: 139,
+        at: '14:53',
+        text: 'exec-a 交了 T2：`issues_fts`、`comments_fts` 两张索引表（评论也建了，照你说的）和迁移 0042，14 个单测都过了。\n\n- T2 改成 submitted，它的 review 放进 T4，和 T3 一起做。\n- T2 交了以后 T9、T12 就 ready 了：开了 exec-e 给旧数据补索引，开了 verify-perf 测一万条 Issue 的搜索耗时。\n- exec-a 说迁移只在 20 条假数据上跑过。T9 补索引时会在真实数据上跑一遍，到时候看耗时。',
+      },
+    },
+
+    {
+      id: 'b12',
+      kind: 'turn',
+      at: '15:01',
+      triggers: [
+        {
+          seq: 140,
+          at: '15:01',
+          kind: 'worker.turn_end',
+          from: 'exec-b',
+          task: 'T3',
+          text: 'T3 写到查询这一步，接口草案在 `docs/search-api.md`（`GET /api/search?q=&project=`，返回 Issue、命中的 snippet 和分数）。\n\n卡在中文分词，需要用户定：\n\n- **A. FTS5 自带的 trigram**：不加依赖。两个字的词（比如「搜索」）搜不到，trigram 至少三个字。\n- **B. 接 jieba 分词**：搜得最准。Server 多一个原生依赖，安装版要为每个平台各编一份。\n- **C. trigram，两个字的词用 LIKE 兜底**：不加依赖，短词也搜得到，代价是短词在一万条上会慢一些。\n\n我倾向 C。定了以后大约 40 分钟写完查询和排序。',
+        },
+      ],
+      calls: [{ seq: 141, at: '15:01', tool: 'ask_user', text: '替 exec-b 提了 Q2', question: 'Q2' }],
+      reply: {
+        seq: 142,
+        at: '15:01',
+        text: 'exec-b 的 T3 写到查询这一步，要你定中文分词怎么做（Q2）。三个做法和影响都在卡片上，我建议 C。exec-b 在等你，别的 Worker 照常做。',
+      },
+    },
+
+    {
+      id: 'b13',
+      kind: 'event',
+      at: '15:02',
+      entry: {
+        seq: 143,
+        at: '15:02',
+        kind: 'system.event',
+        from: 'system',
+        event: 'session_switched',
+        text: 'Router 的 context 用到 78%，换了一条 session（第 2 条），从简报接上',
+      },
+    },
+
+    {
+      id: 'b14',
+      kind: 'turn',
+      at: '15:04',
+      triggers: [
+        {
+          seq: 144,
+          at: '15:04',
+          kind: 'system.event',
+          from: 'system',
+          event: 'waiting_system',
+          text: 'exec-e 碰到额度上限，等额度，16:00 恢复',
+        },
+      ],
+      calls: [],
+      reply: { seq: 145, at: '15:04', text: 'exec-e 在等额度，16:00 会自己接着做 T9，不用管。' },
+    },
+
+    {
+      id: 'b15',
+      kind: 'turn',
+      at: '15:12',
+      triggers: [
+        {
+          seq: 146,
+          at: '15:12',
+          kind: 'system.event',
+          from: 'system',
+          event: 'stalled',
+          text: 'exec-a 空闲 20 分钟，标成 stalled',
+        },
+        {
+          seq: 147,
+          at: '15:12',
+          kind: 'system.event',
+          from: 'system',
+          event: 'stalled',
+          text: 'exec-b 等你回答 Q2 已 10 分钟，标成 stalled',
+        },
+      ],
+      calls: [
+        { seq: 148, at: '15:12', tool: 'archive_worker', text: '归档了 exec-a' },
+        { seq: 149, at: '15:12', tool: 'open_flag', text: '开了 F1（blocking）' },
+        { seq: 150, at: '15:13', tool: 'open_worker', text: '开了 probe-fts5（不带 role）' },
+        { seq: 151, at: '15:13', tool: 'write_status', text: '更新了 Status', hidden: true },
+      ],
+      reply: {
+        seq: 152,
+        at: '15:13',
+        text: '两个 Worker 停了够久：\n\n- exec-a 交了 T2 之后一直空着，没有要它做的了，我归档了它。\n- exec-b 在等你回答 Q2，已经 10 分钟。T3 挡着 T4 review、T7 高亮和 T10 联调，我开了 blocking 的 F1。\n\n为了让你答 Q2 时有数，我开了 probe-fts5：查 HostA 和 node 的 SQLite 带不带 trigram，再测 C 方案里短词用 LIKE 兜底在一万条上要多久，结果补在 Q2 下面。',
+      },
+    },
+
+    {
+      id: 'b16',
+      kind: 'event',
+      at: '15:17',
+      entry: {
+        seq: 153,
+        at: '15:17',
+        kind: 'system.event',
+        from: 'system',
+        event: 'recovered',
+        text: 'exec-c 的进程断了，已恢复成第 2 条 session，接着做 T6',
+      },
+    },
+
+    {
+      id: 'b17',
+      kind: 'turn',
+      at: '15:31',
+      triggers: [
+        {
+          seq: 154,
+          at: '15:31',
+          kind: 'system.event',
+          from: 'system',
+          event: 'reminder',
+          text: '提醒到点：T3 的接口草案出了就开 T8',
+        },
+      ],
+      calls: [
+        { seq: 155, at: '15:31', tool: 'open_worker', text: '开了 exec-d（execute，Codex）' },
+        { seq: 156, at: '15:31', tool: 'assign_task', text: '把 T8 交给 exec-d，附 cli-output-sketch.png' },
+      ],
+      reply: {
+        seq: 157,
+        at: '15:31',
+        text: 'exec-b 的接口草案已经在 `docs/search-api.md`，T8 不用等 T3 写完。开了 exec-d（Codex）照草案写 CLI，输出照 D3，你那张图也交给它了。',
+      },
+    },
+
+    {
+      id: 'b18',
+      kind: 'turn',
+      at: '15:33',
+      triggers: [
+        {
+          seq: 158,
+          at: '15:33',
+          kind: 'system.event',
+          from: 'system',
+          event: 'error',
+          text: 'verify-perf 启动失败：进程退出（code 1），自动恢复两次都失败',
+        },
+      ],
+      calls: [{ seq: 159, at: '15:33', tool: 'open_flag', text: '开了 F2' }],
+      reply: {
+        seq: 160,
+        at: '15:33',
+        text: 'verify-perf 起不来，系统试了两次都失败，原因要看日志。T12 不挡别的 Task，F2 记成不挡路。lead 的缓存过期了，等你答完 Q2，我把 F2 和下一批 Task 一起交给它看。',
+      },
+    },
+
+    {
+      id: 'b19',
+      kind: 'turn',
+      at: '15:36',
+      triggers: [
+        {
+          seq: 161,
+          at: '15:36',
+          kind: 'worker.turn_end',
+          from: 'exec-c',
+          task: 'T6',
+          text: 'T6 的结果页做完了列表和分页：\n\n- 顶栏的搜索框，⌘K 聚焦，回车进结果页 `/search?q=`\n- 结果页按项目分组，每条显示标题、状态、命中的一句\n- 分页每页 20 条，滚到底自动加载\n\n高亮的样式还没定，先用粗体占位。下一步做空结果和出错的样子。',
+        },
+      ],
+      calls: [
+        { seq: 162, at: '15:37', tool: 'open_worker', text: '开了 design-hl（design），不建 Task' },
+        { seq: 163, at: '15:37', tool: 'send_to_worker', text: '给 exec-c 发了话：接着做空结果和出错的样子' },
+        { seq: 164, at: '15:37', tool: 'write_status', text: '更新了 Status', hidden: true },
+      ],
+      reply: {
+        seq: 165,
+        at: '15:37',
+        text: 'exec-c 的结果页做完了列表和分页，高亮先用粗体占位。\n\n- 让它接着做空结果和出错的样子。\n- 开了 design-hl 出两版高亮样式，不建 Task：T7 要等 T3，先把稿子备好。\n\n现在等你的只有 Q2。',
+      },
+    },
+  ],
+
+  /*
+   * 每个 Worker 的 session。item.kind:
+   *   input（from router 或 user；entry 是 Thread 上的那条）
+   *   process（过程，默认折起：summary 一行，steps 展开看）
+   *   reply（turn end 的回复，最显眼；entry 指向 Thread 上的 worker.turn_end）
+   *   question（替它问的 Question，画答题卡）
+   *   divider（换了 session）
+   *   system（系统的一行：等额度、归档、出错恢复）
+   *   error（出错，raw 是原样的错误）
+   *   live（正在进行的 turn：在做什么）
+   */
+  sessions: {
+    lead: [
+      {
+        kind: 'input',
+        from: 'router',
+        at: '09:12',
+        entry: 2,
+        text: 'Coordinator 的目标：给 Vibench 加 Issue 的全文搜索，Server、Web、CLI 都要能搜，中文也要搜得到。用户原话：「我想给 Vibench 加 Issue 的全文搜索：Server、Web、CLI 都要能搜，中文也要搜得到。先出个方案。」\n\n读项目，定第一步。',
+      },
+      {
+        kind: 'process',
+        at: '09:13',
+        summary: '读了 23 个文件 · 跑了 2 条命令 · 建了 1 个 Task',
+        steps: [
+          'Read apps/server/src/db/schema.ts',
+          'Read apps/server/src/http/routes/issues.ts',
+          'Grep "LIKE" apps/server/src',
+          "Bash sqlite3 apps/server/data/dev.sqlite 'select sqlite_version()'",
+          'create_task T1',
+        ],
+      },
+      {
+        kind: 'reply',
+        at: '09:31',
+        entry: 4,
+        text: '**这一回合对 Task 的改动**\n\n- 新增 T1 出方案：Issue 全文搜索。说明里写了要比较的三条路（SQLite FTS5、外部搜索服务、继续用 LIKE），交一份方案和推荐。\n\n**希望下一步**\n\n- 开一个 plan role 的 Worker 做 T1。方案出来之前先不拆实现。',
+      },
+      {
+        kind: 'input',
+        from: 'router',
+        at: '13:17',
+        entry: 19,
+        text: 'Q1 的回答是 A，记成 D1：用 SQLite FTS5，不加外部服务。方案在 `kb/plans/2026-11-26-issue-search.md`。按方案拆实现。',
+      },
+      {
+        kind: 'process',
+        at: '13:18',
+        summary: '读了 24 个文件 · 跑了 3 条命令 · 建了 12 个 Task',
+        steps: [
+          'Read kb/plans/2026-11-26-issue-search.md',
+          'Read apps/web/src/app/TopBar.tsx',
+          'Read apps/cli/src/commands/issues.ts',
+          'create_task T2 … T13',
+        ],
+      },
+      {
+        kind: 'input',
+        from: 'router',
+        at: '13:39',
+        entry: 24,
+        text: '用户定了 D2：旧的 LIKE 搜索先不删，留作 FTS5 用不了时的后备。',
+      },
+      {
+        kind: 'process',
+        at: '13:40',
+        summary: '读了 7 个文件 · 跑了 1 条命令 · 改了 1 个 Task',
+        steps: ['Read apps/server/src/search/like.ts', 'update_task T13 status=dropped'],
+      },
+      {
+        kind: 'reply',
+        at: '13:52',
+        entry: 26,
+        text: '**这一回合对 Task 的改动**\n\n- 新增 T2 Server：建索引和迁移 0042（依赖 T1）\n- 新增 T3 Server：搜索接口和排序（依赖 T2）\n- 新增 T4 review：Server 部分（依赖 T2、T3）\n- 新增 T5 Web：搜索，下面两块：T6 搜索框和结果页、T7 结果里的关键词高亮（T7 依赖 T3 的 snippet 字段）\n- 新增 T8 CLI：vibench search\n- 新增 T9 迁移：给旧数据补索引（依赖 T2）\n- 新增 T10 联调（依赖 T3、T6、T8）、T11 文档（依赖 T3）、T12 性能验证（依赖 T2）\n- 新增 T13 去掉旧的 LIKE 搜索，按 D2 改成 dropped\n\nT2 和 T3 都会改 `apps/server/src/search/`，写在两个 Task 的说明里了。\n\n**希望下一步**\n\n- T2、T3、T6 现在就能开。T3 先出一份接口草案放在 `docs/search-api.md`，T8 照它写。',
+      },
+      { kind: 'system', at: '14:57', text: '缓存过期：下一条输入会开第 2 条 session，从简报接上' },
+    ],
+    'exec-b': [
+      {
+        kind: 'input',
+        from: 'router',
+        at: '13:55',
+        entry: 30,
+        text: '**T3 Server：搜索接口和排序**\n\n出 `GET /api/search`，按相关度排，同分按更新时间。先写接口草案到 `docs/search-api.md`，T8 照它写。和 T2 改同一个目录 `apps/server/src/search/`，建议开 worktree。\n\n交：接口、排序、测试。',
+      },
+      {
+        kind: 'process',
+        at: '13:56',
+        summary: '读了 11 个文件 · 改了 4 个 · 跑了 3 条命令',
+        steps: [
+          'Bash git worktree add ../vibench-wt/search-api -b search-api',
+          'Read apps/server/src/search/index.ts',
+          'Write docs/search-api.md',
+          'Edit apps/server/src/http/routes/search.ts',
+          'Bash pnpm test test/search-api.test.ts → 6 passed',
+        ],
+      },
+      {
+        kind: 'reply',
+        at: '15:01',
+        entry: 140,
+        text: 'T3 写到查询这一步，接口草案在 `docs/search-api.md`（`GET /api/search?q=&project=`，返回 Issue、命中的 snippet 和分数）。\n\n卡在中文分词，需要用户定：\n\n- **A. FTS5 自带的 trigram**：不加依赖。两个字的词（比如「搜索」）搜不到，trigram 至少三个字。\n- **B. 接 jieba 分词**：搜得最准。Server 多一个原生依赖，安装版要为每个平台各编一份。\n- **C. trigram，两个字的词用 LIKE 兜底**：不加依赖，短词也搜得到，代价是短词在一万条上会慢一些。\n\n我倾向 C。定了以后大约 40 分钟写完查询和排序。',
+      },
+      { kind: 'question', at: '15:01', question: 'Q2' },
+    ],
+    'exec-c': [
+      {
+        kind: 'input',
+        from: 'router',
+        at: '13:55',
+        entry: 32,
+        text: '**T6 Web：搜索框和结果页**\n\n顶栏加搜索框，回车进 `/search?q=`。结果页按项目分组，每条显示标题、状态、命中的一句。接口没出之前用假数据。\n\n交：页面、Storybook 故事。',
+      },
+      {
+        kind: 'process',
+        at: '13:56',
+        summary: '读了 18 个文件 · 改了 6 个 · 跑了 2 条命令',
+        steps: [
+          'Read apps/web/src/app/TopBar.tsx',
+          'Write apps/web/src/features/search/SearchBox.tsx',
+          'Write apps/web/src/pages/SearchPage.tsx',
+          'Bash pnpm test test/search-page.test.tsx → 4 passed',
+        ],
+      },
+      {
+        kind: 'reply',
+        at: '14:31',
+        entry: 121,
+        text: '搜索框和结果页的骨架做好了，用的假数据。\n\n有一处要用户定：搜索框放在顶栏，还是放在项目页里？顶栏是全局搜，项目页只搜这个项目。',
+      },
+      { kind: 'question', at: '14:31', question: 'Q3' },
+      { kind: 'input', from: 'router', at: '14:32', entry: 123, text: 'Q3 在等用户，你先做不依赖位置的部分。' },
+      {
+        kind: 'process',
+        at: '14:32',
+        summary: '读了 4 个文件 · 改了 2 个',
+        steps: ['Edit apps/web/src/pages/SearchPage.tsx', 'Grep "⌘K" apps/web/src'],
+      },
+      {
+        kind: 'reply',
+        at: '14:33',
+        entry: 127,
+        text: '结果列表和分页先做了。顺便查了一下：顶栏右边已经留了 ⌘K 的位置，Workbench 也用它，搜索框放那里和现有的惯例一致。',
+      },
+      { kind: 'input', from: 'router', at: '14:34', entry: 129, text: '就放顶栏。接着做结果页。' },
+      {
+        kind: 'process',
+        at: '14:34',
+        summary: '读了 9 个文件 · 改了 5 个 · 跑了 2 条命令',
+        steps: [
+          'Edit apps/web/src/app/TopBar.tsx',
+          'Edit apps/web/src/pages/SearchPage.tsx',
+          'Bash pnpm test test/search-page.test.tsx → 7 passed',
+        ],
+      },
+      { kind: 'divider', at: '15:17', text: '进程断了，15:17 恢复成第 2 条 session，从简报接上' },
+      {
+        kind: 'process',
+        at: '15:17',
+        summary: '读了 6 个文件 · 改了 3 个 · 跑了 1 条命令',
+        steps: [
+          'Read apps/web/src/pages/SearchPage.tsx',
+          'Edit apps/web/src/features/search/ResultList.tsx',
+          'Bash pnpm test test/search-page.test.tsx → 9 passed',
+        ],
+      },
+      {
+        kind: 'reply',
+        at: '15:36',
+        entry: 161,
+        text: 'T6 的结果页做完了列表和分页：\n\n- 顶栏的搜索框，⌘K 聚焦，回车进结果页 `/search?q=`\n- 结果页按项目分组，每条显示标题、状态、命中的一句\n- 分页每页 20 条，滚到底自动加载\n\n高亮的样式还没定，先用粗体占位。下一步做空结果和出错的样子。',
+      },
+      {
+        kind: 'input',
+        from: 'router',
+        at: '15:37',
+        entry: 163,
+        text: '接着做空结果和出错的样子；高亮先保持粗体，等 design-hl 的稿子。',
+      },
+      { kind: 'live', at: '15:37', text: 'Edit apps/web/src/features/search/EmptyState.tsx' },
+    ],
+    'exec-d': [
+      {
+        kind: 'input',
+        from: 'router',
+        at: '15:31',
+        entry: 156,
+        text: '**T8 CLI：vibench search**\n\n照 `docs/search-api.md` 的草案写 `vibench search <词>`。输出默认一行一个 Issue，`--json` 给 Agent 用（D3）。用户画的样子见附件。',
+        attachments: [{ name: 'cli-output-sketch.png', size: '84 KB' }],
+      },
+      {
+        kind: 'process',
+        at: '15:31',
+        summary: '读了 7 个文件 · 改了 1 个',
+        steps: [
+          'Read docs/search-api.md',
+          'Read apps/cli/src/commands/issues.ts',
+          'Read ~/.vibench.dev/attachments/c7/cli-output-sketch.png',
+        ],
+      },
+      { kind: 'live', at: '15:38', text: 'Edit apps/cli/src/commands/search.ts' },
+    ],
+    'exec-e': [
+      {
+        kind: 'input',
+        from: 'router',
+        at: '14:53',
+        entry: 136,
+        text: '**T9 迁移：给旧数据补索引**\n\n给已有的 Issue 和评论补索引。在 live 数据的副本上跑，记下耗时。不碰 live 的库。',
+      },
+      {
+        kind: 'process',
+        at: '14:53',
+        summary: '读了 5 个文件 · 跑了 3 条命令',
+        steps: [
+          "Bash sqlite3 -readonly 'file:~/.vibench/data/vibench.sqlite?mode=ro' 'VACUUM INTO tmp/live-copy.sqlite'",
+          'Write apps/server/scripts/backfill-search.ts',
+        ],
+      },
+      { kind: 'system', at: '15:04', text: '碰到额度上限。等额度，16:00 恢复，恢复后接着这个 turn' },
+    ],
+    'verify-perf': [
+      {
+        kind: 'input',
+        from: 'router',
+        at: '14:53',
+        entry: 138,
+        text: '**T12 性能：一万条 Issue 的搜索耗时**\n\n造一万条 Issue、三万条评论，测 `GET /api/search` 的 p50、p95，目标 200ms 内。T3 还没写完，先测 FTS5 查询本身。\n\n交：数字、脚本、怎么复现。',
+      },
+      {
+        kind: 'process',
+        at: '14:54',
+        summary: '造了 10,000 条 Issue · 跑了 5 条命令',
+        steps: [
+          'Write apps/e2e/scripts/seed-search.ts',
+          'Bash pnpm --filter @vibench/e2e tsx scripts/seed-search.ts --issues 10000 --comments 30000',
+          "Bash sqlite3 tmp/perf.sqlite 'select count(*) from issues_fts'",
+        ],
+      },
+      {
+        kind: 'error',
+        at: '15:32',
+        text: '进程退出（code 1）',
+        raw: 'codex app-server exited with code 1\nerror: failed to resume thread 019ac3e2: rollout file truncated at line 412',
+      },
+      { kind: 'system', at: '15:32', text: '自动恢复第 1 次：失败' },
+      { kind: 'system', at: '15:33', text: '自动恢复第 2 次：失败，停在 error' },
+    ],
+    'probe-fts5': [
+      {
+        kind: 'input',
+        from: 'router',
+        at: '15:13',
+        entry: 150,
+        text: '查两件事，结果写清数字：\n\n- HostA 和 node 上的 SQLite 版本，带不带 FTS5 的 trigram tokenizer\n- 一万条 Issue 上，两个字的词用 LIKE 兜底，一次查询要多久',
+      },
+      {
+        kind: 'process',
+        at: '15:13',
+        summary: '跑了 6 条命令',
+        steps: [
+          'Bash sqlite3 --version → 3.46.1',
+          'Bash sqlite3 :memory: "create virtual table t using fts5(x, tokenize=\'trigram\')" → ok',
+          "Bash ssh node.example 'sqlite3 --version' → 连接超时，重试",
+        ],
+      },
+      { kind: 'live', at: '15:39', text: "ssh node.example 'sqlite3 --version'" },
+    ],
+    'design-hl': [
+      {
+        kind: 'input',
+        from: 'router',
+        at: '15:37',
+        entry: 162,
+        text: '给搜索结果的关键词高亮出两版样式。命中的词在标题和命中的一句里都要高亮；配色用现有的 hand 琥珀，深色下也要看得清。交两版截图和 CSS。不建 Task，T7 开工时用。',
+      },
+      { kind: 'live', at: '15:37', text: 'Write tmp/search-highlight/variant-a.html' },
+    ],
+    'exec-a': [
+      {
+        kind: 'input',
+        from: 'router',
+        at: '13:54',
+        entry: 28,
+        text: '**T2 Server：建索引和迁移 0042**\n\n新建 `issues_fts`、`comments_fts` 两张 FTS5 表和迁移 0042，带触发器。T3 也改 `apps/server/src/search/`。\n\n交：迁移、测试。',
+      },
+      {
+        kind: 'process',
+        at: '13:55',
+        summary: '读了 14 个文件 · 改了 5 个 · 跑了 4 条命令',
+        steps: [
+          'Read apps/server/src/db/migrations/0041_queue.sql',
+          'Write apps/server/src/db/migrations/0042_search_index.sql',
+        ],
+      },
+      {
+        kind: 'input',
+        from: 'user',
+        at: '14:28',
+        entry: 118,
+        text: '迁移里 comments 也要建索引，评论里经常有关键信息。',
+      },
+      {
+        kind: 'process',
+        at: '14:28',
+        summary: '改了 2 个文件 · 跑了 2 条命令',
+        steps: [
+          'Edit apps/server/src/db/migrations/0042_search_index.sql',
+          'Bash pnpm test test/search-index.test.ts → 14 passed',
+        ],
+      },
+      {
+        kind: 'reply',
+        at: '14:52',
+        entry: 133,
+        text: 'T2 做完了。\n\n- 新表 `issues_fts`、`comments_fts`（FTS5，tokenizer 先用 `unicode61`，分词的做法留给 T3 定）\n- 迁移 `0042_search_index.sql`，带触发器，Issue 和评论改了自动更新索引\n- `pnpm test test/search-index.test.ts`：14 个用例都过了\n\n没做的：迁移只在测试库（20 条假数据）上跑过，没在真实数据上跑过，旧数据的补索引在 T9。',
+      },
+      { kind: 'system', at: '15:12', text: '空闲 20 分钟，Router 归档了它' },
+    ],
+    'plan-search': [
+      {
+        kind: 'input',
+        from: 'router',
+        at: '09:32',
+        entry: 6,
+        text: '**T1 出方案：Issue 全文搜索**\n\n比较三条路：SQLite FTS5、外部搜索服务、继续用 LIKE。交一份方案和推荐，写在 `kb/plans/`。',
+      },
+      {
+        kind: 'process',
+        at: '09:33',
+        summary: '读了 26 个文件 · 跑了 6 条命令',
+        steps: [
+          'Read apps/server/src/db/schema.ts',
+          'Bash sqlite3 --version',
+          'Write kb/plans/2026-11-26-issue-search.md',
+        ],
+      },
+      {
+        kind: 'reply',
+        at: '13:05',
+        entry: 12,
+        text: '方案写在 `kb/plans/2026-11-26-issue-search.md`。\n\n结论：用 SQLite 自带的 FTS5 建索引，Server 出一个搜索接口，Web 和 CLI 都调它。\n\n- **FTS5**：不加服务，安装版不用多装东西。中文要另外处理分词。\n- **外部搜索服务（Meilisearch）**：中文最好，但要多部署一个进程，升级也多一份。\n- **继续用 LIKE**：最省事，一万条以上明显慢，也不能按相关度排。\n\n需要用户定：索引做在哪一层。我推荐 FTS5。',
+      },
+      { kind: 'question', at: '13:05', question: 'Q1' },
+      { kind: 'system', at: '13:17', text: 'T1 done，Router 归档了它' },
+    ],
+  },
+};
+
+</script>
+<script>
+/*
+ * CoordModel：三版共用的数据和模拟。页面只管画和布局，改数据一律调这里的动作，
+ * 然后在 M.on(render) 里重画。时间是假的：现在固定从 15:40 起，每过一分钟真实时间加一分钟。
+ */
+(function () {
+  const D = JSON.parse(JSON.stringify(window.COORD_DATA));
+  const listeners = [];
+  const M = { data: D };
+
+  // ── 时间 ────────────────────────────────────────────────
+  const toMin = (hhmm) => {
+    const [h, m] = hhmm.split(':').map(Number);
+    return h * 60 + m;
+  };
+  const fromMin = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+  const start = Date.now();
+  M.nowMin = () => toMin(D.now) + Math.floor((Date.now() - start) / 60000);
+  M.now = () => fromMin(M.nowMin());
+  M.toMin = toMin;
+  /** 从 hhmm 到现在多久，写成「39 分」「1 小时 48 分」 */
+  M.ago = (hhmm) => M.dur(M.nowMin() - toMin(hhmm));
+  M.dur = (mins) => {
+    if (mins < 1) return '刚刚';
+    if (mins < 60) return `${mins} 分`;
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m ? `${h} 小时 ${m} 分` : `${h} 小时`;
+  };
+  /** 紧凑写法：39m、1h48m（给表格和窄的地方） */
+  M.agoShort = (hhmm) => {
+    const mins = M.nowMin() - toMin(hhmm);
+    if (mins < 1) return 'now';
+    if (mins < 60) return `${mins}m`;
+    return `${Math.floor(mins / 60)}h${String(mins % 60).padStart(2, '0')}m`;
+  };
+
+  // ── 查找 ────────────────────────────────────────────────
+  M.worker = (name) => D.workers.find((w) => w.name === name);
+  M.task = (id) => D.tasks.find((t) => t.id === id);
+  M.flag = (id) => D.flags.find((f) => f.id === id);
+  M.decision = (id) => D.decisions.find((d) => d.id === id);
+  M.question = (id) => D.questions.find((q) => q.id === id);
+  M.activeWorkers = () => D.workers.filter((w) => w.status === 'active');
+  M.archivedWorkers = () => D.workers.filter((w) => w.status === 'archived');
+  M.openQuestions = () => D.questions.filter((q) => q.status === 'open');
+  M.openFlags = () => D.flags.filter((f) => f.status === 'open');
+  M.blockingFlags = () => D.flags.filter((f) => f.status === 'open' && f.blocking);
+  M.questionFor = (name) => D.questions.find((q) => q.status === 'open' && q.worker === name);
+
+  /** 需要用户注意的排前面：等用户、出错、停滞，然后工作中、等系统、空闲 */
+  M.attentionRank = (w) => {
+    if (w.state === 'waiting_user') return 0;
+    if (w.state === 'error') return 1;
+    if (w.stalled) return 2;
+    if (w.state === 'working') return 3;
+    if (w.state === 'waiting_system') return 4;
+    return 5;
+  };
+  M.sortedActive = () =>
+    M.activeWorkers()
+      .slice()
+      .sort((a, b) => M.attentionRank(a) - M.attentionRank(b) || toMin(a.since) - toMin(b.since));
+
+  /** 一个 Worker 给人看的状态：信号槽、灯的样子、写给人的一句 */
+  M.STATE = {
+    working: { slot: 'work', label: 'working', zh: '工作中', breathe: true },
+    waiting_user: { slot: 'ask', label: 'waiting_user', zh: '等你回答' },
+    waiting_system: { slot: 'off', label: 'waiting_system', zh: '等系统' },
+    idle: { slot: 'white', label: 'idle', zh: '空闲' },
+    error: { slot: 'fault', label: 'error', zh: '出错' },
+  };
+  /** Task status 的信号槽和方块的样子（ring 空心、fill 实心、check 勾、cross 叉） */
+  M.TASK_STATUS = {
+    todo: { slot: 'grey', mark: 'ring' },
+    doing: { slot: 'work', mark: 'fill' },
+    submitted: { slot: 'ask', mark: 'fill' },
+    done: { slot: 'done', mark: 'check' },
+    dropped: { slot: 'grey', mark: 'cross' },
+  };
+  M.ROLE_ORDER = ['leader', 'design', 'plan', 'execute', 'review', 'verify'];
+
+  M.isReady = (t) =>
+    t.status === 'todo' &&
+    t.depends.every((id) => {
+      const d = M.task(id);
+      return d && (d.status === 'submitted' || d.status === 'done');
+    });
+  M.blockingFor = (taskId) => M.blockingFlags().filter((f) => f.links.includes(taskId));
+  M.activeWorkersOf = (t) => t.workers.filter((n) => (M.worker(n) || {}).status === 'active');
+  M.children = (id) => D.tasks.filter((t) => t.parent === id);
+  /** Tasks 按 parent 成树：[{task, depth}]，done 和 dropped 由页面决定收不收 */
+  M.taskTree = () => {
+    const out = [];
+    const walk = (parent, depth) =>
+      D.tasks
+        .filter((t) => t.parent === parent)
+        .forEach((t) => {
+          out.push({ task: t, depth });
+          walk(t.id, depth + 1);
+        });
+    walk(null, 0);
+    return out;
+  };
+  M.taskCounts = () => {
+    const c = { todo: 0, doing: 0, submitted: 0, done: 0, dropped: 0 };
+    D.tasks.forEach((t) => c[t.status]++);
+    return c;
+  };
+  M.stateCounts = () => {
+    const c = { working: 0, waiting_user: 0, waiting_system: 0, idle: 0, error: 0, stalled: 0 };
+    M.activeWorkers().forEach((w) => {
+      c[w.state]++;
+      if (w.stalled) c.stalled++;
+    });
+    return c;
+  };
+
+  // ── 引用 ────────────────────────────────────────────────
+  /** data-ref 的写法：task:T3、flag:F1、decision:D2、question:Q2、worker:exec-b、entry:133 */
+  M.parseRef = (ref) => {
+    const i = ref.indexOf(':');
+    return { type: ref.slice(0, i), id: ref.slice(i + 1) };
+  };
+  M.refOf = (id) => {
+    if (/^T\d+$/.test(id)) return `task:${id}`;
+    if (/^F\d+$/.test(id)) return `flag:${id}`;
+    if (/^D\d+$/.test(id)) return `decision:${id}`;
+    if (/^Q\d+$/.test(id)) return `question:${id}`;
+    if (/^#\d+$/.test(id)) return `entry:${id.slice(1)}`;
+    if (M.worker(id)) return `worker:${id}`;
+    return null;
+  };
+  /** 一条 entry（按 seq）在哪一块 Thread 里 */
+  M.blockOfSeq = (seq) =>
+    D.thread.find((b) => {
+      const seqs = [];
+      if (b.entry) seqs.push(b.entry.seq);
+      (b.triggers || []).forEach((e) => seqs.push(e.seq));
+      (b.calls || []).forEach((c) => seqs.push(c.seq));
+      if (b.reply) seqs.push(b.reply.seq);
+      return seqs.includes(Number(seq));
+    });
+
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  M.esc = esc;
+  const refLink = (label, ref) => `<a href="#" class="ref" data-ref="${ref}">${label}</a>`;
+  /** 纯文字里的 T3、F1、D2、Q2、#133、Worker 名字变成可点的引用 */
+  M.linkify = (escaped) => {
+    const names = D.workers.map((w) => w.name).sort((a, b) => b.length - a.length);
+    const nameRe = names.map((n) => n.replace(/[-]/g, '\\-')).join('|');
+    const re = new RegExp(`(?<![A-Za-z0-9_\\-/.#])(?:([TFDQ]\\d+)|#(\\d+)|(${nameRe}))(?![A-Za-z0-9_\\-])`, 'g');
+    return escaped.replace(re, (m, id, seq, name) => {
+      if (id) return refLink(id, M.refOf(id));
+      if (seq) return refLink(`#${seq}`, `entry:${seq}`);
+      return refLink(name, `worker:${name}`);
+    });
+  };
+  const inline = (s) => {
+    // 先把 `代码` 挖出来，代码里不做引用和粗体
+    const codes = [];
+    let t = esc(s).replace(/`([^`]+)`/g, (m, c) => {
+      codes.push(c);
+      return `\u0000${codes.length - 1}\u0000`;
+    });
+    t = M.linkify(t).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    return t.replace(/\u0000(\d+)\u0000/g, (m, i) => `<code>${codes[i]}</code>`);
+  };
+  /** markdown-lite → HTML：段落、- 列表、1. 列表、**粗体**、`代码`、引用 */
+  M.fmt = (text) => {
+    const blocks = text.split(/\n{2,}/);
+    return blocks
+      .map((b) => {
+        const lines = b.split('\n');
+        if (lines.every((l) => /^- /.test(l)))
+          return `<ul>${lines.map((l) => `<li>${inline(l.slice(2))}</li>`).join('')}</ul>`;
+        if (lines.every((l) => /^\d+\. /.test(l)))
+          return `<ol>${lines.map((l) => `<li>${inline(l.replace(/^\d+\. /, ''))}</li>`).join('')}</ol>`;
+        return `<p>${lines.map(inline).join('<br>')}</p>`;
+      })
+      .join('');
+  };
+  /** 摘录：去掉 markdown 记号的第一句（给 Worker 回复那一行） */
+  M.excerpt = (text, max = 60) => {
+    const plain = text
+      .replace(/\*\*|`/g, '')
+      .replace(/\n+/g, ' ')
+      .trim();
+    const first = plain.split(/(?<=[。！？])/)[0];
+    return first.length > max ? first.slice(0, max) + '…' : first;
+  };
+
+  // ── 订阅 ────────────────────────────────────────────────
+  M.on = (fn) => listeners.push(fn);
+  const emit = (change) => listeners.forEach((fn) => fn(change || {}));
+  M.emit = emit;
+
+  // ── 模拟的动作 ─────────────────────────────────────────
+  let seq = 166;
+  const nextSeq = () => seq++;
+  let blockN = 100;
+  const queue = [];
+
+  const routerTurn = (block, finish, delay = 1500) => {
+    const go = () => {
+      D.router.state = 'processing';
+      block.pending = true;
+      block.queued = false;
+      D.router.queued = queue.length;
+      emit({ type: 'router', block: block.id });
+      setTimeout(() => {
+        finish(block);
+        block.pending = false;
+        D.router.state = 'idle';
+        emit({ type: 'router-done', block: block.id });
+        const next = queue.shift();
+        D.router.queued = queue.length;
+        if (next) next();
+      }, delay);
+    };
+    if (D.router.state === 'processing') {
+      block.queued = true;
+      queue.push(go);
+      D.router.queued = queue.length;
+      emit({ type: 'queued', block: block.id });
+    } else go();
+  };
+
+  /** 回答一个 Question：选一个 option，或者直接写一段话（text） */
+  M.answer = (qid, { option, text }) => {
+    const q = M.question(qid);
+    if (!q || q.status !== 'open' || D.coordinator.status !== 'open') return;
+    const opt = q.options.find((o) => o.key === option);
+    const answerText =
+      text && text.trim() ? (opt ? `${opt.key}：${opt.label}。${text}` : text) : `${opt.key}：${opt.label}`;
+    q.status = 'answered';
+    q.answer = answerText;
+    q.answeredAt = M.now();
+    const block = {
+      id: `b${blockN++}`,
+      kind: 'turn',
+      at: M.now(),
+      triggers: [{ seq: nextSeq(), at: M.now(), kind: 'user.answer', from: 'user', question: qid, text: answerText }],
+      calls: [],
+      reply: null,
+    };
+    D.thread.push(block);
+    const w = M.worker(q.worker);
+    (D.sessions[q.worker] || []).push({ kind: 'system', at: M.now(), text: `你回答了 ${qid}，先到 Router` });
+    emit({ type: 'answered', question: qid });
+    routerTurn(block, (b) => {
+      const at = M.now();
+      const dId = `D${D.decisions.length + 1}`;
+      D.decisions.unshift({
+        id: dId,
+        choice: qid === 'Q2' ? '中文分词用 FTS5 的 trigram，两个字的词用 LIKE 兜底' : answerText,
+        why: qid === 'Q2' ? '先不加依赖；短词太慢再换 jieba' : '用户的回答',
+        by: 'user',
+        at,
+        entry: b.triggers[0].seq,
+        links: [qid, q.task].filter(Boolean),
+      });
+      b.calls.push({ seq: nextSeq(), at, tool: 'record_decision', text: `记了 ${dId}` });
+      b.calls.push({ seq: nextSeq(), at, tool: 'send_to_worker', text: `把回答转给了 ${q.worker}` });
+      const blocking = D.flags.filter((f) => f.status === 'open' && f.links.includes(qid));
+      blocking.forEach((f) => {
+        f.status = 'closed';
+        f.blocking = false;
+        f.closedAt = at;
+        f.now = `${qid} 答了（${dId}），${q.worker} 接着做 ${q.task}。`;
+        b.calls.push({ seq: nextSeq(), at, tool: 'close_flag', text: `关了 ${f.id}` });
+      });
+      b.calls.push({ seq: nextSeq(), at, tool: 'write_status', text: '更新了 Status', hidden: true });
+      if (w) {
+        w.state = 'working';
+        w.since = at;
+        w.stalled = false;
+        delete w.question;
+        w.doing = 'Edit apps/server/src/search/query.ts';
+        const sess = D.sessions[q.worker] || (D.sessions[q.worker] = []);
+        sess.push({
+          kind: 'input',
+          from: 'router',
+          at,
+          entry: b.calls[1].seq,
+          text: `用户回答了 ${qid}：${answerText}\n\n记成 ${dId}。接着写 ${q.task} 的查询和排序。`,
+        });
+        sess.push({ kind: 'live', at, text: w.doing });
+      }
+      const t = M.task(q.task);
+      if (t && qid === 'Q2') t.note = `按 ${dId} 在写查询和排序，约 40 分钟`;
+      if (qid === 'Q2') {
+        D.status.summary = `方案已定（D1）。中文分词按 ${dId}：trigram 加 LIKE 兜底，exec-b 在写 T3 的查询，约 40 分钟。T2 等和 T3 一起 review。Web（T6）和 CLI（T8）在并行；T9 补索引在等额度，16:00 恢复；verify-perf 起不来（F2）。`;
+        D.status.next =
+          'exec-b 交 T3 → T2、T3 一起交给 review（T4），T7、T10、T11 跟着 ready。把 F2 交给 lead 看启动日志。';
+        D.status.updatedAt = at;
+      }
+      b.reply = {
+        seq: nextSeq(),
+        at,
+        text:
+          qid === 'Q2'
+            ? `收到，记成 ${dId}：trigram，两个字的词用 LIKE 兜底。\n\n- 回答转给了 exec-b，它接着写 T3 的查询，估计 40 分钟。\n- F1 关了：T3 不再卡着，T4、T7、T10 等 T3 交了就能开。\n- probe-fts5 测出短词的耗时后，我补在 ${dId} 下面；太慢就回来问你要不要换 jieba。`
+            : `收到，记成 ${dId}，转给了 ${q.worker}。`,
+      };
+    });
+  };
+
+  /** 对 Router 说，或者 @名字 直接对一个 Worker 说。attachments: [{name,size}] */
+  M.send = (raw, { to, attachments } = {}) => {
+    if (D.coordinator.status !== 'open') return;
+    let text = raw;
+    let target = to || 'router';
+    const m = /^@([A-Za-z0-9_-]+)\s+/.exec(raw);
+    if (!to && m && M.worker(m[1])) {
+      target = m[1];
+      text = raw.slice(m[0].length);
+    }
+    if (!text.trim() && !(attachments || []).length) return;
+    const at = M.now();
+    if (target !== 'router') {
+      const w = M.worker(target);
+      if (!w || w.status !== 'active') return;
+      const entry = { seq: nextSeq(), at, kind: 'user.message', from: 'user', to: target, text, attachments };
+      D.thread.push({ id: `b${blockN++}`, kind: 'direct', at, entry });
+      const sess = D.sessions[target] || (D.sessions[target] = []);
+      sess.push({ kind: 'input', from: 'user', at, entry: entry.seq, text, attachments });
+      if (w.state !== 'waiting_system' && w.state !== 'error') {
+        w.state = 'working';
+        w.since = at;
+        w.stalled = false;
+        sess.push({ kind: 'live', at, text: '读你的话' });
+      }
+      emit({ type: 'direct', worker: target });
+      return;
+    }
+    const block = {
+      id: `b${blockN++}`,
+      kind: 'turn',
+      at,
+      triggers: [{ seq: nextSeq(), at, kind: 'user.message', from: 'user', text, attachments }],
+      calls: [],
+      reply: null,
+    };
+    D.thread.push(block);
+    emit({ type: 'sent', block: block.id });
+    routerTurn(block, (b) => {
+      const t = M.now();
+      if (/到哪|进展|怎么样|现在|status|summary/i.test(text)) {
+        b.calls.push({ seq: nextSeq(), at: t, tool: 'read_status', text: '读了 Status', hidden: true });
+        const qs = M.openQuestions();
+        b.reply = {
+          seq: nextSeq(),
+          at: t,
+          text: `${D.status.summary}\n\n${qs.length ? `等你的：${qs.map((q) => `${q.id}（${q.question}）`).join('、')}。` : '现在没有等你的事。'}`,
+        };
+      } else {
+        b.calls.push({ seq: nextSeq(), at: t, tool: 'send_to_worker', text: '把你的原话交给了 lead' });
+        b.reply = {
+          seq: nextSeq(),
+          at: t,
+          text: '收到。我把你的原话交给了 lead，让它看要不要拆成 Task；它回复了我再告诉你。',
+        };
+      }
+    });
+  };
+
+  /** 打断一个 Worker 正在进行的 turn（急刹车，不经 Router） */
+  M.interrupt = (name) => {
+    const w = M.worker(name);
+    if (!w || w.state !== 'working' || D.coordinator.status !== 'open') return;
+    const at = M.now();
+    w.state = 'idle';
+    w.since = at;
+    delete w.doing;
+    const sess = D.sessions[name] || [];
+    for (let i = sess.length - 1; i >= 0; i--) if (sess[i].kind === 'live') sess.splice(i, 1);
+    sess.push({ kind: 'system', at, text: '你打断了这个 turn' });
+    const block = {
+      id: `b${blockN++}`,
+      kind: 'turn',
+      at,
+      triggers: [
+        {
+          seq: nextSeq(),
+          at,
+          kind: 'system.event',
+          from: 'system',
+          event: 'interrupted',
+          text: `你打断了 ${name} 的 turn`,
+        },
+      ],
+      calls: [],
+      reply: null,
+    };
+    D.thread.push(block);
+    emit({ type: 'interrupted', worker: name });
+    routerTurn(
+      block,
+      (b) => {
+        b.reply = { seq: nextSeq(), at: M.now(), text: `${name} 停下了。要它接着做、换个方向还是归档，告诉我。` };
+      },
+      1200,
+    );
+  };
+
+  /** 手动给 Router 或 leader role 的 Worker 换一条 session */
+  M.switchSession = (who) => {
+    const at = M.now();
+    let text;
+    if (who === 'router') {
+      D.router.session += 1;
+      D.router.sessionSince = at;
+      D.router.context = 0.04;
+      text = `你给 Router 换了一条 session（第 ${D.router.session} 条），从简报接上`;
+    } else {
+      const w = M.worker(who);
+      if (!w) return;
+      w.session += 1;
+      w.context = 0.05;
+      w.cacheExpired = false;
+      (D.sessions[who] || []).push({
+        kind: 'divider',
+        at,
+        text: `你换了一条 session（第 ${w.session} 条），从简报接上`,
+      });
+      text = `你给 ${who} 换了一条 session（第 ${w.session} 条）`;
+    }
+    D.thread.push({
+      id: `b${blockN++}`,
+      kind: 'event',
+      at,
+      entry: { seq: nextSeq(), at, kind: 'system.event', from: 'system', event: 'session_switched', text },
+    });
+    emit({ type: 'session', who });
+  };
+
+  M.rename = (title) => {
+    if (!title.trim()) return;
+    D.coordinator.title = title.trim();
+    emit({ type: 'rename' });
+  };
+
+  /** end 和 reopen。end 停下所有在工作的 Worker */
+  M.end = () => {
+    const at = M.now();
+    const stopped = M.activeWorkers().filter((w) => w.state === 'working').length;
+    D.coordinator.status = 'ended';
+    D.router.state = 'idle';
+    D.thread.push({
+      id: `b${blockN++}`,
+      kind: 'event',
+      at,
+      entry: {
+        seq: nextSeq(),
+        at,
+        kind: 'system.event',
+        from: 'system',
+        event: 'ended',
+        text: `你 end 了这个 Coordinator，停下了 ${stopped} 个在工作的 Worker`,
+      },
+    });
+    emit({ type: 'ended' });
+  };
+  M.reopen = () => {
+    const at = M.now();
+    D.coordinator.status = 'open';
+    D.thread.push({
+      id: `b${blockN++}`,
+      kind: 'event',
+      at,
+      entry: {
+        seq: nextSeq(),
+        at,
+        kind: 'system.event',
+        from: 'system',
+        event: 'reopened',
+        text: '你 reopen 了这个 Coordinator，session 按需回来',
+      },
+    });
+    emit({ type: 'reopened' });
+  };
+  M.workingCount = () => M.activeWorkers().filter((w) => w.state === 'working').length;
+
+  // 每分钟重画一次，让「多久了」往前走
+  setInterval(() => emit({ type: 'tick' }), 60000);
+
+  window.CoordModel = M;
+})();
+
+</script>
+<script>
+/*
+ * Coordinator 工作页 v1（brainstorm-6）。数据和动作都在 CoordModel（shared/model.js），这里只管画和交互。
+ * 改数据一律调 M 的动作，M.on(render) 里整块重画；重画时保住滚动位置、草稿和焦点。
+ */
+(function () {
+  'use strict';
+  const M = window.CoordModel;
+  const D = M.data;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const esc = M.esc;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  // ── 存在浏览器里的布局 ─────────────────────────────
+  const store = {
+    get(k, d) {
+      try {
+        const v = localStorage.getItem('coord-r6.' + k);
+        return v == null ? d : JSON.parse(v);
+      } catch (e) {
+        return d;
+      }
+    },
+    set(k, v) {
+      try {
+        localStorage.setItem('coord-r6.' + k, JSON.stringify(v));
+      } catch (e) {
+        /* 存不了就算了，只影响刷新后的布局 */
+      }
+    },
+  };
+  const DEF = { lw: 280, rwList: 360, rwDetail: 520 };
+  const ui = {
+    lw: store.get('lw', DEF.lw),
+    rwList: store.get('rwList', DEF.rwList),
+    rwDetail: store.get('rwDetail', DEF.rwDetail),
+    leftOpen: store.get('leftOpen', true),
+    rightOpen: store.get('rightOpen', true),
+    theme: store.get('theme', null),
+    worker: null,
+    expanded: false,
+    convoOnly: false,
+    pop: null,
+    focusQ: null,
+    renaming: false,
+    secFold: {},
+    fold: { archived: true, tasksDone: true, flagsClosed: true, decMore: true },
+    sumOpen: false,
+    openProc: new Set(),
+    drafts: {},
+    atts: [],
+    watts: [],
+    mobile: 'router',
+    mention: null,
+    stick: false,
+    sstick: false,
+    noCloseUntil: 0,
+  };
+
+  // ── 图标 ───────────────────────────────────────────
+  const svg = (inner, size = 18) =>
+    `<svg class="i" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+  const I = {
+    panelLeft: svg('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>'),
+    panelRight: svg('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>'),
+    chevDown: svg('<path d="m6 9 6 6 6-6"/>', 14),
+    chevRight: svg('<path d="m9 18 6-6-6-6"/>', 14),
+    max: svg('<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>'),
+    min: svg('<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/>'),
+    x: svg('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
+    xs: svg('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 12),
+    more: svg('<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>'),
+    info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/>', 16),
+    alert: svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v4.5"/><path d="M12 16h.01"/>', 16),
+    slash: svg('<circle cx="12" cy="12" r="9"/><path d="M5.6 18.4 18.4 5.6"/>', 16),
+    enter: svg('<path d="M9 10l-5 5 5 5"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/>', 16),
+    flag: svg('<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>', 15),
+    chat: svg('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
+    check: svg('<circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/>', 16),
+    image: svg(
+      '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+      14,
+    ),
+  };
+  // 状态图标：16px，自己画
+  const st = (inner, cls) =>
+    `<svg class="si ${cls}" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">${inner}</svg>`;
+  const RING = '<circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.5"/>';
+  const SI = {
+    working: st(
+      '<circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="28 11.3"/>',
+      'c2 spin',
+    ),
+    waiting_user: st(RING + '<path d="M8 4.25a3.75 3.75 0 0 0 0 7.5z" fill="currentColor"/>', 'amber'),
+    waiting_system: st(
+      RING + '<path d="M6.6 5.9v4.2M9.4 5.9v4.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
+      'c2',
+    ),
+    idle: st(RING, 'c3'),
+    error: st(
+      RING +
+        '<path d="M8 4.8v3.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="11" r=".95" fill="currentColor"/>',
+      'red',
+    ),
+  };
+  const TI = {
+    todo: (ready) => st(RING, ready ? 'c2' : 'c3'),
+    doing: st(RING + '<path d="M8 8V3.75A4.25 4.25 0 0 1 12.25 8z" fill="currentColor"/>', 'c2'),
+    submitted: st(RING + '<circle cx="8" cy="8" r="2.75" fill="currentColor"/>', 'green'),
+    done: st(
+      RING +
+        '<path d="m5.4 8.2 1.8 1.8 3.4-3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+      'c3',
+    ),
+    dropped: st(RING + '<path d="M4 12 12 4" stroke="currentColor" stroke-width="1.5"/>', 'c3'),
+  };
+  const DOTS = '<span class="dots"><i></i><i></i><i></i></span>';
+  const wIcon = (w) => (w.status === 'archived' ? SI.idle : SI[w.state]);
+  const tIcon = (t) => (t.status === 'todo' ? TI.todo(M.isReady(t)) : TI[t.status]);
+
+  // ── 文字 ───────────────────────────────────────────
+  const nmRef = (n) => `<a href="#" class="ref" data-ref="worker:${n}">${esc(n)}</a>`;
+  /** 一段话的 markdown-lite，去掉外面那层 <p> */
+  const inl = (s) => {
+    const h = M.fmt(s || '');
+    return /^<p>/.test(h) && h.indexOf('<p>', 1) < 0 ? h.slice(3, -4) : h;
+  };
+  const lk = (s) => M.linkify(esc(s || ''));
+  /** Router 的回复：Worker 的名字前面带它现在的状态图标（参考图 1） */
+  const replyHtml = (text) =>
+    M.fmt(text).replace(/<a href="#" class="ref" data-ref="worker:([^"]+)">/g, (m, n) => {
+      const w = M.worker(n);
+      return `<a href="#" class="ref wref" data-ref="worker:${n}">${w ? wIcon(w) : ''}`;
+    });
+  const isMobile = () => window.innerWidth < 900;
+  const ended = () => D.coordinator.status !== 'open';
+
+  // ── Thread ─────────────────────────────────────────
+  const firstSeq = (b) => (b.entry ? b.entry.seq : b.triggers && b.triggers[0] ? b.triggers[0].seq : 0);
+  const divider = (text, cls = '', id = '') =>
+    `<div class="divider ${cls}"${id ? ` id="${id}"` : ''}><span class="wave"></span><span>${text}</span><span class="wave"></span></div>`;
+
+  function threadHtml() {
+    const out = [divider('今天', 'first')];
+    let seen = false;
+    D.thread.forEach((b) => {
+      if (!seen && firstSeq(b) > D.lastSeen.seq) {
+        out.push(divider('上次看到这里', 'seen', 'seen'));
+        seen = true;
+      }
+      out.push(blockHtml(b));
+    });
+    if (D.router.state === 'processing' && !ended())
+      out.push(
+        `<div class="composing">${DOTS}<span>处理中${D.router.queued ? ` · 还排着 ${D.router.queued} 条` : ''}</span></div>`,
+      );
+    return out.join('');
+  }
+
+  function blockHtml(b) {
+    if (b.kind === 'event')
+      return ui.convoOnly ? '' : `<div class="blk slim" data-block="${b.id}">${sysLine(b.entry, false)}</div>`;
+    if (b.kind === 'direct')
+      return `<div class="blk" data-block="${b.id}">${bubble(b.entry, { to: b.entry.to })}</div>`;
+    const parts = [];
+    (b.triggers || []).forEach((t) => {
+      if (t.kind === 'user.message') parts.push(bubble(t, { queued: b.queued }));
+      else if (t.kind === 'user.answer') parts.push(bubble(t, { answer: t.question }));
+      else if (!ui.convoOnly) parts.push(t.kind === 'worker.turn_end' ? trigLine(t) : sysLine(t, true));
+    });
+    if (b.reply)
+      parts.push(
+        `<div class="reply msg" data-seqs="${b.reply.seq}">${replyHtml(b.reply.text)}<span class="at">${b.reply.at}</span></div>`,
+      );
+    (b.calls || [])
+      .filter((c) => c.tool === 'ask_user' && c.question)
+      .forEach((c) => parts.push(questionHtml(c.question, 'thread', c.seq)));
+    if (!ui.convoOnly) {
+      const { disp, rest, allSeqs } = splitCalls(b);
+      const subs = disp.map(dispLine);
+      if (rest.length) subs.push(actsLine(b, rest, allSeqs));
+      if (subs.length) parts.push(`<div class="subs">${subs.join('')}</div>`);
+    }
+    if (!parts.length) return '';
+    return `<div class="blk" data-block="${b.id}">${parts.join('')}</div>`;
+  }
+
+  const attChip = (a) =>
+    a.url
+      ? `<span class="img"><img src="${a.url}" alt="${esc(a.name)}"></span>`
+      : `<span>${I.image}${esc(a.name)}</span>`;
+
+  function bubble(t, o = {}) {
+    const atts = (t.attachments || []).length ? `<div class="ub-att">${t.attachments.map(attChip).join('')}</div>` : '';
+    let note = '';
+    if (o.queued) note = '排着';
+    else if (o.to) note = `直接发给 ${nmRef(o.to)}`;
+    else if (o.answer) note = `回答 <a href="#" class="ref" data-ref="question:${o.answer}">${o.answer}</a>`;
+    else if (o.direct) note = '你直接说的';
+    const body = t.text && t.text.trim() ? M.fmt(t.text) : '';
+    return `<div class="ub-wrap msg${note ? ' noted' : ''}" data-seqs="${t.seq || ''}"${o.entry ? ` data-entry="${o.entry}"` : ''}><div class="ub">${atts}${body}</div>${
+      note ? `<div class="ub-note">${note}</div>` : ''
+    }<span class="at">${t.at}</span></div>`;
+  }
+
+  function trigLine(t) {
+    const w = M.worker(t.from);
+    const task = w && w.tasks[0];
+    return `<div class="faint trig" data-pop="trig:${t.seq}" data-seqs="${t.seq}"><span class="hook"></span><span class="nm">${esc(
+      t.from,
+    )}</span>${task ? `<span class="id">${task}</span>` : ''}<span class="ex">${esc(M.excerpt(t.text, 90))}</span><span class="fat">${t.at}</span></div>`;
+  }
+
+  function sysLine(e, inTurn) {
+    const err = e.event === 'error';
+    const lead = inTurn ? `<span class="hook"></span>${err ? I.alert : ''}` : err ? I.alert : I.info;
+    return `<div class="faint sys${err ? ' err' : ''}" data-pop="sys:${e.seq}" data-seqs="${e.seq}">${lead}<span class="ex">${esc(
+      e.text,
+    )}</span><span class="fat">${e.at}</span></div>`;
+  }
+
+  const DISPATCH = new Set(['open_worker', 'assign_task', 'send_to_worker']);
+  function workerIn(text) {
+    const names = D.workers.map((w) => w.name).sort((a, b) => b.length - a.length);
+    for (const n of names) {
+      const re = new RegExp(`(^|[^A-Za-z0-9_-])${n.replace(/-/g, '\\-')}($|[^A-Za-z0-9_-])`);
+      if (re.test(text)) return n;
+    }
+    return null;
+  }
+  /** 一个 turn 的动作：和某个 Worker 有关的（开、交 Task、发话）每个 Worker 一行；其余的合成一行 */
+  function splitCalls(b) {
+    const calls = b.calls || [];
+    const map = new Map();
+    const rest = [];
+    calls.forEach((c) => {
+      if (c.hidden || c.tool === 'ask_user') return;
+      const n = DISPATCH.has(c.tool) ? workerIn(c.text) : null;
+      if (!n) {
+        rest.push(c);
+        return;
+      }
+      const g = map.get(n) || { name: n, seqs: [] };
+      g.seqs.push(c.seq);
+      const tm = /T\d+/.exec(c.text);
+      if (c.tool === 'assign_task' && tm) g.task = tm[0];
+      if (c.tool === 'send_to_worker') {
+        const i = c.text.indexOf('：');
+        if (i > -1) g.msg = c.text.slice(i + 1);
+      }
+      map.set(n, g);
+    });
+    return { disp: Array.from(map.values()), rest, allSeqs: calls.map((c) => c.seq) };
+  }
+
+  function dispLine(g) {
+    const w = M.worker(g.name);
+    const t = g.task && M.task(g.task);
+    const what = t
+      ? `<span class="id">${t.id}</span>${esc(t.title)}`
+      : esc((g.msg || (w && w.purpose) || '').replace(/`/g, ''));
+    const live = w && w.status === 'active' && w.state === 'working' && !ended();
+    const tail = live ? DOTS : w && w.status === 'archived' ? '<span class="tail">已归档</span>' : '';
+    const sel = ui.rightOpen && ui.worker === g.name ? ' sel' : '';
+    return `<div class="faint disp${sel}" data-worker-open="${g.name}" data-seqs="${g.seqs.join(' ')}"><span class="elbow"></span><span class="nm">${esc(
+      g.name,
+    )}</span><span class="ex">${what}</span>${tail}</div>`;
+  }
+
+  function actsLine(b, rest, allSeqs) {
+    return `<div class="faint acts" data-pop="acts:${b.id}" data-seqs="${allSeqs.join(' ')}"><span class="elbow"></span><span class="ex">${esc(
+      rest.map((c) => c.text).join('，'),
+    )}</span><span class="fat">${rest[0].at}</span></div>`;
+  }
+
+  // ── 答题卡 ─────────────────────────────────────────
+  function questionHtml(qid, where, callSeq) {
+    const q = M.question(qid);
+    if (!q) return '';
+    const seqAttr = callSeq ? ` data-seqs="${callSeq}"` : '';
+    if (q.status === 'answered') {
+      const o = q.options.find((x) => x.key === q.answer);
+      const ans = o ? `${o.key}：${o.label}` : q.answer;
+      return `<div class="qdone ok msg" data-pop="qa:${qid}"${seqAttr} id="q-${qid}-${where}">${I.check}<span><span class="id">${qid}</span> 你选了 ${esc(
+        ans,
+      )}</span></div>`;
+    }
+    if (q.status === 'cancelled')
+      return `<div class="qdone cancelled" data-pop="qa:${qid}"${seqAttr} id="q-${qid}-${where}">${I.slash}<span><span class="id">${qid}</span> 已取消：${esc(
+        q.cancelReason || '',
+      )}</span></div>`;
+    const opts = q.options
+      .map(
+        (o) =>
+          `<button class="opt" data-act="answer" data-q="${qid}" data-key="${o.key}"><span class="key">${o.key}</span><span><span class="o-label">${esc(
+            o.label,
+          )}</span>${q.recommend === o.key ? '<span class="rec">建议</span>' : ''}<span class="o-desc">${lk(
+            o.desc,
+          )}</span></span><span class="ent">${I.enter}</span></button>`,
+      )
+      .join('');
+    const hook =
+      where === 'thread'
+        ? `<div class="faint" data-worker-open="${q.worker}"><span class="hook"></span><span class="ex">替 <span class="nm">${esc(
+            q.worker,
+          )}</span> 问</span></div>`
+        : '';
+    const card = `<div class="qcard${ui.focusQ === qid && where === 'thread' ? ' focus' : ''}${ended() ? ' off' : ''}" id="q-${qid}-${where}" tabindex="-1"${seqAttr}>
+      <div class="q-title">${esc(q.question)}</div>
+      <div class="q-impact">${lk(q.impact)}</div>
+      <div class="q-opts">${opts}</div>
+      <div class="q-own"><textarea id="qin-${qid}-${where}" rows="1" placeholder="或者自己写…" data-q="${qid}" aria-label="自己写回答"></textarea></div>
+      <div class="q-foot"><span class="q-sugg">建议 ${lk(q.suggestion)}</span>${
+        where === 'thread' ? `<button class="q-view" data-worker-open="${q.worker}">看 ${esc(q.worker)}</button>` : ''
+      }</div>
+    </div>`;
+    return `<div class="qwrap">${hook}${card}</div>`;
+  }
+
+  function asksHtml() {
+    const qs = M.openQuestions();
+    if (!qs.length || ended()) return '';
+    const rows = qs
+      .slice(0, 3)
+      .map(
+        (q) =>
+          `<button class="ask" data-act="ask" data-q="${q.id}">${SI.waiting_user}<span class="ask-t"><span class="w">${esc(
+            q.worker,
+          )} 问：</span>${esc(q.question)}</span><span class="ask-tm">${M.ago(q.at)}</span></button>`,
+      );
+    if (qs.length > 3)
+      rows.push(`<button class="ask more" data-act="ask" data-q="${qs[3].id}">还有 ${qs.length - 3} 个</button>`);
+    return `<div class="asks">${rows.join('')}</div>`;
+  }
+
+  // ── 左栏 ───────────────────────────────────────────
+  function sec(key, title, n, body, meta) {
+    return `<section class="sec${ui.secFold[key] ? ' folded' : ''}" data-sec="${key}"><button class="sec-h" data-act="fold-sec" data-key="${key}"><span>${title}</span>${
+      n != null ? `<span class="n">· ${n}</span>` : ''
+    }${I.chevDown}${meta ? `<span class="sec-meta">${meta}</span>` : ''}</button><div class="sec-b">${body}</div></section>`;
+  }
+  const foldRow = (key, label) =>
+    `<button class="foldrow${ui.fold[key] ? '' : ' open'}" data-act="fold" data-key="${key}">${label}${I.chevRight}</button>`;
+
+  function leftHtml() {
+    const s = D.status;
+    const out = [
+      sec(
+        'status',
+        'Status',
+        null,
+        `<div class="st"><div class="st-goal">${inl(s.goal)}</div><div class="st-sum${ui.sumOpen ? '' : ' clamp'}" data-act="sum">${inl(
+          s.summary,
+        )}</div><div class="st-next"><span class="lbl">下一步</span>${inl(s.next)}</div></div>`,
+        `${s.updatedAt} 更新`,
+      ),
+    ];
+    const open = M.openFlags()
+      .slice()
+      .sort((a, b) => (b.blocking ? 1 : 0) - (a.blocking ? 1 : 0));
+    const closed = D.flags.filter((f) => f.status !== 'open');
+    if (open.length || closed.length) {
+      let body = `<div class="rows">${open.map(flagRow).join('')}</div>`;
+      if (closed.length) {
+        body += foldRow('flagsClosed', `已关闭 ${closed.length}`);
+        if (!ui.fold.flagsClosed) body += `<div class="rows">${closed.map(flagRow).join('')}</div>`;
+      }
+      out.push(sec('flags', 'Flags', open.length, body));
+    }
+    out.push(sec('tasks', 'Tasks', D.tasks.filter((t) => !['done', 'dropped'].includes(t.status)).length, tasksHtml()));
+    if (D.decisions.length) {
+      const first = D.decisions.slice(0, 3);
+      const more = D.decisions.slice(3);
+      let body = `<div class="rows">${first.map(decRow).join('')}</div>`;
+      if (more.length) {
+        body += foldRow('decMore', `还有 ${more.length} 条`);
+        if (!ui.fold.decMore) body += `<div class="rows">${more.map(decRow).join('')}</div>`;
+      }
+      out.push(sec('decisions', 'Decisions', D.decisions.length, body));
+    }
+    return out.join('');
+  }
+
+  function flagRow(f) {
+    const blocking = f.status === 'open' && f.blocking;
+    return `<div class="row" data-pop="flag:${f.id}" id="L-${f.id}"><span class="ico${blocking ? ' amber' : ''}">${I.flag}</span><div class="main"><div class="t1${
+      f.status !== 'open' ? ' c3' : ''
+    }"><span class="id">${f.id}</span>${esc(f.title)}</div><div class="t2">${
+      blocking ? '<span class="amber">挡着工作</span> · ' : ''
+    }${f.status === 'open' ? lk(f.impact) : lk(f.now)}</div></div><span class="tm">${M.agoShort(f.at)}</span></div>`;
+  }
+
+  function taskRow(t, o = {}) {
+    const blk = M.blockingFor(t.id)[0];
+    const ws = M.activeWorkersOf(t);
+    const cls = ['row', o.child ? 'child' : '', o.parent ? 'parent' : '', o.last ? 'last' : ''].join(' ');
+    const lead = blk ? `<span class="amber">被 ${blk.id} 挡住</span> · ` : '';
+    const who = ws.length ? ` · ${ws.map(nmRef).join('、')}` : '';
+    return `<div class="${cls}" data-pop="task:${t.id}" id="L-${t.id}"><span class="ico">${tIcon(t)}</span><div class="main"><div class="t1"><span class="id">${
+      t.id
+    }</span>${esc(t.title)}</div><div class="t2">${lead}${inl(t.note)}${who}</div></div><span class="tm">${M.agoShort(t.since)}</span></div>`;
+  }
+
+  function tasksHtml() {
+    const fin = (t) => t.status === 'done' || t.status === 'dropped';
+    const tree = M.taskTree();
+    const active = tree.filter(({ task }) => !fin(task));
+    const done = tree.filter(({ task }) => fin(task));
+    const rows = active.map(({ task, depth }, i) => {
+      const next = active[i + 1];
+      const sibs = active.filter((x) => x.task.parent === task.parent);
+      return taskRow(task, {
+        child: depth > 0,
+        parent: !!(next && next.task.parent === task.id),
+        last: depth > 0 && sibs[sibs.length - 1].task === task,
+      });
+    });
+    let body = `<div class="rows">${rows.join('')}</div>`;
+    if (done.length) {
+      body += foldRow('tasksDone', `已完成 ${done.length}`);
+      if (!ui.fold.tasksDone) body += `<div class="rows">${done.map(({ task }) => taskRow(task)).join('')}</div>`;
+    }
+    return body;
+  }
+
+  function decRow(d) {
+    return `<div class="row noico" data-pop="dec:${d.id}" id="L-${d.id}"><div class="main"><div class="t1"><span class="id">${d.id}</span>${inl(
+      d.choice,
+    )}</div><div class="t2">${lk(d.why)}</div></div><span class="tm hov">${d.by === 'user' ? '你定的' : 'Agent 定的'}</span></div>`;
+  }
+
+  // ── 右栏：Workers ──────────────────────────────────
+  const GROUPS = [
+    ['waiting_user', '等你回答'],
+    ['error', '出错'],
+    ['working', '工作中'],
+    ['waiting_system', '等系统'],
+    ['idle', '空闲'],
+  ];
+
+  function listHtml() {
+    const act = M.sortedActive();
+    const out = GROUPS.map(([s, label]) => {
+      const ws = act.filter((w) => w.state === s);
+      return ws.length ? grp('g-' + s, label, ws.length, ws.map(workerRow).join(''), ui.secFold['g-' + s]) : '';
+    });
+    const arch = M.archivedWorkers();
+    if (arch.length)
+      out.push(grp('archived', '已归档', arch.length, arch.map(workerRow).join(''), ui.fold.archived, 'fold'));
+    return out.join('');
+  }
+  const grp = (key, label, n, body, folded, act = 'fold-sec') =>
+    `<section class="sec grp${folded ? ' folded' : ''}"><button class="sec-h" data-act="${act}" data-key="${key}"><span>${label}</span><span class="n">· ${n}</span>${I.chevDown}</button><div class="sec-b rows">${body}</div></section>`;
+
+  function workerLine2(w) {
+    const q = M.questionFor(w.name);
+    if (q) return esc(q.question);
+    if (w.status === 'archived') return esc(w.purpose);
+    if (w.state === 'waiting_system') return esc(w.reason || w.purpose);
+    if (w.state === 'error') return esc(w.error || w.purpose);
+    const t = w.tasks.map(M.task).find(Boolean);
+    return t && t.note ? inl(t.note) : esc(w.purpose);
+  }
+
+  function workerRow(w) {
+    const arch = w.status === 'archived';
+    const tasks = arch ? [] : w.tasks.map(M.task).filter(Boolean);
+    const head = `<div class="row w${tasks.length ? ' parent' : ''}${ui.worker === w.name ? ' sel' : ''}" data-worker-open="${w.name}" id="W-${
+      w.name
+    }"><span class="ico">${wIcon(w)}</span><div class="main"><div class="t1"><span class="nm">${esc(w.name)}</span>${
+      w.role ? `<span class="role">${w.role}</span>` : ''
+    }</div><div class="t2">${w.stalled ? '<span class="amber">停滞</span> · ' : ''}${workerLine2(w)}</div></div><span class="tm${
+      w.stalled ? ' amber' : ''
+    }">${arch ? '' : M.agoShort(w.since)}</span></div>`;
+    const kids = tasks
+      .map(
+        (t, i) =>
+          `<div class="row child kid${i === tasks.length - 1 ? ' last' : ''}" data-act="goto" data-ref="task:${t.id}"><span class="ico">${tIcon(
+            t,
+          )}</span><div class="main"><div class="t1"><span class="id">${t.id}</span>${esc(t.title)}</div></div><span></span></div>`,
+      )
+      .join('');
+    return head + kids;
+  }
+
+  function detailHtml(w) {
+    const arch = w.status === 'archived';
+    const tasks = w.tasks.map(M.task).filter(Boolean);
+    const word = arch ? '已归档' : M.STATE[w.state].zh;
+    const dur = arch ? (w.archivedAt ? `${w.archivedAt} 归档` : '') : M.ago(w.since);
+    let state = `${wIcon(w)}<span>${word}${dur ? ' · ' + dur : ''}</span>`;
+    if (w.stalled) state += '<span class="amber">停滞</span>';
+    if (!arch && w.state === 'waiting_system' && w.reason) state += `<span class="c3">${esc(w.reason)}</span>`;
+    const taskRows = tasks.length
+      ? `<div class="wd-tasks rows">${tasks
+          .map(
+            (t) =>
+              `<div class="row kid" data-act="goto" data-ref="task:${t.id}"><span class="ico">${tIcon(t)}</span><div class="main"><div class="t1"><span class="id">${
+                t.id
+              }</span>${esc(t.title)}</div></div><span class="tm">${t.status}</span></div>`,
+          )
+          .join('')}</div>`
+      : '';
+    const note = w.cacheExpired
+      ? `<div class="wd-note">${I.info}<span>缓存已过期，下一条输入会开第 ${w.session + 1} 条 session</span></div>`
+      : '';
+    const items = (D.sessions[w.name] || []).map((it, i) => itemHtml(it, i, w)).join('');
+    const tail =
+      !arch && w.state === 'working' && !ended()
+        ? `<div class="composing" style="padding-top:2px">${DOTS}<span>工作中</span></div>`
+        : '';
+    return `<div class="wd-name">${esc(w.name)}${w.role ? `<span class="role">${w.role}</span>` : ''}</div>
+      <div class="wd-state">${state}</div>
+      <div class="wd-purpose">${lk(w.purpose)}</div>
+      ${taskRows}${note}
+      ${divider('今天')}
+      <div class="sitems">${items}${tail}</div>`;
+  }
+
+  function itemHtml(it, i, w) {
+    switch (it.kind) {
+      case 'input':
+      case 'direct':
+        return bubble(it, { direct: it.from === 'user' || it.kind === 'direct', entry: it.entry });
+      case 'process': {
+        const id = `${w.name}:${i}`;
+        const open = ui.openProc.has(id);
+        return `<div><div class="proc${open ? ' open' : ''}" data-act="proc" data-id="${id}">${I.chevRight}<span>${esc(
+          it.summary,
+        )}</span></div>${open ? `<div class="steps">${it.steps.map((s) => `<div>${esc(s)}</div>`).join('')}</div>` : ''}</div>`;
+      }
+      case 'reply':
+        return `<div class="reply msg" data-entry="${it.entry || ''}">${M.fmt(it.text)}<span class="at">${it.at}${
+          it.entry ? `<a href="#" data-act="in-thread" data-entry="${it.entry}">在 Thread 里看</a>` : ''
+        }</span></div>`;
+      case 'question':
+        return questionHtml(it.question, 's');
+      case 'divider':
+        return divider(esc(it.text));
+      case 'system':
+        return `<div class="ssys">${I.info}<span>${esc(it.text)}</span></div>`;
+      case 'error':
+        return `<div class="serr">${I.alert}<div><div>${esc(it.text)}</div>${it.raw ? `<div class="raw">${esc(it.raw)}</div>` : ''}</div></div>`;
+      case 'live':
+        return w.state === 'working' ? `<div class="live">${esc(it.text)}</div>` : '';
+      default:
+        return it.text ? `<div class="ssys">${esc(it.text)}</div>` : '';
+    }
+  }
+
+  // ── 头部 ───────────────────────────────────────────
+  function titleBtn() {
+    if (ui.renaming) return `<input class="title-edit" value="${esc(D.coordinator.title)}" aria-label="改名">`;
+    return `<button class="title-btn" data-act="menu"><span class="tt">${esc(D.coordinator.title)}</span>${
+      ended() ? '<span class="ended-tag">已 end</span>' : ''
+    }${I.chevDown}</button>`;
+  }
+  function routerState() {
+    if (ended()) return '';
+    const r = D.router;
+    if (r.state === 'processing')
+      return `<span class="rstate">处理中${r.queued ? ` · 还排着 ${r.queued} 条` : ''}</span>`;
+    if (r.state === 'waiting_system') return '<span class="rstate">在等额度</span>';
+    if (r.state === 'error') return '<span class="rstate red">出错，正在重送</span>';
+    return '';
+  }
+  function renderHeads(w) {
+    $('#leftHead').innerHTML =
+      `${titleBtn()}<span class="grow"></span><button class="ib hide-m" data-act="collapse-left" title="收起左栏">${I.panelLeft}</button>`;
+    const act = M.activeWorkers();
+    const dot = ui.rightOpen
+      ? ''
+      : act.some((x) => x.state === 'waiting_user')
+        ? '<span class="dot amber"></span>'
+        : act.some((x) => x.state === 'error')
+          ? '<span class="dot red"></span>'
+          : '';
+    $('#centerHead').innerHTML = `${
+      ui.leftOpen ? '' : `<button class="ib hide-m" data-act="open-left" title="展开左栏">${I.panelLeft}</button>`
+    }${!ui.leftOpen || isMobile() ? titleBtn() : ''}${routerState()}<span class="grow"></span><button class="ib${
+      ui.convoOnly ? ' on' : ''
+    }" data-act="convo" title="只看对话">${I.chat}</button><button class="ib hide-m${ui.rightOpen ? ' on' : ''}" data-act="toggle-right" title="Workers">${
+      I.panelRight
+    }${dot}</button>`;
+    $('#rhList').innerHTML = `<span class="rh-t">Workers</span><span class="grow"></span>${
+      ui.expanded
+        ? ''
+        : `<button class="ib hide-m" data-act="expand" title="放大">${I.max}</button><button class="ib hide-m" data-act="close-right" title="收起">${I.x}</button>`
+    }`;
+    if (!w) {
+      $('#rhDetail').innerHTML = '';
+      return;
+    }
+    const more = `<button class="ib" data-pop="wk:${w.name}" title="详情">${I.more}</button>`;
+    $('#rhDetail').innerHTML = ui.expanded
+      ? `<div class="bc"><span class="cur">${esc(w.name)}</span></div><span class="grow"></span>${more}<button class="ib" data-act="expand" title="收回">${I.min}</button>`
+      : `<div class="bc"><button data-act="back">Workers</button><span class="sep">›</span><span class="cur">${esc(
+          w.name,
+        )}</span></div><span class="grow"></span>${more}<button class="ib hide-m" data-act="expand" title="放大">${I.max}</button><button class="ib hide-m" data-act="close-right" title="收起">${
+          I.x
+        }</button>`;
+  }
+
+  // ── 浮出卡片 ───────────────────────────────────────
+  const pop = $('#pop');
+  function findEntry(seq) {
+    for (const b of D.thread) {
+      for (const t of b.triggers || []) if (t.seq === seq) return t;
+      if (b.entry && b.entry.seq === seq) return b.entry;
+    }
+    return null;
+  }
+  const kv = (rows) =>
+    `<dl class="pop-kv">${rows
+      .filter((r) => r && r[1])
+      .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`)
+      .join('')}</dl>`;
+  const inThread = (seq) =>
+    seq
+      ? `<div class="pop-f"><a href="#" class="lnk" data-act="in-thread" data-entry="${seq}">在 Thread 里看</a></div>`
+      : '';
+  const refs = (ids) => ids.map((x) => M.linkify(esc(x))).join('、');
+
+  function popHtml(key) {
+    const i = key.indexOf(':');
+    const type = key.slice(0, i);
+    const id = key.slice(i + 1);
+    if (type === 'trig') {
+      const e = findEntry(+id);
+      if (!e) return '';
+      const w = M.worker(e.from);
+      const task = w && w.tasks[0];
+      return `<div class="pop-h"><span class="nm">${esc(e.from)}</span>${task ? `<span>${task}</span>` : ''}<span>${e.at}</span></div><div class="pop-b">${M.fmt(
+        e.text,
+      )}</div><div class="pop-f"><a href="#" class="lnk" data-act="open-session" data-worker="${e.from}" data-entry="${e.seq}">打开 session 并定位</a></div>`;
+    }
+    if (type === 'sys') {
+      const e = findEntry(+id);
+      return e
+        ? `<div class="pop-h"><span>系统</span><span>${e.at}</span></div><div class="pop-b">${lk(e.text)}</div>`
+        : '';
+    }
+    if (type === 'acts') {
+      const b = D.thread.find((x) => x.id === id);
+      if (!b) return '';
+      const rows = (b.calls || [])
+        .filter((c) => !c.hidden)
+        .map((c) => `<span class="tm">${c.at}</span><span>${lk(c.text)}</span>`)
+        .join('');
+      return `<div class="pop-h"><span>Router 这一轮的动作</span></div><div class="pop-acts">${rows}</div>`;
+    }
+    if (type === 'task') {
+      const t = M.task(id);
+      if (!t) return '';
+      const blk = M.blockingFor(t.id);
+      return `<div class="pop-h"><span>${t.id}</span><span>${t.status}</span><span>${M.ago(t.since)}</span>${
+        t.status === 'todo' && M.isReady(t) ? '<span>ready</span>' : ''
+      }</div><div class="pop-t">${esc(t.title)}</div><div class="pop-b c2">${M.fmt(t.desc)}</div>${kv([
+        ['现状', inl(t.note)],
+        ['交给', t.workers.length ? t.workers.map(nmRef).join('、') : '<span class="c3">还没交给谁</span>'],
+        ['依赖', t.depends.length ? refs(t.depends) : ''],
+        ['挡着它', blk.length ? blk.map((f) => `${M.linkify(f.id)} ${esc(f.title)}`).join('<br>') : ''],
+        ['上一级', t.parent ? refs([t.parent]) : ''],
+      ])}${inThread(t.entry)}`;
+    }
+    if (type === 'flag') {
+      const f = M.flag(id);
+      if (!f) return '';
+      return `<div class="pop-h"><span>${f.id}</span>${
+        f.status === 'open' && f.blocking ? '<span class="amber">挡着工作</span>' : `<span>${f.status}</span>`
+      }<span>${f.at}</span></div><div class="pop-t">${esc(f.title)}</div>${kv([
+        ['影响', lk(f.impact)],
+        ['现在', lk(f.now)],
+        ['关联', refs(f.links)],
+      ])}${inThread(f.entry)}`;
+    }
+    if (type === 'dec') {
+      const d = M.decision(id);
+      if (!d) return '';
+      return `<div class="pop-h"><span>${d.id}</span><span>${d.by === 'user' ? '你定的' : 'Agent 定的'}</span><span>${d.at}</span></div><div class="pop-t">${inl(
+        d.choice,
+      )}</div>${kv([
+        ['为什么', lk(d.why)],
+        ['关联', refs(d.links)],
+      ])}${inThread(d.entry)}`;
+    }
+    if (type === 'qa') {
+      const q = M.question(id);
+      if (!q) return '';
+      const chosen = q.status === 'answered' ? String(q.answer).slice(0, 1) : '';
+      const opts = q.options
+        .map(
+          (o) =>
+            `<div class="${o.key === chosen ? 'on' : ''}">${o.key}　${esc(o.label)}${o.key === chosen ? '　← 你选的' : ''}</div>`,
+        )
+        .join('');
+      return `<div class="pop-h"><span>${q.id}</span><span>替 <span class="nm">${esc(q.worker)}</span> 问</span><span>${q.at}</span></div><div class="pop-t">${esc(
+        q.question,
+      )}</div><div class="pop-b c2">${lk(q.impact)}</div><div class="pop-opts">${opts}</div>${
+        q.status === 'cancelled'
+          ? kv([['取消', lk(q.cancelReason)]])
+          : q.answeredAt
+            ? kv([['回答', `${esc(q.answer)} · ${q.answeredAt}`]])
+            : ''
+      }`;
+    }
+    if (type === 'wk') {
+      const w = M.worker(id);
+      if (!w) return '';
+      return `${kv([
+        ['Agent', esc(w.agent)],
+        ['Model', esc(w.model)],
+        ['Context', `${Math.round(w.context * 100)}%`],
+        ['目录', `${esc(w.dir)}${w.worktree ? '<span class="c3">　worktree</span>' : ''}`],
+        ['Session', `第 ${w.session} 条`],
+      ])}${
+        w.role === 'leader' && !ended()
+          ? `<div class="pop-f"><button class="lnk" data-act="switch" data-who="${w.name}">换一条 session</button></div>`
+          : ''
+      }`;
+    }
+    return '';
+  }
+
+  function openPop(key, anchor) {
+    closePop();
+    const html = popHtml(key);
+    if (!html) return;
+    ui.pop = key;
+    pop.innerHTML = html;
+    pop.hidden = false;
+    anchor.classList.add('popped');
+    placePop(anchor);
+  }
+  function closePop() {
+    ui.pop = null;
+    pop.hidden = true;
+    $$('.popped').forEach((e) => e.classList.remove('popped'));
+  }
+  function placePop(anchor) {
+    const r = anchor.getBoundingClientRect();
+    const inLeft = !!anchor.closest('#left');
+    const inHead = !!anchor.closest('.head');
+    pop.style.left = '0px';
+    pop.style.top = '0px';
+    const pw = pop.offsetWidth;
+    const ph = pop.offsetHeight;
+    let x;
+    let y;
+    if (inLeft && !inHead && !isMobile()) {
+      x = r.right + 14;
+      y = r.top - 8;
+    } else if (inHead) {
+      x = r.right - pw;
+      y = r.bottom + 6;
+    } else {
+      x = r.left;
+      y = r.bottom + 6;
+    }
+    x = clamp(x, 12, window.innerWidth - pw - 12);
+    if (y + ph > window.innerHeight - 12) y = inLeft ? window.innerHeight - ph - 12 : r.top - ph - 6;
+    pop.style.left = `${x}px`;
+    pop.style.top = `${Math.max(12, y)}px`;
+  }
+
+  // ── 菜单（title ⌄，唯一的菜单）─────────────────────
+  const menu = $('#menu');
+  function menuHtml() {
+    const c = D.coordinator;
+    const r = D.router;
+    const seg = [
+      ['light', '浅色'],
+      ['dark', '深色'],
+      ['system', '跟随系统'],
+    ]
+      .map(
+        ([v, l]) =>
+          `<button class="${(ui.theme || 'system') === v ? 'on' : ''}" data-act="theme" data-v="${v}">${l}</button>`,
+      )
+      .join('');
+    return `<button class="mi" data-act="rename">改名</button>
+      <button class="mi" data-act="switch" data-who="router"${ended() ? ' disabled' : ''}>换 Router 的 session</button>
+      ${ended() ? '<button class="mi" data-act="reopen">Reopen</button>' : '<button class="mi" data-act="end">End</button>'}
+      <div class="msep"></div>
+      <div class="minfo">${esc(c.project)} · ${esc(c.device)} · ${esc(c.dir)}<br>Router：${esc(r.agent)} · ${esc(r.model)} · 第 ${r.session} 条 session · context ${Math.round(
+        r.context * 100,
+      )}%</div>
+      <div class="mi" style="cursor:default;background:none">主题<span class="seg">${seg}</span></div>
+      <button class="mi" data-act="reset-layout">重置布局</button>
+      <button class="mi" disabled>回到 Coordinator 首页</button>`;
+  }
+  function openMenu(anchor) {
+    closePop();
+    menu.innerHTML = menuHtml();
+    menu.hidden = false;
+    menu.dataset.anchor = anchor.closest('#left') ? 'left' : 'center';
+    const r = anchor.getBoundingClientRect();
+    menu.style.left = `${clamp(r.left, 12, window.innerWidth - menu.offsetWidth - 12)}px`;
+    menu.style.top = `${r.bottom + 6}px`;
+  }
+  const closeMenu = () => {
+    menu.hidden = true;
+  };
+  function confirmEnd() {
+    const n = M.workingCount();
+    menu.innerHTML = `<div class="confirm"><p>End 这个 Coordinator？${
+      n ? `还有 ${n} 个 Worker 在工作，会被停下。` : '之后可以 reopen。'
+    }</p><div class="btns"><button class="btn plain" data-act="menu-close">取消</button><button class="btn solid" data-act="end-confirm">End</button></div></div>`;
+  }
+
+  // ── 提示条 ─────────────────────────────────────────
+  let toastT = 0;
+  function toast(text) {
+    const t = $('#toast');
+    t.innerHTML = `${I.info}<span>${esc(text)}</span><button class="ib" data-act="toast-x" title="关掉">${I.xs}</button>`;
+    t.hidden = false;
+    clearTimeout(toastT);
+    toastT = setTimeout(() => (t.hidden = true), 4200);
+  }
+
+  // ── 布局 ───────────────────────────────────────────
+  const app = $('#app');
+  function layout() {
+    app.classList.toggle('expanded', ui.expanded && !isMobile());
+    app.dataset.m = ui.mobile;
+    if (isMobile()) {
+      app.style.gridTemplateColumns = '';
+      ['#left', '#right'].forEach((s) => ($(s).hidden = false));
+      $$('.split').forEach((s) => (s.hidden = true));
+      return;
+    }
+    $('#left').hidden = !ui.leftOpen;
+    $('[data-split="left"]').hidden = !ui.leftOpen;
+    $('#right').hidden = !ui.rightOpen;
+    $('[data-split="right"]').hidden = !ui.rightOpen;
+    const W = app.clientWidth;
+    let lw = ui.leftOpen ? ui.lw : 0;
+    let rw = ui.rightOpen ? (ui.worker ? ui.rwDetail : ui.rwList) : 0;
+    let over = lw + rw + (ui.leftOpen ? 1 : 0) + (ui.rightOpen ? 1 : 0) + 480 - W;
+    if (over > 0 && rw) {
+      const d = Math.min(over, rw - 300);
+      rw -= d;
+      over -= d;
+    }
+    if (over > 0 && lw) lw -= Math.min(over, lw - 220);
+    app.style.gridTemplateColumns = `${lw}px ${ui.leftOpen ? 1 : 0}px minmax(0, 1fr) ${ui.rightOpen ? 1 : 0}px ${rw}px`;
+  }
+  const saveLayout = () => ['lw', 'rwList', 'rwDetail', 'leftOpen', 'rightOpen'].forEach((k) => store.set(k, ui[k]));
+
+  $$('.split').forEach((sp) => {
+    sp.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      sp.setPointerCapture(e.pointerId);
+      sp.classList.add('drag');
+      document.body.classList.add('dragging');
+      const which = sp.dataset.split;
+      const move = (ev) => {
+        if (which === 'left') ui.lw = clamp(ev.clientX, 220, 400);
+        else {
+          const v = clamp(window.innerWidth - ev.clientX, 300, 760);
+          if (ui.worker) ui.rwDetail = v;
+          else ui.rwList = v;
+        }
+        layout();
+      };
+      const up = () => {
+        sp.classList.remove('drag');
+        document.body.classList.remove('dragging');
+        sp.removeEventListener('pointermove', move);
+        saveLayout();
+      };
+      sp.addEventListener('pointermove', move);
+      sp.addEventListener('pointerup', up, { once: true });
+      sp.addEventListener('pointercancel', up, { once: true });
+    });
+    sp.addEventListener('dblclick', () => {
+      if (sp.dataset.split === 'left') ui.lw = DEF.lw;
+      else if (ui.worker) ui.rwDetail = DEF.rwDetail;
+      else ui.rwList = DEF.rwList;
+      layout();
+      saveLayout();
+    });
+  });
+  window.addEventListener('resize', () => {
+    layout();
+    if (ui.pop) closePop();
+  });
+
+  // ── 重画 ───────────────────────────────────────────
+  let lastW = null;
+  function render() {
+    const ts = $('#threadScroll');
+    const tBottom = ts.scrollHeight - ts.scrollTop - ts.clientHeight < 60;
+    const tTop = ts.scrollTop;
+    const lb = $('#leftBody');
+    const lTop = lb.scrollTop;
+    const wl = $('#wkList');
+    const wlTop = wl.scrollTop;
+    const ss = $('#wkScroll');
+    const sBottom = ss.scrollHeight - ss.scrollTop - ss.clientHeight < 60;
+    const sTop = ss.scrollTop;
+    const ae = document.activeElement;
+    const aeId = ae && ae.id && /^qin-/.test(ae.id) ? ae.id : null;
+
+    const w = M.worker(ui.worker);
+    renderHeads(w);
+    lb.innerHTML = leftHtml();
+    $('#thread').innerHTML = threadHtml();
+    $('#asks').innerHTML = asksHtml();
+    wl.innerHTML = listHtml();
+    $('#right').classList.toggle('detail', !!w);
+    $('#session').innerHTML = w ? detailHtml(w) : '';
+    updateDocks(w);
+    layout();
+
+    $$('.q-own textarea').forEach((ta) => {
+      if (ui.drafts[ta.id]) ta.value = ui.drafts[ta.id];
+    });
+    ts.scrollTop = ui.stick || tBottom ? ts.scrollHeight : tTop;
+    ui.stick = false;
+    lb.scrollTop = lTop;
+    wl.scrollTop = wlTop;
+    if (w && w.name === lastW) ss.scrollTop = ui.sstick || sBottom ? ss.scrollHeight : sTop;
+    else if (w) ss.scrollTop = ss.scrollHeight;
+    ui.sstick = false;
+    lastW = w ? w.name : null;
+    if (aeId) {
+      const el = document.getElementById(aeId);
+      if (el) el.focus({ preventScroll: true });
+    }
+    if (ui.pop) {
+      const a = $(`[data-pop="${ui.pop}"]`);
+      if (a && a.offsetParent) {
+        pop.innerHTML = popHtml(ui.pop);
+        a.classList.add('popped');
+        placePop(a);
+      } else closePop();
+    }
+    $$('#mnav button').forEach((b) => b.classList.toggle('on', b.dataset.pane === ui.mobile));
+  }
+
+  function updateDocks(w) {
+    const off = ended();
+    $('#composer').hidden = off;
+    $('#under').hidden = off;
+    $('#endedBar').hidden = !off;
+    const arch = w && w.status === 'archived';
+    $('#wcomp').hidden = !w || off || arch;
+    $('#wnote').hidden = !(w && (off || arch));
+    $('#wnote').textContent = arch ? '已归档。要再用，告诉 Router' : off ? '这个 Coordinator 已经 end' : '';
+    $('#winput').placeholder = w ? `对 ${w.name} 说…` : '';
+    $('#wstop').hidden = !(w && w.state === 'working' && !off && !arch);
+  }
+
+  // ── 跳转 ───────────────────────────────────────────
+  function flash(el) {
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1700);
+  }
+  function openWorker(name, entry) {
+    if (!M.worker(name)) return;
+    closePop();
+    ui.worker = name;
+    ui.rightOpen = true;
+    saveLayout();
+    if (isMobile()) ui.mobile = 'right';
+    render();
+    if (entry) {
+      const el = $(`#session [data-entry="${entry}"]`);
+      if (el) {
+        el.scrollIntoView({ block: 'center' });
+        flash(el);
+      }
+    }
+    const row = $(`#W-${CSS.escape(name)}`);
+    if (row && ui.expanded) row.scrollIntoView({ block: 'nearest' });
+  }
+  function focusLeft(id) {
+    closePop();
+    ui.expanded = false;
+    ui.leftOpen = true;
+    saveLayout();
+    if (isMobile()) ui.mobile = 'left';
+    const kind = id[0];
+    ui.secFold[kind === 'T' ? 'tasks' : kind === 'F' ? 'flags' : 'decisions'] = false;
+    if (kind === 'T') {
+      const t = M.task(id);
+      if (t && (t.status === 'done' || t.status === 'dropped')) ui.fold.tasksDone = false;
+    }
+    if (kind === 'F') {
+      const f = M.flag(id);
+      if (f && f.status !== 'open') ui.fold.flagsClosed = false;
+    }
+    if (kind === 'D' && D.decisions.findIndex((d) => d.id === id) >= 3) ui.fold.decMore = false;
+    render();
+    const el = $(`#L-${id}`);
+    if (el) {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      flash(el);
+    }
+  }
+  function focusQuestion(qid) {
+    closePop();
+    ui.expanded = false;
+    if (isMobile()) ui.mobile = 'router';
+    ui.focusQ = qid;
+    render();
+    const el = $(`#q-${qid}-thread`);
+    if (el) {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.focus({ preventScroll: true });
+    }
+  }
+  function jumpEntry(seq, { pop: wantPop = true } = {}) {
+    const b = M.blockOfSeq(seq);
+    if (!b) return;
+    closePop();
+    ui.expanded = false;
+    if (isMobile()) ui.mobile = 'router';
+    render();
+    let el = $(`#thread [data-seqs~="${seq}"]`);
+    if (!el && ui.convoOnly) {
+      ui.convoOnly = false;
+      render();
+      el = $(`#thread [data-seqs~="${seq}"]`);
+    }
+    const blk = $(`#thread [data-block="${b.id}"]`);
+    if (!wantPop) el = (blk && $('.reply', blk)) || blk;
+    el = el || blk;
+    if (!el) return;
+    el.scrollIntoView({ block: 'center' });
+    if (wantPop && el.dataset.pop) {
+      ui.noCloseUntil = performance.now() + 300;
+      openPop(el.dataset.pop, el);
+    } else flash(el);
+  }
+  function goRef(ref) {
+    const { type, id } = M.parseRef(ref);
+    if (type === 'worker') openWorker(id);
+    else if (type === 'task' || type === 'flag' || type === 'decision') focusLeft(id);
+    else if (type === 'question') focusQuestion(id);
+    else if (type === 'entry') jumpEntry(+id);
+  }
+  function moveWorker(d) {
+    const names = $$('#wkList .row.w').map((el) => el.dataset.workerOpen);
+    if (!names.length) return;
+    const i = names.indexOf(ui.worker);
+    openWorker(names[clamp(i + d, 0, names.length - 1)]);
+  }
+
+  // ── 输入框 ─────────────────────────────────────────
+  const input = $('#input');
+  const winput = $('#winput');
+  function grow(ta, min, max) {
+    ta.style.height = 'auto';
+    ta.style.height = `${clamp(ta.scrollHeight, min, max)}px`;
+  }
+  const wgrow = () => grow(winput, $('#wcomp').classList.contains('open') ? 44 : 22, 176);
+  const imeEnter = (e) => e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229;
+
+  function renderAtt() {
+    const chip = (a, i, w) =>
+      `<span class="chip"${a.url ? ` style="background-image:url(${a.url})"` : ''}>${a.url ? '' : I.image}<button class="rm" data-act="rm-att" data-i="${i}" data-w="${w}" title="去掉">${I.xs}</button></span>`;
+    $('#att').innerHTML = ui.atts.map((a, i) => chip(a, i, 0)).join('');
+    $('#watt').innerHTML = ui.watts.map((a, i) => chip(a, i, 1)).join('');
+  }
+  function addFiles(files, list) {
+    Array.from(files).forEach((f) => {
+      const a = { name: f.name || '粘贴的图片', size: `${Math.max(1, Math.round(f.size / 1024))} KB` };
+      if (f.type && f.type.indexOf('image/') === 0) a.url = URL.createObjectURL(f);
+      list.push(a);
+    });
+    renderAtt();
+  }
+  function wireDrop(box, list) {
+    box.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+      e.preventDefault();
+      box.classList.add('drop');
+    });
+    box.addEventListener('dragleave', () => box.classList.remove('drop'));
+    box.addEventListener('drop', (e) => {
+      box.classList.remove('drop');
+      if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+      e.preventDefault();
+      addFiles(e.dataTransfer.files, list());
+    });
+  }
+  wireDrop($('#composer'), () => ui.atts);
+  wireDrop($('#wcomp'), () => ui.watts);
+  input.addEventListener('paste', (e) => {
+    const fs = e.clipboardData && e.clipboardData.files;
+    if (fs && fs.length) {
+      e.preventDefault();
+      addFiles(fs, ui.atts);
+    }
+  });
+  winput.addEventListener('paste', (e) => {
+    const fs = e.clipboardData && e.clipboardData.files;
+    if (fs && fs.length) {
+      e.preventDefault();
+      addFiles(fs, ui.watts);
+      $('#wcomp').classList.add('open');
+    }
+  });
+
+  function sendRouter() {
+    const text = input.value;
+    const atts = ui.atts.slice();
+    if (!text.trim() && !atts.length) return;
+    const m = /^@([A-Za-z0-9_-]+)\s+/.exec(text);
+    const target = m && M.worker(m[1]) && M.worker(m[1]).status === 'active' ? m[1] : null;
+    ui.stick = true;
+    M.send(text, { attachments: atts });
+    input.value = '';
+    grow(input, 24, 192);
+    ui.atts = [];
+    renderAtt();
+    if (target) toast(`直接发给了 ${target}`);
+  }
+  function sendWorker() {
+    const text = winput.value;
+    const atts = ui.watts.slice();
+    if (!ui.worker || (!text.trim() && !atts.length)) return;
+    ui.sstick = true;
+    M.send(text, { to: ui.worker, attachments: atts });
+    winput.value = '';
+    ui.watts = [];
+    renderAtt();
+    wgrow();
+  }
+
+  // @名字 的候选
+  const mention = $('#mention');
+  function updateMention() {
+    const before = input.value.slice(0, input.selectionStart);
+    const m = /(^|\s)@([A-Za-z0-9_-]*)$/.exec(before);
+    if (!m) return hideMention();
+    const q = m[2].toLowerCase();
+    const list = M.sortedActive().filter((w) => w.name.toLowerCase().indexOf(q) === 0);
+    if (!list.length) return hideMention();
+    ui.mention = { start: before.length - m[2].length - 1, list: list.map((w) => w.name), i: 0 };
+    renderMention();
+  }
+  function renderMention() {
+    if (!ui.mention) return;
+    mention.innerHTML = ui.mention.list
+      .map((n, i) => {
+        const w = M.worker(n);
+        return `<button class="${i === ui.mention.i ? 'on' : ''}" data-act="pick" data-name="${n}">${wIcon(w)}<span>${esc(n)}</span><span class="role">${
+          w.role || ''
+        }</span></button>`;
+      })
+      .join('');
+    mention.hidden = false;
+  }
+  function hideMention() {
+    ui.mention = null;
+    mention.hidden = true;
+  }
+  function pickMention(name) {
+    if (!ui.mention) return;
+    const v = input.value;
+    const caret = input.selectionStart;
+    const s = ui.mention.start;
+    input.value = `${v.slice(0, s)}@${name} ${v.slice(caret)}`;
+    const p = s + name.length + 2;
+    input.setSelectionRange(p, p);
+    hideMention();
+    input.focus();
+  }
+
+  input.addEventListener('input', () => {
+    grow(input, 24, 192);
+    updateMention();
+  });
+  input.addEventListener('blur', () => setTimeout(hideMention, 150));
+  input.addEventListener('keydown', (e) => {
+    if (ui.mention) {
+      const n = ui.mention.list.length;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        ui.mention.i = (ui.mention.i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+        renderMention();
+        return;
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && !e.isComposing) {
+        e.preventDefault();
+        pickMention(ui.mention.list[ui.mention.i]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        hideMention();
+        return;
+      }
+    }
+    if (imeEnter(e)) {
+      e.preventDefault();
+      sendRouter();
+    }
+  });
+  winput.addEventListener('focus', () => {
+    $('#wcomp').classList.add('open');
+    wgrow();
+  });
+  winput.addEventListener('blur', () => {
+    if (!winput.value.trim() && !ui.watts.length) {
+      $('#wcomp').classList.remove('open');
+      wgrow();
+    }
+  });
+  winput.addEventListener('input', wgrow);
+  winput.addEventListener('keydown', (e) => {
+    if (imeEnter(e)) {
+      e.preventDefault();
+      sendWorker();
+    }
+  });
+
+  // ── 事件 ───────────────────────────────────────────
+  function applyTheme() {
+    const r = document.documentElement;
+    if (!ui.theme) return;
+    if (ui.theme === 'system') r.removeAttribute('data-theme');
+    else r.setAttribute('data-theme', ui.theme);
+  }
+
+  function act(name, el) {
+    const d = el.dataset;
+    switch (name) {
+      case 'fold-sec':
+        ui.secFold[d.key] = !ui.secFold[d.key];
+        return render();
+      case 'fold':
+        ui.fold[d.key] = !ui.fold[d.key];
+        return render();
+      case 'sum':
+        ui.sumOpen = !ui.sumOpen;
+        return render();
+      case 'menu':
+        return menu.hidden ? openMenu(el) : closeMenu();
+      case 'menu-close':
+        return closeMenu();
+      case 'collapse-left':
+        ui.leftOpen = false;
+        saveLayout();
+        return render();
+      case 'open-left':
+        ui.leftOpen = true;
+        saveLayout();
+        return render();
+      case 'toggle-right':
+        ui.rightOpen = !ui.rightOpen;
+        saveLayout();
+        return render();
+      case 'close-right':
+        ui.rightOpen = false;
+        ui.expanded = false;
+        saveLayout();
+        return render();
+      case 'expand':
+        ui.expanded = !ui.expanded;
+        if (ui.expanded && !ui.worker) {
+          const first = M.sortedActive()[0];
+          ui.worker = first ? first.name : null;
+        }
+        closePop();
+        return render();
+      case 'back':
+        ui.worker = null;
+        closePop();
+        return render();
+      case 'convo':
+        ui.convoOnly = !ui.convoOnly;
+        closePop();
+        return render();
+      case 'answer': {
+        const card = el.closest('.qcard');
+        const ta = card && $('textarea', card);
+        const text = ta ? ta.value : '';
+        if (ta) delete ui.drafts[ta.id];
+        $$(`[id^="qin-${d.q}-"]`).forEach((t) => delete ui.drafts[t.id]);
+        ui.focusQ = null;
+        return M.answer(d.q, { option: d.key, text });
+      }
+      case 'ask':
+        return focusQuestion(d.q);
+      case 'goto':
+        return goRef(d.ref);
+      case 'open-session':
+        return openWorker(d.worker, d.entry);
+      case 'in-thread':
+        closePop();
+        return jumpEntry(+d.entry, { pop: !el.closest('#session') });
+      case 'switch':
+        closeMenu();
+        closePop();
+        M.switchSession(d.who);
+        return toast(d.who === 'router' ? 'Router 换了一条 session，从简报接上' : `${d.who} 换了一条 session`);
+      case 'rename': {
+        closeMenu();
+        ui.renaming = true;
+        render();
+        const inp = $$('.title-edit').find((x) => x.offsetParent);
+        if (inp) {
+          inp.focus();
+          inp.select();
+        }
+        return;
+      }
+      case 'end':
+        return confirmEnd();
+      case 'end-confirm':
+        closeMenu();
+        return M.end();
+      case 'reopen':
+        closeMenu();
+        return M.reopen();
+      case 'theme':
+        ui.theme = d.v;
+        store.set('theme', ui.theme);
+        applyTheme();
+        menu.innerHTML = menuHtml();
+        return;
+      case 'reset-layout':
+        Object.assign(ui, DEF, { leftOpen: true, rightOpen: true, expanded: false });
+        saveLayout();
+        closeMenu();
+        return render();
+      case 'proc':
+        if (ui.openProc.has(d.id)) ui.openProc.delete(d.id);
+        else ui.openProc.add(d.id);
+        return render();
+      case 'stop':
+        return M.interrupt(ui.worker);
+      case 'toast-x':
+        $('#toast').hidden = true;
+        return;
+      case 'rm-att':
+        (d.w === '1' ? ui.watts : ui.atts).splice(+d.i, 1);
+        return renderAtt();
+      case 'mpane':
+        ui.mobile = d.pane;
+        closePop();
+        return render();
+      case 'pick':
+        return pickMention(d.name);
+      default:
+    }
+  }
+
+  document.addEventListener('mousedown', (e) => {
+    // 选候选时别让输入框先失焦
+    if (e.target.closest('#mention')) e.preventDefault();
+  });
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    const a = t.closest('a.ref');
+    if (a) {
+      e.preventDefault();
+      closePop();
+      closeMenu();
+      return goRef(a.dataset.ref);
+    }
+    const ac = t.closest('[data-act]');
+    if (ac && !ac.disabled) {
+      e.preventDefault();
+      if (!ac.closest('#menu') && ac.dataset.act !== 'menu') closeMenu();
+      return act(ac.dataset.act, ac);
+    }
+    const wo = t.closest('[data-worker-open]');
+    if (wo) {
+      closeMenu();
+      return openWorker(wo.dataset.workerOpen);
+    }
+    const tp = t.closest('[data-pop]');
+    if (tp) {
+      closeMenu();
+      if (ui.pop === tp.dataset.pop) return closePop();
+      return openPop(tp.dataset.pop, tp);
+    }
+    if (!t.closest('#pop')) closePop();
+    if (!t.closest('#menu')) closeMenu();
+    if (ui.focusQ && !t.closest('.qcard')) {
+      ui.focusQ = null;
+      $$('.qcard.focus').forEach((c) => c.classList.remove('focus'));
+    }
+  });
+  document.addEventListener('input', (e) => {
+    const ta = e.target;
+    if (ta.matches && ta.matches('.q-own textarea')) {
+      ui.drafts[ta.id] = ta.value;
+      grow(ta, 40, 160);
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (t.classList && t.classList.contains('title-edit')) {
+      if (e.key === 'Enter' && !e.isComposing) {
+        ui.renaming = false;
+        M.rename(t.value);
+        render();
+      } else if (e.key === 'Escape') {
+        ui.renaming = false;
+        render();
+      }
+      return;
+    }
+    if (t.matches && t.matches('.q-own textarea') && imeEnter(e)) {
+      e.preventDefault();
+      if (!t.value.trim()) return;
+      delete ui.drafts[t.id];
+      ui.focusQ = null;
+      return M.answer(t.dataset.q, { text: t.value });
+    }
+    if (e.key === 'Escape') {
+      if (ui.pop) return closePop();
+      if (!menu.hidden) return closeMenu();
+      if (ui.expanded) {
+        ui.expanded = false;
+        return render();
+      }
+      if (ui.focusQ) {
+        ui.focusQ = null;
+        return render();
+      }
+      return;
+    }
+    const typing = /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '');
+    if (ui.expanded && !typing && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      moveWorker(e.key === 'ArrowDown' ? 1 : -1);
+    }
+  });
+  document.addEventListener('focusout', (e) => {
+    if (e.target.classList && e.target.classList.contains('title-edit') && ui.renaming) {
+      setTimeout(() => {
+        if (ui.renaming) {
+          ui.renaming = false;
+          render();
+        }
+      }, 0);
+    }
+  });
+  document.addEventListener(
+    'scroll',
+    (e) => {
+      if (!ui.pop || performance.now() < ui.noCloseUntil) return;
+      if (e.target === pop || (e.target.closest && e.target.closest('#pop'))) return;
+      closePop();
+    },
+    true,
+  );
+
+  // ── 启动 ───────────────────────────────────────────
+  applyTheme();
+  M.on(() => render());
+  render();
+  const seen = $('#seen');
+  if (seen) $('#threadScroll').scrollTop = Math.max(0, seen.offsetTop - 12);
+})();
+
+</script>
+</body></html>

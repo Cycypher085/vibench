@@ -1,0 +1,180 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { paths } from '@/app/paths.ts';
+import { agentPresets } from '@/storybook/fixtures.ts';
+import { coordinatorWorld } from '@/storybook/scenes/coordinators.ts';
+import { CoordinatorsPage } from './CoordinatorsPage.tsx';
+
+function configuredWorld() {
+  const world = coordinatorWorld();
+  const record = world.coordinators!.find((row) => row.id === 'c-search')!;
+  const claude = {
+    text: 'sonnet',
+    choice: { agent: 'claude', model: 'claude-sonnet-5-5', effort: null },
+    problem: null,
+  } as const;
+  record.preference = {
+    source: 'project',
+    files: [
+      { scope: 'project', path: '~/code/vibench/.agents/coordinator.yaml', state: 'ok', problems: [] },
+      { scope: 'global', path: '~/.agents/coordinator.yaml', state: 'ok', problems: [] },
+    ],
+    appliedAt: record.createdAt,
+    overrides: [
+      { path: 'router.notify', by: 'start' },
+      { path: 'guidelines', by: 'session' },
+    ],
+    router: { models: [claude], readProject: false, notify: true },
+    worker: { models: [claude] },
+    roles: [
+      {
+        name: 'reader',
+        description: '检查改动',
+        instructions: '记录证据',
+        readOnly: true,
+        fullContext: true,
+        independentCheck: true,
+        canWriteTasks: false,
+        models: [
+          { text: 'neon/high', choice: null, problem: 'unknown_model' },
+          { text: 'sol/high', choice: { agent: 'codex', model: 'gpt-6.1-sol', effort: 'high' }, problem: null },
+          claude,
+        ],
+      },
+    ],
+    guidelines: '检查改动后记录证据。\n先看测试。\n再核对页面。',
+  };
+  return world;
+}
+
+const meta = {
+  title: 'Coordinator/配置',
+  id: 'coordinator-models',
+  component: CoordinatorsPage,
+  parameters: { url: paths.coordinator('c-search'), world: configuredWorld() },
+  globals: { viewport: { value: 'wide', isRotated: false } },
+} satisfies Meta<typeof CoordinatorsPage>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Start: Story = {
+  name: '新建菜单里为一个项目单独选模型，写出它现在用的；Esc 只关选择器',
+  parameters: { url: paths.newCoordinator(), world: { ...coordinatorWorld(), agentPresets: agentPresets() } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: '新建 Coordinator' }));
+    const menu = within(await canvas.findByRole('menu', { name: '选项目' }));
+    await userEvent.click(menu.getByText('高级'));
+    const option = await menu.findByRole('option', { name: /为 notes-site 单独选择/ });
+    await userEvent.selectOptions(menu.getByRole('combobox', { name: 'Coordinator 模型' }), option);
+    await expect(document.querySelector('.menu.at-new')).not.toHaveTextContent(/Router|Provider/);
+    await userEvent.click(await menu.findByRole('button', { name: /^Coordinator 的模型： ?Sonnet 5.5/ }));
+    const picker = within(await within(document.body).findByRole('dialog', { name: '选 Coordinator 的模型' }));
+    await userEvent.click(await picker.findByRole('radio', { name: /claude-opus-5-5 · high/ }));
+    await userEvent.keyboard('{Escape}');
+    await expect(canvas.getByRole('menu', { name: '选项目' })).toBeVisible();
+    await userEvent.click(menu.getByRole('menuitem', { name: /notes-site/ }));
+    const thread = await canvas.findByRole('main', { name: 'Thread' });
+    await userEvent.click(within(thread).getByRole('button', { name: '新的 Coordinator' }));
+    const section = within(await within(thread).findByRole('region', { name: '配置' }));
+    await expect(section.getByRole('region', { name: 'Coordinator' })).toHaveTextContent(/high开工时选的/);
+    await expect(await section.findByText('Opus 5.5')).toBeVisible();
+  },
+};
+
+export const InvalidProjectFile: Story = {
+  name: '项目文件写错时使用全局文件，写出哪份和第几行',
+  parameters: { url: paths.newCoordinator(), world: { ...coordinatorWorld(), coordinatorProjectErrorLine: 2 } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: '新建 Coordinator' }));
+    const menu = within(await canvas.findByRole('menu', { name: '选项目' }));
+    await userEvent.click(await menu.findByRole('menuitem', { name: /notes-site/ }));
+    const thread = within(await canvas.findByRole('main', { name: 'Thread' }));
+    await userEvent.click(thread.getByRole('button', { name: '新的 Coordinator' }));
+    const section = within(await thread.findByRole('region', { name: '配置' }));
+    await expect(section.getByText(/^项目配置文件写错了，没有用它。第 2 行/)).toBeVisible();
+    await userEvent.click(section.getByRole('button', { name: '重新读取' }));
+    await expect(await section.findByRole('alert')).toHaveTextContent(
+      /^重新读取配置没成功：项目文件 .*\/\.agents\/coordinator\.yaml 格式错误（第 2 行）$/,
+    );
+    await expect(section.getByText(/^以下来自全局配置文件/)).toBeVisible();
+  },
+};
+
+async function openMenu(canvasElement: HTMLElement) {
+  const column = within(await within(canvasElement).findByRole('main', { name: 'Thread' }));
+  await userEvent.click(column.getByRole('button', { expanded: false, name: /全文搜索|发布|Coordinator/ }));
+  return within(await column.findByRole('dialog', { name: 'Coordinator 的菜单' }));
+}
+
+export const TitleMenu: Story = {
+  name: '标题菜单：当前会话和生效配置，重新读取后写出取消的改动',
+  play: async ({ canvasElement }) => {
+    const menu = await openMenu(canvasElement);
+    const session = menu.getByRole('region', { name: '当前会话' });
+    // The device's names for the models are read when the menu opens.
+    await expect(await within(session).findByText('Sonnet 5.5')).toBeVisible();
+    await expect(session).toHaveTextContent('medium');
+    await expect(session).toHaveTextContent('5% (1M)');
+    await expect(menu.getByText('没写 effort，这是默认档')).toBeVisible();
+    const section = within(menu.getByRole('region', { name: '配置' }));
+    await expect(section.getByText(/^以下来自项目配置文件/)).toBeVisible();
+    await expect(section.getByText('中途改了 1 项').parentElement).toHaveTextContent(
+      '中途改了 1 项：Guidelines。只对这个 Coordinator 生效，重新读取会取消',
+    );
+    await expect(section.getByText('开工时选的')).toBeVisible();
+    await userEvent.click(section.getByRole('button', { name: '展开 1 个' }));
+    const role = section.getByRole('list', { name: 'Roles' });
+    await expect(role).toHaveTextContent('跳过了 neon/high，这台设备上没有');
+    await expect(role).toHaveTextContent('Codex 的只读只靠说明约束，工具仍可写入');
+    await expect(role).not.toHaveTextContent('记录证据');
+    for (const note of section.getAllByRole('button', { name: /的说明$/ })) await userEvent.click(note);
+    await userEvent.click(menu.getByRole('button', { name: '当前会话的说明' }));
+    await expect(menu.getByText(/是它的第 \d 条/)).toBeVisible();
+    await expect(document.querySelector('.menu.about')).not.toHaveTextContent('Router');
+    await userEvent.click(section.getByRole('button', { name: '重新读取' }));
+    await expect(await section.findByText('已重新读取，取消了中途改的：Guidelines')).toBeVisible();
+    await expect(await section.findByText(/^以下来自全局配置文件/)).toBeVisible();
+  },
+};
+
+/** c-search's session as `facts` say, opened and last active when the story runs. */
+function sessionWorld(facts: object, life?: { state: string; endedAt: string }) {
+  const world = configuredWorld();
+  const { demo } = world.coordinators!.find((row) => row.id === 'c-search')!;
+  const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+  const session = { ...demo.work.router.session!, startedAt: ago(7500), lastActivityAt: ago(125), ...facts };
+  demo.work = { ...demo.work, router: { ...demo.work.router, session }, ...(life && { life }) };
+  return world;
+}
+
+export const SessionClock: Story = {
+  name: '标题菜单：Last 每秒走；effort 和 Context 不知道时照实说',
+  parameters: { world: sessionWorld({ observedEffort: null, contextUsage: null }) },
+  play: async ({ canvasElement }) => {
+    const menu = await openMenu(canvasElement);
+    const session = menu.getByRole('region', { name: '当前会话' });
+    await expect(session).toHaveTextContent('effort 未知');
+    await expect(session).toHaveTextContent('Context还没有');
+    await expect(session).toHaveTextContent(/Total2 小时 \d+ 分/);
+    const last = menu.getByText('Last').nextElementSibling!;
+    const before = last.textContent;
+    await expect(before).toMatch(/^\d+ 分 \d+ 秒前$/);
+    await waitFor(() => expect(last.textContent).not.toBe(before), { timeout: 3000 });
+  },
+};
+
+export const EndedMenu: Story = {
+  name: '标题菜单：已经 End，写最后一条会话，只能 Reopen',
+  parameters: { world: sessionWorld({}, { state: 'ended', endedAt: new Date(Date.now() - 240_000).toISOString() }) },
+  play: async ({ canvasElement }) => {
+    const menu = await openMenu(canvasElement);
+    await expect(menu.getByText('最后一条会话')).toBeVisible();
+    await expect(menu.queryByText('Last')).toBeNull();
+    await expect(menu.getByText('Total').nextElementSibling).toHaveTextContent('2 小时');
+    for (const name of ['改名', 'End', '换一条会话', '重新读取'])
+      await expect(menu.queryByRole('button', { name })).toBeNull();
+    await expect(menu.getByRole('button', { name: 'Reopen' })).toBeEnabled();
+  },
+};

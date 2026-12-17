@@ -1,0 +1,713 @@
+import { StorageDirectory } from './domain/storage.ts';
+import './domain/issue-subscriptions.ts';
+import { issueView } from './domain/issue-views/issue.ts';
+import { readFileSync, realpathSync } from 'node:fs';
+import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https';
+import { createTunnelDispatch, type DispatchTunnel } from './relay/ingress.ts';
+import { StreamRegistry } from './relay/streams.ts';
+import { PushService, webPushSender, type PushSender } from './domain/push.ts';
+import { ChallengeStore } from './auth/challenges.ts';
+import { PasskeyService } from './auth/passkeys.ts';
+import { FollowUpAgentSettingsService } from './domain/follow-up-agent-settings.ts';
+import { AppearanceSettingsService } from './domain/appearance.ts';
+import { SetupGuideService } from './domain/setup-guide/service.ts';
+import { ClaudeRuntimeSettingsService } from './domain/claude-runtime.ts';
+import { AnthropicHttp, type AnthropicFetch } from './domain/anthropic-http.ts';
+import { ClaudeApiCredentialsService, resolveClaudeApi } from './domain/claude-api-credentials.ts';
+import { FileServer } from './domain/file-serving.ts';
+import { WorktreeService } from './domain/issue-sessions/worktrees.ts';
+import { PromptService, ReporterSettingsService } from './domain/prompts.ts';
+import { ReporterService, type Reporter } from './domain/issue-sessions/reporter.ts';
+import { AgentAccess } from './domain/agent-access.ts';
+import { SessionTemplateService } from './domain/session-templates.ts';
+import { DeviceAccessService } from './domain/device-access.ts';
+import { PairingService } from './domain/pairing.ts';
+import { DeviceChecks } from './domain/device-checks.ts';
+import { guardCommand } from './domain/claude-guard.ts';
+import { AgentSessions } from './domain/agent-sessions.ts';
+import { agents, type AdapterRegistry } from './agents/registry.ts';
+import { declineWords } from './agents/decline-words.ts';
+import { AgentDirectory } from './domain/agent-directory.ts';
+import { attachCoordinatorPush, type CoordinatorPushSchedule } from './domain/coordinator-push.ts';
+import { CoordinatorService } from './domain/coordinators.ts';
+import { purgeExpiredArtifacts } from './domain/coordinator-files.ts';
+import { CoordinatorNotices } from './domain/coordinator-notices.ts';
+import { AgentPresets } from './domain/agent-presets.ts';
+import type { IncomingMessage, Server } from 'node:http';
+import type { Duplex } from 'node:stream';
+import type { AddressInfo } from 'node:net';
+import { getRequestListener } from '@hono/node-server';
+import { createServer as createHttpServer } from 'node:http';
+import { createWebEntry } from './http/web-entry.ts';
+import { DeviceEntryListener, createDeviceEntry, type ListenerState } from './http/device-entry.ts';
+import { endAfterDrain } from './http/end-after-drain.ts';
+import { DISPATCHER_WS_PATH } from '@vibench/protocol';
+import type { SessionsApi } from '@vibench/sessions';
+import { CliClientService } from './auth/cli-clients.ts';
+import { AuthService } from './auth/service.ts';
+import { WebEventBus } from './bus.ts';
+import type { Config } from './config.ts';
+import { type Db, migrationsDir, openDatabase } from './db/client.ts';
+import { TerminalHub } from './domain/herdr-terminals.ts';
+import { HerdrDirectory } from './domain/herdr.ts';
+import { MonitorDirectory } from './domain/monitor.ts';
+import { DeviceService } from './domain/devices.ts';
+import { IssueService } from './domain/issue-service.ts';
+import { ProjectService } from './domain/projects.ts';
+
+import { QueuePump } from './domain/issue-sessions/queue-pump.ts';
+import { DispatcherGateway } from './gateway/gateway.ts';
+import { startUpdates } from './domain/update-check.ts';
+import { createHttpApp } from './http/app.ts';
+import { type Logger, consoleLogger } from './logger.ts';
+import { HostRelay } from './relay/host.ts';
+import { UNJOINED_HOST } from './auth/pairing.ts';
+import { runHostCommand, runServerCommand } from './auth/owner-commands.ts';
+import { serverVersions } from './http/version.ts';
+import { subjectActivityEvents } from './domain/issue-sessions/activities.ts';
+
+import { useProxyInputs } from './domain/issue-sessions/pending.ts';
+import { IssueSessionService } from './domain/issue-sessions/service.ts';
+import type { Timers } from './domain/issue-sessions/wait.ts';
+import { IssueSessionEvents } from './domain/issue-sessions/events.ts';
+import { pushIssueSessions } from './domain/issue-sessions/push.ts';
+
+export interface RuntimeOptions {
+  pushSender?: PushSender;
+  anthropicFetch?: AnthropicFetch;
+  agents?: AdapterRegistry;
+  /** The random number a usage limit's wait on the device ends with (tests). */
+  usageLimit?: { random?: () => number };
+  /** How long after a failed attempt the entrance for the other Macs tries to listen again (10 s). */
+  deviceEntryRetryMs?: number;
+  /**
+   * The sessions of @vibench/sessions: how often their tick runs (1 s; 0: only when a test calls it) and how
+   * long the emergency stop waits for one to end (120 s).
+   */
+  agentSessions?: { tickMs?: number; stopWaitMs?: number };
+  /** The device engine's Issue sessions: how long a stop is waited for (120 s) and the timers of its waits. */
+  issueSessions?: { stopWaitMs?: number; timers?: Timers };
+  /** Deterministic scheduling of the Coordinator push window in tests. */
+  coordinatorPushSchedule?: CoordinatorPushSchedule;
+
+  /** How long the side agent that finds a summary has to answer. */
+  reporter?: { timeoutMs?: number };
+  /** Deterministic Reporter injection for unit tests only. */
+  testReporter?: (
+    real: ReporterService,
+    db: Db,
+    bus: WebEventBus,
+    now: () => Date,
+    /** What applyReport takes the plan of a session on a device with (the real Reporter has it from here too). */
+    sessions: Pick<SessionsApi, 'addRequest'>,
+  ) => Reporter;
+  now?: () => Date;
+  logger?: Logger;
+  /** Where the browser entrance writes its access lines. Default: the logger's info. */
+  webLog?: (line: string) => void;
+  /** Opens config.dbPath. Default: openDatabase. Tests give ':memory:' a copy of a database migrated once. */
+  openDatabase?: (path: string) => Db;
+}
+
+export interface Runtime {
+  config: Config;
+  db: Db;
+  bus: WebEventBus;
+  gateway: DispatcherGateway;
+  auth: AuthService;
+  claudeApiCredentials: ClaudeApiCredentialsService;
+  /** The entries for the user's commands on the Issues' sessions (issue-on-sessions.md 6BC). */
+  issueSessions: IssueSessionService;
+  /** The sessions of @vibench/sessions, the Issues' and the Coordinators'. */
+  agentSessions: AgentSessions;
+  coordinator: CoordinatorService;
+  /** A Coordinator's notices delivered by Web Push (11b). */
+  coordinatorNotices: CoordinatorNotices;
+  queuePump: QueuePump;
+  reporter: Reporter;
+  push: PushService;
+  herdr: HerdrDirectory;
+  herdrTerminals: TerminalHub;
+  monitor: MonitorDirectory;
+  storage: StorageDirectory;
+  server: Server;
+  /** The browser entrance (config.webDist / webPort); undefined when not configured. */
+  webServer?: Server;
+  /** The entrance for the other Macs (config.deviceBind / devicePort); undefined when not configured. */
+  deviceServer?: Server | HttpsServer;
+  /** In-process only: the device-channel entry the relay connector uses, and the open SSE/channel registry. */
+  tunnel: { dispatch: DispatchTunnel; streams: StreamRegistry };
+  listen(): Promise<{ port: number }>;
+  /** crash: as if the process died (tests): sends in flight are not waited for, and their results never booked. */
+  close(options?: { crash?: boolean }): Promise<void>;
+}
+
+/**
+ * How main.ts starts the server: what the previous run left unfinished is sorted out before any dispatcher
+ * or browser can connect, then it listens.
+ */
+export async function startRuntime(runtime: Runtime): Promise<{ port: number }> {
+  runtime.issueSessions.recoverAfterRestart();
+  runtime.agentSessions.sessions.recoverAfterRestart();
+  // Before they are looked at: the open Coordinators still on a session from before the sessions moved to the
+  // devices are ended (sessions-on-device.md question 10).
+  runtime.coordinator.endUpgraded((sessionId) => runtime.agentSessions.sessions.legacy(sessionId));
+  runtime.coordinator.coordinators.recover();
+  return await runtime.listen();
+}
+
+function createDeviceListener(config: Config, handle: ReturnType<typeof createDeviceEntry>, logger: Logger) {
+  if (!config.deviceBind) return undefined;
+  const { deviceTlsCert, deviceTlsKey } = config;
+  if (!deviceTlsCert && !deviceTlsKey) {
+    if (config.claudeApiProtectedDeviceEntry)
+      logger.warn('Claude API on the device entrance requires devices.tls_cert and devices.tls_key');
+    return createHttpServer(handle);
+  }
+  try {
+    if (!deviceTlsCert || !deviceTlsKey) throw new Error('devices.tls_cert and devices.tls_key must be set together');
+    return createHttpsServer(
+      { cert: readFileSync(deviceTlsCert), key: readFileSync(deviceTlsKey), minVersion: 'TLSv1.2' },
+      handle,
+    );
+  } catch (error) {
+    logger.error('device TLS entrance disabled', { error: String(error) });
+    return undefined;
+  }
+}
+
+/** Wires the parts together. Nothing listens until listen() is called. */
+export function createRuntime(config: Config, options: RuntimeOptions = {}): Runtime {
+  const now = options.now ?? (() => new Date());
+  const logger = options.logger ?? consoleLogger;
+  const hostedOrigin = config.webOrigin ?? 'https://app.vibench.dev';
+  const relay = config.relayStateDir
+    ? new HostRelay(config.relayStateDir, serverVersions(config), { directPort: config.directPort, hostedOrigin })
+    : undefined;
+  let relayStarted: Promise<void> | undefined;
+
+  const migrationsFolder = migrationsDir({ VIBENCH_RESOURCE_DIR: config.resourceDir });
+  const db = (
+    options.openDatabase ?? ((path) => openDatabase(path, { migrationsFolder, backup: config.migrationBackup, logger }))
+  )(config.dbPath);
+  const bus = new WebEventBus();
+  // Hosted subscriptions hold only for the passkey scope of the moment (passkeys is created further down).
+  const push = new PushService(db, config, now, logger, options.pushSender ?? webPushSender, () => passkeys.scope());
+  push.attach(bus);
+  const gateway = new DispatcherGateway({
+    secret: config.dispatcherSecret,
+    helloTimeoutMs: config.helloTimeoutMs,
+    connectionTimeoutMs: config.connectionTimeoutMs,
+    commandTimeoutMs: config.commandTimeoutMs,
+    now,
+    logger,
+    hooks: {
+      authenticateDevice: (token) => pairing.authenticate(token),
+      allowDevice: (id, shared) => devices.allowDevice(id, shared),
+      beforeCommand: (deviceId, command) => guardCommand(db, deviceId, command),
+      onVersionMismatch: (id, version) => devices.recordVersionMismatch(id, version),
+      onHello: (hello) => {
+        deviceChecks.invalidate(hello.dispatcher.id);
+        agentDirectory.invalidate(hello.dispatcher.id);
+        devices.recordHello(hello);
+        herdr.recordHello(hello.dispatcher.id, hello.herdr);
+        return {
+          // The sessions that run on the device: what each side has of them (question 3).
+          sync: agentSessions.sessions.onHello(hello.dispatcher.id, hello),
+          sessionsConfig: {
+            serverUrl: agentAccess.serverUrl(hello.dispatcher.id),
+            idleTimeoutMs: config.idleTimeoutMs,
+            autoResume: config.autoResume,
+            declineWords: declineWords(),
+          },
+        };
+      },
+      onClaudeGuard: (deviceId, guard) => {
+        const changed = devices.recordGuard(deviceId, guard);
+        // Only a change voids Claude probes; the snapshot sent again after welcome must not fail the resumes hello started.
+        if (changed) agentDirectory.invalidate(deviceId, 'claude');
+        // Claude may run again: the Reporters and follow-ups that waited for it. After the probes were voided: a
+        // Reporter that began first would have its own probe voided under it and fail.
+        if (guard.state === 'clear') {
+          reporter.onReady(deviceId);
+          issueSessions.onClaudeClear(deviceId);
+        }
+      },
+      onReady: (deviceId) => {
+        // The welcome is out: the proxy sends this device commands once it said sessions.synced.
+        agentSessions.sessions.onReady(deviceId);
+        storage.onReady(deviceId);
+        // What waited for the device about its Issues' sessions waits for sessions.synced (onSynced above): the
+        // Reporters, the merges to settle and the follow-ups (B-3, B-6).
+        herdrTerminals.ready(deviceId);
+        void deviceAccess
+          .onReady(deviceId)
+          .then(() => deviceChecks.run(deviceId))
+          .catch((error) => logger.warn('device check failed', { deviceId, error: String(error) }));
+      },
+      onHerdrState: (deviceId, message) => herdr.recordState(deviceId, message),
+      onMonitorState: (deviceId, message) => monitor.recordState(deviceId, message),
+      // The one entrance for what a device says about its own sessions: the proxy's.
+      onSessionsMessage: (deviceId, message) => agentSessions.onFrame(deviceId, message),
+      onHerdrTerminalFrame: (deviceId, message) => herdrTerminals.frame(deviceId, message),
+      onHerdrTerminalClosed: (deviceId, message) => herdrTerminals.closed(deviceId, message),
+      onDisconnect: (deviceId) => {
+        agentSessions.sessions.onDisconnect(deviceId);
+        devices.recordDisconnect(deviceId);
+        herdrTerminals.disconnect(deviceId);
+        herdr.disconnect(deviceId);
+        monitor.disconnect(deviceId);
+      },
+    },
+  });
+
+  const agentAccess = new AgentAccess(
+    config,
+    gateway,
+    () => (server.address() as AddressInfo | null)?.port ?? config.port,
+  );
+  const pairing = new PairingService(
+    db,
+    config,
+    now,
+    () => (server.address() as AddressInfo | null)?.port ?? config.port,
+  );
+  const auth = new AuthService(db, config, now);
+  const devices = new DeviceService(db, gateway, bus, now);
+  let agentDirectory: AgentDirectory;
+  const anthropic = new AnthropicHttp(config.anthropicProxy, options.anthropicFetch);
+  const claudeApiCredentials = new ClaudeApiCredentialsService(
+    db,
+    bus,
+    config.agentKey,
+    now,
+    (key, signal) => anthropic.testKey(key, signal),
+    (userId) => {
+      agentDirectory?.invalidateCredential(userId);
+      for (const device of devices.list()) devices.publish(device.id, userId);
+    },
+  );
+  const herdr = new HerdrDirectory(devices, bus, now, {
+    notifyHerdr: (notice) => push.notifyHerdr(notice),
+    suppress: (deviceId, paneId) => herdrTerminals.watched(deviceId, paneId),
+  });
+  const herdrTerminals = new TerminalHub(herdr, gateway, logger);
+  herdr.changed = (deviceId) => herdrTerminals.syncDevice(deviceId);
+  const monitor = new MonitorDirectory(db, gateway, now);
+  const storage = new StorageDirectory(db, config, gateway, monitor, now);
+  devices.processes = (deviceId) => monitor.summary(deviceId);
+  devices.removed = (deviceId) => {
+    herdrTerminals.removeDevice(deviceId);
+    herdr.remove(deviceId);
+    monitor.remove(deviceId);
+    storage.remove(deviceId);
+  };
+  const random = options.usageLimit?.random ?? Math.random;
+  const agentSessions = new AgentSessions({
+    db,
+    gateway,
+    secret: config.agentKey,
+    resolveClaudeApi: (deviceId, userId) => resolveClaudeApi(gateway, deviceId, claudeApiCredentials, userId),
+    credentialBalance: ({ userId, version, at, low }) => {
+      if (low) claudeApiCredentials.markBalanceLow(userId, at, version);
+      else claudeApiCredentials.clearBalanceLow(userId, at, version);
+    },
+    quotaChanged: (deviceId) => devices.publish(deviceId),
+    now,
+    logger,
+    stopWaitMs: options.agentSessions?.stopWaitMs,
+    // What waited for the device about its Issues' sessions reads their replica: after sessions.synced, not the
+    // welcome (审阅组 6 S5). issueSessions is made below; nothing is synced before the server listens.
+    onSynced: (deviceId) => {
+      reporter.onReady(deviceId);
+      issueSessions.onReady(deviceId);
+    },
+  });
+  devices.agentSessionsRunning = (deviceId) => agentSessions.sessions.runningCount(deviceId);
+  let agentTicks: ReturnType<typeof setInterval> | undefined;
+  let artifactTicks: ReturnType<typeof setInterval> | undefined;
+  function purgeArtifacts() {
+    try {
+      logger.info('cleared expired Artifacts', purgeExpiredArtifacts(db, now(), config.artifactRetentionDays));
+    } catch (error) {
+      logger.error('could not clear expired Artifacts', { error: String(error) });
+    }
+  }
+  const projects = new ProjectService(db, gateway, devices, now);
+  const worktrees = new WorktreeService(db, gateway, bus, now, logger, issueView);
+  const issues = new IssueService(db, bus, now, worktrees);
+  const prompts = new PromptService(db, now, agentAccess.cliPath);
+  agentDirectory = new AgentDirectory(
+    gateway,
+    devices,
+    projects,
+    options.agents ?? agents,
+    now,
+    logger,
+    claudeApiCredentials,
+  );
+  const followUpAgentSettings = new FollowUpAgentSettingsService(db);
+  const coordinator = new CoordinatorService({
+    db,
+    bus,
+    gateway,
+    agentDirectory,
+    sessions: agentSessions.sessions,
+    now,
+    random,
+    logger,
+    coordinatorLimits: config.coordinatorLimits,
+    isAdmitting: (tx, id) => issueSessions.isAdmitting(tx, id),
+  });
+  const detachCoordinatorPush = attachCoordinatorPush(
+    coordinator,
+    agentSessions.sessions,
+    bus,
+    logger,
+    options.coordinatorPushSchedule,
+  );
+  monitor.agentProcessOwners = { sessions: agentSessions.sessions, coordinators: coordinator.coordinators };
+  const coordinatorNotices = new CoordinatorNotices(db, coordinator.coordinators, push, now, logger);
+  coordinatorNotices.attach();
+  const deviceChecks = new DeviceChecks(db, gateway, devices, agentDirectory, now);
+  const deviceAccess = new DeviceAccessService(db, gateway, devices, deviceChecks, now, logger);
+  devices.accessRemove = (id, finish) => deviceAccess.remove(id, finish);
+  devices.accessTargetChanged = (id) => deviceAccess.targetChanged(id);
+  projects.syncRoots = (id) => deviceAccess.syncRoots(id);
+  deviceChecks.accessDetail = (id) => deviceAccess.detail(id);
+  devices.readiness = (deviceId) => deviceChecks.readiness(deviceId);
+  const sideAgentSettings = new ReporterSettingsService(db);
+  const realReporter = new ReporterService(db, gateway, bus, now, logger, {
+    directory: agentDirectory,
+    settings: sideAgentSettings,
+    agentAccess,
+    agents: options.agents,
+    timeoutMs: options.reporter?.timeoutMs,
+    settleMerge: (id, reportId) => issueSessions.settleMerge(id, reportId),
+    followUp: (id, kind, reportId) => issueSessions.startFollowUp(id, kind, reportId),
+    sessions: agentSessions.sessions,
+  });
+  const reporter = options.testReporter?.(realReporter, db, bus, now, agentSessions.sessions) ?? realReporter;
+  const issueSessions = new IssueSessionService(db, gateway, bus, now, logger, {
+    issueView,
+    sessions: agentSessions.sessions,
+    worktrees,
+    prompts,
+    agentAccess,
+    reporter,
+    directory: agentDirectory,
+    backgroundTimeoutMs: config.backgroundTimeoutMs,
+    commandTimeoutMs: config.commandTimeoutMs,
+    ...options.issueSessions,
+  });
+  // The Issues' sessions on the devices (issue-on-sessions.md 6BC): their events and pushes.
+  const issueEvents = new IssueSessionEvents(
+    db,
+    agentSessions.sessions,
+    {
+      publish: (events) => bus.publish([...events, ...subjectActivityEvents(db, events)]),
+      ending: (issueId) => issueSessions.isEnding(issueId),
+      report: (sessionId) => void reporter.begin(sessionId),
+      observe: (issueId) => void worktrees.queueObserve(issueId),
+      settleMerge: (sessionId, reportId) => void issueSessions.settleMerge(sessionId, reportId),
+    },
+    now,
+    logger,
+  );
+  issueEvents.start();
+  const stopIssuePush = pushIssueSessions(
+    db,
+    agentSessions.sessions,
+    (events) => bus.publish([...events, ...subjectActivityEvents(db, events)]),
+    logger,
+    now,
+    (subscriber) => bus.subscribe(subscriber),
+  );
+  // Session.pendingInputs of the Issues' sessions on the devices: the proxy's (issue-sessions/pending.ts).
+  const restoreInputs = useProxyInputs(
+    (sessionId, tx) => agentSessions.sessions.pendingInputs(sessionId, tx as never) as never,
+  );
+  // The queue for the main branch: what is admitted when (kb/docs/server-api.md「主分支持有与排队」).
+  const queuePump = new QueuePump({
+    db,
+    bus,
+    sessions: issueSessions,
+    isOnline: (deviceId) => gateway.isOnline(deviceId),
+    logger,
+  });
+  queuePump.start();
+
+  const hostPairing = () => relay?.pairingState() ?? UNJOINED_HOST;
+  const passkeys = new PasskeyService(db, config, now, auth, new ChallengeStore(now), hostPairing);
+  const setupGuide = new SetupGuideService({
+    db,
+    now,
+    bus,
+    gateway,
+    devices,
+    coordinator,
+    issueAgents: followUpAgentSettings,
+    hostPairing,
+    passkeyScope: () => passkeys.scope(),
+  });
+  // Every revocation closes the streams and device channels of the logins it ended, at once; one that
+  // bypassed this process is caught at the push channel's ping interval.
+  const streams = new StreamRegistry({ now, isActive: (hash) => auth.isActive(hash), recheckMs: config.streamPingMs });
+  auth.revoked = ({ loginHashes, passkeyIds, pushSubscriptionIds }) => {
+    streams.closeByLogins(loginHashes);
+    for (const id of passkeyIds ?? []) streams.closeByPasskey(id);
+    push.cancel(pushSubscriptionIds ?? []);
+  };
+  const dispatcherUpgrade =
+    (entry: 'owner' | 'loopback' | 'device') => (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+      const { pathname } = new URL(request.url ?? '/', 'http://localhost');
+      if (pathname !== DISPATCHER_WS_PATH) {
+        socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+        return;
+      }
+      const protectedDevice =
+        entry === 'device' &&
+        config.claudeApiProtectedDeviceEntry &&
+        // Not `instanceof TLSSocket`: on Bun the socket of an HTTPS request is not one, but says it is encrypted.
+        'encrypted' in request.socket &&
+        request.socket.encrypted === true &&
+        config.deviceBind &&
+        request.socket.localAddress === config.deviceBind &&
+        !['0.0.0.0', '::'].includes(config.deviceBind);
+      gateway.handleUpgrade(
+        request,
+        socket,
+        head,
+        entry === 'owner' ? 'owner' : protectedDevice ? 'device' : undefined,
+      );
+    };
+  const updates = startUpdates(config);
+  relay?.setHooks({
+    ownerUpgrade: config.claudeApiLoopback ? dispatcherUpgrade('owner') : undefined,
+    hostCommand: async (command) => {
+      if (command.command === 'pair_code' || command.command === 'server_status')
+        return runServerCommand(command, {
+          config,
+          db,
+          pairing,
+          devices,
+          isLoopback: (id) => gateway.isLoopback(id),
+          update: updates.read(),
+          listeners: {
+            server: listenerState(server),
+            web: webServer ? listenerState(webServer) : null,
+            devices: deviceEntry?.state() ?? null,
+          },
+        });
+      if (command.command !== 'stop_session') return runHostCommand(command, passkeys, auth);
+      if (config.dbPath === ':memory:' || realpathSync(config.dbPath) !== realpathSync(command.dbPath))
+        throw new Error('database_mismatch');
+      if (agentSessions.owns(command.sessionId)) return agentSessions.stop(command.sessionId);
+      // An Issue's session; one from before the switch has nothing to stop.
+      return issueSessions.stopSession(command.sessionId);
+    },
+    hostChanged: () => {
+      auth.revokePasskeyLogins(passkeys.scope());
+      push.hostChanged(hostPairing().hostId);
+      setupGuide.changed();
+    },
+  });
+  const app = createHttpApp({
+    readUpdate: updates.read,
+    now,
+    cliClients: new CliClientService(db, now),
+    localDeviceId: () => gateway.localDeviceId(),
+    localWebOrigin: () => {
+      const port = webServer && listenerState(webServer)?.port;
+      return port ? `http://127.0.0.1:${port}` : null;
+    },
+    streams,
+    hostPairing,
+    passkeys,
+    push,
+    herdr,
+    herdrTerminals,
+    monitor,
+    storage,
+    db,
+    config,
+    pairing,
+    logger,
+    bus,
+    auth,
+    devices,
+    projects,
+    issues,
+    issueSessions,
+    worktrees,
+    prompts,
+    sessionTemplates: new SessionTemplateService(db, now, agentAccess.cliPath),
+    reporter,
+    sideAgentSettings,
+    followUpAgentSettings,
+    claudeRuntimeSettings: new ClaudeRuntimeSettingsService(db, now),
+    claudeApiCredentials,
+    appearanceSettings: new AppearanceSettingsService(db, now, bus),
+    setupGuide,
+    agentDirectory,
+    coordinator,
+    agentSessions: agentSessions.sessions,
+    deviceChecks,
+    deviceAccess,
+    agentPresets: new AgentPresets(db, now),
+    fileServer: new FileServer(db, gateway, logger),
+  });
+  const tunnel = { dispatch: createTunnelDispatch((request) => app.fetch(request), hostedOrigin), streams };
+  relay?.setTunnelDispatch(tunnel.dispatch, streams, logger);
+  // Every listener's responses go through endAfterDrain: on Bun a big body ended in one go is cut off for a slow reader.
+  const server = createHttpServer(endAfterDrain(getRequestListener(app.fetch)));
+  server.on('upgrade', dispatcherUpgrade('loopback'));
+  const deviceServer = createDeviceListener(config, endAfterDrain(createDeviceEntry({ fetch: app.fetch })), logger);
+  deviceServer?.on('upgrade', dispatcherUpgrade('device'));
+  const deviceEntry = deviceServer
+    ? new DeviceEntryListener(deviceServer, {
+        bind: config.deviceBind!,
+        port: config.devicePort,
+        retryMs: options.deviceEntryRetryMs ?? 10_000,
+        logger,
+      })
+    : undefined;
+  const webServer =
+    config.webDist && config.webPort !== undefined
+      ? createHttpServer(
+          endAfterDrain(
+            createWebEntry({
+              dist: config.webDist,
+              fetch: app.fetch,
+              log: options.webLog ?? ((line) => logger.info('web', { access: line })),
+            }),
+          ),
+        )
+      : undefined;
+
+  return {
+    config,
+    db,
+    bus,
+    gateway,
+    auth,
+    issueSessions,
+    claudeApiCredentials,
+    agentSessions,
+    coordinator,
+    coordinatorNotices,
+    queuePump,
+    reporter,
+    push,
+    herdr,
+    herdrTerminals,
+    monitor,
+    storage,
+    server,
+    webServer,
+    deviceServer,
+    tunnel,
+    listen: async () => {
+      if (webServer) await listenOn(webServer, config.webPort!, '127.0.0.1');
+      // Not awaited for success: a sub-device's entrance that cannot listen yet does not keep this Mac's from starting.
+      await deviceEntry?.start();
+      return new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(config.port, config.host, () => {
+          const tickMs = options.agentSessions?.tickMs ?? 1_000;
+          if (tickMs > 0 && !agentTicks) {
+            agentTicks = setInterval(() => {
+              try {
+                agentSessions.sessions.tick();
+              } catch (error) {
+                logger.error('the sessions tick failed', { error: String(error) });
+              }
+              try {
+                coordinator.coordinators.tick();
+              } catch (error) {
+                logger.error('the Coordinator tick failed', { error: String(error) });
+              }
+              try {
+                coordinatorNotices.tick();
+              } catch (error) {
+                logger.error('the Coordinator notices tick failed', { error: String(error) });
+              }
+            }, tickMs);
+            agentTicks.unref();
+          }
+          if (config.artifactRetentionDays > 0 && !artifactTicks) {
+            purgeArtifacts();
+            artifactTicks = setInterval(purgeArtifacts, 24 * 60 * 60 * 1000);
+            artifactTicks.unref();
+          }
+          storage.start();
+          monitor.startPurgeTicks((error) =>
+            logger.error('could not delete old device samples', { error: String(error) }),
+          );
+          relayStarted = relay?.start();
+          // start() has read the registration before it first waits. The passkey logins of another host
+          // identity or web origin (changed while the Server was stopped, e.g. by an offline leave or
+          // join) go before any request is served; with the state unreadable the identity is unknown.
+          if (!hostPairing().stateError) auth.revokePasskeyLogins(passkeys.scope());
+          resolve({ port: (server.address() as AddressInfo).port });
+        });
+      });
+    },
+    close: async (options = {}) => {
+      clearInterval(artifactTicks);
+      artifactTicks = undefined;
+      clearInterval(agentTicks);
+      agentTicks = undefined;
+      if (options.crash) coordinatorNotices.halt();
+      updates.close();
+      coordinatorNotices.close();
+      detachCoordinatorPush();
+      issueEvents.close();
+      stopIssuePush();
+      restoreInputs();
+      coordinator.coordinators.close();
+      agentSessions.sessions.close();
+      await relayStarted;
+      streams.close();
+      herdrTerminals.close();
+      storage.close();
+      monitor.close();
+      deviceEntry?.close();
+      queuePump.close();
+      issueSessions.close();
+      reporter.close();
+      worktrees.close();
+      await gateway.close();
+      await relay?.close();
+      const closed = [server, webServer, deviceServer]
+        .filter((s): s is Server | HttpsServer => !!s && s.listening)
+        .map(
+          (s) =>
+            new Promise<void>((resolve) => {
+              s.close(() => resolve());
+              // Push channels stay open for as long as the client likes.
+              s.closeAllConnections();
+            }),
+        );
+      await Promise.all(closed);
+      await anthropic.close();
+      await push.close({ wait: !options.crash });
+      db.$client.close();
+    },
+  };
+}
+
+function listenerState(server: Server): ListenerState | null {
+  const address = server.address() as AddressInfo | null;
+  return address ? { host: address.address, port: address.port, listening: true, error: null } : null;
+}
+
+function listenOn(server: Server, port: number, host: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+}

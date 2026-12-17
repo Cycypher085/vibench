@@ -1,0 +1,10 @@
+{
+  "kind": "sessions.replica.ack",
+  "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+  "seq": 17,
+  "stale": {
+    "replicaSeq": 2,
+    "seenSeq": 4,
+    "eventId": 1
+  }
+}

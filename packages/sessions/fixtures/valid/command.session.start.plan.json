@@ -1,0 +1,13 @@
+{
+  "kind": "command",
+  "id": "cmd_03",
+  "name": "session.start",
+  "payload": {
+    "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+    "permissions": "full",
+    "cwd": "/Users/me/Code/demo",
+    "prompt": "给项目加上登录接口\n\n验收标准：\n密码错误 5 次后锁定 10 分钟",
+    "planMode": true,
+    "agent": "claude"
+  }
+}

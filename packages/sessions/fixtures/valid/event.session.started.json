@@ -1,0 +1,13 @@
+{
+  "kind": "event",
+  "name": "session.started",
+  "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+  "seq": 1,
+  "ts": "2026-09-28T10:15:30.123Z",
+  "payload": {
+    "cwd": "/Users/me/Code/demo",
+    "model": "claude-opus-5-5",
+    "transcriptPath": "/Users/me/.claude/projects/-Users-me-Code-demo/2017d63b-280b-49a1-85d9-1d572a218838.jsonl",
+    "agentSessionId": "2017d63b-280b-49a1-85d9-1d572a218838"
+  }
+}

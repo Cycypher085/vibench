@@ -1,0 +1,18 @@
+{
+  "kind": "sessions.event",
+  "sessionId": "as_01K9C0N2P3Q4R5S6T7V8W9X0Y1",
+  "owner": "issue",
+  "at": "2026-12-10T10:00:00.000Z",
+  "replicaSeq": 21,
+  "id": 6,
+  "uid": "a8f4c35d1e6b4d9a8c0f7e5b3d4a6cb9",
+  "event": "request",
+  "payload": {
+    "at": "2026-12-10T10:00:00.000Z",
+    "request": "req_01K9C0N2P3Q4R5S6T7V8W9X0Z1",
+    "item": 42,
+    "requestKind": "plan",
+    "native": true,
+    "turn": 4
+  }
+}

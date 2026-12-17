@@ -1,0 +1,2883 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设置向导 · 视觉稿</title>
+<style>
+/* 和 Tailwind 的 preflight 起同样的作用，产品的样式是在它上面写的 */
+*, *::before, *::after { box-sizing: border-box; }
+h1, h2, h3, h4, p, ol, ul, dl, dd, figure { margin: 0; padding: 0; font-size: inherit; font-weight: inherit; }
+ol, ul { list-style: none; }
+html, body { height: 100%; margin: 0; }
+svg { display: block; }
+[hidden] { display: none !important; }
+/* 看稿的工具条，不属于设计 */
+body { display: grid; grid-template-rows: auto minmax(0, 1fr); background: #fff; font: 13px/20px -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif; }
+#tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 14px; background: #2b3a4a; color: #fff; }
+#tools :is(button, select) { height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: #42566b; color: #fff; font: inherit; cursor: pointer; }
+#tools button[aria-pressed='true'] { background: #fff; color: #2b3a4a; }
+#tools p { flex: 1 1 320px; min-width: 0; color: #d5dee7; }
+#stage { min-height: 0; overflow: auto; }
+.is-bare #tools { display: none; }
+.is-bare { grid-template-rows: minmax(0, 1fr); }
+.is-phone #stage { display: grid; place-items: center; background: #dfe5ea; }
+.is-phone #stage > .crd { width: 390px; height: min(844px, 100%); border-radius: 0; }
+.is-phone:not(.is-bare) #stage > .crd { box-shadow: 0 0 0 1px #b9c4ce, 0 12px 40px rgb(0 0 0 / 18%); }
+</style>
+<style>/* The Coordinator work page, after the canvas (kb/docs/coordinator/design/canvas/project/coord.css).
+   Its own look, not DESIGN.md's (brainstorm-6 D148): neutral greys, colour for Worker tool names and states — amber asks
+   for you, red is an error, blue a reference you can follow. Every rule sits under .crd, so nothing
+   leaks into the rest of the app; dark follows <html data-theme>. */
+.crd {
+  --bg: #ffffff;
+  --pop: #ffffff;
+  --fill: #f3f3f3;
+  --fill-hover: #e9e9e9;
+  --raise: #ffffff;
+  --row-hover: #f5f5f5;
+  --line: #e8e8e8;
+  --conn: #d2d2d2;
+  --text-1: #1d1d1d;
+  --text-2: #6e6e6e;
+  --text-3: #8f8f8f;
+  --green: #2e9b58;
+  --amber: #b97d06;
+  --red: #d23f3f;
+  --red-fill: #fdecec;
+  --blue: #2a6bd1;
+  --blue-fill: #e9f0fc;
+  --blue-line: rgba(42, 107, 209, 0.32);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  color-scheme: light;
+  background: var(--bg);
+  color: var(--text-1);
+  font: 14px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+  height: 100%;
+  min-height: 560px;
+  display: grid;
+  grid-template-columns: 280px 1px minmax(0, 1fr) 1px 440px;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+  position: relative;
+}
+/* Three columns need this much: 280 + 440 beside a middle that still holds its bar and input. A
+   narrower desktop window scrolls sideways (CoordinatorFrame), the middle column in view first. */
+.crd:not(.home, .issue-dialog, .rc-pop, .tip) { min-width: 1024px; }
+[data-theme='dark'] .crd {
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --bg: #1b1b1b;
+  --pop: #242424;
+  --fill: #2a2a2a;
+  --fill-hover: #333333;
+  --raise: #3a3a3a;
+  --row-hover: #232323;
+  --line: #2e2e2e;
+  --conn: #474747;
+  --text-1: #ececec;
+  --text-2: #9b9b9b;
+  --text-3: #767676;
+  --green: #5cbf72;
+  --amber: #e1a63a;
+  --red: #ef6b6b;
+  --red-fill: rgba(239, 107, 107, 0.16);
+  --blue: #8ab4f8;
+  --blue-fill: rgba(138, 180, 248, 0.14);
+  --blue-line: rgba(138, 180, 248, 0.4);
+  color-scheme: dark;
+}
+.crd *, .crd *::before, .crd *::after { box-sizing: border-box; }
+/* What opens on hover (HoverTip.tsx): a hint over the page, a panel within it. */
+.crd.tip, .crd .tip { border: 1px solid var(--line); border-radius: 10px; background: var(--pop); color: var(--text-1); box-shadow: var(--shadow); }
+.crd.tip { display: block; width: auto; max-width: min(360px, calc(100vw - 16px)); height: auto; min-height: 0; padding: 7px 11px; font-size: 13px; line-height: 20px; white-space: pre-line; overflow-wrap: anywhere; }
+.crd.tip .tip-sub { display: block; color: var(--text-2); }
+/* The page keeps the reader's place itself (use-scroll-anchor.ts), so the browser is not to move it too. */
+.crd .th-scroll, .crd .session-scroll { overflow-anchor: none; }
+.crd .th-more { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 6px 0; font-size: 12px; color: var(--text-3); }
+.crd .th-more .lnk, .crd .th-entry > .lnk { color: var(--blue); font-size: 12px; }
+.crd .th-entry { display: flex; flex-direction: column; }
+.crd .th-entry > .lnk { align-self: flex-start; }
+.crd .newer { display: block; margin: 0 auto 8px; padding: 4px 12px; border: 1px solid var(--blue-line); border-radius: 999px; background: var(--blue-fill); color: var(--blue); font-size: 12px; text-align: center; }
+.crd .cmd-err { margin: 0 0 8px; color: var(--red); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.crd .cmd-err.in-list { padding: 6px 12px; }
+.crd .cmd-err.in-menu { margin: 0; padding: 2px 10px 8px; }
+.crd button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; }
+.crd textarea { font: inherit; color: inherit; }
+.crd ::placeholder { color: var(--text-3); opacity: 1; }
+.crd :focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; border-radius: 6px; }
+.crd p { margin: 0; }
+.crd code { font-family: var(--mono); font-size: 0.86em; background: var(--fill); padding: 0.1em 0.3em; border-radius: 4px; }
+.crd .left code { background: none; padding: 0; font-size: 0.9em; }
+.crd .c3 { color: var(--text-3); }
+.crd .amber { color: var(--amber); }
+.crd .red { color: var(--red); }
+.crd .i { display: block; flex: none; }
+@keyframes crd-spin { to { transform: rotate(360deg); } }
+
+/* State icons, 16px, drawn in CSS: round for an agent, a rounded square for a Task (ui/00-layout.md「状态图标」) */
+.crd .si { position: relative; display: inline-block; width: 16px; height: 16px; flex: none; vertical-align: -3px; }
+.crd .si::before { content: ''; position: absolute; left: 1.75px; top: 1.75px; width: 12.5px; height: 12.5px; border-radius: 50%; border: 1.5px solid currentColor; }
+.crd .si::after { content: ''; position: absolute; }
+.crd .si-idle, .crd .si-archived, .crd .si-todo { color: var(--text-3); }
+.crd .si-todo.ready { color: var(--text-2); }
+.crd .si-idle::before {
+  border: none; left: 0; top: 0; width: 16px; height: 16px; border-radius: 0; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.25' fill='none' stroke='black' stroke-width='1.5' stroke-dasharray='3.1 1.81' transform='rotate(-80 8 8)'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.25' fill='none' stroke='black' stroke-width='1.5' stroke-dasharray='3.1 1.81' transform='rotate(-80 8 8)'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+}
+.crd .si-archived::before { background: currentColor; }
+.crd .si-working { color: var(--text-2); animation: crd-spin 1.6s linear infinite; }
+.crd .si-working::before { border-right-color: transparent; }
+.crd .si-waiting_user { color: var(--amber); }
+.crd .si-waiting_user::after { left: 4.25px; top: 4.25px; width: 7.5px; height: 7.5px; border-radius: 50%; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.crd .si-waiting_system { color: var(--text-2); }
+.crd .si-waiting_system::after { left: 5.9px; top: 5.6px; width: 4.2px; height: 4.8px; border-left: 1.5px solid currentColor; border-right: 1.5px solid currentColor; }
+.crd .si-error { color: var(--red); }
+.crd .si-error::after { left: 7.2px; top: 4.6px; width: 1.6px; height: 4px; border-radius: 1px; background: currentColor; box-shadow: 0 5.2px 0 0 currentColor; }
+.crd .si-todo::before, .crd .si-doing::before, .crd .si-submitted::before, .crd .si-done::before, .crd .si-dropped::before { border-radius: 3.5px; }
+.crd .si-doing { color: var(--text-2); }
+.crd .si-doing::after { left: 4.25px; top: 8px; width: 7.5px; height: 3.75px; border-radius: 0 0 1.5px 1.5px; background: currentColor; }
+.crd .si-submitted, .crd .si-done, .crd .si-dropped { color: var(--text-3); }
+.crd .si-done::before { background: currentColor; }
+.crd .si-done::after { left: 5.6px; top: 4.4px; width: 3.4px; height: 5.8px; border-right: 1.6px solid var(--bg); border-bottom: 1.6px solid var(--bg); transform: rotate(40deg); }
+.crd .si-dropped::after { left: 7.25px; top: 1.5px; width: 1.5px; height: 13px; border-radius: 1px; background: currentColor; transform: rotate(45deg); }
+.crd .si-ended { color: var(--text-3); }
+.crd .si-ended::before { background: currentColor; }
+
+/* Line icons, one per kind of row */
+.crd .ic { display: inline-block; width: 16px; height: 16px; flex: none; background: currentColor; -webkit-mask: var(--m) center / 16px 16px no-repeat; mask: var(--m) center / 16px 16px no-repeat; }
+.crd .ic-send { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z'/%3E%3Cpath d='m21.854 2.147-10.94 10.939'/%3E%3C/svg%3E"); }
+.crd .ic-archive { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='4' rx='1'/%3E%3Cpath d='M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4'/%3E%3C/svg%3E"); }
+.crd .ic-tool { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z'/%3E%3C/svg%3E"); }
+.crd .ic-clock { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E"); }
+.crd .ic-in { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 10 5 5-5 5'/%3E%3Cpath d='M4 4v7a4 4 0 0 0 4 4h12'/%3E%3C/svg%3E"); }
+.crd .ic-bot { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 8V4H8'/%3E%3Crect width='16' height='12' x='4' y='8' rx='2'/%3E%3Cpath d='M2 14h2M20 14h2M15 13v2M9 13v2'/%3E%3C/svg%3E"); }
+.crd .ic-tasks { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 12H3M16 6H3M16 18H3M18 9v6M21 12h-6'/%3E%3C/svg%3E"); }
+.crd .ic-branch { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3v12'/%3E%3Ccircle cx='18' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M18 9a9 9 0 0 1-9 9'/%3E%3C/svg%3E"); }
+.crd .ic-chev { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E"); }
+.crd .ic-recap { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7.5V12l3 2'/%3E%3C/svg%3E"); }
+.crd .ic-fold { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 20 5-5 5 5M7 4l5 5 5-5'/%3E%3C/svg%3E"); }
+.crd .ic-unfold { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5M7 9l5-5 5 5'/%3E%3C/svg%3E"); }
+.crd .ic-down { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.crd .ic-info { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 16v-4M12 8h.01'/%3E%3C/svg%3E"); }
+.crd .ic-flag { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 21V4M5 4h11l-2 4 2 4H5'/%3E%3C/svg%3E"); }
+.crd .ic-home { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10.2 12 3.5l8.5 6.7'/%3E%3Cpath d='M5.5 8.8V20h13V8.8'/%3E%3Cpath d='M10 20v-5.5h4V20'/%3E%3C/svg%3E"); width: 18px; height: 18px; -webkit-mask-size: 18px 18px; mask-size: 18px 18px; }
+.crd .ic-coord { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='2.5' width='6' height='6' rx='1.2'/%3E%3Crect x='2.5' y='15.5' width='6' height='6' rx='1.2'/%3E%3Crect x='15.5' y='15.5' width='6' height='6' rx='1.2'/%3E%3Cpath d='M12 8.5V12'/%3E%3Cpath d='M5.5 15.5V13a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v2.5'/%3E%3C/svg%3E"); width: 18px; height: 18px; -webkit-mask-size: 18px 18px; mask-size: 18px 18px; }
+
+.crd .ic-plus { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
+.crd .ic-folder { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z'/%3E%3C/svg%3E"); }
+.crd .ic-stop { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Crect x='9' y='9' width='6' height='6' rx='1'/%3E%3C/svg%3E"); }
+.crd .ic-check { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m8.5 12.2 2.4 2.4 4.6-4.8'/%3E%3C/svg%3E"); }
+.crd .ic-ask { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01'/%3E%3C/svg%3E"); }
+.crd .ic-alert { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5h.01'/%3E%3C/svg%3E"); }
+/* What an Artifact is: a page, a document, an image, a diff, any other file */
+.crd .ic-file { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5'/%3E%3C/svg%3E"); }
+.crd .ic-doc { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5M9 13h6M9 17h4'/%3E%3C/svg%3E"); }
+.crd .ic-page { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M3 9h18M7 6.5h.01'/%3E%3C/svg%3E"); }
+.crd .ic-image { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Ccircle cx='9' cy='10' r='1.6'/%3E%3Cpath d='m21 16-4.5-4.5L8 20'/%3E%3C/svg%3E"); }
+.crd .ic-diff { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v10M7 9h10M7 19.5h10'/%3E%3C/svg%3E"); }
+
+/* Skeleton: three columns, each with its own 52px head over one line across */
+/* The one track of a column is the column's width: a line that does not wrap would otherwise widen it. */
+.crd .col { min-width: 0; min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr); }
+.crd .col.center { grid-template-rows: 52px minmax(0, 1fr) auto; position: relative; }
+.crd.home { grid-template-columns: 280px 1px minmax(0, 1fr); }
+.crd.home .col.center { grid-template-rows: 52px minmax(0, 1fr); }
+.crd .split { background: var(--line); }
+.crd .head { height: 52px; display: flex; align-items: center; gap: 2px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--line); min-width: 0; white-space: nowrap; }
+.crd .grow { flex: 1; min-width: 0; }
+.crd .ib { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 8px; color: var(--text-2); }
+.crd .ib.on { background: var(--fill); color: var(--text-1); }
+.crd .ib.link:hover { background: var(--row-hover); color: var(--text-1); }
+.crd .crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.crd .crumbs .sep { color: var(--text-3); font-size: 14px; padding: 0 2px; }
+.crd .scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--conn) transparent; min-height: 0; }
+
+/* Left column: Status, Flags, Tasks, Decisions */
+.crd .lbody { padding: 16px 20px 48px; }
+.crd .view-settings { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 24px; min-height: 44px; border-top: 1px solid var(--line); color: var(--text-2); }
+.crd .view-settings:hover { color: var(--text-1); }
+.crd .sec + .sec { margin-top: 26px; }
+.crd .sec-h { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; margin-bottom: 6px; color: var(--text-2); font-size: 13px; font-weight: 500; }
+.crd .sec-h .n { color: var(--text-3); font-weight: 400; }
+.crd .sec-h .ic { color: var(--text-3); width: 14px; height: 14px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; transition: transform 0.15s; }
+.crd .sec.folded .sec-h .ic { transform: rotate(-90deg); }
+.crd .sec-meta { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--text-3); opacity: 0; transition: opacity 0.12s; }
+.crd .sec-h:hover .sec-meta { opacity: 1; }
+.crd .sec-empty { font-size: 13px; line-height: 20px; color: var(--text-3); padding-top: 2px; }
+.crd .st { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; line-height: 1.65; }
+.crd .st-goal { color: var(--text-1); font-size: 14px; }
+.crd .st-sum { display: block; width: 100%; color: var(--text-2); }
+.crd .st-sum.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.crd .st-next { color: var(--text-2); }
+.crd .st-next .lbl { color: var(--text-3); margin-right: 6px; }
+.crd .rows { display: flex; flex-direction: column; gap: 2px; }
+.crd .row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; padding: 7px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 8px; position: relative; }
+.crd .row.noico { grid-template-columns: minmax(0, 1fr) auto; }
+.crd .row.noico.solo { grid-template-columns: minmax(0, 1fr); }
+.crd button.row:hover { background: var(--row-hover); }
+.crd .row .ico { padding-top: 2px; color: var(--text-3); display: block; }
+.crd .row .ico.amber { color: var(--amber); }
+.crd .row .main { min-width: 0; display: block; }
+.crd .t1 { display: block; font-size: 14px; line-height: 20px; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .t2 { display: -webkit-box; font-size: 13px; line-height: 18px; color: var(--text-2); margin-top: 2px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.crd .t2 .amber { color: var(--amber); }
+.crd .t2 .by { margin-right: 6px; padding: 1px 5px; border-radius: 4px; background: var(--fill); font-size: 11.5px; color: var(--text-3); }
+.crd .id { color: var(--text-3); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.crd .tm { font-size: 12px; line-height: 20px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crd .tm.hov { opacity: 0; transition: opacity 0.12s; }
+/* A stalled Worker's row (03-workers.md, frame ⑨): 「停滞 ·」 before its second line, its time amber. */
+.crd .tm.amber { color: var(--amber); }
+.crd .t2 .stall { flex: none; }
+.crd .t2 .stall::after { content: "·"; margin: 0 5px; color: var(--text-3); }
+.crd .t2 .stall:only-child::after { content: none; }
+.crd .step-line .stall::after { margin: 0 0 0 6px; }
+/* The Router's pending reminders under the head (D296): one line, the rest opened under it; the fill of 「等你回答」. */
+.crd .col.center:has(> .rmd) { grid-template-rows: 52px auto minmax(0, 1fr) auto; }
+.crd .rmd { display: flex; flex-direction: column; background: var(--fill); border-bottom: 1px solid var(--line); padding: 2px 12px; max-height: 30vh; overflow-y: auto; font-size: 13px; }
+.crd .rmd-row { display: grid; grid-template-columns: 16px auto minmax(0, 1fr) auto; column-gap: 8px; align-items: center; min-height: 26px; color: var(--text-1); }
+.crd .rmd-row .ic { color: var(--text-3); }
+.crd .rmd-at { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crd .rmd-t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.crd .rmd-more { font-size: 12px; color: var(--text-3); padding: 0 4px; border-radius: 6px; white-space: nowrap; }
+.crd .rmd.open .rmd-row { align-items: start; padding: 3px 0; line-height: 20px; }
+.crd .rmd.open .rmd-row .ic { margin-top: 3px; }
+.crd .rmd.open .rmd-t { white-space: pre-wrap; overflow-wrap: anywhere; }
+.crd .rmd-note { margin: 4px 0 2px; font-size: 12px; color: var(--text-2); }
+.crd .rmd-more:hover { color: var(--text-1); background: var(--fill-hover); }
+.crd .row:hover .tm.hov { opacity: 1; }
+.crd .foldrow { display: flex; align-items: center; gap: 4px; padding: 6px 0; margin-top: 4px; font-size: 13px; color: var(--text-3); }
+.crd .foldrow:hover { color: var(--text-1); }
+.crd .foldrow .ic { width: 14px; height: 14px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; transition: transform 0.15s; }
+.crd .foldrow.open .ic { transform: rotate(90deg); }
+.crd .row.child { margin-left: 16px; width: calc(100% - 8px); }
+.crd .row.child::before { content: ''; position: absolute; left: -8.75px; top: -2px; width: 13px; height: 19px; border-left: 1.5px solid var(--conn); border-bottom: 1.5px solid var(--conn); border-bottom-left-radius: 8px; }
+.crd .row.child.mid::after { content: ''; position: absolute; left: -8.75px; top: -2px; bottom: -2px; border-left: 1.5px solid var(--conn); }
+.crd .row.fresh { animation: crd-flash 1.6s ease-out; }
+@keyframes crd-flash {
+  0%, 35% { background-color: var(--fill-hover); }
+  100% { background-color: transparent; }
+}
+
+/* Artifacts: the fifth section of the left column, the tags under a Worker's reply and on the answer panel (kb/plans/coordinator/artifacts-ui.md) */
+.crd .sec-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.crd .sec-top .sec-h { width: auto; flex: 1; min-width: 0; margin-bottom: 0; }
+.crd .sec-by { flex: none; display: inline-flex; gap: 10px; font-size: 12px; color: var(--text-3); }
+.crd .sec-by button:hover { color: var(--text-2); }
+.crd .sec-by button.on { color: var(--text-1); }
+.crd .sec-sub { margin: 8px 0 2px; font-size: 12px; line-height: 18px; color: var(--text-3); }
+.crd .sec-top + .sec-sub { margin-top: 0; }
+/* Contents cleared: said once when all are, on the row when only some. */
+.crd .sec-gone { margin: 0 0 6px; font-size: 13px; line-height: 20px; color: var(--text-2); }
+.crd .row.gone .t1 { color: var(--text-2); }
+.crd .achips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.crd .achip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--fill); font-size: 12.5px; line-height: 24px; color: var(--text-2); }
+.crd button.achip:hover { background: var(--fill-hover); color: var(--text-1); }
+.crd .achip .ic { width: 14px; height: 14px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; color: var(--text-3); }
+.crd .achip .id { flex: none; margin-right: 0; }
+.crd .achip .at { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 有新版: the file has a newer version than the tag's. */
+.crd .achip .nv { flex: none; margin-left: 1px; padding-left: 6px; border-left: 1px solid var(--conn); line-height: 14px; color: var(--text-2); }
+.crd .achip.more { color: var(--text-3); }
+/* Under a Worker's reply, in line with its words (the row's icon and gap). A narrow column wraps them. */
+.crd .th-files { padding: 0 0 4px 26px; min-width: 0; }
+/* A file's tile drawn with the app's classes (the files under the user's words, the strip in the input): the
+   reset of `.crd button` above would take its rim and its ground, which a tile that is not a button keeps. */
+.crd button.border-input.bg-card { border: 1px solid var(--color-input); background: var(--color-card); }
+.crd button.border-input.bg-card:hover { background: var(--color-secondary); }
+.crd button.border-input.bg-card.border-danger-ink { border-color: var(--color-danger-ink); }
+
+/* Middle column: the head and the Thread */
+.crd .title { font-size: 15px; font-weight: 500; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; }
+.crd .title.untitled { color: var(--text-3); }
+/* The head gives way in order: the state's words, the title, never what is pressed on the right. */
+.crd .col.center > .head { container: thread-head / inline-size; }
+.crd .head .title-btn { flex: 0 1 auto; min-width: 76px; }
+.crd .head .title-btn .ic { flex: none; }
+.crd .rstate { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--text-3); padding-left: 4px; }
+.crd .rstate.err { color: var(--red); }
+.crd .rstate .si { display: none; }
+.crd .head-r { flex: none; display: flex; align-items: center; gap: 4px; margin-left: 8px; }
+/* No room for the words: the state's icon, the words on hover and for a screen reader. */
+@container thread-head (max-width: 440px) {
+  .crd .rstate { flex: none; padding-left: 2px; }
+  .crd .rstate .si { display: inline-block; }
+  .crd .rstate .w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* The middle column of a 1024 window (302px). */
+@container thread-head (max-width: 340px) {
+  .crd .head-r { gap: 2px; margin-left: 2px; }
+  .crd .head .title-btn { gap: 3px; padding-right: 4px; }
+}
+.crd .th { max-width: 760px; margin: 0 auto; padding: 36px 32px 48px; display: flex; flex-direction: column; gap: 44px; }
+.crd .th-turn { display: flex; flex-direction: column; gap: 12px; }
+.crd .th-batch { display: flex; flex-direction: column; gap: 4px; }
+.crd .th-acts { position: relative; display: flex; flex-direction: column; gap: 2px; padding-left: 26px; }
+.crd .th-acts::before { content: ''; position: absolute; left: 7px; top: 5px; bottom: 5px; width: 1.5px; border-radius: 1px; background: var(--conn); }
+.crd .th-turn > .reply { padding-top: 4px; }
+.crd .th-cap { font-size: 12px; line-height: 18px; color: var(--text-3); }
+.crd .th-row { display: flex; align-items: flex-start; gap: 10px; width: calc(100% + 16px); margin: 0 -8px; padding: 3px 8px; border-radius: 8px; font-size: 13.5px; line-height: 22px; color: var(--text-2); min-width: 0; }
+.crd button.th-row:hover { background: var(--row-hover); }
+.crd .th-row > .ic { margin-top: 3px; color: var(--text-3); }
+.crd .th-row .bd { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.crd .th-row .ln { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.crd .th-row .who { flex: none; font-weight: 500; color: var(--text-2); }
+.crd :is(.worker-message, .turn-end, .th-write, .th-row.tool) .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.crd .worker-message .ln { flex-wrap: wrap; row-gap: 0; }
+.crd .th-write .who, .crd .th-row.tool .who { flex-shrink: 1; min-width: 0; }
+.crd .th-row .tid { flex: none; color: var(--text-3); }
+.crd .th-row .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .th-row.wraps .t { white-space: pre-wrap; overflow-wrap: anywhere; }
+.crd .th-row .ex { color: var(--text-3); }
+/* A name in the system's words: its own button, read as the words around it. */
+.crd :is(.th-row .t, .th-sys) button.wn { display: inline; color: inherit; font-weight: inherit; white-space: normal; text-align: left; cursor: pointer; }
+.crd :is(.th-row .t, .th-sys) button.wn:hover { text-decoration: underline; text-underline-offset: 3px; }
+.crd .th-row .wn { color: var(--text-1); font-weight: 500; }
+.crd .th-row .end { flex: none; margin-left: auto; padding-left: 12px; display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--text-3); align-self: center; }
+.crd .th-row .tm { opacity: 0; transition: opacity 0.12s; }
+.crd .th-row:hover .tm { opacity: 1; }
+.crd .th-row .sub { color: var(--text-2); font-size: 13px; line-height: 20px; padding-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .th-row .sub .tid { margin-right: 6px; }
+/* A system record's words beyond its line (the due reminders'), each whole as written. */
+.crd .th-row .full, .crd .th-sys .full { display: block; margin-top: 2px; color: var(--text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.crd .th-row.tool .t { font-family: var(--mono); font-size: 12.5px; color: var(--text-3); }
+.crd .th-row.mk > .ic { color: var(--text-1); }
+.crd .th-row.mk .wn { font-weight: 600; }
+.crd .th-row.mk :is(.role, .model) { color: var(--text-3); margin-left: 4px; }
+.crd .th-row.turn-end { position: relative; container-type: inline-size; flex-wrap: wrap; row-gap: 0; }
+.crd .turn-end .who { flex-shrink: 1; }
+.crd .turn-end .ex { flex: 1 0 20px; }
+/* Reserve the first 270px for the icon, Worker, Task and excerpt before shortening the branch. */
+.crd .turn-end .end:has(.git) { max-width: calc(100% - 270px); }
+.crd .turn-end .tm { flex: none; margin-left: auto; }
+.crd .th-row .git { display: inline-flex; min-width: 0; align-items: center; gap: 5px; font-family: var(--mono); font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+.crd .th-row .git .branch { overflow: hidden; text-overflow: ellipsis; }
+.crd .th-row .git .commit, .crd .th-row .git .dirty { flex: none; }
+@container (max-width: 560px) {
+  .crd .turn-end .end:has(.git) { width: 100%; max-width: none; padding-left: 26px; }
+}
+/* In the narrowest desktop column the timestamp fits beside the reply only. */
+@container (max-width: 290px) {
+  .crd:not(.mobile) .turn-end .bd { padding-right: 36px; }
+  .crd .turn-end .ln { gap: 4px; }
+  .crd .turn-end .ex { flex-basis: 14px; }
+  .crd .turn-end .end:not(:has(.git)) { display: contents; }
+  .crd .turn-end .tm { position: absolute; top: 3px; right: 8px; }
+}
+.crd .th-row .git .ic { width: 13px; height: 13px; -webkit-mask-size: 13px 13px; mask-size: 13px 13px; }
+.crd .th-row .git .dirty { font-family: var(--font); font-size: 12px; color: var(--text-2); }
+/* A Worker's writes and reply have separate scroll anchors. Leave 2px to the reply, 14px to the preceding input. */
+.crd .th-batch .th-work { margin-bottom: -2px; }
+.crd .th-batch .th-entry + .th-work { margin-top: 10px; }
+.crd .th > * + .th-write { margin-top: -16px; }
+.crd .th > .th-write + .th-write { margin-top: -42px; }
+.crd .th-row.th-issue { text-decoration: none; }
+.crd .th-issue .t { color: var(--text-1); }
+.crd .th-issue .issue-title { margin-left: 8px; color: var(--text-2); }
+.crd .th-issue .end { gap: 8px; }
+.crd button.th-issue:hover .issue-title { text-decoration: underline; text-decoration-color: var(--conn); text-underline-offset: 3px; }
+/* Calls folded into one line: the arrow stands in the icons' column, so the line differs from the rows under it. */
+.crd .th-fold:hover { color: var(--text-1); }
+.crd .th-fold > .ic { transition: transform 0.15s; }
+.crd .th-fold[aria-expanded='true'] > .ic { transform: rotate(90deg); }
+.crd .th-fold .who { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .th-fold .n { flex: none; }
+.crd .th-calls { display: flex; flex-direction: column; gap: 2px; }
+.crd .th-live { align-items: center; color: var(--text-3); }
+.crd .th-sys { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 20px; color: var(--text-3); }
+.crd .th-sys.th-switch { padding: 9px 12px; border-radius: 8px; background: var(--blue-fill); color: var(--text-1); font-weight: 500; }
+.crd .th-sys > .ic { margin-top: 2px; }
+.crd .th-sys .who { font-weight: 500; color: var(--text-2); }
+.crd .th-sys .tid { color: var(--text-2); margin: 0 3px; }
+/* Records one after another read as one list, not as blocks of their own (the column's gap is 44px). */
+.crd .th > .th-sys + .th-sys { margin-top: -34px; }
+.crd .ub-wrap { align-self: flex-end; max-width: 78%; display: flex; flex-direction: column; align-items: flex-end; }
+.crd .ub { background: var(--fill); border-radius: 18px; padding: 10px 16px; font-size: 15px; line-height: 1.6; color: var(--text-1); overflow-wrap: anywhere; white-space: pre-wrap; }
+.crd .ub-wrap:has(> .ub-fold), .crd .ub-fold { width: 100%; }
+.crd .ub-head { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.crd .ub-fold .ub-head { mask-image: linear-gradient(#000 35%, transparent); }
+.crd .ub-tail { mask-image: linear-gradient(rgb(0 0 0 / 12%), #000 min(2lh, 100%)); }
+.crd .ub-middle { display: flex; justify-content: center; margin-block: 8px; }
+.crd .ub-middle button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: var(--pop); border: 1px solid var(--conn); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.crd .ub-middle button:hover { background: var(--row-hover); }
+.crd .ub-middle .ic { width: 14px; height: 14px; mask-size: 14px; }
+.crd .ub-middle span:last-child { color: var(--text-2); font-weight: 400; }
+.crd.mobile .ub-middle button { min-height: 40px; }
+.crd .reply { font-size: 15px; line-height: 1.72; color: var(--text-1); overflow-wrap: anywhere; }
+.crd .reply p { margin: 0 0 0.75em; white-space: pre-wrap; }
+.crd .reply p:last-child { margin-bottom: 0; }
+.crd .reply ul { margin: 0.2em 0 0.75em; padding-left: 1.4em; list-style: disc; }
+.crd .reply ul:last-child { margin-bottom: 0; }
+.crd .reply li { margin: 0.3em 0; }
+.crd .reply li::marker { color: var(--text-3); }
+.crd .reply strong { font-weight: 600; }
+.crd .reply > :first-child { margin-top: 0; }
+.crd .reply > :last-child { margin-bottom: 0; }
+.crd .reply ol { margin: 0.2em 0 0.75em; padding-left: 1.6em; list-style: decimal; }
+.crd .reply li > ul, .crd .reply li > ol { margin: 0.3em 0 0; }
+.crd .reply h1, .crd .reply h2, .crd .reply h3, .crd .reply h4 { margin: 1.1em 0 0.5em; font-size: 1em; font-weight: 600; }
+.crd .reply h1, .crd .reply h2 { font-size: 1.1em; }
+.crd .reply pre { margin: 0 0 0.75em; padding: 10px 12px; background: var(--fill); border-radius: 8px; overflow-x: auto; font-size: 0.86em; line-height: 1.6; }
+.crd .reply pre code { background: none; padding: 0; font-size: 1em; }
+.crd .reply blockquote { margin: 0 0 0.75em; padding-left: 12px; border-left: 2px solid var(--conn); color: var(--text-2); }
+.crd .reply a { text-decoration: underline; }
+.crd .reply hr { margin: 1em 0; border: 0; border-top: 1px solid var(--line); }
+.crd .reply .tbl { margin: 0 0 0.75em; overflow-x: auto; }
+/* break-word, not anywhere: a narrow column keeps its words whole. */
+.crd .reply table { border-collapse: collapse; overflow-wrap: break-word; font-size: 0.93em; line-height: 1.55; }
+.crd .reply th, .crd .reply td { padding: 6px 14px 6px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.crd .reply th:last-child, .crd .reply td:last-child { padding-right: 0; }
+.crd .reply th { font-weight: 600; }
+.crd .ref { display: inline; color: inherit; text-decoration: underline; text-decoration-color: var(--conn); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.crd .record-ref { text-decoration-color: var(--blue-line); }
+.crd .record-ref:is(:hover, :focus-visible) { color: var(--blue); text-decoration-color: currentColor; }
+.crd .wref { color: var(--blue); text-decoration: underline; text-decoration-color: var(--blue-line); text-underline-offset: 3px; text-decoration-thickness: 1px; white-space: nowrap; cursor: pointer; }
+.crd .wref:hover { text-decoration-color: var(--blue); }
+.crd .wref .si { margin-right: 5px; }
+.crd .dots { display: inline-flex; gap: 3px; align-items: center; flex: none; color: var(--text-3); width: 16px; justify-content: center; }
+.crd .dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.25; animation: crd-dot 1.2s infinite; }
+.crd .dots i:nth-child(2) { animation-delay: 0.15s; }
+.crd .dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes crd-dot { 0%, 70%, 100% { opacity: 0.25; } 35% { opacity: 1; } }
+.crd .th-empty { padding: 96px 8px 0; display: flex; flex-direction: column; gap: 10px; color: var(--text-3); }
+
+/* Bottom of the middle column */
+.crd .dock { padding: 6px 32px 14px; }
+.crd .dock-in { max-width: 696px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+.crd .composer { background: var(--fill); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px; }
+.crd .composer:focus-within { border-color: var(--conn); }
+.crd .composer textarea { display: block; width: 100%; border: 0; outline: 0; background: transparent; resize: none; font-size: 15px; line-height: 24px; padding: 0; field-sizing: content; min-height: 24px; max-height: 192px; }
+.crd .under { display: flex; padding: 0 6px; }
+.crd .ap { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); cursor: not-allowed; }
+.crd .ap .tr { width: 24px; height: 14px; border-radius: 7px; background: var(--fill-hover); position: relative; }
+.crd .ap .tr::after { content: ''; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--bg); }
+
+/* Right column: Workers */
+.crd .right .head { padding-left: 20px; }
+.crd .rh-t { font-size: 15px; color: var(--text-2); }
+.crd .bc { display: flex; align-items: center; gap: 6px; font-size: 15px; min-width: 0; }
+.crd .bc button { color: var(--text-2); border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
+.crd .bc button:hover { color: var(--text-1); background: var(--row-hover); }
+.crd .bc .sep { color: var(--text-3); }
+.crd .bc .cur { color: var(--text-1); overflow: hidden; text-overflow: ellipsis; }
+.crd .wklist { padding: 14px 20px 48px; }
+.crd .worker-progress { display: flow-root; }
+.crd .worker-progress .thought { display: block; text-overflow: ellipsis; white-space: nowrap; }
+.crd .worker-progress .thought:empty { display: none; }
+.crd .worker-progress .stall { float: left; font-size: 13px; line-height: 18px; margin: 2px 6px 0 0; }
+.crd .grp + .grp { margin-top: 22px; }
+/* The name gives way first: role, model and effort stay readable. The effort shows under the pointer or the focus. */
+.crd .row.w .t1 { display: flex; align-items: baseline; }
+.crd .row.w .t1 .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.crd .row.w .t1 .role, .crd .row.w .t1 .model { flex: none; font-size: 12px; color: var(--text-3); margin-left: 8px; }
+.crd .row.w .t1 .role + .model { margin-left: 4px; }
+.crd .row.w .t1 .eff { display: none; white-space: pre; }
+.crd .row.w:hover .eff, .crd .row.w:focus-visible .eff { display: inline; }
+/* The step it is on, on one line: the tool, then what it is at, lighter and smaller, cut where it does not fit. */
+.crd .t2.step-line { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.crd .step-line .tool { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; color: var(--text-1); }
+.crd .step-line .arg { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--text-3); }
+.crd .step-line .span { flex: none; font-size: 12px; color: var(--text-3); }
+.crd .row.w .tm { padding-left: 8px; }
+.crd .kids { display: flex; flex-direction: column; }
+.crd .kid { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; color: var(--text-2); padding: 3px 0 3px 26px; position: relative; }
+.crd .kid::before { content: ''; position: absolute; left: 7px; top: -4px; width: 12px; height: 14px; border-left: 1.5px solid var(--conn); border-bottom: 1.5px solid var(--conn); border-bottom-left-radius: 8px; }
+.crd .kid .id { flex: none; margin-right: 0; }
+.crd .kid .t, .crd .wd-task .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .session { max-width: 760px; margin: 0 auto; padding: 22px 28px 32px; }
+.crd .wd-name { font-size: 18px; font-weight: 500; line-height: 26px; }
+.crd .wd-name .role { font-size: 13px; color: var(--text-3); font-weight: 400; margin-left: 8px; }
+.crd .wd-name .role + .role { margin-left: 4px; }
+.crd .wd-state { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin-top: 6px; }
+.crd .wd-note { font-size: 12.5px; line-height: 1.55; color: var(--text-2); margin-top: 4px; }
+.crd .wd-sw { margin-left: 10px; font-size: 12.5px; font-weight: 400; color: var(--blue); }
+.crd .wd-sw:hover { text-decoration: underline; }
+.crd .wd-sw:disabled { color: var(--text-3); text-decoration: none; }
+.crd .wd-err { display: block; font-size: 12.5px; font-weight: 400; color: var(--red); }
+.crd .wd-tasks { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.crd .wd-task { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); background: var(--fill); border-radius: 8px; padding: 6px 10px; }
+.crd .wd-task .t { color: var(--text-1); }
+.crd .wd-task .end { margin-left: auto; flex: none; color: var(--text-3); font-size: 12px; }
+/* A chip leads to its Task on the left; its latest note on a second line under the title */
+.crd button.wd-task { flex-wrap: wrap; row-gap: 2px; width: 100%; text-align: left; }
+.crd button.wd-task:hover { background: var(--fill-hover); }
+.crd .wd-task .nt { flex-basis: 100%; min-width: 0; padding-left: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-3); }
+.crd .day { display: flex; align-items: center; gap: 12px; color: var(--text-3); font-size: 12px; padding-top: 22px; }
+.crd .day::before, .crd .day::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.crd .sitems { display: flex; flex-direction: column; gap: 18px; padding-top: 18px; }
+.crd .sitems .ub-wrap { max-width: 86%; }
+.crd .sitems .ub { font-size: 14px; }
+.crd .sitems .reply { font-size: 14.5px; }
+.crd .wd-history { display: flex; flex-direction: column; gap: 8px; max-width: 620px; }
+.crd .wd-history-toggle { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 10px; font-size: 13px; color: var(--text-2); background: var(--fill); border-radius: 9px; }
+.crd .wd-history-toggle:hover { background: var(--fill-hover); color: var(--text-1); }
+.crd .wd-history-toggle .ic-chev { margin-left: auto; }
+.crd .wd-history-toggle[aria-expanded=true] .ic-chev { transform: rotate(90deg); }
+.crd .wnote { text-align: center; font-size: 13px; color: var(--text-3); padding: 12px; }
+/* Worker ownership and composer stay below the scrolling session. */
+.crd .wd-talk { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 8px 16px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.45; color: var(--text-2); overflow-wrap: anywhere; overflow-y: auto; max-height: 35dvh; }
+.crd .wd-talk[data-choosing] { grid-template-columns: auto minmax(0, 1fr); }
+.crd .wd-talk > strong, .crd .wd-talk > div, .crd .wd-talk > .wd-err { grid-column: 1 / -1; }
+.crd .wd-talk > strong { color: var(--text-1); font-weight: 500; }
+.crd .wd-talk > button { justify-self: end; min-height: 28px; white-space: nowrap; }
+.crd:not(.mobile) .col.right:has(> .wd-talk) { grid-template-rows: 52px minmax(0, 1fr) auto auto; }
+.crd .wd-talk .wd-sw { margin-left: 0; }
+.crd .col.right:has(> .wk-dock) { grid-template-rows: 52px minmax(0, 1fr) auto; }
+.crd .col.right > .wk-dock { padding: 6px 16px 12px; }
+.crd .wk-confirm { flex-wrap: wrap; row-gap: 6px; }
+.crd .wk-confirm .halt-t { flex-basis: 100%; white-space: normal; }
+.crd .wk-under { align-items: center; gap: 10px; }
+.crd .wk-note { font-size: 12px; line-height: 1.5; color: var(--text-3); }
+.crd .wk-int { margin-left: auto; flex: none; padding: 3px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); font-size: 12.5px; color: var(--text-1); }
+.crd .wk-int:hover { background: var(--row-hover); }
+.crd .wk-int:disabled { color: var(--text-3); background: var(--bg); }
+/* 发送 under an input with files (KI-162): Enter alone did not tell how they go. */
+.crd .send-b { flex: none; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--text-1); background: var(--text-1); font-size: 12.5px; line-height: 18px; color: var(--bg); }
+.crd .send-b:hover { opacity: 0.85; }
+.crd .send-b:disabled { opacity: 1; border-color: var(--line); background: var(--bg); color: var(--text-3); }
+.crd .sent-to { padding: 0 6px; font-size: 12.5px; color: var(--text-2); }
+.crd .sturn { display: flex; flex-direction: column; gap: 18px; }
+.crd .sturn > .day { padding-top: 4px; }
+
+/* The home page (ui/01-home.md): the list on the left, 「等你处理」 in the middle */
+.crd .c2 { color: var(--text-2); }
+.crd .sep-dot::before { content: '·'; margin: 0 5px; color: var(--text-3); }
+.crd .newrow { display: flex; align-items: center; gap: 10px; width: calc(100% + 16px); margin: 0 -8px 18px; padding: 7px 8px; border-radius: 8px; font-size: 14px; color: var(--text-2); }
+.crd .newrow .ic { color: var(--text-3); }
+.crd .newrow:hover { background: var(--row-hover); color: var(--text-1); }
+.crd .newrow.on { background: var(--fill); color: var(--text-1); }
+.crd .ctitle { font-size: 15px; font-weight: 500; padding-left: 8px; }
+.crd .ctitle .n { color: var(--text-3); font-weight: 400; margin-left: 6px; }
+.crd .inbox { max-width: 760px; margin: 0 auto; padding: 14px 32px 48px; }
+.crd .ibg { padding-top: 22px; }
+.crd .ibg-h { display: flex; align-items: baseline; gap: 8px; width: 100%; height: 30px; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.crd .ibg-h:hover { color: var(--text-1); }
+.crd .ibg-h .c3 { font-weight: 400; font-size: 12px; }
+.crd .ib-row .tm { color: var(--amber); }
+.crd .ib-row .t1 .kind { color: var(--text-3); margin-right: 8px; }
+.crd .ib-row .ico .amber { color: var(--amber); display: block; }
+.crd .empty { padding: 80px 0; text-align: center; color: var(--text-3); font-size: 14px; }
+
+/* The title menu, the project menu, rename and the End confirmation (Popovers.dc.html, EndConfirm.dc.html) */
+.crd .title-btn { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: 8px; font-size: 15px; font-weight: 500; min-width: 0; overflow: hidden; }
+.crd .title-btn > span { overflow: hidden; text-overflow: ellipsis; }
+.crd .title-btn:hover, .crd .title-btn.on { background: var(--row-hover); }
+.crd .title-btn .ic { color: var(--text-3); width: 14px; height: 14px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; }
+.crd .title-btn.untitled > span { color: var(--text-3); }
+.crd .menu-back { position: fixed; inset: 0; z-index: 45; cursor: default; }
+.crd .menu { position: absolute; z-index: 50; background: var(--pop); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; min-width: 260px; font-size: 14px; }
+.crd .menu.at-title { top: 46px; left: 12px; max-width: calc(100% - 24px); max-height: calc(100% - 58px); overflow-y: auto; overscroll-behavior: contain; }
+.crd .menu.at-new { top: 91px; left: 12px; width: 300px; max-height: calc(100% - 103px); overflow-y: auto; overscroll-behavior: contain; }
+.crd .menu:focus-visible { outline: none; }
+.crd .mi { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 8px 10px; border-radius: 8px; }
+.crd .mi:hover { background: var(--row-hover); }
+.crd .mi:disabled { cursor: not-allowed; color: var(--text-3); background: none; }
+.crd .mi[aria-disabled='true'] { cursor: default; color: var(--text-3); }
+.crd .mi:focus-visible { outline: none; background: var(--row-hover); }
+.crd .confirm .cf button:focus-visible { outline-offset: 1px; }
+.crd .msep { height: 1px; background: var(--line); margin: 6px 4px; }
+.crd .minfo { padding: 6px 10px; font-size: 12.5px; color: var(--text-3); line-height: 1.55; white-space: normal; }
+.crd .mcap { padding: 8px 10px 4px; font-size: 12.5px; color: var(--text-3); }
+.crd .menu .pj { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
+.crd .menu .pj > span:not(.ic) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .menu .pj .ic { flex: none; color: var(--text-3); }
+.crd .menu .pj-w { max-width: 50%; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; color: var(--text-3); white-space: nowrap; }
+.crd .menu.confirm { width: 380px; padding: 16px 18px 14px; }
+.crd .confirm .ct { font-size: 15px; font-weight: 500; }
+.crd .confirm .cb { margin-top: 8px; font-size: 13.5px; line-height: 22px; color: var(--text-2); }
+.crd .confirm .cb + .cb { margin-top: 6px; font-size: 13px; color: var(--text-3); }
+.crd .confirm .cb.red { color: var(--red); }
+.crd .confirm .cf { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.crd .confirm .cf button { padding: 6px 14px; border-radius: 8px; font-size: 13.5px; }
+.crd .confirm .cf .no:hover { background: var(--row-hover); }
+.crd .confirm .cf .yes { background: var(--text-1); color: var(--bg); }
+.crd .confirm .cf .yes:disabled { opacity: 0.4; cursor: not-allowed; }
+.crd .rn-in { display: block; width: 100%; margin-top: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--fill); color: var(--text-1); font: inherit; font-size: 14px; outline: 0; }
+.crd .rn-in:focus { border-color: var(--conn); }
+
+/* Router model picker when starting a Coordinator. */
+.crd .models { min-width: 0; font-size: 13px; }
+.crd .mline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.crd .mpick { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 4px 8px; border-radius: 8px; color: var(--text-1); }
+.crd .mpick:hover:not(:disabled) { background: var(--row-hover); }
+.crd .mpick:disabled { cursor: default; color: var(--text-2); }
+.crd .mpick .w { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .mpick .ic { color: var(--text-3); width: 14px; height: 14px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; }
+.crd .mpick.red { color: var(--red); }
+
+/* The empty work page, the Router stopped, and read only after an End (Empty, Halted, Ended.dc.html) */
+.crd .th-empty .h { font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text-1); }
+.crd .th-empty .p { font-size: 14.5px; line-height: 24px; color: var(--text-2); max-width: 520px; }
+.crd .th-empty .meta { margin-top: 14px; font-size: 12.5px; line-height: 20px; color: var(--text-3); }
+.crd .th-row.err { color: var(--red); }
+.crd .th-row.err > .ic { color: var(--red); }
+.crd .halt { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; min-height: 40px; border-radius: 14px; background: var(--fill); font-size: 13.5px; }
+.crd .halt > .si { flex: none; }
+.crd .halt-t { flex: 1; min-width: 0; display: flex; gap: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-2); }
+.crd .halt-t .w { flex: none; color: var(--red); font-weight: 500; }
+.crd .halt.plain .halt-t .w { color: var(--text-1); }
+.crd .halt-b { flex: none; padding: 5px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); font-size: 13px; color: var(--text-1); }
+.crd .halt-b:hover { background: var(--row-hover); }
+.crd .router-auth .halt-t { flex-wrap: wrap; row-gap: 0; white-space: normal; }
+.crd.mobile .halt.router-auth { flex-wrap: nowrap; gap: 6px; padding-inline: 10px 4px; }
+.crd.mobile .router-auth .halt-t { flex-direction: column; gap: 0; font-size: 12.5px; text-wrap: balance; }
+.crd.mobile .router-auth .ib { width: 36px; height: 36px; }
+.crd .endbar { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 14px; font-size: 13.5px; color: var(--text-3); border-top: 1px solid var(--line); }
+.crd .lnk { color: var(--text-1); text-decoration: underline; text-decoration-color: var(--conn); text-underline-offset: 3px; }
+.crd .lnk:hover { text-decoration-color: var(--text-1); }
+
+/* The group card where the Router asked, and in the Worker's session: it shows, the panel answers. */
+.crd .gcard { background: var(--fill); border-radius: 16px; padding: 12px; max-width: 620px; min-width: 0; font-size: 14px; color: var(--text-1); overflow-wrap: anywhere; outline: 0; display: flex; flex-direction: column; gap: 6px; }
+.crd .gcard.open { cursor: pointer; }
+.crd .gcard[data-lit], .crd .gcard:focus-visible { box-shadow: 0 0 0 2px var(--text-1); }
+.crd .th-acts .gcard { margin: 6px 0; }
+.crd .g-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; font-size: 12.5px; line-height: 18px; color: var(--text-3); padding: 0 6px; }
+.crd .g-rows { list-style: none; margin: 0; padding: 0; }
+.crd .g-row { display: grid; grid-template-columns: 16px auto minmax(0, 1fr); column-gap: 8px; align-items: start; padding: 4px 6px; line-height: 20px; }
+.crd .g-row > .si { margin-top: 2px; }
+.crd .g-row .id { margin-right: 0; }
+.crd .g-words { display: flex; flex-direction: column; min-width: 0; }
+.crd .g-q { white-space: pre-wrap; }
+.crd .g-a { font-size: 13px; color: var(--text-2); white-space: pre-wrap; }
+.crd .g-why { font-size: 13px; color: var(--text-3); white-space: pre-wrap; }
+.crd .g-row.cancelled .g-q, .crd .g-row.cancelled .g-a { color: var(--text-3); }
+.crd .g-go { align-self: flex-end; padding: 5px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); font-size: 13px; color: var(--text-1); }
+.crd .g-go:hover { background: var(--row-hover); }
+
+/* The size container is the whole work page so menus can still cover all columns. */
+.crd:not(.home, .issue-dialog, .rc-pop, .tip) { container-type: size; }
+.crd .col.right { position: relative; }
+.crd .apn-anchor { position: relative; height: 0; margin-bottom: -8px; z-index: 4; }
+.crd .apn-space { flex: none; height: var(--apn-h, 320px); margin-top: -44px; }
+.crd .sitems .apn-space { margin-top: 0; }
+.crd .ub-line .id { white-space: nowrap; }
+
+/* What a Question is asked with, on the panel (Work.dc.html「答题卡」) */
+.crd .opt { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; width: 100%; padding: 9px 8px; border-radius: 10px; text-align: left; }
+.crd button.opt:hover:not(:disabled) { background: var(--fill-hover); }
+.crd button.opt:focus-visible { outline: 2px solid var(--text-1); outline-offset: -2px; }
+.crd button.opt:disabled { opacity: 0.55; cursor: default; }
+.crd .opt.chosen { background: var(--fill-hover); }
+.crd .opt .key { width: 30px; height: 30px; border-radius: 8px; background: var(--raise); display: grid; place-items: center; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.crd .o-words { min-width: 0; }
+.crd .o-label { font-size: 14.5px; color: var(--text-1); }
+.crd .rec { display: inline-block; font-size: 12px; line-height: 18px; color: var(--blue); background: var(--blue-fill); border-radius: 6px; padding: 0 7px; margin-left: 8px; vertical-align: 1px; }
+.crd .o-desc { display: block; font-size: 13px; color: var(--text-2); margin-top: 2px; line-height: 1.55; white-space: pre-wrap; }
+.crd .ub-note { font-size: 12px; line-height: 18px; color: var(--text-3); padding: 2px 4px 0; }
+.crd .ub-note:hover { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; }
+/* Under words from the Router's box that went straight to a Worker (@name) */
+.crd .ub-to { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 18px; color: var(--text-3); padding: 2px 4px 0; }
+/* 「取消发送」 under words nobody was given yet: always there, not on hover */
+.crd .ub-cancel { font-size: 12px; line-height: 18px; font-weight: 500; color: var(--blue); padding: 2px 4px 0; }
+.crd .ub-cancel:hover { text-decoration: underline; text-underline-offset: 3px; }
+.crd .ub-cancel:disabled { color: var(--text-3); text-decoration: none; cursor: default; }
+/* What they become: one line, the words under it once opened */
+.crd .ub-gone { align-self: stretch; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.crd .ub-gone-t { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 18px; color: var(--text-3); padding: 2px 4px; }
+.crd .ub-gone-t:hover { color: var(--text-1); }
+.crd .ub-gone-t .ic { width: 14px; height: 14px; -webkit-mask-size: 14px; mask-size: 14px; }
+.crd .ub-gone-t[aria-expanded=true] .ic { transform: rotate(90deg); }
+.crd .ub-gone .ub { color: var(--text-2); }
+/* 「看这段对话」 after the row of a talk in a Worker's session */
+.crd .th-sys .th-talk { margin-left: 8px; font-size: 12px; color: var(--blue); text-decoration: none; }
+.crd .th-sys .th-talk:hover { text-decoration: underline; }
+
+/* 「等你回答」 above the input: a line each, never opening up */
+.crd .asks { display: flex; flex-direction: column; background: var(--fill); border-radius: 14px; padding: 4px; }
+.crd .ask { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; padding: 6px 10px; border-radius: 10px; font-size: 13.5px; text-align: left; }
+.crd .ask:hover { background: var(--fill-hover); }
+.crd .ask:focus-visible { outline: 2px solid var(--text-1); outline-offset: -2px; }
+.crd .ask-t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-1); }
+.crd .ask-t .w { color: var(--text-2); }
+.crd .ask-tm { font-size: 12px; color: var(--amber); font-variant-numeric: tabular-nums; }
+.crd .ask-more { padding: 3px 10px 3px 36px; font-size: 12px; color: var(--text-3); }
+
+/* 问题卡。颜色只用 .crd 已有的变量；选中用灰底加黑字母块，不用蓝（蓝是可点的引用）。 */
+.crd .apn { container-type: inline-size; position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; max-height: min(64cqh, 600px, var(--available, 100cqh)); background: var(--pop); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); font-size: 14px; color: var(--text-1); overflow: hidden; outline: 0; overflow-wrap: anywhere; }
+.crd .col.right > .apn { left: 12px; right: 12px; bottom: 12px; z-index: 4; }
+.crd .qp-head { flex: none; display: flex; align-items: center; gap: 2px; padding: 6px 8px 6px 18px; font-size: 13px; color: var(--text-2); }
+.crd .qp-number { flex: 1; color: var(--text-1); font-size: 15px; font-weight: 600; }
+.crd .qp-origin { flex: 1; min-width: 0; color: var(--text-2); font-size: 13px; }
+.crd.mobile .qp-origin { font-size: 14px; }
+.crd .qp-from { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.crd .qp-from .wref { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.crd .qp-from .qp-whole { flex: none; }
+.crd .qp-count { flex: none; }
+@container (max-width: 460px) {
+  .crd .qp-from .qp-count { display: none; }
+}
+@container (max-width: 315px) {
+  .crd .qp-head { padding-inline: 6px; }
+  .crd .qp-from { gap: 3px; }
+  .crd .qp-from .qp-whole { padding-inline: 5px; }
+  .crd .qp-from .qp-whole .ic, .crd .qp-from .wref .si { display: none; }
+}
+.crd .qp-ic { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--text-2); }
+.crd .qp-ic:hover { background: var(--row-hover); color: var(--text-1); }
+.crd .qp-low { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+
+/* Tab：灰槽里的白片，有几题、在哪一题、答了没有一眼看清 */
+.crd .qp-tabs { flex: none; display: flex; gap: 2px; margin: 0 12px; padding: 3px; border-radius: 11px; background: var(--fill); }
+.crd .qp-tabs button { flex: 1 1 0; min-width: 0; padding: 5px 10px; border-radius: 8px; color: var(--text-2); }
+.crd .qp-tabs button:hover { color: var(--text-1); }
+.crd .qp-tabs button[aria-current] { background: var(--pop); color: var(--text-1); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+[data-theme='dark'] .crd .qp-tabs button[aria-current] { background: var(--raise); }
+.crd .qp-tab-n { display: flex; align-items: center; gap: 4px; font-size: 13px; line-height: 18px; font-weight: 500; white-space: nowrap; }
+.crd .qp-tab-n .ic { width: 14px; height: 14px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; color: var(--green); }
+.crd .qp-tab-n { justify-content: center; }
+
+.crd .qp-pages { flex: 0 1 auto; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.crd .qp-page { grid-area: 1 / 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 18px 10px; visibility: hidden; }
+.crd .qp-page[data-shown] { visibility: visible; }
+.crd .qp-title { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.45; white-space: pre-wrap; }
+.crd .qp-impact { margin: 2px 0 10px; font-size: 13px; line-height: 1.55; color: var(--text-2); white-space: pre-wrap; }
+/* 主要的文件有边框、字黑；其余的收成一行「另有 N 张图」，点开才铺出来，限高滚动 */
+.crd .qp-filebox { margin: 0 0 10px; }
+.crd .qp-shared { flex: none; max-height: min(20cqh, 148px); overflow-y: auto; padding: 0 12px; }
+.crd .qp-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.crd .qp-main { display: contents; }
+.crd .qp-main .achips { display: contents; }
+.crd .qp-main .achip, .crd button.achip.qp-whole { height: 28px; line-height: 28px; background: none; box-shadow: inset 0 0 0 1px var(--conn); color: var(--text-1); }
+.crd .qp-main button.achip:hover, .crd button.achip.qp-whole:hover { background: var(--row-hover); }
+.crd .qp-rest { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; font-size: 12.5px; line-height: 28px; white-space: nowrap; color: var(--text-2); }
+.crd .qp-rest:hover { color: var(--text-1); }
+.crd .qp-others { margin-top: 8px; max-height: 84px; overflow-y: auto; }
+.crd .qp-opts { margin: 0 -8px; display: flex; flex-direction: column; gap: 2px; }
+.crd .qp-opt { padding: 7px 10px 7px 8px; }
+.crd .qp-opt .key { background: var(--fill); }
+.crd .qp-opt:hover:not(:disabled) { background: var(--row-hover); }
+.crd .qp-opt:hover .key { background: var(--fill-hover); }
+.crd .qp-opt.chosen, .crd .qp-opt.chosen:hover:not(:disabled) { background: var(--fill); }
+.crd .qp-opt.chosen .key { background: var(--text-1); color: var(--bg); }
+.crd .qp-opt.chosen .o-label { font-weight: 600; }
+.crd .qp-words { width: 100%; margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); outline: 0; resize: none; font-size: 14px; line-height: 21px; field-sizing: content; min-height: 39px; max-height: 150px; }
+.crd .qp-words:hover { border-color: var(--conn); }
+.crd .qp-words:focus { border-color: var(--text-2); }
+.crd .qp-gone { padding: 18px; overflow-y: auto; color: var(--text-2); }
+
+.crd .qp-foot { flex: none; max-height: 42%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 10px 18px; border-top: 1px solid var(--line); }
+.crd .qp-foot .cmd-err { margin: 0; }
+.crd .qp-bar { display: flex; align-items: center; gap: 8px; }
+.crd .qp-progress { font-size: 13px; color: var(--text-1); min-width: 0; }
+.crd .qp-progress small { display: block; font-size: 12.5px; color: var(--text-2); }
+.crd .qp-btn { flex: none; min-height: 32px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--conn); font-size: 13.5px; text-align: center; white-space: nowrap; }
+.crd .qp-btn:hover:not(:disabled) { background: var(--row-hover); }
+.crd .qp-btn.plain { border-color: transparent; color: var(--text-2); padding: 0 8px; }
+.crd .qp-btn.solid { background: var(--text-1); border-color: var(--text-1); color: var(--bg); }
+.crd .qp-btn.solid:hover:not(:disabled) { opacity: 0.86; background: var(--text-1); }
+.crd .qp-btn:disabled { opacity: 0.5; cursor: default; }
+.crd .qp-to { display: inline-flex; overflow-x: auto; align-self: flex-start; min-width: 0; padding: 2px; border-radius: 9px; background: var(--fill); font-size: 12.5px; }
+.crd .qp-to button { flex: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 10px; border-radius: 7px; color: var(--text-2); }
+.crd .qp-to button[aria-checked='true'] { background: var(--pop); color: var(--text-1); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+[data-theme='dark'] .crd .qp-to button[aria-checked='true'] { background: var(--raise); }
+
+.crd .qp-review { margin: 0 -6px; }
+.crd .qp-review button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: pre-wrap; }
+.crd .qp-review button:hover { background: var(--row-hover); }
+.crd .qp-review small { display: block; font-size: 12.5px; color: var(--text-2); }
+.crd .qp-review em { font-style: normal; color: var(--text-2); }
+.crd .qp-edit { color: var(--blue); font-size: 13px; }
+
+/* ── 最大化：盖住中间整栏（标题栏留着），上面消息、下面问题 ── */
+.crd .col.center:has(.apn[data-max]) :is(.dock, .dock-in, .apn-anchor) { position: static; }
+.crd .apn[data-max] { inset: 52px 0 0; max-height: none; z-index: 6; border: 0; border-radius: 0; box-shadow: none; background: var(--bg); }
+.crd .apn[data-max] .qp-head { padding: 8px 32px; border-bottom: 1px solid var(--line); }
+.crd .apn[data-max] > :is(.qp-src, .qp-low) { width: 100%; max-width: 824px; margin: 0 auto; padding-left: 32px; padding-right: 32px; }
+/* Let the active page take its intrinsic height first. Only the message grows into free space. */
+.crd .qp-src { flex: 1 0 0; min-height: 30%; overflow-y: auto; overscroll-behavior: contain; padding-top: 12px; }
+.crd .qp-src[data-sized] { min-height: 0; max-height: calc(100% - 240px); }
+.crd .qp-src .qp-origin, .crd .qp-src .qp-to { margin-bottom: 10px; }
+.crd .qp-src .qp-to { display: flex; width: fit-content; max-width: 100%; }
+.crd .qp-src-who { font-size: 13px; color: var(--text-2); }
+.crd .qp-msg .reply { font-size: 14.5px; }
+.crd .qp-grip { flex: none; position: relative; height: 17px; cursor: row-resize; touch-action: none; }
+.crd .qp-grip::before { content: ''; position: absolute; left: 0; right: 0; top: 8px; height: 1px; background: var(--line); }
+.crd .qp-grip::after { content: ''; position: absolute; left: 50%; top: 6px; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--conn); }
+.crd .qp-grip:hover::after { background: var(--text-3); }
+.crd .apn[data-max] .qp-low { padding-bottom: 8px; }
+.crd .qp-src[data-sized] ~ .qp-low { flex-grow: 1; }
+.crd .apn[data-max] .qp-tabs { margin: 4px 0 0; }
+.crd .apn[data-max] .qp-pages { flex: 1 1 auto; }
+.crd .apn[data-max] .qp-page:not([data-shown]) { display: none; }
+.crd .apn[data-max] .qp-page { padding: 12px 8px 10px; }
+.crd .apn[data-max] .qp-foot { padding: 10px 0 6px; }
+
+/* ── 手机：同一套结构，字和触摸目标放大 ── */
+.crd.mobile[data-surface='answer']:has(.apn) { grid-template-rows: minmax(0, 1fr) fit-content(max(74%, min(96%, 460px))); }
+.crd.mobile .mob-tray .apn { position: relative; max-height: 100%; border-radius: 18px 18px 0 0; border-width: 1px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.1); font-size: 15px; }
+.crd.mobile .mob-tray:has(.apn) { display: flex; flex-direction: column; }
+.crd.mobile .mob-tray .apn { flex: 0 1 auto; min-height: 0; }
+.crd.mobile .qp-head { padding: 4px 8px 4px 16px; font-size: 14px; }
+.crd.mobile .qp-ic { width: 40px; height: 40px; }
+.crd.mobile .qp-tabs { margin: 0 10px; }
+.crd.mobile .qp-tabs button { min-height: 40px; padding: 4px 6px; }
+.crd.mobile .qp-tab-n { font-size: 14px; }
+.crd.mobile .qp-page { padding: 10px 16px; }
+.crd.mobile .qp-opt { min-height: 44px; }
+.crd.mobile .o-label { font-size: 15.5px; }
+.crd.mobile .o-desc, .crd.mobile .qp-impact { font-size: 14px; }
+.crd.mobile .qp-words { font-size: 16px; line-height: 22px; min-height: 42px; }
+.crd.mobile .apn :is(.qp-main .achip, button.achip) { height: 34px; line-height: 34px; font-size: 14px; }
+.crd.mobile .qp-rest { font-size: 14px; line-height: 34px; }
+.crd.mobile .qp-others { max-height: 118px; }
+.crd.mobile .qp-foot { padding: 8px 12px var(--safe) 16px; }
+.crd.mobile .qp-btn { min-height: 42px; padding: 0 16px; font-size: 15px; }
+.crd.mobile .qp-btn.plain { padding: 0 6px; }
+.crd.mobile .qp-progress { font-size: 14px; }
+.crd.mobile .qp-progress small { display: block; margin: 0; font-size: 12px; line-height: 16px; }
+.crd.mobile .qp-to { font-size: 14px; max-width: 100%; }
+.crd.mobile .qp-to button { min-height: 34px; }
+/* 手机最大化：整屏 */
+.crd.mobile[data-surface='answer']:has(.apn[data-max]) { grid-template-rows: 0 minmax(0, 1fr); }
+.crd.mobile .mob-tray .apn[data-max] { flex: 1; inset: auto; border: 0; border-radius: 0; box-shadow: none; }
+.crd.mobile .apn[data-max] .qp-head { padding: 4px 8px 4px 16px; }
+.crd.mobile .apn[data-max] > :is(.qp-src, .qp-low) { padding-left: 14px; padding-right: 14px; }
+.crd.mobile .apn[data-max] .qp-low { padding-bottom: 0; }
+.crd.mobile .apn[data-max] .qp-foot { padding: 8px 0 var(--safe); }
+.crd.mobile .apn[data-max] .qp-page { padding: 10px 2px; }
+.crd.mobile .apn[data-max] .qp-opts { margin: 0 -2px; }
+/* 只有一个主要文件时和「另有 N 张图」挤在一行 */
+.crd.mobile .qp-src .qp-files:not(:has(.achips > :nth-child(2))) { flex-wrap: nowrap; }
+.crd.mobile .qp-rest { flex: none; }
+.crd.mobile .qp-src { padding-top: 8px; }
+.crd.mobile .qp-src:not([data-sized]) { min-height: 32%; }
+.crd.mobile .qp-msg .reply { font-size: 15px; line-height: 1.65; }
+.crd.mobile .qp-grip { height: 21px; }
+.crd.mobile .qp-grip::before { top: 10px; }
+.crd.mobile .qp-grip::after { top: 8px; }
+/* 键盘弹出、可视高度不够时先让出消息。看高度，不看焦点：按焦点改布局会让点 Tab 的那一下落空 */
+@container (max-height: 560px) {
+  .crd.mobile .qp-shared { display: none; }
+  .crd.mobile .apn[data-max] :is(.qp-src, .qp-grip) { display: none; }
+  .crd.mobile .apn[data-max] .qp-low { flex-grow: 1; }
+}
+
+.crd .qp-cancel, .crd .apn-other { margin: 4px 16px; max-height: 48px; overflow-y: auto; font-size: 13px; }
+.crd .qp-clear { float: right; margin: 0 0 0 8px; line-height: 23px; font-size: 13px; }
+.crd .qp-page:focus { outline: none; }
+.crd .qp-words:not([hidden]) { display: block; }
+.crd .qp-words[hidden] { display: none; }
+.crd .qp-review button { text-align: left; }
+.crd .qp-review span { min-width: 0; }
+.crd .qp-foot .qp-bar { flex: none; }
+@container (max-width: 360px) {
+  .crd.mobile .qp-btn { padding: 0 9px; font-size: 14px; }
+  .crd.mobile .qp-bar { gap: 4px; }
+}
+
+/* At the minimum desktop width the dock may be just 238px wide. */
+@container (max-width: 370px) {
+  .crd:not(.mobile) .apn[data-max] > :is(.qp-head, .qp-src, .qp-low) { padding-inline: 10px; }
+  .crd:not(.mobile) .apn:not([data-max]) .qp-foot { padding: 6px; font-size: 12px; gap: 4px; }
+  .crd:not(.mobile) .apn .qp-bar { gap: 2px; }
+  .crd:not(.mobile) .apn .qp-btn { padding: 0 6px; font-size: 12px; }
+}
+@container (max-height: 640px) {
+  .crd:not(.mobile) .apn:not([data-max]) .qp-shared { max-height: 32px; }
+  .crd:not(.mobile) .apn:not([data-max]) .qp-head { padding-block: 0; }
+  .crd:not(.mobile) .apn:not([data-max]) .qp-tabs button { padding-block: 2px; }
+}
+
+/* One screen, with the three columns retaining their DOM, scroll positions and drafts. */
+.crd.mobile {
+  --safe: max(10px, env(safe-area-inset-bottom, 0px));
+  min-height: 0;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.crd.mobile .split { display: none; }
+.crd.mobile .head { flex: none; height: 48px; padding: 0 8px; }
+.crd.mobile h1, .crd.mobile .title-btn { font-size: 17px; font-weight: 600; }
+.crd.mobile h2 { font-size: 15px; font-weight: 600; padding: 12px 0 4px; }
+.crd.mobile h2 span { color: var(--text-3); font-weight: 400; padding-left: 4px; }
+.crd.mobile .mob-icon, .crd.mobile .mob-send {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  color: var(--text-2);
+  border-radius: 50%;
+}
+.crd.mobile button:active { opacity: .7; }
+.crd.mobile .scroll { padding-bottom: var(--safe); }
+.crd.mobile .mob-copy { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.crd.mobile .mob-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd.mobile .mob-copy strong { color: var(--text-1); font-size: 15px; font-weight: 600; }
+.crd.mobile .mob-copy small { color: var(--text-2); font-size: 12.5px; }
+.crd.mobile .mob-link {
+  min-height: 34px;
+  text-align: left;
+  width: 100%;
+  color: var(--text-2);
+  font-size: 13px;
+  padding: 5px;
+  overflow-wrap: anywhere;
+}
+.crd.mobile .mob-item {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  text-align: left;
+  gap: 9px;
+  padding: 11px 0;
+  font-size: 14px;
+  color: var(--text-2);
+  border-bottom: 1px solid var(--line);
+}
+.crd.mobile .mob-item svg { display: inline-block; vertical-align: -3px; }
+.crd.mobile .mob-item small { color: var(--text-3); }
+.crd.mobile .mob-ago { font-size: 12px; white-space: nowrap; color: var(--text-3); }
+.crd.home.mobile .lbody { padding: 0 16px var(--safe); }
+.crd.home.mobile:has(.mob-start) .left { padding-bottom: calc(64px + var(--safe)); }
+.crd.home.mobile .newrow { position: absolute; top: 4px; right: 14px; margin: 0; width: auto; min-height: 40px; }
+.crd.home.mobile .newrow .ic { color: var(--text-1); }
+.crd.home.mobile .menu.at-new { top: 46px; left: auto; right: 12px; max-width: calc(100% - 24px); }
+.crd.home.mobile .mob-start {
+  position: absolute;
+  inset: auto 16px var(--safe);
+  height: 50px;
+  border-radius: 25px;
+  background: var(--text-1);
+  color: var(--bg);
+  font-weight: 600;
+  font-size: 16px;
+  text-align: center;
+}
+.crd.home.mobile .mob-start span { font-size: 14px; font-weight: 400; opacity: .75; margin-left: 5px; }
+.crd.home.mobile .row { padding-block: 9px; }
+.crd.mobile .col.center { display: flex; flex-direction: column; }
+.crd.mobile .th-scroll { flex: 1; padding: 0; }
+.crd.mobile .th { padding: 16px; gap: 28px; }
+.crd.mobile .ub-cancel { min-height: 36px; padding: 0 8px; font-size: 13px; }
+.crd.mobile .ub-gone-t { min-height: 36px; font-size: 13px; }
+.crd.mobile .th > .th-sys + .th-sys { margin-top: -18px; }
+.crd.mobile .th > .th-write + .th-write { margin-top: -26px; }
+.crd.mobile button.th-issue { position: relative; }
+/* Extend into free space only. Adjacent actions share a 2px gap, including the gap before the reply. */
+.crd.mobile button.th-issue::after { content: ''; position: absolute; inset: -6px 0; }
+.crd.mobile .th-acts > :not(:first-child) > button.th-issue::after, .crd.mobile .th-write + .th-write > button.th-issue::after { top: -1px; }
+.crd.mobile .th-acts > :not(:last-child) > button.th-issue::after, .crd.mobile .th-work button.th-issue::after, .crd.mobile .th-write:has(+ .th-write) > button.th-issue::after { bottom: -1px; }
+.crd.mobile .th-calls > :not(:first-child) > button.th-issue::after { top: -1px; }
+.crd.mobile .th-fold { min-height: 36px; align-items: center; }
+.crd.mobile .th-fold > .ic { margin-top: 0; }
+.crd.mobile button.th-issue .issue-title, .crd.mobile .th-issue .tm { display: none; }
+.crd.mobile .turn-end .tm, .crd.mobile .turn-end .end:not(:has(.git)) { display: none; }
+.crd.mobile .th-write .t { flex: 0 0 auto; max-width: calc(100% - 8px); }
+.crd.mobile .th-empty { padding-top: 32px; }
+.crd.mobile .th [data-last-read]::after {
+  display: block;
+  content: '上次看到这里';
+  text-align: center;
+  font-size: 12px;
+  color: var(--blue);
+  margin-top: 12px;
+  background: linear-gradient(var(--blue-line), var(--blue-line)) left center / calc(50% - 52px) 1px no-repeat,
+    linear-gradient(var(--blue-line), var(--blue-line)) right center / calc(50% - 52px) 1px no-repeat;
+}
+.crd.mobile .mob-progress { padding: 6px 12px 9px 16px; max-height: 32%; overflow: auto; flex: none; border-bottom: 1px solid var(--line); }
+.crd.mobile .mob-line { display: flex; align-items: flex-start; gap: 4px; }
+.crd.mobile .mob-next { flex: 1; text-align: left; min-width: 0; padding: 4px 0; }
+.crd.mobile .mob-next small { font-size: 13px; color: var(--text-2); margin-right: 8px; }
+.crd.mobile .mob-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.crd.mobile [data-folded] .mob-clamp { -webkit-line-clamp: 1; }
+.crd.mobile .mob-strip, .crd.mobile .mob-measure, .crd.mobile .mob-chip, .crd.mobile .mob-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+.crd.mobile .mob-strip { position: relative; overflow: hidden; padding-top: 4px; }
+.crd.mobile .mob-measure { position: absolute; visibility: hidden; width: max-content; right: 100%; }
+.crd.mobile .mob-chip.amber { max-width: min(125px, 32vw); }
+.crd.mobile .left h1 { padding-left: 8px; }
+.crd.mobile:not(.home) .left .t2 { -webkit-line-clamp: unset; }
+.crd.mobile .mob-chip { background: var(--fill); border-radius: 8px; padding: 6px 8px; min-width: 0; max-width: min(155px, 41vw); }
+.crd.mobile .mob-chip > span:last-child, .crd.mobile .mob-chip > .chip-name { text-overflow: ellipsis; overflow: hidden; }
+/* A long name gives way, the state is always whole; 「等后台任务」 is longer than the others, its chip too. */
+.crd.mobile .mob-chip > .chip-name { min-width: 0; }
+.crd.mobile .mob-chip > .chip-state { flex: none; }
+.crd.mobile .mob-chip:has(> .chip-state.wait) { max-width: min(180px, 47vw); }
+.crd.mobile .mob-more { flex: none; color: var(--text-2); margin-left: auto; min-height: 34px; gap: 1px; }
+.crd.mobile .dock { padding: 6px 10px var(--safe); max-height: 49%; flex: none; overflow-y: auto; }
+.crd.mobile .dock-in { gap: 5px; }
+.crd.mobile .mob-actions:empty { display: none; }
+.crd.mobile .mob-actions { font-size: 13px; color: var(--text-2); }
+.crd.mobile .mob-actions .lnk { margin-left: 8px; min-height: 32px; }
+.crd.mobile .mob-flag { padding: 8px 12px; border-radius: 12px; background: var(--fill); font-size: 14px; color: var(--text-1); }
+.crd.mobile .mob-flag small { color: var(--amber); font-size: 12px; }
+.crd.mobile .mob-need {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  padding: 8px 8px 8px 12px;
+  background: color-mix(in srgb, var(--amber) 12%, var(--bg));
+  color: var(--text-1);
+  text-align: left;
+  font-size: 14px;
+}
+.crd.mobile .mob-need b { color: var(--bg); background: var(--text-1); border-radius: 18px; padding: 7px 16px; }
+.crd.mobile .mob-need.neutral { background: var(--fill); justify-content: center; font-weight: 600; min-height: 44px; }
+.crd.mobile .mob-read { color: var(--green); text-align: right; padding: 4px; }
+.crd.mobile .halt { flex-wrap: wrap; }
+.crd.mobile .halt-t { flex-basis: 80%; flex-wrap: wrap; row-gap: 0; white-space: normal; }
+.crd.mobile .composer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; padding: 0; gap: 6px; align-items: end; border: none; background: none; }
+.crd.mobile .composer textarea { background: var(--fill); border-radius: 20px; padding: 7px 14px; font-size: 16px; max-height: 104px; }
+/* field-sizing follows the placeholder: at 320 px 「对 Coordinator 说…」 would take three lines. */
+.crd.mobile .composer textarea::placeholder { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* The files stand in one line above the input line and give up their height first: the dock is a column
+   in which only the input shrinks, and in the input only the files' row, which then scrolls on its own.
+   Should what stands above the input still overflow the dock, the input sticks to the dock's foot. */
+.crd.mobile .dock { display: flex; flex-direction: column; }
+.crd.mobile .dock-in { flex: 0 1 auto; min-height: 0; width: 100%; }
+.crd.mobile .composer { min-height: 0; position: sticky; bottom: 0; z-index: 1; background: var(--bg); }
+.crd.mobile .composer:has(> .composer-files) { grid-template-rows: minmax(0, auto) auto; }
+.crd.mobile .composer-files { grid-column: 1 / -1; align-self: stretch; max-height: 116px; overflow-y: auto; overscroll-behavior: contain; }
+.crd.mobile .mob-attach { background: var(--fill); }
+.crd.mobile .mob-send { color: white; background: var(--blue); }
+.crd.mobile .mob-send:disabled { background: var(--fill); color: var(--text-3); }
+.crd.mobile:not(.home) > :is(.left,.right), .crd.mobile .mob-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: var(--bg);
+  visibility: hidden;
+}
+.crd.mobile[data-surface='global'] > .left,
+.crd.mobile:is([data-surface='worker'],[data-surface='workers']) > .right,
+.crd.mobile .mob-sheet { visibility: visible; }
+.crd.mobile .mob-sheet { overflow-y: auto; padding: 14px 16px var(--safe); }
+/* Keep the Thread in its own scroll area above the tray, including while editing. */
+.crd.mobile[data-surface='answer'] .center :is(.mob-progress,.dock) { display: none; }
+.crd.mobile .mob-tray { grid-row: 2; min-height: 0; position: relative; z-index: 4; }
+
+/* In a short visual viewport (including the soft keyboard) keep the controls in view. */
+.crd.mobile[data-surface='worker'] > .col.right {
+  top: auto;
+  height: min(100%, max(66%, 440px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px 18px 0 0;
+  /* Over the Thread, white on white: an edge and a shadow cast upwards (A5). */
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.1);
+}
+[data-theme='dark'] .crd.mobile[data-surface='worker'] > .col.right { box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5); }
+.crd.mobile[data-surface='worker'] > .col.right[data-full] { height: 100%; border-radius: 0; border-top: none; box-shadow: none; }
+.crd.mobile[data-surface='worker']:not(.home) .right .head { padding-inline: 14px 6px; }
+.crd.mobile .mob-maximize { margin-left: auto; }
+.crd.mobile .session-scroll { flex: 1; min-height: 0; }
+.crd.mobile .session select { min-width: 0; flex: 1; }
+.crd.mobile .wd-state { padding: 6px 14px; flex-wrap: wrap; margin: 0; overflow-y: auto; max-height: 23%; flex: none; }
+.crd.mobile .wd-state { border-bottom: 1px solid var(--line); gap: 4px 8px; }
+.crd.mobile .wd-state .wk-int { margin-left: auto; color: var(--red); min-height: 32px; }
+.crd.mobile .wd-state .wk-int:disabled { color: var(--text-3); }
+.crd.mobile .mob-activity { flex-basis: 100%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.crd.mobile .wd-talk { padding: 6px 14px; flex: 0 1 auto; min-height: 48px; max-height: 44%; }
+.crd.mobile .wd-talk .wd-sw { min-height: 36px; font-size: 14px; }
+.crd.mobile .right .wk-dock { max-height: 42%; }
+.crd.mobile .wk-under { white-space: normal; }
+.crd.mobile .mob-close { position: absolute; z-index: 11; right: 6px; top: 5px; background: var(--bg); }
+.crd.mobile:not(.home) :is(.left,.right) .head { padding-right: 48px; }
+.crd.mobile:not(.home) .left .t1, .crd.mobile:not(.home) .left .t2 { white-space: normal; }
+.crd.mobile .lbody [role=button] { cursor: pointer; }
+.crd.mobile .session { padding-inline: 14px; }
+@media (max-height: 500px) {
+  .crd.mobile .mob-strip, .crd.mobile .mob-next > small { display: none; }
+  .crd.mobile .mob-progress { padding-block: 0; max-height: 44px; }
+  .crd.mobile .mob-clamp { -webkit-line-clamp: 1; }
+  .crd.mobile .dock { max-height: 56%; }
+  /* With files only: leaves their row its height above a tall draft. Without, the input is as tall as ever. */
+  .crd.mobile .composer:has(> .composer-files) textarea { max-height: 66px; }
+}
+
+/* Deck A shares the Coordinator palette and state icons. Keep every override inside this page. */
+.crd.dk:not(.home) {
+  --dk-item: #3d3d3d;
+  --dk-muted: #707070;
+  --dk-selected: #c2c2c2;
+  --text-2: #555;
+  --text-3: var(--dk-muted);
+  min-width: 0;
+  min-height: 0;
+}
+[data-theme='dark'] .crd.dk {
+  --dk-item: #cdcdcd;
+  --dk-muted: #8e8e8e;
+  --dk-selected: #5a5a5a;
+  --text-2: #b4b4b4;
+}
+.dk .dk-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--dk-muted);
+}
+.dk .dk-empty, .dk .dk-read { font-size: 13px; line-height: 20px; color: var(--dk-muted); padding-block: 4px 8px; }
+.dk .dk-read { color: var(--red); }
+.dk .dk-read button { margin-left: 6px; text-decoration: underline; }
+.dk .dk-divider, .dk .dk-rule { background: var(--line); }
+.dk .dk-rule { height: 1px; margin: 12px -20px 16px; }
+.dk .dk-center, .dk .dk-side { position: relative; min-width: 0; min-height: 0; }
+.dk .dk-content, .dk .dk-panel {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 52px minmax(0, 1fr);
+  background: var(--bg);
+}
+.dk .dk-content { grid-template-rows: 52px auto minmax(0, 1fr); }
+.dk .dk-dock:not(:empty) {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 18px 32px 6px;
+  max-height: calc(100dvh - var(--top-banners-height, 0px) - 132px);
+  overflow-y: auto;
+}
+.dk .dk-panel { position: absolute; inset-block: 0; width: 300px; }
+.dk .dk-panel[inert] { visibility: hidden; }
+.dk .dk-left .dk-panel { left: 0; }
+.dk .dk-right .dk-panel { right: 0; }
+.dk .dk-panel[data-raised=true] { z-index: 30; box-shadow: var(--shadow); }
+.dk .dk-shade { position: absolute; inset: 0; z-index: 29; background: rgb(0 0 0 / 15%); }
+.dk .dk-head {
+  height: 52px;
+  padding-inline: 20px 12px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  white-space: nowrap;
+  min-width: 0;
+}
+.dk .dk-head h1 { font-weight: 500; max-width: 65%; flex-shrink: 0; }
+.dk .dk-location { flex: 1; color: var(--dk-muted); font-size: 13px; }
+.dk .dk-head h1, .dk .dk-location, .dk .dk-name, .dk .dk-stat-scope, .dk .dk-table span:first-child {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.dk .dk-side .dk-head { color: var(--text-2); justify-content: space-between; }
+.dk .dk-left .dk-head { padding-inline: 14px; }
+.dk .dk-head > a, .dk .dk-side .dk-head button, .dk .dk-rail {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+}
+.dk .dk-head > a { color: var(--text-1); }
+.dk .dk-rail { margin: 11px auto; color: var(--text-2); }
+.dk .dk-head > a:hover, .dk .dk-side .dk-head button:hover, .dk .dk-rail:hover { background: var(--row-hover); }
+
+.dk .dk-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.dk .dk-side .dk-scroll { padding: 12px 20px 48px; }
+.dk .dk-right .dk-scroll { padding-top: 16px; }
+.dk .dk-execution { max-width: 760px; margin-inline: auto; padding: 18px 32px 56px; }
+.dk .dk-execution > * + * { margin-top: 36px; }
+.dk .dk-zero { margin-inline: auto; padding: min(120px, 15vh) 32px 24px; max-width: 560px; }
+.dk .dk-zero h2 { font-size: 20px; line-height: 28px; font-weight: 500; margin-bottom: 10px; }
+.dk .dk-zero p { color: var(--text-2); font-size: 14.5px; line-height: 24px; }
+.dk .dk-zero :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 20px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--text-1);
+  color: var(--bg);
+}
+
+/* Project cells */
+.dk .dk-cells { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-inline: -6px; }
+.dk .dk-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 9px 8px;
+  background: var(--fill);
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+.dk .dk-cell:hover { background: var(--fill-hover); }
+.dk .dk-cell[aria-current] { background: var(--bg); border-color: var(--dk-selected); box-shadow: 0 1px 2px rgb(0 0 0 / 6%); }
+.dk .dk-name { font-weight: 500; line-height: 20px; padding-right: 12px; }
+.dk .dk-dot { position: absolute; top: 10px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+.dk .dk-counts, .dk .dk-counts > span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.dk .dk-counts { color: var(--dk-muted); }
+.dk .dk-counts > span { gap: 3px; }
+.dk .dk-grid-actions { display: flex; gap: 2px; align-items: center; margin: 6px -6px 0; }
+.dk .dk-grid-actions :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 6px;
+  border-radius: 6px;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--dk-muted);
+}
+.dk .dk-grid-actions :is(button, a):hover { color: var(--text-1); background: var(--row-hover); }
+
+/* Workload */
+.dk .dk-stat-scope { margin-left: auto; font-size: 12px; font-weight: 400; max-width: 70%; }
+.dk .dk-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+.dk .dk-nums > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.dk .dk-nums dd { font-size: 24px; font-weight: 500; line-height: 30px; font-variant-numeric: tabular-nums; }
+.dk .dk-nums dt { color: var(--text-2); font-size: 12.5px; line-height: 18px; }
+.dk .dk-table { margin: 22px -8px 0; }
+.dk .dk-table > * {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 44px 52px;
+  align-items: baseline;
+  text-align: right;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.dk .dk-table > div { color: var(--dk-muted); font-size: 12px; padding-block: 0 4px; }
+.dk .dk-table a:hover { background: var(--row-hover); }
+.dk .dk-table span:first-child { text-align: left; }
+.dk .dk-table a span:first-child { color: var(--text-1); }
+
+/* Radix keeps the roving keyboard focus, dismissal and focus return inside the same theme. */
+.dk .dk-menu-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 7px 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  position: relative;
+}
+.dk .dk-menu-button .dk-dot { top: -2px; right: -2px; }
+.dk .dk-menu-button .dk-dot[data-level=danger] { background: var(--red); }
+.dk .dk-menu-button:hover { background: var(--row-hover); }
+.dk .dk-menu-button[data-state=open] { background: var(--fill); border-color: transparent; }
+.dk .dk-menu-button[data-state=open] svg:last-of-type { transform: rotate(180deg); }
+.dk .dk-menu {
+  position: relative;
+  z-index: 25;
+  width: 260px;
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--pop);
+  box-shadow: var(--shadow);
+  font-size: 13.5px;
+  color: var(--text-1);
+  outline: none;
+}
+.dk .dk-menu [role=menuitem], .dk .dk-theme [role=menuitemradio] {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  outline: none;
+}
+.dk .dk-menu [data-highlighted] { background: var(--fill); }
+.dk .dk-menu [role=separator] { height: 1px; background: var(--line); margin: 5px; }
+.dk .dk-menu [role=menuitem] svg { width: 15px; height: 15px; color: var(--dk-muted); }
+.dk .dk-menu small, .dk .dk-badge { margin-left: auto; font-size: 12px; color: var(--dk-muted); }
+.dk .dk-badge { color: var(--amber); }
+.dk .dk-menu .dk-theme-label { font-size: 12px; color: var(--dk-muted); padding: 3px 10px; }
+.dk .dk-avatar { display: grid; place-items: center; border-radius: 50%; background: var(--fill-hover); width: 30px; height: 30px; flex: none; }
+.dk .dk-user, .dk .dk-user small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.dk .dk-connection > span { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.dk .dk-connection[data-tone=caution] > span { background: var(--amber); }
+.dk .dk-connection[data-tone=danger] > span { background: var(--red); }
+.dk .dk-theme { margin: 2px 6px 4px; padding: 2px; display: flex; border-radius: 8px; background: var(--fill); }
+.dk .dk-theme [role=menuitemradio] { flex: 1; justify-content: center; gap: 5px; height: 26px; padding: 0; font-size: 12.5px; }
+.dk .dk-theme [data-state=checked] { background: var(--raise); box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
+.dk .dk-theme [data-highlighted] { outline: 1px solid var(--dk-muted); }
+
+.dk .dk-list :is(.dk-h, .dk-empty, .dk-read) { padding-inline: 12px; }
+.dk .dk-list .row {
+  width: 100%;
+  margin: 0;
+  padding-inline: 12px;
+  grid-template-columns: 16px minmax(0, 1fr) fit-content(30%);
+  text-decoration: none;
+}
+.dk .dk-list .row:is(:hover, :focus-visible) { background: var(--row-hover); }
+.dk .dk-list .row .ico { padding: 0; height: 20px; display: flex; align-items: center; }
+.dk .dk-list .row .t1 { color: var(--dk-item); }
+.dk .dk-list .row:is(:hover, :focus-visible) .t1 { color: var(--text-1); }
+.dk .dk-list .row .id { color: inherit; }
+.dk .dk-list .t2, .dk .dk-numbers { color: var(--dk-muted); font-size: 12.5px; }
+.dk .dk-numbers { margin-left: 8px; }
+.dk .dk-list .tm { min-width: 0; text-align: right; }
+.dk .dk-waits .tm { color: var(--amber); }
+.dk .dk-list .tm > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dk-muted);
+  line-height: 18px;
+}
+.dk .dk-list-fold {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 12px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--dk-muted);
+}
+.dk .dk-list-fold[aria-expanded=true] svg { transform: rotate(90deg); }
+.dk .dk-ended-row { position: relative; }
+.dk .dk-ended-row .row .t1 { color: var(--dk-muted); }
+.dk .dk-ended-row .dk-reopen {
+  position: absolute;
+  right: 8px;
+  top: 12px;
+  padding: 5px 8px;
+  background: var(--fill);
+  font-size: 13px;
+  border-radius: 6px;
+}
+.dk .dk-ended-row .row { padding-right: 104px; }
+@media (hover: hover) {
+  .dk .dk-ended-row:not(:hover, :focus-within) .dk-reopen:not(:disabled) { opacity: 0; }
+  .dk .dk-ended-row:not(:hover, :focus-within):not(:has(:disabled)) .row { padding-right: 12px; }
+}
+
+/* Deck A. The frame and reading column come from DeckLayout. */
+.dk .dk-start, .dk .dk-start-box { min-width: 0; }
+.dk .dk-start-box {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--fill);
+}
+.dk .dk-start-box:focus-within { border-color: var(--conn); }
+.dk .dk-start-box textarea {
+  width: 100%;
+  min-height: 48px;
+  max-height: 192px;
+  field-sizing: content;
+  resize: none;
+  outline: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font-size: 15px;
+  line-height: 24px;
+}
+.dk .dk-start-box textarea::placeholder { color: var(--text-3); }
+.dk .dk-start-tags, .dk .dk-start-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.dk .dk-start-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(100%, 320px);
+  height: 26px;
+  padding: 0 4px 0 9px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--line);
+  background: var(--raise);
+  font-size: 12.5px;
+}
+.dk .dk-start-tag > span:first-child { font-family: var(--mono); color: var(--text-3); }
+.dk .dk-start-tag [title], .dk .dk-target span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dk .dk-start-tag button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--text-3);
+  border-radius: 5px;
+}
+.dk .dk-start-tools { gap: 4px; }
+.dk .dk-start-space { flex: 1; }
+.dk .dk-start-tools > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.dk .dk-start-tools > button > b { color: var(--blue); font-weight: 500; }
+.dk .dk-start-tools > .dk-target { max-width: 35%; }
+.dk .dk-target svg { flex: none; }
+.dk .dk-start-tools > button[aria-label="加附件"] { width: 30px; padding: 0; }
+.dk .dk-start-tag button:hover,
+.dk .dk-start-tools > button:not(.dk-start-go):is(:hover, [aria-expanded=true]):enabled {
+  background: var(--fill-hover);
+  color: var(--text-1);
+}
+.dk .dk-start-tools kbd {
+  font: 11px/16px var(--mono);
+  border: 1px solid var(--conn);
+  border-radius: 4px;
+  padding: 0 4px;
+  color: var(--text-3);
+}
+.dk .dk-start-tools > .dk-start-go {
+  background: var(--text-1);
+  color: var(--bg);
+  padding: 0 12px;
+  gap: 8px;
+}
+.dk .dk-start-go:hover:enabled { opacity: 0.88; }
+.dk .dk-start-go kbd { border-color: currentColor; color: inherit; opacity: 0.65; }
+.dk .dk-start-tools > button:disabled { color: var(--text-3); cursor: not-allowed; }
+.dk .dk-start-tools > .dk-start-go:disabled { background: var(--fill-hover); }
+.dk .dk-start-hint {
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 18px;
+  padding: 7px 6px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.dk .dk-start-hint.red { color: var(--red); }
+.dk .dk-start-hint button { margin-left: 6px; text-decoration: underline; }
+
+.dk .dk-target-menu {
+  position: relative;
+  z-index: 10;
+  min-width: 280px;
+  max-width: min(480px, var(--radix-dropdown-menu-content-available-width));
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow: auto;
+  border-radius: 12px;
+  padding: 6px;
+  background: var(--pop);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  color: var(--text-3);
+  outline: none;
+}
+.dk .dk-target-menu > div { padding: 7px 10px; }
+.dk .dk-target-menu [role=menuitem] {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+  outline: none;
+  cursor: pointer;
+  color: var(--text-1);
+  font-size: 13.5px;
+}
+.dk .dk-target-menu small { color: var(--text-3); font-size: 12px; text-align: right; }
+.dk .dk-target-menu [data-selected=true] { background: var(--fill); }
+.dk .dk-target-menu [data-highlighted] { background: var(--fill-hover); }
+
+/* 选项 (StartOptions.tsx): what can be changed for this start. The rest is the title menu's too (coordinator/preference.css). */
+.dk .dk-start-options {
+  margin: 2px -12px -10px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 15px 15px;
+}
+.dk .dk-start-options .pf-row { align-items: center; gap: 12px; min-height: 24px; }
+.dk .dk-start-options .pf-row > div { align-items: center; gap: 4px 10px; }
+.dk .dk-start-options .pf-hint > .pf-link:not(:first-child) { margin-left: 8px; }
+.dk .dk-so-blank { height: 14px; width: 180px; max-width: 100%; border-radius: 5px; background: var(--fill-hover); }
+.dk .dk-so-switch { display: inline-flex; border-radius: 9px; background: var(--fill); padding: 2px; }
+.dk .dk-so-switch label { position: relative; cursor: pointer; }
+.dk .dk-so-switch label span { display: block; border: 1px solid transparent; border-radius: 7px; padding: 2px 11px; }
+.dk .dk-so-switch input:checked + span {
+  color: var(--text-1);
+  font-weight: 500;
+  background: var(--raise);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
+.dk .dk-so-switch[data-changed] input:checked + span {
+  color: var(--blue);
+  background: var(--blue-fill);
+  border-color: var(--blue-line);
+  box-shadow: none;
+}
+.dk .dk-so-switch input:focus-visible + span { outline: 2px solid var(--text-2); }
+</style>
+<style>/* 设置向导。颜色、图标、按钮都取自 coordinator.css 和 deck.css 的变量（.crd、.dk），这里只有向导自己的排版。
+   类名带 sg-，规则都在 .crd.sg 下面，实现时可以直接搬成 features/setup-guide/setup-guide.css。 */
+.crd.sg { grid-template-columns: 300px 1px minmax(0, 1fr); min-width: 0; min-height: 0; }
+.crd.sg .dk-head { padding-inline: 20px 16px; }
+.crd .sg-brand { font-size: 15px; font-weight: 600; letter-spacing: 0.01em; }
+
+/* 左栏：六步。和工作页左栏的 Tasks 同一种行、同一套圆角方形图标 */
+.crd .sg-left { display: grid; grid-template-rows: 52px minmax(0, 1fr) auto; min-height: 0; }
+.crd .sg-left .scroll { padding: 22px 20px 24px; }
+.crd .sg-hello h2 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 600; }
+.crd .sg-hello p { margin-top: 4px; font-size: 13.5px; line-height: 21px; color: var(--text-2); }
+.crd .sg-steps { display: flex; flex-direction: column; gap: 2px; margin: 18px 0 0; padding: 0; list-style: none; }
+.crd .sg-step { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 0 10px; width: calc(100% + 20px); margin: 0 -10px; padding: 8px 10px; border-radius: 9px; }
+.crd .sg-step:hover { background: var(--row-hover); }
+.crd .sg-step[aria-current] { background: var(--fill); }
+.crd .sg-step .si { margin-top: 2px; }
+.crd .sg-step b { display: block; font-size: 14px; line-height: 20px; font-weight: 400; color: var(--dk-item); }
+.crd .sg-step[aria-current] b { font-weight: 600; color: var(--text-1); }
+.crd .sg-step small { font-size: 12.5px; line-height: 20px; color: var(--text-3); }
+.crd .sg-step .si-done, .crd .sg-step .si-doing { color: var(--text-1); }
+.crd .sg-left footer { padding: 14px 20px 18px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 19px; color: var(--text-3); }
+
+/* 中间：一页一步，底部一条固定的操作 */
+.crd .sg-main { display: grid; grid-template-rows: 52px minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+.crd .sg-main > .dk-head { justify-content: space-between; color: var(--text-2); font-size: 14px; }
+.crd .sg-body { width: 100%; max-width: 760px; margin-inline: auto; padding: 34px 32px 40px; }
+.crd .sg-body h1 { margin: 0; font-size: 22px; line-height: 32px; font-weight: 600; letter-spacing: -0.005em; text-wrap: balance; }
+.crd .sg-lede { margin-top: 8px; font-size: 14.5px; line-height: 24px; color: var(--text-2); text-wrap: pretty; }
+.crd .sg-foot { border-top: 1px solid var(--line); }
+.crd .sg-foot > div { display: flex; align-items: center; gap: 8px; max-width: 760px; min-height: 64px; margin-inline: auto; padding: 12px 32px; }
+.crd .sg-foot .why { flex: 1; min-width: 0; font-size: 13px; line-height: 19px; color: var(--text-2); }
+.crd .sg-foot .why.red { color: var(--red); }
+
+/* 按钮：一屏只有一个黑的，它指着现在最该做的那件事 */
+.crd .sg-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; min-height: 32px; padding: 0 14px; border: 1px solid var(--conn); border-radius: 9px; background: var(--bg); font-size: 13.5px; line-height: 20px; white-space: nowrap; color: var(--text-1); }
+.crd .sg-btn:hover { background: var(--row-hover); }
+.crd .sg-btn.go { border-color: var(--text-1); background: var(--text-1); color: var(--bg); font-weight: 500; }
+.crd .sg-btn.go:hover { opacity: 0.88; background: var(--text-1); }
+.crd .sg-btn.quiet { border-color: transparent; background: none; color: var(--text-2); padding: 0 10px; }
+.crd .sg-btn.quiet:hover { background: var(--row-hover); color: var(--text-1); }
+.crd .sg-btn:disabled { border-color: transparent; background: var(--fill-hover); color: var(--text-3); font-weight: 400; opacity: 1; cursor: not-allowed; }
+.crd .sg-foot .sg-btn { min-height: 36px; padding-inline: 18px; border-radius: 10px; font-size: 14px; }
+.crd .sg-foot .sg-btn.quiet { padding-inline: 12px; }
+.crd .sg-link { font-size: inherit; line-height: inherit; color: inherit; text-decoration: underline; text-decoration-color: var(--conn); text-underline-offset: 3px; white-space: nowrap; }
+.crd .sg-link:hover { color: var(--text-1); text-decoration-color: currentColor; }
+
+/* 一组：组名，再是一条条带横线的行 */
+.crd .sg-group { margin-top: 30px; }
+.crd .sg-group > header { display: flex; align-items: baseline; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.crd .sg-group > header h2 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+.crd .sg-group > header span { font-size: 13px; line-height: 20px; color: var(--text-3); }
+.crd .sg-group > header .sg-link { margin-left: auto; font-size: 13px; color: var(--text-2); }
+.crd .sg-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 0 12px; padding: 15px 0; border-bottom: 1px solid var(--line); }
+.crd .sg-row > .mark { height: 24px; display: grid; place-items: center; color: var(--text-3); }
+.crd .sg-row .name { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 14.5px; line-height: 24px; font-weight: 600; }
+.crd .sg-row .name small { font-size: 12.5px; font-weight: 400; color: var(--text-3); }
+.crd .sg-row > .act { display: flex; align-items: center; gap: 8px; min-height: 24px; align-self: start; font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.crd .sg-row > .act .sg-btn { margin-block: -4px; }
+.crd .sg-row > .act.on { color: var(--green); font-weight: 500; }
+.crd .sg-row > .act.wait { color: var(--amber); font-weight: 500; }
+.crd .sg-row > .act.muted { color: var(--text-3); }
+.crd .sg-row > .wide { grid-column: 2 / -1; }
+.crd .sg-row > p.wide { max-width: 560px; }
+.crd .sg-row p { font-size: 13.5px; line-height: 21px; color: var(--text-2); text-wrap: pretty; }
+.crd .sg-row.done { padding-block: 11px; }
+.crd .mark.on { color: var(--green) !important; }
+.crd .mark.wait { color: var(--amber) !important; }
+.crd .mark.bad { color: var(--red) !important; }
+.crd .sg-ring { width: 13px; height: 13px; border: 1.5px solid currentColor; border-radius: 50%; }
+.crd .sg-dash { width: 10px; height: 1.5px; border-radius: 1px; background: currentColor; }
+
+/* 一项授权说三句：打开后能做什么、不开会坏掉什么、代价 */
+.crd .sg-facts { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 3px 10px; margin: 4px 0 0; font-size: 13.5px; line-height: 21px; }
+.crd .sg-facts dt { color: var(--text-3); }
+.crd .sg-facts dd { margin: 0; color: var(--text-2); text-wrap: pretty; }
+.crd .sg-facts .cost { color: var(--text-1); font-weight: 500; }
+
+/* 等用户去 Mac 上打开：左边一句话，右边画出他会看到的那一行 */
+.crd .sg-wait { display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 18px; align-items: center; margin-top: 12px; padding: 16px 16px 16px 18px; border-radius: 14px; background: var(--fill); }
+.crd .sg-wait p { font-size: 13.5px; line-height: 21px; color: var(--text-1); }
+.crd .sg-wait p + p { margin-top: 8px; font-size: 12.5px; line-height: 19px; color: var(--text-2); }
+.crd .sg-mac { border-radius: 11px; background: var(--pop); box-shadow: 0 0 0 1px var(--line), 0 6px 18px rgb(0 0 0 / 8%); overflow: hidden; user-select: none; }
+.crd .sg-mac > header { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-bottom: 1px solid var(--line); font-size: 11.5px; font-weight: 600; color: var(--text-1); }
+.crd .sg-mac > header i { width: 8px; height: 8px; border-radius: 50%; background: var(--conn); }
+.crd .sg-mac > header span { margin-left: 6px; }
+.crd .sg-mac .line { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 12.5px; color: var(--text-3); }
+.crd .sg-mac .line + .line { border-top: 1px solid var(--line); }
+.crd .sg-mac .line.us { color: var(--text-1); font-weight: 600; background: var(--pop); }
+.crd .sg-mac .app { width: 20px; height: 20px; border-radius: 5px; background: var(--fill-hover); flex: none; }
+.crd .sg-mac .us .app { display: grid; place-items: center; background: var(--text-1); color: var(--bg); font-size: 11px; font-weight: 700; }
+.crd .sg-mac .tgl { margin-left: auto; width: 30px; height: 18px; border-radius: 9px; background: var(--conn); position: relative; }
+.crd .sg-mac .tgl::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 25%); }
+.crd .sg-mac .us .tgl { animation: sg-tgl 3s ease-in-out infinite; }
+.crd .sg-mac .us .tgl::after { animation: sg-knob 3s ease-in-out infinite; }
+@keyframes sg-tgl { 0%, 40% { background: var(--conn); } 55%, 92% { background: #34c759; } 100% { background: var(--conn); } }
+@keyframes sg-knob { 0%, 40% { transform: none; } 55%, 92% { transform: translateX(12px); } 100% { transform: none; } }
+.crd .sg-mac.prompt { padding: 14px 14px 12px; text-align: center; font-size: 12.5px; line-height: 18px; color: var(--text-1); }
+.crd .sg-mac.prompt .app { display: grid; place-items: center; width: 34px; height: 34px; margin: 0 auto 8px; border-radius: 9px; background: var(--text-1); color: var(--bg); font-size: 17px; font-weight: 700; }
+.crd .sg-mac.prompt b { display: block; font-weight: 600; }
+.crd .sg-mac.prompt .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 11px; }
+.crd .sg-mac.prompt .btns span { padding: 4px 0; border-radius: 7px; background: var(--fill-hover); font-size: 12px; color: var(--text-2); }
+.crd .sg-mac.prompt .btns .hit { color: var(--text-1); font-weight: 600; box-shadow: 0 0 0 2px var(--text-1); background: var(--pop); }
+@media (prefers-reduced-motion: reduce) {
+  .crd .sg-mac .us .tgl, .crd .sg-mac .us .tgl::after { animation: none; }
+  .crd .sg-mac .us .tgl { background: #34c759; }
+  .crd .sg-mac .us .tgl::after { transform: translateX(12px); }
+}
+
+/* 一句要知道的话，写在行下面 */
+.crd .sg-note { display: flex; gap: 8px; margin-top: 8px; padding: 9px 12px; border-radius: 10px; background: var(--fill); font-size: 13px; line-height: 20px; color: var(--text-1); }
+.crd .sg-note.red { background: var(--red-fill); color: var(--red); }
+.crd .sg-note .ic { margin-top: 2px; color: var(--text-2); }
+.crd .sg-note.red .ic { color: inherit; }
+.crd .sg-tail { margin-top: 18px; font-size: 13px; line-height: 20px; color: var(--text-3); }
+
+/* 一条能复制的命令 */
+.crd .sg-cmd { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 5px 5px 5px 13px; border-radius: 10px; background: var(--fill); }
+.crd .sg-cmd code { flex: 1; min-width: 0; padding: 0; background: none; font: 12.5px/20px var(--mono); overflow-x: auto; white-space: nowrap; }
+.crd .sg-cmd .sg-btn { min-height: 28px; padding: 0 11px; border-color: transparent; background: var(--raise); font-size: 12.5px; box-shadow: 0 1px 2px rgb(0 0 0 / 10%); }
+
+.crd .sg-row > p.sg-after { margin-top: 8px; }
+
+/* Agent 的标志 */
+.crd .sg-logo { width: 18px; height: 18px; color: var(--text-1); }
+.crd .sg-row.off .sg-logo, .crd .sg-row.off .name { color: var(--text-2); }
+.crd .sg-meta { font: 12.5px/20px var(--mono); color: var(--text-2); }
+
+/* 第 3 步的表：先说干什么活，再说角色名，最后是模型 */
+.crd .sg-table { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 20px; }
+.crd .sg-table td { padding: 7px 0; border-bottom: 1px solid var(--line); vertical-align: baseline; color: var(--dk-item); }
+.crd .sg-table td:nth-child(2) { width: 124px; padding-inline: 12px; font: 12.5px/20px var(--mono); color: var(--text-3); }
+.crd .sg-table td:nth-child(3) { width: 236px; }
+.crd .sg-table tr.sum td { color: var(--text-1); font-weight: 600; }
+.crd .sg-model { display: inline-flex; align-items: center; gap: 7px; font: 12.5px/20px var(--mono); font-weight: 500; color: var(--text-1); white-space: nowrap; }
+.crd .sg-model svg { width: 12px; height: 12px; flex: none; }
+.crd .sg-model .ef { font-weight: 400; color: var(--text-3); }
+.crd .sg-bars { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 10px; }
+.crd .sg-bars i { width: 3px; background: var(--conn); }
+.crd .sg-bars i.lit { background: var(--text-2); }
+.crd .sg-file { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; margin-top: 18px; padding: 13px 16px; border: 1px solid var(--line); border-radius: 14px; }
+.crd .sg-file .ic { color: var(--text-2); }
+.crd .sg-file code { padding: 0; background: none; font: 13px/20px var(--mono); font-weight: 600; }
+.crd .sg-file p { grid-column: 2 / -1; font-size: 13px; line-height: 20px; color: var(--text-2); }
+.crd .sg-file .sg-link { font-size: 13px; color: var(--text-2); }
+.crd .sg-file.red { border-color: var(--red); }
+.crd .sg-file .sg-act { display: block; margin: 10px 0 2px; }
+.crd .sg-table .red { font-weight: 500; }
+.crd .sg-table td:has(> .sg-skel) { vertical-align: middle; }
+.crd .sg-skel { display: block; width: 148px; height: 10px; margin: 5px 0; border-radius: 5px; background: var(--fill-hover); }
+.crd .sg-yaml { grid-column: 1 / -1; margin: 10px 0 2px; max-height: 190px; overflow: auto; padding: 11px 14px; border-radius: 10px; background: var(--fill); font: 12px/19px var(--mono); color: var(--text-1); white-space: pre; }
+.crd .sg-yaml i { font-style: normal; color: var(--text-3); }
+
+/* 第 4 步 */
+.crd .sg-pair { display: grid; grid-template-columns: 212px minmax(0, 1fr); gap: 32px; margin-top: 28px; align-items: start; }
+.crd .sg-qr { padding: 16px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px var(--line); color: #1d1d1d; }
+.crd .sg-qr svg { display: block; width: 100%; height: auto; }
+.crd .sg-qr.used svg { opacity: 0.12; }
+.crd .sg-pair figcaption { margin-top: 10px; font-size: 12.5px; line-height: 18px; color: var(--text-3); text-align: center; }
+.crd .sg-pair figure { margin: 0; }
+.crd .sg-pair .sg-row { padding-block: 13px; }
+.crd .sg-pair .sg-row:first-child { padding-top: 0; }
+.crd .sg-pair .sg-row:last-child { border-bottom: 0; }
+.crd .sg-pair .sg-row.later .name { font-weight: 400; color: var(--text-2); }
+
+/* 第 5 步 */
+.crd .sg-field { display: block; margin-top: 26px; }
+.crd .sg-field > span { display: block; margin-bottom: 6px; font-size: 14px; line-height: 20px; font-weight: 600; }
+.crd .sg-field > div { display: flex; gap: 8px; }
+.crd .sg-field input { flex: 1; min-width: 0; height: 42px; padding: 0 14px; border: 1px solid var(--conn); border-radius: 11px; outline: 0; background: var(--bg); color: var(--text-1); font: 14px/20px var(--mono); }
+.crd .sg-field input:focus { border-color: var(--text-1); }
+.crd .sg-field.bad input { border-color: var(--red); }
+.crd .sg-field .sg-btn { min-height: 42px; padding-inline: 18px; border-radius: 11px; font-size: 14px; }
+.crd .sg-field small { display: block; margin-top: 6px; font-size: 13px; line-height: 20px; color: var(--text-3); }
+
+/* 第 6 步：开始前。输入框就是 Deck 的开工框 */
+.crd .sg-body .dk-start-box { margin-top: 26px; }
+.crd .sg-body .dk-start-box textarea { min-height: 76px; }
+.crd .sg-plan { margin: 26px 0 0; padding: 0; list-style: none; }
+.crd .sg-plan li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; padding-bottom: 14px; position: relative; font-size: 13.5px; line-height: 22px; color: var(--text-2); }
+.crd .sg-plan li b { color: var(--text-1); font-weight: 600; }
+.crd .sg-plan li > span:first-child { display: grid; place-items: center; width: 22px; height: 22px; color: var(--text-2); background: var(--bg); z-index: 1; }
+.crd .sg-plan li:not(:last-child)::before { content: ''; position: absolute; left: 10.5px; top: 22px; bottom: 0; width: 1.5px; background: var(--conn); }
+
+/* 第 6 步：真的工作页上面多的一条。在跑是灰底一行，做完是一条黑的，出错是红底 */
+.crd .col.center:has(> .sg-strip) { grid-template-rows: 52px auto minmax(0, 1fr) auto; }
+.crd .sg-strip { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 1px 10px; align-items: center; padding: 10px 14px 11px 20px; border-bottom: 1px solid var(--line); background: var(--fill); font-size: 13px; line-height: 20px; }
+.crd .sg-strip b { font-size: 13.5px; font-weight: 600; }
+.crd .sg-strip p { grid-column: 2; color: var(--text-2); }
+.crd .sg-strip .acts { grid-column: 3; grid-row: 1 / span 2; display: flex; align-items: center; gap: 8px; }
+.crd .sg-strip .sg-btn { min-height: 30px; font-size: 13px; }
+.crd .sg-strip.end { background: var(--text-1); border-color: var(--text-1); color: var(--bg); padding-block: 13px 14px; }
+.crd .sg-strip.end b { font-size: 15px; line-height: 22px; }
+.crd .sg-strip.end p { color: color-mix(in srgb, var(--bg) 78%, transparent); }
+.crd .sg-strip.end .sg-link { color: inherit; text-decoration-color: color-mix(in srgb, var(--bg) 45%, transparent); }
+.crd .sg-strip.end .sg-btn { border-color: transparent; background: var(--bg); color: var(--text-1); font-weight: 500; }
+.crd .sg-strip.end .sg-btn.quiet { background: none; color: inherit; font-weight: 400; }
+.crd .sg-strip.end .x { color: color-mix(in srgb, var(--bg) 78%, transparent); }
+.crd .sg-strip.red { background: var(--red-fill); }
+.crd .sg-strip.red b, .crd .sg-strip.red .si { color: var(--red); }
+.crd .sg-strip .x { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; font-size: 17px; line-height: 1; color: var(--text-2); }
+
+/* 首页上的卡片、菜单里的一行 */
+.crd .sg-card { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 8px; align-items: center; padding: 13px 10px 14px 18px; border: 1px solid var(--line); border-radius: 16px; }
+.crd .sg-card b { font-size: 14px; line-height: 20px; font-weight: 600; }
+.crd .sg-card p { grid-column: 1; font-size: 13px; line-height: 20px; color: var(--text-2); }
+.crd .sg-card .sg-btn { grid-column: 2; grid-row: 1 / span 2; }
+.crd .sg-card .x { grid-column: 3; grid-row: 1 / span 2; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; font-size: 17px; color: var(--text-3); }
+.crd .sg-card .x:hover { background: var(--row-hover); color: var(--text-1); }
+
+/* 手机 */
+.crd.sg.mobile { grid-template-columns: minmax(0, 1fr); font-size: 15px; }
+.crd.mobile .sg-left, .crd.sg.mobile > .split { display: none; }
+.crd.mobile .sg-main { grid-template-rows: auto minmax(0, 1fr) auto; }
+.crd.mobile .sg-bar { border-bottom: 1px solid var(--line); }
+.crd .sg-bar { display: none; }
+.crd.mobile .sg-main > .dk-head { display: none; }
+.crd.mobile .sg-bar { display: block; }
+.crd.mobile .sg-bar > div:first-child { display: flex; align-items: center; height: 48px; padding: 0 8px 0 4px; }
+.crd.mobile .sg-bar .back { display: grid; place-items: center; width: 40px; height: 40px; color: var(--text-2); }
+.crd.mobile .sg-bar .back .ic { transform: rotate(180deg); }
+.crd.mobile .sg-bar .where { flex: 1; display: flex; align-items: center; gap: 6px; min-height: 40px; min-width: 0; font-size: 15px; font-weight: 600; }
+.crd.mobile .sg-bar .where small { font-size: 13px; font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.crd.mobile .sg-bar .where .ic { width: 14px; height: 14px; -webkit-mask-size: 14px; mask-size: 14px; color: var(--text-3); }
+.crd.mobile .sg-bar .sg-btn { min-height: 40px; font-size: 14px; }
+.crd.mobile .sg-track { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 0 16px 10px; }
+.crd.mobile .sg-track i { height: 3px; border-radius: 2px; background: var(--fill-hover); }
+.crd.mobile .sg-track i.done { background: var(--text-1); }
+.crd.mobile .sg-track i.now { background: linear-gradient(90deg, var(--text-1) 50%, var(--conn) 50%); }
+.crd.mobile .sg-track i.dropped { background: var(--conn); }
+.crd.mobile .sg-body { padding: 22px 16px 28px; }
+.crd.mobile .sg-body h1 { font-size: 21px; line-height: 30px; }
+.crd.mobile .sg-lede { font-size: 15px; }
+.crd.mobile .sg-group { margin-top: 26px; }
+.crd.mobile .sg-group > header { flex-wrap: wrap; gap: 0 10px; }
+.crd.mobile .sg-row { grid-template-columns: 18px minmax(0, 1fr); }
+.crd.mobile .sg-row > .act { grid-column: 2; min-height: 0; }
+.crd.mobile .sg-row > .act:has(.sg-btn) { order: 3; margin-top: 12px; }
+.crd.mobile .sg-row > .act .sg-btn { margin-block: 0; min-height: 40px; font-size: 14.5px; padding-inline: 18px; }
+.crd.mobile .sg-row.done:not(.agent) { grid-template-columns: 18px minmax(0, 1fr) auto; }
+.crd.mobile .sg-row.done:not(.agent) > .act { grid-column: 3; }
+.crd.mobile .sg-row.agent { grid-template-columns: 18px minmax(0, 1fr) auto; }
+.crd.mobile .sg-row.agent > .act { grid-column: 3; }
+.crd.mobile .sg-row.agent > .act:has(.sg-btn) { order: 0; margin-top: 0; }
+.crd.mobile .sg-facts, .crd.mobile .sg-row p { font-size: 14px; line-height: 22px; }
+.crd.mobile .sg-wait { grid-template-columns: minmax(0, 1fr); margin-left: -30px; }
+.crd.mobile .sg-foot > div { flex-wrap: wrap; padding: 12px 16px max(14px, env(safe-area-inset-bottom)); }
+.crd.mobile .sg-foot .why { flex: 1 0 100%; font-size: 13px; }
+.crd.mobile .sg-foot .why:empty { display: none; }
+.crd.mobile .sg-foot .sg-btn { min-height: 48px; border-radius: 13px; font-size: 16px; }
+.crd.mobile .sg-foot .sg-btn { flex: 1; }
+.crd.mobile .sg-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.crd.mobile .sg-table td { padding: 0; border: 0; width: auto; }
+.crd.mobile .sg-table td:nth-child(1) { grid-column: 1 / -1; }
+.crd.mobile .sg-table td:nth-child(2) { width: auto; padding: 0; }
+.crd.mobile .sg-table td:nth-child(3) { width: auto; text-align: right; }
+.crd.mobile .sg-pair { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+.crd.mobile .sg-pair figure { width: 212px; margin-inline: auto; }
+.crd.mobile .sg-field > div { flex-direction: column; }
+.crd.mobile .sg-field input { flex: none; width: 100%; height: 48px; font-size: 16px; }
+.crd.mobile .sg-strip { grid-template-columns: 16px minmax(0, 1fr) auto; padding: 10px 10px 11px 16px; }
+.crd.mobile .sg-strip .acts { grid-column: 2 / -1; grid-row: auto; margin-top: 6px; }
+.crd.mobile .sg-strip .acts .x { position: absolute; top: 8px; right: 8px; }
+.crd.mobile .sg-strip { position: relative; }
+.crd.mobile .sg-strip.end p { padding-right: 12px; }
+.crd.mobile .sg-strip .sg-btn { min-height: 36px; }
+.crd.mobile .sg-strip .sg-btn.quiet:first-child { margin-left: -10px; }
+/* 已经在手机上了，不用再给它看二维码 */
+.crd.mobile .sg-pair:has(.used) figure { display: none; }
+.crd.mobile .sg-card { grid-template-columns: minmax(0, 1fr) auto; }
+.crd.mobile .sg-card .sg-btn { grid-column: 1; grid-row: auto; justify-self: start; margin-top: 8px; min-height: 40px; }
+.crd.mobile .sg-card .x { grid-column: 2; grid-row: 1; }
+.crd.mobile[data-surface='answer'] .sg-strip { display: none; }
+</style>
+</head>
+<body>
+<nav id="tools" aria-label="看稿">
+  <button id="prev" aria-label="上一框">‹</button>
+  <select id="frame" aria-label="画框"></select>
+  <button id="next" aria-label="下一框">›</button>
+  <button id="phone" aria-pressed="false">手机</button>
+  <button id="dark" aria-pressed="false">深色</button>
+  <p id="note"></p>
+</nav>
+<div id="stage"></div>
+<script>
+const MARKS = {"claude": ["0 0 256 176", "m147.487 0l70.081 175.78H256L185.919 0zM66.183 106.221l23.98-61.774l23.98 61.774zM70.07 0L0 175.78h39.18l14.33-36.914h73.308l14.328 36.914h39.179L110.255 0z"], "codex": ["0 0 256 260", "M239.184 106.203a64.72 64.72 0 0 0-5.576-53.103C219.452 28.459 191 15.784 163.213 21.74A65.586 65.586 0 0 0 52.096 45.22a64.72 64.72 0 0 0-43.23 31.36c-14.31 24.602-11.061 55.634 8.033 76.74a64.67 64.67 0 0 0 5.525 53.102c14.174 24.65 42.644 37.324 70.446 31.36a64.72 64.72 0 0 0 48.754 21.744c28.481.025 53.714-18.361 62.414-45.481a64.77 64.77 0 0 0 43.229-31.36c14.137-24.558 10.875-55.423-8.083-76.483m-97.56 136.338a48.4 48.4 0 0 1-31.105-11.255l1.535-.87l51.67-29.825a8.6 8.6 0 0 0 4.247-7.367v-72.85l21.845 12.636c.218.111.37.32.409.563v60.367c-.056 26.818-21.783 48.545-48.601 48.601M37.158 197.93a48.35 48.35 0 0 1-5.781-32.589l1.534.921l51.722 29.826a8.34 8.34 0 0 0 8.441 0l63.181-36.425v25.221a.87.87 0 0 1-.358.665l-52.335 30.184c-23.257 13.398-52.97 5.431-66.404-17.803M23.549 85.38a48.5 48.5 0 0 1 25.58-21.333v61.39a8.29 8.29 0 0 0 4.195 7.316l62.874 36.272l-21.845 12.636a.82.82 0 0 1-.767 0L41.353 151.53c-23.211-13.454-31.171-43.144-17.804-66.405zm179.466 41.695l-63.08-36.63L161.73 77.86a.82.82 0 0 1 .768 0l52.233 30.184a48.6 48.6 0 0 1-7.316 87.635v-61.391a8.54 8.54 0 0 0-4.4-7.213m21.742-32.69l-1.535-.922l-51.619-30.081a8.39 8.39 0 0 0-8.492 0L99.98 99.808V74.587a.72.72 0 0 1 .307-.665l52.233-30.133a48.652 48.652 0 0 1 72.236 50.391zM88.061 139.097l-21.845-12.585a.87.87 0 0 1-.41-.614V65.685a48.652 48.652 0 0 1 79.757-37.346l-1.535.87l-51.67 29.825a8.6 8.6 0 0 0-4.246 7.367zm11.868-25.58L128.067 97.3l28.188 16.218v32.434l-28.086 16.218l-28.188-16.218z"], "agy": ["0 1 24 22.125", "M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1S6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506c5.192-3.517 4.857-9.714 9.715-9.714s4.522 6.197 9.714 9.715"]};
+const QR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 250"><rect fill="none" width="250" height="250"/><path fill="currentColor" d="M0,0h10v10h-10zM10,0h10v10h-10zM20,0h10v10h-10zM30,0h10v10h-10zM40,0h10v10h-10zM50,0h10v10h-10zM60,0h10v10h-10zM100,0h10v10h-10zM140,0h10v10h-10zM150,0h10v10h-10zM180,0h10v10h-10zM190,0h10v10h-10zM200,0h10v10h-10zM210,0h10v10h-10zM220,0h10v10h-10zM230,0h10v10h-10zM240,0h10v10h-10zM0,10h10v10h-10zM60,10h10v10h-10zM80,10h10v10h-10zM90,10h10v10h-10zM100,10h10v10h-10zM130,10h10v10h-10zM150,10h10v10h-10zM160,10h10v10h-10zM180,10h10v10h-10zM240,10h10v10h-10zM0,20h10v10h-10zM20,20h10v10h-10zM30,20h10v10h-10zM40,20h10v10h-10zM60,20h10v10h-10zM80,20h10v10h-10zM140,20h10v10h-10zM150,20h10v10h-10zM180,20h10v10h-10zM200,20h10v10h-10zM210,20h10v10h-10zM220,20h10v10h-10zM240,20h10v10h-10zM0,30h10v10h-10zM20,30h10v10h-10zM30,30h10v10h-10zM40,30h10v10h-10zM60,30h10v10h-10zM90,30h10v10h-10zM120,30h10v10h-10zM140,30h10v10h-10zM180,30h10v10h-10zM200,30h10v10h-10zM210,30h10v10h-10zM220,30h10v10h-10zM240,30h10v10h-10zM0,40h10v10h-10zM20,40h10v10h-10zM30,40h10v10h-10zM40,40h10v10h-10zM60,40h10v10h-10zM80,40h10v10h-10zM90,40h10v10h-10zM100,40h10v10h-10zM120,40h10v10h-10zM140,40h10v10h-10zM150,40h10v10h-10zM160,40h10v10h-10zM180,40h10v10h-10zM200,40h10v10h-10zM210,40h10v10h-10zM220,40h10v10h-10zM240,40h10v10h-10zM0,50h10v10h-10zM60,50h10v10h-10zM80,50h10v10h-10zM100,50h10v10h-10zM120,50h10v10h-10zM130,50h10v10h-10zM140,50h10v10h-10zM150,50h10v10h-10zM160,50h10v10h-10zM180,50h10v10h-10zM240,50h10v10h-10zM0,60h10v10h-10zM10,60h10v10h-10zM20,60h10v10h-10zM30,60h10v10h-10zM40,60h10v10h-10zM50,60h10v10h-10zM60,60h10v10h-10zM80,60h10v10h-10zM100,60h10v10h-10zM120,60h10v10h-10zM140,60h10v10h-10zM160,60h10v10h-10zM180,60h10v10h-10zM190,60h10v10h-10zM200,60h10v10h-10zM210,60h10v10h-10zM220,60h10v10h-10zM230,60h10v10h-10zM240,60h10v10h-10zM80,70h10v10h-10zM100,70h10v10h-10zM110,70h10v10h-10zM150,70h10v10h-10zM0,80h10v10h-10zM10,80h10v10h-10zM30,80h10v10h-10zM60,80h10v10h-10zM70,80h10v10h-10zM110,80h10v10h-10zM120,80h10v10h-10zM130,80h10v10h-10zM160,80h10v10h-10zM180,80h10v10h-10zM190,80h10v10h-10zM200,80h10v10h-10zM220,80h10v10h-10zM230,80h10v10h-10zM70,90h10v10h-10zM80,90h10v10h-10zM90,90h10v10h-10zM110,90h10v10h-10zM120,90h10v10h-10zM160,90h10v10h-10zM180,90h10v10h-10zM240,90h10v10h-10zM0,100h10v10h-10zM20,100h10v10h-10zM30,100h10v10h-10zM40,100h10v10h-10zM50,100h10v10h-10zM60,100h10v10h-10zM110,100h10v10h-10zM120,100h10v10h-10zM180,100h10v10h-10zM200,100h10v10h-10zM230,100h10v10h-10zM240,100h10v10h-10zM20,110h10v10h-10zM90,110h10v10h-10zM100,110h10v10h-10zM110,110h10v10h-10zM120,110h10v10h-10zM130,110h10v10h-10zM140,110h10v10h-10zM190,110h10v10h-10zM200,110h10v10h-10zM0,120h10v10h-10zM10,120h10v10h-10zM40,120h10v10h-10zM60,120h10v10h-10zM70,120h10v10h-10zM80,120h10v10h-10zM100,120h10v10h-10zM110,120h10v10h-10zM130,120h10v10h-10zM160,120h10v10h-10zM170,120h10v10h-10zM180,120h10v10h-10zM210,120h10v10h-10zM230,120h10v10h-10zM240,120h10v10h-10zM10,130h10v10h-10zM30,130h10v10h-10zM80,130h10v10h-10zM90,130h10v10h-10zM110,130h10v10h-10zM180,130h10v10h-10zM190,130h10v10h-10zM210,130h10v10h-10zM220,130h10v10h-10zM240,130h10v10h-10zM0,140h10v10h-10zM20,140h10v10h-10zM40,140h10v10h-10zM50,140h10v10h-10zM60,140h10v10h-10zM110,140h10v10h-10zM140,140h10v10h-10zM170,140h10v10h-10zM180,140h10v10h-10zM190,140h10v10h-10zM200,140h10v10h-10zM220,140h10v10h-10zM240,140h10v10h-10zM10,150h10v10h-10zM30,150h10v10h-10zM40,150h10v10h-10zM80,150h10v10h-10zM100,150h10v10h-10zM110,150h10v10h-10zM130,150h10v10h-10zM150,150h10v10h-10zM170,150h10v10h-10zM200,150h10v10h-10zM230,150h10v10h-10zM0,160h10v10h-10zM10,160h10v10h-10zM20,160h10v10h-10zM50,160h10v10h-10zM60,160h10v10h-10zM70,160h10v10h-10zM80,160h10v10h-10zM100,160h10v10h-10zM120,160h10v10h-10zM150,160h10v10h-10zM160,160h10v10h-10zM170,160h10v10h-10zM180,160h10v10h-10zM190,160h10v10h-10zM200,160h10v10h-10zM210,160h10v10h-10zM220,160h10v10h-10zM80,170h10v10h-10zM120,170h10v10h-10zM130,170h10v10h-10zM140,170h10v10h-10zM150,170h10v10h-10zM160,170h10v10h-10zM200,170h10v10h-10zM210,170h10v10h-10zM240,170h10v10h-10zM0,180h10v10h-10zM10,180h10v10h-10zM20,180h10v10h-10zM30,180h10v10h-10zM40,180h10v10h-10zM50,180h10v10h-10zM60,180h10v10h-10zM80,180h10v10h-10zM110,180h10v10h-10zM120,180h10v10h-10zM150,180h10v10h-10zM160,180h10v10h-10zM180,180h10v10h-10zM200,180h10v10h-10zM210,180h10v10h-10zM230,180h10v10h-10zM240,180h10v10h-10zM0,190h10v10h-10zM60,190h10v10h-10zM100,190h10v10h-10zM120,190h10v10h-10zM140,190h10v10h-10zM160,190h10v10h-10zM200,190h10v10h-10zM210,190h10v10h-10zM220,190h10v10h-10zM230,190h10v10h-10zM0,200h10v10h-10zM20,200h10v10h-10zM30,200h10v10h-10zM40,200h10v10h-10zM60,200h10v10h-10zM100,200h10v10h-10zM120,200h10v10h-10zM130,200h10v10h-10zM140,200h10v10h-10zM160,200h10v10h-10zM170,200h10v10h-10zM180,200h10v10h-10zM190,200h10v10h-10zM200,200h10v10h-10zM210,200h10v10h-10zM230,200h10v10h-10zM0,210h10v10h-10zM20,210h10v10h-10zM30,210h10v10h-10zM40,210h10v10h-10zM60,210h10v10h-10zM80,210h10v10h-10zM110,210h10v10h-10zM130,210h10v10h-10zM140,210h10v10h-10zM150,210h10v10h-10zM160,210h10v10h-10zM170,210h10v10h-10zM190,210h10v10h-10zM200,210h10v10h-10zM210,210h10v10h-10zM220,210h10v10h-10zM0,220h10v10h-10zM20,220h10v10h-10zM30,220h10v10h-10zM40,220h10v10h-10zM60,220h10v10h-10zM90,220h10v10h-10zM100,220h10v10h-10zM150,220h10v10h-10zM190,220h10v10h-10zM200,220h10v10h-10zM220,220h10v10h-10zM240,220h10v10h-10zM0,230h10v10h-10zM60,230h10v10h-10zM80,230h10v10h-10zM110,230h10v10h-10zM120,230h10v10h-10zM130,230h10v10h-10zM140,230h10v10h-10zM160,230h10v10h-10zM170,230h10v10h-10zM180,230h10v10h-10zM210,230h10v10h-10zM0,240h10v10h-10zM10,240h10v10h-10zM20,240h10v10h-10zM30,240h10v10h-10zM40,240h10v10h-10zM50,240h10v10h-10zM60,240h10v10h-10zM80,240h10v10h-10zM100,240h10v10h-10zM110,240h10v10h-10zM120,240h10v10h-10zM130,240h10v10h-10zM140,240h10v10h-10zM150,240h10v10h-10zM160,240h10v10h-10zM190,240h10v10h-10zM230,240h10v10h-10zM240,240h10v10h-10z"/></svg>`;
+// 设置向导的画框：一个状态一框，数据都是示例。能点的按钮用 data-go 去另一框，授权那一步的「去打开」会自己走完一圈。
+/* global MARKS, QR */
+const DEVICE = 'Atlas';
+const PROJECT = 'recipe-box';
+const FILE = '~/.agents/coordinator.yaml';
+
+// ── 小零件 ──────────────────────────────────────────────
+const si = (name) => `<span class="si si-${name}"></span>`;
+const ic = (name) => `<span class="ic ic-${name}"></span>`;
+const logo = (agent, cls = 'sg-logo') =>
+  `<svg class="${cls}" viewBox="${MARKS[agent][0]}" fill="currentColor" aria-hidden="true"><path d="${MARKS[agent][1]}"/></svg>`;
+const go = (frame, words, kind = '') => `<button class="sg-btn ${kind}" data-go="${frame}">${words}</button>`;
+const link = (words, frame = '') => `<button class="sg-link"${frame ? ` data-go="${frame}"` : ''}>${words}</button>`;
+const cmd = (text) =>
+  `<div class="sg-cmd wide"><code>${text}</code><button class="sg-btn" data-copy>复制</button></div>`;
+const LEVEL = { low: 1, medium: 2, high: 3, xhigh: 4, max: 5 };
+function model(agent, name, effort) {
+  const bars = effort
+    ? `<span class="sg-bars">${[2, 4, 6, 8, 10].map((h, i) => `<i class="${i < LEVEL[effort] ? 'lit' : ''}" style="height:${h}px"></i>`).join('')}</span>`
+    : '';
+  return `<span class="sg-model">${logo(agent, '')}${name}${bars}<span class="ef">${effort ?? '默认 effort'}</span></span>`;
+}
+
+// ── 外框 ──────────────────────────────────────────────
+const STEPS = ['系统授权', 'Agent', '默认配置', '手机', '第一个 Project', '跑第一个 Coordinator'];
+const FIRST = ['1-none', '2-ready', '3-both', '4-scan', '5-form', '6-before'];
+/** 六步各自的状态。每步始终一行，做完也不加字，高度不变。默认：前面的都做完了，后面的还没做。 */
+function stepsOf(frame) {
+  return STEPS.map((name, i) => {
+    const n = i + 1;
+    const state = frame.steps?.[n] ?? (n < frame.step ? 'done' : n === frame.step ? 'doing' : 'todo');
+    return { name, state, aside: n === 4 && state === 'todo' ? '可以跳过' : '' };
+  });
+}
+
+/** 一页一步：左栏六步，中间内容，底部一条操作。 */
+function page(frame, { title, lede, body, foot }) {
+  const steps = stepsOf(frame);
+  const list = steps
+    .map(
+      (s, i) =>
+        `<li><button class="sg-step" ${i + 1 === frame.step ? 'aria-current="step"' : ''} data-go="${FIRST[i]}">${si(s.state)}<b>${s.name}</b>${s.aside ? `<small>${s.aside}</small>` : ''}</button></li>`,
+    )
+    .join('');
+  const track = steps
+    .map((s, i) => `<i class="${i + 1 === frame.step && s.state === 'doing' ? 'now' : s.state}"></i>`)
+    .join('');
+  const where = `第 ${frame.step} 步，共 6 步`;
+  return `
+  <div class="crd dk sg">
+    <aside class="sg-left">
+      <div class="dk-head"><span class="sg-brand">Vibench</span></div>
+      <div class="scroll">
+        <div class="sg-hello"><h2>欢迎用 Vibench</h2><p>六步设好 ${DEVICE}，最后一步会真的跑起一个 Coordinator。</p></div>
+        <ol class="sg-steps">${list}</ol>
+      </div>
+      <footer>每一步都能点回去改。没做完也可以先离开，下次从菜单的「设置向导」回来。</footer>
+    </aside>
+    <div class="split"></div>
+    <main class="sg-main">
+      <div class="dk-head"><span>${where}</span><button class="sg-btn quiet" data-go="0-deck">以后再说</button></div>
+      <div class="sg-bar">
+        <div>${frame.step > 1 ? `<button class="back" data-go="${FIRST[frame.step - 2]}" aria-label="上一步">${ic('chev')}</button>` : '<span style="width:12px"></span>'}
+          <button class="where">${STEPS[frame.step - 1]} <small>${frame.step} / 6</small>${ic('down')}</button>
+          <button class="sg-btn quiet" data-go="0-deck">以后再说</button></div>
+        <div class="sg-track">${track}</div>
+      </div>
+      <div class="scroll" data-scroll><div class="sg-body"><h1>${title}</h1><p class="sg-lede">${lede}</p>${body}</div></div>
+      <div class="sg-foot"><div><span class="why ${foot.red ? 'red' : ''}">${foot.why ?? ''}</span>${foot.acts ?? ''}</div></div>
+    </main>
+  </div>`;
+}
+const group = (name, about, rows, aside = '') =>
+  `<section class="sg-group"><header><h2>${name}</h2>${about ? `<span>${about}</span>` : ''}${aside}</header>${rows}</section>`;
+
+// ── 第 1 步：系统授权 ────────────────────────────────────
+const PERMS = {
+  fda: {
+    name: '完全磁盘访问',
+    pane: '完全磁盘访问权限',
+    on: 'Agent 能读这台 Mac 上的文件，不用一个文件夹一个文件夹地问你。',
+    off: '读桌面、文稿、iCloud 云盘时会弹框。没人点，会话就一直卡着。',
+    cost: '所有会话里的 Agent 都能读你的邮件、信息和 Safari 数据。',
+    done: 'Agent 能读这台 Mac 上的文件，包括邮件、信息和 Safari 数据。',
+  },
+  ax: {
+    name: '辅助功能',
+    pane: '辅助功能',
+    on: 'Agent 能点按钮、输入文字，用来操作和测试桌面 App。',
+    off: '桌面 App 的自动测试做不了，要你自己点一遍。',
+    done: 'Agent 能操作桌面 App。',
+  },
+  sr: {
+    name: '屏幕录制',
+    pane: '屏幕与系统音频录制',
+    on: 'Agent 能截屏，把做好的界面拿给你看。',
+    off: '截图会失败，带截图的验收做不了。',
+    done: 'Agent 能截屏。macOS 每隔一段时间会再问一次，点「允许」就好。',
+  },
+  auto: {
+    name: '控制其他 App',
+    pane: '自动化',
+    on: 'Agent 能用脚本让访达等 App 做事。',
+    off: '第一次用到时才弹框，没人点，等 2 分钟后失败。',
+    done: 'Agent 能用脚本让访达等 App 做事。',
+    asks: '“Vibench”想要控制“访达”',
+  },
+  net: {
+    name: '本地网络',
+    pane: '本地网络',
+    on: 'Agent 能连你局域网里的机器。',
+    off: '连不上局域网里的机器和 NAS。',
+    done: 'Agent 能连你局域网里的机器。',
+    asks: '“Vibench”想要查找本地网络上的设备',
+    blind: '连不上局域网的机器时，再来点一次。',
+  },
+  dev: {
+    name: '开发者工具',
+    pane: '开发者工具',
+    on: '新编译的程序第一次运行，不用等系统检查。',
+    off: '只是慢一点，什么都不会坏。',
+    done: '新编译的程序第一次运行不用等系统检查。',
+    blind: '想确认的话，去系统设置里看 Vibench 的开关。',
+  },
+};
+const settingsWindow = (pane) => `
+  <div class="sg-mac" aria-hidden="true"><header><i></i><i></i><i></i><span>${pane}</span></header>
+    <div class="line"><span class="app"></span>终端<span class="tgl"></span></div>
+    <div class="line us"><span class="app">V</span>Vibench<span class="tgl"></span></div></div>`;
+const dialog = (words) => `
+  <div class="sg-mac prompt" aria-hidden="true"><span class="app">V</span><b>${words}</b>
+    <div class="btns"><span>不允许</span><span class="hit">允许</span></div></div>`;
+
+const MARK = {
+  off: '<span class="mark"><span class="sg-ring"></span></span>',
+  wait: `<span class="mark wait">${si('waiting_user')}</span>`,
+  on: `<span class="mark on">${ic('check')}</span>`,
+  na: '<span class="mark"><span class="sg-dash"></span></span>',
+  unknown: `<span class="mark">${ic('ask')}</span>`,
+  bad: `<span class="mark bad">${si('error')}</span>`,
+};
+
+/** 一项授权的一行。状态只在这里变成样子和文字。 */
+function perm(key, state, black) {
+  const p = PERMS[key];
+  const facts = (extra = '') =>
+    `<dl class="sg-facts wide"><dt>打开</dt><dd>${p.on}</dd><dt>不开</dt><dd>${p.off}</dd>${p.cost ? `<dt>代价</dt><dd class="cost">${p.cost}</dd>` : ''}</dl>${extra}`;
+  const open = (words, kind = '') => `<button class="sg-btn ${kind}" data-open="${key}">${words}</button>`;
+  const path = `系统设置 → 隐私与安全性 → ${p.pane}`;
+  const row = (mark, act, rest, cls = '', hint = '') =>
+    `<div class="sg-row ${cls}" data-perm="${key}">${MARK[mark]}<div class="name">${p.name}${hint ? `<small>${hint}</small>` : ''}</div><div class="act ${act[1] ?? ''}">${act[0]}</div>${rest}</div>`;
+  switch (state) {
+    case 'on':
+      return row('on', ['已允许', 'on'], `<p class="wide">${p.done}</p>`, 'done');
+    case 'wait':
+      return row(
+        'wait',
+        [`等你在「${DEVICE}」上${p.asks ? '点「允许」' : '打开'}…`, 'wait'],
+        `<div class="sg-wait wide"><div>${
+          p.asks
+            ? `<p>${key === 'auto' ? `「${DEVICE}」上会先后弹出两个框，控制访达和 System Events，都点<b>「允许」</b>。` : `「${DEVICE}」上弹出了一个框，点<b>「允许」</b>。`}</p><p>没看到框？在 ${path} 里打开 Vibench。</p>`
+            : `<p>在「${DEVICE}」的系统设置里，打开 <b>Vibench</b> 旁边的开关。${p.blind ? '系统不让查这一项，打开后回来接着做就行。' : '打开后这里几秒内会变成「已允许」。'}</p>${
+                key === 'sr'
+                  ? '<p>接着 macOS 会再弹一个框，说 Vibench 要「绕过系统私有的窗口选择器」。它说的是同一件事，点「允许」。</p>'
+                  : ''
+              }<p>没看到？自己去 ${path}。${link('再打开一次')}</p>`
+        }</div>${p.asks ? dialog(p.asks) : settingsWindow(p.pane)}</div>`,
+      );
+    case 'late':
+      return row(
+        'off',
+        [open('再去打开')],
+        facts(
+          `<div class="sg-note wide">${ic('clock')}<span>等了 2 分钟，还没看到它打开。也可以自己去 ${path}，打开 Vibench。</span></div>`,
+        ),
+      );
+    case 'locked':
+      return row(
+        'off',
+        [open('去打开')],
+        facts(
+          `<div class="sg-note wide">${ic('alert')}<span>「${DEVICE}」锁着屏，现在弹框也看不到。先解锁，再点一次。</span></div>`,
+        ),
+      );
+    case 'denied':
+      return row(
+        'off',
+        [open('去设置里打开')],
+        facts(
+          `<div class="sg-note wide">${ic('info')}<span>之前点过「不允许」，macOS 不会再弹框。要在 ${path} 里打开。</span></div>`,
+        ),
+      );
+    case 'na':
+      return row(
+        'na',
+        ['不适用', 'muted'],
+        '<p class="wide">Vibench 是从终端启动的，连局域网不用单独授权。</p>',
+        'done',
+      );
+    case 'unknown':
+      return row('unknown', [open(p.asks ? '去点一下' : '去打开')], facts(), '', '系统不让查开没开');
+    case 'asked':
+      return row('unknown', [link('再点一次')], `<p class="wide">点过了，系统不让查结果。${p.blind}</p>`, 'done');
+    default:
+      return row('off', [open('去打开', black ? 'go' : '')], facts());
+  }
+}
+
+function permissions(frame, live) {
+  const s = { fda: 'off', ax: 'off', sr: 'off', auto: 'off', net: 'unknown', dev: 'unknown', ...frame.perms, ...live };
+  const must = ['fda', 'ax', 'sr'];
+  const got = must.filter((k) => s[k] === 'on').length;
+  const waiting = Object.values(s).includes('wait');
+  const next = waiting || frame.offline ? null : must.find((k) => s[k] === 'off');
+  const rows = (keys) => keys.map((k) => perm(k, s[k], k === next)).join('');
+  const any = Object.values(s).some((v) => v === 'on');
+  const all = got === 3;
+  const stop = (html) => (frame.offline ? html.replaceAll('<button class="sg-btn ', '<button disabled class="sg-btn ') : html);
+  const more = frame.more ?? '';
+  return page(frame, {
+    title: '先定好 Agent 在这台 Mac 上能做什么',
+    lede: 'Agent 能读哪些文件、能不能截屏，取决于你给 Vibench 的权限，和你平时给终端的一样。不同的是，Vibench 里的 Agent 不会每一步都停下来问你。开关只能由你打开，也随时能在系统设置里关掉。',
+    body:
+      more +
+      group(
+        '建议打开',
+        all ? '都打开了' : got ? `已允许 ${got} 项，共 3 项` : '三项都能先不开',
+        stop(rows(must)),
+        link('重新检查'),
+      ) +
+      group('趁现在点掉', '现在点，好过以后弹在没人看的时候', stop(rows(['auto', 'net']))) +
+      group('可选', '', stop(rows(['dev']))) +
+      '<p class="sg-tail">麦克风、摄像头、日历等现在不用给。用到时 macOS 会单独问你。</p>',
+    foot: {
+      why: frame.offline ? '等 Vibench 的后台重新运行，才能继续。' : all ? '' : '没打开的，以后在设备页的「系统授权」里补。',
+      acts: frame.offline ? STOP : go('2-ready', any ? '继续' : '先跳过', all ? 'go' : 'next'),
+    },
+  });
+}
+
+// ── 第 2 步：Agent ────────────────────────────────────
+const agentRow = (agent, name, cls, act, rest = '') =>
+  `<div class="sg-row agent ${cls}"><span class="mark">${logo(agent)}</span><div class="name">${name}</div>${act}${rest}</div>`;
+const ok = `<div class="act on">${ic('check')}可用</div>`;
+const INFO = {
+  claude: '<p class="wide sg-meta">2.1.212 · Max 订阅</p>',
+  codex:
+    '<p class="wide sg-meta">0.178.0 · ChatGPT Plus</p><p class="wide sg-after">用它运行 Coordinator 时，你写在 <code>~/.codex/AGENTS.md</code> 里的个人说明也会被读到。</p>',
+  agy: '<p class="wide sg-meta">1.5.32 · Google AI Pro</p><p class="wide sg-after">用它运行 Coordinator 时，额度用完不会自动接着跑，要你回来点「再试一次」。Neon 模型需要 Google AI Pro 或 Ultra。</p>',
+};
+const said = (words) => `<div class="act muted">${words}</div>`;
+const agents = (frame, rows, foot, aside = link('重新检查')) =>
+  page(frame, {
+    title: '登录你平时用的 Agent',
+    lede: '一个就够。登录了几个，Coordinator 就按活儿从里面挑。',
+    body: group(`「${DEVICE}」上的 Agent`, '', rows, aside),
+    foot,
+  });
+const STOP = '<button class="sg-btn" disabled>继续</button>';
+
+// ── 第 3 步：默认配置 ──────────────────────────────────
+// 取值照 kb/plans/2026-12-17-multi-agent-router/index.md「内置配置的候选」，用的是 2026-12-17 的模型目录。
+const FABLE = ['claude', 'Fable 5.2'];
+const OPUS = ['claude', 'Opus 5.5'];
+const SONNET = ['claude', 'Sonnet 5.5'];
+const ASTRA = ['codex', 'GPT-6.3 Astra'];
+const SOL = ['codex', 'GPT-6.2 Sol'];
+const NEON = ['agy', 'Gemini 4 Neon'];
+const HYDROGEN = ['agy', 'Gemini 4 Hydrogen'];
+const LEAD = { both: SONNET, codex: [...SOL, 'medium'], agy: [...NEON, 'medium'] };
+const ROLES = [
+  [
+    '讨论需求、查原因、写技术方案',
+    'plan',
+    { both: [...FABLE, 'high'], codex: [...ASTRA, 'high'], agy: [...NEON, 'high'] },
+  ],
+  ['做视觉设计和原型', 'design', { both: [...OPUS, 'xhigh'], codex: [...ASTRA, 'high'], agy: [...NEON, 'high'] }],
+  [
+    '给 Coordinator 出主意，只看不改',
+    'advisor',
+    { both: [...FABLE, 'high'], codex: [...ASTRA, 'high'], agy: [...NEON, 'high'] },
+  ],
+  ['写代码', 'develop', { both: [...ASTRA, 'medium'], codex: [...ASTRA, 'medium'], agy: [...NEON, 'medium'] }],
+  ['写界面', 'ui-develop', { both: [...OPUS, 'high'], codex: [...ASTRA, 'medium'], agy: [...NEON, 'medium'] }],
+  ['难的改动和重构', 'core-develop', { both: [...ASTRA, 'high'], codex: [...ASTRA, 'high'], agy: [...NEON, 'high'] }],
+  [
+    '结果拿不准时，再审一遍代码',
+    'review',
+    { both: [...OPUS, 'high'], codex: [...ASTRA, 'high'], agy: [...HYDROGEN, 'high'] },
+  ],
+  ['做完以后验证', 'verify', { both: [...SONNET, 'high'], codex: [...SOL, 'high'], agy: [...HYDROGEN, 'high'] }],
+  [
+    '杂活，比如发布、清理磁盘',
+    'chore',
+    { both: [...SONNET, 'high'], codex: [...SOL, 'high'], agy: [...HYDROGEN, 'high'] },
+  ],
+];
+const SKELETON = '<span class="sg-skel"></span>';
+/** 角色和模型。`who`：登录了哪几家；`none`：Coordinator 选不出模型，接口的 models 整个是 null，只剩它这一行；`busy`：模型还没查出来。 */
+function roleTable(who, { none, busy } = {}) {
+  const cell = (choice) => (busy ? SKELETON : model(...choice));
+  const lead = (cells) =>
+    `<tr class="sum"><td>和你对话，安排并跟进工作</td><td>Coordinator</td><td>${cells}</td></tr>`;
+  if (none)
+    return `<table class="sg-table"><tbody>${lead('<span class="red">没有能用的模型</span>')}</tbody></table>`;
+  return `<table class="sg-table"><tbody>
+    ${lead(cell(LEAD[who]))}
+    ${ROLES.map(([work, role, by]) => `<tr><td>${work}</td><td>${role}</td><td>${cell(by[who])}</td></tr>`).join('')}
+    <tr><td>没有分工的 Worker</td><td>Worker</td><td>${cell(LEAD[who])}</td></tr></tbody></table>`;
+}
+const YAML = `<i># Vibench 的 Coordinator 配置，对这台 Mac 上所有的 Project 生效。
+# 管什么：Coordinator 和它派出的 Worker 各用什么模型、怎么分工。
+# 怎么选：每一行从左到右，用第一个能用的模型。以后多登录一家，会自动用上。
+# 怎么改：直接对 Coordinator 说，或者自己编辑这个文件。
+# 删掉这个文件，就回到 Vibench 内置的配置。</i>
+coordinator:
+  models: [sonnet, sol/medium, gemini-neon/medium, gemini-hydrogen/high]
+  read_project: false
+  notify: true
+worker:
+  models: [sonnet, sol/medium, gemini-neon/medium, gemini-hydrogen/high]
+roles:
+  - name: plan
+    description: Discuss and write the tech plan.
+    models: [fable/high, astra/high, gemini-neon/high, gemini-hydrogen/high]
+  …`;
+const fileCard = (kind) => {
+  const card = (cls, act, words, extra = '') =>
+    `<div class="sg-file ${cls}">${ic('doc')}<code>${FILE}</code>${act}<p>${words}</p>${extra}</div>`;
+  const red = (words) => `<span class="red">${words}</span>`;
+  if (kind === 'kept') return card('', '', '你已经有这个文件，上面的表是按它算出来的。Vibench 不会改它。');
+  if (kind === 'broken')
+    return card(
+      'red',
+      link('重新检查'),
+      `${red('第 12 行写错了：roles 里的 review 没有 description。')}这份文件暂时用不上，上面的表是内置配置。可以先继续，第一个 Coordinator 会先提出帮你修好它。`,
+    );
+  if (kind === 'nomodel')
+    return card(
+      'red',
+      link('重新检查'),
+      `${red('你的文件给 Coordinator 只写了 sonnet，已登录的 Codex 里没有它。')}登录有它的那一家（Claude Code 没登录，Antigravity 没装），或者在这一行后面加上 Codex 的模型。<span class="sg-act">${go('2-ready', '去登录', 'go')}</span>`,
+    );
+  if (kind === 'failed')
+    return card('red', '', `${red('没写进去：~/.agents 这个文件夹没有写入权限。')}改好权限再试一次。`);
+  return card(
+    '',
+    '<button class="sg-link" data-yaml>看看内容</button>',
+    '点「就用这些」会新建这个文件，写进整份配置，没登录的几家也在里面。最后一步会带你试着改一次。',
+    `<pre class="sg-yaml" hidden>${YAML}</pre>`,
+  );
+};
+const USE = go('4-scan', '就用这些', 'go');
+const HELD = '<button class="sg-btn" disabled>就用这些</button>';
+const NEW_FILE = { why: `会新建 <code>${FILE}</code>`, acts: USE };
+const LATER = '之后可以让 Coordinator 随时调整。';
+/** 每种情况：登录了哪几家、开场一句、底部一条。 */
+const CONFIG = {
+  new: { who: 'both', foot: NEW_FILE },
+  codex: { who: 'codex', only: 'Codex', foot: NEW_FILE },
+  agy: { who: 'agy', only: 'Antigravity', foot: NEW_FILE },
+  loading: {
+    who: 'both',
+    busy: true,
+    lede: '正在查每个角色能用哪个模型，第一次可能要二十几秒。',
+    foot: { why: '查完就能继续。', acts: HELD },
+  },
+  kept: {
+    who: 'both',
+    lede: `这是你自己的配置，在这台 Mac 上会这样用。${LATER}`,
+    foot: { why: '用你已有的配置，不改文件', acts: USE },
+  },
+  broken: { who: 'both', foot: { why: '先用内置配置，不改你的文件', acts: USE } },
+  partial: {
+    who: 'codex',
+    late: 'Claude Code',
+    lede: `Claude Code 还没有答复，下面先按 Codex 排。它能用的话，有几行会换成它的模型。${LATER}`,
+    foot: NEW_FILE,
+  },
+  nomodel: {
+    who: 'codex',
+    none: true,
+    lede: '这是你自己的配置。先给 Coordinator 一个能用的模型，才排得出其他角色用什么。',
+    foot: { why: 'Coordinator 有了能用的模型才能继续。', acts: HELD },
+  },
+  failed: {
+    who: 'both',
+    foot: { why: '配置文件没写进去，这一步还没完成', red: true, acts: go('4-scan', '再试一次', 'go') },
+  },
+};
+function defaults(frame) {
+  const { who, only, late, lede, none, busy, foot } = CONFIG[frame.kind];
+  return page(frame, {
+    title: '什么活，用什么模型',
+    lede:
+      lede ??
+      (only
+        ? `现在只登录了 ${only}，所以都用它的模型。以后再登录别的 Agent，会自动按配置里的先后选用。${LATER}`
+        : `按你登录的 Claude Code 和 Codex 排好了。看一眼，觉得行就用。${LATER}`),
+    body:
+      group('Coordinator 和它派出的 Worker', '', roleTable(who, { none, busy }), late ? link('重新检查') : '') +
+      fileCard(frame.kind),
+    foot,
+  });
+}
+// ── 第 4 步：手机 ────────────────────────────────────
+function phone(frame) {
+  const row = (state, name, words, act = '') =>
+    `<div class="sg-row ${state === 'later' ? 'later' : ''}">${{ now: MARK.wait, done: MARK.on, later: MARK.off }[state]}<div class="name">${name}</div><div class="act">${act}</div>${words ? `<p class="wide">${words}</p>` : ''}</div>`;
+  const scanned = frame.kind === 'linked';
+  if (frame.kind === 'none')
+    return page(frame, {
+      title: '在手机上看进展、做决定',
+      lede: '手机经 Vibench 的中转连到这台 Mac，内容全程加密，中转看不到。用它需要一个邀请码。',
+      body: group(
+        '先让这台 Mac 加入中转',
+        '',
+        `<div class="sg-row"><span class="mark">${ic('info')}</span><div class="name">有邀请码</div><div class="act"></div><p class="wide">在「${DEVICE}」的终端里运行，按提示输入邀请码。加入以后，这一页会自己变成二维码。</p>${cmd('vibench relay join')}</div>
+        <div class="sg-row">${MARK.off}<div class="name">没有邀请码</div><div class="act"></div><p class="wide">先跳过。在这台 Mac 的浏览器里，Vibench 什么都能做。</p></div>`,
+      ),
+      foot: { why: '以后拿到邀请码，从账号页的「连接新设备」接着做。', acts: go('5-form', '先跳过', 'next') },
+    });
+  return page(frame, {
+    title: '在手机上看进展、做决定',
+    lede: 'Coordinator 有事问你时，手机会收到通知，点开就能回答。',
+    body: `<div class="sg-pair"><figure><div class="sg-qr ${scanned ? 'used' : ''}">${QR}</div><figcaption>${scanned ? `二维码已经用过。${link('连另一台手机')}` : `15 分钟内有效，只能用一次。${link('换一个')}`}</figcaption></figure><div>
+      ${row(scanned ? 'done' : 'now', scanned ? 'iPhone 已连上' : '用 iPhone 的相机扫这个码', scanned ? '通行密钥已登记，以后用面容 ID 登录。' : '在手机上打开网页，按提示登记一把通行密钥。以后用面容 ID 登录，不用记密码。')}
+      ${row(scanned ? 'now' : 'later', '加到主屏幕，打开通知', scanned ? '在 Safari 的分享菜单里点「添加到主屏幕」，再从主屏幕打开它，点「打开通知」。iPhone 只给主屏幕上的网页发通知。' : '')}
+      ${row('later', '收一条测试通知', scanned ? '手机上打开通知以后再发。' : '', scanned ? '<button class="sg-btn" disabled>发一条</button>' : '')}
+    </div></div>`,
+    foot: scanned
+      ? { why: '通知可以以后再开。', acts: go('5-form', '继续', 'go') }
+      : { why: '以后从账号页的「连接新设备」也能连。', acts: go('5-form', '先跳过', 'next') },
+  });
+}
+
+// ── 第 5 步：第一个 Project ──────────────────────────────
+function project(frame) {
+  const bad = frame.kind === 'nogit';
+  const done = frame.kind === 'added';
+  const body = done
+    ? group(
+        '已添加',
+        '',
+        `<div class="sg-row">${MARK.on}<div class="name">${PROJECT} <small>main</small></div><div class="act"></div><p class="wide">${DEVICE} · ~/code/${PROJECT}</p></div>`,
+      )
+    : `<label class="sg-field ${bad ? 'bad' : ''}"><span>仓库所在的文件夹</span><div><input value="${bad ? `~/code/${PROJECT}` : ''}" placeholder="~/code/my-app"><button class="sg-btn go" data-go="${bad ? '5-added' : '5-nogit'}">${bad ? '再试一次' : '添加'}</button></div>
+        <small>${bad ? '' : '在访达里选中文件夹，按 ⌥⌘C 就能复制它的路径。'}</small></label>
+      ${bad ? `<div class="sg-note red">${ic('alert')}<span>这个文件夹还不是 git 仓库。在终端里运行下面这条，再试一次。</span></div>${cmd(`git -C ~/code/${PROJECT} init`)}` : ''}`;
+  return page(frame, {
+    title: '选一个你熟悉的 Project',
+    lede: 'Project 就是这台 Mac 上的一个 git 仓库。下一步 Coordinator 会去读它，选一个你熟悉的，它说得对不对你一眼就能看出来。',
+    body,
+    foot: done
+      ? { why: '', acts: go('6-before', '继续', 'go') }
+      : { why: '添加一个 Project 才能继续。', acts: '<button class="sg-btn" disabled>继续</button>' },
+  });
+}
+
+// ── 第 6 步：开始前 ────────────────────────────────────
+const ASK = `派一个 Worker 读一遍这个仓库，告诉我它是做什么的、怎么运行、怎么跑测试。不要改任何文件。
+做完以后，告诉我 Coordinator 的配置文件在哪、现在每个角色用什么模型，再问我要不要改。`;
+function before(frame) {
+  return page(frame, {
+    title: '跑起第一个 Coordinator',
+    lede: '你对 Coordinator 说要做什么，它派 Worker 去做，再把结果带回来。下面这段话已经替你写好，可以改。',
+    body: `<div class="dk-start-box"><div class="dk-start-tags"><span class="dk-start-tag"><span title>${PROJECT}</span></span></div><textarea rows="3">${ASK}</textarea>
+        <div class="dk-start-tools"><span class="dk-start-space"></span><button class="dk-start-go" data-go="6-running">开始 <kbd>↵</kbd></button></div></div>
+      <ol class="sg-plan"><li><span>${ic('bot')}</span><span><b>派一个 Worker 去读仓库。</b>你能在旁边看它读到哪了。</span></li>
+        <li><span>${ic('in')}</span><span><b>把结果带回来。</b>这个仓库做什么、怎么运行、怎么跑测试。</span></li>
+        <li><span>${ic('ask')}</span><span><b>问你要不要改配置。</b>不改也行，不影响设置完成。</span></li></ol>`,
+    foot: { why: '会用掉一点 Claude Code 的额度。这一步不能跳过，跑过一次才知道前面都设对了。' },
+  });
+}
+
+// ── 第 6 步：真的工作页 ─────────────────────────────────
+const sec = (name, body) =>
+  `<section class="sec"><button class="sec-h">${name} ${ic('down')}</button>${body}</section>`;
+const empty = (words) => `<p class="sec-empty">${words}</p>`;
+const worker = (name) => `<button class="wn">${name}</button>`;
+function strip(kind, mobile) {
+  const x = '<button class="x" aria-label="关掉">×</button>';
+  if (kind === 'running')
+    return `<div class="sg-strip">${si('doing')}<b>设置向导 · 最后一步</b><p>Coordinator 派了一个 Worker 去读仓库，等它回来。</p><div class="acts">${go('6-before', '回到向导', 'quiet')}</div></div>`;
+  if (kind === 'failed')
+    return `<div class="sg-strip red">${si('error')}<b>没跑起来：Claude Code 的额度用完了</b><p>15:40 恢复。等到那时再试，或者现在换一个 Agent。</p><div class="acts">${go('2-ready', '换个 Agent')}${go('6-running', '再试一次', 'go')}</div></div>`;
+  return `<div class="sg-strip end">${ic('check')}<b>设置完成</b><p>以后在首页写一句话就能开工。${mobile ? '' : `手机还没连，想连时去${link('账号页')}。`}</p><div class="acts">${go('6-done', '看配置', 'quiet')}${go('0-done', '去首页')}${x}</div></div>`;
+}
+const REPLY = `<p><strong>recipe-box 是一个家庭菜谱的网页应用</strong>，Next.js 加 SQLite，能从网页导入菜谱、按手头的食材找菜。</p>
+  <ul><li>运行：<code>pnpm install</code>，再 <code>pnpm dev</code>，打开 localhost:3000</li><li>测试：<code>pnpm test</code>，62 个用例。端到端的是 <code>pnpm e2e</code></li>
+  <li>README 漏了一步：要先复制 <code>.env.example</code>，不然第一次跑会报错</li></ul>
+  <p>没有改任何文件。</p>
+  <h3>Coordinator 的配置</h3>
+  <p>文件在 <code>${FILE}</code>，对这台 Mac 上所有的 Project 生效。现在是这样分的：</p>
+  <div class="tbl"><table><thead><tr><th>做什么</th><th>角色</th><th>模型</th></tr></thead><tbody>
+  <tr><td>和你对话、安排工作</td><td>Coordinator</td><td>Sonnet 5.5</td></tr>
+  <tr><td>方案、设计、出主意</td><td>plan、design、advisor</td><td>Fable 5.2、Opus 5.5</td></tr>
+  <tr><td>写代码</td><td>develop、core-develop、ui-develop</td><td>GPT-6.3 Astra、Opus 5.5</td></tr>
+  <tr><td>审查和验证</td><td>review、verify</td><td>Opus 5.5、Sonnet 5.5</td></tr>
+  <tr><td>杂活</td><td>chore</td><td>Sonnet 5.5</td></tr></tbody></table></div>
+  <p>想改就直接说，比如「写代码都用 Opus 5.5」，我派一个 Worker 去改文件。</p>`;
+const PANEL = `<div class="apn-anchor"><section class="apn"><header class="qp-head"><span class="qp-origin">Coordinator 问了 1 个问题</span><button class="qp-ic" data-go="6-done" aria-label="收起">×</button></header>
+  <div class="qp-low"><div class="qp-pages"><section class="qp-page" data-shown><h3 class="qp-title">要不要改现在的配置？</h3><p class="qp-impact">不影响这次的结果，以后随时能改。</p><div class="qp-opts">
+  ${[
+    ['A', '先不改', '就用现在这份'],
+    ['B', '换某个角色的模型', '在下面写哪个角色、换成什么'],
+    ['C', `给 ${PROJECT} 单独存一份`, '写进它的 .agents/coordinator.yaml，只对这个 Project 生效'],
+  ]
+    .map(
+      ([k, l, d], i) =>
+        `<button class="opt qp-opt ${i ? '' : 'chosen'}"><span class="key">${k}</span><span class="o-words"><span class="o-label">${l}</span><span class="o-desc">${d}</span></span></button>`,
+    )
+    .join('')}</div></section></div>
+  <footer class="qp-foot"><div class="qp-bar"><button class="qp-btn">补充说明</button><span class="grow"></span><button class="qp-btn solid" data-go="6-done">核对答案</button></div></footer></div></section></div>`;
+function work(frame, mobile) {
+  const running = frame.kind === 'running';
+  const failed = frame.kind === 'failed';
+  const done = !running && !failed;
+  const mine = `<div class="ub-wrap"><div class="ub">${ASK}</div></div>`;
+  const opened = `<div class="th-turn"><div class="th-acts"><div class="th-row mk">${ic('bot')}<span class="bd"><span class="ln"><span class="t">创建 ${worker('read-repo')}<span class="role">chore</span><span class="model">· Sonnet 5.5</span></span></span><span class="sub">读一遍仓库，说清做什么、怎么运行、怎么跑测试</span></span></div></div>
+      <div class="reply"><p>派了 read-repo 去读，读完告诉你。</p></div></div>`;
+  const back = `<div class="th-turn"><button class="th-row">${ic('in')}<span class="bd"><span class="ln"><span class="who">read-repo</span><span class="t">读完了：家庭菜谱的网页应用，Next.js 加 SQLite</span></span></span></button>
+      <div class="th-acts"><section class="gcard open" data-go="6-ask"><div class="g-head">Coordinator 问了 1 个问题</div><ul class="g-rows"><li class="g-row">${si('waiting_user')}<span class="id">Q1</span><span class="g-words"><span class="g-q">要不要改现在的配置？</span></span></li></ul><button class="g-go" data-go="6-ask">去回答</button></section></div>
+      <div class="reply">${REPLY}</div></div>`;
+  const stopped = `<div class="th-turn"><div class="th-acts"><div class="th-row err">${ic('alert')}<span class="bd"><span class="ln"><span class="t">没有回复：Claude Code 的额度用完了，15:40 恢复</span></span></span></div></div></div>`;
+  const thread = mine + (failed ? stopped : opened) + (done ? back : '');
+  const bar = `<button class="ask" data-go="6-ask">${si('waiting_user')}<span class="ask-t"><span class="w">Coordinator 问了 1 个问题：</span>要不要改现在的配置？</span><span class="ask-tm">刚刚</span></button>`;
+  const need = `<button class="mob-need" data-go="6-ask"><span class="mob-copy"><strong>要不要改现在的配置？</strong><small>已等 1 分钟</small></span><b>回答</b></button>`;
+  const phoneDock = `<div class="dock"><div class="dock-in">${done ? need : ''}<div class="composer"><button class="mob-icon mob-attach">${ic('plus')}</button><textarea rows="1" placeholder="对 Coordinator 说…"></textarea><button class="mob-send" disabled>${ic('send')}</button></div></div></div>`;
+  const dock = mobile ? phoneDock : `<div class="dock"><div class="dock-in">${frame.kind === 'ask' ? PANEL : done ? `<div class="asks">${bar}</div>` : ''}<div class="composer"><textarea rows="1" placeholder="说要做的事，或者问进展"></textarea></div></div></div>`;
+  const state = running ? '等 1 个 Worker' : failed ? '<span class="red">在等额度</span>' : '';
+  const center = `<main class="col center"><div class="head">${mobile ? `<button class="ib link" data-go="0-deck">${ic('home')}</button>` : ''}<button class="title-btn"><span>${done ? '认识 recipe-box' : '新的 Coordinator'}</span>${ic('down')}</button><span class="rstate">${state}</span></div>${strip(done ? 'done' : frame.kind, mobile)}<div class="scroll th-scroll" data-scroll><div class="th">${thread}${frame.kind === 'ask' ? '<div class="apn-space"></div>' : ''}</div></div>${dock}</main>`;
+  if (mobile) return `<div class="crd mobile" ${frame.kind === 'ask' ? 'data-surface="answer"' : ''}>${center}${frame.kind === 'ask' ? `<div class="mob-tray">${PANEL.replace('<div class="apn-anchor">', '').replace(/<\/div>$/, '')}</div>` : ''}</div>`;
+  const tasks = failed
+    ? empty('Coordinator 拆出的 Task 会出现在这里')
+    : `<div class="rows"><button class="row"><span class="ico">${si(done ? 'done' : 'doing')}</span><span class="main"><span class="t1"><span class="id">T1</span>读一遍 recipe-box</span></span></button></div>`;
+  const list = failed
+    ? empty('还没有 Worker')
+    : done
+      ? `<section class="grp"><button class="sec-h">空闲 <span class="n">· 1</span> ${ic('down')}</button><button class="row w"><span class="ico">${si('idle')}</span><span class="main"><span class="t1"><span class="nm">read-repo</span><span class="role">chore</span><span class="model">· sonnet-5-5</span></span><span class="t2">读完了：家庭菜谱的网页应用，Next.js 加 SQLite</span></span><span class="tm">1m</span></button></section>`
+      : `<section class="grp"><button class="sec-h">工作中 <span class="n">· 1</span> ${ic('down')}</button><button class="row w"><span class="ico">${si('working')}</span><span class="main"><span class="t1"><span class="nm">read-repo</span><span class="role">chore</span><span class="model">· sonnet-5-5</span></span><span class="t2 step-line"><span class="tool">Read</span><span class="arg">package.json</span></span></span><span class="tm">40s</span></button></section>`;
+  return `<div class="crd">
+    <aside class="col left"><div class="head"><nav class="crumbs"><button class="ib link" data-go="0-deck">${ic('home')}</button><span class="sep">›</span><span class="ib on">${ic('coord')}</span></nav></div>
+      <div class="scroll lbody">${sec('Status', done ? '<div class="st"><p class="st-sum">读完了仓库，没有改文件。</p><p class="st-next"><span class="lbl">下一步</span>等你说要不要改配置，或者说下一件事。</p></div>' : empty('Coordinator 写了 Status 会出现在这里'))}${sec('Flags', empty('没有 Flag'))}${sec('Tasks', tasks)}${sec('Decisions', empty('还没有 Decision'))}${sec('Artifacts', empty('Worker 交的文件会出现在这里'))}</div></aside>
+    <div class="split"></div>${center}<div class="split"></div>
+    <aside class="col right"><div class="head"><span class="rh-t">Workers</span></div><div class="scroll wklist">${list}</div></aside></div>`;
+}
+
+// ── 向导外面：首页 ────────────────────────────────────
+function deck(frame, mobile) {
+  const finished = frame.kind === 'done';
+  const opened = frame.kind === 'menu';
+  const card = finished
+    ? ''
+    : `<div class="sg-card"><b>设置还差 2 步</b><p>添加第一个 Project，跑第一个 Coordinator</p>${go('5-form', '接着设置')}<button class="x" aria-label="关掉这张卡片">×</button></div>`;
+  const menu = !opened
+    ? ''
+    : `<div class="dk-menu" style="position:absolute;top:46px;right:${mobile ? 8 : 12}px"><div role="menuitem"><span class="dk-avatar">A</span><span class="dk-user">alex<small>本机</small></span></div><div role="menuitem" class="dk-connection"><span></span>本机入口</div><div role="separator"></div>
+      <div role="menuitem" data-go="5-form" data-highlighted>${ic('tasks')}设置向导<small>还差 2 步</small></div><div role="separator"></div><div role="menuitem">${ic('file')}存储</div><div role="separator"></div><div role="menuitem">${ic('home')}Signal Box<small>旧版</small></div></div>`;
+  const button = `<button class="dk-menu-button" ${opened ? 'data-state="open"' : 'data-go="0-menu"'}>☰ ${ic('down')}</button>`;
+  if (mobile)
+    return `<div class="crd dk home mobile"><section class="col left" style="position:relative"><div class="head"><h1 class="grow">Coordinator</h1>${button}</div><div class="scroll lbody"><div style="margin-top:14px">${card}</div><h2>等你处理 <span>${finished ? 1 : 0}</span></h2><p class="c3">${finished ? '要不要改现在的配置？' : '没有在等你的事'}</p><h2>Coordinator <span>${finished ? 1 : 0}</span></h2><p class="c3">${finished ? '认识 recipe-box' : '还没有 Coordinator'}</p></div>${menu}</section></div>`;
+  const rowOf = (icon, t1, t2, tm) =>
+    `<button class="row" data-go="6-ask"><span class="ico">${si(icon)}</span><span class="main"><span class="t1">${t1}</span><span class="t2">${t2}</span></span><span class="tm">${tm}<span>${PROJECT}</span></span></button>`;
+  const center = finished
+    ? `<div class="dk-dock"><div class="dk-start-box"><textarea rows="2" placeholder="写一句话，回车开一个 Coordinator"></textarea><div class="dk-start-tools"><button>选项</button><span class="dk-start-space"></span><button>记成 Issue <kbd>⌘↵</kbd></button><button class="dk-start-go">开工 <kbd>↵</kbd></button></div></div></div>
+      <div class="dk-scroll"><div class="dk-execution"><section class="dk-list dk-waits"><h2 class="dk-h">等你处理</h2>${rowOf('waiting_user', 'Q1 要不要改现在的配置？', '认识 recipe-box', '刚刚')}</section><section class="dk-list"><h2 class="dk-h">进行中的 Coordinator</h2>${rowOf('waiting_user', '认识 recipe-box', '没有在工作的 · <span class="amber">等你 1</span>', '刚刚')}</section></div></div>`
+    : `<div class="dk-dock">${card}</div><div class="dk-scroll"><div class="dk-zero" style="padding-top:84px"><h2>先添加一个 Project</h2><p>Project 是你机器上的一个代码仓库。添加之后，在这里写一句话就能开一个 Coordinator，也能随手记 Issue。</p><button>＋ 添加 Project</button></div></div>`;
+  const cell = (name, on) =>
+    `<div class="dk-cell" ${on ? 'aria-current="page"' : ''}><span class="dk-name">${name}</span><span class="dk-counts"><span class="amber">等你 1</span></span></div>`;
+  const left = finished
+    ? `<div class="dk-cells">${cell('全部', true)}${cell(PROJECT)}</div><div class="dk-rule" style="margin-top:22px"></div><h2 class="dk-h">Issue</h2><p class="dk-empty">没有 open 的 Issue。</p>`
+    : '<div class="dk-empty"><strong>还没有 Project</strong><br>Issue 和 Coordinator 都记在 Project 下面。</div>';
+  return `<div class="crd dk" style="grid-template-columns:300px 1px minmax(0,1fr) 1px 300px"><aside class="dk-side dk-left"><div class="dk-panel"><div class="dk-head">${ic('home')}</div><div class="dk-scroll">${left}</div></div></aside><div class="dk-divider"></div>
+    <main class="dk-center"><div class="dk-content"><div class="dk-head"><h1>全部</h1><span class="dk-location">${finished ? 1 : 0} 个 Project</span>${button}</div>${center}</div>${menu}</main><div class="dk-divider"></div>
+    <aside class="dk-side dk-right"><div class="dk-panel"><div class="dk-head">统计</div><div class="dk-scroll"><p class="dk-empty">有了 Project 之后，这里是它的工作量。</p></div></div></aside></div>`;
+}
+
+// ── 画框的清单 ────────────────────────────────────────
+const partly = { 1: 'dropped' };
+const skippedPhone = { 4: 'dropped' };
+const CONFIG_WARN = `<section class="sg-group"><header><h2>先处理这个</h2></header><div class="sg-row">${MARK.bad}<div class="name">Codex 的配置文件</div><div class="act"><button class="sg-btn go" data-open="fda">去允许</button></div><p class="wide">它在 iCloud 云盘里，Vibench 还读不了。Codex 的会话一开就会卡住。打开「完全磁盘访问」就好，或者在弹框里单独允许 iCloud 云盘。</p></div></section>`;
+
+const OFFLINE = `<div class="sg-note red" style="margin-top:24px">${ic('alert')}<span>「${DEVICE}」上的 Vibench 后台没在运行，现在查不了也改不了。在终端里运行下面这条，这一页会自己恢复。</span></div>${cmd('vibench service start dispatcher')}`;
+
+const FRAMES = [
+  {
+    id: '1-none',
+    step: 1,
+    name: '一项都没开',
+    note: '第一次登录看到的就是这一页。每项说三句：打开能做什么，不开会坏掉什么，有代价的写代价。黑按钮只有一个，从第一项开始。',
+    draw: permissions,
+  },
+  {
+    id: '1-wait',
+    step: 1,
+    name: '等你去 Mac 上打开',
+    note: '点了「去打开」。这一行变琥珀色，右边画出你在系统设置里会看到的那一行。几秒后自己变成「已允许」。',
+    perms: { fda: 'wait' },
+    draw: permissions,
+  },
+  {
+    id: '1-screen',
+    step: 1,
+    name: '屏幕录制，多一个框',
+    note: '屏幕录制之后 macOS 会再弹一个措辞吓人的框，提前说清楚它是同一件事。',
+    perms: { fda: 'on', ax: 'on', sr: 'wait' },
+    draw: permissions,
+  },
+  {
+    id: '1-ask',
+    step: 1,
+    name: '会弹框的那种',
+    note: '控制其他 App 和本地网络是直接弹框，示意图换成弹框。',
+    perms: { fda: 'on', ax: 'on', sr: 'on', auto: 'wait' },
+    draw: permissions,
+  },
+  {
+    id: '1-all',
+    step: 1,
+    name: '都好了',
+    note: '已允许的收成两行，只留一句它能做什么。「继续」变成黑的。',
+    perms: { fda: 'on', ax: 'on', sr: 'on', auto: 'on', net: 'asked' },
+    draw: permissions,
+  },
+  {
+    id: '1-odd',
+    step: 1,
+    name: '打不开的几种',
+    note: '一页放齐特殊情况：锁屏、等了 2 分钟没动静、之前拒绝过、不适用，以及会让会话卡住的配置文件。',
+    perms: { fda: 'locked', ax: 'late', sr: 'on', auto: 'denied', net: 'na' },
+    more: CONFIG_WARN,
+    draw: permissions,
+  },
+  {
+    id: '1-offline',
+    step: 1,
+    name: '后台没在运行',
+    note: '整个向导都要靠这台 Mac 上的后台，所以第 1、2、3、5 步都用这一条红的，按钮全停。上次查到的状态留着。',
+    perms: { fda: 'on' },
+    offline: true,
+    more: OFFLINE,
+    draw: permissions,
+  },
+  {
+    id: '2-ready',
+    step: 2,
+    name: '有一个能用',
+    note: '有一个可用就能继续。没装的收成一行，不催你都装上。',
+    draw: (f) =>
+      agents(
+        f,
+        agentRow('claude', 'Claude Code', '', ok, INFO.claude) +
+          agentRow('codex', 'Codex', '', ok, INFO.codex) +
+          agentRow('agy', 'Antigravity', 'off', `<div class="act muted">没装 ${link('怎么装', '2-none')}</div>`),
+        {
+          why: '',
+          acts: go('3-both', '继续', 'go'),
+        },
+      ),
+  },
+  {
+    id: '2-all',
+    step: 2,
+    name: '三家都登录了',
+    note: '每家用它当主会话时有什么不一样，写在版本下面。没有不一样的就不写。',
+    draw: (f) =>
+      agents(
+        f,
+        agentRow('claude', 'Claude Code', '', ok, INFO.claude) +
+          agentRow('codex', 'Codex', '', ok, INFO.codex) +
+          agentRow('agy', 'Antigravity', '', ok, INFO.agy),
+        { why: '', acts: go('3-both', '继续', 'go') },
+      ),
+  },
+  {
+    id: '2-none',
+    step: 2,
+    name: '一个都没有',
+    note: '三家都展开，给能复制的命令。从终端切回这一页会自动重新检查。',
+    steps: partly,
+    draw: (f) =>
+      agents(
+        f,
+        agentRow(
+          'claude',
+          'Claude Code',
+          '',
+          said('没登录'),
+          `<p class="wide">已经装好了，还差登录。在「${DEVICE}」的终端里运行，按提示登录：</p>${cmd('claude')}<p class="wide sg-after">没有订阅？${link('改用 API Key')}，它只能跑单独开的 Issue。</p>`,
+        ) +
+          agentRow(
+            'codex',
+            'Codex',
+            '',
+            said('没装'),
+            `<p class="wide">在终端里运行，装好后再运行 <code>codex login</code>。</p>${cmd('npm install -g @openai/codex')}`,
+          ) +
+          agentRow(
+            'agy',
+            'Antigravity',
+            '',
+            said('没装'),
+            `<p class="wide">先装 Antigravity CLI，再运行 <code>agy login</code>。${link('安装说明')}</p>`,
+          ),
+        { why: '至少登录一个 Agent 才能继续。', acts: STOP },
+      ),
+  },
+  {
+    id: '2-odd',
+    step: 2,
+    name: '查不出来的两种',
+    note: '没有答复、在等系统授权。每一种都说原因，给下一步。',
+    steps: partly,
+    draw: (f) =>
+      agents(
+        f,
+        agentRow(
+          'claude',
+          'Claude Code',
+          '',
+          said('没有答复'),
+          `<p class="wide">可能是网络不通。现在没有设代理，需要的话换成你的代理地址运行：</p>${cmd('vibench config set dispatcher.claude_proxy http://127.0.0.1:7890')}`,
+        ) +
+          agentRow(
+            'codex',
+            'Codex',
+            '',
+            `<div class="act">${go('1-odd', '去第 1 步允许')}</div>`,
+            '<p class="wide">它的配置文件在 iCloud 云盘里，Vibench 还读不了，所以查不出登录了没有。</p>',
+          ) +
+          agentRow('agy', 'Antigravity', 'off', `<div class="act muted">没装 ${link('怎么装', '2-none')}</div>`),
+        { why: '至少登录一个 Agent 才能继续。', acts: STOP },
+      ),
+  },
+  {
+    id: '2-key',
+    step: 2,
+    name: '有一个，但还不能当主会话',
+    note: '只有 Claude 的 API Key。它不是没用，所以先说能做什么，再说还差什么。',
+    steps: partly,
+    draw: (f) =>
+      agents(
+        f,
+        agentRow(
+          'claude',
+          'Claude Code',
+          '',
+          said('只有 API Key'),
+          `<p class="wide">单独开的 Issue 能用它跑，Coordinator 还不行。在终端里登录 Claude 订阅，或者登录下面任意一个。</p>${cmd('claude')}`,
+        ) +
+          agentRow(
+            'codex',
+            'Codex',
+            '',
+            said('没登录'),
+            `<p class="wide">已经装好了，还差登录。在终端里运行：</p>${cmd('codex login')}`,
+          ) +
+          agentRow('agy', 'Antigravity', 'off', `<div class="act muted">没装 ${link('怎么装', '2-none')}</div>`),
+        { why: '还不能运行 Coordinator，请再登录一个。', acts: STOP },
+      ),
+  },
+  {
+    id: '2-checking',
+    step: 2,
+    name: '正在检查',
+    note: '第一次检查可能要二十几秒。先出来的先显示，不等最慢的那个。',
+    steps: partly,
+    draw: (f) => {
+      const spin = `<div class="act">${si('working')}正在检查</div>`;
+      return agents(
+        f,
+        agentRow('claude', 'Claude Code', '', ok, INFO.claude) +
+          agentRow('codex', 'Codex', '', spin) +
+          agentRow('agy', 'Antigravity', '', spin),
+        { why: '', acts: go('3-both', '继续', 'go') },
+        '',
+      );
+    },
+  },
+  {
+    id: '3-both',
+    step: 3,
+    name: '登录了两家',
+    note: '先说干什么活，再说角色名和模型。下面的文件卡写明会新建哪个文件，能先看内容。',
+    kind: 'new',
+    draw: defaults,
+  },
+  {
+    id: '3-codex',
+    step: 3,
+    name: '只登录了 Codex',
+    note: '每一行都是 Codex 的模型。',
+    kind: 'codex',
+    draw: defaults,
+  },
+  {
+    id: '3-agy',
+    step: 3,
+    name: '只登录了 Antigravity',
+    note: '同一张表，换成 Antigravity 的模型。',
+    kind: 'agy',
+    draw: defaults,
+  },
+  {
+    id: '3-loading',
+    step: 3,
+    name: '还在查',
+    note: '活和角色名先出来，模型一格一格留着位置。查完才能点「就用这些」。',
+    kind: 'loading',
+    draw: defaults,
+  },
+  {
+    id: '3-partial',
+    step: 3,
+    name: '有一家没答复',
+    note: '先按问到的排，说清楚没算谁。写进文件的是整份配置，所以不拦。',
+    kind: 'partial',
+    draw: defaults,
+  },
+  {
+    id: '3-kept',
+    step: 3,
+    name: '已经有配置文件',
+    note: '不动用户的文件，只显示按它算出来的结果。',
+    kind: 'kept',
+    draw: defaults,
+  },
+  {
+    id: '3-broken',
+    step: 3,
+    name: '已有的文件写错了',
+    note: '写明哪一行错，仍然可以继续。',
+    kind: 'broken',
+    draw: defaults,
+  },
+  {
+    id: '3-nomodel',
+    step: 3,
+    name: '已有的文件选不出模型',
+    note: '文件没写错，但里面给 Coordinator 的模型这台 Mac 都用不了，其他角色也就排不出来。现在拦住，好过最后一步才跑不起来。',
+    kind: 'nomodel',
+    draw: defaults,
+  },
+  {
+    id: '3-failed',
+    step: 3,
+    name: '写不进去',
+    note: '红的只有文件卡和底部那句话，按钮换成「再试一次」。',
+    kind: 'failed',
+    draw: defaults,
+  },
+  {
+    id: '4-scan',
+    step: 4,
+    name: '等手机扫码',
+    note: '二维码和三件事并排。现在要做的那件是琥珀色，后面的先只写名字。',
+    kind: 'scan',
+    draw: phone,
+  },
+  {
+    id: '4-linked',
+    step: 4,
+    name: '连上了',
+    note: '连上就算这一步完成，通知可以以后再开。',
+    kind: 'linked',
+    steps: { 4: 'done' },
+    draw: phone,
+  },
+  { id: '4-none', step: 4, name: '没加入中转', note: '没有邀请码的人一眼看到可以跳过。', kind: 'none', draw: phone },
+  {
+    id: '5-form',
+    step: 5,
+    name: '填路径',
+    note: '只问一件事：文件夹在哪。名字和设备不问，添加以后能改。',
+    kind: 'form',
+    steps: skippedPhone,
+    draw: project,
+  },
+  {
+    id: '5-nogit',
+    step: 5,
+    name: '不是 git 仓库',
+    note: '给命令，不替用户执行。',
+    kind: 'nogit',
+    steps: skippedPhone,
+    draw: project,
+  },
+  {
+    id: '5-added',
+    step: 5,
+    name: '已添加',
+    note: '从菜单回来时也是这一框。',
+    kind: 'added',
+    steps: { ...skippedPhone, 5: 'done' },
+    draw: project,
+  },
+  {
+    id: '6-before',
+    step: 6,
+    name: '开始前',
+    note: '就是首页的输入框，话已经写好。底部没有按钮，只有「开始」。',
+    steps: skippedPhone,
+    draw: before,
+  },
+  {
+    id: '6-running',
+    step: 6,
+    name: '在跑',
+    note: '真的工作页，只在中间栏顶上多一条，说现在在等什么。',
+    kind: 'running',
+    draw: work,
+  },
+  {
+    id: '6-done',
+    step: 6,
+    name: '有结果，设置完成',
+    note: '顶上：做完了。中间：先讲仓库，再讲配置。底下：要不要改，不回答也行。',
+    kind: 'done',
+    draw: work,
+  },
+  { id: '6-ask', step: 6, name: '回答要不要改', note: '现有的答题面板，没有新做界面。', kind: 'ask', draw: work },
+  {
+    id: '6-failed',
+    step: 6,
+    name: '没跑起来',
+    note: '原因和两条出路都在这一条里。这一步保持没做完。',
+    kind: 'failed',
+    draw: work,
+  },
+  {
+    id: '0-deck',
+    step: 0,
+    name: '点了「以后再说」',
+    note: '首页上一张卡片，一句话说差哪两步。没有弹窗，也没有红点。',
+    kind: 'left',
+    draw: deck,
+  },
+  {
+    id: '0-menu',
+    step: 0,
+    name: '菜单里的入口',
+    note: '卡片能关，菜单这一行一直在，直到六步做完。',
+    kind: 'menu',
+    draw: deck,
+  },
+  {
+    id: '0-done',
+    step: 0,
+    name: '做完以后的首页',
+    note: '向导从菜单里消失。没回答的那个问题留在「等你处理」里。',
+    kind: 'done',
+    draw: deck,
+  },
+];
+const GROUPS = [
+  ['第 1 步 · 系统授权', 1],
+  ['第 2 步 · Agent', 2],
+  ['第 3 步 · 默认配置', 3],
+  ['第 4 步 · 手机', 4],
+  ['第 5 步 · 第一个 Project', 5],
+  ['第 6 步 · 跑第一个 Coordinator', 6],
+  ['向导外面 · 首页', 0],
+];
+
+// ── 看稿的工具条 ──────────────────────────────────────
+const $ = (q, root = document) => root.querySelector(q);
+const view = { id: '1-none', phone: false, dark: false, bare: false, live: {} };
+let timer;
+function readHash() {
+  const parts = decodeURIComponent(location.hash.slice(1)).split(',');
+  if (FRAMES.some((f) => f.id === parts[0])) view.id = parts[0];
+  for (const key of ['phone', 'dark', 'bare']) view[key] = parts.includes(key);
+}
+function writeHash() {
+  const flags = ['phone', 'dark', 'bare'].filter((key) => view[key]);
+  try {
+    history.replaceState(null, '', '#' + [view.id, ...flags].join(','));
+  } catch {
+    // 沙箱里的页面可能不让改地址，不影响看稿。
+  }
+}
+function draw(keepScroll) {
+  const frame = FRAMES.find((f) => f.id === view.id);
+  const top = keepScroll ? ($('[data-scroll]')?.scrollTop ?? 0) : 0;
+  document.documentElement.dataset.theme = view.dark ? 'dark' : 'light';
+  document.body.className = [view.phone ? 'is-phone' : '', view.bare ? 'is-bare' : ''].join(' ');
+  $('#stage').innerHTML = frame.draw(frame, frame.draw === permissions ? view.live : view.phone);
+  if (view.phone) $('#stage .crd').classList.add('mobile');
+  const scroll = $('[data-scroll]');
+  if (scroll) scroll.scrollTop = top;
+  $('#frame').value = view.id;
+  $('#note').textContent = frame.note;
+  $('#phone').setAttribute('aria-pressed', view.phone);
+  $('#dark').setAttribute('aria-pressed', view.dark);
+  writeHash();
+}
+function show(id) {
+  clearTimeout(timer);
+  view.id = id;
+  view.live = {};
+  draw();
+}
+function step(by) {
+  const at = FRAMES.findIndex((f) => f.id === view.id);
+  show(FRAMES[(at + by + FRAMES.length) % FRAMES.length].id);
+}
+/** 「去打开」：等三秒多，当作用户在 Mac 上打开了。 */
+function open(key) {
+  clearTimeout(timer);
+  for (const [k, v] of Object.entries(view.live)) if (v === 'wait') view.live[k] = 'off';
+  view.live = { ...view.live, [key]: 'wait' };
+  draw(true);
+  timer = setTimeout(() => {
+    view.live = { ...view.live, [key]: PERMS[key].blind ? 'asked' : 'on' };
+    draw(true);
+  }, 3600);
+}
+$('#frame').innerHTML = GROUPS.map(
+  ([name, n]) =>
+    `<optgroup label="${name}">${FRAMES.filter((f) => f.step === n)
+      .map((f) => `<option value="${f.id}">${f.id}　${f.name}</option>`)
+      .join('')}</optgroup>`,
+).join('');
+$('#frame').onchange = (e) => show(e.target.value);
+$('#prev').onclick = () => step(-1);
+$('#next').onclick = () => step(1);
+$('#phone').onclick = () => ((view.phone = !view.phone), draw());
+$('#dark').onclick = () => ((view.dark = !view.dark), draw(true));
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches('textarea, input, select')) return;
+  if (e.key === 'ArrowRight') step(1);
+  if (e.key === 'ArrowLeft') step(-1);
+});
+$('#stage').addEventListener('click', (e) => {
+  const at = e.target.closest('[data-open], [data-copy], [data-yaml], [data-go]');
+  if (!at) return;
+  if (at.dataset.open) open(at.dataset.open);
+  else if ('copy' in at.dataset) at.textContent = '已复制';
+  else if ('yaml' in at.dataset) {
+    const yaml = $('.sg-yaml', at.closest('.sg-file'));
+    if (yaml) at.textContent = (yaml.hidden = !yaml.hidden) ? '看看内容' : '收起';
+  } else show(at.dataset.go);
+});
+addEventListener('hashchange', () => (readHash(), draw()));
+readHash();
+draw();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,590 @@
+<!doctype html>
+<!--
+created: 2026-12-16
+tags: coordinator, thread, recap
+status: 已定稿，待实施
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recap：总结上次发消息之后发生的事</title>
+<style>
+:root {
+  --bg: #fff; --fill: #f3f3f3; --fill-hover: #e9e9e9; --line: #e2e2e2; --conn: #cfcfcf;
+  --text-1: #1d1d1d; --text-2: #5f5f5f; --text-off: #8f8f8f;
+  --amber: #8f5f00; --amber-fill: #fdf4e0; --amber-line: #ecd9ad; --red: #c93636; --blue: #2a6bd1;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 16px; }
+body { margin: 0; background: #fafafa; color: var(--text-1); font: 15px/1.7 var(--font); -webkit-font-smoothing: antialiased; overflow-wrap: anywhere; }
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure { margin: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; }
+main { max-width: 824px; margin: 0 auto; padding: 48px 32px 112px; }
+h1 { font-size: 26px; line-height: 1.35; font-weight: 650; }
+h2 { font-size: 20px; line-height: 1.4; font-weight: 650; margin-top: 72px; padding-top: 20px; border-top: 2px solid var(--text-1); }
+h3 { font-size: 16px; line-height: 1.5; font-weight: 600; margin-top: 36px; }
+p { margin-top: 10px; }
+main > ul, main > ol { margin-top: 10px; padding-left: 1.4em; }
+main > ul > li, main > ol > li { margin-top: 6px; }
+.status { color: var(--text-2); font-size: 13.5px; margin-top: 6px; }
+nav { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; }
+a { color: var(--blue); text-underline-offset: 3px; }
+code { font-family: var(--mono); font-size: 0.87em; background: #eeeeee; padding: 0.1em 0.32em; border-radius: 4px; }
+pre { margin: 12px 0 0; padding: 16px 18px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font: 12.5px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+pre code { background: none; padding: 0; font-size: 1em; }
+.note { font-size: 13.5px; color: var(--text-2); }
+.scroll { overflow-x: auto; margin-top: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.6; background: var(--bg); }
+.scroll > table { min-width: 560px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border: 1px solid var(--line); }
+th { font-weight: 600; background: var(--fill); }
+td:first-child { font-weight: 500; }
+figure { margin-top: 20px; }
+figcaption { font-size: 13.5px; color: var(--text-2); margin-bottom: 8px; }
+figcaption b { color: var(--text-1); font-weight: 600; }
+
+/* ---- 样式稿：沿用工作页 .crd 的尺寸和颜色 ---- */
+.screen { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 14px; line-height: 1.5; }
+.screen p { margin: 0; }
+.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.th { max-width: 760px; margin: 0 auto; padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 32px; }
+.row { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 22px; color: var(--text-2); }
+.row .ic { margin-top: 3px; }
+.reply { font-size: 15px; line-height: 1.72; }
+.turn { display: flex; flex-direction: column; gap: 12px; }
+.ub { align-self: flex-end; max-width: 78%; background: var(--fill); border-radius: 18px; padding: 10px 16px; font-size: 15px; line-height: 1.6; }
+.dock { border-top: 1px solid transparent; padding: 6px 32px 14px; }
+.dock-in { max-width: 696px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; position: relative; }
+.composer { background: var(--fill); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px; font-size: 15px; line-height: 24px; color: var(--text-2); }
+.under { display: flex; align-items: center; gap: 16px; padding: 0 6px; font-size: 12.5px; }
+.ap { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-off); }
+.ap i { width: 24px; height: 14px; border-radius: 7px; background: var(--fill-hover); position: relative; }
+.ap i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--bg); }
+.rc-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px 0 9px; border: 1px solid var(--conn); border-radius: 8px; font-size: 12.5px; font-weight: 550; line-height: 1; background: var(--bg); }
+.rc-btn .ic { width: 14px; height: 14px; }
+.rc-btn.hover { background: var(--fill); }
+.files { margin-left: auto; color: var(--text-2); display: inline-flex; gap: 5px; align-items: center; }
+.files .ic { width: 14px; height: 14px; }
+.ref { text-decoration: underline; text-decoration-color: var(--conn); text-underline-offset: 3px; white-space: nowrap; }
+.src { color: var(--blue); font-size: 12.5px; text-decoration: underline; text-decoration-color: rgba(42,107,209,.35); text-underline-offset: 3px; white-space: nowrap; }
+
+.recap { border: 1.5px solid var(--text-1); border-radius: 14px; overflow: hidden; background: var(--bg); }
+.rc-bar { display: flex; align-items: center; gap: 9px; background: var(--text-1); color: #fff; padding: 9px 18px; font-size: 13.5px; line-height: 20px; }
+.rc-bar b { font-size: 14.5px; font-weight: 650; }
+.rc-bar .span { margin-left: auto; font-variant-numeric: tabular-nums; color: #dcdcdc; text-align: right; }
+.rc-head { padding: 16px 18px 0; font-size: 18px; line-height: 1.5; font-weight: 600; }
+.rc-asked { margin: 14px 18px 0; padding: 13px 16px 14px; background: var(--fill); border-radius: 10px; }
+.rc-asked .q { font-size: 13.5px; color: var(--text-2); }
+.rc-asked .a { margin-top: 5px; font-size: 15px; line-height: 1.7; }
+.rc-sec { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 0 14px; padding: 15px 18px; }
+.rc-sec + .rc-sec:not(.need + .rc-sec) { border-top: 1px solid var(--line); }
+.rc-sec.need { margin: 12px 18px 2px; padding: 13px 16px; background: var(--amber-fill); border: 1px solid var(--amber-line); border-radius: 10px; grid-template-columns: 88px minmax(0, 1fr); }
+.rc-sec .name { font-size: 14px; line-height: 24px; font-weight: 600; }
+.rc-sec.need .name { color: var(--amber); }
+.rc-sec ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rc-sec li { font-size: 14.5px; line-height: 24px; }
+.recap.old { border-color: var(--conn); border-width: 1px; border-radius: 10px; }
+.old-row { display: flex; align-items: center; gap: 9px; padding: 9px 14px; font-size: 13.5px; line-height: 20px; }
+.old-row b { font-weight: 600; }
+.old-row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.old-row .tm { color: var(--text-2); flex: none; font-size: 12.5px; }
+.pair .rc-wait { margin: 0; }
+.rc-wait { padding: 15px 18px 16px; font-size: 14.5px; line-height: 24px; }
+.rc-wait span { color: var(--text-2); display: block; font-size: 13.5px; line-height: 22px; }
+.halt-b { display: inline-block; margin-top: 10px; padding: 4px 12px; border: 1px solid var(--conn); border-radius: 8px; font-size: 13px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.stack { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+
+.pop { border: 1px solid var(--conn); border-radius: 14px; background: var(--bg); box-shadow: 0 10px 30px rgba(0,0,0,.1), 0 1px 3px rgba(0,0,0,.08); padding: 12px; width: min(560px, 100%); }
+.pop-h { padding: 2px 12px 8px; font-size: 15px; font-weight: 600; }
+.opt { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; padding: 8px 12px; border-radius: 9px; line-height: 21px; }
+.opt.on { background: var(--fill); }
+.opt i { width: 15px; height: 15px; margin-top: 3px; border-radius: 50%; border: 1.5px solid var(--text-2); }
+.opt.on i { border: 4.5px solid var(--text-1); }
+.opt .o-t { font-size: 14px; font-weight: 550; }
+.opt .o-q { font-size: 13.5px; color: var(--text-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.opt .o-n { font-size: 13px; color: var(--text-2); }
+.pop-in { margin: 8px 0 0; padding: 9px 12px; border: 1px solid var(--conn); border-radius: 9px; font-size: 14px; line-height: 21px; color: var(--text-2); }
+.pop-in.typed { color: var(--text-1); border-color: var(--text-1); }
+.pop-f { display: flex; align-items: center; gap: 14px; padding: 10px 0 0 12px; font-size: 13px; line-height: 20px; color: var(--text-2); }
+.pop-f span { flex: 1; min-width: 0; }
+.pop-f code { color: var(--text-1); }
+.send-b { flex: none; padding: 5px 16px; border-radius: 8px; background: var(--text-1); color: #fff; font-size: 13.5px; line-height: 20px; }
+.slash { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 10px 30px rgba(0,0,0,.1); padding: 4px; width: min(520px, 100%); }
+.slash div { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; padding: 7px 10px; border-radius: 6px; background: var(--fill); font-size: 14px; }
+.slash span { font-size: 13px; color: var(--text-2); }
+
+/* 手机 */
+.phones { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.phone { width: 390px; max-width: 100%; border: 1px solid var(--conn); border-radius: 30px; overflow: hidden; background: var(--bg); font-size: 15px; line-height: 1.5; }
+.phone p { margin: 0; }
+.ph-head { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--line); font-size: 17px; font-weight: 600; }
+.phone .th { padding: 16px; gap: 20px; }
+.phone .rc-bar { padding: 9px 14px; }
+.phone .rc-head { padding: 14px 14px 0; font-size: 17px; }
+.phone .rc-asked { margin: 12px 14px 0; padding: 12px 13px; }
+.phone .rc-sec { grid-template-columns: minmax(0, 1fr); padding: 13px 14px; gap: 5px; }
+.phone .rc-sec.need { margin: 10px 14px 2px; padding: 11px 13px 12px; grid-template-columns: minmax(0, 1fr); }
+.phone .rc-sec .name { font-size: 15px; }
+.phone .rc-sec li { font-size: 15px; }
+.ph-dock { padding: 6px 10px 18px; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 6px; align-items: end; }
+.ph-dock .b { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--text-2); }
+.rc-ph { height: 38px; padding: 0 14px; border: 1px solid var(--conn); border-radius: 19px; font-size: 14.5px; font-weight: 550; display: grid; place-items: center; }
+.ph-dock .b.send { background: var(--fill); }
+.ph-dock .f { background: var(--fill); border-radius: 20px; padding: 7px 14px; font-size: 16px; line-height: 24px; color: var(--text-2); }
+
+.phone .pop.sheet { width: 100%; border-width: 1px 0 0; border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgba(0,0,0,.1); padding: 14px 12px 20px; }
+.phone .pop-in { font-size: 16px; line-height: 24px; }
+.phone .send-b { padding: 8px 20px; font-size: 15px; }
+
+@media (max-width: 720px) {
+  main { padding: 28px 16px 72px; }
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .th, .dock { padding-left: 16px; padding-right: 16px; }
+  .rc-sec, .rc-sec.need { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-recap" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-in" viewBox="0 0 24 24"><path d="m15 10 5 5-5 5"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="m21 11.5-9 9a5.5 5.5 0 0 1-8-8l9-9a3.7 3.7 0 0 1 5.3 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></symbol>
+</svg>
+<main>
+
+<h1>Recap：总结上次发消息之后发生的事</h1>
+<p class="status">2026-12-16 · 已定稿，依据 Q60–Q63 和 Q67–Q69 · 代码现状按 master <code>7c55b1d8</code>，真实数据只读自 live 库</p>
+<p>你隔了一阵回到 Coordinator，点输入框下面的 <b>Recap</b>，或者直接发 <code>/recap</code>。Router 先向程序要一份这段时间的材料，再写成一张卡片留在消息线上：先说你上次问的有什么结果，再说哪些要你处理、哪些你该知道，然后是完成的、你定下的和还在做的。</p>
+<nav aria-label="目录">
+  <a href="#decide">已经定了的</a><a href="#case">agy 那件事</a><a href="#ui">界面</a><a href="#how">机制</a><a href="#prompt">提示词</a><a href="#work">实施拆分</a><a href="#accept">验收</a>
+</nav>
+
+<h2 id="decide">已经定了的</h2>
+<div class="scroll"><table>
+<tr><th style="width:26%">问题</th><th>决定</th></tr>
+<tr><td>Router 怎么交出 recap（Q60）</td><td>工具调用。</td></tr>
+<tr><td>从哪里开始（Q61）</td><td>默认你上一条手动消息，可以改。点按钮和发 <code>/recap</code> 两种方式，最后都是以你的名义发出一条 <code>/recap</code> 消息，后面可以写要求。</td></tr>
+<tr><td>Router 的步骤（Q62）</td><td>先调 <code>get_recap_materials</code> 拿材料，想清楚，再调 <code>write_recap</code> 写卡片。材料里回复只给一行，不放全文。</td></tr>
+<tr><td>Router 漏写怎么办（Q62、Q67）</td><td>程序把动过的 Task、Question、Decision、Flag、Artifact 全部放进材料交给 Router，卡片只由 Router 写，底部不由程序补列。代价是 Router 漏写的，卡片上看不出来。</td></tr>
+<tr><td>算「上一条手动消息」时怎么看 <code>/recap</code>（Q68）</td><td>跳过。不然看完一张又离开，下次的默认起点就成了上次那句 <code>/recap</code>，没看完的事又丢了。想只看上次之后的，弹框里有「上次 Recap 之后」。</td></tr>
+<tr><td>样式稿和提示词（Q63、Q69）</td><td>通过，开工。</td></tr>
+</table></div>
+<h3>随稿一起定下的细节</h3>
+<ul>
+  <li><b>别的消息怎么算</b>：在 Coordinator 输入框里发的都算，包括 <code>@名字</code> 发给 Worker 的。回答 Question、在 Worker 自己会话里说的、发送失败或取消了的，都不算。</li>
+  <li><b>总是总结到发出 <code>/recap</code> 的那一刻</b>，不支持「昨天上午到中午」这种中间一段。</li>
+  <li><b>Recap 只总结，不推进工作</b>。卡片里「等你处理」的事，你接着说了 Router 才去做。</li>
+  <li><b>只有最新的一张展开</b>，更早的收成一行，点开能看。</li>
+</ul>
+
+<h2 id="case">agy 那件事，用它来检验设计</h2>
+<p>这是本 Coordinator 里的真实记录，时间是北京时间：</p>
+<div class="scroll"><table>
+<tr><th style="width:84px">时间</th><th>发生了什么</th></tr>
+<tr><td>13:40</td><td>你问「查一下有没有之前写好的对接 agy 的 plan 或 note」（<code>E:473</code>）</td></tr>
+<tr><td>13:41</td><td>Router 已经答了：有一篇调研笔记，没有接入 plan，没有实施（<code>E:479</code>）</td></tr>
+<tr><td>13:43–15:31</td><td>又来了 19 条 Router 回复、11 条 Worker 回复，你答了 3 组共 8 个 Question。agy 的答复被压在最上面</td></tr>
+<tr><td>15:35、15:39</td><td>你手动发了两条别的消息（<code>E:560</code>、<code>E:579</code>）</td></tr>
+<tr><td>15:42</td><td>你想起来了，重新问「之前做的关于 agy 接入的调研呢」（<code>E:589</code>）</td></tr>
+</table></div>
+<ul>
+  <li><b>15:33 点 Recap</b>：默认从 13:40 开始，直接确认，第一段就是 agy 的答复。</li>
+  <li><b>15:42 点 Recap</b>：默认只剩 15:39 之后的 3 分钟。弹框写明这一点，也列出了 13:40 那条，选它就行。</li>
+  <li><b>你答过 Question，不代表看过别的回复</b>。提示词要把这一点告诉 Router，否则它会以为你一直在场。</li>
+</ul>
+<p class="note">范围通常不大：live 上 99 段「两条手动消息之间」平均 23 条记录，超过 100 条的只有 3 段，最长 158 条。</p>
+
+<h2 id="ui">界面</h2>
+<h3>消息线上的 recap 卡片</h3>
+<p>内容是上面那段真实记录在 15:33 应有的样子，由我按记录写出来，不是 Router 的实际输出。消息线上其他内容都没有边框，也没有深色底，这张卡有一条黑色标题栏和完整外框，往回翻时一眼能认出来。琥珀色只给「等你处理」，和现在的用法一致。</p>
+<figure>
+<figcaption><b>桌面</b>，中间一栏的宽度</figcaption>
+<div class="screen">
+  <div class="th">
+    <div class="turn">
+      <div class="row"><svg class="ic"><use href="#i-in"/></svg><span><b style="font-weight:500">系统</b>　<code style="background:none;padding:0;font-family:inherit;font-size:1em">archive-wording-exec</code> 空闲 10 分钟了</span></div>
+      <p class="reply">T19 还在独立验证中，如需返工由它处理。验证通过后我就归档它。</p>
+    </div>
+    <p class="ub">/recap</p>
+    <section class="recap" aria-label="Recap">
+      <div class="rc-bar"><svg class="ic"><use href="#i-recap"/></svg><b>Recap</b><span class="span">13:40 到 15:33，1 小时 53 分</span></div>
+      <p class="rc-head">agy 的调研早就找到了，在等你说要不要接着做；live 已经发布，还有两处要你在 iPhone 上看。</p>
+      <div class="rc-asked">
+        <p class="q">你 13:40 说：查一下有没有之前写好的对接 agy 的 plan 或 note</p>
+        <p class="a">有一篇调研笔记 <code>kb/notes/2026-11-19-agy-integration-guide.md</code>，没有接入 plan，Vibench 里也没有实施。它基于 agy 1.5.x，接入前版本行为和接法要重新核对。 <span class="src">看 13:41 的回复</span></p>
+      </div>
+      <div class="rc-sec need"><p class="name">等你处理</p><ul>
+        <li>要不要正式接入 agy。Coordinator 可以先开一个 Issue，等你说一声。 <span class="src">13:41</span></li>
+        <li>在 iPhone 上看两处：主屏幕 App 打开的是不是新版首页；点 Issue 通知是不是进旧版里的那个 Issue。 <span class="src">14:05</span></li>
+        <li>发布脚本在后台被终止时，日志里没有写明结束。是旧问题，要不要修。 <span class="src">15:27</span></li>
+      </ul></div>
+      <div class="rc-sec"><p class="name">你该知道的</p><ul>
+        <li>本地 master 比 live 多 3 个别的 Coordinator 的提交，下次发布会一起带出去，动手前会先问你。 <span class="ref">F2</span></li>
+        <li>发布后子设备 node 因「Git 提交身份未通过」被挡住，还没有安排处理。 <span class="src">14:07</span></li>
+      </ul></div>
+      <div class="rc-sec"><p class="name">完成了</p><ul>
+        <li>新旧界面分离和接管机制已发布到 live，独立验证通过。发布前担心的 /v1 打不开已排除。 <span class="ref">T18</span> <span class="ref">F1</span></li>
+        <li>发布前检查改为总在目标提交上跑，独立验证通过，还没发布。 <span class="ref">T20</span></li>
+        <li>Neon 评审了 Rewind 设计稿，设计稿已按评审改好，仍然暂不开工。 <span class="ref">A12</span> <span class="ref">A13</span></li>
+      </ul></div>
+      <div class="rc-sec"><p class="name">你定下的</p><ul>
+        <li>Rewind：退回期间拒收新消息，第一版只回填文字。另两处也定了。 <span class="ref">Q47</span> <span class="ref">Q48</span> <span class="ref">Q49</span> <span class="ref">Q50</span></li>
+        <li>上次的托管检查不补跑，改发布脚本。 <span class="ref">Q51</span> <span class="ref">Q52</span></li>
+        <li>Router 的三处措辞先合，到此为止。 <span class="ref">Q53</span> <span class="ref">Q54</span></li>
+      </ul></div>
+      <div class="rc-sec"><p class="name">还在做的</p><ul>
+        <li>三处措辞已合入 master，正在独立验证。 <span class="ref">T19</span></li>
+      </ul></div>
+    </section>
+    <p class="reply">recap 写好了，先看「等你处理」的三件事。</p>
+  </div>
+  <div class="dock"><div class="dock-in">
+    <div class="composer">说要做的事，或者问进展</div>
+    <div class="under"><span class="ap"><i></i>Autopilot</span><button class="rc-btn"><svg class="ic"><use href="#i-recap"/></svg>Recap</button><span class="files"><svg class="ic"><use href="#i-clip"/></svg>添加附件</span></div>
+  </div></div>
+</div>
+</figure>
+<ul>
+  <li><b>顺序固定，空的一段不画</b>：你上次说的 → 等你处理 → 你该知道的 → 完成了 → 你定下的 → 还在做的。按「你需要多快看到」排，不按时间排。</li>
+  <li><b>每条都能回到原文</b>：蓝色时间滚到那条回复，不是当天的带日期；<code>T18</code>、<code>Q47</code> 这类编号和别处一样能点开。</li>
+  <li><b>黑栏写明范围</b>，由程序填。起点不对，你一眼能看出来，再点一次 Recap 改。</li>
+  <li><b>从某个时间开始、没有对应的消息时</b>，不画灰底那一段，直接从「等你处理」开始。</li>
+</ul>
+
+<h3>点按钮：先确认从哪里开始</h3>
+<p>按钮在 Autopilot 右边。点了不会马上开始，先弹出这个框，默认选中你上一条消息，按回车就发。下面画的是 15:42 点开的样子。</p>
+<figure>
+<figcaption><b>默认</b>，什么都不用改</figcaption>
+<div class="screen"><div class="dock" style="padding-top:20px"><div class="dock-in">
+  <div class="pop">
+    <p class="pop-h">要看从什么时候开始的事？</p>
+    <div class="opt on"><i></i><div><p class="o-t">你上一条消息，3 分钟前（15:39）</p><p class="o-q">我们有没有做关于分开新旧版的工作？当时把旧版命名为什么了？</p><p class="o-n">之后有 9 条记录</p></div></div>
+    <div class="opt"><i></i><div><p class="o-t">7 分钟前（15:35）</p><p class="o-q">两个事情：「日志方案调研」这个 coordinator 最近有个用户消息发了两遍，不知道怎么做到的</p></div></div>
+    <div class="opt"><i></i><div><p class="o-t">2 小时 2 分前（13:40）</p><p class="o-q">查一下有没有之前写好的对接 agy 的 plan 或 note</p></div></div>
+    <div class="pop-in">都不是？写下从什么时候、从哪件事开始</div>
+    <div class="pop-f"><span>会以你的名义发出 <code>/recap</code></span><button class="send-b">发出</button></div>
+  </div>
+  <div class="composer">说要做的事，或者问进展</div>
+  <div class="under"><span class="ap"><i></i>Autopilot</span><button class="rc-btn hover"><svg class="ic"><use href="#i-recap"/></svg>Recap</button><span class="files"><svg class="ic"><use href="#i-clip"/></svg>添加附件</span></div>
+</div></div></div>
+</figure>
+<figure>
+<figcaption><b>写了要求</b>，上面的选项就不选了，以写的为准</figcaption>
+<div class="screen"><div class="dock" style="padding:20px 32px"><div class="dock-in">
+  <div class="pop">
+    <p class="pop-h">要看从什么时候开始的事？</p>
+    <div class="opt"><i></i><div><p class="o-t">你上一条消息，3 分钟前（15:39）</p><p class="o-q">我们有没有做关于分开新旧版的工作？当时把旧版命名为什么了？</p><p class="o-n">之后有 9 条记录</p></div></div>
+    <p class="note" style="padding:2px 12px 4px">（另外两项同上）</p>
+    <div class="pop-in typed">从我问 agy 调研那条开始，重点说 agy</div>
+    <div class="pop-f"><span>会以你的名义发出 <code>/recap 从我问 agy 调研那条开始，重点说 agy</code></span><button class="send-b">发出</button></div>
+  </div>
+</div></div></div>
+</figure>
+<ul>
+  <li><b>选项最多四行</b>：你上一条消息；有过 recap 就加「上次 Recap 之后」；再往前两条手动消息。</li>
+  <li><b>选了别的行，就变成一句话</b>：比如选 13:40 那条，发出的是 <code>/recap 从「查一下有没有之前写好的对接 agy 的 plan 或 note」这条消息开始</code>。框底随时写着将要发出的原文。</li>
+  <li><b>不动你没发的草稿</b>：输入框里写了一半的话留在原处。</li>
+</ul>
+
+<h3>在输入框里发 /recap</h3>
+<figure>
+<figcaption>打 <code>/</code> 就有提示，做法和现在打 <code>@</code> 列 Worker 一样</figcaption>
+<div class="screen"><div class="dock" style="padding:20px 32px"><div class="dock-in">
+  <div class="slash"><div><b>/recap</b><span>总结你上次发消息之后的事。后面可以写从什么时候开始</span></div></div>
+  <div class="composer" style="color:var(--text-1)">/rec</div>
+</div></div></div>
+</figure>
+<ul>
+  <li><b>后面随便写</b>：「1 小时前到现在」「从发布 live 之后」「只说等我处理的」都可以，Router 来理解。什么都不写就用默认起点。</li>
+  <li><b>打完整了提示就收起</b>，回车直接发出。</li>
+  <li><b>只在最开头才算</b>：<code>/recap</code> 后面是空格、换行或者没有字。写在句子中间、写成 <code>/recapxx</code>、发给 Worker 的，都当普通的话。</li>
+</ul>
+
+<h3>发出之后</h3>
+<figure>
+<div class="screen"><div class="th">
+  <div class="turn">
+    <p class="ub">/recap 从「查一下有没有之前写好的对接 agy 的 plan 或 note」这条消息开始</p>
+    <section class="recap"><div class="rc-bar"><svg class="ic"><use href="#i-recap"/></svg><b>Recap</b></div><p class="rc-wait" style="margin:0">正在整理这段时间的事<span>写好了就显示在这里</span></p></section>
+  </div>
+</div></div>
+</figure>
+<figure class="pair">
+  <div>
+    <figcaption><b>Router 没写成</b>，它的回复照常显示在下面</figcaption>
+    <section class="recap"><div class="rc-bar"><svg class="ic"><use href="#i-alert"/></svg><b>Recap 没写成</b></div><div class="rc-wait">Coordinator 回复了，但没有写出 recap<br><button class="halt-b">再发一次</button></div></section>
+  </div>
+  <div>
+    <figcaption><b>更早的 recap</b>，收成一行</figcaption>
+    <section class="recap old"><div class="old-row"><svg class="ic"><use href="#i-recap"/></svg><b>Recap</b><span class="t">agy 的调研早就找到了，在等你说要不要接着做</span><span class="tm">15:33</span><svg class="ic"><use href="#i-chev"/></svg></div></section>
+  </div>
+</figure>
+<p class="note">Router 正忙时，<code>/recap</code> 和别的消息一样排着，T22 做好后也能取消。Coordinator 停下或在等额度时，沿用现有的提示。「再发一次」发的是同一句话。</p>
+
+<h3>手机</h3>
+<p>手机上没有 Autopilot 那一行，所以 Recap 放在输入框左边，直接写字，不用图标代替。开始打字后它收起来，把宽度让给输入框。点开后弹框贴着底部。卡片占满宽度，段名移到内容上方。</p>
+<div class="phones" style="margin-top:20px">
+<div class="phone">
+  <div class="ph-head"><span>‹</span>Coordinator 机制优化</div>
+  <div class="th" style="min-height:250px"><p class="reply">旧版界面叫 Signal Box，搬到了 /v1 下面；新版就叫 Coordinator，从根地址打开。</p></div>
+  <div class="pop sheet">
+    <p class="pop-h">要看从什么时候开始的事？</p>
+    <div class="opt on"><i></i><div><p class="o-t">你上一条消息，3 分钟前（15:39）</p><p class="o-q">我们有没有做关于分开新旧版的工作？当时把旧版命名为什么了？</p><p class="o-n">之后有 9 条记录</p></div></div>
+    <div class="opt"><i></i><div><p class="o-t">7 分钟前（15:35）</p><p class="o-q">两个事情：「日志方案调研」这个 coordinator 最近有个用户消息发了两遍</p></div></div>
+    <div class="opt"><i></i><div><p class="o-t">2 小时 2 分前（13:40）</p><p class="o-q">查一下有没有之前写好的对接 agy 的 plan 或 note</p></div></div>
+    <div class="pop-in">都不是？写下从什么时候开始</div>
+    <div class="pop-f"><span>会以你的名义发出 <code>/recap</code></span><button class="send-b">发出</button></div>
+  </div>
+</div>
+<div class="phone">
+  <div class="ph-head"><span>‹</span>Coordinator 机制优化</div>
+  <div class="th">
+    <section class="recap">
+      <div class="rc-bar"><svg class="ic"><use href="#i-recap"/></svg><b>Recap</b><span class="span">13:40 到 15:33</span></div>
+      <p class="rc-head">agy 的调研早就找到了，在等你说要不要接着做；live 已经发布，还有两处要你在 iPhone 上看。</p>
+      <div class="rc-asked"><p class="q">你 13:40 说：查一下有没有之前写好的对接 agy 的 plan 或 note</p><p class="a">有一篇调研笔记，没有接入 plan，Vibench 里也没有实施。它基于 agy 1.5.x，接入前要重新核对。 <span class="src">看 13:41 的回复</span></p></div>
+      <div class="rc-sec need"><p class="name">等你处理</p><ul>
+        <li>要不要正式接入 agy。Coordinator 可以先开一个 Issue，等你说一声。 <span class="src">13:41</span></li>
+        <li>在 iPhone 上看两处：主屏幕 App 打开的是不是新版首页；点 Issue 通知是不是进旧版里的那个 Issue。 <span class="src">14:05</span></li>
+      </ul></div>
+      <div class="rc-sec"><p class="name">你该知道的</p><ul><li>本地 master 比 live 多 3 个别的 Coordinator 的提交，动手前会先问你。 <span class="ref">F2</span></li></ul></div>
+      <div class="rc-sec"><p class="name">完成了</p><ul><li>新旧界面分离和接管机制已发布到 live，独立验证通过。 <span class="ref">T18</span></li></ul></div>
+    </section>
+  </div>
+  <div class="ph-dock"><span class="b"><svg class="ic"><use href="#i-clip"/></svg></span><span class="rc-ph">Recap</span><span class="f">对 Router 说…</span><span class="b send"><svg class="ic"><use href="#i-up"/></svg></span></div>
+</div>
+</div>
+<p class="note">手机稿为了短，省掉了几条内容；实际显示的条目和桌面一样。</p>
+
+<h2 id="how">机制</h2>
+<h3>为什么用工具，不用标签格式</h3>
+<div class="scroll"><table>
+<tr><th style="width:22%"></th><th>工具调用（已选）</th><th>回复里用标签括起来</th></tr>
+<tr><td>格式写错</td><td>参数当场检查，拒绝时说明原因，Router 在同一轮重写</td><td>回合已经结束才发现，只能显示原文或再跑一轮</td></tr>
+<tr><td>引用的编号不存在</td><td>写入前就能查，现有 <code>record_decision</code> 就这么做</td><td>只能事后标出来</td></tr>
+<tr><td>中途失败重试</td><td>「已经做过的调用」清单里有它，不会写两份</td><td>整段重写，可能和上一份不同</td></tr>
+<tr><td>别处读到回复的地方</td><td>不受影响</td><td>通知、首页预览、手机摘要、<code>read</code> 工具都要先去掉标签</td></tr>
+<tr><td>代价</td><td>两个工具的说明常驻在 Router 的上下文里</td><td>没有常驻说明</td></tr>
+</table></div>
+
+<h3>从发出到出卡片</h3>
+<ol>
+  <li><b>你的 <code>/recap</code> 是一条普通的用户消息</b>，走现有的发送接口。Server 认出开头，在这条消息上做个记号。你的原话一字不改。</li>
+  <li><b>送给 Router 时，原话后面附上 recap 的做法</b>（见<a href="#prompt">提示词</a>）。消息线上只显示你的原话。</li>
+  <li><b>Router 理解你要的起点，调用 <code>get_recap_materials</code></b>。没写要求就不给起点，程序用默认的。</li>
+  <li><b>程序返回材料</b>：起点那条消息的原文、动过的每个对象和它现在的状态、你的消息和各条回复每条一行。</li>
+  <li><b>Router 读它拿不准的原文</b>，用现有的 <code>read</code>。</li>
+  <li><b>Router 调用 <code>write_recap</code></b>，卡片出现。程序检查格式和编号是否存在。</li>
+  <li><b>Router 用一句话结束这一轮</b>。要发通知时，写的是 recap 的第一句。</li>
+</ol>
+
+<h3>get_recap_materials：程序给什么</h3>
+<p>起点有三种写法，最多给一种，对应你说的 Entry ID、时间、消息：</p>
+<div class="scroll"><table>
+<tr><th style="width:26%">参数</th><th>用在什么时候</th><th style="width:34%">对不上时</th></tr>
+<tr><td><code>since_entry</code></td><td>Router 知道是哪条，比如 <code>E:473</code>。可以是任何一条它看得到的记录</td><td>拒绝，说明没有这条</td></tr>
+<tr><td><code>since_time</code></td><td>「1 小时前」「14:00 以后」，写成带时区的时间</td><td>晚于现在就拒绝；早于第一条就从头开始</td></tr>
+<tr><td><code>since_message</code></td><td>你某条消息里的原话，比如弹框里选中的那条</td><td>找不到或有好几条：列出最近 20 条手动消息和编号，让 Router 挑。只在手动消息里找，不找 <code>/recap</code>，否则总会找到它自己引的那句</td></tr>
+<tr><td>都不给</td><td>只发了 <code>/recap</code></td><td>不会对不上：用你上一条手动消息，跳过 <code>/recap</code></td></tr>
+</table></div>
+<p>返回的材料，用 agy 那一段举例：</p>
+<pre><code>Materials for this recap: E:473 to E:559, 86 entries after the start.
+
+It starts from the user's message E:473, 2026-12-16 13:40 +08:00:
+查一下有没有之前写好的对接 agy 的 plan 或 note
+
+Tasks touched, as they stand now
+T18 done · 发布 live 并 push master（界面分离、接管机制等） · 独立验证通过；托管检查实际跑在 c1535d24 上
+T19 submitted · 改 router.ts 的归档、空闲提醒、选 role 三处措辞 · 5b2dcd00 已合入 master；待独立验证
+T20 done · deploy_all.sh 的发布前检查总在目标提交的临时 worktree 里跑 · 独立验证通过（6d255430）
+
+Questions asked or answered
+Q47 answered · Rewind 正在退回的那几秒里，是否拒收发给这个 Worker 的新消息？ → 拒收
+Q48 … Q54 …
+
+Flags opened or changed
+F1 closed · 发布前要确认托管 Web 的 Caddy 能直接打开 /v1 路径
+F2 open · 本地 master 上有别的 Coordinator 暂不发布的 3 个提交
+
+Artifacts submitted
+A12 rewind-neon-review · Neon 对 Rewind 设计稿（A10）的评审原文
+A13 rewind-design · Rewind 设计稿（按评审修订，Q47–Q50）
+
+Still open from before the start: none
+
+Messages, replies and failures, one line each
+E:475 router · 我开了 `agy-notes-lookup` 去查，范围是仓库里的 plan、笔记、todo、分支和 Git 历史……
+E:476 agy-notes-lookup · 找到了：**有一篇接 agy 的调研指南（note），没有接 agy 的 plan，Vibench 里也还没实施。**
+E:479 router · 找到一篇接 agy 的调研笔记，但没有为 Vibench 写的接入 plan，Vibench 里也还没实施。
+…</code></pre>
+<ul>
+  <li><b>对象给现在的状态</b>，不给经过。问了又答了的，只看到答案。</li>
+  <li><b>起点之前留下、现在还没答的 Question 和没关的 Flag 也列出来</b>，单独一段。</li>
+  <li><b>你在这段时间里发的别的消息也在里面</b>。从 13:40 看到 15:42 时，15:35 和 15:39 问的事同样要有交代。</li>
+  <li><b>省掉例行记录</b>：空闲提醒、停滞提醒、开关 Worker。动过的对象已经在上面，工具调用也不再逐条列。</li>
+  <li><b>一行最多 160 字，总长上限 12,000 字</b>。超过时先把每行截到 60 字，还超过才去掉 Worker 的回复行，写明去掉了哪几条，Router 可以用 <code>read</code> 读。不按早晚去掉：agy 的答复就是那一段里最早的几条之一。</li>
+</ul>
+
+<h3>规则</h3>
+<ul>
+  <li><b>两个工具都只在这一批里有 <code>/recap</code> 时能用</b>，平时调用会被拒绝。</li>
+  <li><b>没拿材料就不能写</b>：这一轮里没有成功的 <code>get_recap_materials</code>，<code>write_recap</code> 就拒绝，并告诉它先去拿。</li>
+  <li><b>一批只写一张</b>：Router 忙时你连发了两条 <code>/recap</code>，它一起看，写一张。</li>
+  <li><b>黑栏上的时间由程序填</b>，取最后一次拿材料用的起点，不由 Router 写。</li>
+  <li><b>接管期间你和 Worker 说的话不进材料</b>，用现有的 <code>visibleToRouter</code> 过滤。</li>
+  <li><b>不冒充工作进展</b>：首页的「最新回复」不被 recap 的结束语替换。</li>
+</ul>
+
+<h3>数据和接口</h3>
+<p>不改表，不用迁移，也不加接口。都放进现有的 <code>crd_entries.content</code>。</p>
+<pre><code>// 你的消息：user.message，由 Server 在写入时判断
+{ text: '/recap 从…开始', recap: true }
+
+// Router 的两次调用：router.call，比现有内容多一个 recap 字段
+{ tool: 'get_recap_materials', args, returned: ['E:473', 'T18', …], recap: { from: 473, until: 559 } }
+{ tool: 'write_recap',         args: Recap, result: string,        recap: { from: 473, until: 559 } }
+
+type Recap = {
+  headline: string
+  outcome?: Item   // 起点是你的消息时必填
+  waiting?: Item[]; findings?: Item[]; done?: Item[]; decided?: Item[]; running?: Item[]
+}
+type Item = { text: string; refs: string[] }   // 至少一个 E: T Q D F A 编号
+
+// Coordinator 全貌多一个字段，供弹框用
+recap: {
+  last: { seq, at, text, after: number } | null   // 上一条手动消息，after 是之后的记录数
+  earlier: { seq, at, text }[]                     // 再往前两条
+  previous: { seq, at } | null                     // 上一次 /recap
+}</code></pre>
+<p class="note">响应内容变了，<code>API_VERSION</code> 照规矩取开工时的下一个。</p>
+
+<h2 id="prompt">提示词</h2>
+<p>都放在 <code>packages/prompts/src/coordinator/recap.ts</code>。<b>Router 的系统提示词不改</b>：recap 偶尔才用一次，做法跟着 <code>/recap</code> 一起送到就够了。</p>
+
+<h3>附在 /recap 后面的做法</h3>
+<pre><code>/recap 从我问 agy 调研那条开始，重点说 agy
+
+[Added by the system]
+The user asks for a recap of the Thread up to this message. Anything they wrote after /recap says where to start or what to focus on. Assume they have not followed the Thread since that start and may have missed any reply, including the answer to their own message. Answers to Questions do not show that they read anything else.
+
+It is now 2026-12-16 15:42 +08:00 for the user. Their previous recap was E:560.
+
+1. Call get_recap_materials with the start they asked for, or with no start if they named none.
+2. Read every entry whose line does not tell you enough.
+3. Call write_recap:
+   - Say how things stand now. When a matter was raised and later settled, give only the outcome.
+   - Include what a reply mentioned in passing if the user has to act on it or would be surprised to learn it later.
+   - Account for every Task, Question, Decision, Flag and Artifact in the materials. Group related ones. Leave one out only if it does not matter to the user.
+   - If the user sent other messages after the start, say what came of each.
+   - Leave out routine steps. Put each matter in one section only.
+
+Do not start or change work because of this request. After write_recap, end the turn with one short sentence that adds nothing to the recap. Handle other entries in this batch as usual.</code></pre>
+<p>几句话的来由：</p>
+<ul>
+  <li><b>「答过 Question 不代表看过别的」</b>：agy 那件事就是这样，你答了 8 个 Question，却没看到那条回复。</li>
+  <li><b>「现在是几点」</b>：送给 Router 的时间现在都是 UTC，不写明时区，「14:00 以后」会差 8 小时。时区取 Server 所在的机器。</li>
+  <li><b>「上一次 recap 是哪条」</b>：弹框里选「上次 Recap 之后」时用得上，没有就不写这句。例子里的编号是假设的。</li>
+  <li><b>「顺口提到的也要写」</b>：iPhone 要看的两处、发布脚本的旧问题，都只在回复末尾提过一句，没有发成 Question，最容易丢。</li>
+  <li><b>「每个对象都要交代」</b>：卡片底部没有程序兜底了，所以写进做法里。</li>
+</ul>
+
+<h3>工具说明</h3>
+<pre><code>get_recap_materials
+  Get what happened from a start up to the user's /recap: every Task, Question, Decision, Flag and Artifact touched, as it stands now, and one line for each message and reply. Give at most one start. With none, it starts from the user's last message before /recap.
+
+  since_entry     An entry ID, such as E:473.
+  since_time      A time with its UTC offset, such as 2026-12-16T14:00+08:00.
+  since_message   Words from one of the user's own messages, as they wrote them.
+
+write_recap
+  Write the recap the user asked for with /recap. Call get_recap_materials first. The user reads it as a card on the Thread.
+
+  headline   One sentence with what matters most to the user now, starting with what waits for them.
+  outcome    What came of the message or matter the recap starts from: the answer itself, not that it was answered. If nothing has come of it yet, say where it stands. Leave it out when the recap starts from a time.
+  waiting    What only the user can do or decide, including what a reply left to them without asking a Question.
+  findings   What the user needs to know and has not acted on: risks, gaps, surprises.
+  done       Work that finished, with its result and whether it was verified.
+  decided    What the user settled, including answers to Questions.
+  running    Work still going on and what it waits for.
+
+  text       One or two plain sentences that make sense without opening the references.
+  refs       IDs this rests on: E:, T, Q, D, F or A followed by a number. Cite the entry that says it, not the /recap message.</code></pre>
+<p class="note">提示词用英文，和现有的一致；输出语言由系统提示词里现有的一句管。</p>
+
+<h2 id="work">实施拆分</h2>
+<p>两个 Task，依次做：<b>T22 → A → B</b>。</p>
+<div class="scroll"><table>
+<tr><th style="width:16%"></th><th>A. 机制</th><th>B. 界面</th></tr>
+<tr><td>做什么</td><td>认出 <code>/recap</code>、附上做法、两个工具、算材料、全貌字段、通知用第一句、首页预览不被替换。做完后在输入框里手打 <code>/recap</code> 就能用，只是还没有卡片样式</td><td>按钮和弹框、打 <code>/</code> 的提示、卡片的四种状态、跳到原文、手机、假 Server 和故事</td></tr>
+<tr><td>主要文件</td><td><code>packages/prompts/src/coordinator/recap.ts</code>（新）；<code>packages/coordinator/src/</code> 的 <code>components/recap.ts</code>（新）、<code>tools/recap-tools.ts</code>（新）、<code>tools/table.ts</code>、<code>composer/batch.ts</code>、<code>control/delivery.ts</code>、<code>commands.ts</code>、<code>reads.ts</code>、<code>types.ts</code>；<code>packages/http</code>；<code>packages/connection</code> 的版本；<code>apps/server/src/domain/coordinator-views.ts</code></td><td><code>apps/web/src/features/coordinator/</code> 的 <code>RecapCard.tsx</code>、<code>RecapStart.tsx</code>（新）、<code>ThreadColumn.tsx</code>、<code>coordinator.css</code>、<code>mobile.css</code>；<code>src/lib/</code> 的 <code>coordinator-recap.ts</code>（新）、<code>coordinator-thread.ts</code>、<code>coordinator-mention.ts</code>；<code>pages/CoordinatorPage.tsx</code>；<code>src/storybook/</code></td></tr>
+<tr><td>文档</td><td><code>glossary.md</code>、<code>server-api.md</code>、<code>agent-messages.md</code>、<code>coordinator/foundation/</code> 08 和 11、<code>verification-steps.md</code></td><td><code>coordinator/ui/02-work.md</code>、<code>coordinator/prd.md</code>（第 7 节「离开期间的摘要」改为已做的部分）</td></tr>
+<tr><td>依赖</td><td>T22 合入</td><td>A 合入</td></tr>
+</table></div>
+<h3>和现有工作的重叠</h3>
+<ul>
+  <li><b>T21（修重复发送，已合入 <code>32303a26</code>）</b>：改了 <code>ThreadColumn.tsx</code> 的输入框和 <code>CoordinatorPage.tsx</code> 的发送。B 的按钮、弹框和 <code>/</code> 提示都在这里，以它合入后的代码为准。</li>
+  <li><b>T22（取消排队消息，实施中）</b>：和 A、B 都重叠。它改 <code>packages/coordinator</code>、<code>packages/http</code>、<code>API_VERSION</code>、<code>coordinator-thread.ts</code>、<code>ThreadColumn.tsx</code> 和假 Server。A 还要用到它的结果：取消了的消息不算起点。<b>T22 的范围不用为 recap 改</b>，<code>/recap</code> 是普通用户消息，自然能取消。</li>
+  <li><b>标题菜单配置（<code>title-menu-config</code> 分支，实施中）</b>：也改 <code>packages/http</code>、<code>API_VERSION</code> 和 <code>coordinator-views.ts</code>。改的是别的字段，先后都行，后合入的一方先同步 master，再取版本号。</li>
+  <li><b>agy 接入（规划中）</b>：也可能改 <code>packages/http</code> 和 <code>API_VERSION</code>。两边同时开工时，后合入的一方重取版本号。</li>
+  <li><b>Rewind（A13，暂不开工）</b>：以后会改同一批文件，届时以合入后的代码为准。这里不为它预留。</li>
+</ul>
+<h3>不做的事</h3>
+<ul>
+  <li>不自动生成 recap，不在你回来时弹出。先看手动的用得怎样。</li>
+  <li>材料里不放回复全文。</li>
+  <li>不加别的斜杠命令。提示列表现在只有 <code>/recap</code> 一项。</li>
+  <li>不给 Worker 会话和旧版 Issue 会话做 recap，不做跨 Coordinator 的汇总。</li>
+</ul>
+<h3>要先确认的风险</h3>
+<ul>
+  <li><b>升级前就开着的 Router 会话能不能看到新工具，还没验证</b>。看不到时它会用普通回复来答，卡片显示「没写成」。A 开工先用 <code>pnpm stack</code> 试；确认看不到，就在收到 <code>/recap</code> 时顺带换一条 Router 会话。</li>
+  <li><b>Router 能不能把你的话理解成正确的起点，还没测</b>。理解错了，黑栏上的时间会让你看出来，再发一次就行。</li>
+  <li><b>写一份要多久，还没测</b>。Router 平时一轮的中位数是 8.8 秒，recap 至少多两次调用，会更长。</li>
+  <li><b>默认模型写得够不够好，还没测</b>。现在的 Router 用 Sonnet。后三项都在 A 的验证里用真实的一段测出来。</li>
+</ul>
+
+<h2 id="accept">验收</h2>
+<h3>用 agy 这一段</h3>
+<p>用 <code>pnpm stack</code> 和 Sonnet，把 <code>E:473</code> 到 <code>E:559</code> 的记录放进一个测试 Coordinator，只发 <code>/recap</code>，连跑 5 次。数据只放 <code>tmp/</code>，不进 Git。每次都要：</p>
+<ol>
+  <li>先拿材料，再写卡片，起点是 13:40 那条。</li>
+  <li>第一段写出 agy 的答案本身：有笔记、没有 plan、没有实施。</li>
+  <li>「等你处理」里有 agy 要不要接着做，也有 iPhone 要看的两处。</li>
+  <li>已经答完的 Q47–Q54 不出现在「等你处理」里。</li>
+  <li>没有因此开 Worker、建 Task 或给 Worker 发消息。</li>
+</ol>
+<p>材料里有、卡片没提到的编号，5 次都逐个列进验证报告。漏掉了要用户处理或该知道的，就是没通过，先改提示词。</p>
+<p>再补上 15:35 到 15:42 的记录，试不同的起点，每种 3 次：</p>
+<div class="scroll"><table>
+<tr><th style="width:52%">发出的话</th><th>起点应该是</th></tr>
+<tr><td><code>/recap</code></td><td>15:39 那条</td></tr>
+<tr><td><code>/recap</code>，前面刚做过一次 recap</td><td>还是 15:39 那条，不是上一句 <code>/recap</code></td></tr>
+<tr><td><code>/recap 从「查一下有没有之前写好的对接 agy 的 plan 或 note」这条消息开始</code></td><td>13:40 那条</td></tr>
+<tr><td><code>/recap 从我问 agy 调研那条开始</code></td><td>13:40 那条</td></tr>
+<tr><td><code>/recap 1 小时前到现在</code></td><td>14:42 之后的第一条记录（<code>E:535</code>，15:19）</td></tr>
+</table></div>
+<h3>自动测试</h3>
+<ul>
+  <li><b>认出 <code>/recap</code></b>（例子加 property test，固定种子）：只有开头、后面是空白或结尾才算；<code>@名字 /recap</code> 和 Worker 会话里的不算；存下来的原话逐字不变。</li>
+  <li><b>默认起点</b>：普通消息、<code>@Worker</code>、<code>/recap</code>、回答 Question、在 Worker 会话里说的、附件没送到的、取消了的，各一条。</li>
+  <li><b>材料</b>（property test，固定种子）：任意一段记录，动过的对象恰好都在材料里，不多不少；超过上限时对象和你的消息一个不丢。</li>
+  <li><b>三种起点</b>：各一条成功、一条对不上；时间带不同时区。</li>
+  <li><b>隐私</b>：接管期间说的话不出现在材料和拒绝的提示里，扩充 <code>direct-leak.test.ts</code>。</li>
+  <li><b>时序</b>：没有 <code>/recap</code> 时调用、没拿材料就写、写两次、一批里两条 <code>/recap</code>、写完后回合失败再重试、换会话。</li>
+  <li><b>别处不受影响</b>：附上的做法不出现在消息线、Router 简报和 <code>read</code> 的结果里。</li>
+  <li><b>Web</b>：弹框拼出的文字、卡片状态、哪张展开的纯函数测试；弹框、<code>/</code> 提示、卡片的故事，桌面和 390 像素各一份，深色也看一遍。</li>
+</ul>
+<h3>实机</h3>
+<p>桌面上用弹框默认发一次、选更早的一条发一次、手打 <code>/recap</code> 加要求发一次，再点时间跳到原文。手机上只走基本操作：打开弹框、发出、看卡片、跳到原文。</p>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "kind": "command",
+  "id": "cmd_06",
+  "name": "session.send",
+  "payload": {
+    "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+    "text": "batch 3：两条新消息",
+    "inputId": "3f2c8a1e-6b7d-4c9a-8e21-5d4f0b9a7c63"
+  }
+}

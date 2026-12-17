@@ -1,0 +1,40 @@
+### reminder_due, one reminder
+Reminder due:
+R1 · 2026-12-01T11:13:00.000Z · Check CI
+
+### reminder_due, several reminders
+2 reminders due:
+R3 · 2026-12-01T11:11:00.000Z · Check the deploy
+R2 · 2026-12-01T11:12:00.000Z · Read the report
+
+### worker_stalled, no output
+Worker builder has shown no output for 13 minutes (since 2026-12-01T11:00:00.000Z).
+Session 2. Last output: 2026-12-01T11:00:00.000Z. Current step: Bash: pnpm test. Tokens used: 48200. Its Tasks: T2, T5. Its turn can be interrupted with interrupt_worker.
+
+### worker_stalled, no output, its turn over, told the third time, nothing known
+Worker builder has shown no output for 13 minutes (since 2026-12-01T11:00:00.000Z). Its turn has ended; only background tasks are running. This is reminder 3.
+Session 2. Last output: none. Current step: unknown. Tokens used: unknown. Its Tasks: none.
+
+### worker_stalled, a long turn
+Worker builder: its current turn has been running for 1 hour 13 minutes (since 2026-12-01T10:00:00.000Z).
+Session 2. Last output: 2026-12-01T11:00:00.000Z. Current step: Bash: pnpm test. Tokens used: 48200. Its Tasks: T2, T5. Its turn can be interrupted with interrupt_worker.
+
+### worker_stalled, background tasks long after the turn
+Worker builder: its turn ended 1 hour 13 minutes ago (2026-12-01T10:00:00.000Z) and its background tasks are still running. This is reminder 2.
+Session 2. Last output: 2026-12-01T11:00:00.000Z. Current step: Bash: pnpm test. Tokens used: 48200. Its Tasks: T2, T5.
+
+### worker_idle
+Worker reviewer has been idle for 14 minutes (since 2026-12-01T10:58:30.000Z). Its Tasks: T3.
+
+### conversation_idle
+Worker notes has been waiting while taken over by the user for 43 minutes (since 2026-12-01T10:30:00.000Z). Its Tasks: none.
+
+### quiet, the first time
+Nothing is moving: no Worker is working or waiting, no Question or blocking Flag is open, no reminder is set and nothing is on its way to you, yet some Tasks are not done.
+Not done: T1 (submitted), T2 (todo).
+Active Workers: none.
+
+### quiet, again, Workers left idle
+Nothing is moving: no Worker is working or waiting, no Question or blocking Flag is open, no reminder is set and nothing is on its way to you, yet some Tasks are not done. This is reminder 2; nothing has moved since the last one.
+Not done: T2 (doing).
+Active Workers: builder (idle), reviewer (error).

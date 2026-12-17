@@ -1,0 +1,311 @@
+/*
+ * Vibench landing drafts: shared tokens and parts, copied from apps/web/src/index.css and the
+ * components in apps/web/src/components (signals.tsx, ui/button.tsx, panel.tsx, wordmark.tsx).
+ * Every version links this file and keeps its own layout CSS inline. Do not edit it from a version.
+ *
+ * Theme: <html data-theme="light|dark">, set by theme.js (system preference, then the toggle).
+ */
+@import url("https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&family=Overpass+Mono:wght@400;600;700&display=swap");
+
+:root {
+  --font-sans: "Overpass", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "Overpass Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Enamel panel, desk, register paper. */
+  --background: oklch(0.925 0.017 168);
+  --foreground: oklch(0.23 0.022 215);
+  --panel-edge: oklch(0.87 0.02 170);
+  --desk: oklch(0.9 0.02 170);
+  --card: oklch(0.99 0.004 168);
+  --rule: oklch(0.885 0.028 205);
+  --track: oklch(0.62 0.02 205);
+  --plate: oklch(0.22 0.018 220);
+  --plate-ink: oklch(0.97 0.004 168);
+  --action: oklch(0.38 0.045 195);
+  --action-ink: oklch(0.97 0.004 168);
+  --pressed: oklch(0.855 0.026 180);
+  --secondary: oklch(0.965 0.009 168);
+  --muted: oklch(0.9 0.016 170);
+  --muted-foreground: oklch(0.44 0.02 205);
+  --accent: oklch(0.895 0.02 170);
+  --border: oklch(0.82 0.02 175);
+  --input: oklch(0.72 0.022 190);
+  --ring: oklch(0.5 0.12 60);
+  --lamp-white: oklch(0.995 0.002 168);
+  --lamp-off: oklch(0.84 0.012 185);
+  --danger: oklch(0.58 0.21 27);
+  --danger-fill: oklch(0.55 0.2 27);
+  --danger-ground: oklch(0.955 0.03 25);
+  --danger-ink: oklch(0.42 0.16 27);
+  --caution-ground: oklch(0.955 0.05 85);
+  --caution-ink: oklch(0.42 0.1 65);
+  --hand: oklch(0.8 0.16 75);
+  --plate-amber: oklch(0.8 0.16 75);
+  --terminal: oklch(0.235 0.014 222);
+  --terminal-ink: oklch(0.93 0.01 168);
+
+  /* Signal slots, default 信号楼 scheme: lamp / edge / ground / ink. */
+  --sig-work-lamp: oklch(0.62 0.15 250); --sig-work-edge: oklch(0.78 0.09 250); --sig-work-ground: oklch(0.965 0.02 250); --sig-work-ink: oklch(0.45 0.14 255);
+  --sig-ask-lamp: oklch(0.78 0.16 65); --sig-ask-edge: oklch(0.8 0.13 65); --sig-ask-ground: oklch(0.965 0.04 70); --sig-ask-ink: oklch(0.48 0.13 55);
+  --sig-done-lamp: oklch(0.63 0.16 150); --sig-done-edge: oklch(0.78 0.1 150); --sig-done-ground: oklch(0.965 0.03 150); --sig-done-ink: oklch(0.44 0.11 150);
+  --sig-fault-lamp: oklch(0.58 0.21 27); --sig-fault-edge: oklch(0.75 0.12 25); --sig-fault-ground: oklch(0.955 0.03 25); --sig-fault-ink: oklch(0.42 0.16 27);
+  --sig-stopped-lamp: oklch(0.88 0.16 98); --sig-stopped-edge: oklch(0.84 0.15 95); --sig-stopped-ground: oklch(0.975 0.045 98); --sig-stopped-ink: oklch(0.45 0.08 85);
+  --sig-grey-lamp: oklch(0.62 0.015 200); --sig-grey-edge: var(--input); --sig-grey-ground: var(--secondary); --sig-grey-ink: var(--muted-foreground);
+
+  --press-shade: oklch(0 0 0 / 0.1);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --background: oklch(0.2 0.014 225);
+  --foreground: oklch(0.93 0.01 168);
+  --panel-edge: oklch(0.27 0.015 225);
+  --desk: oklch(0.225 0.015 225);
+  --card: oklch(0.235 0.014 222);
+  --rule: oklch(0.31 0.02 215);
+  --track: oklch(0.5 0.02 205);
+  --plate: oklch(0.9 0.01 168);
+  --plate-ink: oklch(0.2 0.014 225);
+  --action: oklch(0.76 0.045 190);
+  --action-ink: oklch(0.2 0.014 225);
+  --pressed: oklch(0.345 0.02 215);
+  --secondary: oklch(0.29 0.015 222);
+  --muted: oklch(0.27 0.014 222);
+  --muted-foreground: oklch(0.72 0.02 195);
+  --accent: oklch(0.3 0.016 222);
+  --border: oklch(0.34 0.016 220);
+  --input: oklch(0.45 0.02 210);
+  --ring: oklch(0.78 0.15 75);
+  --lamp-white: oklch(0.97 0.004 168);
+  --lamp-off: oklch(0.36 0.014 215);
+  --danger: oklch(0.66 0.2 27);
+  --danger-fill: oklch(0.52 0.19 27);
+  --danger-ground: oklch(0.27 0.05 27);
+  --danger-ink: oklch(0.86 0.08 27);
+  --caution-ground: oklch(0.28 0.045 75);
+  --caution-ink: oklch(0.87 0.1 80);
+  --hand: oklch(0.82 0.16 75);
+  --plate-amber: oklch(0.82 0.16 75);
+
+  --sig-work-lamp: oklch(0.7 0.14 250); --sig-work-edge: oklch(0.55 0.1 250); --sig-work-ground: oklch(0.27 0.04 250); --sig-work-ink: oklch(0.84 0.08 250);
+  --sig-ask-lamp: oklch(0.8 0.15 65); --sig-ask-edge: oklch(0.66 0.13 65); --sig-ask-ground: oklch(0.28 0.05 65); --sig-ask-ink: oklch(0.86 0.1 70);
+  --sig-done-lamp: oklch(0.7 0.17 150); --sig-done-edge: oklch(0.55 0.1 150); --sig-done-ground: oklch(0.27 0.04 150); --sig-done-ink: oklch(0.84 0.1 150);
+  --sig-fault-lamp: oklch(0.66 0.2 27); --sig-fault-edge: oklch(0.55 0.13 27); --sig-fault-ground: oklch(0.27 0.05 27); --sig-fault-ink: oklch(0.86 0.08 27);
+  --sig-stopped-lamp: oklch(0.88 0.15 98); --sig-stopped-edge: oklch(0.72 0.13 95); --sig-stopped-ground: oklch(0.27 0.045 95); --sig-stopped-ink: oklch(0.86 0.1 95);
+
+  --press-shade: oklch(0 0 0 / 0.25);
+  color-scheme: dark;
+}
+
+/* Slot classes: set --s-* for everything inside. Names follow the app's slots. */
+.sig-work { --s-lamp: var(--sig-work-lamp); --s-edge: var(--sig-work-edge); --s-ground: var(--sig-work-ground); --s-ink: var(--sig-work-ink); }
+.sig-ask, .sig-cat-decide, .sig-wf-in-review, .sig-verdict-needs-user { --s-lamp: var(--sig-ask-lamp); --s-edge: var(--sig-ask-edge); --s-ground: var(--sig-ask-ground); --s-ink: var(--sig-ask-ink); }
+.sig-done, .sig-cat-wrapup, .sig-wf-to-merge, .sig-wf-done, .sig-verdict-pass { --s-lamp: var(--sig-done-lamp); --s-edge: var(--sig-done-edge); --s-ground: var(--sig-done-ground); --s-ink: var(--sig-done-ink); }
+.sig-fault, .sig-cat-fault, .sig-verdict-fail { --s-lamp: var(--sig-fault-lamp); --s-edge: var(--sig-fault-edge); --s-ground: var(--sig-fault-ground); --s-ink: var(--sig-fault-ink); }
+.sig-cat-stopped { --s-lamp: var(--sig-stopped-lamp); --s-edge: var(--sig-stopped-edge); --s-ground: var(--sig-stopped-ground); --s-ink: var(--sig-stopped-ink); }
+.sig-wf-in-progress { --s-lamp: var(--sig-work-lamp); --s-edge: var(--sig-work-edge); --s-ground: var(--sig-work-ground); --s-ink: var(--sig-work-ink); }
+.sig-neutral, .sig-wf-backlog, .sig-wf-todo, .sig-wf-cancelled { --s-lamp: var(--sig-grey-lamp); --s-edge: var(--sig-grey-edge); --s-ground: var(--sig-grey-ground); --s-ink: var(--sig-grey-ink); }
+
+/* ---------- Base ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--background); color: var(--foreground); -webkit-tap-highlight-color: transparent; text-size-adjust: 100%; }
+body { margin: 0; min-height: 100dvh; background: var(--background); color: var(--foreground); font: 400 15px/1.625 var(--font-sans); -webkit-font-smoothing: antialiased; caret-color: var(--hand); }
+::selection { background: color-mix(in oklch, var(--hand) 45%, transparent); color: inherit; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--input); }
+a:hover { text-decoration-color: currentColor; }
+code, kbd, pre, samp, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; }
+* { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+
+/* Type scale (DESIGN.md「Typography」): hierarchy by weight and plates, 11–17px. */
+.t-title { font-size: 17px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.4; }
+.t-body { font-size: 15px; line-height: 1.625; }
+.t-note { font-size: 13px; line-height: 1.625; color: var(--muted-foreground); }
+.t-section { font-size: 14px; font-weight: 700; color: var(--muted-foreground); }
+.t-label { font-size: 12px; font-weight: 700; }
+.t-code { font-family: var(--font-mono); font-size: 13px; }
+.t-path { font-family: var(--font-mono); font-size: 12px; }
+.t-time { font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.faded { color: var(--muted-foreground); }
+
+/* ---------- Lamp: round, state only (signals.tsx Lamp) ---------- */
+.lamp { display: inline-block; flex-shrink: 0; width: 14px; height: 14px; border-radius: 999px; border: 1px solid; vertical-align: middle; transition: background-color .2s, box-shadow .2s, border-color .2s; }
+.lamp.sm { width: 10px; height: 10px; }
+.lamp.lg { width: 18px; height: 18px; }
+.lamp.work, .lamp.ask, .lamp.done, .lamp.fault, .lamp.cat-fault, .lamp.cat-decide, .lamp.cat-stopped, .lamp.cat-wrapup { background: var(--s-lamp); border-color: color-mix(in oklch, var(--s-lamp), black 25%); }
+.lamp.work { --s-lamp: var(--sig-work-lamp); }
+.lamp.ask, .lamp.cat-decide { --s-lamp: var(--sig-ask-lamp); }
+.lamp.done, .lamp.cat-wrapup { --s-lamp: var(--sig-done-lamp); }
+.lamp.fault, .lamp.cat-fault { --s-lamp: var(--sig-fault-lamp); }
+.lamp.cat-stopped { --s-lamp: var(--sig-stopped-lamp); }
+.lamp.idle { background: var(--lamp-white); border-color: var(--track); }
+.lamp.off { background: var(--lamp-off); border-color: color-mix(in oklch, var(--lamp-off), black 18%); box-shadow: inset 0 1px 2px oklch(0 0 0 / 0.25); }
+:root[data-theme="dark"] .lamp:not(.off):not(.idle) { box-shadow: 0 0 7px 1px color-mix(in oklch, var(--s-lamp) 55%, transparent); }
+:root[data-theme="dark"] .lamp.idle { box-shadow: 0 0 6px 0 color-mix(in oklch, var(--lamp-white) 40%, transparent); }
+@keyframes lamp-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+.breathe { animation: lamp-breathe 1.4s ease-in-out infinite; }
+
+/* ---------- SignalMark: square, for what sorts things (category, workflow state) ---------- */
+.mark { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }
+.mark, .mark.fill, .mark.check, .mark.cross { background: var(--s-lamp); border: 1px solid color-mix(in oklch, var(--s-lamp), black 25%); }
+.mark.dashed { background: transparent; border: 1.5px dashed var(--s-lamp); }
+.mark.ring { background: transparent; border: 1.5px solid var(--s-lamp); }
+.mark.check::after, .mark.cross::after { content: ""; width: 8px; height: 8px; background: var(--card); }
+.mark.check::after { clip-path: polygon(14% 52%, 30% 38%, 43% 55%, 78% 18%, 92% 32%, 43% 82%); }
+.mark.cross::after { clip-path: polygon(20% 8%, 50% 38%, 80% 8%, 92% 20%, 62% 50%, 92% 80%, 80% 92%, 50% 62%, 20% 92%, 8% 80%, 38% 50%, 8% 20%); }
+
+/* ---------- Plate: a state on a paper label plate. Never filled black. ---------- */
+.plate { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 2px; font-size: 12px; font-weight: 700; line-height: 1; letter-spacing: 0.08em; white-space: nowrap; background: var(--card); color: var(--foreground); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--foreground) 60%, transparent); }
+.plate.faint { background: transparent; font-weight: 600; color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--input); }
+.plate.amber { background: var(--plate-amber); color: oklch(0.26 0.05 70); box-shadow: none; }
+.plate.red { background: var(--danger-fill); color: #fff; box-shadow: none; }
+.plate.unknown { background: transparent; color: var(--muted-foreground); box-shadow: none; border: 1px dashed var(--muted-foreground); }
+.plate.sm { height: 20px; padding: 0 6px; font-size: 11px; }
+
+/* Workflow plate: square mark + state name (In Progress ⌄). */
+.wf-plate { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 2px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; background: var(--card); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--foreground) 60%, transparent); white-space: nowrap; }
+.wf-plate.faint { color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--input); background: transparent; }
+
+/* Category tag: a reason in its category's ground, edge and ink, after its square. */
+.cat-tag { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 7px; border-radius: 2px; font-size: 12px; font-weight: 700; background: var(--s-ground); color: var(--s-ink); border: 1px solid var(--s-edge); white-space: nowrap; }
+
+/* VersionMark: an ordinal on a small black engraved mark (V1, a question's number). */
+.vmark { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 2px; background: var(--plate); color: var(--plate-ink); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; line-height: 1; }
+
+/* Wordmark: VIBENCH on its engraved plate. */
+.wordmark { display: inline-flex; align-items: center; border-radius: 3px; background: var(--plate); color: var(--plate-ink); padding: 12px 16px; box-shadow: inset 0 -3px 0 oklch(0 0 0 / 0.35); font-weight: 800; letter-spacing: 0.14em; font-size: 24px; line-height: 1; }
+.wordmark.sm { padding: 6px 9px; font-size: 14px; box-shadow: inset 0 -2px 0 oklch(0 0 0 / 0.35); }
+
+/* ---------- Buttons: square push buttons with a lip that sinks ---------- */
+.btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 3px; border: 1px solid; font-size: 15px; font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; cursor: pointer; user-select: none; transition: transform .15s ease-out, box-shadow .15s ease-out, background-color .15s; text-decoration: none; }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .45; pointer-events: none; }
+.btn.primary { border-color: var(--action); background: var(--action); color: var(--action-ink); box-shadow: inset 0 -2px 0 oklch(0 0 0 / 0.35); }
+.btn.primary:hover { background: color-mix(in oklch, var(--action), var(--action-ink) 10%); }
+.btn.primary:active { box-shadow: inset 0 1px 0 oklch(0 0 0 / 0.35); }
+.btn.secondary { border-color: var(--input); background: var(--secondary); color: var(--foreground); box-shadow: inset 0 -2px 0 color-mix(in oklch, var(--input) 70%, transparent); }
+.btn.secondary:hover { background: var(--accent); }
+.btn.secondary:active { box-shadow: inset 0 1px 0 color-mix(in oklch, var(--input) 70%, transparent); }
+.btn.ghost { border-color: transparent; background: transparent; }
+.btn.ghost:hover { background: var(--accent); }
+.btn.danger { border-color: color-mix(in oklch, var(--danger-fill), black 18%); background: var(--danger-fill); color: #fff; box-shadow: inset 0 -2px 0 oklch(0 0 0 / 0.28); }
+.btn.sm { height: 32px; padding: 0 10px; font-size: 14px; }
+.btn.xs { height: 28px; padding: 0 8px; font-size: 12px; }
+.btn.lg { height: 44px; padding: 0 16px; font-size: 16px; }
+.btn.block { width: 100%; }
+
+/* What is chosen is pressed in: pressed enamel, ink rim inside, shallow shade under the top edge. */
+.pressed-in { background: var(--pressed) !important; color: var(--foreground); box-shadow: inset 0 0 0 1px var(--foreground), inset 0 3px 0 var(--press-shade) !important; }
+
+/* Segmented strip (ToggleGroup): only the chosen segment is pressed in. */
+.seg { display: flex; border: 1px solid var(--input); border-radius: 3px; overflow: hidden; background: var(--secondary); }
+.seg > button { flex: 1; height: 36px; padding: 0 10px; border: 0; border-left: 1px solid var(--input); background: transparent; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.seg > button:first-child { border-left: 0; }
+.seg > button:hover { background: var(--accent); }
+
+/* Latch: a yes/no setting instead of a switch; on, it is pressed in. */
+.latch { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--input); border-radius: 3px; background: var(--secondary); font-size: 14px; font-weight: 600; cursor: pointer; }
+
+/* Fields: recessed, 16px so iOS never zooms. */
+.field { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--input); border-radius: 3px; background: var(--card); color: var(--foreground); font: 400 16px/1.5 var(--font-sans); box-shadow: inset 0 1px 2px oklch(0 0 0 / 0.06); }
+.field:focus { outline: none; border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 35%, transparent); }
+textarea.field { resize: vertical; }
+
+/* Checkbox: pressed in small when checked. */
+.check:not(.mark) { display: inline-flex; width: 18px; height: 18px; border: 1px solid var(--input); border-radius: 2px; background: var(--card); flex-shrink: 0; align-items: center; justify-content: center; }
+.check.on:not(.mark) { background: var(--pressed); box-shadow: inset 0 0 0 2px var(--foreground); }
+.check.on:not(.mark)::after { content: ""; width: 10px; height: 10px; background: var(--foreground); clip-path: polygon(14% 52%, 30% 38%, 43% 55%, 78% 18%, 92% 32%, 43% 82%); }
+
+/* ---------- Surfaces ---------- */
+.card { background: var(--card); border: 1px solid var(--panel-edge); border-radius: 4px; }
+.desk { background: var(--desk); }
+.rule-b { border-bottom: 1px solid var(--rule); }
+.seam-b { border-bottom: 1px solid var(--panel-edge); }
+
+/* IssueSection: a label tab standing out of a sheet. .pending frames it in a category slot (sig-cat-*). */
+.section { position: relative; }
+.section > .tab { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; margin-left: 12px; margin-bottom: -1px; background: var(--card); border: 1px solid var(--panel-edge); border-bottom-color: var(--card); border-radius: 4px 4px 0 0; font-size: 15px; font-weight: 700; }
+.section > .tab .count { font-size: 12px; color: var(--muted-foreground); font-weight: 600; }
+.section > .sheet { background: var(--card); border: 1px solid var(--panel-edge); border-radius: 4px; padding: 16px; }
+.section.pending > .tab, .section.pending > .sheet { border-color: var(--s-edge); border-width: 2px; }
+.section.pending > .tab { border-bottom-color: var(--card); margin-bottom: -2px; }
+.section.pending > .tab .reason { color: var(--s-ink); font-size: 13px; }
+/* What the Reporter said, in the slot's ground, its own softer box. */
+.report-box { background: var(--s-ground); border: 1px solid color-mix(in oklch, var(--s-edge) 70%, transparent); border-radius: 3px; padding: 10px 12px; }
+
+/* Fact rows: a ruled row of facts (label | value). */
+.facts { display: grid; grid-template-columns: 96px 1fr; }
+.facts > * { padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.facts > dt { font-size: 12px; font-weight: 700; color: var(--muted-foreground); }
+.facts > dd { margin: 0; font-size: 14px; }
+
+/* Caution and fault boxes. */
+.caution { background: var(--caution-ground); color: var(--caution-ink); border: 1px solid var(--hand); border-radius: 3px; padding: 10px 12px; font-size: 13px; }
+.fault:not(.lamp):not(.mark):not(.composer) { background: var(--danger-ground); color: var(--danger-ink); border: 1px solid color-mix(in oklch, var(--danger) 45%, transparent); border-radius: 4px; padding: 12px; }
+.fault:not(.lamp) pre { margin: 8px 0 0; padding: 8px; font-size: 12px; white-space: pre-wrap; background: color-mix(in oklch, var(--danger-ground), var(--danger-ink) 6%); border-radius: 3px; }
+
+/* ---------- Top bar ---------- */
+.topbar { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 8px; background: var(--background); border-bottom: 1px solid var(--panel-edge); }
+.topbar .home { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; }
+.topbar .crumb { font-size: 15px; font-weight: 600; }
+.topbar .sep { width: 1px; height: 22px; background: var(--panel-edge); }
+.avatar { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; border-radius: 2px; background: var(--plate); color: var(--plate-ink); font-size: 11px; font-weight: 700; }
+
+/* ---------- The register: one vertical track, entries, a ruled time column ---------- */
+.register { background: var(--card); border: 1px solid var(--panel-edge); border-radius: 4px; }
+.reg-row { display: grid; grid-template-columns: 28px 1fr 56px; border-bottom: 1px solid var(--rule); }
+.reg-row:last-child { border-bottom: 0; }
+.reg-row > .axis { position: relative; display: flex; justify-content: center; }
+.reg-row > .axis::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: var(--track); }
+.reg-row > .axis.live::before { background-image: linear-gradient(to bottom, transparent 0, var(--sig-work-lamp) 40%, var(--sig-work-lamp) 60%, transparent 100%); background-size: 100% 48px; background-color: color-mix(in oklch, var(--sig-work-lamp) 35%, transparent); animation: current 1.1s linear infinite; }
+.reg-row > .axis > .node { position: relative; z-index: 1; margin-top: 14px; }
+.reg-row > .entry { padding: 10px 12px 10px 4px; min-width: 0; }
+.reg-row > .time { padding: 12px 8px 0; border-left: 1px solid var(--rule); text-align: right; font-family: var(--font-mono); font-size: 11px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+/* Nodes: a dot for prose, a black square for the user, a lamp for calls and system lines. */
+.node-prose { width: 8px; height: 8px; border-radius: 999px; background: var(--track); }
+.node-user { width: 9px; height: 9px; border-radius: 1px; background: var(--plate); }
+.node-unknown { width: 10px; height: 10px; border-radius: 999px; border: 1px dashed var(--muted-foreground); background: var(--card); }
+.tool-line { font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.user-msg { background: var(--secondary); border-radius: 3px; padding: 6px 10px; white-space: pre-wrap; }
+@keyframes current { from { background-position: 0 -48px; } to { background-position: 0 48px; } }
+.track-live { background-image: linear-gradient(to bottom, transparent 0, var(--sig-work-lamp) 40%, var(--sig-work-lamp) 60%, transparent 100%); background-size: 100% 48px; background-color: color-mix(in oklch, var(--sig-work-lamp) 35%, transparent); animation: current 1.1s linear infinite; }
+
+/* Composer: the session's desk at the bottom. In a fault the whole desk turns to fault ground. */
+.composer { background: var(--desk); border-top: 1px solid var(--panel-edge); padding: 10px 12px; }
+.composer .indication { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; min-height: 32px; }
+.composer .indication .sub { font-weight: 400; font-size: 12px; color: var(--muted-foreground); font-family: var(--font-mono); }
+.composer.fault { background: var(--danger-ground); color: var(--danger-ink); }
+
+/* Agent prose. */
+.md { font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; }
+.md > * + * { margin-top: 0.7em; }
+.md > :first-child { margin-top: 0; }
+.md p, .md ul, .md ol, .md h1, .md h2, .md h3 { margin-bottom: 0; }
+.md h1, .md h2, .md h3 { font-weight: 700; line-height: 1.35; margin-top: 1.1em; }
+.md h1 { font-size: 17px; } .md h2, .md h3 { font-size: 16px; }
+.md ul, .md ol { padding-left: 1.35em; } .md ul { list-style: square; }
+.md li::marker { color: var(--muted-foreground); }
+.md :not(pre) > code { font-size: .85em; padding: .1em .35em; border-radius: 3px; background: var(--muted); }
+.md pre { font-size: 13px; line-height: 1.6; padding: 12px; border-radius: 4px; background: var(--muted); overflow-x: auto; }
+/* Plan annotation mark: hand amber, never a lamp. */
+.ann { background: color-mix(in oklch, var(--hand) 28%, transparent); border-bottom: 2px solid var(--hand); cursor: pointer; }
+
+/* ---------- Device frames (flat: 1px seams, no shadows) ---------- */
+.phone { width: 390px; max-width: 100%; height: 780px; display: flex; flex-direction: column; background: var(--background); border: 1px solid var(--panel-edge); outline: 10px solid var(--plate); border-radius: 30px; overflow: hidden; position: relative; }
+.phone .statusbar { flex-shrink: 0; height: 36px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; font-size: 13px; font-weight: 700; }
+.phone .screen { flex: 1; min-height: 0; overflow-y: auto; position: relative; }
+.browser { width: 100%; border: 1px solid var(--panel-edge); border-radius: 6px; overflow: hidden; background: var(--background); }
+.browser .chrome { height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--desk); border-bottom: 1px solid var(--panel-edge); }
+.browser .chrome .dots { display: flex; gap: 6px; }
+.browser .chrome .dots i { width: 10px; height: 10px; border-radius: 999px; background: var(--lamp-off); display: block; }
+.browser .chrome .url { flex: 1; max-width: 420px; margin: 0 auto; height: 22px; border-radius: 3px; background: var(--card); border: 1px solid var(--panel-edge); font-family: var(--font-mono); font-size: 11px; color: var(--muted-foreground); display: flex; align-items: center; justify-content: center; }
+
+/* Bottom sheet, flat. */
+.sheet-dim { position: absolute; inset: 0; background: oklch(0.2 0.02 220 / 0.38); }
+.bottom-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--panel-edge); border-radius: 8px 8px 0 0; padding: 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .track-live, .reg-row > .axis.live::before { animation: none; background-image: none; background-color: var(--sig-work-lamp); }
+  .breathe { animation: none; }
+}

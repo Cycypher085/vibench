@@ -1,0 +1,22 @@
+{"text":"Work on #12.","prefixEnd":12,"userTextStart":12}
+
+{"text":"Work on #34, #12.\n\n  🦊 {{title}} $&\nWork on #99.","prefixEnd":17,"userTextStart":19}
+
+{"text":"Work on #12.\n\n \t ","prefixEnd":12,"userTextStart":14}
+
+{"text":"Work on #12.\n\n  🦊  ","prefixEnd":0,"userTextStart":0}
+
+Batch sent at 2026-12-01T10:00:00.000Z. One entry of the Thread, each between <entry-ihz4el> tags.
+
+<entry-ihz4el id="E:1" kind="user.message" from="user" at="2026-12-01T10:00:00.000Z" expects="reply">
+Work on #12.
+</entry-ihz4el>
+
+Batch sent at 2026-12-01T10:00:00.000Z. One entry of the Thread, each between <entry-ihz4el> tags.
+
+<entry-ihz4el id="E:1" kind="user.message" from="user" at="2026-12-01T10:00:00.000Z" expects="reply">
+Work on #34, #12.
+
+  🦊 {{title}} $&
+Work on #99.
+</entry-ihz4el>

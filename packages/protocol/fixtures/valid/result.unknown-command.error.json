@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_13",
+  "name": "session.fork",
+  "ok": false,
+  "error": {
+    "code": "invalid_command",
+    "message": "unknown command: session.fork"
+  }
+}

@@ -1,0 +1,26 @@
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { describe, expect, it } from '@vibench/test-kit';
+
+// How many workers `pnpm test` gives bun test (package.json): half the cores, at least one, VIBENCH_TEST_WORKERS
+// over both (quiet mode sets it to 1). pnpm runs the script with sh; getconf is replaced by a function here.
+const script: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts.test;
+
+function workers(cores: number, env: Record<string, string> = {}): string {
+  const line = execFileSync('/bin/sh', ['-c', `getconf() { echo ${cores}; }; echo ${script}`], {
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH ?? '', ...env },
+  });
+  return /--parallel=(\S+)/.exec(line)?.[1] ?? line;
+}
+
+describe('pnpm test 的并行数', () => {
+  it('一半的核，至少 1 个', () => {
+    expect([10, 9, 2, 1].map((cores) => workers(cores))).toEqual(['5', '4', '1', '1']);
+  });
+
+  it('设了 VIBENCH_TEST_WORKERS 就用它', () => {
+    expect(workers(10, { VIBENCH_TEST_WORKERS: '1' })).toBe('1');
+    expect(workers(1, { VIBENCH_TEST_WORKERS: '3' })).toBe('3');
+  });
+});

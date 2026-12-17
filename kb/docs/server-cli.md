@@ -1,0 +1,238 @@
+---
+created: 2026-10-03
+updated: 2026-12-09
+tags:
+  - server
+  - debugging
+---
+
+# Server 的命令行工具
+
+写给分析 Coordinator、Router 或 Thread、排查一条会话、备份或搬运项目 Issue、准备重跑独立验证的人。命令都在 `apps/server` 里运行，Server 运行时也能用；`session:inspect`、`coordinator:inspect` 和 `project:export` 只读数据库（`as_` 开头的会话另外只读它所在设备的设备库），`project:import` 往库里加 Issue，`session:stop` 经运行中的 Server 停止单条会话，`verification:remove` 默认预览、加 `--apply` 才删除验证，一次性脚本 `src/cli/issue-move.ts` 同样默认预览、加 `--apply` 才把 Issue 挪到另一个项目。数据库默认是 dev 组的 `apps/server/data/dev.sqlite`。
+
+## 停掉一条会话
+
+只结束指定会话的 Agent 进程，保留会话历史和 Issue。它不会结束 Issue，也不停止其他会话或整个 Dispatcher：
+
+```bash
+# 在 apps/server 中；--db 优先于 VIBENCH_DB_PATH，默认 data/dev.sqlite
+pnpm session:stop <会话 ID> --db <数据库路径>
+# live 只在仓库根目录使用这一入口；会写 live，先征得用户同意
+vibench stop-session <会话 ID>
+```
+
+命令通过运行中 Server 的私有 owner socket 调用停止函数，与「确认通过 / 取消」共用生命周期互斥、忙碌与在线检查和 `sessions.stop` 路径。socket 默认在数据库旁的 `relay/`，自定义部署须提供与 Server 一致的 `VIBENCH_RELAY_STATE_DIR`；Server 会核对数据库真实路径，避免停错环境。不经公开 HTTP，不需要浏览器登录，也不提供离线写库的替代路径。
+
+第 6 期起 Issue 的会话在设备上，照样用这条命令停，检查同上（升级前的会话只读，没有进程可停）。`as_` 开头的会话（`@vibench/sessions` 的，Coordinator 用）也用这条命令停：已经结束的报 `session_ended`，设备离线报 `dispatcher_offline`，否则等到会话真的结束才返回，最多 120 秒（`session_not_stopped`；命令行自己等 135 秒，好让这个结果传得回来）。没有 Issue，所以没有生命周期互斥。
+
+- 会话有活跃回合或后台任务，返回 `issue_busy`，不发送停止。没有 `--interrupt` 或强制选项；先等工作完成。正在启动、待打断、自动恢复或额度恢复也拒绝。
+- 找不到 Server、设备离线、Issue 有启动或输入命令在途时拒绝。Side Agent 会话不接受此命令。
+- 停止失败、超时或断线时报告错误，不把会话伪装成已结束。超时表示结果未知，进程可能稍后停止；先重新读取会话状态再决定下一步。
+- 成功需收到停止结果并已记录进程结束。Dispatcher 返回 `session_not_found` 表示进程已不存在，同样记为停止，作废这条会话的待答请求和未完成回报。已结束且无恢复标记的会话重复停止不会再发命令。
+
+停止会写目标会话的结束状态、相关时间线/事件、请求和回报状态，并推送现有会话事件；不删除历史。仅想删除最新独立验证时无需先手动停止，下面的删除命令会复用同一函数。
+
+## 重跑一次独立验证
+
+### 删除最新一次独立验证
+
+日常撤销最新会话或让 Issue 从头开始，可以直接用 Web 的「删除会话」或「清空会话」，会同步更新其他页面；下面的命令仍用于独立验证的精确预览与重跑。
+
+适用于保留做事会话、去掉最新一次独立验证再重跑。普通自我验证、Code Review 或不是最新的那次验证不能用它删除。
+
+开始前读取 Issue、它的验证（`GET /api/issues/:id/submissions` 里 kind 为 verification 的）和会话，核对 Issue ID、第几次（number）、验证会话 ID、此前做事会话 ID。Issue 必须未结束；目标必须是最新的那次验证，来自最新做事会话中的独立验证，且没有别的会话接续它或不允许解除的范围外引用。额度观测的来源会话引用可以解除，观测本身保留。按 subjectSessionId 收集的 Reporter 与历史 summary 指针指向的辅助会话必须已结束/失败且无活动或恢复标记；同一条只处理一次。
+
+验证主会话可处于以下状态：
+
+- 已结束或失败，且没有活跃回合、后台任务、待打断或自动恢复标记。
+- 已交结论、仍为 `running`、`endedAt` 为空且空闲，无待打断、自动恢复或额度恢复记录。预览仅说明会先停止哪条，`--apply` 才联系运行中 Server。
+- `interrupted` 且退出时间非空、退出原因 `shutdown/lost`、`autoResume=idle`、没有活动和额度恢复记录：Server 已记录进程退出，不再发停止。此例外只适用于验证主会话，不适用于 side。
+
+仅有页面的 `busy=false` 不足以认定进程退出。停止失败或超时就不删除；若已停止后因其他写入拒绝删除，会话保持停止，重新预览即可，不尝试重新启动它。
+
+### 操作顺序
+
+重跑前保留验证按授权产生的 known-issues 提交，记录被验证仓库准确的 HEAD，并核对应用代码与被验证的那个提交一致。出现其他新增提交、代码或配置变化时，先停下来查清原因。
+
+1. **只读预览**。live 在根目录运行：
+
+   ```bash
+   vibench remove-verification <Issue ID> --number <第几次>
+   ```
+
+   本地在 `apps/server` 运行 `pnpm verification:remove <Issue ID> --number <第几次> --db <数据库路径>`。`--db` 优先于 `VIBENCH_DB_PATH`。命令只打开已有库，不建库、不迁移，须先部署当前表结构。命令从不停会话，也不要求 Server 在线；预览不写数据或快照。选中的会话（验证会话、它的 Reporter 或总结 side 会话）必须都已经停了：还在运行（空闲也算）、正在启动、有待恢复（额度、恢复中、离线等）或有设备还没收到的命令（消息、回答），预览和删除都整体拒绝（决定 32）。设备已回执但代理仍将输入列为等待送达时，也会整体拒绝，等输入送达且会话结束后再试。上述条件在删除的写事务中重新检查。在设备上的（`as_replica_sync` 里有它）状态读副本。删除时连同代理里的行（副本、命令）一起删，并给设备留一条 `forget` 命令，设备在线时送去忘掉它（和删除会话一样，I31）。升级前的会话只删业务行和 `session_items` 里它的条目。
+
+   没有执行记录的 Issue 无法清理验证。预览会说明原因，不会为清理补建执行记录。
+
+2. **把完整预览交给用户，取得同意**。预览逐行列出表、ID 和简述。要同时说明接下来的两件写操作：删除这一次验证，以及给此前做事会话发消息让它确认开发结果并结束回合。可由协调者转达用户同意，不把仅同意部署当成同意删除或发消息。
+
+   预览区分以下几类，并分别统计删除和置空的行数：
+
+   - `删除`：这一次验证的提交（`submissions`）和它的文件关联（`submission_files`），只属于它的文件（报告、证据、旧的验证方案）、验证会话交的产物版本和已无剩余版本的产物；验证与 Reporter / 历史 summary 辅助会话、条目、事件，以及本 Issue 中通过会话、条目、产物 JSON 引用或这次的 `verification_submitted`（`data.number`）关联的活动。
+   - `置空`：`agent_quota` 按设备/Agent/账号/窗口列出，仅把来源 `sessionId` 改为 NULL，保留额度数值、重置时间、观测时间及排序序号；本 Issue 的关注和错误状态列出原值与 NULL。共享额度的显示、过期判断和新观测覆盖照常工作。
+   - Issue 状态恢复为 `running` 和对应类别。早先的验证、共享产物的其他版本和此前做事会话保留。
+
+   其他 Issue 的关注/活动引用，其他会话、提交或版本的真实关联（例如验证会话还交过一次产物），仍会拒绝；新出现而未盘点的外键也会拒绝，即使表里暂时没有数据。引用检查失败时保存错误、停止操作并交给维护者处理，不手工删除记录或改写引用。维护者新增引用时更新共享模块 `apps/server/src/domain/removal-references.ts` 的盘点和行为测试。
+
+3. **执行删除**：
+
+   ```bash
+   vibench remove-verification <Issue ID> --number <第几次> --apply
+   ```
+
+   先在库旁生成 `<数据库>.bak-<UTC 时间>-before-verification-remove` 完整快照并检查 `integrity_check`，再在写锁下重新检查并删除：上面的检查和删除在同一个写事务里，其间没人能开、停会话或给它发消息。删除事务先删除相关 session_report_files、session_reports，再删除这次验证的提交和文件关联、只属于它的文件、验证会话交的产物版本、没有剩余版本的产物，以及验证与 side 会话、条目、事件和相关动态。早先的验证、Code Review、共享产物的旧版本、设备磁盘文件和 Agent 原生记录保留。
+
+   同一事务先解除预览列出的引用，再删除并恢复 Issue 为 `running` 和对应类别，清空关注；末尾 `foreign_key_check` 不干净则连同引用置空一起回滚删除。快照保留。预览之后有别人写过库（`PRAGMA data_version` 变了），快照和预览里都没有那笔写入，拒绝删除，重新运行；活动频繁时可能需要重试。
+
+4. **核对删除结果并刷新页面**。保存输出的快照位置与 `foreign_key_check` 结果，确认目标那次验证及会话已消失、早先的验证和做事会话仍在、Issue 为 running。直接删除不发界面推送，页面必须刷新。不要只凭命令退出码就立即发起下一次验证。
+
+5. **让此前做事会话再次确认开发结果并结束回合**。保持 verificationMode=auto，核对 autoReview 和模型配置，避免意外开启别的环节。按已获同意的内容发消息，让 Agent 核对当前成果、说明开发已完成及本回合是否做了验证，然后结束回合。不要让它调用 handoff 或旧写命令；普通会话的说明现在只列读取命令。
+
+   进程还在时用 `POST /api/sessions/:id/messages`，已结束且 canResume 时用 `/resume`，正文 `{ "text": "已获同意的消息原文" }`；也可在 Web 操作。该动作会运行真实 Agent。正常结束后 Reporter 整理事实，development=done、verification=none 且这一轮接力还没有验证会话时，Server 才开启独立验证。不要从运维终端伪造会话凭据交回报，不复制旧记录充当新结果。
+
+6. **核对新的一次验证**。确认 Reporter 回报已应用，新会话 source=verification、previousSessionId 指向此前做事会话，Agent/Model/Effort 符合配置。验证会话写报告和证据，正常结束后由它的 Reporter 回报；核对新结论、confirmItems、报告和证据，第几次正确且早先的验证仍在。保存会话 ID 和时间，不只看最终 PASS/FAIL。
+
+这一流程来自 独立验证重跑记录（私有归档 2026-11-04-pda-rerun.md） 的实际操作及「待协调者转达用户同意后的两件写操作」。删除或重跑都不需要重启 live Server/Dispatcher。
+
+需要恢复数据库时，先征得用户同意，按 [部署与回滚](deployment.md#回滚) 停止对应环境，用完整快照替换数据库并移开原 WAL/SHM。恢复会丢掉快照之后的其他写入，且不会恢复已经停止的 Agent 进程。
+
+## 检查一条会话
+
+`pnpm session:inspect <会话 ID>`（`apps/server/src/cli/session-inspect.ts`）按会话 ID 读出一条会话的全部内容，用来排查“claude 为什么这样做”。用 `--db <路径>` 或 `VIBENCH_DB_PATH` 换；live 的库是 `~/.vibench/data/vibench.sqlite`，只读查看不用先问（`AGENTS.md`「正式环境」）。
+
+一条会话有几兆字节（每 10 分钟一条的 `system/commands_changed` 就占一大半），所以先看概况，再筛选；默认每个内容块只显示一行。
+
+### 设备上的会话：摘要和 item 在 Server，原生事件在设备上
+
+设备库保留会话结束后 7 天内的原生事件。Claude 图片显示类型和字节数，原图不保存在这里。Codex 的累计 diff 每回合只留最后一份，所以事件序号可能不连续。时间线和 Agent 自己的会话记录不受影响。
+
+`as_` 开头的会话（Coordinator 的 Router 和 Worker，`@vibench/sessions` 的）跑在设备上（第 5 期起）；第 6 期起 Issue 和 Reporter 的会话也是，ID 仍是 `ses_` 开头。命令按 Server 的副本表里有没有这条会话分，不看前缀；Issue 的会话在概况里先列 `sessions` 表的那一行，再列副本的：
+
+- **摘要、`items`**：读 Server 的副本表（`as_replica_sessions`、`as_replica_items`），Server 的库里就有，子设备上的、升级前的旧会话也看得到。
+- **`events`、概况里的事件统计、花费**：原生事件只在会话所在设备的设备库 `<state_dir>/sessions.sqlite` 里，Server 不存。命令读它（只读，`openDatabaseReadOnly`）。`--device-db <路径>` 直接指定一个设备库；不给时在这台机器上找：设了 `VIBENCH_HOME` 就只找它的 `dispatcher/*/sessions.sqlite`；没设就看 `--db`，在 `~/.vibench/` 下（live 的库）找 `~/.vibench`，其余找 `~/.vibench.dev`——**不会为了查 dev 的会话去打开 live 的设备库**（live 的 Dispatcher 停着时，读一个 WAL 模式的库会在它旁边留下空的 `-wal`、`-shm`）。找到会话在哪个设备（Server 的 `as_replica_sync`）就只看这台设备的目录（`<设备 id>@…`），升级前的旧会话（`origin = 'legacy'`）不去开任何设备库，直接说明。
+- **找不到时明说原因，不当成 0 条事件**。退出码：`session:inspect <id> events` 读不到就退出 1；默认的概况（`summary`）和 `coordinator:inspect` 退出 0，照常打印 Server 副本里有的内容，在事件、花费处写「读不到：<原因>」。原因有：`--device-db` 的路径不存在；你用 `--device-db` 指定的库打不开或没有这条会话（报错点名那个路径，不说「本机」）；这条会话不在设备库（旧会话）或不在本机的设备库（别的设备上）；本机没有设备库（列出找过的目录）；本机的设备库里没有这条会话（列出看过的库，打不开的库连同原因；这几种还带一句提示：升级前的旧会话（`as_replica_sync.origin = 'legacy'`）的事件只在升级前的数据库备份里，别的会话在它所在的设备上，子设备上的要登录那台机器用 `sqlite3 -readonly` 查）；设备库打不开或不是设备库；会话结束超过 7 天，事件已被清掉（写明结束的时间和库的路径）。没结束的会话没有事件算 0 条，不算读不到。
+- **`pnpm stack` 的会话**：stack 的设备库在它的临时目录里，不在 `~/.vibench*` 下，不带 `--device-db` 会报读不到（这条会话不在本机的设备库）。路径是 `<stack status 里的临时目录>/vibench-home/dispatcher/dsp_stack/sessions.sqlite`（也可以把 `VIBENCH_HOME` 设成 `<临时目录>/vibench-home`）；同时用 `--db <临时目录>/server.sqlite` 读它的 Server 库。
+- 设备标了 `problem` 的事件，原因放在 `--json` 的原样输出里。
+
+```bash
+pnpm session:inspect <id>                       # 概况：会话的字段，三种来源各有哪些类型、多少条、多大，调用了哪些工具
+pnpm session:inspect <id> items                 # 时间线上的条目（页面显示的内容），通常先看这个
+pnpm session:inspect <id> events --main --block text,thinking,tool_use     # 主会话里 claude 说的话和调用的工具
+pnpm session:inspect <id> events --tool ExitPlanMode,AskUserQuestion       # 提问和每一版 plan
+pnpm session:inspect <id> events --grep '上下文' --exclude system          # 搜索，显示的片段落在命中处
+pnpm session:inspect <id> events --seq 709 --full                          # 一条的全文
+pnpm session:inspect <id> transcript --type attachment                     # claude 的记录里的附件
+```
+
+| 来源 | 内容 | 序号 |
+|---|---|---|
+| `events` | 原生事件，包括 thinking、子 agent 内部的消息、claude 的系统消息：设备上的会话读设备库（上面）；升级前的 Issue 会话读库里的 `session_events`，这张表在第 6 期的切换（B9）里删了，所以要用 `--db` 指向升级前的备份（`<库文件>.bak-<时间>-before-<…>_issue_sessions_switch`，安装版是升级前的快照），否则说明读不到。 | `seq` |
+| `items` | 时间线（设备上的会话读 `as_replica_items`，升级前的读 `session_items`）。工具调用带着输入和结果。 | 条目的 id |
+| `transcript` | claude 自己的记录，即会话的 `transcriptPath` 指向的文件（用户发过 `/clear` 的是清空后的那份，要找清空前的路径，查设备库的 `events`，其中最早的 `session.started` 报告初始路径）。事件里没有的都在这里：claude 收到的每条消息、Claude Code 附加给它的内容（`attachment/instructions` 是 AGENTS.md 和 memory，`attachment/plan_mode` 是 plan mode 的提示，`attachment/prompt_snapshot` 是系统提示）。 | 行号 |
+
+| 选项 | 作用 |
+|---|---|
+| `--type a,b`、`--exclude a,b` | 按类型选或排除。claude 的消息的类型是它的 `type` 加 `subtype`（`assistant`、`system/init`），其余是事件名或条目的种类。`system` 选中所有 `system/*`。 |
+| `--block a,b` | 只留下这几种内容块：`text`、`thinking`、`tool_use`、`tool_result`、`request`（等用户回答的提问和 plan）、`data`（不是消息的记录的全部字段）。 |
+| `--tool a,b` | 只留下这些工具的调用、结果和请求。 |
+| `--seq 10-20` | 按序号，也可以写成 `10-`、`10`。 |
+| `--grep <正则>` | 只留下命中的块，不分大小写。 |
+| `--main`、`--sub` | 只看主会话，或只看子 agent 内部。 |
+| `--head n`、`--tail n` | 筛选之后取头几条或尾几条。 |
+| `--max n`、`--full` | 每块显示的字数（默认 200），或原样显示全文。 |
+| `--json` | 每条按存储的原样输出一行 JSON，接 `jq` 用。 |
+
+thinking 块的内容通常是空的（Claude Code 不把它写出来），claude 的理由要从它说的话和它读了什么去推。
+
+## 回顾一个 Coordinator
+
+`pnpm coordinator:inspect`（`apps/server/src/cli/coordinator-inspect.ts`）把一个 Coordinator 整体读出来：各 role 现在的模型（没单独设的写「跟着 Worker」；这是现在的快照，不是已开会话的）、Router 和每个 Worker 的会话与花费、batch 与尝试、Question、Task、Decision，以及按时间的流转。只读，Server 运行时也能用；ID 或页面地址都行。回顾的做法和记录在 `kb/reviews/coordinator/README.md`。
+
+```bash
+pnpm coordinator:inspect                                   # 最近的 Coordinator
+pnpm coordinator:inspect <ID 或页面地址>                    # 概况，末尾是「值得看的」和接着看的命令
+pnpm coordinator:inspect <ID> thread                       # 全部记录和原文
+pnpm coordinator:inspect <ID> thread --short               # 保留每条记录，缩短长内容
+pnpm coordinator:inspect <ID> thread --seq 20-30           # 第 20 至 30 条，含两端。20- 读到最后，20 只读一条
+pnpm coordinator:inspect <ID> thread --who <Worker 名字>    # 发自、发往或关联这个 Worker，可叠加 --seq 和 --short
+pnpm coordinator:inspect <ID> flow                         # 按时间：batch 建成、尝试起止、Worker 会话起止、每条 entry
+pnpm coordinator:inspect <ID> flow --who <Worker 名字>      # 只看和一个 Worker 有关的
+pnpm coordinator:inspect <ID> flow --seq 20-30 --full      # 几条 entry 的全文
+pnpm coordinator:inspect <ID> --json                       # 读到的全部，给脚本或 agent
+```
+
+Router 和 Worker 都是 `as_` 会话，所以每条会话的花费和「最后一个回合没跑完」要读设备库：同样的 `--device-db <路径>`（不给就在本机找，规则同上）。读不到时那条会话的花费显示未知（`-`，`--json` 里 `cost: null` 加 `costNote`），概况在合计下面按原因分组写「花费读不到（Router #1、x-advisor #1）：<原因>」，合计明确排除这些会话。会话结束超过 7 天且原生事件已清理时，Claude 的费用也无法再从设备库读取。「接着看」里给出的命令也带着 `--device-db`。
+
+分析时先看概况，再用 `thread --short` 找到相关编号，去掉 `--short` 用 `thread --seq a-b` 分段读全文。需要看某条会话内部的步骤，再用概况末尾的 `pnpm session:inspect <会话 ID> items`。每一步查 live 都加 `--db ~/.vibench/data/vibench.sqlite`。旧库缺的新列按空值读，不执行迁移。
+
+每条从编号和本机时间开始，缩进行延续上一条。`── batch` 行列出 Router 每次尝试接收的编号，筛选时保留相关批次。`@名字` 表示 Worker，无署名的调用来自 Router，`→` 后是返回值，`rejected:` 后是拒绝原因。库里没有保存 read、list 和 read_status 的返回正文。输出含接管期间的 `[private]` 私聊和设备上的附件路径，分享前先检查。末尾的 ` …` 和 `chars omitted` 标出缩短处。全文估计超过 5 万 token 时只在标准错误提示。需要逐条 JSON 用 `flow --json`。
+
+flow 里 `→B3` 是这条 entry 进了第 3 个 batch，`B3.1` 是 Router 在第 3 个 batch 的第 1 次尝试里产生的；没有标记的是 Worker 自己的调用（如 `create_task`），不送 Router。花费（设备库里的事件）取 claude 每个回合结束时报告的累计 `total_cost_usd`，按 `session.started` 分段相加；被停在回合中间的那个回合没有报告，算不进去，概况里会标出来。Codex 的会话没有花费。
+
+流转里一条组回答列出每题的内容，`skipped` 显示「没回答」。同一条组回答里的题号算作一次送达。旧历史中同一个 batch 提出的问题若分批回答，仍会出现在「值得看的」。
+
+## 对照 Issue 的显示结果
+
+在 `apps/server` 运行 `pnpm issue:display-export --db <库> --out <目录> --now <带时区的 ISO 时间>`。命令只读现有结构的库，不执行迁移。用同一个时间固定 Workbench 最近 14 天的范围。`wire.json` 保存接口视图，`display.json` 保存用于比对的字段，包括 Issue 和执行各自的结束时间、看板类别和整份视图的版本。
+
+## 导出一个项目的 Issue
+
+跨项目移动、项目导出、开发库整库复制和项目同步都无法保留 Coordinator 的历史关联。只要选中的 Issue 有关联，即使 Coordinator 已结束，也会在写入前拒绝整批操作并报告相关 ID。复制、同步和 JSON 导入还会检查目标库中同 ID 的 Issue。JSON 自带 Coordinator 关联时也会拒绝导入。
+
+`pnpm project:export <项目名>`（`apps/server/src/cli/dev-to-live.ts` 的 `export`）把一个项目和它的 Issue 写成 JSON 文件，用来备份。
+
+```bash
+pnpm project:export vibench                         # 写到 apps/server/data/exports/vibench/<UTC 时间>/，例如 20260930T155730Z
+pnpm project:export vibench --out ~/backup/vibench  # 写到指定的文件夹
+pnpm project:export vibench --from <数据库文件>       # 换一个数据库，默认 apps/server/data/dev.sqlite
+```
+
+| 文件 | 内容 |
+|---|---|
+| `project.json` | `formatVersion`（当前为 2）、`exportedAt`（导出的时间）、`project`（项目的字段）、`issues`（这次导出的 Issue 的 id，按创建的先后）。 |
+| `issues/<Issue 的 id>.json` | 顶层是 Issue 本身的字段，`run` 存执行字段，`categoryId` 和 `categoryType` 记录所在列及其类型，`dependsOn` 列出依赖的 Issue 的 id。 |
+
+`formatVersion` 只写在 `project.json` 中。每个 Issue 文件保留 `issues` 和 `issue_runs` 的数据库字段，类别信息放在顶层，不含 HTTP 视图的 `board`、`revision`。不导出附件、会话、时间线、plan 或产物。`apps/server/data/exports/` 不进仓库。写到一个已有的文件夹时，同名的文件被覆盖，别的文件不动：数据库里已经删掉的 Issue 上次导出的文件还在，这次导出了哪些看 `project.json` 的 `issues`。
+
+`import-json` 也能读取没有 `formatVersion` 的旧导出，旧格式的 `status` 和 `extraRequirements` 从顶层取，版本 2 从 `run` 取。没有执行记录时版本 2 导出 `run: null`，导入后仍没有执行记录，标题原样保留。导入时按原执行状态给非草稿的标题加前缀。其他版本号会报错。
+
+同一个文件里的 `import`、`sync` 两个子命令直接读 dev 库，要求源库已有拆表后的结构。复制一个 Issue 涉及 `issues`、`issue_runs`、`kanban_placements`、`issue_revisions` 四张表。命令由 `vibench import-dev --from <dev 数据库>`、`vibench sync-dev --from <dev 数据库>` 调用，见 `kb/docs/deployment.md`「命令」。它们改的是用户真实在用的数据，要用时先问用户。
+
+源 Issue 没有执行记录时只复制其余三张表的行。如果目标库同 ID 的 Issue 已有执行记录，命令拒绝覆盖并回滚。
+
+新业务库使用 `vibench import-dev --from <dev 数据库> --fresh-data --device-id <在线 live 设备 id>`：要求目标没有项目、有原 live 账号和在线设备；不复制 dev 账号或设备记录，项目绑定给指定设备。执行状态为 `draft`、`done` 或 `cancelled` 时保留，其他执行转为 Backlog 草稿，清空错误、待合并和主分支释放与重新持有的标记。Issue 本身的状态、用户文本、Agent 默认配置和依赖保留。不复制登录、Agent 会话、时间线或 plan 版本，不启动 Issue；已打开页面要刷新。源库只读，不执行迁移。没有这些参数时仍沿用原 import/sync 语义。
+
+## 把导出的 Issue 加进一个项目
+
+`pnpm project:import <导出的文件夹>`（同一个文件的 `import-json`）读回上面导出的文件夹，把里面的 Issue 作为新草稿加进一个项目，用来把一个环境里写下的 Issue 搬到另一个环境。往 live 导入用 `vibench import-issues <导出的文件夹>`，参数相同，写的是 live 的库（`kb/docs/deployment.md`「命令」）。
+
+```bash
+pnpm project:import data/exports/vibench/20261104T060000Z                    # 加进 dev 库里同名的项目
+pnpm project:import <文件夹> --project demo                                    # 加进另一个项目
+pnpm project:import <文件夹> --to <数据库文件>                                  # 换一个数据库，默认 apps/server/data/dev.sqlite
+```
+
+- **只增加**：不删、不改项目里已有的 Issue。项目里已经有标题（加上状态前缀之后的）和描述都相同的 Issue 时跳过这一个，所以同一份导出重复导入不会多出来；描述改过的算新的，照样加。
+- **只带问题描述**：每个 Issue 只带过来标题、描述和额外验收要求，原样不改（额外验收要求是空白的当作没有）；原来不是草稿的，标题前加上原来的状态，例如 `[cancelled] 把 planner 变成 issue 的一个阶段。`、`[done] …`，免得把做完或取消了的当成新的活。其余都和在页面上新建一个草稿时的默认值一样：新的 id，草稿，在 Backlog 列，Claude `claude-opus-5-5`、不指定思考强度，不用 plan mode，在主分支上做，不指定设备（跟项目的设备），完成后自动验证、不做 Code Review，Claude 运行方式跟账号。依赖、状态、Agent 选择、工作区、设备、会话都不带。每个新草稿记一条「创建」的动态。
+- **顺序**：按导出的先后加，第一个的创建时间是导入的时刻，后面每个晚 1 毫秒，所以在看板上按原来的先后排在最前面。
+- **目标项目**默认是导出的项目同名的那个，`--project` 换一个。没有这个项目时报错，不建项目。
+- **全部或者都不**：有一个 Issue 没有标题、`project.json` 列了的文件不在，整批都不写。只读 `project.json` 列的 Issue，文件夹里上次导出留下的旧文件不读。
+- 目标库的 Server 可以开着。行是绕过 Server 写进库的，开着的页面要刷新才看到。
+
+## 把 Issue 挪到另一个项目
+
+一次性脚本，不进 `vibench` 命令行和 API：Issue 建错了项目时把它整个挪过去（2026-11-19 为 桌面 App 项目 #5 写的）。在 `apps/server` 里运行，不加 `--apply` 只读预览；写 live 先经用户同意。
+
+```bash
+mise exec -- bun src/cli/issue-move.ts <Issue ID> --to <项目名或 ID> --db <数据库路径>            # 预览
+mise exec -- bun src/cli/issue-move.ts <Issue ID> --to <项目名或 ID> --db <数据库路径> --apply    # 先在库旁写快照 *.bak-<时间>-before-issue-move
+```
+
+- **改的**：Issue 的项目、序号（目标项目的下一个，原项目的号不复用）、类别（目标项目里同 `type` 的第一个）。有执行记录才改 `taskBranch`，还占着原项目主分支的就放开（记 `main_released { by: 'user' }`）。预览显示执行记录数，移动前后维持 0 条或 1 条。留一条用户评论写明从哪个项目、哪个序号挪来，之后的会话会按会话说明读到它。
+- **不动会话**：`cwd` 和记录文件是 Agent 实际在哪里跑的事实，恢复旧会话还在原目录找记录。接着做最好新建会话，它在目标项目的目录里跑，按目标项目的主分支排队。
+- **拒绝**：会话在运行或等着自动恢复（`idle` 以外的 `autoResume`、额度恢复）、在排队、有 worktree、有依赖、目标项目在另一台设备。
+- 用普通 SQL 写，不迁移、不经 Server，比安装版新的 checkout 也能用；开着的页面刷新才看到。
+
+## 核对会话模型
+
+先用 `GET /api/sessions/:id` 读取 `agent`、`model`、`effort` 配置快照和 `observedModel`，再对照原生事件或会话记录。配置被接受不代表实际模型已运行；`pnpm stack --model` 的进程环境回退值也不能代替原生证据。执行会话通过 `previousSessionId` 关联规划会话，通过 Plan 版本的 `executionSessionId` 确认执行的是哪一版。历史未知值为 null，不用当前 Issue 默认值推算。

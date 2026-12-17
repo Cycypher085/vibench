@@ -1,0 +1,31 @@
+{
+  "name": "@vibench/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "mise exec -- node ../../scripts/test-lock.ts vitest run --",
+    "test:hosted": "VIBENCH_E2E_HOSTED=1 mise exec -- node ../../scripts/test-lock.ts vitest run --",
+    "e2e": "VIBENCH_E2E=1 mise exec -- node ../../scripts/test-lock.ts vitest run --",
+    "typecheck": "tsc -p tsconfig.json",
+    "stack": "node scripts/stack.ts",
+    "live-browser": "node src/live-browser.ts",
+    "coordinator-bench": "node src/coordinator-bench.ts",
+    "coordinator-smoke": "node src/coordinator-smoke/main.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.3",
+    "@types/ws": "8.18.1",
+    "playwright": "^1.63.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.2"
+  },
+  "dependencies": {
+    "@vibench/connection": "workspace:*",
+    "@vibench/home": "workspace:*",
+    "@vibench/noise": "workspace:*",
+    "@vibench/prompts": "workspace:*",
+    "ws": "8.22.0"
+  },
+  "license": "AGPL-3.0-only"
+}

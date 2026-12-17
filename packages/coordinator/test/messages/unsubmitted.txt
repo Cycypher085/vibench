@@ -1,0 +1,26 @@
+Batch sent at 2026-12-01T10:00:05.000Z. 2 entries of the Thread, each between <entry-6brdx9> tags.
+
+<entry-6brdx9 id="E:8" kind="worker.turn_end" from="builder" at="2026-12-01T10:00:05.000Z" expects="reply">
+./draft.MD ./new.html ./old.pdf ./code.ts ./view.png ./done.docx ./copy.md
+Outcome: completed
+Session: 1
+Turn: 1
+Assigned Tasks: none
+Task changes: []
+Artifacts:
+A2-1 done.docx: /work/app/done.docx
+A3-1 other/copy.md: /work/app/other/copy.md
+A1-2 Revision: /work/app/draft.MD
+Documents without an Artifact: /work/app/draft.MD (A1-2 is an earlier version), /work/app/new.html
+The system found these in the reply; this turn wrote or changed them. If one is a plan or design, or the user needs to open it, have the Worker submit it.
+Context usage: null
+Directory: /work/app
+Git: {"branch":"main","head":"c0ffee0","dirty":0,"headChanged":null}
+Git describes this directory. Other Workers can change its HEAD.
+Background tasks: 0
+Inferred: []
+</entry-6brdx9>
+
+<entry-6brdx9 id="E:9" kind="user.message" from="user" at="2026-12-01T10:00:05.000Z" expects="reply">
+later words
+</entry-6brdx9>

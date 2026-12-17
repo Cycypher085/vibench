@@ -1,0 +1,37 @@
+[
+  {
+    "type": "system",
+    "subtype": "status",
+    "status": "compacting"
+  },
+  {
+    "type": "system",
+    "subtype": "status",
+    "status": "compacting"
+  },
+  {
+    "type": "system",
+    "subtype": "status",
+    "status": null,
+    "compact_result": "success"
+  },
+  {
+    "type": "system",
+    "subtype": "compact_boundary",
+    "compact_metadata": {
+      "trigger": "manual",
+      "pre_tokens": 37560,
+      "post_tokens": 6190,
+      "cumulative_dropped_tokens": 31370,
+      "duration_ms": 59798
+    }
+  },
+  {
+    "type": "user",
+    "isSynthetic": true,
+    "message": {
+      "role": "user",
+      "content": "暗号\"梧桐\"我依然记得，没有丢失。接下来怎么处理，等你指示。"
+    }
+  }
+]

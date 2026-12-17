@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "id": "cmd_inspect",
+  "name": "agent.inspect",
+  "payload": {
+    "agent": "claude",
+    "claudeAuth": { "mode": "subscription" }
+  }
+}

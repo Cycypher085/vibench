@@ -1,0 +1,138 @@
+/* Deck A, round 2: the signal-box palette (apps/web/src/index.css), Orca's spacing.
+   Grid of 4/8; rows 32 high, no rules between rows; panes split by hairlines; corners 8 for rows, 14 for the composer. */
+.vb {
+  --bg: oklch(0.935 0.014 168);        /* side panes: panel enamel, a touch lighter */
+  --paper: oklch(0.99 0.004 168);      /* centre pane, drawers, menus */
+  --well: oklch(0.955 0.012 170);      /* the composer's field */
+  --seam: oklch(0.87 0.02 170);
+  --hover: oklch(0.23 0.022 215 / 0.055);
+  --on: oklch(0.99 0.004 168);         /* the chosen row in a side pane: paper on enamel */
+  --ink: oklch(0.23 0.022 215);        /* structure: group names, the chosen, numbers */
+  --ink2: oklch(0.35 0.02 212);        /* items */
+  --meta: oklch(0.45 0.02 205);        /* times, projects, column titles; >= 4.5:1 on both grounds */
+  --action: oklch(0.38 0.045 195);
+  --action-ink: oklch(0.97 0.004 168);
+  --plate: oklch(0.22 0.018 220);
+  --input: oklch(0.72 0.022 190);
+  --blue: oklch(0.62 0.15 250); --amber: oklch(0.78 0.16 65); --yellow: oklch(0.88 0.16 98); --green: oklch(0.63 0.16 150); --red: oklch(0.58 0.21 27);
+  --amber-ground: oklch(0.965 0.04 70); --amber-ink: oklch(0.48 0.13 55); --amber-edge: oklch(0.8 0.13 65);
+  --track: oklch(0.62 0.02 205); --lamp-off: oklch(0.84 0.012 185);
+  font-family: "Overpass", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
+  color: var(--ink2); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; box-sizing: border-box;
+}
+:where(.vb *, .vb *::before, .vb *::after) { box-sizing: border-box; }
+:where(.vb p, .vb h1, .vb h2, .vb h3) { margin: 0; }
+:where(.vb button) { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+:where(.vb a) { color: inherit; text-decoration: none; }
+.mono { font-family: "Overpass Mono", ui-monospace, Menlo, monospace; }
+.tab { font-variant-numeric: tabular-nums; }
+.ink { color: var(--ink); } .meta { color: var(--meta); }
+.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--seam) transparent; }
+
+/* titles: a column title is large and mid grey; a group name is small and ink */
+.coltitle { font-size: 15px; font-weight: 600; color: var(--meta); display: flex; align-items: baseline; gap: 6px; }
+.coltitle .n { font-size: 13px; }
+.grp { font-size: 12.5px; font-weight: 600; color: var(--ink); display: inline-flex; align-items: center; gap: 4px; height: 24px; }
+.grp svg { width: 13px; height: 13px; color: var(--meta); transition: transform .12s; }
+.grp.folded svg { transform: rotate(-90deg); }
+
+/* rows */
+.row { position: relative; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 10px; border-radius: 8px; width: 100%; }
+.row:hover { background: var(--hover); }
+.row.on { background: var(--on); box-shadow: 0 0 0 1px var(--seam); color: var(--ink); }
+.row2 { align-items: flex-start; padding-top: 8px; padding-bottom: 8px; }
+.row .acts { display: none; gap: 2px; align-items: center; }
+.row:hover .acts { display: flex; }
+.row:hover .hide-on-hover { display: none; }
+
+/* buttons */
+.ibtn { width: 28px; height: 28px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; color: var(--meta); flex-shrink: 0; }
+.ibtn:hover { background: var(--hover); color: var(--ink); }
+.tbtn { height: 28px; padding: 0 10px; border-radius: 7px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink2); white-space: nowrap; }
+.tbtn:hover { background: var(--hover); color: var(--ink); }
+.tbtn.sm { height: 24px; padding: 0 8px; font-size: 12px; }
+.tbtn.line { box-shadow: inset 0 0 0 1px var(--seam); background: var(--paper); }
+.tbtn.line:hover { box-shadow: inset 0 0 0 1px var(--input); }
+.tbtn.pressed { background: oklch(0.855 0.026 180); color: var(--ink); }
+.send { width: 32px; height: 32px; border-radius: 50%; background: var(--action); color: var(--action-ink); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.send[disabled] { background: var(--seam); color: var(--meta); cursor: not-allowed; }
+.kbd { font-family: "Overpass Mono", monospace; font-size: 11px; color: var(--meta); }
+.vb svg.ic { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+.vb svg.ic.s { width: 14px; height: 14px; }
+
+/* pills */
+.pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--seam); font-size: 12.5px; color: var(--ink2); white-space: nowrap; max-width: 100%; }
+.pill .x { width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--meta); margin-right: -4px; }
+.pill .x:hover { background: var(--hover); color: var(--ink); }
+.pill.ask { background: var(--amber-ground); box-shadow: inset 0 0 0 1px var(--amber-edge); color: var(--amber-ink); font-weight: 600; }
+
+/* lamps: round = state; squares sort */
+.lamp { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+.l-work { background: var(--blue); animation: vb-breathe 2.4s ease-in-out infinite; }
+.l-ask { background: var(--amber); }
+.l-stop { background: var(--yellow); box-shadow: inset 0 0 0 1px oklch(0.78 0.13 95); }
+.l-done { background: var(--green); }
+.l-idle { background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--track); }
+.l-off { background: var(--lamp-off); }
+@keyframes vb-breathe { 50% { opacity: .45; } }
+.sq { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex-shrink: 0; }
+.sq-decide { background: var(--amber); } .sq-stop { background: var(--yellow); box-shadow: inset 0 0 0 1px oklch(0.78 0.13 95); } .sq-wrap { background: var(--green); } .sq-fault { background: var(--red); }
+
+/* project tiles */
+.tile { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 9px 11px; border-radius: 10px; background: oklch(0.23 0.022 215 / 0.04); min-width: 0; }
+.tile:hover { background: var(--hover); }
+.tile.on { background: var(--paper); box-shadow: 0 0 0 1px var(--seam), 0 1px 2px oklch(0 0 0 / .05); }
+.tile .name { font-size: 14px; font-weight: 600; color: var(--ink); }
+.tile .dot { position: absolute; top: 9px; right: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+.tile .nums { display: flex; gap: 10px; font-size: 12px; color: var(--meta); align-items: center; }
+.tile .nums span { display: inline-flex; align-items: center; gap: 4px; }
+
+/* composer */
+.composer { border-radius: 14px; background: var(--well); box-shadow: inset 0 0 0 1px var(--seam); }
+.composer:focus-within { box-shadow: inset 0 0 0 1px var(--input), 0 0 0 3px oklch(0.8 0.16 75 / .25); }
+.composer textarea { display: block; width: 100%; border: 0; outline: 0; resize: none; background: transparent; font: inherit; font-size: 15px; line-height: 1.55; color: var(--ink); padding: 14px 16px 6px; }
+.composer textarea::placeholder { color: var(--meta); }
+.tray { margin: 0 10px; padding: 12px 14px; background: var(--paper); border-radius: 0 0 12px 12px; box-shadow: 0 0 0 1px var(--seam); font-size: 12px; }
+.select { height: 28px; border-radius: 7px; border: 0; box-shadow: inset 0 0 0 1px var(--seam); background: var(--paper); font: inherit; font-size: 12px; padding: 0 8px; color: var(--ink); }
+
+/* overlays */
+.menu { position: absolute; background: var(--paper); border-radius: 12px; box-shadow: 0 0 0 1px var(--seam), 0 12px 32px oklch(0.23 0.022 215 / .14); padding: 6px; z-index: 30; }
+.menu .mi { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 7px; font-size: 13.5px; color: var(--ink2); width: 100%; }
+.menu .mi:hover { background: var(--hover); color: var(--ink); }
+.menu hr { border: 0; border-top: 1px solid var(--seam); margin: 6px 4px; }
+.drawer { position: absolute; top: 0; bottom: 0; background: var(--paper); box-shadow: -1px 0 0 var(--seam), 1px 0 0 var(--seam), 16px 0 40px oklch(0.23 0.022 215 / .10); z-index: 20; display: flex; flex-direction: column; }
+.dashed { border: 1px dashed var(--input); border-radius: 12px; color: var(--meta); }
+
+/* round 3: aligned with Deck A (theme pass) */
+.vb { --red-ink: oklch(0.5 0.19 27); --scrim: oklch(0.23 0.022 215 / .10); }
+.l-fault { background: var(--red); }
+.ptr:hover { background: var(--hover); }
+.scrim { position: absolute; top: 0; bottom: 0; background: var(--scrim); z-index: 19; }
+.backdrop { position: absolute; inset: 0; z-index: 25; cursor: default; }
+.seg { display: inline-flex; background: var(--well); border-radius: 7px; padding: 2px; box-shadow: inset 0 0 0 1px var(--seam); }
+.sw { width: 28px; height: 16px; border-radius: 999px; background: var(--input); position: relative; flex-shrink: 0; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--paper); }
+.chev-up svg.chev { transform: rotate(180deg); }
+
+/* round 4: shapes drawn inline in Main read these, so one class can swap them (.sq-edge below) */
+.vb { --r-plate: 4px; --r-face: 50%; --r-mark: 5px; --r-row: 8px; --r-card: 10px; --r-box: 12px; }
+
+/* round 4: the square edges of the Web (apps/web/DESIGN.md「Shapes」「Elevation & Depth」).
+   2px for plates, tags and small marks; 3px for buttons, rows, fields and toggles; 4px for cards, boxes and menus.
+   A circle is a lamp and nothing else; flat, so no drop shadows. Colours and spacing stay as above. */
+.vb.sq-edge { --r-plate: 2px; --r-face: 2px; --r-mark: 2px; --r-row: 3px; --r-card: 4px; --r-box: 4px; }
+.sq-edge .row, .sq-edge .ibtn, .sq-edge .tbtn, .sq-edge .menu .mi, .sq-edge .select { border-radius: 3px; }
+.sq-edge .tile { border-radius: 4px; }
+.sq-edge .tile.on { box-shadow: 0 0 0 1px var(--seam); }
+.sq-edge .pill, .sq-edge .pill .x { border-radius: 2px; }
+.sq-edge .send { border-radius: 3px; }
+.sq-edge .composer { border-radius: 4px; }
+.sq-edge .tray { border-radius: 0 0 4px 4px; }
+.sq-edge .menu { border-radius: 4px; box-shadow: 0 0 0 1px var(--input); }
+.sq-edge .drawer { box-shadow: -1px 0 0 var(--seam), 1px 0 0 var(--seam); }
+.sq-edge .dashed { border-radius: 4px; }
+.sq-edge .seg { border-radius: 3px; }
+.sq-edge .seg .tbtn { border-radius: 2px; }
+.sq-edge .sw { border-radius: 2px; }
+.sq-edge .sw::after { border-radius: 1px; }

@@ -1,0 +1,209 @@
+import type { LoadedFile } from './preference/load.ts';
+import type { CoordinatorRow } from './schema.ts';
+import type { AgentId, ClaudeRuntime } from '@vibench/protocol';
+import type { OpenOptions, SessionsApi } from '@vibench/sessions';
+import type { SQLiteAsyncDatabase } from 'drizzle-orm/sqlite-core';
+
+/** A synchronous drizzle database or a transaction of one: the host's connection (node:sqlite in the server). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type CoordinatorsDb = SQLiteAsyncDatabase<'sync', any, any>;
+/** The caller's transaction, or the database itself. Callbacks of a transaction must not await (K11). */
+export type Tx = CoordinatorsDb;
+
+export interface CoordinatorsLog {
+  info(message: string, fields?: Record<string, unknown>): void;
+  warn(message: string, fields?: Record<string, unknown>): void;
+  error(message: string, fields?: Record<string, unknown>): void;
+}
+
+/** What the package needs from the system that runs it (kb/plans/coordinator/index.md「包和 host 之间」). */
+/** A missing key is unknown, false is known absent, otherwise models map to their efforts. */
+export type AgentCatalog = Partial<Record<AgentId, false | Readonly<Record<string, readonly string[]>>>>;
+export interface CoordinatorsHost {
+  localDeviceId?(): string | null;
+  inspectCatalog?(
+    deviceId: string,
+    user: string,
+    provider: OpenOptions['provider'],
+    files: LoadedFile[],
+  ): Promise<AgentCatalog>;
+  background?(coordinator: CoordinatorRow, who: 'router' | 'worker'): string | undefined;
+  agentCatalog?(deviceId: string, userId?: string, provider?: OpenOptions['provider']): AgentCatalog;
+  /** The same database the sessions package writes to: a tool call and the input it queues commit together. */
+  db: CoordinatorsDb;
+  now(): Date;
+  /** A number in [0, 1): the batch's tag suffix. */
+  random(): number;
+  /** A new coordinator id (crd_…). */
+  newId(): string;
+  /** The sessions package, for the Router's harness. A host whose Router runs another way gives none. */
+  sessions?: SessionsApi;
+  /**
+   * The directory of an isolated Router on the device (K6); undefined when the host cannot give one:
+   * the attempt fails as not started.
+   */
+  routerDir(deviceId: string, coordinatorId: string): string | undefined;
+  /**
+   * Where an advisor can write long answers for submission as Artifacts (D300).
+   * Without this directory the advisor stays read-only.
+   */
+  planDir?(deviceId: string, coordinatorId: string): string | undefined;
+  /** The Claude runtime snapshot for sessions of this person (asked when a session is opened). */
+  claudeRuntime(createdBy: string): ClaudeRuntime | undefined;
+  /**
+   * Bytes the host keeps for the coordinator (foundation/08「附件」: the bytes are the host's, the package
+   * keeps records). put: an Artifact's snapshot, in the caller's transaction; a mime not given is the
+   * host's to tell. read: an attachment's bytes, to deliver them to the device. A host without it cannot
+   * take attachments or Artifacts.
+   */
+  files?: CoordinatorFiles;
+  /** The device's $HOME (not Vibench's home), for paths that start with `~/`; undefined: not known. */
+  deviceHome?(deviceId: string): string | undefined;
+  /** Bytes an Artifact may have at most (default 16 MiB, as an attachment). */
+  artifactMaxBytes?: number;
+  /** How long submit_artifact waits for the file at most (default 30 s). */
+  artifactReadMs?: number;
+  /** Paths taken from one reply at most (default 20). */
+  mentionLimit?: number;
+  /** How long after a delivery that could wait it is tried again (default 10 s). */
+  attachmentRetryMs?: number;
+  /** Shared device lookup budget for all paths in one reply (default 3 s). */
+  replyFilesWaitMs?: number;
+  /** How long after a look-up of a reply's paths that could not reach the device it is tried again (default 60 s). */
+  replyFilesRetryMs?: number;
+  /** Characters (code points) a long content keeps before it is cut (default 6000). */
+  truncateLimit?: number;
+  /** Entries a batch takes at most (default 200). */
+  batchLimit?: number;
+  // 10a (kb/plans/coordinator/clocks-and-recovery.md「选项」): positive; the cache threshold below the other.
+  /** Overrides both dispatch thresholds (defaults: Router 150000, advisor 400000). */
+  switchTokens?: number;
+  /** Tokens used after which an advisor's next input goes to a new session once its cache ran out (default 30000). */
+  advisorCacheSwitchTokens?: number;
+  /** Entries of the Thread a Router's brief keeps whole; replies an advisor's brief keeps whole (default 30). */
+  briefRecentEntries?: number;
+  /** Code points a brief aims to stay within, what is sent with it not counted (default 40000). */
+  briefBudgetChars?: number;
+  /** How long a Router's turn may run after its input was handed to the agent (default 30 minutes). */
+  routerTurnTimeoutMs?: number;
+  /** How long an attempt not known to have arrived waits for its reply before it is retried (default 60 s). */
+  uncertainGraceMs?: number;
+  /** Failures in a row after which the Router may not bring a Worker back (D281, default 3). */
+  workerFailureCap?: number;
+  // 10b: positive; clockEveryMs may be 0.
+  /** A working Worker with no output for this long has stalled (default 12 minutes). */
+  stallSilentMs?: number;
+  /** Tell the Router when a Worker's turn runs this long (default 60 minutes). */
+  stallTurnMs?: number;
+  /** An idle Worker is brought to the Router after this long (default 10 minutes). */
+  idleRemindMs?: number;
+  conversationIdleMs?: number;
+  /** A Question group not answered is noted again after this long, the first time (default 10 minutes). */
+  questionRemindMs?: number;
+  /** Nothing moving and Tasks not done for this long wakes the Router (default 8 minutes). */
+  quietMs?: number;
+  /** The doubling spans of the clocks go no longer than this (default 24 hours). */
+  backoffCapMs?: number;
+  /** How often the clocks run a round, at most; 0: at every tick (default 5 s). */
+  clockEveryMs?: number;
+  log?: CoordinatorsLog;
+}
+
+export interface CoordinatorFiles {
+  put(
+    tx: Tx,
+    coordinatorId: string,
+    file: {
+      name: string;
+      bytes: Uint8Array;
+      sha256: string;
+      mime?: string;
+      width?: number | null;
+      height?: number | null;
+    },
+  ): { id: string; mime: string };
+  read(coordinatorId: string, fileId: string): Uint8Array | undefined;
+}
+
+export const DEFAULTS = {
+  truncateLimit: 6_000,
+  batchLimit: 200,
+  artifactMaxBytes: 16 * 1024 * 1024,
+  artifactReadMs: 30_000,
+  mentionLimit: 20,
+  attachmentRetryMs: 10_000,
+  replyFilesWaitMs: 3000,
+  replyFilesRetryMs: 60_000,
+  /** A reply's paths not looked up within this are given up on. */
+  replyFilesGiveUpMs: 24 * 60 * 60 * 1000,
+  switchTokens: 150_000,
+  advisorSwitchTokens: 400_000,
+  advisorCacheSwitchTokens: 30_000,
+  briefRecentEntries: 30,
+  briefBudgetChars: 40_000,
+  routerTurnTimeoutMs: 30 * 60 * 1000,
+  uncertainGraceMs: 60_000,
+  workerFailureCap: 3,
+  stallSilentMs: 12 * 60 * 1000,
+  stallTurnMs: 60 * 60 * 1000,
+  idleRemindMs: 10 * 60 * 1000,
+  conversationIdleMs: 30 * 60 * 1000,
+  questionRemindMs: 10 * 60 * 1000,
+  quietMs: 8 * 60 * 1000,
+  backoffCapMs: 24 * 60 * 60 * 1000,
+  clockEveryMs: 5_000,
+} as const;
+
+/** The owner of every session the package opens (the sessions package hands their events back by it). */
+export const OWNER = 'coordinator';
+
+/**
+ * worker_archived, worker_settling (not_allowed): the user's words to a Worker refused
+ * (coordinator-interactions.md「直通和打断这一批的接口」): it is archived; words to a Worker carry no
+ * attachments in this batch; its last turn's record is still on its way while its process is gone.
+ * nothing_to_hand_back (not_allowed): the user has not taken over that Worker.
+ * worker_not_working (not_allowed): the user's interrupt found no turn to interrupt (only background tasks
+ * running, not working, archived; the message says which).
+ * message_already_sent (not_allowed): the words to cancel are with the Router or in the Worker's session;
+ * message_not_sent (not_allowed): they were dropped for another reason; message_not_found (not_found): no
+ * such entry, or not the user's words.
+ */
+export type CoordinatorsRefusal =
+  | 'coordinator_ended'
+  | 'switch_refused'
+  | 'worker_not_found'
+  | 'worker_archived'
+  | 'worker_settling'
+  | 'takeover_changed'
+  | 'worker_taken_over'
+  | 'nothing_to_hand_back'
+  | 'worker_not_working'
+  | 'message_already_sent'
+  | 'message_not_sent'
+  | 'message_not_found';
+
+/** The package's own error: refused commands. */
+export class CoordinatorsError extends Error {
+  readonly code:
+    | 'not_found'
+    | 'not_supported'
+    | 'not_allowed'
+    | 'coordinator_not_ended'
+    | 'invalid_title'
+    | 'invalid_answer'
+    | 'invalid_defaults'
+    | 'question_not_open'
+    | 'question_not_found'
+    | 'invalid_message';
+  /**
+   * Additional cause for the host; API 80 callers still catch not_allowed. switch_refused (not_allowed): the
+   * Worker is not an advisor, or archived; worker_not_found (not_found): no such Worker (10a).
+   */
+  readonly refusal?: CoordinatorsRefusal;
+  constructor(code: CoordinatorsError['code'], message: string, refusal?: CoordinatorsRefusal) {
+    super(message);
+    this.name = 'CoordinatorsError';
+    this.code = code;
+    this.refusal = refusal;
+  }
+}

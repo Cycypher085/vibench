@@ -1,0 +1,192 @@
+{
+  "1894": {
+    "ts": "2026-11-11T14:44:43.798Z",
+    "message": {
+      "type": "assistant",
+      "parent_tool_use_id": null,
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_010000000000000000000001",
+            "name": "Agent"
+          }
+        ]
+      }
+    }
+  },
+  "1895": {
+    "ts": "2026-11-11T14:44:43.806Z",
+    "message": {
+      "type": "system",
+      "subtype": "background_tasks_changed",
+      "tasks": [
+        {
+          "task_id": "a0000000000000001",
+          "task_type": "local_agent",
+          "description": "Real-claude walkthrough for plan-as-issue-data"
+        }
+      ]
+    }
+  },
+  "1896": {
+    "ts": "2026-11-11T14:44:43.812Z",
+    "message": {
+      "type": "system",
+      "subtype": "task_started",
+      "task_id": "a0000000000000001",
+      "tool_use_id": "toolu_010000000000000000000001",
+      "task_type": "local_agent"
+    }
+  },
+  "2520": {
+    "ts": "2026-11-11T15:12:55.072Z",
+    "message": {
+      "type": "assistant",
+      "parent_tool_use_id": "toolu_010000000000000000000001",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_010000000000000000000002",
+            "name": "Bash"
+          }
+        ]
+      }
+    }
+  },
+  "2522": {
+    "ts": "2026-11-11T15:12:58.102Z",
+    "message": {
+      "type": "system",
+      "subtype": "task_started",
+      "task_id": "bdemo0001",
+      "tool_use_id": "toolu_010000000000000000000002",
+      "owned_by_subagent": true,
+      "task_type": "local_bash"
+    }
+  },
+  "2523": {
+    "ts": "2026-11-11T15:14:55.101Z",
+    "message": {
+      "type": "system",
+      "subtype": "background_tasks_changed",
+      "tasks": [
+        {
+          "task_id": "a0000000000000001",
+          "task_type": "local_agent",
+          "description": "Real-claude walkthrough for plan-as-issue-data"
+        },
+        {
+          "task_id": "bdemo0001",
+          "task_type": "local_bash",
+          "description": "cd /Users/demo1/Code/vibench/tmp/2000-01-01-demo-as-issue-data-validation && rm -f 06-impl-artifacts…",
+          "parent_task_id": "a0000000000000001"
+        }
+      ]
+    }
+  },
+  "2532": {
+    "ts": "2026-11-11T15:15:12.836Z",
+    "message": {
+      "type": "system",
+      "subtype": "task_updated",
+      "task_id": "a0000000000000001",
+      "patch": {
+        "status": "completed"
+      }
+    }
+  },
+  "2534": {
+    "ts": "2026-11-11T15:15:12.843Z",
+    "message": {
+      "type": "system",
+      "subtype": "background_tasks_changed",
+      "tasks": [
+        {
+          "task_id": "bdemo0001",
+          "task_type": "local_bash",
+          "description": "cd /Users/demo1/Code/vibench/tmp/2000-01-01-demo-as-issue-data-validation && rm -f 06-impl-artifacts…",
+          "parent_task_id": "a0000000000000001"
+        }
+      ]
+    }
+  },
+  "3079": {
+    "ts": "2026-11-11T15:22:13.022Z",
+    "message": {
+      "type": "assistant",
+      "parent_tool_use_id": null,
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_010000000000000000000003",
+            "name": "Bash"
+          }
+        ]
+      }
+    }
+  },
+  "3080": {
+    "ts": "2026-11-11T15:22:13.029Z",
+    "message": {
+      "type": "system",
+      "subtype": "background_tasks_changed",
+      "tasks": [
+        {
+          "task_id": "bdemo0001",
+          "task_type": "local_bash",
+          "description": "cd /Users/demo1/Code/vibench/tmp/2000-01-01-demo-as-issue-data-validation && rm -f 06-impl-artifacts…",
+          "parent_task_id": "a0000000000000001"
+        },
+        {
+          "task_id": "bdemo0002",
+          "task_type": "local_bash",
+          "description": "Run hosted checks for changed files"
+        }
+      ]
+    }
+  },
+  "3081": {
+    "ts": "2026-11-11T15:22:13.035Z",
+    "message": {
+      "type": "system",
+      "subtype": "task_started",
+      "task_id": "bdemo0002",
+      "tool_use_id": "toolu_010000000000000000000003",
+      "task_type": "local_bash"
+    }
+  },
+  "3232": {
+    "ts": "2026-11-11T15:23:53.219Z",
+    "message": {
+      "type": "result",
+      "subtype": "success",
+      "is_error": false
+    }
+  },
+  "3235": {
+    "ts": "2026-11-11T15:30:25.618Z",
+    "message": {
+      "type": "system",
+      "subtype": "background_tasks_changed",
+      "tasks": [
+        {
+          "task_id": "bdemo0001",
+          "task_type": "local_bash",
+          "description": "cd /Users/demo1/Code/vibench/tmp/2000-01-01-demo-as-issue-data-validation && rm -f 06-impl-artifacts…",
+          "parent_task_id": "a0000000000000001"
+        }
+      ]
+    }
+  },
+  "3255": {
+    "ts": "2026-11-11T15:30:56.823Z",
+    "message": {
+      "type": "result",
+      "subtype": "success",
+      "is_error": false
+    }
+  }
+}

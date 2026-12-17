@@ -1,0 +1,31 @@
+{
+  "kind": "event",
+  "name": "session.request",
+  "sessionId": "ses_01K6A8Q2ZB7M3X9T4V5W6Y7Z8A",
+  "seq": 5,
+  "ts": "2026-09-28T10:15:30.123Z",
+  "payload": {
+    "requestId": "req_01",
+    "toolUseId": "toolu_02",
+    "input": {
+      "questions": [
+        {
+          "question": "登录状态保存在哪里？",
+          "header": "登录状态",
+          "multiSelect": false,
+          "options": [
+            {
+              "label": "Cookie",
+              "description": "服务端会话，HttpOnly cookie。"
+            },
+            {
+              "label": "localStorage",
+              "description": "前端保存 token。"
+            }
+          ]
+        }
+      ]
+    },
+    "name": "AskUserQuestion"
+  }
+}

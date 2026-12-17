@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>单独展开与展开步骤</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/2d247a07afd361c5048ecf9392a61cdf">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&amp;family=Overpass+Mono:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}a:hover{color:inherit}
+.vb .annot.in{vertical-align:2px;margin-right:6px}
+</style>
+</helmet>
+<div class="vb {{theme}}" style="width: 560px; min-height: 3000px;">
+<div class="board">
+
+<!-- A -->
+<section class="stack">
+  <p class="cap">A · 默认：回合折着 <span class="w">桌面 512px</span></p>
+  <ol class="sheet">
+    <li class="row">
+      <div class="node"><span class="lamp sm done"></span></div>
+      <div class="cell">
+        <div class="th"><span class="no">回合 1</span><span class="facts">19 分钟</span><span class="err">3 次出错</span><span class="gap"></span><span class="state">回合结束</span></div>
+        <button type="button" class="repbtn" style="margin-top: 4px;" aria-expanded="false"><p class="rp grow clamp3b"><span class="annot in">1</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M9 14l2 2 4-4"></path></svg><span class="lbl">回报</span><span class="fact">做了开发</span><span class="nofact">没做验证</span>功能和文档已提交（e00bb55），make test 全过，导览的逻辑判定也过。但验收时屏幕锁着，没有截图，也没做真点击，所以抽屉版面和 Copy resume 只有图标的效果没人看过。请解锁后按 kb/next-up.md 重跑 make screenshot-usage-view、make screenshot-detail 并做真点击。</p><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+      </div>
+      <div class="time">21:51</div>
+    </li>
+    <li class="row">
+      <div class="node"><span class="lamp sm idle"></span></div>
+      <div class="cell"><button type="button" class="fold" style="align-items: flex-start;" aria-expanded="false"><span class="annot" style="margin-top: 2px;">2</span><span class="origin2"><span class="what">按执行提示词生成的消息 · <span class="mono">8,075</span> 字</span><span class="start">Implement the following plan: Usage 里的 session 在右侧抽屉打开 · Context 现在点 Usage 视图「Most expensive sessions」的一行……</span></span><svg class="chev" style="margin-top: 4px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+      <div class="time"></div>
+    </li>
+    <li class="row">
+      <div class="node"><span class="n-stack" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div class="cell" style="padding-top: 4px; padding-bottom: 4px;">
+        <div class="ticks"><sc-for list="{{ticks1}}" as="k" hint-placeholder-count="40"><span class="{{k.cls}}"><i class="{{k.c}}"></i></span></sc-for></div>
+        <div class="stepline"><span class="annot">3</span><span class="toolline grow">Bash 78 · Read 17 · Write 1 · Skill 1 · 文字 16 段</span><button type="button" class="turnkey stepkey" aria-expanded="false">展开 113 步<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+      </div>
+      <div class="time"></div>
+    </li>
+    <li class="row">
+      <div class="node"><span class="n-dot"></span></div>
+      <div class="cell"><button type="button" class="replybtn" aria-expanded="false"><p class="reply clamp3">功能和文档已提交（e00bb55），但没能看到截图，也没做真点击验收。验收时 Mac 屏幕是锁着的，screencapture 全部失败，所以抽屉的实际版面（堆叠布局、那一行高亮、Copy resume 只有图标、✕ 的位置）没有用眼睛看过。</p><span class="foldfoot"><span class="annot" style="margin-right: 4px;">4</span>展开全文 · <span class="mono">1,531</span> 字<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></span></button></div>
+      <div class="time">22:10</div>
+    </li>
+  </ol>
+  <ul class="note" style="padding-left: 0; display: grid; gap: 4px;">
+    <li><span class="annot">1</span> 回报：紧跟标题。图标、「回报」、做了的事（带框的标签）、没做的事（淡字）开头，结论接在后面，一共三行，超出的截掉。点这一段展开回报的其余部分。</li>
+    <li><span class="annot">2</span> Server 代发的第一条消息：上面一小行写它是什么、多少字，下面一行是原文的开头（标题符号去掉，换行变成空格）。点开是「发给 Agent 的原文」全文。</li>
+    <li><span class="annot">3</span> 步骤：刻度条一个刻度一步，下面是工具统计，右端「展开 113 步」。展开的是中间的步骤，键就放在步骤这一行。</li>
+    <li><span class="annot">4</span> 最终回答：折着三行纯文字，点开按 Markdown 显示全文。不超过三行的不能点。</li>
+  </ul>
+</section>
+
+<!-- A2 -->
+<section class="stack">
+  <p class="cap">A′ · 指着一个刻度 <span class="w">桌面悬停或键盘移到上面</span></p>
+  <ol class="sheet">
+    <li class="row">
+      <div class="node"><span class="n-stack" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div class="cell" style="padding-top: 4px; padding-bottom: 4px;">
+        <div class="ticks"><sc-for list="{{ticks1p}}" as="k" hint-placeholder-count="40"><span class="{{k.cls}}"><i class="{{k.c}}"></i></span></sc-for></div>
+        <div class="stepline"><span class="place">33/113</span><span class="n-call e"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></span><span class="callrow grow"><span class="nm">Bash</span><span class="sum">cd ~/.cargo/registry/src/index.crates.io-*/gpui-component-0.6.1/</span><span class="err">出错</span></span><button type="button" class="turnkey stepkey" aria-expanded="false">展开 113 步<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+      </div>
+      <div class="time"></div>
+    </li>
+  </ol>
+  <ul class="note" style="padding-left: 1.1em; list-style: disc; display: grid; gap: 4px;">
+    <li>指着的刻度放大一点，工具统计那一行换成这一步：第几步、什么工具、摘要。移开恢复统计。</li>
+    <li>按下刻度就定位：步骤没展开的先展开，滚到那一步并亮一下（见 E）。最后一个刻度是最终回答，按它只滚到回答，不展开步骤。</li>
+    <li>键盘：刻度条是一个 Tab 停靠点，左右键在刻度间移动（同时换掉下面那一行），回车定位。</li>
+    <li>手机没有悬停：点一下就定位，下面那一行写点中的是哪一步。刻度太小点不准，按住在条上滑动可以换着看，松手定位。</li>
+  </ul>
+</section>
+
+<!-- B -->
+<section class="stack">
+  <p class="cap">B · 只展开回报：验证会话的回合，交了报告和证据 <span class="w">#3 verification</span></p>
+  <ol class="sheet">
+    <li class="row">
+      <div class="node"><span class="lamp sm done"></span></div>
+      <div class="cell">
+        <div class="th"><span class="no">回合 1</span><span class="facts">12 分钟</span><span class="gap"></span><span class="state">回合结束</span></div>
+        <button type="button" class="repbtn" style="margin-top: 4px;" aria-expanded="true"><p class="rp grow"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M9 14l2 2 4-4"></path></svg><span class="lbl">回报</span><span class="fact">做了验证</span><span class="verdict needs">待你确认 2 项</span>Usage 会话点击后在右侧抽屉打开、点标题跳转 Sessions、Copy resume 仅图标均已验证通过；真实鼠标交互和行高亮因键鼠空闲不足未执行，需用户确认。证据目录 /Users/alice/Code/agent-session-manager/tmp/2026-11-19-usage-drawer/verification/</p><svg class="chev up" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+        <div class="repmore">
+          <div>
+            <p class="sb">还有 2 项要你确认</p>
+            <ul class="md" style="font-size: 13.5px; line-height: 1.6; padding-left: 1.1em; list-style: disc;">
+              <li>滚动后同一行的 Usage 行高亮可见</li>
+              <li>真实鼠标点行打开右侧抽屉、悬停标题显示 Show in session table、点标题后在 Sessions 选中同一会话</li>
+            </ul>
+          </div>
+          <div class="hl" style="flex-wrap: wrap; row-gap: 4px;">
+            <p class="hl grow s13"><span class="sb" style="flex-shrink: 0;">验证报告</span><span class="mu trunc">按需求和 plan 逐条核对了抽屉、跳转和 Copy resume……</span></p>
+            <button type="button" class="linkish">看完整的验证记录</button>
+          </div>
+          <div>
+            <p class="s13 mu" style="margin-bottom: 6px;">验证记录中的证据</p>
+            <div class="tiles">
+              <div class="tile"><div class="pic">PNG</div><p class="nm">15-drawer.png</p></div>
+              <div class="tile"><div class="pic">PNG</div><p class="nm">16-jump-session.png</p></div>
+              <div class="tile"><div class="pic">PNG</div><p class="nm">detail-header.png</p></div>
+            </div>
+          </div>
+          <dl class="rkv">
+            <dt>之后</dt><dd>待你确认</dd>
+            <dt>交于</dt><dd class="mono s12 mu">10:21</dd>
+          </dl>
+        </div>
+      </div>
+      <div class="time">10:09</div>
+    </li>
+    <li class="row">
+      <div class="node"><span class="lamp sm idle"></span></div>
+      <div class="cell"><button type="button" class="fold" style="align-items: flex-start;" aria-expanded="false"><span class="origin2"><span class="what">按验证提示词生成的消息 · <span class="mono">2,316</span> 字</span><span class="start">You are verifying Issue #2 against its requirements. Read the plan and the Issue first……</span></span><svg class="chev" style="margin-top: 4px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+      <div class="time"></div>
+    </li>
+    <li class="row">
+      <div class="node"><span class="n-stack" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div class="cell" style="padding-top: 4px; padding-bottom: 4px;"><div class="stepline"><span class="toolline grow">commandExecution 57 · imageView 23 · fileChange 6 · 文字 7 段</span><button type="button" class="turnkey stepkey" aria-expanded="false">展开 93 步<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div></div>
+      <div class="time"></div>
+    </li>
+  </ol>
+  <ul class="note" style="padding-left: 1.1em; list-style: disc; display: grid; gap: 4px;">
+    <li>展开后结论不再截断，下面接着其余部件，和待你处理卡片一样（待确认项、验证报告那一行、证据格子、产物），文件点开就是同一个预览。底色用纸面，不用类别色：这里是历史，不是在等你。</li>
+    <li>验证、Code Review、合并会话没有「开发」这一项，第一个标签换成它做了什么：做了验证、交了 Code Review、合并成功。</li>
+    <li>结论本来就不到三行、也没有别的部件时，这一段不能点，没有箭头。</li>
+    <li>生成消息的预览文字是示意，实际是验证提示词的开头。</li>
+  </ul>
+</section>
+
+<!-- C -->
+<section class="stack">
+  <p class="cap">C · 只展开第一条消息</p>
+  <ol class="sheet">
+    <li class="row">
+      <div class="node"><span class="lamp sm done"></span></div>
+      <div class="cell"><div class="th"><span class="no">回合 3</span><span class="facts">6 分钟</span><span class="gap"></span><span class="state">回合结束</span></div></div>
+      <div class="time">22:31</div>
+    </li>
+    <li class="row user">
+      <div class="node"><span class="n-user"></span></div>
+      <div class="cell">
+        <button type="button" class="fold" aria-expanded="true"><span class="you">你</span><span class="grow"></span><span class="mono s12 mu">412 字</span><svg class="chev up" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+        <p class="msgfull" style="margin-top: 4px;">我在自己的终端里跑了 make screenshot-usage-view，截图在 tmp/2026-11-19-usage-drawer/screenshots/。
+
+请你逐张看 15-drawer、16-jump-session、18-empty：
+1. 抽屉打开时 Usage 的五张卡是不是堆叠了；
+2. 那一行有没有高亮；
+3. Copy resume 只剩图标以后，按钮行有没有错位。
+
+有问题直接改，改完跑 make test 再提交。</p>
+        <button type="button" class="foldfoot" aria-expanded="true">收起消息<svg class="chev up" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+      </div>
+      <div class="time">22:31</div>
+    </li>
+    <li class="row">
+      <div class="node"><span class="n-stack" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div class="cell" style="padding-top: 4px; padding-bottom: 4px;"><div class="stepline"><span class="toolline grow">Read 9 · Edit 6 · Bash 12 · 文字 4 段</span><button type="button" class="turnkey stepkey" aria-expanded="false">展开 31 步<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div></div>
+      <div class="time"></div>
+    </li>
+  </ol>
+  <p class="note">（示意的第 3 回合，文字是编的；为了省地方这里没画刻度条。）展开后消息照原样显示，不裁剪；收起键放在消息末尾，读完就在手边。折着时这一行是「你」加第一行，右边写多少字。</p>
+</section>
+
+<!-- D -->
+<section class="stack">
+  <p class="cap">D · 只展开最终回答</p>
+  <ol class="sheet">
+    <li class="row">
+      <div class="node"><span class="lamp sm done"></span></div>
+      <div class="cell"><div class="th"><span class="no">回合 2</span><span class="facts">4 分钟</span><span class="err">1 次出错</span><span class="gap"></span><span class="state">回合结束</span></div>
+        <button type="button" class="repbtn" style="margin-top: 4px;" aria-expanded="false"><p class="rp grow clamp3b"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M9 14l2 2 4-4"></path></svg><span class="lbl">回报</span><span class="nofact">没做开发</span><span class="sep">·</span><span class="nofact">没做验证</span>没能做成带截图的验收：屏幕已唤醒，但 agent 没有屏幕录制权限，screencapture 失败，导览逻辑判定通过但没有截图，真点击验收也没做。请在有权限的终端运行 make screenshot-usage-view，或给 vibench-dispatcher 授屏幕录制权限后再让我跑。</p><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+      </div>
+      <div class="time">22:13</div>
+    </li>
+    <li class="row user"><div class="node"><span class="n-user"></span></div><div class="cell"><p class="opening"><span class="you">你</span> 唤醒屏幕并做一次带截图的验收</p></div><div class="time">22:13</div></li>
+    <li class="row">
+      <div class="node"><span class="n-stack" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div class="cell" style="padding-top: 4px; padding-bottom: 4px;"><div class="ticks"><sc-for list="{{ticks2}}" as="k" hint-placeholder-count="14"><span class="{{k.cls}}"><i class="{{k.c}}"></i></span></sc-for></div><div class="stepline"><span class="toolline grow">Bash 11 · Write 1 · 文字 2 段</span><button type="button" class="turnkey stepkey" aria-expanded="false">展开 14 步<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div></div>
+      <div class="time"></div>
+    </li>
+    <li class="row">
+      <div class="node"><span class="n-dot"></span></div>
+      <div class="cell">
+        <div class="md">
+          <p>没能做成带截图的验收：屏幕唤醒后没锁、也亮着，<code>screencapture</code> 仍然失败，连整屏截图都不行。</p>
+          <p><strong>原因</strong></p>
+          <ul>
+            <li>报错是 <code>could not create image from display</code>，关掉沙箱也一样。</li>
+            <li>我这个 agent 的进程链是 <code>vibench-dispatcher</code> → <code>claude</code>，它没有「屏幕录制」权限（<code>CGPreflightScreenCaptureAccess()</code> 为 false）。</li>
+            <li>这个权限只能你在「系统设置 › 隐私与安全性 › 屏幕录制」里授，我这边改不了。</li>
+          </ul>
+          <p><strong>可以这样补上</strong></p>
+          <ul>
+            <li><strong>在你自己的终端里跑</strong>（那个终端要有屏幕录制权限）。</li>
+            <li>或者你给 <code>vibench-dispatcher</code> 授权屏幕录制，再叫我跑一次。</li>
+          </ul>
+          <p>这次重跑导览的逻辑判定和上次一样，全部通过，只有截图一步失败。</p>
+        </div>
+        <button type="button" class="foldfoot" aria-expanded="true">收起回答<svg class="chev up" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+      </div>
+      <div class="time">22:17</div>
+    </li>
+  </ol>
+  <p class="note">展开后和时间线里那一条一样按 Markdown 显示，链接能点；步骤仍折着。</p>
+</section>
+
+<!-- E -->
+<section class="stack">
+  <p class="cap">E · 展开步骤，再按刻度定位到第 5 步</p>
+  <ol class="sheet">
+    <li class="row">
+      <div class="node"><span class="lamp sm done"></span></div>
+      <div class="cell"><div class="th"><span class="no">回合 2</span><span class="facts">4 分钟</span><span class="err">1 次出错</span><span class="gap"></span><span class="state">回合结束</span></div>
+        <button type="button" class="repbtn" style="margin-top: 4px;" aria-expanded="false"><p class="rp grow clamp3b"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M9 14l2 2 4-4"></path></svg><span class="lbl">回报</span><span class="nofact">没做开发</span><span class="sep">·</span><span class="nofact">没做验证</span>没能做成带截图的验收：屏幕已唤醒，但 agent 没有屏幕录制权限，screencapture 失败，导览逻辑判定通过但没有截图，真点击验收也没做。请在有权限的终端运行 make screenshot-usage-view，或给 vibench-dispatcher 授屏幕录制权限后再让我跑。</p><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+      </div>
+      <div class="time">22:13</div>
+    </li>
+    <li class="row user"><div class="node"><span class="n-user"></span></div><div class="cell"><p class="opening"><span class="you">你</span> 唤醒屏幕并做一次带截图的验收</p></div><div class="time">22:13</div></li>
+    <li class="row">
+      <div class="node"><span class="n-stack" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div class="cell" style="padding-top: 4px; padding-bottom: 4px;"><div class="ticks"><sc-for list="{{ticks2on}}" as="k" hint-placeholder-count="14"><span class="{{k.cls}}"><i class="{{k.c}}"></i></span></sc-for></div><div class="stepline"><span class="place">5/14</span><span class="n-call e"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></span><span class="callrow grow"><span class="nm">Bash</span><span class="sum">cd /tmp &amp;&amp; screencapture -x /tmp/full-test.png; echo 'exit=$?';</span></span><button type="button" class="turnkey stepkey on" aria-expanded="true">收起 14 步<svg class="chev up" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div></div>
+      <div class="time"></div>
+    </li>
+    <sc-for list="{{rows2}}" as="r" hint-placeholder-count="13">
+      <li class="{{r.cls}}">
+        <div class="node">
+          <sc-if value="{{r.call}}" hint-placeholder-val="{{ true }}"><span class="{{r.node}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></span></sc-if>
+          <sc-if value="{{r.text}}" hint-placeholder-val="{{ false }}"><span class="n-dot"></span></sc-if>
+        </div>
+        <div class="cell">
+          <sc-if value="{{r.call}}" hint-placeholder-val="{{ true }}"><p class="callrow"><span class="nm">{{r.name}}</span><span class="sum">{{r.sum}}</span><sc-if value="{{r.err}}" hint-placeholder-val="{{ false }}"><span class="err">出错</span></sc-if></p></sc-if>
+          <sc-if value="{{r.text}}" hint-placeholder-val="{{ false }}"><p class="reply" style="font-size: 14px;">{{r.sum}}</p></sc-if>
+        </div>
+        <div class="time">{{r.time}}</div>
+      </li>
+    </sc-for>
+    <li class="row">
+      <div class="node"><span class="n-stack" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div class="cell endkey"><button type="button" class="turnkey on" aria-expanded="true">收起 14 步<svg class="chev up" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+      <div class="time"></div>
+    </li>
+    <li class="row">
+      <div class="node"><span class="n-dot"></span></div>
+      <div class="cell"><button type="button" class="replybtn" aria-expanded="false"><p class="reply clamp3">没能做成带截图的验收：屏幕唤醒后没锁、也亮着，screencapture 仍然失败，连整屏截图都不行。 原因 报错是 could not create image from display，关掉沙箱也一样。我这个 agent 的进程链是 vibench-dispatcher → claude，它没有「屏幕录制」权限。</p><span class="foldfoot">展开全文 · <span class="mono">854</span> 字<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></span></button></div>
+      <div class="time">22:17</div>
+    </li>
+  </ol>
+  <ul class="note" style="padding-left: 1.1em; list-style: disc; display: grid; gap: 4px;">
+    <li>展开的只是中间的步骤：插在刻度条和最终回答之间。回报、第一条消息、最终回答各自的折叠不变。</li>
+    <li>刻度条和统计行不消失，键陷下去写「收起 14 步」。步骤多时这一行贴在会话栏顶上（只在这个回合还在视野里时），随时能点刻度跳到另一步。</li>
+    <li>按下的刻度带一圈环，对应的那一行亮起（底色加描边），过一会儿描边淡掉，底色留到下一次定位。</li>
+    <li>每一步左边的节点是提示符一样的 <span class="mono">&gt;</span>，出错的是红色的 <span class="mono">&gt;</span>，右边另写「出错」；正在跑的是蓝色。文字段落仍是圆点。</li>
+    <li>步骤末尾再放一个「收起 14 步」，读到底就能收。收起时以被按的那个键留在原处为准（<span class="mono">keepInPlace</span>）。</li>
+  </ul>
+</section>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"night":{"editor":"boolean","default":false},"$preview":{"width":560,"height":3000}}'>
+const STEPS2 = [["b","Bash","wake-screen 2>&1 | tail -3; python3 - <<'EOF' import Quartz d=Qu","22:13"],["t","","屏幕已解锁，重跑导览截图。","22:13"],["b","Bash","rm -rf tmp/2026-11-19-usage-drawer/screenshots && mkdir -p tmp/2","22:13"],["b","Bash","cd /tmp && screencapture -x /tmp/full-test.png; echo 'full exit=","22:14"],["e","Bash","cd /tmp && screencapture -x /tmp/full-test.png; echo 'exit=$?';","22:14"],["b","Bash","launchctl managername 2>&1; echo '---'; ps -o pid,ppid,command -","22:14"],["b","Bash","caffeinate -u -t 10 & sleep 3; for i in 1 2 3 4 5; do screencapt","22:14"],["b","Bash","python3 - <<'EOF' import Quartz opts=Quartz.kCGWindowListOptionO","22:16"],["b","Bash","sqlite3 '$HOME/Library/Application Support/com.apple.TCC/TCC.db'","22:17"],["b","Bash","cd ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ && ls","22:17"],["b","Bash","python3 - <<'EOF' p='kb/next-up.md' s=open(p).read() old='''实现和测","22:17"],["b","Write","/Users/alice/.claude/projects/-Users-alice-Code-agent-session-ma","22:17"],["b","Bash","cd /Users/alice/.claude/projects/-Users-alice-Code-agent-session","22:17"],["t","","没能做成带截图的验收：屏幕唤醒后没锁、也亮着，`screencapture` 仍然失败，连整屏截图都不行。  **原因** -","22:17"]];
+
+class Component extends DCLogic {
+  renderVals() {
+    const ticks = (pattern, on) => pattern.split('').map((ch, i) => ({ c: ch === 't' ? 't' : ch === 'e' ? 'e' : '', cls: i === on ? 'tick on' : 'tick' }));
+    const p1 = 'tbbbbbbbtbbbbbbbbbbtbbbbbbbtbtbbebebtbbbbbbtbbbbbbbbbbtbbbbbbtbbebbbtbbbbbbtbbbbtbbbbbbtbbbbbbbbbbbbbbbbtbbbtbbbt';
+    const p2 = STEPS2.map((d) => d[0] === 'e' ? 'e' : d[0] === 't' ? 't' : 'b').join('');
+    const last = STEPS2.length - 1;
+    const rows2 = STEPS2.slice(0, last).map((d, i) => ({
+      cls: i === 4 ? 'row lit' : 'row',
+      call: d[0] !== 't',
+      text: d[0] === 't',
+      err: d[0] === 'e',
+      node: d[0] === 'e' ? 'n-call e' : 'n-call',
+      name: d[1],
+      sum: d[2],
+      time: i === 0 || STEPS2[i - 1][3] !== d[3] ? d[3] : '',
+    }));
+    return {
+      theme: this.props.night ? 'night' : '',
+      ticks1: ticks(p1, -1),
+      ticks1p: ticks(p1, 32),
+      ticks2: ticks(p2, -1),
+      ticks2on: ticks(p2, 4),
+      rows2,
+    };
+  }
+}
+</script>
+</body>
+</html>

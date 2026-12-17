@@ -1,0 +1,293 @@
+// The device store (kb/plans/2026-12-07-runtime-layering/sessions-on-device.md「数据变动」, question 7, D22): the
+// database of the sessions this dispatcher runs itself, <state_dir>/sessions.sqlite. bun:sqlite, WAL,
+// synchronous FULL, mode 0600 for the store, its backups and a corrupt one moved aside: they hold the sessions'
+// MCP credentials and native events.
+//
+// Opening never throws. A store that cannot be used leaves the dispatcher running without its sessions (the
+// Issue sessions still run here): the hello says why. A corrupt one is moved aside and a new one made.
+import { Database, SQLiteError } from 'bun:sqlite';
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  renameSync,
+  statfsSync,
+  statSync,
+  unlinkSync,
+} from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { drizzle } from 'drizzle-orm/bun-sqlite';
+import {
+  DEVICE_MIGRATIONS,
+  DEVICE_TRIGGER_NAMES,
+  markBoot,
+  type DeviceMigration,
+  type SessionsDb,
+} from '@vibench/sessions';
+import type { Logger } from './log.ts';
+
+/** The store's file name in state_dir. */
+export const DEVICE_STORE_FILE = 'sessions.sqlite';
+
+/** Which of the device's migrations the store has had, by name (not one of the package's tables). */
+const MIGRATIONS_TABLE = '__device_migrations';
+
+export type DeviceStore =
+  | { state: 'ready'; db: SessionsDb; client: Database; close(): void }
+  | { state: 'unavailable'; reason: string };
+
+export interface DeviceStoreOptions {
+  log: Logger;
+  now?: () => Date;
+  /** Tests: other migrations, other triggers to check. */
+  migrations?: readonly DeviceMigration[];
+  triggers?: readonly string[];
+  availableBytes?: (path: string) => number;
+  unlink?: (path: string) => void;
+}
+
+// Closing is close(true) throughout: bun:sqlite's close() leaves the connection open (the WAL not checkpointed, the
+// files held) while a prepare()d statement is not finalized, and a corrupt store is renamed right after it.
+
+/** Not a store to run sessions on; the message is the hello's reason. */
+class Unavailable extends Error {}
+
+/** A corrupt store: moved aside, a new one made. */
+class Corrupt extends Error {}
+
+/**
+ * Opens the store at path: makes it, migrates it (after a backup when it had migrations before), checks the
+ * triggers the replica depends on (D12), then sets the boot mark (markBoot, D25) before anything else writes.
+ */
+export function openDeviceStore(path: string, options: DeviceStoreOptions): DeviceStore {
+  const now = options.now ?? (() => new Date());
+  try {
+    const store = open(path, options, now);
+    // Only after open (including markBoot) succeeds. A corrupt store's replacement
+    // deliberately leaves all recovery files alone on this boot.
+    pruneBackups(path, options);
+    compactStore(store.client, path, options);
+    return { state: 'ready', ...store };
+  } catch (error) {
+    if (!(error instanceof Corrupt)) return unavailable(path, error, options.log);
+    options.log.error('the device store is corrupt; moving it aside and making a new one', {
+      path,
+      problem: error.message,
+    });
+    try {
+      moveAside(path, now(), options.log);
+      return { state: 'ready', ...open(path, options, now) };
+    } catch (again) {
+      return unavailable(path, again, options.log);
+    }
+  }
+}
+
+function unavailable(path: string, error: unknown, log: Logger): DeviceStore {
+  const reason = error instanceof Unavailable ? error.message : `cannot open the store: ${messageOf(error)}`;
+  log.error('the device store cannot be used; running without the sessions of this device', { path, reason });
+  return { state: 'unavailable', reason: reason.slice(0, 500) };
+}
+
+function open(
+  path: string,
+  options: DeviceStoreOptions,
+  now: () => Date,
+): { db: SessionsDb; client: Database; close(): void } {
+  mkdirSync(dirname(path), { recursive: true });
+  if (!existsSync(path)) closeSync(openSync(path, 'wx', 0o600));
+  for (const file of storeFiles(path)) if (existsSync(file)) chmodSync(file, 0o600);
+  let client: Database;
+  try {
+    client = new Database(path, { create: false, readwrite: true });
+  } catch (error) {
+    throw isCorrupt(error) ? new Corrupt(messageOf(error)) : error;
+  }
+  try {
+    check(client);
+    client.exec('PRAGMA journal_mode = WAL');
+    client.exec('PRAGMA synchronous = FULL');
+    client.exec('PRAGMA busy_timeout = 5000');
+    for (const file of storeFiles(path)) if (existsSync(file)) chmodSync(file, 0o600);
+    migrate(client, path, options, now());
+    const missing = missingTriggers(client, options.triggers ?? DEVICE_TRIGGER_NAMES);
+    if (missing.length) throw new Unavailable(`triggers_missing: ${missing.join(', ')}`);
+    const db = drizzle({ client }) as unknown as SessionsDb;
+    markBoot(db);
+    return { db, client, close: () => client.close(true) };
+  } catch (error) {
+    client.close(true);
+    if (isCorrupt(error)) throw new Corrupt(messageOf(error));
+    throw error;
+  }
+}
+
+/** quick_check, on a store that is not touched otherwise before it passes (no journal_mode on a corrupt one). */
+function check(client: Database): void {
+  const rows = client.query('PRAGMA quick_check').all() as { quick_check: string }[];
+  const problems = rows.map((row) => row.quick_check).filter((line) => line !== 'ok');
+  if (problems.length) throw new Corrupt(`quick_check: ${problems.join('; ').slice(0, 500)}`);
+}
+
+function migrate(client: Database, path: string, options: DeviceStoreOptions, at: Date): void {
+  const known = options.migrations ?? DEVICE_MIGRATIONS;
+  client.exec(`CREATE TABLE IF NOT EXISTS ${MIGRATIONS_TABLE} (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`);
+  const applied = (client.query(`SELECT name FROM ${MIGRATIONS_TABLE}`).all() as { name: string }[]).map(
+    (row) => row.name,
+  );
+  const names = new Set(known.map((migration) => migration.name));
+  const unknown = applied.filter((name) => !names.has(name));
+  // A program older than the store (rolled back): it does not know what the store has, and leaves it alone.
+  if (unknown.length)
+    throw new Unavailable(`store_ahead: the store has migrations this dispatcher does not know: ${unknown.join(', ')}`);
+  const pending = known.filter((migration) => !applied.includes(migration.name));
+  const [first] = pending;
+  if (!first) return;
+  if (applied.length) backUp(client, path, first.name, at, options.log);
+  client.exec('BEGIN IMMEDIATE');
+  try {
+    for (const migration of pending) {
+      for (const statement of migration.statements) client.exec(statement);
+      client
+        .query(`INSERT INTO ${MIGRATIONS_TABLE} (name, applied_at) VALUES (?, ?)`)
+        .run(migration.name, at.toISOString());
+    }
+    client.exec('COMMIT');
+  } catch (error) {
+    // SQLite may have ended the transaction itself (a full disk, an I/O error): ROLLBACK would then throw in place of the error.
+    if (client.inTransaction) client.exec('ROLLBACK');
+    if (isCorrupt(error)) throw error;
+    throw new Unavailable(
+      `migration_failed: ${pending.map((migration) => migration.name).join(', ')}: ${messageOf(error)}`,
+    );
+  }
+  options.log.info('device store migrated', { path, migrations: pending.map((migration) => migration.name) });
+}
+
+/** Keep the latest successful open's most recent migration backup. */
+function backUp(client: Database, path: string, migration: string, at: Date, log: Logger): void {
+  const backup = `${path}.bak-${compactTime(at)}-before-${migration}`;
+  try {
+    client.query('VACUUM INTO ?').run(backup);
+    // VACUUM INTO makes the file by the umask.
+    chmodSync(backup, 0o600);
+  } catch (error) {
+    throw new Unavailable(`backup_failed: ${backup}: ${messageOf(error)}`);
+  }
+  log.info('device store backed up before migrating', { backup });
+}
+
+function pruneBackups(path: string, options: DeviceStoreOptions): void {
+  const dir = dirname(path);
+  const prefix = `${basename(path)}.bak-`;
+  const migrations = new Set((options.migrations ?? DEVICE_MIGRATIONS).map((m) => m.name));
+  const removed: string[] = [];
+  let bytes = 0;
+  try {
+    const backups = readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => {
+        if (!entry.isFile() || !entry.name.startsWith(prefix)) return false;
+        const match = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z-before-(.+)$/.exec(entry.name.slice(prefix.length));
+        if (!match || !migrations.has(match[7]!)) return false;
+        const [, y, m, d, h, min, s] = match;
+        const date = new Date(`${y}-${m}-${d}T${h}:${min}:${s}Z`);
+        return Number.isFinite(date.getTime()) && entry.name.startsWith(prefix + compactTime(date));
+      })
+      .map((entry) => join(dir, entry.name))
+      .sort();
+    for (const file of backups.slice(0, -1)) {
+      try {
+        const size = statSync(file).size;
+        (options.unlink ?? unlinkSync)(file);
+        removed.push(file);
+        bytes += size;
+      } catch (error) {
+        options.log.warn('cannot remove old device store backup', { file, problem: messageOf(error) });
+      }
+    }
+    if (removed.length) options.log.info('removed old device store backups', { removed, bytes });
+  } catch (error) {
+    options.log.warn('cannot list device store backups', { dir, problem: messageOf(error) });
+  }
+}
+
+function availableBytes(path: string): number {
+  const { bavail, bsize } = statfsSync(path);
+  return bavail * bsize;
+}
+
+function compactStore(client: Database, path: string, options: DeviceStoreOptions): void {
+  try {
+    const { pages, free, size } = client
+      .query(
+        'SELECT page_count AS pages, freelist_count AS free, page_size AS size FROM pragma_page_count, pragma_freelist_count, pragma_page_size',
+      )
+      .get() as { pages: number; free: number; size: number };
+    if (free * 4 <= pages) return;
+    const required = 2 * pages * size;
+    const available = (options.availableBytes ?? availableBytes)(path);
+    if (available < required) {
+      options.log.warn('skipping device store VACUUM: insufficient disk space', { path, required, available });
+      return;
+    }
+    const start = performance.now();
+    client.exec('VACUUM');
+    options.log.info('vacuumed device store', { path, pages, free, ms: Math.round(performance.now() - start) });
+  } catch (error) {
+    options.log.warn('could not vacuum device store', { path, problem: messageOf(error) });
+  }
+}
+
+function missingTriggers(client: Database, names: readonly string[]): string[] {
+  const present = new Set(
+    (client.query("SELECT name FROM sqlite_master WHERE type = 'trigger'").all() as { name: string }[]).map(
+      (row) => row.name,
+    ),
+  );
+  return names.filter((name) => !present.has(name));
+}
+
+/**
+ * The store's three files, each renamed with `.corrupt-<UTC>`: not deleted, and no others touched (no wildcard:
+ * the backups and stores moved aside before stay where they are). The old -wal must go too, or it would be
+ * replayed into the new store.
+ */
+function moveAside(path: string, at: Date, log: Logger): void {
+  const suffix = `.corrupt-${compactTime(at)}`;
+  for (const file of storeFiles(path)) {
+    if (!existsSync(file)) continue;
+    renameSync(file, `${file}${suffix}`);
+    chmodSync(`${file}${suffix}`, 0o600);
+  }
+  log.warn('moved the corrupt device store aside', { path, suffix });
+}
+
+function storeFiles(path: string): string[] {
+  return [path, `${path}-wal`, `${path}-shm`];
+}
+
+/** SQLITE_CORRUPT (and its extended codes, SQLITE_CORRUPT_INDEX…) or SQLITE_NOTADB, also as a drizzle error's cause. */
+function isCorrupt(error: unknown): boolean {
+  if (error instanceof Corrupt) return true;
+  const code = error instanceof SQLiteError ? error.code : (error as { code?: unknown } | null)?.code;
+  if (typeof code === 'string' && (code === 'SQLITE_NOTADB' || code.startsWith('SQLITE_CORRUPT'))) return true;
+  const cause = (error as { cause?: unknown } | null)?.cause;
+  return cause !== undefined && cause !== error && isCorrupt(cause);
+}
+
+function compactTime(at: Date): string {
+  return at
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d+Z$/, 'Z');
+}
+
+/** SQLite's words: drizzle's own message has the query and its parameters. */
+function messageOf(error: unknown): string {
+  let current = error;
+  while (current instanceof Error && current.cause instanceof Error) current = current.cause;
+  return current instanceof Error ? current.message : String(current);
+}

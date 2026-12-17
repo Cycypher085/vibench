@@ -1,0 +1,1 @@
+Dropped Tasks: T1, T4. The Router directs Workers still working on these Tasks. A Worker that dropped Tasks reports their IDs and reasons to the Router in its final reply this turn.

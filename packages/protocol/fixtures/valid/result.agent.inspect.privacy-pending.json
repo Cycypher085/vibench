@@ -1,0 +1,11 @@
+{
+  "kind": "result",
+  "id": "cmd_inspect",
+  "name": "agent.inspect",
+  "ok": false,
+  "error": {
+    "code": "privacy_pending",
+    "message": "macOS is waiting for permission to access iCloud Drive",
+    "detail": "iCloud Drive, waiting for permission: /Users/me/.claude/settings.json -> /Users/me/Library/Mobile Documents/com~apple~CloudDocs/share/settings.json"
+  }
+}

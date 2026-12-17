@@ -1,0 +1,40 @@
+import { composeStories } from '@storybook/react-vite';
+import { describe, test } from 'vitest';
+import { page } from 'vitest/browser';
+import { pickStoryFiles } from './story-filter.ts';
+
+// Every story of src/, rendered in Chromium; a story's play function holds its checks.
+// Runs in the `stories` project of vitest.config.ts; see kb/docs/storybook.md.
+// STORIES (set in vitest.config.ts) narrows the files: only those are imported and built.
+
+type StoryModule = Parameters<typeof composeStories>[0] & Record<string, { name?: string }>;
+
+interface Screen {
+  styles: { width: string; height: string };
+}
+
+declare const __STORIES__: string;
+
+const loaders = import.meta.glob<StoryModule>('../src/**/*.stories.tsx');
+const picked = new Set(pickStoryFiles(Object.keys(loaders), __STORIES__));
+const modules = await Promise.all(
+  Object.entries(loaders)
+    .filter(([file]) => picked.has(file))
+    .map(async ([file, load]) => [file, await load()] as const),
+);
+
+for (const [file, module] of modules) {
+  describe(module.default.title ?? file, () => {
+    for (const [name, story] of Object.entries(composeStories(module))) {
+      // The export name (for `-t`), then the name shown in Storybook.
+      const shown = module[name]?.name;
+      test(shown ? `${name} ${shown}` : name, async () => {
+        // The screen the story asks for (`globals.viewport`), the phone unless it says otherwise.
+        const screens = story.parameters.viewport?.options as Record<string, Screen> | undefined;
+        const screen = screens?.[story.globals.viewport?.value ?? 'phone'] ?? screens?.phone;
+        if (screen) await page.viewport(Number.parseInt(screen.styles.width), Number.parseInt(screen.styles.height));
+        await story.run();
+      });
+    }
+  });
+}

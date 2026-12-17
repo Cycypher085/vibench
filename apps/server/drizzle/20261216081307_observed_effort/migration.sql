@@ -1,0 +1,1 @@
+ALTER TABLE `as_replica_sessions` ADD `observed_effort` text;

@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "id": "cmd_att_1",
+  "name": "attachment.stat",
+  "payload": {
+    "scope": "..",
+    "itemId": "ii_01K6A8Q2ZB7M3X9T4V5W6Y7Z8B",
+    "name": "design-login.png",
+    "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+    "size": 5
+  }
+}

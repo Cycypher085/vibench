@@ -1,0 +1,1 @@
+ALTER TABLE `pairing_codes` ADD `adoptDeviceId` text REFERENCES devices(id);

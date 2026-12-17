@@ -1,0 +1,35 @@
+<svg class="scene" viewBox="0 0 620 330" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <defs>
+    <radialGradient id="glow"><stop offset="0" stop-color="oklch(0.78 0.09 235)" stop-opacity="0.5"/><stop offset="0.55" stop-color="oklch(0.7 0.09 240)" stop-opacity="0.16"/><stop offset="1" stop-color="oklch(0.7 0.09 240)" stop-opacity="0"/></radialGradient>
+    <linearGradient id="spill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="oklch(0.8 0.08 235)" stop-opacity="0.55"/><stop offset="1" stop-color="oklch(0.8 0.08 235)" stop-opacity="0"/></linearGradient>
+  </defs>
+  <circle class="sun" cx="520" cy="46" r="23"/>
+  <ellipse class="glow" cx="336" cy="180" rx="262" ry="168" fill="url(#glow)"/>
+  <!-- 空椅子，往外转开了 -->
+  <g class="dark">
+    <path d="M113 176c-2-7 2-12 9-13l22-3c7-1 11 3 12 9l7 52c1 6-3 10-9 11l-20 3c-7 1-12-3-13-9z"/>
+    <path d="M140 226l10 24" fill="none" stroke-width="6"/>
+    <path d="M122 247h66c7 0 11 4 11 8s-4 8-11 8h-58c-8 0-13-6-13-11 0-3 2-5 5-5z"/>
+    <path d="M158 262v34M158 296l-34 13M158 296l34 13M158 296v15" fill="none" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="123" cy="312" r="4.5"/><circle cx="158" cy="314" r="4.5"/><circle cx="193" cy="312" r="4.5"/>
+  </g>
+  <path class="rim" d="M155 168l8 53" />
+  <!-- 桌子 -->
+  <g class="dark"><rect x="206" y="266" width="330" height="9" rx="2"/><path d="M222 275l-7 43M520 275l7 43" fill="none" stroke-width="5" stroke-linecap="round"/></g>
+  <path class="rim" d="M208 266h326"/>
+  <path d="M236 267h198l22 8H214z" fill="url(#spill)"/>
+  <!-- 杯子 -->
+  <g class="dark"><path d="M478 242h26v19c0 3-2 5-5 5h-16c-3 0-5-2-5-5z"/><path d="M504 247c10-1 10 13 0 12" fill="none" stroke-width="3"/></g>
+  <path class="rim" d="M478.500 243v19"/>
+  <!-- Mac，屏幕还亮着 -->
+  <rect x="222" y="98" width="228" height="162" rx="9" fill="oklch(0.14 0.01 225)" stroke="oklch(0.5 0.03 230)" stroke-width="1.2"/>
+  <rect x="229" y="105" width="214" height="148" rx="4" fill="oklch(0.25 0.018 228)"/>
+  <path d="M204 260h264l-7 6H211z" fill="oklch(0.42 0.018 225)"/>
+  <g class="on-screen">
+    <text class="clock" x="241" y="124">17:40</text><text class="left" x="431" y="124" text-anchor="end">3 个在工作</text>
+    <path class="hair" d="M229 133h214"/>
+    <g data-track="300 418"><text x="241" y="152">Coordinator</text><path class="base" d="M242 163H431"/><path class="run"/><circle class="head" r="3.600"/></g>
+    <g data-track="322 404"><text x="241" y="187">search-index</text><path class="base" d="M242 198H431"/><path class="run"/><circle class="mark" cx="270"/><circle class="mark" cx="304"/><circle class="mark" cx="346"/><circle class="mark" cx="381"/><circle class="head" r="3.600"/></g>
+    <g data-track="286 396"><text x="241" y="222">search-page</text><path class="base" d="M242 233H431"/><path class="run"/><circle class="mark" cx="262"/><circle class="mark" cx="284"/><circle class="mark" cx="331"/><circle class="mark" cx="372"/><circle class="head" r="3.600"/></g>
+  </g>
+</svg>

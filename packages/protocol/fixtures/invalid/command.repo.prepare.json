@@ -1,0 +1,10 @@
+{
+  "kind": "command",
+  "id": "cmd_sub",
+  "name": "repo.prepare",
+  "payload": {
+    "path": "/Users/bob/Code/app",
+    "masterDeviceId": "dsp_main",
+    "sourcePath": "/Users/alice/Code/app"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_sub",
+  "name": "repo.prepare",
+  "payload": {
+    "path": "/Users/bob/Code/app",
+    "cloned": true
+  },
+  "ok": true
+}

@@ -1,0 +1,8 @@
+Implement the following plan:
+
+# Plan
+
+
+If you need specific details from before exiting plan mode (like exact code snippets, error messages, or content you generated), read the full transcript at: /t/plan.jsonl
+
+When you finish, end your last reply with: what you ran to check the work and what it showed, what you did not verify, and the commit that holds the work (or that it is not committed).

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Deck 本地预览</title>
+<script>document.write('<link rel="stylesheet" href="/project/signal.css?v=' + Date.now() + '"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&family=Overpass+Mono:wght@400;600&display=swap">');</script>
+<style>body{margin:0}</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+// 本地看画框用的最小渲染器：只认 sc-if、sc-for、{{路径}}、onXxx，够截图和简单点击。
+// 用法：preview.html?file=Main&project=shop-api&issue=41&opts=true（查询参数就是画框的属性；st={...} 直接给 state）
+class DCLogic {
+  setState(p) { this.state = Object.assign({}, this.state || {}, p); render(); }
+}
+const q = new URLSearchParams(location.search);
+const file = q.get('file') || 'Main';
+let comp, tpl;
+const get = (ctx, path) => {
+  if (path === 'true') return true;
+  if (path === 'false') return false;
+  return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), ctx);
+};
+const hole = /\{\{\s*([\w$.]+)\s*\}\}/g;
+function interp(s, ctx) {
+  const whole = s.match(/^\{\{\s*([\w$.]+)\s*\}\}$/);
+  if (whole) return get(ctx, whole[1]);
+  return s.replace(hole, (_, p) => { const v = get(ctx, p); return v == null || v === false ? '' : String(v); });
+}
+function build(node, ctx, out) {
+  if (node.nodeType === 3) { out.appendChild(document.createTextNode(interp(node.textContent, ctx) ?? '')); return; }
+  if (node.nodeType !== 1) return;
+  const tag = node.tagName.toLowerCase();
+  if (tag === 'sc-if') { const v = interp(node.getAttribute('value'), ctx); if (v && !(Array.isArray(v) && !v.length)) node.childNodes.forEach((c) => build(c, ctx, out)); return; }
+  if (tag === 'sc-for') {
+    const list = interp(node.getAttribute('list'), ctx) || [];
+    const as = node.getAttribute('as');
+    list.forEach((it, i) => { const c2 = Object.assign(Object.create(ctx), { [as]: it, $index: i }); node.childNodes.forEach((c) => build(c, c2, out)); });
+    return;
+  }
+  const svgNs = ['svg', 'path', 'circle', 'rect', 'line', 'polyline', 'g'];
+  const el = svgNs.includes(tag) ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag === 'helmet' ? 'div' : tag);
+  if (tag === 'helmet') return;
+  for (const a of node.attributes) {
+    if (/^on[A-Z]/.test(a.name) || /^on[a-z]/.test(a.name)) {
+      const fn = interp(a.value, ctx);
+      const ev = a.name.slice(2).toLowerCase();
+      if (typeof fn === 'function') el.addEventListener(ev === 'keydown' ? 'keydown' : ev, (e) => { e.nativeEvent = e; fn(e); });
+      continue;
+    }
+    const v = interp(a.value, ctx);
+    if (v === false || v == null) continue;
+    el.setAttribute(a.name, v === true ? '' : String(v));
+  }
+  node.childNodes.forEach((c) => build(c, ctx, el));
+  out.appendChild(el);
+}
+function render() {
+  const root = document.getElementById('root');
+  root.innerHTML = '';
+  const vals = comp.renderVals();
+  tpl.childNodes.forEach((c) => build(c, vals, root));
+}
+fetch('/project/' + file + '.dc.html?v=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((src) => {
+  const markup = src.split('<x-dc>')[1].split('</x-dc>')[0].replace(/<helmet>[\s\S]*?<\/helmet>/, '');
+  const script = src.match(/data-dc-script[^>]*>([\s\S]*?)<\/script>/)[1];
+  const C = new Function('DCLogic', script + '\nreturn Component;')(DCLogic);
+  comp = new C();
+  const props = {};
+  q.forEach((v, k) => { if (k !== 'file' && k !== 'st') props[k] = v; });
+  comp.props = props;
+  comp.state = comp.state || {}; if (q.get('st')) Object.assign(comp.state, JSON.parse(q.get('st')));
+  tpl = new DOMParser().parseFromString('<body>' + markup + '</body>', 'text/html').body;
+  render();
+});
+</script>
+</body>
+</html>

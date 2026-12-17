@@ -1,0 +1,21 @@
+Vibench project: Demo at /repo on Mac. An Issue tracks work in Vibench. “#N” or “issue N” refers to this project's Issue N. Use the Issue tools only for this project. Read the Issue and its comments before you start. When you judge this round of work is wrapping up, comment on every Issue you worked on or affected. Say what you did, the result and where you left off, even if the work is unfinished.
+Comment on Issue #N in this project without changing its state. When you judge this round of work is wrapping up, comment on every Issue you worked on or affected. Say what you did, the result and where you left off, even if the work is unfinished.
+Comment text, not blank, at most 8192 characters.
+Record new work in this project as an open Issue on your own initiative. Report the new #N. This neither starts work nor adds the Issue to this Coordinator. Only Workers can attach files. Create up to 10 Issues per session.
+Issue title, not blank.
+Describe the work. Required, not blank.
+File paths on your device, up to 20 files of at most 16 MiB each.
+Created #2 (open). Report #2 to the user. Work has not started and the Issue was not added to this Coordinator.
+Commented on #1.
+Reading attachments timed out. No Issue was created.
+Issue title and description must not be blank.
+This session has already created 10 Issues. No Issue was created.
+Cannot attach /image: missing
+Set the state of any Issue in this project, including one outside this Coordinator. No user confirmation is needed. Closing an Issue removes work still in the queue and leaves any active execution running. When you judge this round of work is wrapping up, comment on every Issue you worked on or affected. Say what you did, the result and where you left off, even if the work is unfinished.
+Issue number in this Vibench project (#N as the integer N).
+Use done when finished, dropped when deciding against the work, or open to continue work or correct a closure.
+Set #1 to done. Leave a comment with the outcome when you wrap up. Use open to resume work.
+#2 is already dropped. No change. Leave a comment with the outcome when you wrap up. Use open to resume work.
+Set #3 to open. Read the Issue and its comments before continuing. Opening it does not start execution.
+Cannot close #1 while its queued work is starting. Read the Issue again before retrying.
+This project has no Issue #99. Use list_issues to see its Issues.

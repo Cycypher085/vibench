@@ -1,0 +1,96 @@
+// The Server's programs inside bin/vibench (kb/plans/2026-12-07-runtime-layering/server-on-bun.md B6 C: the Server and
+// the command line are one binary, the Dispatcher its own). main.ts sends the hidden entries here after refusing them
+// in a session; each runs a module of apps/server as its own process did, with process.argv shifted so that the
+// module sees the arguments after its name:
+//
+//   __server                      the Server (src/main.ts): what service-run starts
+//   __db-tools <command> …        src/cli/db-tools.ts, any version's (node-admin.ts, install.sh)
+//   __server-cli <script> …       the current version's src/cli/<script>.ts (ops.ts; smoke for deploy/release)
+//
+// Every import() names its module literally, so that `bun build --compile` bundles them; they load only here, so the
+// read commands do not evaluate them. Each is written `'<module>' as string`: Bun bundles it all the same, while tsc
+// does not follow it into apps/server, whose source is checked against its own types (Node's) by its own tsconfig,
+// not again against this package's (Bun's). Nothing here resolves the Vibench home or reads config.toml: each program
+// gets what it works on from its arguments and environment (an upgrade runs a new package's copy from
+// versions/.incoming-<pid>, private archive: 2026-12-07-rl-p4-bridge.md「__db-tools 约定」).
+import { CliError } from './client.ts';
+
+/**
+ * Set only by the build: `--define VIBENCH_TEST_BREAK=null` for every package, `"server-start"` for the one
+ * `pnpm release build --test-break server-start` makes (package.json build, build:test-break). The bundler folds the
+ * check below away when it is null, so a real package has none of it; from source it is not defined at all.
+ */
+declare const VIBENCH_TEST_BREAK: string | null | undefined;
+
+/** The Server scripts available in the installed binary. */
+export const SERVER_SCRIPTS = [
+  'relay',
+  'direct',
+  'set-user',
+  'session-stop',
+  'verification-remove',
+  'dev-to-live',
+  'smoke',
+] as const;
+
+const USAGE = `用法：vibench __server-cli <${SERVER_SCRIPTS.join('|')}> [参数…]`;
+
+/** Drops the entry's own words from process.argv: the module reads its arguments from process.argv.slice(2). */
+function shift(count: number): string[] {
+  process.argv.splice(2, count);
+  return process.argv.slice(2);
+}
+
+export async function runEntry(argv: string[]): Promise<void> {
+  const [entry, script] = argv;
+  if (entry === '__server') {
+    if (typeof VIBENCH_TEST_BREAK !== 'undefined' && VIBENCH_TEST_BREAK === 'server-start') {
+      process.stderr.write(
+        'vibench test-break server-start: this package was built not to start (build.json testOnly)\n',
+      );
+      process.exit(1);
+    }
+    shift(1);
+    await import('@vibench/server/src/main.ts' as string);
+    return;
+  }
+  if (entry === '__db-tools') {
+    shift(1);
+    await import('@vibench/server/src/cli/db-tools.ts' as string);
+    return;
+  }
+  if (!SERVER_SCRIPTS.includes(script as (typeof SERVER_SCRIPTS)[number])) throw new CliError(USAGE, 2);
+  const args = shift(2);
+  switch (script as (typeof SERVER_SCRIPTS)[number]) {
+    case 'relay':
+      await import('@vibench/server/src/cli/relay.ts' as string);
+      return;
+    case 'direct':
+      await import('@vibench/server/src/cli/direct.ts' as string);
+      return;
+    case 'set-user':
+      await import('@vibench/server/src/cli/set-user.ts' as string);
+      return;
+    case 'session-stop':
+      await import('@vibench/server/src/cli/session-stop.ts' as string);
+      return;
+    case 'smoke':
+      await import('@vibench/server/src/cli/smoke.ts' as string);
+      return;
+    // These two run themselves only as the main module (import.meta.main), which they are not here.
+    case 'verification-remove': {
+      const { verificationRemove } = (await import('@vibench/server/src/cli/verification-remove.ts' as string)) as {
+        verificationRemove(args: string[]): Promise<number>;
+      };
+      process.exitCode = await verificationRemove(args);
+      return;
+    }
+    case 'dev-to-live': {
+      const { devToLive } = (await import('@vibench/server/src/cli/dev-to-live.ts' as string)) as {
+        devToLive(args: string[]): number;
+      };
+      process.exitCode = devToLive(args);
+      return;
+    }
+  }
+}

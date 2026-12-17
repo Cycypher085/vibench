@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>素材 · 验证会话交上结论和证据</title>
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/page.css">
+<script src="../shared/theme.js"></script>
+<script src="../shared/kit.js"></script>
+<style>
+.acc-grid { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 960px) { .acc-grid { grid-template-columns: minmax(0, 1fr) 300px; gap: 32px; } .acc-side { position: sticky; top: 68px; } }
+.try { margin: 0 0 16px; display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: var(--muted-foreground); }
+.try b { color: var(--foreground); white-space: nowrap; }
+
+/* a slice of the Issue page: enamel ground with paper sheets (from round 1 B) */
+.frame { background: var(--background); border: 1px solid var(--panel-edge); border-radius: 4px; padding: 8px 12px 14px; }
+.frame .crumbs { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; font-weight: 600; flex-wrap: wrap; }
+.frame .crumbs .sp { flex: 1; }
+.frame .crumbs .faded { font-weight: 400; }
+.frame .gap { height: 14px; }
+.sheet-p { background: var(--card); border: 1px solid var(--panel-edge); border-radius: 4px; padding: 14px; }
+.issue-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.issue-head .ttl { font-size: 17px; font-weight: 700; line-height: 1.4; flex-basis: 100%; }
+.issue-head .ttl .no { font-weight: 400; color: var(--muted-foreground); }
+.stand { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; }
+.stand .sub { font-weight: 400; font-size: 12px; font-family: var(--font-mono); color: var(--muted-foreground); }
+.chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border-radius: 2px; font-family: var(--font-mono); font-size: 12px; border: 1px solid var(--input); background: var(--secondary); }
+.again { margin-left: auto; font-size: 12px; color: var(--muted-foreground); background: none; border: 0; padding: 4px 6px; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; text-decoration: underline; text-decoration-color: var(--input); text-underline-offset: 3px; }
+.again:hover { color: var(--foreground); }
+
+.section + .section { margin-top: 14px; }
+.section.pending .sheet > p.lead { margin: 0; font-size: 15px; line-height: 1.7; }
+.section.pending .sheet > p.lead .when { color: var(--muted-foreground); }
+.section .meta-line { margin: 0 0 8px; font-size: 12px; font-family: var(--font-mono); color: var(--muted-foreground); }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.agent-words { margin-top: 12px; }
+.agent-words .md { font-size: 15px; }
+.agent-words .md p { margin: 0 0 6px; }
+.agent-words .md ul { margin: 0; }
+
+/* verdict tag: a card-coloured plate with the lamp colour as a 3px band underneath */
+.verdict { position: relative; display: inline-flex; align-items: center; height: 24px; padding: 0 8px 3px; border-radius: 2px; border: 1px solid var(--s-edge); background: var(--card); color: var(--s-ink); font-size: 12px; font-weight: 700; overflow: hidden; }
+.verdict::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--s-lamp); }
+
+/* the opening of the report */
+.report-open { margin-top: 12px; border: 1px solid var(--panel-edge); border-radius: 4px; background: var(--card); padding: 12px 16px; }
+.report-open .rh { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); }
+.report-open .rh b { font-weight: 700; }
+.report-open .rh span { font-family: var(--font-sans); }
+.report-open .md { font-size: 14px; max-height: 13.5em; overflow: hidden; }
+.md h1 { font-size: 16px; margin: 0 0 6px; }
+.md h2 { font-size: 14px; margin: 12px 0 4px; color: var(--muted-foreground); }
+.md ul, .md ol { padding-left: 1.3em; margin: 4px 0; }
+.more { margin: 8px 0 0; font-size: 13px; color: var(--muted-foreground); }
+.linkbtn { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--foreground); text-decoration: underline; text-decoration-color: var(--input); text-underline-offset: 4px; cursor: pointer; }
+.linkbtn:hover { text-decoration-color: var(--foreground); }
+
+/* evidence: compact row on the card, tiles in the record */
+.lab { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 6px; font-size: 12px; font-weight: 700; color: var(--muted-foreground); }
+.ev-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.ev-thumb { display: block; width: 48px; height: 36px; padding: 0; overflow: hidden; border: 1px solid var(--input); border-radius: 2px; background: var(--muted); cursor: zoom-in; }
+.ev-thumb svg { display: block; width: 100%; height: 100%; }
+.ev-chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; max-width: 14rem; padding: 0 8px; border: 1px solid var(--input); border-radius: 3px; background: var(--card); font-family: var(--font-mono); font-size: 12px; cursor: pointer; }
+.ev-chip:hover, .tile:hover { background: var(--secondary); }
+.ev-chip .ic { color: var(--muted-foreground); }
+.ev-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px; }
+.tile { display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; border: 1px solid var(--input); border-radius: 3px; background: var(--card); text-align: left; cursor: pointer; }
+.tile .th { display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; overflow: hidden; border-bottom: 1px solid var(--input); background: var(--muted); color: var(--muted-foreground); }
+.tile .th svg.shot { display: block; width: 100%; height: 100%; }
+.tile .cap { display: block; padding: 6px 8px 7px; min-width: 0; }
+.tile .cap b { display: block; font-family: var(--font-mono); font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .cap small { display: block; font-size: 11px; color: var(--muted-foreground); }
+
+/* the record of verifications */
+.rec-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; font-size: 14px; }
+.rec-top b { font-weight: 700; }
+.rec-top .when { font-size: 13px; color: var(--muted-foreground); }
+.rec-sum { margin: 8px 0 0; font-size: 15px; }
+.rec-report { margin-top: 12px; border-top: 1px solid var(--rule); padding-top: 10px; }
+.rec-report .md { font-size: 14px; }
+.rec-report.cut .md { max-height: 9em; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent); mask-image: linear-gradient(to bottom, #000 60%, transparent); }
+.rec-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--muted-foreground); }
+.rec-foot .btn { margin-left: auto; }
+.facts-line { margin: 8px 0 0; font-size: 13px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.ledger { margin: 0; padding: 10px 12px; background: var(--terminal); color: var(--terminal-ink); border-radius: 3px; font-family: var(--font-mono); font-size: 12px; line-height: 1.7; white-space: pre-wrap; }
+.flash-sec { animation: flashsec 1s ease-out; }
+@keyframes flashsec { from { box-shadow: 0 0 0 3px var(--ring); } to { box-shadow: 0 0 0 3px transparent; } }
+
+/* activity panel */
+.acts { margin: 0; padding: 0; list-style: none; }
+.acts li { display: grid; grid-template-columns: 44px 1fr; gap: 2px 8px; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 13px; }
+.acts li:last-child { border-bottom: 0; }
+.acts .t { font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); padding-top: 1px; }
+.acts .who { font-weight: 700; }
+.acts .gist { grid-column: 2; font-size: 12px; color: var(--muted-foreground); }
+.acts li.in { animation: rowin .3s ease-out; }
+@keyframes rowin { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* file viewer */
+.viewer { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 24px; background: oklch(0.2 0.02 220 / 0.5); }
+.viewer .box { display: flex; flex-direction: column; width: min(920px, 100%); max-height: calc(100dvh - 48px); background: var(--card); border: 1px solid var(--panel-edge); border-radius: 4px; overflow: hidden; }
+.viewer .vh { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 10px 12px; border-bottom: 1px solid var(--panel-edge); background: var(--desk); }
+.viewer .vh .nm { font-family: var(--font-mono); font-size: 13px; font-weight: 700; }
+.viewer .vh .mt { font-size: 12px; color: var(--muted-foreground); }
+.viewer .vh .sp { flex: 1; }
+.viewer .vb { flex: 1; min-height: 0; overflow: auto; padding: 16px; background: var(--muted); }
+.viewer .vb svg.shot { display: block; width: 100%; height: auto; border: 1px solid var(--input); border-radius: 2px; }
+.viewer .vb pre { margin: 0; padding: 12px 14px; background: var(--card); border: 1px solid var(--input); border-radius: 2px; font-size: 12px; line-height: 1.7; white-space: pre; overflow-x: auto; }
+.viewer .vb .md { padding: 16px 18px; background: var(--card); border: 1px solid var(--input); border-radius: 2px; font-size: 15px; }
+@media (max-width: 640px) { .viewer { padding: 0; } .viewer .box { max-height: 100dvh; height: 100%; border-radius: 0; } }
+
+@media (prefers-reduced-motion: reduce) { .acts li.in, .flash-sec { animation: none; } }
+</style>
+</head>
+<body>
+<header class="sitebar"><div class="wrap"><span class="draft">Vibench landing 素材 · 验证会话交上结论和证据</span><button class="btn secondary iconbtn" id="themeBtn" type="button" aria-label="切换明暗主题" title="切换明暗主题"></button></div></header>
+<main>
+<section id="verification">
+  <div class="wrap">
+    <div class="sec-head"><h2>验证会话交上结论和证据</h2></div>
+    <p class="sec-lead">做完之后，验证会话自动接上：对照需求和 plan 把功能真跑一遍，交上结论、报告和证据，截图、日志、导出的文件都在。你点开看一眼，没问题就确认通过；worktree 里的工作再由合并会话合回 main，合没合进去看 git。</p>
+    <p class="try"><b>试一试</b><span>点开一张证据截图，再「确认通过」，然后「Merge」。</span></p>
+    <div class="acc-grid">
+      <div class="frame" id="frame"></div>
+      <aside class="acc-side panel">
+        <h3>动态</h3>
+        <ul class="acts" id="acts"></ul>
+      </aside>
+    </div>
+  </div>
+</section>
+</main>
+<div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="查看文件"><div class="box"><div class="vh" id="vh"></div><div class="vb" id="vb"></div></div></div>
+<script>
+(function () {
+'use strict';
+var $ = VB.$, $$ = VB.$$, ic = VB.ic, esc = VB.esc;
+
+/* ================= the files =================
+   The screenshots are drawn as SVG in a fixed light palette: they are pictures of another app, so they
+   do not follow the page's theme. */
+function browser(url, inner) {
+  return '<svg class="shot" viewBox="0 0 640 400" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,PingFang SC,Helvetica,sans-serif" role="img">' +
+    '<rect width="640" height="400" fill="#f5f7f8"/><rect width="640" height="30" fill="#e2e6e8"/>' +
+    '<circle cx="16" cy="15" r="5" fill="#ff5f57"/><circle cx="32" cy="15" r="5" fill="#febc2e"/><circle cx="48" cy="15" r="5" fill="#28c840"/>' +
+    '<rect x="150" y="7" width="340" height="16" rx="4" fill="#fff"/><text x="320" y="19" font-size="9" fill="#667" text-anchor="middle">' + url + '</text>' + inner + '</svg>';
+}
+var ORDERS = [['A10021', '11-14 09:12', '128.00', '已支付'], ['A10022', '11-14 09:15', '59.50', '已发货'], ['A10023', '11-14 09:31', '310.00', '已支付'], ['A10024', '11-14 10:02', '42.00', '已退款'], ['A10025', '11-14 10:40', '1,280.00', '已支付'], ['A10026', '11-14 11:05', '86.90', '已发货']];
+function shotExport() {
+  var rows = ORDERS.map(function (o, i) {
+    var y = 132 + i * 30;
+    return '<rect x="150" y="' + (y - 18) + '" width="466" height="30" fill="' + (i % 2 ? '#fff' : '#fafbfb') + '"/>' +
+      '<text x="162" y="' + y + '" font-size="11" fill="#223" font-family="Menlo,monospace">' + o[0] + '</text>' +
+      '<text x="262" y="' + y + '" font-size="11" fill="#556">2026-' + o[1] + '</text>' +
+      '<text x="470" y="' + y + '" font-size="11" fill="#223" text-anchor="end">¥' + o[2] + '</text>' +
+      '<text x="520" y="' + y + '" font-size="11" fill="#556">' + o[3] + '</text>';
+  }).join('');
+  return browser('admin.shop.local/orders', '<rect y="30" width="128" height="370" fill="#22313a"/>' +
+    '<text x="18" y="58" font-size="12" font-weight="700" fill="#fff">shop admin</text>' +
+    ['概览', '订单', '商品', '优惠券', '设置'].map(function (t, i) { return (i === 1 ? '<rect x="8" y="' + (74 + i * 26) + '" width="112" height="22" rx="3" fill="#3a4c57"/>' : '') + '<text x="20" y="' + (89 + i * 26) + '" font-size="11" fill="' + (i === 1 ? '#fff' : '#a9b6bd') + '">' + t + '</text>'; }).join('') +
+    '<text x="150" y="64" font-size="16" font-weight="700" fill="#1d2a30">订单</text><text x="150" y="84" font-size="10" fill="#778">共 20,000 条 · 筛选：本月</text>' +
+    '<rect x="520" y="50" width="96" height="28" rx="4" fill="#1f4b4f"/><text x="568" y="68" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">导出 CSV</text>' +
+    '<rect x="150" y="96" width="466" height="22" fill="#eef1f2"/>' +
+    '<text x="162" y="111" font-size="10" font-weight="700" fill="#556">订单号</text><text x="262" y="111" font-size="10" font-weight="700" fill="#556">下单时间</text><text x="470" y="111" font-size="10" font-weight="700" fill="#556" text-anchor="end">金额</text><text x="520" y="111" font-size="10" font-weight="700" fill="#556">状态</text>' +
+    rows +
+    '<rect x="408" y="330" width="208" height="46" rx="5" fill="#fff" stroke="#9fd2ae"/><rect x="408" y="330" width="4" height="46" fill="#2f9e57"/>' +
+    '<text x="424" y="350" font-size="11" font-weight="700" fill="#1e6b3a">已导出 orders-2026-11.csv</text><text x="424" y="366" font-size="10" fill="#557">20,000 行 · 1.8 秒</text>');
+}
+function shotNumbers() {
+  var head = ['订单号', '下单时间', '金额', '状态'], cols = [60, 200, 380, 480], rows = '';
+  var data = [['A10021', '2026-11-14 09:12', '128.00', '已支付'], ['A10022', '2026-11-14 09:15', '59.50', '已发货'], ['A10023', '2026-11-14 09:31', '310.00', '已支付'], ['A10024', '2026-11-14 10:02', '42.00', '已退款'], ['A10025', '2026-11-14 10:40', '1280.00', '已支付'], ['A10026', '2026-11-14 11:05', '86.90', '已发货'], ['A10027', '2026-11-14 11:18', '15.00', '已支付'], ['A10028', '2026-11-14 11:52', '230.40', '已发货']];
+  for (var r = 0; r < 10; r++) {
+    var y = 96 + r * 26;
+    rows += '<rect x="20" y="' + (y - 17) + '" width="600" height="26" fill="' + (r === 0 ? '#eef3f8' : '#fff') + '" stroke="#dde3ea"/>' + '<text x="36" y="' + y + '" font-size="10" fill="#99a" text-anchor="middle">' + (r + 1) + '</text>';
+    var cells = r === 0 ? head : data[r - 1];
+    if (cells) cells.forEach(function (c, k) { rows += '<text x="' + (cols[k] + (k === 2 ? 70 : 0)) + '" y="' + y + '" font-size="11" ' + (k === 2 ? 'text-anchor="end" ' : '') + 'font-weight="' + (r === 0 ? 700 : 400) + '" fill="#223">' + c + '</text>'; });
+  }
+  var grid = [52, 190, 370, 470].map(function (x) { return '<line x1="' + x + '" y1="79" x2="' + x + '" y2="339" stroke="#dde3ea"/>'; }).join('');
+  return '<svg class="shot" viewBox="0 0 640 400" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,PingFang SC,Helvetica,sans-serif" role="img">' +
+    '<rect width="640" height="400" fill="#fff"/><rect width="640" height="30" fill="#f0f0f2"/>' +
+    '<circle cx="16" cy="15" r="5" fill="#ff5f57"/><circle cx="32" cy="15" r="5" fill="#febc2e"/><circle cx="48" cy="15" r="5" fill="#28c840"/>' +
+    '<text x="320" y="19" font-size="10" font-weight="600" fill="#334" text-anchor="middle">orders-2026-11.csv — 已编辑</text>' +
+    '<rect x="20" y="44" width="70" height="20" rx="3" fill="#e6eefc"/><text x="55" y="58" font-size="10" fill="#2856c7" text-anchor="middle">工作表 1</text>' +
+    rows + grid +
+    '<text x="20" y="372" font-size="10" fill="#778">20,001 行 · UTF-8（带 BOM）</text></svg>';
+}
+var REPORT_MD = '<h1>验证报告 · 订单导出 CSV</h1><p><b>结论：通过。</b>导出的列、编码和速度都符合需求，空订单也能导出。</p>' +
+  '<h2>对照需求</h2><ul><li>订单页有「导出 CSV」，按当前筛选导出。</li><li>2 万行用时 1.8 秒，内存峰值 96 MB（<code>export-20000.log</code>）。</li><li>表头与订单字段一致，UTF-8 带 BOM，Numbers 打开中文不乱码（<code>orders-in-numbers.png</code>）。</li><li>金额保留两位小数，时间用店铺时区。</li><li>没有订单时只导出表头。</li></ul>' +
+  '<h2>怎么验的</h2><ol><li><code>pnpm test export</code>：18 个测试通过。</li><li>本地起服务，灌 2 万条种子订单，在订单页点导出并截图（<code>export-dialog.png</code>）。</li><li>下载的文件用 Numbers 打开并截图。</li></ol>' +
+  '<h2>没覆盖到的</h2><ul><li>没在 Windows 的 Excel 上打开过。</li></ul>';
+var LOG = '$ pnpm seed:orders --count 20000\nseeded 20000 orders in 4.2s\n$ curl -s -o /tmp/orders.csv -w \'%{http_code} %{time_total}s\\n\' \\\n    \'http://localhost:3000/api/orders/export?month=2026-11\'\n200 1.83s\n$ wc -l /tmp/orders.csv\n   20001 /tmp/orders.csv\n$ head -c 3 /tmp/orders.csv | xxd\n00000000: efbb bf                                  ...\n$ grep -c \'^A1\' /tmp/orders.csv\n20000\npeak rss 96.4 MB';
+var CSV = '订单号,下单时间,金额,状态\nA10021,2026-11-14 09:12,128.00,已支付\nA10022,2026-11-14 09:15,59.50,已发货\nA10023,2026-11-14 09:31,310.00,已支付\nA10024,2026-11-14 10:02,42.00,已退款\nA10025,2026-11-14 10:40,1280.00,已支付\n…';
+var EVIDENCE = [
+  { name: 'export-dialog.png', kind: 'image', size: '212 KB', type: 'PNG 图片', draw: shotExport },
+  { name: 'orders-in-numbers.png', kind: 'image', size: '188 KB', type: 'PNG 图片', draw: shotNumbers },
+  { name: 'export-20000.log', kind: 'text', size: '3.1 KB', type: '文本', text: LOG },
+  { name: 'export-sample.csv', kind: 'text', size: '1.2 KB', type: 'CSV', text: CSV }
+];
+var REPORT = { name: 'verification-report.md', kind: 'md', size: '1.6 KB', type: 'Markdown', html: REPORT_MD };
+
+/* ================= state ================= */
+var S, timers = [];
+function fresh() {
+  return { stage: 'review', reportOpen: false, acts: [
+    { t: '17:31', who: 'Vibench', deed: '开始了验证：#2 verification', gist: 'Claude Code · opus-5-5 · Effort high' },
+    { t: '17:40', who: '#2 verification', deed: '交上了验证结论：通过', gist: '第 1 次验证 · 4 个证据' }
+  ] };
+}
+function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+function act(t, who, deed, gist) { S.acts.push({ t: t, who: who, deed: deed, gist: gist || '', fresh: true }); }
+
+/* ================= pieces ================= */
+function evCompact() {
+  return EVIDENCE.map(function (f, i) {
+    return f.kind === 'image'
+      ? '<button type="button" class="ev-thumb" data-act="open" data-i="' + i + '" aria-label="放大查看 ' + f.name + '" title="' + f.name + '">' + f.draw() + '</button>'
+      : '<button type="button" class="ev-chip" data-act="open" data-i="' + i + '" aria-label="查看 ' + f.name + '">' + ic('filetext', 14) + '<span>' + f.name + '</span></button>';
+  }).join('');
+}
+function evTiles() {
+  return EVIDENCE.map(function (f, i) {
+    return '<button type="button" class="tile" data-act="open" data-i="' + i + '" aria-label="' + (f.kind === 'image' ? '放大查看 ' : '查看 ') + f.name + '">' +
+      '<span class="th">' + (f.kind === 'image' ? f.draw() : ic('filetext', 22)) + '</span>' +
+      '<span class="cap"><b>' + f.name + '</b><small>' + f.size + '</small></span></button>';
+  }).join('');
+}
+function head() {
+  var wf = S.stage === 'review' ? ['In Review', 'sig-wf-in-review', 'fill'] : S.stage === 'done' ? ['Done', 'sig-wf-done', 'check'] : ['To Merge', 'sig-wf-to-merge', 'fill'];
+  var stand = S.stage === 'review' ? '<i class="lamp done"></i>验证通过了，等你确认<span class="sub">#2 verification</span>'
+    : S.stage === 'tomerge' ? '<i class="lamp done"></i>等你合并'
+    : S.stage === 'merging' ? '<i class="lamp work breathe"></i>Agent 在工作<span class="sub">#3 merge</span>'
+    : '<i class="lamp off"></i>已完成';
+  return '<div class="crumbs"><span>shop-api</span><span class="faded">›</span><span>#22 订单导出 CSV</span><span class="sp"></span><button class="again" type="button" data-act="again">' + ic('rotate', 13) + '重来</button></div>' +
+    '<div class="sheet-p"><div class="issue-head"><div class="ttl"><span class="no">#22</span> 订单导出 CSV</div>' +
+    '<span class="wf-plate ' + wf[1] + '"><i class="mark ' + wf[2] + '"></i>' + wf[0] + '</span><span class="stand">' + stand + '</span>' +
+    '<span class="chip">' + ic('branch', 12) + 'vibench/22</span></div></div><div class="gap"></div>';
+}
+function pendingCard() {
+  if (S.stage === 'review')
+    return '<section class="section pending sig-cat-wrapup"><div class="tab"><i class="mark"></i>待你处理 <span class="reason">验证通过了，等你确认</span></div><div class="sheet">' +
+      '<p class="meta-line">等了 3 分钟 · #2 verification</p>' +
+      '<p class="lead">第 1 次验证<span class="when">，交于 3 分钟前</span>。验证会话对照需求和 plan 检查过，结论是通过。确认没有问题就点确认通过，结束这个 Issue；也可以不点，接着发消息让 Agent 再做。</p>' +
+      '<div class="report-box" style="margin-top:12px">导出符合需求：2 万行 1.8 秒，表头、编码和金额格式都对，空订单也能导出。没有要你确认的事。</div>' +
+      '<div class="agent-words"><div class="md"><p>验证完成。</p><ul><li>在订单页点「导出 CSV」，2 万行用时 1.8 秒，见 <code>export-20000.log</code>。</li><li>下载的文件用 Numbers 打开，中文表头不乱码，金额两位小数。</li><li>没有订单时导出只有表头。</li></ul></div></div>' +
+      '<div class="report-open"><p class="rh"><b>verification-report.md</b><span>报告的开头</span></p><div class="md">' + REPORT_MD + '</div>' +
+      '<p class="more">报告后面还有内容。<button type="button" class="linkbtn" data-act="torecord">看完整的报告和证据</button></p></div>' +
+      '<div class="lab">证据</div><div class="ev-row">' + evCompact() + '</div>' +
+      '<div class="btn-row"><button type="button" class="btn primary" data-act="accept">' + ic('check', 15) + '确认通过</button><button type="button" class="btn secondary" data-act="nop">' + ic('reply', 15) + '回复</button></div></div></section>';
+  if (S.stage === 'tomerge')
+    return '<section class="section pending sig-cat-wrapup"><div class="tab"><i class="mark"></i>待你处理 <span class="reason">等你合并</span></div><div class="sheet">' +
+      '<p class="lead">你刚刚确认通过了，工作还没合进目标分支。点 Merge 开一条合并会话，合并成功后 Issue 自动完成。</p>' +
+      '<p class="facts-line">把 vibench/22 合并到 main · 领先 3 个提交</p>' +
+      '<div class="btn-row"><button type="button" class="btn primary" data-act="merge">' + ic('git', 15) + 'Merge</button></div></div></section>';
+  if (S.stage === 'merging')
+    return '<section class="section"><div class="tab">' + ic('msg', 15) + '会话 <span class="count">3 条</span></div><div class="sheet">' +
+      '<p class="meta-line">#3 merge · Claude Code · opus-5-5 · 合并会话在做</p>' +
+      '<pre class="ledger" id="mergeLog"></pre></div></section>';
+  return '<section class="section"><div class="tab">' + ic('git', 15) + 'worktree</div><div class="sheet">' +
+    '<p class="lead" style="margin:0">合并成功，已完成。git 显示 <span class="mono" style="font-size:13px">vibench/22</span> 已并入 main，worktree 已回收。</p></div></section>';
+}
+function record() {
+  return '<section class="section" id="record"><div class="tab">' + ic('check', 15) + '验证记录 <span class="count">共 1 次</span></div><div class="sheet">' +
+    '<div class="rec-top"><span class="verdict sig-verdict-pass">通过</span><b>第 1 次验证</b><span class="when">交于 3 分钟前</span></div>' +
+    '<p class="rec-sum">导出符合需求：2 万行 1.8 秒，表头、编码和金额格式都对，空订单也能导出。</p>' +
+    '<div class="rec-report' + (S.reportOpen ? '' : ' cut') + '"><div class="lab" style="margin-top:0">报告 <span class="mono" style="font-weight:400">verification-report.md</span></div><div class="md">' + REPORT_MD + '</div>' +
+    '<p class="more"><button type="button" class="linkbtn" data-act="report">' + (S.reportOpen ? '收起' : '展开全文') + '</button></p></div>' +
+    '<div class="lab">证据 <span style="font-weight:400">' + EVIDENCE.length + ' 个</span></div><div class="fgrid">' + evTiles() + '</div>' +
+    '<div class="rec-foot"><span>由会话 <span class="mono">#2 verification</span> 交上</span><button type="button" class="btn secondary sm" data-act="nop">打开这条会话</button></div></div></section>';
+}
+function render() {
+  $('#frame').innerHTML = head() + pendingCard() + record();
+  $('#acts').innerHTML = S.acts.map(function (a) {
+    return '<li class="' + (a.fresh ? 'in' : '') + '"><span class="t">' + a.t + '</span><span><span class="who">' + esc(a.who) + '</span> ' + esc(a.deed) + '</span>' + (a.gist ? '<span class="gist">' + esc(a.gist) + '</span>' : '') + '</li>';
+  }).join('');
+  S.acts.forEach(function (a) { a.fresh = false; });
+}
+
+/* ================= viewer ================= */
+var FILES = EVIDENCE.concat([REPORT]), shown = 0;
+function openFile(i) {
+  shown = i; var f = FILES[i], n = EVIDENCE.length, inEvidence = i < n;
+  $('#vh').innerHTML = '<span class="nm">' + f.name + '</span><span class="mt">' + f.size + ' · ' + f.type + (inEvidence ? ' · 第 ' + (i + 1) + ' 个，共 ' + n + ' 个' : '') + '</span><span class="sp"></span>' +
+    (inEvidence ? '<button type="button" class="btn secondary sm" data-v="prev"' + (i === 0 ? ' disabled' : '') + '>' + ic('left', 14) + '上一个</button><button type="button" class="btn secondary sm" data-v="next"' + (i === n - 1 ? ' disabled' : '') + '>下一个' + ic('right', 14) + '</button>' : '') +
+    '<button type="button" class="btn ghost sm" data-v="close" aria-label="关闭">' + ic('x', 16) + '</button>';
+  $('#vb').innerHTML = f.kind === 'image' ? f.draw() : f.kind === 'md' ? '<div class="md">' + f.html + '</div>' : '<pre>' + esc(f.text) + '</pre>';
+  $('#viewer').hidden = false;
+  $('#vh [data-v="close"]').focus();
+}
+function closeViewer() { $('#viewer').hidden = true; }
+$('#viewer').addEventListener('click', function (e) {
+  if (e.target === e.currentTarget) return closeViewer();
+  var b = e.target.closest('[data-v]'); if (!b) return;
+  if (b.dataset.v === 'close') closeViewer();
+  else openFile(shown + (b.dataset.v === 'next' ? 1 : -1));
+});
+document.addEventListener('keydown', function (e) {
+  if ($('#viewer').hidden) return;
+  if (e.key === 'Escape') closeViewer();
+  else if (e.key === 'ArrowRight' && shown < EVIDENCE.length - 1) openFile(shown + 1);
+  else if (e.key === 'ArrowLeft' && shown > 0 && shown < EVIDENCE.length) openFile(shown - 1);
+});
+
+/* ================= actions ================= */
+var MERGE_LINES = [
+  '$ git merge --no-ff vibench/22',
+  "Merge made by the 'ort' strategy.",
+  ' src/routes/orders/export.ts      | 84 ++++++++',
+  ' src/routes/orders/export.test.ts | 61 ++++++',
+  ' 2 files changed, 145 insertions(+)',
+  '$ pnpm test export',
+  ' ✓ 18 passed'
+];
+function merge() {
+  S.stage = 'merging'; act('17:43', '你', '开始了合并：#3 merge'); render();
+  MERGE_LINES.forEach(function (line, k) {
+    later(function () { var el = $('#mergeLog'); if (el) el.textContent += (k ? '\n' : '') + line; }, 350 + k * 320);
+  });
+  later(function () {
+    S.stage = 'done';
+    act('17:45', 'Vibench', '合并成功，已完成', 'git 核对：vibench/22 已并入 main，worktree 已回收');
+    render();
+  }, 350 + MERGE_LINES.length * 320 + 700);
+}
+$('#frame').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-act]'); if (!b) return;
+  var a = b.dataset.act;
+  if (a === 'open') openFile(+b.dataset.i);
+  else if (a === 'accept') { S.stage = 'tomerge'; act('17:42', '你', '确认通过，进入 To Merge 等待合并'); render(); }
+  else if (a === 'merge') merge();
+  else if (a === 'report') { S.reportOpen = !S.reportOpen; render(); }
+  else if (a === 'torecord') { S.reportOpen = true; render(); var r = $('#record'); r.scrollIntoView({ behavior: VB.reduced ? 'auto' : 'smooth', block: 'start' }); r.classList.add('flash-sec'); }
+  else if (a === 'again') { timers.forEach(clearTimeout); timers = []; S = fresh(); render(); }
+});
+
+VB.inflateIcons(document);
+S = fresh(); render();
+})();
+</script>
+</body>
+</html>
