@@ -39,6 +39,10 @@ const CoordinatorsPage = coordinatorPage('CoordinatorsPage');
 const CoordinatorPage = coordinatorPage('CoordinatorPage');
 const SetupGuidePage = lazyPages(() => import('@/features/setup-guide/SetupGuidePage.tsx'), <CoordinatorLoading />)('SetupGuidePage');
 const StoragePage = lazyPages(() => import('@/pages/StoragePage.tsx'), <CoordinatorLoading />)('StoragePage');
+const WorkReportPage = lazyPages(() => import('@/pages/WorkReportPage.tsx'), <CoordinatorLoading />)('WorkReportPage');
+const WorkReportPublishPage = lazyPages(() => import('@/pages/WorkReportPublishPage.tsx'), <CoordinatorLoading />)(
+  'WorkReportPublishPage',
+);
 const HerdrPage = lazyPage(() => import('@/pages/HerdrPage.tsx').then(module => ({ default: module.HerdrPage })), 'full');
 const HerdrAgentPage = lazyPage(() => import('@/pages/HerdrAgentPage.tsx').then(module => ({ default: module.HerdrAgentPage })), 'full');
 
@@ -115,6 +119,8 @@ export const routes: RouteObject[] = [
           { path: 'projects/:projectId', Component: ProjectEntry },
           { path: 'projects/:projectId/settings', Component: ProjectSettingsPage },
           { path: 'coordinators/:coordinatorId', Component: CoordinatorPage },
+          { path: 'coordinators/:coordinatorId/report', Component: WorkReportPage },
+          { path: 'coordinators/:coordinatorId/report/publish', Component: WorkReportPublishPage },
           { path: 'welcome', Component: SetupGuidePage },
           { path: 'storage', Component: StoragePage },
           { path: '*', Component: NotFoundPage },

@@ -64,10 +64,17 @@ import type {
   Device,
   DeviceDetail,
   DeviceMonitor,
+  DevicePermissionRequestId,
   MonitorHistory,
   MonitorRange,
+  RequestDevicePermissionInput,
+  RequestDevicePermissionResponse,
   StorageMeasureResponse,
   StorageResponse,
+  CoordinatorWorkReportCommits,
+  CoordinatorWorkReportLabels,
+  CoordinatorWorkReportLabelsInput,
+  CoordinatorWorkReportResponse,
   HerdrDeviceView,
   HerdrTerminalTextInput,
   HerdrTerminalMouseInput,
@@ -450,6 +457,19 @@ export function createApiClient(options: ApiClientOptions = {}) {
     /** Checks the device's tools and agents again; 503 dispatcher_offline while it is offline. */
     checkDevice: async (deviceId: string) =>
       (await post<{ device: DeviceDetail }>(`/api/devices/${deviceId}/check`)).device,
+    /** Checks the device's macOS system permissions again without showing dialogs. */
+    checkDevicePermissions: async (deviceId: string) =>
+      (await post<{ device: DeviceDetail }>(`/api/devices/${deviceId}/permissions/check`)).device,
+    /** Requests one macOS permission (or opens its System Settings pane) on the device. */
+    requestDevicePermission: (
+      deviceId: string,
+      permission: DevicePermissionRequestId,
+      input?: RequestDevicePermissionInput,
+    ) =>
+      post<RequestDevicePermissionResponse>(
+        `/api/devices/${deviceId}/permissions/${encodeURIComponent(permission)}/request`,
+        input ?? {},
+      ),
     /** The device's processes and machine from its latest sample; null until the first one. Polled, never pushed. */
     getDeviceMonitor: async (deviceId: string) =>
       (await get<{ monitor: DeviceMonitor | null }>(`/api/devices/${deviceId}/monitor`)).monitor,
@@ -458,6 +478,18 @@ export function createApiClient(options: ApiClientOptions = {}) {
       get<MonitorHistory>(`/api/devices/${deviceId}/monitor/history?${new URLSearchParams({ range })}`),
     /** What Vibench takes on every device, from the last time each was measured. Polled, never pushed. */
     getStorage: () => get<StorageResponse>('/api/storage'),
+    /** A Coordinator's work report: what happened, from the host's records only, with its public titles. */
+    getWorkReport: (id: string, signal?: AbortSignal) =>
+      get<CoordinatorWorkReportResponse>(`/api/coordinators/${encodeURIComponent(id)}/work-report`, signal),
+    /** The report's commits, read from the devices: `unavailable` with why when one cannot be read. */
+    getWorkReportCommits: (id: string, signal?: AbortSignal) =>
+      get<CoordinatorWorkReportCommits>(`/api/coordinators/${encodeURIComponent(id)}/work-report/commits`, signal),
+    /** Rewrites the titles without a public title yet; 409 while a rewrite is running. */
+    rewriteWorkReportLabels: (id: string) =>
+      post<CoordinatorWorkReportLabels>(`/api/coordinators/${encodeURIComponent(id)}/work-report/rewrite`),
+    /** The user's edits: a public title changed, hidden or let through as it is. */
+    saveWorkReportLabels: (id: string, input: CoordinatorWorkReportLabelsInput) =>
+      request<CoordinatorWorkReportLabels>('PUT', `/api/coordinators/${encodeURIComponent(id)}/work-report/labels`, input),
     /** Starts measuring a device, or joins the one under way; 503 dispatcher_offline while it is offline. */
     measureStorage: (deviceId: string) =>
       post<StorageMeasureResponse>(`/api/storage/${encodeURIComponent(deviceId)}/measure`),

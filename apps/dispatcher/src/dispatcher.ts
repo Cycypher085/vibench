@@ -1,3 +1,4 @@
+import { Probes } from './permissions/children.ts';
 import { StorageMeter } from './commands/storage.ts';
 import { authorizeAccess, configureAccess, revokeAccess, syncAccess } from './commands/access.ts';
 import { dispatcherIdentity, ensureSshKey } from './identity.ts';
@@ -34,7 +35,7 @@ import { VERSION } from './version.ts';
 import type { AgentDriver } from './agents/interface.ts';
 import { attachmentStat, attachmentWrite } from './commands/attachments.ts';
 import { fsCreate, fsRead, fsReadBytes, fsStat } from './commands/fs.ts';
-import { repoValidate, repoChanges, repoStatus } from './commands/repo.ts';
+import { repoValidate, repoChanges, repoCommits, repoStatus } from './commands/repo.ts';
 import { worktreeCreate, worktreeFastForward, worktreeRemove, worktreeStatus } from './commands/worktree.ts';
 import { resolveClaudePath, type Config } from './config.ts';
 import { selfUpdate } from './self-update.ts';
@@ -79,6 +80,7 @@ function usableStateDir(dir: string): void {
 }
 
 export class Dispatcher {
+  private probes = new Probes();
   /** The device's sessions reach their MCP servers through it (KI-147, KI-148); stopped with the sessions. */
   private readonly mcpRelay: McpRelay;
   private readonly connection: Connection;
@@ -214,6 +216,7 @@ export class Dispatcher {
       await this.connection.run();
     } finally {
       this.guard.close();
+      await this.probes.stop();
       await this.monitor.stop();
       await this.stopHerdr();
       // After its processes ended (shutdown): no more ticks, the store closed.
@@ -229,6 +232,7 @@ export class Dispatcher {
    */
   async shutdown(): Promise<void> {
     this.stopping = true;
+    await this.probes.stop();
     this.storage.stop();
     await this.stopHerdr();
     for (const controller of this.inspections.keys()) controller.abort();
@@ -395,6 +399,10 @@ export class Dispatcher {
         return revokeAccess(command.payload, this.config);
       case 'access.sync':
         return syncAccess(command.payload, this.config);
+      case 'permission.check':
+        return this.probes.check();
+      case 'permission.request':
+        return this.probes.request(command.payload);
       case 'device.check':
         return deviceCheck(command.payload, this.config);
       case 'agent.inspect': {
@@ -417,6 +425,8 @@ export class Dispatcher {
           this.inspections.delete(controller);
         }
       }
+      case 'repo.commits':
+        return repoCommits(command.payload);
       case 'repo.changes':
         return repoChanges(command.payload);
       case 'repo.status':
@@ -524,6 +534,7 @@ function failure(id: string, name: string, error: ProtocolError): FailureResult 
 function touchedPaths(command: Command): string[] {
   switch (command.name) {
     case 'repo.validate':
+    case 'repo.commits':
     case 'repo.changes':
     case 'repo.status':
       return [command.payload.path];

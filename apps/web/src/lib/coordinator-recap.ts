@@ -1,6 +1,6 @@
 import type { CoordinatorDetail, CoordinatorRecap, CoordinatorRecapItem } from './api/types.ts';
 import { storedId } from './coordinator-artifacts.ts';
-import type { ThreadBlock, ThreadEntry } from './coordinator-thread.ts';
+import type { BlockRecap, ThreadBlock, ThreadEntry } from './coordinator-thread.ts';
 import { firstMessage } from './deck-work.ts';
 import { formatClock, formatSpan } from './format.ts';
 
@@ -101,20 +101,32 @@ export function recapText(start: Pick<RecapStart, 'send'>, written: string): str
 export type RecapState = 'writing' | 'written' | 'failed';
 
 /**
- * How a block's card stands; null for no card: nobody asked, the Router stopped or waits (the Thread says
- * that already), or the page cannot tell (`gaps`: seqs after which a stretch is not loaded).
+ * How the card of a command (a Recap, an Overview) in a block stands; null for no card: nobody asked, the Router
+ * stopped or waits (the Thread says that already), or the page cannot tell (`gaps`: seqs after which a stretch is
+ * not loaded). `returned`: what was written was sent back for more, so it is still being written while the turn
+ * goes on.
  */
+export function cardState(
+  card: BlockRecap | undefined,
+  { reply, processing }: Pick<ThreadBlock, 'reply' | 'processing'>,
+  { halted, gaps }: { halted: boolean; gaps: readonly number[] },
+  returned = false,
+): RecapState | null {
+  if (!card) return null;
+  const going = processing && !reply && !halted;
+  if (card.written && !(returned && going)) return 'written';
+  const { request } = card;
+  if (!request) return card.written ? 'writing' : null;
+  if (reply) return gaps.some((after) => after >= request.seq && after < reply.seq) ? null : 'failed';
+  return processing && !halted ? 'writing' : null;
+}
+
+/** How a block's Recap card stands (`cardState`). */
 export function recapState(
   block: Pick<ThreadBlock, 'recap' | 'reply' | 'processing'>,
-  { halted, gaps }: { halted: boolean; gaps: readonly number[] },
+  seen: { halted: boolean; gaps: readonly number[] },
 ): RecapState | null {
-  const { recap, reply } = block;
-  if (!recap) return null;
-  if (recap.written) return 'written';
-  const { request } = recap;
-  if (!request) return null;
-  if (reply) return gaps.some((after) => after >= request.seq && after < reply.seq) ? null : 'failed';
-  return block.processing && !halted ? 'writing' : null;
+  return cardState(block.recap, block, seen);
 }
 
 /** The block whose card is open by itself: the last with one, unless a later Recap is not loaded (`beyond`). */

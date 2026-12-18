@@ -180,6 +180,10 @@ Issue 只在登记项目的主设备上执行。旧的子设备会话可以查�
 
 在开发主机仓库根目录用 `pnpm test:remote status` 确认无人运行或排队，留好要用的日志，再用 `pnpm test:remote clean` 删除整个专用目录。下次运行重新安装。命令会列出可能共用的缓存并保留。首次实测在目录外新建了 `~/Library/Caches/bun`、`~/Library/Caches/org.webkit.Playwright`、`~/Library/WebKit/org.webkit.Playwright` 和空的 `/tmp/vibench-test-heavy.lock.queue`，确认归属后均已清理。以后只清理能确认由本次新建且无人共用的项，无法确认就保留并报告。
 
+## 安装和升级验证账号
+
+在测试机上操作前先取得用户同意。由用户创建长期验证账号，原账号保持登录，切换用户后确认原账号的子设备仍在线。在验证账号里用只监听回环的临时服务器提供稳定版清单和包（见[安装版](deployment.md#安装版)），新装并完成设置，再从这个账号的终端运行 `vibench upgrade --check --json`、`vibench upgrade`，核对 App 授权。换成带 `--test-break server-start` 的测试包，验证自动退回和服务恢复。停止临时服务器，恢复清单配置，再确认原账号的子设备仍在线。不要在原账号里操作安装版。
+
 ## 现有的机器
 
 作者现在用的三台 Mac（2026-11-15 的状况）。动 Orbit、node 之前的规则（根 `AGENTS.md`「多设备」是摘要，细则在这里）：

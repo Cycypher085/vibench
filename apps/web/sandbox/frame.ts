@@ -4,7 +4,7 @@ import { relayedSize, renderedHtml, shellMessage } from '../src/lib/page-sandbox
 // sandbox/frame.js of a hosted build given a sandbox origin (build/sandbox-shell.ts). The hosted page
 // frames frame.html with `sandbox="allow-scripts allow-same-origin"`, so this runs at the sandbox's
 // origin, under the site's CSP. It tells the page it is ready, takes one render from it, and puts the
-// HTML in a `sandbox="allow-scripts"` srcdoc frame: an opaque origin that inherits this document's
+// HTML in a `sandbox="allow-scripts"` blob frame: an opaque origin that inherits this document's
 // CSP, so its scripts run but load only the page format's CDNs and fonts, fetch nothing, reach neither
 // this shell nor the app, and cannot send any frame elsewhere. The messages are in lib/page-sandbox.ts.
 //
@@ -36,7 +36,11 @@ window.addEventListener('message', (event) => {
   const frame = document.createElement('iframe');
   frame.setAttribute('sandbox', 'allow-scripts');
   frame.title = '页面';
-  frame.srcdoc = html;
+  // srcdoc resolves #tab against the shell URL, so History rejects it. A blob
+  // has its own URL while sandbox still gives the document an opaque origin.
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+  frame.addEventListener('load', () => URL.revokeObjectURL(url), { once: true });
+  frame.src = url;
   inner = frame;
   document.body.replaceChildren(frame);
   window.parent.postMessage(shellMessage('rendered'), APP_ORIGIN);

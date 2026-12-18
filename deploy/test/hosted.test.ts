@@ -293,51 +293,83 @@ async function caddy(
   return { url, sandboxUrl: `http://127.0.0.1:${sandboxPort}` };
 }
 
-roleTest('real Caddy sends the build CSP and cache headers, serves deep links and old assets, never falls back for private paths', async (t) => {
-  const { base, root } = setup(t);
-  mkdirSync(join(root, 'assets'), { recursive: true });
-  const sites = await caddy(t, base, root);
-  const { url } = sites;
-  // The deploy probe itself checks status, bytes, CSP, cache and content types of every public file.
-  assert.equal(run(root, 'deploy', fixture(base, first).archive, undefined, sites).status, 0);
-  assert.equal(run(root, 'deploy', fixture(base, second).archive, undefined, sites).status, 0);
-  for (const path of [
-    '/__download/file',
-    '/__download/',
-    '/__download',
-    '/api/auth/methods',
-    '/dispatcher/x',
-    '/agent/x',
-    '/cli/download',
-    '/assets/missing.js',
-    '/sandbox',
-    '/sandbox/',
-    '/sandbox/frame.html',
-    '/sandbox/frame.js',
-  ]) {
-    const response = await fetch(url + path);
-    assert.equal(response.status, 404, path);
-    assert.equal(response.headers.get('content-security-policy'), CSP, path);
-    assert.equal(response.headers.get('cache-control'), 'no-cache', path);
-  }
-  for (const path of ['/', '/issues/deep', '/probe']) {
-    const response = await fetch(url + path);
-    assert.equal(await response.text(), second, path);
-    assert.equal(response.headers.get('content-security-policy'), CSP, path);
-    assert.equal(response.headers.get('cache-control'), 'no-cache', path);
-  }
-  const old = await fetch(url + `/assets/main-${first}.js`);
-  assert.equal(await old.text(), first);
-  assert.equal(old.headers.get('cache-control'), 'public, max-age=31536000, immutable');
-  assert.equal(old.headers.get('content-security-policy'), CSP);
-  const worker = await fetch(url + '/sw.js');
-  assert.equal(worker.headers.get('cache-control'), 'no-cache');
-  assert.equal(worker.headers.get('content-security-policy'), CSP);
-  assert.match(worker.headers.get('content-type')!, /^text\/javascript/);
-  assert.equal((await fetch(url + '/manifest.webmanifest')).headers.get('content-type'), 'application/manifest+json');
-  assert.equal(run(root, 'rollback', first, undefined, sites).status, 0);
-  assert.equal(await (await fetch(url + '/issues/deep')).text(), first);
-});
+roleTest(
+  'real Caddy sends the build CSP and cache headers, serves deep links and old assets, never falls back for private paths',
+  async (t) => {
+    const { base, root } = setup(t);
+    mkdirSync(join(root, 'assets'), { recursive: true });
+    const sites = await caddy(t, base, root);
+    const { url } = sites;
+    // The deploy probe itself checks status, bytes, CSP, cache and content types of every public file.
+    assert.equal(run(root, 'deploy', fixture(base, first).archive, undefined, sites).status, 0);
+    const extras = { 'release.json': '{"version":"1.0.0"}', 'install.sh': '#!/bin/sh\nexit 0\n' };
+    const candidate = fixture(base, second);
+    for (const [name, body] of Object.entries(extras)) writeFileSync(join(base, name), body);
+    const built = spawnSync(
+      process.execPath,
+      [
+        'deploy/hosted/cli.ts',
+        'hosted',
+        'build',
+        '--profile',
+        'app',
+        '--fixture',
+        candidate.dir,
+        '--release',
+        join(base, 'release.json'),
+        '--install-script',
+        join(base, 'install.sh'),
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(built.status, 0, built.stderr);
+    assert.equal(run(root, 'deploy', JSON.parse(built.stdout).archive, undefined, sites).status, 0);
+    for (const [name, body] of Object.entries(extras)) {
+      const response = await fetch(url + '/' + name);
+      assert.equal(await response.text(), body);
+      assert.match(
+        response.headers.get('content-type')!,
+        name.endsWith('json') ? /^application\/json/ : /^(text\/plain|application\/x-(shellscript|sh)\b)/,
+      );
+    }
+    for (const path of [
+      '/__download/file',
+      '/__download/',
+      '/__download',
+      '/api/auth/methods',
+      '/dispatcher/x',
+      '/agent/x',
+      '/cli/download',
+      '/assets/missing.js',
+      '/sandbox',
+      '/sandbox/',
+      '/sandbox/frame.html',
+      '/sandbox/frame.js',
+    ]) {
+      const response = await fetch(url + path);
+      assert.equal(response.status, 404, path);
+      assert.equal(response.headers.get('content-security-policy'), CSP, path);
+      assert.equal(response.headers.get('cache-control'), 'no-cache', path);
+    }
+    for (const path of ['/', '/issues/deep', '/probe']) {
+      const response = await fetch(url + path);
+      assert.equal(await response.text(), second, path);
+      assert.equal(response.headers.get('content-security-policy'), CSP, path);
+      assert.equal(response.headers.get('cache-control'), 'no-cache', path);
+    }
+    const old = await fetch(url + `/assets/main-${first}.js`);
+    assert.equal(await old.text(), first);
+    assert.equal(old.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    assert.equal(old.headers.get('content-security-policy'), CSP);
+    const worker = await fetch(url + '/sw.js');
+    assert.equal(worker.headers.get('cache-control'), 'no-cache');
+    assert.equal(worker.headers.get('content-security-policy'), CSP);
+    assert.match(worker.headers.get('content-type')!, /^text\/javascript/);
+    assert.equal((await fetch(url + '/manifest.webmanifest')).headers.get('content-type'), 'application/manifest+json');
+    assert.equal(run(root, 'rollback', first, undefined, sites).status, 0);
+    assert.equal(await (await fetch(url + '/issues/deep')).text(), first);
+  },
+);
 
 roleTest("real Caddy's sandbox site serves only the current release's shell, with the sandbox CSP", async (t) => {
   const { base, root } = setup(t);
@@ -628,6 +660,14 @@ test('hosted release without the CSP it requires is rejected', (t) => {
 });
 
 test('CLI builds only a named commit and rehearses only inside tmp/releases', () => {
+  for (const flags of [['app'], ['nightly', '--release', 'release.json']]) {
+    const result = spawnSync(
+      process.execPath,
+      ['deploy/hosted/cli.ts', 'hosted', 'build', '--profile', ...flags, '--fixture', 'missing'],
+      { encoding: 'utf8' },
+    );
+    assert.match(result.stderr, /--release and --install-script/);
+  }
   const cli = (...args: string[]) =>
     spawnSync(process.execPath, ['deploy/hosted/cli.ts', '--profile', 'app', ...args], { encoding: 'utf8' });
   const build = cli('hosted', 'build', '--ref', 'no-such-ref-for-test');

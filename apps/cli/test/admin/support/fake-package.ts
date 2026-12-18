@@ -4,15 +4,7 @@
 // install.sh does. The tests run the package's programs through an interpreter (testRuntime): every new
 // executable file costs a serialized XProtect scan on its first exec.
 import { createHash } from 'node:crypto';
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  statSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { adminPaths } from '../../../src/admin/home.ts';
@@ -31,6 +23,7 @@ export const testRuntime: Runtime = {
 
 export interface FakePackageOptions {
   version: string;
+  appVersion?: string;
   /** Folders in server/drizzle. */
   migrations: number;
   /** How the Server behaves: starts, exits at once (--test-break), or migrates and then exits. */
@@ -75,6 +68,13 @@ export function buildPackage(out: string, options: FakePackageOptions): FakePack
     writeFileSync(file, content);
     chmodSync(file, mode);
   };
+  if (options.appVersion) {
+    put(
+      'app/Vibench.app/Contents/Info.plist',
+      '<plist version="1.0"><dict><key>CFBundleVersion</key><string>' + options.appVersion + '</string></dict></plist>',
+    );
+    put('app/Vibench.app/Contents/MacOS/Vibench', options.appVersion, 0o755);
+  }
   if (options.vibench) put('bin/vibench', readFileSync(options.vibench), 0o755);
   else
     put(
@@ -228,9 +228,7 @@ export function writeTestConfig(home: string, ports: number[], values: Record<st
 }
 
 /** What the fake Server logged at each start. */
-export function serverStarts(
-  home: string,
-): Array<{
+export function serverStarts(home: string): Array<{
   version: string;
   migrationBackup: string | null;
   dispatcherSecret: string | null;
@@ -246,4 +244,3 @@ export function serverStarts(
     .filter(Boolean)
     .map((line) => JSON.parse(line));
 }
-

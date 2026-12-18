@@ -8,13 +8,16 @@ import { join } from 'node:path';
 import type { AdminContext } from './context.ts';
 import { readDispatcherToml, type Settings } from './config.ts';
 import { resetRestart } from './launcher.ts';
+import { adminPaths } from './home.ts';
 import {
+  APP_BUNDLE_ID,
   LABELS,
   plistContent,
   plistPath,
   removePlist,
   writePlist,
   type Launchctl,
+  type PlistOptions,
   type ServiceName,
 } from './launchd.ts';
 import { serverStatus } from './owner.ts';
@@ -24,8 +27,9 @@ export interface ServiceControl {
   /**
    * Registers the service (its plist), lets launchd load it at login, and starts it unless it runs. The plist
    * keeps the PATH it has unless `freshPath` (setup, `service enable`): then it takes the terminal's.
+   * When `keepPlist` is true, the caller already wrote the target plist and it is loaded as-is.
    */
-  start(service: ServiceName, options?: { freshPath?: boolean }): Promise<void>;
+  start(service: ServiceName, options?: { freshPath?: boolean; keepPlist?: boolean }): Promise<void>;
   /** Stops it and waits until it has exited; throws when it does not in time. Not loaded is fine. */
   stop(service: ServiceName): Promise<void>;
   /** Loaded in launchd (running, or waiting to be restarted). */
@@ -50,10 +54,12 @@ export function launchdServices(options: {
   const { home, osHome, launchctl } = options;
   const plist = (service: ServiceName) => plistPath(osHome, LABELS[service]);
   return {
-    start: async (service, { freshPath = false } = {}) => {
+    start: async (service, { freshPath = false, keepPlist = false } = {}) => {
       const file = plist(service);
-      const path = (!freshPath && plistPathValue(file)) || options.path;
-      writePlist(file, plistContent({ service, home, osHome, path }));
+      if (!keepPlist) {
+        const path = (!freshPath && plistPathValue(file)) || options.path;
+        writePlist(file, servicePlist({ service, home, osHome, path }));
+      }
       launchctl.enable(LABELS[service]);
       if (launchctl.print(LABELS[service])) return;
       // Started by someone: not an automatic restart, no back-off.
@@ -81,8 +87,38 @@ export function launchdServices(options: {
 
 /** PATH in an existing plist (what setup snapshotted), read by plutil; undefined without one. */
 export function plistPathValue(file: string): string | undefined {
+  return plistValue(file, 'EnvironmentVariables.PATH');
+}
+
+/** The existing registration owns the grants. Never migrate a CLI registration on upgrade. */
+export function servicePlist(options: Pick<PlistOptions, 'service' | 'home' | 'osHome' | 'path'>): string {
+  if (options.service === 'server') return plistContent(options);
+  const file = plistPath(options.osHome, LABELS.dispatcher);
+  const app = join(adminPaths(options.home).app, 'Contents/MacOS/Vibench');
+  if (!existsSync(app) || (existsSync(file) && plistValue(file, 'ProgramArguments.0') !== app))
+    return plistContent(options);
+  return plistContent({ ...options, program: [app, 'dispatcher'], associatedBundle: APP_BUNDLE_ID });
+}
+
+/** Reads ProgramArguments from a plist via plutil; undefined when missing or unreadable. */
+export function plistProgramArguments(file: string): string[] | undefined {
   if (!existsSync(file)) return undefined;
-  const result = Bun.spawnSync(['/usr/bin/plutil', '-extract', 'EnvironmentVariables.PATH', 'raw', '-o', '-', file], {
+  const result = Bun.spawnSync(['/usr/bin/plutil', '-extract', 'ProgramArguments', 'json', '-o', '-', file], {
+    stdout: 'pipe',
+    stderr: 'ignore',
+  });
+  if (result.exitCode !== 0) return undefined;
+  try {
+    const parsed = JSON.parse(result.stdout.toString());
+    return Array.isArray(parsed) && parsed.every((item) => typeof item === 'string') ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function plistValue(file: string, key: string): string | undefined {
+  if (!existsSync(file)) return undefined;
+  const result = Bun.spawnSync(['/usr/bin/plutil', '-extract', key, 'raw', '-o', '-', file], {
     stdout: 'pipe',
     stderr: 'ignore',
   });

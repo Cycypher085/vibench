@@ -1,3 +1,4 @@
+import { CLIENT_VERSIONS } from '../src/lib/connection/versions.ts';
 import { LOCAL_OWNER } from '../src/lib/push-notice.ts';
 import { isShellAsk, NO_SHELL, SHELL_READY, type ShellManifest, type ShellReady } from '../src/lib/shell-protocol.ts';
 import { DOWNLOAD_PATH } from '../src/lib/tunnel/download-protocol.ts';
@@ -46,7 +47,16 @@ const downloads = new DownloadBroker({
 
 self.addEventListener('install', (event) => {
   // A shell not kept whole fails the install: the worker before (if any) stays, and the browser tries again later.
-  event.waitUntil(shell.install().then(() => self.skipWaiting()));
+  event.waitUntil(
+    shell
+      .install({
+        active: self.registration.active !== null,
+        mine: CLIENT_VERSIONS,
+        read: store.readVersions,
+        now: Date.now,
+      })
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -55,7 +65,8 @@ self.addEventListener('activate', (event) => {
       await shell.takeOver();
       await self.clients.claim();
       if (!shell.enabled) return;
-      for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) client.postMessage(ready);
+      for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+        client.postMessage(ready);
     })(),
   );
 });

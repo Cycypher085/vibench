@@ -1,7 +1,7 @@
 // HTML artifacts on the hosted page, run on a site of their own (kb/plans/2026-11-10-design-session-
 // artifact-pages.md「C 期」, kb/docs/web/hosted.md「文件的预览和下载」). A page an agent wrote must not
 // run at the app's origin; on the sandbox site (VIBENCH_SANDBOX_ORIGIN, artifact.vibench.dev) the
-// shell (apps/web/sandbox/) puts it in a `sandbox="allow-scripts"` srcdoc frame: an opaque origin
+// shell (apps/web/sandbox/) puts it in a `sandbox="allow-scripts"` blob: frame: an opaque origin
 // under the site's CSP, which lets it load only the page format's CDNs and fonts and fetch nothing.
 //
 // The app frames the shell (`allow-scripts allow-same-origin`, so the shell stays at the sandbox's

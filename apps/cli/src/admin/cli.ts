@@ -25,8 +25,9 @@ export const ADMIN_USAGE = `管理这台 Mac 上安装的 Vibench（~/.vibench�
   vibench setup [--claude-proxy none|<地址>] [--adopt-device <设备 id>] [--yes]
                                          初始化：账号、中转、本机 Dispatcher、后台服务，最后在浏览器里打开设置向导；可以重复运行
   vibench status [--json]                版本、服务、中转、设备、快照、无人值守的条件
-  vibench upgrade --from <包> [--yes] [--force]
-                                         升级到一个发布包（.tar.gz，或放着它和 release.json 的目录）
+  vibench upgrade [--from <包>] [--yes] [--force]
+                                         升级到最新稳定版，或用 --from 指定 .tar.gz 或包目录
+  vibench upgrade --check [--json]       只检查稳定版，不下载包
   vibench upgrade --recover              收拾被中断的升级或回滚
   vibench rollback [--yes]               回到上一个版本
   vibench pair-link                      手机的配对链接和二维码
@@ -35,6 +36,7 @@ export const ADMIN_USAGE = `管理这台 Mac 上安装的 Vibench（~/.vibench�
   vibench direct on | off | status       经 Tailscale 直连主机
   vibench logs [server|dispatcher] [-f] [-n <行数>]
   vibench service start|stop|restart|status|enable|disable [server|dispatcher] [--yes]
+  vibench service use-app [--undo]       将本机 Dispatcher 切换到 Vibench.app 身份（或 --undo 撤回）
   vibench config get <键> | set <键> <值> [--allow-any] [--yes] | unset <键> | list [--reveal]
                  | import-live-env <文件>
   vibench uninstall [--purge-data --yes] 卸载；默认保留数据和主机身份
@@ -78,6 +80,8 @@ const OPTIONS: Record<string, ParseArgsOptionsConfig> = {
     yes: { type: 'boolean' },
     force: { type: 'boolean' },
     recover: { type: 'boolean' },
+    check: { type: 'boolean' },
+    json: { type: 'boolean' },
   },
   rollback: { yes: { type: 'boolean' } },
   'pair-link': {},
@@ -85,7 +89,7 @@ const OPTIONS: Record<string, ParseArgsOptionsConfig> = {
   relay: { url: { type: 'string' }, yes: { type: 'boolean' } },
   direct: {},
   logs: { follow: { type: 'boolean', short: 'f' }, lines: { type: 'string', short: 'n' } },
-  service: { yes: { type: 'boolean' } },
+  service: { yes: { type: 'boolean' }, undo: { type: 'boolean' } },
   config: { 'allow-any': { type: 'boolean' }, yes: { type: 'boolean' }, reveal: { type: 'boolean' } },
   uninstall: { 'purge-data': { type: 'boolean' }, yes: { type: 'boolean' } },
   dir: {},
@@ -130,13 +134,22 @@ async function dispatch(
       return 0;
     }
     case 'upgrade':
+      if (values.json && !values.check) throw new Error('--json 需要 --check');
+      if (values.check && (values.recover || values.from !== undefined || yes || values.force))
+        throw new Error('--check 只能和 --json 一起用');
       if (values.recover) {
         if (values.from) throw new Error('--recover 不和 --from 一起用');
         await recover(ctx);
         return 0;
       }
-      if (typeof values.from !== 'string') throw new Error('要用 --from <包> 指定发布包（默认的下载地址还没有接上）');
-      await upgrade(ctx, { from: values.from, yes, force: values.force === true });
+      if (values.from === '') throw new Error('--from 需要包路径');
+      await upgrade(ctx, {
+        from: values.from as string | undefined,
+        yes,
+        force: values.force === true,
+        check: values.check === true,
+        json: values.json === true,
+      });
       return 0;
     case 'rollback':
       await rollback(ctx, { yes });
@@ -161,8 +174,12 @@ async function dispatch(
     }
     case 'service':
       if (!positionals[0])
-        throw new Error('用法：vibench service start|stop|restart|status|enable|disable [server|dispatcher]');
-      await serviceCommand(ctx, positionals[0], service(positionals[1]), yes);
+        throw new Error(
+          '用法：vibench service start|stop|restart|status|enable|disable [server|dispatcher] | use-app [--undo]',
+        );
+      if (positionals[0] === 'use-app' && positionals[1] !== undefined)
+        throw new Error('vibench service use-app 不接受服务名（只切换本机 dispatcher）');
+      await serviceCommand(ctx, positionals[0], service(positionals[1]), yes, { undo: values.undo === true });
       return 0;
     case 'config':
       await configCommand(ctx, positionals, {
@@ -185,7 +202,7 @@ async function dispatch(
 }
 
 /** Stopping the Dispatcher can kill this caller. Let the ordinary upgrade finish independently. */
-function sessionUpgrade(sources: HomeSources, from: string): Promise<number> {
+function sessionUpgrade(sources: HomeSources, from: string | null): Promise<number> {
   const dir = adminPaths(installedHome(sources)).logs;
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const log = join(dir, 'upgrade-' + crypto.randomUUID() + '.log');
@@ -195,9 +212,16 @@ function sessionUpgrade(sources: HomeSources, from: string): Promise<number> {
   const runner = '"$@"; code=$?; echo "DONE $code"; exit "$code"';
   const fd = openSync(log, 'wx', 0o600);
   try {
-    const child = Bun.spawn(['/bin/sh', '-c', runner, 'upgrade', ...cli, 'upgrade', '--from', from, '--yes'], {
-      detached: true, env, stdin: 'ignore', stdout: fd, stderr: fd,
-    });
+    const child = Bun.spawn(
+      ['/bin/sh', '-c', runner, 'upgrade', ...cli, 'upgrade', ...(from ? ['--from', from] : []), '--yes'],
+      {
+        detached: true,
+        env,
+        stdin: 'ignore',
+        stdout: fd,
+        stderr: fd,
+      },
+    );
     process.stderr.write(`升级会结束所有正在进行的会话。升级进程已独立启动，日志：${log}\n`);
     return child.exited;
   } finally {

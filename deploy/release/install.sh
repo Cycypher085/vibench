@@ -6,7 +6,8 @@
 # same package again; config.toml and the data are never touched. A host that already has data only takes the
 # package it runs: another version goes through `vibench upgrade --from`, which snapshots and can roll back.
 #
-#   curl -fsSL <address>/install.sh | sh -s -- --package <package .tar.gz or URL> [--release <release.json or URL>]
+#   curl -fsSL https://vibench.dev/install.sh | sh
+#   curl -fsSL https://vibench.dev/install.sh | sh -s -- --version X.Y.Z
 #
 # Tests: deploy/test/install.test.ts.
 #
@@ -16,7 +17,9 @@ set -eu
 
 usage() {
   cat >&2 <<'EOF'
-用法：sh install.sh --package <包的 .tar.gz 文件或网址> [--release <release.json 文件或网址>]
+用法：sh install.sh [--version X.Y.Z]   默认安装最新稳定版
+      sh install.sh --package <包的 .tar.gz 文件或网址> [--release <release.json 文件或网址>]
+  --no-setup 安装后不进入设置
   --release 默认是包旁边的 <名字>.release.json
 EOF
 }
@@ -25,26 +28,41 @@ die() {
   exit 1
 }
 
+stable_version() {
+  case $1 in ''|*[!0123456789.]*) return 1 ;; esac
+  printf '%s\n' "$1" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+}
+
+# With curl | sh, wait until the complete function has arrived.
+main() {
+setup=yes
+requested=
 package=
 release=
 while [ $# -gt 0 ]; do
   case $1 in
-    --package | --release)
-      [ $# -ge 2 ] || { usage; exit 2; }
-      if [ "$1" = --package ]; then package=$2; else release=$2; fi
+    --package | --release | --version)
+      [ $# -ge 2 ] && [ -n "$2" ] || { usage; exit 2; }
+      case $1 in
+        --package) package=$2 ;;
+        --release) release=$2 ;;
+        --version) stable_version "$2" || die "稳定版版本号应为 X.Y.Z"; requested=$2 ;;
+      esac
       shift 2
       ;;
+    --no-setup) setup=no; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage; exit 2 ;;
   esac
 done
-if [ -z "$package" ]; then
-  printf 'vibench 安装：还没有默认的下载地址（第五期接上），用 --package 指定包的文件或网址。\n' >&2
+if { [ -z "$package" ] && [ -n "$release" ]; } || { [ -n "$package" ] && [ -n "$requested" ]; }; then
   usage
   exit 2
 fi
 [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] ||
   die "Vibench 只支持 Apple Silicon 的 macOS，这台是 $(uname -s) $(uname -m)"
+
+[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || die "Vibench.app 需要 macOS 14 或更新版本"
 
 case ${HOME:-} in
   /*) ;;
@@ -69,8 +87,8 @@ fi
 work=
 incoming=
 cleanup() {
-  if [ -n "$incoming" ]; then rm -rf "$incoming"; fi
-  if [ -n "$work" ]; then rm -rf "$work"; fi
+  if [ -n "$incoming" ]; then rm -rf "${incoming:?}"; fi
+  if [ -n "$work" ]; then rm -rf "${work:?}"; fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
@@ -79,22 +97,47 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/vibench-install.XXXXXX")
 # A local file as it is; a URL downloaded into the work folder as <name>.
 fetch() {
   case $1 in
-    http://* | https://*)
-      curl -fsSL --retry 2 -o "$work/$2" "$1" || die "下载失败：$1"
-      printf '%s\n' "$work/$2"
+    https://*) protocols='=https' ;;
+    http://*)
+      printf '%s\n' "$1" | grep -Eq '^http://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?/' ||
+        die "下载地址必须使用 HTTPS（本机回环除外）"
+      protocols='=http,https'
+      export NO_PROXY='*' no_proxy='*'
       ;;
+    *://*) die "下载地址必须使用 HTTPS" ;;
     *)
       [ -f "$1" ] || die "没有这个文件：$1"
       printf '%s\n' "$1"
+      return
       ;;
   esac
+  url=$1
+  dest=$work/$2
+  if [ "$2" = release.json ]; then
+    set -- -sS --max-time 15 --max-filesize 65536
+  else
+    set -- --progress-bar --max-time 900
+  fi
+  status=$(curl -q -fgL --proto "$protocols" --proto-redir '=https' --connect-timeout 10 \
+    --retry 2 "$@" -w '%{http_code}' -o "$dest" "$url") || {
+    if [ "$status" = 404 ] && [ -n "$requested" ] && [ "$dest" = "$work/release.json" ]; then
+      die "稳定版 ${requested} 不存在，请核对版本号"
+    fi
+    die "下载失败：$url 。可设置 HTTPS_PROXY，或手工下载后用 --package 指定"
+  }
+  printf '%s\n' "$dest"
 }
 # A string or number field of a JSON file.
 field() {
   plutil -extract "$2" raw -o - "$1" 2>/dev/null || die "$(basename "$1") 里没有 $2"
 }
 
-if [ -z "$release" ]; then
+downloads=https://github.com/reorx/vibench/releases/download
+if [ -n "$requested" ]; then
+  release=$downloads/v$requested/release.json
+elif [ -z "$package" ]; then
+  release=https://app.vibench.dev/release.json
+elif [ -z "$release" ]; then
   case $package in
     *.tar.gz) release=${package%.tar.gz}.release.json ;;
     *) die "包的名字不是 .tar.gz 结尾，用 --release 指定它的 release.json" ;;
@@ -104,24 +147,35 @@ release_file=$(fetch "$release" release.json) || exit 1
 schema=$(field "$release_file" schema) || exit 1
 [ "$schema" = 1 ] || die "release.json 的格式版本是 ${schema}，这个安装脚本只认 1"
 version=$(field "$release_file" version) || exit 1
+case $version in *[!0-9A-Za-z.+-]*) die "release.json 里的版本号不对" ;; esac
 printf '%s\n' "$version" |
   grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$' ||
   die "release.json 里的版本号不对：$version"
 expected=$(field "$release_file" sha256) || exit 1
+[ "${#expected}" -eq 64 ] && printf '%s\n' "$expected" | grep -Eq '^[0-9a-f]{64}$' ||
+  die "release.json 的 SHA-256 格式不对"
 content=$(field "$release_file" contentId) || exit 1
 build=$(field "$release_file" build) || exit 1
 
-tarball=$(fetch "$package" package.tar.gz) || exit 1
-actual=$(shasum -a 256 "$tarball" | cut -d ' ' -f 1)
-[ "$actual" = "$expected" ] || die "包的 SHA-256 是 ${actual}，release.json 说是 ${expected}：包不完整或不是这个版本"
-
-if [ ! -d "$root" ]; then
-  mkdir -p "$root"
-  chmod 700 "$root"
+filename=package.tar.gz
+if [ -z "$package" ]; then
+  stable_version "$version" && [ "$(field "$release_file" channel)" = stable ] ||
+    die "release.json 不是稳定版清单"
+  [ -z "$requested" ] || [ "$version" = "$requested" ] || die "清单与指定版本 ${requested} 不符"
+  filename=$(field "$release_file" archive) || exit 1
+  [ "$filename" = "vibench-$version-darwin-arm64.tar.gz" ] || die "稳定版包名与版本或架构 darwin-arm64 不符"
+  package=$downloads/v$version/$filename
 fi
-mkdir -p "$root/versions"
-incoming=$root/versions/.incoming-$$
-rm -rf "$incoming"
+size=$(field "$release_file" size) || exit 1
+case $size in ''|*[!0-9]*) die "release.json 的 size 不对" ;; esac
+case $package in https://*|http://*) printf '正在下载 Vibench %s（%s MB）\n' "$version" "$(( (size + 999999) / 1000000 ))" ;; esac
+tarball=$(fetch "$package" "$filename") || exit 1
+digest=$(shasum -a 256 < "$tarball") || die "无法计算包的 SHA-256"
+actual=${digest%% *}
+[ "$actual" = "$expected" ] || die "包的 SHA-256 是 ${actual}，release.json 说是 ${expected}：包不完整或不是这个版本"
+[ "$(stat -f %z "$tarball")" = "$size" ] || die "包的大小与 release.json 不符"
+
+incoming=$work/unpacked
 mkdir "$incoming"
 tar -xzf "$tarball" -C "$incoming" || die "解不开包：$package"
 # A package a browser downloaded carries the quarantine flag, and tar passes it on to every file.
@@ -130,13 +184,32 @@ xattr -dr com.apple.quarantine "$incoming" 2>/dev/null || true
 [ "$(field "$incoming/build.json" build)" = "$build" ] || die "包里的 build.json 和 release.json 不是同一个提交"
 [ "$(field "$incoming/build.json" platform)" = darwin-arm64 ] || die "这个包不是给 Apple Silicon 的 macOS 的"
 
+verify_programs() {
+  [ -d "$1/app/Vibench.app" ] || die "缺少 app/Vibench.app"
+  for item in bin/vibench:cli bin/vibench-dispatcher:dispatcher app/Vibench.app:host; do
+    path=${item%:*}
+    id=dev.vibench.${item#*:}
+    requirement="anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"YU3FMV36N2\" and identifier \"$id\""
+    if ! codesign --verify --strict "-R=$requirement" "$1/$path"; then
+      case $package in http://*|https://*) die "$path 签名团队或标识不符（${id}）" ;; esac
+      [ "${VIBENCH_ALLOW_SIGNER_CHANGE:-}" = 1 ] || die "$path 签名团队或标识不符（${id}）"
+      printf '警告：允许本地包 %s 更换签名者\n' "$path" >&2
+    fi
+  done
+}
+verify_programs "$incoming"
+
 # The data stays; only a package that fits it goes in.
 database=$root/data/vibench.sqlite
 if [ -e "$database" ]; then
   if [ -e "$root/current/build.json" ]; then
-    if [ "$(plutil -extract contentId raw -o - "$root/current/build.json" 2>/dev/null || true)" != "$content" ]; then
-      running=$(plutil -extract version raw -o - "$root/current/release.json" 2>/dev/null || printf '另一个版本')
-      die "这台 Mac 已经装了 ${running}，并且有数据。换版本请用 vibench upgrade --from ${package}：它先做快照、检查新版本能不能起来，失败会自动退回"
+    running=$(plutil -extract version raw -o - "$root/current/release.json" 2>/dev/null || printf '另一个版本')
+    if [ "$running" != "$version" ] || [ "$(plutil -extract contentId raw -o - "$root/current/build.json" 2>/dev/null || true)" != "$content" ]; then
+      case $package in
+        https://*|http://*) upgrade="vibench upgrade" ;;
+        *) upgrade="vibench upgrade --from $package" ;;
+      esac
+      die "这台 Mac 已经装了 ${running}，并且有数据。换版本请用 ${upgrade}：它先做快照、检查新版本能不能起来，失败会自动退回"
     fi
   else
     # The package's own program reads it (apps/cli/src/entries.ts): it opens the database, the script cannot.
@@ -149,9 +222,17 @@ if [ -e "$database" ]; then
   fi
 fi
 
+if [ ! -d "$root" ]; then
+  mkdir -p "$root"
+  chmod 700 "$root"
+fi
+mkdir -p "$root/versions"
+stage=$(mktemp -d "$root/versions/.incoming-XXXXXX")
+incoming=$stage
+cp -R "$work/unpacked/." "$incoming/"
 target=$root/versions/$version
 if [ -d "$target" ] && [ "$(plutil -extract contentId raw -o - "$target/build.json" 2>/dev/null || true)" = "$content" ]; then
-  # Already here, maybe running: leave its files alone.
+  verify_programs "$target"
   rm -rf "$incoming"
 else
   if [ -e "$target" ]; then
@@ -198,8 +279,15 @@ add_path() {
 add_path "$HOME/.zprofile"
 if [ -f "$HOME/.bash_profile" ]; then add_path "$HOME/.bash_profile"; fi
 
+if [ "$setup" = yes ] && ( : </dev/tty ) 2>/dev/null; then
+  cleanup
+  exec "$root/bin/vibench" setup </dev/tty
+fi
 cat <<EOF
 
 下一步：新开一个终端窗口（或在这个终端里运行 ${path_line}），然后运行
   vibench setup
 EOF
+}
+
+main "$@"

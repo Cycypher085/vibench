@@ -4,9 +4,10 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readSignature } from '../../../../deploy/release/sign.ts';
+import { readSignature, SIGNED_BINARIES } from '../../../../deploy/release/sign.ts';
 import {
   checkSigners,
+  IDENTIFIERS,
   codesignFile,
   parseSignature,
   rollbackNotice,
@@ -129,6 +130,18 @@ function check(current: FileSignature, incoming: ReturnType<typeof pkg>, allow =
 }
 
 describe('the rules (spec 准备阶段 3)', () => {
+  test('the optional App has the release identifier and the same team, even with a signer override', () => {
+    expect(IDENTIFIERS).toEqual(SIGNED_BINARIES);
+    const verify = (app: FileSignature, allow = false) => {
+      const incoming = { ...pkg(T), 'app/Vibench.app': app };
+      return check(team(T, 'dev.vibench.cli'), incoming, allow, declared(T));
+    };
+    const app = team(T, 'dev.vibench.host');
+    expect(verify(app)).toEqual({});
+    expect(() => verify(team(T, 'dev.vibench.other'))).toThrow('dev.vibench.host');
+    expect(() => verify(team(U, 'dev.vibench.host'), true)).toThrow('Vibench.app');
+    expect(() => verify({ ...app, invalid: 'bad' }, true)).toThrow('Vibench.app');
+  });
   test('team T → team T with the right identifiers: passes, says nothing', () => {
     expect(check(team(T, 'dev.vibench.cli'), pkg(T), false, declared(T))).toEqual({});
   });

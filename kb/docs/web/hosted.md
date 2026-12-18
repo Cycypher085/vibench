@@ -42,7 +42,7 @@ tags:
 - **构建时写死网址和中转**，只读进程环境、不读 `.env`。网址和中转地址必须是 https 和 wss，只有环回地址能用 http、ws：页面运行时从不按地址栏或主机的说法换中转。
 - **严格的 CSP**：页面不能执行内联脚本和 eval，首帧的主题脚本也挪成了文件。所以连 zod 的代码生成都要关掉（`apps/web/AGENTS.md`）。
 - **构建清单**记下构建号、两个版本、网址、中转、CSP 和每个文件的 SHA-256，发布和核对产物都看它。
-- **沙箱站点是构建参数**：带 `VIBENCH_SANDBOX_ORIGIN`（稳定版是 `https://artifact.vibench.dev`，作者日常版是 `https://artifact-nightly.vibench.dev`；必须是 https，环回地址可以 http，不能和网址相同，写了空值直接报错）时，页面 CSP 的 `frame-src` 加上这个源，产物里多一个 `sandbox/`（`frame.html` 和打包好的 `frame.js`，`frame.js` 里写死本站的网址），构建清单多记 `sandboxOrigin` 和 `sandboxCsp`。`sandboxCsp` 是沙箱站点每个回答都要带的 CSP 响应头（`srcdoc` 框会继承它）：放行内联脚本和 eval（Alpine.js、运行时编译模板的 Vue 要它）、设计 skill 的五个 CDN 和 Google Fonts，图片和媒体只能内联，不能连网（`connect-src 'none'`），只能被本站框住（`frame-ancestors`），不写 `frame-src`；外部来源取自 `@vibench/connection/artifact-page`，和「设计」提示词说的是同一份。`sandbox/` 不进离线外壳的清单，由沙箱站点单独提供，本站不提供它（部署见 `kb/docs/deployment.md`）。不带这个参数时构建和以前一样，HTML 退回不运行脚本的隔离框。
+- **沙箱站点是构建参数**：带 `VIBENCH_SANDBOX_ORIGIN`（稳定版是 `https://artifact.vibench.dev`，作者日常版是 `https://artifact-nightly.vibench.dev`；必须是 https，环回地址可以 http，不能和网址相同，写了空值直接报错）时，页面 CSP 的 `frame-src` 加上这个源，产物里多一个 `sandbox/`（`frame.html` 和打包好的 `frame.js`，`frame.js` 里写死本站的网址），构建清单多记 `sandboxOrigin` 和 `sandboxCsp`。`sandboxCsp` 是沙箱站点每个回答都要带的 CSP 响应头（`blob:` 框会继承它）：放行内联脚本和 eval（Alpine.js、运行时编译模板的 Vue 要它）、设计 skill 的五个 CDN 和 Google Fonts，图片和媒体只能内联，不能连网（`connect-src 'none'`），只允许本站和沙箱自身作为祖先（WebKit 也会检查 Blob 文档的直接父框），`frame-src blob:` 只允许加载 Blob 子框；外部来源取自 `@vibench/connection/artifact-page`，和「设计」提示词说的是同一份。`sandbox/` 不进离线外壳的清单，由沙箱站点单独提供，本站不提供它（部署见 `kb/docs/deployment.md`）。不带这个参数时构建和以前一样，HTML 退回不运行脚本的隔离框。
 - **直连地址的形状是构建参数**：`VIBENCH_DIRECT_ORIGINS`（空格分隔）同时进 CSP 的 `connect-src`（接在中转之后）和页面对主机所给地址的校验（`lib/tunnel/path.ts` 的 `allowedDirect`）。不给是正式构建的 `wss://*.ts.net`，空值是不开直连，本机构建没有。只接受 `wss://*.<域名>`、`wss://<域名>`、`ws://127.0.0.1:*`、`ws://localhost:*`（测试用），带分号、引号、裸 `*` 的直接报错（它们会原样进 CSP）。`build/web-build.ts` 的 `hostedCsp`、`pageCsp` 第三个参数默认就是正式构建的值，只传两个参数的调用点得到和发布一致的 CSP；回环或不开直连的要显式传。服务器上的 CSP 响应头来自 deploy 仓库的 role，和构建不一致时 `pnpm test:publish` 报红（`kb/docs/deployment.md`）。
 - 第三方许可证清单随产物一起发布，包括 Noise 实现里点名的那几份（安全审阅第 16 条）。
 - **离线外壳**：托管构建的 service worker 在第一次打开时，把这个构建的页面文件（`index.html`、`assets/`、两份 manifest、图标；不含 `sw.js`、`build.json` 和第三方许可）按构建清单逐个下载、核对 SHA-256，存进带构建号的缓存。全部存好才算装好：`index.html` 等别的文件都存好了才存，有它的缓存才算装完整。下载到一半断了或空间不够就整个不要，下次打开再试；浏览器中途结束安装时来不及清理，留下的半套缓存没有 `index.html`。同一个构建的缓存已经装完整（回滚到还留着的构建）时原样留着，不删也不重新下载。装完整不等于用过：worker 接管时在自己构建的缓存里记下接管的次序（`__vibench-shell/turn`，比留着的缓存都大），回滚后再接管的构建也重新排到最后。之后打开（包括从通知点进来、断网时），导航都直接用缓存里的 `index.html` 回答，不先试网络；文件先查这一代、再按接管次序从新到旧查接管过的缓存，都没有才走网络。只保留这一代和上一代（另外接管过的里面最后接管的那个，不看缓存建得早晚）：被新 worker 接管的旧页面还会加载自己那一代的代码块。没接管过的缓存（装到一半的，装完整但没来得及接管的）不读，接管时删掉；只有最新建的那个例外，它可能是正在装的新版本，留着。只存页面，不存主机的任何数据；`/__download/`、主机的路径（`/api`、`/cli` 等）、`sw.js`、`build.json` 不接管；页面因此不能放在这些路径下面（批准命令行客户端在 `/account/cli/authorize`）。本机构建的 worker 没有清单，什么都不缓存。
@@ -82,6 +82,12 @@ tags:
 - **多个标签页**：每个标签页自己建隧道，标签页之间只互相通知「配对或登录变了」，不传秘密，收到的标签页自己去读 IndexedDB。写操作之前和回到前台时都先读一次；配对换了就丢掉旧主机的一切（查询、交接的草稿、推送通道、下载），迟到的回答丢掉。离开超过 10 秒、或者页面被浏览器冻结过，回来时重新握手。
 
 ## 稳定版与版本提示
+
+**先等 Mac 升级。** 已配对的网页每次从可信隧道得到版本，都会在配对库的 `versions` 键记下主机 ID、网页和主机各自的接口与隧道版本、发现时间。相同结果也更新时间。写入时核对配对代次，断开或更换配对时在同一事务里清掉记录。
+
+已有离线外壳时，如果上次发现网页和 Mac 的两个版本都一致，距今还不到 14 天，新 service worker 的接口或隧道版本又有变化，它会在下载页面文件前拒绝安装。旧版继续提供页面和通知。首次安装、记录缺失或格式错误、已满 14 天、两边版本已经不同，或新版只改了构建号时，照常安装。
+
+网页发现 Mac 的版本更高后，先等版本记录写入完成，再找新版。新版接管后先保存草稿，再自动刷新一次。兼容的修复版安装后沿用「新版本已就绪」提示，下次打开直接用新版。
 
 登录后，Deck 首页和手机列表读取主机的 `GET /api/update`。收起卡片只记在这个浏览器，按目标版本区分。菜单仍可查看变更说明并复制 `vibench upgrade`。网页不直接请求发布清单。
 
@@ -143,7 +149,7 @@ tags:
 - **预览出来的东西单独打开也运行不了**：预览用的 `blob:` 地址属于本站的源，被粘到地址栏或拖成标签页就是一个顶层页面，Chromium 里不继承页面的 CSP（安全审阅第 4 条）。所以只交出安全类型的 blob；SVG 的缩略图画成 PNG，SVG 原文从不进 blob；SVG（以及构建没有沙箱站点时的 HTML）在完全隔离的框里显示，文档最前面加上禁止一切外部资源的 CSP。没有「新标签页打开」。
 - **页面片段先补外壳**：HTML 是页面片段（设计 skill 的格式，判断和外壳都在 `@vibench/connection/artifact-page`）时，`preview.ts` 的 `pageDocument` 先在前面补上外壳、去掉 BOM，和本机页面从 `?view=page` 拿到的逐字相同。完整的文档不补。
 - **HTML 在沙箱站点里运行**（构建带沙箱站点时，见「构建产物」）：查看器里放一个指向沙箱站点 `frame.html` 的框（`sandbox="allow-scripts allow-same-origin"`，让壳留在沙箱站点自己的源上，消息靠这个源认；`referrerpolicy="no-referrer"`）。
-  - 壳加载好后向本站的源报 `ready`。页面只认来源是沙箱站点、`event.source` 是这个框的消息；这时经隧道把 HTML 读成文本（`PreviewLoader.acquireDocument`，同样最多 10 MB，片段补好外壳），发一条 `render`。壳把它放进 `sandbox="allow-scripts"` 的 `srcdoc` 内层框，回 `rendered`；在这之前框不显示，盖着「读取中」的占位。
+  - 壳加载好后向本站的源报 `ready`。页面只认来源是沙箱站点、`event.source` 是这个框的消息；这时经隧道把 HTML 读成文本（`PreviewLoader.acquireDocument`，同样最多 10 MB，片段补好外壳），发一条 `render`。壳创建一次性 Blob URL，交给 `sandbox="allow-scripts"` 的内层框，加载后撤销 URL。页面可以用 `pushState` 和 `replaceState` 改 hash，不能按目录加载相对路径资源。壳建好框就回 `rendered`；在这之前框不显示，盖着「读取中」的占位。
   - 消息都带 `v: 1`，版本不认识的壳不渲染，页面收到别的版本当作打不开。壳只认本站的源、而且是框住它的那个窗口发来的 `render`，只渲染一次，之后的一律不理；本站的源写死在 `frame.js` 里，不从地址或消息里取。别的网站框不住壳（`frame-ancestors`），壳根本不加载。
   - 内层框是不透明的源：脚本照跑，能从白名单 CDN 加载、用 Google Fonts，但读不到壳和本站的页面、存储，不能连网，不能把顶层页面导航走，也不能弹新窗口；它伪造的消息来源是 `null`，两边都不理。
   - 8 秒内壳没有报 `ready`（沙箱站点被拦截、断网、DNS 不通），或者报了别的版本，查看器显示「页面沙箱打不开」，有「再试一次」（重新加载壳）和「下载」。经隧道读文本的时间不算在这 8 秒里：读不到、超过 10 MB 照前面的说法。

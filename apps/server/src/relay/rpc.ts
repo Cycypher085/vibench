@@ -36,6 +36,7 @@ const hostCommands = [
     name: z.string().min(1).max(200).optional(),
     adoptDeviceId: z.string().min(1).max(100).optional(),
   }),
+  z.strictObject({ command: z.literal('permission_check') }),
   z.strictObject({ command: z.literal('server_status') }),
   z.strictObject({ command: z.literal('stop_session'), sessionId: z.string().min(1), dbPath: z.string().min(1) }),
   z.strictObject({ command: z.literal('pair_link') }),

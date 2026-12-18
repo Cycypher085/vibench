@@ -2,6 +2,7 @@
 // kb/docs/glossary.md lists the values of the types here: a change goes there in the same commit.
 
 import type { DeviceProcessSummary } from './monitor.ts';
+import type { DevicePermissionReport } from './permissions.ts';
 
 /**
  * A known set of values plus anything a later server may send. A client shows a value it does not
@@ -136,6 +137,8 @@ export interface DeviceCheck {
 export interface DeviceDetail extends Device {
   access: DeviceAccess;
   checks: DeviceCheck[];
+  /** Latest macOS permission report; null until checked at least once. */
+  permissions: DevicePermissionReport | null;
 }
 
 export interface Project {

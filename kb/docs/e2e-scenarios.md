@@ -165,7 +165,7 @@ Server 经 `src/hosted/push-hook.ts` 把推送交给假推送服务，再经 CDP
 
 ### 页面沙箱（`test/hosted-sandbox.test.ts`）
 
-[设计稿 plan](../plans/2026-11-10-design-session-artifact-pages.md) C 期。HTML 附件经隧道读进来，在沙箱站点的 `sandbox="allow-scripts"` 框里运行；Chromium 1280 宽、WebKit 390 宽各一遍。另起一个「外面」的站点，主机由 `src/hosted/request-log-hook.ts` 记请求：证据是收端的记录，不是页面自己说失败。
+[设计稿 plan](../plans/2026-11-10-design-session-artifact-pages.md) C 期。HTML 附件经隧道读进来，在沙箱站点的 `sandbox="allow-scripts"` 框里运行；Chromium 1280 宽、WebKit 390 宽各一遍。Chromium 还检查 Service Worker 接管后能用 `replaceState` 切换 hash。另起一个「外面」的站点，主机由 `src/hosted/request-log-hook.ts` 记请求：证据是收端的记录，不是页面自己说失败。
 
 | 页面 | 守什么 |
 |---|---|

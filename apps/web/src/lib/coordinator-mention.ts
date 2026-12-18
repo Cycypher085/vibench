@@ -42,21 +42,66 @@ export function mentionCandidates(
 }
 
 // A `/` at the very start lists what can be asked by a command, the same way (kb/plans/2026-12-16-recap.html
-// 「在输入框里发 /recap」). Whether the words are one is the Server's to say as well.
+// 「在输入框里发 /recap」). Whether the words are one is the Server's to say as well. The same list makes the
+// buttons under the input on the desktop and the 「命令」 menu on the phone
+// (kb/plans/2026-12-17-overview-command/index.md「入口」): a command more is a row more here.
+
+export type CommandKey = 'recap' | 'overview';
+
+export interface Command {
+  key: CommandKey;
+  /** What is typed: `/recap`. */
+  command: string;
+  /** What a button or a menu row says. */
+  label: string;
+  icon: string;
+  /** The question it answers. */
+  about: string;
+  /** What may follow it, said after `about` in the list of a `/`. */
+  more: string;
+  /** Pressed: `choose` asks something first, `send` sends the command as it is. */
+  pressed: 'choose' | 'send';
+}
+
+export const COMMANDS: readonly Command[] = [
+  {
+    key: 'recap',
+    command: '/recap',
+    label: 'Recap',
+    icon: 'recap',
+    about: '总结你上次发消息之后的事',
+    more: '后面可以写从什么时候开始',
+    pressed: 'choose',
+  },
+  {
+    key: 'overview',
+    command: '/overview',
+    label: 'Overview',
+    icon: 'overview',
+    about: '看所有工作现在各到哪了、在等谁',
+    more: '后面可以写侧重看什么',
+    pressed: 'send',
+  },
+];
 
 export interface SlashCommand {
   name: string;
   about: string;
 }
 
-const COMMANDS: readonly SlashCommand[] = [
-  { name: '/recap', about: '总结你上次发消息之后的事。后面可以写从什么时候开始' },
-];
-
-/** The commands the stretch at the start can still become; none once one is typed in full, or past the stretch. */
-export function slashCandidates(text: string, caret: number): readonly SlashCommand[] {
+/**
+ * The commands the stretch at the start can still become, of those `offered`; none once one is typed in full, or
+ * past the stretch.
+ */
+export function slashCandidates(
+  text: string,
+  caret: number,
+  offered: ReadonlySet<CommandKey> = new Set(COMMANDS.map(({ key }) => key)),
+): readonly SlashCommand[] {
   const end = stretchEnd(text);
   if (!text.startsWith('/') || caret < 1 || caret > end) return [];
   const typed = text.slice(0, end);
-  return COMMANDS.filter(({ name }) => name !== typed && name.startsWith(typed));
+  return COMMANDS.filter(({ key, command }) => offered.has(key) && command !== typed && command.startsWith(typed)).map(
+    ({ command, about, more }) => ({ name: command, about: `${about}。${more}` }),
+  );
 }

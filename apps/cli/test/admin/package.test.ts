@@ -154,5 +154,12 @@ test('the copy agrees with deploy/release/manifest.ts', () => {
   });
   expect(contentIdOf(ours.files)).toBe(release.contentIdOf(theirs.files));
   expect(parseRelease(releaseText)).toEqual(release.parseRelease(releaseText) as never);
+  const extras = { notes: '说明', apiVersion: 44, tunnelVersion: 1, promotedFrom: V, minUpgradeFrom: '0.1.0' };
+  const text = JSON.stringify({ ...JSON.parse(releaseText), ...extras });
+  expect(parseRelease(text)).toEqual(release.parseRelease(text) as never);
+  for (const key of Object.keys(extras)) {
+    const invalid = JSON.stringify({ ...JSON.parse(text), [key]: false });
+    for (const parse of [parseRelease, release.parseRelease]) expect(() => parse(invalid)).toThrow(key);
+  }
   release.checkTree(pkg.dir, theirs);
 });

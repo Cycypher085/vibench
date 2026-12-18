@@ -1,0 +1,86 @@
+import { expect, it } from 'bun:test';
+import { resolve } from 'node:path';
+import {
+  aeStatus,
+  holderPath,
+  request,
+  parseInput,
+  lifetime,
+  privateRouter,
+  preflight,
+} from '../src/permissions/probe.ts';
+import { permissionId } from '@vibench/protocol';
+import { Probes } from '../src/permissions/children.ts';
+
+it('preflight never prompts on denial or a forced settings request', () => {
+  for (const id of permissionId.options) {
+    expect(preflight({ id, mode: 'settings' }, 'not_determined')).toBe('settings_opened');
+    expect(preflight({ id }, 'denied')).toBe('settings_opened');
+    expect(preflight({ id }, 'granted')).toBe(id === 'screen_recording' ? 'prompted' : 'already_granted');
+  }
+  expect(preflight({ id: 'automation_finder' }, 'unknown')).toBe('settings_opened');
+  expect(preflight({ id: 'automation_system_events' }, 'not_determined')).toBe('prompted');
+  expect(preflight({ id: 'full_disk_access' }, 'not_determined')).toBe('settings_opened');
+});
+it('only private IPv4 gateways can be contacted', () => {
+  let seed = 66042;
+  for (let i = 0; i < 1024; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const ip = [seed >>> 24, (seed >>> 16) & 255, (seed >>> 8) & 255, seed & 255].join('.');
+    expect(privateRouter(ip)).toBe(seed >>> 24 === 10 || seed >>> 20 === 0xac1 || seed >>> 16 === 0xc0a8);
+  }
+  for (const ip of ['172.16.0.1', '172.31.255.254', '192.168.0.1']) expect(privateRouter(ip)).toBe(true);
+  for (const ip of ['10.1.1.999', '172.32.0.1', '127.0.0.1', 'localhost']) expect(privateRouter(ip)).toBe(false);
+});
+it('AE and holder attribution', () => {
+  expect([0, -1743, -1744, -600].map(aeStatus)).toEqual(['granted', 'denied', 'not_determined', 'unknown']);
+  for (const app of ['Terminal', 'Vibench'])
+    expect(holderPath(['/bin/probe', '/' + app + '.app/Contents/MacOS/' + app, '/bin/parent'])).toBe(
+      '/' + app + '.app',
+    );
+  expect(holderPath(['/bin/probe', '/bin/vibench'])).toBe('/bin/vibench');
+});
+it('strict stdin and locked requests', async () => {
+  for (const data of ['{', '{"op":"ask"}', '{"op":"check","extra":true}', '{"op":"check"}'.padEnd(4097)])
+    expect(parseInput(Buffer.from(data))).toBeNull();
+  expect(await request({ id: 'developer_tools' }, true)).toBe('screen_locked');
+});
+it('child and dispatcher have independent deadlines', () => {
+  const times: number[] = [];
+  lifetime(true, (ms) => times.push(ms));
+  lifetime(false, (ms) => times.push(ms));
+  expect(times).toEqual([120000, 125000]);
+});
+it('only one child per permission; first line arrives before exit', async () => {
+  const probes = new Probes([
+    process.execPath,
+    '-e',
+    'console.log(JSON.stringify({outcome:"prompted"}));setInterval(()=>{},10000)',
+  ]);
+  const one = probes.request({ id: 'accessibility' });
+  expect(await probes.request({ id: 'accessibility' })).toEqual({ outcome: 'prompted' });
+  expect(await one).toEqual({ outcome: 'prompted' });
+  expect(probes.size).toBe(1);
+  await probes.stop();
+  expect(probes.size).toBe(0);
+});
+it('crash, bad JSON and timeout degrade to unknown', async () => {
+  for (const script of ['process.exit(1)', 'console.log("bad")', 'setInterval(()=>{},10000)']) {
+    const probes = new Probes(
+      [process.execPath, '-e', script],
+      script.startsWith('set')
+        ? (cb) => {
+            cb();
+            return () => {};
+          }
+        : undefined,
+    );
+    expect((await probes.check()).items.map((i) => i.status)).toEqual(Array(7).fill('unknown'));
+    await probes.stop();
+  }
+});
+it('fake speaks the check contract', async () => {
+  const p = new Probes([resolve('test/support/fake-permission-probe.ts')]);
+  expect((await p.check()).holder.name).toBe('Test Terminal');
+  await p.stop();
+});

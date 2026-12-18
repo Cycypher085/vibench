@@ -31,6 +31,9 @@ export const paths = {
     `/coordinators/${encodeURIComponent(id)}${
       target ? (target.kind === 'router' ? '?focus=router' : `?${target.kind}=${target.n}`) : ''
     }`,
+  /** A Coordinator's work report: the chart, and the replay behind it. */
+  coordinatorReport: (id: string) => `/coordinators/${encodeURIComponent(id)}/report`,
+  coordinatorReportPublish: (id: string) => `/coordinators/${encodeURIComponent(id)}/report/publish`,
   connection: () => '/connection',
   /** 设置向导, at the step it stops at, or at the one named. */
   welcome: (step?: SetupStepId) => (step ? `/welcome?step=${step}` : '/welcome'),

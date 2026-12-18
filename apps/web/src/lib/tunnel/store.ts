@@ -1,3 +1,5 @@
+import { versionRecord, type VersionRecord } from '../connection/version-hold.ts';
+import type { VersionPair } from '../connection/versions.ts';
 import type { NoticeOwner } from '../push-notice.ts';
 import { WEB_BUILD } from '../web-build.ts';
 import { base64urlBytes } from './keys.ts';
@@ -86,6 +88,7 @@ const PAIRING = 'pairing';
 const GENERATION = 'generation';
 const NOTICE = 'notice';
 const PATH = 'path';
+const VERSIONS = 'versions';
 
 /** The notifications' public record as stored: a hosted page's owner (push-notice.ts's NoticeOwner). */
 interface NoticeRecord extends NoticeOwner {
@@ -145,6 +148,25 @@ export class PairingStore implements PairingSlot {
       return 'written';
     });
 
+  /** The installing worker reads only this public record, never the login. */
+  readVersions = async (): Promise<VersionRecord | undefined> =>
+    versionRecord(await this.run('readonly', (store) => get(store, VERSIONS)));
+
+  versionWriter({ generation, hostId }: Pick<Pairing, 'generation' | 'hostId'>) {
+    return (page: VersionPair, { apiVersion, tunnelVersion }: VersionPair) =>
+      this.writeVersions(generation, { schema: 1, hostId, page, host: { apiVersion, tunnelVersion }, at: Date.now() });
+  }
+
+  writeVersions = (generation: number, record: VersionRecord): Promise<'written' | 'stale'> =>
+    this.run('readwrite', async (store) => {
+      const notice = await get(store, NOTICE);
+      if (!notice) return 'stale';
+      const owner = checkedNotice(notice);
+      if (owner.generation !== generation || owner.activeHostId !== record.hostId) return 'stale';
+      await put(store, VERSIONS, record);
+      return 'written';
+    });
+
   /** How this device reaches the host of `generation`; undefined when none was kept, or it is not one this page writes. */
   readPath = async (generation: number): Promise<PathRecord | undefined> =>
     currentPath(await this.run('readonly', (store) => get(store, PATH)), generation);
@@ -199,6 +221,7 @@ export class PairingStore implements PairingSlot {
       await put(store, PAIRING, pairing);
       await put(store, NOTICE, noticeRecord(pairing.generation, pairing.hostId, false));
       await del(store, PATH);
+      await del(store, VERSIONS);
       return pairing;
     });
 
@@ -224,6 +247,7 @@ export class PairingStore implements PairingSlot {
       await put(store, PAIRING, pairing);
       await put(store, NOTICE, noticeRecord(pairing.generation, pairing.hostId, false));
       await del(store, PATH);
+      await del(store, VERSIONS);
       return { status: 'kept', pairing };
     });
 
@@ -236,6 +260,7 @@ export class PairingStore implements PairingSlot {
       const generation = (((await get(store, GENERATION)) as number | undefined) ?? 0) + 1;
       await put(store, GENERATION, generation);
       await del(store, PAIRING);
+      await del(store, VERSIONS);
       await del(store, PATH);
       await put(store, NOTICE, noticeRecord(generation, null, false));
       return generation;

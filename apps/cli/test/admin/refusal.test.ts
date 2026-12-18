@@ -2,7 +2,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { ADMIN_COMMANDS, OPS_COMMANDS, allowedInSession, SESSION_MARKERS, SESSION_REFUSAL } from '../../src/admin/commands.ts';
+import {
+  ADMIN_COMMANDS,
+  OPS_COMMANDS,
+  allowedInSession,
+  SESSION_MARKERS,
+  SESSION_REFUSAL,
+} from '../../src/admin/commands.ts';
 import { runAdmin } from '../../src/admin/cli.ts';
 import { writeMarker } from '../../src/admin/state.ts';
 import { fakeLaunchctlEnv, testContext } from './support/context.ts';
@@ -50,7 +56,7 @@ const TYPED: Record<string, string[]> = {
 
 describe('inside a session', () => {
   test('every management command except status: exit 1, the reason, nothing read, nothing sent', async () => {
-    const commands = [...ADMIN_COMMANDS, ...OPS_COMMANDS].filter(name => name !== 'status');
+    const commands = [...ADMIN_COMMANDS, ...OPS_COMMANDS].filter((name) => name !== 'status');
     const results = await Promise.all(
       commands.map(async (command) => {
         const home = fresh();
@@ -89,7 +95,8 @@ describe('inside a session', () => {
       const { ctx, io } = testContext(home, { env });
       const sources = { env, osHome: root, execPath: process.execPath, compiled: false };
       expect(await runAdmin(args, sources, () => ctx)).toBe(0);
-      if (args.includes('--json')) expect(JSON.parse(io.stdout)).toMatchObject({ version: pkg.version, build: pkg.build });
+      if (args.includes('--json'))
+        expect(JSON.parse(io.stdout)).toMatchObject({ version: pkg.version, build: pkg.build });
       else expect(io.stdout).toContain(pkg.version);
     }
     expect(server.requests).toEqual([]);
@@ -97,6 +104,8 @@ describe('inside a session', () => {
 
   const allow = '--allow-stopping-all-sessions';
   test('only the exact status forms and confirmed package upgrades pass the session guard', () => {
+    expect(allowedInSession(['upgrade', '--yes', allow])).toBe(true);
+    expect(allowedInSession(['upgrade', allow, '--yes'])).toBe(true);
     let seed = 20261215;
     const pick = (n: number) => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n;
     const options = ['--force', '--recover', '--', '--reveal', '--yes', allow, 'extra', '--from', '--json'];
@@ -117,10 +126,17 @@ describe('inside a session', () => {
     const home = fresh();
     const env = { HOME: home, VIBENCH_HOME: join(home, 'h'), VIBENCH_DEVICE_HOME: '' };
     const attempts = [
-      ['pair-link'], ['relay', 'pair-link'], ['config', 'list', '--reveal'], ['config', 'get', 'key'],
-      ['service', 'status'], ['status', '--reveal'], ['rollback', '--yes', allow],
-      ['upgrade', '--recover', '--yes', allow], ['upgrade', '--from', 'pkg', allow],
-      ['upgrade', '--from', 'pkg', '--yes', '--', allow], ['upgrade', '--from', allow, '--yes'],
+      ['pair-link'],
+      ['relay', 'pair-link'],
+      ['config', 'list', '--reveal'],
+      ['config', 'get', 'key'],
+      ['service', 'status'],
+      ['status', '--reveal'],
+      ['rollback', '--yes', allow],
+      ['upgrade', '--recover', '--yes', allow],
+      ['upgrade', '--from', 'pkg', allow],
+      ['upgrade', '--from', 'pkg', '--yes', '--', allow],
+      ['upgrade', '--from', allow, '--yes'],
       ['upgrade', '--from', 'pkg', '--yes', '--force', allow],
     ];
     for (const args of attempts) {
@@ -164,7 +180,7 @@ describe('inside a session', () => {
   test('help lists status without advertising the upgrade override or client commands', async () => {
     const usage = await run(['upgrade', '--help'], sessionEnv(server.url));
     expect(usage.code).toBe(0);
-    expect(usage.stdout).toContain('vibench upgrade --from <包>');
+    expect(usage.stdout).toContain('vibench upgrade [--from <包>]');
     const help = await run(['--help'], sessionEnv(server.url));
     expect(help.code).toBe(0);
     expect(help.stdout).toContain('vibench issue');

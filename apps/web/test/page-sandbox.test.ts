@@ -16,7 +16,7 @@ import {
 
 // HTML artifacts on the hosted page, run on the sandbox site (kb/plans/2026-11-10-design-session-
 // artifact-pages.md「C 期」): the app frames the shell, the shell says it is ready, the app sends the
-// page, the shell puts it in a sandboxed srcdoc frame and says it is rendered. The app reads only
+// page, the shell puts it in a sandboxed blob: frame and says it is rendered. The app reads only
 // the sandbox's origin from the frame it shows; the shell only the app's origin from its parent. A
 // version either side does not know is not rendered: the viewer says the sandbox cannot open.
 

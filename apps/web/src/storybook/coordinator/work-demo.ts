@@ -2,6 +2,7 @@ import type {
   CoordinatorAttachment,
   CoordinatorDetail,
   CoordinatorEntryVNext,
+  CoordinatorOverviewCard,
   CoordinatorQuestionGroupAnswerInput,
   Item,
 } from '../../lib/api/types.ts';
@@ -14,12 +15,15 @@ import {
   flag,
   idle,
   itemsOf,
+  overviewMaterials,
+  overviewWritten,
   routerCall,
   routerReply,
   task,
   recapMaterials,
   recapWritten,
   userGroupAnswers,
+  userOverview,
   userRecap,
   userSays,
   worker,
@@ -235,8 +239,13 @@ export function demoNext(demo: WorkDemo): string | null {
 /** The user's words, exactly as typed: queued for the Router. */
 export function demoSend(demo: WorkDemo, text: string, attachments: CoordinatorAttachment[] = []): WorkDemo {
   const seq = nextSeq(demo);
-  // The Server marks what it takes for a Recap by this rule (packages/coordinator commands.ts say).
-  const said = (/^\/recap(?:\s|$)/.test(text) ? userRecap : userSays)(seq, demo.now.toISOString(), text);
+  // The Server marks what it takes for a Recap or an Overview by this rule (packages/coordinator commands.ts say).
+  const at = demo.now.toISOString();
+  const said = /^\/recap(?:\s|$)/.test(text)
+    ? userRecap(seq, at, text)
+    : /^\/overview(?:\s|$)/.test(text)
+      ? userOverview(seq, at, text)
+      : userSays(seq, at, text);
   return {
     ...demo,
     fresh: [],
@@ -471,12 +480,15 @@ export function replyAdvance(demo: WorkDemo, reply?: (said: string | null) => st
   const said = work.entries.find((entry) => entry.placement.inBatch === n && entry.kind === 'user.message');
   const text = said?.kind === 'user.message' ? excerpt(said.content.text) : null;
   const recap = said?.kind === 'user.message' && said.content.recap && !reply;
+  const overview = said?.kind === 'user.message' && said.content.overview && !reply;
   const seq = nextSeq({ ...demo, work });
-  const made = recap ? demoRecap(work, said.seq, seq, iso, n) : [];
+  const made = recap ? demoRecap(work, said.seq, seq, iso, n) : overview ? demoOverview(work, seq, iso, n) : [];
   const words = reply
     ? reply(text)
     : recap
       ? 'recap 写好了。'
+      : overview
+        ? 'Overview 写好了。'
       : text
         ? `收到「${text}」，记下了。演示到这里。`
         : '收到，接着做。';
@@ -519,6 +531,25 @@ function demoRecap(work: CoordinatorWork, request: number, seq: number, iso: str
       range,
     ),
   ];
+}
+
+/** What the Router does for an `/overview` in the demo: every Task in one line, as the records stand. */
+function demoOverview(work: CoordinatorWork, seq: number, iso: string, n: number) {
+  const card: CoordinatorOverviewCard = {
+    highlight: { text: '演示：所有工作都在这里。', refs: [] },
+    waiting: [],
+    lines: [
+      {
+        name: '演示',
+        now: { text: `一共 ${work.tasks.length} 个 Task`, refs: [] },
+        rows: work.tasks.map((each) => ({ text: '', refs: [], tasks: [each.n] })),
+      },
+    ],
+    unplaced: [],
+    tasks: work.tasks.map(({ n, status, workers }) => ({ n, status, workers })),
+    cited: {},
+  };
+  return [overviewMaterials(seq, iso, n), overviewWritten(seq + 1, iso, n, card)];
 }
 
 // The lifecycle, as the server plays it (kb/plans/coordinator/first-ui.md「生命周期」).

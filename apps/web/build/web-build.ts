@@ -178,11 +178,11 @@ const PAGE_SCRIPT_KEYWORDS = ["'unsafe-inline'", "'unsafe-eval'"];
 
 /**
  * The sandbox site's Content-Security-Policy, sent with every answer of it: the shell's own document
- * and, inherited, the srcdoc frame a page runs in (kb/plans/2026-11-10-design-session-artifact-pages.md
+ * and, inherited, the blob frame a page runs in (kb/plans/2026-11-10-design-session-artifact-pages.md
  * 「沙箱的壳」). Scripts from the shell's own site and the page format's CDNs, styles from Google
- * Fonts, images and media only inline; no connection at all; framed by the hosted page only. No
- * frame-src: default-src 'none' does not stop a srcdoc frame, and it stops a page from sending its
- * frame anywhere (private archive: 2026-11-10-dsap-c0.md). The external sources are
+ * Fonts, images and media only inline; no connection at all. WebKit checks the inherited
+ * frame-ancestors for the blob too, including its direct parent (the sandbox shell).
+ * frame-src permits blob documents but no network targets. The external sources are
  * @vibench/connection/artifact-page's, the same the design prompt names.
  */
 export function sandboxCsp(appOrigin: string): string {
@@ -197,7 +197,8 @@ export function sandboxCsp(appOrigin: string): string {
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
-    `frame-ancestors ${appOrigin}`,
+    'frame-src blob:',
+    `frame-ancestors 'self' ${appOrigin}`,
   ].join('; ');
 }
 

@@ -129,6 +129,24 @@ async function cutShort(
 }
 
 const navigate = (path: string): ShellRequest => ({ url: ORIGIN + path, method: 'GET', mode: 'navigate' });
+
+it('等待期间不下载、不动旧缓存，放行后安装；首次安装不查记录', async () => {
+  const caches = memoryCaches();
+  const a = await serve(A, caches);
+  const { shell: b, site } = shell(B, caches, staticSite(B.files));
+  const page = { apiVersion: 1, tunnelVersion: 1 };
+  const mine = { ...page, apiVersion: 2 };
+  const record = { schema: 1 as const, hostId: 'rh_' + 'a'.repeat(43), page, host: page, at: 100 };
+  const options = { active: true, mine, now: () => 100, read: async () => record };
+  await expect(b.install(options)).rejects.toThrow('waiting');
+  expect(site.asked).toEqual([]);
+  expect(await caches.keys()).toEqual([A.manifest.cache]);
+  expect(await (await a.respond(navigate('/')))?.text()).toBe('<html>a</html>');
+  await b.install({ ...options, read: async () => ({ ...record, host: mine }) });
+  await b.takeOver();
+  expect(await (await b.respond(navigate('/')))?.text()).toBe('<html>b</html>');
+  await shell(B, memoryCaches(), staticSite(B.files)).shell.install({ ...options, active: false });
+});
 const get = (path: string): ShellRequest => ({ url: ORIGIN + path, method: 'GET', mode: 'cors' });
 
 describe('装入：按清单下载、核对 SHA-256，全部成功才算装好', () => {

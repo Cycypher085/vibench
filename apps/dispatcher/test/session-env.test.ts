@@ -12,6 +12,7 @@ import { AgyDriver } from '../src/agents/agy/driver.ts';
 import { startAgy } from '../src/agents/agy/process.ts';
 import { CodexDriver } from '../src/agents/codex/driver.ts';
 import { loadConfig } from '../src/config.ts';
+import { Probes } from '../src/permissions/children.ts';
 import { runtimeHome } from '../src/home.ts';
 import { StdioTransport } from '../src/agents/codex/transport.ts';
 import type { OpenOptions } from '../src/agents/interface.ts';
@@ -271,6 +272,8 @@ describe("the dispatcher's own VIBENCH_ variables stay out of every claude, code
   const own = {
     VIBENCH_SERVER_URL: 'http://127.0.0.1:4620',
     VIBENCH_DISPATCHER_TOKEN: 'dispatcher-secret-of-the-server',
+    VIBENCH_PERMISSION_PROBE: '/test/probe',
+    VIBENCH_FAKE_PERMISSIONS: '/test/state.json',
     VIBENCH_LOCAL_DISPATCHER_PROOF: 'synthetic-local-dispatcher-proof',
     VIBENCH_DISPATCHER_ID: 'dsp_outer',
     VIBENCH_CLAUDE_PROXY: PROXY,
@@ -286,6 +289,21 @@ describe("the dispatcher's own VIBENCH_ variables stay out of every claude, code
     for (const [name, value] of saved) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
+    }
+  });
+
+  test('only the fake permission probe gets its state path', async () => {
+    for (const fake of [true, false]) {
+      if (!fake) delete process.env.VIBENCH_PERMISSION_PROBE;
+      const script = `const keys=Object.keys(process.env).filter(k=>k.startsWith("VIBENCH_"));
+        const clean=JSON.stringify(keys)===JSON.stringify(${fake ? '["VIBENCH_FAKE_PERMISSIONS"]' : '[]'});
+        console.log(JSON.stringify({outcome:clean?"prompted":"unavailable"}))`;
+      const probes = new Probes([process.execPath, '-e', script]);
+      try {
+        expect(await probes.request({ id: 'accessibility' })).toEqual({ outcome: 'prompted' });
+      } finally {
+        await probes.stop();
+      }
     }
   });
 

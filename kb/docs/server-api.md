@@ -2823,6 +2823,16 @@ Server 经 `sessions.open` 登记会话和该会话的命令行凭据。设备�
 
 ## Coordinator 的 HTTP 接口（API 133）
 
+API 143 支持工作报告公开标题。两条写接口都返回 `CoordinatorWorkReportLabels`（`{labels, rewrite}`），不存在的 Coordinator 返回 404。按 `coordinator`、`task:编号`、`role:原名` 保存，原文改变后旧标题失效。改写只处理缺项，同一原文的用户修改、隐藏和放行都保留。Agent 标了问号或超过 24 字的标题带 `check: true`。
+
+读报告可查看 `rewrite`。无记录或全部成功为 null，否则含 `state`、补问次数 `asked`、`startedAt` 和 `error`。进行中为 `running`，补问两次仍缺部分为 `partial`，没有有效回复、设备离线、会话失败或超过 5 分钟为 `failed`，原因在 `error`。已经收到的标题保留。
+
+API 142 单独读取工作报告的 Git 提交。按项目目录和 Worker 工作目录去重，忽略已删除的目录。任一仓库读取失败或超过 5000 条时整份提交不可用，工作报告仍可读。范围从创建到结束或本次读取，写成时间和标题相同只算一次。
+
+归属按同一设备上全部会话的 Git 命令起止时间判断，两端各放宽 1 秒。多条会话命中或作者邮箱不同，要有唯一一条会话的输出含哈希前七位。确认 Worker 后，按写成时刻找工作段，允许 5 秒时差，仍找不到时取此前最近一段。中途加派按生效时间算，最多取到段尾。认不出的只保留本人在有 Worker 工作时写成的提交，`worker` 和 `title` 为 null，`tasks` 为空，不计入成果。
+
+API 141 新增工作报告。读取只查主机记录，设备离线也可用，不调用 Agent，不向 Thread 写记录。时间均为 ISO 时间。没有标题时 `title` 为空字符串。回放终点为 `endedAt ?? asOf`，Worker 的 `open` 和 `spans` 中 `to: null` 表示到该时刻仍未关闭或交回。`spans.tasks` 是开始时最近一次指派的全部 Task 编号，中途加派从各 Task 的 `assigned` 取生效时间，同一工作段只计一次。用户每次提交回答只记一条 `you`，不含消息和回答正文。
+
 API 139 在概况的 `status` 部分加 `overviewCard.previous`，值为最近一次写成的 Overview 的 `{seq, at}` 或 `null`。Thread 的 `user.message` 可带 `overview: true`，`write_overview` 的 `router.call` 可带 `overview: CoordinatorOverviewCard`。其中 `returned` 表示要求补写的首稿，`raw` 保存无法归线的原文，`unplaced` 保留未归线编号。换会话原因增加 `overview`。
 
 `GET /api/coordinators/:id` 返回 `{ rev, lastSeq, stableSeq, readSeq, digests, parts }`。概况分为 `summary`、`meta`、`router`、`status`（含 `recap`）、`tasks`、`decisions`、`flags`、`reminders`、`workers`、`workerStates`、`archivedWorkerStates`、`questions`、`artifacts`。两组 Worker 观测按是否归档分开，合起来按登记顺序显示。首次读取省略 `have`，返回全部。后续可以带 `?have=份名.摘要值,份名.摘要值`，`parts` 只返回没带或值不同的份，`digests` 始终返回所有份的摘要值（各自 JSON 的 SHA-256 前 128 位，十六进制）。忽略未知份名，格式错误返回 400。新建及 Deck 开工响应中的概况仍是合并后的形状。
@@ -2843,6 +2853,10 @@ API 139 在概况的 `status` 部分加 `overviewCard.previous`，值为最近�
 | `GET /api/coordinators` | 200，`{ rev, coordinators }`。先列 open，再列 ended。组内按最后一条 Thread entry 的时间倒排，空 Thread 用创建时间，同时间按 ID 排。只有出现过 `user.message` 才算 `started`。关注最多返回 20 条，需要用户处理的 Router 在前，其次为等待回答的 Question 组，再列打开且挡路的 Flag。同类按开始时间升序，`attentionCount` 是截断前的关注条数。每个仍有未答题的组占一条，`askedEntry` 为组标记，`n` 取最小的开放题号，`count` 是该组全部题数。标题和影响取该组第一题。汇总还带当前用户的 `readSeq`（没写过为 `null`，全貌顶层同值）和 `settledReply: { seq, at, preview } \| null`。后者取最近一次可信 Router 非空回复，结束时没有未完成 Task、在工作或等待的 Worker、开放题、待触发提醒、待处理输入或在途回复。仅整理空闲 Worker 的回合不覆盖。预览取首句，最多 160 个 Unicode 码点。历史不回推，读过仍保留，不计入关注。共享推送 `coordinator.updated` 的 `readSeq` 固定为 `null`，客户端保留同账号已有的较大值。 |
 | `POST /api/coordinators`，正文 `{ projectId, provider?, routerMode?, routerModel?, features? }` | 201，全貌包含 `rev`、汇总、设置与模型快照（`meta.preference` 和 `meta.defaults`，见「Agent、Model 与 Effort」）、Status、Tasks、Decisions、Flags、Worker 登记与观测、Router 和 Thread 水位。`router.session` 是当前这条 Router session 的 `{ n, id, mode, choice }` 或 `null`。`mode` 和 `choice` 是开这条会话时的快照，`choice` 含 `{ agent, model, effort }`。新建时 `routerMode` 可取 `isolated` 或 `in-project`，省略时按配置文件的 `router.read_project`（内置值为 `isolated`）。|
 | `GET /api/coordinators/:id?have=…` | 200，分份概况，见上文。 |
+| `GET /api/coordinators/:id/work-report` | 200，`CoordinatorWorkReportResponse` 含 `report`、公开标题 `labels`、改写状态 `rewrite`、供公开标题检查的设备名和主机名 `checkNames`。Coordinator 不存在返回 404。 |
+| `POST /api/coordinators/:id/work-report/rewrite` | 无请求体。200，改写缺项，启动失败也看 `rewrite`。正在改写返回 409 `rewrite_running`。 |
+| `PUT /api/coordinators/:id/work-report/labels` | `{labels: [{subject, text, hidden, allowed}]}`。200，批量保存为用户修改，清除检查标记。隐藏可传 null，否则须有单行文字。放行仅对已保存的相同文字有效。无效输入返回 400。 |
+| `GET /api/coordinators/:id/work-report/commits` | 200，`CoordinatorWorkReportCommits`。有结果返回 `{state: 'ready', commits, elsewhere}`，`elsewhere` 只计其他会话的次数。无结果为 `{state: 'none'}`，设备离线、需升级或读取失败为 `{state: 'unavailable', reason}`。Coordinator 不存在返回 404。 |
 | `GET /api/coordinators/:id/tasks/:n` | 200，单条完整 Task，含 `content` 和按写入顺序排列的全部 `notes`，Router 作者为 `null`。编号须为正整数，Task 不存在返回 404。 |
 | `POST /api/coordinators/:id/preference/reload`，正文 `{}` | 200，`{ rev, summary, meta, dropped }`。保留启动选择，模型已不可用时回到文件。`dropped` 列出丢弃的覆盖路径。写 `preference_changed` 供 Router 下一批参考。两份都没有返回 404 `coordinator_preference_missing`，任一文件出错返回 422 `coordinator_preference_invalid`（中文提示只列出错文件和原因，格式错误标明行号），Router 无可用模型返回 422 `coordinator_model_unavailable`，已结束返回 409 `coordinator_ended`，离线返回 503 `dispatcher_offline`。失败保留原配置。 |
 | `POST /api/coordinators/:id/question-groups/:group/answer`，正文 `{ answers: [{ n, option?, text? }], note?: string }` | 200，`{ rev, questions, entry }`。组标记是提问时的 `askedEntry`，回执中的 `questions` 含该组所有题。每题可选一项、给自由文字或两样都给。整组补充 `note` 全为空白时省略，否则与逐题答案原样保存在同一条 `user.answer` 的 `content` 中，只唤醒一次 Router。请求内的题号必须来自该组且各出现一次，忽略非开放题的内容。漏填的开放题转成 `skipped`，允许提交空数组跳过全组。组不存在返回 404 `not_found`，没有开放题返回 409 `question_not_open`，已结束返回 409 `coordinator_ended`。 |
@@ -3037,6 +3051,7 @@ Deck 同时订阅 `deck.changed`、`issue.updated`、`issue.activity.updated` �
 
 - **步骤的状态每次现算**，不保存。表 `setup_guide` 只存用户的决定（跳过、确认默认配置、以后再说、关掉卡片、第一个 Coordinator 是哪个）和完成的时间。完成以后不回退。
 - 决定有 `skip`、`unskip`（只有 `permissions`、`phone` 两步能跳过）、`confirm_defaults`、`close`、`dismiss_card` 和 `start_first_run`（带 `coordinatorId`，再来一次换成新的）。
+- **第 1 步**（API 140）：从设备存着的授权报告计算，三项建议项（`full_disk_access`、`accessibility`、`screen_recording`）都为 `granted` 即算 `done`，设备离线后保留最后已知结果；还没查过时为 `todo`。
 - **第 2 步**要有一个 Agent 既能运行 Coordinator，又登录好了。只有 Claude 的 API Key 不算。
 - **第 3 步**要用户确认过，设备上的 `~/.agents/coordinator.yaml` 也还在。确认之后、向导完成之前，每次 GET 都去设备上看一眼，最多等 2 秒，没等到就保持原样。
 - **第 6 步**要第一个 Coordinator 的 Worker 交了结果，Coordinator 又回了话。
@@ -3081,6 +3096,14 @@ agents（详情和列表里的 Device 都有）为三项 `{agent, installed, ver
 设备就绪摘要检查在线状态和 Agent 可用性。没有登记项目的设备另查 Git、Git 身份、rsync 和 mise 或 uv。授权后的 SSH 和仓库检查结果在设备详情中单列。
 
 形状定义见 packages/http/src/common.ts；行为与持久化测试见 apps/server/test/device-checks.test.ts、device-agent-persistence.test.ts。主设备检查通过独立 SSH config 执行，授权规则见下节。
+
+## 设备系统授权（API 140）
+
+给网页的设置向导第 1 步和设备页「系统授权」用，规格见[授权二期 plan](../plans/2026-12-17-onboarding/permissions.md)。类型在 `packages/http/src/permissions.ts`。
+
+- `DeviceDetail.permissions`：没查过为 `null`，否则为 `{ holder: { name, path, bundleId }, screenLocked, items: [{ id, status }], checkedAt, stale }`。设备离线或 `checkedAt` 早于本次连接（`lastConnectedAt`）时 `stale: true`。设备每次上线自动查一次（与 `device.check` 互不影响），更新后发送 `device.updated`（不含 `permissions`，页面重读 `GET /api/devices/:id`）。
+- `POST /api/devices/:id/permissions/check`：现查一次（绝不弹框），返回更新后的 `{ device: DeviceDetail }`；并发检查共享同一次执行。设备离线返回 503 `dispatcher_offline`，检查期间设备重连返回 409 `device_check_changed`，命令超时返回 504 `command_timeout`。
+- `POST /api/devices/:id/permissions/:permission/request`：body 可为空或 strict `{ mode?: 'ask' | 'settings' }`，返回 `{ outcome }`（`already_granted` | `prompted` | `settings_opened` | `screen_locked` | `unavailable`）。`:permission` 接受协议的 7 个 ID（`full_disk_access`、`accessibility`、`screen_recording`、`automation_system_events`、`automation_finder`、`local_network`、`developer_tools`）和 `automation`。传 `automation` 时 Server 对 `automation_finder`、`automation_system_events` 中未允许的各发一次；`mode: 'settings'` 只开一次「自动化」设置页；收到 `screen_locked` 立即停止并返回。不认识的 ID 或非法 body 返回 400 `invalid_request`；离线、超时等沿用现有错误码（503 `dispatcher_offline`、502 `dispatcher_disconnected`、504 `command_timeout`）。
 
 
 ## 设备访问授权与 Dispatcher 下载

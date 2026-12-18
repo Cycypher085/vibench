@@ -15,6 +15,7 @@ import {
   CLAUDE_SKILL_NAME_PATTERN,
   absolutePathSchema,
   claudeRuntimeSchema,
+  permissionId,
 } from '@vibench/protocol';
 import { z } from 'zod';
 import { ATTENTION_REASONS, INITIAL_KINDS, WORKSPACES } from '../db/schema.ts';
@@ -184,6 +185,26 @@ export const createSessionBody = z
   });
 /** A blank title is taken for none. */
 export const updateSessionBody = z.object({ title: sessionTitle }).strict();
+export const saveReportLabelsBody = z
+  .object({
+    labels: z.array(
+      z
+        .object({
+          subject: z.custom<import('@vibench/http').ReportSubject>(
+            (v) => typeof v === 'string' && /^(coordinator|task:\d+|role:.+)$/.test(v),
+          ),
+          text: z
+            .string()
+            .regex(/^[^\r\n\u2028\u2029]*$/)
+            .nullable(),
+          hidden: z.boolean(),
+          allowed: z.boolean(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
 /** Claude only. The model is kept as written; whether a device has it is seen when the side agent starts there. */
 export const saveSideAgentSettingsBody = z
   .object({
@@ -712,6 +733,11 @@ export const saveAgentPresetBody = z
 /** The most sessions one push connection looks at, named in its address or replaced later. */
 const STREAM_SESSIONS = 32;
 export const streamQuerySessionIds = z.array(z.string()).max(STREAM_SESSIONS);
+export const devicePermissionParam = z.enum([...permissionId.options, 'automation']);
+export const requestDevicePermissionBody = z
+  .object({ mode: z.enum(['ask', 'settings']).optional() })
+  .strict();
+
 export const streamSessionsBody = z
   .object({ sessionIds: z.array(z.string().min(1).max(200)).max(STREAM_SESSIONS) })
   .strict();

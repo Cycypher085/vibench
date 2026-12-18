@@ -67,8 +67,8 @@ function Home({ add }: { add: () => void }) {
       updateCard={
         phone && (
           <>
-            <SetupCard />
             <UpdateCard />
+            <SetupCard />
           </>
         )
       }

@@ -117,6 +117,7 @@ import type {
 import { routerTools } from './tools/router-tools.ts';
 import { overviewTools } from './tools/overview-tools.ts';
 import { overviewCard } from './components/overview-card.ts';
+import { workReport } from './components/work-report.ts';
 import { recapTools } from './tools/recap-tools.ts';
 import { recapChoices } from './components/recap.ts';
 import {
@@ -237,6 +238,7 @@ export interface Coordinators {
   workerMessage(id: string, name: string): ReturnType<typeof workerMessage>;
   entry(id: string, seq: number): ReturnType<typeof readEntry>;
   overviewCard(id: string): ReturnType<typeof overviewCard>;
+  workReport(id: string): ReturnType<typeof workReport>;
   recap(id: string): ReturnType<typeof recapChoices>;
   threadState(id: string): ReturnType<typeof threadState>;
   threadPage(id: string, page?: ThreadPage): ReturnType<typeof readThreadPage>;
@@ -449,6 +451,7 @@ export function createCoordinators(host: CoordinatorsHost, options: Coordinators
     workerMessage: (id, name) => workerMessage(ctx.db, id, name),
     entry: (id, seq) => readEntry(ctx.db, id, seq),
     overviewCard: (id) => overviewCard(ctx.db, id),
+    workReport: (id) => workReport(ctx.db, id, ctx.now()),
     recap: (id) => recapChoices(ctx.db, id),
     threadState: (id) => threadState(ctx.db, id),
     threadPage: (id, page) => readThreadPage(ctx.db, id, page),

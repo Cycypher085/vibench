@@ -39,6 +39,9 @@ export interface VersionGateOptions {
 export class VersionGate {
   state: VersionState = { status: 'checking' };
   client: VersionPair;
+  /** Only installed for an authenticated pairing. Repeated discoveries renew the 14-day window. */
+  remember?: (page: VersionPair, host: VersionPair) => Promise<'written' | 'stale'>;
+  saved?: Promise<'written' | 'stale' | 'failed'>;
   private readonly built: VersionPair;
   private readonly raw: FetchLike;
   private readonly url: string;
@@ -214,6 +217,9 @@ export class VersionGate {
   }
 
   private set(next: VersionState): boolean {
+    if (next.status === 'equal' || next.status === 'mismatch') {
+      this.saved = this.remember?.(this.client, next.host).catch(() => 'failed' as const);
+    }
     if (JSON.stringify(next) === JSON.stringify(this.state)) return false;
     this.state = next;
     for (const listener of this.listeners) listener();

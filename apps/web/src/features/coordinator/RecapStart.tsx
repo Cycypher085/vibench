@@ -1,11 +1,13 @@
 import { Dialog, Popover } from 'radix-ui';
 import { type FormEvent, type KeyboardEvent, type RefObject, useId, useRef, useState } from 'react';
 import { useKeyboardInset } from '@/components/use-keyboard-inset.ts';
+import type { Command, CommandKey } from '../../lib/coordinator-mention.ts';
 import { type RecapChoices, recapStarts, recapText } from '../../lib/coordinator-recap.ts';
 import type { ThreadEntry } from '../../lib/coordinator-thread.ts';
 import { Ic, submits } from './parts.tsx';
 import type { MobileWork } from './use-mobile-work.ts';
 import './recap.css';
+import './overview-card.css';
 
 // 「Recap」 by the input (ui/02-work.md「Recap」): choose or write where it starts, see the very words that go,
 // send them as the user's own message. The draft in the input is never touched.
@@ -28,12 +30,48 @@ interface Props {
   box: RefObject<HTMLElement | null>;
   /** The input: where the focus goes once the words went. */
   field: RefObject<HTMLTextAreaElement | null>;
-  /** The phone's button gives its room to the input once something is typed. */
-  hidden?: boolean;
+  /**
+   * On the desktop, whether the window is open, held by whoever else opens it (the 「命令」 menu); its own
+   * otherwise. The phone's is its layer.
+   */
+  opened?: [boolean, (open: boolean) => void];
 }
 
-export function RecapStart({ recap, now, entries, mobile, box, field, hidden = false }: Props) {
-  const [desktopOpen, setDesktopOpen] = useState(false);
+/**
+ * The button of a popover that stands on the input box rather than on the button. Not Popover.Trigger: in
+ * development React attaches refs twice, the Trigger's own anchor (a button soon replaced) then wins over the
+ * input box, and the popover opens at the window's top left.
+ */
+function useOpener(open: boolean, change: (open: boolean) => void) {
+  const button = useRef<HTMLButtonElement>(null);
+  // Closed by a press elsewhere: the focus stays where that press put it.
+  const elsewhere = useRef(false);
+  return {
+    button: {
+      ref: button,
+      type: 'button' as const,
+      'aria-expanded': open,
+      onClick: () => {
+        elsewhere.current = false;
+        change(!open);
+      },
+    },
+    onInteractOutside: (event: Event) => {
+      // The button closes it on its own click.
+      if (button.current?.contains(event.target as Node)) event.preventDefault();
+      else elsewhere.current = true;
+    },
+    /** Back to the button, as Popover.Trigger does. */
+    refocus: (event: Event) => {
+      event.preventDefault();
+      if (!elsewhere.current) button.current?.focus({ preventScroll: true });
+    },
+  };
+}
+
+export function RecapStart({ recap, now, entries, mobile, box, field, opened }: Props) {
+  const own = useState(false);
+  const [desktopOpen, setDesktopOpen] = opened ?? own;
   const open = mobile ? mobile.layer === 'recap' : desktopOpen;
   const shown = useRef(open);
   shown.current = open;
@@ -71,9 +109,10 @@ export function RecapStart({ recap, now, entries, mobile, box, field, hidden = f
     toInput.current = !mobile;
     if (shown.current) change(false);
   };
+  const opener = useOpener(open, change);
   /** Back to the input after sending, to the button otherwise. */
   const onCloseAutoFocus = (event: Event) => {
-    if (!toInput.current) return;
+    if (!toInput.current) return mobile ? undefined : opener.refocus(event);
     toInput.current = false;
     event.preventDefault();
     field.current?.focus({ preventScroll: true });
@@ -109,8 +148,8 @@ export function RecapStart({ recap, now, entries, mobile, box, field, hidden = f
   };
   if (mobile)
     return (
+      // Opened from the 「命令」 menu (CommandMenu): no button of its own.
       <Dialog.Root open={open} onOpenChange={change}>
-        {hidden ? null : <Dialog.Trigger className="rc-ph">Recap</Dialog.Trigger>}
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-black/35" />
           <Sheet onOpenAutoFocus={focusFirst} onCloseAutoFocus={onCloseAutoFocus}>
@@ -123,10 +162,10 @@ export function RecapStart({ recap, now, entries, mobile, box, field, hidden = f
   return (
     <Popover.Root open={open} onOpenChange={change}>
       <Popover.Anchor virtualRef={box as RefObject<HTMLElement>} />
-      <Popover.Trigger className="rc-btn">
+      <button {...opener.button} className="rc-btn" aria-haspopup="dialog">
         <Ic name="recap" />
         Recap
-      </Popover.Trigger>
+      </button>
       <Popover.Portal>
         <Popover.Content
           side="top"
@@ -137,6 +176,7 @@ export function RecapStart({ recap, now, entries, mobile, box, field, hidden = f
           className="crd rc-pop"
           onOpenAutoFocus={focusFirst}
           onCloseAutoFocus={onCloseAutoFocus}
+          onInteractOutside={opener.onInteractOutside}
         >
           <p className="pop-h">{TITLE}</p>
           {form}
@@ -147,6 +187,82 @@ export function RecapStart({ recap, now, entries, mobile, box, field, hidden = f
 }
 
 const TITLE = '要看从什么时候开始的事？';
+
+/** A row of the 「命令」 menu: one of COMMANDS, and why it cannot be pressed now if it cannot. */
+export interface CommandItem {
+  command: Command;
+  /** Said instead of what it answers: the phone has no hover to say why. */
+  unavailable?: string;
+}
+
+/**
+ * 「命令」 (kb/plans/2026-12-17-overview-command/index.md「入口」, Q79): one button for every command, the menu
+ * standing on the input's top edge. The phone's, in place of the old 「Recap」; the desktop's when the line under
+ * the input has no room for a button each. What a row does is the caller's.
+ */
+export function CommandMenu({
+  items,
+  phone,
+  open,
+  onOpenChange,
+  box,
+  onPick,
+}: {
+  items: readonly CommandItem[];
+  phone: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** What the menu stands above. */
+  box: RefObject<HTMLElement | null>;
+  onPick: (key: CommandKey) => void;
+}) {
+  const opener = useOpener(open, onOpenChange);
+  return (
+    <Popover.Root open={open} onOpenChange={onOpenChange}>
+      <Popover.Anchor virtualRef={box as RefObject<HTMLElement>} />
+      <button {...opener.button} className={phone ? 'rc-ph' : 'rc-btn cmd-btn'} aria-haspopup="menu">
+        命令
+      </button>
+      <Popover.Portal>
+        <Popover.Content
+          side="top"
+          align="start"
+          sideOffset={phone ? 2 : 6}
+          collisionPadding={phone ? 10 : 12}
+          role="menu"
+          aria-label="命令"
+          className="crd cmds"
+          style={{ width: 'var(--radix-popover-trigger-width)' }}
+          // A finger opened it: no ring on the first row. Keys still move from the menu itself.
+          onOpenAutoFocus={(event) => {
+            if (!phone) return;
+            event.preventDefault();
+            (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          onInteractOutside={opener.onInteractOutside}
+        >
+          {items.map(({ command, unavailable }) => (
+            <button
+              key={command.key}
+              type="button"
+              role="menuitem"
+              className="cmd"
+              disabled={unavailable !== undefined}
+              onClick={() => onPick(command.key)}
+            >
+              <Ic name={command.icon} />
+              <span>
+                <b>{command.label}</b>
+                <span className="about">{unavailable ?? command.about}</span>
+              </span>
+            </button>
+          ))}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
 
 /** The phone's: at the bottom, above its keyboard. */
 function Sheet(props: React.ComponentProps<typeof Dialog.Content>) {

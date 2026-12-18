@@ -334,6 +334,9 @@ export const devices = sqliteTable('devices', {
   autoUpdate: integer({ mode: 'boolean' }).notNull().default(false),
   upgradeFrom: text(),
   upgradeSince: text(),
+  permissionReport: text('permission_report', { mode: 'json' }).$type<
+    import('@vibench/protocol').PermissionCheck & { checkedAt: string }
+  >(),
   checkReport: text({ mode: 'json' }).$type<{
     checkedAt: string;
     items: Array<{ id: string; status: 'pass' | 'missing' | 'fail' | 'na'; detail?: string }>;
@@ -406,6 +409,35 @@ export const issues = sqliteTable(
   },
   (table) => [index('issues_project').on(table.projectId, table.createdAt), uniqueIndex('issues_project_number').on(table.projectId, table.number)],
 );
+
+export const reportLabels = sqliteTable(
+  'coordinator_report_labels',
+  {
+    coordinatorId: text('coordinator_id')
+      .notNull()
+      .references(() => crdCoordinators.id, { onDelete: 'cascade' }),
+    subject: text('subject').$type<import('@vibench/http').ReportSubject>().notNull(),
+    source: text('source').notNull(),
+    text: text('text'),
+    hidden: integer('hidden', { mode: 'boolean' }).notNull(),
+    check: integer('check', { mode: 'boolean' }).notNull(),
+    allowed: integer('allowed', { mode: 'boolean' }).notNull(),
+    by: text('by', { enum: ['user', 'agent'] }).notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.coordinatorId, t.subject] })],
+);
+
+export const reportRewrites = sqliteTable('coordinator_report_rewrites', {
+  coordinatorId: text('coordinator_id')
+    .primaryKey()
+    .references(() => crdCoordinators.id, { onDelete: 'cascade' }),
+  sessionId: text('session_id').notNull().unique(),
+  state: text('state', { enum: ['running', 'partial', 'failed'] }).notNull(),
+  asked: integer('asked').notNull(),
+  error: text('error'),
+  startedAt: text('started_at').notNull(),
+});
 
 /** The Server owns these links. Neither endpoint can silently delete the other's history. */
 export const coordinatorIssues = sqliteTable(
@@ -1612,7 +1644,8 @@ const storageTables = {
     crd_entries crd_flags crd_router_sessions crd_tasks crd_worker_sessions crd_workers crd_task_notes crd_notices
     crd_questions claude_api_credentials crd_artifacts crd_attachments crd_reply_files removed_plan_requests
     crd_reminders crd_read_marks issue_revisions issue_runs kanban_placements issues issue_attention_spans
-    issue_run_activities issue_timeline_counter issue_activities coordinator_issues coordinator_notice_deliveries`,
+    issue_run_activities issue_timeline_counter issue_activities coordinator_issues coordinator_notice_deliveries
+    coordinator_report_labels coordinator_report_rewrites`,
 } as const;
 export const storageTableKinds = new Map(
   Object.entries(storageTables).flatMap(([kind, names]) =>

@@ -47,7 +47,11 @@ for (const [name, width, height] of [
 ] as const) {
   test(`${name}：往上读时点 Recap 发出，带到末尾，卡片写好后仍看得到`, async () => {
     await reading(width, height);
-    await userEvent.click(body().getByRole('button', { name: 'Recap' }));
+    // On a phone Recap is in the 「命令」 menu.
+    if (width < 600) {
+      await userEvent.click(body().getByRole('button', { name: '命令' }));
+      await userEvent.click(await body().findByRole('menuitem', { name: /Recap/ }));
+    } else await userEvent.click(body().getByRole('button', { name: 'Recap' }));
     await userEvent.click(await body().findByRole('button', { name: '发出' }, LONG));
     await made();
   });

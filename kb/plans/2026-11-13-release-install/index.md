@@ -150,7 +150,7 @@ D3 说的根目录最终布局：
 - [x] P3a：[发布包与安装](release-package.md)（2026-11-14，Orbit 验收部分通过，要人在场的几项延后，见 `kb/next-up.md`）
 - [ ] P3b：[作者的 live 换成安装版](live-switch.md)
 - [ ] P4：[公开仓库](open-source.md)
-- [ ] P5：[发布通道与 1.0.0](release-channels.md)
+- [ ] P5：[发布通道与 1.0.0](release-channels.md) 的稳定版部分已由[分发四期](../2026-12-17-distribution/publish.md)接替。
 - [ ] P5b：[托管站多版本](hosted-multiversion.md)
 
 ### 各期都要更新的文档

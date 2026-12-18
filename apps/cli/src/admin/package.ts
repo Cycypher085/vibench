@@ -35,6 +35,11 @@ export interface ReleaseManifest {
   sha256: string;
   size: number;
   createdAt: string;
+  apiVersion?: number;
+  tunnelVersion?: number;
+  notes?: string;
+  minUpgradeFrom?: string;
+  promotedFrom?: string;
 }
 
 export interface BuildManifest {
@@ -42,6 +47,8 @@ export interface BuildManifest {
   build: string;
   contentId: string;
   platform: string;
+  apiVersion?: number;
+  tunnelVersion?: number;
   migrations: number;
   signing: { identity: string; teamId: string } | null;
   files: Record<string, string>;
@@ -169,6 +176,17 @@ export function parseRelease(text: string, what = 'release.json'): ReleaseManife
   if (typeof value.archive !== 'string' || !/^[0-9A-Za-z._+-]+\.tar\.gz$/.test(value.archive))
     fail(what, 'archive 不是文件名');
   if (!Number.isSafeInteger(value.size) || (value.size as number) <= 0) fail(what, 'size');
+  for (const key of ['apiVersion', 'tunnelVersion'])
+    if (key in value && (!Number.isSafeInteger(value[key]) || Number(value[key]) <= 0)) fail(what, key);
+  if ('notes' in value && typeof value.notes !== 'string') fail(what, 'notes');
+  if (
+    'minUpgradeFrom' in value &&
+    (typeof value.minUpgradeFrom !== 'string' ||
+      !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value.minUpgradeFrom))
+  )
+    fail(what, 'minUpgradeFrom');
+  if ('promotedFrom' in value && (typeof value.promotedFrom !== 'string' || !isVersion(value.promotedFrom)))
+    fail(what, 'promotedFrom');
   return value as unknown as ReleaseManifest;
 }
 

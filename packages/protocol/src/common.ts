@@ -51,8 +51,10 @@ import { z } from 'zod';
  * 39: required MCP servers on local session start and multi-agent session options.
  * 40: fs.create makes a new file on the device and never changes one that is there.
  * 41: remove repo.prepare after the last server caller was retired.
+ * 42: device permissions.
+ * 43: repo.commits across local branches by author date.
  */
-export const PROTOCOL_VERSION = 41;
+export const PROTOCOL_VERSION = 43;
 
 /** Opaque identifier. The side that creates it picks the format. */
 export const idSchema = z.string().min(1);

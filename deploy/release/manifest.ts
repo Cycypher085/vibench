@@ -58,6 +58,11 @@ export interface ReleaseManifest {
   sha256: string;
   size: number;
   createdAt: string;
+  apiVersion?: number;
+  tunnelVersion?: number;
+  notes?: string;
+  minUpgradeFrom?: string;
+  promotedFrom?: string;
 }
 
 /** semver.org 2.0.0. apps/cli/src/version.ts has the same expression. */
@@ -169,6 +174,17 @@ export function parseRelease(text: string, what = 'release.json'): ReleaseManife
     fail(what, 'archive is not a file name');
   if (!Number.isSafeInteger(value.size) || (value.size as number) <= 0) fail(what, 'size');
   if (typeof value.createdAt !== 'string') fail(what, 'createdAt');
+  for (const key of ['apiVersion', 'tunnelVersion'])
+    if (key in value && (!Number.isSafeInteger(value[key]) || Number(value[key]) <= 0)) fail(what, key);
+  if ('notes' in value && typeof value.notes !== 'string') fail(what, 'notes');
+  if (
+    'minUpgradeFrom' in value &&
+    (typeof value.minUpgradeFrom !== 'string' ||
+      !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value.minUpgradeFrom))
+  )
+    fail(what, 'minUpgradeFrom');
+  if ('promotedFrom' in value && (typeof value.promotedFrom !== 'string' || !isSemver(value.promotedFrom)))
+    fail(what, 'promotedFrom');
   return value as unknown as ReleaseManifest;
 }
 

@@ -228,6 +228,7 @@ export * from './coordinator/work-tools.ts';
 export * from './coordinator/artifacts.ts';
 export * from './coordinator/recap.ts';
 export * from './coordinator/overview-card.ts';
+export * from './coordinator/report-labels.ts';
 
 export { foldHead, foldText, needsFold, type FoldLimits } from './fold.ts';
 

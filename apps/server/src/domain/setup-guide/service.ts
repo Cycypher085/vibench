@@ -1,5 +1,5 @@
 import { ROUTER_AGENTS } from '@vibench/coordinator';
-import type { SetupGuide, SetupGuideAction } from '@vibench/http';
+import type { DevicePermissionReport, SetupGuide, SetupGuideAction } from '@vibench/http';
 import type { AgentId } from '@vibench/protocol';
 import { and, count, eq } from 'drizzle-orm';
 import type { WebEventBus } from '../../bus.ts';
@@ -14,7 +14,7 @@ import type { DeviceService } from '../devices.ts';
 import type { FollowUpAgentSettingsService } from '../follow-up-agent-settings.ts';
 import { firstRunDelivered } from './first-run.ts';
 import { confirmDefaults, globalFile, issueDefault, PREFERENCE_TEXT } from './preference-file.ts';
-import { guideState, type Facts } from './steps.ts';
+import { guideState, permissionsGranted, type Facts } from './steps.ts';
 
 type Row = typeof setupGuide.$inferSelect;
 type Change = Partial<Omit<Row, 'userId'>>;
@@ -36,6 +36,8 @@ interface Options {
   coordinator: CoordinatorService;
   issueAgents: FollowUpAgentSettingsService;
   hostPairing: () => HostPairingState;
+  /** The device's stored permission report (null before any check). */
+  permissions?: (deviceId: string) => Pick<DevicePermissionReport, 'items'> | null;
   /** The passkeys that can log in through the relay now. */
   passkeyScope: () => PasskeyScope | null;
 }
@@ -175,7 +177,7 @@ export class SetupGuideService {
       return stored !== undefined && stored.installed && stored.authenticated;
     };
     return {
-      permissionsGranted: null,
+      permissionsGranted: deviceId ? permissionsGranted(this.options.permissions?.(deviceId) ?? null) : null,
       agents: AGENTS.map((agent) => ({ agent, ready: ready(agent) })),
       coordinatorAgents: ROUTER_AGENTS,
       preferenceFile,

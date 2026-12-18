@@ -1,4 +1,11 @@
-import type { SetupGuide, SetupStepId, SetupStepStatus } from '@vibench/http';
+import type {
+  DevicePermissionId,
+  DevicePermissionReport,
+  DevicePermissionStatus,
+  SetupGuide,
+  SetupStepId,
+  SetupStepStatus,
+} from '@vibench/http';
 import type { AgentEntry, AgentId, DeviceCoordinatorPreferenceResponse } from '@/lib/api/types.ts';
 import { BUILT_IN_ROLES } from '@/lib/setup-defaults.ts';
 import { routerCall, routerReply, userSays, worker, workerReply, working, idle } from '../coordinator/build.ts';
@@ -8,6 +15,7 @@ import type { World } from '../fake-server.ts';
 import { guideOf } from '../fake-server/setup-guide.ts';
 import { FIRST_ASK } from '@/lib/setup-guide.ts';
 import { agentDirectory, ago, device, project, world } from '../fixtures.ts';
+import { parts as deviceParts } from './devices.ts';
 
 // What the stories of 设置向导 put on the pretend server: one Mac, Atlas, and a setup as far as the story says
 // (kb/plans/2026-12-17-onboarding/design/setup-guide.html).
@@ -26,12 +34,57 @@ export function before(step: SetupStepId): Statuses {
   );
 }
 
+const PERMISSION_IDS_ALL: readonly DevicePermissionId[] = [
+  'full_disk_access',
+  'accessibility',
+  'screen_recording',
+  'automation_system_events',
+  'automation_finder',
+  'local_network',
+  'developer_tools',
+];
+
+export const VIBENCH_HOLDER = {
+  name: 'Vibench',
+  path: '/Users/me/.vibench/Vibench.app',
+  bundleId: 'dev.vibench.host',
+};
+
+export function permissionReport(
+  overrides: Partial<Record<DevicePermissionId, DevicePermissionStatus>> = {},
+  rest: Partial<Omit<DevicePermissionReport, 'items'>> = {},
+): DevicePermissionReport {
+  return {
+    holder: VIBENCH_HOLDER,
+    screenLocked: false,
+    checkedAt: ago(10),
+    stale: false,
+    items: PERMISSION_IDS_ALL.map((id) => ({
+      id,
+      status: overrides[id] ?? (id === 'local_network' || id === 'developer_tools' ? 'unknown' : 'not_determined'),
+    })),
+    ...rest,
+  };
+}
+
 export function guideWorld(
   statuses: Statuses,
-  { guide, online = true, ...parts }: Partial<World> & { guide?: Partial<SetupGuide>; online?: boolean } = {},
+  {
+    guide,
+    online = true,
+    permissions = permissionReport(),
+    ...parts
+  }: Partial<World> & {
+    guide?: Partial<SetupGuide>;
+    online?: boolean;
+    permissions?: DevicePermissionReport | null;
+  } = {},
 ): World {
   return world({
     devices: [device({ id: 'dev_local', name: 'Atlas', online, claudeProxy: null })],
+    deviceDetails: {
+      dev_local: deviceParts({ permissions: permissions ? { ...permissions, stale: !online || permissions.stale } : null }),
+    },
     projects: statuses.project === 'done' ? [RECIPES] : [],
     coordinators: [],
     agents: [ready('claude'), ready('codex'), away('agy', false)],

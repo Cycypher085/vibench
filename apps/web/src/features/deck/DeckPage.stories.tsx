@@ -4,9 +4,11 @@ import { paths } from '@/app/paths.ts';
 import { questionGroup, routerCall, worker, working } from '@/storybook/coordinator/build.ts';
 import { freshCoordinator } from '@/storybook/coordinator/home-demo.ts';
 import { holdFile } from '@/storybook/fake-server/files.ts';
+import { guideOf } from '@/storybook/fake-server/setup-guide.ts';
 import { agentDirectory, agentPresets, ago, issue, project, session, world } from '@/storybook/fixtures.ts';
 import { storyRouter } from '@/storybook/route.ts';
-import { server } from '@/storybook/runtime.ts';
+import { queryKeys } from '@/lib/query-keys.ts';
+import { queryClient, server } from '@/storybook/runtime.ts';
 import { coordinatorWorld } from '@/storybook/scenes/coordinators.ts';
 import { DeckPage } from './DeckPage.tsx';
 
@@ -230,6 +232,7 @@ type Story = StoryObj<typeof meta>;
 
 const updateWorld = {
   ...populated,
+  setupGuide: guideOf({}),
   update: {
     current: '1.0.0',
     latest: { version: '1.1.0', notes: '手机上的列表打开更快。', affectsPhone: true },
@@ -241,15 +244,29 @@ export const Update: Story = {
   parameters: { world: updateWorld },
   beforeEach: () => {
     localStorage.removeItem('vibench.dismiss-update.1.1.0');
+    localStorage.removeItem('vibench.dismiss-update.1.2.0');
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByText('Vibench 1.1.0 可以更新');
+    const updateCard = canvas.getByRole('region', { name: '更新提示' });
+    const setupCard = await canvas.findByRole('region', { name: '设置向导' });
+    expect(updateCard.getBoundingClientRect().bottom).toBeLessThanOrEqual(setupCard.getBoundingClientRect().top);
     await userEvent.click(canvas.getByRole('button', { name: '以后再说' }));
     await expect(canvas.queryByText('Vibench 1.1.0 可以更新')).toBeNull();
     await userEvent.click(canvas.getByRole('button', { name: '导航与账号' }));
     await userEvent.click(await within(document.body).findByText('可以更新到 1.1.0'));
     await within(document.body).findByText('vibench upgrade');
+    await userEvent.click(within(within(document.body).getByRole('dialog')).getByRole('button', { name: '关闭' }));
+    const show = async (version: string) => {
+      const { update } = updateWorld;
+      server.world.update = { ...update, latest: { ...update.latest, version } };
+      await queryClient.invalidateQueries({ queryKey: queryKeys.update });
+    };
+    await show('1.2.0');
+    await canvas.findByText('Vibench 1.2.0 可以更新');
+    await show('1.1.0');
+    await waitFor(() => expect(canvas.queryByRole('region', { name: '更新提示' })).toBeNull());
   },
 };
 export const PhoneUpdate: Story = { ...Update, globals: { viewport: { value: 'phone', isRotated: false } } };

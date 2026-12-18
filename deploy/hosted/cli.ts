@@ -125,8 +125,15 @@ function commit(ref: string) {
   if (result.status !== 0) throw new Error(`${ref} is not a commit`);
   return result.stdout.trim();
 }
-async function build(kind: 'hosted' | 'relay', fixture: string | undefined, ref: string, profile?: Profile) {
+async function build(
+  kind: 'hosted' | 'relay',
+  fixture: string | undefined,
+  ref: string,
+  profile?: Profile,
+  extras?: Record<string, string>,
+) {
   const sha = commit(ref);
+  if (profile === 'app' && !extras) throw new Error('app builds require --release and --install-script');
   const scratch = mkdtempSync(join(tmpdir(), 'vibench-release-'));
   const out = join(scratch, 'output');
   mkdirSync(out);
@@ -188,7 +195,15 @@ async function build(kind: 'hosted' | 'relay', fixture: string | undefined, ref:
     }
     const manifest = JSON.parse(readFileSync(join(out, 'build.json'), 'utf8'));
     if (!/^[a-f0-9]{40}$/.test(manifest.build)) throw new Error('invalid build');
-    const directory = outputDir(profile);
+    if (extras) {
+      for (const [name, path] of Object.entries(extras)) {
+        const body = readFileSync(resolve(process.env.INIT_CWD ?? process.cwd(), path));
+        writeFileSync(join(out, name), body);
+        manifest.files[name] = createHash('sha256').update(body).digest('hex');
+      }
+      writeFileSync(join(out, 'build.json'), JSON.stringify(manifest, null, 2) + '\n');
+    }
+    const directory = fixture && extras ? join(outputDir(profile), 'fixtures') : outputDir(profile);
     makePublicOutputDirectory(directory);
     const archive = join(directory, manifest.build + '.tar');
     run('tar', ['-cf', archive, '-C', out, '.']);
@@ -225,6 +240,8 @@ async function main() {
     allowPositionals: true,
     options: {
       profile: { type: 'string', multiple: true },
+      release: { type: 'string' },
+      'install-script': { type: 'string' },
       host: { type: 'string' },
       yes: { type: 'boolean' },
       fixture: { type: 'string' },
@@ -255,8 +272,20 @@ async function main() {
     throw new Error('--sha256 requires deploy with --archive and a SHA-256 digest');
   if (values['check-only'] && (command !== 'deploy' || values['local-target']))
     throw new Error('--check-only requires a production deploy');
+  const script = values['install-script'];
+  if (
+    (values.release !== undefined || script !== undefined) &&
+    (command !== 'build' || profile !== 'app' || !values.release || !script)
+  )
+    throw new Error('--release and --install-script belong together on hosted build --profile app');
   if (command === 'build') {
-    await build(kind, values.fixture, values.ref ?? 'HEAD', profile);
+    await build(
+      kind,
+      values.fixture,
+      values.ref ?? 'HEAD',
+      profile,
+      values.release && script ? { 'release.json': values.release, 'install.sh': script } : undefined,
+    );
     return;
   }
   if (values.fixture || values.ref) throw new Error('--fixture and --ref only belong to build');

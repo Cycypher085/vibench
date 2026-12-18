@@ -105,9 +105,9 @@ def place(page: str, copy: dict[str, dict[str, str]], values: dict[str, str], re
 def render(review: bool, copy: dict[str, dict[str, str]], facts: dict[str, str]) -> str:
     product = '\n'.join(strip_css((WEB / 'src/features' / name).read_text()) for name in PRODUCT_CSS)
     css = '\n'.join(
-        [fonts_css(), product, strip_css((SRC / 'kit.css').read_text()), strip_css((SRC / 'page.css').read_text())]
+        [fonts_css(), product, *(strip_css((SRC / name).read_text()) for name in ('kit.css', 'page.css', 'hero.css'))]
     )
-    script = (SRC / 'kit.js').read_text() + (SRC / 'page.js').read_text()
+    script = ''.join((SRC / name).read_text() for name in ('kit.js', 'page.js', 'hero.js'))
     page = (SRC / 'index.html').read_text()
     names = sorted(set(re.findall(r"K\.lu\('([\w-]+)'", script)) | set(re.findall(r'data-lu="([\w-]+)"', page)))
     icons = json.dumps({name: icon(name) for name in names}, ensure_ascii=False)

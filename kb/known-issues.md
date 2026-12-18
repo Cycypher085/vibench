@@ -20,6 +20,13 @@
 
 处理 7 项 · 暂缓 4 项 · 待用户安排 5 项。
 
+### KI-183 · Coordinator 中途改 role 的 `instructions` 会整段盖掉原有内容，没有人看得到（2026-12-17 登记）
+
+- **安排**：待用户安排（2026-12-17 登记）
+- **现象**：`set_preference` 带 `instructions` 时直接替换原文，返回、`read_status` 和名字卡片都不显示它。2026-12-17 live 上调整 `plan` 的模型时，「交付结论和 plan，不要实现」被换成了选模型的说明，之后三个 plan Worker 都没收到原来那句。
+- **处理方向**：返回里写出被换下的原文，卡片显示各 role 的 `instructions`。已写进 `kb/plans/2026-12-17-coordinator-memory.md`。
+- 依据：`packages/coordinator/src/preference/effective.ts` 的 `roleSettings`。
+
 ### KI-166 · Coordinator 写 Issue：Worker 的附件占用户的暂存配额，拒绝原因是中文原文（2026-12-13 登记）
 
 - **安排**：待定（2026-12-13 登记）

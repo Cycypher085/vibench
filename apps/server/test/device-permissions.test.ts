@@ -1,0 +1,24 @@
+import { expect, it } from '@vibench/test-kit';
+import { DevicePermissions } from '../src/domain/device-permissions.ts';
+it('late results cannot replace a new connection report', async () => {
+  let online = true;
+  const replies: Array<(v: unknown) => void> = [];
+  const row = { permissionReport: null, lastConnectedAt: '2026-01-01' };
+  const db = { update: () => ({ set: (v: object) => ({ where: () => ({ run: () => Object.assign(row, v) }) }) }) };
+  const gateway = { isOnline: () => online, sendCommand: () => new Promise((r) => replies.push(r)) };
+  const devices = { pick: () => row, publish: () => {} };
+  const service = new DevicePermissions(db as never, gateway as never, devices as never, () => new Date('2026-01-02'));
+  const old = service.run('a');
+  service.invalidate('a');
+  const current = service.run('a');
+  replies[1]!({ ok: true, payload: { screenLocked: true } });
+  await current;
+  replies[0]!({ ok: true, payload: { screenLocked: false } });
+  await expect(old).rejects.toThrow();
+  expect(service.present('a')).toMatchObject({ screenLocked: true, stale: false });
+  online = false;
+  expect(service.present('a')?.stale).toBe(true);
+  online = true;
+  row.lastConnectedAt = '2026-01-03';
+  expect(service.present('a')?.stale).toBe(true);
+});

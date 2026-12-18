@@ -1,0 +1,130 @@
+/* Overview (kb/plans/2026-12-17-overview-command/index.md「界面」): the card shares its frame, head, 「等你的事」,
+   writing, failed and folded rows with the Recap's (recap.css); drawn here are the head's time and 「重新整理」, the
+   lines as trees, and the boxes the program lists. No colour of its own: amber is only for 「等你的事」 and 「等你」. */
+
+/* The head: when it was written, what changed since, 「重新整理」 */
+.crd .ov .rc-bar { flex-wrap: wrap; row-gap: 5px; }
+.crd .ov .when { color: var(--rc-bar-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crd .ov .when + .ic-down { margin-left: auto; }
+.crd .ov .chg { margin-left: auto; font-weight: 500; }
+.crd .ov .redo { order: 2; margin: -2px -6px -2px auto; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--rc-bar-2) 55%, transparent); border-radius: 7px; font-size: 12.5px; line-height: 22px; font-weight: 550; white-space: nowrap; color: var(--bg); }
+.crd .ov .redo:hover { border-color: var(--bg); }
+.crd .ov .chg + .redo { margin-left: 3px; border-color: var(--bg); background: var(--bg); color: var(--rc-bar); }
+.crd .ov .redo:disabled { border-color: transparent; background: none; color: var(--rc-bar-2); font-weight: 400; cursor: default; }
+
+/* 「等你的事」: a line under each for the Tasks it holds up */
+.crd .ov .rc-sec ul { gap: 10px; }
+.crd .ov .holds { display: block; font-size: 13px; line-height: 20px; color: var(--need-text); }
+.crd .ov .rc-sec.need.settled { border-color: transparent; background: var(--fill); }
+.crd .ov .rc-sec.need.settled .name { color: var(--text-1); }
+.crd .ov .off .holds { color: var(--text-2); }
+
+/* A line of work */
+.crd .ov .ln { padding: 13px 18px 12px; border-top: 1px solid var(--line); }
+.crd .ov .rc-head + :is(.ln, .all, .raw) { margin-top: 12px; }
+.crd .ov .need + .ln { border-top: 0; }
+.crd .ov .need + .all { border-top: 0; margin-top: 4px; }
+.crd .ov .ln-h { font-size: 14.5px; line-height: 24px; }
+.crd .ov .ln-h b { margin-right: 12px; font-size: 16px; font-weight: 650; }
+.crd .ov .rows { margin: 2px 0 0; padding: 0; list-style: none; }
+.crd .ov .rows > li { position: relative; padding: 5px 0 5px 24px; }
+/* The tree: a bend each row, the line going on below all but the last, as the left column's child rows */
+.crd .ov .rows > li::before { content: ''; position: absolute; left: 7px; top: 0; width: 12px; height: 16px; border: solid var(--conn); border-width: 0 0 1.5px 1.5px; border-bottom-left-radius: 7px; }
+.crd .ov .rows > li:not(:last-child)::after { content: ''; position: absolute; left: 7px; top: 0; bottom: 0; border-left: 1.5px solid var(--conn); }
+.crd .ov .tk { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 9px; }
+.crd .ov .tk > .si { margin-top: 3px; vertical-align: 0; }
+.crd .ov .si-none { color: var(--text-3); }
+.crd .ov .si-none::before { border-style: dashed; border-radius: 3.5px; }
+.crd .ov .tt { font-size: 14.5px; line-height: 22px; font-weight: 500; }
+.crd .ov .tt .ref { margin-right: 7px; font-weight: 400; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.crd .ov .nt { font-size: 14.5px; line-height: 23px; }
+.crd .ov .dep { font-size: 13px; line-height: 20px; color: var(--text-2); }
+.crd .ov .fx { grid-column: 3; grid-row: 1 / 3; max-width: 168px; text-align: right; font-size: 13.5px; line-height: 22px; }
+.crd .ov .fx .w { display: block; margin-left: auto; text-align: right; font-size: 12.5px; line-height: 20px; color: var(--text-2); overflow-wrap: anywhere; }
+.crd .ov .fx.one { display: flex; align-items: flex-start; gap: 8px; max-width: 220px; }
+.crd .ov .fx.one .w { order: -1; line-height: 22px; }
+.crd .ov .fx .w:hover { color: var(--text-1); }
+.crd .ov .rest { grid-column: 2; grid-row: 2; }
+.crd .ov .ov-st { white-space: nowrap; }
+.crd .ov .ov-st s { text-decoration: none; color: var(--text-2); }
+.crd .ov .ov-st strong { font-weight: 650; }
+.crd .ov .you { margin-right: 6px; padding: 1px 6px; border: 1px solid var(--need-line); border-radius: 5px; background: var(--need); color: var(--need-text); font-size: 12px; line-height: 18px; font-weight: 600; }
+/* A sentence that may no longer hold: grey, but what changed and how it stands now stay black */
+.crd .ov .stale { color: var(--text-2); font-weight: 400; }
+.crd .ov .stale .hit, .crd .ov .hit { color: var(--text-1); }
+.crd .ov .rc-head .stale { font-weight: 600; }
+.crd .ov .hit i { font-weight: 600; }
+.crd .ov .is { font-style: normal; white-space: nowrap; }
+.crd .ov .was .is { color: var(--text-2); }
+/* 「做完了 N 个」「不做了 N 个」, opened in place */
+.crd .ov .more { display: inline-flex; align-items: center; gap: 9px; font-size: 13.5px; line-height: 22px; color: var(--text-2); }
+.crd .ov .more .ic { width: 14px; height: 14px; margin-left: -5px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; transition: transform 0.15s; }
+.crd .ov .more:hover { color: var(--text-1); }
+.crd .ov [aria-expanded='true'] > .ic-chev { transform: rotate(90deg); }
+.crd .ov .few { margin: 2px 0 4px 25px; padding: 0; list-style: none; }
+.crd .ov .few li { display: flex; gap: 8px; padding: 2px 0; font-size: 13.5px; line-height: 21px; }
+.crd .ov .few .ref { flex: none; min-width: 30px; color: var(--text-2); }
+/* A line all done when written: one row where it stood; several of them together without rules between */
+.crd .ov .all { border-top: 1px solid var(--line); }
+.crd .ov .all + .all { border-top: 0; margin-top: -8px; }
+.crd .ov .all-h { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; padding: 9px 18px; font-size: 14px; line-height: 22px; text-align: left; }
+.crd .ov .all-h b { font-weight: 500; }
+.crd .ov .all-h span { margin-left: auto; font-size: 13.5px; color: var(--text-2); white-space: nowrap; }
+.crd .ov .all-h .ic { margin-left: 0; width: 14px; height: 14px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; color: var(--text-2); transition: transform 0.15s; }
+.crd .ov .all-h:hover { background: var(--row-hover); }
+.crd .ov .all-b { padding: 0 18px 14px; }
+.crd .ov .all-b > p { font-size: 14.5px; line-height: 23px; }
+.crd .ov .all-b .few { margin-left: 0; }
+/* What the program lists: grey boxes, apart from the lines the Coordinator drew */
+.crd .ov .box { margin: 12px 18px 14px; padding: 12px 16px 10px; border-radius: 10px; background: var(--fill); }
+.crd .ov .box .ln-h b { font-size: 15px; }
+.crd .ov .box .si-done::after { border-color: var(--fill); }
+.crd .ov .raw { margin: 14px 18px 0; white-space: pre-wrap; font-size: 14.5px; line-height: 24px; }
+.crd .ov > :is(.ln, .all):last-child { margin-bottom: 4px; }
+
+/* A narrow middle column, and the phone: everything below one another */
+@container recap (max-width: 460px) {
+  .crd .ov .redo, .crd .ov .chg + .redo { order: 0; margin-left: auto; }
+  .crd .ov .chg { order: 3; flex-basis: 100%; margin: 0; }
+  .crd .ov .ln { padding: 12px 14px 11px; }
+  .crd .ov .ln-h b { display: block; margin: 0; }
+  .crd .ov .rows { margin-top: 4px; }
+  .crd .ov .rows > li { padding: 6px 0 6px 20px; }
+  .crd .ov .rows > li::before { left: 5px; width: 10px; height: 17px; }
+  .crd .ov .rows > li:not(:last-child)::after { left: 5px; }
+  .crd .ov .tk { grid-template-columns: 16px minmax(0, 1fr); }
+  .crd .ov .fx { grid-column: 2; grid-row: 2; max-width: none; text-align: left; }
+  .crd .ov .fx .w { display: inline; text-align: left; }
+  .crd .ov .fx.one { display: block; }
+  .crd .ov .fx .w::before { content: '· '; }
+  .crd .ov .you { margin-right: 7px; }
+  .crd .ov .rest { grid-column: 2; grid-row: 3; }
+  .crd .ov .all-h { padding: 10px 14px; }
+  .crd .ov .all-b { padding: 0 14px 14px; }
+  .crd .ov .box { margin: 10px 14px 14px; padding: 12px 12px 8px; }
+  .crd .ov .raw { margin: 12px 14px 0; }
+}
+.crd.mobile .ov :is(.nt, .ln-h, .tt), .crd.mobile .ov .rc-sec li { font-size: 15px; line-height: 24px; }
+.crd.mobile .ov :is(.more, .all-h) { min-height: 32px; }
+.crd.mobile .ov .redo { position: relative; }
+.crd.mobile .ov .redo::after { content: ''; position: absolute; inset: -10px -8px; }
+
+/* The commands by the input (「入口」): two buttons side by side, or a 「命令」 menu where the line has no room */
+.crd .under > .rc-btn + .rc-btn { margin-left: 8px; }
+.crd .rc-btn:disabled { border-color: var(--line); color: var(--text-2); font-weight: 400; background: none; cursor: default; }
+.crd .under > .cmd-btn { display: none; }
+@container (max-width: 370px) {
+  .crd .under > .rc-btn:not(.cmd-btn) { display: none; }
+  .crd .under > .cmd-btn { display: inline-flex; padding: 0 10px; }
+}
+.crd .rc-btn[aria-expanded='true'], .crd.mobile .rc-ph[aria-expanded='true'] { background: var(--fill-hover); }
+/* It stands in the body: the page's own box (`.crd`: three columns' width, a size container) is undone. */
+.crd.cmds.cmds { min-width: 0; container-type: normal; }
+.crd.cmds { display: block; position: relative; z-index: 50; height: auto; min-height: 0; max-height: var(--radix-popover-content-available-height); overflow-y: auto; overscroll-behavior: contain; padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--pop); box-shadow: var(--shadow); outline: none; }
+.crd .cmd { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 11px; align-items: start; width: 100%; min-height: 58px; padding: 8px 11px; border-radius: 10px; text-align: left; }
+.crd .cmd:hover:not(:disabled), .crd .cmd:focus-visible { background: var(--row-hover); }
+.crd .cmd .ic { margin-top: 3px; }
+.crd .cmd b { display: block; font-size: 15.5px; line-height: 22px; font-weight: 600; }
+.crd .cmd .about { display: block; font-size: 13.5px; line-height: 20px; color: var(--text-2); }
+.crd .cmd:disabled { color: var(--text-2); cursor: default; }
+.crd .cmd:disabled b { font-weight: 400; }

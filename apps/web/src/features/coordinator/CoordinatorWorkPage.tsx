@@ -81,6 +81,8 @@ export interface CoordinatorWork {
   projectId?: string;
   /** The starts a Recap can be asked from; without them it cannot be asked. */
   recap?: CoordinatorDetail['recap'];
+  /** Where the newest Overview is, for a page that only holds history. */
+  overviewCard?: CoordinatorDetail['overviewCard'];
   /** Given by the page in the desktop layout, so that reading is reported; the phone has its own. */
   readMark?: ReadMark;
 }
@@ -163,8 +165,8 @@ export interface CoordinatorWorkPageProps extends CoordinatorActions {
   onCompose: () => () => void;
   /** Enter on a draft that is not blank and not already waiting: the owner sends it, exactly as typed. */
   onSend: () => void;
-  /** Sends a `/recap` past the draft (RecapStart.tsx); without it no button. */
-  onRecap?: RecapSending['send'];
+  /** Sends a command (`/recap`, `/overview`) past the draft (RecapStart.tsx); without it no buttons. */
+  onCommand?: RecapSending['send'];
   /** The Worker the last words from the Router's input went straight to, until the user types or sends again. */
   sentTo?: string | null;
   /** Talking with Workers in their sessions; without it they are read only. Not offered once ended. */
@@ -217,7 +219,7 @@ export function CoordinatorWorkPage({
   onDraft,
   onCompose,
   onSend,
-  onRecap,
+  onCommand,
   sentTo = null,
   talk,
   attachments,
@@ -433,7 +435,7 @@ export function CoordinatorWorkPage({
                 onDraft={onDraft}
                 onCompose={onCompose}
                 onSend={onSend}
-                onRecap={onRecap}
+                onCommand={onCommand}
                 onEntry={(seq) => {
                   if (!mobile) setPanel(null);
                   setJump((held) => ({ entry: seq, token: (held?.token ?? 0) + 1 }));

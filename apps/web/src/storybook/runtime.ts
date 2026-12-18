@@ -1,6 +1,7 @@
 import { createFormDock } from '@/features/form-dock/dock-store.ts';
 import { createAnswerStore } from '@/lib/coordinator-answer-draft.ts';
 import { createKeptDraftStore } from '@/lib/coordinator-draft.ts';
+import { createPermissionAsksStore } from '@/lib/permissions.ts';
 import { onlineManager, QueryCache, QueryClient } from '@tanstack/react-query';
 import { onlineWhileVersionsAllow } from '@/lib/connection/online.ts';
 import { keepDataOnVersionError } from '@/lib/connection/queries.ts';
@@ -59,6 +60,9 @@ export const coordinatorDrafts = createKeptDraftStore(drafts);
 
 /** The answer panel's drafts, as the app's runtime holds them. */
 export const answerDrafts = createAnswerStore(() => window.sessionStorage);
+
+/** Per-device macOS permission waiting state, cleared between stories (.storybook/preview.tsx). */
+export const permissionAsks = createPermissionAsksStore();
 
 const waiting = new Set<() => void>();
 

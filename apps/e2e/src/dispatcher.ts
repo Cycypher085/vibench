@@ -66,6 +66,8 @@ export function startDispatcher(run: Run, binary: string, options: DispatcherOpt
   }
   const herdrWrapper = hasCli && options.herdrSession ? connectHerdrSession(isolatedHome, options.herdrSession) : undefined;
   const env = childEnv({
+    VIBENCH_PERMISSION_PROBE: join(DISPATCHER_DIR, 'test/support/fake-permission-probe.ts'),
+    VIBENCH_FAKE_PERMISSIONS: join(run.root, options.id + '-permissions.json'),
     VIBENCH_SERVER_URL: options.serverUrl,
     VIBENCH_DISPATCHER_TOKEN: options.token,
     VIBENCH_DISPATCHER_ID: options.id,

@@ -16,6 +16,10 @@ import type {
   CoordinatorPreference,
   Device,
   DeviceDetail,
+  DevicePermissionOutcome,
+  DevicePermissionReport,
+  DevicePermissionRequestId,
+  DevicePermissionRequestMode,
   ExecutePlanInput,
   FollowUpAgentSettings,
   FollowUpKind,
@@ -211,7 +215,13 @@ export interface DeviceFile {
 
 /** What the devices page wrote, as it arrived. */
 export type DeviceWrite =
-  | { call: 'checkDevice' | 'removeDevice'; deviceId: string }
+  | { call: 'checkDevice' | 'checkDevicePermissions' | 'removeDevice'; deviceId: string }
+  | {
+      call: 'requestDevicePermission';
+      deviceId: string;
+      permission: DevicePermissionRequestId;
+      mode?: DevicePermissionRequestMode;
+    }
   | { call: 'setSshTarget'; deviceId: string; sshTarget: string | null }
   | { call: 'authorizeAccess' | 'revokeAccess'; subId: string; masterId: string }
   | { call: 'createPairing'; name?: string }
@@ -286,7 +296,9 @@ export interface PushWorld {
 export type StoredPreset = AgentPreset & { deletedAt?: string | null };
 
 /** What a device's details add to its list entry. */
-export type DeviceParts = Pick<DeviceDetail, 'access' | 'agents' | 'checks'>;
+export type DeviceParts = Pick<DeviceDetail, 'access' | 'agents' | 'checks'> & {
+  permissions?: DeviceDetail['permissions'];
+};
 
 /** What the server holds for one story. Stories build it with the helpers in fixtures.ts. */
 export interface World {
@@ -365,6 +377,10 @@ export interface World {
    * tool installed meanwhile. Without it a check finds what was there before.
    */
   recheck?: Record<string, Partial<DeviceParts & Device>>;
+  /** What the next permission check finds on a device; without it, updates checkedAt on the stored report. */
+  recheckPermissions?: Record<string, DevicePermissionReport | null>;
+  /** Explicit outcome overrides for POST /api/devices/:id/permissions/:permission/request. */
+  permissionOutcomes?: Record<string, Partial<Record<DevicePermissionRequestId, DevicePermissionOutcome>>>;
   /**
    * Each device's processes, machine and charts. A device without an
    * entry has no sample yet; with one, the list and pushes carry its summary as Device.processes.
@@ -372,6 +388,8 @@ export interface World {
   monitors?: Record<string, MonitorScene>;
   /** What Vibench takes on each device (scenes/storage.ts). */
   storage?: import('@vibench/http').StorageResponse;
+  /** Each Coordinator's work report by its id (scenes/work-report.ts); 404 without one. */
+  workReports?: Record<string, import('./work-reports.ts').WorkReportScene>;
   /** What measuring a device comes to, by its id; without an entry, the result it had, now. */
   storageNext?: Record<string, Partial<import('@vibench/http').StorageDevice>>;
   /** The server's VIBENCH_PUBLIC_URL; null: not set, so adding a device fails with 503. */

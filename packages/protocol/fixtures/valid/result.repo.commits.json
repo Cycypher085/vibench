@@ -1,0 +1,12 @@
+{
+  "kind": "result",
+  "id": "cmd_commits",
+  "name": "repo.commits",
+  "ok": true,
+  "payload": {
+    "commits": [
+      { "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "authoredAt": "2026-11-20T00:15:00Z", "title": "Update docs", "code": false, "own": true }
+    ],
+    "more": 1
+  }
+}

@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
+import type { DevicePermissionReport, DevicePermissionRequestMode } from '@/lib/api/types.ts';
 import {
   GROUPS,
   type PermissionAsks,
   type PermissionId,
-  type PermissionReport,
+  type PermissionRequestError,
   type PermissionState,
   type PermissionWords,
   permissionSummary,
@@ -12,60 +13,90 @@ import {
   SUGGESTED,
 } from '@/lib/permissions.ts';
 import { Ic } from '../coordinator/parts.tsx';
-import { Btn, Group, LinkButton, Note } from '../setup-guide/parts.tsx';
+import { Btn, Cmd, Group, LinkButton, Note } from '../setup-guide/parts.tsx';
 import '../setup-guide/setup-guide.css';
 
 // The permissions of macOS, a row each, in 设置向导 and on the device page. Display only: whoever renders it
 // asks the device, opens System Settings on it and looks again while one is waited for
-// (kb/plans/2026-12-17-onboarding/permissions.md). Under `.crd .sg`.
+// (kb/plans/2026-12-17-onboarding/permissions.md). Under `.crd .sg` or `.crd.sg-embed`.
 
 export interface PermissionPanelProps {
   /** The device's name, as the user sees it. */
   device: string;
-  /** What the device said last; null when it cannot be asked: then each row says where to turn it on by hand. */
-  report: PermissionReport | null;
+  /** What the device said last; null when never checked yet. */
+  report: DevicePermissionReport | null;
   asks: PermissionAsks;
-  /** The device is away, or a press is on its way. */
+  /** The device is away, or buttons should be disabled. */
   disabled?: boolean;
-  /** Something above the rows comes first, so none of them has the black button. */
+  /** Something above the rows comes first (or on the device page), so none of them has the black button. */
   quiet?: boolean;
-  onOpen: (id: PermissionId) => void;
+  /** True while a manual re-check is in flight. */
+  checking?: boolean;
+  /** Error from the last manual re-check, if any. */
+  checkError?: Error | null;
+  onOpen: (id: PermissionId, mode?: DevicePermissionRequestMode) => void;
   onCheck: () => void;
+  onSettle?: (id: PermissionId) => void;
 }
 
 const HOLDER = 'Vibench';
 
-export function PermissionPanel({ device, report, asks, disabled, quiet, onOpen, onCheck }: PermissionPanelProps) {
+export function PermissionPanel({
+  device,
+  report,
+  asks,
+  disabled,
+  quiet,
+  checking,
+  checkError,
+  onOpen,
+  onCheck,
+  onSettle,
+}: PermissionPanelProps) {
   const summary = report && permissionSummary(report, asks);
-  const holder = report?.holder.name ?? HOLDER;
-  return GROUPS.map(({ name, about, ids }) => (
-    <Group
-      key={name}
-      name={name}
-      about={ids === SUGGESTED ? (summary?.suggested ?? about) : about}
-      aside={
-        ids === SUGGESTED &&
-        report && (
-          <LinkButton disabled={disabled} onClick={onCheck}>
-            重新检查
-          </LinkButton>
-        )
-      }
-    >
-      {ids.map((id) => (
-        <PermissionRow
-          key={id}
-          id={id}
-          state={summary?.states[id] ?? null}
-          device={device}
-          holder={holder}
-          disabled={disabled}
-          first={!quiet && summary?.next === id}
-          onOpen={() => onOpen(id)}
-        />
+  const holder = report?.holder.name || HOLDER;
+  const holderPath = report?.holder.path ?? '';
+  return (
+    <>
+      {checkError && (
+        <Note icon="alert" red>
+          没能重新检查：{checkError.message}
+        </Note>
+      )}
+      {GROUPS.map(({ name, about, ids }) => (
+        <Group
+          key={name}
+          name={name}
+          about={ids === SUGGESTED ? (summary?.suggested ?? about) : about}
+          aside={
+            ids === SUGGESTED &&
+            (report || !disabled) && (
+              <LinkButton disabled={disabled || checking} onClick={onCheck}>
+                {checking ? '正在检查…' : report ? '重新检查' : '立即检查'}
+              </LinkButton>
+            )
+          }
+        >
+          {ids.map((id) => (
+            <PermissionRow
+              key={id}
+              id={id}
+              state={summary?.states[id] ?? null}
+              device={device}
+              holder={holder}
+              holderPath={holderPath}
+              disabled={disabled || asks.requesting === id}
+              first={!quiet && summary?.next === id}
+              screenFollowUp={id === 'screen_recording' && asks.screenFollowUp}
+              requestError={asks.error?.id === id ? asks.error : null}
+              onOpen={(mode) => onOpen(id, mode)}
+              onSettle={onSettle ? () => onSettle(id) : undefined}
+            />
+          ))}
+        </Group>
       ))}
-    </Group>
-  ));
+    </>
+  );
 }
 
 const MARKS: Record<'off' | 'wait' | 'on' | 'na' | 'unknown', ReactNode> = {
@@ -98,25 +129,51 @@ const MARKS: Record<'off' | 'wait' | 'on' | 'na' | 'unknown', ReactNode> = {
 
 interface RowProps {
   id: PermissionId;
-  /** null: the device cannot say, the user turns it on by hand. */
+  /** null: the device has not reported yet, the user turns it on by hand. */
   state: PermissionState | null;
   device: string;
   /** Whose name it is kept under, as System Settings lists it. */
   holder: string;
+  /** Full path of the holder app/binary, for '+' and ⇧⌘G instructions. */
+  holderPath?: string;
   disabled?: boolean;
   /** It has the page's black button. */
   first?: boolean;
-  onOpen: () => void;
+  /** Screen recording just became granted while waiting; show the bypass-picker reminder. */
+  screenFollowUp?: boolean;
+  /** Error from the last request on this row, if any. */
+  requestError?: PermissionRequestError | null;
+  onOpen: (mode?: DevicePermissionRequestMode) => void;
+  onSettle?: () => void;
 }
 
 /** One permission. Its state becomes looks and words only here (setup-guide.md「一项授权的状态」). */
-export function PermissionRow({ id, state, device, holder, disabled, first, onOpen }: RowProps) {
+export function PermissionRow({
+  id,
+  state,
+  device,
+  holder,
+  holderPath = '',
+  disabled,
+  first,
+  screenFollowUp,
+  requestError,
+  onOpen,
+  onSettle,
+}: RowProps) {
   const words = permissionWords(id, holder);
   const path = settingsPath(words.pane);
-  const open = (text: string) => (
-    <Btn kind={first ? 'go' : ''} disabled={disabled} onClick={onOpen}>
+  const open = (text: string, mode?: DevicePermissionRequestMode) => (
+    <Btn kind={first ? 'go' : ''} disabled={disabled} onClick={() => onOpen(mode)}>
       {text}
     </Btn>
+  );
+  const errorNote = requestError && (
+    <Note icon="alert" red>
+      {requestError.uncertain
+        ? `没收到「${device}」的回复，系统授权窗口可能已经打开。先处理它，再点「重新检查」。`
+        : `没能打开：${requestError.message}`}
+    </Note>
   );
   const row = ({
     mark,
@@ -141,6 +198,7 @@ export function PermissionRow({ id, state, device, holder, disabled, first, onOp
       </div>
       <div className={`act ${tone}`}>{act}</div>
       {children}
+      {state !== 'on' && state !== 'na' && errorNote}
     </div>
   );
   switch (state) {
@@ -157,13 +215,38 @@ export function PermissionRow({ id, state, device, holder, disabled, first, onOp
         ),
       });
     case 'on':
-      return row({ mark: 'on', act: '已允许', tone: 'on', done: true, children: <p className="wide">{words.granted}</p> });
+      return row({
+        mark: 'on',
+        act: '已允许',
+        tone: 'on',
+        done: true,
+        children: (
+          <>
+            <p className="wide">{words.granted}</p>
+            {screenFollowUp && (
+              <Note>「{device}」上可能弹出「绕过窗口选择器」的框，点「允许」（Allow）。</Note>
+            )}
+          </>
+        ),
+      });
     case 'wait':
       return row({
         mark: 'wait',
         act: `等你在「${device}」上${words.asks ? '点「允许」' : '打开'}…`,
         tone: 'wait',
-        children: <Waiting id={id} words={words} device={device} holder={holder} path={path} onAgain={onOpen} disabled={disabled} />,
+        children: (
+          <Waiting
+            id={id}
+            words={words}
+            device={device}
+            holder={holder}
+            holderPath={holderPath}
+            path={path}
+            onOpen={onOpen}
+            onSettle={onSettle}
+            disabled={disabled}
+          />
+        ),
       });
     case 'late':
       return row({
@@ -173,7 +256,8 @@ export function PermissionRow({ id, state, device, holder, disabled, first, onOp
           <>
             <Facts words={words} />
             <Note icon="clock">
-              等了 2 分钟，还没看到它打开。也可以自己去 {path}，打开 {holder}。
+              等了 2 分钟，还没看到它打开。「{device}」上可能还开着系统授权窗口。先处理它，再点「重新检查」。也可以自己去{' '}
+              {path}，打开 {holder}。
             </Note>
           </>
         ),
@@ -189,10 +273,22 @@ export function PermissionRow({ id, state, device, holder, disabled, first, onOp
           </>
         ),
       });
+    case 'unavailable':
+      return row({
+        mark: 'unknown',
+        hint: '系统不让查开没开',
+        act: open('去点一下'),
+        children: (
+          <>
+            <Facts words={words} />
+            <Note icon="alert">「{device}」现在没连局域网，连上后再点。</Note>
+          </>
+        ),
+      });
     case 'denied':
       return row({
         mark: 'off',
-        act: open('去设置里打开'),
+        act: open('去设置里打开', 'settings'),
         children: (
           <>
             <Facts words={words} />
@@ -219,7 +315,7 @@ export function PermissionRow({ id, state, device, holder, disabled, first, onOp
       return row({
         mark: 'unknown',
         act: (
-          <LinkButton disabled={disabled} onClick={onOpen}>
+          <LinkButton disabled={disabled} onClick={() => onOpen()}>
             再点一次
           </LinkButton>
         ),
@@ -255,22 +351,55 @@ function Waiting({
   words,
   device,
   holder,
+  holderPath,
   path,
   disabled,
-  onAgain,
+  onOpen,
+  onSettle,
 }: {
   id: PermissionId;
   words: PermissionWords;
   device: string;
   holder: string;
+  holderPath: string;
   path: string;
   disabled?: boolean;
-  onAgain: () => void;
+  onOpen: (mode?: DevicePermissionRequestMode) => void;
+  onSettle?: () => void;
 }) {
   return (
     <div className="sg-wait wide">
       <div>
-        {words.asks ? (
+        {words.addByPath ? (
+          <>
+            <p>
+              {id === 'full_disk_access' ? (
+                <>
+                  列表里通常没有 <b>{holder}</b>。点列表下面的「+」，按 ⇧⌘G 粘贴下面路径，选中 <b>{holder}</b>{' '}
+                  后打开开关；也可以把访达里已经选中的 <b>{holder}</b> 直接拖进列表。打开后这里几秒内会变成「已允许」。
+                </>
+              ) : (
+                <>
+                  列表里没有 <b>{holder}</b> 的话，点列表下面的「+」，按 ⇧⌘G 粘贴下面路径，选中 <b>{holder}</b>{' '}
+                  后打开开关；也可以把访达里已经选中的 <b>{holder}</b> 直接拖进列表。系统不让查这一项，打开后回来接着做就行。
+                </>
+              )}
+            </p>
+            {holderPath && <Cmd text={holderPath} />}
+            <p>
+              没看到？自己去 {path}。{' '}
+              <LinkButton disabled={disabled} onClick={() => onOpen('settings')}>
+                再打开一次
+              </LinkButton>
+              {words.blind && onSettle && (
+                <>
+                  {' · '}
+                  <LinkButton onClick={onSettle}>点好了</LinkButton>
+                </>
+              )}
+            </p>
+          </>
+        ) : words.asks ? (
           <>
             <p>
               {id === 'automation' ? (
@@ -279,30 +408,40 @@ function Waiting({
                 </>
               ) : (
                 <>
-                  「{device}」上弹出了一个框，点<b>「允许」</b>。
+                  「{device}」上弹出了一个框，点<b>「允许」</b>。系统不让查这一项，点完回来接着做就行。
                 </>
               )}
             </p>
             <p>
-              没看到框？在 {path} 里打开 {holder}。
+              没看到框？
+              <LinkButton disabled={disabled} onClick={() => onOpen('settings')}>
+                打开系统设置
+              </LinkButton>
+              （{path}）
+              {words.blind && onSettle && (
+                <>
+                  {' · '}
+                  <LinkButton onClick={onSettle}>点好了</LinkButton>
+                </>
+              )}
             </p>
           </>
         ) : (
           <>
             <p>
-              在「{device}」的系统设置里，打开 <b>{holder}</b> 旁边的开关。
-              {words.blind ? '系统不让查这一项，打开后回来接着做就行。' : '打开后这里几秒内会变成「已允许」。'}
+              在「{device}」的系统设置里，打开 <b>{holder}</b> 旁边的开关。打开后这里几秒内会变成「已允许」。
             </p>
             {id === 'screen_recording' && (
               <p>
-                接着 macOS 会再弹一个框，说 {holder} 要「绕过系统私有的窗口选择器」。它说的是同一件事，点「允许」。
+                接着 macOS 会再弹一个框，说 {holder} 要「绕过系统私有的窗口选择器」。它说的是同一件事，点「允许」。如果系统提示退出并重新打开，已有运行中的会话时先选「稍后」。
               </p>
             )}
             <p>
-              没看到？自己去 {path}。
-              <LinkButton disabled={disabled} onClick={onAgain}>
-                再打开一次
+              没看到框？
+              <LinkButton disabled={disabled} onClick={() => onOpen('settings')}>
+                打开系统设置
               </LinkButton>
+              ，或自己去 {path}。
             </p>
           </>
         )}

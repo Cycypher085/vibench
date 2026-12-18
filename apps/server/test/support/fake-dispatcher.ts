@@ -499,6 +499,7 @@ function defaultResponder(command: ScriptedCommand): Reply {
       ok: true,
       payload: { root: '/test', entries: [], store: null, diskTotalBytes: 0, diskFreeBytes: 0 },
     };
+  if (command.name === 'permission.check') return loadFixture<Result>('result.permission.check');
   if (command.name === 'device.check')
     return {
       kind: 'result',

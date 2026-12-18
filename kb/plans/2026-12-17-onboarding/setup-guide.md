@@ -454,7 +454,7 @@ Coordinator 选不出模型时，红框里每个候选写一句：
 - [x] 1. 复现 11-14 的整理回报失败（先写测试）：现在的检查拦得住，复现不了，见「风险与待定」
 - [x] 2. `steps.ts` 和测试
 - [x] 3. 表、迁移、接口、API 版本；协议的 `fs.create`（示例消息 → zod → `pnpm gen:schema`，单独提交）
-- [x] 4. `vibench setup`（真实终端那一遍在总 plan 的整体验收里做，T27）
+- [x] 4. `vibench setup`（真实终端那一遍在总 plan 的整体验收里做，T71）
 - [x] 5. 第 1–5 步的页面、菜单、首页卡片（照[视觉稿](design/setup-guide.html)）
 - [x] 6. 第 3 步的模型表和写配置文件；第 6 步用 Claude、Codex、Antigravity 各走一遍
 - [x] 7. 文档和走查（`verification-steps.md`「设置向导」A、B、C，手机宽度走六步，只登录 Codex 时单独开一个 Issue）
@@ -474,4 +474,4 @@ Coordinator 选不出模型时，红框里每个候选写一句：
 - **命令**：相关文件、`pnpm test:stories`，收尾 `pnpm test --changed` 和 `pnpm typecheck`。向导也会出现在托管 Web 里，按 `kb/docs/testing.md`「托管检查什么时候跑」判断。
 - **核对清单**：R1、R2、R5（写文件的命令超时时可能已经写成了，重试要当成功）、R4（第 6 步开工可能成功但启动失败）、R7、R9（切换步骤、刷新后输入还在）、R11（`setup` 对着真实的终端和 `launchctl` 走一次）。
 - **走查**（`pnpm stack`，空库，真实的 claude，用 Sonnet）：`verification-steps.md` 第 1 步（登录后进向导）、第 2 和 3 步（非 git 目录、git 仓库，从向导里做）、第 11 和 12 步（未登录、恢复后继续）、第 4 步（向导之后单独开一个 Issue）、「双 Agent 选择走查」，再跑 `pnpm --filter @vibench/e2e coordinator-smoke`。T9 合并后，第 2、3、6 步用真实的 codex 和 agy 各走一遍。第 3 步会写 `~/.agents/coordinator.yaml`：本机已有这个文件时不会被改，所以「新建」这条路用单独的 HOME 走，或放到 Orbit 的新账号上走，不挪动用户自己的文件。新增一节「设置向导」写进 `verification-steps.md`。
-- **真机**：并入总 plan 的整体验收（T27），包括在真实终端里跑 `vibench setup`。用户已定（D20）：在 node 新建的 macOS 账号里做，不在 Atlas 的当前账号做，那里会动到 live。
+- **真机**：并入总 plan 的整体验收（T71），包括在真实终端里跑 `vibench setup`。用户已定（D20）：在 node 新建的 macOS 账号里做，不在 Atlas 的当前账号做，那里会动到 live。

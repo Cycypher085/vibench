@@ -21,6 +21,7 @@ import {
 } from './config.ts';
 import type { AdminContext } from './context.ts';
 import { ensureHomeDir } from './home.ts';
+import { installApp } from './app.ts';
 import { confirm } from './io.ts';
 import { LABELS, plistPath } from './launchd.ts';
 import { relayStatus } from './node-admin.ts';
@@ -97,6 +98,7 @@ async function prepare(ctx: AdminContext, options: SetupOptions, record: SetupRe
   const { paths, io } = ctx;
   if (!existsSync(paths.current)) throw new Error(`${paths.current} 不存在：先用 install.sh 安装`);
   ensureHomeDir(ctx.home);
+  installApp(ctx);
   const before = existsSync(paths.config) ? readConfig(paths.config).config : undefined;
   let config = before ? fillDefaults(before).config : initialConfig();
   config = await portlessStep(ctx, options.yes, config, record);
@@ -153,7 +155,11 @@ export async function portlessStep(
   if (held.kind !== 'taken') {
     const agreed =
       yes ||
-      (await confirm(io, `找到了 Portless：登记 https://${DEFAULT_PORTLESS_NAME}.localhost 作为本机的浏览器入口吗？`, true));
+      (await confirm(
+        io,
+        `找到了 Portless：登记 https://${DEFAULT_PORTLESS_NAME}.localhost 作为本机的浏览器入口吗？`,
+        true,
+      ));
     if (agreed) return register(DEFAULT_PORTLESS_NAME);
     record.portless = 'declined';
     return config;
@@ -172,8 +178,7 @@ export async function portlessStep(
       continue;
     }
     const state = nameState(listed.routes, name, port);
-    if (state.kind === 'taken')
-      return skip(`https://${name}.localhost 也已经指向 localhost:${state.port}，跳过了。`);
+    if (state.kind === 'taken') return skip(`https://${name}.localhost 也已经指向 localhost:${state.port}，跳过了。`);
     return register(name);
   }
 }

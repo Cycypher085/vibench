@@ -46,6 +46,8 @@ export type * from './push.ts';
 export type * from './version.ts';
 export type * from './agent-presets.ts';
 export type * from './coordinators.ts';
+export type * from './work-report.ts';
 export type * from './deck.ts';
 export type * from './setup-guide.ts';
+export type * from './permissions.ts';
 export type * from './storage.ts';

@@ -59,6 +59,7 @@ export function mountHostedApp(root: Root, store: PairingStore, pairing: Pairing
   // Started first, before startRuntime: discovery() waits for start() only once it has been called,
   // and the runtime's first version query would otherwise find no pairing and fail as 连不上主机
   // (W1, private archive: 2026-10-30-hosted-relay-tunnel-web-fix.md).
+  version.remember = store.versionWriter(pairing);
   void connection.start();
   startRuntime({ kind: 'hosted', connection, store, relayOrigin: pairing.relayOrigin, hostId: pairing.hostId, shell });
   root.render(

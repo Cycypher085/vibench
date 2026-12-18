@@ -188,10 +188,19 @@ describe('领养已有的设备（live 的共享密钥设备）', () => {
 });
 
 describe('owner socket 的 server_status', () => {
+  it('permission_check refuses offline and queries the local device online', async () => {
+    const { server, dir } = await owned({});
+    expect(await refused(owner(dir, { command: 'permission_check' }))).toBe('dispatcher_offline');
+    await server.connectDispatcher();
+    const result = await owner(dir, { command: 'permission_check' });
+    expect(result.sessions).toEqual({ working: 0, waiting: 0 });
+    expect(result.report.holder.name).toBe('Terminal');
+  });
   it('版本、构建号、已应用的迁移条数、设备（在线、是否本机、版本、就绪）、监听器', async () => {
     const { server, dir } = await owned({ version: '0.16.0-local.202611131200', buildId: 'abc123' });
     const empty = await owner(dir, { command: 'server_status' });
     expect(empty).toEqual({
+      sessions: { working: 0, waiting: 0 },
       update: (await server.api.get('/api/update')).body,
       version: '0.16.0-local.202611131200',
       build: 'abc123',
@@ -205,13 +214,23 @@ describe('owner socket 的 server_status', () => {
     });
 
     await server.connectDispatcher();
+    await owner(dir, { command: 'permission_check' });
+    const view = server.runtime.monitor.view;
+    server.runtime.monitor.view = () =>
+      ({
+        unattributed: [],
+        processes: [{ state: 'working' }, { state: 'idle' }, { state: 'idle' }].map((row) => ({ ...row, rssBytes: 1 })),
+      }) as unknown as ReturnType<typeof view>;
     const status = await owner(dir, { command: 'server_status' });
+    server.runtime.monitor.view = view;
+    expect(status.sessions).toEqual({ working: 1, waiting: 2 });
     expect(status.devices).toEqual([
       {
         id: 'dsp_macmini',
         name: 'Mac mini',
         online: true,
         loopback: true,
+        permissions: expect.any(Object),
         version: '0.1.0',
         readiness: { state: expect.any(String), reasons: expect.any(Array) },
       },

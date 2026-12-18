@@ -1,7 +1,7 @@
 // HTML artifacts on the hosted page run in the page sandbox (plan 2026-11-10 C, kb/plans/2026-11-10-
 // design-session-artifact-pages.md「测试与验证」手机打开片段、恶意脚本): the hosted Web reads the file
 // through the tunnel and hands it to the shell on the sandbox site (here another port of localhost, as
-// artifact.vibench.dev is another origin of the same site), which runs it in a sandboxed srcdoc frame.
+// artifact.vibench.dev is another origin of the same site), which runs it in a sandboxed blob frame.
 // Chromium and WebKit, against the real relay and Server; the pages are an Issue's HTML attachments,
 // which open in the same viewer as artifacts, so no Agent runs. The design page loads lodash from cdnjs
 // and a Google Fonts face over the real network. What the malicious page aims at the host is looked for in
@@ -108,7 +108,7 @@ function frames(page: Page, name: string) {
   return { outer, inner, content };
 }
 
-/** The page inside the open shell as a Playwright frame (the srcdoc frame under the sandbox site's frame.html). */
+/** The page inside the open shell as a Playwright frame (the blob frame under the sandbox site's frame.html). */
 function innerFrame(page: Page): Frame {
   const shells = page.frames().filter((frame) => frame.url().startsWith(`${h.sandbox.url}/frame.html`) && !frame.isDetached());
   if (shells.length !== 1) throw new Error(`expected one open shell, found ${shells.length}`);
@@ -169,12 +169,22 @@ async function designChecks({ page, errors }: HostedPage, kind: string, response
   const asked = h.sandbox.asked.length;
   await openPage(page, 'design.html');
   const { outer, inner, content } = frames(page, 'design.html');
-  // The two frames as built: the shell from the sandbox site, the page in a srcdoc frame that only runs scripts.
+  // The two frames as built: the shell from the sandbox site, the page in a blob frame that only runs scripts.
   expect(await outer.getAttribute('src')).toBe(`${h.sandbox.url}/frame.html`);
   expect(await outer.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin');
   expect(await outer.getAttribute('referrerpolicy')).toBe('no-referrer');
   expect(await inner.getAttribute('sandbox')).toBe('allow-scripts');
-  expect(await inner.getAttribute('srcdoc')).toContain('<title>沙箱里的设计稿</title>');
+  expect(await inner.getAttribute('src')).toMatch(/^blob:/);
+  expect(await content.locator('title').textContent(NETWORK)).toBe('沙箱里的设计稿');
+  if (kind === 'chromium') {
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    expect(
+      await innerFrame(page).evaluate(() => {
+        history.replaceState(null, '', '#view=image');
+        return location.hash;
+      }),
+    ).toBe('#view=image');
+  }
   expect(h.sandbox.asked.slice(asked).sort()).toEqual(['/frame.html', '/frame.js']);
 
   const report = JSON.parse((await content.locator('#report[data-done]').textContent(NETWORK))!);
@@ -321,7 +331,7 @@ describe('plan 2026-11-14 · a plan embeds its HTML artifact on the hosted page'
       expect(await preview.getAttribute('data-embed-shape')).toBe(kind === 'webkit' ? 'thumbnail' : 'viewport');
       expect(await preview.locator('[data-embed-version]').textContent()).toBe('第 1 版');
 
-      // The shell from the sandbox site, taking no pointer; the page in its srcdoc frame, which only runs scripts.
+      // The shell from the sandbox site, taking no pointer; the page in its blob frame, which only runs scripts.
       const outer = preview.locator('iframe[title="embedded.html 的预览"]');
       await preview.locator('[data-embed-sandbox="rendered"]').waitFor(NETWORK);
       expect(await outer.getAttribute('src')).toBe(`${h.sandbox.url}/frame.html`);
@@ -330,7 +340,7 @@ describe('plan 2026-11-14 · a plan embeds its HTML artifact on the hosted page'
       const inner = outer.contentFrame().locator('iframe[title="页面"]');
       expect(await inner.getAttribute('sandbox')).toBe('allow-scripts');
       // What was sent is embedDocument's: the page's own CSP meta is out, the measuring script is in.
-      const sent = (await inner.getAttribute('srcdoc'))!;
+      const sent = await inner.contentFrame().locator('html').innerHTML(NETWORK);
       expect(sent).toContain('<title>嵌在 plan 里的设计稿</title>');
       expect(sent).not.toMatch(/http-equiv/i);
       expect(sent).toContain('vibenchPageSize');
@@ -356,7 +366,7 @@ describe('plan 2026-11-14 · a plan embeds its HTML artifact on the hosted page'
       await preview.getByRole('button', { name: '放大查看 embedded.html' }).click();
       await page.locator('[data-page-sandbox="rendered"]').waitFor(NETWORK);
       const viewed = frames(page, 'embedded.html');
-      expect(await viewed.inner.getAttribute('srcdoc')).not.toContain('vibenchPageSize');
+      expect(await viewed.content.locator('html').innerHTML(NETWORK)).not.toContain('vibenchPageSize');
       await closeViewer(page);
       await context.close();
     });

@@ -348,7 +348,8 @@ describe('本机构建：和以前一样', () => {
     expect(files).toContain('manifest.webmanifest');
     expect(files).not.toContain('build.json');
     expect(files).not.toContain('probe.webmanifest');
-    expect(files).not.toContain('third-party-licenses.md');
+    // deploy/release/notices.ts folds the local Web build's licenses into THIRD_PARTY_NOTICES.md.
+    expect(files).toContain('third-party-licenses.md');
   });
 
   it('service worker 是本机构建（只认 hostId 为 null 的通知），没有离线外壳', () => {
@@ -1160,7 +1161,8 @@ describe('沙箱站点的壳在浏览器里（带沙箱源的构建，按 build.
     const context = await browser.newContext();
     const refused: string[] = [];
     const sandbox = record(sandboxDir);
-    await context.route('**/*', (route) => {
+    // WebKit also routes local blob navigations. Refuse all unlisted network requests.
+    await context.route(/^https?:/, (route) => {
       refused.push(route.request().url());
       return route.abort();
     });
@@ -1194,7 +1196,7 @@ describe('沙箱站点的壳在浏览器里（带沙箱源的构建，按 build.
     return { browser, page, refused, heard, render };
   }
 
-  /** The srcdoc frame the shell made for the page. */
+  /** The blob: frame the shell made for the page. */
   async function pageFrame(page: Page): Promise<Frame> {
     for (let tries = 0; tries < 50; tries++) {
       const found = page.frames().find((frame) => frame.parentFrame()?.url().startsWith(`${SANDBOX_ORIGIN}/`));
@@ -1208,6 +1210,29 @@ describe('沙箱站点的壳在浏览器里（带沙箱源的构建，按 build.
     ['Chromium', chromium],
     ['WebKit', webkit],
   ] as const) {
+    it(`${name}：HTML 产物可以用 History API 切换页签，仍在不透明源中运行`, async () => {
+      const t = await harness(engine);
+      try {
+        await t.page.goto(`${HOSTED_ORIGIN}/harness`);
+        await t.page.waitForFunction(() => (window as unknown as { __heard: unknown[] }).__heard.length > 0);
+        await t.render({
+          v: 1,
+          type: 'render',
+          html: `<!doctype html><p>加载中</p><script>
+            history.replaceState(null, '', '#view=image');
+            const initial = location.hash;
+            history.pushState({ tab: 2 }, '', '#view=text');
+            document.querySelector('p').textContent = initial + location.hash + history.state.tab;
+          </script>`,
+        });
+        const inner = await pageFrame(t.page);
+        expect(await inner.locator('p').textContent()).toBe('#view=image#view=text2');
+        expect(await inner.evaluate(() => self.origin)).toBe('null');
+      } finally {
+        await t.browser.close();
+      }
+    }, 30_000);
+
     it(`${name}：只向托管页面报 ready；只渲染一次这一版的 render；页面的脚本（包括 eval）和白名单 CDN 运行，别的都被挡下`, async () => {
       const t = await harness(engine);
       try {
@@ -1272,7 +1297,7 @@ describe('沙箱站点的壳在浏览器里（带沙箱源的构建，按 build.
     }, 30_000);
   }
 
-  it('别的网站框住壳：frame-ancestors 只有托管页面，壳不运行，什么都不说', async () => {
+  it('别的网站框住壳：frame-ancestors 仅含沙箱和托管页面，壳不运行，什么都不说', async () => {
     const browser = await chromium.launch();
     try {
       const context = await browser.newContext();

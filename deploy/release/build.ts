@@ -26,6 +26,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
+import { writeNotices } from './notices.ts';
 import { makePublicOutputDirectory } from '../public-artifacts.ts';
 import {
   archiveName,
@@ -52,7 +53,9 @@ export interface BuildSteps {
    * <source>/apps/dispatcher/dist/vibench-dispatcher. With `testBreak`, bin/vibench is compiled so that its Server
    * exits at once (apps/cli/src/entries.ts); without, that code is not in it at all.
    */
-  binaries(source: string, testBreak?: 'server-start'): void;
+  binaries(source: string, testBreak?: 'server-start', notices?: () => void): void;
+  /** Assemble the native launcher and its resources before signing. */
+  app(source: string, bundle: string): void;
   /** Throws unless the package at `out` works as `version`. */
   smoke(out: string, version: string): void;
 }
@@ -218,12 +221,22 @@ export async function buildRelease(options: BuildOptions, steps: BuildSteps): Pr
     steps.web(source, sha);
     cpSync(join(source, 'apps/web/dist'), join(stage, 'web'), { recursive: true });
     log(`compiling the two binaries${options.testBreak ? ` (test-break ${options.testBreak})` : ''}`);
-    steps.binaries(source, options.testBreak);
+    const notices = existsSync(join(source, 'apps/cli/src/licenses.ts'))
+      ? () => writeNotices(source, stage, sha)
+      : undefined;
+    steps.binaries(source, options.testBreak, notices);
     mkdirSync(join(stage, 'bin'));
     cpSync(join(source, 'apps/cli/dist/vibench'), join(stage, 'bin/vibench'));
     cpSync(join(source, 'apps/dispatcher/dist/vibench-dispatcher'), join(stage, 'bin/vibench-dispatcher'));
     // Before the files are hashed: build.json lists the signed bytes.
-    const signing = signBinaries(stage, options.signIdentity, { codesign: options.codesign, log });
+    // --ref can select a commit from before the App was introduced.
+    const appSource = join(source, 'deploy/release/app');
+    if (existsSync(appSource)) steps.app(source, join(stage, 'app/Vibench.app'));
+    const signing = signBinaries(stage, options.signIdentity, {
+      codesign: options.codesign,
+      log,
+      appEntitlements: join(appSource, 'entitlements.plist'),
+    });
     // Where the launcher points VIBENCH_RESOURCE_DIR (current/server), as in the packages with Node.
     cpSync(join(source, 'apps/server/drizzle'), join(stage, 'server/drizzle'), { recursive: true });
 
@@ -264,6 +277,8 @@ export async function buildRelease(options: BuildOptions, steps: BuildSteps): Pr
       contentId: manifest.contentId,
       archive: archiveName(version),
       sha256: sha256File(archive),
+      apiVersion: manifest.apiVersion,
+      tunnelVersion: manifest.tunnelVersion,
       size: statSync(archive).size,
       createdAt: now().toISOString(),
     };

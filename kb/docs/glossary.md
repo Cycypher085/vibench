@@ -1,6 +1,6 @@
 ---
 created: 2026-11-05
-updated: 2026-12-17
+updated: 2026-12-18
 tags:
   - glossary
 ---
@@ -46,6 +46,7 @@ tags:
 | 会话说明、系统说明 | 会话说明（`sessionNote`）：每条新会话按提示词渲染，告诉 Agent 这是哪个 Issue、哪条会话、怎么用 `vibench`。<br>系统说明（`systemAppend`）：worktree 的固定说明，比如路径、分支、不要改项目目录。 | 两者都接在 Agent 的系统提示后面，都不是用户消息。 |
 | 版本、序号 | 版本（`version`）只指 item 的版本：plan 的 V1、V2，Agent 每交一次 plan 算一版；产物的版本，同名文件内容变了再交一次就是下一版。<br>序号（`number`）：提交的序号是一种提交在同一个 Issue 里是第几条，验证和 Code Review 的页面上写「第 N 次」，产物提交的页面不显示；Issue 的序号是它在项目里是第几个，显示 `#N`。<br>`API_VERSION`、`PROTOCOL_VERSION`：接口和协议的版本。 | 有版本的只有 plan 和产物；验证和 Code Review 只说「第 N 次」，命令行用 `--number`，不用 `--version`。提交和 Issue 的序号英文都是 `number`，看是哪个对象上的。 |
 | 一轮、第 N 次 | 一轮开发：从最近的 `start`、`execute` 或 `manual` 会话开始，自动接力每轮各最多一次（见「Reporter 与回报」）。<br>第 N 次：提交的序号。 | 代码里的 round 只指一轮开发（`report-decision.ts` 的 `roundOf`）；次数一律是 `number`。一轮开发里可以有好几次验证，序号按整个 Issue 数，不按轮重新数。 |
+| 工作报告 | 一个 Coordinator 从创建到现在或结束时的工作时间线和统计，可回放。 | 验证或 Code Review 的「报告」是 Reporter 提交的 Markdown 文件，和工作报告分开。 |
 | 回报、提交、报告 | 回报（session report）：Reporter 交的那一份，先暂存，正常结束后生效。<br>提交（submission）：回报生效时产生的结果，验证、Code Review、产物各最多一条。<br>报告：验证或 Code Review 交的 Markdown 文件，是提交里角色为 `report` 的文件。 | 回报是过程，提交是结果，两者不合并；报告只是一个文件。英文 report 同时指回报和报告（`session_reports`，`role = 'report'`）。 |
 | 提交（submission）的其他意思 | 本文的提交：Agent 交上来的验证、Code Review 或一批产物。<br>提问卡片上的 `submission`：你填好、还没送到 Agent 的回答或 plan 批注（时间线条目 `RequestItem` 的字段）。<br>git 的提交（commit）：worktree、合并、交付里说的「提交」，worktree 标签上的 `↑N` `↓N`。 | 看上下文：讲验证、Code Review、产物时是 submission；讲 git、分支和合并时是 commit；讲提问和 plan 卡片时是还没送到的回答。 |
 | 产物、产物提交、证据 | 产物（artifact）：要给用户看的工作产出，Issue 的 item，按名字区分、有版本。<br>产物提交（kind `artifacts`）：一个回合交的一批产物，有标题，页面上叫「一批」；里面每个文件都是某个产物的一版。<br>证据（role `evidence`）：验证或 Code Review 交的截图、日志等，是那条提交里的文件，不是 item，没有版本。<br>编译产物、构建产物：编译出的二进制和页面文件，和这里的产物无关。 | 产物在产物区，同名再交是下一版；证据只在验证记录、Code Review 记录和待处理卡片里，每次都是新文件，同名也不累加。 |
@@ -749,6 +750,21 @@ Coordinator 的会话（Router 和 Worker，ID 以 `as_` 开头）从第 5 期�
 | 消息等待投递 | `placement.held`：`attachments` / `worker` / `dropped` / 空 | `attachments` 表示文件还在送到设备；`worker` 表示这句等同一个 Worker 的先前输入或会话记录；`dropped` 表示这句不会再发；空表示已放行。`heldDetail.kind` 是 `retrying`（会重试）、`attachments_failed`（文件送不过去）、`worker_archived`（轮到这句之前 Worker 已归档）或 `cancelled`（用户在送出之前取消了，界面写「已取消 N 条消息」，Router 和 Worker 看不到）。 |
 
 代码：`packages/coordinator/src/types.ts`（取值）和 `src/schema.ts`（表）。规则见 `kb/plans/coordinator/coordinator-loop.md`「回报之后控制层做什么」「重试」，发给 Router 的文字见 `agent-messages.md`「Coordinator 发给 Router 的文字」。
+
+## 系统授权（macOS，API 140）
+
+设备向 Server 报告的 macOS 隐私与安全性授权状态及网页请求结果。设备侧只报系统事实，建议分组与文案只在 Server / Web。
+
+| 类型 / 词 | 值 | 显示名 / 含义 |
+|---|---|---|
+| 授权 ID（`DevicePermissionId`） | `full_disk_access` / `accessibility` / `screen_recording` / `automation_finder`、`automation_system_events` / `local_network` / `developer_tools` | 完全磁盘访问 / 辅助功能 / 屏幕录制 / 控制其他 App（网页将访达与 System Events 合并为一行 `automation`） / 本地网络 / 开发者工具。前 3 项为建议打开（Server `SUGGESTED_PERMISSIONS` 与 Web `SUGGESTED` 保持一致）。 |
+| 授权状态（`DevicePermissionStatus`） | `granted` / `denied` / `not_determined` / `unknown` | 已允许 / 拒绝过 / 没打开（或未问过） / 查不到（本地网络、开发者工具系统不让查；自动化目标未运行时合并为没打开）。 |
+| 请求模式（`DevicePermissionRequestMode`） | `ask`（默认） / `settings` | 先弹系统授权框（或打开对应设置页） / 直接打开系统设置对应页（「没看到框？」和拒绝过时用）。 |
+| 请求结果（`DevicePermissionOutcome`） | `already_granted` / `prompted` / `settings_opened` / `screen_locked` / `unavailable` | 已允许（立即复查） / 已弹框（进入等待） / 已打开系统设置（进入等待） / 设备锁着屏 / 本地网络无局域网网关。 |
+| 授权主体（`holder`） | `{ name, path, bundleId }` | macOS 把授权记在谁名下：安装版是 `Vibench`（`dev.vibench.host`），终端启动的 dev 环境是终端名；不是 `dev.vibench.host` 时本地网络显示「不适用」。 |
+| 网页行状态（`PermissionState`） | `off` / `wait` / `on` / `late` / `locked` / `unavailable` / `denied` / `na` / `unknown` / `asked` | 没打开 / 等你打开（或等你点「允许」，每 2 秒复查，最多 2 分钟） / 已允许 / 没等到 / 锁着屏 / 没连局域网 / 拒绝过 / 不适用 / 查不到 / 点过了。 |
+
+代码：`packages/http/src/permissions.ts`、`apps/server/src/domain/setup-guide/steps.ts`、`apps/web/src/lib/permissions.ts`、`apps/web/src/features/devices/PermissionRows.tsx`。规则见 `kb/docs/server-api.md`「设备系统授权（API 140）」、`kb/plans/2026-12-17-onboarding/permissions.md`。
 
 ## Web 的界面
 

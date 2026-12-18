@@ -79,6 +79,41 @@ export const agentInspectionSchema = z.object({
 export type AgentInspection = z.infer<typeof agentInspectionSchema>;
 export type AgentModel = z.infer<typeof agentModelSchema>;
 
+export const permissionId = z.enum([
+  'full_disk_access',
+  'accessibility',
+  'screen_recording',
+  'automation_system_events',
+  'automation_finder',
+  'local_network',
+  'developer_tools',
+]);
+export type PermissionId = z.infer<typeof permissionId>;
+export const permissionStatus = z.enum(['granted', 'denied', 'not_determined', 'unknown']);
+export const permissionCheckResult = z.strictObject({
+  holder: z.strictObject({ name: z.string(), path: z.string(), bundleId: z.string().nullable() }),
+  screenLocked: z.boolean(),
+  items: z
+    .array(z.strictObject({ id: permissionId, status: permissionStatus }))
+    .length(permissionId.options.length)
+    .refine((items) => new Set(items.map((item) => item.id)).size === items.length),
+});
+export type PermissionCheck = z.infer<typeof permissionCheckResult>;
+export const permissionRequestPayload = z.strictObject({
+  id: permissionId,
+  mode: z.enum(['ask', 'settings']).optional(),
+});
+export const permissionRequestResult = z.strictObject({
+  outcome: z.enum(['already_granted', 'prompted', 'settings_opened', 'screen_locked', 'unavailable']),
+});
+export type PermissionRequest = z.infer<typeof permissionRequestPayload>;
+export type PermissionResult = z.infer<typeof permissionRequestResult>;
+export const permissionProbeInput = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('check') }),
+  permissionRequestPayload.extend({ op: z.literal('request') }),
+]);
+export type PermissionProbeInput = z.infer<typeof permissionProbeInput>;
+
 export const deviceCheckPayload = z.object({
   masters: z.array(z.object({ deviceId: idSchema, repos: z.array(absolutePathSchema) })),
 });
@@ -112,6 +147,25 @@ export const accessSyncPayload = z.object({ roots: z.array(absolutePathSchema) }
 export const accessAuthorizeResult = z.object({ hostKeys: z.array(z.string().min(1)).min(1) });
 
 // ---- payloads (Server -> Dispatcher) ----
+
+export const repoCommitsPayload = z.object({
+  path: absolutePathSchema,
+  since: timestampSchema,
+  until: timestampSchema,
+  max: z.number().int().positive(),
+});
+export const repoCommitsResult = z.object({
+  commits: z.array(
+    z.object({
+      commit: z.string(),
+      authoredAt: timestampSchema,
+      title: z.string(),
+      code: z.boolean(),
+      own: z.boolean(),
+    }),
+  ),
+  more: z.number().int().nonnegative(),
+});
 
 export const repoChangesPayload = z.object({
   path: absolutePathSchema,
@@ -663,9 +717,12 @@ export const commandSchema = z.discriminatedUnion('name', [
   command('access.authorize', accessAuthorizePayload),
   command('access.revoke', accessRevokePayload),
   command('access.sync', accessSyncPayload),
+  command('permission.check', z.strictObject({})),
+  command('permission.request', permissionRequestPayload),
   command('device.check', deviceCheckPayload),
   command('agent.inspect', agentInspectPayload),
   command('repo.changes', repoChangesPayload),
+  command('repo.commits', repoCommitsPayload),
   command('repo.status', repoStatusPayload),
   command('repo.validate', repoValidatePayload),
   command('sessions.open', sessionsOpenPayload),
@@ -701,9 +758,12 @@ export const COMMAND_NAMES = [
   'access.authorize',
   'access.revoke',
   'access.sync',
+  'permission.check',
+  'permission.request',
   'device.check',
   'agent.inspect',
   'repo.changes',
+  'repo.commits',
   'repo.status',
   'repo.validate',
   'sessions.open',
@@ -739,9 +799,12 @@ export const successResultSchema = z.discriminatedUnion('name', [
   success('access.authorize', accessAuthorizeResult),
   success('access.revoke', emptyResult),
   success('access.sync', emptyResult),
+  success('permission.check', permissionCheckResult),
+  success('permission.request', permissionRequestResult),
   success('device.check', deviceCheckResult),
   success('agent.inspect', agentInspectionSchema),
   success('repo.changes', repoChangesResult),
+  success('repo.commits', repoCommitsResult),
   success('repo.status', repoStatusResult),
   success('repo.validate', repoValidateResult),
   success('sessions.open', emptyResult),

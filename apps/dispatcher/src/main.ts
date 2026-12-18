@@ -19,6 +19,7 @@ import { shutdownOnSignal } from './signals.ts';
 const USAGE = `vibench-dispatcher ${VERSION}
 
 Usage: vibench-dispatcher [--config <path>]
+       vibench-dispatcher licenses
        vibench-dispatcher service install
        vibench-dispatcher pair --server <url> --code <code> [--name <name>] [--replace]
 
@@ -44,6 +45,10 @@ VIBENCH_LOG_LEVEL sets the log level: debug, info (default), warn, error. Logs g
 
 async function main() {
   const argv = process.argv.slice(2);
+  if (argv[0] === 'permission-probe')
+    process.exit(argv.length === 1 ? await (await import('./permissions/probe.ts')).probe() : 64);
+  if (argv.length === 1 && argv[0] === 'licenses')
+    return void process.stdout.write((await import('./licenses.ts')).default);
   // sshd starts the gate from an access grant; it reads its own --vibench-home and only reads files.
   if (argv[0] === 'ssh-gate') process.exit(await runGate(argv.slice(1)));
   if (argv.includes('--help') || argv.includes('-h')) return void process.stdout.write(USAGE);
@@ -73,7 +78,14 @@ async function main() {
     const server = option('--server'),
       code = option('--code');
     if (!server || !code) throw new Error('Usage: pair --server <url> --code <code> [--name <name>] [--replace]');
-    await pair({ server, code, name: option('--name'), home: homedir(), vibenchHome, replace: argv.includes('--replace') });
+    await pair({
+      server,
+      code,
+      name: option('--name'),
+      home: homedir(),
+      vibenchHome,
+      replace: argv.includes('--replace'),
+    });
     process.stdout.write('设备配对成功\n');
     return;
   }

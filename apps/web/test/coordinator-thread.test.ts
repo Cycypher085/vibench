@@ -1166,6 +1166,9 @@ describe('systemWords：换会话（10a）', () => {
       'Coordinator 第 2 条会话已用 121,234 token，自动换到第 3 条会话',
     );
     expect(systemWords(switched('router', 'recap', 2))).toContain('原会话没有回顾工具');
+    expect(systemWords(switched('router', 'overview', 2))).toBe(
+      'Coordinator 第 1 条会话，原会话没有 Overview 的工具，已为 /overview 换到第 2 条会话',
+    );
   });
 
   it('Router 和 Worker 各写名字、第几条和四种原因', () => {

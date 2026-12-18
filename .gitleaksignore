@@ -1,0 +1,4 @@
+# Dispatcher 环境传递测试的固定假凭证，首次公开树中已有同一字面值。
+apps/dispatcher/test/session-env.test.ts:generic-api-key:26
+# WebSocket 握手测试使用 RFC 6455 示例的 nonce，首次公开树中已有同一字面值。
+deploy/test/hosted.test.ts:generic-api-key:784

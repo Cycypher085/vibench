@@ -13,6 +13,7 @@
 | `src/page.js` | 把部件装进页面、记访客的回答、画轨道 |
 | `src/kit.css` | 页面外壳（信号楼配色）和把产品样式装进来要的几条。**调查页也用它** |
 | `src/page.css` | 这一页各站的排版 |
+| `src/hero.css`、`src/hero.js` | 首屏：天空里的文案和 canvas 画的航母编队，见下面「首屏的航母编队」 |
 | `src/dusk.svg` | 17:40 的画，`build.py` 直接嵌进页面。太阳、时钟和进度线由 `page.js` 的 `leave()` 跟着滚动改 |
 | `src/review.css`、`src/review.js` | 只进校对页 |
 
@@ -31,6 +32,7 @@
 
 | 站 | 容器 | 部件 | 对应的产品代码（`apps/web/src/`） |
 |---|---|---|---|
+| 首屏的航母编队 | `#fleet` | `hero.js` 自己画，不用产品部件 | 没有，是插画 |
 | 首屏「开始使用」 | `#begin-steps` | `page.js` 把 `#install` 的前提和三步复制一份，点按钮就地展开、再点收起，不滚动。内容只改页尾那一份 | 没有 |
 | 09:12 | `#say` | `K.startTools` | `features/deck/StartComposer.tsx` |
 | 09:13 | `#work` | `K.Work`，滚到 40% 可见时自动播一次；`K.viewer` 打开 A1-1，`K.tips` 是整页共用的编号悬停卡 | `features/coordinator/ThreadColumn.tsx`、`WorkersColumn.tsx` |
@@ -44,6 +46,14 @@
 | Deck | `#deck` | `K.deck`，自己记状态，不跟访客的回答 | `features/deck/*.tsx` |
 
 要照产品画新的一块时，先在 Storybook 的 `CoordinatorWorkPage.stories.tsx` 里看实物。Artifact 打开后的界面是 `CoordinatorFileViewer.tsx`，`@名字` 直接跟 Worker 说话的输入是 `ThreadColumn.tsx` 加 `lib/coordinator-mention.ts`。
+
+### 首屏的航母编队
+
+- 首屏是一块「屏幕」（`.screen`）：上半是天，放标题和按钮；下半 `.fleet` 是海。canvas 比 `.fleet` 往上伸 `--up`（给桅杆和连线）、往下伸 `--out`（给冲出屏幕的船头），两个值写在 `hero.css`，`hero.js` 读它们。
+- 航母是 Coordinator，护卫舰是 Agent。灯照产品的意思：蓝在干活、黄在等你、绿做完了；名牌（`.ftag`）是 HTML，跟着桅顶的灯走，挤不下的自动不显示。名牌上的 Agent 名字是产品名，写在 `hero.js` 的 `NAMES`，不在 `copy.toml`。
+- 编队在 `FLEET`，镜头在 `SHOTS`（宽、窄两套，`.fleet` 窄于 700 px 用窄的）。海和别的船裁在屏幕里，只有航母不裁，所以船头会画出下沿；页面往下滚，船队再往前冲一点（`push`），冲多远要和首屏下面的留白一起看，别压到「演示」的标题。
+- 只在看得见首屏时画，每秒 30 帧；减少动态时只画到位的一帧。
+- **还在挑的时候**：本机预览（127.0.0.1）左下角能切标题候选（`hero.alt.*`，装在 `src/index.html` 的 `#hero-alts`）和三种画法，选择记在 localStorage，手机框和桌面页一起变；`window.__hero` 能在控制台改镜头参数后 `__hero.set('a')` 重画。用户挑定后删掉没选中的候选、`#hero-alts`、`SHOTS` 里另外两种、`pick()` 和 `__hero`，同一个提交里改这一段。
 
 ### 08:30 的弹框和卡片
 
@@ -68,7 +78,9 @@
 
 ### 轨道
 
-`measure()` 和 `light()` 按 `data-stop` 的名字（`start`、`split`、`ask`、`talk`、`night`）和各站 `.lamp` 的位置画线。主线走到底；第二条从 `split` 分出来，到 `night` 并回去；11:38 没答时第二条停在黄灯前。各站高度变了会自己重量，改名字或删站要同时改这两个函数。
+只有一条线，从 09:12 的灯走到底，滚到哪亮到哪。`measure()` 按各站 `.lamp` 的位置画线，各站高度变了会自己重量；改站的 `data-stop` 名字要同时改 `page.js` 里用到它的地方。11:38 没答题时灯一直是黄的，线照常往下走。没走到的灰线在 `.sky` 两段里底色够亮处会调深，底色暗处还是原来的灰；从哪里深到哪里写在两段的 `data-shade` 上（`src/index.html`），**改 `.dusk`、`.dawn` 的渐变色标要一起改它**，否则深线落在深底上会看不见。线的颜色改 `page.css` 里 `.rails stop` 两条。桌面上时间列的宽度（64 px）和 `.sky .wrap` 的列要一起改，`--rail` 是线离内容左沿的距离。
+
+手机宽度下线单独占左边 30 像素（`--rail`、`--text`），**窗口和文字都不要伸进去**，否则线会被压断。
 
 ## 改之前要知道的
 

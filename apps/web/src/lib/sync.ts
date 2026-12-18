@@ -391,7 +391,7 @@ export class ServerSync {
 
   /** A device's details as a write returned them (access granted, checked again): nothing to read again. */
   storeDeviceDetail(detail: DeviceDetail): void {
-    const { access: _access, checks: _checks, ...device } = detail;
+    const { access: _access, checks: _checks, permissions: _permissions, ...device } = detail;
     this.storeListedDevice(device);
     this.queryClient.setQueryData(queryKeys.device(detail.id), detail);
   }

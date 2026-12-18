@@ -48,6 +48,10 @@ export const queryKeys = {
   deviceMonitorHistory: (deviceId: string, range: string) => ['device-monitor-history', deviceId, range] as const,
   /** What Vibench takes on every device. Polled while the storage page is open, never pushed. */
   storage: ['storage'] as const,
+  /** A Coordinator's work report and its labels, read when the report page opens, never pushed. */
+  workReport: (coordinatorId: string) => ['work-report', coordinatorId] as const,
+  /** The report's commits, read on their own from the devices. */
+  workReportCommits: (coordinatorId: string) => ['work-report-commits', coordinatorId] as const,
   projects: ['projects'] as const,
   /** The status of the pairing codes made in one 添加设备: which device used one. Read by polling, never pushed. */
   pairings: (pairingIds: string[]) => ['pairings', ...pairingIds] as const,

@@ -418,6 +418,7 @@ function Opened({
     artifacts: detail.artifacts,
     reminders: detail.reminders,
     recap: detail.recap,
+    overviewCard: detail.overviewCard,
     workers,
     renderThought: (sessionId) => <WorkerThought key={sessionId} sessionId={sessionId} />,
     entries,
@@ -562,7 +563,7 @@ function Opened({
           );
         })
       }
-      onRecap={
+      onCommand={
         ended
           ? undefined
           : (text, open) => {

@@ -296,3 +296,6 @@
 /* 首页的卡片不在 .sg 里，也不总在 .dk-dock 里 */
 .crd .lbody > .sg-card { margin: 14px 0 4px; }
 .dk .dk-dock > .sg-card:not(:last-child) { margin-bottom: 12px; }
+/* 设备页里的系统授权一块：复用 .crd 变量与 .sg-* 行样式，取消 size containment、最小宽度和整屏三栏 */
+.crd.sg-embed:not(.home) { container-type: normal; display: block; height: auto; min-height: 0; min-width: 0; overflow: visible; background: transparent; }
+.crd.sg-embed .sg-group:first-child { margin-top: 0; }

@@ -66,6 +66,7 @@ import type { Config } from '../config.ts';
 import type { Db, Tx } from '../db/client.ts';
 import { devices } from '../db/schema.ts';
 import { AppError, commandFailed, invalidRequest, notFound } from '../errors.ts';
+import { readCommits } from './work-report/commits-read.ts';
 import type { DispatcherGateway } from '../gateway/gateway.ts';
 import { newId } from '../ids.ts';
 import type { Logger } from '../logger.ts';
@@ -335,6 +336,10 @@ export class CoordinatorService {
       ++revision,
       this.coordinators.readMarks(user, id).get(id) ?? null,
     );
+  }
+
+  workReportCommits(id: string) {
+    return readCommits(this.options.db, this.options.gateway, this.coordinators, id);
   }
 
   overview(id: string, user: string, have?: Record<string, string>) {

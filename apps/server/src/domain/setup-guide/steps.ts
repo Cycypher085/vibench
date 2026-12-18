@@ -1,5 +1,18 @@
-import type { SetupStep, SetupStepId } from '@vibench/http';
+import type { DevicePermissionId, DevicePermissionReport, SetupStep, SetupStepId } from '@vibench/http';
 import type { AgentId } from '@vibench/protocol';
+
+/** The three suggested macOS permissions; Web's SUGGESTED must match (tested in apps/web/test/permissions.test.ts). */
+export const SUGGESTED_PERMISSIONS: readonly DevicePermissionId[] = [
+  'full_disk_access',
+  'accessibility',
+  'screen_recording',
+];
+
+/** Whether every suggested permission is granted in the stored report; null before any report. */
+export function permissionsGranted(report: Pick<DevicePermissionReport, 'items'> | null): boolean | null {
+  if (!report) return null;
+  return SUGGESTED_PERMISSIONS.every((id) => report.items.some((item) => item.id === id && item.status === 'granted'));
+}
 
 /** The only steps 设置向导 lets the user skip. */
 type SkippableStep = 'permissions' | 'phone';

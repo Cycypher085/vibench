@@ -11,6 +11,8 @@ export interface AdminIO {
   ask(question: string, options?: { secret?: boolean }): Promise<string>;
   /** Whether someone can answer: standard input is a terminal or has lines for us. */
   readonly interactive: boolean;
+  /** Standard input is a real interactive terminal (TTY), or scripted in tests. */
+  readonly tty?: boolean;
 }
 
 /** y/yes (any case) is yes; an empty answer takes `fallback`. */
@@ -44,6 +46,7 @@ export function terminalIO(): AdminIO {
     out: (text) => void process.stdout.write(text),
     err: (text) => void process.stderr.write(text),
     interactive: tty || answersPiped(),
+    tty,
     ask: async (question, options = {}) => {
       process.stderr.write(question);
       if (!tty) return nextLine();
@@ -122,6 +125,7 @@ export function scriptedIO(
     stderr: '',
     asked: [] as string[],
     interactive: options.interactive ?? true,
+    tty: options.interactive ?? true,
     out: (text: string) => void (io.stdout += text),
     err: (text: string) => void (io.stderr += text),
     ask: async (question: string) => {

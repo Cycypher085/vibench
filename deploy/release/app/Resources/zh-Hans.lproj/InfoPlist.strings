@@ -1,0 +1,12 @@
+"NSAppleEventsUsageDescription" = "Vibench 会话中的 Agent 请求自动操作其他应用，完成你在会话里指定的任务。授权对其他 Vibench 会话也生效。";
+"NSContactsUsageDescription" = "Vibench 会话中的 Agent 请求访问通讯录，以便查找联系人的邮箱或电话号码。授权对其他 Vibench 会话也生效。";
+"NSCalendarsUsageDescription" = "Vibench 会话中的 Agent 请求读取和修改日历，以便查找空闲时间、安排或调整日程。授权对其他 Vibench 会话也生效。";
+"NSCalendarsFullAccessUsageDescription" = "Vibench 会话中的 Agent 请求读取和修改日历，以便查找空闲时间、安排或调整日程。授权对其他 Vibench 会话也生效。";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "Vibench 会话中的 Agent 请求把你安排的日程添加到日历。授权对其他 Vibench 会话也生效。";
+"NSPhotoLibraryUsageDescription" = "Vibench 会话中的 Agent 请求访问照片图库，以便查找和处理任务需要的照片。授权对其他 Vibench 会话也生效。";
+"NSPhotoLibraryAddUsageDescription" = "Vibench 会话中的 Agent 请求把处理好的图片保存到照片图库。授权对其他 Vibench 会话也生效。";
+"NSRemindersUsageDescription" = "Vibench 会话中的 Agent 请求查看和更新你指定的提醒事项。授权对其他 Vibench 会话也生效。";
+"NSSpeechRecognitionUsageDescription" = "Vibench 会话中的 Agent 请求把你提供的音频转写成文字。授权对其他 Vibench 会话也生效。";
+"NSBluetoothAlwaysUsageDescription" = "Vibench 会话中的 Agent 请求连接你指定的蓝牙设备。授权对其他 Vibench 会话也生效。";
+"NSLocalNetworkUsageDescription" = "Vibench 会话中的 Agent 请求连接局域网中的设备，例如访问你指定的开发服务器。授权对其他 Vibench 会话也生效。";
+"NSRemindersFullAccessUsageDescription" = "Vibench 会话中的 Agent 请求查看和更新你指定的提醒事项。授权对其他 Vibench 会话也生效。";

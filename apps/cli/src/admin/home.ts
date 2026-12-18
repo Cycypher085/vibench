@@ -20,6 +20,7 @@ export interface HomeSources {
 /** Where things live under an installed home: P1's layout plus what the installed version adds (spec 数据变动 1). */
 export interface AdminPaths extends VibenchPaths {
   root: string;
+  app: string;
   /** `config.toml`: the host's configuration, 0600. */
   config: string;
   /** `current`, `previous`: links to `versions/<version>`. */
@@ -71,6 +72,7 @@ export function adminPaths(root: string): AdminPaths {
   return {
     ...vibenchPaths(root),
     root,
+    app: at('Vibench.app'),
     config: at('config.toml'),
     current: at('current'),
     previous: at('previous'),

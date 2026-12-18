@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overview 卡片设计稿</title>
+<style>
+/* ---- 工作页现有的颜色和尺寸（coordinator.css、recap.css），稿子没有新增颜色 ---- */
+:root {
+  --bg: #fff; --fill: #f3f3f3; --fill-hover: #e9e9e9; --row-hover: #f5f5f5; --line: #e8e8e8; --conn: #d2d2d2;
+  --text-1: #1d1d1d; --text-2: #6e6e6e; --icon: #8f8f8f; --blue: #2a6bd1;
+  --need: #fdf4e0; --need-line: #ecd9ad; --need-text: #8f5f00;
+  --bar: #1d1d1d; --bar-2: #dcdcdc; --bar-line: #777;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #fafafa; color: var(--text-1); font: 15px/1.7 var(--font); -webkit-font-smoothing: antialiased; overflow-wrap: anywhere; }
+h1, h2, h3, p, ul, ol, figure { margin: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: left; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; border-radius: 6px; }
+
+/* ---- 说明页 ---- */
+main { max-width: 1264px; margin: 0 auto; padding: 48px 32px 112px; }
+.say { max-width: 718px; }
+h1 { font-size: 26px; line-height: 1.35; font-weight: 650; }
+h2 { font-size: 20px; line-height: 1.4; font-weight: 650; margin-top: 80px; padding-top: 20px; border-top: 2px solid var(--text-1); }
+.say p, .say ul, .say ol { margin-top: 10px; }
+.say ul, .say ol { padding-left: 1.4em; }
+.say li { margin-top: 5px; }
+.say a { color: var(--blue); text-underline-offset: 3px; }
+.ask { margin-top: 16px; padding: 12px 16px; border-left: 3px solid var(--text-1); background: #f0f0f0; }
+.say .ask p { margin: 0; }
+.say .ask p + p { margin-top: 4px; }
+figure { margin-top: 28px; }
+figcaption { max-width: 718px; margin-bottom: 8px; font-size: 13.5px; line-height: 21px; color: var(--text-2); }
+figcaption b { color: var(--text-1); font-weight: 600; }
+.wide { overflow-x: auto; }
+@media (min-width: 1000px) { .wide.marked { overflow: visible; } }
+.screen { position: relative; width: 718px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.phones { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.phones > figure { min-width: 0; max-width: 100%; }
+.phone { width: 390px; max-width: 100%; border: 1px solid var(--conn); border-radius: 28px; overflow: hidden; background: var(--bg); }
+.fold-line { position: absolute; left: 100%; width: 150px; margin-left: 12px; padding-top: 4px; border-top: 1.5px dashed var(--text-2); font-size: 12.5px; line-height: 18px; color: var(--text-2); }
+
+/* ---- Thread ---- */
+.th { padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 12px; }
+.phone .th { padding: 16px; }
+.ub { align-self: flex-end; max-width: 78%; padding: 10px 16px; border-radius: 18px; background: var(--fill); font-size: 15px; line-height: 1.6; }
+.reply { padding-top: 4px; font-size: 15px; line-height: 1.72; }
+.gap { height: 20px; }
+.ic { display: inline-block; flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--m) center / 16px 16px no-repeat; mask: var(--m) center / 16px 16px no-repeat; }
+.ic-recap { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7.5V12l3 2'/%3E%3C/svg%3E"); }
+.ic-overview { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5h13M13 12h8M13 19h8'/%3E%3Cpath d='M3 5v5a2 2 0 0 0 2 2h3'/%3E%3Cpath d='M3 10v7a2 2 0 0 0 2 2h3'/%3E%3C/svg%3E"); }
+.ic-chev { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E"); }
+.ic-down { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.ic-alert { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5h.01'/%3E%3C/svg%3E"); }
+.ic-plus { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
+.ic-up { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5 12l7-7 7 7'/%3E%3C/svg%3E"); }
+
+/* 左栏 Tasks 现有的状态图标，原样用 */
+.si { position: relative; display: inline-block; width: 16px; height: 16px; flex: none; color: var(--icon); }
+.si::before { content: ''; position: absolute; left: 1.75px; top: 1.75px; width: 12.5px; height: 12.5px; border-radius: 3.5px; border: 1.5px solid currentColor; }
+.si::after { content: ''; position: absolute; }
+.si-doing { color: var(--text-2); }
+.si-doing::after { left: 4.25px; top: 8px; width: 7.5px; height: 3.75px; border-radius: 0 0 1.5px 1.5px; background: currentColor; }
+.si-done::before { background: currentColor; }
+.si-done::after { left: 5.6px; top: 4.4px; width: 3.4px; height: 5.8px; border-right: 1.6px solid var(--bg); border-bottom: 1.6px solid var(--bg); transform: rotate(40deg); }
+.si-dropped::after { left: 7.25px; top: 1.5px; width: 1.5px; height: 13px; border-radius: 1px; background: currentColor; transform: rotate(45deg); }
+.si-none::before { border-style: dashed; }
+
+/* ---- 两种卡片共用的（recap.css 现有） ---- */
+.recap { overflow: hidden; padding-bottom: 4px; border: 1.5px solid var(--bar); border-radius: 14px; background: var(--bg); overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
+.rc-bar { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 18px; background: var(--bar); color: var(--bg); font-size: 13.5px; line-height: 20px; }
+.rc-bar b { font-size: 14.5px; font-weight: 650; white-space: nowrap; }
+.rc-bar .span { margin-left: auto; color: var(--bar-2); font-variant-numeric: tabular-nums; }
+.rc-bar .ic-down { margin-left: auto; transform: rotate(180deg); }
+.rc-head { padding: 16px 18px 0; font-size: 18px; line-height: 1.5; font-weight: 600; text-wrap: pretty; }
+.rc-sec { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 0 14px; padding: 15px 18px; }
+.rc-sec + .rc-sec { border-top: 1px solid var(--line); }
+.need + .rc-sec { border-top: 0; }
+.rc-sec .name { font-size: 14px; line-height: 24px; font-weight: 600; }
+.rc-sec ul { display: flex; flex-direction: column; gap: 8px; padding: 0 0 0 1.3em; list-style: disc; }
+.rc-sec li { font-size: 14.5px; line-height: 24px; }
+.rc-sec li::marker { color: var(--icon); }
+.rc-sec.need { grid-template-columns: 88px minmax(0, 1fr); margin: 14px 18px 2px; padding: 13px 16px; border: 1px solid var(--need-line); border-radius: 10px; background: var(--need); }
+.rc-sec.need .name { color: var(--need-text); }
+.rc-asked { margin: 14px 18px 0; padding: 13px 16px 14px; border-radius: 10px; background: var(--fill); font-size: 15px; line-height: 1.7; }
+.rc-asked span { display: block; font-size: 13.5px; line-height: 21px; color: var(--text-2); }
+.src { font-weight: 400; color: var(--blue); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ref { text-decoration: underline; text-decoration-color: var(--conn); text-decoration-thickness: 1px; text-underline-offset: 3px; white-space: nowrap; }
+.ref:hover { text-decoration-color: currentColor; }
+.rc-wait { padding: 15px 18px 12px; font-size: 14.5px; line-height: 24px; }
+.rc-wait span { display: block; font-size: 13.5px; line-height: 22px; color: var(--text-2); }
+.halt-b { display: block; margin-top: 10px; padding: 5px 12px; border: 1px solid var(--conn); border-radius: 9px; font-size: 13px; line-height: 20px; }
+.recap.old { padding: 0; border: 1px solid var(--conn); border-radius: 10px; }
+.old-row { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 14px; font-size: 13.5px; line-height: 20px; }
+.old-row:hover { background: var(--row-hover); }
+.old-row b { flex: none; font-weight: 600; }
+.old-row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.old-row .tm { flex: none; font-size: 12.5px; color: var(--text-2); }
+
+/* ---- Overview 新画的 ---- */
+/* 标题栏：什么时候写的、后来变了什么、重新整理 */
+.ov .rc-bar { flex-wrap: wrap; row-gap: 5px; }
+.ov .when { color: var(--bar-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ov .chg { margin-left: auto; font-weight: 500; }
+.ov .redo { order: 2; margin: -2px -6px -2px auto; padding: 0 10px; border: 1px solid var(--bar-line); border-radius: 7px; font-size: 12.5px; line-height: 22px; font-weight: 550; white-space: nowrap; }
+.ov .redo:hover { border-color: var(--bg); }
+.ov .chg + .redo { margin-left: 3px; border-color: var(--bg); background: var(--bg); color: var(--bar); }
+.ov .redo:disabled { border-color: transparent; background: none; color: var(--bar-2); cursor: default; }
+
+/* 等你的事：底下一行是它卡着的 Task */
+.ov .rc-sec ul { gap: 10px; }
+.ov .holds { display: block; font-size: 13px; line-height: 20px; color: var(--need-text); }
+.ov .rc-sec.need.settled { border-color: transparent; background: var(--fill); }
+.ov .rc-sec.need.settled .name { color: var(--text-1); }
+.ov .off .holds { color: var(--text-2); }
+
+/* 一条工作线 */
+.ov .ln { padding: 13px 18px 12px; border-top: 1px solid var(--line); }
+.ov .rc-head + :is(.ln, .all), .ov .need + .ln { margin-top: 12px; }
+.ov .need + .ln { border-top: 0; margin-top: 0; }
+.ov .need + .all { border-top: 0; margin-top: 4px; }
+.ov .ln-h { font-size: 14.5px; line-height: 24px; }
+.ov .ln-h b { margin-right: 12px; font-size: 16px; font-weight: 650; }
+.ov .rows { margin: 2px 0 0; padding: 0; list-style: none; }
+.ov .rows > li { position: relative; padding: 5px 0 5px 24px; }
+/* 树的线：每行一个弯，除最后一行外都接着往下 */
+.ov .rows > li::before { content: ''; position: absolute; left: 7px; top: 0; width: 12px; height: 16px; border: solid var(--conn); border-width: 0 0 1.5px 1.5px; border-bottom-left-radius: 7px; }
+.ov .rows > li:not(:last-child)::after { content: ''; position: absolute; left: 7px; top: 0; bottom: 0; border-left: 1.5px solid var(--conn); }
+.ov .tk { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 9px; }
+.ov .si { margin-top: 3px; }
+.ov .tt { font-size: 14.5px; line-height: 22px; font-weight: 500; }
+.ov .tt .ref { margin-right: 7px; font-weight: 400; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.ov .nt { font-size: 14.5px; line-height: 23px; }
+.ov .dep { font-size: 13px; line-height: 20px; color: var(--text-2); }
+.ov .fx { max-width: 168px; text-align: right; font-size: 13.5px; line-height: 22px; }
+.ov .fx .w { display: block; margin-left: auto; text-align: right; font-size: 12.5px; line-height: 20px; color: var(--text-2); overflow-wrap: anywhere; }
+.ov .fx.one { display: flex; align-items: flex-start; gap: 8px; max-width: 220px; }
+.ov .fx.one .w { order: -1; line-height: 22px; }
+.ov .fx .w:hover { color: var(--text-1); }
+.ov .st { white-space: nowrap; }
+.ov .st s { text-decoration: none; color: var(--text-2); }
+.ov .st strong { font-weight: 650; }
+.ov .you { margin-right: 6px; padding: 1px 6px; border: 1px solid var(--need-line); border-radius: 5px; background: var(--need); color: var(--need-text); font-size: 12px; line-height: 18px; font-weight: 600; }
+/* 判断变灰：只灰这一句。变了的编号和它的现状不灰，写的就是为什么灰 */
+.ov .stale { color: var(--text-2); font-weight: 400; }
+.ov .stale .hit { color: var(--text-1); }
+.ov .rc-head .stale { font-weight: 600; }
+.ov .hit i { font-weight: 600; }
+.ov .is { font-style: normal; white-space: nowrap; }
+.ov .was .is { color: var(--text-2); }
+/* 做完了、不做了的一行，点开接着往下长 */
+.ov .more { display: inline-flex; align-items: center; gap: 9px; font-size: 13.5px; line-height: 22px; color: var(--text-2); }
+.ov .more .si { margin-top: 0; }
+.ov .more .ic { width: 14px; height: 14px; margin-left: -5px; transition: transform .15s; }
+.ov .more:hover { color: var(--text-1); }
+.ov [aria-expanded='true'] > .ic-chev { transform: rotate(90deg); }
+.ov .few { margin: 2px 0 4px 25px; padding: 0; list-style: none; }
+.ov .few li { display: flex; gap: 8px; padding: 2px 0; font-size: 13.5px; line-height: 21px; }
+.ov .few .ref { flex: none; min-width: 30px; color: var(--text-2); }
+/* 整条做完的线：一行，留在原处。几条挨着的排紧，中间不画线 */
+.ov .all { border-top: 1px solid var(--line); padding: 0; }
+.ov .all + .all { border-top: 0; margin-top: -8px; }
+.ov .all-h { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 18px; font-size: 14px; line-height: 22px; }
+.ov .all-h b { font-weight: 500; }
+.ov .all-h span { margin-left: auto; font-size: 13.5px; color: var(--text-2); white-space: nowrap; }
+.ov .all-h .ic { width: 14px; height: 14px; color: var(--text-2); transition: transform .15s; }
+.ov .all-h:hover { background: var(--row-hover); }
+.ov .all-b { padding: 0 18px 14px; }
+.ov .all-b > p { font-size: 14.5px; line-height: 23px; }
+.ov .all-b .few { margin-left: 0; }
+/* 程序列的：写好后新增、还没归线、全部 Task。灰底，和 Coordinator 分的线分开 */
+.ov .box { margin: 12px 18px 14px; padding: 12px 16px 10px; border-radius: 10px; background: var(--fill); }
+.ov .box .ln-h b { font-size: 15px; }
+.ov .box .si-done::after { border-color: var(--fill); }
+.ov .box .rows > li::before, .ov .box .rows > li::after { border-color: #c4c4c4; }
+.ov .raw { margin: 14px 18px 0; white-space: pre-wrap; font-size: 14.5px; line-height: 24px; }
+
+.ov .rest { grid-column: 2; grid-row: 2; }
+.ov .fx { grid-column: 3; grid-row: 1 / 3; }
+
+/* 中间栏很窄（不到 460）和手机：各样往下排 */
+.th-turn { container: recap / inline-size; }
+@container recap (max-width: 460px) {
+  .rc-sec, .rc-sec.need { grid-template-columns: minmax(0, 1fr); }
+  .rc-bar { padding: 9px 14px; }
+  .rc-head { padding: 14px 14px 0; font-size: 17px; }
+  .rc-sec .name { margin-bottom: 4px; font-size: 15px; }
+  .rc-sec.need { margin: 12px 14px 2px; padding: 12px 14px; }
+  .rc-asked { margin: 12px 14px 0; }
+  .rc-wait { padding: 14px 14px 10px; }
+  .ov .redo, .ov .chg + .redo { order: 0; margin-left: auto; }
+  .ov .chg { order: 3; flex-basis: 100%; margin: 0; }
+  .ov .ln { padding: 12px 14px 11px; }
+  .ov .ln-h b { display: block; margin: 0; }
+  .ov .rows { margin-top: 4px; }
+  .ov .rows > li { padding: 6px 0 6px 20px; }
+  .ov .rows > li::before { left: 5px; width: 10px; height: 17px; }
+  .ov .rows > li:not(:last-child)::after { left: 5px; }
+  .ov .tk { grid-template-columns: 16px minmax(0, 1fr); }
+  .ov .fx { grid-column: 2; grid-row: 2; max-width: none; text-align: left; }
+  .ov .fx .w { display: inline; text-align: left; }
+  .ov .fx.one { display: block; }
+  .ov .fx .w::before { content: '· '; }
+  .ov .you { margin-right: 7px; }
+  .ov .rest { grid-column: 2; grid-row: 3; }
+  .ov .all-h { padding: 10px 14px; }
+  .ov .all-b { padding: 0 14px 14px; }
+  .ov .box { margin: 10px 14px 14px; padding: 12px 12px 8px; }
+  .ov .raw { margin: 12px 14px 0; }
+}
+.phone .ov .nt, .phone .ov .ln-h, .phone .rc-sec li, .phone .ov .tt { font-size: 15px; line-height: 24px; }
+.phone .ov .more, .phone .ov .all-h { min-height: 32px; }
+.phone .ov .redo { position: relative; }
+.phone .ov .redo::after { content: ''; position: absolute; inset: -10px -8px; }
+
+/* ---- 输入框 ---- */
+.dock { padding: 6px 32px 14px; }
+.composer { padding: 12px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--fill); font-size: 15px; line-height: 24px; color: var(--text-2); }
+.under { display: flex; align-items: center; padding: 8px 6px 0; font-size: 12.5px; line-height: 18px; }
+.ap { display: inline-flex; align-items: center; gap: 8px; margin-right: 14px; font-size: 12px; color: var(--icon); }
+.ap i { position: relative; width: 24px; height: 14px; border-radius: 7px; background: var(--fill-hover); }
+.ap i::after { content: ''; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--bg); }
+.rc-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px 0 9px; border: 1px solid var(--conn); border-radius: 8px; font-size: 12.5px; font-weight: 550; }
+.rc-btn + .rc-btn { margin-left: 8px; }
+.rc-btn .ic { width: 14px; height: 14px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; }
+.rc-btn:hover { background: var(--fill); }
+.rc-btn:disabled { border-color: var(--line); color: var(--text-2); font-weight: 400; background: none; cursor: default; }
+.files { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.files .ic { width: 14px; height: 14px; }
+.tip { width: max-content; max-width: 360px; margin: 6px 0 0 180px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 10px 30px rgba(0,0,0,.08), 0 1px 3px rgba(0,0,0,.06); font-size: 13px; line-height: 20px; }
+.slash { margin: 0 32px 8px; width: 520px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 10px 30px rgba(0,0,0,.1); }
+.slash div { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; padding: 6px 8px; border-radius: 4px; font-size: 14px; }
+.slash div:first-child { background: var(--fill); }
+.slash span { font-size: 12.5px; color: var(--text-2); }
+.ph-dock { display: flex; gap: 6px; align-items: center; padding: 8px 10px 20px; }
+.ph-dock .b { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--text-2); }
+.ph-dock .b.go { background: var(--blue); color: #fff; }
+.ph-dock .b .ic { width: 20px; height: 20px; -webkit-mask-size: 20px 20px; mask-size: 20px 20px; }
+.rc-ph { flex: none; height: 38px; padding: 0 14px; border: 1px solid var(--conn); border-radius: 19px; font-size: 14.5px; font-weight: 550; white-space: nowrap; }
+.rc-ph:disabled { border-color: var(--line); color: var(--text-2); font-weight: 400; }
+.ph-dock .f { flex: 1; min-width: 0; height: 38px; padding: 7px 14px; border-radius: 20px; background: var(--fill); font-size: 16px; line-height: 24px; color: var(--text-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ph-dock .f.typed { color: var(--text-1); }
+.ph-dock { position: relative; }
+.rc-ph.open, .rc-btn.open { background: var(--fill-hover); }
+.rc-btn.plain { padding: 0 10px; }
+.talk { height: 330px; padding: 16px; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; overflow: hidden; }
+/* 命令菜单：和打 / 弹出的是同一份列表。贴着输入框上沿，最后一项离手指最近 */
+.cmds { position: absolute; z-index: 1; left: 10px; right: 10px; bottom: calc(100% + 2px); padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); box-shadow: 0 10px 30px rgba(0,0,0,.1), 0 1px 3px rgba(0,0,0,.08); }
+.cmd { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 11px; align-items: start; width: 100%; padding: 8px 11px; border-radius: 10px; }
+.cmd:hover { background: var(--row-hover); }
+.cmd .ic { margin-top: 3px; }
+.cmd b { display: block; font-size: 15.5px; line-height: 22px; font-weight: 600; }
+.cmd span span { display: block; font-size: 13.5px; line-height: 20px; color: var(--text-2); }
+.cmd:disabled { color: var(--text-2); cursor: default; background: none; }
+.cmd:disabled b { font-weight: 400; }
+.cmd.later .ic { -webkit-mask: none; mask: none; background: none; border: 1.5px dashed var(--icon); border-radius: 4px; }
+.slim { width: 302px; padding-top: 170px; }
+.slim .under { padding: 8px 2px 0; white-space: nowrap; }
+.slim .ap { margin-right: 10px; }
+.slim .dock { position: relative; padding: 6px 32px 14px; }
+.slim .slot { position: relative; }
+.slim .cmds { left: 0; right: -20px; bottom: calc(100% + 6px); }
+@media (max-width: 999px) { main { padding: 28px 16px 64px; } .fold-line { display: none; } }
+</style>
+</head>
+<body>
+<main>
+<div class="say">
+  <h1>Overview 卡片设计稿</h1>
+  <p>定稿 A36-3，用户已认可（T38）。Task 取自两个真实的 Coordinator，机器名换成了角色名。各节「要你看」是当时问用户的，结论写在 plan 的「界面」一节。卡片都能点开、收起。桌面的画框宽 718，是 1440 窗口里中间栏的实际宽度；手机宽 390。</p>
+  <p>一节一件事，按先后看。第三、四节已经照你的答复改了：整条做完的线留在原处，手机上的按钮收成一个菜单。</p>
+  <ol>
+    <li><a href="#card">卡片的样子</a></li>
+    <li><a href="#after">写好之后记录又变了，怎么标</a></li>
+    <li><a href="#large">一百多个 Task 的时候</a></li>
+    <li><a href="#phone">手机上的卡片，和「命令」菜单</a></li>
+  </ol>
+  <p>其余的样子（正在写、没写成、更早的卡片等）在<a href="#other">最后一节</a>，都照 Recap 现有的做法。</p>
+</div>
+
+<h2 id="card">一、卡片的样子</h2>
+<div class="say">
+  <p>起点是 12 月 17 日那棵手写的树。你一眼看得懂它，是因为层级用线连着、每件事挨着自己的编号。它的毛病是编号点不开、状态靠 ✅⏳ 认、有两个状态还写错了。</p>
+  <ul>
+    <li><b>留下树的线</b>，换成左栏 Tasks 现在用的状态图标，右边一律写出状态的词和谁在做。</li>
+    <li><b>标题下面是 Coordinator 的话，右边是程序填的记录。</b>前者是判断，可能错；状态和 Worker 取自记录。</li>
+    <li><b>没做完的前置 Task</b>：那句话里已经提到的，状态写在编号后面，例如「等 T12（待做）和 T14（在做）」；没提到的另起一行。</li>
+    <li><b>琥珀色只有两处</b>：「等你的事」，和树上被你卡住的那几行前面的「等你」。顺着琥珀色往下扫，就知道你一动哪里会跟着动。</li>
+    <li><b>和 Recap 是一家</b>：同样的黑标题栏、外框和开头那句大字。分辨靠三处：图标是一棵树、标题栏写的是一个时间点而不是一段时间、正文是树而不是分段的列表。</li>
+  </ul>
+  <div class="ask"><p>要你看：这样读，和当时那棵树比，是不是更快看出「各到哪了、卡在谁身上」？</p></div>
+</div>
+<figure>
+  <figcaption><b>这个 Coordinator 12 月 17 日 16:58 的样子</b>，32 个 Task、9 条线，和那棵树写于同一刻。上面放了一张 Recap 对照。</figcaption>
+  <div class="wide"><div class="screen"><div class="th" data-th="first"></div></div></div>
+</figure>
+
+<h2 id="after">二、写好之后记录又变了</h2>
+<div class="say">
+  <p>定下的规则是：话不改，由程序标出后来变了什么，说到它的那句变灰。难处是灰得会偏多。下图里 T12 开工了、T14 交了，于是 T15 那句「等 T12 和 T14」也要变灰，可 T12 还没做完，它照样得等。</p>
+  <ul>
+    <li><b>灰的只有那一句话。</b>线的名字、Task 的标题、状态、Worker 都不灰，卡片的骨架一直是黑的。一段话里有几句，只灰说到它的那一句。</li>
+    <li><b>灰的那句里，写明是谁变了。</b>变了的编号保持黑色，括号里是它的现状。灰的意思就从「过期了」变成「这件事动过，你看看还成不成立」，你不用点开就能判断。</li>
+    <li><b>顶上那句放进标题栏</b>，「重新整理」挨着它。标题栏说的是这张卡片本身：什么时候写的、后来变了什么、要不要重写。正文第一句仍然是最值得注意的那件事。</li>
+    <li><b>「重新整理」平时是一圈细线</b>，有变化时才变成实心的白按钮。位置不动。</li>
+    <li><b>「等你的事」只看它引用的 Question 或 Flag。</b>Q57 还没答，这件事就还在等你：它卡着的 T14 已经交了，这条也不灰。答了才变灰，全都不用等了，整块从琥珀色换成灰底。</li>
+    <li><b>一条线写时没做完的 Task 全部了结了，线的那句话也变灰</b>，后面写明原因，例如「五项都还没合入（下面 5 个都做完了）」。</li>
+  </ul>
+  <div class="ask"><p>要你看：灰的几句会不会让你觉得整张卡片都不能信了？标题栏里那句够不够显眼？</p></div>
+</div>
+<figure>
+  <figcaption><b>变了 3 个、新增 1 个。</b>还是上面那张。这几处变化是假设的：你看完了 Recap 的改动（T28），T14 交了，T12 开工了；T33 是真的后来新建的。</figcaption>
+  <div class="wide"><div class="screen"><div class="th" data-th="changed"></div></div></div>
+</figure>
+<figure>
+  <figcaption><b>最坏的情况：两小时后 11 个没做完的变了 10 个。</b>是「机制优化」当天 14:30 的真实记录。骨架还在，但这时该做的是点「重新整理」。五条线里有四条，写时没做完的都了结了，线的那句话也灰了。</figcaption>
+  <div class="wide"><div class="screen"><div class="th" data-th="worst"></div></div></div>
+</figure>
+
+<h2 id="large">三、一百多个 Task 的时候</h2>
+<div class="say">
+  <p>「机制优化」有 111 个 Task，现在已经全部做完或放弃，拿现在的样子画，看不出收起规则够不够用。所以取它最忙的一刻：当天 12:26，108 个 Task，11 个没做完。</p>
+  <ul>
+    <li><b>线的次序不动。</b>整条做完的线收成一行，留名字和完成数，留在原处。下一张 Overview 里，同一条线还在同一个位置。几条做完的挨在一起时排得紧一些，不画分隔线。</li>
+    <li><b>没做完的线里</b>，做完了的收成一行「做完了 11 个」，点开在原处往下展开。不做了的另收一行。</li>
+    <li>卡片有多长主要看还有多少没做完。108 个 Task 的这张，和上面 32 个的差不多长。</li>
+  </ul>
+</div>
+<figure>
+  <figcaption><b>108 个 Task，16 条线，其中 11 条已经整条做完。</b>点「做完了 11 个」或下面任意一条线试试。</figcaption>
+  <div class="wide"><div class="screen"><div class="th" data-th="large"></div></div></div>
+</figure>
+<figure>
+  <figcaption><b>现在的 111 个，全部了结。</b>一行一条线，放弃了的在点开之后另列。</figcaption>
+  <div class="wide"><div class="screen"><div class="th" data-th="allDone"></div></div></div>
+</figure>
+
+<h2 id="phone">四、手机上的卡片和按钮</h2>
+<div class="say">
+  <p>内容和桌面一样，只是往下排：状态和 Worker 从右边挪到标题下面，标题栏里那句变化单独占一行。没有横向滚动。</p>
+</div>
+<div class="phones">
+  <figure><figcaption><b>刚写好</b></figcaption><div class="phone"><div class="th" data-th="pFresh"></div></div></figure>
+  <figure><figcaption><b>后来变了</b></figcaption><div class="phone"><div class="th" data-th="pChanged"></div></div></figure>
+  <figure><figcaption><b>108 个 Task</b></figcaption><div class="phone"><div class="th" data-th="pLarge"></div></div></figure>
+</div>
+<div class="say">
+  <p style="margin-top: 48px"><b>按钮收成一个「命令」菜单。</b>它放在原来 Recap 的位置，输入框左边，点开在输入框上方列出全部命令。</p>
+  <ul>
+    <li><b>不多占高度。</b>还是原来那一行，读消息的地方一点不少。按钮比原来的「Recap」还窄，输入框反而宽了。开始打字它就收起，和现在一样。</li>
+    <li><b>按钮写「命令」两个字，不用图标。</b>旁边已经有一个加号，再放一个图标，要点开才知道是什么。</li>
+    <li><b>每一项都带一句说明。</b>Recap 和 Overview 光看名字分不清，说明写的是它回答什么问题：一个讲一段时间里的事，一个讲现在。</li>
+    <li><b>点了就做，不用再按发送。</b>Recap 接着问从什么时候开始，Overview 直接发出。已经要了一张还没写好时，那一项变灰，原因写在它下面。</li>
+    <li><b>以后加命令，就是多一行。</b>它和输入框里打 <code>/</code> 弹出的是同一份列表，加一处，两边都有。</li>
+  </ul>
+</div>
+<div class="phones">
+  <figure><figcaption><b>平时</b>，点「命令」试试</figcaption><div class="phone" data-menu="closed"></div></figure>
+  <figure><figcaption><b>点开</b></figcaption><div class="phone" data-menu="open"></div></figure>
+  <figure><figcaption><b>开始打字</b>，按钮收起</figcaption><div class="phone" data-menu="typing"></div></figure>
+  <figure><figcaption><b>已经要了一张 Overview</b></figcaption><div class="phone" data-menu="busy"></div></figure>
+  <figure><figcaption><b>以后有四个命令时</b>，后两项是占位的</figcaption><div class="phone" data-menu="four"></div></figure>
+</div>
+<figure>
+  <figcaption><b>桌面不收，两个按钮照旧并排。</b>输入框下面那一行本来就在，还空着将近一半，收成菜单只会让每次多点一下。依次是：平时；已经要了一张还没写好，不能再点；在输入框打 <code>/</code> 的提示。</figcaption>
+  <div class="wide"><div class="screen" style="padding: 18px 0 8px">
+    <div class="dock"><div class="composer">说要做的事，或者问进展</div><div class="under" data-under></div><div class="tip">看所有工作现在各到哪了、在等谁。点了直接发出</div></div>
+    <div class="dock" style="margin-top: 18px"><div class="composer">说要做的事，或者问进展</div><div class="under" data-under="busy"></div></div>
+    <div class="slash" style="margin-top: 24px"><div><b>/recap</b><span>总结你上次发消息之后的事。后面可以写从什么时候开始</span></div><div><b>/overview</b><span>看所有工作现在各到哪了、在等谁。后面可以写侧重看什么</span></div></div>
+    <div class="dock"><div class="composer" style="color: var(--text-1)">/</div></div>
+  </div></div>
+</figure>
+<figure>
+  <figcaption><b>桌面只有一种情况换成菜单</b>：中间栏窄到一行放不下时，例如 1024 宽的窗口。用的是同一个「命令」按钮和同一份列表。以后命令多了放不下，也照这一条。</figcaption>
+  <div class="screen slim"><div class="dock"><div class="slot"><div class="composer">说要做的事，或者问进展</div></div><div class="under"><span class="ap"><i></i>Autopilot</span><button class="rc-btn plain open">命令</button><span class="files"><i class="ic ic-plus"></i>添加附件</span></div></div></div>
+</figure>
+
+<h2 id="other">五、其他样子</h2>
+<div class="say">
+  <p>前三种和 Recap 完全一样，只换图标和文字。后两种是 Coordinator 写得不规整时的兜底：程序列出来的东西都放在灰底里，不会和 Coordinator 分的线混在一起。</p>
+</div>
+<figure><figcaption><b>更早的卡片收成一行</b>，点开是当时的原样：不标变化，没有「重新整理」。<b>正在写</b>和<b>没写成</b>在它下面。</figcaption>
+  <div class="wide"><div class="screen"><div class="th" data-th="states"></div></div></div></figure>
+<figure><figcaption><b>有 Task 没归到任何一条线</b>：最后多一段「还没归线」。</figcaption>
+  <div class="wide"><div class="screen"><div class="th" data-th="unplaced"></div></div></div></figure>
+<figure><figcaption><b>完全认不出层级</b>：按原文显示，下面由程序列出全部 Task。</figcaption>
+  <div class="wide"><div class="screen"><div class="th" data-th="raw"></div></div></div></figure>
+</main>
+
+<script>
+const DATA = {"release": [{"n": 1, "title": "onboarding 机制设计（plan）", "status": "done", "deps": [], "workers": ["onboarding-plan"]}, {"n": 2, "title": "落地页重新设计（Coordinator 为中心）", "status": "submitted", "deps": [], "workers": ["landing-page"]}, {"n": 3, "title": "开源前代码审计", "status": "done", "deps": [], "workers": ["opensource-audit"]}, {"n": 4, "title": "梳理与本次发布相关的未完成 Issue", "status": "done", "deps": [], "workers": ["release-issue-scan"]}, {"n": 5, "title": "分发：稳定版下载、安装与更新（plan）", "status": "submitted", "deps": [], "workers": ["distribution-plan"]}, {"n": 6, "title": "#125 界面用词统一：Router 改称 Coordinator", "status": "done", "deps": [], "workers": ["coordinator-rename"]}, {"n": 7, "title": "实测素材与截图脱敏（审计必做第 2 项）", "status": "done", "deps": [], "workers": ["fixture-sanitize"]}, {"n": 8, "title": ".gitignore 加固（审计必做第 3 项）", "status": "done", "deps": [], "workers": ["gitignore-hardening"]}, {"n": 9, "title": "让 Codex 和 AGY 也能作为 Coordinator 主会话（plan）", "status": "done", "deps": [], "workers": ["multi-agent-router"]}, {"n": 10, "title": "隐私与运维信息清理（审计必做第 1 项）", "status": "done", "deps": [], "workers": ["privacy-cleanup"]}, {"n": 11, "title": "onboarding 设置向导的页面视觉设计", "status": "done", "deps": [], "workers": ["onboarding-ui"]}, {"n": 12, "title": "分发一期：安装脚本与 vibench upgrade（等 onboarding 一期交接）", "status": "todo", "deps": [10], "workers": []}, {"n": 13, "title": "分发二期：作者搬到 nightly.vibench.dev，app 站停在稳定版", "status": "done", "deps": [10], "workers": ["hosted-nightly"]}, {"n": 14, "title": "分发三期：更新提示、版本不一致的说法、手机等 Mac 升级", "status": "doing", "deps": [], "workers": ["update-notice"]}, {"n": 15, "title": "分发四期：发布稳定版的命令，发出 1.0.0 并在验收机上验收", "status": "todo", "deps": [12, 13, 14], "workers": []}, {"n": 16, "title": "onboarding 一期：把后台服务包成 Vibench.app（含两台机器的真机实测）", "status": "doing", "deps": [], "workers": ["app-identity", "app-identity-2"]}, {"n": 17, "title": "托管站双站上线：deploy 仓库配置与生产切换", "status": "submitted", "deps": [13], "workers": ["hosted-deploy"]}, {"n": 18, "title": "多 Agent 主会话一期：公共部分", "status": "done", "deps": [], "workers": ["multi-agent-shared"]}, {"n": 19, "title": "多 Agent 主会话二期：Codex", "status": "done", "deps": [], "workers": ["multi-agent-codex"]}, {"n": 20, "title": "多 Agent 主会话三期：Antigravity", "status": "done", "deps": [], "workers": ["multi-agent-agy"]}, {"n": 21, "title": "落地页文案润色（A26-1，134 条）", "status": "done", "deps": [], "workers": ["landing-copy"]}, {"n": 22, "title": "调查页（索取邀请码入口）的 plan", "status": "done", "deps": [], "workers": ["survey-page"]}, {"n": 23, "title": "onboarding 三期：实现设置向导", "status": "done", "deps": [], "workers": ["setup-guide"]}, {"n": 24, "title": "调查页与 vibench.dev 整站发布（实现）", "status": "done", "deps": [], "workers": ["survey-build"]}, {"n": 25, "title": "调查页文案润色（form.json）", "status": "done", "deps": [], "workers": ["survey-copy"]}, {"n": 26, "title": "vibench.dev 整站首次发布（落地页 + 调查页）", "status": "done", "deps": [24], "workers": ["survey-build"]}, {"n": 27, "title": "onboarding 整体验收：验收机新建账号上从落地页命令走到第一个 Coordinator", "status": "todo", "deps": [15, 23], "workers": []}, {"n": 28, "title": "落地页补充 recap 展示，并把「菜谱站」改成「网站」", "status": "doing", "deps": [2], "workers": ["landing-page"]}, {"n": 29, "title": "把落地页「菜谱站→网站」这一处单独重新发布到 vibench.dev", "status": "done", "deps": [28], "workers": ["site-publish"]}, {"n": 30, "title": "现场实测陪同：把三件要用户在场的实测合成一条路线，带着他一步步做完", "status": "doing", "deps": [], "workers": ["field-tests", "field-tests-2"]}, {"n": 31, "title": "落地页 Recap 段文案定稿（7 条草稿）", "status": "done", "deps": [28], "workers": ["recap-copy"]}, {"n": 32, "title": "落地页第二轮改版：原型交互与多处文案（用户逐条建议）", "status": "done", "deps": [28], "workers": ["landing-v2"]}], "releaseNew": [{"n": 33, "title": "Coordinator 工作报告（页面 + 统计图）的讨论与 plan", "status": "doing", "deps": [], "workers": ["work-report"]}], "noon": [{"n": 1, "title": "coordinator.yaml 的解析、选用和选模型（纯函数）", "status": "done", "deps": [], "workers": ["config-parser-exec", "config-parser-verify"]}, {"n": 2, "title": "role 的特殊行为从按名字认改成字段", "status": "done", "deps": [], "workers": ["role-fields-exec", "role-fields-verify"]}, {"n": 3, "title": "后端接入 coordinator.yaml：启动、工具、提示词、接口", "status": "done", "deps": [1, 2], "workers": ["backend-wiring-exec", "backend-wiring-verify"]}, {"n": 4, "title": "Web：启动面板、名字卡片的配置一节和重新读取", "status": "done", "deps": [3], "workers": ["web-config-exec", "web-config-verify"]}, {"n": 5, "title": "给用户的全局 coordinator.yaml 补行为字段", "status": "done", "deps": [1], "workers": ["draft-fields-exec"]}, {"n": 6, "title": "合入前修复：重新读取错误文案与假 Server 文件写错状态", "status": "done", "deps": [3, 4], "workers": ["config-polish-merge-exec", "config-polish-verify"]}, {"n": 7, "title": "Thread 里 Worker 交回行的 Git 信息不再压住名字、冲出屏幕", "status": "done", "deps": [], "workers": ["thread-overflow-exec", "thread-overflow-verify"]}, {"n": 8, "title": "发布 live 并 push master", "status": "done", "deps": [6, 7], "workers": ["release-live-exec", "release-live-verify"]}, {"n": 9, "title": "Deck 接口：拆开等待数，支持按标题和编号筛选 Issue", "status": "done", "deps": [], "workers": ["deck-api-exec", "deck-api-verify"]}, {"n": 10, "title": "旧版搬到 /v1：路由、两层外框、两个菜单和通知落点", "status": "done", "deps": [], "workers": ["v1-routes-exec", "v1-routes-verify"]}, {"n": 11, "title": "新版收口：去掉剩下的旧版链接，左栏加 Issue 筛选框，走完全部验收", "status": "done", "deps": [9, 10], "workers": ["ui-split-finish-exec", "ui-split-finish-verify"]}, {"n": 12, "title": "接管与交回：Worker 的接管状态、接口和 Router 语义", "status": "done", "deps": [9], "workers": ["takeover-state-exec", "takeover-state-verify"]}, {"n": 13, "title": "接管与交回：Web 的首次提示、接管按钮和两种交回", "status": "done", "deps": [12], "workers": ["takeover-web-exec", "takeover-web-verify"]}, {"n": 14, "title": "同步 kb/docs：修三处文档，并补齐近两天的重大机制变化", "status": "done", "deps": [], "workers": ["docs-sync-exec", "docs-sync-claude", "docs-sync-verify"]}, {"n": 15, "title": "修 T13 验证发现的三处小问题", "status": "done", "deps": [13], "workers": ["takeover-polish-exec", "takeover-polish-verify"]}, {"n": 16, "title": "按 Q37 改 router.ts 的两句提示词", "status": "done", "deps": [], "workers": ["router-prompt-exec", "router-prompt-verify"]}, {"n": 17, "title": "把偶发失败的 OutsideBlock 故事记进 known-issues", "status": "done", "deps": [], "workers": ["known-issues-exec", "known-issues-verify"]}, {"n": 18, "title": "发布 live 并 push master（界面分离、接管机制等）", "status": "done", "deps": [17], "workers": ["release-split-exec", "release-split-verify"]}, {"n": 19, "title": "改 router.ts 的归档、空闲提醒、选 role 三处措辞", "status": "done", "deps": [], "workers": ["archive-wording-exec", "archive-wording-verify"]}, {"n": 20, "title": "deploy_all.sh 的发布前检查总在目标提交的临时 worktree 里跑", "status": "done", "deps": [], "workers": ["deploy-check-exec", "deploy-check-verify"]}, {"n": 21, "title": "A. 修重复发送：按 Enter 立即清空，失败放回，忽略按住的连发", "status": "done", "deps": [], "workers": ["duplicate-send-exec", "duplicate-send-verify"]}, {"n": 22, "title": "B. 取消还没送出的消息：接口、Thread 显示和“取消发送”按钮", "status": "done", "deps": [21], "workers": ["cancel-queued-exec", "cancel-queued-verify"]}, {"n": 23, "title": "拼音选字中发送失败时，不打断选字", "status": "done", "deps": [21, 22], "workers": ["duplicate-send-exec"]}, {"n": 24, "title": "Recap A. 机制：/recap、取材料和写卡片两个工具、接口字段", "status": "done", "deps": [22], "workers": ["recap-mechanism-exec"]}, {"n": 25, "title": "Recap B. 界面：按钮和弹框、/ 提示、消息线上的 recap 卡片、手机", "status": "done", "deps": [24], "workers": ["recap-ui-exec"]}, {"n": 26, "title": "提示词要求提交待审文件，并给全局 plan 角色补一句", "status": "done", "deps": [], "workers": ["artifact-prompt-exec", "artifact-prompt-verify"]}, {"n": 27, "title": "agy 一期：设备上跑通 agy 会话", "status": "done", "deps": [], "workers": ["agy-session-exec", "agy-session-verify"]}, {"n": 28, "title": "agy 二期：界面和 Coordinator 里能选 Antigravity", "status": "done", "deps": [27, 22, 26], "workers": ["agy-choice-exec"]}, {"n": 29, "title": "agy 三期：Antigravity 的规划审阅、提问卡片和额度", "status": "done", "deps": [28], "workers": ["agy-plan-quota-exec"]}, {"n": 30, "title": "修 Codex 新会话启动失败（service_name 配置错误）", "status": "done", "deps": [], "workers": ["codex-start-exec", "codex-start-verify"]}, {"n": 31, "title": "把 quiet.test.ts 的偶发超时记进 known-issues", "status": "done", "deps": [], "workers": ["quiet-flake-exec", "codex-start-verify"]}, {"n": 32, "title": "发布 live（Codex 启动修复等已合入的改动）", "status": "done", "deps": [30], "workers": ["release-codex-exec", "release-codex-verify"]}, {"n": 33, "title": "升级测试机和另一台 Mac 上的 Vibench", "status": "done", "deps": [], "workers": ["device-upgrade-exec", "device-upgrade-verify"]}, {"n": 34, "title": "测试锁下移到每个包的测试命令", "status": "done", "deps": [], "workers": ["test-lock-exec"]}, {"n": 35, "title": "把“贴底时窗口缩窄”的偶发失败记进 known-issues", "status": "done", "deps": [], "workers": ["follow-flake-exec", "agy-session-verify"]}, {"n": 36, "title": "提示词：规划和设计稿一律提交，Router 报告时给 Artifact 编号", "status": "done", "deps": [], "workers": ["artifact-wording-exec"]}, {"n": 37, "title": "提示词：按 A31 改归档 Worker 的规则", "status": "done", "deps": [36], "workers": ["artifact-wording-exec"]}, {"n": 38, "title": "漏交文件的程序检查（按 A32 实施）", "status": "done", "deps": [36], "workers": ["unsubmitted-check-exec"]}, {"n": 39, "title": "顶栏一：收起调用细节", "status": "done", "deps": [], "workers": ["topbar-exec"]}, {"n": 40, "title": "工作页左栏能切成 Coordinator 列表", "status": "done", "deps": [23], "workers": ["sidebar-list-exec"]}, {"n": 41, "title": "顶栏二：额度按钮和面板", "status": "done", "deps": [39], "workers": ["topbar-exec"]}, {"n": 42, "title": "类型检查移出测试队列", "status": "done", "deps": [], "workers": ["typecheck-queue-exec"]}, {"n": 43, "title": "“停滞”只表示没有动静", "status": "done", "deps": [24, 38, 39], "workers": ["stall-status-exec"]}, {"n": 44, "title": "测试队列允许同时跑两个", "status": "done", "deps": [], "workers": ["typecheck-queue-exec"]}, {"n": 45, "title": "排队时的输出提示先做别的事", "status": "done", "deps": [], "workers": ["typecheck-queue-exec"]}, {"n": 46, "title": "换会话：修 /recap 多换，Thread 提示更显眼", "status": "done", "deps": [], "workers": ["router-rotation-exec"]}, {"n": 47, "title": "Router 换会话阈值 12 万改为 15 万", "status": "done", "deps": [43], "workers": ["switch-threshold-exec"]}, {"n": 48, "title": "修 KI-180：页面跳到提问卡又弹回去", "status": "done", "deps": [], "workers": ["topbar-exec"]}, {"n": 49, "title": "换会话简报超上限时改压缩顺序（折中版）", "status": "done", "deps": [], "workers": ["brief-order-exec"]}, {"n": 50, "title": "换会话简报和 read_status 改用精简写法（按 A60）", "status": "done", "deps": [], "workers": ["brief-render-exec"]}, {"n": 51, "title": "coordinator:inspect 增加 thread 视图（按 A61）", "status": "todo", "deps": [50], "workers": []}, {"n": 52, "title": "设计：Artifact 的版本切换和“已清理”的样子（V0）", "status": "done", "deps": [], "workers": ["design-artifact-versions"]}, {"n": 53, "title": "设计：存储页面（S0）", "status": "done", "deps": [], "workers": ["design-storage-page"]}, {"n": 54, "title": "Artifact 版本：后端、提示词和接口（V1）", "status": "dropped", "deps": [50], "workers": []}, {"n": 55, "title": "Artifact 版本：网页（V2）", "status": "dropped", "deps": [52, 54], "workers": []}, {"n": 56, "title": "Artifact 到期清理：Coordinator 结束满 60 天清内容（V3）", "status": "dropped", "deps": [54], "workers": []}, {"n": 57, "title": "存储统计：协议、设备和 Server（S1）", "status": "dropped", "deps": [54, 56], "workers": []}, {"n": 58, "title": "存储页面：网页（S2）", "status": "dropped", "deps": [53, 57], "workers": []}, {"n": 59, "title": "设备会话库瘦身：不存截图原图，保留 7 天，收回空间（L1）", "status": "dropped", "deps": [57, 58], "workers": []}, {"n": 60, "title": "发布 live 和托管 Web（含 T50 和 agy）", "status": "done", "deps": [50], "workers": ["agy-plan-quota-exec"]}, {"n": 61, "title": "Worker 只剩后台任务时显示“等后台任务”，不再标“停滞”", "status": "done", "deps": [60], "workers": ["background-wait-display"]}, {"n": 62, "title": "告诉 Router 后台任务的详情：是什么、跑了多久、是否超时转入", "status": "dropped", "deps": [61], "workers": []}, {"n": 63, "title": "换会话简报的各节改用 Markdown 二级标题", "status": "done", "deps": [], "workers": ["brief-heading-exec"]}, {"n": 64, "title": "“这件事已经处理了”提示：自己处理完的不提示，进来时已处理的写明是哪件", "status": "done", "deps": [60], "workers": ["handled-notice-fix"]}, {"n": 65, "title": "测试队列：记录排队秒数，文档写明根测试放后台", "status": "done", "deps": [], "workers": ["test-queue-logging"]}, {"n": 66, "title": "Artifact 版本：后端、提示词和接口（V1）", "status": "done", "deps": [50], "workers": ["artifact-versions-backend"]}, {"n": 67, "title": "Artifact 版本：网页（V2）", "status": "dropped", "deps": [52, 61, 66], "workers": []}, {"n": 68, "title": "Artifact 到期清理：Coordinator 结束满 60 天清内容（V3）", "status": "done", "deps": [66], "workers": ["artifact-retention"]}, {"n": 69, "title": "存储统计：协议、设备和 Server（S1）", "status": "done", "deps": [66], "workers": ["storage-stats"]}, {"n": 70, "title": "存储页面：网页（S2）", "status": "done", "deps": [53, 69], "workers": ["storage-page-web"]}, {"n": 71, "title": "设备会话库瘦身：不存截图原图，保留 7 天，收回空间（L1）", "status": "dropped", "deps": [69, 70], "workers": []}, {"n": 72, "title": "告诉 Router 后台任务的详情：是什么、跑了多久、是否超时转入", "status": "dropped", "deps": [61, 67, 71], "workers": []}, {"n": 73, "title": "设备会话库瘦身：不存截图原图，保留 7 天，收回空间，迁移备份只留最近一份（L1）", "status": "done", "deps": [69, 70], "workers": ["device-store-slimming"]}, {"n": 74, "title": "告诉 Router 后台任务的详情：是什么、跑了多久、是否超时转入", "status": "dropped", "deps": [61, 67, 73], "workers": []}, {"n": 75, "title": "额度按钮：手机上只显示图标，补 Antigravity 图标", "status": "done", "deps": [], "workers": ["quota-button-mobile"]}, {"n": 76, "title": "Artifact 编号一律带版本：程序字段、工具参数和提示词（V1b，修改 T66）", "status": "done", "deps": [66, 69], "workers": ["artifact-version-refs"]}, {"n": 77, "title": "Artifact 版本：网页（V2）", "status": "done", "deps": [52, 61, 76], "workers": ["artifact-version-web"]}, {"n": 78, "title": "告诉 Router 后台任务的详情：是什么、跑了多久、是否超时转入", "status": "done", "deps": [61, 73, 77], "workers": ["background-task-details"]}, {"n": 79, "title": "存储页面：瘦身上线后更正备份的说明文案", "status": "done", "deps": [73], "workers": ["device-store-slimming"]}, {"n": 80, "title": "发布版本功能、到期清理和存储页面（不含瘦身）", "status": "done", "deps": [77, 70], "workers": ["release-artifact-storage"]}, {"n": 81, "title": "规划：Coordinator 页面数据瘦身（经中转读取过大）", "status": "done", "deps": [], "workers": ["relay-latency-diagnosis"]}, {"n": 82, "title": "规划：Worker 会话页从最新消息起流式加载", "status": "done", "deps": [], "workers": ["relay-latency-diagnosis"]}, {"n": 83, "title": "发布瘦身、备份文案和后台任务详情", "status": "done", "deps": [73, 78, 79], "workers": ["release-slimming-background"]}, {"n": 84, "title": "实施：隧道内压缩（A96-1 任务一）", "status": "done", "deps": [81], "workers": ["tunnel-compression"]}, {"n": 85, "title": "实施：Coordinator 概况瘦身、只传变了的、合并更新（A96-1 任务二）", "status": "done", "deps": [81, 78], "workers": ["overview-slim"]}, {"n": 86, "title": "实施：Worker 会话页先显示最新消息，再往前分段加载（A97-1）", "status": "done", "deps": [82], "workers": ["worker-page-paging"]}, {"n": 87, "title": "Thread 系统消息写出 Worker 名字，同一次重启的合成一条", "status": "done", "deps": [], "workers": ["thread-system-notices"]}, {"n": 88, "title": "Worker 名字悬停看 model/effort/context，创建行显示 model/effort，行内代码里的名字也识别", "status": "done", "deps": [], "workers": ["thread-system-notices"]}, {"n": 89, "title": "修 coordinator-loading 故事里漏改的菜单断言", "status": "done", "deps": [], "workers": ["menu-story-fix"]}, {"n": 90, "title": "规划：把一台 Mac 用作专用测试机（远程全量测试）", "status": "done", "deps": [], "workers": ["test-speed-plan"]}, {"n": 91, "title": "规划：按实际使用情况删减旧代码和测试（重点 Signal Box）", "status": "done", "deps": [], "workers": ["test-speed-plan"]}, {"n": 92, "title": "Recap 卡片排版：条目用列表、“还在做”冒号前加粗、时间不带下划线", "status": "done", "deps": [], "workers": ["recap-card-layout"]}, {"n": 93, "title": "本 Coordinator 还有待处理事项时不推下一个 Coordinator，剩余问题直接展开", "status": "done", "deps": [], "workers": ["pending-items-display"]}, {"n": 94, "title": "手机上 recap 卡片的引用行换行，不再截断", "status": "done", "deps": [92], "workers": ["recap-card-layout"]}, {"n": 95, "title": "远程测试命令：pnpm test:remote 在测试机上跑重测试（A98-1 Task A）", "status": "done", "deps": [], "workers": ["remote-test-command"]}, {"n": 96, "title": "查清并修掉 Server 测试每条变慢约 5 倍的原因（KI-174，A98-1 Task C）", "status": "doing", "deps": [], "workers": ["server-test-slowdown"]}, {"n": 97, "title": "切换规则：收尾的重测试默认用 test:remote（A98-1 Task B）", "status": "doing", "deps": [95], "workers": ["remote-test-command"]}, {"n": 98, "title": "删减 Server 测试：只守 Signal Box 主流程（A99-1 Task A）", "status": "doing", "deps": [], "workers": ["server-test-pruning"]}, {"n": 99, "title": "删减 Signal Box 的故事和浏览器测试（A99-1 Task B）", "status": "doing", "deps": [], "workers": ["story-test-pruning"]}, {"n": 100, "title": "使用记录：按天统计页面打开和操作次数（A99-1 Task C）", "status": "doing", "deps": [], "workers": ["usage-records"]}, {"n": 101, "title": "删除“Issue 在子设备上执行”（A99 Task D）", "status": "todo", "deps": [98, 99, 100], "workers": []}, {"n": 102, "title": "清理没有引用的代码（A99 Task E）", "status": "todo", "deps": [101], "workers": []}, {"n": 103, "title": "规划：git 历史改写后，worktree 分支怎样安全合并", "status": "done", "deps": [], "workers": ["history-rewrite-plan"]}, {"n": 104, "title": "分析：只能由用户执行的操作为什么没进 Flag，提示词怎么改", "status": "done", "deps": [], "workers": ["user-action-flag-plan"]}, {"n": 105, "title": "换掉清理之后新带进仓库的真实机器名和个人路径", "status": "done", "deps": [], "workers": ["machine-name-cleanup"]}, {"n": 106, "title": "只能由用户执行的操作记成挡工作的 Flag（A101-1 三项）", "status": "doing", "deps": [], "workers": ["user-action-flag"]}, {"n": 107, "title": "修两条时序敏感的 Server 测试（测试机上偶发失败）", "status": "todo", "deps": [98], "workers": []}, {"n": 108, "title": "Status 用 Markdown 列表显示，左侧栏引用去下划线", "status": "doing", "deps": [], "workers": ["status-panel-readability"]}], "noonNew": [{"n": 109, "title": "修 Server 测试变慢：唤醒等待者并改测试等待顺序（KI-174，接替 T96）", "status": "done", "deps": [98], "workers": ["server-test-speedup"]}, {"n": 110, "title": "修 agent-sessions 会话停止用例的原有竞态", "status": "done", "deps": [109], "workers": ["server-test-speedup"]}], "now": [{"n": 1, "title": "coordinator.yaml 的解析、选用和选模型（纯函数）", "status": "done", "deps": [], "workers": ["config-parser-exec", "config-parser-verify"]}, {"n": 2, "title": "role 的特殊行为从按名字认改成字段", "status": "done", "deps": [], "workers": ["role-fields-exec", "role-fields-verify"]}, {"n": 3, "title": "后端接入 coordinator.yaml：启动、工具、提示词、接口", "status": "done", "deps": [1, 2], "workers": ["backend-wiring-exec", "backend-wiring-verify"]}, {"n": 4, "title": "Web：启动面板、名字卡片的配置一节和重新读取", "status": "done", "deps": [3], "workers": ["web-config-exec", "web-config-verify"]}, {"n": 5, "title": "给用户的全局 coordinator.yaml 补行为字段", "status": "done", "deps": [1], "workers": ["draft-fields-exec"]}, {"n": 6, "title": "合入前修复：重新读取错误文案与假 Server 文件写错状态", "status": "done", "deps": [3, 4], "workers": ["config-polish-merge-exec", "config-polish-verify"]}, {"n": 7, "title": "Thread 里 Worker 交回行的 Git 信息不再压住名字、冲出屏幕", "status": "done", "deps": [], "workers": ["thread-overflow-exec", "thread-overflow-verify"]}, {"n": 8, "title": "发布 live 并 push master", "status": "done", "deps": [6, 7], "workers": ["release-live-exec", "release-live-verify"]}, {"n": 9, "title": "Deck 接口：拆开等待数，支持按标题和编号筛选 Issue", "status": "done", "deps": [], "workers": ["deck-api-exec", "deck-api-verify"]}, {"n": 10, "title": "旧版搬到 /v1：路由、两层外框、两个菜单和通知落点", "status": "done", "deps": [], "workers": ["v1-routes-exec", "v1-routes-verify"]}, {"n": 11, "title": "新版收口：去掉剩下的旧版链接，左栏加 Issue 筛选框，走完全部验收", "status": "done", "deps": [9, 10], "workers": ["ui-split-finish-exec", "ui-split-finish-verify"]}, {"n": 12, "title": "接管与交回：Worker 的接管状态、接口和 Router 语义", "status": "done", "deps": [9], "workers": ["takeover-state-exec", "takeover-state-verify"]}, {"n": 13, "title": "接管与交回：Web 的首次提示、接管按钮和两种交回", "status": "done", "deps": [12], "workers": ["takeover-web-exec", "takeover-web-verify"]}, {"n": 14, "title": "同步 kb/docs：修三处文档，并补齐近两天的重大机制变化", "status": "done", "deps": [], "workers": ["docs-sync-exec", "docs-sync-claude", "docs-sync-verify"]}, {"n": 15, "title": "修 T13 验证发现的三处小问题", "status": "done", "deps": [13], "workers": ["takeover-polish-exec", "takeover-polish-verify"]}, {"n": 16, "title": "按 Q37 改 router.ts 的两句提示词", "status": "done", "deps": [], "workers": ["router-prompt-exec", "router-prompt-verify"]}, {"n": 17, "title": "把偶发失败的 OutsideBlock 故事记进 known-issues", "status": "done", "deps": [], "workers": ["known-issues-exec", "known-issues-verify"]}, {"n": 18, "title": "发布 live 并 push master（界面分离、接管机制等）", "status": "done", "deps": [17], "workers": ["release-split-exec", "release-split-verify"]}, {"n": 19, "title": "改 router.ts 的归档、空闲提醒、选 role 三处措辞", "status": "done", "deps": [], "workers": ["archive-wording-exec", "archive-wording-verify"]}, {"n": 20, "title": "deploy_all.sh 的发布前检查总在目标提交的临时 worktree 里跑", "status": "done", "deps": [], "workers": ["deploy-check-exec", "deploy-check-verify"]}, {"n": 21, "title": "A. 修重复发送：按 Enter 立即清空，失败放回，忽略按住的连发", "status": "done", "deps": [], "workers": ["duplicate-send-exec", "duplicate-send-verify"]}, {"n": 22, "title": "B. 取消还没送出的消息：接口、Thread 显示和“取消发送”按钮", "status": "done", "deps": [21], "workers": ["cancel-queued-exec", "cancel-queued-verify"]}, {"n": 23, "title": "拼音选字中发送失败时，不打断选字", "status": "done", "deps": [21, 22], "workers": ["duplicate-send-exec"]}, {"n": 24, "title": "Recap A. 机制：/recap、取材料和写卡片两个工具、接口字段", "status": "done", "deps": [22], "workers": ["recap-mechanism-exec"]}, {"n": 25, "title": "Recap B. 界面：按钮和弹框、/ 提示、消息线上的 recap 卡片、手机", "status": "done", "deps": [24], "workers": ["recap-ui-exec"]}, {"n": 26, "title": "提示词要求提交待审文件，并给全局 plan 角色补一句", "status": "done", "deps": [], "workers": ["artifact-prompt-exec", "artifact-prompt-verify"]}, {"n": 27, "title": "agy 一期：设备上跑通 agy 会话", "status": "done", "deps": [], "workers": ["agy-session-exec", "agy-session-verify"]}, {"n": 28, "title": "agy 二期：界面和 Coordinator 里能选 Antigravity", "status": "done", "deps": [27, 22, 26], "workers": ["agy-choice-exec"]}, {"n": 29, "title": "agy 三期：Antigravity 的规划审阅、提问卡片和额度", "status": "done", "deps": [28], "workers": ["agy-plan-quota-exec"]}, {"n": 30, "title": "修 Codex 新会话启动失败（service_name 配置错误）", "status": "done", "deps": [], "workers": ["codex-start-exec", "codex-start-verify"]}, {"n": 31, "title": "把 quiet.test.ts 的偶发超时记进 known-issues", "status": "done", "deps": [], "workers": ["quiet-flake-exec", "codex-start-verify"]}, {"n": 32, "title": "发布 live（Codex 启动修复等已合入的改动）", "status": "done", "deps": [30], "workers": ["release-codex-exec", "release-codex-verify"]}, {"n": 33, "title": "升级测试机和另一台 Mac 上的 Vibench", "status": "done", "deps": [], "workers": ["device-upgrade-exec", "device-upgrade-verify"]}, {"n": 34, "title": "测试锁下移到每个包的测试命令", "status": "done", "deps": [], "workers": ["test-lock-exec"]}, {"n": 35, "title": "把“贴底时窗口缩窄”的偶发失败记进 known-issues", "status": "done", "deps": [], "workers": ["follow-flake-exec", "agy-session-verify"]}, {"n": 36, "title": "提示词：规划和设计稿一律提交，Router 报告时给 Artifact 编号", "status": "done", "deps": [], "workers": ["artifact-wording-exec"]}, {"n": 37, "title": "提示词：按 A31 改归档 Worker 的规则", "status": "done", "deps": [36], "workers": ["artifact-wording-exec"]}, {"n": 38, "title": "漏交文件的程序检查（按 A32 实施）", "status": "done", "deps": [36], "workers": ["unsubmitted-check-exec"]}, {"n": 39, "title": "顶栏一：收起调用细节", "status": "done", "deps": [], "workers": ["topbar-exec"]}, {"n": 40, "title": "工作页左栏能切成 Coordinator 列表", "status": "done", "deps": [23], "workers": ["sidebar-list-exec"]}, {"n": 41, "title": "顶栏二：额度按钮和面板", "status": "done", "deps": [39], "workers": ["topbar-exec"]}, {"n": 42, "title": "类型检查移出测试队列", "status": "done", "deps": [], "workers": ["typecheck-queue-exec"]}, {"n": 43, "title": "“停滞”只表示没有动静", "status": "done", "deps": [24, 38, 39], "workers": ["stall-status-exec"]}, {"n": 44, "title": "测试队列允许同时跑两个", "status": "done", "deps": [], "workers": ["typecheck-queue-exec"]}, {"n": 45, "title": "排队时的输出提示先做别的事", "status": "done", "deps": [], "workers": ["typecheck-queue-exec"]}, {"n": 46, "title": "换会话：修 /recap 多换，Thread 提示更显眼", "status": "done", "deps": [], "workers": ["router-rotation-exec"]}, {"n": 47, "title": "Router 换会话阈值 12 万改为 15 万", "status": "done", "deps": [43], "workers": ["switch-threshold-exec"]}, {"n": 48, "title": "修 KI-180：页面跳到提问卡又弹回去", "status": "done", "deps": [], "workers": ["topbar-exec"]}, {"n": 49, "title": "换会话简报超上限时改压缩顺序（折中版）", "status": "done", "deps": [], "workers": ["brief-order-exec"]}, {"n": 50, "title": "换会话简报和 read_status 改用精简写法（按 A60）", "status": "done", "deps": [], "workers": ["brief-render-exec"]}, {"n": 51, "title": "coordinator:inspect 增加 thread 视图（按 A61）", "status": "done", "deps": [50], "workers": ["inspect-thread-view"]}, {"n": 52, "title": "设计：Artifact 的版本切换和“已清理”的样子（V0）", "status": "done", "deps": [], "workers": ["design-artifact-versions"]}, {"n": 53, "title": "设计：存储页面（S0）", "status": "done", "deps": [], "workers": ["design-storage-page"]}, {"n": 54, "title": "Artifact 版本：后端、提示词和接口（V1）", "status": "dropped", "deps": [50], "workers": []}, {"n": 55, "title": "Artifact 版本：网页（V2）", "status": "dropped", "deps": [52, 54], "workers": []}, {"n": 56, "title": "Artifact 到期清理：Coordinator 结束满 60 天清内容（V3）", "status": "dropped", "deps": [54], "workers": []}, {"n": 57, "title": "存储统计：协议、设备和 Server（S1）", "status": "dropped", "deps": [54, 56], "workers": []}, {"n": 58, "title": "存储页面：网页（S2）", "status": "dropped", "deps": [53, 57], "workers": []}, {"n": 59, "title": "设备会话库瘦身：不存截图原图，保留 7 天，收回空间（L1）", "status": "dropped", "deps": [57, 58], "workers": []}, {"n": 60, "title": "发布 live 和托管 Web（含 T50 和 agy）", "status": "done", "deps": [50], "workers": ["agy-plan-quota-exec"]}, {"n": 61, "title": "Worker 只剩后台任务时显示“等后台任务”，不再标“停滞”", "status": "done", "deps": [60], "workers": ["background-wait-display"]}, {"n": 62, "title": "告诉 Router 后台任务的详情：是什么、跑了多久、是否超时转入", "status": "dropped", "deps": [61], "workers": []}, {"n": 63, "title": "换会话简报的各节改用 Markdown 二级标题", "status": "done", "deps": [], "workers": ["brief-heading-exec"]}, {"n": 64, "title": "“这件事已经处理了”提示：自己处理完的不提示，进来时已处理的写明是哪件", "status": "done", "deps": [60], "workers": ["handled-notice-fix"]}, {"n": 65, "title": "测试队列：记录排队秒数，文档写明根测试放后台", "status": "done", "deps": [], "workers": ["test-queue-logging"]}, {"n": 66, "title": "Artifact 版本：后端、提示词和接口（V1）", "status": "done", "deps": [50], "workers": ["artifact-versions-backend"]}, {"n": 67, "title": "Artifact 版本：网页（V2）", "status": "dropped", "deps": [52, 61, 66], "workers": []}, {"n": 68, "title": "Artifact 到期清理：Coordinator 结束满 60 天清内容（V3）", "status": "done", "deps": [66], "workers": ["artifact-retention"]}, {"n": 69, "title": "存储统计：协议、设备和 Server（S1）", "status": "done", "deps": [66], "workers": ["storage-stats"]}, {"n": 70, "title": "存储页面：网页（S2）", "status": "done", "deps": [53, 69], "workers": ["storage-page-web"]}, {"n": 71, "title": "设备会话库瘦身：不存截图原图，保留 7 天，收回空间（L1）", "status": "dropped", "deps": [69, 70], "workers": []}, {"n": 72, "title": "告诉 Router 后台任务的详情：是什么、跑了多久、是否超时转入", "status": "dropped", "deps": [61, 67, 71], "workers": []}, {"n": 73, "title": "设备会话库瘦身：不存截图原图，保留 7 天，收回空间，迁移备份只留最近一份（L1）", "status": "done", "deps": [69, 70], "workers": ["device-store-slimming"]}, {"n": 74, "title": "告诉 Router 后台任务的详情：是什么、跑了多久、是否超时转入", "status": "dropped", "deps": [61, 67, 73], "workers": []}, {"n": 75, "title": "额度按钮：手机上只显示图标，补 Antigravity 图标", "status": "done", "deps": [], "workers": ["quota-button-mobile"]}, {"n": 76, "title": "Artifact 编号一律带版本：程序字段、工具参数和提示词（V1b，修改 T66）", "status": "done", "deps": [66, 69], "workers": ["artifact-version-refs"]}, {"n": 77, "title": "Artifact 版本：网页（V2）", "status": "done", "deps": [52, 61, 76], "workers": ["artifact-version-web"]}, {"n": 78, "title": "告诉 Router 后台任务的详情：是什么、跑了多久、是否超时转入", "status": "done", "deps": [61, 73, 77], "workers": ["background-task-details"]}, {"n": 79, "title": "存储页面：瘦身上线后更正备份的说明文案", "status": "done", "deps": [73], "workers": ["device-store-slimming"]}, {"n": 80, "title": "发布版本功能、到期清理和存储页面（不含瘦身）", "status": "done", "deps": [77, 70], "workers": ["release-artifact-storage"]}, {"n": 81, "title": "规划：Coordinator 页面数据瘦身（经中转读取过大）", "status": "done", "deps": [], "workers": ["relay-latency-diagnosis"]}, {"n": 82, "title": "规划：Worker 会话页从最新消息起流式加载", "status": "done", "deps": [], "workers": ["relay-latency-diagnosis"]}, {"n": 83, "title": "发布瘦身、备份文案和后台任务详情", "status": "done", "deps": [73, 78, 79], "workers": ["release-slimming-background"]}, {"n": 84, "title": "实施：隧道内压缩（A96-1 任务一）", "status": "done", "deps": [81], "workers": ["tunnel-compression"]}, {"n": 85, "title": "实施：Coordinator 概况瘦身、只传变了的、合并更新（A96-1 任务二）", "status": "done", "deps": [81, 78], "workers": ["overview-slim"]}, {"n": 86, "title": "实施：Worker 会话页先显示最新消息，再往前分段加载（A97-1）", "status": "done", "deps": [82], "workers": ["worker-page-paging"]}, {"n": 87, "title": "Thread 系统消息写出 Worker 名字，同一次重启的合成一条", "status": "done", "deps": [], "workers": ["thread-system-notices"]}, {"n": 88, "title": "Worker 名字悬停看 model/effort/context，创建行显示 model/effort，行内代码里的名字也识别", "status": "done", "deps": [], "workers": ["thread-system-notices"]}, {"n": 89, "title": "修 coordinator-loading 故事里漏改的菜单断言", "status": "done", "deps": [], "workers": ["menu-story-fix"]}, {"n": 90, "title": "规划：把一台 Mac 用作专用测试机（远程全量测试）", "status": "done", "deps": [], "workers": ["test-speed-plan"]}, {"n": 91, "title": "规划：按实际使用情况删减旧代码和测试（重点 Signal Box）", "status": "done", "deps": [], "workers": ["test-speed-plan"]}, {"n": 92, "title": "Recap 卡片排版：条目用列表、“还在做”冒号前加粗、时间不带下划线", "status": "done", "deps": [], "workers": ["recap-card-layout"]}, {"n": 93, "title": "本 Coordinator 还有待处理事项时不推下一个 Coordinator，剩余问题直接展开", "status": "done", "deps": [], "workers": ["pending-items-display"]}, {"n": 94, "title": "手机上 recap 卡片的引用行换行，不再截断", "status": "done", "deps": [92], "workers": ["recap-card-layout"]}, {"n": 95, "title": "远程测试命令：pnpm test:remote 在测试机上跑重测试（A98-1 Task A）", "status": "done", "deps": [], "workers": ["remote-test-command"]}, {"n": 96, "title": "查清并修掉 Server 测试每条变慢约 5 倍的原因（KI-174，A98-1 Task C）", "status": "dropped", "deps": [], "workers": ["server-test-slowdown"]}, {"n": 97, "title": "切换规则：收尾的重测试默认用 test:remote（A98-1 Task B）", "status": "done", "deps": [95], "workers": ["remote-test-command"]}, {"n": 98, "title": "删减 Server 测试：只守 Signal Box 主流程（A99-1 Task A）", "status": "done", "deps": [], "workers": ["server-test-pruning"]}, {"n": 99, "title": "删减 Signal Box 的故事和浏览器测试（A99-1 Task B）", "status": "done", "deps": [], "workers": ["story-test-pruning"]}, {"n": 100, "title": "使用记录：按天统计页面打开和操作次数（A99-1 Task C）", "status": "done", "deps": [], "workers": ["usage-records"]}, {"n": 101, "title": "删除“Issue 在子设备上执行”（A99 Task D）", "status": "done", "deps": [98, 99, 100], "workers": ["subdevice-run-removal"]}, {"n": 102, "title": "清理没有引用的代码（A99 Task E）", "status": "done", "deps": [101], "workers": ["subdevice-run-removal"]}, {"n": 103, "title": "规划：git 历史改写后，worktree 分支怎样安全合并", "status": "done", "deps": [], "workers": ["history-rewrite-plan"]}, {"n": 104, "title": "分析：只能由用户执行的操作为什么没进 Flag，提示词怎么改", "status": "done", "deps": [], "workers": ["user-action-flag-plan"]}, {"n": 105, "title": "换掉清理之后新带进仓库的真实机器名和个人路径", "status": "done", "deps": [], "workers": ["machine-name-cleanup"]}, {"n": 106, "title": "只能由用户执行的操作记成挡工作的 Flag（A101-1 三项）", "status": "done", "deps": [], "workers": ["user-action-flag"]}, {"n": 107, "title": "修两条时序敏感的 Server 测试（测试机上偶发失败）", "status": "done", "deps": [98], "workers": ["server-test-speedup"]}, {"n": 108, "title": "Status 用 Markdown 列表显示，左侧栏引用去下划线", "status": "done", "deps": [], "workers": ["status-panel-readability"]}, {"n": 109, "title": "修 Server 测试变慢：唤醒等待者并改测试等待顺序（KI-174，接替 T96）", "status": "done", "deps": [98], "workers": ["server-test-speedup"]}, {"n": 110, "title": "修 agent-sessions 会话停止用例的原有竞态", "status": "done", "deps": [109], "workers": ["server-test-speedup"]}, {"n": 111, "title": "删除没人调用的 repo.prepare 指令（协议升版）", "status": "done", "deps": [102], "workers": ["subdevice-run-removal"]}]};
+const WORDS = { todo: '待做', doing: '在做', submitted: '已交', done: '做完了', dropped: '不做了' };
+const over = (status) => status === 'done' || status === 'dropped';
+
+/* ---- 两份稿子：Coordinator 会写的那几段文本，格式照 plan「接口变动」 ---- */
+const RELEASE = {
+  at: '16:58',
+  tasks: DATA.release,
+  highlight: '文档一直没开。它是最初四条线之一，不依赖任何实测，随时能开工。 @09:45',
+  waiting: [
+    'T30 T16 T14 T17: 定下现场实测什么时候开始，约 25–35 分钟。 Q57',
+    'T28: 看一遍 Recap 的改动，看完就第二次发布。 @16:02',
+  ],
+  lines: `
+落地页与调查页: 站点已上线，第二轮改版在做
+  T28: 改好了，等第二次发布
+  T32: 十二条建议在改，08:41 那节先画故事里的一天 Q60
+  T2 T21 T22 T24-T26 T29 T31
+onboarding: 向导做完了，后台服务的授权实测没做
+  T16: 实测结果决定二期怎么写
+  T27: 等 T15 发出 1.0.0
+  T1 T11 T23
+  向导第 1 步的授权检查：等 T16 的实测结果
+分发: 两期做完，离 1.0.0 还差安装脚本和发布命令
+  T14: 代码做完，差手机实测
+  T12: 等 T16 交接
+  T15: 等 T12 和 T14，做完才能开始 T27
+  T5 T13
+托管站: nightly 双站已上线，差手机上走一遍
+  T17: 走完之前不要发布
+现场实测: 路线已定，等你到场 A31-1
+  T30: 把三件实测合成一条路线，约 30 分钟
+多 Agent 主会话: 全部合入 master
+  T9 T18-T20
+开源前准备: 审计和清理做完，源码还没公开
+  T3 T4 T6-T8 T10
+  公开仓库本身：D6 定了分两步，源码先公开
+文档: 一直没开
+  README、SECURITY 和给新用户的使用指南
+新记的问题: 记下了一个，没开工
+  #128 会话环境变量和登录 shell 不一致，工具误报「未登录」`,
+};
+const NOON = {
+  at: '12:26',
+  tasks: DATA.noon,
+  highlight: '收尾测试马上能默认走测试机。T99、T100 都做完了，被设置向导还没提交的改动挡着合不进去，那边一提交就能接上。 F8',
+  waiting: ['T96: 定下 Server 测试变慢怎么改：产品代码和测试写法两处都改，还是只改一处。 Q179'],
+  lines: `
+coordinator.yaml: 配置文件已全部接上
+  T1-T6
+测试和测试机: 测试机上都跑通了，正在把收尾测试换过去
+  T97: 改规则和文档，改完就默认走测试机
+  T96: 两处原因都查清了，改法等你定 Q179
+  T107: 等 T98 合入后做
+  T17 T31 T34 T35 T42 T44 T45 T65 T89 T90 T95
+  测试机和另一个项目同时忙时互相有多大影响：12 月 20 日复查
+新旧界面分开: 旧版搬到 /v1
+  T9-T11
+接管与交回: 已上线
+  T12 T13 T15
+精简旧版: 清单你认可了，五项都还没合入
+  T98: 删完了，正在跑删后的对比
+  T99: 做完了，等设置向导提交后合入 F8
+  T100: 还差数据库迁移，同样等设置向导提交 F8
+  T101: 等 T98、T99、T100 都合入
+  T102: 跟在 T101 后面，清掉没人用的代码
+  T91
+发消息和取消: 已上线
+  T21-T23
+Recap: 已上线
+  T24 T25 T92 T94
+Antigravity: 三期都做完
+  T27-T29
+Artifact 版本与存储: 已发布
+  T38 T52-T59 T66-T71 T73 T76 T77 T79
+后台任务和停滞: 已发布
+  T43 T61 T62 T72 T74 T78
+页面读取变快: 已发布
+  T81 T82 T84-T86
+Flag 的用法: 规划已认可，三处一起改
+  T106: 提示词、手机的 Flag 卡片和提醒一起改
+  T104
+工作页的细节: 左栏的 Status 看不懂，在改
+  T108: 改成列表，左栏的编号去掉下划线
+  T7 T39 T40 T41 T48 T64 T75 T87 T88 T93
+换会话和简报: 只差一个查看工具
+  T51: 排在后面，没有人等它
+  T46 T47 T49 T50 T63
+提示词和文档: 全部合入
+  T14 T16 T19 T26 T36 T37
+发布: 这几次都已上线
+  T8 T18 T20 T30 T32 T33 T60 T80 T83 T103 T105`,
+};
+const NOW_111 = {
+  at: '18:05',
+  tasks: DATA.now,
+  highlight: '111 个 Task 全部了结，没有在做的。本地 master 上的改动还没发布，要发布时告诉我。 @16:40',
+  waiting: [],
+  lines: NOON.lines.replace('  T107: 等 T98 合入后做', '  T107 T109 T110').replace('  T91\n', '  T91 T111\n').replace(/^( {2}T[\d-]+): .*$/gm, '$1').replace(/^ {2}测试机和另一个.*\n/m, '')
+    .replace('测试机上都跑通了，正在把收尾测试换过去', '收尾测试已默认走测试机').replace('清单你认可了，五项都还没合入', '清单上的全部合入').replace('规划已认可，三处一起改', '已合入，还没发布').replace('左栏的 Status 看不懂，在改', '已合入，还没发布').replace('只差一个查看工具', '全部合入'),
+};
+
+/* ---- 读文本（只认写得规整的；宽容的解析归 Server） ---- */
+function parse(text) {
+  const lines = [];
+  for (const raw of text.split('\n')) {
+    if (!raw.trim()) continue;
+    if (!raw.startsWith(' ')) {
+      const at = raw.indexOf(': ');
+      lines.push({ name: raw.slice(0, at), now: raw.slice(at + 2), rows: [] });
+    } else lines.at(-1).rows.push(row(raw.trim()));
+  }
+  return lines;
+}
+function row(text) {
+  const head = /^((?:T\d+(?:-T\d+)?\s*)+)(?::\s*(.*))?$/.exec(text);
+  if (!head) return { tasks: [], text };
+  const tasks = head[1].trim().split(/\s+/).flatMap((id) => {
+    const [a, b] = id.split('-').map((part) => +part.slice(1));
+    return b ? Array.from({ length: b - a + 1 }, (_, i) => a + i) : [a];
+  });
+  return { tasks, text: head[2] ?? '' };
+}
+
+/* ---- 画 ---- */
+const esc = (text) => text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const REF = /(?:\b[TQFD]\d+\b|\bA\d+-\d+\b|#\d+)/g;
+
+/** after: { tasks: {12: 'doing'}, refs: {Q57: '已回答'}, added: [] }，没有就是刚写好 */
+function painter(card, after) {
+  const held = new Map(card.tasks.map((task) => [task.n, task]));
+  const now = (id) => {
+    if (!after) return null;
+    if (after.refs?.[id]) return after.refs[id];
+    const status = id.startsWith('T') ? after.tasks[+id.slice(1)] : undefined;
+    return status ? WORDS[status] : null;
+  };
+  const hits = (text) => (text.match(REF) ?? []).filter((id) => now(id));
+  /** `deps`: the Tasks it has to wait for, whose state is written after them. */
+  const token = (text, deps) => esc(text).replace(REF, (id) => {
+    const state = now(id);
+    const ref = `<button class="ref">${id}</button>`;
+    if (state) return `<span class="hit">${ref}<i class="is">（${state}）</i></span>`;
+    const n = +id.slice(1);
+    return id.startsWith('T') && deps.includes(n) ? `<span class="was">${ref}<i class="is">（${WORDS[held.get(n).status]}）</i></span>` : ref;
+  });
+  /** One sentence goes grey, not the text it is in; with `all` every sentence. */
+  const words = (text, all = false, deps = []) => {
+    const times = [];
+    const said = text.replace(/\s*@(\d\d:\d\d)/g, (_, at) => (times.push(at), '')).trim();
+    const parts = said.split(/(?<=[。；！？])(?=[^ ])/);
+    const body = parts.map((part) => (all || hits(part).length ? `<span class="stale">${token(part, deps)}</span>` : token(part, deps))).join('');
+    return body + times.map((at) => ` <button class="src">${at}</button>`).join('');
+  };
+  const state = (n) => {
+    const was = held.get(n).status;
+    const is = after?.tasks[n];
+    return is ? `<span class="st"><s>${WORDS[was]} →</s> <strong>${WORDS[is]}</strong></span>` : `<span class="st">${WORDS[was]}</span>`;
+  };
+  return { held, hits, words, state, now };
+}
+
+const fold = (icon, label, inside) =>
+  `<li><button class="more" aria-expanded="false" data-fold><i class="si si-${icon}"></i>${label}<i class="ic ic-chev"></i></button><ul class="few" hidden>${inside}</ul></li>`;
+const few = (tasks) => tasks.map((task) => `<li><button class="ref">T${task.n}</button><span>${esc(task.title)}</span></li>`).join('');
+
+function taskRow(task, text, paint, waits, after) {
+  const changed = after?.tasks[task.n];
+  const deps = task.deps.filter((n) => paint.held.has(n) && ['todo', 'doing'].includes(paint.held.get(n).status));
+  const apart = deps.filter((n) => !new RegExp(`T${n}(?!\\d)`).test(text));
+  const rest = (text ? `<p class="nt">${paint.words(text, !!changed, deps)}</p>` : '') + (apart.length ? `<p class="dep">前置 Task：${apart.map((n) => `<button class="ref">T${n}</button> ${paint.state(n)}`).join('，')}</p>` : '');
+  return `<li class="tk"><i class="si si-${changed ?? task.status}"></i>
+    <p class="tt"><button class="ref">T${task.n}</button>${esc(task.title)}</p>
+    <div class="fx${rest ? '' : ' one'}">${waits.has(task.n) && !over(changed ?? task.status) ? '<span class="you">等你</span>' : ''}${paint.state(task.n)}${task.workers.length ? ` <button class="w">${task.workers.at(-1)}</button>` : ''}</div>
+    ${rest ? `<div class="rest">${rest}</div>` : ''}</li>`;
+}
+
+function rowsOf(rows, paint, waits, after) {
+  const tasks = rows.flatMap((each) => each.tasks.map((n) => ({ task: paint.held.get(n), text: each.text })));
+  const open = tasks.filter(({ task }) => !over(task.status));
+  const done = tasks.filter(({ task }) => task.status === 'done').map(({ task }) => task);
+  const dropped = tasks.filter(({ task }) => task.status === 'dropped').map(({ task }) => task);
+  const unborn = rows.filter((each) => !each.tasks.length);
+  return [
+    ...open.map(({ task, text }) => taskRow(task, text, paint, waits, after)),
+    ...unborn.map(({ text }) => `<li class="tk"><i class="si si-none"></i><p class="nt">${paint.words(text)}</p><div class="fx">还没建 Task</div></li>`),
+    ...(done.length ? [fold('done', `做完了 ${done.length} 个`, few(done))] : []),
+    ...(dropped.length ? [fold('dropped', `不做了 ${dropped.length} 个`, few(dropped))] : []),
+  ].join('');
+}
+
+/** Why the sentence of a line no longer holds, in words: all that was open in it when written is over now. */
+function lineOver(each, paint, after) {
+  const open = each.rows.flatMap((row) => row.tasks).filter((n) => !over(paint.held.get(n).status));
+  if (!after || !open.length || !open.every((n) => over(after.tasks[n]))) return '';
+  if (open.length === 1) return `（T${open[0]} ${WORDS[after.tasks[open[0]]]}）`;
+  return `（下面 ${open.length} 个都${open.every((n) => after.tasks[n] === 'done') ? '做完了' : '做完或不做了'}）`;
+}
+
+function line(each, paint, waits, after) {
+  const why = lineOver(each, paint, after);
+  return `<section class="ln"><p class="ln-h"><b>${esc(each.name)}</b>${paint.words(each.now, !!why)}${why ? `<span class="hit"><i class="is">${why}</i></span>` : ''}</p><ul class="rows">${rowsOf(each.rows, paint, waits, after)}</ul></section>`;
+}
+function finished(each, paint) {
+  const tasks = each.rows.flatMap((row) => row.tasks.map((n) => paint.held.get(n)));
+  const done = tasks.filter((task) => task.status === 'done');
+  const dropped = tasks.filter((task) => task.status === 'dropped');
+  return `<section class="all"><button class="all-h" aria-expanded="false" data-fold><i class="ic ic-chev"></i><b>${esc(each.name)}</b><span>做完了 ${done.length} 个</span></button>
+    <div class="all-b" hidden><p>${paint.words(each.now)}</p><ul class="few">${few(done)}</ul>${dropped.length ? `<ul class="rows">${fold('dropped', `不做了 ${dropped.length} 个`, few(dropped))}</ul>` : ''}</div></section>`;
+}
+
+function bar(card, after, { old, busy } = {}) {
+  const changed = after ? Object.keys(after.tasks).length : 0;
+  const says = [changed ? `${changed} 个 Task 变了` : '', after?.added?.length ? `新增 ${after.added.length} 个` : ''].filter(Boolean).join('，');
+  return `<div class="rc-bar"><i class="ic ic-overview"></i><b>Overview</b><span class="when">${card.at} 写的</span>${says ? `<span class="chg">写好后有 ${says}</span>` : ''}${old ? '<i class="ic ic-down"></i>' : `<button class="redo"${busy ? ' disabled' : ''}>重新整理</button>`}</div>`;
+}
+
+function overview(card, after = null, options = {}) {
+  const paint = painter(card, after);
+  const waiting = card.waiting.map((text) => row(text)).map((each) => {
+    // What it cites says whether it still waits; with nothing cited, the Tasks it holds up do.
+    const cites = /[QF]\d+/.test(each.text);
+    const off = after && (cites ? paint.hits(each.text).length > 0 : each.tasks.some((n) => after.tasks[n]));
+    return { ...each, off };
+  });
+  const waits = new Set(waiting.filter((each) => !each.off).flatMap((each) => each.tasks));
+  const lines = parse(card.lines);
+  const complete = (each) => each.rows.length > 0 && each.rows.every((row) => row.tasks.length && row.tasks.every((n) => over(paint.held.get(n).status)));
+  const placed = new Set(lines.flatMap((each) => each.rows.flatMap((row) => row.tasks)));
+  const left = card.tasks.filter((task) => !placed.has(task.n));
+  const box = (name, says, tasks) => {
+    const inner = painter({ tasks: [...card.tasks, ...tasks] }, null);
+    return `<section class="box"><p class="ln-h"><b>${name}</b>${says}</p><ul class="rows">${rowsOf([{ tasks: tasks.map((task) => task.n), text: '' }], inner, waits, null)}</ul></section>`;
+  };
+  // New ones are all shown: none of them is in a line the user has seen.
+  const added = (after?.added ?? []).map((task) => taskRow(task, '', painter({ tasks: [...card.tasks.map((each) => ({ ...each, status: after.tasks[each.n] ?? each.status })), ...after.added] }, null), waits, null)).join('');
+  return `<section class="recap ov" aria-label="Overview">${bar(card, after, options)}
+    <p class="rc-head">${paint.words(card.highlight)}</p>
+    ${waiting.length ? `<div class="rc-sec need${waiting.every((each) => each.off) ? ' settled' : ''}"><p class="name">等你的事</p><ul>${waiting.map((each) => `<li class="${each.off ? 'off' : ''}">${paint.words(each.text, !!each.off)}${each.tasks.length ? `<span class="holds">卡着 ${each.tasks.map((n) => `<button class="ref">T${n}</button>${after?.tasks[n] ? `（${WORDS[paint.held.get(n).status]} → ${WORDS[after.tasks[n]]}）` : ''}`).join('、')}</span>` : ''}</li>`).join('')}</ul></div>` : ''}
+    ${lines.map((each) => (complete(each) ? finished(each, paint) : line(each, paint, waits, after))).join('')}
+    ${left.length ? box('还没归线', `Coordinator 没写这 ${left.length} 个属于哪条线`, left) : ''}
+    ${added ? `<section class="box"><p class="ln-h"><b>写好后新增</b></p><ul class="rows">${added}</ul></section>` : ''}
+  </section>`;
+}
+
+function rawCard(card) {
+  const paint = painter(card, null);
+  return `<section class="recap ov" aria-label="Overview">${bar(card, null)}<p class="raw">${esc(card.raw)}</p>
+    <section class="box"><p class="ln-h"><b>全部 Task</b>上面是 Coordinator 的原文，没认出哪条线有哪些 Task</p><ul class="rows">${rowsOf([{ tasks: card.tasks.map((task) => task.n), text: '' }], paint, new Set(), null)}</ul></section></section>`;
+}
+
+const RECAP = `<section class="recap" aria-label="Recap"><div class="rc-bar"><i class="ic ic-recap"></i><b>Recap</b><span class="span">13:40 到 15:52，2 小时 12 分</span></div>
+  <p class="rc-head">整站已经上线，调查页能收答卷了；三件实测都在等你到场。</p>
+  <div class="rc-sec need"><p class="name">等你处理</p><ul><li>定下现场实测什么时候开始。 <button class="ref">Q57</button></li></ul></div>
+  <div class="rc-sec"><p class="name">完成了</p><ul><li>「菜谱站」改成「网站」，单独重发了一次。 <button class="ref">T29</button></li><li>设置向导的剩余验收都走通了。 <button class="ref">T23</button></li></ul></div>
+  <div class="rc-sec"><p class="name">还在做的</p><ul><li><b>实测路线</b>：三件合成一条，约 30 分钟。 <button class="src">15:34</button></li></ul></div></section>`;
+const oldRow = (kind, title, text, at) => `<section class="recap old"><button class="old-row"${kind === 'overview' ? ' data-old aria-expanded="false"' : ''}><i class="ic ic-${kind}"></i><b>${title}</b><span class="t">${text}</span><span class="tm">${at}</span><i class="ic ic-chev"></i></button></section>`;
+const ask = (text = '/overview') => `<p class="ub">${text}</p>`;
+const turn = (inside) => `<div class="th-turn">${inside}</div>`;
+
+const CHANGED = { tasks: { 28: 'done', 14: 'submitted', 12: 'doing' }, refs: {}, added: DATA.releaseNew };
+const WORST = { tasks: { 96: 'dropped', 97: 'done', 98: 'done', 99: 'done', 100: 'done', 101: 'done', 102: 'done', 106: 'done', 107: 'done', 108: 'done' }, refs: { Q179: '已答', F8: '已关闭' }, added: DATA.noonNew };
+const without = { ...RELEASE, lines: RELEASE.lines.replace('T9 T18-T20', 'T9 T18').replace(' T29 T31', ' T29').replace('  T14: 代码做完，差手机实测\n', '') };
+const rawOne = {
+  ...RELEASE,
+  raw: '落地页和调查页已经上线，第二轮改版在做。onboarding 的向导做完了，授权实测还没做，要等你到场。\n\n分发离 1.0.0 还差安装脚本和发布命令。文档一直没开，它不依赖任何实测，随时能开工。',
+};
+
+const REPLY = '<p class="reply">Overview 写好了，最该先定的是文档那条线要不要开。</p>';
+const THREADS = {
+  first: ask('/recap') + turn(RECAP) + '<div class="gap"></div>' + ask() + turn(overview(RELEASE)) + REPLY,
+  changed: ask() + turn(overview(RELEASE, CHANGED)) + REPLY,
+  worst: ask() + turn(overview(NOON, WORST)),
+  large: ask() + turn(overview(NOON)),
+  allDone: ask() + turn(overview(NOW_111)),
+  pFresh: ask() + turn(overview(RELEASE)) + REPLY,
+  pChanged: ask() + turn(overview(RELEASE, CHANGED)) + REPLY,
+  pLarge: ask() + turn(overview(NOON)),
+  states: ask('/recap') + turn(oldRow('recap', 'Recap', '整站已经上线，调查页能收答卷了；三件实测都在等你到场。', '15:52')) + '<div class="gap"></div>' + ask() + turn(oldRow('overview', 'Overview', '文档一直没开。它是最初四条线之一，不依赖任何实测，随时能开工。', '16:58'))
+    + '<div class="gap"></div>' + ask('/overview 重点看分发') + turn('<section class="recap ov"><div class="rc-bar"><i class="ic ic-overview"></i><b>Overview</b></div><p class="rc-wait">正在整理所有工作的进展<span>写好了就显示在这里</span></p></section>')
+    + '<div class="gap"></div>' + ask() + turn('<section class="recap ov"><div class="rc-bar"><i class="ic ic-alert"></i><b>Overview 没写成</b></div><div class="rc-wait">Coordinator 回复了，但没有写出 Overview<button class="halt-b">再发一次</button></div></section>') + '<p class="reply">现在三件实测都在等你到场，落地页的第二轮改版还在做。</p>',
+  unplaced: ask() + turn(overview(without)),
+  raw: ask() + turn(rawCard(rawOne)),
+};
+for (const [name, html] of Object.entries(THREADS)) document.querySelector(`[data-th="${name}"]`).innerHTML = html;
+for (const under of document.querySelectorAll('[data-under]'))
+  under.innerHTML = `<span class="ap"><i></i>Autopilot</span><button class="rc-btn"><i class="ic ic-recap"></i>Recap</button><button class="rc-btn"${under.dataset.under ? ' disabled' : ''}><i class="ic ic-overview"></i>Overview</button><span class="files"><i class="ic ic-plus"></i>添加附件</span>`;
+
+const COMMANDS = [
+  { icon: 'recap', name: 'Recap', about: '总结你上次发消息之后的事' },
+  { icon: 'overview', name: 'Overview', about: '看所有工作现在各到哪了、在等谁' },
+];
+const LATER = [{ name: '第三个命令', about: '一句说明，写它回答什么问题' }, { name: '第四个命令', about: '一句说明，写它回答什么问题' }];
+const menu = ({ busy = false, later = [] } = {}) => `<div class="cmds" role="menu">${[
+  ...COMMANDS.map(({ icon, name, about }) => {
+    const off = busy && name === 'Overview';
+    return `<button class="cmd" role="menuitem"${off ? ' disabled' : ''}><i class="ic ic-${icon}"></i><span><b>${name}</b><span>${off ? '已经要了一张，写好了会出现在消息里' : about}</span></span></button>`;
+  }),
+  ...later.map(({ name, about }) => `<button class="cmd later" role="menuitem"><i class="ic"></i><span><b>${name}</b><span>${about}</span></span></button>`),
+].join('')}</div>`;
+const TALK = '<p class="reply">路线定好了，三件实测合成一条，约 30 分钟。什么时候开始由你定。</p><p class="ub">先等等，我晚上在机器旁边</p><p class="reply">好，我先让三位 Worker 待命。你到了说一声，从准备那一段开始。落地页的第二轮改版不受影响，照常在做。</p>';
+for (const phone of document.querySelectorAll('[data-menu]')) {
+  const kind = phone.dataset.menu;
+  const shown = { open: menu(), busy: menu({ busy: true }), four: menu({ later: LATER }) }[kind] ?? '';
+  const typed = kind === 'typing';
+  phone.innerHTML = `<div class="talk">${TALK}</div><div class="ph-dock">${shown}<span class="b"><i class="ic ic-plus"></i></span>${typed ? '' : `<button class="rc-ph${shown ? ' open' : ''}" data-cmds aria-expanded="${!!shown}">命令</button>`}<span class="f${typed ? ' typed' : ''}">${typed ? '第三件先做' : '对 Coordinator 说…'}</span><span class="b${typed ? ' go' : ''}"><i class="ic ic-up"></i></span></div>`;
+}
+document.querySelector('.slim .slot').insertAdjacentHTML('afterbegin', menu());
+
+// The first screen of a 1440 × 900 window: 900 less the head and the input.
+{
+  const card = document.querySelector('[data-th="large"] .ov');
+  const mark = document.createElement('p');
+  mark.className = 'fold-line';
+  mark.textContent = '窗口高 900 时，第一屏到这里';
+  mark.style.top = `${card.offsetTop + 730}px`;
+  card.closest('.screen').append(mark);
+  card.closest('.wide').classList.add('marked');
+}
+
+document.addEventListener('click', (event) => {
+  const old = event.target.closest('[data-old], [data-th="states"] .ov .rc-bar:has(.ic-down)');
+  if (old) {
+    const box = old.closest('.th-turn');
+    box.innerHTML = old.matches('[data-old]') ? overview(RELEASE, null, { old: true }) : oldRow('overview', 'Overview', RELEASE.highlight.replace(/ @.*/, ''), '16:58');
+    return;
+  }
+  const commands = event.target.closest('[data-cmds]');
+  if (commands) {
+    const held = commands.parentElement.querySelector('.cmds');
+    if (held) held.remove();
+    else commands.parentElement.insertAdjacentHTML('afterbegin', menu());
+    commands.classList.toggle('open', !held);
+    commands.setAttribute('aria-expanded', !held);
+    return;
+  }
+  const button = event.target.closest('[data-fold]');
+  if (!button) return;
+  const open = button.getAttribute('aria-expanded') !== 'true';
+  button.setAttribute('aria-expanded', open);
+  button.nextElementSibling.hidden = !open;
+});
+</script>
+</body>
+</html>

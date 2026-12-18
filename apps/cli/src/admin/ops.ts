@@ -12,6 +12,7 @@ import { confirmStop } from './io.ts';
 import { LABELS, SERVICES, type ServiceName } from './launchd.ts';
 import { scriptFailure, serverScript, type Ran, type RelayStatus } from './node-admin.ts';
 import { logOf, stopAll } from './services.ts';
+import { useAppCommand } from './use-app.ts';
 
 /** Prints what a script printed; throws with its error when it failed. */
 function printed(ctx: AdminContext, ran: Ran, what: string): void {
@@ -107,13 +108,21 @@ function targets(service: ServiceName | undefined, starting: boolean): ServiceNa
   return starting ? [...SERVICES] : [...SERVICES].reverse();
 }
 
-/** `vibench service start|stop|restart|status|enable|disable [server|dispatcher] [--yes]`. */
+/** `vibench service start|stop|restart|status|enable|disable|use-app [server|dispatcher] [--yes|--undo]`. */
 export async function serviceCommand(
   ctx: AdminContext,
   action: string,
   service: ServiceName | undefined,
   yes: boolean,
+  options: { undo?: boolean } = {},
 ): Promise<void> {
+  if (action === 'use-app') {
+    if (service) throw new Error('vibench service use-app 不接受服务名（只切换本机 dispatcher）');
+    if (yes) throw new Error('vibench service use-app 不支持 --yes：需要在屏幕前确认授权和切换');
+    await useAppCommand(ctx, { undo: options.undo === true });
+    return;
+  }
+  if (options.undo) throw new Error('--undo 只能和 vibench service use-app 一起用');
   const stopsDispatcher = service !== 'server' && ['stop', 'restart', 'disable'].includes(action);
   switch (action) {
     case 'status':
@@ -147,7 +156,9 @@ export async function serviceCommand(
       );
       return;
     default:
-      throw new Error('用法：vibench service start|stop|restart|status|enable|disable [server|dispatcher] [--yes]');
+      throw new Error(
+        '用法：vibench service start|stop|restart|status|enable|disable [server|dispatcher] [--yes] | use-app [--undo]',
+      );
   }
 }
 

@@ -12,7 +12,7 @@ tags:
 
 > 状态：用户已定 Q10、Q17–Q20（D4、D7），已按四期拆成 Task：一期 T12、二期 T13、三期 T14、四期 T15。
 >
-> 机器用角色称呼，和 `kb/docs/multi-device.md`「现有的机器」一致：**Atlas** 是开发主机，跑着作者的 live；**node** 是 live 的子设备，也是稳定版的验收机（SSH 别名 `node.ts`）；**Orbit** 是另一台独立主机。
+> 机器用角色称呼，和 `kb/docs/multi-device.md`「现有的机器」一致：**Atlas** 是开发主机，跑着作者的 live；**node** 是稳定版的验收机（SSH 别名 `node.ts`），原是 live 的子设备，2026-12-18 定为解除（D48）；**Orbit** 是另一台独立主机。
 >
 > 后台服务包成 `Vibench.app`（用户 2026-12-17 定，Q10、D4），由 [onboarding 一期](../2026-12-17-onboarding/app-identity.md)做；两条线的次序见「和 `Vibench.app` 的先后」。
 
@@ -89,7 +89,7 @@ tags:
 
 ### 整体验收标准
 
-- [ ] 在一个全新的 macOS 账号里，只运行落地页上的那一行命令，进入设置，最后在手机上经 app.vibench.dev 打开（怎样才算数见[发布稳定版](publish.md)「验收机」）。
+- [ ] 在验收机归零后的账号里，只运行落地页上的那一行命令，进入设置，最后在手机上经 app.vibench.dev 打开（怎样才算数见[发布稳定版](publish.md)「验收机」）。
 - [ ] 装着 1.0.0 的主机，在下一个版本发布后一天内，首页出现更新提示；`vibench upgrade` 不带参数就升上去。
 - [ ] 升级时正在工作的会话，升级后自己接着做完。
 - [ ] 升级失败的主机回到原来的版本，数据还在。
@@ -182,12 +182,12 @@ tags:
 - [ ] 三期（T14）：[更新提示与手机](updates.md)，可以和二期并行
 - [ ] onboarding 一期到达交接点，交接清单全部成立
 - [ ] 一期（T12）：[安装与升级](install-and-upgrade.md)
-- [ ] 四期（T15）：[发布稳定版](publish.md)，发出 1.0.0（先问用户），在 node 的全新账号上验收通过后才发邀请
+- [ ] 四期（T15）：[发布稳定版](publish.md)，发出 1.0.0（先问用户）；T71 在 node 上归零后从落地页的命令装一遍，通过后才发邀请
 - [ ] 1.0.0 之后的第一个常规版：在线上看一次手机等 Mac 升级，记进 `kb/next-up.md`
 
 ### 各期都要更新的文档
 
-`kb/docs/deployment.md`（「安装版」「一次发布全部」「托管 Web 与中转的发布」，新增「发布稳定版」）、`kb/docs/multi-device.md`（node 上的验收账号）、`kb/docs/web/hosted.md`、`kb/docs/server-api.md`、`kb/docs/glossary.md`（稳定版、常规版、修复版）、根 `AGENTS.md`「正式环境」、`landing-design/AGENTS.md`（安装地址已定，由落地页的 Worker 改）。发布总 plan 的 P5 标上「稳定版部分由本 plan 接替」。
+`kb/docs/deployment.md`（「安装版」「一次发布全部」「托管 Web 与中转的发布」，新增「发布稳定版」）、`kb/docs/multi-device.md`（node 改作验收机）、`kb/docs/web/hosted.md`、`kb/docs/server-api.md`、`kb/docs/glossary.md`（稳定版、常规版、修复版）、根 `AGENTS.md`「正式环境」、`landing-design/AGENTS.md`（安装地址已定，由落地页的 Worker 改）。发布总 plan 的 P5 标上「稳定版部分由本 plan 接替」。
 
 ### 风险与待定
 
@@ -196,7 +196,7 @@ tags:
 | 事项 | 决定 | 写在哪 |
 |---|---|---|
 | 已配对的手机 | 等 Mac 升级后再换新网页。赶在 1.0.0 之前做，先在 iPhone 上实测 | [三期](updates.md) |
-| 稳定版的验收机 | node，用它上面单独的 macOS 账号 | [四期](publish.md)「验收机」 |
+| 稳定版的验收机 | node，用它原来的账号，不另建账号；解除它的子设备身份（2026-12-18，D42、D48 改掉了原定的单独账号） | [四期](publish.md)「验收机」 |
 | 版本号 | 从 1.0.0 开始 | [四期](publish.md) |
 | 急修 | 从稳定版的 tag 开临时分支，发完就删 | [四期](publish.md)「发修复版」 |
 
@@ -206,4 +206,4 @@ tags:
 - **回滚之后手机会连不上**：主机退回 1.0，app 站已经是 1.1。`vibench rollback` 会提前说明，Mac 上的浏览器不受影响。
 - **已经升级的库不能无损退回**：新版改过表结构时，回滚要恢复升级前的快照，之后的数据会丢。这是现有行为，命令会先说清楚。
 - **iOS 上的离线外壳没有实测过「拒绝安装新版」**，三期第一步先在真机上验证。不成立就停下报告用户，1.0.0 不带着没验过的做法发。
-- **验收机不是一台空白的 Mac**：node 上已有 Homebrew、代理和 Agent 程序，系统也只有一个版本。它证明不了「什么都没装的 Mac」和旧版 macOS 能用，第一批受邀者里要有人补上这两种。
+- **验收机不是一台空白的 Mac**：node 上已有 Homebrew、代理和 Agent 程序，系统也只有一个版本。首次安装是在原账号上归零后做的，不是全新账号。它证明不了「什么都没装的 Mac」、旧版 macOS 和从没用过 Vibench 的账号，第一批受邀者里要有人补上。

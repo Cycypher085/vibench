@@ -7,7 +7,10 @@
 // (kb/plans/2026-12-07-runtime-layering/server-on-bun.md M12).
 import 'reflect-metadata';
 import type {
-  AgentSubmission, AgentArtifact, AgentActivity, AgentComment,
+  AgentSubmission,
+  AgentArtifact,
+  AgentActivity,
+  AgentComment,
   AgentReportResult,
   AgentIssue,
   AgentIssueListItem,
@@ -23,15 +26,36 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { homedir } from 'node:os';
-import { allowedInSession, asksForHelp, inSession, isAdminCommand, isHiddenEntry, SESSION_REFUSAL } from './admin/commands.ts';
+import {
+  allowedInSession,
+  asksForHelp,
+  inSession,
+  isAdminCommand,
+  isHiddenEntry,
+  SESSION_REFUSAL,
+} from './admin/commands.ts';
 import { parseArgs, USAGE, type Command, type Transcript } from './args.ts';
 import {
-  bypassProxy, CliError, field, missingRoute, refusal, send, sessionAccess, SESSION_VARIABLES, UPLOAD_TIMEOUT_MS,
-  VERSION_CHECK_TIMEOUT_MS, type Access, type Method,
+  bypassProxy,
+  CliError,
+  field,
+  missingRoute,
+  refusal,
+  send,
+  sessionAccess,
+  SESSION_VARIABLES,
+  UPLOAD_TIMEOUT_MS,
+  VERSION_CHECK_TIMEOUT_MS,
+  type Access,
+  type Method,
 } from './client.ts';
 import { fromRecord, legacyRecordPath, withSubmissionTitle, type LegacyRecord } from './legacy.ts';
 import {
-  renderSubmission, renderArtifacts, renderArtifact, renderActivity, renderComments,
+  renderSubmission,
+  renderArtifacts,
+  renderArtifact,
+  renderActivity,
+  renderComments,
   renderIssue,
   renderIssues,
   issueHeading,
@@ -90,8 +114,12 @@ function route(command: Query): Route {
     case 'session': {
       const { transcript } = command;
       if (transcript)
-        return { method: 'GET', path: `${prefix}/sessions/${command.index}/transcript`, key: 'turns',
-          adapt: (data) => selectTurns(data as AgentTurn[], transcript.turns, command.index) };
+        return {
+          method: 'GET',
+          path: `${prefix}/sessions/${command.index}/transcript`,
+          key: 'turns',
+          adapt: (data) => selectTurns(data as AgentTurn[], transcript.turns, command.index),
+        };
       return command.messages === null
         ? { method: 'GET', path: `${prefix}/sessions/${command.index}`, key: 'session' }
         : {
@@ -107,13 +135,34 @@ function route(command: Query): Route {
         key: 'plan',
       };
     case 'submission':
-      return { method: 'GET', path: `${prefix}/submissions/${command.submissionKind}` + (command.number === null ? '' : `?number=${command.number}`), key: 'submission',
-        legacy: { path: legacyRecordPath(prefix, command.submissionKind, command.number), key: 'record', adapt: data => fromRecord(data as LegacyRecord | null) } };
+      return {
+        method: 'GET',
+        path:
+          `${prefix}/submissions/${command.submissionKind}` +
+          (command.number === null ? '' : `?number=${command.number}`),
+        key: 'submission',
+        legacy: {
+          path: legacyRecordPath(prefix, command.submissionKind, command.number),
+          key: 'record',
+          adapt: (data) => fromRecord(data as LegacyRecord | null),
+        },
+      };
     case 'artifacts':
-      return { method: 'GET', path: `${prefix}/artifacts`, key: 'artifacts', adapt: data => (data as AgentArtifact[]).map(withSubmissionTitle) };
+      return {
+        method: 'GET',
+        path: `${prefix}/artifacts`,
+        key: 'artifacts',
+        adapt: (data) => (data as AgentArtifact[]).map(withSubmissionTitle),
+      };
     case 'artifact':
-      return { method: 'GET', path: `${prefix}/artifacts/${encodeURIComponent(command.name)}` + (command.version === null ? '' : `?version=${command.version}`), key: 'artifact',
-        adapt: data => withSubmissionTitle(data as AgentArtifact | null) };
+      return {
+        method: 'GET',
+        path:
+          `${prefix}/artifacts/${encodeURIComponent(command.name)}` +
+          (command.version === null ? '' : `?version=${command.version}`),
+        key: 'artifact',
+        adapt: (data) => withSubmissionTitle(data as AgentArtifact | null),
+      };
     case 'activity':
       return { method: 'GET', path: `${prefix}/activity?last=${command.last}`, key: 'activity' };
     case 'tree': {
@@ -142,19 +191,32 @@ function render(command: Query, value: unknown, projectName?: string, answered?:
       return renderSessions(value as AgentSessionSummary[]);
     case 'session':
       if (command.transcript)
-        return renderTranscript(command.index, value as AgentTurn[], (answered as AgentTurn[]).length, command.transcript.tools);
+        return renderTranscript(
+          command.index,
+          value as AgentTurn[],
+          (answered as AgentTurn[]).length,
+          command.transcript.tools,
+        );
       return command.messages === null
         ? renderSession(value as AgentSessionDetail)
         : renderMessages(command.index, value as AgentMessage[]);
     case 'plan':
-      return command.mode === 'show' ? renderPlanText(value as AgentPlan) : renderPlan(value as AgentPlan, projectName !== undefined ? command.issue : null);
-    case 'submission': return renderSubmission(value as AgentSubmission | null);
-    case 'artifacts': return renderArtifacts(value as AgentArtifact[]);
-    case 'artifact': return renderArtifact(value as AgentArtifact | null);
-    case 'activity': return renderActivity(value as AgentActivity[]);
+      return command.mode === 'show'
+        ? renderPlanText(value as AgentPlan)
+        : renderPlan(value as AgentPlan, projectName !== undefined ? command.issue : null);
+    case 'submission':
+      return renderSubmission(value as AgentSubmission | null);
+    case 'artifacts':
+      return renderArtifacts(value as AgentArtifact[]);
+    case 'artifact':
+      return renderArtifact(value as AgentArtifact | null);
+    case 'activity':
+      return renderActivity(value as AgentActivity[]);
     // The same text as the tree in a session note (renderIssueTree, @vibench/prompts).
-    case 'tree': return renderIssueTree(value as AgentIssueTree) + '\n';
-    case 'comments': return renderComments(value as AgentComment[]);
+    case 'tree':
+      return renderIssueTree(value as AgentIssueTree) + '\n';
+    case 'comments':
+      return renderComments(value as AgentComment[]);
     case 'comment': {
       const { author } = value as AgentComment;
       if (projectName !== undefined && author.type === 'client')
@@ -222,7 +284,11 @@ async function readArguments(argv: string[]): Promise<Command> {
     ) {
       const access = sessionAccess(process.env);
       bypassProxy();
-      const reply = await send(access, { method: 'GET', path: VERSION_CHECK_PATH, timeoutMs: VERSION_CHECK_TIMEOUT_MS }).catch(() => null);
+      const reply = await send(access, {
+        method: 'GET',
+        path: VERSION_CHECK_PATH,
+        timeoutMs: VERSION_CHECK_TIMEOUT_MS,
+      }).catch(() => null);
       if (reply?.cliVersion) await upgrade(reply.cliVersion, access.url, argv, true);
     }
     throw error;
@@ -231,6 +297,7 @@ async function readArguments(argv: string[]): Promise<Command> {
 
 /** Only the full management help lists commands that can stop the host. */
 const HOST_POINTER = `
+vibench licenses    Show licenses and corresponding source.
 Managing the Vibench installed on this Mac (setup, status, upgrade, rollback, ...): vibench help --all.
 Inside a session, only status and explicitly confirmed package upgrades are available.
 `;
@@ -270,14 +337,19 @@ async function usage(argv: string[]): Promise<string> {
 }
 
 /** Save only over a known submitted version, unless the caller explicitly discards local edits. */
-async function downloadPlan(plan: AgentPlan, force: boolean): Promise<{ path: string; version: number; written: boolean }> {
+async function downloadPlan(
+  plan: AgentPlan,
+  force: boolean,
+): Promise<{ path: string; version: number; written: boolean }> {
   const path = plan.downloadPath;
   if (!path) throw new CliError('这台设备没有上报 Vibench 根目录，不能下载；用 vibench plan show 读全文');
   const wanted = createHash('sha256').update(plan.content).digest('hex');
   if (existsSync(path)) {
-    const hash = createHash('sha256').update(await readFile(path)).digest('hex');
+    const hash = createHash('sha256')
+      .update(await readFile(path))
+      .digest('hex');
     if (hash === wanted) return { path, version: plan.version, written: false };
-    if (!force && !plan.versions.some(version => version.sha256 === hash))
+    if (!force && !plan.versions.some((version) => version.sha256 === hash))
       throw new CliError(`${path} 里有还没交成版本的改动，没有覆盖；要丢掉这些改动就加 --force`);
   }
   await mkdir(dirname(path), { recursive: true });
@@ -298,6 +370,8 @@ async function runLocal(command: LocalCommand, argv: string[]): Promise<void> {
 }
 
 async function main(argv: string[]): Promise<void> {
+  if (argv.length === 1 && argv[0] === 'licenses')
+    return void process.stdout.write((await import('./licenses.ts')).default);
   if (isHiddenEntry(argv[0])) return entry(argv);
   if (isAdminCommand(argv[0])) return admin(argv);
   if (argv.length === 1 && argv[0] === 'skill')
@@ -324,7 +398,15 @@ async function runClient(options: ClientArgs, argv: string[]): Promise<void> {
   const { command } = options;
   if (isLocal(command)) return runLocal(command, argv);
   bypassProxy();
-  const { clientAccess, getClientIdentity, getProjects, readClientSummary, selectProject, serverAddress, SESSION_ENV_HINT } = await import('./client-mode.ts');
+  const {
+    clientAccess,
+    getClientIdentity,
+    getProjects,
+    readClientSummary,
+    selectProject,
+    serverAddress,
+    SESSION_ENV_HINT,
+  } = await import('./client-mode.ts');
   const { credentialsPath, login, loginNeeded, logout, readCredentials } = await import('./login.ts');
   const path = credentialsPath();
   const entries = readCredentials(path);
@@ -335,13 +417,15 @@ async function runClient(options: ClientArgs, argv: string[]): Promise<void> {
   if (command.kind === 'issue' && command.issue === null) {
     // A bare "issue" identifies the current session. Keep the missing-session diagnostic for
     // agents whose environment was filtered, alongside the explicit client invocation.
-    if (!entry || !('token' in entry)) throw new CliError(
-      '未登录，请运行 vibench login，再用 vibench issue N。省略序号时，这个命令只能在 Vibench 启动的会话里使用。' +
-      SESSION_ENV_HINT,
-    );
+    if (!entry || !('token' in entry))
+      throw new CliError(
+        '未登录，请运行 vibench login，再用 vibench issue N。省略序号时，这个命令只能在 Vibench 启动的会话里使用。' +
+          SESSION_ENV_HINT,
+      );
     throw new CliError('请用 vibench issue N 指定 Issue 序号。\n' + SESSION_ENV_HINT, 2);
   }
-  if ('issue' in command && command.issue === null) throw new CliError('客户端读命令需要 --issue N 指定 Issue 序号。\n' + SESSION_ENV_HINT, 2);
+  if ('issue' in command && command.issue === null)
+    throw new CliError('客户端读命令需要 --issue N 指定 Issue 序号。\n' + SESSION_ENV_HINT, 2);
   if (!entry || !('token' in entry)) throw loginNeeded();
   const access = clientAccess(url, entry.token);
   if (command.kind === 'whoami' || command.kind === 'overview' || command.kind === 'projects')
@@ -358,8 +442,18 @@ async function runClient(options: ClientArgs, argv: string[]): Promise<void> {
   return runQuery(command, scoped, argv, { ...options, projectName: selected.name });
 }
 
-async function runQuery(command: Query, access: Access, argv: string[], options?: ClientArgs & { projectName: string }): Promise<void> {
-  const body = command.kind === 'report' ? await reportForm(command) : command.kind === 'comment' ? JSON.stringify({ text: command.text }) : undefined;
+async function runQuery(
+  command: Query,
+  access: Access,
+  argv: string[],
+  options?: ClientArgs & { projectName: string },
+): Promise<void> {
+  const body =
+    command.kind === 'report'
+      ? await reportForm(command)
+      : command.kind === 'comment'
+        ? JSON.stringify({ text: command.text })
+        : undefined;
   bypassProxy();
   const asked = route(command);
   const { method, path, whole, timeoutMs, legacy } = asked;
@@ -382,18 +476,24 @@ async function runQuery(command: Query, access: Access, argv: string[], options?
   if (command.kind === 'plan' && command.mode === 'download') {
     const plan = value as AgentPlan;
     const result = await downloadPlan(plan, command.force);
-    process.stdout.write(command.json ? JSON.stringify(result, null, 2) + '\n' :
-      `Plan version ${plan.version} (${plan.content.length} characters) → ${result.path}${result.written ? '' : ' (already there)'}\n`);
+    process.stdout.write(
+      command.json
+        ? JSON.stringify(result, null, 2) + '\n'
+        : `Plan version ${plan.version} (${plan.content.length} characters) → ${result.path}${result.written ? '' : ' (already there)'}\n`,
+    );
     return;
   }
   let heading = '';
   if (!command.json && ['sessions', 'session', 'plan'].includes(command.kind)) {
-    const issuePath = 'issue' in command && command.issue !== null ? `/agent/v1/issues/${command.issue}` : '/agent/v1/issue';
+    const issuePath =
+      'issue' in command && command.issue !== null ? `/agent/v1/issues/${command.issue}` : '/agent/v1/issue';
     const detail = await send(access, { method: 'GET', path: issuePath });
     if (detail.status < 200 || detail.status > 299) throw refusal(detail, !!options);
     heading = issueHeading(field(detail, 'issue') as AgentIssue) + '\n\n';
   }
-  process.stdout.write(command.json ? JSON.stringify(value, null, 2) + '\n' : heading + render(command, value, options?.projectName, data));
+  process.stdout.write(
+    command.json ? JSON.stringify(value, null, 2) + '\n' : heading + render(command, value, options?.projectName, data),
+  );
 }
 
 main(process.argv.slice(2)).catch((error: unknown) => {

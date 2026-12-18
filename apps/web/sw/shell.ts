@@ -1,3 +1,5 @@
+import { holdsBack, type VersionRecord } from '../src/lib/connection/version-hold.ts';
+import type { VersionPair } from '../src/lib/connection/versions.ts';
 import { NOT_IN_SHELL, SHELL_CACHE_PREFIX, SHELL_TURN, type ShellManifest } from '../src/lib/shell-protocol.ts';
 
 // The hosted page's offline shell (kb/plans/2026-11-05-hosted-offline-shell.md): the service worker
@@ -64,8 +66,16 @@ export class OfflineShell {
    * and the rest are let go. A cache of this build kept whole already (a release rolled back to a build
    * still kept) stays as it is: it holds the same files, and a page may be using them.
    */
-  async install(): Promise<void> {
+  async install(update?: {
+    active: boolean;
+    mine: VersionPair;
+    read: () => Promise<VersionRecord | undefined>;
+    now: () => number;
+  }): Promise<void> {
     if (!this.enabled) return;
+    if (update?.active && holdsBack(await update.read(), update.mine, update.now())) {
+      throw new Error('waiting for host upgrade');
+    }
     const { caches } = this.deps;
     const name = this.manifest.cache;
     if (await this.isWhole(name)) return;

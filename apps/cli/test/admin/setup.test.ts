@@ -6,7 +6,14 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { createServer } from 'node:net';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { initialConfig, readConfig, readDispatcherToml, setValue, unsetValue, writeConfig } from '../../src/admin/config.ts';
+import {
+  initialConfig,
+  readConfig,
+  readDispatcherToml,
+  setValue,
+  unsetValue,
+  writeConfig,
+} from '../../src/admin/config.ts';
 import { pathSnapshot } from '../../src/admin/services.ts';
 import { portlessStep, setup, type SetupRecord } from '../../src/admin/setup.ts';
 import { fixedSystem, testContext } from './support/context.ts';
@@ -28,7 +35,10 @@ async function freshHost(
   const root = join(work.path, String(++count));
   const home = join(root, 'h');
   mkdirSync(join(root, 'p'), { recursive: true });
-  installFake(home, buildPackage(join(root, 'p'), { version: '0.16.0-local.202611130001', migrations: 2 }));
+  installFake(
+    home,
+    buildPackage(join(root, 'p'), { version: '0.16.0-local.202611130001', migrations: 2, appVersion: '1' }),
+  );
   const ports = await freePorts();
   writeTestConfig(home, ports);
   const system = fixedSystem({
@@ -67,6 +77,7 @@ describe.concurrent('vibench setup', () => {
       // config.toml without the agent key: setup fills in what is missing.
       writeConfig(host.ctx.paths.config, unsetValue(readConfig(host.ctx.paths.config).config, 'secrets.agent_key'));
       await setup(host.ctx, { yes: false });
+      expect(readFileSync(join(host.home, 'Vibench.app/Contents/MacOS/Vibench'), 'utf8')).toBe('1');
       const { paths } = host.ctx;
       const config = readConfig(paths.config).config.values;
       expect(config['portless.name']).toBe('vibench');
@@ -221,7 +232,10 @@ function portlessHost(listed: { code: number | null; stdout: string } | undefine
   const record: SetupRecord = {};
   return { ...made, config, record, system };
 }
-const routes = (...lines: string[]) => ({ code: 0, stdout: `\nActive routes:\n\n${lines.map((line) => `  ${line}\n`).join('')}\n` });
+const routes = (...lines: string[]) => ({
+  code: 0,
+  stdout: `\nActive routes:\n\n${lines.map((line) => `  ${line}\n`).join('')}\n`,
+});
 
 describe('setup and Portless (P20)', () => {
   test('nothing registered: asks about https://vibench.localhost; yes sets the name and the Secure cookie', async () => {
@@ -242,11 +256,16 @@ describe('setup and Portless (P20)', () => {
 
   test('held by another port: not overwritten; asks for another name, which is checked too', async () => {
     const h = portlessHost(
-      routes('https://vibench.localhost  ->  localhost:4621  (alias)', 'https://taken.localhost  ->  localhost:9000  (pid 12)'),
+      routes(
+        'https://vibench.localhost  ->  localhost:4621  (alias)',
+        'https://taken.localhost  ->  localhost:9000  (pid 12)',
+      ),
       ['Bad_Name', 'my-mac'],
     );
     const config = await portlessStep(h.ctx, false, h.config, h.record);
-    expect(h.io.stdout).toContain('https://vibench.localhost 已经指向 localhost:4621（这台 Mac 上别的程序在用），不覆盖它。');
+    expect(h.io.stdout).toContain(
+      'https://vibench.localhost 已经指向 localhost:4621（这台 Mac 上别的程序在用），不覆盖它。',
+    );
     expect(h.io.asked[0]).toBe('换个名字登记吗？输入名字（小写字母、数字和连字符），直接回车跳过：');
     expect(h.io.asked).toHaveLength(2);
     expect(config.values['portless.name']).toBe('my-mac');
@@ -254,7 +273,10 @@ describe('setup and Portless (P20)', () => {
     expect(h.record.portless).toBe('registered');
 
     const taken = portlessHost(
-      routes('https://vibench.localhost  ->  localhost:4621  (alias)', 'https://taken.localhost  ->  localhost:9000  (pid 12)'),
+      routes(
+        'https://vibench.localhost  ->  localhost:4621  (alias)',
+        'https://taken.localhost  ->  localhost:9000  (pid 12)',
+      ),
       ['taken'],
     );
     const unchanged = await portlessStep(taken.ctx, false, taken.config, taken.record);

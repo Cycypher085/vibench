@@ -96,6 +96,27 @@ describe.concurrent('vibench status', () => {
 
       // A device that is not ready, with the reasons as the Server sends them (DeviceReadiness).
       if ('error' in status.server) throw new Error(status.server.error);
+      expect(status.permissionHolder).toBeNull();
+      const holder = { name: 'Test Terminal', path: '/Terminal.app', bundleId: null };
+      const local = {
+        ...status.server.devices[0]!,
+        permissions: {
+          holder,
+          screenLocked: false,
+          checkedAt: 'now',
+          items: [
+            { id: 'accessibility', status: 'granted' },
+            { id: 'screen_recording', status: 'not_determined' },
+          ],
+        },
+      };
+      const permissions = renderStatus({
+        ...status,
+        permissionHolder: holder,
+        server: { ...status.server, devices: [local] },
+      });
+      expect(permissions).toContain('授权记在 Test Terminal 名下');
+      expect(permissions).toContain('屏幕录制');
       const update = {
         current: '1.0.0',
         latest: { version: '1.1.0', notes: '', affectsPhone: true },

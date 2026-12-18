@@ -26,6 +26,7 @@ interface ServiceStatus {
 }
 
 export interface HostStatus {
+  permissionHolder: import('./owner.ts').PermissionReport['holder'] | null;
   home: string;
   version: string;
   channel: string | null;
@@ -120,6 +121,7 @@ export async function hostStatus(ctx: AdminContext): Promise<HostStatus> {
   }
   const server = await serverStatus(paths.relay, 1500).catch((error: Error) => ({ error: error.message }));
   return {
+    permissionHolder: 'error' in server ? null : (server.devices.find((d) => d.loopback)?.permissions?.holder ?? null),
     home: ctx.home,
     version: release.version,
     channel: release.channel ?? null,
@@ -196,6 +198,23 @@ export function renderStatus(s: HostStatus): string {
     lines.push('稳定版：' + [available, last, update.error].filter(Boolean).join('，'));
   }
   lines.push(relayLine(s.relay), ...serverLines(s.server));
+  const permissions = 'error' in s.server ? null : s.server.devices.find((d) => d.loopback)?.permissions;
+  if (permissions && s.permissionHolder?.path) {
+    const names: Record<string, string> = {
+      full_disk_access: '完全磁盘访问',
+      accessibility: '辅助功能',
+      screen_recording: '屏幕录制',
+    };
+    const missing = permissions.items.filter((i) => names[i.id] && i.status !== 'granted').map((i) => names[i.id]);
+    lines.push(
+      '授权记在 ' +
+        s.permissionHolder.name +
+        ' 名下（' +
+        s.permissionHolder.path +
+        '）' +
+        (missing.length ? '，请在系统设置 → 隐私与安全性中检查并打开' + missing.join('、') : ''),
+    );
+  } else lines.push('授权记在谁名下：尚未查到');
   lines.push(
     s.snapshot
       ? `最近的升级快照：${s.snapshot.path}（${s.snapshot.at ?? '时间未知'}，${MB(s.snapshot.bytes)}）`

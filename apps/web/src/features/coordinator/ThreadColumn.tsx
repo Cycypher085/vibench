@@ -24,7 +24,15 @@ import type { CoordinatorDetail, CoordinatorQuestion } from '../../lib/api/types
 import { SentMessage } from './SentMessage.tsx';
 import { CancelButton, CancelledLine } from './CancelMessage.tsx';
 import { type ComposerDraft, hasContent, sendButton, sendHold } from '../../lib/coordinator-draft.ts';
-import { fillStart, mentionCandidates, mentionQuery, slashCandidates } from '../../lib/coordinator-mention.ts';
+import {
+  COMMANDS,
+  type CommandKey,
+  fillStart,
+  mentionCandidates,
+  mentionQuery,
+  slashCandidates,
+} from '../../lib/coordinator-mention.ts';
+import { overviewReturned } from '../../lib/coordinator-overview-card.ts';
 import { sentDirectNote } from '../../lib/coordinator-talk.ts';
 import {
   blockHalt,
@@ -81,7 +89,7 @@ import { commandFailure } from '../../lib/coordinator-error.ts';
 import { reminderBar } from '../../lib/coordinator-reminders.ts';
 import { issueCall, workerCallLine } from '../../lib/coordinator-issue-card.ts';
 import { firstMessage } from '../../lib/deck-work.ts';
-import { latestRecap, recapState } from '../../lib/coordinator-recap.ts';
+import { cardState, latestRecap, recapState } from '../../lib/coordinator-recap.ts';
 import { formatClock } from '../../lib/format.ts';
 import type { CoordinatorActions, CoordinatorWork } from './CoordinatorWorkPage.tsx';
 import { ArtifactChips } from './Artifacts.tsx';
@@ -94,8 +102,9 @@ import { Ic, Inline, NamedWords, Rich, submits, WorkerName, WorkerRef } from './
 import { failureWords } from './AnswerPanel.tsx';
 import { AskBar, GroupCard } from './QuestionCard.tsx';
 import { QuotaButton, QuotaLayer } from './QuotaButton.tsx';
+import { OverviewCard, Overviews } from './OverviewCard.tsx';
 import { RecapCard, Recaps } from './RecapCard.tsx';
-import { type RecapSending, RecapStart } from './RecapStart.tsx';
+import { type CommandItem, CommandMenu, type RecapSending, RecapStart } from './RecapStart.tsx';
 import { TitleMenu } from './TitleMenu.tsx';
 import { useScrollAnchor } from './use-scroll-anchor.ts';
 import { useComposerFiles, useComposition } from './composer-files.tsx';
@@ -166,7 +175,8 @@ interface Props extends CoordinatorActions {
   /** An input method began picking characters in the input (DraftStore.compose); call what it returns when done. */
   onCompose: () => () => void;
   onSend: () => void;
-  onRecap?: RecapSending['send'];
+  /** Sends a command (`/recap`, `/overview`) past the draft; without it none can be asked. */
+  onCommand?: RecapSending['send'];
   /** Takes the reader to an entry of the Thread. */
   onEntry?: (seq: number) => void;
   readEntry?: (seq: number) => Promise<ThreadEntry>;
@@ -203,7 +213,7 @@ export function ThreadColumn({
   onDraft,
   onCompose,
   onSend,
-  onRecap,
+  onCommand,
   onEntry,
   readEntry,
   sentTo = null,
@@ -268,14 +278,17 @@ export function ThreadColumn({
   useEffect(() => {
     if (historyOnly) follow.hold();
   }, [historyOnly, follow]);
-  // A Recap asked for from here is what the user wants to see next, wherever they were reading. Their other
-  // words, and a Recap asked for elsewhere, leave them where they are. The Server says which is a Recap.
+  // A Recap or an Overview asked for from here is what the user wants to see next, wherever they were reading.
+  // Their other words, and one asked for elsewhere, leave them where they are. The Server says which is which.
   const [saidAfter, setSaidAfter] = useState<number | null>(null);
   const said = () => setSaidAfter(last?.seq ?? 0);
   const recapSaid =
     saidAfter === null
       ? undefined
-      : entries.find((entry) => entry.seq > saidAfter && entry.kind === 'user.message' && entry.content.recap)?.seq;
+      : entries.find(
+          (entry) =>
+            entry.seq > saidAfter && entry.kind === 'user.message' && (entry.content.recap || entry.content.overview),
+        )?.seq;
   useLayoutEffect(() => {
     if (recapSaid !== undefined) follow.end();
   }, [recapSaid, follow]);
@@ -393,21 +406,42 @@ export function ThreadColumn({
   const start = useRef(0);
   const groups = questionGroups(questions);
   const asked: Asked = { questions, groups, onCard, onGroup };
-  const states = items.flatMap((item) => {
+  const blocksSeen = items.flatMap((item) => {
     if (item.kind !== 'block') return [];
     const halted = item.processing && !item.reply && blockHalt(life, router) !== null;
-    return [{ n: item.n, state: recapState(item, { halted, gaps: reading.gaps ?? [] }) }];
+    return [{ item, seen: { halted, gaps: reading.gaps ?? [] } }];
   });
+  const states = blocksSeen.map(({ item, seen }) => ({ n: item.n, state: recapState(item, seen) }));
+  const overviewStates = blocksSeen.map(({ item, seen }) => ({
+    n: item.n,
+    state: cardState(item.overview, item, seen, overviewReturned(item.overview)),
+  }));
+  const cardsOf = (each: typeof states) =>
+    new Map(each.flatMap(({ n, state }) => (state ? [[n, state] as const] : [])));
   // Asked again already and waiting: not a third time.
-  const again = queued?.kind === 'queued' && queued.entries.some((entry) => 'recap' in entry.content);
-  const askRecap: typeof onRecap =
-    onRecap &&
+  const queuedFor = (key: 'recap' | 'overview') =>
+    queued?.kind === 'queued' && queued.entries.some((entry) => key in entry.content);
+  const again = queuedFor('recap');
+  const askCommand: typeof onCommand =
+    onCommand &&
     ((text, open) => {
       said();
-      return onRecap(text, open);
+      return onCommand(text, open);
     });
+  // An Overview pressed for and not yet in the Thread, waiting, or being written: not another.
+  const [askingOverview, setAskingOverview] = useState(false);
+  const overviewBusy =
+    askingOverview || queuedFor('overview') || overviewStates.some(({ state }) => state === 'writing');
+  const askOverview =
+    askCommand && !ended
+      ? () => {
+          if (overviewBusy) return;
+          setAskingOverview(true);
+          void askCommand('/overview').finally(() => setAskingOverview(false));
+        }
+      : undefined;
   const recaps = {
-    cards: new Map(states.flatMap(({ n, state }) => (state ? [[n, state] as const] : []))),
+    cards: cardsOf(states),
     latest: latestRecap(states, { beyond: historyOnly && (work.recap?.previous?.seq ?? 0) > (last?.seq ?? 0) }),
     now,
     entries,
@@ -415,8 +449,18 @@ export function ThreadColumn({
     onWorker,
     read: readEntry,
     onEntry,
-    onAgain: ended || again ? undefined : askRecap,
+    onAgain: ended || again ? undefined : askCommand,
     onToggled: () => setToggled((times) => times + 1),
+  };
+  const overviews = {
+    cards: cardsOf(overviewStates),
+    latest: latestRecap(overviewStates, {
+      beyond: historyOnly && (work.overviewCard?.previous?.seq ?? 0) > (last?.seq ?? 0),
+    }),
+    now: { tasks: work.tasks, questions, flags: work.flags },
+    onAsk: askOverview,
+    busy: overviewBusy,
+    onAgain: ended || queuedFor('overview') ? undefined : askCommand,
   };
   const piece = (item: DrawnPiece) => (
     <ThreadPiece
@@ -438,7 +482,7 @@ export function ThreadColumn({
       <main
         className="col center"
         aria-label="Thread"
-        inert={!!mobile?.layer && !['menu', 'quota', 'answer'].includes(mobile.layer)}
+        inert={!!mobile?.layer && !['menu', 'quota', 'answer', 'commands'].includes(mobile.layer)}
       >
         <header
           className="head"
@@ -537,6 +581,7 @@ export function ThreadColumn({
             ) : (
               <CallFolds.Provider value={folds}>
                 <Recaps.Provider value={recaps}>
+                  <Overviews.Provider value={overviews}>
                   {(folded ? foldPieces(items) : items).map((item) =>
                     isFold(item) ? (
                       <div key={`f${item.seqs[0]}`} className="th-write th-calls">
@@ -546,6 +591,7 @@ export function ThreadColumn({
                       piece(item)
                     ),
                   )}
+                  </Overviews.Provider>
                 </Recaps.Provider>
               </CallFolds.Provider>
             )}
@@ -623,7 +669,8 @@ export function ThreadColumn({
                 <Composer
                   field={routerInput}
                   mobile={mobile}
-                  recap={work.recap?.last && askRecap ? { choices: work.recap, send: askRecap } : undefined}
+                  recap={work.recap?.last && askCommand ? { choices: work.recap, send: askCommand } : undefined}
+                  overview={askOverview ? { busy: overviewBusy, ask: askOverview } : undefined}
                   entries={entries}
                   now={now}
                   empty={items.length === 0}
@@ -904,6 +951,7 @@ function ThreadPiece({
 }) {
   const { folded } = useContext(CallFolds);
   const { cards } = useContext(Recaps);
+  const { cards: overviewCards } = useContext(Overviews);
   if (item.kind === 'gap') return <GapRow gap={item} onGap={onGap} />;
   const input = (entry: ThreadEntry) => <Input entry={entry} workers={workers} onWorker={onWorker} asked={asked} />;
   const row = (each: ThreadInput | ThreadCancelled | ThreadGap | ThreadRestart) => {
@@ -980,7 +1028,12 @@ function ThreadPiece({
     );
   const halt = item.processing && !item.reply ? blockHalt(life, router) : null;
   // The card says it is being worked on.
-  const live = item.processing && !item.reply && !halt && cards.get(item.n) !== 'writing';
+  const live =
+    item.processing &&
+    !item.reply &&
+    !halt &&
+    cards.get(item.n) !== 'writing' &&
+    overviewCards.get(item.n) !== 'writing';
   const action = (row: ActionRow) => (
     <div
       key={actionKey(row)}
@@ -998,6 +1051,7 @@ function ThreadPiece({
         {item.rows.map(row)}
       </div>
       {item.recap ? <RecapCard n={item.n} recap={item.recap} /> : null}
+      {item.overview ? <OverviewCard n={item.n} card={item.overview} /> : null}
       {item.actions.length > 0 || halt || live ? (
         <div className="th-acts">
           {(folded ? foldActions(item.actions) : item.actions).map((row) =>
@@ -1525,13 +1579,15 @@ function CallRow({ entry, inProgress }: { entry: ThreadEntry; inProgress?: boole
  *
  * An `@` at the very start, with the caret in that stretch, lists the active Workers whose names start
  * with what follows (lib/coordinator-mention.ts; web.md P8); the focus stays in the input, as on the
- * ProjectPicker. A `/` there lists `/recap` the same way. Up and down pick, Enter or Tab fills it in, Esc
+ * ProjectPicker. A `/` there lists the commands the same way (COMMANDS), which also make the buttons under the
+ * input, or the 「命令」 menu where those have no room. Up and down pick, Enter or Tab fills it in, Esc
  * closes the list until the words change. Whom the words go to is the Server's to say: the input does not mark it.
  */
 function Composer({
   field,
   mobile,
   recap,
+  overview,
   entries,
   now,
   empty,
@@ -1547,6 +1603,8 @@ function Composer({
   mobile?: MobileWork;
   /** Without it there is nothing to ask a Recap of, or no one to ask. */
   recap?: RecapSending;
+  /** Sends `/overview` as it is; without it no one to ask. `busy`: one is asked for already. */
+  overview?: { busy: boolean; ask: () => void };
   entries: readonly ThreadEntry[];
   now: Date;
   empty: boolean;
@@ -1575,7 +1633,25 @@ function Composer({
   // Closed only until the words change.
   if (dismissed !== null && dismissed !== draft.text) setDismissed(null);
   const query = mentionQuery(draft.text, caret);
-  const commands = query === null && recap ? slashCandidates(draft.text, caret) : [];
+  const offered = new Set<CommandKey>([...(recap ? (['recap'] as const) : []), ...(overview ? (['overview'] as const) : [])]);
+  const commands = query === null ? slashCandidates(draft.text, caret, offered) : [];
+  // The 「命令」 menu: the phone's always, the desktop's where the line under the input has no room.
+  const menuItems: CommandItem[] = COMMANDS.filter(({ key }) => offered.has(key)).map((command) => ({
+    command,
+    ...(command.key === 'overview' && overview?.busy ? { unavailable: '已经要了一张，写好了会出现在消息里' } : {}),
+  }));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const recapOpened = useState(false);
+  const pick = (key: CommandKey) => {
+    if (mobile) {
+      if (key === 'recap') return mobile.open('recap', undefined, true);
+      mobile.close();
+    } else {
+      setMenuOpen(false);
+      if (key === 'recap') return recapOpened[1](true);
+    }
+    overview?.ask();
+  };
   const candidates =
     dismissed === draft.text
       ? []
@@ -1635,14 +1711,16 @@ function Composer({
             {phone && files.strip}
             {phone && files.iconPicker}
             {mobile && recap ? (
-              <RecapStart
-                recap={recap}
-                now={now}
-                entries={entries}
-                mobile={mobile}
+              <RecapStart recap={recap} now={now} entries={entries} mobile={mobile} box={box} field={field} />
+            ) : null}
+            {mobile && menuItems.length > 0 && draft.text === '' ? (
+              <CommandMenu
+                items={menuItems}
+                phone
+                open={mobile.layer === 'commands'}
+                onOpenChange={(open) => (open ? mobile.open('commands') : mobile.close())}
                 box={box}
-                field={field}
-                hidden={draft.text !== ''}
+                onPick={pick}
               />
             ) : null}
             <textarea
@@ -1728,7 +1806,27 @@ function Composer({
             <span className="tr" />
             Autopilot
           </span>
-          {recap ? <RecapStart recap={recap} now={now} entries={entries} box={box} field={field} /> : null}
+          {recap ? (
+            <RecapStart recap={recap} now={now} entries={entries} box={box} field={field} opened={recapOpened} />
+          ) : null}
+          {overview ? (
+            <HoverTip tip="看所有工作现在各到哪了、在等谁。点了直接发出">
+              <button type="button" className="rc-btn" disabled={overview.busy} onClick={overview.ask}>
+                <Ic name="overview" />
+                Overview
+              </button>
+            </HoverTip>
+          ) : null}
+          {menuItems.length > 0 ? (
+            <CommandMenu
+              items={menuItems}
+              phone={false}
+              open={menuOpen}
+              onOpenChange={setMenuOpen}
+              box={box}
+              onPick={pick}
+            />
+          ) : null}
           {files.picker('ml-auto')}
           {button ? (
             <button

@@ -28,6 +28,8 @@ type Surface =
   | 'settings'
   | 'record'
   | 'recap'
+  /** The 「命令」 menu over the input. */
+  | 'commands'
   | 'issue';
 interface EntryState {
   fromHome?: boolean;
@@ -248,6 +250,7 @@ export function useMobileWork(
               item !== 'settings' &&
               item !== 'record' &&
               item !== 'recap' &&
+              item !== 'commands' &&
               item !== 'issue',
           ) ?? direct,
         layers,

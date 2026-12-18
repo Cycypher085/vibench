@@ -21,8 +21,11 @@ import {
 } from 'node:fs';
 import { join, relative } from 'node:path';
 import { isVersion } from '../version.ts';
+import { installApp } from './app.ts';
 import { readConfig, settings } from './config.ts';
 import type { AdminContext } from './context.ts';
+import { affectsPhone, download } from './download.ts';
+import { serverStatus } from './owner.ts';
 import { confirmStop } from './io.ts';
 import { dbTools } from './node-admin.ts';
 import {
@@ -59,7 +62,9 @@ const DATABASE_FILES = ['vibench.sqlite', 'vibench.sqlite-wal', 'vibench.sqlite-
 const UPGRADE_SNAPSHOT = /^\d{8}T\d{6}(?:\.\d{3})?Z-(.+)$/;
 
 export interface UpgradeOptions {
-  from: string;
+  from?: string;
+  check?: boolean;
+  json?: boolean;
   yes: boolean;
   /** Installs the version that is already current again. Never past the downgrade guard. */
   force: boolean;
@@ -76,15 +81,25 @@ export async function upgrade(ctx: AdminContext, options: UpgradeOptions): Promi
     rmSync(incoming, { recursive: true, force: true });
     let checked: Preflight;
     try {
-      checked = preflight(ctx, locatePackage(options.from), incoming, from, options.force);
+      const source = options.from === undefined ? await download(ctx, from, options) : locatePackage(options.from);
+      if (!source) return;
+      checked = preflight(ctx, source, incoming, from, options.force, options.from === undefined);
     } catch (error) {
       rmSync(incoming, { recursive: true, force: true });
       throw error;
+    } finally {
+      if (options.from === undefined)
+        rmSync(join(paths.run, 'download-' + process.pid), { recursive: true, force: true });
     }
     const { opened, reuse } = checked;
     const to = opened.release.version;
     try {
-      await confirmStop(io, `升级 ${from} → ${to}`, options.yes);
+      const counts = await serverStatus(paths.relay, 1500).then(
+        (s) => s.sessions,
+        () => undefined,
+      );
+      const detail = counts ? `（本机有 ${counts.working} 条会话在工作，${counts.waiting} 条在等你）` : '';
+      await confirmStop(io, `升级 ${from} → ${to}${detail}`, options.yes);
     } catch (error) {
       rmSync(incoming, { recursive: true, force: true });
       throw error;
@@ -146,6 +161,7 @@ export async function rollback(ctx: AdminContext, options: { yes: boolean }): Pr
     if (!existsSync(join(toDir, 'build.json')))
       throw new Error(`上一个版本 ${to} 的目录 ${toDir} 已经不在了，不能回去`);
     const toBuild = parseBuild(readFileSync(join(toDir, 'build.json'), 'utf8'), join(toDir, 'build.json'));
+    const fromBuild = currentBuild(ctx);
     const signers = rollbackNotice(
       ctx.system.signature(join(paths.bin, 'vibench')),
       ctx.system.signature(join(toDir, 'bin', 'vibench')),
@@ -194,6 +210,7 @@ export async function rollback(ctx: AdminContext, options: { yes: boolean }): Pr
     writeState(paths, { current: to, previous: from, history });
     clearMarker(paths);
     io.out(`已回到 ${to}。${from} 留着，可以 vibench upgrade --from <包> 再升上去。\n`);
+    if (affectsPhone(fromBuild, toBuild)) io.out('手机要等 Mac 再升级后才能用，Mac 上的浏览器不受影响。\n');
     if (restore) io.out(`库已恢复成 ${restore.at} 的快照；回滚前的库留在 ${before}\n`);
     else io.out('表结构没变，库没有动。\n');
   });
@@ -235,6 +252,7 @@ function preflight(
   incoming: string,
   from: string,
   force: boolean,
+  downloaded: boolean,
 ): Preflight {
   const { paths, io } = ctx;
   const allowTestOnly = ctx.env[TEST_PACKAGE_VARIABLE] === '1';
@@ -254,16 +272,40 @@ function preflight(
     reuse = true;
   }
   // Before the new bin/vibench runs at all: a program signed by someone else is not executed.
-  const signers = checkSigners({
-    home: ctx.home,
-    version: to,
-    current: ctx.system.signature(join(paths.bin, 'vibench')),
-    incoming: Object.fromEntries(
-      Object.keys(IDENTIFIERS).map((path) => [path, ctx.system.signature(join(incoming, path))]),
-    ),
-    declared: opened.build.signing,
-    allow: ctx.env[SIGNER_CHANGE_VARIABLE] === '1',
-  });
+  const current = ctx.system.signature(join(paths.bin, 'vibench'));
+  const hasApp = existsSync(join(incoming, 'app'));
+  if (downloaded) {
+    if (!existsSync(join(incoming, 'app/Vibench.app'))) throw new Error('稳定版缺少 Vibench.app');
+    for (const dir of reuse ? [incoming, target] : [incoming]) {
+      for (const [path, id] of Object.entries(IDENTIFIERS)) {
+        const requirement = `anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "YU3FMV36N2" and identifier "${id}"`;
+        if (
+          ctx.system.run(['/usr/bin/codesign', '--verify', '--strict', '-R=' + requirement, join(dir, path)], 15000)
+            .code !== 0
+        )
+          throw new Error(`${path} 签名团队或标识不符（${id}）`);
+      }
+    }
+  }
+  const inspect = (dir: string) =>
+    checkSigners({
+      home: ctx.home,
+      version: to,
+      current,
+      incoming: Object.fromEntries(
+        Object.keys(IDENTIFIERS)
+          .filter((path) => path !== 'app/Vibench.app' || hasApp)
+          .map((path) => [path, ctx.system.signature(join(dir, path))]),
+      ),
+      declared: opened.build.signing,
+      allow: ctx.env[SIGNER_CHANGE_VARIABLE] === '1',
+    });
+  const signers = inspect(incoming);
+  if (reuse) {
+    // The incoming code runs the rehearsal, the retained copy is installed by switchTo.
+    if (existsSync(join(target, 'app')) !== hasApp) throw new Error(`${target} 的 App 与新包不一致`);
+    inspect(target);
+  }
   if (signers.warning) io.err(signers.warning);
   if (signers.notice) io.err(`${signers.notice}\n`);
   const said = Bun.spawnSync([...ctx.runtime.binary(join(incoming, 'bin', 'vibench')), '--version'], {
@@ -377,6 +419,7 @@ function switchTo(ctx: AdminContext, to: string, previous: string | null): void 
   pointLink(ctx.paths, 'previous', previous);
   pointLink(ctx.paths, 'current', to);
   installBinaries(versionDir(ctx.paths, to), ctx.paths.bin);
+  installApp(ctx);
 }
 
 /**

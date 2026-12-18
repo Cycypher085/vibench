@@ -8,6 +8,7 @@ import type {
   CoordinatorQuestion,
   CoordinatorQuestionAnswerInput,
   CoordinatorQuestionGroupAnswerInput,
+  CoordinatorOverviewCard,
   CoordinatorRecap,
   CoordinatorSummary,
   CoordinatorTaskVNext,
@@ -224,6 +225,47 @@ export function userRecap(seq: number, at: string, text: string, inBatch: number
     at,
     { kind: 'user.message', content: { text, recap: true } },
     { from: 'user', to: 'router', expects: 'reply', placement: placed({ inBatch }) },
+  );
+}
+
+/** The user's `/overview` (API 139), as the Server marks it. */
+export function userOverview(
+  seq: number,
+  at: string,
+  text = '/overview',
+  inBatch: number | null = null,
+): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    { kind: 'user.message', content: { text, overview: true } },
+    { from: 'user', to: 'router', expects: 'reply', placement: placed({ inBatch }) },
+  );
+}
+
+/** The Router read what an Overview is written from. */
+export function overviewMaterials(seq: number, at: string, byBatch: number): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    { kind: 'router.call', content: { tool: 'get_overview_materials', args: {}, returned: [] } },
+    { placement: placed({ byBatch, byAttempt: 1 }) },
+  );
+}
+
+/** The Router wrote an Overview; `card` is what the Server parsed and saved with it. */
+export function overviewWritten(
+  seq: number,
+  at: string,
+  byBatch: number,
+  card: CoordinatorOverviewCard,
+  args: Record<string, unknown> = { lines: '…' },
+): CoordinatorEntryVNext {
+  return entry(
+    seq,
+    at,
+    { kind: 'router.call', content: { tool: 'write_overview', args, result: 'ok', overview: card } },
+    { placement: placed({ byBatch, byAttempt: 1 }) },
   );
 }
 

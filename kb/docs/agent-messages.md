@@ -245,6 +245,10 @@ Deck 开工的首条 `user.message` 由 `composeDeckStart` 拼出。按标签顺
 | 打断（G4） | `interrupt_worker` 的说明：打断一个正在工作的 Worker 的这个回合，后台任务照跑；要换方向先调它、拿到结果再 `message_worker`，不在同一步里一起调。成功返回已经要求打断、回合怎么结束看它的回合记录、需要的话用 `message_worker` 发新的话。两种拒绝（提交了的拒绝，记成被拒绝的调用、不进重试时「已经做了的调用」）：只剩后台任务（没有回合可打断，可发话让 Worker 检查或停掉它们）；没在工作（没有回合可打断，还在启动或恢复的，已经发的话启动之后照常送到）。用户打断时 Thread 上一条给 Router 参考的 `interrupt_requested`：用户要求打断某个 Worker 的这个回合，回合怎么结束看它的回合记录。被打断的回合本身照原来的写法（`interrupted`，参考用） | `workToolsText.interrupt_worker`、`workerInterrupted`（`work-tools.ts`）；`workRefusalText` 的 `worker_background_only`、`worker_not_working`（`refusals.ts`）；`interruptRequestedText`（`direct.ts`）；`routerSystemPrompt` | `interrupt.txt`、`router-tools.json`、`router-system-prompt*.txt` |
 | 带附件的用户的话（Router 从 API 92 起，Worker 从 API 101 起） | 发给 Router 的当批消息中，满足原生附图条件的图片随输入发给 Claude，`![[名字]]` 展开为 `[Image #N: 设备上的路径]`。整批按首次引用连续编号，未引用的附件按上传顺序列在各自消息末尾。重复引用共用一个编号和图片。无编号的 `[Image: 路径]` 和 `[File: 路径]` 只给路径。用户的其余原文不变。Router 直接看图，需要 Worker 处理时原样转交路径。发给 Worker 的话只展开路径，保留 `@名字`，`via: session` 的消息和图片对 Router 隐藏。投递失败时整句不发，Thread 记一条 `attachment_delivery_failed` 给用户看 | `composePrompt`（`blocks/attachments.ts`）、`routerSystemPrompt` | `router-system-prompt*.txt`、`attachments.test.ts`、`direct-leak.test.ts` |
 
+## 工作报告的公开标题
+
+点改写时，Server 用 Reporter 的模型配置单独开只读会话（`report-labels`），不进 Thread。`packages/prompts/src/coordinator/report-labels.ts` 的 `reportLabelsPrompt` 只接收待处理的总标题、Task 标题和去重的角色名，分别用 C、T 加任务编号、R 加顺序号标识。每条一行，换行替换为空格。要求用原语言写 24 字以内的公开标题，拿不准在编号后加问号。缺行时在同一会话只重发缺项，最多两次。回复按行解析，不加工具。
+
 ## 相关文件
 
 - `packages/prompts/src/index.ts`：五组入口和全部输入类型；`src/sessions/`：每种会话、系统说明、回复、草稿各一个模块，从 `src/blocks/` 的零件和 `src/defaults/` 的默认值拼出文字

@@ -1,0 +1,1 @@
+ALTER TABLE `devices` ADD `permission_report` text;

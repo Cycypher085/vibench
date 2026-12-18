@@ -1,6 +1,6 @@
 ---
 created: 2026-09-29
-updated: 2026-12-17
+updated: 2026-12-18
 tags:
   - storybook
   - web
@@ -35,12 +35,17 @@ Signal Box 的六个页面共 21 个故事，放在 apps/web/src/pages/。**每�
 | `pages/CoordinatorCalls.stories.tsx` | 收起调用细节：头部的按钮、点开一处、界面设置里的同一个选项、End 之后、手机和深色。场景 `scenes/coordinator-calls.ts` 有每一种调用，块里的、交回上面的、块之间的。切换时的阅读位置、最底部、「上次看到这里」和头部在各种宽度下的样子见 `test/coordinator-call-fold.test.tsx`。 |
 | `pages/CoordinatorSessionPaging.stories.tsx` | 打开的 Worker 会话分段加载：先最新 20 条再自动补 30 条，往上滚自动接着读、正在看的那一行不动，读不到时等用户点重试，推送接不通也显示，点开的步骤不收起。用 `holdResponse` 扣住每一段，由故事逐段放行。 |
 | `pages/CoordinatorQuota.stories.tsx` | 头部的额度按钮和面板：一到三种 Agent（含 Antigravity）、快用完、旧数字收到推送后恢复、离线、没有数字、Claude API、手机（只有图标）和深色。场景 `scenes/coordinator-quota.ts`。各种宽度下头部不溢出、面板不出窗口见 `test/coordinator-quota-width.test.tsx`。 |
-| `pages/CoordinatorRecap.stories.tsx` | Recap：点按钮的弹框（默认、选更早的、自己写、没发出去）、输入框里的 `/` 提示、卡片的几种样子（正在整理、写好了、没写成、更早的收起、从时间开始、排着再取消），桌面、手机和深色。场景 `scenes/coordinator-recap.ts`，时间从现在往回数。 |
+| `pages/CoordinatorRecap.stories.tsx` | Recap：点按钮的弹框（默认、选更早的、自己写、没发出去）、输入框里的 `/` 提示、卡片的几种样子（正在整理、写好了、没写成、更早的收起、从时间开始、排着再取消），桌面、手机（从「命令」菜单打开）和深色。场景 `scenes/coordinator-recap.ts`，时间从现在往回数。 |
+| `pages/CoordinatorOverview.stories.tsx` | Overview：三个入口（按钮直接发出不碰草稿、`/` 提示、「重新整理」）、卡片的各种样子（写好了、写好后变了、更早的收起、正在整理、被退回补写、没写成、排着时按钮变灰、还没归线、按原文显示），32 个和 108、111 个 Task 两种规模；窄桌面换成「命令」菜单；手机的「命令」菜单和卡片，深色。场景 `scenes/coordinator-overview.ts`，数据 `scenes/coordinator-overview-data.ts` 取自定稿 A36-3 的两份脱敏记录。 |
 | `pages/CoordinatorIssues.stories.tsx` | Thread 上 Router 和 Worker 的 Issue 操作，跟随交回、排着、回合中、删除和拒绝。点操作行就地打开 Issue，手机验证相邻两行的点击区域。 |
 | `pages/CoordinatorIssueDialog.stories.tsx` | 从 Thread 和 Worker 会话打开 Issue，定位早期评论，查看依赖、附件，逐层返回，保留编辑和评论，提到编号后聚焦 Router。跨 900、768 两个断点和常驻右栏见 `test/coordinator-issue-dialog.test.tsx`。 |
-| `features/setup-guide/SetupGuidePage.stories.tsx` | 设置向导的六步，照[视觉稿](../plans/2026-12-17-onboarding/design/setup-guide.html)的框，桌面和手机。桌面：一项授权的九种状态；Agent 一家都没有、只有 API Key、没有答复和在等授权；默认配置的新建、已有、写错、没有能用的模型、写不进去；手机的等扫码、连上、没加入中转；Project 不是 git 仓库时再试；第一次运行的在跑、没跑起来、完成。「Opens」从第一次登录自动进来，走「以后再说」回首页，留下卡片和菜单里的一行。场景在 `scenes/setup-guide.ts`。 |
+| `features/setup-guide/SetupGuidePage.stories.tsx` | 设置向导的六步，照[视觉稿](../plans/2026-12-17-onboarding/design/setup-guide.html)的框，桌面和手机。桌面：第 1 步系统授权的全部没有、全部允许、等待中（完全磁盘访问「+」/⇧⌘G 与可复制路径、屏幕录制提前说明和刚允许后自动截屏再确认）、没查过、锁屏、拒绝过（发 `mode=settings`）、查不到与没连局域网（`unavailable`）、后台没在运行及一项授权的全部状态；Agent 一家都没有、只有 API Key、没有答复和在等授权；默认配置的新建、已有、写错、没有能用的模型、写不进去；手机的等扫码、连上、没加入中转；Project 不是 git 仓库时再试；第一次运行的在跑、没跑起来、完成。「Opens」从第一次登录自动进来，走「以后再说」回首页，留下卡片和菜单里的一行。场景在 `scenes/setup-guide.ts`。 |
 | `features/deck/DeckPage.stories.tsx` | 桌面首页整页：全部、选中项目、带 Issue 开工、读不到项目列表时照样记事和开工、空项目。开工的「选项」有三条：写明来自哪份配置文件，改一项变蓝并提示、恢复后消失；选模型的弹层里打开「细选」，对话框盖在弹层上面，取消和选定后弹层还在；配置文件写错、模型设备上没有时说明原因。 |
 | `pages/StoragePage.stories.tsx` | 存储页走应用的路由、数据层和假 Server（`fake-server/storage.ts`，场景 `scenes/storage.ts`：运行 Server 的 Atlas 和子设备 node）。从菜单进来、切设备、展开分类、手机一列看完再打开 Coordinator；第一次计算、正在重新计算、超过 1 小时自动重算、重新计算失败、离线、离线且从没算过、有一类没算出来、还没有会话、第一天、7 天里缺一天。 |
+| `pages/WorkReportPage.stories.tsx` | 工作报告页走应用的路由、数据层和假 Server（`fake-server/work-reports.ts`，场景 `scenes/work-report.ts`，数据 `data/work-report-release.json`、`work-report-optimize.json` 取自定稿设计的脱敏记录）。一天的「发布流程」和三天的「Coordinator 机制优化」（核对 150 个 Worker、同时最多 10 个、111/99、230/179、介入和答题的数、三张按天的卡片和「另外 N 个 Task」）；手机竖图；没有提交；提交先读不到、点「再读一次」读到；还没有工作；从标题菜单进来。 |
+| `pages/WorkReportPublishPage.stories.tsx` | 准备公开走应用的路由、数据层和假 Server（场景 `scenes/work-report.ts` 的 `publishScene`，一天的记录配上设计稿的公开标题）。四组都有（T26 里有网址、T33 和 T34 请你看一眼、3 条没改写出来、T29 隐藏）：放行、改总标题后预览跟着变、隐藏和恢复，没放出的原文不在预览里；都看过后不再挡导出；手机分两页；正在改写、第一次进来先改写、一条都没成（自己写、再试一次）、提交读不到的提醒；从报告页进来再回去。 |
+| `features/work-report/publish/Publish.stories.tsx` | 准备公开组件接上导出回调：都看过了，「导出公开版」可以点。 |
+| `features/work-report/WorkReport.stories.tsx` | 工作报告组件的公开版（不接 Server）：回放里换成「任务」「AI Agent」、不写 T 编号、没有链接；公开版的封面没有标题。 |
 | `pages/CoordinatorModels.stories.tsx` | Coordinator 的配置走应用的路由、数据层和假 Server。手机首页新建菜单的「高级」里为一个项目单独选模型，写出它现在用的，Esc 只关选择器；项目文件写错时用全局文件，「重新读取」只报项目文件和行号；标题菜单写当前会话的模型、实际 effort、Context、Total 和每秒走的 Last，不知道的照实说，显示生效的配置，中途改的变蓝，重新读取后列出取消的改动；End 之后写最后一条会话，Total 停住 |
 | `pages/CoordinatorQuestions.stories.tsx` | 成组提问和答题面板走应用的路由、数据层和假 Server（场景 `scenes/coordinator-questions.ts`：替一个 Worker 问的三题一组加 Router 自己的两题一组；另有 45 轮的长 Thread，早期的题在最新一页之前）。从「等你处理」直达面板，看提问时引的回复不进 Thread；逐题切换、选、写、跳过、改答，在核对页写整组补充，一次提交成一个气泡，组卡写每题结果且不能作答；两组换着答草稿各自留着，条的行和整张组卡打开面板；答题中途取消一题不挡提交，全部取消时说明原因后收起（等待用故事里的假时钟 `panelClock`）；提交失败留在面板上可再试，推送丢了而整组已取消时照实说；回执丢了只重读不重发；在途时换组换回仍是「正在提交」，前一组的晚回执不动后一组的面板和草稿；End 后没有面板和条、组卡点不开，Reopen 后草稿还在；在 Worker 的会话里开同一组，面板在那一栏下部；答过的历史单题从地址和回答气泡回到组卡、不开面板；没读到的段里问的单题；不在任何一块里的提问；答题中途程序取消（用户在 Worker 会话里说了话），面板用中文写原因 |
 | `pages/CoordinatorArtifacts.stories.tsx` | Coordinator 的 Artifact 走应用的路由、数据层和假 Server（场景 `scenes/coordinator-artifacts.ts`：两个 Worker、九个 Artifact，含两版 HTML 设计稿、Markdown、截图、diff、zip、同一文件交了三次；版本的几个故事用同一文件里的 `versionsWorld`）。左栏一个文件一条、先显示 6 条和「显示其余 1 个」、按类型全部列出、长标题一行；版本：换 Worker 和以前分开编号的归在一起、编号按钮切换版本、旧版提示、文字里带版本和不带版本的编号、内容已清理（本机和托管页面都不读文件）、旧版已清理而新版还在、手机上的版本行；查看器头部写谁交的和原路径，左右键走过页面、Markdown（排版）、zip（显示不了、能下载）、diff（着色）、图片，Esc 关掉后焦点回到那一条；Thread 上回复下面两个标签加「还有 1 个」、交的那次调用不成行、文字里的 `A1` 能点而没有这个编号的不是引用；答题面板的整组文件和完整消息入口排在题签上方，打开查看器切换文件，关掉后选的那一项还在 |

@@ -43,6 +43,22 @@ Dispatcher 主动连接 Server 的 WebSocket 地址 `/dispatcher/ws`。消息是
 线上没有 `session.*` 命令、`event` 和 `ack`：它们在 B10 删了（见「协议 v29」）。设备自己的 runner 调 Agent 驱动用的 `session.start` 一族和驱动产生的 `session.*` 事件还在，是设备内部的调用和事件，见「设备本地的调用和事件」。
 
 
+## 协议 v43：按写成时间读本地提交
+
+`repo.commits { path, since, until, max }` 只读本地分支，按作者时间取闭区间，同一哈希一次。时间为 UTC ISO 字符串，`max` 为正整数。返回 `{ commits: { commit, authoredAt, title, code, own }[], more }`，`more` 是超过上限的条数。Git 记录的作者时间只精确到秒，和提交者时间可能不同。
+
+- `own` 表示作者邮箱与仓库的 `git config user.email` 一致，未设置时为假。邮箱和文件名不传出设备。
+- 合并和第一父提交比较。只改了 `.md`、`.mdx`、`.rst`、`.adoc` 或没有改动时 `code` 为假，其他为真。
+- 普通目录和空仓库返回空列表。目录不存在返回 `path_not_found`，Git 读取失败返回 `git_failed`。原有 `repo.changes` 保持按提交者时间读 HEAD。
+
+## 协议 v42：macOS 授权
+
+- `permission.check` 发 `{}`，不弹框。返回 `{holder:{name,path,bundleId}, screenLocked, items:[{id,status}]}`，没有 bundle id 时为 null。七个 id 是 full_disk_access、accessibility、screen_recording、automation_system_events、automation_finder、local_network、developer_tools。状态是 granted、denied、not_determined 或 unknown。后两项无法预检。探测失败时各项 unknown，主体路径为空。
+- `permission.request` 发 `{id,mode?}`，默认 ask，settings 直接去系统设置。返回 `{outcome}`，取值 already_granted、prompted、settings_opened、screen_locked、unavailable（无局域网网关）。prompted 只表示发起，结果要再 check。超时也可能已经弹框，不自动重发。
+- `vibench-dispatcher permission-probe` 不带其他参数。stdin 写不超过 4096 字节的 JSON 后关闭，查询写 `{"op":"check"}`，请求写 `{"op":"request","id":"accessibility","mode":"ask"}`。非法输入无输出并退出 64。stdout 首行是对应命令的结果 JSON。查询限 5 秒，请求打印 prompted 后可继续等待，最多 120 秒。共用 `@vibench/protocol` 的 `permissionProbeInput`、`permissionCheckResult`、`permissionRequestResult`（packages/protocol/src/commands.ts）。
+- owner socket 发 `{"command":"permission_check"}` 现查本机，返回 `{report,sessions:{working,waiting}}`。report 在查询结果上加 ISO 时间 checkedAt。离线或超时报错。CLI 从 `apps/cli/src/admin/owner.ts` 调 `permissionCheck(relayDir)`。server_status 只读本机 devices[].permissions 缓存。
+- Dispatcher 的 `VIBENCH_PERMISSION_PROBE` 可指定相同约定的可执行程序。stack 和 e2e 默认使用 `apps/dispatcher/test/support/fake-permission-probe.ts`。stack 启动前用 `VIBENCH_FAKE_PERMISSIONS` 指向 JSON 文件，默认在运行目录的 permissions.json。例如 `{"holder":{"name":"Test","path":"/Test.app","bundleId":null},"items":{"accessibility":"denied"},"screenLocked":false,"delayMs":500}`。请求后延迟指定毫秒写回 granted。可设 outcome 或把 crash、timeout、invalid 之一设为 true 模拟故障。正式入口不读取替身变量。
+
 ## 协议 v41：移除 `repo.prepare`
 
 过去在子设备上启动 Issue 时，Server 用这条命令让子设备从主设备克隆仓库或复用已有副本。Issue 现在只在项目主设备上执行，已没有调用方。升级不会删除已有副本，也不改变 SSH 访问授权。

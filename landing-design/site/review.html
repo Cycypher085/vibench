@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vibench：交代一句话，几个 Agent 分头做完</title>
+<title>Vibench：给 Agent 配个带队的，你只管拿主意</title>
 <meta name="description" content="在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。">
-<meta property="og:title" content="Vibench：交代一句话，几个 Agent 分头做完">
+<meta property="og:title" content="Vibench：给 Agent 配个带队的，你只管拿主意">
 <meta property="og:description" content="在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://vibench.dev/">
@@ -135,6 +135,7 @@ mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox=
 .crd .ic-branch { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3v12'/%3E%3Ccircle cx='18' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M18 9a9 9 0 0 1-9 9'/%3E%3C/svg%3E"); }
 .crd .ic-chev { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E"); }
 .crd .ic-recap { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7.5V12l3 2'/%3E%3C/svg%3E"); }
+.crd .ic-overview { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5h13M13 12h8M13 19h8M3 5v5a2 2 0 0 0 2 2h3M3 10v7a2 2 0 0 0 2 2h3'/%3E%3C/svg%3E"); }
 .crd .ic-fold { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 20 5-5 5 5M7 4l5 5 5-5'/%3E%3C/svg%3E"); }
 .crd .ic-unfold { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5M7 9l5-5 5 5'/%3E%3C/svg%3E"); }
 .crd .ic-down { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
@@ -1887,33 +1888,32 @@ body.lp { font-size: 16px; }
 html { scroll-behavior: auto; }
 .lamp.work, .crd .in, .crd .touch, .lock .push.in, .crd .si-working, .crd .dots i { animation: none !important; }
 }
-.line { position: relative; --rail: 148px; --side: 16px; }
+.line { position: relative; --rail: 84px; }
 .rails { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
 .rails path { fill: none; stroke-width: 3; stroke-linejoin: round; }
-.rails .base { stroke: oklch(0.62 0.02 205 / 0.55); }
+.rails .base { stroke: url(#rail-base); }
+.rails stop { stop-color: oklch(0.62 0.02 205); stop-opacity: 0.55; }
+.rails stop.deep { stop-color: oklch(0.3 0.03 225); stop-opacity: 0.8; }
 .rails .lit { stroke: oklch(0.62 0.15 250); }
 .rails .head circle { fill: oklch(0.7 0.14 250); }
 .rails .head circle:first-child { opacity: 0.25; }
-.rails .head.held circle { fill: oklch(0.78 0.16 65); }
 .stretch { position: relative; background: var(--ground); color: var(--ink); }
-.stop { width: min(1160px, 100% - 48px); margin-inline: auto; display: grid; grid-template-columns: 112px 78px minmax(0, 1fr); padding: 76px 0 84px; scroll-margin-top: 40px; }
+.stop { width: min(1160px, 100% - 48px); margin-inline: auto; display: grid; grid-template-columns: 64px 62px minmax(0, 1fr); padding: 76px 0 84px; scroll-margin-top: 40px; }
 .stop > .when { font: 700 17px/1.3 var(--mono-lp); padding-top: 9px; }
 .stop > .when small { display: block; font: 500 13px/1.5 var(--sans); color: var(--faded); }
 .stop > .node { position: relative; }
-.stop > .node .lamp { position: absolute; left: 28px; top: 11px; width: 17px; height: 17px; z-index: 2; outline: 5px solid var(--ground); background: var(--lamp-white); }
-.stop.side > .node .lamp { left: calc(28px + var(--side)); }
+.stop > .node .lamp { position: absolute; left: 12px; top: 11px; width: 17px; height: 17px; z-index: 2; outline: 5px solid var(--ground); background: var(--lamp-white); }
 .stop.on > .node .lamp { background: var(--work); box-shadow: none; }
 .stop.ask.on > .node .lamp { background: var(--ask); }
 .stop.ask.on.answered > .node .lamp { background: var(--work); }
 .stop.ok.on > .node .lamp { background: var(--done); }
 .stop .h-sec + .say { margin-top: 12px; }
 .stop .demo { margin-top: 30px; }
-.hero { padding: 72px 0 0; }
-.hero .lead { margin-top: 20px; }
-.hero .keys { margin-top: 26px; }
 .begin-steps { margin-top: 24px; animation: dim 0.2s ease-out; }
 .begin-steps .steps { margin-top: 12px; }
-.first { padding-top: 54px; padding-bottom: 40px; }
+.tour { padding-top: 84px; }
+.tour .say { margin-top: 10px; max-width: none; }
+.first { padding-top: 34px; padding-bottom: 40px; }
 .start-win { max-width: 760px; border-radius: 18px; border: 0; background: none; overflow: visible; }
 .start-win .dk-start-box { background: #fff; border-color: oklch(from var(--track) l c h / 0.6); }
 .start-win textarea { cursor: default; }
@@ -1989,8 +1989,8 @@ html { scroll-behavior: auto; }
 .at-list b { font-weight: 600; }
 .at-list span { font-size: 12px; color: var(--faded); }
 .dusk { position: relative; height: 620px; overflow: hidden; background: linear-gradient(in oklch, oklch(0.925 0.017 168), oklch(0.84 0.035 95) 26%, oklch(0.5 0.035 235) 58%, oklch(0.2 0.014 225) 94%); }
-.dawn { height: 260px; background: linear-gradient(in oklch, oklch(0.2 0.014 225), oklch(0.5 0.035 235) 34%, oklch(0.87 0.03 95) 74%, oklch(0.925 0.017 168)); }
-.sky .wrap { height: 100%; display: grid; grid-template-columns: 112px 78px 1fr; align-items: center; color: oklch(0.2 0.02 240); }
+.dawn { height: 420px; background: linear-gradient(in oklch, oklch(0.2 0.014 225), oklch(0.5 0.035 235) 22%, oklch(0.9 0.07 92) 50%, oklch(0.93 0.065 95) 78%, oklch(0.925 0.017 168)); }
+.sky .wrap { height: 100%; display: grid; grid-template-columns: 64px 62px 1fr; align-items: center; color: oklch(0.2 0.02 240); }
 .sky p { grid-column: 3; font-weight: 600; }
 .sky .when { font: 700 15px/1 var(--mono-lp); }
 .dusk .wrap { height: auto; padding-top: 74px; }
@@ -2104,6 +2104,7 @@ html { scroll-behavior: auto; }
 .mac .facts .say { margin-top: 8px; }
 .install { scroll-margin-top: 20px; }
 .install > .wrap > .say { margin-top: 10px; }
+.install > .wrap > .say, .begin-steps .say { max-width: none; }
 .install .steps { margin-top: 28px; }
 .invite { margin-top: 18px; font-size: 16px; }
 .in-more { margin-top: 30px; }
@@ -2115,38 +2116,31 @@ html { scroll-behavior: auto; }
 .night-grid { grid-template-columns: minmax(0, 1fr) 280px; gap: 28px; }
 }
 @media (max-width: 900px) {
-.line { --rail: 9px; --side: 12px; }
-.stop { width: calc(100% - 36px); grid-template-columns: 30px minmax(0, 1fr); padding: 48px 0 52px; }
-.stop > .when { grid-column: 2; grid-row: 1; padding: 0 0 8px; display: flex; gap: 8px; align-items: baseline; }
-.stop > .node { grid-column: 1; grid-row: 1; }
-.stop > .node .lamp { left: 0.5px; top: 2px; }
-.stop.side > .node .lamp { left: calc(0.5px + var(--side)); }
-.stop.side > .node .lamp { outline-width: 2px; }
-.stop.side > .when { padding-left: 8px; }
-.stop > .body { grid-column: 1 / -1; padding-left: 30px; padding-right: 0; }
-.stop > .body .bleed { margin-left: -30px; position: relative; z-index: 2; }
-.stop-end { left: calc(18px + var(--rail) - 22px); }
+.line { --rail: 11px; --text: 30px; }
+.stop { position: relative; display: block; width: auto; margin: 0 14px 0 var(--text); padding: 48px 0 52px; }
+.stop > .when { padding: 0 0 8px; display: flex; gap: 8px; align-items: baseline; }
+.stop > .node { position: absolute; left: calc(var(--rail) - var(--text)); top: 0; }
+.stop > .node .lamp { left: -7.5px; top: 51px; width: 15px; height: 15px; outline-width: 2px; }
+.stop-end { left: 2px; width: 18px; }
 .stage { height: 520px; margin-inline: 0; }
 .way[data-way='at'], .way[data-way='open'] { width: calc(100% - 22px); height: 470px; }
-.way-tabs { padding-left: 30px; }
 .fv-layer { padding: 0; }
 .fv { border: 0; border-radius: 0; }
 .fv-head { gap: 2px; padding-left: 14px; }
 .fv-d, .fv-b span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .fv-b { width: 40px; height: 40px; justify-content: center; border-color: transparent; background: none; box-shadow: none; }
 .fv-md { padding: 14px 18px; }
-.recap-foot { padding-left: 30px; }
 .pick, .away, .night-grid { grid-template-columns: minmax(0, 1fr); gap: 26px; }
 .away-phone, .night-grid .kept { grid-column: 1; grid-row: auto; }
+.away { padding-right: 0; }
 .away-phone { justify-self: center; }
 .away-mac .win { max-width: none; }
-.away-mac .note { padding-left: 30px; }
-.sky .wrap { width: calc(100% - 36px); grid-template-columns: 30px 60px 1fr; }
-.sky .when { grid-column: 2; }
+.sky .wrap { width: auto; margin: 0 14px 0 var(--text); grid-template-columns: 60px 1fr; }
+.sky p { grid-column: 2; }
 .dusk { height: 480px; }
 .dusk .wrap { padding-top: 48px; align-items: baseline; }
 .dusk p { font-size: 19px; }
-.scene { left: 44px; width: calc(100% - 44px); height: 254px; margin: 0; bottom: 22px; }
+.scene { left: var(--text); width: calc(100% - var(--text)); height: 254px; margin: 0; bottom: 22px; }
 .split-win { height: 626px; }
 .many .win { height: 620px; }
 .many kbd, .recap .len { display: none; }
@@ -2155,16 +2149,46 @@ html { scroll-behavior: auto; }
 .day-n b { font-size: 26px; }
 .day-foot { display: block; }
 .day-line { min-height: 52px; align-content: flex-start; }
-.hero { padding-top: 44px; }
-.hero .wrap { width: calc(100% - 36px); }
-.hero .wrap > * { margin-left: 30px; }
-.hero .wrap > .begin-steps { margin-left: 0; }
-.begin-steps .say { padding-left: 30px; }
+.tour { padding-top: 60px; }
 .log li { grid-template-columns: 56px 22px minmax(0, 1fr); padding-inline: 0; }
 }
+@media (max-width: 350px) { .phone { zoom: 0.8; } }
 @media (prefers-reduced-motion: reduce) { .start-win .dk-start-go.lit, .spot *, .spot *::before, .spot *::after, .fv-layer, .begin-steps, .on-screen .head { animation: none !important; } .spot i::before { display: none; } .bar, .way, .way::after { transition: none; } }
 @media (prefers-reduced-motion: reduce) {
 .recap-box .rc-layer, .recap-box .rc-pop.sheet.in { animation: none; }
+}
+.hero { padding: 22px 0 0; margin-bottom: 64px; }
+.hero .screen { position: relative; border-radius: 18px; border: 1px solid oklch(from var(--track) l c h / 0.42); background: linear-gradient(in oklch, oklch(0.968 0.012 210), oklch(0.955 0.018 185) 45%, oklch(0.94 0.035 110)); }
+.hero-text { position: relative; z-index: 2; padding: 58px 60px 0; }
+.hero .lead { margin-top: 20px; max-width: 36em; }
+.hero .keys { margin-top: 26px; }
+.hero .begin-steps .steps { background: var(--paper); }
+.fleet { --up: 150px; --out: 170px; position: relative; z-index: 1; height: 440px; margin-top: -10px; }
+.fleet canvas { position: absolute; left: 0; top: calc(0px - var(--up)); width: 100%; height: calc(100% + var(--up) + var(--out)); pointer-events: none; }
+.ftag { position: absolute; left: 0; top: 0; z-index: 3; display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 3px; border-radius: 3px; background: var(--paper); border: 1px solid oklch(from var(--track) l c h / 0.7); color: var(--ink); font: 650 12.5px/1.25 var(--sans); white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.5s; }
+.ftag.on { opacity: 1; }
+.ftag::after { content: ''; position: absolute; left: 50%; top: 100%; width: 1px; height: var(--stem, 12px); background: oklch(from var(--ink) l c h / 0.45); }
+.ftag .mk { width: 12px; height: 12px; flex: none; }
+.ftag .lamp { width: 8px; height: 8px; }
+.ftag.lead-tag { background: var(--plate); color: var(--plate-ink); border-color: var(--plate); font-size: 13px; font-weight: 700; letter-spacing: 0.02em; padding: 5px 9px 4px; }
+.ftag.lead-tag::after { background: var(--plate); }
+.pick-hero { position: fixed; z-index: 50; left: 12px; bottom: 12px; max-width: calc(100vw - 24px); padding: 8px 10px; border-radius: 6px; background: oklch(0.22 0.018 220 / 0.92); color: #fff; font: 500 12.5px/1.4 var(--sans); box-shadow: 0 6px 24px rgb(0 0 0 / 0.25); }
+.pick-hero summary { cursor: pointer; font-weight: 700; }
+.pick-hero .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+.pick-hero .row > span { width: 34px; opacity: 0.7; }
+.pick-hero button { min-width: 28px; padding: 3px 7px; border-radius: 3px; background: rgb(255 255 255 / 0.12); }
+.pick-hero button[aria-pressed='true'] { background: #fff; color: #111; }
+@media (max-width: 900px) {
+.hero { padding-top: 12px; margin-bottom: 40px; }
+.hero .screen { border-radius: 16px; }
+.hero-text { padding: 34px 22px 0; }
+.fleet { --up: 110px; --out: 120px; height: 330px; margin-top: 0; }
+}
+@media (max-width: 560px) {
+.hero-text { padding: 28px 18px 0; }
+.fleet { height: 290px; }
+.ftag { font-size: 11.5px; padding: 3px 6px 2px; }
+.ftag.lead-tag { font-size: 12px; }
 }
 .rv { position: fixed; right: 16px; bottom: 16px; z-index: 60; display: flex; gap: 8px; }
 .rv button { padding: 9px 13px; border-radius: 3px; background: oklch(0.22 0.018 220); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.2; }
@@ -2189,32 +2213,40 @@ html { scroll-behavior: auto; }
 <main>
 <div class="line">
   <svg class="rails" aria-hidden="true">
-    <defs><clipPath id="clip-a"><rect/></clipPath><clipPath id="clip-b"><rect/></clipPath></defs>
-    <path class="base" data-p="a"/><path class="base" data-p="b"/>
-    <g clip-path="url(#clip-a)"><path class="lit" data-p="a"/></g>
-    <g clip-path="url(#clip-b)"><path class="lit" data-p="b"/></g>
-    <g class="head" data-h="a"><circle r="9"/><circle r="4.5"/></g>
-    <g class="head" data-h="b"><circle r="9"/><circle r="4.5"/></g>
+    <defs><linearGradient id="rail-base" gradientUnits="userSpaceOnUse" x1="0" x2="0"/></defs>
+    <path class="base"/><path class="lit"/>
+    <g class="head"><circle r="9"/><circle r="4.5"/></g>
   </svg>
 
   <div class="stretch day">
     <section class="hero">
       <div class="wrap">
-        <h1 class="h-hero" data-k="hero.title" data-intent="这是什么：你说一句，几个 Agent 一起干完"><span class="nb">交代一句话，</span><span class="nb">几个 Agent&nbsp;</span><span class="nb">分头做完</span></h1>
-        <p class="lead" data-k="hero.lead" data-intent="怎么做到的：只和 Coordinator 说话；在自己的 Mac 上；要决定时才找你">Vibench 在你自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话：它负责拆任务、分派下去、盯住进度，需要你拿主意时<span class="end5">才来找你。</span></p>
-        <div class="keys">
-          <button type="button" class="kb go" id="begin" aria-expanded="false" aria-controls="begin-steps" data-k="hero.install" data-intent="主按钮，在按钮下面就地展开安装三步，不往下滚，免得跳过中间的内容">开始使用</button>
-          <a class="kb" href="/docs" data-k="hero.docs" data-intent="次按钮，去文档">看文档</a>
+        <div class="screen">
+          <div class="hero-text">
+            <h1 class="h-hero" data-k="hero.title" data-intent="这是什么：手上的订阅不再是一个人开一个窗口，而是一支自己会干活的队伍；「舰队」和下面的航母编队对上"><span class="nb">把你的 AI 订阅，</span><span class="nb">编成一支</span><span class="nb">自主作战的舰队</span></h1>
+            <p class="lead" data-k="hero.lead" data-intent="画面怎么读（航母是 Coordinator，周围的舰是 Agent）；它做什么；在自己的 Mac 上、用现成的订阅；要决定时才找你">Coordinator 是这支舰队的航母：把你的一句话拆成任务，派给 Claude Code、Codex 等 Agent 同时开工，盯着进度，要你拿主意时才来找你。全部跑在你自己的 Mac 上，用你现<span class="end5">成的订阅。</span></p>
+            <div class="keys">
+              <button type="button" class="kb go" id="begin" aria-expanded="false" aria-controls="begin-steps" data-k="hero.install" data-intent="主按钮，在按钮下面就地展开安装三步，不往下滚，免得跳过中间的内容">开始使用</button>
+              <a class="kb" href="/docs" data-k="hero.docs" data-intent="次按钮，去文档">看文档</a>
+            </div>
+            <div class="begin-steps" id="begin-steps" hidden></div>
+          </div>
+          <div class="fleet" id="fleet" aria-hidden="true"><canvas></canvas></div>
         </div>
-        <div class="begin-steps" id="begin-steps" hidden></div>
+        <template id="hero-alts"><h1 data-k="hero.alt.2" data-intent="候选 2：同一份订阅，换个用法就是一支团队，口语、不用比喻"><span class="nb">你的 AI 订阅，</span><span class="nb">能顶一整支团队</span></h1><h1 data-k="hero.alt.3" data-intent="候选 3：平实地说结果：订阅 → 会自己开工的团队"><span class="nb">一份 AI 订阅，</span><span class="nb">一支自己开工的 Agent 团队</span></h1><h1 data-k="hero.alt.4" data-intent="候选 4：接着原来「给 Agent 配个带队的」，把带队的换成画面里的航母"><span class="nb">给你的 Agent</span><span class="nb">配一艘航母</span></h1><h1 data-k="hero.alt.5" data-intent="候选 5：最短，只说力量翻倍，订阅和团队交给下面一句讲"><span class="nb">把订阅</span><span class="nb">变成战斗力</span></h1><h1 data-k="hero.alt.6" data-intent="现在线上的标题，放着对比"><span class="nb">给 Agent 配个带队的，</span><span class="nb">你只管拿主意</span></h1></template>
       </div>
     </section>
+
+    <div class="tour"><div class="wrap">
+      <h2 class="h-sec" data-k="tour.title" data-intent="从这里往下是一段演示，不是功能介绍，也不是真的在跑"><span class="nb">演示：</span><span class="nb">看它怎么做完一件事</span></h2>
+      <p class="say" data-k="tour.say" data-intent="演示讲的是哪段时间，并让人放心去点">周三早上交代一句话，周四早上做完。下面的界面可以直接点，不会真的启动 A<span class="end5">gent。</span></p>
+    </div></div>
 
     <section class="stop first on" data-stop="start">
       <div class="when">09:12<small data-k="hero.day" data-intent="09:12 下面的小字，交代这是哪天">周三</small></div><div class="node"><i class="lamp"></i></div>
       <div class="body">
         <div class="win start-win bleed"><div class="crd dk solo"><section class="dk-start"><fieldset class="dk-start-box"><textarea rows="2" aria-label="要做的事" id="say" readonly></textarea></fieldset></section></div></div>
-        <p class="note" data-k="hero.hint" data-intent="邀请动手，并说明整页是按时间走的">这一页就是一件事从头到尾的过程。点「开工」，跟着<span class="end5">它走一天。</span></p>
+        <p class="note" data-k="hero.hint" data-intent="邀请动手，并说明整页是按时间走的">点「开工」，跟着它走一天。</p>
       </div>
     </section>
 
@@ -2227,7 +2259,7 @@ html { scroll-behavior: auto; }
       </div>
     </section>
 
-    <section class="stop ask side" data-stop="ask">
+    <section class="stop ask" data-stop="ask">
       <div class="when">11:38</div><div class="node"><i class="lamp"></i></div>
       <div class="body">
         <h2 class="h-sec" data-k="ask.title" data-intent="只在需要决定时打扰，并且一次问完"><span class="nb">要你定的事，</span><span class="nb">攒成几道题一次问完</span></h2>
@@ -2239,7 +2271,7 @@ html { scroll-behavior: auto; }
       </div>
     </section>
 
-    <section class="stop side" data-stop="talk">
+    <section class="stop" data-stop="talk">
       <div class="when">14:20</div><div class="node"><i class="lamp"></i></div>
       <div class="body">
         <h2 class="h-sec" data-k="talk.title" data-intent="控制权在你：随时可以绕过 Coordinator 直接介入"><span class="nb">想插手，</span><span class="nb">直接跟那个 Worker 说</span></h2>
@@ -2255,7 +2287,7 @@ html { scroll-behavior: auto; }
     </section>
   </div>
 
-  <div class="sky dusk" id="dusk"><div class="wrap"><span class="when">17:40</span><p data-k="dusk.say" data-intent="人走了，活还在跑。旁边的图画的是没人的桌子和还亮着的 Mac">你离开了 Mac，Coordinator<span class="end5"> 继续工作</span></p></div><svg class="scene" viewBox="0 0 620 330" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <div class="sky dusk" id="dusk" data-shade="0 0.24 0.665 0.68"><div class="wrap"><span class="when">17:40</span><p data-k="dusk.say" data-intent="人走了，活还在跑。旁边的图画的是没人的桌子和还亮着的 Mac">你离开了 Mac，Coordinator<span class="end5"> 继续工作</span></p></div><svg class="scene" viewBox="0 0 620 330" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
   <defs>
     <radialGradient id="glow"><stop offset="0" stop-color="oklch(0.78 0.09 235)" stop-opacity="0.5"/><stop offset="0.55" stop-color="oklch(0.7 0.09 240)" stop-opacity="0.16"/><stop offset="1" stop-color="oklch(0.7 0.09 240)" stop-opacity="0"/></radialGradient>
     <linearGradient id="spill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="oklch(0.8 0.08 235)" stop-opacity="0.55"/><stop offset="1" stop-color="oklch(0.8 0.08 235)" stop-opacity="0"/></linearGradient>
@@ -2329,7 +2361,7 @@ html { scroll-behavior: auto; }
     </section>
   </div>
 
-  <div class="sky dawn"><div class="wrap"><span class="when" data-k="dawn.when" data-intent="时间栏：第二天了">周四</span><p data-k="dawn.say" data-intent="过渡">天亮了。</p></div></div>
+  <div class="sky dawn" data-shade="0.15 0.165 0.8 1"><div class="wrap"><span class="when" data-k="dawn.when" data-intent="时间栏：第二天了">周四</span><p data-k="dawn.say" data-intent="过渡">天亮了。</p></div></div>
 
   <div class="stretch day">
     <section class="stop ask" data-stop="recap">
@@ -2385,7 +2417,7 @@ html { scroll-behavior: auto; }
 <section class="band install" id="install">
   <div class="wrap">
     <h2 class="h-sec" data-k="install.title" data-intent="行动"><span class="nb">即刻安装，</span><span class="nb">开始 Agent 工作的最佳实践</span></h2>
-    <p class="say" data-k="install.need" data-intent="先说清楚要什么，免得装到一半才发现不行">需要一台 Apple Silicon 的 Mac，并已登录 Claude Code、Codex、Antigravity 中的<span class="end5">任意一个。</span></p>
+    <p class="say" data-k="install.need" data-intent="先说清楚要什么，免得装到一半才发现不行">需要一台 Apple Silicon 芯片的 Mac，并已登录 Claude Code、Codex、Antigravity 中的<span class="end5">任意一个。</span></p>
     <ol class="steps">
       <li><h3><span class="plate">1</span><span data-k="install.1.title" data-intent="只有一行命令">在终端运行这一行</span></h3><div class="cmd"><code>curl -fsSL https://vibench.dev/install.sh | sh</code><button type="button" data-copy data-k="copy.button" data-intent="复制命令的按钮">复制</button></div><p class="note" data-k="install.1.say" data-intent="打消对 curl | sh 的顾虑">装在你自己的目录里，不用 sudo。</p></li>
       <li><h3><span class="plate">2</span><span data-k="install.2.title" data-intent="装完自动开始设置">跟着向导走</span></h3><p class="note" data-k="install.2.say" data-intent="设置有人带着做，做完就已经用上了">先在终端设一个登录密码，接着浏览器会自动打开向导：检查 Agent、选好项目，启动第一个 Coordin<span class="end5">ator。</span></p></li>
@@ -2416,7 +2448,7 @@ html { scroll-behavior: auto; }
 
 <script>
 const LUCIDE={"arrow-up": "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>", "book-open": "<path d=\"M12 5v16\"/><path d=\"M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z\"/>", "check": "<path d=\"M20 6 9 17l-5-5\"/>", "chevron-right": "<path d=\"m9 18 6-6-6-6\"/>", "circle-dot": "<circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"12\" cy=\"12\" r=\"10\"/>", "download": "<path d=\"M12 15V3\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"m7 10 5 5 5-5\"/>", "external-link": "<path d=\"M15 3h6v6\"/><path d=\"M10 14 21 3\"/><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"/>", "flag": "<path d=\"M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528\"/>", "git-branch": "<path d=\"M15 6a9 9 0 0 0-9 9V3\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/>", "house": "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>", "list": "<path d=\"M3 5h.01\"/><path d=\"M3 12h.01\"/><path d=\"M3 19h.01\"/><path d=\"M8 5h13\"/><path d=\"M8 12h13\"/><path d=\"M8 19h13\"/>", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>", "monitor": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\"/><line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\"/>", "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>", "rotate-ccw": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/>", "search": "<path d=\"m21 21-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/>", "sliders-horizontal": "<path d=\"M10 5H3\"/><path d=\"M12 19H3\"/><path d=\"M14 3v4\"/><path d=\"M16 17v4\"/><path d=\"M21 12h-9\"/><path d=\"M21 19h-5\"/><path d=\"M21 5h-7\"/><path d=\"M8 10v4\"/><path d=\"M8 12H3\"/>", "waypoints": "<path d=\"m10.586 5.414-5.172 5.172\"/><path d=\"m18.586 13.414-5.172 5.172\"/><path d=\"M6 12h12\"/><circle cx=\"12\" cy=\"20\" r=\"2\"/><circle cx=\"12\" cy=\"4\" r=\"2\"/><circle cx=\"20\" cy=\"12\" r=\"2\"/><circle cx=\"4\" cy=\"12\" r=\"2\"/>", "x": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>"};
-const COPY={"meta.title": "Vibench：交代一句话，几个 Agent 分头做完", "meta.description": "在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。", "nav.docs": "文档", "nav.github": "GitHub", "nav.install": "安装", "hero.title": "交代一句话，几个 Agent 分头做完", "hero.lead": "Vibench 在你自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话：它负责拆任务、分派下去、盯住进度，需要你拿主意时才来找你。", "hero.install": "开始使用", "hero.docs": "看文档", "hero.day": "周三", "hero.hint": "这一页就是一件事从头到尾的过程。点「开工」，跟着它走一天。", "split.title": "先出方案，再分给几个 Worker 同时做", "split.say": "每个 Worker 都是独立的 Agent，只负责一块。规划、写代码、做设计、检查，可以各选各的模型，Claude Code、Codex、Antigravity 混着派。", "split.spot": "点开看它写的方案", "ask.title": "要你定的事，攒成几道题一次问完", "ask.say": "Agent 交的设计稿和方案就摆在题目旁边，边看边想，在一个地方完成思考和决定。", "ask.again": "重新选", "talk.title": "想插手，直接跟那个 Worker 说", "talk.say": "平时不用管。想看进展或调整方向，点开任意 Worker 就能看到它在做什么：补一句、打断它，或者直接接管自己聊，聊完再交回去。", "talk.way.at": "在对话里 @ 它", "talk.way.open": "点开它，直接聊", "dusk.say": "你离开了 Mac，Coordinator 继续工作", "phone.title": "路上掏出手机，答完一题它接着做", "phone.say": "要你定的事会推到锁屏，点开就是那道题。看进展、派新任务、跟 Worker 对话，手机上也都能做，打开网页就能用。", "phone.hint": "点那条通知，答一题试试。", "phone.mac": "这时候 Mac 上", "night.when": "夜里", "night.title": "你睡了，它还在往下走", "night.say": "方案、进展和你定过的事都单独记着，不靠单次对话的记性。对话快满就换一条接着做；哪个 Worker 卡住了，Coordinator 会去处理。", "night.1": "交了搜索页，手机端也验过", "night.1x": "按你选的{q1}做的", "night.2": "Coordinator 的上下文满了，换了一个新的会话", "night.2x": "接着之前的工作继续做，不丢失进度，更省 token", "night.3": "20 分钟没动静", "night.3x": "Coordinator 去看了一眼：测试卡住了，让它重跑", "night.4": "发现单搜「葱」字查不到结果", "night.4x": "退回给 search-index 去修", "night.5": "修好了，20 条真实搜索全部通过", "night.5x": "没有急事，不吵醒你", "dawn.when": "周四", "dawn.say": "天亮了。", "recap.title": "不用翻记录，点一下就能接上", "recap.say": "Recap 把你上次说话以后的事整理成一页：要你处理的排最前面，每一条都能点回原记录。想从更早看起也行。", "recap.hint": "点里面的 04:40 试试，会回到夜里那一行。", "recap.replay": "重新播放", "recap.back": "回到 Recap", "final.title": "你说了几句话，它们做了一天一夜", "final.say": "谁在什么时候工作、留下了哪些提交，都在这张图上。灰底的那一段，你不在 Mac 前。", "final.n.commits": "次 git 提交", "final.n.away": "次是你走了以后交的", "final.n.workers": "个 Worker 分头做", "final.n.you": "次你说话、答题或回来看", "final.you": "你", "final.away": "你不在 Mac 前", "final.key.work": "在工作", "final.key.idle": "待命", "final.key.ask": "等你回答", "final.key.commit": "一次 git 提交", "final.hint": "点一个黑点，看那次交了什么。", "final.demo": "时刻和提交是演示数据", "final.you.1": "一句话开工", "final.you.2": "答了两道题", "final.you.3": "直接跟 search-page 说了一句", "final.you.4": "走之前交代先别上线", "final.you.5": "在手机上答了一题", "final.you.6": "回来看 Recap", "final.c.index1": "建全文索引的表和迁移", "final.c.index2": "写出搜索接口", "final.c.syn_yes": "加上同义词表，番茄和西红柿算一样", "final.c.syn_no": "按原词匹配，写什么搜什么", "final.c.index4": "给接口补测试", "final.c.fill1": "从步骤里补出 303 道老菜谱的用料", "final.c.fill2": "拿不准的 9 道单独列出来", "final.c.skip1": "没写用料的 312 道，按菜名能搜到", "final.c.skip2": "结果按匹配程度排序", "final.c.index7": "修好测试卡住的地方", "final.c.index8": "只搜一个字也能查到", "final.c.page1": "搜索页的两版设计稿", "final.c.page2": "按{q1}写出搜索页", "final.c.page3": "手机上搜索框固定在顶部", "final.c.page4": "接上搜索接口", "final.c.page5": "搜不到时给几个词试试", "final.c.page6": "调好手机上的排版", "deck.title": "这样的工作方式，可以同时进行很多个", "deck.say": "打开 Vibench 的工作台：所有项目里谁在等你、哪几件在做，一眼看全。突然想到的事按 ⌘↵ 先记成 Issue，以后挑一条就能开工。", "mac.title": "在你的 Mac 上跑，用你自己的账号", "mac.local.title": "代码和记录都存在本机", "mac.local.say": "Agent 直接改你本地的仓库。对话、进展和它们交的文件也都存在这台 Mac 上。离开时让 Mac 开着、不睡眠，手机就能随时连回来。", "mac.account.title": "用现成的订阅", "mac.account.say": "Claude Code、Codex、Antigravity，登录了哪家就用哪家，几家都有就混着派。不用再买一份额度。", "mac.relay.title": "手机连回来，中间看不见", "mac.relay.say": "手机和 Mac 之间端到端加密，中转服务器只能看到密文。", "install.title": "即刻安装，开始 Agent 工作的最佳实践", "install.need": "需要一台 Apple Silicon 的 Mac，并已登录 Claude Code、Codex、Antigravity 中的任意一个。", "install.1.title": "在终端运行这一行", "install.1.say": "装在你自己的目录里，不用 sudo。", "install.2.title": "跟着向导走", "install.2.say": "先在终端设一个登录密码，接着浏览器会自动打开向导：检查 Agent、选好项目，启动第一个 Coordinator。", "install.3.title": "手机扫码", "install.3.say": "不用装 App。iPhone 先添加到主屏幕，才能收到通知。", "install.invite": "手机连回来需要邀请码，{contact}。没有也不耽误，先在 Mac 上用，功能一点不少。", "install.contact": "向我索取", "install.docs": "看文档", "install.source": "GitHub 上的源码", "install.license": "源码公开，按 AGPL-3.0 授权。", "install.upgrade": "当前版本 {version}，以后运行 {command} 就能升到最新稳定版。", "copy.button": "复制", "copy.done": "已复制", "copy.fail": "选中再复制", "foot.note": "页面里的项目、时间和对话都是演示", "demo.say": "给网站加搜索功能，搜索页做两个不同版本给我挑", "demo.title": "网站加搜索", "demo.task1": "搜索方案", "demo.task2": "索引和搜索接口", "demo.task3": "搜索页", "demo.task4": "检查", "demo.task1.body": "看一遍现在的数据和页面，写一份搜索方案：数据怎么存、接口长什么样、分几块做。", "demo.task2.body": "给菜名和用料建全文索引，出搜索接口。老数据一起进索引，缺的先记下来再问。", "demo.task3.body": "先出两版搜索页设计给用户挑，选定以后再写页面，手机上也要好用。", "demo.task4.body": "T2、T3 都交了再开始。拿 20 条真实的搜索逐条核对，查出问题退回给对应的 Worker。", "demo.plan.how": "怎么做", "demo.plan.how1": "用数据库自带的全文索引，不加新依赖。", "demo.plan.how2": "菜名和用料分开建，菜名对上的排在前面。", "demo.plan.how3": "边输入边查，不用按回车。", "demo.plan.split": "分两块，可以同时做", "demo.plan.ask": "要你定的", "demo.plan.ask1": "搜索页用哪一版，等两版设计稿出来再问。", "demo.plan.ask2": "搜「番茄」要不要也出「西红柿」。", "demo.open1": "看现在的数据和页面，写搜索方案", "demo.reply1": "先让 @search-plan 出方案，定了再分开做。", "demo.back1": "方案写好了，用数据库自带的全文索引，不加新依赖。", "demo.open2": "建索引，出搜索接口", "demo.open3": "先出两版设计，别急着写页面", "demo.reply2": "方案在 A1。分两块同时做：", "demo.reply2a": "@search-index 做 T2：索引和搜索接口", "demo.reply2b": "@search-page 做 T3：先出两版设计给你挑", "demo.reply2c": "T4 的检查等两边都交了再开。", "demo.reply4": "记下了（D1、D2），两边继续做。都交了就让 search-check 检查。", "demo.send3": "按{q1}写页面", "demo.send2_yes": "加同义词表，番茄和西红柿算一样", "demo.send2_no": "不做同义词，写什么搜什么", "demo.line.plan": "方案写好了", "demo.line.page": "先看一遍现有首页", "demo.line.q3": "Q3 老菜谱的用料要不要补？", "demo.goal": "网站支持按菜名和用料搜索，手机上一屏能看到结果。", "demo.sum": "4 个 Task 都做完了，检查通过，还没上线。", "demo.next": "等你看一眼，要上线就说一声。", "demo.d1": "搜索页用{q1}", "demo.d2_yes": "番茄和西红柿算一样", "demo.d2_no": "写什么搜什么，不做同义词", "demo.d3_fill": "老菜谱的用料从步骤里补", "demo.d3_skip": "老菜谱的用料先不补", "demo.report": "检查报告", "demo.q1": "搜索页用哪一版？", "demo.q1.impact": "定了 search-page 才能往下写页面。", "demo.q1.big": "大图", "demo.q1.big.desc": "一眼看出是什么菜，一屏 6 道", "demo.q1.rows": "紧凑列表", "demo.q1.rows.desc": "一屏十几道，能看到用料和时间", "demo.q2": "搜「番茄」，要不要也出「西红柿」？", "demo.q2.impact": "要的话，search-index 得加一张同义词表。", "demo.q2.yes": "要", "demo.q2.yes.desc": "两种叫法都搜得到", "demo.q2.no": "不要", "demo.q2.no.desc": "写什么搜什么", "demo.q3": "有 312 道老菜谱没写用料，要不要从步骤里补出来？", "demo.q3.impact": "不补的话，按用料搜不到它们。", "demo.q3.fill": "补，拿不准的标出来", "demo.q3.skip": "先不补", "demo.talk.task": "做 T3：按{q1}写搜索页", "demo.talk.now": "卡片和结果页写好了，正在接 T2 的接口。", "demo.talk.say": "手机上搜索框要一直露着，别跟着页面滚走。", "demo.talk.reply": "好，搜索框改成固定在顶部，往下滚也一直在。", "demo.talk.more": "再加一个清空按钮。", "demo.talk.more_reply": "加好了，输入了字才显示。", "demo.talk.reply_any": "收到，这就改。", "demo.talk.back": "交回了。刚才聊的要点我已经整理发给 Coordinator。", "demo.phone.ask": "@search-index 做到一半，有一件事要你定。别的没停。", "demo.phone.reply": "转给 @search-index 了，它接着做。你忙你的。", "demo.recap.head": "搜索做完了，检查也过了，等你看一眼再上线。", "demo.recap.leave": "我先走了，你们接着做，做完先别上线。", "demo.recap.out": "都做完了，还没上线。", "demo.recap.out_all": "方案定了，两版设计你选了{q1}，现在能搜了，还没上线。", "demo.recap.need": "要不要现在上线。你说一声，Coordinator 就安排。", "demo.recap.done1": "搜索页按{q1}写完，手机端也验过。", "demo.recap.done2_fill": "312 道老菜谱补上了用料，9 道拿不准的单独列了出来。", "demo.recap.done2_skip": "索引和接口写完，老菜谱的用料按你说的先不补。", "demo.recap.done3": "20 条真实搜索逐条检查，全部通过。", "demo.nudge": "测试好像卡住了，停掉重跑一遍。", "demo.fixed": "单搜一个字也能查到了。", "demo.recap.know": "单搜一个字（比如「葱」）一开始查不到结果，检查时发现，夜里已经修好。"};
+const COPY={"meta.title": "Vibench：给 Agent 配个带队的，你只管拿主意", "meta.description": "在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。", "nav.docs": "文档", "nav.github": "GitHub", "nav.install": "安装", "hero.title": "把你的 AI 订阅，编成一支自主作战的舰队", "hero.alt.2": "你的 AI 订阅，能顶一整支团队", "hero.alt.3": "一份 AI 订阅，一支自己开工的 Agent 团队", "hero.alt.4": "给你的 Agent配一艘航母", "hero.alt.5": "把订阅变成战斗力", "hero.alt.6": "给 Agent 配个带队的，你只管拿主意", "hero.lead": "Coordinator 是这支舰队的航母：把你的一句话拆成任务，派给 Claude Code、Codex 等 Agent 同时开工，盯着进度，要你拿主意时才来找你。全部跑在你自己的 Mac 上，用你现成的订阅。", "hero.install": "开始使用", "hero.docs": "看文档", "hero.day": "周三", "tour.title": "演示：看它怎么做完一件事", "tour.say": "周三早上交代一句话，周四早上做完。下面的界面可以直接点，不会真的启动 Agent。", "hero.hint": "点「开工」，跟着它走一天。", "split.title": "先出方案，再分给几个 Worker 同时做", "split.say": "每个 Worker 都是独立的 Agent，只负责一块。规划、写代码、做设计、检查，可以各选各的模型，Claude Code、Codex、Antigravity 混着派。", "split.spot": "点开看它写的方案", "ask.title": "要你定的事，攒成几道题一次问完", "ask.say": "Agent 交的设计稿和方案就摆在题目旁边，边看边想，在一个地方完成思考和决定。", "ask.again": "重新选", "talk.title": "想插手，直接跟那个 Worker 说", "talk.say": "平时不用管。想看进展或调整方向，点开任意 Worker 就能看到它在做什么：补一句、打断它，或者直接接管自己聊，聊完再交回去。", "talk.way.at": "在对话里 @ 它", "talk.way.open": "点开它，直接聊", "dusk.say": "你离开了 Mac，Coordinator 继续工作", "phone.title": "路上掏出手机，答完一题它接着做", "phone.say": "要你定的事会推到锁屏，点开就是那道题。看进展、派新任务、跟 Worker 对话，手机上也都能做，打开网页就能用。", "phone.hint": "点那条通知，答一题试试。", "phone.mac": "这时候 Mac 上", "night.when": "夜里", "night.title": "你睡了，它还在往下走", "night.say": "方案、进展和你定过的事都单独记着，不靠单次对话的记性。对话快满就换一条接着做；哪个 Worker 卡住了，Coordinator 会去处理。", "night.1": "交了搜索页，手机端也验过", "night.1x": "按你选的{q1}做的", "night.2": "Coordinator 的上下文满了，换了一个新的会话", "night.2x": "接着之前的工作继续做，不丢失进度，更省 token", "night.3": "20 分钟没动静", "night.3x": "Coordinator 去看了一眼：测试卡住了，让它重跑", "night.4": "发现单搜「葱」字查不到结果", "night.4x": "退回给 search-index 去修", "night.5": "修好了，20 条真实搜索全部通过", "night.5x": "没有急事，不吵醒你", "dawn.when": "周四", "dawn.say": "天亮了。", "recap.title": "不用翻记录，点一下就能接上", "recap.say": "Recap 把你上次说话以后的事整理成一页：要你处理的排最前面，每一条都能点回原记录。想从更早看起也行。", "recap.hint": "点里面的 04:40 试试，会回到夜里那一行。", "recap.replay": "重新播放", "recap.back": "回到 Recap", "final.title": "你说了几句话，它们做了一天一夜", "final.say": "谁在什么时候工作、留下了哪些提交，都在这张图上。灰底的那一段，你不在 Mac 前。", "final.n.commits": "次 git 提交", "final.n.away": "次是你走了以后交的", "final.n.workers": "个 Worker 分头做", "final.n.you": "次你说话、答题或回来看", "final.you": "你", "final.away": "你不在 Mac 前", "final.key.work": "在工作", "final.key.idle": "待命", "final.key.ask": "等你回答", "final.key.commit": "一次 git 提交", "final.hint": "点一个黑点，看那次交了什么。", "final.demo": "时刻和提交是演示数据", "final.you.1": "一句话开工", "final.you.2": "答了两道题", "final.you.3": "直接跟 search-page 说了一句", "final.you.4": "走之前交代先别上线", "final.you.5": "在手机上答了一题", "final.you.6": "回来看 Recap", "final.c.index1": "建全文索引的表和迁移", "final.c.index2": "写出搜索接口", "final.c.syn_yes": "加上同义词表，番茄和西红柿算一样", "final.c.syn_no": "按原词匹配，写什么搜什么", "final.c.index4": "给接口补测试", "final.c.fill1": "从步骤里补出 303 道老菜谱的用料", "final.c.fill2": "拿不准的 9 道单独列出来", "final.c.skip1": "没写用料的 312 道，按菜名能搜到", "final.c.skip2": "结果按匹配程度排序", "final.c.index7": "修好测试卡住的地方", "final.c.index8": "只搜一个字也能查到", "final.c.page1": "搜索页的两版设计稿", "final.c.page2": "按{q1}写出搜索页", "final.c.page3": "手机上搜索框固定在顶部", "final.c.page4": "接上搜索接口", "final.c.page5": "搜不到时给几个词试试", "final.c.page6": "调好手机上的排版", "deck.title": "这样的工作方式，可以同时进行很多个", "deck.say": "打开 Vibench 的工作台：所有项目里谁在等你、哪几件在做，一眼看全。突然想到的事按 ⌘↵ 先记成 Issue，以后挑一条就能开工。", "mac.title": "在你的 Mac 上跑，用你自己的账号", "mac.local.title": "代码和记录都存在本机", "mac.local.say": "Agent 直接改你本地的仓库。对话、进展和它们交的文件也都存在这台 Mac 上。离开时让 Mac 开着、不睡眠，手机就能随时连回来。", "mac.account.title": "用现成的订阅", "mac.account.say": "Claude Code、Codex、Antigravity，登录了哪家就用哪家，几家都有就混着派。不用再买一份额度。", "mac.relay.title": "手机连回来，中间看不见", "mac.relay.say": "手机和 Mac 之间端到端加密，中转服务器只能看到密文。", "install.title": "即刻安装，开始 Agent 工作的最佳实践", "install.need": "需要一台 Apple Silicon 芯片的 Mac，并已登录 Claude Code、Codex、Antigravity 中的任意一个。", "install.1.title": "在终端运行这一行", "install.1.say": "装在你自己的目录里，不用 sudo。", "install.2.title": "跟着向导走", "install.2.say": "先在终端设一个登录密码，接着浏览器会自动打开向导：检查 Agent、选好项目，启动第一个 Coordinator。", "install.3.title": "手机扫码", "install.3.say": "不用装 App。iPhone 先添加到主屏幕，才能收到通知。", "install.invite": "手机连回来需要邀请码，{contact}。没有也不耽误，先在 Mac 上用，功能一点不少。", "install.contact": "向我索取", "install.docs": "看文档", "install.source": "GitHub 上的源码", "install.license": "源码公开，按 AGPL-3.0 授权。", "install.upgrade": "当前版本 {version}，以后运行 {command} 就能升到最新稳定版。", "copy.button": "复制", "copy.done": "已复制", "copy.fail": "选中再复制", "foot.note": "页面里的项目、时间和对话都是演示", "demo.say": "给网站加搜索功能，搜索页做两个不同版本给我挑", "demo.title": "网站加搜索", "demo.task1": "搜索方案", "demo.task2": "索引和搜索接口", "demo.task3": "搜索页", "demo.task4": "检查", "demo.task1.body": "看一遍现在的数据和页面，写一份搜索方案：数据怎么存、接口长什么样、分几块做。", "demo.task2.body": "给菜名和用料建全文索引，出搜索接口。老数据一起进索引，缺的先记下来再问。", "demo.task3.body": "先出两版搜索页设计给用户挑，选定以后再写页面，手机上也要好用。", "demo.task4.body": "T2、T3 都交了再开始。拿 20 条真实的搜索逐条核对，查出问题退回给对应的 Worker。", "demo.plan.how": "怎么做", "demo.plan.how1": "用数据库自带的全文索引，不加新依赖。", "demo.plan.how2": "菜名和用料分开建，菜名对上的排在前面。", "demo.plan.how3": "边输入边查，不用按回车。", "demo.plan.split": "分两块，可以同时做", "demo.plan.ask": "要你定的", "demo.plan.ask1": "搜索页用哪一版，等两版设计稿出来再问。", "demo.plan.ask2": "搜「番茄」要不要也出「西红柿」。", "demo.open1": "看现在的数据和页面，写搜索方案", "demo.reply1": "先让 @search-plan 出方案，定了再分开做。", "demo.back1": "方案写好了，用数据库自带的全文索引，不加新依赖。", "demo.open2": "建索引，出搜索接口", "demo.open3": "先出两版设计，别急着写页面", "demo.reply2": "方案在 A1。分两块同时做：", "demo.reply2a": "@search-index 做 T2：索引和搜索接口", "demo.reply2b": "@search-page 做 T3：先出两版设计给你挑", "demo.reply2c": "T4 的检查等两边都交了再开。", "demo.reply4": "记下了（D1、D2），两边继续做。都交了就让 search-check 检查。", "demo.send3": "按{q1}写页面", "demo.send2_yes": "加同义词表，番茄和西红柿算一样", "demo.send2_no": "不做同义词，写什么搜什么", "demo.line.plan": "方案写好了", "demo.line.page": "先看一遍现有首页", "demo.line.q3": "Q3 老菜谱的用料要不要补？", "demo.goal": "网站支持按菜名和用料搜索，手机上一屏能看到结果。", "demo.sum": "4 个 Task 都做完了，检查通过，还没上线。", "demo.next": "等你看一眼，要上线就说一声。", "demo.d1": "搜索页用{q1}", "demo.d2_yes": "番茄和西红柿算一样", "demo.d2_no": "写什么搜什么，不做同义词", "demo.d3_fill": "老菜谱的用料从步骤里补", "demo.d3_skip": "老菜谱的用料先不补", "demo.report": "检查报告", "demo.q1": "搜索页用哪一版？", "demo.q1.impact": "定了 search-page 才能往下写页面。", "demo.q1.big": "大图", "demo.q1.big.desc": "一眼看出是什么菜，一屏 6 道", "demo.q1.rows": "紧凑列表", "demo.q1.rows.desc": "一屏十几道，能看到用料和时间", "demo.q2": "搜「番茄」，要不要也出「西红柿」？", "demo.q2.impact": "要的话，search-index 得加一张同义词表。", "demo.q2.yes": "要", "demo.q2.yes.desc": "两种叫法都搜得到", "demo.q2.no": "不要", "demo.q2.no.desc": "写什么搜什么", "demo.q3": "有 312 道老菜谱没写用料，要不要从步骤里补出来？", "demo.q3.impact": "不补的话，按用料搜不到它们。", "demo.q3.fill": "补，拿不准的标出来", "demo.q3.skip": "先不补", "demo.talk.task": "做 T3：按{q1}写搜索页", "demo.talk.now": "卡片和结果页写好了，正在接 T2 的接口。", "demo.talk.say": "手机上搜索框要一直露着，别跟着页面滚走。", "demo.talk.reply": "好，搜索框改成固定在顶部，往下滚也一直在。", "demo.talk.more": "再加一个清空按钮。", "demo.talk.more_reply": "加好了，输入了字才显示。", "demo.talk.reply_any": "收到，这就改。", "demo.talk.back": "交回了。刚才聊的要点我已经整理发给 Coordinator。", "demo.phone.ask": "@search-index 做到一半，有一件事要你定。别的没停。", "demo.phone.reply": "转给 @search-index 了，它接着做。你忙你的。", "demo.recap.head": "搜索做完了，检查也过了，等你看一眼再上线。", "demo.recap.leave": "我先走了，你们接着做，做完先别上线。", "demo.recap.out": "都做完了，还没上线。", "demo.recap.out_all": "方案定了，两版设计你选了{q1}，现在能搜了，还没上线。", "demo.recap.need": "要不要现在上线。你说一声，Coordinator 就安排。", "demo.recap.done1": "搜索页按{q1}写完，手机端也验过。", "demo.recap.done2_fill": "312 道老菜谱补上了用料，9 道拿不准的单独列了出来。", "demo.recap.done2_skip": "索引和接口写完，老菜谱的用料按你说的先不补。", "demo.recap.done3": "20 条真实搜索逐条检查，全部通过。", "demo.nudge": "测试好像卡住了，停掉重跑一遍。", "demo.fixed": "单搜一个字也能查到了。", "demo.recap.know": "单搜一个字（比如「葱」）一开始查不到结果，检查时发现，夜里已经修好。"};
 // 演示的故事（网站加搜索）和产品部件。
 // 部件只拼 DOM，类名照 apps/web 的 Coordinator 和 Deck（Storybook 里导出来对过），样子由它们的 CSS 定。
 // 对话和记录的文字在 copy.toml，这里用 T('编号') 取；产品界面本身的字（开工、等你处理……）写在这里，跟着产品走。
@@ -4035,12 +4067,10 @@ new IntersectionObserver(
 K.deck($('deck'), { cols: narrow ? 'c' : 'lc' });
 $('deck').setAttribute('aria-label', '演示：Deck');
 
-/* ── 轨道 ──
-   a 是主线，b 是 search-page 那条：分工以后从主线分出来，夜里并回去。
-   走到哪亮到哪；问题没答时 b 停在 11:38 的黄灯前，a 照走。过了 14:20 还没答，就按建议接着走。 */
+/* ── 轨道 ── 一条线从 09:12 的灯走到底，滚到哪亮到哪。 */
 const line = K.$('.line'),
   stops = K.$$('[data-stop]');
-const part = (attr, k) => K.$$(`[${attr}="${k}"]`, line);
+const base = K.$('.rails .base'), lit = K.$('.rails .lit'), head = K.$('.rails .head'), shade = $('rail-base');
 let geo = null;
 function measure() {
   const box = line.getBoundingClientRect();
@@ -4049,24 +4079,18 @@ function measure() {
     return [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2];
   };
   const [x, y0] = mid(stop('start'));
-  const d = mid(stop('ask'))[0] - x;
-  const yOf = Object.fromEntries(stops.map((s) => [s.dataset.stop, mid(s)[1]]));
-  geo = { x, d, y0, y1: line.offsetHeight, yOf, split: yOf.split + 34, join: yOf.night - 34 };
-  const { split, join } = geo;
-  part('data-p', 'a').forEach((p) => p.setAttribute('d', `M${x} ${y0}V${geo.y1}`));
-  part('data-p', 'b').forEach((p) => p.setAttribute('d', `M${x} ${split}l${d} ${d}V${join - d}l${-d} ${d}`));
+  geo = { x, y0, y1: line.offsetHeight, yOf: Object.fromEntries(stops.map((s) => [s.dataset.stop, mid(s)[1]])) };
+  base.setAttribute('d', `M${x} ${y0}V${geo.y1}`);
+  // 天黑、天亮两段的灰线在底色够亮处调深，底色一暗就换回原来的灰。data-shade 是占这段高度的四个位置：灰、深、深、灰
+  shade.setAttribute('y1', y0);
+  shade.setAttribute('y2', geo.y1);
+  shade.innerHTML = [['', y0], ...K.$$('.sky', line).flatMap((sky) => {
+    const r = sky.getBoundingClientRect();
+    return sky.dataset.shade.split(' ').map((at, i) => [i === 1 || i === 2 ? 'deep' : '', r.top - box.top + r.height * at]);
+  }), ['', geo.y1]]
+    .map(([name, y]) => `<stop class="${name}" offset="${(y - y0) / (geo.y1 - y0)}"/>`)
+    .join('');
 }
-const clip = (k, h) => {
-  const r = K.$(`#clip-${k} rect`);
-  for (const [n, v] of Object.entries({ x: 0, y: 0, width: line.offsetWidth, height: Math.max(0, h) }))
-    r.setAttribute(n, v);
-};
-const head = (k, x, y, on, held = false) => {
-  const [h] = part('data-h', k);
-  h.setAttribute('transform', `translate(${x} ${y})`);
-  h.style.display = on ? '' : 'none';
-  h.classList.toggle('held', held);
-};
 /** 17:40 那幅画：往下滚，太阳落下去，屏幕上的钟从 17:40 走到 18:52，几条线跟着往前长。 */
 const dusk = $('dusk');
 const tracks = K.$$('[data-track]', dusk).map((g) => {
@@ -4094,31 +4118,810 @@ function dim() {
   const r = night.getBoundingClientRect();
   bar.classList.toggle('night', r.top < 170 && r.bottom > -80);
 }
-let side = 0,
-  frame = 0;
 function light() {
   if (!geo) return;
   dim();
   leave();
-  const { x, d, y0, y1, yOf, split, join } = geo;
+  const { x, y0, y1, yOf } = geo;
   const h = Math.min(y1, Math.max(y0, innerHeight * 0.55 - line.getBoundingClientRect().top));
-  const held = !A.q1 && h > yOf.ask && h < yOf.talk;
-  const goal = held ? yOf.ask : h;
-  // 停了再走的时候追上去，平时跟着滚动
-  side = K.reduced || Math.abs(goal - side) < 60 || goal < side ? goal : side + (goal - side) * 0.12;
-  clip('a', h);
-  clip('b', side);
-  head('a', x, h, h < y1 - 12);
-  head('b', x + Math.min(d, Math.max(0, Math.min(side - split, join - side))), side, side > split && side < join, held);
+  lit.setAttribute('d', `M${x} ${y0}V${h}`);
+  head.setAttribute('transform', `translate(${x} ${h})`);
+  head.style.display = h < y1 - 12 ? '' : 'none';
   for (const s of stops) s.classList.toggle('on', yOf[s.dataset.stop] < h + 10);
-  cancelAnimationFrame(frame);
-  if (side !== goal) frame = requestAnimationFrame(light);
 }
 addEventListener('scroll', light, { passive: true });
 new ResizeObserver(() => {
   measure();
   light();
 }).observe(line);
+/* ═════════ 首屏：航母带着一队舰 ═════════
+   航母是 Coordinator，周围的护卫舰是各家 Agent。舰上的灯照产品的意思：蓝在干活，黄在等你拿主意，绿做完了。
+   航母桅顶拉到各舰的蓝线是它在派活，线上跑的光点是派下去的事；做完的舰往回送绿点，等你的舰一圈圈闪黄。
+   自己写的一点 3D：船由几块平面拼成，按光照着色、墨线描边，按远近先后画（画家算法）。
+   航母离镜头最近，船头画出屏幕的下沿；页面往下滚，船队再往前冲一点。
+   本机预览（127.0.0.1）左下角能切标题候选和画法，用户挑定后删掉另外的（hero.alt.*、SHOTS 里没选中的、pick()）。 */
+(() => {
+  const host = document.getElementById('fleet');
+  if (!host) return;
+  const canvas = host.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ── 向量 ── */
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unit = (a) => mul(a, 1 / Math.hypot(a[0], a[1], a[2]));
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const mix = (a, b, t) => a + (b - a) * t;
+  const ease = (t) => 1 - (1 - clamp(t, 0, 1)) ** 3;
+  const centroid = (ps) => mul(ps.reduce(add, [0, 0, 0]), 1 / ps.length);
+  /** 多边形的法线（Newell），退化成三角形的面也算得出来 */
+  const normal = (ps) => {
+    let x = 0,
+      y = 0,
+      z = 0;
+    for (let i = 0; i < ps.length; i++) {
+      const a = ps[i],
+        b = ps[(i + 1) % ps.length];
+      x += (a[1] - b[1]) * (a[2] + b[2]);
+      y += (a[2] - b[2]) * (a[0] + b[0]);
+      z += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    const l = Math.hypot(x, y, z) || 1;
+    return [x / l, y / l, z / l];
+  };
+  /** 绕 y 转 yaw，再前后俯仰 pitch、左右横摇 roll */
+  const rotor = (yaw, pitch = 0, roll = 0) => {
+    const cy = Math.cos(yaw),
+      sy = Math.sin(yaw),
+      cp = Math.cos(pitch),
+      sp = Math.sin(pitch),
+      cr = Math.cos(roll),
+      sr = Math.sin(roll);
+    return ([x, y, z]) => {
+      [x, y] = [x * cr - y * sr, x * sr + y * cr];
+      [y, z] = [y * cp - z * sp, y * sp + z * cp];
+      return [x * cy + z * sy, y, -x * sy + z * cy];
+    };
+  };
+  let seed = 7;
+  const rand = (a, b) => ((seed = (seed * 16807) % 2147483647) / 2147483647) * (b - a) + a;
+
+  /* ── 颜色：信号楼的搪瓷灰绿，按光照调亮暗，远处往海雾靠 ── */
+  const MAT = {
+    hull: [0.68, 0.016, 212],
+    deck: [0.43, 0.014, 232],
+    edge: [0.52, 0.015, 225],
+    deck2: [0.6, 0.012, 215],
+    sup: [0.86, 0.01, 190],
+    dark: [0.36, 0.02, 235],
+    plane: [0.9, 0.006, 205],
+  };
+  const HAZE = [0.9, 0.02, 205];
+  const LIGHT = unit([-0.55, 0.8, 0.5]);
+  const LAMP = { work: 'oklch(0.62 0.15 250)', ask: 'oklch(0.78 0.16 65)', done: 'oklch(0.63 0.16 150)' };
+  const tone = (m, n, fog) => {
+    const k = dot(n, LIGHT);
+    const l = mix(m[0] + k * 0.15 - 0.03, HAZE[0], fog);
+    return `oklch(${clamp(l, 0, 1).toFixed(3)} ${mix(m[1], HAZE[1], fog).toFixed(3)} ${mix(m[2], HAZE[2], fog).toFixed(0)})`;
+  };
+  const ink = (a) => `oklch(0.23 0.022 215 / ${a.toFixed(3)})`;
+
+  /* ── 船的部件。船自己的坐标：船头朝 +z，右舷在 -x，水线 y = 0 ── */
+  const mesh = () => ({ faces: [], lines: [], groups: [], lamp: null });
+  /** 一个面。hint 指向外面，用来定法线朝向；layer 定先后：0 船身 1 甲板边 2 甲板 3 甲板上的标线和飞机 4 上层建筑 */
+  const face = (m, ps, mat, layer, hint, g = -1) => {
+    let n = normal(ps);
+    if (dot(n, hint) < 0) {
+      ps = [...ps].reverse();
+      n = mul(n, -1);
+    }
+    m.faces.push({ ps, n, mat, layer, g });
+  };
+  /** 船身：从船尾到船头取 13 个横截面，甲板边和水线各一圈；返回某处甲板的高度 */
+  const hull = (m, { L, B, W, D, sheer = 0, rake = 0.06, deck = 'deck2' }) => {
+    const N = 12,
+      port = [],
+      star = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N,
+        bow = clamp((t - 0.5) / 0.5, 0, 1);
+      const aft = t < 0.12 ? t / 0.12 : 1;
+      const f = (0.86 + aft * 0.14) * Math.cos((bow * Math.PI) / 2) ** 0.75;
+      const fw = (0.8 + aft * 0.2) * Math.cos((Math.min(1, bow * 1.08) * Math.PI) / 2) ** 1.1;
+      const z = (t - 0.5) * L,
+        zw = z - rake * L * bow ** 1.6,
+        h = D + sheer * bow * bow;
+      port.push([
+        [W * fw, 0, zw],
+        [B * f, h, z],
+      ]);
+      star.push([
+        [-W * fw, 0, zw],
+        [-B * f, h, z],
+      ]);
+    }
+    for (const [s, R] of [
+      [1, port],
+      [-1, star],
+    ])
+      for (let i = 0; i < N; i++) face(m, [R[i][0], R[i + 1][0], R[i + 1][1], R[i][1]], 'hull', 0, [s, 0, 0]);
+    face(m, [star[0][0], port[0][0], port[0][1], star[0][1]], 'hull', 0, [0, 0, -1]);
+    if (deck) face(m, [...port.map((p) => p[1]), ...star.map((p) => p[1]).reverse()], deck, 2, [0, 1, 0]);
+    m.water = [...port.map((p) => p[0]), ...star.map((p) => p[0]).reverse()];
+    m.L = L;
+    m.B = B;
+    m.W = W;
+    m.stem = L / 2 - rake * L;
+    return (z) => D + sheer * clamp((z / L + 0.5 - 0.5) / 0.5, 0, 1) ** 2;
+  };
+  /** 一个盒子，上面可以收窄（top、topZ）、往后错（back） */
+  const box = (m, { x = 0, y = 0, z = 0, w, h, d, top = 1, topZ = top, back = 0, mat = 'sup' }) => {
+    const c = [x, y + h / 2, z];
+    const g = m.groups.push(c) - 1;
+    const hw = w / 2,
+      hd = d / 2,
+      tw = hw * top,
+      td = hd * topZ;
+    const b = [
+      [x - hw, y, z - hd],
+      [x + hw, y, z - hd],
+      [x + hw, y, z + hd],
+      [x - hw, y, z + hd],
+    ];
+    const t = [
+      [x - tw, y + h, z - td + back],
+      [x + tw, y + h, z - td + back],
+      [x + tw, y + h, z + td + back],
+      [x - tw, y + h, z + td + back],
+    ];
+    face(m, t, mat, 4, [0, 1, 0], g);
+    for (let i = 0; i < 4; i++) {
+      const q = [b[i], b[(i + 1) % 4], t[(i + 1) % 4], t[i]];
+      face(m, q, mat, 4, sub(centroid(q), c), g);
+    }
+  };
+  const line = (m, a, b, w, layer = 4) => m.lines.push({ a, b, w, layer, g: m.groups.push(mul(add(a, b), 0.5)) - 1 });
+  /** 平面图（x、z）拉成一块板：航母的飞行甲板 */
+  const slab = (m, plan, y0, y1) => {
+    m.plan = plan.map(([x, z]) => [x, y1, z]);
+    let area = 0;
+    plan.forEach(([x, z], i) => {
+      const [x2, z2] = plan[(i + 1) % plan.length];
+      area += x * z2 - x2 * z;
+    });
+    const s = Math.sign(area);
+    plan.forEach(([x, z], i) => {
+      const [x2, z2] = plan[(i + 1) % plan.length];
+      face(
+        m,
+        [
+          [x, y0, z],
+          [x2, y0, z2],
+          [x2, y1, z2],
+          [x, y1, z],
+        ],
+        'edge',
+        1,
+        [s * (z2 - z), 0, -s * (x2 - x)],
+      );
+    });
+    face(
+      m,
+      plan.map(([x, z]) => [x, y1, z]),
+      'deck',
+      2,
+      [0, 1, 0],
+    );
+  };
+  /** 甲板上停的飞机：一个小三角翼 */
+  const PLANE = [
+    [0, 0.9],
+    [0.2, 0.2],
+    [0.62, -0.32],
+    [0.24, -0.34],
+    [0.3, -0.62],
+    [0, -0.5],
+    [-0.3, -0.62],
+    [-0.24, -0.34],
+    [-0.62, -0.32],
+    [-0.2, 0.2],
+  ];
+  const plane = (m, x, y, z, yaw, s) => {
+    const c = Math.cos(yaw),
+      si = Math.sin(yaw);
+    face(
+      m,
+      PLANE.map(([px, pz]) => [x + (px * c + pz * si) * s, y, z + (-px * si + pz * c) * s]),
+      'plane',
+      3,
+      [0, 1, 0],
+    );
+  };
+
+  const carrier = () => {
+    const m = mesh();
+    hull(m, { L: 31, B: 2.9, W: 2.3, D: 1.9, sheer: 0.2, rake: 0.09, deck: null });
+    const y0 = 1.85,
+      y1 = 2.2;
+    // 左舷伸出去的是斜角甲板，右舷是舰岛
+    slab(
+      m,
+      [
+        [-3.1, -16],
+        [3.0, -16],
+        [3.5, -12],
+        [4.6, -6.5],
+        [5.0, -1],
+        [4.5, 3.5],
+        [3.4, 7.5],
+        [2.8, 12.5],
+        [1.9, 16.3],
+        [-1.1, 16.6],
+        [-2.6, 13.4],
+        [-3.4, 8],
+        [-3.7, 0],
+        [-3.7, -9],
+        [-3.4, -14],
+      ],
+      y0,
+      y1,
+    );
+    const top = y1 + 0.015;
+    m.marks = [
+      // 斜角甲板的中线和两条边线、船头两条弹射轨道、右舷一条边线
+      { a: [-0.6, top, -15.2], b: [3.7, top, 3.2], dash: true },
+      { a: [-1.8, top, -15.4], b: [2.5, top, 3.8] },
+      { a: [0.6, top, -15], b: [4.6, top, 1.6] },
+      { a: [-0.9, top, 7], b: [-0.4, top, 16.2] },
+      { a: [0.9, top, 6.5], b: [1.3, top, 16] },
+      { a: [-3.2, top, -13], b: [-3.2, top, 9], soft: true },
+    ];
+    for (const [x, z, yaw] of [
+      [-2.7, 6.5, 2.4],
+      [-2.6, 8.3, 2.4],
+      [-2.4, 10.1, 2.4],
+      [-2.1, 11.9, 2.4],
+      [-2.7, -6.5, 2.2],
+      [-2.6, -8.5, 2.2],
+      [-2.5, -10.5, 2.2],
+      [2.9, -13.6, -0.6],
+      [1.6, -14.2, -0.3],
+      [3.9, -3.5, 1.2],
+    ])
+      plane(m, x, top + 0.01, z, yaw, 0.95);
+    // 舰岛
+    box(m, { x: -3.05, y: y1, z: -2.6, w: 1.05, h: 1.45, d: 3.8, top: 0.96 });
+    box(m, { x: -3.05, y: y1 + 1.45, z: -2.2, w: 0.95, h: 0.7, d: 2.6, top: 0.94, topZ: 0.9 });
+    box(m, { x: -3.05, y: y1 + 2.15, z: -1.9, w: 0.85, h: 0.38, d: 1.5, mat: 'dark' });
+    const mast = [-3.05, y1 + 2.53, -1.9];
+    line(m, mast, add(mast, [0, 1.9, 0]), 0.1);
+    line(m, add(mast, [-0.55, 1.2, 0]), add(mast, [0.55, 1.2, 0]), 0.07);
+    m.lamp = { p: add(mast, [0, 2.1, 0]), r: 0.32 };
+    return m;
+  };
+
+  const escort = (s) => {
+    const m = mesh();
+    const L = 15 * s,
+      D = 0.85 * s;
+    const deckAt = hull(m, { L, B: 1.08 * s, W: 0.86 * s, D, sheer: 0.45 * s, rake: 0.05 });
+    box(m, { z: 4.4 * s, y: deckAt(4.4 * s) - 0.02, w: 0.5 * s, h: 0.26 * s, d: 0.7 * s, top: 0.7 });
+    line(m, [0, deckAt(4.4 * s) + 0.15 * s, 4.7 * s], [0, deckAt(4.4 * s) + 0.2 * s, 5.9 * s], 0.07 * s);
+    box(m, { z: 1.7 * s, y: D, w: 1.55 * s, h: 0.85 * s, d: 3.3 * s, top: 0.94, topZ: 0.86 });
+    box(m, { z: 2.1 * s, y: D + 0.85 * s, w: 1.25 * s, h: 0.48 * s, d: 1.5 * s, top: 0.92, topZ: 0.78 });
+    box(m, { z: 2.55 * s, y: D + 1.05 * s, w: 1.0 * s, h: 0.2 * s, d: 0.45 * s, mat: 'dark' });
+    box(m, {
+      z: -1.3 * s,
+      y: D,
+      w: 0.95 * s,
+      h: 1.35 * s,
+      d: 1.35 * s,
+      top: 0.75,
+      topZ: 0.7,
+      back: -0.15 * s,
+      mat: 'dark',
+    });
+    box(m, { z: -3.6 * s, y: D, w: 1.4 * s, h: 0.72 * s, d: 2.6 * s, top: 0.95 });
+    const mast = [0, D + 1.33 * s, 1.5 * s];
+    line(m, mast, add(mast, [0, 1.75 * s, -0.15 * s]), 0.08 * s);
+    line(m, add(mast, [-0.5 * s, 1.0 * s, -0.08 * s]), add(mast, [0.5 * s, 1.0 * s, -0.08 * s]), 0.06 * s);
+    m.lamp = { p: add(mast, [0, 1.95 * s, -0.17 * s]), r: 0.26 * s };
+    return m;
+  };
+
+  /* ── 编队：x 横向，z 沿航向。agent 和 state 决定名牌和灯 ── */
+  const FLEET = [
+    { x: 0, z: 0, carrier: true },
+    { x: -14, z: -14, s: 1, agent: 'claude', state: 'work', tag: 1 },
+    { x: 15, z: -22, s: 1, agent: 'codex', state: 'ask', tag: 1 },
+    { x: -31, z: -38, s: 1.05, state: 'done' },
+    { x: 31, z: -46, s: 1, agent: 'agy', state: 'work', tag: 2 },
+    { x: -6, z: -60, s: 0.95, state: 'work' },
+    { x: 14, z: -84, s: 1, state: 'done' },
+    { x: -48, z: -80, s: 1, state: 'work' },
+    { x: 50, z: -96, s: 1, state: 'work' },
+    { x: -24, z: -118, s: 0.9, state: 'ask' },
+    { x: 28, z: -138, s: 0.9, state: 'work' },
+    { x: -66, z: -136, s: 0.9, state: 'work' },
+    { x: 70, z: -158, s: 0.9, state: 'done' },
+  ];
+  const NAMES = { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity' };
+  const ships = FLEET.map((o, i) => ({
+    ...o,
+    m: o.carrier ? carrier() : escort(o.s),
+    ph: rand(0, 6.28),
+    yaw: o.carrier ? 0 : rand(-0.025, 0.025),
+    delay: o.carrier ? 0 : 0.05 + i * 0.035,
+    beat: rand(0, 1),
+  }));
+  const STREAKS = Array.from({ length: 240 }, () => ({
+    x: rand(-110, 110),
+    z: rand(-190, 50),
+    len: rand(0.5, 2.4),
+    ph: rand(0, 6.28),
+  }));
+
+  /* ── 镜头。三种画法：eye 在哪、看着哪（look 落在画面的 ax、ay 处）、焦距是宽度的几倍 ── */
+  const SHOTS = {
+    a: {
+      name: '迎面',
+      heading: 0,
+      wide: { eye: [5, 5.2, 30], look: [-1, 1.5, -14], ax: 0.56, ay: 0.6, F: 0.95 },
+      narrow: { eye: [5, 5.2, 30], look: [-1, 1.5, -14], ax: 0.6, ay: 0.7, F: 1.6 },
+    },
+    b: {
+      name: '仰视',
+      heading: -0.1,
+      wide: { eye: [4.5, 2.6, 26], look: [-1, 3.4, -10], ax: 0.55, ay: 0.6, F: 0.86 },
+      narrow: { eye: [4.5, 2.6, 26], look: [-1, 3.4, -10], ax: 0.56, ay: 0.72, F: 1.55 },
+    },
+    c: {
+      name: '俯瞰',
+      heading: 0,
+      wide: { eye: [3, 16, 40], look: [0, 0, -18], ax: 0.56, ay: 0.62, F: 0.8 },
+      narrow: { eye: [3, 16, 40], look: [0, 0, -18], ax: 0.52, ay: 0.62, F: 1.25 },
+    },
+  };
+  let shot = SHOTS.a;
+
+  /* ── 尺寸：canvas 比 .fleet 往上伸 up、往下伸 out ── */
+  const V = { w: 0, h: 0, up: 0, out: 0, dpr: 1, r: 17 };
+  let cam = null;
+  const layout = () => {
+    const css = getComputedStyle(host);
+    V.up = parseFloat(css.getPropertyValue('--up')) || 0;
+    V.out = parseFloat(css.getPropertyValue('--out')) || 0;
+    V.w = host.clientWidth;
+    V.h = host.clientHeight;
+    V.dpr = Math.min(2, devicePixelRatio || 1);
+    V.r = parseFloat(getComputedStyle(host.parentElement).borderTopLeftRadius) - 1;
+    canvas.width = Math.round(V.w * V.dpr);
+    canvas.height = Math.round((V.h + V.up + V.out) * V.dpr);
+    const spec = V.w < 700 ? shot.narrow : shot.wide;
+    const f = unit(sub(spec.look, spec.eye));
+    const r = unit(cross(f, [0, 1, 0]));
+    cam = { C: spec.eye, f, r, u: cross(r, f), F: spec.F * V.w, cx: spec.ax * V.w, cy: V.up + spec.ay * V.h };
+    const hz = unit([f[0], 0, f[2]]);
+    cam.horizon = cam.cy - (cam.F * dot(hz, cam.u)) / dot(hz, f);
+  };
+  /** 世界坐标 → 画面坐标（CSS 像素）和到镜头的深度 */
+  const P = (p) => {
+    const d = sub(p, cam.C),
+      z = dot(d, cam.f);
+    return [cam.cx + (cam.F * dot(d, cam.r)) / z, cam.cy - (cam.F * dot(d, cam.u)) / z, z];
+  };
+  const path = (pts) => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+  };
+  /** 屏幕的下半截（圆角）：海只画在这里面，冲出来的船头不受它限制 */
+  const screenClip = () => {
+    const { w, r } = V,
+      b = V.up + V.h;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(w, 0);
+    ctx.lineTo(w, b - r);
+    ctx.arcTo(w, b, w - r, b, r);
+    ctx.lineTo(r, b);
+    ctx.arcTo(0, b, 0, b - r, r);
+    ctx.closePath();
+    ctx.clip();
+  };
+
+  /* ── 时间：t 秒。开场船队从远处开进来，到位后派活的线一条条拉出去 ── */
+  const ARRIVE = 2.6;
+  let t0 = performance.now(),
+    t = 0,
+    push = 0;
+  const heading = () => shot.heading;
+  /** 一条船这一帧在哪、什么姿态 */
+  const place = (s) => {
+    const fwd = [Math.sin(heading()), 0, Math.cos(heading())];
+    const side = [Math.cos(heading()), 0, -Math.sin(heading())];
+    const k = ease((t - s.delay) / ARRIVE);
+    const along = s.z - (1 - k) * 60 + push;
+    const bob = still ? 0 : t;
+    s.rot = rotor(heading() + s.yaw, Math.sin(bob * 0.7 + s.ph) * 0.006, Math.sin(bob * 0.55 + s.ph * 1.3) * 0.012);
+    s.pos = add(add(mul(side, s.x), mul(fwd, along)), [0, Math.sin(bob * 0.9 + s.ph) * 0.05, 0]);
+    s.fwd = fwd;
+    s.at = (v) => add(s.rot(v), s.pos);
+    s.depth = P(s.pos)[2];
+  };
+
+  const drawWater = () => {
+    const top = Math.max(cam.horizon, V.up - 24),
+      bottom = V.up + V.h;
+    // 天边一层暖白的雾，海从浅到深
+    const haze = ctx.createLinearGradient(0, top - 140, 0, top + 2);
+    haze.addColorStop(0, 'oklch(0.96 0.03 95 / 0)');
+    haze.addColorStop(1, 'oklch(0.95 0.035 95 / 0.95)');
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, top - 140, V.w, 142);
+    const sea = ctx.createLinearGradient(0, top, 0, bottom);
+    sea.addColorStop(0, 'oklch(0.86 0.025 205)');
+    sea.addColorStop(0.18, 'oklch(0.74 0.04 220)');
+    sea.addColorStop(1, 'oklch(0.5 0.06 238)');
+    ctx.fillStyle = sea;
+    ctx.fillRect(0, top, V.w, bottom - top);
+    // 浪花：一道道短横线，相对船队往后流
+    const fwd = [Math.sin(heading()), 0, Math.cos(heading())];
+    ctx.lineCap = 'round';
+    for (const s of STREAKS) {
+      const z = ((((s.z - t * 3 - -190) % 240) + 240) % 240) - 190;
+      const c = add([s.x, 0, 0], mul(fwd, z));
+      const a = P(add(c, [-s.len / 2, 0, 0])),
+        b = P(add(c, [s.len / 2, 0, 0]));
+      if (a[2] < 4 || b[2] < 4) continue;
+      const near = clamp(1 - a[2] / 170, 0, 1);
+      ctx.strokeStyle = `oklch(0.98 0.01 200 / ${(0.08 + near * 0.32 + Math.sin(t * 2 + s.ph) * 0.05).toFixed(3)})`;
+      ctx.lineWidth = clamp((cam.F * 0.11) / a[2], 0.6, 3);
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.stroke();
+    }
+  };
+
+  /** 船尾拖出去的白浪和两道开叉的浪 */
+  const drawWake = (s) => {
+    const L = s.m.L,
+      B = s.m.B,
+      len = L * 2;
+    const at = (x, z) => add(s.pos, add(mul([s.fwd[2], 0, -s.fwd[0]], x), mul(s.fwd, z)));
+    const p0 = P(at(0, -L / 2)),
+      p1 = P(at(0, -L / 2 - len));
+    if (p0[2] < 2) return;
+    const fade = (a, b, alpha) => {
+      const g = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
+      g.addColorStop(0, `oklch(0.98 0.01 200 / ${alpha})`);
+      g.addColorStop(1, 'oklch(0.98 0.01 200 / 0)');
+      return g;
+    };
+    ctx.fillStyle = fade(p0, p1, 0.45);
+    path([at(-B * 0.55, -L / 2), at(B * 0.55, -L / 2), at(B * 1.25, -L / 2 - len), at(-B * 1.25, -L / 2 - len)].map(P));
+    ctx.fill();
+    for (const side of [1, -1]) {
+      ctx.lineWidth = clamp((cam.F * 0.07) / p0[2], 0.5, 2);
+      const a = at(side * B * 0.9, L * 0.25),
+        b = at(side * (B * 0.9 + len * 0.3), L * 0.25 - len * 0.8);
+      const pa = P(a),
+        pb = P(b);
+      ctx.strokeStyle = fade(pa, pb, 0.4);
+      ctx.beginPath();
+      ctx.moveTo(pa[0], pa[1]);
+      ctx.lineTo(pb[0], pb[1]);
+      ctx.stroke();
+    }
+  };
+  /** 船头推开的浪和贴着水线的一圈白 */
+  const drawFoam = (s) => {
+    const L = s.m.L,
+      W = s.m.W,
+      stem = s.m.stem;
+    const at = (x, z) => add(s.pos, add(mul([s.fwd[2], 0, -s.fwd[0]], x), mul(s.fwd, z)));
+    ctx.fillStyle = 'oklch(0.985 0.008 200 / 0.75)';
+    for (const side of [1, -1]) {
+      path(
+        [
+          at(0, stem + 0.15),
+          at(side * W * 1.05, stem - L * 0.12),
+          at(side * W * 1.35, stem - L * 0.24),
+          at(side * W * 0.95, stem - L * 0.17),
+        ].map(P),
+      );
+      ctx.fill();
+    }
+    const d = s.depth;
+    ctx.strokeStyle = 'oklch(0.985 0.008 200 / 0.7)';
+    ctx.lineWidth = clamp((cam.F * 0.18) / d, 0.8, 4);
+    path(s.m.water.map((v) => P(s.at(mul(v, 1.06)))));
+    ctx.stroke();
+  };
+
+  const drawShip = (s) => {
+    const fog = clamp((s.depth - 50) / 220, 0, 0.72);
+    const gd = s.m.groups.map((g) => P(s.at(g))[2]);
+    const items = [];
+    for (const f of s.m.faces) {
+      const ps = f.ps.map(s.at),
+        n = s.rot(f.n);
+      if (dot(n, sub(cam.C, centroid(ps))) <= 0) continue;
+      const q = ps.map(P);
+      items.push({
+        f,
+        n,
+        q,
+        layer: f.layer,
+        gd: f.g >= 0 ? gd[f.g] : 0,
+        d: q.reduce((a, p) => a + p[2], 0) / q.length,
+      });
+    }
+    for (const l of s.m.lines) {
+      const q = [P(s.at(l.a)), P(s.at(l.b))];
+      items.push({ l, q, layer: l.layer, gd: gd[l.g], d: (q[0][2] + q[1][2]) / 2 });
+    }
+    if (s.m.marks) items.push({ marks: true, layer: 3, gd: 0, d: 1e9 });
+    items.sort((a, b) => a.layer - b.layer || b.gd - a.gd || b.d - a.d);
+    const lw = clamp((cam.F * 0.045) / s.depth, 0.3, 1.2);
+    ctx.lineJoin = 'round';
+    for (const it of items) {
+      if (it.marks) {
+        drawMarks(s, fog);
+        continue;
+      }
+      if (it.l) {
+        ctx.strokeStyle = tone(MAT.dark, [0, 1, 0], fog);
+        ctx.lineWidth = Math.max(0.6, (cam.F * it.l.w) / it.d);
+        ctx.beginPath();
+        ctx.moveTo(it.q[0][0], it.q[0][1]);
+        ctx.lineTo(it.q[1][0], it.q[1][1]);
+        ctx.stroke();
+        continue;
+      }
+      path(it.q);
+      ctx.fillStyle = tone(MAT[it.f.mat], it.n, fog);
+      ctx.fill();
+      ctx.strokeStyle = ink(0.5 * (1 - fog * 1.2));
+      ctx.lineWidth = lw;
+      ctx.stroke();
+    }
+  };
+  const drawMarks = (s, fog) => {
+    ctx.strokeStyle = `oklch(0.97 0.01 95 / ${0.85 * (1 - fog)})`;
+    for (const k of s.m.marks) {
+      const a = P(s.at(k.a)),
+        b = P(s.at(k.b));
+      ctx.lineWidth = clamp((cam.F * 0.09) / a[2], 0.5, 2.2);
+      ctx.globalAlpha = k.soft ? 0.5 : 1;
+      ctx.setLineDash(k.dash ? [ctx.lineWidth * 4, ctx.lineWidth * 3] : []);
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  };
+
+  /** 冲出屏幕的那一截在页面上投下的影子 */
+  const drawShadow = (s) => {
+    const b = V.up + V.h,
+      off = 4000;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, b, V.w, V.out);
+    ctx.clip();
+    ctx.shadowColor = 'oklch(0.23 0.022 215 / 0.32)';
+    ctx.shadowBlur = 26 * V.dpr;
+    ctx.shadowOffsetX = off * V.dpr;
+    ctx.shadowOffsetY = 22 * V.dpr;
+    ctx.translate(-off, 0);
+    ctx.fillStyle = '#000';
+    path((s.m.plan || s.m.water).map((v) => P(s.at(v))));
+    ctx.fill();
+    ctx.restore();
+  };
+
+  /* ── 派活的线、灯和光点 ── */
+  const arc = (a, b, k) => {
+    const mid = add(mul(add(a, b), 0.5), [0, Math.hypot(...sub(a, b)) * 0.07, 0]);
+    const pts = [];
+    for (let i = 0; i <= 18; i++) {
+      const u = (i / 18) * k;
+      pts.push(P(add(add(mul(a, (1 - u) ** 2), mul(mid, 2 * u * (1 - u))), mul(b, u * u))));
+    }
+    return pts;
+  };
+  const glow = (x, y, r, color, a = 1) => {
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = r * 3 * V.dpr;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+  const drawLinks = () => {
+    const lead = ships[0],
+      from = lead.at(lead.m.lamp.p);
+    ships.slice(1).forEach((s, i) => {
+      const k = still ? 1 : ease((t - ARRIVE + 0.3 - i * 0.12) / 0.6);
+      if (k <= 0) return;
+      const to = s.at(s.m.lamp.p),
+        pts = arc(from, to, k);
+      const far = clamp((P(to)[2] - 40) / 200, 0, 1);
+      ctx.strokeStyle = `oklch(0.62 0.15 250 / ${(0.55 - far * 0.35).toFixed(3)})`;
+      ctx.lineWidth = 1.5 - far * 0.7;
+      ctx.beginPath();
+      pts.forEach((p, j) => (j ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+      ctx.stroke();
+      if (k < 1 || still) return;
+      // 光点：派下去是蓝的，做完的往回送绿的
+      const u = (t * 0.45 + s.beat) % 1;
+      const full = arc(from, to, 1);
+      const at = s.state === 'done' ? 18 - Math.round(u * 18) : Math.round(u * 18);
+      const p = full[at];
+      glow(p[0], p[1], 2.6 - far, s.state === 'done' ? LAMP.done : LAMP.work, 1 - far * 0.5);
+    });
+  };
+  const drawLamps = () => {
+    ships.forEach((s, i) => {
+      const p = P(s.at(s.m.lamp.p));
+      if (p[2] < 2) return;
+      const r = Math.max(1.6, (cam.F * s.m.lamp.r) / p[2]);
+      const state = i === 0 ? 'work' : s.state;
+      const on = still || t > ARRIVE - 0.2 + i * 0.12;
+      if (!on) return glow(p[0], p[1], r, 'oklch(0.995 0.002 168)', 0.9);
+      const breathe = state === 'work' && !still ? 0.72 + 0.28 * Math.cos(t * 2.85 + s.ph) : 1;
+      glow(p[0], p[1], r, LAMP[state], breathe);
+      if (state === 'ask' && !still) {
+        const u = (t * 0.6 + s.beat) % 1;
+        ctx.strokeStyle = `oklch(0.78 0.16 65 / ${(0.8 * (1 - u)).toFixed(3)})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(p[0], p[1], r + u * r * 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    });
+  };
+
+  /* ── 名牌：HTML，跟着桅顶的灯走 ── */
+  const tags = ships
+    .map((s, i) => {
+      if (i && !s.tag) return null;
+      const el = document.createElement('div');
+      el.className = i ? 'ftag' : 'ftag lead-tag';
+      el.innerHTML = i ? `${K.logo(s.agent, 12)}<span>${NAMES[s.agent]}</span>` : '<span>Coordinator</span>';
+      host.append(el);
+      return { el, s };
+    })
+    .filter(Boolean);
+  const placeTags = () => {
+    const narrow = V.w < 700,
+      taken = [];
+    for (const { el, s } of tags) {
+      const p = P(s.at(s.m.lamp.p));
+      const gap = s.carrier ? 22 : 15,
+        w = el.offsetWidth,
+        h = el.offsetHeight;
+      // 名牌之间、名牌和画面边上留出空，挤不下的先不显示（航母的排在最前面）
+      const r = [p[0] - w / 2 - 4, p[1] - V.up - gap - h - 4, w + 8, h + 8];
+      const clash = taken.some((o) => r[0] < o[0] + o[2] && o[0] < r[0] + r[2] && r[1] < o[1] + o[3] && o[1] < r[1] + r[3]);
+      const show = (!narrow || !s.tag || s.tag === 1) && p[2] > 2 && r[0] > 0 && r[0] + r[2] < V.w && !clash;
+      if (show) taken.push(r);
+      el.style.visibility = show ? '' : 'hidden';
+      el.style.setProperty('--stem', `${gap - 6}px`);
+      el.style.transform = `translate(${p[0].toFixed(1)}px, ${(p[1] - V.up).toFixed(1)}px) translate(-50%, calc(-100% - ${gap}px))`;
+      el.classList.toggle('on', still || t > ARRIVE + 0.2);
+    }
+  };
+
+  /* ── 一帧 ── */
+  const frame = () => {
+    ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+    ctx.clearRect(0, 0, V.w, V.h + V.up + V.out);
+    ships.forEach(place);
+    const lead = ships[0];
+    const order = ships.slice(1).sort((a, b) => b.depth - a.depth);
+    ctx.save();
+    screenClip();
+    drawWater();
+    ships.forEach(drawWake);
+    for (const s of order) {
+      drawFoam(s);
+      drawShip(s);
+    }
+    drawFoam(lead);
+    ctx.restore();
+    drawShadow(lead);
+    drawShip(lead);
+    drawLinks();
+    drawLamps();
+    placeTags();
+  };
+
+  /* ── 跑起来：只在首屏看得见时画；减少动态时只画到位的一帧 ── */
+  let raf = 0,
+    seen = true,
+    drawn = 0;
+  // 动作都慢，每秒画 30 帧就够，省一半电
+  const loop = (now) => {
+    raf = seen ? requestAnimationFrame(loop) : 0;
+    if (now - drawn < 30) return;
+    drawn = now;
+    t = (now - t0) / 1000;
+    push = still ? 0 : clamp(scrollY / 500, 0, 1) * (V.w < 700 ? 1.5 : 2.5);
+    frame();
+  };
+  const restart = () => {
+    t0 = performance.now();
+    layout();
+    if (still) {
+      t = 99;
+      frame();
+    } else if (!raf) raf = requestAnimationFrame(loop);
+  };
+  new ResizeObserver(() => {
+    layout();
+    if (still || !raf) frame();
+  }).observe(host);
+  new IntersectionObserver(([e]) => {
+    seen = e.isIntersecting;
+    if (seen && !raf && !still) raf = requestAnimationFrame(loop);
+  }).observe(host.parentElement);
+  if (document.fonts) document.fonts.ready.then(() => frame());
+
+  /* ── 只在本机预览：切标题候选和画法，记在 localStorage 里，手机框和桌面页一起变 ── */
+  const pick = () => {
+    if (!['127.0.0.1', 'localhost'].includes(location.hostname)) return;
+    const h1 = document.querySelector('.hero h1');
+    const titles = [
+      h1.innerHTML,
+      ...[...document.getElementById('hero-alts').content.children].map((e) => e.innerHTML),
+    ];
+    const key = 'vibench-hero-pick';
+    const saved = JSON.parse(localStorage.getItem(key) || '{}');
+    const state = { t: saved.t ?? 0, v: SHOTS[saved.v] ? saved.v : 'a' };
+    const box = document.createElement('details');
+    box.className = 'pick-hero';
+    box.open = innerWidth > 700;
+    box.innerHTML =
+      `<summary>本机预览：挑首屏</summary>` +
+      `<div class="row"><span>标题</span>${titles.map((_, i) => `<button type="button" data-t="${i}">${i + 1}</button>`).join('')}</div>` +
+      `<div class="row"><span>画法</span>${Object.entries(SHOTS)
+        .map(([k, s]) => `<button type="button" data-v="${k}">${s.name}</button>`)
+        .join('')}</div>`;
+    document.body.append(box);
+    const apply = (again) => {
+      h1.innerHTML = titles[state.t] ?? titles[0];
+      shot = SHOTS[state.v];
+      box.querySelectorAll('[data-t]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.t === state.t));
+      box.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === state.v));
+      localStorage.setItem(key, JSON.stringify(state));
+      if (again) restart();
+    };
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.t) state.t = +b.dataset.t;
+      if (b.dataset.v) state.v = b.dataset.v;
+      apply(!!b.dataset.v);
+    });
+    apply(false);
+  };
+  pick();
+  if (location.hostname === '127.0.0.1') window.__hero = { SHOTS, FLEET: ships, frame, set: (k) => ((shot = SHOTS[k]), restart()) };
+  restart();
+})();
 
 /* 校对页右下角的开关 */
 document.body.classList.add('show-intent');

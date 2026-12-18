@@ -111,6 +111,12 @@ tags:
 - **代理**来自 `test/support/claude-proxy.ts`：外层 `VIBENCH_CLAUDE_PROXY` → `~/.vibench.dev/dispatcher.toml` 的 `claude_proxy`（只读）→ `none`。真实检查要带上代理，不能用缺省值 `none`；新写的也从这里取。
 - Codex、Reporter、herdr 的真实检查在各自的节。
 
+## 系统授权探测（v42）
+
+`src/permissions/children.ts` 用 agentEnvironment 启动独立探测，替身只额外收到状态文件路径。同项请求等进程退出才能再发。首行限 5 秒，收到后立即答复，进程内用 alarm 限制阻塞的系统调用，Dispatcher 在 125 秒兜底结束自己的子进程，停机时一并回收。
+
+`probe.ts` 沿父进程找最近的 App 或 launchd 下的程序。查询只读用户 TCC 文件是否可打开、AX 和屏幕预检、Apple Events 的非交互结果。请求先看锁屏，设置页和自动化目标都固定在本机。已允许的屏幕录制请求会截取左上角 8×8 点触发额外确认，随后清理临时目录。详见 [协议 v42](dispatcher-protocol.md)。
+
 ## 隐私授权与期限
 
 改 `src/privacy.ts`、`src/git.ts`，或新加会碰用户路径的命令之前读。

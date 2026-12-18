@@ -19,6 +19,7 @@ import { herdrCalls } from './fake-server/herdr.ts';
 import { deviceCalls } from './fake-server/devices.ts';
 import { usageCalls } from './fake-server/usage.ts';
 import { storageCalls } from './fake-server/storage.ts';
+import { workReportCalls } from './fake-server/work-reports.ts';
 import { appearanceCalls } from './fake-server/appearance.ts';
 import { setupGuideCalls } from './fake-server/setup-guide.ts';
 import { claudeRuntimeCalls } from './fake-server/claude-runtime.ts';
@@ -62,6 +63,8 @@ import { worktreeCalls } from './fake-server/worktrees.ts';
 //                             permission, revoked
 //   fake-server/push.ts       Web Push: the devices that get notifications, a test; and this browser's
 //                             side (`push`): what it allows, its subscription, the permission prompt
+//   fake-server/work-reports.ts a Coordinator's work report: the report, its commits on their own, the
+//                             public titles' rewrite and edits
 //   fake-server/coordinators.ts the Coordinators: listed, made, their Thread page by page, spoken to,
 //                             renamed, ended, reopened, retried; a Worker's session by its own id
 //   fake-server/projects.ts   who is logged in, logging out, devices, projects, categories and issues
@@ -111,6 +114,7 @@ export class FakeServer extends Stage {
     ...deviceCalls(this),
     ...usageCalls,
     ...storageCalls(this),
+    ...workReportCalls(this),
     ...herdrCalls(this),
     ...sessionCalls(this),
     ...sessionRemovalCalls(this),

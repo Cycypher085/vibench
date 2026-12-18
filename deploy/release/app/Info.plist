@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>dev.vibench.host</string>
+    <key>CFBundleExecutable</key>
+    <string>Vibench</string>
+    <key>CFBundleName</key>
+    <string>Vibench</string>
+    <key>CFBundleDisplayName</key>
+    <string>Vibench</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleIconFile</key>
+    <string>Vibench.icns</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>An agent in a Vibench session wants to control other apps to complete your requested task. This permission also applies to other Vibench sessions.</string>
+    <key>NSContactsUsageDescription</key>
+    <string>An agent in a Vibench session wants to look up a contact’s email address or phone number. This permission also applies to other Vibench sessions.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>An agent in a Vibench session wants to read and edit your calendars to find free time and schedule or reschedule events. This permission also applies to other Vibench sessions.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>An agent in a Vibench session wants to read and edit your calendars to find free time and schedule or reschedule events. This permission also applies to other Vibench sessions.</string>
+    <key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+    <string>An agent in a Vibench session wants to add events to your calendar. This permission also applies to other Vibench sessions.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>An agent in a Vibench session wants to find and work with photos in your library for the current task. This permission also applies to other Vibench sessions.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>An agent in a Vibench session wants to save images to your photo library. This permission also applies to other Vibench sessions.</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>An agent in a Vibench session wants to view and update the reminders you specify. This permission also applies to other Vibench sessions.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>An agent in a Vibench session wants to transcribe audio you provide. This permission also applies to other Vibench sessions.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>An agent in a Vibench session wants to connect to a Bluetooth device you specify. This permission also applies to other Vibench sessions.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>An agent in a Vibench session wants to connect to devices on your local network, such as a development server you specify. This permission also applies to other Vibench sessions.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>An agent in a Vibench session wants to view and update the reminders you specify. This permission also applies to other Vibench sessions.</string>
+</dict>
+</plist>

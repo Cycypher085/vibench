@@ -1,6 +1,6 @@
 # 落地页文案清单
 
-> 由 `landing-design/site/build.py` 从 `copy.toml` 生成，共 191 条，不要直接改这个文件。
+> 由 `landing-design/site/build.py` 从 `copy.toml` 生成，共 198 条，不要直接改这个文件。
 > 润色改 `copy.toml` 里的 `text`，再运行 `python3 landing-design/site/build.py`，页面和这份清单一起更新。
 > 对照位置：打开 `review.html`，页面上每段文字下面标着编号和想传达什么。
 
@@ -14,7 +14,7 @@
 
 | 编号 | 初稿 | 想传达什么 | 不能变的 |
 |---|---|---|---|
-| `meta.title` | Vibench：交代一句话，几个 Agent 分头做完 | 浏览器标签和分享卡片的标题 |  |
+| `meta.title` | Vibench：给 Agent 配个带队的，你只管拿主意 | 浏览器标签和分享卡片的标题 |  |
 | `meta.description` | 在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。 | 搜索结果和分享卡片里的一句介绍 |  |
 
 ## 顶栏
@@ -29,12 +29,19 @@
 
 | 编号 | 初稿 | 想传达什么 | 不能变的 |
 |---|---|---|---|
-| `hero.title` | 交代一句话，\|几个 Agent \|分头做完 | 这是什么：你说一句，几个 Agent 一起干完 |  |
-| `hero.lead` | Vibench 在你自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话：它负责拆任务、分派下去、盯住进度，需要你拿主意时才来找你。 | 怎么做到的：只和 Coordinator 说话；在自己的 Mac 上；要决定时才找你 | 第一次出现 Coordinator，读完要知道它是替你带 Agent 的那个 |
+| `hero.title` | 把你的 AI 订阅，\|编成一支\|自主作战的舰队 | 这是什么：手上的订阅不再是一个人开一个窗口，而是一支自己会干活的队伍；「舰队」和下面的航母编队对上 | 候选 1（初稿）。用户从 hero.alt.* 里挑定以后，把挑中的写到这里，删掉 hero.alt.* 和 index.html 里的 #hero-alts |
+| `hero.alt.2` | 你的 AI 订阅，\|能顶一整支团队 | 候选 2：同一份订阅，换个用法就是一支团队，口语、不用比喻 |  |
+| `hero.alt.3` | 一份 AI 订阅，\|一支自己开工的 Agent 团队 | 候选 3：平实地说结果：订阅 → 会自己开工的团队 |  |
+| `hero.alt.4` | 给你的 Agent\|配一艘航母 | 候选 4：接着原来「给 Agent 配个带队的」，把带队的换成画面里的航母 |  |
+| `hero.alt.5` | 把订阅\|变成战斗力 | 候选 5：最短，只说力量翻倍，订阅和团队交给下面一句讲 |  |
+| `hero.alt.6` | 给 Agent 配个带队的，\|你只管拿主意 | 现在线上的标题，放着对比 |  |
+| `hero.lead` | Coordinator 是这支舰队的航母：把你的一句话拆成任务，派给 Claude Code、Codex 等 Agent 同时开工，盯着进度，要你拿主意时才来找你。全部跑在你自己的 Mac 上，用你现成的订阅。 | 画面怎么读（航母是 Coordinator，周围的舰是 Agent）；它做什么；在自己的 Mac 上、用现成的订阅；要决定时才找你 | 第一次出现 Coordinator，读完要知道它是替你带 Agent 的那个 |
 | `hero.install` | 开始使用 | 主按钮，在按钮下面就地展开安装三步，不往下滚，免得跳过中间的内容 | 用户定的说法 |
 | `hero.docs` | 看文档 | 次按钮，去文档 |  |
 | `hero.day` | 周三 | 09:12 下面的小字，交代这是哪天 |  |
-| `hero.hint` | 这一页就是一件事从头到尾的过程。点「开工」，跟着它走一天。 | 邀请动手，并说明整页是按时间走的 | 「开工」是按钮上的字 |
+| `tour.title` | 演示：\|看它怎么做完一件事 | 从这里往下是一段演示，不是功能介绍，也不是真的在跑 |  |
+| `tour.say` | 周三早上交代一句话，周四早上做完。下面的界面可以直接点，不会真的启动 Agent。 | 演示讲的是哪段时间，并让人放心去点 |  |
+| `hero.hint` | 点「开工」，跟着它走一天。 | 邀请动手，并说明整页是按时间走的 | 「开工」是按钮上的字 |
 
 ## 09:13 分工
 
@@ -177,7 +184,7 @@
 | 编号 | 初稿 | 想传达什么 | 不能变的 |
 |---|---|---|---|
 | `install.title` | 即刻安装，\|开始 Agent 工作的最佳实践 | 行动 | 用户定的说法 |
-| `install.need` | 需要一台 Apple Silicon 的 Mac，并已登录 Claude Code、Codex、Antigravity 中的任意一个。 | 先说清楚要什么，免得装到一半才发现不行 | 两个条件都是硬要求；「登录」指订阅账号，只有 Claude API Key 的人走不完设置向导。如果 1.0.0 赶不上 Codex、Antigravity 运行 Coordinator，这句和 mac.account.say 要改回「登录了 Claude Code」 |
+| `install.need` | 需要一台 Apple Silicon 芯片的 Mac，并已登录 Claude Code、Codex、Antigravity 中的任意一个。 | 先说清楚要什么，免得装到一半才发现不行 | 两个条件都是硬要求；「登录」指订阅账号，只有 Claude API Key 的人走不完设置向导。如果 1.0.0 赶不上 Codex、Antigravity 运行 Coordinator，这句和 mac.account.say 要改回「登录了 Claude Code」 |
 | `install.1.title` | 在终端运行这一行 | 只有一行命令 | 命令是 curl -fsSL https://vibench.dev/install.sh \| sh，不进文案 |
 | `install.1.say` | 装在你自己的目录里，不用 sudo。 | 打消对 curl \| sh 的顾虑 |  |
 | `install.2.title` | 跟着向导走 | 装完自动开始设置 |  |

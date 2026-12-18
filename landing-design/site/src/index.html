@@ -29,26 +29,34 @@
 <main>
 <div class="line">
   <svg class="rails" aria-hidden="true">
-    <defs><clipPath id="clip-a"><rect/></clipPath><clipPath id="clip-b"><rect/></clipPath></defs>
-    <path class="base" data-p="a"/><path class="base" data-p="b"/>
-    <g clip-path="url(#clip-a)"><path class="lit" data-p="a"/></g>
-    <g clip-path="url(#clip-b)"><path class="lit" data-p="b"/></g>
-    <g class="head" data-h="a"><circle r="9"/><circle r="4.5"/></g>
-    <g class="head" data-h="b"><circle r="9"/><circle r="4.5"/></g>
+    <defs><linearGradient id="rail-base" gradientUnits="userSpaceOnUse" x1="0" x2="0"/></defs>
+    <path class="base"/><path class="lit"/>
+    <g class="head"><circle r="9"/><circle r="4.5"/></g>
   </svg>
 
   <div class="stretch day">
     <section class="hero">
       <div class="wrap">
-        <h1 class="h-hero" copy="hero.title"></h1>
-        <p class="lead" copy="hero.lead"></p>
-        <div class="keys">
-          <button type="button" class="kb go" id="begin" aria-expanded="false" aria-controls="begin-steps" copy="hero.install"></button>
-          <a class="kb" href="[[docs]]" copy="hero.docs"></a>
+        <div class="screen">
+          <div class="hero-text">
+            <h1 class="h-hero" copy="hero.title"></h1>
+            <p class="lead" copy="hero.lead"></p>
+            <div class="keys">
+              <button type="button" class="kb go" id="begin" aria-expanded="false" aria-controls="begin-steps" copy="hero.install"></button>
+              <a class="kb" href="[[docs]]" copy="hero.docs"></a>
+            </div>
+            <div class="begin-steps" id="begin-steps" hidden></div>
+          </div>
+          <div class="fleet" id="fleet" aria-hidden="true"><canvas></canvas></div>
         </div>
-        <div class="begin-steps" id="begin-steps" hidden></div>
+        <template id="hero-alts"><h1 copy="hero.alt.2"></h1><h1 copy="hero.alt.3"></h1><h1 copy="hero.alt.4"></h1><h1 copy="hero.alt.5"></h1><h1 copy="hero.alt.6"></h1></template>
       </div>
     </section>
+
+    <div class="tour"><div class="wrap">
+      <h2 class="h-sec" copy="tour.title"></h2>
+      <p class="say" copy="tour.say"></p>
+    </div></div>
 
     <section class="stop first on" data-stop="start">
       <div class="when">09:12<small copy="hero.day"></small></div><div class="node"><i class="lamp"></i></div>
@@ -67,7 +75,7 @@
       </div>
     </section>
 
-    <section class="stop ask side" data-stop="ask">
+    <section class="stop ask" data-stop="ask">
       <div class="when">11:38</div><div class="node"><i class="lamp"></i></div>
       <div class="body">
         <h2 class="h-sec" copy="ask.title"></h2>
@@ -79,7 +87,7 @@
       </div>
     </section>
 
-    <section class="stop side" data-stop="talk">
+    <section class="stop" data-stop="talk">
       <div class="when">14:20</div><div class="node"><i class="lamp"></i></div>
       <div class="body">
         <h2 class="h-sec" copy="talk.title"></h2>
@@ -95,7 +103,7 @@
     </section>
   </div>
 
-  <div class="sky dusk" id="dusk"><div class="wrap"><span class="when">17:40</span><p copy="dusk.say"></p></div>[[scene]]</div>
+  <div class="sky dusk" id="dusk" data-shade="0 0.24 0.665 0.68"><div class="wrap"><span class="when">17:40</span><p copy="dusk.say"></p></div>[[scene]]</div>
 
   <div class="stretch night">
     <section class="stop ask" data-stop="phone">
@@ -135,7 +143,7 @@
     </section>
   </div>
 
-  <div class="sky dawn"><div class="wrap"><span class="when" copy="dawn.when"></span><p copy="dawn.say"></p></div></div>
+  <div class="sky dawn" data-shade="0.15 0.165 0.8 1"><div class="wrap"><span class="when" copy="dawn.when"></span><p copy="dawn.say"></p></div></div>
 
   <div class="stretch day">
     <section class="stop ask" data-stop="recap">

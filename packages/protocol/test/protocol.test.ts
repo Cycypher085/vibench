@@ -95,6 +95,7 @@ describe('what B10 took out of v29', () => {
   it('names the repository commands repo.*, with the payloads of project.* before them', () => {
     expect(COMMAND_NAMES.filter((name) => name.startsWith('repo.'))).toEqual([
       'repo.changes',
+      'repo.commits',
       'repo.status',
       'repo.validate',
     ]);
@@ -293,8 +294,8 @@ describe.each(['agent.inspect'])('%s claudeAuth (v25)', (name) => {
 });
 
 describe('connection constants', () => {
-  it('is at protocol version 41: remove repo.prepare', () => {
-    expect(PROTOCOL_VERSION).toBe(41);
+  it('is at protocol version 43: repository commits', () => {
+    expect(PROTOCOL_VERSION).toBe(43);
     expect(ERROR_CODES).toContain('mcp_not_connected');
     expect(fixture('hello').protocolVersion).toBe(PROTOCOL_VERSION);
     expect(fixture('welcome').protocolVersion).toBe(PROTOCOL_VERSION);

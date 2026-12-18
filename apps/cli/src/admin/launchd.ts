@@ -1,4 +1,4 @@
-// The installed host's two LaunchAgents (spec T7, 逻辑变动「launchd 任务」): both run
+// The installed host's two LaunchAgents (spec T7, 逻辑变动「launchd 任务」): directly or via Vibench.app, both run
 // `<home>/bin/vibench service-run <server|dispatcher>`, which delays restarts, waits for what the
 // service needs, cleans the environment, keeps the log and forwards stop signals to the child.
 // VIBENCH_LAUNCHCTL replaces launchctl in tests.
@@ -13,6 +13,12 @@ export const LABELS: Record<ServiceName, string> = {
   server: 'com.vibench.server',
   dispatcher: 'com.vibench.dispatcher',
 };
+
+/** Bundle identifier of the signed Vibench.app host wrapper. */
+export const APP_BUNDLE_ID = 'dev.vibench.host';
+
+/** Temporary LaunchAgent used by `vibench service use-app` to probe permissions under Vibench.app. */
+export const PROBE_LABEL = 'com.vibench.permission-probe';
 
 /**
  * Seconds launchd waits after SIGTERM before SIGKILL. The Dispatcher waits up to 5 s for the Server to
@@ -31,6 +37,7 @@ export interface PlistOptions {
   /** For the probes: their own label, program and timeout. */
   label?: string;
   program?: string[];
+  associatedBundle?: string;
   exitTimeOut?: number;
 }
 
@@ -53,6 +60,9 @@ export function plistContent(options: PlistOptions): string {
     '<dict>',
     entry('Label', string(options.label ?? LABELS[service])),
     entry('ProgramArguments', `<array>${program.map(string).join('')}</array>`),
+    ...(options.associatedBundle
+      ? [entry('AssociatedBundleIdentifiers', `<array>${string(options.associatedBundle)}</array>`)]
+      : []),
     entry('WorkingDirectory', string(home)),
     entry(
       'EnvironmentVariables',
@@ -72,6 +82,57 @@ export function plistContent(options: PlistOptions): string {
     entry('AbandonProcessGroup', '<false/>'),
     entry('StandardOutPath', string(log)),
     entry('StandardErrorPath', string(log)),
+    '</dict>',
+    '</plist>',
+    '',
+  ].join('\n');
+}
+
+export interface ProbePlistOptions {
+  home: string;
+  osHome: string;
+  path: string;
+  program: [string, 'permission-probe'];
+  associatedBundle: string;
+  stdinPath: string;
+  stdoutPath: string;
+  stderrPath: string;
+  label?: string;
+  exitTimeOut?: number;
+}
+
+/**
+ * One-shot LaunchAgent plist for `com.vibench.permission-probe`: no KeepAlive, runs once on RunAtLoad
+ * with StandardInPath/StandardOutPath wired to private temporary files.
+ */
+export function probePlistContent(options: ProbePlistOptions): string {
+  const { home, osHome } = options;
+  const env: Record<string, string> = { HOME: osHome, PATH: options.path };
+  if (home !== join(osHome, '.vibench')) env.VIBENCH_HOME = home;
+  const string = (value: string) => `<string>${xml(value)}</string>`;
+  const entry = (key: string, value: string) => `\t<key>${xml(key)}</key>${value}`;
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    '<plist version="1.0">',
+    '<dict>',
+    entry('Label', string(options.label ?? PROBE_LABEL)),
+    entry('ProgramArguments', `<array>${options.program.map(string).join('')}</array>`),
+    entry('AssociatedBundleIdentifiers', `<array>${string(options.associatedBundle)}</array>`),
+    entry('WorkingDirectory', string(home)),
+    entry(
+      'EnvironmentVariables',
+      `<dict>${Object.entries(env)
+        .map(([key, value]) => `<key>${xml(key)}</key>${string(value)}`)
+        .join('')}</dict>`,
+    ),
+    entry('RunAtLoad', '<true/>'),
+    entry('ExitTimeOut', `<integer>${options.exitTimeOut ?? 5}</integer>`),
+    entry('LimitLoadToSessionType', string('Aqua')),
+    entry('AbandonProcessGroup', '<false/>'),
+    entry('StandardInPath', string(options.stdinPath)),
+    entry('StandardOutPath', string(options.stdoutPath)),
+    entry('StandardErrorPath', string(options.stderrPath)),
     '</dict>',
     '</plist>',
     '',
@@ -114,7 +175,10 @@ export interface Launchctl {
    */
   bootout(label: string): boolean;
   /** bootout, then waits until launchd no longer lists the job; `gone` false when `timeoutMs` ran out first. */
-  stop(label: string, options?: { timeoutMs?: number; pollMs?: number }): Promise<{ wasLoaded: boolean; gone: boolean }>;
+  stop(
+    label: string,
+    options?: { timeoutMs?: number; pollMs?: number },
+  ): Promise<{ wasLoaded: boolean; gone: boolean }>;
   /** Undefined when not loaded. */
   print(label: string): ServiceState | undefined;
   /** Starts it now; `kill` stops the running instance first (restart). */
@@ -158,7 +222,8 @@ export function launchctl(options: LaunchctlOptions = {}): Launchctl {
   const print = (label: string) => {
     const result = run(['print', target(label)]);
     if (NOT_LOADED.includes(result.code)) return undefined;
-    if (result.code !== 0) throw new Error(`launchctl print ${target(label)} 失败（${result.code}）：${result.stderr.trim()}`);
+    if (result.code !== 0)
+      throw new Error(`launchctl print ${target(label)} 失败（${result.code}）：${result.stderr.trim()}`);
     return parsePrint(result.stdout);
   };
   return {

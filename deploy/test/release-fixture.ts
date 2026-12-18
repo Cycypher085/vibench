@@ -49,6 +49,11 @@ export function fixtureRepo(t: { after(fn: () => void): void }) {
   write(repo, 'apps/server/drizzle/20260101000000_init/migration.sql', 'CREATE TABLE a (id text);\n');
   write(repo, 'apps/web/index.html', '<!doctype html><title>Vibench</title>\n');
   write(repo, 'apps/cli/package.json', cliPackage('0.21.0'));
+  write(repo, 'LICENSE', 'fixture license');
+  write(repo, 'mise.toml', 'bun = "1.4.2"');
+  write(repo, 'apps/dispatcher/THIRD_PARTY_NOTICES.md', 'ws');
+  for (const app of ['cli', 'dispatcher']) write(repo, 'apps/' + app + '/src/licenses.ts', '');
+  write(repo, 'deploy/release/app/main.c', '// fixture');
   const commit = (message = 'change') => {
     git('add', '-A');
     git('commit', '-qm', message);
@@ -102,9 +107,30 @@ export function fakeSteps(options: { smoke?: boolean } = {}): BuildSteps & {
       calls.push('web');
       const page = readFileSync(join(source, 'apps/web/index.html'), 'utf8');
       write(source, 'apps/web/dist/index.html', page.replace('</title>', `</title><!-- ${build} -->`));
+      write(source, 'apps/web/dist/third-party-licenses.md', 'fixture-font\\nfixture-web');
       write(source, 'apps/web/dist/assets/index.js', 'console.log("page");\n');
     },
-    binaries(source, testBreak) {
+    app(_source, bundle) {
+      calls.push('app');
+      write(
+        bundle,
+        'Contents/Info.plist',
+        '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.vibench.host</string></dict></plist>',
+      );
+      write(bundle, 'Contents/MacOS/Vibench', '#!/bin/sh\nexit 0\n', 0o755);
+    },
+    binaries(source, testBreak, notices) {
+      for (const app of ['cli', 'dispatcher']) {
+        const base = 'apps/' + app;
+        write(source, base + '/dist/modules.json', JSON.stringify({ inputs: { 'node_modules/pkg/index.js': {} } }));
+        write(
+          source,
+          base + '/node_modules/pkg/package.json',
+          JSON.stringify({ name: 'fixture-' + app, version: '1', license: 'MIT' }),
+        );
+        write(source, base + '/node_modules/pkg/LICENSE', 'MIT fixture');
+      }
+      notices?.();
       calls.push('binaries');
       testBreaks.push(testBreak);
       write(source, 'apps/cli/dist/vibench', vibench(testBreak), 0o755);

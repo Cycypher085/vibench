@@ -123,6 +123,12 @@ export function verifyRelease(archive: string, options: { release?: string; code
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'vibench-verify-')));
   try {
     const { build } = checkRelease(archive, release, root);
+    // Older archives have no app/ at all. Never accept a partial bundle.
+    if (Object.keys(build.files).some((file) => file.startsWith('app/'))) {
+      const contents = join(root, 'app/Vibench.app/Contents');
+      if (!statSync(join(contents, 'Info.plist')).isFile() || !(statSync(join(contents, 'MacOS/Vibench')).mode & 0o111))
+        throw new Error('Invalid Vibench.app bundle');
+    }
     const signatures = checkSignatures(root, build.signing, options.codesign ?? DEFAULT_CODESIGN);
     labelBinaries(root, release.version);
     const { smoke, binaries } = smokePackage(root, release.version, release.version);

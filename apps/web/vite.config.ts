@@ -2,7 +2,15 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { build, defineConfig, loadEnv, type InlineConfig, type Plugin, type ProxyOptions, type ResolvedConfig } from 'vite';
+import {
+  build,
+  defineConfig,
+  loadEnv,
+  type InlineConfig,
+  type Plugin,
+  type ProxyOptions,
+  type ResolvedConfig,
+} from 'vite';
 import {
   holdStylesheets,
   HOSTED_OUT_DIR,
@@ -46,7 +54,12 @@ function serviceWorker(web: WebBuild, afterBuilt?: (outDir: string) => Promise<v
     // read against its pairing, the local page's are fixed.
     define: { __VIBENCH_WEB__: JSON.stringify(web), __VIBENCH_SHELL__: JSON.stringify(shell) },
     build: {
-      lib: { entry: path.resolve(import.meta.dirname, 'sw/sw.ts'), formats: ['iife'], name: 'vibenchServiceWorker', fileName: () => 'sw.js' },
+      lib: {
+        entry: path.resolve(import.meta.dirname, 'sw/sw.ts'),
+        formats: ['iife'],
+        name: 'vibenchServiceWorker',
+        fileName: () => 'sw.js',
+      },
       outDir,
       emptyOutDir: false,
       copyPublicDir: false,
@@ -128,13 +141,6 @@ function hostedPage(web: WebBuild): Plugin {
         page.source = holdStylesheets(html);
         for (const { fileName, code } of scripts) this.emitFile({ type: 'asset', fileName, source: code });
         this.emitFile({ type: 'asset', fileName: 'probe.webmanifest', source: probe() });
-        const licenses = bundle[LICENSES];
-        if (licenses?.type !== 'asset') throw new Error(`The hosted build has no ${LICENSES}`);
-        licenses.source = [
-          String(licenses.source).trimEnd(),
-          stylesheetLicenses(import.meta.dirname, path.resolve(import.meta.dirname, 'src/index.css')),
-          workspaceNotices(import.meta.dirname),
-        ].join('\n\n');
       },
     },
   };
@@ -162,6 +168,21 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       serviceWorker(web, hosted ? (outDir) => hostedRelease(outDir, web) : undefined),
       ...(hosted ? [hostedPage(web)] : []),
+      {
+        name: 'vibench:licenses',
+        generateBundle: {
+          order: 'post',
+          handler(_options, bundle) {
+            const licenses = bundle[LICENSES];
+            if (licenses?.type !== 'asset') throw new Error(`The Web build has no ${LICENSES}`);
+            licenses.source = [
+              String(licenses.source).trimEnd(),
+              stylesheetLicenses(import.meta.dirname, path.resolve(import.meta.dirname, 'src/index.css')),
+              workspaceNotices(import.meta.dirname),
+            ].join('\n\n');
+          },
+        },
+      },
     ],
     // What the page knows of its build (src/lib/web-build.ts).
     define: { __VIBENCH_WEB__: JSON.stringify(web), __VIBENCH_TOP_BAR__: JSON.stringify(topBarFrom(env)) },
@@ -170,7 +191,7 @@ export default defineConfig(({ mode }) => {
       alias: { '@': path.resolve(import.meta.dirname, 'src') },
     },
     // The hosted build: its own directory, the bundled dependencies' licenses, and no source maps.
-    build: hosted ? { outDir: HOSTED_OUT_DIR, sourcemap: false, license: { fileName: LICENSES } } : undefined,
+    build: { ...(hosted && { outDir: HOSTED_OUT_DIR, sourcemap: false }), license: { fileName: LICENSES } },
     // The hosted page talks to no server of its own: no /api proxy.
     server: {
       host: '127.0.0.1',
@@ -186,7 +207,9 @@ export default defineConfig(({ mode }) => {
       allowedHosts,
       proxy: hosted ? undefined : { '/api': api },
       // As the static site answers (its CSP); preview:hosted is dist-hosted/ under the real policy.
-      headers: hosted ? { 'Content-Security-Policy': hostedCsp(web.relayUrl!, web.sandboxOrigin, web.directOrigins) } : undefined,
+      headers: hosted
+        ? { 'Content-Security-Policy': hostedCsp(web.relayUrl!, web.sandboxOrigin, web.directOrigins) }
+        : undefined,
     },
   };
 });

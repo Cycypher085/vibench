@@ -28,6 +28,9 @@ importers:
       '@vibench/prompts':
         specifier: workspace:*
         version: link:../../packages/prompts
+      '@vibench/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       '@vibench/server':
         specifier: workspace:*
         version: link:../server

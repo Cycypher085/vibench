@@ -79,7 +79,7 @@ describe.skipIf(!ENABLED)('托管模式的验证环境（pnpm stack up --hosted�
     expect(site.headers.get('content-security-policy')).toContain(`frame-src blob: ${state.hosted!.sandboxUrl}`);
     const shell = await fetch(`${state.hosted!.sandboxUrl}/frame.html`);
     expect(shell.status).toBe(200);
-    expect(shell.headers.get('content-security-policy')).toContain(`frame-ancestors ${state.hosted!.siteUrl}`);
+    expect(shell.headers.get('content-security-policy')).toContain(`frame-ancestors 'self' ${state.hosted!.siteUrl}`);
     expect(shell.headers.get('x-content-type-options')).toBe('nosniff');
     expect((await fetch(`${state.hosted!.sandboxUrl}/index.html`)).status).toBe(404);
     expect((await fetch(`${state.hosted!.siteUrl}/sandbox/frame.html`)).status).toBe(404);

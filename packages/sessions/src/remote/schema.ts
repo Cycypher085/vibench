@@ -13,6 +13,7 @@ export const asReplicaSessions = sqliteTable('as_replica_sessions', sessionColum
   index('as_replica_sessions_device').on(table.deviceId, table.status),
 ]);
 
+// 工作报告靠这里的命令记录认提交，清理或只留摘要前先看 kb/plans/2026-12-17-work-report/index.md。
 /** The device's items: keyed by the session and the device's number, which a whole push may reuse (D25). */
 export const asReplicaItems = sqliteTable(
   'as_replica_items',

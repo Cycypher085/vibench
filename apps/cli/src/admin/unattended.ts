@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import { readDispatcherToml } from './config.ts';
 import type { AdminContext } from './context.ts';
 import type { BootRecord } from './launcher.ts';
-import { LABELS, plistContent, plistPath, SERVICES, type ServiceName } from './launchd.ts';
-import { pathSnapshot, plistPathValue } from './services.ts';
+import { LABELS, plistPath, SERVICES, type ServiceName } from './launchd.ts';
+import { pathSnapshot, plistPathValue, servicePlist } from './services.ts';
 
 interface ServiceRegistration {
   plist: string;
@@ -73,7 +73,7 @@ function registration(ctx: AdminContext, service: ServiceName, disabled: string 
   const file = plistPath(ctx.osHome, label);
   const registered = existsSync(file);
   const path = (registered && plistPathValue(file)) || pathSnapshot(ctx.env.PATH, ctx.osHome);
-  const expected = plistContent({ service, home: ctx.home, osHome: ctx.osHome, path });
+  const expected = servicePlist({ service, home: ctx.home, osHome: ctx.osHome, path });
   return {
     plist: file,
     registered,

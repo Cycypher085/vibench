@@ -452,7 +452,7 @@ describe('预览的读取', () => {
       expect(t.revoked).toEqual([]);
     });
 
-    it('没有 CSP 的 meta：CSP 由沙箱站点的响应头给（srcdoc 框继承它）；页面自己带的 meta 也不动', async () => {
+    it('没有 CSP 的 meta：CSP 由沙箱站点的响应头给（blob: 框继承它）；页面自己带的 meta 也不动', async () => {
       const page = '<meta http-equiv="Content-Security-Policy" content="default-src *"><p>x</p>';
       const t = setup({ '/p': ok(new TextEncoder().encode(page)) });
       const text = await t.loader.acquireDocument('/p').result;

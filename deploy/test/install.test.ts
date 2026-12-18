@@ -1,7 +1,7 @@
 // deploy/release/install.sh in a throwaway HOME (spec「install.sh」, PRD 验证表第一行的自动部分): the real
 // ~/.zprofile and ~/.vibench are never touched. Packages come from deploy/release/build.ts with fake steps.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -9,7 +9,7 @@ import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { buildRelease } from '../release/build.ts';
 import type { ReleaseManifest } from '../release/manifest.ts';
-import { fakeSteps, fixtureRepo, scratch, write } from './release-fixture.ts';
+import { FAKE_CODESIGN, fakeSteps, fixtureRepo, scratch, write } from './release-fixture.ts';
 
 const script = join(import.meta.dirname, '../release/install.sh');
 const SYSTEM_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
@@ -33,7 +33,14 @@ async function packages(t: T, versions: string[]) {
     fixture.write('apps/web/index.html', `<!doctype html><title>${version}</title>\n`);
     fixture.commit(version);
     built[version] = await buildRelease(
-      { repo: fixture.repo, ref: 'HEAD', out, version, now: () => new Date('2026-11-13T05:07:00Z') },
+      {
+        repo: fixture.repo,
+        codesign: FAKE_CODESIGN,
+        ref: 'HEAD',
+        out,
+        version,
+        now: () => new Date('2026-11-13T05:07:00Z'),
+      },
       fakeSteps({ smoke: false }),
     );
   }
@@ -43,13 +50,28 @@ async function packages(t: T, versions: string[]) {
 function account(t: T) {
   const home = join(scratch(t, 'vibench install home '), 'home');
   mkdirSync(home);
+  write(
+    home,
+    'codesign',
+    `#!/bin/sh
+case "$*" in
+  *'anchor apple generic'*YU3FMV36N2*dev.vibench.cli*bin/vibench) id=cli ;;
+  *'anchor apple generic'*YU3FMV36N2*dev.vibench.dispatcher*bin/vibench-dispatcher) id=dispatcher ;;
+  *'anchor apple generic'*YU3FMV36N2*dev.vibench.host*app/Vibench.app) id=host ;;
+  *) exit 1 ;;
+esac
+[ "$id" != "$REJECT" ]
+`,
+    0o755,
+  );
   return { home, root: join(home, '.vibench') };
 }
 
 function install(home: string, args: string[], env: Record<string, string> = {}) {
   return new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
     const child = spawn('/bin/sh', [script, ...args], {
-      env: { HOME: home, PATH: SYSTEM_PATH, TMPDIR: process.env.TMPDIR ?? '/tmp', ...UTF8, ...env },
+      detached: true,
+      env: { HOME: home, PATH: `${home}:${SYSTEM_PATH}`, TMPDIR: process.env.TMPDIR ?? '/tmp', ...UTF8, ...env },
     });
     let stdout = '';
     let stderr = '';
@@ -173,18 +195,168 @@ test('a package whose checksum is not the one in release.json installs nothing',
   assert.match(s.stderr, /格式版本是 2，这个安装脚本只认 1/);
 });
 
-test('without --package it says there is no default address yet; anything but macOS on Apple Silicon is refused', async (t) => {
+test('a package without an App fails even with the local override', async (t) => {
+  const pkg = (await packages(t, ['1.2.3']))['1.2.3']!;
   const { home, root } = account(t);
-  const none = await install(home, []);
-  assert.equal(none.status, 2);
-  assert.match(none.stderr, /--package/);
-  assert.match(none.stderr, /默认/);
+  const tree = scratch(t);
+  execFileSync('tar', ['-xzf', pkg.archive, '-C', tree]);
+  execFileSync('tar', ['-czf', pkg.archive, '-C', tree, 'build.json', 'bin']);
+  const sha256 = execFileSync('shasum', ['-a', '256', pkg.archive], { encoding: 'utf8' }).split(' ')[0];
+  writeFileSync(
+    pkg.release,
+    JSON.stringify({ ...JSON.parse(read(pkg.release)), sha256, size: statSync(pkg.archive).size }),
+  );
+  const result = await install(home, ['--package', pkg.archive], { VIBENCH_ALLOW_SIGNER_CHANGE: '1' });
+  assert.match(result.stderr, /缺少 app\/Vibench.app/);
+  assert.ok(!existsSync(root));
+});
 
+test('a rejected signature never installs a binary', async (t) => {
+  const pkg = (await packages(t, ['1.2.3']))['1.2.3']!;
+  const { home, root } = account(t);
+  for (const REJECT of ['cli', 'dispatcher', 'host']) {
+    const r = await install(home, ['--package', pkg.archive], { REJECT });
+    assert.match(r.stderr, /签名/);
+    assert.ok(!existsSync(root));
+  }
+  const r = await install(home, ['--no-setup', '--package', pkg.archive], {
+    REJECT: 'host',
+    VIBENCH_ALLOW_SIGNER_CHANGE: '1',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /警告/);
+});
+
+test('every incomplete pipeline prefix leaves HOME untouched', (t) => {
+  const { home } = account(t);
+  const before = readdirSync(home);
+  const lines = read(script).trimEnd().split('\n');
+  for (let n = 0; n < lines.length; n++) {
+    const r = spawnSync('/bin/sh', [], {
+      input: lines.slice(0, n).join('\n') + '\n',
+      env: { HOME: home, PATH: SYSTEM_PATH },
+    });
+    assert.deepEqual(readdirSync(home), before);
+    assert.equal(r.stdout.length, 0);
+  }
+});
+
+const pointer = 'https://app.vibench.dev/release.json';
+const tag = 'https://github.com/reorx/vibench/releases/download/v1.2.3';
+
+async function stable(t: T) {
+  const pkg = (await packages(t, ['1.2.3']))['1.2.3']!;
+  const manifest = { ...(JSON.parse(read(pkg.release)) as ReleaseManifest), channel: 'stable' };
+  const { home, root } = account(t);
+  write(
+    home,
+    'curl',
+    `#!/bin/sh
+while [ "$#" -gt 1 ]; do
+  if [ "$1" = -o ]; then shift; out=$1; fi
+  shift
+done
+echo "$1" >> "$HOME/requests"
+case "$1" in
+  */release.json) cp "$HOME/manifest" "$out" ;;
+  *.tar.gz) cp "$ARCHIVE" "$out" ;;
+  *) exit 6 ;;
+esac
+echo 200
+`,
+    0o755,
+  );
+  const run = (args: string[], change = {}) => {
+    write(home, 'manifest', JSON.stringify({ ...manifest, ...change }));
+    return install(home, args, { PATH: `${home}:${SYSTEM_PATH}`, ARCHIVE: pkg.archive });
+  };
+  return { home, root, run, manifest };
+}
+
+for (const pinned of [false, true]) {
+  test(`downloads a stable package by ${pinned ? 'explicit version' : 'default pointer'}`, async (t) => {
+    const { home, root, run, manifest } = await stable(t);
+    const r = await run(pinned ? ['--version', '1.2.3'] : []);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(read(join(home, 'requests')).trim().split('\n'), [
+      pinned ? `${tag}/release.json` : pointer,
+      `${tag}/${manifest.archive}`,
+    ]);
+    assert.equal(readlinkSync(join(root, 'current')), 'versions/1.2.3');
+  });
+}
+
+test('promoting the same bytes under a different version cannot bypass the data guard', async (t) => {
+  const { root, run } = await stable(t);
+  assert.equal((await run([])).status, 0);
+  write(root, 'data/vibench.sqlite', '1');
+  const r = await run([], { version: '1.2.4', archive: 'vibench-1.2.4-darwin-arm64.tar.gz' });
+  assert.equal(r.status, 1);
+  assert.equal(readlinkSync(join(root, 'current')), 'versions/1.2.3');
+});
+
+test('a downloaded package never suggests passing a URL to upgrade --from', async (t) => {
+  const { root, run } = await stable(t);
+  write(root, 'data/vibench.sqlite', '1');
+  write(root, 'current/build.json', '{}');
+  const r = await run([]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /vibench upgrade/);
+  assert.doesNotMatch(r.stderr, /--from https:/);
+});
+
+test('stable downloads fail closed on invalid manifests and corrupt packages', async (t) => {
+  const { root, run } = await stable(t);
+  for (const [change, error] of [
+    [{ version: '1.2.4' }, /指定版本/],
+    [{ channel: 'nightly' }, /稳定版/],
+    [{ archive: '../other.tar.gz' }, /darwin-arm64/],
+    [{ sha256: '0'.repeat(64) }, /SHA-256/],
+    [{ sha256: '' }, /SHA-256 格式/],
+    [{ size: 1 }, /大小/],
+  ] as const) {
+    const r = await run(['--version', '1.2.3'], change);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, error);
+    assert.ok(!existsSync(root));
+  }
+});
+
+test('missing version and network failure give distinct errors', async (t) => {
+  const { home, root } = account(t);
+  const env = { PATH: `${home}:${SYSTEM_PATH}` };
+  write(home, 'curl', '#!/bin/sh\necho 404; exit 22\n', 0o755);
+  assert.match((await install(home, ['--version', '1.2.3'], env)).stderr, /1\.2\.3.*不存在/);
+  write(home, 'curl', '#!/bin/sh\nexit 6\n', 0o755);
+  assert.match((await install(home, [], env)).stderr, /下载失败/);
+  assert.ok(!existsSync(root));
+});
+
+test('rejects malformed versions and insecure URLs before curl', async (t) => {
+  const { home, root } = account(t);
+  write(home, 'curl', '#!/bin/sh\ntouch "$HOME/request"; exit 6\n', 0o755);
+  const env = { PATH: `${home}:${SYSTEM_PATH}` };
+  let seed = 49;
+  for (const bad of ['/', '\n', '?', '#', ' ', '+', '-', '@', '\\']) {
+    seed = (seed * 16807) % 2147483647;
+    const version = `${seed}.0.1`;
+    const i = seed % (version.length + 1);
+    const r = await install(home, ['--version', version.slice(0, i) + bad + version.slice(i)], env);
+    assert.match(r.stderr, /版本号/);
+  }
+  const r = await install(home, ['--package', 'http://localhost:80@example.org/pkg.tar.gz'], env);
+  assert.match(r.stderr, /HTTPS/);
+  assert.ok(!existsSync(join(home, 'request')));
+  assert.ok(!existsSync(root));
+});
+
+test('anything but macOS on Apple Silicon is refused before fetching the pointer', async (t) => {
+  const { home, root } = account(t);
   const tools = scratch(t);
   write(tools, 'intel/uname', '#!/bin/sh\n[ "$1" = -m ] && echo x86_64 || echo Darwin\n', 0o755);
   write(tools, 'linux/uname', '#!/bin/sh\n[ "$1" = -m ] && echo aarch64 || echo Linux\n', 0o755);
   for (const kind of ['intel', 'linux']) {
-    const r = await install(home, ['--package', '/nonexistent.tar.gz'], {
+    const r = await install(home, [], {
       PATH: `${join(tools, kind)}:${SYSTEM_PATH}`,
     });
     assert.notEqual(r.status, 0, kind);

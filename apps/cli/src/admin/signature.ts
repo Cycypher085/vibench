@@ -2,7 +2,7 @@
 // job by its program's designated requirement: identifier plus team for a Developer ID signature
 // (kb/plans/2026-11-16-privacy-consent-prompts.md「现状」). So `vibench upgrade` reads the real signatures with
 // codesign, the installed bin/vibench against the new package's
-// two programs, and refuses a package signed by another team, ad-hoc, or under other identifiers, unless
+// programs including Vibench.app, and refuses a package signed by another team, ad-hoc, or under other identifiers, unless
 // VIBENCH_ALLOW_SIGNER_CHANGE=1; a signature that is broken or not what the package's build.json says is refused
 // always. The reading of `codesign -dv` is a copy of deploy/release/sign.ts's readSignature (src/ cannot import
 // deploy/, see package.ts); test/admin/signature.test.ts checks that the two agree.
@@ -15,6 +15,7 @@ export const SIGNER_CHANGE_VARIABLE = 'VIBENCH_ALLOW_SIGNER_CHANGE';
 export const IDENTIFIERS: Record<string, string> = {
   'bin/vibench': 'dev.vibench.cli',
   'bin/vibench-dispatcher': 'dev.vibench.dispatcher',
+  'app/Vibench.app': 'dev.vibench.host',
 };
 
 export interface Signature {
@@ -112,7 +113,11 @@ const PRIVACY = 'macOS 的隐私授权（文稿、桌面、iCloud 云盘等位�
 export function checkSigners(input: SignerInput): SignerCheck {
   const { home, version, current, incoming, declared, allow } = input;
   const signed: Record<string, Signature> = {};
-  for (const path of Object.keys(IDENTIFIERS)) {
+  // Pre-App packages have only the two mandatory bin/ entries.
+  const programs = Object.entries(IDENTIFIERS).filter(
+    ([path]) => path !== 'app/Vibench.app' || Object.hasOwn(incoming, path),
+  );
+  for (const [path] of programs) {
     const found = incoming[path];
     if (!found?.signature || found.invalid)
       throw new Error(
@@ -130,7 +135,7 @@ export function checkSigners(input: SignerInput): SignerCheck {
   }
   const program = signed['bin/vibench']!;
   const newTeam = declared?.teamId ?? null;
-  const wrongIds = newTeam ? Object.entries(IDENTIFIERS).filter(([path, id]) => signed[path]!.identifier !== id) : [];
+  const wrongIds = newTeam ? programs.filter(([path, id]) => signed[path]!.identifier !== id) : [];
   const allowed = (from: string, to: string): SignerCheck => ({
     warning: `\n!!! 警告：签名者变了（${from} → ${to}），因为设了 ${SIGNER_CHANGE_VARIABLE}=1 才继续。升级后隐私授权要在这台 Mac 前重新给 !!!\n\n`,
   });
@@ -144,10 +149,11 @@ export function checkSigners(input: SignerInput): SignerCheck {
   }
   const oldTeam = current.signature.authority === 'adhoc' ? null : current.signature.teamId;
   if (wrongIds.length) {
-    const ids = Object.keys(IDENTIFIERS).map((path) => signed[path]!.identifier);
+    const ids = programs.map(([path]) => signed[path]!.identifier);
+    const expected = programs.map(([, id]) => id);
     if (!allow)
       throw new Error(
-        `没有升级：新包 ${version} 的程序标识是 ${ids.join('、')}，不是 ${Object.values(IDENTIFIERS).join('、')}。${PRIVACY}按签名团队和程序标识记，标识变了这些授权全部失效，之后的会话会停在授权框上，没人点就卡住。确实要装，设 ${SIGNER_CHANGE_VARIABLE}=1 再运行，升级后在这台 Mac 前把弹出的授权都点一遍。`,
+        `没有升级：新包 ${version} 的程序标识是 ${ids.join('、')}，不是 ${expected.join('、')}。${PRIVACY}按签名团队和程序标识记，标识变了这些授权全部失效，之后的会话会停在授权框上，没人点就卡住。确实要装，设 ${SIGNER_CHANGE_VARIABLE}=1 再运行，升级后在这台 Mac 前把弹出的授权都点一遍。`,
       );
     return allowed(oldTeam ?? shortSigner(current.signature), `${newTeam}（标识 ${ids.join('、')}）`);
   }

@@ -3,7 +3,9 @@
 // (pnpm install, Web, the two Bun compiles) are fakes from release-fixture.ts and codesign is
 // deploy/test/fake-codesign; the real build runs by hand (`pnpm release build`), never in daily tests.
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import './stable.test.ts';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -18,17 +20,9 @@ import {
   type BuildManifest,
   type ReleaseManifest,
 } from '../release/manifest.ts';
-import { cliBuildScript } from '../release/steps.ts';
+import { cliBuildScript, realSteps } from '../release/steps.ts';
 import { verifyRelease } from '../release/verify.ts';
-import {
-  FAKE_CODESIGN,
-  TEST_IDENTITY,
-  cliPackage,
-  fakeSteps,
-  fixtureRepo,
-  scratch,
-  write,
-} from './release-fixture.ts';
+import { FAKE_CODESIGN, TEST_IDENTITY, cliPackage, fakeSteps, fixtureRepo, scratch, write } from './release-fixture.ts';
 
 type T = { after(fn: () => void): void };
 const cli = join(import.meta.dirname, '../release/cli.ts');
@@ -46,7 +40,10 @@ function unpack(t: T, archive: string): string {
 
 async function build(t: T, repo: string, options: Partial<BuildOptions> = {}, steps = fakeSteps()) {
   const out = options.out ?? join(scratch(t, 'vibench release out '), 'releases');
-  return buildRelease({ repo, ref: 'HEAD', out, now: at('2026-11-13T05:07:09Z'), ...options }, steps);
+  return buildRelease(
+    { repo, ref: 'HEAD', out, codesign: FAKE_CODESIGN, now: at('2026-11-13T05:07:09Z'), ...options },
+    steps,
+  );
 }
 
 /** Unpacks, changes the tree, and packs it again with a build.json and a release.json that match the new files. */
@@ -70,7 +67,7 @@ test('build.json lists every file of the package with its SHA-256, the commit an
   const { repo, sha } = fixtureRepo(t);
   const steps = fakeSteps();
   const result = await build(t, repo, { version: '0.16.0-local.202611130507' }, steps);
-  assert.deepEqual(steps.calls, ['install', 'web', 'binaries', 'smoke']);
+  assert.deepEqual(steps.calls, ['install', 'web', 'binaries', 'app', 'smoke']);
   assert.deepEqual(steps.testBreaks, [undefined]);
 
   const root = unpack(t, result.archive);
@@ -80,10 +77,22 @@ test('build.json lists every file of the package with its SHA-256, the commit an
   for (const path of files) assert.equal(manifest.files[path], sha256(join(root, path)), path);
   assert.deepEqual(
     files.filter((path) => !path.startsWith('web/')),
-    ['bin/vibench', 'bin/vibench-dispatcher', 'server/drizzle/20260101000000_init/migration.sql'],
+    [
+      'LICENSE',
+      'SOURCE.md',
+      'THIRD_PARTY_NOTICES.md',
+      'app/Vibench.app/Contents/Info.plist',
+      'app/Vibench.app/Contents/MacOS/Vibench',
+      'bin/vibench',
+      'bin/vibench-dispatcher',
+      'server/drizzle/20260101000000_init/migration.sql',
+    ],
     'the Server is in bin/vibench; only the migrations stay on disk (server-on-bun B6 C)',
   );
   assert.ok(files.includes('web/index.html'));
+  assert.ok(readFileSync(join(root, 'SOURCE.md'), 'utf8').includes('/tree/' + sha));
+  for (const dependency of ['fixture-cli', 'fixture-dispatcher', 'fixture-font', 'fixture-web'])
+    assert.ok(readFileSync(join(root, 'THIRD_PARTY_NOTICES.md'), 'utf8').includes(dependency));
   // An old version's `vibench upgrade` runs a version's db-tools with its Node whenever node/ is there.
   assert.ok(!files.some((path) => path === 'node' || path.startsWith('node/') || basename(path) === 'node'));
   assert.ok(!files.some((path) => path.endsWith('.version')), 'no version file in the tar (spec T1, T3)');
@@ -115,6 +124,8 @@ test('build.json lists every file of the package with its SHA-256, the commit an
     archive: 'vibench-0.16.0-local.202611130507-darwin-arm64.tar.gz',
     sha256: sha256(result.archive),
     size: readFileSync(result.archive).length,
+    apiVersion: 44,
+    tunnelVersion: 1,
     createdAt: '2026-11-13T05:07:09.000Z',
   });
   assert.equal(result.release, result.archive.replace(/\.tar\.gz$/, '.release.json'));
@@ -186,7 +197,11 @@ test('with an identity both binaries are signed before build.json is written, an
       .trim()
       .split('\n')
       .filter((line) => line.startsWith('sign')),
-    ['sign dev.vibench.cli build.json=no', 'sign dev.vibench.dispatcher build.json=no'],
+    [
+      'sign dev.vibench.cli build.json=no',
+      'sign dev.vibench.dispatcher build.json=no',
+      'sign dev.vibench.host build.json=no',
+    ],
   );
   const root = unpack(t, result.archive);
   const manifest = json<BuildManifest>(join(root, 'build.json'));
@@ -194,6 +209,7 @@ test('with an identity both binaries are signed before build.json is written, an
   for (const [path, identifier] of [
     ['bin/vibench', 'dev.vibench.cli'],
     ['bin/vibench-dispatcher', 'dev.vibench.dispatcher'],
+    ['app/Vibench.app/Contents/MacOS/Vibench', 'dev.vibench.host'],
   ]) {
     const bytes = readFileSync(join(root, path!), 'utf8');
     assert.match(bytes, new RegExp(`# fake-signature ${identifier}\\|`), 'the tar has the signed bytes');
@@ -203,7 +219,11 @@ test('with an identity both binaries are signed before build.json is written, an
   assert.ok(!logged.some((line) => /warning/.test(line)));
 
   const report = verify(result.archive);
-  assert.deepEqual(report.signatures, { vibench: TEST_IDENTITY, 'vibench-dispatcher': TEST_IDENTITY });
+  assert.deepEqual(report.signatures, {
+    vibench: TEST_IDENTITY,
+    'vibench-dispatcher': TEST_IDENTITY,
+    'Vibench.app': TEST_IDENTITY,
+  });
   // A --test-break package is signed the same way.
   const broken = await build(t, repo, { version: '0.16.0-local.2', testBreak: 'server-start', ...signed });
   assert.deepEqual(json<BuildManifest>(join(unpack(t, broken.archive), 'build.json')).signing, manifest.signing);
@@ -232,6 +252,11 @@ test('without an identity the build warns and records signing: null; a failed co
 test('verify refuses binaries whose signature is not valid or not the one build.json records', async (t) => {
   const { repo } = fixtureRepo(t);
   const result = await build(t, repo, { version: '0.16.0-local.1', ...signed }, fakeSteps({ smoke: false }));
+  const wrongApp = repack(t, result.archive, (root) => {
+    const file = join(root, 'app/Vibench.app/Contents/MacOS/Vibench');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('dev.vibench.host', 'dev.vibench.other'));
+  });
+  assert.throws(() => verify(wrongApp), /Vibench.app is signed by .*dev.vibench.other/);
   const failing = spawnSync(process.execPath, [cli, 'verify', result.archive], {
     encoding: 'utf8',
     env: { ...process.env, VIBENCH_CODESIGN: FAKE_CODESIGN, FAKE_CODESIGN_FAIL: 'verify' },
@@ -272,7 +297,8 @@ test('the real build compiles bin/vibench with apps/cli’s build script, or its
   };
   assert.equal(cliBuildScript(undefined), 'build');
   assert.equal(cliBuildScript('server-start'), 'build:test-break');
-  for (const script of ['build', 'build:test-break']) assert.match(cli.scripts[script] ?? '', /--compile .*--outfile dist\/vibench$/);
+  for (const script of ['build', 'build:test-break'])
+    assert.match(cli.scripts[script] ?? '', /--compile .*--outfile dist\/vibench$/);
 });
 
 test('a build.json of a package with Node (node: {version, sha256}) still reads; the field is ignored', async (t) => {
@@ -280,7 +306,10 @@ test('a build.json of a package with Node (node: {version, sha256}) still reads;
   const result = await build(t, repo, { version: '0.16.0-local.11' }, fakeSteps({ smoke: false }));
   const old = repack(t, result.archive, (root) => {
     const manifest = json<BuildManifest>(join(root, 'build.json'));
-    writeFileSync(join(root, 'build.json'), JSON.stringify({ ...manifest, node: { version: '24.18.0', sha256: 'f'.repeat(64) } }));
+    writeFileSync(
+      join(root, 'build.json'),
+      JSON.stringify({ ...manifest, node: { version: '24.18.0', sha256: 'f'.repeat(64) } }),
+    );
   });
   assert.equal(verify(old).version, '0.16.0-local.11');
   assert.equal(json<{ node?: unknown }>(join(unpack(t, old), 'build.json')).node !== undefined, true);
@@ -350,12 +379,12 @@ test('verify unpacks, checks every file and signature, and runs the smoke and bo
     contentId: json<ReleaseManifest>(result.release).contentId,
     testOnly: false,
     files: report.files,
-    signatures: { vibench: 'adhoc', 'vibench-dispatcher': 'adhoc' },
+    signatures: { vibench: 'adhoc', 'vibench-dispatcher': 'adhoc', 'Vibench.app': 'adhoc' },
     smoke: { ok: true, version: '0.16.0-local.202611130507', migrations: 1, checks: ['fake'] },
     binaries: { vibench: '0.16.0-local.202611130507', 'vibench-dispatcher': '0.16.0-local.202611130507' },
   });
-  // build.json, the two binaries, one migration, the page and its script.
-  assert.equal(report.files, 6);
+  // Also include the Web licenses and three distribution files.
+  assert.equal(report.files, 12);
 });
 
 test('verify refuses a tar that does not match release.json, a changed, extra or missing file', async (t) => {
@@ -429,3 +458,72 @@ test('build refuses before any work: a bad --version, an unsigned or unnumbered 
   assert.match(usage.stderr, /--version/);
 });
 
+test(
+  'native app only starts its two fixed children and waits through TERM, INT and HUP',
+  { timeout: 15000 },
+  async (t) => {
+    const home = scratch(t, 'Vibench 安装 ');
+    const app = join(home, 'Vibench.app');
+    realSteps().app(join(import.meta.dirname, '../..'), app);
+    const program = join(app, 'Contents/MacOS/Vibench');
+    const run = (...args: string[]) => spawnSync(program, args, { encoding: 'utf8', timeout: 3000 });
+    assert.equal(run().status, 0);
+    assert.equal(run('sh').status, 64);
+    assert.equal(run('dispatcher', 'extra').status, 64);
+    write(home, 'bin/vibench-dispatcher', '#!/bin/sh\necho "$@"\nexit 23\n', 0o755);
+    const probe = run('permission-probe');
+    assert.equal(probe.stdout, 'permission-probe\n');
+    assert.equal(probe.status, 23);
+    write(home, 'bin/vibench', '#!/bin/sh\nkill -TERM $$\n', 0o755);
+    assert.equal(run('dispatcher').status, 143);
+    write(
+      home,
+      'bin/vibench',
+      '#!/bin/sh\ntrap "exit 41" TERM\ntrap "exit 42" INT\ntrap "exit 43" HUP\necho "$@"\nread line\n',
+      0o755,
+    );
+    for (const [signal, status] of [
+      ['SIGTERM', 41],
+      ['SIGINT', 42],
+      ['SIGHUP', 43],
+    ] as const) {
+      const child = spawn(program, ['dispatcher'], { env: { VIBENCH_HOME: '/wrong' } });
+      const exit = once(child, 'exit');
+      try {
+        const [line] = await once(child.stdout, 'data');
+        assert.equal(String(line), 'service-run dispatcher\n');
+        child.kill(signal);
+        assert.deepEqual(await exit, [status, null]);
+      } finally {
+        child.stdin.end();
+        if (child.exitCode === null) child.kill('SIGKILL');
+      }
+    }
+    const plist = (path: string) =>
+      JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', path], { encoding: 'utf8' }));
+    const info = plist(join(app, 'Contents/Info.plist'));
+    assert.equal(info.CFBundleIdentifier, 'dev.vibench.host');
+    assert.equal(info.LSUIElement, true);
+    assert.ok(statSync(join(app, 'Contents/Resources', info.CFBundleIconFile)).size > 0);
+    for (const lang of ['en', 'zh-Hans']) {
+      const strings = plist(join(app, 'Contents/Resources', lang + '.lproj/InfoPlist.strings'));
+      assert.deepEqual(
+        Object.keys(strings).sort(),
+        Object.keys(info)
+          .filter((k) => k.endsWith('UsageDescription'))
+          .sort(),
+      );
+      assert.doesNotMatch(JSON.stringify(strings), /Microphone|Camera|Location/);
+      for (const name of [
+        'Contacts',
+        'CalendarsFullAccess',
+        'CalendarsWriteOnlyAccess',
+        'PhotoLibrary',
+        'PhotoLibraryAdd',
+      ])
+        assert.match(strings['NS' + name + 'UsageDescription'], /agent.*Vibench/i);
+    }
+    const rights = plist(join(import.meta.dirname, '../release/app/entitlements.plist'));
+    assert.doesNotMatch(JSON.stringify(rights), /audio-input|camera|location/);
+  },
+);

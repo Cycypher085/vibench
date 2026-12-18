@@ -9,7 +9,7 @@ it('两个菜单之外，页面和功能区只引用本界面的地址', () => {
   for (const file of globSync('{pages,features,components}/**/*.{ts,tsx}', { cwd: root })) {
     if (file.endsWith('.stories.tsx')) continue;
     const source = readFileSync(new URL(file, root), 'utf8');
-    const modern = /^(features\/(deck|coordinator|storage|setup-guide)\/|pages\/(Coordinator|Storage)|features\/agents\/ProviderStatus)/.test(file);
+    const modern = /^(features\/(deck|coordinator|storage|setup-guide)\/|pages\/(Coordinator|Storage|WorkReport)|features\/agents\/ProviderStatus)/.test(file);
     for (const [, group, name] of source.matchAll(/\b(paths|v1)\.(\w+)\s*\(/g)) {
       if (file === 'features/deck/DeckHeader.tsx' && name === 'home') continue;
       if (file === 'components/app-header.tsx' && name === 'coordinators') continue;

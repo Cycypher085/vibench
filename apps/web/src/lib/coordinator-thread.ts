@@ -78,9 +78,14 @@ export interface ThreadBlock {
   caption: string | null;
   /** The Recap asked for in it, drawn as a card (lib/coordinator-recap.ts). */
   recap?: BlockRecap;
+  /** The Overview asked for in it, drawn as a card (lib/coordinator-overview-card.ts). */
+  overview?: BlockRecap;
 }
 
-/** What of a Recap is on the page: the user's `/recap`, what the Router read for it, what it wrote. */
+/**
+ * What of a command's card is on the page: the user's `/recap` or `/overview`, what the Router read for it, what
+ * it wrote last.
+ */
 export interface BlockRecap {
   request: ThreadEntry | null;
   materials: ThreadEntry | null;
@@ -266,7 +271,9 @@ export function threadView(
   for (const block of open.values()) {
     const recap = blockRecap(block.inputs, block.calls);
     if (recap) block.recap = recap;
-    block.actions = actionRows(block.calls.filter((call) => !recapCall(call)));
+    const overview = blockOverview(block.inputs, block.calls);
+    if (overview) block.overview = overview;
+    block.actions = actionRows(block.calls.filter((call) => !recapCall(call) && !overviewCall(call)));
     block.caption = blockCaption(block.inputs, summaries.get(block.n)?.inputs?.count ?? 0);
     delete (block as Partial<typeof block>).calls;
   }
@@ -618,6 +625,23 @@ function blockRecap(inputs: readonly ThreadEntry[], calls: readonly ThreadEntry[
   return request || written ? { request, materials: last('get_recap_materials'), written } : null;
 }
 
+/** A call that did something for an Overview: the card stands for it. A refused one reads in the tool line. */
+function overviewCall(entry: ThreadEntry): boolean {
+  if (entry.kind !== 'router.call' || entry.rejected) return false;
+  const { tool } = entry.content;
+  if (tool === 'get_overview_materials') return true;
+  return tool === 'write_overview' && 'overview' in entry.content && entry.content.overview !== undefined;
+}
+
+function blockOverview(inputs: readonly ThreadEntry[], calls: readonly ThreadEntry[]): BlockRecap | null {
+  const request = inputs.findLast((entry) => entry.kind === 'user.message' && entry.content.overview === true) ?? null;
+  const last = (tool: string) =>
+    calls.findLast((entry) => entry.kind === 'router.call' && entry.content.tool === tool && overviewCall(entry)) ??
+    null;
+  const written = last('write_overview');
+  return request || written ? { request, materials: last('get_overview_materials'), written } : null;
+}
+
 function actionRows(calls: readonly ThreadEntry[]): ActionRow[] {
   const rows: ActionRow[] = [];
   for (const entry of calls) {
@@ -884,14 +908,17 @@ export function systemWords(entry: ThreadEntry, retried = false, switchPending =
   if (entry.kind !== 'system.event') return entry.kind;
   const content = entry.content;
   if (content.event === 'session_switched') {
-    if (content.who === 'router' && (content.usedTokens != null || content.reason === 'recap')) {
+    const command = content.reason === 'recap' || content.reason === 'overview';
+    if (content.who === 'router' && (content.usedTokens != null || command)) {
       const usage = content.usedTokens == null ? '' : `已用 ${content.usedTokens.toLocaleString('en-US')} token`;
       const why =
         content.reason === 'recap'
           ? '原会话没有回顾工具，已为 /recap 换到'
-          : content.reason === 'requested'
-            ? '按你的要求换到'
-            : '自动换到';
+          : content.reason === 'overview'
+            ? '原会话没有 Overview 的工具，已为 /overview 换到'
+            : content.reason === 'requested'
+              ? '按你的要求换到'
+              : '自动换到';
       return `Coordinator 第 ${content.from} 条会话${usage}，${why}第 ${content.to} 条会话`;
     }
     return `${content.who === 'router' ? 'Coordinator' : content.who} 换了一条会话（第 ${content.to} 条）· ${switchWords(content.reason)}`;

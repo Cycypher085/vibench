@@ -1,4 +1,6 @@
 import { type FormEvent, type KeyboardEvent, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { paths } from '../../app/paths.ts';
 import type { AgentEntry } from '../../lib/api/types.ts';
 import { commandFailure } from '../../lib/coordinator-error.ts';
 import {
@@ -47,6 +49,8 @@ export function TitleMenu({
   const { meta, where, life, router } = work;
   const ended = life.state === 'ended';
   const { data: entries } = useDeviceDirectory(meta?.deviceId);
+  // Only on the Coordinator's own page: the demo stories draw the menu without a route.
+  const { coordinatorId } = useParams();
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && !event.defaultPrevented) onClose();
   };
@@ -82,6 +86,11 @@ export function TitleMenu({
             <Line
               acts={
                 <>
+                  {coordinatorId && (
+                    <Link className="pf-link" to={paths.coordinatorReport(coordinatorId)} onClick={onClose}>
+                      工作报告
+                    </Link>
+                  )}
                   {!ended && onRename && (
                     <button type="button" className="pf-link" autoFocus onClick={() => setMode('rename')}>
                       改名

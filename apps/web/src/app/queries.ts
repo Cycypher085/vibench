@@ -2,7 +2,7 @@ import type { DeckIssueGroup, Session, RequestItem } from '@/lib/api/types.ts';
 import type { DeckHandover, DraftKind } from '@/lib/deck-draft.ts';
 import type { DeckScope } from '@/lib/deck-queries.ts';
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { TEXT_LIMIT } from '@/lib/files.ts';
 import { findVersion } from '@/lib/plan-versions.ts';
 import { firstMessageOf } from '@/lib/session-card.ts';
@@ -11,9 +11,16 @@ import { sanitizeAppearance } from '@/lib/signal-scheme.ts';
 import { queryKeys } from '@/lib/query-keys.ts';
 import { pendingQuestion, type Timeline } from '@/lib/timeline.ts';
 import type { ReadTimelinePage } from '@/lib/sync.ts';
+import {
+  NO_ASKS,
+  type PermissionAsks,
+  type PermissionId,
+} from '@/lib/permissions.ts';
 import type {
   Appearance,
   ClaudeProvider,
+  DevicePermissionReport,
+  DevicePermissionRequestMode,
   FileRef,
   MonitorRange,
   SaveClaudeRuntimeSettingsInput,
@@ -22,7 +29,7 @@ import type {
   SubmissionKind,
 } from '@/lib/api/types.ts';
 import { activeHerdrViews } from '@/features/herdr/group.ts';
-import { api, drafts, queryClient, stream, sync } from './runtime.ts';
+import { api, drafts, permissionAsks, queryClient, stream, sync } from './runtime.ts';
 
 export const useDeckProjects = () => useQuery(sync.deck.read.projects());
 export const useDeckStats = (scope: DeckScope) => useQuery(sync.deck.read.stats(scope));
@@ -140,8 +147,112 @@ export function useHerdr() {
 }
 
 /** A device's details. Device pushes carry only the list's shape; the sync makes this read again. */
-export function useDevice(deviceId: string) {
-  return useQuery({ queryKey: queryKeys.device(deviceId), queryFn: () => api.getDevice(deviceId) });
+export function useDevice(deviceId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.device(deviceId ?? ''),
+    queryFn: () => api.getDevice(deviceId!),
+    enabled: deviceId !== undefined,
+  });
+}
+
+export interface UseDevicePermissionsResult {
+  report: DevicePermissionReport | null;
+  asks: PermissionAsks;
+  checking: boolean;
+  checkError: Error | null;
+  onOpen: (id: PermissionId, mode?: DevicePermissionRequestMode) => void;
+  onCheck: () => void;
+  onSettle: (id: PermissionId) => void;
+}
+
+/**
+ * macOS system permissions for one device: reads stored report from DeviceDetail, requests prompts
+ * or System Settings, polls every 2 seconds while waiting (up to 2 minutes), and preserves waiting
+ * state across remounts (R9).
+ */
+export function useDevicePermissions(
+  deviceId: string | undefined,
+  online: boolean,
+): UseDevicePermissionsResult {
+  const detail = useDevice(deviceId);
+  const report = detail.data?.permissions ?? null;
+  const reportRef = useRef(report);
+  reportRef.current = report;
+
+  const asks = useSyncExternalStore(
+    permissionAsks.subscribe,
+    () => (deviceId ? permissionAsks.get(deviceId) : NO_ASKS),
+  );
+
+  const checkMutation = useMutation({
+    mutationFn: async () => {
+      if (!deviceId) return null;
+      const checked = await api.checkDevicePermissions(deviceId);
+      sync.storeDeviceDetail(checked);
+      sync.refreshSetupGuide();
+      return checked.permissions;
+    },
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (!deviceId) return;
+    permissionAsks.syncReport(deviceId, report);
+  }, [deviceId, report]);
+
+  useEffect(() => {
+    if (!deviceId) return;
+    const check = async (): Promise<DevicePermissionReport | null> => {
+      const checked = await api.checkDevicePermissions(deviceId);
+      sync.storeDeviceDetail(checked);
+      sync.refreshSetupGuide();
+      return checked.permissions;
+    };
+    const request = (id: PermissionId, mode?: DevicePermissionRequestMode) =>
+      api.requestDevicePermission(deviceId, id, mode ? { mode } : undefined);
+    return permissionAsks.mount(deviceId, { online, check, request });
+  }, [deviceId, online]);
+
+  const onCheck = () => {
+    if (!deviceId || !online || checkMutation.isPending) return;
+    checkMutation.mutate(undefined, {
+      onSuccess: (fresh) => {
+        if (fresh !== undefined) permissionAsks.syncReport(deviceId, fresh);
+      },
+    });
+  };
+
+  const onOpen = (id: PermissionId, mode?: DevicePermissionRequestMode) => {
+    if (!deviceId || !online) return;
+    const check = async (): Promise<DevicePermissionReport | null> => {
+      const checked = await api.checkDevicePermissions(deviceId);
+      sync.storeDeviceDetail(checked);
+      sync.refreshSetupGuide();
+      return checked.permissions;
+    };
+    const request = (target: PermissionId, targetMode?: DevicePermissionRequestMode) =>
+      api.requestDevicePermission(deviceId, target, targetMode ? { mode: targetMode } : undefined);
+    void permissionAsks.open(deviceId, id, mode, {
+      report: reportRef.current,
+      check,
+      request,
+    });
+  };
+
+  const onSettle = (id: PermissionId) => {
+    if (!deviceId) return;
+    permissionAsks.settle(deviceId, id);
+  };
+
+  return {
+    report,
+    asks,
+    checking: checkMutation.isPending,
+    checkError: checkMutation.error,
+    onOpen,
+    onCheck,
+    onSettle,
+  };
 }
 
 /** A device's processes and machine from its latest sample, read again every 30 seconds (it is never pushed). */
@@ -172,6 +283,51 @@ export function useStorage() {
     staleTime: 0,
     refetchInterval: ({ state }) => (state.data?.devices.some((device) => device.measuring) ? 2_000 : 30_000),
     refetchIntervalInBackground: false,
+  });
+}
+
+/**
+ * A Coordinator's work report (kb/plans/2026-12-17-work-report). Read once when the page opens: a
+ * Coordinator still at work is drawn up to that moment, and a reload brings it up to date.
+ */
+export function useWorkReport(coordinatorId: string) {
+  return useQuery({
+    queryKey: queryKeys.workReport(coordinatorId),
+    queryFn: ({ signal }) => api.getWorkReport(coordinatorId, signal),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    // Read again on each visit (new Tasks), and every 2 s while the public titles are being rewritten: no push says when.
+    refetchOnMount: 'always',
+    refetchInterval: (query) => (query.state.data?.rewrite?.state === 'running' ? 2000 : false),
+  });
+}
+
+/** The report's commits, on their own: the report is drawn without waiting, and a device offline only costs these. */
+export function useWorkReportCommits(coordinatorId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.workReportCommits(coordinatorId),
+    queryFn: ({ signal }) => api.getWorkReportCommits(coordinatorId, signal),
+    enabled,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+}
+
+/** Rewrites the titles that have no public title yet; the labels are read again when it answers. */
+export function useRewriteWorkReport(coordinatorId: string) {
+  return useMutation({
+    mutationFn: () => api.rewriteWorkReportLabels(coordinatorId),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.workReport(coordinatorId) }),
+  });
+}
+
+/** The user's edits of the public titles; the labels are read again when it answers. */
+export function useSaveWorkReportLabels(coordinatorId: string) {
+  return useMutation({
+    mutationFn: (input: import('@vibench/http').CoordinatorWorkReportLabelsInput) =>
+      api.saveWorkReportLabels(coordinatorId, input),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.workReport(coordinatorId) }),
   });
 }
 

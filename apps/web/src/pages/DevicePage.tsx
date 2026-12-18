@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { MasterPanel, SubPanel } from '@/features/devices/AccessPanels.tsx';
 import { AgentList } from '@/features/devices/AgentList.tsx';
 import { CheckList } from '@/features/devices/CheckList.tsx';
+import { PermissionsSection } from '@/features/devices/PermissionsSection.tsx';
 import { ProcessPanel } from '@/features/devices/ProcessPanel.tsx';
 import {
   DeviceName,
@@ -171,6 +172,8 @@ function DeviceBody({
       <Section title="Agent">
         <AgentList device={device} now={now} />
       </Section>
+
+      <PermissionsSection device={device} />
 
       <Section
         title="检查清单"

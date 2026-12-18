@@ -404,6 +404,7 @@ describe('推送的 Issue 和会话写进缓存', () => {
       access: { subDevices: [], masters: [] },
       agents: [],
       checks: [],
+      permissions: null,
     };
 
     sync.storeDeviceDetail(detail);

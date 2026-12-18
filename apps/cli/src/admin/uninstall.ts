@@ -23,7 +23,7 @@ const KEPT = [
   'logs',
   'dispatcher.toml',
 ];
-const REMOVED = ['bin', 'versions', 'current', 'previous', 'config.toml', 'run'];
+const REMOVED = ['bin', 'Vibench.app', 'versions', 'current', 'previous', 'config.toml', 'run'];
 
 /** A folder that looks like a Vibench home, not something a wrong VIBENCH_HOME points at. */
 function looksLikeHome(ctx: AdminContext): boolean {
@@ -55,7 +55,7 @@ export async function uninstall(ctx: AdminContext, options: { purgeData: boolean
     for (const name of REMOVED) rmSync(join(home, name), { recursive: true, force: true });
     const kept = readdirSync(home).filter((name) => KEPT.includes(name));
     io.out(
-      `已卸载：后台服务、程序（bin/、versions/）和 config.toml。\n` +
+      `已卸载：后台服务、程序（bin/、Vibench.app、versions/）和 config.toml。\n` +
         `保留了 ${home} 里的 ${kept.join('、') || '（没有）'}：库、主机身份和 worktree 都在，重装后照常使用。\n` +
         (saved
           ? `config.toml 的副本在 ${join(saved, 'config.toml')}（含密钥）：重装后先把它放回 ${paths.config}，再运行 vibench setup，进行中的会话凭据才对得上。\n`
@@ -64,6 +64,7 @@ export async function uninstall(ctx: AdminContext, options: { purgeData: boolean
     );
   }
   io.out(
-    'install.sh 往 ~/.zprofile（和 ~/.bash_profile）加的那行 export PATH="$HOME/.vibench/bin:$PATH" 没有删，不要了就手动删掉。\n',
+    '要清除这台 Mac 上 Vibench.app 的隐私授权记录，请自行运行 tccutil reset All dev.vibench.host。\n' +
+      'install.sh 往 ~/.zprofile（和 ~/.bash_profile）加的那行 export PATH="$HOME/.vibench/bin:$PATH" 没有删，不要了就手动删掉。\n',
   );
 }

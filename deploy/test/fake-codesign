@@ -7,6 +7,7 @@
 for file; do :; done
 built=no
 [ -e "$(dirname "$file")/../build.json" ] && built=yes
+[ ! -d "$file" ] || file="$file/Contents/MacOS/Vibench"
 mode=$1
 identity=
 identifier=
@@ -23,6 +24,7 @@ case $mode in
   --sign)
     log "sign $identifier build.json=$built"
     if [ "$FAKE_CODESIGN_FAIL" = sign ]; then echo "$identity: no identity found" >&2; exit 1; fi
+    [ "$identity" != - ] || exit 0
     grep -v '^# fake-signature ' "$file" > "$file.fake-codesign" && cat "$file.fake-codesign" > "$file" && rm "$file.fake-codesign"
     printf '# fake-signature %s|%s\n' "$identifier" "$identity" >> "$file"
     ;;

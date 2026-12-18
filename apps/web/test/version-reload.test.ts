@@ -388,6 +388,25 @@ describe('托管页面有离线外壳：网页旧时等新版本下载好再刷�
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+  it('每次发现都记版本，写完才找新网页，重新检查也不能抢先', async () => {
+    const { gate, worker, versions, control } = shelled();
+    const pending = Promise.withResolvers<'written'>();
+    const remember = vi.fn(() => pending.promise);
+    gate.remember = remember;
+    versions.current = SAME;
+    await gate.check();
+    await gate.check();
+    expect(remember).toHaveBeenCalledTimes(2);
+    versions.current = HOST_NEWER;
+    await gate.check();
+    control.recheck();
+    await gate.check();
+    expect(worker.updates).toBe(0);
+    pending.resolve('written');
+    await gate.saved;
+    expect(worker.updates).toBe(1);
+  });
+
   it('新版本已经下载好：照现在的规则自动刷新一次', async () => {
     const { gate, worker, reloader, control } = shelled();
     worker.says(NEWER_BUILD);

@@ -317,6 +317,7 @@ export function MobileSurfaces({
       layer === 'settings' ||
       layer === 'record' ||
       layer === 'recap' ||
+      layer === 'commands' ||
       layer === 'issue'
     )
       return;

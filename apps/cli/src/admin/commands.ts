@@ -65,10 +65,11 @@ export function asksForHelp(argv: readonly string[]): boolean {
   return options.includes('--help') || options.includes('-h');
 }
 
-/** Exactly --from <package>, --yes and the explicit acknowledgement, in any order. */
-export function sessionUpgradeSource(argv: readonly string[]): string | undefined {
-  if (argv[0] !== 'upgrade' || argv.length !== 5) return;
+/** Optional --from <package>, --yes and the explicit acknowledgement, in any order. */
+export function sessionUpgradeSource(argv: readonly string[]): string | null | undefined {
+  if (argv[0] !== 'upgrade' || (argv.length !== 5 && argv.length !== 3)) return;
   if (!argv.includes('--yes') || !argv.includes('--allow-stopping-all-sessions')) return;
+  if (argv.length === 3) return null;
   const from = argv.indexOf('--from');
   const path = argv[from + 1];
   if (from > 0 && path && !path.startsWith('-')) return path;

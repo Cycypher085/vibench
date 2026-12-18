@@ -181,12 +181,10 @@ new IntersectionObserver(
 K.deck($('deck'), { cols: narrow ? 'c' : 'lc' });
 $('deck').setAttribute('aria-label', '演示：Deck');
 
-/* ── 轨道 ──
-   a 是主线，b 是 search-page 那条：分工以后从主线分出来，夜里并回去。
-   走到哪亮到哪；问题没答时 b 停在 11:38 的黄灯前，a 照走。过了 14:20 还没答，就按建议接着走。 */
+/* ── 轨道 ── 一条线从 09:12 的灯走到底，滚到哪亮到哪。 */
 const line = K.$('.line'),
   stops = K.$$('[data-stop]');
-const part = (attr, k) => K.$$(`[${attr}="${k}"]`, line);
+const base = K.$('.rails .base'), lit = K.$('.rails .lit'), head = K.$('.rails .head'), shade = $('rail-base');
 let geo = null;
 function measure() {
   const box = line.getBoundingClientRect();
@@ -195,24 +193,18 @@ function measure() {
     return [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2];
   };
   const [x, y0] = mid(stop('start'));
-  const d = mid(stop('ask'))[0] - x;
-  const yOf = Object.fromEntries(stops.map((s) => [s.dataset.stop, mid(s)[1]]));
-  geo = { x, d, y0, y1: line.offsetHeight, yOf, split: yOf.split + 34, join: yOf.night - 34 };
-  const { split, join } = geo;
-  part('data-p', 'a').forEach((p) => p.setAttribute('d', `M${x} ${y0}V${geo.y1}`));
-  part('data-p', 'b').forEach((p) => p.setAttribute('d', `M${x} ${split}l${d} ${d}V${join - d}l${-d} ${d}`));
+  geo = { x, y0, y1: line.offsetHeight, yOf: Object.fromEntries(stops.map((s) => [s.dataset.stop, mid(s)[1]])) };
+  base.setAttribute('d', `M${x} ${y0}V${geo.y1}`);
+  // 天黑、天亮两段的灰线在底色够亮处调深，底色一暗就换回原来的灰。data-shade 是占这段高度的四个位置：灰、深、深、灰
+  shade.setAttribute('y1', y0);
+  shade.setAttribute('y2', geo.y1);
+  shade.innerHTML = [['', y0], ...K.$$('.sky', line).flatMap((sky) => {
+    const r = sky.getBoundingClientRect();
+    return sky.dataset.shade.split(' ').map((at, i) => [i === 1 || i === 2 ? 'deep' : '', r.top - box.top + r.height * at]);
+  }), ['', geo.y1]]
+    .map(([name, y]) => `<stop class="${name}" offset="${(y - y0) / (geo.y1 - y0)}"/>`)
+    .join('');
 }
-const clip = (k, h) => {
-  const r = K.$(`#clip-${k} rect`);
-  for (const [n, v] of Object.entries({ x: 0, y: 0, width: line.offsetWidth, height: Math.max(0, h) }))
-    r.setAttribute(n, v);
-};
-const head = (k, x, y, on, held = false) => {
-  const [h] = part('data-h', k);
-  h.setAttribute('transform', `translate(${x} ${y})`);
-  h.style.display = on ? '' : 'none';
-  h.classList.toggle('held', held);
-};
 /** 17:40 那幅画：往下滚，太阳落下去，屏幕上的钟从 17:40 走到 18:52，几条线跟着往前长。 */
 const dusk = $('dusk');
 const tracks = K.$$('[data-track]', dusk).map((g) => {
@@ -240,25 +232,16 @@ function dim() {
   const r = night.getBoundingClientRect();
   bar.classList.toggle('night', r.top < 170 && r.bottom > -80);
 }
-let side = 0,
-  frame = 0;
 function light() {
   if (!geo) return;
   dim();
   leave();
-  const { x, d, y0, y1, yOf, split, join } = geo;
+  const { x, y0, y1, yOf } = geo;
   const h = Math.min(y1, Math.max(y0, innerHeight * 0.55 - line.getBoundingClientRect().top));
-  const held = !A.q1 && h > yOf.ask && h < yOf.talk;
-  const goal = held ? yOf.ask : h;
-  // 停了再走的时候追上去，平时跟着滚动
-  side = K.reduced || Math.abs(goal - side) < 60 || goal < side ? goal : side + (goal - side) * 0.12;
-  clip('a', h);
-  clip('b', side);
-  head('a', x, h, h < y1 - 12);
-  head('b', x + Math.min(d, Math.max(0, Math.min(side - split, join - side))), side, side > split && side < join, held);
+  lit.setAttribute('d', `M${x} ${y0}V${h}`);
+  head.setAttribute('transform', `translate(${x} ${h})`);
+  head.style.display = h < y1 - 12 ? '' : 'none';
   for (const s of stops) s.classList.toggle('on', yOf[s.dataset.stop] < h + 10);
-  cancelAnimationFrame(frame);
-  if (side !== goal) frame = requestAnimationFrame(light);
 }
 addEventListener('scroll', light, { passive: true });
 new ResizeObserver(() => {

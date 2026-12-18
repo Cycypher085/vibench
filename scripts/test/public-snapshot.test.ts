@@ -1,0 +1,162 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve, join } from 'node:path';
+import { match, parseRules } from '../public-snapshot/rules.ts';
+import { buildTree } from '../public-snapshot/tree.ts';
+
+const cli = resolve(import.meta.dirname, '../public-snapshot/cli.ts');
+const scratch = resolve('tmp/2026-12-18-public-snapshot');
+const rules = 'scripts/public-snapshot/exclude.txt';
+
+test('注释归属、目录、隐藏文件和失效规则', () => {
+  const list = parseRules('# a\n# b\nx/\n# c\n**/*.txt');
+  assert.deepEqual(list[0], { pattern: 'x/', reason: 'a b', line: 3 });
+  assert.deepEqual(
+    match(list, ['x/.a', 'x/z/c', 'y.txt', 'z/a.txt']).map((r) => r.paths),
+    [
+      ['x/.a', 'x/z/c'],
+      ['y.txt', 'z/a.txt'],
+    ],
+  );
+  for (const bad of ['x', '# why\n!x', '# why\n/x', '# why\na/../x', '#\nx']) {
+    assert.throws(() => parseRules(bad));
+  }
+  assert.throws(() => match(list, []), /3/);
+});
+
+function fixture(t: import('node:test').TestContext) {
+  mkdirSync(scratch, { recursive: true });
+  const cwd = mkdtempSync(join(scratch, 'test-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  // 测试机不装 gitleaks。仅在这个裸库用例的子进程中模拟 dir 接口。
+  writeFileSync(
+    join(cwd, 'gitleaks'),
+    `#!/bin/sh
+test "$1" = dir && test -f README.md && test ! -e hidden || exit 2
+if test -n "$FAKE_LEAK"; then
+  while test "$1" != --report-path; do shift; done
+  echo '[{"File":"README.md","RuleID":"example","StartLine":1}]' > "$2"
+  exit 10
+fi
+exit 0
+`,
+    { mode: 0o700 },
+  );
+  const env = {
+    ...process.env,
+    PATH: cwd + ':' + process.env.PATH,
+    FAKE_LEAK: '',
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+    VIBENCH_PUBLIC_REPO_URL: join(cwd, 'public.git'),
+    VIBENCH_SNAPSHOT_SCAN_FILE: join(cwd, 'scan'),
+  };
+  const git = (...args: string[]) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trimEnd();
+  const write = (path: string, body: string) => writeFileSync(join(cwd, path), body);
+  git('init', '-q', '-b', 'master');
+  git('config', 'user.name', 'Tester');
+  git('config', 'user.email', 'test@example.org');
+  return { cwd, env, git, write };
+}
+
+test('固定种子，临时索引与逐目录 mktree 一致，保留 blob 和模式', (t) => {
+  const { cwd, write, git } = fixture(t);
+  let seed = 456;
+  const random = () => (seed = (seed * 16807) % 2147483647);
+  for (let i = 0; i < 8; i++) {
+    mkdirSync(join(cwd, 'd' + i));
+    for (let j = 0; j < 6; j++) write('d' + i + '/' + j + '-' + random(), String(random()));
+  }
+  git('add', ...Array.from({ length: 8 }, (_, i) => 'd' + i));
+  git('commit', '-qm', 'base');
+  const paths = git('ls-files').split('\n');
+  const mk = (rows: string[]) =>
+    execFileSync('git', ['mktree'], { cwd, input: rows.join('\n') + '\n', encoding: 'utf8' }).trim();
+  for (let i = 0; i < 5; i++) {
+    const d = 'd' + (random() % 8);
+    const prefix = String(random() % 6);
+    const removed = match(parseRules('# reason\n' + d + '/\n# reason\n*/' + prefix + '-*'), paths).flatMap(
+      (r) => r.paths,
+    );
+    const rows = git('ls-tree', 'HEAD')
+      .split('\n')
+      .map((row) => row.split('\t')[1])
+      .filter((dir) => dir !== d)
+      .map((dir) => {
+        const keep = git('ls-tree', 'HEAD:' + dir)
+          .split('\n')
+          .filter((row) => !row.includes('\t' + prefix + '-'));
+        return '040000 tree ' + mk(keep) + '\t' + dir;
+      });
+    assert.equal(buildTree('HEAD', removed, cwd), mk(rows));
+  }
+  assert.equal(git('diff', '--cached'), '');
+});
+
+test('只发布确认过的树，重扫并核对父提交，裸库仅增加一个快照', (t) => {
+  const { cwd, env, write, git } = fixture(t);
+  const run = (status: number, ...args: string[]) => {
+    const result = spawnSync(process.execPath, [cli, ...args], { cwd, env, encoding: 'utf8' });
+    assert.equal(result.status, status, result.stderr + result.stdout);
+    return result.stdout + result.stderr;
+  };
+  write('a', 'unchanged');
+  git('add', 'a');
+  git('commit', '-qm', 'private');
+  const trailer = 'Snapshot-Of: ' + git('rev-parse', 'HEAD');
+  const root = git('commit-tree', 'HEAD^{tree}', '-m', trailer);
+  git('init', '--bare', '-q', '-b', 'master', 'public.git');
+  const remote = (...args: string[]) => git('--git-dir=public.git', ...args);
+  git('push', '-q', env.VIBENCH_PUBLIC_REPO_URL, root + ':refs/heads/master');
+  mkdirSync(join(cwd, 'scripts/public-snapshot'), { recursive: true });
+  write(rules, '# self\n' + rules + '\n# private\nhidden');
+  write('hidden', 'canary');
+  write('README.md', 'hidden\ncanary\nhello@example.org');
+  write('image.png', 'image');
+  git('add', 'scripts', 'README.md', 'image.png', 'hidden');
+  git('commit', '-qm', 'changes canary');
+  write(rules, '# self\n' + rules + '\n# private\nhiddden');
+  git('commit', '-qam', 'typo');
+  assert.match(run(2, 'prepare'), /第 4 行/);
+  write(rules, '# self\n' + rules + '\n# private\nhidden');
+  git('commit', '-qam', 'restore');
+  assert.match(run(2, 'prepare'), /清单/);
+  write('scan', '测试\tcanary');
+  const output = run(1, 'prepare');
+  const dir = join(cwd, output.match(/tmp\/[^\s]+\/report.md/)![0], '..');
+  const report = () => readFileSync(join(dir, 'report.md'), 'utf8');
+  assert.doesNotMatch(report() + output, /canary/);
+  assert.match(report(), /README.md:2/);
+  write('scan', '测试\tabsent');
+  env.FAKE_LEAK = '1';
+  run(1, 'prepare');
+  assert.match(report(), /example README.md:1/);
+  env.FAKE_LEAK = '';
+  run(0, 'prepare');
+  assert.match(report(), /README.md:3/);
+  assert.match(report(), /image.png/);
+  const message = join(dir, 'message.txt');
+  const publish = ['publish', '--rev', 'master', '--message', message];
+  const confirmed = [...publish, '--confirm', dir.slice(-12)];
+  run(0, ...publish);
+  run(2, ...publish, '--confirm', '000000000000');
+  run(2, ...confirmed);
+  writeFileSync(message, readFileSync(message, 'utf8').replace('待写', 'one\ntwo\nthree'));
+  write('scan', '测试\tcanary');
+  run(1, ...confirmed);
+  assert.equal(remote('rev-parse', 'master'), root);
+  write('scan', '测试\tabsent');
+  const moved = git('commit-tree', root + '^{tree}', '-p', root, '-m', trailer);
+  git('push', '-q', env.VIBENCH_PUBLIC_REPO_URL, moved + ':refs/heads/master');
+  run(2, ...confirmed);
+  assert.equal(remote('rev-parse', 'master'), moved);
+  run(0, 'prepare');
+  run(0, ...confirmed);
+  assert.equal(remote('rev-parse', 'master^'), moved);
+  assert.equal(remote('rev-list', '--count', 'master'), '3');
+  assert.equal(remote('rev-parse', 'master^{tree}').slice(0, 12), dir.slice(-12));
+  assert.equal(remote('ls-tree', '-r', '--name-only', 'master'), 'README.md\na\nimage.png');
+  assert.match(run(0, 'prepare'), /没有变化/);
+});

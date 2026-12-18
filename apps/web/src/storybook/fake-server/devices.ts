@@ -1,7 +1,19 @@
 import type { ApiClient } from '@/lib/api/client.ts';
-import type { Device, DeviceCheck, DeviceDetail, PairingCode } from '@/lib/api/types.ts';
+import type {
+  Device,
+  DeviceCheck,
+  DeviceDetail,
+  DevicePermissionId,
+  DevicePermissionOutcome,
+  DevicePermissionRequestId,
+  PairingCode,
+  RequestDevicePermissionInput,
+  RequestDevicePermissionResponse,
+} from '@/lib/api/types.ts';
+import { SUGGESTED } from '@/lib/permissions.ts';
 import { apiError, notFound, type Stage, unknownAgent } from './stage.ts';
 import { requirePasskeyVerification } from './account.ts';
+import { setStep } from './setup-guide.ts';
 import type { DeviceParts } from './world.ts';
 
 // A device's details, checking it again, its SSH address, removing it, access between two devices,
@@ -21,6 +33,8 @@ export function deviceCalls(
   ApiClient,
   | 'getDevice'
   | 'checkDevice'
+  | 'checkDevicePermissions'
+  | 'requestDevicePermission'
   | 'setSshTarget'
   | 'removeDevice'
   | 'authorizeAccess'
@@ -37,6 +51,19 @@ export function deviceCalls(
     checkDevice: (deviceId) => {
       stage.deviceWrites.push({ call: 'checkDevice', deviceId });
       return stage.answer('checkDevice', () => check(stage, deviceId));
+    },
+    checkDevicePermissions: (deviceId) => {
+      stage.deviceWrites.push({ call: 'checkDevicePermissions', deviceId });
+      return stage.answer('checkDevicePermissions', () => checkPermissions(stage, deviceId));
+    },
+    requestDevicePermission: (deviceId, permission, input) => {
+      stage.deviceWrites.push({
+        call: 'requestDevicePermission',
+        deviceId,
+        permission,
+        ...(input?.mode ? { mode: input.mode } : {}),
+      });
+      return stage.answer('requestDevicePermission', () => requestPermission(stage, deviceId, permission, input));
     },
     setSshTarget: (deviceId, sshTarget) => {
       stage.deviceWrites.push({ call: 'setSshTarget', deviceId, sshTarget });
@@ -172,11 +199,17 @@ function parts(stage: Stage, deviceId: string): DeviceParts {
     access: { subDevices: [], masters: [] },
     agents: [unknownAgent('claude'), unknownAgent('codex'), unknownAgent('agy')],
     checks: [],
+    permissions: null,
   });
 }
 
 function detail(stage: Stage, deviceId: string): DeviceDetail {
-  return { ...stage.device(deviceId), ...parts(stage, deviceId) };
+  const held = parts(stage, deviceId);
+  const device = stage.device(deviceId);
+  const permissions = held.permissions
+    ? { ...held.permissions, stale: !device.online || held.permissions.stale }
+    : null;
+  return { ...device, ...held, permissions };
 }
 
 function offline(): never {
@@ -196,6 +229,75 @@ function check(stage: Stage, deviceId: string): DeviceDetail {
   });
   stage.setDevice(device, fields);
   return detail(stage, deviceId);
+}
+
+const ALL_PERMISSION_IDS: readonly DevicePermissionId[] = [
+  'full_disk_access',
+  'accessibility',
+  'screen_recording',
+  'automation_system_events',
+  'automation_finder',
+  'local_network',
+  'developer_tools',
+];
+
+function checkPermissions(stage: Stage, deviceId: string): DeviceDetail {
+  const device = stage.device(deviceId);
+  if (!device.online) offline();
+  const held = parts(stage, deviceId);
+  const now = stage.now();
+  const next =
+    stage.world.recheckPermissions && deviceId in stage.world.recheckPermissions
+      ? stage.world.recheckPermissions[deviceId]
+      : (held.permissions ?? {
+          holder: { name: 'Vibench', path: '/Applications/Vibench.app', bundleId: 'dev.vibench.host' },
+          screenLocked: false,
+          items: ALL_PERMISSION_IDS.map((id) => ({
+            id,
+            status: id === 'local_network' || id === 'developer_tools' ? 'unknown' : 'not_determined',
+          })),
+          checkedAt: now,
+          stale: false,
+        });
+  held.permissions = next ? { ...next, checkedAt: now, stale: false } : null;
+  if (stage.world.setupGuide && held.permissions) {
+    const allSuggested = SUGGESTED.every((id) =>
+      held.permissions!.items.some((item) => item.id === id && item.status === 'granted'),
+    );
+    if (allSuggested) stage.world.setupGuide = setStep(stage.world.setupGuide, 'permissions', 'done');
+  }
+  stage.setDevice(device);
+  return detail(stage, deviceId);
+}
+
+function requestPermission(
+  stage: Stage,
+  deviceId: string,
+  permission: DevicePermissionRequestId,
+  input?: RequestDevicePermissionInput,
+): RequestDevicePermissionResponse {
+  const device = stage.device(deviceId);
+  if (!device.online) offline();
+  const held = parts(stage, deviceId);
+  const report = held.permissions;
+  const override = stage.world.permissionOutcomes?.[deviceId]?.[permission];
+  if (override) return { outcome: override };
+  if (report?.screenLocked) return { outcome: 'screen_locked' };
+  if (input?.mode === 'settings') return { outcome: 'settings_opened' };
+  if (permission === 'full_disk_access' || permission === 'developer_tools') return { outcome: 'settings_opened' };
+  const statusOf = (id: DevicePermissionId) => report?.items.find((item) => item.id === id)?.status ?? 'not_determined';
+  if (permission === 'screen_recording') return { outcome: 'prompted' };
+  if (permission === 'automation') {
+    const pair = [statusOf('automation_finder'), statusOf('automation_system_events')];
+    if (pair.every((s) => s === 'granted')) return { outcome: 'already_granted' };
+    if (pair.every((s) => s === 'denied')) return { outcome: 'settings_opened' };
+    return { outcome: 'prompted' };
+  }
+  const status = statusOf(permission);
+  if (status === 'granted') return { outcome: 'already_granted' };
+  if (status === 'denied') return { outcome: 'settings_opened' };
+  const outcome: DevicePermissionOutcome = 'prompted';
+  return { outcome };
 }
 
 const SSH_TARGET = /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*(?::[0-9]{1,5})?$/;

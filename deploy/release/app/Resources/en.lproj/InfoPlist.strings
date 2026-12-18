@@ -1,0 +1,12 @@
+"NSAppleEventsUsageDescription" = "An agent in a Vibench session wants to control other apps to complete your requested task. This permission also applies to other Vibench sessions.";
+"NSContactsUsageDescription" = "An agent in a Vibench session wants to look up a contact’s email address or phone number. This permission also applies to other Vibench sessions.";
+"NSCalendarsUsageDescription" = "An agent in a Vibench session wants to read and edit your calendars to find free time and schedule or reschedule events. This permission also applies to other Vibench sessions.";
+"NSCalendarsFullAccessUsageDescription" = "An agent in a Vibench session wants to read and edit your calendars to find free time and schedule or reschedule events. This permission also applies to other Vibench sessions.";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "An agent in a Vibench session wants to add events to your calendar. This permission also applies to other Vibench sessions.";
+"NSPhotoLibraryUsageDescription" = "An agent in a Vibench session wants to find and work with photos in your library for the current task. This permission also applies to other Vibench sessions.";
+"NSPhotoLibraryAddUsageDescription" = "An agent in a Vibench session wants to save images to your photo library. This permission also applies to other Vibench sessions.";
+"NSRemindersUsageDescription" = "An agent in a Vibench session wants to view and update the reminders you specify. This permission also applies to other Vibench sessions.";
+"NSSpeechRecognitionUsageDescription" = "An agent in a Vibench session wants to transcribe audio you provide. This permission also applies to other Vibench sessions.";
+"NSBluetoothAlwaysUsageDescription" = "An agent in a Vibench session wants to connect to a Bluetooth device you specify. This permission also applies to other Vibench sessions.";
+"NSLocalNetworkUsageDescription" = "An agent in a Vibench session wants to connect to devices on your local network, such as a development server you specify. This permission also applies to other Vibench sessions.";
+"NSRemindersFullAccessUsageDescription" = "An agent in a Vibench session wants to view and update the reminders you specify. This permission also applies to other Vibench sessions.";

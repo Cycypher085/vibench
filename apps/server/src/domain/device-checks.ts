@@ -42,6 +42,7 @@ const noAccess: Record<string, { detail: string; fix: string }> = {
 
 export class DeviceChecks {
   accessDetail?: (id: string) => DeviceDetail['access'];
+  permissionsDetail?: (id: string) => DeviceDetail['permissions'];
   private pending = new Map<string, Promise<void>>();
   private db: Db;
   private gateway: DispatcherGateway;
@@ -119,7 +120,12 @@ export class DeviceChecks {
   }
 
   detail(deviceId: string): DeviceDetail {
-    return { ...this.devices.get(deviceId), access: this.accessDetail?.(deviceId) ?? {masters: [], subDevices: []}, checks: this.present(deviceId) };
+    return {
+      ...this.devices.get(deviceId),
+      access: this.accessDetail?.(deviceId) ?? { masters: [], subDevices: [] },
+      checks: this.present(deviceId),
+      permissions: this.permissionsDetail?.(deviceId) ?? null,
+    };
   }
 
   present(deviceId: string): DeviceCheck[] {

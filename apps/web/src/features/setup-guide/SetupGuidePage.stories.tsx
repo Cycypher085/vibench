@@ -14,7 +14,9 @@ import {
   FIRST_RUN_ID,
   firstRunWorld,
   guideWorld,
+  permissionReport,
   ready,
+  VIBENCH_HOLDER,
 } from '@/storybook/scenes/setup-guide.ts';
 import { SetupGuidePage } from './SetupGuidePage.tsx';
 
@@ -52,14 +54,109 @@ const next = (name: string) => body().findByRole('button', { name });
 // ---- 第 1 步 ----
 
 export const Permissions: Story = {
-  name: '第 1 步 · 系统授权',
+  name: '第 1 步 · 系统授权（全部没有）',
   parameters: at('permissions'),
   play: async () => {
     await body().findByRole('heading', { name: '先定好 Agent 在这台 Mac 上能做什么' });
+    await body().findByRole('button', { name: '重新检查' });
     oneBlack();
     await userEvent.click(await next('先跳过'));
     await body().findByRole('heading', { name: '登录你平时用的 Agent' });
     expect(server.world.setupGuide!.steps[0]).toEqual({ id: 'permissions', status: 'skipped' });
+  },
+};
+export const PermissionsAllGranted: Story = {
+  name: '第 1 步 · 全部允许',
+  parameters: at('permissions', {
+    permissions: permissionReport({
+      full_disk_access: 'granted',
+      accessibility: 'granted',
+      screen_recording: 'granted',
+      automation_finder: 'granted',
+      automation_system_events: 'granted',
+    }),
+  }),
+  play: async () => {
+    await body().findByText('都打开了');
+    oneBlack();
+    const go = await next('继续');
+    expect(go).toHaveClass('go');
+  },
+};
+export const PermissionsWaiting: Story = {
+  name: '第 1 步 · 等待中（完全磁盘访问「+」与屏幕录制再确认）',
+  parameters: at('permissions'),
+  play: async () => {
+    const fda = await body().findByRole('group', { name: '完全磁盘访问' });
+    await userEvent.click(await within(fda).findByRole('button', { name: '去打开' }));
+    await within(fda).findByText(/⇧⌘G/);
+    within(fda).getByText(VIBENCH_HOLDER.path);
+
+    const sr = await body().findByRole('group', { name: '屏幕录制' });
+    await userEvent.click(await within(sr).findByRole('button', { name: '去打开' }));
+    await within(sr).findByText(/绕过系统私有的窗口选择器/);
+    within(sr).getByRole('button', { name: '打开系统设置' });
+
+    // 模拟用户在系统设置里打开屏幕录制，点击重新检查后变「已允许」并自动发一次截屏请求
+    server.world.recheckPermissions = {
+      dev_local: permissionReport({ screen_recording: 'granted' }),
+    };
+    await userEvent.click(await next('重新检查'));
+    await within(sr).findByText('已允许');
+    await within(sr).findByText(/绕过窗口选择器/);
+    const srCalls = server.deviceWrites.filter(
+      (write) => write.call === 'requestDevicePermission' && write.permission === 'screen_recording',
+    );
+    expect(srCalls).toHaveLength(2);
+  },
+};
+export const PermissionsUnchecked: Story = {
+  name: '第 1 步 · 没查过',
+  parameters: at('permissions', { permissions: null }),
+  play: async () => {
+    await body().findByRole('button', { name: '立即检查' });
+    const fda = await body().findByRole('group', { name: '完全磁盘访问' });
+    await within(fda).findByText(/要打开的话，在 系统设置/);
+  },
+};
+export const PermissionsLocked: Story = {
+  name: '第 1 步 · 锁屏',
+  parameters: at('permissions', { permissions: permissionReport({}, { screenLocked: true }) }),
+  play: async () => {
+    const ax = await body().findByRole('group', { name: '辅助功能' });
+    await userEvent.click(await within(ax).findByRole('button', { name: '去打开' }));
+    await within(ax).findByText(/锁着屏，现在弹框也看不到/);
+  },
+};
+export const PermissionsDeniedAndUnknown: Story = {
+  name: '第 1 步 · 拒绝过、查不到与没连局域网',
+  parameters: at('permissions', {
+    permissions: permissionReport({
+      automation_finder: 'denied',
+      automation_system_events: 'not_determined',
+      local_network: 'unknown',
+      developer_tools: 'unknown',
+    }),
+    permissionOutcomes: {
+      dev_local: { local_network: 'unavailable' },
+    },
+  }),
+  play: async () => {
+    const auto = await body().findByRole('group', { name: '控制其他 App' });
+    await within(auto).findByText(/之前点过「不允许」/);
+    await userEvent.click(within(auto).getByRole('button', { name: '去设置里打开' }));
+    await waitFor(() =>
+      expect(server.deviceWrites).toContainEqual({
+        call: 'requestDevicePermission',
+        deviceId: 'dev_local',
+        permission: 'automation',
+        mode: 'settings',
+      }),
+    );
+
+    const lan = await body().findByRole('group', { name: '本地网络' });
+    await userEvent.click(within(lan).getByRole('button', { name: '去点一下' }));
+    await within(lan).findByText(/现在没连局域网，连上后再点/);
   },
 };
 export const Offline: Story = {
@@ -74,22 +171,34 @@ const NINE: [PermissionId, PermissionState][] = [
   ['full_disk_access', 'off'],
   ['full_disk_access', 'wait'],
   ['screen_recording', 'wait'],
+  ['screen_recording', 'on'],
   ['automation', 'wait'],
   ['accessibility', 'on'],
   ['accessibility', 'late'],
   ['accessibility', 'locked'],
   ['automation', 'denied'],
+  ['local_network', 'unavailable'],
   ['local_network', 'na'],
   ['developer_tools', 'unknown'],
   ['local_network', 'asked'],
 ];
 export const PermissionStates: Story = {
-  name: '一项授权的九种状态',
+  name: '一项授权的全部状态',
   render: () => (
     <div className="crd dk sg" style={{ display: 'block', overflow: 'auto', height: '100dvh' }}>
       <div className="sg-body">
         {NINE.map(([id, state], i) => (
-          <PermissionRow key={i} id={id} state={state} device="Atlas" holder="Vibench" first={i === 0} onOpen={() => undefined} />
+          <PermissionRow
+            key={i}
+            id={id}
+            state={state}
+            device="Atlas"
+            holder="Vibench"
+            holderPath={VIBENCH_HOLDER.path}
+            first={i === 0}
+            screenFollowUp={id === 'screen_recording' && state === 'on'}
+            onOpen={() => undefined}
+          />
         ))}
       </div>
     </div>

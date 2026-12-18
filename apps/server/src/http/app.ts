@@ -91,10 +91,23 @@ import {
   savePromptBody,
   saveSessionTemplateBody,
   saveSideAgentSettingsBody,
+  saveReportLabelsBody,
   updateSessionBody,
 } from './schemas.ts';
-import type { PushEvent, StreamSessionsResponse } from '@vibench/http';
-import { streamQuerySessionIds, streamSessionsBody } from './schemas.ts';
+import type {
+  DevicePermissionOutcome,
+  DevicePermissionRequestId,
+  DevicePermissionRequestMode,
+  PushEvent,
+  RequestDevicePermissionResponse,
+  StreamSessionsResponse,
+} from '@vibench/http';
+import {
+  devicePermissionParam,
+  requestDevicePermissionBody,
+  streamQuerySessionIds,
+  streamSessionsBody,
+} from './schemas.ts';
 import type { AgentPresets } from '../domain/agent-presets.ts';
 import type { AgentDirectory } from '../domain/agent-directory.ts';
 import { type Context, Hono } from 'hono';
@@ -104,6 +117,8 @@ import { usagePageBody } from './schemas.ts';
 import { tunnelContextOf } from '../relay/ingress.ts';
 import { BODY_LIMITS, readBodyBytes, readBodyText } from './body.ts';
 import type { CoordinatorService } from '../domain/coordinators.ts';
+import { readWorkReport } from '../domain/work-report/read.ts';
+import type { ReportRewriter } from '../domain/work-report/rewrite.ts';
 import type { SessionsApi } from '@vibench/sessions';
 import { coordinatorMcp } from './mcp.ts';
 import { issuesOwner } from '../domain/issue-sessions/events.ts';
@@ -128,6 +143,7 @@ import {
 import type { HerdrDirectory } from '../domain/herdr.ts';
 import type { DeviceService } from '../domain/devices.ts';
 import type { DeviceChecks } from '../domain/device-checks.ts';
+import type { DevicePermissions } from '../domain/device-permissions.ts';
 import type { VersionAddress } from '../domain/issue-sessions/issue-items.ts';
 import type { IssueService } from '../domain/issue-service.ts';
 import type { ProjectService } from '../domain/projects.ts';
@@ -196,6 +212,7 @@ export interface HttpDeps {
   monitor: MonitorDirectory;
   storage: StorageDirectory;
   deviceChecks: DeviceChecks;
+  devicePermissions: DevicePermissions;
   deviceAccess: DeviceAccessService;
   agentDirectory: AgentDirectory;
   coordinator: CoordinatorService;
@@ -209,6 +226,7 @@ export interface HttpDeps {
   sessionTemplates: SessionTemplateService;
   reporter: Reporter;
   sideAgentSettings: ReporterSettingsService;
+  reportRewriter: ReportRewriter;
   followUpAgentSettings: FollowUpAgentSettingsService;
   claudeRuntimeSettings: ClaudeRuntimeSettingsService;
   claudeApiCredentials: ClaudeApiCredentialsService;
@@ -655,6 +673,16 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
     await deps.deviceChecks.run(c.req.param('id'));
     return c.json({ device: deps.deviceChecks.detail(c.req.param('id')) });
   });
+  app.post('/api/devices/:id/permissions/check', async (c) => {
+    await deps.devicePermissions.run(c.req.param('id'));
+    return c.json({ device: deps.deviceChecks.detail(c.req.param('id')) });
+  });
+  app.post('/api/devices/:id/permissions/:permission/request', async (c) => {
+    const id = c.req.param('id');
+    const permission = parse(devicePermissionParam, c.req.param('permission'));
+    const { mode } = await readBody(c, requestDevicePermissionBody);
+    return c.json(await requestDevicePermission(deps.devicePermissions, id, permission, mode));
+  });
   // The device page's processes and charts, polled (kb/docs/server-api.md「设备的进程与资源」).
   app.get('/api/devices/:id/monitor', (c) => {
     const id = devices.get(c.req.param('id')).id;
@@ -743,6 +771,18 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
     const { have } = parse(coordinatorOverviewQuery, c.req.query());
     return c.json(deps.coordinator.overview(c.req.param('id'), c.get('user').id, have));
   });
+  app.get('/api/coordinators/:id/work-report', (c) =>
+    c.json(readWorkReport(deps.db, deps.coordinator.coordinators, c.req.param('id'))),
+  );
+  app.get('/api/coordinators/:id/work-report/commits', async (c) =>
+    c.json(await deps.coordinator.workReportCommits(c.req.param('id'))),
+  );
+  app.post('/api/coordinators/:id/work-report/rewrite', async (c) =>
+    c.json(await deps.reportRewriter.start(c.req.param('id'), c.get('user').id)),
+  );
+  app.put('/api/coordinators/:id/work-report/labels', async (c) =>
+    c.json(deps.reportRewriter.save(c.req.param('id'), await readBody(c, saveReportLabelsBody))),
+  );
   app.get('/api/coordinators/:id/tasks/:n', (c) => {
     const n = parse(coordinatorOrdinalParam, c.req.param('n'));
     return c.json(deps.coordinator.task(c.req.param('id'), n));
@@ -1350,6 +1390,43 @@ function readText(c: Ctx): Promise<string> {
 
 function parse<Schema extends ZodType>(schema: Schema, value: unknown): z.output<Schema> {
   return schema.parse(value);
+}
+
+const AUTOMATION_TARGETS = ['automation_finder', 'automation_system_events'] as const;
+const OUTCOME_RANK: Record<DevicePermissionOutcome, number> = {
+  already_granted: 0,
+  unavailable: 1,
+  settings_opened: 2,
+  prompted: 3,
+  screen_locked: 4,
+};
+
+async function requestDevicePermission(
+  devicePermissions: DevicePermissions,
+  deviceId: string,
+  permission: DevicePermissionRequestId,
+  mode?: DevicePermissionRequestMode,
+): Promise<RequestDevicePermissionResponse> {
+  const opts = mode ? { mode } : {};
+  if (permission !== 'automation') return devicePermissions.request(deviceId, { id: permission, ...opts });
+  const report = devicePermissions.present(deviceId);
+  const ungranted =
+    report && !report.stale
+      ? AUTOMATION_TARGETS.filter((id) => report.items.find((item) => item.id === id)?.status !== 'granted')
+      : [...AUTOMATION_TARGETS];
+  const targets =
+    mode === 'settings'
+      ? [ungranted[0] ?? AUTOMATION_TARGETS[0]]
+      : ungranted.length > 0
+        ? ungranted
+        : [...AUTOMATION_TARGETS];
+  let best: DevicePermissionOutcome = 'already_granted';
+  for (const target of targets) {
+    const { outcome } = await devicePermissions.request(deviceId, { id: target, ...opts });
+    if (outcome === 'screen_locked') return { outcome };
+    if (OUTCOME_RANK[outcome] > OUTCOME_RANK[best]) best = outcome;
+  }
+  return { outcome: best };
 }
 
 function setLoginCookie(c: Ctx, config: Config, token: string, ttlMs: number): void {

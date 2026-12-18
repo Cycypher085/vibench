@@ -46,6 +46,75 @@ async function gitFacts(path: string, args: string[]): Promise<string> {
   return result.stdout;
 }
 
+async function history(path: string, args: string[]) {
+  const result = await gitQuery(path, ['log', '--no-show-signature', '--no-notes', ...args]);
+  if (result.exitCode) throw new CommandError('git_failed', 'cannot read commit history', result.stderr);
+  return result.stdout;
+}
+
+type LocalCommit = ResultPayload<'repo.commits'>['commits'][number];
+
+async function commitDetails(path: string, hashes: string[], email: string) {
+  const log = await history(path, [
+    '--no-walk=unsorted',
+    '--no-renames',
+    '--diff-merges=first-parent',
+    '--name-only',
+    '-z',
+    '--format=%x00%H%x00%at%x00%ae%x00%s',
+    ...hashes,
+  ]);
+  // The extra NUL starts a commit. A path cannot be empty, but a title can.
+  const fields = log.split('\0');
+  const commits: LocalCommit[] = [];
+  for (let i = 0; i < fields.length - 1; ) {
+    if (fields[i++] !== '') throw new CommandError('git_failed', 'invalid git log record');
+    const commit = fields[i++]!;
+    const authoredAt = new Date(Number(fields[i++]) * 1000).toISOString();
+    const own = fields[i++] === email && email !== '';
+    const title = fields[i++]!;
+    let code = false;
+    while (fields[i]) if (!/\.(md|mdx|rst|adoc)$/.test(fields[i++]!)) code = true;
+    commits.push({ commit, authoredAt, title, own, code });
+  }
+  return commits;
+}
+
+export async function repoCommits({
+  path,
+  since,
+  until,
+  max,
+}: CommandPayload<'repo.commits'>): Promise<ResultPayload<'repo.commits'>> {
+  if (!statSync(path, { throwIfNoEntry: false })?.isDirectory())
+    throw new CommandError('path_not_found', 'directory does not exist');
+  const probe = await gitQuery(path, ['rev-parse', '--git-dir']);
+  if (probe.exitCode) {
+    if (probe.stderr.includes('not a git repository')) return { commits: [], more: 0 };
+    throw new CommandError('git_failed', 'cannot inspect repository', probe.stderr);
+  }
+  const identity = await gitQuery(path, ['config', '--get', 'user.email']);
+  if (identity.exitCode > 1) throw new CommandError('git_failed', 'cannot read git identity');
+  // --since and --until filter committer time, which can differ arbitrarily from author time.
+  const log = await history(path, ['--branches', '--format=%at %H']);
+  const start = Date.parse(since),
+    end = Date.parse(until);
+  const hashes: string[] = [];
+  let more = 0;
+  for (const line of log.split('\n')) {
+    if (!line) continue;
+    const [seconds, hash] = line.split(' ');
+    const at = Number(seconds) * 1000;
+    if (at < start || at > end) continue;
+    if (hashes.length < max) hashes.push(hash!);
+    else more++;
+  }
+  const commits: LocalCommit[] = [];
+  for (let i = 0; i < hashes.length; i += 256)
+    commits.push(...(await commitDetails(path, hashes.slice(i, i + 256), identity.stdout.trim())));
+  return { commits, more };
+}
+
 export async function repoChanges({
   path,
   since,

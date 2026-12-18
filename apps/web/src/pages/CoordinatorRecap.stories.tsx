@@ -53,6 +53,11 @@ const reads = (card: HTMLElement) => {
 const LONG =
   '两个事情：先查一下有没有之前写好的对接 agy 的 plan 或 note，没有就说没有；再看看上次说的 iPhone 主屏幕 App 打开的是不是新版首页，点 Issue 通知会不会进错地方。查完先告诉我结果，不要直接开工，我看过以后再决定要不要开 Issue。';
 const phone = (theme = 'light') => ({ viewport: { value: 'phone', isRotated: false }, theme });
+/** The phone's Recap is in the 「命令」 menu (Q79). */
+const fromMenu = async () => {
+  await click('命令');
+  await userEvent.click(await body().findByRole('menuitem', { name: /Recap/ }));
+};
 
 export const Work: Story = { name: '自己走一遍 · 点 Recap，或在输入框打 /' };
 
@@ -222,19 +227,20 @@ export const Dark: Story = {
 };
 
 export const Phone: Story = {
-  name: '手机：输入框左边的 Recap，弹框贴底，后退关上；开始打字按钮收起',
+  name: '手机：从输入框左边的「命令」点 Recap，弹框贴底，后退一次回到消息；开始打字按钮收起',
   globals: phone(),
   play: async () => {
     const field = await input();
-    await click('Recap');
+    await fromMenu();
     await asking();
     fits();
     await storyRouter.current!.navigate(-1);
     await waitFor(() => expect(asked()).toBeNull());
+    expect(body().queryByRole('menu')).toBeNull();
     await userEvent.type(field, '好');
-    expect(body().queryByRole('button', { name: 'Recap' })).toBeNull();
+    expect(body().queryByRole('button', { name: '命令' })).toBeNull();
     await userEvent.clear(field);
-    await click('Recap');
+    await fromMenu();
     await userEvent.click(within(await asking()).getByRole('button', { name: '发出' }));
     await waitFor(() => expect(asked()).toBeNull());
     expect(sends()).toEqual([sent('/recap')]);
@@ -245,7 +251,7 @@ export const PhoneWritten: Story = {
   name: '手机：弹框里自己写',
   globals: phone(),
   play: async () => {
-    await click('Recap');
+    await fromMenu();
     await userEvent.type(await own(), '从我问 agy 调研那条开始，重点说 agy');
     fits();
   },

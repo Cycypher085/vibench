@@ -1,0 +1,50 @@
+import { afterAll, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { repoCommits } from '../src/commands/repo.ts';
+
+const root = mkdtempSync(join(tmpdir(), 'commits-'));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+const path = join(root, 'repo');
+const since = '2031-01-02T03:04:05.000Z';
+const args = { path, since, until: since, max: 20 };
+function git(...args: string[]) {
+  const p = Bun.spawnSync(['git', ...args], {
+    cwd: path,
+    env: { ...process.env, GIT_AUTHOR_DATE: since, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' },
+  });
+  if (p.exitCode) throw new Error(p.stderr.toString());
+}
+it('reads all local branches once by author time, including first-parent merges and empty commits', async () => {
+  mkdirSync(path);
+  git('init', '-b', 'main');
+  git('config', 'user.email', 'me@example.test');
+  git('config', 'user.name', 'Me');
+  writeFileSync(join(path, 'hello\nthere.mdx'), 'hello');
+  git('add', '.');
+  git('commit', '-m', 'docs');
+  git('checkout', '-b', 'other');
+  writeFileSync(join(path, 'index.ts'), 'hello');
+  git('add', '.');
+  git('commit', '-m', 'code', '--author=Other <other@example.test>');
+  git('checkout', 'main');
+  git('merge', '--no-ff', 'other', '-m', 'merge');
+  git('checkout', 'other');
+  git('commit', '--allow-empty', '-m', 'empty');
+  const { commits, more } = await repoCommits(args);
+  expect(more).toBe(0);
+  expect(commits).toHaveLength(4);
+  expect(Object.fromEntries(commits.map((c) => [c.title, [c.code, c.own, c.authoredAt]]))).toEqual({
+    docs: [false, true, since],
+    code: [true, false, since],
+    merge: [true, true, since],
+    empty: [false, true, since],
+  });
+  expect((await repoCommits({ ...args, max: 1 })).more).toBe(3);
+  expect((await repoCommits({ ...args, until: '2031-01-02T03:04:04Z' })).commits).toEqual([]);
+});
+it('distinguishes a plain directory from a removed path', async () => {
+  expect(await repoCommits({ ...args, path: root })).toEqual({ commits: [], more: 0 });
+  await expect(repoCommits({ ...args, path: join(root, 'gone') })).rejects.toMatchObject({ code: 'path_not_found' });
+});

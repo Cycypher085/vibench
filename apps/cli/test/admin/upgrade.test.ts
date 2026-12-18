@@ -19,6 +19,95 @@ const root = () => join(work.path, String(++count));
 
 const B = '0.16.0-local.202611130002';
 
+test('stable pointer checks, refuses an incomplete download, upgrades and stops checking at the current version', async () => {
+  let manifest: Record<string, unknown> = {};
+  let data = new Uint8Array(0);
+  let downloads = 0;
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch(req) {
+      if (new URL(req.url).pathname === '/release.json') return Response.json(manifest);
+      downloads++;
+      return new Response(data);
+    },
+  });
+  const host = await installedHost(root(), {
+    env: { http_proxy: 'http://127.0.0.1:1', NO_PROXY: '', no_proxy: '' },
+    config: { 'update.manifest_url': server.url.href + 'release.json' },
+    system: {
+      ...fixedSystem({
+        signature(file) {
+          const identifier = file.endsWith('.app')
+            ? 'dev.vibench.host'
+            : file.endsWith('dispatcher')
+              ? 'dev.vibench.dispatcher'
+              : 'dev.vibench.cli';
+          return {
+            invalid: null,
+            unreadable: null,
+            signature: { teamId: 'YU3FMV36N2', authority: 'Developer ID Application: T', identifier },
+          };
+        },
+      }),
+      run: () => ({ code: 0, stdout: '' }),
+    },
+  });
+  try {
+    const signing = { teamId: 'YU3FMV36N2', identity: 'Developer ID Application: T' };
+    const b = host.build({ version: '1.2.3', signing, appVersion: '2' });
+    manifest = {
+      ...JSON.parse(readFileSync(b.release, 'utf8')),
+      channel: 'stable',
+      apiVersion: 45,
+      tunnelVersion: 1,
+      notes: 'a\u001bb',
+    };
+    const options = { yes: true, force: false };
+    await upgrade(host.ctx, { ...options, check: true, json: true });
+    expect(JSON.parse(host.io.stdout)).toEqual({
+      current: host.a.version,
+      latest: '1.2.3',
+      available: true,
+      affectsPhone: true,
+    });
+    manifest.minUpgradeFrom = '1.0.0';
+    await expect(upgrade(host.ctx, options)).rejects.toThrow('1.0.0');
+    delete manifest.minUpgradeFrom;
+    expect(downloads).toBe(0);
+    await expect(upgrade(host.ctx, options)).rejects.toThrow();
+    expect(readdirSync(host.ctx.paths.run).filter((p) => p.startsWith('download-'))).toEqual([]);
+    expect(host.services.starts.server).toBe(1);
+    const withoutApp = host.build({ version: '1.2.2', signing });
+    const good = manifest;
+    manifest = { ...JSON.parse(readFileSync(withoutApp.release, 'utf8')), channel: 'stable' };
+    data = new Uint8Array(readFileSync(withoutApp.archive));
+    await expect(upgrade(host.ctx, options)).rejects.toThrow('缺少 Vibench.app');
+    manifest = good;
+    data = new Uint8Array(readFileSync(b.archive));
+    data[0] = data[0]! ^ 1;
+    await expect(upgrade(host.ctx, options)).rejects.toThrow('SHA-256');
+    data[0] = data[0]! ^ 1;
+    const original = host.ctx.system.run;
+    host.ctx.system.run = (args) => ({ code: args.at(-1)?.endsWith('.app') ? 1 : 0, stdout: '' });
+    await expect(upgrade(host.ctx, options)).rejects.toThrow('Vibench.app 签名');
+    host.ctx.system.run = original;
+    expect(host.services.starts.server).toBe(1);
+    expect(host.io.stderr).not.toContain('会停掉 Dispatcher');
+    await upgrade(host.ctx, options);
+    expect(host.io.stdout).toContain('ab');
+    expect(host.io.stdout).not.toContain('\u001b');
+    await upgrade(host.ctx, options);
+    expect(downloads).toBe(5);
+    expect(host.io.stderr).not.toContain('条会话在工作');
+    expect(host.services.starts.server).toBe(2);
+    expect(readState(host.ctx.paths).current).toBe('1.2.3');
+  } finally {
+    server.stop(true);
+    await host.services.stopAll();
+  }
+});
+
 describe.concurrent('upgrade', () => {
   test('success: stop, snapshot, switch, start with the new version; one copy of the database only', async () => {
     const host = await installedHost(root());
@@ -75,7 +164,10 @@ describe.concurrent('upgrade', () => {
   }, 30_000);
 
   test('a package whose Server does not start (--test-break): back to the old version, database untouched', async () => {
-    const host = await installedHost(root(), { config: { 'service.health_seconds': '2' }, env: { VIBENCH_ALLOW_TEST_PACKAGE: '1' } });
+    const host = await installedHost(root(), {
+      config: { 'service.health_seconds': '2' },
+      env: { VIBENCH_ALLOW_TEST_PACKAGE: '1' },
+    });
     try {
       const b = host.build({ version: B, migrations: 3, start: 'exit', testOnly: true });
       await expect(upgrade(host.ctx, { from: b.archive, yes: true, force: false })).rejects.toThrow(
@@ -140,7 +232,11 @@ describe.concurrent('upgrade', () => {
 
 describe.concurrent('upgrade refuses before changing anything', () => {
   test('a package with fewer migrations than the database has, --force or not', async () => {
-    const host = await installedHost(root(), { installed: { migrations: 3 }, db: { migrations: 3, rows: [] }, running: false });
+    const host = await installedHost(root(), {
+      installed: { migrations: 3 },
+      db: { migrations: 3, rows: [] },
+      running: false,
+    });
     const b = host.build({ version: B, migrations: 2 });
     for (const force of [false, true])
       await expect(upgrade(host.ctx, { from: b.archive, yes: true, force })).rejects.toThrow(
@@ -152,13 +248,17 @@ describe.concurrent('upgrade refuses before changing anything', () => {
   test('a test package without VIBENCH_ALLOW_TEST_PACKAGE', async () => {
     const host = await installedHost(root(), { running: false });
     const b = host.build({ version: B, migrations: 2, start: 'exit', testOnly: true });
-    await expect(upgrade(host.ctx, { from: b.archive, yes: true, force: false })).rejects.toThrow('VIBENCH_ALLOW_TEST_PACKAGE=1');
+    await expect(upgrade(host.ctx, { from: b.archive, yes: true, force: false })).rejects.toThrow(
+      'VIBENCH_ALLOW_TEST_PACKAGE=1',
+    );
     expect(readdirSync(host.ctx.paths.versions)).toEqual([host.a.version]);
   }, 30_000);
 
   test('the version already current, unless --force; another package under the same version never', async () => {
     const host = await installedHost(root(), { running: false });
-    await expect(upgrade(host.ctx, { from: host.a.archive, yes: true, force: false })).rejects.toThrow(`已经是 ${host.a.version} 了`);
+    await expect(upgrade(host.ctx, { from: host.a.archive, yes: true, force: false })).rejects.toThrow(
+      `已经是 ${host.a.version} 了`,
+    );
     const other = join(work.path, `other-${count}`);
     const { buildPackage } = await import('./support/fake-package.ts');
     const twin = buildPackage(other, { version: host.a.version, migrations: 3 });
@@ -176,31 +276,39 @@ describe.concurrent('upgrade refuses before changing anything', () => {
   test('answered no at the terminal', async () => {
     const host = await installedHost(root(), { answers: ['n'], running: false });
     const b = host.build({ version: B, migrations: 2 });
-    await expect(upgrade(host.ctx, { from: b.archive, yes: false, force: false })).rejects.toThrow('没有确认，什么都没有改');
+    await expect(upgrade(host.ctx, { from: b.archive, yes: false, force: false })).rejects.toThrow(
+      '没有确认，什么都没有改',
+    );
     expect(readdirSync(host.ctx.paths.versions)).toEqual([host.a.version]);
   }, 30_000);
 });
 
 const T = 'ABCDE12345';
 const U = 'ZZZZZ99999';
-const signedBy = (teamId: string | null) => (file: string): FileSignature => ({
-  signature: teamId
-    ? {
-        identifier: file.endsWith('dispatcher') ? 'dev.vibench.dispatcher' : 'dev.vibench.cli',
-        authority: `Developer ID Application: Someone (${teamId})`,
-        teamId,
-      }
-    : { identifier: 'vibench-55aa', authority: 'adhoc', teamId: null },
-  unreadable: null,
-  invalid: null,
-});
+const signedBy =
+  (teamId: string | null) =>
+  (file: string): FileSignature => ({
+    signature: teamId
+      ? {
+          identifier: file.endsWith('dispatcher') ? 'dev.vibench.dispatcher' : 'dev.vibench.cli',
+          authority: `Developer ID Application: Someone (${teamId})`,
+          teamId,
+        }
+      : { identifier: 'vibench-55aa', authority: 'adhoc', teamId: null },
+    unreadable: null,
+    invalid: null,
+  });
 const signing = (teamId: string) => ({ identity: `Developer ID Application: Someone (${teamId})`, teamId });
 
 /**
  * codesign's answers: the installed bin/vibench by `current`, the unpacked new package (versions/.incoming-*) by
  * `incoming`. Records which files were asked about, and which programs of the new package ran.
  */
-async function signedHost(current: string | null, incoming: (file: string) => FileSignature, more: Parameters<typeof installedHost>[1] = {}) {
+async function signedHost(
+  current: string | null,
+  incoming: (file: string) => FileSignature,
+  more: Parameters<typeof installedHost>[1] = {},
+) {
   const asked: string[] = [];
   const system = fixedSystem({
     signature: (file) => {
@@ -225,10 +333,12 @@ describe.concurrent('upgrade checks who signed the new package (P19)', () => {
       const { paths } = host.ctx;
       // The installed bin/vibench and both new programs were asked about.
       expect(host.asked[0]).toBe(join(paths.bin, 'vibench'));
-      expect(host.asked.slice(1).map((file) => file.split('/').slice(-2).join('/')).sort()).toEqual([
-        'bin/vibench',
-        'bin/vibench-dispatcher',
-      ]);
+      expect(
+        host.asked
+          .slice(1)
+          .map((file) => file.split('/').slice(-2).join('/'))
+          .sort(),
+      ).toEqual(['bin/vibench', 'bin/vibench-dispatcher']);
       expect(host.ran.filter((path) => path.includes('.incoming-'))).toEqual([]);
       expect(readdirSync(paths.versions)).toEqual([host.a.version]);
       expect(readlinkSync(paths.current)).toBe(`versions/${host.a.version}`);
@@ -256,7 +366,9 @@ describe.concurrent('upgrade checks who signed the new package (P19)', () => {
     try {
       await upgrade(host.ctx, { from: host.build({ version: B, migrations: 2 }).archive, yes: true, force: false });
       expect(readlinkSync(host.ctx.paths.current)).toBe(`versions/${B}`);
-      expect(host.io.stderr).toContain(`!!! 警告：签名者变了（${T} → ad-hoc），因为设了 VIBENCH_ALLOW_SIGNER_CHANGE=1 才继续。`);
+      expect(host.io.stderr).toContain(
+        `!!! 警告：签名者变了（${T} → ad-hoc），因为设了 VIBENCH_ALLOW_SIGNER_CHANGE=1 才继续。`,
+      );
     } finally {
       await host.services.stopAll();
     }
@@ -275,7 +387,11 @@ describe.concurrent('upgrade checks who signed the new package (P19)', () => {
 
     const same = await signedHost(T, signedBy(T));
     try {
-      await upgrade(same.ctx, { from: same.build({ version: B, migrations: 2, signing: signing(T) }).archive, yes: true, force: false });
+      await upgrade(same.ctx, {
+        from: same.build({ version: B, migrations: 2, signing: signing(T) }).archive,
+        yes: true,
+        force: false,
+      });
       expect(readlinkSync(same.ctx.paths.current)).toBe(`versions/${B}`);
       expect(same.io.stderr).not.toContain('签名');
       expect(same.io.stderr).not.toContain('授权');

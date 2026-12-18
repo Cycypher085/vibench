@@ -12,6 +12,7 @@ import type { WebAuthn } from '@/lib/passkey.ts';
 import { followNotice, type NoticeMessage } from '@/lib/notice-intent.ts';
 import { createPushClient, type NoticeMarks } from '@/lib/push-client.ts';
 import { createAnswerStore } from '@/lib/coordinator-answer-draft.ts';
+import { createPermissionAsksStore } from '@/lib/permissions.ts';
 import { clearQuestionDrafts } from '@/lib/question-draft.ts';
 import type { ShellUpdates } from '@/lib/shell-update.ts';
 import { type DisconnectResult, disconnectHost, pushCleaned, pushCleanupPending } from '@/lib/tunnel/disconnect.ts';
@@ -122,6 +123,9 @@ export const coordinatorDrafts = createKeptDraftStore(drafts);
 
 /** The answer panel's drafts, in this tab's storage, and the submissions on their way. */
 export const answerDrafts = createAnswerStore(tabStorage);
+
+/** Per-device macOS permission waiting state; outlives remounts across breakpoints/steps (R9). */
+export const permissionAsks = createPermissionAsksStore();
 
 /** How long the answer panel says its group was cancelled before it closes. */
 const CANCELLED_SHOWN_MS = 4000;
@@ -342,6 +346,7 @@ export function forgetHost(): void {
   dock.clear();
   clearQuestionDrafts(tabStorage());
   answerDrafts.clearAll();
+  permissionAsks.clear();
   window.history.replaceState(null, '', '/');
 }
 

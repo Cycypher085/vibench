@@ -22,6 +22,7 @@ import {
   dock,
   openVersions,
   panelClock,
+  permissionAsks,
   presence,
   queryClient,
   server,
@@ -97,6 +98,7 @@ const preview: Preview = {
     dock.reset();
     coordinatorDrafts.clear();
     answerDrafts.clearAll();
+    permissionAsks.clear();
     panelClock.clear();
     userClock.reset();
     // And what the story before was still reading or catching up: its server and cache are gone, so

@@ -65,15 +65,23 @@ describe('mentionCandidates：名字以这几个字开头的 active Worker', () 
   });
 });
 
-describe('slashCandidates：开头的 / 列出 /recap，打完整了就收起', () => {
+describe('slashCandidates：开头的 / 列出 /recap、/overview，打完整了就收起', () => {
   const names = (text: string, caret = text.length) => slashCandidates(text, caret).map(({ name }) => name);
 
   it('开头是 /、光标在这一段里、还没打完整：列出来，带一句说明', () => {
     expect(slashCandidates('/', 1)).toEqual([
       { name: '/recap', about: '总结你上次发消息之后的事。后面可以写从什么时候开始' },
+      { name: '/overview', about: '看所有工作现在各到哪了、在等谁。后面可以写侧重看什么' },
     ]);
     expect(names('/rec')).toEqual(['/recap']);
     expect(names('/re 从昨天', 2)).toEqual(['/recap']);
+    expect(names('/ov')).toEqual(['/overview']);
+  });
+
+  it('只列给出的几个：还没说过话时没有 /recap', () => {
+    expect(names('/')).toEqual(['/recap', '/overview']);
+    expect(slashCandidates('/', 1, new Set(['overview'])).map(({ name }) => name)).toEqual(['/overview']);
+    expect(slashCandidates('/', 1, new Set())).toEqual([]);
   });
 
   it('打完整了、打成别的、不在最开头、光标不在这一段里：不列', () => {

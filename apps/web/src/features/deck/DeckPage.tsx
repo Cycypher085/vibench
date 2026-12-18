@@ -120,6 +120,7 @@ function Deck({ scope }: ScopeProps) {
       >
         <DeckHeader name={name} detail={detail} />
         <div className="dk-dock">
+          {scope === null && <UpdateCard />}
           {scope === null && <SetupCard />}
           {active && (
             <StartComposer
@@ -137,7 +138,6 @@ function Deck({ scope }: ScopeProps) {
           )}
         </div>
         <div className="dk-scroll" ref={scroll}>
-          {scope === null && <UpdateCard />}
           {missing ? (
             <div className="dk-zero">
               <h2>找不到这个 Project</h2>

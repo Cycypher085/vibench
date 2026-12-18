@@ -1,0 +1,286 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { paths } from '@/app/paths.ts';
+import { replyAdvance } from '@/storybook/coordinator/work-demo.ts';
+import { playCoordinator } from '@/storybook/fake-server/coordinators.ts';
+import { storyRouter } from '@/storybook/route.ts';
+import { server } from '@/storybook/runtime.ts';
+import { OVERVIEW_ID, overviewWorld } from '@/storybook/scenes/coordinator-overview.ts';
+import { CoordinatorsPage } from './CoordinatorsPage.tsx';
+
+// Overview（kb/plans/2026-12-17-overview-command/index.md「界面」）：三个入口（`/` 提示、输入框下的按钮、最新一张的
+// 「重新整理」）和手机的「命令」菜单；卡片的各种样子，32 个和 111 个 Task 两种规模。数据是定稿 A36-3 用的两份记录。
+
+const meta = {
+  title: 'Coordinator/Overview',
+  id: 'coordinator-overview',
+  component: CoordinatorsPage,
+  parameters: { url: paths.coordinator(OVERVIEW_ID), world: overviewWorld() },
+  globals: { viewport: { value: 'wide', isRotated: false } },
+} satisfies Meta<typeof CoordinatorsPage>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const body = () => within(document.body);
+const button = (name: string | RegExp) => body().findByRole('button', { name });
+const click = async (name: string | RegExp) => userEvent.click(await button(name));
+const input = () => body().findByRole('textbox', { name: /对 Coordinator 说/ });
+const cards = () => body().findAllByRole('region', { name: 'Overview' });
+const latest = async () => (await cards()).at(-1)!;
+const sends = () => server.coordinatorWrites.filter(({ call }) => call === 'send');
+const sent = (text: string) => ({ call: 'send', id: OVERVIEW_ID, text });
+const fits = () => {
+  for (const element of document.querySelectorAll('.crd, .crd .scroll, .crd .center, .recap'))
+    expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth + 1);
+};
+const phone = (theme = 'light') => ({ viewport: { value: 'phone', isRotated: false }, theme });
+const menu = () => body().findByRole('menu', { name: '命令' });
+const grey = (card: HTMLElement) => [...card.querySelectorAll('.stale')].map((each) => each.textContent);
+
+export const Work: Story = { name: '自己走一遍 · 点 Overview，或在输入框打 /' };
+
+export const Ask: Story = {
+  name: '点按钮：直接发出 /overview，输入框里写了一半的话不动；写好后卡片出现',
+  play: async () => {
+    await userEvent.type(await input(), '写了一半');
+    await click('Overview');
+    await waitFor(() => expect(sends()).toEqual([sent('/overview')]));
+    expect(await input()).toHaveValue('写了一半');
+    // Asked already: not again until it is written.
+    await waitFor(async () => expect(await button('Overview')).toBeDisabled());
+    // The words are in the Thread before the Coordinator takes them.
+    await body().findByText('/overview');
+    playCoordinator(server, OVERVIEW_ID, (demo) => replyAdvance(demo));
+    const card = await latest();
+    await within(card).findByText('演示：所有工作都在这里。');
+    expect(card).toHaveTextContent(/\d\d:\d\d 写的/);
+    await waitFor(async () => expect(await button('Overview')).toBeEnabled());
+  },
+};
+
+export const Slash: Story = {
+  name: '在最开头打 /：两个命令都列出来，和按钮是同一份',
+  play: async () => {
+    const field = await input();
+    await userEvent.type(field, '/');
+    const options = await body().findAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual([
+      '/recap总结你上次发消息之后的事。后面可以写从什么时候开始',
+      '/overview看所有工作现在各到哪了、在等谁。后面可以写侧重看什么',
+    ]);
+    await userEvent.type(field, 'ov{Enter}');
+    expect(field).toHaveValue('/overview ');
+    await waitFor(() => expect(body().queryByRole('listbox')).toBeNull());
+    await userEvent.type(field, '重点看分发{Enter}');
+    await waitFor(() => expect(sends()).toEqual([sent('/overview 重点看分发')]));
+  },
+};
+
+export const Written: Story = {
+  name: '写好了（32 个 Task）：树、等你的事、做完的线收成一行留在原处；编号点开原记录',
+  parameters: { world: overviewWorld('written') },
+  play: async () => {
+    const card = await latest();
+    const inside = within(card);
+    expect(card).toHaveTextContent('文档一直没开。');
+    expect(inside.getByRole('group', { name: '等你的事' })).toHaveTextContent('卡着 T30、T16、T14、T17');
+    expect(card.querySelectorAll('.you').length).toBeGreaterThan(0);
+    expect(grey(card)).toEqual([]);
+    expect(card.querySelector('.chg')).toBeNull();
+    // 「多 Agent 主会话」 was all done when written: one row, in its place.
+    const names = [...card.querySelectorAll('.ln-h > b, .all-h > b')].map((name) => name.textContent);
+    expect(names.indexOf('多 Agent 主会话')).toBe(5);
+    const folded = inside.getByRole('button', { name: /多 Agent 主会话/ });
+    await userEvent.click(folded);
+    expect(folded).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(inside.getAllByRole('button', { name: /做完了 \d+ 个/ })[0]!);
+    await userEvent.click(inside.getAllByRole('button', { name: '查看 T14' })[0]!);
+    await body().findByRole('dialog', { name: /T14/ });
+    await userEvent.keyboard('{Escape}');
+    fits();
+  },
+};
+
+export const Changed: Story = {
+  name: '写好后变了：标题栏写出几个变了，说到的那句灰；点「重新整理」再要一张',
+  parameters: { world: overviewWorld('changed') },
+  play: async () => {
+    const card = await latest();
+    expect(card.querySelector('.chg')).toHaveTextContent('写好后有 3 个 Task 变了，新增 1 个');
+    expect(card).toHaveTextContent('在做 → 已交');
+    expect(grey(card).length).toBeGreaterThan(0);
+    expect(within(card).getByRole('region', { name: '写好后新增' })).toHaveTextContent('T33');
+    await userEvent.click(within(card).getByRole('button', { name: '重新整理' }));
+    await waitFor(() => expect(sends()).toEqual([sent('/overview')]));
+  },
+};
+
+export const Older: Story = {
+  name: '更早的一张收成一行，点开是当时的原样：不标变化，没有「重新整理」',
+  parameters: { world: overviewWorld('older') },
+  play: async () => {
+    const [older] = await cards();
+    expect(older).toHaveClass('old');
+    await userEvent.click(within(older!).getByRole('button', { expanded: false }));
+    const opened = (await cards())[0]!;
+    expect(within(opened).queryByRole('button', { name: '重新整理' })).toBeNull();
+    expect(opened).toHaveTextContent('文档一直没开。');
+    expect(within(await latest()).getByRole('button', { name: '重新整理' })).toBeEnabled();
+  },
+};
+
+export const Large: Story = {
+  name: '108 个 Task：整条做完的线各收成一行',
+  parameters: { world: overviewWorld('large') },
+  play: async () => {
+    const card = await latest();
+    expect(card.querySelectorAll('.all').length).toBe(11);
+    fits();
+  },
+};
+
+export const LargeChanged: Story = {
+  name: '最坏的：两小时后 11 个没做完的变了 10 个，Question 答了、Flag 关了',
+  parameters: { world: overviewWorld('large-changed') },
+  play: async () => {
+    const card = await latest();
+    expect(card.querySelector('.chg')).toHaveTextContent('写好后有 10 个 Task 变了，新增 2 个');
+    expect(card.querySelector('.rc-sec.need.settled')).not.toBeNull();
+    expect(card).toHaveTextContent('（下面 5 个都做完了）');
+  },
+};
+
+export const AllDone: Story = {
+  name: '111 个 Task 全部了结：一行一条线',
+  parameters: { world: overviewWorld('all-done') },
+  play: async () => void expect((await latest()).querySelectorAll('.ln').length).toBe(0),
+};
+
+export const Writing: Story = {
+  name: '正在整理：按钮和「重新整理」都不能再点',
+  parameters: { world: overviewWorld('writing') },
+  play: async () => {
+    await within(await latest()).findByText('正在整理所有工作的进展');
+    expect(await button('Overview')).toBeDisabled();
+  },
+};
+
+export const Returned: Story = {
+  name: '被退回补写，回合还在进行：仍显示正在整理',
+  parameters: { world: overviewWorld('returned') },
+  play: async () => void (await within(await latest()).findByText('正在整理所有工作的进展')),
+};
+
+export const Failed: Story = {
+  name: '没写成：再发一次是同一句话',
+  parameters: { world: overviewWorld('failed') },
+  play: async () => {
+    await body().findByText('Coordinator 回复了，但没有写出 Overview');
+    await click('再发一次');
+    await waitFor(() => expect(sends()).toEqual([sent('/overview')]));
+  },
+};
+
+export const Queued: Story = {
+  name: '排着一条 /overview：按钮不能再点',
+  parameters: { world: overviewWorld('queued') },
+  play: async () => void (await waitFor(async () => expect(await button('Overview')).toBeDisabled())),
+};
+
+export const Unplaced: Story = {
+  name: '有 Task 没归线：最后多一段「还没归线」',
+  parameters: { world: overviewWorld('unplaced') },
+  play: async () => {
+    const box = within(await latest()).getByRole('region', { name: '还没归线' });
+    expect(box).toHaveTextContent('Coordinator 没写这 3 个属于哪条线');
+  },
+};
+
+export const Raw: Story = {
+  name: '认不出层级：按原文显示，下面列出全部 Task',
+  parameters: { world: overviewWorld('raw') },
+  play: async () => {
+    const card = await latest();
+    expect(card.querySelector('.raw')).toHaveTextContent('落地页和调查页已经上线');
+    expect(within(card).getByRole('region', { name: '全部 Task' })).toBeInTheDocument();
+  },
+};
+
+export const Narrow: Story = {
+  name: '窄桌面：输入框下面一行放不下，换成「命令」菜单；卡片没有横向滚动',
+  parameters: { world: overviewWorld('changed') },
+  globals: { viewport: { value: 'small', isRotated: false } },
+  play: async () => {
+    await latest();
+    fits();
+    await click('命令');
+    const items = within(await menu()).getAllByRole('menuitem');
+    expect(items.map((item) => item.querySelector('b')!.textContent)).toEqual(['Recap', 'Overview']);
+    await userEvent.click(items[0]!);
+    await body().findByRole('dialog', { name: '要看从什么时候开始的事？' });
+  },
+};
+
+export const Dark: Story = {
+  name: '深色',
+  parameters: { world: overviewWorld('changed') },
+  globals: { ...meta.globals, theme: 'dark' },
+  play: async () => void (await cards()),
+};
+
+export const Phone: Story = {
+  name: '手机：「命令」菜单，点 Overview 直接发出；开始打字按钮收起',
+  globals: phone(),
+  parameters: { world: overviewWorld('written') },
+  play: async () => {
+    const field = await input();
+    await click('命令');
+    const items = within(await menu()).getAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Recap总结你上次发消息之后的事',
+      'Overview看所有工作现在各到哪了、在等谁',
+    ]);
+    await storyRouter.current!.navigate(-1);
+    await waitFor(() => expect(body().queryByRole('menu')).toBeNull());
+    await userEvent.type(field, '好');
+    expect(body().queryByRole('button', { name: '命令' })).toBeNull();
+    await userEvent.clear(field);
+    await click('命令');
+    await userEvent.click(within(await menu()).getByRole('menuitem', { name: /Overview/ }));
+    await waitFor(() => expect(sends()).toEqual([sent('/overview')]));
+    await waitFor(() => expect(body().queryByRole('menu')).toBeNull());
+    await click('命令');
+    expect(within(await menu()).getByRole('menuitem', { name: /Overview/ })).toBeDisabled();
+    await userEvent.click(within(await menu()).getByRole('menuitem', { name: /Recap/ }));
+    await body().findByRole('dialog', { name: '要看从什么时候开始的事？' });
+  },
+};
+
+export const PhoneCard: Story = {
+  name: '手机：卡片往下排，没有横向滚动，编号能点开',
+  parameters: { world: overviewWorld('changed') },
+  globals: phone(),
+  play: async () => {
+    const card = await latest();
+    fits();
+    await userEvent.click(within(card).getAllByRole('button', { name: '查看 T14' })[0]!);
+    await body().findByRole('dialog', { name: /T14/ });
+  },
+};
+
+export const PhoneLarge: Story = {
+  name: '手机：108 个 Task',
+  parameters: { world: overviewWorld('large') },
+  globals: phone(),
+  play: async () => {
+    await latest();
+    fits();
+  },
+};
+
+export const PhoneDark: Story = {
+  name: '手机，深色',
+  parameters: { world: overviewWorld('changed') },
+  globals: phone('dark'),
+};

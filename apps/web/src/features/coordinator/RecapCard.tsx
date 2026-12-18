@@ -50,7 +50,7 @@ export const Recaps = createContext<RecapAccess>({
 });
 
 /** The entries asked for: the ones on the page, the others read one by one while the card is open. */
-function useEntries(seqs: readonly number[]) {
+export function useEntries(seqs: readonly number[]) {
   const { entries, read } = useContext(Recaps);
   const [fetched, setFetched] = useState<ReadonlyMap<number, ThreadEntry>>(new Map());
   const asked = useRef(new Set<number>());
@@ -70,59 +70,77 @@ function useEntries(seqs: readonly number[]) {
   return (seq: number) => entries.find((entry) => entry.seq === seq) ?? fetched.get(seq);
 }
 
-export function RecapCard({ n, recap }: { n: number; recap: BlockRecap }) {
-  const { cards, latest, onToggled } = useContext(Recaps);
-  const state = cards.get(n);
-  // What the user chose by hand, else the newest is open.
+/** A command's card open: by itself while being written or the newest, else as the user chose by hand. */
+export function useCardOpen(state: RecapState | undefined, newest: boolean) {
+  const { onToggled } = useContext(Recaps);
   const [chosen, setChosen] = useState<boolean | null>(null);
-  if (!state) return null;
-  const newest = n === latest;
   const open = state === 'writing' || newest || chosen === true;
   const toggle = () => {
     setChosen(!open);
     onToggled?.();
   };
+  return { open, toggle };
+}
+
+export function RecapCard({ n, recap }: { n: number; recap: BlockRecap }) {
+  const { cards, latest, onAgain } = useContext(Recaps);
+  const state = cards.get(n);
+  const newest = n === latest;
+  const { open, toggle } = useCardOpen(state, newest);
+  if (!state) return null;
   const anchor = recap.written ? { 'data-anchor': recap.written.seq } : {};
-  if (!open) return <FoldedRecap recap={recap} state={state} anchor={anchor} onOpen={toggle} />;
+  const failed = state === 'failed';
+  if (!open)
+    return (
+      <FoldedCard
+        name="Recap"
+        icon={failed ? 'alert' : 'recap'}
+        title={failed ? recapFailed.title : 'Recap'}
+        headline={writtenRecap(recap.written)?.headline}
+        at={(recap.request ?? recap.written)?.at}
+        anchor={anchor}
+        onOpen={toggle}
+      />
+    );
   return (
     <section className="recap" aria-label="Recap" aria-busy={state === 'writing'} {...anchor}>
       {state === 'written' ? (
         <Written recap={recap} onClose={newest ? undefined : toggle} />
-      ) : state === 'failed' ? (
-        <Failed recap={recap} onClose={newest ? undefined : toggle} />
+      ) : failed ? (
+        <CardFailed card={recap} words={recapFailed} onClose={newest ? undefined : toggle} onAgain={onAgain} />
       ) : (
-        <>
-          <Bar icon="recap" title="Recap" />
-          <p className="rc-wait" role="status">
-            正在整理这段时间的事<span>写好了就显示在这里</span>
-          </p>
-        </>
+        <CardWriting icon="recap" title="Recap" words="正在整理这段时间的事" />
       )}
     </section>
   );
 }
 
-/** An older one: a line with its headline, opened by pressing it. */
-function FoldedRecap({
-  recap,
-  state,
+/** An older card: a line with its headline, opened by pressing it. */
+export function FoldedCard({
+  name,
+  icon,
+  title,
+  headline,
+  at,
   anchor,
   onOpen,
 }: {
-  recap: BlockRecap;
-  state: RecapState;
+  /** The card's name for assistive technology: Recap, Overview. */
+  name: string;
+  icon: string;
+  title: string;
+  headline?: string;
+  at?: string;
   anchor: { 'data-anchor'?: number };
   onOpen: () => void;
 }) {
   const { now } = useContext(Recaps);
-  const failed = state === 'failed';
-  const at = (recap.request ?? recap.written)?.at;
   return (
-    <section className="recap old" aria-label="Recap" {...anchor}>
+    <section className="recap old" aria-label={name} {...anchor}>
       <button type="button" className="old-row" aria-expanded={false} onClick={onOpen}>
-        <Ic name={failed ? 'alert' : 'recap'} />
-        <b>{failed ? recapFailed.title : 'Recap'}</b>
-        <span className="t">{writtenRecap(recap.written)?.headline}</span>
+        <Ic name={icon} />
+        <b>{title}</b>
+        <span className="t">{headline}</span>
         {at ? <span className="tm">{clockOn(at, now)}</span> : null}
         <Ic name="chev" />
       </button>
@@ -130,7 +148,21 @@ function FoldedRecap({
   );
 }
 
-function Bar({
+/** While the Router writes it. */
+export function CardWriting({ icon, title, words }: { icon: string; title: string; words: string }) {
+  return (
+    <>
+      <CardBar icon={icon} title={title} />
+      <p className="rc-wait" role="status">
+        {words}
+        <span>写好了就显示在这里</span>
+      </p>
+    </>
+  );
+}
+
+/** The black head of a card; a button closing it again when it was opened by hand. */
+export function CardBar({
   icon,
   title,
   onClose,
@@ -184,14 +216,14 @@ function Written({ recap, onClose }: { recap: BlockRecap; onClose?: () => void }
   );
   return (
     <>
-      <Bar icon="recap" title="Recap" onClose={onClose}>
+      <CardBar icon="recap" title="Recap" onClose={onClose}>
         {range ? (
           <span className="span">
             {range.words}
             <span className="len">，{range.length}</span>
           </span>
         ) : null}
-      </Bar>
+      </CardBar>
       <p className="rc-head">
         <Inline text={written.headline} workers={workers} onWorker={onWorker} />
       </p>
@@ -221,7 +253,8 @@ function Written({ recap, onClose }: { recap: BlockRecap; onClose?: () => void }
   );
 }
 
-function Source({ source }: { source: RecapRef }) {
+/** Where a line comes from: an entry by its time, pressed to go there; an object by its ID. */
+export function Source({ source }: { source: RecapRef }) {
   const { workers, onWorker, onEntry } = useContext(Recaps);
   return (
     <span className="from">
@@ -239,10 +272,21 @@ function Source({ source }: { source: RecapRef }) {
   );
 }
 
-function Failed({ recap, onClose }: { recap: BlockRecap; onClose?: () => void }) {
-  const { onAgain } = useContext(Recaps);
+/** The Router replied without writing it: said so, with the same words to send again on the newest. */
+export function CardFailed({
+  card,
+  words,
+  onClose,
+  onAgain,
+}: {
+  card: BlockRecap;
+  words: { title: string; detail: string };
+  onClose?: () => void;
+  /** Sends the same words again; without it they cannot be. */
+  onAgain: ((text: string) => Promise<unknown>) | undefined;
+}) {
   const [sending, setSending] = useState(false);
-  const { request } = recap;
+  const { request } = card;
   const again = async (text: string) => {
     if (sending) return;
     setSending(true);
@@ -251,9 +295,9 @@ function Failed({ recap, onClose }: { recap: BlockRecap; onClose?: () => void })
   };
   return (
     <>
-      <Bar icon="alert" title={recapFailed.title} onClose={onClose} />
+      <CardBar icon="alert" title={words.title} onClose={onClose} />
       <div className="rc-wait">
-        {recapFailed.detail}
+        {words.detail}
         {/* Only the newest: an older one's words would start from somewhere else by now. */}
         {!onClose && onAgain && request?.kind === 'user.message' ? (
           <button type="button" className="halt-b" disabled={sending} onClick={() => void again(request.content.text)}>

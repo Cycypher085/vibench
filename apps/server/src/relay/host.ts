@@ -265,6 +265,7 @@ export class HostRelay {
       command.command === 'set_user' ||
       command.command === 'stop_session' ||
       command.command === 'pair_code' ||
+      command.command === 'permission_check' ||
       command.command === 'server_status'
     ) {
       if (!this.hooks.hostCommand) throw new Error('management_unavailable');

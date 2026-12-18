@@ -15,7 +15,12 @@ import type { AuthService } from './service.ts';
  */
 export function runHostCommand(command: HostCommand, passkeys: PasskeyService, auth: AuthService): unknown {
   // Only the running Server stops a session, makes a code for its own dispatcher and reports on itself.
-  if (command.command === 'stop_session' || command.command === 'pair_code' || command.command === 'server_status')
+  if (
+    command.command === 'stop_session' ||
+    command.command === 'pair_code' ||
+    command.command === 'permission_check' ||
+    command.command === 'server_status'
+  )
     throw new Error('management_unavailable');
   if (command.command === 'pair_link') return passkeys.createLink();
   try {
@@ -28,6 +33,7 @@ export function runHostCommand(command: HostCommand, passkeys: PasskeyService, a
 
 /** What `vibench status` and `vibench setup` learn about the running Server (owner socket server_status). */
 export interface ServerStatus {
+  sessions: { working: number; waiting: number };
   update?: import('@vibench/http').UpdateStatus;
   /** VIBENCH_VERSION; null in a checkout. */
   version: string | null;
@@ -40,6 +46,7 @@ export interface ServerStatus {
     online: boolean;
     /** Connected from this Mac: the host's own dispatcher. */
     loopback: boolean;
+    permissions?: import('../domain/device-permissions.ts').PermissionReport | null;
     version: string;
     readiness: DeviceReadiness;
   }>;
@@ -52,6 +59,7 @@ export interface RunningServer {
   db: Db;
   pairing: PairingService;
   devices: DeviceService;
+  processes(deviceId: string): readonly { state: string }[];
   isLoopback(deviceId: string): boolean;
   update?: import('@vibench/http').UpdateStatus;
   listeners: ServerStatus['listeners'];
@@ -65,15 +73,23 @@ export function runServerCommand(
   if (command.command === 'pair_code')
     return server.pairing.createLocalCode({ name: command.name, adoptDeviceId: command.adoptDeviceId });
   const migrations = server.db.$client.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get()?.n;
+  const devices = server.devices.list();
+  const sessions = { working: 0, waiting: 0 };
+  for (const device of devices) {
+    if (!device.online || !server.isLoopback(device.id)) continue;
+    for (const process of server.processes(device.id)) sessions[process.state === 'working' ? 'working' : 'waiting']++;
+  }
   return {
+    sessions,
     version: server.config.version ?? null,
     build: server.config.buildId,
     migrations: Number(migrations),
-    devices: server.devices.list().map((device) => ({
+    devices: devices.map((device) => ({
       id: device.id,
       name: device.name,
       online: device.online,
       loopback: server.isLoopback(device.id),
+      ...(server.isLoopback(device.id) ? { permissions: server.devices.pick(device.id).permissionReport } : {}),
       version: device.version,
       readiness: device.readiness,
     })),

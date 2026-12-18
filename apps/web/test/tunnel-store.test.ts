@@ -18,6 +18,22 @@ const NOW = Date.parse('2026-10-29T12:00:00Z');
 afterEach(() => vi.restoreAllMocks());
 
 describe('配对槽', () => {
+  it('版本记录只属于当前配对，断开和重新配对清除，旧页不能补写，坏数据忽略', async () => {
+    const store = new PairingStore(new IDBFactory());
+    const { generation, hostId } = await store.pair(INPUT);
+    const page = { apiVersion: 1, tunnelVersion: 1 };
+    const record = { schema: 1 as const, hostId, page, host: page, at: NOW };
+    expect(await store.writeVersions(generation, record)).toBe('written');
+    expect(await store.readVersions()).toEqual(record);
+    const next = await store.pair(INPUT);
+    expect(await store.readVersions()).toBeUndefined();
+    expect(await store.writeVersions(generation, record)).toBe('stale');
+    await store.writeVersions(next.generation, { ...record, host: { ...page, apiVersion: -1 } });
+    expect(await store.readVersions()).toBeUndefined();
+    await store.writeVersions(next.generation, record);
+    await store.disconnect();
+    expect(await store.readVersions()).toBeUndefined();
+  });
   it('没配对时读到 unpaired；配对后读回原样，generation 从 1 起', async () => {
     const store = new PairingStore(new IDBFactory());
     expect(await store.read()).toEqual({ status: 'unpaired', generation: 0 });

@@ -18,11 +18,13 @@ import { FileServer } from './domain/file-serving.ts';
 import { WorktreeService } from './domain/issue-sessions/worktrees.ts';
 import { PromptService, ReporterSettingsService } from './domain/prompts.ts';
 import { ReporterService, type Reporter } from './domain/issue-sessions/reporter.ts';
+import { ReportRewriter } from './domain/work-report/rewrite.ts';
 import { AgentAccess } from './domain/agent-access.ts';
 import { SessionTemplateService } from './domain/session-templates.ts';
 import { DeviceAccessService } from './domain/device-access.ts';
 import { PairingService } from './domain/pairing.ts';
 import { DeviceChecks } from './domain/device-checks.ts';
+import { DevicePermissions } from './domain/device-permissions.ts';
 import { guardCommand } from './domain/claude-guard.ts';
 import { AgentSessions } from './domain/agent-sessions.ts';
 import { agents, type AdapterRegistry } from './agents/registry.ts';
@@ -125,6 +127,7 @@ export interface Runtime {
   coordinatorNotices: CoordinatorNotices;
   queuePump: QueuePump;
   reporter: Reporter;
+  reportRewriter: ReportRewriter;
   push: PushService;
   herdr: HerdrDirectory;
   herdrTerminals: TerminalHub;
@@ -149,6 +152,7 @@ export interface Runtime {
 export async function startRuntime(runtime: Runtime): Promise<{ port: number }> {
   runtime.issueSessions.recoverAfterRestart();
   runtime.agentSessions.sessions.recoverAfterRestart();
+  runtime.reportRewriter.tick(true);
   // Before they are looked at: the open Coordinators still on a session from before the sessions moved to the
   // devices are ended (sessions-on-device.md question 10).
   runtime.coordinator.endUpgraded((sessionId) => runtime.agentSessions.sessions.legacy(sessionId));
@@ -208,6 +212,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
       onVersionMismatch: (id, version) => devices.recordVersionMismatch(id, version),
       onHello: (hello) => {
         deviceChecks.invalidate(hello.dispatcher.id);
+        devicePermissions.invalidate(hello.dispatcher.id);
         agentDirectory.invalidate(hello.dispatcher.id);
         devices.recordHello(hello);
         herdr.recordHello(hello.dispatcher.id, hello.herdr);
@@ -237,6 +242,9 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
         // The welcome is out: the proxy sends this device commands once it said sessions.synced.
         agentSessions.sessions.onReady(deviceId);
         storage.onReady(deviceId);
+        void devicePermissions
+          .run(deviceId)
+          .catch((error) => logger.warn('permission check failed', { deviceId, error: String(error) }));
         // What waited for the device about its Issues' sessions waits for sessions.synced (onSynced above): the
         // Reporters, the merges to settle and the follow-ups (B-3, B-6).
         herdrTerminals.ready(deviceId);
@@ -369,14 +377,25 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
   monitor.agentProcessOwners = { sessions: agentSessions.sessions, coordinators: coordinator.coordinators };
   const coordinatorNotices = new CoordinatorNotices(db, coordinator.coordinators, push, now, logger);
   coordinatorNotices.attach();
+  const devicePermissions = new DevicePermissions(db, gateway, devices, now);
   const deviceChecks = new DeviceChecks(db, gateway, devices, agentDirectory, now);
   const deviceAccess = new DeviceAccessService(db, gateway, devices, deviceChecks, now, logger);
   devices.accessRemove = (id, finish) => deviceAccess.remove(id, finish);
   devices.accessTargetChanged = (id) => deviceAccess.targetChanged(id);
   projects.syncRoots = (id) => deviceAccess.syncRoots(id);
   deviceChecks.accessDetail = (id) => deviceAccess.detail(id);
+  deviceChecks.permissionsDetail = (id) => devicePermissions.present(id);
   devices.readiness = (deviceId) => deviceChecks.readiness(deviceId);
   const sideAgentSettings = new ReporterSettingsService(db);
+  const reportRewriter = new ReportRewriter(
+    db,
+    coordinator.coordinators,
+    agentSessions.sessions,
+    agentDirectory,
+    sideAgentSettings,
+    now,
+    logger,
+  );
   const realReporter = new ReporterService(db, gateway, bus, now, logger, {
     directory: agentDirectory,
     settings: sideAgentSettings,
@@ -448,6 +467,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
     coordinator,
     issueAgents: followUpAgentSettings,
     hostPairing,
+    permissions: (id) => devicePermissions.present(id),
     passkeyScope: () => passkeys.scope(),
   });
   // Every revocation closes the streams and device channels of the logins it ended, at once; one that
@@ -485,12 +505,22 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
   relay?.setHooks({
     ownerUpgrade: config.claudeApiLoopback ? dispatcherUpgrade('owner') : undefined,
     hostCommand: async (command) => {
+      if (command.command === 'permission_check') {
+        const local = devices.list().find((d) => d.online && gateway.isLoopback(d.id));
+        if (!local) throw Error('dispatcher_offline');
+        const report = await devicePermissions.run(local.id);
+        const sessions = { working: 0, waiting: 0 };
+        for (const p of monitor.view(local.id)?.processes ?? [])
+          sessions[p.state === 'working' ? 'working' : 'waiting']++;
+        return { report, sessions };
+      }
       if (command.command === 'pair_code' || command.command === 'server_status')
         return runServerCommand(command, {
           config,
           db,
           pairing,
           devices,
+          processes: (id) => monitor.view(id)?.processes ?? [],
           isLoopback: (id) => gateway.isLoopback(id),
           update: updates.read(),
           listeners: {
@@ -544,6 +574,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
     sessionTemplates: new SessionTemplateService(db, now, agentAccess.cliPath),
     reporter,
     sideAgentSettings,
+    reportRewriter,
     followUpAgentSettings,
     claudeRuntimeSettings: new ClaudeRuntimeSettingsService(db, now),
     claudeApiCredentials,
@@ -553,6 +584,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
     coordinator,
     agentSessions: agentSessions.sessions,
     deviceChecks,
+    devicePermissions,
     deviceAccess,
     agentPresets: new AgentPresets(db, now),
     fileServer: new FileServer(db, gateway, logger),
@@ -598,6 +630,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
     coordinatorNotices,
     queuePump,
     reporter,
+    reportRewriter,
     push,
     herdr,
     herdrTerminals,
@@ -621,6 +654,11 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
                 agentSessions.sessions.tick();
               } catch (error) {
                 logger.error('the sessions tick failed', { error: String(error) });
+              }
+              try {
+                reportRewriter.tick();
+              } catch (error) {
+                logger.error('work report rewrite tick failed', { error: String(error) });
               }
               try {
                 coordinator.coordinators.tick();
@@ -676,6 +714,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
       queuePump.close();
       issueSessions.close();
       reporter.close();
+      reportRewriter.close();
       worktrees.close();
       await gateway.close();
       await relay?.close();

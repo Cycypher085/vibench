@@ -1,6 +1,6 @@
 ---
 created: 2026-11-11
-updated: 2026-12-16
+updated: 2026-12-18
 tags:
   - verification
   - walkthrough
@@ -359,7 +359,7 @@ Claude Code 和 Codex 各走一遍。
 
 ### A. 从头走到底
 
-- **做**：登录；第 1 步「先跳过」；第 2 步看三家的状态，「继续」；第 3 步点开「看看内容」，再点「就用这些」；第 4 步「先跳过」；第 5 步先填 `new-dir` 建的普通目录，再填 `new-repo` 建的仓库；第 6 步把预填的话原样发出去，等 Worker 回来。
+- **做**：登录；第 1 步逐项点开授权（或「先跳过」）；第 2 步看三家的状态，「继续」；第 3 步点开「看看内容」，再点「就用这些」；第 4 步「先跳过」；第 5 步先填 `new-dir` 建的普通目录，再填 `new-repo` 建的仓库；第 6 步把预填的话原样发出去，等 Worker 回来。
 - **看到**：登录后直接在 `/welcome`。普通目录显示原因和可以复制的 `git init`，改成仓库后点「再试一次」就添加。第 6 步进到真的工作页，标题下有一条「设置向导 · 最后一步」；Coordinator 派一个 Worker，讲完仓库后说出配置文件在哪，问要不要改；横条变成「设置完成」。回首页后没有卡片，菜单里没有「设置向导」，`/welcome` 回首页。
 - **核对**：
   - `agent-home/.agents/coordinator.yaml` 和「看看内容」里的逐字节相同。
@@ -376,6 +376,21 @@ Claude Code 和 Codex 各走一遍。
 - **做**：`stack dispatcher restart --logged-out`，到第 2 步；不带它再重启一次，点「重新检查」。另起一个不带 `--no-coordinator-config` 的 stack，走到第 3 步点「就用这些」。
 - **看到**：没登录时「继续」不能点，写着要运行的命令；恢复登录后重新检查变成可用。已有文件时写「用你已有的配置，不改文件」。
 - **核对**：已有的 `coordinator.yaml` 前后 `shasum` 相同。
+
+### D. 系统授权面板（替身）
+
+用 `pnpm stack` 默认的替身探测（`VIBENCH_FAKE_PERMISSIONS`，JSON 在 `<root>/permissions.json`；默认 `delayMs` 设为 1000 毫秒便于观察「等待 → 已允许」）。锁屏、离线、拒绝过、等不到只在故事和自动测试里验。
+
+- **做**：
+  1. 往 `<root>/permissions.json` 写入 `{"holder":{"name":"Vibench","path":"/Applications/Vibench.app","bundleId":"dev.vibench.host"},"delayMs":1000,"items":{}}`，登录进入 `/welcome?step=permissions`。
+  2. 依次点击「完全磁盘访问」「辅助功能」「屏幕录制」「控制其他 App」「本地网络」「开发者工具」的按钮，每项先看进入等待状态，再等替身把该项改成 `granted` 后页面自动刷新（不手动刷新页面）。
+  3. 打开设备详情页（`/v1/devices/dsp_stack`），看「系统授权」一节显示与向导一致。
+  4. 按第 9 步重启 Dispatcher（`stack dispatcher stop` 再 `start`），回到面板确认重新连上后报告刷新、操作照常。
+- **看到**：
+  - 完全磁盘访问等待时展示「+」和 ⇧⌘G 及可复制路径；屏幕录制等待时提前说明「绕过系统私有的窗口选择器」，变「已允许」后自动发一次截屏请求并留下一句「绕过窗口选择器」确认提示；控制其他 App 等待时说明会先后弹两个框。
+  - 每项在替身改成允许后 5 秒内自动变成「已允许」；三项建议都允许后，底部黑按钮落到「继续」，左栏第 1 步打勾。
+  - 页面不出现「麦克风」「摄像头」，底部显示通讯录、日历或照片说明。
+  - 重启 Dispatcher 后报告更新，面板照常可用。
 
 ## 双 Agent 选择走查
 
@@ -940,6 +955,20 @@ stack 配了 Claude API Key 时才做：开一条用 API 凭证的 Coordinator�
 1. 20 个 Task 分四条线，另在第一条消息说明尚未建 Task 的工作和两件待用户确认的事。发十次 `/overview`，每次等回合结束。保存原始 `lines`、耗时、引用、归属、未归线和补写次数，逐次对照工作线顺序。超过三次需补写，改材料或说明后重测。
 2. 完成其中一整条线，改变其他 Task，新增一条线，再发一次。检查原线顺序未变、新线最后。另在 140 个 Task 中走三次，记录相同指标和输出长度。
 3. 确认旧 Router 会话 settled 后切换，发「Overview 里第二件先做」，检查新尝试为 `replace`，简报没有命令痕迹，只读 `/overview` 即可复述第二件。核对生成卡片没有开 Worker、建 Task 或发消息，最后 `pnpm stack down`。
+4. 页面（stack 的 Web，桌面和 390 宽各看一次）。输入框里先写半句话，点 Overview：草稿不动，按钮在写好前不能点。再用 `/` 提示发一次 `/overview 重点看…`，在最新一张上点「重新整理」，手机从「命令」菜单点 Overview。写好后答掉一个被引用的 Question、改一个 Task 的状态、新建一个 Task，不刷新就要看到 Question 编号后的「已答」、Task 状态的前后和「写好后新增」。新的一张出来后旧的收成一行，点开是当时的原样，没有标变化也没有「重新整理」。
+
+### 工作报告的公开标题
+
+1. 在 `pnpm stack` 中用 Sonnet 给一个 Coordinator 起名、建三个 Task，记下 Thread 最后一条的编号。对 `/api/coordinators/:id/work-report/rewrite` 发 POST，读工作报告直到 `rewrite` 为 null，确认四个标题都在，Thread 没有新增记录。
+2. 对 `/api/coordinators/:id/work-report/labels` 发 PUT，手改一个标题，另一个设为隐藏。新增一个 Task 后再改写，确认只发送新增的标题，前四条的文字、隐藏和更新时间均不变。
+3. 留一个缺项，执行 `pnpm stack dispatcher stop`，再改写应见 `failed` 和设备离线提示，仍可读报告。执行 `pnpm stack dispatcher start` 后重试。
+
+### 工作报告的提交归属和离线恢复
+
+1. 在 `apps/e2e` 用 `pnpm stack up`，用 `pnpm stack new-repo report-check` 建仓库。通过 `pnpm coordinator-bench project <目录>` 登记，`new <项目 ID>` 新建 Coordinator。
+2. 用 `pnpm coordinator-bench say <ID> '<要求>'` 让它创建一个 Task，派给 builder，在临时仓库新增一个 TypeScript 文件并提交一次。用 `git log` 和 `pnpm coordinator-bench show <ID>` 核对提交、Worker 和 Task。
+3. 通过 stack 登录态请求 `GET /api/coordinators/:id/work-report/commits`，确认 ready，只有上述一条，标题、Worker 和 Task 相符，`code` 为真。
+4. `pnpm stack dispatcher stop` 后重读，确认 unavailable 且说明设备离线，`GET /api/coordinators/:id/work-report` 仍可读。`pnpm stack dispatcher start` 后重读，结果与停机前相同。最后 `pnpm stack down`。
 
 ### Coordinator 的真实 Sonnet 冒烟检查
 

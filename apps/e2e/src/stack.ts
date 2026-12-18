@@ -511,6 +511,7 @@ exec agy "$@"
       model: this.model,
       // An empty claude configuration: claude starts, but is not logged in.
       env: {
+        VIBENCH_FAKE_PERMISSIONS: process.env.VIBENCH_FAKE_PERMISSIONS ?? join(this.run.root, 'permissions.json'),
         VIBENCH_AGY_PATH: this.agyPath ?? join(this.run.root, 'agy-disabled'),
         ...(this.codexHome ? { CODEX_HOME: this.codexHome } : {}),
         ...(mode === 'logged-out' ? { CLAUDE_CONFIG_DIR: join(this.run.root, NOAUTH_DIR) } : {}),

@@ -255,19 +255,17 @@ describe('CSP', () => {
   });
 });
 
-describe('沙箱站点的 CSP（壳和 srcdoc 框里的页面都按它）', () => {
+describe('沙箱站点的 CSP（壳和 blob 框里的页面都按它）', () => {
   const csp = sandboxCsp(HOSTED_ORIGIN);
 
-  it('照计划「沙箱的壳」：只放页面规范的 CDN 和字体，不能连网，只能被托管页面框住；不写 frame-src', () => {
+  it('只放页面规范的 CDN 和字体，不能连网，祖先只能是沙箱和托管页面，只允许 blob 子框', () => {
     expect(csp).toBe(
       "default-src 'none'; " +
         "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net/npm/ https://unpkg.com https://cdn.tailwindcss.com https://code.jquery.com; " +
         "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; " +
         "img-src data: blob:; media-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; " +
-        "form-action 'none'; frame-ancestors https://app.vibench.dev",
+        "form-action 'none'; frame-src blob:; frame-ancestors 'self' https://app.vibench.dev",
     );
-    // default-src 'none' covers frames: no srcdoc is stopped by it, the page cannot send its frame elsewhere.
-    expect(csp).not.toMatch(/frame-src|child-src/);
   });
 
   it('页面的脚本可以 eval（Alpine.js、运行时编译模板的 Vue 要它；用户 2026-11-10 定），只在沙箱站点：托管页面自己不放', () => {
@@ -283,7 +281,7 @@ describe('沙箱站点的 CSP（壳和 srcdoc 框里的页面都按它）', () =
   });
 
   it('frame-ancestors 是构建时的托管页面源', () => {
-    expect(sandboxCsp('http://127.0.0.1:4700')).toMatch(/; frame-ancestors http:\/\/127\.0\.0\.1:4700$/);
+    expect(sandboxCsp('http://127.0.0.1:4700')).toMatch(/; frame-ancestors 'self' http:\/\/127\.0\.0\.1:4700$/);
   });
 
   it('没有换行和双引号：发布按它逐字核对响应头', () => {

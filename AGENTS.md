@@ -113,6 +113,7 @@ Web ──HTTP / SSE──> Server <──WS（Dispatcher 主动外连）── 
 
 只列跨模块的，单个模块的文档列在它的 `AGENTS.md` 里。
 
+- `kb/docs/public-snapshot.md` — 发公开快照或改排除规则之前读。
 - `kb/docs/glossary.md` — 术语表。起名、写界面文字或文档之前读；改了枚举的取值、显示名或含义，同一个提交里改它。
 - `kb/docs/server-api.md` — 开发 Web、写 e2e 检查或调用 Server 接口之前读。
 - `kb/docs/agent-messages.md` — 改动 Server 发给 Agent 的任何文字之前读。

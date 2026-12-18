@@ -1,3 +1,17 @@
+/** API 140: macOS system permissions on DeviceDetail, check/request routes, and setup-guide step 1 fact. */
+export const API_DEVICE_PERMISSIONS = {
+  detail: 'DeviceDetail.permissions: DevicePermissionReport | null (stale when offline or checkedAt < lastConnectedAt)',
+  routes: [
+    'POST /api/devices/:id/permissions/check',
+    'POST /api/devices/:id/permissions/:permission/request',
+  ],
+  automation: 'permission=automation sends permission.request for each ungranted target (finder, system_events); mode=settings opens once; screen_locked short-circuits',
+  outcomes: ['already_granted', 'prompted', 'settings_opened', 'screen_locked', 'unavailable'],
+  modes: ['ask', 'settings'],
+  setupGuide: 'permissions step is done when full_disk_access, accessibility and screen_recording are all granted in the stored report',
+  errors: { invalid_request: 400, not_found: 404, device_check_changed: 409, dispatcher_disconnected: 502, dispatcher_offline: 503, command_timeout: 504 },
+} as const;
+
 /** API 136: 设置向导 (kb/plans/2026-12-17-onboarding/setup-guide.md), its steps, the user's decisions and what it reads. */
 export const API_SETUP_GUIDE = {
   routes: ['GET /api/setup-guide', 'POST /api/setup-guide'],
@@ -910,6 +924,30 @@ export const API_ROUTES = [
   },
   {
     method: 'GET',
+    path: '/api/coordinators/:id/work-report',
+    requests: ["c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'GET',
+    path: '/api/coordinators/:id/work-report/commits',
+    requests: ["c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'POST',
+    path: '/api/coordinators/:id/work-report/rewrite',
+    requests: ["c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'PUT',
+    path: '/api/coordinators/:id/work-report/labels',
+    requests: ["c.req.param('id')", 'readBody(c, saveReportLabelsBody)'],
+    statuses: ['200'],
+  },
+  {
+    method: 'GET',
     path: '/api/coordinators/:id/tasks/:n',
     requests: ["parse(coordinatorOrdinalParam, c.req.param('n'))", "c.req.param('n')", "c.req.param('id')"],
     statuses: ['200'],
@@ -1208,6 +1246,23 @@ export const API_ROUTES = [
     method: 'POST',
     path: '/api/devices/:id/check',
     requests: ["c.req.param('id')", "c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'POST',
+    path: '/api/devices/:id/permissions/check',
+    requests: ["c.req.param('id')", "c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'POST',
+    path: '/api/devices/:id/permissions/:permission/request',
+    requests: [
+      "c.req.param('id')",
+      "parse(devicePermissionParam, c.req.param('permission'))",
+      "c.req.param('permission')",
+      'readBody(c, requestDevicePermissionBody)',
+    ],
     statuses: ['200'],
   },
   { method: 'GET', path: '/api/devices/:id/monitor', requests: ["c.req.param('id')"], statuses: ['200'] },

@@ -36,7 +36,7 @@ export type ShellControl = Pick<ShellUpdates, 'view' | 'watch' | 'search' | 'con
  */
 export class VersionControl {
   view: VersionView;
-  private readonly gate: Pick<VersionGate, 'state' | 'watch' | 'check'>;
+  private readonly gate: Pick<VersionGate, 'state' | 'watch' | 'check' | 'saved'>;
   private readonly reloader: Reloader;
   private readonly listeners = new Set<() => void>();
   private shell: ShellControl | undefined;
@@ -45,7 +45,7 @@ export class VersionControl {
   private awaiting: ReloadTarget | undefined;
 
   constructor(
-    gate: Pick<VersionGate, 'state' | 'watch' | 'check'>,
+    gate: Pick<VersionGate, 'state' | 'watch' | 'check' | 'saved'>,
     options: { mode: ConnectionMode; reloader: Reloader; shell?: ShellControl },
   ) {
     this.gate = gate;
@@ -82,8 +82,10 @@ export class VersionControl {
 
   /** 重新检查; while waiting for the shell's new build, the static site is asked again too. */
   recheck = (): void => {
-    if (this.awaiting) void this.shell?.search();
-    void this.gate.check();
+    const target = this.awaiting;
+    void this.gate.check().then(() => {
+      if (target && target === this.awaiting) void this.search(target);
+    });
   };
 
   /** For useSyncExternalStore. */
@@ -122,8 +124,19 @@ export class VersionControl {
     const barred = reloadBarred(target, this.reloader.marks);
     if (barred) return barred;
     this.awaiting = target;
-    void shell.search();
+    void this.search(target);
     return waitingOutcome(shell.view.search);
+  }
+
+  /** A worker started before the transaction commits would still see a matching old host. */
+  private async search(target: ReloadTarget): Promise<void> {
+    const result = this.gate.saved && (await this.gate.saved);
+    if (this.awaiting !== target) return;
+    if (result === 'failed' || result === 'stale') {
+      this.update({ outcome: 'web_download_failed' });
+      return;
+    }
+    await this.shell?.search();
   }
 
   private useShell(shell: ShellControl | undefined): void {

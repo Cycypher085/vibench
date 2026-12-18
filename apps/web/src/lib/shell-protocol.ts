@@ -27,7 +27,7 @@ export const LICENSES_FILE = 'third-party-licenses.md';
  * The build's files the page never loads, so the shell neither keeps them nor answers for them: the
  * worker itself, the release's record (build.json), the licenses.
  */
-export const NOT_IN_SHELL: readonly string[] = ['sw.js', 'build.json', LICENSES_FILE];
+export const NOT_IN_SHELL: readonly string[] = ['sw.js', 'build.json', 'release.json', 'install.sh', LICENSES_FILE];
 
 /** The worker serves this build now, every file of it kept: posted on taking over and as the answer to SHELL_ASK. */
 export const SHELL_READY = 'vibench:shell-ready';
