@@ -2,6 +2,10 @@
 
 > 接下来要做的事，按时间排。做完一项就删掉，结果记到条目指定的 kb 文档，这里不留记录。
 
+## Router 按出处派活的改动发布之后
+
+- 在 live 换用新提示词后，用 `pnpm coordinator:inspect` 只读复查接下来 5 次开规划类 Worker 的 Task 和消息。按[回顾记录](reviews/coordinator/2026-12-18-vibench-router-briefs.md)逐句核对出处，检查长对话中是否仍遵守，结果记回该文。
+
 ## 1.0.0 之后 · 会话因授权卡住时加「去授权」链接
 
 - 来自[授权二期 plan](plans/2026-12-17-onboarding/permissions.md)「功能与交互」（挪后项）：当会话因 macOS 隐私授权卡住（如 `privacy_pending` / `privacy_denied`）时，在报错后面加直达设备页「系统授权」一节的「去授权」链接。

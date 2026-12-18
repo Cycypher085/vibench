@@ -320,6 +320,19 @@ it('formats structured summaries of the other active Workers', () => {
 });
 
 describe('routerSystemPrompt', () => {
+  it('keeps source rules next to unsettled assignments in both modes', () => {
+    const rules = (['isolated', 'in-project'] as const).map((mode) => {
+      const prompt = routerSystemPrompt(mode);
+      const sections = prompt.split('\n\n');
+      const index = sections.findIndex((section) => section.startsWith('When assigning a Task'));
+      expect(sections[index]).toMatch(/For unsettled work.*words unchanged.*facts.*sources/);
+      expect(sections[index + 1]).toMatch(/^A fact is/);
+      expect(prompt.match(/A fact is/g)).toHaveLength(1);
+      return sections.slice(index, index + 2);
+    });
+    expect(rules[1]).toEqual(rules[0]);
+  });
+
   it('uses the same dispatch and approval rules before Task creation in both modes', () => {
     const rules = (['isolated', 'in-project'] as const).map((mode) => {
       const sections = routerSystemPrompt(mode).split('\n\n');

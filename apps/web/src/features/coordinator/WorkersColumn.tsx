@@ -1,4 +1,13 @@
-import { type ReactNode, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import type { CoordinatorQuestion, CoordinatorTaskVNext, Item, ToolCallItem } from '../../lib/api/types.ts';
 import {
@@ -24,7 +33,7 @@ import {
   workerTasks,
 } from '../../lib/coordinator-work.ts';
 import { commandFailure } from '../../lib/coordinator-error.ts';
-import type { ComposerDraft } from '../../lib/coordinator-draft.ts';
+import type { DraftStore } from '../../lib/coordinator-draft.ts';
 import {
   takeoverRow,
   HAND_BACK_LINE,
@@ -37,7 +46,6 @@ import {
   unsentTalk,
 } from '../../lib/coordinator-talk.ts';
 import { cancelledRows, heldWords, type BlockRef, type ThreadEntry } from '../../lib/coordinator-thread.ts';
-import type { AttachmentDraft } from '../attachments/use-attachment-draft.ts';
 import { SentMessage } from './SentMessage.tsx';
 import { CancelButton, CancelledLine, CancelMessages } from './CancelMessage.tsx';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
@@ -54,6 +62,7 @@ import { GroupCard } from './QuestionCard.tsx';
 import { useScrollAnchor } from './use-scroll-anchor.ts';
 import { WorkerSteps, StepDetails } from './WorkerSteps.tsx';
 import { WorkerComposer } from './WorkerComposer.tsx';
+import { useDraft } from './use-draft-store.ts';
 
 // The Workers column (ui/03-workers.md): the list grouped by whose turn it is, or one Worker's
 // session in its place, same width. In the session the user talks with the Worker at its foot, hands
@@ -70,12 +79,13 @@ const OLDER_AHEAD = '150%';
  */
 export interface WorkerTalk {
   busy?: boolean;
-  /** The draft of words to that Worker, one per Coordinator and Worker. */
-  draft: (name: string) => ComposerDraft;
+  /** Where the drafts of words to the Workers are held, and the key of a Worker's: one per Coordinator and Worker. */
+  drafts: DraftStore;
+  draftKey: (name: string) => string;
   onDraft: (name: string, text: string) => void;
   onCompose: (name: string) => () => void;
-  /** The files of that Worker's draft; without it its input takes words only. */
-  attachments?: (name: string) => AttachmentDraft;
+  /** Files can go with the words to a Worker; without it its input takes words only. */
+  attachments?: boolean;
   /** Sends that Worker's draft in its session, reactivating an archived one. */
   onSend: (name: string, reactivate: boolean) => Promise<unknown>;
   offer: boolean;
@@ -632,11 +642,7 @@ function WorkerSession({
                 const note = taskNoteLine(task, now);
                 return (
                   <HoverTip key={task.n} tip={`${task.title}\n点一下在左栏找到这个 Task`}>
-                    <button
-                      type="button"
-                      className="wd-task"
-                      onClick={() => onTask?.(task.n)}
-                    >
+                    <button type="button" className="wd-task" onClick={() => onTask?.(task.n)}>
                       <TaskIcon task={task} />
                       <span className="id">T{task.n}</span>
                       <span className="t">{task.title}</span>
@@ -750,10 +756,11 @@ function WorkerSession({
         <WorkerComposer
           phone={phone}
           worker={worker}
-          draft={talk.draft(worker.name)}
+          drafts={talk.drafts}
+          draftKey={talk.draftKey(worker.name)}
           onDraft={(text) => talk.onDraft(worker.name, text)}
           onCompose={() => talk.onCompose(worker.name)}
-          attachments={talk.attachments?.(worker.name)}
+          attachments={talk.attachments}
           onSend={(reactivate) => talk.onSend(worker.name, reactivate)}
           onInterrupt={phone ? undefined : () => talk.onInterrupt(worker.name)}
           questions={questions}
@@ -816,9 +823,11 @@ function TakeoverControls({
     void pending.catch((error: unknown) => setFailure(commandFailure(taking ? 'takeover' : 'handback', error)));
   };
   const offer = 'detail' in row && row.detail;
-  const busy = talk.busy || (row.action === '交回' && talk.draft(name).sending !== null);
+  const taken = row.action === '交回';
+  const draft = useDraft(talk.drafts, talk.draftKey(name));
+  const busy = talk.busy || (taken && draft.sending !== null);
   return (
-    <div className="wd-talk" data-choosing={choosing || undefined}>
+    <div className="wd-talk" data-choosing={choosing || undefined} data-handback={taken || undefined}>
       {choosing ? (
         <>
           <strong>{options.title}</strong>

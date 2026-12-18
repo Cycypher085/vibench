@@ -1,4 +1,4 @@
-import { type ComponentProps, createContext, type ReactNode, useContext, useMemo } from 'react';
+import { type ComponentProps, createContext, memo, type ReactNode, useContext, useMemo } from 'react';
 import ReactMarkdown, { type Components, type ExtraProps, type Options } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ExternalLink } from '@/features/timeline/parts.tsx';
@@ -35,9 +35,10 @@ const REMARK = [remarkGfm];
  * `rehypePlugins` work on the tree before it is drawn; `components` draw its elements in place of
  * the ones here (`a`, `pre`, `code`). Give components defined at a module's top level, their data
  * through a context, and a plugin list that is the same from one render to the next: a component
- * made while rendering is another component every time, and the whole text is mounted again.
+ * made while rendering is another component every time, and the whole text is mounted again. Skipped while
+ * its props are the same: react-markdown parses the whole text again each time it is drawn.
  */
-export default function Markdown({
+export default memo(function Markdown({
   text,
   renderInlineCode,
   rehypePlugins,
@@ -57,4 +58,4 @@ export default function Markdown({
   );
   if (!renderInlineCode) return markdown;
   return <InlineCode.Provider value={renderInlineCode}>{markdown}</InlineCode.Provider>;
-}
+});

@@ -19,15 +19,15 @@
     </nav>
   </div>
 </header>
-<div class="wrap layout">
-  <aside>
+<div class="wrap layout has-toc">
+  <aside class="site-nav">
     <button aria-expanded="false" aria-controls="contents" hidden>目录</button>
     <nav id="contents" aria-label="文档目录"><a href="/docs/">文档</a>
 <strong>上手</strong>
 <a href="/docs/install">安装</a>
 <a href="/docs/setup">第一次设置</a>
 <a href="/docs/first-coordinator">派第一件活</a>
-<a href="/docs/work-page">主工作界面</a>
+<a href="/docs/coordinator-ui">Coordinator 界面</a>
 <a href="/docs/how-it-works">它是怎么运转的</a>
 <a href="/docs/phone">在手机上用</a>
 <strong>查阅</strong>
@@ -44,34 +44,34 @@
 <h3 id="coordinator">Coordinator</h3>
 <p>你只跟它对话。它负责把一件事拆成 Task、派给 Worker、盯住进度，要你拿主意时来问你；一个 Coordinator 跟着一个目标走，可以跨几天，做完了结束它。它本身是一条你订阅的 Claude Code、Codex 或 Antigravity 会话，详见<a href="/docs/how-it-works">它是怎么运转的</a>。</p>
 <h3 id="worker">Worker</h3>
-<p>Coordinator 为一块具体活开的一个 Agent，有自己的名字说明它在做什么，列在工作页右栏的 <code>Workers</code> 里。怎么查看它的会话、接管和打断，见<a href="/docs/work-page#右侧栏workers-列表与会话">主工作界面 · 右侧栏</a>。</p>
+<p>Coordinator 为一块具体活开的一个 Agent，有自己的名字说明它在做什么，列在工作页右栏的 <code>Workers</code> 里。怎么查看它的会话、接管和打断，见<a href="/docs/coordinator-ui#右侧栏workers-列表与会话">Coordinator 界面 · 右侧栏</a>。</p>
 <h3 id="角色">角色</h3>
 <p>指 Worker 干哪类活，比如规划（<code>plan</code>）、设计（<code>design</code>）、写代码（<code>develop</code>）、写界面（<code>ui-develop</code>）、验证（<code>verify</code>）、杂活（<code>chore</code>）等，完整列表见<a href="/docs/setup#第-3-步默认配置">第一次设置第 3 步</a>。每个角色可以用不同的模型，写在下面说的「配置文件」里。</p>
 <h3 id="harness">harness</h3>
 <p>Claude Code、Codex、Antigravity 这类 Agent 的命令行程序。Vibench 里每个 Coordinator 和 Worker 都是一条 harness 会话，用你自己的订阅额度。</p>
 <h2 id="一件活里的东西">一件活里的东西</h2>
 <h3 id="task">Task</h3>
-<p>能交给 Worker 的一件具体工作，编号 <code>T1</code>、<code>T2</code>……，建好以后内容不改，要改就另建一个。列表、五种状态和详情页说明见<a href="/docs/work-page#tasks任务清单">主工作界面 · Tasks</a>。</p>
+<p>能交给 Worker 的一件具体工作，编号 <code>T1</code>、<code>T2</code>……，建好以后内容不改，要改就另建一个。列表、五种状态和详情页说明见<a href="/docs/coordinator-ui#tasks任务清单">Coordinator 界面 · Tasks</a>。</p>
 <h3 id="提问答题面板">提问、答题面板</h3>
-<p>Coordinator 要你定夺的事，编号 <code>Q1</code>、<code>Q2</code>……，会攒成一组一次问完；答题面板是你集中回答这组问题的地方。提问条和答题面板的用法见<a href="/docs/work-page#提问条与答题面板">主工作界面 · 提问条与答题面板</a>。</p>
+<p>Coordinator 要你定夺的事，编号 <code>Q1</code>、<code>Q2</code>……，会攒成一组一次问完；答题面板是你集中回答这组问题的地方。提问条和答题面板的用法见<a href="/docs/coordinator-ui#提问条与答题面板">Coordinator 界面 · 提问条与答题面板</a>。</p>
 <h3 id="decision决定">Decision（决定）</h3>
-<p>已经定下来、之后要照着做的决定，编号 <code>D1</code>、<code>D2</code>……，见<a href="/docs/work-page#decisions决定">主工作界面 · Decisions</a>。</p>
+<p>已经定下来、之后要照着做的决定，编号 <code>D1</code>、<code>D2</code>……，见<a href="/docs/coordinator-ui#decisions决定">Coordinator 界面 · Decisions</a>。</p>
 <h3 id="flag提请注意的事">Flag（提请注意的事）</h3>
-<p>Coordinator 觉得你迟早要知道的事，或者只能由你动手做的操作，编号 <code>F1</code>、<code>F2</code>……，挡着工作的会标出来。详情和阻塞显示见<a href="/docs/work-page#flags提请注意的事">主工作界面 · Flags</a>。</p>
+<p>Coordinator 觉得你迟早要知道的事，或者只能由你动手做的操作，编号 <code>F1</code>、<code>F2</code>……，挡着工作的会标出来。详情和阻塞显示见<a href="/docs/coordinator-ui#flags提请注意的事">Coordinator 界面 · Flags</a>。</p>
 <h3 id="artifact">Artifact</h3>
-<p>Worker 交上来给你看的文件（方案、报告、设计稿、截图等），编号带版本（如 <code>A3-1</code>），交了就不改，再交就是下一版。分组和文件查看器见<a href="/docs/work-page#artifacts交上来的文件">主工作界面 · Artifacts</a>。</p>
+<p>Worker 交上来给你看的文件（方案、报告、设计稿、截图等），编号带版本（如 <code>A3-1</code>），交了就不改，再交就是下一版。分组和文件查看器见<a href="/docs/coordinator-ui#artifacts交上来的文件">Coordinator 界面 · Artifacts</a>。</p>
 <h3 id="status现状">Status（现状）</h3>
-<p>这个 Coordinator 的目标、当前进展和下一步，由 Coordinator 维护，位于左栏最上方。见<a href="/docs/work-page#status现状">主工作界面 · Status</a>。</p>
+<p>这个 Coordinator 的目标、当前进展和下一步，由 Coordinator 维护，位于左栏最上方。见<a href="/docs/coordinator-ui#status现状">Coordinator 界面 · Status</a>。</p>
 <h3 id="时间线">时间线</h3>
-<p>工作页中间那一栏，按先后记着你说的话、Coordinator 做的每个动作，以及 Worker 交回来的结果。详述见<a href="/docs/work-page#时间线内容">主工作界面 · 时间线内容</a>。</p>
+<p>工作页中间那一栏，按先后记着你说的话、Coordinator 做的每个动作，以及 Worker 交回来的结果。详述见<a href="/docs/coordinator-ui#时间线内容">Coordinator 界面 · 时间线内容</a>。</p>
 <h3 id="recap">Recap</h3>
-<p>把你上次发消息之后发生的事整理成一页，要你处理的排在最前面，每条都能点回原记录。怎么触发见<a href="/docs/work-page#状态条与底部输入框">主工作界面 · 状态条与底部输入框</a>。</p>
+<p>把你上次发消息之后发生的事整理成一页，要你处理的排在最前面，每条都能点回原记录。怎么触发见<a href="/docs/coordinator-ui#状态条与底部输入框">Coordinator 界面 · 状态条与底部输入框</a>。</p>
 <h3 id="overview">Overview</h3>
-<p>按工作线汇总所有任务现在各到哪了、在等谁的快照卡片。和 Recap 的区别在于：Recap 按时间回顾「你不在时发生了什么」，Overview 按工作线看「整件事现在到哪了」。见<a href="/docs/work-page#时间线内容">主工作界面 · 时间线内容</a>。</p>
+<p>按工作线汇总所有任务现在各到哪了、在等谁的快照卡片。和 Recap 的区别在于：Recap 按时间回顾「你不在时发生了什么」，Overview 按工作线看「整件事现在到哪了」。见<a href="/docs/coordinator-ui#时间线内容">Coordinator 界面 · 时间线内容</a>。</p>
 <h3 id="接管交回">接管、交回</h3>
-<p>由你直接接手一个 Worker 对话，接管期间 Coordinator 看不到这段对话，也不会给它发话或打断它；聊完再交回给 Coordinator。操作见<a href="/docs/work-page#单个-worker-的会话">主工作界面 · 单个 Worker 的会话</a>。</p>
+<p>由你直接接手一个 Worker 对话，接管期间 Coordinator 看不到这段对话，也不会给它发话或打断它；聊完再交回给 Coordinator。操作见<a href="/docs/coordinator-ui#单个-worker-的会话">Coordinator 界面 · 单个 Worker 的会话</a>。</p>
 <h3 id="endreopen">End、Reopen</h3>
-<p>结束一个 Coordinator（结束后只能看、不能说话）和重新打开让它接着做的两个动作，在<a href="/docs/work-page#顶栏与标题菜单">主工作界面 · 顶栏与标题菜单</a>里。</p>
+<p>结束一个 Coordinator（结束后只能看、不能说话）和重新打开让它接着做的两个动作，在<a href="/docs/coordinator-ui#顶栏与标题菜单">Coordinator 界面 · 顶栏与标题菜单</a>里。</p>
 <h2 id="首页和项目">首页和项目</h2>
 <h3 id="deck">Deck</h3>
 <p>Vibench 的首页，把所有项目里「等你处理」的事、正在做的 Coordinator 和顶部的开工框（写一句话回车开工）收在一页里，一眼看全。</p>
@@ -104,6 +104,44 @@
     </article>
     <footer><nav aria-label="翻页"><a rel="prev" href="/docs/troubleshooting"><small>上一篇</small>出问题怎么办</a></nav></footer>
   </main>
+  <aside class="toc" aria-label="本页目录">
+  <button type="button" class="toc-toggle" aria-expanded="false" aria-controls="page-toc"><span class="toc-label">本页目录</span><span class="toc-current"></span></button>
+  <nav id="page-toc" class="toc-nav">
+<a href="#和你对话替你干活的">和你对话、替你干活的</a>
+<a href="#coordinator" class="sub">Coordinator</a>
+<a href="#worker" class="sub">Worker</a>
+<a href="#角色" class="sub">角色</a>
+<a href="#harness" class="sub">harness</a>
+<a href="#一件活里的东西">一件活里的东西</a>
+<a href="#task" class="sub">Task</a>
+<a href="#提问答题面板" class="sub">提问、答题面板</a>
+<a href="#decision决定" class="sub">Decision（决定）</a>
+<a href="#flag提请注意的事" class="sub">Flag（提请注意的事）</a>
+<a href="#artifact" class="sub">Artifact</a>
+<a href="#status现状" class="sub">Status（现状）</a>
+<a href="#时间线" class="sub">时间线</a>
+<a href="#recap" class="sub">Recap</a>
+<a href="#overview" class="sub">Overview</a>
+<a href="#接管交回" class="sub">接管、交回</a>
+<a href="#endreopen" class="sub">End、Reopen</a>
+<a href="#首页和项目">首页和项目</a>
+<a href="#deck" class="sub">Deck</a>
+<a href="#project" class="sub">Project</a>
+<a href="#issue" class="sub">Issue</a>
+<a href="#设备和连接">设备和连接</a>
+<a href="#主机设备" class="sub">主机、设备</a>
+<a href="#中转" class="sub">中转</a>
+<a href="#邀请码" class="sub">邀请码</a>
+<a href="#通行密钥" class="sub">通行密钥</a>
+<a href="#设置和运行">设置和运行</a>
+<a href="#设置向导" class="sub">设置向导</a>
+<a href="#系统授权" class="sub">系统授权</a>
+<a href="#配置文件" class="sub">配置文件</a>
+<a href="#额度" class="sub">额度</a>
+<a href="#会话自己停了" class="sub">会话自己停了</a>
+<a href="#稳定版常规版修复版" class="sub">稳定版、常规版、修复版</a>
+  </nav>
+</aside>
 </div>
 </body>
 </html>

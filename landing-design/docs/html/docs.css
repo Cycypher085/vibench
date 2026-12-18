@@ -204,19 +204,65 @@ html { scroll-behavior: auto; }
 .lamp.work, .crd .in, .crd .touch, .lock .push.in, .crd .si-working, .crd .dots i { animation: none !important; }
 }
 body.lp { background: var(--paper); }
+.lp .wrap { width: min(1240px, 100% - 48px); }
 .layout {
   display: grid;
-  grid-template-columns: 210px minmax(0, 720px);
+  grid-template-columns: 204px minmax(0, 720px);
   gap: clamp(32px, 6vw, 90px);
   padding-block: 48px 80px;
   align-items: start;
 }
-aside { position: sticky; top: 88px; max-height: calc(100vh - 110px); overflow: auto; font-size: 16px; }
-aside button { display: none; }
+.layout.has-toc {
+  grid-template-columns: 204px minmax(0, 720px) 204px;
+  gap: clamp(28px, 4vw, 56px);
+}
+aside.site-nav { position: sticky; top: 88px; max-height: calc(100vh - 110px); overflow: auto; font-size: 16px; }
+aside.site-nav button { display: none; }
 #contents a, #contents strong { display: block; padding: 6px 14px; }
 #contents strong { color: var(--faded); margin-top: 18px; font-size: 13px; }
 #contents a:hover { background: var(--ground); }
 #contents [aria-current] { background: var(--pressed); box-shadow: inset 3px 0 var(--action); font-weight: 700; }
+
+/* Right-rail page TOC on wide desktop */
+aside.toc {
+  position: sticky;
+  top: 88px;
+  max-height: calc(100vh - 110px);
+  overflow: auto;
+  font-size: 14px;
+  line-height: 1.5;
+  border-left: 1px solid var(--seam);
+  padding-left: 14px;
+}
+.toc-toggle {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--faded);
+  letter-spacing: 0.04em;
+  margin-bottom: 10px;
+  pointer-events: none;
+  cursor: default;
+}
+.toc-current { display: none; }
+.toc-nav a {
+  display: block;
+  padding: 4px 0 4px 10px;
+  margin-left: -15px;
+  border-left: 2px solid transparent;
+  color: var(--faded);
+  text-decoration: none;
+}
+.toc-nav a:hover { color: var(--ink); }
+.toc-nav a.sub { padding-left: 22px; font-size: 13px; }
+.toc-nav a.is-active {
+  color: var(--ink);
+  font-weight: 600;
+  border-left-color: var(--action);
+}
+
 article { overflow-wrap: anywhere; line-height: 1.85; }
 .lp article > * + * { margin-top: 1em; }
 article :is(h1,h2,h3,h4) { scroll-margin-top: 80px; line-height: 1.4; }
@@ -238,13 +284,118 @@ article mark { color: #ad251d; background: #ffefeb; }
 footer nav { margin-top: 52px; padding-top: 20px; border-top: 1px solid var(--seam); display: flex; gap: 16px; }
 footer small { display: block; color: var(--faded); }
 footer [rel=next] { margin-left: auto; text-align: right; }
+
+/* Medium width: fold TOC to the top of the article column */
+@media (max-width: 1120px) {
+  .layout.has-toc {
+    grid-template-columns: 204px minmax(0, 720px);
+    gap: 0 clamp(28px, 4vw, 56px);
+  }
+  .layout.has-toc aside.site-nav { grid-column: 1; grid-row: 1 / span 2; }
+  .layout.has-toc main { grid-column: 2; grid-row: 2; }
+  aside.toc {
+    grid-column: 2;
+    grid-row: 1;
+    position: static;
+    max-height: none;
+    overflow: visible;
+    border: 1px solid var(--seam);
+    border-radius: 6px;
+    background: var(--ground);
+    padding: 0;
+    margin-bottom: 24px;
+  }
+  .toc-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    letter-spacing: 0;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  .toc-label { flex: none; }
+  .toc-current {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--faded);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .toc-toggle::after { content: "＋"; margin-left: auto; color: var(--faded); font-weight: 600; flex: none; }
+  .toc-toggle[aria-expanded=true]::after { content: "−"; }
+  .toc-toggle[aria-expanded=false] + .toc-nav { display: none; }
+  .toc-nav {
+    border-top: 1px solid var(--seam);
+    padding: 8px 14px 12px;
+    max-height: 50vh;
+    overflow: auto;
+  }
+  .toc-nav a {
+    margin-left: 0;
+    padding: 5px 0 5px 10px;
+    border-left: 2px solid transparent;
+  }
+  .toc-nav a.sub { padding-left: 22px; }
+}
+
+/* Mobile: sticky top page-TOC bar right under the header */
 @media (max-width: 800px) {
-  .layout { display: block; max-width: 720px; padding-block: 0 48px; }
-  aside { position: static; max-height: none; border-bottom: 1px solid var(--seam); margin-bottom: 28px; }
-  aside button:not([hidden]) { display: block; width: 100%; padding-block: 12px; font-weight: 600; }
-  aside button::after { content: "＋"; float: right; }
-  aside button[aria-expanded=true]::after { content: "−"; }
-  aside button:not([hidden])[aria-expanded=false] + nav { display: none; }
+  .lp .wrap { width: calc(100% - 36px); }
+  .layout, .layout.has-toc {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    max-width: 720px;
+    padding-block: 0 48px;
+  }
+  aside.site-nav {
+    order: 1;
+    width: 100%;
+    position: static;
+    max-height: none;
+    border-bottom: 1px solid var(--seam);
+    margin-bottom: 0;
+  }
+  aside.site-nav button:not([hidden]) { display: block; width: 100%; padding-block: 12px; font-weight: 600; text-align: left; }
+  aside.site-nav button::after { content: "＋"; float: right; }
+  aside.site-nav button[aria-expanded=true]::after { content: "−"; }
+  aside.site-nav button:not([hidden])[aria-expanded=false] + nav { display: none; }
   #contents { padding-bottom: 14px; }
   #contents strong { margin-top: 8px; }
+
+  aside.toc {
+    order: 2;
+    position: sticky;
+    top: 56px;
+    z-index: 20;
+    margin: 0 -18px 22px;
+    padding: 0 18px;
+    border: 0;
+    border-bottom: 1px solid var(--seam);
+    border-radius: 0;
+    background: var(--paper);
+  }
+  main { order: 3; width: 100%; min-width: 0; }
+  .toc-toggle { padding: 10px 0; }
+  .toc-nav {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    background: var(--ground);
+    padding: 8px 18px 14px;
+    max-height: 55vh;
+    border-bottom: 1px solid var(--seam);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.1);
+  }
+  article :is(h1,h2,h3,h4) { scroll-margin-top: 112px; }
 }

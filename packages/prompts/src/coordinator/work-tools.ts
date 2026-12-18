@@ -81,7 +81,8 @@ export const workParam: Record<string, string> = {
   effort: 'Reasoning effort.',
   can_write_tasks: 'Whether this Worker can create and drop Tasks. Omit to use the role setting.',
   title: 'Short title.',
-  content: 'Detailed scope, boundaries and completion criteria. Fixed after creation.',
+  content:
+    'For settled work, detailed scope, boundaries and completion criteria. For unsettled work, copy the user’s words unchanged (preserve all characters including ，。？！： and line breaks) and add only facts with their sources and existing limits, with no steps, suspected causes, outline or extra requirements of your own. Fixed after creation.',
   parent: 'Parent Task ID.',
   depends_on: 'Prerequisite Task IDs.',
   reason: 'Reason for this action.',

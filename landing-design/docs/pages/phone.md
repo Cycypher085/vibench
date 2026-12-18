@@ -15,7 +15,7 @@ group: 上手
 <!-- 事实：Coordinator 有事问你时手机收到通知，点开就能回答；也能看进展、开新的工作（facts: U-phone-1；README「核心特性」） -->
 <!-- 事实：不用装 App：手机打开的是网页 app.vibench.dev，加到主屏幕后像 App 一样打开（facts: U-phone-2、P3c） -->
 <!-- 事实：手机上工作页默认显示时间线，顶部有「进展」条，右上角「查看全局」打开左栏面板（ThreadColumn.tsx:487-550、MobileWork.tsx:20-167） -->
-在手机上你可以回答 Coordinator 的提问、看进展、开新的工作，也能在 Coordinator 有事找你时收到通知，点开就能答。不用装 App：手机打开的是网页 `app.vibench.dev`，加到主屏幕后像 App 一样打开。手机上打开工作页默认看时间线，顶部有「进展」条，点右上角「查看全局」可打开左栏面板，详见[主工作界面](work-page.md#在手机上的排布)。
+在手机上你可以回答 Coordinator 的提问、看进展、开新的工作，也能在 Coordinator 有事找你时收到通知，点开就能答。不用装 App：手机打开的是网页 `app.vibench.dev`，加到主屏幕后像 App 一样打开。手机上打开工作页默认看时间线，顶部有「进展」条，点右上角「查看全局」可打开左栏面板，详见[Coordinator 界面](coordinator-ui.md#在手机上的排布)。
 
 ## 先要一个邀请码
 

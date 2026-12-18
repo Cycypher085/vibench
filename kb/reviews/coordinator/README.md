@@ -27,6 +27,7 @@ tags:
 |---|---|---|---|
 | 2026-12-04 | `crd_01M901CRDHQKJ92B3GMZKYH6AW` | tinyhost：下载 App 某个版本的代码和数据 | [2026-12-04-tinyhost-version-download.md](2026-12-04-tinyhost-version-download.md) |
 | 2026-12-18 | `crd_01MA0TJ0E1YMM5MBBEHRJMCRBT`（live） | vibench：小范围发布。只看空闲提醒：条数、叫醒 Router 的回合和花费、进没进简报 | 测量写在 [空闲提醒的 plan](../../plans/2026-12-18-idle-reminder.md)「背景」，没有另写记录 |
+| 2026-12-18 | `crd_01MA0TJ0E1YMM5MBBEHRJMCRBT`（live） | vibench：小范围发布。只看 Router 把没分析过的问题交给 Worker 时写了什么：16 次开 `plan` Worker 的 Task 逐句对出处 | [2026-12-18-vibench-router-briefs.md](2026-12-18-vibench-router-briefs.md) |
 
 ## 可观测性缺口
 

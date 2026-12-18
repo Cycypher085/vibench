@@ -92,6 +92,8 @@ Server 启动时执行 `drizzle/` 下还没执行过的迁移（`src/db/client.t
 
 写迁移：
 
+- 20261212084508_coordinator_mobile 之前的迁移只保留 SQL。Drizzle Kit 从最新的完整结构快照生成下一次迁移，新生成的 `snapshot.json` 和 `migration.sql` 一起提交。核对更早的结构或处理跨越清理边界的分支时，从清理前的 Git 版本取回需要的快照到临时副本。
+
 - **不要在主 checkout 里直接 `pnpm db:generate`**：它直接写进 `drizzle/`，dev 组的 Server 下次启动时会执行其中待跑的迁移。先对拷贝生成：把 `drizzle/` 和改好的 `schema.ts` 拷到 `tmp/` 下，写一个 `out` 指向拷贝的 `drizzle.config.ts`，`pnpm exec drizzle-kit generate --config <它>`。迁移写好、测试通过、对 `data/dev.sqlite` 的拷贝演练过之后，先把迁移目录放进 `drizzle/`，再换上新的 `schema.ts`。演练脚本的例子见 `私有归档·2026-09-30-plan-review-server.md`。
 - 在 git worktree 里可以直接 `pnpm db:generate`：dev 组的 Server 运行的是主 checkout。
 - **表的定义来自三个文件**：`drizzle.config.ts` 的 `schema` 同时列出 Server 的 `src/db/schema.ts`、会话包的代理的 `../../packages/sessions/src/remote/schema.ts`（`as_replica_*`、`as_commands`、`as_device_stores`；设备库的表在 Dispatcher，见会话包的 `AGENTS.md`）和 Coordinator 包的 `../../packages/coordinator/src/schema.ts`（`crd_`）。对拷贝生成时，临时配置的 `schema` 也列出这三个文件的绝对路径，避免 drizzle-kit 将包的表视为删除。Coordinator 的 `crd_workers.tasks_after` 记录最近一次重新启用的 entry，旧行是 NULL，保留原有分配的语义。包的表在各自的包里改，迁移在这里生成，`test/sessions-schema.test.ts` 核对 K23。

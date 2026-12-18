@@ -97,6 +97,84 @@ const detail = (rev: number, fields: Partial<CoordinatorDetail> = {}, summary: P
 const shown = (h: Harness) => threadEntries(h.coordinators.thread(ID)).map((entry) => entry.seq);
 const queryOf = (call: Call) => call.args[1] as CoordinatorThreadQuery;
 
+async function observedPage() {
+  const client = new QueryClient();
+  let snapshot = detail(1, { lastSeq: 1, stableSeq: 1, readSeq: 1 }, { readSeq: 1 });
+  const api = {
+    getCoordinator: async (_id, have) => overviewView(snapshot, have),
+    getCoordinatorThread: async () =>
+      page(snapshot.rev, [said(snapshot.lastSeq!)], {
+        stableSeq: snapshot.stableSeq,
+        lastSeq: snapshot.lastSeq,
+      }),
+    markCoordinatorRead: async (_id, { seq }) => ({ readSeq: seq }),
+  } satisfies Partial<CoordinatorApi>;
+  const c = new CoordinatorSync(client, api as unknown as CoordinatorApi, async () => {});
+  await c.loadDetail(ID);
+  const before = c.detail(ID)!;
+  const view = client.getQueryData(queryKeys.coordinator(ID));
+  const thread = c.thread(ID);
+  const notifications = { overview: 0, thread: 0 };
+  client.getQueryCache().subscribe(({ query }) => {
+    if (query.queryKey[0] === 'coordinator') notifications.overview++;
+    if (query.queryKey[0] === 'coordinator-thread') notifications.thread++;
+  });
+  const push = (summary = structuredClone(snapshot.summary)) =>
+    c.updated({ type: 'coordinator.updated', rev: 5, summary });
+  const refresh = (fields: Partial<CoordinatorDetail> = {}) => {
+    snapshot = { ...snapshot, rev: snapshot.rev + 1, ...fields };
+    return c.refresh(ID);
+  };
+  return { c, before, thread, notifications, push, refresh, view, client };
+}
+
+it.each(['推送', '补读', '重复已读后补读', '推送后迟到的读取'])('%s 没有新内容时两个查询都安静', async (step) => {
+  const { c, before, thread, notifications, push, refresh, client, view } = await observedPage();
+  if (step.startsWith('推送')) push();
+  if (step.startsWith('重复')) await c.markRead(ID, 1);
+  if (step !== '推送') await refresh(step.endsWith('读取') ? { summary: summaryOf(ID, { title: '旧标题' }) } : {});
+  expect(c.detail(ID)!.detail.summary.title).toBe(before.detail.summary.title);
+  expect(notifications).toEqual({ overview: 0, thread: 0 });
+  expect(c.detail(ID)).toBe(before);
+  expect(client.getQueryData(queryKeys.coordinator(ID))).toBe(view);
+  expect(c.thread(ID)).toBe(thread);
+});
+
+it('每次打开只在第一次读完时改变信号', async () => {
+  const { c, refresh, notifications } = await observedPage();
+  for (let i = 1; i <= 2; i++) {
+    const initial = c.detail(ID)!.reads;
+    const leave = c.watch(ID);
+    await refresh();
+    const first = c.detail(ID)!;
+    expect(first.reads).not.toBe(initial);
+    await refresh();
+    expect(c.detail(ID)).toBe(first);
+    expect(notifications).toEqual({ overview: i, thread: 0 });
+    leave();
+  }
+});
+
+it.each(['summary', 'router', 'status', '新条目', '已读前进'])(
+  '%s 变化时通知对应查询，后续空轮不通知',
+  async (step) => {
+    const { c, before, notifications, push, refresh } = await observedPage();
+    const { summary, router, status } = before.detail;
+    if (step === 'summary') push({ ...summary, title: '新标题' });
+    if (step === 'router') await refresh({ router: { ...router, autoRetries: 1 } });
+    if (step === 'status') await refresh({ status: { ...status, goal: '新目标' } });
+    if (step === '新条目') await refresh({ lastSeq: 2, stableSeq: 2 });
+    if (step === '已读前进') await c.markRead(ID, 2);
+    expect(c.detail(ID)).not.toBe(before);
+    if (step === '新条目') expect(threadEntries(c.thread(ID)).map((e) => e.seq)).toEqual([1, 2]);
+    const counts = { ...notifications };
+    expect(counts.overview).toBe(1);
+    expect(counts.thread > 0).toBe(step === '新条目');
+    await refresh();
+    expect(notifications).toEqual(counts);
+  },
+);
+
 it('已读独立取大，空广播、旧列表、迟到回执不能覆盖新候选，换代和退出丢掉旧请求', async () => {
   const h = harness();
   const c = h.coordinators;

@@ -90,7 +90,8 @@ function WorkPage({ sent }: { sent: Sent[] }) {
       openWorker={null}
       session={null}
       onOpenWorker={() => {}}
-      draft={drafts.get('work')}
+      drafts={drafts}
+      draftKey="work"
       onDraft={(text) => drafts.edit('work', text)}
       onCompose={() => drafts.compose('work')}
       onSend={() =>

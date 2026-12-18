@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useIsMutating, useMutation, useMutationState } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useCoordinator, useCoordinatorList, useWatchedSession } from '@/app/coordinator-queries.ts';
@@ -22,10 +22,8 @@ import type { ListToggle } from '@/features/coordinator/WorkHead.tsx';
 import { useMobileWork } from '@/features/coordinator/use-mobile-work.ts';
 import type { ThreadReading } from '@/features/coordinator/ThreadColumn.tsx';
 import type { WorkerSessionView, WorkerTalk } from '@/features/coordinator/WorkersColumn.tsx';
-import { useDraftStore } from '@/features/coordinator/use-draft-store.ts';
+import { useStable } from '@/features/coordinator/stable.ts';
 import type { NarrowList } from '@/features/deck/sections.ts';
-import { attachmentDraft } from '@/features/attachments/use-attachment-draft.ts';
-import { MESSAGE_PLACE } from '@/lib/attachments.ts';
 import { useNow } from '@/features/workbench/use-now.ts';
 import {
   cancelFailure,
@@ -46,13 +44,14 @@ import {
 } from '@/lib/coordinator-list.ts';
 import { coordinatorQuota } from '@/lib/coordinator-quota.ts';
 import { updateOffer } from '@/lib/coordinator-talk.ts';
-import { heldAttachments, workerDraftKey } from '@/lib/coordinator-draft.ts';
+import { workerDraftKey } from '@/lib/coordinator-draft.ts';
 import { groupWaits, questionGroups } from '@/lib/coordinator-question.ts';
-import type { CoordinatorOverview, CoordinatorThreadCache } from '@/lib/coordinator-sync.ts';
-import { emptyThreadCache, hasNewer, threadBlocks, threadEntries } from '@/lib/coordinator-thread-cache.ts';
+import type { CoordinatorOverview, CoordinatorThreadShown } from '@/lib/coordinator-sync.ts';
+import { emptyThreadCache, hasNewer, threadShown } from '@/lib/coordinator-thread-cache.ts';
 import { sentDirectTo } from '@/lib/coordinator-thread.ts';
 import { workerViews } from '@/lib/coordinator-view.ts';
 import { workerThought } from '@/lib/coordinator-work.ts';
+import { redrawn } from '@/lib/redraws.ts';
 import type { ReadTimelinePage } from '@/lib/sync.ts';
 
 /** A Coordinator's work page (`/coordinators/:coordinatorId`). */
@@ -84,12 +83,18 @@ export function CoordinatorPage() {
   const [asked, setAsked] = useState(token);
   if (token !== undefined && token !== asked) setAsked(token);
 
-  const toggle = () => {
+  const toggle = useStable(() => {
     setWanted(!open);
     // The user is done with the Flag or Task come for: named in the address, a reload would go to it again.
     if (!open && pointed) setSearch(withoutLeftTarget(search), { state, replace: true, preventScrollReset: true });
-  };
-  const list: ListToggle | undefined = phone ? undefined : { open, waiting: otherAttention(rows, id), toggle };
+  });
+  // Every push changes the list, another Coordinator's too: what the page below is given changes only with
+  // what it shows, so that the work page is not drawn again for it.
+  const waiting = otherAttention(rows, id);
+  const list = useMemo<ListToggle | undefined>(
+    () => (phone ? undefined : { open, waiting, toggle }),
+    [phone, open, waiting, toggle],
+  );
 
   const shell = useRef<HTMLDivElement>(null);
   const lastOpen = useRef(open);
@@ -112,7 +117,16 @@ export function CoordinatorPage() {
     <CoordinatorFrame>
       <div ref={shell} className="relative h-full">
         {/* Another Coordinator is another page: nothing of this one's state carries over. */}
-        <Work key={id} id={id} read={read} focusToken={asked} list={list} />
+        <Work
+          key={id}
+          id={id}
+          overview={read.overview.data}
+          error={read.overview.error}
+          refetch={read.overview.refetch}
+          thread={read.thread}
+          focusToken={asked}
+          list={list}
+        />
         {open && (
           <CoordinatorListPanel
             head={{
@@ -142,30 +156,37 @@ export function CoordinatorPage() {
   );
 }
 
+/** The Coordinator as read above (so that the list beside knows the project while the page changes), part by part. */
 interface WorkProps {
   id: string;
-  /** Read above, so that the list beside knows the project while the page changes. */
-  read: ReturnType<typeof useCoordinator>;
+  overview: CoordinatorOverview | undefined;
+  error: Error | null;
+  refetch: () => unknown;
+  thread: CoordinatorThreadShown | undefined;
   focusToken: string | undefined;
   list: ListToggle | undefined;
 }
 
-function Work({ id, read: { overview, thread }, focusToken, list }: WorkProps) {
+const NO_THREAD: CoordinatorThreadShown = threadShown(emptyThreadCache());
+
+/** Skipped while what it is given is the same: the list above changes with every push. */
+const Work = memo(function Work({ id, overview, error, refetch, thread, focusToken, list }: WorkProps) {
   const phone = usePhone();
   const { state } = useLocation();
-  const denied = overview.data?.denied;
+  const denied = overview?.denied;
   // What the cache held as the page opened; anything read since is new.
-  const [readBefore] = useState(overview.data?.reads);
-  if (overview.data && !denied)
+  const [readBefore] = useState(overview?.reads);
+  const readAgain = useStable(() => void refetch());
+  if (overview && !denied)
     return (
       <Opened
         key={id}
         id={id}
-        overview={overview.data}
-        refreshed={overview.data.reads !== readBefore}
-        cache={thread ?? emptyThreadCache()}
-        readError={overview.error}
-        onReadAgain={() => void overview.refetch()}
+        overview={overview}
+        refreshed={overview.reads !== readBefore}
+        cache={thread ?? NO_THREAD}
+        readError={error}
+        onReadAgain={readAgain}
         focusToken={focusToken}
         list={list}
       />
@@ -173,14 +194,14 @@ function Work({ id, read: { overview, thread }, focusToken, list }: WorkProps) {
   return (
     // Beside the list, which is wider than its column by the line.
     <main className={`grid h-full place-items-center px-8 text-center ${list?.open ? 'ml-[281px]' : ''}`}>
-      {denied || overview.error ? (
+      {denied || error ? (
         <div className="max-w-md">
           <p className="font-bold">读不到这个 Coordinator</p>
           <p className="mt-1 text-sm text-destructive" role="alert">
-            {errorWords(denied ?? overview.error)}
+            {errorWords(denied ?? error)}
           </p>
           <p className="mt-3 flex justify-center gap-4 text-sm">
-            <button type="button" className="underline underline-offset-4" onClick={() => void overview.refetch()}>
+            <button type="button" className="underline underline-offset-4" onClick={readAgain}>
               再读一次
             </button>
             <Link
@@ -198,9 +219,10 @@ function Work({ id, read: { overview, thread }, focusToken, list }: WorkProps) {
       )}
     </main>
   );
-}
+});
 
-function Opened({
+/** The work page of one Coordinator; skipped while what it is given is the same (apps/web/AGENTS.md). */
+const Opened = memo(function Opened({
   id,
   overview,
   refreshed,
@@ -212,10 +234,11 @@ function Opened({
 }: Pick<WorkProps, 'id' | 'focusToken' | 'list'> & {
   overview: CoordinatorOverview;
   refreshed: boolean;
-  cache: CoordinatorThreadCache;
+  cache: CoordinatorThreadShown;
   readError: Error | null;
   onReadAgain: () => void;
 }) {
+  redrawn('Opened');
   const navigate = useNavigate();
   const now = useNow();
   const [search, setSearch] = useSearchParams();
@@ -225,7 +248,9 @@ function Opened({
   const { summary, meta } = detail;
   const projects = useProjects();
   const phone = usePhone();
-  const blocks = threadBlocks(cache);
+  // Kept while what is drawn of the cache is (useCoordinator): the Thread's blocks are skipped while what they are
+  // given is the same.
+  const { blocks, entries } = cache;
   const { mobile, issueNavigation } = useMobileWork(
     phone,
     detail,
@@ -244,7 +269,10 @@ function Opened({
   // Whom the last words from the Router's input went straight to: said under it until the user types or sends.
   const [sentTo, setSentTo] = useState<string | null>(null);
 
-  const workers = workerViews(detail.workers, detail.workerStates);
+  const workers = useMemo(
+    () => workerViews(detail.workers, detail.workerStates),
+    [detail.workers, detail.workerStates],
+  );
   const openName = search.get('worker');
   const opened = workers.find((worker) => worker.name === openName);
   const requestedSession = search.get('workerSession');
@@ -305,7 +333,8 @@ function Opened({
     : (pickedSession ?? opened?.currentSession ?? opened?.sessions.at(-1));
   const session = useWorkerSession(id, opened?.name, shownSession);
 
-  const drafts = useDraftStore(coordinatorDrafts);
+  // Each input reads its own draft (useDraft): a key typed does not draw this page again.
+  const drafts = coordinatorDrafts;
   useSyncExternalStore(answerDrafts.subscribe, answerDrafts.version);
   // A group with nothing open is closed for good: its draft says nothing any more.
   useEffect(() => {
@@ -338,7 +367,6 @@ function Opened({
     if (leaving) afterEnd();
   }, [leaving]);
 
-  const entries = threadEntries(cache);
   const flag = Number(search.get('flag'));
   const goneTask = Number(search.get('task'));
   const asked = Number(search.get('question'));
@@ -379,6 +407,7 @@ function Opened({
   }, [id, currentBlock, blockMissing]);
 
   const unread = detail.lastSeq !== null && cache.segments.length === 0 && entries.length === 0;
+  const gaps = useMemo(() => cache.segments.slice(0, -1).map((segment) => segment.to), [cache.segments]);
   const first = cache.segments[0];
   const reading: ThreadReading = {
     pending: unread && !readError,
@@ -386,7 +415,7 @@ function Opened({
     onRetry: onReadAgain,
     hasOlder: first !== undefined && first.from > 1,
     onOlder: () => read('读不到更早的', () => sync.coordinators.loadOlder(id)),
-    gaps: cache.segments.slice(0, -1).map((segment) => segment.to),
+    gaps,
     onGap: (after) => read('读不到这一段', () => sync.coordinators.loadGap(id, after)),
     hasNewer: cache.segments.length > 0 && hasNewer(cache),
     onNewer: () => read('读不到新内容', () => sync.coordinators.loadLatest(id)),
@@ -398,10 +427,11 @@ function Opened({
     onView: (seq) => sync.coordinators.viewport(id, seq),
   };
 
+  const life = useMemo(() => ({ state: summary.state, endedAt: summary.endedAt }), [summary.state, summary.endedAt]);
   const work: CoordinatorWork = {
     title: summary.title,
     titleSetBy: meta.titleSetBy,
-    life: { state: summary.state, endedAt: summary.endedAt },
+    life,
     where: {
       project: projects.data?.find((project) => project.id === meta.projectId)?.name ?? meta.projectId,
       device: device?.name ?? meta.deviceId,
@@ -431,18 +461,13 @@ function Opened({
   };
 
   const ended = summary.state === 'ended';
+  const nowDate = useMemo(() => new Date(now), [now]);
   const talk: WorkerTalk = {
-    draft: (name) => drafts.get(workerDraftKey(id, name)),
+    drafts,
+    draftKey: (name) => workerDraftKey(id, name),
     onDraft: (name, text) => drafts.edit(workerDraftKey(id, name), text),
     onCompose: (name) => drafts.compose(workerDraftKey(id, name)),
-    attachments: (name) => {
-      const key = workerDraftKey(id, name);
-      return attachmentDraft(
-        drafts.get(key).attachments,
-        { get: () => heldAttachments(drafts.get(key)), set: (change) => drafts.attach(key, change) },
-        MESSAGE_PLACE,
-      );
-    },
+    attachments: true,
     onSend: (name, reactivate) => {
       setCancelRefused(null);
       // The draft's own send: words and files leave it at once and go once. A refusal puts both back, for
@@ -490,7 +515,7 @@ function Opened({
       mobile={mobile}
       issueNavigation={issueNavigation}
       work={work}
-      now={new Date(now)}
+      now={nowDate}
       openWorker={opened ? opened.name : null}
       session={missingSession ? { items: null, missing: true } : session}
       reading={reading}
@@ -526,19 +551,17 @@ function Opened({
       onWorkerSession={(number) =>
         mobile ? mobile.workerPanel(openName, number, true) : replaceSearch({ workerSession: number })
       }
-      draft={drafts.get(id)}
+      drafts={drafts}
+      draftKey={id}
       onDraft={(text) => {
-        setSentTo(null);
+        // Only when there is something to take away: setting it again would draw the page for each key.
+        if (sentTo !== null) setSentTo(null);
         drafts.edit(id, text);
       }}
       onCompose={() => drafts.compose(id)}
       sentTo={sentTo}
       talk={ended ? undefined : talk}
-      attachments={attachmentDraft(
-        drafts.get(id).attachments,
-        { get: () => heldAttachments(drafts.get(id)), set: (change) => drafts.attach(id, change) },
-        MESSAGE_PLACE,
-      )}
+      attachments
       files={{
         coordinatorId: id,
         url: (fileId) => api.coordinatorFileUrl(id, fileId),
@@ -611,7 +634,7 @@ function Opened({
       }}
     />
   );
-}
+});
 
 /** Mounted only for visible working rows with text enabled. Share the open session's cache and pushes. */
 function WorkerThought({ sessionId }: { sessionId: string }) {

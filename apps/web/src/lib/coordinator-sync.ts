@@ -1,4 +1,4 @@
-import { CancelledError, type QueryClient } from '@tanstack/react-query';
+import { CancelledError, replaceEqualDeep, type QueryClient } from '@tanstack/react-query';
 import { ApiError, type ApiClient } from './api/client.ts';
 import type {
   ClaudeProvider,
@@ -27,6 +27,7 @@ import {
   type SeqRange,
   startRound,
   type ThreadCache,
+  type ThreadShown,
 } from './coordinator-thread-cache.ts';
 import { queryKeys } from './query-keys.ts';
 
@@ -69,6 +70,8 @@ export type CoordinatorApi = Pick<
 >;
 
 export type CoordinatorThreadCache = ThreadCache<ThreadEntry, CoordinatorBlockSummary>;
+/** What of the Thread's cache the work page draws (threadShown). */
+export type CoordinatorThreadShown = ThreadShown<ThreadEntry, CoordinatorBlockSummary>;
 
 /** Whom the user's words go to besides the Router (POST /messages `to`, `via`, `reactivate`). */
 type Target = Pick<CoordinatorMessageInput, 'to' | 'via' | 'takenOver' | 'reactivate'>;
@@ -87,10 +90,17 @@ export interface CoordinatorList {
 /** `questions` is when the list was last read; what an answer's receipt wrote since is marked by `n`. */
 type Part = 'summary' | 'meta' | 'router' | 'questions' | 'rest';
 
-export interface CoordinatorOverview {
-  /** A cached page must stop displaying the Thread when a subsequent read denies access. */
-  denied?: ApiError;
-  detail: CoordinatorDetail;
+// A snapshot is the query value. Keep its identity through TanStack's structural sharing
+// so the sync can associate ordering information with exactly this cache lifetime.
+export class CoordinatorOverview {
+  constructor(
+    readonly detail: CoordinatorDetail,
+    readonly reads: number,
+    readonly denied?: ApiError,
+  ) {}
+}
+
+interface OverviewRecord extends CoordinatorOverview {
   stamps: Record<Part, Stamp>;
   digests: Partial<CoordinatorOverviewRead['digests']>;
   /**
@@ -98,8 +108,6 @@ export interface CoordinatorOverview {
    * come back in either order, so one says nothing about how old what is held of another is.
    */
   answered: Record<number, Stamp>;
-  /** How many times the whole of it was read. Pushes, receipts and marks of what was read do not count. */
-  reads: number;
 }
 
 /** A command's answer brings some of the overview's parts. */
@@ -143,6 +151,8 @@ export class CoordinatorSync {
   private readonly catchUpSession: (sessionId: string) => Promise<void>;
   private gen = 0;
   private listWatchers = 0;
+  private readonly records = new WeakMap<CoordinatorOverview, OverviewRecord>();
+  private readonly awaitingRead = new Set<string>();
   private readonly watched = new Map<string, number>();
   private readonly sessions = new Map<string, number>();
   /** The first seq each open Thread has in view, for what a long catch-up reads first. */
@@ -167,8 +177,32 @@ export class CoordinatorSync {
     return this.queryClient.getQueryData<CoordinatorList>(queryKeys.coordinators)?.coordinators;
   }
 
-  detail(id: string): CoordinatorOverview | undefined {
+  private snapshot(id: string) {
     return this.queryClient.getQueryData<CoordinatorOverview>(queryKeys.coordinator(id));
+  }
+
+  detail(id: string): OverviewRecord | undefined {
+    const view = this.snapshot(id);
+    return view && this.records.get(view);
+  }
+
+  private changeOverview(id: string, change: (held?: OverviewRecord) => OverviewRecord | undefined): void {
+    const held = this.detail(id);
+    const next = change(held);
+    if (!next || next === held) return;
+    // rev orders reads but is not itself displayed. Share unchanged parts even on a real update.
+    const detail = held ? replaceEqualDeep(held.detail, { ...next.detail, rev: held.detail.rev }) : next.detail;
+    if (held && detail === held.detail && held.reads === next.reads && held.denied === next.denied) {
+      // Only the sync sees these fields. Never mutate the snapshot or the data sent with a read.
+      held.stamps = next.stamps;
+      held.digests = next.digests;
+      held.answered = next.answered;
+      return;
+    }
+    const shared = detail.rev === next.detail.rev ? detail : { ...detail, rev: next.detail.rev };
+    const view = new CoordinatorOverview(shared, next.reads, next.denied);
+    this.records.set(view, { ...next, detail: shared });
+    this.queryClient.setQueryData(queryKeys.coordinator(id), view);
   }
 
   thread(id: string): CoordinatorThreadCache {
@@ -185,10 +219,12 @@ export class CoordinatorSync {
   }
 
   watch(id: string): () => void {
+    this.awaitingRead.add(id);
     const leave = counted(this.watched, id);
     return once(() => {
       leave();
       if (!this.watched.has(id)) {
+        this.awaitingRead.delete(id);
         clearTimeout(this.pushes.get(id)?.timer);
         this.pushes.delete(id);
       }
@@ -243,11 +279,11 @@ export class CoordinatorSync {
   private mergeRead(id: string, seq: number | null): void {
     const held = this.detail(id);
     if (!held || !seq || (held.detail.readSeq ?? 0) >= seq) return;
-    this.queryClient.setQueryData<CoordinatorOverview>(queryKeys.coordinator(id), {
+    this.changeOverview(id, () => ({
       ...held,
       digests: without(held.digests, 'summary'),
       detail: { ...held.detail, readSeq: seq, summary: withRead(held.detail.summary, seq) },
-    });
+    }));
   }
 
   refresh(id: string): Promise<void> {
@@ -271,7 +307,7 @@ export class CoordinatorSync {
   async loadDetail(id: string): Promise<CoordinatorOverview> {
     return this.load(
       () => this.single(`coordinator ${id}`, () => this.readCoordinator(id), { join: true }),
-      () => this.detail(id),
+      () => this.snapshot(id),
     );
   }
 
@@ -558,6 +594,7 @@ export class CoordinatorSync {
   dispose(): void {
     this.forget();
     this.watched.clear();
+    this.awaitingRead.clear();
     this.sessions.clear();
     this.inView.clear();
     this.listWatchers = 0;
@@ -675,10 +712,7 @@ export class CoordinatorSync {
     latest?.catch(() => undefined);
     const { detail, digests } = await overview.catch((error: unknown) => {
       if (gen === this.gen && error instanceof ApiError && [403, 404].includes(error.status)) {
-        this.queryClient.setQueryData<CoordinatorOverview>(
-          queryKeys.coordinator(id),
-          (held) => held && { ...held, denied: error },
-        );
+        this.changeOverview(id, (held) => held && { ...held, denied: error });
       }
       throw error;
     });
@@ -731,7 +765,9 @@ export class CoordinatorSync {
   }
 
   private changeThread(id: string, change: (cache: CoordinatorThreadCache) => CoordinatorThreadCache): void {
-    this.queryClient.setQueryData<CoordinatorThreadCache>(queryKeys.coordinatorThread(id), change(this.thread(id)));
+    const held = this.thread(id);
+    const next = change(held);
+    if (held !== next) this.queryClient.setQueryData(queryKeys.coordinatorThread(id), next);
   }
 
   private async command<T>(id: string, run: () => Promise<T>, apply: (answer: T) => void): Promise<void> {
@@ -760,12 +796,12 @@ export class CoordinatorSync {
     );
   }
 
-  private storeDetail(detail: CoordinatorDetail, gen: number, received: CoordinatorOverview['digests'] = {}): void {
+  private storeDetail(detail: CoordinatorDetail, gen: number, received: OverviewRecord['digests'] = {}): void {
     const stamp = { gen, rev: detail.rev };
-    const key = queryKeys.coordinator(detail.summary.id);
+    const firstRead = this.awaitingRead.delete(detail.summary.id);
     const listed = this.list()?.find((row) => row.id === detail.summary.id);
     const incoming = withRead(withRead(detail.summary, listed?.readSeq), detail.readSeq);
-    this.queryClient.setQueryData<CoordinatorOverview>(key, (held) => {
+    this.changeOverview(detail.summary.id, (held) => {
       const digests = { ...received };
       if (incoming !== detail.summary) delete digests.summary;
       if (!held) {
@@ -791,7 +827,7 @@ export class CoordinatorSync {
           ...held,
           detail: { ...rest, summary, readSeq: summary.readSeq },
           digests: summary === rest.summary ? held.digests : without(held.digests, 'summary'),
-          reads: held.reads + 1,
+          reads: firstRead ? held.reads + 1 : held.reads,
         };
       }
       if (summary !== detail.summary) delete digests.summary;
@@ -812,7 +848,7 @@ export class CoordinatorSync {
             : held.detail.questions,
         },
         answered: held.answered,
-        reads: held.reads + 1,
+        reads: firstRead ? held.reads + 1 : held.reads,
         stamps: {
           summary: newer(stamps.summary, stamp) ? stamp : stamps.summary,
           meta: newer(stamps.meta, stamp) ? stamp : stamps.meta,
@@ -827,7 +863,7 @@ export class CoordinatorSync {
 
   /** One Question as a command's answer has it, into a held overview. */
   private storeQuestion(id: string, question: CoordinatorQuestion, stamp: Stamp): void {
-    this.queryClient.setQueryData<CoordinatorOverview>(queryKeys.coordinator(id), (held) => {
+    this.changeOverview(id, (held) => {
       // A list read since this receipt, or a later receipt of the same Question, already says it.
       if (!held || !newer(held.stamps.questions, stamp) || !newer(held.answered[question.n], stamp)) return held;
       const questions = held.detail.questions.map((each) => (each.n === question.n ? question : each));
@@ -844,7 +880,7 @@ export class CoordinatorSync {
   private storeParts(id: string, { rev, summary, meta, router }: Parts, gen: number): void {
     const stamp = { gen, rev };
     if (summary) this.mergeRead(id, summary.readSeq);
-    this.queryClient.setQueryData<CoordinatorOverview>(queryKeys.coordinator(id), (held) => {
+    this.changeOverview(id, (held) => {
       if (!held) return held;
       const next = { ...held, digests: { ...held.digests }, detail: { ...held.detail }, stamps: { ...held.stamps } };
       if (summary && newer(next.stamps.summary, stamp)) {
@@ -867,7 +903,7 @@ export class CoordinatorSync {
   }
 }
 
-function without(held: CoordinatorOverview['digests'], key: keyof CoordinatorParts) {
+function without(held: OverviewRecord['digests'], key: keyof CoordinatorParts) {
   const next = { ...held };
   delete next[key];
   return next;
@@ -895,7 +931,7 @@ export function assembleOverview(
 }
 
 /** A read's Questions, but for those a later receipt wrote: an older read never reopens one. */
-function readQuestions(held: CoordinatorOverview, read: CoordinatorQuestion[], stamp: Stamp): CoordinatorQuestion[] {
+function readQuestions(held: OverviewRecord, read: CoordinatorQuestion[], stamp: Stamp): CoordinatorQuestion[] {
   const own = new Map(held.detail.questions.map((question) => [question.n, question]));
   return read.map((question) => (newer(held.answered[question.n], stamp) ? question : own.get(question.n)!));
 }

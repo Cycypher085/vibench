@@ -1,8 +1,7 @@
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
-import type { AttachmentDraft } from '../attachments/use-attachment-draft.ts';
 import type { CoordinatorQuestion } from '../../lib/api/types.ts';
-import { type ComposerDraft, hasContent, sendButton, sendHold } from '../../lib/coordinator-draft.ts';
+import { type DraftStore, hasContent, sendButton, sendHold } from '../../lib/coordinator-draft.ts';
 import { commandFailure } from '../../lib/coordinator-error.ts';
 import {
   INTERRUPT_TITLE,
@@ -15,6 +14,7 @@ import type { WorkerView } from '../../lib/coordinator-view.ts';
 import { HoverTip } from './HoverTip.tsx';
 import { useComposerFiles, useComposition } from './composer-files.tsx';
 import { submits } from './parts.tsx';
+import { draftFiles, useDraft } from './use-draft-store.ts';
 
 // Talking with a Worker in its session (kb/plans/coordinator/web.md P5, P7): at the foot of the Workers
 // column while a Worker's session is open. What the user writes goes to that Worker only, exactly as
@@ -26,13 +26,17 @@ import { submits } from './parts.tsx';
 export interface WorkerComposerProps {
   phone?: boolean;
   worker: WorkerView;
-  /** The draft of words to this Worker, held by whoever renders the page (lib/coordinator-draft.ts). */
-  draft: ComposerDraft;
+  /**
+   * Where the draft of words to this Worker is held, by whoever renders the page (lib/coordinator-draft.ts),
+   * and its key there. Read here (useDraft): a key typed redraws the input, not the page.
+   */
+  drafts: DraftStore;
+  draftKey: string;
   onDraft: (text: string) => void;
   /** An input method began picking characters in the input (DraftStore.compose); call what it returns when done. */
   onCompose: () => () => void;
-  /** The files of the draft; without it the input takes words only. */
-  attachments?: AttachmentDraft;
+  /** Files can go with the words; without it the input takes words only. */
+  attachments?: boolean;
   /** Sends the draft, reactivating an archived Worker; rejects with why not. */
   onSend: (reactivate: boolean) => Promise<unknown>;
   /** Interrupts its turn; rejects with why not. Without it there is no button. */
@@ -44,7 +48,8 @@ export interface WorkerComposerProps {
 export function WorkerComposer({
   phone,
   worker,
-  draft,
+  drafts,
+  draftKey,
   onDraft,
   onCompose,
   attachments,
@@ -53,7 +58,10 @@ export function WorkerComposer({
   questions,
 }: WorkerComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
-  const files = useComposerFiles(field, draft, onDraft, attachments, { row: phone });
+  const draft = useDraft(drafts, draftKey);
+  const files = useComposerFiles(field, draft, onDraft, attachments ? draftFiles(drafts, draftKey, draft) : undefined, {
+    row: phone,
+  });
   const composition = useComposition(onCompose);
   const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);

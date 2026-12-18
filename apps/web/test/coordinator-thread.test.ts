@@ -40,6 +40,97 @@ import {
   idle,
 } from '../src/storybook/coordinator/build.ts';
 
+const WORD = /[A-Za-z0-9_-]/;
+
+/** Splits a line into its pieces; the pieces' `raw` put back together is the line itself. */
+function referenceTokens(line: string, workerNames: readonly string[]): ReturnType<typeof inlineTokens> {
+  const names = [...workerNames].sort((a, b) => b.length - a.length);
+  const tokens: ReturnType<typeof inlineTokens> = [];
+  let plain = '';
+  const push = (token: ReturnType<typeof inlineTokens>[number]) => {
+    if (plain) tokens.push({ kind: 'text', text: plain, raw: plain });
+    plain = '';
+    tokens.push(token);
+  };
+  // Not part of a longer word, a path or a file name: docs/search-api.md holds no Worker.
+  const standsAlone = (at: number, length: number) => {
+    const before = line[at - 1] ?? '';
+    const after = line[at + length] ?? '';
+    const joined = (mark: string, next: string) => (mark === '/' || mark === '.') && WORD.test(next);
+    return (
+      !WORD.test(before) &&
+      before !== '/' &&
+      !(before === '.' && WORD.test(line[at - 2] ?? '')) &&
+      !WORD.test(after) &&
+      !joined(after, line[at + length + 1] ?? '')
+    );
+  };
+
+  let at = 0;
+  while (at < line.length) {
+    const rest = line.slice(at);
+    const code = /^`([^`\n]+)`/.exec(rest);
+    if (code) {
+      push({ kind: 'code', text: code[1]!, raw: code[0] });
+      at += code[0].length;
+      continue;
+    }
+    const bold = /^\*\*([^*\n]+)\*\*/.exec(rest);
+    if (bold) {
+      push({ kind: 'bold', text: bold[1]!, raw: bold[0] });
+      at += bold[0].length;
+      continue;
+    }
+    const name = names.find((candidate) => rest.startsWith(candidate) && standsAlone(at, candidate.length));
+    if (name) {
+      push({ kind: 'worker', text: name, raw: name });
+      at += name.length;
+      continue;
+    }
+    const ref = /^(?:A[1-9]\d*(?:-[1-9]\d*)?|[TFDQ#][1-9]\d*)/.exec(rest);
+    if (ref && standsAlone(at, ref[0].length)) {
+      push({ kind: 'ref', text: ref[0], raw: ref[0] });
+      at += ref[0].length;
+      continue;
+    }
+    plain += line[at];
+    at += 1;
+  }
+  if (plain) tokens.push({ kind: 'text', text: plain, raw: plain });
+  return tokens;
+}
+
+it('固定种子对照旧切分，保留边界、优先级和原文', () => {
+  const next = rng(20261218);
+  const names = ['web', 'web-ui', 'web-ui-test', '查找', 'T7'];
+  const pieces = [
+    ...names,
+    '中文🙂',
+    '****',
+    '``',
+    '**',
+    '`',
+    '\n',
+    ' ',
+    '、',
+    'T12',
+    'A5-2',
+    'docs/web-ui.md',
+    'web.ts',
+    'a.web',
+    'web/b',
+    '#31',
+    'D8',
+    'Q2',
+    'F9',
+  ];
+  for (let i = 0; i < 160; i++) {
+    const line =
+      (i === 0 ? '长行🙂'.repeat(1500) : '') +
+      Array.from({ length: 40 }, () => pieces[Math.floor(next() * pieces.length)]).join('');
+    expect(inlineTokens(line, names)).toEqual(referenceTokens(line, names));
+  }
+});
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 3, 7, minute)).toISOString();
 
 describe('threadView：一块是 Router 的一个 turn', () => {

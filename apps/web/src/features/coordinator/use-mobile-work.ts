@@ -54,7 +54,8 @@ export function useMobileWork(
   const summary = detail.summary;
   const id = summary.id;
   const base = paths.coordinator(id);
-  const list = useCoordinatorList(phone && !!round, false);
+  // Read only on the phone's round; elsewhere every push of a Coordinator would draw the work page again.
+  const list = useCoordinatorList(phone && !!round, false, phone && !!round);
   const inbox = useMobileInbox(phone && round ? list.data : undefined, names, now);
   // Re-entering a round (or a push replacing a clipped row) must reconcile all its keys.
   // Only the home page requires an explicit expansion. A failed refresh waits for a tap.

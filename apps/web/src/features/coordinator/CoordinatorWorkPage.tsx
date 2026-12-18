@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '../files/FileViewer.tsx';
 import { IssueDialog } from './IssueDialog.tsx';
 import { IssueProject, OpenIssueDialog, type OpenIssue } from './open-issue.ts';
@@ -15,9 +15,8 @@ import type {
   CoordinatorQuestion,
   CoordinatorTaskVNext,
 } from '../../lib/api/types.ts';
-import type { ComposerDraft } from '../../lib/coordinator-draft.ts';
+import type { DraftStore } from '../../lib/coordinator-draft.ts';
 import { LocalImage, type LocalImageView, OpenLocalImage } from '../attachments/AttachmentStrip.tsx';
-import type { AttachmentDraft } from '../attachments/use-attachment-draft.ts';
 import { FileLinks, type MessageFileLinks, OpenFiles } from './MessageFiles.tsx';
 import { SentMessages } from './SentMessage.tsx';
 import type { HomeTarget } from '../../lib/coordinator-home.ts';
@@ -38,6 +37,7 @@ import { AnswerPanel, answersOf, type GroupAnswering } from './AnswerPanel.tsx';
 import { type QuestionJump, ThreadColumn, type ThreadReading } from './ThreadColumn.tsx';
 import { WorkersColumn, type WorkerSessionView, type WorkerTalk } from './WorkersColumn.tsx';
 import { CancelMessages, type MessageCancelling } from './CancelMessage.tsx';
+import { useStable, useStableOptional } from './stable.ts';
 import type { ReadMark } from './use-thread-read.ts';
 import './coordinator.css';
 import './mobile.css';
@@ -156,11 +156,13 @@ export interface CoordinatorWorkPageProps extends CoordinatorActions {
   onOpenWorker: (name: string | null, session?: number) => void;
   onWorkerSession?: (number: number) => void;
   /**
-   * What the user is writing to the Router, with the send it may be waiting on. Held by whoever renders
-   * the page, one per Coordinator (lib/coordinator-draft.ts, use-draft-store.ts), so it outlives the
-   * input: an End takes the input away, going home unmounts the page.
+   * Where what the user is writing to the Router is held, with the send it may be waiting on, and its key
+   * there. Held by whoever renders the page, one per Coordinator (lib/coordinator-draft.ts, use-draft-store.ts),
+   * so it outlives the input: an End takes the input away, going home unmounts the page. The input reads
+   * it itself (useDraft): a key typed does not redraw the page.
    */
-  draft: ComposerDraft;
+  drafts: DraftStore;
+  draftKey: string;
   onDraft: (text: string) => void;
   /** An input method began picking characters in the input (DraftStore.compose); call what it returns when done. */
   onCompose: () => () => void;
@@ -172,8 +174,8 @@ export interface CoordinatorWorkPageProps extends CoordinatorActions {
   sentTo?: string | null;
   /** Talking with Workers in their sessions; without it they are read only. Not offered once ended. */
   talk?: WorkerTalk;
-  /** The files of the draft (features/attachments); without it the input takes words only. */
-  attachments?: AttachmentDraft;
+  /** Files can go with the words (features/attachments, the draft's in `drafts`); without it the input takes words only. */
+  attachments?: boolean;
   /** Where the files of the user's words are read; without it their tiles do not open. */
   files?: MessageFileLinks;
   /**
@@ -214,9 +216,10 @@ export function CoordinatorWorkPage({
   focusTask = null,
   onTask,
   answering,
-  onOpenWorker,
+  onOpenWorker: openWorkerGiven,
   onWorkerSession,
-  draft,
+  drafts,
+  draftKey,
   onDraft,
   onCompose,
   onSend,
@@ -235,6 +238,8 @@ export function CoordinatorWorkPage({
     mobile?.summary.id ?? work.readMark?.id,
     mobile?.connected ?? work.readMark?.connected ?? false,
   );
+  // The same function throughout: what draws Markdown with it (Rich) is skipped while nothing else changed.
+  const onOpenWorker = useStable(openWorkerGiven);
   const ended = work.life.state === 'ended';
   const settings = useViewSettings();
   const groups = questionGroups(work.questions);
@@ -402,10 +407,35 @@ export function CoordinatorWorkPage({
       }
     : null;
   const surface = mobile?.surface;
+  // What the Thread's blocks read from here stays the same while it does: they are skipped then (stable.ts).
+  const toQuestion = useStable(goQuestion);
+  const open = useStableOptional(viewer ? openArtifact : undefined);
+  const artifacts = useMemo(() => ({ list: work.artifacts, open }), [work.artifacts, open]);
+  const openFiles = useStableOptional(
+    viewer
+      ? (sent: readonly CoordinatorAttachment[], index: number) => showFile({ kind: 'files', files: sent, index })
+      : undefined,
+  );
+  const openImage = useStableOptional(mobile ? (image: LocalImageView) => showFile({ kind: 'draft', image }) : undefined);
+  const toIssue = useStableOptional(openIssue ?? undefined);
+  const recordOpen = useStable(records.links.open);
+  const { phone: recordsPhone, previews } = records.links;
+  const recordLinks = useMemo(
+    () => ({ phone: recordsPhone, previews, open: recordOpen }),
+    [recordsPhone, previews, recordOpen],
+  );
+  const held = ended ? undefined : actions.cancelling;
+  const cancel = useStableOptional(held?.cancel);
+  const failure = held?.failure ?? null;
+  const pendingCancels = held?.pending;
+  const cancelling = useMemo(
+    () => (cancel && pendingCancels ? { pending: pendingCancels, failure, cancel } : null),
+    [cancel, pendingCancels, failure],
+  );
   const page = (
-    <GoQuestion value={goQuestion}>
-      <Artifacts value={{ list: work.artifacts, open: viewer ? openArtifact : undefined }}>
-        <OpenFiles value={viewer ? (sent, index) => showFile({ kind: 'files', files: sent, index }) : null}>
+    <GoQuestion value={toQuestion}>
+      <Artifacts value={artifacts}>
+        <OpenFiles value={openFiles ?? null}>
           <div className={mobile ? 'crd mobile' : 'crd'} data-surface={surface}>
             <SentMessages mobile={mobile} links={files} load={reading?.onFull}>
               <LeftColumn
@@ -436,7 +466,8 @@ export function CoordinatorWorkPage({
                 onFolded={(folded) => settings.change({ ...settings.display, calls: !folded })}
                 work={work}
                 onWorker={onOpenWorker}
-                draft={draft}
+                drafts={drafts}
+                draftKey={draftKey}
                 onDraft={onDraft}
                 onCompose={onCompose}
                 onSend={onSend}
@@ -509,7 +540,7 @@ export function CoordinatorWorkPage({
                     ? undefined
                     : (n) => {
                         setPanel((held) => (held?.maximized ? { ...held, maximized: false, host: 'thread' } : held));
-                        onDraft(draft.text + '#' + n + ' ');
+                        onDraft(drafts.get(draftKey).text + '#' + n + ' ');
                       }
                 }
               />
@@ -550,11 +581,11 @@ export function CoordinatorWorkPage({
     </GoQuestion>
   );
   return (
-    <OpenLocalImage value={mobile ? (image) => showFile({ kind: 'draft', image }) : null}>
+    <OpenLocalImage value={openImage ?? null}>
       <IssueProject.Provider value={work.projectId}>
-        <OpenIssueDialog value={openIssue}>
-          <RecordLinks value={records.links}>
-            <CancelMessages value={ended ? null : (actions.cancelling ?? null)}>{page}</CancelMessages>
+        <OpenIssueDialog value={toIssue ?? null}>
+          <RecordLinks value={recordLinks}>
+            <CancelMessages value={cancelling}>{page}</CancelMessages>
           </RecordLinks>
         </OpenIssueDialog>
       </IssueProject.Provider>

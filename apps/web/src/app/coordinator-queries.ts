@@ -1,11 +1,17 @@
 import { keepPreviousData, skipToken, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CATCH_UP_MS, startCatchUp } from '@/lib/catch-up.ts';
 import type { CoordinatorTaskVNext } from '@/lib/api/types.ts';
-import type { CoordinatorList, CoordinatorOverview, CoordinatorThreadCache } from '@/lib/coordinator-sync.ts';
+import type {
+  CoordinatorList,
+  CoordinatorOverview,
+  CoordinatorThreadCache,
+  CoordinatorThreadShown,
+} from '@/lib/coordinator-sync.ts';
+import { threadShown } from '@/lib/coordinator-thread-cache.ts';
 import { queryKeys } from '@/lib/query-keys.ts';
 import { useStreamState } from './queries.ts';
-import { api, sync, version } from './runtime.ts';
+import { api, stream, sync, version } from './runtime.ts';
 
 // The Coordinator pages' reads. The cache is written by the sync alone (lib/coordinator-sync.ts); a
 // page says here what it looks at, so that pushes, a new connection and the catch-up read that again.
@@ -21,14 +27,25 @@ const PUSH_ONLY = {
   refetchOnReconnect: false,
 } as const;
 
-/** The first read waits for the push channel, so that nothing between the two is lost. */
+/**
+ * The first read waits for the push channel, so that nothing between the two is lost. The wait ending while the
+ * channel is open changes nothing and is not said: the page using this would be drawn again for it. It is said
+ * once the channel closes after it.
+ */
 function useStreamWaited(): boolean {
   const open = useStreamState() === 'open';
   const [waited, setWaited] = useState(false);
+  const passed = useRef(false);
   useEffect(() => {
-    const timer = setTimeout(() => setWaited(true), STREAM_WAIT_MS);
+    const timer = setTimeout(() => {
+      passed.current = true;
+      if (stream.state !== 'open') setWaited(true);
+    }, STREAM_WAIT_MS);
     return () => clearTimeout(timer);
   }, []);
+  useEffect(() => {
+    if (!open && passed.current) setWaited(true);
+  }, [open]);
   return open || waited;
 }
 
@@ -52,7 +69,11 @@ function readAgain(held: boolean, read: () => Promise<void>): void {
   if (held) read().catch((error: unknown) => console.warn('could not read the Coordinator again', error));
 }
 
-export function useCoordinatorList(active = true, ownClock = true) {
+/**
+ * `subscribed`: false where the list is not read while `active` is false (the desktop work page's phone hook):
+ * a push of any Coordinator changes the list, and a subscribed owner would be drawn again for nothing.
+ */
+export function useCoordinatorList(active = true, ownClock = true, subscribed = true) {
   const enabled = useStreamWaited();
   useCatchUp(active && ownClock);
   useEffect(() => {
@@ -65,6 +86,7 @@ export function useCoordinatorList(active = true, ownClock = true) {
     queryKey: queryKeys.coordinators,
     queryFn: () => sync.coordinators.loadList(),
     enabled: active && enabled,
+    subscribed,
     ...PUSH_ONLY,
   });
 }
@@ -84,7 +106,12 @@ export function useCoordinator(id: string) {
     enabled,
     ...PUSH_ONLY,
   });
-  const thread = useQuery<CoordinatorThreadCache>({ queryKey: queryKeys.coordinatorThread(id), queryFn: skipToken });
+  // Only what the page draws: a read that brought nothing new leaves it as it was and the page is not told.
+  const thread = useQuery<CoordinatorThreadCache, Error, CoordinatorThreadShown>({
+    queryKey: queryKeys.coordinatorThread(id),
+    queryFn: skipToken,
+    select: threadShown,
+  });
   return { overview, thread: thread.data };
 }
 

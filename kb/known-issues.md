@@ -189,7 +189,16 @@ Reporter 交 `--plan` 时多认的两处目录（`<根目录>/issues/<本 Issue>
 
 ## 界面与性能
 
-处理 3 项 · 暂缓 2 项 · 待用户安排 4 项。六项交付、历史证据与关闭依据见协调总结（私有归档 2026-10-11-ui-performance-coordination.md）；2026-10-12 另补齐并关闭 KI-52（私有归档 2026-10-12-ki52-claude-followup.md）、KI-06（私有归档 2026-10-12-ki06-claude-followup.md） 与 KI-40（私有归档 2026-10-12-ki40-claude-followup.md）；2026-11-12 修好并关闭 KI-108（私有归档 2026-11-12-ki108-disconnect-dialog.md）（加载占位顶栏里打开的「断开」弹层，页面到了被卸载，`1dfb7e2f`）。2026-11-15 修好并关闭 KI-126（私有归档 2026-11-16-plan-artifact-links.md）（plan 里指向产物的相对链接点开是「地址不对」，[plan 里的产物](plans/2026-11-14-plan-artifact-links/index.md)第一期，`6e9891fb`）。
+处理 4 项 · 暂缓 2 项 · 待用户安排 4 项。六项交付、历史证据与关闭依据见协调总结（私有归档 2026-10-11-ui-performance-coordination.md）；2026-10-12 另补齐并关闭 KI-52（私有归档 2026-10-12-ki52-claude-followup.md）、KI-06（私有归档 2026-10-12-ki06-claude-followup.md） 与 KI-40（私有归档 2026-10-12-ki40-claude-followup.md）；2026-11-12 修好并关闭 KI-108（私有归档 2026-11-12-ki108-disconnect-dialog.md）（加载占位顶栏里打开的「断开」弹层，页面到了被卸载，`1dfb7e2f`）。2026-11-15 修好并关闭 KI-126（私有归档 2026-11-16-plan-artifact-links.md）（plan 里指向产物的相对链接点开是「地址不对」，[plan 里的产物](plans/2026-11-14-plan-artifact-links/index.md)第一期，`6e9891fb`）。
+
+### KI-190 · Web：Coordinator 工作页读进近千条时，每次推送后的补读仍让页面按条数重算（2026-12-18 登记，同日第一期后改写）
+
+- 安排：处理，1.0.0 之前（2026-12-18 用户定；第一期 T134、T135、T136 已做，[plan](plans/2026-12-18-coordinator-page-render-cost.md)；T141 也已做完，剩真实页面复测）
+- 记录：2026-12-18，用户在 nightly 上发现 CPU 93%、打字卡，T127 测量定位（[诊断结论](notes/2026-12-18-coordinator-page-cpu-diagnosis.md)）。修前读进 935 条时每个按键 0.3–1 秒才出字。
+- 第一期之后（长 Thread 故事，Storybook 开发模式，无头 Chromium，约 900 条，每秒一条内容没变的推送）：按键到出字中位 56–104 ms（三次），修前 480 ms；约 50 条时 40–48 ms。不打字 20 秒里脚本 3.6–3.7 秒（修前 19.2 秒），约 50 条时约 1 秒。
+- T141 之后（同样条件，约 900 条两次）：页面经 `select` 只拿看得见的部分，内容没变的推送和读取不再重画页面最上层。不打字 20 秒脚本 0.32、0.50 秒（T136 后 3.6–3.7 秒），按键中位 56 ms 两次。
+- 「不打字时长帧占比不超过 5%」在无头浏览器里量不出来：转圈动画的软件绘制让约 50 条时也有三成多的长帧。发布到 nightly 后由用户在真实页面上复测（`tmp/2026-12-18-web-cpu-profiling/profiling-steps.md`）。
+- 临时办法：刷新页面。
 
 ### KI-165 · Coordinator 手机版的几处小毛病（2026-12-12 登记）
 

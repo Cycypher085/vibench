@@ -1,6 +1,7 @@
 import {
   Fragment,
   type KeyboardEvent,
+  memo,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -18,12 +19,11 @@ import type { MobileWork } from './use-mobile-work.ts';
 import { MobileActions, Progress } from './MobileWork.tsx';
 import { useLastReadMark, useMobileReading } from './use-mobile-reading.ts';
 import { useDesktopReading } from './use-desktop-reading.ts';
-import type { AttachmentDraft } from '../attachments/use-attachment-draft.ts';
 import { useFollowEnd } from '../workbench/use-follow-end.ts';
 import type { CoordinatorDetail, CoordinatorQuestion } from '../../lib/api/types.ts';
 import { SentMessage } from './SentMessage.tsx';
 import { CancelButton, CancelledLine } from './CancelMessage.tsx';
-import { type ComposerDraft, hasContent, sendButton, sendHold } from '../../lib/coordinator-draft.ts';
+import { type DraftStore, hasContent, sendButton, sendHold } from '../../lib/coordinator-draft.ts';
 import {
   COMMANDS,
   type CommandKey,
@@ -89,8 +89,9 @@ import { commandFailure } from '../../lib/coordinator-error.ts';
 import { reminderBar } from '../../lib/coordinator-reminders.ts';
 import { issueCall, workerCallLine } from '../../lib/coordinator-issue-card.ts';
 import { firstMessage } from '../../lib/deck-work.ts';
-import { cardState, latestRecap, recapState } from '../../lib/coordinator-recap.ts';
+import { cardState, latestRecap, type RecapState, recapState } from '../../lib/coordinator-recap.ts';
 import { formatClock } from '../../lib/format.ts';
+import { redrawn } from '../../lib/redraws.ts';
 import type { CoordinatorActions, CoordinatorWork } from './CoordinatorWorkPage.tsx';
 import { ArtifactChips } from './Artifacts.tsx';
 import { CallFolds, FoldedCalls, useCallFolds } from './CallFold.tsx';
@@ -99,7 +100,9 @@ import { OpenIssueDialog } from './open-issue.ts';
 import { IssueCallCard } from './IssueCard.tsx';
 import { FileLinks, type MessageFileLinks } from './MessageFiles.tsx';
 import { HoverTip } from './HoverTip.tsx';
-import { Ic, Inline, NamedWords, Rich, submits, WorkerName, WorkerRef } from './parts.tsx';
+import { Ic, Inline, LiveWorkers, NamedWords, Rich, submits, useNamedWorkers, WorkerName, WorkerRef } from './parts.tsx';
+import { useKept, useStable, useStableOptional } from './stable.ts';
+import { draftFiles, useDraft } from './use-draft-store.ts';
 import { failureWords } from './AnswerPanel.tsx';
 import { AskBar, GroupCard } from './QuestionCard.tsx';
 import { QuotaButton, QuotaLayer } from './QuotaButton.tsx';
@@ -118,6 +121,14 @@ import { useComposerFiles, useComposition } from './composer-files.tsx';
 
 /** A question card, its source reply, or any entry (a Recap's source). A new token allows repeated visits. */
 export type QuestionJump = { token: number } & ({ n: number } | { reply: number } | { entry: number });
+
+const NO_GAPS: readonly number[] = [];
+const NO_WORKERS: readonly WorkerView[] = [];
+
+/** The blocks that have a card, by number, with its state. */
+function cardsOf(each: readonly { n: number; state: RecapState | null }[]): ReadonlyMap<number, RecapState> {
+  return new Map(each.flatMap(({ n, state }) => (state ? [[n, state] as const] : [])));
+}
 
 /** Where an entry is drawn: its own place, the line holding it, else what comes next after it. */
 function entryPlace(root: HTMLElement, seq: number): HTMLElement | null {
@@ -171,7 +182,9 @@ interface Props extends CoordinatorActions {
   work: CoordinatorWork;
   /** Opens a Worker's session: the one numbered `session` when given, else the one it reads by default. */
   onWorker: (name: string, session?: number) => void;
-  draft: ComposerDraft;
+  /** Where what the user writes to the Router is held, and its key there: the input reads it itself (useDraft). */
+  drafts: DraftStore;
+  draftKey: string;
   onDraft: (text: string) => void;
   /** An input method began picking characters in the input (DraftStore.compose); call what it returns when done. */
   onCompose: () => () => void;
@@ -183,8 +196,8 @@ interface Props extends CoordinatorActions {
   readEntry?: (seq: number) => Promise<ThreadEntry>;
   /** The Worker the last words from the input went straight to, said under it. */
   sentTo?: string | null;
-  /** The files of the draft, added by paste, drop or the picker; without it the input takes words only. */
-  attachments?: AttachmentDraft;
+  /** Files can go with the words, added by paste, drop or the picker; without it the input takes words only. */
+  attachments?: boolean;
   /** Where the files of the user's words are read; without it their tiles do not open. */
   files?: MessageFileLinks;
   reading?: ThreadReading;
@@ -210,7 +223,8 @@ export function ThreadColumn({
   onFolded,
   work,
   onWorker,
-  draft,
+  drafts,
+  draftKey,
   onDraft,
   onCompose,
   onSend,
@@ -237,22 +251,28 @@ export function ThreadColumn({
   onReloadPreference,
   onSwitchRouter,
 }: Props) {
-  const { title, life, router, entries, blocks, workers, questions } = work;
+  const { title, life, router, entries, blocks, workers: live } = work;
+  // What the blocks are handed stays the same object while its content does, so that a block that did not
+  // change is skipped (stable.ts): the Workers by their names (their states are read live), the rest kept.
+  const workers = useNamedWorkers(live);
+  const questions = useKept(work.questions);
   const ended = life.state === 'ended';
-  const view = threadView(entries, blocks, {
-    workers: ended || reading.hasNewer ? [] : workers,
-    gaps: reading.gaps,
-  });
-  const retried = retriedStops(entries, blocks, router);
-  const switchPending = pendingSwitchRequest(entries, {
-    switchRequested: router.switchRequested,
-    open: !ended,
-    atEnd: reading.hasNewer !== true,
-  });
+  const gaps = useKept(reading.gaps ?? NO_GAPS);
+  const progress = ended || reading.hasNewer ? NO_WORKERS : live;
+  const view = useMemo(
+    () => threadView(entries, blocks, { workers: progress, gaps }),
+    [entries, blocks, progress, gaps],
+  );
+  const retried = useMemo(() => retriedStops(entries, blocks, router), [entries, blocks, router]);
+  const atEnd = reading.hasNewer !== true;
+  const switchPending = useMemo(
+    () => pendingSwitchRequest(entries, { switchRequested: router.switchRequested, open: !ended, atEnd }),
+    [entries, router.switchRequested, ended, atEnd],
+  );
   const queued = view.find((item) => item.kind === 'queued');
   // The overview counts everything pending; the page may hold only part of it.
   const waiting = Math.max(router.pending?.count ?? 0, queued?.kind === 'queued' ? queued.entries.length : 0);
-  const items = withGaps(view, reading.gaps ?? []);
+  const items = useKept(useMemo(() => withGaps(view, gaps), [view, gaps]));
   const headline = workHeadline(life, router, waiting);
   const notice = ended ? null : routerNotice(router);
   const scroll = useRef<HTMLDivElement>(null);
@@ -294,8 +314,10 @@ export function ThreadColumn({
     if (recapSaid !== undefined) follow.end();
   }, [recapSaid, follow]);
   const { opened, pressed, toggle } = useCallFolds(folded);
-  // Drawn anew: by what arrived, or by a fold opened or closed. The marker first, then the reader's place.
-  const drawn = useMemo(() => ({ entries, opened, folded }), [entries, opened, folded]);
+  // Drawn anew: by what arrived, by a fold opened or closed, or in the other layout (phone or desktop, the
+  // same column, its lines wrapped anew). The marker first, then the reader's place.
+  const phone = !!mobile;
+  const drawn = useMemo(() => ({ entries, opened, folded, phone }), [entries, opened, folded, phone]);
   useLastReadMark(scroll, mobile?.boundary, drawn);
   const { pin, moved } = useScrollAnchor(
     scroll,
@@ -305,15 +327,18 @@ export function ThreadColumn({
     (key) => reading.onView?.(Number(key ?? 0)),
     folded,
   );
-  const folds = {
-    folded,
-    opened,
-    toggle: (seqs: readonly number[], line: HTMLElement) => {
-      pin(line);
+  const pinned = useStable(pin);
+  const foldToggle = useCallback(
+    (seqs: readonly number[], line: HTMLElement) => {
+      pinned(line);
       toggle(seqs);
     },
-    settle: follow.settle,
-  };
+    [pinned, toggle],
+  );
+  const folds = useMemo(
+    () => ({ folded, opened, toggle: foldToggle, settle: follow.settle }),
+    [folded, opened, foldToggle, follow.settle],
+  );
   // Opened at the end, the rows grow below the line pressed: the follower must not pull them up to the end.
   useLayoutEffect(() => {
     if (!pressed.current) return;
@@ -406,20 +431,29 @@ export function ThreadColumn({
   const [desktopMenu, setMenu] = useState(false);
   const menu = mobile ? mobile.layer === 'menu' : desktopMenu;
   const start = useRef(0);
-  const groups = questionGroups(questions);
-  const asked: Asked = { questions, groups, onCard, onGroup };
-  const blocksSeen = items.flatMap((item) => {
-    if (item.kind !== 'block') return [];
-    const halted = item.processing && !item.reply && blockHalt(life, router) !== null;
-    return [{ item, seen: { halted, gaps: reading.gaps ?? [] } }];
-  });
-  const states = blocksSeen.map(({ item, seen }) => ({ n: item.n, state: recapState(item, seen) }));
-  const overviewStates = blocksSeen.map(({ item, seen }) => ({
-    n: item.n,
-    state: cardState(item.overview, item, seen, overviewReturned(item.overview)),
-  }));
-  const cardsOf = (each: typeof states) =>
-    new Map(each.flatMap(({ n, state }) => (state ? [[n, state] as const] : [])));
+  const groups = useMemo(() => questionGroups(questions), [questions]);
+  const card = useStable(onCard);
+  const group = useStableOptional(onGroup);
+  const asked = useMemo<Asked>(
+    () => ({ questions, groups, onCard: card, onGroup: group }),
+    [questions, groups, card, group],
+  );
+  const { states, overviewStates } = useMemo(() => {
+    const seen = items.flatMap((item) => {
+      if (item.kind !== 'block') return [];
+      const halted = item.processing && !item.reply && blockHalt(life, router) !== null;
+      return [{ item, seen: { halted, gaps } }];
+    });
+    return {
+      states: seen.map(({ item, seen }) => ({ n: item.n, state: recapState(item, seen) })),
+      overviewStates: seen.map(({ item, seen }) => ({
+        n: item.n,
+        state: cardState(item.overview, item, seen, overviewReturned(item.overview)),
+      })),
+    };
+  }, [items, life, router, gaps]);
+  const recapCards = useMemo(() => cardsOf(states), [states]);
+  const overviewCards = useMemo(() => cardsOf(overviewStates), [overviewStates]);
   // Asked again already and waiting: not a third time.
   const queuedFor = (key: 'recap' | 'overview') =>
     queued?.kind === 'queued' && queued.entries.some((entry) => key in entry.content);
@@ -442,43 +476,73 @@ export function ThreadColumn({
           void askCommand('/overview').finally(() => setAskingOverview(false));
         }
       : undefined;
-  const recaps = {
-    cards: cardsOf(states),
-    latest: latestRecap(states, { beyond: historyOnly && (work.recap?.previous?.seq ?? 0) > (last?.seq ?? 0) }),
-    now,
-    entries,
-    workers,
-    onWorker,
-    read: readEntry,
-    onEntry,
-    onAgain: ended || again ? undefined : askCommand,
-    onToggled: () => setToggled((times) => times + 1),
-  };
-  const overviews = {
-    cards: cardsOf(overviewStates),
-    latest: latestRecap(overviewStates, {
-      beyond: historyOnly && (work.overviewCard?.previous?.seq ?? 0) > (last?.seq ?? 0),
+  const worker = useStable(onWorker);
+  const toEntry = useStableOptional(onEntry);
+  const read = useStableOptional(readEntry);
+  const ask = useStableOptional(askCommand);
+  const askNow = useStableOptional(askOverview);
+  const onToggled = useCallback(() => setToggled((times) => times + 1), []);
+  const recapLatest = latestRecap(states, {
+    beyond: historyOnly && (work.recap?.previous?.seq ?? 0) > (last?.seq ?? 0),
+  });
+  const recapAgain = ended || again ? undefined : ask;
+  const recaps = useMemo(
+    () => ({
+      cards: recapCards,
+      latest: recapLatest,
+      now,
+      entries,
+      workers,
+      onWorker: worker,
+      read,
+      onEntry: toEntry,
+      onAgain: recapAgain,
+      onToggled,
     }),
-    now: { tasks: work.tasks, questions, flags: work.flags },
-    onAsk: askOverview,
-    busy: overviewBusy,
-    onAgain: ended || queuedFor('overview') ? undefined : askCommand,
-  };
-  const piece = (item: DrawnPiece) => (
-    <ThreadPiece
-      key={itemKey(item)}
-      item={item}
-      life={life}
-      router={router}
-      retried={retried}
-      switchPending={switchPending}
-      workers={workers}
-      onWorker={onWorker}
-      onGap={reading.onGap}
-      onFull={reading.onFull}
-      asked={asked}
-    />
+    [recapCards, recapLatest, now, entries, workers, worker, read, toEntry, recapAgain, onToggled],
   );
+  const overviewLatest = latestRecap(overviewStates, {
+    beyond: historyOnly && (work.overviewCard?.previous?.seq ?? 0) > (last?.seq ?? 0),
+  });
+  const { tasks, flags } = work;
+  const overviewNow = useMemo(() => ({ tasks, questions, flags }), [tasks, questions, flags]);
+  const overviewAgain = ended || queuedFor('overview') ? undefined : ask;
+  const overviews = useMemo(
+    () => ({
+      cards: overviewCards,
+      latest: overviewLatest,
+      now: overviewNow,
+      onAsk: askNow,
+      busy: overviewBusy,
+      onAgain: overviewAgain,
+    }),
+    [overviewCards, overviewLatest, overviewNow, askNow, overviewBusy, overviewAgain],
+  );
+  const gap = useStableOptional(reading.onGap);
+  const full = useStableOptional(reading.onFull);
+  const piece = (item: DrawnPiece) => {
+    // Only a block still being worked on, and what waits for the Router, say how the Router is.
+    const routed = (item.kind === 'block' && item.processing && !item.reply) || item.kind === 'queued';
+    return (
+      <ThreadPiece
+        key={itemKey(item)}
+        item={item}
+        folded={folded}
+        ended={ended}
+        life={routed ? life : undefined}
+        router={routed ? router : undefined}
+        retried={item.kind === 'between' && retried.has(item.entry.seq)}
+        switchPending={item.kind === 'between' && switchPending === item.entry.seq}
+        recap={item.kind === 'block' ? recapCards.get(item.n) : undefined}
+        overview={item.kind === 'block' ? overviewCards.get(item.n) : undefined}
+        workers={workers}
+        onWorker={worker}
+        onGap={gap}
+        onFull={full}
+        asked={asked}
+      />
+    );
+  };
   return (
     <FileLinks.Provider value={files}>
       <main
@@ -581,21 +645,23 @@ export function ThreadColumn({
                 </p>
               </div>
             ) : (
-              <CallFolds.Provider value={folds}>
-                <Recaps.Provider value={recaps}>
-                  <Overviews.Provider value={overviews}>
-                  {(folded ? foldPieces(items) : items).map((item) =>
-                    isFold(item) ? (
-                      <div key={`f${item.seqs[0]}`} className="th-write th-calls">
-                        <FoldedCalls fold={item}>{item.rows.map(piece)}</FoldedCalls>
-                      </div>
-                    ) : (
-                      piece(item)
-                    ),
-                  )}
-                  </Overviews.Provider>
-                </Recaps.Provider>
-              </CallFolds.Provider>
+              <LiveWorkers.Provider value={live}>
+                <CallFolds.Provider value={folds}>
+                  <Recaps.Provider value={recaps}>
+                    <Overviews.Provider value={overviews}>
+                      {(folded ? foldPieces(items) : items).map((item) =>
+                        isFold(item) ? (
+                          <div key={`f${item.seqs[0]}`} className="th-write th-calls">
+                            <FoldedCalls fold={item}>{item.rows.map(piece)}</FoldedCalls>
+                          </div>
+                        ) : (
+                          piece(item)
+                        ),
+                      )}
+                    </Overviews.Provider>
+                  </Recaps.Provider>
+                </CallFolds.Provider>
+              </LiveWorkers.Provider>
             )}
             {/* Room under the last block, so that what the panel covers can be read above it. */}
             {panel ? <div className="apn-space" aria-hidden="true" /> : null}
@@ -676,7 +742,8 @@ export function ThreadColumn({
                   entries={entries}
                   now={now}
                   empty={items.length === 0}
-                  draft={draft}
+                  drafts={drafts}
+                  draftKey={draftKey}
                   onDraft={onDraft}
                   onCompose={onCompose}
                   onSend={() => {
@@ -684,7 +751,7 @@ export function ThreadColumn({
                     onSend();
                   }}
                   attachments={attachments}
-                  workers={workers}
+                  workers={live}
                   sentTo={sentTo}
                 />
               </>
@@ -926,12 +993,21 @@ interface Asked {
   onGroup?: (group: QuestionGroup) => void;
 }
 
-function ThreadPiece({
+/**
+ * One piece of the Thread: a block, a record between blocks, a talk, what waits. Skipped while its props are
+ * the same, so each of them is: what it draws kept as it was (useKept), callbacks stable (useStable), the
+ * Workers by their names, and the Router's state only for the piece that shows it (apps/web/AGENTS.md).
+ */
+const ThreadPiece = memo(function ThreadPiece({
   item,
+  folded,
+  ended,
   life,
   router,
   retried,
   switchPending,
+  recap,
+  overview,
   workers,
   onWorker,
   onGap,
@@ -940,20 +1016,25 @@ function ThreadPiece({
 }: {
   asked: Asked;
   item: DrawnPiece;
-  life: CoordinatorLife;
-  router: CoordinatorDetail['router'];
-  /** The Router's stops the Server already retried by itself. */
-  retried: ReadonlySet<number>;
+  /** The calls are drawn as one line each time (CallFolds' `folded`). */
+  folded: boolean;
+  ended: boolean;
+  /** Given to a block still being worked on and to what waits, which say how the Router is; not to the others. */
+  life?: CoordinatorLife;
+  router?: CoordinatorDetail['router'];
+  /** A stop of the Router's the Server already retried by itself. */
+  retried: boolean;
   /** The switch_requested record that still waits for the next batch (pendingSwitchRequest). */
-  switchPending: number | null;
+  switchPending: boolean;
+  /** The state of a block's Recap card and of its Overview card. */
+  recap?: RecapState;
+  overview?: RecapState;
   workers: readonly WorkerView[];
   onWorker: (name: string, session?: number) => void;
   onGap?: (after: number) => void;
   onFull?: (seq: number) => void;
 }) {
-  const { folded } = useContext(CallFolds);
-  const { cards } = useContext(Recaps);
-  const { cards: overviewCards } = useContext(Overviews);
+  redrawn('ThreadPiece', itemKey(item));
   if (item.kind === 'gap') return <GapRow gap={item} onGap={onGap} />;
   const input = (entry: ThreadEntry) => <Input entry={entry} workers={workers} onWorker={onWorker} asked={asked} />;
   const row = (each: ThreadInput | ThreadCancelled | ThreadGap | ThreadRestart) => {
@@ -1003,13 +1084,7 @@ function ThreadPiece({
   if (item.kind === 'between')
     return asksQuestion(item.entry) ? (
       <div data-anchor={item.entry.seq}>
-        <AskedAt
-          entry={item.entry}
-          workers={workers}
-          onWorker={onWorker}
-          asked={asked}
-          ended={life.state === 'ended'}
-        />
+        <AskedAt entry={item.entry} workers={workers} onWorker={onWorker} asked={asked} ended={ended} />
       </div>
     ) : (
       <BetweenRow
@@ -1017,25 +1092,20 @@ function ThreadPiece({
         workers={workers}
         onWorker={onWorker}
         inProgress={item.inProgress}
-        retried={retried.has(item.entry.seq)}
-        switchPending={switchPending === item.entry.seq}
+        retried={retried}
+        switchPending={switchPending}
       />
     );
   if (item.kind === 'queued')
     return (
       <section className="th-batch" aria-label="排着">
-        <span className="th-cap">{queuedCaption(life, router, countWords(item.entries))}</span>
+        <span className="th-cap">{queuedCaption(life!, router!, countWords(item.entries))}</span>
         {item.rows.map(row)}
       </section>
     );
-  const halt = item.processing && !item.reply ? blockHalt(life, router) : null;
+  const halt = item.processing && !item.reply ? blockHalt(life!, router!) : null;
   // The card says it is being worked on.
-  const live =
-    item.processing &&
-    !item.reply &&
-    !halt &&
-    cards.get(item.n) !== 'writing' &&
-    overviewCards.get(item.n) !== 'writing';
+  const live = item.processing && !item.reply && !halt && recap !== 'writing' && overview !== 'writing';
   const action = (row: ActionRow) => (
     <div
       key={actionKey(row)}
@@ -1043,7 +1113,7 @@ function ThreadPiece({
       data-holds={row.kind === 'tools' ? row.entries.map((entry) => entry.seq).join(' ') : undefined}
       data-call={row.kind === 'question' ? undefined : ''}
     >
-      <Action row={row} workers={workers} onWorker={onWorker} asked={asked} ended={life.state === 'ended'} />
+      <Action row={row} workers={workers} onWorker={onWorker} asked={asked} ended={ended} />
     </div>
   );
   return (
@@ -1095,7 +1165,7 @@ function ThreadPiece({
       ) : null}
     </article>
   );
-}
+});
 
 /** Where the Router asked: the group's card. */
 function AskedAt({
@@ -1394,11 +1464,12 @@ function Action({
   asked: Asked;
   ended: boolean;
 }) {
+  const live = useContext(LiveWorkers) ?? workers;
   if (row.kind === 'question')
     return <AskedAt entry={row.entry} workers={workers} onWorker={onWorker} asked={asked} ended={ended} />;
   if (row.kind === 'issue') return <IssueCallCard entry={row.entry} call={row.call} />;
   // What it was opened with, the role's defaults included, is in its registration, not in the call.
-  const opened = row.kind === 'open_worker' ? workers.find((worker) => worker.name === row.name) : undefined;
+  const opened = row.kind === 'open_worker' ? live.find((worker) => worker.name === row.name) : undefined;
   if (row.kind === 'open_worker')
     return (
       <button type="button" className="th-row mk" onClick={() => onWorker(row.name)}>
@@ -1643,7 +1714,8 @@ function Composer({
   entries,
   now,
   empty,
-  draft,
+  drafts,
+  draftKey,
   onDraft,
   onCompose,
   onSend,
@@ -1660,21 +1732,27 @@ function Composer({
   entries: readonly ThreadEntry[];
   now: Date;
   empty: boolean;
-  draft: ComposerDraft;
+  drafts: DraftStore;
+  draftKey: string;
   onDraft: (text: string) => void;
   /** An input method began picking characters in the input (DraftStore.compose); call what it returns when done. */
   onCompose: () => () => void;
   onSend: () => void;
-  attachments?: AttachmentDraft;
+  attachments?: boolean;
   workers: readonly WorkerView[];
   /** The Worker the last words went straight to, until the user types or sends again. */
   sentTo: string | null;
 }) {
   const phone = !!mobile;
+  // Read here, and not by the page: a key typed redraws the input alone.
+  const draft = useDraft(drafts, draftKey);
   const box = useRef<HTMLDivElement>(null);
   // Where the caret is, for the candidates of an `@` or a `/` at the start.
   const [caret, setCaret] = useState(0);
-  const files = useComposerFiles(field, draft, onDraft, attachments, { row: phone, onCaret: setCaret });
+  const files = useComposerFiles(field, draft, onDraft, attachments ? draftFiles(drafts, draftKey, draft) : undefined, {
+    row: phone,
+    onCaret: setCaret,
+  });
   const composition = useComposition(onCompose);
   const { lastSelection } = files;
   const hold = sendHold(draft);

@@ -103,7 +103,9 @@ test('只发布确认过的树，重扫并核对父提交，裸库仅增加一�
     return result.stdout + result.stderr;
   };
   write('a', 'unchanged');
-  git('add', 'a');
+  mkdirSync(join(cwd, 'apps/server/drizzle/old'), { recursive: true });
+  write('apps/server/drizzle/old/snapshot.json', '{}\n');
+  git('add', 'a', 'apps');
   git('commit', '-qm', 'private');
   const trailer = 'Snapshot-Of: ' + git('rev-parse', 'HEAD');
   const root = git('commit-tree', 'HEAD^{tree}', '-m', trailer);
@@ -115,7 +117,11 @@ test('只发布确认过的树，重扫并核对父提交，裸库仅增加一�
   write('hidden', 'canary');
   write('README.md', 'hidden\ncanary\nhello@example.org');
   write('image.png', 'image');
-  git('add', 'scripts', 'README.md', 'image.png', 'hidden');
+  git('rm', '-q', 'apps/server/drizzle/old/snapshot.json');
+  mkdirSync(join(cwd, 'packages/sessions/drizzle/new'), { recursive: true });
+  write('packages/sessions/drizzle/new/snapshot.json', '{\n}\n');
+  write('packages/sessions/drizzle/new/migration.sql', 'SELECT 1;\n');
+  git('add', 'scripts', 'README.md', 'image.png', 'hidden', 'packages');
   git('commit', '-qm', 'changes canary');
   write(rules, '# self\n' + rules + '\n# private\nhiddden');
   git('commit', '-qam', 'typo');
@@ -137,6 +143,9 @@ test('只发布确认过的树，重扫并核对父提交，裸库仅增加一�
   run(0, 'prepare');
   assert.match(report(), /README.md:3/);
   assert.match(report(), /image.png/);
+  assert.match(report(), /原始统计.*5 个文件，新增 7 行，删除 1 行/);
+  assert.match(report(), /其中 Drizzle 结构快照.*2 个文件，新增 2 行，删除 1 行/);
+  assert.match(report(), /扣除结构快照.*3 个文件，新增 5 行，删除 0 行/);
   const message = join(dir, 'message.txt');
   const publish = ['publish', '--rev', 'master', '--message', message];
   const confirmed = [...publish, '--confirm', dir.slice(-12)];
@@ -157,7 +166,10 @@ test('只发布确认过的树，重扫并核对父提交，裸库仅增加一�
   assert.equal(remote('rev-parse', 'master^'), moved);
   assert.equal(remote('rev-list', '--count', 'master'), '3');
   assert.equal(remote('rev-parse', 'master^{tree}').slice(0, 12), dir.slice(-12));
-  assert.equal(remote('ls-tree', '-r', '--name-only', 'master'), 'README.md\na\nimage.png');
+  assert.equal(
+    remote('ls-tree', '-r', '--name-only', 'master'),
+    'README.md\na\nimage.png\npackages/sessions/drizzle/new/migration.sql\npackages/sessions/drizzle/new/snapshot.json',
+  );
   assert.match(run(0, 'prepare'), /没有变化/);
   mkdirSync(join(cwd, 'kb/confidential/nested'), { recursive: true });
   write('kb/confidential/nested/.hidden', 'never publish');

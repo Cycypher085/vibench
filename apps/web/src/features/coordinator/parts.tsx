@@ -3,6 +3,7 @@ import {
   createContext,
   Fragment,
   type KeyboardEvent,
+  memo,
   type ReactNode,
   useContext,
   useMemo,
@@ -17,6 +18,7 @@ import type { CoordinatorArtifact, CoordinatorTaskVNext } from '../../lib/api/ty
 import { namedArtifact, parseArtifactId } from '../../lib/coordinator-artifacts.ts';
 import { rehypeRefs } from '../../lib/coordinator-markdown.ts';
 import { inlineTokens } from '../../lib/coordinator-thread.ts';
+import { redrawn } from '../../lib/redraws.ts';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
 import { stateWords, workerFacts, workerKey } from '../../lib/coordinator-work.ts';
 
@@ -129,9 +131,23 @@ export function submits(event: KeyboardEvent<HTMLTextAreaElement>): boolean {
   return !event.repeat;
 }
 
+/**
+ * The Workers as they are now, for the names drawn inside the Thread's blocks. The blocks are handed a list
+ * that changes only with the names (useNamedWorkers): a Worker's state changing redraws its names, which read
+ * this, and not the blocks and Markdown around them.
+ */
+export const LiveWorkers = createContext<readonly WorkerView[] | null>(null);
+
+/** `workers`, the same list from one render to the next until a name is added, taken away or changed. */
+export function useNamedWorkers(workers: readonly WorkerView[]): readonly WorkerView[] {
+  const names = workers.map((worker) => worker.name).join('\u0000');
+  // By the names on purpose: the states are read live, from LiveWorkers.
+  return useMemo(() => workers, [names]);
+}
+
 /** A Worker's name where it is written: blue, with its state, and leading to its session. */
 export function WorkerRef({ name, workers, onWorker }: { name: string } & Omit<RichProps, 'text'>) {
-  const worker = workers.find((each) => each.name === name);
+  const worker = (useContext(LiveWorkers) ?? workers).find((each) => each.name === name);
   return (
     <HoverTip tip={worker && <WorkerFacts worker={worker} />}>
       <button type="button" className="wref" onClick={() => onWorker?.(name)}>
@@ -162,7 +178,7 @@ export function WorkerName({
   onWorker,
   className = 'wn',
 }: { name: string; className?: string } & Omit<RichProps, 'text'>) {
-  const worker = workers.find((each) => each.name === name);
+  const worker = (useContext(LiveWorkers) ?? workers).find((each) => each.name === name);
   return (
     <HoverTip tip={worker && <WorkerFacts worker={worker} />} inButton={!onWorker}>
       {onWorker ? (
@@ -339,14 +355,19 @@ export function onControl(target: EventTarget): boolean {
   return (target as Element).closest('button, a') !== null;
 }
 
-/** The Router's reply or a Worker's: markdown as written, its Worker names and short IDs references. */
-export function Rich({ text, workers, onWorker }: RichProps) {
+/**
+ * The Router's reply or a Worker's: markdown as written, its Worker names and short IDs references. Skipped
+ * while its props are the same: give it a `workers` that changes with the names only and a stable `onWorker`.
+ */
+export const Rich = memo(function Rich({ text, workers, onWorker }: RichProps) {
+  redrawn('Rich', text);
   // The same list from one render to the next until a name changes, or the text is mounted again.
   const names = JSON.stringify(workers.map((worker) => worker.name));
   const plugins = useMemo<Options['rehypePlugins']>(() => [[rehypeRefs, JSON.parse(names)]], [names]);
+  const referred = useMemo(() => ({ workers, onWorker }), [workers, onWorker]);
   return (
-    <Referred.Provider value={{ workers, onWorker }}>
+    <Referred.Provider value={referred}>
       <Markdown text={text} rehypePlugins={plugins} components={DRAWN} />
     </Referred.Provider>
   );
-}
+});

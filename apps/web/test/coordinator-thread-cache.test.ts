@@ -16,6 +16,15 @@ import {
 import { type BlockRef, threadView } from '../src/lib/coordinator-thread.ts';
 import { routerReply, userSays, workerTaskOp } from '../src/storybook/coordinator/build.ts';
 
+it('已核对到末尾的下一轮沿用缓存，重读只替换变过的条目', () => {
+  const marks = { gen: 0, rev: 1, stableSeq: 2, lastSeq: 2 };
+  const first = startRound(emptyThreadCache<Shown, BlockRef>(), marks);
+  const loaded = applyRead(first, read({ ...marks, covers: [1, 2], entries: [queued(), filler(2)], tail: true }));
+  expect.soft(startRound(loaded, { ...marks, rev: 2 }) === loaded).toBe(true);
+  const again = applyRead(loaded, read({ ...marks, rev: 3, covers: [1, 2], entries: [placed(), filler(2)] }));
+  expect(threadEntries(again)[0]).not.toBe(threadEntries(loaded)[0]);
+  expect(threadEntries(again)[1]).toBe(threadEntries(loaded)[1]);
+});
 // The work page's Thread as it is read page by page (kb/plans/coordinator/first-ui.md「粗刷新、分页和连接
 // 代次」3–4). Entries are the ones the page shows today; the cache does not care which shape they come in.
 

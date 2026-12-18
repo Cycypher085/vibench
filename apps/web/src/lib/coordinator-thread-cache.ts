@@ -1,3 +1,5 @@
+import { replaceEqualDeep } from '@tanstack/react-query';
+
 // The Thread of a Coordinator's work page as it is read page by page, and what of it the page has
 // checked against the server (kb/plans/coordinator/first-ui.md「粗刷新、分页和连接代次」3–4). Pure and
 // immutable: whoever reads the pages hands each read in and gets a new cache back; the page draws
@@ -61,7 +63,7 @@ export interface ThreadMarks {
   lastSeq: number | null;
 }
 
-interface Segment {
+export interface Segment {
   from: number;
   to: number;
   tail: boolean;
@@ -145,8 +147,9 @@ export function startRound<E extends ThreadEntryLike, B extends ThreadBlockLike>
   const target = marks.stableSeq ?? 0;
   const last = marks.lastSeq ?? 0;
   let owed: SeqRange[] = [];
-  for (const segment of cache.segments) owed = owe(owed, cache.verified, last, [segment.from, segment.to], segment.tail);
-  return settle({
+  for (const segment of cache.segments)
+    owed = owe(owed, cache.verified, last, [segment.from, segment.to], segment.tail);
+  const next = settle({
     ...cache,
     lastSeq: Math.max(cache.lastSeq, last),
     nextTarget: cache.nextTarget !== null && cache.nextTarget > target ? cache.nextTarget : null,
@@ -161,6 +164,17 @@ export function startRound<E extends ThreadEntryLike, B extends ThreadBlockLike>
       budget,
     },
   });
+  // Only these fields can change when an empty round settles immediately.
+  if (
+    !cache.round &&
+    !next.round &&
+    !cache.doubt.length &&
+    next.verified === cache.verified &&
+    next.lastSeq === cache.lastSeq &&
+    next.nextTarget === cache.nextTarget
+  )
+    return cache;
+  return next;
 }
 
 /** The budget ran out and a later schedule goes on: what this round covered stays. */
@@ -257,8 +271,27 @@ export function nextRead<E extends ThreadEntryLike, B extends ThreadBlockLike>(
   return gap ? { after: Math.max(gap[0], seen ? viewport : 0) - 1, through: gap[1] } : null;
 }
 
+/**
+ * What of the cache the page draws: the entries and block summaries at hand in order, what is loaded, and how far
+ * the Thread goes. Every read changes the cache (each entry keeps the revision it was read at, a round its
+ * progress) while this mostly stays as it was: the page subscribes to this alone, shared with the last one where
+ * it is equal (React Query's `select`), and is not drawn again for a read that brought nothing new.
+ */
+export interface ThreadShown<E, B> {
+  entries: E[];
+  blocks: B[];
+  segments: readonly Segment[];
+  lastSeq: number;
+}
+
+export function threadShown<E extends ThreadEntryLike, B extends ThreadBlockLike>(
+  cache: ThreadCache<E, B>,
+): ThreadShown<E, B> {
+  return { entries: threadEntries(cache), blocks: threadBlocks(cache), segments: cache.segments, lastSeq: cache.lastSeq };
+}
+
 /** Only history is loaded and the Thread has gone on past it: the page offers to read the latest. */
-export function hasNewer<E extends ThreadEntryLike, B extends ThreadBlockLike>(cache: ThreadCache<E, B>): boolean {
+export function hasNewer(cache: Pick<ThreadShown<unknown, unknown>, 'segments' | 'lastSeq'>): boolean {
   if (cache.segments.some((segment) => segment.tail)) return false;
   return cache.lastSeq > Math.max(0, ...cache.segments.map((segment) => segment.to));
 }
@@ -292,10 +325,9 @@ function mergeEntry<E extends ThreadEntryLike>(
   const takeFull = !next.truncated && (!kept?.full || wins(kept.full, read));
   const full = takeFull ? { gen: read.gen, rev: read.rev } : (kept?.full ?? null);
   const content = takeFull ? next.content : kept?.full ? kept.value.content : placed.value.content;
-  if (!full) return { ...placed, full: null };
-  const value = { ...placed.value, content };
-  delete value.truncated;
-  return { ...placed, value, full };
+  const value = full ? { ...placed.value, content } : placed.value;
+  if (full) delete value.truncated;
+  return { ...placed, value: kept ? replaceEqualDeep(kept.value, value) : value, full };
 }
 
 /** The round is complete once everything it needs is covered: S moves to T, the doubt it read is gone. */

@@ -1079,14 +1079,26 @@ export type InlineToken =
 
 const WORD = /[A-Za-z0-9_-]/;
 
+const sortedNames = new WeakMap<readonly string[], readonly string[]>();
+
 /** Splits a line into its pieces; the pieces' `raw` put back together is the line itself. */
 export function inlineTokens(line: string, workerNames: readonly string[]): InlineToken[] {
-  const names = [...workerNames].sort((a, b) => b.length - a.length);
+  let names = sortedNames.get(workerNames);
+  if (!names) {
+    names = [...workerNames].sort((a, b) => b.length - a.length);
+    sortedNames.set(workerNames, names);
+  }
+  const codePattern = /`([^`\n]+)`/y;
+  const boldPattern = /\*\*([^*\n]+)\*\*/y;
+  const refPattern = /(?:A[1-9]\d*(?:-[1-9]\d*)?|[TFDQ#][1-9]\d*)/y;
   const tokens: InlineToken[] = [];
-  let plain = '';
+  let plainStart = 0;
   const push = (token: InlineToken) => {
-    if (plain) tokens.push({ kind: 'text', text: plain, raw: plain });
-    plain = '';
+    if (plainStart < at) {
+      const plain = line.slice(plainStart, at);
+      tokens.push({ kind: 'text', text: plain, raw: plain });
+    }
+    plainStart = at + token.raw.length;
     tokens.push(token);
   };
   // Not part of a longer word, a path or a file name: docs/search-api.md holds no Worker.
@@ -1105,34 +1117,36 @@ export function inlineTokens(line: string, workerNames: readonly string[]): Inli
 
   let at = 0;
   while (at < line.length) {
-    const rest = line.slice(at);
-    const code = /^`([^`\n]+)`/.exec(rest);
+    codePattern.lastIndex = at;
+    const code = codePattern.exec(line);
     if (code) {
       push({ kind: 'code', text: code[1]!, raw: code[0] });
       at += code[0].length;
       continue;
     }
-    const bold = /^\*\*([^*\n]+)\*\*/.exec(rest);
+    boldPattern.lastIndex = at;
+    const bold = boldPattern.exec(line);
     if (bold) {
       push({ kind: 'bold', text: bold[1]!, raw: bold[0] });
       at += bold[0].length;
       continue;
     }
-    const name = names.find((candidate) => rest.startsWith(candidate) && standsAlone(at, candidate.length));
+    const name = names.find((candidate) => line.startsWith(candidate, at) && standsAlone(at, candidate.length));
     if (name) {
       push({ kind: 'worker', text: name, raw: name });
       at += name.length;
       continue;
     }
-    const ref = /^(?:A[1-9]\d*(?:-[1-9]\d*)?|[TFDQ#][1-9]\d*)/.exec(rest);
+    refPattern.lastIndex = at;
+    const ref = refPattern.exec(line);
     if (ref && standsAlone(at, ref[0].length)) {
       push({ kind: 'ref', text: ref[0], raw: ref[0] });
       at += ref[0].length;
       continue;
     }
-    plain += line[at];
     at += 1;
   }
+  const plain = line.slice(plainStart);
   if (plain) tokens.push({ kind: 'text', text: plain, raw: plain });
   return tokens;
 }

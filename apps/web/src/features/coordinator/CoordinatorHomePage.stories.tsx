@@ -76,7 +76,8 @@ function App({ start, holdSends = false }: { start: () => AppDemo; holdSends?: b
           freshTasks={new Set(coordinator.demo.fresh)}
           focus={app.view.kind === 'work' ? app.view.focus : null}
           onOpenWorker={setOpen}
-          draft={drafts.get(coordinator.id)}
+          drafts={drafts}
+          draftKey={coordinator.id}
           onDraft={(text) => drafts.edit(coordinator.id, text)}
           onCompose={() => drafts.compose(coordinator.id)}
           onSend={() => drafts.send(coordinator.id, (text) => deliver(coordinator.id, text))}

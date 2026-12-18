@@ -299,6 +299,12 @@
 }
 .crd .th { max-width: 760px; margin: 0 auto; padding: 36px 32px 48px; display: flex; flex-direction: column; gap: 44px; }
 .crd .th-turn { display: flex; flex-direction: column; gap: 12px; }
+/* The browser skips laying out and painting the Thread's blocks far from the view, each at the height it had when
+   last drawn: only blocks drawn once (`data-drawn`, near-blocks.ts), so that none stands at the estimate. What keeps
+   the reader's place measures only blocks near the view, so as not to make it lay them out. Painting stays within
+   a block: rows reach 8 px past it on either side, a lit entry's outline 8 px past the entry. */
+.crd .th > * { contain-intrinsic-block-size: auto 48px; }
+.crd .th > [data-drawn] { content-visibility: auto; overflow-clip-margin: 16px; }
 .crd .th-batch { display: flex; flex-direction: column; gap: 4px; }
 .crd .th-acts { position: relative; display: flex; flex-direction: column; gap: 2px; padding-left: 26px; }
 .crd .th-acts::before { content: ''; position: absolute; left: 7px; top: 5px; bottom: 5px; width: 1.5px; border-radius: 1px; background: var(--conn); }
@@ -517,6 +523,10 @@
 .crd .wd-talk > button { justify-self: end; min-height: 28px; white-space: nowrap; }
 .crd:not(.mobile) .col.right:has(> .wd-talk) { grid-template-rows: 52px minmax(0, 1fr) auto auto; }
 .crd .wd-talk .wd-sw { margin-left: 0; }
+/* Taken over by the user: amber marks the row and the 交回 button until it is handed back. */
+.crd .wd-talk[data-handback] { color: var(--amber); }
+.crd .wd-talk[data-handback] > strong { color: var(--amber); }
+.crd .wd-talk[data-handback] > .wd-sw { color: var(--amber); }
 .crd .col.right:has(> .wk-dock) { grid-template-rows: 52px minmax(0, 1fr) auto; }
 .crd .col.right > .wk-dock { padding: 6px 16px 12px; }
 .crd .wk-confirm { flex-wrap: wrap; row-gap: 6px; }

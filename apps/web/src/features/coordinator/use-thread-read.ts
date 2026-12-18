@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 're
 import { sync } from '@/app/runtime.ts';
 import { readThrough } from '@/lib/coordinator-mobile.ts';
 import type { ThreadEntry } from '@/lib/coordinator-thread.ts';
+import { marksNear } from './near-blocks.ts';
 
 // How far the user has read a Coordinator's Thread, reported to the server (`PUT …/read`) for every
 // browser to share. The phone and the desktop report alike; only when they may differs: the phone while
@@ -42,14 +43,18 @@ export function useRechecks(): Rechecks {
   return hub;
 }
 
-/** Count actual rendered messages. A sliver at the edge or a message behind an overlay is not readable. */
-function readable(root: HTMLElement, candidate?: number) {
-  const { top, bottom } = root.getBoundingClientRect();
+/**
+ * Count actual rendered messages. A sliver at the edge or a message behind an overlay is not readable. Only the
+ * blocks near the view are looked at (near-blocks.ts).
+ */
+export function readable(root: HTMLElement, candidate?: number) {
+  const view = root.getBoundingClientRect();
+  const { top, bottom } = view;
   const viewport = window.visualViewport;
   const start = viewport?.offsetTop ?? 0;
   const end = start + (viewport?.height ?? window.innerHeight);
   const visible: number[] = [];
-  for (const node of root.querySelectorAll<HTMLElement>('[data-anchor]')) {
+  for (const node of marksNear(root, view)) {
     const seq = Number(node.dataset.anchor);
     const message = seq === candidate ? node.querySelector<HTMLElement>('.reply') : node;
     if (!message) continue;

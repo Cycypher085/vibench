@@ -20,8 +20,8 @@ group: 查阅
 你只跟它对话。它负责把一件事拆成 Task、派给 Worker、盯住进度，要你拿主意时来问你；一个 Coordinator 跟着一个目标走，可以跨几天，做完了结束它。它本身是一条你订阅的 Claude Code、Codex 或 Antigravity 会话，详见[它是怎么运转的](how-it-works.md)。
 
 ### Worker
-<!-- 事实：Coordinator 为一块活开的一个 Agent，有自己的名字，名字说它在做什么；详述见 work-page.md（foundation 00-terms.md Worker、name） -->
-Coordinator 为一块具体活开的一个 Agent，有自己的名字说明它在做什么，列在工作页右栏的 `Workers` 里。怎么查看它的会话、接管和打断，见[主工作界面 · 右侧栏](work-page.md#右侧栏workers-列表与会话)。
+<!-- 事实：Coordinator 为一块活开的一个 Agent，有自己的名字，名字说它在做什么；详述见 coordinator-ui.md（foundation 00-terms.md Worker、name） -->
+Coordinator 为一块具体活开的一个 Agent，有自己的名字说明它在做什么，列在工作页右栏的 `Workers` 里。怎么查看它的会话、接管和打断，见[Coordinator 界面 · 右侧栏](coordinator-ui.md#右侧栏workers-列表与会话)。
 
 ### 角色
 <!-- 事实：Worker 干哪类活：规划、设计、写代码、写界面、验证、杂活等；每个角色可以用不同的模型。中文说明以向导第 3 步的表为准（facts: U-roles） -->
@@ -38,49 +38,49 @@ Claude Code、Codex、Antigravity 这类 Agent 的命令行程序。Vibench 里�
 <!-- 意图：Coordinator 工作页上看到的几样。左栏的分区名是英文：Status、Flags、Tasks、Decisions、Artifacts；中间的对话没有可见的标题（facts: U-work-1）。词条名用界面上的英文分区名，括号里给中文说法。 -->
 
 ### Task
-<!-- 事实：能交给 Worker 的一件事，编号 T1、T2……；建好以后内容不改，要改就另建一个；面板与状态详述见 work-page.md（foundation 00-terms.md Task） -->
-能交给 Worker 的一件具体工作，编号 `T1`、`T2`……，建好以后内容不改，要改就另建一个。列表、五种状态和详情页说明见[主工作界面 · Tasks](work-page.md#tasks任务清单)。
+<!-- 事实：能交给 Worker 的一件事，编号 T1、T2……；建好以后内容不改，要改就另建一个；面板与状态详述见 coordinator-ui.md（foundation 00-terms.md Task） -->
+能交给 Worker 的一件具体工作，编号 `T1`、`T2`……，建好以后内容不改，要改就另建一个。列表、五种状态和详情页说明见[Coordinator 界面 · Tasks](coordinator-ui.md#tasks任务清单)。
 
 ### 提问、答题面板
-<!-- 事实：Coordinator 要你定的事，编号 Q1、Q2……，一次攒成一组问；答题面板操作见 work-page.md（foundation 00-terms.md Question group；D302、D303） -->
-Coordinator 要你定夺的事，编号 `Q1`、`Q2`……，会攒成一组一次问完；答题面板是你集中回答这组问题的地方。提问条和答题面板的用法见[主工作界面 · 提问条与答题面板](work-page.md#提问条与答题面板)。
+<!-- 事实：Coordinator 要你定的事，编号 Q1、Q2……，一次攒成一组问；答题面板操作见 coordinator-ui.md（foundation 00-terms.md Question group；D302、D303） -->
+Coordinator 要你定夺的事，编号 `Q1`、`Q2`……，会攒成一组一次问完；答题面板是你集中回答这组问题的地方。提问条和答题面板的用法见[Coordinator 界面 · 提问条与答题面板](coordinator-ui.md#提问条与答题面板)。
 
 ### Decision（决定）
 <!-- 事实：你在对话里定下、之后要照着做的事，编号 D1、D2……（foundation 00-terms.md Decision；facts: U-work-1） -->
-已经定下来、之后要照着做的决定，编号 `D1`、`D2`……，见[主工作界面 · Decisions](work-page.md#decisions决定)。
+已经定下来、之后要照着做的决定，编号 `D1`、`D2`……，见[Coordinator 界面 · Decisions](coordinator-ui.md#decisions决定)。
 
 ### Flag（提请注意的事）
 <!-- 事实：Coordinator 觉得你迟早要知道的事，或只有你能做的操作，编号 F1……（foundation 00-terms.md Flag；facts: U-work-1） -->
-Coordinator 觉得你迟早要知道的事，或者只能由你动手做的操作，编号 `F1`、`F2`……，挡着工作的会标出来。详情和阻塞显示见[主工作界面 · Flags](work-page.md#flags提请注意的事)。
+Coordinator 觉得你迟早要知道的事，或者只能由你动手做的操作，编号 `F1`、`F2`……，挡着工作的会标出来。详情和阻塞显示见[Coordinator 界面 · Flags](coordinator-ui.md#flags提请注意的事)。
 
 ### Artifact
 <!-- 事实：Worker 交上来给你看的文件，编号带版本如 A3-1，交了就不改，再交是下一版（foundation 00-terms.md Artifact；kb/docs/glossary.md「Coordinator」Artifact 一行） -->
-Worker 交上来给你看的文件（方案、报告、设计稿、截图等），编号带版本（如 `A3-1`），交了就不改，再交就是下一版。分组和文件查看器见[主工作界面 · Artifacts](work-page.md#artifacts交上来的文件)。
+Worker 交上来给你看的文件（方案、报告、设计稿、截图等），编号带版本（如 `A3-1`），交了就不改，再交就是下一版。分组和文件查看器见[Coordinator 界面 · Artifacts](coordinator-ui.md#artifacts交上来的文件)。
 
 ### Status（现状）
 <!-- 事实：这个 Coordinator 的目标、做到哪了、接下来做什么，由 Coordinator 写（foundation 00-terms.md Status；facts: U-work-1） -->
-这个 Coordinator 的目标、当前进展和下一步，由 Coordinator 维护，位于左栏最上方。见[主工作界面 · Status](work-page.md#status现状)。
+这个 Coordinator 的目标、当前进展和下一步，由 Coordinator 维护，位于左栏最上方。见[Coordinator 界面 · Status](coordinator-ui.md#status现状)。
 
 ### 时间线
 <!-- 事实：工作页中间那一栏：你说的话、Coordinator 做的每个动作、Worker 交回来的结果，按先后排在一起（foundation 00-terms.md Thread）。界面上没有可见的标题，不用 Thread 这个词（facts: U-work-1） -->
-工作页中间那一栏，按先后记着你说的话、Coordinator 做的每个动作，以及 Worker 交回来的结果。详述见[主工作界面 · 时间线内容](work-page.md#时间线内容)。
+工作页中间那一栏，按先后记着你说的话、Coordinator 做的每个动作，以及 Worker 交回来的结果。详述见[Coordinator 界面 · 时间线内容](coordinator-ui.md#时间线内容)。
 
 ### Recap
 <!-- 事实：把你上次说话以后发生的事整理成一页，每条能点回原记录（kb/docs/glossary.md「Coordinator」Recap；facts: U-recap） -->
-把你上次发消息之后发生的事整理成一页，要你处理的排在最前面，每条都能点回原记录。怎么触发见[主工作界面 · 状态条与底部输入框](work-page.md#状态条与底部输入框)。
+把你上次发消息之后发生的事整理成一页，要你处理的排在最前面，每条都能点回原记录。怎么触发见[Coordinator 界面 · 状态条与底部输入框](coordinator-ui.md#状态条与底部输入框)。
 
 ### Overview
 <!-- 事实：看所有工作现在各到哪了、在等谁，只在你要的时候出现，发 /overview 或点 Overview 按钮（kb/docs/glossary.md「Coordinator」Overview；facts: U-recap） -->
 <!-- 意图：和 Recap 区分：Recap 按时间回顾「你不在时发生了什么」，Overview 按工作线看「整件事到哪了」 -->
-按工作线汇总所有任务现在各到哪了、在等谁的快照卡片。和 Recap 的区别在于：Recap 按时间回顾「你不在时发生了什么」，Overview 按工作线看「整件事现在到哪了」。见[主工作界面 · 时间线内容](work-page.md#时间线内容)。
+按工作线汇总所有任务现在各到哪了、在等谁的快照卡片。和 Recap 的区别在于：Recap 按时间回顾「你不在时发生了什么」，Overview 按工作线看「整件事现在到哪了」。见[Coordinator 界面 · 时间线内容](coordinator-ui.md#时间线内容)。
 
 ### 接管、交回
 <!-- 事实：明确接手一个 Worker，这期间 Coordinator 不发话不打断；聊完交回（kb/docs/glossary.md「Coordinator」接管 Worker、交回；facts: U-takeover） -->
-由你直接接手一个 Worker 对话，接管期间 Coordinator 看不到这段对话，也不会给它发话或打断它；聊完再交回给 Coordinator。操作见[主工作界面 · 单个 Worker 的会话](work-page.md#单个-worker-的会话)。
+由你直接接手一个 Worker 对话，接管期间 Coordinator 看不到这段对话，也不会给它发话或打断它；聊完再交回给 Coordinator。操作见[Coordinator 界面 · 单个 Worker 的会话](coordinator-ui.md#单个-worker-的会话)。
 
 ### End、Reopen
 <!-- 事实：标题菜单里的 End 结束一个 Coordinator，结束后只能看、不能说话；Reopen 让它接着做（facts: U-end） -->
-结束一个 Coordinator（结束后只能看、不能说话）和重新打开让它接着做的两个动作，在[主工作界面 · 顶栏与标题菜单](work-page.md#顶栏与标题菜单)里。
+结束一个 Coordinator（结束后只能看、不能说话）和重新打开让它接着做的两个动作，在[Coordinator 界面 · 顶栏与标题菜单](coordinator-ui.md#顶栏与标题菜单)里。
 
 ## 首页和项目
 

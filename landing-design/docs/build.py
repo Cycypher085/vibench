@@ -55,10 +55,31 @@ class Page:
     order: int
     group: str
     content: str
+    toc: str
 
     @property
     def href(self):
         return url(self.file.stem)
+
+
+def render_toc(tokens):
+    items = []
+    for h2 in tokens:
+        if h2.get('level') == 2:
+            items.append(f'<a href="#{escape(h2["id"])}">{escape(h2["name"])}</a>')
+            for h3 in h2.get('children', []):
+                if h3.get('level') == 3:
+                    items.append(f'<a href="#{escape(h3["id"])}" class="sub">{escape(h3["name"])}</a>')
+    if len(items) < 2:
+        return ''
+    links = '\n'.join(items)
+    return (
+        '<aside class="toc" aria-label="本页目录">\n'
+        '  <button type="button" class="toc-toggle" aria-expanded="false" aria-controls="page-toc">'
+        '<span class="toc-label">本页目录</span><span class="toc-current"></span></button>\n'
+        f'  <nav id="page-toc" class="toc-nav">\n{links}\n  </nav>\n'
+        '</aside>'
+    )
 
 
 def read_page(path, facts):
@@ -76,11 +97,11 @@ def read_page(path, facts):
         meta[key.strip()] = value.strip().strip('"\'')
     if not meta.get('title') or not meta.get('order', '').isdigit():
         sys.exit(f'{path.name} 需要 title 和数字 order')
-    body = markdown.markdown(
-        text[header.end() :],
+    md = markdown.Markdown(
         extensions=['tables', 'fenced_code', 'toc'],
         extension_configs={'toc': {'slugify': slugify_unicode}},
     )
+    body = md.convert(text[header.end() :])
     body = re.sub(r'(<a\b[^>]*?\bhref=")(?:\./)?([\w-]+)\.md(?=[?#"])', lambda m: m[1] + url(m[2]), body)
     return Page(
         path,
@@ -89,6 +110,7 @@ def read_page(path, facts):
         int(meta['order']),
         escape(meta.get('group', '')),
         body,
+        render_toc(md.toc_tokens),
     )
 
 
@@ -116,6 +138,8 @@ def render(pages, template, facts):
                 nav='\n'.join(nav),
                 content=page.content,
                 pager='\n'.join(pager),
+                toc=page.toc,
+                toc_class=' has-toc' if page.toc else '',
             ),
         )
 

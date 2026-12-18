@@ -21,7 +21,7 @@ Vibench 在你自己的 Mac 上把 Claude Code、Codex、Antigravity 编成一�
 - 还没装 → [安装](install.md)
 - 装好了，设置向导还没走完，或者想知道每一步在做什么 → [第一次设置](setup.md)
 - 想让它干第一件活 → [派第一件活](first-coordinator.md)
-- 想把工作页的左中右三栏、Task 和 Flag 等面板弄清楚 → [主工作界面](work-page.md)
+- 想把左中右三栏、Task 和 Flag 等面板弄清楚 → [Coordinator 界面](coordinator-ui.md)
 - 想在手机上看进展、答题 → [在手机上用](phone.md)
 - 出问题了 → [出问题怎么办](troubleshooting.md)
 

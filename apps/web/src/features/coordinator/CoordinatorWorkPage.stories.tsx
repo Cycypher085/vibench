@@ -54,7 +54,8 @@ function Demo({
         session={open ? { items: demo.sessions[`as_${open}`] ?? [] } : null}
         freshTasks={new Set(demo.fresh)}
         onOpenWorker={setOpen}
-        draft={drafts.get('work')}
+        drafts={drafts}
+        draftKey="work"
         onDraft={(text) => drafts.edit('work', text)}
         onCompose={() => drafts.compose('work')}
         onSend={() =>

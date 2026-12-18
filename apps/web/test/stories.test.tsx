@@ -24,8 +24,12 @@ const modules = await Promise.all(
 );
 
 for (const [file, module] of modules) {
+  // A story tagged `!test` is a manual entry (CoordinatorLongThread.stories.tsx), as in Storybook's own test runner;
+  // a file of only those has no suite, which Vitest would count as a failure.
+  const stories = Object.entries(composeStories(module)).filter(([, story]) => story.tags.includes('test'));
+  if (stories.length === 0) continue;
   describe(module.default.title ?? file, () => {
-    for (const [name, story] of Object.entries(composeStories(module))) {
+    for (const [name, story] of stories) {
       // The export name (for `-t`), then the name shown in Storybook.
       const shown = module[name]?.name;
       test(shown ? `${name} ${shown}` : name, async () => {

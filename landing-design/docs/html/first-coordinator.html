@@ -19,15 +19,15 @@
     </nav>
   </div>
 </header>
-<div class="wrap layout">
-  <aside>
+<div class="wrap layout has-toc">
+  <aside class="site-nav">
     <button aria-expanded="false" aria-controls="contents" hidden>目录</button>
     <nav id="contents" aria-label="文档目录"><a href="/docs/">文档</a>
 <strong>上手</strong>
 <a href="/docs/install">安装</a>
 <a href="/docs/setup">第一次设置</a>
 <a href="/docs/first-coordinator" aria-current="page">派第一件活</a>
-<a href="/docs/work-page">主工作界面</a>
+<a href="/docs/coordinator-ui">Coordinator 界面</a>
 <a href="/docs/how-it-works">它是怎么运转的</a>
 <a href="/docs/phone">在手机上用</a>
 <strong>查阅</strong>
@@ -51,7 +51,7 @@
 <li><strong>中间</strong>：时间线，按先后记着你说的话、Coordinator 做的每个动作，以及 Worker 交回来的结果。</li>
 <li><strong>右栏</strong>：<code>Workers</code>，列出正在干活或待命的各个 Worker。</li>
 </ul>
-<p>左、中、右三栏每个面板和按钮的完整说明，见<a href="/docs/work-page">主工作界面</a>。</p>
+<p>左、中、右三栏每个面板和按钮的完整说明，见<a href="/docs/coordinator-ui">Coordinator 界面</a>。</p>
 <p>手机上默认显示中间的时间线，顶部有「进展」条，点右上角「查看全局」可打开左栏面板。</p>
 <p>Coordinator 不会一上来就改代码。需求还没定清楚的事，它会先派规划角色的 Worker 出方案，整理好问题来问你；定下之后，把能并行的活拆成几个 Task，分给不同角色的 Worker 同时推进，每个 Worker 按角色用设置向导第 3 步排好的模型。想了解它为什么这样分工，看<a href="/docs/how-it-works">它是怎么运转的</a>。</p>
 <h2 id="它问你时">它问你时</h2>
@@ -73,8 +73,20 @@
 <p>一个 Coordinator 跟着一个目标走，可以跨几天。这件事做完后，点标题菜单里的 <strong>End</strong>，确认「End 这个 Coordinator？」。结束后只能看，不能再说话；以后想接着做，点 <strong>Reopen</strong> 就能恢复。新的目标，回首页开一个新的 Coordinator。</p>
     </article>
     <footer><nav aria-label="翻页"><a rel="prev" href="/docs/setup"><small>上一篇</small>第一次设置</a>
-<a rel="next" href="/docs/work-page"><small>下一篇</small>主工作界面</a></nav></footer>
+<a rel="next" href="/docs/coordinator-ui"><small>下一篇</small>Coordinator 界面</a></nav></footer>
   </main>
+  <aside class="toc" aria-label="本页目录">
+  <button type="button" class="toc-toggle" aria-expanded="false" aria-controls="page-toc"><span class="toc-label">本页目录</span><span class="toc-current"></span></button>
+  <nav id="page-toc" class="toc-nav">
+<a href="#一句话开工">一句话开工</a>
+<a href="#它会怎么做">它会怎么做</a>
+<a href="#它问你时">它问你时</a>
+<a href="#想插手某个-worker">想插手某个 Worker</a>
+<a href="#离开再回来">离开再回来</a>
+<a href="#换模型改规矩">换模型、改规矩</a>
+<a href="#做完了">做完了</a>
+  </nav>
+</aside>
 </div>
 </body>
 </html>
