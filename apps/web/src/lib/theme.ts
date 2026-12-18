@@ -11,8 +11,27 @@ export const THEME_KEY = 'vibench.theme.v1';
 
 /** The colour of the browser's chrome (the address bar, the phone's status bar) in each theme: the panel's enamel. */
 export const THEME_COLOR: Record<Theme, string> = { light: '#dce8e3', dark: '#121a1e' };
-/** CoordinatorFrame, including the Deck and their loading screens (coordinator.css --bg). */
+/** Every page of the Coordinator interface (coordinator.css --bg). */
 export const WORK_THEME_COLOR: Record<Theme, string> = { light: '#ffffff', dark: '#1b1b1b' };
+
+/**
+ * The palette a page is drawn in: Signal Box (/v1) keeps the enamel, every other page is in the
+ * Coordinator's neutral greys (`<html data-palette>`, index.css). The layouts set it once the page is
+ * known; index.html works it out from the address for the first frame (the same pattern: change
+ * both), counting the old bookmarks that lead into /v1 (app/legacy-routes.ts) as Signal Box.
+ */
+export type Palette = 'coordinator' | 'signal-box';
+const SIGNAL_BOX_PATH =
+  /^\/(v1|home|herdr|prompts|agents|appearance|issues|workbench)(\/|$)|^\/projects\/[^/]+\/(board|issues)(\/|$)/i;
+
+export function paletteAt(pathname: string): Palette {
+  return SIGNAL_BOX_PATH.test(pathname) ? 'signal-box' : 'coordinator';
+}
+
+/** The browser's chrome over a page of this palette. */
+export function chromeColor(palette: Palette, theme: Theme): string {
+  return (palette === 'coordinator' ? WORK_THEME_COLOR : THEME_COLOR)[theme];
+}
 
 export type ThemeStorage = Pick<Storage, 'getItem' | 'setItem'>;
 

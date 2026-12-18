@@ -68,6 +68,8 @@
 
 ## 会话里的命令
 
+工作报告由 `src/work-report.ts` 处理。Server 决定可见内容并返回完整网页，只有命令行能访问调用者指定的本地目录和浏览器，所以 `work-report export` 自己写文件。只在显式传入 `--with-internal-titles` 时请求完整版。
+
 - **写入命令**有 `report`、`comment` 和 `issue create`，用法以 `src/args.ts` 的 `USAGE` 为准。会话角色和哪些参数能用由 Server 判定。`report` 拒绝 `--issue`；`comment` 反过来必须带 `--issue N`（写自己的 Issue 也要写序号），`--text` 必填且不能只有空白，两者在本地检查，不通过退出码 2、不发请求。
 - **会话建草稿**：与客户端共用默认选择、图片检查、创建和结果输出。会话使用自己的凭据和项目路径 `current`；本地拒绝 `--project` 和 `--start`，退出 2。角色、10 个上限由 Server 检查。
 - **停用命令**（`handoff`、`review submit`、`artifact upload`）：在读凭据和文件之前，以退出码 1 报「这条命令已停用，直接结束回合，Vibench 会整理这一回合的结果」。不发请求，不升级，不回退旧接口，`--help` 不提它们。

@@ -328,6 +328,9 @@
 .crd .th-row .sub .tid { margin-right: 6px; }
 /* A system record's words beyond its line (the due reminders'), each whole as written. */
 .crd .th-row .full, .crd .th-sys .full { display: block; margin-top: 2px; color: var(--text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A Worker's long words mid-turn: their first six lines, a link under them for the rest. */
+.crd .th-row .full.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+.crd .th-row .more { display: block; width: fit-content; margin-top: 2px; color: var(--blue); font-size: 12px; line-height: 20px; }
 .crd .th-row.tool .t { font-family: var(--mono); font-size: 12.5px; color: var(--text-3); }
 .crd .th-row.mk > .ic { color: var(--text-1); }
 .crd .th-row.mk .wn { font-weight: 600; }

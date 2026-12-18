@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { cn } from 'cn';
 import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router';
-import { v1 } from '@/app/paths.ts';
+import { useInterfacePaths } from '@/app/interface.ts';
 import { api, queryClient, sync } from '@/app/runtime.ts';
 import { ApiFault, CautionBox, Lamp, Plate } from '@/components/panel.tsx';
 import { Button } from '@/components/ui/button';
@@ -127,6 +127,7 @@ function SshTargetForm({ device }: { device: DeviceDetail }) {
 }
 
 function SubDevices({ device }: { device: DeviceDetail }) {
+  const here = useInterfacePaths();
   const subs = device.access.subDevices;
   const [confirming, setConfirming] = useState<string>();
   const revoke = useMutation({
@@ -148,7 +149,7 @@ function SubDevices({ device }: { device: DeviceDetail }) {
             <li key={sub.deviceId} className="space-y-2 px-3 py-2.5">
               <div className="flex items-center gap-2">
                 <Link
-                  to={v1.device(sub.deviceId)}
+                  to={here.device(sub.deviceId)}
                   className="min-w-0 flex-1 truncate font-bold underline decoration-input underline-offset-4"
                 >
                   {sub.name}
@@ -233,6 +234,7 @@ function MasterRow({
   master: MasterAccess;
   devices: Device[] | undefined;
 }) {
+  const here = useInterfacePaths();
   const masterDevice = devices?.find((held) => held.id === master.deviceId);
   // Installs this device's SSH key on the master: a passkey login proves its user first (security review B-O1).
   const verification = usePasskeyVerification('授权访问');
@@ -260,7 +262,7 @@ function MasterRow({
       <div className="flex items-center gap-2">
         <AccessLamp master={master} />
         <Link
-          to={v1.device(master.deviceId)}
+          to={here.device(master.deviceId)}
           className="min-w-0 flex-1 truncate font-bold underline decoration-input underline-offset-4"
         >
           {master.name}

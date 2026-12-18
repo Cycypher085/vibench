@@ -245,7 +245,7 @@ async function relayStep(ctx: AdminContext, config: HostConfig): Promise<HostCon
     if (!(await waitFor(() => serverHealthy(s), s.service.healthSeconds)))
       throw new Error(`Server 换了托管网页的地址之后没有起来：看 ${logOf(ctx, 'server')}`);
   } else if (choice && choice !== '1') throw new Error(`没有这个选项：${choice}`);
-  const invite = (await ctx.io.ask('邀请码：', { secret: true })).trim();
+  const invite = (await ctx.io.ask('邀请码（输入不显示）：', { secret: true })).trim();
   if (!invite) {
     ctx.io.out('没有输入邀请码，跳过了。以后用 vibench relay join 加入。\n');
     return config;

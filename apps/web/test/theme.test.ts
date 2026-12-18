@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readThemeChoice, resolveTheme, saveThemeChoice, THEME_COLOR, THEME_KEY } from '../src/lib/theme.ts';
+import { legacyRoutes } from '../src/app/legacy-routes.ts';
+import { paletteAt, readThemeChoice, resolveTheme, saveThemeChoice, THEME_COLOR, THEME_KEY } from '../src/lib/theme.ts';
 
 // The theme the user picked in the menu, kept in this browser, and the theme it comes to.
 
@@ -72,5 +73,22 @@ describe('解析出实际的主题', () => {
 
   it('地址栏的颜色是两种主题的底色', () => {
     expect(THEME_COLOR).toEqual({ light: '#dce8e3', dark: '#121a1e' });
+  });
+});
+
+// Signal Box keeps the enamel; every other page, shared ones included, is in the Coordinator's greys.
+describe('页面的配色', () => {
+  it('/v1 下面是 Signal Box，别的都是 Coordinator', () => {
+    for (const path of ['/v1', '/v1/', '/v1/devices', '/V1/workbench']) expect(paletteAt(path)).toBe('signal-box');
+    for (const path of ['/', '/devices', '/devices/d1', '/account', '/connection', '/projects/p/settings', '/coordinators/c/report', '/login', '/v10', '/v1x']) {
+      expect(paletteAt(path)).toBe('coordinator');
+    }
+  });
+
+  it('旧书签首帧就是它要去的那一边的配色', () => {
+    for (const [route, target] of Object.entries(legacyRoutes)) {
+      const path = '/' + route.replace(/:\w+/g, 'x1');
+      expect([path, paletteAt(path)]).toEqual([path, paletteAt(target(path))]);
+    }
   });
 });

@@ -71,6 +71,7 @@ type Calls = Pick<
   | 'listCoordinatorWorkerItems'
   | 'getCoordinator'
   | 'getCoordinatorTask'
+  | 'markCoordinatorActive'
   | 'markCoordinatorRead'
   | 'getCoordinatorThread'
   | 'getCoordinatorEntry'
@@ -583,6 +584,12 @@ export function coordinatorCalls(stage: Stage): Calls {
         if (!found) throw notFound();
         const { summary: _summary, latestNote: _latest, ...task } = found;
         return task;
+      }),
+    markCoordinatorActive: (id, { idleMs }) =>
+      stage.answer('markCoordinatorActive', () => {
+        coordinatorOf(stage, id);
+        if (!Number.isInteger(idleMs) || idleMs < 0 || idleMs > 600_000) throw invalid('Invalid idleMs');
+        return {};
       }),
     markCoordinatorRead: (id, { seq }) =>
       stage.answer('markCoordinatorRead', () => {

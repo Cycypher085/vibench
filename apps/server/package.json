@@ -33,6 +33,7 @@
     "@vibench/prompts": "workspace:*",
     "@vibench/protocol": "workspace:*",
     "@vibench/sessions": "workspace:*",
+    "@vibench/work-report": "workspace:*",
     "drizzle-orm": "1.0.0-rc.4",
     "hono": "^4.13.10",
     "https-proxy-agent": "^7.0.6",

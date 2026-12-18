@@ -40,7 +40,7 @@ export function PermissionsStep({ permissions }: { permissions?: Permissions }) 
           : summary?.all
             ? ''
             : report
-              ? '没打开的，以后在设备页的「系统授权」里补。'
+              ? `没打开的，以后从右上角的菜单进「设备」，点${guide.device ? `「${device}」` : '这台 Mac'}，在「系统授权」里补。`
               : '没打开的，以后随时能去系统设置里打开。',
         acts: (
           <Btn kind={summary?.all ? 'go' : ''} disabled={decide.isPending} onClick={next}>

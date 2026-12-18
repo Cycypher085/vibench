@@ -422,6 +422,24 @@ export const Done: Story = {
 
 // ---- 向导外面 ----
 
+/** 第 1 步 tells where to make up what was left off: that road has to lead there in the new interface. */
+export const PermissionsLater: Story = {
+  name: '第 1 步说「以后在设备里补」：回首页，菜单进「设备」，点这台 Mac，系统授权在那里',
+  parameters: at('permissions'),
+  play: async () => {
+    await body().findByText('没打开的，以后从右上角的菜单进「设备」，点「Atlas」，在「系统授权」里补。');
+    await userEvent.click(await next('以后再说'));
+    await waitFor(() => expect(where()).toBe('/'));
+    await userEvent.click(await next('导航与账号'));
+    await userEvent.click(await body().findByRole('menuitem', { name: '设备' }));
+    await userEvent.click(await body().findByRole('link', { name: /Atlas/ }));
+    await waitFor(() => expect(where()).toBe(paths.device('dev_local')));
+    await body().findByRole('heading', { name: '系统授权' });
+    const fda = await body().findByRole('group', { name: '完全磁盘访问' });
+    await expect(within(fda).getByRole('button', { name: '去打开' })).toBeEnabled();
+  },
+};
+export const PermissionsLaterPhone: Story = { ...onPhone(PermissionsLater, '手机上同一条路'), play: PermissionsLater.play };
 const AWAY = { ...before('project') };
 export const Opens: Story = {
   name: '第一次登录自动进来；「以后再说」回首页，留一张卡片和菜单里的一行',

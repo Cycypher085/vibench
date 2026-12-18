@@ -46,6 +46,15 @@ const RELAY_CHANGES = join(import.meta.dirname, '../hosted/relay-changes.ts');
  * package's dependency (left-pad).
  */
 const WORKSPACE: Record<string, string> = {
+  'apps/web/package.json': JSON.stringify({
+    name: '@vibench/web',
+    dependencies: { '@vibench/work-report': 'workspace:*', '@vibench/connection': 'workspace:*' },
+  }),
+  'packages/work-report/package.json': JSON.stringify({
+    name: '@vibench/work-report',
+    dependencies: { '@vibench/format': 'workspace:*' },
+  }),
+  'packages/formatter/package.json': JSON.stringify({ name: '@vibench/format' }),
   'pnpm-workspace.yaml': 'packages:\n  - "packages/*"\n  - "apps/*"\n',
   'apps/relay/package.json': JSON.stringify({
     name: '@vibench/relay',
@@ -189,6 +198,7 @@ async function world(t: T) {
   // Links, not copies: a new executable costs a malware scan on its first run (0.2–1 s each on macOS).
   symlinkSync(SCRIPT, join(repo, 'deploy_all.sh'));
   symlinkSync(RELAY_CHANGES, join(repo, 'deploy/hosted/relay-changes.ts'));
+  symlinkSync(join(import.meta.dirname, '../hosted/web-paths.ts'), join(repo, 'deploy/hosted/web-paths.ts'));
   for (const name of ['pnpm', 'codesign', 'security', 'scp', 'ssh', 'rm-guard']) symlinkSync(FAKE, join(bin, name));
   writeFileSync(join(state, 'build.json'), JSON.stringify({ mode: 'hosted' }));
   symlinkSync(process.execPath, join(bin, 'node'));
@@ -268,6 +278,35 @@ async function world(t: T) {
     write: (path: string, content: string) => write(repo, path, content),
   };
 }
+
+test('nightly follows the selected commit’s direct and transitive Web workspace dependencies', async (t) => {
+  const w = await world(t);
+  w.write('packages/work-report/index.ts', 'export const report = 1;');
+  const direct = await w.commit('report only');
+  w.write('packages/formatter/index.ts', 'export const format = 1;');
+  const indirect = await w.commit('formatter only');
+  w.write(
+    'apps/web/package.json',
+    JSON.stringify({
+      name: '@vibench/web',
+      devDependencies: { '@vibench/missing': 'workspace:*' },
+    }),
+  );
+  await w.commit('broken dependency on HEAD');
+  const args = ['--dry-run', '--skip-relay', '--skip-live'];
+  for (const [base, ref] of [
+    [w.base, direct],
+    [direct, indirect],
+  ]) {
+    w.online({ relay: base, hosted: base, live: base });
+    const r = await w.run([...args, '--ref', ref]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, new RegExp(`托管 Web +${w.short(base)} → ${w.short(ref)}`));
+  }
+  const broken = await w.run(args);
+  assert.notEqual(broken.status, 0);
+  assert.match(broken.stderr, /apps\/web.*@vibench\/missing/);
+});
 
 const QUERIES = [
   'vibench status --json',

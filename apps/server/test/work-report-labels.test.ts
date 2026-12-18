@@ -1,4 +1,9 @@
 import { expect, it } from '@vibench/test-kit';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { DATA_MARK } from '@vibench/work-report/template.ts';
+import { removeAfter } from './support/harness.ts';
 import { claude } from '@vibench/sessions/testing';
 import { fc } from './support/property.ts';
 import { coordinatorProject, started } from './support/coordinator.ts';
@@ -100,8 +105,90 @@ async function setup() {
       return input.text;
     };
   };
-  return { begin, read, rewrite, save, task, coordinators, id, server };
+  return { begin, read, rewrite, save, task, coordinators, id, server, router, url };
 }
+it('confirms only current ready text, preserves confirmations on internal export and clears stale rows too', async () => {
+  const { server, coordinators, router, id, url, task, save, read } = await setup();
+  const { api, runtime } = server;
+  const db = runtime.db.$client;
+  const confirmed = url + '/confirmed';
+  const records = () =>
+    db
+      .prepare(
+        'SELECT subject, confirmed_text, confirmed_at FROM coordinator_report_labels WHERE coordinator_id=? AND (confirmed_text IS NOT NULL OR confirmed_at IS NOT NULL) ORDER BY subject',
+      )
+      .all(id);
+  expect(
+    coordinators.callTool({ coordinatorId: id, sessionId: router }, 'open_worker', {
+      name: 'builder',
+      message: 'begin',
+    }).ok,
+  ).toBe(true);
+  runtime.coordinator.workReportCommits = async () => ({ state: 'none' });
+  for (let n = 1; n <= 8; n++) task('original' + n);
+  const labels = Array.from({ length: 8 }, (_, i) => ({ subject: 'task:' + (i + 1), text: 'public' + (i + 1) }));
+  for (const { subject, text } of labels.slice(0, 7)) await save(subject, text, subject === 'task:6');
+  await save('task:7', '/private/path');
+  await save('coordinator', 'report');
+  const confirm = () =>
+    api.put(confirmed, {
+      labels: [
+        ...labels.slice(0, 4),
+        { subject: 'task:5', text: 'public5 ' },
+        labels[5],
+        { subject: 'task:7', text: '/private/path' },
+        labels[7],
+        { subject: 'coordinator', text: 'report' },
+      ],
+    });
+  expect((await api.put(confirmed, { labels: [{ subject: 'task:1', text: null }] })).status).toBe(400);
+  expect(await confirm()).toMatchObject({
+    status: 200,
+    body: {
+      labels: expect.arrayContaining([
+        expect.objectContaining({ subject: 'coordinator', confirmedText: 'report' }),
+        expect.objectContaining({ subject: 'task:5', confirmedText: null }),
+      ]),
+    },
+  });
+  const before = records();
+  expect(before).toEqual(
+    ['coordinator', 'task:1', 'task:2', 'task:3', 'task:4'].map((subject, n) => ({
+      subject,
+      confirmed_text: n ? 'public' + n : 'report',
+      confirmed_at: expect.any(String),
+    })),
+  );
+  expect((await confirm()).status).toBe(200);
+  const file = join(removeAfter(mkdtempSync(join(tmpdir(), 'report-'))), 'template.html');
+  writeFileSync(file, DATA_MARK);
+  runtime.config.workReportTemplate = file;
+  const exportUrl = url + '/export';
+  expect((await api.get(exportUrl + '?internal=1')).body).toMatchObject({ internal: true, titles: null });
+  expect(records()).toEqual(before);
+  expect((await api.get(exportUrl)).body.titles.released).toBe(4);
+  await save('task:1', 'changed');
+  await save('task:1', 'public1');
+  db.prepare('UPDATE crd_tasks SET title=? WHERE coordinator_id=? AND n=2').run('renamed', id);
+  await save('task:3', 'public3', true);
+  db.prepare("UPDATE coordinator_report_labels SET `check`=1 WHERE coordinator_id=? AND subject='task:4'").run(id);
+  task('new');
+  const after = (await api.get(exportUrl)).body;
+  expect(JSON.parse(after.html).report.tasks.map((task: { title: string }) => task.title)).toEqual(
+    Array(9).fill('未公开的任务'),
+  );
+  expect(after.titles).toEqual({
+    tasks: 9,
+    released: 0,
+    unconfirmed: 2,
+    hidden: 2,
+    pending: 2,
+    missing: 3,
+  });
+  expect((await api.delete(confirmed)).status).toBe(200);
+  expect(records()).toEqual([]);
+  expect((await read()).labels.every((l: { confirmedText: string | null }) => l.confirmedText === null)).toBe(true);
+});
 it('reserves one session, asks only twice for gaps and keeps accepted lines', async () => {
   const { begin, read, rewrite, task } = await setup();
   for (const title of ['one', 'two', 'three']) task(title);

@@ -279,9 +279,20 @@ add_path() {
 add_path "$HOME/.zprofile"
 if [ -f "$HOME/.bash_profile" ]; then add_path "$HOME/.bash_profile"; fi
 
-if [ "$setup" = yes ] && ( : </dev/tty ) 2>/dev/null; then
-  cleanup
-  exec "$root/bin/vibench" setup </dev/tty
+if [ "$setup" = yes ]; then
+  # Bun on macOS can miss input events on the /dev/tty alias. Keep the terminal
+  # descriptor when possible. For curl | sh, open the controlling device itself.
+  if [ -t 0 ] && [ "$(tty)" != /dev/tty ]; then
+    cleanup
+    exec "$root/bin/vibench" setup
+  fi
+  terminal=$(/bin/ps -p "$$" -o tty= | tr -d '[:space:]')
+  case "$terminal" in
+    tty*|console)
+      cleanup
+      exec "$root/bin/vibench" setup <"/dev/$terminal"
+      ;;
+  esac
 fi
 cat <<EOF
 

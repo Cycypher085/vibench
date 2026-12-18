@@ -58,6 +58,15 @@ const oneTurn = (demo: WorkDemo) =>
     blocks: [{ n: 1, state: 'done' }],
   });
 
+it('上报操作只接受十分钟内的整毫秒，不改变已读位置', async () => {
+  const { api } = server(oneTurn);
+  for (const idleMs of [-1, 1.5, 600001])
+    await expect(api.markCoordinatorActive(ID, { idleMs })).rejects.toMatchObject({ status: 400 });
+  await expect(api.markCoordinatorActive('missing', { idleMs: 0 })).rejects.toMatchObject({ status: 404 });
+  for (const idleMs of [0, 600000]) expect(await api.markCoordinatorActive(ID, { idleMs })).toEqual({});
+  expect(assembleOverview(await api.getCoordinator(ID)).readSeq).toBeNull();
+});
+
 it('个人已读取大，越界拒绝，已结束仍能读，Thread 不变', async () => {
   const { api } = server(oneTurn);
   for (const seq of [0, 1.5, 4])

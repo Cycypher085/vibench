@@ -5,8 +5,8 @@ import type {
   ReportSubject,
 } from '@vibench/http';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { checkReportLabels, editLabel, titleLength, type TitleHit } from '@/lib/work-report/check.ts';
-import { toPublicReport } from '@/lib/work-report/public.ts';
+import { checkReportLabels, editLabel, titleLength, type TitleHit } from '@vibench/work-report/check.ts';
+import { type PublicReport, toPublicReport } from '@vibench/work-report/public.ts';
 import type { CommitsView } from '../model.ts';
 import { HIDDEN_TASK } from '../text.ts';
 import { WorkReport, type ReportMode } from '../WorkReport.tsx';
@@ -28,8 +28,21 @@ export interface PublishProps {
   onRewrite: () => void;
   /** Why the last save or rewrite did not go through. */
   problem?: string | null;
-  /** h's: generating the files. Without it the button stays off. */
-  onExport?: () => void;
+  /** Makes the three files from the public data as shown (export/). Without it the button stays off. */
+  onExport?: (pub: PublicReport) => void;
+  /** The files are being made. */
+  exporting?: boolean;
+  /** The files made (export/'s ExportFiles): they take the place of the list until 回去改标题. */
+  exported?: ReactNode;
+  /**
+   * 命令行导出: lets the command line's public version put out these titles, with the text shown. Only the
+   * user's click calls it; without it the block is not shown.
+   */
+  onConfirm?: (labels: { subject: ReportSubject; text: string }[]) => void;
+  /** Takes back every confirmation. */
+  onRevoke?: () => void;
+  /** A confirm or a take-back has not been answered yet. */
+  confirming?: boolean;
   back?: ReactNode;
 }
 
@@ -107,6 +120,10 @@ export function Publish(props: PublishProps) {
     [data, shown, commits, timeZone],
   );
 
+  // What is exported: the titles as they stand now (typing is saved on leaving the box, before this click).
+  const exportData = () =>
+    toPublicReport({ ...data, labels: live }, commits.state === 'ready' ? commits : { state: 'none' }, timeZone);
+
   const put = (labels: ReportLabel[]) =>
     setLocal((s) => {
       const map = new Map(s.of === data ? s.map : NO_LABELS);
@@ -122,7 +139,9 @@ export function Publish(props: PublishProps) {
     });
   const save = (row: Row, change: Pick<ReportLabel, 'text' | 'hidden' | 'allowed'>) => {
     const base = saved.get(row.subject) ?? draftLabel(row.subject, row.source, '');
-    put([{ ...base, ...change, check: false, by: 'user' }]);
+    // The Server keeps a confirmation only while the title stays shown with the same text.
+    const confirmedText = !change.hidden && change.text === base.text ? base.confirmedText : null;
+    put([{ ...base, ...change, confirmedText, check: false, by: 'user' }]);
     props.onSave([{ subject: row.subject, ...change }]);
   };
   const act = {
@@ -194,6 +213,8 @@ export function Publish(props: PublishProps) {
           </div>
           <div className="pub-page">
             <section className="pub-list" aria-label="公开标题">
+              {props.exported ?? (
+                <>
               <div
                 ref={listRef}
                 className="pub-scroll"
@@ -227,6 +248,9 @@ export function Publish(props: PublishProps) {
                 )}
                 <Groups rows={rows} drafts={drafts} act={act} unlabeled={unlabeled} onRewrite={props.onRewrite} />
               </div>
+              {props.onConfirm && props.onRevoke && (
+                <Cli rows={rows} busy={!!props.confirming} onConfirm={props.onConfirm} onRevoke={props.onRevoke} />
+              )}
               {commits.state === 'unavailable' && <p className="pub-warn">提交还没读到，导出的图和网页里不会有提交</p>}
               {props.problem && (
                 <p className="pub-warn" role="alert">
@@ -245,12 +269,14 @@ export function Publish(props: PublishProps) {
                 <button
                   type="button"
                   className="btn main"
-                  disabled={!check.canExport || !props.onExport}
-                  onClick={props.onExport}
+                  disabled={!check.canExport || !props.onExport || props.exporting || commits.state === 'loading'}
+                  onClick={() => props.onExport?.(exportData())}
                 >
-                  导出公开版
+                  {props.exporting ? '正在生成…' : '导出公开版'}
                 </button>
               </div>
+                </>
+              )}
             </section>
             <section className="pub-view" aria-label="预览">
               <header>
@@ -278,7 +304,64 @@ export function Publish(props: PublishProps) {
 }
 
 function draftLabel(subject: ReportSubject, source: string, text: string): ReportLabel {
-  return { subject, source, text, hidden: false, check: false, allowed: false, by: 'user', updatedAt: '' };
+  return {
+    subject,
+    source,
+    text,
+    confirmedText: null,
+    hidden: false,
+    check: false,
+    allowed: false,
+    by: 'user',
+    updatedAt: '',
+  };
+}
+
+/** A title in 「可以放出」 the command line may put out: confirmed with the text it has now. */
+const confirmed = (row: Row) => row.state === 'ready' && row.label?.confirmedText === row.label?.text;
+
+/**
+ * 命令行导出 (kb/plans/2026-12-18-work-report-cli「3. 公开版只放出确认过的标题」): the command line's public
+ * version puts out only the titles confirmed here, by their text then; a new or changed one waits for the
+ * next click. Works on the saved titles, which are what the Server compares.
+ */
+function Cli(props: {
+  rows: Row[];
+  busy: boolean;
+  onConfirm: (labels: { subject: ReportSubject; text: string }[]) => void;
+  onRevoke: () => void;
+}) {
+  const ready = props.rows.filter((r) => r.state === 'ready');
+  const done = ready.filter(confirmed).length;
+  const left = ready.filter((r) => !confirmed(r));
+  const confirm = () => props.onConfirm(left.map((r) => ({ subject: r.subject, text: r.label!.text! })));
+  return (
+    <section className="pub-cli" aria-label="命令行导出">
+      <h2>命令行导出</h2>
+      <p>Agent 用命令行导出公开版时，只放出你在这里确认过的标题，别的写成「{HIDDEN_TASK}」。</p>
+      {ready.length === 0 ? (
+        <b>「可以放出」里还没有标题</b>
+      ) : done === 0 ? null : left.length ? (
+        <b>有 {left.length} 条是新的或改过的，命令行不会放出</b>
+      ) : (
+        <b>「可以放出」的 {done} 条都确认过了，命令行导出时会放出</b>
+      )}
+      {ready.length > 0 && (
+        <div className="do">
+          {left.length > 0 && (
+            <button type="button" className="btn main" disabled={props.busy} onClick={confirm}>
+              {done === 0 ? `确认这 ${left.length} 条可以由命令行公开` : `确认这 ${left.length} 条`}
+            </button>
+          )}
+          {done > 0 && (
+            <button type="button" className="btn" disabled={props.busy} onClick={props.onRevoke}>
+              不再让命令行公开这些标题
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
 }
 
 /** 正在改写标题: what this run has written so far, out of what it was asked. */
@@ -409,6 +492,11 @@ function Item({ row, draft, act }: { row: Row; draft: string | undefined; act: A
           }}
         />
         <span className={`n${length > 24 ? ' over' : ''}`}>{length} / 24</span>
+        {group === 'ok' && row.label?.confirmedText === text && (
+          <span className="mark" title="命令行导出公开版时会放出这条">
+            已确认
+          </span>
+        )}
         {group === 'ok' && row.subject !== 'coordinator' && (
           <button type="button" className="quick" onClick={() => act.hide(row)}>
             隐藏

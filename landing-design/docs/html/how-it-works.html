@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>它是怎么运转的 · Vibench 文档</title>
+<meta name="description" content="为什么是这样设计的；Coordinator 用的是你自己的订阅 harness，这意味着什么">
+<link rel="stylesheet" href="/docs/docs.css">
+<script defer src="/docs/docs.js"></script>
+</head>
+<body class="lp day">
+<header class="bar">
+  <div class="wrap">
+    <a class="wordmark" href="/">VIBENCH</a>
+    <nav>
+      <a href="/docs/">文档</a>
+      <a href="https://github.com/reorx/vibench">GitHub</a>
+      <a class="kb go sm" href="/#install">安装</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap layout">
+  <aside>
+    <button aria-expanded="false" aria-controls="contents" hidden>目录</button>
+    <nav id="contents" aria-label="文档目录"><a href="/docs/">文档</a>
+<strong>上手</strong>
+<a href="/docs/install">安装</a>
+<a href="/docs/setup">第一次设置</a>
+<a href="/docs/first-coordinator">派第一件活</a>
+<a href="/docs/work-page">主工作界面</a>
+<a href="/docs/how-it-works" aria-current="page">它是怎么运转的</a>
+<a href="/docs/phone">在手机上用</a>
+<strong>查阅</strong>
+<a href="/docs/privacy">隐私与数据</a>
+<a href="/docs/upgrade">升级</a>
+<a href="/docs/troubleshooting">出问题怎么办</a>
+<a href="/docs/glossary">术语表</a></nav>
+  </aside>
+  <main>
+    <article>
+      <h1>它是怎么运转的</h1>
+      <p>这页讲 Vibench 为什么这样设计——读完你会知道，一件活在它里面是怎么转起来的。</p>
+<h2 id="你的订阅你的-harness">你的订阅，你的 harness</h2>
+<p>Vibench 不替你调用模型，也不经我们的服务器转发你和 Agent 的对话。Coordinator 本身就是一条 Claude Code、Codex 或 Antigravity 的会话，每个 Worker 也是；Vibench 做的事，是在你的 Mac 上替你开起这些会话，把它们连成一支队伍。我们把 Claude Code、Codex、Antigravity 这类 Agent 的命令行程序叫做 <strong>harness</strong>——在这里，所有工作都跑在你自己的 harness 上。</p>
+<p>这是 Vibench 和云端编排工具最根本的区别。对你来说，这意味着：</p>
+<ul>
+<li><strong>用的是你已经有的订阅额度，不用另买</strong>。你手头给 Claude Code、Codex 或 Antigravity 付的订阅直接派上用场；额度用完，就是那家订阅本身的额度用完。</li>
+<li><strong>各家自己的登录、模型和执行工具原样可用</strong>。内置配置只写不带版本号的模型名，各家出新版本时，你的配置通常不用改。（部分角色会按分工收窄工具——比如 Coordinator 默认隔离项目、不开放内置代码工具，只读角色在使用 Claude 时也会收窄工具；Coordinator 默认不加载你的个人设置，但用 Codex 时 <code>~/.codex/AGENTS.md</code> 里的个人说明仍会被读到，见下文。）</li>
+<li><strong>对话只留在你的 Mac 和你选的模型服务商之间</strong>。Agent 照常和它自己的服务商通信，不经过 Vibench 的服务器（完整的数据去向见<a href="/docs/privacy">隐私与数据</a>）。</li>
+</ul>
+<h2 id="两层coordinator-安排worker-干活">两层：Coordinator 安排，Worker 干活</h2>
+<p>Vibench 把工作分成两层：你只跟 <strong>Coordinator</strong> 对话，由它决定交给谁、先做什么、记下什么；真正去读代码、改文件、跑验证的，是它派出去的一个个 <strong>Worker</strong>。Coordinator 默认看不到你的项目，也不改它（真需要时可以在开工选项里把「读项目」切成「可以读」，或在配置文件 <code>coordinator</code> 下设 <code>read_project: true</code>——已开工且开工时沿用文件设置的，改完文件后在配置区点「重新读取」从下一条会话生效，开工时手动选过「不读」的会继续覆盖文件；打开后它会具备查项目文件和执行命令的能力，按提示词要求不改文件）。每个 Worker 只管一块具体活，按角色（规划、写代码、做设计、验证等）用各自的模型，三家 Agent 可以混着派。</p>
+<p>所以，Coordinator 不会被大段代码和日志撑满，能一直看着全局、跨天带着这件事走；而每块活都能交给最合适的模型去做。</p>
+<h2 id="重要的决定不让一条长对话来拍板">重要的决定，不让一条长对话来拍板</h2>
+<p>会让后面返工、定错了收不回来的决定，Coordinator 不会自己拍板：它会专门开一个 Worker 去想清楚、出方案，或者把要你定的事攒成一组题，连同方案和设计稿一起摆到你面前，一次问完。原因不是它不够聪明，而是任何一条很长的对话，到后面都不能保证判断还准。</p>
+<p>所以，你会看到它常常先出方案再动手；来问你的都是真要你拍板的事，而且一次问完，不用被零散的确认一遍遍打断。</p>
+<h2 id="进度记在对话外面">进度记在对话外面</h2>
+<p>目标和现状、Task、你定下的决定、要你知道的事、问你的题、交上来的文件——这六样各自单独记在对话外面，不靠哪一条对话的记性。Worker 之间不互相传话，要知道你定过什么、整件事做到哪了，自己去读这些记录。当 Coordinator 的对话长到一定程度（约 15 万 token）且空闲时，程序就给它换一条新会话，从一份简报接着做（普通 Worker 不换，由各家 Agent 自己压缩上下文）。</p>
+<p>所以，一件事可以跨过几天、拆出几十个 Task，换了会话也不丢进度；你隔天回来，点一下 Recap 就能接上（见<a href="/docs/first-coordinator#离开再回来">派第一件活</a>）。</p>
+<h2 id="没有判断的事交给程序">没有判断的事，交给程序</h2>
+<p>凡是按看得到的事实就能定的事，都由程序自己做，不靠 Agent 记得：额度用完后等恢复再接着做、安静太久的会话先停掉进程省资源、有人卡住很久没有输出时提醒 Coordinator。</p>
+<p>所以，这些事不会因为 Agent 忘了而漏掉；会影响工作流向的动作（比如等额度、Worker 停滞时提醒 Coordinator）会显示在页面或时间线上，让你看得到；安静太久停掉进程这类省资源的动作则在后台静默完成，你再发消息时自动恢复。</p>
+<h2 id="agent-之间的约束是轻的">Agent 之间的约束是轻的</h2>
+<p>Vibench 不在 Agent 之间设层层审批，也不加只为防绕过的机制，而是靠给它什么工具和说明来引导。和你在终端里放手让它做一样，Vibench 里的 Agent 不会每一步停下来问你；它能做什么，取决于你给 Vibench 的系统授权。</p>
+<p>所以，它能自己一直往下走，不用你守着点确认；代价是你在给授权时要认真选好每一项，详见<a href="/docs/setup#第-1-步系统授权">第一次设置</a>和<a href="/docs/privacy#agent-在你的-mac-上能做什么">隐私与数据</a>。</p>
+<h2 id="你要做的判断在一个界面上做完">你要做的判断，在一个界面上做完</h2>
+<p>看方案、答题、看进展、插手某个 Worker，全都在 Vibench 的页面里完成，不用去开终端、翻会话记录。手机上打开的也是同一个网页，离开 Mac 同样能做这些判断（见<a href="/docs/phone">在手机上用</a>）。所以你不用在窗口和记录之间来回找上下文，注意力都留在决策本身。</p>
+<h2 id="为什么-coordinator-优先用-claude">为什么 Coordinator 优先用 Claude</h2>
+<p>Claude Code、Codex 和 Antigravity 三家都能运行 Coordinator，功能一样；如果你有 Claude 的订阅，Coordinator 优先用 Claude。登录了 Claude 时，内置配置默认就选它，不用你额外设置。</p>
+<p>理由有三条：</p>
+<ol>
+<li><strong>我们先为 Claude 做的，它跑得最久、验得最多。</strong> Coordinator 一开始只能用 Claude 运行，2026-12-17 才开放 Codex 和 Antigravity。</li>
+<li><strong>额度用完时不会停住整支团队。</strong> Claude 和 Codex 额度用完会等到恢复后自动接着做（只有在恢复时间未知、超过 24 小时，或连续第 4 次碰到时才交给你）；Antigravity 不会自动等，自动重试两次后停下来，显示「Coordinator 停下了，要你处理」，等你回来点「重试」或「换一条会话再试」（手机端在可以换会话时只保留「换一条会话再试」）。Coordinator 停下，它派出去的工作也就没人接着安排了。</li>
+<li><strong>你自己的设置不会混进来。</strong> Coordinator 默认不加载你自己的设置：用 Claude 时一份都不读（包括 <code>~/.claude/CLAUDE.md</code>）；用 Codex 时，你写在 <code>~/.codex/AGENTS.md</code> 里的个人说明仍会被它读到，可能改变 Coordinator 的做法。</li>
+</ol>
+<p>不用 Claude 会怎样？照样能用——派 Worker、提问、跨天接着做都一样，差别只是上面这三条。</p>
+<p>这条建议只针对 Coordinator：Worker 混着用别家的模型，按角色各选所长，正是 Vibench 的用处。</p>
+    </article>
+    <footer><nav aria-label="翻页"><a rel="prev" href="/docs/work-page"><small>上一篇</small>主工作界面</a>
+<a rel="next" href="/docs/phone"><small>下一篇</small>在手机上用</a></nav></footer>
+  </main>
+</div>
+</body>
+</html>

@@ -1,11 +1,11 @@
-import { expect, it } from 'vitest';
+import { expect, it } from '@vibench/test-kit';
 import type { CoordinatorWorkReport, ReportCommit } from '@vibench/http';
-import { playback } from '../src/lib/work-report/at.ts';
-import { stats } from '../src/lib/work-report/stats.ts';
-import { moments } from '../src/lib/work-report/moments.ts';
-import { gaps } from '../src/lib/work-report/gaps.ts';
-import { layout } from '../src/lib/work-report/layout.ts';
-import { toPublicReport } from '../src/lib/work-report/public.ts';
+import { playback } from '../src/at.ts';
+import { stats } from '../src/stats.ts';
+import { moments } from '../src/moments.ts';
+import { gaps } from '../src/gaps.ts';
+import { layout } from '../src/layout.ts';
+import { toPublicReport } from '../src/public.ts';
 
 function generate(random: (limit: number) => number) {
   const start = Date.parse('2026-12-16T15:30:00.123Z');

@@ -176,6 +176,9 @@ importers:
       '@vibench/sessions':
         specifier: workspace:*
         version: link:../../packages/sessions
+      '@vibench/work-report':
+        specifier: workspace:*
+        version: link:../../packages/work-report
       drizzle-orm:
         specifier: 1.0.0-rc.4
         version: 1.0.0-rc.4(bun-types@1.4.2)(zod@4.6.5)
@@ -267,6 +270,9 @@ importers:
       '@vibench/prompts':
         specifier: workspace:*
         version: link:../../packages/prompts
+      '@vibench/work-report':
+        specifier: workspace:*
+        version: link:../../packages/work-report
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0
@@ -574,6 +580,25 @@ importers:
       '@types/bun':
         specifier: ^1.4.2
         version: 1.4.2
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.0.2
+        version: 5.0.2(@types/node@26.6.3)(@vitest/browser-playwright@5.0.2)(@vitest/ui@5.0.2)(vite@8.3.5(@types/node@26.6.3)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  packages/work-report:
+    dependencies:
+      '@vibench/http':
+        specifier: workspace:*
+        version: link:../http
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.3
+        version: 26.6.3
+      '@vibench/test-kit':
+        specifier: workspace:*
+        version: link:../test-kit
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

@@ -10,19 +10,19 @@ import type { Seam } from './world.ts';
 // coordinators, because nothing is quiet where a Worker works or a Question is open:
 //
 // - busy: a Task T1; Worker slow on it, in its first turn, silent since it said one thing (it stalls);
-//   Worker done, its one turn over (it idles); a group of two Questions open; two reminders set.
+//   Worker done, its one turn over (it idles); two groups of Questions open; two reminders set.
 // - still: two Tasks not done and no Worker (it goes quiet).
 //
 // The Router (scripted) answers everything with nothing. The records are counted by what they are about.
 
 export const MIN = 60_000;
 
-export type ClockKind = 'reminder_due' | 'worker_stalled' | 'worker_idle' | 'quiet' | 'question';
+export type ClockKind = 'reminder_due' | 'worker_stalled' | 'worker_idle' | 'quiet' | 'question_reminder';
 
 export interface ClockRecord {
   kind: ClockKind;
   coordinatorId: string;
-  /** What it is about: a Worker, a Question group, a coordinator (its quiet, its reminders due). */
+  /** What it is about: a Worker or a Coordinator. */
   about: string;
   at: string;
   /** A stall's spell (line and since); the reminders' IDs; a notice's occurrence. */
@@ -48,7 +48,12 @@ export interface Story {
 }
 
 /** The story at the world's clock now; reminders after the given minutes. */
-export async function clockStory(w: Seam, router: ScriptedRouter, reminders: [number, number]): Promise<Story> {
+export async function clockStory(
+  w: Seam,
+  router: ScriptedRouter,
+  reminders: [number, number],
+  withTask = false,
+): Promise<Story> {
   const answer = async () => {
     const unplayed = router.unplayed();
     if (!unplayed.length) return;
@@ -61,8 +66,10 @@ export async function clockStory(w: Seam, router: ScriptedRouter, reminders: [nu
   await w.settle();
   call(busy, 'create_task', { title: 'Build', content: 'Build it.' });
   call(busy, 'open_worker', { name: 'slow', message: 'Build it.', task: 'T1' });
-  call(busy, 'open_worker', { name: 'done', message: 'Look once.' });
-  call(busy, 'ask_user', { questions: [question(1), question(2)] });
+  if (withTask) call(busy, 'create_task', { title: 'Look', content: 'Look once.' });
+  call(busy, 'open_worker', { name: 'done', message: 'Look once.', ...(withTask ? { task: 'T2' } : {}) });
+  call(busy, 'ask_user', { questions: [question(1)] });
+  call(busy, 'ask_user', { questions: [question(2)] });
   call(busy, 'set_reminder', { after_minutes: reminders[0], text: 'Check CI' });
   call(busy, 'set_reminder', { after_minutes: reminders[1], text: 'Check the deploy' });
   await answer();
@@ -87,16 +94,14 @@ export async function clockStory(w: Seam, router: ScriptedRouter, reminders: [nu
     const notices = w.db
       .select()
       .from(crdNotices)
-      .where(and(inArray(crdNotices.coordinatorId, [busy, still]), eq(crdNotices.event, 'question')))
+      .where(and(inArray(crdNotices.coordinatorId, [busy, still]), eq(crdNotices.event, 'question_reminder')))
       .orderBy(asc(crdNotices.id))
       .all()
-      // The first of a group is the one made when it was asked, not the clock's.
-      .filter((notice) => notice.occurrence > 1)
       .map(
         (notice): ClockRecord => ({
-          kind: 'question',
+          kind: 'question_reminder',
           coordinatorId: notice.coordinatorId,
-          about: notice.ref,
+          about: notice.coordinatorId,
           at: notice.createdAt,
           detail: String(notice.occurrence),
         }),

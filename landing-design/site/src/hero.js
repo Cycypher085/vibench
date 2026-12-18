@@ -2,8 +2,8 @@
    航母是 Coordinator，周围的护卫舰是各家 Agent。舰上的灯照产品的意思：蓝在干活，黄在等你拿主意，绿做完了。
    航母桅顶拉到各舰的蓝线是它在派活，线上跑的光点是派下去的事；做完的舰往回送绿点，等你的舰一圈圈闪黄。
    自己写的一点 3D：船由几块平面拼成，按光照着色、墨线描边，按远近先后画（画家算法）。
-   航母离镜头最近，船头画出屏幕的下沿；页面往下滚，船队再往前冲一点。
-   本机预览（127.0.0.1）左下角能切标题候选和画法，用户挑定后删掉另外的（hero.alt.*、SHOTS 里没选中的、pick()）。 */
+   海铺满页面宽、没有框（D60），下沿化进页面底色；航母离镜头最近，从海里开出来，影子落在页面上；页面往下滚，船队再往前冲一点。
+   默认是俯瞰；网址带 ?fleet=front 换成迎面（D58）。 */
 (() => {
   const host = document.getElementById('fleet');
   if (!host) return;
@@ -297,13 +297,13 @@
     return m;
   };
 
-  /* ── 编队：x 横向，z 沿航向。agent 和 state 决定名牌和灯 ── */
+  /* ── 编队：x 横向，z 沿航向。state 决定桅顶的灯；哪几条挂 Agent 名牌由镜头的 labels 定 ── */
   const FLEET = [
     { x: 0, z: 0, carrier: true },
-    { x: -14, z: -14, s: 1, agent: 'claude', state: 'work', tag: 1 },
-    { x: 15, z: -22, s: 1, agent: 'codex', state: 'ask', tag: 1 },
+    { x: -14, z: -14, s: 1, state: 'work' },
+    { x: 15, z: -22, s: 1, state: 'ask' },
     { x: -31, z: -38, s: 1.05, state: 'done' },
-    { x: 31, z: -46, s: 1, agent: 'agy', state: 'work', tag: 2 },
+    { x: 31, z: -46, s: 1, state: 'work' },
     { x: -6, z: -60, s: 0.95, state: 'work' },
     { x: 14, z: -84, s: 1, state: 'done' },
     { x: -48, z: -80, s: 1, state: 'work' },
@@ -329,31 +329,24 @@
     ph: rand(0, 6.28),
   }));
 
-  /* ── 镜头。三种画法：eye 在哪、看着哪（look 落在画面的 ax、ay 处）、焦距是宽度的几倍 ── */
+  /* ── 镜头。两种画法：eye 在哪、看着哪（look 落在画面的 ax、ay 处）、焦距是宽度的几倍。
+        labels：三家 Agent 的名牌挂在 FLEET 的第几条船上，宽窄各一套，三个名字都要在画面里看得到 ── */
   const SHOTS = {
-    a: {
-      name: '迎面',
+    top: {
       heading: 0,
-      wide: { eye: [5, 5.2, 30], look: [-1, 1.5, -14], ax: 0.56, ay: 0.6, F: 0.95 },
-      narrow: { eye: [5, 5.2, 30], look: [-1, 1.5, -14], ax: 0.6, ay: 0.7, F: 1.6 },
+      wide: { eye: [3, 16, 40], look: [0, 0, -18], ax: 0.56, ay: 0.62, F: 0.8, labels: { claude: 3, codex: 2, agy: 4 } },
+      narrow: { eye: [3, 16, 40], look: [0, 0, -18], ax: 0.52, ay: 0.62, F: 1.25, labels: { claude: 9, codex: 2, agy: 6 } },
     },
-    b: {
-      name: '仰视',
-      heading: -0.1,
-      wide: { eye: [4.5, 2.6, 26], look: [-1, 3.4, -10], ax: 0.55, ay: 0.6, F: 0.86 },
-      narrow: { eye: [4.5, 2.6, 26], look: [-1, 3.4, -10], ax: 0.56, ay: 0.72, F: 1.55 },
-    },
-    c: {
-      name: '俯瞰',
+    front: {
       heading: 0,
-      wide: { eye: [3, 16, 40], look: [0, 0, -18], ax: 0.56, ay: 0.62, F: 0.8 },
-      narrow: { eye: [3, 16, 40], look: [0, 0, -18], ax: 0.52, ay: 0.62, F: 1.25 },
+      wide: { eye: [5, 5.2, 30], look: [-1, 1.5, -14], ax: 0.56, ay: 0.6, F: 0.95, labels: { claude: 1, codex: 2, agy: 5 } },
+      narrow: { eye: [5, 5.2, 30], look: [-1, 1.5, -14], ax: 0.6, ay: 0.7, F: 1.6, labels: { claude: 1, codex: 6, agy: 5 } },
     },
   };
-  let shot = SHOTS.a;
+  let shot = SHOTS[new URLSearchParams(location.search).get('fleet')] || SHOTS.top;
 
   /* ── 尺寸：canvas 比 .fleet 往上伸 up、往下伸 out ── */
-  const V = { w: 0, h: 0, up: 0, out: 0, dpr: 1, r: 17 };
+  const V = { w: 0, h: 0, up: 0, out: 0, dpr: 1 };
   let cam = null;
   const layout = () => {
     const css = getComputedStyle(host);
@@ -362,13 +355,15 @@
     V.w = host.clientWidth;
     V.h = host.clientHeight;
     V.dpr = Math.min(2, devicePixelRatio || 1);
-    V.r = parseFloat(getComputedStyle(host.parentElement).borderTopLeftRadius) - 1;
     canvas.width = Math.round(V.w * V.dpr);
     canvas.height = Math.round((V.h + V.up + V.out) * V.dpr);
-    const spec = V.w < 700 ? shot.narrow : shot.wide;
+    // 镜头按文字区（.wrap）的宽度取景；.fleet 铺满页面宽，两边只是多露出一点海
+    const base = host.parentElement.clientWidth;
+    V.narrow = base < 700;
+    const spec = V.narrow ? shot.narrow : shot.wide;
     const f = unit(sub(spec.look, spec.eye));
     const r = unit(cross(f, [0, 1, 0]));
-    cam = { C: spec.eye, f, r, u: cross(r, f), F: spec.F * V.w, cx: spec.ax * V.w, cy: V.up + spec.ay * V.h };
+    cam = { spec, C: spec.eye, f, r, u: cross(r, f), F: spec.F * base, cx: (V.w - base) / 2 + spec.ax * base, cy: V.up + spec.ay * V.h };
     const hz = unit([f[0], 0, f[2]]);
     cam.horizon = cam.cy - (cam.F * dot(hz, cam.u)) / dot(hz, f);
   };
@@ -384,18 +379,10 @@
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
     ctx.closePath();
   };
-  /** 屏幕的下半截（圆角）：海只画在这里面，冲出来的船头不受它限制 */
-  const screenClip = () => {
-    const { w, r } = V,
-      b = V.up + V.h;
+  /** 海和远处的船只画到 .fleet 的下沿为止，开出来的航母不受它限制 */
+  const seaClip = () => {
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(w, 0);
-    ctx.lineTo(w, b - r);
-    ctx.arcTo(w, b, w - r, b, r);
-    ctx.lineTo(r, b);
-    ctx.arcTo(0, b, 0, b - r, r);
-    ctx.closePath();
+    ctx.rect(0, 0, V.w, V.up + V.h);
     ctx.clip();
   };
 
@@ -574,14 +561,24 @@
     ctx.globalAlpha = 1;
   };
 
-  /** 冲出屏幕的那一截在页面上投下的影子 */
-  const drawShadow = (s) => {
+  /** 海没有下沿：最下面一段慢慢化进页面底色 */
+  const fadeSea = () => {
     const b = V.up + V.h,
-      off = 4000;
+      h = Math.min(160, V.h * 0.45);
+    const g = ctx.createLinearGradient(0, b - h, 0, b);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(0.55, 'rgba(0,0,0,0.45)');
+    g.addColorStop(1, 'rgba(0,0,0,1)');
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = g;
+    ctx.fillRect(0, b - h, V.w, h);
+    ctx.globalCompositeOperation = 'source-over';
+  };
+  /** 航母在页面上投下的影子：垫在海的下面，海化开的地方影子跟着显出来 */
+  const drawShadow = (s) => {
+    const off = 4000;
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, b, V.w, V.out);
-    ctx.clip();
+    ctx.globalCompositeOperation = 'destination-over';
     ctx.shadowColor = 'oklch(0.23 0.022 215 / 0.32)';
     ctx.shadowBlur = 26 * V.dpr;
     ctx.shadowOffsetX = off * V.dpr;
@@ -658,33 +655,32 @@
     });
   };
 
-  /* ── 名牌：HTML，跟着桅顶的灯走 ── */
-  const tags = ships
-    .map((s, i) => {
-      if (i && !s.tag) return null;
-      const el = document.createElement('div');
-      el.className = i ? 'ftag' : 'ftag lead-tag';
-      el.innerHTML = i ? `${K.logo(s.agent, 12)}<span>${NAMES[s.agent]}</span>` : '<span>Coordinator</span>';
-      host.append(el);
-      return { el, s };
-    })
-    .filter(Boolean);
+  /* ── 名牌：HTML，跟着桅顶的灯走。航母挂 Coordinator，三家 Agent 挂在 labels 指定的船上 ── */
+  const tag = (cls, html) => {
+    const el = document.createElement('div');
+    el.className = cls;
+    el.innerHTML = html;
+    host.append(el);
+    return el;
+  };
+  const tags = [
+    { el: tag('ftag lead-tag', '<span>Coordinator</span>'), ship: () => ships[0], gap: 22 },
+    ...Object.entries(NAMES).map(([k, name]) => ({
+      el: tag('ftag', `${K.logo(k, 12)}<span>${name}</span>`),
+      ship: () => ships[cam.spec.labels[k]],
+      gap: 15,
+    })),
+  ];
   const placeTags = () => {
-    const narrow = V.w < 700,
-      taken = [];
-    for (const { el, s } of tags) {
-      const p = P(s.at(s.m.lamp.p));
-      const gap = s.carrier ? 22 : 15,
-        w = el.offsetWidth,
-        h = el.offsetHeight;
-      // 名牌之间、名牌和画面边上留出空，挤不下的先不显示（航母的排在最前面）
-      const r = [p[0] - w / 2 - 4, p[1] - V.up - gap - h - 4, w + 8, h + 8];
-      const clash = taken.some((o) => r[0] < o[0] + o[2] && o[0] < r[0] + r[2] && r[1] < o[1] + o[3] && o[1] < r[1] + r[3]);
-      const show = (!narrow || !s.tag || s.tag === 1) && p[2] > 2 && r[0] > 0 && r[0] + r[2] < V.w && !clash;
-      if (show) taken.push(r);
-      el.style.visibility = show ? '' : 'hidden';
+    for (const { el, ship, gap } of tags) {
+      const s = ship(),
+        p = P(s.at(s.m.lamp.p));
+      // 名牌整块留在画面里，贴边时竖线斜过去仍指着灯
+      const half = el.offsetWidth / 2 + 4,
+        x = clamp(p[0], half, V.w - half);
       el.style.setProperty('--stem', `${gap - 6}px`);
-      el.style.transform = `translate(${p[0].toFixed(1)}px, ${(p[1] - V.up).toFixed(1)}px) translate(-50%, calc(-100% - ${gap}px))`;
+      el.style.setProperty('--lean', `${(p[0] - x).toFixed(1)}px`);
+      el.style.transform = `translate(${x.toFixed(1)}px, ${(p[1] - V.up).toFixed(1)}px) translate(-50%, calc(-100% - ${gap}px))`;
       el.classList.toggle('on', still || t > ARRIVE + 0.2);
     }
   };
@@ -697,7 +693,7 @@
     const lead = ships[0];
     const order = ships.slice(1).sort((a, b) => b.depth - a.depth);
     ctx.save();
-    screenClip();
+    seaClip();
     drawWater();
     ships.forEach(drawWake);
     for (const s of order) {
@@ -705,6 +701,7 @@
       drawShip(s);
     }
     drawFoam(lead);
+    fadeSea();
     ctx.restore();
     drawShadow(lead);
     drawShip(lead);
@@ -723,7 +720,7 @@
     if (now - drawn < 30) return;
     drawn = now;
     t = (now - t0) / 1000;
-    push = still ? 0 : clamp(scrollY / 500, 0, 1) * (V.w < 700 ? 1.5 : 2.5);
+    push = still ? 0 : clamp(scrollY / 500, 0, 1) * (V.narrow ? 1.5 : 2.5);
     frame();
   };
   const restart = () => {
@@ -744,45 +741,13 @@
   }).observe(host.parentElement);
   if (document.fonts) document.fonts.ready.then(() => frame());
 
-  /* ── 只在本机预览：切标题候选和画法，记在 localStorage 里，手机框和桌面页一起变 ── */
-  const pick = () => {
-    if (!['127.0.0.1', 'localhost'].includes(location.hostname)) return;
-    const h1 = document.querySelector('.hero h1');
-    const titles = [
-      h1.innerHTML,
-      ...[...document.getElementById('hero-alts').content.children].map((e) => e.innerHTML),
-    ];
-    const key = 'vibench-hero-pick';
-    const saved = JSON.parse(localStorage.getItem(key) || '{}');
-    const state = { t: saved.t ?? 0, v: SHOTS[saved.v] ? saved.v : 'a' };
-    const box = document.createElement('details');
-    box.className = 'pick-hero';
-    box.open = innerWidth > 700;
-    box.innerHTML =
-      `<summary>本机预览：挑首屏</summary>` +
-      `<div class="row"><span>标题</span>${titles.map((_, i) => `<button type="button" data-t="${i}">${i + 1}</button>`).join('')}</div>` +
-      `<div class="row"><span>画法</span>${Object.entries(SHOTS)
-        .map(([k, s]) => `<button type="button" data-v="${k}">${s.name}</button>`)
-        .join('')}</div>`;
-    document.body.append(box);
-    const apply = (again) => {
-      h1.innerHTML = titles[state.t] ?? titles[0];
-      shot = SHOTS[state.v];
-      box.querySelectorAll('[data-t]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.t === state.t));
-      box.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === state.v));
-      localStorage.setItem(key, JSON.stringify(state));
-      if (again) restart();
+  // 本机调镜头用：__hero.lamps() 看每条船桅顶灯在 .fleet 里的位置，改了 SHOTS 以后 __hero.restart()
+  if (location.hostname === '127.0.0.1')
+    window.__hero = {
+      SHOTS,
+      restart,
+      lamps: () => ships.map((s, i) => [i, ...P(s.at(s.m.lamp.p)).slice(0, 2).map((v, j) => Math.round(j ? v - V.up : v))]),
+      tags: () => tags.map(({ el }) => [el.textContent, ...['left', 'top', 'right', 'bottom'].map((k) => Math.round(el.getBoundingClientRect()[k] - host.getBoundingClientRect()[k === 'right' ? 'left' : k === 'bottom' ? 'top' : k]))]),
     };
-    box.addEventListener('click', (e) => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      if (b.dataset.t) state.t = +b.dataset.t;
-      if (b.dataset.v) state.v = b.dataset.v;
-      apply(!!b.dataset.v);
-    });
-    apply(false);
-  };
-  pick();
-  if (location.hostname === '127.0.0.1') window.__hero = { SHOTS, FLEET: ships, frame, set: (k) => ((shot = SHOTS[k]), restart()) };
   restart();
 })();

@@ -116,7 +116,7 @@ it('首页的代码到了，打开和新建都直接是工作页，不经过任�
   expect(seen).toEqual({ page: false, coordinator: false });
 });
 
-it('PWA 标题栏跟随 Deck 的主题、窄屏旧首页和 Coordinator，切回旧页面恢复原色', async () => {
+it('PWA 标题栏跟随 Deck 的主题、窄屏旧首页和 Coordinator，新版下的共用页也是灰的，切回旧页面恢复原色', async () => {
   const me = server.api.me;
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
@@ -144,6 +144,15 @@ it('PWA 标题栏跟随 Deck 的主题、窄屏旧首页和 Coordinator，切回
   await router!.navigate(v1.home());
   await body().findByRole('region', { name: '轮到你' }, LONG);
   expect(themeColor()).toBe('#121a1e');
+  // A page both interfaces share is in the greys under the Coordinator's address, ground past its ends included.
+  await router!.navigate(paths.devices());
+  await body().findByRole('heading', { name: /台设备/ }, LONG);
+  expect(themeColor()).toBe('#1b1b1b');
+  expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(27, 27, 27)');
+  // The same page under /v1: the heading is already there from the page before, so wait for the colour.
+  await router!.navigate(v1.devices());
+  await waitFor(() => expect(themeColor()).toBe('#121a1e'), LONG);
+  expect(getComputedStyle(document.body).backgroundColor).not.toBe('rgb(27, 27, 27)');
   await page.viewport(1280, 800);
   await router!.navigate(paths.home());
   await projectsDrawn();
@@ -235,7 +244,8 @@ it('代码没到时是整屏的空白、没有顶栏，300 毫秒后说正在加
   late.arrive();
   await body().findByRole('main', { name: '到了的页面' }, LONG);
   expect(standIn()).toBeNull();
-  expect(themeColor()).toBe('#dce8e3');
+  // Only Signal Box's layout brings the enamel back; a page outside it stays in the greys.
+  expect(themeColor()).toBe('#ffffff');
 });
 
 it('手机使用同一个不带顶栏的懒加载占位', async () => {
@@ -256,7 +266,7 @@ for (const width of [390, 1440]) {
       '/projects/p/board', '/projects/p/issues/new', '/issues/i', '/issues/i/edit',
       '/issues/i/sessions/s', '/issues/i/items/t/versions/2', '/workbench',
       '/workbench/issues/i', '/workbench/issues/i/items/t/versions/2', '/herdr', '/herdr/d/p%3A1',
-      '/devices', '/devices/d', '/prompts', '/prompts/templates/new', '/prompts/templates/t',
+      '/prompts', '/prompts/templates/new', '/prompts/templates/t',
       '/prompts/review', '/agents', '/appearance',
     ];
     for (const [from, pathname] of [
@@ -302,7 +312,7 @@ async function menuLinks(phone: boolean, old: boolean) {
       ...(phone ? [v1.projects()] : []), v1.prompts(), v1.agents(), v1.devices(), v1.appearance(), v1.account(),
     ]);
   } else {
-    expect(urls).toEqual([paths.account(), paths.connection(), paths.storage(), v1.home()]);
+    expect(urls).toEqual([paths.account(), paths.connection(), paths.devices(), paths.storage(), v1.home()]);
   }
   return menu;
 }

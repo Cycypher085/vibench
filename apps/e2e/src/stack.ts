@@ -300,6 +300,9 @@ exec agy "$@"
         ? {}
         : { VIBENCH_IDLE_TIMEOUT_MINUTES: String(this.idleTimeoutMinutes) }),
       ...(this.coordinatorLimits === undefined ? {} : { VIBENCH_COORDINATOR_LIMITS: this.coordinatorLimits }),
+      ...(process.env.VIBENCH_WORK_REPORT_TEMPLATE
+        ? { VIBENCH_WORK_REPORT_TEMPLATE: process.env.VIBENCH_WORK_REPORT_TEMPLATE }
+        : {}),
     };
   }
 

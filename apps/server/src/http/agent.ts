@@ -9,7 +9,7 @@ import type { Db } from '../db/client.ts';
 import { STORED_FILE_BYTES } from '../domain/files.ts';
 import { MAX_SUBMITTED_FILES, type SubmittedFile } from '../domain/issue-sessions/submissions.ts';
 import type { ReportInput } from '../domain/issue-sessions/reports.ts';
-import { authenticateSession, clientAuthor, codingAuthor } from '../domain/agent-access.ts';
+import { authenticateAgentSession, clientAuthor, codingAuthor } from '../domain/agent-access.ts';
 import { agentSubmission, agentArtifacts, agentArtifact, agentActivity, agentComments, agentIssueId, agentIssues, agentIssue, agentMessages, agentPlan, agentSession, agentSessions, agentTranscript } from '../domain/issue-views/agent-api.ts';
 import type { CliClientService } from '../auth/cli-clients.ts';
 import { clientNotAllowed, requireDirectCli } from './cli-access.ts';
@@ -68,7 +68,15 @@ export function agentRoutes(config: Config, db: Db, commands: AgentCommands, acc
       requireProject(db, projectId);
       c.set('scope', { projectId, issueId: null, sessionId: null, deviceId: access.localDeviceId() });
     } else {
-      const session = authenticateSession(db, config.agentKey, sessionId, bearer);
+      const caller = authenticateAgentSession(db, config.agentKey, sessionId, bearer);
+      if (caller.kind === 'worker') {
+        throw new AppError(
+          403,
+          'coordinator_worker_use_issue_tools',
+          '这是 Coordinator 的会话，读写 Issue 请用 Issue 工具',
+        );
+      }
+      const { session } = caller;
       const issue = requireIssue(db, session.issueId);
       c.set('session', session);
       c.set('author', codingAuthor(session, issue));

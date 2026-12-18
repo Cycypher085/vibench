@@ -19,9 +19,16 @@ export function sessionNotAllowed(): AppError {
   return new AppError(403, 'session_not_allowed', '只有做事的会话能读取上次的选择、上传附件、在本项目建草稿');
 }
 
+export const WORKER_EXPORT_PATH = '/api/coordinators/current/work-report/export';
+
+export function isReportExport(method: string, path: string) {
+  return method === 'GET' && /^\/api\/coordinators\/[^/]+\/work-report\/export$/.test(path);
+}
+
 /** All three permissions share the same read operations. Logout can only revoke the caller. */
 const clientRoutes = new Set([
   'GET /api/projects',
+  'GET /api/coordinators',
   'GET /api/workbench',
   'GET /api/issue-choices',
   'GET /api/cli/whoami',
@@ -39,5 +46,6 @@ export function isSessionRoute(method: string, path: string): boolean {
 /** Minimum permission; the create handler checks start after reading the body. */
 export function cliRoutePermission(method: string, path: string): 'read' | 'write' | undefined {
   if (clientRoutes.has(method + ' ' + path)) return 'read';
+  if (isReportExport(method, path)) return 'read';
   if (isCreateRoute(method, path)) return 'write';
 }

@@ -5,7 +5,7 @@ import { PAGE_FONT_SOURCES, PAGE_SCRIPT_SOURCES, PAGE_STYLE_SOURCES } from '@vib
 import { API_VERSION, TUNNEL_VERSION } from '@vibench/connection/version';
 import { HELD_STYLESHEET } from '../src/hosted/stylesheet.ts';
 import { LICENSES_FILE, NOT_IN_SHELL, SHELL_CACHE_PREFIX, type ShellManifest } from '../src/lib/shell-protocol.ts';
-import { THEME_COLOR } from '../src/lib/theme.ts';
+import { THEME_COLOR, WORK_THEME_COLOR } from '../src/lib/theme.ts';
 import type { TopBarMode } from '../src/lib/feature-flags.ts';
 import type { WebBuild } from '../src/lib/web-build.ts';
 
@@ -251,14 +251,20 @@ export function holdStylesheets(html: string): string {
   return held;
 }
 
-/** The loading notice's ink, as --muted-foreground in src/index.css. */
-const BOOT_INK = { light: 'oklch(0.44 0.02 205)', dark: 'oklch(0.72 0.02 195)' };
+/**
+ * The loading notice's ink, as --muted-foreground in src/index.css: the Coordinator's greys, and the
+ * enamel's for Signal Box (/v1, <html data-palette=signal-box> from the first frame's script).
+ */
+const BOOT_INK = { light: '#5f5f5f', dark: '#b4b4b4' };
+const BOOT_PANEL_INK = { light: 'oklch(0.44 0.02 205)', dark: 'oklch(0.72 0.02 195)' };
 
 /**
  * What the hosted page shows before its scripts are in (PRD 功能 4): 正在加载… after 0.3 s (opened
  * from the shell's cache, React has replaced it by then), and after 8 s 网络较慢 with a link that loads
  * the page again. Static HTML and an inline style only (the CSP runs no inline script), in the theme
  * the first frame's script set, or the system's until it has run. React replaces it, style and all.
+ * Its ground is the Coordinator's (lib/theme.ts WORK_THEME_COLOR) unless that script said the page is
+ * Signal Box's: before it has run the address is not known, and the app opens at / (the manifest).
  * The notice fades in by opacity, not visibility: WebKit draws nothing of a page whose only text is
  * hidden while its stylesheet or entry is still loading (test/build/hosted-build.test.ts「加载提示」).
  * The link's empty href is this address without its fragment: a #offer= link not yet read is dropped
@@ -266,11 +272,15 @@ const BOOT_INK = { light: 'oklch(0.44 0.02 205)', dark: 'oklch(0.72 0.02 195)' }
  */
 const BOOT_NOTICE = [
   '<style>',
-  `html{background:${THEME_COLOR.light}}`,
-  `@media (prefers-color-scheme: dark){html:not([data-theme]){background:${THEME_COLOR.dark}}html:not([data-theme]) .vb-boot{color:${BOOT_INK.dark}}}`,
-  `html[data-theme=dark]{background:${THEME_COLOR.dark}}`,
+  `html{background:${WORK_THEME_COLOR.light}}`,
+  `@media (prefers-color-scheme: dark){html:not([data-theme]){background:${WORK_THEME_COLOR.dark}}html:not([data-theme]) .vb-boot{color:${BOOT_INK.dark}}}`,
+  `html[data-theme=dark]{background:${WORK_THEME_COLOR.dark}}`,
+  `html[data-palette=signal-box]{background:${THEME_COLOR.light}}`,
+  `html[data-palette=signal-box][data-theme=dark]{background:${THEME_COLOR.dark}}`,
   `.vb-boot{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;margin:0;text-align:center;font:15px/1.6 -apple-system,system-ui,"PingFang SC","Noto Sans SC",sans-serif;color:${BOOT_INK.light};opacity:0;animation:vb-boot-show 0s .3s forwards}`,
   `html[data-theme=dark] .vb-boot{color:${BOOT_INK.dark}}`,
+  `html[data-palette=signal-box] .vb-boot{color:${BOOT_PANEL_INK.light}}`,
+  `html[data-palette=signal-box][data-theme=dark] .vb-boot{color:${BOOT_PANEL_INK.dark}}`,
   '.vb-boot p{margin:0}',
   '.vb-boot-slow{opacity:0;visibility:hidden;animation:vb-boot-slow 0s 8s forwards}',
   '.vb-boot a{color:inherit;text-decoration:underline;text-underline-offset:3px}',

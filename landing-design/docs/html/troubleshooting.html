@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>出问题怎么办 · Vibench 文档</title>
+<meta name="description" content="按你看到的现象找原因和办法，最后去哪里报告">
+<link rel="stylesheet" href="/docs/docs.css">
+<script defer src="/docs/docs.js"></script>
+</head>
+<body class="lp day">
+<header class="bar">
+  <div class="wrap">
+    <a class="wordmark" href="/">VIBENCH</a>
+    <nav>
+      <a href="/docs/">文档</a>
+      <a href="https://github.com/reorx/vibench">GitHub</a>
+      <a class="kb go sm" href="/#install">安装</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap layout">
+  <aside>
+    <button aria-expanded="false" aria-controls="contents" hidden>目录</button>
+    <nav id="contents" aria-label="文档目录"><a href="/docs/">文档</a>
+<strong>上手</strong>
+<a href="/docs/install">安装</a>
+<a href="/docs/setup">第一次设置</a>
+<a href="/docs/first-coordinator">派第一件活</a>
+<a href="/docs/work-page">主工作界面</a>
+<a href="/docs/how-it-works">它是怎么运转的</a>
+<a href="/docs/phone">在手机上用</a>
+<strong>查阅</strong>
+<a href="/docs/privacy">隐私与数据</a>
+<a href="/docs/upgrade">升级</a>
+<a href="/docs/troubleshooting" aria-current="page">出问题怎么办</a>
+<a href="/docs/glossary">术语表</a></nav>
+  </aside>
+  <main>
+    <article>
+      <h1>出问题怎么办</h1>
+      <p>按你看到的现象找原因和办法；这里没列出来的，最后一节告诉你去哪里报告。</p>
+<h2 id="先看一眼状态">先看一眼状态</h2>
+<pre><code class="language-sh">vibench status
+vibench logs
+</code></pre>
+<p><code>vibench status</code> 会列出版本、后台服务、中转、设备、快照，以及无人值守还要满足的条件（加 <code>--json</code> 方便程序读取）。<code>vibench logs</code> 默认看主服务最近 200 行日志；要看 Agent 那一侧的日志，运行 <code>vibench logs dispatcher</code>。加 <code>-f</code> 可以持续滚动查看，<code>-n &lt;行数&gt;</code> 指定行数。</p>
+<h2 id="页面上说后台没在运行">页面上说后台没在运行</h2>
+<pre><code class="language-sh">vibench service start dispatcher
+</code></pre>
+<ul>
+<li><strong>你看到</strong>：页面上方出现红条，写着「『设备名』上的 Vibench 后台没在运行，现在查不了也改不了。在终端里运行下面这条，这一页会自己恢复。」</li>
+<li><strong>原因</strong>：负责运行 Agent 的后台服务停了（比如手动停过，或异常退出）。正常情况下它会在登录 Mac 后自动启动。</li>
+<li><strong>怎么办</strong>：在 Mac 的终端里运行上面这条命令，服务起来后页面会自动恢复。</li>
+</ul>
+<h2 id="浏览器打不开-vibench">浏览器打不开 Vibench</h2>
+<pre><code class="language-sh">vibench service start
+</code></pre>
+<ul>
+<li><strong>你看到</strong>：浏览器打开 <code>http://127.0.0.1:4638</code>（如果你改过端口，用改后的端口）打不开或连接失败。</li>
+<li><strong>原因</strong>：多半是后台服务没有在运行。</li>
+<li><strong>怎么办</strong>：在 Mac 的终端里运行上面这条命令（不写服务名会同时启动两个后台服务）。如果还是打不开，运行 <code>vibench logs</code> 看具体报错。</li>
+</ul>
+<h2 id="agent-一直不动">Agent 一直不动</h2>
+<ul>
+<li><strong>你看到</strong>：右栏或时间线上显示「停滞 · N 分钟没有输出」，或者任务停在某一步很久没有动静。</li>
+<li><strong>原因</strong>：最常见的是 macOS 弹了系统授权框没人点——比如没开「完全磁盘访问」时读桌面、文稿、iCloud 云盘会弹框，没人点会话就会一直卡着；没点过「控制其他 App」时第一次用到会弹框，没人点等 2 分钟后失败。另一种可能是额度用完了，见下一节。</li>
+<li><strong>怎么办</strong>：去那台 Mac 屏幕前看有没有系统弹框，点「允许」就会继续。以后不想再卡住，从右上角的菜单进「设备」，点这台 Mac 的名字，在「系统授权」里把建议的几项打开（详见<a href="/docs/setup#第-1-步系统授权">第一次设置</a>）。</li>
+</ul>
+<h2 id="额度用完了">额度用完了</h2>
+<ul>
+<li><strong>你看到</strong>：页面显示「Coordinator 在等额度」并附恢复时间说明（例如「HH:MM 恢复后接着做」），或者「Coordinator 在等额度，要你处理」，或者「Coordinator 停下了，要你处理」。</li>
+<li><strong>原因</strong>：你那家 Agent 订阅的额度用完了。</li>
+<li><strong>Claude Code / Codex</strong>：知道恢复时间时会自动等，额度恢复后自己接着做；只有在恢复时间未知、超过 24 小时，或连续第 4 次碰到时，才会停下来交给你。</li>
+<li><strong>Antigravity</strong>：不会自动等，自动重试两次后停下来，显示「Coordinator 停下了，要你处理」。</li>
+<li><strong>怎么办</strong>：等待额度交给你处理时（「Coordinator 在等额度，要你处理」），等额度恢复后点「重试」。Antigravity 停下来（「Coordinator 停下了，要你处理」）时，等额度恢复后，桌面端可点「重试」或「换一条会话再试」，手机端在可以换会话时只保留「换一条会话再试」。不想额度一满就停住整支团队，可以让 Coordinator 改用 Claude 或 Codex 运行，见<a href="/docs/how-it-works#为什么-coordinator-优先用-claude">为什么 Coordinator 优先用 Claude</a>。</li>
+</ul>
+<h2 id="coordinator-停下了要你处理">Coordinator 停下了，要你处理</h2>
+<ul>
+<li><strong>你看到</strong>：页面显示「Coordinator 停下了，要你处理」。桌面端下面有「重试」和「换一条会话再试」两个按钮；手机端在可以换会话时只保留「换一条会话再试」。</li>
+<li><strong>原因</strong>：自动重试两次仍然没有恢复（可能是额度用完、网络中断，或当前这条会话出了状况）。</li>
+<li><strong>怎么办</strong>：桌面端可以先点「重试」，如果还不行再点「换一条会话再试」；手机端直接点「换一条会话再试」——程序会从一份简报开一条新会话接着做，进度不会丢。两者都不行时，运行 <code>vibench logs</code> 看日志，或按最后一节去报告。</li>
+</ul>
+<h2 id="回复以后很久才有动静">回复以后很久才有动静</h2>
+<ul>
+<li><strong>你看到</strong>：隔了一段时间回来发消息，第一句回复要等几秒甚至更久才有反应。</li>
+<li><strong>原因</strong>：任何一条会话（Coordinator 或 Worker）安静超过 60 分钟（时限可改，也可以关掉），程序会先停掉它的进程省资源；正在跑后台任务、在等额度或正在压缩上下文的不会停。你再发消息时，Vibench 会自动恢复进程并接上原来的上下文。界面上没有专门的字样提示，这是正常的。</li>
+<li><strong>怎么办</strong>：不用做什么，等几秒恢复即可。</li>
+</ul>
+<h2 id="说没有能用的-agent">说没有能用的 Agent</h2>
+<ul>
+<li><strong>你看到</strong>：设置向导第 2 步提示「至少登录一个 Agent 才能继续。」，或者只有 Claude API Key 时提示「还不能运行 Coordinator，请再登录一个。」</li>
+<li><strong>原因</strong>：本机还没有登录任何一家能运行 Coordinator 的 Agent 订阅，或者原来的登录失效了。</li>
+<li><strong>怎么办</strong>：在 Mac 的终端里重新登录你用的 Agent，完成后回到页面点「重新检查」。</li>
+</ul>
+<h2 id="选的文件夹不是-git-仓库">选的文件夹不是 git 仓库</h2>
+<ul>
+<li><strong>你看到</strong>：提示「这个文件夹还不是 git 仓库。在终端里运行下面这条，再试一次。」并附有一条 <code>git -C &lt;路径&gt; init</code> 命令。</li>
+<li><strong>原因</strong>：Vibench 的 Project 必须是本机的 git 仓库，不会替你初始化。</li>
+<li><strong>怎么办</strong>：照页面给出的命令在终端里初始化，完成后再选一次。</li>
+</ul>
+<h2 id="手机连不上">手机连不上</h2>
+<ul>
+<li><strong>你看到</strong>：手机打不开、连不上 Mac，或者页面整页提示版本对不上、扫码配对失败。</li>
+<li><strong>原因</strong>：一切都在你的 Mac 上跑，手机只是连回来看和说话；Mac 睡眠或关机，Coordinator 就停了，手机也连不上。也可能是 Mac 和手机网页版本对不上，或者配对二维码已经过期（15 分钟内有效，只能用一次）。</li>
+<li><strong>怎么办</strong>：先确认 Mac 开着、没有睡眠（在终端运行 <code>vibench status</code> 可以查看无人值守还要满足的条件）。遇到版本提示时照页面上的说明操作，详见<a href="/docs/phone#mac-升级前后">在手机上用</a>。配对二维码过期了，重新打开一个再扫。</li>
+</ul>
+<h2 id="升级失败">升级失败</h2>
+<p>下载、校验或试跑迁移失败时还没切换，原版本不动，终端会直接报原错误；进入切换阶段后失败，程序会尝试自动退回原来的版本（退回成功时提示「升级没有成功（……），已退回 ……」）。如果退回本身也出错，先按报错排除故障，再运行 <code>vibench upgrade --recover</code> 重新尝试退回；如果文件已换回但旧服务没起来，运行 <code>vibench status</code> 和 <code>vibench logs</code> 排查。如果升级中途因断电或关终端被打断，运行 <code>vibench upgrade --recover</code> 收拾现场；装好后想手动退回上一版，运行 <code>vibench rollback</code>。详见<a href="/docs/upgrade#出了问题">升级</a>。</p>
+<h2 id="下载不下来">下载不下来</h2>
+<p>安装或升级时提示「下载失败」，在终端里设置 <code>HTTPS_PROXY</code> 环境变量后再重新运行原来的命令即可。详见<a href="/docs/install#下载不下来">安装</a>。</p>
+<h2 id="还是不行">还是不行</h2>
+<ul>
+<li>一般问题请到 <a href="https://github.com/reorx/vibench/issues">GitHub Issues</a> 提交，附上 <code>vibench status</code> 的输出——<strong>不要贴配置文件或日志里的密钥</strong>。</li>
+<li>安全漏洞请不要公开提 Issue，按仓库里的 <code>SECURITY.md</code> 发邮件到 <code>support@intake.llc</code>。</li>
+</ul>
+    </article>
+    <footer><nav aria-label="翻页"><a rel="prev" href="/docs/upgrade"><small>上一篇</small>升级</a>
+<a rel="next" href="/docs/glossary"><small>下一篇</small>术语表</a></nav></footer>
+  </main>
+</div>
+</body>
+</html>

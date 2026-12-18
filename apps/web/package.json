@@ -31,6 +31,7 @@
     "@vibench/http": "workspace:*",
     "@vibench/noise": "workspace:*",
     "@vibench/prompts": "workspace:*",
+    "@vibench/work-report": "workspace:*",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-unicode11": "^0.9.0",
     "@xterm/xterm": "^6.0.0",

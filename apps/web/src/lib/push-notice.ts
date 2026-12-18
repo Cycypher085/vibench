@@ -200,6 +200,7 @@ export function isWorkerName(value: unknown): value is string {
 /** Which ref each event carries: a Question group's Q<n>, a Flag's F<n>, a Thread entry's E:<seq>. */
 const COORDINATOR_REF: Record<string, RegExp> = {
   question: /^Q([1-9][0-9]{0,8})$/,
+  question_reminder: /^Q([1-9][0-9]{0,8})$/,
   flag: /^F([1-9][0-9]{0,8})$/,
   reply: /^E:([1-9][0-9]{0,8})$/,
   router_stopped: /^E:([1-9][0-9]{0,8})$/,
@@ -215,6 +216,20 @@ function isCoordinatorNotice(data: unknown): data is CoordinatorNotice {
   if (typeof event !== 'string' || !Object.hasOwn(COORDINATOR_REF, event) || typeof data.ref !== 'string') return false;
   if (!COORDINATOR_REF[event]!.test(data.ref) || typeof data.text !== 'string') return false;
   switch (event) {
+    case 'question_reminder':
+      return (
+        isRecord(question) &&
+        (question.forWorker === null || isWorkerName(question.forWorker)) &&
+        typeof question.count === 'number' &&
+        Number.isSafeInteger(question.count) &&
+        question.count > 0 &&
+        typeof question.askedEntry === 'number' &&
+        Number.isSafeInteger(question.askedEntry) &&
+        question.askedEntry > 0 &&
+        typeof question.waitedMinutes === 'number' &&
+        Number.isSafeInteger(question.waitedMinutes) &&
+        question.waitedMinutes >= 0
+      );
     case 'question':
       return (
         isRecord(question) &&
@@ -236,7 +251,7 @@ function isCoordinatorNotice(data: unknown): data is CoordinatorNotice {
 
 /**
  * A Coordinator's notice: what is waiting (its title the Coordinator's), the start of it, and the work page
- * at that thing. One notification per thing (a Question group, a Flag, a reply, a stop): telling it again
+ * at that thing. One notification per thing (a group, all reminders, a Flag, a reply, a stop): telling it again
  * takes the place of the one before.
  */
 function coordinatorDisplay(notice: CoordinatorNotice, scope: string): ContentDisplay {
@@ -244,10 +259,15 @@ function coordinatorDisplay(notice: CoordinatorNotice, scope: string): ContentDi
   const n = Number(COORDINATOR_REF[event]!.exec(ref)![1]);
   const page = { title: '', body: text, path: paths.coordinator(coordinator.id) };
   switch (notice.event) {
+    case 'question_reminder':
     case 'question': {
       const { forWorker, count, waitedMinutes } = notice.question!;
       page.title = count > 1 ? `${count} 个问题等你回答` : '有问题等你回答';
-      page.body = (forWorker ? `${forWorker} 问：${text}` : text) + (waitedMinutes === null ? '' : `\n已经等了 ${waitedMinutes} 分钟`);
+      page.body = forWorker ? `${forWorker} 问：${text}` : text;
+      if (waitedMinutes !== null) {
+        const prefix = event === 'question_reminder' && count > 1 ? '最久的' : '';
+        page.body += `\n${prefix}已经等了 ${waitedMinutes} 分钟`;
+      }
       page.path = paths.coordinator(coordinator.id, { target: { kind: 'question', n } });
       break;
     }
@@ -273,7 +293,7 @@ function coordinatorDisplay(notice: CoordinatorNotice, scope: string): ContentDi
   return {
     title: `${coordinator.title ?? '新的 Coordinator'} · ${page.title}`,
     body: page.body,
-    tag: `vibench:${scope}:crd:${coordinator.id}:${event}:${ref}`,
+    tag: `vibench:${scope}:crd:${coordinator.id}:${event}${event === 'question_reminder' ? '' : ':' + ref}`,
     renotify: true,
     path: page.path,
   };

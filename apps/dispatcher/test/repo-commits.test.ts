@@ -48,3 +48,33 @@ it('distinguishes a plain directory from a removed path', async () => {
   expect(await repoCommits({ ...args, path: root })).toEqual({ commits: [], more: 0 });
   await expect(repoCommits({ ...args, path: join(root, 'gone') })).rejects.toMatchObject({ code: 'path_not_found' });
 });
+
+it('returns no commits for a plain directory under a Chinese locale', () => {
+  // Apple Git may lack translations. Simulate the localized diagnostic unless Git runs in C.
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, 'git'),
+    `#!/bin/sh
+if [ "$LC_ALL" != C ]; then
+  echo '致命错误：不是 Git 仓库（或者任何父目录）：.git' >&2
+  exit 128
+fi
+exec "$REAL_GIT" "$@"
+`,
+    { mode: 0o755 },
+  );
+  const result = Bun.spawnSync(
+    [
+      process.execPath,
+      join(import.meta.dir, 'support/git-command.ts'),
+      'repoCommits',
+      JSON.stringify([{ ...args, path: root }]),
+    ],
+    {
+      env: { ...process.env, LC_ALL: 'zh_CN.UTF-8', REAL_GIT: Bun.which('git')!, PATH: `${bin}:${process.env.PATH}` },
+    },
+  );
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(JSON.parse(result.stdout.toString())).toEqual({ commits: [], more: 0 });
+});

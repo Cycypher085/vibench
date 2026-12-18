@@ -84,7 +84,7 @@ Coordinator 的标题菜单里有「工作报告」，点开是单独的一页�
 
 **点开一个 Task** 看它的经过：何时创建、派给谁、哪几段在工作、交了哪个 Artifact 的第几版、交了几次提交、交回后有没有再派活、何时做完。只写「再次派活」，不写「返工」，因为程序分不清是返工还是接着做下一步。没有提交就不提，不写「0 次提交」。
 
-**Worker 干到一半又被加派一个 Task** 时，从加派那一刻起，这段工作也算在新 Task 上，新旧两个 Task 都画。合计工作时间只算一次。不这样算的话，「Coordinator 机制优化」里 T44、T45、T48、T107 做完了，却没有任何工作段。
+**Worker 干到一半又被加派一个 Task** 时，从加派那一刻起，这段工作也算在新 Task 上，新旧两个 Task 都画。合计工作时间只算一次：新 Task 卡片头的合计不算这一段，另写一句「另有 9 分钟和 T42 在同一段里，算在 T42 上」，免得和下面的工作段看着对不上（Q197）。不这样算的话，「Coordinator 机制优化」里 T44、T45、T48、T107 做完了，却没有任何工作段。
 
 **关键时刻**由程序按固定规则挑，点了跳到那一刻。每种最多一个，达不到条件就不列：
 
@@ -462,9 +462,9 @@ R1   core-develop                           R1   核心开发
 - [x] **2. 统计、某一刻、关键时刻、归拢、公开转换**（T77 做计算，T78 做公开转换和标题检查，T86 把公开数据改成和报告数据同一个形状）：`apps/web/src/lib/work-report/` 的纯函数。类型先按本 plan 写，可以和第 1 步并行，不等 design。
 - [x] **3. design 定稿**：T36 出稿、T68 改稿，用户已认可（Q155）。换掉真实的内部标题后放进了 `mockups/`（T82）。
 - [x] **4. 接口和标题改写**（T76；读取报告的接口在 T74）：`packages/http`、`API_VERSION`、两张表的迁移、提示词、改写会话。不等 design，原来要等的 Overview 第 3 步也已经合并（T40）。
-- [ ] **5. 界面**（T79 报告页，T80 准备公开，T81 导出和整条线的收尾核对）：图、回放、准备公开、导出、手机、故事。等第 3、4 步，也等 Overview 的第 5 步（T41）合并。提交那一块先用假数据画，第 6 步好了再接上。
+- [x] **5. 界面**（T79 报告页，T80 准备公开，T81 导出和整条线的收尾核对）：图、回放、准备公开、导出、手机、故事。等第 3、4 步，也等 Overview 的第 5 步（T41）合并。提交那一块先用假数据画，第 6 步好了再接上。
 - [x] **6. 提交**（T75）：`repo.commits`、Dispatcher、认提交、`/work-report/commits`。**这一期必须做**，图和回放都要用。不等 design，可以和第 4 步由同一个 Worker 接着做，两步都改 `packages/http`，合用一次 `API_VERSION`。
-- [ ] **7. 文档**（跟各自的 Task 提交，不单独拆）：`kb/docs/glossary.md`（「工作报告」，以及和验证「报告」的区别）、`server-api.md`、`agent-messages.md`、`dispatcher-protocol.md`、`coordinator/ui/02-work.md`、`storybook.md`、`verification-steps.md`。跟着各自那一步的代码提交。
+- [x] **7. 文档**（跟各自的 Task 提交，不单独拆）：`kb/docs/glossary.md`（「工作报告」，以及和验证「报告」的区别）、`server-api.md`、`agent-messages.md`、`dispatcher-protocol.md`、`coordinator/ui/02-work.md`、`storybook.md`、`verification-steps.md`。跟着各自那一步的代码提交。
 
 **Task 的先后**：T74 先做。T75、T76、T77、T78 都只等 T74，可以并行。T79 等 T77，T80 等 T76、T78、T79，T81 等 T80 和 T75。T75 和 T76 都要改版本号、接口指纹和 `apps/server/src/domain/work-report/`，并行时后开工的用单独 worktree。T79、T80、T81 都改 `apps/web`，建议同一个 Worker 依次做。 T86 等 T77、T78，T80 和 T81 用它的结果，要排在 T80 前面。
 

@@ -50,23 +50,16 @@ async function replay(every: number) {
   w.say(story.still, 'Anything left?');
   await w.settle();
   await until(10.5 * MIN);
-  const asked = w.coordinators.questions(story.busy)[0]!.askedEntry;
-  w.coordinators.answerGroup(
-    story.busy,
-    asked,
-    [
-      { n: 1, option: 'a' },
-      { n: 2, option: 'b' },
-    ],
-    'alice',
-  );
+  for (const { askedEntry, n } of w.coordinators.questions(story.busy)) {
+    w.coordinators.answerGroup(story.busy, askedEntry, [{ n, option: n === 1 ? 'a' : 'b' }], 'alice');
+  }
   await w.settle();
   await until(13.5 * MIN);
   return story.records();
 }
 
 // Worked out by hand for the story: slow stalls with no output at 2 and 6 minutes, after its words at 8
-// minutes again at 10, then past its turn's length at 11; done idles at 3; the Question group is noted again
+// minutes again at 10, then past its turn's length at 11; done idles at 3; the two groups are noted together
 // at 3 and 9 and answered before the next; the reminders fire at 4 and 7; still is quiet at 3, stirred by
 // the user at 8.5 and quiet again three minutes after the Router's answer (between 11.5 and 13 minutes,
 // with the pace).
@@ -77,8 +70,8 @@ const EXPECTED = {
   'worker_stalled slow': 4,
   worker_idle: 1,
   'worker_idle done': 1,
-  question: 2,
-  'question Q1': 2,
+  question_reminder: 2,
+  'question_reminder crd_1': 2,
   quiet: 2,
   'quiet crd_2': 2,
 };

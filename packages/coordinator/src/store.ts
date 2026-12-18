@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, lt, max, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, max, or, sql } from 'drizzle-orm';
 import type { Tx } from './host.ts';
 import {
   type AttemptRow,
@@ -268,6 +268,20 @@ export function markRead(tx: Tx, coordinatorId: string, user: string, seq: numbe
     .get()!.seq;
 }
 
+/** An input cannot create or advance a read position. Late reports cannot move activity back. */
+export function markActive(tx: Tx, coordinatorId: string, user: string, at: string): void {
+  tx.update(crdReadMarks)
+    .set({ activeAt: at })
+    .where(
+      and(
+        eq(crdReadMarks.coordinatorId, coordinatorId),
+        eq(crdReadMarks.user, user),
+        or(isNull(crdReadMarks.activeAt), lt(crdReadMarks.activeAt, at)),
+      ),
+    )
+    .run();
+}
+
 export function lastEntrySeq(tx: Tx, coordinatorId: string): number {
   return (
     tx
@@ -508,7 +522,7 @@ export function setWorkerStall(
     .run();
 }
 
-/** The idle spell the Router was told of (10b), by its start. */
+/** The idle spell recorded on the Thread (10b), by its start. */
 export function setIdleReminded(tx: Tx, id: string, name: string, since: string): void {
   tx.update(crdWorkers).set({ idleRemindedFor: since }).where(workerWhere(id, name)).run();
 }

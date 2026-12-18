@@ -18,7 +18,14 @@
 
 按「worktree 的 Rebase、快进与落后提示」计划（`kb/plans/2026-11-14-worktree-rebase.md`，#77）保留以下边界，不列为待修故障：落后和快进都只对比本机的目标分支，不 fetch；`baseCommit` 按两条规则跟着分支走，两次查看之间在终端里提交、又把它快进合并进目标分支时读成「还没有新提交」；To Merge 里 Web 不给 Rebase 和快进，Server 不另外拦，开 rebase 会话照返工的规则清掉 `toMergeAt`；打开时查看的 60 秒间隔和顶部提示的「先不」只在当前页面记住，换个标签页或刷新会再查看、再提示；rebase 会话不跑 Reporter，成没成看 git（卡片上的领先、落后）。
 
-处理 7 项 · 暂缓 4 项 · 待用户安排 5 项。
+处理 7 项 · 暂缓 4 项 · 待用户安排 6 项。
+
+### KI-189 · 文件读取：iCloud 里只在云端的文件，Agent 读不到，只报一个看不懂的 `EDEADLK`（2026-12-18 登记）
+
+- **安排**：待用户安排（2026-12-18 登记，#136）
+- **现象**：用户开了 iCloud「优化 Mac 储存空间」时，项目文件夹里没下载到本机的文件，Agent 的 Read 工具报 `EDEADLK: unknown error, read`，`cat`、`head`、git 报 `Resource deadlock avoided`。用户和 Agent 都看不出是「这个文件只在 iCloud 上」。项目可以不是 git 仓库以后（`kb/plans/2026-12-18-non-git-projects.md`），把 iCloud 里的文档文件夹当项目用会很常见。
+- **原因**：macOS 默认不让命令行进程下载只在云端的文件（`setiopolicy_np` 的 `IOPOL_MATERIALIZE_DATALESS_FILES` 系统默认关），Vibench 的进程链（Vibench.app → vibench → dispatcher → claude）都没改这项。好的一面是 Vibench 不会替用户把文件下载回来。
+- **处理方向**：见 #136（认出这个错换成人话、建项目时探测提醒；倾向不主动触发下载）。实测和小程序在 `tmp/2026-12-18-non-git-projects/`（`iopol.c`、`icloud_exclude.sh`）。
 
 ### KI-183 · Coordinator 中途改 role 的 `instructions` 会整段盖掉原有内容，没有人看得到（2026-12-17 登记）
 
@@ -299,7 +306,13 @@ Reporter 交 `--plan` 时多认的两处目录（`<根目录>/issues/<本 Issue>
 
 按设计会话计划（[plan](plans/2026-11-10-design-session-artifact-pages.md)「风险与待定」第 11–13 条，用户 2026-11-10 接受）保留以下出口，不列为待修故障：HTML 产物的脚本能经 WebRTC 向任意主机发 STUN 包；WebKit 里外站的 preconnect 能建立 TCP/TLS（没有 HTTP）；WebKit 里查看器框中的 `history.back()` 能让 app 沿历史后退（本机和托管的查看器都会，C 期验证实测，Chromium 挡住了）。都拿不到登录、配对和隧道，能带出去的是观看者的 IP 和页面自己的内容。所以不要把页面沙箱说成「对外站零连接」（[安全核对](reviews/2026-11-10-artifact-sandbox-security-review.md)）。
 
-处理 6 项 · 暂缓 1 项 · 待用户安排 9 项。
+处理 7 项 · 暂缓 1 项 · 待用户安排 9 项。
+
+### KI-186 · 安装版：尚无人实走过 `vibench service use-app --undo`（2026-12-18 登记）
+
+- **安排**：处理 · 以后。按 Q196 / D62 留到 1.0.0 发布后，在可中断会话且用户在场的维护窗口补验。
+- **影响**：1.0.0 提供撤回命令和文档，仅有替身测试。需要恢复旧 CLI 身份时，尚不能保证旧授权仍然生效、iCloud 配置可读、新会话能启动，或再切回 App 时无需重新授权。每次操作都会结束本机正在进行的会话，恢复失败可能使 Dispatcher 离线。
+- **补验**：在有旧授权的升级安装上，按[一期第 6 步](plans/2026-12-17-onboarding/app-identity.md)分别确认撤回和再切换，核对身份、服务、配置读取、弹框和新会话。两次均通过后移除此条。
 
 ### KI-96 · 中转：OSS 备份只演练了取回和起服务，放回线上的那一半没做过
 

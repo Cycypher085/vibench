@@ -1,4 +1,4 @@
-/* 演示是一条线：一件活从周三 09:12 走到周四早上，中间天黑、天亮。每一站的灯压在线上。 */
+/* 演示是一条线：一件活从第一天 09:12 走到第二天早上，中间天黑、天亮。每一站的灯压在线上。 */
 .line { position: relative; --rail: 84px; }
 .rails { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
 .rails path { fill: none; stroke-width: 3; stroke-linejoin: round; }

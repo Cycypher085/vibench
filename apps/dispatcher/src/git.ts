@@ -15,7 +15,9 @@ export interface GitOutput {
  */
 export const GIT_QUERY_TIMEOUT_MS = 20_000;
 
-function spawnGit(cwd: string, args: string[], env: Record<string, string | undefined>) {
+function spawnGit(cwd: string, args: string[], extra: Record<string, string> = {}) {
+  // repo.commits distinguishes a plain directory from other failures by Git's diagnostic.
+  const env = agentEnvironment({ ...extra, LC_ALL: 'C' });
   return Bun.spawn(['git', ...args], { cwd, env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
 }
 
@@ -36,7 +38,7 @@ async function output(proc: Subprocess<'ignore', 'pipe', 'pipe'>): Promise<GitOu
  * repository have answered.
  */
 export async function git(cwd: string, args: string[]): Promise<GitOutput> {
-  return output(spawnGit(cwd, args, agentEnvironment()));
+  return output(spawnGit(cwd, args));
 }
 
 /**
@@ -46,12 +48,17 @@ export async function git(cwd: string, args: string[]): Promise<GitOutput> {
  * no index.lock behind and a query never contends with the Agent's own git.
  */
 export async function gitQuery(cwd: string, args: string[], timeoutMs = GIT_QUERY_TIMEOUT_MS): Promise<GitOutput> {
-  const proc = spawnGit(cwd, args, { ...agentEnvironment(), GIT_OPTIONAL_LOCKS: '0' });
+  const proc = spawnGit(cwd, args, { GIT_OPTIONAL_LOCKS: '0' });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       proc.kill('SIGKILL');
-      reject(new CommandError('git_failed', `git ${args.find((arg) => !arg.startsWith('-') && !arg.includes('=')) ?? args[0]} did not answer within ${timeoutMs / 1000} s in ${cwd}`));
+      reject(
+        new CommandError(
+          'git_failed',
+          `git ${args.find((arg) => !arg.startsWith('-') && !arg.includes('=')) ?? args[0]} did not answer within ${timeoutMs / 1000} s in ${cwd}`,
+        ),
+      );
     }, timeoutMs);
   });
   try {

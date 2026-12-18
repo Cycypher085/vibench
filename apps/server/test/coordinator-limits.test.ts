@@ -11,10 +11,24 @@ it('leaves the package defaults in effect when the variable is unset or empty', 
 
 it('accepts all coordinator overrides as numbers and keeps the original units', () => {
   const limits = {
-    switchTokens: 90_000, advisorCacheSwitchTokens: 10_000, briefRecentEntries: 8, briefBudgetChars: 10_000,
-    routerTurnTimeoutMs: 15_000, uncertainGraceMs: 500, workerFailureCap: 2, stallSilentMs: 9_000,
-    stallTurnMs: 30_000, idleRemindMs: 13_000, conversationIdleMs: 29_000, questionRemindMs: 17_000, quietMs: 700.5,
-    backoffCapMs: 23_000, clockEveryMs: 0,
+    switchTokens: 90_000,
+    advisorCacheSwitchTokens: 10_000,
+    briefRecentEntries: 8,
+    briefBudgetChars: 10_000,
+    routerTurnTimeoutMs: 15_000,
+    uncertainGraceMs: 500,
+    workerFailureCap: 2,
+    stallSilentMs: 9_000,
+    stallTurnMs: 30_000,
+    idleRemindMs: 13_000,
+    conversationIdleMs: 29_000,
+    questionRemindMs: 17_000,
+    quietMs: 700.5,
+    noticeGraceMs: 0,
+    noticePresenceMs: 60_000,
+    noticeConfirmMs: 75_000,
+    backoffCapMs: 23_000,
+    clockEveryMs: 0,
   };
   expect(config(JSON.stringify(limits)).coordinatorLimits).toEqual(limits);
 });

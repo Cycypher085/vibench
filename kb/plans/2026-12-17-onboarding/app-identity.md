@@ -31,7 +31,7 @@ tags:
   2. **会话照常跑着**，逐项弹出授权框或打开系统设置，列出旧身份有、新身份还没有的权限。用户点完，列表更新。
   3. 全部补齐后，问「现在切换吗？会结束 N 个进行中的会话」。确认后切换。
   4. 没补齐就停在那里，什么都没有切换。可以以后再运行。
-- **反悔**：`vibench service use-app --undo` 换回旧身份，旧的授权还在。
+- **撤回**：`vibench service use-app --undo` 用于换回旧身份。旧授权能否沿用尚无真机验证，见 [KI-186](../../known-issues.md)。
 - `vibench status` 多一行，写明当前授权记在谁名下。
 
 ### 不做的事
@@ -47,8 +47,9 @@ tags:
 - [x] 正式 App 的签名不含 `com.apple.security.device.audio-input` 和 `com.apple.security.device.camera`，各语言的用途说明和 Info.plist 均不含 `NSMicrophoneUsageDescription` 和 `NSCameraUsageDescription`，程序不请求麦克风或摄像头。
 - [ ] 会话里的程序首次请求通讯录、日历、照片时，系统弹出授权框并显示对应的用途说明。
 - [ ] 装一个更新的版本后，已有授权都还在，不再弹框。
-- [ ] 旧安装升级后，不运行 `use-app` 时没有任何变化；运行过程中会话不断，权限没补齐时不切换。
-- [ ] `--undo` 之后，会话照常能读 iCloud 里的配置。
+- [x] 旧安装升级后仍沿用旧身份。权限没补齐时输入 `q` 取消，Dispatcher 不重启，plist 不变。
+- [x] 实际补授权期间，进行中的会话不中断。
+- **发布后另验（D62）**：撤回后旧身份能否读取 iCloud 配置、再切换是否免授权。两项均不列入 1.0.0 验收。
 
 ## Tech Design
 
@@ -141,8 +142,8 @@ launchd → ~/.vibench/Vibench.app/Contents/MacOS/Vibench dispatcher
 - [x] 4. `installApp`、plist、`unattended`、卸载。升级复用已有版本目录时也检查将装入的副本。回滚到没有 App 的版本时恢复原启动方式。卸载只打印 `tccutil reset All dev.vibench.host`，由用户决定是否执行。
 
   **分发一期的前置工作到此完成**。第 5、6 步另需二期的探测入口和用户确认，不影响安装脚本与升级命令接手。
-- [ ] 5. `use-app` 和 `--undo`（依赖二期的探测入口 `permission-probe`）
-- [ ] 6. 在 Atlas 的 live 上实跑 `use-app` → `--undo` → `use-app`（D48、D51，**先问用户**）
+- [x] 5. `use-app` 和 `--undo`（依赖二期的探测入口 `permission-probe`）
+- [x] 6. 在 Atlas 的 live 上实跑 `use-app`，核对 App 身份、配置读取和新会话，保持 App 身份（D48、D62）。
 
 ### 第 5–6 步交接：旧安装切换授权主体
 
@@ -163,13 +164,13 @@ launchd → ~/.vibench/Vibench.app/Contents/MacOS/Vibench dispatcher
 3. 补齐后重新取受影响会话数，明确告知终止风险及可能出现的后台项目通知，问「现在切换吗？会结束 N 个进行中的会话」。未确认不切换。保存原 plist 原文，确认后只停止本机 Dispatcher。用 `launchd.ts` 的 `plistContent` 和 `writePlist` 明确写入目标程序，保留原 PATH。App 方式带 `AssociatedBundleIdentifiers = [dev.vibench.host]`，旧方式为 `bin/vibench service-run dispatcher`，移除该关联。直接调用 `start` 会沿用旧 plist，不能代替这一步。Server 不切换。
 4. 启动 Dispatcher，在 `service.health_seconds` 内用 `services.ts` 的 `dispatcherOnline` 核对本机上线，复查实际授权主体。启动失败、超时或身份不符时停下本次启动的 Dispatcher，原样写回切换前的 plist，重启并验证恢复。恢复也失败时明确报告原配置、运行状态及日志位置，停止后续操作。`--undo` 走同样的确认、切换和失败恢复，目标为旧 CLI，保留两边授权。分别测试成功、取消、重复执行、失败恢复及恢复失败。
 
-#### 第 6 步 · 在 Atlas 的 live 上实跑：切换、撤回、再切换（D48、D51）
+#### 第 6 步 · 在 Atlas 的 live 上切换并保留 App 身份（D48、D62）
 
-用户 2026-12-18 定：`use-app` 第一次实跑就在开发主机 Atlas 的 live 上做（Q150 / D48），而且在这一场里实跑一次 `--undo`，确认退路真能走，再换回 App 身份（Q154 / D51）。原写的「先在 Orbit 上走一遍」不做，Orbit 照 D43 等 1.0.0 再升级。授权面板的真机走查在 node 上另做，见[二期](permissions.md)「真机走查」，和这一场无关。T15 的发布门槛「Atlas 已用 `use-app` 换到新身份」由这一场的最后一步满足。
+2026-12-18 用户决定（Q196 / D62，取代 Q154 / D51）：开发主机 Atlas 按 D48 完成首次切换后保留 App 身份。首发前不做撤回和再切换，也不移到 node 上验证。两次额外重启各会打断一轮会话，再切回 App 还可能导致 live 不可用。首次切换已有授权主体、服务、配置读取和新会话的实证，满足 T15 对开发主机的要求。node 的[二期授权走查](permissions.md)仍独立进行，Orbit 按 D43 等 1.0.0 再升级。
 
 每次操作前读 [多设备清单](../../docs/multi-device.md)、[安装版运维](../../docs/deployment.md)、`~/.claude/docs/DESKTOP_APP_TESTING.md` 和维护者的本地运维清单（真实机器名），核实安装目录、版本、签名团队。操作从不会被 live 的 Dispatcher 停掉的独立终端执行（不在 Vibench 的会话里跑）。
 
-**动手前先告诉用户**（经 Router，用户点头再开始）：这一场会**重启 live 的 Dispatcher 三次**（切换、撤回、再切换各一次），另外发布本身也会重启一次。每次重启都会结束当时正在跑的会话：工作中的会话按[走查第 9 步](../../docs/verification-steps.md)的规则自动恢复一次，等人的会话下次回复时恢复，但正在进行的那一步可能白做。所以挑没有会话在跑的时候，整场估计 15–20 分钟（推测，没有实测过），用户要在屏幕前点授权和确认。每次切换前 `use-app` 都会报当时的会话数，不是 0 就停下再问。
+**动手前经 Router 告知用户并取得同意。** 每次发布和首次切换各重启一次 Dispatcher，会结束当时的会话。工作中的会话按[走查第 9 步](../../docs/verification-steps.md)的规则自动恢复一次，等人的会话下次回复时恢复，正在进行的步骤可能需要重做。用户须在场授权和确认。切换前会话数非零就停下再问。
 
 | 顺序 | 做什么 | 确认什么（不成立就停） |
 |---|---|---|
@@ -177,13 +178,31 @@ launchd → ~/.vibench/Vibench.app/Contents/MacOS/Vibench dispatcher
 | 2. 发布 | 用户同意后 `./deploy_all.sh --dry-run` 看计划，再 `./deploy_all.sh --detach --yes`，把含二期a 和本命令的包发到 live。记录前后 `vibench status --json` 和 Dispatcher plist 的程序 | 升级后仍是旧身份（plist 程序是 `bin/vibench`），Dispatcher 在线，会话照常。身份意外改变就停 |
 | 3. 补授权 | 用户在终端运行 `vibench service use-app`，照它列出的差异逐项授权（完全磁盘访问用「+」或拖入，其余在弹框里允许）。中途取消一次 | 取消后旧服务没停、plist 没改。系统要求退出重开时先停下问用户。不测麦克风、摄像头，不预先请求通讯录、日历、照片 |
 | 4. 切换 | 再运行 `vibench service use-app`，核对它报的会话数后由用户确认 | 授权主体是 Vibench（`vibench status --json` 的 `permissionHolder`），plist 程序是 `Vibench.app`，Dispatcher 在线，能读 iCloud 里的 Agent 配置，开一个新会话能回复 |
-| 5. 撤回 | `vibench service use-app --undo`，核对会话数后由用户确认 | 授权主体回到旧的 `vibench`，plist 程序回到 `bin/vibench service-run dispatcher`、没有 `AssociatedBundleIdentifiers`，Dispatcher 在线，仍能读 iCloud 里的 Agent 配置，开一个新会话能回复。没有新的授权框 |
-| 6. 再切换 | 再运行 `vibench service use-app`，核对会话数后由用户确认 | 它不再列出缺的授权（第 3 步给 App 的授权还在），不弹框；之后同第 4 步。live 最终停在 App 身份 |
 
-- **失败时**：第 4、5、6 步里 Dispatcher 在 `health_seconds` 内没上线，命令自动写回切换前的 plist、退回原来的身份；退回也失败就停下，按第 5 步报告原配置、运行状态和日志位置，不自行再重启。第 5 步失败自动退回后，live 停在 App 身份，照样满足 T15 的门槛，报告用户，不跳到第 6 步。
+- **切换失败时**，若 Dispatcher 在 `health_seconds` 内没上线或身份不符，命令自动写回原 plist 并恢复原身份。恢复也失败就停下，按第 5 步报告原配置、运行状态和日志位置，不自行再重启。
 - 原计划里的「工作中重启自动恢复」「同团队换版不弹框」不在这一场做：前者是 `verification-steps.md` 第 9 步的老功能，后者 2026-12-18 已在 Orbit 实测过。
 
 验收时按机器记录系统版本、包版本、授权主体、各项前后状态、用户确认和恢复结果，不记录密钥或配置内容。只有实测通过才勾选第 5、6 步及对应验收项。
+
+#### 2026-12-18 开发主机 Atlas 实测（macOS 26.7.1，25G241）
+
+第 5 步实现见 `d76deebb`、`d1354d01`。首次探测把 launchd 的 `xpcproxy` 启动态误判为退出，`61503300` 修复后切换模块测试 21 项通过。第 6 步按 D62 完成全部四行，首次切换后新会话能正常回复。
+
+| 检查 | 结果 |
+|---|---|
+| 发布 | 用户在场并同意重启（Q160、Q167）。live 从 `0.33.7-local.202612170119` 升到 `0.33.11-local.202612180421`，再升到 `0.33.11-local.202612180525`（`61503300`）。两次升级后 Dispatcher 均在线，授权主体仍为旧 CLI。 |
+| 授权差异 | 旧 CLI 已有辅助功能、屏幕录制和控制访达的权限，目标 Vibench（`dev.vibench.host`）三项均未授权。另因 Agent 配置位于受保护目录，命令要求 App 开启完全磁盘访问。旧 CLI 的该项状态为未确定。 |
+| 手动核对 | System Events 在目标程序未运行时无法查询。本地网络和开发者工具无法自动查询。命令列出手动核对方法，未将三项判为拒绝，也未用 errno 65 推断本地网络权限。 |
+| 授权前配置 | 识别出 iCloud 云盘中的 5 项 Claude 配置和 1 项 Codex 配置。App 尚无完全磁盘访问，首次取消前六项均未读取，无法据此判断此前是否可读。 |
+| 取消 | 用户在独立终端输入 `q`。前后 Dispatcher plist 的 SHA-256 均为 `cb1f3a54fb25058965ac772fe8007c5243bc140581cd08e1161dd38631d614b7`，程序及参数仍为 `bin/vibench service-run dispatcher`。PID 均为 73649，取消后 launchd 显示运行中、启动次数 1，Dispatcher 在线，自动重启 0 次，授权主体仍为旧 CLI。临时探测任务及其 plist 均无残留。 |
+| 补授权 | 用户在场（Q188）并补齐四项授权。确认切换前仍是旧 CLI，Dispatcher PID 73649、启动次数 1、plist 哈希均未变，终端提示 8 条会话。CLI 显示六项配置均可读。未单独确认是否输入过 `c`，该检查由终端进程执行。 |
+| 首次切换 | 用户确认切换。授权主体变为 Vibench（`dev.vibench.host`），plist 启动 `Vibench.app/Contents/MacOS/Vibench dispatcher`，关联同一标识，SHA-256 为 `d704a27081cde3203d264238ec57f4735bb4f4dc8c86e17496cf44f839181332`。Dispatcher 在线，PID 7848，启动 1 次，自动重启 0 次。Server PID 73635 未变。 |
+| App 下实际读取 | 核对进程链后，在 App 启动的 Codex 会话中逐项读取 iCloud 目标。Claude 的 settings.json、CLAUDE.md、agents、commands、hooks 和 Codex 的 config.toml 全部可读。文件读取一个字节，目录读取目录项，未输出内容。 |
+| 新会话 | Router 在本机 live 新建 Codex Worker `app-identity-smoke`，2026-12-18 08:42:06 UTC 正常回复「OK」，完成一个回合后归档。 |
+
+开发主机已使用 App 身份。收尾复查时，用户的 LaunchAgents 目录和 launchd 中均只有 Server、Dispatcher 两个 Vibench 项，旧 CLI 没有独立 plist，临时探测任务已清理。App 仍调用 `bin/vibench`，保留该程序和旧授权。
+
+**发布后补验（[KI-186](../../known-issues.md)）**。`--undo` 有实现、文档和替身测试，尚无人完成真机撤回。获得用户同意并安排可中断的维护窗口后，从独立终端执行 `vibench service use-app --undo`，核对旧 CLI 身份、原 plist 参数和关联标识移除情况，验证旧授权、iCloud 读取和新会话。另行确认再切换，检查 App 授权是否保留、有无弹框，复核第 4 行。每次操作前确认会话数，记录前后 plist 哈希、Dispatcher PID、启动次数和 Server PID。
 
 ### 测试与验证
 
@@ -194,4 +213,4 @@ launchd → ~/.vibench/Vibench.app/Contents/MacOS/Vibench dispatcher
   - 旧版本升级到带 App 的包：沿用 `apps/cli/test/admin/` 的升级用例，确认 plist 没变。
 - **命令**：`pnpm test:deploy`、`apps/cli` 的相关测试，收尾 `pnpm test --changed` 和 `pnpm typecheck`。
 - **核对清单**：R2（新文件进提交，包括 App 目录里的每个文件）、R3、R8（子进程的环境变量仍是 `service-run` 的白名单）、R11（对着真实的 `launchctl`、`codesign` 跑）、R12、R13（停机时信号多传一层）。
-- **真机**：只在 Atlas 的 live 上，`deploy_all.sh` 升级 → 会话照常 → `use-app` 补授权 → 切换 → `--undo` → 再切换（见第 6 步，D48、D51）。
+- **真机**：Atlas live 升级 → 旧身份照常运行 → `use-app` 中途取消 → 补授权 → 切换并核对 App 身份、iCloud 读取及新会话（D48、D62）。

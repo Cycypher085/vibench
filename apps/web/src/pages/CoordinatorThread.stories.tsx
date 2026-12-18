@@ -237,3 +237,82 @@ export const Names: Story = {
     await body.findByLabelText('guide 的 session', undefined, { timeout: 4000 });
   },
 };
+
+const report = [
+  'T125 复核 4f245c1，前批修正在正文已见，请再转作者下列具体项。',
+  ...Array.from(
+    { length: 8 },
+    (_, index) =>
+      `${index + 1}. work-page L${120 + index} 只有消息开头的 @ 或 /，选名字只是补入，发送后才直达，候选仅活跃 Worker（lib/coordinator-mention.ts:18–42、ThreadColumn.tsx:1668）。`,
+  ),
+  '最后一行：glossary.md:46 只定义了提问，建议补一句。',
+].join('\n');
+
+/** A Worker's long report mid-turn, then a short one: only the long one is folded. */
+function longMessageWorld() {
+  const world = issuesWorld();
+  const { work, now } = world.coordinators![0]!.demo;
+  const at = now.toISOString();
+  const session = { id: 'as_' + reviewer, n: 1, who: reviewer };
+  const long = workerMessage(1, at, session, 1, report);
+  const short = workerMessage(2, at, session, 1, '正在复核合并结果。');
+  const medium = workerMessage(3, at, session, 1, '合并结果已复核，'.repeat(15));
+  work.workers = [worker(reviewer, idle(at))];
+  work.entries = [
+    { ...long, placement: { ...long.placement, inBatch: 1 } },
+    { ...short, placement: { ...short.placement, inBatch: 1 } },
+    { ...medium, placement: { ...medium.placement, inBatch: 1 } },
+    routerReply(4, at, 1, '收到。'),
+  ];
+  return world;
+}
+
+const checkLongMessage: Story['play'] = async ({ canvasElement }) => {
+  const thread = await within(canvasElement).findByRole('main', { name: 'Thread' }, { timeout: 4000 });
+  await within(thread).findByText(/^T125 复核/, {}, { timeout: 4000 });
+  const [long, short, medium] = [...thread.querySelectorAll<HTMLElement>('.worker-message')];
+  const words = long!.querySelector<HTMLElement>('.full')!;
+  const line = parseFloat(getComputedStyle(words).lineHeight);
+  // Folded: six lines of it, whatever the width, and the way to the rest under them.
+  await waitFor(() => expect(Math.round(words.clientHeight / line)).toBe(6));
+  expect(words.scrollHeight).toBeGreaterThan(words.clientHeight);
+  const more = within(long!).getByRole('button', { name: '展开全文' });
+  expect(more).toHaveAttribute('aria-expanded', 'false');
+  // A short one is shown whole, with nothing to press.
+  expect(within(short!).queryByRole('button', { name: /展开全文|收起/ })).toBeNull();
+
+  await userEvent.click(more);
+  await waitFor(() => expect(words.clientHeight).toBe(words.scrollHeight));
+  expect(words.clientHeight / line).toBeGreaterThan(6);
+  expect(words).toHaveTextContent('最后一行：glossary.md:46 只定义了提问，建议补一句。');
+  const less = within(long!).getByRole('button', { name: '收起' });
+  expect(less).toHaveAttribute('aria-expanded', 'true');
+
+  await userEvent.click(less);
+  await waitFor(() => expect(Math.round(words.clientHeight / line)).toBe(6));
+  expect(within(long!).getByRole('button', { name: '展开全文' })).toBeInTheDocument();
+
+  // Whether it is cut follows the width: narrowed, the same words get the link; widened again, they lose it.
+  const box = medium!.querySelector<HTMLElement>('.full')!;
+  const link = () => within(medium!).queryByRole('button', { name: '展开全文' });
+  box.style.width = '600px';
+  await waitFor(() => expect(link()).toBeNull());
+  box.style.width = '120px';
+  await waitFor(() => expect(link()).not.toBeNull());
+  box.style.width = '600px';
+  await waitFor(() => expect(link()).toBeNull());
+};
+
+export const LongMessagePhone: Story = {
+  name: '手机上 Worker 的长消息收成六行，点开看全文',
+  globals: { viewport: { value: 'phone', isRotated: false } },
+  parameters: { world: longMessageWorld() },
+  play: checkLongMessage,
+};
+
+export const LongMessageDesktop: Story = {
+  name: '桌面上 Worker 的长消息收成六行，点开看全文',
+  globals: { viewport: { value: 'wide', isRotated: false } },
+  parameters: { world: longMessageWorld() },
+  play: checkLongMessage,
+};

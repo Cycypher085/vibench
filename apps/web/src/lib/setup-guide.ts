@@ -84,7 +84,7 @@ export interface GuideAgentRow {
 /** What is different when a Coordinator runs on it; Claude Code is what the others are compared with. */
 export const COORDINATOR_NOTE: Partial<Record<GuideAgent, string>> = {
   codex: '用它运行 Coordinator 时，你写在 ~/.codex/AGENTS.md 里的个人说明也会被读到。',
-  agy: '用它运行 Coordinator 时，额度用完不会自动接着跑，要你回来点「再试一次」。Neon 模型需要 Google AI Pro 或 Ultra。',
+  agy: '用它运行 Coordinator 时，额度用完不会自动接着跑，要你回来点「重试」。Neon 模型需要 Google AI Pro 或 Ultra。',
 };
 
 /** The errors of an inspection that did answer: not installed, not logged in. */

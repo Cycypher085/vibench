@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>安装 · Vibench 文档</title>
+<meta name="description" content="你的 Mac 能不能用、要先有什么、怎么装、装了什么、怎么卸载">
+<link rel="stylesheet" href="/docs/docs.css">
+<script defer src="/docs/docs.js"></script>
+</head>
+<body class="lp day">
+<header class="bar">
+  <div class="wrap">
+    <a class="wordmark" href="/">VIBENCH</a>
+    <nav>
+      <a href="/docs/">文档</a>
+      <a href="https://github.com/reorx/vibench">GitHub</a>
+      <a class="kb go sm" href="/#install">安装</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap layout">
+  <aside>
+    <button aria-expanded="false" aria-controls="contents" hidden>目录</button>
+    <nav id="contents" aria-label="文档目录"><a href="/docs/">文档</a>
+<strong>上手</strong>
+<a href="/docs/install" aria-current="page">安装</a>
+<a href="/docs/setup">第一次设置</a>
+<a href="/docs/first-coordinator">派第一件活</a>
+<a href="/docs/work-page">主工作界面</a>
+<a href="/docs/how-it-works">它是怎么运转的</a>
+<a href="/docs/phone">在手机上用</a>
+<strong>查阅</strong>
+<a href="/docs/privacy">隐私与数据</a>
+<a href="/docs/upgrade">升级</a>
+<a href="/docs/troubleshooting">出问题怎么办</a>
+<a href="/docs/glossary">术语表</a></nav>
+  </aside>
+  <main>
+    <article>
+      <h1>安装</h1>
+      <p>这页带你从零装上 Vibench，装完会自动接到浏览器里的设置向导。</p>
+<h2 id="装之前确认三件事">装之前确认三件事</h2>
+<ul>
+<li><strong>Apple Silicon 芯片的 Mac，macOS 14 或更新版本</strong>。Intel 芯片的 Mac 不支持。</li>
+<li><strong>至少一家 Agent 已用订阅登录</strong>：Claude Code、Codex、Antigravity 任意一个就够。如果你有 Claude 的订阅，Coordinator 优先用它，原因见<a href="/docs/how-it-works#为什么-coordinator-优先用-claude">为什么 Coordinator 优先用 Claude</a>。</li>
+<li><strong>只有 Claude API Key、没有订阅时</strong>：只能跑单独开的 Issue，不能运行 Coordinator。想用 Coordinator，需要登录 Claude Code、Codex 或 Antigravity 任意一家的订阅。</li>
+</ul>
+<p>装之前还有两件事先知道：</p>
+<ul>
+<li>想在手机上用需要邀请码，没有也不耽误，Mac 上的浏览器里什么都能做。</li>
+<li>Vibench 里的 Agent 不会每一步停下来问你，和你在终端里放手让它做一样。它能做什么，取决于你在<a href="/docs/setup#第-1-步系统授权">第一次设置</a>里给 Vibench 的系统授权，细节见<a href="/docs/privacy">隐私与数据</a>。</li>
+</ul>
+<h2 id="运行一行命令">运行一行命令</h2>
+<p>打开终端，粘贴运行下面这行命令：</p>
+<pre><code class="language-sh">curl -fsSL https://vibench.dev/install.sh | sh
+</code></pre>
+<p>Vibench 会装在你自己的目录 <code>~/.vibench</code> 里，不用 <code>sudo</code>。下载时会显示版本和大小，安装前会核对包的完整性和签名者；对不上就立刻停下，已有的文件不会动。</p>
+<h2 id="终端里会问什么">终端里会问什么</h2>
+<p>装好后会自动进入 <code>vibench setup</code>，首次不需要另开终端。如果这台 Mac 上装了 Portless，开始前可能会先问是否登记本地 HTTPS 入口（例如 <code>https://vibench.localhost</code>），同意后后面的向导地址也会换成这个 HTTPS 地址。接下来按顺序过四步：</p>
+<ol>
+<li><strong>账号</strong>：设置登录网页用的用户名和密码（至少 8 个字符，输入时不显示，输两次），不能跳过。</li>
+<li><strong>中转</strong>：手机经中转连回这台 Mac，有三个选项——<code>1)</code> 粘贴邀请码加入 Vibench 的中转、<code>2)</code> 自建的中转、<code>3)</code> 先跳过，直接回车默认选 <code>1</code>。没有邀请码就输入 <code>3</code> 跳过，或者选 <code>1</code> 后在下一行询问邀请码时直接留空回车，以后拿到再运行 <code>vibench relay join</code>。</li>
+<li><strong>本机</strong>：自动完成配对，不用输入。接着会问 Claude Code 要不要经代理访问 API，不用就直接回车。</li>
+<li><strong>后台服务</strong>：把后台服务注册成登录后自动启动。</li>
+</ol>
+<p>启动后台服务前，终端会提示：「接下来这台 Mac 上可能会弹出几个授权框，先别急着点，网页上会逐项说明。」看到 macOS 弹框先别点，等浏览器打开再逐项决定。</p>
+<p>最后会自动打开浏览器进入<a href="/docs/setup">第一次设置</a>向导，用刚才设的账号登录。如果你是经 SSH 连着这台 Mac，终端只打印向导地址，你再在这台 Mac 的浏览器里打开。</p>
+<p>安装脚本只更新登录配置文件，不会改动当前已经开着的这个终端。如果中途断开了，要补跑 <code>vibench setup</code> 或运行其他 <code>vibench</code> 命令，先新开一个终端窗口，或者在当前终端里运行 <code>export PATH="$HOME/.vibench/bin:$PATH"</code> 再执行。重跑 <code>vibench setup</code> 时，已经做完的步骤会自动跳过，之前跳过的中转一步仍会再问。</p>
+<h2 id="装了什么在哪">装了什么、在哪</h2>
+<ul>
+<li><strong><code>~/.vibench</code></strong>：程序、数据、日志和备份都在这里（可以通过 <code>VIBENCH_HOME</code> 改位置）。</li>
+<li><strong><code>~/.vibench/Vibench.app</code></strong>：后台服务的身份，没有窗口界面；你在系统设置里给的授权记在它名下，显示为「Vibench」。</li>
+<li><strong>两个后台服务</strong>：注册成 LaunchAgent，登录 Mac 后自动启动。</li>
+<li><strong>终端命令路径</strong>：安装脚本会在 <code>~/.zprofile</code> 末尾加上一行，把 <code>~/.vibench/bin</code> 加进 <code>PATH</code>；如果 <code>~/.bash_profile</code> 存在也会加。</li>
+</ul>
+<h2 id="下载不下来">下载不下来</h2>
+<p>终端提示「下载失败」时，在终端里设置 <code>HTTPS_PROXY</code> 环境变量后再重新运行同一条安装命令。还是不行，看<a href="/docs/troubleshooting#还是不行">出问题怎么办</a>去 GitHub 提 Issue。</p>
+<h2 id="已经装过">已经装过</h2>
+<ul>
+<li>重跑同一条安装命令安装相同版本时，不会碰你的数据和配置。</li>
+<li>如果这台 Mac 已经装了别的版本并且有数据，安装脚本不会替你换版本，会让你改用 <code>vibench upgrade</code>，见<a href="/docs/upgrade">升级</a>。</li>
+</ul>
+<h2 id="卸载">卸载</h2>
+<p>在终端运行：</p>
+<pre><code class="language-sh">vibench uninstall
+</code></pre>
+<p>它会先请你确认，然后停掉后台服务、结束进行中的会话，删掉程序、后台服务和配置（配置会先备份一份）。你的数据（数据库、日志、备份、worktree）和这台 Mac 的主机身份会保留，以后重装还能照常使用。</p>
+<p>如果想连数据和主机身份一起彻底删掉，运行：</p>
+<pre><code class="language-sh">vibench uninstall --purge-data --yes
+</code></pre>
+<p>这样清理后，以后重装时手机和其他设备都要重新配对，中转也要用新的邀请码加入。</p>
+<p>无论哪种卸载，有三样东西不会自动动，不需要的话自己清理：</p>
+<ul>
+<li><code>~/.zprofile</code>（或 <code>~/.bash_profile</code>）末尾那行 <code>export PATH=...</code> 不会删。</li>
+<li>macOS 系统设置里的授权记录不会清；要清掉可以在终端运行 <code>tccutil reset All dev.vibench.host</code>。</li>
+<li><code>~/.agents/coordinator.yaml</code> 配置文件不会动。</li>
+</ul>
+    </article>
+    <footer><nav aria-label="翻页"><a rel="prev" href="/docs/"><small>上一篇</small>文档</a>
+<a rel="next" href="/docs/setup"><small>下一篇</small>第一次设置</a></nav></footer>
+  </main>
+</div>
+</body>
+</html>

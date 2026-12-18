@@ -64,6 +64,7 @@ export const ROUTE_WORDS: ReadonlySet<string> = new Set([
     'passkeys',
     'permissions',
     'preference',
+    'presence',
     'preview',
     'processes',
   ],
@@ -87,7 +88,7 @@ export const ROUTE_WORDS: ReadonlySet<string> = new Set([
   ...['scroll', 'size', 'switch-session', 'takeover', 'take-over', 'hand-back'],
   'setup-guide',
   ...['deck', 'attention', 'issue-events', 'stats', 'planned', 'storage', 'measure'],
-  ...['work-report', 'commits', 'rewrite', 'labels'],
+  ...['work-report', 'commits', 'rewrite', 'labels', 'confirmed'],
   // The page's own addresses.
   ...['v1', 'account', 'authorize', 'board', 'connection', 'edit', 'home', 'new', 'notification', 'templates', 'welcome'],
 ]);

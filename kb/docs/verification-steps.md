@@ -59,7 +59,7 @@ tags:
 | 空闲释放 | 等审阅、等回答、回合结束后过时限进程被停、暂停连接的文字、发回批注 / 回答 / 发消息带着恢复、直接执行、工作中不释放、Codex |
 | Issue 评论走查 | 会话用 `vibench comment` 给别的 Issue 留评论（你让它写、它自己写）、动态里的评论卡片和来源链接、新会话的说明提示条数并先读评论、取消时写评论、清空会话后评论还在 |
 | Coordinator 的会话（设备上，第 5 期） | C0 基本一圈（Router 开 Worker、Worker 做完、Router 收尾，副本和设备库逐条相同）；C1 重启 Server 三条会话不中断；C2 重启 Dispatcher 各自接着做（SIGTERM、SIGKILL、Router 正在处理一批）；C3 Server 停着时重启 Dispatcher 不启动、不记失败、Server 回来自动恢复；C4 送输入时断线只收一次（三个时机、给 Worker、给 Router）；C5 打断记成 `interrupted` 和三个恢复场景；C6 空闲释放（含 Server 停着时到点）、Claude 暂停与解除；C7 凭证不外发；升级和回滚演练（旧会话只读、开着的 Coordinator 被结束可重开、设备库留在原地） |
-| [Coordinator 的时钟](#coordinator-的时钟10b) | X1 提醒的重启、触发和取消；X2 Worker 停滞；X3 Question 的再通知；X4 Worker 空闲；X5 全局静默 |
+| [Coordinator 的时钟](#coordinator-的时钟10b) | X1 提醒的重启、触发和取消；X2 Worker 停滞；X3 Question 的再通知；X4a、X4b Worker 空闲；X5 全局静默 |
 | [Coordinator 的直通、直接谈和打断](#coordinator-的直通直接谈和打断) | Y1 `@名字`；Y2 直接谈和交回；Y3 取消 Question 和混着的回合；Y4 打断；Y5 重新启用和连败清零；Y6 给 Worker 发附件及私聊隔离 |
 
 ## 准备
@@ -915,7 +915,7 @@ stack 配了 Claude API Key 时才做：开一条用 API 凭证的 Coordinator�
 | 环境 | `LIMITS` | 步骤 |
 |---|---|---|
 | 甲 | `{"stallSilentMs":90000,"questionRemindMs":60000}` | X2、X3 |
-| 乙 | `{"idleRemindMs":60000,"quietMs":90000}` | X1、X4、X5 |
+| 乙 | `{"idleRemindMs":60000,"quietMs":90000}` | X1、X4a、X4b、X5 |
 
 按本节「准备」的 settled 条件和有上限的轮询等结果。每条保存 `bench show "$CID"`、`bench export "$CID"` 和相关只读查询到 `$OUT/X1/` 至 `$OUT/X5/`，记录时钟起点、Thread 的 `seq` 与相应 batch。页面用 `stack status` 给的桌面入口。
 
@@ -933,13 +933,19 @@ stack 配了 Claude API Key 时才做：开一条用 API 凭证的 Coordinator�
 
 #### X3 Question 的再通知
 
-- **做**。请 Router 把两个由你决定的事项放在同一组 Question 一次问出，保持待答。Router settled 后保存 Thread 水位及 `crd_batches` 行数作为基线。从首条通知的 `created_at` 起观察约两分半钟，用 `$SRV` 只读查询 `crd_notices`，按 Coordinator、`event = 'question'` 和同一组的 `ref` 过滤。
-- **核对**。同一组有 `occurrence` 1、2 两行，第二行约一分钟后出现，`payload` 有 `waitedMs` 且 `count` 为 2。第三行要到第二行之后约两分钟，观察结束时还未出现。期间 `crd_batches` 和 Thread 水位保持在基线。证据以数据库里记录的通知意图为准。
+- **做**。请 Router 一次提一组两题，等 settled 后再请它单独提一组一题，三题都保持待答。保存 Thread 最大 `seq` 和 `crd_batches` 行数作基线。从第二组 `question` 的 `created_at` 起观察约三分半钟。然后答掉第一组，再观察到下一条再通知。观察时不向这个 Coordinator 发消息、不开它的页面，只用 `$SRV` 按 Coordinator 只读查 `crd_notices`、Thread 和 batch。
+- **核对**。两条 `question` 都在各组提出时记下，`occurrence` 都是 1。第二组提出后约一分钟只有一条 `question_reminder`，约两分钟后再来一条。两条的 `ref` 都指向第一组首题，`payload.count` 为 3，`waitedMs` 从第一组提出算起。回答后约四分钟再来一条，指向第二组，题数为 1，等待时间从第二组算起。如果 Router 因这次回答结束了第二组，核对不再有新行。Thread 水位和 batch 数只因回答及其回合而变。以数据库里的通知记录为证，手机通知栏另在发布后核对。
 
-#### X4 Worker 空闲
+#### X4a Worker 手上没有 Task
 
-- **做**。请 Router 开一个 Worker 做一件小事，办完后保留它，不归档。可以不建 Task，建了就在办完后认可并结束它。记录 Worker 进入空闲的时间。
-- **核对**。空闲约一分钟后出现一条 `worker_idle`，Router 被叫醒一次并留下 Worker。保存 Router 那一轮的回复，再观察三分钟，确认 Worker 仍空闲，Thread 没有该 Worker 的第二条 `worker_idle`。
+- **做**。请 Router 开一个 Worker 做一件小事，不建 Task，办完后保留它，不归档。记录 Worker 进入空闲的时间和 batch 数。
+- **核对**。空闲约一分钟后出现一条 `worker_idle`（`act`），Router 被叫醒一次并留下 Worker。保存 Router 那一轮的回复，再观察三分钟，确认 Worker 仍空闲，Thread 没有该 Worker 的第二条 `worker_idle`。
+
+#### X4b Worker 手上还有 Task
+
+- **做**。请 Router 建一个 Task 派给 Worker，交回后先别认可，等你看。确认 Worker 已经是 `idle`，且有未带 `for_worker` 的 Question 或挡住工作的 Flag，避免全局静默触发。记下 batch 数。
+- **核对**。约一分钟后 Thread 多一条 `worker_idle`，`expects` 和 `in_batch` 都为 `NULL`。再观察三分钟，确认 batch 数不变。对 Router 说一句无关的话，保存这一批的 `crd_batch_attempts.text` 和回复。确认输入含刚说的话，不含 `has been idle for`，空闲记录的 `in_batch` 仍为 `NULL`。
+- **换会话**。等 Router 会话 settled，在页面上要求换 Router 会话，再说一句话。在 `apps/server` 运行 `pnpm session:inspect <新会话 ID> items --type user_message --head 1 --full --db "$SRV"`，确认首条输入的简报不含 `has been idle for`。
 
 #### X5 全局静默
 
@@ -957,6 +963,14 @@ stack 配了 Claude API Key 时才做：开一条用 API 凭证的 Coordinator�
 3. 确认旧 Router 会话 settled 后切换，发「Overview 里第二件先做」，检查新尝试为 `replace`，简报没有命令痕迹，只读 `/overview` 即可复述第二件。核对生成卡片没有开 Worker、建 Task 或发消息，最后 `pnpm stack down`。
 4. 页面（stack 的 Web，桌面和 390 宽各看一次）。输入框里先写半句话，点 Overview：草稿不动，按钮在写好前不能点。再用 `/` 提示发一次 `/overview 重点看…`，在最新一张上点「重新整理」，手机从「命令」菜单点 Overview。写好后答掉一个被引用的 Question、改一个 Task 的状态、新建一个 Task，不刷新就要看到 Question 编号后的「已答」、Task 状态的前后和「写好后新增」。新的一张出来后旧的收成一行，点开是当时的原样，没有标变化也没有「重新整理」。
 
+### 用命令行出工作报告
+
+1. 在根目录执行 `pnpm --filter @vibench/web build`，将 `VIBENCH_WORK_REPORT_TEMPLATE` 指向 `apps/web/dist/export/work-report.html` 的绝对路径。用 `pnpm stack up --model sonnet` 开独立环境，让 Coordinator 派一个 Worker 做两个 Task，留下提交。先建好输出目录。
+2. 请 Worker 看工作报告摘要，再说「出一份工作报告，放到某个目录」。核对命令没有加内部标题参数。断网打开网页，一条都没确认时只有「未公开的任务」。两张图分别为 1600 × 900、1080 × 1440，对照网页导出的同版图。
+3. 在测试环境请用户确认公开标题或直接调用确认接口，再导出看确认过的标题。改一条再导出，确认该条恢复为「未公开的任务」。不用 Agent 通行密钥在 live 点确认。
+4. 让 Worker 运行 `vibench issues`，确认提示用 Issue 工具。会话外用只读客户端运行 `work-report` 列出 ID，再用 `work-report export --coordinator <ID> --out <目录>` 导出。
+5. 对同一 Worker 说「出一份不打码的工作报告，放到某个目录」。核对加了 `--with-internal-titles`，三个文件都带「含内部标题」，未外传。对照报告页看任务、Worker、提交标题和时刻，核对两张图尺寸。再说「出一份工作报告」，确认回到默认公开版。
+
 ### 工作报告的公开标题
 
 1. 在 `pnpm stack` 中用 Sonnet 给一个 Coordinator 起名、建三个 Task，记下 Thread 最后一条的编号。对 `/api/coordinators/:id/work-report/rewrite` 发 POST，读工作报告直到 `rewrite` 为 null，确认四个标题都在，Thread 没有新增记录。
@@ -969,6 +983,14 @@ stack 配了 Claude API Key 时才做：开一条用 API 凭证的 Coordinator�
 2. 用 `pnpm coordinator-bench say <ID> '<要求>'` 让它创建一个 Task，派给 builder，在临时仓库新增一个 TypeScript 文件并提交一次。用 `git log` 和 `pnpm coordinator-bench show <ID>` 核对提交、Worker 和 Task。
 3. 通过 stack 登录态请求 `GET /api/coordinators/:id/work-report/commits`，确认 ready，只有上述一条，标题、Worker 和 Task 相符，`code` 为真。
 4. `pnpm stack dispatcher stop` 后重读，确认 unavailable 且说明设备离线，`GET /api/coordinators/:id/work-report` 仍可读。`pnpm stack dispatcher start` 后重读，结果与停机前相同。最后 `pnpm stack down`。
+
+### 工作报告：整条线的实机走查
+
+1. 用 live 库的只读副本（`VACUUM INTO` 到 `tmp/`）打开「Coordinator 机制优化」，看第一屏、拖动和播放，记录打开耗时。抽 5 个 Task 逐条和 Thread 对照经过，其中一个是中途加派的（T44、T45、T48、T107 之一）。提交次数和 plan「怎么认出一次提交是谁交的」的表对一遍：到快照时刻，「小范围发布」（12 月 17 日 17:39:03）在 Vibench 仓库是 81 次、改了代码 55、空心 8，另有 deploy 仓库的 7 次（plan 的表只数了 Vibench 仓库）；「机制优化」（16:40:28）是 230、179、13。用完删掉副本。
+2. `pnpm stack` 上用 Sonnet 建一个有三个 Task 的 Coordinator，进「准备公开」：等改写完，改一个标题、隐藏一个、导出，三个文件都下载下来。再新建一个 Task，确认只多出一条要处理。
+3. 打开导出的网页和两张图片，通读全部文字；从网页里取出 `application/json` 那段数据，和网页本身一起搜索设备名、用户名、目录名、被隐藏的 Task 的原文，一个都不应出现（Agent 的种类 `claude` 是公开的）。
+4. 在托管 Web 上导出一次（`pnpm stack up --hosted`，Playwright 加虚拟验证器用 `pnpm stack passkey-link` 配对），确认没有 CSP 报告、两张缩略图画出来了、三个文件都下载得到。
+5. `pnpm stack dispatcher stop`，打开报告，「提交」一行写「提交现在读不到：设备离线，连接后可以再读一次」；准备公开页提醒导出里不会有提交，照样能导出（数据里 `commits` 是 `none`）。`pnpm stack dispatcher start` 后点「再读一次」，提交出现。最后 `pnpm stack down`。
 
 ### Coordinator 的真实 Sonnet 冒烟检查
 

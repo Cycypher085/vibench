@@ -37,3 +37,13 @@ it('两套命令行批准链接保留同一份验证码', () => {
     { seed: 1216 },
   );
 });
+
+it('设备页两套界面同一个地址，只差 /v1 前缀', () => {
+  expect(v1.devices()).toBe('/v1' + paths.devices());
+  fc.assert(
+    fc.property(fc.stringMatching(/^[A-Za-z0-9_-]{1,40}$/), (id) => {
+      expect(v1.device(id)).toBe('/v1' + paths.device(id));
+    }),
+    { seed: 1218 },
+  );
+});

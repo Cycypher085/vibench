@@ -118,6 +118,11 @@ export interface CoordinatorQuestionAnswerInput {
 
 type NumberedQuestionAnswer = CoordinatorQuestionAnswerInput & { n: number };
 
+export interface CoordinatorPresenceInput {
+  /** Milliseconds since the last input on this work page, from 0 through 600000. */
+  idleMs: number;
+}
+
 export interface CoordinatorReadInput {
   seq: number;
 }

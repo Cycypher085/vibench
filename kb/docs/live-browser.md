@@ -9,7 +9,7 @@ tags:
 
 # agent 在 live 页面上做验证
 
-写给要在 live 的页面上点一点的 agent，和想撤销它的用户。live 的托管页面（`https://app.vibench.dev`）上有一把 agent 专用的通行密钥，账号页「通行密钥」里叫「**Agent 走查**」。它由 Chromium 的虚拟验证器持有，用配对链接添加、在账号页删除，和别的通行密钥一样，没有旁路接口。
+写给要在 live 的页面上点一点的 agent，和想撤销它的用户。live 的托管页面上有 agent 专用的通行密钥，账号页「通行密钥」里叫「**Agent 走查**」（`app.vibench.dev`，2026-12-09 建）和「**Agent 走查（nightly）**」（`nightly.vibench.dev`）。它由 Chromium 的虚拟验证器持有，用配对链接添加、在账号页删除，和别的通行密钥一样，没有旁路接口。
 
 ## 撤销（给用户）
 
@@ -17,12 +17,20 @@ tags:
 
 账号页那一行的「最近使用」是它上次用通行密钥登录的时间。登录状态留在浏览器资料里时不会重新登录，所以实际使用可能比这个时间晚。
 
+## 密钥绑定在站点上
+
+一把通行密钥只认建它的那个站点（主机按 `server.web_origin` 的域名核对），换站点要另建一把。日常发布只发 `nightly.vibench.dev`，live 的 `server.web_origin` 也是它，所以日常用 nightly 那把，带 `--dir ~/.config/vibench-live-browser-nightly`。不带 `--dir` 是 app 站那把。
+
+live 现在认哪个站点：`curl -s -H 'X-Vibench-Api-Version: <API 版本>' -H 'X-Vibench-Tunnel-Version: 1' http://127.0.0.1:4630/api/auth/methods` 的 `webOrigin`（版本号先从 `/api/version` 取）。
+
+站点上的网页比主机旧（例如稳定版 app 站还没发，主机已经是 nightly 的版本）时，页面停在「暂时不能使用」，上方写「网页还没有新版本」和两边的 API、隧道、构建。`open` 遇到它就把这几行打出来退出，登录不了；换用对应站点的那把，或等那个站点发布。
+
 ## 用法
 
 在 `apps/e2e` 里运行。`open` 一直占着进程，agent 放到后台跑。
 
 ```sh
-pnpm live-browser open                 # 打印「已登录」之后可以用了；默认 CDP 端口 9333，--port 可换，--headed 有界面
+pnpm live-browser open --dir ~/.config/vibench-live-browser-nightly   # 打印「已登录」之后可以用了；默认 CDP 端口 9333，--port 可换，--headed 有界面
 export AGENT_BROWSER_SESSION=<自己的名字>
 agent-browser --cdp 9333 snapshot -i   # 之后的操作都带 --cdp 9333
 agent-browser --cdp 9333 screenshot <路径>
@@ -47,8 +55,11 @@ agent-browser --cdp 9333 screenshot <路径>
 ## 建与重建
 
 ```sh
-pnpm live-browser setup                # 向 live 要一条配对链接（vibench pair-link），用虚拟验证器添加「Agent 走查」
+pnpm live-browser setup --dir ~/.config/vibench-live-browser-nightly --name 'Agent 走查（nightly）'
+# 向 live 要一条配对链接（vibench pair-link），用虚拟验证器添加这把密钥
 ```
+
+`vibench pair-link` 是管理命令，Agent 会话里会被拒绝，所以 `setup` 由用户在自己的终端里运行（先经用户同意）。建之前先确认 live 的 `webOrigin` 是要建的那个站点。
 
 撤销之后重建（先经用户同意）：`pnpm live-browser forget`（删掉本机的旧资料），再 `setup`。`setup` 会作废还没用过的配对链接。`setup` 中途失败时看一眼账号页，多出来的「Agent 走查」删掉再来。
 
@@ -56,7 +67,7 @@ pnpm live-browser setup                # 向 live 要一条配对链接（vibenc
 
 ## 凭据在哪
 
-`~/.config/vibench-live-browser/`（目录 0700）：`passkey.json`（0600，通行密钥的私钥）和 `profile/`（浏览器资料，里面有配对和登录状态）。拿到它的人可以从任何地方经中转登录这台主机：不复制到别处，内容不写进总结、日志或仓库。怀疑泄露就在账号页删掉那把通行密钥。
+`~/.config/vibench-live-browser/`（app 站那把）和 `~/.config/vibench-live-browser-nightly/`（nightly 那把），目录都是 0700：`passkey.json`（0600，通行密钥的私钥）和 `profile/`（浏览器资料，里面有配对和登录状态）。拿到它的人可以从任何地方经中转登录这台主机：不复制到别处，内容不写进总结、日志或仓库。怀疑泄露就在账号页删掉那把通行密钥。
 
 ## 本机入口为什么没有
 

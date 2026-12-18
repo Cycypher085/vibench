@@ -70,6 +70,64 @@ async function withWorker(tasks: string[] = []) {
   return { w, id, router, finish };
 }
 
+describe('activity on this Coordinator', () => {
+  it.each(['answer', 'worker', 'settled', 'question'] as const)(
+    '%s waits for recent activity, never mistaking read progress for input',
+    async (why) => {
+      const { w, id, call } = await talking();
+      w.clock.advance(MIN + 1);
+      if (why === 'question') expect(call('ask_user', { questions: [question] }).ok).toBe(true);
+      else
+        recordNotice(w.db, {
+          coordinatorId: id,
+          event: 'reply',
+          ref: 'E:1',
+          occurrence: 1,
+          payload: { why, worker: why === 'worker' ? 'w' : null, text: 'Done.' },
+          at: at(w).toISOString(),
+        });
+      const n = w.coordinators.notices.open()[0]!.id;
+      const t = at(w).getTime();
+      const check = (ms: number) => w.coordinators.notices.check(id, n, new Date(t + ms));
+      const checks = () => [4000, 5000, 59000, 60000].map(check);
+      expect(checks()).toEqual(['hold', 'live', 'live', 'live']);
+      w.clock.advance(1);
+      w.coordinators.markRead(id, 'u', 1);
+      const other = w.create();
+      w.say(other, 'Elsewhere');
+      expect(check(5000)).toBe('live');
+      w.coordinators.markActive(id, 'u', new Date(t - MIN).toISOString());
+      expect(checks()).toEqual(['hold', 'hold', 'hold', 'live']);
+      w.coordinators.markActive(id, 'u', new Date(t).toISOString());
+      expect(check(5000)).toBe('hold');
+      w.coordinators.markActive(id, 'u', at(w).toISOString());
+      expect(checks()).toEqual(['seen', 'seen', 'seen', 'seen']);
+      expect(check(25 * HOUR)).toBe('expired');
+      w.coordinators.end(id);
+      expect(check(5000)).toBe('obsolete');
+    },
+  );
+
+  it('distinguishes the initial message, cancelled words, a new message and an answer during the wait', async () => {
+    for (const action of ['answer', 'say']) {
+      const { w, id, call } = await talking();
+      for (const text of ['First?', 'Second?'])
+        expect(call('ask_user', { questions: [{ ...question, question: text }] }).ok).toBe(true);
+      const [first, second] = w.coordinators.notices.open();
+      const check = (n: number) => w.coordinators.notices.check(id, n, at(w));
+      w.clock.advance(5000);
+      expect(check(first!.id)).toBe('hold');
+      w.coordinators.cancelMessage(id, w.say(id, 'Cancelled'));
+      expect(check(first!.id)).toBe('hold');
+      if (action === 'answer') {
+        w.coordinators.answerGroup(id, w.coordinators.questions(id)[0]!.askedEntry, [{ n: 1, option: 'sqlite' }], 'u');
+        expect(check(first!.id)).toBe('obsolete');
+      } else w.say(id, 'New words');
+      expect(check(second!.id)).toBe('seen');
+    }
+  });
+});
+
 describe('reply notices', () => {
   it('the Router answers the user: one reply notice on the reply, why answer, with its words', async () => {
     const { w, id } = await talking();
@@ -393,11 +451,54 @@ describe('whether a notice still holds', () => {
       .filter((n) => n.event === event && (occurrence === undefined || n.occurrence === occurrence))
       .at(-1)!.id;
 
+  it('a reminder lasts while any group is open, until a newer reminder, expiry or end', async () => {
+    const { w, id, call } = await talking();
+    for (const q of [question, { ...question, question: 'Which cache?' }])
+      expect(call('ask_user', { questions: [q] }).ok).toBe(true);
+    const initial = idOf(w, id, 'question');
+    const remind = (occurrence: number) => {
+      const q = w.coordinators.questions(id)[occurrence - 1]!;
+      w.db.transaction((tx) =>
+        recordNotice(tx, {
+          coordinatorId: id,
+          event: 'question_reminder',
+          ref: 'Q' + q.n,
+          occurrence,
+          payload: {
+            question: q.question,
+            forWorker: null,
+            askedEntry: q.askedEntry,
+            count: 3 - occurrence,
+            waitedMs: HOUR,
+          },
+          at: at(w).toISOString(),
+        }),
+      );
+      return idOf(w, id, 'question_reminder', occurrence);
+    };
+    const first = remind(1);
+    const check = (n: number) => w.coordinators.notices.check(id, n, at(w));
+    expect(check(first)).toBe('live');
+    expect(w.coordinators.notices.check(id, first, at(w, 24 * HOUR + 1))).toBe('expired');
+    expect(call('cancel_question', { id: 'Q1', reason: 'Resolved' }).ok).toBe(true);
+    expect(check(first)).toBe('live');
+    const second = remind(2);
+    expect(check(first)).toBe('obsolete');
+    expect(check(second)).toBe('live');
+    expect(w.coordinators.notices.check(id, initial, at(w, MIN))).toBe('live');
+    expect(call('cancel_question', { id: 'Q2', reason: 'Resolved' }).ok).toBe(true);
+    expect(check(second)).toBe('obsolete');
+    expect(call('ask_user', { questions: [question] }).ok).toBe(true);
+    expect(check(second)).toBe('live');
+    w.coordinators.end(id);
+    expect(check(second)).toBe('obsolete');
+  });
+
   it('a question: while one of its group is open and it is the latest; not once answered; not past 24 hours', async () => {
     const { w, id, call } = await talking();
     expect(call('ask_user', { questions: [question, { ...question, question: 'And the cache?' }] }).ok).toBe(true);
     const n = idOf(w, id, 'question');
-    expect(w.coordinators.notices.check(id, n, at(w))).toBe('live');
+    expect(w.coordinators.notices.check(id, n, at(w, MIN))).toBe('live');
     expect(w.coordinators.notices.check(id, n, at(w, 24 * HOUR + 1))).toBe('expired');
     w.db.transaction((tx) =>
       recordNotice(tx, {
@@ -411,9 +512,9 @@ describe('whether a notice still holds', () => {
     );
     expect(w.coordinators.notices.check(id, n, at(w))).toBe('obsolete');
     const again = idOf(w, id, 'question', 2);
-    expect(w.coordinators.notices.check(id, again, at(w))).toBe('live');
+    expect(w.coordinators.notices.check(id, again, at(w, MIN))).toBe('live');
     expect(call('cancel_question', { id: 'Q1', reason: 'Settled elsewhere' }).ok).toBe(true);
-    expect(w.coordinators.notices.check(id, again, at(w))).toBe('live');
+    expect(w.coordinators.notices.check(id, again, at(w, MIN))).toBe('live');
     w.coordinators.answerGroup(id, w.coordinators.questions(id)[0]!.askedEntry, [{ n: 2, option: 'sqlite' }], 'user-1');
     expect(w.coordinators.notices.check(id, again, at(w))).toBe('obsolete');
   });
@@ -497,7 +598,7 @@ describe('whether a notice still holds', () => {
     });
     const rows = w.db.select().from(crdNotices).where(eq(crdNotices.coordinatorId, id)).all();
     expect(rows.map((r) => r.event).sort()).toEqual(['flag', 'question', 'reply', 'router_stopped']);
-    for (const row of rows) expect(w.coordinators.notices.check(id, row.id, at(w))).toBe('live');
+    for (const row of rows) expect(w.coordinators.notices.check(id, row.id, at(w, MIN))).toBe('live');
     w.coordinators.end(id);
     for (const row of rows) expect(w.coordinators.notices.check(id, row.id, at(w))).toBe('obsolete');
     expect(w.coordinators.notices.check(id, 999, at(w))).toBe('obsolete');

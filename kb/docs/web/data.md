@@ -77,6 +77,7 @@ plan 版本不随会话删除：Server 把它们的 `sessionId` 置空后推 `is
 - **提交**把非空白的 `note` 原样随 `answers` 送出。桌面和手机都在同一条 `user.answer` 气泡末尾显示整组补充。当前托盘的回答到达后收起，Thread 回到回答处，剩下的问题组和下一件都等用户点。别组的回执不切换当前题组。409 和断线都走命令后的补读，不自动重发。
 - **Router 恢复**按当前 Coordinator 区分在途命令。手机上，最终停止用 `switchRouter`，手动额度等待用 `retry`。工作屏记下需要人处理时的 `currentBlock`。重试时 `needsUser` 消失、请求返回 200、会话换掉都不能证明恢复。原批次变成 `done` 才确认恢复。这期间仍能准备答案，等恢复后提交。
 - **Worker 现场**和桌面共用会话、附件与按 Worker 分开的草稿。当前会话发话用 `via: 'session'` 和 `takenOver`，Coordinator 输入框的 `@名字` 仍由 Server 分流。旧会话只读。手机打断和交回按 Coordinator 和 Worker 名字关联在途请求。直接交回的 `handed_back` 带 `summary: false`，不追踪进度。其余交回记录表示已请求总结。会话里本次 `coordinator_handback` 输入已送达且回合未结束才显示正在写总结。同名 Worker 的非空成功 `worker.turn_end` 须回指这条记录的 `#seq`，允许 Router 读取，且所在 `inBatch` 已经 `done`，才显示 Coordinator 已收到总结。缺少依据时保留能确认的进度。详情见 [Agent 消息](../agent-messages.md)。
+- **上报操作**由两种布局的工作页共用 `use-coordinator-presence.ts`。页面可见、窗口有焦点时，有位移的鼠标移动、按下指针、按键、滚轮、触摸才触发 `PUT /api/coordinators/:id/presence`。第一次立即报，15 秒内后续操作到期只补报最近一次，带上距操作的毫秒数。通道断开或版本未确认一致时不报，失败不重试。切换工作页取消旧计时，不修改阅读缓存。
 - **已读同步**走 `PUT /api/coordinators/:id/read`，桌面和手机布局都写。同一主机和账号的列表、全貌、回执对每个 Coordinator 取最大值，独立于业务版本。共享推送中的 `readSeq: null` 不清空个人游标。请求失败不预先消掉待办，回前台和重连时重新核对。已读位置不推送：只有发请求的标签页马上改缓存，别的窗口靠补读（`lib/catch-up.ts`，回前台马上读，前台每 30 秒一次）跟上。切换主机、退出和换代后旧回执失效。全貌补读收到 403 或 404 时，停止展示已缓存的工作屏，允许重读或回首页。
 
 首页（`/coordinators`）和工作页（`/coordinators/:coordinatorId`）的数据由 `ServerSync` 的一部分管（`lib/coordinator-sync.ts`，`sync.coordinators`），同样只有它写缓存；页面只说自己在看什么（`app/coordinator-queries.ts`）。规则的出处是 `kb/plans/coordinator/first-ui.md`「粗刷新、分页和连接代次」。

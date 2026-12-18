@@ -105,8 +105,11 @@ async function request(
       ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}),
       ...(access.auth ? { Authorization: `Bearer ${access.auth}` } : {}),
       ...(apiRoute ? versions : {}),
-      ...('session' in access ? { 'X-Vibench-Session': access.session } :
-        !apiRoute && access.project ? { 'X-Vibench-Project': access.project } : {}),
+      ...('session' in access
+        ? { 'X-Vibench-Session': access.session }
+        : !apiRoute && access.project
+          ? { 'X-Vibench-Project': access.project }
+          : {}),
       Accept: 'application/json',
     },
     redirect: !apiRoute && 'session' in access ? 'follow' : 'error',
@@ -184,7 +187,9 @@ export function refusal(reply: Reply, client = false): CliError {
     return new CliError(`待批准的登录申请最多 5 条，每条自申请起 20 分钟后失效（${error.code}）`);
   if (reply.status === 429 && error?.code === 'upload_limit') {
     const filename = new URL(reply.url).searchParams.get('name');
-    return new CliError(`上传 ${filename} 失败：${error.message}（${error.code}）。尚未创建 Issue，请等暂存附件过期后重试。`);
+    return new CliError(
+      `上传 ${filename} 失败：${error.message}（${error.code}）。尚未创建 Issue，请等暂存附件过期后重试。`,
+    );
   }
   if (['version_mismatch', 'version_required', 'invalid_version'].includes(error?.code ?? ''))
     return new CliError('命令行和 Server 版本不一致，请用与主机 ~/.vibench/bin/vibench 相同版本的命令行');
@@ -192,6 +197,9 @@ export function refusal(reply: Reply, client = false): CliError {
     return new CliError(
       `Server 版本较旧，没有这个命令要用的接口（${reply.method} ${new URL(reply.url).pathname}）。升级 Vibench Server 之后再用。`,
     );
+  if (error?.code === 'coordinator_worker_use_issue_tools')
+    return new CliError('这是 Coordinator 的会话，读写 Issue 用 Issue 工具');
+  if (error?.code === 'report_empty') return new CliError('还没有可以回放的工作');
   if (error?.code === 'invalid_agent_credential')
     return new CliError(
       `Server 不接受这条会话的凭据（invalid_agent_credential：${error.message}）。VIBENCH_SESSION 和 VIBENCH_SESSION_AUTH 要是 Vibench 给同一条会话的。`,
@@ -213,7 +221,13 @@ export function field(reply: Reply, key: string): unknown {
 /** JSON response for CLI operations. A device entry deliberately gives session /api calls an empty 404. */
 export async function api<T>(access: Access, request: Send): Promise<T> {
   const reply = await send(access, request);
-  if ('session' in access && request.path.startsWith('/api/') && reply.status === 404 && reply.body === '')
+  if (
+    'session' in access &&
+    request.path.startsWith('/api/') &&
+    !request.path.startsWith('/api/coordinators/') &&
+    reply.status === 404 &&
+    reply.body === ''
+  )
     throw new CliError('子设备上的会话不能建 Issue，请在主机上的做事会话或 Web 中创建');
   if (reply.status < 200 || reply.status > 299) throw refusal(reply, !('session' in access));
   return reply.body as T;

@@ -1,4 +1,5 @@
 import type { WebEventBus } from '../bus.ts';
+import type { CliLocator } from './agent-access.ts';
 import { deckCoordinatorBackground } from '@vibench/prompts';
 import type { AdmissionCheck } from './issues/core.ts';
 import { isBlank } from './text.ts';
@@ -110,6 +111,7 @@ interface Options {
   gateway: DispatcherGateway;
   agentDirectory: AgentDirectory;
   sessions: SessionsApi;
+  cli: CliLocator;
   isAdmitting: AdmissionCheck;
   now: () => Date;
   random: () => number;
@@ -132,6 +134,7 @@ export class CoordinatorService {
         random,
         sessions,
         log: logger,
+        cliAvailable: (deviceId) => options.cli(db, deviceId) !== null,
         background: ({ hostTag, cwd, deviceId }) => {
           const device = db.select({ name: devices.name }).from(devices).where(eq(devices.id, deviceId)).get();
           return deckCoordinatorBackground(requireProject(db, hostTag).name, cwd, device?.name ?? deviceId);
@@ -352,6 +355,11 @@ export class CoordinatorService {
     if (!found) throw notFound('Task');
     const { coordinatorId: _id, ...task } = found;
     return { ...task, evidence: this.coordinators.taskEvidence(id).get(n) ?? [] };
+  }
+
+  markActive(id: string, user: string, idleMs: number): void {
+    this.require(id);
+    this.coordinators.markActive(id, user, new Date(this.options.now().getTime() - idleMs).toISOString());
   }
 
   markRead(id: string, user: string, seq: number): CoordinatorReadResponse {

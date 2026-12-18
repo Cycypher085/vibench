@@ -1,6 +1,6 @@
 ---
 created: 2026-10-16
-updated: 2026-12-09
+updated: 2026-12-18
 tags:
   - claude
   - proxy
@@ -12,6 +12,8 @@ tags:
 写给配置 Dispatcher 和排查暂停的人：Claude 的流量如何指定代理，什么时候停机，如何恢复。
 
 ## 指定代理
+
+修改代理前先确认目标机器的出站要求。维护者本机的核对步骤见 `kb/confidential/operations-guide.md`，公开快照不含这份指南。
 
 Dispatcher 配置 `claude_proxy`：HTTP(S) 代理地址，或 `none`（直连）；环境变量 `VIBENCH_CLAUDE_PROXY` 优先。**不配置就是 `none`，Claude 直连**（2026-11-14 起；之前缺省是 `http://127.0.0.1:7897`）。需要代理的机器必须显式写上：dev 在 `~/.vibench.dev/dispatcher.toml`，live 用 `vibench config set dispatcher.claude_proxy <代理地址>` 管理（写入 `dispatcher.toml` 的 `claude_proxy`）。换机器后应确认代理端口。空值和非法 URL 会让配置加载失败。
 

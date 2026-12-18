@@ -489,6 +489,65 @@
   color-scheme: dark;
 }
 
+/*
+ * The Coordinator interface (every page outside /v1, <html data-palette>, lib/theme.ts paletteAt): the
+ * panel's surfaces, lines and ink in coordinator.css's neutral greys instead of the enamel, so a
+ * Signal Box part shown there (the shared account, connection and device pages, a dialog, the
+ * page's own ground past its ends) is black, white and grey. The signal colours keep their meaning.
+ */
+:root[data-palette='coordinator'] {
+  --foreground: #1d1d1d;
+  --background: #ffffff;
+  --panel-edge: #e0e0e0;
+  --desk: #f5f5f5;
+  --card: #ffffff;
+  --card-foreground: #1d1d1d;
+  --popover: #ffffff;
+  --popover-foreground: #1d1d1d;
+  --rule: #e8e8e8;
+  --track: #8f8f8f;
+  --plate: #1d1d1d;
+  --plate-ink: #ffffff;
+  --action: #1d1d1d;
+  --action-ink: #ffffff;
+  --pressed: #e4e4e4;
+  --secondary: #f3f3f3;
+  --secondary-foreground: #1d1d1d;
+  --muted: #f3f3f3;
+  --muted-foreground: #5f5f5f;
+  --accent: #ececec;
+  --accent-foreground: #1d1d1d;
+  --border: #e0e0e0;
+  --input: #c4c4c4;
+  --lamp-off: #d2d2d2;
+}
+:root[data-theme='dark'][data-palette='coordinator'] {
+  --foreground: #ececec;
+  --background: #1b1b1b;
+  --panel-edge: #2e2e2e;
+  --desk: #202020;
+  --card: #242424;
+  --card-foreground: #ececec;
+  --popover: #242424;
+  --popover-foreground: #ececec;
+  --rule: #2e2e2e;
+  --track: #767676;
+  --plate: #ececec;
+  --plate-ink: #1b1b1b;
+  --action: #ececec;
+  --action-ink: #1b1b1b;
+  --pressed: #333333;
+  --secondary: #2a2a2a;
+  --secondary-foreground: #ececec;
+  --muted: #2a2a2a;
+  --muted-foreground: #b4b4b4;
+  --accent: #333333;
+  --accent-foreground: #ececec;
+  --border: #3a3a3a;
+  --input: #565656;
+  --lamp-off: #474747;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

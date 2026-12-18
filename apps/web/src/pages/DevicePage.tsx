@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { Link, useParams } from 'react-router';
-import { v1 } from '@/app/paths.ts';
+import { useInterfacePaths } from '@/app/interface.ts';
 import { useDevice, useDevices, useProjects } from '@/app/queries.ts';
 import { api, sync } from '@/app/runtime.ts';
 import { crumbLabel } from '@/components/app-header.tsx';
@@ -42,12 +42,13 @@ export function DevicePage() {
   useUpgradeRefresh(detail.data ? [detail.data] : undefined);
   const device = detail.data;
   const tag = device && deviceTags(devices.data ?? [device]).get(device.id);
+  const here = useInterfacePaths();
 
   return (
     <>
       <TopBar
         crumbs={[
-          { label: '设备', to: v1.devices() },
+          { label: '设备', to: here.devices() },
           { label: device ? <DeviceName device={device} tag={tag} /> : crumbLabel(undefined, detail.error, '设备') },
         ]}
         phoneTitle
@@ -66,6 +67,7 @@ export function DevicePage() {
 }
 
 function Unreadable({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const here = useInterfacePaths();
   if (error instanceof ApiError && error.code === 'not_found') {
     return (
       <FaultBox
@@ -74,7 +76,7 @@ function Unreadable({ error, onRetry }: { error: unknown; onRetry: () => void })
         detail="它可能已经被移除。移除的设备不再显示，它的历史会话仍可在 Issue 里查看。"
       >
         <Button asChild variant="secondary">
-          <Link to={v1.devices()}>回到设备列表</Link>
+          <Link to={here.devices()}>回到设备列表</Link>
         </Button>
       </FaultBox>
     );
@@ -229,6 +231,7 @@ function Readiness({ device }: { device: DeviceDetail }) {
 }
 
 function MasterOf({ device, projects }: { device: DeviceDetail; projects: Project[] | undefined }) {
+  const here = useInterfacePaths();
   if (device.masterOf.length === 0) return <span className="text-muted-foreground">不是任何项目的主设备</span>;
   if (!projects) return <span>{device.masterOf.length} 个项目</span>;
   return (
@@ -237,7 +240,7 @@ function MasterOf({ device, projects }: { device: DeviceDetail; projects: Projec
         const project = projects.find((held) => held.id === id);
         return (
           <li key={id}>
-            <Link to={v1.project(id)} className="underline decoration-input underline-offset-4">
+            <Link to={here.project(id)} className="underline decoration-input underline-offset-4">
               {project?.name ?? id}
             </Link>
           </li>

@@ -1,25 +1,14 @@
 import { parseArgs } from 'node:util';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { match, parseRules } from './rules.ts';
-import { buildTree, fetchPublic, git, push, rawGit, snapshot, sourceOf } from './tree.ts';
-import { checks, entries, scan } from './scan.ts';
+import { filteredTree } from './filtered.ts';
+import { fetchPublic, git, push, snapshot, sourceOf } from './tree.ts';
+import { checks, scan } from './scan.ts';
 import { report } from './report.ts';
 
-const file = 'scripts/public-snapshot/exclude.txt';
 const day = new Date().toLocaleDateString('sv-SE');
 const base = 'tmp/' + day + '-public-snapshot';
 const read = (path: string) => readFileSync(path, 'utf8');
-
-function exclusions(source: string) {
-  const paths = entries(source).map((f) => f.path);
-  const content = paths.includes(file) ? rawGit(['show', source + ':' + file]).toString() : '';
-  if ((existsSync(file) ? read(file) : '') !== content) console.warn('工作区的规则和这次用的不一样，以提交为准');
-  if (!paths.includes(file)) return [];
-  const rules = match(parseRules(content), paths);
-  if (rules[0]?.pattern !== file) throw new Error('首条规则必须排除规则文件自身');
-  return rules;
-}
 
 function validate(message: string, source: string) {
   const lines = message.trim().split('\n');
@@ -60,10 +49,8 @@ function main(temp: string) {
   }
   if (git('rev-parse', '--show-prefix')) throw new Error('请在仓库根目录运行');
   const source = git('rev-parse', '--verify', '--end-of-options', (values.rev ?? 'master') + '^{commit}');
-  const rules = exclusions(source);
+  const { rules, excluded, tree, files } = filteredTree(source, temp);
   const exact = checks();
-  const excluded = [...new Set(rules.flatMap((r) => r.paths))];
-  const tree = buildTree(source, excluded, process.cwd(), temp);
   const short = tree.slice(0, 12);
   const parent = fetchPublic();
   const previous = sourceOf(parent);
@@ -78,9 +65,6 @@ function main(temp: string) {
     return 0;
   }
   if (!rules.length) throw new Error('旧版本没有排除规则，只能重放相同快照，不能发布');
-  const files = entries(tree);
-  const remaining = new Set(files.map((f) => f.path));
-  if (excluded.some((path) => remaining.has(path))) throw new Error('排除不完整，禁止发布');
   mkdirSync(dir, { recursive: true });
   const path = values.message ?? join(dir, 'message.txt');
   const draft = 'Vibench 快照 ' + day + '\n\n待写\n\nSnapshot-Of: ' + source + '\n';

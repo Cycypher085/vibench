@@ -19,6 +19,36 @@ import { agentEnvOf, createIssue, startTestServer } from './support/harness.ts';
 const root = '/api/coordinators';
 const denied = (code: string, status = 403) => ({ status, body: { error: { code } } });
 
+it('records only newer activity on an existing personal mark, leaving read progress alone', async () => {
+  const { server, project, user, host } = await coordinatorProject();
+  server.clock.freeze();
+  const id = await host.create(project.id, user);
+  const path = root + '/' + id;
+  const put = (idleMs: unknown) => server.api.put(path + '/presence', { idleMs });
+  const mark = () =>
+    server.runtime.db.$client
+      .prepare('SELECT seq, updated_at, active_at FROM crd_read_marks WHERE coordinator_id=? AND user=?')
+      .get(id, user);
+  for (const ms of [-1, 1.5, 600001, '1', null]) expect(await put(ms)).toMatchObject(denied('invalid_request', 400));
+  expect(await server.api.put(root + '/missing/presence', { idleMs: 0 })).toMatchObject(denied('not_found', 404));
+  expect(await put(0)).toMatchObject({ status: 200, body: {} });
+  expect(mark()).toBeUndefined();
+  await server.api.post(path + '/end', {});
+  await server.api.post(path + '/reopen', {});
+  await server.api.put(path + '/read', { seq: 1 });
+  const before = mark();
+  expect(before).toMatchObject({ seq: 1, active_at: null });
+  server.clock.advance(3000);
+  const active = server.clock.now().toISOString();
+  server.clock.advance(1000);
+  for (const ms of [1000, 600000]) {
+    expect(await put(ms)).toMatchObject({ status: 200, body: {} });
+    expect(mark()).toEqual({ ...before, active_at: active });
+  }
+  await put(0);
+  expect(mark()).toEqual({ ...before, active_at: server.clock.now().toISOString() });
+});
+
 it('strictly accepts only seq and advances no revision or Router on an open Thread', async () => {
   const server = await startTestServer({}, undefined, { coordinatorPushSchedule: () => () => {} });
   const { host, project, user, dispatcher, coordinators } = await coordinatorProject(server);
@@ -350,7 +380,7 @@ it('keeps Coordinator and actual session reads cookie-only, including historical
     [cli, 'client_not_allowed'],
   ] as const) {
     for (const response of [
-      await api.get(root),
+      ...(api === session ? [await api.get(root), await api.get(root + '/current/work-report/export')] : []),
       await api.post(root, { projectId: project.id }),
       await api.get(target),
       await api.post(`${target}/messages`, { text: 'denied' }),

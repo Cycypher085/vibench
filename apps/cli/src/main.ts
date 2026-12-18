@@ -331,9 +331,10 @@ async function usage(argv: string[]): Promise<string> {
   const base = inSession(process.env)
     ? USAGE + '\n  vibench status [--json]    Read the status of the installed host.\n'
     : CLIENT_USAGE + '\n会话里的命令：\n' + USAGE + HOST_POINTER;
-  if (!argv.includes('--all')) return base;
+  const report = (await import('./work-report.ts')).REPORT_USAGE;
+  if (!argv.includes('--all')) return base + report;
   const { ADMIN_USAGE, OPS_USAGE } = await import('./admin/cli.ts');
-  return `${base}\n${ADMIN_USAGE}\n${OPS_USAGE}`;
+  return `${base}${report}\n${ADMIN_USAGE}\n${OPS_USAGE}`;
 }
 
 /** Save only over a known submitted version, unless the caller explicitly discards local edits. */
@@ -374,6 +375,12 @@ async function main(argv: string[]): Promise<void> {
     return void process.stdout.write((await import('./licenses.ts')).default);
   if (isHiddenEntry(argv[0])) return entry(argv);
   if (isAdminCommand(argv[0])) return admin(argv);
+  if (argv[0] === 'work-report') {
+    const { workReport, REPORT_USAGE } = await import('./work-report.ts');
+    if (asksForHelp(argv)) return void process.stdout.write(REPORT_USAGE);
+    bypassProxy();
+    return workReport(argv.slice(1), inSession(process.env));
+  }
   if (argv.length === 1 && argv[0] === 'skill')
     return void process.stdout.write(renderSkill(COMPILED ? process.execPath : 'vibench', inSession(process.env)));
   if (inSession(process.env)) {

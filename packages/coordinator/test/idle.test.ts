@@ -1,12 +1,12 @@
 import { describe, expect, it } from '@vibench/test-kit';
 import { claude } from '@vibench/sessions/testing';
-import { insertEntry } from '../src/store.ts';
+import { insertEntry, setIdleReminded } from '../src/store.ts';
 import type { WorkerIdleContent } from '../src/types.ts';
 import { ScriptedRouter } from './support/scripted-router.ts';
 import { seam, type WorldOptions } from './support/world.ts';
 
 // Idle Workers (kb/plans/coordinator/clocks-and-recovery.md「时钟」「空闲」, B3; criterion 13): one idle past
-// idleRemindMs, every turn it ended in the Thread, is told to the Router once a spell. A spell starts when
+// idleRemindMs, every turn it ended in the Thread, is recorded once a spell. A spell starts when
 // it went idle, when a Question asked for it was settled, or when the coordinator was reopened.
 
 const MIN = 60_000;
@@ -157,8 +157,9 @@ describe('the idle clock', () => {
     'idle past the line (%s): the Router told once; kept, never again',
     async (role) => {
       const world = await idle({}, role);
-      const { w, id, worker, idles, ended, answer } = world;
+      const { w, id, worker, idles, ended, answer, router } = world;
       await finish(world);
+      const baseline = router.sent.length;
       expect(worker().state).toMatchObject({ state: 'idle', since: ended });
       await w.tick(IDLE - SETTLE);
       expect(idles()).toEqual([]);
@@ -179,8 +180,97 @@ describe('the idle clock', () => {
         await answer();
       }
       expect(idles()).toHaveLength(1);
+      expect(router.sent).toHaveLength(baseline + 1);
     },
   );
+
+  it('shows idle with an unfinished Task only on the Thread, even after another batch', async () => {
+    const world = await idle({}, undefined, ['Build']);
+    const { w, id, router, ended, idles, worker } = world;
+    await finish(world);
+    expect(w.coordinators.tasks(id)[0]!.status).toBe('doing');
+    const baseline = router.sent.length;
+    await w.tick(IDLE + 1);
+    await w.tick(3 * IDLE);
+    expect(idles()).toMatchObject([
+      {
+        expects: null,
+        inBatch: null,
+        links: [name, 'T1'],
+        content: { since: ended, tasks: ['T1'] },
+      },
+    ]);
+    expect(worker().idleRemindedFor).toBe(ended);
+    expect(router.sent).toHaveLength(baseline);
+    w.say(id, 'What is next?');
+    await w.settle();
+    expect(router.sent).toHaveLength(baseline + 1);
+    const sent = router.sent.at(-1)!;
+    expect(idles()[0]!.inBatch).toBeNull();
+    expect(sent.text).not.toContain('has been idle for');
+    const list = w.call(id, 'list', { what: 'entries' });
+    expect(list.ok && list.text).toContain('What is next?');
+    expect(list.ok && list.text).not.toContain('has been idle for');
+    expect(w.call(id, 'read', { id: 'E:' + idles()[0]!.seq }).ok).toBe(false);
+    expect(sent.text).toContain('What is next?');
+  });
+
+  it.each(['done', 'dropped'] as const)('waits a full interval after the last Task is %s', async (status) => {
+    const world = await idle({}, undefined, ['Build']);
+    const { w, id, idles, router, ended } = world;
+    await finish(world);
+    await w.tick(IDLE + 1);
+    w.say(id, 'Close the Task.');
+    await w.settle();
+    const reply = 'E:' + w.thread(id).find((entry) => entry.kind === 'worker.turn_end')!.seq;
+    const result =
+      status === 'done'
+        ? w.call(id, 'set_task_status', { id: 'T1', status, approval_entry: reply })
+        : w.call(id, 'drop_task', { id: 'T1' });
+    expect(result.ok).toBe(true);
+    const closed = w.clock.now().toISOString();
+    await world.answer();
+    const baseline = router.sent.length;
+    await w.tick(0);
+    await w.tick(IDLE);
+    expect(idles()).toHaveLength(1);
+    expect(router.sent).toHaveLength(baseline);
+    await w.tick(1);
+    expect(idles().map((e) => [e.expects, e.content.since])).toEqual([
+      [null, ended],
+      ['act', closed],
+    ]);
+    expect(router.sent).toHaveLength(baseline + 1);
+  });
+
+  it('does not repeat an idle spell already reported before the upgrade', async () => {
+    const world = await idle({}, undefined, ['Build']);
+    await finish(world);
+    setIdleReminded(world.w.db, world.id, name, world.ended);
+    await world.w.tick(10 * IDLE);
+    expect(world.idles()).toEqual([]);
+  });
+
+  it('five idle Workers with Tasks and an open Question add no turns in 100 minutes', async () => {
+    const world = await idle({ quietMs: 8 * MIN }, undefined, ['One', 'Two', 'Three', 'Four', 'Five']);
+    const { w, id, router, idles } = world;
+    await finish(world);
+    for (let n = 2; n <= 5; n++) {
+      const worker = 'builder' + n;
+      expect(w.call(id, 'open_worker', { name: worker, message: 'Build it.', task: 'T' + n }).ok).toBe(true);
+      const sessionId = w.coordinators.worker(id, worker)!.sessions[0]!.sessionId;
+      await w.started(id, { sessionId });
+      await finish({ ...world, sessionId, input: w.inputs(id, sessionId)[0]!.inputId });
+    }
+    expect(w.call(id, 'ask_user', { questions: [question] }).ok).toBe(true);
+    await w.settle();
+    const baseline = router.sent.length;
+    for (let i = 0; i < 10; i++) await w.tick(IDLE);
+    expect(router.sent).toHaveLength(baseline);
+    expect(w.thread(id).some((entry) => entry.content.event === 'quiet')).toBe(false);
+    expect(idles().map((e) => e.expects)).toEqual(Array(5).fill(null));
+    expect(new Set(idles().map((e) => e.content.worker)).size).toBe(5);
+  });
 
   it('lists the Tasks on its hands, not those done', async () => {
     const world = await idle({}, undefined, ['One', 'Two']);

@@ -4,13 +4,8 @@ import { cancelled, hiddenFromRouter, saidInSession } from '../../src/entries.ts
 import { crdEntries, type EntryRow } from '../../src/schema.ts';
 import type { TestDb } from './db.ts';
 
-// hiddenFromRouter hits nothing but the talk in a Worker's session (kb/plans/coordinator/
-// coordinator-interactions.md G1a「hiddenFromRouter：对 10b 做完时的各种 entry 一条都不命中」): checked on
-// the Thread of every test world when its test ends, so that every kind of entry any test makes, now and
-// later, is the sample. Hidden and allowed: the words said in the session, and a Worker's turn whose
-// every E:n is such words, or a delivery failure for such words; and the user's words cancelled.
-
-/** Anything hidden without evidence of a private input, turn or delivery failure. */
+// Check every test world's Thread for entries the Router cannot see. Require independent evidence
+// of private speech, cancelled words or an idle record kept on the Thread for the user.
 function unexplainedHidden(rows: EntryRow[]): EntryRow[] {
   const taken = new Set<string>();
   const said = new Set<string>();
@@ -54,6 +49,8 @@ function unexplainedHidden(rows: EntryRow[]): EntryRow[] {
     if (cancelled(e)) return e.kind !== 'user.message' || e.inBatch !== null || e.inputId !== null;
     if (e.kind === 'user.message') return !taken.has(key + e.to) || !saidInSession(e);
     if (e.kind === 'worker.turn_end') return !taken.has(key + e.from) || !turn;
+    if (e.kind === 'system.event' && e.content.event === 'worker_idle')
+      return e.expects !== null || e.inBatch !== null || !Array.isArray(e.content.tasks) || !e.content.tasks.length;
     return !privateDelivery(e) && !privateFile(e);
   });
 }

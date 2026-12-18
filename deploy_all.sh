@@ -69,8 +69,8 @@ elif [ "$DRY" != 1 ] && [ "$SKIP_LIVE" != 1 ] && in_session; then
   exit 1
 fi
 
-# 托管 Web 和 live 的产物由哪些路径决定（依赖见各自的 package.json）。中转按它的包实际会不会变判断，见 relay_changed。
-WEB_PATHS=(apps/web packages/connection packages/http packages/noise pnpm-lock.yaml deploy/hosted)
+# 子包目录从目标提交推导，见下方 web-paths.ts。
+WEB_PATHS=(pnpm-lock.yaml deploy/hosted)
 LIVE_PATHS=(. ':!kb' ':!*.md')
 
 [ "$(git rev-parse --abbrev-ref HEAD)" = master ] || { echo "要在 master 上运行" >&2; exit 1; }
@@ -105,6 +105,10 @@ if [ "$DETACH" = 1 ] && [ "${deploy_child:-}" != "$$" ]; then
   ' -- "$log" -c "$runner" "./${0##*/}" "${ARGS[@]}" --ref "$TARGET"
 fi
 git diff --quiet HEAD || echo "提醒：工作区有未提交的改动，它们不会被发布。"
+
+# 单独取结果，避免进程替换吞掉依赖解析的失败状态。兼容 macOS Bash 3.2。
+web_dirs=$("${NODE[@]}" deploy/hosted/web-paths.ts "$TARGET")
+while IFS= read -r dir; do WEB_PATHS+=("$dir"); done <<<"$web_dirs"
 
 echo "查询线上版本…"
 live_sha=""

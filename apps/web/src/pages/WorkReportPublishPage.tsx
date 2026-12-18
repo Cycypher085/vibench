@@ -2,9 +2,11 @@ import type { CoordinatorWorkReportResponse } from '@vibench/http';
 import { useEffect, useRef } from 'react';
 import { Link, useParams } from 'react-router';
 import { paths } from '@/app/paths.ts';
-import { useRewriteWorkReport, useSaveWorkReportLabels, useWorkReport } from '@/app/queries.ts';
+import { useConfirmWorkReport, useRewriteWorkReport, useSaveWorkReportLabels, useWorkReport } from '@/app/queries.ts';
 import { ApiError } from '@/lib/api/client.ts';
-import { checkReportLabels } from '@/lib/work-report/check.ts';
+import { checkReportLabels } from '@vibench/work-report/check.ts';
+import { ExportFiles, useExport } from '@/features/work-report/export/Export.tsx';
+import { TEMPLATE_PATH } from '@vibench/work-report/template.ts';
 import { Publish } from '@/features/work-report/publish/Publish.tsx';
 import { NO_WORK, NO_WORK_HINT } from '@/features/work-report/text.ts';
 import '@/features/work-report/work-report.css';
@@ -21,6 +23,7 @@ export function WorkReportPublishPage() {
   const { commits } = useReportCommits(coordinatorId);
   const rewrite = useRewriteWorkReport(coordinatorId);
   const save = useSaveWorkReportLabels(coordinatorId);
+  const { confirm, revoke } = useConfirmWorkReport(coordinatorId);
   const data = query.data;
 
   const asked = useRef(false);
@@ -31,8 +34,17 @@ export function WorkReportPublishPage() {
     if (shouldRewrite(data)) startRewrite();
   }, [data, query.isFetchedAfterMount, startRewrite]);
 
-  const problem = save.error
+  const exported = useExport(loadTemplate);
+  const exportState = exported.state;
+
+  const problem = exportState.state === 'failed'
+    ? `没有导出成：${exportState.reason}`
+    : save.error
     ? `没有存上：${message(save.error)}`
+    : confirm.error
+    ? `没有确认成：${message(confirm.error)}`
+    : revoke.error
+    ? `没有收回：${message(revoke.error)}`
     : rewrite.error && !(rewrite.error instanceof ApiError && rewrite.error.status === 409)
       ? `没能开始改写：${message(rewrite.error)}`
       : null;
@@ -60,6 +72,16 @@ export function WorkReportPublishPage() {
             onSave={(labels) => save.mutate({ labels })}
             onRewrite={() => rewrite.mutate()}
             problem={problem}
+            onExport={exported.start}
+            exporting={exportState.state === 'making'}
+            onConfirm={(labels) => confirm.mutate({ labels })}
+            onRevoke={() => revoke.mutate()}
+            confirming={confirm.isPending || revoke.isPending}
+            exported={
+              exportState.state === 'done' ? (
+                <ExportFiles files={exportState.files} pub={exportState.pub} onBack={exported.reset} />
+              ) : undefined
+            }
             back={
               <Link className="btn" to={paths.coordinatorReport(coordinatorId)}>
                 回到报告
@@ -76,6 +98,13 @@ export function WorkReportPublishPage() {
 function shouldRewrite(data: CoordinatorWorkReportResponse) {
   if (data.rewrite) return false;
   return checkReportLabels(data).rows.some((row) => !row.label);
+}
+
+/** The exported page's template, from where the Web is served (local and hosted alike). */
+async function loadTemplate() {
+  const response = await fetch(TEMPLATE_PATH, { cache: 'no-cache' });
+  if (!response.ok) throw new Error(`读不到导出网页的模板（${response.status}）`);
+  return response.text();
 }
 
 function message(error: Error) {

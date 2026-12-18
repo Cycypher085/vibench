@@ -1,0 +1,1 @@
+ALTER TABLE `crd_read_marks` ADD `active_at` text;

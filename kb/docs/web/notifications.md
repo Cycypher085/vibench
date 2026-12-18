@@ -77,17 +77,20 @@ Web Push 的 attention 通知标题是 `#N 标题`，序号来自主机的 notic
 
 待确认的通知用 Server 给的 `confirmCount` 写「还有 N 项要你确认」；开发完成的通知写「开发完成，等你看」。普通 Issue 卡片没有数量时不编造 0 项。主页面和 service worker 共享这套文字。
 
+提问和回复由 Server 先等 5 秒。你在这个 Coordinator 里前一分钟有过操作，最多等到通知后 60 秒。期间你在前台有焦点的工作页操作、发言或答题就不推，已弹出的不收回。只开着页面、自动滚动、已读位置前进、在别处操作都不算。未答题从最后一次操作起再等当前间隔。再通知、阻塞 Flag 和 Router 停下不等这几秒。
+
 Coordinator 的通知（`lib/push-notice.ts` 的 `coordinatorDisplay`）标题是「〈Coordinator 的标题，没有就是「新的 Coordinator」〉 · 〈什么事〉」：
 
 | 事 | 标题后半 | 正文 | 点开去 |
 |---|---|---|---|
-| 一组 Question | 「有问题等你回答」，几题时「N 个问题等你回答」 | 第一题，替 Worker 问的写「〈Worker〉 问：…」；再提醒时另起一行「已经等了 N 分钟」 | 那一组（`?question=n`）：桌面是工作页上展开的回答卡；手机直接打开答题层，首次进入停在这一组的第一道待答题，有草稿时可恢复到上次的题目或核对页 |
+| 一组 Question | 「有问题等你回答」，几题时「N 个问题等你回答」 | 第一题，替 Worker 问的写「〈Worker〉 问：…」 | 那一组（`?question=n`）：桌面是工作页上展开的回答卡；手机直接打开答题层，首次进入停在这一组的第一道待答题，有草稿时可恢复到上次的题目或核对页 |
+| Question 再通知（`question_reminder`） | 全部待答题共「N 个问题等你回答」，只有一题时「有问题等你回答」 | 最早仍待答的一组里第一道待答题，替 Worker 问的写「〈Worker〉 问：…」。另起一行「最久的已经等了 N 分钟」，只有一题时「已经等了 N 分钟」 | 最早仍待答的那一组（`?question=n`，n 是这组首题的编号） |
 | Router 的回复（这一回合里也提了问题的不记，只有问题那一条；这组问题在发出前都被取消了的话，两条都不发） | 「Coordinator 回复了你」，回完事情都停下来了是「Coordinator 回复了，事情都停下来了」 | 回复的开头 | 工作页（`?reply=<seq>`）：手机滚到那条回复；桌面还不认这个参数，停在末尾 |
 | Worker 回复你在会话里说的话（无论是否接管，无输入的自动续跑不算） | 「〈Worker〉 回复了你」 | 回复的开头 | 工作页上那个 Worker 的会话（`?worker=`） |
 | 挡住进展的 Flag | 「F1 挡住了进展」 | Flag 的标题 | 那个 Flag（`?flag=n`）：桌面是左栏里的它；手机没有左栏，工作页底部出现它的卡（标题、影响、已阻塞多久，看现场、直达 Flag 文字里提到的 Worker，或「全部 Worker」，见 `data.md`「Coordinator 页面」） |
 | Router 停下要人管 | 「Coordinator 停下了，要你处理」，在等额度是「Coordinator 在等额度，要你处理」 | 错误的第一行，没有就是「打开看看怎么继续」 | Router 停下的地方（`?focus=router`） |
 
-同一件事一条通知（tag `vibench:<主机>:crd:<Coordinator ID>:<event>:<ref>`），再提醒时替换并重新响。Coordinator ID、`ref`、Worker 名字的形状不对就当读不懂，显示「Vibench 有新的待处理事项」。从通知进到工作页之后回去：桌面点 Home 回到这个 Coordinator 所在项目的 Deck（没有从 Deck 带来的来源时用工作页读到的项目，Deck 第 22 条只管桌面）；手机（窄于 768 像素）没有 Home，左上角的返回（「回待办首页」）去 Coordinator 首页 `/`，那里是所有 Coordinator 的「等你处理」和列表，不是项目。
+首次提问和其他事件的 tag 为 `vibench:<主机>:crd:<Coordinator ID>:<event>:<ref>`。再通知用 `vibench:<主机>:crd:<Coordinator ID>:question_reminder`，即使换组也替换上一条再通知并重新响，保留每组的首次通知。Coordinator ID、`ref`、Worker 名字的形状不对就当读不懂，显示「Vibench 有新的待处理事项」。从通知进到工作页之后回去：桌面点 Home 回到这个 Coordinator 所在项目的 Deck（没有从 Deck 带来的来源时用工作页读到的项目，Deck 第 22 条只管桌面）；手机（窄于 768 像素）没有 Home，左上角的返回（「回待办首页」）去 Coordinator 首页 `/`，那里是所有 Coordinator 的「等你处理」和列表，不是项目。
 
 ### 点开去哪
 

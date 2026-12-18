@@ -94,6 +94,7 @@ import { formatClock } from '../../lib/format.ts';
 import type { CoordinatorActions, CoordinatorWork } from './CoordinatorWorkPage.tsx';
 import { ArtifactChips } from './Artifacts.tsx';
 import { CallFolds, FoldedCalls, useCallFolds } from './CallFold.tsx';
+import { useEntryState } from '../../app/entry-memory.ts';
 import { OpenIssueDialog } from './open-issue.ts';
 import { IssueCallCard } from './IssueCard.tsx';
 import { FileLinks, type MessageFileLinks } from './MessageFiles.tsx';
@@ -311,6 +312,7 @@ export function ThreadColumn({
       pin(line);
       toggle(seqs);
     },
+    settle: follow.settle,
   };
   // Opened at the end, the rows grow below the line pressed: the follower must not pull them up to the end.
   useLayoutEffect(() => {
@@ -1229,7 +1231,7 @@ function Input({
             />
             <span>回合中发出，当时仍在工作</span>
           </div>
-          <span className="full">{entry.content.text}</span>
+          <LongWords seq={entry.seq} text={entry.content.text} />
         </div>
         <span className="tm">{formatClock(entry.at)}</span>
       </div>
@@ -1290,6 +1292,56 @@ function Input({
         <SystemDetail entry={entry} />
       </span>
     </div>
+  );
+}
+
+/**
+ * A Worker's words in a turn, folded to their first six lines when longer (CSS, so the cut follows the width) and
+ * opened in place. Open or not is kept by seq for the history entry: what arrives later, or the batch taking the
+ * message, does not close it again.
+ */
+function LongWords({ seq, text }: { seq: number; text: string }) {
+  const { settle } = useContext(CallFolds);
+  const [open, setOpen] = useEntryState(`worker-message:${seq}`, false);
+  const [cut, setCut] = useState(false);
+  const words = useRef<HTMLSpanElement>(null);
+  const pressed = useRef(false);
+  useLayoutEffect(() => {
+    const element = words.current;
+    if (!element || open) return;
+    const measure = () => setCut(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open, text]);
+  // Opened at the end, the words grow under the reader: the follower must not pull them up to the end.
+  // Closed below their start, the reader is taken back to it rather than left further down the Thread.
+  useLayoutEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    settle();
+    if (!open) words.current?.closest('.th-row')?.scrollIntoView({ block: 'nearest' });
+  }, [open, settle]);
+  return (
+    <>
+      <span ref={words} className={`full${open ? '' : ' clamp'}`}>
+        {text}
+      </span>
+      {cut || open ? (
+        <button
+          type="button"
+          className="lnk more"
+          aria-expanded={open}
+          onClick={() => {
+            pressed.current = true;
+            setOpen(!open);
+          }}
+        >
+          {open ? '收起' : '展开全文'}
+        </button>
+      ) : null}
+    </>
   );
 }
 

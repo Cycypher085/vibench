@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>术语表 · Vibench 文档</title>
+<meta name="description" content="界面上这个词是什么意思">
+<link rel="stylesheet" href="/docs/docs.css">
+<script defer src="/docs/docs.js"></script>
+</head>
+<body class="lp day">
+<header class="bar">
+  <div class="wrap">
+    <a class="wordmark" href="/">VIBENCH</a>
+    <nav>
+      <a href="/docs/">文档</a>
+      <a href="https://github.com/reorx/vibench">GitHub</a>
+      <a class="kb go sm" href="/#install">安装</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap layout">
+  <aside>
+    <button aria-expanded="false" aria-controls="contents" hidden>目录</button>
+    <nav id="contents" aria-label="文档目录"><a href="/docs/">文档</a>
+<strong>上手</strong>
+<a href="/docs/install">安装</a>
+<a href="/docs/setup">第一次设置</a>
+<a href="/docs/first-coordinator">派第一件活</a>
+<a href="/docs/work-page">主工作界面</a>
+<a href="/docs/how-it-works">它是怎么运转的</a>
+<a href="/docs/phone">在手机上用</a>
+<strong>查阅</strong>
+<a href="/docs/privacy">隐私与数据</a>
+<a href="/docs/upgrade">升级</a>
+<a href="/docs/troubleshooting">出问题怎么办</a>
+<a href="/docs/glossary" aria-current="page">术语表</a></nav>
+  </aside>
+  <main>
+    <article>
+      <h1>术语表</h1>
+      <p>界面上的词在这里查，按你上手时碰到的先后排。</p>
+<h2 id="和你对话替你干活的">和你对话、替你干活的</h2>
+<h3 id="coordinator">Coordinator</h3>
+<p>你只跟它对话。它负责把一件事拆成 Task、派给 Worker、盯住进度，要你拿主意时来问你；一个 Coordinator 跟着一个目标走，可以跨几天，做完了结束它。它本身是一条你订阅的 Claude Code、Codex 或 Antigravity 会话，详见<a href="/docs/how-it-works">它是怎么运转的</a>。</p>
+<h3 id="worker">Worker</h3>
+<p>Coordinator 为一块具体活开的一个 Agent，有自己的名字说明它在做什么，列在工作页右栏的 <code>Workers</code> 里。怎么查看它的会话、接管和打断，见<a href="/docs/work-page#右侧栏workers-列表与会话">主工作界面 · 右侧栏</a>。</p>
+<h3 id="角色">角色</h3>
+<p>指 Worker 干哪类活，比如规划（<code>plan</code>）、设计（<code>design</code>）、写代码（<code>develop</code>）、写界面（<code>ui-develop</code>）、验证（<code>verify</code>）、杂活（<code>chore</code>）等，完整列表见<a href="/docs/setup#第-3-步默认配置">第一次设置第 3 步</a>。每个角色可以用不同的模型，写在下面说的「配置文件」里。</p>
+<h3 id="harness">harness</h3>
+<p>Claude Code、Codex、Antigravity 这类 Agent 的命令行程序。Vibench 里每个 Coordinator 和 Worker 都是一条 harness 会话，用你自己的订阅额度。</p>
+<h2 id="一件活里的东西">一件活里的东西</h2>
+<h3 id="task">Task</h3>
+<p>能交给 Worker 的一件具体工作，编号 <code>T1</code>、<code>T2</code>……，建好以后内容不改，要改就另建一个。列表、五种状态和详情页说明见<a href="/docs/work-page#tasks任务清单">主工作界面 · Tasks</a>。</p>
+<h3 id="提问答题面板">提问、答题面板</h3>
+<p>Coordinator 要你定夺的事，编号 <code>Q1</code>、<code>Q2</code>……，会攒成一组一次问完；答题面板是你集中回答这组问题的地方。提问条和答题面板的用法见<a href="/docs/work-page#提问条与答题面板">主工作界面 · 提问条与答题面板</a>。</p>
+<h3 id="decision决定">Decision（决定）</h3>
+<p>已经定下来、之后要照着做的决定，编号 <code>D1</code>、<code>D2</code>……，见<a href="/docs/work-page#decisions决定">主工作界面 · Decisions</a>。</p>
+<h3 id="flag提请注意的事">Flag（提请注意的事）</h3>
+<p>Coordinator 觉得你迟早要知道的事，或者只能由你动手做的操作，编号 <code>F1</code>、<code>F2</code>……，挡着工作的会标出来。详情和阻塞显示见<a href="/docs/work-page#flags提请注意的事">主工作界面 · Flags</a>。</p>
+<h3 id="artifact">Artifact</h3>
+<p>Worker 交上来给你看的文件（方案、报告、设计稿、截图等），编号带版本（如 <code>A3-1</code>），交了就不改，再交就是下一版。分组和文件查看器见<a href="/docs/work-page#artifacts交上来的文件">主工作界面 · Artifacts</a>。</p>
+<h3 id="status现状">Status（现状）</h3>
+<p>这个 Coordinator 的目标、当前进展和下一步，由 Coordinator 维护，位于左栏最上方。见<a href="/docs/work-page#status现状">主工作界面 · Status</a>。</p>
+<h3 id="时间线">时间线</h3>
+<p>工作页中间那一栏，按先后记着你说的话、Coordinator 做的每个动作，以及 Worker 交回来的结果。详述见<a href="/docs/work-page#时间线内容">主工作界面 · 时间线内容</a>。</p>
+<h3 id="recap">Recap</h3>
+<p>把你上次发消息之后发生的事整理成一页，要你处理的排在最前面，每条都能点回原记录。怎么触发见<a href="/docs/work-page#状态条与底部输入框">主工作界面 · 状态条与底部输入框</a>。</p>
+<h3 id="overview">Overview</h3>
+<p>按工作线汇总所有任务现在各到哪了、在等谁的快照卡片。和 Recap 的区别在于：Recap 按时间回顾「你不在时发生了什么」，Overview 按工作线看「整件事现在到哪了」。见<a href="/docs/work-page#时间线内容">主工作界面 · 时间线内容</a>。</p>
+<h3 id="接管交回">接管、交回</h3>
+<p>由你直接接手一个 Worker 对话，接管期间 Coordinator 看不到这段对话，也不会给它发话或打断它；聊完再交回给 Coordinator。操作见<a href="/docs/work-page#单个-worker-的会话">主工作界面 · 单个 Worker 的会话</a>。</p>
+<h3 id="endreopen">End、Reopen</h3>
+<p>结束一个 Coordinator（结束后只能看、不能说话）和重新打开让它接着做的两个动作，在<a href="/docs/work-page#顶栏与标题菜单">主工作界面 · 顶栏与标题菜单</a>里。</p>
+<h2 id="首页和项目">首页和项目</h2>
+<h3 id="deck">Deck</h3>
+<p>Vibench 的首页，把所有项目里「等你处理」的事、正在做的 Coordinator 和顶部的开工框（写一句话回车开工）收在一页里，一眼看全。</p>
+<h3 id="project">Project</h3>
+<p>你 Mac 上的一个 git 仓库，登记进 Vibench 后才能在它上面开 Coordinator。</p>
+<h3 id="issue">Issue</h3>
+<p>轻量的记录：突然想到的事可以在首页开工框按 <code>⌘↵</code> 先记下来，以后再挑一条开工；Coordinator 在工作过程中也会自己建 Issue、写评论。</p>
+<h2 id="设备和连接">设备和连接</h2>
+<h3 id="主机设备">主机、设备</h3>
+<p>主机是装了 Vibench、你登录的那台 Mac；设备是一台运行 Vibench 后台服务的 Mac（单台 Mac 使用时指的就是同一台）。从右上角菜单进「设备」可以查看状态和系统授权。</p>
+<h3 id="中转">中转</h3>
+<p><code>relay.vibench.dev</code>，手机连回 Mac 时经过的服务器。它只原样转发端到端加密后的数据，看不到内容，详见<a href="/docs/privacy#中转看得到什么">隐私与数据</a>。</p>
+<h3 id="邀请码">邀请码</h3>
+<p>让你的 Mac 加入中转、手机才能连回来的凭证。在<a href="/survey">调查页</a>（落地页「向我索取」）申请，拿到后在终端运行 <code>vibench relay join</code>。</p>
+<h3 id="通行密钥">通行密钥</h3>
+<p>手机登录 Vibench 的方式，扫码配对时在手机上登记；Mac 上的浏览器用你在终端里设的用户名和密码登录。</p>
+<h2 id="设置和运行">设置和运行</h2>
+<h3 id="设置向导">设置向导</h3>
+<p>装完 Vibench 后在浏览器里走的六步（系统授权、Agent、默认配置、手机、第一个 Project、跑第一个 Coordinator），和终端里的 <code>vibench setup</code> 不是一回事。没走完时，首页有「设置还差 N 步」的卡片，菜单里有「设置向导」。</p>
+<h3 id="系统授权">系统授权</h3>
+<p>macOS「隐私与安全性」里给 Vibench（<code>Vibench.app</code>）的权限，包括完全磁盘访问、辅助功能、屏幕录制、控制其他 App、本地网络和开发者工具，详见<a href="/docs/setup#第-1-步系统授权">第一次设置第 1 步</a>。</p>
+<h3 id="配置文件">配置文件</h3>
+<p><code>~/.agents/coordinator.yaml</code>，写着 Coordinator 和各角色用什么模型；项目里的 <code>.agents/coordinator.yaml</code> 会整份替换它。都没有就用内置配置，删掉也会回到内置配置；平时想改，直接跟 Coordinator 说就行。</p>
+<h3 id="额度">额度</h3>
+<p>你那家 Agent 订阅的用量限制，页面上会显示剩余。用完时 Claude Code 和 Codex 会等恢复后自动接着做；Antigravity 自动重试两次后停下来，等你回来点「重试」或「换一条会话再试」（手机端在可以换会话时只保留「换一条会话再试」）。</p>
+<h3 id="会话自己停了">会话自己停了</h3>
+<p>任何一条会话（Coordinator 或 Worker）安静超过 60 分钟（时限可改、可关），Vibench 会先停掉它的进程省资源；正在跑后台任务或在等额度的不会停。新版界面上没有专门字样提示，这不是故障——你再发消息时它会自动恢复并接着原来的上下文，第一句回复可能慢几秒，详见<a href="/docs/troubleshooting#回复以后很久才有动静">出问题怎么办</a>。</p>
+<h3 id="稳定版常规版修复版">稳定版、常规版、修复版</h3>
+<p>稳定版是公开发布在 GitHub Releases 上的版本。常规版（例如 <code>1.1.0</code>）攒了一批新功能，涉及接口或隧道版本变化时，手机网页和 Mac 要配套更新；修复版（例如 <code>1.0.1</code>）只修紧急问题，按发布检查不会改动接口、隧道、协议或数据结构，不要求手机配套升级。</p>
+    </article>
+    <footer><nav aria-label="翻页"><a rel="prev" href="/docs/troubleshooting"><small>上一篇</small>出问题怎么办</a></nav></footer>
+  </main>
+</div>
+</body>
+</html>

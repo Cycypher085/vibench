@@ -78,14 +78,17 @@ async function subscribe(server: TestServer, endpoint: string) {
 }
 
 /** A Coordinator whose Router is in its first turn, and a way to ask the user from it. */
-async function asking(server: TestServer) {
+async function asking(server: TestServer, recent = false) {
   server.clock.freeze();
+  // Delivery-only scenarios start with an old user message and no grace period.
+  if (!recent) server.clock.advance(-MIN - 1);
   const { dispatcher, project, host, user, coordinators } = await coordinatorProject(server);
   const id = await host.create(project.id, user);
   expect((await server.api.post(`/api/coordinators/${id}/messages`, { text: 'Start' })).status).toBe(201);
   const router = (await dispatcher.waitForCommand('session.start')).payload.sessionId as string;
   await started(dispatcher, router);
   const input = (await dispatcher.waitForCommand('session.send')).payload;
+  if (!recent) server.clock.advance(MIN + 1);
   const call = (tool: string, args: unknown) =>
     coordinators.callTool({ coordinatorId: id, sessionId: router }, tool, args);
   return { id, call, coordinators, dispatcher, router, input };
@@ -118,9 +121,70 @@ async function tick(server: TestServer, ms = 0) {
   await settle(server);
 }
 
-it('a group of three Questions: one push to each subscription, with the IDs to find it; not again', async () => {
+async function presenceCase(recent: boolean) {
   const push = pushService();
   const server = await startTestServer({}, undefined, { ...options, pushSender: push.sender });
+  await subscribe(server, PHONE);
+  const { id, call, coordinators } = await asking(server, true);
+  coordinators.markRead(id, 'u', 1);
+  if (!recent) server.clock.advance(MIN + 1);
+  expect(call('ask_user', { questions: [question('Choice?')] }).ok).toBe(true);
+  await settle(server);
+  return {
+    server,
+    push,
+    id,
+    active: (ms = 0) => coordinators.markActive(id, 'u', new Date(server.clock.now().getTime() - ms).toISOString()),
+  };
+}
+
+it.each([false, true])('creates no delivery until due, including across a pause (recent %s)', async (recent) => {
+  const { server, push, id } = await presenceCase(recent);
+  const scheduler = server.runtime.coordinatorNotices;
+  scheduler.halt();
+  server.clock.advance((recent ? MIN : 5000) - 1);
+  scheduler.resume();
+  await tick(server);
+  expect(deliveries(server)).toEqual([]);
+  expect(push.sent).toHaveLength(0);
+  expect(notices(server, id)[0]!.settledAs).toBeNull();
+  scheduler.halt();
+  server.clock.advance(1);
+  scheduler.resume();
+  await tick(server);
+  expect(push.sent).toHaveLength(1);
+  expect(notices(server, id)[0]!.settledAs).toBe('delivered');
+});
+
+it('settles seen without creating a delivery', async () => {
+  const { server, push, id, active } = await presenceCase(false);
+  server.clock.advance(1);
+  active();
+  await tick(server);
+  expect(notices(server, id)[0]!.settledAs).toBe('seen');
+  expect(deliveries(server)).toEqual([]);
+  expect(push.sent).toHaveLength(0);
+});
+
+it('a late pre-notice input cannot delay a retry, a later action can still stop it', async () => {
+  const { server, push, id, active } = await presenceCase(false);
+  push.answers.set(PHONE, 503);
+  await tick(server, 5000);
+  expect(deliveries(server)[0]).toMatchObject({ state: 'pending', attempts: 1 });
+  active(6000);
+  await tick(server, 30000);
+  expect(push.sent).toHaveLength(2);
+  active();
+  await tick(server, 120000);
+  expect(push.sent).toHaveLength(2);
+  expect(notices(server, id)[0]!.settledAs).toBe('seen');
+});
+
+const immediate = { coordinatorLimits: { noticeGraceMs: 0 } };
+
+it('a group of three Questions: one push to each subscription, with the IDs to find it; not again', async () => {
+  const push = pushService();
+  const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
   await subscribe(server, PHONE);
   await subscribe(server, LAPTOP);
   const { id, call } = await asking(server);
@@ -159,10 +223,55 @@ it('a group of three Questions: one push to each subscription, with the IDs to f
   expect(push.sent).toHaveLength(2);
 });
 
+it('a Coordinator has one reminder topic even when the oldest group changes, separate from each initial push', async () => {
+  const push = pushService();
+  const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
+  await subscribe(server, PHONE);
+  const { id, call, coordinators } = await asking(server);
+  expect(call('ask_user', { questions: [question('Which database?')] }).ok).toBe(true);
+  await settle(server);
+  server.clock.advance(MIN);
+  expect(call('ask_user', { questions: [question('Which cache?'), question('Which queue?')] }).ok).toBe(true);
+  await settle(server);
+  const [first, second] = coordinators.questions(id);
+  server.clock.advance(10 * MIN + 59000);
+  coordinators.tick();
+  await tick(server);
+  expect(push.notices().slice(2)).toMatchObject([
+    {
+      event: 'question_reminder',
+      ref: 'Q1',
+      occurrence: 1,
+      text: 'Which database?',
+      question: { forWorker: null, count: 3, askedEntry: first!.askedEntry, waitedMinutes: 11 },
+    },
+  ]);
+  coordinators.answerGroup(id, first!.askedEntry, [{ n: 1, option: 'sqlite' }], 'user');
+  server.clock.advance(20 * MIN);
+  coordinators.tick();
+  await tick(server);
+  expect(push.notices().slice(3)).toMatchObject([
+    {
+      event: 'question_reminder',
+      ref: 'Q2',
+      occurrence: 2,
+      text: 'Which cache?',
+      question: { forWorker: null, count: 2, askedEntry: second!.askedEntry, waitedMinutes: 30 },
+    },
+  ]);
+  const topic = (suffix: string) => pushTopic('local', null, `crd:${id}:${suffix}`);
+  expect(push.sent.map((s) => s.topic)).toEqual([
+    topic('question:Q1'),
+    topic('question:Q2'),
+    topic('question_reminder'),
+    topic('question_reminder'),
+  ]);
+});
+
 it('the Router asks and replies in the same turn: only the Question is pushed; its reply to the answer is', async () => {
   // The user's call of 2026-12-14: a batch that asked Questions is told by their notice alone.
   const push = pushService();
-  const server = await startTestServer({}, undefined, { ...options, pushSender: push.sender });
+  const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
   await subscribe(server, PHONE);
   const { id, call, coordinators, dispatcher, router, input } = await asking(server);
   expect(call('ask_user', { questions: [question('Which database?'), question('Which cache?')] }).ok).toBe(true);
@@ -172,10 +281,18 @@ it('the Router asks and replies in the same turn: only the Question is pushed; i
   expect(told()).toEqual([['question', 'Which database?']]);
 
   const { askedEntry } = coordinators.questions(id)[0]!;
-  coordinators.answerGroup(id, askedEntry, [{ n: 1, option: 'sqlite' }, { n: 2, option: 'sqlite' }], 'user');
+  coordinators.answerGroup(
+    id,
+    askedEntry,
+    [
+      { n: 1, option: 'sqlite' },
+      { n: 2, option: 'sqlite' },
+    ],
+    'user',
+  );
   const next = (await dispatcher.waitForCommand('session.send', 1)).payload;
   await emit(dispatcher, router, claude.turn({ inputs: [next.inputId!], reply: 'Sqlite for both.' }));
-  await settle(server);
+  await tick(server, MIN);
   expect(told()).toEqual([
     ['question', 'Which database?'],
     ['reply', 'Sqlite for both.'],
@@ -184,7 +301,7 @@ it('the Router asks and replies in the same turn: only the Question is pushed; i
 
 it('one subscription sent, the other failing for now: only the failing one is tried again, on the backoff', async () => {
   const push = pushService();
-  const server = await startTestServer({}, undefined, { ...options, pushSender: push.sender });
+  const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
   await subscribe(server, PHONE);
   await subscribe(server, LAPTOP);
   push.answers.set(LAPTOP, 503);
@@ -211,7 +328,7 @@ it('one subscription sent, the other failing for now: only the failing one is tr
 
 it('sent to the subscriptions in the order they were made, whatever their IDs', async () => {
   const push = pushService();
-  const server = await startTestServer({}, undefined, { ...options, pushSender: push.sender });
+  const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
   await subscribe(server, PHONE);
   await subscribe(server, LAPTOP);
   // The delivery rows' key holds the subscription's random ID: the first made gets the larger one here.
@@ -228,7 +345,7 @@ it('sent to the subscriptions in the order they were made, whatever their IDs', 
 
 it('the change notice and a tick at the same moment both see it: sent once', async () => {
   const push = pushService();
-  const server = await startTestServer({}, undefined, { ...options, pushSender: push.sender });
+  const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
   await subscribe(server, PHONE);
   push.answers.set(PHONE, 'hold');
   const { call } = await asking(server);
@@ -245,7 +362,7 @@ it('the change notice and a tick at the same moment both see it: sent once', asy
 
 it('a send that came back failed after its claim ran out, another having sent meanwhile: still sent', async () => {
   const push = pushService();
-  const server = await startTestServer({}, undefined, { ...options, pushSender: push.sender });
+  const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
   await subscribe(server, PHONE);
   push.answers.set(PHONE, 'hold');
   const { call } = await asking(server);
@@ -266,7 +383,7 @@ it('a send that came back failed after its claim ran out, another having sent me
 
 it('a send that came back failed after its claim ran out, the newer one still out: it changes nothing', async () => {
   const push = pushService();
-  const server = await startTestServer({}, undefined, { ...options, pushSender: push.sender });
+  const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
   await subscribe(server, PHONE);
   push.answers.set(PHONE, 'hold');
   const { call } = await asking(server);
@@ -289,7 +406,7 @@ it('a send that came back failed after its claim ran out, the newer one still ou
 it('answered, or the Coordinator ended, before it got through: not tried again, settled obsolete', async () => {
   for (const how of ['answered', 'ended'] as const) {
     const push = pushService();
-    const server = await startTestServer({}, undefined, { ...options, pushSender: push.sender });
+    const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
     await subscribe(server, PHONE);
     push.answers.set(PHONE, 503);
     const { id, call, coordinators } = await asking(server);
@@ -312,7 +429,7 @@ it('answered, or the Coordinator ended, before it got through: not tried again, 
 
 it('a subscription gone (410) or removed is not sent to again and the notice still settles; with none it settles at once', async () => {
   const push = pushService();
-  const server = await startTestServer({}, undefined, { ...options, pushSender: push.sender });
+  const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
   await subscribe(server, PHONE);
   const laptop = await subscribe(server, LAPTOP);
   push.answers.set(PHONE, 410);
@@ -338,7 +455,7 @@ it('a subscription gone (410) or removed is not sent to again and the notice sti
 
 it('a refusal (403) settles that delivery rejected; nothing is sent to it again', async () => {
   const push = pushService();
-  const server = await startTestServer({}, undefined, { ...options, pushSender: push.sender });
+  const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
   await subscribe(server, PHONE);
   push.answers.set(PHONE, 403);
   const { id, call } = await asking(server);
@@ -351,7 +468,7 @@ it('a refusal (403) settles that delivery rejected; nothing is sent to it again'
 
 async function fileServer(push: ReturnType<typeof pushService>, path?: string) {
   const dbPath = path ?? join(removeAfter(mkdtempSync(join(tmpdir(), 'vibench-notices-'))), 'server.sqlite');
-  const server = await startFileTestServer(dbPath, {}, undefined, { ...options, pushSender: push.sender });
+  const server = await startFileTestServer(dbPath, immediate, undefined, { ...options, pushSender: push.sender });
   return { server, dbPath };
 }
 
@@ -434,7 +551,7 @@ it('down for over an hour with the Router still stopped: told; a notice over a d
 
 it('a router_stopped notice over a day old with the Router still stopped: expired, not sent', async () => {
   const push = pushService();
-  const server = await startTestServer({}, undefined, { ...options, pushSender: push.sender });
+  const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
   await subscribe(server, PHONE);
   const { id } = await asking(server);
   server.runtime.coordinatorNotices.halt();
@@ -459,7 +576,7 @@ it('a router_stopped notice over a day old with the Router still stopped: expire
 
 it('rows recorded before notices were delivered: settled by the same rules the first time they are seen', async () => {
   const push = pushService();
-  const server = await startTestServer({}, undefined, { ...options, pushSender: push.sender });
+  const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
   await subscribe(server, PHONE);
   const { id, call, coordinators } = await asking(server);
   server.runtime.coordinatorNotices.halt();
@@ -526,7 +643,7 @@ it('upgraded from before notices were delivered, with rows waiting: each settled
 
 it('a week after a notice is settled, it and its deliveries are deleted; the latest of a Coordinator stays', async () => {
   const push = pushService();
-  const server = await startTestServer({}, undefined, { ...options, pushSender: push.sender });
+  const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
   await subscribe(server, PHONE);
   const { id, call } = await asking(server);
   expect(call('ask_user', { questions: [question('Which database?')] }).ok).toBe(true);

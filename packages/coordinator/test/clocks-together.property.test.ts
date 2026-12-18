@@ -37,7 +37,7 @@ function threshold(r: ClockRecord): number {
   const kinds: Record<Exclude<ClockKind, 'worker_stalled'>, number> = {
     reminder_due: 0,
     worker_idle: LIMITS.idleRemindMs,
-    question: LIMITS.questionRemindMs,
+    question_reminder: LIMITS.questionRemindMs,
     quiet: LIMITS.quietMs,
   };
   if (r.kind !== 'worker_stalled') return kinds[r.kind];
@@ -60,8 +60,8 @@ describe('the clocks over any jumps of time', () => {
     const router = new ScriptedRouter();
     const w = await seam(LIMITS, router);
     await fc.assert(
-      fc.asyncProperty(fc.array(jump, { minLength: 1, maxLength: 20 }), async (jumps) => {
-        const story = await clockStory(w, router, [7, 30]);
+      fc.asyncProperty(fc.array(jump, { minLength: 1, maxLength: 20 }), fc.boolean(), async (jumps, withTask) => {
+        const story = await clockStory(w, router, [7, 30], withTask);
         await w.tick(0);
         await story.answer();
         for (const ms of jumps) {
@@ -74,6 +74,8 @@ describe('the clocks over any jumps of time', () => {
           }
         }
         const records = story.records();
+        if (jumps.reduce((sum, ms) => sum + ms, 0) >= LIMITS.questionRemindMs)
+          expect(records.some((r) => r.kind === 'question_reminder' && r.about === story.busy)).toBe(true);
         const byThing = new Map<string, ClockRecord[]>();
         for (const r of records) byThing.set(thing(r), [...(byThing.get(thing(r)) ?? []), r]);
         for (const list of byThing.values())
@@ -84,6 +86,8 @@ describe('the clocks over any jumps of time', () => {
         expect(new Set(fired).size).toBe(fired.length);
         // An idle spell is told once.
         expect(records.filter((r) => r.kind === 'worker_idle').length).toBeLessThanOrEqual(1);
+        for (const entry of w.thread(story.busy))
+          if (entry.content.event === 'worker_idle') expect(entry.expects).toBe(withTask ? null : 'act');
         for (const id of [story.busy, story.still]) w.coordinators.end(id);
         await w.settle();
         for (const { sessionId } of [story.slow, story.done])

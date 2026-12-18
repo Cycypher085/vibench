@@ -227,6 +227,7 @@ export function openWorkerSession(
     claudeCredentialUserId: provider === 'api' ? coordinator.createdBy : null,
     launch: {
       ...start.launch,
+      cliEnv: host.cliAvailable?.(coordinator.deviceId) ?? false,
       claudeRuntime: agent === 'claude' ? host.claudeRuntime(coordinator.createdBy) : undefined,
     },
     observeGit: true,

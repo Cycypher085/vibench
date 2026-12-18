@@ -6,7 +6,7 @@ import type {
   ReportRewrite,
   ReportSubject,
 } from '@vibench/http';
-import { titleLength } from '@/lib/work-report/check.ts';
+import { titleLength } from '@vibench/work-report/check.ts';
 import type { WorkReportScene } from '../fake-server/work-reports.ts';
 import optimizeData from '../data/work-report-optimize.json';
 import releaseData from '../data/work-report-release.json';
@@ -133,8 +133,24 @@ function shortTitle(text: string) {
   const head = text.split(/[，（(：]/)[0]!.trim();
   return titleLength(head) <= 24 ? head : [...head].slice(0, 20).join('');
 }
-function label(subject: ReportSubject, source: string, text: string | null, extra: Partial<ReportLabel> = {}): ReportLabel {
-  return { subject, source, text, hidden: false, check: false, allowed: false, by: 'agent', updatedAt: REWRITTEN_AT, ...extra };
+function label(
+  subject: ReportSubject,
+  source: string,
+  text: string | null,
+  extra: Partial<ReportLabel> = {},
+): ReportLabel {
+  return {
+    subject,
+    source,
+    text,
+    confirmedText: null,
+    hidden: false,
+    check: false,
+    allowed: false,
+    by: 'agent',
+    updatedAt: REWRITTEN_AT,
+    ...extra,
+  };
 }
 /** Every title of the one-day record with the public one the rewrite gave it. */
 function rewrittenLabels(report: CoordinatorWorkReport): ReportLabel[] {
@@ -157,7 +173,13 @@ function rewrittenLabels(report: CoordinatorWorkReport): ReportLabel[] {
  *   running  20 of 44 written so far
  *   failed   not one came back
  */
-export function publishScene(kind: 'groups' | 'done' | 'fresh' | 'running' | 'failed'): WorkReportScene {
+/**
+ * 准备公开's states. `confirmed`: everything in 「可以放出」 confirmed for the command line. `changed`: confirmed
+ * once, then one title rewritten and two Tasks new since — those three the command line does not put out.
+ */
+export function publishScene(
+  kind: 'groups' | 'done' | 'fresh' | 'running' | 'failed' | 'confirmed' | 'changed',
+): WorkReportScene {
   const scene = workReportScene('release');
   const { response } = scene;
   const all = rewrittenLabels(response.report);
@@ -168,21 +190,31 @@ export function publishScene(kind: 'groups' | 'done' | 'fresh' | 'running' | 'fa
     error,
     startedAt: '2026-12-17T09:00:00.000Z',
   });
-  if (kind === 'groups' || kind === 'done') {
+  const ready = kind === 'done' || kind === 'confirmed' || kind === 'changed';
+  if (kind === 'groups' || ready) {
     response.labels = all.map((l) => {
-      if (kind === 'done') return l.subject === 'task:26' ? { ...l, text: '首次发布整站' } : l;
+      if (ready) return l.subject === 'task:26' ? { ...l, text: '首次发布整站' } : l;
       if (l.subject === 'task:26') return { ...l, text: '首次发布 vibench.dev 整站' };
       if (l.subject === 'task:33' || l.subject === 'task:34') return { ...l, check: true };
       return l;
     });
     // Those the rewrite left out, hidden by the user.
-    if (kind === 'done')
+    if (ready)
       for (const t of response.report.tasks)
         if (!response.labels.some((l) => l.subject === `task:${t.n}`))
           response.labels.push(label(`task:${t.n}`, t.title, null, { hidden: true, by: 'user' }));
     if (kind === 'groups') {
       response.labels.push(label('task:29', release.report.tasks.find((t) => t.n === 29)!.title, null, { hidden: true, by: 'user' }));
       response.rewrite = started('partial');
+    }
+    if (kind === 'confirmed' || kind === 'changed')
+      for (const l of response.labels) if (!l.hidden) l.confirmedText = l.text;
+    if (kind === 'changed') {
+      const shown = response.labels.filter((l) => !l.hidden && l.subject.startsWith('task:'));
+      const [edited, ...fresh] = shown.slice(-3);
+      // Confirmed under an earlier wording.
+      edited!.confirmedText = edited!.text!.slice(0, -2);
+      for (const l of fresh) l.confirmedText = null;
     }
   } else if (kind === 'running') {
     response.labels = all.slice(0, 20);

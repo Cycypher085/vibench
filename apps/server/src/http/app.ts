@@ -7,11 +7,14 @@ import type { PushOwner, PushService } from '../domain/push.ts';
 import { pushRenameBody, pushSubscribeBody } from './schemas.ts';
 import type { CliClientService } from '../auth/cli-clients.ts';
 import { cliApproveBody, cliPollBody, cliRequestBody, cliUpdateBody } from './schemas.ts';
-import { authenticateSession, clientAuthor, codingAuthor } from '../domain/agent-access.ts';
+import { authenticateAgentSession, authenticateSession, clientAuthor, codingAuthor } from '../domain/agent-access.ts';
+import { exportWorkReport } from '../domain/work-report/export.ts';
 import { ownerUser, requireIssue, requireNotCompacting, requireSession } from '../domain/queries.ts';
 import {
   clientNotAllowed,
   cliRoutePermission,
+  isReportExport,
+  WORKER_EXPORT_PATH,
   isCliAuthorizationRoute,
   isSessionRoute,
   requireDirectCli,
@@ -91,6 +94,7 @@ import {
   savePromptBody,
   saveSessionTemplateBody,
   saveSideAgentSettingsBody,
+  confirmReportLabelsBody,
   saveReportLabelsBody,
   updateSessionBody,
 } from './schemas.ts';
@@ -118,6 +122,7 @@ import { tunnelContextOf } from '../relay/ingress.ts';
 import { BODY_LIMITS, readBodyBytes, readBodyText } from './body.ts';
 import type { CoordinatorService } from '../domain/coordinators.ts';
 import { readWorkReport } from '../domain/work-report/read.ts';
+import { confirmLabels, revokeLabels } from '../domain/work-report/labels.ts';
 import type { ReportRewriter } from '../domain/work-report/rewrite.ts';
 import type { SessionsApi } from '@vibench/sessions';
 import { coordinatorMcp } from './mcp.ts';
@@ -167,6 +172,7 @@ import {
   coordinatorHandBackBody,
   coordinatorQuestionGroupParam,
   coordinatorGroupAnswerBody,
+  coordinatorPresenceBody,
   coordinatorReadBody,
   coordinatorOrdinalParam,
   coordinatorThreadQuery,
@@ -238,6 +244,7 @@ type Env = {
   Variables: {
     user: UserView;
     authenticated: Authenticated;
+    reportCoordinator?: string;
     client?: CliClient;
     session?: { projectId: string; author: Extract<IssueCreator, { type: 'agent' }> };
   };
@@ -332,6 +339,24 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
     const sessionId = c.req.header('X-Vibench-Session');
     if (token === undefined && sessionId !== undefined) {
       requireDirectCli(c);
+      if (
+        c.req.method !== 'GET' &&
+        /^\/api\/coordinators\/[^/]+\/work-report\/(confirmed|labels|rewrite)$/.test(c.req.path)
+      )
+        throw new AppError(403, 'session_not_allowed', '只有网页登录后才能修改或确认公开标题');
+      if (isReportExport(c.req.method, c.req.path)) {
+        const denied = new AppError(403, 'session_not_allowed', '只有 Worker 会话可以导出所属 Coordinator 的工作报告');
+        if (c.req.path !== WORKER_EXPORT_PATH) throw denied;
+        try {
+          const caller = authenticateAgentSession(deps.db, deps.config.agentKey, sessionId, authorization);
+          if (caller.kind !== 'worker') throw denied;
+          c.set('reportCoordinator', caller.coordinatorId);
+        } catch (error) {
+          if (error instanceof AppError && error.status === 401) throw denied;
+          throw error;
+        }
+        return next();
+      }
       const session = authenticateSession(deps.db, deps.config.agentKey, sessionId, authorization);
       const own = requireIssue(deps.db, session.issueId);
       const author = codingAuthor(session, own);
@@ -360,7 +385,7 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
   });
 
   const usageSource = (c: Ctx) => {
-    if (c.get('session')) return 'session';
+    if (c.get('session') || c.get('reportCoordinator')) return 'session';
     if (c.get('client')) return 'client';
     if (c.get('authenticated')?.agentCheck) return 'agent_check';
     return tunnelContextOf(c.req.raw) ? 'hosted' : 'local';
@@ -774,12 +799,38 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
   app.get('/api/coordinators/:id/work-report', (c) =>
     c.json(readWorkReport(deps.db, deps.coordinator.coordinators, c.req.param('id'))),
   );
+  app.get('/api/coordinators/:id/work-report/export', async (c) => {
+    const internal = c.req.queries('internal');
+    if (internal && (internal.length !== 1 || internal[0] !== '1'))
+      throw invalidRequest('internal 只能指定一次，值为 1');
+    const id = c.get('reportCoordinator') ?? c.req.param('id');
+    return c.json(await exportWorkReport(deps, id, { internal: !!internal, html: c.req.query('html') !== '0' }));
+  });
   app.get('/api/coordinators/:id/work-report/commits', async (c) =>
     c.json(await deps.coordinator.workReportCommits(c.req.param('id'))),
   );
   app.post('/api/coordinators/:id/work-report/rewrite', async (c) =>
     c.json(await deps.reportRewriter.start(c.req.param('id'), c.get('user').id)),
   );
+  app.put('/api/coordinators/:id/work-report/confirmed', async (c) => {
+    const id = c.req.param('id');
+    const input = await readBody(c, confirmReportLabelsBody);
+    return c.json(
+      deps.db.transaction((tx) => {
+        const data = readWorkReport(tx, deps.coordinator.coordinators, id);
+        return confirmLabels(tx, id, data, input, deps.now().toISOString());
+      }),
+    );
+  });
+  app.delete('/api/coordinators/:id/work-report/confirmed', (c) => {
+    const id = c.req.param('id');
+    return c.json(
+      deps.db.transaction((tx) => {
+        const { report } = readWorkReport(tx, deps.coordinator.coordinators, id);
+        return revokeLabels(tx, id, report);
+      }),
+    );
+  });
   app.put('/api/coordinators/:id/work-report/labels', async (c) =>
     c.json(deps.reportRewriter.save(c.req.param('id'), await readBody(c, saveReportLabelsBody))),
   );
@@ -791,6 +842,12 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
     const input = await readBody(c, coordinatorSettingsBody);
     return c.json(deps.coordinator.update(c.req.param('id'), input, c.get('user').id));
   });
+  app.put('/api/coordinators/:id/presence', async (c) => {
+    const { idleMs } = await readBody(c, coordinatorPresenceBody);
+    deps.coordinator.markActive(c.req.param('id'), c.get('user').id, idleMs);
+    return c.json({});
+  });
+
   app.put('/api/coordinators/:id/read', async (c) => {
     const { seq } = await readBody(c, coordinatorReadBody);
     return c.json(deps.coordinator.markRead(c.req.param('id'), c.get('user').id, seq));

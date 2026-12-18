@@ -303,6 +303,7 @@ export type {
   UpdateCoordinatorInput,
   CoordinatorWorkReport,
   CoordinatorWorkReportCommits,
+  CoordinatorWorkReportConfirmationInput,
   CoordinatorWorkReportLabels,
   CoordinatorWorkReportLabelsInput,
   CoordinatorWorkReportResponse,

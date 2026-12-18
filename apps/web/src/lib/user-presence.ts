@@ -41,6 +41,54 @@ const DONE = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as
 /** A click or a key press may have closed what covered the Thread: another look each time. */
 const ACTS: ReadonlySet<string> = new Set(['pointerdown', 'keydown']);
 
+function input(event: Event): boolean {
+  // The page moving under a resting pointer is not the user.
+  return event.type !== 'pointermove' || !!(event as PointerEvent).movementX || !!(event as PointerEvent).movementY;
+}
+
+const REPORT_MS = 15_000;
+
+function nextReport(sent: number | null, acted: number | null, now: number, ready: boolean) {
+  if (!ready || acted === null || now < acted || now - acted > 600_000) return null;
+  return { delay: sent === null ? 0 : Math.max(0, sent + REPORT_MS - now), idleMs: now - acted };
+}
+
+/** Only real input on the current work page counts. Never send a heartbeat on mount, focus or reconnect. */
+export function reportActivity(
+  { now, focused, page }: PresenceSources,
+  online: () => boolean,
+  report: (idleMs: number) => void,
+): () => void {
+  let sent: number | null = null;
+  let acted: number | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const ready = () => page.visibilityState === 'visible' && focused() && online();
+  const flush = () => {
+    timer = undefined;
+    const at = now();
+    const next = nextReport(sent, acted, at, ready());
+    if (next && next.delay > 0) {
+      timer = setTimeout(flush, next.delay);
+      return;
+    }
+    acted = null;
+    if (!next) return;
+    sent = at;
+    report(next.idleMs);
+  };
+  const done = (event: Event) => {
+    if (!input(event) || !ready()) return;
+    acted = now();
+    if (timer === undefined) flush();
+  };
+  const options = { passive: true, capture: true };
+  for (const type of DONE) page.addEventListener(type, done, options);
+  return () => {
+    clearTimeout(timer);
+    for (const type of DONE) page.removeEventListener(type, done, options);
+  };
+}
+
 /** Watches for the user. `back`: they returned after being away. `acted`: a click or a key press. */
 export function watchPresence(
   sources: PresenceSources,
@@ -56,9 +104,7 @@ export function watchPresence(
     seen.focused = focused();
   };
   const done = (event: Event) => {
-    // The page moving under a resting pointer is not the user.
-    if (event.type === 'pointermove' && !(event as PointerEvent).movementX && !(event as PointerEvent).movementY)
-      return;
+    if (!input(event)) return;
     const at = now();
     const before = present({ ...seen, lastActivity }, at);
     look();

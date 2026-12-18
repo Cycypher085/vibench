@@ -1,4 +1,7 @@
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from '@vibench/test-kit';
+import { crdNotices, crdReadMarks } from '../src/schema.ts';
+import { recordNotice, updateCoordinator } from '../src/store.ts';
 import { fc, runs } from './support/property.ts';
 import type { Sent } from './support/scripted-router.ts';
 import { scripted } from './support/world.ts';
@@ -154,4 +157,107 @@ describe('the reply notice of an attempt', () => {
     expect(seen.held).toBeGreaterThan(0);
     expect(seen.retold).toBeGreaterThan(0);
   });
+});
+
+it('only later actions suppress a reply, while unrelated events bypass both waits', async () => {
+  const w = await scripted();
+  const id = w.create();
+  w.say(id, 'Start');
+  await w.settle();
+  const sent = w.router.unplayed()[0]!;
+  w.coordinators.markRead(id, 'u', 1);
+  w.clock.advance(100000);
+  const t = w.clock.now().getTime();
+  const at = (ms: number) => new Date(t + ms);
+  expect(w.call(sent, 'ask_user', { questions: [question] }).ok).toBe(true);
+  expect(w.call(sent, 'open_flag', { title: 'Risk', impact: 'Blocked', blocking: true }).ok).toBe(true);
+  updateCoordinator(w.db, id, { routerState: 'stopped', routerReason: { code: 'turn_error', entry: 1, final: true } });
+  const common = { coordinatorId: id, occurrence: 1, at: at(0).toISOString() };
+  recordNotice(w.db, {
+    ...common,
+    event: 'reply',
+    ref: 'E:1',
+    payload: { why: 'answer', text: 'Reply', worker: null },
+  });
+  recordNotice(w.db, {
+    ...common,
+    event: 'router_stopped',
+    ref: 'E:1',
+    payload: { code: 'turn_error', batch: 1, attempt: 1 },
+  });
+  recordNotice(w.db, {
+    ...common,
+    event: 'question_reminder',
+    ref: 'Q1',
+    payload: { question: question.question, forWorker: null, count: 1, askedEntry: 2, waitedMs: 1 },
+  });
+  const rows = w.coordinators.notices.open();
+  expect(rows).toHaveLength(5);
+  fc.assert(
+    fc.property(fc.integer({ min: 0, max: 90000 }), fc.integer({ min: -90000, max: 90000 }), (elapsed, offset) => {
+      const acted = Math.min(offset, elapsed);
+      // Each draw starts with its own independent input history.
+      w.db
+        .update(crdReadMarks)
+        .set({ activeAt: at(acted).toISOString() })
+        .where(eq(crdReadMarks.coordinatorId, id))
+        .run();
+      for (const row of rows) {
+        const check = w.coordinators.notices.check(id, row.id, at(elapsed));
+        if (row.event !== 'reply' && row.event !== 'question') {
+          expect(check).toBe('live');
+          continue;
+        }
+        if (elapsed < 5000) expect(check).not.toBe('live');
+        if (elapsed >= 60000) expect(check).not.toBe('hold');
+        expect(check === 'seen').toBe(acted > 0);
+        if (acted <= 0) expect(check).toBe(elapsed < (acted < -60000 ? 5000 : 60000) ? 'hold' : 'live');
+      }
+    }),
+    { numRuns: runs(80) },
+  );
+});
+
+it('only the latest reminder across all refs holds if any Question remains open', async () => {
+  const w = await scripted();
+  await fc.assert(
+    fc.asyncProperty(
+      fc.array(fc.integer({ min: 1, max: 2 }), { minLength: 1, maxLength: 8 }),
+      fc.boolean(),
+      async (refs, close) => {
+        const id = w.create();
+        w.say(id, 'Start');
+        await w.settle();
+        const sent = w.router.unplayed().find((s) => s.coordinatorId === id)!;
+        for (const n of [1, 2])
+          expect(w.call(sent, 'ask_user', { questions: [{ ...question, question: 'Choice ' + n }] }).ok).toBe(true);
+        const questions = w.coordinators.questions(id);
+        w.db.transaction((tx) => {
+          for (const [i, n] of refs.entries()) {
+            const q = questions[n - 1]!;
+            recordNotice(tx, {
+              coordinatorId: id,
+              event: 'question_reminder',
+              ref: 'Q' + n,
+              occurrence: i + 1,
+              payload: { question: q.question, forWorker: null, count: 2, askedEntry: q.askedEntry, waitedMs: 600000 },
+              at: w.clock.now().toISOString(),
+            });
+          }
+        });
+        if (close)
+          for (const n of [1, 2])
+            expect(w.call(sent, 'cancel_question', { id: 'Q' + n, reason: 'Resolved' }).ok).toBe(true);
+        const rows = w.db.select().from(crdNotices).where(eq(crdNotices.coordinatorId, id)).all();
+        const reminders = rows.filter((r) => r.event === 'question_reminder');
+        expect(reminders).toHaveLength(refs.length);
+        for (const row of reminders)
+          expect(w.coordinators.notices.check(id, row.id, w.clock.now())).toBe(
+            !close && row.occurrence === refs.length ? 'live' : 'obsolete',
+          );
+        w.coordinators.end(id);
+      },
+    ),
+    { numRuns: runs(50) },
+  );
 });

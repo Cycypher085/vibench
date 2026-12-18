@@ -120,6 +120,8 @@ const preview: Preview = {
     // And the theme a story before picked in the menu.
     window.localStorage.removeItem(DONE_CLOSED_KEY);
     window.localStorage.removeItem(THEME_KEY);
+    // And the palette its interface put on the page (app/theme.tsx usePalette): a story is in its own.
+    delete document.documentElement.dataset.palette;
     // And the account's colours a story before put on the page (app/signal-scheme.ts useAppliedSignals).
     document.getElementById(SIGNALS_STYLE_ID)?.remove();
     window.localStorage.removeItem(SIGNALS_KEY);

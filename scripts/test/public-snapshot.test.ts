@@ -159,4 +159,28 @@ test('只发布确认过的树，重扫并核对父提交，裸库仅增加一�
   assert.equal(remote('rev-parse', 'master^{tree}').slice(0, 12), dir.slice(-12));
   assert.equal(remote('ls-tree', '-r', '--name-only', 'master'), 'README.md\na\nimage.png');
   assert.match(run(0, 'prepare'), /没有变化/);
+  mkdirSync(join(cwd, 'kb/confidential/nested'), { recursive: true });
+  write('kb/confidential/nested/.hidden', 'never publish');
+  write('kb/confidential/local-operations.md', 'never publish');
+  git('add', 'kb');
+  git('commit', '-qm', 'confidential documents without a rule');
+  assert.match(run(2, 'prepare'), /缺少.*kb\/confidential\//);
+  const before = readFileSync(join(cwd, rules), 'utf8');
+  write(rules, before + '\n# partial\nkb/confidential/*.md');
+  git('commit', '-qam', 'partial rule');
+  assert.match(run(2, 'prepare'), /缺少.*kb\/confidential\//);
+  write(rules, before + '\n# private documents\nkb/confidential/');
+  git('commit', '-qam', 'complete rule');
+  assert.match(run(0, 'prepare'), /没有变化/);
+  write('kb/confidential/public-snapshot-scan.txt', '测试\tabsent');
+  git('add', 'kb');
+  git('commit', '-qm', 'private scan list');
+  const { VIBENCH_SNAPSHOT_SCAN_FILE, ...defaults } = env;
+  const result = spawnSync(process.execPath, [cli, 'prepare'], {
+    cwd,
+    env: { ...defaults, HOME: cwd },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /没有变化/);
 });

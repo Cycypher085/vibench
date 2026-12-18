@@ -1,0 +1,23 @@
+{
+  "name": "@vibench/work-report",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*.ts": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "mise exec -- node ../../scripts/test-lock.ts vitest run ::: bun test --isolate --",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "license": "AGPL-3.0-only",
+  "dependencies": {
+    "@vibench/http": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.3",
+    "@vibench/test-kit": "workspace:*",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.2"
+  }
+}

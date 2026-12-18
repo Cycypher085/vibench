@@ -630,13 +630,15 @@ const failureText = (status: number | undefined) => (status ? `HTTP ${status}` :
 
 /**
  * The push service keeps one pending message per topic: an Issue, a herdr pane, the same thing of a
- * Coordinator (a Question told again replaces the one not delivered yet).
+ * Coordinator (one reminder across all groups, separate from the original Questions).
  */
 function topicOf(row: Subscription, notice: PushNoticeContent): string | undefined {
   if (notice.kind === 'attention') return pushTopic(row.deliveryScope, row.hostId, notice.issue.id);
   if (notice.kind === 'herdr') return pushTopic(row.deliveryScope, row.hostId, `herdr:${notice.device.id}:${notice.agent.paneId}`);
-  if (notice.kind === 'coordinator')
-    return pushTopic(row.deliveryScope, row.hostId, `crd:${notice.coordinator.id}:${notice.event}:${notice.ref}`);
+  if (notice.kind === 'coordinator') {
+    const suffix = notice.event === 'question_reminder' ? '' : ':' + notice.ref;
+    return pushTopic(row.deliveryScope, row.hostId, `crd:${notice.coordinator.id}:${notice.event}${suffix}`);
+  }
   return undefined;
 }
 

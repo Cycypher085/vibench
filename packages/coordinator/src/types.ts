@@ -100,12 +100,12 @@ export interface RouterReason {
  * crd_notices.event: what the user is to be told of (a question asked or waiting; the Router needing a person,
  * 10a; a reply to the user, a Flag starting to block, 11b).
  */
-export type NoticeEvent = 'question' | 'router_stopped' | 'reply' | 'flag';
+export type NoticeEvent = 'question' | 'question_reminder' | 'router_stopped' | 'reply' | 'flag';
 
-/** How a notice was settled (11b): told, no longer so, too old, nobody to tell. */
-export type NoticeSettlement = 'delivered' | 'obsolete' | 'expired' | 'no_targets';
+/** How a notice was settled (11b): told, user active after the notice, no longer so, too old, nobody to tell. */
+export type NoticeSettlement = 'delivered' | 'seen' | 'obsolete' | 'expired' | 'no_targets';
 
-/** crd_notices.payload of a question group (phase 9). */
+/** crd_notices.payload of a new group or a reminder for all open Questions. */
 export interface QuestionNoticePayload {
   question: string;
   forWorker: string | null;

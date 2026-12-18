@@ -3,7 +3,7 @@ import type { IncomingMessage, RequestListener, Server } from 'node:http';
 import type { Server as HttpsServer } from 'node:https';
 import { type AddressInfo, isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
-import { cliRoutePermission, isCliAuthorizationRoute } from './cli-access.ts';
+import { cliRoutePermission, isCliAuthorizationRoute, WORKER_EXPORT_PATH } from './cli-access.ts';
 import type { Logger } from '../logger.ts';
 
 export interface DeviceEntryOptions {
@@ -42,8 +42,13 @@ export function createDeviceEntry(options: DeviceEntryOptions): RequestListener 
     const path = pathOf(req);
     if (DEVICE_ROUTES.test(path)) return app(req, res);
     const method = req.method ?? '';
-    if (req.headers.cookie === undefined && req.headers['x-vibench-session'] === undefined && (isCliAuthorizationRoute(method, path)
-      || (req.headers.authorization?.startsWith('Bearer ') && cliRoutePermission(method, path)))) return app(req, res);
+    if (req.headers.cookie === undefined) {
+      const bearer = req.headers.authorization?.startsWith('Bearer ');
+      if (req.headers['x-vibench-session'] !== undefined) {
+        if (bearer && method === 'GET' && path === WORKER_EXPORT_PATH) return app(req, res);
+      } else if (isCliAuthorizationRoute(method, path) || (bearer && cliRoutePermission(method, path)))
+        return app(req, res);
+    }
     res.statusCode = 404;
     res.setHeader('Content-Length', '0');
     res.end();

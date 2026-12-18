@@ -16,6 +16,7 @@ import {
 import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { releaseSnapshot } from './snapshot.ts';
 import {
   archiveName,
   compareSemver,
@@ -154,9 +155,10 @@ interface Release {
 function releases(): Release[] {
   return JSON.parse(run('gh', 'api', '--paginate', '--slurp', 'repos/' + repository + '/releases?per_page=100')).flat();
 }
-function assets(tag: string, files: string[], upload: boolean) {
+function assets(tag: string, target: string, files: string[], upload: boolean) {
   const release = releases().find((r) => r.tag_name === tag);
   if (!release || release.prerelease) throw Error('找不到可发布的 ' + tag);
+  if (release.target_commitish !== target) throw Error('Release 目标与公开快照不符');
   if (release.assets.some((a) => !files.some((f) => basename(f) === a.name))) throw Error('Release 含有额外文件');
   for (const file of files) {
     const asset = release.assets.find((a) => a.name === basename(file));
@@ -201,20 +203,58 @@ async function confirm(prompt: string) {
   }
 }
 
+// Keep the body separate from curl's metadata. Only this exact download may be run.
+function fetchInstaller(file: string) {
+  const [status, url, type] = run(
+    'curl',
+    '-q',
+    '-sS',
+    '--proto',
+    '=https',
+    '--connect-timeout',
+    '10',
+    '--max-time',
+    '30',
+    '-L',
+    '--max-redirs',
+    '1',
+    '-w',
+    '%{http_code}\n%{url_effective}\n%{content_type}',
+    landing,
+    '-o',
+    file,
+  ).split('\n');
+  if (status !== '200') throw Error('安装地址返回 HTTP ' + status);
+  if (url !== site + '/install.sh') throw Error('安装地址未跳转到 ' + site + '/install.sh');
+  const mime = type?.split(';')[0].trim().toLowerCase();
+  if (!mime || mime.includes('html')) throw Error('安装脚本 Content-Type 无效：' + (type || '缺失'));
+  const body = read(file);
+  if (!body.startsWith('#!/bin/sh\n')) throw Error('缺少安装脚本的 #!/bin/sh shebang');
+  if (!body.split('\n').includes('downloads=https://github.com/' + repository + '/releases/download'))
+    throw Error('缺少 Vibench 安装脚本的 GitHub 下载地址');
+}
+
 function install(dir: string, script: string, r: ReleaseManifest, local: boolean) {
   const home = mkdtempSync(join(dir, 'home-'));
+  try {
+    installInHome(home, dir, script, r, local);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+function installInHome(home: string, dir: string, script: string, r: ReleaseManifest, local: boolean) {
   const root = join(home, '.vibench');
   const file = join(home, 'install.sh');
   if (local) copyFileSync(script, file);
-  else curl('-L', landing, '-o', file);
-  if (sha256File(file) !== sha256File(script)) throw Error('安装脚本不一致');
+  else fetchInstaller(file);
+  if (sha256File(file) !== sha256File(script)) throw Error('安装脚本 SHA-256 与候选脚本不一致');
   execFileSync('sh', [file, '--no-setup', ...(local ? ['--package', join(dir, r.archive)] : [])], {
     env: { ...process.env, HOME: home, VIBENCH_HOME: root },
     stdio: 'inherit',
   });
   if (parseBuild(read(join(root, 'current/build.json'))).contentId !== r.contentId)
     throw Error('安装后 contentId 不一致');
-  rmSync(home, { recursive: true, force: true });
 }
 export function checkPolicy(headers: string, expected: string) {
   const values = headers.split(/\r?\n/).filter((line) => /^content-security-policy:/i.test(line));
@@ -306,24 +346,30 @@ export async function stable(
     console.log('live 本次切换后 ' + days.toFixed(1) + ' 天' + (days < 3 ? '，建议至少三天' : ''));
   }
   console.log(
-    '验包 → 托管检查 → 构建 app → 本机演练 → 表一确认 → GitHub 草稿、上传和摘要核对 → 核对线上沙箱 CSP → 公开标签和发布包 → 更新 app → 外部安装',
+    '验包 → 托管检查 → 构建 app → 本机演练 → 表一确认 → GitHub 草稿、上传和摘要核对 → 核对线上沙箱 CSP → 公开标签和发布包 → 更新 app → 核对安装跳转和脚本内容 → 外部安装',
   );
-  check('远端来源', () => {
-    if (run('gh', 'api', 'repos/' + repository + '/commits/' + sha, '--jq', '.sha') !== sha) throw Error('提交未推送');
+  let target = '',
+    tree = '';
+  check('公开来源', () => {
+    ({ target, tree } = releaseSnapshot(sha));
   });
-  check('安装跳转', () => {
-    const redirect = curl('-o', '/dev/null', '-w', '%{redirect_url}', landing);
-    if (redirect !== site + '/install.sh') throw Error('应跳转到 ' + site + '/install.sh');
-  });
+  function recheckSnapshot() {
+    const current = releaseSnapshot(sha);
+    if (current.target !== target || current.tree !== tree) throw Error('公开快照已变化');
+  }
+  function checkTag() {
+    if (run('gh', 'api', 'repos/' + repository + '/git/ref/tags/' + tag, '--jq', '.object.sha') !== target)
+      throw Error('公开标签指向错误');
+  }
+  function requireFreeTag() {
+    const refs: { ref: string }[] = JSON.parse(
+      run('gh', 'api', 'repos/' + repository + '/git/matching-refs/tags/' + tag),
+    );
+    if (refs.some((entry) => entry.ref === 'refs/tags/' + tag)) throw Error('远端已存在 ' + tag);
+  }
   const existing = all.find((r) => r.tag_name === tag);
-  if (!existing || existing.draft)
-    check('标签冲突', () => {
-      const refs: { ref: string }[] = JSON.parse(
-        run('gh', 'api', 'repos/' + repository + '/git/matching-refs/tags/' + tag),
-      );
-      if (refs.some((entry) => entry.ref === 'refs/tags/' + tag)) throw Error('远端已存在 ' + tag);
-    });
-  if (existing && (!state.hashes || existing.prerelease || existing.target_commitish !== sha))
+  check('标签核对', existing && !existing.draft ? checkTag : requireFreeTag);
+  if (existing && (!state.hashes || existing.prerelease || existing.target_commitish !== target))
     errors.push('不能覆盖已有 Release');
   const previous = versions.find((v) => v !== version);
   if (previous && compareSemver(version, previous) <= 0) errors.push('版本必须高于 ' + previous);
@@ -375,8 +421,8 @@ export async function stable(
   );
   console.log('SHA-256 ' + original.sha256);
   check('兼容性', () => console.log(changes(build, old, !!ref)));
-  const key = JSON.stringify([sha, original.sha256, notes, ref]);
-  if (state.source && state.source !== key) errors.push('断点与来源或说明不一致');
+  const key = JSON.stringify({ sha, target, tree, sha256: original.sha256, notes, ref });
+  if ((state.done || state.source) && state.source !== key) errors.push('断点与来源、公开快照或说明不一致');
   if (errors.length) throw Error('发布条件未满足\n' + errors.join('\n'));
   if (dry) return;
   mkdirSync(dir, { recursive: true });
@@ -451,35 +497,42 @@ export async function stable(
         break;
       case 'draft':
         validate();
-        if (!existing) gh('create', tag, '--draft', '--target', sha, '--title', tag, '--notes=' + notes);
+        recheckSnapshot();
+        if (!existing) gh('create', tag, '--draft', '--target', target, '--title', tag, '--notes=' + notes);
         break;
       case 'upload':
-        assets(tag, files, true);
+        assets(tag, target, files, true);
         break;
       case 'digests':
-        assets(tag, files, false);
+        assets(tag, target, files, false);
         break;
       case 'public':
         validate();
-        assets(tag, files, false);
+        assets(tag, target, files, false);
         console.log('请先核对沙箱响应头。如需应用 role，由 deploy 会话经用户确认后操作。');
         checkPolicy(
           curl('-I', 'https://artifact.vibench.dev/frame.html'),
           JSON.parse(run('tar', '-xOf', state.web!.archive, './build.json')).sandboxCsp,
         );
         if (!yes) await confirm('确认推送 ' + tag + '、公开 GitHub Release 并更新 app 站？');
-        if (!existing || existing.draft) gh('edit', tag, '--draft=false', '--target', sha);
+        recheckSnapshot();
+        if (!existing || existing.draft) {
+          requireFreeTag();
+          gh('edit', tag, '--draft=false', '--target', target);
+        }
         break;
       case 'deploy':
         validate();
-        assets(tag, files, false);
+        assets(tag, target, files, false);
         if (!releases().some((r) => r.tag_name === tag && !r.draft && !r.prerelease))
           throw Error('GitHub 尚未公开 ' + tag);
-        if (run('gh', 'api', 'repos/' + repository + '/commits/' + tag, '--jq', '.sha') !== sha)
-          throw Error('公开标签指向错误');
+        checkTag();
+        recheckSnapshot();
         pnpm(...webArgs());
         break;
       case 'external':
+        console.error('app 站已切换。若安装地址或脚本未就绪，请在站点部署正确跳转后重跑原命令，从 deploy 断点续做。');
+        validate();
         if (curl(site + '/release.json') !== read(manifest).trim()) throw Error('app 站清单不一致');
         install(dir, script, r, false);
         break;

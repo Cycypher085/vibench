@@ -117,11 +117,13 @@ export class CoordinatorNotices {
     const now = this.now();
     const { coordinatorId, id } = notice;
     const check = this.coordinators.notices.check(coordinatorId, id, now);
-    if (check !== 'live') {
+    if (check !== 'live' && check !== 'hold') {
       this.coordinators.notices.settle(coordinatorId, id, check, now);
       return;
     }
     let rows = this.deliveries(notice);
+    // Once a send started, a delayed report of earlier activity cannot put retries on hold.
+    if (check === 'hold' && !rows.length) return;
     if (rows.length === 0) {
       const targets = this.push.targets();
       if (targets.length === 0) {
@@ -253,11 +255,12 @@ export class CoordinatorNotices {
       occurrence: notice.occurrence,
     };
     switch (notice.event) {
+      case 'question_reminder':
       case 'question': {
         const payload = notice.payload as QuestionNoticePayload;
         return {
           ...base,
-          event: 'question',
+          event: notice.event,
           text: payload.question,
           question: {
             forWorker: payload.forWorker,

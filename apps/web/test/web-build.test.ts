@@ -25,7 +25,7 @@ import {
   writeBuildRecord,
 } from '../build/web-build.ts';
 import { HELD_STYLESHEET } from '../src/hosted/stylesheet.ts';
-import { THEME_COLOR } from '../src/lib/theme.ts';
+import { THEME_COLOR, WORK_THEME_COLOR } from '../src/lib/theme.ts';
 import { shortBuild } from '../src/lib/web-build.ts';
 
 // The two builds from the same code (kb/plans/2026-10-29-hosted-pwa-relay/relay-service.md「托管 Web 构建与发布交接」):
@@ -359,9 +359,15 @@ describe('托管页的加载提示（不靠脚本）', () => {
 
   it('颜色跟着首帧的 data-theme，取主题的底色；主题脚本还没运行时跟随系统', () => {
     expect(root).toContain(`html[data-theme=dark]`);
-    expect(root).toContain(THEME_COLOR.light);
-    expect(root).toContain(THEME_COLOR.dark);
     expect(root).toMatch(/@media \(prefers-color-scheme: ?dark\) ?\{ ?html:not\(\[data-theme\]\)/);
+  });
+
+  it('底色是 Coordinator 的白和深灰，首帧脚本说是 Signal Box（/v1）时才是搪瓷色', () => {
+    expect(root).toContain(`html{background:${WORK_THEME_COLOR.light}}`);
+    expect(root).toContain(`html[data-theme=dark]{background:${WORK_THEME_COLOR.dark}}`);
+    expect(root).toContain(`html:not([data-theme]){background:${WORK_THEME_COLOR.dark}}`);
+    expect(root).toContain(`html[data-palette=signal-box]{background:${THEME_COLOR.light}}`);
+    expect(root).toContain(`html[data-palette=signal-box][data-theme=dark]{background:${THEME_COLOR.dark}}`);
   });
 
   it('没有空的 #root 就不构建', () => {

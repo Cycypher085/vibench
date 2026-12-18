@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>隐私与数据 · Vibench 文档</title>
+<meta name="description" content="什么存在哪、什么会离开你的 Mac、谁看得到、Agent 在你的 Mac 上能做什么">
+<link rel="stylesheet" href="/docs/docs.css">
+<script defer src="/docs/docs.js"></script>
+</head>
+<body class="lp day">
+<header class="bar">
+  <div class="wrap">
+    <a class="wordmark" href="/">VIBENCH</a>
+    <nav>
+      <a href="/docs/">文档</a>
+      <a href="https://github.com/reorx/vibench">GitHub</a>
+      <a class="kb go sm" href="/#install">安装</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap layout">
+  <aside>
+    <button aria-expanded="false" aria-controls="contents" hidden>目录</button>
+    <nav id="contents" aria-label="文档目录"><a href="/docs/">文档</a>
+<strong>上手</strong>
+<a href="/docs/install">安装</a>
+<a href="/docs/setup">第一次设置</a>
+<a href="/docs/first-coordinator">派第一件活</a>
+<a href="/docs/work-page">主工作界面</a>
+<a href="/docs/how-it-works">它是怎么运转的</a>
+<a href="/docs/phone">在手机上用</a>
+<strong>查阅</strong>
+<a href="/docs/privacy" aria-current="page">隐私与数据</a>
+<a href="/docs/upgrade">升级</a>
+<a href="/docs/troubleshooting">出问题怎么办</a>
+<a href="/docs/glossary">术语表</a></nav>
+  </aside>
+  <main>
+    <article>
+      <h1>隐私与数据</h1>
+      <p>Vibench 在你的 Mac 上运行，这页逐条列出数据存在哪、什么会离开你的 Mac，以及 Agent 在你的 Mac 上能做什么。</p>
+<h2 id="存在你的-mac-上">存在你的 Mac 上</h2>
+<ul>
+<li><strong><code>~/.vibench</code></strong>（可用 <code>VIBENCH_HOME</code> 改位置，目录权限仅自己可读）：数据库、日志、Agent 交上来的文件、worktree、备份、程序和配置都在这里。</li>
+<li><strong><code>~/.agents/coordinator.yaml</code></strong>：Coordinator 和各角色的模型配置（如果项目里有 <code>.agents/coordinator.yaml</code>，会整份替换它）。</li>
+<li><strong>你的本地仓库和各家 Agent 目录</strong>：Agent 直接读写你本地的仓库；各家 Agent 自己的会话记录留在它们各自的目录里。</li>
+</ul>
+<h2 id="会离开你的-mac-的">会离开你的 Mac 的</h2>
+<ul>
+<li><strong>Agent 与自己的模型服务商通信</strong>：Claude Code、Codex、Antigravity 照常连各自的模型服务商，和你平时在终端里用它们一样。Vibench 不转发你和 Agent 的对话。</li>
+<li><strong>每天查一次新版</strong>：向 <code>https://app.vibench.dev/release.json</code> 发一个普通请求，不带版本、设备编号和账号（对方能看到 IP）。可以在终端运行 <code>vibench config set update.check false</code>，再运行 <code>vibench service restart server</code> 重启主服务后生效。</li>
+<li><strong>升级下载</strong>：运行升级命令时从 GitHub Releases 下载安装包。</li>
+<li><strong>手机中转</strong>：你主动加入中转后，Mac 会连上 <code>relay.vibench.dev</code>，手机经它连回来；内容端到端加密。</li>
+<li><strong>手机通知</strong>：你开了通知时，通知加密后经 Apple 等推送服务送到手机，推送服务只看得到地址、时效、时间和大小这类元数据。</li>
+<li><strong>测试 Claude API Key</strong>：你在设置里测试 Claude API Key 时，会请求 <code>api.anthropic.com</code>。</li>
+<li><strong>外部 CDN</strong>：Agent 交上来的 HTML 网页如果引用了常见 CDN（如 cdnjs、jsDelivr、unpkg、Google Fonts 等），你打开时浏览器会去加载。</li>
+</ul>
+<p>没有用量统计，也没有错误上报。</p>
+<h2 id="中转看得到什么">中转看得到什么</h2>
+<p>手机和 Mac 之间用 Noise 协议端到端加密：手机记住 Mac 的公钥，对不上就拒绝连接；中转不解密，只原样转发。<code>app.vibench.dev</code> 只提供网页的代码，你的数据不经过它。</p>
+<table>
+<thead>
+<tr>
+<th>中转看得到</th>
+<th>中转看不到</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>这台 Mac 的编号、加入和最近在线的时间</td>
+<td>你和 Agent 的对话内容</td>
+</tr>
+<tr>
+<td>流量的字节数</td>
+<td>项目代码、方案、提问和交上来的文件</td>
+</tr>
+<tr>
+<td>连接方的 IP（用于限流）、每一帧的时间和大小</td>
+<td>任何经加密隧道传输的业务内容</td>
+</tr>
+</tbody>
+</table>
+<h2 id="agent-在你的-mac-上能做什么">Agent 在你的 Mac 上能做什么</h2>
+<p>执行任务的 Worker 在你的 Mac 上有完整权限，不会每一步停下来问你，和你在终端里放手让它做一样。部分会话会收窄范围或工具：Coordinator 默认隔离项目、不给项目读写环境；即使允许它读项目（在开工选项把「读项目」切成「可以读」，或在配置文件 <code>coordinator</code> 下设 <code>read_project: true</code>），三家 Agent 也都会具备查项目文件和执行命令的能力，且不逐次询问权限，禁止改文件靠提示词约束。只读角色（如内置的 advisor 用 Claude 运行时）、计划模式和几种只读的整理会话也会限制内置工具或行为。Agent 能碰到哪些系统资源，取决于你给 <code>Vibench.app</code> 的系统授权，每项授权的作用和不开的后果见<a href="/docs/setup#第-1-步系统授权">第一次设置</a>。</p>
+<p><strong>打开「完全磁盘访问」的代价是：所有会话里的 Agent 都能读你的邮件、信息和 Safari 数据。</strong></p>
+<p><code>Vibench.app</code> 不申请麦克风、摄像头和定位。通讯录、日历、照片不会预先打开，要等 Agent 第一次用到时由 macOS 单独问你；授权后对其他 Vibench 会话也生效。</p>
+<p>系统授权随时可以在 macOS 的「系统设置」→「隐私与安全性」里关掉，也可以从右上角的菜单进「设备」，点这台 Mac 的名字，在「系统授权」里查看和补开。</p>
+<h2 id="登录">登录</h2>
+<ul>
+<li><strong>Mac 上的浏览器</strong>：用你在终端里设的用户名和密码登录，一台 Mac 一个账号。</li>
+<li><strong>手机</strong>：用通行密钥登录，敏感操作要求 5 分钟内再验一次；删掉一把通行密钥，用它的设备会立刻失去访问。</li>
+<li><strong>改密码</strong>：在 Mac 的终端运行 <code>vibench user &lt;名字&gt;</code>，改完后原来的登录都会退出。</li>
+</ul>
+<h2 id="我们收到的">我们收到的</h2>
+<p>落地页不收邮箱，也没有统计脚本。只有你在<a href="/survey">调查页</a>留了邮箱，我们才有，用来发邀请码和更新消息，不记录 IP。</p>
+<h2 id="删除">删除</h2>
+<p>普通卸载默认保留数据和主机身份，详见<a href="/docs/install#卸载">安装 · 卸载</a>。如果想把本地数据和这台 Mac 的身份一起彻底删掉，运行 <code>vibench uninstall --purge-data --yes</code>；清理后手机和其他设备都要重新配对，中转也要重新用新邀请码加入。无论哪种卸载，都不会删掉 <code>PATH</code> 那一行、不会清掉系统授权记录（可自己运行 <code>tccutil reset All dev.vibench.host</code>）、也不会动 <code>~/.agents/coordinator.yaml</code>。</p>
+    </article>
+    <footer><nav aria-label="翻页"><a rel="prev" href="/docs/phone"><small>上一篇</small>在手机上用</a>
+<a rel="next" href="/docs/upgrade"><small>下一篇</small>升级</a></nav></footer>
+  </main>
+</div>
+</body>
+</html>

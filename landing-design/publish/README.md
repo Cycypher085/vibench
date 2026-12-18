@@ -4,6 +4,8 @@
 
 ## 只在本地预览
 
+整站包含文档。拼站前先按[文档说明](../docs/README.md)生成正式版。草稿或过期时拼站会退出，原有 dist 不会更新。只看文档草稿用 `uv run ../docs/build.py --draft --serve`。
+
 ```sh
 uv run --no-project python -B assemble.py
 node --test test/*.test.ts
@@ -30,6 +32,6 @@ node answers.ts done 12
 
 发布前先取得用户同意。有新迁移时先运行 `cf d1 migrations apply "$(jq -r '.d1_databases[0].database_id' wrangler.jsonc)" --dir worker/migrations`。不要重复建库或绑定域名。
 
-运行 `uv run --no-project python -B assemble.py`。首发用 cf 1.1.0，在独立临时目录按原结构复制 publish 下的 dist、worker、wrangler.jsonc 和相邻 survey 下的 form.json。在副本的 publish 目录安装 cf 和 wrangler 4，执行 `cf migrate`，在生成的 cloudflare.config.ts 中设置 worker.domains 为 `["vibench.dev"]`。迁移目录通过上述命令的 --dir 指定。核对转换提示、绑定和依赖后移除生成的迁移阻断语句。执行 `cf deploy --dry-run`，确认只有约定的七个文件，再执行 `cf deploy`。
+运行 `uv run --no-project python -B assemble.py`。首发用 cf 1.1.0，在独立临时目录按原结构复制 publish 下的 dist、worker、wrangler.jsonc 和相邻 survey 下的 form.json。在副本的 publish 目录安装 cf 和 wrangler 4，执行 `cf migrate`，在生成的 cloudflare.config.ts 中设置 worker.domains 为 `["vibench.dev"]`。迁移目录通过上述命令的 --dir 指定。核对转换提示、绑定和依赖后移除生成的迁移阻断语句。执行 `cf deploy --dry-run`，确认只有原有七个文件和 dist/docs/ 下每页一份 HTML、docs.css、docs.js（首批共 19 个文件，不含 .source-hash），再执行 `cf deploy`。
 
 保持请求日志、预览地址和 workers.dev 关闭。上线后验证首页演示、提交、远端 list 和 done，按测试编号和邮箱清理测试答卷。安装脚本跳转留到稳定版可下载后再加到 _redirects。

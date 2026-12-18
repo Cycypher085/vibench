@@ -1,3 +1,5 @@
+import { and, eq, inArray, max } from 'drizzle-orm';
+import { crdAssignments, crdTasks } from '../schema.ts';
 import type { Tx } from '../host.ts';
 import { assignedWorkerTasks } from '../components/tasks.ts';
 
@@ -8,4 +10,25 @@ export function tasksOnHand(tx: Tx, coordinatorId: string, worker: string): stri
   return assignedWorkerTasks(tx, coordinatorId, worker)
     .filter((task) => task.status !== 'done' && task.status !== 'dropped')
     .map((task) => 'T' + task.n);
+}
+
+/** Last completion or drop across all Tasks ever assigned to this Worker. */
+export function lastTaskClosedAt(tx: Tx, coordinatorId: string, worker: string): string | null {
+  return (
+    tx
+      .select({ at: max(crdTasks.statusSince) })
+      .from(crdAssignments)
+      .innerJoin(
+        crdTasks,
+        and(eq(crdTasks.coordinatorId, crdAssignments.coordinatorId), eq(crdTasks.n, crdAssignments.task)),
+      )
+      .where(
+        and(
+          eq(crdAssignments.coordinatorId, coordinatorId),
+          eq(crdAssignments.worker, worker),
+          inArray(crdTasks.status, ['done', 'dropped']),
+        ),
+      )
+      .get()?.at ?? null
+  );
 }

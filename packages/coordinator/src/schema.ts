@@ -78,6 +78,8 @@ export const crdReadMarks = sqliteTable(
     user: text('user').notNull(),
     seq: integer('seq').notNull(),
     updatedAt: text('updated_at').notNull(),
+    /** Last input on this work page, independent of how far the user read. */
+    activeAt: text('active_at'),
   },
   (table) => [primaryKey({ columns: [table.coordinatorId, table.user] })],
 );
@@ -256,7 +258,7 @@ export const crdWorkers = sqliteTable(
     stallCount: integer('stall_count').notNull().default(0),
     /** When it is told again. */
     stallNextAt: text('stall_next_at'),
-    /** The start of the idle spell the Router was told of (10b). */
+    /** The start of the idle spell recorded on the Thread (10b). */
     idleRemindedFor: text('idle_reminded_for'),
     /** Long turns keep their own backoff across periods without output. */
     longTurnKey: text('long_turn_key'),

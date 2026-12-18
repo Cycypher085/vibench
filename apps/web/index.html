@@ -28,13 +28,15 @@
         var current = document.documentElement.dataset.theme;
         document.documentElement.dataset.theme = current || (dark ? 'dark' : 'light');
         if (!current) {
-          // Before CoordinatorFrame mounts, anticipate the entry chosen by routes.tsx and deckEntry.
-          var path = window.location.pathname;
-          var deck = /^\/(projects(\/[^/]+(\/deck)?)?)?\/?$/i.test(path);
-          var work = deck || /^\/(coordinators(\/[^/]+)?|storage)\/?$/i.test(path);
-          document.querySelector('meta[name="theme-color"]').content = work
-            ? (dark ? '#1b1b1b' : '#ffffff')
-            : (dark ? '#121a1e' : '#dce8e3');
+          // Signal Box (/v1 and the old bookmarks that lead there) keeps the enamel, every other page
+          // is in the Coordinator's greys: src/lib/theme.ts paletteAt, the same pattern.
+          var box = /^\/(v1|home|herdr|prompts|agents|appearance|issues|workbench)(\/|$)|^\/projects\/[^/]+\/(board|issues)(\/|$)/i.test(
+            window.location.pathname,
+          );
+          document.documentElement.dataset.palette = box ? 'signal-box' : 'coordinator';
+          document.querySelector('meta[name="theme-color"]').content = box
+            ? (dark ? '#121a1e' : '#dce8e3')
+            : (dark ? '#1b1b1b' : '#ffffff');
         }
         // The CSS the page last made of the account's colours; none or unreadable: the default ones.
         // Already on the page: the hosted entry put it there (WebKit can run this file after the entry).

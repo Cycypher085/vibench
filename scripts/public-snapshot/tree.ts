@@ -50,17 +50,26 @@ export function fetchPublic(anonymous = false) {
   return head;
 }
 
-export function sourceOf(parent: string) {
-  if (!local) {
-    // 排除从私有分支引入历史、伪造尾注的合并和替换根提交。
-    const roots = git('rev-list', '--max-parents=0', parent);
-    if (roots !== first || git('rev-list', '--merges', parent)) throw new Error('公开历史异常，先手工核对外部改动');
-    if (parent === first) return original;
-  }
-  const source = git('show', '-s', '--format=%B', parent)
+export function checkPublicHistory(parent: string) {
+  const roots = git('rev-list', '--max-parents=0', parent);
+  if (roots !== first || git('rev-list', '--merges', parent)) throw new Error('公开历史异常，先手工核对外部改动');
+}
+
+export function snapshotSource(commit: string) {
+  const message = git('show', '-s', '--format=%B', commit);
+  if (message.split('Snapshot-Of:').length !== 2) return undefined;
+  return message
     .split('\n')
     .at(-1)
     ?.match(/^Snapshot-Of: ([a-f0-9]{40})$/)?.[1];
+}
+
+export function sourceOf(parent: string) {
+  if (!local) {
+    checkPublicHistory(parent);
+    if (parent === first) return original;
+  }
+  const source = snapshotSource(parent);
   if (!source) throw new Error('公开 master 有外部改动，请先手工搬回私有仓库');
   return git('rev-parse', '--verify', source + '^{commit}');
 }

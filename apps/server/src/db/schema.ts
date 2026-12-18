@@ -417,6 +417,8 @@ export const reportLabels = sqliteTable(
       .notNull()
       .references(() => crdCoordinators.id, { onDelete: 'cascade' }),
     subject: text('subject').$type<import('@vibench/http').ReportSubject>().notNull(),
+    confirmedText: text('confirmed_text'),
+    confirmedAt: text('confirmed_at'),
     source: text('source').notNull(),
     text: text('text'),
     hidden: integer('hidden', { mode: 'boolean' }).notNull(),

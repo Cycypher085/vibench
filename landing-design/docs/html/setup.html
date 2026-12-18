@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第一次设置 · Vibench 文档</title>
+<meta name="description" content="设置向导的六步各在做什么、授权给了会怎样、跳过了去哪补">
+<link rel="stylesheet" href="/docs/docs.css">
+<script defer src="/docs/docs.js"></script>
+</head>
+<body class="lp day">
+<header class="bar">
+  <div class="wrap">
+    <a class="wordmark" href="/">VIBENCH</a>
+    <nav>
+      <a href="/docs/">文档</a>
+      <a href="https://github.com/reorx/vibench">GitHub</a>
+      <a class="kb go sm" href="/#install">安装</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap layout">
+  <aside>
+    <button aria-expanded="false" aria-controls="contents" hidden>目录</button>
+    <nav id="contents" aria-label="文档目录"><a href="/docs/">文档</a>
+<strong>上手</strong>
+<a href="/docs/install">安装</a>
+<a href="/docs/setup" aria-current="page">第一次设置</a>
+<a href="/docs/first-coordinator">派第一件活</a>
+<a href="/docs/work-page">主工作界面</a>
+<a href="/docs/how-it-works">它是怎么运转的</a>
+<a href="/docs/phone">在手机上用</a>
+<strong>查阅</strong>
+<a href="/docs/privacy">隐私与数据</a>
+<a href="/docs/upgrade">升级</a>
+<a href="/docs/troubleshooting">出问题怎么办</a>
+<a href="/docs/glossary">术语表</a></nav>
+  </aside>
+  <main>
+    <article>
+      <h1>第一次设置</h1>
+      <p>装完 Vibench 后浏览器会自动打开设置向导，一共六步，最后一步会真的跑起一个 Coordinator。</p>
+<h2 id="向导怎么走">向导怎么走</h2>
+<p>六步依次是：系统授权、Agent、默认配置、手机、第一个 Project、跑第一个 Coordinator。只有「系统授权」和「手机」两步可以点「先跳过」，其余几步不做完，向导不会算完成。</p>
+<p>每一步都可以点回去修改，随时也能点「以后再说」离开。没做完时，首页会留着一张「设置还差 N 步」的卡片（点「接着设置」继续），菜单里也会有「设置向导」并标注还差几步，全部完成后会自动消失。已经在用 Vibench、从旧版本升级上来的，不会弹向导。</p>
+<p>如果页面上方出现红条，提示这台 Mac 上的 Vibench 后台没在运行，在终端里运行下面这条命令，页面会自己恢复：</p>
+<pre><code class="language-sh">vibench service start dispatcher
+</code></pre>
+<h2 id="第-1-步系统授权">第 1 步：系统授权</h2>
+<p>Agent 能读哪些文件、能不能截屏，取决于你给 Vibench（<code>~/.vibench/Vibench.app</code>）的系统权限，和你平时给终端的一样。不同的是，Vibench 里的 Agent 不会每一步停下来问你，和你在终端里放手让它做一样。</p>
+<p>这些开关只能由你打开，也随时能在 macOS 的「系统设置」里关掉，授权记在「Vibench」名下。在页面上点「去打开」或「去点一下」后，Mac 上会弹出系统授权框或打开「系统设置」对应的一页；你打开开关后，系统允许查询的项目几秒内会变成「已允许」，macOS 不让查结果的「本地网络」和「开发者工具」则会显示「点过了，系统不让查结果。」和「再点一次」。</p>
+<h3 id="建议打开">建议打开</h3>
+<p>这三项都可以先不开，按你需要决定：</p>
+<ul>
+<li><strong>完全磁盘访问</strong>：打开后，Agent 能读这台 Mac 上的文件，不用一个文件夹一个文件夹地问你。不开的话，读桌面、文稿、iCloud 云盘时会弹框，没人点，会话就一直卡着。<strong>代价：所有会话里的 Agent 都能读你的邮件、信息和 Safari 数据。</strong></li>
+<li><strong>辅助功能</strong>：打开后，Agent 能点按钮、输入文字，用来操作和测试桌面 App。不开的话，桌面 App 的自动测试做不了，要你自己点一遍。</li>
+<li><strong>屏幕录制</strong>：打开后，Agent 能截屏，把做好的界面拿给你看。不开的话，截图会失败，带截图的验证做不了。允许之后，macOS 每隔一段时间会再问一次，点「允许」就好；接着还可能再弹一个框，说要「绕过系统私有的窗口选择器」，说的是同一件事，点「允许」。</li>
+</ul>
+<h3 id="趁现在点掉">趁现在点掉</h3>
+<p>现在点，好过以后弹在没人看的时候让会话卡住：</p>
+<ul>
+<li><strong>控制其他 App</strong>：打开后，Agent 能用脚本让访达等 App 做事。不开的话，第一次用到时才弹框，没人点，等 2 分钟后失败。点开时 Mac 上会先后弹出两个框——控制访达和控制 System Events——两个都点「允许」。</li>
+<li><strong>本地网络</strong>：打开后，Agent 能连你局域网里的机器。不开的话，连不上局域网里的机器和 NAS。这一项 macOS 不让查询开没开，点过之后页面会记着已点过。</li>
+</ul>
+<h3 id="可选">可选</h3>
+<ul>
+<li><strong>开发者工具</strong>：打开后，新编译的程序第一次运行不用等系统检查。不开的话，只是慢一点，什么都不会坏。这一项 macOS 同样不让查询开没开。</li>
+</ul>
+<p>通讯录、日历、照片不在这里提前开：等会话里的 Agent 第一次请求访问时，macOS 会单独问你。届时请核对正在运行的任务确实需要再允许；允许后对其他 Vibench 会话也生效。Vibench 不会请求麦克风和摄像头。</p>
+<p>没打开的，以后从右上角的菜单进「设备」，点这台 Mac 的名字，在「系统授权」里补；也可以随时去 macOS 的「系统设置」→「隐私与安全性」里找到对应条目，打开或关掉「Vibench」。</p>
+<h2 id="第-2-步agent">第 2 步：Agent</h2>
+<p>至少登录一家 Agent 才能继续，一个就够。如果你同时登录了多家，Coordinator 会按活儿从里面挑合适的模型。</p>
+<p>还没装或没登录的，页面会给出安装指引和登录命令（已经有一家可用时，没装的另两家会先折叠，点「怎么装」展开；Antigravity 展开后给出「安装说明」链接和登录命令 <code>agy login</code>）。在 Mac 的终端里办完，回来点「重新检查」。</p>
+<p>如果你只有 Claude 的 API Key 而没有订阅登录，单独开的 Issue 能用它跑，Coordinator 还不行——需要在终端里登录 Claude 订阅，或者登录 Codex、Antigravity 任意一家。</p>
+<p>三家都能运行 Coordinator，但有两点差别值得先知道：</p>
+<ul>
+<li><strong>Codex</strong>：用它运行 Coordinator 时，你写在 <code>~/.codex/AGENTS.md</code> 里的个人说明也会被读到。</li>
+<li><strong>Antigravity</strong>：用它运行 Coordinator 时，额度用完不会自动接着跑，要你回来点「重试」；另外，Neon 模型需要 Google AI Pro 或 Ultra。</li>
+</ul>
+<p>完整的对比见<a href="/docs/how-it-works#为什么-coordinator-优先用-claude">为什么 Coordinator 优先用 Claude</a>。</p>
+<h2 id="第-3-步默认配置">第 3 步：默认配置</h2>
+<p>这一步的标题是「什么活，用什么模型」。页面会按你已经登录的 Agent，给 Coordinator 和各种角色的 Worker 排好默认模型：</p>
+<table>
+<thead>
+<tr>
+<th>角色</th>
+<th>做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Coordinator</td>
+<td>和你对话，安排并跟进工作</td>
+</tr>
+<tr>
+<td>plan</td>
+<td>讨论需求、查原因、写技术方案</td>
+</tr>
+<tr>
+<td>design</td>
+<td>做视觉设计和原型</td>
+</tr>
+<tr>
+<td>advisor</td>
+<td>给 Coordinator 出主意，只看不改</td>
+</tr>
+<tr>
+<td>develop</td>
+<td>写代码</td>
+</tr>
+<tr>
+<td>ui-develop</td>
+<td>写界面</td>
+</tr>
+<tr>
+<td>core-develop</td>
+<td>难的改动和重构</td>
+</tr>
+<tr>
+<td>review</td>
+<td>结果拿不准时，再审一遍代码</td>
+</tr>
+<tr>
+<td>verify</td>
+<td>做完以后验证</td>
+</tr>
+<tr>
+<td>chore</td>
+<td>杂活，比如发布、清理磁盘</td>
+</tr>
+<tr>
+<td>Worker</td>
+<td>没有分工的 Worker</td>
+</tr>
+</tbody>
+</table>
+<p>如果你登录了 Claude，表里 Coordinator 那一行默认就是 Claude——我们最先为 Claude 做，而且它额度用完能自动等恢复、不会混进你自己的个人说明，详见<a href="/docs/how-it-works#为什么-coordinator-优先用-claude">为什么 Coordinator 优先用 Claude</a>。</p>
+<p>点「就用这些」会新建 <code>~/.agents/coordinator.yaml</code>，把整份配置写进去（还没登录的几家也在里面，以后登录了就会自动用上）。如果这个文件已经存在，Vibench 不会改动它，表里显示的是按你现有文件算出来的结果。删掉这个文件就会回到内置配置。之后想调哪个角色的模型，直接跟 Coordinator 说就行。</p>
+<h2 id="第-4-步手机">第 4 步：手机</h2>
+<p>这一步可以点「先跳过」。配对手机并在账号页点「在这台设备上接收通知」打开通知后（iPhone 需要在主屏幕 App 里打开），Coordinator 有事问你时手机才会收到通知，点开就能回答。配对和开通知是分开的两步，可以先配对、以后再开通知。需要先有邀请码；跳过的话，以后随时可以从账号页的「连接新设备」接着连，具体做法见<a href="/docs/phone">在手机上用</a>。</p>
+<h2 id="第-5-步第一个-project">第 5 步：第一个 Project</h2>
+<p>Project 就是这台 Mac 上的一个 git 仓库，填它所在的文件夹路径（在访达里选中文件夹，按 <code>⌥⌘C</code> 就能复制路径）。建议选一个你熟悉的仓库——下一步 Coordinator 会派 Worker 去读它，它说得对不对你一眼就能看出来。</p>
+<p>如果选的文件夹还不是 git 仓库，页面会给出 <code>git -C &lt;路径&gt; init</code> 命令让你自己在终端里运行，Vibench 不会替你初始化。</p>
+<h2 id="第-6-步跑第一个-coordinator">第 6 步：跑第一个 Coordinator</h2>
+<p>这一步不能跳过——跑过一次，才知道前面都设对了。它会用掉一点你所选 Agent 的额度。</p>
+<p>页面里已经预填了一段话（你可以照用，也可以改）：让它派一个 Worker 读一遍这个仓库，告诉你它是做什么的、怎么运行、怎么跑测试，不要改任何文件；做完以后，告诉你 Coordinator 的配置文件在哪、现在每个角色用什么模型，再问你要不要改。点「开始」就会开工；启动要一会儿，超过 20 秒页面会提示，稍等即可。</p>
+<p>等它派 Worker 读完仓库并回复你，页面顶部就会出现「设置完成」，并提供「看配置」和「去首页」两个按钮。不管你要不要顺手改配置，到这里设置就已经算完成了。</p>
+<p>如果没跑起来，页面会写明原因（比如额度用完了），并给出「换个 Agent」和「再试一次」两个按钮。</p>
+    </article>
+    <footer><nav aria-label="翻页"><a rel="prev" href="/docs/install"><small>上一篇</small>安装</a>
+<a rel="next" href="/docs/first-coordinator"><small>下一篇</small>派第一件活</a></nav></footer>
+  </main>
+</div>
+</body>
+</html>

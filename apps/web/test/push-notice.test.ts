@@ -1,4 +1,5 @@
 import {
+  coordinatorNotices,
   PUSH_FIXTURE_HOST_ID,
   pushEnvelopes,
   pushMalformed,
@@ -7,6 +8,7 @@ import {
 import { API_VERSION } from '@vibench/connection/version';
 import { describe, expect, it } from 'vitest';
 import type { PushNoticeContent } from '../src/lib/api/types.ts';
+import { paths } from '../src/app/paths.ts';
 import { waitingDetail } from '../src/lib/attention.ts';
 import {
   contentDisplay,
@@ -390,5 +392,69 @@ describe('Issue 开始等你处理：和「待你处理」卡片同样的说法'
   it('glance 缺了也照样拼，按没有说明处理', () => {
     const data = { kind: 'attention', projectName: 'shop-api', issue: attention({ reason: 'question' }).issue };
     expect(contentDisplay(data, 'local', NOW)?.body).toBe('shop-api · 提问');
+  });
+});
+
+describe('Question 的再通知', () => {
+  const initial = {
+    ...coordinatorNotices.question,
+    occurrence: 1,
+    question: { forWorker: 'checkout', count: 2, askedEntry: 41, waitedMinutes: null },
+  };
+  const reminder = {
+    ...initial,
+    event: 'question_reminder',
+    question: { ...initial.question, count: 5, waitedMinutes: 70 },
+  };
+  const id = initial.coordinator.id;
+  const tag = `vibench:${PUSH_FIXTURE_HOST_ID}:crd:${id}`;
+  const show = (notice: unknown) =>
+    pushDisplay(text({ apiVersion: API_VERSION, hostId: PUSH_FIXTURE_HOST_ID, notice }), HOSTED, NOW);
+
+  it('每组首次各占一条，再通知换组后沿用同一个 tag，点开到当前最早一组', () => {
+    expect(show(initial)).toMatchObject({
+      title: '结账页改版 · 2 个问题等你回答',
+      body: 'checkout 问：' + initial.text,
+      tag: tag + ':question:Q2',
+      data: { path: paths.coordinator(id, { target: { kind: 'question', n: 2 } }) },
+    });
+    expect(show(reminder)).toMatchObject({
+      title: '结账页改版 · 5 个问题等你回答',
+      body: 'checkout 问：' + initial.text + '\n最久的已经等了 70 分钟',
+      tag: tag + ':question_reminder',
+      renotify: true,
+      data: { path: paths.coordinator(id, { target: { kind: 'question', n: 2 } }) },
+    });
+    expect(
+      show({
+        ...reminder,
+        ref: 'Q6',
+        text: '何时发？',
+        question: { forWorker: null, count: 1, askedEntry: 55, waitedMinutes: 32 },
+      }),
+    ).toMatchObject({
+      title: '结账页改版 · 有问题等你回答',
+      body: '何时发？\n已经等了 32 分钟',
+      tag: tag + ':question_reminder',
+      data: { path: paths.coordinator(id, { target: { kind: 'question', n: 6 } }) },
+    });
+  });
+
+  it('读不懂的再通知只显示通用文字', () => {
+    expect(show(reminder).tag).toBe(tag + ':question_reminder');
+    for (const question of [
+      null,
+      undefined,
+      ...[
+        { count: 0 },
+        { count: 1.5 },
+        { forWorker: 42 },
+        { askedEntry: '41' },
+        { waitedMinutes: null },
+        { waitedMinutes: -1 },
+      ].map((fields) => ({ ...reminder.question, ...fields })),
+    ])
+      expect(show({ ...reminder, question })).toMatchObject(GENERIC_TEXT);
+    expect(show({ ...reminder, ref: 'F2' })).toMatchObject(GENERIC_TEXT);
   });
 });

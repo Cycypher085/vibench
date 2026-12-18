@@ -6,8 +6,6 @@ export const legacyRoutes: Record<string, (pathname: string) => string> = {
   'projects/:projectId/deck': (path) => path.replace(/\/deck\/*$/i, ''),
   'herdr': signalBox,
   'herdr/:deviceId/:paneId': signalBox,
-  'devices': signalBox,
-  'devices/:deviceId': signalBox,
   'prompts': signalBox,
   'prompts/templates/new': signalBox,
   'prompts/templates/:templateId': signalBox,

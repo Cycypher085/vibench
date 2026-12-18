@@ -15,6 +15,7 @@ Web ──HTTP / SSE──> Server <──WS（Dispatcher 主动外连）── 
 |---|---|---|
 | `packages/protocol` | Node | **协议**：Server 与 Dispatcher 之间的消息定义（zod）、示例消息、JSON Schema。 |
 | `packages/http` | Node | **HTTP 契约**（`@vibench/http`）：Server 与 Web 共用的 HTTP JSON 与推送类型，只有类型。 |
+| `packages/work-report` | Node / 浏览器 / Bun | **工作报告**：Server 和 Web 共用的统计、公开转换、填模板和文件名规则。 |
 | `packages/connection` | Node / 浏览器 | **连接契约**：Web 与 Server 共用的运行时契约（API 与隧道协议版本、中转外层协议、隧道帧、Web Push 信封）。 |
 | `packages/noise` | Node / 浏览器 | **Noise**：隧道的加密层，托管 Web 与主机共用。 |
 | `packages/prompts` | Node / 浏览器 / Bun | **Prompts**：Server 发给 Agent 的全部文字和渲染规则，只有纯函数。 |
@@ -48,7 +49,7 @@ Web ──HTTP / SSE──> Server <──WS（Dispatcher 主动外连）── 
 
 ## 开发
 
-- Node 24、Bun 1.4 固定在 `mise.toml`。`apps/server`、`apps/dispatcher`、`apps/cli` 运行在 Bun 上，它们和 `packages/{protocol,home,sessions,coordinator}` 的测试只跑 `bun test`，`packages/{http,connection,noise,prompts}` 两个都跑；装依赖一律 `pnpm add`。
+- Node 24、Bun 1.4 固定在 `mise.toml`。`apps/server`、`apps/dispatcher`、`apps/cli` 运行在 Bun 上，它们和 `packages/{protocol,home,sessions,coordinator}` 的测试只跑 `bun test`，`packages/{http,connection,noise,prompts,work-report}` 两个都跑；装依赖一律 `pnpm add`。
 - 包之间直接引用 TypeScript 源码，没有构建步骤，import 路径带 `.ts` 后缀。
 - 改了 Server 的会话逻辑、Dispatcher、协议，或升级了 Claude Code、Agent SDK，plan 的验证一节要写明按 `kb/docs/verification-steps.md` 对着真实的 claude 走哪几步（用 `pnpm stack`，不用 `dev` 组）。
 - **改代码的提交带 `Verified:` 尾注**：照测试命令通过时打印的建议值写。只改文档的提交和 merge 不用带，其余见 `kb/docs/testing.md`。
@@ -90,11 +91,16 @@ Web ──HTTP / SSE──> Server <──WS（Dispatcher 主动外连）── 
 - **一台机器只能运行一套**。worktree 里要环境用 `apps/e2e` 里的 `pnpm stack`（端口系统分配），Storybook 用 `apps/web` 里的 `pnpm storybook -p <空闲端口>`。
 - **全机共享的 Portless 代理（443）不要停**，不动用户自己起的 1355 旧代理，不加 `--force` 覆盖别的项目的路由。
 
-会话记录已移至维护者的仓库外私有归档（kb.private 的 sessions 目录）。主机操作前先核对本地运维清单，缺少角色映射时先问维护者，不要猜测目标。
+### 维护者本机运维
+
+公开快照不含以下本机文档。操作维护者的机器时，缺少清单或目标不符就先问维护者。
+
+- 连接、安装、备份或发布前，用 `kb/confidential/local-operations.md` 核对机器、账号和路径。
+- 选实机、授权、排查离线或调整代理与发布配置前，读 `kb/confidential/operations-guide.md`。
 
 ### 多设备
 
-开发主机上有 dev 和 live；dev 没有子设备，要接先问用户。另有独立主机和 live 子设备（子设备实机测试用它）。动它们、授权访问本机或动 `tailscale serve` 之前读 `kb/docs/multi-device.md`「现有的机器」。
+开发主机上有 dev 和 live。接入子设备先问用户，实机测试前先核对当前配对。操作其他机器、授权访问本机或改 `tailscale serve` 前读 `kb/docs/multi-device.md`「现有的机器」。
 
 ### 正式环境（live）
 

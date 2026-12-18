@@ -39,10 +39,14 @@ describe('a Coordinator push cut to fit', () => {
   });
 
   it('for any title and text: fits, IDs whole, title and text whole-character prefixes, the text as long as fits', () => {
+    const notices: Notice[] = [
+      ...Object.values(coordinatorNotices),
+      { ...coordinatorNotices.question, event: 'question_reminder' },
+    ];
     for (let run = 0; run < RUNS; run++) {
       const random = generator(FIRST_SEED + run);
       const input: Notice = {
-        ...pick(random, Object.values(coordinatorNotices) as Notice[]),
+        ...pick(random, notices),
         coordinator: { id: coordinatorNotices.reply.coordinator.id, title: random() < 0.2 ? null : text(random, 160) },
         text: text(random, 1600),
       };

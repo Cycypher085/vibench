@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { PRESENCE_MS, present, watchPresence } from '../src/lib/user-presence.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { PRESENCE_MS, present, watchPresence, reportActivity } from '../src/lib/user-presence.ts';
 
 // Whether the user is at the desktop page (kb/plans/2026-12-14-coordinator-walkthrough-fixes/desktop-read-position.md):
 // the page in front, the window focused, something done within PRESENCE_MS. Time, focus, the page and the
@@ -40,6 +40,7 @@ function fakeSources(start: { visible?: boolean; focused?: boolean } = {}) {
   );
   return {
     watcher,
+    sources: { now: () => clock.t, focused: () => state.focused, page, win },
     calls,
     advance: (ms: number) => {
       clock.t += ms;
@@ -59,6 +60,63 @@ function fakeSources(start: { visible?: boolean; focused?: boolean } = {}) {
     },
   };
 }
+
+it('reports actual foreground input immediately and the latest intervening input once at 15s', () => {
+  vi.useFakeTimers();
+  try {
+    const page = fakeSources();
+    const advance = (ms: number) => {
+      page.advance(ms);
+      vi.advanceTimersByTime(ms);
+    };
+    const sent: number[] = [];
+    let online = true;
+    const stop = reportActivity(
+      page.sources,
+      () => online,
+      (idle) => sent.push(idle),
+    );
+    page.on('scroll');
+    page.on('pointermove');
+    page.blur();
+    page.on('keydown');
+    page.focus();
+    page.show('hidden');
+    page.on('pointerdown');
+    page.show('visible');
+    advance(16000);
+    expect(sent).toEqual([]);
+    page.on('pointermove', { movementX: 1 });
+    advance(3000);
+    page.on('wheel');
+    advance(2000);
+    page.on('touchstart');
+    advance(9999);
+    expect(sent).toEqual([0]);
+    advance(1);
+    expect(sent).toEqual([0, 10000]);
+    advance(15000);
+    page.on('keydown');
+    expect(sent).toEqual([0, 10000, 0]);
+    page.on('wheel');
+    page.blur();
+    advance(15000);
+    page.focus();
+    online = false;
+    page.on('pointerdown');
+    online = true;
+    advance(15000);
+    expect(sent).toHaveLength(3);
+    page.on('pointerdown');
+    page.on('wheel');
+    stop();
+    advance(15000);
+    page.on('keydown');
+    expect(sent).toEqual([0, 10000, 0, 0]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 describe('watchPresence', () => {
   it('opening a page in front and focused counts as having done something', () => {

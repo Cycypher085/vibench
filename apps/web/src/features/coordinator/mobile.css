@@ -131,6 +131,7 @@
 .crd.mobile .mob-actions:empty { display: none; }
 .crd.mobile .mob-actions { font-size: 13px; color: var(--text-2); }
 .crd.mobile .mob-actions .lnk { margin-left: 8px; min-height: 32px; }
+.crd.mobile .th-row .more { min-height: 32px; }
 .crd.mobile .mob-flag { padding: 8px 12px; border-radius: 12px; background: var(--fill); font-size: 14px; color: var(--text-1); }
 .crd.mobile .mob-flag-state { white-space: pre-wrap; overflow-wrap: anywhere; }
 .crd.mobile .mob-flag small { color: var(--amber); font-size: 12px; }

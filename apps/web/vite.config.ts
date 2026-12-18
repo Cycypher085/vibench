@@ -31,6 +31,7 @@ import {
   writeBuildRecord,
 } from './build/web-build.ts';
 import { writeSandboxShell } from './build/sandbox-shell.ts';
+import { workReportTemplate } from './build/work-report-template.ts';
 import { NO_SHELL, type ShellManifest } from './src/lib/shell-protocol.ts';
 import type { WebBuild } from './src/lib/web-build.ts';
 
@@ -167,6 +168,8 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       serviceWorker(web, hosted ? (outDir) => hostedRelease(outDir, web) : undefined),
+      // The work report's exported web page, one HTML file (build/work-report-template.ts).
+      workReportTemplate(),
       ...(hosted ? [hostedPage(web)] : []),
       {
         name: 'vibench:licenses',

@@ -20,6 +20,8 @@ export interface CoordinatorsLog {
 /** A missing key is unknown, false is known absent, otherwise models map to their efforts. */
 export type AgentCatalog = Partial<Record<AgentId, false | Readonly<Record<string, readonly string[]>>>>;
 export interface CoordinatorsHost {
+  /** Whether newly opened Worker sessions on this device can use the command line. */
+  cliAvailable?(deviceId: string): boolean;
   localDeviceId?(): string | null;
   inspectCatalog?(
     deviceId: string,
@@ -100,6 +102,12 @@ export interface CoordinatorsHost {
   conversationIdleMs?: number;
   /** A Question group not answered is noted again after this long, the first time (default 10 minutes). */
   questionRemindMs?: number;
+  /** Minimum delay before pushing a question or reply (default 5 seconds, zero allowed). */
+  noticeGraceMs?: number;
+  /** How far back to look for input before a notice (default 60 seconds). */
+  noticePresenceMs?: number;
+  /** Total wait from creation when the user was recently active (default 60 seconds). */
+  noticeConfirmMs?: number;
   /** Nothing moving and Tasks not done for this long wakes the Router (default 8 minutes). */
   quietMs?: number;
   /** The doubling spans of the clocks go no longer than this (default 24 hours). */
@@ -149,6 +157,9 @@ export const DEFAULTS = {
   idleRemindMs: 10 * 60 * 1000,
   conversationIdleMs: 30 * 60 * 1000,
   questionRemindMs: 10 * 60 * 1000,
+  noticeGraceMs: 5_000,
+  noticePresenceMs: 60_000,
+  noticeConfirmMs: 60_000,
   quietMs: 8 * 60 * 1000,
   backoffCapMs: 24 * 60 * 60 * 1000,
   clockEveryMs: 5_000,

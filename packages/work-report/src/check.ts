@@ -53,7 +53,8 @@ type ReviewInput = {
   checkNames: string[];
 };
 
-export function checkReportLabels({ report, labels, checkNames }: ReviewInput) {
+export function checkReportLabels({ report, labels, checkNames }: ReviewInput, { confirmedOnly = false } = {}) {
+  let unconfirmed = 0;
   const sources = new Map<ReportSubject, string>([['coordinator', report.title]]);
   for (const task of report.tasks) sources.set(`task:${task.n}`, task.title);
   for (const { role } of report.workers) if (role) sources.set(`role:${role}`, role);
@@ -72,10 +73,13 @@ export function checkReportLabels({ report, labels, checkNames }: ReviewInput) {
         : length > 24 || label?.check || (hits.length && !label?.allowed)
           ? 'pending'
           : 'ready';
-    if (state === 'ready') titles.set(subject, text);
-    return { subject, source, label, hits, length, state };
+    if (state === 'ready') {
+      if (label?.confirmedText !== text) unconfirmed++;
+      if (!confirmedOnly || label?.confirmedText === text) titles.set(subject, text);
+    }
+    return { subject, source, label, hits, length, state } as const;
   });
   const pending = rows.filter((row) => row.state === 'pending').length;
   const missing = rows.filter((row) => row.state === 'missing').length;
-  return { rows, titles, pending, missing, canExport: pending === 0 };
+  return { rows, titles, pending, missing, unconfirmed, canExport: pending === 0 };
 }

@@ -15,7 +15,7 @@ import { join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
 import { type BrowserContext, type CDPSession, type Page, chromium } from 'playwright';
-import { freshCredential, pairLinkIn } from './live-browser-parts.ts';
+import { freshCredential, pairLinkIn, VERSION_STOP, versionStop } from './live-browser-parts.ts';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -121,7 +121,10 @@ async function logIn(page: Page): Promise<void> {
   const app = loggedIn(page);
   const button = page.getByRole('button', { name: '用通行密钥登录' });
   const unpaired = page.getByRole('heading', { name: '连接你的 Mac' });
-  await app.or(button).or(unpaired).first().waitFor({ timeout: LONG });
+  const stopped = page.getByRole('heading', { name: VERSION_STOP });
+  await app.or(button).or(unpaired).or(stopped).first().waitFor({ timeout: LONG });
+  if (await stopped.isVisible())
+    throw new Error(versionStop(new URL(page.url()).origin, await page.locator('body').innerText()));
   if (await unpaired.isVisible()) throw new Error('这个浏览器资料没有配对过主机：forget 之后重新 setup（先问用户）。');
   if (await app.isVisible()) return;
   await button.click();

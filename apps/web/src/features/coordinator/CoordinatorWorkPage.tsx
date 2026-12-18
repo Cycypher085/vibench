@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { FileDialog } from '../files/FileViewer.tsx';
 import { IssueDialog } from './IssueDialog.tsx';
 import { IssueProject, OpenIssueDialog, type OpenIssue } from './open-issue.ts';
+import { useCoordinatorPresence } from './use-coordinator-presence.ts';
 import type { IssueNavigation, MobileWork } from './use-mobile-work.ts';
 import { MobileSurfaces } from './MobileWork.tsx';
 import type {
@@ -230,6 +231,10 @@ export function CoordinatorWorkPage({
   list,
   ...actions
 }: CoordinatorWorkPageProps) {
+  useCoordinatorPresence(
+    mobile?.summary.id ?? work.readMark?.id,
+    mobile?.connected ?? work.readMark?.connected ?? false,
+  );
   const ended = work.life.state === 'ended';
   const settings = useViewSettings();
   const groups = questionGroups(work.questions);

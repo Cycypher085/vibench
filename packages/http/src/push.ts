@@ -68,8 +68,8 @@ export type PushNoticeContent =
     }
   | CoordinatorPushNotice;
 /**
- * A Coordinator's notice (kb/plans/coordinator/http-and-push.md「通知」, 11b): a new Question group (or the
- * same again after a long wait), a reply to the user, a Flag starting to block, a Router that needs a person.
+ * A Coordinator's notice (kb/plans/coordinator/http-and-push.md「通知」, 11b): a new Question group,
+ * a reminder for all open Questions, a reply to the user, a Flag starting to block, a Router that needs a person.
  * Recorded once, delivered at least once to each subscription: a repeat carries the same noticeId. No path:
  * the service worker makes the work page's address from the IDs.
  */
@@ -78,17 +78,21 @@ export interface CoordinatorPushNotice {
   /** Stable for the same notice: the Coordinator's ID and the notice's number, `<id>:<n>`. */
   noticeId: string;
   coordinator: { id: string; title: string | null };
-  event: 'question' | 'reply' | 'flag' | 'router_stopped';
+  event: 'question' | 'question_reminder' | 'reply' | 'flag' | 'router_stopped';
   /**
    * What it is about: `Q<n>` (the group's first Question), `F<n>` (the Flag), `E:<seq>` (the reply, or the
    * system record of the Router's stop).
    */
   ref: string;
-  /** The how-manyth notice of the same thing, from 1 (a Question waiting long is told again). */
+  /** A new group starts at 1. Reminders are numbered across the Coordinator, independent of ref. */
   occurrence: number;
   /** The start of what it is about, cut to fit: the question, the reply, the Flag's title, the Router's error; may be empty. */
   text: string;
-  /** event question: whom it is asked for (null: the Router's own), how many open, minutes waited (null the first time). */
+  /**
+   * question: the new group's first Question, size and entry, waitedMinutes null (older repeats may carry minutes).
+   * question_reminder: text and forWorker of the first open Question of the oldest pending group, ref and
+   * askedEntry of that group, whole minutes since it was asked, count of all open Questions in this Coordinator.
+   */
   question?: { forWorker: string | null; count: number; askedEntry: number; waitedMinutes: number | null };
   /** event reply: the user talked to the Router, everything stopped after it (D245), a Worker answered in its session (D249). */
   reply?: { why: 'answer' | 'settled' | 'worker'; worker: string | null };

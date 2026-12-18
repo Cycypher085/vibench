@@ -1,6 +1,13 @@
 import type { CoordinatorWorkReport, CoordinatorWorkReportResponse, CoordinatorWorkReportCommits } from '@vibench/http';
 import { checkReportLabels } from './check.ts';
 
+export interface InternalReport {
+  report: CoordinatorWorkReport;
+  commits: CoordinatorWorkReportCommits;
+  timeZone: string;
+  internal: true;
+}
+
 export interface PublicReport {
   report: CoordinatorWorkReport;
   commits: CoordinatorWorkReportCommits;
@@ -37,9 +44,10 @@ export function toPublicReport(
   data: CoordinatorWorkReportResponse,
   commits: CoordinatorWorkReportCommits,
   timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+  options: { confirmedOnly?: boolean } = {},
 ): PublicReport {
   const { report } = data;
-  const { titles } = checkReportLabels(data);
+  const { titles } = checkReportLabels(data, options);
   const offset = startOffset(report.createdAt, timeZone);
   const shift = (at: string) => new Date(Date.parse(at) + offset).toISOString();
   const optional = (at: string | null) => (at === null ? null : shift(at));
@@ -111,7 +119,7 @@ export function toPublicReport(
   };
 }
 
-export function serializePublicReport(report: PublicReport): string {
+export function serializePublicReport(report: PublicReport | InternalReport): string {
   return JSON.stringify(report)
     .replaceAll('<', '\\u003c')
     .replaceAll('\u2028', '\\u2028')

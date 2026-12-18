@@ -45,8 +45,8 @@ export function setUser(ctx: AdminContext, name: string, password: string): bool
 }
 
 export async function askPassword(ctx: AdminContext): Promise<string> {
-  const first = await ctx.io.ask('密码（至少 8 个字符）：', { secret: true });
-  const second = await ctx.io.ask('再输一次：', { secret: true });
+  const first = await ctx.io.ask('密码（至少 8 个字符，输入不显示）：', { secret: true });
+  const second = await ctx.io.ask('再输一次（输入不显示）：', { secret: true });
   if (first !== second) throw new Error('两次输入的密码不一样，什么都没有改');
   if (first.length < 8) throw new Error('密码至少要 8 个字符，什么都没有改');
   return first;
@@ -68,7 +68,7 @@ export async function relayCommand(
 ): Promise<void> {
   const [command] = args;
   if (command === 'join') {
-    const invite = (await ctx.io.ask('邀请码：', { secret: true })).trim();
+    const invite = (await ctx.io.ask('邀请码（输入不显示）：', { secret: true })).trim();
     if (!invite) throw new Error('没有输入邀请码，什么都没有改');
     const status = relayJoin(ctx, invite, options.url);
     ctx.io.out(`已加入中转 ${status.relayUrl ?? ''}。手机配对：vibench pair-link\n`);
@@ -78,11 +78,12 @@ export async function relayCommand(
   if (!command || !['status', 'on', 'off', 'leave'].includes(command))
     throw new Error('用法：vibench relay join [--url <中转>] | status | on | off | leave --yes | pair-link');
   const confirmedLeave = command === 'leave' && options.yes;
-  const run = () => printed(
-    ctx,
-    serverScript(ctx, 'relay', [command, ...(confirmedLeave ? ['--yes'] : [])], { timeoutMs: 60_000 }),
-    `relay ${command} `,
-  );
+  const run = () =>
+    printed(
+      ctx,
+      serverScript(ctx, 'relay', [command, ...(confirmedLeave ? ['--yes'] : [])], { timeoutMs: 60_000 }),
+      `relay ${command} `,
+    );
   if (command === 'leave') leaveWithDirectCleanup(ctx, run);
   else run();
 }

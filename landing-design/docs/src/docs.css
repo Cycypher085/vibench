@@ -1,0 +1,45 @@
+body.lp { background: var(--paper); }
+.layout {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 720px);
+  gap: clamp(32px, 6vw, 90px);
+  padding-block: 48px 80px;
+  align-items: start;
+}
+aside { position: sticky; top: 88px; max-height: calc(100vh - 110px); overflow: auto; font-size: 16px; }
+aside button { display: none; }
+#contents a, #contents strong { display: block; padding: 6px 14px; }
+#contents strong { color: var(--faded); margin-top: 18px; font-size: 13px; }
+#contents a:hover { background: var(--ground); }
+#contents [aria-current] { background: var(--pressed); box-shadow: inset 3px 0 var(--action); font-weight: 700; }
+article { overflow-wrap: anywhere; line-height: 1.85; }
+.lp article > * + * { margin-top: 1em; }
+article :is(h1,h2,h3,h4) { scroll-margin-top: 80px; line-height: 1.4; }
+article h1 { font-size: clamp(28px, 4vw, 36px); }
+.lp article h2 { margin-top: 1.6em; font-size: 24px; }
+.lp article h3 { margin-top: 1.4em; font-size: 20px; }
+.lp article ul, .lp article ol { padding-left: 1.6em; list-style: revert; }
+article li + li { margin-top: 6px; }
+.lp article a, footer a:hover { color: var(--action); text-decoration: underline; text-underline-offset: 4px; }
+article blockquote { margin-inline: 0; border-left: 3px solid var(--track); padding-left: 16px; color: var(--faded); }
+article table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 16px; }
+article :is(th,td) { padding: 8px 12px; border: 1px solid var(--seam); min-width: 6em; }
+article th { background: var(--ground); text-align: left; }
+article code { font-family: var(--mono-lp); }
+article :not(pre) > code { background: var(--ground); padding: 2px 5px; font-size: .88em; }
+article pre { overflow: auto; }
+article .cmd code { white-space: pre; word-break: normal; font-size: 14px; line-height: 1.65; }
+article mark { color: #ad251d; background: #ffefeb; }
+footer nav { margin-top: 52px; padding-top: 20px; border-top: 1px solid var(--seam); display: flex; gap: 16px; }
+footer small { display: block; color: var(--faded); }
+footer [rel=next] { margin-left: auto; text-align: right; }
+@media (max-width: 800px) {
+  .layout { display: block; max-width: 720px; padding-block: 0 48px; }
+  aside { position: static; max-height: none; border-bottom: 1px solid var(--seam); margin-bottom: 28px; }
+  aside button:not([hidden]) { display: block; width: 100%; padding-block: 12px; font-weight: 600; }
+  aside button::after { content: "＋"; float: right; }
+  aside button[aria-expanded=true]::after { content: "−"; }
+  aside button:not([hidden])[aria-expanded=false] + nav { display: none; }
+  #contents { padding-bottom: 14px; }
+  #contents strong { margin-top: 8px; }
+}

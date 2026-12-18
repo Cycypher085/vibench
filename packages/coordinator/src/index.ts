@@ -48,7 +48,7 @@ import { scheduleReplyFiles } from './files/reply-files.ts';
 // (src/components/).
 
 import { and, eq } from 'drizzle-orm';
-import { markRead } from './store.ts';
+import { markActive, markRead } from './store.ts';
 import {
   answerGroup,
   create,
@@ -228,6 +228,7 @@ export interface Coordinators {
   questions(id: string): ReturnType<typeof questions>;
   answerGroup(id: string, group: number, items: readonly QuestionAnswerInput[], by: string, note?: string): number;
   markRead(id: string, user: string, seq: number): number | null;
+  markActive(id: string, user: string, at: string): void;
   readMarks(user: string, id?: string): Map<string, number>;
   rename(id: string, title: string): void;
   /** cause: the host ends it by itself, for this reason; the record on the Thread keeps it. */
@@ -434,6 +435,7 @@ export function createCoordinators(host: CoordinatorsHost, options: Coordinators
     question: (id, n) => questionRow(ctx.db, id, n),
     questions: (id) => questions(ctx.db, id),
     answerGroup: (id, group, items, by, note) => answerGroup(ctx, id, group, items, by, note),
+    markActive: (id, user, at) => markActive(ctx.db, id, user, at),
     markRead: (id, user, seq) => markRead(ctx.db, id, user, seq, ctx.now()),
     readMarks(user, id) {
       const rows = ctx.db
@@ -489,7 +491,7 @@ export function createCoordinators(host: CoordinatorsHost, options: Coordinators
     mcp: (id, path, sid, body) => mcp(ctx, id, path, sid, body),
     notices: {
       open: () => openNotices(host.db),
-      check: (coordinatorId, id, now) => checkNotice(host.db, coordinatorId, id, now),
+      check: (coordinatorId, id, now) => checkNotice(host.db, coordinatorId, id, now, ctx.limits),
       settle: (coordinatorId, id, as, at) => settleNotices(host.db, coordinatorId, id, as, at),
       purge: (cutoff, also) => purgeNotices(host.db, cutoff, also),
     },

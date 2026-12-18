@@ -8,7 +8,7 @@ import {
   SIGNALS_KEY,
   SIGNALS_STYLE_ID,
 } from '../src/lib/signal-cache.ts';
-import { THEME_COLOR, THEME_KEY } from '../src/lib/theme.ts';
+import { paletteAt, THEME_COLOR, THEME_KEY } from '../src/lib/theme.ts';
 
 // The signal colours this browser last applied (kb/plans/2026-11-10-theme-settings/appearance-settings.md 决策 5):
 // the CSS the Web made, kept so that index.html's first-frame script can put it in before React
@@ -69,7 +69,11 @@ describe('配色缓存', () => {
 
 /** Just enough of a document for applySignalCss and the first-frame script. */
 function fakeDocument() {
-  const head: { children: FakeElement[]; appendChild(child: FakeElement): FakeElement; append(child: FakeElement): void } = {
+  const head: {
+    children: FakeElement[];
+    appendChild(child: FakeElement): FakeElement;
+    append(child: FakeElement): void;
+  } = {
     children: [],
     appendChild(child) {
       head.children = head.children.filter((held) => held !== child);
@@ -140,7 +144,13 @@ describe('applyKeptSignalCss', () => {
   });
 
   it('没存过、存的是空串、或读不了：什么都不插，也不抛出', () => {
-    for (const storage of [() => memory(), () => memory({ [SIGNALS_KEY]: '' }), () => throwing, refused, () => undefined]) {
+    for (const storage of [
+      () => memory(),
+      () => memory({ [SIGNALS_KEY]: '' }),
+      () => throwing,
+      refused,
+      () => undefined,
+    ]) {
       const doc = fakeDocument();
       expect(() => applyKeptSignalCss(storage, doc as unknown as Document)).not.toThrow();
       expect(doc.head.children).toEqual([]);
@@ -173,24 +183,58 @@ function firstFrame(
 }
 
 describe('首帧脚本', () => {
-  it('首帧按入口和宽度选底色，托管脚本晚到时保留页面设好的标题栏', () => {
+  it('首帧按地址选配色：只有 Signal Box（/v1 和去那里的旧书签）是搪瓷色，托管脚本晚到时保留页面设好的标题栏', () => {
     for (const theme of ['light', 'dark'] as const) {
       const storage = () => memory({ [THEME_KEY]: theme });
       const work = theme === 'light' ? '#ffffff' : '#1b1b1b';
       const panel = THEME_COLOR[theme];
       for (const desktop of [false, true]) {
-        const color = (path: string) => firstFrame(storage, fakeDocument(), path, desktop).theme.content;
-        expect(color('/coordinators')).toBe(work);
-        expect(color('/coordinators/abc')).toBe(work);
-        expect(color('/')).toBe(work);
-        expect(color('/projects/p/deck')).toBe(work);
-        expect(color('/projects')).toBe(work);
-        expect(color('/storage')).toBe(work);
-        expect(color('/storage/x')).toBe(panel);
-        expect(color('/projects/p/settings')).toBe(panel);
-        expect(color('/projects/p')).toBe(work);
-        expect(color('/v1')).toBe(panel);
-        expect(color('/home')).toBe(panel);
+        const frame = (path: string) => firstFrame(storage, fakeDocument(), path, desktop);
+        const color = (path: string) => frame(path).theme.content;
+        for (const path of [
+          '/',
+          '/coordinators/abc',
+          '/projects',
+          '/projects/p',
+          '/projects/p/settings',
+          '/storage',
+          '/devices',
+          '/devices/d1',
+          '/account',
+          '/connection',
+          '/coordinators/c/report',
+          '/welcome',
+          '/login',
+          '/nothing-here',
+        ]) {
+          expect(color(path)).toBe(work);
+        }
+        for (const path of [
+          '/v1',
+          '/v1/devices',
+          '/V1/projects/p',
+          '/home',
+          '/workbench/issues/i',
+          '/issues/i',
+          '/projects/p/board',
+          '/prompts',
+        ]) {
+          expect(color(path)).toBe(panel);
+        }
+        // The same reading as the page's (lib/theme.ts paletteAt), which the layouts then confirm.
+        for (const path of [
+          '/',
+          '/v1',
+          '/v1x',
+          '/home',
+          '/homes',
+          '/projects/p/board',
+          '/projects/p/boards',
+          '/devices',
+          '/issues',
+        ]) {
+          expect(frame(path).documentElement.dataset.palette).toBe(paletteAt(path));
+        }
       }
       const started = fakeDocument();
       started.documentElement.dataset.theme = theme;

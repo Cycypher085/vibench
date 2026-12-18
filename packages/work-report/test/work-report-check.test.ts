@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it } from '@vibench/test-kit';
 import type { ReportLabel } from '@vibench/http';
-import { checkTitle, editLabel, titleLength, checkReportLabels } from '../src/lib/work-report/check.ts';
+import { checkTitle, editLabel, titleLength, checkReportLabels } from '../src/check.ts';
 
 it.each([
   ['path', '/Users/me/file'],
@@ -34,6 +34,7 @@ it('按条计数，放行只对当前文字有效，隐藏或缺失不挡导出'
     allowed: false,
     hidden: false,
     by: 'agent',
+    confirmedText: null,
     updatedAt: '',
   };
   const review = (item: ReportLabel) =>

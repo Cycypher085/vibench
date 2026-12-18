@@ -75,6 +75,9 @@ export interface Limits {
   idleRemindMs: number;
   conversationIdleMs: number;
   questionRemindMs: number;
+  noticeGraceMs: number;
+  noticePresenceMs: number;
+  noticeConfirmMs: number;
   quietMs: number;
   backoffCapMs: number;
   clockEveryMs: number;
@@ -99,6 +102,9 @@ const SPANS = [
   'idleRemindMs',
   'conversationIdleMs',
   'questionRemindMs',
+  'noticeGraceMs',
+  'noticePresenceMs',
+  'noticeConfirmMs',
   'quietMs',
   'backoffCapMs',
 ] as const;
@@ -106,6 +112,7 @@ const SPANS = [
 function checkLimits(limits: Limits): Limits {
   for (const name of [...WHOLE, ...SPANS]) {
     const value = limits[name];
+    if (name === 'noticeGraceMs' && value === 0) continue;
     const whole = (WHOLE as readonly string[]).includes(name);
     if (!Number.isFinite(value) || value <= 0 || (whole && !Number.isInteger(value)))
       throw new RangeError(`${name} must be a positive ${whole ? 'whole number' : 'number'}, not ${value}`);
@@ -199,6 +206,9 @@ export function makeCtx(host: CoordinatorsHost): Omit<Ctx, 'kick' | 'changed' | 
       idleRemindMs: host.idleRemindMs ?? DEFAULTS.idleRemindMs,
       conversationIdleMs: host.conversationIdleMs ?? DEFAULTS.conversationIdleMs,
       questionRemindMs: host.questionRemindMs ?? DEFAULTS.questionRemindMs,
+      noticeGraceMs: host.noticeGraceMs ?? DEFAULTS.noticeGraceMs,
+      noticePresenceMs: host.noticePresenceMs ?? DEFAULTS.noticePresenceMs,
+      noticeConfirmMs: host.noticeConfirmMs ?? DEFAULTS.noticeConfirmMs,
       quietMs: host.quietMs ?? DEFAULTS.quietMs,
       backoffCapMs: host.backoffCapMs ?? DEFAULTS.backoffCapMs,
       clockEveryMs: host.clockEveryMs ?? DEFAULTS.clockEveryMs,

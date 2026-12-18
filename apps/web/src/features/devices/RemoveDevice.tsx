@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { v1 } from '@/app/paths.ts';
+import { useInterfacePaths } from '@/app/interface.ts';
 import { api, sync } from '@/app/runtime.ts';
 import { ApiFault, CautionBox } from '@/components/panel.tsx';
 import { Button } from '@/components/ui/button';
@@ -35,12 +35,13 @@ export function RemoveDevice({ device }: { device: Device }) {
 
 function RemoveSheet({ device, onClose }: { device: Device; onClose: () => void }) {
   const navigate = useNavigate();
+  const here = useInterfacePaths();
   const remove = useMutation({
     mutationFn: () => api.removeDevice(device.id),
     retry: false,
     onSuccess: async () => {
       sync.storeDevice({ ...device, removed: true, online: false });
-      await navigate(v1.devices(), { replace: true });
+      await navigate(here.devices(), { replace: true });
     },
   });
   return (

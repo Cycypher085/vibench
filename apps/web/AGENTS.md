@@ -38,7 +38,7 @@ pnpm typecheck                           # tsconfig.json（DOM）和 tsconfig.sw
 
 ## 界面与地址
 
-Coordinator（新版）从 `/` 进入，Signal Box（旧版）从 `/v1` 进入。地址分别走 `app/paths.ts` 的 `paths` 和 `v1`，账号、连接、命令行批准等共用页从 `useInterfacePaths()` 取当前一边的地址。切换入口只放在菜单里。新版接手同名地址时删掉 `app/legacy-routes.ts` 的对应行，在 `routes.tsx` 登记页面，同步检查 `index.html` 首帧颜色和 `AppLayout` 的占位。见 `kb/docs/web/home-and-projects.md`。
+Coordinator（新版）从 `/` 进入，Signal Box（旧版）从 `/v1` 进入。地址分别走 `app/paths.ts` 的 `paths` 和 `v1`，账号、连接、命令行批准等共用页从 `useInterfacePaths()` 取当前一边的地址。切换入口只放在菜单里。新版接手同名地址时删掉 `app/legacy-routes.ts` 的对应行，在 `routes.tsx` 登记页面，同步检查 `AppLayout` 的占位；旧书签改成去 `/v1` 或不再去时，同步改 `lib/theme.ts` 的 `paletteAt` 和 `index.html` 首帧脚本里同一个模式（配色按界面分，见 `home-and-projects.md`「两版的配色」）。见 `kb/docs/web/home-and-projects.md`。
 
 ## 容易弄错的规则
 
@@ -82,6 +82,7 @@ Coordinator（新版）从 `/` 进入，Signal Box（旧版）从 `/v1` 进入�
 - **WebAuthn 只经过 runtime 的 `webauthn`**（只有 `app/webauthn.ts` 引入 `@simplewebauthn/browser`）；`webauthn.forget` 只能由登录页经 `lib/passkey.ts` 的 `forgetUnknownPasskey` 调，主机怎么回答都不能让浏览器忘掉别的主机的钥匙。
 - **service worker 只在托管构建里缓存**：托管构建的是离线外壳（`sw/shell.ts`），只存本构建清单里的文件，导航回缓存的 `index.html`；本机构建的清单是空的，什么都不缓存。`index.html` 在别的文件都存好之后才存，有它的缓存才算装完整：浏览器中途结束安装留下的半套缓存靠这个认出来，改装入流程要保住这一点。上一代按 worker 接管（activate）时记下的次序认，不按 Cache Storage 的创建顺序：回滚会复用早建的缓存，装完整的也可能没接管就被结束。清理和读取都只认接管过的（`test/sw-shell.test.ts`，浏览器里的回滚见 `test:build`）。`fetch` 另外只接管同源的 `/__download/<id>`。不要把它改成 Rollup 的第二个入口（共用模块会拆成 chunk）；`sw/` 能 import 的 `src/lib` 文件不能用 DOM，和页面共用的消息放在 `lib/shell-protocol.ts`。
 - **沙箱的壳只认写死的本站源**：`sandbox/frame.ts` 的本站源是构建时写进去的（`__VIBENCH_APP_ORIGIN__`），不从地址或消息里取；它和页面之间的消息只在 `lib/page-sandbox.ts`（带 `v`，版本不认识就不渲染），壳只 import 这一个 `src/lib` 文件（它自己只引 `@vibench/connection/artifact-page` 的 `readPageSize`），不要带进 runtime 或别的页面模块（它被单独打包，越小越好）。放行给设计稿的 CSP 只在沙箱站点（`build/web-build.ts` 的 `sandboxCsp`），托管页面自己的 CSP 不跟着放宽；改壳、消息或这份 CSP 都要过 `pnpm test:build` 的「沙箱站点的壳在浏览器里」（Chromium 和 WebKit）。
+- **导出的网页是单独打包的模板**：`features/work-report/export/page.tsx` 由 `build/work-report-template.ts` 打成内联脚本和样式的 `export/work-report.html`，导出时只往唯一的 JSON 占位里填公开数据。它带进去的只能是 `features/work-report/` 和 `lib/work-report/` 这类只收数据的模块，不能引 API client、路由、登录这些运行时模块；改 `features/work-report/` 或模板构建都要过 `pnpm test:build test/build/work-report-export.test.ts`（断网打开、记号不外泄、`</script>` 标题、横竖图一致，Chromium 和 WebKit）。
 - **`@codemirror/commands` 钉在 6.11.1，带一处补丁**（根目录 `patches/README.md`：改了哪里、为什么、升级时怎么判断还要不要）。会话提示词编辑器靠它在撤销时把标签放回原处；提示词页的模板编辑器用的是同一份。不要把版本放宽成范围。改 `features/prompt-text/codemirror/tags.ts` 之前读 `kb/docs/web/workbench.md`「会话提示词编辑器」里的「编辑器的撤销」，改完跑一次大的随机序列检查：`PROMPT_UNDO_SEEDS=2000 PROMPT_UNDO_STEPS=40 pnpm test test/prompt-undo-model.test.ts`（约一分钟）。
 - **编辑器里的值另有来源（表单字段写进标签、不进撤销记录的外部改写），先写清撤销语义再写代码**：撤销、重做在外部改写前后各该得到什么，写进计划或 `workbench.md`，做成 `prompt-undo-model.test.ts` 那样的模型检查，随机序列逐步对照全文、标签范围和发出的值；标签范围和当时的值记进撤销历史，不靠位置换算和边界规则推。只按审阅给的反例逐个补，每轮都会冒出新反例（Goal 标签审了四轮，`kb/notes/2026-11-23-goal-tag-undo-rework.md`）。
 - 批注库 `@recogito/text-annotator` 的样式表没有加载，需要的几条规则在 `src/index.css`；库的实例只在 `features/plan-review/annotation-library.ts`，升级后用 `STORIES=PlanReviewPage pnpm test:stories` 检查审阅页，再手动试选区和批注。

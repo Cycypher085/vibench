@@ -1,4 +1,4 @@
-import { words } from '@/lib/work-report/words.ts';
+import { words } from '@vibench/work-report/words.ts';
 
 // The words of the two readers (plan「自己看的和公开的」): the product's for the user, plain ones for the public.
 

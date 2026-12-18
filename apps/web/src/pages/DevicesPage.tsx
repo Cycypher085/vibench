@@ -1,7 +1,7 @@
 import { ChevronRight, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { v1 } from '@/app/paths.ts';
+import { useInterfacePaths } from '@/app/interface.ts';
 import { useDevices, useProjects } from '@/app/queries.ts';
 import { ApiFault, Lamp, Page, RowsSkeleton, TopBar } from '@/components/panel.tsx';
 import { Button } from '@/components/ui/button';
@@ -78,6 +78,7 @@ function DeviceRow({
   projects: Project[] | undefined;
   now: number;
 }) {
+  const here = useInterfacePaths();
   const since = device.online ? device.lastConnectedAt : device.lastDisconnectedAt;
   // Until the projects are read, how many; then their names.
   const masterOf = projects
@@ -86,7 +87,7 @@ function DeviceRow({
   return (
     <li className="border-b border-rule last:border-b-0">
       <Link
-        to={v1.device(device.id)}
+        to={here.device(device.id)}
         className="flex items-start gap-3 px-3 py-3.5 transition-colors hover:bg-secondary active:bg-accent"
       >
         <Lamp tone={device.online ? 'done' : 'off'} label={device.online ? '在线' : '离线'} className="mt-1" />

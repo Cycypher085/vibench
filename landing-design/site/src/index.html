@@ -37,19 +37,18 @@
   <div class="stretch day">
     <section class="hero">
       <div class="wrap">
-        <div class="screen">
-          <div class="hero-text">
-            <h1 class="h-hero" copy="hero.title"></h1>
-            <p class="lead" copy="hero.lead"></p>
-            <div class="keys">
-              <button type="button" class="kb go" id="begin" aria-expanded="false" aria-controls="begin-steps" copy="hero.install"></button>
-              <a class="kb" href="[[docs]]" copy="hero.docs"></a>
-            </div>
-            <div class="begin-steps" id="begin-steps" hidden></div>
+        <div class="hero-text">
+          <h1 class="h-hero" copy="hero.title"></h1>
+          <p class="lead lead-wide" copy="hero.lead"></p>
+          <p class="lead lead-narrow" copy="hero.lead.narrow"></p>
+          <div class="keys">
+            <button type="button" class="kb go" id="begin" aria-expanded="false" aria-controls="begin-steps" copy="hero.install"></button>
+            <a class="kb" href="[[docs]]" copy="hero.docs"></a>
           </div>
-          <div class="fleet" id="fleet" aria-hidden="true"><canvas></canvas></div>
+          <p class="hero-facts" copy="hero.facts"></p>
+          <div class="begin-steps" id="begin-steps" hidden></div>
         </div>
-        <template id="hero-alts"><h1 copy="hero.alt.2"></h1><h1 copy="hero.alt.3"></h1><h1 copy="hero.alt.4"></h1><h1 copy="hero.alt.5"></h1><h1 copy="hero.alt.6"></h1></template>
+        <div class="fleet" id="fleet" aria-hidden="true"><canvas></canvas></div>
       </div>
     </section>
 

@@ -1,4 +1,4 @@
-import type { Model, ReportEvent } from './model.ts';
+import type { Model, MTask, ReportEvent } from './model.ts';
 import { clockOf, dayName, dayShort, dur, HIDDEN_TASK, sp } from './text.ts';
 
 // The sentences of the chart and the replay, for the reader the model was built for.
@@ -14,6 +14,27 @@ export const stamp = (M: Model, at: number) =>
 export function taskTitle(M: Model, n: number) {
   const title = M.task.get(n)?.title;
   return title || (M.pub ? HIDDEN_TASK : `T${n}`);
+}
+/**
+ * A joined Task's card counts none of the stretch it shared (the total must not grow), yet the stretch
+ * under it shows its length: say where that time went, so the two numbers do not read as a mistake.
+ */
+export function sharedText(M: Model, t: MTask) {
+  const joined = t.segments.filter((s) => s.joined);
+  const time = joined.reduce((x, s) => x + s.b - s.a, 0);
+  if (Math.round(time / 60_000) < 1) return '';
+  const others = [...new Set(joined.flatMap((s) => s.along))].sort((a, b) => a - b);
+  const head = `另有 ${dur(time)}和`;
+  if (!others.length) return `${head}别的工作在同一段里，没有重复算。`;
+  if (others.length > 1)
+    return M.pub
+      ? `${head}另外 ${others.length} 个任务在同一段里，算在它们上面。`
+      : `${head} ${others.map((n) => `T${n}`).join('、')} 在同一段里，算在它们上面。`;
+  const n = others[0]!;
+  if (!M.pub) return `${head} T${n} 在同一段里，算在 T${n} 上。`;
+  const title = M.task.get(n)?.title;
+  const name = title && title !== HIDDEN_TASK ? `「${title}」` : '一个未公开的任务';
+  return `${head}${name}在同一段里，算在那个任务上。`;
 }
 export const who = (M: Model, w: number | null) => (w === null ? '' : (M.workers[w]?.label ?? ''));
 

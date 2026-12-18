@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { paths } from '@/app/paths.ts';
+import { DATA_MARK, TEMPLATE_PATH } from '@vibench/work-report/template.ts';
 import type { World } from '@/storybook/fake-server.ts';
 import { storyRouter } from '@/storybook/route.ts';
 import { coordinatorWorld } from '@/storybook/scenes/coordinators.ts';
@@ -17,6 +18,8 @@ const REPORTS = (): World['workReports'] => ({
   'c-running': publishScene('running'),
   'c-failed': publishScene('failed'),
   'c-release': publishScene('groups'),
+  'c-confirmed': publishScene('confirmed'),
+  'c-changed': publishScene('changed'),
   'c-offline': { ...publishScene('done'), commits: { state: 'unavailable', reason: 'Mac mini 没连上' } },
   'c-search': workReportScene('optimize'),
 });
@@ -174,5 +177,106 @@ export const FromReport: Story = {
     await list(canvasElement);
     await userEvent.click(canvas.getByRole('link', { name: '回到报告' }));
     await canvas.findByRole('img', { name: /Coordinator 工作报告/ });
+  },
+};
+
+// 命令行导出 (kb/plans/2026-12-18-work-report-cli「3. 公开版只放出确认过的标题」): none confirmed, all
+// confirmed, and three new or changed since.
+const cli = async (canvasElement: HTMLElement) =>
+  within(await within(canvasElement).findByRole('region', { name: '命令行导出' }));
+const readyCount = async (canvasElement: HTMLElement) =>
+  Number(
+    (await list(canvasElement)).getByRole('heading', { name: /^可以放出，\d+ 条$/ }).textContent!.match(/\d+/)![0],
+  );
+const allConfirmed = (n: number) => `「可以放出」的 ${n} 条都确认过了，命令行导出时会放出`;
+
+export const CliNoneConfirmed: Story = {
+  name: '命令行导出：一条都没确认，确认后每条标出「已确认」，可以收回',
+  parameters: at('c-done'),
+  play: async ({ canvasElement }) => {
+    const titles = await list(canvasElement);
+    const block = await cli(canvasElement);
+    const n = await readyCount(canvasElement);
+    await expect(
+      block.getByText('Agent 用命令行导出公开版时，只放出你在这里确认过的标题，别的写成「未公开的任务」。'),
+    ).toBeVisible();
+    await expect(titles.queryAllByText('已确认')).toHaveLength(0);
+    // The web export is not held by it.
+    await expect(titles.getByRole('button', { name: '导出公开版' })).toBeEnabled();
+
+    await userEvent.click(block.getByRole('button', { name: `确认这 ${n} 条可以由命令行公开` }));
+    await expect(await block.findByText(allConfirmed(n))).toBeVisible();
+    await expect(titles.getAllByText('已确认')).toHaveLength(n);
+
+    await userEvent.click(block.getByRole('button', { name: '不再让命令行公开这些标题' }));
+    await expect(await block.findByRole('button', { name: `确认这 ${n} 条可以由命令行公开` })).toBeVisible();
+    await waitFor(() => expect(titles.queryAllByText('已确认')).toHaveLength(0));
+  },
+};
+
+export const CliAllConfirmed: Story = {
+  name: '命令行导出：全部确认过，改一条的字它就要重新确认',
+  parameters: at('c-confirmed'),
+  play: async ({ canvasElement }) => {
+    const titles = await list(canvasElement);
+    const block = await cli(canvasElement);
+    const n = await readyCount(canvasElement);
+    await expect(block.getByText(allConfirmed(n))).toBeVisible();
+    await expect(titles.getAllByText('已确认')).toHaveLength(n);
+
+    const t2 = titles.getByRole('textbox', { name: 'T2 的公开标题' });
+    await userEvent.type(t2, '（第二版）{Enter}');
+    await expect(await block.findByText('有 1 条是新的或改过的，命令行不会放出')).toBeVisible();
+    await expect(within(item(t2)).queryByText('已确认')).toBeNull();
+    await expect(block.getByRole('button', { name: '确认这 1 条' })).toBeVisible();
+  },
+};
+
+export const CliChanged: Story = {
+  name: '命令行导出：确认后新增了两条、改了一条，再确认这 3 条',
+  parameters: at('c-changed'),
+  play: async ({ canvasElement }) => {
+    const titles = await list(canvasElement);
+    const block = await cli(canvasElement);
+    const n = await readyCount(canvasElement);
+    await expect(block.getByText('有 3 条是新的或改过的，命令行不会放出')).toBeVisible();
+    await expect(titles.getAllByText('已确认')).toHaveLength(n - 3);
+    await userEvent.click(block.getByRole('button', { name: '确认这 3 条' }));
+    await expect(await block.findByText(allConfirmed(n))).toBeVisible();
+    await expect(block.getByRole('button', { name: '不再让命令行公开这些标题' })).toBeVisible();
+  },
+};
+
+/**
+ * The page's template answered by a stand-in (the story's server builds none): the export as a whole, not
+ * the template, which test/build/work-report-export.test.ts builds and opens.
+ */
+function templateStandIn() {
+  const real = window.fetch;
+  window.fetch = (input, init) =>
+    String(input).endsWith(TEMPLATE_PATH)
+      ? Promise.resolve(new Response(`<!doctype html><script type="application/json">${DATA_MARK}</script>`))
+      : real(input, init);
+  // Encoding two real PNGs takes over a second on a loaded test machine; test:build covers the images themselves.
+  const toBlob = HTMLCanvasElement.prototype.toBlob;
+  HTMLCanvasElement.prototype.toBlob = (callback) => callback(new Blob(['png'], { type: 'image/png' }));
+  return () => {
+    window.fetch = real;
+    HTMLCanvasElement.prototype.toBlob = toBlob;
+  };
+}
+
+export const Export: Story = {
+  name: '导出：一次生成三个文件，各自下载',
+  parameters: at('c-done'),
+  beforeEach: templateStandIn,
+  play: async ({ canvasElement }) => {
+    const titles = await list(canvasElement);
+    await userEvent.click(await titles.findByRole('button', { name: '导出公开版' }));
+    await expect(await titles.findByRole('heading', { name: '导出好了，三个文件都在这里' })).toBeVisible();
+    for (const name of ['Vibench 第一次小范围发布.html', 'Vibench 第一次小范围发布 横版.png', 'Vibench 第一次小范围发布 竖版.png'])
+      await expect(await titles.findByRole('link', { name: `下载 ${name}` })).toHaveAttribute('href', expect.stringMatching(/^blob:/));
+    await userEvent.click(titles.getByRole('button', { name: '回去改标题' }));
+    await expect(await titles.findByText(/^都看过了/)).toBeVisible();
   },
 };

@@ -98,7 +98,7 @@ export const API_RELEASED_QUESTIONS = {
   concurrency: 'allow detached answers while starting; only permissions block other inputs',
 } as const;
 
-/** API 111: a Coordinator's notices in Web Push (Questions, replies, blocking Flags, a Router stop) and where a click goes. */
+/** API 111, 144: a Coordinator's notices in Web Push (Questions, replies, blocking Flags, a Router stop) and where a click goes. */
 export const API_COORDINATOR_PUSH = {
   notice: 'coordinator',
   fields: [
@@ -114,14 +114,16 @@ export const API_COORDINATOR_PUSH = {
   ],
   events: {
     question:
-      'ref Q<first n of the group>; question {forWorker,count,askedEntry,waitedMinutes}; occurrence 2+ is telling it again',
+      'ref Q<first n of the group>; question {forWorker,count in group,askedEntry,waitedMinutes null}; occurrence 1 (legacy repeats 2+ carry minutes)',
+    question_reminder:
+      'ref Q<first n of oldest open group>; text first open question; question {forWorker,count across Coordinator,askedEntry,waitedMinutes of oldest group}; occurrence per Coordinator',
     reply: 'ref E:<reply seq>; reply {why: answer|settled|worker, worker}',
     flag: 'ref F<n>; text the title; occurrence the entry that made it blocking',
     router_stopped: 'ref E:<seq of the stop>; text the first line of the error; router {code,waiting}',
   },
   noticeId: '<coordinator id>:<notice id>, the same on every send of it',
-  topic: 'crd:<coordinator id>:<event>:<ref> (hashed with the scope and host)',
-  tag: 'vibench:<scope>:crd:<coordinator id>:<event>:<ref>, renotify',
+  topic: 'crd:<coordinator id>:<event>[:<ref>] (omit ref only for question_reminder, hashed with the scope and host)',
+  tag: 'vibench:<scope>:crd:<coordinator id>:<event>[:<ref>] (omit ref only for question_reminder), renotify',
   limit:
     'hosted envelope <= PUSH_PAYLOAD_LIMIT: title to 80 code points, then text cut to whole code points; IDs never cut',
   delivery: 'at least once per subscription while it still holds; maybe twice after a crash between send and booking',
@@ -930,6 +932,12 @@ export const API_ROUTES = [
   },
   {
     method: 'GET',
+    path: '/api/coordinators/:id/work-report/export',
+    requests: ["c.req.queries('internal')", "c.req.param('id')", "c.req.query('html')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'GET',
     path: '/api/coordinators/:id/work-report/commits',
     requests: ["c.req.param('id')"],
     statuses: ['200'],
@@ -937,6 +945,18 @@ export const API_ROUTES = [
   {
     method: 'POST',
     path: '/api/coordinators/:id/work-report/rewrite',
+    requests: ["c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'PUT',
+    path: '/api/coordinators/:id/work-report/confirmed',
+    requests: ["c.req.param('id')", 'readBody(c, confirmReportLabelsBody)'],
+    statuses: ['200'],
+  },
+  {
+    method: 'DELETE',
+    path: '/api/coordinators/:id/work-report/confirmed',
     requests: ["c.req.param('id')"],
     statuses: ['200'],
   },
@@ -956,6 +976,12 @@ export const API_ROUTES = [
     method: 'PATCH',
     path: '/api/coordinators/:id',
     requests: ['readBody(c, coordinatorSettingsBody)', "c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'PUT',
+    path: '/api/coordinators/:id/presence',
+    requests: ['readBody(c, coordinatorPresenceBody)', "c.req.param('id')"],
     statuses: ['200'],
   },
   {

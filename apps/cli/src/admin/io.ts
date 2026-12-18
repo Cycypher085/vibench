@@ -48,9 +48,10 @@ export function terminalIO(): AdminIO {
     interactive: tty || answersPiped(),
     tty,
     ask: async (question, options = {}) => {
+      if (tty && options.secret) return readSecret(question);
       process.stderr.write(question);
       if (!tty) return nextLine();
-      return options.secret ? readSecret() : readLine();
+      return readLine();
     },
   };
 }
@@ -81,9 +82,10 @@ function readLine(): Promise<string> {
 }
 
 /** One line from the terminal without echo (apps/server/src/cli/set-user.ts's askPassword). */
-function readSecret(): Promise<string> {
+function readSecret(question: string): Promise<string> {
   const { stdin, stderr } = process;
   stdin.setRawMode(true);
+  stderr.write(question);
   stdin.setEncoding('utf8');
   stdin.resume();
   return new Promise((resolve, reject) => {

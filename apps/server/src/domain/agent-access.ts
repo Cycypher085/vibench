@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { eq } from 'drizzle-orm';
+import { crdWorkerSessions } from '@vibench/coordinator';
 import { vibenchPaths } from '@vibench/home';
 import type { Config } from '../config.ts';
 import type { Tx } from '../db/client.ts';
@@ -10,11 +11,8 @@ import type { IssueRow, SessionRow } from './views.ts';
 import { vibenchHomeOf } from './devices.ts';
 
 // How the agent of a Vibench session reaches the server with the `vibench` command line
-// (kb/docs/server-api.md, "Agent 命令行"). Every session.start carries the session's address and
-// credential in env, which the dispatcher adds to the agent's process environment; /agent/v1 takes
-// the credential instead of a login. The credential is derived from the Server's agent key
-// (config.agentKey: VIBENCH_AGENT_KEY, or the dispatcher secret in dev), never stored, so a resume
-// or retry hands the same one out again.
+// (kb/docs/server-api.md, "Agent 命令行"). Sessions opened with cliEnv get the credential
+// derived from the Server's agent key. The device reuses it when resuming the same session.
 
 /**
  * The variables the command line reads. No KEY, SECRET or TOKEN in the names: Codex's
@@ -40,14 +38,35 @@ export function verifyCredential(secret: string, sessionId: string, given: strin
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-/** Both the project API and the session command API verify the same credential. */
-export function authenticateSession(tx: Tx, secret: string, sessionId?: string, authorization?: string): SessionRow {
+function invalidCredential() {
+  return new AppError(401, 'invalid_agent_credential', '凭据和会话对不上，或者会话不存在');
+}
+
+/** Identify the caller. Each endpoint must explicitly allow its kind of session. */
+export function authenticateAgentSession(
+  tx: Tx,
+  secret: string,
+  sessionId?: string,
+  authorization?: string,
+): { kind: 'issue'; session: SessionRow } | { kind: 'worker'; coordinatorId: string; worker: string } {
   const given = authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
-  const session = sessionId && given && verifyCredential(secret, sessionId, given)
-    ? tx.select().from(sessions).where(eq(sessions.id, sessionId)).get()
-    : undefined;
-  if (!session) throw new AppError(401, 'invalid_agent_credential', '凭据和会话对不上，或者会话不存在');
-  return session;
+  if (!sessionId || !given || !verifyCredential(secret, sessionId, given)) throw invalidCredential();
+  const session = tx.select().from(sessions).where(eq(sessions.id, sessionId)).get();
+  if (session) return { kind: 'issue', session };
+  const owner = tx
+    .select({ coordinatorId: crdWorkerSessions.coordinatorId, worker: crdWorkerSessions.name })
+    .from(crdWorkerSessions)
+    .where(eq(crdWorkerSessions.sessionId, sessionId))
+    .get();
+  if (!owner) throw invalidCredential();
+  return { kind: 'worker', ...owner };
+}
+
+/** Existing project API routes accept Issue sessions only. */
+export function authenticateSession(tx: Tx, secret: string, sessionId?: string, authorization?: string): SessionRow {
+  const caller = authenticateAgentSession(tx, secret, sessionId, authorization);
+  if (caller.kind !== 'issue') throw invalidCredential();
+  return caller.session;
 }
 
 export function codingAuthor(session: SessionRow, issue: Pick<IssueRow, 'id' | 'number'>): Extract<IssueCreator, { type: 'agent' }> | undefined {

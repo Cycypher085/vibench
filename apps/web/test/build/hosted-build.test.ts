@@ -1037,6 +1037,8 @@ describe('托管壳在浏览器里', () => {
       await page.waitForTimeout(600);
       expect(await inScreenshot(page, '正在加载…')).toBe(true);
       expect(await slowLineShown(page)).toBe(false);
+      // Not Signal Box's page: the Coordinator's white, not the enamel (the PWA opens at /).
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(255, 255, 255)');
       await page.getByRole('heading', { name: '连接你的 Mac' }).waitFor({ timeout: 10_000 });
       expect(await page.locator('.vb-boot').count()).toBe(0);
       expect(await seen.violations()).toEqual([]);

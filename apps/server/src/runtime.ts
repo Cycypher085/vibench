@@ -356,6 +356,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
   );
   const followUpAgentSettings = new FollowUpAgentSettingsService(db);
   const coordinator = new CoordinatorService({
+    cli: agentAccess.cliPath,
     db,
     bus,
     gateway,

@@ -13,6 +13,7 @@ import { ApiError, VersionMismatchError } from '@/lib/api/client.ts';
 import { useMe } from './queries.ts';
 import { api, askHost, hosted, stream } from './runtime.ts';
 import { useAppliedSignals } from './signal-scheme.ts';
+import { usePalette } from './theme.tsx';
 import { ConnectionSignals } from './ConnectionSignals.tsx';
 import { ShellUpdateBanner } from './ShellUpdateBanner.tsx';
 import { TopBanners } from './TopBanners.tsx';
@@ -49,7 +50,9 @@ function PendingPage() {
   const project = useMatch('/projects/:projectId');
   const storage = useMatch('/storage');
   const welcome = useMatch('/welcome');
-  return coordinator || home || projects || deck || project || storage || welcome ? <CoordinatorFrame>{null}</CoordinatorFrame> : null;
+  return coordinator || home || projects || deck || project || storage || welcome ? (
+    <CoordinatorFrame>{null}</CoordinatorFrame>
+  ) : null;
 }
 
 function AppPages() {
@@ -113,13 +116,38 @@ function AppPages() {
       </>
     );
   }
-  return <><ScrollRestoration /><TopBanners><VersionBanner /><ShellUpdateBanner /><ClaudeGuardBanner /></TopBanners><AccountMenuScope><Outlet /></AccountMenuScope><TrafficRecorderPanel /></>;
+  return (
+    <>
+      <ScrollRestoration />
+      <TopBanners>
+        <VersionBanner />
+        <ShellUpdateBanner />
+        <ClaudeGuardBanner />
+      </TopBanners>
+      <AccountMenuScope>
+        <Outlet />
+      </AccountMenuScope>
+      <TrafficRecorderPanel />
+    </>
+  );
 }
 
 export function CoordinatorLayout() {
-  return <Interface.Provider value="coordinator"><Outlet /></Interface.Provider>;
+  usePalette('coordinator');
+  return (
+    <Interface.Provider value="coordinator">
+      <Outlet />
+    </Interface.Provider>
+  );
 }
 
 export function SignalBoxLayout() {
-  return <Interface.Provider value="signal-box"><FormDock><Outlet /></FormDock></Interface.Provider>;
+  usePalette('signal-box');
+  return (
+    <Interface.Provider value="signal-box">
+      <FormDock>
+        <Outlet />
+      </FormDock>
+    </Interface.Provider>
+  );
 }

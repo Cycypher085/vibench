@@ -9,7 +9,9 @@ export const CallFolds = createContext<{
   folded: boolean;
   opened: ReadonlySet<number>;
   toggle: (seqs: readonly number[], line: HTMLElement) => void;
-}>({ folded: false, opened: new Set(), toggle: () => {} });
+  /** Something else opened or closed in place (a long message): at the end or not goes by where the column is now. */
+  settle: () => void;
+}>({ folded: false, opened: new Set(), toggle: () => {}, settle: () => {} });
 
 const NONE: ReadonlySet<number> = new Set();
 

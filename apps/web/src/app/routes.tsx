@@ -66,6 +66,8 @@ const shared = [
   { path: 'account', Component: AccountPage },
   { path: 'account/cli/authorize', Component: CliAuthorizePage },
   { path: 'connection', Component: ConnectionPage },
+  { path: 'devices', Component: DevicesPage },
+  { path: 'devices/:deviceId', Component: DevicePage },
 ];
 
 export const routes: RouteObject[] = [
@@ -85,8 +87,6 @@ export const routes: RouteObject[] = [
           { path: 'projects/:projectId', Component: ProjectPage },
           { path: 'herdr', Component: HerdrPage },
           { path: 'herdr/:deviceId/:paneId', Component: HerdrAgentPage },
-          { path: 'devices', Component: DevicesPage },
-          { path: 'devices/:deviceId', Component: DevicePage },
           { path: 'prompts', Component: PromptsPage },
           // A session template's page, new or the user's own, before a prompt's: templates is no prompt.
           { path: 'prompts/templates/new', Component: SessionTemplatePage },

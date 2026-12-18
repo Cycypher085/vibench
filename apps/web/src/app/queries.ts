@@ -331,6 +331,24 @@ export function useSaveWorkReportLabels(coordinatorId: string) {
   });
 }
 
+/**
+ * Confirming titles for the command line's public version, and taking them all back. The answer holds the
+ * labels as they now are; the report is read again after either.
+ */
+export function useConfirmWorkReport(coordinatorId: string) {
+  const settle = () => queryClient.invalidateQueries({ queryKey: queryKeys.workReport(coordinatorId) });
+  const confirm = useMutation({
+    mutationFn: (input: import('@vibench/http').CoordinatorWorkReportConfirmationInput) =>
+      api.confirmWorkReportLabels(coordinatorId, input),
+    onSettled: settle,
+  });
+  const revoke = useMutation({
+    mutationFn: () => api.revokeWorkReportConfirmations(coordinatorId),
+    onSettled: settle,
+  });
+  return { confirm, revoke };
+}
+
 /** Pending until the page has read that the device is being measured. */
 export function useMeasureStorage() {
   return useMutation({

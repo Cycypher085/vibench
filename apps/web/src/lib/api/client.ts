@@ -1,3 +1,4 @@
+import type { CoordinatorPresenceInput } from '@vibench/http';
 import { textOpening } from '../text-opening.ts';
 import { headerVersions, type VersionState, withVersionQuery } from '../connection/versions.ts';
 import type { AgentEntry } from './types.ts';
@@ -73,6 +74,7 @@ import type {
   StorageResponse,
   CoordinatorWorkReportCommits,
   CoordinatorWorkReportLabels,
+  CoordinatorWorkReportConfirmationInput,
   CoordinatorWorkReportLabelsInput,
   CoordinatorWorkReportResponse,
   HerdrDeviceView,
@@ -490,6 +492,15 @@ export function createApiClient(options: ApiClientOptions = {}) {
     /** The user's edits: a public title changed, hidden or let through as it is. */
     saveWorkReportLabels: (id: string, input: CoordinatorWorkReportLabelsInput) =>
       request<CoordinatorWorkReportLabels>('PUT', `/api/coordinators/${encodeURIComponent(id)}/work-report/labels`, input),
+    /**
+     * The titles the user lets the command line put in its public version, with the text the page showed:
+     * one whose text is not what the Server has, or that is not in 「可以放出」, is left out. Web login only.
+     */
+    confirmWorkReportLabels: (id: string, input: CoordinatorWorkReportConfirmationInput) =>
+      request<CoordinatorWorkReportLabels>('PUT', `/api/coordinators/${encodeURIComponent(id)}/work-report/confirmed`, input),
+    /** Takes back every confirmation of this report: the command line puts out no title again. Web login only. */
+    revokeWorkReportConfirmations: (id: string) =>
+      request<CoordinatorWorkReportLabels>('DELETE', `/api/coordinators/${encodeURIComponent(id)}/work-report/confirmed`),
     /** Starts measuring a device, or joins the one under way; 503 dispatcher_offline while it is offline. */
     measureStorage: (deviceId: string) =>
       post<StorageMeasureResponse>(`/api/storage/${encodeURIComponent(deviceId)}/measure`),
@@ -573,6 +584,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
       return get<CoordinatorOverviewRead>(coordinatorPath(id) + queryString({ have: have || undefined }));
     },
     getCoordinatorTask: (id: string, n: number) => get<CoordinatorTaskDetail>(`${coordinatorPath(id)}/tasks/${n}`),
+    markCoordinatorActive: (id: string, input: CoordinatorPresenceInput) =>
+      request<Record<string, never>>('PUT', `${coordinatorPath(id)}/presence`, input),
     markCoordinatorRead: (id: string, input: CoordinatorReadInput) =>
       request<CoordinatorReadResponse>('PUT', `${coordinatorPath(id)}/read`, input),
     getCoordinatorThread: (id: string, query: CoordinatorThreadQuery = {}) =>

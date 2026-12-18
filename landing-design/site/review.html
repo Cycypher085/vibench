@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vibench：给 Agent 配个带队的，你只管拿主意</title>
+<title>Vibench：用你的 AI 订阅，打造一支自主 Agent 团队</title>
 <meta name="description" content="在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。">
-<meta property="og:title" content="Vibench：给 Agent 配个带队的，你只管拿主意">
+<meta property="og:title" content="Vibench：用你的 AI 订阅，打造一支自主 Agent 团队">
 <meta property="og:description" content="在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://vibench.dev/">
@@ -2157,35 +2157,35 @@ html { scroll-behavior: auto; }
 @media (prefers-reduced-motion: reduce) {
 .recap-box .rc-layer, .recap-box .rc-pop.sheet.in { animation: none; }
 }
-.hero { padding: 22px 0 0; margin-bottom: 64px; }
-.hero .screen { position: relative; border-radius: 18px; border: 1px solid oklch(from var(--track) l c h / 0.42); background: linear-gradient(in oklch, oklch(0.968 0.012 210), oklch(0.955 0.018 185) 45%, oklch(0.94 0.035 110)); }
-.hero-text { position: relative; z-index: 2; padding: 58px 60px 0; }
-.hero .lead { margin-top: 20px; max-width: 36em; }
+.hero { margin-bottom: 64px; overflow-x: clip; }
+.hero-text { position: relative; z-index: 2; padding: 72px 0 0; }
+.hero .lead { margin-top: 20px; max-width: 46em; }
+.hero .lead-narrow { display: none; }
 .hero .keys { margin-top: 26px; }
+.hero-facts { margin-top: 16px; font-size: 15px; line-height: 1.6; color: var(--faded); }
+.hero-facts .nb:not(:last-child) { margin-right: 0.6em; }
 .hero .begin-steps .steps { background: var(--paper); }
-.fleet { --up: 150px; --out: 170px; position: relative; z-index: 1; height: 440px; margin-top: -10px; }
+.fleet { --up: 150px; --out: 170px; position: relative; z-index: 1; height: 440px; margin: 6px calc(50% - 50vw) 0; }
 .fleet canvas { position: absolute; left: 0; top: calc(0px - var(--up)); width: 100%; height: calc(100% + var(--up) + var(--out)); pointer-events: none; }
 .ftag { position: absolute; left: 0; top: 0; z-index: 3; display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 3px; border-radius: 3px; background: var(--paper); border: 1px solid oklch(from var(--track) l c h / 0.7); color: var(--ink); font: 650 12.5px/1.25 var(--sans); white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.5s; }
 .ftag.on { opacity: 1; }
-.ftag::after { content: ''; position: absolute; left: 50%; top: 100%; width: 1px; height: var(--stem, 12px); background: oklch(from var(--ink) l c h / 0.45); }
+.ftag::after { content: ''; position: absolute; left: calc(50% + var(--lean, 0px)); top: 100%; width: 1px; height: var(--stem, 12px); background: oklch(from var(--ink) l c h / 0.45); }
 .ftag .mk { width: 12px; height: 12px; flex: none; }
 .ftag .lamp { width: 8px; height: 8px; }
 .ftag.lead-tag { background: var(--plate); color: var(--plate-ink); border-color: var(--plate); font-size: 13px; font-weight: 700; letter-spacing: 0.02em; padding: 5px 9px 4px; }
 .ftag.lead-tag::after { background: var(--plate); }
-.pick-hero { position: fixed; z-index: 50; left: 12px; bottom: 12px; max-width: calc(100vw - 24px); padding: 8px 10px; border-radius: 6px; background: oklch(0.22 0.018 220 / 0.92); color: #fff; font: 500 12.5px/1.4 var(--sans); box-shadow: 0 6px 24px rgb(0 0 0 / 0.25); }
-.pick-hero summary { cursor: pointer; font-weight: 700; }
-.pick-hero .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
-.pick-hero .row > span { width: 34px; opacity: 0.7; }
-.pick-hero button { min-width: 28px; padding: 3px 7px; border-radius: 3px; background: rgb(255 255 255 / 0.12); }
-.pick-hero button[aria-pressed='true'] { background: #fff; color: #111; }
 @media (max-width: 900px) {
-.hero { padding-top: 12px; margin-bottom: 40px; }
-.hero .screen { border-radius: 16px; }
-.hero-text { padding: 34px 22px 0; }
-.fleet { --up: 110px; --out: 120px; height: 330px; margin-top: 0; }
+.hero { margin-bottom: 40px; }
+.hero-text { padding-top: 44px; }
+.fleet { --up: 110px; --out: 120px; height: 330px; }
 }
 @media (max-width: 560px) {
-.hero-text { padding: 28px 18px 0; }
+.hero-text { padding-top: 32px; }
+.hero .h-hero { font-size: clamp(26px, calc((100vw - 74px) / 10.3), 33px); }
+.hero .lead { font-size: 16px; line-height: 1.7; }
+.hero .lead-wide { display: none; }
+.hero .lead-narrow { display: block; }
+.hero-facts { font-size: 14px; }
 .fleet { height: 290px; }
 .ftag { font-size: 11.5px; padding: 3px 6px 2px; }
 .ftag.lead-tag { font-size: 12px; }
@@ -2221,29 +2221,28 @@ html { scroll-behavior: auto; }
   <div class="stretch day">
     <section class="hero">
       <div class="wrap">
-        <div class="screen">
-          <div class="hero-text">
-            <h1 class="h-hero" data-k="hero.title" data-intent="这是什么：手上的订阅不再是一个人开一个窗口，而是一支自己会干活的队伍；「舰队」和下面的航母编队对上"><span class="nb">把你的 AI 订阅，</span><span class="nb">编成一支</span><span class="nb">自主作战的舰队</span></h1>
-            <p class="lead" data-k="hero.lead" data-intent="画面怎么读（航母是 Coordinator，周围的舰是 Agent）；它做什么；在自己的 Mac 上、用现成的订阅；要决定时才找你">Coordinator 是这支舰队的航母：把你的一句话拆成任务，派给 Claude Code、Codex 等 Agent 同时开工，盯着进度，要你拿主意时才来找你。全部跑在你自己的 Mac 上，用你现<span class="end5">成的订阅。</span></p>
-            <div class="keys">
-              <button type="button" class="kb go" id="begin" aria-expanded="false" aria-controls="begin-steps" data-k="hero.install" data-intent="主按钮，在按钮下面就地展开安装三步，不往下滚，免得跳过中间的内容">开始使用</button>
-              <a class="kb" href="/docs" data-k="hero.docs" data-intent="次按钮，去文档">看文档</a>
-            </div>
-            <div class="begin-steps" id="begin-steps" hidden></div>
+        <div class="hero-text">
+          <h1 class="h-hero" data-k="hero.title" data-intent="这是什么：手上现成的 AI 订阅，在这里变成一支自己会干活的团队"><span class="nb">用你的 AI 订阅，</span><span class="nb">打造一支</span><span class="nb">自主工作团队</span></h1>
+          <p class="lead lead-wide" data-k="hero.lead" data-intent="怎么做到的：在自己的 Mac 上把几家 Agent 编成一队；你只跟 Coordinator 说话，它拆任务、派 Worker 并行、替你盯着；你专注思考和决策，需要你时随时介入">Vibench 在你自己的 Mac 上把 Claude Code、Codex、Antigravity 编成一队。你只管跟带队的 Coordinator 说话：它会统一拆解任务、分派多个 Worker 并行推进，替你接下多线操作和盯梢，使你能专注在思考和决策上，并确保在真正需要你的时候能随时、<span class="end5">随地介入。</span></p>
+          <p class="lead lead-narrow" data-k="hero.lead.narrow" data-intent="手机宽度下的副标题：和 hero.lead 只差一处，三个产品名换成「各家 agents」，名字由下面舰队的名牌带出来">Vibench 在你自己的 Mac 上把各家 agents 编成一队。你只管跟带队的 Coordinator 说话：它会统一拆解任务、分派多个 Worker 并行推进，替你接下多线操作和盯梢，使你能专注在思考和决策上，并确保在真正需要你的时候能随时、<span class="end5">随地介入。</span></p>
+          <div class="keys">
+            <button type="button" class="kb go" id="begin" aria-expanded="false" aria-controls="begin-steps" data-k="hero.install" data-intent="主按钮，在按钮下面就地展开安装三步，不往下滚，免得跳过中间的内容">开始使用</button>
+            <a class="kb" href="/docs" data-k="hero.docs" data-intent="次按钮，去文档">看文档</a>
           </div>
-          <div class="fleet" id="fleet" aria-hidden="true"><canvas></canvas></div>
+          <p class="hero-facts" data-k="hero.facts" data-intent="主按钮下面的一行事实：在哪里跑、订阅怎么用、离开电脑也能接上"><span class="nb">跑在你的 Mac 上 ·</span><span class="nb">用现成订阅，不另买额度 ·</span><span class="nb">手机随时接上</span></p>
+          <div class="begin-steps" id="begin-steps" hidden></div>
         </div>
-        <template id="hero-alts"><h1 data-k="hero.alt.2" data-intent="候选 2：同一份订阅，换个用法就是一支团队，口语、不用比喻"><span class="nb">你的 AI 订阅，</span><span class="nb">能顶一整支团队</span></h1><h1 data-k="hero.alt.3" data-intent="候选 3：平实地说结果：订阅 → 会自己开工的团队"><span class="nb">一份 AI 订阅，</span><span class="nb">一支自己开工的 Agent 团队</span></h1><h1 data-k="hero.alt.4" data-intent="候选 4：接着原来「给 Agent 配个带队的」，把带队的换成画面里的航母"><span class="nb">给你的 Agent</span><span class="nb">配一艘航母</span></h1><h1 data-k="hero.alt.5" data-intent="候选 5：最短，只说力量翻倍，订阅和团队交给下面一句讲"><span class="nb">把订阅</span><span class="nb">变成战斗力</span></h1><h1 data-k="hero.alt.6" data-intent="现在线上的标题，放着对比"><span class="nb">给 Agent 配个带队的，</span><span class="nb">你只管拿主意</span></h1></template>
+        <div class="fleet" id="fleet" aria-hidden="true"><canvas></canvas></div>
       </div>
     </section>
 
     <div class="tour"><div class="wrap">
-      <h2 class="h-sec" data-k="tour.title" data-intent="从这里往下是一段演示，不是功能介绍，也不是真的在跑"><span class="nb">演示：</span><span class="nb">看它怎么做完一件事</span></h2>
-      <p class="say" data-k="tour.say" data-intent="演示讲的是哪段时间，并让人放心去点">周三早上交代一句话，周四早上做完。下面的界面可以直接点，不会真的启动 A<span class="end5">gent。</span></p>
+      <h2 class="h-sec" data-k="tour.title" data-intent="D61：从这里往下是你和团队跨天协作的一段演示；「这支团队」接首屏的编队，「跨天协作」统领整条时间线。| 只标换行的地方，桌面一行、手机 390 宽两行（8+6）"><span class="nb">看看你和这支团队，</span><span class="nb">怎么跨天协作</span></h2>
+      <p class="say" data-k="tour.say" data-intent="D61：演示讲的是哪段时间、你要做的只是拍板；「演示界面」标明边界，「你的选择会改变后面的结果」请人去点">第一天早上到第二天早上，中间你只需拍几次板。下面的演示界面都能直接点，你的选择会改变后<span class="end5">面的结果。</span></p>
     </div></div>
 
     <section class="stop first on" data-stop="start">
-      <div class="when">09:12<small data-k="hero.day" data-intent="09:12 下面的小字，交代这是哪天">周三</small></div><div class="node"><i class="lamp"></i></div>
+      <div class="when">09:12<small data-k="hero.day" data-intent="09:12 下面的小字，交代这是哪天">第一天</small></div><div class="node"><i class="lamp"></i></div>
       <div class="body">
         <div class="win start-win bleed"><div class="crd dk solo"><section class="dk-start"><fieldset class="dk-start-box"><textarea rows="2" aria-label="要做的事" id="say" readonly></textarea></fieldset></section></div></div>
         <p class="note" data-k="hero.hint" data-intent="邀请动手，并说明整页是按时间走的">点「开工」，跟着它走一天。</p>
@@ -2361,7 +2360,7 @@ html { scroll-behavior: auto; }
     </section>
   </div>
 
-  <div class="sky dawn" data-shade="0.15 0.165 0.8 1"><div class="wrap"><span class="when" data-k="dawn.when" data-intent="时间栏：第二天了">周四</span><p data-k="dawn.say" data-intent="过渡">天亮了。</p></div></div>
+  <div class="sky dawn" data-shade="0.15 0.165 0.8 1"><div class="wrap"><span class="when" data-k="dawn.when" data-intent="时间栏：第二天了">第二天</span><p data-k="dawn.say" data-intent="过渡">天亮了。</p></div></div>
 
   <div class="stretch day">
     <section class="stop ask" data-stop="recap">
@@ -2448,7 +2447,7 @@ html { scroll-behavior: auto; }
 
 <script>
 const LUCIDE={"arrow-up": "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>", "book-open": "<path d=\"M12 5v16\"/><path d=\"M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z\"/>", "check": "<path d=\"M20 6 9 17l-5-5\"/>", "chevron-right": "<path d=\"m9 18 6-6-6-6\"/>", "circle-dot": "<circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"12\" cy=\"12\" r=\"10\"/>", "download": "<path d=\"M12 15V3\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"m7 10 5 5 5-5\"/>", "external-link": "<path d=\"M15 3h6v6\"/><path d=\"M10 14 21 3\"/><path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\"/>", "flag": "<path d=\"M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528\"/>", "git-branch": "<path d=\"M15 6a9 9 0 0 0-9 9V3\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/>", "house": "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>", "list": "<path d=\"M3 5h.01\"/><path d=\"M3 12h.01\"/><path d=\"M3 19h.01\"/><path d=\"M8 5h13\"/><path d=\"M8 12h13\"/><path d=\"M8 19h13\"/>", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>", "monitor": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\"/><line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\"/>", "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>", "rotate-ccw": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/>", "search": "<path d=\"m21 21-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/>", "sliders-horizontal": "<path d=\"M10 5H3\"/><path d=\"M12 19H3\"/><path d=\"M14 3v4\"/><path d=\"M16 17v4\"/><path d=\"M21 12h-9\"/><path d=\"M21 19h-5\"/><path d=\"M21 5h-7\"/><path d=\"M8 10v4\"/><path d=\"M8 12H3\"/>", "waypoints": "<path d=\"m10.586 5.414-5.172 5.172\"/><path d=\"m18.586 13.414-5.172 5.172\"/><path d=\"M6 12h12\"/><circle cx=\"12\" cy=\"20\" r=\"2\"/><circle cx=\"12\" cy=\"4\" r=\"2\"/><circle cx=\"20\" cy=\"12\" r=\"2\"/><circle cx=\"4\" cy=\"12\" r=\"2\"/>", "x": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>"};
-const COPY={"meta.title": "Vibench：给 Agent 配个带队的，你只管拿主意", "meta.description": "在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。", "nav.docs": "文档", "nav.github": "GitHub", "nav.install": "安装", "hero.title": "把你的 AI 订阅，编成一支自主作战的舰队", "hero.alt.2": "你的 AI 订阅，能顶一整支团队", "hero.alt.3": "一份 AI 订阅，一支自己开工的 Agent 团队", "hero.alt.4": "给你的 Agent配一艘航母", "hero.alt.5": "把订阅变成战斗力", "hero.alt.6": "给 Agent 配个带队的，你只管拿主意", "hero.lead": "Coordinator 是这支舰队的航母：把你的一句话拆成任务，派给 Claude Code、Codex 等 Agent 同时开工，盯着进度，要你拿主意时才来找你。全部跑在你自己的 Mac 上，用你现成的订阅。", "hero.install": "开始使用", "hero.docs": "看文档", "hero.day": "周三", "tour.title": "演示：看它怎么做完一件事", "tour.say": "周三早上交代一句话，周四早上做完。下面的界面可以直接点，不会真的启动 Agent。", "hero.hint": "点「开工」，跟着它走一天。", "split.title": "先出方案，再分给几个 Worker 同时做", "split.say": "每个 Worker 都是独立的 Agent，只负责一块。规划、写代码、做设计、检查，可以各选各的模型，Claude Code、Codex、Antigravity 混着派。", "split.spot": "点开看它写的方案", "ask.title": "要你定的事，攒成几道题一次问完", "ask.say": "Agent 交的设计稿和方案就摆在题目旁边，边看边想，在一个地方完成思考和决定。", "ask.again": "重新选", "talk.title": "想插手，直接跟那个 Worker 说", "talk.say": "平时不用管。想看进展或调整方向，点开任意 Worker 就能看到它在做什么：补一句、打断它，或者直接接管自己聊，聊完再交回去。", "talk.way.at": "在对话里 @ 它", "talk.way.open": "点开它，直接聊", "dusk.say": "你离开了 Mac，Coordinator 继续工作", "phone.title": "路上掏出手机，答完一题它接着做", "phone.say": "要你定的事会推到锁屏，点开就是那道题。看进展、派新任务、跟 Worker 对话，手机上也都能做，打开网页就能用。", "phone.hint": "点那条通知，答一题试试。", "phone.mac": "这时候 Mac 上", "night.when": "夜里", "night.title": "你睡了，它还在往下走", "night.say": "方案、进展和你定过的事都单独记着，不靠单次对话的记性。对话快满就换一条接着做；哪个 Worker 卡住了，Coordinator 会去处理。", "night.1": "交了搜索页，手机端也验过", "night.1x": "按你选的{q1}做的", "night.2": "Coordinator 的上下文满了，换了一个新的会话", "night.2x": "接着之前的工作继续做，不丢失进度，更省 token", "night.3": "20 分钟没动静", "night.3x": "Coordinator 去看了一眼：测试卡住了，让它重跑", "night.4": "发现单搜「葱」字查不到结果", "night.4x": "退回给 search-index 去修", "night.5": "修好了，20 条真实搜索全部通过", "night.5x": "没有急事，不吵醒你", "dawn.when": "周四", "dawn.say": "天亮了。", "recap.title": "不用翻记录，点一下就能接上", "recap.say": "Recap 把你上次说话以后的事整理成一页：要你处理的排最前面，每一条都能点回原记录。想从更早看起也行。", "recap.hint": "点里面的 04:40 试试，会回到夜里那一行。", "recap.replay": "重新播放", "recap.back": "回到 Recap", "final.title": "你说了几句话，它们做了一天一夜", "final.say": "谁在什么时候工作、留下了哪些提交，都在这张图上。灰底的那一段，你不在 Mac 前。", "final.n.commits": "次 git 提交", "final.n.away": "次是你走了以后交的", "final.n.workers": "个 Worker 分头做", "final.n.you": "次你说话、答题或回来看", "final.you": "你", "final.away": "你不在 Mac 前", "final.key.work": "在工作", "final.key.idle": "待命", "final.key.ask": "等你回答", "final.key.commit": "一次 git 提交", "final.hint": "点一个黑点，看那次交了什么。", "final.demo": "时刻和提交是演示数据", "final.you.1": "一句话开工", "final.you.2": "答了两道题", "final.you.3": "直接跟 search-page 说了一句", "final.you.4": "走之前交代先别上线", "final.you.5": "在手机上答了一题", "final.you.6": "回来看 Recap", "final.c.index1": "建全文索引的表和迁移", "final.c.index2": "写出搜索接口", "final.c.syn_yes": "加上同义词表，番茄和西红柿算一样", "final.c.syn_no": "按原词匹配，写什么搜什么", "final.c.index4": "给接口补测试", "final.c.fill1": "从步骤里补出 303 道老菜谱的用料", "final.c.fill2": "拿不准的 9 道单独列出来", "final.c.skip1": "没写用料的 312 道，按菜名能搜到", "final.c.skip2": "结果按匹配程度排序", "final.c.index7": "修好测试卡住的地方", "final.c.index8": "只搜一个字也能查到", "final.c.page1": "搜索页的两版设计稿", "final.c.page2": "按{q1}写出搜索页", "final.c.page3": "手机上搜索框固定在顶部", "final.c.page4": "接上搜索接口", "final.c.page5": "搜不到时给几个词试试", "final.c.page6": "调好手机上的排版", "deck.title": "这样的工作方式，可以同时进行很多个", "deck.say": "打开 Vibench 的工作台：所有项目里谁在等你、哪几件在做，一眼看全。突然想到的事按 ⌘↵ 先记成 Issue，以后挑一条就能开工。", "mac.title": "在你的 Mac 上跑，用你自己的账号", "mac.local.title": "代码和记录都存在本机", "mac.local.say": "Agent 直接改你本地的仓库。对话、进展和它们交的文件也都存在这台 Mac 上。离开时让 Mac 开着、不睡眠，手机就能随时连回来。", "mac.account.title": "用现成的订阅", "mac.account.say": "Claude Code、Codex、Antigravity，登录了哪家就用哪家，几家都有就混着派。不用再买一份额度。", "mac.relay.title": "手机连回来，中间看不见", "mac.relay.say": "手机和 Mac 之间端到端加密，中转服务器只能看到密文。", "install.title": "即刻安装，开始 Agent 工作的最佳实践", "install.need": "需要一台 Apple Silicon 芯片的 Mac，并已登录 Claude Code、Codex、Antigravity 中的任意一个。", "install.1.title": "在终端运行这一行", "install.1.say": "装在你自己的目录里，不用 sudo。", "install.2.title": "跟着向导走", "install.2.say": "先在终端设一个登录密码，接着浏览器会自动打开向导：检查 Agent、选好项目，启动第一个 Coordinator。", "install.3.title": "手机扫码", "install.3.say": "不用装 App。iPhone 先添加到主屏幕，才能收到通知。", "install.invite": "手机连回来需要邀请码，{contact}。没有也不耽误，先在 Mac 上用，功能一点不少。", "install.contact": "向我索取", "install.docs": "看文档", "install.source": "GitHub 上的源码", "install.license": "源码公开，按 AGPL-3.0 授权。", "install.upgrade": "当前版本 {version}，以后运行 {command} 就能升到最新稳定版。", "copy.button": "复制", "copy.done": "已复制", "copy.fail": "选中再复制", "foot.note": "页面里的项目、时间和对话都是演示", "demo.say": "给网站加搜索功能，搜索页做两个不同版本给我挑", "demo.title": "网站加搜索", "demo.task1": "搜索方案", "demo.task2": "索引和搜索接口", "demo.task3": "搜索页", "demo.task4": "检查", "demo.task1.body": "看一遍现在的数据和页面，写一份搜索方案：数据怎么存、接口长什么样、分几块做。", "demo.task2.body": "给菜名和用料建全文索引，出搜索接口。老数据一起进索引，缺的先记下来再问。", "demo.task3.body": "先出两版搜索页设计给用户挑，选定以后再写页面，手机上也要好用。", "demo.task4.body": "T2、T3 都交了再开始。拿 20 条真实的搜索逐条核对，查出问题退回给对应的 Worker。", "demo.plan.how": "怎么做", "demo.plan.how1": "用数据库自带的全文索引，不加新依赖。", "demo.plan.how2": "菜名和用料分开建，菜名对上的排在前面。", "demo.plan.how3": "边输入边查，不用按回车。", "demo.plan.split": "分两块，可以同时做", "demo.plan.ask": "要你定的", "demo.plan.ask1": "搜索页用哪一版，等两版设计稿出来再问。", "demo.plan.ask2": "搜「番茄」要不要也出「西红柿」。", "demo.open1": "看现在的数据和页面，写搜索方案", "demo.reply1": "先让 @search-plan 出方案，定了再分开做。", "demo.back1": "方案写好了，用数据库自带的全文索引，不加新依赖。", "demo.open2": "建索引，出搜索接口", "demo.open3": "先出两版设计，别急着写页面", "demo.reply2": "方案在 A1。分两块同时做：", "demo.reply2a": "@search-index 做 T2：索引和搜索接口", "demo.reply2b": "@search-page 做 T3：先出两版设计给你挑", "demo.reply2c": "T4 的检查等两边都交了再开。", "demo.reply4": "记下了（D1、D2），两边继续做。都交了就让 search-check 检查。", "demo.send3": "按{q1}写页面", "demo.send2_yes": "加同义词表，番茄和西红柿算一样", "demo.send2_no": "不做同义词，写什么搜什么", "demo.line.plan": "方案写好了", "demo.line.page": "先看一遍现有首页", "demo.line.q3": "Q3 老菜谱的用料要不要补？", "demo.goal": "网站支持按菜名和用料搜索，手机上一屏能看到结果。", "demo.sum": "4 个 Task 都做完了，检查通过，还没上线。", "demo.next": "等你看一眼，要上线就说一声。", "demo.d1": "搜索页用{q1}", "demo.d2_yes": "番茄和西红柿算一样", "demo.d2_no": "写什么搜什么，不做同义词", "demo.d3_fill": "老菜谱的用料从步骤里补", "demo.d3_skip": "老菜谱的用料先不补", "demo.report": "检查报告", "demo.q1": "搜索页用哪一版？", "demo.q1.impact": "定了 search-page 才能往下写页面。", "demo.q1.big": "大图", "demo.q1.big.desc": "一眼看出是什么菜，一屏 6 道", "demo.q1.rows": "紧凑列表", "demo.q1.rows.desc": "一屏十几道，能看到用料和时间", "demo.q2": "搜「番茄」，要不要也出「西红柿」？", "demo.q2.impact": "要的话，search-index 得加一张同义词表。", "demo.q2.yes": "要", "demo.q2.yes.desc": "两种叫法都搜得到", "demo.q2.no": "不要", "demo.q2.no.desc": "写什么搜什么", "demo.q3": "有 312 道老菜谱没写用料，要不要从步骤里补出来？", "demo.q3.impact": "不补的话，按用料搜不到它们。", "demo.q3.fill": "补，拿不准的标出来", "demo.q3.skip": "先不补", "demo.talk.task": "做 T3：按{q1}写搜索页", "demo.talk.now": "卡片和结果页写好了，正在接 T2 的接口。", "demo.talk.say": "手机上搜索框要一直露着，别跟着页面滚走。", "demo.talk.reply": "好，搜索框改成固定在顶部，往下滚也一直在。", "demo.talk.more": "再加一个清空按钮。", "demo.talk.more_reply": "加好了，输入了字才显示。", "demo.talk.reply_any": "收到，这就改。", "demo.talk.back": "交回了。刚才聊的要点我已经整理发给 Coordinator。", "demo.phone.ask": "@search-index 做到一半，有一件事要你定。别的没停。", "demo.phone.reply": "转给 @search-index 了，它接着做。你忙你的。", "demo.recap.head": "搜索做完了，检查也过了，等你看一眼再上线。", "demo.recap.leave": "我先走了，你们接着做，做完先别上线。", "demo.recap.out": "都做完了，还没上线。", "demo.recap.out_all": "方案定了，两版设计你选了{q1}，现在能搜了，还没上线。", "demo.recap.need": "要不要现在上线。你说一声，Coordinator 就安排。", "demo.recap.done1": "搜索页按{q1}写完，手机端也验过。", "demo.recap.done2_fill": "312 道老菜谱补上了用料，9 道拿不准的单独列了出来。", "demo.recap.done2_skip": "索引和接口写完，老菜谱的用料按你说的先不补。", "demo.recap.done3": "20 条真实搜索逐条检查，全部通过。", "demo.nudge": "测试好像卡住了，停掉重跑一遍。", "demo.fixed": "单搜一个字也能查到了。", "demo.recap.know": "单搜一个字（比如「葱」）一开始查不到结果，检查时发现，夜里已经修好。"};
+const COPY={"meta.title": "Vibench：用你的 AI 订阅，打造一支自主 Agent 团队", "meta.description": "在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。", "nav.docs": "文档", "nav.github": "GitHub", "nav.install": "安装", "hero.title": "用你的 AI 订阅，打造一支自主工作团队", "hero.lead": "Vibench 在你自己的 Mac 上把 Claude Code、Codex、Antigravity 编成一队。你只管跟带队的 Coordinator 说话：它会统一拆解任务、分派多个 Worker 并行推进，替你接下多线操作和盯梢，使你能专注在思考和决策上，并确保在真正需要你的时候能随时、随地介入。", "hero.lead.narrow": "Vibench 在你自己的 Mac 上把各家 agents 编成一队。你只管跟带队的 Coordinator 说话：它会统一拆解任务、分派多个 Worker 并行推进，替你接下多线操作和盯梢，使你能专注在思考和决策上，并确保在真正需要你的时候能随时、随地介入。", "hero.install": "开始使用", "hero.docs": "看文档", "hero.facts": "跑在你的 Mac 上 ·用现成订阅，不另买额度 ·手机随时接上", "hero.day": "第一天", "tour.title": "看看你和这支团队，怎么跨天协作", "tour.say": "第一天早上到第二天早上，中间你只需拍几次板。下面的演示界面都能直接点，你的选择会改变后面的结果。", "hero.hint": "点「开工」，跟着它走一天。", "split.title": "先出方案，再分给几个 Worker 同时做", "split.say": "每个 Worker 都是独立的 Agent，只负责一块。规划、写代码、做设计、检查，可以各选各的模型，Claude Code、Codex、Antigravity 混着派。", "split.spot": "点开看它写的方案", "ask.title": "要你定的事，攒成几道题一次问完", "ask.say": "Agent 交的设计稿和方案就摆在题目旁边，边看边想，在一个地方完成思考和决定。", "ask.again": "重新选", "talk.title": "想插手，直接跟那个 Worker 说", "talk.say": "平时不用管。想看进展或调整方向，点开任意 Worker 就能看到它在做什么：补一句、打断它，或者直接接管自己聊，聊完再交回去。", "talk.way.at": "在对话里 @ 它", "talk.way.open": "点开它，直接聊", "dusk.say": "你离开了 Mac，Coordinator 继续工作", "phone.title": "路上掏出手机，答完一题它接着做", "phone.say": "要你定的事会推到锁屏，点开就是那道题。看进展、派新任务、跟 Worker 对话，手机上也都能做，打开网页就能用。", "phone.hint": "点那条通知，答一题试试。", "phone.mac": "这时候 Mac 上", "night.when": "夜里", "night.title": "你睡了，它还在往下走", "night.say": "方案、进展和你定过的事都单独记着，不靠单次对话的记性。对话快满就换一条接着做；哪个 Worker 卡住了，Coordinator 会去处理。", "night.1": "交了搜索页，手机端也验过", "night.1x": "按你选的{q1}做的", "night.2": "Coordinator 的上下文满了，换了一个新的会话", "night.2x": "接着之前的工作继续做，不丢失进度，更省 token", "night.3": "20 分钟没动静", "night.3x": "Coordinator 去看了一眼：测试卡住了，让它重跑", "night.4": "发现单搜「葱」字查不到结果", "night.4x": "退回给 search-index 去修", "night.5": "修好了，20 条真实搜索全部通过", "night.5x": "没有急事，不吵醒你", "dawn.when": "第二天", "dawn.say": "天亮了。", "recap.title": "不用翻记录，点一下就能接上", "recap.say": "Recap 把你上次说话以后的事整理成一页：要你处理的排最前面，每一条都能点回原记录。想从更早看起也行。", "recap.hint": "点里面的 04:40 试试，会回到夜里那一行。", "recap.replay": "重新播放", "recap.back": "回到 Recap", "final.title": "你说了几句话，它们做了一天一夜", "final.say": "谁在什么时候工作、留下了哪些提交，都在这张图上。灰底的那一段，你不在 Mac 前。", "final.n.commits": "次 git 提交", "final.n.away": "次是你走了以后交的", "final.n.workers": "个 Worker 分头做", "final.n.you": "次你说话、答题或回来看", "final.you": "你", "final.away": "你不在 Mac 前", "final.key.work": "在工作", "final.key.idle": "待命", "final.key.ask": "等你回答", "final.key.commit": "一次 git 提交", "final.hint": "点一个黑点，看那次交了什么。", "final.demo": "时刻和提交是演示数据", "final.you.1": "一句话开工", "final.you.2": "答了两道题", "final.you.3": "直接跟 search-page 说了一句", "final.you.4": "走之前交代先别上线", "final.you.5": "在手机上答了一题", "final.you.6": "回来看 Recap", "final.c.index1": "建全文索引的表和迁移", "final.c.index2": "写出搜索接口", "final.c.syn_yes": "加上同义词表，番茄和西红柿算一样", "final.c.syn_no": "按原词匹配，写什么搜什么", "final.c.index4": "给接口补测试", "final.c.fill1": "从步骤里补出 303 道老菜谱的用料", "final.c.fill2": "拿不准的 9 道单独列出来", "final.c.skip1": "没写用料的 312 道，按菜名能搜到", "final.c.skip2": "结果按匹配程度排序", "final.c.index7": "修好测试卡住的地方", "final.c.index8": "只搜一个字也能查到", "final.c.page1": "搜索页的两版设计稿", "final.c.page2": "按{q1}写出搜索页", "final.c.page3": "手机上搜索框固定在顶部", "final.c.page4": "接上搜索接口", "final.c.page5": "搜不到时给几个词试试", "final.c.page6": "调好手机上的排版", "deck.title": "这样的工作方式，可以同时进行很多个", "deck.say": "打开 Vibench 的工作台：所有项目里谁在等你、哪几件在做，一眼看全。突然想到的事按 ⌘↵ 先记成 Issue，以后挑一条就能开工。", "mac.title": "在你的 Mac 上跑，用你自己的账号", "mac.local.title": "代码和记录都存在本机", "mac.local.say": "Agent 直接改你本地的仓库。对话、进展和它们交的文件也都存在这台 Mac 上。离开时让 Mac 开着、不睡眠，手机就能随时连回来。", "mac.account.title": "用现成的订阅", "mac.account.say": "Claude Code、Codex、Antigravity，登录了哪家就用哪家，几家都有就混着派。不用再买一份额度。", "mac.relay.title": "手机连回来，中间看不见", "mac.relay.say": "手机和 Mac 之间端到端加密，中转服务器只能看到密文。", "install.title": "即刻安装，开始 Agent 工作的最佳实践", "install.need": "需要一台 Apple Silicon 芯片的 Mac，并已登录 Claude Code、Codex、Antigravity 中的任意一个。", "install.1.title": "在终端运行这一行", "install.1.say": "装在你自己的目录里，不用 sudo。", "install.2.title": "跟着向导走", "install.2.say": "先在终端设一个登录密码，接着浏览器会自动打开向导：检查 Agent、选好项目，启动第一个 Coordinator。", "install.3.title": "手机扫码", "install.3.say": "不用装 App。iPhone 先添加到主屏幕，才能收到通知。", "install.invite": "手机连回来需要邀请码，{contact}。没有也不耽误，先在 Mac 上用，功能一点不少。", "install.contact": "向我索取", "install.docs": "看文档", "install.source": "GitHub 上的源码", "install.license": "源码公开，按 AGPL-3.0 授权。", "install.upgrade": "当前版本 {version}，以后运行 {command} 就能升到最新稳定版。", "copy.button": "复制", "copy.done": "已复制", "copy.fail": "选中再复制", "foot.note": "页面里的项目、时间和对话都是演示", "demo.say": "给网站加搜索功能，搜索页做两个不同版本给我挑", "demo.title": "网站加搜索", "demo.task1": "搜索方案", "demo.task2": "索引和搜索接口", "demo.task3": "搜索页", "demo.task4": "检查", "demo.task1.body": "看一遍现在的数据和页面，写一份搜索方案：数据怎么存、接口长什么样、分几块做。", "demo.task2.body": "给菜名和用料建全文索引，出搜索接口。老数据一起进索引，缺的先记下来再问。", "demo.task3.body": "先出两版搜索页设计给用户挑，选定以后再写页面，手机上也要好用。", "demo.task4.body": "T2、T3 都交了再开始。拿 20 条真实的搜索逐条核对，查出问题退回给对应的 Worker。", "demo.plan.how": "怎么做", "demo.plan.how1": "用数据库自带的全文索引，不加新依赖。", "demo.plan.how2": "菜名和用料分开建，菜名对上的排在前面。", "demo.plan.how3": "边输入边查，不用按回车。", "demo.plan.split": "分两块，可以同时做", "demo.plan.ask": "要你定的", "demo.plan.ask1": "搜索页用哪一版，等两版设计稿出来再问。", "demo.plan.ask2": "搜「番茄」要不要也出「西红柿」。", "demo.open1": "看现在的数据和页面，写搜索方案", "demo.reply1": "先让 @search-plan 出方案，定了再分开做。", "demo.back1": "方案写好了，用数据库自带的全文索引，不加新依赖。", "demo.open2": "建索引，出搜索接口", "demo.open3": "先出两版设计，别急着写页面", "demo.reply2": "方案在 A1。分两块同时做：", "demo.reply2a": "@search-index 做 T2：索引和搜索接口", "demo.reply2b": "@search-page 做 T3：先出两版设计给你挑", "demo.reply2c": "T4 的检查等两边都交了再开。", "demo.reply4": "记下了（D1、D2），两边继续做。都交了就让 search-check 检查。", "demo.send3": "按{q1}写页面", "demo.send2_yes": "加同义词表，番茄和西红柿算一样", "demo.send2_no": "不做同义词，写什么搜什么", "demo.line.plan": "方案写好了", "demo.line.page": "先看一遍现有首页", "demo.line.q3": "Q3 老菜谱的用料要不要补？", "demo.goal": "网站支持按菜名和用料搜索，手机上一屏能看到结果。", "demo.sum": "4 个 Task 都做完了，检查通过，还没上线。", "demo.next": "等你看一眼，要上线就说一声。", "demo.d1": "搜索页用{q1}", "demo.d2_yes": "番茄和西红柿算一样", "demo.d2_no": "写什么搜什么，不做同义词", "demo.d3_fill": "老菜谱的用料从步骤里补", "demo.d3_skip": "老菜谱的用料先不补", "demo.report": "检查报告", "demo.q1": "搜索页用哪一版？", "demo.q1.impact": "定了 search-page 才能往下写页面。", "demo.q1.big": "大图", "demo.q1.big.desc": "一眼看出是什么菜，一屏 6 道", "demo.q1.rows": "紧凑列表", "demo.q1.rows.desc": "一屏十几道，能看到用料和时间", "demo.q2": "搜「番茄」，要不要也出「西红柿」？", "demo.q2.impact": "要的话，search-index 得加一张同义词表。", "demo.q2.yes": "要", "demo.q2.yes.desc": "两种叫法都搜得到", "demo.q2.no": "不要", "demo.q2.no.desc": "写什么搜什么", "demo.q3": "有 312 道老菜谱没写用料，要不要从步骤里补出来？", "demo.q3.impact": "不补的话，按用料搜不到它们。", "demo.q3.fill": "补，拿不准的标出来", "demo.q3.skip": "先不补", "demo.talk.task": "做 T3：按{q1}写搜索页", "demo.talk.now": "卡片和结果页写好了，正在接 T2 的接口。", "demo.talk.say": "手机上搜索框要一直露着，别跟着页面滚走。", "demo.talk.reply": "好，搜索框改成固定在顶部，往下滚也一直在。", "demo.talk.more": "再加一个清空按钮。", "demo.talk.more_reply": "加好了，输入了字才显示。", "demo.talk.reply_any": "收到，这就改。", "demo.talk.back": "交回了。刚才聊的要点我已经整理发给 Coordinator。", "demo.phone.ask": "@search-index 做到一半，有一件事要你定。别的没停。", "demo.phone.reply": "转给 @search-index 了，它接着做。你忙你的。", "demo.recap.head": "搜索做完了，检查也过了，等你看一眼再上线。", "demo.recap.leave": "我先走了，你们接着做，做完先别上线。", "demo.recap.out": "都做完了，还没上线。", "demo.recap.out_all": "方案定了，两版设计你选了{q1}，现在能搜了，还没上线。", "demo.recap.need": "要不要现在上线。你说一声，Coordinator 就安排。", "demo.recap.done1": "搜索页按{q1}写完，手机端也验过。", "demo.recap.done2_fill": "312 道老菜谱补上了用料，9 道拿不准的单独列了出来。", "demo.recap.done2_skip": "索引和接口写完，老菜谱的用料按你说的先不补。", "demo.recap.done3": "20 条真实搜索逐条检查，全部通过。", "demo.nudge": "测试好像卡住了，停掉重跑一遍。", "demo.fixed": "单搜一个字也能查到了。", "demo.recap.know": "单搜一个字（比如「葱」）一开始查不到结果，检查时发现，夜里已经修好。"};
 // 演示的故事（网站加搜索）和产品部件。
 // 部件只拼 DOM，类名照 apps/web 的 Coordinator 和 Deck（Storybook 里导出来对过），样子由它们的 CSS 定。
 // 对话和记录的文字在 copy.toml，这里用 T('编号') 取；产品界面本身的字（开工、等你处理……）写在这里，跟着产品走。
@@ -2467,6 +2466,12 @@ K.lu = (n, s = 16, c = '') =>
   `<svg class="lucide ${c}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LUCIDE[n]}</svg>`;
 K.si = (st, c = '') => `<span class="si si-${st} ${c}"></span>`;
 K.ic = (n) => `<span class="ic ic-${n}"></span>`;
+/** 演示里产品界面上的日期跟着访客的今天走（D61）：plus 0 是第一天（今天），1 是第二天，由 Date 进位跨月跨年；不带星期几。
+    wide：锁屏的写法，数字两边留空格 */
+K.md = (plus = 0, wide = false, now = new Date()) => {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + plus);
+  return wide ? `${d.getMonth() + 1} 月 ${d.getDate()} 日` : `${d.getMonth() + 1}月${d.getDate()}日`;
+};
 
 const MARKS = {
   claude: [
@@ -2874,7 +2879,7 @@ K.viewer = (root) => {
     url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
     const el = document.createElement('div');
     el.className = 'fv-layer';
-    el.innerHTML = `<div class="fv" role="dialog" aria-label="${STORY.tasks[1]} A1-1" tabindex="-1"><header class="fv-head"><div class="fv-w"><p class="fv-t"><b>${STORY.tasks[1]}</b><span>A1-1</span></p><div class="fv-d"><p><u>search-plan</u> 交的 · 12月16日 09:41 · 显示的是交的时候存下的内容</p><p><code>~/code/${STORY.project}/docs/${name}</code> · <code>${(new Blob([text]).size / 1024).toFixed(1)} KB</code></p></div></div><a class="fv-b" href="${url}" target="_blank" rel="noopener">${K.lu('external-link', 14)}<span>新标签页打开</span></a><a class="fv-b" href="${url}" download="${name}">${K.lu('download', 14)}<span>下载</span></a><button type="button" class="fv-x" aria-label="关闭">${K.lu('x')}</button></header><div class="fv-md" tabindex="0" aria-label="${name} 的内容">${body}</div></div>`;
+    el.innerHTML = `<div class="fv" role="dialog" aria-label="${STORY.tasks[1]} A1-1" tabindex="-1"><header class="fv-head"><div class="fv-w"><p class="fv-t"><b>${STORY.tasks[1]}</b><span>A1-1</span></p><div class="fv-d"><p><u>search-plan</u> 交的 · ${K.md()} 09:41 · 显示的是交的时候存下的内容</p><p><code>~/code/${STORY.project}/docs/${name}</code> · <code>${(new Blob([text]).size / 1024).toFixed(1)} KB</code></p></div></div><a class="fv-b" href="${url}" target="_blank" rel="noopener">${K.lu('external-link', 14)}<span>新标签页打开</span></a><a class="fv-b" href="${url}" download="${name}">${K.lu('download', 14)}<span>下载</span></a><button type="button" class="fv-x" aria-label="关闭">${K.lu('x')}</button></header><div class="fv-md" tabindex="0" aria-label="${name} 的内容">${body}</div></div>`;
     el.addEventListener('click', (e) => (e.target === el || e.target.closest('.fv-x')) && close());
     el.addEventListener('keydown', (e) => e.key === 'Escape' && close());
     root.append(el);
@@ -2952,7 +2957,7 @@ K.answer = (box, { qs, from, files = [], onPick, onSubmit, onClose, count = true
 const STARTS = [
   {
     key: 'last',
-    at: '12月16日 17:40',
+    at: `${K.md()} 17:40`,
     span: '14 小时 50 分',
     said: T('demo.recap.leave'),
     lead: '你上一条消息，',
@@ -2961,7 +2966,7 @@ const STARTS = [
   },
   {
     key: 'first',
-    at: '12月16日 09:12',
+    at: `${K.md()} 09:12`,
     span: '23 小时 18 分',
     said: STORY.say,
     lead: '',
@@ -2979,7 +2984,7 @@ K.recap = (a = {}, key = 'last') => {
     ` <span class="from"><button type="button" class="${/^\d/.test(id) ? 'src' : 'ref'}" data-src="${id}"${/^\d/.test(id) ? '' : ` aria-label="查看 ${id}"`}>${text}</button></span>`;
   const sec = (name, items, cls = '') =>
     `<div class="rc-sec ${cls}" role="group" aria-label="${name}"><p class="name" aria-hidden="true">${name}</p><ul>${items.map(([t, id]) => `<li>${t}${src(id)}</li>`).join('')}</ul></div>`;
-  return `<section class="recap in" aria-label="Recap"><div class="rc-bar">${K.ic('recap')}<b>Recap</b><span class="span">${at} 到 12月17日 08:30<span class="len">，${span}</span></span></div>
+  return `<section class="recap in" aria-label="Recap"><div class="rc-bar">${K.ic('recap')}<b>Recap</b><span class="span">${at} 到 ${K.md(1)} 08:30<span class="len">，${span}</span></span></div>
     <p class="rc-head">${T('demo.recap.head')}</p>
     <div class="rc-asked"><p class="rc-said">你 ${at} 说：${K.esc(said)}</p><p class="a">${all ? T('demo.recap.out_all', { q1: ans[q1] }) : T('demo.recap.out')}${src('04:40', '看 04:40 的回复')}</p></div>
     ${sec('等你处理', [[T('demo.recap.need'), '04:40']], 'need')}
@@ -3211,7 +3216,7 @@ K.site = (box, { design = 'big', syn = true, q = '番茄', max = 99 } = {}) => {
 
 /* ───────── 08:41 这一天的时间线 ─────────
    产品里没有这张图，所以画在页面的纸面上，不装进 .win。时刻和提交跟前面每一站、夜里的记录对得上，改一处要两处一起改。 */
-const hm = (h, m = 0) => h * 60 + m; // 从周三 00:00 起的分钟数，周四接着往上加
+const hm = (h, m = 0) => h * 60 + m; // 从第一天 00:00 起的分钟数，第二天接着往上加
 const DAY = {
   from: hm(9, 12),
   to: hm(32, 41),
@@ -3534,7 +3539,7 @@ K.startTools = (project, full = false) =>
 
 /* ───────── 手机 ───────── */
 K.phone = (root, { onAnswer } = {}) => {
-  const time = '18:52', date = '12 月 16 日 星期三';
+  const time = '18:52', date = K.md(0, true);
   const qs = [STORY.q3], from = 'search-index';
   root.classList.add('phone');
   const frame = (html, on) => {
@@ -4138,8 +4143,8 @@ new ResizeObserver(() => {
    航母是 Coordinator，周围的护卫舰是各家 Agent。舰上的灯照产品的意思：蓝在干活，黄在等你拿主意，绿做完了。
    航母桅顶拉到各舰的蓝线是它在派活，线上跑的光点是派下去的事；做完的舰往回送绿点，等你的舰一圈圈闪黄。
    自己写的一点 3D：船由几块平面拼成，按光照着色、墨线描边，按远近先后画（画家算法）。
-   航母离镜头最近，船头画出屏幕的下沿；页面往下滚，船队再往前冲一点。
-   本机预览（127.0.0.1）左下角能切标题候选和画法，用户挑定后删掉另外的（hero.alt.*、SHOTS 里没选中的、pick()）。 */
+   海铺满页面宽、没有框（D60），下沿化进页面底色；航母离镜头最近，从海里开出来，影子落在页面上；页面往下滚，船队再往前冲一点。
+   默认是俯瞰；网址带 ?fleet=front 换成迎面（D58）。 */
 (() => {
   const host = document.getElementById('fleet');
   if (!host) return;
@@ -4433,13 +4438,13 @@ new ResizeObserver(() => {
     return m;
   };
 
-  /* ── 编队：x 横向，z 沿航向。agent 和 state 决定名牌和灯 ── */
+  /* ── 编队：x 横向，z 沿航向。state 决定桅顶的灯；哪几条挂 Agent 名牌由镜头的 labels 定 ── */
   const FLEET = [
     { x: 0, z: 0, carrier: true },
-    { x: -14, z: -14, s: 1, agent: 'claude', state: 'work', tag: 1 },
-    { x: 15, z: -22, s: 1, agent: 'codex', state: 'ask', tag: 1 },
+    { x: -14, z: -14, s: 1, state: 'work' },
+    { x: 15, z: -22, s: 1, state: 'ask' },
     { x: -31, z: -38, s: 1.05, state: 'done' },
-    { x: 31, z: -46, s: 1, agent: 'agy', state: 'work', tag: 2 },
+    { x: 31, z: -46, s: 1, state: 'work' },
     { x: -6, z: -60, s: 0.95, state: 'work' },
     { x: 14, z: -84, s: 1, state: 'done' },
     { x: -48, z: -80, s: 1, state: 'work' },
@@ -4465,31 +4470,24 @@ new ResizeObserver(() => {
     ph: rand(0, 6.28),
   }));
 
-  /* ── 镜头。三种画法：eye 在哪、看着哪（look 落在画面的 ax、ay 处）、焦距是宽度的几倍 ── */
+  /* ── 镜头。两种画法：eye 在哪、看着哪（look 落在画面的 ax、ay 处）、焦距是宽度的几倍。
+        labels：三家 Agent 的名牌挂在 FLEET 的第几条船上，宽窄各一套，三个名字都要在画面里看得到 ── */
   const SHOTS = {
-    a: {
-      name: '迎面',
+    top: {
       heading: 0,
-      wide: { eye: [5, 5.2, 30], look: [-1, 1.5, -14], ax: 0.56, ay: 0.6, F: 0.95 },
-      narrow: { eye: [5, 5.2, 30], look: [-1, 1.5, -14], ax: 0.6, ay: 0.7, F: 1.6 },
+      wide: { eye: [3, 16, 40], look: [0, 0, -18], ax: 0.56, ay: 0.62, F: 0.8, labels: { claude: 3, codex: 2, agy: 4 } },
+      narrow: { eye: [3, 16, 40], look: [0, 0, -18], ax: 0.52, ay: 0.62, F: 1.25, labels: { claude: 9, codex: 2, agy: 6 } },
     },
-    b: {
-      name: '仰视',
-      heading: -0.1,
-      wide: { eye: [4.5, 2.6, 26], look: [-1, 3.4, -10], ax: 0.55, ay: 0.6, F: 0.86 },
-      narrow: { eye: [4.5, 2.6, 26], look: [-1, 3.4, -10], ax: 0.56, ay: 0.72, F: 1.55 },
-    },
-    c: {
-      name: '俯瞰',
+    front: {
       heading: 0,
-      wide: { eye: [3, 16, 40], look: [0, 0, -18], ax: 0.56, ay: 0.62, F: 0.8 },
-      narrow: { eye: [3, 16, 40], look: [0, 0, -18], ax: 0.52, ay: 0.62, F: 1.25 },
+      wide: { eye: [5, 5.2, 30], look: [-1, 1.5, -14], ax: 0.56, ay: 0.6, F: 0.95, labels: { claude: 1, codex: 2, agy: 5 } },
+      narrow: { eye: [5, 5.2, 30], look: [-1, 1.5, -14], ax: 0.6, ay: 0.7, F: 1.6, labels: { claude: 1, codex: 6, agy: 5 } },
     },
   };
-  let shot = SHOTS.a;
+  let shot = SHOTS[new URLSearchParams(location.search).get('fleet')] || SHOTS.top;
 
   /* ── 尺寸：canvas 比 .fleet 往上伸 up、往下伸 out ── */
-  const V = { w: 0, h: 0, up: 0, out: 0, dpr: 1, r: 17 };
+  const V = { w: 0, h: 0, up: 0, out: 0, dpr: 1 };
   let cam = null;
   const layout = () => {
     const css = getComputedStyle(host);
@@ -4498,13 +4496,15 @@ new ResizeObserver(() => {
     V.w = host.clientWidth;
     V.h = host.clientHeight;
     V.dpr = Math.min(2, devicePixelRatio || 1);
-    V.r = parseFloat(getComputedStyle(host.parentElement).borderTopLeftRadius) - 1;
     canvas.width = Math.round(V.w * V.dpr);
     canvas.height = Math.round((V.h + V.up + V.out) * V.dpr);
-    const spec = V.w < 700 ? shot.narrow : shot.wide;
+    // 镜头按文字区（.wrap）的宽度取景；.fleet 铺满页面宽，两边只是多露出一点海
+    const base = host.parentElement.clientWidth;
+    V.narrow = base < 700;
+    const spec = V.narrow ? shot.narrow : shot.wide;
     const f = unit(sub(spec.look, spec.eye));
     const r = unit(cross(f, [0, 1, 0]));
-    cam = { C: spec.eye, f, r, u: cross(r, f), F: spec.F * V.w, cx: spec.ax * V.w, cy: V.up + spec.ay * V.h };
+    cam = { spec, C: spec.eye, f, r, u: cross(r, f), F: spec.F * base, cx: (V.w - base) / 2 + spec.ax * base, cy: V.up + spec.ay * V.h };
     const hz = unit([f[0], 0, f[2]]);
     cam.horizon = cam.cy - (cam.F * dot(hz, cam.u)) / dot(hz, f);
   };
@@ -4520,18 +4520,10 @@ new ResizeObserver(() => {
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
     ctx.closePath();
   };
-  /** 屏幕的下半截（圆角）：海只画在这里面，冲出来的船头不受它限制 */
-  const screenClip = () => {
-    const { w, r } = V,
-      b = V.up + V.h;
+  /** 海和远处的船只画到 .fleet 的下沿为止，开出来的航母不受它限制 */
+  const seaClip = () => {
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(w, 0);
-    ctx.lineTo(w, b - r);
-    ctx.arcTo(w, b, w - r, b, r);
-    ctx.lineTo(r, b);
-    ctx.arcTo(0, b, 0, b - r, r);
-    ctx.closePath();
+    ctx.rect(0, 0, V.w, V.up + V.h);
     ctx.clip();
   };
 
@@ -4710,14 +4702,24 @@ new ResizeObserver(() => {
     ctx.globalAlpha = 1;
   };
 
-  /** 冲出屏幕的那一截在页面上投下的影子 */
-  const drawShadow = (s) => {
+  /** 海没有下沿：最下面一段慢慢化进页面底色 */
+  const fadeSea = () => {
     const b = V.up + V.h,
-      off = 4000;
+      h = Math.min(160, V.h * 0.45);
+    const g = ctx.createLinearGradient(0, b - h, 0, b);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(0.55, 'rgba(0,0,0,0.45)');
+    g.addColorStop(1, 'rgba(0,0,0,1)');
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = g;
+    ctx.fillRect(0, b - h, V.w, h);
+    ctx.globalCompositeOperation = 'source-over';
+  };
+  /** 航母在页面上投下的影子：垫在海的下面，海化开的地方影子跟着显出来 */
+  const drawShadow = (s) => {
+    const off = 4000;
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, b, V.w, V.out);
-    ctx.clip();
+    ctx.globalCompositeOperation = 'destination-over';
     ctx.shadowColor = 'oklch(0.23 0.022 215 / 0.32)';
     ctx.shadowBlur = 26 * V.dpr;
     ctx.shadowOffsetX = off * V.dpr;
@@ -4794,33 +4796,32 @@ new ResizeObserver(() => {
     });
   };
 
-  /* ── 名牌：HTML，跟着桅顶的灯走 ── */
-  const tags = ships
-    .map((s, i) => {
-      if (i && !s.tag) return null;
-      const el = document.createElement('div');
-      el.className = i ? 'ftag' : 'ftag lead-tag';
-      el.innerHTML = i ? `${K.logo(s.agent, 12)}<span>${NAMES[s.agent]}</span>` : '<span>Coordinator</span>';
-      host.append(el);
-      return { el, s };
-    })
-    .filter(Boolean);
+  /* ── 名牌：HTML，跟着桅顶的灯走。航母挂 Coordinator，三家 Agent 挂在 labels 指定的船上 ── */
+  const tag = (cls, html) => {
+    const el = document.createElement('div');
+    el.className = cls;
+    el.innerHTML = html;
+    host.append(el);
+    return el;
+  };
+  const tags = [
+    { el: tag('ftag lead-tag', '<span>Coordinator</span>'), ship: () => ships[0], gap: 22 },
+    ...Object.entries(NAMES).map(([k, name]) => ({
+      el: tag('ftag', `${K.logo(k, 12)}<span>${name}</span>`),
+      ship: () => ships[cam.spec.labels[k]],
+      gap: 15,
+    })),
+  ];
   const placeTags = () => {
-    const narrow = V.w < 700,
-      taken = [];
-    for (const { el, s } of tags) {
-      const p = P(s.at(s.m.lamp.p));
-      const gap = s.carrier ? 22 : 15,
-        w = el.offsetWidth,
-        h = el.offsetHeight;
-      // 名牌之间、名牌和画面边上留出空，挤不下的先不显示（航母的排在最前面）
-      const r = [p[0] - w / 2 - 4, p[1] - V.up - gap - h - 4, w + 8, h + 8];
-      const clash = taken.some((o) => r[0] < o[0] + o[2] && o[0] < r[0] + r[2] && r[1] < o[1] + o[3] && o[1] < r[1] + r[3]);
-      const show = (!narrow || !s.tag || s.tag === 1) && p[2] > 2 && r[0] > 0 && r[0] + r[2] < V.w && !clash;
-      if (show) taken.push(r);
-      el.style.visibility = show ? '' : 'hidden';
+    for (const { el, ship, gap } of tags) {
+      const s = ship(),
+        p = P(s.at(s.m.lamp.p));
+      // 名牌整块留在画面里，贴边时竖线斜过去仍指着灯
+      const half = el.offsetWidth / 2 + 4,
+        x = clamp(p[0], half, V.w - half);
       el.style.setProperty('--stem', `${gap - 6}px`);
-      el.style.transform = `translate(${p[0].toFixed(1)}px, ${(p[1] - V.up).toFixed(1)}px) translate(-50%, calc(-100% - ${gap}px))`;
+      el.style.setProperty('--lean', `${(p[0] - x).toFixed(1)}px`);
+      el.style.transform = `translate(${x.toFixed(1)}px, ${(p[1] - V.up).toFixed(1)}px) translate(-50%, calc(-100% - ${gap}px))`;
       el.classList.toggle('on', still || t > ARRIVE + 0.2);
     }
   };
@@ -4833,7 +4834,7 @@ new ResizeObserver(() => {
     const lead = ships[0];
     const order = ships.slice(1).sort((a, b) => b.depth - a.depth);
     ctx.save();
-    screenClip();
+    seaClip();
     drawWater();
     ships.forEach(drawWake);
     for (const s of order) {
@@ -4841,6 +4842,7 @@ new ResizeObserver(() => {
       drawShip(s);
     }
     drawFoam(lead);
+    fadeSea();
     ctx.restore();
     drawShadow(lead);
     drawShip(lead);
@@ -4859,7 +4861,7 @@ new ResizeObserver(() => {
     if (now - drawn < 30) return;
     drawn = now;
     t = (now - t0) / 1000;
-    push = still ? 0 : clamp(scrollY / 500, 0, 1) * (V.w < 700 ? 1.5 : 2.5);
+    push = still ? 0 : clamp(scrollY / 500, 0, 1) * (V.narrow ? 1.5 : 2.5);
     frame();
   };
   const restart = () => {
@@ -4880,46 +4882,14 @@ new ResizeObserver(() => {
   }).observe(host.parentElement);
   if (document.fonts) document.fonts.ready.then(() => frame());
 
-  /* ── 只在本机预览：切标题候选和画法，记在 localStorage 里，手机框和桌面页一起变 ── */
-  const pick = () => {
-    if (!['127.0.0.1', 'localhost'].includes(location.hostname)) return;
-    const h1 = document.querySelector('.hero h1');
-    const titles = [
-      h1.innerHTML,
-      ...[...document.getElementById('hero-alts').content.children].map((e) => e.innerHTML),
-    ];
-    const key = 'vibench-hero-pick';
-    const saved = JSON.parse(localStorage.getItem(key) || '{}');
-    const state = { t: saved.t ?? 0, v: SHOTS[saved.v] ? saved.v : 'a' };
-    const box = document.createElement('details');
-    box.className = 'pick-hero';
-    box.open = innerWidth > 700;
-    box.innerHTML =
-      `<summary>本机预览：挑首屏</summary>` +
-      `<div class="row"><span>标题</span>${titles.map((_, i) => `<button type="button" data-t="${i}">${i + 1}</button>`).join('')}</div>` +
-      `<div class="row"><span>画法</span>${Object.entries(SHOTS)
-        .map(([k, s]) => `<button type="button" data-v="${k}">${s.name}</button>`)
-        .join('')}</div>`;
-    document.body.append(box);
-    const apply = (again) => {
-      h1.innerHTML = titles[state.t] ?? titles[0];
-      shot = SHOTS[state.v];
-      box.querySelectorAll('[data-t]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.t === state.t));
-      box.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === state.v));
-      localStorage.setItem(key, JSON.stringify(state));
-      if (again) restart();
+  // 本机调镜头用：__hero.lamps() 看每条船桅顶灯在 .fleet 里的位置，改了 SHOTS 以后 __hero.restart()
+  if (location.hostname === '127.0.0.1')
+    window.__hero = {
+      SHOTS,
+      restart,
+      lamps: () => ships.map((s, i) => [i, ...P(s.at(s.m.lamp.p)).slice(0, 2).map((v, j) => Math.round(j ? v - V.up : v))]),
+      tags: () => tags.map(({ el }) => [el.textContent, ...['left', 'top', 'right', 'bottom'].map((k) => Math.round(el.getBoundingClientRect()[k] - host.getBoundingClientRect()[k === 'right' ? 'left' : k === 'bottom' ? 'top' : k]))]),
     };
-    box.addEventListener('click', (e) => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      if (b.dataset.t) state.t = +b.dataset.t;
-      if (b.dataset.v) state.v = b.dataset.v;
-      apply(!!b.dataset.v);
-    });
-    apply(false);
-  };
-  pick();
-  if (location.hostname === '127.0.0.1') window.__hero = { SHOTS, FLEET: ships, frame, set: (k) => ((shot = SHOTS[k]), restart()) };
   restart();
 })();
 

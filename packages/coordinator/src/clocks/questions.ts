@@ -1,72 +1,66 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, eq, max, sql } from 'drizzle-orm';
 import type { Ctx, Limits } from '../context.ts';
 import { coordinatorRow } from '../context.ts';
+import { userActivity } from '../notices.ts';
 import type { Tx } from '../host.ts';
 import { questions } from '../components/questions.ts';
-import { crdNotices, type QuestionRow } from '../schema.ts';
+import { crdNotices } from '../schema.ts';
 import { recordNotice } from '../store.ts';
 
-// kb/plans/coordinator/clocks-and-recovery.md「时钟」「Question」(B4, D305). By group (the Questions one ask_user
-// asked, the same asked_entry): while one of them is open, a notice again in crd_notices at doubling spans.
-// The count and the last time are the group's notices themselves (event question, ref the group's first
-// Question whatever its state, as the notice made when it was asked): no column of its own to keep in step.
-// The new row is at now, so a long stop costs one row, the next counted from it. Not the Router's: nothing
-// in the Thread, nobody woken. Delivering the notices is 11b's.
-
-/**
- * When the group's next notice is due, after its n-th at last: last plus questionRemindMs times two to the
- * n less one (capped), and not before a time limit after the reopen.
- */
+// kb/plans/2026-12-18-idle-reminder.md (D305): one reminder clock per Coordinator. Each new group
+// resets the backoff. Reading or speaking only moves the base. Record at most one reminder at now,
+// even after a long stop. Nothing goes in the Thread and nobody wakes the Router.
 export function questionNextAt(
-  n: number,
-  last: string,
+  base: string,
+  k: number,
   reopenedAt: string | null,
   limits: Pick<Limits, 'questionRemindMs' | 'backoffCapMs'>,
 ): string {
-  const doubled = Date.parse(last) + Math.min(limits.questionRemindMs * 2 ** (n - 1), limits.backoffCapMs);
+  const doubled = Date.parse(base) + Math.min(limits.questionRemindMs * 2 ** k, limits.backoffCapMs);
   const reopened = reopenedAt === null ? -Infinity : Date.parse(reopenedAt) + limits.questionRemindMs;
   return new Date(Math.max(doubled, reopened)).toISOString();
 }
 
-/** The Questions in groups, each in the order they were asked. */
-function groups(rows: QuestionRow[]): QuestionRow[][] {
-  const byEntry = new Map<number, QuestionRow[]>();
-  for (const row of rows) byEntry.set(row.askedEntry, [...(byEntry.get(row.askedEntry) ?? []), row]);
-  return [...byEntry.values()];
+function reminderBase(tx: Tx, coordinatorId: string, asked: string, last: string | null): string {
+  const { acted, read } = userActivity(tx, coordinatorId);
+  return [last, acted, read].reduce<string>((latest, at) => (at && at > latest ? at : latest), asked);
 }
 
 export function questionClock(ctx: Ctx, tx: Tx, coordinatorId: string, now: string): void {
+  const rows = questions(tx, coordinatorId);
+  const open = rows.filter((q) => q.status === 'open');
+  const first = open[0];
+  if (!first) return;
+
+  const asked = rows.reduce((latest, q) => (q.createdAt > latest ? q.createdAt : latest), first.createdAt);
+  // Only the backoff count resets. Keep numbering across groups, ignoring legacy question repeats.
+  const reminders = tx
+    .select({
+      k: sql<number>`count(*) filter (where ${crdNotices.createdAt} > ${asked})`,
+      last: max(crdNotices.createdAt),
+      occurrence: max(crdNotices.occurrence),
+    })
+    .from(crdNotices)
+    .where(and(eq(crdNotices.coordinatorId, coordinatorId), eq(crdNotices.event, 'question_reminder')))
+    .get()!;
+  const base = reminderBase(tx, coordinatorId, asked, reminders.last);
   const reopenedAt = coordinatorRow(tx, coordinatorId)?.reopenedAt ?? null;
-  for (const group of groups(questions(tx, coordinatorId))) {
-    const open = group.filter((q) => q.status === 'open');
-    const first = open[0];
-    if (!first) continue;
-    const ref = 'Q' + group[0]!.n;
-    const asked = group[0]!.createdAt;
-    const last = tx
-      .select({ occurrence: crdNotices.occurrence, at: crdNotices.createdAt })
-      .from(crdNotices)
-      .where(
-        and(eq(crdNotices.coordinatorId, coordinatorId), eq(crdNotices.event, 'question'), eq(crdNotices.ref, ref)),
-      )
-      .orderBy(desc(crdNotices.occurrence))
-      .limit(1)
-      .get();
-    const n = last?.occurrence ?? 1;
-    if (Date.parse(now) < Date.parse(questionNextAt(n, last?.at ?? asked, reopenedAt, ctx.limits))) continue;
-    recordNotice(tx, {
-      coordinatorId,
-      event: 'question',
-      ref,
-      occurrence: n + 1,
-      payload: {
-        question: first.question,
-        forWorker: first.forWorker,
-        askedEntry: first.askedEntry,
-        count: open.length,
-        waitedMs: Date.parse(now) - Date.parse(asked),
-      },
-      at: now,
-    });
-  }
+  if (Date.parse(now) < Date.parse(questionNextAt(base, reminders.k, reopenedAt, ctx.limits))) return;
+
+  // Questions are ordered by number. A cancellation can leave a group's second Question as its first open one.
+  const group = rows.find((q) => q.askedEntry === first.askedEntry)!;
+  recordNotice(tx, {
+    coordinatorId,
+    event: 'question_reminder',
+    ref: 'Q' + group.n,
+    occurrence: (reminders.occurrence ?? 0) + 1,
+    payload: {
+      question: first.question,
+      forWorker: first.forWorker,
+      askedEntry: first.askedEntry,
+      count: open.length,
+      waitedMs: Date.parse(now) - Date.parse(group.createdAt),
+    },
+    at: now,
+  });
 }

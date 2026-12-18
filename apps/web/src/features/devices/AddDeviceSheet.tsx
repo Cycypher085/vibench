@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { v1 } from '@/app/paths.ts';
+import { useInterfacePaths } from '@/app/interface.ts';
 import { api } from '@/app/runtime.ts';
 import { ApiFault, Lamp } from '@/components/panel.tsx';
 import { Button } from '@/components/ui/button';
@@ -126,6 +126,7 @@ function PairingView({
   onRegenerate: () => void;
 }) {
   const navigate = useNavigate();
+  const here = useInterfacePaths();
   const now = useTick(1000);
   const shown = pairing.codes.at(-1)!;
   const remaining = pairingRemaining(shown.expiresAt, now);
@@ -148,9 +149,9 @@ function PairingView({
 
   useEffect(() => {
     if (!found.connected) return;
-    const timer = setTimeout(() => void navigate(v1.device(found.connected!)), CONNECTED_PAUSE_MS);
+    const timer = setTimeout(() => void navigate(here.device(found.connected!)), CONNECTED_PAUSE_MS);
     return () => clearTimeout(timer);
-  }, [found.connected, navigate]);
+  }, [found.connected, navigate, here]);
 
   return (
     <div className="space-y-4">

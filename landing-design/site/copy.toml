@@ -21,8 +21,9 @@ contact = "/survey"
 # ───── 网页标题和分享 ─────
 
 ["meta.title"]
-text = "Vibench：给 Agent 配个带队的，你只管拿主意"
+text = "Vibench：用你的 AI 订阅，打造一支自主 Agent 团队"
 intent = "浏览器标签和分享卡片的标题"
+keep = "用户定的 T2（Q174），标点照原样"
 
 ["meta.description"]
 text = "在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。"
@@ -45,36 +46,19 @@ intent = "跳到安装一段"
 # ───── 首屏 ─────
 
 ["hero.title"]
-text = "把你的 AI 订阅，|编成一支|自主作战的舰队"
-intent = "这是什么：手上的订阅不再是一个人开一个窗口，而是一支自己会干活的队伍；「舰队」和下面的航母编队对上"
-keep = "候选 1（初稿）。用户从 hero.alt.* 里挑定以后，把挑中的写到这里，删掉 hero.alt.* 和 index.html 里的 #hero-alts"
-
-# 标题候选：只在本机预览（127.0.0.1）左下角能切换，线上只显示 hero.title
-
-["hero.alt.2"]
-text = "你的 AI 订阅，|能顶一整支团队"
-intent = "候选 2：同一份订阅，换个用法就是一支团队，口语、不用比喻"
-
-["hero.alt.3"]
-text = "一份 AI 订阅，|一支自己开工的 Agent 团队"
-intent = "候选 3：平实地说结果：订阅 → 会自己开工的团队"
-
-["hero.alt.4"]
-text = "给你的 Agent|配一艘航母"
-intent = "候选 4：接着原来「给 Agent 配个带队的」，把带队的换成画面里的航母"
-
-["hero.alt.5"]
-text = "把订阅|变成战斗力"
-intent = "候选 5：最短，只说力量翻倍，订阅和团队交给下面一句讲"
-
-["hero.alt.6"]
-text = "给 Agent 配个带队的，|你只管拿主意"
-intent = "现在线上的标题，放着对比"
+text = "用你的 AI 订阅，|打造一支|自主工作团队"
+intent = "这是什么：手上现成的 AI 订阅，在这里变成一支自己会干活的团队"
+keep = "用户定的（D55）。定稿和备选见 kb/docs/landing-copy.md"
 
 ["hero.lead"]
-text = "Coordinator 是这支舰队的航母：把你的一句话拆成任务，派给 Claude Code、Codex 等 Agent 同时开工，盯着进度，要你拿主意时才来找你。全部跑在你自己的 Mac 上，用你现成的订阅。"
-intent = "画面怎么读（航母是 Coordinator，周围的舰是 Agent）；它做什么；在自己的 Mac 上、用现成的订阅；要决定时才找你"
-keep = "第一次出现 Coordinator，读完要知道它是替你带 Agent 的那个"
+text = "Vibench 在你自己的 Mac 上把 Claude Code、Codex、Antigravity 编成一队。你只管跟带队的 Coordinator 说话：它会统一拆解任务、分派多个 Worker 并行推进，替你接下多线操作和盯梢，使你能专注在思考和决策上，并确保在真正需要你的时候能随时、随地介入。"
+intent = "怎么做到的：在自己的 Mac 上把几家 Agent 编成一队；你只跟 Coordinator 说话，它拆任务、派 Worker 并行、替你盯着；你专注思考和决策，需要你时随时介入"
+keep = "用户亲手定的（Q172、D59），一字不改。桌面用这一条，手机用 hero.lead.narrow"
+
+["hero.lead.narrow"]
+text = "Vibench 在你自己的 Mac 上把各家 agents 编成一队。你只管跟带队的 Coordinator 说话：它会统一拆解任务、分派多个 Worker 并行推进，替你接下多线操作和盯梢，使你能专注在思考和决策上，并确保在真正需要你的时候能随时、随地介入。"
+intent = "手机宽度下的副标题：和 hero.lead 只差一处，三个产品名换成「各家 agents」，名字由下面舰队的名牌带出来"
+keep = "用户定的（D59）：除这一处替换外和 hero.lead 逐字相同"
 
 ["hero.install"]
 text = "开始使用"
@@ -85,17 +69,22 @@ keep = "用户定的说法"
 text = "看文档"
 intent = "次按钮，去文档"
 
+["hero.facts"]
+text = "跑在你的 Mac 上 ·|用现成订阅，不另买额度 ·|手机随时接上"
+intent = "主按钮下面的一行事实：在哪里跑、订阅怎么用、离开电脑也能接上"
+keep = "用户选的 S1。| 只标换行的地方，每段不拆开"
+
 ["hero.day"]
-text = "周三"
+text = "第一天"
 intent = "09:12 下面的小字，交代这是哪天"
 
 ["tour.title"]
-text = "演示：|看它怎么做完一件事"
-intent = "从这里往下是一段演示，不是功能介绍，也不是真的在跑"
+text = "看看你和这支团队，|怎么跨天协作"
+intent = "D61：从这里往下是你和团队跨天协作的一段演示；「这支团队」接首屏的编队，「跨天协作」统领整条时间线。| 只标换行的地方，桌面一行、手机 390 宽两行（8+6）"
 
 ["tour.say"]
-text = "周三早上交代一句话，周四早上做完。下面的界面可以直接点，不会真的启动 Agent。"
-intent = "演示讲的是哪段时间，并让人放心去点"
+text = "第一天早上到第二天早上，中间你只需拍几次板。下面的演示界面都能直接点，你的选择会改变后面的结果。"
+intent = "D61：演示讲的是哪段时间、你要做的只是拍板；「演示界面」标明边界，「你的选择会改变后面的结果」请人去点"
 
 ["hero.hint"]
 text = "点「开工」，跟着它走一天。"
@@ -234,7 +223,7 @@ intent = "只在要你定时才打扰"
 # ───── 天亮 ─────
 
 ["dawn.when"]
-text = "周四"
+text = "第二天"
 intent = "时间栏：第二天了"
 
 ["dawn.say"]

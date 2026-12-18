@@ -32,6 +32,30 @@ it('leaves all 30 recent slots and omission counts unchanged after four Recap en
   expect(brief()).toBe(before);
 });
 
+it('omits both kinds of worker_idle from Router history without consuming recent slots', async () => {
+  const w = await scripted();
+  const id = w.create();
+  entry(w, id, { kind: 'user.message', from: 'user', expects: 'reply', content: { text: 'Keep this.' } });
+  const brief = () => routerBrief(ctxOf(w, { briefRecentEntries: 1 }), w.db, w.coordinator(id));
+  const before = brief();
+  expect(before).toContain('Keep this.');
+  for (const expects of ['act', null] as const) {
+    entry(w, id, {
+      kind: 'system.event',
+      from: 'system',
+      expects,
+      content: {
+        event: 'worker_idle',
+        worker: 'builder',
+        since: w.clock.now().toISOString(),
+        tasks: expects === null ? ['T1'] : [],
+      },
+    });
+  }
+  expect(brief()).not.toContain('has been idle for');
+  expect(brief()).toBe(before);
+});
+
 const traces = [
   'command',
   'extra',

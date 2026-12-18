@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { homedir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import { rawGit } from './tree.ts';
 
@@ -14,8 +13,7 @@ const generic: Check[] = [
 ];
 
 export function checks() {
-  const file =
-    process.env.VIBENCH_SNAPSHOT_SCAN_FILE ?? join(homedir(), 'Code/kb.private/vibench/public-snapshot-scan.txt');
+  const file = process.env.VIBENCH_SNAPSHOT_SCAN_FILE ?? 'kb/confidential/public-snapshot-scan.txt';
   if (!existsSync(file)) throw new Error('缺少私有精确值清单');
   const list: Check[] = [];
   for (const [i, row] of readFileSync(file, 'utf8').split(/\r?\n/).entries()) {

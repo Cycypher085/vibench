@@ -6,12 +6,13 @@ import type {
   ReportLabel,
   ReportSubject,
 } from '@vibench/http';
+import { checkReportLabels } from '@vibench/work-report/check.ts';
 import { apiError, notFound, type Stage } from './stage.ts';
 
-// The work report's four calls, as kb/docs/server-api.md describes them: the report and its labels, the
+// The work report's calls, as kb/docs/server-api.md describes them: the report and its labels, the
 // commits on their own, a rewrite that only starts when a title has no label yet (the story moves it on),
-// and the user's edits, which may add a title that had none. A
-// commits entry the story replaces between reads is what a second read finds (再读一次).
+// the user's edits, which may add a title that had none, and confirming titles for the command line and
+// taking them back. A commits entry the story replaces between reads is what a second read finds (再读一次).
 
 export interface WorkReportScene {
   response: CoordinatorWorkReportResponse;
@@ -30,7 +31,15 @@ function sources(report: CoordinatorWorkReport) {
 
 export function workReportCalls(
   stage: Stage,
-): Pick<ApiClient, 'getWorkReport' | 'getWorkReportCommits' | 'rewriteWorkReportLabels' | 'saveWorkReportLabels'> {
+): Pick<
+  ApiClient,
+  | 'getWorkReport'
+  | 'getWorkReportCommits'
+  | 'rewriteWorkReportLabels'
+  | 'saveWorkReportLabels'
+  | 'confirmWorkReportLabels'
+  | 'revokeWorkReportConfirmations'
+> {
   const held = (id: string) => {
     const scene = stage.world.workReports?.[id];
     if (!scene) throw notFound();
@@ -75,11 +84,30 @@ export function workReportCalls(
             source,
             check: false,
             by: 'user',
+            // Kept while the title stays shown with the same text, as the Server's writeLabel does.
+            confirmedText: !hidden && before?.text === text ? (before?.confirmedText ?? null) : null,
             updatedAt: stage.now(),
           };
           if (before) Object.assign(before, label);
           else response.labels.push(label);
         }
+        return { labels: response.labels, rewrite: response.rewrite };
+      }),
+    // Only a title in 「可以放出」 whose text is the one the page showed; the rest are left as they are.
+    confirmWorkReportLabels: (id, input) =>
+      stage.answer('confirmWorkReportLabels', () => {
+        const { response } = held(id);
+        const { titles } = checkReportLabels(response);
+        for (const { subject, text } of input.labels) {
+          const label = response.labels.find((l) => l.subject === subject);
+          if (label && text === titles.get(subject)) label.confirmedText = text;
+        }
+        return { labels: response.labels, rewrite: response.rewrite };
+      }),
+    revokeWorkReportConfirmations: (id) =>
+      stage.answer('revokeWorkReportConfirmations', () => {
+        const { response } = held(id);
+        for (const label of response.labels) label.confirmedText = null;
         return { labels: response.labels, rewrite: response.rewrite };
       }),
   };

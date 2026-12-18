@@ -1,0 +1,124 @@
+---
+title: 安装
+summary: 你的 Mac 能不能用、要先有什么、怎么装、装了什么、怎么卸载
+order: 1
+group: 上手
+---
+
+<!-- 意图：读者还没装，或正准备装。先让他确认能不能用，免得装到一半才发现不行；再给一行命令；再说清终端里会问什么、装完会发生什么。装了什么、怎么卸载放后面，给谨慎的人看。语气平实，命令照抄。 -->
+
+这页带你从零装上 Vibench，装完会自动接到浏览器里的设置向导。
+
+## 装之前确认三件事
+
+<!-- 意图：三个硬条件，一条一句，不满足就别往下走。 -->
+<!-- 事实：只支持 Apple Silicon 芯片的 Mac（facts: C-req-1） -->
+<!-- 事实：macOS 14 或更新（facts: C-req-2） -->
+<!-- 事实：至少一家 Agent 已用订阅登录：Claude Code、Codex、Antigravity 任意一个就够（facts: G2-0、U-agents） -->
+<!-- 事实：只有 Claude 的 API Key、没有订阅时，只能跑单独的 Issue，不能运行 Coordinator（facts: H12） -->
+<!-- 贯穿：G2 -->
+<!-- 事实：G2 在这里只说一句：一家就够；有 Claude 的订阅最好，Coordinator 优先用它（链到 how-it-works.md「为什么 Coordinator 优先用 Claude」） -->
+- **Apple Silicon 芯片的 Mac，macOS 14 或更新版本**。Intel 芯片的 Mac 不支持。
+- **至少一家 Agent 已用订阅登录**：Claude Code、Codex、Antigravity 任意一个就够。如果你有 Claude 的订阅，Coordinator 优先用它，原因见[为什么 Coordinator 优先用 Claude](how-it-works.md#为什么-coordinator-优先用-claude)。
+- **只有 Claude API Key、没有订阅时**：只能跑单独开的 Issue，不能运行 Coordinator。想用 Coordinator，需要登录 Claude Code、Codex 或 Antigravity 任意一家的订阅。
+
+<!-- 意图：两条「先知道」，不是条件。 -->
+<!-- 事实：想在手机上用需要邀请码，没有也不耽误，Mac 上的浏览器里什么都能做（landing-design/site/copy.toml install.invite；facts: C-setup-3） -->
+<!-- 贯穿：G3 -->
+<!-- 事实：Vibench 里的 Agent 不会每一步停下来问你；它能做什么，取决于你在设置向导里给 Vibench 的系统授权（facts: P6；链到 setup.md 第 1 步、privacy.md） -->
+装之前还有两件事先知道：
+
+- 想在手机上用需要邀请码，没有也不耽误，Mac 上的浏览器里什么都能做。
+- Vibench 里的 Agent 不会每一步停下来问你，和你在终端里放手让它做一样。它能做什么，取决于你在[第一次设置](setup.md#第-1-步系统授权)里给 Vibench 的系统授权，细节见[隐私与数据](privacy.md)。
+
+## 运行一行命令
+
+<!-- 意图：只有一行，复制到终端运行。打消对 curl | sh 的顾虑：装在你自己的目录里，不用 sudo，下载的包会校验。 -->
+<!-- 事实：命令就是 {install}（facts: C-inst-1；生成时从落地页 copy.toml 的 facts 填） -->
+<!-- 事实：装在你自己的目录 ~/.vibench，不用 sudo（facts: C-inst-6） -->
+<!-- 事实：下载时显示版本和大小；会核对包的完整性和签名者，不符就停下，已装的东西不动（facts: C-inst-3、C-inst-5） -->
+打开终端，粘贴运行下面这行命令：
+
+```sh
+{install}
+```
+
+Vibench 会装在你自己的目录 `~/.vibench` 里，不用 `sudo`。下载时会显示版本和大小，安装前会核对包的完整性和签名者；对不上就立刻停下，已有的文件不会动。
+
+## 终端里会问什么
+
+<!-- 意图：让读者对接下来几分钟有预期：装完自动进入 vibench setup，问四件事，最后打开浏览器。每步一句，提示原文照抄，方便对照。 -->
+<!-- 事实：装好后自动进入 vibench setup，不用另开终端（facts: C-inst-11） -->
+<!-- 事实：1. 账号：用户名和密码，登录网页用，不能跳过；密码至少 8 个字符，输入时不显示（facts: C-setup-1、C-setup-2） -->
+<!-- 事实：2. 中转：三个选项「粘贴邀请码加入 Vibench 的中转 / 自建的中转 / 先跳过」；没有邀请码就选 3 或直接回车，以后用 vibench relay join 加入（facts: C-setup-3、C-setup-4） -->
+<!-- 事实：3. 本机：自动配对，不用输入；会问 Claude Code 要不要经代理访问 API，不用就直接回车（facts: C-setup-5） -->
+<!-- 事实：启动后台服务前提示「接下来这台 Mac 上可能会弹出几个授权框，先别急着点，网页上会逐项说明。」（facts: C-setup-6） -->
+<!-- 事实：4. 后台服务：注册成登录后自动启动的服务（facts: C-setup-7） -->
+<!-- 事实：最后打开浏览器进设置向导，用刚设的账号登录；用 SSH 连着时只打印地址（facts: C-setup-8） -->
+装好后会自动进入 `vibench setup`，首次不需要另开终端。如果这台 Mac 上装了 Portless，开始前可能会先问是否登记本地 HTTPS 入口（例如 `https://vibench.localhost`），同意后后面的向导地址也会换成这个 HTTPS 地址。接下来按顺序过四步：
+
+1. **账号**：设置登录网页用的用户名和密码（至少 8 个字符，输入时不显示，输两次），不能跳过。
+2. **中转**：手机经中转连回这台 Mac，有三个选项——`1)` 粘贴邀请码加入 Vibench 的中转、`2)` 自建的中转、`3)` 先跳过，直接回车默认选 `1`。没有邀请码就输入 `3` 跳过，或者选 `1` 后在下一行询问邀请码时直接留空回车，以后拿到再运行 `vibench relay join`。
+3. **本机**：自动完成配对，不用输入。接着会问 Claude Code 要不要经代理访问 API，不用就直接回车。
+4. **后台服务**：把后台服务注册成登录后自动启动。
+
+启动后台服务前，终端会提示：「接下来这台 Mac 上可能会弹出几个授权框，先别急着点，网页上会逐项说明。」看到 macOS 弹框先别点，等浏览器打开再逐项决定。
+
+最后会自动打开浏览器进入[第一次设置](setup.md)向导，用刚才设的账号登录。如果你是经 SSH 连着这台 Mac，终端只打印向导地址，你再在这台 Mac 的浏览器里打开。
+
+安装脚本只更新登录配置文件，不会改动当前已经开着的这个终端。如果中途断开了，要补跑 `vibench setup` 或运行其他 `vibench` 命令，先新开一个终端窗口，或者在当前终端里运行 `export PATH="$HOME/.vibench/bin:$PATH"` 再执行。重跑 `vibench setup` 时，已经做完的步骤会自动跳过，之前跳过的中转一步仍会再问。
+
+## 装了什么、在哪
+
+<!-- 意图：给谨慎的人：装了哪些东西、在哪，心里有数。 -->
+<!-- 事实：程序、数据、日志都在 ~/.vibench（facts: C-inst-6、P1） -->
+<!-- 事实：~/.vibench/Vibench.app 是后台服务的身份，没有界面；系统设置里给的授权记在它名下，显示为 Vibench（facts: P5、U-perm） -->
+<!-- 事实：两个后台服务，登录后自动启动（facts: C-setup-7） -->
+<!-- 事实：在 ~/.zprofile 末尾加一行，把 ~/.vibench/bin 加进 PATH；~/.bash_profile 存在时也加（facts: C-inst-7） -->
+- **`~/.vibench`**：程序、数据、日志和备份都在这里（可以通过 `VIBENCH_HOME` 改位置）。
+- **`~/.vibench/Vibench.app`**：后台服务的身份，没有窗口界面；你在系统设置里给的授权记在它名下，显示为「Vibench」。
+- **两个后台服务**：注册成 LaunchAgent，登录 Mac 后自动启动。
+- **终端命令路径**：安装脚本会在 `~/.zprofile` 末尾加上一行，把 `~/.vibench/bin` 加进 `PATH`；如果 `~/.bash_profile` 存在也会加。
+
+## 下载不下来
+
+<!-- 事实：提示原文「下载失败：… 。可设置 HTTPS_PROXY，或手工下载后用 --package 指定」（facts: C-inst-4） -->
+<!-- 事实：设 HTTPS_PROXY 后重新运行同一条命令（facts: C-inst-4） -->
+<!-- 已定（J4）：--package 不上站。没实测的命令一律不写，普通用户也用不到它（那是发候选包用的）。终端提示里会出现 --package，正文不解释它 -->
+终端提示「下载失败」时，在终端里设置 `HTTPS_PROXY` 环境变量后再重新运行同一条安装命令。还是不行，看[出问题怎么办](troubleshooting.md#还是不行)去 GitHub 提 Issue。
+
+## 已经装过
+
+<!-- 事实：重跑同一条命令不会碰你的数据和配置（facts: C-inst-9） -->
+<!-- 事实：已经装了别的版本并且有数据时，它不替你换版本，会让你用 vibench upgrade（facts: C-inst-10；链到 upgrade.md） -->
+- 重跑同一条安装命令安装相同版本时，不会碰你的数据和配置。
+- 如果这台 Mac 已经装了别的版本并且有数据，安装脚本不会替你换版本，会让你改用 `vibench upgrade`，见[升级](upgrade.md)。
+
+## 卸载
+
+<!-- 意图：说清删什么、留什么，免得以为数据还在或已经没了。 -->
+<!-- 事实：vibench uninstall；会停掉后台服务并结束进行中的会话，要你确认（facts: C-un-1） -->
+<!-- 事实：删掉程序和后台服务；保留数据（库、日志、备份、worktree）和这台 Mac 的主机身份，重装后照常使用（facts: C-un-2、C-un-3） -->
+<!-- 事实：连数据一起删：vibench uninstall --purge-data --yes；之后手机要重新配对、中转要新的邀请码（facts: C-un-4） -->
+<!-- 事实：卸载不删 ~/.zprofile 里加的那行 PATH、不清系统授权记录、不动 ~/.agents/coordinator.yaml，要清自己删；清授权记录的命令是 tccutil reset All dev.vibench.host（facts: C-un-5） -->
+在终端运行：
+
+```sh
+vibench uninstall
+```
+
+它会先请你确认，然后停掉后台服务、结束进行中的会话，删掉程序、后台服务和配置（配置会先备份一份）。你的数据（数据库、日志、备份、worktree）和这台 Mac 的主机身份会保留，以后重装还能照常使用。
+
+如果想连数据和主机身份一起彻底删掉，运行：
+
+```sh
+vibench uninstall --purge-data --yes
+```
+
+这样清理后，以后重装时手机和其他设备都要重新配对，中转也要用新的邀请码加入。
+
+无论哪种卸载，有三样东西不会自动动，不需要的话自己清理：
+
+- `~/.zprofile`（或 `~/.bash_profile`）末尾那行 `export PATH=...` 不会删。
+- macOS 系统设置里的授权记录不会清；要清掉可以在终端运行 `tccutil reset All dev.vibench.host`。
+- `~/.agents/coordinator.yaml` 配置文件不会动。

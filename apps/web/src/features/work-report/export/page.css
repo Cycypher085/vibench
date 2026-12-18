@@ -1,0 +1,15 @@
+/* The exported page alone: no Tailwind, no app stylesheet. System fonts only (the file loads nothing). */
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+button, input { font: inherit; color: inherit; }
+svg { display: block; }
+#report-png { display: block; width: 100vw; height: 100vh; object-fit: contain; }
+.wr-export { max-width: 1360px; margin: 0 auto; padding: 28px 24px 80px; }
+@media (max-width: 640px) {
+  .wr-export { padding: 18px 0 40px; }
+}

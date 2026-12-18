@@ -1,11 +1,11 @@
 import type { Coordinators } from '@vibench/coordinator';
 import type { CoordinatorWorkReportResponse } from '@vibench/http';
-import type { Db } from '../../db/client.ts';
+import type { Tx } from '../../db/client.ts';
 import { devices } from '../../db/schema.ts';
 import { notFound } from '../../errors.ts';
 import { readLabels } from './labels.ts';
 
-export function readWorkReport(db: Db, coordinators: Coordinators, id: string): CoordinatorWorkReportResponse {
+export function readWorkReport(db: Tx, coordinators: Coordinators, id: string): CoordinatorWorkReportResponse {
   const report = coordinators.workReport(id);
   if (!report) throw notFound('Coordinator');
   const names = new Set<string>();

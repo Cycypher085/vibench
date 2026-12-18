@@ -13,7 +13,7 @@ import {
 import { flushSync } from 'react-dom';
 import { card, drips, strip, wide, wordmarkSvg } from './draw.ts';
 import { buildModel, HOUR, MINUTE, type Model, packed, type ReportInput, type Segment } from './model.ts';
-import { clock, commitNotice, eventLine, momentText, multiDay, spanText, stamp, taskTitle, who } from './say.ts';
+import { clock, commitNotice, eventLine, momentText, multiDay, sharedText, spanText, stamp, taskTitle, who } from './say.ts';
 import { dayName, dur, HEAD, hours, sp, STATUS } from './text.ts';
 import './work-report.css';
 
@@ -1392,7 +1392,7 @@ function Story({
       })}
       <p className="sum">
         一共工作{sp(task.work)}，派活 {order.length} 次{files ? `，交出 ${files} 份文件、${versions} 版` : ''}
-        {commits ? `，${commits} 次提交` : ''}。
+        {commits ? `，${commits} 次提交` : ''}。{sharedText(M, task)}
         {!M.pub && links.task && (
           <a className="ref" href={links.task(n)}>
             在 Thread 里看 T{n}

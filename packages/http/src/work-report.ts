@@ -46,7 +46,42 @@ export interface ReportCommit {
 
 export type ReportSubject = 'coordinator' | `task:${number}` | `role:${string}`;
 
+export interface CoordinatorWorkReportExport {
+  internal: boolean; // true 是带内部标题的完整版
+  title: string; // 公开版是公开的报告标题，没确认过是「工作报告」；完整版是 Coordinator 的标题
+  fileBase: string; // 文件名用的那一段；完整版以「（含内部标题）」结尾
+  html: string | null; // 填好数据的单文件网页
+  summary: {
+    // 和图上的数字同一份，没有任何标题
+    from: string;
+    to: string; // 作者当地的起止时刻
+    workMinutes: number;
+    workers: number;
+    peakWorking: number;
+    tasks: number;
+    tasksDone: number;
+    messages: number;
+    answerSubmissions: number;
+    questionsAnswered: number;
+    commits: number | null;
+    codeCommits: number | null;
+    unknownCommits: number | null;
+  };
+  titles: {
+    // 按任务数。完整版是 null：它不看确认记录
+    tasks: number;
+    released: number;
+    unconfirmed: number; // 可以放出，但用户没确认过
+    pending: number; // 要用户看一眼
+    missing: number; // 没有改写出来
+    hidden: number; // 用户隐藏了
+  } | null;
+  commits: { state: 'ready' | 'none' } | { state: 'unavailable'; reason: string };
+  reviewUrl: string | null; // 「准备公开」页；Server 不知道自己的网页地址时是 null
+}
+
 export interface ReportLabel {
+  confirmedText: string | null;
   subject: ReportSubject;
   source: string;
   text: string | null;
@@ -72,6 +107,11 @@ export interface CoordinatorWorkReportLabels {
 export interface CoordinatorWorkReportResponse extends CoordinatorWorkReportLabels {
   report: CoordinatorWorkReport;
   checkNames: string[];
+}
+
+/** PUT and DELETE /confirmed return CoordinatorWorkReportLabels. */
+export interface CoordinatorWorkReportConfirmationInput {
+  labels: { subject: ReportSubject; text: string }[];
 }
 
 /** PUT /labels and POST /rewrite both return CoordinatorWorkReportLabels. */

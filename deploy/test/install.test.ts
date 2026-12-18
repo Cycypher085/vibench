@@ -24,7 +24,7 @@ const UTF8 = { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' };
 type T = { after(fn: () => void): void };
 
 /** Packages of one fixture repository, by version. */
-async function packages(t: T, versions: string[]) {
+async function packages(t: T, versions: string[], steps = fakeSteps({ smoke: false })) {
   const fixture = fixtureRepo(t);
   const out = join(scratch(t, 'vibench install pkg '), 'releases');
   const built: Record<string, { archive: string; release: string }> = {};
@@ -41,7 +41,7 @@ async function packages(t: T, versions: string[]) {
         version,
         now: () => new Date('2026-11-13T05:07:00Z'),
       },
-      fakeSteps({ smoke: false }),
+      steps,
     );
   }
   return built;
@@ -86,6 +86,81 @@ const lines = (path: string, line: string) =>
   read(path)
     .split('\n')
     .filter((l) => l === line).length;
+
+test('install --package reaches both password prompts after the username in a terminal', async (t) => {
+  const { home } = account(t);
+  const steps = fakeSteps();
+  const binaries = steps.binaries;
+  steps.binaries = (...args) => {
+    binaries(...args);
+    write(args[0], 'apps/cli/dist/vibench', '#!/bin/sh\nexec "$BUN_PATH" "$HOME/questions.ts"\n', 0o755);
+  };
+  const admin = join(import.meta.dirname, '../../apps/cli/src/admin');
+  write(
+    home,
+    'questions.ts',
+    `
+    import { terminalIO } from ${JSON.stringify(join(admin, 'io.ts'))};
+    import { askPassword } from ${JSON.stringify(join(admin, 'ops.ts'))};
+    const io = terminalIO();
+    if (await io.ask('用户名（登录网页用）：') !== 'kk') throw Error('username');
+    await askPassword({ io });
+    if (await io.ask('中转：') !== '1') throw Error('relay');
+    if (await io.ask('邀请码（输入不显示）：', { secret: true }) !== 'dummy-code') throw Error('invite');
+    io.out('done\\n');
+  `,
+  );
+  const pkg = (await packages(t, ['0.21.0'], steps))['0.21.0']!;
+  const result = spawnSync(
+    '/usr/bin/expect',
+    [
+      '-c',
+      String.raw`
+    set timeout 5
+    proc see {text} {
+      global timeout
+      expect -re $text {return} timeout {puts stderr "missing $text"; exit 1} eof {exit 2}
+    }
+    foreach mode {file pipe} {
+      if {$mode eq "file"} {
+        spawn -noecho /bin/sh $env(INSTALL) --package $env(ARCHIVE)
+      } else {
+        spawn -noecho /bin/sh -c {cat "$INSTALL" | sh -s -- --package "$ARCHIVE"}
+      }
+      see "用户名（登录网页用）："
+      # Check the terminal's echo mode before answering each kind of question.
+      if {[regexp {(^| )-echo( |$)} [stty -a < $spawn_out(slave,name)]]} {exit 3}
+      send "kk\r"
+      see "密码（至少 8 个字符，输入不显示）："
+      send "dummy-secret\r"
+      see "再输一次（输入不显示）："
+      send "dummy-secret\r"
+      see "中转："
+      send "1\r"
+      see "邀请码（输入不显示）："
+      send "dummy-code\r"
+      see "done"
+      expect eof
+      wait
+    }
+  `,
+    ],
+    {
+      encoding: 'utf8',
+      timeout: 15000,
+      env: {
+        HOME: home,
+        PATH: `${home}:${SYSTEM_PATH}`,
+        ...UTF8,
+        INSTALL: script,
+        ARCHIVE: pkg.archive,
+        BUN_PATH: execFileSync('which', ['bun'], { encoding: 'utf8' }).trim(),
+      },
+    },
+  );
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.doesNotMatch(result.stdout, /dummy-secret|dummy-code/);
+});
 
 test('installs a local package into ~/.vibench, labels the binaries and puts bin on the PATH in ~/.zprofile', async (t) => {
   const { '0.16.0-local.202611130507': pkg } = await packages(t, ['0.16.0-local.202611130507']);

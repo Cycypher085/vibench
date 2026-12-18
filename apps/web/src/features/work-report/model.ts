@@ -1,9 +1,9 @@
 import type { CoordinatorWorkReport, CoordinatorWorkReportCommits, ReportCommit } from '@vibench/http';
-import { playback } from '@/lib/work-report/at.ts';
-import { gaps as findGaps } from '@/lib/work-report/gaps.ts';
-import { layout } from '@/lib/work-report/layout.ts';
-import { moments as findMoments, type Moment } from '@/lib/work-report/moments.ts';
-import { stats as countAll } from '@/lib/work-report/stats.ts';
+import { playback } from '@vibench/work-report/at.ts';
+import { gaps as findGaps } from '@vibench/work-report/gaps.ts';
+import { layout } from '@vibench/work-report/layout.ts';
+import { moments as findMoments, type Moment } from '@vibench/work-report/moments.ts';
+import { stats as countAll } from '@vibench/work-report/stats.ts';
 import { type Words, wordsFor } from './text.ts';
 
 // What the chart and the replay draw, from the report's data: the sums, the state at a moment, the key
@@ -52,6 +52,8 @@ export interface Segment {
   live: boolean;
   /** Assigned in the middle of this span: counted from the assignment, not again in the sums. */
   joined: boolean;
+  /** When joined: the Tasks the Worker was already on, which the sums count this stretch on. */
+  along: number[];
 }
 export interface MCommit {
   at: number;
@@ -220,7 +222,8 @@ export function buildModel({ report, commits: view, pub, timeZone }: ReportInput
         if (last && last.w === w && last.b === s.from && s.from === day.from) last.b = s.to;
         else {
           const own = workers[w]!.spans.find((x) => x.a <= s.from && s.from < Math.max(x.b, x.a + 1));
-          list.push({ a: s.from, b: s.to, w, live: false, joined: !!own && own.a < s.from });
+          const joined = !!own && own.a < s.from;
+          list.push({ a: s.from, b: s.to, w, live: false, joined, along: joined ? own.tasks.filter((n) => n !== t.n) : [] });
         }
         segments.set(t.n, list);
       }
@@ -273,7 +276,7 @@ export function buildModel({ report, commits: view, pub, timeZone }: ReportInput
         tasks: d.tasks.filter((t) => worked.has(t.n)),
         visible: new Set(d.visible.map((t) => t.n)),
         other: d.other ? d.other.spans.map((s) => ({ a: s.from, b: s.to })) : null,
-        loose: d.loose.map((s) => ({ a: s.from, b: s.to, w: byName.get(s.worker)!, live: false, joined: false })),
+        loose: d.loose.map((s) => ({ a: s.from, b: s.to, w: byName.get(s.worker)!, live: false, joined: false, along: [] })),
         rest: d.tasks.filter((t) => !worked.has(t.n) && !t.continued).map((t) => t.n),
         hasYou: you.some((y) => inDay(y.at)),
       };

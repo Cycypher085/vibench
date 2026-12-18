@@ -191,6 +191,7 @@ export function commandTraces(rows: readonly TraceRow[]): Set<number> {
 }
 
 function forRouter(entry: EntryRow): boolean {
+  if (entry.kind === 'system.event' && entry.content.event === 'worker_idle') return false;
   if (entry.kind === 'worker.call' || entry.held !== null) return false;
   if (entry.kind === 'router.call' && !isBuiltinCall(entry.content) && skippedCalls.has(String(entry.content.tool)))
     return false;

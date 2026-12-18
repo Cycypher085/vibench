@@ -52,12 +52,12 @@ export function notCancelled(): SQL {
   return sql`coalesce(json_extract(${crdEntries.heldDetail}, '$.kind'), '') <> 'cancelled'`;
 }
 
-const DELIVERY_EVENTS = ['input_failed', 'input_unknown'] as const;
+const HIDABLE_EVENTS = ['input_failed', 'input_unknown', 'worker_idle'] as const;
 
 /**
  * Not there for the Router's and Workers' tools: the words said in a Worker's session and the turns only
- * they caused, including failures to deliver those inputs, and words the user cancelled. The host's reads
- * show them.
+ * they caused, including failures to deliver those inputs, words the user cancelled, and idle records for
+ * Workers with unfinished Tasks. The host's reads show them.
  */
 export function hiddenFromRouter(
   entry: Pick<EntryRow, 'kind' | 'expects' | 'content' | 'held' | 'heldDetail'>,
@@ -67,22 +67,22 @@ export function hiddenFromRouter(
     (entry.expects === null &&
       ((HIDABLE as readonly string[]).includes(entry.kind) ||
         (entry.kind === 'system.event' &&
-          (DELIVERY_EVENTS.some((event) => event === entry.content.event) ||
+          (HIDABLE_EVENTS.some((event) => event === entry.content.event) ||
             (entry.content.event === 'attachment_delivery_failed' && entry.content.via === 'session')))))
   );
 }
 
 /** hiddenFromRouter as a condition on crd_entries: the entries that are there for the tools. */
 export function visibleToRouter(): SQL {
-  const delivery = and(
+  const systemEvent = and(
     eq(crdEntries.kind, 'system.event'),
     or(
-      inArray(sql`coalesce(json_extract(${crdEntries.content}, '$.event'), '')`, [...DELIVERY_EVENTS]),
+      inArray(sql`coalesce(json_extract(${crdEntries.content}, '$.event'), '')`, [...HIDABLE_EVENTS]),
       sql`coalesce(json_extract(${crdEntries.content}, '$.event') = 'attachment_delivery_failed' and json_extract(${crdEntries.content}, '$.via') = 'session', 0)`,
     ),
   );
   return and(
     notCancelled(),
-    or(isNotNull(crdEntries.expects), not(or(inArray(crdEntries.kind, [...HIDABLE]), delivery)!)),
+    or(isNotNull(crdEntries.expects), not(or(inArray(crdEntries.kind, [...HIDABLE]), systemEvent)!)),
   )!;
 }

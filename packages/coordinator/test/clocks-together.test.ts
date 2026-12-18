@@ -51,8 +51,8 @@ describe('the clocks after a long stop (criterion 18)', () => {
       'worker_stalled slow': 2,
       worker_idle: 1,
       'worker_idle done': 1,
-      question: 1,
-      'question Q1': 1,
+      question_reminder: 1,
+      [`question_reminder ${story.busy}`]: 1,
       quiet: 1,
       [`quiet ${story.still}`]: 1,
     });
@@ -64,7 +64,7 @@ describe('the clocks after a long stop (criterion 18)', () => {
     }
     expect(story.records()).toEqual(first);
     // The next ones counted from the tick it came back on, not from when they were due while it was down:
-    // the quiet at twice its span (8 minutes; from the round after the Router's answer), the Question group
+    // the quiet at twice its span (8 minutes; from the round after the Router's answer), the Question reminder
     // at twice its time limit (10 minutes); one tick a minute from here. The stall, past its turn's length
     // (an hour), at twice that.
     expect(first.filter((r) => r.kind === 'worker_stalled').map((r) => r.detail)).toEqual([
@@ -80,7 +80,7 @@ describe('the clocks after a long stop (criterion 18)', () => {
       return Date.parse(since(story.records(), back + 1).find((r) => r.kind === kind)!.at) - back;
     };
     within(await next('quiet'), 2 * 8 * MIN, 2 * 8 * MIN + 2 * MIN);
-    within(await next('question'), 2 * 10 * MIN, 2 * 10 * MIN + MIN);
+    within(await next('question_reminder'), 2 * 10 * MIN, 2 * 10 * MIN + MIN);
   });
 
   it('down three hours after each was told once: the first tick tells each again at most once, the next counted from it', async () => {
@@ -92,7 +92,7 @@ describe('the clocks after a long stop (criterion 18)', () => {
       await story.answer();
     }
     const before = story.records();
-    expect(tally(before)).toMatchObject({ worker_stalled: 1, worker_idle: 1, question: 1, quiet: 1 });
+    expect(tally(before)).toMatchObject({ worker_stalled: 1, worker_idle: 1, question_reminder: 1, quiet: 1 });
     w.clock.advance(3 * HOUR);
     w.restart();
     await w.settle();
@@ -108,7 +108,7 @@ describe('the clocks after a long stop (criterion 18)', () => {
     // The idle Worker was told of this spell already; the rest once more, the reminders together.
     expect(after.map((r) => [r.kind, r.about, r.detail]).sort()).toEqual(
       [
-        ['question', 'Q1', '3'],
+        ['question_reminder', story.busy, '2'],
         ['quiet', story.still, '2'],
         ['reminder_due', story.busy, 'R1,R2'],
         ['worker_stalled', 'slow', 'silent:2026-12-01T10:00:00.000Z'],
@@ -160,9 +160,9 @@ describe('the clocks after a long stop (criterion 18)', () => {
     const idle = after.filter((r) => r.kind === 'worker_idle');
     expect(idle.map((r) => r.about).sort()).toEqual(['done', 'slow']);
     for (const r of idle) within(Date.parse(r.at) - reopened, 10 * MIN, 10 * MIN + MIN);
-    // The Question group not before a time limit after the reopen, then at twice it.
-    const [noted, notedAgain] = at('question');
-    expect(at('question')).toHaveLength(2);
+    // The Question reminder not before a time limit after the reopen, then at twice it.
+    const [noted, notedAgain] = at('question_reminder');
+    expect(at('question_reminder')).toHaveLength(2);
     within(noted, 10 * MIN, 10 * MIN + MIN);
     within(notedAgain! - noted!, 2 * 10 * MIN, 2 * 10 * MIN + MIN);
     expect(at('worker_stalled')).toEqual([]);

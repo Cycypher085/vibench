@@ -213,7 +213,7 @@ describe.concurrent('worktree.create', () => {
       ),
     );
     expect(error.code).toBe('git_failed');
-    expect(error.detail).toMatch(/already (used|checked out)/);
+    expect(error.detail).toContain(BRANCH);
   });
 
   it('restore：分支还在就接着用它，在原路径重建', async () => {

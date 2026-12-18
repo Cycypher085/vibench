@@ -1,7 +1,7 @@
 import { fullOverview } from './support/overview.ts';
 import { crdBatchAttempts } from '@vibench/coordinator';
 import type { CoordinatorBlockResponse, CoordinatorDetailVNext, CoordinatorThreadPageVNext } from '@vibench/http';
-import { asReplicaItems } from '@vibench/sessions';
+import { asReplicaItems, asReplicaSessions } from '@vibench/sessions';
 import { claude, type NativeEvent } from '@vibench/sessions/testing';
 import { and, eq, inArray } from 'drizzle-orm';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -10,7 +10,8 @@ import { join } from 'node:path';
 import { expect, it, onTestFinished } from '@vibench/test-kit';
 import { coordinatorProject, hello, reportedHome, started } from './support/coordinator.ts';
 import { type FakeDispatcher, timedOut } from './support/fake-dispatcher.ts';
-import { startFileTestServer, type TestServer } from './support/harness.ts';
+import { agentEnvOf, SECRET, startFileTestServer, type TestServer } from './support/harness.ts';
+import { authenticateAgentSession } from '../src/domain/agent-access.ts';
 import { waitFor } from './support/wait.ts';
 
 const url = (id: string) => `/api/coordinators/${id}`;
@@ -106,6 +107,45 @@ async function oneInputPerAttempt(server: TestServer, id: string, ...routerSessi
   expect(new Set(attempts.map(({ inputId }) => inputId)).size).toBe(attempts.length);
   expect(sent.sort()).toEqual(attempts.map(({ inputId }) => inputId).sort());
 }
+
+it('gives only the Worker a CLI credential and keeps it out of Issue commands', async () => {
+  const { original: server, dispatcher, id, router } = await scenario();
+  expect(await call(server, id, router, 'open_worker', { name: 'builder', message: 'Begin' })).toMatchObject({
+    isError: false,
+  });
+  const { sessionId: worker, env } = (await dispatcher.waitForCommand('session.start', 1)).payload;
+  const { db } = server.runtime;
+  const launch = (sid: string) =>
+    db.select().from(asReplicaSessions).where(eq(asReplicaSessions.id, sid)).get()!.launch;
+  expect(launch(router).cliEnv).toBeUndefined();
+  expect(launch(worker).cliEnv).toBe(true);
+  expect(env).toMatchObject(agentEnvOf(server, worker));
+
+  const cli = server.anonymous();
+  const bearer = (sid: string) => `Bearer ${agentEnvOf(server, sid).VIBENCH_SESSION_AUTH}`;
+  for (const [sid, auth] of [
+    [router, bearer(router)],
+    [worker, bearer(router)],
+  ] as const) {
+    cli.extraHeaders['X-Vibench-Session'] = sid;
+    cli.extraHeaders.Authorization = auth;
+    expect(await cli.get('/agent/v1/issues')).toMatchObject({
+      status: 401,
+      body: { error: { code: 'invalid_agent_credential' } },
+    });
+  }
+  cli.extraHeaders['X-Vibench-Session'] = worker;
+  cli.extraHeaders.Authorization = bearer(worker);
+  const denied = { status: 403, body: { error: { code: 'coordinator_worker_use_issue_tools' } } };
+  expect(await cli.get('/agent/v1/issues')).toMatchObject(denied);
+  expect(await cli.post('/agent/v1/issues/1/comments', { text: 'No' })).toMatchObject(denied);
+  expect(await cli.get('/api/issue-choices')).toMatchObject({ status: 401 });
+  expect(authenticateAgentSession(db, SECRET, worker, bearer(worker))).toEqual({
+    kind: 'worker',
+    coordinatorId: id,
+    worker: 'builder',
+  });
+});
 
 it('runs through HTTP, Router MCP, a Worker reply and the next Router batch', async () => {
   const { original, dispatcher, id, router } = await scenario();

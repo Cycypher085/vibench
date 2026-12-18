@@ -1,4 +1,4 @@
-import { ChevronDown, HardDrive, House, Link2Off, LogOut, Menu } from 'lucide-react';
+import { ChevronDown, HardDrive, House, Laptop, Link2Off, LogOut, Menu } from 'lucide-react';
 import '@/features/coordinator/coordinator.css';
 import './deck.css';
 import { DropdownMenu as Drop } from 'radix-ui';
@@ -84,6 +84,12 @@ function MenuItems() {
       {connection}
       <SetupMenuItem />
       <Drop.Separator />
+      <Drop.Item asChild>
+        <Link to={paths.devices()}>
+          <Laptop />
+          设备
+        </Link>
+      </Drop.Item>
       <Drop.Item asChild>
         <Link to={paths.storage()}>
           <HardDrive />

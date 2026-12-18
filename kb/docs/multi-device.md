@@ -1,6 +1,6 @@
 ---
 created: 2026-10-21
-updated: 2026-12-17
+updated: 2026-12-18
 tags:
   - multi-device
   - installation
@@ -174,7 +174,7 @@ Issue 只在登记项目的主设备上执行。旧的子设备会话可以查�
 
 ## 测试机上的远程测试
 
-测试机与另一个项目共用，使用维护者已有的普通 SSH 账号。真实账号和主机名在仓库外的运维清单里核对。开发主机已配置本地仓库选项 `git config --local vibench.remoteTestHost '<账号>@<主机>'`，各 worktree 共用。单次可用 `VIBENCH_REMOTE_TEST_HOST` 覆盖，未配置时没有默认地址。测试代码拥有该账号的权限，只运行可信的工作区快照。不读写另一个项目的文件、受限数据和密钥，不结束它的进程。双方同时有任务时的影响尚未实测。
+测试机与另一个项目共用，使用维护者已有的普通 SSH 账号。维护者在本机用 `kb/confidential/local-operations.md` 核对账号和主机名，公开快照不含这份清单。开发主机已配置本地仓库选项 `git config --local vibench.remoteTestHost '<账号>@<主机>'`，各 worktree 共用。单次可用 `VIBENCH_REMOTE_TEST_HOST` 覆盖，未配置时没有默认地址。测试代码拥有该账号的权限，只运行可信的工作区快照。不读写另一个项目的文件、受限数据和密钥，不结束它的进程。双方同时有任务时的影响尚未实测。
 
 **安装例外仅限测试机的 `~/vibench-remote/`**。专用工具（含 Python 3.12）、依赖、浏览器、裸仓库、两个检出目录和日志都在这里。不装系统工具或常驻服务，不改代理、休眠和系统设置，不动 Dispatcher 或 `~/.vibench`。运行规则见[测试说明](testing.md#什么时候用哪台)。
 
@@ -182,27 +182,27 @@ Issue 只在登记项目的主设备上执行。旧的子设备会话可以查�
 
 ## 安装和升级验证账号
 
-在测试机上操作前先取得用户同意。由用户创建长期验证账号，原账号保持登录，切换用户后确认原账号的子设备仍在线。在验证账号里用只监听回环的临时服务器提供稳定版清单和包（见[安装版](deployment.md#安装版)），新装并完成设置，再从这个账号的终端运行 `vibench upgrade --check --json`、`vibench upgrade`，核对 App 授权。换成带 `--test-break server-start` 的测试包，验证自动退回和服务恢复。停止临时服务器，恢复清单配置，再确认原账号的子设备仍在线。不要在原账号里操作安装版。
+在测试机上操作前先取得用户同意。由用户创建长期验证账号，原账号保持登录，切换用户前后核对原账号的主机服务。在验证账号里用只监听回环的临时服务器提供稳定版清单和包（见[安装版](deployment.md#安装版)），新装并完成设置，再从这个账号的终端运行 `vibench upgrade --check --json`、`vibench upgrade`，核对 App 授权。换成带 `--test-break server-start` 的测试包，验证自动退回和服务恢复。停止临时服务器，恢复清单配置，再确认原账号的主机服务正常。故障注入只在单独的验证账号进行。
 
 ## 现有的机器
 
-作者现在用的三台 Mac（2026-11-15 的状况）。动 Orbit、node 之前的规则（根 `AGENTS.md`「多设备」是摘要，细则在这里）：
+截至 2026-12-18，三台 Mac 都是独立主机。动 Orbit、node 之前遵守以下规则（另见根 `AGENTS.md`「多设备」）。
 
 - **不在 Orbit、node 上装卸工具，不改它们的网络和代理配置**。唯一的工具例外见上文「测试机上的远程测试」。
 - **不要拿 dev 的命令去动 Orbit**：它和 dev、live 都没有关系。
 - **经 ssh 在 Orbit 上跑升级这类长命令时防睡眠**：它用电池时空闲约 1 分钟就睡，ssh 会断在命令中途。用 `caffeinate -i nohup <命令> > <输出文件> 2>&1 &` 运行，事后读输出文件和 `vibench status` 判断结果。
-- **子设备功能的实机测试用 node**。它用不了时只跑自动测试和 Storybook，并在总结里写明。
+- **当前没有已配对的子设备**。子设备功能先跑自动测试和 Storybook。需要实机时先与用户确认设备和配对安排。
 - **子设备对本机的 ssh 访问授权平时是撤销的**。测试要授权时先备份本机的 `~/.ssh/authorized_keys`，测完撤销，再和备份比对。
 - **dev 没有子设备**，要接先问用户（做法在表格下面）。
 
-以下用角色表示设备，实际 SSH 目标和备份位置由维护者在仓库外管理。以现场的 `vibench status` 和设备页为准。
+本节的机器名和分工是历史示例，不能据此认定测试机仍是子设备。维护者在本机用 `kb/confidential/local-operations.md` 核对当前角色、SSH 目标和备份位置，公开快照不含这份清单。配对和运行状态以现场的 `vibench status` 和设备页为准。
 
 - 开发主机（Atlas）同时运行 dev 和 live。live 的子设备入口绑定 tailnet IP，默认端口 4631。dev 没有子设备。
 - 独立主机（Orbit）运行安装版，经中转配对。升级、排查见 [部署说明](deployment.md)「安装版」，不要用 dev 的安装命令。保留演练前的库备份。
-- live 子设备（node）用于实机测试。先检查 Agent 登录、Git 姓名和邮箱，blocked 时请用户补齐，再验证 SSH 授权和首条会话。睡眠会导致 SSH 和 Tailscale 同时离线，不能据此判断发布失败。
+- 测试机（node）已解除与 Atlas 的子设备配对。原账号既运行独立安装版，也在专用目录跑远程测试。保留原有安装和用户项目，远程测试不操作安装版。
 - live 直连示例为 `wss://atlas.example.ts.net/vibench/AbCd1234`，经 Tailscale Serve 的 HTTPS 443 转发到 `127.0.0.1:4632`。回滚到不支持直连的版本前，先在开发主机执行 `~/.vibench/bin/vibench direct off` 关闭直连并撤掉这条转发。
 - **Claude 代理按各机配置**（`claude_proxy`，见 [Claude 安全调用](claude-safety.md)）。
-- **经 ssh 在 node 上运行安装命令或 `vibench-dispatcher service install`**：把命令送进 `fish -l` 的标准输入（`ssh node.ts /opt/homebrew/bin/fish -l`），不要直接 `ssh node.ts '<命令>'`。`service install` 用运行它的 shell 的 PATH 重写 plist，非登录的 `sh` 会把 PATH 写窄（`私有归档·2026-11-14-ri-p3b-switch.md`「node」）。
+- **测试机上的主机安装走查**由用户在图形终端运行 `install.sh`，按提示完成设置和系统授权。不要沿用旧的子设备安装命令。
 - **dev 要接子设备时**：
   - 先和用户确认。dev 的公开地址（`tmp/dev-server.env` 的 `VIBENCH_PUBLIC_URL`）仍指向 `atlas.example.ts.net:4620`，配对码给的安装命令用的就是它。
   - 这条 tailnet 转发（→ 本机 4620，只在 tailnet 内）2026-11-13 发现已经不在，没有恢复；转发不在时别的机器连不上。怎么开、怎么关见 [部署说明](deployment.md#多设备安装与升级入口)。

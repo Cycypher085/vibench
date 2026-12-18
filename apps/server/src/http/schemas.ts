@@ -185,14 +185,21 @@ export const createSessionBody = z
   });
 /** A blank title is taken for none. */
 export const updateSessionBody = z.object({ title: sessionTitle }).strict();
+const reportSubject = z.custom<import('@vibench/http').ReportSubject>(
+  (v) => typeof v === 'string' && /^(coordinator|task:\d+|role:.+)$/.test(v),
+);
+export const confirmReportLabelsBody = z
+  .object({
+    labels: z.array(z.object({ subject: reportSubject, text: z.string() }).strict()),
+  })
+  .strict();
+
 export const saveReportLabelsBody = z
   .object({
     labels: z.array(
       z
         .object({
-          subject: z.custom<import('@vibench/http').ReportSubject>(
-            (v) => typeof v === 'string' && /^(coordinator|task:\d+|role:.+)$/.test(v),
-          ),
+          subject: reportSubject,
           text: z
             .string()
             .regex(/^[^\r\n\u2028\u2029]*$/)
@@ -513,6 +520,7 @@ export const coordinatorQuestionGroupParam = z
   .string()
   .regex(/^[1-9]\d*$/)
   .pipe(z.coerce.number<string>().int().positive());
+export const coordinatorPresenceBody = z.object({ idleMs: z.number().int().min(0).max(600_000) }).strict();
 export const coordinatorReadBody = z.object({ seq: z.number().int().positive() }).strict();
 export const coordinatorGroupAnswerBody = z
   .object({

@@ -1,6 +1,6 @@
 ---
 created: 2026-10-03
-updated: 2026-12-17
+updated: 2026-12-18
 tags:
   - server
   - web
@@ -265,22 +265,25 @@ herdr 的 notice 包含 `{ kind: 'herdr', device: { id, name }, showDevice, agen
 
 herdr 复用现有的有效订阅、授权复查、代理、失败重试和发送参数。topic 使用同一个哈希算法，最后一项换成 `herdr:<deviceId>:<paneId>`，所以每个 pane 独占一条，不与 Issue 通知相互覆盖。是否进入在等你、何时静默的规则见下文「herdr Agent 目录」；不再等待之后不会撤回已发送通知。
 
-#### Coordinator 的通知（API 111）
+#### Coordinator 的通知（API 111、144、145）
 
-Coordinator 包在让一件事成立的那个事务里记下一条通知（`crd_notices`，四种 `event` 见术语表「要告诉用户的事」），Server 提交之后把它发给账号当时的每个有效订阅。notice 是：
+Coordinator 包在让一件事成立的那个事务里记下一条通知（`crd_notices`，五种 `event` 见术语表「要告诉用户的事」），Server 到投递时再把它发给账号当时的每个有效订阅。notice 是：
 
 ```json
 { "kind": "coordinator", "noticeId": "crd_…:3", "coordinator": { "id": "crd_…", "title": "结账页改版" },
-  "event": "question", "ref": "Q2", "occurrence": 2, "text": "支付先接 Stripe 还是 Adyen？",
+  "event": "question_reminder", "ref": "Q2", "occurrence": 2, "text": "支付先接 Stripe 还是 Adyen？",
   "question": { "forWorker": "checkout", "count": 2, "askedEntry": 41, "waitedMinutes": 35 } }
 ```
 
-- `noticeId` 是 `<Coordinator ID>:<通知的 id>`，同一条通知每次发都一样。`coordinator.title` 是发的时候的标题，没起名是 null。`occurrence` 大于 1 是同一组 Question 再提醒一次。
-- 各 `event` 多带的：`question` 带 `question`（替哪个 Worker 问、这组几题、提问那条 entry、到这次提醒等了几分钟，第一次是 null），`text` 是第一题；`reply` 带 `reply { why, worker }`，`text` 是回复的开头（最多 500 个字符），这条回复所在的那次尝试里 Router 提了 Question 的不另记回复通知（同一个 batch 前一次出错的尝试提的不算）；`flag` 的 `text` 是 Flag 的标题；`router_stopped` 带 `router { code, waiting }`（`waiting` 为 true 是在等额度、要人继续），`text` 是错误的第一行，没有就是空的。
+- `noticeId` 是 `<Coordinator ID>:<通知的 id>`，同一条通知每次发都一样。`coordinator.title` 是发的时候的标题，没起名是 null。`question` 在提问时每组立即记一次，`occurrence` 为 1。旧的按组再通知（`question` 且 `occurrence` 大于 1）仍能投递，不参与新时钟计数。
+- `question` 和 `question_reminder` 都带 `question { forWorker, count, askedEntry, waitedMinutes }`，`ref` 为目标组第一题的短 ID。首次通知写该组第一题、替哪个 Worker 问、组内题数、提问的 entry，等待分钟数为 null。
+- `question_reminder` 每个 Coordinator 每次只发一条，`occurrence` 跨组递增。目标是最早还有待答题的那一组，`text`、`forWorker` 取该组第一道待答题，`askedEntry` 和等待的整分钟数取该组，`count` 数整个 Coordinator 的待答题。投递时仍有题待答且没有更新的再通知才有效。
+- `reply` 带 `reply { why, worker }`，`text` 是回复的开头（最多 500 个字符），这条回复所在的那次尝试里 Router 提了 Question 的不另记回复通知（同一个 batch 前一次出错的尝试提的不算）；`flag` 的 `text` 是 Flag 的标题；`router_stopped` 带 `router { code, waiting }`（`waiting` 为 true 是在等额度、要人继续），`text` 是错误的第一行，没有就是空的。
 - 截短：对着托管的信封（最长的外壳）算，标题先截到 80 个字符，再把 `text` 截到放得下的最多整字符；ID 和 `ref` 不截，连空的 `text` 都放不下就不发。
-- topic 用同一个哈希算法，最后一项是 `crd:<Coordinator ID>:<event>:<ref>`：同一件事的推送互相替换，不同的事各占一条。
-- **发几次**：第一次处理时给当时的每个订阅各建一行投递（`coordinator_notice_deliveries`），之后新加的订阅收不到这一条；每行至少发一次。发出之前那件事不成立了（答了、取消了、Flag 不挡了、Router 又动了、Coordinator end 了）就不发；回复过一小时、别的过一天还没发出的也不发。暂时失败（网络错误、超时、429、5xx）按 30 秒、2 分钟、10 分钟，之后每 30 分钟再试，直到发成或不再成立；被拒（别的 4xx）不再试；404/410 照旧删订阅。Server 在发出之后、记下结果之前停了，重启后会再发一次，内容、topic 和 tag 都一样，所以手机上还是一条。
-- 了结的原因（`delivered`、`obsolete`、`expired`、`no_targets`）见术语表「通知了结」；了结一周后连同投递行删掉，每个 Coordinator 最新的那条留着，所以 `noticeId` 不会重复出现。升级前已经攒在表里的通知，第一次扫到时按同样的规则了结或发出。
+- topic 用同一个哈希算法，最后一项是 `crd:<Coordinator ID>:<event>:<ref>`：同一件事的推送互相替换，不同的事各占一条。只有再通知省去 `ref`，用 `crd:<Coordinator ID>:question_reminder`，不替换各组首次推送。
+- **何时发**（API 145）。只有 `question` 和 `reply` 先等 5 秒。通知前 60 秒内有动作的，等到通知后 60 秒。只要投递前发现通知之后有动作，就按 `seen` 了结。动作包括这个 Coordinator 工作页的实际输入、未取消的发言和答题，取所有用户中最近一次。仅打开页面或推进已读位置不算。再通知的计时会因工作页操作顺延，已经记下的再通知、阻塞 Flag 和 Router 停下仍直接投递。
+- **发几次**：开始投递时给当时的每个订阅各建一行投递（`coordinator_notice_deliveries`），之后新加的订阅收不到这一条；开始后不再等待在场确认，后来发现已看到就停止重试，不撤回已发的通知。发出之前那件事不成立了（答了、取消了、Flag 不挡了、Router 又动了、Coordinator end 了）就不发；回复过一小时、别的过一天还没发出的也不发。暂时失败（网络错误、超时、429、5xx）按 30 秒、2 分钟、10 分钟，之后每 30 分钟再试，直到发成或不再成立；被拒（别的 4xx）不再试；404/410 照旧删订阅。Server 在发出之后、记下结果之前停了，重启后会再发一次，内容、topic 和 tag 都一样，所以手机上还是一条。
+- 了结的原因（`delivered`、`seen`、`obsolete`、`expired`、`no_targets`）见术语表「通知了结」；了结一周后连同投递行删掉，每个 Coordinator 最新的那条留着，所以 `noticeId` 不会重复出现。升级前已经攒在表里的通知，第一次扫到时按同样的规则了结或发出。
 
 ## 稳定版更新（API 134）
 
@@ -469,11 +472,11 @@ Key 要求 1 到 1024 个可见 ASCII 字符，不接受首尾空格或换行。
 
 轮询状态为 `pending`、`denied`、`expired` 或 `approved`。最后一种附带 `token` 和 `client`，只能领取一次。过期、未知和已领取的 device code 再轮询均为 `expired`。库中仅保存 device code 和令牌的 SHA-256；领取后清除 device code 哈希及明文验证码，批准页在原有效期内仍可查看结果。撤销或改密码后，后续请求立即失效。
 
-客户端用 `Authorization: Bearer <token>` 鉴权。主端口和浏览器入口同时收到令牌和登录 cookie 时，按 cookie 鉴权。子设备入口拒绝所有带 cookie 的 `/api` 请求。中转隧道拒绝申请与轮询，并过滤 Authorization 头。所有客户端可读 GET `/api/projects`、`/api/workbench`、`/api/issue-choices`、`/api/cli/whoami`，也可退出自己的登录。令牌按批准账号取数据，最后使用时间每分钟最多写一次。
+客户端用 `Authorization: Bearer <token>` 鉴权。主端口和浏览器入口同时收到令牌和登录 cookie 时，按 cookie 鉴权。子设备入口拒绝所有带 cookie 的 `/api` 请求。中转隧道拒绝申请与轮询，并过滤 Authorization 头。所有客户端可读 GET `/api/projects`、`/api/workbench`、`/api/issue-choices`、`/api/cli/whoami`、`/api/coordinators`、`/api/coordinators/:id/work-report/export`，也可退出自己的登录。令牌按批准账号取数据，最后使用时间每分钟最多写一次。
 
 API 61 起，`write` 和 `start` 可上传附件、建草稿、在指定项目的 Issue 上评论。用 `POST /api/attachments?name=…&width=…&height=…` 发送文件字节（宽高可省略），把返回的 `upload.id` 按顺序放进创建请求的 `attachments`。创建走 `POST /api/projects/:projectId/issues`。要求立即启动时传 `start: true`，需要 `start` 权限，缺权限在保存草稿前返回 403。创建成功返回 201 `StartResult`，若启动受阻，检查 `issue.run.status`（包括排队）和 `startError`。子设备入口也支持这些客户端操作。API 62 起，客户端请求启动时，直接启动的 `session_started.data.by` 或入队的 `queued.data.by` 记录同一份客户端快照 `{ type: 'client', clientId, name }`。用户操作及后续自动准入沿用原记录格式。
 
-主端口和浏览器入口还接受做事会话自己的 `X-Vibench-Session` 和 Bearer 凭据。会话只能 GET `/api/issue-choices`、POST `/api/attachments`、POST `/api/projects/:projectId/issues`。创建时路径可填本项目 ID，也可填 `current`，由 Server 从会话解析；会话环境没有项目 ID。只能建本项目的草稿，每条会话上限 10 个。子设备入口对带会话头的所有 `/api` 请求返回 404。隧道过滤命令行凭据。
+主端口和浏览器入口还接受做事会话自己的 `X-Vibench-Session` 和 Bearer 凭据。会话只能 GET `/api/issue-choices`、POST `/api/attachments`、POST `/api/projects/:projectId/issues`。创建时路径可填本项目 ID，也可填 `current`，由 Server 从会话解析；会话环境没有项目 ID。只能建本项目的草稿，每条会话上限 10 个。Worker 可在主端口、浏览器入口和子设备入口用会话凭据 GET `/api/coordinators/current/work-report/export`。子设备入口对带会话头的其他 `/api` 请求返回 404。隧道过滤命令行凭据。
 
 客户端和会话建 Issue 时，调用方可先用 `IssueChoicesView` 填入上次的设置。创建保留账号的选择及 Agent preset 最近使用时间，在 `created.data.by` 记录来源，并推送 `issue.updated` 让已打开的项目列表加入新 Issue。会话创建时，同一事务还在原 Issue 留下 `issue_created` 活动，指向新 Issue。
 
@@ -542,7 +545,7 @@ Device 新增 removed、sshTarget、claudeProxy、masterOf（项目 id 数组）
 
 `VIBENCH_DEVICE_BIND` 设成一个 IP 地址时（不接受主机名；`0.0.0.0`、`::` 也接受，要不要允许由 `vibench config` 管），Server 在这个地址的 `VIBENCH_DEVICE_PORT`（默认 4631）上多开一个 HTTP 监听，开放 `/dispatcher/*`、`/agent/v1/*`、`/cli/download/*`、`/healthz`，WebSocket 升级只认 `DISPATCHER_WS_PATH`。HTTP 路径按 WHATWG 规范化后检查。
 
-在 `/api` 下，这个端口开放匿名 POST 申请和轮询，以及「命令行客户端」列出的四个 GET 和退出登录的 POST（需要 Bearer 令牌）。带 cookie、缺少所需令牌或请求其他方法和路径，一律返回 404、空正文，包括密码登录、Web 批准和管理接口。允许的路由上令牌错误或已撤销返回 401。子设备的安装命令和会话的 `VIBENCH_URL` 仍取 `VIBENCH_PUBLIC_URL`，它应当指向这个入口。不设 `VIBENCH_DEVICE_BIND` 时不监听，和以前一样。
+在 `/api` 下，这个端口开放匿名 POST 申请和轮询，以及「命令行客户端」列出的六个 GET 和退出登录的 POST（需要 Bearer 令牌）。带 cookie、缺少所需令牌或请求其他方法和路径，一律返回 404、空正文，包括密码登录、Web 批准和管理接口。允许的路由上令牌错误或已撤销返回 401。子设备的安装命令和会话的 `VIBENCH_URL` 仍取 `VIBENCH_PUBLIC_URL`，它应当指向这个入口。不设 `VIBENCH_DEVICE_BIND` 时不监听，和以前一样。
 
 监听失败（开机时 tailnet 地址还没有，`EADDRNOTAVAIL`；端口被占，`EADDRINUSE`）不影响 Server 启动和本机的入口：记一条 warn，每 10 秒再试一次，`server_status` 的 `listeners.devices` 报 `listening: false` 和 `error`。实现在 `http/device-entry.ts`，行为测试在 `apps/server/test/device-entry.test.ts`。
 
@@ -2721,7 +2724,7 @@ interface SessionTemplate {
 
 ### 会话的环境变量
 
-Server 经 `sessions.open` 登记会话和该会话的命令行凭据。设备在每次打开 Agent 进程时，从保存的凭据和会话设置生成以下三个环境变量；重连与恢复沿用本会话的凭据。
+Server 在打开会话时按设备能否使用命令行决定 `launch.cliEnv`。Issue 会话和 Coordinator 的 Worker 用同一条件，Coordinator 主会话不带。开启时，Server 经 `sessions.open` 把凭据交给设备。设备每次启动 Agent 进程都按这条会话保存的设置和凭据生成以下三个环境变量。升级前开的 Worker 恢复原会话仍没有这三个变量，另开 Worker 或换新会话才会重新判断。
 
 | 变量 | 值 |
 |---|---|
@@ -2729,13 +2732,14 @@ Server 经 `sessions.open` 登记会话和该会话的命令行凭据。设备�
 | `VIBENCH_SESSION` | 会话 ID |
 | `VIBENCH_SESSION_AUTH` | 这条会话的凭据：`base64url(HMAC-SHA256(Agent 密钥, 'vibench-cli:' + 会话 ID))` |
 
-- **凭据由 Server 推出，不入库**：同一条会话每次都相同，恢复和重试给出的就是原来那个。它可读所属项目的任意 Issue。做事会话可给其中任意 Issue 写评论，并经主机入口建本项目草稿；Reporter 只给所属 Issue 交回报；凭据不过期，也不撤销。Agent 密钥是 `VIBENCH_AGENT_KEY`（安装版，`config.toml` 的 `secrets.agent_key`），没设时用 `VIBENCH_DISPATCHER_SECRET`（dev、`pnpm stack`、e2e、live worktree），两个都没有 Server 不启动。换了密钥之后旧进程里的凭据失效，恢复一次就拿到新的；从 `live.env` 导入时 `secrets.agent_key` 沿用旧的共享密钥，进行中的会话凭据不变。
+- **凭据由 Server 推出**。Agent 密钥是 `VIBENCH_AGENT_KEY`（安装版，`config.toml` 的 `secrets.agent_key`），没设时用 `VIBENCH_DISPATCHER_SECRET`（dev、`pnpm stack`、e2e、live worktree），两个都没有 Server 不启动。凭据不过期，换了密钥之后旧凭据失效。从 `live.env` 导入时 `secrets.agent_key` 沿用旧的共享密钥，进行中的会话凭据不变。
+- **权限按会话归属区分**。Server 核对凭据后先查 `sessions`。Issue 会话可读所属项目的任意 Issue，做事会话可给其中任意 Issue 写评论，并经主机入口建本项目草稿。Reporter 只给所属 Issue 交回报。查不到 Issue 会话再按 `crd_worker_sessions` 找所属 Coordinator 和 Worker。Worker 凭据不授予任何 Issue 权限，主会话的登记不能用于命令行认证。
 - **名字里没有 KEY、SECRET、TOKEN**：用户的 Codex 配置启用 `shell_environment_policy` 的默认过滤时，带这些词的变量会被滤掉。
 - **地址按设备怎么连进来决定**，在 WebSocket 连接建立时记下（`http/loopback.ts` 的 `fromThisMachine`），在握手中把适合该设备的 Server 地址传给设备：
   - 设备的 Dispatcher 在 Server 这台机器上：`http://127.0.0.1:<Server 监听的端口>`。本机访问自己的 tailnet 地址会超时，所以主设备不用公开地址。
   - 其他设备：`VIBENCH_PUBLIC_URL`，去掉结尾的 `/`。没有配置公开地址时不带 `env`，会话说明写明这条会话不能用命令行。
   - "在这台机器上"要三条都成立：连接来自回环地址；升级请求的 Host 是回环的名字（`localhost`、`*.localhost`、`127.x.x.x`、`[::1]`）；没有 `X-Forwarded-For`，或者里面全是回环地址。这是选择连接地址和本机 Dispatcher 的启发式判断。请求头不能证明客户端在哪台机器上，凭据单独校验。
-- 实现在 `apps/server/src/domain/agent-access.ts`（`AgentAccess`），`env` 在 SessionService 启动普通会话和 ReporterService 启动 Reporter 时分别注入，不写进会话。行为测试在 `apps/server/test/agent-api.test.ts`。
+- 设备能否使用命令行和会话凭据校验见 `apps/server/src/domain/agent-access.ts`，进程环境变量见 `packages/sessions/src/lane.ts`。行为测试在 `apps/server/test/agent-api.test.ts` 和 `coordinator-flow.test.ts`。
 
 ### 会话说明里的用法
 
@@ -2778,7 +2782,7 @@ Server 经 `sessions.open` 登记会话和该会话的命令行凭据。设备�
 
 成功响应的 `message` 为「已收下。Reporter 正常结束回合后生效；要改就再交一次，以最后一次为准。」当前接口只暂存；应用与后续会话启动由 Reporter 生命周期处理。七个停用接口的错误文字统一为「这条命令已停用，直接结束回合，Vibench 会整理这一回合的结果」。
 
-- **认证**：每个请求带 `X-Vibench-Session: <会话 ID>` 和 `Authorization: Bearer <凭据>`。没带、凭据不对、会话不存在，一律 401 `invalid_agent_credential`。`/agent/v1` 不认登录 cookie。做事会话调用 `/api` 的范围见「命令行客户端」。
+- **认证**：每个请求带 `X-Vibench-Session: <会话 ID>` 和 `Authorization: Bearer <凭据>`。没带、凭据不对、会话不存在或属于 Coordinator 主会话，一律 401 `invalid_agent_credential`。有效的 Worker 凭据在 `/agent/v1` 下统一返回 403 `coordinator_worker_use_issue_tools`，读写 Issue 请用 Coordinator 的 Issue 工具。`/agent/v1` 不认登录 cookie。做事会话调用 `/api` 的范围见「命令行客户端」。
 - **范围**：旧读路径默认仍是凭据所属会话的 Issue；按 `number` 读取同项目的任意 Issue，不能跨项目。按号的写路径只有评论；其余写路径（回报）只作用于凭据所属 Issue。凭据仍由所属会话校验，不绑定被读取的 Issue。
 - **评论**（`domain/issues/comments.ts`，`SessionService.comment`）：只有 `role = 'coding'` 的会话能写（做事、执行、合并、手动、验证、Code Review，Claude 和 Codex 都算），Reporter 等 side 会话 403 `comment_not_allowed`。规则同 Web：不能只有空白、不超过 8192 个字符，原样保存，不合规 400 `invalid_request`。可以写自己的 Issue、草稿和已结束的 Issue；项目内没有该序号 404 `issue_not_found`。记成目标 Issue 的 `comment` 活动，作者快照包含会话所属 Issue 的 id 和序号、会话的 id 和 name，或客户端的 id 和名字，并推 `issue.activity.updated`；不改状态、类别、关注，不发通知。`vibench activity` 原样给出活动的 `data`，评论也在里面。
 - **版本头**：每个响应（包括出错的）带 `X-Vibench-Cli-Version`：设了 `VIBENCH_VERSION`（安装版，启动器从包的 `release.json` 读）就是它；没设时是这个 checkout 的 `apps/cli/package.json` 的 `version`，Server 每次请求时读这个文件，发布了新版本的命令行不用重启 Server，读不到时不带这个头。命令行按这个头决定要不要从 `/cli/download/darwin-arm64` 下载替换自己，规则见 `apps/cli/AGENTS.md`。命令行 0.15.0 起，参数读不懂时会先请求一次 `GET /agent/v1/issues`，只为读这个头，不看状态码，所以出错的响应也要带它。
@@ -2823,6 +2827,16 @@ Server 经 `sessions.open` 登记会话和该会话的命令行凭据。设备�
 
 ## Coordinator 的 HTTP 接口（API 133）
 
+API 147 新增命令行公开标题的确认和收回。确认、收回、编辑标题和改写都只接受网页登录。三种命令行客户端令牌、Issue 会话、Coordinator 主会话和 Worker 的会话凭据在主端口调用这四个接口都返回 403。子设备入口沿用路径限制，返回 404。
+
+确认按条生效。Server 在同一个事务中重新读取当前原文、标签和设备名，只记录文字完全一致且当前可以放出的条目。重复确认保留原确认时刻。修改文字或隐藏标题会清除该条确认。原文变化或需要检查时，公开版不再使用该标题。收回会清空该 Coordinator 的全部确认，包括原文已变化的记录，保留公开标题本身。
+
+API 146 新增工作报告导出。网页登录和命令行客户端的读权限可指定 Coordinator ID。Worker 只能用 `current`，Server 按会话登记解析所属 Coordinator。指定其他 ID、主会话和 Issue 会话均返回 403。客户端另可读 `GET /api/coordinators`。
+
+公开版只使用 `confirmedText` 与现有文字一致、原文未变、未隐藏且检查通过的标题。其余任务显示「未公开的任务」，角色只显示 Agent 种类，报告标题用「工作报告」。`titles` 按任务统计已放出、未确认、待检查、缺少和隐藏的数量。完整版原样保留内部标题、名字和时刻，不读确认记录，`titles` 为 null，文件名末尾带「（含内部标题）」。两版的统计使用主机当地时间。提交不可用时仍返回报告，`commits.reason` 说明原因。
+
+模板默认取 `VIBENCH_WEB_DIST/export/work-report.html`。开发环境和 `pnpm stack up` 可用 `VIBENCH_WORK_REPORT_TEMPLATE` 指定模板文件的绝对路径。
+
 API 143 支持工作报告公开标题。两条写接口都返回 `CoordinatorWorkReportLabels`（`{labels, rewrite}`），不存在的 Coordinator 返回 404。按 `coordinator`、`task:编号`、`role:原名` 保存，原文改变后旧标题失效。改写只处理缺项，同一原文的用户修改、隐藏和放行都保留。Agent 标了问号或超过 24 字的标题带 `check: true`。
 
 读报告可查看 `rewrite`。无记录或全部成功为 null，否则含 `state`、补问次数 `asked`、`startedAt` 和 `error`。进行中为 `running`，补问两次仍缺部分为 `partial`，没有有效回复、设备离线、会话失败或超过 5 分钟为 `failed`，原因在 `error`。已经收到的标题保留。
@@ -2850,10 +2864,14 @@ API 139 在概况的 `status` 部分加 `overviewCard.previous`，值为最近�
 | 请求 | 成功响应 |
 |---|---|
 | `PUT /api/coordinators/:id/read`，正文 `{ seq: 12 }` | 200，`{ readSeq: 12 }`。同一用户在同一 Coordinator 的所有登录取最大值。已结束也能写。仅接受 1 至末条 seq 的整数，空 Thread 或越界返回 400 `invalid_request`，Coordinator 不存在返回 404 `not_found`。不增加 rev、不写 Thread、不唤醒 Router、不推送。 |
+| `PUT /api/coordinators/:id/presence`（API 145），正文 `{ idleMs: 0 }` | 200，`{}`。距上次输入的毫秒数须为 0 到 600000 的整数，否则 400，Coordinator 不存在返回 404。用 Server 当前时间减去这个间隔，只推进本用户已有记录的 `active_at`。无已读记录时忽略，不改已读位置、rev 或 Thread，不唤醒 Router。 |
 | `GET /api/coordinators` | 200，`{ rev, coordinators }`。先列 open，再列 ended。组内按最后一条 Thread entry 的时间倒排，空 Thread 用创建时间，同时间按 ID 排。只有出现过 `user.message` 才算 `started`。关注最多返回 20 条，需要用户处理的 Router 在前，其次为等待回答的 Question 组，再列打开且挡路的 Flag。同类按开始时间升序，`attentionCount` 是截断前的关注条数。每个仍有未答题的组占一条，`askedEntry` 为组标记，`n` 取最小的开放题号，`count` 是该组全部题数。标题和影响取该组第一题。汇总还带当前用户的 `readSeq`（没写过为 `null`，全貌顶层同值）和 `settledReply: { seq, at, preview } \| null`。后者取最近一次可信 Router 非空回复，结束时没有未完成 Task、在工作或等待的 Worker、开放题、待触发提醒、待处理输入或在途回复。仅整理空闲 Worker 的回合不覆盖。预览取首句，最多 160 个 Unicode 码点。历史不回推，读过仍保留，不计入关注。共享推送 `coordinator.updated` 的 `readSeq` 固定为 `null`，客户端保留同账号已有的较大值。 |
 | `POST /api/coordinators`，正文 `{ projectId, provider?, routerMode?, routerModel?, features? }` | 201，全貌包含 `rev`、汇总、设置与模型快照（`meta.preference` 和 `meta.defaults`，见「Agent、Model 与 Effort」）、Status、Tasks、Decisions、Flags、Worker 登记与观测、Router 和 Thread 水位。`router.session` 是当前这条 Router session 的 `{ n, id, mode, choice }` 或 `null`。`mode` 和 `choice` 是开这条会话时的快照，`choice` 含 `{ agent, model, effort }`。新建时 `routerMode` 可取 `isolated` 或 `in-project`，省略时按配置文件的 `router.read_project`（内置值为 `isolated`）。|
 | `GET /api/coordinators/:id?have=…` | 200，分份概况，见上文。 |
 | `GET /api/coordinators/:id/work-report` | 200，`CoordinatorWorkReportResponse` 含 `report`、公开标题 `labels`、改写状态 `rewrite`、供公开标题检查的设备名和主机名 `checkNames`。Coordinator 不存在返回 404。 |
+| `GET /api/coordinators/:id/work-report/export` | 200，`CoordinatorWorkReportExport`。默认公开版，`internal=1` 为完整版，其他值或重复参数返回 400。`html=0` 不读模板，`html` 为 null。没有 Worker 返回 409 `report_empty`，模板缺失或无效返回 503 `report_template_missing`。 |
+| `PUT /api/coordinators/:id/work-report/confirmed` | `CoordinatorWorkReportConfirmationInput`，正文 `{labels: [{subject, text}]}`，text 是页面显示的字符串。跳过不符合条件的条目。200 返回更新后的 `CoordinatorWorkReportLabels`，格式错误返回 400。 |
+| `DELETE /api/coordinators/:id/work-report/confirmed` | 无请求体。200 返回清空确认后的 `CoordinatorWorkReportLabels`。两个接口在 Coordinator 不存在时均返回 404。 |
 | `POST /api/coordinators/:id/work-report/rewrite` | 无请求体。200，改写缺项，启动失败也看 `rewrite`。正在改写返回 409 `rewrite_running`。 |
 | `PUT /api/coordinators/:id/work-report/labels` | `{labels: [{subject, text, hidden, allowed}]}`。200，批量保存为用户修改，清除检查标记。隐藏可传 null，否则须有单行文字。放行仅对已保存的相同文字有效。无效输入返回 400。 |
 | `GET /api/coordinators/:id/work-report/commits` | 200，`CoordinatorWorkReportCommits`。有结果返回 `{state: 'ready', commits, elsewhere}`，`elsewhere` 只计其他会话的次数。无结果为 `{state: 'none'}`，设备离线、需升级或读取失败为 `{state: 'unavailable', reason}`。Coordinator 不存在返回 404。 |
@@ -2911,7 +2929,7 @@ Thread 的分页与单条读取会带回五种时钟的 `system.event`：`remind
 
 API 132 起，`worker.turn_end` 和 `worker_stalled` 可带 `backgroundTaskDetails` 数组，每项是 `{ description: string | null, startedAt: string, timedOut: boolean }`。描述限首行 200 个字符，接管期间或 Worker 收过私聊附件时为 `null`。开始时间是 ISO 字符串，包含转入后台之前的前台运行时间。只有确认从前台超时转入才标 `timedOut: true`。旧记录没有该字段。Thread 在只剩后台任务的提醒里追加前五个任务的可见描述，另报剩余数量。
 
-走查和调阈值可在 Server 启动时设置 `VIBENCH_COORDINATOR_LIMITS`。它接受一个 JSON 对象，键限[选项表](../plans/coordinator/clocks-and-recovery.md#方案)中的十五项，值为数，时间以毫秒计。省略的键采用 Coordinator 包的默认值。未知键、非数字或不满足包校验的值会使启动失败，错误会指出相应选项。live 保持未设置。
+走查和调阈值可在 Server 启动时设置 `VIBENCH_COORDINATOR_LIMITS`。它接受一个 JSON 对象，键限[选项表](../plans/coordinator/clocks-and-recovery.md#方案)中的十五项和通知的 `noticeGraceMs`（默认 5000，可为 0）、`noticePresenceMs`（默认 60000）、`noticeConfirmMs`（默认 60000），值为数，时间以毫秒计。省略的键采用 Coordinator 包的默认值。未知键、非数字或不满足包校验的值会使启动失败，错误会指出相应选项。live 保持未设置。
 
 Thread 的 `router_stopped` 可带 `batch`、`attempt`。`session_switched` 带 `who`、`reason`、旧、新会话编号 `from`、`to`，可带旧会话的 `error`。API 126 起，Router 换会话时有实测用量就带 `usedTokens`，旧会话缺少回顾工具而换时 `reason` 为 `recap`。`switch_requested`（API 113）带 `who`（只会是 `router`）：用户要求换 Router 会话、要等下一批才生效时记的，`from: 'system'`、`expects` 为空，只给用户看（不送 Router、不进简报、不推送、不算等你处理），Agent 用工具读到的是一句英文；`now`、`none` 和 advisor 的换会话不记。还没生效时页面在这一行后面接「· 下一批话生效」，看的是 `router.switchRequested`。内置工具的 `router.call` 带 `builtin: true`、`tool`、关键参数 `args`、原始调用时间 `at` 和会话条目编号 `item`。API 96 起，`worker.turn_end`、Worker 会话的系统记录和 `session_switched` 可带 `settlingRefused`（`E:seq` 列表）：这条会话的记录还在路上时被拒（`worker_settling`）的 `message_worker` 调用，只在之后第一条要 Router 处理或回复的记录上出现一次；带它的 `session_switched` 的 `expects` 是 `act`。Worker 换会话后，含简报的第一条输入在会话条目上带 `origin: 'coordinator_brief'`。Router 回合超时的原因码是 `turn_timeout`。
 

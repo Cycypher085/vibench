@@ -1,9 +1,10 @@
-import { and, asc, eq, gt, isNull, max } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, max } from 'drizzle-orm';
 import { routerRowNeedsUser } from './attention.ts';
-import { coordinatorRow } from './context.ts';
+import { coordinatorRow, type Limits } from './context.ts';
+import { notCancelled } from './entries.ts';
 import { entrySeq } from './entry-id.ts';
 import type { CoordinatorsDb, Tx } from './host.ts';
-import { crdBatches, crdEntries, crdFlags, crdNotices, crdQuestions, type NoticeRow } from './schema.ts';
+import { crdBatches, crdEntries, crdFlags, crdNotices, crdQuestions, crdReadMarks, type NoticeRow } from './schema.ts';
 import { purgeNotices, settleNotice } from './store.ts';
 import type { NoticeSettlement, ReplyNoticePayload } from './types.ts';
 
@@ -14,7 +15,7 @@ import type { NoticeSettlement, ReplyNoticePayload } from './types.ts';
 /** How long a notice is worth sending after it was recorded: a reply an hour, the others a day. */
 const SPAN = { reply: 60 * 60_000, other: 24 * 60 * 60_000 } as const;
 
-export type NoticeCheck = 'live' | 'obsolete' | 'expired';
+export type NoticeCheck = 'live' | 'hold' | 'seen' | 'obsolete' | 'expired';
 
 /** The notices not settled yet, oldest first (the old rows recorded before 11b among them). */
 export function openNotices(db: CoordinatorsDb): NoticeRow[] {
@@ -34,23 +35,63 @@ function noticeRow(tx: Tx, coordinatorId: string, id: number): NoticeRow | undef
     .get();
 }
 
+/** Only reminders use reading progress. A page can advance it without a single user action. */
+export function userActivity(tx: Tx, coordinatorId: string) {
+  const words = tx
+    .select({ at: max(crdEntries.at) })
+    .from(crdEntries)
+    .where(
+      and(
+        eq(crdEntries.coordinatorId, coordinatorId),
+        inArray(crdEntries.kind, ['user.message', 'user.answer']),
+        notCancelled(),
+      ),
+    )
+    .get();
+  const marks = tx
+    .select({ read: max(crdReadMarks.updatedAt), active: max(crdReadMarks.activeAt) })
+    .from(crdReadMarks)
+    .where(eq(crdReadMarks.coordinatorId, coordinatorId))
+    .get();
+  const active = marks?.active;
+  const acted = active && (!words?.at || active > words.at) ? active : words?.at;
+  return { acted, read: marks?.read };
+}
+
 /**
  * Whether the notice still holds at now: first the coordinator open (end touches neither a stopped
  * Router nor a blocking Flag), then the notice's own thing; then its span. One that is gone (purged,
  * never was) is obsolete.
  */
-export function checkNotice(tx: Tx, coordinatorId: string, id: number, now: Date): NoticeCheck {
+export function checkNotice(tx: Tx, coordinatorId: string, id: number, now: Date, limits: Limits): NoticeCheck {
   const notice = noticeRow(tx, coordinatorId, id);
   if (!notice || notice.settledAt !== null) return 'obsolete';
   const coordinator = coordinatorRow(tx, coordinatorId);
   if (coordinator?.status !== 'open' || !holds(tx, notice)) return 'obsolete';
   const span = notice.event === 'reply' ? SPAN.reply : SPAN.other;
-  return now.getTime() - Date.parse(notice.createdAt) > span ? 'expired' : 'live';
+  const t = Date.parse(notice.createdAt);
+  const age = now.getTime() - t;
+  if (age > span) return 'expired';
+  if (notice.event !== 'question' && notice.event !== 'reply') return 'live';
+
+  const { acted } = userActivity(tx, coordinatorId);
+  if (acted && acted > notice.createdAt) return 'seen';
+  if (age < limits.noticeGraceMs) return 'hold';
+  if (!acted || Date.parse(acted) < t - limits.noticePresenceMs) return 'live';
+  return age < limits.noticeConfirmMs ? 'hold' : 'live';
 }
 
 function holds(tx: Tx, notice: NoticeRow): boolean {
   const { coordinatorId, ref } = notice;
   switch (notice.event) {
+    case 'question_reminder':
+      return (
+        !!tx
+          .select({ n: crdQuestions.n })
+          .from(crdQuestions)
+          .where(and(eq(crdQuestions.coordinatorId, coordinatorId), eq(crdQuestions.status, 'open')))
+          .get() && isLatest(tx, notice)
+      );
     case 'question': {
       const first = questionOf(tx, coordinatorId, ref);
       if (!first) return false;
@@ -108,7 +149,7 @@ function holds(tx: Tx, notice: NoticeRow): boolean {
   }
 }
 
-/** No later notice of the same thing: a question asked again, a Flag that stopped blocking and blocks again. */
+/** No later notice of the same thing: reminders share one sequence even when their ref changes. */
 function isLatest(tx: Tx, notice: NoticeRow): boolean {
   return !tx
     .select({ id: crdNotices.id })
@@ -117,7 +158,7 @@ function isLatest(tx: Tx, notice: NoticeRow): boolean {
       and(
         eq(crdNotices.coordinatorId, notice.coordinatorId),
         eq(crdNotices.event, notice.event),
-        eq(crdNotices.ref, notice.ref),
+        notice.event === 'question_reminder' ? undefined : eq(crdNotices.ref, notice.ref),
         gt(crdNotices.occurrence, notice.occurrence),
       ),
     )

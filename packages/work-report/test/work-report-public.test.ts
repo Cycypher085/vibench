@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it } from '@vibench/test-kit';
 import type { CoordinatorWorkReportResponse, ReportLabel } from '@vibench/http';
-import { toPublicReport, serializePublicReport } from '../src/lib/work-report/public.ts';
+import { toPublicReport, serializePublicReport } from '../src/public.ts';
 
 const at = '2026-12-17T10:00:00Z';
 const later = '2026-12-17T10:01:30Z';
@@ -16,6 +16,7 @@ function sample(secret: string) {
     allowed: false,
     check: false,
     by: 'agent',
+    confirmedText: null,
     updatedAt: at,
   };
   const data: CoordinatorWorkReportResponse = {
@@ -60,6 +61,44 @@ function sample(secret: string) {
   const commit = { ...extra, at, worker: null, tasks: [1], code: true, title: secret, sha: secret };
   return { data, commits: { state: 'ready' as const, commits: [commit], elsewhere: 98765 } };
 }
+
+it('命令行只放出确认过的当前标题，全部确认后与网页一致', () => {
+  let seed = 20261218;
+  for (let i = 0; i < 100; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const secret = 'private_' + seed;
+    const { data, commits } = sample(secret);
+    for (let n = 2; n <= 1 + ((seed >>> 16) % 7); n++) {
+      const title = secret + '_task_' + n;
+      data.report.tasks.push({ ...data.report.tasks[0]!, n, title });
+      data.labels.push({ ...data.labels[0]!, subject: `task:${n}`, source: title });
+    }
+    const options = { confirmedOnly: true };
+    const expected: string[] = [];
+    for (const [n, label] of data.labels.entries()) {
+      label.text = 'marker' + n + '_' + seed;
+      if (seed & (1 << n)) {
+        label.confirmedText = label.text;
+        expected.push(label.text);
+      }
+    }
+    const json = serializePublicReport(toPublicReport(data, commits, 'UTC', options));
+    expect(json).not.toContain(secret);
+    expect(json.match(/marker\d+_\d+/g)?.sort() ?? []).toEqual(expected);
+    for (const label of data.labels) label.confirmedText = label.text;
+    expect(toPublicReport(data, commits, 'UTC', options)).toEqual(toPublicReport(data, commits, 'UTC'));
+  }
+});
+
+it('改标题、改原文、新增、隐藏、待检查都不能沿用确认', () => {
+  for (const change of [null, { text: '更改' }, { source: '旧' }, { hidden: true }, { check: true }]) {
+    const { data, commits } = sample('内部');
+    const label = data.labels[0]!;
+    data.labels = change ? [{ ...label, confirmedText: label.text, ...change }] : [];
+    const out = toPublicReport(data, commits, 'UTC', { confirmedOnly: true });
+    expect(out.report.tasks[0]!.title).toBe('未公开的任务');
+  }
+});
 
 it('任意私有文字和新增字段均不进入公开数据', () => {
   let seed = 20261218;

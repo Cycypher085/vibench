@@ -47,6 +47,7 @@ export type CoordinatorApi = Pick<
   | 'listCoordinators'
   | 'createCoordinator'
   | 'getCoordinator'
+  | 'markCoordinatorActive'
   | 'markCoordinatorRead'
   | 'getCoordinatorThread'
   | 'getCoordinatorEntry'
@@ -217,6 +218,10 @@ export class CoordinatorSync {
     if (gen !== this.gen) throw new CancelledError();
     this.storeDetail(detail, gen, digests);
     return { detail, gen };
+  }
+
+  async markActive(id: string, idleMs: number): Promise<void> {
+    await this.api.markCoordinatorActive(id, { idleMs });
   }
 
   /** Personal progress has no business revision. An older snapshot can carry a newer mark. */

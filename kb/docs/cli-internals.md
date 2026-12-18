@@ -15,6 +15,12 @@ tags:
 
 文中的路径没写前缀的都相对 `apps/cli/`。
 
+## 工作报告
+
+`work-report` 在选择项目之前分流。Worker 只用会话凭据读 `/api/coordinators/current/work-report/export`，禁止指定地址和 Coordinator。会话外沿用客户端登录，省略 ID 时按最近活动列出十个 Coordinator。摘要请求只带 `html=0`。导出默认不带参数，只有 `--with-internal-titles` 才带 `internal=1`。公开标题由 Server 核对，确认和收回在网页「准备公开」操作。
+
+`export --out <已有目录>` 保存单文件网页，覆盖同名文件。除非传了 `--no-images`，`report-browser.ts` 使用 `VIBENCH_BROWSER` 指定的程序，未指定时依次找 Chrome、Edge、Chromium、Brave。分别用临时资料目录无头打开 `#card=wide` 和 `#card=tall`，每张限时 15 秒。网页用 `svgToPng` 生成图片，命令行从 `--dump-dom` 的 `#report-png` 取回两张再写入。缺浏览器或画图失败保留网页并说明，退出 0。JSON 的 `images` 分别为 `no_browser` 和 `skipped`，主动跳过也为 `skipped`，成功为 `made`。
+
 ## 会话外的命令行客户端
 
 同一份二进制用于会话、安装版管理，以及主机或其他设备上的命令行客户端。入口先分出管理命令和离线的 `skill`。`inSession` 检查四个会话标记，任一标记存在就使用会话凭据，缺少其余标记时照原来的规则报错。只有会话外的客户端命令读取登录文件。

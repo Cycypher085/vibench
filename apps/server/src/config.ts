@@ -52,6 +52,9 @@ const coordinatorLimits = z
     idleRemindMs: z.number(),
     conversationIdleMs: z.number(),
     questionRemindMs: z.number(),
+    noticeGraceMs: z.number(),
+    noticePresenceMs: z.number(),
+    noticeConfirmMs: z.number(),
     quietMs: z.number(),
     backoffCapMs: z.number(),
     clockEveryMs: z.number(),
@@ -151,6 +154,7 @@ const envSchema = z
       .pipe(coordinatorLimits)
       .optional(),
     VIBENCH_AUTO_RESUME: z.enum(['true', 'false']).default('true'),
+    VIBENCH_WORK_REPORT_TEMPLATE: z.string().refine(isAbsolute).optional(),
     VIBENCH_WEB_DIST: z.string().min(1).refine(isAbsolute, 'web dist must be an absolute path').optional(),
     VIBENCH_DIRECT_PORT: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().max(65535)).optional(),
     VIBENCH_WEB_PORT: z.coerce.number().int().min(1).max(65535).optional(),
@@ -252,6 +256,7 @@ export interface Config {
   autoResume: boolean;
   /** Both or neither: the Web's compiled files and the loopback port of the browser entrance that serves them (live). */
   webDist?: string;
+  workReportTemplate?: string;
   webPort?: number;
   directPort?: number;
 }
@@ -308,6 +313,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     streamPingMs: STREAM_PING_MS,
     autoResume: parsed.VIBENCH_AUTO_RESUME === 'true',
     webDist: parsed.VIBENCH_WEB_DIST,
+    workReportTemplate: parsed.VIBENCH_WORK_REPORT_TEMPLATE,
     directPort: parsed.VIBENCH_DIRECT_PORT,
     webPort: parsed.VIBENCH_WEB_PORT,
   };

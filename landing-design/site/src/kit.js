@@ -16,6 +16,12 @@ K.lu = (n, s = 16, c = '') =>
   `<svg class="lucide ${c}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LUCIDE[n]}</svg>`;
 K.si = (st, c = '') => `<span class="si si-${st} ${c}"></span>`;
 K.ic = (n) => `<span class="ic ic-${n}"></span>`;
+/** 演示里产品界面上的日期跟着访客的今天走（D61）：plus 0 是第一天（今天），1 是第二天，由 Date 进位跨月跨年；不带星期几。
+    wide：锁屏的写法，数字两边留空格 */
+K.md = (plus = 0, wide = false, now = new Date()) => {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + plus);
+  return wide ? `${d.getMonth() + 1} 月 ${d.getDate()} 日` : `${d.getMonth() + 1}月${d.getDate()}日`;
+};
 
 const MARKS = {
   claude: [
@@ -423,7 +429,7 @@ K.viewer = (root) => {
     url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
     const el = document.createElement('div');
     el.className = 'fv-layer';
-    el.innerHTML = `<div class="fv" role="dialog" aria-label="${STORY.tasks[1]} A1-1" tabindex="-1"><header class="fv-head"><div class="fv-w"><p class="fv-t"><b>${STORY.tasks[1]}</b><span>A1-1</span></p><div class="fv-d"><p><u>search-plan</u> 交的 · 12月16日 09:41 · 显示的是交的时候存下的内容</p><p><code>~/code/${STORY.project}/docs/${name}</code> · <code>${(new Blob([text]).size / 1024).toFixed(1)} KB</code></p></div></div><a class="fv-b" href="${url}" target="_blank" rel="noopener">${K.lu('external-link', 14)}<span>新标签页打开</span></a><a class="fv-b" href="${url}" download="${name}">${K.lu('download', 14)}<span>下载</span></a><button type="button" class="fv-x" aria-label="关闭">${K.lu('x')}</button></header><div class="fv-md" tabindex="0" aria-label="${name} 的内容">${body}</div></div>`;
+    el.innerHTML = `<div class="fv" role="dialog" aria-label="${STORY.tasks[1]} A1-1" tabindex="-1"><header class="fv-head"><div class="fv-w"><p class="fv-t"><b>${STORY.tasks[1]}</b><span>A1-1</span></p><div class="fv-d"><p><u>search-plan</u> 交的 · ${K.md()} 09:41 · 显示的是交的时候存下的内容</p><p><code>~/code/${STORY.project}/docs/${name}</code> · <code>${(new Blob([text]).size / 1024).toFixed(1)} KB</code></p></div></div><a class="fv-b" href="${url}" target="_blank" rel="noopener">${K.lu('external-link', 14)}<span>新标签页打开</span></a><a class="fv-b" href="${url}" download="${name}">${K.lu('download', 14)}<span>下载</span></a><button type="button" class="fv-x" aria-label="关闭">${K.lu('x')}</button></header><div class="fv-md" tabindex="0" aria-label="${name} 的内容">${body}</div></div>`;
     el.addEventListener('click', (e) => (e.target === el || e.target.closest('.fv-x')) && close());
     el.addEventListener('keydown', (e) => e.key === 'Escape' && close());
     root.append(el);
@@ -501,7 +507,7 @@ K.answer = (box, { qs, from, files = [], onPick, onSubmit, onClose, count = true
 const STARTS = [
   {
     key: 'last',
-    at: '12月16日 17:40',
+    at: `${K.md()} 17:40`,
     span: '14 小时 50 分',
     said: T('demo.recap.leave'),
     lead: '你上一条消息，',
@@ -510,7 +516,7 @@ const STARTS = [
   },
   {
     key: 'first',
-    at: '12月16日 09:12',
+    at: `${K.md()} 09:12`,
     span: '23 小时 18 分',
     said: STORY.say,
     lead: '',
@@ -528,7 +534,7 @@ K.recap = (a = {}, key = 'last') => {
     ` <span class="from"><button type="button" class="${/^\d/.test(id) ? 'src' : 'ref'}" data-src="${id}"${/^\d/.test(id) ? '' : ` aria-label="查看 ${id}"`}>${text}</button></span>`;
   const sec = (name, items, cls = '') =>
     `<div class="rc-sec ${cls}" role="group" aria-label="${name}"><p class="name" aria-hidden="true">${name}</p><ul>${items.map(([t, id]) => `<li>${t}${src(id)}</li>`).join('')}</ul></div>`;
-  return `<section class="recap in" aria-label="Recap"><div class="rc-bar">${K.ic('recap')}<b>Recap</b><span class="span">${at} 到 12月17日 08:30<span class="len">，${span}</span></span></div>
+  return `<section class="recap in" aria-label="Recap"><div class="rc-bar">${K.ic('recap')}<b>Recap</b><span class="span">${at} 到 ${K.md(1)} 08:30<span class="len">，${span}</span></span></div>
     <p class="rc-head">${T('demo.recap.head')}</p>
     <div class="rc-asked"><p class="rc-said">你 ${at} 说：${K.esc(said)}</p><p class="a">${all ? T('demo.recap.out_all', { q1: ans[q1] }) : T('demo.recap.out')}${src('04:40', '看 04:40 的回复')}</p></div>
     ${sec('等你处理', [[T('demo.recap.need'), '04:40']], 'need')}
@@ -760,7 +766,7 @@ K.site = (box, { design = 'big', syn = true, q = '番茄', max = 99 } = {}) => {
 
 /* ───────── 08:41 这一天的时间线 ─────────
    产品里没有这张图，所以画在页面的纸面上，不装进 .win。时刻和提交跟前面每一站、夜里的记录对得上，改一处要两处一起改。 */
-const hm = (h, m = 0) => h * 60 + m; // 从周三 00:00 起的分钟数，周四接着往上加
+const hm = (h, m = 0) => h * 60 + m; // 从第一天 00:00 起的分钟数，第二天接着往上加
 const DAY = {
   from: hm(9, 12),
   to: hm(32, 41),
@@ -1083,7 +1089,7 @@ K.startTools = (project, full = false) =>
 
 /* ───────── 手机 ───────── */
 K.phone = (root, { onAnswer } = {}) => {
-  const time = '18:52', date = '12 月 16 日 星期三';
+  const time = '18:52', date = K.md(0, true);
   const qs = [STORY.q3], from = 'search-index';
   root.classList.add('phone');
   const frame = (html, on) => {

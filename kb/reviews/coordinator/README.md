@@ -1,6 +1,6 @@
 ---
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-18
 tags:
   - coordinator
   - review
@@ -26,6 +26,7 @@ tags:
 | 日期 | Coordinator | 项目 | 记录 |
 |---|---|---|---|
 | 2026-12-04 | `crd_01M901CRDHQKJ92B3GMZKYH6AW` | tinyhost：下载 App 某个版本的代码和数据 | [2026-12-04-tinyhost-version-download.md](2026-12-04-tinyhost-version-download.md) |
+| 2026-12-18 | `crd_01MA0TJ0E1YMM5MBBEHRJMCRBT`（live） | vibench：小范围发布。只看空闲提醒：条数、叫醒 Router 的回合和花费、进没进简报 | 测量写在 [空闲提醒的 plan](../../plans/2026-12-18-idle-reminder.md)「背景」，没有另写记录 |
 
 ## 可观测性缺口
 
@@ -36,3 +37,4 @@ tags:
 | 被停在回合中间的会话没有花费：claude 只在回合结束时报告 `total_cost_usd`，归档或停止时正在跑的回合整段丢失 | 2026-12-04 七条会话里三条完全没有花费数据，总花费只能报下限。可以按每条 assistant 消息的 `usage` 和模型价格估算 | 2026-12-04 |
 | 产品里看不到花费：花费只在 `as_events` 的 `result` 事件里，界面和 Coordinator 的读取都不汇总 | 用户发现用了 Opus 时已经花掉了；没有「这个 Coordinator 花了多少」的地方 | 2026-12-04 |
 | Worker 回合的开始不在 Thread 上：Thread 只有 `worker.turn_end`，Worker 什么时候真正开工要去会话里查 | 回顾时算不出 Worker 排队、等待各占多久 | 2026-12-04 |
+| Router 每个回合的花费和 token 不跟着 batch 列出：`coordinator:inspect` 只给每条会话的合计，要自己导出每条 Router 会话的 `result` 事件、按结束时间对到 batch | 算「某一类 entry 叫醒 Router 花了多少」要手写脚本（2026-12-18 的在 `tmp/2026-12-18-idle-reminder/`，不进仓库）。「只收到系统记录、没有工具调用的 Router 回合数」也适合做成 `signalsOf` 的一条 | 2026-12-18 |
