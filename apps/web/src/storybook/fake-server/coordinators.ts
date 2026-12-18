@@ -6,6 +6,7 @@ import type {
   DeckStartInput,
   CreateCoordinatorInput,
   CoordinatorModelChoice,
+  CoordinatorRouterModelInput,
   CoordinatorPreference,
   CoordinatorPreferredModel,
   AgentEntry,
@@ -89,6 +90,7 @@ type Calls = Pick<
   | 'renameCoordinator'
   | 'getDeviceCoordinatorPreference'
   | 'updateCoordinator'
+  | 'switchCoordinatorRouterModel'
   | 'switchCoordinatorRouter'
   | 'switchCoordinatorWorker'
   | 'reloadCoordinatorPreference'
@@ -548,6 +550,63 @@ export function coordinatorCalls(stage: Stage): Calls {
     playCoordinator(stage, id, change);
     return answer(coordinatorOf(stage, id));
   };
+  function switchRouter(id: string, input?: CoordinatorRouterModelInput) {
+    stage.coordinatorWrites.push({ call: 'switch-router', id });
+    return stage.answer(input ? 'switchCoordinatorRouterModel' : 'switchCoordinatorRouter', () => {
+      const record = open(stage, id);
+      const { router, blocks } = record.demo.work;
+      const now =
+        router.state === 'stopped' && router.reason?.code !== 'end' && blocks.some((b) => b.state === 'processing');
+      const switched = now ? ('now' as const) : router.sessions.length ? ('next' as const) : ('none' as const);
+      if (input) {
+        if (!stage.device(record.deviceId).online)
+          throw apiError({ status: 503, code: 'dispatcher_offline', message: 'Dispatcher 不在线' });
+        const prior = defaultsHeld(record);
+        const chosen = 'model' in input ? input.model : undefined;
+        if (
+          chosen &&
+          chosen.agent === prior.router.agent &&
+          chosen.model === prior.router.model &&
+          chosen.effort === prior.router.effort
+        ) {
+          const { meta, ...same } = answer(record);
+          return { ...same, switched: router.switchRequested ? ('next' as const) : ('none' as const) };
+        }
+        const temp = { ...record };
+        const file = applyFile(
+          stage,
+          temp,
+          { routerModel: chosen, provider: prior.router.provider === 'api' ? 'api' : 'subscription' },
+          chosen ? undefined : [],
+        );
+        const previous = record.preference ?? file;
+        const overrides = previous.overrides.filter((o) => o.path !== 'router.models');
+        if (chosen) overrides.push({ path: 'router.models', by: 'user' });
+        record.preference = { ...previous, overrides, router: { ...previous.router, models: file.router.models } };
+        record.routerChoice = temp.routerChoice;
+        const { agent, model, effort } = defaultsHeld(temp).router;
+        record.defaults = { ...prior, router: defaultsHeld(temp).router };
+        playCoordinator(stage, id, (demo) => {
+          const entry = systemEvent(nextSeq(demo), demo.now.toISOString(), {
+            event: 'switch_requested',
+            who: 'router',
+            model: { agent, model: model!, effort },
+            ...(!chosen ? { followsFile: true as const } : {}),
+          });
+          return {
+            ...demo,
+            work: {
+              ...demo.work,
+              entries: [...demo.work.entries, entry],
+              router: { ...router, switchRequested: switched === 'next' },
+            },
+          };
+        });
+      } else if (switched === 'next' && !router.switchRequested) playCoordinator(stage, id, demoSwitchRequested);
+      const { meta, ...result } = now ? act(id, (demo) => retryInNewSession(record, demo, true)) : answer(record);
+      return { ...result, switched };
+    });
+  }
   return {
     listCoordinators: () =>
       stage.answer('listCoordinators', () => ({
@@ -659,7 +718,7 @@ export function coordinatorCalls(stage: Stage): Calls {
       return stage.answer('reloadCoordinatorPreference', () => {
         const record = open(stage, id);
         const overrides = record.preference?.overrides ?? [];
-        const selected = (path: string) => overrides.some((o) => o.by === 'start' && o.path === path);
+        const selected = (path: string) => overrides.some((o) => o.by !== 'session' && o.path === path);
         const dropped = overrides.filter((o) => o.by === 'session').map((o) => o.path);
         const { agent, model, effort, provider } = defaultsHeld(record).router;
         const preference = applyFile(
@@ -674,6 +733,8 @@ export function coordinatorCalls(stage: Stage): Calls {
           dropped,
         );
         const { router: _router, ...updated } = act(id, (demo) => {
+          const override = preference.overrides.find((o) => o.path === 'router.models');
+          if (override && overrides.some((o) => o.path === override.path && o.by === 'user')) override.by = 'user';
           const event = systemEvent(nextSeq(demo), preference.appliedAt, {
             event: 'preference_changed',
             preference,
@@ -841,28 +902,8 @@ export function coordinatorCalls(stage: Stage): Calls {
       });
     },
     // switchRouterSession (packages/coordinator/src/commands.ts): now on a stopped batch, none before a first session.
-    switchCoordinatorRouter: (id) => {
-      stage.coordinatorWrites.push({ call: 'switch-router', id });
-      return stage.answer('switchCoordinatorRouter', () => {
-        const record = open(stage, id);
-        const { router, blocks } = record.demo.work;
-        if (
-          router.state === 'stopped' &&
-          router.reason?.code !== 'end' &&
-          blocks.some((block) => block.state === 'processing')
-        ) {
-          const { meta: _meta, ...now } = act(id, (demo) => retryInNewSession(record, demo, true));
-          return { ...now, switched: 'now' as const };
-        }
-        if (router.sessions.length === 0) {
-          const { meta: _meta, ...none } = answer(record);
-          return { ...none, switched: 'none' as const };
-        }
-        if (!router.switchRequested) playCoordinator(stage, id, demoSwitchRequested);
-        const { meta: _meta, ...next } = answer(record);
-        return { ...next, switched: 'next' as const };
-      });
-    },
+    switchCoordinatorRouter: (id) => switchRouter(id),
+    switchCoordinatorRouterModel: (id, input) => switchRouter(id, input),
     // switchWorkerSession (packages/coordinator/src/commands.ts) and the Server's refusals for it.
     switchCoordinatorWorker: (id, name) => {
       stage.coordinatorWrites.push({ call: 'switch-worker', id, name });

@@ -847,6 +847,15 @@ describe('Router 的模式和换会话（10a）', () => {
     expect(both.summary.title).toBe('New title');
   });
 
+  it('换模型和跟随配置文件各留一条记录', async () => {
+    const api = server().api;
+    const model = { agent: 'claude', model: 'claude-sonnet-5-5', effort: 'high' } as const;
+    expect(await api.switchCoordinatorRouterModel(ID, { model })).toMatchObject({ switched: 'none' });
+    expect((await api.getCoordinatorThread(ID)).entries.at(-1)?.content).toMatchObject({ model });
+    await api.switchCoordinatorRouterModel(ID, { followFile: true });
+    expect((await api.getCoordinatorThread(ID)).entries.at(-1)?.content).toMatchObject({ followsFile: true });
+  });
+
   it('Router 换会话：还没开始是 none，停着是 now，别的记下是 next', async () => {
     const fresh = server().api;
     expect(await fresh.switchCoordinatorRouter(ID)).toMatchObject({

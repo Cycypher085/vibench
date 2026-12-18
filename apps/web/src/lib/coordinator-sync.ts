@@ -4,6 +4,7 @@ import type {
   ClaudeProvider,
   CoordinatorBlockSummary,
   CreateCoordinatorInput,
+  CoordinatorRouterModelInput,
   CoordinatorRouterSwitchResponse,
   CoordinatorDetail,
   CoordinatorOverviewRead,
@@ -61,6 +62,7 @@ export type CoordinatorApi = Pick<
   | 'answerCoordinatorQuestionGroup'
   | 'renameCoordinator'
   | 'updateCoordinator'
+  | 'switchCoordinatorRouterModel'
   | 'switchCoordinatorRouter'
   | 'switchCoordinatorWorker'
   | 'reloadCoordinatorPreference'
@@ -565,10 +567,19 @@ export class CoordinatorSync {
    * Resolves with what the server did (switched now, noted for the next batch, or nothing to switch yet) and
    * the Router as it answered: a switch tried now whose session did not open still has the request.
    */
-  async switchRouter(id: string): Promise<Pick<CoordinatorRouterSwitchResponse, 'switched' | 'router'>> {
+  switchRouterModel(id: string, input: CoordinatorRouterModelInput) {
+    return this.switchRouter(id, input);
+  }
+
+  async switchRouter(
+    id: string,
+    input?: CoordinatorRouterModelInput,
+  ): Promise<Pick<CoordinatorRouterSwitchResponse, 'switched' | 'router'>> {
     let answer: CoordinatorRouterSwitchResponse | undefined;
     await this.partsCommand(id, async () => {
-      answer = await this.api.switchCoordinatorRouter(id);
+      answer = input
+        ? await this.api.switchCoordinatorRouterModel(id, input)
+        : await this.api.switchCoordinatorRouter(id);
       return answer;
     });
     return { switched: answer!.switched, router: answer!.router };

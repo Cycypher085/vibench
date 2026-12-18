@@ -1,6 +1,6 @@
 import { ROUTER_AGENTS } from './preference/router-agents.ts';
 import type { Preference } from './preference/schema.ts';
-import { applyPreference } from './preference/runtime.ts';
+import { applyPreference, changePreference, type Inspection } from './preference/runtime.ts';
 import { effectiveFeatures } from './features.ts';
 import { QUESTIONS_CANCELLED_REASON, WORKER_HANDBACK } from '@vibench/prompts';
 import { cancelWorkerQuestions, saveGroupAnswer } from './components/questions.ts';
@@ -644,30 +644,63 @@ export function retryRouter(ctx: Ctx, coordinatorId: string): { via: AttemptVia 
  * already, nothing changes. by: who, for the log. The record's look (appendEntry) sends words held by an
  * in-project session's turn of its own to a new session at once: the request is the way out of that turn.
  */
-export function switchRouterSession(ctx: Ctx, id: string, by: string): { switched: RouterSwitched } {
+export function switchRouterSession(ctx: Ctx, id: string, by: string) {
+  return ctx.db.transaction((tx) => requestRouterSwitch(ctx, tx, id, by));
+}
+
+export type RouterModelInput = { model: NonNullable<SwitchRequestedContent['model']> } | { followFile: true };
+
+export function switchRouterModel(ctx: Ctx, id: string, input: RouterModelInput, by: string, inspection?: Inspection) {
   return ctx.db.transaction((tx) => {
-    const coordinator = requireState(tx, id, 'open');
-    const switched = ((): RouterSwitched => {
-      if (
-        coordinator.routerState === 'stopped' &&
-        coordinator.routerReason?.code !== 'end' &&
-        processingBatch(tx, id)
-      ) {
-        setRouterSwitch(tx, id, true);
-        personRetries(ctx, tx, { ...coordinator, routerSwitch: true }, 'replace');
-        return 'now';
-      }
-      if (!lastRouterSession(tx, id)) return 'none';
-      if (!coordinator.routerSwitch) {
-        setRouterSwitch(tx, id, true);
-        lifecycleEntry(ctx, tx, id, { event: 'switch_requested', who: 'router' }, ctx.now());
-        ctx.changed(id);
-      }
-      return 'next';
-    })();
-    ctx.log.info('a new Router session asked for', { coordinatorId: id, by, switched });
-    return { switched };
+    const row = requireState(tx, id, 'open');
+    if ('model' in input) {
+      const { agent, model, effort } = input.model;
+      const current = row.defaults.router;
+      if (agent === current.agent && model === current.model && effort === current.effort)
+        return { switched: (row.routerSwitch ? 'next' : 'none') as RouterSwitched };
+      changePreference(
+        ctx,
+        tx,
+        id,
+        undefined,
+        { router: { models: [[agent, model, effort].filter(Boolean).join('/')] } },
+        'user',
+      );
+    } else {
+      if (!inspection) throw new Error('missing file inspection');
+      changePreference(ctx, tx, id, inspection, {}, 'user');
+    }
+    const { agent, model, effort } = requireState(tx, id, 'open').defaults.router;
+    if (!model) throw new Error('missing resolved model');
+    return requestRouterSwitch(ctx, tx, id, by, {
+      event: 'switch_requested',
+      who: 'router',
+      model: { agent, model, effort },
+      ...('followFile' in input ? { followsFile: true } : {}),
+    });
   });
+}
+
+function requestRouterSwitch(
+  ctx: Ctx,
+  tx: Tx,
+  id: string,
+  by: string,
+  record?: SwitchRequestedContent,
+): { switched: RouterSwitched } {
+  const coordinator = requireState(tx, id, 'open');
+  const retry =
+    coordinator.routerState === 'stopped' && coordinator.routerReason?.code !== 'end' && processingBatch(tx, id);
+  const switched = retry ? 'now' : lastRouterSession(tx, id) ? 'next' : 'none';
+  const requested = switched === 'next' && !coordinator.routerSwitch;
+  if (retry || requested) setRouterSwitch(tx, id, true);
+  if (record || requested) {
+    lifecycleEntry(ctx, tx, id, record ?? { event: 'switch_requested', who: 'router' }, ctx.now());
+    ctx.changed(id);
+  }
+  if (retry) personRetries(ctx, tx, { ...coordinator, routerSwitch: true }, 'replace');
+  ctx.log.info('a new Router session asked for', { coordinatorId: id, by, switched });
+  return { switched };
 }
 
 /**

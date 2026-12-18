@@ -73,7 +73,7 @@ export interface RoleLine {
 export interface PreferenceView {
   source: string;
   files: { scope: string; path: string }[];
-  overrides: { path: string }[];
+  overrides: { path: string; by?: 'user' | 'session' | 'start' }[];
   roles: RoleLine[];
   guidelines: string;
   router: { models: Models; readProject: boolean; notify: boolean };
@@ -122,7 +122,12 @@ export function preferenceText(p: PreferenceView, options: { models?: boolean } 
   const file = p.files.find((f) => f.scope === p.source);
   return [
     'Config file: ' + (file ? file.path + ' (' + file.scope + ')' : 'none, built-in'),
-    ...(p.overrides.length ? ['Changed for this Coordinator only: ' + p.overrides.map((o) => o.path).join(', ')] : []),
+    ...(p.overrides.length
+      ? [
+          'Changed for this Coordinator only: ' +
+            p.overrides.map((o) => (o.by === 'user' ? o.path + ' (chosen by the user)' : o.path)).join(', '),
+        ]
+      : []),
     ...(options.models
       ? [
           'Router: ' +

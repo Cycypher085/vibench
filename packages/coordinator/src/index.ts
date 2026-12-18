@@ -64,6 +64,8 @@ import {
   type SayOptions,
   retryRouter,
   say,
+  switchRouterModel,
+  type RouterModelInput,
   switchRouterSession,
   switchWorkerSession,
   rename,
@@ -315,6 +317,7 @@ export interface Coordinators {
    * The user asks for a new session of the Router (10a): now when it is stopped (a retry in a new session),
    * none when it never had one, next otherwise (when something is sent to it next, it being free).
    */
+  switchRouterModel(id: string, input: RouterModelInput, by: string): Promise<{ switched: RouterSwitched }>;
   switchRouterSession(id: string, by: string): { switched: RouterSwitched };
   callTool(caller: ToolCaller, name: string, args: unknown): ToolResult;
   /** callTool for a tool that may wait (submit_artifact); the same as callTool for any other. */
@@ -472,6 +475,13 @@ export function createCoordinators(host: CoordinatorsHost, options: Coordinators
     retryRouter: (coordinatorId) => retryRouter(ctx, coordinatorId),
     switchWorkerSession: (id, name, by) => switchWorkerSession(ctx, id, name, by),
     nextInputSwitch: (id, name) => nextInputSwitch(ctx, ctx.db, id, name),
+    async switchRouterModel(id, input, by) {
+      if ('model' in input) return switchRouterModel(ctx, id, input, by);
+      const row = coordinatorRow(ctx.db, id);
+      if (!row) throw new CoordinatorsError('not_found', 'Coordinator 不存在');
+      if (row.status !== 'open') throw new PreferenceError('ended', '这个 Coordinator 已经结束');
+      return switchRouterModel(ctx, id, input, by, await inspectPreference(ctx, row, row.defaults.router.provider));
+    },
     switchRouterSession: (id, by) => switchRouterSession(ctx, id, by),
     callTool: (caller, name, args) => callTool(ctx, caller, name, args),
     callToolAsync: (caller, name, args) => callToolAsync(ctx, caller, name, args),

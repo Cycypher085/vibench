@@ -6,6 +6,10 @@
 
 ## 会话与执行
 
+### KI-191 · Coordinator 从 Claude API 切到其他 Agent 再切回时使用订阅（2026-12-18 登记）
+
+用 Claude API 开工后，通过「换个模型」或 `set_preference` 切到 Codex 或 Antigravity，再切回 Claude，会消耗订阅额度。Provider 只存在当前模型快照里，切走后丢失。需要继续用 API 时，重新用 Claude API 开工。后续可把 Provider 单独存在 Coordinator 上。
+
 ### 删除会话的有意简化（2026-11-06）
 
 按「删除会话与清空会话」计划保留以下边界，不列为待修故障：被删会话不能从 Vibench 恢复，Agent 本地记录仍保留且不自动清理；验证 / Code Review 的序号（第 N 次）复用，旧截图或链接可能指向新内容（plan 和产物的版本号不复用，见 `server-api.md`「版本是怎么来的」；产物整个删光后同名再交从 V1 重来）；活动的 sessionItemId 暂无索引，删除先按 issueId 过滤；新主会话只重算提问、plan 审阅或 error 关注，不恢复其他历史关注原因。

@@ -13,11 +13,11 @@ import {
   switchedWords,
 } from '../../lib/coordinator-lifecycle.ts';
 import { type CoordinatorSession, contextWords, sessionEffort, sessionTimes } from '../../lib/session-facts.ts';
-import { homePath } from '../../lib/start-preference.ts';
+import { homePath, sameModel } from '../../lib/start-preference.ts';
 import { useDeviceDirectory } from '../session/AgentSelector.tsx';
 import { useNow } from '../workbench/use-now.ts';
 import type { CoordinatorActions, CoordinatorWork } from './CoordinatorWorkPage.tsx';
-import { ModelFace } from './Models.tsx';
+import { CoordinatorModelPicker, ModelFace } from './Models.tsx';
 import { Line, useNote } from './preference.tsx';
 import { PreferenceSection } from './PreferenceSection.tsx';
 import './title-menu.css';
@@ -26,7 +26,13 @@ import './title-menu.css';
 interface Props
   extends Pick<
     CoordinatorActions,
-    'onRename' | 'onEnd' | 'onReopen' | 'onReloadPreference' | 'onSwitchRouter' | 'routerPending'
+    | 'onRename'
+    | 'onEnd'
+    | 'onReopen'
+    | 'onReloadPreference'
+    | 'onSwitchRouterModel'
+    | 'onSwitchRouter'
+    | 'routerPending'
   > {
   work: CoordinatorWork;
   /** The Router is on a turn or has words queued: End stops them too. */
@@ -42,13 +48,15 @@ export function TitleMenu({
   onEnd,
   onReopen,
   onReloadPreference,
+  onSwitchRouterModel,
   onSwitchRouter,
   routerPending,
 }: Props) {
   const [mode, setMode] = useState<'menu' | 'rename' | 'end'>('menu');
   const { meta, where, life, router } = work;
   const ended = life.state === 'ended';
-  const { data: entries } = useDeviceDirectory(meta?.deviceId);
+  const directory = useDeviceDirectory(meta?.deviceId);
+  const entries = directory.data;
   // Only on the Coordinator's own page: the demo stories draw the menu without a route.
   const { coordinatorId } = useParams();
   const onKeyDown = (event: KeyboardEvent) => {
@@ -117,6 +125,9 @@ export function TitleMenu({
               api={meta?.defaults.router.provider === 'api'}
               entries={entries}
               busy={routerPending}
+              directory={directory}
+              meta={meta}
+              onModel={ended ? undefined : onSwitchRouterModel}
               onSwitch={ended ? undefined : onSwitchRouter}
             />
             {meta && (
@@ -124,6 +135,7 @@ export function TitleMenu({
                 <hr />
                 <PreferenceSection
                   meta={meta}
+                  switchRequested={router.switchRequested}
                   session={ended ? null : router.session}
                   entries={entries}
                   reload={ended ? undefined : onReloadPreference}
@@ -144,8 +156,14 @@ function Session({
   api,
   entries,
   busy,
+  directory,
+  meta,
+  onModel,
   onSwitch,
 }: {
+  directory: ReturnType<typeof useDeviceDirectory>;
+  meta: CoordinatorWork['meta'];
+  onModel?: CoordinatorActions['onSwitchRouterModel'];
   router: CoordinatorWork['router'];
   /** When the Coordinator ended; null while it has not. */
   endedAt: string | null;
@@ -156,6 +174,10 @@ function Session({
   onSwitch?: () => Promise<RouterSwitchAnswer>;
 }) {
   const { session, switchRequested } = router;
+  const configured = meta?.defaults.router;
+  const current = configured?.model
+    ? { agent: configured.agent, model: configured.model, effort: configured.effort }
+    : undefined;
   const about = useNote(
     '当前会话',
     <>
@@ -164,6 +186,7 @@ function Session({
         <b>Last</b> 从它上一次收到或发出消息算起。
       </p>
       <p>换一条会话，就是开一条新会话接着做，它会收到一份到目前为止的简报。Coordinator 开始忘事、答非所问时用。</p>
+      <p>换个模型：选一个新模型，下一批话送进用它的新会话，同样带着简报。重新读取配置文件也不会把它改回去。</p>
     </>,
   );
   // held: a switch that did not happen, said only while that request stands (heldSwitchWords, KI-159).
@@ -173,12 +196,12 @@ function Session({
     failed: boolean;
     held: HeldSwitch | null;
   }>({ pending: false, said: null, failed: false, held: null });
-  const ask = () => {
+  const ask = (input?: Parameters<NonNullable<typeof onModel>>[0]) => {
     setState({ pending: true, said: null, failed: false, held: null });
-    onSwitch!().then(
+    (input ? onModel!(input) : onSwitch!()).then(
       (answer) => {
         const held = heldSwitch(answer);
-        setState({ pending: false, said: held ? null : switchedWords(answer).text, failed: false, held });
+        setState({ pending: false, said: held ? null : switchedWords(answer, !!input).text, failed: false, held });
       },
       (error: unknown) => setState({ pending: false, said: commandFailure('switch', error), failed: true, held: null }),
     );
@@ -193,13 +216,26 @@ function Session({
     <section aria-label="当前会话">
       <Line
         acts={
-          session &&
-          onSwitch &&
-          !asked && (
-            <button type="button" className="pf-link" disabled={state.pending || busy} onClick={ask}>
-              换一条会话
-            </button>
-          )
+          <>
+            {onModel && (
+              <CoordinatorModelPicker
+                switching
+                directory={directory}
+                disabled={!!(state.pending || busy)}
+                value={current}
+                changed={!!meta?.preference?.overrides.some((o) => o.path === 'router.models')}
+                onChoose={(model) => {
+                  if (model && current && sameModel(model, current)) return;
+                  ask(model ? { model } : { followFile: true });
+                }}
+              />
+            )}
+            {session && onSwitch && !asked && (
+              <button type="button" className="pf-link" disabled={state.pending || busy} onClick={() => ask()}>
+                换一条会话
+              </button>
+            )}
+          </>
         }
       >
         {!session

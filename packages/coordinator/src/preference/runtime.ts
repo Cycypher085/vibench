@@ -125,8 +125,7 @@ function legacy(row: CoordinatorRow, at: string): Preference {
     })),
   };
 }
-function reload(current: Preference, inspection: Inspection) {
-  const { files, catalog } = inspection;
+function checkFiles({ files }: Inspection) {
   const failed = files.filter((f) => f.state === 'unreadable' || f.state === 'invalid');
   if (failed.length)
     throw new PreferenceError(
@@ -142,6 +141,23 @@ function reload(current: Preference, inspection: Inspection) {
         .join('\n'),
     );
   if (!files.some((f) => f.data)) throw new PreferenceError('missing', '没有找到 coordinator.yaml');
+}
+function followFile(current: Preference, inspection: Inspection) {
+  checkFiles(inspection);
+  const { models } = effectivePreference(inspection.files, inspection).router;
+  return {
+    preference: {
+      ...current,
+      router: { ...current.router, models },
+      appliedAt: inspection.appliedAt,
+      overrides: current.overrides.filter((o) => o.path !== 'router.models'),
+    },
+    dropped: [],
+  };
+}
+function reload(current: Preference, inspection: Inspection) {
+  checkFiles(inspection);
+  const { files, catalog } = inspection;
   const start: NonNullable<Patch['router']> = {};
   const dropped: string[] = [];
   for (const { by, path } of current.overrides) {
@@ -157,9 +173,12 @@ function reload(current: Preference, inspection: Inspection) {
       else dropped.push(path);
     }
   }
-  return { preference: effectivePreference(files, inspection, start), dropped };
+  const preference = effectivePreference(files, inspection, start);
+  const model = preference.overrides.find((o) => o.path === 'router.models');
+  if (model && current.overrides.some((o) => o.path === model.path && o.by === 'user')) model.by = 'user';
+  return { preference, dropped };
 }
-function patch(current: Preference, input: Patch, catalog: AgentCatalog, at: string) {
+function patch(current: Preference, input: Patch, catalog: AgentCatalog, at: string, by: 'session' | 'user') {
   const names = new Set(current.roles.map((r) => r.name));
   const seen = new Set<string>();
   const problems: string[] = [];
@@ -171,18 +190,29 @@ function patch(current: Preference, input: Patch, catalog: AgentCatalog, at: str
   }
   if (names.size > 30) problems.push('最多 30 个 role');
   if (problems.length) throw new PreferenceError('invalid', problems.join('\n'));
-  return { preference: { ...patchPreference(current, input, catalog), appliedAt: at }, dropped: [] };
+  return { preference: { ...patchPreference(current, input, catalog, by), appliedAt: at }, dropped: [] };
 }
-export function changePreference(ctx: Ctx, tx: Tx, id: string, inspection: Inspection | undefined, input: Patch = {}) {
+export function changePreference(
+  ctx: Ctx,
+  tx: Tx,
+  id: string,
+  inspection: Inspection | undefined,
+  input: Patch = {},
+  by: 'session' | 'user' = 'session',
+) {
   const row = coordinatorRow(tx, id);
   if (row?.status !== 'open') throw new PreferenceError('ended', '这个 Coordinator 已经结束');
   const provider = row.defaults.router.provider;
   const current = row.preference ?? legacy(row, ctx.now());
   const catalog = inspection?.catalog ?? ctx.host.agentCatalog?.(row.deviceId, row.createdBy, provider) ?? {};
-  const { preference, dropped } = inspection ? reload(current, inspection) : patch(current, input, catalog, ctx.now());
+  const { preference, dropped } = inspection
+    ? by === 'user'
+      ? followFile(current, inspection)
+      : reload(current, inspection)
+    : patch(current, input, catalog, ctx.now(), by);
   const next = applyPreference(preference, provider, catalog);
   updateCoordinator(tx, id, { ...next, features: { ...row.features, ...next.features }, updatedAt: ctx.now() });
-  if (inspection)
+  if (inspection && by === 'session')
     appendEntry(ctx, tx, id, {
       at: ctx.now(),
       kind: 'system.event',

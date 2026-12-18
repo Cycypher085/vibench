@@ -1388,6 +1388,8 @@ Server 原样保存正文，写入一条 `comment` 活动，作者是 `{ type: '
 
 ### Agent、Model 与 Effort
 
+Coordinator 的 `preference.overrides[].by` 记录每项设置最后一次修改的来源。重新读取时保留开工选择（`start`）和用户中途选择的模型（`user`），模型不可用时取消覆盖，回到文件并列入 `dropped`。Coordinator 通过工具修改的项（`session`）全部取消。菜单与 `set_preference reload:true` 使用同一规则。
+
 Issue、会话、preset 与 Worker 可以选 Antigravity（`agy`）。设备只列 Gemini 模型，模型与 effort 分开，例如 `gemini-4-neon` 和 `low`。Preference 可写 `agy/gemini-4-neon/high`。Provider 省略或为 null，支持规划审阅和提问卡片，暂不支持 Side Agent。规划回合成功结束后取最后一份要求反馈的计划，批注在原会话里发回，执行另开会话。提问按属性名回答，单选传选项值，多选传数组，自填另传到对应的 `_other` 属性。取消时回 `action: cancel`。设备只显示 Gemini 的 5 小时和 7 天已用比例及重置时间，查询失败保留上次观测。上下文占用按已用 token 除以窗口大小计算。Router 仍只用 Claude。
 
 初始会话读取 Issue 的 `agent/model/effort`。切换 Agent 必须同时指定模型；换 Agent 或模型而没有提供 effort 时清空旧 effort。启动后初始配置只读。
@@ -2883,6 +2885,7 @@ API 139 在概况的 `status` 部分加 `overviewCard.previous`，值为最近�
 | `PATCH /api/coordinators/:id`，正文 `{ title }` | 200，`{ rev, summary, meta }`。标题去掉首尾空白后为非空单行，最多 80 个 Unicode 码点。 |
 | `POST /api/coordinators/:id/end`、`…/reopen`，空正文 | 200，`{ rev, summary, meta, router }`。End 写入 `endedAt` 并请求停止 Router 和 active Worker，保留历史。Reopen 清除结束时间，恢复处理。Thread 上各记一条 `system.event`（`coordinator_ended`、`coordinator_reopened`）；程序自己结束的那条多带 `cause: 'system_upgrade'`（API 93），这个接口结束的不带。 |
 | `POST /api/coordinators/:id/router/retry` | 200，`{ rev, summary, router }`。 |
+| `POST /api/coordinators/:id/router/switch-model` | API 148。正文为 `{ model: { agent, model, effort } }` 或 `{ followFile: true }`。后者只采用文件中的 Coordinator 模型，移除这项覆盖。设置与换会话请求一起提交，返回同 switch-session。每次修改记一条 `switch_requested`，带 `model`，回到文件时另带 `followsFile: true`。相同选择不写入。不可用 422，离线 503，已结束 409，不存在 404。 |
 | `POST /api/coordinators/:id/router/switch-session` | 200，`{ rev, summary, router, switched }`。`none` 表示第一条会话尚未开。`next` 表示已记下要求，等下一批输入且会话满足切换条件时换；第一次记下时 Thread 末尾多一条 `switch_requested`（API 113），已经要求过的不再多。`now` 表示 Router 停在未处理完的批次上，已当场发起一次新会话的尝试：新会话开不出来（例如隔离目录给不出）时，响应里 `router.switchRequested` 仍是真、`router.reason.code` 是 `start_failed`，要求留到之后第一条开出来的会话，Web 据此说没换成。 |
 | `POST /api/coordinators/:id/workers/:name/switch-session` | 200，`{ rev }`。给活跃的 `advisor` 记下换会话的请求，在它空着且收到下一条输入时生效。 |
 | `POST /api/coordinators/:id/workers/:name/interrupt` | 200，`{ rev, entry }`。记下 `interrupt_requested` 并请求打断当前回合。回合结果由后续的 `worker.turn_end` 给出。 |

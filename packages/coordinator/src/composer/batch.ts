@@ -103,7 +103,8 @@ export function entryText(entry: EntryRow): string {
   if (entry.kind === 'system.event' && content.workerSession) return workerEventText(content, entry.links);
   if (entry.kind === 'system.event' && content.event === 'session_switched')
     return sessionSwitchedText(content as unknown as SessionSwitched, entry.links);
-  if (entry.kind === 'system.event' && content.event === 'switch_requested') return switchRequestedText();
+  if (entry.kind === 'system.event' && content.event === 'switch_requested')
+    return switchRequestedText(content.model as Parameters<typeof switchRequestedText>[0]);
   const clock = clockRecordText(entry);
   if (clock !== null) return clock;
   const direct = directRecordText(entry);

@@ -53,6 +53,7 @@ import type {
   CoordinatorQuestionGroupAnswerResponse,
   CoordinatorRenameResponse,
   CoordinatorRetryResponse,
+  CoordinatorRouterModelInput,
   CoordinatorRouterSwitchResponse,
   CoordinatorCancelMessageResponse,
   CoordinatorWorkerActionResponse,
@@ -491,16 +492,27 @@ export function createApiClient(options: ApiClientOptions = {}) {
       post<CoordinatorWorkReportLabels>(`/api/coordinators/${encodeURIComponent(id)}/work-report/rewrite`),
     /** The user's edits: a public title changed, hidden or let through as it is. */
     saveWorkReportLabels: (id: string, input: CoordinatorWorkReportLabelsInput) =>
-      request<CoordinatorWorkReportLabels>('PUT', `/api/coordinators/${encodeURIComponent(id)}/work-report/labels`, input),
+      request<CoordinatorWorkReportLabels>(
+        'PUT',
+        `/api/coordinators/${encodeURIComponent(id)}/work-report/labels`,
+        input,
+      ),
     /**
      * The titles the user lets the command line put in its public version, with the text the page showed:
      * one whose text is not what the Server has, or that is not in 「可以放出」, is left out. Web login only.
      */
     confirmWorkReportLabels: (id: string, input: CoordinatorWorkReportConfirmationInput) =>
-      request<CoordinatorWorkReportLabels>('PUT', `/api/coordinators/${encodeURIComponent(id)}/work-report/confirmed`, input),
+      request<CoordinatorWorkReportLabels>(
+        'PUT',
+        `/api/coordinators/${encodeURIComponent(id)}/work-report/confirmed`,
+        input,
+      ),
     /** Takes back every confirmation of this report: the command line puts out no title again. Web login only. */
     revokeWorkReportConfirmations: (id: string) =>
-      request<CoordinatorWorkReportLabels>('DELETE', `/api/coordinators/${encodeURIComponent(id)}/work-report/confirmed`),
+      request<CoordinatorWorkReportLabels>(
+        'DELETE',
+        `/api/coordinators/${encodeURIComponent(id)}/work-report/confirmed`,
+      ),
     /** Starts measuring a device, or joins the one under way; 503 dispatcher_offline while it is offline. */
     measureStorage: (deviceId: string) =>
       post<StorageMeasureResponse>(`/api/storage/${encodeURIComponent(deviceId)}/measure`),
@@ -658,6 +670,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
     updateCoordinator: (id: string, input: UpdateCoordinatorInput) =>
       request<CoordinatorRenameResponse>('PATCH', coordinatorPath(id), input),
     /** A new Router session: now when it stopped on a batch, else at its next batch; none before it started. */
+    switchCoordinatorRouterModel: (id: string, input: CoordinatorRouterModelInput) =>
+      post<CoordinatorRouterSwitchResponse>(`${coordinatorPath(id)}/router/switch-model`, input),
     switchCoordinatorRouter: (id: string) =>
       post<CoordinatorRouterSwitchResponse>(`${coordinatorPath(id)}/router/switch-session`),
     /** A new session for a full-context Worker at its next input. */

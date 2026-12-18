@@ -351,12 +351,16 @@ it('projects all Task notes in write order with the original authors', async () 
 
 it('keeps Coordinator and actual session reads cookie-only, including historical Worker registrations', async () => {
   const { server, dispatcher, project, host, coordinators, user } = await coordinatorProject();
-  const issue = await startedBy(server, createIssue(server, project.id, {
-    start: true,
-    agent: 'claude',
-    model: 'claude-sonnet-5-5',
-    effort: 'high',
-  }), dispatcher);
+  const issue = await startedBy(
+    server,
+    createIssue(server, project.id, {
+      start: true,
+      agent: 'claude',
+      model: 'claude-sonnet-5-5',
+      effort: 'high',
+    }),
+    dispatcher,
+  );
   const sessionId: string = issue.run.session.id;
   const session = server.anonymous();
   session.extraHeaders['X-Vibench-Session'] = sessionId;
@@ -678,4 +682,18 @@ it('keeps a large first read below 110 KB gzip and one Worker step below 10 KB r
   const step = (await server.api.get(path + '?have=' + have)).body;
   expect(Object.keys(step.parts).sort()).toEqual(['summary', 'workerStates']);
   expect(Buffer.byteLength(JSON.stringify(step))).toBeLessThanOrEqual(10000);
+});
+
+it('switches to Sonnet high and rejects invalid or closed targets', async () => {
+  const { server, host, project, user } = await coordinatorProject();
+  const id = await host.create(project.id, user);
+  const model = { agent: 'claude', model: 'claude-sonnet-5-5', effort: 'high' };
+  const change = (input: unknown, target = id) => server.api.post(root + '/' + target + '/router/switch-model', input);
+  expect((await change({ model }, 'missing')).status).toBe(404);
+  expect((await change({ model, followFile: true })).status).toBe(400);
+  expect((await change({ model: { ...model, agent: 'unknown' } })).status).toBe(400);
+  expect((await change({ model: { ...model, model: 'missing' } })).status).toBe(422);
+  expect(await change({ model })).toMatchObject({ status: 200, body: { switched: 'none' } });
+  await server.api.post(root + '/' + id + '/end');
+  expect((await change({ model })).status).toBe(409);
 });

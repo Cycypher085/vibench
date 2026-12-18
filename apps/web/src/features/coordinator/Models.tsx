@@ -39,6 +39,7 @@ export function ModelFace({
  * from inside it, comes above it.
  */
 export function CoordinatorModelPicker({
+  switching,
   directory,
   disabled,
   value,
@@ -46,6 +47,7 @@ export function CoordinatorModelPicker({
   changed,
   onChoose,
 }: {
+  switching?: boolean;
   directory: AgentDirectory;
   disabled: boolean;
   value?: CoordinatorModelChoice;
@@ -68,18 +70,24 @@ export function CoordinatorModelPicker({
   return (
     <Popover open={open && !disabled} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="model-pick"
-          data-changed={changed || undefined}
-          data-bad={gone || (!value && file?.kind === 'none') || undefined}
-          disabled={disabled}
-        >
-          <span className="sr-only">Coordinator 的模型：</span>
-          {shown ? <ModelFace choice={shown} entries={entries} /> : <span className="model-words">{words}</span>}
-          {gone && <span>· {MISSING_WORDS}</span>}
-          <ChevronDown size={12} aria-hidden />
-        </button>
+        {switching ? (
+          <button type="button" className="pf-link" disabled={disabled}>
+            换个模型
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="model-pick"
+            data-changed={changed || undefined}
+            data-bad={gone || (!value && file?.kind === 'none') || undefined}
+            disabled={disabled}
+          >
+            <span className="sr-only">Coordinator 的模型：</span>
+            {shown ? <ModelFace choice={shown} entries={entries} /> : <span className="model-words">{words}</span>}
+            {gone && <span>· {MISSING_WORDS}</span>}
+            <ChevronDown size={12} aria-hidden />
+          </button>
+        )}
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -100,13 +108,18 @@ export function CoordinatorModelPicker({
           effortOptional
           providerLocked
           value={value ? { ...value, provider: providerOf(value) } : null}
-          follow={{
-            label: '跟随配置文件',
-            current: file?.kind === 'runs' ? { ...file.choice, provider: providerOf(file.choice) } : null,
-          }}
-          onChange={(next) =>
-            onChoose(next ? { agent: next.agent, model: next.model, effort: next.effort ?? null } : undefined)
+          follow={
+            switching && !changed
+              ? undefined
+              : {
+                  label: '跟随配置文件',
+                  current: file?.kind === 'runs' ? { ...file.choice, provider: providerOf(file.choice) } : null,
+                }
           }
+          onChange={(next) => {
+            if (switching) setOpen(false);
+            onChoose(next ? { agent: next.agent, model: next.model, effort: next.effort ?? null } : undefined);
+          }}
         />
       </PopoverContent>
     </Popover>

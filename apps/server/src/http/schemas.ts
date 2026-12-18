@@ -521,6 +521,12 @@ export const coordinatorQuestionGroupParam = z
   .regex(/^[1-9]\d*$/)
   .pipe(z.coerce.number<string>().int().positive());
 export const coordinatorPresenceBody = z.object({ idleMs: z.number().int().min(0).max(600_000) }).strict();
+export const coordinatorRouterModelBody = z.union([
+  z.strictObject({
+    model: z.strictObject({ agent: agentChoiceSchema, model: filled('Model'), effort: z.string().min(1).nullable() }),
+  }),
+  z.strictObject({ followFile: z.literal(true) }),
+]);
 export const coordinatorReadBody = z.object({ seq: z.number().int().positive() }).strict();
 export const coordinatorGroupAnswerBody = z
   .object({
@@ -742,9 +748,7 @@ export const saveAgentPresetBody = z
 const STREAM_SESSIONS = 32;
 export const streamQuerySessionIds = z.array(z.string()).max(STREAM_SESSIONS);
 export const devicePermissionParam = z.enum([...permissionId.options, 'automation']);
-export const requestDevicePermissionBody = z
-  .object({ mode: z.enum(['ask', 'settings']).optional() })
-  .strict();
+export const requestDevicePermissionBody = z.object({ mode: z.enum(['ask', 'settings']).optional() }).strict();
 
 export const streamSessionsBody = z
   .object({ sessionIds: z.array(z.string().min(1).max(200)).max(STREAM_SESSIONS) })

@@ -130,6 +130,47 @@ describe('the snapshot', () => {
   });
 });
 
+for (const state of ['first', 'busy', 'idle', 'asked', 'stopped']) {
+  it('switches the model atomically when ' + state, async () => {
+    const { w, id } =
+      state === 'first' ? await world().then((w) => ({ w, id: w.create({ defaults: initial }) })) : await processing();
+    if (state === 'idle') {
+      await w.turn(id, { reply: 'ok' });
+      await w.tick(4000);
+    }
+    if (state === 'asked') w.coordinators.switchRouterSession(id, 'user');
+    if (state === 'stopped') await w.turn(id, { end: 'error' });
+    const before = w.thread(id);
+    const change = (model: RoleDefaults['router'] & { model: string }) =>
+      w.coordinators.switchRouterModel(id, { model }, 'user');
+    await expect(change({ ...sonnet, model: 'unknown' })).rejects.toMatchObject({ code: 'unavailable' });
+    await change(sonnet);
+    expect(w.thread(id)).toEqual(before);
+    expect(w.coordinator(id).routerSwitch).toBe(state === 'asked');
+    expect(await change(haiku)).toEqual({
+      switched: state === 'first' ? 'none' : state === 'stopped' ? 'now' : 'next',
+    });
+    expect(w.coordinator(id).preference?.overrides).toContainEqual({ path: 'router.models', by: 'user' });
+    expect(w.thread(id)[before.length]?.content).toMatchObject({ event: 'switch_requested', model: haiku });
+    if (state === 'busy' || state === 'asked') {
+      expect(w.runner.of('stop', w.current(id))).toHaveLength(0);
+      await w.turn(id, { reply: 'ok' });
+      await w.tick(4000);
+    }
+    if (state !== 'stopped') w.say(id, 'next');
+    await w.settle();
+    expect(w.runner.of('start', w.current(id))[0]?.payload).toMatchObject(haiku);
+  });
+}
+
+it('currently loses the Claude API provider across an agent change', async () => {
+  const w = await world();
+  const id = w.create({ defaults: { ...initial, router: { ...sonnet, provider: 'api' } } });
+  await w.coordinators.switchRouterModel(id, { model: codex }, 'user');
+  await w.coordinators.switchRouterModel(id, { model: sonnet }, 'user');
+  expect(w.coordinator(id).defaults.router).toEqual(sonnet);
+});
+
 describe('what is refused', () => {
   const bad = [
     ['an unsupported Router', { router: { ...codex, agent: 'unknown' }, default: sonnet }],

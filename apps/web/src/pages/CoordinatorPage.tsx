@@ -1,15 +1,18 @@
-import { memo, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  memo,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useIsMutating, useMutation, useMutationState } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useCoordinator, useCoordinatorList, useWatchedSession } from '@/app/coordinator-queries.ts';
 import { paths } from '@/app/paths.ts';
-import {
-  useClaudeApiCredentials,
-  useDevices,
-  useProjects,
-  useStreamState,
-  useTimeline,
-} from '@/app/queries.ts';
+import { useClaudeApiCredentials, useDevices, useProjects, useStreamState, useTimeline } from '@/app/queries.ts';
 import { afterCancelled, answerDrafts, api, coordinatorDrafts, sync } from '@/app/runtime.ts';
 import { CallDetail } from '@/features/coordinator/CallDetail.tsx';
 import { CoordinatorFileViewer } from '@/features/coordinator/CoordinatorFileViewer.tsx';
@@ -261,6 +264,11 @@ const Opened = memo(function Opened({
   const routerKey = ['coordinator-router', id];
   const routerPending = useIsMutating({ mutationKey: routerKey }) > 0;
   const retry = useMutation({ mutationKey: routerKey, mutationFn: () => sync.coordinators.retry(id) });
+  const switchModel = useMutation({
+    mutationKey: routerKey,
+    mutationFn: (input: import('@/lib/api/types.ts').CoordinatorRouterModelInput) =>
+      sync.coordinators.switchRouterModel(id, input),
+  });
   const switchRouter = useMutation({ mutationKey: routerKey, mutationFn: () => sync.coordinators.switchRouter(id) });
   const device = useDevices().data?.find((each) => each.id === meta.deviceId);
   const credentials = useClaudeApiCredentials().data;
@@ -620,6 +628,7 @@ const Opened = memo(function Opened({
       routerPending={routerPending}
       onRetry={ended ? undefined : () => command('retry', () => retry.mutateAsync())}
       onReloadPreference={ended ? undefined : () => sync.coordinators.reloadPreference(id)}
+      onSwitchRouterModel={ended ? undefined : switchModel.mutateAsync}
       onSwitchRouter={ended ? undefined : () => switchRouter.mutateAsync()}
       onSwitchWorker={ended ? undefined : (name) => sync.coordinators.switchWorker(id, name)}
       cancelling={{

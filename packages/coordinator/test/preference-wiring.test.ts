@@ -158,3 +158,58 @@ it('renders configuration once, keeping models in the tools and reload notice on
   }
   expect(brief().split('  literal  ')).toHaveLength(2);
 });
+
+const userModel = { agent: 'claude', model: 'haiku', effort: null } as const;
+for (const by of ['start', 'user', 'session'] as const) {
+  for (const available of [true, false]) {
+    it('reloads ' + by + ' with available=' + available, async () => {
+      const { w, id, files } = await setup();
+      files.write(path, yaml);
+      const saved = effectivePreference(
+        [],
+        { catalog, builtin: yaml, appliedAt: 'today' },
+        { models: ['haiku'], notify: false },
+      );
+      saved.overrides.find((o) => o.path === 'router.models')!.by = by;
+      w.db.transaction((tx) => updateCoordinator(tx, id, { preference: saved }));
+      if (!available) w.host.agentCatalog = () => ({ claude: { sonnet: [] } });
+      const keep = available && by !== 'session';
+      expect(await w.coordinators.reloadPreference(id)).toEqual(keep ? [] : ['router.models']);
+      const row = w.coordinator(id);
+      expect(row.defaults.router.model).toBe(keep ? 'haiku' : 'sonnet');
+      expect(row.preference?.overrides.find((o) => o.path === 'router.models')?.by).toBe(keep ? by : undefined);
+      expect(row.features.notify_router).toBe(false);
+    });
+  }
+}
+it('preserves user choice across tool reload and follows only the file model on request', async () => {
+  const { w, id, files, set } = await setup();
+  files.write(path, yaml);
+  const change = () => w.coordinators.switchRouterModel(id, { model: userModel }, 'user');
+  await change();
+  expect(await set({ guidelines: 'temp' })).toMatchObject({ ok: true });
+  expect(await set({ reload: true })).toMatchObject({ ok: true });
+  expect(w.call(id, 'read_status')).toMatchObject({
+    ok: true,
+    text: expect.stringContaining('router.models (chosen by the user)'),
+  });
+  expect(w.coordinator(id).preference?.guidelines).toBe('  literal  ');
+  expect(await set({ router: { models: ['sonnet'] }, guidelines: 'keep' })).toMatchObject({ ok: true });
+  expect(w.coordinator(id).preference?.overrides).toContainEqual({ path: 'router.models', by: 'session' });
+  await change();
+  expect(entryText(w.thread(id).at(-1)!)).toContain('haiku');
+  const follow = () => w.coordinators.switchRouterModel(id, { followFile: true }, 'user');
+  files.fail('read', 'dispatcher_offline');
+  const before = w.coordinator(id);
+  await expect(follow()).rejects.toMatchObject({ code: 'offline' });
+  expect(w.coordinator(id)).toEqual(before);
+  expect(await follow()).toEqual({ switched: 'next' });
+  expect(w.coordinator(id)).toMatchObject({
+    defaults: { router: { model: 'sonnet' } },
+    preference: { guidelines: 'keep' },
+  });
+  expect(w.coordinator(id).preference?.overrides).toEqual(
+    before.preference!.overrides.filter((o) => o.path !== 'router.models'),
+  );
+  expect(w.thread(id).at(-1)?.content).toMatchObject({ event: 'switch_requested', followsFile: true });
+});

@@ -1301,7 +1301,9 @@ describe('in-project 的 Router 调内置工具（10a）', () => {
     expect(view).toEqual([{ kind: 'between', entry }]);
     expect(toolLabel(entry)).toBe('Grep TODO src');
     // An Artifact's ID is written in full, one kept from before versions too.
-    expect(toolLabel(routerCall(2, at(1), 1, 'open_flag', {}, ['F1', 'A58', 'A5-2', 'E:4']))).toBe('open_flag F1 A58-1 A5-2');
+    expect(toolLabel(routerCall(2, at(1), 1, 'open_flag', {}, ['F1', 'A58', 'A5-2', 'E:4']))).toBe(
+      'open_flag F1 A58-1 A5-2',
+    );
   });
 
   it('固定种子：处理中只合并本次会话当前回合的内置调用，尝试失败后保留原归属', () => {
@@ -1511,7 +1513,9 @@ it('重新读取了配置：取消了哪些改动，写名字不写路径', () =
   const changed = (dropped: string[]) =>
     systemWords(systemEvent(5, at(0), { event: 'preference_changed', preference: {} as never, dropped }));
   expect(changed([])).toBe('配置已更新');
-  expect(changed(['roles.develop', 'router.readProject'])).toBe('配置已更新，取消了这些改动：读项目、Roles 里的 develop');
+  expect(changed(['roles.develop', 'router.readProject'])).toBe(
+    '配置已更新，取消了这些改动：读项目、Roles 里的 develop',
+  );
 });
 
 describe('「你要求给 Coordinator 换一条会话」（走查修复 A2，API 113）', () => {
@@ -1521,6 +1525,15 @@ describe('「你要求给 Coordinator 换一条会话」（走查修复 A2，API
     expects: null,
   });
   const waiting = { switchRequested: true, open: true, atEnd: true };
+
+  it('换模型只给最后一条加生效时间', () => {
+    const model = { agent: 'claude', model: 'sonnet', effort: 'high' } as const;
+    const a = systemEvent(3, at(1), { event: 'switch_requested', who: 'router', model });
+    const b = systemEvent(4, at(2), { event: 'switch_requested', who: 'router', model, followsFile: true });
+    expect(pendingSwitchRequest([a, b], waiting)).toBe(4);
+    expect(systemWords(a)).toMatch(/换成 .*sonnet.*high$/i);
+    expect(systemWords(b, false, true)).toMatch(/换回配置文件里的 .*high · 下一批话生效/);
+  });
 
   it('记录本身一句；要求还没生效时接「· 下一批话生效」', () => {
     expect(systemWords(requestOf(9, at(1)))).toBe('你要求给 Coordinator 换一条会话');
@@ -1681,9 +1694,7 @@ describe('取消还没送出的话（API 121）', () => {
 
   it('排着的话成了一块以后，那一行还在它们中间，不跳到块的上面', () => {
     const entries = [userSays(1, at(0), '一', 1), cancel(userSays(2, at(1), '二')), userSays(3, at(2), '三', 1)];
-    const blocks = [
-      blockSummary(1, 'processing', { createdAt: at(5), inputs: { count: 2, firstSeq: 1, lastSeq: 3 } }),
-    ];
+    const blocks = [blockSummary(1, 'processing', { createdAt: at(5), inputs: { count: 2, firstSeq: 1, lastSeq: 3 } })];
     expect(drawn(entries, [], blocks)).toEqual([{ block: [1, [2], 3] }]);
     // The last one cancelled too; one said after the batch was taken stands below the block.
     const later = [

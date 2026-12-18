@@ -41,6 +41,7 @@ import type {
   CoordinatorReadResponse,
   CoordinatorRenameResponse,
   CoordinatorRetryResponseVNext,
+  CoordinatorRouterModelInput,
   CoordinatorRouterSwitchResponse,
   CoordinatorSummary,
   CoordinatorThreadPageVNext,
@@ -541,6 +542,31 @@ export class CoordinatorService {
     coordinatorCommand(() => this.coordinators.retryRouter(id));
     const row = this.require(id);
     return { rev: ++revision, summary: this.summary(row, user), router: this.router(row) };
+  }
+
+  async switchRouterModel(
+    id: string,
+    input: CoordinatorRouterModelInput,
+    by: string,
+  ): Promise<CoordinatorRouterSwitchResponse> {
+    const current = this.require(id);
+    if (current.status !== 'open') throw new AppError(409, 'coordinator_ended', '这个 Coordinator 已经结束');
+    const { db, agentDirectory } = this.options;
+    this.assertDevice(db, current.deviceId);
+    if ('model' in input) {
+      const { agent } = input.model;
+      if (!ROUTER_AGENTS.includes(agent)) throw invalidRequest('该 Agent 还不能运行 Coordinator');
+      assertClaudeAllowed(db, current.deviceId, agent);
+      if (agent === 'claude' && current.defaults.router.provider === 'api') {
+        const error = agentDirectory.apiReadiness(current.deviceId, current.createdBy);
+        if (error) throw commandFailed(error);
+      }
+    }
+    const { switched } = await this.coordinators
+      .switchRouterModel(id, input, by)
+      .catch((error) => coordinatorCommand(() => preferenceFailure(error)));
+    const row = this.require(id);
+    return { rev: ++revision, summary: this.summary(row, by), router: this.router(row), switched };
   }
 
   switchRouterSession(id: string, by: string): CoordinatorRouterSwitchResponse {

@@ -100,7 +100,17 @@ import { OpenIssueDialog } from './open-issue.ts';
 import { IssueCallCard } from './IssueCard.tsx';
 import { FileLinks, type MessageFileLinks } from './MessageFiles.tsx';
 import { HoverTip } from './HoverTip.tsx';
-import { Ic, Inline, LiveWorkers, NamedWords, Rich, submits, useNamedWorkers, WorkerName, WorkerRef } from './parts.tsx';
+import {
+  Ic,
+  Inline,
+  LiveWorkers,
+  NamedWords,
+  Rich,
+  submits,
+  useNamedWorkers,
+  WorkerName,
+  WorkerRef,
+} from './parts.tsx';
 import { useKept, useStable, useStableOptional } from './stable.ts';
 import { draftFiles, useDraft } from './use-draft-store.ts';
 import { failureWords } from './AnswerPanel.tsx';
@@ -249,6 +259,7 @@ export function ThreadColumn({
   onRetry,
   routerPending,
   onReloadPreference,
+  onSwitchRouterModel,
   onSwitchRouter,
 }: Props) {
   const { title, life, router, entries, blocks, workers: live } = work;
@@ -532,7 +543,18 @@ export function ThreadColumn({
         life={routed ? life : undefined}
         router={routed ? router : undefined}
         retried={item.kind === 'between' && retried.has(item.entry.seq)}
-        switchPending={item.kind === 'between' && switchPending === item.entry.seq}
+        switchPending={
+          item.kind === 'between' &&
+          (switchPending === item.entry.seq
+            ? true
+            : !ended &&
+                !router.sessions.length &&
+                item.entry.kind === 'system.event' &&
+                item.entry.content.event === 'switch_requested' &&
+                item.entry.content.model
+              ? 'first'
+              : false)
+        }
         recap={item.kind === 'block' ? recapCards.get(item.n) : undefined}
         overview={item.kind === 'block' ? overviewCards.get(item.n) : undefined}
         workers={workers}
@@ -605,6 +627,7 @@ export function ThreadColumn({
             onEnd={onEnd}
             onReopen={onReopen}
             onReloadPreference={onReloadPreference}
+            onSwitchRouterModel={onSwitchRouterModel}
             onSwitchRouter={onSwitchRouter}
             routerPending={routerPending}
           />
@@ -1025,7 +1048,7 @@ const ThreadPiece = memo(function ThreadPiece({
   /** A stop of the Router's the Server already retried by itself. */
   retried: boolean;
   /** The switch_requested record that still waits for the next batch (pendingSwitchRequest). */
-  switchPending: boolean;
+  switchPending: boolean | 'first';
   /** The state of a block's Recap card and of its Overview card. */
   recap?: RecapState;
   overview?: RecapState;
@@ -1645,7 +1668,7 @@ function BetweenRow({
   workers: readonly WorkerView[];
   onWorker: (name: string) => void;
   retried: boolean;
-  switchPending: boolean;
+  switchPending: boolean | 'first';
   inProgress?: boolean;
 }) {
   if (entry.kind === 'router.call' || entry.kind === 'worker.call')
@@ -1763,7 +1786,10 @@ function Composer({
   // Closed only until the words change.
   if (dismissed !== null && dismissed !== draft.text) setDismissed(null);
   const query = mentionQuery(draft.text, caret);
-  const offered = new Set<CommandKey>([...(recap ? (['recap'] as const) : []), ...(overview ? (['overview'] as const) : [])]);
+  const offered = new Set<CommandKey>([
+    ...(recap ? (['recap'] as const) : []),
+    ...(overview ? (['overview'] as const) : []),
+  ]);
   const commands = query === null ? slashCandidates(draft.text, caret, offered) : [];
   // The 「命令」 menu: the phone's always, the desktop's where the line under the input has no room.
   const menuItems: CommandItem[] = COMMANDS.filter(({ key }) => offered.has(key)).map((command) => ({

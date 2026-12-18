@@ -44,11 +44,13 @@ import {
  */
 export function PreferenceSection({
   meta,
+  switchRequested,
   session,
   entries,
   reload,
 }: {
   meta: CoordinatorMeta;
+  switchRequested?: boolean;
   session: CoordinatorSession | null;
   entries: AgentEntry[] | undefined;
   /** Reads the files again; gives the settings it took back. Not after an End. */
@@ -66,7 +68,7 @@ export function PreferenceSection({
     '配置文件',
     <ConfigNote why={source?.why ?? ''}>
       改了文件，点「重新读取」才用上。Coordinator 的模型和读项目从它的下一条会话起生效，Worker
-      的只影响之后新开的。开工时选的会保留，中途改的会取消。
+      的只影响之后新开的。开工时选的和你用「换个模型」选的会保留，中途改的会取消。
     </ConfigNote>,
   );
   const [result, setResult] = useState<{ text: string; failed: boolean } | null>(null);
@@ -78,7 +80,10 @@ export function PreferenceSection({
       .then(
         (dropped) =>
           setResult({
-            text: legacy && !dropped.length ? '已改用配置文件' : reloadedWords(dropped, overrides),
+            text:
+              legacy && !dropped.length
+                ? '已改用配置文件'
+                : reloadedWords(dropped, overrides, meta.defaults.router.model ?? ''),
             failed: false,
           }),
         (error: unknown) => setResult({ text: commandFailure('reload', error), failed: true }),
@@ -87,6 +92,7 @@ export function PreferenceSection({
   };
   const model = coordinatorModel(modelRow(settings.router.models), {
     session,
+    switchRequested,
     mode: routerMode,
     mark: mark('router.models'),
     entries,
@@ -120,7 +126,8 @@ export function PreferenceSection({
       {changes && (
         <div className="pf-bar">
           <span>
-            <b>{changes.count}</b>：{changes.names}。只对这个 Coordinator 生效，{legacy ? '改用配置文件' : '重新读取'}会取消
+            <b>{changes.count}</b>：{changes.names}。只对这个 Coordinator 生效，{legacy ? '改用配置文件' : '重新读取'}
+            会取消
           </span>
         </div>
       )}
@@ -152,9 +159,7 @@ export function PreferenceSection({
             text={preference.guidelines}
             mark={mark('guidelines')}
             note={
-              <GuidelinesNote>
-                想改的话，直接告诉 Coordinator：可以只改这一次，也可以让它写回配置文件。
-              </GuidelinesNote>
+              <GuidelinesNote>想改的话，直接告诉 Coordinator：可以只改这一次，也可以让它写回配置文件。</GuidelinesNote>
             }
           />
         )}
@@ -163,9 +168,7 @@ export function PreferenceSection({
         preference={settings}
         entries={entries}
         mark={mark}
-        note={
-          <WorkerNote>想换的话，直接告诉 Coordinator。只影响之后新开的 Worker，正在跑的不变。</WorkerNote>
-        }
+        note={<WorkerNote>想换的话，直接告诉 Coordinator。只影响之后新开的 Worker，正在跑的不变。</WorkerNote>}
       />
     </section>
   );

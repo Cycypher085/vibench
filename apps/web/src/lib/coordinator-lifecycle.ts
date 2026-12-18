@@ -157,7 +157,8 @@ export function blockHalt(
   const notice = routerNotice(router);
   if (!notice) return null;
   // 最后: the block's outcome, drawn above the records of what led to it (the retries, then the stop).
-  if (router.state === 'stopped' && notice.tone === 'error') return { text: `最后停下了。${notice.detail}`, tone: 'error' };
+  if (router.state === 'stopped' && notice.tone === 'error')
+    return { text: `最后停下了。${notice.detail}`, tone: 'error' };
   return { text: `${notice.title}，${notice.detail}`, tone: notice.tone };
 }
 
@@ -189,12 +190,13 @@ const SWITCHED_WORDS = {
  * the next session that opens (kb/docs/server-api.md, packages/coordinator delivery.ts startAttempt). held:
  * the switch did not happen.
  */
-export function switchedWords(answer: RouterSwitchAnswer): { text: string | null; held: boolean } {
+export function switchedWords(answer: RouterSwitchAnswer, model = false): { text: string | null; held: boolean } {
   if (answer.switched === 'now' && answer.router.switchRequested)
     return {
       text: `没换成：新会话没有开出来（${stopWords(answer.router.reason)}）。换会话的要求还留着，下一次开出新会话时换过去。`,
       held: true,
     };
+  if (model && answer.switched === 'none') return { text: '第一句话开会话时用它。', held: false };
   return { text: SWITCHED_WORDS[answer.switched], held: false };
 }
 

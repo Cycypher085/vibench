@@ -173,8 +173,34 @@ export const EndedMenu: Story = {
     await expect(menu.getByText('最后一条会话')).toBeVisible();
     await expect(menu.queryByText('Last')).toBeNull();
     await expect(menu.getByText('Total').nextElementSibling).toHaveTextContent('2 小时');
-    for (const name of ['改名', 'End', '换一条会话', '重新读取'])
+    for (const name of ['改名', 'End', '换个模型', '换一条会话', '重新读取'])
       await expect(menu.queryByRole('button', { name })).toBeNull();
     await expect(menu.getByRole('button', { name: 'Reopen' })).toBeEnabled();
+  },
+};
+
+export const SwitchModel: Story = {
+  name: '换个模型，重新读取后仍保留，再跟随配置文件',
+  parameters: { world: { ...configuredWorld(), agentPresets: agentPresets() } },
+  play: async ({ canvasElement }) => {
+    const menu = await openMenu(canvasElement);
+    const session = menu.getByRole('region', { name: '当前会话' });
+    await expect(session.scrollWidth).toBeLessThanOrEqual(session.clientWidth);
+    await expect(menu.getByRole('button', { name: '换一条会话' })).toBeVisible();
+    const pick = async () => {
+      await userEvent.click(menu.getByRole('button', { name: '换个模型' }));
+      return within(await within(document.body).findByRole('dialog', { name: '选 Coordinator 的模型' }));
+    };
+    const picker = await pick();
+    await expect(picker.queryByRole('radio', { name: '跟随配置文件' })).toBeNull();
+    await userEvent.click(await picker.findByRole('radio', { name: /claude-opus-5-5 · high/ }));
+    await expect(await menu.findByText(/你中途换的/)).toBeVisible();
+    await expect(session).toHaveTextContent('下一批话会送进新的一条');
+    await expect(menu.getByText('中途改了 1 项')).toBeVisible();
+    await userEvent.click(menu.getByRole('button', { name: '重新读取' }));
+    await menu.findByText(/已重新读取/);
+    await expect(menu.getByText(/你中途换的/)).toBeVisible();
+    await userEvent.click(await (await pick()).findByRole('radio', { name: '跟随配置文件' }));
+    await waitFor(() => expect(menu.queryByText(/你中途换的/)).toBeNull());
   },
 };

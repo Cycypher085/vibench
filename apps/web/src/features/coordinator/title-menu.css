@@ -28,3 +28,5 @@
 .crd.mobile .menu.about .pf-head { align-items: center; min-height: 36px; }
 .crd.mobile .menu.about > .pf > .pf-head + section { margin-top: 0; }
 .crd.mobile .menu.about .end::after { inset: -6px 0; }
+
+.crd .menu.about section[aria-label="当前会话"] .pf-acts { flex-wrap: wrap; max-width: 100%; gap: 4px 12px; }

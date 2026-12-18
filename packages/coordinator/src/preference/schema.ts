@@ -73,7 +73,7 @@ export interface Preference {
   source: PreferenceFile['scope'] | 'builtin';
   files: PreferenceFile[];
   appliedAt: string;
-  overrides: { path: string; by: 'start' | 'session' }[];
+  overrides: { path: string; by: 'start' | 'session' | 'user' }[];
   router: { models: PreferredModel[]; readProject: boolean; notify: boolean };
   worker: { models: PreferredModel[] };
   roles: RolePreference[];

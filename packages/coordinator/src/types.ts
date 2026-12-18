@@ -237,6 +237,8 @@ export type RouterSwitched = 'none' | 'next' | 'now';
  */
 export interface SwitchRequestedContent {
   event: 'switch_requested';
+  model?: AgentChoice & { model: string };
+  followsFile?: true;
   who: string;
 }
 

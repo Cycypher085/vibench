@@ -99,6 +99,9 @@ export interface CoordinatorActions {
   onRetry?: () => void | Promise<unknown>;
   onReloadPreference?: () => Promise<string[]>;
   /** A new Router session: resolves with what the server did and the Router as it answered, rejects with why not. */
+  onSwitchRouterModel?: (
+    input: import('@/lib/api/types.ts').CoordinatorRouterModelInput,
+  ) => Promise<RouterSwitchAnswer>;
   onSwitchRouter?: () => Promise<RouterSwitchAnswer>;
   /** A new session for a full-context Worker at its next input; rejects with why not. */
   onSwitchWorker?: (name: string) => Promise<void>;
@@ -416,7 +419,9 @@ export function CoordinatorWorkPage({
       ? (sent: readonly CoordinatorAttachment[], index: number) => showFile({ kind: 'files', files: sent, index })
       : undefined,
   );
-  const openImage = useStableOptional(mobile ? (image: LocalImageView) => showFile({ kind: 'draft', image }) : undefined);
+  const openImage = useStableOptional(
+    mobile ? (image: LocalImageView) => showFile({ kind: 'draft', image }) : undefined,
+  );
   const toIssue = useStableOptional(openIssue ?? undefined);
   const recordOpen = useStable(records.links.open);
   const { phone: recordsPhone, previews } = records.links;

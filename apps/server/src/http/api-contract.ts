@@ -1,15 +1,21 @@
 /** API 140: macOS system permissions on DeviceDetail, check/request routes, and setup-guide step 1 fact. */
 export const API_DEVICE_PERMISSIONS = {
   detail: 'DeviceDetail.permissions: DevicePermissionReport | null (stale when offline or checkedAt < lastConnectedAt)',
-  routes: [
-    'POST /api/devices/:id/permissions/check',
-    'POST /api/devices/:id/permissions/:permission/request',
-  ],
-  automation: 'permission=automation sends permission.request for each ungranted target (finder, system_events); mode=settings opens once; screen_locked short-circuits',
+  routes: ['POST /api/devices/:id/permissions/check', 'POST /api/devices/:id/permissions/:permission/request'],
+  automation:
+    'permission=automation sends permission.request for each ungranted target (finder, system_events); mode=settings opens once; screen_locked short-circuits',
   outcomes: ['already_granted', 'prompted', 'settings_opened', 'screen_locked', 'unavailable'],
   modes: ['ask', 'settings'],
-  setupGuide: 'permissions step is done when full_disk_access, accessibility and screen_recording are all granted in the stored report',
-  errors: { invalid_request: 400, not_found: 404, device_check_changed: 409, dispatcher_disconnected: 502, dispatcher_offline: 503, command_timeout: 504 },
+  setupGuide:
+    'permissions step is done when full_disk_access, accessibility and screen_recording are all granted in the stored report',
+  errors: {
+    invalid_request: 400,
+    not_found: 404,
+    device_check_changed: 409,
+    dispatcher_disconnected: 502,
+    dispatcher_offline: 503,
+    command_timeout: 504,
+  },
 } as const;
 
 /** API 136: 设置向导 (kb/plans/2026-12-17-onboarding/setup-guide.md), its steps, the user's decisions and what it reads. */
@@ -74,6 +80,8 @@ export const API_COORDINATOR_RECAP = {
 /** API 113: a Thread record when the user asks for a new Router session that takes effect on the next batch. */
 export const API_ROUTER_SWITCH_REQUESTED = {
   entry: "system.event { event: 'switch_requested', who: 'router' }, from system, to null, expects null, links []",
+  model:
+    'switch-model accepts model or followFile:true, records model and optional followsFile:true for all outcomes. Override by user survives reload while available.',
   when: 'POST /api/coordinators/:id/router/switch-session answers next and no switch was asked for yet; not for none, now or an advisor',
   effect:
     'for the user only: not sent to the Router, not in a brief, no push, no notice; the Agents read it as one sentence',
@@ -1090,6 +1098,12 @@ export const API_ROUTES = [
     statuses: ['200'],
   },
   { method: 'POST', path: '/api/coordinators/:id/router/retry', requests: ["c.req.param('id')"], statuses: ['200'] },
+  {
+    method: 'POST',
+    path: '/api/coordinators/:id/router/switch-model',
+    requests: ['readBody(c, coordinatorRouterModelBody)', "c.req.param('id')"],
+    statuses: ['200'],
+  },
   {
     method: 'POST',
     path: '/api/coordinators/:id/router/switch-session',

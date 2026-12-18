@@ -283,7 +283,13 @@ export function sessionSwitchedText(c: SessionSwitched, links: string[] = []): s
  * The user's request for a new Router session that waits for the next batch (switch_requested), as the
  * Agents' tools read it; never sent to the Router on its own.
  */
-export function switchRequestedText(): string {
+export function switchRequestedText(model?: { agent: string; model: string; effort: string | null }): string {
+  if (model)
+    return (
+      'The user chose ' +
+      [model.agent, model.model, model.effort].filter(Boolean).join('/') +
+      ' for the new Router session.'
+    );
   return 'The user asked for a new session of the Router; it switches when the next batch is sent.';
 }
 

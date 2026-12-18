@@ -173,6 +173,7 @@ import {
   coordinatorQuestionGroupParam,
   coordinatorGroupAnswerBody,
   coordinatorPresenceBody,
+  coordinatorRouterModelBody,
   coordinatorReadBody,
   coordinatorOrdinalParam,
   coordinatorThreadQuery,
@@ -923,6 +924,10 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
   app.post('/api/coordinators/:id/router/retry', (c) =>
     c.json(deps.coordinator.retry(c.req.param('id'), c.get('user').id)),
   );
+  app.post('/api/coordinators/:id/router/switch-model', async (c) => {
+    const input = await readBody(c, coordinatorRouterModelBody);
+    return c.json(await deps.coordinator.switchRouterModel(c.req.param('id'), input, c.get('user').id));
+  });
   app.post('/api/coordinators/:id/router/switch-session', (c) =>
     c.json(deps.coordinator.switchRouterSession(c.req.param('id'), c.get('user').id)),
   );

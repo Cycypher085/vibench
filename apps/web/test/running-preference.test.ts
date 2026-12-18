@@ -19,7 +19,11 @@ import { agentDirectory } from '../src/storybook/fixtures.ts';
 const entries = agentDirectory();
 const SONNET: CoordinatorModelChoice = { agent: 'claude', model: 'claude-sonnet-5-5', effort: null };
 const OPUS: CoordinatorModelChoice = { agent: 'claude', model: 'claude-opus-5-5', effort: 'high' };
-const listed = (choice: CoordinatorModelChoice): CoordinatorPreferredModel => ({ text: choice.model, choice, problem: null });
+const listed = (choice: CoordinatorModelChoice): CoordinatorPreferredModel => ({
+  text: choice.model,
+  choice,
+  problem: null,
+});
 const session: CoordinatorSession = {
   n: 1,
   id: 'as_router',
@@ -51,7 +55,14 @@ describe('和文件不一样的项', () => {
 
   it('每一项都有名字，不认识的照写路径', () => {
     expect(
-      overrideNames(['roles.ui-develop', 'worker.models', 'guidelines', 'router.notify', 'router.models', 'router.speed']),
+      overrideNames([
+        'roles.ui-develop',
+        'worker.models',
+        'guidelines',
+        'router.notify',
+        'router.models',
+        'router.speed',
+      ]),
     ).toBe('Coordinator 模型、Worker 中途通知、Guidelines、Worker 模型、Roles 里的 ui-develop、router.speed');
   });
 
@@ -66,9 +77,24 @@ describe('和文件不一样的项', () => {
   });
 });
 
+it('重新读取保留用户换的模型，失效时说明来源', () => {
+  const overrides = [{ path: 'router.models', by: 'user' as const }];
+  expect(overrideMark(overrides, 'router.models')).toBe('你中途换的');
+  expect(midwayChanges(overrides)).toBeNull();
+  expect(reloadedWords(['router.models'], overrides, 'Opus')).toContain(
+    '你中途换的 Coordinator 的模型 Opus 现在用不了',
+  );
+  expect(
+    coordinatorModel(modelRow([listed(OPUS)]), { session, mode: 'isolated', entries, switchRequested: true }).hint,
+  ).toContain('下一批话送进新会话后按这个来');
+});
+
 describe('Coordinator 的模型 coordinatorModel', () => {
-  const read = (choice: CoordinatorModelChoice, held: CoordinatorSession | null, more: { mode?: string; mark?: string } = {}) =>
-    coordinatorModel(modelRow([listed(choice)]), { session: held, mode: 'isolated', entries, ...more });
+  const read = (
+    choice: CoordinatorModelChoice,
+    held: CoordinatorSession | null,
+    more: { mode?: string; mark?: string } = {},
+  ) => coordinatorModel(modelRow([listed(choice)]), { session: held, mode: 'isolated', entries, ...more });
 
   it('没写 effort：写当前会话实际用的那一档', () => {
     expect(read(SONNET, session)).toEqual({
@@ -98,7 +124,9 @@ describe('Coordinator 的模型 coordinatorModel', () => {
 });
 
 it('读项目和当前会话不一样：写它还是哪种', () => {
-  expect(readingHint('in-project', session, '中途改的')).toBe('中途改的。现在这条会话还是「不读」，换一条会话后才按这个来');
+  expect(readingHint('in-project', session, '中途改的')).toBe(
+    '中途改的。现在这条会话还是「不读」，换一条会话后才按这个来',
+  );
   expect(readingHint('isolated', { ...session, mode: 'in-project' }, undefined)).toBe(
     '现在这条会话还是「可以读」，换一条会话后才按这个来',
   );

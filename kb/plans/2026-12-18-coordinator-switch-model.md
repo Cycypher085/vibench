@@ -191,12 +191,12 @@ Coordinator 开工时选好模型，之后就一直用它。用户中途想换�
 
 开工条件：T136 已提交（它依赖 T134、T135），`git status` 上 `apps/web/src/features/coordinator/`、`apps/web/src/lib/coordinator-*.ts`、`pages/CoordinatorPage.tsx` 没有别人未提交的改动。
 
-- [ ] `packages/coordinator`：先写测试（见下），再加 `by: 'user'`、`reload` 的保留规则、`followFile`、`switchRouterModel` 和共用的 `requestRouterSwitch`
-- [ ] `packages/prompts`：`switchRequestedText(model?)`、`preferenceText` 给用户选的加注
-- [ ] `packages/http` 类型（单独提交）
-- [ ] Server：body、路由、检查、`api-contract.ts`、`API_VERSION`、`pnpm api:contract --record --base HEAD`
-- [ ] Web：client、sync、mutation 和传参、`TitleMenu`、Thread 和配置节的说法、CSS、假 Server、故事
-- [ ] 文档；`kb/known-issues.md` 记风险第 2 条
+- [x] `packages/coordinator`：先写测试（见下），再加 `by: 'user'`、`reload` 的保留规则、`followFile`、`switchRouterModel` 和共用的 `requestRouterSwitch`
+- [x] `packages/prompts`：`switchRequestedText(model?)`、`preferenceText` 给用户选的加注
+- [x] `packages/http` 类型（单独提交）
+- [x] Server：body、路由、检查、`api-contract.ts`、`API_VERSION`、`pnpm api:contract --record --base HEAD`
+- [x] Web：client、sync、mutation 和传参、`TitleMenu`、Thread 和配置节的说法、CSS、假 Server、故事
+- [x] 文档；`kb/known-issues.md` 记风险第 2 条
 - [ ] 收尾检查和 `pnpm stack` 实机走查
 
 ### 测试与验证

@@ -63,11 +63,21 @@ export function effectivePreference(
 
 // The tool validates patches first. Re-resolving untouched aliases here would silently
 // change pinned model versions when the device catalog changes during a session.
-export function patchPreference(current: Preference, patch: Patch, catalog: AgentCatalog) {
-  return overlay(current, patch, catalog, 'session');
+export function patchPreference(
+  current: Preference,
+  patch: Patch,
+  catalog: AgentCatalog,
+  by: 'session' | 'user' = 'session',
+) {
+  return overlay(current, patch, catalog, by);
 }
 
-function overlay(current: Preference, patch: Patch, catalog: AgentCatalog, by: 'start' | 'session'): Preference {
+function overlay(
+  current: Preference,
+  patch: Patch,
+  catalog: AgentCatalog,
+  by: 'start' | 'session' | 'user',
+): Preference {
   const changed = new Set<string>();
   const roles = new Map(current.roles.map((r) => [r.name, r]));
   for (const role of patch.roles ?? []) {

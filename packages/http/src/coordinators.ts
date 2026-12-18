@@ -309,7 +309,7 @@ type SystemEvent =
       settlingRefused?: string[];
     }
   /** The user asked for a new session of the Router (next, the first time): for the user only, expects null (API 113). */
-  | { event: 'switch_requested'; who: string }
+  | { event: 'switch_requested'; who: string; model?: CoordinatorModelChoice; followsFile?: true }
   | ({ workerSession: string } & SettlingRefused &
       (
         | { event: 'start_failed'; error: SessionError; sessionUnusable: boolean }
@@ -855,6 +855,8 @@ export interface CoordinatorRenameResponse {
 }
 
 /** Agent, Model and Effort as the user picks them for a Coordinator; a null effort is not specified. */
+export type CoordinatorRouterModelInput = { model: CoordinatorModelChoice } | { followFile: true };
+
 export interface CoordinatorModelChoice {
   agent: AgentId;
   model: string;
@@ -895,7 +897,7 @@ export interface CoordinatorPreference {
   source: CoordinatorPreferenceFile['scope'] | 'builtin';
   files: CoordinatorPreferenceFile[];
   appliedAt: string;
-  overrides: { path: string; by: 'start' | 'session' }[];
+  overrides: { path: string; by: 'start' | 'session' | 'user' }[];
   router: { models: CoordinatorPreferredModel[]; readProject: boolean; notify: boolean };
   worker: { models: CoordinatorPreferredModel[] };
   roles: CoordinatorRolePreference[];

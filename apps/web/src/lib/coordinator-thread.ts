@@ -478,13 +478,7 @@ interface ThreadBlockRows extends ThreadBlock {
   rows: (ThreadInput | ThreadCancelled | ThreadRestart)[];
 }
 
-export type DrawnPiece =
-  | ThreadBlockRows
-  | ThreadBetween
-  | ThreadTalk
-  | ThreadQueuedRows
-  | ThreadGap
-  | ThreadCancelled;
+export type DrawnPiece = ThreadBlockRows | ThreadBetween | ThreadTalk | ThreadQueuedRows | ThreadGap | ThreadCancelled;
 
 /** Adds a row; a cancelled line right after another joins it. */
 function pushRow<Row extends { kind: string }>(rows: (Row | ThreadCancelled)[], row: Row | ThreadCancelled): void {
@@ -904,7 +898,7 @@ export function pendingSwitchRequest(
  * `retried`: a stop that was tried again (`retriedStops`). `switchPending`: the user's request for a new
  * Router session still waits (`pendingSwitchRequest`), said as the title menu says it.
  */
-export function systemWords(entry: ThreadEntry, retried = false, switchPending = false): string {
+export function systemWords(entry: ThreadEntry, retried = false, switchPending: boolean | 'first' = false): string {
   if (entry.kind !== 'system.event') return entry.kind;
   const content = entry.content;
   if (content.event === 'session_switched') {
@@ -923,8 +917,14 @@ export function systemWords(entry: ThreadEntry, retried = false, switchPending =
     }
     return `${content.who === 'router' ? 'Coordinator' : content.who} 换了一条会话（第 ${content.to} 条）· ${switchWords(content.reason)}`;
   }
-  if (content.event === 'switch_requested')
-    return `你要求给 Coordinator 换一条会话${switchPending ? ' · 下一批话生效' : ''}`;
+  if (content.event === 'switch_requested') {
+    const { model, followsFile } = content;
+    const change = followsFile ? '换回配置文件里的' : '换成';
+    const words = model
+      ? `你把 Coordinator 的模型${change} ${[model.model, model.effort].filter(Boolean).join(' · ')}`
+      : '你要求给 Coordinator 换一条会话';
+    return words + (switchPending === 'first' ? ' · 第一句话开会话时用它' : switchPending ? ' · 下一批话生效' : '');
+  }
   const named = (words: string) => `${workerOf(entry)} ${words}`;
   switch (content.event) {
     case 'preference_changed':
