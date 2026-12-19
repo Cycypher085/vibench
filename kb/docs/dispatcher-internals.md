@@ -1,6 +1,6 @@
 ---
 created: 2026-11-15
-updated: 2026-12-17
+updated: 2026-12-19
 tags:
   - dispatcher
   - implementation
@@ -115,7 +115,9 @@ tags:
 
 `src/permissions/children.ts` 用 agentEnvironment 启动独立探测，替身只额外收到状态文件路径。同项请求等进程退出才能再发。首行限 5 秒，收到后立即答复，进程内用 alarm 限制阻塞的系统调用，Dispatcher 在 125 秒兜底结束自己的子进程，停机时一并回收。
 
-`probe.ts` 沿父进程找最近的 App 或 launchd 下的程序。查询只读用户 TCC 文件是否可打开、AX 和屏幕预检、Apple Events 的非交互结果。请求先看锁屏，设置页和自动化目标都固定在本机。已允许的屏幕录制请求会截取左上角 8×8 点触发额外确认，随后清理临时目录。详见 [协议 v42](dispatcher-protocol.md)。
+`probe.ts` 沿父进程找最近的 App 或 launchd 下的程序。检查完全磁盘访问时，只读打开系统的 `/Library/Application Support/com.apple.TCC/TCC.db` 后立即关闭，不读内容。能打开就报 `granted`，打不开就报 `not_determined`。macOS 27 上用户目录里的同名文件可能不存在，即使已授权也会报 `ENOENT`。
+
+其他查询使用 AX 和屏幕预检、Apple Events 的非交互结果。请求先看锁屏，设置页和自动化目标都固定在本机。已允许的屏幕录制请求会截取左上角 8×8 点触发额外确认，随后清理临时目录。详见 [协议 v42](dispatcher-protocol.md)。
 
 ## 隐私授权与期限
 

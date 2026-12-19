@@ -90,3 +90,12 @@ export async function refreshIssueViews(client: QueryClient, issue: Issue) {
   const keys = [queryKeys.issue(issue.id), queryKeys.issues(issue.projectId), queryKeys.projects, queryKeys.workbench];
   await Promise.all(keys.map(queryKey => client.invalidateQueries({ queryKey, exact: true, refetchType: 'all' })));
 }
+
+/** Both HTTP refusals and startError can carry a fresher observation than the editor. */
+export function refreshRejectedProject(client: QueryClient, id: string, error: unknown) {
+  if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'project_not_git') return false;
+  void client.invalidateQueries({ queryKey: queryKeys.project(id) });
+  void client.invalidateQueries({ queryKey: queryKeys.projects });
+  void client.invalidateQueries({ queryKey: queryKeys.workbench });
+  return true;
+}

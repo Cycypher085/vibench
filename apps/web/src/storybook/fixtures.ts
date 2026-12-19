@@ -106,6 +106,7 @@ export function project(overrides: Partial<Project> = {}): Project {
     deviceId: DEVICE_ID,
     name: 'shop-api',
     path: REPO,
+    git: true,
     currentBranch: 'main',
     createdAt: ago(86_400),
     ...overrides,

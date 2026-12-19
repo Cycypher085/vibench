@@ -4,7 +4,7 @@ import { ChevronRight, Plus } from 'lucide-react';
 import { type FormEvent, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { v1 } from '@/app/paths.ts';
-import { useDevices, useProjects, useWorkbench } from '@/app/queries.ts';
+import { useDevices, useProject, useProjects, useWorkbench } from '@/app/queries.ts';
 import { api, queryClient, sync } from '@/app/runtime.ts';
 import { ApiFault, Lamp, Page, RowsSkeleton, TopBar } from '@/components/panel.tsx';
 import { Button } from '@/components/ui/button';
@@ -75,6 +75,7 @@ export function ProjectsPage() {
 
           {(adding || empty) && (
             <AddProjectForm
+              onResult={() => setAdding(true)}
               canCancel={!empty}
               onDone={(project) => {
                 setAdding(false);
@@ -198,6 +199,7 @@ function ProjectRow({
   now: Date;
 }) {
   const { project, waiting, working, lastActivityAt } = glance;
+  useProject(project.git ? undefined : project.id);
   return (
     <div
       role="row"
@@ -217,7 +219,7 @@ function ProjectRow({
         </div>
         <p className="truncate text-xs text-muted-foreground">
           {[
-            project.currentBranch && <span key="branch" className="font-mono">{project.currentBranch}</span>,
+            !project.git ? <span key="branch">不是 git 仓库</span> : project.currentBranch && <span key="branch" className="font-mono">{project.currentBranch}</span>,
             device && <span key="device">{device.name}</span>,
             lastActivityAt && (
               <time key="stir" className="font-mono tabular" dateTime={lastActivityAt}>
@@ -261,7 +263,18 @@ function Count({ count, name, to }: { count: number; name: string; to?: string }
   );
 }
 
+export function ProjectAddedNotice({ project }: { project: Project }) {
+  if (project.git) return <p>这个文件夹在 git 仓库 <code>{project.path}</code> 里，项目建在仓库的根目录。</p>;
+  return (
+    <div className="space-y-2">
+      <p>这个文件夹不是 git 仓库。可以开 Coordinator 干活，Issue 要交给 Coordinator 来做，不能单独开会话。</p>
+      <p>Agent 改了什么只能在对话里看：直接编辑的文件能看到改动；用命令改的文件、Agent 派出的子 Agent 改的文件，不会列出来。改坏了 Vibench 没法帮你恢复。重要的文件夹先自己备份，或者在终端运行 <code>git init</code> 把它变成 git 仓库。</p>
+    </div>
+  );
+}
+
 export function AddProjectForm({
+  onResult,
   canCancel,
   onDone,
   devices,
@@ -270,6 +283,7 @@ export function AddProjectForm({
   onReadDevices,
 }: {
   canCancel: boolean;
+  onResult?: () => void;
   onDone: (project?: Project) => void;
   devices: Device[] | undefined;
   devicesError: unknown;
@@ -277,6 +291,7 @@ export function AddProjectForm({
   onReadDevices: () => void;
 }) {
   const epoch = sync.deck.epoch;
+  const [added, setAdded] = useState<Project>();
   const [path, setPath] = useState('');
   const [name, setName] = useState('');
   const [selection, setSelection] = useState(() => ({
@@ -312,7 +327,7 @@ export function AddProjectForm({
       }
     },
     onSettled: () => { submitting.current = false; },
-    onSuccess: (project) => {
+    onSuccess: ({ dir: _dir, ...project }) => {
       if (epoch !== sync.deck.epoch) return;
       sync.deck.refresh();
       // A new project has no issues: nothing to count yet, no activity.
@@ -330,12 +345,21 @@ export function AddProjectForm({
     if (!canSubmit || add.isPending || submitting.current) return;
     submitting.current = true;
     add.mutate({ path, ...(name === '' ? {} : { name }), deviceId: selection.id }, {
-      onSuccess: (project) => {
-        if (epoch === sync.deck.epoch) onDone(project);
+      onSuccess: ({ dir, ...project }) => {
+        if (epoch !== sync.deck.epoch) return;
+        if (project.git && project.path === dir) return onDone(project);
+        onResult?.();
+        setAdded(project);
       },
     });
   };
 
+  if (added) return (
+    <div className="mb-4 space-y-4 rounded-lg border border-panel-edge bg-card p-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
+      <ProjectAddedNotice project={added} />
+      <Button type="button" onClick={() => onDone(added)}>好的</Button>
+    </div>
+  );
   return (
     <form onSubmit={submit} className="mb-4 space-y-4 rounded-lg border border-panel-edge bg-card p-4">
       <fieldset className="min-w-0 space-y-2" aria-describedby="project-device-hint" disabled={add.isPending}>
@@ -374,11 +398,11 @@ export function AddProjectForm({
         </Button>
       )}
       <div className="space-y-2">
-        <Label htmlFor="project-path">仓库的绝对路径</Label>
+        <Label htmlFor="project-path">文件夹的绝对路径</Label>
         <Input
           id="project-path"
           className="font-mono text-[0.9375rem]"
-          placeholder="/Users/you/Code/repo"
+          placeholder="/Users/you/Documents/周报"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
@@ -389,7 +413,7 @@ export function AddProjectForm({
           aria-describedby="project-path-hint"
         />
         <p id="project-path-hint" className="text-[0.8125rem] leading-relaxed text-muted-foreground">
-          所选设备上的路径，仓库里的任何目录都可以，保存的是仓库根目录。
+          所选设备上的路径。文件夹在 git 仓库里时，项目建在仓库的根目录。
         </p>
       </div>
       <div className="space-y-2">

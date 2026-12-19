@@ -1,17 +1,10 @@
+import { worktreeCreate } from '../src/commands/worktree.ts';
 import { afterAll, describe, expect, it } from 'bun:test';
-import {
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fsRead } from '../src/commands/fs.ts';
-import { repoChanges, repoValidate } from '../src/commands/repo.ts';
+import { repoChanges, repoStatus, repoValidate } from '../src/commands/repo.ts';
 import { CommandError } from '../src/errors.ts';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'vibench-cmd-')));
@@ -47,20 +40,20 @@ async function rejection(promise: Promise<unknown>): Promise<CommandError> {
 describe('repo.validate', () => {
   it('返回仓库根目录和当前分支', async () => {
     const repo = makeRepo('validate-ok', 'trunk');
-    expect(await repoValidate({ path: repo })).toEqual({ path: repo, currentBranch: 'trunk' });
+    expect(await repoValidate({ path: repo })).toEqual({ dir: repo, gitRoot: repo, currentBranch: 'trunk' });
   });
 
   it('给的是仓库里的子目录时返回仓库根目录', async () => {
     const repo = makeRepo('validate-sub');
     mkdirSync(join(repo, 'src'));
-    expect((await repoValidate({ path: join(repo, 'src') })).path).toBe(repo);
+    expect(await repoValidate({ path: join(repo, 'src') })).toMatchObject({ dir: join(repo, 'src'), gitRoot: repo });
   });
 
   it('返回的路径解析了符号链接', async () => {
     const repo = makeRepo('validate-real');
     const link = join(root, 'validate-link');
     symlinkSync(repo, link);
-    expect((await repoValidate({ path: link })).path).toBe(repo);
+    expect(await repoValidate({ path: link })).toMatchObject({ dir: repo, gitRoot: repo });
   });
 
   it('HEAD 处于 detached 状态时当前分支为 null', async () => {
@@ -73,10 +66,21 @@ describe('repo.validate', () => {
     expect((await rejection(repoValidate({ path: join(root, 'missing') }))).code).toBe('path_not_found');
   });
 
-  it('不是 git 仓库时返回 not_a_git_repo', async () => {
+  it('普通目录可验证，状态和变更仍要求 git', async () => {
     const dir = join(root, 'plain');
     mkdirSync(dir);
-    expect((await rejection(repoValidate({ path: dir }))).code).toBe('not_a_git_repo');
+    expect(await repoValidate({ path: dir })).toEqual({ dir, gitRoot: null, currentBranch: null });
+    expect((await rejection(repoStatus({ path: dir }))).code).toBe('not_a_git_repo');
+    const create = worktreeCreate({ repoPath: dir, mode: 'new', branch: 'topic' }, join(root, 'worktrees'));
+    expect((await rejection(create)).code).toBe('not_a_git_repo');
+    const changes = repoChanges({
+      path: dir,
+      since: '2026-01-01T00:00:00Z',
+      until: '2026-01-02T00:00:00Z',
+      maxCommits: 1,
+      maxFiles: 1,
+    });
+    expect((await rejection(changes)).code).toBe('not_a_git_repo');
   });
 });
 

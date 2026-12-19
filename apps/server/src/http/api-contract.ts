@@ -34,7 +34,12 @@ export const API_SETUP_GUIDE = {
     other: "fs.create's own code and message",
   },
   agents: 'GET /api/devices/:id/agents?agent= asks one Agent alone, both of the entries of Claude; unknown is 400',
-  projects: "POST /api/projects path may start with ~/, completed with the device's home directory",
+  projects: {
+    add: "POST /api/projects accepts directories, expanding ~/ with the device's home. Saves gitRoot ?? dir. 400 path_too_broad",
+    response:
+      'API 150: POST returns AddProjectResponse with selected real dir and saved project. GET /api/projects/:projectId?refreshGit=1 checks the device and updates git.',
+    git: 'Project.git is the last observation. Issue start and new session recheck and return 409 project_not_git outside a repository root.',
+  },
 } as const;
 
 /** API 133: Coordinator reads and gzip negotiation ship together. */
@@ -734,6 +739,8 @@ export const API_COORDINATORS = {
       'API 96: optional settlingRefused (E:seq refs of message_worker calls refused while the record was on its way) on worker.turn_end, Worker session system events and session_switched, once; such a session_switched expects act',
     workerBriefOrigin: 'coordinator_brief',
     routerSwitch: '{ rev, summary, router, switched }; switched is none, next or now',
+    workerDisplay:
+      'Worker registrations add pinnedAt, color, contextSwitch (advisor thresholds or null). PATCH accepts pinned and/or color (blue, teal, green, violet, magenta or null), including after end. Returns { worker }. Pinning archived workers fails with worker_archived.',
     workerSwitch: '{ rev }; queues a switch on the next input to an idle active advisor; missing Worker is not_found',
   },
   question:
@@ -781,6 +788,7 @@ export const API_COORDINATORS = {
     coordinator_retry_refused: 409,
     coordinator_switch_refused: 409,
     coordinator_worker_archived: 409,
+    worker_archived: 409,
     coordinator_worker_settling: 409,
     coordinator_worker_not_working: 409,
     coordinator_worker_taken_over: 409,
@@ -1108,6 +1116,12 @@ export const API_ROUTES = [
     method: 'POST',
     path: '/api/coordinators/:id/router/switch-session',
     requests: ["c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'PATCH',
+    path: '/api/coordinators/:id/workers/:name',
+    requests: ['readBody(c, coordinatorWorkerDisplayBody)', "c.req.param('id')", "c.req.param('name')"],
     statuses: ['200'],
   },
   {
@@ -1531,7 +1545,12 @@ export const API_ROUTES = [
   },
   { method: 'GET', path: '/api/projects', requests: [], statuses: ['200'] },
   { method: 'POST', path: '/api/projects', requests: ['readBody(c, projectBody)'], statuses: ['201'] },
-  { method: 'GET', path: '/api/projects/:projectId', requests: ["c.req.param('projectId')"], statuses: ['200'] },
+  {
+    method: 'GET',
+    path: '/api/projects/:projectId',
+    requests: ["c.req.param('projectId')", "c.req.query('refreshGit')"],
+    statuses: ['200'],
+  },
   {
     method: 'GET',
     path: '/api/projects/:projectId/categories',

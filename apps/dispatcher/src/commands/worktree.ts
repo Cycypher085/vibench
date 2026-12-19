@@ -3,7 +3,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import type { CommandPayload, ResultPayload } from '@vibench/protocol';
 import { CommandError } from '../errors.ts';
 import { git, gitQuery, statusEntries } from '../git.ts';
-import { repoValidate } from './repo.ts';
+import { gitRootOf } from './repo.ts';
 
 /** Lines of `git status` shown when a dirty worktree refuses removal or a fast-forward. */
 const DIRTY_DETAIL_LINES = 20;
@@ -16,7 +16,7 @@ export async function worktreeCreate(
   { repoPath, branch, mode, base, path }: CommandPayload<'worktree.create'>,
   worktreeRoot: string,
 ): Promise<ResultPayload<'worktree.create'>> {
-  const repo = await repoValidate({ path: repoPath });
+  const repo = await gitRootOf(repoPath);
   await requireBranchName(repo.path, branch);
   if (base) await requireBranchName(repo.path, base);
   const target = base ?? repo.currentBranch;
@@ -54,7 +54,7 @@ export async function worktreeStatus({
   branch,
   target,
 }: CommandPayload<'worktree.status'>): Promise<ResultPayload<'worktree.status'>> {
-  const repo = await repoValidate({ path: repoPath });
+  const repo = await gitRootOf(repoPath);
   await requireBranchName(repo.path, branch);
   await requireBranchName(repo.path, target);
   const exists = await isWorktreeOf(repo.path, path);
@@ -117,7 +117,7 @@ export async function worktreeFastForward({
   branch,
   target,
 }: CommandPayload<'worktree.fast_forward'>): Promise<ResultPayload<'worktree.fast_forward'>> {
-  const repo = await repoValidate({ path: repoPath });
+  const repo = await gitRootOf(repoPath);
   await requireBranchName(repo.path, branch);
   await requireBranchName(repo.path, target);
   if (!lstatSync(path, { throwIfNoEntry: false })) throw new CommandError('path_not_found', `no such worktree: ${path}`);
@@ -157,7 +157,7 @@ export async function worktreeRemove({
   deleteMergedBranch,
   preserveTmpTo,
 }: CommandPayload<'worktree.remove'>): Promise<ResultPayload<'worktree.remove'>> {
-  const repo = await repoValidate({ path: repoPath });
+  const repo = await gitRootOf(repoPath);
   await requireBranchName(repo.path, branch);
   await requireBranchName(repo.path, target);
   const exists = await isWorktreeOf(repo.path, path);

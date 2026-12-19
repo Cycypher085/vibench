@@ -39,7 +39,13 @@ export const Folded: Story = {
   play: async () => {
     const root = await thread();
     await button('收起调用细节');
-    const before = root.querySelector('.th')!.innerHTML;
+    // ResizeObserver adds data-drawn independently of folding when the browser lays out a block.
+    const markup = () => {
+      const copy = root.querySelector('.th')!.cloneNode(true) as HTMLElement;
+      for (const block of copy.children) block.removeAttribute('data-drawn');
+      return copy.innerHTML;
+    };
+    const before = markup();
     expect(folds(root)).toEqual([]);
 
     await userEvent.click(await button('收起调用细节'));
@@ -67,7 +73,7 @@ export const Folded: Story = {
     expect(saved().calls).toBe(false);
 
     await userEvent.click(await button('展开调用细节'));
-    expect(root.querySelector('.th')!.innerHTML).toBe(before);
+    expect(markup()).toBe(before);
     expect(saved().calls).toBe(true);
   },
 };

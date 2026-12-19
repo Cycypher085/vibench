@@ -1,3 +1,4 @@
+import { NotGitNotice } from '@/features/issue/NotGitNotice.tsx';
 import { IssueNumber } from '@/components/issue-number.tsx';
 import {
   Archive,
@@ -92,7 +93,7 @@ import { useWorkbenchFrame } from './workbench-context.ts';
 export function IssueColumn({ issue }: { issue: Issue }) {
   // A draft starts from the header; what came of it is said under it, with the other notices.
   const desk = useDeskActions(issue, issue.run.session);
-  const lifecycle = useLifecycle(issue, desk.start);
+  const lifecycle = useLifecycle(issue, desk.notGit ? undefined : desk.start);
   const { selectSession } = useWorkbenchFrame();
   const scroller = useRef<HTMLDivElement>(null);
   const commentEntry = useRef<IssueCommentEntry>(null);
@@ -129,6 +130,7 @@ export function IssueColumn({ issue }: { issue: Issue }) {
       />
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-6 px-5 pt-4 pb-12">
+          {desk.notGit && editableDraft(issue) && <NotGitNotice projectId={issue.projectId} />}
           <IssueBrief issue={issue} onJump={jump} />
           <StateChangeConfirm issue={issue} lifecycle={lifecycle} onMerge={() => setMerging(true)} />
           {lifecycle.notice && <NoticeLine notice={lifecycle.notice} onDismiss={lifecycle.dismissNotice} />}
@@ -154,9 +156,9 @@ export function IssueColumn({ issue }: { issue: Issue }) {
               key={`${issue.run.attention.reason}:${issue.run.attention.since}`}
               issue={issue}
               lifecycle={lifecycle}
-              onRework={() => setAdding({ rework: true })}
+              onRework={desk.notGit ? undefined : () => setAdding({ rework: true })}
               onMerge={() => setMerging(true)}
-              onNewSession={() => setAdding({})}
+              onNewSession={desk.notGit ? undefined : () => setAdding({})}
             />
           )}
           <QueueNotice issue={issue} />
@@ -406,7 +408,7 @@ function HeaderActions({
             </Link>
           </Button>
         ))}
-      {shown.includes('start') && (
+      {!desk.notGit && shown.includes('start') && (
         <Button
           size="sm"
           onClick={() => lifecycle.request('start')}

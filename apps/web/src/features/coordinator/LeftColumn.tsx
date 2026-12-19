@@ -171,7 +171,7 @@ export function LeftColumn({
             </div>
           )}
         </Section>
-        <ArtifactSection artifacts={artifacts} now={now} />
+        <ArtifactSection workers={workers} artifacts={artifacts} now={now} />
         {settings}
       </div>
     </aside>

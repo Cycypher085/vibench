@@ -535,7 +535,7 @@ function defaultResponder(command: ScriptedCommand): Reply {
   const fixture = `result.${command.name}.ok`;
   if (command.name === 'repo.validate') {
     const result = loadFixture<{ payload: Record<string, unknown> }>(fixture);
-    return { ...result, payload: { ...result.payload, path: command.payload.path } };
+    return { ...result, payload: { ...result.payload, dir: command.payload.path, gitRoot: command.payload.path } };
   }
   if (hasFixture(fixture)) return fixture;
   return { kind: 'result', name: command.name, ok: true, payload: {} };

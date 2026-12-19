@@ -142,8 +142,7 @@ Your claude.ai usage limit has reset. Continue the task you were working on when
 
   go  
 
-Task T3: Build
-full content
+Task T3: Build. Use read to get the Task content if you don't know it.
 
 ---
 

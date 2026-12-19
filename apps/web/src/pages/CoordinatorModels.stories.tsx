@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { paths } from '@/app/paths.ts';
 import { agentPresets } from '@/storybook/fixtures.ts';
+import { server } from '@/storybook/runtime.ts';
+import { freshCoordinator } from '@/storybook/coordinator/home-demo.ts';
 import { coordinatorWorld } from '@/storybook/scenes/coordinators.ts';
 import { CoordinatorsPage } from './CoordinatorsPage.tsx';
 
@@ -202,5 +204,92 @@ export const SwitchModel: Story = {
     await expect(menu.getByText(/你中途换的/)).toBeVisible();
     await userEvent.click(await (await pick()).findByRole('radio', { name: '跟随配置文件' }));
     await waitFor(() => expect(menu.queryByText(/你中途换的/)).toBeNull());
+  },
+};
+
+function beforeFirstSession() {
+  const world = configuredWorld();
+  const record = world.coordinators!.find((row) => row.id === 'c-search')!;
+  const { id, projectId, deviceId, demo } = record;
+  Object.assign(record, freshCoordinator(id, projectId, deviceId, demo.work.where, demo.now));
+  return { ...world, agentPresets: agentPresets() };
+}
+
+async function choose(menu: Awaited<ReturnType<typeof openMenu>>, name: RegExp) {
+  await userEvent.click(menu.getByRole('button', { name: '换个模型' }));
+  const picker = within(await within(document.body).findByRole('dialog', { name: '选 Coordinator 的模型' }));
+  await userEvent.click(await picker.findByRole('radio', { name }));
+}
+
+export const FirstModel: Story = {
+  name: '第一句话前连续换模型，只有最后一次标着第一句话生效',
+  parameters: { world: beforeFirstSession() },
+  play: async ({ canvasElement }) => {
+    const menu = await openMenu(canvasElement);
+    await expect(menu.queryByRole('button', { name: '换一条会话' })).toBeNull();
+    await choose(menu, /claude-opus-5-5 · high/);
+    await expect(await menu.findByText('第一句话开会话时用它。')).toBeVisible();
+    await choose(menu, /gpt-6.1-sol · high/);
+    const thread = within(canvasElement);
+    await userEvent.click(thread.getByRole('button', { name: '关掉菜单' }));
+    const column = thread.getByRole('main', { name: 'Thread' });
+    await waitFor(() => expect(column).toHaveTextContent(/换成 gpt-6.1-sol · high · 第一句话开会话时用它/));
+    await expect(column).toHaveTextContent('换成 claude-opus-5-5 · high');
+    await expect(column).not.toHaveTextContent('换成 claude-opus-5-5 · high · 第一句话开会话时用它');
+  },
+};
+
+async function checkButtons(canvas: HTMLElement, width: number) {
+  const menu = await openMenu(canvas);
+  const dialog = within(canvas).getByRole('dialog', { name: 'Coordinator 的菜单' });
+  await expect(window.innerWidth).toBe(width);
+  await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+  const bounds = dialog.getBoundingClientRect();
+  for (const name of ['换个模型', '换一条会话']) {
+    const button = menu.getByRole('button', { name });
+    await expect(button).toBeVisible();
+    const rect = button.getBoundingClientRect();
+    await expect(rect.left).toBeGreaterThanOrEqual(Math.max(0, bounds.left));
+    await expect(rect.right).toBeLessThanOrEqual(Math.min(width, bounds.right));
+  }
+  return menu;
+}
+
+export const SwitchPhone: Story = {
+  name: '390 宽时两个按钮都在菜单内',
+  globals: { viewport: { value: 'phone', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    await checkButtons(canvasElement, 390);
+  },
+};
+
+export const SwitchOffline: Story = {
+  name: '1024 宽时设备离线，保留设置并允许重试',
+  globals: { viewport: { value: 'screen', isRotated: false } },
+  parameters: {
+    viewport: {
+      options: { screen: { name: '窄桌面', styles: { width: '1024px', height: '800px' }, type: 'desktop' } },
+    },
+    world: {
+      ...configuredWorld(),
+      agentPresets: agentPresets(),
+      answers: {
+        switchCoordinatorRouterModel: { fail: { status: 503, code: 'dispatcher_offline', message: '设备离线' } },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const menu = await checkButtons(canvasElement, 1024);
+    await choose(menu, /claude-opus-5-5 · high/);
+    const alert = await menu.findByRole('alert');
+    await expect(alert).toHaveClass('red');
+    await expect(alert).toHaveTextContent(/没成功/);
+    await expect(menu.queryByText(/你中途换的/)).toBeNull();
+    await waitFor(() => expect(menu.getByRole('button', { name: '换一条会话' })).toBeEnabled());
+    delete server.world.answers!.switchCoordinatorRouterModel;
+    await choose(menu, /claude-opus-5-5 · high/);
+    await expect(await menu.findByText(/你中途换的/)).toBeVisible();
+    await expect(menu.queryByRole('alert')).toBeNull();
+    await expect(menu.queryByRole('button', { name: '换一条会话' })).toBeNull();
   },
 };

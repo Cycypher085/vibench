@@ -1,5 +1,6 @@
 import { type FormEvent, type KeyboardEvent, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
+import { openCoordinatorWindow } from './window.ts';
 import { paths } from '../../app/paths.ts';
 import type { AgentEntry } from '../../lib/api/types.ts';
 import { commandFailure } from '../../lib/coordinator-error.ts';
@@ -38,6 +39,23 @@ interface Props
   /** The Router is on a turn or has words queued: End stops them too. */
   routerBusy: boolean;
   onClose: () => void;
+}
+
+function OpenWindow({ id }: { id: string }) {
+  const navigate = useNavigate();
+  const [blocked, setBlocked] = useState(false);
+  function open() {
+    if (openCoordinatorWindow(paths.coordinator(id))) void navigate(paths.coordinators(), { replace: true });
+    else setBlocked(true);
+  }
+  return (
+    <>
+      <button type="button" className="pf-link" onClick={open}>
+        在新窗口打开
+      </button>
+      {blocked && <span role="alert">请允许此网站弹出窗口后重试</span>}
+    </>
+  );
 }
 
 export function TitleMenu({
@@ -94,6 +112,7 @@ export function TitleMenu({
             <Line
               acts={
                 <>
+                  {coordinatorId && <OpenWindow id={coordinatorId} />}
                   {coordinatorId && (
                     <Link className="pf-link" to={paths.coordinatorReport(coordinatorId)} onClick={onClose}>
                       工作报告

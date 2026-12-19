@@ -199,8 +199,10 @@
 .crd.mobile .mob-maximize { margin-left: auto; }
 .crd.mobile .session-scroll { flex: 1; min-height: 0; }
 .crd.mobile .session select { min-width: 0; flex: 1; }
-.crd.mobile .wd-state { padding: 6px 14px; flex-wrap: wrap; margin: 0; overflow-y: auto; max-height: 23%; flex: none; }
-.crd.mobile .wd-state { border-bottom: 1px solid var(--line); gap: 4px 8px; }
+.crd.mobile .wk-info { padding: 6px 14px; flex: none; }
+.crd.mobile .menu.wk-card { left: 8px; right: 8px; width: auto; max-width: none; }
+.crd.mobile .wk-card .sw { width: 30px; height: 30px; }
+.crd.mobile .wk-card .wc-pin { min-height: 36px; }
 .crd.mobile .wd-state .wk-int { margin-left: auto; color: var(--red); min-height: 32px; }
 .crd.mobile .wd-state .wk-int:disabled { color: var(--text-3); }
 .crd.mobile .mob-activity { flex-basis: 100%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }

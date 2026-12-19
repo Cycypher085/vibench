@@ -108,6 +108,7 @@ import {
   Rich,
   submits,
   useNamedWorkers,
+  WorkerLabel,
   WorkerName,
   WorkerRef,
 } from './parts.tsx';
@@ -531,6 +532,10 @@ export function ThreadColumn({
   );
   const gap = useStableOptional(reading.onGap);
   const full = useStableOptional(reading.onFull);
+  // Before the first session there is no switch flag. Only the latest choice still applies.
+  const firstModel = router.sessions.length
+    ? null
+    : pendingSwitchRequest(entries, { switchRequested: true, open: !ended, atEnd });
   const piece = (item: DrawnPiece) => {
     // Only a block still being worked on, and what waits for the Router, say how the Router is.
     const routed = (item.kind === 'block' && item.processing && !item.reply) || item.kind === 'queued';
@@ -544,16 +549,7 @@ export function ThreadColumn({
         router={routed ? router : undefined}
         retried={item.kind === 'between' && retried.has(item.entry.seq)}
         switchPending={
-          item.kind === 'between' &&
-          (switchPending === item.entry.seq
-            ? true
-            : !ended &&
-                !router.sessions.length &&
-                item.entry.kind === 'system.event' &&
-                item.entry.content.event === 'switch_requested' &&
-                item.entry.content.model
-              ? 'first'
-              : false)
+          item.kind === 'between' && (firstModel === item.entry.seq ? 'first' : switchPending === item.entry.seq)
         }
         recap={item.kind === 'block' ? recapCards.get(item.n) : undefined}
         overview={item.kind === 'block' ? overviewCards.get(item.n) : undefined}
@@ -1084,7 +1080,7 @@ const ThreadPiece = memo(function ThreadPiece({
       <p className="th-sys" data-anchor={item.entry.seq}>
         <Ic name="send" />
         <span>
-          {talkWords(item.worker)}
+          <NamedWords text={talkWords(item.worker)} workers={workers} onWorker={onWorker} />
           <button
             type="button"
             className="lnk th-talk"
@@ -1705,7 +1701,7 @@ function CallRow({ entry, inProgress }: { entry: ThreadEntry; inProgress?: boole
           <Ic name={tasks ? 'tasks' : 'tool'} />
           <span className="bd">
             <span className="ln">
-              {entry.kind === 'worker.call' ? <span className="who">{entry.from}</span> : null}
+              {entry.kind === 'worker.call' ? <WorkerLabel name={entry.from} /> : null}
               <span className="t">{tasks ?? toolLabel(entry)}</span>
             </span>
           </span>

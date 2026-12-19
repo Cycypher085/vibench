@@ -18,7 +18,8 @@ import {
   canSwitchWorker,
   workerFailingNote,
   workerSessionOption,
-  workerSwitchNote,
+  workerInfoLine,
+  workerContextCard,
   workerStalled,
   backgroundWait,
   chipWords,
@@ -95,6 +96,26 @@ describe('shortSpan：右边的多久', () => {
 });
 
 describe('workerGroups：按球在谁手里分组', () => {
+  it('置顶按先后独占一组，归档优先，任何 Worker 只出现一次', () => {
+    const rows = [
+      worker('late', idle(ago(2)), { pinnedAt: ago(1) }),
+      worker('gone', null, { status: 'archived', pinnedAt: ago(4) }),
+      worker('early', working(ago(3)), { pinnedAt: ago(3) }),
+      worker('other', null),
+    ];
+    expect(workerGroups(rows).map((g) => [g.key, g.workers.map((w) => w.name)])).toEqual([
+      ['pinned', ['early', 'late']],
+      ['idle', ['other']],
+      ['archived', ['gone']],
+    ]);
+    fc.assert(
+      fc.property(fc.array(fc.constantFrom(...rows)), (input) => {
+        const names = (items: typeof rows) => items.map((w) => w.name).sort();
+        expect(names(workerGroups(input).flatMap((g) => g.workers))).toEqual(names(input));
+      }),
+      { seed: 1319 },
+    );
+  });
   it('出错、工作中、等系统、空闲；没有的组不显示，已归档另成一组', () => {
     const groups = workerGroups([
       worker('a', idle(ago(3))),
@@ -672,47 +693,51 @@ describe('Worker 连着失败到线、换会话（10a）', () => {
     expect(workerFailingNote(failingWorker({ failing: false }))).toBeNull();
   });
 
-  it('advisor 提示当前用量，直聊不因用量换会话，派活才换', () => {
-    const contextUsage = { usedTokens: 130_257, windowTokens: 1_000_000, percent: 13, at: ago(2) };
+  it('占用百分比直接用读数，换会话的线和缓存阈值来自登记', () => {
+    const contextUsage = { usedTokens: 124000, windowTokens: 1000000, percent: 14, at: ago(2) };
     const advisor = worker('helper', idle(ago(2)), {
-      role: 'advisor',
       fullContext: true,
-      takeover: { since: ago(4), talked: true },
       contextUsage,
+      contextSwitch: { tokens: 350000, cacheTokens: 42000 },
     });
-    expect(workerSwitchNote(advisor)).toBe(
-      '上下文已用 130,257 token（13%）。直接对话不会因用量自动换会话，可点「换一条会话」。',
-    );
-    const over = {
-      ...advisor,
-      contextUsage: { ...contextUsage, usedTokens: 410_000, percent: 41 },
-      nextInputSwitch: 'tokens' as const,
-    };
-    expect(workerSwitchNote(over)).toBe(
-      '上下文已用 410,000 token（41%）。直接对话不会因用量自动换会话，可点「换一条会话」。Coordinator 派活或你在 Coordinator 栏 @helper 时会换。',
-    );
-    const beforeTalk: WorkerView = { ...over, takeover: null };
-    expect(workerSwitchNote(beforeTalk)).toBe(workerSwitchNote(over));
-    const other: WorkerView = { ...advisor, role: 'execute' };
-    expect(workerSwitchNote(other)).toBe(workerSwitchNote(advisor));
-    expect(workerSwitchNote({ ...advisor, fullContext: false })).toBeNull();
+    expect(workerInfoLine(advisor)).toMatchObject({ context: '14%', marker: 35, switching: false });
+    expect(workerContextCard(advisor, NOW)).toMatchObject({
+      amount: '12.4 万 / 100 万 token · 2 分钟前更新',
+      rule: expect.stringContaining('35 万 token（窗口的 35%）'),
+      cache: expect.stringContaining('4.2 万 token'),
+    });
+    const configured = { ...advisor, contextSwitch: { tokens: 234567, cacheTokens: 30101 } };
+    expect(workerContextCard(configured, NOW).rule).toContain('23.4567 万 token');
+    expect(workerContextCard(configured, NOW).cache).toContain('3.0101 万 token');
+    const over = { ...advisor, nextInputSwitch: 'tokens' as const };
+    expect(workerInfoLine(over).switching).toBe(true);
+    expect(workerContextCard(over, NOW).lead).toContain('已过 35 万');
+    expect(workerContextCard(over, NOW).rule).toContain('@helper');
+    const small = { ...advisor, contextUsage: { ...contextUsage, windowTokens: 200000 } };
+    expect(workerInfoLine(small).marker).toBeNull();
+    expect(workerContextCard(small, NOW).rule).toContain('窗口只有 20 万');
+    expect(
+      workerInfoLine({ ...advisor, contextUsage: { ...contextUsage, percent: null, windowTokens: null } }),
+    ).toMatchObject({ context: '12.4 万 token', marker: null });
   });
 
-  it('不能恢复、手动要求和缓存过期时提示会换，正在工作时说等它做完', () => {
-    const idleWith = (nextInputSwitch: WorkerView['nextInputSwitch'], switchRequested = false) =>
-      worker('helper', idle(ago(3)), { role: 'advisor', fullContext: true, nextInputSwitch, switchRequested });
-    expect(workerSwitchNote(idleWith('dead'))).toBe('这条会话不能用了。下一条发给它的话会进一条新会话，带着简报。');
-    expect(workerSwitchNote(idleWith('requested', true))).toBe(
-      '已要求换会话。下一条发给它的话会进一条新会话，带着简报。',
-    );
-    expect(workerSwitchNote(idleWith('cache_expired'))).toBe(
-      '隔得久了，缓存已过期。下一条发给它的话会进一条新会话，带着简报。',
-    );
-    const busy = worker('helper', working(ago(3)), { role: 'advisor', fullContext: true, switchRequested: true });
-    expect(workerSwitchNote(busy)).toBe('已登记换会话的要求，这一轮做完之前不换。');
-    // Asked, no switch predicted and not at work (a turn on its way): registered, nothing promised.
-    expect(workerSwitchNote(idleWith(null, true))).toBe('已登记换会话的要求。');
-    expect(workerSwitchNote(idleWith(null))).toBeNull();
+  it('未读到用量、普通 Worker、归档、缓存过期、要求换和会话失效', () => {
+    const plain = worker('helper', idle(ago(2)));
+    expect(workerInfoLine(plain).context).toBe('—');
+    expect(workerContextCard(plain, NOW).amount).toContain('第一个回合');
+    expect(workerContextCard(plain, NOW).rule).toContain('只有 advisor');
+    expect(workerContextCard({ ...plain, status: 'archived' }, NOW).rule).toContain('重新启用');
+    for (const [nextInputSwitch, reason] of [
+      ['dead', '不能用'],
+      ['requested', '已要求'],
+      ['cache_expired', '缓存已过期'],
+    ] as const) {
+      const row = { ...plain, nextInputSwitch };
+      expect(workerInfoLine(row).switching).toBe(true);
+      expect(workerContextCard(row, NOW).lead).toContain(reason);
+      expect(workerContextCard(row, NOW).rule).toContain('下一条');
+    }
+    expect(workerInfoLine({ ...plain, switchRequested: true }).switching).toBe(true);
   });
 
   it('手动换会话只给 active、还没要求过的 advisor', () => {
@@ -732,7 +757,7 @@ describe('Worker 连着失败到线、换会话（10a）', () => {
     // Failed first, then clicked: no button.
     expect(canSwitchWorker(stuck(false))).toBe(false);
     // Asked first, then failed: what its next input does is the failing note's, not a switch.
-    expect(workerSwitchNote(stuck(true))).toBeNull();
+    expect(workerInfoLine(stuck(true)).switching).toBe(false);
     expect(workerFailingNote(stuck(true))).toContain('程序不会再拉它起来');
     const busy = worker('helper', working(ago(3)), {
       role: 'advisor',
@@ -741,7 +766,7 @@ describe('Worker 连着失败到线、换会话（10a）', () => {
       failing: true,
       failStreak: 3,
     });
-    expect(workerSwitchNote(busy)).toBeNull();
+    expect(workerInfoLine(busy).switching).toBe(false);
   });
 
   it('会话下拉：被换掉的那一条写原因，当前的写「当前」，归档时结束的不写', () => {

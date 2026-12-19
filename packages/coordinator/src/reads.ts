@@ -384,6 +384,9 @@ function workerDetails(ctx: ReadCtx, tx: Tx, row: WorkerRow, now: string) {
       : false;
   return {
     ...row,
+    contextSwitch: row.fullContext
+      ? { tokens: ctx.limits.advisorSwitchTokens, cacheTokens: ctx.limits.advisorCacheSwitchTokens }
+      : null,
     failStreak,
     failing,
     state,

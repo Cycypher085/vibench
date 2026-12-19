@@ -4,7 +4,8 @@
   "name": "repo.validate",
   "ok": true,
   "payload": {
-    "path": "/Users/me/Code/demo",
+    "dir": "/Users/me/Code/demo",
+    "gitRoot": "/Users/me/Code/demo",
     "currentBranch": "main"
   }
 }

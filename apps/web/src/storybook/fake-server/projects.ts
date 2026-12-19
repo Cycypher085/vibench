@@ -239,7 +239,7 @@ function summary(stage: Stage, project: Project): ProjectSummary {
 }
 
 
-function addProject(stage: Stage, input: Parameters<ApiClient['addProject']>[0]): Project {
+function addProject(stage: Stage, input: Parameters<ApiClient['addProject']>[0]) {
   const devices = stage.world.devices.filter((device) => !device.removed);
   if (input.deviceId === undefined) {
     if (devices.length === 0) throw apiError({ status: 409, code: 'no_device', message: '还没有 Dispatcher 连接过' });
@@ -249,7 +249,9 @@ function addProject(stage: Stage, input: Parameters<ApiClient['addProject']>[0])
   const device = input.deviceId === undefined ? devices[0] : devices.find((device) => device.id === input.deviceId);
   if (!device) throw notFound();
   if (!device.online) throw apiError({ status: 503, code: 'dispatcher_offline', message: '所选 Dispatcher 不在线' });
-  const path = input.path.replace(/\/+$/, '');
+  const selected = stage.world.projectDirectory;
+  const dir = selected?.dir ?? input.path.replace(/\/+$/, '');
+  const path = selected?.gitRoot ?? dir;
   if (stage.world.projects.some((project) => project.deviceId === device.id && project.path === path)) {
     throw apiError({ status: 409, code: 'project_exists', message: '这个仓库已经添加过了' });
   }
@@ -258,14 +260,15 @@ function addProject(stage: Stage, input: Parameters<ApiClient['addProject']>[0])
     deviceId: device.id,
     name: input.name ?? path.split('/').at(-1) ?? path,
     path,
-    currentBranch: 'main',
+    git: selected?.gitRoot !== null,
+    currentBranch: selected?.gitRoot === null ? null : 'main',
     createdAt: stage.now(),
   };
   stage.world.projects.push(project);
   stage.world.categories.push(...defaultCategories(project.id));
   if (stage.world.setupGuide) stage.world.setupGuide = setStep(stage.world.setupGuide, 'project', 'done');
   stage.push({ type: 'deck.changed', projectId: project.id });
-  return project;
+  return { ...project, dir };
 }
 
 /**

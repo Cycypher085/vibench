@@ -55,7 +55,9 @@ function WorkerStrip({ work, mobile }: { work: CoordinatorWork; mobile: MobileWo
   const chips = workers.map((worker) => (
     <button type="button" key={worker.name} className="mob-chip" onClick={() => mobile.workerPanel(worker.name)}>
       <WorkerIcon worker={worker} />
-      <span className="chip-name">{worker.name}</span>{' '}
+      <span className="chip-name" data-wc={worker.color}>
+        {worker.name}
+      </span>{' '}
       <span className={`chip-state${waitsForBackground(worker) ? ' wait' : ''}`}>{chipWords(worker)}</span>
     </button>
   ));
@@ -64,7 +66,9 @@ function WorkerStrip({ work, mobile }: { work: CoordinatorWork; mobile: MobileWo
       <div className="mob-measure" aria-hidden="true" inert>
         {flag}
         {chips}
-        <span className="mob-more">另有 {workers.length} 个<ChevronRight size={14} /></span>
+        <span className="mob-more">
+          另有 {workers.length} 个<ChevronRight size={14} />
+        </span>
       </div>
       {flag}
       {chips.slice(0, count)}

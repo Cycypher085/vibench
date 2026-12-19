@@ -368,8 +368,10 @@ export const projects = sqliteTable(
       .notNull()
       .references(() => devices.id),
     name: text().notNull(),
-    /** Root of the repository as reported by repo.validate. */
+    /** Registered directory, resolved to the repository root when added inside a repository. */
     path: text().notNull(),
+    git: integer({ mode: 'boolean' }).notNull().default(true),
+    gitCheckedAt: text(),
     currentBranch: text(),
     createdAt: text().notNull(),
   },

@@ -245,6 +245,8 @@ export const crdWorkers = sqliteTable(
     status: text('status').$type<'active' | 'archived'>().notNull(),
     createdAt: text('created_at').notNull(),
     archivedAt: text('archived_at'),
+    pinnedAt: text('pinned_at'),
+    color: text('color'),
     tasksAfter: integer('tasks_after'),
     takenOverAt: text('taken_over_at'),
     takeoverAsked: integer('takeover_asked', { mode: 'boolean' }).notNull().default(false),

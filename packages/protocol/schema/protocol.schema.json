@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Vibench dispatcher protocol v43",
+  "title": "Vibench dispatcher protocol v44",
   "$defs": {
     "DispatcherMessage": {
       "anyOf": [
@@ -1119,10 +1119,22 @@
                     "payload": {
                       "type": "object",
                       "properties": {
-                        "path": {
+                        "dir": {
                           "type": "string",
                           "format": "starts_with",
                           "pattern": "^\\/.*"
+                        },
+                        "gitRoot": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "starts_with",
+                              "pattern": "^\\/.*"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "currentBranch": {
                           "type": [
@@ -1132,7 +1144,8 @@
                         }
                       },
                       "required": [
-                        "path",
+                        "dir",
+                        "gitRoot",
                         "currentBranch"
                       ],
                       "additionalProperties": false

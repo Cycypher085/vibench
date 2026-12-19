@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useRef, useState } from 'react';
 import { type CallFold, foldWords } from '../../lib/coordinator-fold.ts';
-import { Ic } from './parts.tsx';
+import { Ic, WorkerLabel } from './parts.tsx';
 
 // Calls folded into one line where they stood (ui/02-work.md「展开和折叠」), opened there by pressing it.
 
@@ -58,7 +58,7 @@ export function FoldedCalls({ fold, children }: { fold: CallFold<unknown>; child
           onClick={(event) => toggle(fold.seqs, event.currentTarget)}
         >
           <Ic name="chev" />
-          {fold.worker ? <span className="who">{fold.worker}</span> : null}
+          {fold.worker ? <WorkerLabel name={fold.worker} /> : null}
           <span className="n">{foldWords(fold.seqs.length)}</span>
         </button>
       </div>

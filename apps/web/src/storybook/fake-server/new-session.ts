@@ -1,3 +1,4 @@
+import { requireGit } from './project-git.ts';
 import type { ApiClient } from '@/lib/api/client.ts';
 import type { CreateSessionInput, Issue, Session, StartResult } from '@/lib/api/types.ts';
 import { isBlank } from '@/lib/forms.ts';
@@ -40,6 +41,7 @@ export function newSessionCalls(stage: Stage): Pick<ApiClient, 'createSession'> 
 }
 
 function create(stage: Stage, issue: Issue, input: CreateSessionInput): StartResult {
+  requireGit(stage, issue.projectId);
   body(input);
   checkUnended(stage, issue.id);
   checkNotQueued(issue);

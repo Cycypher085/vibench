@@ -13,7 +13,7 @@ import type {
 import { openQuestions } from './coordinator-question.ts';
 import { firstLine, stallLength, switchWords } from './coordinator-thread.ts';
 import type { WorkerView } from './coordinator-view.ts';
-import { formatClock, formatSpan, formatWhen } from './format.ts';
+import { formatClock, formatSpan, formatWhen, tokenCount } from './format.ts';
 import { agentLabel, serverMessageLine } from './labels.ts';
 import { contextWords } from './session-facts.ts';
 import { shortModel } from './session-card.ts';
@@ -64,12 +64,18 @@ export function stateWords(worker: WorkerStanding): string {
 }
 
 /** Groups in the order that asks for attention first; empty groups are left out, archived ones last. */
-export function workerGroups<W extends WorkerStanding>(workers: readonly W[]) {
-  return GROUPS.map(({ key, label }) => ({
-    key,
-    label,
-    workers: workers.filter((worker) => workerKey(worker) === key),
-  })).filter((group) => group.workers.length > 0);
+export function workerGroups<W extends WorkerStanding & Pick<WorkerView, 'pinnedAt'>>(workers: readonly W[]) {
+  const pinned = (w: W) => w.status !== 'archived' && !!w.pinnedAt;
+  const top = workers.filter(pinned).sort((a, b) => a.pinnedAt!.localeCompare(b.pinnedAt!));
+  const rest = workers.filter((w) => !pinned(w));
+  return [
+    { key: 'pinned' as const, label: '置顶', workers: top },
+    ...GROUPS.map(({ key, label }) => ({
+      key,
+      label,
+      workers: rest.filter((worker) => workerKey(worker) === key),
+    })),
+  ].filter((group) => group.workers.length > 0);
 }
 
 /** Tasks in its hands: given to it and not over yet. */
@@ -291,30 +297,65 @@ const SWITCH_NOTE: Record<string, string> = {
   cache_expired: '隔得久了，缓存已过期。',
 };
 
-/**
- * The Server predicts a Router message. Only the tokens reason does not apply to direct talk.
- * A request with no switch predicted for the next input
- * is only said as registered: the page does not guess what comes later. Null otherwise, and for a Worker at
- * its failure cap: its next input is refused (workers/sessions.ts sendToWorker), the failing note says so.
- */
-export function workerSwitchNote(
-  worker: Pick<
-    WorkerView,
-    'nextInputSwitch' | 'switchRequested' | 'failing' | 'state' | 'fullContext' | 'status' | 'name' | 'contextUsage'
-  >,
-): string | null {
-  if (worker.failing) return null;
-  const why = worker.nextInputSwitch;
-  if (why && why !== 'tokens')
-    return `${SWITCH_NOTE[why] ?? `${switchWords(why)}。`}下一条发给它的话会进一条新会话，带着简报。`;
-  const usage = worker.contextUsage;
-  if (canSwitchWorker(worker) && usage?.usedTokens != null) {
-    const percent = usage.percent === null ? '' : `（${usage.percent}%）`;
-    const dispatch = why === 'tokens' ? `Coordinator 派活或你在 Coordinator 栏 @${worker.name} 时会换。` : '';
-    return `上下文已用 ${usage.usedTokens.toLocaleString('en-US')} token${percent}。直接对话不会因用量自动换会话，可点「换一条会话」。${dispatch}`;
+export function workerInfoLine(worker: WorkerView) {
+  const { contextUsage: usage, contextSwitch: limits } = worker;
+  const window = usage?.windowTokens;
+  const context =
+    usage?.percent != null
+      ? `${usage.percent}%`
+      : usage?.usedTokens != null
+        ? `${tokenCount(usage.usedTokens)} token`
+        : '—';
+  return {
+    ...workerModel(worker),
+    context,
+    percent: usage?.percent ?? null,
+    marker: limits && window && limits.tokens <= window ? (limits.tokens / window) * 100 : null,
+    switching: worker.status === 'active' && !worker.failing && !!(worker.nextInputSwitch || worker.switchRequested),
+  };
+}
+
+export function workerContextCard(worker: WorkerView, now: Date) {
+  const { contextUsage: usage, contextSwitch: limits } = worker;
+  const window = usage?.windowTokens;
+  const total = window ? ` / ${tokenCount(window)}` : '';
+  const amount =
+    usage?.usedTokens != null
+      ? `${tokenCount(usage.usedTokens)}${total} token · ${formatWhen(usage.at, now)}更新`
+      : usage?.percent != null
+        ? `${formatWhen(usage.at, now)}更新`
+        : '它的第一个回合结束后会有读数。';
+  const card = { amount, lead: '', rule: '', cache: '' };
+  if (worker.status === 'archived') return { ...card, rule: '已归档。重新启用后接着用这条会话。' };
+  if (worker.failing) return { ...card, rule: '连着失败，已停止自动拉起。请查看会话顶部的出错说明。' };
+  const why = worker.nextInputSwitch ?? (worker.switchRequested ? 'requested' : null);
+  if (why && why !== 'tokens') {
+    const direct = why === 'cache_expired' ? '直接说也算。' : '';
+    const busy = worker.state?.state === 'working' ? '等这一轮做完，' : '';
+    return {
+      ...card,
+      lead: SWITCH_NOTE[why] ?? `${switchWords(why)}。`,
+      rule: `${busy}下一条发给它的话会进一条新会话，带着简报。${direct}`,
+    };
   }
-  if (!worker.switchRequested) return null;
-  return worker.state?.state === 'working' ? '已登记换会话的要求，这一轮做完之前不换。' : '已登记换会话的要求。';
+  if (!limits) return { ...card, rule: '它不会因为用量自动换会话，只有 advisor 会。会话坏了、恢复不了时才换。' };
+  const line = tokenCount(limits.tokens, 'exact');
+  const cache = `另外，隔得久了、提示词缓存过期时，用量只要超过 ${tokenCount(limits.cacheTokens, 'exact')} token，下一条话就会换，直接说也算。`;
+  if (window && window < limits.tokens)
+    return {
+      ...card,
+      cache,
+      rule: `这个模型的窗口只有 ${tokenCount(window)} token，比换会话的线（${line} token）还小，所以不会因为用量换。`,
+    };
+  const ratio = window ? `（窗口的 ${Math.round((limits.tokens / window) * 100)}%）` : '';
+  const over = why === 'tokens' || (usage?.usedTokens ?? 0) > limits.tokens;
+  const prefix = over ? '' : `用到 ${line} token${ratio}以后，`;
+  return {
+    amount,
+    cache,
+    lead: over ? `已过 ${line} token 的线。` : '',
+    rule: `${prefix}Coordinator 下次给它派活、或你在 Coordinator 栏 @${worker.name} 时，会换一条新会话，带着简报接着做。在这里直接对它说话不会因为用量换。`,
+  };
 }
 
 /** The user can ask for a new session: an active full-context Worker not asked for one already, not at its failure cap. */

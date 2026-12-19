@@ -109,7 +109,7 @@ it('按范围翻页，校验游标和正整数，列表与统计复用主机时�
     '/issue-events?projectId=x',
   ])
     expect(await api.get(root + path)).toMatchObject({ status: 404, body: { error: { code: 'not_found' } } });
-  const other = await createProject(server, '/other');
+  const other = await createProject(server, '/projects/other');
   const ids = [];
   for (const projectId of [project.id, other.id, project.id]) {
     const made = await api.post(root + '/issues', { projectId, title: 'test', description: '' });
@@ -133,7 +133,7 @@ it('SSE 只发布一次，旧入口和重连可见，拒绝及幂等写不额外
   const { api } = server;
   const stream = await openStream(server);
   onTestFinished(() => stream.close());
-  const other = await createProject(server, '/other');
+  const other = await createProject(server, '/projects/other');
   const added = await api.post(root + '/issues', { projectId: project.id, title: 'hello', description: '' });
   expect(added.status).toBe(201);
   const { id, updatedAt } = added.body;
@@ -196,7 +196,7 @@ it('旧 Coordinator 入口逐次推送，新开工和生命周期带关系，首
   const base = '/api/coordinators/' + coordinator.summary.id;
   for (const action of ['end', 'reopen']) expect((await api.post(base + '/' + action, {})).status).toBe(200);
   // A later committed event bounds all previous SSE assertions, including the silent requests.
-  const barrier = await createProject(server, '/barrier');
+  const barrier = await createProject(server, '/projects/barrier');
   await stream.waitForEvent('deck.changed', (e) => e.projectId === barrier.id);
   const changed = { type: 'deck.changed', projectId, coordinatorId };
   expect(stream.events.filter((e) => e.type === 'deck.changed' && e.projectId === projectId)).toEqual([

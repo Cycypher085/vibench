@@ -449,7 +449,11 @@ it('keeps the complete instruction, task and reply with Unicode and surrounding 
       const task = { n: 3, title: 'task', content };
       const first = workerFirst({ name: 'guide', role: null, canWriteTasks: false }, [], text, task);
       expect(first).toContain(content + '\n\nRouter message:\n' + text + '\n\n');
-      expect(workerMessage(text, task)).toBe(text + '\n\nTask T3: task\n' + content);
+      expect(workerMessage(text)).toBe(text);
+      const followup = workerMessage(text, task);
+      expect(followup).toBe(workerMessage(text, { ...task, content: 'different' }));
+      expect(followup.slice(0, text.length)).toBe(text);
+      expect(followup.slice(text.length)).toMatch(/^\n\n[^\n]*T3: task[^\n]*read[^\n]*$/);
       expect(workerTurnText(text, {})).toBe(text);
       expect(workerNotificationText(text)).toBe(workerNotificationText('') + text);
     }),

@@ -177,3 +177,16 @@ export const DesktopReports: Story = {
     await shown(await preview.findByText(/9 tests passed/));
   },
 };
+
+const plain = scenes.draft();
+plain.projects[0]!.git = false;
+export const NonGitDraft: Story = {
+  parameters: { world: plain },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/Issue 不能单独开会话/)).toBeVisible();
+    await expect((await findHeader(canvasElement)).queryByRole('button', { name: '启动' })).toBeNull();
+    await expect(canvas.getByRole('button', { name: '复制' })).toBeVisible();
+    await expect(canvas.getByRole('link', { name: '去开 Coordinator' })).toBeVisible();
+  },
+};

@@ -1,1 +1,1 @@
-# /install.sh waits for the first stable release.
+/install.sh https://app.vibench.dev/install.sh 302

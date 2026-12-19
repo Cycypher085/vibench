@@ -157,6 +157,8 @@ export function openWorker(ctx: Ctx, tx: Tx, id: string, input: NewWorker, entry
     status: 'active',
     createdAt: at,
     archivedAt: null,
+    pinnedAt: null,
+    color: null,
     tasksAfter: null,
     takenOverAt: null,
     takeoverAsked: false,

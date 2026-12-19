@@ -248,9 +248,9 @@
 }
 
 /* Artifacts: the fifth section of the left column, the tags under a Worker's reply and on the answer panel (kb/plans/coordinator/artifacts-ui.md) */
-.crd .sec-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.crd .sec-top .sec-h { width: auto; flex: 1; min-width: 0; margin-bottom: 0; }
-.crd .sec-by { flex: none; display: inline-flex; gap: 10px; font-size: 12px; color: var(--text-3); }
+.crd .sec-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-bottom: 6px; }
+.crd .sec-top .sec-h { width: auto; flex: auto; gap: 4px; white-space: nowrap; margin-bottom: 0; }
+.crd .sec-by { flex: none; display: inline-flex; gap: 6px; font-size: 12px; color: var(--text-3); }
 .crd .sec-by button:hover { color: var(--text-2); }
 .crd .sec-by button.on { color: var(--text-1); }
 .crd .sec-sub { margin: 8px 0 2px; font-size: 12px; line-height: 18px; color: var(--text-3); }
@@ -324,7 +324,7 @@
 .crd .th-row.wraps .t { white-space: pre-wrap; overflow-wrap: anywhere; }
 .crd .th-row .ex { color: var(--text-3); }
 /* A name in the system's words: its own button, read as the words around it. */
-.crd :is(.th-row .t, .th-sys) button.wn { display: inline; color: inherit; font-weight: inherit; white-space: normal; text-align: left; cursor: pointer; }
+.crd :is(.th-row .t, .th-sys) button.wn { display: inline; color: var(--text-1); font-weight: inherit; white-space: normal; text-align: left; cursor: pointer; }
 .crd :is(.th-row .t, .th-sys) button.wn:hover { text-decoration: underline; text-underline-offset: 3px; }
 .crd .th-row .wn { color: var(--text-1); font-weight: 500; }
 .crd .th-row .end { flex: none; margin-left: auto; padding-left: 12px; display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--text-3); align-self: center; }
@@ -428,11 +428,12 @@
 .crd .ref { display: inline; color: inherit; text-decoration: underline; text-decoration-color: var(--conn); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .crd .record-ref { text-decoration-color: var(--blue-line); }
 .crd .record-ref:is(:hover, :focus-visible) { color: var(--blue); text-decoration-color: currentColor; }
-.crd .wref { color: var(--blue); text-decoration: underline; text-decoration-color: var(--blue-line); text-underline-offset: 3px; text-decoration-thickness: 1px; white-space: nowrap; cursor: pointer; }
-.crd .wref:hover { text-decoration-color: var(--blue); }
+.crd .wref { color: var(--text-1); text-underline-offset: 3px; text-decoration-thickness: 1px; white-space: nowrap; cursor: pointer; }
+.crd .wref > span:last-child { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
+.crd .wref:hover > span:last-child { text-decoration-color: currentColor; }
 .crd .wref .si { margin-right: 5px; }
 /* Only the Thread underlines its references (D21): not the left column, nor the Status over a phone's Thread. */
-.crd :is(.left, .mob-progress) :is(.ref, .wref) { text-decoration: none; }
+.crd :is(.left, .mob-progress) :is(.ref, .wref > span:last-child) { text-decoration: none; }
 .crd :is(.left, .mob-progress) .ref { color: var(--text-1); }
 .crd :is(.left, .mob-progress) .ref:is(:hover, :focus-visible) { color: var(--blue); }
 .crd .dots { display: inline-flex; gap: 3px; align-items: center; flex: none; color: var(--text-3); width: 16px; justify-content: center; }
@@ -455,12 +456,96 @@
 
 /* Right column: Workers */
 .crd .right .head { padding-left: 20px; }
+
+/* —— Worker 的颜色：五种加默认，浅色和深色各一组，对白底和悬停底色的对比度都不低于 4.5:1 —— */
+.crd { --wc-blue: #2563c9; --wc-teal: #076e69; --wc-green: #257039; --wc-violet: #7445cc; --wc-magenta: #ad2f8c; }
+[data-theme="dark"] .crd { --wc-blue: #86b2f7; --wc-teal: #4fc7bd; --wc-green: #74c98a; --wc-violet: #b89cf5; --wc-magenta: #ec86cf; }
+.crd [data-wc="blue"] { color: var(--wc-blue) !important; }
+.crd [data-wc="teal"] { color: var(--wc-teal) !important; }
+.crd [data-wc="green"] { color: var(--wc-green) !important; }
+.crd [data-wc="violet"] { color: var(--wc-violet) !important; }
+.crd [data-wc="magenta"] { color: var(--wc-magenta) !important; }
+.crd .col.center [data-worker-name] { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+.crd .col.center [data-worker-name]:hover { text-decoration-color: currentColor; }
+
+/* —— 列表：置顶组、行上的置顶按钮（桌面悬停或键盘焦点时出现，盖住右边的时间） —— */
+.crd .wrow { position: relative; }
+.crd .pin-btn { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; color: var(--text-3); opacity: 0; }
+.crd .pin-btn svg { width: 15px; height: 15px; }
+.crd .pin-btn:hover { color: var(--text-1); background: var(--fill-hover); }
+.crd:not(.mobile) .wrow:has(.pin-btn):is(:hover, :focus-within) .pin-btn { opacity: 1; }
+.crd:not(.mobile) .wrow:has(.pin-btn):is(:hover, :focus-within) > .row .tm { visibility: hidden; }
+.crd .row.w .stall { margin-right: 6px; }
+.crd .sec-h .pin-mark { width: 13px; height: 13px; color: var(--text-3); margin-left: -1px; }
+
+/* —— 面包屑里的名字能点，后面一个 ⌄（和中间栏的标题一样） —— */
+.crd .bc .bc-name { display: inline-flex; align-items: center; gap: 2px; min-width: 0; color: var(--text-1); font-weight: 500; }
+.crd .bc .bc-name > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.crd .bc .bc-name .ic { width: 14px; height: 14px; mask-size: 14px 14px; color: var(--text-3); flex: 0 0 auto; }
+.crd .bc .bc-name[aria-expanded="true"] { background: var(--fill); }
+.crd .bc .bc-old { color: var(--text-2); white-space: nowrap; }
+
+/* —— 头部下面固定的一行：状态在左，模型 · Effort · 上下文在右，放不下时右边换到下一行 —— */
+.crd .wk-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 7px 16px; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 20px; color: var(--text-2); }
+.crd .wk-info > .wk-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.crd .wk-cfg { max-width: 100%; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 1px 6px; margin-right: -6px; border-radius: 6px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.crd .wk-cfg > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.crd .wk-cfg:hover, .crd .wk-cfg[aria-expanded="true"] { background: var(--row-hover); color: var(--text-1); }
+.crd .wk-cfg .ctx { display: inline-flex; align-items: center; gap: 5px; }
+.crd .wk-cfg .ctx b { font-weight: 500; color: var(--text-1); }
+.crd .wk-cfg .nx { color: var(--text-1); font-weight: 500; }
+.crd .cbar { position: relative; display: inline-block; width: 30px; height: 5px; border-radius: 3px; background: var(--fill-hover); overflow: visible; }
+.crd .cbar > i:first-child { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--text-3); }
+.crd .cbar > .tk { position: absolute; top: -2px; bottom: -2px; width: 1.5px; margin-left: -0.75px; background: var(--text-1); border-radius: 1px; }
+.crd .wk-info > .r2 { flex-basis: 100%; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.crd .wk-info > .r2 .mob-activity { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--text-3); }
+.crd .wk-info > .r2 .wk-int { color: var(--red); min-height: 28px; }
+.crd .session > .wnote:first-child, .crd .session > .wd-tasks:first-child { margin-top: 0; }
+
+/* —— 点名字打开的信息卡：复用标题菜单的弹层（.menu） —— */
+.crd .menu.wk-card { --text-3: var(--text-2); top: 46px; left: 12px; width: 384px; max-width: calc(100% - 24px); max-height: calc(100% - 58px); min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0; font-size: 13px; line-height: 19px; color: var(--text-2); }
+.crd .wk-card .wc-top { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px 10px; }
+.crd .wk-card .wc-id { flex: 1 1 0; min-width: 0; }
+.crd .wk-card .wc-name { font-size: 16px; line-height: 22px; font-weight: 600; color: var(--text-1); overflow-wrap: anywhere; }
+.crd .wk-card .wc-role { margin-left: 8px; font-size: 12.5px; color: var(--text-3); }
+.crd .wk-card .wc-pin { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12.5px; color: var(--text-1); }
+.crd .wk-card .wc-pin svg { width: 13px; height: 13px; }
+.crd .wk-card .wc-pin:hover { background: var(--row-hover); }
+.crd .wk-card .wc-pin[aria-pressed="true"] { background: var(--fill); border-color: transparent; }
+.crd .wk-card .wc-arch { flex: 0 0 auto; font-size: 12.5px; color: var(--text-3); padding-top: 2px; }
+.crd .wk-card .wc-sec { padding: 10px 14px 12px; border-top: 1px solid var(--line); }
+.crd .wk-card .wc-h { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; font-weight: 500; color: var(--text-1); margin-bottom: 8px; }
+.crd .wk-card .wc-h .wc-pct { margin-left: auto; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.crd .wk-card .wc-sw { display: flex; align-items: center; gap: 8px; }
+.crd .wk-card .sw { appearance: none; cursor: pointer; border: 0; padding: 0; margin: 0; background: transparent; color: var(--text-1); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; position: relative; }
+.crd .wk-card .sw::before { content: ''; width: 16px; height: 16px; border-radius: 50%; background: currentColor; }
+.crd .wk-card .sw:checked { box-shadow: 0 0 0 2px var(--pop), 0 0 0 3.5px currentColor; }
+.crd .wk-card .sw-name { margin-left: 4px; font-size: 12.5px; color: var(--text-3); }
+.crd .wk-card .wc-note { margin-top: 8px; font-size: 12px; line-height: 17px; color: var(--text-3); }
+.crd .wk-card .wc-bar { display: block; position: relative; height: 6px; border-radius: 3px; background: var(--fill-hover); margin: 2px 0 4px; }
+.crd .wk-card .wc-bar > i:first-child { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--text-3); }
+.crd .wk-card .wc-bar > .tk { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text-1); }
+.crd .wk-card .wc-ticks { position: relative; height: 16px; font-size: 11.5px; color: var(--text-3); }
+.crd .wk-card .wc-ticks > span { position: absolute; top: 0; white-space: nowrap; transform: translateX(-50%); }
+.crd .wk-card .wc-num { font-variant-numeric: tabular-nums; color: var(--text-3); font-size: 12px; }
+.crd .wk-card .wc-rule { margin-top: 8px; }
+.crd .wk-card .wc-rule strong { color: var(--text-1); font-weight: 500; }
+.crd .wk-card .wc-act { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.crd .wk-card .wc-act .wd-sw { margin: 0; }
+.crd .wk-card .wc-act span { font-size: 12px; color: var(--text-3); }
+.crd .wk-card .wc-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 14px; margin: 0; }
+.crd .wk-card .wc-dl dt { color: var(--text-3); }
+.crd .wk-card .wc-dl dd { margin: 0; color: var(--text-1); min-width: 0; overflow-wrap: anywhere; }
+.crd .wk-card .wc-dl dd small { font-size: 12px; color: var(--text-3); }
+.crd .wk-card .wc-dl select { max-width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 4px; }
+.crd .wk-card .wc-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; background: var(--fill); font-size: 11.5px; color: var(--text-2); }
+
+.crd .wk-card code { font-size: 12px; background: none; padding: 0; }
 .crd .rh-t { font-size: 15px; color: var(--text-2); }
 .crd .bc { display: flex; align-items: center; gap: 6px; font-size: 15px; min-width: 0; }
 .crd .bc button { color: var(--text-2); border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
 .crd .bc button:hover { color: var(--text-1); background: var(--row-hover); }
 .crd .bc .sep { color: var(--text-3); }
-.crd .bc .cur { color: var(--text-1); overflow: hidden; text-overflow: ellipsis; }
 .crd .wklist { padding: 14px 20px 48px; }
 .crd .worker-progress { display: flow-root; }
 .crd .worker-progress .thought { display: block; text-overflow: ellipsis; white-space: nowrap; }
@@ -486,11 +571,6 @@
 .crd .kid .id { flex: none; margin-right: 0; }
 .crd .kid .t, .crd .wd-task .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crd .session { max-width: 760px; margin: 0 auto; padding: 22px 28px 32px; }
-.crd .wd-name { font-size: 18px; font-weight: 500; line-height: 26px; }
-.crd .wd-name .role { font-size: 13px; color: var(--text-3); font-weight: 400; margin-left: 8px; }
-.crd .wd-name .role + .role { margin-left: 4px; }
-.crd .wd-state { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin-top: 6px; }
-.crd .wd-note { font-size: 12.5px; line-height: 1.55; color: var(--text-2); margin-top: 4px; }
 .crd .wd-sw { margin-left: 10px; font-size: 12.5px; font-weight: 400; color: var(--blue); }
 .crd .wd-sw:hover { text-decoration: underline; }
 .crd .wd-sw:disabled { color: var(--text-3); text-decoration: none; }
@@ -521,13 +601,12 @@
 .crd .wd-talk > strong, .crd .wd-talk > div, .crd .wd-talk > .wd-err { grid-column: 1 / -1; }
 .crd .wd-talk > strong { color: var(--text-1); font-weight: 500; }
 .crd .wd-talk > button { justify-self: end; min-height: 28px; white-space: nowrap; }
-.crd:not(.mobile) .col.right:has(> .wd-talk) { grid-template-rows: 52px minmax(0, 1fr) auto auto; }
+.crd:not(.mobile) .col.right:has(> .wk-info) { grid-template-rows: 52px auto minmax(0, 1fr); grid-auto-rows: auto; }
 .crd .wd-talk .wd-sw { margin-left: 0; }
 /* Taken over by the user: amber marks the row and the 交回 button until it is handed back. */
 .crd .wd-talk[data-handback] { color: var(--amber); }
 .crd .wd-talk[data-handback] > strong { color: var(--amber); }
 .crd .wd-talk[data-handback] > .wd-sw { color: var(--amber); }
-.crd .col.right:has(> .wk-dock) { grid-template-rows: 52px minmax(0, 1fr) auto; }
 .crd .col.right > .wk-dock { padding: 6px 16px 12px; }
 .crd .wk-confirm { flex-wrap: wrap; row-gap: 6px; }
 .crd .wk-confirm .halt-t { flex-basis: 100%; white-space: normal; }

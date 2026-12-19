@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
+import { middleButton } from '@/features/coordinator/window.ts';
 import { paths } from '@/app/paths.ts';
 import { useProjects } from '@/app/queries.ts';
 import { api, sync } from '@/app/runtime.ts';
@@ -8,7 +9,7 @@ import { composerKey } from '@/lib/deck-composer.ts';
 import { errorWords } from '@/lib/coordinator-error.ts';
 import { AGENT_NAMES } from '@/lib/devices.ts';
 import { ApiError } from '@/lib/api/client.ts';
-import { FIRST_ASK, guideProject } from '@/lib/setup-guide.ts';
+import { firstAsk, guideProject } from '@/lib/setup-guide.ts';
 import { Ic } from '../coordinator/parts.tsx';
 import { Btn, LinkButton, StepPage, useGuide, useOffline } from './parts.tsx';
 import { useDevicePreference } from './use-device-preference.ts';
@@ -24,7 +25,8 @@ export function FirstRunStep() {
   // The one the Coordinator starts with, by the configuration just confirmed.
   const lead = useDevicePreference().data?.models?.coordinator.agent;
   const runner = lead && AGENT_NAMES[lead];
-  const [text, setText] = useKept('first-ask', FIRST_ASK);
+  const folder = project?.git === false;
+  const [text, setText] = useKept('first-ask', project ? firstAsk(project.git) : '');
   // One that opened without the guide hearing of it: pressing again must not open a second.
   const [opened, setOpened] = useKept('first-run', '');
   const [again, setAgain] = useState(false);
@@ -61,7 +63,11 @@ export function FirstRunStep() {
               <Btn kind="quiet" onClick={() => setAgain(true)}>
                 重新开始一个
               </Btn>
-              <Btn kind="go" onClick={() => void navigate(paths.coordinator(running))}>
+              <Btn
+                kind="go"
+                onAuxClick={middleButton(running)}
+                onClick={() => void navigate(paths.coordinator(running))}
+              >
                 去看进展
               </Btn>
             </>
@@ -119,7 +125,7 @@ export function FirstRunStep() {
             <Ic name="bot" />
           </span>
           <span>
-            <b>派一个 Worker 去读仓库。</b>你能在旁边看它读到哪了。
+            <b>派一个 Worker 去读{folder ? '文件夹' : '仓库'}。</b>你能在旁边看它读到哪了。
           </span>
         </li>
         <li>
@@ -127,7 +133,7 @@ export function FirstRunStep() {
             <Ic name="in" />
           </span>
           <span>
-            <b>把结果带回来。</b>这个仓库做什么、怎么运行、怎么跑测试。
+            <b>把结果带回来。</b>{folder ? '文件夹里有些什么、是怎么组织的。' : '这个仓库做什么、怎么运行、怎么跑测试。'}
           </span>
         </li>
         <li>

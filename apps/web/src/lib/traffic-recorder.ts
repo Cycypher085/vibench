@@ -68,7 +68,19 @@ export const ROUTE_WORDS: ReadonlySet<string> = new Set([
     'preview',
     'processes',
   ],
-  ...['projects', 'prompts', 'push', 'question-groups', 'queue', 'read', 'rebase', 'rebuild', 'recycle', 'refresh', 'request'],
+  ...[
+    'projects',
+    'prompts',
+    'push',
+    'question-groups',
+    'queue',
+    'read',
+    'rebase',
+    'rebuild',
+    'recycle',
+    'refresh',
+    'request',
+  ],
   ...[
     'register',
     'relay',
@@ -85,12 +97,24 @@ export const ROUTE_WORDS: ReadonlySet<string> = new Set([
   ...['resume', 'retry', 'review', 'revise', 'router', 'session-templates', 'sessions', 'shelve'],
   ...['side-agent-settings', 'start', 'state', 'status', 'stream', 'submissions', 'subscriptions', 'tasks', 'terminal'],
   ...['test', 'thread', 'use', 'verify', 'versions', 'workbench', 'workers', 'worktree', 'input', 'mouse'],
-  ...['scroll', 'size', 'switch-session', 'takeover', 'take-over', 'hand-back'],
+  ...['scroll', 'size', 'switch-model', 'switch-session', 'takeover', 'take-over', 'hand-back'],
   'setup-guide',
   ...['deck', 'attention', 'issue-events', 'stats', 'planned', 'storage', 'measure'],
   ...['work-report', 'commits', 'rewrite', 'labels', 'confirmed'],
   // The page's own addresses.
-  ...['v1', 'account', 'authorize', 'board', 'connection', 'edit', 'home', 'new', 'notification', 'templates', 'welcome'],
+  ...[
+    'v1',
+    'account',
+    'authorize',
+    'board',
+    'connection',
+    'edit',
+    'home',
+    'new',
+    'notification',
+    'templates',
+    'welcome',
+  ],
 ]);
 
 /** The query parameters kept by name in a pattern; any other is `:key`. Values are never kept. */

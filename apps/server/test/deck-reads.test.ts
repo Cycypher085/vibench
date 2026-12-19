@@ -45,7 +45,7 @@ function light(db: Db, projectId: string) {
 
 it('按旧版规则筛选后再统计并翻页，游标不能换词', async () => {
   const { db, project, server } = await bench();
-  const other = await createProject(server, '/other');
+  const other = await createProject(server, '/projects/other');
   for (const projectId of [project.id, other.id]) {
     for (const title of ['AB_É', 'ab%É', 'Ab12', '无关']) {
       for (const age of [null, 0, 2]) {
@@ -99,8 +99,8 @@ function pages(db: Db, projectId: string | undefined, group: DeckIssueGroup) {
 
 it('固定种子跨项目多对多和生命周期，组互斥，同毫秒翻页无漏重，两向关系和格子、统计相符', async () => {
   const { db, project, server } = await bench();
-  const projects: string[] = [project.id, (await createProject(server, '/other')).id];
-  const empty = (await createProject(server, '/empty')).id;
+  const projects: string[] = [project.id, (await createProject(server, '/projects/other')).id];
+  const empty = (await createProject(server, '/projects/empty')).id;
   let seed = 20261213;
   const pick = (n: number) => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) >>> 12) % n;
   const model = projects.flatMap((projectId, p) =>
@@ -241,7 +241,7 @@ it('24 小时和 7 天按毫秒排除下界，本周从主机当地周一零时�
 
 it('仅分页 Issue 自身动态和评论，不混入同名纯执行活动；来源、依赖、附件和历史关联独立于页', async () => {
   const { db, project, server } = await bench();
-  const other = (await createProject(server, '/other')).id;
+  const other = (await createProject(server, '/projects/other')).id;
   const { id, updatedAt } = light(db, project.id);
   const dep = light(db, project.id);
   const upload = stageUpload(
@@ -299,7 +299,7 @@ it('仅分页 Issue 自身动态和评论，不混入同名纯执行活动；来
 it('同毫秒纯评论、Worker 通知都推进项目水位，入批不再推进，也不增加等待数', async () => {
   const { db, project, server } = await bench();
   const { id } = light(db, project.id);
-  const other = (await createProject(server, '/other')).id;
+  const other = (await createProject(server, '/projects/other')).id;
   const title = light(db, other);
   recordComment(db, title.id, { author: { type: 'user' }, text: '先' }, stamp(1));
   const first = () => deckProjects(db, now).rows[0]!;
@@ -366,7 +366,7 @@ it('所有关注原因对照 Web 轮到你，排除搁置、草稿和已结束�
 
 it('与原首页对照，取消首题仍用整组信息，超过 20 不截断，排除已结束、自动重试及非阻塞', async () => {
   const { db, project, server } = await bench();
-  const other = (await createProject(server, '/other')).id;
+  const other = (await createProject(server, '/projects/other')).id;
   for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) {
     seedCoordinator(db, id === 'b' ? other : project.id, id);
     db.update(crdCoordinators)

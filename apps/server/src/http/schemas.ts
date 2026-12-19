@@ -542,6 +542,10 @@ export const coordinatorGroupAnswerBody = z
     ),
   })
   .strict();
+export const coordinatorWorkerDisplayBody = z.strictObject({
+  pinned: z.boolean().optional(),
+  color: z.string().nullable().optional(),
+});
 export const coordinatorHandBackBody = z.object({ summary: z.boolean() }).strict();
 
 /** Blank words are allowed only with attachments (9b); the ids are checked when the words are taken. */

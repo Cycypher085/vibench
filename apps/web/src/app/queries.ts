@@ -494,7 +494,14 @@ export function useActivities(issueId: string | undefined) {
 export function useProject(projectId: string | undefined) {
   return useQuery({
     queryKey: queryKeys.project(projectId ?? ''),
-    queryFn: () => api.getProject(projectId!),
+    queryFn: async () => {
+      const project = await api.getProject(projectId!);
+      if (project.git) return project;
+      // Check for a later git init without making offline projects unreadable.
+      const refreshed = await api.getProject(project.id, { refreshGit: true }).catch(() => project);
+      if (refreshed.git) void queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+      return refreshed;
+    },
     enabled: projectId !== undefined,
   });
 }

@@ -399,6 +399,8 @@ export interface World {
   /** The pairing codes made, with which device used each (server.redeemPairing plays the new Mac using one). */
   pairings?: PairingStatus[];
   projects: Project[];
+  /** The next directory reported by the device when adding a project. */
+  projectDirectory?: { dir: string; gitRoot: string | null };
   /** Switching to a worktree asks for confirmation when the project directory is dirty. */
   masterDirty?: boolean;
   /**

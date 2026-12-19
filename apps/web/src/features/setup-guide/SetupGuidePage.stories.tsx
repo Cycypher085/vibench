@@ -352,29 +352,47 @@ export const PhoneUnjoined: Story = {
 // ---- 第 5 步 ----
 
 export const ProjectStep: Story = {
-  name: '第 5 步 · 填路径，不是 git 仓库，再试一次就添加',
-  parameters: at('project', {
-    answers: { addProject: fail(400, 'not_a_git_repo', '不是 git 仓库') },
-  }),
+  name: '第 5 步 · 仓库里的文件夹，项目建在根目录',
+  parameters: at('project', { projectDirectory: { dir: '/Users/me/code/recipe-box/src', gitRoot: '/Users/me/code/recipe-box' } }),
   play: async () => {
-    const field = await body().findByRole('textbox', { name: /仓库所在的文件夹/ });
-    await userEvent.type(field, '~/code/recipe-box');
+    await userEvent.type(await body().findByRole('textbox', { name: /文件夹/ }), '~/code/recipe-box/src');
     await userEvent.click(await next('添加'));
-    await body().findByText('git -C ~/code/recipe-box init');
-    expect(field).toHaveValue('~/code/recipe-box');
-    oneBlack();
-    server.world.answers = {};
-    await userEvent.click(await next('再试一次'));
-    await body().findByText('recipe-box');
+    await body().findByText(/项目建在仓库的根目录/);
+    await body().findByText('/Users/me/code/recipe-box');
     await waitFor(async () => expect(await next('继续')).toBeEnabled());
     oneBlack();
   },
 };
-export const ProjectNotGit: Story = { name: '不是 git 仓库', parameters: ProjectStep.parameters, play: async () => {
-  await userEvent.type(await body().findByRole('textbox', { name: /仓库所在的文件夹/ }), '~/code/recipe-box');
-  await userEvent.click(await next('添加'));
-  await body().findByText('git -C ~/code/recipe-box init');
-} };
+
+export const ProjectNotGit: Story = {
+  name: '第 5 步 · 普通文件夹添加成功，显示改动和恢复限制',
+  parameters: at('project', { projectDirectory: { dir: '/Users/me/Documents/周报', gitRoot: null } }),
+  play: async () => {
+    await userEvent.type(await body().findByRole('textbox', { name: /文件夹/ }), '~/Documents/周报');
+    await userEvent.click(await next('添加'));
+    await body().findByText(/改坏了 Vibench 没法帮你恢复/);
+    expect(await next('继续')).toBeEnabled();
+  },
+};
+
+const tooBroad = '不能把整个个人文件夹作为项目：Agent 会有权限改动里面所有的文件。选里面一个具体的文件夹，例如 ~/Documents/周报。';
+export const ProjectTooBroad: Story = {
+  name: '第 5 步 · 位置太大，改选具体文件夹后重试',
+  parameters: at('project', { answers: { addProject: fail(400, 'path_too_broad', tooBroad) } }),
+  play: async () => {
+    const field = await body().findByRole('textbox', { name: /文件夹/ });
+    await userEvent.type(field, '/Users/me');
+    await userEvent.click(await next('添加'));
+    await body().findByText(tooBroad);
+    expect(field).toHaveValue('/Users/me');
+    server.world.answers = {};
+    await userEvent.type(field, '/code/recipe-box');
+    await userEvent.click(await next('再试一次'));
+    await body().findByText('recipe-box');
+    expect(body().queryByText(/项目建在仓库的根目录/)).toBeNull();
+    oneBlack();
+  },
+};
 
 // ---- 第 6 步 ----
 

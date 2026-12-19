@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@vibench/test-kit';
 import {
+  deckCoordinatorBackground,
   threadEntry,
   composeDecisionRecorded,
   composeDoneCalls,
@@ -422,4 +423,10 @@ describe('routerSystemPrompt', () => {
       expect(clocks).toContain(TIMED_WAIT);
     }
   });
+});
+
+it('warns Router and Workers only outside a repository', () => {
+  const warning = 'The project directory is not a git repository. Do not create a repository or use worktrees in it.';
+  expect(deckCoordinatorBackground('Demo', '/demo', 'Mac', false)).toContain('on Mac. ' + warning);
+  expect(deckCoordinatorBackground('Demo', '/demo', 'Mac', true)).not.toContain(warning);
 });

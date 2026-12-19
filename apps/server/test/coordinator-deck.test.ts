@@ -99,6 +99,25 @@ it('validates role overrides and starts in the chosen directory with only explic
   expect(host.entry(id, firstSeq).entry.deckStart).toBeUndefined();
 });
 
+it('rejects a moved directory but accepts an unchanged directory without git', async () => {
+  const { server, host, project, user, dispatcher } = await coordinatorProject();
+  let dir = '/different/path';
+  dispatcher.on('repo.validate', () => ({
+    kind: 'result',
+    name: 'repo.validate',
+    ok: true,
+    payload: { dir, gitRoot: null, currentBranch: null },
+  }));
+  const start = () => host.startDeck({ projectId: project.id, text: 'go', issueIds: [] }, user);
+  await expect(start()).rejects.toMatchObject({ code: 'project_changed' });
+  dir = project.path;
+  await start();
+  expect(server.runtime.db.select().from(projects).where(eq(projects.id, project.id)).get()).toMatchObject({
+    git: false,
+    gitCheckedAt: expect.any(String),
+  });
+});
+
 it('checks the repository again and rejects a project changed while awaiting inspection', async () => {
   const { host, user, project, server, dispatcher, coordinators } = await coordinatorProject();
   const input = { projectId: project.id, issueIds: [], text: 'go' };
@@ -120,7 +139,7 @@ it('persists only the ordered prefix and original text, with the same offsets in
   const db = server.runtime.db;
   const a = await createIssue(server, project.id, { title: 'first' });
   const b = await createIssue(server, project.id, { title: 'second' });
-  const other = await createIssue(server, (await createProject(server, '/other')).id);
+  const other = await createIssue(server, (await createProject(server, '/projects/other')).id);
   const text = ' \nWork on #12.\n\n🧪  \r\n';
   for (const issueIds of [[a.id, a.id], [other.id], ['missing'], []])
     await expect(host.startDeck({ projectId: project.id, issueIds, text: ' \n' }, user)).rejects.toMatchObject({

@@ -373,6 +373,19 @@ export const Contested: Story = {
   },
 };
 
+export const WorkerCard: Story = {
+  name: '手机点 Worker 名字打开信息卡并置顶',
+  parameters: { url: site },
+  play: async () => {
+    await click('展开全屏');
+    await click('fts5-check 的信息');
+    await click('置顶');
+    await button('取消置顶');
+    await click('关闭 Worker 信息');
+    expect(body().queryByRole('dialog', { name: 'Worker 信息' })).toBeNull();
+  },
+};
+
 export const Interrupt: Story = {
   name: '10 · 打断在状态行，在途禁用，等系统时隐藏，旧会话只读',
   parameters: { url: site },
@@ -405,6 +418,7 @@ export const Interrupt: Story = {
       },
     }));
     await waitFor(() => expect(body().queryByRole('button', { name: '打断' })).toBeNull());
+    await click('fts5-check 的信息');
     await userEvent.selectOptions(await body().findByRole('combobox', { name: 'Worker 会话' }), '1');
     await button('去当前会话');
     expect(body().queryByRole('textbox', { name: '对 fts5-check 说' })).toBeNull();

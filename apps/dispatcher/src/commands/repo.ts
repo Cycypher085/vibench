@@ -3,28 +3,36 @@ import type { CommandPayload, ResultPayload } from '@vibench/protocol';
 import { CommandError } from '../errors.ts';
 import { gitQuery, statusEntries } from '../git.ts';
 
-export async function repoValidate({
-  path,
-}: CommandPayload<'repo.validate'>): Promise<ResultPayload<'repo.validate'>> {
+export async function repoValidate({ path }: CommandPayload<'repo.validate'>): Promise<ResultPayload<'repo.validate'>> {
   if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
     throw new CommandError('path_not_found', `directory does not exist: ${path}`);
   }
+  const dir = realpathSync(path);
   const toplevel = await gitQuery(path, ['rev-parse', '--show-toplevel']);
-  if (toplevel.exitCode !== 0)
-    throw new CommandError('not_a_git_repo', `not a git repository: ${path}`, toplevel.stderr);
+  if (toplevel.exitCode !== 0) {
+    if (toplevel.stderr.includes('not a git repository')) return { dir, gitRoot: null, currentBranch: null };
+    throw new CommandError('git_failed', 'cannot locate repository', toplevel.stderr);
+  }
 
   const branch = await gitQuery(path, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
   return {
-    path: realpathSync(toplevel.stdout.trim()),
+    dir,
+    gitRoot: realpathSync(toplevel.stdout.replace(/\n$/, '')),
     currentBranch: branch.exitCode === 0 ? branch.stdout.trim() : null,
   };
+}
+
+export async function gitRootOf(path: string) {
+  const result = await repoValidate({ path });
+  if (!result.gitRoot) throw new CommandError('not_a_git_repo', `not a git repository: ${path}`);
+  return { path: result.gitRoot, currentBranch: result.currentBranch };
 }
 
 export async function repoStatus({
   path,
   branch,
 }: CommandPayload<'repo.status'>): Promise<ResultPayload<'repo.status'>> {
-  const validated = await repoValidate({ path });
+  const validated = await gitRootOf(path);
   const head = await gitQuery(path, ['rev-parse', '--verify', 'HEAD']);
   const dirty = (await statusEntries(path)).length;
   let branchHead: ResultPayload<'repo.status'>['branchHead'] = null;
@@ -122,7 +130,7 @@ export async function repoChanges({
   maxCommits,
   maxFiles,
 }: CommandPayload<'repo.changes'>): Promise<ResultPayload<'repo.changes'>> {
-  const repo = (await repoValidate({ path })).path;
+  const repo = (await gitRootOf(path)).path;
   const head = await gitQuery(repo, ['rev-parse', '--verify', '--quiet', 'HEAD']);
   const commits: ResultPayload<'repo.changes'>['commits'] = [];
   let moreCommits = 0;

@@ -67,6 +67,21 @@ function sessionsOf(server: TestServer, issueId: string) {
 }
 
 describe('新建会话', () => {
+  it('仓库消失后拒绝新会话，恢复后可再次创建', async () => {
+    const { server, dispatcher, project, issue } = await idle();
+    let gitRoot: string | null = null;
+    dispatcher.on('repo.validate', () => ({
+      kind: 'result', name: 'repo.validate', ok: true, payload: { dir: project.path, gitRoot, currentBranch: null },
+    }));
+    const blocked = await create(server, issue.id, REWORK);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.code).toBe('project_not_git');
+    expect(sessionsOf(server, issue.id)).toHaveLength(1);
+    expect((await server.api.get('/api/projects')).body.projects[0].git).toBe(false);
+    gitRoot = project.path;
+    expect((await create(server, issue.id, REWORK)).status).toBe(200);
+    expect((await server.api.get('/api/projects')).body.projects[0].git).toBe(true);
+  });
   it('自定义模板用 Issue 标题渲染，新会话收到原样的提示词', async () => {
     const { server, dispatcher, issue } = await idle();
     const saved = await server.api.post('/api/session-templates', {

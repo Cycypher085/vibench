@@ -2,6 +2,8 @@
 .crd .menu.about { width: 640px; padding: 0; }
 .crd .menu.about > .pf { padding: 12px 14px 14px; }
 .crd .menu.about hr { height: 1px; border: 0; margin: 12px 0; background: var(--line); }
+.crd .menu.about > .pf > .pf-head { flex-wrap: wrap; }
+.crd .menu.about > .pf > .pf-head .pf-acts { flex-wrap: wrap; max-width: 100%; gap: 4px 12px; }
 .crd .menu.about > .pf > .pf-head + section { margin-top: 6px; }
 .crd .menu.about .pf-value { color: var(--text-1); }
 .crd .menu.about .end {

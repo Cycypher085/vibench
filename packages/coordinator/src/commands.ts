@@ -17,6 +17,7 @@ import {
   insertCoordinator,
   setRouterSwitch,
   setWorkerSwitch,
+  updateWorkerDisplay,
   updateCoordinator,
 } from './store.ts';
 import { lastRouterSession, openAttempt } from './control/router.ts';
@@ -701,6 +702,30 @@ function requestRouterSwitch(
   if (retry) personRetries(ctx, tx, { ...coordinator, routerSwitch: true }, 'replace');
   ctx.log.info('a new Router session asked for', { coordinatorId: id, by, switched });
   return { switched };
+}
+
+export interface WorkerDisplay {
+  pinned?: boolean;
+  color?: string | null;
+}
+
+export function setWorkerDisplay(ctx: Ctx, id: string, name: string, { pinned, color }: WorkerDisplay) {
+  if (
+    (pinned === undefined && color === undefined) ||
+    (color != null && !['blue', 'teal', 'green', 'violet', 'magenta'].includes(color))
+  )
+    throw new CoordinatorsError('invalid_worker_display', 'Expected a pin or a valid Worker color');
+  ctx.db.transaction((tx) => {
+    const worker = workerRow(tx, id, name);
+    if (!worker) throw new CoordinatorsError('not_found', `no Worker ${name} in coordinator ${id}`, 'worker_not_found');
+    if (pinned && worker.status === 'archived')
+      throw new CoordinatorsError('not_allowed', `Worker ${name} is archived`, 'pin_archived');
+    updateWorkerDisplay(tx, id, name, {
+      pinnedAt: pinned === false ? null : (worker.pinnedAt ?? (pinned ? ctx.now() : null)),
+      color: color === undefined ? worker.color : color,
+    });
+    ctx.changed(id);
+  });
 }
 
 /**

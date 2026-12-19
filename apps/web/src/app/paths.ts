@@ -31,6 +31,8 @@ export const paths = {
     `/coordinators/${encodeURIComponent(id)}${
       target ? (target.kind === 'router' ? '?focus=router' : `?${target.kind}=${target.n}`) : ''
     }`,
+  coordinatorArtifact: (id: string, version: string) =>
+    `/coordinators/${encodeURIComponent(id)}?artifact=${encodeURIComponent(version)}`,
   /** A Coordinator's work report: the chart, and the replay behind it. */
   coordinatorReport: (id: string) => `/coordinators/${encodeURIComponent(id)}/report`,
   coordinatorReportPublish: (id: string) => `/coordinators/${encodeURIComponent(id)}/report/publish`,

@@ -88,13 +88,13 @@ export function useLifecycle(issue: Issue, start?: { run: () => void; disabled: 
   const busy = write.isPending || move.isPending;
   // Do not resurrect an old start confirmation if the draft closes and later reopens.
   const valid = !change || (change.action === 'start'
-    ? editableDraft(issue)
+    ? !!start && editableDraft(issue)
     : needsReopen(issue) === (change.action === 'reopen'));
   useEffect(() => {
     if (!valid) setChange(undefined);
   }, [valid]);
   const request = (action: ConfirmAction | 'move_backlog' | 'move_todo', categoryId?: string) => {
-    if (busy || (action === 'start' && start?.disabled)) return;
+    if (busy || (action === 'start' && (!start || start.disabled))) return;
     const current = sync.freshIssue(issue);
     if (needsReopen(current) !== (action === 'reopen')) return;
     if ((action === 'start' || action === 'move_backlog' || action === 'move_todo') && !editableDraft(current)) return;

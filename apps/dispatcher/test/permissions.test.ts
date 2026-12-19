@@ -1,7 +1,9 @@
 import { expect, it } from 'bun:test';
+import { openSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   aeStatus,
+  fullDiskAccessStatus,
   holderPath,
   request,
   parseInput,
@@ -11,6 +13,18 @@ import {
 } from '../src/permissions/probe.ts';
 import { permissionId } from '@vibench/protocol';
 import { Probes } from '../src/permissions/children.ts';
+
+it('detects Full Disk Access without a per-user TCC database on macOS 27', () => {
+  const systemDb = '/Library/Application Support/com.apple.TCC/TCC.db';
+  for (const error of [null, 'EPERM', 'EACCES', 'ENOENT']) {
+    const status = fullDiskAccessStatus((path, flags) => {
+      const code = path === systemDb ? error : 'ENOENT';
+      if (code) throw Object.assign(new Error(code), { code });
+      return openSync('/dev/null', flags);
+    });
+    expect(status).toBe(error ? 'not_determined' : 'granted');
+  }
+});
 
 it('preflight never prompts on denial or a forced settings request', () => {
   for (const id of permissionId.options) {

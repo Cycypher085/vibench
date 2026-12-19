@@ -82,6 +82,39 @@ const at = (element: Element) => {
   return [x, y];
 };
 
+export const MultiWindow: Story = {
+  name: '中键保留原页，标题菜单开窗成功才回首页',
+  play: async ({ canvasElement }) => {
+    const page = parts(canvasElement);
+    const thread = await page.thread();
+    await userEvent.click(page.toggle());
+    const row = await page.row('站点的第 1 件事');
+    const original = window.open;
+    const calls: string[] = [];
+    let blocked = false;
+    window.open = (url) => {
+      calls.push(String(url));
+      return blocked ? null : ({ opener: window } as Window);
+    };
+    try {
+      row.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+      await expect(calls).toEqual([row.getAttribute('href')]);
+      await expect(address()).toBe(paths.coordinator('c-search'));
+      await userEvent.click(within(thread).getByRole('button', { expanded: false, name: /全文搜索/ }));
+      const open = page.canvas.getByRole('button', { name: '在新窗口打开' });
+      blocked = true;
+      await userEvent.click(open);
+      await expect(address()).toBe(paths.coordinator('c-search'));
+      blocked = false;
+      await userEvent.click(open);
+      await waitFor(() => expect(address()).toBe('/'));
+      await expect(calls.slice(1)).toEqual(Array(2).fill(paths.coordinator('c-search')));
+    } finally {
+      window.open = original;
+    }
+  },
+};
+
 export const Toggle: Story = {
   name: '开关列表：头部不移位，焦点跟着，左栏的滚动和折叠都还在',
   play: async ({ canvasElement }) => {

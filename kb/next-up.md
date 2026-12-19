@@ -2,6 +2,10 @@
 
 > 接下来要做的事，按时间排。做完一项就删掉，结果记到条目指定的 kb 文档，这里不留记录。
 
+## 1.0.0 首次安装走查完成后
+
+- 按[文档站计划](plans/2026-12-18-docs-site/index.md)对照 T71 实录复核「安装」「第一次设置」。有出入交 neon 改正文，重新生成，经用户确认后再发布整站。
+
 ## Router 按出处派活的改动发布之后
 
 - 在 live 换用新提示词后，用 `pnpm coordinator:inspect` 只读复查接下来 5 次开规划类 Worker 的 Task 和消息。按[回顾记录](reviews/coordinator/2026-12-18-vibench-router-briefs.md)逐句核对出处，检查长对话中是否仍遵守，结果记回该文。

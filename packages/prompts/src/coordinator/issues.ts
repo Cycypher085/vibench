@@ -23,8 +23,9 @@ export type DeckIssueInput = DeckIssueRef & {
 
 const handoff = 'When you judge this round of work is wrapping up, comment on every Issue you worked on or affected. Say what you did, the result and where you left off, even if the work is unfinished.';
 
-export function deckCoordinatorBackground(project: string, cwd: string, device: string) {
-  return `Vibench project: ${project} at ${cwd} on ${device}. An Issue tracks work in Vibench. “#N” or “issue N” refers to this project's Issue N. Use the Issue tools only for this project. Read the Issue and its comments before you start. ${handoff}`;
+export function deckCoordinatorBackground(project: string, cwd: string, device: string, git: boolean) {
+  const warning = git ? '' : ' The project directory is not a git repository. Do not create a repository or use worktrees in it.';
+  return `Vibench project: ${project} at ${cwd} on ${device}.${warning} An Issue tracks work in Vibench. “#N” or “issue N” refers to this project's Issue N. Use the Issue tools only for this project. Read the Issue and its comments before you start. ${handoff}`;
 }
 
 export const deckIssueToolText = {

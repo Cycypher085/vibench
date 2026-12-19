@@ -9,7 +9,7 @@ import {
   folded,
   type GuideAgent,
   projectFault,
-  quotePath,
+  firstAsk,
   STEP_IDS,
   stepIcon,
   wholePath,
@@ -117,22 +117,31 @@ describe('第 2 步的底部', () => {
 });
 
 describe('第 5 步', () => {
-  it('不是 git 仓库：给能直接粘贴的命令', () => {
-    const fault = projectFault({ code: 'not_a_git_repo', message: 'raw' }, "~/my code/it's", 'Atlas');
-    expect(fault.command).toBe(`git -C ~/'my code/it'\\''s' init`);
-    expect(quotePath('~/code/recipe-box')).toBe('~/code/recipe-box');
-    expect(quotePath('/a/$(rm)')).toBe("'/a/$(rm)'");
+  it('位置太大时原样显示 Server 给出的原因，不提供初始化命令', () => {
+    const message = '不能把整个个人文件夹作为项目。\n请选择具体文件夹。';
+    expect(projectFault({ code: 'path_too_broad', message }, 'Atlas')).toEqual({ text: message });
+    expect(projectFault({ code: 'not_a_git_repo', message: 'raw' }, 'Atlas')).toEqual({ text: 'raw' });
   });
   it('其他失败：没有这个文件夹、在等授权，别的用 Server 的原文', () => {
-    expect(projectFault({ code: 'path_not_found', message: 'raw' }, '/x', 'Atlas').text).toContain('「Atlas」上没有');
+    expect(projectFault({ code: 'path_not_found', message: 'raw' }, 'Atlas').text).toContain('「Atlas」上没有');
     const privacy = { code: 'privacy_pending', message: 'raw', detail: '/x: waiting for permission' };
-    expect(projectFault(privacy, '/x', 'Atlas').text).toContain('允许');
-    expect(projectFault({ code: 'project_exists', message: '已经添加过了' }, '/x', 'Atlas')).toEqual({
+    expect(projectFault(privacy, 'Atlas').text).toContain('允许');
+    expect(projectFault({ code: 'project_exists', message: '已经添加过了' }, 'Atlas')).toEqual({
       text: '已经添加过了',
     });
   });
   it('只收完整路径和 ~/ 开头的', () => {
     expect(['/a', '~/a'].every(wholePath)).toBe(true);
     expect(['a/b', '~a', '', './a'].some(wholePath)).toBe(false);
+  });
+});
+
+describe('第 6 步', () => {
+  const config = '做完以后，告诉我 Coordinator 的配置文件在哪、现在每个角色用什么模型，再问我要不要改。';
+  it('仓库保留原来的请求', () => {
+    expect(firstAsk(true)).toBe('派一个 Worker 读一遍这个仓库，告诉我它是做什么的、怎么运行、怎么跑测试。不要改任何文件。\n' + config);
+  });
+  it('普通文件夹只问内容和组织方式', () => {
+    expect(firstAsk(false)).toBe('派一个 Worker 看一遍这个文件夹，告诉我里面有些什么、是怎么组织的。不要改任何文件。\n' + config);
   });
 });

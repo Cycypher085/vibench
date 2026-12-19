@@ -250,6 +250,20 @@ const opened = async (id: string) => {
   return dialog;
 };
 
+export const VersionAddress: Story = {
+  name: '从新页面链接打开指定旧版，换版后地址跟着更新',
+  parameters: { ...VERSIONS, url: paths.coordinator(VERSIONS_ID) + '?artifact=A5-1' },
+  play: async () => {
+    const dialog = await opened('A5-1');
+    await heading(dialog, '搜索接口的规划（待审阅）');
+    await choose(dialog, 'A5-3');
+    await waitFor(() => expect(storyRouter.current!.state.location.search).toBe('?artifact=A5-3'));
+    await userEvent.keyboard('{Escape}');
+    await noViewer();
+    await expect(storyRouter.current!.state.location.search).toBe('');
+  },
+};
+
 export const Versions: Story = {
   name: '多版：左栏只有一条，编号按钮换版本，左右只换文件，翻回来还是刚才那一版',
   parameters: VERSIONS,
@@ -281,6 +295,9 @@ export const Versions: Story = {
     dialog = await opened('A5-3');
 
     await choose(dialog, 'A5-1');
+    const link = within(dialog).getByRole('link', { name: '在新页面打开' });
+    await expect(link).toHaveAttribute('href', paths.coordinator(VERSIONS_ID) + '?artifact=A5-1');
+    await expect(link).toHaveAttribute('target', '_blank');
     await opened('旧版，共 3 版');
     await heading(dialog, '搜索接口的规划（待审阅）');
     const notice = dialog.querySelector<HTMLElement>('[data-viewer-notice]')!;

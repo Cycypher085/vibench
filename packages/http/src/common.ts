@@ -141,13 +141,21 @@ export interface DeviceDetail extends Device {
   permissions: DevicePermissionReport | null;
 }
 
+export interface AddProjectResponse {
+  project: Project;
+  /** Real path of the selected directory before resolving to a repository root. */
+  dir: string;
+}
+
 export interface Project {
   id: string;
   deviceId: string;
   name: string;
-  /** The repository's root directory. */
+  /** Registered directory, resolved to the repository root when added inside a repository. */
   path: string;
-  /** The branch when the project was added; null when HEAD was detached. */
+  /** Latest observation for display only. Starting an Issue checks again. */
+  git: boolean;
+  /** The branch when added, or null outside git or with detached HEAD. */
   currentBranch: string | null;
   createdAt: string;
 }

@@ -44,6 +44,7 @@ export type CoordinatorCommand =
   | 'retry'
   | 'takeover'
   | 'handback'
+  | 'display'
   | 'interrupt'
   | 'cancel';
 
@@ -58,6 +59,7 @@ const NAMES = {
   retry: '重试',
   takeover: '接管',
   handback: '交回',
+  display: '修改 Worker 显示设置',
   interrupt: '打断',
   cancel: '取消发送',
 } as const;

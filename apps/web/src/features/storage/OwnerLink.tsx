@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { middleLink } from '@/features/coordinator/window.ts';
 import { paths, v1 } from '@/app/paths.ts';
 import type { StorageOwner } from '@/lib/api/types.ts';
 
@@ -17,7 +18,7 @@ export function OwnerLink({
 }) {
   const to = owner.kind === 'issue' ? v1.issue(owner.id) : paths.coordinator(owner.id);
   return (
-    <Link to={to} className={className} title={title}>
+    <Link to={to} className={className} title={title} onAuxClick={owner.kind === 'issue' ? undefined : middleLink}>
       {children}
     </Link>
   );

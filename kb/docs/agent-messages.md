@@ -196,6 +196,10 @@ Reporter 交上回报只表示暂存，响应为「已收下。Reporter 正常�
 
 ## Coordinator 发给 Router 的文字
 
+`deckCoordinatorBackground` 在 Router 启动和 Worker 第一次输入时读取项目最近的 git 观测。非 git 项目在设备名之后追加以下说明。
+
+> The project directory is not a git repository. Do not create a repository or use worktrees in it.
+
 工作报告的系统说明在 `coordinator/router.ts` 和 `coordinator/worker.ts`。Router 交给 Worker 导出，升级前启动的 Worker 要换新。Worker 默认只用命令行导出的公开文件，不自己加标题。只有用户明确要求才导出完整版，外发这一份也要用户明确要求。逐字快照由 Coordinator 包的 `messages`、`in-project`、`worker-text`、`round-4-words` 测试覆盖。
 
 `packages/prompts/src/coordinator/recap.ts` 提供 `/recap` 当批附文、工具说明、材料和拒绝文字。附文在原话后面，时间取请求时 Server 当地时间和偏移，另给上一次请求编号。Thread 和按编号 `read` 保留原话。换会话重试时当批仍有附文。历史简报略去单独的命令和生成过程，用户提到卡片时 Router 用 `read` 的 `id=/recap` 取最近写成的一张，按显示顺序编号。`get_recap_materials` 给对象现状、遗留问题和消息摘要，Router 按需 `read`，调 `write_recap` 交卡片，再用一句话结束。
@@ -268,9 +272,9 @@ Deck 开工的首条 `user.message` 由 `composeDeckStart` 拼出。按标签顺
 | 每次启动 | 在系统提示词后追加名字和可选 role 的方法。所有 Worker 写的规划和设计稿都要提交，包括尚未准备好供用户审阅的草稿，只给路径不够。报告等其他文件只在用户需要打开时提交。有页面或文档可以看结果时，不另交截图。其余截图留在工作目录，回复里写路径。界面有改动又没有页面或文档可看时，提交一份包含前后对照的文件，这一句来自 role 的 `instructions`，内置配置里 `develop`、`ui-develop`、`core-develop` 有，旧登记里是 `execute`。要求守住 Task 与收到的话划定的范围，丢了上下文时重读 Task，回复时报告越界和所需的用户回应。`plan` 调查并交方案，不动手实现。有写 plan 的 skill 就用，否则简短写。能写 Task 时再给拆解方法，写清共用路径归属，不单建验证 Task，由 Router 派。`advisor` 只答疑，有专用目录时可以把长答复写成目录下的 Markdown 文件，提交 Artifact 并回复 ID，别处不写（D300）。不改项目文件的限制不妨碍在 Issue 上留评论 | 启动参数 |
 | 第一条输入 | 名字和可选 role 的方法、其他 active Worker 的名字、role、Task 短 ID 和目录，再给可选 Task 的全文、Router 原话和可用工具 | `coordinator_first_input` |
 | Worker 在回合中知会 Router | `notify_router` 默认开启，也适用于旧记录。开工时显式关闭后不提供工具和提示。开启时第一条输入和换会话简报都提示，只有还会继续工作且有发现值得 Router 知道时才用。纯进度写 `add_task_note`，需要回答或已做完就写在最终回复里。成功即写 `worker.message`，Worker 继续工作，Router 不会单独被唤醒。下一批投递同一条通知，最终回复另记。批次和整条回读都在通知正文前标明发出时仍在工作，正文按上限截断，标记保留。见 `worker.ts`、`work-tools.ts` 和逐字快照 `notify-router.txt`、`worker-tools-*.json` | `coordinator_batch` |
-| 后续发话 | Router 原话；指定 Task 时另附编号、标题和完整内容 | `coordinator_router` |
+| 后续发话 | Router 原话。`message_worker` 只在给这个 Worker 派它还没有的 Task、派验证（带被验证的 Task）、重新启用后重新派时带 `task`。带时只附一行编号、标题和在不了解内容时用 `read` 读全文的提示 | `coordinator_router` |
 | 交回（G2） | 仅在用户要求总结时，请 Worker 就接管期间 Router 没看到的部分写一份独立可读的总结，包括讨论内容、结论、哪些是用户的决定、未决事项和下一步。固定原文由 `WORKER_HANDBACK`（`worker.ts`）提供，逐字快照是 `hand-back-instruction.txt`。换会话时指令跟在简报后面，整条输入标 `coordinator_brief` | `coordinator_handback` |
-| 换了一条会话（简报，10a） | 开头和第一条输入一样（名字、role 的方法、其他 active Worker），不算预算、不压；再一段说明（新会话、上下文从数据重建）。`advisor`：发给过它的话、Worker 的 Status、`open` 的 Flag、没做完的 Task、Decisions、做完和放弃了的 Task、它之前各条会话的回复（最近若干条整条，更早的每条一行）。别的 Worker：手上的 Task、发给过它的话、上一条回复。Task 和 Flag 用 `read` 读到的样子、不截；发给过它的话里没送到的标 `delivered="no"`，开它时的那条不压，接着原样送的和这一次要送的不列。超过预算时按 spec 的先后压（`advisor`：做完的 Task 成一行 → 去掉更早的回复 → 发给过它的话成一行再去掉 → Decisions 成一行再去掉；别的：发给过它的话成一行再去掉 → 上一条回复按上限截）。后面接一句 `## Messages for you not handled yet, oldest first`，再是旧会话上没送到的话和这一次要送的东西，各按当初交出去的原文、用 `---` 隔开（`workerSwitchInput`）；没送到的是上一次的简报时，它后面跟着的 Router 的话按 `message_worker` 的拼法重拼（原话逐字，Task 取现在的内容），用户的话和交回指令原样重拼，因为只剩那一整段原文；什么都没有时只接一句 `Continue your work from where it stopped.`（`WORKER_SWITCH_CONTINUE`）。Router 和用户的原文不改 | `coordinator_brief` |
+| 换了一条会话（简报，10a） | 开头和第一条输入一样（名字、role 的方法、其他 active Worker），不算预算、不压；再一段说明（新会话、上下文从数据重建）。`advisor`：发给过它的话、Worker 的 Status、`open` 的 Flag、没做完的 Task、Decisions、做完和放弃了的 Task、它之前各条会话的回复（最近若干条整条，更早的每条一行）。别的 Worker：手上的 Task、发给过它的话、上一条回复。Task 和 Flag 用 `read` 读到的样子、不截；发给过它的话里没送到的标 `delivered="no"`，开它时的那条不压，接着原样送的和这一次要送的不列。超过预算时按 spec 的先后压（`advisor`：做完的 Task 成一行 → 去掉更早的回复 → 发给过它的话成一行再去掉 → Decisions 成一行再去掉；别的：发给过它的话成一行再去掉 → 上一条回复按上限截）。后面接一句 `## Messages for you not handled yet, oldest first`，再是旧会话上没送到的话和这一次要送的东西，各按当初交出去的原文、用 `---` 隔开（`workerSwitchInput`）；没送到的是上一次的简报时，它后面跟着的 Router 的话按 `message_worker` 的拼法重拼（原话逐字，Task 只附编号、当前标题和 `read` 提示），用户的话和交回指令原样重拼，因为只剩那一整段原文；什么都没有时只接一句 `Continue your work from where it stopped.`（`WORKER_SWITCH_CONTINUE`）。Router 和用户的原文不改 | `coordinator_brief` |
 | 恢复 | 继续工作；丢了后台任务时带数量，会话包替换 `{count}` | `auto_resume` |
 | 额度到点 | 复用额度恢复文字 | `usage_limit_auto` |
 | 给 Router 的回复和事件 | 回复后面附这一回合交的 Artifact（`Artifacts:` 下每个一行 `A3-1 标题: 路径`，没有就不写）；回复、回合与会话、手上 Task 的状态、引用、context、后台任务数量和详情与目录的 git 事实。实施者在认可后结束回合时提示为后续改动建 Task 并验证。普通 Worker 的长回复截断，advisor 的保留全文。`lost`、`halted` 只报告没有历史证据的已交出指令；`failed` 分别列出未送达、已进历史和历史未知的指令。历史未知且仍需要的指令提示重发，已进历史的只需发话让 Worker 继续。没启动起来、回不来的（10a 起）不再说会话不能用，说再给它发话会开一条带简报的新会话；换了会话的记录（`session_switched`，只有因为死了而换的送给 Router）说谁从第几条换到第几条、为什么、旧的上下文没了（`sessionSwitchedText`，`worker.ts`） | `coordinator_batch` |

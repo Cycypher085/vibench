@@ -1,3 +1,4 @@
+import { NotGitNotice } from '@/features/issue/NotGitNotice.tsx';
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useDraggable, useDroppable, useSensor, useSensors, type KeyboardCoordinateGetter, type DragEndEvent } from '@dnd-kit/core';
 import { cn } from 'cn';
 import { GripVertical, Plus } from 'lucide-react';
@@ -18,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { WorktreeBadge } from '@/features/worktree/WorktreeBadge.tsx';
 import type { Category, Issue } from '@/lib/api/types.ts';
 import { boardColumns, canDrag, dropAction, groupByColumn, placedIn } from '@/lib/board.ts';
-import { refreshIssueViews } from '@/lib/issue-edit.ts';
+import { refreshRejectedProject, refreshIssueViews } from '@/lib/issue-edit.ts';
 import { countLine } from '@/lib/issue-list.ts';
 import { slotClass, workflowPaint } from '@/lib/signal-scheme.ts';
 
@@ -43,17 +44,18 @@ export function BoardPage() {
           <ProjectViewSwitch projectId={projectId} view="board" categories={categories.data ?? []} summary={total} />
           <Button asChild><Link to={v1.newIssue(projectId)}><Plus />新建 Issue</Link></Button>
         </div>
-        <p className="text-[0.8125rem] leading-relaxed text-muted-foreground">草稿可拖动；拖入 In Progress 启动。手机长按拖动，左右滑动看列。</p>
+        <p className="text-[0.8125rem] leading-relaxed text-muted-foreground">{project.data?.git === false ? '草稿可在 Backlog 和 To Do 之间拖动。' : '草稿可拖动；拖入 In Progress 启动。'}手机长按拖动，左右滑动看列。</p>
       </Page>
-      {error ? <Page><ApiFault title="读不到看板" error={error} /></Page> : !issues.data || !categories.data || !project.data ? <Page><div aria-label="看板加载中"><RowsSkeleton /></div></Page> : <Board issues={issues.data} categories={categories.data} masterId={project.data.deviceId} />}
+      {error ? <Page><ApiFault title="读不到看板" error={error} /></Page> : !issues.data || !categories.data || !project.data ? <Page><div aria-label="看板加载中"><RowsSkeleton /></div></Page> : <Board issues={issues.data} categories={categories.data} git={project.data.git} masterId={project.data.deviceId} />}
     </>
   );
 }
 
 type Pending = { categoryId: string; text: string };
 
-function Board({ issues, categories, masterId }: { issues: Issue[]; categories: Category[]; masterId: string }) {
+function Board({ issues, categories, masterId, git }: { git: boolean; issues: Issue[]; categories: Category[]; masterId: string }) {
   const { projectId = '' } = useParams();
+  const [refused, setRefused] = useState<string>();
   const claudeBlocked = useClaudeBlocked(projectId);
   const devices = useDevices().data;
   const columns = boardColumns(categories);
@@ -100,6 +102,12 @@ function Board({ issues, categories, masterId }: { issues: Issue[]; categories: 
 
   async function place(issue: Issue, target: Category, action: 'move' | 'start') {
     if (pendingIds.current.has(issue.id) || dropAction(sync.freshIssue(issue), target) !== action) return;
+    setRefused(undefined);
+    if (action === 'start' && !git) {
+      setRefused(issue.id);
+      setNotice(undefined);
+      return;
+    }
     if (action === 'start' && issue.run.agent === 'claude' && claudeBlocked) {
       setNotice({ tone: 'caution', title: 'Claude 已暂停，等待保护解除后手动恢复' });
       return;
@@ -112,8 +120,10 @@ function Board({ issues, categories, masterId }: { issues: Issue[]; categories: 
       const result = await api.moveIssue(issue.id, target.id);
       sync.storeIssue(result.issue);
       setSettled(previous => ({ ...previous, [issue.id]: result.issue }));
+      if (refreshRejectedProject(queryClient, projectId, result.startError)) setRefused(issue.id);
       setNotice(startNotice(result, action === 'start' ? '启动' : '移动', device));
     } catch (error) {
+      if (refreshRejectedProject(queryClient, projectId, error)) setRefused(issue.id);
       void refreshIssueViews(queryClient, issue);
       setNotice(noticeOf(action === 'start' ? '启动失败' : '移动失败', error, device));
     } finally {
@@ -129,7 +139,7 @@ function Board({ issues, categories, masterId }: { issues: Issue[]; categories: 
         accessibility={{ screenReaderInstructions: { draggable: '按空格开始拖动，用方向键切换列，空格放下，Escape 取消。' } }}>
         {/* Five columns (To Merge after In Review): from 1024px they share the width, at least 240px each, so all five fit from 1280px; narrower, it scrolls. */}
         <div aria-label="项目看板" className={cn('mx-auto flex max-w-[1680px] gap-3 overflow-x-auto px-4 pb-6', !active && 'snap-x snap-mandatory')}>
-          {columns.map(category => <Column key={category.id} category={category} issues={grouped.get(category.id) ?? []} active={active} pending={pending} />)}
+          {columns.map(category => <Column refused={refused} key={category.id} category={category} issues={grouped.get(category.id) ?? []} active={active} pending={pending} />)}
         </div>
         <DragOverlay dropAnimation={null}>{active && <div className="w-72 rounded-lg border border-input bg-card p-3"><div className="flex flex-wrap items-center gap-2"><IssueSummary issue={active} mark={<WorktreeBadge issue={active} inert className="ml-0.5" />} /></div></div>}</DragOverlay>
       </DndContext>
@@ -138,7 +148,7 @@ function Board({ issues, categories, masterId }: { issues: Issue[]; categories: 
   );
 }
 
-function Column({ category, issues, active, pending }: { category: Category; issues: Issue[]; active?: Issue; pending: Record<string, Pending> }) {
+function Column({ category, issues, active, pending, refused }: { refused?: string; category: Category; issues: Issue[]; active?: Issue; pending: Record<string, Pending> }) {
   const { setNodeRef, isOver } = useDroppable({ id: category.id });
   const allowed = active && dropAction(active, category) !== null;
   return (
@@ -147,12 +157,12 @@ function Column({ category, issues, active, pending }: { category: Category; iss
       {/* The column's colour, by its type: a band along its top, and its square before the name the user gave it. */}
       <div aria-hidden data-column-band className="-mx-3 -mt-3 mb-3 h-[3px] rounded-t-lg bg-s-lamp" />
       <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold"><WorkflowMark type={category.type} /><span className="min-w-0 flex-1 truncate">{category.name}</span><span aria-label={`${issues.length} 个 Issue`} className="font-mono text-xs text-muted-foreground">{issues.length}</span></h2>
-      {issues.length === 0 ? <p className="rounded-md border border-dashed border-input p-4 text-[0.8125rem] text-muted-foreground">暂无 Issue</p> : <ul className="space-y-3">{issues.map(issue => <BoardCard key={issue.id} issue={issue} pending={pending[issue.id]?.text} />)}</ul>}
+      {issues.length === 0 ? <p className="rounded-md border border-dashed border-input p-4 text-[0.8125rem] text-muted-foreground">暂无 Issue</p> : <ul className="space-y-3">{issues.map(issue => <BoardCard refused={refused === issue.id} key={issue.id} issue={issue} pending={pending[issue.id]?.text} />)}</ul>}
     </section>
   );
 }
 
-function BoardCard({ issue, pending }: { issue: Issue; pending?: string }) {
+function BoardCard({ issue, pending, refused }: { refused: boolean; issue: Issue; pending?: string }) {
   const draggable = canDrag(issue) && !pending;
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({ id: issue.id, disabled: !draggable });
   const { onKeyDown: _key, ...pointerListeners } = listeners ?? {};
@@ -166,6 +176,9 @@ function BoardCard({ issue, pending }: { issue: Issue; pending?: string }) {
       </div>
       {draggable && <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`拖动 #${issue.number} ${issue.title}`}
         className="absolute top-1 right-1 z-10 grid size-9 cursor-grab place-items-center rounded-md text-muted-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring"><GripVertical className="size-4" /></button>}
+      {refused && <div className="relative z-10" onPointerDown={event => event.stopPropagation()}>
+        <NotGitNotice projectId={issue.projectId} />
+      </div>}
     </li>
   );
 }

@@ -2,7 +2,7 @@ import { dlopen, ptr, read, type Pointer } from 'bun:ffi';
 import { spawnSync } from 'node:child_process';
 import { closeSync, openSync, mkdtempSync, rmSync, writeSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { tmpdir, userInfo } from 'node:os';
+import { tmpdir } from 'node:os';
 import { isIPv4 } from 'node:net';
 import {
   permissionId,
@@ -117,19 +117,21 @@ function automation(api: Native, target: string, ask: boolean) {
   if (api.AECreateDesc(0x62756e64, raw, raw.length, desc) !== 0) return 'unknown';
   return aeStatus(api.AEDeterminePermissionToAutomateTarget(desc, 0x2a2a2a2a, 0x2a2a2a2a, ask));
 }
+export function fullDiskAccessStatus(open: (path: string, flags: 'r') => number = openSync) {
+  // macOS 27 may have no per-user TCC.db. Only test access, never read the records.
+  try {
+    closeSync(open('/Library/Application Support/com.apple.TCC/TCC.db', 'r'));
+    return 'granted';
+  } catch {
+    return 'not_determined';
+  }
+}
 function status(api: Native, id: PermissionId) {
   const target = targets[id];
   if (target) return automation(api, target, false);
   if (id === 'accessibility') return api.AXIsProcessTrusted() ? 'granted' : 'not_determined';
   if (id === 'screen_recording') return api.CGPreflightScreenCaptureAccess() ? 'granted' : 'not_determined';
-  if (id === 'full_disk_access') {
-    try {
-      closeSync(openSync(join(userInfo().homedir, 'Library/Application Support/com.apple.TCC/TCC.db'), 'r'));
-      return 'granted';
-    } catch {
-      return 'not_determined';
-    }
-  }
+  if (id === 'full_disk_access') return fullDiskAccessStatus();
   return 'unknown';
 }
 function gateway() {

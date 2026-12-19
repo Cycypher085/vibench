@@ -147,7 +147,7 @@ function Deck({ scope }: ScopeProps) {
             <div className="dk-zero">
               <h2>先添加一个 Project</h2>
               <p>
-                Project 是你机器上的一个代码仓库。添加之后，在这里写一句话就能开一个 Coordinator，也能随手记 Issue。
+                Project 是你 Mac 上的一个文件夹，可以是代码仓库，也可以是文档文件夹。添加之后，在这里写一句话就能开一个 Coordinator，也能随手记 Issue。
               </p>
               <button onClick={add}>
                 <Plus size={16} />

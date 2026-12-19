@@ -1,5 +1,15 @@
 import { afterEach, expect, it } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pair } from '../src/pair.ts';
@@ -137,9 +147,12 @@ it('creates a stable SSH key and reports sanitized hello identity with the Viben
     },
   });
   expect(config.sshDir).toBe(sshDir);
+  const alias = join(dir, 'alias');
+  symlinkSync(dir, alias);
+  expect(dispatcherIdentity({ ...config, home: alias }, key).home).toBe(realpathSync(dir));
   expect(dispatcherIdentity(config, key)).toMatchObject({
     hostname: hostname(),
-    home: dir,
+    home: realpathSync(dir),
     vibenchHome: root,
     sshPublicKey: key,
     claudeProxy: 'http://localhost:7897',

@@ -17,7 +17,7 @@ Coordinator 包里负责「拼」的一块：所有由程序送进 session 的�
 |---|---|
 | 启动参数 | 开一条 session 时。见下 |
 | 第一条输入 | 一条新 session 的第一条输入。给新 Worker 的见「Worker 的第一条输入」。换 session 时是简报，见 `12-sessions-clock-faults.md` |
-| 之后的输入 | Router 发的话、用户的话：原样送。Router 发话时带了 Task 的 ID，这个 Task 的完整内容附在话后面 |
+| 之后的输入 | Router 发的话、用户的话：原样送。Router 发话时带了 Task 的 ID，话后只附一行编号、标题和在不了解内容时用 `read` 读全文的提示 |
 | batch | 每次送给 Router 的一批 entry，见 `11-main-loop.md` |
 
 ## 从 Deck 开工
@@ -61,7 +61,7 @@ Composer 按下表给出参数，会话包原样传下去，Dispatcher 只把它
 | name | 它的名字 |
 | role | 它的 role，和这个 role 的方法 |
 | 现状 | 别的 `active` 的 Worker，每个一行：名字、role、手上的 Task 的短 ID、目录。只有它一个时不出现 |
-| Task | Router 带了 Task 的 ID 时：这个 Task 的完整内容 |
+| Task | 仅 `open_worker` 带了 Task 的 ID 时附全文 |
 | Router 的话 | 原样 |
 
 另加一句说明有哪些 Coordinator 工具，需要时查。开启 `notify_router` 时，Worker 的第一条输入和换 session 的简报也会说明何时在回合中知会 Router。普通进度写 Task note，最终结果仍在回合结束时回复。

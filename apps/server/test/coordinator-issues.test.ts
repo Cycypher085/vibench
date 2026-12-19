@@ -534,7 +534,7 @@ it('creates an open Issue without a run or a link, rejects blank descriptions an
 it('scopes both roles, records state authors and rejects invalid writes without Issue effects', async () => {
   const { server, project, target, db, issue, router, guide, call, thread, coordinators, counts } = await setup();
   const worker = await guide();
-  const other = await createProject(server, '/elsewhere');
+  const other = await createProject(server, '/projects/elsewhere');
   const same = await createIssue(server, other.id);
   await createIssue(server, other.id);
   const deck: unknown[] = [];

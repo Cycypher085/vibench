@@ -1,6 +1,6 @@
 ---
 created: 2026-11-11
-updated: 2026-12-18
+updated: 2026-12-19
 tags:
   - verification
   - walkthrough
@@ -26,8 +26,9 @@ tags:
 | 步骤 | 覆盖的行为 |
 |---|---|
 | 1. 登录 | 登录、设备在线与 Claude 版本 |
-| 2. 添加非 git 目录 | 故障框、完整路径与 git 原始错误 |
+| 2. 添加非 git 目录 | 添加结果、改动记录和恢复限制 |
 | 3. 添加 git 仓库 | 项目创建、路径与分支 |
+| 3A. 非 git 项目 | Coordinator、Worker、工作报告、四个启动入口和 git init 后恢复 |
 | 4. 创建 Issue | 三种初始会话、快照、首条与预览、设计会话的产物 |
 | 5. 回合进行中 | 消息与工具状态、配置与实际模型 |
 | 6. 回合结束 | 整理中到最终关注、只推一次、首条逐字一致 |
@@ -115,15 +116,21 @@ stack up --logs "$OUT/logs" > "$OUT/stack-up.log" 2>&1    # 要 Codex 时加 --c
 
 ### 2. 添加一个不是 git 仓库的目录
 
-- **做**：`pnpm stack new-dir plain`，路径填进「仓库的绝对路径」，「添加」。
-- **看到**：故障框，标题带完整路径（框内换行），`not_a_git_repo`，原始错误 `fatal: not a git repository (or any of the parent directories): .git`。
-- **核对**：`git -C <路径> rev-parse --show-toplevel` 的错误与页面相同。
+- **做**：用 `pnpm stack new-dir plain` 建文件夹，把路径填进「文件夹的绝对路径」，点「添加」。
+- **看到**：添加成功，提示可以开 Coordinator、Issue 不能单独开会话。说明列出对话里能看到的改动、命令和子 Agent 改动的限制，以及备份和 `git init` 的建议。点「好的」后关闭。
+- **核对**：旧版项目列表显示「不是 git 仓库」，项目路径就是选的文件夹。
 
 ### 3. 添加一个 git 仓库
 
 - **做**：`pnpm stack new-repo demo`，填入路径，「添加」。
 - **看到**：项目 demo、路径、分支 main、「0 个 Issue」。
 - **核对**：`git -C <路径> branch --show-current` 是 `main`。
+
+### 3A. 非 git 项目
+
+- **做**：① 在 plain 的 Deck 开 Coordinator，请它派一个 Worker 用 Write 新建 hello.txt 写入 hello，再用 Edit 改为 hello world。② 打开时间线、Worker 的每一步和工作报告。③ 在旧版保存一条有描述的草稿，查看头部、编辑表单，再拖进 In Progress。新会话需要已有会话，另用一个已有会话的临时项目，先移走它的 `.git`，在已打开的「新建会话」里提交。④ 在 plain 执行页面给出的 `git init` 命令并刷新，另一个项目移回 `.git` 后刷新。
+- **看到**：①② 时间线和报告无报错或空块，Write 有全文，Edit 有原文和改后文字，报告不列提交。③ 四处都显示说明、可复制的命令和「去开 Coordinator」。表单可保存，无工作区选项。④ 启动按钮、工作区和新会话入口恢复。
+- **核对**：①② 在初始化之前用 `ls -a` 确认没有 `.git`，读文件确认内容。③ 卡片留在原列，没有移动请求。旧观测下提交新会话返回 409 `project_not_git`，未创建会话。④ 项目 ID 不变。
 
 ### 4. 创建 Issue，填验收标准
 

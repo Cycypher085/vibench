@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CreateSessionInput } from '../src/lib/api/types.ts';
+import { draft } from '../src/storybook/scenes/turns.ts';
 import { FakeServer } from '../src/storybook/fake-server.ts';
 import { ago, DEVICE_ID, ISSUE_ID, issue, REPO, session, world } from '../src/storybook/fixtures.ts';
 import { planNamingArtifacts } from '../src/storybook/scenes/plans.ts';
@@ -15,6 +16,16 @@ function setup(overrides: Parameters<typeof issue>[0] = {}) {
 }
 
 const REQUEST = { name: 'design', goal: '出两版', templateId: 'design', prompt: '  出两版 \n', agent: 'claude', model: 'claude-opus-5-5' } as const;
+
+it('普通文件夹拒绝启动和新会话', async () => {
+  const held = draft();
+  held.projects[0]!.git = false;
+  const refused = { status: 409, code: 'project_not_git' };
+  await expect(new FakeServer(held).api.startIssue(ISSUE_ID)).rejects.toMatchObject(refused);
+  const { server, api } = setup();
+  server.world.projects[0]!.git = false;
+  await expect(api.createSession('iss_1', REQUEST)).rejects.toMatchObject(refused);
+});
 
 describe('假 Server 的「设计」模板', () => {
   it('内置模板的顺序是 planning、design、rework、verification、review，设计的标题是「设计」、name 是 design', async () => {

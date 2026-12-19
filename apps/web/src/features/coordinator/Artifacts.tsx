@@ -13,7 +13,8 @@ import {
 } from '../../lib/coordinator-artifacts.ts';
 import { shortSpan } from '../../lib/coordinator-work.ts';
 import { HoverTip } from './HoverTip.tsx';
-import { Artifacts, Ic, Section } from './parts.tsx';
+import type { WorkerView } from '../../lib/coordinator-view.ts';
+import { Artifacts, Ic, Section, WorkerName } from './parts.tsx';
 
 // The Artifacts where the page lists them (kb/docs/coordinator/ui/02-work.md): the fifth section
 // of the left column, and the tags under a Worker's reply and on the answer panel. Each opens the
@@ -36,10 +37,18 @@ function KindIcon({ mime }: { mime: string | undefined }) {
 /** How many rows by time are listed before 「显示其余 N 个」. */
 const LISTED = 6;
 
-/** The fifth section of the left column: every file once, by time or by type. Opening one shows its latest version. */
-export function ArtifactSection({ artifacts, now }: { artifacts: readonly CoordinatorArtifact[]; now: Date }) {
+/** The fifth section of the left column: every file once, by time, type or submitting Worker. Opening one shows its latest version. */
+export function ArtifactSection({
+  artifacts,
+  now,
+  workers,
+}: {
+  workers: readonly WorkerView[];
+  artifacts: readonly CoordinatorArtifact[];
+  now: Date;
+}) {
   const { open } = useContext(Artifacts);
-  const [by, setBy] = useState<'time' | 'type'>('time');
+  const [by, setBy] = useState<'time' | 'type' | 'worker'>('time');
   const [all, setAll] = useState(false);
   const rows = artifactFiles(artifacts);
   const { groups, rest } = artifactGroups(rows, { by, now, limit: all ? null : LISTED });
@@ -59,6 +68,7 @@ export function ArtifactSection({ artifacts, now }: { artifacts: readonly Coordi
           <span className="sec-by" role="group" aria-label="Artifacts 的分组">
             {choice('time', '按时间')}
             {choice('type', '按类型')}
+            {choice('worker', '按 Worker')}
           </span>
         ) : null
       }
@@ -70,10 +80,21 @@ export function ArtifactSection({ artifacts, now }: { artifacts: readonly Coordi
           {gone ? <p className="sec-gone">内容都已清理，只留下编号和记录</p> : null}
           {groups.map((group) => (
             <Fragment key={group.label ?? ''}>
-              {group.label ? <p className="sec-sub">{group.label}</p> : null}
+              {group.label ? (
+                <p className="sec-sub">
+                  {by === 'worker' ? <WorkerName name={group.label} workers={workers} /> : group.label}
+                </p>
+              ) : null}
               <div className="rows">
                 {group.rows.map(({ versions }) => (
-                  <Row key={versions[0]!.path} versions={versions} gone={gone} now={now} onOpen={open} />
+                  <Row
+                    workers={workers}
+                    key={versions[0]!.path}
+                    versions={versions}
+                    gone={gone}
+                    now={now}
+                    onOpen={open}
+                  />
                 ))}
               </div>
             </Fragment>
@@ -92,11 +113,13 @@ export function ArtifactSection({ artifacts, now }: { artifacts: readonly Coordi
 
 /** A file: its number, and what its latest version says. `gone`: every file's content is, said once above them. */
 function Row({
+  workers,
   versions,
   gone,
   now,
   onOpen,
 }: {
+  workers: readonly WorkerView[];
   versions: readonly CoordinatorArtifact[];
   gone: boolean;
   now: Date;
@@ -122,7 +145,7 @@ function Row({
           {artifact.title}
         </span>
         <span className="t2">
-          {artifact.worker}
+          <WorkerName name={artifact.worker} workers={workers} />
           {versions.length > 1 ? ` · 共 ${versions.length} 版` : null}
           {cleared && !gone ? (
             <>

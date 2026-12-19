@@ -54,16 +54,8 @@ const settled = async () => {
   for (let i = 0; i < 3; i += 1) await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
 };
 
-/**
- * What the page started earlier has gone through: a twentieth of a second goes by without the page drawn
- * again, and the counts start from nothing. Only for where the counts start; what is counted is runs, not time.
- */
-async function quiet() {
-  for (let before = -1; before !== redraws('Opened').length; ) {
-    before = redraws('Opened').length;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await settled();
-  }
+async function startCounting() {
+  await settled();
   forgetRedraws();
 }
 
@@ -86,7 +78,7 @@ afterEach(() => {
  * a reply naming a Worker not opened yet, and a last one the Router is working on; beside it the three
  * Coordinators of the home page.
  */
-function world() {
+function world(alreadyRead: boolean) {
   const record = longThreadCoordinator(DONE);
   const { work } = record.demo;
   const at = record.demo.now.toISOString();
@@ -102,15 +94,17 @@ function world() {
   work.questions = [question(1, '评论要不要一起搜？', { askedEntry: seq - 1, createdAt: at })];
   work.blocks = [...work.blocks, { n: WORDS, state: 'done' }, { n: LAST, state: 'processing' }];
   work.router = { ...routerAt('processing', at, { n: 1, id: 'as_router' }), currentBlock: LAST };
+  // A read receipt changes Opened independently of typing. Start the input test at the end
+  // so useThreadRead cannot schedule a change while we count, even with the Question panel open.
+  if (alreadyRead) record.readSeq = seq;
   const held = coordinatorWorld({ coordinators: [record, ...appStart().coordinators] });
-  // Every call answers at once: what is counted is runs, the reads only have to be in before it starts.
   held.answers = Object.fromEntries(Object.keys(server.api).map((call) => [call, { delayMs: 0 }]));
   return held;
 }
 
-async function app(url: string) {
+async function app(url: string, alreadyRead: boolean) {
   await page.viewport(1440, 900);
-  server.reset(world());
+  server.reset(world(alreadyRead));
   openVersions();
   stream.start();
   const host = document.createElement('div');
@@ -130,11 +124,13 @@ async function app(url: string) {
 }
 
 /** The long Thread opened, read in and drawn; the counts start from here. */
-async function opened(url = paths.coordinator(ID)) {
-  const page = await app(url);
+async function opened({ url = paths.coordinator(ID), alreadyRead = false } = {}) {
+  const page = await app(url, alreadyRead);
   await page.thread.findByText('再看看测试', undefined, LONG);
   await waitFor(() => expect(redraws('Rich').length).toBeGreaterThanOrEqual(WORDS), LONG);
-  await quiet();
+  // For an unread Thread, wait for the receipt to reach the cache before counting redraws.
+  await expect.poll(() => sync.coordinators.detail(ID)?.detail.readSeq, LONG).toBeTypeOf('number');
+  await startCounting();
   return page;
 }
 
@@ -149,12 +145,16 @@ const NONE = { Opened: [], ThreadPiece: [], Rich: [] };
 
 test('在 Coordinator、Worker 的输入框和回答面板里打字，别的 Coordinator 的推送、右栏会话来一条输出、时钟走 30 秒：Thread 不重画', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-  const { canvas, thread } = await opened(`${paths.coordinator(ID, { target: { kind: 'question', n: 1 } })}&worker=${WORKER}`);
+  const { canvas, thread } = await opened({
+    url: `${paths.coordinator(ID, { target: { kind: 'question', n: 1 } })}&worker=${WORKER}`,
+    alreadyRead: true,
+  });
+  await expect.poll(() => queryClient.isFetching(), LONG).toBe(0);
   // Each step counted from nothing, once what came before it has gone through; soft, so that the old code
   // shows every one of them failing.
   const router = thread.getByRole<HTMLTextAreaElement>('textbox', { name: ROUTER });
   router.focus();
-  await quiet();
+  await startCounting();
   await insert('x');
   await expect.poll(() => router.value).toBe('x');
   await settled();
@@ -162,14 +162,14 @@ test('在 Coordinator、Worker 的输入框和回答面板里打字，别的 Coo
 
   const words = await canvas.findByRole<HTMLTextAreaElement>('textbox', { name: `对 ${WORKER} 说` }, LONG);
   words.focus();
-  await quiet();
+  await startCounting();
   await insert('y');
   await expect.poll(() => words.value).toBe('y');
   await settled();
   expect.soft(counts(), 'Worker 的输入框').toEqual(NONE);
 
   // A Coordinator not on the page: the list changes, the count of those waiting does not.
-  await quiet();
+  await startCounting();
   playCoordinator(server, 'c-search', (demo) => demo);
   await settled();
   expect.soft(redraws('Opened'), '别的 Coordinator 的推送').toEqual([]);
@@ -271,9 +271,6 @@ test('来一条新记录只画它所在的块；状态、新开的 Worker、收�
 
 test('来一条内容没变的推送和随后的读取：整页、Thread 的块和 Markdown 都不重画', async () => {
   await opened();
-  // How far the user read is reported once the page is open: a change of its own, before the counts start.
-  await waitFor(() => expect(sync.coordinators.detail(ID)?.detail.readSeq).not.toBeNull(), LONG);
-  await quiet();
   // The round the push asks for has read to its end: what it read is in the cache.
   let rounds = 0;
   sync.coordinators.observe({ asked: () => {}, round: () => () => void (rounds += 1) });

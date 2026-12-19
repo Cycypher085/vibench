@@ -694,9 +694,13 @@ export function reactivateRegistration(tx: Tx, id: string, name: string, seq: nu
     .run();
 }
 
+export function updateWorkerDisplay(tx: Tx, id: string, name: string, display: Pick<WorkerRow, 'pinnedAt' | 'color'>) {
+  tx.update(crdWorkers).set(display).where(workerWhere(id, name)).run();
+}
+
 export function archiveRegistration(tx: Tx, id: string, name: string, at: string) {
   tx.update(crdWorkers)
-    .set({ status: 'archived', archivedAt: at, takenOverAt: null })
+    .set({ status: 'archived', archivedAt: at, takenOverAt: null, pinnedAt: null })
     .where(and(eq(crdWorkers.coordinatorId, id), eq(crdWorkers.name, name)))
     .run();
   tx.update(crdWorkerSessions)

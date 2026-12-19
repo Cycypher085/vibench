@@ -8,12 +8,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Maximize2, Minimize2, X } from 'lucide-react';
+import { Maximize2, Minimize2, Pin, X } from 'lucide-react';
 import type { CoordinatorQuestion, CoordinatorTaskVNext, Item, ToolCallItem } from '../../lib/api/types.ts';
 import {
   type BackgroundWait,
   backgroundWait,
-  canSwitchWorker,
   type SessionTurn,
   workerStep,
   sessionTurns,
@@ -27,9 +26,8 @@ import {
   workerLine,
   workerFailingNote,
   workerModel,
-  workerSessionOption,
   workerStalled,
-  workerSwitchNote,
+  workerInfoLine,
   workerTasks,
 } from '../../lib/coordinator-work.ts';
 import { commandFailure } from '../../lib/coordinator-error.ts';
@@ -49,7 +47,8 @@ import { cancelledRows, heldWords, type BlockRef, type ThreadEntry } from '../..
 import { SentMessage } from './SentMessage.tsx';
 import { CancelButton, CancelledLine, CancelMessages } from './CancelMessage.tsx';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
-import { providerLabel } from '../../lib/claude-provider.ts';
+import { WorkerCard, RowPin, ContextBar, type WorkerDisplayAction } from './WorkerCard.tsx';
+export type { WorkerDisplayAction } from './WorkerCard.tsx';
 import { providerErrorWords, SIGNAL_BOX_AGENTS } from '../../lib/device-error.ts';
 import { ClaudeAuthObservation } from '../session/ClaudeAuthObservation.tsx';
 import { Entry } from '../timeline/entries.tsx';
@@ -137,6 +136,7 @@ interface Props {
   now: Date;
   onOpen: (name: string | null) => void;
   onSession?: (number: number) => void;
+  onDisplay?: WorkerDisplayAction;
   /** Asks for a new session of a full-context Worker; without it there is no button. */
   onSwitch?: (name: string) => Promise<void>;
   /** Finds a Task in the left column, from a chip of the Tasks in the Worker's hands. */
@@ -165,13 +165,22 @@ export function WorkersColumn({
   onOpen,
   onSession,
   onSwitch,
+  onDisplay,
   onTask,
   talk,
   entries = [],
 }: Props) {
   const [full, setFull] = useState<string | null>(null);
+  const [cardFor, setCardFor] = useState<string | null>(null);
+  const showing = !!open && open === cardFor;
+  const close = () => setCardFor(null);
+  useEffect(close, [open, session?.sessionId]);
   const expanded = !!open && full === open;
   const current = open ? workers.find((worker) => worker.name === open) : undefined;
+  const past =
+    current && session?.sessionId && current.currentSession?.id !== session.sessionId && current.sessions.length > 1
+      ? current.sessions.find((s) => s.id === session.sessionId)
+      : undefined;
   return (
     <aside className="col right" data-full={expanded || undefined} aria-label="Workers">
       <header className="head">
@@ -181,7 +190,22 @@ export function WorkersColumn({
               Workers
             </button>
             <span className="sep">›</span>
-            <span className="cur">{current.name}</span>
+            <button
+              type="button"
+              className="bc-name"
+              aria-expanded={showing}
+              aria-label={`${current.name} 的信息`}
+              onClick={() => setCardFor(current.name)}
+            >
+              <span data-wc={current.color}>{current.name}</span>
+              <Ic name="down" />
+            </button>
+            {past && (
+              <>
+                <span className="sep">›</span>
+                <span className="bc-old">会话 {past.n}</span>
+              </>
+            )}
           </nav>
         ) : (
           <span className="rh-t">Workers</span>
@@ -202,6 +226,17 @@ export function WorkersColumn({
           </>
         )}
       </header>
+      {current && showing && (
+        <WorkerCard
+          worker={current}
+          now={now}
+          viewing={session?.sessionId}
+          onSession={onSession}
+          onSwitch={onSwitch}
+          onDisplay={onDisplay}
+          close={close}
+        />
+      )}
       {current && session?.missing ? (
         <div className="th-more">
           <span role="alert">找不到这条 Worker 会话</span>
@@ -226,7 +261,8 @@ export function WorkersColumn({
           workers={workers}
           onWorker={onOpen}
           onSession={onSession}
-          onSwitch={onSwitch}
+          showing={showing}
+          onInfo={() => setCardFor(current.name)}
           onTask={onTask}
           talk={talk}
           questions={questions}
@@ -234,6 +270,8 @@ export function WorkersColumn({
         />
       ) : (
         <WorkerList
+          phone={phone}
+          onDisplay={onDisplay}
           workers={workers}
           tasks={tasks}
           questions={questions}
@@ -258,6 +296,8 @@ function Wait({ wait }: { wait: BackgroundWait }) {
 }
 
 function WorkerList({
+  phone,
+  onDisplay,
   workers,
   showTools,
   renderThought,
@@ -265,7 +305,7 @@ function WorkerList({
   questions,
   now,
   onOpen,
-}: Pick<Props, 'workers' | 'tasks' | 'questions' | 'now' | 'showTools' | 'renderThought'> & {
+}: Pick<Props, 'phone' | 'onDisplay' | 'workers' | 'tasks' | 'questions' | 'now' | 'showTools' | 'renderThought'> & {
   onOpen: (name: string) => void;
 }) {
   // Untouched it follows whether Archived is the only group; once tapped it follows the user.
@@ -284,16 +324,24 @@ function WorkerList({
         const folded = group.key === 'archived' && !archivedOpen;
         return (
           <section key={group.key} className={`grp sec${folded ? ' folded' : ''}`} aria-label={group.label}>
-            <button
-              type="button"
-              className="sec-h"
-              aria-expanded={!folded}
-              onClick={() => group.key === 'archived' && setArchivedTapped(!archivedOpen)}
-            >
-              {group.label}
-              <span className="n">· {group.workers.length}</span>
-              <Ic name="down" />
-            </button>
+            {group.key === 'pinned' ? (
+              <h3 className="sec-h">
+                <Pin className="pin-mark" />
+                {group.label}
+                <span className="n">· {group.workers.length}</span>
+              </h3>
+            ) : (
+              <button
+                type="button"
+                className="sec-h"
+                aria-expanded={!folded}
+                onClick={() => group.key === 'archived' && setArchivedTapped(!archivedOpen)}
+              >
+                {group.label}
+                <span className="n">· {group.workers.length}</span>
+                <Ic name="down" />
+              </button>
+            )}
             {folded ? null : (
               <div className="rows">
                 {group.workers.map((worker) => {
@@ -304,48 +352,53 @@ function WorkerList({
                   const { model, effort } = workerModel(worker);
                   return (
                     <div key={worker.name}>
-                      <button type="button" className="row w" onClick={() => onOpen(worker.name)}>
-                        <span className="ico">
-                          <WorkerIcon worker={worker} />
-                        </span>
-                        <span className="main">
-                          <span className="t1">
-                            <WorkerName className="nm" name={worker.name} workers={workers} />
-                            {worker.role ? <span className="role">{worker.role}</span> : null}
-                            <span className="model">
-                              {worker.role ? '· ' : ''}
-                              {model}
-                              <span className="eff"> · {effort}</span>
-                            </span>
+                      <div className="wrow">
+                        <button type="button" className="row w" onClick={() => onOpen(worker.name)}>
+                          <span className="ico">
+                            <WorkerIcon worker={worker} />
                           </span>
-                          {typeof line === 'string' ? (
-                            <span className="t2">
-                              {mark}
-                              {line}
+                          <span className="main">
+                            <span className="t1">
+                              <WorkerName className="nm" name={worker.name} workers={workers} />
+                              {worker.role ? <span className="role">{worker.role}</span> : null}
+                              <span className="model">
+                                {worker.role ? '· ' : ''}
+                                {model}
+                                <span className="eff"> · {effort}</span>
+                              </span>
                             </span>
-                          ) : line && 'words' in line ? (
-                            <span className="t2">
-                              <Wait wait={line} />
-                            </span>
-                          ) : group.key === 'working' ? (
-                            <span className="worker-progress">
-                              {mark}
-                              {renderThought && worker.currentSession && (
-                                <span className="t2 thought">{renderThought(worker.currentSession.id)}</span>
-                              )}
-                              {showTools && line && (
-                                <span className="t2 step-line">
-                                  <span className="tool">{line.tool}</span> <span className="arg">{line.detail}</span>{' '}
-                                  <span className="span">· {line.span}</span>
-                                </span>
-                              )}
-                            </span>
-                          ) : null}
-                        </span>
-                        <span className={`tm${stalled ? ' amber' : ''}`}>
-                          {worker.state ? shortSpan(worker.state.since, now) : ''}
-                        </span>
-                      </button>
+                            {typeof line === 'string' ? (
+                              <span className="t2">
+                                {mark}
+                                {line}
+                              </span>
+                            ) : line && 'words' in line ? (
+                              <span className="t2">
+                                <Wait wait={line} />
+                              </span>
+                            ) : workerKey(worker) === 'working' ? (
+                              <span className="worker-progress">
+                                {mark}
+                                {renderThought && worker.currentSession && (
+                                  <span className="t2 thought">{renderThought(worker.currentSession.id)}</span>
+                                )}
+                                {showTools && line && (
+                                  <span className="t2 step-line">
+                                    <span className="tool">{line.tool}</span> <span className="arg">{line.detail}</span>{' '}
+                                    <span className="span">· {line.span}</span>
+                                  </span>
+                                )}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className={`tm${stalled ? ' amber' : ''}`}>
+                            {worker.state ? shortSpan(worker.state.since, now) : ''}
+                          </span>
+                        </button>
+                        {!phone && onDisplay && worker.status !== 'archived' && (
+                          <RowPin worker={worker} onDisplay={onDisplay} />
+                        )}
+                      </div>
                       {hands.length > 0 ? (
                         <div className="kids">
                           {hands.map((task) => (
@@ -433,7 +486,8 @@ function WorkerSession({
   workers,
   onWorker,
   onSession,
-  onSwitch,
+  showing,
+  onInfo,
   onTask,
   talk,
   questions,
@@ -452,7 +506,8 @@ function WorkerSession({
   workers: readonly WorkerView[];
   onWorker: (name: string) => void;
   onSession?: (number: number) => void;
-  onSwitch?: (name: string) => Promise<void>;
+  showing: boolean;
+  onInfo: () => void;
   onTask?: (n: number) => void;
   talk?: WorkerTalk;
   questions: readonly CoordinatorQuestion[];
@@ -476,10 +531,9 @@ function WorkerSession({
   const [interruptError, setInterruptError] = useState('');
   const interrupting = useRef(false);
   const failingNote = workerFailingNote(worker);
-  const switchNote = workerSwitchNote(worker);
   const stall = stallNote(worker, now, session.sessionId);
   const wait = backgroundWait(worker, now, session.sessionId);
-  const { model, effort } = workerModel(worker);
+  const line = workerInfoLine(worker);
   const { items } = session;
   const turns = sessionTurns(items ?? []);
   const recovery = worker.state?.state === 'error' ? worker.state.reason : undefined;
@@ -542,45 +596,62 @@ function WorkerSession({
       ? workerStep(worker.activity, now)
       : null;
   const status = (
-    <div className="wd-state">
-      <WorkerIcon worker={worker} />
-      <span>
-        {stateWords(worker)}
-        {worker.state ? ` · ${formatSpan(now.getTime() - new Date(worker.state.since).getTime())}` : ''}
-      </span>
-      {wait ? (
+    <div className="wd-state wk-info">
+      <span className="wk-state">
+        <WorkerIcon worker={worker} />
         <span>
-          <Wait wait={wait} />
+          {stateWords(worker)}
+          {worker.state ? ` · ${formatSpan(now.getTime() - new Date(worker.state.since).getTime())}` : ''}
         </span>
-      ) : stall ? (
-        <span className={workerStalled(worker) ? 'amber' : undefined}>{stall}</span>
-      ) : null}
-      {phone && current === null && talk && worker.interruptible && workerKey(worker) === 'working' && (
-        <HoverTip tip={INTERRUPT_TITLE}>
-          <button
-            type="button"
-            className="wk-int"
-            disabled={talk.busy}
-            onClick={() => {
-              if (talk.busy || interrupting.current) return;
-              interrupting.current = true;
-              setInterruptError('');
-              void talk
-                .onInterrupt(worker.name)
-                .catch((error: unknown) => setInterruptError(commandFailure('interrupt', error)))
-                .finally(() => {
-                  interrupting.current = false;
-                });
-            }}
-          >
-            打断
-          </button>
-        </HoverTip>
-      )}
-      {activity && (
-        <span className="mob-activity">
-          {activity.tool} {activity.detail}
+        {wait ? (
+          <span>
+            <Wait wait={wait} />
+          </span>
+        ) : stall ? (
+          <span className={workerStalled(worker) ? 'amber' : undefined}>{stall}</span>
+        ) : null}
+      </span>
+      <button type="button" className="wk-cfg" aria-expanded={showing} onClick={onInfo}>
+        <span>
+          {line.model} · {line.effort}
+        </span>{' '}
+        ·{' '}
+        <span className="ctx">
+          上下文 <b>{line.context}</b>
+          <ContextBar line={line} />
         </span>
+        {line.switching && <span className="nx">· 将换新会话</span>}
+      </button>
+      {phone && current === null && workerKey(worker) === 'working' && (activity || (talk && worker.interruptible)) && (
+        <div className="r2">
+          {activity && (
+            <span className="mob-activity">
+              {activity.tool} {activity.detail}
+            </span>
+          )}
+          {talk && worker.interruptible && (
+            <HoverTip tip={INTERRUPT_TITLE}>
+              <button
+                type="button"
+                className="wk-int"
+                disabled={talk.busy}
+                onClick={() => {
+                  if (talk.busy || interrupting.current) return;
+                  interrupting.current = true;
+                  setInterruptError('');
+                  void talk
+                    .onInterrupt(worker.name)
+                    .catch((error: unknown) => setInterruptError(commandFailure('interrupt', error)))
+                    .finally(() => {
+                      interrupting.current = false;
+                    });
+                }}
+              >
+                打断
+              </button>
+            </HoverTip>
+          )}
+        </div>
       )}
       {interruptError && (
         <span role="alert" className="wd-err">
@@ -592,50 +663,17 @@ function WorkerSession({
   let day = '';
   return (
     <>
-      {phone && status}
+      {status}
       <div className="scroll session-scroll" ref={scroll} aria-label={`${worker.name} 的 session`}>
         <div className="session" ref={content}>
-          <div className="wd-name">
-            {worker.name}
-            {worker.role ? <span className="role">{worker.role}</span> : null}
-            <span className="role">
-              {worker.role ? '· ' : ''}
-              {model} · {effort}
-            </span>
-            {onSwitch && (!phone || current === null) && canSwitchWorker(worker) ? (
-              <SwitchSession name={worker.name} onSwitch={onSwitch} />
-            ) : null}
-          </div>
-          {worker.agent === 'claude' && (
-            <section aria-label="Worker 配置" className="space-y-1 text-xs">
-              <p>{providerLabel(worker.provider)}</p>
-              <ClaudeAuthObservation authSource={worker.authSource} authMismatch={worker.authMismatch} />
-            </section>
+          {worker.agent === 'claude' && worker.authMismatch && (
+            <ClaudeAuthObservation authSource={worker.authSource} authMismatch />
           )}
-          {onSession && worker.sessions.length > 1 && (
-            <label className="flex items-center gap-2 text-xs">
-              Worker 会话
-              <select
-                className="rounded border border-input bg-card px-2 py-1"
-                value={worker.sessions.find((held) => held.id === session.sessionId)?.n}
-                onChange={(event) => onSession(Number(event.target.value))}
-              >
-                {worker.sessions.map((held) => (
-                  <option key={held.id} value={held.n}>
-                    {workerSessionOption(held, worker.currentSession?.id ?? null)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {/* What its next input does is said under its state (workerSwitchNote), a dead session too. */}
           {failingNote || recoveryError ? (
             <p className="wnote" role="alert">
               {failingNote ?? recoveryError}
             </p>
           ) : null}
-          {!phone && status}
-          {switchNote ? <p className="wd-note">{switchNote}</p> : null}
           {hands.length > 0 ? (
             <div className="wd-tasks">
               {hands.map((task) => {
@@ -877,36 +915,6 @@ function TakeoverControls({
         </span>
       )}
     </div>
-  );
-}
-
-/** 「换一条会话」 in the head of a full-context Worker's session; why it did not go, under the head. */
-function SwitchSession({ name, onSwitch }: { name: string; onSwitch: (name: string) => Promise<void> }) {
-  const [state, setState] = useState<{ pending: boolean; failure: string | null }>({ pending: false, failure: null });
-  return (
-    <>
-      <HoverTip tip="下一条发给它的话会进一条新会话，带着简报。它正在工作时等这一轮做完。">
-        <button
-          type="button"
-          className="wd-sw"
-          disabled={state.pending}
-          onClick={() => {
-            setState({ pending: true, failure: null });
-            onSwitch(name).then(
-              () => setState({ pending: false, failure: null }),
-              (error: unknown) => setState({ pending: false, failure: commandFailure('switch', error) }),
-            );
-          }}
-        >
-          换一条会话
-        </button>
-      </HoverTip>
-      {state.failure ? (
-        <span className="wd-err" role="alert">
-          {state.failure}
-        </span>
-      ) : null}
-    </>
   );
 }
 

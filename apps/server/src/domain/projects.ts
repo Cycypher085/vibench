@@ -1,3 +1,5 @@
+import type { AddProjectResponse } from '@vibench/http';
+import { observeProjectGit } from './project-git.ts';
 import { latestRevisionByProject } from './issues/changes.ts';
 import { basename, join } from 'node:path';
 import { and, eq, max } from 'drizzle-orm';
@@ -14,7 +16,7 @@ import { lastSessionUpdate, replicaOfSession } from './issue-sessions/facts.ts';
 import { type ProjectSummaryView, type ProjectView, toProjectView } from './views.ts';
 
 export interface AddProjectInput {
-  /** Any path inside the repository, on the dispatcher's machine. */
+  /** An existing directory, on the dispatcher's machine. */
   path: string;
   name?: string;
   deviceId?: string;
@@ -77,6 +79,12 @@ export class ProjectService {
     return toProjectView(requireProject(this.db, projectId));
   }
 
+  async refreshGit(projectId: string): Promise<ProjectView> {
+    const project = requireProject(this.db, projectId);
+    await observeProjectGit(this.db, this.gateway, project, this.now);
+    return this.get(projectId);
+  }
+
   assertRunnableOn(projectId: string, deviceId: string): void {
     const project = this.get(projectId);
     this.devices.pick(deviceId);
@@ -99,20 +107,30 @@ export class ProjectService {
     return listCategories(this.db, projectId);
   }
 
-  /** The dispatcher checks the path; what is saved is the repository root it reports. */
-  async add(input: AddProjectInput): Promise<ProjectView> {
+  /** The dispatcher checks the path; use the repository root when available. */
+  async add(input: AddProjectInput): Promise<AddProjectResponse> {
     const device = this.devices.pick(input.deviceId);
     const path = wholePath(input.path, device.home);
     const outcome = await this.gateway.sendCommand(device.id, 'repo.validate', { path });
     if (!outcome.ok) throw commandFailed(outcome.error);
 
-    const { path: root, currentBranch } = outcome.payload;
+    const { dir, gitRoot, currentBranch } = outcome.payload;
+    const root = gitRoot ?? dir;
+    if (broadPath(root, device.home)) {
+      const message =
+        root !== device.home
+          ? `不能把整块磁盘或系统文件夹（${root}）作为项目：Agent 会有权限改动里面所有的文件。选一个具体的文件夹，例如 ~/Documents/周报。`
+          : dir === root
+            ? '不能把整个个人文件夹作为项目：Agent 会有权限改动里面所有的文件。选里面一个具体的文件夹，例如 ~/Documents/周报。'
+            : '这个文件夹在 git 仓库 ~ 里，项目会建在仓库的根目录，也就是整个个人文件夹，所以不能添加。';
+      throw new AppError(400, 'path_too_broad', message);
+    }
     const existing = this.db
       .select()
       .from(projects)
       .where(and(eq(projects.deviceId, device.id), eq(projects.path, root)))
       .get();
-    if (existing) throw new AppError(409, 'project_exists', `这个仓库已经添加过了：${existing.name}`);
+    if (existing) throw new AppError(409, 'project_exists', `这个文件夹已经添加过了：${existing.name}`);
 
     const view = this.db.transaction((tx) => {
       const timestamp = this.now().toISOString();
@@ -123,6 +141,8 @@ export class ProjectService {
           deviceId: device.id,
           name: input.name ?? basename(root),
           path: root,
+          git: gitRoot === root,
+          gitCheckedAt: timestamp,
           currentBranch,
           createdAt: timestamp,
         })
@@ -132,12 +152,18 @@ export class ProjectService {
       return toProjectView(row);
     });
     await this.syncRoots?.(device.id);
-    return view;
+    return { project: view, dir };
   }
+}
+
+/** Both paths come from the device. Never resolve them on the Server. */
+export function broadPath(saved: string, home: string | null): boolean {
+  return saved === home || /^\/[^/]*$/.test(saved) || /^\/(Users|Volumes)\/[^/]+$/.test(saved);
 }
 
 /** ~/… from the home directory the device reported. */
 function wholePath(path: string, home: string | null): string {
+  if (path === '~' && home) return home;
   if (!path.startsWith('~/')) return path;
   if (!home) throw invalidRequest('还不知道这台设备的家目录，写完整的路径');
   return join(home, path.slice(2));

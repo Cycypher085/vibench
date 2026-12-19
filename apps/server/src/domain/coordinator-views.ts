@@ -495,7 +495,7 @@ export function entryPreview(api: Coordinators, row: EntryRow, start?: DeckStart
   return content ? { ...entry, truncated: true as const } : entry;
 }
 
-function workerView(row: Worker): CoordinatorWorkerRegistration {
+export function workerView(row: Worker): CoordinatorWorkerRegistration {
   const { name, role, cwd, agent, model, effort, canWriteTasks, status, switchRequested } = row;
   const sessions = row.sessions.map(({ n, sessionId: id, startedAt, endedAt, endedReason }) => ({
     n,
@@ -517,6 +517,9 @@ function workerView(row: Worker): CoordinatorWorkerRegistration {
     readOnly: row.readOnly,
     independentCheck: row.independentCheck,
     fullContext: row.fullContext,
+    pinnedAt: row.pinnedAt,
+    color: row.color,
+    contextSwitch: row.contextSwitch,
     status,
     switchRequested,
     sessions,

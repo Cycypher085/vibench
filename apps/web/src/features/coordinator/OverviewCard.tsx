@@ -13,7 +13,7 @@ import {
 } from '../../lib/coordinator-overview-card.ts';
 import { clockOn, type RecapState, recapRefs } from '../../lib/coordinator-recap.ts';
 import type { BlockRecap, ThreadEntry } from '../../lib/coordinator-thread.ts';
-import { Ic, Inline } from './parts.tsx';
+import { Ic, Inline, WorkerName } from './parts.tsx';
 import { CardBar, CardFailed, CardWriting, FoldedCard, Recaps, Source, useCardOpen, useEntries } from './RecapCard.tsx';
 import './overview-card.css';
 
@@ -277,7 +277,7 @@ function Rows({ line }: { line: OverviewLine }) {
 }
 
 function TaskLine({ row }: { row: OverviewTaskRow }) {
-  const { onWorker } = useContext(Recaps);
+  const { workers, onWorker } = useContext(Recaps);
   const rest = row.note !== null || row.deps.length > 0;
   return (
     <li className="tk">
@@ -289,11 +289,7 @@ function TaskLine({ row }: { row: OverviewTaskRow }) {
       <div className={`fx${rest ? '' : ' one'}`}>
         {row.you ? <span className="you">等你</span> : null}
         <Status status={row.status} />
-        {row.worker ? (
-          <button type="button" className="w" onClick={() => onWorker(row.worker!)}>
-            {row.worker}
-          </button>
-        ) : null}
+        {row.worker ? <WorkerName className="w" name={row.worker} workers={workers} onWorker={onWorker} /> : null}
       </div>
       {rest ? (
         <div className="rest">

@@ -197,7 +197,7 @@ Coordinator 开工时选好模型，之后就一直用它。用户中途想换�
 - [x] Server：body、路由、检查、`api-contract.ts`、`API_VERSION`、`pnpm api:contract --record --base HEAD`
 - [x] Web：client、sync、mutation 和传参、`TitleMenu`、Thread 和配置节的说法、CSS、假 Server、故事
 - [x] 文档；`kb/known-issues.md` 记风险第 2 条
-- [ ] 收尾检查和 `pnpm stack` 实机走查
+- [x] 收尾检查和 `pnpm stack` 实机走查。实机用 Codex 验证跨会话衔接，另在菜单确认 Sonnet 5.5 high 可选且重新读取保留。远程 unit 修复后通过。远程 stories 的换模型用例通过，整组仍有一项输入时页面重画的检查失败（`coordinator-redraw.test.tsx`，本地单文件补跑通过）。
 
 ### 测试与验证
 

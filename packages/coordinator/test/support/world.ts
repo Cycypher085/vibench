@@ -101,6 +101,8 @@ export interface WorldOptions {
   batchLimit?: number;
   truncateLimit?: number;
   workerFailureCap?: number;
+  switchTokens?: number;
+  advisorCacheSwitchTokens?: number;
   /** The device's files (default: through the sessions package's fake runner). */
   deviceFiles?: DeviceFiles;
   /** The host's bytes for attachments and Artifacts. */
@@ -133,7 +135,9 @@ const CLOCK_OPTIONS = [
 
 /** 10b's options the test gave, for the host. */
 function clockOptions(options: WorldOptions): Partial<CoordinatorsHost> {
-  return Object.fromEntries(CLOCK_OPTIONS.filter((name) => options[name] !== undefined).map((name) => [name, options[name]]));
+  return Object.fromEntries(
+    CLOCK_OPTIONS.filter((name) => options[name] !== undefined).map((name) => [name, options[name]]),
+  );
 }
 
 interface Base extends TestDb {
@@ -343,6 +347,8 @@ export async function seam(options: WorldOptions = {}, router?: ScriptedRouter):
     ...(options.batchLimit !== undefined ? { batchLimit: options.batchLimit } : {}),
     ...(options.truncateLimit !== undefined ? { truncateLimit: options.truncateLimit } : {}),
     workerFailureCap: options.workerFailureCap,
+    switchTokens: options.switchTokens,
+    advisorCacheSwitchTokens: options.advisorCacheSwitchTokens,
     ...clockOptions(options),
     ...(options.files ? { files: options.files } : {}),
     deviceHome: () => options.deviceHome,
@@ -490,7 +496,11 @@ export async function scripted(options: WorldOptions = {}): Promise<Scripted> {
     log: logger(logs),
   };
   const open = () => {
-    const made = createCoordinators(host, { router: router.factory, tools: registeredTools(options), clocks: options.clocks });
+    const made = createCoordinators(host, {
+      router: router.factory,
+      tools: registeredTools(options),
+      clocks: options.clocks,
+    });
     router.bind(made);
     return made;
   };

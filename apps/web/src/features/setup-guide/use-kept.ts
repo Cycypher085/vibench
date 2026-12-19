@@ -12,9 +12,9 @@ function read(name: string): string | null {
 
 /** What the user wrote in a step, for this tab: going to another step or a reload does not lose it. */
 export function useKept(name: string, initial: string): [string, (value: string) => void] {
-  const [value, setValue] = useState(() => read(name) ?? initial);
+  const [value, setValue] = useState(() => read(name));
   return [
-    value,
+    value ?? initial,
     (next) => {
       setValue(next);
       try {

@@ -216,7 +216,7 @@ async function main() {
   const validated = accepted(await server.command('repo.validate', (c) => (c.payload.path = repo)));
   check(
     'repo.validate',
-    JSON.stringify(validated.payload) === JSON.stringify({ path: repo, currentBranch: 'main' }),
+    JSON.stringify(validated.payload) === JSON.stringify({ dir: repo, gitRoot: repo, currentBranch: 'main' }),
   );
   const read = accepted(await server.command('fs.read', (c) => (c.payload.path = join(repo, 'README.md'))));
   check('fs.read', (read.payload as { content: string }).content === '# sandbox\n');

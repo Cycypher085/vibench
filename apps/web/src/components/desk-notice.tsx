@@ -108,6 +108,8 @@ export function startNotice(
 ): Notice | undefined {
   const { startError } = result;
   if (!startError) return undefined;
+  if (startError.code === 'project_not_git')
+    return { tone: 'fault', title: `${what}失败`, detail: startError.message, code: startError.code };
   if (startError.code === 'dispatcher_offline') {
     return { tone: 'caution', title: 'Dispatcher 不在线', detail: `什么都没发生，可以稍后再${what}。` };
   }
@@ -127,6 +129,7 @@ export function startNotice(
  */
 export function noticeOf(title: string, error: unknown, device?: string): Notice {
   if (!(error instanceof ApiError)) return { tone: 'fault', title, detail: String(error) };
+  if (error.code === 'project_not_git') return { tone: 'fault', title, detail: error.message, code: error.code };
   // Not a fault: an answer to a question of the session is being submitted, and nothing happened.
   // What was written can go once the answer is through; the server's text says so.
   if (error.code === 'answer_submitting') return { tone: 'caution', title, detail: error.message };

@@ -1,5 +1,6 @@
 import { House } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
+import { middleLink } from '@/features/coordinator/window.ts';
 import { Link } from 'react-router';
 import { paths } from '@/app/paths.ts';
 import { useWorkReportCommits } from '@/app/queries.ts';
@@ -16,7 +17,7 @@ export function ReportBar({ coordinatorId, title, publish }: { coordinatorId: st
         <House size={18} />
       </Link>
       <span aria-hidden>›</span>
-      <Link className="title" to={paths.coordinator(coordinatorId)}>
+      <Link className="title" to={paths.coordinator(coordinatorId)} onAuxClick={middleLink}>
         {title || 'Coordinator'}
       </Link>
       <span aria-hidden>›</span>

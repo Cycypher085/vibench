@@ -584,6 +584,8 @@ describe('a dead session is switched', () => {
       workerMessage(words, { n: 1, title: 'Cart', content: 'Build the cart page with quantities.' }),
     ]);
     expect(count(first.text, 'Send it only to the owner.')).toBe(1);
+    expect(carried(first.text)[0]).toContain('T1: Cart');
+    expect(carried(first.text)[0]).not.toContain('Build the cart page with quantities.');
     expect(briefOf(first.text)).not.toMatch(new RegExp(`id="E:${after}"`));
     expect(t.entry(after)).toMatchObject({ inputSession: t.current(), inputId: first.inputId });
   });

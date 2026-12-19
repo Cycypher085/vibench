@@ -243,6 +243,8 @@ export function ApiFault({
   children?: ReactNode;
 }) {
   const known = error instanceof ApiError ? error : undefined;
+  if (known?.code === 'project_not_git')
+    return <FaultBox title={title ?? '不能单独开会话'} code={known.code} detail={known.message}>{children}</FaultBox>;
   if (known && providerErrorWords(known.code)) {
     const fault = startFault(known, device, retry);
     return (

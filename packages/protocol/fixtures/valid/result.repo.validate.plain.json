@@ -1,0 +1,11 @@
+{
+  "kind": "result",
+  "id": "cmd_01",
+  "name": "repo.validate",
+  "ok": true,
+  "payload": {
+    "dir": "/Users/me/Documents/notes",
+    "gitRoot": null,
+    "currentBranch": null
+  }
+}

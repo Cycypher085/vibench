@@ -12,7 +12,7 @@ export interface ScopeProps {
 export interface NarrowList {
   /** The open Coordinator: marked, and pressing its row does nothing. */
   current: string;
-  link: (id: string, target?: DeckCoordinatorTarget) => Pick<LinkProps, 'to' | 'state' | 'replace'>;
+  link: (id: string, target?: DeckCoordinatorTarget) => Pick<LinkProps, 'to' | 'state' | 'replace' | 'onAuxClick'>;
 }
 export interface ExecutionListProps extends ScopeProps {
   narrow?: NarrowList;

@@ -74,7 +74,7 @@ describe('what the Router is sent', () => {
 
   it('describes project-wide Issue creation, handoff and state changes', async () => {
     const w = deckIssueToolText;
-    const lines = [deckCoordinatorBackground('Demo', '/repo', 'Mac'), w.comment, w.text, w.create, w.title,
+    const lines = [deckCoordinatorBackground('Demo', '/repo', 'Mac', true), w.comment, w.text, w.create, w.title,
       w.description, w.attachments, w.created(2), w.commented(1), w.timeout, w.blank, w.limit,
       w.unreadable('/image', 'missing'), w.setState, w.issue, w.state, w.stateSet(1, 'done', true),
       w.stateSet(2, 'dropped', false), w.stateSet(3, 'open', true), w.claiming(1), w.missing(99)];

@@ -614,6 +614,8 @@ it('drops the Worker charter and preserves registrations, sessions and assignmen
     expect(db.$client.prepare('SELECT * FROM crd_workers').all()).toEqual([
       {
         ...worker,
+        pinned_at: null,
+        color: null,
         role_description: null,
         role_instructions: null,
         read_only: 0,

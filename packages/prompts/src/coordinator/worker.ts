@@ -72,7 +72,15 @@ export const workerAppend = (w: Identity) =>
     'Always include the Artifact version in replies and tool arguments (A3-1, A3-2). When the user says A3, use the latest version at the time of their message. Do not repeat the bare ID. Submit every plan or design you write, even a draft not yet up for review; a path alone is not enough. Submit any other file, such as a report, only when the user needs to open it. If a page or document already shows the result, do not also submit screenshots of it. Leave other screenshots in the working directory and give their paths in your reply.',
     "Answer the Router’s request once. When asked a question, answer only what the Router asked. Omit acknowledgments and thanks. End each turn with a self-contained reply in the user's language. State what you did, the result and who needs to do what next. Report any changes outside the Task’s boundaries. When you need the user to answer or act, state exactly what is needed, its impact and any options.",
   ].join('\n\n');
-export const workerMessage = (message: string, t?: Task) => (t ? message + '\n\n' + taskBlock(t) : message);
+export const workerMessage = (message: string, t?: Task) =>
+  t
+    ? message +
+      '\n\nTask T' +
+      t.n +
+      ': ' +
+      t.title.replace(/[\r\n]+/g, ' ') +
+      ". Use read to get the Task content if you don't know it."
+    : message;
 /** Who the Worker is and the other active Workers: how its first input begins, and its brief (D282). */
 export function workerIntro(w: Identity, others: WorkerSummary[]): string[] {
   return [

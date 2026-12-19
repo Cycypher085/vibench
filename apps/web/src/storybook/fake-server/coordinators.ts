@@ -93,6 +93,7 @@ type Calls = Pick<
   | 'switchCoordinatorRouterModel'
   | 'switchCoordinatorRouter'
   | 'switchCoordinatorWorker'
+  | 'setCoordinatorWorkerDisplay'
   | 'reloadCoordinatorPreference'
   | 'endCoordinator'
   | 'reopenCoordinator'
@@ -597,7 +598,7 @@ export function coordinatorCalls(stage: Stage): Calls {
             ...demo,
             work: {
               ...demo.work,
-              entries: [...demo.work.entries, entry],
+              entries: [...demo.work.entries, { ...entry, to: null, expects: null }],
               router: { ...router, switchRequested: switched === 'next' },
             },
           };
@@ -904,6 +905,34 @@ export function coordinatorCalls(stage: Stage): Calls {
     // switchRouterSession (packages/coordinator/src/commands.ts): now on a stopped batch, none before a first session.
     switchCoordinatorRouter: (id) => switchRouter(id),
     switchCoordinatorRouterModel: (id, input) => switchRouter(id, input),
+    setCoordinatorWorkerDisplay: (id, name, input) =>
+      stage.answer('setCoordinatorWorkerDisplay', () => {
+        const { pinned, color } = input;
+        if (
+          (pinned === undefined && color === undefined) ||
+          Object.keys(input).some((k) => k !== 'color' && k !== 'pinned') ||
+          (pinned !== undefined && typeof pinned !== 'boolean') ||
+          (color != null && !['blue', 'green', 'magenta', 'teal', 'violet'].includes(color))
+        )
+          throw invalid('Invalid display settings');
+        const record = coordinatorOf(stage, id);
+        const worker = workerOf(record, name);
+        if (pinned && worker.status === 'archived')
+          throw apiError({ status: 409, code: 'worker_archived', message: '已归档，不能置顶' });
+        playCoordinator(stage, id, (demo) => ({
+          ...demo,
+          work: {
+            ...demo.work,
+            workers: changeWorker(demo, name, (held) => ({
+              ...held,
+              pinnedAt:
+                pinned === false ? null : (held.pinnedAt ?? (pinned ? new Date(stage.now()).toISOString() : null)),
+              color: color === undefined ? held.color : color,
+            })),
+          },
+        }));
+        return { worker: detailView(record, nextRev()).workers.find((w) => w.name === name)! };
+      }),
     // switchWorkerSession (packages/coordinator/src/commands.ts) and the Server's refusals for it.
     switchCoordinatorWorker: (id, name) => {
       stage.coordinatorWrites.push({ call: 'switch-worker', id, name });

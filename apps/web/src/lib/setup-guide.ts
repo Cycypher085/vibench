@@ -146,8 +146,6 @@ export const RECHECK_AFTER_MS = 10_000;
 
 export interface ProjectFault {
   text: string;
-  /** What mends it, to run in a terminal. */
-  command?: string;
 }
 
 /** The project the last step starts in: the one added last on the guide's device. */
@@ -163,29 +161,17 @@ export function guideProject<P extends { deviceId: string; createdAt: string }>(
 /** A path the Server takes: whole, or from the home directory. */
 export const wholePath = (path: string) => /^~?\//.test(path);
 
-/** Why the folder could not be added, with the command that mends it when there is one. */
+/** Why the folder could not be added. */
 export function projectFault(
   error: { code?: string; message: string; detail?: string | null },
-  path: string,
   device: string | undefined,
 ): ProjectFault {
-  if (error.code === 'not_a_git_repo')
-    return {
-      text: '这个文件夹还不是 git 仓库。在终端里运行下面这条，再试一次。',
-      command: `git -C ${quotePath(path)} init`,
-    };
+  if (error.code === 'path_too_broad') return { text: error.message };
   if (error.code === 'path_not_found')
     return { text: `「${device ?? '这台 Mac'}」上没有这个文件夹。看看路径有没有写错，再试一次。` };
   const privacy = privacyFault({ ...error, code: error.code ?? '' }, device, '试一次');
   if (privacy) return { text: `${privacy.title}。${privacy.hint}` };
   return { text: error.message };
-}
-
-/** A path as a shell takes it whole; a leading ~/ stays outside the quotes, where the shell still reads it. */
-export function quotePath(path: string): string {
-  if (/^[\w@%+=:,./~-]+$/.test(path)) return path;
-  const home = path.startsWith('~/') ? '~/' : '';
-  return `${home}'${path.slice(home.length).replaceAll("'", `'\\''`)}'`;
 }
 
 // ---- 第 6 步 ----
@@ -194,5 +180,11 @@ export function quotePath(path: string): string {
 export const DONE_CLOSED_KEY = 'vibench.setup-guide.done-closed';
 
 /** What the first Coordinator is asked, already written in the box; the user may change it. Sent as it is. */
-export const FIRST_ASK = `派一个 Worker 读一遍这个仓库，告诉我它是做什么的、怎么运行、怎么跑测试。不要改任何文件。
-做完以后，告诉我 Coordinator 的配置文件在哪、现在每个角色用什么模型，再问我要不要改。`;
+export function firstAsk(git: boolean): string {
+  const task = git
+    ? '派一个 Worker 读一遍这个仓库，告诉我它是做什么的、怎么运行、怎么跑测试。不要改任何文件。'
+    : '派一个 Worker 看一遍这个文件夹，告诉我里面有些什么、是怎么组织的。不要改任何文件。';
+  return task + '\n做完以后，告诉我 Coordinator 的配置文件在哪、现在每个角色用什么模型，再问我要不要改。';
+}
+
+export const FIRST_ASK = firstAsk(true);

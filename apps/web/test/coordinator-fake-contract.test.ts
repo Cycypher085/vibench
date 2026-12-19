@@ -559,6 +559,22 @@ describe('Question', () => {
 });
 
 describe('Worker 会话', () => {
+  it('Worker 显示设置与下一次全貌读取一致，归档不能置顶', async () => {
+    const api = server((demo) =>
+      withWork(demo, {
+        workers: [worker('guide', idle(AT), { fullContext: true }), worker('gone', null, { status: 'archived' })],
+      }),
+    ).api;
+    const { worker: saved } = await api.setCoordinatorWorkerDisplay(ID, 'guide', { pinned: true, color: 'green' });
+    expect(saved).toMatchObject({
+      pinnedAt: expect.any(String),
+      color: 'green',
+      contextSwitch: { tokens: 400000, cacheTokens: 30000 },
+    });
+    expect(assembleOverview(await api.getCoordinator(ID)).workers[0]).toEqual(saved);
+    await expect(api.setCoordinatorWorkerDisplay(ID, 'gone', { pinned: true })).rejects.toMatchObject({ status: 409 });
+    await expect(api.setCoordinatorWorkerDisplay(ID, 'guide', { color: 'red' })).rejects.toMatchObject({ status: 400 });
+  });
   const twoWorkers = (demo: WorkDemo): WorkDemo => {
     // Both sessions count their items from 1, as an Issue's session may too.
     const a = itemsOf('as_a');
@@ -851,9 +867,17 @@ describe('Router 的模式和换会话（10a）', () => {
     const api = server().api;
     const model = { agent: 'claude', model: 'claude-sonnet-5-5', effort: 'high' } as const;
     expect(await api.switchCoordinatorRouterModel(ID, { model })).toMatchObject({ switched: 'none' });
-    expect((await api.getCoordinatorThread(ID)).entries.at(-1)?.content).toMatchObject({ model });
+    expect((await api.getCoordinatorThread(ID)).entries.at(-1)).toMatchObject({
+      to: null,
+      expects: null,
+      content: { model },
+    });
     await api.switchCoordinatorRouterModel(ID, { followFile: true });
-    expect((await api.getCoordinatorThread(ID)).entries.at(-1)?.content).toMatchObject({ followsFile: true });
+    expect((await api.getCoordinatorThread(ID)).entries.at(-1)).toMatchObject({
+      to: null,
+      expects: null,
+      content: { followsFile: true },
+    });
   });
 
   it('Router 换会话：还没开始是 none，停着是 now，别的记下是 next', async () => {

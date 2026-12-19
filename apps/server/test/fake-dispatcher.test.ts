@@ -29,7 +29,7 @@ describe('FakeDispatcher.hold', () => {
 
     release();
 
-    expect(await pending).toMatchObject({ ok: true, payload: { path: '/a' } });
+    expect(await pending).toMatchObject({ ok: true, payload: { dir: '/a' } });
   });
 
   it('release(reply) 用给定的结果回复', async () => {
@@ -53,10 +53,10 @@ describe('FakeDispatcher.hold', () => {
 
     release();
 
-    expect(await first).toMatchObject({ ok: true, payload: { path: '/a' } });
-    expect(await second).toMatchObject({ ok: true, payload: { path: '/b' } });
+    expect(await first).toMatchObject({ ok: true, payload: { dir: '/a' } });
+    expect(await second).toMatchObject({ ok: true, payload: { dir: '/b' } });
     expect(order).toEqual(['/a', '/b']);
-    expect(await send('/c')).toMatchObject({ ok: true, payload: { path: '/c' } });
+    expect(await send('/c')).toMatchObject({ ok: true, payload: { dir: '/c' } });
   });
 
   it('hold 期间用 on() 改的规则在 release 时生效', async () => {
@@ -68,7 +68,7 @@ describe('FakeDispatcher.hold', () => {
 
     release();
 
-    expect(await pending).toMatchObject({ ok: true, payload: { path: '/Users/me/Code/demo', currentBranch: null } });
+    expect(await pending).toMatchObject({ ok: true, payload: { dir: '/Users/me/Code/demo', currentBranch: null } });
   });
 
   it('只留住这个名字的命令', async () => {

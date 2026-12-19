@@ -1,3 +1,5 @@
+import { NotGitNotice } from '@/features/issue/NotGitNotice.tsx';
+import { refreshRejectedProject } from '@/lib/issue-edit.ts';
 import { useMutation } from '@tanstack/react-query';
 import { cn } from 'cn';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -5,7 +7,7 @@ import { Link } from 'react-router';
 import { useClaudeBlocked } from '@/app/claude-guard.ts';
 import { v1 } from '@/app/paths.ts';
 import { useAgentPresets, useDevices, useProject, useFollowUpAgentSettings, useSessionTemplates } from '@/app/queries.ts';
-import { api } from '@/app/runtime.ts';
+import { api, queryClient } from '@/app/runtime.ts';
 import { keptText, useHandedOverDraft, useReloadDraft } from '@/app/use-reload-draft.ts';
 import { FieldLabel, fieldInfoId } from '@/components/field-info.tsx';
 import { ApiFault, CautionBox, FaultBox, LatchButton, Lamp } from '@/components/panel.tsx';
@@ -105,6 +107,7 @@ export function NewSessionDialog({
   // Unfolded by 更多设置, it stays so.
   const [quick, setQuick] = useState(rework);
   const main = issue.run.session;
+  const notGit = useProject(issue.projectId).data?.git === false;
   return (
     <Sheet
       open
@@ -116,24 +119,33 @@ export function NewSessionDialog({
         <SheetHeader>
           <SheetTitle>{quick ? '返工' : '新建会话'}</SheetTitle>
         </SheetHeader>
-        <SheetDescription className="px-4">
-          {quick
-            ? '开一条新会话接着改，它成为主会话，原来的主会话停下。第一条消息是「返工」提示词，带着最近一次验证的报告，最后一段是下面的 Goal。'
-            : '在这个 Issue 后面追加一条会话，它成为主会话。原来的主会话停下，更早的会话不受影响。'}
-        </SheetDescription>
-        {main ? (
-          <Form
-            issue={issue}
-            main={main}
-            template={rework ? REWORK_TEMPLATE : undefined}
-            quick={quick}
-            onMore={() => setQuick(false)}
-            onClose={onClose}
-            onCreated={onCreated}
-            onPending={setPending}
-          />
+        {notGit ? (
+          <div className="p-4">
+            <SheetDescription className="sr-only">Issue 不能单独开会话</SheetDescription>
+            <NotGitNotice projectId={issue.projectId} />
+          </div>
         ) : (
-          <div className="p-4">这个 Issue 还没有启动过，先启动它。</div>
+          <>
+            <SheetDescription className="px-4">
+              {quick
+                ? '开一条新会话接着改，它成为主会话，原来的主会话停下。第一条消息是「返工」提示词，带着最近一次验证的报告，最后一段是下面的 Goal。'
+                : '在这个 Issue 后面追加一条会话，它成为主会话。原来的主会话停下，更早的会话不受影响。'}
+            </SheetDescription>
+            {main ? (
+              <Form
+                issue={issue}
+                main={main}
+                template={rework ? REWORK_TEMPLATE : undefined}
+                quick={quick}
+                onMore={() => setQuick(false)}
+                onClose={onClose}
+                onCreated={onCreated}
+                onPending={setPending}
+              />
+            ) : (
+              <div className="p-4">这个 Issue 还没有启动过，先启动它。</div>
+            )}
+          </>
         )}
       </SheetContent>
     </Sheet>
@@ -232,8 +244,12 @@ function Form({ issue, main, template: opening, quick, onMore, onClose, onCreate
         newSessionRequest(form, value!, planMode, interrupting, { ...(codeSwitch === 'open' && { writesCode }), ...flags }),
       );
     },
-    onSuccess: (result) => startedInDialog(result, { onClose, onCreated }),
+    onSuccess: (result) => {
+      refreshRejectedProject(queryClient, issue.projectId, result.startError);
+      startedInDialog(result, { onClose, onCreated });
+    },
     onError: (error) => {
+      refreshRejectedProject(queryClient, issue.projectId, error);
       if (refusedAs(error, 'issue_busy')) setBusyAnswered(true);
     },
   });

@@ -1,6 +1,6 @@
 import { hostname } from 'node:os';
 import { VERSION } from './version.ts';
-import { existsSync, mkdirSync, readFileSync, chmodSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Hello } from '@vibench/protocol';
 import type { Config } from './config.ts';
@@ -27,5 +27,5 @@ export function dispatcherIdentity(config: Config, sshPublicKey?: string): Hello
   const proxy=config.claudeProxy;
   const claudeProxy=proxy==='none'?'none':new URL(proxy).origin;
   return {id:config.dispatcherId,name:config.dispatcherName,version:VERSION,os:process.platform,arch:process.arch,
-    hostname:hostname(),home:config.home,vibenchHome:config.vibenchHome,sshPublicKey,claudeProxy,autoUpdate:config.autoUpdate??false};
+    hostname:hostname(),home:realpathSync(config.home),vibenchHome:config.vibenchHome,sshPublicKey,claudeProxy,autoUpdate:config.autoUpdate??false};
 }

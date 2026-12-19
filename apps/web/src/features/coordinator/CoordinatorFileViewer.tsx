@@ -1,5 +1,6 @@
 import { cn } from 'cn';
-import { Check, ChevronDown } from 'lucide-react';
+import { paths } from '@/app/paths.ts';
+import { ArrowUpRight, Check, ChevronDown } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -88,12 +89,26 @@ export function CoordinatorFileViewer({
         if (!shown) return undefined;
         return {
           title: <span className="font-sans">{shown.title}</span>,
-          beside:
-            versions.length > 1 ? (
-              wide && picker
-            ) : (
-              <span className="shrink-0 text-sm text-muted-foreground tabular">{artifactId(shown)}</span>
-            ),
+          beside: (
+            <>
+              {versions.length > 1 ? (
+                wide && picker
+              ) : (
+                <span className="shrink-0 text-sm text-muted-foreground tabular">{artifactId(shown)}</span>
+              )}
+              {!shown.clearedAt && (
+                <a
+                  className="inline-flex shrink-0 items-center gap-1 rounded px-1 text-xs font-semibold hover:bg-muted max-sm:size-9 max-sm:justify-center"
+                  href={paths.coordinatorArtifact(coordinatorId, artifactId(shown))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <ArrowUpRight size={16} />
+                  <span className="max-sm:sr-only">在新页面打开</span>
+                </a>
+              )}
+            </>
+          ),
           detail: (
             <>
               <div>

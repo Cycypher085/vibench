@@ -103,7 +103,7 @@ it('同毫秒空建 Coordinator、追加 Thread、评论分别推进，已有条
 
 it('固定种子逐项目对照 BigInt 累加，超过安全整数以后仍保留较早 Issue 的 1ms 编辑，排序用实际时间', async () => {
   const { db, project, server } = await bench();
-  const other = await createProject(server, '/second');
+  const other = await createProject(server, '/projects/second');
   let seed = 20261213;
   const next = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
   // Far-future dates exercise >2^53 with a small fixture; UTC milliseconds cross second boundaries.

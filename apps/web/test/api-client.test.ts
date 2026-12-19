@@ -78,13 +78,18 @@ describe('接口封装', () => {
   });
   it('添加项目时显式发送目标设备 ID、路径与名称原文', async () => {
     const project = { id: 'prj_b', deviceId: 'dsp_b' };
-    const { fetch, requests } = fakeFetch(() => json(201, { project }));
+    const { fetch, requests } = fakeFetch(() => json(201, { project, dir: '/repo/src' }));
     const api = createApiClient({ fetch });
     const input = { deviceId: 'dsp_b', path: '/Users/me/Code/demo/ ', name: ' 项目 B ' };
-    await expect(api.addProject(input)).resolves.toEqual(project);
+    await expect(api.addProject(input)).resolves.toEqual({ ...project, dir: '/repo/src' });
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({ method: 'POST', url: '/api/projects' });
     expect(JSON.parse(requests[0]!.body!)).toEqual(input);
+  });
+  it('按需让设备重新检查项目目录', async () => {
+    const { fetch, requests } = fakeFetch(() => json(200, { project: { id: 'p' } }));
+    await createApiClient({ fetch }).getProject('p', { refreshGit: true });
+    expect(requests[0]?.url).toBe('/api/projects/p?refreshGit=1');
   });
   it('读取接口返回解析后的 JSON', async () => {
     const { fetch, requests } = fakeFetch(() => json(200, { projects: [{ id: 'prj_1' }] }));

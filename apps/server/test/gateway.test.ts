@@ -373,7 +373,7 @@ describe('Dispatcher 网关：发送命令', () => {
       path: '/Users/me/Code/demo',
     });
 
-    expect(outcome).toEqual({ ok: true, payload: { path: '/Users/me/Code/demo', currentBranch: 'main' } });
+    expect(outcome).toEqual({ ok: true, payload: { dir: '/Users/me/Code/demo', gitRoot: '/Users/me/Code/demo', currentBranch: 'main' } });
     expect(dispatcher.commandsNamed('repo.validate')[0]).toMatchObject({
       kind: 'command',
       name: 'repo.validate',
@@ -388,14 +388,14 @@ describe('Dispatcher 网关：发送命令', () => {
       kind: 'result',
       name: 'repo.validate',
       ok: true,
-      payload: { path: command.payload.path, currentBranch: null },
+      payload: { dir: command.payload.path, gitRoot: command.payload.path, currentBranch: null },
     }));
 
     const outcomes = await Promise.all(
       ['/a', '/b', '/c'].map((path) => server.runtime.gateway.sendCommand(DEVICE_ID, 'repo.validate', { path })),
     );
 
-    expect(outcomes.map((outcome) => outcome.ok && outcome.payload.path)).toEqual(['/a', '/b', '/c']);
+    expect(outcomes.map((outcome) => outcome.ok && outcome.payload.dir)).toEqual(['/a', '/b', '/c']);
     expect(new Set(dispatcher.commandsNamed('repo.validate').map((command) => command.id)).size).toBe(3);
   });
 

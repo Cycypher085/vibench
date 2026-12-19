@@ -2,6 +2,7 @@ import { CancelledError, replaceEqualDeep, type QueryClient } from '@tanstack/re
 import { ApiError, type ApiClient } from './api/client.ts';
 import type {
   ClaudeProvider,
+  WorkerDisplayInput,
   CoordinatorBlockSummary,
   CreateCoordinatorInput,
   CoordinatorRouterModelInput,
@@ -65,6 +66,7 @@ export type CoordinatorApi = Pick<
   | 'switchCoordinatorRouterModel'
   | 'switchCoordinatorRouter'
   | 'switchCoordinatorWorker'
+  | 'setCoordinatorWorkerDisplay'
   | 'reloadCoordinatorPreference'
   | 'endCoordinator'
   | 'reopenCoordinator'
@@ -583,6 +585,14 @@ export class CoordinatorSync {
       return answer;
     });
     return { switched: answer!.switched, router: answer!.router };
+  }
+
+  setWorkerDisplay(id: string, name: string, input: WorkerDisplayInput): Promise<void> {
+    return this.command(
+      id,
+      () => this.api.setCoordinatorWorkerDisplay(id, name, input),
+      () => {},
+    );
   }
 
   /** Noted for the Worker's next input; the read that follows every command shows it. */

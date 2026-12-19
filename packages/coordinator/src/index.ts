@@ -67,6 +67,8 @@ import {
   switchRouterModel,
   type RouterModelInput,
   switchRouterSession,
+  setWorkerDisplay,
+  type WorkerDisplay,
   switchWorkerSession,
   rename,
 } from './commands.ts';
@@ -310,6 +312,7 @@ export interface Coordinators {
    * The user asks for a new session of a Worker with full context: it happens at its next input while it is free. Refused
    * (CoordinatorsError): switch_refused when it lacks full context or is archived, worker_not_found.
    */
+  setWorkerDisplay(id: string, name: string, display: WorkerDisplay): void;
   switchWorkerSession(id: string, name: string, by: string): void;
   /** Switch for a Router message or @name now. Direct talk and its hand back ignore 'tokens'. */
   nextInputSwitch(id: string, name: string): SwitchReason | null;
@@ -473,6 +476,7 @@ export function createCoordinators(host: CoordinatorsHost, options: Coordinators
     interruptWorker: (id, name) => interruptWorker(ctx, id, name),
     cancelMessage: (id, seq, scope) => cancelMessage(ctx, id, seq, scope),
     retryRouter: (coordinatorId) => retryRouter(ctx, coordinatorId),
+    setWorkerDisplay: (id, name, display) => setWorkerDisplay(ctx, id, name, display),
     switchWorkerSession: (id, name, by) => switchWorkerSession(ctx, id, name, by),
     nextInputSwitch: (id, name) => nextInputSwitch(ctx, ctx.db, id, name),
     async switchRouterModel(id, input, by) {

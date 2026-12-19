@@ -115,6 +115,7 @@ export function toProjectView(row: ProjectRow): ProjectView {
     deviceId: row.deviceId,
     name: row.name,
     path: row.path,
+    git: row.git,
     currentBranch: row.currentBranch,
     createdAt: row.createdAt,
   };

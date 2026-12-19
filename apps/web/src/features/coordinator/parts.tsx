@@ -145,14 +145,14 @@ export function useNamedWorkers(workers: readonly WorkerView[]): readonly Worker
   return useMemo(() => workers, [names]);
 }
 
-/** A Worker's name where it is written: blue, with its state, and leading to its session. */
+/** A Worker's name where it is written: with its state, and leading to its session. */
 export function WorkerRef({ name, workers, onWorker }: { name: string } & Omit<RichProps, 'text'>) {
   const worker = (useContext(LiveWorkers) ?? workers).find((each) => each.name === name);
   return (
     <HoverTip tip={worker && <WorkerFacts worker={worker} />}>
       <button type="button" className="wref" onClick={() => onWorker?.(name)}>
         {worker ? <WorkerIcon worker={worker} /> : null}
-        {name}
+        <span data-wc={worker?.color}>{name}</span>
       </button>
     </HoverTip>
   );
@@ -163,11 +163,21 @@ function WorkerFacts({ worker }: { worker: WorkerView }) {
   const { setup, context } = workerFacts(worker);
   return (
     <>
-      <strong>{worker.name}</strong>
+      <strong data-wc={worker.color}>{worker.name}</strong>
       {worker.role ? <span className="role"> {worker.role}</span> : null}
       <span className="tip-sub">{setup}</span>
       {context ? <span className="tip-sub">Context {context}</span> : null}
     </>
+  );
+}
+
+/** Calls may already be buttons with their own action. Only the name reads live display changes. */
+export function WorkerLabel({ name }: { name: string }) {
+  const worker = useContext(LiveWorkers)?.find((each) => each.name === name);
+  return (
+    <span className="who" data-worker-name="" data-wc={worker?.color}>
+      {name}
+    </span>
   );
 }
 
@@ -182,11 +192,19 @@ export function WorkerName({
   return (
     <HoverTip tip={worker && <WorkerFacts worker={worker} />} inButton={!onWorker}>
       {onWorker ? (
-        <button type="button" className={className} onClick={() => onWorker(name)}>
+        <button
+          type="button"
+          data-wc={worker?.color}
+          data-worker-name=""
+          className={className}
+          onClick={() => onWorker(name)}
+        >
           {name}
         </button>
       ) : (
-        <span className={className}>{name}</span>
+        <span data-wc={worker?.color} data-worker-name="" className={className}>
+          {name}
+        </span>
       )}
     </HoverTip>
   );
@@ -194,7 +212,10 @@ export function WorkerName({
 
 /** The system's words, the Worker names in them leading to their sessions; nothing else is read into them. */
 export function NamedWords({ text, workers, onWorker }: RichProps) {
-  return inlineTokens(text, workers.map((worker) => worker.name)).map((token, index) =>
+  return inlineTokens(
+    text,
+    workers.map((worker) => worker.name),
+  ).map((token, index) =>
     token.kind === 'worker' ? (
       <WorkerName key={index} name={token.text} workers={workers} onWorker={onWorker} />
     ) : (
@@ -327,7 +348,10 @@ export function Inline({ text, workers, onWorker, issuesOnly }: RichProps & { is
 
 const Referred = createContext<Omit<RichProps, 'text'>>({ workers: [] });
 
-function Span({ node: _, ...props }: ComponentProps<'span'> & ExtraProps & { 'data-worker'?: string; 'data-ref'?: string }) {
+function Span({
+  node: _,
+  ...props
+}: ComponentProps<'span'> & ExtraProps & { 'data-worker'?: string; 'data-ref'?: string }) {
   const { workers, onWorker } = useContext(Referred);
   if (props['data-worker']) return <WorkerRef name={props['data-worker']} workers={workers} onWorker={onWorker} />;
   if (props['data-ref']) return <ShortRef id={props['data-ref']} />;

@@ -1,10 +1,11 @@
+import { refreshRejectedProject } from '@/lib/issue-edit.ts';
 import { cacheNotice, offerCompaction } from '@/lib/compaction.ts';
 import { isDeliveryUnknown, isStartDeliveryUnknown } from '@/lib/delivery.ts';
 import { useClaudeBlocked } from '@/app/claude-guard.ts';
 import { useIsMutating, useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useDevices, useProject } from '@/app/queries.ts';
-import { api, sync } from '@/app/runtime.ts';
+import { api, queryClient, sync } from '@/app/runtime.ts';
 import { deliveryUnknownNotice, type Notice, noticeOf, startNotice } from '@/components/desk-notice.tsx';
 import type { Issue, Session, StartResult } from '@/lib/api/types.ts';
 import { checkMessage, isBlank, type FormCheck } from '@/lib/forms.ts';
@@ -38,6 +39,7 @@ export interface DeskActions {
   compact: DeskAction;
   interrupt: DeskAction;
   /** Starting a draft, or retrying an issue in error from the beginning. */
+  notGit: boolean;
   start: DeskAction;
   /** Waiting for the usage limit: Claude Code's continue message now. Disabled while one is on its way. */
   continue: DeskAction;
@@ -76,6 +78,7 @@ export function useDeskActions(issue: Issue, session: Session | null): DeskActio
   // A resume or a continue goes to the session's device, a start or a retry where the server starts it.
   const started = (what: string, deviceId = session?.deviceId ?? target) => (result: StartResult) => {
     sync.storeIssue(result.issue);
+    refreshRejectedProject(queryClient, issue.projectId, result.startError);
     setNotice(startNotice(result, what, deviceName(deviceId)));
   };
 
@@ -147,7 +150,10 @@ export function useDeskActions(issue: Issue, session: Session | null): DeskActio
     },
     onMutate: () => setNotice(undefined),
     onSuccess: started(what, target),
-    onError: failed(`${what}失败`),
+    onError: (error) => {
+      refreshRejectedProject(queryClient, issue.projectId, error);
+      failed(`${what}失败`)(error);
+    },
   });
 
   // A message, a resume, a start and a continue each bring claude something to do: one at a time.
@@ -179,7 +185,8 @@ export function useDeskActions(issue: Issue, session: Session | null): DeskActio
       else direct.run();
     } },
     interrupt: action(interrupt, interrupt.isPending),
-    start: action(start, busy || blocked || !mayStart),
+    notGit: project?.git === false,
+    start: action(start, project?.git === false || busy || blocked || !mayStart),
     continue: action(proceed, busy || answerSubmitting || blocked || continuing),
     cancelAutoContinue: action(cancelAuto, cancelAuto.isPending || proceed.isPending),
   };

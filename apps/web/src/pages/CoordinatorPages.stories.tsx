@@ -59,6 +59,9 @@ type Story = StoryObj<typeof meta>;
 const LONG = { timeout: 4000 };
 
 /** A line of the system in the Thread by all its words: the Worker names in it are buttons of their own. */
+const talkLine = (name: string) => (_: string, element: Element | null) =>
+  !!element?.matches('.th-sys > span') && !!element.textContent?.startsWith(`你开始和 ${name} 直接谈`);
+
 const line = (words: string) => (_: string, element: Element | null) =>
   !!element?.matches('.th-row .t, .th-sys > span') && element.textContent === words;
 
@@ -297,7 +300,10 @@ export const RetryFromInbox: Story = {
     const bar = await within(page.thread).findByRole('status', { name: 'Coordinator 的状态' }, LONG);
     await expect(bar).toHaveTextContent('overloaded_error');
     await userEvent.click(within(bar).getByRole('button', { name: '重试' }));
-    await waitFor(() => expect(within(page.thread).queryByRole('status', { name: 'Coordinator 的状态' })).toBeNull(), LONG);
+    await waitFor(
+      () => expect(within(page.thread).queryByRole('status', { name: 'Coordinator 的状态' })).toBeNull(),
+      LONG,
+    );
     await expect(within(page.thread).getByText('处理中', { selector: '.th-live span' })).toBeVisible();
     advance('c-proc');
     await waitFor(() => expect(page.thread.textContent).toContain('F2 还挡着'), LONG);
@@ -403,10 +409,11 @@ export const ClaudeAuthentication: Story = {
 
     const workers = within(reopened.workers);
     await userEvent.click(await workers.findByRole('button', { name: /search-api/ }, LONG));
+    await userEvent.click(await workers.findByRole('button', { name: 'search-api 的信息' }));
     const config = within(await workers.findByRole('region', { name: 'Worker 配置' }));
     await expect(config.getByText(/^Claude API/)).toBeVisible();
     await expect(config.getByText(AUTH_MISMATCH)).toBeVisible();
-    await waitFor(() => expect(workers.getAllByText(AUTH_MISMATCH)).toHaveLength(2), LONG);
+    await waitFor(() => expect(workers.getAllByText(AUTH_MISMATCH)).toHaveLength(3), LONG);
     playCoordinator(server, 'c-search', (demo) => ({
       ...demo,
       work: {
@@ -882,7 +889,10 @@ export const RouterGaveUpSwitch: Story = {
   play: async ({ canvasElement }) => {
     const { page, bar } = await gaveUpBar(canvasElement);
     await userEvent.click(within(bar).getByRole('button', { name: '换一条会话再试' }));
-    await waitFor(() => expect(within(page.thread).queryByRole('status', { name: 'Coordinator 的状态' })).toBeNull(), LONG);
+    await waitFor(
+      () => expect(within(page.thread).queryByRole('status', { name: 'Coordinator 的状态' })).toBeNull(),
+      LONG,
+    );
     await expect(server.coordinatorWrites.at(-1)).toMatchObject({ call: 'switch-router', id: 'c-proc' });
   },
 };
@@ -977,7 +987,9 @@ export const UsageNeedsYou: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const list = await canvas.findByRole('complementary', { name: '所有 Coordinator' }, LONG);
-    await expect(await within(list).findByRole('button', { name: /全文搜索.*Coordinator 在等额度/ }, LONG)).toBeVisible();
+    await expect(
+      await within(list).findByRole('button', { name: /全文搜索.*Coordinator 在等额度/ }, LONG),
+    ).toBeVisible();
     const inbox = canvas.getByRole('main', { name: '等你处理' });
     await userEvent.click(
       await within(inbox).findByRole('button', { name: /Coordinator 在等额度.*读不出额度什么时候恢复/ }, LONG),
@@ -1037,6 +1049,31 @@ export const FailingWorker: Story = {
 
 const HELPER_AT = '2026-12-03T07:20:00.000Z';
 
+export const WorkerDisplay: Story = {
+  name: '桌面列表置顶，信息卡改色、恢复默认和取消置顶',
+  parameters: { url: paths.coordinator('c-search'), world: coordinatorWorld() },
+  play: async ({ canvasElement }) => {
+    const page = await workPage(canvasElement);
+    const workers = within(page.workers);
+    const row = await workers.findByRole('button', { name: /search-api/ }, LONG);
+    await userEvent.hover(row);
+    await userEvent.click(within(row.parentElement!).getByRole('button', { name: '置顶' }));
+    const pinned = await workers.findByRole('region', { name: '置顶' }, LONG);
+    await userEvent.click(within(pinned).getByRole('button', { name: /search-api/ }));
+    const name = await workers.findByRole('button', { name: 'search-api 的信息' });
+    await userEvent.click(name);
+    await userEvent.click(workers.getByRole('radio', { name: '青' }));
+    await waitFor(() => expect(name.querySelector('[data-wc]')).toHaveAttribute('data-wc', 'teal'));
+    await userEvent.click(workers.getByRole('radio', { name: '默认' }));
+    await waitFor(() => expect(name.querySelector('[data-wc]')).toBeNull());
+    await userEvent.click(workers.getByRole('button', { name: '取消置顶' }));
+    await workers.findByRole('button', { name: '置顶' });
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(workers.getByRole('button', { name: 'Workers' }));
+    expect(workers.queryByRole('region', { name: '置顶' })).toBeNull();
+  },
+};
+
 export const AdvisorSwitch: Story = {
   name: 'advisor 换会话：头部的按钮，之后说下一条话进新会话；下拉写换掉的原因',
   parameters: {
@@ -1062,14 +1099,13 @@ export const AdvisorSwitch: Story = {
     const page = await workPage(canvasElement);
     const workers = within(page.workers);
     await userEvent.click(await workers.findByRole('button', { name: /helper/ }, LONG));
+    await userEvent.click(await workers.findByRole('button', { name: /上下文 41%.*将换新会话/ }));
     const picker = await workers.findByRole('combobox', { name: 'Worker 会话' });
     await expect(within(picker).getByRole('option', { name: '会话 1 · 已换（上下文用得多了）' })).toBeInTheDocument();
     await expect(within(picker).getByRole('option', { name: '会话 2（当前）' })).toBeInTheDocument();
-    await expect(workers.getByText(/上下文已用 410,000 token.*直接对话不会因用量自动换会话/)).toBeVisible();
+    await expect(workers.getByText(/41 万 \/ 100 万 token/)).toBeVisible();
     await userEvent.click(workers.getByRole('button', { name: '换一条会话' }));
-    await expect(
-      await workers.findByText('已要求换会话。下一条发给它的话会进一条新会话，带着简报。', undefined, LONG),
-    ).toBeVisible();
+    await expect(await workers.findByText('已要求换会话。', undefined, LONG)).toBeVisible();
     await expect(workers.queryByRole('button', { name: '换一条会话' })).toBeNull();
     await expect(server.coordinatorWrites.at(-1)).toMatchObject({ call: 'switch-worker', name: 'helper' });
   },
@@ -1125,7 +1161,11 @@ export const RouterModeAndSwitch: Story = {
     // The menu closed, the request stays in view: the Thread's last row, said as the menu says it (A2).
     await userEvent.click(within(page.thread).getByRole('button', { expanded: true }));
     await expect(page.canvas.queryByRole('dialog', { name: 'Coordinator 的菜单' })).toBeNull();
-    const request = await within(page.thread).findByText('你要求给 Coordinator 换一条会话 · 下一批话生效', undefined, LONG);
+    const request = await within(page.thread).findByText(
+      '你要求给 Coordinator 换一条会话 · 下一批话生效',
+      undefined,
+      LONG,
+    );
     await expect(request).toBeVisible();
     const rows = page.thread.querySelectorAll('[data-anchor]');
     await expect(rows[rows.length - 1]).toContainElement(request);
@@ -1459,7 +1499,7 @@ export const DirectTalkOnThread: Story = {
   play: async ({ canvasElement }) => {
     const page = await workPage(canvasElement);
     const thread = within(page.thread);
-    await expect(await thread.findByText('你开始和 search-index 直接谈', undefined, LONG)).toBeVisible();
+    await expect(await thread.findByText(talkLine('search-index'), undefined, LONG)).toBeVisible();
     await expect(thread.getByText(line('你交回了 search-index，请它写总结'))).toBeVisible();
     await expect(thread.getByText(line('fts-probe 等你继续说话或交回，已空闲 31 分钟'))).toBeVisible();
     await expect(thread.getByText(line('你请求打断 search-api'))).toBeVisible();
@@ -1746,7 +1786,10 @@ export const InterruptWorker: Story = {
     const workers = within(page.workers);
     await openWorker(page.workers, 'search-api');
     const stop = workers.getByRole('button', { name: '打断' });
-    await expect(stop).toHaveAttribute('aria-description', '让它停下正在进行的这一轮。Coordinator 下一批会知道，不会因此被叫醒。');
+    await expect(stop).toHaveAttribute(
+      'aria-description',
+      '让它停下正在进行的这一轮。Coordinator 下一批会知道，不会因此被叫醒。',
+    );
     await userEvent.click(stop);
     await expect(await within(page.thread).findByText(line('你请求打断 search-api'), undefined, LONG)).toBeVisible();
     await expect(server.coordinatorWrites).toEqual([{ call: 'interrupt', id: 'c-search', name: 'search-api' }]);
@@ -1910,8 +1953,11 @@ export const PastWorkerSession: Story = {
     const workers = within(page.workers);
     await userEvent.click(await within(page.thread).findByRole('button', { name: '看这段对话' }, LONG));
     await expect(await workers.findByText('先看看 FTS5 的分词', undefined, LONG)).toBeVisible();
+    expect(workers.getByRole('navigation')).toHaveTextContent('会话 1');
+    await userEvent.click(workers.getByRole('button', { name: 'helper 的信息' }));
     const picker = workers.getByRole('combobox', { name: 'Worker 会话' });
     await expect(picker).toHaveValue('1');
+    await userEvent.keyboard('{Escape}');
     await expect(workers.getByText('这是以前的会话。说话、交回和打断都在当前会话里')).toBeVisible();
     await expect(workers.queryByRole('textbox', { name: '对 helper 说' })).toBeNull();
     await expect(workers.queryByRole('button', { name: '交回' })).toBeNull();
@@ -1919,6 +1965,7 @@ export const PastWorkerSession: Story = {
     await userEvent.click(workers.getByRole('button', { name: '去当前会话' }));
     await expect(await workers.findByRole('textbox', { name: '对 helper 说' }, LONG)).toBeVisible();
     await expect(await workers.findByText('再看看 trigram', undefined, LONG)).toBeVisible();
+    await userEvent.click(workers.getByRole('button', { name: 'helper 的信息' }));
     await expect(workers.getByRole('combobox', { name: 'Worker 会话' })).toHaveValue('2');
     await expect(workers.getByRole('button', { name: '交回' })).toBeVisible();
     await expect(workers.getByRole('button', { name: '打断' })).toBeVisible();
@@ -2260,7 +2307,7 @@ export const UnsentTalk: Story = {
     const page = await workPage(canvasElement);
     const thread = within(page.thread);
     const workers = within(page.workers);
-    const talk = (await thread.findByText('你开始和 helper 直接谈', { exact: false }, LONG)).closest('p')!;
+    const talk = (await thread.findByText(talkLine('helper'), undefined, LONG)).closest('p')!;
     await expect(talk).toHaveTextContent('附件还在送。plan.txt 第 2 次没送到，因为设备离线');
     const dropped = (await thread.findByText('照这份日志查', { exact: false }, LONG)).closest('.ub-wrap')!;
     await expect(dropped).toHaveTextContent('直接发给了 search-api');
@@ -2367,9 +2414,9 @@ export const CancelInSession: Story = {
     await userEvent.click(line);
     await expect(workers.getByRole('list', { name: '附件' })).toHaveTextContent('plan.txt');
     await expect(await within(page.thread).findByRole('button', { name: '已取消 1 条消息' }, LONG)).toBeVisible();
-    await expect(
-      await within(page.thread).findByText('你开始和 helper 直接谈', { exact: false }, LONG),
-    ).toHaveTextContent('正在等待送入 Worker 会话');
+    await expect(await within(page.thread).findByText(talkLine('helper'), undefined, LONG)).toHaveTextContent(
+      '正在等待送入 Worker 会话',
+    );
     const record = coordinatorOf(server, 'c-search');
     const { work } = record.demo;
     const entries = work.entries.map((entry) =>

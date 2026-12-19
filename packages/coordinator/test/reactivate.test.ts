@@ -10,6 +10,43 @@ function archive(t: DirectWorld) {
   expect(t.w.call(t.id, 'archive_worker', { name: NAME }).ok).toBe(true);
 }
 
+it('keeps Worker display settings out of the Thread and Router reads, clearing only the pin on archive', async () => {
+  const t = await directWorld();
+  const { w, id } = t;
+  const c = w.coordinators;
+  expect(t.worker()).toMatchObject({ pinnedAt: null, color: null, contextSwitch: null });
+  const before = t.thread();
+  const pinnedAt = w.clock.now().toISOString();
+  c.setWorkerDisplay(id, NAME, { pinned: true, color: 'magenta' });
+  w.clock.advance(1000);
+  c.setWorkerDisplay(id, NAME, { pinned: true });
+  expect(t.worker()).toMatchObject({ pinnedAt, color: 'magenta' });
+  expect(t.thread()).toEqual(before);
+  for (const result of [w.call(id, 'list', { what: 'workers' }), w.call(id, 'read', { id: NAME })]) {
+    expect(result.ok).toBe(true);
+    expect(JSON.stringify(result)).not.toMatch(/magenta|pinnedAt|contextSwitch|color/);
+  }
+  archive(t);
+  expect(t.worker()).toMatchObject({ pinnedAt: null, color: 'magenta' });
+  expect(() => c.setWorkerDisplay(id, NAME, { pinned: true })).toThrow(/archived/);
+  c.say(id, 'Continue', { to: NAME, reactivate: true });
+  expect(t.worker()).toMatchObject({ pinnedAt: null, color: 'magenta' });
+});
+
+it('exposes actual advisor thresholds and accepts only palette keys or reset', async () => {
+  const { w, id, worker } = await directWorld({
+    role: 'advisor',
+    switchTokens: 234567,
+    advisorCacheSwitchTokens: 4567,
+  });
+  expect(w.coordinators.workers(id)[0]?.contextSwitch).toEqual({ tokens: 234567, cacheTokens: 4567 });
+  for (const color of ['blue', 'teal', 'green', 'violet', 'magenta', null]) {
+    w.coordinators.setWorkerDisplay(id, NAME, { color });
+    expect(worker().color).toBe(color);
+  }
+  expect(() => w.coordinators.setWorkerDisplay(id, NAME, { color: 'red' })).toThrow();
+});
+
 it('explicitly reactivates the same stopped session and records the change for the next batch', async () => {
   const t = await directWorld({ workerFailureCap: 1 });
   const old = t.session();

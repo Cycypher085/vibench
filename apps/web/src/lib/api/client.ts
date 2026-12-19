@@ -58,6 +58,8 @@ import type {
   CoordinatorCancelMessageResponse,
   CoordinatorWorkerActionResponse,
   CoordinatorWorkerSwitchResponse,
+  WorkerDisplayInput,
+  WorkerDisplayResponse,
   UpdateCoordinatorInput,
   CoordinatorThreadPage,
   CoordinatorThreadQuery,
@@ -119,6 +121,7 @@ import type {
   PushSubscriptionView,
   PlanReview,
   Project,
+  AddProjectResponse,
   ProjectSummary,
   PromptList,
   PromptPreview,
@@ -538,9 +541,13 @@ export function createApiClient(options: ApiClientOptions = {}) {
     getPairing: (pairingId: string) => get<PairingStatus>(`/api/devices/pairings/${encodeURIComponent(pairingId)}`),
     /** Each project with its issues counted per category and its latest activity. */
     listProjects: async () => (await get<{ projects: ProjectSummary[] }>('/api/projects')).projects,
-    getProject: async (projectId: string) => (await get<{ project: Project }>(`/api/projects/${projectId}`)).project,
-    addProject: async (input: { path: string; name?: string; deviceId?: string }) =>
-      (await post<{ project: Project }>('/api/projects', input)).project,
+    getProject: async (projectId: string, options?: { refreshGit?: boolean }) =>
+      (await get<{ project: Project }>(`/api/projects/${projectId}${options?.refreshGit ? '?refreshGit=1' : ''}`))
+        .project,
+    addProject: async (input: { path: string; name?: string; deviceId?: string }) => {
+      const { project, dir } = await post<AddProjectResponse>('/api/projects', input);
+      return { ...project, dir };
+    },
 
     listCategories: async (projectId: string) =>
       (await get<{ categories: Category[] }>(`/api/projects/${projectId}/categories`)).categories,
@@ -675,6 +682,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
     switchCoordinatorRouter: (id: string) =>
       post<CoordinatorRouterSwitchResponse>(`${coordinatorPath(id)}/router/switch-session`),
     /** A new session for a full-context Worker at its next input. */
+    setCoordinatorWorkerDisplay: (id: string, name: string, input: WorkerDisplayInput) =>
+      request<WorkerDisplayResponse>('PATCH', `${coordinatorPath(id)}/workers/${encodeURIComponent(name)}`, input),
     switchCoordinatorWorker: (id: string, name: string) =>
       post<CoordinatorWorkerSwitchResponse>(
         `${coordinatorPath(id)}/workers/${encodeURIComponent(name)}/switch-session`,

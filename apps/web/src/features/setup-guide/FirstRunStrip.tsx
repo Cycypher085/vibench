@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { paths } from '@/app/paths.ts';
-import { useSetupGuide } from '@/app/queries.ts';
+import { useProject, useSetupGuide } from '@/app/queries.ts';
 import { AGENT_NAMES } from '@/lib/devices.ts';
 import { firstRun } from '@/lib/first-run.ts';
 import { DONE_CLOSED_KEY, stepStatus } from '@/lib/setup-guide.ts';
@@ -38,7 +38,9 @@ export function FirstRunStrip({
   const navigate = useNavigate();
   const phone = usePhone();
   const [closed, setClosed] = useState(() => closedBefore(id));
-  if (!guide || guide.firstCoordinatorId !== id || !work.meta || closed) return null;
+  const visible = guide?.firstCoordinatorId === id && !closed;
+  const project = useProject(visible && !guide.completedAt ? work.projectId ?? undefined : undefined).data;
+  if (!visible || !work.meta) return null;
   const agent = work.meta.defaults.router.agent;
   const run = firstRun({
     completed: guide.completedAt !== null,
@@ -121,7 +123,7 @@ export function FirstRunStrip({
     <section className="sg-strip" aria-label="设置向导" role="status">
       <span className="si si-doing" />
       <b>设置向导 · 最后一步</b>
-      <p>{run.text}</p>
+      <p>{project?.git === false ? run.text.replace('去读仓库', '去读文件夹') : run.text}</p>
       <div className="acts">
         <Btn kind="quiet" onClick={() => void navigate(paths.welcome('first_run'))}>
           回到向导

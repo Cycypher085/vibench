@@ -16,7 +16,7 @@ export const workToolsText = {
   open_worker:
     'Open a Worker with a permanent name and initial message. Assign an existing Task for scoped work. The call returns immediately.',
   message_worker:
-    'Send a message to an active Worker, optionally assigning a Task. When assigning verification, pass the Task being verified. A working Worker receives the message during its turn. Refused while the user has taken over this Worker.',
+    'Send a message to an active Worker. Pass task only when assigning a Task this Worker does not have, assigning verification (pass the Task being verified), or reassigning a Task after reactivation. The Worker receives only the Task ID and title and reads the Task itself if it does not know it. A working Worker receives the message during its turn. Refused while the user has taken over this Worker.',
   interrupt_worker:
     'Interrupt the current turn of a working Worker so that it stops what it is doing. Background tasks keep running. To change its direction, call this first, wait for the result, then call message_worker; never call both in the same step. Refused while the user has taken over this Worker.',
   archive_worker:

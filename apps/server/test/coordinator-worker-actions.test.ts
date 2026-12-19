@@ -79,6 +79,29 @@ async function setup(testServer?: TestServer) {
   };
 }
 
+it('patches Worker display, publishes the changed registration and rejects invalid edits', async () => {
+  const { server, path, detail, call, id, turnEnds, firstInput, settle } = await setup();
+  const target = `${path}/workers/${workerName}`;
+  const { api } = server;
+  for (const body of [{}, { pinned: 1 }, { color: 'red' }, { other: true }])
+    expect(await api.patch(target, body)).toMatchObject(error(400, 'invalid_request'));
+  expect(await api.patch(`${path}/workers/missing`, { pinned: true })).toMatchObject(error(404, 'not_found'));
+  const updates: CoordinatorUpdatedEvent[] = [];
+  const unsubscribe = server.runtime.bus.subscribe((event) => {
+    if (event.type === 'coordinator.updated' && event.summary.id === id) updates.push(event);
+  });
+  const change = await api.patch(target, { pinned: true, color: 'teal' });
+  expect(change).toMatchObject({ status: 200, body: { worker: { pinnedAt: expect.any(String), color: 'teal' } } });
+  await waitFor(() => updates.length > 0, 'Worker display push');
+  unsubscribe();
+  expect((await detail()).workers[0]).toEqual(change.body.worker);
+  await turnEnds(firstInput.inputId);
+  await settle();
+  expect(call('archive_worker', { name: workerName }).ok).toBe(true);
+  expect(await api.patch(target, { pinned: true })).toMatchObject(error(409, 'worker_archived'));
+  expect(await api.patch(target, { color: null })).toMatchObject({ body: { worker: { pinnedAt: null, color: null } } });
+});
+
 it('serves direct talk, a request to interrupt and a hand-back with their Thread entries and Worker observations', async () => {
   const pending = new Set<() => void>();
   const flush = () => {

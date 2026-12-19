@@ -22,6 +22,7 @@ import { modelRow } from '../../lib/start-preference.ts';
 import { useAgentDirectory } from '../session/AgentSelector.tsx';
 import { CoordinatorModelPicker } from './Models.tsx';
 import { NotifyChoice, RouterModeChoice } from './RouterModeChoice.tsx';
+import { middleButton } from './window.ts';
 import './coordinator.css';
 import './mobile.css';
 import { MobileInbox, type PhoneInbox } from './MobileInbox.tsx';
@@ -221,7 +222,12 @@ export function CoordinatorHomePage({
                 ) : null}
                 {inbox.map((group) => (
                   <section key={group.id} className="ibg" aria-label={group.title}>
-                    <button type="button" className="ibg-h" onClick={() => onOpen(group.id)}>
+                    <button
+                      type="button"
+                      className="ibg-h"
+                      onAuxClick={middleButton(group.id)}
+                      onClick={() => onOpen(group.id)}
+                    >
                       <span>{group.title}</span>
                       <span className="c3">{group.project}</span>
                     </button>
@@ -231,6 +237,7 @@ export function CoordinatorHomePage({
                           key={item.key}
                           type="button"
                           className="row ib-row"
+                          onAuxClick={middleButton(group.id, item.target)}
                           onClick={() => onOpen(group.id, item.target)}
                         >
                           <span className="ico">
@@ -438,7 +445,7 @@ function ReadNote({ state, what }: { state: ReadState; what: string }) {
 function HomeRow({ row, now, onOpen }: { row: CoordinatorRow; now: Date; onOpen: (id: string) => void }) {
   const look = homeRow(row, now);
   return (
-    <button type="button" className="row" onClick={() => onOpen(row.id)}>
+    <button type="button" className="row" onAuxClick={middleButton(row.id)} onClick={() => onOpen(row.id)}>
       <span className="ico">
         <span className={`si si-${look.icon}`} aria-hidden="true" />
       </span>

@@ -1047,7 +1047,7 @@ describe('命令', () => {
       'init',
     ]);
     expect(expectOk(await server.command('repo.validate', (c) => (c.payload.path = repo)))).toMatchObject({
-      payload: { path: repo, currentBranch: 'main' },
+      payload: { dir: repo, gitRoot: repo, currentBranch: 'main' },
     });
     const branch = 'vibench/iss_01K8A1B2C3D4E5F6G7H8J9K0M1';
     const path = join(tmp, 'worktrees', 'repo', 'iss_01K8A1B2C3D4E5F6G7H8J9K0M1');

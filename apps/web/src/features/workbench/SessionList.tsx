@@ -1,3 +1,5 @@
+import { NotGitNotice } from '@/features/issue/NotGitNotice.tsx';
+import { useProject } from '@/app/queries.ts';
 import { cn } from 'cn';
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, useId, useRef, useState } from 'react';
@@ -72,6 +74,7 @@ export function SessionList({
   /** Each session has its own page, which a row goes to, its card not opened in place. */
   pages?: boolean;
 }) {
+  const notGit = useProject(issue.projectId).data?.git === false;
   const sessions = issueSessions(issue);
   const now = useNow();
   const list = useRef<HTMLUListElement>(null);
@@ -128,7 +131,7 @@ export function SessionList({
       ))}
       {onNew && !ENDED.has(issue.run.status) && (
         <li className="col-span-full">
-          <button
+          {notGit ? <NotGitNotice projectId={issue.projectId} /> : <button
             type="button"
             onClick={onNew}
             className="grid min-h-11 w-full grid-cols-[26px_minmax(0,1fr)] items-center gap-x-2 pr-2 text-left text-sm font-semibold text-muted-foreground transition-colors duration-150 outline-none hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -137,7 +140,7 @@ export function SessionList({
               <Plus aria-hidden className="size-4" />
             </span>
             新建会话
-          </button>
+          </button>}
         </li>
       )}
     </ul>

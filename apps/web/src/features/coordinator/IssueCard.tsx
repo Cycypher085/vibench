@@ -4,7 +4,7 @@ import { useIssues } from '../../app/queries.ts';
 import { type IssueCall, issueCallWords, type IssueTarget, issueTarget } from '../../lib/coordinator-issue-card.ts';
 import type { ThreadEntry } from '../../lib/coordinator-thread.ts';
 import { formatClock } from '../../lib/format.ts';
-import { Ic } from './parts.tsx';
+import { Ic, WorkerLabel } from './parts.tsx';
 
 /**
  * Each card reads the project's list itself: one request for them all, and only the cards are drawn
@@ -45,7 +45,7 @@ function Card({ entry, call, target, inProgress }: CardProps & { target: IssueTa
       <Ic name={ICONS[call.kind]} />
       <span className="bd">
         <span className="ln">
-          {call.worker ? <span className="who">{call.worker}</span> : null}
+          {call.worker ? <WorkerLabel name={call.worker} /> : null}
           <span className="t">
             {issueCallWords(call)}
             {target.kind === 'found' && <span className="issue-title">{target.title}</span>}

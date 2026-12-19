@@ -696,8 +696,8 @@ Server 始终带 cols / rows 打开 control。原尺寸仅来自 Dispatcher 快�
 | 接口 | 请求 | 响应 |
 |---|---|---|
 | `GET /api/projects` | — | `{ projects: ProjectSummary[] }`，按添加的先后 |
-| `POST /api/projects` | `{ path, name?, deviceId? }` | `201 { project }`。`name` 填了就不能只有空白 |
-| `GET /api/projects/:id` | — | `{ project }` |
+| `POST /api/projects` | `{ path, name?, deviceId? }` | `201 { project, dir }`。`dir` 是所选文件夹的真实路径（API 150），可与 `project.path` 比较。`name` 填了就不能只有空白 |
+| `GET /api/projects/:id` | 可选 `refreshGit=1`（API 150） | `{ project }`。默认读库，指定刷新时让设备重新检查并更新 `git`，设备离线时刷新会失败 |
 | `GET /api/projects/:id/categories` | — | `{ categories: [{ id, projectId, name, type, description, position }] }`，按 position 排序 |
 
 ```ts
@@ -705,13 +705,14 @@ interface Project {
   id: string;
   deviceId: string;
   name: string;                  // 不填时取目录名
-  path: string;                  // 仓库根目录
-  currentBranch: string | null;  // 添加时的分支，HEAD 分离时为 null
+  path: string;                  // 登记的文件夹，添加时在 git 仓库里就取根目录
+  git: boolean;                  // 最近一次观测，仅供界面展示
+  currentBranch: string | null;  // 添加时的分支，非 git 或 HEAD 分离时为 null
   createdAt: string;
 }
 ```
 
-添加项目时 `path` 是绝对路径，或者以 `~/` 开头，按设备的家目录补全（API 136）。它可以是仓库里的任何目录，保存的是 Dispatcher 报告的仓库根目录。只有一台设备时 `deviceId` 不用填。
+添加项目时 `path` 是绝对路径，或者以 `~/` 开头，按设备的家目录补全（API 136）。API 149 起可选普通文件夹，保存真实路径。在 git 仓库里时保存仓库根目录。若最终路径是设备家目录（含仓库根目录是家目录的情况）、`/`、第一级目录、`/Users/<用户名>` 或 `/Volumes/<盘名>`，返回 `400 path_too_broad`。只有一台设备时 `deviceId` 不用填。
 
 ### 项目列表的统计
 
@@ -1491,6 +1492,8 @@ POST 接收必填 `description`，可选 `initialKind`、`planMode`、`designSki
 描述可为空或纯空白；是否可启动由创建、修改和启动接口判断。附件是唯一的路径差异：预览保留 `![[名字]]`，启动先把占位符换成设备路径、列出未引用附件，再把描述代入规划或设计提示词。渲染只替换一遍，不改用户原文里的花括号。
 
 ### 启动的结果
+
+启动 Issue 和新建会话（`POST /api/issues/:id/sessions`）都会在开会话前重新检查并更新 `git`。项目目录不是仓库根目录时返回 `409 project_not_git`，说明如何交给 Coordinator，并给出设备名和 `git init` 命令。上层目录变成仓库不会改变项目路径。从 Deck 开 Coordinator 也刷新观测，允许普通文件夹。目录真实路径变化时返回 `409 project_changed`。
 
 创建并启动、启动草稿、恢复会话三个接口的响应相同：`{ issue, startError }`。**HTTP 状态码是 2xx 不代表启动成功，要看 `startError`**：
 
@@ -2889,6 +2892,7 @@ API 139 在概况的 `status` 部分加 `overviewCard.previous`，值为最近�
 | `POST /api/coordinators/:id/router/switch-session` | 200，`{ rev, summary, router, switched }`。`none` 表示第一条会话尚未开。`next` 表示已记下要求，等下一批输入且会话满足切换条件时换；第一次记下时 Thread 末尾多一条 `switch_requested`（API 113），已经要求过的不再多。`now` 表示 Router 停在未处理完的批次上，已当场发起一次新会话的尝试：新会话开不出来（例如隔离目录给不出）时，响应里 `router.switchRequested` 仍是真、`router.reason.code` 是 `start_failed`，要求留到之后第一条开出来的会话，Web 据此说没换成。 |
 | `POST /api/coordinators/:id/workers/:name/switch-session` | 200，`{ rev }`。给活跃的 `advisor` 记下换会话的请求，在它空着且收到下一条输入时生效。 |
 | `POST /api/coordinators/:id/workers/:name/interrupt` | 200，`{ rev, entry }`。记下 `interrupt_requested` 并请求打断当前回合。回合结果由后续的 `worker.turn_end` 给出。 |
+| `PATCH /api/coordinators/:id/workers/:name`，正文 `{ pinned?: boolean, color?: WorkerColor \| null }` | API 151。至少一项，200 返回 `{ worker }`。归档时置顶返回 409 `worker_archived`。未知颜色或空修改返回 400，找不到 Worker 返回 404。Coordinator 结束后仍可修改。只通知页面，不记入 Thread。 |
 | `POST /api/coordinators/:id/workers/:name/take-over` | 200，`{ rev, entry }`。用户接管 active Worker，记 `taken_over`，不叫醒 Router。 |
 | `POST /api/coordinators/:id/workers/:name/hand-back`，正文 `{ summary: boolean }` | 200，`{ rev, entry }`。结束接管。`false` 只记 `handed_back`（`summary: false`），不给 Worker 送输入。`true` 和旧记录一样，请 Worker 给 Router 写总结。现有会话收到的这条输入在 items 中带 `origin: 'coordinator_handback'`，换会话时并入带 `coordinator_brief` 的那条输入。 |
 | `GET /api/coordinators/:id/thread` | 200，`{ rev, entries, blocks, hasBefore, hasAfter, lastSeq, stableSeq }`。互斥的 `after`、`before` 按 `seq` 排他翻页，`after=0` 从头读。默认取最新 50 条，`limit` 可在 1–200 之间，页内升序。块摘要包含页中所有引用的块与最近十次尝试。 |
@@ -2917,6 +2921,8 @@ Question 按编号升序在全貌中返回，状态为 `open`、`answered`、`sk
 `router.needsUser` 在 Coordinator 开着，且 Router 已放弃自动重试（`reason.final` 为真）或需要用户处理额度（`reason.code` 为 `usage_limit` 且 `reason.manual` 为真）时为真。列表和推送的 Router 关注项使用同一个判断。`router.autoRetries` 是当前批次已用的自动重试次数，没有处理中批次时为 0。`router.switchRequested` 为真表示用户的换会话请求正在等待生效。自动换会话沿用旧会话的 `mode`。
 
 Worker 登记的 `switchRequested` 表示正在等待换会话。`sessions[].endedReason` 给出历史会话被换掉的原因，当前会话或因归档结束的会话返回 `null`。`workerStates[]` 的 `failStreak` 是下一条输入会看到的连续失败次数：已记的，加上当前会话已能从会话事实读出、事件还没到的那次死亡或出错退出（还有回合没进 Thread 时不加，那时输入也不按它判断）；读取不记账。`failing` 表示活跃 Worker 按这个次数已达到连续失败上限，Router 的发话会被拒（`worker_failing`）。用户的发话和交回在接受时清零连续失败次数。
+
+API 151 起，Worker 登记含 `pinnedAt`（ISO 时间或空）、`color`（蓝 blue、青 teal、绿 green、紫 violet、品红 magenta，空为默认）和 `contextSwitch`。只有 `fullContext` 的 Worker 返回 `{ tokens, cacheTokens }`，分别取实际用量线和缓存过期后的用量线，其他 Worker 为 null。归档会清除置顶时间，保留颜色。
 
 `workerStates[].nextInputSwitch` 预测现在 Router 派活或用户在 Router 栏 `@名字` 时会因何换会话，取 `dead`、`requested`、`cache_expired`、`tokens` 或 `null`。API 114 起，在 Worker 会话里直接说话和交回时的总结忽略 `tokens`，页面用 `contextUsage` 提示用量。缓存过期和用量同时满足换会话条件时返回 `cache_expired`，直聊也会换。
 

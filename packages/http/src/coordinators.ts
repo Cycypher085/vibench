@@ -513,8 +513,22 @@ export interface CoordinatorMeta {
   };
 }
 
+export type WorkerColor = Open<'blue' | 'teal' | 'green' | 'violet' | 'magenta'>;
+
+export interface WorkerDisplayInput {
+  pinned?: boolean;
+  color?: WorkerColor | null;
+}
+
+export interface WorkerDisplayResponse {
+  worker: CoordinatorWorkerRegistration;
+}
+
 export interface CoordinatorWorkerRegistration extends Omit<CoordinatorWorker, 'state' | 'currentSessionId'> {
   switchRequested: boolean;
+  pinnedAt: string | null;
+  color: WorkerColor | null;
+  contextSwitch: { tokens: number; cacheTokens: number } | null;
   currentSession: { n: number; id: string } | null;
 }
 

@@ -1,3 +1,5 @@
+import fc from 'fast-check';
+import * as projectRules from '../src/domain/projects.ts';
 import { startedBy } from './support/engine.ts';
 import { describe, expect, it } from '@vibench/test-kit';
 import { sessions } from '../src/db/schema.ts';
@@ -19,21 +21,40 @@ describe('添加项目（PRD 5.1）', () => {
       kind: 'result',
       name: 'repo.validate',
       ok: true,
-      payload: { path: '/Users/me/Code/demo', currentBranch: 'main' },
+      payload: { dir: '/Users/me/Code/demo/src', gitRoot: '/Users/me/Code/demo', currentBranch: 'main' },
     }));
 
     const response = await server.api.post('/api/projects', { path: '/Users/me/Code/demo/src' });
 
     expect(response.status).toBe(201);
+    expect(response.body.dir).toBe('/Users/me/Code/demo/src');
     expect(response.body.project).toMatchObject({
       deviceId: 'dsp_macmini',
       name: 'demo',
+      git: true,
       path: '/Users/me/Code/demo',
       currentBranch: 'main',
     });
     expect(dispatcher.commandsNamed('repo.validate')[0]?.payload).toEqual({ path: '/Users/me/Code/demo/src' });
     const list = await server.api.get('/api/projects');
     expect(list.body.projects.map((project: any) => project.id)).toEqual([response.body.project.id]);
+  });
+
+  it('按需刷新 git，普通读取不访问设备，刷新后列表也显示最新结果', async () => {
+    const server = await startTestServer();
+    const dispatcher = await server.connectDispatcher();
+    const project = await createProject(server);
+    const url = '/api/projects/' + project.id;
+    let gitRoot: string | null = null;
+    dispatcher.on('repo.validate', () => ({
+      kind: 'result', name: 'repo.validate', ok: true, payload: { dir: project.path, gitRoot, currentBranch: null },
+    }));
+    expect((await server.api.get(url)).body.project.git).toBe(true);
+    expect(dispatcher.commandsNamed('repo.validate')).toHaveLength(1);
+    expect((await server.api.get(url + '?refreshGit=1')).body.project.git).toBe(false);
+    gitRoot = project.path;
+    expect((await server.api.get(url + '?refreshGit=1')).body.project.git).toBe(true);
+    expect((await server.api.get('/api/projects')).body.projects[0].git).toBe(true);
   });
 
   it('可以自己起名字', async () => {
@@ -56,25 +77,55 @@ describe('添加项目（PRD 5.1）', () => {
     expect(response.body.project.currentBranch).toBeNull();
   });
 
-  it('路径不是 git 仓库时不保存，并给出 Dispatcher 的原始错误', async () => {
+  it('普通文件夹按真实路径保存，启动时重新检查仓库根目录', async () => {
     const server = await startTestServer();
     const dispatcher = await server.connectDispatcher();
+    const dir = "/Users/me/周'报";
+    let gitRoot: string | null = null;
     dispatcher.on('repo.validate', () => ({
-      kind: 'result',
-      name: 'repo.validate',
-      ok: false,
-      error: { code: 'not_a_git_repo', message: 'not a git repository', detail: 'fatal: not a git repository' },
+      kind: 'result', name: 'repo.validate', ok: true, payload: { dir, gitRoot, currentBranch: null },
     }));
+    const project = await createProject(server, dir);
+    expect(project).toMatchObject({ path: dir, git: false });
+    const issue = await createIssue(server, project.id);
+    const start = () => startedBy(server, server.api.post(`/api/issues/${issue.id}/start`, {}));
+    for (gitRoot of [null, '/Users/me']) {
+      const response = await start();
+      expect(response.status).toBe(409);
+      expect(response.body.error.code).toBe('project_not_git');
+      expect(response.body.error.message).toContain('Mac mini');
+      expect(response.body.error.message).toContain("git init '/Users/me/周'\\''报'");
+      expect(server.runtime.db.select().from(sessions).all()).toHaveLength(0);
+    }
+    gitRoot = dir;
+    expect((await start()).status).toBe(200);
+    expect((await server.api.get('/api/projects')).body.projects[0].git).toBe(true);
+  });
 
-    const response = await server.api.post('/api/projects', { path: '/Users/me/Downloads' });
-
-    expect(response.status).toBe(422);
-    expect(response.body.error).toEqual({
-      code: 'not_a_git_repo',
-      message: 'not a git repository',
-      detail: 'fatal: not a git repository',
-    });
+  it('拒绝家目录、系统目录、整盘和落在家目录仓库的子目录', async () => {
+    const server = await startTestServer();
+    const dispatcher = await server.connectDispatcher();
+    dispatcher.on('repo.validate', ({ payload: { path: dir } }) => ({
+      kind: 'result', name: 'repo.validate', ok: true,
+      payload: { dir, gitRoot: dir.endsWith('/src') ? '/Users/me' : null, currentBranch: null },
+    }));
+    for (const path of ['/Users/me', '/', '/Users', '/Users/other', '/Volumes/X', '/Applications', '/Users/me/src']) {
+      const response = await server.api.post('/api/projects', { path });
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('path_too_broad');
+      expect(response.body.error.message).toContain(path.endsWith('/src') ? '仓库的根目录' : '~/Documents/周报');
+    }
     expect((await server.api.get('/api/projects')).body.projects).toEqual([]);
+  });
+
+  it('按目录深度、位置和设备家目录判断范围', () => {
+    const part = fc.constantFrom('Users', 'Volumes', 'tmp', 'abc', '周报');
+    fc.assert(fc.property(fc.array(part, { maxLength: 7 }), fc.boolean(), (parts, home) => {
+      const path = '/' + parts.join('/');
+      expect(projectRules.broadPath(path, home ? path : null)).toBe(
+        home || parts.length <= 1 || (parts.length === 2 && ['Users', 'Volumes'].includes(parts[0]!)),
+      );
+    }), { seed: 20261219 });
   });
 
   it('不是绝对路径时直接拒绝，不去问 Dispatcher', async () => {
@@ -135,7 +186,7 @@ describe('添加项目（PRD 5.1）', () => {
     expect((await server.api.get('/api/devices')).body.devices.map((device: any) => device.id)).toEqual(['dsp_a', 'dsp_b']);
     b.on('repo.validate', () => ({
       kind: 'result', name: 'repo.validate', ok: true,
-      payload: { path: '/Users/me/Code/demo', currentBranch: 'b-branch' },
+      payload: { dir: '/Users/me/Code/demo/src', gitRoot: '/Users/me/Code/demo', currentBranch: 'b-branch' },
     }));
     const selected = await server.api.post('/api/projects', { path: '/Users/me/Code/demo/src', name: ' B 的项目 ', deviceId: 'dsp_b' });
     expect(selected.status).toBe(201);

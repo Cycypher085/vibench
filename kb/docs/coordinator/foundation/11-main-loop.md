@@ -45,7 +45,7 @@ batch 由 Composer 拼。
 
 ## 到 Worker，再回来
 
-1. **Router 给 Worker 一段话。** 永远有这段话；可以另带一个 Task 的 ID。带了，Composer 把 Task 的完整内容附在话后面，程序记一条 assignment，`todo` 的 Task 变成 `doing`。新 Worker 的第一条输入见 `05-composer.md`。
+1. **Router 给 Worker 一段话。** 永远有这段话；可以另带一个 Task 的 ID。带了 ID，只有创建 Worker 时附 Task 全文，后续发话只附一行编号、标题和在不了解内容时用 `read` 读全文的提示。两种情况程序都记一条 assignment，`todo` 的 Task 变成 `doing`。新 Worker 的第一条输入见 `05-composer.md`。
 2. **Worker 正在工作时也能给它发话。** 话在回合中送达，它不停（`03-sessions.md`）。
 3. **打断是另一个工具。** 要打断之后改派，就调两次：先打断，再发话。
 4. **Worker turn end。** 会话包发事件，包据此写一条 `worker.turn_end`，带着它的回复、git 的事实、这一回合动过的 Task、这一回合交的 Artifact。回合结束时它还有后台任务在跑，也照常写这一条、照常叫醒 Router，上面附着还有几个在跑；它的 state 这时还是 `working`（`07-coordinator-worker.md`「状态」）。

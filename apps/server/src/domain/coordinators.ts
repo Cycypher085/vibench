@@ -1,3 +1,4 @@
+import { observeProjectGit, projectChanged } from './project-git.ts';
 import type { WebEventBus } from '../bus.ts';
 import type { CliLocator } from './agent-access.ts';
 import { deckCoordinatorBackground } from '@vibench/prompts';
@@ -51,6 +52,8 @@ import type {
   CoordinatorWorkerItemsQuery,
   CoordinatorWorkerItemsResponseVNext,
   CoordinatorWorkerSwitchResponse,
+  WorkerDisplayInput,
+  WorkerDisplayResponse,
   DeckPreferenceResponse,
   DeviceCoordinatorPreferenceResponse,
   DeckStartInput,
@@ -86,6 +89,7 @@ import {
   deckStartMetadata,
   questionView,
   coordinatorMeta,
+  workerView,
   coordinatorRouter,
   coordinatorSummary,
   entryBlocks,
@@ -138,7 +142,8 @@ export class CoordinatorService {
         cliAvailable: (deviceId) => options.cli(db, deviceId) !== null,
         background: ({ hostTag, cwd, deviceId }) => {
           const device = db.select({ name: devices.name }).from(devices).where(eq(devices.id, deviceId)).get();
-          return deckCoordinatorBackground(requireProject(db, hostTag).name, cwd, device?.name ?? deviceId);
+          const project = requireProject(db, hostTag);
+          return deckCoordinatorBackground(project.name, cwd, device?.name ?? deviceId, project.git);
         },
         newId: () => newId('crd'),
         routerDir: (deviceId, id) => {
@@ -268,11 +273,7 @@ export class CoordinatorService {
     const { routerMode, routerModel, features } = options;
     if (routerModel && !ROUTER_AGENTS.includes(routerModel.agent))
       throw invalidRequest('该 Agent 还不能运行 Coordinator');
-    if (validateRepo) {
-      const result = await this.options.gateway.sendCommand(deviceId, 'repo.validate', { path: project.path });
-      if (!result.ok) throw commandFailed(result.error);
-      if (result.payload.path !== project.path) throw projectChanged();
-    }
+    if (validateRepo) await observeProjectGit(db, this.options.gateway, project, this.options.now);
     const target = { hostTag: projectId, createdBy, deviceId, cwd: project.path };
     const settings = await this.coordinators
       .preparePreference(target, provider, {
@@ -575,6 +576,11 @@ export class CoordinatorService {
     return { rev: ++revision, summary: this.summary(row, by), router: this.router(row), switched };
   }
 
+  setWorkerDisplay(id: string, name: string, input: WorkerDisplayInput): WorkerDisplayResponse {
+    coordinatorCommand(() => this.coordinators.setWorkerDisplay(id, name, input));
+    return { worker: workerView(this.coordinators.worker(id, name)!) };
+  }
+
   switchWorkerSession(id: string, name: string, by: string): CoordinatorWorkerSwitchResponse {
     coordinatorCommand(() => this.coordinators.switchWorkerSession(id, name, by));
     return { rev: ++revision };
@@ -698,10 +704,6 @@ export class CoordinatorService {
   }
 }
 
-function projectChanged() {
-  return new AppError(409, 'project_changed', '项目的设备或目录已变化，请重新读取项目再开工');
-}
-
 function coordinatorCommand<T>(run: () => T): T {
   try {
     return run();
@@ -716,6 +718,8 @@ function coordinatorCommand<T>(run: () => T): T {
         throw new AppError(404, 'entry_not_found', '没有这条消息');
       case 'switch_refused':
         throw new AppError(409, 'coordinator_switch_refused', error.message);
+      case 'pin_archived':
+        throw new AppError(409, 'worker_archived', '已归档，不能置顶');
       case 'worker_archived':
       case 'worker_settling':
       case 'worker_not_working':
@@ -735,6 +739,7 @@ function coordinatorCommand<T>(run: () => T): T {
         throw new AppError(409, 'question_not_open', error.message);
       case 'invalid_answer':
       case 'invalid_defaults':
+      case 'invalid_worker_display':
       case 'invalid_title':
       case 'invalid_message':
         throw invalidRequest(error.message);

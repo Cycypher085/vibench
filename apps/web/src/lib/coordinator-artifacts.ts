@@ -102,7 +102,7 @@ export function allCleared(list: readonly CoordinatorArtifact[]): boolean {
 }
 
 export interface ArtifactGroup {
-  /** The day or the type; null when there is one group by time, which needs no heading. */
+  /** The day, type or latest submitting Worker; null when there is one group by time, which needs no heading. */
   label: string | null;
   rows: ArtifactFile[];
 }
@@ -114,8 +114,12 @@ export interface ArtifactGroup {
  */
 export function artifactGroups(
   rows: readonly ArtifactFile[],
-  { by, now, limit }: { by: 'time' | 'type'; now: Date; limit: number | null },
+  { by, now, limit }: { by: 'time' | 'type' | 'worker'; now: Date; limit: number | null },
 ): { groups: ArtifactGroup[]; rest: number } {
+  if (by === 'worker') {
+    const grouped = Map.groupBy(rows, (row) => row.versions[0]!.worker);
+    return { groups: Array.from(grouped, ([label, rows]) => ({ label, rows })), rest: 0 };
+  }
   if (by === 'type') {
     const groups = KINDS.map((kind) => ({
       label: KIND_WORDS[kind],

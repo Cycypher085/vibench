@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { v1 } from '@/app/paths.ts';
 import type { DraftHandle } from '@/features/form-dock/draft-handle.ts';
-import { refreshIssueViews, saveIssueEdit, startState } from '@/lib/issue-edit.ts';
+import { refreshRejectedProject, refreshIssueViews, saveIssueEdit, startState } from '@/lib/issue-edit.ts';
 import { editableDraft } from '@/lib/workflow-state.ts';
 import { api, queryClient, sync } from '@/app/runtime.ts';
 import { useBack } from '@/components/panel.tsx';
@@ -67,8 +67,12 @@ export function useIssueSubmission({
       if (!draft) return api.createIssue(projectId, request, { start });
       return saveIssueEdit(api, sync, handle, draft, request, start);
     },
-    onError: () => draft && refreshIssueViews(queryClient, draft),
+    onError: (error) => {
+      refreshRejectedProject(queryClient, projectId, error);
+      if (draft) return refreshIssueViews(queryClient, draft);
+    },
     onSuccess: ({ issue, startError }, { start }) => {
+      refreshRejectedProject(queryClient, projectId, startError);
       if (!draft || start) sync.storeIssue(issue);
       if (outcome) return outcome({ issue, startError }, start);
       // Saving leads back to the list. A start that did not happen leaves a draft, which stays here.

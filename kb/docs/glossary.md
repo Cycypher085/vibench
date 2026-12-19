@@ -58,7 +58,7 @@ tags:
 | 配对 | 配对码：把一台新 Mac 的 Dispatcher 接入 Server。<br>配对链接（`relay pair-link`）：让手机在托管 Web 上注册通行密钥。 | 前者接入设备，后者接入浏览器。 |
 | 主会话、旧会话、较早的会话 | Issue 最新的那条会话是主会话；之前的都是旧会话，Web 上叫「较早的会话」。 | 只有主会话影响 执行状态和关注。 |
 | 待验收、待合并 | 待验收（`pending_acceptance`）：Agent 给出了验证结论，等人确认。<br>待合并（`pending_merge`）：人已确认通过或完成，等开始合并或处理合并结果。 | 合并运行中状态可以是 running，但 `toMergeAt` 保留，类别仍是 To Merge。 |
-| 目录、模型目录、项目目录 | 模型目录：设备上每个 Agent 装没装、登没登录、有哪些模型和 effort，代码和 `server-api.md` 里叫 Agent 能力目录（`GET /api/devices/:id/agents`，`AgentDirectory`），Server 按设备 + Agent 缓存 60 秒，旧了就标 `stale`。<br>项目目录：项目在主设备上的仓库根目录（`projects.path`）；worktree 的目录同理。<br>主分支排队里的「目录」（place）：项目 + 设备 + `cwd`，见「主分支持有与排队」。<br>Vibench 根目录：`VIBENCH_HOME`，默认 `~/.vibench`。 | 界面上说 Agent 的模型清单一律写「模型目录」（「刷新模型目录」「模型目录已过期」），不单说「目录」：2026-11-14 的「设备离线或目录已过期」被读成了文件夹（ri-tcc-explore）。说文件夹时写「项目目录」「worktree 的目录」。 |
+| 目录、模型目录、项目目录 | 模型目录：设备上每个 Agent 装没装、登没登录、有哪些模型和 effort，代码和 `server-api.md` 里叫 Agent 能力目录（`GET /api/devices/:id/agents`，`AgentDirectory`），Server 按设备 + Agent 缓存 60 秒，旧了就标 `stale`。<br>项目目录：项目在主设备上登记的文件夹，添加时在 git 仓库里就取仓库根目录（`projects.path`）；worktree 的目录同理。<br>主分支排队里的「目录」（place）：项目 + 设备 + `cwd`，见「主分支持有与排队」。<br>Vibench 根目录：`VIBENCH_HOME`，默认 `~/.vibench`。 | 界面上说 Agent 的模型清单一律写「模型目录」（「刷新模型目录」「模型目录已过期」），不单说「目录」：2026-11-14 的「设备离线或目录已过期」被读成了文件夹（ri-tcc-explore）。说文件夹时写「项目目录」「worktree 的目录」。 |
 | 评论、整体意见、整体想法 | 评论（`comment` 活动）：Issue 上的备注，你可以在 Issue 栏里直接发表，也可以在取消、搁置时附上。会话或命令行客户端可用 `vibench comment` 写评论。评论记在动态里，不发给 Agent。<br>整体意见：审阅 plan 时针对整版写的意见（plan 版本的 `comment`），随发回或执行交给 Agent。<br>整体想法：回答提问时附的一段话（回答的 `comment`），随回答交给 Agent。 | 字段名都叫 comment，看挂在哪：活动上的是评论，plan 版本上的是整体意见，提问的回答上的是整体想法。 |
 | Review、审阅 | Code Review 会话（source `review`，交审查报告）；类别 In Review（等你验收）；审阅 plan（批注、发回）。 | In Review 是看板上的列，跟 Code Review 没有关系。 |
 
@@ -85,7 +85,8 @@ herdr 的「在等你」按 Agent 计数，与 Issue 的关注「待你处理」
 
 | 词 | 值 | 说明 |
 |---|---|---|
-| 项目 | `projects` | 登记在某台设备上的一个 git 仓库，`path` 是仓库根目录。登记时选的设备就是这个项目的主设备。 |
+| 项目 | `projects` | 登记在主设备上的文件夹。在 git 仓库里添加时取仓库根目录。`projects.git` 记录最近一次观测，只有 git 项目的 Issue 能单独开会话。 |
+| 非 git 项目 | `projects.git = false` | 项目目录不是 git 仓库根目录。可以开 Coordinator，也可以把 Issue 交给它做。 |
 | Issue | `issues` | 项目里的一件事，有序号、标题、描述、附件、依赖和自己的状态。 |
 | Issue 执行会话 | `issue-sessions/`、`IssueRun` | 围绕一件事启动和管理会话的整套功能，包括执行设置、工作区、排队、关注和各条会话。草稿也有执行设置。 |
 | 执行会话 | `source: execute` | 特指执行某一版 plan 时新开的那条会话。 |
@@ -727,6 +728,8 @@ Coordinator 的会话（Router 和 Worker，ID 以 `as_` 开头）从第 5 期�
 | 重新启用 | `reactivate`、系统记录 `worker_reactivated` | 用户明确指定归档 Worker 并确认发送时恢复它的登记。旧任务分配留作历史，重新分配后才算在手上。界面：在归档 Worker 的会话里说话，输入框上方先问「重新启用〈名字〉并发送这句话？」，按「重新启用它并发送」才带 `reactivate` 发出。 |
 | 交回 | `handBack`、`handed_back`、`coordinator_handback`、`nothing_to_hand_back` | 用户结束接管。直接交回只记 `summary: false`，不发输入。带总结时给 Worker 送总结指令，回复叫醒 Router。未接管时拒绝交回。 |
 | 程序取消 Question | 系统记录 `questions_cancelled`；Question 的 `cancelled_by`：`router` / `system`（G1a） | 用户接管了 Worker、又在它的会话里说话时，替它问着的 `open` 的 Question 由程序取消（`system`，原因是一句固定的话），有取消的记一条给 Router 参考（`info`）的 `questions_cancelled`，带 Worker 和这几个短 ID。只点接管、没接管时在会话里说话、`@名字` 都不取消。界面：卡上那一题写「你直接对〈名字〉说了话，程序取消了这个问题」，那句固定原因是写给 Agent 的、不上页面；Router 取消的照它写的原因（`lib/coordinator-question.ts` 的 `cancelWords`）。 |
+| 置顶（Worker） | `pinnedAt` | 显示在 Workers 列表最上面，先置顶的在上。归档时清空，归档期间不能置顶。所有账号共用，不影响 Router。 |
+| Worker 的颜色 | `color` | 名字的字色。默认（`null`）、蓝（`blue`）、青（`teal`）、绿（`green`）、紫（`violet`）、品红（`magenta`）。所有账号共用，状态图标保持原色。 |
 | 打断 Worker | 系统记录 `interrupt_requested`；Worker 读取里的 `interruptible`；拒绝 `worker_not_working`（HTTP 为 `coordinator_worker_not_working`） | 打断一个 Worker 现在的回合，进程还在、后台任务照跑。用户打断：会话包说有回合可打断才发命令，记一条给 Router 参考（`info`）的 `interrupt_requested`（带 Worker），不叫醒 Router；只剩后台任务、没在工作（还在启动、已经结束）、归档的拒绝（`worker_not_working`，说明是哪一种），什么都不记。Router 的 `interrupt_worker` 同一个判断，没打断成的记成被拒绝的调用。记的是「要求打断」：回合怎么结束看它自己的记录，被打断的是 `interrupted`（参考用），抢在打断之前结束的照常 `completed`。所以 Thread 上那一行写「你请求打断〈名字〉」，不写「你打断了」；结果在 Worker 会话里那个回合结束的地方。`interruptible`：现在打断会不会发命令，和打断是同一个判断，归档的、没有会话的是假。 |
 | 提醒的短 ID | `R<n>`（例 `R3`） | 每个 Coordinator 从 1 开始编号。已触发或取消的提醒保留原编号，Router 仍可按 ID 读取。 |
 | 提醒的状态 | `crd_reminders.status`：`pending` / `fired` / `cancelled`（10b） | 待触发 / 已写入到点记录 / Router 已取消。时钟和取消只结算 `pending` 的提醒，以先结算的一方为准。 |

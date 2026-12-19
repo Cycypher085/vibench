@@ -27,7 +27,16 @@ it('sends the name, role method, current workers, whole task and verbatim instru
     await expect(w.inputs(id, sessionId)[0]!.text).toMatchFileSnapshot('./messages/worker-' + name + '.txt');
   }
   const sent = w.coordinators.worker(id, 'guide')!.sessions[0]!.sessionId;
+  expect(w.inputs(id, sent)[0]!.text).toContain('full task body');
   const sid = w.coordinators.worker(id, 'other')!.sessions[0]!.sessionId;
+  for (const message of ['Start.', 'Continue.']) {
+    expect(w.call(id, 'message_worker', { name: 'other', message, task: 'T1' }).ok).toBe(true);
+    await w.settle();
+    const text = w.inputs(id, sid).at(-1)!.text;
+    expect(text).toContain(message);
+    expect(text).toContain('T1: first');
+    expect(text).not.toContain('full task body');
+  }
   for (const [sessionId, name, advisor] of [
     [sent, 'guide', true],
     [sid, 'other', false],

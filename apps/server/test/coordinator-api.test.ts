@@ -13,8 +13,8 @@ import type {
 } from '@vibench/http';
 import { openStream } from './support/stream.ts';
 import { expect, it, onTestFinished } from '@vibench/test-kit';
-import { coordinatorProject, started } from './support/coordinator.ts';
-import { agentEnvOf, createIssue, startTestServer } from './support/harness.ts';
+import { coordinatorProject, deviceId, started } from './support/coordinator.ts';
+import { agentEnvOf, createIssue, startTestServer, waitFor } from './support/harness.ts';
 
 const root = '/api/coordinators';
 const denied = (code: string, status = 403) => ({ status, body: { error: { code } } });
@@ -682,6 +682,33 @@ it('keeps a large first read below 110 KB gzip and one Worker step below 10 KB r
   const step = (await server.api.get(path + '?have=' + have)).body;
   expect(Object.keys(step.parts).sort()).toEqual(['summary', 'workerStates']);
   expect(Buffer.byteLength(JSON.stringify(step))).toBeLessThanOrEqual(10000);
+});
+
+it('follows only the file model and refuses both forms offline without changing settings or history', async () => {
+  const { server, host, project, user, dispatcher, coordinators } = await coordinatorProject();
+  const id = await host.create(project.id, user);
+  const path = root + '/' + id + '/router/switch-model';
+  const model = { agent: 'claude', model: 'claude-sonnet-5-5', effort: 'high' };
+  expect((await server.api.post(path, { model })).status).toBe(200);
+  dispatcher.files.set(project.path + '/.agents/coordinator.yaml', {
+    bytes: new TextEncoder().encode('router: {models: [opus]}\nguidelines: do not adopt'),
+    modifiedAt: new Date().toISOString(),
+  });
+  const prior = coordinators.get(id)!;
+  expect(prior.preference?.overrides).toContainEqual({ path: 'router.models', by: 'user' });
+  expect(await server.api.post(path, { followFile: true })).toMatchObject({ status: 200, body: { switched: 'none' } });
+  const row = coordinators.get(id)!;
+  expect(row.defaults.router.model).toBe('claude-opus-5-5');
+  expect(row.preference?.guidelines).toBe(prior.preference?.guidelines);
+  expect(row.preference?.overrides.some((o) => o.path === 'router.models')).toBe(false);
+  await dispatcher.close();
+  await waitFor(() => !server.runtime.gateway.isOnline(deviceId), 'Dispatcher offline');
+  const before = (await server.api.get(root + '/' + id)).body;
+  for (const input of [{ model }, { followFile: true }]) {
+    expect(await server.api.post(path, input)).toMatchObject(denied('dispatcher_offline', 503));
+  }
+  expect((await server.api.get(root + '/' + id)).body.lastSeq).toBe(before.lastSeq);
+  expect(coordinators.get(id)).toEqual(row);
 });
 
 it('switches to Sonnet high and rejects invalid or closed targets', async () => {

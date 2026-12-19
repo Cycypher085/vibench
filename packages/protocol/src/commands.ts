@@ -633,9 +633,10 @@ export const sessionsInterruptResult = z.object({ result: z.enum(['turn', 'backg
 export const emptyResult = z.object({});
 
 export const repoValidateResult = z.object({
-  /** Root of the repository, symlinks resolved. */
-  path: absolutePathSchema,
-  /** null when HEAD is detached. */
+  /** Requested directory and containing repository root, symlinks resolved. */
+  dir: absolutePathSchema,
+  gitRoot: absolutePathSchema.nullable(),
+  /** null outside a repository or when HEAD is detached. */
   currentBranch: z.string().nullable(),
 });
 

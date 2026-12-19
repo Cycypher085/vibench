@@ -1,3 +1,4 @@
+import { NotGitNotice } from '@/features/issue/NotGitNotice.tsx';
 import { Link } from 'react-router';
 import { matchesIssue } from '@/lib/issue-numbers.ts';
 import { IssueNumber } from '@/components/issue-number.tsx';
@@ -451,6 +452,7 @@ function IssueFormBody({
   const filteredDependencies = others.filter((issue) => matchesIssue(issue, dependencyQuery));
   // The device the issue starts on: the one chosen, or the project's master (the server's default).
   const project = useProject(projectId);
+  const notGit = project.data?.git === false;
   const master = project.data?.deviceId;
   const directory = useAgentDirectory(projectId, master);
   // Not chosen yet (a new issue): the last new issue's, the preset used last, or Opus at xhigh (the default for
@@ -477,7 +479,7 @@ function IssueFormBody({
     selection,
     followUps,
     defaults.data,
-    input.workspace === 'worktree',
+    !notGit && input.workspace === 'worktree',
     input.initialKind === 'planning' && planMode,
     directory.device,
   );
@@ -490,6 +492,7 @@ function IssueFormBody({
   // What goes out: the form as it stands, with its follow-ups.
   const request: IssueInput = {
     ...input,
+    ...(notGit && !worktreeMade && { workspace: 'main' as const }),
     planMode,
     ...selectionRequest(selection),
     ...followUpRequestBody(followUps, directory.data),
@@ -498,6 +501,7 @@ function IssueFormBody({
     ...(attachmentIds.length || savedIds.length ? { attachments: attachmentIds } : {}),
   };
   const check = checkIssue(input);
+  const hint = notGit ? quickHint(check) : check.hint;
   const invalid = (field: (typeof check.invalid)[number]) => check.invalid.includes(field) || undefined;
   // A file still uploading, or failed and neither retried nor taken out, would be missing from the save.
   const attachmentsHold = attachments.uploading
@@ -506,7 +510,7 @@ function IssueFormBody({
       ? '有附件上传失败：重试或删掉之后才能保存'
       : undefined;
   const canSave = !block && check.ok && !attachmentsHold;
-  const canStart = !block && check.startable && !cannotStart && !attachmentsHold;
+  const canStart = !notGit && !block && check.startable && !cannotStart && !attachmentsHold;
   const attachmentsFault =
     submission.error instanceof ApiError && submission.error.code === 'attachments_invalid'
       ? submission.error.message
@@ -649,7 +653,7 @@ function IssueFormBody({
             <QuickSummaryLine
               {...quickSummary({
                 setting: initialSetting({ ...input, planMode }, selection.agent),
-                workspace: input.workspace,
+                workspace: request.workspace,
                 fromLast: last !== null,
                 selection,
               })}
@@ -671,7 +675,7 @@ function IssueFormBody({
               </Field>
 
 
-              <fieldset className="min-w-0 space-y-2">
+              {!notGit && <fieldset className="min-w-0 space-y-2">
                 <legend className="mb-2 text-sm font-semibold">工作区</legend>
                 <ToggleGroup
                   type="single"
@@ -695,14 +699,14 @@ function IssueFormBody({
                     不能再改回主分支。再次启动时直接在这个 worktree 里运行。
                   </p>
                 ) : (
-                  input.workspace === 'worktree' && (
+                  !notGit && input.workspace === 'worktree' && (
                     <p className="text-[0.8125rem] leading-relaxed text-muted-foreground">
                       启动时在主设备上创建独立的 worktree
                       和任务分支，任务在其中运行，项目目录不受影响；完成后需要合并回目标分支，即启动时项目目录所在的分支。
                     </p>
                   )
                 )}
-              </fieldset>
+              </fieldset>}
 
               <SessionAgents
                 directory={directory}
@@ -722,7 +726,7 @@ function IssueFormBody({
                 }}
                 form={followUps}
                 onForm={setFollowUps}
-                worktree={input.workspace === 'worktree'}
+                worktree={!notGit && input.workspace === 'worktree'}
                 override={override}
                 onOverride={setOverride}
                 disabled={submission.frozen}
@@ -834,13 +838,14 @@ function IssueFormBody({
                   <ApiFault error={submission.error} />
                 </div>
               )}
-              {check.hint && <p className="text-center text-[0.8125rem] text-muted-foreground">{check.hint}</p>}
-              {!check.hint && attachmentsHold && (
+              {hint && <p className="text-center text-[0.8125rem] text-muted-foreground">{hint}</p>}
+              {!hint && attachmentsHold && (
                 <p data-attachments-hold className="text-center text-[0.8125rem] text-muted-foreground">
                   {attachmentsHold}
                 </p>
               )}
-              {!check.hint && !attachmentsHold && rowsProblem && (
+              {notGit && <NotGitNotice projectId={projectId} />}
+              {!notGit && !check.hint && !attachmentsHold && rowsProblem && (
                 <p data-start-blocked className="text-center text-[0.8125rem] text-muted-foreground">
                   不能启动：{rowsProblem}
                 </p>
@@ -857,7 +862,7 @@ function IssueFormBody({
                 >
                   {draft ? '保存' : '存为草稿'}
                 </Button>
-                <Button
+                {!notGit && <Button
                   type="submit"
                   name="action"
                   value="start"
@@ -870,7 +875,7 @@ function IssueFormBody({
                       : draft
                         ? '保存并启动'
                         : '创建并启动'}
-                </Button>
+                </Button>}
               </div>
             </div>
           </div>

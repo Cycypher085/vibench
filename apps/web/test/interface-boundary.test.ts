@@ -13,6 +13,8 @@ it('两个菜单之外，页面和功能区只引用本界面的地址', () => {
     for (const [, group, name] of source.matchAll(/\b(paths|v1)\.(\w+)\s*\(/g)) {
       if (file === 'features/deck/DeckHeader.tsx' && name === 'home') continue;
       if (file === 'components/app-header.tsx' && name === 'coordinators') continue;
+      // Non-git Issues can only be worked on by a Coordinator in the project's Deck.
+      if (file === 'features/issue/NotGitNotice.tsx' && group === 'paths' && name === 'deck') continue;
       // An Issue has no address of its own in the new interface yet.
       if (file === 'features/storage/OwnerLink.tsx' && name === 'issue') continue;
       // The Claude API Key is set on the old interface's Agents page alone.

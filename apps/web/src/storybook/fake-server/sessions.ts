@@ -1,3 +1,4 @@
+import { requireGit } from './project-git.ts';
 import type { ApiClient, ApiError, ItemsQuery } from '@/lib/api/client.ts';
 import type {
   Issue,
@@ -162,6 +163,7 @@ export function start(
   call: 'createIssue' | 'startIssue' | 'moveIssue',
   targetCategoryId?: string,
 ): StartResult {
+  requireGit(stage, issue.projectId);
   checkUnended(stage, issue.id);
   checkNotQueued(issue);
   if (!['draft', 'error', 'usage_limited'].includes(issue.run.status))

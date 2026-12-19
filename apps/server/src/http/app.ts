@@ -170,6 +170,7 @@ import {
   coordinatorLifecycleBody,
   coordinatorMessageBody,
   coordinatorHandBackBody,
+  coordinatorWorkerDisplayBody,
   coordinatorQuestionGroupParam,
   coordinatorGroupAnswerBody,
   coordinatorPresenceBody,
@@ -931,6 +932,10 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
   app.post('/api/coordinators/:id/router/switch-session', (c) =>
     c.json(deps.coordinator.switchRouterSession(c.req.param('id'), c.get('user').id)),
   );
+  app.patch('/api/coordinators/:id/workers/:name', async (c) => {
+    const input = await readBody(c, coordinatorWorkerDisplayBody);
+    return c.json(deps.coordinator.setWorkerDisplay(c.req.param('id'), c.req.param('name'), input));
+  });
   app.post('/api/coordinators/:id/workers/:name/interrupt', (c) =>
     c.json(deps.coordinator.interruptWorker(c.req.param('id'), c.req.param('name'))),
   );
@@ -948,12 +953,16 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
   app.get('/api/projects', (c) => c.json({ projects: projects.listSummaries() }));
 
   app.post('/api/projects', async (c) => {
-    const project = await projects.add(await readBody(c, projectBody));
+    const { project, dir } = await projects.add(await readBody(c, projectBody));
     deps.bus.publish([{ type: 'deck.changed', projectId: project.id }]);
-    return c.json({ project }, 201);
+    return c.json({ project, dir }, 201);
   });
 
-  app.get('/api/projects/:projectId', (c) => c.json({ project: projects.get(c.req.param('projectId')) }));
+  app.get('/api/projects/:projectId', async (c) => {
+    const id = c.req.param('projectId');
+    const project = c.req.query('refreshGit') === '1' ? await projects.refreshGit(id) : projects.get(id);
+    return c.json({ project });
+  });
 
   app.get('/api/projects/:projectId/categories', (c) =>
     c.json({ categories: projects.listCategories(c.req.param('projectId')) }),

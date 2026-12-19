@@ -35,7 +35,7 @@ import type { RecapSending } from './RecapStart.tsx';
 import { useRecordDetails } from './RecordDetail.tsx';
 import { AnswerPanel, answersOf, type GroupAnswering } from './AnswerPanel.tsx';
 import { type QuestionJump, ThreadColumn, type ThreadReading } from './ThreadColumn.tsx';
-import { WorkersColumn, type WorkerSessionView, type WorkerTalk } from './WorkersColumn.tsx';
+import { WorkersColumn, type WorkerDisplayAction, type WorkerSessionView, type WorkerTalk } from './WorkersColumn.tsx';
 import { CancelMessages, type MessageCancelling } from './CancelMessage.tsx';
 import { useStable, useStableOptional } from './stable.ts';
 import type { ReadMark } from './use-thread-read.ts';
@@ -103,6 +103,8 @@ export interface CoordinatorActions {
     input: import('@/lib/api/types.ts').CoordinatorRouterModelInput,
   ) => Promise<RouterSwitchAnswer>;
   onSwitchRouter?: () => Promise<RouterSwitchAnswer>;
+  /** Display preferences stay editable after the Coordinator ends. */
+  onWorkerDisplay?: WorkerDisplayAction;
   /** A new session for a full-context Worker at its next input; rejects with why not. */
   onSwitchWorker?: (name: string) => Promise<void>;
   /** Cancels words of the user nobody was given yet. */
@@ -524,6 +526,7 @@ export function CoordinatorWorkPage({
                   now={now}
                   onOpen={onOpenWorker}
                   onSession={onWorkerSession}
+                  onDisplay={actions.onWorkerDisplay}
                   onSwitch={ended ? undefined : actions.onSwitchWorker}
                   onTask={onTask}
                   talk={ended ? undefined : talk}

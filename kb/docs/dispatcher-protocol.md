@@ -43,6 +43,12 @@ Dispatcher 主动连接 Server 的 WebSocket 地址 `/dispatcher/ws`。消息是
 线上没有 `session.*` 命令、`event` 和 `ack`：它们在 B10 删了（见「协议 v29」）。设备自己的 runner 调 Agent 驱动用的 `session.start` 一族和驱动产生的 `session.*` 事件还在，是设备内部的调用和事件，见「设备本地的调用和事件」。
 
 
+## 协议 v44：验证项目目录
+
+Dispatcher 在握手时上报家目录的真实路径，Server 可以直接和项目目录比较。
+
+`repo.validate` 返回 `{ dir, gitRoot, currentBranch }`，移除原结果的 `path`。`dir` 是所选目录的真实路径，`gitRoot` 是所在仓库根目录的真实路径。普通文件夹后两项都是 `null`，分离 HEAD 时分支为 `null`。目录不存在仍报 `path_not_found`。`repo.status`、`repo.changes` 和 `worktree.*` 仍要求 git，普通目录报 `not_a_git_repo`。其他 git 探测错误报 `git_failed`。旧版握手按版本不符拒绝（4426）。
+
 ## 协议 v43：按写成时间读本地提交
 
 `repo.commits { path, since, until, max }` 只读本地分支，按作者时间取闭区间，同一哈希一次。时间为 UTC ISO 字符串，`max` 为正整数。返回 `{ commits: { commit, authoredAt, title, code, own }[], more }`，`more` 是超过上限的条数。Git 记录的作者时间只精确到秒，和提交者时间可能不同。
@@ -682,7 +688,7 @@ Codex 会话默认隐藏 `herdr` 和 `herdr-coordinator`，避免模型按全局
 
 | 命令 | 作用 | 成功时返回 |
 |---|---|---|
-| `repo.validate` | 检查路径存在且是 git 仓库。 | 仓库根目录、当前分支。 |
+| `repo.validate` | 检查路径是否为已有目录。 | 目录真实路径、所在仓库根目录和当前分支，后两者可空。 |
 | `storage.measure` | 只读统计设备存储（v37）。 | 目录、磁盘、设备库和会话占用。 |
 | `process.end` | 结束一个登记过、没人握着的 Agent 进程组（v18）。 | 无。 |
 | `sessions.open`、`sessions.send`、`sessions.interrupt`、`sessions.stop` | 设备上的会话（v26，见「协议 v26」）。 | `interrupt` 返回打断了什么，其余无。 |

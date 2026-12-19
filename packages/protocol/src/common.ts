@@ -52,9 +52,10 @@ import { z } from 'zod';
  * 40: fs.create makes a new file on the device and never changes one that is there.
  * 41: remove repo.prepare after the last server caller was retired.
  * 42: device permissions.
+ * 44: repo.validate reports the directory and optional repository root.
  * 43: repo.commits across local branches by author date.
  */
-export const PROTOCOL_VERSION = 43;
+export const PROTOCOL_VERSION = 44;
 
 /** Opaque identifier. The side that creates it picks the format. */
 export const idSchema = z.string().min(1);

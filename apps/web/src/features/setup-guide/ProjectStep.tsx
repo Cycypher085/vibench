@@ -6,8 +6,9 @@ import { ApiError } from '@/lib/api/client.ts';
 import type { ProjectSummary } from '@/lib/api/types.ts';
 import { queryKeys } from '@/lib/query-keys.ts';
 import { guideProject, projectFault, wholePath } from '@/lib/setup-guide.ts';
+import { ProjectAddedNotice } from '@/pages/ProjectsPage.tsx';
 import { Ic } from '../coordinator/parts.tsx';
-import { Btn, Cmd, Group, Note, StepPage, useDeviceWords, useGuide, useOffline } from './parts.tsx';
+import { Btn, Group, Note, StepPage, useDeviceWords, useGuide, useOffline } from './parts.tsx';
 import { useKept } from './use-kept.ts';
 
 /** 第 5 步: one question, which folder. Its name comes from the folder and the device is this one. */
@@ -22,7 +23,7 @@ export function ProjectStep() {
   const add = useMutation({
     mutationFn: () => api.addProject({ path: path.trim(), deviceId: guide.device!.id }),
     retry: false,
-    onSuccess: (project) => {
+    onSuccess: ({ dir: _dir, ...project }) => {
       sync.deck.refresh();
       const summary: ProjectSummary = { ...project, categoryCounts: [], lastActivityAt: null, lastIssueCreatedAt: null };
       client.setQueryData<ProjectSummary[]>(queryKeys.projects, (list) =>
@@ -40,11 +41,11 @@ export function ProjectStep() {
   };
   const fault =
     add.error &&
-    projectFault(add.error instanceof ApiError ? add.error : { message: String(add.error) }, path.trim(), device);
+    projectFault(add.error instanceof ApiError ? add.error : { message: String(add.error) }, device);
   return (
     <StepPage
       title="选一个你熟悉的 Project"
-      lede="Project 就是这台 Mac 上的一个 git 仓库。下一步 Coordinator 会去读它，选一个你熟悉的，它说得对不对你一眼就能看出来。"
+      lede="Project 就是这台 Mac 上的一个文件夹，代码仓库或文档文件夹都行。下一步 Coordinator 会去读它，选一个你熟悉的，它说得对不对你一眼就能看出来。"
       offline={offline}
       foot={{
         why: added ? '' : '添加一个 Project 才能继续。',
@@ -68,13 +69,18 @@ export function ProjectStep() {
             <p className="wide break-words">
               {device} · {added.path}
             </p>
+            {(!added.git || (add.data?.id === added.id && add.data.dir !== added.path)) && (
+              <div className="wide mt-2 break-words">
+                <ProjectAddedNotice project={added} />
+              </div>
+            )}
           </div>
         </Group>
       ) : (
         !projects.isPending && (
           <form onSubmit={submit}>
             <label className={`sg-field${fault ? ' bad' : ''}`}>
-              <span>仓库所在的文件夹</span>
+              <span>文件夹</span>
               <div>
                 <input
                   value={path}
@@ -99,12 +105,9 @@ export function ProjectStep() {
               )}
             </label>
             {fault && (
-              <>
-                <Note icon="alert" red>
-                  {fault.text}
-                </Note>
-                {fault.command && <Cmd text={fault.command} />}
-              </>
+              <Note icon="alert" red>
+                {fault.text}
+              </Note>
             )}
           </form>
         )

@@ -27,6 +27,16 @@ const at = (daysAgo: number, minute = 0) => new Date(2026, 11, 8 - daysAgo, 14, 
 const ids = (list: readonly CoordinatorArtifact[]) => list.map(artifactId);
 const latest = (row: { versions: CoordinatorArtifact[] }) => artifactId(row.versions[0]!);
 
+it('按最新版本的 Worker 分组，同一路径只出现一次', () => {
+  const files = artifactFiles([
+    artifact(1, '旧', { path: '/a', worker: 'old', entry: 1 }),
+    artifact(1, '新', { path: '/a', worker: 'guide', version: 2, entry: 2 }),
+    artifact(2, '其他', { path: '/b', worker: 'other', entry: 3 }),
+  ]);
+  const { groups } = artifactGroups(files, { by: 'worker', now: NOW, limit: 1 });
+  expect(groups.map((group) => group.label).sort()).toEqual(['guide', 'other']);
+});
+
 describe('Artifact 是哪一类', () => {
   it('HTML 是页面，Markdown 是文档，diff 自成一类，日志和 JSON 是文本，PDF 和 zip 是其他', () => {
     expect(artifactKind('text/html; charset=utf-8')).toBe('page');
@@ -255,16 +265,25 @@ describe('任意一组 Artifact', () => {
 });
 
 describe('问题卡整组的参考文件', () => {
-  const list = ['image/png', 'text/html', 'image/jpeg', 'text/markdown', 'text/plain']
-    .map((mime, i) => artifact(i + 1, '文件' + i, { mime, path: '/d/' + i }));
+  const list = ['image/png', 'text/html', 'image/jpeg', 'text/markdown', 'text/plain'].map((mime, i) =>
+    artifact(i + 1, '文件' + i, { mime, path: '/d/' + i }),
+  );
 
   it('题中点名的图和页面、文档优先，组内去重，纯图片至少展示一张', () => {
-    expect(questionFiles([
-      question(1, '看 A3', { materials: ['A1-1', 'A2-1', 'A3-1'] }),
-      question(2, '下一题', { materials: ['A1-1', 'A4-1'] }),
-    ], list)).toEqual({ main: ['A2-1', 'A3-1', 'A4-1'], rest: ['A1-1'], label: '另有 1 张图' });
-    expect(questionFiles([question(1, '用图', { materials: ['A3', 'A1', 'A5'] })], list))
-      .toEqual({ main: ['A3-1'], rest: ['A1-1', 'A5-1'], label: '另有 2 个文件' });
+    expect(
+      questionFiles(
+        [
+          question(1, '看 A3', { materials: ['A1-1', 'A2-1', 'A3-1'] }),
+          question(2, '下一题', { materials: ['A1-1', 'A4-1'] }),
+        ],
+        list,
+      ),
+    ).toEqual({ main: ['A2-1', 'A3-1', 'A4-1'], rest: ['A1-1'], label: '另有 1 张图' });
+    expect(questionFiles([question(1, '用图', { materials: ['A3', 'A1', 'A5'] })], list)).toEqual({
+      main: ['A3-1'],
+      rest: ['A1-1', 'A5-1'],
+      label: '另有 2 个文件',
+    });
   });
 
   it('同一文件只留一版：题里写了哪版留哪版，两版都写了都留，都没写留最新的', () => {
@@ -275,7 +294,10 @@ describe('问题卡整组的参考文件', () => {
       artifact(5, '三稿', { ...html, version: 2, entry: 3 }),
     ];
     const main = (...asked: [words: string, materials: string[]][]) =>
-      questionFiles(asked.map(([words, materials], i) => question(i + 1, words, { materials })), versions).main;
+      questionFiles(
+        asked.map(([words, materials], i) => question(i + 1, words, { materials })),
+        versions,
+      ).main;
     expect(main(['行吗？', ['A5-2']], ['用 A5-1 吗？', ['A5-1']])).toEqual(['A5-1']);
     expect(main(['A5-1 还是 A5-2？', ['A5-1', 'A5-2']])).toEqual(['A5-1', 'A5-2']);
     expect(main(['A5-1 还是 A5？', ['A5-1', 'A5-2']])).toEqual(['A5-1', 'A5-2']);
@@ -285,13 +307,16 @@ describe('问题卡整组的参考文件', () => {
   });
 
   it('两组文件恰好覆盖已知材料且各自保持第一次出现的顺序', () => {
-    fc.assert(fc.property(fc.array(fc.integer({ min: 1, max: 8 })), (drawn) => {
-      const materials = drawn.map((n) => `A${n}-1`);
-      const { main, rest } = questionFiles([question(1, '看 A1-1', { materials })], list);
-      const known = [...new Set(materials.filter((id) => parseArtifactId(id)!.n <= list.length))];
-      expect(main.length > 0).toBe(known.length > 0);
-      expect([...main, ...rest].sort()).toEqual([...known].sort());
-      for (const group of [main, rest]) expect(group).toEqual(known.filter((id) => group.includes(id)));
-    }), { seed: 20261215 });
+    fc.assert(
+      fc.property(fc.array(fc.integer({ min: 1, max: 8 })), (drawn) => {
+        const materials = drawn.map((n) => `A${n}-1`);
+        const { main, rest } = questionFiles([question(1, '看 A1-1', { materials })], list);
+        const known = [...new Set(materials.filter((id) => parseArtifactId(id)!.n <= list.length))];
+        expect(main.length > 0).toBe(known.length > 0);
+        expect([...main, ...rest].sort()).toEqual([...known].sort());
+        for (const group of [main, rest]) expect(group).toEqual(known.filter((id) => group.includes(id)));
+      }),
+      { seed: 20261215 },
+    );
   });
 });

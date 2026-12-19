@@ -1,3 +1,8 @@
+/** Compact token counts without rounding small readings down to zero. */
+export function tokenCount(value: number, precision: 'compact' | 'exact' = 'compact'): string {
+  return value < 10000 ? String(value) : `${precision === 'exact' ? value / 10000 : Math.round(value / 1000) / 10} 万`;
+}
+
 const pad = (value: number) => String(value).padStart(2, '0');
 
 /** "刚刚", "5 分钟前", "14:05", "9月27日 14:05" – short enough for a phone row. */

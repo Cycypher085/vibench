@@ -97,6 +97,24 @@ const letGo = async () => {
   server.releaseResponse(CALL);
 };
 
+export const FixedWorkerInfo: Story = {
+  name: '会话底部点名字就能看上下文和换会话规则',
+  parameters: { world: sessionWorld(turns(), held) },
+  play: async ({ canvasElement }) => {
+    const { session, pane, below, tasks } = await opened(canvasElement);
+    await letGo();
+    await letGo();
+    await waitFor(() => expect(tasks().length).toBeGreaterThan(5), LONG);
+    await frames();
+    expect(pane().scrollTop).toBeGreaterThan(0);
+    expect(below()).toBeLessThan(2);
+    await userEvent.click(session.getByRole('button', { name: 'long 的信息' }));
+    expect(session.getByRole('dialog', { name: 'Worker 信息' })).toHaveTextContent('只有 advisor');
+    await frames();
+    expect(below()).toBeLessThan(2);
+  },
+};
+
 export const NewestFirst: Story = {
   name: '先显示最新的 20 条，更早的 30 条随后接在上方；停在底部的仍在底部，往上看的那一行不动',
   parameters: { world: sessionWorld(turns(), held) },

@@ -1,3 +1,4 @@
+import { requireProjectGit } from '../project-git.ts';
 import { checkEditRevision, issueChanged, startRevisionOf } from '../issues/changes.ts';
 import type {
   AgentAttachment,
@@ -446,6 +447,7 @@ export class IssueSessionService {
       }
     }
     if (!this.gateway.isOnline(deviceId)) return this.unstarted(issueId, OFFLINE);
+    if (!admission) await requireProjectGit(this.db, this.gateway, project, this.now);
     if (!existing && !admission && issue.workspace === 'main' && issue.initialKind === 'default') {
       const place = { deviceId, cwd: project.path };
       if (blockers(this.db, project, place, issueId).length)
@@ -560,6 +562,7 @@ export class IssueSessionService {
     this.options.worktrees.requireUsable(issueId);
     if (!this.gateway.isOnline(placement.deviceId)) throw commandFailed(OFFLINE);
     requireIdle(main, input.interrupt, '新建会话');
+    if (!admission) await requireProjectGit(this.db, this.gateway, requireProject(this.db, issue.projectId), this.now);
     const holdsPlace = writesCode && !this.options.worktrees.has(issueId);
     const place = { deviceId: placement.deviceId, cwd: placement.cwd };
     const nameBase =

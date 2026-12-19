@@ -15,6 +15,8 @@ import { paths } from '@/app/paths.ts';
 import { useClaudeApiCredentials, useDevices, useProjects, useStreamState, useTimeline } from '@/app/queries.ts';
 import { afterCancelled, answerDrafts, api, coordinatorDrafts, sync } from '@/app/runtime.ts';
 import { CallDetail } from '@/features/coordinator/CallDetail.tsx';
+import { middleLink } from '@/features/coordinator/window.ts';
+import { namedArtifact } from '@/lib/coordinator-artifacts.ts';
 import { CoordinatorFileViewer } from '@/features/coordinator/CoordinatorFileViewer.tsx';
 import { CoordinatorWorkPage, type CoordinatorWork } from '@/features/coordinator/CoordinatorWorkPage.tsx';
 import { CoordinatorFrame, usePhone } from '@/features/coordinator/CoordinatorFrame.tsx';
@@ -112,10 +114,40 @@ export function CoordinatorPage() {
       ?.focus({ preventScroll: true });
   }, [open]);
 
-  const link: NarrowList['link'] = (to, target) => listLink(to, target, { id, search, state, key, projectId });
+  const link: NarrowList['link'] = (to, target) => ({
+    ...listLink(to, target, { id, search, state, key, projectId }),
+    onAuxClick: middleLink,
+  });
   const create = useRef<HTMLButtonElement>(null);
   // The Coordinator the dialog was opened from: going to another closes it.
   const [startingFrom, setStartingFrom] = useState<string | null>(null);
+  const version = search.get('artifact');
+  const artifacts = read.overview.data?.detail.artifacts;
+  if (version !== null && artifacts) {
+    const file = namedArtifact(version, artifacts);
+    const back = paths.coordinator(id);
+    if (!file)
+      return (
+        <main className="p-6">
+          找不到这个版本。
+          <Link className="underline" to={back} replace>
+            回到 Coordinator
+          </Link>
+        </main>
+      );
+    return (
+      <CoordinatorFileViewer
+        coordinatorId={id}
+        files={[file]}
+        list={artifacts}
+        index={0}
+        onIndex={() => {}}
+        onVersion={(next) => void navigate(paths.coordinatorArtifact(id, next), { replace: true })}
+        onClose={() => void navigate(back, { replace: true })}
+        onWorker={(worker) => void navigate(`${back}?${new URLSearchParams({ worker })}`, { replace: true })}
+      />
+    );
+  }
   return (
     <CoordinatorFrame>
       <div ref={shell} className="relative h-full">
@@ -630,6 +662,7 @@ const Opened = memo(function Opened({
       onReloadPreference={ended ? undefined : () => sync.coordinators.reloadPreference(id)}
       onSwitchRouterModel={ended ? undefined : switchModel.mutateAsync}
       onSwitchRouter={ended ? undefined : () => switchRouter.mutateAsync()}
+      onWorkerDisplay={(name, input) => sync.coordinators.setWorkerDisplay(id, name, input)}
       onSwitchWorker={ended ? undefined : (name) => sync.coordinators.switchWorker(id, name)}
       cancelling={{
         pending: cancelling,

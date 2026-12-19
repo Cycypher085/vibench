@@ -101,7 +101,7 @@ describe('入队', () => {
     const before = b.dispatcher.commands.length;
     const queued = await b.server.api.post(`/api/issues/${issue.id}/sessions`, { ...body, queue: true });
     expect(queued.body.issue.run).toMatchObject({ status: 'waiting', attention: null, queue: { kind: 'session', sessionName: '返工', position: 1 } });
-    expect(b.dispatcher.commands).toHaveLength(before);
+    expect(b.dispatcher.commands.slice(before).map((command) => command.name)).toEqual(['repo.validate']);
     const row = b.db.select().from(issueQueue).where(eq(issueQueue.issueId, issue.id)).get()!;
     expect(row.payload).toMatchObject({ restore: { status: 'running', attention: { reason: 'plan' } } });
 

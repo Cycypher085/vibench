@@ -53,6 +53,7 @@ export function deckExample(projectId = 'prj_a', id = 'iss_12', coordinatorId = 
     path: '/code/demo',
     deviceId: 'dev_a',
     deviceName: 'Mac',
+    git: true,
     currentBranch: 'main',
     createdAt: asOf,
   };

@@ -5,6 +5,7 @@ import { paths } from '@/app/paths.ts';
 import { sync } from '@/app/runtime.ts';
 import { errorWords } from '@/lib/coordinator-error.ts';
 import { fullAttention, mobileInbox, startRound, type MobileItem } from '@/lib/coordinator-mobile.ts';
+import { middleButton } from './window.ts';
 import type { CoordinatorList } from '@/lib/coordinator-sync.ts';
 
 type Expanded = Awaited<ReturnType<typeof sync.coordinators.expandAttention>>;
@@ -67,7 +68,13 @@ export function ItemRows({
   owners?: boolean;
 }) {
   return items.map((item) => (
-    <button type="button" key={item.key} className="mob-item" onClick={() => onPick(item)}>
+    <button
+      type="button"
+      key={item.key}
+      className="mob-item"
+      onAuxClick={middleButton(item.coordinator, item.target)}
+      onClick={() => onPick(item)}
+    >
       <span aria-hidden="true">
         {item.kind === 'flag' ? (
           <Flag className="amber" size={17} />
@@ -117,7 +124,13 @@ export function MobileInbox({ inbox }: { inbox: PhoneInbox }) {
         {picked && !selected && <p role="status">这件事已在别处处理，请重新选择。</p>}
       </section>
       {first && (
-        <button type="button" className="mob-start" disabled={inbox.loading} onClick={() => pick(first)}>
+        <button
+          type="button"
+          className="mob-start"
+          disabled={inbox.loading}
+          onAuxClick={middleButton(first.coordinator, first.target)}
+          onClick={() => pick(first)}
+        >
           {inbox.total === 1 && first.target.kind === 'flag' ? (
             '查看未解除的 F' + first.target.n
           ) : (

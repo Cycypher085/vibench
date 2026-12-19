@@ -57,7 +57,7 @@ Task 是计划的结构：一开始定的方向。它不追着实际的工作走
 - 卡住不是 `status`，用一条 `blocking` 的 Flag 关联到 Task。
 - **`done` 带的那条 entry 是验证的证据**：可以是 `verify` 的回复，也可以是用户说「可以」的那句话。程序不解读内容，只记这个指向；界面上 `done` 的 Task 显示谁认可的，点了跳到那条 entry。验的是哪个 commit 由 `verify` 写在回复里，回复上另有程序附的 git 事实（`08-thread.md`）。那条 entry 是一个 Worker 的回复、那一回合交了 Artifact（截图、报告）时，界面在 Task 上一并列出它们：证据不另挂在 Task 上，从这条指向推出来。
 - 认可是对某一版的。`done` 之前又改了，要重新验或由用户确认，`done` 带的是对最后一版的认可；`done` 之后的改动是新 Task 的事（D285）。
-- **验证不是一个 Task**（D286）：它是 Task 从 `submitted` 到 `done` 的那一步。验证是同一个 Task 交给一个 `verify` 或 `review` 的 Worker（Router 发话时带着这个 Task 的 ID，Composer 把内容附上），它的通过回复就是认可。不为验证另建 Task：验证也有「什么算做完」，但它的 `done` 要别人认可，会绕成圈。
+- **验证不是一个 Task**（D286）：它是 Task 从 `submitted` 到 `done` 的那一步。验证是同一个 Task 交给一个 `verify` 或 `review` 的 Worker（Router 带被验证的 Task ID，创建 Worker 时附全文，后续发话只附编号、标题和 `read` 提示），它的通过回复就是认可。不为验证另建 Task：验证也有「什么算做完」，但它的 `done` 要别人认可，会绕成圈。
 - **「做它的 Worker」按 `independent_check` 认**：这个 Task 的 assignment 里，没开这一项的 Worker 都是。内置配置里 `verify` 和 `review` 开着。验证者也会记一笔 assignment，它不算做它的人。
 - 程序帮 Router 看见「认可之后又有交付」：`done` 的 Task，做它的 Worker 在认可的那条 entry 之后又结束过回合，读 Task 和这个 Worker 回合结束的那一段里会写出来。只是提示，不拦（纲领 1、5）。
 
@@ -66,7 +66,7 @@ Task 是计划的结构：一开始定的方向。它不追着实际的工作走
 Router 创建 Worker 或给它发话时，可以带上 Task 的 ID。
 
 - Router 每次都给一段话，可以很短（开始做这个 Task），也可以补充要注意的事。
-- 带了 ID，Composer 把这个 Task 的完整内容附在话后面，一起成为输入（`05-composer.md`）。程序记一条 assignment：哪个 Task、哪个 Worker、什么时候。`todo` 的 Task 变成 `doing`。
+- 带了 ID，Composer 在 `open_worker` 的第一条输入里附全文，在 `message_worker` 的话后只附一行编号、标题和在不了解内容时用 `read` 读全文的提示，一起成为输入（`05-composer.md`）。程序记一条 assignment：哪个 Task、哪个 Worker、什么时候。`todo` 的 Task 变成 `doing`。
 - 每个 Worker 都有读 Task 的工具：想重看自己的，想看别的 Task 来思考，都可以。
 
 ## 和 Worker 的关系

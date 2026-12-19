@@ -45,9 +45,13 @@ it('保留旧库里每个 Issue 的显示、动态顺序、项目统计和 Workb
   // The API 108 database predates Deck. Its original wire and golden files must stay unchanged.
   const legacyKinds = new Set(issues.flatMap(({ activities }) => activities.map((a) => a.kind)));
   const deckKinds = Object.keys(deckExample().changes);
-  expect(legacyKinds).toEqual(new Set(ACTIVITY_KINDS.filter(kind => !deckKinds.includes(kind))));
+  expect(legacyKinds).toEqual(new Set(ACTIVITY_KINDS.filter((kind) => !deckKinds.includes(kind))));
 
-  const json = (folder: string, name: string) => JSON.parse(readFileSync(join(folder, name), 'utf8'));
+  // API 149 adds a required observation. Every legacy project migrated as a git repository.
+  const json = (folder: string, name: string) =>
+    JSON.parse(readFileSync(join(folder, name), 'utf8'), (_key, value) =>
+      folder === fixtures && value?.currentBranch !== undefined ? { ...value, git: true } : value,
+    );
   expect(json(dir, 'display.json')).toEqual(json(fixtures, 'display.golden.json'));
   expect(json(dir, 'wire.json')).toEqual(json(fixtures, 'wire.json'));
 });
