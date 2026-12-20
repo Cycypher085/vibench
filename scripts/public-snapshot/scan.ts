@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { rawGit } from './tree.ts';
 
@@ -67,7 +67,8 @@ function inspect(text: string, path: string, list: Check[], hits: Set<string>) {
 function leaks(dir: string, temp: string) {
   const output = join(temp, 'leaks.json');
   const args = ['dir', '--no-banner', '--redact', '--report-format=json', '--report-path', output, '--exit-code=10'];
-  if (existsSync(join(dir, '.gitleaksignore'))) args.push('--gitleaks-ignore-path', join(dir, '.gitleaksignore'));
+  const ignore = resolve('.gitleaksignore');
+  if (existsSync(ignore)) args.push('--gitleaks-ignore-path', ignore);
   // 指纹里的文件路径必须相对公开树根目录，不带随机临时目录前缀。
   const result = spawnSync('gitleaks', [...args, '.'], { cwd: dir });
   if (result.status === 0) return [];
@@ -95,7 +96,7 @@ export function scan(
   mkdirSync(dir);
   for (const { path, bytes } of blobs(files)) {
     const added = changed.has(path);
-    if (added || path === '.gitleaksignore') {
+    if (added) {
       const target = join(dir, path);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, bytes, { flag: 'wx' });

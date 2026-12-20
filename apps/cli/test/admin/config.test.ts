@@ -398,6 +398,11 @@ describe('serverEnv', () => {
   const release = { version: '0.16.0-local.202611131200' };
   const build = { build: 'a'.repeat(40) };
 
+  test('the server gets the configured local alias for the join origin check', () => {
+    const config = setValue(initialConfig({ agentKey: KEY }), 'portless.name', 'my-mac');
+    expect(serverEnv(config, release, build, '/h').VIBENCH_PORTLESS_NAME).toBe('my-mac');
+  });
+
   test('the fixed routing, the paths under the home, and no shared Dispatcher secret', () => {
     expect(serverEnv(initialConfig({ agentKey: KEY }), release, build, '/h')).toEqual({
       VIBENCH_HOST: '127.0.0.1',

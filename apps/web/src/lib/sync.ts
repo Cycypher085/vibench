@@ -5,6 +5,7 @@ import { type CoordinatorApi, CoordinatorSync } from './coordinator-sync.ts';
 import type {
   Appearance,
   AppearanceSettings,
+  HostRelayStatus,
   Device,
   DeviceDetail,
   HerdrDeviceView,
@@ -206,6 +207,12 @@ export class ServerSync {
         if (isAppearance(event.appearance)) this.storeAppearance(event.appearance);
         return;
     }
+  }
+
+  storeRelayStatus(status: HostRelayStatus): void {
+    // A read started before registration must not bring the input back.
+    void this.queryClient.cancelQueries({ queryKey: queryKeys.relayStatus });
+    this.queryClient.setQueryData(queryKeys.relayStatus, status);
   }
 
   storeSetupGuide(guide: SetupGuide): void {

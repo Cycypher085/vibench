@@ -196,3 +196,56 @@ test('只发布确认过的树，重扫并核对父提交，裸库仅增加一�
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /没有变化/);
 });
+
+test('gitleaks 使用当前工作区的 .gitleaksignore，而不是源提交树里的', (t) => {
+  const { cwd, env, write, git } = fixture(t);
+  writeFileSync(
+    join(cwd, 'gitleaks'),
+    `#!/bin/sh
+ignore=""
+report=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --gitleaks-ignore-path) ignore="$2"; shift 2 ;;
+    --report-path) report="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ -n "$ignore" ] && grep -q '^README.md:example:1$' "$ignore"; then
+  exit 0
+fi
+echo '[{"File":"README.md","RuleID":"example","StartLine":1}]' > "$report"
+exit 10
+`,
+    { mode: 0o700 },
+  );
+  write('README.md', 'base\n');
+  git('add', 'README.md');
+  git('commit', '-qm', 'base');
+  const root = git('commit-tree', 'HEAD^{tree}', '-m', 'Snapshot-Of: ' + git('rev-parse', 'HEAD'));
+  git('init', '--bare', '-q', '-b', 'master', 'public.git');
+  git('push', '-q', env.VIBENCH_PUBLIC_REPO_URL, root + ':refs/heads/master');
+  mkdirSync(join(cwd, 'scripts/public-snapshot'), { recursive: true });
+  write(rules, '# self\n' + rules + '\n');
+  write('README.md', 'updated\n');
+  write('scan', '测试\tabsent\n');
+  git('add', 'scripts', 'README.md');
+  git('commit', '-qm', 'target without ignore');
+  const target = git('rev-parse', 'HEAD');
+  // 源提交里不含 .gitleaksignore，只放在当前工作区（未提交也可）。
+  write('.gitleaksignore', 'README.md:example:1\n');
+  const passWithWorktree = spawnSync(process.execPath, [cli, 'prepare', '--rev', target], { cwd, env, encoding: 'utf8' });
+  assert.equal(passWithWorktree.status, 0, passWithWorktree.stdout + passWithWorktree.stderr);
+  // 源提交里有 .gitleaksignore，但工作区没有时，不应沿用源提交里的。
+  write('.gitleaksignore', 'README.md:example:1\n');
+  git('add', '.gitleaksignore');
+  git('commit', '-qm', 'commit with ignore');
+  const targetWithIgnore = git('rev-parse', 'HEAD');
+  rmSync(join(cwd, '.gitleaksignore'));
+  const failWithoutWorktree = spawnSync(process.execPath, [cli, 'prepare', '--rev', targetWithIgnore], {
+    cwd,
+    env,
+    encoding: 'utf8',
+  });
+  assert.equal(failWithoutWorktree.status, 1, failWithoutWorktree.stdout + failWithoutWorktree.stderr);
+});

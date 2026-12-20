@@ -1,8 +1,10 @@
 // Run against a fresh local wrangler dev process only.
 import assert from 'node:assert/strict';
+import form from '../../survey/form.json' with { type: 'json' };
 const origin = 'http://127.0.0.1:8787';
 const sample = {
-  version: 1,
+  version: form.version,
+  ...(form.version >= 2 ? { consent: true } : {}),
   website: '',
   elapsed_ms: 3000,
   email: ' normal@example.org ',
@@ -27,7 +29,7 @@ async function post(expected: number, fields = {}, source = origin) {
 await post(403, {}, 'https://example.org');
 await post(400, { email: '' });
 await post(413, { website: '字'.repeat(3000) });
-await post(204, { email: 'bot@example.org', website: 'spam' });
-await post(204, { email: 'fast@example.org', elapsed_ms: 2999 });
-await post(204);
+await post(form.version === 1 ? 204 : 503, { email: 'bot@example.org', website: 'spam' });
+await post(form.version === 1 ? 204 : 503, { email: 'fast@example.org', elapsed_ms: 2999 });
+await post(form.version === 1 ? 204 : 503);
 await post(429);

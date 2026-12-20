@@ -63,6 +63,7 @@ import { startUpdates } from './domain/update-check.ts';
 import { createHttpApp } from './http/app.ts';
 import { type Logger, consoleLogger } from './logger.ts';
 import { HostRelay } from './relay/host.ts';
+import { DEFAULT_RELAY_URL } from './relay/state.ts';
 import { UNJOINED_HOST } from './auth/pairing.ts';
 import { runHostCommand, runServerCommand } from './auth/owner-commands.ts';
 import { serverVersions } from './http/version.ts';
@@ -544,6 +545,11 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
     },
   });
   const app = createHttpApp({
+    joinRelay: async (code) => {
+      await relayStarted;
+      if (!relay || !relayStarted) throw Error('state_error');
+      await relay.command({ command: 'join', url: DEFAULT_RELAY_URL, invite: code });
+    },
     readUpdate: updates.read,
     now,
     cliClients: new CliClientService(db, now),

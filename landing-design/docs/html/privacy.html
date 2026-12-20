@@ -44,7 +44,7 @@
 <ul>
 <li><strong><code>~/.vibench</code></strong>（可用 <code>VIBENCH_HOME</code> 改位置，目录权限仅自己可读）：数据库、日志、Agent 交上来的文件、worktree、备份、程序和配置都在这里。</li>
 <li><strong><code>~/.agents/coordinator.yaml</code></strong>：Coordinator 和各角色的模型配置（如果项目里有 <code>.agents/coordinator.yaml</code>，会整份替换它）。</li>
-<li><strong>你的本地仓库和各家 Agent 目录</strong>：Agent 直接读写你本地的仓库；各家 Agent 自己的会话记录留在它们各自的目录里。</li>
+<li><strong>你的本地项目和各家 Agent 目录</strong>：Agent 直接读写你添加的本地仓库或项目文件夹；各家 Agent 自己的会话记录留在它们各自的目录里。</li>
 </ul>
 <h2 id="会离开你的-mac-的">会离开你的 Mac 的</h2>
 <ul>
@@ -93,9 +93,16 @@
 <li><strong>改密码</strong>：在 Mac 的终端运行 <code>vibench user &lt;名字&gt;</code>，改完后原来的登录都会退出。</li>
 </ul>
 <h2 id="我们收到的">我们收到的</h2>
-<p>落地页不收邮箱，也没有统计脚本。只有你在<a href="/survey">调查页</a>留了邮箱，我们才有，用来发邀请码和更新消息，不记录 IP。</p>
+<p>首页不收邮箱。当前稳定版 1.1.0 的<a href="/survey">调查页</a>申请由维护者人工处理。旧答卷不会自动交给 Resend，也不会自动补发。</p>
+<p>下一版开放自动发码后，重新提交或首次填写新版调查时，答卷和邮箱保存在 Vibench 的 Cloudflare 数据库里。维护者用回答了解大家怎样使用 Agent，用邮箱发准入码、管理中转资格。申请不会订阅更新邮件。</p>
+<ul>
+<li>邮件服务 Resend 会处理收件地址和含准入码的邮件正文，不会收到你的调查回答。</li>
+<li>官方中转通过成员编号关联主机，不接收答卷或邮箱。一个邮箱限一台主机。</li>
+</ul>
 <h2 id="删除">删除</h2>
-<p>普通卸载默认保留数据和主机身份，详见<a href="/docs/install#卸载">安装 · 卸载</a>。如果想把本地数据和这台 Mac 的身份一起彻底删掉，运行 <code>vibench uninstall --purge-data --yes</code>；清理后手机和其他设备都要重新配对，中转也要重新用新邀请码加入。无论哪种卸载，都不会删掉 <code>PATH</code> 那一行、不会清掉系统授权记录（可自己运行 <code>tccutil reset All dev.vibench.host</code>）、也不会动 <code>~/.agents/coordinator.yaml</code>。</p>
+<p>要删除答卷、邮箱或投递记录，请写信给 <code>support@intake.llc</code>，注明是否也要退出中转。请勿附上准入码。</p>
+<p>普通卸载默认保留数据和主机身份，详见<a href="/docs/install#卸载">安装 · 卸载</a>。运行 <code>vibench uninstall --purge-data --yes</code> 会删除本地数据和这台 Mac 的身份，手机和其他设备都要重新配对。本地清理不会释放中转名额，重新加入前请联系维护者撤销旧资格再发新码。</p>
+<p>两种卸载都不会删掉 <code>PATH</code> 那一行、清掉系统授权记录（可自己运行 <code>tccutil reset All dev.vibench.host</code>）或改动 <code>~/.agents/coordinator.yaml</code>。</p>
     </article>
     <footer><nav aria-label="翻页"><a rel="prev" href="/docs/phone"><small>上一篇</small>在手机上用</a>
 <a rel="next" href="/docs/upgrade"><small>下一篇</small>升级</a></nav></footer>

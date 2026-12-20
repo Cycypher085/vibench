@@ -5,19 +5,39 @@ import { createConnection } from 'node:net';
 import { z } from 'zod';
 import type { Store } from './store.ts';
 import type { Relay } from './relay.ts';
+import { memberId } from './members.ts';
 
 const id = z.string().min(1).max(100);
 const adminSchema = z.discriminatedUnion('command', [
+  z.strictObject({ command: z.literal('member.show'), id: memberId }),
+  z.strictObject({
+    command: z.enum(['member.suspend', 'member.replace', 'member.resume']),
+    id: memberId,
+    revision: z.int().nonnegative(),
+  }),
   z.strictObject({ command: z.literal('invite.create'), note: z.string().max(200).default('') }),
   z.strictObject({ command: z.literal('invite.list') }),
   z.strictObject({ command: z.literal('invite.revoke'), id }),
   z.strictObject({ command: z.literal('host.list') }),
   z.strictObject({ command: z.literal('host.revoke'), id }),
-  z.strictObject({ command: z.literal('health') }), z.strictObject({ command: z.literal('stats') }),
+  z.strictObject({ command: z.literal('health') }),
+  z.strictObject({ command: z.literal('stats') }),
 ]);
 export function dispatchAdmin(store: Store, relay: Relay | undefined, input: unknown): unknown {
   const message = adminSchema.parse(input);
   switch (message.command) {
+    case 'member.show':
+      return store.showMember(message.id);
+    case 'member.replace':
+    case 'member.suspend':
+    case 'member.resume': {
+      const action =
+        message.command === 'member.replace' ? 'replace' : message.command === 'member.suspend' ? 'suspend' : 'resume';
+      const hostId = store.changeMember(message.id, action, message.revision);
+      // No await between committing revocation, detaching all peers and allowing another grant.
+      if (hostId) relay?.disconnectRevoked(hostId);
+      return store.showMember(message.id);
+    }
     case 'invite.create': return store.createInvite(message.note);
     case 'invite.list': return store.listInvites();
     case 'invite.revoke': return store.revokeInvite(message.id);
@@ -28,7 +48,12 @@ export function dispatchAdmin(store: Store, relay: Relay | undefined, input: unk
   }
 }
 export function safeAdminError(error: unknown) {
-  return error instanceof Error && error.message === 'invite_used_revoke_host' ? error.message : 'admin_failed';
+  return error instanceof Error &&
+    ['invite_used_revoke_host', 'member_revision_conflict', 'member_suspended', 'member_not_suspended'].includes(
+      error.message,
+    )
+    ? error.message
+    : 'admin_failed';
 }
 async function removeStaleSocket(path: string) {
   if (!existsSync(path)) return;
@@ -68,7 +93,7 @@ export function adminRequest(socketPath: string, input: unknown): Promise<unknow
       res.on('end', () => {
         try {
           const response = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-          if (res.statusCode !== 200) reject(new Error(response.error === 'invite_used_revoke_host' ? response.error : 'admin_failed'));
+          if (res.statusCode !== 200) reject(new Error(safeAdminError(new Error(response.error))));
           else resolve(response.result);
         } catch { reject(new Error('admin_failed')); }
       });

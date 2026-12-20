@@ -2,12 +2,13 @@ import { useMutation } from '@tanstack/react-query';
 import { KeyRound, QrCode as QrCodeIcon, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { usePasskeys, useRelayStatus } from '@/app/queries.ts';
-import { api, queryClient } from '@/app/runtime.ts';
+import { api, hosted, queryClient } from '@/app/runtime.ts';
 import { ApiFault, CautionBox, FaultBox, RowsSkeleton } from '@/components/panel.tsx';
 import { QrCode } from '@/components/qr-code.tsx';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { CommandBlock, Section, useTick } from '@/features/devices/device-parts.tsx';
+import { RelayJoin } from './RelayJoin.tsx';
 import { EditableName } from './EditableName.tsx';
 import { NotVerified, usePasskeyVerification } from './PasskeyVerifySheet.tsx';
 import { OutcomeUnknownError } from '@/lib/api/client.ts';
@@ -190,6 +191,14 @@ function LinkMaker() {
   });
   const maker = status.isPending ? undefined : linkMaker(status.data);
   const refused = pairingReasonOf(create.error);
+  if (!hosted.connection && maker?.kind === 'unavailable' && maker.reason === 'relay_unjoined')
+    return (
+      <section className="rounded-lg border border-panel-edge bg-card p-4">
+        <h3 className="text-sm font-semibold">连接新设备</h3>
+        <p className="mt-1 text-sm text-muted-foreground">先让这台 Mac 加入中转，再用手机扫码登记通行密钥。</p>
+        <RelayJoin />
+      </section>
+    );
   return (
     <div className="space-y-3">
       {link ? (

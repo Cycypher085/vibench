@@ -512,6 +512,7 @@ export function serverEnv(
   };
   const optional: [string, Scalar | undefined][] = [
     ['VIBENCH_HOST_NAME', s.host.name],
+    ['VIBENCH_PORTLESS_NAME', s.portless.name],
     ['VIBENCH_PUSH_PROXY', s.server.pushProxy],
     ['VIBENCH_PUSH_SUBJECT', s.server.pushSubject],
     ['VIBENCH_LOGIN_TTL_DAYS', s.server.loginTtlDays],

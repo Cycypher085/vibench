@@ -26,18 +26,18 @@ RELAY_USER = ['runuser', '-u', 'vibench-relay', '--']
 # Run as the relay user (python3 -I - <database>, program on stdin): writes a consistent copy of the live database to
 # stdout. A link the relay user planted then reaches nothing it could not read already; root only writes the bytes.
 # The deploy repo's backup-vibench-relay.sh runs the same program.
-SNAPSHOT_READER = '''import os, sqlite3, stat, sys
+SNAPSHOT_READER = """import os, sqlite3, stat, sys
 path = sys.argv[1]
 info = os.lstat(path)
 if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid():
     sys.exit('relay database must be a regular file owned by the relay user')
 source = sqlite3.connect('file:' + path + '?mode=ro', uri=True)
-if source.execute('PRAGMA user_version').fetchone()[0] != 1:
+if source.execute('PRAGMA user_version').fetchone()[0] not in (1, 2):
     sys.exit('unsupported live schema: explicit migration/restore required')
 copy = sqlite3.connect(':memory:')
 source.backup(copy)
 sys.stdout.buffer.write(copy.serialize())
-'''
+"""
 SANDBOX_FILES = ['sandbox/frame.html', 'sandbox/frame.js']
 IMMUTABLE = 'public, max-age=31536000, immutable'
 # Never answered with index.html: the service worker owns /__download/, the others belong to a Mac host.
@@ -144,8 +144,16 @@ def validate(directory, args):
         ):
             raise ValueError('invalid page sandbox in hosted manifest')
     elif (
-        not {'node/bin/node', 'src/main.mjs', 'src/cli.mjs', 'src/smoke.mjs', 'drizzle/0001-initial.sql'} <= set(files)
-        or manifest.get('schemaVersion') != 1
+        not {
+            'node/bin/node',
+            'src/main.mjs',
+            'src/cli.mjs',
+            'src/smoke.mjs',
+            'drizzle/0001-initial.sql',
+            'drizzle/0002-members.sql',
+        }
+        <= set(files)
+        or manifest.get('schemaVersion') != 2
     ):
         raise ValueError('unsupported relay bundle/schema')
     return manifest
@@ -210,7 +218,7 @@ def private_directory(path):
     return path
 
 
-def snapshot_relay(build):
+def read_relay():
     """Read the live database as the relay user; write the copy into root's directory, never through a link."""
     read = subprocess.run(
         [*RELAY_USER, sys.executable, '-I', '-', str(RELAY_DATABASE)],
@@ -223,12 +231,31 @@ def snapshot_relay(build):
         raise ValueError('snapshot failed: ' + read.stderr.decode(errors='replace').strip()[-300:])
     if not read.stdout.startswith(b'SQLite format 3\x00'):
         raise ValueError('snapshot is not a SQLite database')
+    return read.stdout
+
+
+def snapshot_relay(build):
+    data = read_relay()
     # Named after the target build: on deploy, the release directory is still the random staging dir.
     snapshot = private_directory(PRE_RELEASE_BACKUPS) / (time.strftime('%Y%m%dT%H%M%S') + '-' + build + '.sqlite')
     descriptor = os.open(snapshot, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(descriptor, 'wb') as output:
-        output.write(read.stdout)
+        output.write(data)
         os.fsync(output.fileno())
+
+
+def restore_relay_program(root, old):
+    if old and json.loads((root / 'releases' / old / 'build.json').read_text())['schemaVersion'] == 1:
+        # The first v2 process may have committed before its health check failed. Stop it
+        # before checking the schema so a pending restart cannot migrate behind our back.
+        command(['systemctl', 'stop', 'vibench-relay'])
+        # SQLite user_version is the big-endian word at offset 60. Never open relay data as root.
+        if int.from_bytes(read_relay()[60:64], 'big') != 1:
+            command(['systemctl', 'restart', 'vibench-relay'])
+            return False
+    switch(root, old)
+    command(['systemctl', 'restart' if old else 'stop', 'vibench-relay'])
+    return True
 
 
 def relay_prepare(directory, build, args):
@@ -426,9 +453,15 @@ def transaction(args):
         print(json.dumps({'ok': True, 'current': manifest['build'], 'previous': old}))
     except Exception as error:
         if switched:
-            switch(root, old)
             if args.kind == 'relay' and not args.local_test:
-                command(['systemctl', 'restart' if old else 'stop', 'vibench-relay'])
+                if not restore_relay_program(root, old):
+                    print(
+                        json.dumps({'ok': False, 'error': str(error), 'restored': None, 'retained': manifest['build']}),
+                        file=sys.stderr,
+                    )
+                    raise
+            else:
+                switch(root, old)
         print(json.dumps({'ok': False, 'error': str(error), 'restored': old}), file=sys.stderr)
         raise
     finally:

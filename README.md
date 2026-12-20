@@ -63,9 +63,11 @@ Agent 仍会与对应的模型服务商通信。
 
 ### 当前状态
 
-**1.0.0 稳定版已发布。** 请按[安装指南](https://vibench.dev/docs/install)在 Mac 上安装并完成第一次设置。
+**当前稳定版为 1.1.0。** 请按[安装指南](https://vibench.dev/docs/install)在 Mac 上安装并完成第一次设置。
 
-手机连回来需要邀请码，[向我索取](https://vibench.dev/survey)。没有也不耽误，先在 Mac 上用，功能一点不少。
+只在 Mac 上用可以跳过中转。手机要连回来，请先[填写调查](https://vibench.dev/survey)，等维护者人工发邀请码。安装时跳过了这一步，可以在 Mac 终端运行 `vibench relay join`，按提示粘贴。
+
+下一版开放自动发码后，新申请者可在邮件中收到一次性准入码，直接在设置向导第 4 步或「账号 → 连接新设备」加入中转。请勿转发，别人拿到后可能先用掉。详见[手机配对与换机](https://vibench.dev/docs/phone)。
 
 不用装 App。iPhone 先添加到主屏幕，才能收到通知。
 

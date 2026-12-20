@@ -5,6 +5,7 @@ import { validate } from '../worker/validate.ts';
 
 const sample = {
   version: form.version,
+  ...(form.version >= 2 ? { consent: true } : {}),
   email: ' name@example.org ',
   website: '',
   elapsed_ms: 3000,

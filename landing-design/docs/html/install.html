@@ -48,7 +48,7 @@
 </ul>
 <p>装之前还有两件事先知道：</p>
 <ul>
-<li>想在手机上用需要邀请码，没有也不耽误，Mac 上的浏览器里什么都能做。</li>
+<li>想在手机上用，可以先去<a href="/survey">调查页</a>留邮箱。1.1.0 由维护者人工发邀请码。下一版开放自动发码后，新申请可通过邮件收到准入码。只在 Mac 上用可以跳过。</li>
 <li>Vibench 里的 Agent 不会每一步停下来问你，和你在终端里放手让它做一样。它能做什么，取决于你在<a href="/docs/setup#第-1-步系统授权">第一次设置</a>里给 Vibench 的系统授权，细节见<a href="/docs/privacy">隐私与数据</a>。</li>
 </ul>
 <h2 id="运行一行命令">运行一行命令</h2>
@@ -60,7 +60,7 @@
 <p>装好后会自动进入 <code>vibench setup</code>，首次不需要另开终端。如果这台 Mac 上装了 Portless，开始前可能会先问是否登记本地 HTTPS 入口（例如 <code>https://vibench.localhost</code>），同意后后面的向导地址也会换成这个 HTTPS 地址。接下来按顺序过四步：</p>
 <ol>
 <li><strong>账号</strong>：设置登录网页用的用户名和密码（至少 8 个字符，输入时不显示，输两次），不能跳过。</li>
-<li><strong>中转</strong>：手机经中转连回这台 Mac，有三个选项——<code>1)</code> 粘贴邀请码加入 Vibench 的中转、<code>2)</code> 自建的中转、<code>3)</code> 先跳过，直接回车默认选 <code>1</code>。没有邀请码就输入 <code>3</code> 跳过，或者选 <code>1</code> 后在下一行询问邀请码时直接留空回车，以后拿到再运行 <code>vibench relay join</code>。</li>
+<li><strong>中转</strong>有三个选项。按回车默认选 <code>1</code> 加入官方中转，等提示后再粘贴码（1.1.0 称「邀请码」，下一版称「准入码」）。自建中转选 <code>2</code>。还没有码就选 <code>3</code> 跳过，或在询问码时留空回车。以后按<a href="/docs/setup#第-4-步手机">第一次设置的第 4 步</a>加入。</li>
 <li><strong>本机</strong>：自动完成配对，不用输入。接着会问 Claude Code 要不要经代理访问 API，不用就直接回车。</li>
 <li><strong>后台服务</strong>：把后台服务注册成登录后自动启动。</li>
 </ol>
@@ -89,12 +89,13 @@
 <p>如果想连数据和主机身份一起彻底删掉，运行：</p>
 <pre><code class="language-sh">vibench uninstall --purge-data --yes
 </code></pre>
-<p>这样清理后，以后重装时手机和其他设备都要重新配对，中转也要用新的邀请码加入。</p>
-<p>无论哪种卸载，有三样东西不会自动动，不需要的话自己清理：</p>
+<p>这样清理后，手机和其他设备都要重新配对。删除本机身份不会释放官方中转名额。换 Mac 或清除身份前，请用申请邮箱联系 <code>support@intake.llc</code>，请维护者撤销旧主机资格后再发新码。已兑换的码不能复用，联系时不要附上码。</p>
+<p>无论哪种卸载，以下几项都不会自动清理，不需要的话自行处理（打算重装可以先留着，想彻底从头设置就一并清掉）：</p>
 <ul>
-<li><code>~/.zprofile</code>（或 <code>~/.bash_profile</code>）末尾那行 <code>export PATH=...</code> 不会删。</li>
-<li>macOS 系统设置里的授权记录不会清；要清掉可以在终端运行 <code>tccutil reset All dev.vibench.host</code>。</li>
-<li><code>~/.agents/coordinator.yaml</code> 配置文件不会动。</li>
+<li><strong>终端 <code>PATH</code> 行</strong>：<code>~/.zprofile</code>（如果 <code>~/.bash_profile</code> 存在也会加）里的 <code>export PATH="$HOME/.vibench/bin:$PATH"</code> 不会自动删除。如果配置文件是指向 dotfiles 仓库的软链接，手动删这行会改到仓库里的文件；删掉后重装时，安装脚本会把它追加到文件末尾。</li>
+<li><strong>系统授权记录</strong>：不会自动清除。在终端运行 <code>tccutil reset All dev.vibench.host</code> 可以清掉 <code>Vibench.app</code> 的记录；旧版曾按程序路径记下的授权不会一起清除，需要的话去「系统设置」→「隐私与安全性」里检查。</li>
+<li><strong>浏览器网页应用与网站数据</strong>：如果在 Chrome 里把 Vibench 安装成了网页应用，需要在 Chrome 里单独卸载；想从头设置，也一并清除这个站点的网站数据，以免重装后沿用旧登录或缓存页面。</li>
+<li><strong>配置文件</strong>：<code>~/.agents/coordinator.yaml</code> 不会动。</li>
 </ul>
     </article>
     <footer><nav aria-label="翻页"><a rel="prev" href="/docs/"><small>上一篇</small>文档</a>

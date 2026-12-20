@@ -53,7 +53,7 @@ export const ROUTE_WORDS: ReadonlySet<string> = new Set([
   ...['check', 'claude-api-credentials', 'claude-runtime-settings', 'cli', 'clients', 'comments', 'compact'],
   ...['compaction', 'continue', 'coordinators', 'decide', 'deny', 'devices', 'end', 'execute', 'fast-forward'],
   ...['files', 'follow-up-agent-settings', 'herdr', 'history', 'interrupt', 'issue-choices', 'issues', 'items'],
-  ...['link', 'login', 'logout', 'main-branch', 'me', 'merge', 'messages', 'methods', 'monitor'],
+  ...['join', 'link', 'login', 'logout', 'main-branch', 'me', 'merge', 'messages', 'methods', 'monitor'],
   ...[
     'move',
     'now',

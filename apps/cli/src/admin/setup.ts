@@ -25,7 +25,7 @@ import { installApp } from './app.ts';
 import { confirm } from './io.ts';
 import { LABELS, plistPath } from './launchd.ts';
 import { relayStatus } from './node-admin.ts';
-import { askPassword, relayJoin, setUser } from './ops.ts';
+import { APPLY_CODE, askPassword, askRelayCode, relayJoin, REVOKED, setUser } from './ops.ts';
 import { pairCode } from './owner.ts';
 import { nameState, portlessRoutes, runWithSystem } from './portless.ts';
 import { dispatcherOnline, logOf, pathSnapshot, serverHealthy, waitFor } from './services.ts';
@@ -222,13 +222,16 @@ async function relayStep(ctx: AdminContext, config: HostConfig): Promise<HostCon
     ctx.io.out(`已经加入了 ${status.relayUrl ?? ''}。\n`);
     return config;
   }
-  if (status.membership === 'revoked')
-    ctx.io.out('这台主机的中转资格已被撤销：先 vibench relay leave --yes，再用新的邀请码加入。\n');
+  if (status.membership === 'revoked') {
+    ctx.io.out(REVOKED + '\n');
+    return config;
+  }
+  ctx.io.out(APPLY_CODE + '\n');
   const choice = (
-    await ctx.io.ask('手机经中转连这台 Mac：1) 粘贴邀请码加入 Vibench 的中转  2) 自建的中转  3) 先跳过  [1]：')
+    await ctx.io.ask('手机经中转连这台 Mac：1) 粘贴准入码加入 Vibench 的中转  2) 自建的中转  3) 先跳过  [1]：')
   ).trim();
   if (choice === '3') {
-    ctx.io.out('跳过了。以后用 vibench relay join 加入。\n');
+    ctx.io.out('跳过了。以后用 vibench relay join 加入，或在本机网页的「账号 → 连接新设备」继续。\n');
     return config;
   }
   let url: string | undefined;
@@ -245,9 +248,9 @@ async function relayStep(ctx: AdminContext, config: HostConfig): Promise<HostCon
     if (!(await waitFor(() => serverHealthy(s), s.service.healthSeconds)))
       throw new Error(`Server 换了托管网页的地址之后没有起来：看 ${logOf(ctx, 'server')}`);
   } else if (choice && choice !== '1') throw new Error(`没有这个选项：${choice}`);
-  const invite = (await ctx.io.ask('邀请码（输入不显示）：', { secret: true })).trim();
+  const invite = (await askRelayCode(ctx)).trim();
   if (!invite) {
-    ctx.io.out('没有输入邀请码，跳过了。以后用 vibench relay join 加入。\n');
+    ctx.io.out('没有输入准入码，跳过了。以后可重新运行 vibench setup 加入。\n');
     return config;
   }
   const joined = relayJoin(ctx, invite, url);

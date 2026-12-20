@@ -18,11 +18,25 @@ async function request(server: TestServer, name = '终端') {
   return response.body;
 }
 
-it('Deck 全部读写只允许 Web 登录，命令行最高权限和做事会话都不能访问', async () => {
+it('最高权限命令行客户端和做事会话均不能加入中转', async () => {
   const server = await startTestServer();
   const { sessionId } = await startSession(server);
   const session = new ApiClient(server.url, {
     'X-Vibench-Session': sessionId, Authorization: 'Bearer ' + agentEnvOf(server, sessionId).VIBENCH_SESSION_AUTH,
+  });
+  for (const api of [session, await approved(server, 'start')]) {
+    const result = await api.post('/api/relay/join', { code: 'ri_' + 'x'.repeat(43) });
+    expect(result.status).toBe(403);
+    expect(result.body.error.code).toBe('relay_join_forbidden');
+  }
+});
+
+it('Deck 全部读写只允许 Web 登录，命令行最高权限和做事会话都不能访问', async () => {
+  const server = await startTestServer();
+  const { sessionId } = await startSession(server);
+  const session = new ApiClient(server.url, {
+    'X-Vibench-Session': sessionId,
+    Authorization: 'Bearer ' + agentEnvOf(server, sessionId).VIBENCH_SESSION_AUTH,
   });
   for (const [api, status] of [[server.anonymous(), 401], [session, 403], [await approved(server, 'start'), 403]] as const) {
     for (const path of ['projects', 'issues', 'issues/id', 'coordinators', 'stats', 'attention', 'issue-events'])

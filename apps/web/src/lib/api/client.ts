@@ -27,6 +27,7 @@ import type {
   AttachmentUpload,
   AuthMethods,
   HostRelayStatus,
+  RelayJoinRequest,
   Category,
   CreateSessionInput,
   CancelIssueInput,
@@ -369,6 +370,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
     authMethods: () => get<AuthMethods>('/api/auth/methods'),
     /** The host's relay membership and whether a pairing link can be made now (kb/docs/server-api.md「登录」). */
     relayStatus: () => get<HostRelayStatus>('/api/relay/status'),
+    relayJoin: (input: RelayJoinRequest) => post<HostRelayStatus>('/api/relay/join', input),
 
     // ---- passkeys: logging in and pairing a device through its tunnel (403 tunnel_required elsewhere) ----
     passkeyLoginOptions: () => post<WebAuthnJSON>('/api/auth/passkey/login/options'),

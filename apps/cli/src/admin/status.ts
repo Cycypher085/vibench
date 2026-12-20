@@ -10,6 +10,7 @@ import { readConfig } from './config.ts';
 import type { AdminContext } from './context.ts';
 import { LABELS, SERVICES, type ServiceName } from './launchd.ts';
 import { readBuild, readRelease } from './manifest.ts';
+import { APPLY_CODE, REVOKED } from './ops.ts';
 import { relayStatus, type RelayStatus } from './node-admin.ts';
 import { serverStatus, type ServerStatus } from './owner.ts';
 import { linkedVersion, readMarker, type Marker } from './state.ts';
@@ -153,8 +154,8 @@ function relayLine(relay: HostStatus['relay']): string {
   if ('error' in relay) return `中转：读不到（${relay.error}）`;
   if (relay.membership === 'joined')
     return `中转：已加入 ${relay.relayUrl ?? ''}，${relay.enabled ? relay.connection : '已关闭（vibench relay on 打开）'}`;
-  if (relay.membership === 'revoked') return '中转：资格已被撤销（vibench relay leave --yes 后用新邀请码加入）';
-  return '中转：没有加入（vibench relay join，或重新运行 vibench setup）';
+  if (relay.membership === 'revoked') return `中转：${REVOKED}`;
+  return `中转：没有加入（vibench relay join，或在本机网页的「账号 → 连接新设备」继续）。${APPLY_CODE}`;
 }
 
 function serverLines(server: HostStatus['server']): string[] {

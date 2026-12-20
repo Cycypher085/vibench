@@ -9,11 +9,12 @@ import type { PasskeyLink } from '@/lib/api/types.ts';
 import { linkMaker, pairingReasonOf, pairingUnavailableText } from '@/lib/pairing/host-status.ts';
 import { PasskeyVerificationDeclined, withPasskeyVerification } from '@/lib/passkey-verification.ts';
 import { stepStatus } from '@/lib/setup-guide.ts';
+import { RelayJoin } from '../account/RelayJoin.tsx';
 import { usePasskeyVerification } from '../account/PasskeyVerifySheet.tsx';
 import { usePhone } from '../coordinator/CoordinatorFrame.tsx';
 import { Ic } from '../coordinator/parts.tsx';
 import { useTick } from '../devices/device-parts.tsx';
-import { Btn, Cmd, Group, LinkButton, StepPage, useDeviceWords, useGuide } from './parts.tsx';
+import { Btn, Group, LinkButton, StepPage, useGuide } from './parts.tsx';
 
 const TITLE = '在手机上看进展、做决定';
 
@@ -39,14 +40,18 @@ export function PhoneStep() {
   const maker = relay.isPending ? undefined : linkMaker(relay.data);
   if (status !== 'done' && maker?.kind === 'unavailable')
     return maker.reason === 'relay_unjoined' ? (
-      <NotJoined foot={skipping('以后拿到邀请码，从账号页的「连接新设备」接着做。')} />
+      <NotJoined foot={skipping('稍后可在本机「账号 → 连接新设备」继续。')} />
     ) : (
       <StepPage title={TITLE} lede={`${maker.text}。`} foot={skipping('以后从账号页的「连接新设备」也能连。')} />
     );
   return (
     <StepPage
       title={TITLE}
-      lede="Coordinator 有事问你时，手机会收到通知，点开就能回答。"
+      lede={
+        maker?.kind === 'available' && maker.note
+          ? maker.note
+          : 'Coordinator 有事问你时，手机会收到通知，点开就能回答。'
+      }
       foot={
         status === 'done'
           ? {
@@ -66,33 +71,10 @@ export function PhoneStep() {
 }
 
 function NotJoined({ foot }: { foot: React.ComponentProps<typeof StepPage>['foot'] }) {
-  const device = useDeviceWords();
   return (
-    <StepPage
-      title={TITLE}
-      lede="手机经 Vibench 的中转连到这台 Mac，内容全程加密，中转看不到。用它需要一个邀请码。"
-      foot={foot}
-    >
+    <StepPage title={TITLE} lede="手机经中转连接这台 Mac，内容全程加密。跳过这一步也能使用全部本机功能。" foot={foot}>
       <Group name="先让这台 Mac 加入中转">
-        <div className="sg-row">
-          <span className="mark">
-            <Ic name="info" />
-          </span>
-          <div className="name">有邀请码</div>
-          <div className="act" />
-          <p className="wide">
-            在「{device}」的终端里运行，按提示输入邀请码。加入以后，这一页会自己变成二维码。
-          </p>
-          <Cmd text="vibench relay join" />
-        </div>
-        <div className="sg-row">
-          <span className="mark">
-            <span className="sg-ring" />
-          </span>
-          <div className="name">没有邀请码</div>
-          <div className="act" />
-          <p className="wide">先跳过。在这台 Mac 的浏览器里，Vibench 什么都能做。</p>
-        </div>
+        <RelayJoin guide />
       </Group>
     </StepPage>
   );

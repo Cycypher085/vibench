@@ -26,12 +26,16 @@ function validChoice(q: (typeof form.questions)[keyof typeof form.questions], va
     );
   return allowed(value);
 }
-export function validate(body: unknown): string[] {
+export function validate(body: unknown, version = form.version): string[] {
   if (
     !record(body) ||
-    body.version !== form.version ||
+    body.version !== version ||
+    (version >= 2 && body.consent !== true) ||
     !record(body.answers) ||
-    Object.keys(body).some((k) => !['version', 'answers', 'email', 'website', 'elapsed_ms'].includes(k)) ||
+    Object.keys(body).some(
+      (k) =>
+        !(version >= 2 && k === 'consent') && !['version', 'answers', 'email', 'website', 'elapsed_ms'].includes(k),
+    ) ||
     !bounded(body.website, 256) ||
     typeof body.elapsed_ms !== 'number' ||
     !Number.isSafeInteger(body.elapsed_ms) ||
@@ -53,7 +57,11 @@ export function validate(body: unknown): string[] {
   }
   if ('message' in answers && !bounded(answers.message, form.messageMax)) errors.push('message');
   if (Object.keys(answers).some((k) => !keys.has(k))) errors.push('answers');
-  const email = typeof body.email === 'string' ? body.email.trim() : '';
+  if (!validEmail(body.email)) errors.push('email');
+  return errors;
+}
+export function validEmail(value: unknown) {
+  const email = typeof value === 'string' ? value.trim() : '';
   const [user, host] = email.split('@');
   if (
     email.length > 254 ||
@@ -65,6 +73,6 @@ export function validate(body: unknown): string[] {
     email.includes('..') ||
     host.split('.').some((x) => !x || x.length > 63 || x.startsWith('-') || x.endsWith('-'))
   )
-    errors.push('email');
-  return errors;
+    return false;
+  return true;
 }

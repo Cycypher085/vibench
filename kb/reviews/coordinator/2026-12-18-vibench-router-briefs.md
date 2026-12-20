@@ -9,7 +9,7 @@ tags:
 
 # 回顾：vibench「小范围发布」里，Router 把没分析过的问题交给 Worker 时写了什么
 
-- Coordinator：`crd_01MA0TJ0E1YMM5MBBEHRJMCRBT`（live），Router 模式 `in-project`，模型 Opus 5 medium
+- Coordinator：`Coordinator-01`（live），Router 模式 `in-project`，模型 Opus 5 medium
 - 范围：只看 Router 开 `plan` Worker 的 16 次（2026-12-17 09:46 至 12-18 19:37），以及它当时给用户的回复
 - 工具：`pnpm coordinator:inspect <ID> --json --db ~/.vibench/data/vibench.sqlite`，导出和脚本在 `tmp/2026-12-18-router-scoping-prompt/`，不进仓库
 - 状态：用户已定（D72），改法写成 [plan](../../plans/2026-12-18-router-briefs-by-source.md)，提示词还没有改
@@ -159,3 +159,57 @@ Sonnet 基线也复现了自拟步骤。复核发现已定任务的基线要求�
 
 - [Router 交给 Worker 的内容按出处写，自己的猜测不写](../../plans/2026-12-18-router-briefs-by-source.md)：这次回顾转成的 plan
 - [让 Router 看到各 role 的说明，没定下来的工作先规划再实现](../../plans/2026-12-15-router-roles-and-planning-first.md)：上一次改这几句提示词的 plan，治的是相反的毛病
+
+## live 复查（2026-12-19，T9）
+
+- **一句话结论**：两处改动在运行侧都已按预期生效——按出处派活在 5 个规划类样本（含长对话后段）里不再自拟步骤或猜测原因；`message_worker` 在 13/13 带 `task` 的接受调用里只附短提示、Worker 对新 Task 均按需 `read`。**暂不建议大改提示词**；可选小修是把 `open_worker.message` 的说明对齐到逐字保留；新会话下 Router 是否少带重复 `task` 仍需更多样本。
+- **范围与方法**：只读查询 live 库 `~/.vibench/data/vibench.sqlite`、设备库 `sessions.sqlite`（仅查会话元数据）和 Router transcript（仅核对提示词快照是否含新版说明）。`bee161485` 于 `2026-12-18T14:44:55Z` 随 `0f3ee0bbd` 上 live（`Coordinator-02` 的 `og-plan` E:4 在 `14:20:40Z`，早于上线，不计入）。`69bca9dc0` **实际于 `2026-12-19T10:31:15Z` 随 `t145-release` 发布的 `c26133115` 上 live**（早于 T9 原以为的 T8 `f778721b8` / `11:20:56Z`）。
+
+### 一、按出处派活（`bee161485`）
+
+5 个 `plan` / `design` / `advisor` 样本，另附 1 个未分析的查因样本（`chore`）。前 5 个中，E:3586/3587 取自长对话后段（`Coordinator-01` 第 26 个 Router 会话）。
+
+| Coordinator | 记录编号 | Worker · 角色 · Task | 结论 |
+|---|---|---|---|
+| `Coordinator-01` | E:3586 / E:3587 | `task-resend-investigation` · `plan` · T144 | **通过**（长对话后段，Router 会话已载入新版规则）。用户原话（E:3585）在 Task 与消息里均逐字原样；事实全带出处（E:3585、E:3576、D74）且写明未查内容；无自拟步骤、猜测或额外要求；回复 E:3588 未预设原因。 |
+| `Coordinator-03` | E:6 | `release-remaining-review` · `plan` · 无 | **基本通过，小偏差**。事实带来源（#140 与附件），写明未核对真实状态，无自拟步骤或猜测；仅用户原话（E:1）里的 `.` 改成 `。`、`\n\n` 被压平。 |
+| `Coordinator-03` | E:74 / E:75 | `worker-pin-color-design` · `design` · T10 | **基本通过，小偏差**。Task 逐字保留原话（E:73），标明 `kb/todo` 未读、D1 限制，无自拟实现步骤或猜测；`open_worker` 消息压平换行并加句号；Task 内一句「按本 Coordinator 流程先由 design 做原型并写 plan」未标来源。 |
+| `Coordinator-03` | E:153 | `router-miss-investigation` · `advisor` · 无 | **通过**。原话（E:148）逐字原样；事实带来源（E:130、E:131、E:145、`read_status`），写明未核对部分；无猜测；回复 E:154 同样克制。 |
+| `Coordinator-03` | E:287 / E:288 | `stable-1-0-1-plan` · `plan` · T14 | **基本通过，轻微偏差**（Router 新会话 s2）。Q23 选项原文引用准确；事实全带出处（`0f3ee0bbd`、E:278、E:206、D5–D7、D1）；无猜测原因。Task 末尾带了文档名示例 `kb/docs/deployment.md`，略越过「不加示例」，但未预设结论。 |
+| `Coordinator-03` | E:244（补充） | `router-effort-investigation` · `chore` · 无 | **通过**。两段原话（E:239、E:243）均逐字原样；事实带来源（`initial_instructions`、`read_status`、E:178），写明未读内容；回复 E:242 主动标注「这是猜测，没验证」。 |
+
+规律：`create_task.content` 全部逐字保留了原话，而 `open_worker.message` 在 E:6、E:75 出现换行压平或标点微改，与 `packages/prompts/src/coordinator/work-tools.ts:73` 的 `open_worker.message` 仍写着 `"Preserve the user's own words where possible."` 吻合。
+
+### 二、`message_worker` 不再附 Task 全文（`69bca9dc0`）
+
+自 `2026-12-19T10:31:15Z`（`c26133115` 升级）起 live 共 **18 次** `message_worker`（17 次接受、1 次因用户接管拒收 E:268），全部在 `Coordinator-03`。其中 T8（`11:20:56Z`）之后有 **3 次**（E:274、E:276、E:298）。这期间没有 Worker 发生换会话（`crd_worker_sessions` 无多会话记录）；标记「升级后」的是 Dispatcher 重启恢复同一会话。
+
+| Coordinator | 记录编号 | Worker · Task | 投递与 `read` | 结论 |
+|---|---|---|---|---|
+| `Coordinator-03` | E:116 | `nongit-phase3-api` · T3（重复，升级后） | 短格式 | 格式通过；R1 重复带 `task`；Worker 未做偏 |
+| `Coordinator-03` | E:118 | `worker-pin-color-design` · T10（重复，升级后） | 短格式 | 格式通过；R1 重复带 `task`；Worker 未做偏 |
+| `Coordinator-03` | E:123 | `nongit-phase3-api` · 无 | 无 `task` | 符合新说明；Worker 另自行 `read T3` |
+| `Coordinator-03` | E:136 | `t145-release` · 无 | 无 `task` | 符合新说明 |
+| `Coordinator-03` | E:157 | `worker-pin-color-design` · T10（重复） | 短格式 | 格式通过；R1 重复带 `task`；完成定稿 |
+| `Coordinator-03` | E:175 | `nongit-phase3-api` · T4（新派） | 短格式，紧接着 `read T4` | **(a)(b)(c) 全通过** |
+| `Coordinator-03` | E:199 | `fda-probe-fix` · T12（重复） | 短格式，紧接着 `read Q18`、`T12` | 格式通过；R1 重复带 `task`；复验通过 |
+| `Coordinator-03` | E:208 | `fda-probe-fix` · 无 | 无 `task` | 符合新说明；Worker 自行 `read T12` |
+| `Coordinator-03` | E:212 | `multi-window` · T11（重复） | 短格式 | 格式通过；R1 重复带 `task`；未做偏 |
+| `Coordinator-03` | E:213 | `worker-pin-color-impl` · T13（重复） | 短格式 | 格式通过；R1 重复带 `task`；未做偏 |
+| `Coordinator-03` | E:222 | `multi-window` · T11（重复，升级后） | 短格式 | 格式通过；R1 重复带 `task`；合并完成 |
+| `Coordinator-03` | E:228 | `worker-pin-color-impl` · T13（重复） | 短格式 | 格式通过；R1 重复带 `task`；合并完成 |
+| `Coordinator-03` | E:251 | `router-effort-investigation` · 无 | 无 `task` | 符合新说明 |
+| `Coordinator-03` | E:254 | `deploy-live-1-1` · T8（重复） | 短格式 | 格式通过；R1 重复带 `task`；未做偏 |
+| `Coordinator-03` | E:268 | `install-acceptance` · T1（重复） | 拒收（用户接管） | 不计入投递 |
+| `Coordinator-03` | E:274（T8 后） | `install-acceptance` · T1（重复） | 短格式 | 格式通过；R1 重复带 `task`；报告完成 |
+| `Coordinator-03` | E:276（T8 后） | `deploy-live-1-1` · T8（重复，升级后） | 短格式 | 格式通过；R1 重复带 `task`；核对完成 |
+| `Coordinator-03` | E:298（T8 后，R2） | `stable-1-0-1-plan` · T15（新派） | 短格式，紧接着 `read T15` | **(a)(b)(c) 全通过** |
+
+- **(a) 格式**：13/13 带 `task` 的接受调用均只附 `Task Tn: <标题>. Use read to get the Task content if you don't know it.`，按长度粗估合计省去约 1.26 万字重复正文。
+- **(b) 少带 `task`**：17 次接受调用里 4 次不带、2 次新派、11 次重复带了已有 Task。但这 11 次全出自 `R1`（`会话-01`，`09:53:26Z` 早于 `c26133115` 启动，transcript 的 `prompt_snapshot` 仍只有旧说明 `"optionally assigning a Task"`；恢复后未写入新的 `prompt_snapshot`，因此无法单凭 transcript 判断恢复时 live MCP `tools/list` 是否给了新说明，且上下文已有旧用法惯性）。已确认加载新说明的新会话 `R2`（`会话-02`，`11:23:55Z` 起）目前只有 E:298 一次调用（新派 T15），尚不足以对新会话的 (b) 下定论。
+- **(c) 按需 `read`**：2 次新派（E:175 T4、E:298 T15）的 Worker 都立刻调用了 `read`；17 个回合全部 `completed`，未见因缺 Task 正文而做偏的例子。
+
+### 建议（交 Router 与用户定，本次不改提示词）
+
+1. **按出处派活**：效果稳定，暂不必大改。可选小修：把 `packages/prompts/src/coordinator/work-tools.ts:73` 的 `open_worker.message` 说明从 `"Preserve the user's own words where possible."` 对齐到 `content` 的逐字保留要求（含标点和换行）。
+2. **`message_worker`**：运行侧已生效且无副作用，暂不改提示词。等 `R2` 或其他新开的 Router 会话再积累至少 5 次非新派跟进调用后，再判断是否需要收紧说明。

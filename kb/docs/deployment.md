@@ -1,6 +1,6 @@
 ---
 created: 2026-09-29
-updated: 2026-12-18
+updated: 2026-12-19
 tags:
   - deploy
   - live
@@ -541,7 +541,7 @@ pnpm test:publish                                      # 发布事务、真实 C
   - 同一个 build 不能重复部署；要切回已有的版本用 `rollback`，它只接受目标机上已保留的 40 位 SHA。
   - 两条发布命令现在都只接受 vibench-hosted：`hosted` 写静态站，`relay` 写中转；旧的 legacy-web 目标会被拒绝，弄错的话在连接之前就拒绝。
 - **`rollback`**：
-  - 对目标机上保留的那个版本重新做一遍发布事务的校验（中转还有 smoke 和快照），再切换 `current`、探活，探活失败照样切回。
+  - 对目标机上保留的那个版本重新做一遍发布事务的校验（中转还有 smoke 和快照），再切换 `current`、探活。中转只接受 v2 包，首次迁移跨版本的失败处理见下文。
   - 只动这一个部件：中转只重启自己的服务，托管 Web 不重启任何东西。
   - 不撤销机器上的持久配置：中转的沙箱、两边的 vhost、6 小时备份都归 deploy 仓库，发布前快照的程序是本机的 `remote.py`，都不在发布包里。回到旧版本会带回它之后修掉的问题，选目标前先看两个版本之间的提交。
   - 托管 Web 的 service worker 是离线外壳，已装好的主屏幕 App 打开时用本机存的页面。发布了坏的 `sw.js` 也能用 `rollback` 救回来：浏览器检查 `sw.js` 更新时不经 worker，下一次打开就会装回旧版本。所以发布前 `apps/web` 的 `pnpm test:build`（含 WebKit 的浏览器检查）必须通过。
@@ -557,13 +557,13 @@ pnpm test:publish                                      # 发布事务、真实 C
 1. 拿 flock，同一时间只有一个发布。
 2. 解到 releases 下的随机 staging。拒绝链接、特殊文件、重复路径和越界路径。`build.json` 的 `files` 必须覆盖除它自己以外的每个文件，哈希都要对得上。
    - 托管 Web 还要求：清单里有 `csp`，没有 sourcemap 和隐藏文件，assets 都带哈希。页面沙箱要么全没有（之前的版本），要么齐全：`sandbox/` 下恰好是 `frame.html`、`frame.js`，`sandboxOrigin` 与档案的沙箱源一致，`sandboxCsp` 能当响应头。
-   - 中转还要求：`schemaVersion` 是 1。
+   - 中转要求 `schemaVersion` 为 2，清单和包内都有 `drizzle/0001-initial.sql` 与 `drizzle/0002-members.sql`。
 3. 中转：以 `vibench-relay` 用户运行包里的 Linux Node smoke；现库存在时做一致快照，存进 root 自己的 `/opt/backups/vibench-relay/pre-release/<时间>-<要切换到的版本号>.sqlite`（目录 0700，文件 0600）。
-   - 读库以中转用户的身份进行，只接受它自己的普通文件，`user_version` 不是 1 就拒绝；root 只把读出的字节写进自己的目录，不跟随链接。原因：`/var/lib/vibench-relay` 归中转用户，里面的任何路径都可能是它放的链接，root 去读就可能被引到别处。做法见 `remote.py` 的 `snapshot_relay`。
+   - 读库以中转用户的身份进行，只接受它自己的普通文件，`user_version` 只允许 1、2。root 只把读出的字节写进自己的目录，不跟随链接。`/var/lib/vibench-relay` 归中转用户，里面的任何路径都可能是它放的链接，root 去读就可能被引到别处。做法见 `remote.py` 的 `snapshot_relay`。
 4. staging 改名为不可覆盖的 release。托管 Web 把哈希 assets 复制到共享的 `/srv/vibench-web/assets/`，同名不同内容就拒绝。
 5. 原子替换 `current`（相对 symlink）。
 6. 探活。失败就切回原来的 `current`；首次部署失败则恢复成「无 current」，release 目录保留，修好后用 `rollback` 切过去。
-   - 中转：只 restart `vibench-relay`，再查回环和公网的 `/healthz`。
+   - 中转只 restart `vibench-relay`，再查回环和公网的 `/healthz`。从 v1 升 v2 时例外，探活失败先停服务并重新读库，只有事务已回滚、库仍为 v1 才切回旧程序。已是 v2 就保留并重启 v2，命令仍报失败。无法确认库版本时保持停机，先排查。
    - 托管 Web：在目标机请求 `https://app.vibench.dev/`（role 用 `/etc/hosts` 将此域名指向 127.0.0.1，核对本机，TLS 仍校验原域名），逐项核对：
      - 下面这些必须是 404，不能回落到 `index.html`：`/__download`、`/__download/`、`/__download/probe`、`/api/auth/methods`、`/dispatcher/x`、`/agent/x`、`/cli/download`、`/assets/not-present.js`；带页面沙箱的版本另加 `/sandbox`、`/sandbox/`、`/sandbox/frame.html`、`/sandbox/frame.js`（壳只能由沙箱站点提供）。
      - 当前版本的每个非 asset、非 `sandbox/` 的文件，`/`、`/probe` 和一个深链接，以及所有保留的 assets：状态码和字节都要对。
@@ -632,6 +632,20 @@ pnpm test:publish                                      # 发布事务、真实 C
 
 中转日志只留在香港本机 7 天，是用户的决定。两个域名都没有站外监控（UptimeFlare），也是用户的决定，是 deploy 仓库「新域名要加站外监控」的有意例外。
 
+### 中转成员与准入码
+
+上线分三步。前两步完成前，日常发布用 `--skip-relay`，也别用 v2 离线 CLI 打开正式库，打开就会迁移。
+
+1. 先由外部 deploy 仓库维护者升级 `ansible/roles/backup/templates/backup-vibench-relay.sh.j2` 的 Python 读取器，与 `deploy/hosted/remote.py` 的 `SNAPSHOT_READER` 逐字一致。版本判断改为 `if source.execute('PRAGMA user_version').fetchone()[0] not in (1, 2):`，保留普通文件、所有者和降权检查。指定该仓库为 `VIBENCH_DEPLOY_DIR`，跑 `mise exec -- node --test --test-name-pattern='six-hourly|relay production hooks' deploy/test/hosted.test.ts`。确认六小时任务已更新，演练 v1、v2 的备份、解压及恢复，核对已用邀请、主机撤销、成员版本、停用和待回传事件。
+2. 单独发布不带 `--access-sync` 的兼容中转。它保留老主机、手工邀请和原 join 协议。核对迁移、原主机重连及升级后第一份离机快照，保留这一版作停发回退。原有答卷、手工邀请和主机只按已人工确认的关系核对，先处理冲突，不能按备注推定归属。
+3. 最后才启用官方同步和自动发信。外部 `vibench-relay` role 默认 `IPAddressDeny=any` 且只放行 localhost，须先提供受限的 DNS 解析和到 `vibench.dev` 的 HTTPS 出站，保留入站及管理限制。通过 envops 注入与 Worker 相同的专用 `ACCESS_SYNC_SECRET`（至少 32 随机字节生成），核对时钟、调查站迁移、发件域、投递配置和新版说明。给官方服务加 `--access-sync`，按[调查站说明](../../landing-design/publish/README.md)核对受控测试邮件和兑换后开放申请。自建默认不联网。缺密钥或长度不足会打印 `access_sync_disabled` 并继续服务。
+
+中转每轮先逐条回传最多 20 个状态事件，收到 204 才标记完成，再领取最多 5 个请求。正常间隔 10 秒，失败间隔 30 秒，连续失败只在首次记录 `access_sync_failed`。同步只用编号、摘要、期限、版本、状态和租约，禁止把邮箱、答卷或码写进中转备注。登记回执丢失后等租约重领，仍有效才确认。过期按原期限判定，调查站清理过期码，再申请时按当前版本登记。
+
+核实原邮箱后在调查站按邮箱查成员编号，用 `relay-admin member show <id>` 查状态、主机和版本。变更命令为 `relay-admin member suspend|replace|resume <id> --revision <刚查到的版本>`，三选一。版本冲突要重新核对，禁止自动改用最新版本。停用或换机会断开原主机的中转连接，不会关掉用户的直连。换机或恢复后等调查站收到 open，再让本人重新申请并重新配对。已用码、旧凭据都不能找回。手工码仍按原流程查邀请或主机。
+
+故障先在调查站关闭投递，再撤掉服务的 `--access-sync` 并重启中转，保留 v2 数据和待回传事件。已登记的有效码仍可用。需要换程序时只回退到保留的兼容 v2 包。不得直接装 v1 或用旧快照覆盖新登记、停用和撤销。
+
 ### 中转的备份与身份恢复
 
 每 6 小时由 deploy 仓库的 backup role 做一致快照，gzip 后上传到现有的私有 OSS（对象前缀由备份任务配置，下文用 `$RELAY_BACKUP_PREFIX` 表示），默认保留 30 天。读库的程序和发布前快照是同一段：以中转用户的身份读库，root 只写自己的 `/opt/backups/vibench-relay/`。发布前的本地快照不算离机备份。`/var/lib/vibench-relay/backups/` 里还有几份更早的发布前快照，那个目录中转用户能改，恢复时不要信它们。
@@ -640,7 +654,7 @@ pnpm test:publish                                      # 发布事务、真实 C
 
 恢复前在隔离路径核对完整性、`user_version`、邀请是否已用、主机是否已撤销。恢复旧快照可能让之后撤销的主机重新有效，核对不清时保持服务关闭，撤销受影响的主机，再重新发邀请码。
 
-发布和回滚只接受数据库 `user_version = 1`，遇到其他版本都拒绝。给中转加迁移时要改什么、迁移失败后怎么恢复，见 `apps/relay/AGENTS.md`「安全与持久化」。
+快照读取器接受数据库 `user_version` 为 1 或 2，发布和回滚只接受 v2 包。灾难恢复先停服务，保存失败的库和 WAL/SHM。对账时同时核对调查站版本和中转成员、邀请、主机、撤销与未回传事件。核清后恢复一致快照，重设中转用户所有权和 0600，先用停发版本验证。核不清的资格保持停用，避免丢失撤销记录后旧凭据复活。
 
 Mac 上的主机身份（`registration.json`、`noise-key.json` 和标记）不在任何 VPS 备份里，规则见「主机加入中转」的「主机的身份文件」。
 

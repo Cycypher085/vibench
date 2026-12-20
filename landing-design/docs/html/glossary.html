@@ -76,7 +76,7 @@
 <h3 id="deck">Deck</h3>
 <p>Vibench 的首页，把所有项目里「等你处理」的事、正在做的 Coordinator 和顶部的开工框（写一句话回车开工）收在一页里，一眼看全。</p>
 <h3 id="project">Project</h3>
-<p>你 Mac 上的一个 git 仓库，登记进 Vibench 后才能在它上面开 Coordinator。</p>
+<p>你 Mac 上的一个文件夹，可以是 git 仓库，也可以是普通文件夹。把它添加为项目，就能在里面开 Coordinator。</p>
 <h3 id="issue">Issue</h3>
 <p>轻量的记录：突然想到的事可以在首页开工框按 <code>⌘↵</code> 先记下来，以后再挑一条开工；Coordinator 在工作过程中也会自己建 Issue、写评论。</p>
 <h2 id="设备和连接">设备和连接</h2>
@@ -85,7 +85,9 @@
 <h3 id="中转">中转</h3>
 <p><code>relay.vibench.dev</code>，手机连回 Mac 时经过的服务器。它只原样转发端到端加密后的数据，看不到内容，详见<a href="/docs/privacy#中转看得到什么">隐私与数据</a>。</p>
 <h3 id="邀请码">邀请码</h3>
-<p>让你的 Mac 加入中转、手机才能连回来的凭证。在<a href="/survey">调查页</a>（落地页「向我索取」）申请，拿到后在终端运行 <code>vibench relay join</code>。</p>
+<p>1.1.0 中让 Mac 首次加入中转的一次性凭证，在<a href="/survey">调查页</a>申请，由维护者人工发放。</p>
+<h3 id="准入码">准入码</h3>
+<p>下一版对中转邀请码的称呼。自动发码开放后，新申请者从邮件中取得，回到 Mac 设置向导第 4 步或「账号 → 连接新设备」加入中转。一个邮箱限一台主机。用前请保密，成功兑换后不能复用。主机重连无需填码，手机另行扫码配对。详见<a href="/docs/phone">在手机上用</a>。</p>
 <h3 id="通行密钥">通行密钥</h3>
 <p>手机登录 Vibench 的方式，扫码配对时在手机上登记；Mac 上的浏览器用你在终端里设的用户名和密码登录。</p>
 <h2 id="设置和运行">设置和运行</h2>
@@ -132,6 +134,7 @@
 <a href="#主机设备" class="sub">主机、设备</a>
 <a href="#中转" class="sub">中转</a>
 <a href="#邀请码" class="sub">邀请码</a>
+<a href="#准入码" class="sub">准入码</a>
 <a href="#通行密钥" class="sub">通行密钥</a>
 <a href="#设置和运行">设置和运行</a>
 <a href="#设置向导" class="sub">设置向导</a>

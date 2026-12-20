@@ -291,7 +291,14 @@ export class HostRelay {
     if (this.error) throw new Error(this.error);
     if (command.command === 'join') {
       if (this.registration) throw new Error('already_joined');
-      preflight(this.dir);
+      try {
+        // An earlier rename may have succeeded before the directory sync failed.
+        // Never redeem over a registration that exists only on disk.
+        if (readRegistration(this.dir)) throw new Error('state_error');
+        preflight(this.dir);
+      } catch {
+        throw new Error('state_error');
+      }
       const joined = await redeemInvite(command.url, command.invite);
       const next: Registration = {
         schema: 1,
@@ -304,6 +311,7 @@ export class HostRelay {
       };
       // Join transaction boundary: a consumed invite cannot be replayed if durable storage fails.
       try {
+        if (readRegistration(this.dir)) throw new Error('state_error');
         saveRegistration(this.dir, next);
       } catch {
         throw new Error('join_unknown');

@@ -153,7 +153,9 @@ describe.concurrent('vibench setup', () => {
       });
       await setup(again.ctx, { yes: false });
       expect(again.io.asked).toHaveLength(1);
-      expect(again.io.asked[0]).toContain('1) 粘贴邀请码');
+      expect(again.io.asked[0]).toContain('1) 粘贴准入码');
+      expect(host.io.stdout).toContain('https://vibench.dev/survey');
+      expect(host.io.stdout).toContain('账号 → 连接新设备');
     } finally {
       await host.services.stopAll();
     }

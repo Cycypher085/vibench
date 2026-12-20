@@ -79,6 +79,10 @@ const envSchema = z
     /** The key the agents' credentials are derived from; VIBENCH_DISPATCHER_SECRET stands in when it is unset. */
     VIBENCH_AGENT_KEY: z.string().min(1).optional(),
     VIBENCH_WEB_ORIGIN: webOrigin.optional(),
+    VIBENCH_PORTLESS_NAME: z
+      .string()
+      .regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/)
+      .optional(),
     /** Shown to a device that pairs, so people recognise the Mac. Kept as written. */
     VIBENCH_HOST_NAME: z
       .string()
@@ -187,6 +191,8 @@ export interface Config {
    */
   resourceDir?: string;
   webOrigin?: string;
+  /** Installed local Web alias, separate from the hosted Web origin. */
+  portlessName?: string;
   /** What a device that pairs is told this Mac is called; only for people, never an identity. */
   hostName: string;
   pushProxy?: string;
@@ -276,6 +282,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     migrationBackup: parsed.VIBENCH_MIGRATION_BACKUP === 'on',
     resourceDir: parsed.VIBENCH_RESOURCE_DIR,
     webOrigin: parsed.VIBENCH_WEB_ORIGIN,
+    portlessName: parsed.VIBENCH_PORTLESS_NAME,
     hostName: parsed.VIBENCH_HOST_NAME ?? hostname().replace(/\.local$/, ''),
     pushProxy: parsed.VIBENCH_PUSH_PROXY,
     anthropicProxy: parsed.VIBENCH_ANTHROPIC_PROXY ?? parsed.VIBENCH_PUSH_PROXY,

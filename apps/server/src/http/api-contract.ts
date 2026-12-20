@@ -1,3 +1,25 @@
+/** API 152. One attempt via the installed browser listener and the official relay. */
+export const API_RELAY_JOIN = {
+  request: 'RelayJoinRequest only, JSON <= 1024 bytes, password cookie and exact local origin, 5 attempts/minute',
+  response: 'HostRelayStatus, no-store. On join_unknown read status, never replay the code.',
+  errors: {
+    invalid_request: 400,
+    invite_invalid: 400,
+    unauthorized: 401,
+    relay_join_forbidden: 403,
+    already_joined: 409,
+    invite_used: 409,
+    invite_expired: 410,
+    invite_revoked: 410,
+    request_too_large: 413,
+    rate_limited: 429,
+    join_unknown: 502,
+    relay_unreachable: 503,
+    relay_unavailable: 503,
+    relay_state_error: 503,
+  },
+} as const;
+
 /** API 140: macOS system permissions on DeviceDetail, check/request routes, and setup-guide step 1 fact. */
 export const API_DEVICE_PERMISSIONS = {
   detail: 'DeviceDetail.permissions: DevicePermissionReport | null (stale when offline or checkedAt < lastConnectedAt)',
@@ -1588,6 +1610,12 @@ export const API_ROUTES = [
     statuses: ['200'],
   },
   { method: 'POST', path: '/api/push/subscriptions/:id/test', requests: ["c.req.param('id')"], statuses: ['200'] },
+  {
+    method: 'POST',
+    path: '/api/relay/join',
+    requests: ['relayJoinBody.safeParse(JSON.parse(text))', 'JSON.parse(text)'],
+    statuses: ['200'],
+  },
   // HostRelayStatus.direct is advertised only while its independent listener is ready.
   { method: 'GET', path: '/api/relay/status', requests: [], statuses: ['200'] },
   { method: 'GET', path: '/api/session-templates', requests: [], statuses: ['200'] },

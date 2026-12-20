@@ -69,7 +69,25 @@ async function relayBuild(source: string, output: string) {
   const entry = join(source, 'apps/relay/src');
   writeFileSync(
     join(entry, 'release-smoke.ts'),
-    `import {Store} from './store.ts';\nimport {mkdtempSync,rmSync} from 'node:fs';\nimport {tmpdir} from 'node:os';\nimport {join} from 'node:path';\nconst dir=mkdtempSync(join(tmpdir(),'relay-smoke-'));\nlet store;\ntry { store=Store.open(join(dir,'relay.sqlite')); const invitation=store.createInvite('smoke'); const host=store.redeem(invitation.invite); store.authenticate(host.hostId,host.credential); store.revokeHost(host.hostId); store.close(); store=Store.open(join(dir,'relay.sqlite')); if(!store.listHosts()[0]?.revokedAt || store.listInvites().length) throw new Error('persistence'); } finally {store?.close();rmSync(dir,{recursive:true,force:true});}\n`,
+    `import {Store} from './store.ts';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const dir=mkdtempSync(join(tmpdir(),'relay-smoke-'));
+let store;
+try {
+  store=Store.open(join(dir,'relay.sqlite'));
+  if(store.sql.prepare('PRAGMA user_version').get().user_version !== 2) throw new Error('schema');
+  const invitation=store.createInvite('smoke');
+  const host=store.redeem(invitation.invite);
+  store.authenticate(host.hostId,host.credential);
+  store.revokeHost(host.hostId);
+  store.changeMember('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'suspend', 0);
+  store.close();
+  store=Store.open(join(dir,'relay.sqlite'));
+  if(!store.listHosts()[0]?.revokedAt || store.listInvites().length || store.pendingEvents()[0]?.state !== 'suspended') throw new Error('persistence');
+} finally {store?.close();rmSync(dir,{recursive:true,force:true});}
+`,
   );
   for (const [name, input] of [
     ['main', 'main'],
@@ -181,7 +199,7 @@ async function build(
             {
               build: sha,
               mode: 'relay',
-              schemaVersion: 1,
+              schemaVersion: 2,
               nodeVersion,
               nodeSha,
               platform: 'linux-x64',

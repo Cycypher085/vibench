@@ -8,14 +8,16 @@ import { afterEach, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { startRelay } from '../src/server.ts';
 import { adminRequest } from '../src/admin.ts';
+import fixture from '../../../landing-design/publish/test/access-sync.json' with { type: 'json' };
+import { hashSecret } from '../src/store.ts';
 import * as stable from '../../../packages/connection/fixtures/stable-relay.ts';
 import { parseRelayText, relayClientSchema, RELAY_SUBPROTOCOL } from '@vibench/connection/relay';
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 const versions = { apiVersion: 1, tunnelVersion: 1, dispatcherProtocolVersion: 10, build: 'test' };
-async function setup() {
+async function setup(now?: () => number) {
   const dir = mkdtempSync(join(tmpdir(), 'relay-net-')); const db = join(dir, 'relay.sqlite'); const socketPath = join(dir, 'admin.sock');
-  const runtime = await startRelay({ db, socketPath, port: 0 });
+  const runtime = await startRelay({ db, socketPath, port: 0, now });
   cleanups.push(async () => { await runtime.close(); rmSync(dir, { recursive: true, force: true }); });
   const command = (command: string, args?: Record<string, string>) => adminRequest(socketPath, { command, ...args });
   return { runtime, db, socketPath, command, url: `ws://127.0.0.1:${runtime.port}/ws` };
@@ -38,6 +40,64 @@ async function peer(url: string, first: unknown, origin?: string) {
   const next = async (kind: string) => { await expect.poll(() => messages.find(m => m.kind === kind), { timeout: 3000 }).toBeTruthy(); return messages.find(m => m.kind === kind); };
   return { ws, messages, binary, next, code: () => code };
 }
+it('stable join races issue one credential, then reject both replays, replacement closes all channels before reissue', async () => {
+  const { runtime, socketPath, command, db, url } = await setup(() => fixture.timestamp);
+  const grant = fixture.claim.response.grants[0]!;
+  const id = grant.memberId;
+  runtime.store.register(grant);
+  const joinMessage = { ...stable.clientMessages[0], invite: fixture.code };
+  const peers = await Promise.all([peer(url, joinMessage), peer(url, joinMessage)]);
+  await expect.poll(() => peers.flatMap((p) => p.messages).length).toBe(2);
+  const messages = peers.flatMap((p) => p.messages);
+  for (const message of messages) stable.relayServerSchema.parse(message);
+  expect(messages.filter((m) => m.credential)).toHaveLength(1);
+  expect(messages.find((m) => m.kind === 'error').code).toBe('invite_used');
+  const { hostId, credential } = messages.find((m) => m.kind === 'joined');
+  for (const replay of [joinMessage, { ...joinMessage }]) {
+    const error = await (await peer(url, replay)).next('error');
+    expect(error.code).toBe('invite_used');
+    expect(error).not.toHaveProperty('credential');
+  }
+  const host = { ...stable.clientMessages[1], hostId, credential };
+  const control = await peer(url, host);
+  await control.next('host_ready');
+  const device = await peer(url, { ...stable.clientMessages[2], hostId });
+  const ticket = await control.next('incoming');
+  const attach = await peer(url, { ...ticket, kind: 'attach', relayProtocol: 1, hostId });
+  await attach.next('paired');
+  const change = (action: string, revision: number) =>
+    adminRequest(socketPath, { command: 'member.' + action, id, revision });
+  const shown = await command('member.show', { id });
+  expect(shown).toMatchObject({ hostId, state: 'redeemed', revision: 2 });
+  expect(JSON.stringify(shown)).not.toMatch(/credential|Hash|ri_/);
+  const raced = await Promise.allSettled([change('replace', 2), change('suspend', 2)]);
+  expect(raced.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  expect((await control.next('error')).code).toBe('host_revoked');
+  expect((await device.next('error')).code).toBe('host_offline');
+  expect((await attach.next('error')).code).toBe('host_offline');
+  const current = runtime.store.showMember(id);
+  if (current.state === 'suspended') await change('resume', current.revision);
+  const nextCode = 'ri_' + 'c'.repeat(43);
+  const next = {
+    ...grant,
+    grantId: grant.leaseId,
+    tokenHash: hashSecret('invite', nextCode),
+    expectedRevision: runtime.store.showMember(id).revision,
+  };
+  expect(runtime.store.register(next).state).toBe('registered');
+  await expect(change('replace', 2)).rejects.toThrow('member_revision_conflict');
+  const joined = await (await peer(url, { ...joinMessage, invite: nextCode })).next('joined');
+  await change('suspend', next.expectedRevision + 2);
+  await runtime.close();
+  const restarted = await startRelay({ db, socketPath, port: 0, now: () => fixture.timestamp });
+  cleanups.push(() => restarted.close());
+  expect(restarted.store.register(next).state).toBe('rejected');
+  for (const frame of [host, { ...host, hostId: joined.hostId, credential: joined.credential }]) {
+    const denied = await peer(`ws://127.0.0.1:${restarted.port}/ws`, frame);
+    expect((await denied.next('error')).code).toBe('host_revoked');
+  }
+});
+
 it('Unix admin creates/revokes; concurrent WS redemption is single-use; HTTP exposes health only', async () => {
   const { runtime, command, socketPath, url } = await setup();
   expect(statSync(socketPath).mode & 0o777).toBe(0o600);

@@ -796,7 +796,7 @@ describe('通行密钥的接口', () => {
       if (r.method === 'PATCH') return json(200, { passkey: { ...passkey, name: 'iPhone 16' } });
       if (r.url === '/api/passkey-links')
         return json(200, { url: 'https://app.vibench.dev/#offer=e30', expiresAt: 'x' });
-      if (r.url === '/api/relay/status') return json(200, status);
+      if (r.url === '/api/relay/status' || r.url === '/api/relay/join') return json(200, status);
       return json(200, { passkeys: [passkey] });
     });
     const api = createApiClient({ fetch });
@@ -804,6 +804,7 @@ describe('通行密钥的接口', () => {
     await expect(api.renamePasskey('pk_1', 'iPhone 16')).resolves.toMatchObject({ name: 'iPhone 16' });
     await expect(api.deletePasskey('pk_1')).resolves.toBeUndefined();
     await expect(api.relayStatus()).resolves.toEqual(status);
+    await expect(api.relayJoin({ code: 'sample' })).resolves.toEqual(status);
     await expect(api.createPasskeyLink()).resolves.toEqual({
       url: 'https://app.vibench.dev/#offer=e30',
       expiresAt: 'x',
@@ -813,6 +814,7 @@ describe('通行密钥的接口', () => {
       ['PATCH', '/api/passkeys/pk_1', '{"name":"iPhone 16"}'],
       ['DELETE', '/api/passkeys/pk_1', undefined],
       ['GET', '/api/relay/status', undefined],
+      ['POST', '/api/relay/join', '{"code":"sample"}'],
       ['POST', '/api/passkey-links', '{}'],
     ]);
   });

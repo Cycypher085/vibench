@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import form from '../../survey/form.json' with { type: 'json' };
+import fixture from './access-sync.json' with { type: 'json' };
+import { configuredTemplate } from '../worker/mail.ts';
+
+const template = configuredTemplate(form.mail);
+test('the personal code is plain text, with expiry, both ways to join and a contact', () => {
+  assert.equal(template?.version, 1);
+  const { subject, text } = template.render({
+    code: fixture.code,
+    expiresAt: fixture.claim.response.grants[0].expiresAt,
+  });
+  assert.equal(subject, '你的 Vibench 中转准入码');
+  for (const word of [
+    '绑定',
+    '邮箱',
+    '本人',
+    '一台 Mac',
+    '请勿转发',
+    '先用',
+    '设置向导',
+    '加入中转',
+    'vibench relay join',
+    'UTC',
+    form.copy.contact.text,
+    '忽略',
+  ])
+    assert.ok(text.includes(word), word);
+  assert.doesNotMatch(text, /https?:|{{|}}/);
+});
+
+test('seed 417: only the standalone code line and UTC expiry vary', () => {
+  assert.ok(template);
+  let seed = 417;
+  const next = () => (seed = (seed * 16807) % 2147483647);
+  for (let i = 0; i < 100; i++) {
+    const code = 'ri_' + Buffer.from(Array.from({ length: 32 }, () => next() % 256)).toString('base64url');
+    const expiresAt = new Date(fixture.timestamp + next()).toISOString();
+    const input = { code, expiresAt, answers: { message: 'private answer' } };
+    const text: string = template.render(input).text;
+    assert.ok(text.split('\n').includes(code));
+    assert.equal(text.replace(code, '{{code}}').replace(expiresAt, '{{expiresAt}}'), form.mail.text);
+    assert.equal(text.split(code).length, 2);
+    assert.doesNotMatch(text, /private answer/);
+  }
+});

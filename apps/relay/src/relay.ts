@@ -277,7 +277,15 @@ export class Relay {
     if (pair.closing || !toOther?.queue.length) return this.closePair(pair, undefined, 1000);
     pair.closing = { gone, since: this.now() };
   }
-  revokeHost(id: string) { this.store.revokeHost(id); const host = this.hosts.get(id); if (host) this.closeHost(host, 'host_revoked'); return { ok: true }; }
+  disconnectRevoked(id: string) {
+    const host = this.hosts.get(id);
+    if (host) this.closeHost(host, 'host_revoked');
+  }
+  revokeHost(id: string) {
+    this.store.revokeHost(id);
+    this.disconnectRevoked(id);
+    return { ok: true };
+  }
   flush() { for (const [id, flow] of this.flow) this.store.record(id, flow.up, flow.down); this.flow.clear(); }
   listHosts() {
     this.flush();

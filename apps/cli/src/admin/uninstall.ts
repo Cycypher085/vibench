@@ -44,7 +44,9 @@ export async function uninstall(ctx: AdminContext, options: { purgeData: boolean
   await ctx.services.disable('server');
   if (options.purgeData) {
     rmSync(home, { recursive: true, force: true });
-    io.out(`已删除 ${home}。主机身份也没了：手机和子设备要重新配对，中转要用新的邀请码重新加入。\n`);
+    io.out(
+      `已删除 ${home}。主机身份也没了：手机和子设备要重新配对，旧准入码不能复用。如需重新加入中转，请联系维护者撤销旧资格、补发准入码。\n`,
+    );
   } else {
     let saved: string | undefined;
     if (existsSync(paths.config)) {

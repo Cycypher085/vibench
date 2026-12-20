@@ -189,6 +189,8 @@ it('中转与直连逐条返回相同的版本、登录、读写、SSE 和登出
       const version = await device.request('/api/version');
       expect(version).toEqual({ status: 200, body: versions });
       const auth = await login(device);
+      const join = await device.request('/api/relay/join', 'POST', { code: 'ri_' + 'x'.repeat(43) });
+      expect(join).toMatchObject({ status: 403, body: { error: { code: 'relay_join_forbidden' } } });
       const write = await device.request('/api/passkeys/' + id, 'PATCH', { name: '书房' });
       expect(write).toMatchObject({ status: 200, body: { passkey: { id, name: '书房' } } });
       const read = await device.request('/api/passkeys');

@@ -56,7 +56,26 @@ export type PairingUnavailableReason =
   | 'web_origin_missing'
   | 'host_identity_unavailable';
 
-/** GET /api/relay/status. No credential, key or token. */
+/** POST /api/relay/join, only from the installed local Web. Never persist this single-use code. */
+export interface RelayJoinRequest {
+  code: string;
+}
+
+/** In addition to the common version, authentication and request errors. Never retry automatically. */
+export type RelayJoinErrorCode =
+  | 'relay_join_forbidden'
+  | 'invite_invalid'
+  | 'invite_expired'
+  | 'invite_used'
+  | 'invite_revoked'
+  | 'already_joined'
+  | 'rate_limited'
+  | 'relay_unreachable'
+  | 'relay_unavailable'
+  | 'relay_state_error'
+  | 'join_unknown';
+
+/** GET /api/relay/status and successful POST /api/relay/join. No credential, key or token. */
 export interface HostRelayStatus {
   direct: { url: string } | null;
   host: { id: string | null; name: string };

@@ -3,8 +3,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vibench</title>
-<link rel="stylesheet" href="./survey.css">
-<script defer src="./survey.js"></script>
+<link rel="stylesheet" href="./survey.css?v=VERSION">
+<script defer src="./survey.js?v=VERSION"></script>
 <body class="lp" data-sky="day">
 <main>
 <a class="brand" href="/">Vibench</a>
@@ -14,12 +14,28 @@
 <form novalidate method="post" action="/survey/submit" hidden>
 <input name="website" hidden tabindex="-1" autocomplete="off">
 <div id="questions"></div>
-<p id="consent"></p>
-<p id="privacy"></p>
+<div id="privacy">
+<p id="storage"></p>
+<p id="delivery"></p>
+<p id="deletion"></p>
+</div>
+<fieldset id="consent">
+<label><input type="checkbox" name="consent" required autocomplete="off"><span></span></label>
+<p class="error"></p>
+</fieldset>
 <p role="alert"></p>
 <button type="submit"></button>
 </form>
-<section hidden><a id="retry" href="/survey"></a><a id="back" href="/#install"></a></section>
+<section hidden>
+<div id="again">
+<p id="wait"></p>
+<button id="resend" type="button"></button>
+<p role="status"></p>
+</div>
+<button id="retry" type="button"></button>
+<p id="support"></p>
+<a id="back" href="/#install"></a>
+</section>
 </main>
 </body>
 </html>

@@ -4,10 +4,17 @@ import sirv from 'sirv';
 
 const YEAR_SECONDS = 31_536_000;
 
+// Main, device and tunnel listeners all share the app. No request header grants this capability.
+const webRequests = new WeakSet<Request>();
+
+export function fromWebEntry(request: Request): boolean {
+  return webRequests.has(request);
+}
+
 export interface WebEntryOptions {
   /** The Web's compiled output (apps/web/dist). */
   dist: string;
-  fetch: (request: Request) => Response | Promise<Response>;
+  fetch: Parameters<typeof getRequestListener>[0];
   /** One line per finished request. */
   log: (line: string) => void;
 }
@@ -20,7 +27,10 @@ const INTERNAL = /^\/(dispatcher|agent|cli|healthz|mcp)(\/|$)/;
  * dispatcher and the command line are not here, so they are 404 on this port without a deny list.
  */
 export function createWebEntry(options: WebEntryOptions): RequestListener {
-  const api = getRequestListener(options.fetch);
+  const api = getRequestListener((request, bindings) => {
+    webRequests.add(request);
+    return options.fetch(request, bindings);
+  });
   const notFound = (res: ServerResponse) => {
     res.statusCode = 404;
     res.setHeader('Content-Length', '0');

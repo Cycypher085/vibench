@@ -11,6 +11,11 @@ const workers = [worker('export-core', idle('2026-12-03T08:00:00.000Z'))];
 const drawn = (text: string) => renderToStaticMarkup(createElement(Rich, { text, workers }));
 const words = (html: string) => html.replace(/<[^>]*>/g, '');
 
+function expectWorkerRef(html: string) {
+  const button = html.match(/<button type="button" class="wref"[^>]*>(.*?)<\/button>/s);
+  expect(words(button?.[1] ?? '')).toBe('export-core');
+}
+
 describe('Rich：回复按 markdown 画', () => {
   const table = [
     '四个任务已建好：',
@@ -27,7 +32,7 @@ describe('Rich：回复按 markdown 画', () => {
     expect(html).toMatch(/<th>任务<\/th>/);
     expect(html).not.toContain('|---');
     expect(html).toMatch(/<td><span class="ref">T1<\/span><\/td>/);
-    expect(html).toMatch(/<button type="button" class="wref"[^>]*>.*export-core<\/button>/);
+    expectWorkerRef(html);
     expect(html).toContain('<code>tinyhost pull</code>');
   });
 
@@ -40,18 +45,17 @@ describe('Rich：回复按 markdown 画', () => {
   });
 
   it('行内代码恰好是 Worker 名字时也是引用，已归档的一样；多一个字都不算', () => {
-    const name = /<button type="button" class="wref"[^>]*>.*export-core<\/button>/;
-    expect(drawn('`export-core` 在做')).toMatch(name);
+    expectWorkerRef(drawn('`export-core` 在做'));
     expect(drawn('`export-core` 在做')).not.toContain('<code>');
     const gone = [worker('export-core', null, { status: 'archived' })];
-    expect(renderToStaticMarkup(createElement(Rich, { text: '**`export-core`**', workers: gone }))).toMatch(name);
+    expectWorkerRef(renderToStaticMarkup(createElement(Rich, { text: '**`export-core`**', workers: gone })));
     for (const code of ['export-core.ts', 'git log export-core', 'export', 'T1'])
       expect(drawn(`\`${code}\``)).toContain(`<code>${code}</code>`);
   });
 
   it('Inline 的一行里也一样', () => {
     const html = renderToStaticMarkup(createElement(Inline, { text: '`export-core` 跑 `pnpm test`', workers }));
-    expect(html).toMatch(/<button type="button" class="wref"[^>]*>.*export-core<\/button>/);
+    expectWorkerRef(html);
     expect(html).toContain('<code>pnpm test</code>');
   });
 

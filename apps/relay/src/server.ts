@@ -6,6 +6,7 @@ import { Store } from './store.ts';
 import { Relay, type Peer } from './relay.ts';
 import type { RelayConfig } from './config.ts';
 import { startAdmin } from './admin.ts';
+import { startSync, type SyncOptions } from './sync.ts';
 
 class SocketPeer implements Peer {
   private closing = false;
@@ -37,9 +38,13 @@ export interface StartOptions {
   /** Only enable behind the dedicated loopback Caddy vhost that OVERWRITES X-Real-IP. */
   trustProxy?: boolean;
   onFatal?: () => void;
+  now?: () => number;
+  sync?: SyncOptions;
 }
 export async function startRelay(options: StartOptions) {
-  const store = Store.open(options.db); const relay = new Relay(store, options.config);
+  const store = Store.open(options.db, options.now);
+  const relay = new Relay(store, options.config, options.now);
+  let stopSync: (() => void) | undefined;
   // autoPong off: an unread pong piles up in memory, so the relay decides per ping (Relay.ping, security review #1).
   const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: RELAY_RECORD_MAX_BYTES, autoPong: false,
     handleProtocols: protocols => protocols.has(RELAY_SUBPROTOCOL) ? RELAY_SUBPROTOCOL : false });
@@ -51,7 +56,7 @@ export async function startRelay(options: StartOptions) {
   server.timeout = 5000; server.maxConnections = relay.config.socketGlobal;
   let admin: Server | undefined; let timer: NodeJS.Timeout | undefined; let closed = false;
   const close = async () => {
-    if (closed) return; closed = true; clearInterval(timer);
+    if (closed) return; closed = true; clearInterval(timer); stopSync?.();
     let failed = false;
     try { relay.shutdown(); } catch { failed = true; }
     for (const ws of wss.clients) ws.terminate(); wss.close();
@@ -92,6 +97,7 @@ export async function startRelay(options: StartOptions) {
     // Top-level timer boundary: persistence failures stop the service, never continue with stale revocations/counters.
     timer = setInterval(() => { try { relay.tick(); } catch { options.onFatal?.(); void close().catch(() => {}); } }, 100); timer.unref();
     const address = server.address(); if (!address || typeof address === 'string') throw new Error('listen_failed');
+    if (options.sync) stopSync = startSync(store, options.sync);
     return { port: address.port, relay, store, close };
   } catch (error) { await close(); throw error; }
 }

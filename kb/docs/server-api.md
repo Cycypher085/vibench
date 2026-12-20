@@ -1,6 +1,6 @@
 ---
 created: 2026-10-03
-updated: 2026-12-18
+updated: 2026-12-19
 tags:
   - server
   - web
@@ -58,7 +58,7 @@ Server 测试 helper 默认带正确版本；测试版本缺失要用原生 fetc
 
 Server 在本机 HTTP listener 启动后后台连接中转；不可达、凭据错误、资格撤销或注册文件损坏均不影响本机 HTTP、健康检查和 Dispatcher。主机凭据独立于业务登录。控制连接每次 `host_ready` 得到中转的 generation（随机字符串），这一代的设备通道只属于它：控制连接断开、`relay off`、`leave`、撤销或被替换时，这一代的全部设备通道立即结束，迟到的 incoming 和 attach 不会复活。
 
-加入、开关、放弃资格只经 Server CLI 和私有 Unix socket 操作；命令、去敏状态字段、持久化和恢复规则见 [部署文档「主机加入中转」](deployment.md#主机加入中转)。CLI `status` 的 `devices` 是当前设备通道数（匿名与已登录合计）。Web 读的是另一个更窄的 `GET /api/relay/status`（见「登录」的「配对链接」），不是 CLI 的状态。同一个 socket 还承接运行中 Server 才能做的两件事：生成配对链接（`relay pair-link`）和改密码（`user:set`），见「登录」。
+Server CLI 可加入自建或官方中转、开关或放弃资格，运行中经私有 Unix socket 操作。命令、去敏状态字段、持久化和恢复规则见 [部署文档「主机加入中转」](deployment.md#主机加入中转)。CLI `status` 的 `devices` 是当前设备通道数（匿名与已登录合计）。安装版本机网页也可[加入官方中转](#本机网页加入中转)，和 CLI 共用主机命令队列。Web 只读 `GET /api/relay/status` 的精简视图。同一个 socket 还承接生成配对链接（`relay pair-link`）和改密码（`user:set`），见「登录」。
 
 ### 设备隧道（第 3 期）
 
@@ -316,6 +316,7 @@ Coordinator 包在让一件事成立的那个事务里记下一条通知（`crd_
 | `POST /api/auth/logout` | — | 204，结束当前登录、删 cookie；见下文「撤销」 |
 | `GET /api/auth/me` | — | `200 { user }`，失效为 401 |
 | `GET /api/relay/status` | — | `200 HostRelayStatus`，见「配对链接」 |
+| `POST /api/relay/join` | `RelayJoinRequest` | `200 HostRelayStatus`，见「本机网页加入中转」 |
 | `GET /api/passkeys` | — | `200 { passkeys: Passkey[] }`，按添加时间从旧到新，同一时间按 id |
 | `PATCH /api/passkeys/:id` | `{ name }` | `200 { passkey: Passkey }`，不存在为 404 `not_found` |
 | `DELETE /api/passkeys/:id` | — | 204，不存在为 404 `not_found`；见下文「撤销」。通行密钥登录要新近验证 |
@@ -354,6 +355,37 @@ Coordinator 包在让一件事成立的那个事务里记下一条通知（`crd_
 `direct` 在直连已开启且正在监听时为 `{ "url": "<直连地址>" }`，其他时候为 null。`host.id` 未加入时为 null；`membership` 为 `unjoined`、`joined`、`revoked`；`connection` 为 `stopped`、`connecting`、`connected`、`error`；`pairing.reason` 是上表的错误码之一，可用时为 null。不含凭据、密钥或 token；连接出错不改变 membership。状态变化没有推送事件，账号页打开时读取即可。
 
 **命令行**：`vibench relay pair-link`（dev 为 `pnpm relay pair-link`；旧名 `passkey-link` / `pnpm passkey:link` 是它的别名，输出同样的新格式）。Server 运行时经状态目录的 owner socket 由 Server 生成，只需要状态目录；Server 停着时拿同一把 owner 锁，用自己的配置和数据库做同一个事务（需要 `VIBENCH_DB_PATH`、`VIBENCH_AGENT_KEY` 或 `VIBENCH_DISPATCHER_SECRET`、`VIBENCH_WEB_ORIGIN`）；锁被占又没有 socket 回应时报 `state_busy`，不写库。资格不满足时以错误码退出，不能绕过。链接只打到标准输出（连同到期时间和终端二维码），不进日志；命令不重启 Server 或 Dispatcher。
+
+### 本机网页加入中转
+
+API 152 新增 `POST /api/relay/join`。请求、专有错误码和成功响应分别见 `@vibench/http` 的 `RelayJoinRequest`、`RelayJoinErrorCode`、`HostRelayStatus`。只收 `application/json` 正文 `{ "code": "ri_…" }`，前缀后恰好 43 个字母、数字、下划线或连字符。粘贴时网页去掉首尾空白，提交后清空输入。不得把码放进 URL、日志、持久存储或重试队列。
+
+只接受安装版 Web 监听器上密码登录的 Cookie。Origin 必须精确等于实际的 `http://127.0.0.1:<Web 端口>` 或由启动器显式配置的 `https://<VIBENCH_PORTLESS_NAME>.localhost`，Host 必须与该源一致。未配置名称就只认前者。转发头不授予权限。Sec-Fetch-Site 如有必须是 `same-origin`。即使带有 Cookie 也拒绝 Authorization 和 X-Vibench-Session。版本闸门仍先执行。
+
+Server 只向 `wss://relay.vibench.dev/ws` 尝试一次。成功表示登记已保存，连接可能还在建立。沿用上面的状态视图，按 `pairing.available` 判断能否生成配对链接。已加入但暂时断线等主机重连。成功和错误均为 `Cache-Control: no-store`，错误没有准入码、凭据或底层异常。例如回包丢失时，HTTP 502 返回
+
+```json
+{ "error": { "code": "join_unknown", "message": "加入结果未确认，准入码可能已用。请先查看本机状态，未确认请联系维护者，不要重试。" } }
+```
+
+| HTTP | error.code | 含义与处理 |
+| --- | --- | --- |
+| 400 | `invalid_request` | 非 JSON、结构错误、额外字段（包括 url 或 command）或带查询参数。 |
+| 400 | `invite_invalid` | 格式不对或中转不认识，请重新复制完整的准入码。 |
+| 401 | `unauthorized` | 先登录本机网页。 |
+| 403 | `relay_join_forbidden` | 主端口、隧道（含直连）、会话、CLI 客户端、跨站或来源不明。子设备监听器不开放这条路由，返回 404。 |
+| 409 | `already_joined` | 包括已关闭或已撤销的旧登记。刷新状态，不覆盖或自动退出。 |
+| 409 | `invite_used` | 码已用，不能据此判断哪台主机加入。 |
+| 410 | `invite_revoked` | 码已撤销，查看本机状态并联系维护者。 |
+| 410 | `invite_expired` | 码已过期，可重新申请。 |
+| 413 | `request_too_large` | 正文超过 1024 字节。 |
+| 429 | `rate_limited` | 每台主机的网页在最近 60 秒最多提交 5 次，含格式错误。中转也可独立限流。 |
+| 503 | `relay_state_error` | 本机状态不可用或发送前写入检查失败，检查配置和存储权限。 |
+| 503 | `relay_unreachable` | 尚未发出兑换请求，先检查网络。 |
+| 503 | `relay_unavailable` | 服务繁忙、关闭中或不支持当前中转协议。 |
+| 502 | `join_unknown` | 发出后断线、超时、回包异常或登记保存失败，结果未确认。 |
+
+**不自动重兑**。遇到 `invite_used`、`invite_revoked`、`join_unknown` 或浏览器未收到 HTTP 回应，先读 `GET /api/relay/status`。本机确认已加入就继续连接，无法确认时联系维护者核对。即使本机没有登记，码也可能已被消耗。
 
 ### 通行密钥
 

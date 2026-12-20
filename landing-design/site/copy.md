@@ -188,8 +188,8 @@
 | `install.2.say` | 先在终端设一个登录密码，接着浏览器会自动打开向导：检查 Agent、选好项目，启动第一个 Coordinator。 | 设置有人带着做，做完就已经用上了 |  |
 | `install.3.title` | 手机扫码 | 手机也连上 |  |
 | `install.3.say` | 不用装 App。iPhone 先添加到主屏幕，才能收到通知。 | 手机上是同一个网页；iPhone 多一步 |  |
-| `install.invite` | 手机连回来需要邀请码，{contact}。没有也不耽误，先在 Mac 上用，功能一点不少。 | 邀请码是什么时候要、怎么拿；没有也能先用 | {contact} 是链接，文字在下一条 |
-| `install.contact` | 向我索取 | 点了去调查页，填完留邮箱，等作者发邀请码 | 用户定的说法 |
+| `install.invite` | 手机连回来，请先{contact}，等我发邀请码。下一版开放自动发码后，新申请者可通过邮件收到准入码。只在 Mac 上用可以跳过。 | 区分当前人工处理和下一版自动发码，Mac 本机可跳过 | {contact} 是链接，文字在下一条 |
+| `install.contact` | 填写调查 | 去调查页留邮箱申请加入中转 | 用户定的说法 |
 | `install.docs` | 看文档 | 去文档 |  |
 | `install.source` | GitHub 上的源码 | 去源码 |  |
 | `install.license` | 源码公开，按 AGPL-3.0 授权。 | 可以自己看、自己改 |  |

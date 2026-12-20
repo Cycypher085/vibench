@@ -345,8 +345,72 @@ export const PhoneLinked: Story = {
 export const PhoneUnjoined: Story = {
   name: '没加入中转',
   parameters: at('phone', {
-    relayStatus: { membership: 'unjoined', pairing: { available: false, reason: 'relay_unjoined' } } as World['relayStatus'],
+    relayStatus: { membership: 'unjoined' },
   }),
+  play: async () => {
+    const link = await body().findByRole('link', { name: /填写调查获取/ });
+    expect(link).toHaveAttribute('href', 'https://vibench.dev/survey');
+    expect(link).toHaveAttribute('target', '_blank');
+    await userEvent.click(await next('先跳过'));
+    await waitFor(() => expect(where()).toBe('/welcome?step=project'));
+  },
+};
+
+const joinFromPhone = (answers: World['answers']) => at('phone', { relayStatus: { membership: 'unjoined' }, answers });
+async function pasteAndJoin() {
+  const field = await body().findByLabelText('粘贴准入码');
+  await userEvent.type(field, '  ri_' + 'a'.repeat(43) + '  ');
+  await userEvent.click(await next('加入中转'));
+  return field;
+}
+
+export const PhoneJoinInvalid: Story = {
+  name: '误粘邮件内容，留在本机提示重新复制',
+  parameters: joinFromPhone({ relayJoin: fail(502, 'join_unknown', '不应发出请求') }),
+  play: async () => {
+    const field = await body().findByLabelText('粘贴准入码');
+    await userEvent.type(field, 'email text');
+    await userEvent.click(await next('加入中转'));
+    await body().findByText(/重新复制完整的一行/);
+    expect(field).toHaveValue('');
+  },
+};
+
+export const PhoneJoinLostResponse: Story = {
+  name: '已登记但回包丢失，查到状态后显示配对码',
+  parameters: joinFromPhone({ relayJoin: { holdResponse: true } }),
+  play: async () => {
+    const field = await pasteAndJoin();
+    await waitFor(() => expect(server.responseHeld('relayJoin')).toBe(true));
+    expect(field).toHaveValue('');
+    expect(field).toBeDisabled();
+    server.releaseResponse('relayJoin', { status: 0, code: 'network_error', message: '断线' });
+    await body().findByRole('img', { name: '配对链接的二维码' });
+  },
+};
+
+export const PhoneJoinUnknown: Story = {
+  name: '窄屏 · 无法确认登记，不重复兑换',
+  globals: phone,
+  parameters: joinFromPhone({ relayJoin: fail(502, 'join_unknown', '未知') }),
+  play: async () => {
+    await pasteAndJoin();
+    await body().findByText(/请联系维护者/);
+    expect(body().queryByLabelText('粘贴准入码')).toBeNull();
+    await next('检查本机状态');
+  },
+};
+
+export const PhoneJoinOffline: Story = {
+  name: '窄屏 · 连不上中转，准入码还没发出',
+  globals: phone,
+  parameters: joinFromPhone({ relayJoin: fail(503, 'relay_unreachable', '未发出') }),
+  play: async () => {
+    const field = await pasteAndJoin();
+    await body().findByText(/准入码尚未发送/);
+    expect(field).toHaveValue('');
+    expect(field).toBeEnabled();
+  },
 };
 
 // ---- 第 5 步 ----

@@ -30,6 +30,7 @@ import type {
 } from '@vibench/http';
 import type { PasskeyService } from '../auth/passkeys.ts';
 import { relayStatusView } from '../auth/pairing.ts';
+import { checkJoinOrigin, createJoinLimit, joinError, joinFailure } from './relay-join.ts';
 import type { HostPairingState } from '../relay/host.ts';
 import { passkeyLinkBody, passkeyRegisterBody, passkeyRenameBody, webAuthnBody } from './schemas.ts';
 import type { FollowUpAgentSettingsService } from '../domain/follow-up-agent-settings.ts';
@@ -184,6 +185,7 @@ import {
   itemIdParam,
   itemsQuery,
   loginBody,
+  relayJoinBody,
   messageBody,
   compactBody,
   moveIssueBody,
@@ -200,6 +202,7 @@ export interface HttpDeps {
   streams?: StreamRegistry;
   /** What the host has stored about its relay membership and identity, for pairing. */
   hostPairing: () => HostPairingState;
+  joinRelay: (code: string) => Promise<void>;
   fileServer: FileServer;
   db: Db;
   now: () => Date;
@@ -334,6 +337,13 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
 
   const versions = serverVersions(deps.config);
   app.use('/api/*', versionGate(versions));
+
+  // Reject other listeners and mixed credentials before the ordinary cookie / bearer selection.
+  app.use('/api/relay/join', async (c, next) => {
+    c.header('Cache-Control', 'no-store');
+    checkJoinOrigin(c.req.raw, deps.localWebOrigin(), deps.config.portlessName);
+    await next();
+  });
 
   app.use('/api/*', async (c, next) => {
     const token = getCookie(c, COOKIE_NAME);
@@ -574,6 +584,28 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
     return c.json(deps.passkeys.createLink());
   });
   app.get('/api/relay/status', (c) => c.json(relayStatusView(deps.hostPairing(), deps.config)));
+  const takeJoinAttempt = createJoinLimit(deps.now);
+  app.post('/api/relay/join', async (c) => {
+    if (c.get('authenticated')?.passkeyId !== null) throw joinFailure('relay_join_forbidden');
+    takeJoinAttempt();
+    if (
+      new URL(c.req.url).search ||
+      c.req.header('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json'
+    )
+      throw invalidRequest('请只在 JSON 正文中提交准入码');
+    const text = await readBodyText(c.req.raw, 1024);
+    const body = relayJoinBody.safeParse(JSON.parse(text));
+    if (!body.success) {
+      if (body.error.issues.some((issue) => issue.code === 'invalid_format')) throw joinFailure('invite_invalid');
+      throw invalidRequest('请只提交准入码');
+    }
+    try {
+      await deps.joinRelay(body.data.code);
+      return c.json(relayStatusView(deps.hostPairing(), deps.config));
+    } catch (error) {
+      throw joinError(error);
+    }
+  });
 
   app.post('/api/auth/logout', (c) => {
     // This channel first leaves the registry and lingers for the 204; then the login ends everywhere else.

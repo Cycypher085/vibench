@@ -21,6 +21,14 @@ function printed(ctx: AdminContext, ran: Ran, what: string): void {
   if (ran.stderr) ctx.io.err(ran.stderr);
 }
 
+export const APPLY_CODE = '没有准入码？填写调查获取 https://vibench.dev/survey';
+export const REVOKED =
+  '中转资格已被撤销。请联系维护者核实，拿到新准入码后再运行 vibench relay leave --yes 清除旧登记。';
+
+export function askRelayCode(ctx: AdminContext) {
+  return ctx.io.ask('粘贴准入码（输入不显示）：', { secret: true });
+}
+
 /** relay.mjs join: the invite goes through standard input, never argv. */
 export function relayJoin(ctx: AdminContext, invite: string, url?: string): RelayStatus {
   const ran = serverScript(ctx, 'relay', ['join', '--invite-stdin', ...(url ? ['--url', url] : [])], {
@@ -68,10 +76,11 @@ export async function relayCommand(
 ): Promise<void> {
   const [command] = args;
   if (command === 'join') {
-    const invite = (await ctx.io.ask('邀请码（输入不显示）：', { secret: true })).trim();
-    if (!invite) throw new Error('没有输入邀请码，什么都没有改');
+    if (!options.url) ctx.io.out(APPLY_CODE + '\n');
+    const invite = (await askRelayCode(ctx)).trim();
+    if (!invite) throw new Error('没有输入准入码，什么都没有改');
     const status = relayJoin(ctx, invite, options.url);
-    ctx.io.out(`已加入中转 ${status.relayUrl ?? ''}。手机配对：vibench pair-link\n`);
+    ctx.io.out(`已加入中转 ${status.relayUrl ?? ''}。用 vibench relay pair-link 生成手机配对链接。\n`);
     return;
   }
   if (command === 'pair-link') return pairLink(ctx);
@@ -84,8 +93,10 @@ export async function relayCommand(
       serverScript(ctx, 'relay', [command, ...(confirmedLeave ? ['--yes'] : [])], { timeoutMs: 60_000 }),
       `relay ${command} `,
     );
-  if (command === 'leave') leaveWithDirectCleanup(ctx, run);
-  else run();
+  if (command === 'leave') {
+    leaveWithDirectCleanup(ctx, run);
+    if (confirmedLeave) ctx.io.err('只清除了本机登记。旧准入码不能复用，换机请联系维护者撤销旧资格。\n');
+  } else run();
 }
 
 /** `vibench logs [server|dispatcher] [-f] [-n N]`: tail of logs/<service>.log, the terminal's own. */

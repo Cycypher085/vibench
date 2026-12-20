@@ -116,13 +116,19 @@ describe.concurrent('the Server’s scripts', () => {
     const host = await installedHost(root(), { running: false, answers: ['WRONG', 'INVITE-OK'] });
     const { ctx } = host;
     await expect(relayCommand(ctx, ['join'], { yes: false })).rejects.toThrow('加入中转失败：邀请码无效');
+    expect(host.io.stdout).toContain('https://vibench.dev/survey');
+    expect(host.io.asked[0]).toContain('准入码');
     await relayCommand(ctx, ['join'], { url: 'wss://relay.example', yes: false });
+    expect(host.io.stdout.match(/vibench\.dev\/survey/g)).toHaveLength(1);
+    expect(host.io.stdout).not.toContain('INVITE-OK');
     expect(ops(host.home).at(-1)).toMatchObject({
       args: ['join', '--invite-stdin', '--url', 'wss://relay.example'],
       stdin: 'INVITE-OK',
     });
     expect(ops(host.home).every((op) => !op.args.includes('INVITE-OK'))).toBe(true);
+    const beforeLeave = host.io.stdout;
     await relayCommand(ctx, ['leave'], { yes: true });
+    expect(() => JSON.parse(host.io.stdout.slice(beforeLeave.length))).not.toThrow();
     expect(ops(host.home).at(-1)?.args).toEqual(['leave', '--yes']);
     await relayCommand(ctx, ['pair-link'], { yes: false });
     expect(host.io.stdout).toContain('https://app.vibench.dev/pair#fake-link');

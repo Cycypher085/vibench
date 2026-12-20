@@ -13,7 +13,7 @@ export type LinkMaker =
   | { kind: 'unknown' };
 
 const REASONS: Record<PairingUnavailableReason, string> = {
-  relay_unjoined: '这台主机还没有加入中转，需要邀请码',
+  relay_unjoined: '这台主机还没有加入中转，需要准入码',
   relay_revoked: '这台主机的中转资格已被撤销',
   relay_disabled: '这台主机的中转连接已关闭，重新打开后才能连接新设备',
   web_origin_missing: '主机没有设置托管网页的地址（VIBENCH_WEB_ORIGIN），新设备无从打开配对链接',
@@ -25,7 +25,7 @@ export function linkMaker(status: HostRelayStatus | undefined): LinkMaker {
   const { reason } = status.pairing;
   if (!status.pairing.available && reason) return { kind: 'unavailable', reason, text: REASONS[reason] };
   if (status.connection !== 'connected')
-    return { kind: 'available', note: '主机现在没连上中转。链接照样可以生成，主机连上中转之后新设备才能用它配对。' };
+    return { kind: 'available', note: '这台 Mac 已加入中转，正在等待重连，无需再填准入码。连上后才能用配对链接。' };
   return { kind: 'available' };
 }
 

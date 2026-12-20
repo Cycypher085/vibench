@@ -95,9 +95,9 @@ vibench logs
 </ul>
 <h2 id="选的文件夹不是-git-仓库">选的文件夹不是 git 仓库</h2>
 <ul>
-<li><strong>你看到</strong>：提示「这个文件夹还不是 git 仓库。在终端里运行下面这条，再试一次。」并附有一条 <code>git -C &lt;路径&gt; init</code> 命令。</li>
-<li><strong>原因</strong>：Vibench 的 Project 必须是本机的 git 仓库，不会替你初始化。</li>
-<li><strong>怎么办</strong>：照页面给出的命令在终端里初始化，完成后再选一次。</li>
+<li><strong>你看到</strong>：旧版向导提示「这个文件夹还不是 git 仓库」，让你运行 <code>git init</code>。</li>
+<li><strong>原因</strong>：1.0.0 只能添加 git 仓库。</li>
+<li><strong>怎么办</strong>：<a href="/docs/upgrade">升级</a>到 1.1.0 或更新版本即可直接添加普通文件夹（或者照提示运行 <code>git init</code> 把它变成 git 仓库）。添加普通文件夹前，重要文件请先自己备份，详见<a href="/docs/setup#第-5-步第一个-project">第一个 Project</a>。</li>
 </ul>
 <h2 id="手机连不上">手机连不上</h2>
 <ul>

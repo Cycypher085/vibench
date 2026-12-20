@@ -6,7 +6,7 @@
 
 在本目录用 `mise exec -- pnpm start -- --db <专用目录>/relay.sqlite --socket <专用运行目录>/admin.sock --port 4640`；仅监听 127.0.0.1。默认路径为 `/var/lib/vibench-relay/relay.sqlite`、`/run/vibench-relay/admin.sock`，不能用本机 live 的目录。目录会设为 0700，文件 0600，所以务必给专用目录，不要直接把数据库放进 `/tmp` 或仓库根目录。
 
-Node 原生执行 TypeScript，只用可擦除语法，禁止 constructor 参数属性等需要 transpile 的写法。部署包必须保留 `drizzle/0001-initial.sql` 相对 `src/store.ts` 的路径；D2 如 bundle 改路径，须一起改打包资源定位并验证 Linux 产物。
+Node 原生执行 TypeScript，只用可擦除语法，禁止 constructor 参数属性等需要 transpile 的写法。部署包必须保留 `drizzle/0001-initial.sql` 和 `drizzle/0002-members.sql` 相对 `src/store.ts` 的路径。改 bundle 路径时一起改打包资源定位并验证 Linux 产物。
 
 `mise exec -- pnpm test` 跑临时库、fake clock 状态机、真实 WS/Unix socket/CLI、SIGKILL 恢复测试，不启动 Agent。资源测试（`test/resources.test.ts`，30 秒慢读和 100 MiB 流量）不在里面，用 `pnpm test:slow`，根目录的 `pnpm test:hosted` 也跑它。只跑一个文件用 `pnpm test test/<文件>.test.ts`，类型检查 `pnpm typecheck`。需要导出测量时设置 `RELAY_RESOURCE_REPORT=<绝对输出文件路径>`（仅测试使用）；默认不写仓库文件。
 
@@ -24,15 +24,21 @@ pnpm --filter @vibench/relay admin -- --socket <path> invite list
 pnpm --filter @vibench/relay admin -- --socket <path> invite revoke <inviteId>
 pnpm --filter @vibench/relay admin -- --socket <path> host list
 pnpm --filter @vibench/relay admin -- --socket <path> host revoke <hostId>
+pnpm --filter @vibench/relay admin -- --socket <path> member show <memberId>
+pnpm --filter @vibench/relay admin -- --socket <path> member suspend <memberId> --revision <revision>
+pnpm --filter @vibench/relay admin -- --socket <path> member replace <memberId> --revision <revision>
+pnpm --filter @vibench/relay admin -- --socket <path> member resume <memberId> --revision <revision>
 pnpm --filter @vibench/relay admin -- --socket <path> stats
 pnpm --filter @vibench/relay admin -- --socket <path> health
 ```
 
 所有输出为 JSON，支持 `--json`；错误只在 stderr 输出固定 code，退出非零。只有 create 输出邀请码明文一次。已使用的邀请不能当作撤销主机，用 host revoke。离线使用 `admin -- --offline --db <path> <同样的子命令>`；在线进程占锁时拒绝，不能直接改业务库绕过。
 
+成员编号从调查站获取。变更用刚查到的 revision，冲突时重新核对主机，不能自动重试。尚未同步的编号显示 unknown、版本 0，可先停用来挡住在途申请。停用、换机先撤旧并断开中转连接。恢复只允许新申请。手工邀请无成员关联。成员变更和兑换在立即事务里写审计及待回传事件，旧的 host revoke、invite revoke 也要同步。只在官方实例显式启用 `--access-sync`，密钥、沙箱和停发见 `kb/docs/deployment.md`「中转成员与准入码」。
+
 ## 安全与持久化
 
-`relay.sqlite.owner` 是专用 SQLite OS 排他锁，服务和离线 CLI 都持有 `BEGIN EXCLUSIVE` 到退出；异常退出也自动释放。不删运行中的 owner 文件。主库使用 WAL、外键、busy timeout，Drizzle node-sqlite。初始迁移在单事务内创建；新增迁移前必须补备份/恢复/失败回滚测试，既有 SQL 不改写。发布事务和 6 小时备份的读库程序（`deploy/hosted/remote.py` 的 `SNAPSHOT_READER`，deploy 仓库的备份脚本用同一段）只接受 `user_version = 1`，加迁移时一起改。破坏性迁移在线上失败时按这个顺序恢复：停服务，保存失败的库和 WAL/SHM，恢复对应快照，重设所有者和 0600，再启动同版本的程序。一致备份用 SQLite backup 或 `VACUUM INTO`，不能只复制运行中的主文件。
+`relay.sqlite.owner` 是专用 SQLite OS 排他锁，服务和离线 CLI 都持有 `BEGIN EXCLUSIVE` 到退出，异常退出也自动释放。不删运行中的 owner 文件。主库使用 WAL、外键、busy timeout，Drizzle node-sqlite。新库和 v1 库启动时在单事务内升到 v2，离线 CLI 也会迁移。新增迁移前必须补备份、恢复和失败回滚测试，既有 SQL 不改写。发布前快照读取器（`deploy/hosted/remote.py` 的 `SNAPSHOT_READER`）接受 v1、v2。先升级外部 deploy 仓库 6 小时备份的同一段程序，再升级中转。v2 写入后保留现库，只用 v2 停发回退。灾难恢复先停服务，保存库及 WAL/SHM，核清快照后的登记、撤销与成员事件，再按部署文档恢复。一致备份用 SQLite backup 或 `VACUUM INTO`，不能只复制运行中的主文件。
 
 重启仅恢复名单、撤销、计量，不恢复 control/ticket/pair；客户端重新连、重新握手。凭据只存域分隔 SHA-256，管理输出不含 hash；撤销先落库，再清所有连接。最近在线 30 秒刷新及断开落库；流量 5 秒批量及正常退出 flush，crash 最多丢最近批次，不作为账单。bytesUp 是主机 → 设备，bytesDown 是设备 → 主机，只计目标 send callback 成功的 payload 一次。
 

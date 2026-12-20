@@ -2,7 +2,10 @@ const start = performance.now();
 const $ = (selector) => document.querySelector(selector);
 const text = (id) => form.copy[id].text;
 const page = $('form');
-const button = $('button');
+const button = $('button[type=submit]');
+const resend = $('#resend');
+const retry = $('#retry');
+const feedback = $('[role=status]');
 const alertBox = $('[role=alert]');
 function add(parent, tag, content = '') {
   const el = document.createElement(tag);
@@ -60,13 +63,20 @@ function question(id, title, info) {
   const legend = add(group, 'legend', title);
   if (info) add(legend, 'small', text(info));
   add(group, 'p').className = 'error';
-  group.oninput = () => (group.querySelector('.error').textContent = '');
   return group;
 }
+function contact(selector, id) {
+  const line = $(selector);
+  line.textContent = text(id) + ' ';
+  add(line, 'a', text('contact')).href = 'mailto:' + text('contact');
+}
+function heading(title, intro) {
+  document.title = text(title) + ' · Vibench';
+  $('h1').textContent = text(title);
+  $('#intro').textContent = intro;
+}
 function render() {
-  document.title = text('title') + ' · Vibench';
-  $('h1').textContent = text('title');
-  $('#intro').textContent = text('intro');
+  heading('title', text('intro'));
   for (const [id, q] of Object.entries(form.questions)) {
     const group = question(id, q.title, q.type === 'single' ? null : q.type);
     if (q.type === 'counts') counts(group, q);
@@ -78,11 +88,22 @@ function render() {
   const email = add(question('email', text('email')), 'input');
   Object.assign(email, { name: 'email', type: 'email', required: true, autocomplete: 'email', maxLength: 254 });
   email.setAttribute('aria-label', text('email'));
-  email.setAttribute('aria-describedby', 'consent');
-  $('#consent').textContent = text('consent');
-  $('#privacy').textContent = text('privacy') + ' ';
-  add($('#privacy'), 'a', text('contact')).href = 'mailto:' + text('contact');
+  $('#storage').textContent = text('privacy');
+  $('#delivery').textContent = text('delivery');
+  contact('#deletion', 'deletion');
+  $('#consent span').textContent = text('consent');
+  for (const group of page.querySelectorAll('fieldset')) {
+    const hint = group.querySelector('.error');
+    hint.id = group.id + '-error';
+    for (const field of group.querySelectorAll('input,textarea')) field.setAttribute('aria-describedby', hint.id);
+    group.oninput = () => fieldError(group, '');
+  }
   button.textContent = text('submit');
+  $('#wait').textContent = text('wait');
+  resend.textContent = text('resend');
+  retry.textContent = text('retry');
+  contact('#support', 'support');
+  $('#back').textContent = text('back');
   page.hidden = false;
 }
 function read() {
@@ -103,10 +124,13 @@ function read() {
   }
   const email = data.get('email').trim();
   if (!$('input[type=email]').validity.valid || !/@[^@]+\./.test(email)) missing.push('email');
+  const consent = data.has('consent');
+  if (!consent) missing.push('consent');
   return {
     missing,
     body: {
       version: form.version,
+      consent,
       email,
       answers,
       website: data.get('website'),
@@ -114,13 +138,23 @@ function read() {
     },
   };
 }
+function fieldError(group, message) {
+  group.querySelector('.error').textContent = message;
+  for (const field of group.querySelectorAll('input,textarea')) {
+    if (message) field.setAttribute('aria-invalid', 'true');
+    else field.removeAttribute('aria-invalid');
+  }
+}
 function errors(fields) {
+  if (fields.includes('form')) {
+    alertBox.textContent = text('refresh');
+    return;
+  }
+  const messages = { email: 'badEmail', machines: 'counts', consent: 'confirm', message: 'optional' };
   let first;
   for (const group of page.querySelectorAll('fieldset')) {
     const invalid = fields.includes(group.id);
-    group.querySelector('.error').textContent = invalid
-      ? text(group.id === 'email' ? 'badEmail' : group.id === 'machines' ? 'counts' : 'missing')
-      : '';
+    fieldError(group, invalid ? text(messages[group.id] ?? 'missing') : '');
     if (invalid) first ??= group;
   }
   if (!first) {
@@ -130,16 +164,49 @@ function errors(fields) {
   first.querySelector('input,textarea').focus({ preventScroll: true });
   first.scrollIntoView({ block: 'start' });
 }
-function success(email) {
+function post(path, body) {
+  return fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+  });
+}
+async function requestResend(email) {
+  if (resend.disabled) return;
+  resend.disabled = retry.disabled = true;
+  resend.textContent = text('resending');
+  feedback.textContent = '';
+  try {
+    const response = await post('/survey/resend', { email });
+    const messages = { 204: 'requested', 429: 'limited', 503: 'resendPaused' };
+    feedback.textContent = text(messages[response.status] ?? 'resendFailed');
+  } catch {
+    feedback.textContent = text('resendFailed');
+  } finally {
+    resend.disabled = retry.disabled = false;
+    resend.textContent = text('resend');
+  }
+}
+function receipt(email, paused) {
   page.hidden = true;
-  $('h1').textContent = text('success');
-  $('#intro').textContent = text('sent').replace('{email}', () => email);
+  heading(paused ? 'recorded' : 'success', paused ? text('paused') : text('sent').replace('{email}', () => email));
   $('section').hidden = false;
-  $('#retry').textContent = text('retry');
-  $('#back').textContent = text('back');
+  $('#again').hidden = paused;
+  feedback.textContent = '';
+  resend.onclick = () => requestResend(email);
   $('h1').focus();
   window.scrollTo(0, 0);
 }
+retry.onclick = () => {
+  $('section').hidden = true;
+  heading('title', text('intro'));
+  page.hidden = false;
+  $('[name=consent]').checked = false;
+  const email = $('input[type=email]');
+  email.focus();
+  email.select();
+};
 page.onsubmit = async (event) => {
   event.preventDefault();
   if (button.disabled) return;
@@ -149,13 +216,8 @@ page.onsubmit = async (event) => {
   button.disabled = true;
   button.textContent = text('pending');
   try {
-    const response = await fetch('/survey/submit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15000),
-    });
-    if (response.status === 204) success(body.email);
+    const response = await post('/survey/submit', body);
+    if (response.status === 204 || response.status === 503) receipt(body.email, response.status === 503);
     else if (response.status === 400) errors((await response.json()).fields);
     else alertBox.textContent = text(response.status === 429 ? 'limited' : 'failed');
   } catch {
@@ -165,4 +227,5 @@ page.onsubmit = async (event) => {
     button.textContent = text('submit');
   }
 };
-render();
+if ($('#consent input')) render();
+else heading('title', text('refresh'));

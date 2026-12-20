@@ -856,6 +856,28 @@ roleTest('six-hourly backup reads the database as the relay user and uploads a c
   db.close();
 });
 
+roleTest('six-hourly backup restores v2 suspension and pending receipt', (t) => {
+  const run = relayBackup(t, (state) => {
+    const db = new DatabaseSync(join(state, 'relay.sqlite'));
+    db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;');
+    for (const name of ['0001-initial.sql', '0002-members.sql'])
+      db.exec(readFileSync(join('apps/relay/drizzle', name), 'utf8'));
+    db.exec(
+      "INSERT INTO members VALUES ('anon','suspended',1,NULL); INSERT INTO member_events VALUES (1,'anon',1,'suspended','suspend','then',NULL)",
+    );
+    db.close();
+  });
+  assert.equal(run.result.status, 0, run.result.stderr);
+  assert.equal(run.uploads.length, 1);
+  const restored = join(run.state, 'v2.sqlite');
+  writeFileSync(restored, gunzipSync(readFileSync(run.uploads[0]!)));
+  const db = new DatabaseSync(restored, { readOnly: true });
+  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 2);
+  assert.equal(db.prepare('SELECT status FROM members').get()?.status, 'suspended');
+  assert.equal(db.prepare('SELECT revision FROM member_events WHERE syncedAt IS NULL').get()?.revision, 1);
+  db.close();
+});
+
 roleTest('six-hourly backup refuses a linked database instead of uploading what it points at', (t) => {
   const run = relayBackup(t, (state) => {
     relayDatabase(join(state, 'other.sqlite'), 7);
@@ -870,7 +892,8 @@ roleTest('six-hourly backup refuses a linked database instead of uploading what 
 roleTest('the six-hourly backup and the release transaction read the database with the same program', () => {
   const script = roleFile('backup/templates/backup-vibench-relay.sh.j2');
   const program = script.split("<<'PY'\n")[1]?.split('\nPY\n')[0];
-  const reader = readFileSync('deploy/hosted/remote.py', 'utf8').split("SNAPSHOT_READER = '''")[1]!.split("'''")[0];
+  const reader = readFileSync('deploy/hosted/remote.py', 'utf8').match(/SNAPSHOT_READER = ('''|""")([\s\S]*?)\1/)?.[2];
+  assert.ok(reader);
   assert.equal(program + '\n', reader);
 });
 

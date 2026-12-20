@@ -112,7 +112,13 @@ export function useCliAuthorization(userCode: string | undefined) {
 
 /** The host's relay status (GET /api/relay/status): whether a pairing link can be made now. Read fresh each time. */
 export function useRelayStatus() {
-  return useQuery({ queryKey: queryKeys.relayStatus, queryFn: api.relayStatus, staleTime: 0 });
+  return useQuery({
+    queryKey: queryKeys.relayStatus,
+    queryFn: api.relayStatus,
+    staleTime: 0,
+    refetchInterval: ({ state: { data } }) =>
+      data?.membership === 'joined' && data.enabled && data.connection !== 'connected' ? 3000 : false,
+  });
 }
 
 /** The VAPID public key and the devices that get notifications, oldest first. Never pushed. */

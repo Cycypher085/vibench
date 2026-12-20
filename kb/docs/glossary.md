@@ -684,6 +684,7 @@ Coordinator 的会话（Router 和 Worker，ID 以 `as_` 开头）从第 5 期�
 | 词 | 说明 |
 |---|---|
 | 中转（relay） | `relay.vibench.dev`：负责主机名单、连接准入和配对，原样转发加密帧，不解密。和设备上的「MCP 中继」不是一回事。 |
+| 准入码 | 主机首次加入中转时使用的一次性码。官方中转通过调查申请，发到本人邮箱，一个邮箱限一台主机。用过后不能复用，换机须联系维护者撤旧再发。已登记的主机重连无需填码，手机仍须通过配对链接登记通行密钥。 |
 | 托管 Web | `app.vibench.dev`：同一套 Web 代码，经中转或直连连到主机。 |
 | 主机（host） | 加入了中转的 Server，有 `hostId`。`membership` 有三种：`unjoined` 没加入、`joined` 已加入、`revoked` 被撤销；控制连接 `connection` 有四种：`stopped`、`connecting`、`connected`、`error`。 |
 | 设备通道 / 隧道 | 托管 Web 经中转或直连到主机的一条连接，里面跑 Noise NK 加密的隧道帧。 |

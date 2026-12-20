@@ -7,3 +7,31 @@ export const invites = sqliteTable('invites', {
   id: text().primaryKey(), tokenHash: text().notNull().unique(), note: text().notNull(), createdAt: text().notNull(),
   expiresAt: text().notNull(), usedAt: text(), revokedAt: text(), hostId: text().references(() => hosts.id),
 });
+export const members = sqliteTable('members', {
+  id: text().primaryKey(),
+  status: text({ enum: ['active', 'suspended'] }).notNull(),
+  revision: integer().notNull(),
+  currentGrantId: text(),
+});
+export const memberInvites = sqliteTable('member_invites', {
+  grantId: text().primaryKey(),
+  memberId: text()
+    .notNull()
+    .references(() => members.id),
+  inviteId: text()
+    .notNull()
+    .unique()
+    .references(() => invites.id),
+  revision: integer().notNull(),
+});
+export const memberEvents = sqliteTable('member_events', {
+  id: integer().primaryKey(),
+  memberId: text()
+    .notNull()
+    .references(() => members.id),
+  revision: integer().notNull(),
+  state: text({ enum: ['open', 'suspended', 'redeemed'] }).notNull(),
+  action: text().notNull(),
+  createdAt: text().notNull(),
+  syncedAt: text(),
+});

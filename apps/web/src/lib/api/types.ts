@@ -167,6 +167,7 @@ export type {
   ItemWithDetail,
   KnownItem,
   HostRelayStatus,
+  RelayJoinRequest,
   PairingCode,
   PairingOffer,
   PairingStatus,

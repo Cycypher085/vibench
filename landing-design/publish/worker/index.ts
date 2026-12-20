@@ -1,18 +1,21 @@
-import { validate } from './validate.ts';
+import form from '../../survey/form.json' with { type: 'json' };
+import { validEmail, validate } from './validate.ts';
+import { apply, status, type Settings, type Env } from './access.ts';
+import { ack, authenticate, claim } from './sync.ts';
+import { configuredTemplate, drain } from './mail.ts';
 
-interface Env {
-  DB: { prepare(sql: string): { bind(...args: (string | number)[]): { run(): Promise<unknown> } } };
-  LIMIT: { limit(input: { key: string }): Promise<{ success: boolean }> };
-}
-const status = (code: number) => new Response(null, { status: code });
 const max = 8192;
-async function submit(request: Request, env: Env) {
-  const url = new URL(request.url);
-  if (url.pathname !== '/survey/submit') return status(404);
+async function route(request: Request, env: Env, settings: Settings) {
+  const { pathname: path, search } = new URL(request.url);
+  const sync = path === '/access/claim' || path === '/access/ack';
+  if (!sync && path !== '/survey/submit' && path !== '/survey/resend') return status(404);
   if (request.method !== 'POST') return status(405);
-  if (request.headers.get('origin') !== url.origin) return status(403);
-  const key = request.headers.get('cf-connecting-ip') || 'local';
-  if (!(await env.LIMIT.limit({ key })).success) return status(429);
+  if (search) return status(400);
+  if (!sync) {
+    if (request.headers.get('origin') !== new URL(request.url).origin) return status(403);
+    const key = request.headers.get('cf-connecting-ip') || 'local';
+    if (!(await env.LIMIT.limit({ key })).success) return status(429);
+  }
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
     return status(415);
   if (Number(request.headers.get('content-length')) > max) return status(413);
@@ -24,25 +27,49 @@ async function submit(request: Request, env: Env) {
       bytes.set(chunk, size);
       size += chunk.length;
     }
-  const data = JSON.parse(new TextDecoder().decode(bytes.subarray(0, size)));
-  const fields = validate(data);
-  if (fields.length) return Response.json({ fields }, { status: 400 });
-  await env.DB.prepare('INSERT INTO answers(form_version,email,answers,suspect) VALUES (?,?,?,?)')
-    .bind(
-      data.version,
-      data.email.trim(),
-      JSON.stringify(data.answers),
-      Number(!!data.website || data.elapsed_ms < 3000),
-    )
-    .run();
-  return status(204);
+
+  const raw = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes.subarray(0, size));
+  if (sync) {
+    const error = await authenticate(env, request, path, raw, settings.now());
+    if (error) return error;
+  }
+  const data = JSON.parse(raw);
+  if (sync) {
+    if (data?.version !== 1) return status(400);
+    if (path === '/access/ack') return ack(env, data, settings.now());
+    return Object.keys(data).length === 1 ? claim(env, settings) : status(400);
+  }
+  if (path === '/survey/resend') {
+    if (!validEmail(data?.email) || Object.keys(data).length !== 1) return status(400);
+    return apply(env, settings, data.email.trim());
+  }
+  const fields = validate(data, settings.version);
+  if (fields.length) return Response.json({ fields }, { status: 400, headers: { 'cache-control': 'no-store' } });
+  return apply(env, settings, data.email.trim(), data);
 }
-export default {
-  async fetch(request: Request, env: Env) {
-    try {
-      return await submit(request, env);
-    } catch (error) {
-      return status(error instanceof SyntaxError ? 400 : 500);
-    }
-  },
-};
+
+export function createWorker(settings: Settings) {
+  return {
+    async fetch(request: Request, env: Env) {
+      try {
+        return await route(request, env, settings);
+      } catch (error) {
+        return status(error instanceof SyntaxError ? 400 : 500);
+      }
+    },
+    async scheduled(_event: unknown, env: Env) {
+      try {
+        await drain(env, settings);
+      } catch {
+        throw Error('mail maintenance failed');
+      }
+    },
+  };
+}
+
+export default createWorker({
+  version: form.version,
+  now: Date.now,
+  send: (url, init) => fetch(url, init),
+  template: configuredTemplate((form as { mail?: Parameters<typeof configuredTemplate>[0] }).mail),
+});

@@ -2,6 +2,7 @@ import { passkeyUserHandle } from '@vibench/connection/passkey';
 import type { ApiClient } from '@/lib/api/client.ts';
 import type { AuthMethods, HostRelayStatus, Passkey, PasskeyLink, PairingOffer, User, WebAuthnJSON } from '@/lib/api/types.ts';
 import { pairingUnavailableText } from '@/lib/pairing/host-status.ts';
+import { validRelayCode } from '@/lib/pairing/relay-join.ts';
 import { bytesBase64url } from '@/lib/tunnel/keys.ts';
 import { checkPasskeyName, type WebAuthn } from '@/lib/passkey.ts';
 import { apiError, type Stage } from './stage.ts';
@@ -52,6 +53,16 @@ export const ANONYMOUS_CALLS: ReadonlySet<keyof ApiClient> = new Set<keyof ApiCl
 /** The host's relay status as the world has it: joined, on, connected and able to pair unless it says otherwise. */
 function relayStatusOf(stage: Stage): HostRelayStatus {
   const changes = stage.world.relayStatus ?? {};
+  if (changes.membership === 'unjoined')
+    return {
+      host: { id: null, name: 'Atlas' },
+      direct: null,
+      membership: 'unjoined',
+      enabled: false,
+      connection: 'stopped',
+      pairing: { available: false, reason: 'relay_unjoined' },
+      ...changes,
+    };
   return {
     host: { id: STORY_HOST_ID, name: 'Atlas' },
     direct: null,
@@ -79,6 +90,7 @@ export function accountCalls(
   | 'deletePasskey'
   | 'createPasskeyLink'
   | 'relayStatus'
+  | 'relayJoin'
   | 'passkeyVerifyOptions'
   | 'passkeyVerify'
 > {
@@ -216,6 +228,17 @@ export function accountCalls(
       });
     },
     relayStatus: () => stage.answer('relayStatus', () => relayStatusOf(stage)),
+    relayJoin: ({ code }) =>
+      stage.answer('relayJoin', () => {
+        if (methods(stage).ingress !== 'local')
+          throw refused(403, 'relay_join_forbidden', '请在这台 Mac 的本机网页上加入中转。');
+        if (!validRelayCode(code)) throw refused(400, 'invite_invalid', '准入码无效，请重新复制完整的准入码。');
+        const status = relayStatusOf(stage);
+        if (status.membership !== 'unjoined')
+          throw refused(409, 'already_joined', '这台 Mac 已有登记，请查看中转状态。');
+        stage.world.relayStatus = { host: { ...status.host, id: STORY_HOST_ID } };
+        return relayStatusOf(stage);
+      }),
     passkeyVerifyOptions: () => {
       stage.passkeyCalls.push({ call: 'verifyOptions' });
       return stage.answer('passkeyVerifyOptions', () => {

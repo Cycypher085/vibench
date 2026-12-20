@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import form from '../../survey/form.json' with { type: 'json' };
+import { validate } from '../worker/validate.ts';
+
+const { chromium }: typeof import('playwright') = createRequire(
+  new URL('../../../apps/e2e/package.json', import.meta.url),
+)('playwright');
+const source = (name: string) => readFileSync(new URL('../../survey/src/' + name, import.meta.url), 'utf8');
+
+test('survey requires consent, preserves corrections and never reports delivery or membership', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(2000);
+  const requests: { path: string; body: any }[] = [];
+  const replies = [400, 429, 204, 429, 503, 204, 503];
+  await page.route('**/*', (route) => {
+    const request = route.request();
+    const { pathname, search } = new URL(request.url());
+    if (pathname === '/survey') return route.fulfill({ contentType: 'text/html', body: source('index.html') });
+    if (pathname === '/survey.js')
+      return route.fulfill({
+        contentType: 'text/javascript',
+        body: 'const form = ' + JSON.stringify(form) + ';\n' + source('page.js'),
+      });
+    if (request.method() !== 'POST') return route.abort();
+    requests.push({ path: pathname + search, body: request.postDataJSON() });
+    const status = replies.shift();
+    return route.fulfill({ status, ...(status === 400 ? { json: { fields: ['form'] } } : {}) });
+  });
+  await page.goto('https://survey.invalid/survey');
+  const consent = page.locator('[name=consent]');
+  assert.equal(await consent.count(), 1);
+  assert.equal(await consent.isChecked(), false);
+  const privacy = await page.innerText('form');
+  for (const word of ['Cloudflare', 'Resend', '收件地址', '含准入码', '删除', '成员编号', form.copy.contact.text])
+    assert.ok(privacy.includes(word), word);
+  for (const name of ['tools', 'orchestration', 'os', 'permission', 'sandbox'])
+    await page
+      .locator('input[name=' + name + ']')
+      .first()
+      .check();
+  await page.locator('label:has([name=mac-arm][value="1"])').click();
+  const email = page.locator('[type=email]');
+  await email.fill('first@example.org');
+  const submit = page.locator('button[type=submit]');
+  await submit.click();
+  assert.equal(requests.length, 0);
+  assert.equal(await consent.getAttribute('aria-invalid'), 'true');
+  assert.match(
+    await consent.evaluate((el) => document.getElementById(el.getAttribute('aria-describedby')!)?.textContent ?? ''),
+    /勾选/,
+  );
+  await consent.check();
+  const click = async (button: typeof submit, pattern: RegExp) => {
+    await button.click();
+    await page.getByText(pattern).first().waitFor();
+  };
+  await click(submit, /刷新/);
+  assert.deepEqual(validate(requests[0].body), []);
+  assert.equal(requests[0].path, '/survey/submit');
+  assert.equal(requests[0].body.version, 2);
+  assert.equal(requests[0].body.consent, true);
+  await click(submit, /太频繁/);
+  await click(submit, /已收到申请/);
+  assert.match(await page.innerText('main'), /first@example.org/);
+  const resend = page.locator('#resend');
+  await click(resend, /太频繁/);
+  await click(resend, /暂停/);
+  await click(resend, /已收到重发请求/);
+  for (const request of requests.slice(3))
+    assert.deepEqual(request, { path: '/survey/resend', body: { email: 'first@example.org' } });
+  assert.doesNotMatch(await page.innerText('main'), /已发送|已投递|已登记|已兑换|已停用/);
+  await page.locator('#retry').click();
+  assert.equal(await consent.isChecked(), false);
+  await email.fill('second@example.org');
+  await consent.check();
+  await click(submit, /答卷已记录/);
+  assert.match(await page.innerText('main'), /暂停/);
+  assert.equal(await resend.isVisible(), false);
+  assert.equal(requests.at(-1)?.body.email, 'second@example.org');
+  assert.deepEqual(replies, []);
+  // An older cached HTML shell can pick up the new script before the user refreshes.
+  await page.route('**/survey', (route) =>
+    route.fulfill({ contentType: 'text/html', body: source('index.html').replace('id="consent"', 'id="old"') }),
+  );
+  await page.reload();
+  assert.match(await page.innerText('main'), /刷新/);
+});

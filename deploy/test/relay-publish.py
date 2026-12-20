@@ -20,20 +20,33 @@ spec = importlib.util.spec_from_file_location('publisher', 'deploy/hosted/remote
 publisher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publisher)
 
-def archive(base, build):
+def archive(base, build, version=2, omit_migration=False):
     directory = base / build
     directory.mkdir()
-    names = ['node/bin/node','src/main.mjs','src/cli.mjs','src/smoke.mjs','drizzle/0001-initial.sql']
+    names = ['node/bin/node', 'src/main.mjs', 'src/cli.mjs', 'src/smoke.mjs', 'drizzle/0001-initial.sql']
+    if version == 2 and not omit_migration:
+        names.append('drizzle/0002-members.sql')
     for name in names:
         file = directory / name
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text('fixture')
-    (directory/'build.json').write_text(json.dumps({'build':build,'mode':'relay','schemaVersion':1,'files':{name:hashlib.sha256(b'fixture').hexdigest() for name in names}}))
-    target = base / (build+'.tar')
-    with tarfile.open(target,'w') as bundle:
+    (directory / 'build.json').write_text(
+        json.dumps(
+            {
+                'build': build,
+                'mode': 'relay',
+                'schemaVersion': version,
+                'files': {name: hashlib.sha256(b'fixture').hexdigest() for name in names},
+            }
+        )
+    )
+    target = base / (build + '.tar')
+    with tarfile.open(target, 'w') as bundle:
         for file in directory.rglob('*'):
-            if file.is_file(): bundle.add(file,arcname=str(file.relative_to(directory)))
+            if file.is_file():
+                bundle.add(file, arcname=str(file.relative_to(directory)))
     return str(target)
+
 
 def relay_database(base, name='relay.sqlite', user_version=1, revoked=1):
     database = base / 'state' / name
@@ -172,9 +185,71 @@ class RelayReleaseTest(unittest.TestCase):
 
     def test_unsupported_schema_is_refused_before_switching(self):
         base = self.base
-        with production(base, relay_database(base, user_version=2)):
+        with production(base, relay_database(base, user_version=3)):
             with self.assertRaisesRegex(ValueError, 'unsupported live schema'):
                 publisher.transaction(deploy(base,'a'*40))
             self.assertIsNone(publisher.current_build(base/'target'))
+
+    def test_v2_snapshot_and_same_schema_rollback_preserve_new_state(self):
+        base = self.base
+        database = relay_database(base, user_version=2)
+        with production(base, database, stamps=iter(['a', 'b', 'c'])) as snapshots:
+            publisher.transaction(deploy(base, 'a' * 40))
+            publisher.transaction(deploy(base, 'b' * 40))
+            with sqlite3.connect(database) as db:
+                db.executescript('CREATE TABLE members(revision); INSERT INTO members VALUES (9);')
+            publisher.transaction(
+                argparse.Namespace(
+                    root=str(base / 'target'),
+                    kind='relay',
+                    local_test=False,
+                    command='rollback',
+                    build='a' * 40,
+                    fault=None,
+                )
+            )
+            for file in [database, next(snapshots.glob('c-*.sqlite'))]:
+                with sqlite3.connect(file) as db:
+                    self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (2,))
+                    self.assertEqual(db.execute('SELECT revision FROM members').fetchone(), (9,))
+
+    def test_missing_second_migration_and_old_bundle_are_refused(self):
+        base = self.base
+        with production(base, relay_database(base, user_version=2)):
+            for version in [1, 2]:
+                args = argparse.Namespace(
+                    root=str(base / 'target'),
+                    kind='relay',
+                    local_test=False,
+                    command='deploy',
+                    archive=archive(base, str(version) * 40, version, True),
+                    fault=None,
+                )
+                with self.assertRaisesRegex(ValueError, 'unsupported relay bundle'):
+                    publisher.transaction(args)
+
+    def test_first_migration_probe_failure_only_restarts_v1_if_migration_rolled_back(self):
+        base = self.base
+        database = relay_database(base)
+        root = base / 'target'
+        old = 'a' * 40
+        archive(base, old, 1)
+        (root / 'releases').mkdir(parents=True)
+        (base / old).rename(root / 'releases' / old)
+        publisher.switch(root, old)
+        for version in (1, 2):
+            build = str(version) * 40
+
+            def command(args):
+                if args[0] == 'curl':
+                    with sqlite3.connect(database) as db:
+                        db.execute(f'PRAGMA user_version={version}')
+                    raise RuntimeError('probe failed')
+
+            with production(base, database, command):
+                with self.assertRaisesRegex(RuntimeError, 'probe failed'):
+                    publisher.transaction(deploy(base, build))
+                self.assertEqual(publisher.current_build(root), old if version == 1 else build)
+
 
 unittest.main()

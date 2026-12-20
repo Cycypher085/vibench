@@ -5,23 +5,28 @@ import { endPasskeyLoginsOffline, pairLink, printPairLink } from './owner.ts';
 import { relayStateDir, DEFAULT_RELAY_URL } from '../relay/state.ts';
 
 const messages: Record<string, string> = {
-  join_unknown: '加入结果未确认；请管理员按邀请 id/备注查名单，撤销可能已创建的主机后发新邀请码。不要重试旧邀请码。',
+  join_unknown:
+    '加入结果未确认，准入码可能已用。先运行 vibench relay status 查看本机状态，未确认请联系维护者，不要重试。',
+  relay_unreachable: '未能连接中转，准入码尚未发送。请检查网络后再试。',
+  state_error: '无法使用本机中转配置，请检查主机状态和存储权限。',
+  rate_limited: '尝试次数过多，请稍后再试。',
+  invalid_message: '命令参数或输入格式有误。加入中转时请粘贴完整的准入码。',
   host_revoked: '中转资格已被撤销',
-  not_joined: '这台主机还没有加入中转，需要邀请码',
-  already_joined: '已经加入中转；先运行 relay leave --yes 放弃旧资格。主机 ID 将改变，所有设备须重新配对。',
+  not_joined: '这台主机还没有加入中转，需要准入码',
+  already_joined: '这台主机已有登记。请运行 vibench relay status 查看状态，无需重复加入。',
   confirmation_required: '需要 leave --yes：主机 ID 将改变，所有设备须重新配对；管理员仍需另行撤销旧主机。',
-  invite_invalid: '邀请码无效',
-  invite_expired: '邀请码已过期',
-  invite_used: '邀请码已经使用',
-  invite_revoked: '邀请码已被撤销',
-  relay_unjoined: '这台 Mac 还没有加入中转，不能生成配对链接；先用邀请码 relay join',
-  relay_revoked: '中转资格已被撤销，不能生成配对链接；要 relay leave --yes 后用新邀请码重新加入',
+  invite_invalid: '准入码无效，请重新复制完整的准入码。',
+  invite_expired: '准入码已过期，请重新申请。',
+  invite_used: '准入码已用。先运行 vibench relay status 查看本机状态，未确认请联系维护者，不要重试。',
+  invite_revoked: '准入码已撤销。先运行 vibench relay status 查看本机状态，未确认请联系维护者，不要重试。',
+  relay_unjoined: '这台 Mac 还没有加入中转，请先运行 vibench relay join 并输入准入码。',
+  relay_revoked: '中转资格已被撤销，不能生成配对链接。请联系维护者。',
   relay_disabled: '中转已关闭，不能生成配对链接；先 relay on',
   web_origin_missing: '没有设置 VIBENCH_WEB_ORIGIN（托管网页的地址），不能生成配对链接',
   host_identity_unavailable: '主机的 Noise 身份文件不可用（缺失、损坏或权限不对），不能生成配对链接',
   user_missing: '还没有创建账号，先运行 user:set',
   state_busy: '状态目录被另一个进程占着，而且没有运行中的 Server 回应',
-  configuration_error: 'Server 没在运行，离线生成需要完整配置（VIBENCH_DB_PATH、VIBENCH_AGENT_KEY 或 VIBENCH_DISPATCHER_SECRET、VIBENCH_WEB_ORIGIN）',
+  configuration_error: '本机中转配置或身份文件不可用。离线生成配对链接需要完整的 Server 配置。',
 };
 async function main(): Promise<void> {
   const args = process.argv.slice(2).filter((arg) => arg !== '--');
