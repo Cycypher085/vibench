@@ -63,13 +63,13 @@ Agent 仍会与对应的模型服务商通信。
 
 ### 当前状态
 
-**当前稳定版为 1.1.0。** 请按[安装指南](https://vibench.dev/docs/install)在 Mac 上安装并完成第一次设置。
+**当前稳定版为 1.1.1。** 请按[安装指南](https://vibench.dev/docs/install)在 Mac 上安装并完成第一次设置。
 
-只在 Mac 上用可以跳过中转。手机要连回来，请先[填写调查](https://vibench.dev/survey)，等维护者人工发邀请码。安装时跳过了这一步，可以在 Mac 终端运行 `vibench relay join`，按提示粘贴。
+官方中转已开放申请：想从手机连回 Mac，可先[填写调查申请准入码](https://vibench.dev/survey)，提交后系统会向你的邮箱安排发信（不保证每封都能送达，也请留意垃圾邮件）。准入码 7 天内有效、与你的邮箱绑定，仅限本人为一台 Mac 使用，用过一次即失效，未使用的码请勿转发；此前提交的旧申请仍由维护者人工核对，不会自动补发。只在 Mac 上使用可以不用码，安装时选 `3` 跳过即可正常使用。
 
-下一版开放自动发码后，新申请者可在邮件中收到一次性准入码，直接在设置向导第 4 步或「账号 → 连接新设备」加入中转。请勿转发，别人拿到后可能先用掉。详见[手机配对与换机](https://vibench.dev/docs/phone)。
+收到准入码（或手里已有有效的准入码、旧邀请码）后，在设置向导第 4 步或「账号 → 连接新设备」里粘贴并加入中转，也可以在 Mac 终端运行 `vibench relay join`，按提示粘贴。已经加入中转的 Mac 可以照常[配对手机](https://vibench.dev/docs/phone)；重发和换机说明同样见该页。
 
-不用装 App。iPhone 先添加到主屏幕，才能收到通知。
+手机上不用装 App。iPhone 先添加到主屏幕，才能收到通知。
 
 参与开发可以从源码运行（需要 [mise](https://mise.jdx.dev/)、[pnpm](https://pnpm.io/) 与 [process-compose](https://f1bonacc1.github.io/process-compose/)）：
 

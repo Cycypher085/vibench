@@ -48,7 +48,7 @@
 </ul>
 <p>装之前还有两件事先知道：</p>
 <ul>
-<li>想在手机上用，可以先去<a href="/survey">调查页</a>留邮箱。1.1.0 由维护者人工发邀请码。下一版开放自动发码后，新申请可通过邮件收到准入码。只在 Mac 上用可以跳过。</li>
+<li>官方中转已开放申请：想用手机连回 Mac，可以先去<a href="/survey">调查页</a>填写调查、留下邮箱，提交后系统会安排向你的邮箱发送一次性准入码（7 天内有效，不保证一定送达，请同时查看垃圾邮件；此前提交的旧申请仍由维护者人工核对，不会自动补发）。只在 Mac 上用可以跳过，没有准入码也能安装 Vibench 1.1.1 并正常使用。</li>
 <li>Vibench 里的 Agent 不会每一步停下来问你，和你在终端里放手让它做一样。它能做什么，取决于你在<a href="/docs/setup#第-1-步系统授权">第一次设置</a>里给 Vibench 的系统授权，细节见<a href="/docs/privacy">隐私与数据</a>。</li>
 </ul>
 <h2 id="运行一行命令">运行一行命令</h2>
@@ -60,7 +60,7 @@
 <p>装好后会自动进入 <code>vibench setup</code>，首次不需要另开终端。如果这台 Mac 上装了 Portless，开始前可能会先问是否登记本地 HTTPS 入口（例如 <code>https://vibench.localhost</code>），同意后后面的向导地址也会换成这个 HTTPS 地址。接下来按顺序过四步：</p>
 <ol>
 <li><strong>账号</strong>：设置登录网页用的用户名和密码（至少 8 个字符，输入时不显示，输两次），不能跳过。</li>
-<li><strong>中转</strong>有三个选项。按回车默认选 <code>1</code> 加入官方中转，等提示后再粘贴码（1.1.0 称「邀请码」，下一版称「准入码」）。自建中转选 <code>2</code>。还没有码就选 <code>3</code> 跳过，或在询问码时留空回车。以后按<a href="/docs/setup#第-4-步手机">第一次设置的第 4 步</a>加入。</li>
+<li><strong>中转</strong>：有三个选项。还没有准入码可以先选 <code>3</code> 跳过，之后在<a href="/docs/setup#第-4-步手机">第一次设置的第 4 步</a>里去调查页申请并加入；已有有效的准入码或旧邀请码，直接回车默认选 <code>1</code> 加入官方中转，等提示出现后粘贴（留空回车也会跳过）；自建中转选 <code>2</code>。</li>
 <li><strong>本机</strong>：自动完成配对，不用输入。接着会问 Claude Code 要不要经代理访问 API，不用就直接回车。</li>
 <li><strong>后台服务</strong>：把后台服务注册成登录后自动启动。</li>
 </ol>
@@ -89,7 +89,7 @@
 <p>如果想连数据和主机身份一起彻底删掉，运行：</p>
 <pre><code class="language-sh">vibench uninstall --purge-data --yes
 </code></pre>
-<p>这样清理后，手机和其他设备都要重新配对。删除本机身份不会释放官方中转名额。换 Mac 或清除身份前，请用申请邮箱联系 <code>support@intake.llc</code>，请维护者撤销旧主机资格后再发新码。已兑换的码不能复用，联系时不要附上码。</p>
+<p>这样清理后，手机和其他设备都要重新配对。删除本机身份不会释放官方中转名额；换 Mac 或清除身份后如需重新加入，请用申请邮箱联系 <code>support@intake.llc</code>，由维护者撤销旧主机资格后再发新码。用过的码不能复用，联系时请勿附上准入码。</p>
 <p>无论哪种卸载，以下几项都不会自动清理，不需要的话自行处理（打算重装可以先留着，想彻底从头设置就一并清掉）：</p>
 <ul>
 <li><strong>终端 <code>PATH</code> 行</strong>：<code>~/.zprofile</code>（如果 <code>~/.bash_profile</code> 存在也会加）里的 <code>export PATH="$HOME/.vibench/bin:$PATH"</code> 不会自动删除。如果配置文件是指向 dotfiles 仓库的软链接，手动删这行会改到仓库里的文件；删掉后重装时，安装脚本会把它追加到文件末尾。</li>

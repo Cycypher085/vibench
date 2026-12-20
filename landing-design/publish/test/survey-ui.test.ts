@@ -10,6 +10,14 @@ const { chromium }: typeof import('playwright') = createRequire(
 )('playwright');
 const source = (name: string) => readFileSync(new URL('../../survey/src/' + name, import.meta.url), 'utf8');
 
+test('the published survey entry loads the application and resend form', () => {
+  const html = source('index.html');
+  assert.ok(html.includes('src="./survey.js?v=VERSION"'));
+  assert.ok(html.includes('action="/survey/submit"'));
+  assert.ok(html.includes('id="resend"'));
+  assert.ok(html.includes('href="/#install"'));
+});
+
 test('survey requires consent, preserves corrections and never reports delivery or membership', async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());

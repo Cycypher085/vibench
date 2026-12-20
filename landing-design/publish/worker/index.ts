@@ -1,10 +1,12 @@
 import form from '../../survey/form.json' with { type: 'json' };
 import { validEmail, validate } from './validate.ts';
 import { apply, status, type Settings, type Env } from './access.ts';
+import { authorizeTrial, isPublic, reserve } from './trial.ts';
 import { ack, authenticate, claim } from './sync.ts';
 import { configuredTemplate, drain } from './mail.ts';
 
 const max = 8192;
+
 async function route(request: Request, env: Env, settings: Settings) {
   const { pathname: path, search } = new URL(request.url);
   const sync = path === '/access/claim' || path === '/access/ack';
@@ -36,16 +38,26 @@ async function route(request: Request, env: Env, settings: Settings) {
   const data = JSON.parse(raw);
   if (sync) {
     if (data?.version !== 1) return status(400);
-    if (path === '/access/ack') return ack(env, data, settings.now());
+    if (path === '/access/ack') return ack(env, data, settings);
     return Object.keys(data).length === 1 ? claim(env, settings) : status(400);
   }
-  if (path === '/survey/resend') {
+  const resend = path === '/survey/resend';
+  if (resend) {
     if (!validEmail(data?.email) || Object.keys(data).length !== 1) return status(400);
-    return apply(env, settings, data.email.trim());
+  } else {
+    const fields = validate(data, settings.version);
+    if (fields.length) return Response.json({ fields }, { status: 400, headers: { 'cache-control': 'no-store' } });
   }
-  const fields = validate(data, settings.version);
-  if (fields.length) return Response.json({ fields }, { status: 400, headers: { 'cache-control': 'no-store' } });
-  return apply(env, settings, data.email.trim(), data);
+  try {
+    if (!(await isPublic(env))) {
+      const trial = await authorizeTrial(env, settings, request.headers.get('authorization') ?? '', data.email);
+      if (!trial || resend || data.website || data.elapsed_ms < 3000) return status(403);
+      return await reserve(env, settings, trial, data);
+    }
+  } catch {
+    return status(403);
+  }
+  return apply(env, settings, data.email.trim(), resend ? undefined : data);
 }
 
 export function createWorker(settings: Settings) {

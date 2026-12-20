@@ -17,11 +17,11 @@ const sample = {
     sandbox: 'none',
   },
 };
-async function post(expected: number, fields = {}, source = origin) {
-  const res = await fetch(origin + '/survey/submit', {
+async function post(expected: number, fields = {}, source = origin, route = 'submit') {
+  const res = await fetch(origin + '/survey/' + route, {
     method: 'POST',
     headers: { origin: source, 'content-type': 'application/json' },
-    body: JSON.stringify({ ...sample, ...fields }),
+    body: JSON.stringify(route === 'submit' ? { ...sample, ...fields } : { email: sample.email }),
   });
   console.log(res.status);
   assert.equal(res.status, expected);
@@ -29,7 +29,9 @@ async function post(expected: number, fields = {}, source = origin) {
 await post(403, {}, 'https://example.org');
 await post(400, { email: '' });
 await post(413, { website: '字'.repeat(3000) });
-await post(form.version === 1 ? 204 : 503, { email: 'bot@example.org', website: 'spam' });
-await post(form.version === 1 ? 204 : 503, { email: 'fast@example.org', elapsed_ms: 2999 });
-await post(form.version === 1 ? 204 : 503);
+const paused = process.argv.includes('--public-paused');
+await post(paused ? 503 : 403, {}, origin, 'resend');
+const submission = paused ? (form.version === 1 ? 204 : 503) : 403;
+await post(submission, { elapsed_ms: 2999 });
+await post(submission);
 await post(429);

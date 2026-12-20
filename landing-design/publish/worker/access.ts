@@ -9,6 +9,10 @@ export interface Env {
     batch(statements: Statement[]): Promise<{ results: Record<string, unknown>[] }[]>;
   };
   LIMIT: { limit(input: { key: string }): Promise<{ success: boolean }> };
+  SURVEY_MODE?: string;
+  TRIAL_ID?: string;
+  TRIAL_TOKEN_HASH?: string;
+  TRIAL_EMAIL?: string;
   ACCESS_KEY?: string;
   ACCESS_KEY_VERSION?: string;
   ACCESS_SYNC_SECRET?: string;
@@ -58,7 +62,7 @@ async function encryptionKey(env: Env) {
   return crypto.subtle.importKey('raw', bytes(env.ACCESS_KEY!), 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 
-async function issue(env: Env, id: string) {
+export async function issue(env: Env, id: string) {
   const code =
     'ri_' +
     btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
@@ -184,8 +188,9 @@ function enqueue(env: Env, settings: Settings, key: string, now: number, grant?:
     SELECT ?,g.id,?,?,?,?, 'waiting',? FROM grants g JOIN members m ON m.id=g.member_id
     WHERE m.email_key=? AND g.expires_at>? AND g.key_version=? AND
     ${eligible}
+    AND NOT EXISTS(SELECT 1 FROM survey_trial_all WHERE grant_id=g.id)
     AND NOT EXISTS(SELECT 1 FROM mail_jobs WHERE grant_id=g.id AND state IN ('waiting','claimed','ready','sending'))
-    AND (SELECT COUNT(*) FROM mail_jobs WHERE created_at>?)<?
+    AND (${rollingCount('created_at')})<?
     AND (SELECT COUNT(*) FROM mail_jobs j JOIN grants old ON old.id=j.grant_id
       WHERE old.member_id=m.id AND COALESCE(j.first_attempt_at,j.created_at)>?)<3
     AND NOT EXISTS(SELECT 1 FROM mail_jobs j JOIN grants old ON old.id=j.grant_id
@@ -201,8 +206,18 @@ function enqueue(env: Env, settings: Settings, key: string, now: number, grant?:
     env.ACCESS_KEY_VERSION!,
     ...(grant ? [grant] : []),
     now - day,
+    now - day,
     Number(env.MAIL_DAILY_LIMIT),
     now - day,
     now - 5 * minute,
   );
+}
+
+// Count the trial even after a verified erasure cascades to its mail job.
+export function rollingCount(column: 'created_at' | 'first_attempt_at') {
+  const stamp = column === 'created_at' ? 'queued_at' : 'attempted_at';
+  return `SELECT COUNT(*) FROM (
+    SELECT id FROM mail_jobs WHERE ${column}>?
+    UNION SELECT job_id FROM survey_trial_all WHERE ${stamp}>?
+  )`;
 }

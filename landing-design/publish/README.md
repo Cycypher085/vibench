@@ -15,9 +15,31 @@ pnpm dlx wrangler@4 dev --local --port 8787
 
 打开 [首页](http://127.0.0.1:8787/) 或 [调查页](http://127.0.0.1:8787/survey)。只看样式可直接打开 dist/survey.html。改了源文件要重新拼站。构建只读已生成的首页、共享样式和字体，不带校对页与文案清单。dist 会清空重建。
 
-使用全新的本地状态目录、还没交卷时，在另一个终端运行 `node test/local.ts`。它会写入三份本地测试答卷并触发每分钟五次的限制。等下一个窗口再用浏览器提交。v2 默认暂停时应收到 503，使用 review 核对。v1 用下面的 list 查看 normal 排在 fast、bot 前面，后两份有可疑标记。再用 normal@example.org 提交，确认只显示最后一份。标记该编号后旧答卷也不出现。
+用全新本地状态，在另一个终端运行 `node test/local.ts`。默认验证跨源 403、无效字段 400、超长 413、重发和两次提交均 403、共享限流 429，答卷不变。停掉预览进程后可做如下对照。用同一份 Wrangler 4 本地可执行文件（`WRANGLER` 指向其 node_modules/.bin/wrangler）和同一全新状态目录，首次迁移和 dev 均加 `--persist-to "$STATE"`。只传测试目录，禁用远程绑定。
 
-## 人工发码
+```sh
+mise exec -- node --test test/trial.test.ts test/access.test.ts
+mise exec -- node --test test/survey.test.ts test/mail-template.test.ts test/survey-ui.test.ts
+mise exec -- node test/local-d1.ts "$WRANGLER" "$STATE"
+# Wrangler 会持久化上轮限流。停服后只复制测试 D1 到另一个全新目录。
+mkdir -p "${PUBLIC_STATE:?}/v3"
+cp -R "${STATE:?}/v3/d1" "$PUBLIC_STATE/v3/"
+"$WRANGLER" dev --local --port 8787 --persist-to "$PUBLIC_STATE" --var SURVEY_MODE:public
+# 在另一终端
+mise exec -- node test/local.ts --public-paused
+```
+
+在 publish 目录运行 `WRANGLER="$WRANGLER" mise exec -- node --test test/workerd.mjs`，用 Wrangler 随附的 Miniflare、workerd 和内存 D1 验证签名登记、Cron 首试与假投递。可指定 `TRIAL_BUNDLE` 为本地预演生成的 Worker 入口文件。所有出站都由测试接管。受限试发在首试前只记录固定异常类别 `trial_unseal`、`trial_render`、`trial_sql_depth`、`trial_consume`，不写原始异常。首试提交后的异常仍按可能已发处理。
+
+local-d1 通过 Wrangler 的本地 D1 绑定跑真实 SQL、签名请求和假发送器，验证漏写回滚、并发、时间戳和一次投递，然后模拟兑换并切本地 public。公开暂停时 v2 三次业务请求均为 503，多两份答卷，任务数不变。每轮用新目录。
+
+## 1.1.1 官方中转申请
+
+2026-12-20 已开放申请和重发，临时取时入口已撤除。仓库默认配置为 restricted，关闭发信并拒绝普通申请和重发。正式发布前核对 Worker 配置、投递限额和 D1 状态。D1 进入 public 后不回退，停收时使用受限配置和暂停页。
+
+## 人工发码（历史流程）
+
+并行人工签发已冻结。以下工具只保留作存量核对，不得与自动发码并行使用。
 
 ```sh
 node answers.ts list
@@ -28,7 +50,9 @@ node answers.ts done 12
 
 迁移 0002 保留旧答卷，不回填成员或发信任务。list 和 done 仅处理 v1，已进入成员流程的地址不再列入。对旧人工签发的邀请逐笔核对，已标记的地址提交新版时列为 legacy_conflict，不猜测主机归属。官方自动流程启用前须停止并发手工签发，核清已发未标记的记录。保留旧人工工具用于存量核对。
 
-## 新版申请和投递
+## 公开模式的新版申请和投递
+
+以下行为仅在 Worker 与 D1 同为 public 时生效。
 
 - 同源 JSON POST /survey/submit 保留原字段，version 与 `../survey/form.json` 一致。v1 永远不自动投递，v2 起必须额外传 `consent: true`。旧页面收到 400 且 fields 含 form 时提示刷新。POST /survey/resend 只收 `{email}`。两个入口共享按 IP 的每分钟五次限制，超限返回 429。地址去首尾空格、忽略 ASCII 大小写，保留点和加号。
 - 204 表示已收请求。重复、停用、已兑换、可疑、超过邮箱或全局配额等统一回应。诱捕字段非空或用时不足三秒只进待核。暂停时新版答卷仍入库，两个入口均返回 503，不积压补发。恢复后须重新申请或对现有资格显式重发。
@@ -65,13 +89,3 @@ X-Access-Nonce 的值
 - /access/claim 发送 claim.body。200 返回 claim.response 格式，grants 最多 5 条，可为空。每条租约 60 秒，所有 ID 均为小写 UUID v4。七天期限以 UTC ISO 毫秒表示。tokenHash 沿用中转 hashSecret('invite', code)，即 SHA-256(UTF-8("vibench-relay:invite:v1" + NUL + code)) 小写 hex。code 为 ri_ 加 32 随机字节的无填充 base64url。
 - /access/ack 每次发一个对象。登记成功发 ack.body，revision 必须为 expectedRevision + 1。重发、重试或租约回收会再次领取相同 grantId、摘要、期限和原始 expectedRevision。先核对原请求内容和当前资格，仍然有效才按原 revision 回 registered。其余发 rejected（带当前 revision，允许 0），结束本次申请。若版本更高，Worker 记为 unknown，允许同版本的状态事件补全，只有新提交才能使用新版本登记。丢回执后不得重新创建资格。
 - events 是独立的成员状态回传，不带租约和 grantId。兑换发 redeemed，停用发 suspended，恢复、撤旧换机或撤销后允许新申请发 open。若主动推进版本处理到期也发 open。状态变更必须在中转持久化后逐条重试至 204。revision 为成员单调递增安全整数，登记以外事件从 1 起。Worker 只应用更新的版本，清除旧码且不自动申请。成功、重复、已删除、迟到或租约失效均回 204。失效租约由下一次 claim 恢复。
-
-## 发布任务使用
-
-正式站 `vibench.dev` 已绑定 Worker `vibench-site`，D1 为 `vibench-survey`。远端答卷命令使用 `cf` 的登录身份，先用 `cf auth whoami` 核对账号。本地仍用 Wrangler。更换配置里的数据库 ID 后，本地库也会换，重新执行上面的本地迁移即可。线上每分钟五次是每个 Cloudflare 节点的近似限额，计数传递期间可能多放行请求。
-
-发布前先取得用户同意。有新迁移时先运行 `cf d1 migrations apply "$(jq -r '.d1_databases[0].database_id' wrangler.jsonc)" --dir worker/migrations`。不要重复建库或绑定域名。
-
-运行 `uv run --no-project python -B assemble.py`。首发用 cf 1.1.0，在独立临时目录按原结构复制 publish 下的 dist、worker、wrangler.jsonc 和相邻 survey 下的 form.json。在副本的 publish 目录安装 cf 和 wrangler 4，执行 `cf migrate`，在生成的 cloudflare.config.ts 中设置 worker.domains 为 `["vibench.dev"]`。迁移目录通过上述命令的 --dir 指定。核对转换提示、四条 Worker 优先路由、每分钟定时任务、默认停发开关、绑定和依赖后移除生成的迁移阻断语句。执行 `cf deploy --dry-run`，确认只有原有七个文件和 dist/docs/ 下每页一份 HTML、docs.css、docs.js（首批共 19 个文件，不含 .source-hash），再执行 `cf deploy`。
-
-保持请求日志、预览地址和 workers.dev 关闭。上线后验证首页演示、提交、远端 list 和 done，按测试编号和邮箱清理测试答卷。安装脚本跳转留到稳定版可下载后再加到 _redirects。
