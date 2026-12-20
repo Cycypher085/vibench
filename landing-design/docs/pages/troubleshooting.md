@@ -127,7 +127,7 @@ vibench service start
 
 ## 还是不行
 
-<!-- 事实：到 GitHub 提 Issue（{repo}/issues），附上 vibench status 的输出；不要贴配置文件、日志里的密钥 -->
+<!-- 事实：到 GitHub 提 Issue（{repo}/issues），写明 Vibench 版本、操作步骤和看到的现象；不要直接粘贴整份 vibench status 输出（包含本机目录、设备名与编号、监听地址、备份路径和报错原文，apps/cli/src/admin/status.ts），也不要贴配置文件、日志里的密钥或准入码 -->
 <!-- 事实：安全问题不要公开提，按仓库的 SECURITY.md 发邮件到 support@intake.llc（SECURITY.md；index.md 同） -->
-- 一般问题请到 [GitHub Issues]({repo}/issues) 提交，附上 `vibench status` 的输出——**不要贴配置文件或日志里的密钥**。
+- 一般问题请到 [GitHub Issues]({repo}/issues) 提交，写明你的 **Vibench 版本**、**操作步骤**和**看到的现象**（版本号可在本机运行 `vibench status` 查看第一行）。**不要直接粘贴整份 `vibench status` 输出**（其中包含本机目录、设备名和监听地址等信息），也不要贴配置文件、日志里的密钥或准入码。
 - 安全漏洞请不要公开提 Issue，按仓库里的 `SECURITY.md` 发邮件到 `support@intake.llc`。
