@@ -327,7 +327,7 @@ const configured = {
     { ...agentPresets()[0]!, id: 'pre_api', provider: 'api' as const },
   ],
   coordinatorFile: {
-    router: { models: [sonnet], readProject: false, notify: true },
+    router: { models: [sonnet], readProject: false, notify: true, workerMessages: true },
     worker: { models: [sonnet] },
     roles: [
       { ...role, name: 'plan', description: '讨论并写技术方案', models: [opus] },
@@ -457,6 +457,7 @@ export const OptionsBroken: Story = {
           models: [{ text: 'opus-9/high', choice: null, problem: 'unknown_model' }],
           readProject: true,
           notify: true,
+          workerMessages: true,
         },
         roles: [],
         guidelines: '',
@@ -549,6 +550,28 @@ export const Drawer: Story = {
   },
 };
 
+export const DrawerDependencies: Story = {
+  name: '编辑正文时按编号添加依赖，取消正文后仍可撤销依赖',
+  parameters: { url: paths.deck(selected) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: /^打开 #241 / }));
+    const drawer = within(await canvas.findByRole('dialog', { name: 'Issue 详情' }));
+    await userEvent.click(await drawer.findByRole('button', { name: '编辑描述' }));
+    await userEvent.keyboard('草稿');
+    await userEvent.click(drawer.getByRole('button', { name: '添加依赖' }));
+    await userEvent.type(await drawer.findByRole('combobox'), '#233');
+    await drawer.findByRole('option', { name: /#233/ });
+    await userEvent.keyboard('{Enter}');
+    await drawer.findByRole('button', { name: '撤销' });
+    await userEvent.click(drawer.getByRole('button', { name: '取消' }));
+    const added = drawer.getByRole('button', { name: /^#233 / });
+    expect(added).toBeVisible();
+    await userEvent.click(drawer.getByRole('button', { name: '撤销' }));
+    await waitFor(() => expect(added).not.toBeInTheDocument());
+  },
+};
+
 export const DrawerExecution: Story = {
   name: '执行过的 Issue：只说在 Signal Box 里看，依赖和新建的 Issue 在抽屉里打开',
   parameters: { url: paths.deck(selected) },
@@ -558,7 +581,7 @@ export const DrawerExecution: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: /^打开 #220 / }));
     await expect(await (await drawer()).findByText('会话和排队在 Signal Box 里看')).toBeVisible();
     await expect((await drawer()).getByText('#220 的会话「规划」').closest('a')).toBeNull();
-    await userEvent.click((await drawer()).getByRole('button', { name: '关掉' }));
+    await userEvent.click((await drawer()).getByRole('button', { name: '关掉 Issue' }));
     await expect((await drawer()).getByRole('group', { name: '关掉 Issue' })).toBeVisible();
     await expect(canvasElement.querySelectorAll('a[href^="/v1"]')).toHaveLength(0);
     await userEvent.click((await drawer()).getByRole('button', { name: '#241 Issue 列表按标签筛选' }));

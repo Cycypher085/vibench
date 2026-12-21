@@ -7,6 +7,7 @@
 export const ADMIN_COMMANDS = [
   'setup',
   'status',
+  'diagnostics',
   'upgrade',
   'rollback',
   'pair-link',

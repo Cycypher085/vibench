@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>标题下拉 · Coordinator 与 Worker</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f6f7f9; --panel: #fff; --text: #1d1d1d; --sub: #555; --dim: #707070;
+  --line: #e8e8e8; --edge: #d2d2d2; --fill: #f3f3f3; --track: #e9e9e9;
+  --blue: #2a6bd1; --tint: #e9f0fc; --red: #c93636; --good: #217749; --amber: #b97d06;
+  --shadow: 0 10px 30px rgb(0 0 0 / 8%), 0 1px 3px rgb(0 0 0 / 6%);
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --name: var(--text); --teal:#087f83; --green:#267949; --violet:#7950be; --magenta:#ab407e;
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper:#191a1c; --panel:#242424; --text:#ececec; --sub:#b4b4b4; --dim:#a3a3a3;
+  --line:#373737; --edge:#535353; --fill:#303030; --track:#404040;
+  --blue:#8ab4f8; --tint:#303e54; --red:#ef7777; --good:#6bc286; --amber:#e1a63a;
+  --shadow:0 12px 32px rgb(0 0 0 / 36%), 0 1px 3px rgb(0 0 0 / 29%);
+  --teal:#60c6cd; --green:#68c993; --violet:#bf9bed; --magenta:#ec93c7;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--text) }
+h1,h2,p,dl,dd { margin:0 }
+svg { flex:none; vertical-align:middle; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round }
+code { font:12px/18px var(--mono); overflow-wrap:anywhere }
+button,select,input { background:none; border:none; padding:0; font:inherit; color:inherit }
+button,select,summary { cursor:pointer; touch-action:manipulation }
+button:disabled { cursor:default; color:var(--dim); text-decoration:none }
+:focus-visible { outline:2px solid var(--blue); outline-offset:2px; border-radius:4px }
+[hidden] { display:none !important }
+.wrap { width:min(calc(100% - 56px),1096px); margin-inline:auto }
+.toolbar { background:var(--panel); border-bottom:1px solid var(--line) }
+.toolbar .wrap,.tools,.toolbar h1,.mode,.pick,.tap,.cap,.trigger,.part,.intro,.acts,.copy,.heading,.model,.power,.desc,.chips,.alert-foot,.meter,.legend,.footnote {
+  display:flex; align-items:center
+}
+.toolbar .wrap { min-height:66px; justify-content:space-between; gap:10px; flex-wrap:wrap; padding-block:11px }
+.toolbar h1 { font-size:16px; font-weight:590; gap:10px; letter-spacing:-.15px }
+.toolbar h1 svg { width:21px; height:21px }
+.toolbar h1 small { font-size:12px; color:var(--dim); font-weight:400; letter-spacing:0; padding-left:11px; border-left:1px solid var(--line) }
+.tools { gap:14px; color:var(--sub); font-size:12.5px }
+.mode { padding:3px; background:var(--fill); border-radius:9px; gap:2px }
+.mode button,.tap,.pick select { height:28px; padding:0 11px; border-radius:6px }
+.mode button[aria-pressed=true] { background:var(--panel); box-shadow:0 1px 3px #0002; color:var(--text); font-weight:520 }
+.tap,.pick { gap:7px; position:relative }
+.tap { justify-content:center; padding:0 6px; height:32px }
+.pick select { appearance:none; padding:0 28px 0 10px; border:1px solid var(--edge); background:var(--panel); height:32px }
+.pick svg { position:absolute; right:8px; width:13px; pointer-events:none }
+.tap:hover,.trigger:hover,.icon:hover,.icon[aria-expanded=true] { background:var(--fill); color:var(--text) }
+.samples { display:grid; grid-template-columns:minmax(0,640px) minmax(390px,416px); gap:clamp(22px,3.6vw,40px); justify-content:center; align-items:start; padding:38px 0 36px }
+.preview { min-width:0 }
+.cap { height:31px; gap:9px; margin:0 0 9px 9px; font-size:14px; color:var(--dim) }
+.cap .chev { width:13px; color:var(--dim) }
+.trigger { gap:7px; padding:4px 6px; margin-left:-6px; font-weight:560; color:var(--text); font-size:15px; border-radius:6px; min-width:0 }
+.trigger span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.trigger svg { width:14px; color:var(--dim) }
+.who { color:var(--name) }
+.samples.phone { grid-template-columns:repeat(2,minmax(0,390px)) }
+.phone .preview { padding-inline:8px }
+.phone #co { padding-inline:12px }
+.phone .panel { max-height:calc(844px - 58px); overflow-y:auto }
+.panel {
+  container:card / inline-size; border:1px solid var(--line); background:var(--panel);
+  border-radius:12px; box-shadow:var(--shadow); padding:12px 14px 14px;
+  font-size:12.5px; line-height:18px; color:var(--sub); font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+.panel hr { border:0; border-top:1px solid var(--line); margin:12px 0 }
+.intro,.heading { gap:4px 12px; flex-wrap:wrap; font-size:13px; line-height:20px; color:var(--text) }
+.part { gap:8px; min-width:0; flex-wrap:wrap }
+.acts { margin-left:auto; gap:4px 12px; flex:none; max-width:100%; flex-wrap:wrap }
+.acts.compact { gap:1px; margin-right:-5px }
+.worker .intro .part { flex:1; min-width:110px }
+.acts.compact .archive { color:var(--amber) }
+.archive svg { stroke-width:1.7 }
+.archive:disabled { opacity:.55 }
+.intro,.heading { min-height:20px }
+.intro { position:relative }
+.intro + .heading,.status + .heading,.intro + .status { margin-top:6px }
+.link {
+  color:var(--sub); font:400 12.5px/18px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  text-decoration:underline; text-decoration-color:var(--edge); text-underline-offset:3px; white-space:nowrap;
+}
+.link:hover:enabled { color:var(--text); text-decoration-color:currentColor }
+.red,.link.red,.link.red:hover { color:var(--red); text-decoration-color:color-mix(in srgb, currentColor 45%, transparent) }
+.copy { font-size:12px; line-height:18px; color:var(--dim); gap:4px; padding:2px 5px; border-radius:5px; margin:-1px 0; justify-content:center; min-width:68px }
+.copy svg { width:13px; height:13px }
+.copy:hover { background:var(--fill); color:var(--text) }
+.copy.ok { color:var(--good) }
+.intro [role="tooltip"] { position:absolute; pointer-events:none; top:calc(100% + 6px); z-index:3; padding:7px 10px; border-radius:7px; background:var(--text); color:var(--panel); max-width:100%; box-shadow:var(--shadow); width:max-content; font-size:12px }
+.manual { padding:6px 10px; background:var(--fill); border-radius:7px; display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px }
+.manual input { font:12px/20px var(--mono); width:min(100%,32ch); user-select:all }
+.icon { display:inline-grid; place-items:center; width:28px; height:28px; color:var(--dim); border-radius:6px; flex:none; margin-block:-4px }
+.icon.pin[aria-pressed=true] { background:var(--tint); color:var(--blue) }
+.pin[aria-pressed=true] svg { fill:currentColor }
+.info { width:18px; height:18px; margin:0 0 0 1px; border-radius:50%; vertical-align:-3px }
+.info svg { width:14px; height:14px; stroke-width:2 }
+.name { font-weight:560; max-width:100% }
+.muted,dt,.desc,.legend { color:var(--dim) }
+.facts { display:grid; grid-template-columns:minmax(0,2fr) 1fr 1.2fr 1.6fr; gap:8px 16px; margin-top:8px }
+.facts dd { color:var(--text); text-wrap:pretty; word-break:keep-all; overflow-wrap:anywhere }
+.model { display:inline-flex; max-width:100%; gap:0 7px; font:12.5px/18px var(--mono); flex-wrap:wrap; vertical-align:top }
+.model .label { min-width:0; display:flex; align-items:baseline; font-weight:500; gap:6px; max-width:100%; word-break:normal }
+.model .brand { width:1em; height:.7em; fill:currentColor; stroke:none; align-self:center; margin-top:-.15em }
+.model .codex { height:.88em; width:.88em }
+.power { gap:7px; white-space:nowrap }
+.power em { font-style:normal; opacity:.8 }
+.gauge { display:inline-flex; gap:1.5px; align-items:flex-end; height:10px }
+.gauge i { background:currentColor; width:3px }
+.gauge .off { opacity:.22 }
+.status,.legend,.request,.notice { margin-top:6px }
+.request { text-align:right; font-size:12px; color:var(--dim); text-wrap:pretty }
+.notice { color:var(--text); font-weight:500 }
+.legend { gap:2px 10px; flex-wrap:wrap; font-size:12px }
+.legend span:first-child { color:var(--sub) }
+.legend .limit { margin-left:auto; white-space:nowrap; display:inline-flex; align-items:center; gap:4px }
+.limit b { font-weight:500; color:var(--text) }
+.key { height:11px; width:2px; background:var(--text); margin-right:2px }
+.meter { gap:4px; height:6px; margin:8px 0 1px }
+.track { flex:1; height:100%; position:relative; background:var(--track); border-radius:5px }
+.track span { display:block; height:100%; border-radius:inherit; background:var(--dim); opacity:.84 }
+.track b { position:absolute; top:-3px; bottom:-3px; background:var(--text); width:2px; border-radius:2px; box-shadow:0 0 0 1.5px var(--panel); margin-left:-1px }
+.meter svg { color:var(--dim); width:21px; height:12px }
+.source { display:inline-flex; align-items:center; gap:5px; max-width:100% }
+.change { margin:8px -4px 0; padding:5px 10px; border-radius:8px; background:var(--tint); color:var(--blue); text-wrap:pretty }
+.change .effect { white-space:nowrap }
+.change b,h2,.confirm b { font-weight:600 }
+.options { display:grid; gap:8px; margin-top:12px }
+.options + .options { border-top:1px solid var(--line); padding-top:12px }
+.desc { gap:7px; line-height:20px }
+.desc h2 { font-size:13.5px; color:var(--text) }
+.row { display:grid; grid-template-columns:104px minmax(0,1fr); align-items:baseline; gap:2px 12px; min-height:20px }
+.row dd { color:var(--text); display:flex; gap:2px 10px; align-items:baseline; flex-wrap:wrap; min-width:0 }
+.row dd.alt,.alt { color:var(--blue); font-weight:500 }
+.row .clip { flex:1; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.row dd .link { margin-left:auto }
+.roles { border:1px solid var(--line); border-radius:9px }
+.roles div { display:flex; flex-wrap:wrap; align-items:baseline; padding:6px 10px; gap:3px 10px }
+.roles div + div { border-top:1px solid var(--line) }
+.roles b { font-weight:500; color:var(--text); width:86px }
+.roles .alt { margin-left:auto }
+.worker .row { grid-template-columns:64px minmax(0,1fr) }
+.worker .options { gap:7px; margin:0 }
+.history { appearance:none; max-width:100%; text-overflow:ellipsis; border:0; height:25px; padding:0 25px 0 7px; border-radius:5px; background:var(--fill) }
+.choose { display:inline-flex; align-items:center; position:relative; max-width:100% }
+.choose svg { position:absolute; width:13px; right:7px; pointer-events:none; color:var(--dim) }
+.badge { background:var(--fill); padding:0 6px; border-radius:5px; font-size:12px; line-height:18px; color:var(--dim) }
+.box { margin-top:8px; border-radius:9px; background:var(--fill); padding:9px 12px; color:var(--text); line-height:19px }
+.options .box { margin:0 }
+.box p + p,.confirm p { margin-top:5px }
+.alert-foot { gap:16px; margin-top:14px; justify-content:flex-end }
+.alert-foot button,.chips button { font-weight:500; background:var(--fill); border-radius:7px; padding:5px 12px }
+.alert-foot .danger { color:white; background:#c93636 }
+.alert-foot .primary { background:var(--blue); color:var(--panel) }
+.confirm b { font-size:14px; color:var(--text) }
+.confirm input { width:100%; margin-top:10px; padding:6px 8px; border:1px solid var(--edge); border-radius:6px; font-size:14px }
+.chips { gap:6px; flex-wrap:wrap; justify-content:space-between; margin-block:4px }
+.chips button { width:32px; height:32px; border-radius:50%; display:grid; place-items:center; padding:0 }
+.chips button:before { content:""; width:19px; height:19px; background:currentColor; border-radius:50% }
+.chips button[aria-checked="true"]:before { outline:2px solid currentColor; outline-offset:2px }
+.chips button:hover { background:var(--track) }
+.menu-opt { display:flex; width:100%; align-items:center; justify-content:space-between; text-align:left; padding:6px; border-radius:6px }
+.menu-opt:hover { background:var(--track) }
+@container card (max-width:520px) {
+  .facts { grid-template-columns:2.38fr 1.14fr .91fr 1.01fr; gap:8px 10px }
+  .model,.power { column-gap:5px }
+  .part { max-width:100% }
+  .intro .part { flex:1 }
+  .coordinator .intro .part { flex-basis:100% }
+  .desc { gap:5px }
+}
+@container card (max-width:366px) {
+  .facts { grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:9px 13px }
+  .intro,.heading { gap:4px 8px }
+  .row { grid-template-columns:96px minmax(0,1fr) }
+  .acts { gap:4px 15px }
+  .copy { margin-left:auto }
+  .legend .limit { margin-left:0 }
+  .legend { row-gap:3px }
+}
+@container card (max-width:285px) {
+  .facts,.row,.worker .row { grid-template-columns:minmax(0,1fr) }
+  .source { width:100% }
+  .desc { flex-wrap:wrap }
+}
+@media (pointer:coarse) {
+  .icon { min-height:34px; min-width:34px }
+  .link,.copy,.history { min-height:34px }
+  .history { font-size:14px }
+  .info { margin-block:-7px }
+}
+.phone .icon:not(.info),.phone .link,.phone .history,.phone .copy { min-height:34px }
+.phone .icon:not(.info) { width:36px }
+.phone .info { margin-inline:4px }
+.phone .options { gap:12px }
+.phone .intro,.phone .heading { min-height:34px }
+.phone .intro + .heading { margin-top:2px }
+.phone .panel hr { margin:9px 0 }
+.footnote { justify-content:space-between; gap:8px 20px; font-size:12px; color:var(--dim); flex-wrap:wrap }
+.notes { margin:0 0 36px; padding-top:16px; border-top:1px solid var(--edge); color:var(--sub) }
+.notes summary { display:inline-flex; align-items:center; gap:5px; color:var(--text); font-weight:500; list-style:none; cursor:pointer }
+.notes summary::-webkit-details-marker { display:none }
+.notes summary svg { width:13px }
+.notes[open] summary svg { transform:rotate(180deg) }
+.explain { display:grid; grid-template-columns:repeat(2,1fr); gap:18px 40px; padding:22px 0 0; font-size:13px; line-height:1.7 }
+.explain h2 { color:var(--text); font-size:13px; margin-bottom:4px }
+#toast { position:fixed; z-index:6; bottom:24px; left:50%; transform:translateX(-50%); background:var(--text); color:var(--panel); box-shadow:var(--shadow); border-radius:8px; padding:9px 15px; max-width:90%; width:max-content; font-size:12.5px }
+@media (max-width:925px) {
+  .samples { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; padding-top:24px }
+  .wrap { width:calc(100% - 32px) }
+}
+@media (max-width:795px) {
+  .toolbar .wrap { gap:9px; min-height:0 }
+  .tools { gap:8px; flex-wrap:wrap }
+  .wrap { width:calc(100% - 24px) }
+  .samples,.samples.phone { grid-template-columns:minmax(0,1fr); gap:26px; padding-block:18px 28px }
+  .preview,.phone .preview,.phone #co { margin-inline:auto; padding:0; width:100% }
+  #co { max-width:640px }
+  #wk { max-width:416px }
+  .phone #co { max-width:366px }
+  .phone #wk { max-width:374px }
+  .explain { grid-template-columns:minmax(0,1fr) }
+}
+@media (max-width:575px) {
+  .toolbar .wrap { justify-content:center }
+  .toolbar h1,.mode,#sceneLabel { display:none }
+  .tools { justify-content:space-between; width:100%; gap:4px }
+  .pick { flex:1; max-width:225px }
+  .pick select { width:100%; min-width:0 }
+  .footnote { font-size:11.5px }
+  .panel { padding-inline:12px }
+  .samples { padding-top:14px }
+  #jump { display:flex }
+}
+@media (min-width:576px) { #jump { display:none } }
+</style>
+</head>
+<body>
+<svg style="display:none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <!-- Same provider marks as apps/web/src/features/agents/ProviderLogo.tsx (SVG Logos, CC0). -->
+  <symbol id="claude" viewBox="0 0 256 176"><path d="m147.487 0l70.081 175.78H256L185.919 0zM66.183 106.221l23.98-61.774l23.98 61.774zM70.07 0L0 175.78h39.18l14.33-36.914h73.308l14.328 36.914h39.179L110.255 0z"/></symbol>
+<symbol id="codex" viewBox="0 0 256 260"><path d="M239.184 106.203a64.72 64.72 0 0 0-5.576-53.103C219.452 28.459 191 15.784 163.213 21.74A65.586 65.586 0 0 0 52.096 45.22a64.72 64.72 0 0 0-43.23 31.36c-14.31 24.602-11.061 55.634 8.033 76.74a64.67 64.67 0 0 0 5.525 53.102c14.174 24.65 42.644 37.324 70.446 31.36a64.72 64.72 0 0 0 48.754 21.744c28.481.025 53.714-18.361 62.414-45.481a64.77 64.77 0 0 0 43.229-31.36c14.137-24.558 10.875-55.423-8.083-76.483m-97.56 136.338a48.4 48.4 0 0 1-31.105-11.255l1.535-.87l51.67-29.825a8.6 8.6 0 0 0 4.247-7.367v-72.85l21.845 12.636c.218.111.37.32.409.563v60.367c-.056 26.818-21.783 48.545-48.601 48.601M37.158 197.93a48.35 48.35 0 0 1-5.781-32.589l1.534.921l51.722 29.826a8.34 8.34 0 0 0 8.441 0l63.181-36.425v25.221a.87.87 0 0 1-.358.665l-52.335 30.184c-23.257 13.398-52.97 5.431-66.404-17.803M23.549 85.38a48.5 48.5 0 0 1 25.58-21.333v61.39a8.29 8.29 0 0 0 4.195 7.316l62.874 36.272l-21.845 12.636a.82.82 0 0 1-.767 0L41.353 151.53c-23.211-13.454-31.171-43.144-17.804-66.405zm179.466 41.695l-63.08-36.63L161.73 77.86a.82.82 0 0 1 .768 0l52.233 30.184a48.6 48.6 0 0 1-7.316 87.635v-61.391a8.54 8.54 0 0 0-4.4-7.213m21.742-32.69l-1.535-.922l-51.619-30.081a8.39 8.39 0 0 0-8.492 0L99.98 99.808V74.587a.72.72 0 0 1 .307-.665l52.233-30.133a48.652 48.652 0 0 1 72.236 50.391zM88.061 139.097l-21.845-12.585a.87.87 0 0 1-.41-.614V65.685a48.652 48.652 0 0 1 79.757-37.346l-1.535.87l-51.67 29.825a8.6 8.6 0 0 0-4.246 7.367zm11.868-25.58L128.067 97.3l28.188 16.218v32.434l-28.086 16.218l-28.188-16.218z"/></symbol>
+  <symbol id="panes" viewBox="0 0 24 24"><rect x="2.5" y="3" width="19" height="18" rx="3"/><path d="M2.5 9h19M14 9v12M6 6h3"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 11v5m0-9h.01"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+  <symbol id="reset" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.7 7.4M3 4v7h7"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.2"/><path d="M15.5 5v-.5a2 2 0 0 0-2-2h-9a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2H5"/></symbol>
+  <symbol id="tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M12 17v5M5 17a4 4 0 0 1 2-4 2 2 0 0 0 1-1.8V5l-1.3-1A1.2 1.2 0 0 1 7.5 2h9a1.2 1.2 0 0 1 .8 2L16 5v6.2a2 2 0 0 0 1 1.8 4 4 0 0 1 2 4Z"/></symbol>
+  <symbol id="archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></symbol>
+  <symbol id="palette" viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 1 10-10 5.5 5.5 0 0 1-5.5 5.5H14a1.5 1.5 0 0 0-1.1 2.5 1.2 1.2 0 0 1-.9 2Z"/><path stroke-width="2.9" d="M6.6 12h.1M9 7h.1m5.3 0h.1m3 4.8h.1"/></symbol>
+</svg>
+<header class="toolbar">
+  <div class="wrap">
+    <h1><svg aria-hidden="true"><use href="#panes"/></svg>标题下拉 <small>交互原型</small></h1>
+    <nav class="tools" aria-label="预览设置">
+      <div class="mode">
+        <button data-do="wide" aria-pressed="true">桌面</button>
+        <button data-do="phone" aria-pressed="false">手机 390</button>
+      </div>
+      <label class="pick"><span id="sceneLabel">场景</span>
+        <select id="scene" aria-label="切换场景">
+          <option value="base">当前会话</option>
+          <option value="small">阈值在窗口外</option>
+          <option value="above">用量已过线</option>
+          <option value="cache">缓存已过期</option>
+          <option value="asked">已要求换会话</option>
+          <option value="past">查看历史会话</option>
+          <option value="ordinary">普通 Worker</option>
+          <option value="unknown">暂时没有读数</option>
+          <option value="err">连续失败</option>
+          <option value="archived">Worker 已归档</option>
+          <option value="ended">Coordinator 已结束</option>
+          <option value="legacy">早期配置</option>
+          <option value="fail">复制受限</option>
+        </select><svg aria-hidden="true"><use href="#down"/></svg>
+      </label>
+      <button class="tap" id="jump" data-do="jump">看 Worker</button>
+      <button class="tap" data-do="theme" aria-label="切换深色" title="切换深色"><svg aria-hidden="true"><use href="#moon"/></svg></button>
+      <button class="tap" data-do="reset"><svg aria-hidden="true"><use href="#reset"/></svg>重置</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="samples" id="samples">
+    <section class="preview" id="co" aria-label="Coordinator"></section>
+    <section class="preview" id="wk" aria-label="Worker"></section>
+  </div>
+  <div class="footnote" style="padding-block:0 13px"><span>点击标题可开合下拉。复制的是示例 ID，其余操作只影响预览。</span><span>切换场景可查看历史会话、阈值和归档状态。</span></div>
+  <details class="notes">
+    <summary class="footnote"><span>设计说明与数据范围 <svg aria-hidden="true"><use href="#down"/></svg></span></summary>
+    <div class="explain">
+      <section><h2>在项目路径旁复制 ID</h2><p>「复制 ID」始终可见。悬停或键盘聚焦能核对完整 ID，点一次复制当前 Coordinator 的完整标识，成功后短暂变为「已复制」。若浏览器阻止复制，就地显示可选中的全文。菜单保持打开，结束后也能复制。</p></section>
+      <section><h2>提示条只留数量和影响</h2><p>只统计会话中由 Coordinator 改的项目。开工时的选择和你手动换过的模型不计入。没有改动就不显示。每一项的蓝字、展开 Roles 后的标记和重新读取后的回执仍保留。早期配置沿用对应的「改用配置文件」。</p></section>
+      <section><h2>同一套会话读数</h2><p>上方标明对象，右侧放操作。两边从左到右都是模型、Context、Total、Last。模型和推理强度并排，长名称可换行。Coordinator 优先显示实际推理强度，Worker 保留登记的档位，未指定时显示「默认」。桌面弹层上限分别为 640 和 416 像素，内容区不足 367 像素改为两列。卡片受所在栏高度限制，超出时内部滚动。</p></section>
+      <section><h2>读旧会话时，数据仍指向当前会话</h2><p>「查看会话」只改变阅读位置。选旧记录后，面包屑标明正在查看哪一条，卡片重开时写明当前会话编号。用量、时长、最近活动和换会话操作都跟着当前会话。归档时只显示最后一条的已有数据。</p></section>
+      <section><h2>两边共用上下文进度条</h2><p>填充表示 Agent 报告的用量百分比。竖线标出自动换会话的阈值，按阈值除以窗口容量定位。图中 Coordinator 的 150K 在 1M 窗口的 15% 处，Worker 的 400K 在 40% 处。超过窗口容量时改用虚线箭头。没有读数时不画空条。点「当前会话」旁的 ⓘ 可看各自的换会话规则。</p></section>
+      <section><h2>Worker 的顶部操作</h2><p>橙黄色归档盒在调色盘左侧，最右是图钉。归档按钮只显示图标，悬停或键盘聚焦时提示「归档 Worker」。点击后仍需确认，取消或按 Esc 回到原按钮。已归档或 Coordinator 已结束时隐藏归档入口。底部保留 Agent、完整模型 ID、Claude 运行方式和认证告警、目录。</p></section>
+      <section><h2>Worker 换会话</h2><p>系统预告放在用量下，手动请求的回执紧跟操作。普通 Worker 隐藏手动换会话。原来的名称和固定状态行入口都保留。</p></section>
+      <section><h2>实施时需补 Worker 的 Last</h2><p>Total 从当前会话登记时算起，预览中的时间固定为示例值。Last 取输入、输出、回合开始或结束中最晚的一次。Worker 现有观测缺少这个时间，由服务端复用 Coordinator 的算法，在 <code>workerStates</code> 里增加 <code>lastActivityAt</code> 并同步更新 API 版本。缺失时省略 Last，不能用用量更新时间代替。</p></section>
+    </div>
+  </details>
+</main>
+<div id="toast" role="status" hidden></div>
+<script>
+const $ = selector => document.querySelector(selector);
+const exampleId = 'crd_00000000000000000000000001';
+const colors = {text:'默认', blue:'蓝', teal:'青', green:'绿', violet:'紫', magenta:'品红'};
+const roles = ['develop','plan','advisor','chore','verify','design'];
+const label = {c:'Coordinator', w:'Worker'};
+const icon = (name, cls='') => `<svg aria-hidden="true" class="${cls}"><use href="#${name}"/></svg>`;
+const link = (key, words, extra='') => `<button class="link ${extra}" data-do="${key}">${words}</button>`;
+const info = (id, text) => `<button class="info icon" aria-label="${text}" aria-expanded="${s.fold===id}" data-do="show-${id}">${icon('info')}</button>`;
+const note = (id, text) => s.fold === id ? `<div class="box">${text}</div>` : '';
+const row = (key, text, cls='') => `<div class="row"><dt>${key}</dt><dd class="${cls}">${text}</dd></div>`;
+const escapeText = text => text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+let s, messageTimer, copyTimer;
+
+function scene(key) {
+  s = {
+    key, title:'交接：「Vibench 小范围发布」', name:'notify-router-review',
+    cOpen:true, wOpen:true, fold:'', confirm:'', changes:true, loaded:false, roles:false, guide:false,
+    ended:key==='ended', archived:key==='archived', legacy:key==='legacy', manual:key==='fail',
+    pinned:false, color:'text', viewing:key==='past'?2:3, wAsked:key==='asked', cAsked:key==='asked',
+    nextModel:false, copied:false,
+  };
+  $('#scene').value = key;
+  $('#toast').hidden = true;
+  draw();
+}
+function model(type='sonnet') {
+  const standard = type==='sonnet';
+  const brand = standard?'claude':'codex';
+  const name = standard?'Sonnet 5.5':'GPT-6.3';
+  const effort = standard?'high':'xhigh';
+  const bars = [2,4,6,8,10].map((h,i)=>`<i class="${i<(standard?3:4)?'':'off'}" style="height:${h}px"></i>`).join('');
+  return `<span class="model"><span class="label">${icon(brand,'brand '+brand)}${name}</span><span class="power"><span class="gauge" aria-hidden="true">${bars}</span><em>${effort}</em></span></span>`;
+}
+function facts(face, context, total, last) {
+  return `<dl class="facts"><div><dt>模型</dt><dd>${face}</dd></div><div><dt>Context</dt><dd>${context}</dd></div>
+    <div><dt>Total</dt><dd>${total}</dd></div>${last?`<div><dt>Last</dt><dd>${last}</dd></div>`:''}</dl>`;
+}
+function sessionHead(w, actions, detail) {
+  const key=w?'ws':'cs';
+  const title=w?s.archived||s.ended?'最后一条会话':s.viewing===3?'当前会话':'当前会话 · 第 3 条':s.ended?'最后一条会话':s.cAsked?'当前会话，下一批话会送进新的一条':'当前会话';
+  return `<div class="heading"><span>${title} ${s.ended&&!w?'':info(key,'当前会话说明')}</span><div class="acts">${actions}</div></div>`+
+    note(key,`<p>这是${w?'此 Worker 的第 '+(s.key==='ordinary'?1:3):'此 Coordinator 的第 4'} 条会话。<b>Total</b> 从这条会话开始算，包含空闲时间。<b>Last</b> 表示距最近一次收发消息、开始或结束一轮过去了多久。</p>${detail}`);
+}
+function intro() {
+  const acts = link('window','在新窗口打开') + link('report','工作报告') +
+    (s.ended?link('open','Reopen'):link('rename','改名')+link('end','End','red'));
+  return `<div class="intro"><div class="part"><span>vibench · DemoMac · <code>~/Code/vibench</code></span>
+    <button data-do="copy" class="copy ${s.copied?'ok':''}" aria-label="复制 Coordinator ID" aria-describedby="idTip">${icon(s.copied?'tick':'copy')}<span aria-live="polite">${s.copied?'已复制':'复制 ID'}</span></button>
+    <span id="idTip" role="tooltip" hidden>Coordinator ID<br><code>${exampleId}</code></span></div>
+    <div class="acts">${acts}</div></div>
+    ${s.manual?`<div class="status manual" role="alert">无法自动复制，请选中 ID 手动复制<input aria-label="Coordinator ID" value="${exampleId}" readonly></div>`:''}`;
+}
+function configuration() {
+  const action=s.legacy?'改用配置文件':'重新读取';
+  const source=s.legacy?'这是有配置文件之前开的，用的是当时的设置':`以下来自项目配置文件 <span class="source"><code>~/Code/vibench/.agents/coordinator.yaml</code>${info('file','配置文件的说明')}</span>`;
+  const changed=s.changes?`<div class="change"><b>中途改了 6 项</b>，只对当前 coordinator <span class="effect">生效，</span><span class="effect">${action}会取消</span></div>`:'';
+  const receipt=s.loaded==='empty'?'<p class="status" role="status">已重新读取</p>':s.loaded?`<p class="status" role="status">已重新读取，取消了中途改的：Worker 模型、${roles.slice(0,5).map(name=>'Roles 里的 '+name).join('、')}</p>`:'';
+  const guide='请用中文沟通。先提交设计，确认后再实施。';
+  const expand=(id,open,words)=>`<span class="clip">${words}</span><button class="link" aria-expanded="${open}" data-do="${id}">${open?'收起':'展开'}</button>`;
+  return `<hr><div class="heading"><span>${source}</span>${s.ended?'':`<div class="acts">${link('read',action)}</div>`}</div>
+    ${note('file','改了配置文件，点「重新读取」才用上。开工时选的和你用「换个模型」选的会保留，中途改的会取消。已有 Worker 继续用原来的设置。')}
+    ${receipt}${changed}
+    <section class="options"><div class="desc"><h2>Coordinator</h2> 和你对话，安排并跟进工作 ${info('about','Coordinator 的说明')}</div>
+    ${note('about','Coordinator 把工作拆成 Task，交给 Worker，再把结果和需要你决定的事情带回来。')}
+    ${row('模型',s.nextModel?model('astra')+'<span class="muted">你中途换的，下一批话起生效</span>':model(),s.nextModel?'alt':'')}
+    ${row('读项目','可以读')}${row('Worker 中途通知','接收')}${row('Worker 互发消息','允许')}
+    ${row('Guidelines '+info('guide','Guidelines 的说明'),expand('guide',s.guide,s.guide?'':guide))}
+    ${note('guide','Coordinator 每次安排工作都会遵守这些规矩。')}${s.guide?`<div class="box">${guide}</div>`:''}</section>
+    <section class="options"><div class="desc"><h2>Worker</h2> 由 Coordinator 派出，各做一件事 ${info('workers','Worker 的说明')}</div>
+    ${note('workers','Roles 是 Worker 的分工。这里的模型用于没有分工或分工里没写模型的 Worker。更改只影响新开的 Worker。')}
+    ${row('模型',s.changes?model('astra')+'<span class="muted">中途改的</span>':model(),s.changes?'alt':'')}
+    ${row('Roles',expand('roles',s.roles,roles.join('、')))}
+    ${s.roles?`<div class="roles">${roles.map((name,i)=>`<div><b>${name}</b>${model(s.changes&&i<5?'astra':'sonnet')}${s.changes&&i<5?'<span class="alt">中途改的</span>':''}</div>`).join('')}</div>`:''}</section>`;
+}
+function coordinator() {
+  if (s.confirm==='end') return confirmation('end','End 这个 Coordinator？','正在进行的工作会停下。结束后只能查看，不能发消息。Reopen 后可以继续。','End');
+  if (s.confirm==='rename') return confirmation('rename','改名',`<input maxlength="160" aria-label="名字" id="title" value="${escapeText(s.title)}"><p>你起的名字优先，Coordinator 不会再改它。</p>`,'保存');
+  const actions = s.ended?'':link('show-model','换个模型') + (s.cAsked?'':link('cSwap','换一条会话'));
+  const empty = s.key==='unknown';
+  const over = s.key==='above';
+  const percent = over ? 18 : 6;
+  return intro() + sessionHead(false,actions,'<p><b>什么时候换会话</b></p><p>上下文超过 150K token 后，空闲时收到下一批消息会自动换会话。</p><p>如果 Coordinator 开始忘事，可以换一条会话。新会话会收到一份简报。换个模型后，下一批话会送进使用新模型的会话。</p>') +
+    note('model',`<b>换个模型</b><button data-do="sonnet" class="menu-opt">${model()} ${!s.nextModel?'当前':''}</button><button data-do="astra" class="menu-opt">${model('astra')} ${s.nextModel?'已选':''}</button>`) +
+    facts(model(),empty?'还没有':percent+'% (1M)','19 分钟',s.ended?'':'26 秒前') +
+    (s.ended?'':contextMeter({empty, percent, amount:over?'180,422':'57,895', updated:'刚刚', limitK:150, windowK:1000})) +
+    (over&&!s.ended&&!s.cAsked?'<p class="notice" role="status">空闲时收到下一批消息会自动换会话。</p>':'') + configuration();
+}
+
+function confirmation(id,title,text,yes) {
+  return `<section class="confirm"><b>${title}</b><p>${text}</p><div class="alert-foot"><button data-do="cancel">取消</button><button data-do="confirm-${id}" class="${id==='rename'?'primary':'danger'}">${yes}</button></div></section>`;
+}
+function workerTop() {
+  const pin=s.pinned?'取消置顶':'置顶';
+  return `<div class="intro"><div class="part"><span class="name who">${s.name}</span><span class="muted">·</span><span class="muted">${s.key==='ordinary'?'develop':'advisor'}</span></div>
+    <div class="acts compact">
+      ${s.archived||s.ended?'':`<button class="icon archive" data-do="archive" aria-label="归档 Worker" aria-describedby="archiveTip" ${s.confirm==='archive'?'disabled':''}>${icon('archive')}</button><span id="archiveTip" role="tooltip" hidden>归档 Worker</span>`}
+      <button data-do="show-colors" class="icon" aria-label="更改名字颜色，当前${colors[s.color]}" aria-expanded="${s.fold==='colors'}" title="更改名字颜色" ${s.confirm==='archive'?'disabled':''}>${icon('palette')}</button>
+      ${s.archived?'<span class="muted">已归档</span>':`<button class="icon pin" data-do="pin" aria-pressed="${s.pinned}" aria-label="${pin}" title="${pin}" ${s.confirm==='archive'?'disabled':''}>${icon('pin')}</button>`}
+    </div></div>
+    ${note('colors',`名字的颜色 · ${colors[s.color]}<div class="chips" role="radiogroup" aria-label="名字的颜色">${Object.entries(colors).map(([color,cn])=>`<button data-do="color-${color}" role="radio" aria-checked="${s.color===color}" aria-label="${cn}" style="color:var(--${color})" title="${cn}"></button>`).join('')}</div><span class="muted">Workers、Thread 和 Artifacts 中的名字会同步变色，所有人都看得到。</span>`)}`;
+}
+function contextMeter({empty, percent, amount, updated, limitK, windowK, blocked=false}) {
+  const outside = !blocked && !empty && limitK > windowK;
+  const marker = blocked || empty || !limitK || !windowK || outside ? null : limitK / windowK * 100;
+  const units = empty?'暂时没有读数':`上下文已用 ${amount} token`;
+  const rule = limitK ? `${marker===null?'':'<i class="key"></i>'}自动换会话 <b>${limitK}K</b>${outside?' · 窗口外':''}` : '不按用量换会话';
+  const legend = `<div class="legend"><span>${units}</span>${empty?'':`<span>${updated}更新</span>`}${blocked?'':`<span class="limit">${rule}</span>`}</div>`;
+  if(empty) return legend;
+  const arrow='<svg viewBox="0 0 21 12" aria-hidden="true"><path stroke-dasharray="1 4" d="M1 6h11"/><path d="M15 2l4 4-4 4"/></svg>';
+  return legend + `<div class="meter" aria-hidden="true"><div class="track"><span style="width:${percent}%"></span>${marker===null?'':`<b style="left:${marker}%"></b>`}</div>${outside?arrow:''}</div>`;
+}
+function readout() {
+  const small=s.key==='small', above=s.key==='above', ordinary=s.key==='ordinary', empty=s.key==='unknown'||s.archived;
+  const blocked=s.ended||s.archived||s.key==='err';
+  const usage = small?['73% (258K)','192,000',73,'32 分钟前']:above?['46% (1M)','460,520',46,'刚刚']:ordinary?['12% (1M)','123,087',12,'刚刚']:['27% (1M)','270,000',27,s.key==='cache'?'38 分钟前':'2 分钟前'];
+  const notice = s.wAsked||blocked?'':above?'下次派活或 @ 时换会话，直聊继续用当前会话。':s.key==='cache'?'缓存已过期，下一条消息会进入新会话。':'';
+  const last = s.ended||s.archived?'':s.key==='cache'?'38 分 12 秒前':'8 秒前';
+  const rule=s.ended?'Coordinator 已结束。Reopen 后可以继续。':s.archived?'这个 Worker 已归档。重新启用后，会接着用原来的会话。':
+    blocked?'连着失败，已停止自动拉起。请查看会话顶部的出错说明。':
+    ordinary?'不按用量自动换会话。原会话无法恢复时才会换。':
+    (small?'窗口容量只有 258K token，达不到 400K token 的阈值。单看用量不会换会话。':`超过 400K token 后，等 Worker 空闲，Coordinator 下次派活或你在 Coordinator 栏 @${s.name} 时会换会话。直接说话会继续用原会话。`)+
+    '</p><p>提示词缓存过期且用量超过 30K token 后，下一条消息会进入新会话，直接说也一样。新会话会收到此前的工作简报。';
+  const change=blocked||ordinary?'':`<button data-do="wSwap" class="link" ${s.wAsked?'disabled':''}>换一条会话</button>`;
+  return sessionHead(true,change,`<p><b>什么时候换会话</b></p><p>${rule}</p>`)+
+    (s.wAsked&&!blocked?'<p role="status" class="request">已要求换会话。下一条消息会带着简报进入新会话。</p>':'')+
+    facts(model(ordinary?'sonnet':'astra'),empty?'还没有':usage[0],'36 分钟',last)+
+    contextMeter({empty, percent:usage[2], amount:usage[1], updated:usage[3], limitK:ordinary?null:400, windowK:small?258:1000, blocked}) +
+    (notice?`<p class="notice" role="status">${notice}</p>`:'');
+}
+function worker() {
+  if (s.confirm==='archive') return workerTop()+'<hr>'+confirmation('archive','归档这个 Worker？','当前会话会停止，未送达的消息会取消。会话记录保留，之后可以重新启用。</p><p>归档后会立即通知 Coordinator 处理。','确认归档');
+  const ordinary=s.key==='ordinary';
+  const path=s.key==='small'?'/Users/me/Code/vibench/worktrees/search/fts5-tokenizer-check':'/Users/me/Code/vibench';
+  const options=['会话 1 · 已换（你要求的）','会话 2 · 已换（上下文用得多了）',s.archived?'会话 3':'会话 3（当前）'];
+  const pick=ordinary?(s.archived?'1':'1（当前）'):`<label class="choose"><select id="history" class="history" aria-label="Worker 会话">${options.map((words,i)=>`<option value="${i+1}" ${i+1===s.viewing?'selected':''}>${words}</option>`).join('')}</select>${icon('down')}</label>`;
+  const agent = ordinary?'Claude Code · Claude 订阅':'Codex';
+  return workerTop() + readout() + `<hr><dl class="options">
+    ${row('查看会话',pick)}
+    ${row('Agent',agent+`<code class="muted">${ordinary?'claude-sonnet-5-5':'gpt-6.3-astra'}</code>`)}
+    ${row('目录',`<code>${path.replaceAll('/','/<wbr>')}</code>`+(s.key==='small'?'<span class="badge">worktree</span>':''))}
+    </dl>`;
+}
+function draw(focus) {
+  document.documentElement.style.setProperty('--name',`var(--${s.color})`);
+  for(const key of ['c','w']){
+    const w=key==='w';
+    const area=w?$('#wk'):$('#co');
+    const open=s[key+'Open'];
+    const oldScroll=area.querySelector('.panel')?.scrollTop||0;
+    const name=w?s.name:escapeText(s.title);
+    const past=w&&s.viewing!==3?`<span>›</span>会话 ${s.viewing}`:'';
+    area.innerHTML=`<div class="cap">${w?'Workers <span>›</span>':''}
+      <button class="trigger" data-do="${key}Toggle" aria-expanded="${open}" aria-label="${label[key]} 标题下拉"><span class="${w?'who':''}">${name}</span>${icon('down')}</button>${past}
+      </div>${open?`<div class="panel ${w?'worker':'coordinator'}" role="dialog" aria-label="${label[key]} 的菜单" tabindex="-1">${w?worker():coordinator()}</div>`:''}`;
+    if(open) area.querySelector('.panel').scrollTop = s.confirm?0:oldScroll;
+  }
+  if(focus) document.querySelector(focus)?.focus({preventScroll:true});
+}
+function say(text) {
+  clearTimeout(messageTimer);
+  $('#toast').textContent=text;
+  $('#toast').hidden=false;
+  messageTimer=setTimeout(()=>$('#toast').hidden=true,2700);
+}
+function tip(button, visible) {
+  const popup=document.getElementById(button.getAttribute('aria-describedby'));
+  if(!popup||!button.offsetParent) return;
+  popup.hidden=!visible||button.disabled||(popup.id==='idTip'&&(s.manual||s.copied));
+  popup.style.left=Math.max(0,Math.min(button.offsetLeft,button.offsetParent.clientWidth-popup.offsetWidth))+'px';
+}
+async function copyID(button) {
+  const current=s;
+  tip(button,false);
+  try {
+    if(s.key==='fail') throw new Error('demo');
+    await navigator.clipboard.writeText(exampleId);
+  } catch {
+    if(s!==current||!button.isConnected) return;
+    s.manual=true;
+    draw('.manual input');
+    $('.manual input')?.select();
+    return;
+  }
+  if(s!==current||!button.isConnected) return;
+  s.copied=true;
+  s.manual=false;
+  button.classList.add('ok');
+  button.querySelector('use').setAttribute('href','#tick');
+  button.querySelector('span').textContent='已复制';
+  clearTimeout(copyTimer);
+  copyTimer=setTimeout(()=>{
+    current.copied=false;
+    const control=$('[data-do=copy]');
+    if(!control||s!==current) return;
+    control.classList.remove('ok');
+    control.querySelector('use').setAttribute('href','#copy');
+    control.querySelector('span').textContent='复制 ID';
+  },1800);
+}
+
+const target = id => `[data-do="${id}"]`;
+function act(id,button) {
+  const owner=button.closest('#co')?'c':'w';
+  let focus=target(id);
+  if(id==='copy') return copyID(button);
+  if(id==='window'||id==='report') return say(id==='window'?'正式页面会在新窗口打开此 Coordinator。':'正式页面会打开此 Coordinator 的工作报告。');
+  if(id==='theme') {
+    const dark=document.documentElement.dataset.theme==='light';
+    document.documentElement.dataset.theme=dark?'dark':'light';
+    button.setAttribute('aria-label',button.title=dark?'切换浅色':'切换深色');
+    button.innerHTML=icon(dark?'sun':'moon');
+    return;
+  }
+  if(id==='phone'||id==='wide') {
+    $('#samples').classList.toggle('phone',id==='phone');
+    for (const mode of ['wide','phone']) $(target(mode)).setAttribute('aria-pressed',String(mode===id));
+    return;
+  }
+  if(id==='reset') return scene('base');
+  if(id==='jump') {
+    $('#wk').scrollIntoView({block:'start'});
+    return;
+  }
+  if(id.startsWith('show-')){
+    const fold=id.slice(5);
+    s.fold=s.fold===fold?'':fold;
+    if(s.fold==='colors') focus='.chips [aria-checked=true]';
+  } else {
+    s.fold='';
+    if(id.endsWith('Toggle')){
+      s[owner+'Open']=!s[owner+'Open'];
+      s.confirm='';
+    }
+    if(['archive','end','rename'].includes(id)){
+      s.confirm=id;
+      focus=id==='rename'?'#title':target('cancel');
+    }
+    if(id==='cancel'){
+      focus=target(s.confirm);
+      s.confirm='';
+    }
+    if(id==='confirm-rename') {
+      const next=$('#title').value;
+      if(!next.trim()) return say('请输入名字');
+      s.title=next;
+      s.confirm='';
+      focus=target('rename');
+    }
+    if(id==='confirm-end') {
+      s.ended=true; s.confirm=''; s.cAsked=false; s.wAsked=false; focus=target('open');
+    }
+    if(id==='open') { s.ended=false; focus=target('rename') }
+    if(id==='confirm-archive') {
+      s.confirm='';s.pinned=false;s.archived=true;s.wOpen=false;
+      focus=target('wToggle');
+      say('已归档示例 Worker。点名字可查看归档状态。');
+    }
+    if(id==='pin') s.pinned=!s.pinned;
+    if(id.startsWith('color-')){
+      s.color=id.slice(6);
+      focus=target('show-colors');
+    }
+    if(id==='guide'||id==='roles') s[id]=!s[id];
+    if(id==='read') {
+      s.loaded=s.changes?true:'empty';
+      s.changes=false;
+      s.legacy=false;
+
+    }
+    if(id==='wSwap') { s.wAsked=true; focus='#wk .panel' }
+    if(id==='cSwap'||id==='sonnet'||id==='astra') {
+      if(id!=='cSwap') s.nextModel=id==='astra';
+      s.cAsked=id==='cSwap'||s.nextModel;
+      focus='#co .panel';
+    }
+  }
+  draw(focus);
+}
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button[data-do]');
+  if(button&&!button.disabled) act(button.dataset.do,button);
+  if(event.target.matches('.manual input')) event.target.select();
+});
+document.addEventListener('change',event=>{
+  const field=event.target;
+  if(field.id==='scene') {
+    scene(field.value);
+    if(matchMedia('(max-width:575px)').matches&&!['base','ended','legacy','fail'].includes(field.value))
+      $('#wk').scrollIntoView({block:'start'});
+  }
+  if(field.id==='history') {
+    s.viewing=Number(field.value); s.wOpen=false; s.fold='';
+    draw(target('wToggle'));
+    say(`正在查看会话 ${s.viewing}。点 Worker 名字重新打开下拉。`);
+  }
+});
+for(const name of ['pointerover','pointerout','focusin','focusout']){
+  document.addEventListener(name,event=>{
+    const button=event.target.closest('.intro button[aria-describedby]');
+    if(button&&!button.contains(event.relatedTarget)) tip(button,name==='pointerover'||name==='focusin');
+  });
+}
+document.addEventListener('keydown',event=>{
+  if(event.target.closest('.chips')&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){
+    const buttons=Array.from(document.querySelectorAll('.chips button'));
+    const delta=['ArrowLeft','ArrowUp'].includes(event.key)?-1:1;
+    buttons[(buttons.indexOf(event.target)+delta+buttons.length)%buttons.length].focus();
+    event.preventDefault();
+  }
+  if(event.key==='Enter'&&event.target.id==='title') $(target('confirm-rename')).click();
+  if(event.key!=='Escape') return;
+  const tooltip=$('.intro [role="tooltip"]:not([hidden])');
+  if(tooltip){tooltip.hidden=true;return}
+  if(s.fold){
+    const focus=target('show-'+s.fold);s.fold='';draw(focus);
+  } else if(s.confirm) $(target('cancel')).click();
+  else {
+    const owner=event.target.closest('#wk')?'w':'c';
+    s[owner+'Open']=false;
+    draw(target(owner+'Toggle'));
+  }
+});
+scene('base');
+
+</script>
+</body>
+</html>

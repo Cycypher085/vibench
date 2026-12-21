@@ -48,9 +48,16 @@ import { processEnd } from './commands/process.ts';
 import { credentialsRedactor } from './local-runner.ts';
 import { mcpHost } from './agents/mcp.ts';
 import { McpRelay } from './agents/mcp-relay.ts';
-import { agentEntries, assertReachable, DEFAULT_DEADLINES, defaultPrivacy, withDeadline, type AgentDeadlines, type PrivacyOptions } from './privacy.ts';
+import {
+  agentEntries,
+  assertReachable,
+  DEFAULT_DEADLINES,
+  defaultPrivacy,
+  withDeadline,
+  type AgentDeadlines,
+  type PrivacyOptions,
+} from './privacy.ts';
 import { HerdrBridge } from './herdr/bridge.ts';
-
 
 export { FatalError, type Timing } from './connection.ts';
 
@@ -164,7 +171,11 @@ export class Dispatcher {
         message: (message) => this.onMessage(message),
         invalid: (frame, problem) => this.onInvalid(frame, problem),
         lost: () => {
-          void this.herdr?.closeAll().catch((error) => this.log.warn('could not close herdr controls after disconnect', { error: String(error) }));
+          void this.herdr
+            ?.closeAll()
+            .catch((error) =>
+              this.log.warn('could not close herdr controls after disconnect', { error: String(error) }),
+            );
           this.device?.disconnect();
           for (const controller of this.inspections.keys()) controller.abort();
         },
@@ -242,9 +253,12 @@ export class Dispatcher {
     } finally {
       const settled = (await this.device?.whenSettled(this.timing.shutdownAckMs)) ?? true;
       if (!settled)
-        this.log.warn('exiting before the server took everything of the device’s sessions; it is pushed on the next start', {
-          waitedMs: this.timing.shutdownAckMs,
-        });
+        this.log.warn(
+          'exiting before the server took everything of the device’s sessions; it is pushed on the next start',
+          {
+            waitedMs: this.timing.shutdownAckMs,
+          },
+        );
       this.connection.close();
     }
   }
@@ -370,27 +384,28 @@ export class Dispatcher {
   }
 
   private async execute(command: Command): Promise<object> {
-    if (
-      this.stopping &&
-      (command.name === 'agent.inspect' || command.name === 'herdr.terminal.open')
-    )
+    if (this.stopping && (command.name === 'agent.inspect' || command.name === 'herdr.terminal.open'))
       throw new CommandError('shutting_down', 'dispatcher is shutting down');
     if (command.name === 'agent.inspect' && command.payload.agent === 'claude') {
       this.guard.assertAllowed();
       if (this.claudeAuthReapFailed && command.payload.claudeAuth?.mode === 'api_key')
         throw new CommandError('capability_unavailable', CLAUDE_AUTH_UNAVAILABLE);
     }
-    if (command.name.startsWith('herdr.terminal.') && !this.herdr) throw new CommandError('herdr_disabled', 'herdr is disabled');
+    if (command.name.startsWith('herdr.terminal.') && !this.herdr)
+      throw new CommandError('herdr_disabled', 'herdr is disabled');
     // git, statSync and a new file behind a waiting privacy prompt would hang; say so in seconds instead.
     const touched = touchedPaths(command);
     if (touched.length) await assertReachable(touched, this.privacy);
     switch (command.name) {
       case 'herdr.terminal.open':
-        await this.herdr!.open(command.payload); return {};
+        await this.herdr!.open(command.payload);
+        return {};
       case 'herdr.terminal.write':
-        await this.herdr!.write(command.payload.streamId, command.payload.inputs); return {};
+        await this.herdr!.write(command.payload.streamId, command.payload.inputs);
+        return {};
       case 'herdr.terminal.close':
-        await this.herdr!.close(command.payload.streamId); return {};
+        await this.herdr!.close(command.payload.streamId);
+        return {};
       case 'access.authorize':
         return authorizeAccess(command.payload, this.config);
       case 'access.configure':
@@ -467,6 +482,9 @@ export class Dispatcher {
       case 'sessions.forget':
         if (!this.device) throw new CommandError('store_unavailable', 'the sessions of this device have not started');
         return this.device.execute(command.name, command.payload as never);
+      case 'sessions.inspect':
+        if (!this.device) throw new CommandError('store_unavailable', 'device unavailable');
+        return this.device.inspect(command.payload);
       case 'storage.measure':
         return this.storage.measure();
       case 'process.end':
@@ -559,7 +577,12 @@ function toProtocolError(error: unknown): ProtocolError {
   return { code: 'internal_error', message: error instanceof Error ? error.message : String(error) };
 }
 
-async function probeClaude(path: string | undefined, guard: ClaudeGuard, proxy: string, record: RecordProcess): Promise<Hello['claude']> {
+async function probeClaude(
+  path: string | undefined,
+  guard: ClaudeGuard,
+  proxy: string,
+  record: RecordProcess,
+): Promise<Hello['claude']> {
   guard.assertAllowed();
   if (!path || !statSync(path, { throwIfNoEntry: false })?.isFile()) return undefined;
   const proc = spawnClaude(

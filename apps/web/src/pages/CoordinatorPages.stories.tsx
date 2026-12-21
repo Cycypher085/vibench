@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
 import { WORKER_HANDBACK } from '@vibench/prompts';
 import { paths } from '@/app/paths.ts';
 import { VIEW_SETTINGS_KEY } from '@/features/coordinator/ViewSettings.tsx';
@@ -18,6 +18,7 @@ import {
   userTalks,
   worker,
   workerReply,
+  workerMessage,
   workerWrite,
   working,
 } from '@/storybook/coordinator/build.ts';
@@ -215,6 +216,7 @@ const longStart = '  Work on #130.\n**原样** `代码` ' + '原文'.repeat(1200
 
 function deckThreadWorld() {
   const record = issuesCoordinator();
+  record.notifyRouter = true;
   const at = record.demo.now.toISOString();
   const { id, title, number } = PROJECT_ISSUES[0]!;
   const prefix = 'Work on #123.';
@@ -235,6 +237,37 @@ function deckThreadWorld() {
   ];
   return coordinatorWorld({ coordinators: [record], issues: PROJECT_ISSUES });
 }
+
+function peerWorld() {
+  const record = issuesCoordinator();
+  const at = record.demo.now.toISOString();
+  record.demo.work.workers = [...record.demo.work.workers, worker('builder', idle(at))];
+  record.demo.work.entries = [
+    workerMessage(1, at, { who: 'guide', id: 'as_guide', n: 1 }, 1, '接口已经提交，请保留测试。', {
+      who: 'builder',
+      id: 'as_builder',
+      n: 1,
+    }),
+  ];
+  return coordinatorWorld({ coordinators: [record], issues: PROJECT_ISSUES });
+}
+
+export const PeerMessage: Story = {
+  name: 'Worker 互发消息',
+  parameters: { url: paths.coordinator(ISSUES_ID), world: peerWorld() },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    const label = await page.findByText('发给', undefined, LONG);
+    const row = within(label.closest('.worker-message') as HTMLElement);
+    await expect(row.getByRole('button', { name: 'guide' })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'builder' })).toBeVisible();
+  },
+};
+export const PeerMessagePhone: Story = {
+  ...PeerMessage,
+  name: '手机上 Worker 互发消息',
+  globals: { viewport: { value: 'phone', isRotated: false } },
+};
 
 export const DeckThread: Story = {
   name: '带 Issue 的首条和全文、改状态工具、回合中的通知',
@@ -1062,9 +1095,14 @@ export const WorkerDisplay: Story = {
     await userEvent.click(within(pinned).getByRole('button', { name: /search-api/ }));
     const name = await workers.findByRole('button', { name: 'search-api 的信息' });
     await userEvent.click(name);
-    await userEvent.click(workers.getByRole('radio', { name: '青' }));
+    const palette = workers.getByRole('button', { name: /更改名字颜色/ });
+    const pageBody = within(document.body);
+    await userEvent.click(palette);
+    await userEvent.click(await pageBody.findByRole('radio', { name: '青' }));
     await waitFor(() => expect(name.querySelector('[data-wc]')).toHaveAttribute('data-wc', 'teal'));
-    await userEvent.click(workers.getByRole('radio', { name: '默认' }));
+    await waitFor(() => expect(palette).toHaveAttribute('aria-expanded', 'false'));
+    await userEvent.click(palette);
+    await userEvent.click(await pageBody.findByRole('radio', { name: '默认' }));
     await waitFor(() => expect(name.querySelector('[data-wc]')).toBeNull());
     await userEvent.click(workers.getByRole('button', { name: '取消置顶' }));
     await workers.findByRole('button', { name: '置顶' });
@@ -1075,7 +1113,7 @@ export const WorkerDisplay: Story = {
 };
 
 export const AdvisorSwitch: Story = {
-  name: 'advisor 换会话：头部的按钮，之后说下一条话进新会话；下拉写换掉的原因',
+  name: 'advisor 换会话，当前会话下方提示下一条消息进新会话，下拉写换掉的原因',
   parameters: {
     url: paths.coordinator('c-search'),
     world: searchWorld((work) => ({
@@ -1084,6 +1122,7 @@ export const AdvisorSwitch: Story = {
         worker('helper', idle(HELPER_AT), {
           role: 'advisor',
           fullContext: true,
+          lastActivityAt: HELPER_AT,
           contextUsage: { usedTokens: 410_000, windowTokens: 1_000_000, percent: 41, at: HELPER_AT },
           nextInputSwitch: 'tokens',
           currentSession: { n: 2, id: 'as_helper_2' },
@@ -1103,11 +1142,21 @@ export const AdvisorSwitch: Story = {
     const picker = await workers.findByRole('combobox', { name: 'Worker 会话' });
     await expect(within(picker).getByRole('option', { name: '会话 1 · 已换（上下文用得多了）' })).toBeInTheDocument();
     await expect(within(picker).getByRole('option', { name: '会话 2（当前）' })).toBeInTheDocument();
-    await expect(workers.getByText(/41 万 \/ 100 万 token/)).toBeVisible();
-    await userEvent.click(workers.getByRole('button', { name: '换一条会话' }));
-    await expect(await workers.findByText('已要求换会话。', undefined, LONG)).toBeVisible();
-    await expect(workers.queryByRole('button', { name: '换一条会话' })).toBeNull();
-    await expect(server.coordinatorWrites.at(-1)).toMatchObject({ call: 'switch-worker', name: 'helper' });
+    await expect(workers.getByText('上下文已用 410,000 token')).toBeVisible();
+    const config = within(workers.getByRole('region', { name: '当前会话' }));
+    await expect(config.getByText('400K')).toBeVisible();
+    await expect(config.queryByRole('slider')).toBeNull();
+    await expect(config.getByText('Last')).toBeVisible();
+    await expect(config.getByRole('status')).toHaveTextContent('下次派活或 @ 时换会话，直聊继续用当前会话。');
+    await userEvent.click(config.getByRole('button', { name: '换一条会话' }));
+    await waitFor(
+      () => expect(config.getByRole('status')).toHaveTextContent('已要求换会话。下一条消息会带着简报进入新会话。'),
+      LONG,
+    );
+    await expect(config.getByRole('button', { name: '换一条会话' })).toBeDisabled();
+    await expect(server.coordinatorWrites.filter((w) => w.call === 'switch-worker')).toMatchObject([
+      { name: 'helper' },
+    ]);
   },
 };
 
@@ -1141,7 +1190,68 @@ export const RouterRotation: Story = {
     ).toBeVisible();
     await userEvent.click(page.title());
     const menu = await page.canvas.findByRole('dialog', { name: 'Coordinator 的菜单' });
-    await expect(within(menu).getByText(/已用 50,000 token。超过 150K token/)).toBeVisible();
+    await expect(within(menu).getByText('上下文已用 50,000 token')).toBeVisible();
+    await expect(within(menu).getByText('150K')).toBeVisible();
+    await expect(within(menu).getByRole('button', { name: '复制 Coordinator ID' })).toBeEnabled();
+  },
+};
+
+export const RouterThreshold: Story = {
+  name: '标题菜单：阈值松键才保存，精调可取消或恢复',
+  parameters: { url: paths.coordinator('c-search') },
+  play: async ({ canvasElement }) => {
+    const page = await workPage(canvasElement);
+    await userEvent.click(page.title());
+    const menu = within(await page.canvas.findByRole('dialog', { name: 'Coordinator 的菜单' }));
+    const slider = menu.getByRole('slider', { name: '自动换会话阈值' });
+    const writes = () => server.coordinatorWrites.filter((w) => w.call === 'switch-threshold');
+    slider.focus();
+    await fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    await fireEvent.keyDown(slider, { key: 'ArrowRight', repeat: true });
+    await expect(slider).toHaveAttribute('aria-valuenow', '152000');
+    await expect(writes()).toHaveLength(0);
+    await fireEvent.keyUp(slider, { key: 'ArrowRight' });
+    await menu.findByText(/已保存 152K/, undefined, LONG);
+    await userEvent.click(menu.getByText('152K'));
+    const input = menu.getByRole('textbox', { name: '自动换会话阈值（K）' });
+    await userEvent.clear(input);
+    await userEvent.type(input, '40{Escape}');
+    await expect(writes()).toHaveLength(1);
+    await userEvent.click(menu.getByText('恢复默认'));
+    await menu.findByText(/已恢复默认/, undefined, LONG);
+    await expect(writes()).toHaveLength(2);
+  },
+};
+
+export const RouterThresholdReceipt: Story = {
+  name: '标题菜单：保存中关掉再打开，回执丢失后补读，失败保留生效值',
+  parameters: {
+    url: paths.coordinator('c-search'),
+    world: coordinatorWorld({ answers: { setCoordinatorRouterThreshold: { holdResponse: true } } }),
+  },
+  play: async ({ canvasElement }) => {
+    const page = await workPage(canvasElement);
+    const open = async () => {
+      await userEvent.click(page.title());
+      return within(await page.canvas.findByRole('dialog', { name: 'Coordinator 的菜单' }));
+    };
+    const menu = await open();
+    menu.getByRole('slider').focus();
+    await userEvent.keyboard('{Home}');
+    await waitFor(() => expect(server.responseHeld('setCoordinatorRouterThreshold')).toBe(true), LONG);
+    await userEvent.keyboard('{Escape}');
+    const again = await open();
+    await expect(again.getByText(/正在保存 1K/)).toBeInTheDocument();
+    server.releaseResponse('setCoordinatorRouterThreshold', { status: 0, code: 'network_error', message: '断线' });
+    await again.findByText(/未收到保存回执，已重新读取。当前生效的是 1K/, undefined, LONG);
+    await expect(server.coordinatorWrites.filter((w) => w.call === 'switch-threshold')).toHaveLength(1);
+    server.world.answers.setCoordinatorRouterThreshold = {
+      fail: { status: 400, code: 'invalid_request', message: '提交的阈值无效' },
+    };
+    await userEvent.click(again.getByText('恢复默认'));
+    await expect(await again.findByRole('alert', undefined, LONG)).toHaveTextContent(
+      '保存失败，提交的阈值无效。当前生效的是 1K',
+    );
   },
 };
 

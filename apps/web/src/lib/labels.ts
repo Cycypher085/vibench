@@ -147,6 +147,7 @@ const SERVER_MESSAGE: Record<string, { sent: string; sending: string; failed: st
   // A Coordinator's inputs to a session: what each is, whichever way its delivery went.
   coordinator_brief: coordinatorInput('换会话后的第一条输入：简报加当时要送的话'),
   coordinator_first_input: coordinatorInput('开这个 Worker 时的第一条输入'),
+  coordinator_worker: coordinatorInput('另一个 Worker 发来的话'),
   coordinator_router: coordinatorInput('Coordinator 发来的话'),
   coordinator_batch: coordinatorInput('发给 Coordinator 的一批话'),
   coordinator_handback: coordinatorInput('交回时程序发的'),

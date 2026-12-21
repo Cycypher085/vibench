@@ -1,4 +1,5 @@
 import { cn } from 'cn';
+import { FeedbackButton } from '@/app/FeedbackButton.tsx';
 import { TriangleAlert } from 'lucide-react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { CopyUpgrade } from '@/hosted/CopyUpgrade.tsx';
@@ -55,6 +56,7 @@ export function VersionBanner() {
                 <li key={line}>{line}</li>
               ))}
             </ul>
+            <FeedbackButton />
           </details>
           {notice.copy && <CopyUpgrade />}
           {notice.action && (

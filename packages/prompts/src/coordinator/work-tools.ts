@@ -16,7 +16,7 @@ export const workToolsText = {
   open_worker:
     'Open a Worker with a permanent name and initial message. Assign an existing Task for scoped work. The call returns immediately.',
   message_worker:
-    'Send a message to an active Worker. Pass task only when assigning a Task this Worker does not have, assigning verification (pass the Task being verified), or reassigning a Task after reactivation. The Worker receives only the Task ID and title and reads the Task itself if it does not know it. A working Worker receives the message during its turn. Refused while the user has taken over this Worker.',
+    'Send a message to an active Worker. Omit task for follow-ups on the current Task, including decisions, answers and progress checks. An assignment adds the Task ID and title so the Worker can read the Task if needed. A working Worker receives the message during its turn. Refused while the user has taken over this Worker.',
   interrupt_worker:
     'Interrupt the current turn of a working Worker so that it stops what it is doing. Background tasks keep running. To change its direction, call this first, wait for the result, then call message_worker; never call both in the same step. Refused while the user has taken over this Worker.',
   archive_worker:
@@ -73,6 +73,8 @@ export const workParam: Record<string, string> = {
   message: "Message for this assignment. Preserve the user's own words where possible.",
   role: roleDescription,
   task: 'Task ID: T followed by a positive integer without leading zeros.',
+  messageTask:
+    'Omit for follow-ups. Pass the Task ID (e.g. T1) to assign new work, switch back to another Task, reassign after reactivation or request independent verification of that Task.',
   cwd: 'Absolute working directory.',
   agent: 'Agent to run.',
   provider:
@@ -95,12 +97,37 @@ export const workParam: Record<string, string> = {
   state: 'Current situation, or the exact steps for a user action.',
   links: 'Related record IDs. Artifact IDs require a version, e.g. A5-1 or A5-2.',
 };
-export const notifyRouterText = {
+export const peerText = {
   description:
-    'Use this only when you will keep working and have a finding the Router should know. The message goes into the next batch without waking the Router. Use add_task_note for progress on an assigned Task. If you need an answer or have finished, end the turn with your reply.',
-  message: 'What the Router should know while you continue working.',
+    'Send a message to another active Worker of this Coordinator, to coordinate work that touches both of you: shared files, interfaces, commits, test runs. The message is queued for it: a working Worker gets it during its turn, an idle one starts a turn for it. The Router sees every message, also while the user has taken you over, and is not woken by it. Do not assign or change work, report a verdict or acknowledge a message this way; those go to the Router. Do not wait for an answer: if one comes, it arrives as a message from that Worker. When a message is refused, or no Worker has that work yet, tell the Router what must be passed on. Use list to see the Workers.',
+  name: 'The Worker to message.',
+  message: 'What that Worker needs to know.',
+  queued: (name: string) => 'Queued for ' + name + '. Do not resend it or wait for a reply.',
+  refused(
+    name: string,
+    reason: 'self' | 'missing' | 'archived' | 'session' | 'taken' | 'waiting' | 'worker_settling' | 'worker_failing',
+  ) {
+    if (reason === 'self') return 'You cannot message yourself.';
+    if (reason === 'missing') return 'No Worker is named ' + name + '. Use list to see the Workers.';
+    const why = {
+      archived: name + ' is archived',
+      session: name + ' has no session right now',
+      taken: 'the user has taken over ' + name,
+      waiting: name + ' has earlier input waiting',
+      worker_settling: name + '’s session has just changed; try again in a moment',
+      worker_failing: name + ' keeps failing and takes no messages',
+    };
+    return 'Not sent: ' + why[reason] + '. If this must reach ' + name + ', tell the Router and it will pass it on.';
+  },
+};
+export const notifyRouterText = {
+  description: (peers: boolean) =>
+    'Tell the Router something it must act on now while you keep working: a finding that changes other work, something a Task with no Worker yet depends on, a result that lets other work start. It wakes the Router. It returns no answer; if the Router responds, its message reaches you during your turn. Do not use it for progress (use add_task_note)' +
+    (peers ? ' or for what you can send another Worker yourself' : '') +
+    '. If you cannot continue without an answer, or have finished, end the turn with your reply.',
+  message: 'What the Router must act on now.',
   blank: 'Write a non-blank message.',
-  recorded: 'The Router will see your message in its next batch. Keep working and give your final reply when ready.',
+  recorded: 'Sent. The Router is woken for it. Keep working; if it responds, its message reaches you during your turn.',
 };
 export const taskNoteRecorded = 'Progress recorded.';
 export const taskNoteReadOption = 'Use all to read the entire Task note history; the default is the latest ten.';

@@ -16,6 +16,7 @@ import { pairingUnavailableText } from '@/lib/pairing/host-status.ts';
 import { checkPasskeyName, guessDeviceName, LINK_PROBLEMS } from '@/lib/passkey.ts';
 import { connectionView, LONG_OFFLINE_MS } from '@/lib/tunnel/connection-notice.ts';
 import { BuildLine } from './shell-parts.tsx';
+import { ShellFeedback } from './ShellFeedback.tsx';
 
 /**
  * Pairing this device with the Mac a link names (kb/plans/2026-10-29-hosted-pwa-relay/index.md PRD 功能 2
@@ -48,6 +49,7 @@ export function PairPage({
         <Wordmark />
       </div>
       <Step state={state} flow={flow} device={device} back={back} onReload={onReload} />
+      <ShellFeedback step={() => flow.state} />
       <BuildLine className="mt-12 font-mono text-xs text-muted-foreground" />
     </main>
   );

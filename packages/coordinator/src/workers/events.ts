@@ -12,6 +12,7 @@ import { privateSpeech, saidInSession } from '../entries.ts';
 
 /** An entry an input of the session stands for: its seq, the input, whether the user said it in the session. */
 interface InputEntry {
+  from?: string;
   ref: string;
   inputId: string;
   said: boolean;
@@ -27,6 +28,7 @@ function inputEntries(tx: Tx, session: WorkerSessionRow, inputs: string[]): Inpu
   return tx
     .select({
       expects: crdEntries.expects,
+      from: crdEntries.from,
       seq: crdEntries.seq,
       inputId: crdEntries.inputId,
       kind: crdEntries.kind,
@@ -42,7 +44,13 @@ function inputEntries(tx: Tx, session: WorkerSessionRow, inputs: string[]): Inpu
     )
     .orderBy(crdEntries.seq)
     .all()
-    .map((e) => ({ ref: entryId(e.seq), inputId: e.inputId!, said: saidInSession(e), private: privateSpeech(e) }));
+    .map((e) => ({
+      from: e.kind === 'worker.message' ? e.from : undefined,
+      ref: entryId(e.seq),
+      inputId: e.inputId!,
+      said: saidInSession(e),
+      private: privateSpeech(e),
+    }));
 }
 /** Public turns may link to session speech sent before takeover. */
 const refs = (entries: InputEntry[]) => entries.filter((e) => !e.private).map((e) => e.ref);
@@ -226,7 +234,15 @@ function systemRecord(
       // Automatic inputs have no entry. Delivery failures inherit the original message's privacy.
       const entries = inputEntries(tx, s, [event.input]);
       const said = entries.length > 0 && entries.every((e) => e.private);
-      return record(said ? null : 'act', { automatic: !entries.length, error: event.error }, refs(entries));
+      return record(
+        said ? null : 'act',
+        {
+          ...(entries.length === 1 && entries[0]?.from ? { from: entries[0].from } : {}),
+          automatic: !entries.length,
+          error: event.error,
+        },
+        refs(entries),
+      );
     }
     default:
       return undefined;

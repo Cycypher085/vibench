@@ -1,3 +1,4 @@
+import { loginChanged } from './feedback-session.ts';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { ApiError } from '@/lib/api/client.ts';
@@ -43,6 +44,7 @@ export function useLogout() {
       return outcome;
     },
     onSuccess: async (outcome) => {
+      loginChanged();
       stream.stop();
       sync.coordinators.forget();
       sync.deck.forget();

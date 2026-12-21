@@ -71,13 +71,18 @@ it.each([
   server.clock.advance(silentMs);
   // Keep the device reachable across the clock jump without adding session output.
   await dispatcher.heartbeat();
-  expect(await observe()).toMatchObject({ name: 'builder', state: { state: 'working' }, stalled: null });
+  expect(await observe()).toMatchObject({
+    name: 'builder',
+    state: { state: 'working' },
+    stalled: null,
+    lastActivityAt: since,
+  });
   server.clock.advance(1);
   expect(await observe()).toMatchObject({ stalled: { line: 'silent', since } });
 
   const nextOutput = dispatcher.emit('event.session.message.assistant', { sessionId: worker });
   await dispatcher.waitForAck(worker, nextOutput.seq);
-  expect(await observe()).toMatchObject({ stalled: null });
+  expect(await observe()).toMatchObject({ stalled: null, lastActivityAt: server.clock.now().toISOString() });
 });
 
 it('preserves all clock records in the Thread page and individual entries', async () => {

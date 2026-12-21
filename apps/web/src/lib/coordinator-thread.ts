@@ -78,6 +78,7 @@ export interface ThreadBlock {
   caption: string | null;
   /** The Recap asked for in it, drawn as a card (lib/coordinator-recap.ts). */
   recap?: BlockRecap;
+  cardCalls?: ThreadEntry[];
   /** The Overview asked for in it, drawn as a card (lib/coordinator-overview-card.ts). */
   overview?: BlockRecap;
 }
@@ -273,6 +274,8 @@ export function threadView(
     if (recap) block.recap = recap;
     const overview = blockOverview(block.inputs, block.calls);
     if (overview) block.overview = overview;
+    const cards = block.calls.filter((call) => recapCall(call) || overviewCall(call));
+    if (cards.length) block.cardCalls = cards;
     block.actions = actionRows(block.calls.filter((call) => !recapCall(call) && !overviewCall(call)));
     block.caption = blockCaption(block.inputs, summaries.get(block.n)?.inputs?.count ?? 0);
     delete (block as Partial<typeof block>).calls;
@@ -1000,6 +1003,8 @@ export function systemWords(entry: ThreadEntry, retried = false, switchPending: 
       return `你交回了 ${content.worker}，${content.summary === false ? '没有写总结' : '请它写总结'}`;
     case 'worker_reactivated':
       return `你重新启用了 ${content.worker}`;
+    case 'worker_archived':
+      return `你归档了 ${content.worker}`;
     case 'interrupt_requested':
       // The request, not the outcome: the turn may end on its own before the interrupt reaches it. How it
       // ended is said where it ended, in the Worker's session.

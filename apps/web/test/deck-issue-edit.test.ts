@@ -15,6 +15,7 @@ import {
   writeProblem,
   canKeepInput,
   dependencyChoices,
+  afterDependencySave,
 } from '../src/lib/deck-issue-edit.ts';
 
 const issue: DeckIssueDetail = deckExample().detail.issue;
@@ -37,18 +38,31 @@ it('只提交变化的字段，空描述可清空，同名替换按 ID 和完整
     title: edited.title,
     description: edited.description,
     attachments: [file.id],
-    dependsOn: ['a', 'b'],
   });
   expect(editRequest({ ...draft, title: '  ' }, expectedUpdatedAt, now).input).toBeUndefined();
 });
 
-it('双向并发，旧表单先改依赖、附件或标题都不能套新版本，只有非编辑字段变化才可主动保留输入', () => {
+it('依赖确认保存后只推进同一版本的正文草稿，保留上传、原文，外部更新仍需核对', () => {
+  const draft = { ...beginEdit(issue), title: '  草稿 ', attachments: [uploaded] };
+  const next = afterDependencySave(draft, issue.updatedAt, 'v2');
+  expect(next.base.attachments).toBe(draft.base.attachments);
+  expect(editRequest(next, 'v2', now).input).toEqual({
+    title: draft.title,
+    attachments: [file.id],
+    expectedUpdatedAt: 'v2',
+  });
+  expect(afterDependencySave(draft, 'other', 'v3')).toBe(draft);
+  expect(editRequest(next, 'v3', now).problem).toContain('已更新');
+});
+
+it('只有正文、附件未变化才可主动保留输入，依赖由独立区域保存', () => {
   const draft = { ...beginEdit(issue), description: '  我写的\n' };
   const newer = { ...issue, updatedAt: 'v2', planned: !issue.planned };
   expect(editRequest(draft, newer.updatedAt, now).problem).toContain('已更新');
   expect(canKeepInput(draft, newer)).toBe(true);
   expect(canKeepInput({ ...draft, attachments: [{ ...uploaded, status: 'uploading' }] }, newer)).toBe(false);
-  for (const changes of [{ dependsOn: ['B'] }, { title: 'new' }, { attachments: [own] }, { description: 'their' }]) {
+  expect(canKeepInput(draft, { ...newer, dependsOn: ['B'] })).toBe(true);
+  for (const changes of [{ title: 'new' }, { attachments: [own] }, { description: 'their' }]) {
     expect(canKeepInput(draft, { ...newer, ...changes })).toBe(false);
   }
   expect(draft.base.updatedAt).toBe(issue.updatedAt);
@@ -59,11 +73,14 @@ it('依赖来自同项目，去掉自身、已选，允许已关；去掉后可�
   const rows = [
     issue,
     { ...issue, id: 'b' },
-    { ...issue, id: 'c', state: 'done' },
+    { ...issue, id: 'c', state: 'done', number: 238, title: 'Web 断线' },
     { ...issue, projectId: 'other', id: 'd' },
   ];
   expect(dependencyChoices(rows, issue, ['b']).map((i) => i.id)).toEqual(['c']);
   expect(dependencyChoices(rows, issue, []).map((i) => i.id)).toEqual(['b', 'c']);
+  for (const q of ['#238', '238', ' web ']) {
+    expect(dependencyChoices(rows, issue, [], q).map((i) => i.id)).toEqual(['c']);
+  }
 });
 
 it('暂存上传在 24 小时边界失效；重载只交接可序列化附件和基准，未传完必须重选', () => {

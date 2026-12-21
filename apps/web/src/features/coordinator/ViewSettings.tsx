@@ -4,13 +4,10 @@ import { useEffect, useState } from 'react';
 import type { MobileWork } from './use-mobile-work.ts';
 
 export const VIEW_SETTINGS_KEY = 'vibench.coordinator.view.v1';
-const defaults = { calls: true, thought: true, tools: false };
+const defaults = { calls: true, thought: true, tools: false, debug: false };
 
 const GROUPS = [
-  [
-    'Thread',
-    [['calls', '显示调用细节', 'Coordinator 和 Worker 每次调用工具的记录。关掉后收成一行，点那一行能展开']],
-  ],
+  ['Thread', [['calls', '显示调用细节', 'Coordinator 和 Worker 每次调用工具的记录。关掉后收成一行，点那一行能展开']]],
   [
     'Worker 列表',
     [
@@ -18,6 +15,7 @@ const GROUPS = [
       ['tools', '显示工具调用', '工作中的 Worker 最近调用的工具、操作对象和用时'],
     ],
   ],
+  ['开发者', [['debug', 'Debug 模式', '查看会话原文和工具输入、返回。内容可能含私密信息']]],
 ] as const;
 
 /** How this browser shows every Coordinator: the Thread's calls (the head's button sets it too) and the Worker list. */
@@ -26,6 +24,7 @@ export function useViewSettings() {
     try {
       const saved = JSON.parse(localStorage.getItem(VIEW_SETTINGS_KEY) ?? 'null');
       return {
+        debug: saved?.debug === true,
         calls: typeof saved?.calls === 'boolean' ? saved.calls : defaults.calls,
         thought: typeof saved?.thought === 'boolean' ? saved.thought : defaults.thought,
         tools: typeof saved?.tools === 'boolean' ? saved.tools : defaults.tools,
@@ -42,18 +41,22 @@ export function useViewSettings() {
     window.addEventListener('storage', changed);
     return () => window.removeEventListener('storage', changed);
   }, []);
+  const [temporary, setTemporary] = useState(false);
   const change = (next: typeof defaults) => {
     setDisplay(next);
     try {
       localStorage.setItem(VIEW_SETTINGS_KEY, JSON.stringify(next));
+      setTemporary(false);
     } catch {
+      setTemporary(true);
       // With site storage disabled, keep the choice on the current page.
     }
   };
-  return { display, change };
+  return { display, change, temporary };
 }
 
 export function ViewSettings({
+  temporary,
   display,
   change,
   mobile,
@@ -113,7 +116,7 @@ export function ViewSettings({
             </fieldset>
           ))}
           <Dialog.Description className="mt-3 border-t border-panel-edge py-4 text-xs leading-5 text-muted-foreground">
-            设置保存在此浏览器，所有 Coordinator 共用。
+            {temporary ? '浏览器禁止保存设置，仅本页生效。' : '设置保存在此浏览器，所有 Coordinator 共用。'}
           </Dialog.Description>
         </Dialog.Content>
       </Dialog.Portal>

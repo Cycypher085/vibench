@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Worker 信息卡 · Vibench</title>
+<style>
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+:root {
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color: #242527; background: #f6f7f8; -webkit-font-smoothing: antialiased;
+}
+body, h1, p, dl, dd { margin: 0 }
+button, select { font: inherit; color: inherit; background: transparent; border: 0; padding: 0; cursor: pointer }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 6px }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--blue,#2a6bd1); outline-offset: 1px }
+svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none }
+main { width: min(100% - 40px, 912px); margin: clamp(26px,9vh,104px) auto 32px }
+header, .controls, .label, footer { display: flex; align-items: center; gap: 8px }
+header { padding: 0 1px 17px; border-bottom: 1px solid #dedfe2 }
+h1 { font-weight: 620; font-size: 20px; letter-spacing: -.45px }
+header small { color: #686d76; font-size: 12px; padding: 2px 7px; border-radius: 5px; background: #e9ebee }
+header button { margin-left: auto; color: #5d6168; font-size: 13px; padding: 6px 8px }
+header svg { width: 14px; height: 14px }
+header button:hover, .controls button:hover, .label:hover { background: #e9ebee }
+#examples { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 26px }
+.example { min-width: 0; container-type: inline-size }
+.controls { height: 56px; justify-content: space-between; font-size: 13px; color: #515661 }
+.label { position: relative; gap: 6px; padding: 5px 7px; border-radius: 7px; margin-left: -5px; font-weight: 520 }
+.label svg { width: 14px; height: 14px }
+.label select { position: absolute; inset: 0; width: 100%; opacity: 0 }
+.label:focus-within { outline: 2px solid #2a6bd1 }
+.controls button { width: 30px; height: 30px }
+footer { margin-top: 20px; font-size: 12.5px; color: #686e78; justify-content: center; flex-wrap: wrap; gap: 5px 18px }
+footer span { display: inline-flex; gap: 5px; align-items: center }
+footer svg { width: 14px; height: 14px }
+kbd { font: 11px var(--mono); border: 1px solid #d8dadd; padding: 1px 4px; border-radius: 4px }
+@media (max-width: 834px) {
+  main { width:min(100% - 24px, 444px); margin-top:20px }
+  #examples { grid-template-columns: minmax(0,1fr); gap: 2px }
+  header { padding-bottom: 10px } .controls { height: 48px }
+}
+@media (max-width: 470px) {
+  main { width: 100% } header, .controls { margin-inline: 15px }
+  footer { padding-inline: 12px } h1 { font-size: 18px }
+}
+.pane {
+  --bg:#fff; --pop:#fff; --fill:#f3f3f3; --track:#e9e9e9; --line:#e8e8e8; --edge:#dedede;
+  --ink:#1d1d1d; --muted:#6e6e6e; --bar:#838383; --blue:#2a6bd1; --soft-blue:#e9f0fc;
+  --c0:var(--ink); --c1:#2563c9; --c2:#076e69; --c3:#257039; --c4:#7445cc; --c5:#ad2f8c;
+  --shadow: 0 10px 30px #00000014, 0 1px 3px #0000000f;
+  position: relative; color: var(--ink); background: var(--bg); border: 1px solid var(--edge);
+  border-radius: 15px; min-height: 364px; font-variant-numeric: tabular-nums;
+}
+.pane[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#1b1b1b; --pop:#242424; --fill:#303030; --track:#3b3b3b; --line:#363636; --edge:#3a3a3a;
+  --ink:#ececec; --muted:#a4a4a4; --bar:#b7b7b7; --blue:#8ab4f8; --soft-blue:#8ab4f823;
+  --c1:#86b2f7; --c2:#4fc7bd; --c3:#74c98a; --c4:#b89cf5; --c5:#ec86cf;
+  --shadow: 0 12px 32px #0007, 0 1px 3px #0005;
+}
+nav { display: flex; align-items: center; gap: 5px; height: 52px; padding: 0 15px 0 20px; font-size: 15px; color: var(--muted); border-bottom: 1px solid var(--line) }
+nav > svg { width: 14px; height: 14px }
+nav button { padding: 2px 6px; min-width: 0; gap: 2px; font-weight: 500 }
+nav button span, .past { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+nav button svg { width: 14px; height: 14px }
+nav button[aria-expanded=true], .pane button:hover, .pane button[aria-expanded=true] { background: var(--fill) }
+.name { color: var(--name) }
+.past { flex: none; font-size: 13px }
+.strip { padding: 7px 15px; display:flex; flex-wrap:wrap; gap: 6px; align-items:center; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--line) }
+.strip button { padding: 3px 4px; margin-left:auto; flex-wrap:wrap; justify-content:flex-end }
+.strip b { color: var(--ink); font-weight:500 }
+.strip .rail { flex: none; width: 30px; height: 5px }
+.strip .tick { height: 10px; width: 1.5px; box-shadow: none }
+.closed { padding: 28px 18px; font-size: 13px; color: var(--muted) }
+.closed p { margin: 14px 0; color: var(--ink) }
+.closed button { color: var(--blue); padding: 3px }
+/* Worker 信息卡 */
+.card {
+  position: relative; margin: -6px 12px 24px; width: min(384px, 100% - 24px); outline: none;
+  padding: 0 15px; border-radius: 13px; border: 1px solid var(--edge); background: var(--pop);
+  color: var(--ink); box-shadow: var(--shadow); font-size: 13px; line-height: 20px;
+}
+.top, .who, .usage, .legend, .session, .actions, .subhead, .effort { display: flex; align-items: center }
+.top { gap: 5px; padding: 10px 0; min-height: 50px }
+.who { flex: 1; flex-wrap: wrap; gap: 0 8px; min-width: 0; align-items: baseline; overflow-wrap: anywhere }
+.who strong { font-size: 15.5px; line-height: 22px; font-weight: 610; letter-spacing: -.18px }
+.role, .muted { color:var(--muted); font-size: 12.5px }
+.actions { gap: 2px; flex: none; margin-right: -6px }
+.card button { color: var(--muted); height: 29px; padding: 0 6px; font-size: 12.5px }
+.card button:hover, .card button[aria-expanded=true] { color: var(--ink) }
+.actions .pin { position: relative; width: 30px; height: 30px }
+.pin svg { width: 16px; height: 16px }
+.actions .pin[aria-pressed=true] { background: var(--soft-blue); color: var(--blue) }
+.pin[aria-pressed=true] svg { fill: var(--blue) }
+@media (hover: hover) {
+  .pin:hover::after { content: attr(aria-label); position: absolute; top: calc(100% + 4px); right: 0; z-index: 2; padding: 3px 8px; border-radius: 6px; background: var(--ink); color: var(--bg); white-space: nowrap; pointer-events: none }
+}
+.context { border-block: 1px solid var(--line); padding: 12px 0 11px }
+.usage { gap: 0 4px; flex-wrap: wrap }
+.usage .key { display:flex; align-items:center; line-height: 22px; font-weight: 550 }
+.key .info { width: 25px; height: 24px; padding:0 }
+.key .info svg { width: 15px; height: 15px }
+.amount { color: var(--muted); font-size: 12.5px; white-space: nowrap }
+.pct { margin-left:auto; font-size: 18px; font-weight: 610; letter-spacing: -.3px }
+.meter { display: flex; align-items: center; gap: 4px; margin: 9px 0 7px; height: 7px }
+.rail { flex: 1; display:block; position: relative; border-radius: 99px; height: 100%; background: var(--track) }
+.used { display: block; width: var(--used); height:100%; border-radius: inherit; background:var(--bar) }
+.tick { display:block; position:absolute; top:50%; left:var(--mark); transform:translate(-50%,-50%); height:15px; width:2px; border-radius:2px; background:var(--ink); box-shadow:0 0 0 1.5px var(--pop) }
+.out { width: 21px; height: 12px; color: var(--muted); stroke-width: 1.55 }
+.legend { color: var(--muted); justify-content: space-between; font-size: 12px; gap:0 6px; flex-wrap:wrap; line-height:19px }
+.limit { margin-left:auto; display: inline-flex; align-items:center; gap: 4px }
+.limit b { color:var(--ink); font-weight:500 }
+.limit .mark { display:inline-block; width:2px; height:11px; background:var(--ink); border-radius:1px; margin-right:2px }
+.status { font-weight:500; font-size:12.5px; margin-top:6px }
+dl { padding: 10px 0 12px; display:grid; grid-template-columns: auto minmax(0,1fr); gap:4px 16px; align-items: baseline }
+dt { color: var(--muted) }
+dd { min-width:0; overflow-wrap:anywhere }
+.session { gap: 3px 6px; flex-wrap:wrap }
+.session select { max-width: 100%; min-width: 0; font-size: 12.5px; height: 25px; background: var(--fill); border-radius: 5px }
+.session .switch { height:25px; margin-left:auto; margin-right:-5px; color:var(--blue); padding-inline:5px }
+.session .switch:enabled:hover { color:var(--blue); background: var(--soft-blue) }
+.session .switch:disabled { color:var(--muted); background:transparent; cursor:default }
+.switch-note { flex:0 0 100%; text-align:right; color:var(--muted); font-size:12px; line-height:18px; text-wrap:pretty }
+.switch svg { width:14px; height:14px }
+.model { display:flex; align-items:baseline; gap: 2px 8px; flex-wrap:wrap }
+.effort { font-size:12px; line-height: 18px; color:var(--muted); border-radius: 5px; padding: 0 6px; background:var(--fill) }
+code { font:12px/19px var(--mono) }
+.archive-row { border-top: 1px solid var(--line); padding: 4px 0 }
+.card .archive { width: 100%; height: 32px; font-size: 13px }
+
+/* 确认归档时只保留当前 Worker 的标题和确认内容。 */
+.card:has(.archive[aria-expanded=true]) > section { display:none }
+.card:has(.archive[aria-expanded=true]) :is(.pin,.colors) { opacity:.5; pointer-events:none }
+.card .fly[data-panel=archive] { position:static; width:auto; border:0; border-top:1px solid var(--line); border-radius:0; padding:14px 0; box-shadow:none }
+.archive-title { font-size:15px; font-weight:550 }
+.card .fly[data-panel=archive] p { font-size:13px; line-height:21px }
+.confirm-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px }
+.confirm-actions button { height:34px; padding:0 14px; font-size:13px; color:var(--ink); border-radius:8px }
+.confirm-actions .yes, .pane .yes:hover { color:var(--bg); background:var(--ink) }
+.fly { position:absolute; z-index:3; width:min(306px,100% - 20px); border:1px solid var(--edge); border-radius:11px; box-shadow:var(--shadow); background:var(--pop); padding:11px 13px 12px; color:var(--ink); overflow-wrap:anywhere }
+.fly[data-panel=colors] { right:10px; top:45px; width:min(276px,100% - 20px) }
+.fly[data-panel=info] { left:12px }
+.fly[data-panel=hint] { right:12px; pointer-events:none; font-size:12.5px; padding:8px 11px }
+.subhead { font-weight:600; gap: 6px }
+.subhead .close { margin:-3px -4px -3px auto; padding:4px; height:24px }
+.close svg { width:14px; height:14px }
+.fly p { margin-top:7px; font-size:12.5px; line-height:19px; color:var(--muted) }
+.fly p b { color:var(--ink); font-weight:500 }
+.swatches { display:flex; align-items:center; justify-content:space-between; margin:10px 0; gap:2px }
+.swatches .swatch { width:34px; height:34px; padding:0; border-radius:50%; flex:0 1 34px }
+.swatch i { border-radius:50%; width:20px; height:20px; background:var(--swatch) }
+.swatch[aria-checked=true] i { outline:2px solid var(--swatch); outline-offset:2px }
+.swatch:focus-visible { outline-offset:0 }
+.fly .scope { font-size:12px; line-height:18px }
+@container (max-width: 414px) {
+  .card { width:calc(100% - 16px); margin-inline:8px; padding-inline:13px }
+  .top { padding-block:8px }
+  .key .info, .session .switch, .subhead .close { min-height:34px }
+  .actions > button { min-width:36px; min-height:36px }
+  .card .archive { min-height:36px }
+  .key .info { min-width:30px; margin-block:-5px }
+  .session select { height:32px }
+  nav { padding-inline:14px }
+}
+@container (max-width: 356px) {
+  .amount { font-size: 12px }
+  .legend { font-size:11.5px }
+  .session { align-items:baseline }
+  .session select { width:115px }
+}
+@container (max-width: 300px) {
+  .amount { order:3; width:100%; margin-top:4px }
+  .pct { font-size:16px }
+}
+@media(max-width:470px) { .pane { border-inline:0; border-radius:0 } }
+</style>
+</head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="palette" viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 1 10-10c0 2.8-1.8 4.5-4.4 4.5H16a1.8 1.8 0 0 0-1.5 2.9A1.7 1.7 0 0 1 13 22Z"/><path d="M6.8 12h.01m1.6-4h.01m4.3-1.3h.01m4.3 2.8h.01" stroke-width="2.9"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M9 3h6c2.6 0 3.5 2.7 1 4v5l3 3v2H5v-2l3-3V7C5.5 5.7 6.4 3 9 3ZM12 17v5"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11.5V16M12 8h.01" stroke-width="2.2"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="swap" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M20.8 14A9 9 0 1 1 10 3.2 8 8 0 0 0 20.8 14Z"/></symbol>
+  <symbol id="reset-icon" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2.5 8"/></symbol>
+</svg>
+<main>
+  <header>
+    <h1>Worker 信息卡</h1><small>交互原型</small>
+    <button id="reset"><svg aria-hidden="true"><use href="#reset-icon"/></svg>重置</button>
+  </header>
+  <div id="examples"></div>
+  <footer>
+    <span><svg aria-hidden="true"><use href="#palette"/></svg>更改名字颜色</span>
+    <span><svg aria-hidden="true"><use href="#info"/></svg>查看换会话规则</span>
+    <span>归档仅供演示，不会发送消息</span>
+    <span><kbd>Esc</kbd> 逐层收起</span>
+  </footer>
+</main>
+<script>
+const scenes = {
+  small: { title:'阈值在窗口外 · 截图场景', used:192000, window:258000, percent:73, when:'32 分钟前' },
+  normal: { title:'阈值在窗口内', used:270000, window:1000000, percent:27, when:'刚刚' },
+  requested: { title:'阈值在窗口内 · 已要求换会话', used:270000, window:1000000, percent:27, when:'刚刚', requested:true },
+  over: { title:'已超过阈值', used:470000, window:1000000, percent:47, why:'tokens' },
+  expired: { title:'提示词缓存已过期', used:192000, window:258000, percent:73, why:'cache', when:'1 小时前' },
+  plain: { title:'普通 Worker', name:'fix-notifications', role:'dev', used:96000, window:258000, percent:34, regular:false },
+  fresh: { title:'还没有读数', used:null, window:null, percent:null },
+  unknown: { title:'仅有 token 数', used:96000, window:null, percent:null },
+  history: { title:'多条会话', used:310000, window:1000000, percent:31, sessions:2 },
+  archived: { title:'已归档', used:140000, window:258000, percent:52, archived:true }
+}
+const colors = ['默认','蓝','青','绿','紫','品红']
+const icon = id => `<svg aria-hidden="true"><use href="#${id}"/></svg>`
+const count = n => n < 10000 ? String(n) : `${n/10000} 万`
+const root = document.querySelector('#examples')
+
+function mount(key, dark) {
+  const el = document.createElement('section')
+  el.className = 'example'
+  root.append(el)
+  const get = selector => el.querySelector(selector)
+  let data, color, pinned, requested, viewing, opened, kept, enter, leave
+  const setScene = next => {
+    key = next
+    const scene = scenes[key]
+    const wide = scene.window === 1000000
+    data = {
+      name:wide ? 'release-review' : 'notify-router-review', role:'advisor',
+      agent:wide ? 'Claude Code · Claude API' : 'Codex',
+      model:wide ? 'claude-opus-5-5' : 'gpt-6.3-astra', effort:wide ? 'high' : 'xhigh',
+      tokens:400000, cache:30000, regular:true, sessions:1, when:'5 分钟前', ...scene
+    }
+    color = wide ? 4 : 0
+    pinned = false
+    requested = !!scene.requested
+    viewing = data.sessions
+    opened = true
+    render()
+  }
+  function scale() {
+    const {window, tokens, regular, percent, archived} = data
+    const outside = regular && !archived && window && tokens > window
+    const inside = regular && !archived && window && tokens <= window
+    const mark = inside ? tokens / window * 100 : null
+    const rail = percent === null && !inside ? '' : `<span class="rail" aria-hidden="true" style="--used:${percent ?? 0}%;--mark:${mark}%">
+      <i class="used"></i>${inside ? '<i class="tick"></i>' : ''}
+    </span>`
+    const arrow = `<svg class="out" aria-hidden="true" viewBox="0 0 21 12"><path stroke-dasharray="1 4" d="M1 6h11"/><path d="M15 2l4 4-4 4"/></svg>`
+    let limit = regular ? `自动换会话 <b>${count(tokens)}</b>` : '不按用量换会话'
+    if (outside) limit += ' · 窗口外'
+    if (inside) limit = `<i class="mark" aria-hidden="true"></i>${limit}`
+    return { rail, meter: rail && `<div class="meter">${rail}${outside ? arrow : ''}</div>`, limit: archived ? '' : limit }
+  }
+  function reasons() {
+    const { regular, archived, window, tokens, cache } = data
+    if (archived) return '<p>这个 Worker 已归档。重新启用后，会接着用原来的会话。</p>'
+    if (!regular) return '<p>这个 Worker 不会因为上下文用量自动换会话。原会话无法恢复时才会换。</p>'
+    const rule = window && tokens > window
+      ? `窗口容量只有 ${count(window)} token，达不到 ${count(tokens)} token 的阈值。单看用量不会换会话。`
+      : `超过 ${count(tokens)} token 后，Coordinator 下次派活或你在 Coordinator 栏 @${data.name} 时会换会话。直接在这里说话会继续用原会话。`
+    return `<p><b>按用量</b>　${rule}</p>
+      <p><b>缓存过期</b>　提示词缓存过期且用量超过 ${count(cache)} token 后，下一条消息会进入新会话，直接说也一样。</p>
+      <p>新会话会收到此前的工作简报。</p>`
+  }
+  function session() {
+    const {sessions, archived} = data
+    if (archived && sessions === 1) return '1'
+    if (sessions === 1) return '<span>1 <span class="muted">（当前）</span></span>'
+    return `<select aria-label="Worker 会话">
+      <option value="1" ${viewing===1 ? 'selected' : ''}>会话 1 · 已换（上下文用得多了）</option>
+      <option value="2" ${viewing===2 ? 'selected' : ''}>会话 2${archived?'':'（当前）'}</option>
+    </select>`
+  }
+  function render() {
+    cancel()
+    kept = false
+    const {name, role, regular, used, window, percent, when, archived, sessions, agent, model, effort} = data
+    const {rail, meter, limit} = scale()
+    const why = archived ? null : requested ? 'requested' : data.why
+    const contextStatus = {
+      tokens:'下次派活或 @ 时换会话，直聊继续用当前会话。',
+      cache:'缓存已过期，下一条消息会进入新会话。'
+    }[why]
+    const pct = percent === null ? '—' : `${percent}%`
+    const amount = used === null ? '' : `${count(used)}${window ? ' / '+count(window) : ''} token`
+    const past = viewing !== sessions
+    const pin = pinned ? '取消置顶' : '置顶'
+    const close = `<button class="close" aria-label="收起">${icon('close')}</button>`
+    const showSwitch = regular && !archived
+    el.innerHTML = `
+    <div class="controls">
+      <label class="label">${data.title} ${icon('down')}
+        <select aria-label="切换预览场景">${Object.entries(scenes).map(([k,s])=>`<option value="${k}" ${k===key?'selected':''}>${s.title}</option>`).join('')}</select>
+      </label>
+      <button class="theme" aria-label="切换到${dark?'浅':'深'}色">${icon(dark?'sun':'moon')}</button>
+    </div>
+    <div class="pane" data-theme="${dark?'dark':'light'}" style="--name:var(--c${color})">
+      <nav aria-label="Workers 的位置">Workers ${icon('right')}
+        <button class="trigger" aria-expanded="${opened}" aria-label="${name} 的信息"><span class="name">${name}</span>${icon('down')}</button>
+        ${past ? icon('right')+'<span class="past">会话 1</span>' : ''}
+      </nav>
+      <div class="back" ${opened?'hidden':''}>
+        <div class="strip">
+          <span>${archived ? '已归档' : '空闲'}</span>
+          <button class="reopen">${model.replace(/^claude-/,'')} · ${effort} · 上下文
+          <b>${percent === null ? amount || '—' : pct}</b>${rail}${why?'<b>· 将换新会话</b>':''}</button>
+        </div>
+        <div class="closed">会话 ${viewing}
+          ${data.manual ? `<p role="status">你归档了 ${name}。已通知 Coordinator。</p>这是原型演示，没有发出真实消息。点「重置」恢复示例。`
+            : past ? '<p>这是以前的会话。说话、交回和打断都在当前会话里。</p><button class="now">去当前会话</button>'
+            : '<p>点上方的 Worker 名字或上下文读数，可再次打开信息卡。</p>'}
+        </div>
+      </div>
+      <div class="card" tabindex="-1" role="dialog" aria-label="Worker 信息" ${opened?'':'hidden'}>
+        <div class="top">
+          <div class="who"><strong class="name">${name}</strong><span class="role">${role}</span></div>
+          <div class="actions">
+            <button class="colors" aria-expanded="false" aria-label="更改名字颜色，当前${colors[color]}">${icon('palette')}</button>
+            ${archived ? '<span class="muted">已归档</span>' : `<button class="pin" aria-pressed="${pinned}" aria-label="${pin}">${icon('pin')}</button>`}
+          </div>
+        </div>
+        <div class="fly" data-panel="archive" role="region" aria-label="归档确认" hidden>
+          <div class="archive-title">归档这个 Worker？</div>
+          <p>当前会话会停止，未送达的消息会取消。会话记录保留，之后可以重新启用。</p>
+          <p>归档后会立即通知 Coordinator 处理。</p>
+          <div class="confirm-actions"><button class="no">取消</button><button class="yes">确认归档</button></div>
+        </div>
+        <section class="context">
+          <div class="usage">
+            <span class="key">${past?'当前会话的':''}上下文<button class="info" aria-expanded="false" aria-label="查看换会话规则">${icon('info')}</button></span>
+            <span class="amount">${amount}</span><strong class="pct">${pct}</strong>
+          </div>
+          ${meter}
+          <div class="legend">
+            <span>${used === null ? '暂时没有读数' : when + '更新'}</span><span class="limit">${limit}</span>
+          </div>
+          ${contextStatus ? `<p class="status" role="status">${contextStatus}</p>` : ''}
+        </section>
+        <section aria-label="Worker 配置">
+          <dl>
+            <dt>会话</dt>
+            <dd class="session">
+              ${session()}
+              ${showSwitch ? `<button class="switch" ${requested ? 'disabled' : 'aria-description="下一条消息会带着简报进入新会话"'}>${icon('swap')}换一条会话</button>` : ''}
+              ${why === 'requested' ? '<p class="switch-note" role="status">已要求换会话。下一条消息会带着简报进入新会话。</p>' : ''}
+            </dd>
+            <dt>Agent</dt><dd>${agent}</dd>
+            <dt>模型</dt><dd class="model">${model}<span class="effort" aria-label="推理强度 ${effort}">${effort}</span></dd>
+            <dt>目录</dt><dd><code>/Users/dev/Code/vibench</code></dd>
+          </dl>
+        </section>
+        ${archived ? '' : '<section class="archive-row"><button class="archive" aria-expanded="false">归档 Worker</button></section>'}
+        <div class="fly" data-panel="colors" role="dialog" aria-label="名字的颜色" hidden>
+          <div class="subhead">名字的颜色 <span class="muted">${colors[color]}</span>${close}</div>
+          <div class="swatches" role="radiogroup" aria-label="名字的颜色">${colors.map((label,i)=>`
+            <button class="swatch" role="radio" aria-checked="${i===color}" aria-label="${label}" tabindex="${i===color?0:-1}" style="--swatch:var(--c${i})"><i></i></button>`).join('')}
+          </div>
+          <p class="scope">Workers、Thread 和 Artifacts 中的名字会同步变色，所有人都看得到。</p>
+        </div>
+        <div class="fly" data-panel="info" role="dialog" aria-label="换会话规则" hidden>
+          <div class="subhead">什么时候换会话${close}</div>${reasons()}
+        </div>
+        <div class="fly" data-panel="hint" role="tooltip" hidden>下一条消息会带着简报进入新会话。如果它正在工作，会先等这一轮结束。</div>
+      </div>
+    </div>`
+    wire()
+  }
+  function cancel() {
+    clearTimeout(enter)
+    clearTimeout(leave)
+  }
+  const active = () => get('.fly:not([hidden])')?.dataset.panel
+  function dismiss(refocus=false) {
+    cancel()
+    const current = active()
+    kept = false
+    if (!current) return
+    get(`[data-panel="${current}"]`).hidden = true
+    if (current === 'hint') return
+    const trigger = get('.'+current)
+    trigger.setAttribute('aria-expanded','false')
+    if (current === 'archive') get('.colors').disabled = get('.pin').disabled = false
+    if (refocus) trigger.focus()
+  }
+  function reveal(id, keep) {
+    dismiss()
+    const trigger = get('.'+(id==='hint' ? 'switch':id))
+    const fly = get(`[data-panel="${id}"]`)
+    kept = keep
+    fly.hidden = false
+    if (id !== 'hint') trigger.setAttribute('aria-expanded','true')
+    if (id === 'archive') {
+      get('.colors').disabled = get('.pin').disabled = true
+      get('.no').focus({preventScroll:true})
+    } else if (id === 'colors') {
+      get('[aria-checked=true]').focus({preventScroll:true})
+    } else {
+      fly.style.top = (trigger.offsetTop+trigger.offsetHeight+4)+'px'
+    }
+  }
+  function toggle(id) {
+    if (active()===id && kept) dismiss(true)
+    else reveal(id,true)
+  }
+  function show(open) {
+    dismiss()
+    opened = open
+    get('.card').hidden = !open
+    get('.back').hidden = open
+    get('.trigger').setAttribute('aria-expanded',String(open))
+    get(open?'.card':'.trigger').focus({preventScroll:true})
+  }
+  function wire() {
+    get('.label select').onchange = e => { setScene(e.target.value); get('.label select').focus() }
+    get('.theme').onclick = () => { dark = !dark; render(); get('.theme').focus() }
+    get('.trigger').onclick = () => show(!opened)
+    get('.reopen').onclick = () => show(true)
+    get('.colors').onclick = () => toggle('colors')
+    if (get('.archive')) get('.archive').onclick = () => toggle('archive')
+    get('.no').onclick = () => dismiss(true)
+    get('.yes').onclick = () => {
+      data = {...data, archived:true, manual:true}
+      pinned = requested = false
+      render()
+      show(false)
+    }
+    get('.info').onclick = () => toggle('info')
+    for (const button of el.querySelectorAll('.close')) button.onclick = () => dismiss(true)
+    if (get('.pin')) get('.pin').onclick = () => { pinned = !pinned; render(); get('.pin').focus() }
+    if (get('.switch:enabled')) get('.switch').onclick = () => { requested = true; render(); get('.card').focus({preventScroll:true}) }
+    if (get('.session select')) get('.session select').onchange = e => { viewing = Number(e.target.value); render(); show(false) }
+    if (get('.now')) get('.now').onclick = () => { viewing = data.sessions; render(); show(false) }
+    const group = [...el.querySelectorAll('.swatch')]
+    const pick = i => {
+      color = i
+      get('.pane').style.setProperty('--name',`var(--c${color})`)
+      get('.colors').setAttribute('aria-label', '更改名字颜色，当前'+colors[color])
+      get('.subhead .muted').textContent = colors[i]
+      group.forEach((node,n) => {
+        node.setAttribute('aria-checked',String(n===i))
+        node.tabIndex = n===i ? 0 : -1
+      })
+    }
+    group.forEach((btn,i)=>{
+      btn.onclick = () => { pick(i); dismiss(true) }
+      btn.onkeydown = e => {
+        const step = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-1,ArrowDown:1}[e.key]
+        if (!step) return
+        e.preventDefault()
+        pick((i+step+colors.length)%colors.length)
+        group[color].focus()
+      }
+    })
+    for (const [selector,id] of [['.info','info'],['.switch','hint']]) {
+      const btn = get(selector)
+      if (!btn || btn.disabled) continue
+      btn.onpointerenter = e => {
+        if (e.pointerType !== 'mouse' || kept) return
+        cancel()
+        enter = setTimeout(()=>reveal(id,false),150)
+      }
+      const hide = e => {
+        if (e.pointerType !== 'mouse' || kept) return
+        cancel()
+        leave = setTimeout(()=>dismiss(),180)
+      }
+      btn.onpointerleave = hide
+      const panel = get(`[data-panel="${id}"]`)
+      panel.onpointerenter = cancel
+      panel.onpointerleave = hide
+    }
+    get('.pane').onpointerdown = e => {
+      if (!opened || e.target.closest('.trigger,.fly,.colors,.archive,.info')) return
+      if (active() === 'archive' && !e.target.closest('.card')) return show(false)
+      if (active()) dismiss()
+      else if (!e.target.closest('.card')) show(false)
+    }
+    el.onkeydown = e => {
+      if (e.key !== 'Escape' || !opened) return
+      e.preventDefault()
+      if (active()) dismiss(true)
+      else show(false)
+    }
+  }
+  setScene(key)
+}
+function reset() {
+  root.replaceChildren()
+  mount('small',true)
+  mount('requested',false)
+}
+document.querySelector('#reset').onclick = reset
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return
+  const card = root.querySelector('.fly:not([hidden])') || root.querySelector('.card:not([hidden])')
+  card?.closest('.example').onkeydown(e)
+})
+reset()
+</script>
+</body>
+</html>

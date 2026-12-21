@@ -18,7 +18,21 @@ case "$name" in
         label=$(basename "$3" .plist)
         if [ -e "$FAKE_TOOL_STATE/$label" ]; then echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; fi
         if ! grep -q '<key>Label</key>' "$3"; then echo "Bootstrap failed: 22: Invalid argument" >&2; exit 22; fi
-        : > "$FAKE_TOOL_STATE/$label" ;;
+        {
+          printf '\tpath = %s\n' "$3"
+          printf '\tprogram = %s\n' "$(/usr/bin/plutil -extract ProgramArguments.0 raw -o - "$3")"
+          printf '\targuments = {\n'
+          for i in 0 1 2; do
+            arg=$(/usr/bin/plutil -extract "ProgramArguments.$i" raw -o - "$3" 2>/dev/null) || break
+            printf '\t\t%s\n' "$arg"
+          done
+          printf '\t}\n\tenvironment = {\n'
+          for key in HOME VIBENCH_HOME; do
+            arg=$(/usr/bin/plutil -extract "EnvironmentVariables.$key" raw -o - "$3" 2>/dev/null) || continue
+            printf '\t\t%s => %s\n' "$key" "$arg"
+          done
+          printf '\t}\n'
+        } > "$FAKE_TOOL_STATE/$label" ;;
       bootout)
         label=${2##*/}
         if [ ! -e "$FAKE_TOOL_STATE/$label" ]; then echo "Boot-out failed: 3: No such process" >&2; exit 3; fi
@@ -31,7 +45,9 @@ case "$name" in
         if [ ! -e "$FAKE_TOOL_STATE/$label" ] && [ -e "$linger" ] && [ "$(cat "$linger")" -gt 0 ]; then
           echo $(( $(cat "$linger") - 1 )) > "$linger"
         elif [ ! -e "$FAKE_TOOL_STATE/$label" ]; then echo "Could not find service \"$label\" in domain for user gui: 501" >&2; exit 113; fi
-        printf '%s = {\n\tactive count = 1\n\tpath = /x/%s.plist\n\ttype = LaunchAgent\n\tstate = running\n\n\tprogram = /h/bin/vibench\n\targuments = {\n\t\t/h/bin/vibench\n\t\tservice-run\n\t}\n\n\truns = 2\n\tpid = 4242\n\tlast exit code = 143: Terminated: 15\n\n\tproperties = keepalive | runatload\n}\n' "$2" "$label" ;;
+        printf '%s = {\n\tactive count = 1\n\ttype = LaunchAgent\n\tstate = running\n' "$2"
+        if [ -f "$FAKE_TOOL_STATE/$label" ]; then cat "$FAKE_TOOL_STATE/$label"; fi
+        printf '\truns = 2\n\tpid = 4242\n\tlast exit code = 143: Terminated: 15\n\n\tproperties = keepalive | runatload\n}\n' ;;
       kickstart|enable|disable) ;;
       *) echo "Unrecognized subcommand: $verb" >&2; exit 64 ;;
     esac ;;

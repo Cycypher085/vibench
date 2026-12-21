@@ -1,6 +1,6 @@
 ---
 created: 2026-11-15
-updated: 2026-12-11
+updated: 2026-12-21
 tags:
   - cli
   - implementation
@@ -169,7 +169,7 @@ tags:
 
 ## 管理命令
 
-0.17.0 加入（P3a spec T4、C3–C5、D1）。名单在 `src/admin/commands.ts`：`setup`、`status`、`upgrade`、`rollback`、`pair-link`、`user`、`relay`、`direct`、`logs`、`service`、`config`、`uninstall`、`dir`、`service-run`（launchd 用），运维 `import-issues`、`stop-session`、`remove-verification`、`import-dev`、`sync-dev`。
+0.17.0 加入（P3a spec T4、C3–C5、D1）。名单在 `src/admin/commands.ts`：`setup`、`status`、`diagnostics`、`upgrade`、`rollback`、`pair-link`、`user`、`relay`、`direct`、`logs`、`service`、`config`、`uninstall`、`dir`、`service-run`（launchd 用），运维 `import-issues`、`stop-session`、`remove-verification`、`import-dev`、`sync-dev`。
 
 `src/admin/` 各文件：`home.ts`（根目录）、`config.ts`（`config.toml`）、`manifest.ts`、`launchd.ts`（plist、`launchctl`）、`launcher.ts`（`service-run`）是地基；`context.ts`（`AdminContext`）、`io.ts`（问答、确认）、`package.ts`（解包、核对）、`state.ts`（`run/state.json`、`run/upgrade.json`、`current`/`previous`、锁）、`upgrade.ts`（升级、回滚、恢复、清理）、`signature.ts`、`portless.ts`、`services.ts`（起停和健康检查）、`node-admin.ts`、`owner.ts`（owner socket）、`setup.ts`、`status.ts`、`unattended.ts`、`ops.ts`（user、relay、logs、service、运维）、`config-command.ts`（含 D1 的 `devices.bind` 检查）、`uninstall.ts`。
 
@@ -179,6 +179,24 @@ tags:
 - **新包里不能有任何 `node/` 条目**：旧版本的 `vibench` 见到 `<版本目录>/node` 就用它跑 db-tools（0.32.3 过渡版的分流规则）。
 - **测试用的坏包**：`build.json` 带 `testOnly` 的包只在 `VIBENCH_ALLOW_TEST_PACKAGE=1` 时接受，并打印醒目的警告。
 - **包的核对是 `deploy/release/manifest.ts` 的副本**（`package.ts` 的 `parseBuild`、`parseRelease`、`contentIdOf`、`checkTree`）：`binary.test.ts` 只复制 `src/` 去编译，引不到 `deploy/`。改了那边的格式要同步改这边，`test/admin/package.test.ts` 最后一条核对两边一致。
+
+### 卸载
+
+`cli.ts` 先检查参数，再按实际二进制位置定位安装，单独分派到 `uninstall.ts`。会话内只允许帮助。预览和取消都不调用 `withLock`，避免创建 `run/`。普通卸载和旧清数据模式沿用原来的确认方式。彻底卸载逐项询问可选操作，最后在真实终端输入 `uninstall`。有中断升级标记时可预览，执行前须先恢复。退出码 0 表示预览或卸载完成，1 包括拒绝、取消和部分失败。
+
+- `uninstall-root.ts` 核对账号、规范路径、二进制、主机版本链接和两份清单。独立子设备要有 Dispatcher 配置和匹配的自启任务文件。按顶层条目清理，链接只删链接，遇到挂载点停止。保留数据时先复制配置，最后按实际文件报告。管理锁用 Darwin 的 `O_EXLOCK`，兼容旧版的 pid 检查，释放前比对设备号和 inode。
+- `uninstall-services.ts` 同时核对 plist 和 `launchctl print` 的路径、程序、参数、HOME 与安装根。锁内复核，先等 Dispatcher 退出，再等 Server 退出。等待输入、审批和后台任务中的会话与其他会话一样会中止。超时即失败，晚到的退出不触发删除。重试时重新检查。子设备只卸载 Dispatcher，避免持久禁用导致其安装脚本无法再次 bootstrap。
+- `uninstall-shared.ts` 只清理与安装脚本完全匹配的一组相邻行和 Dispatcher 写入的完整受限 SSH 行。终端文件指向仓库时，展示目标并取得单独同意，保留链接。按真实路径去重，改写前复核文件身份和内容，保留权限和扩展属性。全局偏好、所有主机的本地登录和 App 系统授权独立选择。登录清理与 `login.ts` 共用排他锁。选中动作失败保留程序，已完成的动作不回滚。
+- `test/admin/uninstall*.test.ts` 用安装脚本原片段做 PATH 对照，固定种子核对无关字节不变。编译版由 `binary.test.ts` 在隔离 HOME 和假 launchctl 下测，检查替身也必须使用专用目录。
+
+### 私下诊断
+
+`vibench diagnostics [--events]` 在 Agent 会话外运行。检查后只复制两条标记之间的文本，和网页摘要一起交给维护者。命令不写文件、不上传、不操作剪贴板。摘要可能暴露使用时间、设备数和授权状况，不适合公开。
+
+- `runAdmin` 在通用参数解析和升级中断警告之前分派。只接受可选的一个 `--events`，用法错误和完全取不到摘要都退出 1，标准错误只给固定提示。部分结果退出 0。整个输出含提示最多 8 KiB，超出时整行舍弃并注明。
+- `admin/diagnostics.ts` 使用 `adminHome`，允许 `current` 丢失。逐项读取发布版本的三段数字、升级或回滚阶段、两项服务的加载和运行状态与自动重启次数。只查一次本机 owner socket 的 `server_status`（1.5 秒），从返回值取监听、本机在线和就绪状态、其他设备在线数，以及完全磁盘访问、辅助功能和屏幕录制三项中的缺失项。不会请求设备重新检查授权。未知状态不算拒绝，未完成的升级标记也可能来自正在进行的升级。
+- `admin/diagnostic-events.ts` 仅在显式选择后读取 `logs/server.log`、`logs/dispatcher.log`。每份只读末尾 256 KiB，排除符号链接与特殊文件，核对打开前后文件身份，不追轮转文件。舍弃边界残行、超过 16 KiB 的行和无效时间，按启动器外层 UTC 时间取最近 10 分钟。日志不足、读取失败和没识别到事件分别说明。
+- 两个写入方的警告都带启动器的 `ERR` 前缀。Server 只认 JSON 顶层 `warn` 的设备连接超时和无对应请求的结果。Dispatcher 只认内层时间、`WARN`、完整消息和可选 JSON 字段，归为设备握手超时、设备连接断开、连接已断导致结果未送出。以距生成时间的分钟数、服务、类别合并计数，只留最近 20 组。主机事件可能来自其他项目，不能据此判断某条消息的送达结果。
 
 ### Server 的入口（`__server`、`__db-tools`、`__server-cli`）
 

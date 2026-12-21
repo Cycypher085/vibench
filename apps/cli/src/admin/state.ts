@@ -5,6 +5,10 @@
 import { randomBytes } from 'node:crypto';
 import {
   closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  ftruncateSync,
   existsSync,
   mkdirSync,
   openSync,
@@ -124,26 +128,42 @@ export function interruptedNotice(marker: Marker): string {
  * Runs `fn` holding run/vibench.lock: one management command that changes the installation at a time. The
  * lock is a file holding the pid; one left by a process that no longer runs is taken over.
  */
-export async function withLock<T>(paths: AdminPaths, fn: () => Promise<T>): Promise<T> {
+export async function withLock<T>(paths: AdminPaths, fn: (assertHeld: () => void) => Promise<T>): Promise<T> {
   mkdirSync(paths.run, { recursive: true, mode: 0o700 });
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const fd = openSync(paths.lock, 'wx', 0o600);
-      writeSync(fd, `${process.pid}\n`);
-      closeSync(fd);
-      break;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || attempt > 0) throw error;
-      const holder = Number(readFileSync(paths.lock, 'utf8').trim());
-      if (Number.isInteger(holder) && holder > 0 && holder !== process.pid && alive(holder))
-        throw new Error(`另一个 vibench 管理命令（pid ${holder}）正在运行，等它结束再试`);
-      rmSync(paths.lock, { force: true });
-    }
-  }
+  // Darwin O_EXLOCK (as in login.ts). Keep the inode open through cleanup, including stale pid takeover.
+  const flags = constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK | 0x20;
+  let fd: number;
   try {
-    return await fn();
+    fd = openSync(paths.lock, flags, 0o600);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EAGAIN')
+      throw new Error('另一个 vibench 管理命令正在运行，等它结束再试');
+    throw error;
+  }
+  const file = fstatSync(fd);
+  const ownsLock = () => {
+    const current = lstatSync(paths.lock, { throwIfNoEntry: false });
+    return current?.ino === file.ino && current.dev === file.dev;
+  };
+  let acquired = false;
+  try {
+    if (!file.isFile() || file.nlink !== 1 || file.uid !== process.getuid!() || !ownsLock())
+      throw new Error('无法确认管理锁归属');
+    const holder = Number(readFileSync(paths.lock, 'utf8').trim());
+    if (Number.isSafeInteger(holder) && holder > 0 && alive(holder))
+      throw new Error(`另一个 vibench 管理命令（pid ${holder}）正在运行，等它结束再试`);
+    ftruncateSync(fd, 0);
+    writeSync(fd, `${process.pid}\n`);
+    acquired = true;
+    return await fn(() => {
+      if (!ownsLock()) throw new Error('管理锁有变化，已中止。请核对其他管理命令是否正在运行');
+    });
   } finally {
-    rmSync(paths.lock, { force: true });
+    try {
+      if (acquired && ownsLock()) rmSync(paths.lock, { force: true });
+    } finally {
+      closeSync(fd);
+    }
   }
 }
 

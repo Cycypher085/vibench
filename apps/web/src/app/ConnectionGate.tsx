@@ -1,3 +1,4 @@
+import { FeedbackButton } from '@/app/FeedbackButton.tsx';
 import { ArrowRightLeft, Link2Off, RefreshCw, RotateCw } from 'lucide-react';
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { CautionBox, FaultBox } from '@/components/signals.tsx';
@@ -166,6 +167,7 @@ function NoticePage({
           {notice.disconnect}
         </Button>
       )}
+      <FeedbackButton className="mt-2 w-full" />
       {/* Gone with the notice's offer: a disconnect IndexedDB refused shows 断开没有完成 in its place. */}
       {confirming && notice.disconnect && (
         <DisconnectSheet disconnect={disconnect} onClose={() => setConfirming(false)} />

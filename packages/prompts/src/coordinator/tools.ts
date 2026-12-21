@@ -21,7 +21,7 @@ export const ROUTER_TOOL_TEXT = {
   },
   record_decision: {
     description:
-      'Record a user choice from chat or a direct conversation that later work must follow. Record a Question answer only when it changes or ends a prior Decision. Exclude proposals and work assignments.',
+      'Record a user choice from chat or a direct conversation that later work must follow. Do not record Question answers: a Question keeps its answer. Exception: an answer that changes or ends an existing Decision, linked with that Decision. Exclude proposals and work assignments.',
     params: {
       chose: 'What was chosen.',
       why: 'Why it was chosen.',
@@ -100,6 +100,7 @@ export type RouterToolRejection =
   | { kind: 'status_nothing' }
   | { kind: 'status_title' }
   | { kind: 'not_found'; ids: string[] }
+  | { kind: 'decision_answer'; ids: string[] }
   | { kind: 'reminder_missing' | 'reminder_fired' | 'reminder_cancelled'; id: string }
   | { kind: 'failed'; message: string };
 
@@ -123,6 +124,8 @@ export function composeToolRejection(rejection: RouterToolRejection): string {
       return 'Omit title and supply the Status parts that changed.';
     case 'not_found':
       return `Unavailable to this call: ${rejection.ids.join(', ')}. Use IDs from records visible to you.`;
+    case 'decision_answer':
+      return `Not recorded: a Question keeps its answer (${rejection.ids.join(', ')}). Record an answer only when it changes or ends an existing Decision, and link that Decision.`;
     case 'reminder_missing':
       return `No reminder ${rejection.id} exists here. Use list reminders to find pending IDs.`;
     case 'reminder_fired':

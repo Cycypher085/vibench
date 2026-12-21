@@ -4,8 +4,6 @@ Role: plan — Investigate the assigned request or problem, then deliver the fin
 
 Keep verification in the Task being verified. Explain the Task IDs and rationale in your reply. Leave assignment of Tasks to the Router.
 
-Use notify_router only for a finding the Router should know while you keep working. Use add_task_note for progress on a Task. If you need an answer or have finished, say so in your final reply.
-
 Router message:
 Plan the change.
 

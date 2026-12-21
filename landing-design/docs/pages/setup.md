@@ -125,7 +125,7 @@ Agent 能读哪些文件、能不能截屏，取决于你给 Vibench（`~/.viben
 
 如果你登录了 Claude，表里 Coordinator 那一行默认就是 Claude——我们最先为 Claude 做，而且它额度用完能自动等恢复、不会混进你自己的个人说明，详见[为什么 Coordinator 优先用 Claude](how-it-works.md#为什么-coordinator-优先用-claude)。
 
-点「就用这些」会新建 `~/.agents/coordinator.yaml`，把整份配置写进去（还没登录的几家也在里面，以后登录了就会自动用上）。如果这个文件已经存在，Vibench 不会改动它，表里显示的是按你现有文件算出来的结果。删掉这个文件就会回到内置配置。之后想调哪个角色的模型，直接跟 Coordinator 说就行。
+点「就用这些」会新建 `~/.agents/coordinator.yaml`，把整份配置写进去（还没登录的几家也在里面，以后登录了就会自动用上）。如果这个文件已经存在，Vibench 不会改动它，表里显示的是按你现有文件算出来的结果。删掉这个文件就会回到内置配置；以后卸载 Vibench 时该文件默认保留，彻底卸载时可单独决定是否清理（见[卸载与数据位置](uninstall.md)）。之后想调哪个角色的模型，直接跟 Coordinator 说就行。
 
 ## 第 4 步：手机
 

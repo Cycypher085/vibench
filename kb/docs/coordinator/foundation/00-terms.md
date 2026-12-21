@@ -42,7 +42,7 @@ tags:
 | Flag | 提请注意的事 | Router 认为用户迟早要知道的事，或只有用户能执行的操作。`blocking` 的那些是瓶颈。Router 写 |
 | Question | 提问 | Router 用 `ask_user` 向用户提的问题。component 之一，Router 能提、能读、能取消，不能改 |
 | Question group | 一组提问 | Router 一次 `ask_user` 提出的 1 到 4 个 Question（D301）。这几题是一起问的：替同一个 Worker 问，或都不替；一起通知、一起看、一次提交，Router 为这一组只醒一次。组不是新的 component，没有自己的状态：每题仍有自己的短 ID 和 `status`，取消也按题。一个 Question 也可以是一组里唯一的一题。界面上叫答题面板（组的作答）和组卡（Thread 上代表它）|
-| features | 实验功能 | Coordinator 上的一组开关：拿不准但先采纳的功能。现在只有 `notify_router`，默认值来自配置的 `router.notify`，启动时和中途都能改。不叫 flag：Flag 是 component 的名字 |
+| features | 实验功能 | Coordinator 上的一组开关：拿不准但先采纳的功能。包括 `notify_router` 和 `worker_messages`，启动时和中途都能改。不叫 flag：Flag 是 component 的名字 |
 | Artifact | 产物 | Worker 用 `submit_artifact` 交上来的、要给用户看的一个文件：plan、报告、设计稿、截图、diff。component 之一，交的时候存一份快照，交了不改。和 Issue 的产物是两套数据，互不相干 |
 | 回复里提到的文件 | | Worker 的回复里写到的路径，回合结束时在设备上确实是一个文件的。界面上可以点开，看到的是文件现在的样子。它不是 Artifact：没有 ID，没有快照 |
 | host、host interface | 宿主、宿主接口 | 运行这个包的系统；包要它实现的接口 |

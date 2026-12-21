@@ -10,6 +10,7 @@ import {
 } from '@vibench/protocol';
 import {
   asOutbox,
+  inspectEvents,
   asSessions,
   asSync,
   DEVICE_MIGRATIONS,
@@ -129,6 +130,8 @@ export class FakeMachine {
 
   /** One of the four sessions.* commands. */
   command(command: Command): RunnerResult<JsonObject> {
+    if (command.name === 'sessions.inspect')
+      return { ok: true, value: inspectEvents(this.db, this.id, command.payload, Date.now()) };
     return this.device.command(command.name as DeviceCommandName, command.payload as CommandPayload<DeviceCommandName>);
   }
 
@@ -171,7 +174,10 @@ export class FakeMachine {
 
   /** Whether the device let the session go: the server forgot it, or does not know it (sessions.forget, D25). */
   detached(sessionId: string): boolean {
-    return this.db.select({ detached: asSync.detached }).from(asSync).where(eq(asSync.sessionId, sessionId)).get()?.detached === true;
+    return (
+      this.db.select({ detached: asSync.detached }).from(asSync).where(eq(asSync.sessionId, sessionId)).get()
+        ?.detached === true
+    );
   }
 
   close(): void {

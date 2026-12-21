@@ -747,6 +747,20 @@ export const commandSchema = z.discriminatedUnion('name', [
   command('worktree.status', worktreeStatusPayload),
   command('worktree.remove', worktreeRemovePayload),
   command('worktree.fast_forward', worktreeFastForwardPayload),
+  command(
+    'sessions.inspect',
+    z
+      .object({
+        sessionId: idSchema,
+        from: z.int().nonnegative(),
+        to: z.int().nonnegative(),
+        index: z.int().nonnegative().optional(),
+        offset: z.int().nonnegative().optional(),
+        toolId: z.string().max(512).optional(),
+        query: z.string().min(1).max(256).optional(),
+      })
+      .strict(),
+  ),
   command('storage.measure', z.object({}).strict()),
   command('process.end', processEndPayload),
 ]);
@@ -788,6 +802,7 @@ export const COMMAND_NAMES = [
   'worktree.status',
   'worktree.remove',
   'worktree.fast_forward',
+  'sessions.inspect',
   'storage.measure',
   'process.end',
 ] as const;
@@ -829,6 +844,34 @@ export const successResultSchema = z.discriminatedUnion('name', [
   success('worktree.status', worktreeObservationSchema),
   success('worktree.remove', worktreeRemoveResult),
   success('worktree.fast_forward', worktreeFastForwardResult),
+  success(
+    'sessions.inspect',
+    z
+      .object({
+        state: z.enum(['available', 'missing', 'expired', 'empty']),
+        rows: z
+          .array(
+            z
+              .object({
+                seq: z.int(),
+                index: z.int(),
+                at: z.string(),
+                kind: z.enum(['call', 'result', 'text', 'event', 'compact', 'clear', 'input']),
+                text: z.string(),
+                length: z.int(),
+                toolId: z.string().optional(),
+                tool: z.string().optional(),
+                failed: z.boolean().optional(),
+                omitted: z.boolean().optional(),
+                hits: z.array(z.int()).optional(),
+              })
+              .strict(),
+          )
+          .max(100),
+        next: z.object({ seq: z.int(), index: z.int() }).optional(),
+      })
+      .strict(),
+  ),
   success('storage.measure', storageMeasureResult),
   success('process.end', emptyResult),
 ]);

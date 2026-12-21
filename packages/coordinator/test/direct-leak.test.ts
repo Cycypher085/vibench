@@ -1,3 +1,4 @@
+import { updateCoordinator } from '../src/store.ts';
 import { fc, runs } from './support/property.ts';
 import { describe, expect, it } from '@vibench/test-kit';
 import { claude } from '@vibench/sessions/testing';
@@ -453,13 +454,31 @@ it('words cancelled, private during takeover or to the Router, reach no Router o
 it('private speech never reaches Router reads across arbitrary transitions', async () => {
   await fc.assert(
     fc.asyncProperty(
-      fc.array(fc.constantFrom('take', 'say', 'release', 'reply'), { minLength: 6, maxLength: 22 }),
+      fc.array(fc.constantFrom('take', 'say', 'release', 'reply', 'peer', 'notify'), { minLength: 6, maxLength: 22 }),
       async (actions) => {
-        const t = await directWorld();
+        const t = await story();
+        updateCoordinator(t.w.db, t.id, { features: { notify_router: true } });
+        const sage = t.w.coordinators.worker(t.id, 'sage')!.sessions[0]!.sessionId;
+        let mixed = false;
         let taken = false;
         const hidden: number[] = [];
         const pending: string[] = [];
         for (const action of actions) {
+          if (action === 'notify') {
+            expect(t.w.call(t.id, 'notify_router', { message: 'public' }, t.session()).ok).toBe(true);
+            await t.w.settle();
+            await t.answer();
+          }
+          if (action === 'peer') {
+            const before = t.thread().length;
+            const result = t.w.call(t.id, 'message_worker', { name: NAME, message: 'public' }, sage);
+            expect(result.ok).toBe(!taken);
+            if (taken) expect(t.thread()).toHaveLength(before);
+            else {
+              pending.push(t.thread().at(-1)!.inputId!);
+              mixed = true;
+            }
+          }
           if (action === 'take' && !taken) {
             t.take();
             taken = true;
@@ -474,8 +493,9 @@ it('private speech never reaches Router reads across arbitrary transitions', asy
             pending.push(t.sent(seq));
           }
           if (action === 'reply' && pending.length) {
-            await t.reply(taken ? REPLY : 'ok', { inputs: pending.splice(0) });
-            if (taken) hidden.push(t.turnEnds().at(-1)!.seq);
+            await t.reply(taken && !mixed ? REPLY : 'ok', { inputs: pending.splice(0) });
+            if (taken && !mixed) hidden.push(t.turnEnds().at(-1)!.seq);
+            mixed = false;
             await t.answer();
           }
         }

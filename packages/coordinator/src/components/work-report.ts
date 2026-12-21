@@ -53,6 +53,7 @@ function events(db: Tx, id: string) {
           'system.event',
           'router.call',
           'worker.call',
+          'worker.message',
         ]),
       ),
     )
@@ -111,12 +112,19 @@ function timeline(db: Tx, id: string) {
       if (previous?.entry === item.entry) previous.tasks.push(item.task);
       else latest.set(item.worker, { entry: item.entry, tasks: [item.task] });
     }
+    const archived = event === 'worker_archived' ? row.worker : tool === 'archive_worker' ? row.name : null;
     let start: string | null = null;
     if (kind === 'user.message' || kind === 'user.answer') {
       start = row.to && byName.has(row.to) ? row.to : null;
       you.push({ at, kind: kind === 'user.message' ? 'message' : 'answer', worker: start });
+    } else if (kind === 'worker.message' && row.to !== 'router') {
+      start = row.to;
     } else if (kind === 'worker.turn_end') {
       finish(byName.get(row.from)?.spans.at(-1), at);
+    } else if (archived) {
+      const worker = byName.get(archived);
+      finish(worker?.open.at(-1), at);
+      finish(worker?.spans.at(-1), at);
     } else if (kind === 'system.event') {
       if (event === 'worker_reactivated' && row.worker) {
         byName.get(row.worker)?.open.push({ from: at, to: null });
@@ -138,10 +146,6 @@ function timeline(db: Tx, id: string) {
     } else if (tool === 'set_task_status' && (row.status === 'submitted' || row.status === 'done')) {
       const task = byNumber.get(Number(String(row.task).replace(/^T/, '')));
       if (task && task.moves.at(-1)!.status !== row.status) task.moves.push({ at, status: row.status });
-    } else if (row.name && tool === 'archive_worker') {
-      const worker = byName.get(row.name);
-      finish(worker?.open.at(-1), at);
-      finish(worker?.spans.at(-1), at);
     } else if (tool === 'open_worker' || tool === 'message_worker') {
       start = row.name;
     }

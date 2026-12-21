@@ -3,7 +3,12 @@ import type { AgentChoice } from '../types.ts';
 
 export const MAX_BYTES = 64 * 1024;
 const models = z.array(z.string()).optional();
-const router = z.object({ models, read_project: z.boolean().optional(), notify: z.boolean().optional() });
+const router = z.object({
+  models,
+  read_project: z.boolean().optional(),
+  notify: z.boolean().optional(),
+  worker_messages: z.boolean().optional(),
+});
 const worker = z.object({ models });
 const limited = (max: number) => z.string().refine((s) => [...s].length <= max, '最多 ' + max + ' 字');
 const role = z.object({
@@ -74,7 +79,7 @@ export interface Preference {
   files: PreferenceFile[];
   appliedAt: string;
   overrides: { path: string; by: 'start' | 'session' | 'user' }[];
-  router: { models: PreferredModel[]; readProject: boolean; notify: boolean };
+  router: { models: PreferredModel[]; readProject: boolean; notify: boolean; workerMessages: boolean };
   worker: { models: PreferredModel[] };
   roles: RolePreference[];
   guidelines: string;

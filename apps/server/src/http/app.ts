@@ -176,6 +176,7 @@ import {
   coordinatorGroupAnswerBody,
   coordinatorPresenceBody,
   coordinatorRouterModelBody,
+  coordinatorRouterThresholdBody,
   coordinatorReadBody,
   coordinatorOrdinalParam,
   coordinatorThreadQuery,
@@ -912,6 +913,51 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
     await readBody(c, coordinatorLifecycleBody);
     return c.json(deps.coordinator.cancelMessage(c.req.param('id'), seq));
   });
+  const contextQuery = z
+    .object({
+      before: z.string().max(200).optional(),
+      after: z.string().max(200).optional(),
+      around: z
+        .string()
+        .regex(/^(system|attempt|[irtu]\d+|e\d+-\d+)$/)
+        .optional(),
+      limit: z.coerce.number().int().min(1).max(100).optional(),
+    })
+    .strict()
+    .refine((q) => [q.before, q.after, q.around].filter((x) => x !== undefined).length <= 1);
+  const recordQuery = z.object({ cursor: z.coerce.number().int().nonnegative().optional() }).strict();
+  const contextSearch = z
+    .object({
+      sid: z.string().min(1),
+      before: z.string().max(200).optional(),
+      query: z.string().max(256),
+      briefOnly: z.boolean().optional(),
+    })
+    .strict();
+  app.use('/api/coordinators/:id/context/*', async (c, next) => {
+    c.header('Cache-Control', 'no-store');
+    if (!c.get('authenticated')) throw new AppError(403, 'session_not_allowed', '需要网页登录');
+    await next();
+  });
+  app.get('/api/coordinators/:id/context', (c) => c.json(deps.coordinator.context(c.req.param('id')).directory()));
+  app.get('/api/coordinators/:id/context/sessions/:sid', async (c) => {
+    const q = parse(contextQuery, c.req.query());
+    return c.json(await deps.coordinator.context(c.req.param('id')).page(c.req.param('sid'), q));
+  });
+  app.get('/api/coordinators/:id/context/sessions/:sid/records/:key', async (c) => {
+    const q = parse(recordQuery, c.req.query());
+    return c.json(
+      await deps.coordinator.context(c.req.param('id')).record(c.req.param('sid'), c.req.param('key'), q.cursor),
+    );
+  });
+  app.get('/api/coordinators/:id/context/calls/:seq', (c) => {
+    const seq = parse(coordinatorOrdinalParam, c.req.param('seq'));
+    return c.json(deps.coordinator.context(c.req.param('id')).call(seq));
+  });
+  app.post('/api/coordinators/:id/context/search', async (c) => {
+    const input = await readBody(c, contextSearch);
+    return c.json(await deps.coordinator.context(c.req.param('id')).page(input.sid, input));
+  });
   app.get('/api/coordinators/:id/thread', (c) => {
     const page = parse(coordinatorThreadQuery, c.req.query());
     return c.json(deps.coordinator.thread(c.req.param('id'), page));
@@ -964,12 +1010,19 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
   app.post('/api/coordinators/:id/router/switch-session', (c) =>
     c.json(deps.coordinator.switchRouterSession(c.req.param('id'), c.get('user').id)),
   );
+  app.post('/api/coordinators/:id/router/switch-threshold', async (c) => {
+    const input = await readBody(c, coordinatorRouterThresholdBody);
+    return c.json(deps.coordinator.setRouterSwitchThreshold(c.req.param('id'), input, c.get('user').id));
+  });
   app.patch('/api/coordinators/:id/workers/:name', async (c) => {
     const input = await readBody(c, coordinatorWorkerDisplayBody);
     return c.json(deps.coordinator.setWorkerDisplay(c.req.param('id'), c.req.param('name'), input));
   });
   app.post('/api/coordinators/:id/workers/:name/interrupt', (c) =>
     c.json(deps.coordinator.interruptWorker(c.req.param('id'), c.req.param('name'))),
+  );
+  app.post('/api/coordinators/:id/workers/:name/archive', (c) =>
+    c.json(deps.coordinator.archiveWorker(c.req.param('id'), c.req.param('name'))),
   );
   app.post('/api/coordinators/:id/workers/:name/take-over', (c) =>
     c.json(deps.coordinator.takeOver(c.req.param('id'), c.req.param('name'))),

@@ -46,7 +46,7 @@ tags:
 | ⑧ 工作页 · end 之后只读 | `Ended.dc.html` | 15:40 处理中的时候 end 了：Thread 上看得出停在哪，输入框换成「已经 end，只能看」和 Reopen，答题卡不能答，session 不能说话（D262）。属性 `ended` | `02-work.md`「End 和 end 之后」、`03-workers.md` |
 | ⑨ 工作页 · 停滞的 Worker | `Stalled.dc.html` | fts5-check 的 ssh 15 分钟没有输出：列表上「停滞」和琥珀色的时间，停滞的提醒排在「排着」里。属性 `stalled` | `02-work.md`「停滞的 Worker」、`03-workers.md` |
 | 收起时 hover 的浮窗 | `Hover.dc.html` | 两栏都收起，左边 Tasks、右边 search-api 的浮窗固定开着；属性里能换 | `00-layout.md` |
-| 新建：选项目和「高级」 | `New.dc.html` | 首页点了「新建 Coordinator」，选项目的菜单开着，「高级」展开：Router 的模式、实验功能 `notify_router`。属性 `advanced` 关掉是收着的样子 | `01-home.md` |
+| 新建：选项目和「高级」 | `New.dc.html` | 首页点了「新建 Coordinator」，选项目的菜单开着，「高级」展开：Router 的模式、Worker 中途通知和 Worker 互发消息。属性 `advanced` 关掉是收着的样子 | `01-home.md` |
 | 栏头部的几种样子 | `Heads.dc.html` | 三栏头部在各个状态下的样子，静态 | `00-layout.md` |
 | 点开的菜单和卡片 | `Popovers.dc.html` | `title ⌄` 的菜单（刚换了 Router 的模式）、Worker 的 ⋯、Thread 一行的卡片（行尾只有「有未提交的改动」，卡片里是全部的 git 事实）、工具调用那一行的卡片（`in-project` 的 Bash、Read，每个调用带返回的大概，D259）、`doing` 和 `done` 的 Task 卡片（`done` 的写着谁认可的）、不挡路的 Flag 卡片、hover 时的时间，静态 | `02-work.md`、`03-workers.md` |
 

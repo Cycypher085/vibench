@@ -17,7 +17,7 @@ Coordinator 包里负责「拼」的一块：所有由程序送进 session 的�
 |---|---|
 | 启动参数 | 开一条 session 时。见下 |
 | 第一条输入 | 一条新 session 的第一条输入。给新 Worker 的见「Worker 的第一条输入」。换 session 时是简报，见 `12-sessions-clock-faults.md` |
-| 之后的输入 | Router 发的话、用户的话：原样送。Router 发话时带了 Task 的 ID，话后只附一行编号、标题和在不了解内容时用 `read` 读全文的提示 |
+| 之后的输入 | Router 发的话、用户的话原样送。Router 明确分派时，话后附一行编号、标题和按需 `read` 的提示。普通跟进只送原话 |
 | batch | 每次送给 Router 的一批 entry，见 `11-main-loop.md` |
 
 ## 从 Deck 开工
@@ -64,14 +64,14 @@ Composer 按下表给出参数，会话包原样传下去，Dispatcher 只把它
 | Task | 仅 `open_worker` 带了 Task 的 ID 时附全文 |
 | Router 的话 | 原样 |
 
-另加一句说明有哪些 Coordinator 工具，需要时查。开启 `notify_router` 时，Worker 的第一条输入和换 session 的简报也会说明何时在回合中知会 Router。普通进度写 Task note，最终结果仍在回合结束时回复。
+另加一句说明有哪些 Coordinator 工具，需要时查。Worker 常驻说明按开关交代中途通知和互发消息。普通进度写 Task note，最终结果仍在回合结束时回复。
 
 名字和 role 的方法另外也放进追加在系统提示词后面的那一段：它每次启动都原样再传，context 被 harness 压缩之后还在。第一条输入会被压缩掉，所以那一段里写明：它的工作在分给它的 Task 和发给它的话里，丢了上下文就用 `read` 重读手上的 Task。Task 的内容不放进那一段：手上的 Task 会变，那一段是启动时定的。
 
 - **Router 不用把差不多的内容写两遍**：Worker 身上只有名字（D282）。做什么、不能碰什么、什么算做完写在 Task 里，话里写这一次要它做什么。
 - **话和输入**（D284）：Router 写的那段叫 `message`（话），原样送；Composer 把它和上面几项拼成的、真正送进 session 的叫输入（input）。
 - **「现状」是开工那一刻的快照**，之后不更新；要最新的，Worker 自己读 Status。只有后来的知道先来的。
-- Router 每次都要给一段话，可以很短。Task 的 ID 是可选的，带了程序就记一笔 assignment（`09-task.md`）。
+- Router 每次都要给一段话，可以很短。Task 的 ID 是可选的，程序按 `09-task.md` 判断是否分派。简报本身丢失后，重拼跟在它后面的话时，用当次调用的 assignment 判断是否附提示。简报里的 Task 仍按原规则列出。
 
 ## Agent 和 Model
 

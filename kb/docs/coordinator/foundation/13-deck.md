@@ -132,7 +132,7 @@ Bot 的各节见 `14-bot.md`「界面上」。
 
 ## 开工
 
-- **回车直接开**（D336）：建好 Coordinator、把第一条输入发给 Router、进到工作页。输入框的「选项」默认不展开，里面列出 coordinator.yaml 现在的值，Router 的模型、模式和中途通知能只为这一次改，不改就按文件。
+- **回车直接开**（D336）：建好 Coordinator、把第一条输入发给 Router、进到工作页。输入框的「选项」默认不展开，里面列出 coordinator.yaml 现在的值，Router 的模型、模式、中途通知和互发消息能只为这一次改，不改就按文件。
 - **带上 Issue**：点 Issue 那一行的「开工」，它进到输入框成为一个标签；可以再加别的，可以补一句话，也可以直接回车。已经在做的 Issue 照样能再开工，界面提示它正在哪里被做。
 - **Router 收到的第一条输入**（D416，改掉 D337 和 D369 的前半句）：一句让它在带着的 Issue 上工作的话（`#N`），加上用户写的话原样。不附 Issue 的内容，也没有专门的规则：给 Coordinator 的是这个 Project 的上下文，它靠背景和 Issue 工具的说明自己去读、去评论。只带一个 Issue 时 Coordinator 的 `title` 默认取它的标题。
 - **回到已有的**：点 Coordinator 那一行。`ended` 的照旧 reopen。

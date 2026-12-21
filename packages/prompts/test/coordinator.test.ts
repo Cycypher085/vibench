@@ -261,7 +261,13 @@ it('mentions notify_router only for enabled Workers, independently of the Task p
   for (const canWriteTasks of [true, false]) {
     for (const notifyRouter of [true, false]) {
       const input = workerFirst({ name: 'guide', role: 'advisor', canWriteTasks, notifyRouter }, [], 'go');
-      expect(input.includes('notify_router')).toBe(notifyRouter);
+      expect(input.includes('notify_router')).toBe(false);
+      for (const workerMessages of [false, true]) {
+        const system = workerAppend({ name: 'guide', role: 'advisor', canWriteTasks, notifyRouter, workerMessages });
+        expect(system.includes('notify_router')).toBe(notifyRouter);
+        expect(system.includes('message_worker')).toBe(workerMessages);
+        expect(system).toContain('an authorization');
+      }
       expect(input.includes('create_task')).toBe(canWriteTasks);
     }
   }
@@ -359,7 +365,7 @@ describe('routerSystemPrompt', () => {
         .split('\n\n')
         .find((s) => s.includes('record_decision'));
       expect(section).toMatch(/chat.*direct conversation/);
-      expect(section).toMatch(/Question answer.*only if it changes or ends an existing Decision/);
+      expect(section).toMatch(/Do not record Question answers.*exception.*changes or ends an existing Decision/);
     }
   });
 

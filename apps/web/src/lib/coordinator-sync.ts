@@ -6,6 +6,7 @@ import type {
   CoordinatorBlockSummary,
   CreateCoordinatorInput,
   CoordinatorRouterModelInput,
+  CoordinatorRouterThresholdInput,
   CoordinatorRouterSwitchResponse,
   CoordinatorDetail,
   CoordinatorOverviewRead,
@@ -52,18 +53,21 @@ export type CoordinatorApi = Pick<
   | 'getCoordinator'
   | 'markCoordinatorActive'
   | 'markCoordinatorRead'
+  | 'inspectContext'
   | 'getCoordinatorThread'
   | 'getCoordinatorEntry'
   | 'getCoordinatorBlock'
   | 'sendCoordinatorMessage'
   | 'cancelCoordinatorMessage'
   | 'interruptCoordinatorWorker'
+  | 'archiveCoordinatorWorker'
   | 'takeOverCoordinatorWorker'
   | 'handBackCoordinatorWorker'
   | 'answerCoordinatorQuestionGroup'
   | 'renameCoordinator'
   | 'updateCoordinator'
   | 'switchCoordinatorRouterModel'
+  | 'setCoordinatorRouterThreshold'
   | 'switchCoordinatorRouter'
   | 'switchCoordinatorWorker'
   | 'setCoordinatorWorkerDisplay'
@@ -320,7 +324,38 @@ export class CoordinatorSync {
     this.observer = observer;
   }
 
-  /** A new connection (`ready`): reads in flight and open rounds are dropped, what is shown stays. */
+  private readonly inspections = new Set<AbortController>();
+  private readonly contextUpdates = new Set<(id: string | null) => void>();
+
+  onContextUpdate(fn: (id: string | null) => void) {
+    this.contextUpdates.add(fn);
+    return () => {
+      this.contextUpdates.delete(fn);
+    };
+  }
+
+  // A read-only snapshot is independent of the push stream. Logout and unmount invalidate even a late success.
+  async inspect<T>(
+    id: string,
+    signal: AbortSignal,
+    fn: (reader: ReturnType<ApiClient['inspectContext']>) => Promise<T>,
+  ): Promise<T> {
+    const controller = new AbortController();
+    this.inspections.add(controller);
+    const combined = AbortSignal.any([signal, controller.signal]);
+    try {
+      combined.throwIfAborted();
+      // The story server passes API methods through its asynchronous version gate.
+      const reader = await this.api.inspectContext(id, combined);
+      combined.throwIfAborted();
+      const result = await fn(reader);
+      combined.throwIfAborted();
+      return result;
+    } finally {
+      this.inspections.delete(controller);
+    }
+  }
+
   ready(): void {
     this.gen += 1;
     this.dropRuns();
@@ -340,6 +375,7 @@ export class CoordinatorSync {
   }
 
   updated({ rev, summary }: CoordinatorUpdatedEvent): void {
+    for (const listener of this.contextUpdates) listener(summary.id);
     const stamp = { gen: this.gen, rev };
     if (this.queryClient.getQueryData(queryKeys.coordinators)) this.storeRow(summary, stamp);
     else if (newer(this.early.get(summary.id)?.stamp, stamp)) this.early.set(summary.id, { summary, stamp });
@@ -485,6 +521,10 @@ export class CoordinatorSync {
     return this.entryCommand(id, () => this.api.interruptCoordinatorWorker(id, name));
   }
 
+  archiveWorker(id: string, name: string): Promise<ThreadEntry> {
+    return this.entryCommand(id, () => this.api.archiveCoordinatorWorker(id, name));
+  }
+
   /** Hands the Worker the user talks with back to the Router; the record goes into the Thread. */
   takeOver(id: string, name: string): Promise<ThreadEntry> {
     return this.entryCommand(id, () => this.api.takeOverCoordinatorWorker(id, name));
@@ -565,6 +605,20 @@ export class CoordinatorSync {
     return this.partsCommand(id, () => this.api.retryCoordinatorRouter(id));
   }
 
+  async setRouterThreshold(id: string, input: CoordinatorRouterThresholdInput) {
+    const gen = this.gen;
+    await this.partsCommand(id, () => this.api.setCoordinatorRouterThreshold(id, input));
+    if (gen !== this.gen) throw new CancelledError();
+  }
+
+  /** A refresh may join a read started before the write. Confirm against a fresh overview. */
+  async confirmRouterThreshold(id: string) {
+    const gen = this.gen;
+    const { detail, digests } = await this.overview(id);
+    if (gen !== this.gen) throw new CancelledError();
+    this.storeDetail(detail, gen, digests);
+  }
+
   /**
    * Resolves with what the server did (switched now, noted for the next batch, or nothing to switch yet) and
    * the Router as it answered: a switch tried now whose session did not open still has the request.
@@ -606,6 +660,8 @@ export class CoordinatorSync {
 
   /** Another account or host: nothing waiting here is sent, and no answer on its way is applied. */
   forget(): void {
+    for (const read of this.inspections) read.abort();
+    for (const listener of this.contextUpdates) listener(null);
     this.gen += 1;
     this.dropRuns();
     this.early.clear();

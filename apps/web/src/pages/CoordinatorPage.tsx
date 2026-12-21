@@ -25,6 +25,7 @@ import { StartDialog } from '@/features/coordinator/StartDialog.tsx';
 import { FirstRunStrip } from '@/features/setup-guide/FirstRunStrip.tsx';
 import type { ListToggle } from '@/features/coordinator/WorkHead.tsx';
 import { useMobileWork } from '@/features/coordinator/use-mobile-work.ts';
+import { useRouterThreshold } from '@/features/coordinator/use-router-threshold.ts';
 import type { ThreadReading } from '@/features/coordinator/ThreadColumn.tsx';
 import type { WorkerSessionView, WorkerTalk } from '@/features/coordinator/WorkersColumn.tsx';
 import { useStable } from '@/features/coordinator/stable.ts';
@@ -305,6 +306,7 @@ const Opened = memo(function Opened({
   const device = useDevices().data?.find((each) => each.id === meta.deviceId);
   const credentials = useClaudeApiCredentials().data;
   const connected = useStreamState() === 'open';
+  const threshold = useRouterThreshold(id, detail.router.session, connected);
   const [commandError, setCommandError] = useState<string | null>(null);
   // Whom the last words from the Router's input went straight to: said under it until the user types or sends.
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -660,9 +662,17 @@ const Opened = memo(function Opened({
       routerPending={routerPending}
       onRetry={ended ? undefined : () => command('retry', () => retry.mutateAsync())}
       onReloadPreference={ended ? undefined : () => sync.coordinators.reloadPreference(id)}
+      threshold={ended ? undefined : threshold}
       onSwitchRouterModel={ended ? undefined : switchModel.mutateAsync}
       onSwitchRouter={ended ? undefined : () => switchRouter.mutateAsync()}
       onWorkerDisplay={(name, input) => sync.coordinators.setWorkerDisplay(id, name, input)}
+      onArchiveWorker={
+        ended
+          ? undefined
+          : async (name) => {
+              await sync.coordinators.archiveWorker(id, name);
+            }
+      }
       onSwitchWorker={ended ? undefined : (name) => sync.coordinators.switchWorker(id, name)}
       cancelling={{
         pending: cancelling,

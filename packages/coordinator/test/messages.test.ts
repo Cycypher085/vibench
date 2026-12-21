@@ -303,6 +303,7 @@ describe('what the Router is sent', () => {
       { kind: 'status_nothing' },
       { kind: 'status_title' },
       { kind: 'not_found', ids: ['E:99', 'D7'] },
+      { kind: 'decision_answer', ids: ['Q2', 'E:14'] },
       { kind: 'failed', message: 'cannot read properties of undefined' },
     ];
     const text = all.map((rejection) => `### ${rejection.kind}\n${composeToolRejection(rejection)}`).join('\n\n');

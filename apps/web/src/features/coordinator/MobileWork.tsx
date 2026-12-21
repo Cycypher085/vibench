@@ -218,6 +218,14 @@ export function MobileActions({ work, mobile, now }: { work: CoordinatorWork; mo
       )}
       {flag && (
         <div className="mob-flag">
+          <button
+            type="button"
+            className="mob-flag-collapse"
+            aria-label={`收起 F${flag.n} 详情`}
+            onClick={mobile.collapseFlag}
+          >
+            收起
+          </button>
           <strong>
             F{flag.n}　{flag.title}
           </strong>

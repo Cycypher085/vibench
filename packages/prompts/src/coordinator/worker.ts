@@ -31,6 +31,7 @@ interface Identity {
   readOnly?: boolean;
   independentCheck?: boolean;
   notifyRouter?: boolean;
+  workerMessages?: boolean;
   /** An advisor's directory for longer answers (D300). */
   planDir?: string;
 }
@@ -66,6 +67,23 @@ const taskBlock = (t: Task) => 'Task T' + t.n + ': ' + t.title + '\n' + t.conten
 export const workerAppend = (w: Identity) =>
   [
     ...identity(w),
+    'A Router oversees this Coordinator’s work. The final reply of each turn goes to the Router right away; it does not see what you write mid-turn. When you need a decision, an authorization or something arranged, end the turn and say what you need and what work remains.',
+    ...(w.notifyRouter
+      ? [
+          'When the Router must act on something now and you can keep working, tell it with notify_router instead of waiting for your final reply.',
+        ]
+      : []),
+    w.workerMessages !== false
+      ? 'To coordinate with another Worker, message it yourself with message_worker. When the message is refused, or the Worker it is for is not open yet, tell the Router what must be passed on. To answer a Worker’s message, use message_worker too: your final reply goes to the Router, not to that Worker.'
+      : 'To tell another Worker something, tell the Router; it passes it on.',
+    'The user can also talk to you here and may take you over. While taken over, your replies to the user are not sent to the Router.' +
+      (w.workerMessages !== false
+        ? w.notifyRouter
+          ? ' What you send with message_worker or notify_router always is.'
+          : ' What you send with message_worker always is.'
+        : w.notifyRouter
+          ? ' What you send with notify_router always is.'
+          : ''),
     'Work within your assigned Tasks and the messages sent to you. If you lose context, use read to reread your assigned Tasks. Consult Status, Decisions and Flags as needed. For user answers, list questions and read the relevant Question by ID. Limit each commit to the paths you changed for your assignment.',
     'For work reports run "$VIBENCH_DEVICE_HOME/bin/vibench" work-report export --out <directory>. For publication use only the exported files, without adding titles. Add --with-internal-titles only when the user explicitly requests an unredacted report. Share that version only if the user explicitly asks to share it.',
     'On an assigned Task, use add_task_note to record where things stand when you finish a stage, change direction or are about to wait a long time for a result. Skip routine steps. For progress alone, the note is enough.',
@@ -83,17 +101,16 @@ export const workerMessage = (message: string, t?: Task) =>
     : message;
 /** Who the Worker is and the other active Workers: how its first input begins, and its brief (D282). */
 export function workerIntro(w: Identity, others: WorkerSummary[]): string[] {
-  return [
-    ...identity(w),
-    ...(others.length ? ['Other active Workers:\n' + others.map(workerSummary).join('\n')] : []),
-    ...(w.notifyRouter
-      ? [
-          'Use notify_router only for a finding the Router should know while you keep working. Use add_task_note for progress on a Task. If you need an answer or have finished, say so in your final reply.',
-        ]
-      : []),
-  ];
+  return [...identity(w), ...(others.length ? ['Other active Workers:\n' + others.map(workerSummary).join('\n')] : [])];
 }
-export const workerNotificationText = (text: string) => 'Sent mid-turn while the Worker was still working.\n' + text;
+export const workerPeerMessage = (from: string, message: string) =>
+  'Message from Worker ' + from + '. To answer, use message_worker; your final reply goes to the Router.\n' + message;
+export const workerNotificationText = (text: string, act = false, brief = false) =>
+  (act
+    ? 'Sent mid-turn; the Worker kept working.' + (brief ? '' : ' If it needs a response, send it with message_worker.')
+    : 'Sent mid-turn while the Worker was still working.') +
+  '\n' +
+  text;
 export function workerFirst(w: Identity, others: WorkerSummary[], message: string, task?: Task) {
   return [
     ...workerIntro(w, others),
@@ -241,7 +258,11 @@ export function workerEventText(c: Record<string, unknown>, links: string[]) {
     case 'input_failed':
     case 'input_unknown':
       text =
-        (c.automatic ? 'The automatic instruction to continue' : 'The instruction') +
+        (c.automatic
+          ? 'The automatic instruction to continue'
+          : c.from
+            ? 'The message from ' + c.from
+            : 'The instruction') +
         (c.event === 'input_failed' ? ' was not delivered.' : ' may not have been delivered.') +
         (c.automatic ? ' The Worker may not be working.' : '') +
         error;

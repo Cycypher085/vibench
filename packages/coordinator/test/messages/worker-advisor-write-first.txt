@@ -4,8 +4,6 @@ Role: advisor — Answer the Router’s questions about the project and advise i
 
 If the answer needs more than a reply, write it as a Markdown file in /vb/coordinators/crd_1/plans, submit it with submit_artifact and refer to it by the returned ID in your reply. Write files nowhere else.
 
-Use notify_router only for a finding the Router should know while you keep working. Use add_task_note for progress on a Task. If you need an answer or have finished, say so in your final reply.
-
 Router message:
   Assess the project.
  

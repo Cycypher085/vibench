@@ -1,0 +1,71 @@
+.fb {
+  --pad: 22px;
+  margin: auto;
+  width: min(566px, calc(100% - 32px));
+  max-width: none;
+  max-height: none;
+  border: none;
+  border-radius: 15px;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 18px 70px #0002;
+  font-size: 14px;
+  line-height: 1.65;
+  outline: none;
+}
+.fb::backdrop { background: rgb(20 24 30 / 38%); }
+.fb-panel { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); }
+.fb header { padding: 14px var(--pad) 0; }
+.fb-row, .fb-actions, .fb-tabs { display: flex; align-items: center; gap: 10px; }
+.fb-row { min-height: 36px; }
+.fb h2 { font-size: 17px; font-weight: 600; margin-right: auto; }
+.fb h3 { font-weight: 600; margin: 12px 0 6px; }
+.fb :is(button, a, summary) {
+  color: var(--action);
+  font-size: 13px;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.fb button:disabled { opacity: .55; cursor: default; }
+.fb :is(button,a):hover { text-decoration: underline; text-underline-offset: 3px; }
+.fb svg { flex: none; width: 16px; height: 16px; }
+.fb [aria-label="关闭反馈"] { width: 36px; margin-right: -8px; }
+.fb [aria-label="关闭反馈"] svg { width: 20px; height: 20px; }
+.fb-tabs { background: var(--secondary); border-radius: 10px; padding: 3px; margin: 10px 0 14px; gap: 3px; }
+.fb-tabs button { flex: 1; min-height: 36px; font-size: 14px; color: var(--muted-foreground); }
+.fb-tabs button[aria-pressed=true] { background: var(--card); color: var(--foreground); border-radius: 8px; font-weight: 600; box-shadow: 0 1px 4px #0002; }
+.fb-body { padding: 0 var(--pad) 12px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.fb small, .fb-to { display: block; color: var(--muted-foreground); font-size: 13px; line-height: 1.55; }
+.fb .fb-to { display: flex; flex-wrap: wrap; gap: 7px; }
+.fb-to strong { user-select: all; -webkit-user-select: all; font-size: 14px; color: var(--foreground); font-weight: 550; margin-right: auto; }
+.fb-options { margin: 10px 0 14px; border-top: 1px solid var(--rule); }
+.fb-options label { display: flex; align-items: center; gap: 11px; padding: 9px 0; border-bottom: 1px solid var(--rule); line-height: 1.45; cursor: pointer; }
+.fb-options input { width: 17px; height: 17px; accent-color: var(--action); flex: none; }
+.fb-options input:disabled + span { color: var(--muted-foreground); }
+.fb-sheet { border: 1px solid var(--panel-edge); border-radius: 10px; overflow: hidden; margin: 12px 0; }
+.fb-sheet .fb-row { padding: 0 12px; font-size: 12.5px; color: var(--muted-foreground); gap: 7px; background: var(--secondary); border-bottom: 1px solid var(--rule); }
+.fb-sheet span { margin-right: auto; }
+.fb-sheet button { min-height: 38px; font-size: inherit; }
+.fb-sheet pre { font: 13px/1.78 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; padding: 13px; user-select: text; -webkit-user-select: text; cursor: text; outline-offset: -3px; }
+.fb-warn { padding: 9px 12px; border-radius: 9px; color: var(--caution-ink); background: var(--caution-ground); font-size: 13px; margin: 8px 0; }
+.fb footer { padding: 10px var(--pad) 16px; border-top: 1px solid var(--rule); }
+.fb footer small { display: flex; align-items: flex-start; gap: 7px; margin-bottom: 10px; }
+.fb footer svg { margin-top: 2px; }
+.fb small.fb-risk { color: var(--caution-ink); }
+.fb-actions :is(a,button) { flex: 1; min-height: 42px; font-size: 14px; border-radius: 9px; border: 1px solid var(--panel-edge); }
+.fb-actions :last-child:is(a,button) { flex: 1.08; background: var(--action); color: var(--action-ink); border-color: var(--action); }
+@media (max-width: 600px) {
+  .fb { --pad: 16px; margin: auto 0 0; width: 100%; border-radius: 16px 16px 0 0; }
+  .fb-panel { max-height: calc(100dvh - max(18px, env(safe-area-inset-top))); }
+  .fb footer { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+  .fb-actions :is(a,button) { font-size: 13px; min-height: 44px; }
+  .fb-actions :last-child:is(a,button) { flex: 1; }
+}
+@media (max-width: 375px) {
+  .fb { --pad: 12px; }
+  .fb :is(.fb-tabs,.fb-actions,.fb-sheet) svg { display: none; }
+}

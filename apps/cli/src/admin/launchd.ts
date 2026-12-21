@@ -164,6 +164,10 @@ export interface ServiceState {
   lastExitCode?: number;
   /** The plist launchd loaded it from. */
   path?: string;
+  program?: string;
+  args?: string[];
+  osHome?: string;
+  root?: string;
 }
 
 export interface Launchctl {
@@ -256,7 +260,19 @@ export function parsePrint(text: string): ServiceState {
     const match = /^-?\d+/.exec(fields.get(key) ?? '');
     return match ? Number(match[0]) : undefined;
   };
+  // Only the explicit job environment, never inherited variables or unrelated secrets.
+  const block = (name: string) => new RegExp('^\\t' + name + ' = \\{\\n((?:\\t\\t.*\\n)*)\\t\\}$', 'm').exec(text)?.[1];
+  const environment = block('environment') ?? '';
+  const args = block('arguments')
+    ?.slice(0, -1)
+    .split('\n')
+    .map((line) => line.slice(2));
   return {
+    ...(fields.has('program') && { program: fields.get('program'), args }),
+    ...(environment && {
+      osHome: /^\t\tHOME => (.*)$/m.exec(environment)?.[1],
+      root: /^\t\tVIBENCH_HOME => (.*)$/m.exec(environment)?.[1],
+    }),
     state: fields.get('state') ?? 'unknown',
     pid: integer('pid'),
     runs: integer('runs'),

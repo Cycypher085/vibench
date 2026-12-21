@@ -23,7 +23,7 @@ Artifact 编号在 `src/components/artifacts.ts` 统一解析。回合、材料�
 
 ## 入口（`src/index.ts`）
 
-`preference/runtime.ts` 的 `applyPreference` 同时生成 preference、defaults、routerMode 和 features。设备读取放在事务外，写入时重查 Coordinator。`features.notify_router` 默认开启。旧记录没有这个键时，`get`、`list` 按默认读，不回写。`src/features.ts` 的 `featureOn` 同时管 Worker（含 advisor）的工具、首条和换会话简报。成功的 `notify_router({ message })` 只记一条 `worker.message`（`info`），不另记 `worker.call`。随下一批送到，回合结束照常处理。测试见 `test/notify-router.test.ts`。
+`preference/runtime.ts` 的 `applyPreference` 同时生成 preference、defaults、routerMode 和 features。设备读取放在事务外，写入时重查 Coordinator。`features.notify_router` 默认关，`features.worker_messages` 默认开。旧记录缺键只在读取时补齐。通过 `featureOn` 统一判断工具、常驻说明和 Router 提示词。两种消息都只记 `worker.message`，通知为 `act`，互发为 `info`。拒绝互发不留 entry，不入 settling 清单，仍保留已观察到的失败计数。
 
 `createCoordinators(host, { router?, tools?, clocks? })` → `Coordinators`（`clocks` 是测试换掉五种时钟用的）：
 

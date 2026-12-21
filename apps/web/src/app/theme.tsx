@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useLayoutEffect, useState } from 'react';
+import { FeedbackProvider } from '@/components/Feedback.tsx';
 import { useMediaQuery } from '@/components/use-media-query.ts';
 import {
   chromeColor,
@@ -40,7 +41,9 @@ export function ThemeProvider({ initial, children }: { initial?: ThemeChoice; ch
   };
   return (
     <ThemeContext value={{ choice, setChoice }}>
-      <PaletteContext value={setPalette}>{children}</PaletteContext>
+      <PaletteContext value={setPalette}>
+        <FeedbackProvider>{children}</FeedbackProvider>
+      </PaletteContext>
     </ThemeContext>
   );
 }

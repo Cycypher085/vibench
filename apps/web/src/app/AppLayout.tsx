@@ -1,3 +1,4 @@
+import { FeedbackButton } from '@/app/FeedbackButton.tsx';
 import { FormDock } from '@/features/form-dock/FormDock.tsx';
 import { AccountMenuScope } from '@/components/app-header.tsx';
 import { ClaudeGuardBanner } from './ClaudeGuardBanner.tsx';
@@ -43,7 +44,7 @@ export function AppLayout() {
 
 /** Keep the first frame's background and title bar while the login check holds back the outlet. */
 function PendingPage() {
-  const coordinator = useMatch('/coordinators/:coordinatorId?');
+  const coordinator = useMatch('/coordinators/:coordinatorId?/*');
   const home = useMatch('/');
   const projects = useMatch('/projects');
   const deck = useMatch('/projects/:projectId/deck');
@@ -112,6 +113,7 @@ function AppPages() {
               再试一次
             </Button>
           </ApiFault>
+          <FeedbackButton page="offline" className="mt-3" />
         </Page>
       </>
     );

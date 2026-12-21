@@ -26,8 +26,10 @@ export function ModelFace({
     <span className="model-face font-mono">
       <ProviderLogo agent={choice.agent} inline />
       <span className="model-name">{modelLabel(choice, entries)}</span>
-      <EffortGauge compact effort={choice.effort} />
-      <span className="model-effort">{choice.effort ?? noEffort}</span>
+      <span className="model-power">
+        <EffortGauge compact effort={choice.effort} />
+        <span className="model-effort">{choice.effort ?? noEffort}</span>
+      </span>
     </span>
   );
 }

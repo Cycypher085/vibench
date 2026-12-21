@@ -34,7 +34,8 @@
 <a href="/docs/privacy">隐私与数据</a>
 <a href="/docs/upgrade">升级</a>
 <a href="/docs/troubleshooting">出问题怎么办</a>
-<a href="/docs/glossary">术语表</a></nav>
+<a href="/docs/glossary">术语表</a>
+<a href="/docs/uninstall">卸载与数据位置</a></nav>
   </aside>
   <main>
     <article>
@@ -48,7 +49,7 @@
 </ul>
 <p>装之前还有两件事先知道：</p>
 <ul>
-<li>官方中转已开放申请：想用手机连回 Mac，可以先去<a href="/survey">调查页</a>填写调查、留下邮箱，提交后系统会安排向你的邮箱发送一次性准入码（7 天内有效，不保证一定送达，请同时查看垃圾邮件；此前提交的旧申请仍由维护者人工核对，不会自动补发）。只在 Mac 上用可以跳过，没有准入码也能安装 Vibench 1.1.1 并正常使用。</li>
+<li>官方中转已开放申请：想用手机连回 Mac，可以先去<a href="/survey">调查页</a>填写调查、留下邮箱，提交后系统会安排向你的邮箱发送一次性准入码（7 天内有效，不保证一定送达，请同时查看垃圾邮件；此前提交的旧申请仍由维护者人工核对，不会自动补发）。只在 Mac 上用可以跳过，没有准入码也能安装 Vibench 1.1.2 并正常使用。</li>
 <li>Vibench 里的 Agent 不会每一步停下来问你，和你在终端里放手让它做一样。它能做什么，取决于你在<a href="/docs/setup#第-1-步系统授权">第一次设置</a>里给 Vibench 的系统授权，细节见<a href="/docs/privacy">隐私与数据</a>。</li>
 </ul>
 <h2 id="运行一行命令">运行一行命令</h2>
@@ -74,6 +75,7 @@
 <li><strong>两个后台服务</strong>：注册成 LaunchAgent，登录 Mac 后自动启动。</li>
 <li><strong>终端命令路径</strong>：安装脚本会在 <code>~/.zprofile</code> 末尾加上一行，把 <code>~/.vibench/bin</code> 加进 <code>PATH</code>；如果 <code>~/.bash_profile</code> 存在也会加。</li>
 </ul>
+<p>全部默认、可选、历史和外部存储位置的完整清单，见<a href="/docs/uninstall#vibench-在你的-mac-上存了哪些数据">卸载与数据位置</a>。</p>
 <h2 id="下载不下来">下载不下来</h2>
 <p>终端提示「下载失败」时，在终端里设置 <code>HTTPS_PROXY</code> 环境变量后再重新运行同一条安装命令。还是不行，看<a href="/docs/troubleshooting#还是不行">出问题怎么办</a>去 GitHub 提 Issue。</p>
 <h2 id="已经装过">已经装过</h2>
@@ -82,21 +84,18 @@
 <li>如果这台 Mac 已经装了别的版本并且有数据，安装脚本不会替你换版本，会让你改用 <code>vibench upgrade</code>，见<a href="/docs/upgrade">升级</a>。</li>
 </ul>
 <h2 id="卸载">卸载</h2>
-<p>在终端运行：</p>
+<p>三种卸载方式是互斥选择——普通卸载会把 <code>vibench</code> 命令本身移除，打算彻底清理时请直接运行彻底卸载，不要先运行普通卸载。</p>
+<p><strong>以后还会重装（保留数据和主机身份）</strong>：</p>
 <pre><code class="language-sh">vibench uninstall
 </code></pre>
-<p>它会先请你确认，然后停掉后台服务、结束进行中的会话，删掉程序、后台服务和配置（配置会先备份一份）。你的数据（数据库、日志、备份、worktree）和这台 Mac 的主机身份会保留，以后重装还能照常使用。</p>
-<p>如果想连数据和主机身份一起彻底删掉，运行：</p>
-<pre><code class="language-sh">vibench uninstall --purge-data --yes
+<p>它会请你确认，停掉后台服务并结束进行中的会话，移除程序、后台服务和 <code>config.toml</code>（<code>config.toml</code> 会先备份到 <code>backups/uninstall-&lt;时间&gt;/config.toml</code>，重装后放回原处再运行 <code>vibench setup</code>），保留 <code>dispatcher.toml</code>、数据库、日志、备份、worktree 和这台 Mac 的主机身份，重装后照常使用。</p>
+<p><strong>彻底卸载（Vibench 1.1.2 起）</strong>：先预览清单，再交互式确认并清理（1.1.1 或更早版本请先运行 <code>vibench uninstall --help</code> 核对，必要时先运行 <code>vibench upgrade</code> 升级）：</p>
+<pre><code class="language-sh">vibench uninstall --full --dry-run
+vibench uninstall --full
 </code></pre>
-<p>这样清理后，手机和其他设备都要重新配对。删除本机身份不会释放官方中转名额；换 Mac 或清除身份后如需重新加入，请用申请邮箱联系 <code>vibench-support@intake.llc</code>，由维护者撤销旧主机资格后再发新码。用过的码不能复用，联系时请勿附上准入码。</p>
-<p>无论哪种卸载，以下几项都不会自动清理，不需要的话自行处理（打算重装可以先留着，想彻底从头设置就一并清掉）：</p>
-<ul>
-<li><strong>终端 <code>PATH</code> 行</strong>：<code>~/.zprofile</code>（如果 <code>~/.bash_profile</code> 存在也会加）里的 <code>export PATH="$HOME/.vibench/bin:$PATH"</code> 不会自动删除。如果配置文件是指向 dotfiles 仓库的软链接，手动删这行会改到仓库里的文件；删掉后重装时，安装脚本会把它追加到文件末尾。</li>
-<li><strong>系统授权记录</strong>：不会自动清除。在终端运行 <code>tccutil reset All dev.vibench.host</code> 可以清掉 <code>Vibench.app</code> 的记录；旧版曾按程序路径记下的授权不会一起清除，需要的话去「系统设置」→「隐私与安全性」里检查。</li>
-<li><strong>浏览器网页应用与网站数据</strong>：如果在 Chrome 里把 Vibench 安装成了网页应用，需要在 Chrome 里单独卸载；想从头设置，也一并清除这个站点的网站数据，以免重装后沿用旧登录或缓存页面。</li>
-<li><strong>配置文件</strong>：<code>~/.agents/coordinator.yaml</code> 不会动。</li>
-</ul>
+<p><code>--full --dry-run</code> 只读展示将删除项、可选项和外部余项，不停服务、不改文件。<code>--full</code> 会先逐项询问软链接终端配置、全局偏好、命令行凭据和系统授权（默认全部保留），最后在真实终端输入 <code>uninstall</code> 确认。</p>
+<p>沿用旧清数据脚本仍可运行 <code>vibench uninstall --purge-data --yes</code>，它按原范围删除服务与安装根目录，不会扩展到终端配置和系统授权。</p>
+<p>删除本机主机身份后，手机和其他设备都要重新配对；<strong>本地卸载不会释放官方中转名额，旧准入码不能复用</strong>，如需重新加入，请用申请邮箱联系 <code>vibench-support@intake.llc</code>（请勿附上准入码）。每类本地与外部存储位置、卸载后核对步骤和失败处理，详见<a href="/docs/uninstall">卸载与数据位置</a>。</p>
     </article>
     <footer><nav aria-label="翻页"><a rel="prev" href="/docs/"><small>上一篇</small>文档</a>
 <a rel="next" href="/docs/setup"><small>下一篇</small>第一次设置</a></nav></footer>

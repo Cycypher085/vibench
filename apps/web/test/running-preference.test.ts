@@ -33,6 +33,7 @@ const session: CoordinatorSession = {
   lastActivityAt: null,
   observedEffort: 'medium',
   contextUsage: null,
+  contextSwitch: { defaultTokens: 150_000, overrideTokens: null, tokens: 150_000, measured: false },
 };
 
 describe('和文件不一样的项', () => {
@@ -48,8 +49,12 @@ describe('和文件不一样的项', () => {
     expect(overrideMark(overrides, 'guidelines')).toBeUndefined();
   });
 
-  it('提示只数中途改的，按菜单的顺序写名字', () => {
-    expect(midwayChanges(overrides)).toEqual({ count: '中途改了 2 项', names: '读项目、Roles 里的 develop' });
+  it('提示只数中途改的，保留早期配置的操作名称', () => {
+    const mixed = [...overrides, { path: 'router.models', by: 'user' as const }];
+    expect(midwayChanges(mixed)).toBe('中途改了 2 项，只对当前 coordinator 生效，重新读取会取消');
+    expect(midwayChanges(mixed, true)).toBe('中途改了 2 项，只对当前 coordinator 生效，改用配置文件会取消');
+    const six = Array.from({ length: 6 }, (_, n) => ({ path: 'roles.worker' + n, by: 'session' as const }));
+    expect(midwayChanges(six)).toBe('中途改了 6 项，只对当前 coordinator 生效，重新读取会取消');
     expect(midwayChanges(overrides.slice(0, 1))).toBeNull();
   });
 

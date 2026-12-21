@@ -1,5 +1,6 @@
+import { Paperclip } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
-import { useDeckDraft, useIssues } from '@/app/queries.ts';
+import { useDeckDraft } from '@/app/queries.ts';
 import { sync } from '@/app/runtime.ts';
 import { attachmentDraft } from '@/features/attachments/use-attachment-draft.ts';
 import { useComposerFiles } from '@/features/coordinator/composer-files.tsx';
@@ -9,16 +10,13 @@ import {
   type IssueEdit,
   beginEdit,
   canKeepInput,
-  dependencyChoices,
   editRequest,
   keepEdit,
   restoreEdit,
   submitDraft,
 } from '@/lib/deck-issue-edit.ts';
-import { stateName } from '@/lib/deck-issues.ts';
-import { ReadNotice } from './ReadNotice.tsx';
 
-export type EditField = 'title' | 'description' | 'attachments' | 'dependencies';
+export type EditField = 'title' | 'description' | 'attachments';
 
 export function useIssueEdit(id: string) {
   const key = JSON.stringify(['deck', sync.deck.identity, 'issue', id]);
@@ -38,7 +36,6 @@ export function IssueEditor({ issue, draft, slot, first, busy }: EditProps) {
   const title = useRef<HTMLTextAreaElement>(null);
   const description = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const dependencies = useRef<HTMLSelectElement>(null);
   const opened = useRef(false);
   useLayoutEffect(() => {
     if (opened.current) return;
@@ -46,15 +43,12 @@ export function IssueEditor({ issue, draft, slot, first, busy }: EditProps) {
     if (first === 'attachments') picker.current?.click();
     if (first === 'description') description.current?.focus();
     if (first === 'title') title.current?.focus();
-    if (first === 'dependencies') {
-      dependencies.current?.scrollIntoView({ block: 'nearest' });
-      dependencies.current?.focus({ preventScroll: true });
-    }
   }, [first]);
 
+  // Dependency saves move the version, but keep the same attachment baseline for pending uploads.
   function change(fields: Partial<IssueEdit>) {
     const current = slot.get();
-    if (!current || current.base !== draft.base || current.pending) return;
+    if (!current || current.base.attachments !== draft.base.attachments || current.pending) return;
     slot.set({ ...current, problem: current.unknown ? current.problem : undefined, ...fields });
   }
 
@@ -62,7 +56,7 @@ export function IssueEditor({ issue, draft, slot, first, busy }: EditProps) {
     get: () => slot.get()?.attachments ?? [],
     set: (update) => {
       const current = slot.get();
-      if (!current || current.base !== draft.base || current.pending) return;
+      if (!current || current.base.attachments !== draft.base.attachments || current.pending) return;
       const next = update(current.attachments);
       // An upload can resolve after the tile was removed or a different draft was opened.
       if (next.length === current.attachments.length && next.every((item, i) => item === current.attachments[i]))
@@ -85,7 +79,8 @@ export function IssueEditor({ issue, draft, slot, first, busy }: EditProps) {
     (text) => change({ description: text }),
     attachments,
   );
-  const conflict = draft.conflict || issue.updatedAt !== draft.base.updatedAt;
+  const refreshing = issue.updatedAt < draft.base.updatedAt;
+  const conflict = draft.conflict || issue.updatedAt > draft.base.updatedAt;
   const request = editRequest(draft, issue.updatedAt, useNow());
   const disabled = !!draft.pending || !!draft.unknown;
   const save = () => {
@@ -120,9 +115,6 @@ export function IssueEditor({ issue, draft, slot, first, busy }: EditProps) {
           {...files.fieldProps}
         />
         <div className="dk-issue-upload">
-          <button className="dk-issue-more" onClick={() => picker.current?.click()}>
-            添加附件
-          </button>
           <input
             hidden
             ref={picker}
@@ -142,14 +134,8 @@ export function IssueEditor({ issue, draft, slot, first, busy }: EditProps) {
             已核对附件列表
           </button>
         )}
-        <EditDependencies
-          issue={issue}
-          ids={draft.dependsOn}
-          select={dependencies}
-          onChange={(dependsOn) => change({ dependsOn })}
-        />
       </fieldset>
-      {(draft.problem || request.problem) && (
+      {!refreshing && (draft.problem || request.problem) && (
         <p role="alert" className="dk-issue-error">
           {draft.problem ?? request.problem}
         </p>
@@ -160,12 +146,12 @@ export function IssueEditor({ issue, draft, slot, first, busy }: EditProps) {
           <strong>{issue.title}</strong>
           <p>{issue.description || '没有描述'}</p>
           <p>最新附件　{issue.attachments.map((a) => a.name).join('、') || '无'}</p>
-          <p>最新依赖　{issue.dependencies.map((d) => '#' + d.number + ' ' + d.title).join('、') || '无'}</p>
         </div>
       )}
-      <div className="dk-issue-buttons">
-        <button className="dk-issue-primary" disabled={!request.input || busy} onClick={save}>
-          {draft.pending ? '正在保存…' : '保存'}
+      <div className="dk-issue-buttons dk-issue-toolbar">
+        <button disabled={disabled} onClick={() => picker.current?.click()}>
+          <Paperclip size={15} />
+          添加附件
         </button>
         <button disabled={draft.pending} onClick={() => slot.set(undefined)}>
           {conflict || draft.unknown ? '放弃本地修改，载入最新内容' : '取消'}
@@ -178,60 +164,10 @@ export function IssueEditor({ issue, draft, slot, first, busy }: EditProps) {
         {draft.unknown && (
           <button onClick={() => change({ unknown: false, problem: undefined })}>已核对，继续编辑</button>
         )}
+        <button className="dk-issue-primary" disabled={!request.input || busy} onClick={save}>
+          {draft.pending ? '正在保存…' : '保存'}
+        </button>
       </div>
-    </div>
-  );
-}
-
-function EditDependencies({
-  issue,
-  ids,
-  onChange,
-  select,
-}: {
-  issue: DeckIssueDetail;
-  ids: string[];
-  onChange: (ids: string[]) => void;
-  select: React.Ref<HTMLSelectElement>;
-}) {
-  const query = useIssues(issue.projectId);
-  const choices = dependencyChoices(query.data ?? [], issue, ids);
-  return (
-    <div className="dk-issue-deps">
-      <label>
-        依赖
-        <select
-          aria-label="加依赖"
-          ref={select}
-          value=""
-          disabled={!choices.length}
-          onChange={(e) => onChange([...ids, e.target.value])}
-        >
-          <option value="">{query.data && !choices.length ? '没有可添加的依赖' : '加依赖'}</option>
-          {choices.map((d) => (
-            <option key={d.id} value={d.id}>
-              #{d.number} {d.title} · {stateName(d.state)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <ReadNotice query={query} name="可选的依赖" />
-      {ids.map((id) => {
-        const d = query.data?.find((row) => row.id === id) ?? issue.dependencies.find((row) => row.id === id);
-        const label = d ? '#' + d.number + ' ' + d.title : id;
-        return (
-          <div key={id}>
-            {label}{' '}
-            <button
-              className="dk-issue-more"
-              aria-label={'移除依赖 ' + label}
-              onClick={() => onChange(ids.filter((i) => i !== id))}
-            >
-              移除
-            </button>
-          </div>
-        );
-      })}
     </div>
   );
 }

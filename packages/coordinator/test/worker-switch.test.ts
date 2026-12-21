@@ -560,9 +560,39 @@ describe('a dead session is switched', () => {
     expect(w.logs.some((l) => l.fields?.inputId === 'input-of-nobody')).toBe(true);
   });
 
+  it('replays the same follow-up without restoring its task hint when two sessions are lost', async () => {
+    const t = await world();
+    const { w, id } = t;
+    const assigned = t.message('Build it.', 'T1');
+    await w.settle();
+    w.device.emitAll(t.current(), claude.taken(t.entry(assigned).inputId!));
+    await w.settle();
+    const words = '  Keep the quantities.  ';
+    const seq = t.message(words, 'T1');
+    const original = w.sessions.inputText(t.current(), t.entry(seq).inputId!);
+    for (let i = 0; i < 2; i++) {
+      const input = t.entry(seq).inputId!;
+      const old = dies(t, [input], { inputs: { [input]: { delivery: 'failed' } } });
+      await w.inject(old, 'recovery_failed', {
+        at: w.clock.now().toISOString(),
+        reason: 'start_failed',
+        retryable: false,
+        error: { code: 'device_store_lost' },
+        inputs: [input],
+      });
+      const first = await t.firstInput(t.current());
+      expect(briefOf(first.text)).toContain('Build the cart page with quantities.');
+      expect(carried(first.text)).toEqual([original]);
+    }
+    expect(original).toBe(words);
+  });
+
   it('carries again what followed the last brief when that brief is lost too, as sent and once, not the brief', async () => {
     const t = await world('advisor');
     const { w, id } = t;
+    await t.drain();
+    t.message('First pass.', 'T1');
+    await w.settle();
     await t.drain();
     w.coordinators.switchWorkerSession(id, 'guide', 'user-1');
     // Longer than the brief's budget: as history it would be cut to a line.

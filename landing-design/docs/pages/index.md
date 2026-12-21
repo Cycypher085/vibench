@@ -27,14 +27,15 @@ Vibench 在你自己的 Mac 上把 Claude Code、Codex、Antigravity 编成一�
 
 ## 查阅
 
-<!-- 意图：不在上手路径上、需要时再查的三篇，各一句说明。 -->
+<!-- 意图：不在上手路径上、需要时再查的四篇，各一句说明。 -->
 - [隐私与数据](privacy.md)：什么存在你的 Mac 上、什么会离开、Agent 能做什么。
 - [升级](upgrade.md)：怎么知道有新版、升级时正在做的事会怎样、升坏了怎么退回。
 - [术语表](glossary.md)：界面上看到的词是什么意思。
+- [卸载与数据位置](uninstall.md)：Vibench 会在你的 Mac 哪些位置存数据、怎么保留数据卸载或彻底清理。
 
 ## 还有问题
 
-<!-- 事实：一般问题到 GitHub 提 Issue：{repo}/issues（README「贡献」） -->
+<!-- 事实：一般问题到 GitHub 提 Issue：{repo}/issues，不方便公开可发 vibench-support@intake.llc，详见 troubleshooting.md（A54-2、T81） -->
 <!-- 事实：安全漏洞不要公开提 Issue，按 SECURITY.md 发邮件到 vibench-support@intake.llc（README「安全」；.github/SECURITY.md） -->
-- 一般问题请到 [GitHub Issues]({repo}/issues) 提交。
+- 一般问题请到 [GitHub Issues]({repo}/issues) 提交；如果不方便公开，或想确认该附哪些排查信息，先看[出问题怎么办 · 还是不行](troubleshooting.md#还是不行)。
 - 安全漏洞请不要公开提 Issue，按仓库里的 `SECURITY.md` 发邮件到 `vibench-support@intake.llc`。

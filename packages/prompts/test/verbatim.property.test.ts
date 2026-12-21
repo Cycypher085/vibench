@@ -5,6 +5,7 @@ import {
   questionAnswersText,
   workerFirst,
   workerMessage,
+  workerPeerMessage,
   workerNotificationText,
   workerSwitchInput,
   workerTurnText,
@@ -72,12 +73,25 @@ it('keeps the same description, requirements and comments in the full and shorte
   fc.assert(
     fc.property(userText, userText, userText, (description, extraRequirements, text) => {
       const issue = {
-        number: 1, title: 'One', state: 'open', workspace: 'main', worktree: null,
-        description, extraRequirements, dependsOn: [], history: [],
+        number: 1,
+        title: 'One',
+        state: 'open',
+        workspace: 'main',
+        worktree: null,
+        description,
+        extraRequirements,
+        dependsOn: [],
+        history: [],
       } as const;
       const tree = {
-        number: 1, full: true, type: null, attachments: null, plan: null,
-        artifacts: null, verifications: null, reviews: null,
+        number: 1,
+        full: true,
+        type: null,
+        attachments: null,
+        plan: null,
+        artifacts: null,
+        verifications: null,
+        reviews: null,
       };
       const comments = coordinatorComments([{ at: 'now', author: { type: 'user' }, text }]);
       for (const notice of [undefined, 'Preview']) {
@@ -449,6 +463,7 @@ it('keeps the complete instruction, task and reply with Unicode and surrounding 
       const task = { n: 3, title: 'task', content };
       const first = workerFirst({ name: 'guide', role: null, canWriteTasks: false }, [], text, task);
       expect(first).toContain(content + '\n\nRouter message:\n' + text + '\n\n');
+      expect(workerPeerMessage('guide', text).split('\n').slice(1).join('\n')).toBe(text);
       expect(workerMessage(text)).toBe(text);
       const followup = workerMessage(text, task);
       expect(followup).toBe(workerMessage(text, { ...task, content: 'different' }));

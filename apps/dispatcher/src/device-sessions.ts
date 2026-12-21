@@ -21,6 +21,7 @@ import type {
 } from '@vibench/protocol';
 import {
   attachLocal,
+  inspectEvents,
   createDeviceSync,
   createSessions,
   type DeviceCommandName,
@@ -110,6 +111,17 @@ export class DeviceSessions {
   receive(message: SessionsDownMessage): void {
     const running = this.running;
     if (running) this.guard(() => running.sync.receive(message));
+  }
+
+  inspect(payload: CommandPayload<'sessions.inspect'>) {
+    const { store, deviceId, now } = this.options;
+    if (!this.running || store.state === 'unavailable')
+      throw new CommandError('store_unavailable', 'store unavailable');
+    try {
+      return inspectEvents(store.db, deviceId, payload, now?.().getTime() ?? Date.now());
+    } catch {
+      throw new CommandError('store_unavailable', 'cannot read events');
+    }
   }
 
   /** One of the four sessions.* commands: its result, or a CommandError the dispatcher answers with. */

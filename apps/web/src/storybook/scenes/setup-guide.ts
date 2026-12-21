@@ -22,7 +22,12 @@ import { parts as deviceParts } from './devices.ts';
 
 export const FIRST_RUN_ID = 'crd_first';
 const FILE = '/Users/me/.agents/coordinator.yaml';
-const RECIPES = project({ id: 'p-recipes', name: 'recipe-box', deviceId: 'dev_local', path: '/Users/me/code/recipe-box' });
+const RECIPES = project({
+  id: 'p-recipes',
+  name: 'recipe-box',
+  deviceId: 'dev_local',
+  path: '/Users/me/code/recipe-box',
+});
 
 type Statuses = Partial<Record<SetupStepId, SetupStepStatus>>;
 
@@ -83,13 +88,19 @@ export function guideWorld(
   return world({
     devices: [device({ id: 'dev_local', name: 'Atlas', online, claudeProxy: null })],
     deviceDetails: {
-      dev_local: deviceParts({ permissions: permissions ? { ...permissions, stale: !online || permissions.stale } : null }),
+      dev_local: deviceParts({
+        permissions: permissions ? { ...permissions, stale: !online || permissions.stale } : null,
+      }),
     },
     projects: statuses.project === 'done' ? [RECIPES] : [],
     coordinators: [],
     agents: [ready('claude'), ready('codex'), away('agy', false)],
     devicePreference: defaults(['ready', 'ready', 'not_installed']),
-    setupGuide: guideOf(statuses, { device: { id: 'dev_local', name: 'Atlas', online }, preferenceText: YAML, ...guide }),
+    setupGuide: guideOf(statuses, {
+      device: { id: 'dev_local', name: 'Atlas', online },
+      preferenceText: YAML,
+      ...guide,
+    }),
     ...parts,
   });
 }
@@ -144,7 +155,12 @@ export function defaults(
   const lead = logins[0] === 'ready' ? SONNET : SOL;
   const roles = BUILT_IN_ROLES.map((name) => ({
     name,
-    choice: ['develop', 'core-develop'].includes(name) || lead === SOL ? SOL : name === 'verify' || name === 'chore' ? SONNET : OPUS,
+    choice:
+      ['develop', 'core-develop'].includes(name) || lead === SOL
+        ? SOL
+        : name === 'verify' || name === 'chore'
+          ? SONNET
+          : OPUS,
   }));
   return {
     preference: {
@@ -152,7 +168,12 @@ export function defaults(
       files: [{ scope: 'global', path: FILE, state, problems }],
       appliedAt: ago(0),
       overrides: [],
-      router: { models: candidates ?? [{ text: 'sonnet', choice: lead, problem: null }], readProject: false, notify: true },
+      router: {
+        models: candidates ?? [{ text: 'sonnet', choice: lead, problem: null }],
+        readProject: false,
+        notify: true,
+        workerMessages: true,
+      },
       worker: { models: [] },
       roles: [],
       guidelines: '',
@@ -188,7 +209,11 @@ function firstCoordinator(kind: 'starting' | 'running' | 'done' | 'limit'): Demo
   const { work } = record.demo;
   const done = kind === 'done';
   const opened = [
-    routerCall(2, at, 1, 'open_worker', { name: READER, role: 'chore', message: '读一遍仓库，说清做什么、怎么运行、怎么跑测试' }),
+    routerCall(2, at, 1, 'open_worker', {
+      name: READER,
+      role: 'chore',
+      message: '读一遍仓库，说清做什么、怎么运行、怎么跑测试',
+    }),
     routerReply(3, at, 1, '派了 read-repo 去读，读完告诉你。'),
   ];
   const back = [
@@ -214,10 +239,7 @@ function firstCoordinator(kind: 'starting' | 'running' | 'done' | 'limit'): Demo
             : routerAt(done || kind === 'running' ? 'idle' : 'processing', at, SESSION),
         workers: busy ? [worker(READER, done ? idle(ago(30)) : working(at), { role: 'chore' })] : [],
         entries: [userSays(1, at, FIRST_ASK, 1), ...(busy ? opened : []), ...(done ? back : [])],
-        blocks: [
-          { n: 1, state: busy ? 'done' : 'processing' },
-          ...(done ? [{ n: 2, state: 'done' as const }] : []),
-        ],
+        blocks: [{ n: 1, state: busy ? 'done' : 'processing' }, ...(done ? [{ n: 2, state: 'done' as const }] : [])],
       },
     },
   };

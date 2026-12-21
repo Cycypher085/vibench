@@ -71,7 +71,12 @@ export function applyPreference(preference: Preference, provider: AgentChoice['p
     ),
   };
   const routerMode: RouterMode = preference.router.readProject ? 'in-project' : 'isolated';
-  return { preference, defaults, routerMode, features: { notify_router: preference.router.notify } };
+  return {
+    preference,
+    defaults,
+    routerMode,
+    features: { notify_router: preference.router.notify, worker_messages: preference.router.workerMessages ?? true },
+  };
 }
 export function workerChoice(defaults: RoleDefaults, role?: string) {
   return (role && Object.hasOwn(defaults, role) && defaults[role]) || defaults.default;
@@ -115,7 +120,8 @@ function legacy(row: CoordinatorRow, at: string): Preference {
     router: {
       models: model(row.defaults.router),
       readProject: row.routerMode === 'in-project',
-      notify: row.features.notify_router !== false,
+      notify: row.features.notify_router === true,
+      workerMessages: row.features.worker_messages !== false,
     },
     worker: { models: model(row.defaults.default) },
     roles: WORKER_ROLES.map((name) => ({
@@ -166,6 +172,7 @@ function reload(current: Preference, inspection: Inspection) {
       continue;
     }
     if (path === 'router.readProject') start.read_project = current.router.readProject;
+    if (path === 'router.workerMessages') start.worker_messages = current.router.workerMessages;
     if (path === 'router.notify') start.notify = current.router.notify;
     if (path === 'router.models') {
       const models = current.router.models.map((m) => m.text);

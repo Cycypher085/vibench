@@ -1,0 +1,945 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>反馈问题与现场诊断 · Vibench 交互原型</title>
+<style>
+:root {
+  color-scheme:light;
+  --bg:#fff;--paper:#fafafa;--fill:#f3f3f3;--line:#e7e7e7;--edge:#d4d4d4;
+  --ink:#1d1d1d;--muted:#626262;--dim:#747474;--button:#1d1d1d;--on:#fff;
+  --link:#245fbf;--tint:#eaf2ff;--green:#26744d;--amber:#855402;--pale:#fff6e0;
+  --canvas:#f1f3f6;--grid:#dfe3e9;--border:#d9dde3;--sub:#586473;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+[data-theme=dark] {
+  color-scheme:dark;--bg:#242424;--paper:#202020;--fill:#303030;--line:#393939;--edge:#505050;
+  --ink:#ececec;--muted:#bdbdbd;--dim:#ababab;--button:#eee;--on:#181818;
+  --link:#8ab4f8;--tint:#20334e;--green:#7ad8a0;--amber:#f4cb78;--pale:#362d1c;
+  --canvas:#181a1c;--grid:#2a2d31;--border:#393d42;--sub:#b2bac4;
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body,h1,h2,h3,p,pre,dl,dd {margin:0}
+body {color:var(--ink);background:var(--canvas)}
+svg {display:inline-block;width:17px;height:17px;flex:none;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+button,select,input {font:inherit;color:inherit;touch-action:manipulation;cursor:pointer}
+button {display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;padding:0;background:none;border-radius:7px}
+button:disabled {cursor:default;opacity:.55}
+:focus-visible {outline:2px solid var(--link);outline-offset:2px}
+::selection {background:#bedaff;color:#182638}
+code,pre,time {font-family:var(--mono)}
+h1,h2,h3,strong,b {font-weight:600}
+button,select,label { -webkit-tap-highlight-color:transparent }
+.flex,.bar,.group,.tool,.scene,.panehead,.line,.actions,.recipient,.message,.state,.hint,.cap,.footnote,.tools,.options label,.node,.titlecase,.terminal-head {display:flex;align-items:center}
+.spacer {flex:1}
+.dim {color:var(--muted)}
+.text {color:var(--link)}
+.tap {width:34px;height:34px;color:var(--muted);flex:none}
+.tap svg {width:19px;height:19px}
+.caption {font-size:12px;color:var(--sub);line-height:1.65}
+#lab {min-height:100dvh;display:flex;flex-direction:column;background:radial-gradient(var(--grid) .8px,transparent .9px) 0 0 / 16px 16px}
+.bar {gap:14px;justify-content:space-between;min-height:62px;padding:10px 28px;background:var(--bg);border-bottom:1px solid var(--border);position:relative;z-index:2}
+.bar h1,.bar .tools {min-width:212px;gap:10px;display:flex;align-items:center;font-size:15px}
+.badge {font:800 11px/22px -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:1.5px;background:var(--button);color:var(--on);border-radius:5px;padding:1px 9px 0}
+.bar .tools {justify-content:flex-end;font-size:12px;color:var(--sub)}
+.group {padding:3px;background:var(--fill);border-radius:10px;gap:2px}
+.group button {flex:auto;font-size:13px;color:var(--muted);min-height:32px;padding:4px 15px;white-space:nowrap;font-weight:500}
+.group button[aria-pressed=true] {color:var(--ink);background:var(--bg);box-shadow:0 1px 3px #0002,0 0 0 1px #00000008}
+.workbench {width:100%;flex:1;display:flex;align-items:center;justify-content:center;gap:clamp(54px,8vw,125px);padding:26px 28px}
+.guide {width:330px;max-width:100%;color:var(--sub)}
+.eyebrow {font:12px/1.5 var(--mono);color:var(--link);margin-bottom:14px}
+.guide h2 {font-size:26px;line-height:1.32;letter-spacing:-.5px;color:var(--ink)}
+.guide p {margin:12px 0 22px;font-size:14px;line-height:1.8;text-wrap:pretty}
+.tool {gap:12px;flex-wrap:wrap;font-size:13px}
+.scene {position:relative;flex:1;gap:6px}
+.scene select {width:100%;height:38px;appearance:none;border:1px solid var(--border);border-radius:9px;padding:0 34px 0 12px;background:var(--bg);color:var(--ink)}
+.scene svg {position:absolute;right:10px;pointer-events:none}
+.case-nav {border-block:1px solid var(--border);margin:22px 0 16px;padding:13px 0}
+.case-nav button {width:100%;text-align:left;justify-content:flex-start;gap:13px;padding:11px 12px;font-size:14px;color:var(--sub);border:1px solid transparent;border-radius:10px}
+.case-nav button[aria-pressed=true] {background:var(--bg);color:var(--ink);border-color:var(--border);box-shadow:0 2px 4px #19364d06}
+.case-nav span {color:var(--dim);font:12px var(--mono)}
+.case-nav button[aria-pressed=true] span,.case-nav button[aria-pressed=true] svg {color:var(--link)}
+.case-nav svg {margin-left:auto}
+.switch {display:flex;align-items:center;gap:8px;min-height:34px;white-space:nowrap;cursor:pointer;font-size:13px}
+.switch input {margin:0;appearance:none;width:30px;height:18px;border-radius:20px;background:#999fa9;position:relative}
+.switch input:before {content:"";position:absolute;left:3px;top:3px;width:12px;height:12px;border-radius:100%;background:white}
+.switch input:checked {background:var(--link)}
+.switch input:checked:before {left:15px}
+.footnote {gap:7px;align-items:flex-start;margin-top:15px;max-width:300px}
+.footnote svg {width:15px;height:15px;margin-top:2px}
+.extra {display:flex;gap:10px;flex-wrap:wrap}
+.small {min-height:34px;font-size:13px;line-height:1.4;padding:4px 8px;color:var(--link)}
+.small svg {width:15px;height:15px}
+#lab:not([data-mode=phone]) .workbench {flex-direction:column;gap:14px;padding:16px 24px 26px;justify-content:flex-start}
+#lab:not([data-mode=phone]) .guide {width:min(1460px,100%);display:flex;align-items:center;gap:16px;font-size:13px}
+#lab:not([data-mode=phone]) .guide .intro,#lab[data-mode=phone] #entry {display:none}
+#lab:not([data-mode=phone]) .scene {min-width:190px}
+#lab:not([data-mode=phone]) .footnote {margin:0 0 0 auto;max-width:none}
+#lab[data-mode=cli] .guide {width:min(990px,100%)}
+#lab[data-mode=cli] :is(.switch,.extra) {display:none}
+.frame {background:var(--bg);position:relative;isolation:isolate;overflow:hidden;box-shadow:0 12px 42px #16263813,0 2px 6px #16263808;width:min(100%,1460px);height:clamp(600px,calc(100dvh - 158px),1020px);border-radius:13px;border:1px solid var(--border)}
+[data-mode=phone] .frame {width:390px;height:clamp(666px,calc(100dvh - 134px),844px);border-radius:41px;outline:7px solid #202124;border:0;box-shadow:0 16px 52px #13233625,0 2px 5px 8px #0001}
+.statusbar {height:42px;padding:4px 26px 0 30px;display:flex;align-items:center;font-size:14px;font-weight:600;gap:6px;background:var(--bg)}
+.statusbar i {height:24px;width:94px;background:#151515;position:absolute;left:50%;transform:translateX(-50%);border-radius:18px}
+.statusbar svg {height:16px;width:17px}
+.statusbar svg:last-child {width:22px}
+[data-mode=phone] .frame:after {content:"";z-index:4;position:absolute;bottom:7px;left:50%;transform:translateX(-50%);background:var(--ink);width:120px;height:4px;border-radius:3px;pointer-events:none}
+[data-mode=work] .statusbar {display:none}
+#page {height:100%;overflow:auto;overscroll-behavior:contain}
+[data-mode=phone] #page {height:calc(100% - 42px)}
+.shell {margin:auto;max-width:384px;padding:28px 20px 42px;min-height:100%;display:flex;flex-direction:column;justify-content:center;font-size:15px}
+.logo {display:block;align-self:flex-start;font:800 24px/32px -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:.14em;background:var(--button);color:var(--on);padding:12px 16px;border-radius:7px;margin-bottom:40px}
+.shell h2 {font-size:17px;font-weight:700}
+.shell p {line-height:1.65;color:var(--muted);margin-top:8px}
+.shell .retry {font:13px/1.5 var(--mono);margin:12px 0 0}
+.shell .version {font:12px/1.7 var(--mono);margin-top:36px}
+.btn {border:1px solid var(--edge);border-radius:8px;min-height:39px;line-height:1.4;font-size:14px;font-weight:500;gap:7px;padding:6px 14px;background:var(--bg)}
+.btn.main {background:var(--button);border-color:var(--button);color:var(--on)}
+.shell .btn {width:100%;margin-top:23px;background:var(--fill);min-height:44px;font-size:15px;font-weight:600}
+.shell .report {height:44px;margin-top:8px;color:var(--muted);font-size:14px}
+.shell details {margin-top:16px;font-size:14px;padding:12px;background:var(--pale);color:var(--amber);border-radius:8px}
+.shell summary {cursor:pointer}
+.shell details .report {width:100%;color:inherit}
+.note-page {padding:16px 18px}
+.note-page h2 {font-size:17px;margin:6px 0 22px}
+.note-page .report {width:100%;margin-top:16px}
+.note-page .line {margin-top:22px}
+.notes {margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:0 12px}
+.notes div {display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:center;padding:12px 0}
+.notes div+div {border-top:1px solid var(--line)}
+.notes dt {font-size:13px;color:var(--muted)}
+.hint {padding:10px 12px;gap:8px;font-size:13px;line-height:1.6;align-items:flex-start;color:var(--amber);background:var(--pale);border-radius:8px}
+.hint svg {margin-top:2px}
+
+/* Coordinator 工作页，只保留入口周围的操作 */
+.desk {display:grid;grid-template-columns:min(24%,280px) 1fr min(31%,440px);height:100%;min-width:800px;position:relative;font-size:14px;line-height:1.55}
+.col {min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.col+.col {border-left:1px solid var(--line)}
+.panehead {height:49px;gap:13px;padding:0 16px;border-bottom:1px solid var(--line);flex:none}
+.panehead .titlecase {min-height:32px;padding:3px 8px;margin-left:-6px;font-size:15px;font-weight:600;min-width:0}
+.titlecase[aria-expanded=true] {background:var(--fill)}
+.titlecase span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.section {padding:14px 16px;color:var(--muted);font-size:13px}
+.section+.section {border-top:1px solid var(--line)}
+.section h3 {display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink);margin-bottom:12px}
+.section p {margin:6px 0}
+.section code,.node code {font-size:12px}
+.node {margin:13px 0;gap:9px;align-items:flex-start;color:var(--ink)}
+.node i,.state i {flex:none;width:13px;height:13px;border-radius:4px;border:1.5px solid var(--dim);margin-top:4px}
+.node i.done {background:var(--green);border-color:var(--green);position:relative}
+.node i.done:after {content:"";position:absolute;border:solid var(--bg);border-width:0 1.5px 1.5px 0;transform:rotate(40deg);width:3px;height:6px;left:3px;top:.5px}
+.node i.round,.state i {border-radius:50%;border-style:dashed}
+.node small {display:block;font-size:12px;color:var(--muted);margin-top:4px}
+.node time {font-size:11px;margin-left:auto;color:var(--dim)}
+.state {font-size:13px;color:var(--muted);gap:6px;white-space:nowrap}
+.state i {margin-top:0}
+.thread {overflow:hidden;padding:26px 20px;flex:1}
+.thread p {margin-bottom:20px}
+.bubble {background:var(--fill);padding:10px 14px;max-width:88%;border-radius:15px;margin-left:auto;width:fit-content}
+.thread .dim {font-size:12px}
+.composer {color:var(--dim);min-height:106px;border-radius:14px;border:1px solid var(--edge);margin:14px;padding:12px;display:flex;flex-direction:column;justify-content:space-between}
+.menu {position:absolute;top:44px;left:min(25%,292px);z-index:1;width:640px;max-width:73%;border-radius:12px;font-size:13px;padding:12px 14px 14px;border:1px solid var(--line);background:var(--bg);box-shadow:0 10px 30px #0001,0 1px 3px #0001}
+.menu .line {gap:4px 12px;flex-wrap:wrap;min-height:26px}
+.menu .title-actions {display:flex;align-items:baseline;flex-wrap:wrap;margin-left:auto;max-width:100%;gap:4px 12px}
+.menu .link {white-space:nowrap;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--edge);color:var(--muted);font-size:12.5px;line-height:18px}
+.menu .link.end {color:#c93636;font-weight:500}
+.menu button.link:hover {color:var(--ink);text-decoration-color:currentColor}
+.menu .idcopy {margin-left:5px;font-size:12px;white-space:nowrap}
+.menu .idcopy svg {width:13px;height:13px}
+.desk .left {overflow-y:auto;display:block}
+.view-settings {width:calc(100% - 32px);margin:12px 16px 0;gap:8px;min-height:44px;border-top:1px solid var(--line);color:var(--muted);border-radius:0}
+.view-settings:hover {color:var(--ink)}
+.view-settings svg:last-child {transform:rotate(-90deg);margin-left:auto;width:15px}
+.mobile-only {display:none}
+.settings-mask {position:absolute;inset:0;z-index:5;background:#0005;display:flex;align-items:center;justify-content:center}
+.settings-box {width:min(400px,100%);padding:0 20px;border-radius:16px;max-height:100%;overflow:auto;box-shadow:0 16px 40px #0002;background:var(--bg);outline:none}
+.settings-box .cap {height:60px;border-bottom:1px solid var(--line);justify-content:space-between}
+.settings-box h2 {font-size:16px}
+.settings-box h3 {font-size:14px;margin:16px 0 4px}
+.settings-box label {display:flex;gap:12px;align-items:center;cursor:pointer;margin-inline:-8px;padding:10px 8px;border-radius:8px}
+.settings-box label:hover {background:var(--fill)}
+.settings-box input {margin:0;flex:none;width:16px;height:16px;accent-color:#2563eb}
+.settings-box small {display:block;color:var(--muted);font-size:12px;margin-top:2px;line-height:16px}
+.settings-box p {padding:16px 0;border-top:1px solid var(--line);margin-top:12px;font-size:12px;color:var(--muted)}
+.menu small {color:var(--muted);font-size:12px}
+.menu .session {display:grid;grid-template-columns:2fr 1fr 1fr 1.7fr;margin-top:8px}
+.menu hr {height:1px;border:none;background:var(--line);margin:9px 0}
+.track {height:6px;border-radius:3px;background:linear-gradient(to right,var(--dim) 24%,var(--line) 24%);position:relative;margin:14px 4px}
+.track:after {content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:var(--dim);box-shadow:0 0 0 2px var(--bg);top:-4px;left:57%}
+/* 同一个预览。手机从底部打开，桌面居中 */
+#veil {position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;background:rgba(20,24,30,.38)}
+.dialog {width:min(566px,calc(100% - 32px));max-height:calc(100% - 32px);display:flex;flex-direction:column;background:var(--bg);border-radius:15px;box-shadow:0 18px 70px #0002;outline:none;--pad:22px;overflow:hidden}
+.dhead {padding:14px var(--pad) 0}
+.dhead .cap {gap:9px;min-height:34px}
+.cap h2 {font-size:17px}
+.cap .tap {margin-right:-7px}
+.cap .small {font-size:13px;color:var(--muted)}
+.channels {margin:12px 0 14px}
+.channels button {min-height:36px;flex:1;padding:5px 4px}
+.channels svg {width:16px;height:16px}
+.content {padding:0 var(--pad) 12px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0}
+.content p {line-height:1.65}
+.desc {font-size:14px;margin:0 0 12px}
+.content .dim {font-size:13px;line-height:1.6}
+.recipient {gap:8px;font-size:13px;flex-wrap:wrap}
+.recipient b {font-size:14px;font-weight:550;user-select:all;-webkit-user-select:all}
+.recipient button {padding-inline:2px;min-height:34px}
+.options {margin:10px 0 14px;border-top:1px solid var(--line)}
+.options label {gap:11px;cursor:pointer;padding:9px 0;border-bottom:1px solid var(--line);line-height:1.45}
+.options label.disabled {cursor:default;color:var(--dim)}
+.options label b {display:block;font-size:14px;font-weight:500}
+.options label small {font-size:12.5px;color:var(--muted);display:block;margin-top:2px}
+.options input {appearance:none;width:17px;height:17px;flex:none;position:relative;margin:0 1px;border-radius:5px;border:1.35px solid var(--dim)}
+.options input:checked {background:var(--button);border-color:var(--button)}
+.options input:checked:after {content:"";position:absolute;left:5px;top:1px;width:4px;height:9px;border:solid var(--on);border-width:0 1.8px 1.8px 0;transform:rotate(43deg)}
+.options input:disabled {border-color:var(--edge);background:var(--fill);cursor:default}
+.sheet {border:1px solid var(--edge);border-radius:10px;overflow:hidden;margin-top:10px}
+.sheet .cap {gap:6px;color:var(--muted);font-size:12.5px;background:var(--fill);min-height:38px;padding:0 13px;border-bottom:1px solid var(--line)}
+.sheet .cap b {font-weight:500}
+.sheet .cap svg {width:15px;height:15px}
+.sheet .cap button {font-size:12.5px;padding:0 2px;color:var(--link)}
+.sheet .cap button+button {margin-left:7px}
+.sheet .cap .jump {color:var(--muted)}
+.sheet .cap .jump svg {display:block;width:13px}
+.sheet .cap .jump {gap:2px}
+.copytext {font:13px/1.78 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;cursor:text;padding:13px 14px 15px;outline-offset:-3px;background:var(--paper)}
+.sheet+.hint,.sheet+p,.hint+p,.sheet+details {margin-top:12px}
+.links {display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:7px}
+.links .small {padding-inline:0;font-size:13px}
+.support h3 {font-size:15px;margin:14px 0 6px}
+.support .hint {margin:10px 0}
+.support .small {padding-inline:0}
+.bottom {border-top:1px solid var(--line);padding:10px var(--pad) 16px;background:var(--bg)}
+.actions {gap:10px}
+.actions .btn {flex:1;padding:5px 6px;min-height:42px}
+.actions .btn.main {flex:1.16}
+.footertext {font-size:12.5px;line-height:1.52;color:var(--muted);margin-bottom:10px;display:flex;gap:7px;align-items:flex-start}
+.footertext svg {width:15px;height:15px;margin-top:2px}
+.message {font-size:13px;margin-bottom:10px;align-items:flex-start;gap:8px;overflow-wrap:anywhere;color:var(--green)}
+.message[data-tone=warn] {color:var(--amber)}
+.message[data-tone=info] {color:var(--link)}
+.message svg {margin-top:2px}
+.message code {user-select:all;-webkit-user-select:all;display:block;font-size:12px}
+.mocknote {position:absolute;z-index:2;bottom:26px;left:16px;right:16px;background:var(--button);color:var(--on);padding:12px;border-radius:10px;box-shadow:0 2px 8px #0001;font-size:13px}
+.mocknote button {text-decoration:underline;margin-left:10px}
+[data-mode=phone] #veil {align-items:flex-end}
+[data-mode=phone] .dialog {width:100%;max-height:89%;border-radius:16px 16px 0 0;--pad:16px}
+[data-mode=phone] .dhead {padding-top:8px}
+[data-mode=phone] .channels {margin:5px 0 13px}
+[data-mode=phone] .channels button,[data-mode=phone] .small,[data-mode=phone] .tap {min-height:40px}
+[data-mode=phone] .tap {width:40px}
+[data-mode=phone] .bottom {padding-bottom:29px}
+[data-mode=phone] .actions .btn {min-height:44px;font-size:13.5px}
+[data-mode=phone] .copytext {font-size:13px;line-height:1.72;padding:12px}
+[data-mode=phone] .content {padding-bottom:6px}
+[data-mode=phone] .options label {min-height:50px}
+[data-mode=phone] .options input {width:19px;height:19px}
+[data-mode=phone] .options input:checked:after {left:6px;top:2px}
+[data-mode=phone] .recipient {gap:5px}
+
+/* 终端示例周围的控件只属于原型 */
+#cli {width:min(990px,100%);display:grid;grid-template-columns:1fr;gap:18px;padding-top:12px}
+.terminal {border:1px solid var(--edge);background:var(--bg);border-radius:12px;box-shadow:0 10px 38px #0001;overflow:hidden}
+.terminal-head {padding:10px 16px;gap:8px;background:var(--fill);border-bottom:1px solid var(--line);font-size:13px}
+.lights {width:12px;height:12px;background:#fb605c;box-shadow:20px 0 #f9ba3f,40px 0 #39be54;border-radius:50%;margin-right:50px}
+.transcript {font:14px/1.75 var(--mono);padding:20px 24px 24px;overflow-wrap:anywhere}
+.transcript pre {white-space:pre-wrap;font:inherit}
+.transcript .marker {color:var(--link);margin-block:6px;user-select:none;-webkit-user-select:none}
+.transcript strong {font-weight:600}
+.command {color:var(--muted);margin-bottom:14px}
+.command b {color:var(--ink)}
+.terminalguide {display:flex;align-items:center;gap:18px;justify-content:space-between;font-size:14px}
+.terminalguide p {color:var(--sub)}
+.terminalguide .btn {flex:none}
+#cli .group button {flex:1}
+#cli .group {max-width:480px;background:var(--border)}
+#cli .group code {font-size:13px}
+#cli footer {line-height:1.7;color:var(--sub);padding-bottom:8px}
+@media (hover:hover) {
+  .tap:hover,.small:hover,.report:hover,.btn:not(.main):hover,.titlecase:hover,.case-nav button:hover {background:var(--fill)}
+  .btn.main:hover {opacity:.86}
+  .group button:hover {color:var(--ink)}
+}
+@media (max-width:960px) {
+  .bar {padding-inline:16px}
+  .bar h1,.bar .tools {min-width:0}
+  .bar .tools span,.bar h1 span+span {display:none}
+  #lab:not([data-mode=phone]) .footnote {display:none}
+  .guide {width:270px}
+  .workbench {gap:36px}
+}
+@media (max-width:805px) {
+  .bar {padding:6px 10px;min-height:50px;gap:6px}
+  .bar h1,.guide .intro,.footnote,.case-nav,.statusbar,[data-mode=phone] .frame:after {display:none}
+  .bar nav {flex:1}
+  .group button {padding:4px 7px}
+  .bar .tools {gap:0}
+  .bar svg {width:16px;height:16px}
+  #lab .workbench,#lab:not([data-mode=phone]) .workbench {flex-direction:column;justify-content:flex-start;width:100%;padding:0;gap:0}
+  #lab .guide,#lab:not([data-mode=phone]) .guide {width:100%;display:flex;align-items:center;justify-content:center;gap:6px 10px;flex-wrap:wrap;padding:6px 9px}
+  #lab .guide .tool {flex:1;min-width:120px}
+  #lab .guide .scene {min-width:0}
+  .scene select {height:34px;font-size:13px;padding:0 24px 0 8px;text-overflow:ellipsis}
+  .scene svg {right:6px;width:14px}
+  #lab[data-mode=phone] #entry {display:inline-flex}
+  .switch {gap:4px;font-size:12px}
+  .switch input {width:27px;height:16px}
+  .switch input:before {top:2px;left:2px}
+  .switch input:checked:before {left:13px}
+  .extra .small {padding:0;min-height:32px;font-size:12px}
+  #lab .frame {width:100%;height:calc(100dvh - 97px);min-height:420px;border:none;border-top:1px solid var(--border);border-radius:0;outline:none}
+  #lab[data-mode=phone] .frame {max-width:480px}
+  [data-mode=phone] #page {height:100%}
+  #lab .dialog {width:100%;max-height:96%;border-radius:15px 15px 0 0;--pad:15px}
+  #lab #veil {align-items:flex-end}
+  #lab .bottom {padding-bottom:max(12px,env(safe-area-inset-bottom))}
+  .desk {grid-template-columns:1fr;min-width:0}
+  .desk .side {display:none}
+  .menu {left:8px;right:8px;width:auto;max-width:none;max-height:calc(100% - 60px);overflow:auto}
+  .menu .session {grid-template-columns:1.6fr 1fr 1fr 1fr}
+  .menu .title-actions {row-gap:0}
+  .menu .title-actions .link {min-height:36px;display:inline-flex;align-items:center}
+  .mobile-only {display:inline-flex}
+  .desk .left.open {display:block;position:absolute;inset:0;background:var(--bg);z-index:2}
+  .desk .left .panehead:not(.mobile-only),.desk .state+span+svg {display:none}
+  .desk .left .mobile-only {display:flex}
+  .settings-mask {align-items:flex-end}
+  .settings-box {border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+  .state {font-size:12px}
+  .terminalguide {flex-wrap:wrap;gap:7px}
+  #cli {padding:10px 12px;gap:12px}
+  #cli .group code {font-size:12px}
+  .transcript {padding:14px 12px;font-size:12.5px}
+  .cap .small {font-size:12px}
+}
+@media (max-width:450px) {
+  .bar nav button {font-size:12px;gap:4px;padding-inline:4px}
+  .bar .tap {width:29px}
+  #lab .small svg,.switch .wide,.actions button:not(.main) svg {display:none}
+  .cap h2 {font-size:16px}
+  .recipient b {font-size:13px}
+  .sheet .cap {padding:0 10px}
+}
+@media (max-width:365px) {
+  .bar nav svg,.group.channels svg,.sheet .cap svg {display:none}
+  .btn,.group.channels button {font-size:12px!important}
+  .links {gap:9px}
+  .sheet .cap b {font-size:12px}
+  .cap .small {padding-inline:4px}
+}
+@media (forced-colors:active) {
+  input[type=checkbox] {appearance:auto}
+  button[aria-pressed=true] {outline:2px solid}
+}
+</style>
+</head>
+<body>
+<div id="lab" data-mode="phone">
+  <header class="bar">
+    <h1><span class="badge">VIBENCH</span><span>反馈问题</span></h1>
+    <nav class="group" aria-label="查看原型">
+      <button data-screen="phone"><i data-icon="phone"></i>手机断连</button>
+      <button data-screen="work"><i data-icon="desk"></i>桌面工作页</button>
+      <button data-screen="cli"><i data-icon="term"></i>Mac 终端</button>
+    </nav>
+    <div class="tools">
+      <span>交互原型 · 模拟数据</span>
+      <button class="tap" data-act="theme" aria-label="切换深浅色" id="theme"></button>
+      <button class="tap" data-act="reset" aria-label="重置原型"><i data-icon="reset"></i></button>
+    </div>
+  </header>
+  <main class="workbench">
+    <aside class="guide" aria-label="原型控制">
+      <div class="intro">
+        <div class="eyebrow">01 / 03　手机断连</div>
+        <h2 id="guideTitle"></h2>
+        <p id="guideText"></p>
+      </div>
+      <div class="tool">
+        <label class="scene"><select aria-label="模拟现场" id="cases"></select><i data-icon="down"></i></label>
+      </div>
+      <div class="case-nav" id="steps"></div>
+      <div class="extra">
+        <button class="small" data-act="entry" id="entry">看入口</button>
+        <button class="small" data-act="recover" id="recover">模拟重连</button>
+      </div>
+      <label class="switch"><input type="checkbox" id="deny"><span><span class="wide">模拟</span>禁止复制</span></label>
+      <div class="footnote caption"><i data-icon="info"></i><span id="disclaimer">复制会写入剪贴板。外部跳转只演示去向，不会提交 Issue 或发送邮件。</span></div>
+    </aside>
+    <div class="frame" id="frame">
+      <div class="statusbar" aria-hidden="true">9:41<i></i><span class="spacer"></span><span data-icon="signal"></span><span data-icon="wifi"></span><span data-icon="battery"></span></div>
+      <div id="page"></div>
+      <section id="veil" hidden>
+        <div class="dialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="title">
+          <header class="dhead">
+            <div class="cap">
+              <h2 id="title">反馈问题</h2><span class="spacer"></span>
+              <button class="small" data-act="regenerate" id="regenerate"><i data-icon="refresh"></i>重新生成</button>
+              <button class="tap" data-act="close" aria-label="关闭预览"><i data-icon="close"></i></button>
+            </div>
+            <div class="group channels" role="group" aria-label="反馈方式">
+              <button data-channel="public"><i data-icon="git"></i>GitHub 公开反馈</button>
+              <button data-channel="mail"><i data-icon="mail"></i>邮件私下排查</button>
+            </div>
+          </header>
+          <div class="content" id="content"></div>
+          <footer class="bottom">
+            <div id="feedback" role="status" aria-live="polite"></div>
+            <div class="actions" id="actions"></div>
+          </footer>
+        </div>
+      </section>
+      <div id="settings" class="settings-mask" hidden>
+        <section class="settings-box" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1">
+          <header class="cap"><h2 id="settings-title">Coordinator 界面设置</h2>
+            <button class="tap" data-act="settings-close" aria-label="关闭界面设置"><i data-icon="close"></i></button>
+          </header>
+          <h3>Thread</h3>
+          <label><input type="checkbox" checked><span>显示调用细节<small>Coordinator 和 Worker 每次调用工具的记录。关掉后收成一行，点那一行能展开</small></span></label>
+          <h3>Worker 列表</h3>
+          <label><input type="checkbox" checked><span>显示思考<small>本轮会话中 Worker 最新说的一句话，不含模型内部推理</small></span></label>
+          <label><input type="checkbox"><span>显示工具调用<small>工作中的 Worker 最近调用的工具、操作对象和用时</small></span></label>
+          <h3>开发者</h3>
+          <label><input type="checkbox" id="debug" aria-label="Debug 模式"><span>Debug 模式<small>查看会话原文和工具输入、返回。内容可能含私密信息</small></span></label>
+          <p>设置保存在此浏览器，所有 Coordinator 共用。</p>
+        </section>
+      </div>
+    </div>
+    <section id="cli" hidden></section>
+  </main>
+</div>
+<script>
+const glyph = {
+  gear:'<path d="m9.4 4 .6-2h4l.6 2 2.1 1.2 2-.5 2.1 3.5-1.5 1.6v4.4l1.5 1.6-2.1 3.5-2-.5-2.1 1.2-.6 2h-4l-.6-2-2.1-1.2-2 .5-2.1-3.5 1.5-1.6V9.8L3.2 8.2l2.1-3.5 2 .5Z"/><circle cx="12" cy="12" r="3.3"/>',
+  panels:'<rect x="2" y="3" width="20" height="18" rx="3"/><path d="M10 3v18M10 12h12"/>',
+  phone:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 19h2"/>',
+  desk:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/>',
+  term:'<rect x="2" y="3" width="20" height="18" rx="3"/><path d="m6 8 4 4-4 4m7 0h4"/>',
+  moon:'<path d="M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M18 18l1.5 1.5M5 19l1.5-1.5M18 6l1.5-1.5"/>',
+  reset:'<path d="M3 3v6h6M4 9a9 9 0 1 1 0 7"/>',
+  down:'<path d="m6 9 6 6 6-6"/>',right:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
+  refresh:'<path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 16-1l1 2M3 14l1 2a8.5 8.5 0 0 0 16-1"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.2"/>',
+  signal:'<path stroke-width="3" d="M4 18v-2m5 2v-6m5 6V8m5 10V4"/>',
+  wifi:'<path stroke-width="2.8" d="M2 8Q12 0 22 8M5 12q7-6 14 0m-11 4q4-4 8 0m-4 3v.2"/>',
+  battery:'<rect x="1" y="6" width="19" height="12" rx="2"/><rect fill="currentColor" x="4" y="9" width="13" height="6" rx=".5"/><path d="M23 11v2"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  git:'<path fill="currentColor" stroke="none" d="M12 .9a11.4 11.4 0 0 0-3.6 22.2c.6.1.8-.2.8-.6v-2.2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.6 0-1.2.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3 0 0 1-.3 3.2 1.2a11.8 11.8 0 0 1 5.8 0c2.1-1.5 3.1-1.2 3.1-1.2.7 1.5.3 2.7.2 3 .7.8 1.2 1.9 1.2 3.1 0 4.3-2.7 5.3-5.3 5.6.4.4.8 1.1.8 2.2v3.2c0 .4.2.7.8.6A11.4 11.4 0 0 0 12 .9"/>',
+  mail:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/>',
+  copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H4q-1 0-1-2V5q0-2 2-2h9q2 0 2 2"/>',
+  open:'<path d="M14 3h7v7M21 3 10 14M10 4H5a2 2 0 0 0-2 2v13q0 2 2 2h13q2 0 2-2v-5"/>',
+  doc:'<path d="M5 2h9l5 5v15H5zM14 2v6h5m-10 4h6m-6 4h4"/>',
+  warn:'<path d="M10.5 4a1.7 1.7 0 0 1 3 0l8.5 15q.6 1.6-1.5 1.6h-17Q1.4 20.6 2 19zM12 9v4m0 3v.3"/>',
+  feedback:'<path d="M4 3h16q2 0 2 2v10q0 2-2 2H9l-6 4V5q0-2 1-2ZM12 7v3m0 3v.1"/>',
+  check:'<path d="m4 12 5 5L20 6"/>',home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3Z"/>',
+  list:'<path d="M4 5h16M4 12h16M4 19h16"/>',plus:'<path d="M12 4v16M4 12h16"/>',
+  shield:'<path d="M12 2q4 3 9 3v6q0 7-9 11-9-4-9-11V5q5 0 9-3Z"/><path d="m8 12 3 3 5-6"/>'
+}
+const icon = key => '<svg viewBox="0 0 24 24" aria-hidden="true">'+glyph[key]+'</svg>'
+const $ = selector => document.querySelector(selector)
+const all = selector => document.querySelectorAll(selector)
+all('[data-icon]').forEach(i=>i.outerHTML=icon(i.dataset.icon))
+const scenarios = {
+  phone:{
+    offline:['首次连不上 Mac','连不上 Mac，也能反馈','在重试之前保留现场。切到邮件，看哪些信息没有取得，再试试禁止复制。'],
+    dropped:['发送后断线','消息发出去了吗？','从连接页反馈，勾选最近异常。模拟重连后，原预览仍保留断线时的状态。'],
+    version:['网页和主机版本不合','两个版本对不上','版本提示的详细信息里就能打开反馈。主机版本只在私下摘要中出现。'],
+    pair:['配对失败','配对没成功','配对链接和二维码留在原页面。未登录时，只能看到当前页面的失败类别。'],
+    login:['登录失败','还没登录怎么办？','无需登录或重新尝试。打开邮件摘要，核对未取得的信息。']
+  },
+  work:{quota:['等待额度'],stall:['Worker 停滞'],away:['断线前的状态'],back:['重连后仍未确认'],empty:['未记录到异常'],relay:['中转加入结果未确认']},
+  cli:{stopped:['服务停止'],normal:['服务正常运行'],partial:['只读到部分时段'],failed:['日志不可读'],legacy:['旧版没有此命令']}
+}
+const address='vibench-support@intake.llc'
+const git='https://github.com/reorx/vibench/issues'
+const policy='https://github.com/reorx/vibench/security/policy'
+const lab=$('#lab'), page=$('#page'), veil=$('#veil'), content=$('#content'), cases=$('#cases')
+let mode, scene, channel, snap, opts, restored, minute, withEvents, specialFrom
+let clipboardKind='', copiedValue='', pending=false
+const sheetOpen=()=>!veil.hidden
+const workContext=()=>mode==='work'&&scene!=='relay'
+const debugOn=()=>workContext()&&$('#debug').checked
+const settings=$('#settings')
+const lost=()=>['dropped','away'].includes(scene)
+const clock=m=>'2026-12-20 12:'+String(m).padStart(2,'0')+' UTC'
+const action=(id,word,cls='small',pic='')=>`<button class="${cls}" data-act="${id}">${pic?icon(pic):''}${word}</button>`
+const pressed=(key,value)=>all('[data-'+key+']').forEach(b=>b.setAttribute('aria-pressed',b.dataset[key]===value))
+const warn=message=>`<div class="hint">${icon('warn')}<span>${message}</span></div>`
+const feedbackBtn=()=>action('open','反馈问题','report','feedback')
+const helpBtn=()=>action('relay','联系维护者','small','mail')
+function paintRecovery() {
+  $('#recover').hidden=!lost()||restored
+}
+function paintGuide() {
+  const [,title,desc]=scenarios[mode][scene]
+  $('#guideTitle').textContent=title||''
+  $('#guideText').textContent=desc||''
+  $('#steps').hidden=mode!=='phone'
+  $('#steps').innerHTML=['查看反馈入口','预览公开模板','选择邮件诊断信息'].map((t,i)=>`<button data-step="${['entry','public','mail'][i]}"><span>0${i+1}</span>${t}<i class="spacer"></i>${icon('right')}</button>`).join('')
+  $('#disclaimer').textContent=mode==='cli'?'以下是模拟输出，没有运行命令。':'复制会写入剪贴板。外部跳转只演示去向，不会提交 Issue 或发送邮件。'
+  if(workContext()) $('#disclaimer').textContent=debugOn()?'已开启 Debug 模式。点工作页标题，在 Inspect context 旁点「反馈问题」。':'在左栏「界面设置」里勾选「Debug 模式」，再点工作页标题。'
+  paintRecovery()
+}
+
+function phonePage(){
+  if(scene==='dropped') return `<div class="note-page">
+    <h2>连接</h2>
+    ${restored?'<p class="dim">已重新连接</p>':warn('正在重新连接…')}
+    <div class="line"><b>连接方式</b></div>
+    <dl class="notes"><div><dt>当前方式</dt><dd>直连</dd></div><div><dt>状态</dt><dd>${restored?'已连接':'直连连不上'}</dd></div>
+    <div><dt>上次断线</dt><dd>约 2 分钟前</dd></div><div><dt>推送通道</dt><dd>${restored?'已连接':'断开'}</dd></div></dl>
+    <div class="line"><b>版本</b></div>
+    <dl class="notes"><div><dt>网页</dt><dd>API 157 · 隧道 1</dd></div><div><dt>主机</dt><dd>API 157 · 隧道 1</dd></div></dl>
+    ${action('open','反馈问题','report btn','feedback')}
+  </div>`
+  const [title,body,cta]={
+    offline:['你的 Mac 现在不在线','Mac 可能关机、睡眠或断网了，也可能 Vibench 没在运行。会自动重试，不用操作。','现在重试'],
+    pair:['配对没有完成','配对链接已失效。请在 Mac 的账号页生成新的配对链接。','重新配对'],
+    login:['登录没有完成','请再试一次，用这台设备的通行密钥登录。','用通行密钥登录'],
+    version:['暂时不能使用','网页与主机的版本对不上。请先在 Mac 上升级 Vibench。','重新检查']
+  }[scene]
+  return `<div class="shell"><div class="logo">VIBENCH</div><h2>${title}</h2><p>${body}</p>
+    ${scene==='offline'?'<p class="retry">8 秒后自动重试</p>':''}
+    ${scene==='version'?'<details open><summary>详细信息</summary>网页 API 157 · 主机 API 152<br>隧道 1<br>'+feedbackBtn()+'</details>':''}
+    ${action('retry',cta,'btn','reset')}${scene==='version'?'':feedbackBtn()}
+    <p class="version">网页 构建 51b63caaaf04 · API 157 · 隧道 1</p></div>`
+}
+function workPage(menu){
+  const quota=scene==='quota',stalled=scene==='stall'
+  if(scene==='relay') return `<div class="shell"><h2>加入官方中转</h2>
+    <p>加入结果未确认。请先检查本机状态，不要重新提交准入码。</p>
+    ${action('checklocal','检查本机状态','btn','refresh')}${helpBtn()}</div>`
+  const cards=[['T12','整理文章分类'],['T13','检查旧链接跳转'],['T14','在手机上预览目录']]
+  const state=quota?'等额度':'空闲'
+  return `<div class="desk">
+   <aside class="col side left">
+    <div class="panehead dim">${icon('home')} › ${icon('desk')}<span class="spacer"></span>${icon('list')}</div>
+    <div class="panehead mobile-only"><b>全局</b><span class="spacer"></span><button class="tap" data-act="global-close" aria-label="关闭全局">${icon('close')}</button></div>
+    <div class="section"><h3>Status</h3><p>旧文章已迁移到新目录，正在核对链接。</p><p>接下来检查手机上的目录样式。</p></div>
+    <div class="section"><h3>Flags <small class="dim">0</small></h3>没有 Flag</div>
+    <div class="section"><h3>Tasks <small class="dim">3</small></h3>
+    ${cards.map(([id,text],i)=>`<div class="node"><i class="${i===0?'done':''}"></i><div><code class="dim">${id}</code>　${text}<small>${['已完成','link-check','待开始'][i]}</small></div></div>`).join('')}</div>
+    <div class="section"><h3>Decisions <small class="dim">1</small></h3><code>D7</code>　保留旧链接</div>
+    <div class="section"><h3>Artifacts <small class="dim">0</small></h3>没有 Artifact</div>
+    <button class="view-settings" data-act="settings">${icon('gear')}界面设置${icon('down')}</button>
+   </aside>
+   <article class="col">
+    <header class="panehead"><button class="titlecase" data-act="menu" aria-expanded="${menu}"><span>迁移技术博客</span>${icon('down')}</button>
+      <div class="state"><i></i>${state}</div><span class="spacer"></span>${icon('list')}<button class="tap mobile-only" data-act="global" aria-label="查看全局">${icon('panels')}</button></header>
+    <div class="thread">
+      ${lost()&&!restored?warn('正在重新连接…'):''}
+      <p class="bubble">把旧文章按年份归档，保留原来的访问地址。</p>
+      <p class="dim">新建 Task　<span class="text">T12</span>　整理文章分类</p>
+      <p>文章可以按原来的年份归档。标签页还在使用旧的文件地址，我会一起检查。</p>
+      <p class="dim">完成 Task　<span class="text">T12</span>　整理文章分类</p>
+      <p class="bubble">先确认旧链接还能打开，再看手机上的目录。</p>
+      <p class="dim">打开 Worker　<span class="text">link-check</span>　检查旧链接跳转</p>
+      <p>已按年份整理好目录。我会先核对旧链接和新地址的对应关系。</p>
+    </div>
+    ${quota?warn('额度用完了，恢复后会自动继续。'):''}
+    <div class="composer">对 Coordinator 说…<div class="flex">${icon('plus')}<span class="spacer"></span>${icon('right')}</div></div>
+   </article>
+   <aside class="col side"><header class="panehead"><b>Workers</b><span class="spacer"></span>${icon('plus')}</header>
+    <div class="section"><h3>${stalled?'工作中':'空闲'}</h3>
+      <div class="node"><i class="round"></i><div>link-check<small>${stalled?'停滞 · 16 分钟没有输出':'已交回总结'}</small></div><time>16 分</time></div>
+      ${stalled?'<hr><h3>空闲</h3>':''}
+      <div class="node"><i class="round"></i><div>index-review<small>目录检查完毕</small></div><time>21 分</time></div></div></aside>
+   ${menu?`<div class="menu" role="dialog" aria-label="Coordinator 的菜单"><div class="line"><span>博客 · Mac · <code>~/blog</code> <span class="dim idcopy">${icon('copy')} 复制 ID</span></span>
+    <div class="title-actions"><span class="link">在新窗口打开</span><span class="link">工作报告</span>
+      ${debugOn()?'<span class="link">Inspect context ↗</span><button type="button" class="link" data-act="open">反馈问题</button>':''}
+      <span class="link">改名</span><span class="link end">End</span></div></div>
+    <div class="line">当前会话 ${icon('info')}<span class="spacer"></span><span class="link">换个模型</span><span class="link">换一条会话</span></div>
+    <div class="session"><span><small>模型</small><br>Codex</span><span><small>用时</small><br>24 分钟</span><span><small>最近活动</small><br>5 分钟前</span><span><small>上下文</small><br>62K / 258K</span></div>
+    <div class="track"></div><div class="line"><small>已用 62K</small><span class="spacer"></span><small>自动换会话　150K　 默认 150K</small></div>
+    <hr><div class="line">配置文件<span class="spacer"></span><span class="link">重新读取</span></div>
+    <small>读项目　可以</small></div>`:''}
+  </div>`
+}
+function background(menu=false){
+  page.innerHTML=mode==='phone'?phonePage():workPage(menu)
+}
+function showSettings(){
+  page.inert=true
+  settings.hidden=false
+  $('.settings-box').focus({preventScroll:true})
+}
+function hideSettings(){
+  const menu=!!page.querySelector('.menu')
+  settings.hidden=true
+  page.inert=false
+  background(menu)
+  paintGuide()
+  page.querySelector('.titlecase')?.focus({preventScroll:true})
+}
+function freeze(){
+  const signed=workContext()||scene==='dropped'
+  const after=scene==='back'||restored
+  const hosted=!workContext()||['away','back'].includes(scene)
+  const hasEvents=signed&&(lost()||after)
+  const events=hasEvents?['约 2 分钟前　写请求 · 结果未确认','约 2 分钟前　直连连不上']:[]
+  if(after) events.push('不到 1 分钟前　已重新连接')
+  const status={
+    offline:'经中转 · Mac 现在不在线',pair:'配对失败 · 链接已失效',
+    version:'版本不一致',login:'登录未完成'
+  }[scene] || (hosted?'直连 · '+(after?'已连接':'直连连不上'):'本机入口')
+  const host=scene==='version'?'主机 API 152 · 隧道 1':signed||scene==='login'?'主机 API 157 · 版本一致':'主机版本未取得'
+  const connection=['网页 API 157'+(hosted?' · 隧道 1':''),'网页构建 51b63caaaf04',host,status]
+  if(signed) {
+    connection.push('推送通道'+(lost()&&!after?'断开':'已连接'))
+    if(hosted) connection.push('约 2 分钟前断线 · 重连 '+Number(after)+' 次')
+    if(hasEvents) connection.push('写请求结果未确认 1 次')
+  } else connection.push('推送通道状态未取得')
+  const work=debugOn()?[
+    'Coordinator 未结束 · '+(scene==='quota'?'等额度 1–5 分钟':'空闲'),
+    '最近活动约 5 分钟前 · 重试 0 次',
+    scene==='stall'?'Worker 工作中 1（停滞 1）· 空闲 1':'Worker 空闲 2 · 停滞 0',
+    'Agent · Codex'
+  ]:null
+  return {at:clock(minute),signed,events,connection,work,prior:lost()&&!after,hosted,source:hosted?'托管网页':'本机网页'}
+}
+function publicTemplate(source,hosted){
+  return [
+    'Vibench · '+source+' · API 157'+(hosted?' · 隧道 1':''),
+    '',
+    '- 发布版本（不知道可填未知）',
+    '- 浏览器与系统大版本',
+    '',
+    '复现步骤',
+    '1. 打开…',
+    '2. 点击…',
+    '',
+    '- 预期结果',
+    '- 实际现象',
+    '- 出现频率（每次 / 偶尔 / 仅一次）'
+  ].join('\n')
+}
+function summary(){
+  const lines=['Vibench 诊断 v1 · 网页 · 仅供私下排查',snap.at+' · '+snap.source]
+  if(opts.work) lines.push('',snap.prior?'[工作状态 · 断线前最后看到]':'[工作状态 · 当前页面]',...snap.work)
+  if(opts.events) lines.push('','[本标签页 · 最近 10 分钟]',...snap.events)
+  if(opts.base) lines.push('','[连接 · 本次打开以来]',...snap.connection)
+  return lines.join('\n')
+}
+function preview(label,privateOnly=false){
+  return `<div class="sheet"><div class="cap">${icon(privateOnly?'mail':'doc')}<b>${label}</b><span class="spacer"></span><button class="small jump" data-act="bottom" aria-label="查看预览末尾"></button>${action('select','全选')}</div><pre tabindex="0" aria-label="复制范围" class="copytext" id="payload"></pre></div>`
+}
+const recipient=()=>`<div class="recipient"><span class="dim">收件人</span><b id="address">${address}</b><span class="spacer"></span>${action('address','复制地址','small','copy')}</div>`
+const otherRoutes=()=>`<div class="links">${action('security','报告安全漏洞') }${action('relay','中转资格问题')}</div>`
+function opt(key,label,detail,disabled=false){
+  return `<label class="${disabled?'disabled':''}"><input type="checkbox" data-opt="${key}" ${opts[key]?'checked':''} ${disabled?'disabled':''}><span><b>${label}</b><small>${detail}</small></span></label>`
+}
+function mailOptions(){
+  const count=snap.events.length
+  return `<div class="options">
+    ${opt('base','版本和连接',snap.signed?'当前网页 · 连接方式、断线与请求结果':'仅限本页已有信息，不会再联系主机')}
+    ${opt('events','最近异常'+(count?' · '+count+' 条':''),!snap.signed?'尚未登录，未记录异常':count?'本标签页近 10 分钟，最多 20 条，刷新清空':'本标签页近 10 分钟未记录到异常',!count)}
+    ${snap.work?opt('work','这个 Coordinator 的工作状态',(snap.prior?'断线前最后看到 · ':'')+'运行状态、Worker 计数和 Agent 种类'):''}
+  </div>`
+}
+
+function previewStatus(){
+  const clipboardRisk=(channel==='public'&&clipboardKind==='mail')
+  if(clipboardRisk) return status('剪贴板里可能还有私下摘要。请先复制公开模板，粘贴后再检查。','warn')
+  if(clipboardKind==='address'&&channel==='mail') return status('已复制邮箱地址。要粘贴摘要，请重新复制摘要。','info')
+  if(copiedValue&&copiedValue!==$('#payload')?.textContent&&channel==='mail') return status('预览已变化。请先重新复制，粘贴后再核对。','warn')
+  const line=channel==='public'?'只有你在 GitHub 提交后，内容才会公开。':channel==='mail'?'仅在本机生成。请核对收件人和粘贴内容，邮件不保证保密。':'请先核对收件人。邮件不保证保密。'
+  $('#feedback').innerHTML=`<div class="footertext">${icon('info')}<span>${line}</span></div>`
+}
+function status(message,tone='ok'){
+  $('#feedback').innerHTML=`<div class="message" data-tone="${tone}">${icon(tone==='ok'?'check':tone==='warn'?'warn':'info')}<span>${message}</span></div>`
+}
+function payload(){
+  if(channel==='public') $('#payload').textContent=publicTemplate(snap.source,snap.hosted)
+  if(channel==='mail') $('#payload').textContent=summary()
+  if($('#payload')){
+    const count=$('#payload').textContent.split('\n').length
+    $('.jump').innerHTML='共 '+count+' 行'+icon('down')
+  }
+  previewStatus()
+}
+function showChannel(next){
+  if(next===channel&&sheetOpen()) return
+  if(next==='relay'||next==='security') specialFrom=channel
+  if(next==='public') {
+    opts={base:true,events:false,work:false}
+    copiedValue=''
+  }
+  channel=next
+  pressed('channel',channel)
+  pressed('step',channel)
+  const regular=['public','mail'].includes(channel)
+  $('.channels').hidden=!regular
+  $('#regenerate').hidden=channel!=='mail'
+  $('#title').textContent=regular?'反馈问题':channel==='relay'?'核对中转资格':'报告安全漏洞'
+  const mailButton=action('blank','打开空白邮件','btn','open')
+  if(next==='public'){
+    content.innerHTML=`<p class="desc">复制模板，到 GitHub 新建 Issue，粘贴后补上复现步骤。不方便公开，或要提供诊断信息，请选邮件。</p>
+      ${preview('公开模板 · 复制全文')}
+      ${warn('请隐去项目名和真实消息，不要贴诊断摘要、终端输出或未遮挡的截图。')}
+      ${otherRoutes()}`
+    $('#actions').innerHTML=action('github','打开 GitHub Issues','btn','open')+action('copy','复制公开模板','btn main','copy')
+  } else if(next==='mail'){
+    content.innerHTML=`${recipient()}<p class="dim">只复制下方预览。关闭后丢弃，不含对话、代码或原始日志。</p>
+      ${mailOptions()}
+      ${preview('私下摘要 · 复制全文',true)}
+      <p class="dim">请另写发生时间、时区和当时的操作，可附公开 Issue 链接。也可以只写现象。</p>
+      <details><summary class="small">需要 Mac 上的诊断信息？</summary><p class="dim">在 Mac 终端运行 <code>vibench diagnostics</code>。需要最近的主机事件时，加上 <code>--events</code>。检查后只复制两条标记之间的内容，和网页摘要贴在同一封邮件里。</p></details>
+      ${otherRoutes()}`
+    $('#actions').innerHTML=mailButton+action('copy','复制诊断摘要','btn main','copy')
+  } else {
+    content.innerHTML=`<div class="support">${specialFrom?action('return','‹ 返回反馈问题'):''}
+      ${recipient()}
+      ${next==='security'?`<h3>请勿公开提交漏洞</h3>
+      <p>请通过邮件说明漏洞、可能的影响、复现步骤及受影响的版本。请给维护者时间核实和修复。</p>
+      ${action('policy','查看安全政策','small','open')}`:
+      `<h3>请用申请时的邮箱联系维护者</h3>
+      <p>如果加入结果未确认，先回到 Mac 的加入页面点「检查本机状态」。仍不确定就写信说明情况，不要重复提交。</p>`}
+      ${warn('请勿附上准入码、配对链接、二维码、验证码或其他凭据。')}</div>`
+    $('#actions').innerHTML=action('close','返回原页面','btn')+action('blank','打开空白邮件','btn main','mail')
+  }
+  content.scrollTop=0
+  payload()
+  $('.dialog').focus({preventScroll:true})
+}
+function openDialog(next='public'){
+  if(workContext()&&!debugOn()) return dismiss(true)
+  background()
+  page.inert=true
+  snap=freeze()
+  opts={base:true,events:false,work:false}
+  channel=null
+  veil.hidden=false
+  showChannel(next)
+}
+function dismiss(menu=false){
+  settings.hidden=true
+  veil.hidden=true
+  page.inert=false
+  content.replaceChildren()
+  $('#feedback').replaceChildren()
+  channel=snap=opts=specialFrom=null
+  copiedValue=''
+  pressed('step','entry')
+  background(menu)
+  if(!menu) page.querySelector('.titlecase,[data-act=open],[data-act=relay]')?.focus({preventScroll:true})
+}
+function selectText(target){
+  const range=document.createRange()
+  target.scrollIntoView({block:'nearest'})
+  range.selectNodeContents(target)
+  const selection=window.getSelection()
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
+async function copy(which){
+  if(pending) return
+  const target=which==='address'?$('#address'):$('#payload')
+  const value=target.textContent,kind=which==='address'?'address':channel
+  pending=true
+  try{
+    if($('#deny').checked||!navigator.clipboard?.writeText) throw new Error()
+    await navigator.clipboard.writeText(value)
+    clipboardKind=kind
+    if(!sheetOpen()) return
+    if(kind!=='address') copiedValue=value
+    if(!target.isConnected||target.textContent!==value) return previewStatus()
+    status(kind==='address'?'已复制邮箱地址。粘贴收件人后再复制摘要。':'已复制，还没有发送。')
+  }catch{
+    if(!target.isConnected) return
+    status('无法自动复制。请手动复制选中的'+(which==='address'?'邮箱地址。':'全文，或长按文字选择。'),'warn')
+    selectText(target)
+    if(kind==='mail') clipboardKind='mail'
+  }finally{
+    pending=false
+  }
+}
+function renderCLI(){
+  const legacy=scene==='legacy',stopped=scene==='stopped'
+  const lines=['Vibench 诊断 v1 · Mac · 仅供私下排查',clock(36),'安装版本 1.1.1 · 未发现中断的升级',
+    '主服务　已加载 · '+(stopped?'未运行 · 重启 2 次':'正在运行 · 重启 0 次'),
+    '设备服务　已加载 · 正在运行 · 重启 0 次',
+    '主服务'+(stopped?'不可达 · 监听状态未取得':'可达 · 监听成功'),
+    stopped?'本机设备状态未取得 · 其他设备在线数未取得':'本机设备在线 · 已就绪 · 其他设备在线 0 台',
+    stopped?'缺失的系统授权未取得':'未发现缺失的系统授权']
+  if(withEvents){
+    lines.push('','[主机事件 · 最近 10 分钟 · 可能涉及其他项目]')
+    const events={
+      stopped:['约 3 分钟前　设备服务 · 设备连接断开 × 1','约 2 分钟前　设备服务 · 设备握手超时 × 3'],
+      normal:['两项服务均未识别到已知事件。'],
+      partial:['主服务仅覆盖最近 4 分钟，较早的记录未取得。','约 2 分钟前　主服务 · 设备连接超时 × 1','设备服务未识别到已知事件。'],
+      failed:['主服务日志无法读取。','设备服务日志无法读取。']
+    }
+    lines.push(...events[scene],'只统计可读取记录中已知的五类故障。')
+  } else lines.push('未选取主机事件，未读取日志。')
+  const template='Vibench 版本（不知道可填未知）\n浏览器与系统大版本\n复现步骤\n预期结果\n实际现象\n出现频率'
+  $('#cli').innerHTML=legacy?`<div class="terminalguide"><h2>命令不可用时，手填复现信息</h2></div>
+    <div class="terminal"><div class="terminal-head">公开反馈模板</div><pre class="copytext" id="sample">${template}</pre></div>
+    <div>${action('range','选中模板','btn','doc')}</div>
+    <footer>不用先升级或重启。只写能公开的步骤和现象，不贴整份终端输出。不便公开时写信给 ${address}。</footer>`:
+    `<div class="group" aria-label="切换命令示例">
+      <button data-act="basic" aria-pressed="${!withEvents}">基础诊断</button>
+      <button data-act="events" aria-pressed="${withEvents}">附近期事件 <code>--events</code></button></div>
+    <div class="terminalguide"><p>${withEvents?'额外读取主机上两项服务的日志，只列已识别的事件。':'网页打不开时，在 Mac 上打开终端，在 Agent 会话外运行。默认不读取日志。'}</p>
+      ${action('range','选中可复制范围','btn','doc')}</div>
+    <div class="terminal"><div class="terminal-head"><span class="lights"></span>终端 <span class="dim">— zsh</span></div>
+    <div class="transcript"><div class="command">% <b>vibench diagnostics${withEvents?' --events':''}</b></div>
+      <strong>仅供私下排查。请先检查，再复制两条标记之间的内容。</strong>
+      <div class="marker">----- 诊断摘要开始 -----</div><pre id="sample">${lines.join('\n')}</pre><div class="marker">----- 诊断摘要结束 -----</div>
+      <div>请勿复制提示符、命令或原始日志。${withEvents?'':'如需近期主机事件，另运行 vibench diagnostics --events。'}</div>
+      <div>把摘要与网页信息放在同一封邮件里，另写发生时间和时区，发给 ${address}。</div>
+      <div class="dim">% ▏</div></div></div>
+    <footer>“选中可复制范围”仅供原型演示。实际终端只输出上面的纯文本，用户手动选择、复制。邮件不保证保密，发送前请核对收件人和内容。</footer>`
+}
+
+function setScene(name,view){
+  settings.hidden=true
+  scene=name
+  cases.value=name
+  restored=false
+  minute=36
+  paintGuide()
+  if(mode==='cli') {
+    if(view) withEvents=view==='events'
+    renderCLI()
+  } else if(view==='settings'&&workContext()){
+    dismiss(true)
+    showSettings()
+  } else if(view==='entry'||scene==='relay'||(workContext()&&!debugOn())) dismiss(workContext())
+  else openDialog(view==='mail'?'mail':'public')
+}
+function start(screen='phone',view,example){
+  if(view==='reset'){
+    for(const box of settings.querySelectorAll('input')) box.checked=box.defaultChecked
+    view=screen==='work'?'entry':undefined
+  }
+  mode=screen
+  lab.dataset.mode=screen
+  pressed('screen',screen)
+  $('#frame').hidden=screen==='cli'
+  $('#cli').hidden=screen!=='cli'
+  $('#deny').checked=false
+  channel=snap=opts=specialFrom=null
+  copiedValue=''
+  page.replaceChildren()
+  content.replaceChildren()
+  veil.hidden=true
+  withEvents=false
+  const options=Object.entries(scenarios[mode])
+  cases.innerHTML=options.map(([key,[name]])=>`<option value="${key}">${name}</option>`).join('')
+  setScene(options.some(([key])=>key===example)?example:options[0][0],view)
+}
+function mockNote(text){
+  page.querySelector('.mocknote')?.remove()
+  page.insertAdjacentHTML('beforeend',`<div class="mocknote" role="status">${text}${action('hide','知道了','')}</div>`)
+}
+function showTheme(){
+  $('#theme').innerHTML=icon(document.documentElement.dataset.theme==='dark'?'sun':'moon')
+}
+function chooseChannel(target){
+  if(!sheetOpen()) openDialog(target)
+  else showChannel(target)
+}
+function handle(button){
+  const {screen,step,channel:next,act}=button.dataset
+  if(screen) return start(screen,screen==='work'?'entry':undefined)
+  if(step==='entry'||act==='entry') return dismiss(workContext())
+  if(step||next) return chooseChannel(step||next)
+  switch(act){
+    case 'theme':
+      document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'
+      return showTheme()
+    case 'reset':return start(mode,'reset')
+    case 'global':
+      background()
+      return $('.left').classList.add('open')
+    case 'global-close':return $('.left').classList.remove('open')
+    case 'settings':return showSettings()
+    case 'settings-close':return hideSettings()
+    case 'recover':
+      restored=true
+      minute=Math.min(58,minute+1)
+      background()
+      paintRecovery()
+      if(sheetOpen()) status('模拟重连成功。预览保留断线时的内容。','info')
+      else mockNote('已模拟重连。')
+      return
+    case 'regenerate':
+      minute=Math.min(59,minute+1)
+      snap=freeze()
+      channel=null
+      showChannel('mail')
+      if(!copiedValue) status('已按当前页面重新生成。没有重新请求主机。','info')
+      return
+    case 'close':return dismiss()
+    case 'open':return openDialog()
+    case 'bottom':return $('#payload').scrollIntoView({block:'end'})
+    case 'menu':return background(button.getAttribute('aria-expanded')!=='true')
+    case 'select':return selectText($('#payload'))
+    case 'copy':return copy('text')
+    case 'address':return copy('address')
+    case 'github':
+      return status((clipboardKind==='mail'?'请勿粘贴剪贴板中的私下摘要。':'')+'原型仅展示去向。新窗口不会带上任何正文。<code>'+git+'</code>','info')
+    case 'blank':return status('原型仅展示去向。邮件只填收件人，不带主题和正文。<code>'+address+'</code>','info')
+    case 'policy':return status('原型仅展示安全政策地址。<code>'+policy+'</code>','info')
+    case 'security':
+    case 'relay':return chooseChannel(act)
+    case 'return':return showChannel(specialFrom)
+    case 'basic':
+    case 'events':
+      withEvents=act==='events'
+      return renderCLI()
+    case 'range':return selectText($('#sample'))
+    case 'retry':return mockNote('原型保留原有操作，不发起网络请求。')
+    case 'checklocal':return mockNote('模拟检查后仍未确认。请联系维护者，不要重试或发送准入码。')
+    case 'hide':return button.parentElement.remove()
+  }
+}
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button')
+  if(button) return handle(button)
+  if(event.target===settings) return hideSettings()
+  if(!settings.hidden) return
+  if(event.target===veil) dismiss()
+  if(page.querySelector('.menu')&&!event.target.closest('.menu')) background()
+})
+cases.addEventListener('change',()=>setScene(cases.value,mode==='cli'?undefined:mode==='work'&&!sheetOpen()?'entry':channel==='mail'?'mail':'public'))
+content.addEventListener('copy',()=>{
+  if(channel==='mail'&&window.getSelection()?.containsNode($('#payload'),true)) clipboardKind='mail'
+})
+content.addEventListener('change',event=>{
+  const key=event.target.dataset.opt
+  if(!key) return
+  opts[key]=event.target.checked
+  payload()
+})
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'){
+    if(!settings.hidden) hideSettings()
+    else if(sheetOpen()) dismiss()
+    else if(page.querySelector('.left.open')) $('.left').classList.remove('open')
+    else if(page.querySelector('.menu')) background()
+  }
+  const modal=settings.hidden?veil:settings
+  if(event.key!=='Tab'||modal.hidden||!modal.contains(event.target)) return
+  const controls=[...modal.querySelectorAll('button:not([disabled]),input:not([disabled]),summary,[tabindex="0"]')].filter(el=>el.getClientRects().length>0)
+  const first=controls[0],last=controls.at(-1)
+  if(event.shiftKey&&(event.target===first||event.target===modal.querySelector('[role=dialog]'))){event.preventDefault();last.focus()}
+  if(!event.shiftKey&&event.target===last){event.preventDefault();first.focus()}
+})
+function route(){
+  const [screen,view,example]=location.hash.slice(1).split('/')
+  start(Object.hasOwn(scenarios,screen)?screen:'phone',view,example)
+}
+window.addEventListener('hashchange',route)
+showTheme()
+route()
+</script>
+</body>
+</html>

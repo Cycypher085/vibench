@@ -48,6 +48,7 @@ function harness() {
     (...args: unknown[]) =>
       new Promise((resolve, reject) => calls.push({ name, args, resolve, reject }));
   const api = {
+    inspectContext: () => ({ directory: call('directory') }),
     listItems: call('listItems'),
     listCoordinators: call('list'),
     markCoordinatorRead: call('read'),
@@ -57,6 +58,7 @@ function harness() {
     takeOverCoordinatorWorker: call('takeOver'),
     handBackCoordinatorWorker: call('handBack'),
     interruptCoordinatorWorker: call('interrupt'),
+    archiveCoordinatorWorker: call('archive'),
     cancelCoordinatorMessage: call('cancel'),
     renameCoordinator: call('rename'),
     reloadCoordinatorPreference: call('reload'),
@@ -80,6 +82,21 @@ function harness() {
 }
 
 type Harness = ReturnType<typeof harness>;
+
+it('context reads survive opening the push stream but cannot cross a logout', async () => {
+  const { coordinators, take } = harness();
+  const read = () => coordinators.inspect(ID, new AbortController().signal, (api) => api.directory());
+  const initial = read();
+  const request = await take('directory');
+  coordinators.ready();
+  request.resolve({ sessions: [] });
+  await expect(initial).resolves.toEqual({ sessions: [] });
+  const late = read();
+  const stale = await take('directory');
+  coordinators.forget();
+  stale.resolve({ sessions: [] });
+  await expect(late).rejects.toMatchObject({ name: 'AbortError' });
+});
 
 const said = (seq: number, text = `m${seq}`, inBatch: number | null = null) => userSays(seq, AT, text, inBatch);
 
@@ -581,7 +598,7 @@ describe('命令的回包', () => {
     expect(shown(h)).toEqual([1]);
   });
 
-  it('发给 Worker、交回、打断：回执里的 entry 按 seq 合进 Thread，再读一次确认', async () => {
+  it('发给 Worker、交回、打断和归档的回执按 seq 合进 Thread，再读一次确认', async () => {
     const h = harness();
     await opened(h);
     const sent = h.coordinators.send(ID, '  话\n', [], { to: 'builder', via: 'session' });
@@ -598,12 +615,16 @@ describe('命令的回包', () => {
     for (const [name, run] of [
       ['handBack', () => h.coordinators.handBack(ID, 'builder')],
       ['interrupt', () => h.coordinators.interruptWorker(ID, 'builder')],
+      ['archive', () => h.coordinators.archiveWorker(ID, 'builder')],
     ] as const) {
       const done = run();
       const action = await h.take(name);
       expect(action.args).toEqual(name === 'handBack' ? [ID, 'builder', true] : [ID, 'builder']);
-      const seq = name === 'handBack' ? 2 : 3;
-      const record = systemEvent(seq, AT, { event: 'handed_back', worker: 'builder' });
+      const seq = held.length + 1;
+      const record = systemEvent(seq, AT, {
+        event: name === 'archive' ? 'worker_archived' : name === 'interrupt' ? 'interrupt_requested' : 'handed_back',
+        worker: 'builder',
+      });
       held.push(record);
       action.resolve({ rev: 10 + seq, entry: record });
       await done;

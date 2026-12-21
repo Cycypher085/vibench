@@ -1,4 +1,5 @@
 import { cn } from 'cn';
+import { FeedbackButton } from '@/app/FeedbackButton.tsx';
 import { ArrowRightLeft, Link2Off, X } from 'lucide-react';
 import { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -171,8 +172,9 @@ function Toast({
           {notice.retry}
         </p>
       )}
-      {(action || notice.disconnect || notice.relay) && (
+      {(!restored || action || notice.disconnect || notice.relay) && (
         <div className="mt-2 flex flex-wrap justify-end gap-1.5">
+          {!restored && <FeedbackButton className="mr-auto" />}
           {notice.disconnect && onDisconnect && (
             <Button type="button" variant="ghost" size="sm" onClick={onDisconnect}>
               <Link2Off />

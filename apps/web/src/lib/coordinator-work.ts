@@ -1,4 +1,4 @@
-import { NOTIFY, stepWords } from './worker-steps.ts';
+import { MESSAGE_WORKER, NOTIFY, stepWords } from './worker-steps.ts';
 import type {
   AssistantTextItem,
   AuthMismatchItem,
@@ -15,7 +15,7 @@ import { firstLine, stallLength, switchWords } from './coordinator-thread.ts';
 import type { WorkerView } from './coordinator-view.ts';
 import { formatClock, formatSpan, formatWhen, tokenCount } from './format.ts';
 import { agentLabel, serverMessageLine } from './labels.ts';
-import { contextWords } from './session-facts.ts';
+import { contextMeter, contextWords } from './session-facts.ts';
 import { shortModel } from './session-card.ts';
 import { providerErrorWords, SIGNAL_BOX_AGENTS } from './device-error.ts';
 import { endsBlock } from './timeline.ts';
@@ -127,7 +127,12 @@ export interface WorkerStep {
 export function workerStep(activity: { text: string; since: string }, now: Date): WorkerStep {
   const [, tool = '', detail = ''] = /^(\S*)\s*([\s\S]*)$/.exec(activity.text)!;
   const words = stepWords({ name: tool, summary: detail });
-  const compact = words.kind === 'run' || tool === 'fileChange' || tool === 'imageView' || words.tool === NOTIFY;
+  const compact =
+    words.kind === 'run' ||
+    tool === 'fileChange' ||
+    tool === 'imageView' ||
+    words.tool === NOTIFY ||
+    words.tool === MESSAGE_WORKER;
   return {
     tool: compact ? words.tool : tool,
     detail: compact ? [words.object, ...(words.added ? [`+${words.added} −${words.removed}`] : [])].join(' ') : detail,
@@ -291,11 +296,23 @@ export function workerFailingNote(worker: Pick<WorkerView, 'failing' | 'failStre
   return `这个 Worker 连着失败了 ${worker.failStreak} 次${last}，程序不会再拉它起来。可以让 Coordinator 另开一个 Worker 接手，再归档它。在下面对它说话，它会重新开始。`;
 }
 
-const SWITCH_NOTE: Record<string, string> = {
-  dead: '这条会话不能用了。',
-  requested: '已要求换会话。',
-  cache_expired: '隔得久了，缓存已过期。',
-};
+// The server predicts the next input. A full bar alone does not imply a switch.
+function switchFeedback(worker: WorkerView) {
+  const why = worker.nextInputSwitch ?? (worker.switchRequested ? 'requested' : null);
+  const busy = worker.state?.state === 'working' ? '等这一轮做完，' : '';
+  switch (why) {
+    case 'requested':
+      return { notice: '', request: `已要求换会话。${busy}下一条消息会带着简报进入新会话。` };
+    case 'dead':
+      return { notice: '原会话不能用了，下一条消息会进入新会话。', request: '' };
+    case 'cache_expired':
+      return { notice: '缓存已过期，下一条消息会进入新会话。', request: '' };
+    case 'tokens':
+      return { notice: '下次派活或 @ 时换会话，直聊继续用当前会话。', request: '' };
+    default:
+      return { notice: '', request: '' };
+  }
+}
 
 export function workerInfoLine(worker: WorkerView) {
   const { contextUsage: usage, contextSwitch: limits } = worker;
@@ -315,47 +332,35 @@ export function workerInfoLine(worker: WorkerView) {
   };
 }
 
-export function workerContextCard(worker: WorkerView, now: Date) {
+export function workerContextCard(worker: WorkerView, now: Date, ended = false) {
   const { contextUsage: usage, contextSwitch: limits } = worker;
-  const window = usage?.windowTokens;
-  const total = window ? ` / ${tokenCount(window)}` : '';
-  const amount =
-    usage?.usedTokens != null
-      ? `${tokenCount(usage.usedTokens)}${total} token · ${formatWhen(usage.at, now)}更新`
-      : usage?.percent != null
-        ? `${formatWhen(usage.at, now)}更新`
-        : '它的第一个回合结束后会有读数。';
-  const card = { amount, lead: '', rule: '', cache: '' };
-  if (worker.status === 'archived') return { ...card, rule: '已归档。重新启用后接着用这条会话。' };
-  if (worker.failing) return { ...card, rule: '连着失败，已停止自动拉起。请查看会话顶部的出错说明。' };
-  const why = worker.nextInputSwitch ?? (worker.switchRequested ? 'requested' : null);
-  if (why && why !== 'tokens') {
-    const direct = why === 'cache_expired' ? '直接说也算。' : '';
-    const busy = worker.state?.state === 'working' ? '等这一轮做完，' : '';
-    return {
-      ...card,
-      lead: SWITCH_NOTE[why] ?? `${switchWords(why)}。`,
-      rule: `${busy}下一条发给它的话会进一条新会话，带着简报。${direct}`,
-    };
-  }
-  if (!limits) return { ...card, rule: '它不会因为用量自动换会话，只有 advisor 会。会话坏了、恢复不了时才换。' };
-  const line = tokenCount(limits.tokens, 'exact');
-  const cache = `另外，隔得久了、提示词缓存过期时，用量只要超过 ${tokenCount(limits.cacheTokens, 'exact')} token，下一条话就会换，直接说也算。`;
-  if (window && window < limits.tokens)
-    return {
-      ...card,
-      cache,
-      rule: `这个模型的窗口只有 ${tokenCount(window)} token，比换会话的线（${line} token）还小，所以不会因为用量换。`,
-    };
-  const ratio = window ? `（窗口的 ${Math.round((limits.tokens / window) * 100)}%）` : '';
-  const over = why === 'tokens' || (usage?.usedTokens ?? 0) > limits.tokens;
-  const prefix = over ? '' : `用到 ${line} token${ratio}以后，`;
-  return {
-    amount,
-    cache,
-    lead: over ? `已过 ${line} token 的线。` : '',
-    rule: `${prefix}Coordinator 下次给它派活、或你在 Coordinator 栏 @${worker.name} 时，会换一条新会话，带着简报接着做。在这里直接对它说话不会因为用量换。`,
+  const blocked = ended || worker.status === 'archived' || worker.failing;
+  const meter = contextMeter(usage, blocked ? null : (limits?.tokens ?? null), now);
+  const card = {
+    ...meter,
+    blocked,
+    cache: '',
+    notice: '',
+    request: '',
   };
+  if (blocked) {
+    const rule = ended
+      ? 'Coordinator 已结束。Reopen 后可以继续。'
+      : worker.status === 'archived'
+        ? '这个 Worker 已归档。重新启用后，会接着用原来的会话。'
+        : '连着失败，已停止自动拉起。请查看会话顶部的出错说明。';
+    return { ...card, rule };
+  }
+  const feedback = switchFeedback(worker);
+  if (!limits) {
+    return { ...card, ...feedback, rule: '这个 Worker 不会因为上下文用量自动换会话。原会话无法恢复时才会换。' };
+  }
+  const limit = tokenCount(limits.tokens, 'exact');
+  const rule = meter.outside
+    ? `窗口容量只有 ${tokenCount(usage!.windowTokens!, 'exact')} token，达不到 ${limit} token 的阈值。单看用量不会换会话。`
+    : `超过 ${limit} token 后，等 Worker 空闲，Coordinator 下次派活或你在 Coordinator 栏 @${worker.name} 时会换会话。直接在这里说话会继续用原会话。`;
+  const cache = `提示词缓存过期且用量超过 ${tokenCount(limits.cacheTokens, 'exact')} token 后，下一条消息会进入新会话，直接说也一样。`;
+  return { ...card, ...feedback, rule, cache };
 }
 
 /** The user can ask for a new session: an active full-context Worker not asked for one already, not at its failure cap. */
@@ -424,7 +429,11 @@ export function workerInputNote(
   item: Pick<UserMessageItem, 'origin'>,
 ): { text: string; place: 'above' | 'below' } | null {
   if (item.origin === undefined || item.origin === null) return { text: '你直接说的', place: 'below' };
-  if (item.origin === 'coordinator_brief' || item.origin === 'coordinator_handback')
+  if (
+    item.origin === 'coordinator_brief' ||
+    item.origin === 'coordinator_handback' ||
+    item.origin === 'coordinator_worker'
+  )
     return { text: serverMessageLine(item.origin, 'delivered'), place: 'above' };
   return null;
 }

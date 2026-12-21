@@ -16,7 +16,7 @@ tags:
 
 | # | 想法 | 定下的出处 |
 |---|---|---|
-| 1 | Worker 配对：成对创建、互相通信，含全文转发 | `brainstorm-9.md` D201 |
+| 1 | Worker 配对：成对创建和全文转发 | `brainstorm-9.md` D201 |
 | 2 | 打断并发送：一个工具 | D195 |
 | 3 | 运行中给 Worker 换 Model 或 Agent | D203 |
 | 4 | 接续一个已有的 Worker | D206 |
@@ -34,9 +34,9 @@ tags:
 | 16 | `read_status` 里做完的 Task 设上限 | `tech-design-1.md` 第 21 节，D290 |
 | 17 | `/btw`：顺便问一句，由 `ama` Worker 回答（**已定要做**） | 2026-12-04 和用户逐项讨论，记录就是这一条 |
 
-## 1. Worker 配对：成对创建、互相通信，含全文转发
+## 1. Worker 配对：成对创建和全文转发
 
-**是什么。** 两件事，是一体的，要做就一起做：
+互相通信已按 [Worker 消息计划](../../plans/2026-12-19-worker-messages.md) 实施。剩下两项备选：
 
 - **配对**：Router 可以成对地创建 Worker（比如验证的和被验证的），它们之间可以直接往返，不用每轮都经过 Router。往返的消息记进 Thread、不叫醒 Router，直到验证通过、出现阻塞或超过轮次上限（原提议是三轮）才叫醒它。
 - **全文转发**：把一条 Worker 回复的完整原文直接送给另一个 Worker，不经过 Router 的 context。原提议是 Router 的一个工具 `forward_entry(entry_id, to_worker, note?)`。

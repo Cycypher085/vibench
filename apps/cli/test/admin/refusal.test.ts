@@ -193,6 +193,18 @@ describe('inside a session', () => {
 });
 
 describe.concurrent('outside a session', () => {
+  test('invalid uninstall combinations rejected before touching the installation. Even preview is session restricted', async () => {
+    const home = fresh();
+    const env = { HOME: home, VIBENCH_HOME: join(home, 'root') };
+    for (const flags of [['--dry-run'], ['--full', '--yes'], ['--purge-data', '--full'], ['--full', '--full']]) {
+      const r = await run(['uninstall', ...flags], env);
+      expect(r.code).toBe(1);
+      expect(r.stderr).toContain('用法：vibench uninstall');
+    }
+    const preview = await run(['uninstall', '--full', '--dry-run'], { ...env, VIBENCH_DEVICE_HOME: '' });
+    expect(preview.stderr).toContain(SESSION_REFUSAL);
+    expect(written(home)).toEqual([]);
+  });
   test('--help points at the management commands; help --all lists them and the operations', async () => {
     const help = await run(['--help'], {});
     expect(help.stdout).toContain('vibench help --all');
@@ -202,6 +214,7 @@ describe.concurrent('outside a session', () => {
       'vibench issue',
       'vibench setup',
       'vibench upgrade --recover',
+      'vibench uninstall --full --dry-run',
       'vibench rollback',
       'vibench import-issues <目录>',
     ])

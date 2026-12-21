@@ -14,6 +14,7 @@
   white-space: nowrap;
 }
 .model-face .model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.model-face .model-power { display: inline-flex; align-items: center; gap: inherit; }
 .model-face .model-effort { opacity: 0.8; }
 .crd .model-pick {
   display: inline-flex;

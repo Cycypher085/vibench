@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pin, PinOff } from 'lucide-react';
+import { ArrowRightLeft, Info, Palette, Pin, PinOff, X } from 'lucide-react';
+import { Popover as PopoverPrimitive } from 'radix-ui';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx';
+import { pastSessionTarget } from '../../lib/coordinator-talk.ts';
 import type { WorkerDisplayInput } from '../../lib/api/types.ts';
 import { providerLabel } from '../../lib/claude-provider.ts';
 import { commandFailure } from '../../lib/coordinator-error.ts';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
-import { canSwitchWorker, workerContextCard, workerInfoLine, workerSessionOption } from '../../lib/coordinator-work.ts';
+import { canSwitchWorker, workerContextCard, workerModel, workerSessionOption } from '../../lib/coordinator-work.ts';
 import { agentLabel } from '../../lib/labels.ts';
-import { tokenCount } from '../../lib/format.ts';
 import { ClaudeAuthObservation } from '../session/ClaudeAuthObservation.tsx';
-import { HoverTip } from './HoverTip.tsx';
+import { workerTimes } from '../../lib/session-facts.ts';
+import { useNow } from '../workbench/use-now.ts';
+import { SessionFacts, TimingNote } from './SessionFacts.tsx';
+import { ModelFace } from './Models.tsx';
+import { Ic } from './parts.tsx';
+import { HoverPanel, HoverTip } from './HoverTip.tsx';
 
 export type WorkerDisplayAction = (name: string, input: WorkerDisplayInput) => Promise<void>;
 
@@ -21,16 +28,6 @@ const COLORS = [
   ['magenta', '品红'],
 ] as const;
 
-export function ContextBar({ line, large = false }: { line: ReturnType<typeof workerInfoLine>; large?: boolean }) {
-  if (line.percent === null && line.marker === null) return null;
-  return (
-    <span className={large ? 'wc-bar' : 'cbar'} aria-hidden="true">
-      <i style={{ width: `${Math.min(100, Math.max(0, line.percent ?? 0))}%` }} />
-      {line.marker !== null && <i className="tk" style={{ left: `${line.marker}%` }} />}
-    </span>
-  );
-}
-
 function useDisplay(worker: WorkerView, onDisplay?: WorkerDisplayAction) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -40,6 +37,7 @@ function useDisplay(worker: WorkerView, onDisplay?: WorkerDisplayAction) {
     setError('');
     try {
       await onDisplay(worker.name, input);
+      return true;
     } catch (error) {
       setError(commandFailure('display', error));
     } finally {
@@ -74,18 +72,172 @@ export function RowPin({ worker, onDisplay }: { worker: WorkerView; onDisplay: W
   );
 }
 
+function PanelHeader({ title, detail }: { title: string; detail?: string }) {
+  return (
+    <div className="wc-subhead">
+      {title}
+      {detail && <span>{detail}</span>}
+      <PopoverPrimitive.Close className="wc-close" aria-label="收起">
+        <X size={14} />
+      </PopoverPrimitive.Close>
+    </div>
+  );
+}
+
+function ColorPicker({
+  worker,
+  display,
+  open,
+  onOpenChange,
+  confirming,
+}: {
+  worker: WorkerView;
+  display: ReturnType<typeof useDisplay>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  confirming: boolean;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const checked = useRef<HTMLButtonElement>(null);
+  const selected = COLORS.find(([key]) => key === worker.color) ?? COLORS[0];
+  const { disabled, change, error } = display;
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="wc-icon"
+          ref={trigger}
+          disabled={confirming || (disabled && !open)}
+          aria-label={`更改名字颜色，当前${selected[1]}`}
+        >
+          <Palette size={16} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        container={trigger.current?.closest<HTMLElement>('.crd')}
+        align="end"
+        collisionPadding={8}
+        className="tip wc-pop wc-palette"
+        aria-label="名字的颜色"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          checked.current?.focus({ preventScroll: true });
+        }}
+      >
+        <PanelHeader title="名字的颜色" detail={selected[1]} />
+        <div className="wc-sw" role="radiogroup" aria-label="名字的颜色">
+          {COLORS.map(([key, label], index) => (
+            <button
+              key={label}
+              type="button"
+              role="radio"
+              ref={key === selected[0] ? checked : undefined}
+              aria-checked={key === selected[0]}
+              tabIndex={key === selected[0] ? 0 : -1}
+              aria-label={label}
+              data-wc={key}
+              aria-disabled={disabled}
+              onKeyDown={(event) => {
+                const delta =
+                  event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+                    ? -1
+                    : event.key === 'ArrowRight' || event.key === 'ArrowDown'
+                      ? 1
+                      : 0;
+                if (!delta) return;
+                event.preventDefault();
+                const buttons = event.currentTarget.parentElement!.querySelectorAll('button');
+                buttons[(index + delta + buttons.length) % buttons.length]?.focus();
+              }}
+              onClick={async () => {
+                if (disabled) return;
+                if (key === selected[0] || (await change({ color: key }))) onOpenChange(false);
+              }}
+            />
+          ))}
+        </div>
+        <p>Workers、Thread 和 Artifacts 中的名字会同步变色，所有人都看得到。</p>
+        {error && (
+          <p className="wd-err" role="alert">
+            {error}
+          </p>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+type ContextCard = ReturnType<typeof workerContextCard>;
+
+function ContextRules({ card }: { card: ContextCard }) {
+  return (
+    <>
+      <PanelHeader title="什么时候换会话" />
+      <TimingNote />
+      <p>
+        {card.limit && <b>按用量　</b>}
+        {card.rule}
+      </p>
+      {card.cache && (
+        <p>
+          <b>缓存过期　</b>
+          {card.cache}
+        </p>
+      )}
+      {card.limit && <p>新会话会收到此前的工作简报。</p>}
+    </>
+  );
+}
+
 interface Props {
   worker: WorkerView;
-  now: Date;
+  ended: boolean;
+  endedAt: string | null;
   viewing?: string;
   onSession?: (n: number) => void;
   onSwitch?: (name: string) => Promise<void>;
+  onArchive?: (name: string) => Promise<void>;
   onDisplay?: WorkerDisplayAction;
   close: () => void;
 }
 
-export function WorkerCard({ worker, now, viewing, onSession, onSwitch, onDisplay, close }: Props) {
+export function WorkerCard({
+  worker,
+  ended,
+  endedAt,
+  viewing,
+  onSession,
+  onSwitch,
+  onDisplay,
+  onArchive,
+  close,
+}: Props) {
   const panel = useRef<HTMLDivElement>(null);
+  const archiveButton = useRef<HTMLButtonElement>(null);
+  const [colorsOpen, setColorsOpen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState('');
+  const confirming = confirm && worker.status === 'active' && !!onArchive;
+  const cancel = () => {
+    setConfirm(false);
+    setFailure('');
+    requestAnimationFrame(() => archiveButton.current?.focus());
+  };
+  const archive = async () => {
+    if (!onArchive || !confirming || pending) return;
+    setPending(true);
+    setFailure('');
+    try {
+      await onArchive(worker.name);
+      close();
+    } catch (error) {
+      setFailure(commandFailure('archive', error));
+    } finally {
+      setPending(false);
+    }
+  };
   useEffect(() => {
     const trigger = document.activeElement;
     panel.current?.focus({ preventScroll: true });
@@ -96,23 +248,32 @@ export function WorkerCard({ worker, now, viewing, onSession, onSwitch, onDispla
   useEffect(() => {
     // During a save the pressed control may be disabled, leaving focus on the document.
     const dismiss = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      // Let the nested Radix popover consume the first Escape, before the mobile sheet.
+      if (panel.current?.querySelector('[aria-haspopup="dialog"][aria-expanded="true"]')) return;
       event.preventDefault();
       event.stopPropagation();
-      close();
+      if (pending) return;
+      if (confirming) cancel();
+      else close();
     };
     window.addEventListener('keydown', dismiss, true);
     return () => window.removeEventListener('keydown', dismiss, true);
-  }, [close]);
-  const { disabled, error, change } = useDisplay(worker, onDisplay);
-  const line = workerInfoLine(worker);
-  const card = workerContextCard(worker, now);
+  }, [close, confirming, pending]);
+  const display = useDisplay(worker, onDisplay);
+  const { disabled, error, change } = display;
+  const now = useNow(1000);
+  const card = workerContextCard(worker, new Date(now), ended);
+  const archived = worker.status === 'archived';
+  const last = ended || archived;
+  const model = workerModel(worker).model;
   const current = worker.currentSession?.id ?? null;
   const held = worker.sessions.find((s) => s.id === (viewing ?? current)) ?? worker.sessions.at(-1);
-  const selected = COLORS.find(([key]) => key === worker.color) ?? COLORS[0];
+  const past = pastSessionTarget(worker, viewing) !== null;
+  const pinLabel = worker.pinnedAt ? '取消置顶' : '置顶';
   return (
     <>
-      <button type="button" className="menu-back" aria-label="关闭 Worker 信息" onClick={close} />
+      <button type="button" className="menu-back" aria-label="关闭 Worker 信息" disabled={pending} onClick={close} />
       <div ref={panel} tabIndex={-1} className="menu wk-card" role="dialog" aria-label="Worker 信息">
         <div className="wc-top">
           <div className="wc-id">
@@ -121,76 +282,117 @@ export function WorkerCard({ worker, now, viewing, onSession, onSwitch, onDispla
             </span>
             <span className="wc-role">{worker.role}</span>
           </div>
+          {!ended && !archived && onArchive && (
+            <HoverTip tip="归档 Worker" named>
+              <button
+                ref={archiveButton}
+                type="button"
+                className="wc-icon wc-archive"
+                disabled={confirming}
+                aria-label="归档 Worker"
+                onClick={() => setConfirm(true)}
+              >
+                <Ic name="archive" />
+              </button>
+            </HoverTip>
+          )}
+          <ColorPicker
+            worker={worker}
+            display={display}
+            open={colorsOpen}
+            onOpenChange={setColorsOpen}
+            confirming={confirming}
+          />
           {worker.status === 'archived' ? (
-            <span className="wc-arch">已归档，不能置顶</span>
+            <span className="wc-arch">已归档</span>
           ) : (
-            <button
-              type="button"
-              className="wc-pin"
-              disabled={disabled}
-              aria-pressed={!!worker.pinnedAt}
-              onClick={() => change({ pinned: !worker.pinnedAt })}
-            >
-              <Pin />
-              {worker.pinnedAt ? '取消置顶' : '置顶'}
-            </button>
+            <HoverTip tip={pinLabel} named>
+              <button
+                type="button"
+                className="wc-icon wc-pin"
+                disabled={disabled || confirming}
+                aria-label={pinLabel}
+                aria-pressed={!!worker.pinnedAt}
+                onClick={() => change({ pinned: !worker.pinnedAt })}
+              >
+                <Pin size={16} />
+              </button>
+            </HoverTip>
           )}
         </div>
-        <section className="wc-sec">
-          <div className="wc-h">名字的颜色</div>
-          <div className="wc-sw" role="radiogroup" aria-label="名字的颜色">
-            {COLORS.map(([key, label]) => (
-              <input
-                key={label}
-                type="radio"
-                name="worker-color"
-                checked={selected[0] === key}
-                aria-label={label}
-                className="sw"
-                data-wc={key}
-                aria-disabled={disabled}
-                onChange={() => change({ color: key })}
-              />
-            ))}
-            <span className="sw-name">{selected[1]}</span>
-          </div>
-          <p className="wc-note">用在 Workers 列表、这里的标题、Thread 里提到它的地方和 Artifacts 的分组。</p>
-          {error && (
-            <p className="wd-err" role="alert">
-              {error}
-            </p>
-          )}
-        </section>
-        <section className="wc-sec">
-          <div className="wc-h">
-            上下文<span className="wc-pct">{line.context}</span>
-          </div>
-          <ContextBar line={line} large />
-          {line.marker !== null && worker.contextSwitch && (
-            <div className="wc-ticks">
-              <span style={{ left: `clamp(65px, ${line.marker}%, 100% - 65px)` }}>
-                换会话的线 · {tokenCount(worker.contextSwitch.tokens, 'exact')}
-              </span>
+        {confirming && (
+          <section className="wc-sec confirm" aria-label="归档确认">
+            <h3 className="ct">归档这个 Worker？</h3>
+            <p className="cb">当前会话会停止，未送达的消息会取消。会话记录保留，之后可以重新启用。</p>
+            <p className="cb">归档后会立即通知 Coordinator 处理。</p>
+            {failure && (
+              <p className="wd-err" role="alert">
+                {failure}
+              </p>
+            )}
+            <div className="cf">
+              <button type="button" autoFocus className="no" disabled={pending} onClick={cancel}>
+                取消
+              </button>
+              <button type="button" className="yes" disabled={pending} onClick={archive}>
+                {pending ? '归档中…' : '确认归档'}
+              </button>
             </div>
-          )}
-          <div className="wc-num">{card.amount}</div>
-          <p className="wc-rule">
-            <strong>{card.lead}</strong>
-            {card.rule}
+          </section>
+        )}
+        {error && !colorsOpen && !confirming && (
+          <p className="wd-err" role="alert">
+            {error}
           </p>
-          {card.cache && <p className="wc-rule">{card.cache}</p>}
-          {onSwitch && canSwitchWorker(worker) && (
-            <div className="wc-act">
-              <SwitchSession name={worker.name} onSwitch={onSwitch} />
-              <span>下一条发给它的话进新会话，带着简报</span>
+        )}
+        {!confirming && (
+          <section className="wc-context" aria-label={last ? '最后一条会话' : '当前会话'}>
+            <div className="wc-usage">
+              <div className="wc-key">
+                {last
+                  ? '最后一条会话'
+                  : past && worker.currentSession
+                    ? `当前会话 · 第 ${worker.currentSession.n} 条`
+                    : '当前会话'}
+                <HoverPanel
+                  label="什么时候换会话"
+                  className="wc-pop"
+                  hoverable={!colorsOpen}
+                  panel={<ContextRules card={card} />}
+                >
+                  <button className="wc-icon wc-info" type="button" aria-label="查看换会话规则">
+                    <Info size={15} />
+                  </button>
+                </HoverPanel>
+              </div>
+              {!card.blocked && onSwitch && (canSwitchWorker(worker) || (worker.fullContext && !!card.request)) && (
+                <SwitchSession name={worker.name} onSwitch={onSwitch} request={card.request} />
+              )}
             </div>
-          )}
-        </section>
-        <section className="wc-sec" aria-label="Worker 配置">
-          <div className="wc-h">配置</div>
+            <SessionFacts
+              model={
+                <ModelFace
+                  choice={{ agent: worker.agent, model, effort: worker.effort }}
+                  entries={undefined}
+                  noEffort="默认"
+                />
+              }
+              usage={worker.contextUsage}
+              times={workerTimes(worker, now, endedAt)}
+              meter={card}
+              blocked={card.blocked}
+            />
+            {card.notice && (
+              <p className="wc-notice" role="status">
+                {card.notice}
+              </p>
+            )}
+          </section>
+        )}
+        <section aria-label="Worker 配置" hidden={confirming}>
           <dl className="wc-dl">
-            <dt>会话</dt>
-            <dd>
+            <dt>查看会话</dt>
+            <dd className="wc-session">
               {onSession && worker.sessions.length > 1 ? (
                 <select
                   aria-label="Worker 会话"
@@ -207,7 +409,10 @@ export function WorkerCard({ worker, now, viewing, onSession, onSwitch, onDispla
                   ))}
                 </select>
               ) : held ? (
-                workerSessionOption(held, current)
+                <span>
+                  {held.n}
+                  {held.id === current && <span className="wc-current">（当前）</span>}
+                </span>
               ) : (
                 '—'
               )}
@@ -222,11 +427,8 @@ export function WorkerCard({ worker, now, viewing, onSession, onSwitch, onDispla
                   <ClaudeAuthObservation authSource={worker.authSource} authMismatch={worker.authMismatch} />
                 </>
               )}
+              {worker.model && <code className="wc-model">{worker.model}</code>}
             </dd>
-            <dt>模型</dt>
-            <dd>{worker.model ?? line.model}</dd>
-            <dt>Effort</dt>
-            <dd>{line.effort}</dd>
             <dt>目录</dt>
             <dd>
               <code>{worker.cwd}</code>
@@ -239,15 +441,23 @@ export function WorkerCard({ worker, now, viewing, onSession, onSwitch, onDispla
   );
 }
 
-function SwitchSession({ name, onSwitch }: { name: string; onSwitch: (name: string) => Promise<void> }) {
+function SwitchSession({
+  name,
+  onSwitch,
+  request,
+}: {
+  name: string;
+  onSwitch: (name: string) => Promise<void>;
+  request: string;
+}) {
   const [state, setState] = useState<{ pending: boolean; failure: string | null }>({ pending: false, failure: null });
   return (
     <>
-      <HoverTip tip="下一条发给它的话会进一条新会话，带着简报。它正在工作时等这一轮做完。">
+      <HoverTip tip={request ? null : '下一条消息会带着简报进入新会话。如果它正在工作，会先等这一轮结束。'}>
         <button
           type="button"
-          className="wd-sw"
-          disabled={state.pending}
+          className="wc-switch"
+          disabled={state.pending || !!request}
           onClick={() => {
             setState({ pending: true, failure: null });
             onSwitch(name).then(
@@ -256,10 +466,15 @@ function SwitchSession({ name, onSwitch }: { name: string; onSwitch: (name: stri
             );
           }}
         >
+          <ArrowRightLeft size={14} />
           换一条会话
         </button>
       </HoverTip>
-      {state.failure ? (
+      {request ? (
+        <p className="wc-request" role="status">
+          {request}
+        </p>
+      ) : state.failure ? (
         <span className="wd-err" role="alert">
           {state.failure}
         </span>

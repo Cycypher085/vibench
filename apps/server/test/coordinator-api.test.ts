@@ -515,6 +515,7 @@ it('keeps Coordinator and actual session reads cookie-only, including historical
       name: 'builder',
       activity: null,
       lastTurnEndedAt: null,
+      lastActivityAt: null,
       backgroundTasks: null,
       contextUsage: null,
     }),
@@ -673,6 +674,7 @@ it('keeps a large first read below 110 KB gzip and one Worker step below 10 KB r
   const first = (await server.api.get<CoordinatorOverviewRead>(path)).body;
   expect(gzipSync(JSON.stringify(first)).length).toBeLessThanOrEqual(110000);
   expect(first.parts.archivedWorkerStates).toHaveLength(119);
+  expect(first.parts.archivedWorkerStates![0]).toHaveProperty('lastActivityAt', null);
   expect(first.parts.workerStates).toHaveLength(8);
   const have = Object.entries(first.digests)
     .filter(([k]) => k !== 'summary')

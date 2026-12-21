@@ -38,7 +38,7 @@ it('两种创建入口保留显式覆盖，重新读取时返回丢弃项并追�
   const options = {
     routerMode: 'isolated',
     routerModel: sample.start.routerModel,
-    features: { notify_router: false },
+    features: { notify_router: false, worker_messages: false },
   } as const;
   const created = await answer(api.createCoordinator(PROJECT_ID, undefined, options));
   const started = await answer(api.startDeck({ projectId: PROJECT_ID, issueIds: [], text: 'hello', ...options }));
@@ -54,10 +54,10 @@ it('两种创建入口保留显式覆盖，重新读取时返回丢弃项并追�
         appliedAt: p.appliedAt,
         catalog: { ...otherAgents, claude: { 'claude-sonnet-5-5': [] } },
       },
-      { models: ['claude/' + options.routerModel!.model], read_project: false, notify: false },
+      { models: ['claude/' + options.routerModel!.model], read_project: false, notify: false, worker_messages: false },
     );
     expect(p).toStrictEqual(real);
-    expect(meta.preference?.overrides.filter((o) => o.by === 'start')).toHaveLength(3);
+    expect(meta.preference?.overrides.filter((o) => o.by === 'start')).toHaveLength(4);
     expect(meta.features.notify_router).toBe(false);
     expect(meta.defaults.router).toMatchObject(options.routerModel!);
     const response = await answer(api.reloadCoordinatorPreference(summary.id));
@@ -265,7 +265,7 @@ it('拒绝无效目标、重复标签和坏附件，开工默认打开通知，�
   });
   expect((await answer(api.listDeckCoordinators())).rows).toEqual([]);
   const { coordinator } = await answer(api.startDeck(start));
-  expect(coordinator.meta.features.notify_router).toBe(true);
+  expect(coordinator.meta.features.notify_router).toBe(false);
   await answer(api.endCoordinator(coordinator.summary.id));
   expect((await answer(api.listDeckIssues({ group: 'open' }))).rows[0]?.openCoordinators).toEqual([]);
   await answer(api.reopenCoordinator(coordinator.summary.id));

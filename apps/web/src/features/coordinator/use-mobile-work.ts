@@ -147,6 +147,11 @@ export function useMobileWork(
   // Picking a target in an overlay changes the underlying work entry. Replacing the
   // overlay itself would leave a duplicate work entry between the user and home.
   const pendingTarget = useRef<MobileTarget | null>(null);
+  const collapseFlag = () => {
+    const next = new URLSearchParams(params);
+    next.delete('flag');
+    void navigate({ search: next.toString() }, { replace: true, preventScrollReset: true, state: location.state });
+  };
   const replaceTarget = (target: MobileTarget) =>
     void navigate(paths.coordinator(id, { target }), {
       replace: true,
@@ -260,6 +265,7 @@ export function useMobileWork(
         closeToWork,
         reset,
         target,
+        collapseFlag,
         home,
         workerPanel,
         handBack,

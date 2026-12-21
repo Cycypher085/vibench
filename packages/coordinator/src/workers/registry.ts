@@ -1,12 +1,12 @@
 import { workerChoice } from '../preference/runtime.ts';
 import { and, desc, eq } from 'drizzle-orm';
-import { workerRoleDefinition, WORKER_ROLES } from '@vibench/prompts';
+import { isBlank, workerRoleDefinition, WORKER_ROLES } from '@vibench/prompts';
 import { crdEntries, crdWorkerSessions } from '../schema.ts';
 import { refuse } from '../refusal.ts';
 import type { AutoInput, InterruptResult, LaunchOptions } from '@vibench/sessions';
 import type { AgentCatalog, CoordinatorsHost, Tx } from '../host.ts';
 import { coordinatorRow, type Ctx } from '../context.ts';
-import { availableTask, assignedWorkerTasks, taskWorkers } from '../components/tasks.ts';
+import { availableTask, assignedWorkerTasks, followUpInput, taskWorkers } from '../components/tasks.ts';
 import type { WorkerRow, TaskRow } from '../schema.ts';
 import {
   archiveRegistration,
@@ -23,6 +23,7 @@ import { hasWaitingInputs, waitingForWorker } from '../entries.ts';
 import {
   activeSession,
   currentSession,
+  nextInputSwitch,
   openWorkerSession,
   sendToWorker,
   workerRow,
@@ -195,7 +196,14 @@ export function messageWorker(
   requireManaged(tx, id, input.name);
   const task = input.task === undefined ? undefined : availableTask(tx, id, input.task);
   if (hasWaitingInputs(tx, id, input.name)) refuse({ kind: 'worker_input_pending' });
-  return deliver(ctx, tx, id, input.name, compose(input.message, task), 'coordinator_router', entry, task);
+  const last = task && !isBlank(input.message) && followUpInput(tx, id, input.name, task.n);
+  const followUp =
+    last &&
+    currentSession(tx, id, input.name)?.sessionId === last.session &&
+    workerSessions(ctx.host).input(last.session, last.input, tx)?.delivery === 'delivered' &&
+    !nextInputSwitch(ctx, tx, id, input.name);
+  const assignment = followUp ? undefined : task;
+  return deliver(ctx, tx, id, input.name, compose(input.message, assignment), 'coordinator_router', entry, assignment);
 }
 export function reactivate(tx: Tx, id: string, name: string, seq: number) {
   const latest = tx
@@ -209,8 +217,14 @@ export function reactivate(tx: Tx, id: string, name: string, seq: number) {
   reactivateRegistration(tx, id, name, seq, latest.sessionId);
 }
 
-export function archiveWorker(host: CoordinatorsHost, tx: Tx, id: string, name: string) {
-  requireManaged(tx, id, name);
+export function archiveWorker(
+  host: CoordinatorsHost,
+  tx: Tx,
+  id: string,
+  name: string,
+  by: 'router' | 'user' = 'router',
+) {
+  if (by === 'router') requireManaged(tx, id, name);
   const session = activeSession(tx, id, name);
   const tasks = assignedWorkerTasks(tx, id, name).filter((t) => t.status !== 'done' && t.status !== 'dropped');
   const blocked = tasks.filter((t) => {

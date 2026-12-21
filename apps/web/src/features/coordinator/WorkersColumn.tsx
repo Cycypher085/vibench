@@ -47,7 +47,8 @@ import { cancelledRows, heldWords, type BlockRef, type ThreadEntry } from '../..
 import { SentMessage } from './SentMessage.tsx';
 import { CancelButton, CancelledLine, CancelMessages } from './CancelMessage.tsx';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
-import { WorkerCard, RowPin, ContextBar, type WorkerDisplayAction } from './WorkerCard.tsx';
+import { ContextBar } from './SessionFacts.tsx';
+import { WorkerCard, RowPin, type WorkerDisplayAction } from './WorkerCard.tsx';
 export type { WorkerDisplayAction } from './WorkerCard.tsx';
 import { providerErrorWords, SIGNAL_BOX_AGENTS } from '../../lib/device-error.ts';
 import { ClaudeAuthObservation } from '../session/ClaudeAuthObservation.tsx';
@@ -126,6 +127,7 @@ interface Props {
   questions: readonly CoordinatorQuestion[];
   /** The Coordinator ended. */
   ended: boolean;
+  endedAt: string | null;
   /** Opens the answer panel; without it nothing can be answered. */
   onGroup?: (group: QuestionGroup) => void;
   /** The answer panel, when it stands in this column. */
@@ -137,6 +139,7 @@ interface Props {
   onOpen: (name: string | null) => void;
   onSession?: (number: number) => void;
   onDisplay?: WorkerDisplayAction;
+  onArchive?: (name: string) => Promise<void>;
   /** Asks for a new session of a full-context Worker; without it there is no button. */
   onSwitch?: (name: string) => Promise<void>;
   /** Finds a Task in the left column, from a chip of the Tasks in the Worker's hands. */
@@ -157,6 +160,7 @@ export function WorkersColumn({
   tasks,
   questions,
   ended,
+  endedAt,
   onGroup,
   panel = null,
   open,
@@ -166,6 +170,7 @@ export function WorkersColumn({
   onSession,
   onSwitch,
   onDisplay,
+  onArchive,
   onTask,
   talk,
   entries = [],
@@ -228,11 +233,14 @@ export function WorkersColumn({
       </header>
       {current && showing && (
         <WorkerCard
+          key={current.name}
           worker={current}
-          now={now}
+          ended={ended}
+          endedAt={endedAt}
           viewing={session?.sessionId}
           onSession={onSession}
           onSwitch={onSwitch}
+          onArchive={onArchive}
           onDisplay={onDisplay}
           close={close}
         />

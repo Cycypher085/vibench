@@ -5,11 +5,13 @@ import type { SessionImage } from '@vibench/protocol';
 import { and, asc, desc, eq, max, sql } from 'drizzle-orm';
 import { ballSomewhere, hasUnfinishedTasks } from '../clocks/quiet.ts';
 import { askedInAttempt } from '../components/questions.ts';
+import { assignedWorkerTasks } from '../components/tasks.ts';
+import { parseArtifactId } from '../components/artifacts.ts';
 import { firstSentence } from '../composer/truncate.ts';
 import { attemptText } from '../composer/attempt.ts';
 import { batchSuffix, composeBatch, retryImages } from '../composer/batch.ts';
 import { routerBrief } from '../composer/brief.ts';
-import { type Ctx, coordinatorRow } from '../context.ts';
+import { type Ctx, coordinatorRow, routerThreshold } from '../context.ts';
 import type { Tx } from '../host.ts';
 import { type BatchRow, type CoordinatorRow, crdBatchAttempts, crdBatches, crdEntries } from '../schema.ts';
 import {
@@ -132,7 +134,8 @@ function plannedSwitch(ctx: Ctx, tx: Tx, coordinator: CoordinatorRow): SwitchRea
   const session = ctx.router.describe(tx, coordinator.id);
   if (!session) return null;
   if (coordinator.routerSwitch && (session.idle || session.inTurn)) return 'requested';
-  if (session.idle && session.usedTokens !== null && session.usedTokens > ctx.limits.switchTokens) return 'tokens';
+  const { tokens } = routerThreshold(ctx.limits.switchTokens, session.switchTokensOverride);
+  if (session.idle && session.usedTokens !== null && session.usedTokens > tokens) return 'tokens';
   return null;
 }
 
@@ -347,11 +350,60 @@ function batchInputs(tx: Tx, coordinatorId: string, batch: number) {
       kind: crdEntries.kind,
       to: crdEntries.to,
       event: sql<string | null>`json_extract(${crdEntries.content}, '$.event')`,
+      role: sql<string | null>`json_extract(${crdEntries.content}, '$.role')`,
+      from: crdEntries.from,
+      links: crdEntries.links,
     })
     .from(crdEntries)
     .where(and(eq(crdEntries.coordinatorId, coordinatorId), eq(crdEntries.inBatch, batch)))
     .orderBy(asc(crdEntries.seq))
     .all();
+}
+
+function remindApproval(ctx: Ctx, tx: Tx, key: AttemptKey, inputs: ReturnType<typeof batchInputs>, at: string) {
+  const { coordinatorId, batch } = key;
+  const versions = new Map<number, string>();
+  for (const input of inputs) {
+    if (input.kind !== 'worker.turn_end' || (input.role !== 'design' && input.role !== 'plan')) continue;
+    const artifacts = input.links.filter((link) => parseArtifactId(link)?.version !== undefined);
+    if (!artifacts.length) continue;
+    const tasks = assignedWorkerTasks(tx, coordinatorId, input.from, batch);
+    if (!tasks.some((t) => t.status !== 'done' && t.status !== 'dropped')) continue;
+    for (const link of artifacts) versions.set(parseArtifactId(link)!.n, link);
+  }
+  if (!versions.size) return;
+  // A previous attempt of this batch may already have asked successfully.
+  const e = crdEntries;
+  const handled = tx
+    .select({ seq: e.seq })
+    .from(e)
+    .where(
+      and(
+        eq(e.coordinatorId, coordinatorId),
+        eq(e.byBatch, batch),
+        eq(e.kind, 'router.call'),
+        eq(e.rejected, false),
+        sql`(json_extract(${e.content}, '$.tool') = 'ask_user' or
+      (json_extract(${e.content}, '$.tool') in ('open_flag', 'update_flag') and
+       json_extract(${e.content}, '$.args.blocking') = 1))`,
+      ),
+    )
+    .get();
+  if (handled) return;
+  appendEntry(ctx, tx, coordinatorId, {
+    at,
+    kind: 'system.event',
+    from: 'system',
+    to: null,
+    expects: 'act',
+    links: [...versions.values()],
+    content: { event: 'approval_reminder' },
+    byBatch: null,
+    byAttempt: null,
+    sessionId: null,
+    turn: null,
+    source: null,
+  });
 }
 
 /** Whether the attempt is the one still open; a report of any other changes nothing. */
@@ -477,6 +529,7 @@ export function createReports(ctx: Ctx): RouterReports {
       });
       endAttempt(tx, key, { outcome: 'replied', sawTurnEnd: true, reason: null, error: null, at: now });
       finishBatch(tx, key.coordinatorId, key.batch);
+      remindApproval(ctx, tx, key, inputs, now);
       setRouterState(ctx, tx, key.coordinatorId, 'idle', null);
       // D245: reference-only entries alongside idle housekeeping do not make it a new decision.
       const substantive = inputs.some(

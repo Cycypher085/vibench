@@ -145,7 +145,9 @@ test('推送通道断开：顶栏换色、菜单有灯、浮层盖在页面上�
   expect(dot()).toBeNull();
   await pass(1);
   expect(notices()).toHaveLength(1);
-  expect(notices()[0]!.textContent).toBe('推送通道断开了，页面可能不是最新的');
+  const warning = within(notices()[0]!);
+  expect(warning.getByText('推送通道断开了，页面可能不是最新的')).toBeVisible();
+  expect(pressable(warning.getByRole('button', { name: '反馈问题' }))).toBe(true);
   expect(getComputedStyle(header).borderBottomColor).not.toBe(edge);
   expect(visible(dot())).toBe(true);
   // A click on the dot is a click on the menu's button.

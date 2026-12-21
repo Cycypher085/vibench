@@ -109,14 +109,15 @@ Server 和命令行是同一个 `bin/vibench`（[server-on-bun](../../kb/plans/2
 
 ## 管理命令（安装版）
 
-名单在 `src/admin/commands.ts`：`setup`、`status`、`upgrade`、`rollback`、`pair-link`、`user`、`relay`、`direct`、`logs`、`service`、`config`、`uninstall`、`dir`、launchd 用的 `service-run`，和作者的几个运维命令。`vibench help --all` 列出全部；普通 `--help` 在会话外列出客户端命令，并用一行指向管理命令，会话内的普通帮助只列出 `status [--json]` 这一条管理命令。
+名单在 `src/admin/commands.ts`：`setup`、`status`、`diagnostics`、`upgrade`、`rollback`、`pair-link`、`user`、`relay`、`direct`、`logs`、`service`、`config`、`uninstall`、`dir`、launchd 用的 `service-run`，和作者的几个运维命令。`vibench help --all` 列出全部；普通 `--help` 在会话外列出客户端命令，并用一行指向管理命令，会话内的普通帮助只列出 `status [--json]` 这一条管理命令。
 
 - **会话内的管理命令**：`VIBENCH_URL`、`VIBENCH_SESSION`、`VIBENCH_SESSION_AUTH`、`VIBENCH_DEVICE_HOME` 任一存在就算会话（空值也算）。`main.ts` 先检查 `commands.ts` 的 `allowedInSession`，只接受帮助、`status [--json]` 和专门确认结束会话的发布包升级（用法见 `deployment.md`「升级与回滚」）。其余退出 1，不读文件、不发请求、不加载管理命令实现。不要用 `readsOnly` 放行，它包括配对链接和明文密钥。新增会话标记要同步改 `deploy_all.sh`。
 - **会话内升级**：放行参数不写入帮助、拒绝提示或 Agent 的用法示例。`sessionUpgrade` 独立启动普通升级，保留原有预检、签名和锁。会话结束后从它打印的日志路径确认结果。该检查用于防误操作，用户仍须事先同意。
 - **只经动态 `import('./admin/cli.ts')` 加载**：不要在 `main.ts` 或读命令的模块里静态引用 `src/admin/`（`commands.ts` 除外），Agent 的读命令启动不能变慢。
 - **错误**：底层函数不 catch，throw 带中文原因的 `Error`；只有 `cli.ts` 的 `runAdmin` 打印 `vibench：<原因>` 并返回 1。说清楚原因和下一步（哪个命令、哪个键、哪个日志）。
 - **管理命令的进程不打开 SQLite**：碰库的事（快照、迁移条数、迁移演练、`user`、`relay`、运维命令）交给版本自己的程序另起一个进程（`node-admin.ts`）：快照、迁移条数、迁移演练对任何版本目录都经 `dbTools`（它的 `bin/vibench __db-tools`），`user`、`relay`、运维命令是当前版本的 `bin/vibench __server-cli <脚本>`，环境由 `config.toml` 经 `serverEnv()` 给。版本目录带 `node/` 的（0.33.0 之前的包）照旧用它的 Node 跑 `server/cli/*.mjs`。密码、邀请码只经标准输入交给它们，不进 argv。
-- **会停 Dispatcher 的命令先确认**（`upgrade`、`rollback`、`uninstall`，不只针对 server 的 `service stop|restart|disable`）：说明会结束所有进行中的会话，交互确认或 `--yes`；没有终端又没有 `--yes` 就停下（`io.ts` 的 `confirmStop`）。
+- **会停 Dispatcher 的命令先确认**（`upgrade`、`rollback`、`uninstall`，不只针对 server 的 `service stop|restart|disable`）：说明会结束所有进行中的会话，交互确认或 `--yes`。卸载单独确认，不承诺恢复会话。`uninstall --full` 只接受真实终端输入 `uninstall`，禁止 `--yes`。所有卸载模式在检查归属和确认完毕后才取管理锁，预览和取消不写文件。详见实现说明「卸载」。
+- **私下诊断**（`diagnostics`）：会话外单独分派。升级中断也只输出限定字段，标准错误不回显异常或参数。只有显式 `--events` 读取当前两份日志。改动前看实现说明「私下诊断」和 `test/admin/diagnostics.test.ts`。
 - **互斥和中断**：改东西的命令在 `run/vibench.lock` 下运行（`state.ts` 的 `withLock`）。`run/upgrade.json` 在时（升级或回滚被中断），除 `upgrade --recover`、`rollback` 外会改东西的命令一律拒绝并说怎么恢复，只读的照常但先警告（哪些算只读在 `cli.ts` 的 `readsOnly`）。
 - **升级核对真实签名**（`signature.ts`）：在运行新包的任何程序之前，比 `codesign` 读出的签名，不信 `build.json.signing` 的声明。`VIBENCH_ALLOW_SIGNER_CHANGE=1` 只放行「签名者变了」，`--force` 不放行；新包校验不过或和自己的声明不一致，什么都不放行。规则表在 `deployment.md`「升级与回滚」；报错文字是 spec 定稿的，改之前读实现说明「升级核对签名」。
 - **Portless 不覆盖别人的路由**（`portless.ts`）：`portless alias` 遇到同名的会悄悄覆盖，所以 `setup`、启动器、`config set portless.name` 都先读 `portless list`；输出认不出就当查不了（不猜），不登记，Server 照常启动。升级 Portless 后核对 `test/admin/portless.test.ts` 的样本。

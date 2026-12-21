@@ -7,6 +7,7 @@ import { isBlank } from './text.ts';
 import { coordinatorTransaction, startDeck } from './deck/start.ts';
 import { recordDeckLifecycle } from './deck/relations.ts';
 import { coordinatorIssueTools } from './coordinator-issues.ts';
+import { contextReader } from './coordinator-context.ts';
 import { join } from 'node:path';
 import {
   PreferenceError,
@@ -43,6 +44,7 @@ import type {
   CoordinatorRenameResponse,
   CoordinatorRetryResponseVNext,
   CoordinatorRouterModelInput,
+  CoordinatorRouterThresholdInput,
   CoordinatorRouterSwitchResponse,
   CoordinatorSummary,
   CoordinatorThreadPageVNext,
@@ -282,6 +284,7 @@ export class CoordinatorService {
           ? { models: [[routerModel.agent, routerModel.model, routerModel.effort].filter(Boolean).join('/')] }
           : {}),
         notify: features?.notify_router,
+        worker_messages: features?.worker_messages,
       })
       .catch((error) => {
         if (
@@ -444,6 +447,13 @@ export class CoordinatorService {
     );
   }
 
+  archiveWorker(id: string, name: string): CoordinatorWorkerActionResponse {
+    return this.entryCommandResponse(
+      id,
+      coordinatorCommand(() => this.coordinators.archiveWorker(id, name)),
+    );
+  }
+
   interruptWorker(id: string, name: string): CoordinatorWorkerActionResponse {
     return this.entryCommandResponse(
       id,
@@ -533,6 +543,11 @@ export class CoordinatorService {
     return item as ItemWithDetail;
   }
 
+  context(id: string) {
+    const row = this.require(id);
+    return contextReader(this.options.db, this.options.gateway, id, row.deviceId, row.title ?? id, this.options.now);
+  }
+
   sessionOwner(sessionId: string): ReturnType<Coordinators['ownerOfSession']> {
     if (this.options.sessions.describe(sessionId)?.owner !== OWNER) return null;
     return this.coordinators.ownerOfSession(sessionId);
@@ -541,6 +556,19 @@ export class CoordinatorService {
   retry(id: string, user: string): CoordinatorRetryResponseVNext {
     this.require(id);
     coordinatorCommand(() => this.coordinators.retryRouter(id));
+    return this.routerResponse(id, user);
+  }
+
+  setRouterSwitchThreshold(
+    id: string,
+    input: CoordinatorRouterThresholdInput,
+    user: string,
+  ): CoordinatorRetryResponseVNext {
+    coordinatorCommand(() => this.coordinators.setRouterSwitchThreshold(id, input));
+    return this.routerResponse(id, user);
+  }
+
+  private routerResponse(id: string, user: string): CoordinatorRetryResponseVNext {
     const row = this.require(id);
     return { rev: ++revision, summary: this.summary(row, user), router: this.router(row) };
   }
@@ -676,6 +704,7 @@ export class CoordinatorService {
   private router(row: ReturnType<CoordinatorService['require']>) {
     return coordinatorRouter(
       this.options.db,
+      this.coordinators,
       this.options.sessions,
       row,
       this.coordinators.threadState(row.id).pendingCount,
@@ -718,8 +747,16 @@ function coordinatorCommand<T>(run: () => T): T {
         throw new AppError(404, 'entry_not_found', '没有这条消息');
       case 'switch_refused':
         throw new AppError(409, 'coordinator_switch_refused', error.message);
+      case 'router_threshold_changed':
+        throw new AppError(409, error.refusal, error.message);
       case 'pin_archived':
         throw new AppError(409, 'worker_archived', '已归档，不能置顶');
+      case 'worker_last_implementer':
+        throw new AppError(
+          409,
+          'coordinator_worker_last_implementer',
+          `它是 ${error.message} 的唯一执行者，请先让 Coordinator 安排其他 Worker 接手或结束任务。`,
+        );
       case 'worker_archived':
       case 'worker_settling':
       case 'worker_not_working':
@@ -740,6 +777,7 @@ function coordinatorCommand<T>(run: () => T): T {
       case 'invalid_answer':
       case 'invalid_defaults':
       case 'invalid_worker_display':
+      case 'invalid_router_threshold':
       case 'invalid_title':
       case 'invalid_message':
         throw invalidRequest(error.message);

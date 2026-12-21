@@ -161,7 +161,14 @@ export function demoStart(): WorkDemo {
           '- search-api 在写 T3 的查询',
           '- T4 等 T3 的接口',
         ].join('\n'),
-        next: ['**接着做**', '- 等 search-api 交 T3', '- 把 T2、T3 一起交给 review', '', '**以后**', '- T4：命令行接上搜索接口'].join('\n'),
+        next: [
+          '**接着做**',
+          '- 等 search-api 交 T3',
+          '- 把 T2、T3 一起交给 review',
+          '',
+          '**以后**',
+          '- T4：命令行接上搜索接口',
+        ].join('\n'),
         updatedAt: at(11),
       },
       flags: [
@@ -460,7 +467,7 @@ export function playing(demo: WorkDemo): boolean {
 
 // A mid-turn report travels with the next batch, without scheduling one on its own.
 export function wakesRouter(entry: CoordinatorEntryVNext) {
-  return entry.kind !== 'worker.message' && waiting(entry);
+  return (entry.expects === 'reply' || entry.expects === 'act') && waiting(entry);
 }
 
 export function replyNext(demo: WorkDemo): string | null {
@@ -489,9 +496,9 @@ export function replyAdvance(demo: WorkDemo, reply?: (said: string | null) => st
       ? 'recap 写好了。'
       : overview
         ? 'Overview 写好了。'
-      : text
-        ? `收到「${text}」，记下了。演示到这里。`
-        : '收到，接着做。';
+        : text
+          ? `收到「${text}」，记下了。演示到这里。`
+          : '收到，接着做。';
   return {
     ...demo,
     now,

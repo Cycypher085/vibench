@@ -36,23 +36,34 @@ export function HoverTip({
   );
 }
 
+export function usePanelHover() {
+  return useHoverOpen({ openDelay: 150 });
+}
+
 /** A panel with more to read: the mouse opens it by resting, a click keeps it open. */
 export function HoverPanel({
   label,
   className,
   children,
   panel,
+  hoverable = true,
 }: {
   label: string;
   className: string;
   children: ReactElement;
   panel: ReactNode;
+  hoverable?: boolean;
 }) {
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
-  const hover = useHoverOpen({ openDelay: 150 });
+  const hover = usePanelHover();
   return (
     <Popover open={hover.open} onOpenChange={hover.onOpenChange}>
-      <PopoverTrigger asChild ref={setTrigger} {...hover.trigger}>
+      <PopoverTrigger
+        asChild
+        ref={setTrigger}
+        {...hover.trigger}
+        onPointerEnter={hoverable ? hover.trigger.onPointerEnter : undefined}
+      >
         {children}
       </PopoverTrigger>
       {/* Within the page, whose colours it takes. */}

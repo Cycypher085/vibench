@@ -19,7 +19,7 @@ it('B0x 通知入批仅更新 placement，重连重读同一 seq，不增加等�
   const attempt = async () => {
     const {
       summary: { id },
-    } = await server.api.createCoordinator(PROJECT_ID);
+    } = await server.api.createCoordinator(PROJECT_ID, undefined, { features: { notify_router: true } });
     const e = workerMessageExample();
     const { demo } = coordinatorOf(server, id);
     demo.now = new Date(e.at);
@@ -52,7 +52,7 @@ it('B0x 通知入批仅更新 placement，重连重读同一 seq，不增加等�
   }
 });
 
-it('P9 旧空建默认开，回合中通知只生成一条 info；跨重连保留 session、turn、预览和全文', async () => {
+it('P9 显式打开中途通知会叫醒 Coordinator；跨重连保留 session、turn、预览和全文', async () => {
   vi.useFakeTimers();
   const server = new FakeServer(world());
   // WebCrypto finishes outside the fake clock. Deliver each subsequent reply in its own microtask.
@@ -60,7 +60,7 @@ it('P9 旧空建默认开，回合中通知只生成一条 info；跨重连保�
   const client = new QueryClient();
   const sync = new ServerSync(client, server.api);
   const attempt = async () => {
-    const old = await server.api.createCoordinator(PROJECT_ID);
+    const old = await server.api.createCoordinator(PROJECT_ID, undefined, { features: { notify_router: true } });
     expect(old.meta.features.notify_router).toBe(true);
     const disabled = await server.api.startDeck({
       projectId: PROJECT_ID,
@@ -76,7 +76,7 @@ it('P9 旧空建默认开，回合中通知只生成一条 info；跨重连保�
     const off = sync.coordinators.watch(id);
     await sync.coordinators.loadLatest(id);
     expect(notifyRouter(server, id, session, 3, text)).toBe(true);
-    expect(recordNext(coordinatorOf(server, id))).toBeNull();
+    expect(recordNext(coordinatorOf(server, id))).not.toBeNull();
     await sync.afterReady([]);
     await sync.coordinators.refresh(id);
     const entries = sync.coordinators.thread(id).entries;
@@ -85,7 +85,7 @@ it('P9 旧空建默认开，回合中通知只生成一条 info；跨重连保�
       kind: 'worker.message',
       from: 'Reader',
       to: 'router',
-      expects: 'info',
+      expects: 'act',
       session,
       turn: 3,
       links: ['Reader'],

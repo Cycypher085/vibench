@@ -22,6 +22,7 @@ const NAMES: Record<string, string> = {
   'router.models': ITEM_NAMES.model,
   'router.readProject': ITEM_NAMES.read,
   'router.notify': ITEM_NAMES.notify,
+  'router.workerMessages': ITEM_NAMES.messages,
   guidelines: 'Guidelines',
   'worker.models': 'Worker 模型',
 };
@@ -47,9 +48,11 @@ export function overrideMark(overrides: Overrides, path: string): string | undef
 }
 
 /** What reading the file again would take back; null when nothing was changed on the way. */
-export function midwayChanges(overrides: Overrides): { count: string; names: string } | null {
-  const paths = overrides.filter(({ by }) => by === 'session').map(({ path }) => path);
-  return paths.length ? { count: `中途改了 ${paths.length} 项`, names: overrideNames(paths) } : null;
+export function midwayChanges(overrides: Overrides, legacy = false): string | null {
+  const count = overrides.filter(({ by }) => by === 'session').length;
+  return count
+    ? `中途改了 ${count} 项，只对当前 coordinator 生效，${legacy ? '改用配置文件' : '重新读取'}会取消`
+    : null;
 }
 
 /** What a reload took back. `before`: the overrides it found, a choice of the start among them goes only when its model is gone. */

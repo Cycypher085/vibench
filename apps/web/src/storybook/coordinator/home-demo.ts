@@ -43,6 +43,7 @@ type Script = 'search' | 'halted' | 'fresh' | 'none';
 export interface DemoCoordinator {
   preference?: CoordinatorMeta['preference'];
   notifyRouter?: boolean;
+  workerMessages?: boolean;
   issueIds?: string[];
   readSeq?: number;
   settledReply?: CoordinatorSummary['settledReply'];

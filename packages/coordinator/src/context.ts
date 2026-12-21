@@ -129,6 +129,10 @@ function checkLimits(limits: Limits): Limits {
   return limits;
 }
 
+export function routerThreshold(defaultTokens: number, overrideTokens: number | null) {
+  return { defaultTokens, overrideTokens, tokens: overrideTokens ?? defaultTokens };
+}
+
 export interface Ctx {
   host: CoordinatorsHost;
   db: Tx;

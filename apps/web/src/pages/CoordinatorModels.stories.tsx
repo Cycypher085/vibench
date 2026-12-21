@@ -26,7 +26,7 @@ function configuredWorld() {
       { path: 'router.notify', by: 'start' },
       { path: 'guidelines', by: 'session' },
     ],
-    router: { models: [claude], readProject: false, notify: true },
+    router: { models: [claude], readProject: false, notify: true, workerMessages: true },
     worker: { models: [claude] },
     roles: [
       {
@@ -122,9 +122,7 @@ export const TitleMenu: Story = {
     await expect(menu.getByText('没写 effort，这是默认档')).toBeVisible();
     const section = within(menu.getByRole('region', { name: '配置' }));
     await expect(section.getByText(/^以下来自项目配置文件/)).toBeVisible();
-    await expect(section.getByText('中途改了 1 项').parentElement).toHaveTextContent(
-      '中途改了 1 项：Guidelines。只对这个 Coordinator 生效，重新读取会取消',
-    );
+    await expect(section.getByText('中途改了 1 项，只对当前 coordinator 生效，重新读取会取消')).toBeVisible();
     await expect(section.getByText('开工时选的')).toBeVisible();
     await userEvent.click(section.getByRole('button', { name: '展开 1 个' }));
     const role = section.getByRole('list', { name: 'Roles' });
@@ -133,7 +131,7 @@ export const TitleMenu: Story = {
     await expect(role).not.toHaveTextContent('记录证据');
     for (const note of section.getAllByRole('button', { name: /的说明$/ })) await userEvent.click(note);
     await userEvent.click(menu.getByRole('button', { name: '当前会话的说明' }));
-    await expect(menu.getByText(/是它的第 \d 条/)).toBeVisible();
+    await expect(menu.getByText(/此 Coordinator 的第 \d 条会话/)).toBeVisible();
     await expect(document.querySelector('.menu.about')).not.toHaveTextContent('Router');
     await userEvent.click(section.getByRole('button', { name: '重新读取' }));
     await expect(await section.findByText('已重新读取，取消了中途改的：Guidelines')).toBeVisible();
@@ -173,6 +171,7 @@ export const EndedMenu: Story = {
   play: async ({ canvasElement }) => {
     const menu = await openMenu(canvasElement);
     await expect(menu.getByText('最后一条会话')).toBeVisible();
+    await expect(menu.getByRole('button', { name: '复制 Coordinator ID' })).toBeEnabled();
     await expect(menu.queryByText('Last')).toBeNull();
     await expect(menu.getByText('Total').nextElementSibling).toHaveTextContent('2 小时');
     for (const name of ['改名', 'End', '换个模型', '换一条会话', '重新读取'])
@@ -198,7 +197,7 @@ export const SwitchModel: Story = {
     await userEvent.click(await picker.findByRole('radio', { name: /claude-opus-5-5 · high/ }));
     await expect(await menu.findByText(/你中途换的/)).toBeVisible();
     await expect(session).toHaveTextContent('下一批话会送进新的一条');
-    await expect(menu.getByText('中途改了 1 项')).toBeVisible();
+    await expect(menu.getByText('中途改了 1 项，只对当前 coordinator 生效，重新读取会取消')).toBeVisible();
     await userEvent.click(menu.getByRole('button', { name: '重新读取' }));
     await menu.findByText(/已重新读取/);
     await expect(menu.getByText(/你中途换的/)).toBeVisible();

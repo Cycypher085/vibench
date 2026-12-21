@@ -87,7 +87,12 @@ it('resolves the registered identity, role and switch on every request and each 
     method: 'tools/call',
     params: { name: 'create_task', arguments: { title: 't', content: 'body' } },
   };
-  const denied = async (target: string, path: Parameters<typeof w.coordinators.mcp>[1], session: string, reason: RegExp) => {
+  const denied = async (
+    target: string,
+    path: Parameters<typeof w.coordinators.mcp>[1],
+    session: string,
+    reason: RegExp,
+  ) => {
     const before = w.thread(id);
     expect(await w.coordinators.mcp(target, path, session, list)).toMatchObject({
       error: { message: expect.stringMatching(reason) },
@@ -104,7 +109,7 @@ it('resolves the registered identity, role and switch on every request and each 
   expect(tools.map((t) => t.name).sort()).toEqual([
     'add_task_note',
     'list',
-    'notify_router',
+    'message_worker',
     'read',
     'read_status',
     'submit_artifact',
@@ -115,7 +120,9 @@ it('resolves the registered identity, role and switch on every request and each 
   await denied(id, { who: 'worker', name: 'wrong' }, sid, /match/);
   await denied(id, worker, router, /match/);
   const other = w.create();
-  expect(await w.coordinators.mcp(other, worker, sid, list)).toEqual(await w.coordinators.mcp('missing', worker, sid, list));
+  expect(await w.coordinators.mcp(other, worker, sid, list)).toEqual(
+    await w.coordinators.mcp('missing', worker, sid, list),
+  );
   await denied(other, worker, sid, /Unknown/);
   const before = w.thread(id).length;
   const cancel = { jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 2 } };
@@ -135,22 +142,35 @@ it('resolves the registered identity, role and switch on every request and each 
 
 it('host tools split by audience and still check permissions and audit Worker writes', async () => {
   const tool = (name: string, text: string) => ({
-    name, description: name, args: z.object({}), sideEffect: false, handler: () => ({ text }),
+    name,
+    description: name,
+    args: z.object({}),
+    sideEffect: false,
+    handler: () => ({ text }),
   });
-  const w = await seam({ hostTools: [
-    { for: 'router', tool: tool('lookup', 'router') },
-    { for: 'workers', tool: tool('lookup', 'worker') },
-    { for: 'workers', tool: { ...tool('modify', 'ok'), sideEffect: true } },
-    { for: 'all', tool: { ...tool('blocked', ''), for: () => false } },
-    { for: 'all', tool: { ...tool('task', ''), taskWrite: true } },
-  ] });
+  const w = await seam({
+    hostTools: [
+      { for: 'router', tool: tool('lookup', 'router') },
+      { for: 'workers', tool: tool('lookup', 'worker') },
+      { for: 'workers', tool: { ...tool('modify', 'ok'), sideEffect: true } },
+      { for: 'all', tool: { ...tool('blocked', ''), for: () => false } },
+      { for: 'all', tool: { ...tool('task', ''), taskWrite: true } },
+    ],
+  });
   const id = w.create();
   w.say(id, 'go');
   await w.settle();
   expect(w.call(id, 'lookup')).toEqual({ ok: true, text: 'router' });
   expect(w.call(id, 'modify').ok).toBe(false);
   for (const name of ['guide', 'builder']) {
-    expect(w.call(id, 'open_worker', { name, message: 'go', can_write_tasks: false, ...(name === 'guide' ? { role: 'advisor' } : {}) }).ok).toBe(true);
+    expect(
+      w.call(id, 'open_worker', {
+        name,
+        message: 'go',
+        can_write_tasks: false,
+        ...(name === 'guide' ? { role: 'advisor' } : {}),
+      }).ok,
+    ).toBe(true);
     const caller = { coordinatorId: id, sessionId: currentSession(w.db, id, name)!.sessionId };
     const before = w.thread(id).length;
     expect(w.coordinators.callTool(caller, 'lookup', {})).toEqual({ ok: true, text: 'worker' });

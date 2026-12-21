@@ -31,7 +31,7 @@ batch 由 Composer 拼。
 - batch 带送出的时间，每条 entry 带它发生的时间。Router 因此知道每条消息是多久之前到的。
 - 标签带一个每个 batch 不同的随机后缀，免得 Worker 回复里长得像标签的文字被读成 entry 的边界。
 - 每条 entry 送多少内容，见 `08-thread.md`「存和送」。
-- `worker.message` 标明是回合中发的、那个 Worker 还在工作，免得 Router 当成它做完了来处理。
+- 发给 Router 的 `worker.message` 标明是回合中发的、那个 Worker 还在工作，免得 Router 当成它做完了来处理。
 
 ## Router 的一个 turn
 
@@ -45,7 +45,7 @@ batch 由 Composer 拼。
 
 ## 到 Worker，再回来
 
-1. **Router 给 Worker 一段话。** 永远有这段话；可以另带一个 Task 的 ID。带了 ID，只有创建 Worker 时附 Task 全文，后续发话只附一行编号、标题和在不了解内容时用 `read` 读全文的提示。两种情况程序都记一条 assignment，`todo` 的 Task 变成 `doing`。新 Worker 的第一条输入见 `05-composer.md`。
+1. **Router 给 Worker 一段话。** 跟进当前 Task 时只送原话。分派时带 Task 的 ID，创建 Worker 时附全文，已有 Worker 只附编号、标题和按需 `read` 的提示。程序在同一事务里排入输入并记录实际分派，`todo` 的 Task 变成 `doing`。重复传编号的判定见 `09-task.md`，第一条输入见 `05-composer.md`。
 2. **Worker 正在工作时也能给它发话。** 话在回合中送达，它不停（`03-sessions.md`）。
 3. **打断是另一个工具。** 要打断之后改派，就调两次：先打断，再发话。
 4. **Worker turn end。** 会话包发事件，包据此写一条 `worker.turn_end`，带着它的回复、git 的事实、这一回合动过的 Task、这一回合交的 Artifact。回合结束时它还有后台任务在跑，也照常写这一条、照常叫醒 Router，上面附着还有几个在跑；它的 state 这时还是 `working`（`07-coordinator-worker.md`「状态」）。
@@ -62,15 +62,16 @@ Worker 对 Router 有两个出口。区别在球在谁手里。
 | | Worker 的状态 | 记成什么 | 叫醒 Router 吗 |
 |---|---|---|---|
 | turn end 的回复 | 停了，球交回来了 | `worker.turn_end` | 叫醒 |
-| `notify_router` | 还在工作，球还在它手里 | `worker.message` | 不叫醒，随下一个 batch 送到 |
+| `notify_router` | 还在工作 | `worker.message` | `act`，叫醒 |
+| `message_worker` | 直接协调 | `worker.message` | `info`，随下一批送到，接收方正常回合结束仍叫醒 |
 | `add_task_note` | 还在工作 | 不记 entry，是 Task 上的一条 note | 不叫醒，也不送；Router 读 Task 时看得到 |
 
-**`notify_router` 只用来知会。** 像两个人协作：我正专注在一条工作线上，对旁边的同事说一句「我这儿初步看到一点结果了，还没有最终结论」，然后回到自己的工作。它不影响 Router 手里的事，作用是让 Router 更细、更全地掌握信息。界面上实时看得到。
+**中途通知默认关，互发默认开。** 能直接告诉其他 Worker 的事自己发，没送到或对方还没开就请 Router 转达。
 
-- 判据只有一个：**你是不是还要接着做下去。** 工具的说明写：只在你还要接着做下去、而这件事值得让 Router 知道时用；别的情况都写在这一回合最后的回复里。
+- 只有自己能继续、同时 Router 必须现在处理时才发中途通知。
 - 要等答复才能继续，或者做完了要汇报，都不用它，结束这个 turn。
 - 它由 `features` 里的开关控制（`07-coordinator-worker.md`）。不加限流，被拿来报进度就调工具说明的措辞。
-- **只是进度，写 Task 的 note**（D293）：「我做到哪了」用 `add_task_note` 记在手上的 Task 上，只给人看、谁读 Task 谁看得到；「这件事 Router 该知道」才用 `notify_router`。工具说明里写明这条分工。Orca 原来也有「送但不叫醒」的进度信，后来改成了不送的 note（`../vs-orca/03-task.md`）。
+- **只是进度，写 Task 的 note**（D293）：「我做到哪了」用 `add_task_note` 记在手上的 Task 上，只给人看、谁读 Task 谁看得到；「这件事 Router 要现在处理」才用 `notify_router`。工具说明里写明这条分工。Orca 原来也有「送但不叫醒」的进度信，后来改成了不送的 note（`../vs-orca/03-task.md`）。
 
 Worker 对 Task 的写操作记成 `worker.call`，不送给 Router，见 `09-task.md`「Worker 动了 Task，Router 怎么知道」。
 

@@ -34,7 +34,7 @@ export { previewModels } from './preference/runtime.ts';
 export { ROUTER_AGENTS } from './preference/router-agents.ts';
 import { toolsFor } from './tools/table.ts';
 import { coordinatorRow } from './context.ts';
-import { notifyRouterTool, workerNoteTool, workTools } from './tools/work-tools.ts';
+import { workerMessageTool, notifyRouterTool, workerNoteTool, workTools } from './tools/work-tools.ts';
 import { artifactTool } from './tools/artifact-tool.ts';
 import { scheduleDeliveries } from './control/attachments.ts';
 import { scheduleReplyFiles } from './files/reply-files.ts';
@@ -56,6 +56,7 @@ import {
   type CoordinatorTransaction,
   end,
   handBack,
+  archiveWorker,
   takeOver,
   interruptWorker,
   cancelMessage,
@@ -66,6 +67,8 @@ import {
   say,
   switchRouterModel,
   type RouterModelInput,
+  type RouterThresholdInput,
+  setRouterSwitchThreshold,
   switchRouterSession,
   setWorkerDisplay,
   type WorkerDisplay,
@@ -73,7 +76,7 @@ import {
   rename,
 } from './commands.ts';
 import { nextInputSwitch } from './workers/sessions.ts';
-import { type Ctx, type DeviceFiles, makeCtx } from './context.ts';
+import { type Ctx, type DeviceFiles, makeCtx, routerThreshold } from './context.ts';
 import { createReports, pump } from './control/delivery.ts';
 import { makeKick, tick } from './control/kick.ts';
 import { CLOCKS, type Clock } from './clocks/index.ts';
@@ -300,6 +303,8 @@ export interface Coordinators {
    */
   handBack(id: string, name: string, summary: boolean): number;
   takeOver(id: string, name: string): number;
+  /** Stops and archives this Worker on behalf of the user. Returns the seq of the event waking the Router. */
+  archiveWorker(id: string, name: string): number;
   /**
    * The user interrupts the Worker's turn: the command goes out, a record for the Router's reference (its seq
    * returned), nobody woken. Refused (CoordinatorsError): worker_not_working when there is no turn (only
@@ -322,6 +327,8 @@ export interface Coordinators {
    */
   switchRouterModel(id: string, input: RouterModelInput, by: string): Promise<{ switched: RouterSwitched }>;
   switchRouterSession(id: string, by: string): { switched: RouterSwitched };
+  routerThreshold(overrideTokens: number | null): ReturnType<typeof routerThreshold>;
+  setRouterSwitchThreshold(id: string, input: RouterThresholdInput): void;
   callTool(caller: ToolCaller, name: string, args: unknown): ToolResult;
   /** callTool for a tool that may wait (submit_artifact); the same as callTool for any other. */
   callToolAsync(caller: ToolCaller, name: string, args: unknown): Promise<ToolResult>;
@@ -396,6 +403,7 @@ export function createCoordinators(host: CoordinatorsHost, options: Coordinators
     ctx.tools.set(tool.name, tool);
   for (const tool of [
     workerNoteTool(ctx),
+    workerMessageTool(ctx),
     notifyRouterTool(ctx),
     artifactTool(ctx),
     ...routerTools(ctx, true).filter((t) => !t.sideEffect),
@@ -473,6 +481,7 @@ export function createCoordinators(host: CoordinatorsHost, options: Coordinators
     say: (coordinatorId, text, options) => say(ctx, coordinatorId, text, options),
     handBack: (id, name, summary) => handBack(ctx, id, name, summary),
     takeOver: (id, name) => takeOver(ctx, id, name),
+    archiveWorker: (id, name) => archiveWorker(ctx, id, name),
     interruptWorker: (id, name) => interruptWorker(ctx, id, name),
     cancelMessage: (id, seq, scope) => cancelMessage(ctx, id, seq, scope),
     retryRouter: (coordinatorId) => retryRouter(ctx, coordinatorId),
@@ -487,6 +496,8 @@ export function createCoordinators(host: CoordinatorsHost, options: Coordinators
       return switchRouterModel(ctx, id, input, by, await inspectPreference(ctx, row, row.defaults.router.provider));
     },
     switchRouterSession: (id, by) => switchRouterSession(ctx, id, by),
+    routerThreshold: (override) => routerThreshold(ctx.limits.switchTokens, override),
+    setRouterSwitchThreshold: (id, input) => setRouterSwitchThreshold(ctx, id, input),
     callTool: (caller, name, args) => callTool(ctx, caller, name, args),
     callToolAsync: (caller, name, args) => callToolAsync(ctx, caller, name, args),
     routerTools: () => [...ctx.tools.values()].map(toolInfo),

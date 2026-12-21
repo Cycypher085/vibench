@@ -21,7 +21,7 @@ import { useStartPreference } from '../../app/queries.ts';
 import { modelRow } from '../../lib/start-preference.ts';
 import { useAgentDirectory } from '../session/AgentSelector.tsx';
 import { CoordinatorModelPicker } from './Models.tsx';
-import { NotifyChoice, RouterModeChoice } from './RouterModeChoice.tsx';
+import { FeatureChoice, RouterModeChoice } from './RouterModeChoice.tsx';
 import { middleButton } from './window.ts';
 import './coordinator.css';
 import './mobile.css';
@@ -85,6 +85,7 @@ export function CoordinatorHomePage({
   const [provider, setProvider] = useState<ClaudeProvider>('subscription');
   const [routerMode, setRouterMode] = useState<CoordinatorRouterMode>();
   const [notify, setNotify] = useState<boolean>();
+  const [messages, setMessages] = useState<boolean>();
   const [modelProject, setModelProject] = useState('');
   const [routerModel, setRouterModel] = useState<CoordinatorModelChoice>();
   const [advanced, setAdvanced] = useState(false);
@@ -304,11 +305,15 @@ export function CoordinatorHomePage({
                 高级
                 {!advanced && routerMode && (routerMode === 'in-project' ? ' · 可以读项目' : ' · 不读项目')}
                 {!advanced && notify !== undefined && (notify ? ' · 接收中途通知' : ' · 不接收中途通知')}
+                {!advanced &&
+                  messages !== undefined &&
+                  (messages ? ' · 允许 Worker 互发消息' : ' · 不允许 Worker 互发消息')}
                 {!advanced && routerModel && ' · 已单独选择模型'}
               </summary>
               <div className="space-y-3 pt-2">
                 <RouterModeChoice value={routerMode} onChange={setRouterMode} disabled={creating} />
-                <NotifyChoice value={notify} onChange={setNotify} disabled={creating} />
+                <FeatureChoice item="messages" value={messages} onChange={setMessages} disabled={creating} />
+                <FeatureChoice item="notify" value={notify} onChange={setNotify} disabled={creating} />
                 <label className="block">
                   Coordinator 模型
                   <select
@@ -369,6 +374,7 @@ export function CoordinatorHomePage({
                           ...routerOverrides({
                             routerMode,
                             notify,
+                            messages,
                             routerModel: project.id === modelProject ? routerModel : undefined,
                           }),
                         });

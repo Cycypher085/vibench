@@ -50,6 +50,7 @@ export interface StartDraft {
   provider: 'subscription' | 'api';
   routerMode?: 'isolated' | 'in-project';
   notify?: boolean;
+  messages?: boolean;
   pending?: Action;
   unknown?: Action;
   error?: string;
@@ -103,11 +104,17 @@ export function routerOverrides({
   routerMode,
   routerModel,
   notify,
-}: Pick<StartDraft, 'routerMode' | 'routerModel' | 'notify'>) {
+  messages,
+}: Pick<StartDraft, 'routerMode' | 'routerModel' | 'notify' | 'messages'>) {
   return {
     ...(routerMode && { routerMode }),
     ...(routerModel && { routerModel }),
-    ...(notify !== undefined && { features: { notify_router: notify } }),
+    ...((notify !== undefined || messages !== undefined) && {
+      features: {
+        ...(notify !== undefined && { notify_router: notify }),
+        ...(messages !== undefined && { worker_messages: messages }),
+      },
+    }),
   };
 }
 
@@ -280,6 +287,7 @@ const kept = z.object({
   provider: z.enum(['subscription', 'api']),
   routerMode: z.enum(['isolated', 'in-project']).optional(),
   notify: z.boolean().optional(),
+  messages: z.boolean().optional(),
   routerModel: model.optional(),
   models: z.object({ router: model.optional() }).optional(),
   unknown: z.enum(['start', 'note']).optional(),

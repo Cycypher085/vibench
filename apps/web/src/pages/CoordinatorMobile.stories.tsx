@@ -172,6 +172,7 @@ export const LastFlag: Story = {
     await userEvent.click(await button(/fts5-check.*看现场/));
     await within(document.body).findByLabelText('fts5-check 的 session');
     await back();
+    await userEvent.click(await button('收起 F2 详情'));
     noNext();
     await userEvent.click(await button('回待办首页'));
     await button('查看未解除的 F2');
@@ -376,6 +377,39 @@ function namedWorld() {
   return world;
 }
 
+function longFlagWorld() {
+  const world = namedWorld();
+  const item = world.coordinators[0]!.demo.work.flags[0]!;
+  item.title = '请确认原型的检索结果并记录反馈，完成后再继续处理下一步';
+  item.state = ('打开以下目录，逐项核对检索结果。\n/' + 'prototype/'.repeat(12) + '\n\n').repeat(5);
+  return world;
+}
+
+export const CollapseFlag: Story = {
+  name: '收起长 Flag 后草稿和待办仍在，能从摘要重新打开',
+  parameters: { url: paths.coordinator('search'), world: longFlagWorld() },
+  play: async () => {
+    const body = within(document.body);
+    const draft = await body.findByLabelText('对 Coordinator 说，或用 @名字 对某个 Worker 说');
+    const chip = () =>
+      within(document.querySelector<HTMLElement>('.mob-strip')!).findByRole('button', { name: /^F2 · 请确认/ });
+    await userEvent.type(draft, '稍后继续');
+    await userEvent.click(await chip());
+    await body.findByText(/尚未解除/);
+    expect(storyRouter.current!.state.location.search).toBe('?flag=2');
+    inView(draft);
+    await userEvent.click(await button('收起 F2 详情'));
+    await waitFor(() => expect(document.querySelector('.mob-flag')).toBeNull());
+    expect(storyRouter.current!.state.location.search).toBe('');
+    expect(draft).toBeInTheDocument();
+    expect(draft).toHaveValue('稍后继续');
+    await chip();
+    await userEvent.click(await button(/请确认.*查看/));
+    await body.findByText(/尚未解除/);
+    expect(server.coordinatorWrites).toEqual([]);
+  },
+};
+
 export const FlagWorker: Story = {
   name: 'A7 · Flag 卡片直达点名的 Worker，已归档的也直接打开',
   parameters: { url: paths.coordinator('search', { target: { kind: 'flag', n: 2 } }), world: namedWorld() },
@@ -401,11 +435,13 @@ export const FlagWorker: Story = {
     await back();
     await waitFor(() => expect(document.querySelector('.crd')).not.toHaveAttribute('data-surface'));
     await button('查看 prototype（已归档）');
+    await userEvent.click(await button('收起 F2 详情'));
+    await waitFor(() => expect(document.querySelector('.mob-flag')).toBeNull());
   },
 };
 
 export const FlagWords: Story = {
-  name: 'A7 · Router 改了 Flag 的文字，按钮跟着变；没有 Worker 时没有按钮',
+  name: 'A7 · Router 改了 Flag 的文字，按钮跟着变；没有 Worker 时只能收起',
   parameters: FlagWorker.parameters,
   play: async () => {
     const body = within(document.body);
@@ -429,7 +465,9 @@ export const FlagWords: Story = {
     }));
     await card().findByRole('button', { name: '查看 search-api' });
     playCoordinator(server, 'search', (demo) => ({ ...demo, work: { ...demo.work, workers: [] } }));
-    await waitFor(() => expect(card().queryByRole('button')).toBeNull());
+    await waitFor(() => expect(card().getAllByRole('button')).toHaveLength(1));
+    await userEvent.click(card().getByRole('button', { name: '收起 F2 详情' }));
+    await waitFor(() => expect(document.querySelector('.mob-flag')).toBeNull());
   },
 };
 

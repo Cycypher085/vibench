@@ -1,0 +1,19 @@
+{
+  "kind": "result",
+  "ok": true,
+  "id": "cmd_inspect",
+  "name": "sessions.inspect",
+  "payload": {
+    "state": "available",
+    "rows": [
+      {
+        "seq": 1,
+        "index": 0,
+        "at": "2026-12-20T00:00:00Z",
+        "kind": "text",
+        "text": "hello",
+        "length": 5
+      }
+    ]
+  }
+}

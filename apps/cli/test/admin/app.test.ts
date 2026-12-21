@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test';
-import { cpSync, existsSync, readFileSync, statSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, statSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { LABELS, plistContent, plistPath, writePlist } from '../../src/admin/launchd.ts';
 import { launchdServices } from '../../src/admin/services.ts';
@@ -15,7 +15,10 @@ const program = 'Vibench.app/Contents/MacOS/Vibench';
 
 for (const legacy of [false, true]) {
   test('Dispatcher registration and unattended agree after upgrade, legacy plist: ' + legacy, async () => {
-    const host = await installedHost(join(work.path, String(legacy)), { running: false, db: null });
+    const host = await installedHost(join(realpathSync.native(work.path), String(legacy)), {
+      running: false,
+      db: null,
+    });
     const { ctx, home, osHome } = host;
     const file = plistPath(osHome, LABELS.dispatcher);
     const path = '/usr/bin:/bin';

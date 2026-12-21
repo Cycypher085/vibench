@@ -155,12 +155,21 @@ describe('launchctl', () => {
   test('stop: bootout returns before the job is gone, so it waits until launchd no longer lists it', async () => {
     const ctl = launchctl({ env: { ...env, FAKE_LAUNCHCTL_LINGER: '3' }, uid: 501 });
     ctl.bootstrap(plist);
-    expect(await ctl.stop('com.vibench.server', { timeoutMs: 5000, pollMs: 10 })).toEqual({ wasLoaded: true, gone: true });
+    expect(await ctl.stop('com.vibench.server', { timeoutMs: 5000, pollMs: 10 })).toEqual({
+      wasLoaded: true,
+      gone: true,
+    });
     expect(calls().filter((call) => call.startsWith('launchctl print')).length).toBe(4);
-    expect(await ctl.stop('com.vibench.server', { timeoutMs: 5000, pollMs: 10 })).toEqual({ wasLoaded: false, gone: true });
+    expect(await ctl.stop('com.vibench.server', { timeoutMs: 5000, pollMs: 10 })).toEqual({
+      wasLoaded: false,
+      gone: true,
+    });
     ctl.bootstrap(plist);
     const slow = launchctl({ env: { ...env, FAKE_LAUNCHCTL_LINGER: '1000' }, uid: 501 });
-    expect(await slow.stop('com.vibench.server', { timeoutMs: 100, pollMs: 10 })).toEqual({ wasLoaded: true, gone: false });
+    expect(await slow.stop('com.vibench.server', { timeoutMs: 100, pollMs: 10 })).toEqual({
+      wasLoaded: true,
+      gone: false,
+    });
   });
 
   test('the default uid is this process’s', () => {
@@ -190,6 +199,8 @@ describe('parsePrint', () => {
       '}',
     ].join('\n');
     expect(parsePrint(text)).toEqual({
+      program: '/Users/someone/.vibench/bin/vibench',
+      args: ['/Users/someone/.vibench/bin/vibench', 'service-run'],
       state: 'running',
       pid: 1428,
       runs: 1,

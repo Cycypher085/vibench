@@ -1,7 +1,9 @@
 import { fullOverview } from './support/overview.ts';
+import { startTestServer } from './support/harness.ts';
+import { openStream } from './support/stream.ts';
 import { crdRouterSessions } from '@vibench/coordinator';
 import { claude, type NativeEvent } from '@vibench/sessions/testing';
-import { expect, it } from '@vibench/test-kit';
+import { expect, it, onTestFinished } from '@vibench/test-kit';
 import { and, eq } from 'drizzle-orm';
 import { coordinatorProject, started } from './support/coordinator.ts';
 import type { FakeDispatcher } from './support/fake-dispatcher.ts';
@@ -43,7 +45,12 @@ it('tells what the Router session runs at, and keeps its start over a new proces
 
   await say('Start');
   const { sessionId } = (await dispatcher.waitForCommand('session.start')).payload;
-  expect(await session()).toMatchObject({ choice: { effort: null }, observedEffort: null, contextUsage: null });
+  expect(await session()).toMatchObject({
+    choice: { effort: null },
+    observedEffort: null,
+    contextUsage: null,
+    contextSwitch: { defaultTokens: 150_000, overrideTokens: null, tokens: 150_000, measured: false },
+  });
   await started(dispatcher, sessionId, { effort: 'medium' });
   const { inputId } = (await dispatcher.waitForCommand('session.send')).payload;
   const registered = () =>
@@ -60,6 +67,9 @@ it('tells what the Router session runs at, and keeps its start over a new proces
   await play(dispatcher, sessionId, answered(inputId!, 48_731, 1_000_000));
   const after = await session();
   expect(after!.contextUsage).toMatchObject({ usedTokens: 48_731, windowTokens: 1_000_000, percent: 5 });
+  expect(after!.contextSwitch.measured).toBe(true);
+  const body = { sessionId, expectedOverrideTokens: null, windowTokens: 1_000_000, tokens: 200_000 };
+  expect((await server.api.post(path + '/router/switch-threshold', body)).status).toBe(200);
   expect(Date.parse(after!.lastActivityAt!)).toBeGreaterThanOrEqual(Date.parse(first!.lastActivityAt!));
 
   // Its process goes and comes back for the next message: the same session, which says its effort anew.
@@ -67,5 +77,111 @@ it('tells what the Router session runs at, and keeps its start over a new proces
   await say('Go on');
   expect((await dispatcher.waitForCommand('session.start', 1)).payload).toMatchObject({ sessionId });
   await started(dispatcher, sessionId, { effort: 'high' });
-  expect(await session()).toMatchObject({ n: 1, startedAt: first!.startedAt, observedEffort: 'high' });
+  expect(await session()).toMatchObject({
+    n: 1,
+    startedAt: first!.startedAt,
+    observedEffort: 'high',
+    contextSwitch: { tokens: 200_000 },
+  });
+});
+
+it('keeps an estimated Codex count visible without claiming it was measured', async () => {
+  const { server, dispatcher, project, host, user } = await coordinatorProject();
+  const id = await host.create(project.id, user, 'subscription', {
+    routerModel: { agent: 'codex', model: 'gpt-6.1-sol', effort: 'high' },
+  });
+  const path = '/api/coordinators/' + id;
+  await server.api.post(path + '/messages', { text: 'Start' });
+  const { sessionId } = (await dispatcher.waitForCommand('session.start')).payload;
+  await started(dispatcher, sessionId);
+  await dispatcher.waitForCommand('session.send');
+  const sent = dispatcher.emitMessage(sessionId, {
+    method: 'thread/tokenUsage/updated',
+    params: {
+      tokenUsage: { modelContextWindow: 475_000, last: { totalTokens: 160_000, inputTokens: 0, outputTokens: 0 } },
+    },
+  });
+  await dispatcher.waitForAck(sessionId, sent.seq);
+  expect((await fullOverview(server.api, path)).body.router.session).toMatchObject({
+    contextUsage: { usedTokens: 160_000 },
+    contextSwitch: { measured: false },
+  });
+});
+
+it('saves against the session and window, notifying another reader even without a Thread entry', async () => {
+  const pending = new Set<() => void>();
+  const server = await startTestServer({ coordinatorLimits: { switchTokens: 90_500 } }, undefined, {
+    coordinatorPushSchedule: (callback) => {
+      pending.add(callback);
+      return () => {
+        pending.delete(callback);
+      };
+    },
+  });
+  const { project, dispatcher, host, user } = await coordinatorProject(server);
+  const id = await host.create(project.id, user);
+  const path = '/api/coordinators/' + id;
+  const target = path + '/router/switch-threshold';
+  await server.api.post(path + '/messages', { text: 'Start' });
+  const { sessionId } = (await dispatcher.waitForCommand('session.start')).payload;
+  const save = (patch: Record<string, unknown> = {}) =>
+    server.api.post(target, {
+      sessionId,
+      expectedOverrideTokens: null,
+      windowTokens: 128_000,
+      tokens: 120_000,
+      ...patch,
+    });
+  const conflict = { status: 409, body: { error: { code: 'router_threshold_changed' } } };
+  expect(await save({ windowTokens: null })).toMatchObject(conflict);
+  await started(dispatcher, sessionId);
+  const { inputId } = (await dispatcher.waitForCommand('session.send')).payload;
+  await play(dispatcher, sessionId, answered(inputId!, 48_731, 128_000));
+  for (const tokens of [0, -1000, 120_001, 128_000, 130_000, 1000.1, '120000', Number.MAX_SAFE_INTEGER + 1]) {
+    expect(await save({ tokens })).toMatchObject({ status: 400, body: { error: { code: 'invalid_request' } } });
+  }
+  for (const patch of [{ extra: 1 }, { expectedOverrideTokens: undefined }, { sessionId: '' }, { windowTokens: -1 }])
+    expect((await save(patch)).status).toBe(400);
+  expect(await save({ sessionId: sessionId + 'old' })).toMatchObject(conflict);
+  expect(await save({ windowTokens: 129_000 })).toMatchObject(conflict);
+  for (const flush of pending) flush();
+  pending.clear();
+  const stream = await openStream(server);
+  onTestFinished(() => stream.close());
+  const before = (await server.api.get(path)).body;
+  const have = Object.entries(before.digests)
+    .map(([key, value]) => key + '.' + value)
+    .join(',');
+  const saved = await save();
+  expect(saved.status).toBe(200);
+  expect(saved.body).not.toHaveProperty('switched');
+  expect(saved.body.router.session.contextSwitch).toEqual({
+    tokens: 120_000,
+    defaultTokens: 90_500,
+    overrideTokens: 120_000,
+    measured: true,
+  });
+  expect(pending.size).toBe(1);
+  for (const flush of pending) flush();
+  await stream.waitForEvent('coordinator.updated', (event) => event.rev > saved.body.rev);
+  const after = (await server.api.get(path + '?have=' + have)).body;
+  expect(after.lastSeq).toBe(before.lastSeq);
+  expect(after.parts).toEqual({ router: saved.body.router });
+  expect(await save()).toMatchObject(conflict);
+  dispatcher.files.set(project.path + '/.agents/coordinator.yaml', {
+    bytes: new TextEncoder().encode('{}'),
+    modifiedAt: new Date().toISOString(),
+  });
+  expect((await server.api.post(path + '/preference/reload', {})).status).toBe(200);
+  const reset = await save({ expectedOverrideTokens: 120_000, windowTokens: null, tokens: null });
+  expect(reset.body.router.session.contextSwitch).toEqual({
+    tokens: 90_500,
+    defaultTokens: 90_500,
+    overrideTokens: null,
+    measured: true,
+  });
+  await server.api.post(path + '/router/switch-session');
+  expect(await save()).toMatchObject(conflict);
+  await server.api.post(path + '/end');
+  expect(await save()).toMatchObject({ status: 409, body: { error: { code: 'coordinator_ended' } } });
 });

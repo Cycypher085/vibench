@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { userEvent, waitFor, within } from 'storybook/test';
 import { paths } from '@/app/paths.ts';
-import meta, { OlderKeepsPlace } from '@/pages/CoordinatorPages.stories.tsx';
+import meta, { OlderKeepsPlace, RouterRotation } from '@/pages/CoordinatorPages.stories.tsx';
 import messageMeta, { Folded } from '@/pages/CoordinatorMessages.stories.tsx';
 import { routerCall, routerReply, userSays, workerTaskOp } from '@/storybook/coordinator/build.ts';
 import { sync } from '@/storybook/runtime.ts';
@@ -34,6 +34,28 @@ async function opened() {
   await canvas.findByText('第 30 个任务做完了。', undefined, LONG);
   return canvas;
 }
+
+test('标题菜单复制完整 ID，浏览器拒绝时在原处选中 ID', async () => {
+  await page.viewport(1440, 900);
+  await composeStory(RouterRotation, meta).run();
+  const menu = within(within(document.body).getByRole('dialog', { name: 'Coordinator 的菜单' }));
+  const copy = vi
+    .spyOn(navigator.clipboard, 'writeText')
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error());
+  try {
+    const button = menu.getByRole('button', { name: '复制 Coordinator ID' });
+    await userEvent.click(button);
+    expect(copy).toHaveBeenCalledWith('c-search');
+    await menu.findByText('已复制');
+    await userEvent.click(button);
+    const field = await menu.findByRole<HTMLInputElement>('textbox', { name: '请手动复制 ID' });
+    expect(field).toHaveValue('c-search');
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length]);
+  } finally {
+    copy.mockRestore();
+  }
+});
 
 test('全文独立滚动，复制保留原文，关闭后两栏原位，贴底的一栏仍然跟随', async () => {
   await page.viewport(1440, 900);
@@ -139,7 +161,10 @@ function toolGroupWorld() {
       userSays(16, when, '看一下各处', 2),
       ...[17, 18, 19, 20].map((seq) => routerCall(seq, when, 2, 'read', {})),
       routerReply(21, when, 2, '都看过了'),
-      ...turns.flatMap(({ n, seq }) => [userSays(seq, when, `后面的第 ${n} 问`, n), routerReply(seq + 1, when, n, `后面的第 ${n} 答`)]),
+      ...turns.flatMap(({ n, seq }) => [
+        userSays(seq, when, `后面的第 ${n} 问`, n),
+        routerReply(seq + 1, when, n, `后面的第 ${n} 答`),
+      ]),
       workerTaskOp(68, when, 'long', 'create_task', ['T1']),
     ],
     blocks: Array.from({ length: 25 }, (_, index) => ({ n: index + 1, state: 'done' })),

@@ -90,12 +90,12 @@ Router 在 `read_status` 和 `open_worker` 的 `role` 参数里看到各 role �
 拿不准但先采纳的功能带开关，方便关掉来对比实测的情况。
 
 - 存在 Coordinator 上，一个 Coordinator 一组，不是全局的。
-- `notify_router` 的默认值来自配置的 `router.notify`（默认开），启动选择和中途修改都能覆盖。
+- `notify_router` 的默认值来自配置的 `router.notify`（默认关），`worker_messages` 默认开，启动选择和中途修改都能覆盖。
 - 现在有的：
 
 | 开关 | 关掉时 |
 |---|---|
-| `notify_router` | Worker 没有这个工具（`11-main-loop.md`） |
+| `notify_router` 或 `worker_messages` | Worker 没有这个工具（`11-main-loop.md`） |
 
 ## 状态
 
@@ -131,6 +131,7 @@ Router 在 `read_status` 和 `open_worker` 的 `role` 参数里看到各 role �
 
 - **接管和交回**（用户）：用户明确接手一个 Worker，做完再交回，可以请它写总结，也可以直接交回。只在会话里说话不算接管。接管期间，Router 的发话、打断和归档都拒绝 `worker_taken_over`。Task 分派不变，用户仍能打断或 `@名字`。接管存在 `crd_workers.taken_over_at`，`takeover_asked` 记录是否已问过。谁看得到什么见 `11-main-loop.md`「在 session 里和 Worker 直接谈」。
 - **归档**（Router）：停掉它的 session，它不再算在 Task 现在的 Worker 里。Router 不能再给它发话，要再用就另开一个。
+- **手动归档**（用户）在 Worker 信息卡中确认。用户也能归档自己正在接管的 Worker，沿用下面的 D287。成功时同一事务写入 `worker_archived`（`expects: act`），立即唤醒 Router。Router 在忙就等到下一批。保留开放的 Question，附上它们和未结束 Task 的短 ID。接管期间的私聊仍不转发。Router 自己归档时只保留工具记录。
 - **什么时候可以归档**（D287，2026-12-03）：
   - **程序拦的一条**：一个 `doing` 或 `submitted` 的 Task，不能因为归档失去最后一个做它的 Worker（`independent_check` 的 Worker 是验证者，不算）。被拒绝时回执写明下一步：先把这个 Task 交给另一个 Worker，或者 `dropped` 它。这条没有判断成分，所以归程序（纲领 4）；它挡的是「Task 还开着却没人做」这个谁都不想要的状态，不是防绕过。
   - **换人和转向**：换人是先开新的 Worker 并带上这个 Task（或者交给一个已有的），再归档旧的，同一回合里两个调用；转向是先 `dropped` 这个 Task、按 `09-task.md` 重建，再归档。依据照 `01-overview.md`：「这个 Worker 做歪了」来自验证者、`advisor` 的结论或用户；转向会改变后面工作的前提的，是重大决策。

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { isAbsolute, join } from 'node:path';
+import { redaction } from './redaction.ts';
 
 export const local = process.env.VIBENCH_PUBLIC_REPO_URL;
 const url = local ?? 'git@github.com:reorx/vibench.git';
@@ -23,6 +24,14 @@ export function buildTree(rev: string, excluded: string[], cwd: string, temp = c
   const index = join(temp, 'tmp-index-' + crypto.randomUUID());
   const indexed = (args: string[], input = '') => rawGit(args, cwd, input, { GIT_INDEX_FILE: index });
   indexed(['read-tree', rev]);
+  for (const { path, original, replacement, transform } of rev === redaction.source ? redaction.files : []) {
+    if (indexed(['ls-files', '-s', '--', path]).toString() !== '100644 ' + original + ' 0\t' + path + '\n')
+      throw Error('脱敏来源文件不符');
+    const text = indexed(['cat-file', 'blob', original]).toString();
+    const blob = indexed(['hash-object', '-w', '--stdin'], transform(text)).toString().trim();
+    if (blob !== replacement) throw Error('脱敏结果不符');
+    indexed(['update-index', '--cacheinfo', '100644,' + blob + ',' + path]);
+  }
   if (excluded.length) indexed(['update-index', '--force-remove', '-z', '--stdin'], excluded.join('\0') + '\0');
   return indexed(['write-tree']).toString().trim();
 }

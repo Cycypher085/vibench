@@ -3,7 +3,7 @@ import type { Preference } from './preference/schema.ts';
 import { applyPreference, changePreference, type Inspection } from './preference/runtime.ts';
 import { effectiveFeatures } from './features.ts';
 import { QUESTIONS_CANCELLED_REASON, WORKER_HANDBACK } from '@vibench/prompts';
-import { cancelWorkerQuestions, saveGroupAnswer } from './components/questions.ts';
+import { cancelWorkerQuestions, openWorkerQuestionIds, saveGroupAnswer } from './components/questions.ts';
 import { addressee } from './control/address.ts';
 import { setTakeover } from './store.ts';
 import { type Ctx, coordinatorRow } from './context.ts';
@@ -16,6 +16,7 @@ import {
   endAttempt,
   insertCoordinator,
   setRouterSwitch,
+  setRouterThreshold,
   setWorkerSwitch,
   updateWorkerDisplay,
   updateCoordinator,
@@ -23,7 +24,12 @@ import {
 import { lastRouterSession, openAttempt } from './control/router.ts';
 import { cancelled, hasWaitingInputs } from './entries.ts';
 import { acceptDeferredInput, sendToWorker, stopActiveWorkers, workerRow } from './workers/sessions.ts';
-import { interruptWorker as interruptSession, reactivate } from './workers/registry.ts';
+import {
+  archiveWorker as archiveSession,
+  interruptWorker as interruptSession,
+  reactivate,
+} from './workers/registry.ts';
+import { WorkRuleError } from './refusal.ts';
 import { forgetDeliveries, forgetDelivery, scheduleDeliveries } from './control/attachments.ts';
 import { scheduleReplyFiles } from './files/reply-files.ts';
 import { insertAttachments, recordWorkerInput, setHeld } from './store.ts';
@@ -35,6 +41,7 @@ import type {
   EndCause,
   HandedBackContent,
   WorkerReactivatedContent,
+  WorkerArchivedContent,
   InterruptRequestedContent,
   QuestionAnswerInput,
   QuestionsCancelledContent,
@@ -515,6 +522,47 @@ function waitsToBeGiven(entry: EntryRow): boolean {
   return entry.to === 'router' ? entry.inBatch === null : entry.held !== null;
 }
 
+/** The stop, registration and wake-up are committed together. A takeover protects against the Router, not the user. */
+export function archiveWorker(ctx: Ctx, id: string, name: string): number {
+  try {
+    return command(ctx, undefined, (tx) => {
+      requireState(tx, id, 'open');
+      const tasks = archiveSession(ctx.host, tx, id, name, 'user');
+      const refs = openWorkerQuestionIds(tx, id, name);
+      return appendEntry(ctx, tx, id, {
+        at: ctx.now(),
+        kind: 'system.event',
+        from: 'system',
+        to: 'router',
+        expects: 'act',
+        links: [name, ...tasks.map((n) => 'T' + n), ...refs],
+        content: { event: 'worker_archived', worker: name } satisfies WorkerArchivedContent,
+        byBatch: null,
+        byAttempt: null,
+        sessionId: null,
+        turn: null,
+        source: null,
+      });
+    });
+  } catch (error) {
+    if (!(error instanceof WorkRuleError)) throw error;
+    switch (error.reason.kind) {
+      case 'unknown_worker':
+        throw new CoordinatorsError('not_found', 'No such Worker', 'worker_not_found');
+      case 'archived_worker':
+        throw new CoordinatorsError('not_allowed', 'Worker already archived', 'worker_archived');
+      case 'last_implementer':
+        throw new CoordinatorsError(
+          'not_allowed',
+          error.reason.tasks.map((n) => 'T' + n).join('、'),
+          'worker_last_implementer',
+        );
+      default:
+        throw error;
+    }
+  }
+}
+
 export function takeOver(ctx: Ctx, id: string, name: string): number {
   return changeTakeover(ctx, id, name, { event: 'taken_over', worker: name });
 }
@@ -679,6 +727,45 @@ export function switchRouterModel(ctx: Ctx, id: string, input: RouterModelInput,
       model: { agent, model, effort },
       ...('followFile' in input ? { followsFile: true } : {}),
     });
+  });
+}
+
+export interface RouterThresholdInput {
+  sessionId: string;
+  expectedOverrideTokens: number | null;
+  windowTokens: number | null;
+  tokens: number | null;
+}
+
+/** A change to the next delivery decision only. No Thread entry or kick. */
+export function setRouterSwitchThreshold(ctx: Ctx, id: string, input: RouterThresholdInput): void {
+  ctx.db.transaction((tx) => {
+    const coordinator = requireState(tx, id, 'open');
+    const session = ctx.router.describe(tx, id);
+    if (
+      !session ||
+      session.sessionId !== input.sessionId ||
+      session.switchTokensOverride !== input.expectedOverrideTokens ||
+      coordinator.routerSwitch
+    )
+      throw new CoordinatorsError(
+        'not_allowed',
+        '会话、阈值或切换请求已变化，请刷新后再试',
+        'router_threshold_changed',
+      );
+
+    const { tokens } = input;
+    if (tokens !== null) {
+      const capacity = session.contextUsage?.windowTokens;
+      if (capacity == null || capacity !== input.windowTokens)
+        throw new CoordinatorsError('not_allowed', '上下文窗口未知或已变化，请刷新后再试', 'router_threshold_changed');
+      if (!Number.isSafeInteger(tokens) || tokens < 1_000 || tokens % 1_000 !== 0 || tokens >= capacity)
+        throw new CoordinatorsError('invalid_router_threshold', '阈值须为至少 1K 且小于窗口容量的整 K 数');
+    }
+    const override = tokens === ctx.limits.switchTokens ? null : tokens;
+    if (override === session.switchTokensOverride) return;
+    setRouterThreshold(tx, id, session.n, override);
+    ctx.changed(id);
   });
 }
 

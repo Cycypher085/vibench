@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自动换会话阈值 · Coordinator</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f6f7f9; --panel: #fff; --text: #1d1d1d; --sub: #555; --dim: #707070;
+  --line: #e8e8e8; --edge: #d2d2d2; --fill: #f3f3f3; --track: #e9e9e9;
+  --blue: #2a6bd1; --tint: #e9f0fc; --red: #c93636; --good: #217749; --amber: #b97d06;
+  --shadow: 0 10px 30px rgb(0 0 0 / 8%), 0 1px 3px rgb(0 0 0 / 6%);
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --name: var(--text); --teal:#087f83; --green:#267949; --violet:#7950be; --magenta:#ab407e;
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper:#191a1c; --panel:#242424; --text:#ececec; --sub:#b4b4b4; --dim:#a3a3a3;
+  --line:#373737; --edge:#535353; --fill:#303030; --track:#404040;
+  --blue:#8ab4f8; --tint:#303e54; --red:#ef7777; --good:#6bc286; --amber:#e1a63a;
+  --shadow:0 12px 32px rgb(0 0 0 / 36%), 0 1px 3px rgb(0 0 0 / 29%);
+  --teal:#60c6cd; --green:#68c993; --violet:#bf9bed; --magenta:#ec93c7;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--text) }
+h1,h2,p,dl,dd { margin:0 }
+svg { flex:none; vertical-align:middle; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round }
+code { font:12px/18px var(--mono); overflow-wrap:anywhere }
+button,select,input { background:none; border:none; padding:0; font:inherit; color:inherit }
+button,select,summary { cursor:pointer; touch-action:manipulation }
+button:disabled { cursor:default; color:var(--dim); text-decoration:none }
+:focus-visible { outline:2px solid var(--blue); outline-offset:2px; border-radius:4px }
+[hidden] { display:none !important }
+.wrap { width:min(calc(100% - 56px),1024px); margin-inline:auto }
+.toolbar { background:var(--panel); border-bottom:1px solid var(--line) }
+.toolbar .wrap,.tools,.toolbar h1,.mode,.pick,.tap,.cap,.trigger,.part,.intro,.acts,.copy,.heading,.model,.power,.desc,.alert-foot {
+  display:flex; align-items:center
+}
+.toolbar .wrap { min-height:66px; justify-content:space-between; gap:10px; flex-wrap:wrap; padding-block:11px }
+.toolbar h1 { font-size:16px; font-weight:590; gap:10px; letter-spacing:-.15px }
+.toolbar h1 svg { width:21px; height:21px }
+.toolbar h1 small { font-size:12px; color:var(--dim); font-weight:400; letter-spacing:0; padding-left:11px; border-left:1px solid var(--line) }
+.tools { gap:14px; color:var(--sub); font-size:12.5px }
+.mode { padding:3px; background:var(--fill); border-radius:9px; gap:2px }
+.mode button,.tap,.pick select { height:28px; padding:0 11px; border-radius:6px }
+.mode button[aria-pressed=true] { background:var(--panel); box-shadow:0 1px 3px #0002; color:var(--text); font-weight:520 }
+.tap,.pick { gap:7px; position:relative }
+.tap { justify-content:center; padding:0 6px; height:32px }
+.pick select { appearance:none; padding:0 28px 0 10px; border:1px solid var(--edge); background:var(--panel); height:32px }
+.pick svg { position:absolute; right:8px; width:13px; pointer-events:none }
+.tap:hover,.trigger:hover,.icon:hover,.icon[aria-expanded=true] { background:var(--fill); color:var(--text) }
+.preview { min-width:0 }
+.cap { height:31px; gap:9px; margin:0 0 9px 9px; font-size:14px; color:var(--dim) }
+.cap .chev { width:13px; color:var(--dim) }
+.trigger { gap:7px; padding:4px 6px; margin-left:-6px; font-weight:560; color:var(--text); font-size:15px; border-radius:6px; min-width:0 }
+.trigger span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.trigger svg { width:14px; color:var(--dim) }
+.panel {
+  container:card / inline-size; border:1px solid var(--line); background:var(--panel);
+  border-radius:12px; box-shadow:var(--shadow); padding:12px 14px 14px;
+  font-size:12.5px; line-height:18px; color:var(--sub); font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+.panel hr { border:0; border-top:1px solid var(--line); margin:12px 0 }
+.intro,.heading { gap:4px 12px; flex-wrap:wrap; font-size:13px; line-height:20px; color:var(--text) }
+.part { gap:8px; min-width:0; flex-wrap:wrap }
+.acts { margin-left:auto; gap:4px 12px; flex:none; max-width:100%; flex-wrap:wrap }
+.intro,.heading { min-height:20px }
+.intro { position:relative }
+.intro + .heading,.status + .heading,.intro + .status { margin-top:6px }
+.link {
+  color:var(--sub); font:400 12.5px/18px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  text-decoration:underline; text-decoration-color:var(--edge); text-underline-offset:3px; white-space:nowrap;
+}
+.link:hover:enabled { color:var(--text); text-decoration-color:currentColor }
+.red,.link.red,.link.red:hover { color:var(--red); text-decoration-color:color-mix(in srgb, currentColor 45%, transparent) }
+.copy { font-size:12px; line-height:18px; color:var(--dim); gap:4px; padding:2px 5px; border-radius:5px; margin:-1px 0; justify-content:center; min-width:68px }
+.copy svg { width:13px; height:13px }
+.copy:hover { background:var(--fill); color:var(--text) }
+.copy.ok { color:var(--good) }
+.intro [role="tooltip"] { position:absolute; pointer-events:none; top:calc(100% + 6px); z-index:3; padding:7px 10px; border-radius:7px; background:var(--text); color:var(--panel); max-width:100%; box-shadow:var(--shadow); width:max-content; font-size:12px }
+.manual { padding:6px 10px; background:var(--fill); border-radius:7px; display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px }
+.manual input { font:12px/20px var(--mono); width:min(100%,32ch); user-select:all }
+.icon { display:inline-grid; place-items:center; width:28px; height:28px; color:var(--dim); border-radius:6px; flex:none; margin-block:-4px }
+.info { width:18px; height:18px; margin:0 0 0 1px; border-radius:50%; vertical-align:-3px }
+.info svg { width:14px; height:14px; stroke-width:2 }
+.name { font-weight:560; max-width:100% }
+.muted,dt,.desc { color:var(--dim) }
+.facts { display:grid; grid-template-columns:minmax(0,2fr) 1fr 1.2fr 1.6fr; gap:8px 16px; margin-top:8px }
+.facts dd { color:var(--text); text-wrap:pretty; word-break:keep-all; overflow-wrap:anywhere }
+.model { display:inline-flex; max-width:100%; gap:0 7px; font:12.5px/18px var(--mono); flex-wrap:wrap; vertical-align:top }
+.model .label { min-width:0; display:flex; align-items:baseline; font-weight:500; gap:6px; max-width:100%; word-break:normal }
+.model .brand { width:1em; height:.7em; fill:currentColor; stroke:none; align-self:center; margin-top:-.15em }
+.model .codex { height:.88em; width:.88em }
+.power { gap:7px; white-space:nowrap }
+.power em { font-style:normal; opacity:.8 }
+.gauge { display:inline-flex; gap:1.5px; align-items:flex-end; height:10px }
+.gauge i { background:currentColor; width:3px }
+.gauge .off { opacity:.22 }
+.source { display:inline-flex; align-items:center; gap:5px; max-width:100% }
+.change { margin:8px -4px 0; padding:5px 10px; border-radius:8px; background:var(--tint); color:var(--blue); text-wrap:pretty }
+.change .effect { white-space:nowrap }
+.change b,h2,.confirm b { font-weight:600 }
+.options { display:grid; gap:8px; margin-top:12px }
+.options + .options { border-top:1px solid var(--line); padding-top:12px }
+.desc { gap:7px; line-height:20px }
+.desc h2 { font-size:13.5px; color:var(--text) }
+.row { display:grid; grid-template-columns:104px minmax(0,1fr); align-items:baseline; gap:2px 12px; min-height:20px }
+.row dd { color:var(--text); display:flex; gap:2px 10px; align-items:baseline; flex-wrap:wrap; min-width:0 }
+.row dd.alt,.alt { color:var(--blue); font-weight:500 }
+.row .clip { flex:1; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.row dd .link { margin-left:auto }
+.roles { border:1px solid var(--line); border-radius:9px }
+.roles div { display:flex; flex-wrap:wrap; align-items:baseline; padding:6px 10px; gap:3px 10px }
+.roles div + div { border-top:1px solid var(--line) }
+.roles b { font-weight:500; color:var(--text); width:86px }
+.roles .alt { margin-left:auto }
+.box { margin-top:8px; border-radius:9px; background:var(--fill); padding:9px 12px; color:var(--text); line-height:19px }
+.options .box { margin:0 }
+.box p + p,.confirm p { margin-top:5px }
+.alert-foot { gap:16px; margin-top:14px; justify-content:flex-end }
+.alert-foot button button { font-weight:500; background:var(--fill); border-radius:7px; padding:5px 12px }
+.alert-foot .danger { color:white; background:#c93636 }
+.alert-foot .primary { background:var(--blue); color:var(--panel) }
+.confirm b { font-size:14px; color:var(--text) }
+.confirm input { width:100%; margin-top:10px; padding:6px 8px; border:1px solid var(--edge); border-radius:6px; font-size:14px }
+.menu-opt { display:flex; width:100%; align-items:center; justify-content:space-between; text-align:left; padding:6px; border-radius:6px }
+.menu-opt:hover { background:var(--track) }
+@container card (max-width:520px) {
+  .facts { grid-template-columns:2.38fr 1.14fr .91fr 1.01fr; gap:8px 10px }
+  .model,.power { column-gap:5px }
+  .part { max-width:100% }
+  .intro .part { flex:1 }
+  .coordinator .intro .part { flex-basis:100% }
+  .desc { gap:5px }
+}
+@container card (max-width:366px) {
+  .facts { grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:9px 13px }
+  .intro,.heading { gap:4px 8px }
+  .row { grid-template-columns:96px minmax(0,1fr) }
+  .acts { gap:4px 15px }
+  .copy { margin-left:auto }
+}
+@container card (max-width:285px) {
+  .facts,.row { grid-template-columns:minmax(0,1fr) }
+  .source { width:100% }
+  .desc { flex-wrap:wrap }
+}
+@media (pointer:coarse) {
+  .icon { min-height:34px; min-width:34px }
+  .link,.copy { min-height:34px }
+  .info { margin-block:-7px }
+}
+.phone .icon:not(.info),.phone .link,.phone .copy { min-height:34px }
+.phone .icon:not(.info) { width:36px }
+.phone .info { margin-inline:4px }
+.phone .options { gap:12px }
+.phone .intro,.phone .heading { min-height:34px }
+.phone .intro + .heading { margin-top:2px }
+.phone .panel hr { margin:9px 0 }
+#toast { position:fixed; z-index:6; bottom:24px; left:50%; transform:translateX(-50%); background:var(--text); color:var(--panel); box-shadow:var(--shadow); border-radius:8px; padding:9px 15px; max-width:90%; width:max-content; font-size:12.5px }
+/* The menu keeps the 640px title-dropdown layout. Controls outside it run the examples. */
+.samples { display:grid; grid-template-columns:minmax(0,640px) minmax(268px,310px); justify-content:center; gap:clamp(32px,5vw,74px); align-items:start; padding:36px 0 }
+.phone #co { width:min(100%,390px); justify-self:center; padding:0 12px }
+.phone .panel { max-height:min(786px,calc(100dvh - 64px)); overflow-y:auto }
+aside { margin-top:43px; min-width:0; color:var(--sub); text-wrap:pretty; line-height:1.65 }
+aside h2 { font-size:15px; color:var(--text) }
+aside p { margin:7px 0 16px }
+aside h3 { font-size:12px; margin:0 0 10px; color:var(--dim); font-weight:500 }
+aside section { border-top:1px solid var(--edge); margin-top:21px; padding-top:18px }
+aside label { font-size:12.5px; display:flex; gap:8px; align-items:center; justify-content:space-between; margin:10px 0 }
+aside input { accent-color:var(--blue) }
+aside .pick select { width:178px }
+aside .pick svg { right:9px }
+aside .switch { justify-content:start; cursor:pointer }
+aside .switch input { margin:0 }
+.demo-state,.tool-head { display:flex; justify-content:space-between; gap:6px; align-items:center }
+.tool-head button { margin-right:-6px; font-size:12px }
+.demo-state { color:var(--dim); font-size:12px }
+.demo-state strong { display:block; font:500 16px/1.45 var(--mono); color:var(--text); margin-top:3px; overflow-wrap:anywhere }
+.demo-state div:last-child { text-align:right }
+#send { width:100%; background:var(--panel); color:var(--text); border:1px solid var(--edge); border-radius:8px; min-height:36px; display:flex; align-items:center; justify-content:center; gap:7px; margin-top:16px }
+#send:enabled:hover { border-color:var(--dim) }
+#send:disabled { opacity:.55 }
+#result { font-size:12px; margin:9px 0 0; color:var(--sub) }
+#result:empty { display:none }
+aside small { display:block; color:var(--dim); font-size:12px; margin-top:14px }
+.sr { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.measure { --handle:var(--sub); margin-top:7px; font-size:12px; color:var(--sub) }
+.measure.modified { --handle:var(--blue) }
+.readings,.threshold,.current,.baseline,.fine { display:flex; align-items:center; flex-wrap:wrap }
+.readings { gap:2px 10px; justify-content:space-between }
+.readings .usage { display:flex; gap:2px 9px; flex-wrap:wrap; align-items:baseline }
+.threshold { gap:0 12px; min-height:24px }
+.current,.baseline { gap:5px; white-space:nowrap }
+.current::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--handle) }
+.current { color:var(--text) }
+#amount { color:var(--blue); font-size:13px; font-weight:600; min-height:24px; text-decoration:underline dotted; text-underline-offset:4px }
+#amount:disabled { text-decoration:none; color:var(--sub) }
+#amount:hover:enabled { text-decoration-style:solid }
+.baseline { color:var(--dim) }
+.baseline::before { content:""; height:12px; width:2px; background:var(--guide) }
+.measure { --guide:color-mix(in srgb,var(--dim) 68%,var(--panel)) }
+#restore { font-size:12px; min-height:24px }
+#rail { position:relative; display:flex; align-items:center; height:36px; margin:0 7px; user-select:none; -webkit-user-select:none }
+#track { height:6px; flex:1; position:relative; background:var(--track); border-radius:6px }
+#track.empty { height:0; border-top:1px dashed var(--edge); background:none }
+#fill { height:100%; background:var(--dim); opacity:.84; border-radius:inherit }
+#extension { width:34px; height:14px; color:var(--dim) }
+#guide { position:absolute; height:18px; width:2px; top:50%; transform:translate(-50%,-50%); background:var(--guide); box-shadow:0 0 0 1px var(--panel); border-radius:2px }
+#guide.near { height:32px }
+#guide::before { content:""; position:absolute; left:-2px; top:0; width:6px; height:2px; border-radius:2px; background:inherit }
+#thumb { position:absolute; display:grid; place-items:center; cursor:ew-resize; width:36px; height:36px; transform:translateX(-50%); outline:none; touch-action:pan-y pinch-zoom; -webkit-touch-callout:none }
+#thumb::before { content:""; width:15px; height:15px; border-radius:50%; background:var(--handle); box-shadow:0 0 0 2px var(--panel),0 1px 5px #0003 }
+#thumb::after { content:""; position:absolute; width:2px; height:6px; border-inline:1.5px solid var(--panel); border-radius:1px }
+#thumb:hover::before,#thumb.active::before { box-shadow:0 0 0 2px var(--panel),0 0 0 6px color-mix(in srgb,var(--handle) 14%,transparent) }
+#thumb:focus-visible::before { outline:2px solid var(--blue); outline-offset:3px }
+#thumb::before,#thumb::after { transform:translateX(var(--offset,0px)) }
+#thumb[aria-disabled=true] { cursor:default; touch-action:auto }
+#thumb.readonly::after { display:none }
+#thumb.readonly::before { background:var(--sub); box-shadow:0 0 0 2px var(--panel); width:3px; border-radius:2px }
+#hint,#forecast,#feedback { text-wrap:pretty }
+#hint { color:var(--dim) }
+#forecast { color:var(--text); font-weight:500 }
+#feedback { color:var(--blue) }
+#feedback.error,#validation { color:var(--red) }
+#feedback:empty,#forecast:empty,#hint:empty { display:none }
+#feedback button { color:inherit; margin-left:8px }
+#precision { background:var(--fill); padding:8px 10px; border-radius:8px; margin:2px 0 7px }
+.fine { gap:5px 8px }
+.fine label { display:flex; gap:6px; align-items:center }
+.fine input { width:6ch; text-align:right; background:var(--panel); padding:4px 7px; border-radius:5px; border:1px solid var(--edge); font:500 16px/22px var(--mono); box-sizing:content-box }
+.fine span { margin-right:auto }
+.fine button { min-height:36px; padding-inline:6px }
+.fine button[type=submit] { font-weight:550; color:var(--blue) }
+.fine button:disabled { color:var(--dim); opacity:.7 }
+@container card (max-width:560px) {
+  .facts { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) }
+  .threshold { width:100%; gap:0 10px }
+  #restore { margin-left:auto }
+  .readings { gap:2px 0 }
+}
+@container card (max-width:290px) {
+  .facts { grid-template-columns:minmax(0,1fr) }
+}
+@media (pointer:coarse),(max-width:575px) {
+  #thumb { height:44px; width:44px }
+  #rail,#restore,#amount,.fine button { min-height:44px }
+  #thumb::before { height:18px; width:18px }
+}
+.phone #thumb { height:44px; width:44px }
+.phone :is(#rail,#restore,#amount,.fine button) { min-height:44px }
+.phone #thumb::before { height:18px; width:18px }
+@media (max-width:900px) {
+  .samples { grid-template-columns:minmax(0,640px); padding-top:18px; gap:28px }
+  aside { margin:0; padding:0 4px; width:min(100%,440px); justify-self:center }
+  .wrap { width:calc(100% - 24px) }
+}
+@media (max-width:575px) {
+  .mode,.toolbar h1 small { display:none }
+  .toolbar .wrap { min-height:52px }
+  .panel { padding-inline:12px; max-height:calc(100dvh - 62px); overflow-y:auto }
+  .samples { padding-top:12px }
+  .phone #co { padding:0 }
+  .panel .link,.copy { min-height:34px }
+  .panel .heading,.panel .intro { min-height:34px }
+  .pick select { min-height:38px }
+}
+@media (forced-colors:active) {
+  .measure { --handle:CanvasText }
+  .measure.modified { --handle:Highlight }
+  #thumb::before,.current::before,#guide,#track,#fill { forced-color-adjust:none }
+  #guide { background:CanvasText }
+  #track { background:ButtonBorder }
+  #fill { background:CanvasText }
+}
+</style>
+</head>
+<body>
+<svg style="display:none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <!-- Same provider marks as apps/web/src/features/agents/ProviderLogo.tsx (SVG Logos, CC0). -->
+  <symbol id="claude" viewBox="0 0 256 176"><path d="m147.487 0l70.081 175.78H256L185.919 0zM66.183 106.221l23.98-61.774l23.98 61.774zM70.07 0L0 175.78h39.18l14.33-36.914h73.308l14.328 36.914h39.179L110.255 0z"/></symbol>
+<symbol id="codex" viewBox="0 0 256 260"><path d="M239.184 106.203a64.72 64.72 0 0 0-5.576-53.103C219.452 28.459 191 15.784 163.213 21.74A65.586 65.586 0 0 0 52.096 45.22a64.72 64.72 0 0 0-43.23 31.36c-14.31 24.602-11.061 55.634 8.033 76.74a64.67 64.67 0 0 0 5.525 53.102c14.174 24.65 42.644 37.324 70.446 31.36a64.72 64.72 0 0 0 48.754 21.744c28.481.025 53.714-18.361 62.414-45.481a64.77 64.77 0 0 0 43.229-31.36c14.137-24.558 10.875-55.423-8.083-76.483m-97.56 136.338a48.4 48.4 0 0 1-31.105-11.255l1.535-.87l51.67-29.825a8.6 8.6 0 0 0 4.247-7.367v-72.85l21.845 12.636c.218.111.37.32.409.563v60.367c-.056 26.818-21.783 48.545-48.601 48.601M37.158 197.93a48.35 48.35 0 0 1-5.781-32.589l1.534.921l51.722 29.826a8.34 8.34 0 0 0 8.441 0l63.181-36.425v25.221a.87.87 0 0 1-.358.665l-52.335 30.184c-23.257 13.398-52.97 5.431-66.404-17.803M23.549 85.38a48.5 48.5 0 0 1 25.58-21.333v61.39a8.29 8.29 0 0 0 4.195 7.316l62.874 36.272l-21.845 12.636a.82.82 0 0 1-.767 0L41.353 151.53c-23.211-13.454-31.171-43.144-17.804-66.405zm179.466 41.695l-63.08-36.63L161.73 77.86a.82.82 0 0 1 .768 0l52.233 30.184a48.6 48.6 0 0 1-7.316 87.635v-61.391a8.54 8.54 0 0 0-4.4-7.213m21.742-32.69l-1.535-.922l-51.619-30.081a8.39 8.39 0 0 0-8.492 0L99.98 99.808V74.587a.72.72 0 0 1 .307-.665l52.233-30.133a48.652 48.652 0 0 1 72.236 50.391zM88.061 139.097l-21.845-12.585a.87.87 0 0 1-.41-.614V65.685a48.652 48.652 0 0 1 79.757-37.346l-1.535.87l-51.67 29.825a8.6 8.6 0 0 0-4.246 7.367zm11.868-25.58L128.067 97.3l28.188 16.218v32.434l-28.086 16.218l-28.188-16.218z"/></symbol>
+  <symbol id="panes" viewBox="0 0 24 24"><rect x="2.5" y="3" width="19" height="18" rx="3"/><path d="M2.5 9h19M14 9v12M6 6h3"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 11v5m0-9h.01"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+  <symbol id="reset" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.7 7.4M3 4v7h7"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.2"/><path d="M15.5 5v-.5a2 2 0 0 0-2-2h-9a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2H5"/></symbol>
+  <symbol id="tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  <symbol id="send-icon" viewBox="0 0 24 24"><path d="M21 3 9.3 14.7M21 3l-7 18-4.7-6.3L3 10z"/></symbol>
+</svg>
+<header class="toolbar">
+  <div class="wrap">
+    <h1><svg aria-hidden="true"><use href="#panes"/></svg>自动换会话阈值 <small>交互原型</small></h1>
+    <nav class="tools" aria-label="预览设置">
+      <div class="mode">
+        <button data-do="wide" aria-pressed="true">桌面</button>
+        <button data-do="phone" aria-pressed="false">手机 390</button>
+      </div>
+      <button data-do="theme" class="tap" title="切换深色" aria-label="切换深色"><svg aria-hidden="true"><use href="#moon"/></svg></button>
+    </nav>
+  </div>
+</header>
+<main class="wrap samples" id="samples">
+  <section class="preview" id="co" aria-label="Coordinator 下拉卡片"></section>
+  <aside aria-label="原型演示设置">
+    <h2>试着调整阈值</h2>
+    <p>拖动滑块，松手保存。跟随默认值时滑块为灰色，改过后变蓝，浅色竖线标出默认值。点蓝色数字可以精确输入。</p>
+    <section>
+      <div class="tool-head"><h3 style="margin:0">演示设置</h3><button class="tap" data-do="reset"><svg aria-hidden="true"><use href="#reset"/></svg>重置示例</button></div>
+      <label>起始状态<span class="pick">
+        <select id="scene">
+          <option value="edited">已修改 · 200K</option>
+          <option value="base">默认 · 150K</option>
+          <option value="near">两线相邻 · 151K</option>
+          <option value="same">默认值变为 200K</option>
+          <option value="outside">阈值在窗口外</option>
+          <option value="small">窗口外的默认值</option>
+          <option value="custom">主机默认 · 90.5K</option>
+          <option value="equal">用量正好等于阈值</option>
+          <option value="estimate">只有估算用量</option>
+          <option value="empty">暂时没有读数</option>
+          <option value="unknown">窗口容量未知</option>
+          <option value="asked">已要求换会话</option>
+          <option value="model">已要求换模型</option>
+          <option value="first">尚无会话</option>
+          <option value="ended">已结束</option>
+        </select><svg aria-hidden="true"><use href="#down"/></svg>
+      </span></label>
+      <label>保存时<span class="pick">
+        <select id="outcome">
+          <option value="ok">保存成功</option>
+          <option value="fail">保存失败</option>
+          <option value="lost">回执丢失</option>
+          <option value="changed">另一台设备改值</option>
+          <option value="replaced">已换会话</option>
+        </select><svg aria-hidden="true"><use href="#down"/></svg>
+      </span></label>
+      <label class="switch"><input type="checkbox" id="debug">显示 Debug 入口</label>
+    </section>
+    <section>
+      <div class="demo-state">
+        <div>会话<strong id="index"></strong></div><div>已保存的阈值<strong id="saved"></strong></div><div>保存请求<strong id="writes"></strong></div>
+      </div>
+      <button data-do="send" id="send"><svg aria-hidden="true"><use href="#send-icon"/></svg>模拟空闲时收到下一批消息</button>
+      <p id="result" role="status"></p>
+      <small>仅使用示例数据，不会发送真实消息。刷新页面会重置整个演示。</small>
+    </section>
+  </aside>
+</main>
+<div id="toast" role="status" hidden></div>
+<script>
+const $ = selector => document.querySelector(selector);
+const exampleId = 'crd_00000000000000000000000001';
+const roles = ['develop','plan','advisor','chore','verify','design'];
+const icon = (name, cls='') => `<svg aria-hidden="true" class="${cls}"><use href="#${name}"/></svg>`;
+const link = (key, words, extra='') => `<button class="link ${extra}" data-do="${key}">${words}</button>`;
+const info = (id, text) => `<button class="info icon" aria-label="${text}" aria-expanded="${s.fold===id}" data-do="show-${id}">${icon('info')}</button>`;
+const note = (id, text) => s.fold === id ? `<div class="box">${text}</div>` : '';
+const row = (key, text, cls='') => `<div class="row"><dt>${key}</dt><dd class="${cls}">${text}</dd></div>`;
+const escapeText = text => text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+let s, messageTimer, copyTimer;
+
+const examples = {
+  edited:{override:200000}, base:{}, near:{override:151000}, same:{override:200000,def:200000},
+  outside:{cap:128000,used:72000}, small:{cap:128000,used:72000,override:98000},
+  custom:{def:90500,override:140000,used:81000}, equal:{used:150000}, estimate:{measured:false},
+  empty:{used:null}, unknown:{cap:null,override:200000}, asked:{cAsked:true}, model:{cAsked:true,nextModel:true},
+  first:{index:0,used:null}, ended:{ended:true},
+};
+const fmt = n => n/1000+'K';
+const saved = () => s.override ?? s.def;
+const current = () => s.preview ?? (s.busy ? s.target : saved());
+const over = n => s.measured && s.used!==null && s.used>n;
+const maximum = () => Math.max(0,Math.ceil(s.cap/1000)-1);
+const blocked = () => s.cAsked || s.busy || s.ended || !s.index;
+const outside = n => s.cap && n>s.cap ? ' · 窗口外' : '';
+const percent = () => s.cap && s.used!==null ? Math.round(100*s.used/s.cap) : null;
+const infoText = () => `上下文实测用量超过 ${fmt(saved())} token 后，空闲时收到下一批消息会自动换会话。新会话会收到一份简报。`;
+let drag=null, heldKey=null, timer;
+function scene(key) {
+  clearTimeout(timer);
+  s = {
+    key, title:'交接：「Vibench 小范围发布」', index:4, cOpen:true, changes:true, fold:'',
+    cap:1000000, used:162000, measured:true, def:150000, override:null, writes:0, ...examples[key]
+  };
+  $('#scene').value=key;
+  $('#result').textContent='';
+  draw();
+}
+function model(type='sonnet') {
+  const standard = type==='sonnet';
+  const brand = standard?'claude':'codex';
+  const name = standard?'Sonnet 5.5':'GPT-6.3';
+  const effort = standard?'high':'xhigh';
+  const bars = [2,4,6,8,10].map((h,i)=>`<i class="${i<(standard?3:4)?'':'off'}" style="height:${h}px"></i>`).join('');
+  return `<span class="model"><span class="label">${icon(brand,'brand '+brand)}${name}</span><span class="power"><span class="gauge" aria-hidden="true">${bars}</span><em>${effort}</em></span></span>`;
+}
+function facts(face, context, total, last) {
+  return `<dl class="facts"><div><dt>模型</dt><dd>${face}</dd></div><div><dt>Context</dt><dd>${context}</dd></div>
+    <div><dt>Total</dt><dd>${total}</dd></div>${last?`<div><dt>Last</dt><dd>${last}</dd></div>`:''}</dl>`;
+}
+function intro() {
+  const acts = link('window','在新窗口打开') + link('report','工作报告') +
+    ($('#debug').checked ? link('inspect','Inspect context ↗') : '') +
+    (s.ended?link('open','Reopen'):link('rename','改名')+link('end','End','red'));
+  return `<div class="intro"><div class="part"><span>vibench · DemoMac · <code>~/Code/vibench</code></span>
+    <button data-do="copy" class="copy ${s.copied?'ok':''}" aria-label="复制 Coordinator ID" aria-describedby="idTip">${icon(s.copied?'tick':'copy')}<span aria-live="polite">${s.copied?'已复制':'复制 ID'}</span></button>
+    <span id="idTip" role="tooltip" hidden>Coordinator ID<br><code>${exampleId}</code></span></div>
+    <div class="acts">${acts}</div></div>
+    ${s.manual?`<div class="status manual" role="alert">无法自动复制，请选中 ID 手动复制<input aria-label="Coordinator ID" value="${exampleId}" readonly></div>`:''}`;
+}
+function configuration() {
+  const action=s.legacy?'改用配置文件':'重新读取';
+  const source=s.legacy?'这是有配置文件之前开的，用的是当时的设置':`以下来自项目配置文件 <span class="source"><code>~/Code/vibench/.agents/coordinator.yaml</code>${info('file','配置文件的说明')}</span>`;
+  const changed=s.changes?`<div class="change"><b>中途改了 6 项</b>，只对当前 coordinator <span class="effect">生效，</span><span class="effect">${action}会取消</span></div>`:'';
+  const receipt=s.loaded==='empty'?'<p class="status" role="status">已重新读取</p>':s.loaded?`<p class="status" role="status">已重新读取，取消了中途改的：Worker 模型、${roles.slice(0,5).map(name=>'Roles 里的 '+name).join('、')}</p>`:'';
+  const guide='请用中文沟通。先提交设计，确认后再实施。';
+  const expand=(id,open,words)=>`<span class="clip">${words}</span><button class="link" aria-expanded="${open}" data-do="${id}">${open?'收起':'展开'}</button>`;
+  return `<hr><div class="heading"><span>${source}</span>${s.ended?'':`<div class="acts">${link('read',action)}</div>`}</div>
+    ${note('file','改了配置文件，点「重新读取」才用上。当前会话的自动换会话阈值会保留。开工时选的和你用「换个模型」选的会保留，中途改的会取消。已有 Worker 继续用原来的设置。')}
+    ${receipt}${changed}
+    <section class="options"><div class="desc"><h2>Coordinator</h2> 和你对话，安排并跟进工作 ${info('about','Coordinator 的说明')}</div>
+    ${note('about','Coordinator 把工作拆成 Task，交给 Worker，再把结果和需要你决定的事情带回来。')}
+    ${row('模型',s.nextModel?model('astra')+'<span class="muted">你中途换的，下一批话起生效</span>':model(),s.nextModel?'alt':'')}
+    ${row('读项目','可以读')}${row('Worker 中途通知','接收')}${row('Worker 互发消息','允许')}
+    ${row('Guidelines '+info('guide','Guidelines 的说明'),expand('guide',s.guide,s.guide?'':guide))}
+    ${note('guide','Coordinator 每次安排工作都会遵守这些规矩。')}${s.guide?`<div class="box">${guide}</div>`:''}</section>
+    <section class="options"><div class="desc"><h2>Worker</h2> 由 Coordinator 派出，各做一件事 ${info('workers','Worker 的说明')}</div>
+    ${note('workers','Roles 是 Worker 的分工。这里的模型用于没有分工或分工里没写模型的 Worker。更改只影响新开的 Worker。')}
+    ${row('模型',s.changes?model('astra')+'<span class="muted">中途改的</span>':model(),s.changes?'alt':'')}
+    ${row('Roles',expand('roles',s.roles,roles.join('、')))}
+    ${s.roles?`<div class="roles">${roles.map((name,i)=>`<div><b>${name}</b>${model(s.changes&&i<5?'astra':'sonnet')}${s.changes&&i<5?'<span class="alt">中途改的</span>':''}</div>`).join('')}</div>`:''}</section>`;
+}
+function confirmation(id,title,text,yes) {
+  return `<section class="confirm"><b>${title}</b><p>${text}</p><div class="alert-foot"><button data-do="cancel">取消</button><button data-do="confirm-${id}" class="${id==='rename'?'primary':'danger'}">${yes}</button></div></section>`;
+}
+function say(text) {
+  clearTimeout(messageTimer);
+  $('#toast').textContent=text;
+  $('#toast').hidden=false;
+  messageTimer=setTimeout(()=>$('#toast').hidden=true,2700);
+}
+function tip(button, visible) {
+  const popup=document.getElementById(button.getAttribute('aria-describedby'));
+  if(!popup||!button.offsetParent) return;
+  popup.hidden=!visible||button.disabled||(popup.id==='idTip'&&(s.manual||s.copied));
+  popup.style.left=Math.max(0,Math.min(button.offsetLeft,button.offsetParent.clientWidth-popup.offsetWidth))+'px';
+}
+async function copyID(button) {
+  const current=s;
+  tip(button,false);
+  try {
+    if(s.key==='fail') throw new Error('demo');
+    await navigator.clipboard.writeText(exampleId);
+  } catch {
+    if(s!==current||!button.isConnected) return;
+    s.manual=true;
+    draw('.manual input');
+    $('.manual input')?.select();
+    return;
+  }
+  if(s!==current||!button.isConnected) return;
+  s.copied=true;
+  s.manual=false;
+  button.classList.add('ok');
+  button.querySelector('use').setAttribute('href','#tick');
+  button.querySelector('span').textContent='已复制';
+  clearTimeout(copyTimer);
+  copyTimer=setTimeout(()=>{
+    current.copied=false;
+    const control=$('[data-do=copy]');
+    if(!control||s!==current) return;
+    control.classList.remove('ok');
+    control.querySelector('use').setAttribute('href','#copy');
+    control.querySelector('span').textContent='复制 ID';
+  },1800);
+}
+
+const target = id => `[data-do="${id}"]`;
+function menu() {
+  if (s.confirm==='end') return confirmation('end','End 这个 Coordinator？','进行中的工作会停下。结束后只能查看，不能发消息。','End');
+  if (s.confirm==='rename') return confirmation('rename','改名',`<input maxlength="160" aria-label="名字" id="title" value="${escapeText(s.title)}">`,'保存');
+  if (!s.index) return intro()+'<p class="notice">还没有启动会话。发第一条消息后，这里会显示会话用量。</p>'+configuration();
+  const title=s.ended?'最后一条会话':s.cAsked?'当前会话，下一批话会送进新的一条':'当前会话';
+  const actions=s.ended?'':link('show-model','换个模型')+(s.cAsked?'':link('cSwap','换一条会话'));
+  const head=`<div class="heading"><span>${title} ${s.ended?'':info('cs','当前会话说明')}</span><div class="acts">${actions}</div></div>`;
+  const rules=note('cs',`<p>这是此 Coordinator 的第 ${s.index} 条会话。Total 包含空闲时间，Last 表示距最近一次收发消息、开始或结束一轮过去了多久。</p>
+    <p id="rule">${infoText()}</p><p>拖动滑块，松手保存。也可以点数字输入，或用方向键每次调整 1K。1K 为 1,000 token。接近窗口容量时，模型可能先压缩上下文。</p>
+    <p>调整只对本条会话生效。下一条会话恢复默认 ${fmt(s.def)}。手动换会话或换模型时，下一批话会送进新会话。</p>`);
+  const picker=note('model',`<b>换个模型</b><button data-do="sonnet" class="menu-opt">${model()} 当前</button><button data-do="astra" class="menu-opt">${model('astra')} ${s.nextModel?'已选':''}</button>`);
+  const context=(percent()===null?'—':percent()+'%')+(s.cap?' ('+(s.cap===1000000?'1M':fmt(s.cap))+')':'');
+  const stats=facts(model(s.activeModel),context,s.index>4?'刚刚':'19 分钟',s.ended?'':s.index>4?'刚刚':'26 秒前');
+  return intro()+head+rules+picker+stats+(s.ended?'':meter())+configuration();
+}
+
+function meter() {
+  const amount=s.used===null?'暂时没有读数':`上下文${s.measured?'已用':'估算用量'} ${s.used.toLocaleString('en-US')} token`;
+  const usage=`<div class="usage"><span>${amount}</span>${s.used===null?'':'<span class="muted">刚刚更新</span>'}</div>`;
+  return `<section class="measure" aria-label="上下文用量与自动换会话">
+    <div class="readings">${usage}
+      <div class="threshold">
+        <span class="current">自动换会话 <button id="amount" data-do="fine" title="精确调整阈值" aria-controls="precision"></button><span id="beyond"></span></span>
+        <span id="base" class="baseline"></span>
+        <button id="restore" class="link" data-do="restore">恢复默认</button>
+      </div>
+    </div>
+    <div id="rail" ${s.cap?'':'hidden'}>
+      <div id="track" class="${percent()===null?'empty':''}" aria-hidden="true">
+        ${percent()===null?'':`<div id="fill" style="width:${percent()}%"></div>`}
+      </div>
+      <svg id="extension" viewBox="0 0 34 14" aria-hidden="true"><path stroke-dasharray="1 4" d="M2 7h14"/><path d="M16 3l4 4-4 4"/></svg>
+      <div id="guide" aria-hidden="true"></div>
+      <div id="thumb" role="slider" aria-label="自动换会话阈值" aria-describedby="keys forecast" aria-orientation="horizontal" tabindex="0"></div>
+    </div>
+    <span id="keys" class="sr">只对本条会话生效。方向键每次调整 1K，Home 和 End 移到两端，松键保存。Esc 取消，回车精确输入。</span>
+    <form hidden id="precision" novalidate>
+      <div class="fine"><label>阈值 <input id="exact" inputmode="numeric" type="text" autocomplete="off" aria-label="阈值，单位 K" aria-describedby="range validation"> K</label>
+        <span id="range" class="muted">1–${maximum()}K</span>
+        <button type="button" data-do="cancel-fine">取消</button><button type="submit" id="apply">保存</button>
+      </div>
+      <p id="validation" role="alert"></p>
+    </form>
+    <p id="feedback"></p><span id="announce" class="sr" role="status"></span>
+    <p id="hint"></p><p id="forecast"></p>
+  </section>`;
+}
+
+function draw(focus) {
+  cancelInput();
+  const oldScroll=$('.panel')?.scrollTop||0;
+  $('#co').innerHTML=`<div class="cap"><button class="trigger" data-do="toggle" aria-expanded="${s.cOpen}" aria-label="Coordinator 标题下拉"><span>${escapeText(s.title)}</span>${icon('down')}</button></div>`+
+    (s.cOpen?`<div class="panel coordinator" role="dialog" aria-label="Coordinator 的菜单" tabindex="-1">${menu()}</div>`:'');
+  if($('.panel')) $('.panel').scrollTop=s.confirm?0:oldScroll;
+  refresh();
+  if(focus) $(focus)?.focus({preventScroll:true});
+}
+
+function placeMarkers(n) {
+  const rail=$('#rail'), track=$('#track');
+  if(!rail || !s.cap) return;
+  $('#extension').toggleAttribute('hidden',s.def<=s.cap && saved()<=s.cap);
+  const x=v=>v>s.cap ? rail.clientWidth : track.getBoundingClientRect().width*v/s.cap;
+  const thumb=$('#thumb'), guide=$('#guide');
+  // Keep the full finger target inside the rail, even at 1K and the last whole K.
+  const radius=thumb.offsetWidth/2;
+  const center=Math.max(radius,Math.min(rail.clientWidth-radius,x(n)));
+  thumb.style.left=center+'px';
+  thumb.style.setProperty('--offset',x(n)-center+'px');
+  thumb.dataset.x=x(n);
+  guide.hidden=n===s.def;
+  guide.style.left=x(s.def)+'px';
+  guide.classList.toggle('near',Math.abs(x(n)-x(s.def))<14);
+}
+function refresh() {
+  $('#index').textContent=s.index?'第 '+s.index+' 条':'—';
+  $('#writes').textContent=s.writes+' 次';
+  $('#saved').textContent=!s.index?'—':s.busy==='lost'?'待确认':fmt(saved());
+  $('#send').disabled=!!s.busy||!!s.ended||s.preview!=null||!!s.fine;
+  if(!$('#thumb')) return;
+  const n=current(), thumb=$('#thumb'), locked=blocked()||!maximum();
+  const changed=n!==s.def, preview=s.preview!=null, custom=s.override!=null;
+  // A host default can catch up to an explicit override without clearing it.
+  const modified=(s.busy || (preview && n!==saved())) ? changed : custom;
+  $('.measure').classList.toggle('modified',modified);
+  $('#amount').textContent=fmt(n);
+  $('#amount').disabled=!!locked||!!s.fine;
+  $('#amount').setAttribute('aria-label','精确调整自动换会话阈值，当前 '+fmt(n));
+  $('#amount').setAttribute('aria-expanded',String(!!s.fine));
+  $('#beyond').textContent=outside(n);
+  $('#base').hidden=!changed;
+  $('#base').textContent='默认 '+fmt(s.def)+outside(s.def);
+  $('#restore').hidden=!custom;
+  $('#restore').disabled=!!blocked()||preview||!!s.fine;
+  $('#restore').setAttribute('aria-label','恢复默认 '+fmt(s.def));
+  $('#precision').hidden=!s.fine;
+  thumb.tabIndex=locked||s.fine?-1:0;
+  thumb.setAttribute('aria-disabled',String(!!locked||!!s.fine));
+  thumb.setAttribute('aria-valuemin',Math.min(1000,saved()));
+  thumb.setAttribute('aria-valuemax',Math.max(maximum()*1000,saved()));
+  thumb.setAttribute('aria-valuenow',n);
+  thumb.setAttribute('aria-valuetext',fmt(n)+outside(n)+(modified?'，单独设置，默认 '+fmt(s.def):'，跟随默认值')+(preview?'，预览':'')+'，可调 1K 至 '+maximum()+'K');
+  thumb.classList.toggle('active',preview&&!s.fine);
+  thumb.classList.toggle('readonly',!!s.cAsked||!maximum());
+  placeMarkers(n);
+  if($('#rule')) $('#rule').textContent=infoText();
+  const feedback=$('#feedback');
+  const message=s.cAsked ? (s.nextModel?'已要求换模型，下一批话会送进新模型的会话。':'已要求换会话，下一批话会送进新会话。')
+    :s.busy==='lost'?'正在确认是否保存':s.busy?'正在保存 '+fmt(s.target)+'…'
+    :preview&&n===saved()?'与当前值相同，无需保存。'
+    :preview?('预览 '+fmt(n)+' · '+(s.fine?'点保存生效':heldKey?'松键保存':'松手保存')+' · 仅本条会话')
+    :s.message||'';
+  if(feedback.textContent!==message && s.busy!=='lost') feedback.textContent=message;
+  if(!preview && $('#announce').textContent!==message) $('#announce').textContent=message;
+  if(s.busy==='lost'&&!$('#reconnect')) feedback.innerHTML=message+'<button id="reconnect" class="link" data-do="reconnect">模拟重连</button>';
+  feedback.classList.toggle('error',!!s.error&&!preview);
+  $('#hint').textContent=!s.cap?'暂时不知道窗口容量，无法拖动。':!maximum()?'窗口太小，无法调节。'
+    :s.cAsked||preview||s.busy?'':custom&&n===s.def?'已单独设置，当前与默认值相同。'
+    :n>s.cap?'向左拖动箭头处的滑块，可把阈值移回窗口内。':'';
+  $('#forecast').textContent=s.cAsked||s.busy||!over(n)?'':(preview?'按此值，':'')+'空闲时收到下一批消息会自动换会话。';
+}
+
+
+function cancelInput() {
+  const pointer=drag?.id;
+  drag=null;
+  heldKey=null;
+  s.preview=null;
+  s.fine=false;
+  if(pointer!=null && $('#thumb')?.hasPointerCapture(pointer)) $('#thumb').releasePointerCapture(pointer);
+}
+function cancel() {
+  const fine=s.fine;
+  cancelInput();
+  refresh();
+  if(fine) $('#amount')?.focus({preventScroll:true});
+}
+function validK(value) { return Math.max(1,Math.min(maximum(),value))*1000 }
+function dragValue(x) {
+  const dx=x-drag.x;
+  if(Math.abs(dx)<1) return saved();
+  const position=drag.start+dx;
+  if(saved()>s.cap && position>drag.width) return saved();
+  const raw=position/drag.width*s.cap;
+  if(position<=0) return 1000;
+  if(position>=drag.width) return maximum()*1000;
+  if(s.def>0 && s.def<s.cap && Math.abs(raw-s.def)*drag.width/s.cap<=3) return s.def;
+  return validK(Math.round(raw/1000));
+}
+document.addEventListener('pointerdown',e=>{
+  if(e.target.id!=='thumb'||blocked()||!maximum()||s.fine||drag||heldKey||!e.isPrimary||e.button!==0) return;
+  const thumb=e.target;
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,width:$('#track').getBoundingClientRect().width,
+    start:Number(thumb.dataset.x),slop:e.pointerType==='touch'?6:2};
+  thumb.focus({preventScroll:true});
+  thumb.setPointerCapture(e.pointerId);
+});
+document.addEventListener('pointermove',e=>{
+  if(drag?.id!==e.pointerId) return;
+  if(!drag.active) {
+    const dx=Math.abs(e.clientX-drag.x), dy=Math.abs(e.clientY-drag.y);
+    if(Math.max(dx,dy)<drag.slop) return;
+    if(dy>=dx) return cancel();
+    drag.active=true;
+  }
+  s.preview=dragValue(e.clientX);
+  refresh();
+});
+document.addEventListener('pointerup',e=>{
+  if(drag?.id!==e.pointerId) return;
+  const n=drag.active?dragValue(e.clientX):saved();
+  submit(n);
+});
+for(const type of ['pointercancel','lostpointercapture']){
+  document.addEventListener(type,e=>{ if(drag?.id===e.pointerId) cancel() });
+}
+window.addEventListener('blur',()=>{ if(drag||heldKey) cancel() });
+window.addEventListener('resize',()=>{
+  if(drag||heldKey) cancel();
+  placeMarkers(current());
+});
+document.addEventListener('focusout',e=>{ if(e.target.id==='thumb' && heldKey) cancel() });
+
+function openFine() {
+  if(blocked()||!maximum()||drag||heldKey) return;
+  s.fine=true;
+  const input=$('#exact');
+  input.value=saved()%1000===0 && saved()<s.cap ? String(saved()/1000) : '';
+  validate();
+  input.focus();
+  input.select();
+}
+function validate() {
+  const input=$('#exact'), value=input.value;
+  const valid=/^\d+$/.test(value) && Number(value)>0 && Number(value)<=maximum();
+  s.preview=valid?Number(value)*1000:null;
+  $('#validation').textContent=valid||!value?'':'请输入 1 到 '+maximum()+' 之间的整数。';
+  input.setAttribute('aria-invalid',String(!valid && !!value));
+  $('#apply').disabled=!valid||s.preview===saved();
+  refresh();
+}
+document.addEventListener('input',e=>{ if(e.target.id==='exact') validate() });
+document.addEventListener('submit',e=>{
+  e.preventDefault();
+  if(e.target.id==='precision' && !$('#apply').disabled) submit(s.preview);
+});
+
+const keys=['ArrowLeft','ArrowDown','ArrowRight','ArrowUp','Home','End'];
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    e.preventDefault();
+    if(drag||heldKey||s.fine) return cancel();
+    if(s.fold){const key=s.fold; s.fold=''; return draw(target('show-'+key))}
+    if(s.confirm) return act('cancel');
+    s.cOpen=false;
+    return draw(target('toggle'));
+  }
+  if(e.key==='Enter' && e.target.id==='title') return act('confirm-rename');
+  if(e.target.id!=='thumb'||blocked()||s.fine||drag||!maximum()) return;
+  if(e.key==='Enter') return openFine();
+  if(!keys.includes(e.key)||e.altKey||e.ctrlKey||e.metaKey) return;
+  e.preventDefault();
+  heldKey=e.key;
+  const k=current()/1000;
+  if(e.key==='Home') s.preview=1000;
+  else if(e.key==='End') s.preview=maximum()*1000;
+  else if(['ArrowLeft','ArrowDown'].includes(e.key)) s.preview=validK(Math.ceil(k)-1);
+  else s.preview=current()>maximum()*1000?current():validK(Math.floor(k)+1);
+  refresh();
+});
+document.addEventListener('keyup',e=>{
+  if(heldKey===e.key && e.target.id==='thumb') submit(s.preview);
+});
+
+// Only this simulated command changes the saved threshold. No network or persistent storage.
+function submit(n,restore=false) {
+  if(blocked()) return;
+  const focus=s.fine||restore;
+  cancelInput();
+  if(!restore && n===saved()) return refresh();
+  s.writes++;
+  s.target=n;
+  s.busy='saving';
+  s.error=false;
+  s.message='';
+  $('#result').textContent='';
+  refresh();
+  if(focus) ($('#rail')?.hidden?$('.panel'):$('#thumb'))?.focus({preventScroll:true});
+  const result=$('#outcome').value;
+  timer=setTimeout(()=>resolve(result),620);
+}
+function resolve(result) {
+  if(!s.busy) return;
+  s.busy=false;
+  if(result==='lost') s.busy='lost';
+  else if(result==='fail'){
+    s.error=true;
+    s.message='没有保存，主机拒绝了这次修改。仍为 '+fmt(saved())+'。';
+  } else if(result==='changed'){
+    s.override=s.target===180000?220000:180000;
+    s.message='另一台设备已改为 '+fmt(saved())+'，本次未覆盖。';
+  } else if(result==='replaced') {
+    return nextSession('已换会话，本次修改未应用。新会话使用默认值。');
+  } else {
+    s.override=s.target===s.def?null:s.target;
+    s.message=s.override==null?'已恢复默认 '+fmt(s.def)+'。':'已保存 '+fmt(saved())+'，仅本条会话生效。';
+  }
+  refresh();
+}
+function nextSession(reason) {
+  s.index++;
+  s.activeModel=s.nextModel?'astra':s.activeModel;
+  s.cAsked=s.nextModel=false;
+  s.override=s.used=null;
+  s.measured=true;
+  s.fold='';
+  s.message=reason;
+  s.error=false;
+  draw();
+}
+function simulate() {
+  if(s.busy||s.ended||s.fine) return;
+  const before=s.index;
+  if(!s.index) nextSession('已启动第一条会话。');
+  else if(s.cAsked||over(saved())) nextSession('已换会话，阈值恢复默认。');
+  $('#result').textContent=before===s.index?'这批消息仍送进第 '+s.index+' 条会话。':'这批消息已送进第 '+s.index+' 条会话，阈值为 '+fmt(saved())+'。';
+}
+
+function act(id,button) {
+  let focus=target(id);
+  switch(id){
+    case 'fine': return openFine();
+    case 'cancel-fine': return cancel();
+    case 'restore': return submit(s.def,true);
+    case 'send': return simulate();
+    case 'reconnect':
+      resolve('ok');
+      ($('#rail')?.hidden?$('.panel'):$('#thumb'))?.focus();
+      return;
+    case 'reset': return scene($('#scene').value);
+    case 'phone':
+    case 'wide':
+      $('#samples').classList.toggle('phone',id==='phone');
+      for(const mode of ['wide','phone']) $(target(mode)).setAttribute('aria-pressed',String(mode===id));
+      if(drag||heldKey) cancel();
+      return placeMarkers(current());
+    case 'theme': {
+      const dark=document.documentElement.dataset.theme==='light';
+      document.documentElement.dataset.theme=dark?'dark':'light';
+      button.setAttribute('aria-label',button.title=dark?'切换浅色':'切换深色');
+      button.innerHTML=icon(dark?'sun':'moon');
+      return;
+    }
+    case 'copy': return copyID(button);
+    case 'window':
+    case 'inspect':
+    case 'report': return say('演示中不会打开新页面。');
+    case 'toggle': s.cOpen=!s.cOpen; s.confirm=''; if(!s.busy) s.message=''; break;
+    case 'rename':
+    case 'end': s.confirm=id; focus=id==='rename'?'#title':target('cancel'); break;
+    case 'cancel': focus=target(s.confirm); s.confirm=''; break;
+    case 'confirm-rename':
+      if(!$('#title').value.trim()) return say('请输入名字');
+      s.title=$('#title').value; s.confirm=''; focus=target('rename'); break;
+    case 'confirm-end':
+      clearTimeout(timer);
+      s.busy=false; s.ended=true; s.cAsked=false; s.confirm=''; focus=target('open'); break;
+    case 'open': s.ended=false; focus=target('rename'); break;
+    case 'guide': s.guide=!s.guide; break;
+    case 'roles': s.roles=!s.roles; break;
+    case 'read': s.loaded=s.changes?true:'empty'; s.changes=false; break;
+    case 'cSwap':
+    case 'astra':
+    case 'sonnet':
+      if(id==='sonnet'&&!s.nextModel) break;
+      clearTimeout(timer);
+      s.busy=false; s.cAsked=true; s.nextModel=id==='astra'; s.error=false; focus='.panel'; break;
+  }
+  const fold=id.startsWith('show-')?id.slice(5):'';
+  s.fold=s.fold===fold?'':fold;
+  draw(focus);
+}
+document.addEventListener('click',e=>{
+  const button=e.target.closest('button[data-do]');
+  if(button&&!button.disabled) act(button.dataset.do,button);
+  if(e.target.matches('.manual input')) e.target.select();
+});
+$('#scene').addEventListener('change',e=>scene(e.target.value));
+$('#debug').addEventListener('change',()=>draw());
+for(const name of ['pointerover','pointerout','focusin','focusout']){
+  document.addEventListener(name,event=>{
+    const button=event.target.closest('.intro button[aria-describedby]');
+    if(button&&!button.contains(event.relatedTarget)) tip(button,name==='pointerover'||name==='focusin');
+  });
+}
+scene('edited');
+</script>
+</body>
+</html>

@@ -32,7 +32,9 @@ it('guards a form save and its subsequent start without changing moves, creates 
 
 it('accepts only Router overrides at start', () => {
   expectTypeOf<DeckStartInput['routerModel']>().toEqualTypeOf<CoordinatorModelChoice | undefined>();
-  expectTypeOf<DeckStartInput['features']>().toEqualTypeOf<{ notify_router?: boolean } | undefined>();
+  expectTypeOf<DeckStartInput['features']>().toEqualTypeOf<
+    { notify_router?: boolean; worker_messages?: boolean } | undefined
+  >();
   expectTypeOf<'models'>().not.toExtend<keyof DeckStartInput>();
   const { start } = deckExample();
   expect(start.routerModel).toBeDefined();
@@ -67,7 +69,7 @@ it('keeps a mid-turn Worker notification on the Thread when the next batch takes
     kind: 'worker.message',
     from: 'builder',
     to: 'router',
-    expects: 'info',
+    expects: 'act',
     links: ['builder'],
     session: { who: 'builder', n: 1, id: 'as_builder' },
     turn: 1,

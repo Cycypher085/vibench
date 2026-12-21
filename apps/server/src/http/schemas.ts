@@ -516,7 +516,9 @@ export const createCoordinatorBody = z
     routerModel: z
       .strictObject({ agent: agentChoiceSchema, model: filled('Model'), effort: z.string().nullable() })
       .optional(),
-    features: z.strictObject({ notify_router: z.boolean().optional() }).optional(),
+    features: z
+      .strictObject({ notify_router: z.boolean().optional(), worker_messages: z.boolean().optional() })
+      .optional(),
   })
   .strict();
 export const coordinatorQuestionGroupParam = z
@@ -524,6 +526,13 @@ export const coordinatorQuestionGroupParam = z
   .regex(/^[1-9]\d*$/)
   .pipe(z.coerce.number<string>().int().positive());
 export const coordinatorPresenceBody = z.object({ idleMs: z.number().int().min(0).max(600_000) }).strict();
+const thresholdTokens = z.number().int().positive().multipleOf(1_000).nullable();
+export const coordinatorRouterThresholdBody = z.strictObject({
+  sessionId: filled('会话 ID'),
+  expectedOverrideTokens: thresholdTokens,
+  windowTokens: z.number().int().positive().nullable(),
+  tokens: thresholdTokens,
+});
 export const coordinatorRouterModelBody = z.union([
   z.strictObject({
     model: z.strictObject({ agent: agentChoiceSchema, model: filled('Model'), effort: z.string().min(1).nullable() }),

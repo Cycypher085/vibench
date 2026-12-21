@@ -35,6 +35,8 @@ function callText(call: NonNullable<ThreadEntry['call']>) {
 
 function speaker(entry: ThreadEntry) {
   if (entry.kind.startsWith('user.')) return entry.to && entry.to !== 'router' ? 'USER to @' + entry.to : 'USER';
+  if (entry.kind === 'worker.message' && entry.to && entry.to !== 'router')
+    return '@' + entry.from + ' to @' + entry.to;
   if (entry.kind.startsWith('worker.')) return '@' + entry.from;
   return entry.kind === 'router.turn_end' ? 'ROUTER' : 'SYSTEM';
 }

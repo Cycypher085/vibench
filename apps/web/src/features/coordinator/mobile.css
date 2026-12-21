@@ -132,8 +132,15 @@
 .crd.mobile .mob-actions { font-size: 13px; color: var(--text-2); }
 .crd.mobile .mob-actions .lnk { margin-left: 8px; min-height: 32px; }
 .crd.mobile .th-row .more { min-height: 32px; }
-.crd.mobile .mob-flag { padding: 8px 12px; border-radius: 12px; background: var(--fill); font-size: 14px; color: var(--text-1); }
-.crd.mobile .mob-flag-state { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A long Flag scrolls above the composer without squeezing the input row. */
+.crd.mobile .mob-actions:has(.mob-flag) { overflow-y: auto; }
+.crd.mobile .dock-in:has(.mob-flag) .composer { flex-shrink: 0; }
+.crd.mobile .mob-flag { display: flow-root; overflow-wrap: anywhere; padding: 8px 64px 8px 12px; border-radius: 12px; background: var(--fill); font-size: 14px; color: var(--text-1); }
+.crd.mobile .mob-flag-collapse {
+  float: right; position: sticky; top: 4px; width: 52px; min-height: 44px; margin-right: -58px;
+  color: var(--blue); font-weight: 600;
+}
+.crd.mobile .mob-flag-state { white-space: pre-wrap; }
 .crd.mobile .mob-flag small { color: var(--amber); font-size: 12px; }
 .crd.mobile .mob-need {
   width: 100%;
@@ -200,9 +207,12 @@
 .crd.mobile .session-scroll { flex: 1; min-height: 0; }
 .crd.mobile .session select { min-width: 0; flex: 1; }
 .crd.mobile .wk-info { padding: 6px 14px; flex: none; }
-.crd.mobile .menu.wk-card { left: 8px; right: 8px; width: auto; max-width: none; }
-.crd.mobile .wk-card .sw { width: 30px; height: 30px; }
-.crd.mobile .wk-card .wc-pin { min-height: 36px; }
+.crd.mobile .menu.wk-card { left: 8px; right: 8px; width: auto; max-width: 416px; padding-inline: 13px; }
+.crd.mobile .wk-card .wc-top { padding-block: 8px; }
+.crd.mobile .wk-card .wc-top .wc-icon { width: 36px; height: 36px; }
+.crd.mobile .wk-card .wc-info { width: 30px; height: 34px; margin-block: -5px; }
+.crd.mobile .wk-card .wc-session select { height: 32px; }
+.crd.mobile .wk-card .wc-switch, .crd.mobile .wc-pop .wc-close { min-height: 34px; }
 .crd.mobile .wd-state .wk-int { margin-left: auto; color: var(--red); min-height: 32px; }
 .crd.mobile .wd-state .wk-int:disabled { color: var(--text-3); }
 .crd.mobile .mob-activity { flex-basis: 100%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }

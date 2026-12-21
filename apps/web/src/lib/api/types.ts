@@ -288,6 +288,7 @@ export type {
   CoordinatorRouterMode,
   CoordinatorRouterReason,
   CoordinatorRouterModelInput,
+  CoordinatorRouterThresholdInput,
   CoordinatorRouterSwitchResponse,
   CoordinatorSessionSwitchReason,
   CoordinatorSummary,

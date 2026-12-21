@@ -5,6 +5,29 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { resolve, join } from 'node:path';
 import { match, parseRules } from '../public-snapshot/rules.ts';
 import { buildTree } from '../public-snapshot/tree.ts';
+import { redactLine, anonymizeSessions } from '../public-snapshot/redaction.ts';
+
+test('按首次出现顺序为 Coordinator 和会话分别编号，同一标识不变', () => {
+  const a = '0'.repeat(26);
+  const b = '1'.repeat(26);
+  const input = `crd_${b} as_${a} crd_${a}\ncrd_${b} as_${a} as_${b} as_short`;
+  const expected = 'Coordinator-01 会话-01 Coordinator-02\nCoordinator-01 会话-01 会话-02 as_short';
+  assert.equal(anonymizeSessions(input), expected);
+  assert.equal(anonymizeSessions(expected), expected);
+});
+
+test('定点脱敏只改指定位置，保留其他行、同名词及换行符', () => {
+  let seed = 302;
+  for (let i = 0; i < 16; i++) {
+    seed = (seed * 16807) % 2147483647;
+    const prefix = '字'.repeat(seed % 30);
+    const before = 'demo\r\n' + prefix;
+    const after = ' demo\r\n末行';
+    assert.equal(redactLine(before + 'demo' + after, 2, prefix.length, 4), before + '验收机' + after);
+  }
+  assert.throws(() => redactLine('demo', 2, 0, 4));
+  assert.throws(() => redactLine('demo', 1, 1, 4));
+});
 
 const cli = resolve(import.meta.dirname, '../public-snapshot/cli.ts');
 const scratch = resolve('tmp/2026-12-18-public-snapshot');
@@ -234,7 +257,11 @@ exit 10
   const target = git('rev-parse', 'HEAD');
   // 源提交里不含 .gitleaksignore，只放在当前工作区（未提交也可）。
   write('.gitleaksignore', 'README.md:example:1\n');
-  const passWithWorktree = spawnSync(process.execPath, [cli, 'prepare', '--rev', target], { cwd, env, encoding: 'utf8' });
+  const passWithWorktree = spawnSync(process.execPath, [cli, 'prepare', '--rev', target], {
+    cwd,
+    env,
+    encoding: 'utf8',
+  });
   assert.equal(passWithWorktree.status, 0, passWithWorktree.stdout + passWithWorktree.stderr);
   // 源提交里有 .gitleaksignore，但工作区没有时，不应沿用源提交里的。
   write('.gitleaksignore', 'README.md:example:1\n');

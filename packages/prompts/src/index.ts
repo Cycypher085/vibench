@@ -150,7 +150,7 @@ export type { RouterStatusInput } from './coordinator/status.ts';
 export { WORKER_ROLES, workerRoleDefinition, type WorkerRole } from './coordinator/roles.ts';
 export { BUILTIN_PREFERENCE_YAML } from './coordinator/builtin-preference.ts';
 export * from './coordinator/preference.ts';
-export { routerSystemPrompt } from './coordinator/router.ts';
+export { approvalReminder, routerSystemPrompt } from './coordinator/router.ts';
 export {
   conversationIdleText,
   quietText,
@@ -164,6 +164,7 @@ export {
   QUESTIONS_CANCELLED_REASON,
   USER_TALKED_TEXT,
   workerReactivatedText,
+  workerArchivedText,
   handedBackText,
   interruptRequestedText,
   questionsCancelledText,

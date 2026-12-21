@@ -214,7 +214,11 @@ it('只传明确选的键，选同默认也要传，恢复跟随后才删，API 
     },
   });
   expect(
-    composerRequest(restoreComposer(handOver({ ...words, routerMode: 'isolated', notify: true }))!, 'start', target),
+    composerRequest(
+      restoreComposer(handOver({ ...words, routerMode: 'isolated', notify: true, messages: false }))!,
+      'start',
+      target,
+    ),
   ).toStrictEqual({
     kind: 'start',
     input: {
@@ -222,7 +226,7 @@ it('只传明确选的键，选同默认也要传，恢复跟随后才删，API 
       issueIds: [],
       text: words.text,
       routerMode: 'isolated',
-      features: { notify_router: true },
+      features: { notify_router: true, worker_messages: false },
     },
   });
   expect(composerRequest(api, 'start', { ...target, apiBlock: '检查中' })).toMatchObject({ reason: '检查中' });

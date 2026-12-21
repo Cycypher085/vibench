@@ -113,7 +113,12 @@ const get: ToolDef<z.infer<typeof start>> = {
             r.kind.endsWith('.turn_end') ||
             (r.kind === 'system.event' && /fail|lost|unknown|error/.test(String(r.content.event)))),
       )
-      .map((r) => ({ id: 'E:' + r.seq, who: r.from, text: entryText(r), worker: r.kind === 'worker.turn_end' }));
+      .map((r) => ({
+        id: 'E:' + r.seq,
+        who: r.kind === 'worker.message' && r.to !== 'router' ? r.from + ' to @' + r.to : r.from,
+        text: entryText(r),
+        worker: r.kind === 'worker.turn_end',
+      }));
     return {
       text: recapMaterials(from, until, origin, lines, messages),
       links: [...new Set([...(first ? ['E:' + from] : []), ...lines.map((o) => o.id), ...messages.map((m) => m.id)])],

@@ -42,6 +42,8 @@ export interface PushStreamOptions {
   /** The browser stopped retrying, e.g. because the login is gone. */
   onGaveUp?: () => void;
   onStateChange?: (state: StreamState) => void;
+  /** Transport lost, excluding deliberate closes and tunnel replacements. */
+  onInterruption?: () => void;
   retryDelayMs?: number;
   /** A connection that has said nothing for this long is taken for dead. */
   silentLimitMs?: number;
@@ -145,6 +147,7 @@ export class PushStream {
   /** The browser says the network is gone: whatever the connection says, nothing arrives now. */
   networkLost(): void {
     if (!this.running) return;
+    this.options.onInterruption?.();
     this.setReady(new Set());
     this.setState('connecting');
   }
@@ -204,7 +207,11 @@ export class PushStream {
     const sessionIds = this.wanted();
     // Whatever the answer, it is about this connection while it still has this id.
     const current = () =>
-      this.running && this.source !== undefined && this.confirmed && attempt === this.attempt && this.streamId === streamId;
+      this.running &&
+      this.source !== undefined &&
+      this.confirmed &&
+      attempt === this.attempt &&
+      this.streamId === streamId;
     const change = {};
     this.changing = change;
     const settled = () => {
@@ -308,6 +315,7 @@ export class PushStream {
   }
 
   private lost(source: EventSourceLike): void {
+    this.options.onInterruption?.();
     this.setReady(new Set());
     // The browser reconnects by itself: that connection starts with a ready of its own, and a new id.
     this.confirmed = false;
@@ -329,6 +337,7 @@ export class PushStream {
 
   /** A connection that must not be used: closed, and tried again later unless the versions differ. */
   private drop(source: EventSourceLike): void {
+    this.options.onInterruption?.();
     source.close();
     if (this.source === source) this.source = undefined;
     clearTimeout(this.silenceTimer);

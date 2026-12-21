@@ -12,43 +12,108 @@ import { paths } from './paths.ts';
 import { CoordinatorLoading } from '@/features/coordinator/CoordinatorLoading.tsx';
 import { SetupOpens } from '@/features/setup-guide/SetupOpens.tsx';
 
-const HomePage = lazyPage(() => import('@/pages/HomePage.tsx').then(module => ({ default: module.HomePage })), 'wide');
+const HomePage = lazyPage(
+  () => import('@/pages/HomePage.tsx').then((module) => ({ default: module.HomePage })),
+  'wide',
+);
 const DeckPage = lazyPages(() => import('@/features/deck/DeckPage.tsx'), <CoordinatorLoading />)('DeckPage');
-const ProjectSettingsPage = lazyPage(() => import('@/features/deck/ProjectSettingsPage.tsx').then(module => ({ default: module.ProjectSettingsPage })));
-const IssueFormPage = lazyPage(() => import('@/pages/IssueFormPage.tsx').then(module => ({ default: module.IssueFormPage })));
-const IssuePage = lazyPage(() => import('@/pages/IssuePage.tsx').then(module => ({ default: module.IssuePage })), 'full');
-const IssueSessionPage = lazyPage(() => import('@/pages/IssueSessionPage.tsx').then(module => ({ default: module.IssueSessionPage })), 'full');
-const PlanReviewRoute = lazyPage(() => import('@/pages/PlanReviewRoute.tsx').then(module => ({ default: module.PlanReviewRoute })), 'full');
-const BoardPage = lazyPage(() => import('@/pages/BoardPage.tsx').then(module => ({ default: module.BoardPage })), 'wide');
-const ProjectPage = lazyPage(() => import('@/pages/ProjectPage.tsx').then(module => ({ default: module.ProjectPage })), 'wide');
-const AccountPage = lazyPage(() => import('@/pages/AccountPage.tsx').then(module => ({ default: module.AccountPage })));
-const CliAuthorizePage = lazyPage(() => import('@/pages/CliAuthorizePage.tsx').then(module => ({ default: module.CliAuthorizePage })));
-const ConnectionPage = lazyPage(() => import('@/pages/ConnectionPage.tsx').then(module => ({ default: module.ConnectionPage })));
-const DevicesPage = lazyPage(() => import('@/pages/DevicesPage.tsx').then(module => ({ default: module.DevicesPage })), 'wide');
-const DevicePage = lazyPage(() => import('@/pages/DevicePage.tsx').then(module => ({ default: module.DevicePage })));
-const AgentsPage = lazyPage(() => import('@/pages/AgentsPage.tsx').then(module => ({ default: module.AgentsPage })), 'wide');
-const AppearancePage = lazyPage(() => import('@/pages/AppearancePage.tsx').then(module => ({ default: module.AppearancePage })), 'wide');
-const PromptsPage = lazyPage(() => import('@/pages/PromptsPage.tsx').then(module => ({ default: module.PromptsPage })), 'wide');
-const PromptPage = lazyPage(() => import('@/pages/PromptPage.tsx').then(module => ({ default: module.PromptPage })), 'wide');
-const SessionTemplatePage = lazyPage(() => import('@/pages/SessionTemplatePage.tsx').then(module => ({ default: module.SessionTemplatePage })), 'wide');
-const NoticePage = lazyPage(() => import('@/pages/NoticePage.tsx').then(module => ({ default: module.NoticePage })));
-const WorkbenchPage = lazyPage(() => import('@/pages/WorkbenchPage.tsx').then(module => ({ default: module.WorkbenchPage })), 'full');
+const ProjectSettingsPage = lazyPage(() =>
+  import('@/features/deck/ProjectSettingsPage.tsx').then((module) => ({ default: module.ProjectSettingsPage })),
+);
+const IssueFormPage = lazyPage(() =>
+  import('@/pages/IssueFormPage.tsx').then((module) => ({ default: module.IssueFormPage })),
+);
+const IssuePage = lazyPage(
+  () => import('@/pages/IssuePage.tsx').then((module) => ({ default: module.IssuePage })),
+  'full',
+);
+const IssueSessionPage = lazyPage(
+  () => import('@/pages/IssueSessionPage.tsx').then((module) => ({ default: module.IssueSessionPage })),
+  'full',
+);
+const PlanReviewRoute = lazyPage(
+  () => import('@/pages/PlanReviewRoute.tsx').then((module) => ({ default: module.PlanReviewRoute })),
+  'full',
+);
+const BoardPage = lazyPage(
+  () => import('@/pages/BoardPage.tsx').then((module) => ({ default: module.BoardPage })),
+  'wide',
+);
+const ProjectPage = lazyPage(
+  () => import('@/pages/ProjectPage.tsx').then((module) => ({ default: module.ProjectPage })),
+  'wide',
+);
+const AccountPage = lazyPage(() =>
+  import('@/pages/AccountPage.tsx').then((module) => ({ default: module.AccountPage })),
+);
+const CliAuthorizePage = lazyPage(() =>
+  import('@/pages/CliAuthorizePage.tsx').then((module) => ({ default: module.CliAuthorizePage })),
+);
+const ConnectionPage = lazyPage(() =>
+  import('@/pages/ConnectionPage.tsx').then((module) => ({ default: module.ConnectionPage })),
+);
+const DevicesPage = lazyPage(
+  () => import('@/pages/DevicesPage.tsx').then((module) => ({ default: module.DevicesPage })),
+  'wide',
+);
+const DevicePage = lazyPage(() => import('@/pages/DevicePage.tsx').then((module) => ({ default: module.DevicePage })));
+const AgentsPage = lazyPage(
+  () => import('@/pages/AgentsPage.tsx').then((module) => ({ default: module.AgentsPage })),
+  'wide',
+);
+const AppearancePage = lazyPage(
+  () => import('@/pages/AppearancePage.tsx').then((module) => ({ default: module.AppearancePage })),
+  'wide',
+);
+const PromptsPage = lazyPage(
+  () => import('@/pages/PromptsPage.tsx').then((module) => ({ default: module.PromptsPage })),
+  'wide',
+);
+const PromptPage = lazyPage(
+  () => import('@/pages/PromptPage.tsx').then((module) => ({ default: module.PromptPage })),
+  'wide',
+);
+const SessionTemplatePage = lazyPage(
+  () => import('@/pages/SessionTemplatePage.tsx').then((module) => ({ default: module.SessionTemplatePage })),
+  'wide',
+);
+const NoticePage = lazyPage(() => import('@/pages/NoticePage.tsx').then((module) => ({ default: module.NoticePage })));
+const WorkbenchPage = lazyPage(
+  () => import('@/pages/WorkbenchPage.tsx').then((module) => ({ default: module.WorkbenchPage })),
+  'full',
+);
 
 const coordinatorPage = lazyPages(() => import('@/pages/coordinator-routes.ts'), <CoordinatorLoading />);
 const CoordinatorsPage = coordinatorPage('CoordinatorsPage');
+const ContextPage = lazyPages(() => import('@/pages/ContextPage.tsx'), <CoordinatorLoading />)('ContextPage');
 const CoordinatorPage = coordinatorPage('CoordinatorPage');
-const SetupGuidePage = lazyPages(() => import('@/features/setup-guide/SetupGuidePage.tsx'), <CoordinatorLoading />)('SetupGuidePage');
+const SetupGuidePage = lazyPages(
+  () => import('@/features/setup-guide/SetupGuidePage.tsx'),
+  <CoordinatorLoading />,
+)('SetupGuidePage');
 const StoragePage = lazyPages(() => import('@/pages/StoragePage.tsx'), <CoordinatorLoading />)('StoragePage');
 const WorkReportPage = lazyPages(() => import('@/pages/WorkReportPage.tsx'), <CoordinatorLoading />)('WorkReportPage');
-const WorkReportPublishPage = lazyPages(() => import('@/pages/WorkReportPublishPage.tsx'), <CoordinatorLoading />)(
-  'WorkReportPublishPage',
+const WorkReportPublishPage = lazyPages(
+  () => import('@/pages/WorkReportPublishPage.tsx'),
+  <CoordinatorLoading />,
+)('WorkReportPublishPage');
+const HerdrPage = lazyPage(
+  () => import('@/pages/HerdrPage.tsx').then((module) => ({ default: module.HerdrPage })),
+  'full',
 );
-const HerdrPage = lazyPage(() => import('@/pages/HerdrPage.tsx').then(module => ({ default: module.HerdrPage })), 'full');
-const HerdrAgentPage = lazyPage(() => import('@/pages/HerdrAgentPage.tsx').then(module => ({ default: module.HerdrAgentPage })), 'full');
+const HerdrAgentPage = lazyPage(
+  () => import('@/pages/HerdrAgentPage.tsx').then((module) => ({ default: module.HerdrAgentPage })),
+  'full',
+);
 
 function Entry() {
   const Home = deckEntry(usePhone(), useLocation().search) === 'deck' ? DeckPage : CoordinatorsPage;
-  return <><SetupOpens /><Home /></>;
+  return (
+    <>
+      <SetupOpens />
+      <Home />
+    </>
+  );
 }
 
 function Bookmark({ target }: { target: (pathname: string) => string }) {
@@ -118,6 +183,7 @@ export const routes: RouteObject[] = [
           { index: true, Component: Entry },
           { path: 'projects/:projectId', Component: ProjectEntry },
           { path: 'projects/:projectId/settings', Component: ProjectSettingsPage },
+          { path: 'coordinators/:coordinatorId/context', Component: ContextPage },
           { path: 'coordinators/:coordinatorId', Component: CoordinatorPage },
           { path: 'coordinators/:coordinatorId/report', Component: WorkReportPage },
           { path: 'coordinators/:coordinatorId/report/publish', Component: WorkReportPublishPage },
@@ -134,7 +200,11 @@ export const routes: RouteObject[] = [
 export function lazyPage(load: () => Promise<{ default: ComponentType }>, width: PageLoadingWidth = 'column') {
   const Component = lazy(load);
   return function DeferredPage() {
-    return <Suspense fallback={<PageLoading width={width} />}><Component /></Suspense>;
+    return (
+      <Suspense fallback={<PageLoading width={width} />}>
+        <Component />
+      </Suspense>
+    );
   };
 }
 
@@ -144,14 +214,20 @@ export function lazyPage(load: () => Promise<{ default: ComponentType }>, width:
  * with the code already here, and React then holds the page back for 300ms.
  */
 export function lazyPages<Name extends string>(load: () => Promise<Record<Name, ComponentType>>, fallback: ReactNode) {
-  const Loaded = lazy(() => load().then(pages => ({
-    default: ({ name }: { name: Name }) => {
-      const Page: ComponentType = pages[name];
-      return <Page />;
-    },
-  })));
+  const Loaded = lazy(() =>
+    load().then((pages) => ({
+      default: ({ name }: { name: Name }) => {
+        const Page: ComponentType = pages[name];
+        return <Page />;
+      },
+    })),
+  );
   return (name: Name) =>
     function DeferredPage() {
-      return <Suspense fallback={fallback}><Loaded name={name} /></Suspense>;
+      return (
+        <Suspense fallback={fallback}>
+          <Loaded name={name} />
+        </Suspense>
+      );
     };
 }

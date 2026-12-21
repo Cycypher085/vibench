@@ -7,6 +7,7 @@ import { CoordinatorsError } from '../src/host.ts';
 import { crdNotices } from '../src/schema.ts';
 import type { SessionSwitchedContent } from '../src/types.ts';
 import { type Seam, seam } from './support/world.ts';
+import { fc } from './support/property.ts';
 
 // S6 of kb/plans/coordinator/clocks-and-recovery.md (10a): switching the Router's session. A planned switch
 // (the user asked, or the session used more than switchTokens) happens when something is sent to the Router
@@ -104,6 +105,102 @@ it('refreshes a pre-recap session once and explains the switch without notifying
   await w.tick(SETTLE);
   await sayAndSettle(w, id, '/recap');
   expect(w.routerSessions(id)).toHaveLength(2);
+});
+
+describe('the current Router session’s threshold', () => {
+  it('accepts precisely the whole thousands inside the window and always allows clearing', async () => {
+    const { w, id, first: sessionId } = await idle();
+    const current = () => w.routerSessions(id)[0]!.switchTokensOverride;
+    const save = (windowTokens: number | null, tokens: number | null) =>
+      w.coordinators.setRouterSwitchThreshold(id, {
+        sessionId,
+        expectedOverrideTokens: current(),
+        windowTokens,
+        tokens,
+      });
+    const window = fc.integer({ min: 1, max: 1_100 }).map((k) => k * 1_000);
+    fc.assert(
+      fc.property(window, fc.constantFrom(-1, 0, 1, 1_000), fc.constantFrom(0, 1, 150, -1), (base, offset, k) => {
+        const capacity = base + offset;
+        const target = k === -1 ? base : k * 1_000;
+        const observation = { usedTokens: null, windowTokens: capacity, at: w.clock.now().toISOString() };
+        w.client
+          .prepare('UPDATE as_sessions SET context_usage = ? WHERE id = ?')
+          .run(JSON.stringify(observation), sessionId);
+        if (target >= 1_000 && target <= Math.floor((capacity - 1) / 1_000) * 1_000) {
+          save(capacity, target);
+          expect(current()).toBe(target === 150_000 ? null : target);
+        } else {
+          expect(() => save(capacity, target)).toThrow(CoordinatorsError);
+        }
+        usage(w, sessionId, null);
+        save(null, null);
+        expect(current()).toBeNull();
+      }),
+      { seed: 20261220, numRuns: 80 },
+    );
+  });
+
+  it('raises the line across restart, lowers it during a reply, and switches once on the next idle delivery', async () => {
+    const { w, id, first } = await idle();
+    const save = (expectedOverrideTokens: number | null, tokens: number) =>
+      w.coordinators.setRouterSwitchThreshold(id, {
+        sessionId: first,
+        expectedOverrideTokens,
+        windowTokens: 1_000_000,
+        tokens,
+      });
+    usage(w, first, 162_000);
+    const before = w.thread(id);
+    save(null, 200_000);
+    await w.restart();
+    expect(w.thread(id)).toEqual(before);
+    await sayAndSettle(w, id, 'stay');
+    expect(w.current(id)).toBe(first);
+    save(200_000, 120_000);
+    expect(w.runner.of('stop', first)).toEqual([]);
+    await w.turn(id, { reply: 'still here' });
+    await w.tick(SETTLE);
+    expect(w.attempts(id)).toHaveLength(2);
+    expect(w.coordinator(id).routerSwitch).toBe(false);
+    for (const [used, estimated] of [
+      [120_000, false],
+      [120_001, true],
+    ] as const) {
+      usage(w, first, used, estimated);
+      await sayAndSettle(w, id, 'again');
+      expect(w.current(id)).toBe(first);
+      await w.turn(id, { reply: 'ok' });
+      await w.tick(SETTLE);
+    }
+    usage(w, first, 120_001);
+    await sayAndSettle(w, id, 'now');
+    expect(w.routerSessions(id).map((row) => row.switchTokensOverride)).toEqual([120_000, null]);
+    expect(requests(w, id)).toEqual([]);
+    expect(switches(w, id)).toMatchObject([{ content: { reason: 'tokens', usedTokens: 120_001 } }]);
+    await w.started(id);
+    expect(w.inputs(id)[0]!.text.startsWith(BRIEF_HEAD)).toBe(true);
+  });
+
+  it.each([false, true])('a reusable retry checks the new line unless forced (forced=%s)', async (forced) => {
+    const { w, id, first } = await processing();
+    await w.turn(id, { end: 'error' });
+    // Only the device clock advances: let the session settle before the Coordinator retries.
+    w.clock.advance(SETTLE);
+    w.sessions.tick();
+    await w.settle();
+    expect(w.sessions.get(first)!.working).toBe(false);
+    usage(w, first, 100_001);
+    w.coordinators.setRouterSwitchThreshold(id, {
+      sessionId: first,
+      expectedOverrideTokens: null,
+      windowTokens: 1_000_000,
+      tokens: 100_000,
+    });
+    if (forced) expect(switchRouter(w, id)).toBe('now');
+    else expect(w.retry(id)).toEqual({ via: 'replace' });
+    expect(switches(w, id)).toMatchObject([{ content: { reason: forced ? 'requested' : 'tokens' } }]);
+  });
 });
 
 describe('the context used over switchTokens (10a case 2, first sentence)', () => {

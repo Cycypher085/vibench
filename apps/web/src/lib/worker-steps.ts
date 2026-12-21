@@ -138,8 +138,10 @@ const WRITES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'apply_pat
 const RUNS = new Set(['Bash', 'exec_command', 'shell', 'commandExecution']);
 
 /** `notify_router` has an internal word in its name: the page says what the call does. */
+export const MESSAGE_WORKER = '给 Worker 发消息';
 export const NOTIFY = '通知 Coordinator';
-const toolName = (name: string) => (name === 'notify_router' ? NOTIFY : name);
+const toolName = (name: string) =>
+  name === 'notify_router' ? NOTIFY : name === 'message_worker' ? MESSAGE_WORKER : name;
 
 export function stepWords({ name, summary }: Pick<ToolCallItem, 'name' | 'summary'>): Words {
   if (RUNS.has(name)) {

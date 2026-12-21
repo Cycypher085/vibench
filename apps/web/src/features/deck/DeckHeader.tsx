@@ -1,4 +1,6 @@
-import { ChevronDown, HardDrive, House, Laptop, Link2Off, LogOut, Menu } from 'lucide-react';
+import { captureFeedback } from '@/app/FeedbackButton.tsx';
+import { useFeedback } from '@/components/Feedback.tsx';
+import { MessageSquare, ChevronDown, HardDrive, House, Laptop, Link2Off, LogOut, Menu } from 'lucide-react';
 import '@/features/coordinator/coordinator.css';
 import './deck.css';
 import { DropdownMenu as Drop } from 'radix-ui';
@@ -52,6 +54,7 @@ export function CoordinatorMenu() {
 }
 
 function MenuItems() {
+  const feedback = useFeedback();
   const username = useMe().data?.username;
   const waiting = useDeckProjects().data?.totals.issueWaitingCount ?? 0;
   const { choice, setChoice } = useTheme();
@@ -83,6 +86,14 @@ function MenuItems() {
       </Drop.Item>
       {connection}
       <SetupMenuItem />
+      <Drop.Item
+        onSelect={() => {
+          feedback(captureFeedback);
+        }}
+      >
+        <MessageSquare />
+        反馈问题
+      </Drop.Item>
       <Drop.Separator />
       <Drop.Item asChild>
         <Link to={paths.devices()}>

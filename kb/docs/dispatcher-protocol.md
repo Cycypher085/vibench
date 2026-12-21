@@ -689,6 +689,7 @@ Codex 会话默认隐藏 `herdr` 和 `herdr-coordinator`，避免模型按全局
 | 命令 | 作用 | 成功时返回 |
 |---|---|---|
 | `repo.validate` | 检查路径是否为已有目录。 | 目录真实路径、所在仓库根目录和当前分支，后两者可空。 |
+| `sessions.inspect` | v45，只读指定设备会话已保留的事件。from/to 是含端点的序号范围，index 为块序号，offset 为 UTF-16 偏移，可按 toolId 限定或传 query 查字面位置。 | 最多 64 个事件、100 块的摘要或单块正文分段，含来源序号、缺失状态和续读位置。只走短命令，不进操作账本，不启动会话。 |
 | `storage.measure` | 只读统计设备存储（v37）。 | 目录、磁盘、设备库和会话占用。 |
 | `process.end` | 结束一个登记过、没人握着的 Agent 进程组（v18）。 | 无。 |
 | `sessions.open`、`sessions.send`、`sessions.interrupt`、`sessions.stop` | 设备上的会话（v26，见「协议 v26」）。 | `interrupt` 返回打断了什么，其余无。 |

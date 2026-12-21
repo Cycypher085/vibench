@@ -1,11 +1,8 @@
-import { ApiError } from './api/client.ts';
+import { ApiError, deliveryUnknownCode } from './api/client.ts';
 import { providerErrorWords } from './device-error.ts';
 
-/** Matches Server domain/issue-sessions/writes.ts failureDelivery(); update both together. */
-const UNKNOWN_DELIVERY = ['send_unknown', 'command_timeout', 'dispatcher_disconnected'];
-
 export function isDeliveryUnknown(error: unknown): error is ApiError {
-  return error instanceof ApiError && UNKNOWN_DELIVERY.includes(error.code);
+  return error instanceof ApiError && deliveryUnknownCode(error.code);
 }
 
 /**
@@ -14,7 +11,7 @@ export function isDeliveryUnknown(error: unknown): error is ApiError {
  * has it as unknown. Any other startError failed for sure.
  */
 export function isStartDeliveryUnknown(startError: { code: string } | null): boolean {
-  return startError !== null && UNKNOWN_DELIVERY.includes(startError.code);
+  return startError !== null && deliveryUnknownCode(startError.code);
 }
 
 /**

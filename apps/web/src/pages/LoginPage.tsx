@@ -1,3 +1,5 @@
+import { FeedbackButton } from '@/app/FeedbackButton.tsx';
+import { loginChanged } from '@/app/feedback-session.ts';
 import { useMutation } from '@tanstack/react-query';
 import { KeyRound, Link2Off } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -118,17 +120,18 @@ function WaitLine({ text, then }: { text: string; then: string }) {
 function LoginFrame({ children }: { children: ReactNode }) {
   return (
     <ConnectionSignals>
-    <VersionBanner />
-    <ShellUpdateBanner />
-    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5 py-10">
-      <div className="mb-10">
-        <Wordmark />
-        <p className="mt-4 text-[0.9375rem] leading-relaxed text-muted-foreground">
-          管理你 Mac mini 上的 Claude Code 和 Codex：看进展、发消息、启动任务。
-        </p>
-      </div>
-      {children}
-    </main>
+      <VersionBanner />
+      <ShellUpdateBanner />
+      <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5 py-10">
+        <div className="mb-10">
+          <Wordmark />
+          <p className="mt-4 text-[0.9375rem] leading-relaxed text-muted-foreground">
+            管理你 Mac mini 上的 Claude Code 和 Codex：看进展、发消息、启动任务。
+          </p>
+        </div>
+        {children}
+        <FeedbackButton page="login" className="mt-3 text-muted-foreground" />
+      </main>
     </ConnectionSignals>
   );
 }
@@ -138,6 +141,7 @@ function useLoggedIn() {
   const navigate = useNavigate();
   const location = useLocation();
   return (user: User) => {
+    loginChanged();
     queryClient.setQueryData(queryKeys.me, user);
     void navigate(nextPathFrom(location.search), { replace: true });
   };
@@ -164,7 +168,8 @@ function PasskeyLogin() {
         const hostId = hosted.connection?.hostId;
         if (hostId) await forgetUnknownPasskey(webauthn, hostId, error, options, response);
         // The tunnel may now be bound to a login this page never got: logging in again needs a new one.
-        if (error instanceof OutcomeUnknownError) void hosted.connection?.resume({ handshake: true }).catch(() => undefined);
+        if (error instanceof OutcomeUnknownError)
+          void hosted.connection?.resume({ handshake: true }).catch(() => undefined);
         throw error;
       });
     },
@@ -193,7 +198,8 @@ function PasskeyLogin() {
           {login.isPending ? '验证中…' : '用通行密钥登录'}
         </Button>
         <p className="text-[0.8125rem] leading-relaxed text-muted-foreground">
-          这台设备上没有能用的通行密钥（例如在 Mac 上删掉了）？断开这台主机，再用 Mac 账号页「连接新设备」生成的配对链接重新配对。
+          这台设备上没有能用的通行密钥（例如在 Mac 上删掉了）？断开这台主机，再用 Mac
+          账号页「连接新设备」生成的配对链接重新配对。
         </p>
         {hosted.connection && (
           <Button type="button" variant="secondary" size="lg" className="w-full" onClick={() => setDisconnecting(true)}>

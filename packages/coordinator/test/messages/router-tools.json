@@ -30,7 +30,7 @@
   },
   {
     "name": "record_decision",
-    "description": "Record a user choice from chat or a direct conversation that later work must follow. Record a Question answer only when it changes or ends a prior Decision. Exclude proposals and work assignments.",
+    "description": "Record a user choice from chat or a direct conversation that later work must follow. Do not record Question answers: a Question keeps its answer. Exception: an answer that changes or ends an existing Decision, linked with that Decision. Exclude proposals and work assignments.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -559,7 +559,7 @@
   },
   {
     "name": "message_worker",
-    "description": "Send a message to an active Worker. Pass task only when assigning a Task this Worker does not have, assigning verification (pass the Task being verified), or reassigning a Task after reactivation. The Worker receives only the Task ID and title and reads the Task itself if it does not know it. A working Worker receives the message during its turn. Refused while the user has taken over this Worker.",
+    "description": "Send a message to an active Worker. Omit task for follow-ups on the current Task, including decisions, answers and progress checks. An assignment adds the Task ID and title so the Worker can read the Task if needed. A working Worker receives the message during its turn. Refused while the user has taken over this Worker.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -572,7 +572,7 @@
           "description": "Message for this assignment. Preserve the user's own words where possible."
         },
         "task": {
-          "description": "Task ID: T followed by a positive integer without leading zeros.",
+          "description": "Omit for follow-ups. Pass the Task ID (e.g. T1) to assign new work, switch back to another Task, reassign after reactivation or request independent verification of that Task.",
           "type": "string",
           "pattern": "^T[1-9]\\d*$"
         }
@@ -791,7 +791,7 @@
       "type": "object",
       "properties": {
         "router": {
-          "description": "Router models, project access and notifications.",
+          "description": "Router models, project access, notifications and Worker messages.",
           "type": "object",
           "properties": {
             "models": {
@@ -804,6 +804,9 @@
               "type": "boolean"
             },
             "notify": {
+              "type": "boolean"
+            },
+            "worker_messages": {
               "type": "boolean"
             }
           },

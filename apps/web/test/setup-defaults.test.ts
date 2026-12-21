@@ -15,18 +15,40 @@ function read(
   return {
     preference: {
       source: state === 'ok' ? 'global' : 'builtin',
-      files: [{ scope: 'global', path: '/Users/me/.agents/coordinator.yaml', state, problems: state === 'invalid' ? ['第 12 行写错了'] : [] }],
+      files: [
+        {
+          scope: 'global',
+          path: '/Users/me/.agents/coordinator.yaml',
+          state,
+          problems: state === 'invalid' ? ['第 12 行写错了'] : [],
+        },
+      ],
       appliedAt: '',
       overrides: [],
-      router: { models: (candidates ?? []).map((one) => ({ choice: null, ...one })), readProject: false, notify: true },
+      router: {
+        models: (candidates ?? []).map((one) => ({ choice: null, ...one })),
+        readProject: false,
+        notify: true,
+        workerMessages: true,
+      },
       worker: { models: [] },
-      roles: [{ name: 'release', description: 'Publish a version.' }, { name: 'plan', description: 'Plan.' }] as never,
+      roles: [
+        { name: 'release', description: 'Publish a version.' },
+        { name: 'plan', description: 'Plan.' },
+      ] as never,
       guidelines: '',
     },
     agents: AGENTS.map((agent, i) => ({ agent, canRunCoordinator: true, login: logins[i]! })),
     models: candidates
       ? null
-      : { coordinator: sonnet, worker: sonnet, roles: [{ name: 'plan', choice: astra }, { name: 'release', choice: sonnet }] },
+      : {
+          coordinator: sonnet,
+          worker: sonnet,
+          roles: [
+            { name: 'plan', choice: astra },
+            { name: 'release', choice: sonnet },
+          ],
+        },
   };
 }
 const foot = (value: DeviceCoordinatorPreferenceResponse | undefined) => defaultsView(value).foot;
@@ -52,7 +74,9 @@ describe('第 3 步的表', () => {
 
 describe('第 3 步的开场、文件和按钮', () => {
   it('登录了几家就写几家；只有一家时说明为什么都是它', () => {
-    expect(defaultsView(read(['ready', 'ready', 'not_installed'])).lede).toContain('按你登录的 Claude Code 和 Codex 排好了');
+    expect(defaultsView(read(['ready', 'ready', 'not_installed'])).lede).toContain(
+      '按你登录的 Claude Code 和 Codex 排好了',
+    );
     expect(defaultsView(read(['not_logged_in', 'ready', 'not_installed'])).lede).toContain('现在只登录了 Codex');
     expect(defaultsView(read(['ready', 'ready', 'ready'])).lede).toContain('Claude Code、Codex 和 Antigravity');
   });
@@ -106,7 +130,9 @@ describe('第 3 步的开场、文件和按钮', () => {
   });
 
   it('没问到模型列表：说没问到谁，给重新检查，不叫人去登录；没有文件时说的是内置配置', () => {
-    const { file } = defaultsView(read(['unknown', 'unknown', 'unknown'], 'missing', [{ text: 'sonnet', problem: 'catalog_unknown' }]));
+    const { file } = defaultsView(
+      read(['unknown', 'unknown', 'unknown'], 'missing', [{ text: 'sonnet', problem: 'catalog_unknown' }]),
+    );
     expect(file).toMatchObject({ kind: 'no_model', login: false });
     expect(file?.kind === 'no_model' && file.problems.slice(0, 2)).toEqual([
       '内置配置给 Coordinator 写了 1 个模型，现在都用不了。',

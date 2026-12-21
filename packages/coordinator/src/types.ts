@@ -203,6 +203,11 @@ export interface HandedBackContent {
   worker: string;
 }
 
+export interface WorkerArchivedContent {
+  event: 'worker_archived';
+  worker: string;
+}
+
 export interface WorkerReactivatedContent {
   event: 'worker_reactivated';
   worker: string;

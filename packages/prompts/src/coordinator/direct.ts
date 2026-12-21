@@ -16,6 +16,11 @@ export const DIRECT_TALK_TEXT = 'taken over by the user';
 export const USER_TALKED_TEXT =
   'The user also talked with this Worker directly in its session during this turn. Those words are not shown here.';
 
+export function workerArchivedText(worker: string, refs: readonly string[]): string {
+  const followUp = refs.length ? ` Check the remaining tasks and open questions: ${refs.join(', ')}.` : '';
+  return `The user archived Worker ${worker}.${followUp}`;
+}
+
 export function workerReactivatedText(c: { worker: string }): string {
   return `The user reactivated Worker ${c.worker}.`;
 }

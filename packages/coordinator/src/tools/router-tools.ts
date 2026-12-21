@@ -20,7 +20,14 @@ import {
   type RouterToolName,
 } from '@vibench/prompts';
 import { z } from 'zod';
-import { allDecisions, decisionId, decisionRow, missingIds, recordDecision } from '../components/decisions.ts';
+import {
+  allDecisions,
+  answerLinks,
+  decisionId,
+  decisionRow,
+  missingIds,
+  recordDecision,
+} from '../components/decisions.ts';
 import { REMINDER_ID, reminderId, reminderRow } from '../components/reminders.ts';
 import { writeStatus } from '../components/status.ts';
 import { entryLine } from '../composer/batch.ts';
@@ -139,6 +146,9 @@ export function routerTools(ctx: Ctx, worker = false, fullContext = false): Tool
       const links = args.links ?? [];
       const missing = missingIds(tx, coordinatorId, links);
       if (missing.length) reject({ kind: 'not_found', ids: missing });
+      // A Question keeps its answer; only an answer that changes or ends a Decision becomes one.
+      const answers = answerLinks(tx, coordinatorId, links);
+      if (answers.length && !links.some((id) => id.startsWith('D'))) reject({ kind: 'decision_answer', ids: answers });
       const decision = recordDecision(tx, coordinatorId, {
         chose: args.chose,
         why: args.why,

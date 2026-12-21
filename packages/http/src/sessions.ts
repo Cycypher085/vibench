@@ -24,7 +24,16 @@ export type SessionStatus = 'starting' | 'running' | 'interrupted' | 'ended' | '
  * sessions, so a client does not meet it there. verification: the server started it to check the
  * work against the issue's acceptance criteria, after a session asked for verification.
  */
-export type SessionSource = 'start' | 'execute' | 'merge' | 'rebase' | 'manual' | 'summary' | 'report' | 'review' | 'verification';
+export type SessionSource =
+  | 'start'
+  | 'execute'
+  | 'merge'
+  | 'rebase'
+  | 'manual'
+  | 'summary'
+  | 'report'
+  | 'review'
+  | 'verification';
 
 /**
  * Where finding a session's summary stands. locating: a side agent is looking for the file.
@@ -377,6 +386,7 @@ export type MessageOrigin =
   | 'background_timeout'
   | 'coordinator_batch'
   | 'coordinator_router'
+  | 'coordinator_worker'
   | 'coordinator_first_input'
   | 'coordinator_brief'
   | 'coordinator_handback';

@@ -255,7 +255,7 @@ describe('Coordinator clock observations', () => {
     const api = server((demo) => withWork(demo, { workers: [worker('maker', idle(AT))] })).api;
     const detail = assembleOverview(await api.getCoordinator(ID));
     expect(detail.reminders).toEqual([]);
-    expect(detail.workerStates).toMatchObject([{ name: 'maker', stalled: null }]);
+    expect(detail.workerStates).toMatchObject([{ name: 'maker', stalled: null, lastActivityAt: null }]);
   });
 
   it('projects the story’s stall on the observation and returns pending reminders in due order', async () => {
@@ -263,12 +263,13 @@ describe('Coordinator clock observations', () => {
     const earlier = { id: 'R2', dueAt: '2026-12-03T07:04:00.000Z', text: 'Check CI', createdAt: AT };
     const later = { id: 'R1', dueAt: '2026-12-03T07:07:00.000Z', text: 'Check review', createdAt: AT };
     const api = server((demo) => ({
-      ...withWork(demo, { workers: [worker('maker', working(AT), { stalled: stall })] }),
+      ...withWork(demo, { workers: [worker('maker', working(AT), { stalled: stall, lastActivityAt: AT })] }),
       reminders: [later, earlier],
     })).api;
     const detail = assembleOverview(await api.getCoordinator(ID));
-    expect(detail.workerStates).toMatchObject([{ name: 'maker', stalled: stall }]);
+    expect(detail.workerStates).toMatchObject([{ name: 'maker', stalled: stall, lastActivityAt: AT }]);
     expect(detail.workers[0]).not.toHaveProperty('stalled');
+    expect(detail.workers[0]).not.toHaveProperty('lastActivityAt');
     expect(detail.reminders).toEqual([earlier, later]);
     expect(detail.summary.attention).toEqual([]);
   });
@@ -880,6 +881,44 @@ describe('Router 的模式和换会话（10a）', () => {
     });
   });
 
+  // Same inputs and observations as apps/server/test/coordinator-session-facts.test.ts.
+  it('当前会话的阈值随详情返回，旧值冲突不覆盖，恢复可跨窗口', async () => {
+    const session = {
+      ...at,
+      contextUsage: { usedTokens: 48731, windowTokens: 128000, percent: 38, at: '2026-12-20T00:00:00.000Z' },
+      contextSwitch: { tokens: 90500, defaultTokens: 90500, overrideTokens: null, measured: true },
+    };
+    const { api } = server((demo) =>
+      withWork(oneTurn(demo), { router: { ...demo.work.router, state: 'idle', session, sessions: [session] } }),
+    );
+    const input = { sessionId: at.id, expectedOverrideTokens: null, tokens: 120000, windowTokens: 128000 };
+    const save = (patch: Partial<typeof input> = {}) => api.setCoordinatorRouterThreshold(ID, { ...input, ...patch });
+    const before = assembleOverview(await api.getCoordinator(ID));
+    await expect(save({ sessionId: '' })).rejects.toMatchObject({ status: 400 });
+    await expect(save({ windowTokens: -1 })).rejects.toMatchObject({ status: 400 });
+    await expect(save({ tokens: 128000 })).rejects.toMatchObject({ status: 400 });
+    await expect(save({ windowTokens: 129000 })).rejects.toMatchObject({ code: 'router_threshold_changed' });
+    const result = await save();
+    expect(result).not.toHaveProperty('switched');
+    expect(result.router.session?.contextSwitch).toEqual({
+      ...session.contextSwitch,
+      tokens: 120000,
+      overrideTokens: 120000,
+    });
+    await expect(save()).rejects.toMatchObject({ code: 'router_threshold_changed' });
+    expect(assembleOverview(await api.getCoordinator(ID))).toMatchObject({
+      lastSeq: before.lastSeq,
+      router: result.router,
+    });
+    const reset = await api.setCoordinatorRouterThreshold(ID, {
+      ...input,
+      tokens: null,
+      expectedOverrideTokens: 120000,
+      windowTokens: null,
+    });
+    expect(reset.router.session?.contextSwitch).toEqual(session.contextSwitch);
+  });
+
   it('Router 换会话：还没开始是 none，停着是 now，别的记下是 next', async () => {
     const fresh = server().api;
     expect(await fresh.switchCoordinatorRouter(ID)).toMatchObject({
@@ -1145,6 +1184,28 @@ describe('直通、直接谈、交回和打断（API 98）', () => {
         blocks: [{ n: 1, state: 'done' }],
       });
   const sessionItems = (api: FakeServer['api']) => api.listCoordinatorWorkerItems(ID, 'builder', 1, {});
+
+  it('手动归档后保留问题和颜色、清置顶，只有一次叫醒 Coordinator 的记录', async () => {
+    const { api } = server(talkWorld({ pinnedAt: AT, color: 'blue' }));
+    const archived = await api.archiveCoordinatorWorker(ID, 'builder');
+    expect(archived.entry).toMatchObject({
+      kind: 'system.event',
+      to: 'router',
+      expects: 'act',
+      links: ['builder', 'Q1'],
+      content: { event: 'worker_archived', worker: 'builder' },
+    });
+    expect(assembleOverview(await api.getCoordinator(ID)).workers[0]).toMatchObject({
+      status: 'archived',
+      currentSession: null,
+      pinnedAt: null,
+      color: 'blue',
+    });
+    await expect(api.archiveCoordinatorWorker(ID, 'builder')).rejects.toMatchObject({
+      status: 409,
+      code: 'coordinator_worker_archived',
+    });
+  });
 
   it('在会话里说：entry 带 via 和 opens、对谁都不要回应；会话里多一条没有 origin 的输入；替它问的取消、记一条', async () => {
     const { api } = server(talkWorld());

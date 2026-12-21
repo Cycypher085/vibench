@@ -1,6 +1,6 @@
 ---
 created: 2026-09-29
-updated: 2026-12-19
+updated: 2026-12-21
 tags:
   - deploy
   - live
@@ -445,7 +445,11 @@ LaunchAgent 只在图形登录后加载，所以开机自启要靠自动登录�
 - **Claude 的代理**：`vibench config set dispatcher.claude_proxy none|http(s)://主机:端口`，写进 `dispatcher.toml` 的 `claude_proxy`。不能清掉：要直连（不走代理）就设成 `none`，效果和没有这个键一样，但写明了是有意不用代理（`config list` 和设备页看得出，`setup` 也不再问）。没设置时 `config list` 显示 `dispatcher.claude_proxy = （没有设置，不走代理）`。
 - **子设备入口**：`devices.bind`、`devices.port`、`devices.public_url`，见 `kb/docs/multi-device.md`「安装版的子设备入口」。
 - **其他命令**：`vibench pair-link`、`vibench user <名字>`、`vibench relay join [--url <中转>] | status | on | off | leave --yes | pair-link`、`vibench dir`。作者的运维命令 `import-issues`、`stop-session`、`remove-verification`、`import-dev`、`sync-dev` 只操作本机主机的库（`import-dev`、`sync-dev` 的 `--from` 必填），`vibench help --all` 才列出。
-- **卸载**：`vibench uninstall` 停并删除两个 LaunchAgent，删 `bin/`、`versions/`、`current`、`previous`、`config.toml`、`run/`；保留 `data/`、`relay/`、`backups/`、`dispatcher/`、`worktrees/`、`attachments/`、`ssh/`、`logs/`、`dispatcher.toml`。`config.toml` 里有 Agent 凭据的密钥，先复制到 `backups/uninstall-<UTC>/`：重装后放回去再 `setup`，保留下来的会话凭据才对得上。`--purge-data --yes` 删整个根目录（主机身份没了，设备要重新配对）。`~/.zprofile` 里 `install.sh` 加的 PATH 那行不删。
+- **卸载前先选模式**。三种命令都会结束会话并删除命令本身。在会话外用这份安装的 `bin/vibench` 操作，先用 `vibench dir` 核对位置。安装证据不足或同名任务归属冲突时拒绝。主机先停 Dispatcher 再停 Server，独立子设备只停本机 Dispatcher。详见[卸载与数据位置](https://vibench.dev/docs/uninstall)。
+  - 想重装时用 `vibench uninstall [--yes]`。移除自启任务、`bin/`、`Vibench.app`、`versions/`、`current`、`previous`、`config.toml`、`run/`，保留数据、身份、工作目录、日志、设备配置和终端设置。含密钥的配置副本在 `backups/uninstall-<UTC>/`，重装后放回再运行 `setup`。
+  - 旧脚本用 `vibench uninstall --purge-data --yes` 移除自启任务并删除整个安装目录。有未知顶层条目时先移出。不会修改终端和其他共享设置。
+  - 用 `vibench uninstall --full --dry-run` 只读预览。保存未提交工作，把要保留的文件和备份移出，先撤销授权、退出客户端并解除配对。直连已开启时核对转发目标再执行 `vibench direct off`。用 `vibench uninstall --full` 清除安装、数据、身份、标准 PATH 片段和属于本安装的受限 SSH 行，保留未知顶层条目。修改终端软链接目标、清除全局偏好、所有主机的本地登录、重置同标识 App 的系统授权分别询问，默认保留。最后在终端输入 `uninstall`，不接受 `--yes`。
+  - 删除主机身份后需重新配对，中转名额不会自动释放，旧准入码不能复用。外置存储、浏览器和其他设备的数据、历史授权、Portless 别名和 Tailscale Serve 转发需自行核对。
 - **会话内限制**：`VIBENCH_URL`、`VIBENCH_SESSION`、`VIBENCH_SESSION_AUTH`、`VIBENCH_DEVICE_HOME` 任一存在（含空值）即视为会话。安装版 CLI 0.33.7 起只放行管理命令的帮助、`status [--json]` 和「升级与回滚」中的显式升级。旧版只允许帮助。其他管理命令退出 1，不读文件、不发请求，包括 `logs`、`pair-link`、`relay pair-link` 和 `config list --reveal`。只读查询也可能生成配对链接或暴露密钥。会话检查只能防误操作。
 
 ### 安装版 Claude API

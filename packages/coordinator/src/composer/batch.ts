@@ -8,6 +8,7 @@ import { overviewInstructions, recapInstructions } from '@vibench/prompts';
 import { entryId, isEntryId } from '../entry-id.ts';
 import { displayArgs } from './call-args.ts';
 import {
+  approvalReminder,
   composePrompt,
   composeRouterBatch,
   questionAnswersText,
@@ -101,6 +102,7 @@ export function entryText(entry: EntryRow): string {
   if (entry.kind === 'system.event' && content.event === 'preference_changed')
     return preferenceChanged(content.preference as PreferenceView, content.dropped as string[]);
   if (entry.kind === 'system.event' && content.workerSession) return workerEventText(content, entry.links);
+  if (entry.kind === 'system.event' && content.event === 'approval_reminder') return approvalReminder(entry.links);
   if (entry.kind === 'system.event' && content.event === 'session_switched')
     return sessionSwitchedText(content as unknown as SessionSwitched, entry.links);
   if (entry.kind === 'system.event' && content.event === 'switch_requested')
@@ -179,7 +181,8 @@ export function entryBody(
     );
   }
   if (entry.kind === 'user.message') return userWords(tx, entry);
-  if (entry.kind === 'worker.message') return workerNotificationText(cut(text, limit));
+  if (entry.kind === 'worker.message' && entry.to === 'router')
+    return workerNotificationText(cut(text, limit), entry.expects === 'act', brief);
   if (entry.kind === 'user.answer') return text;
   // Each reminder is bounded at creation and has already been settled by the time this entry is read.
   if (

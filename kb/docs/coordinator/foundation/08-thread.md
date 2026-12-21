@@ -52,7 +52,7 @@ Coordinator 里的每个对象都有一个短 ID，每种各自从 1 数。它�
 | `user.message` | 原话 | | 给 Router 的叫醒；`@名字` 直接给 Worker 的是 `info`；会话内说的在接管时私密，其余是 `info` |
 | `user.answer` | 一组 Question 的回答：每题答了什么，跳过的写没有回答（D301、D303） | 这一组的各个 Question | 叫醒，一组一条、只叫醒一次 |
 | `worker.turn_end` | 最后一条回复；context 占用；git 的事实；这一回合动过的 Task；这一回合交的 Artifact；还在跑的后台任务数（有的话） | Worker、Task、引起这个回合的那条 entry | 正常结束的叫醒；被打断的是 `info`；记录时处于接管且输入全是会话发话的不送（`11-main-loop.md`「在 session 里和 Worker 直接谈」） |
-| `worker.message` | Worker 用 `notify_router` 发来的话 | Worker | `info` |
+| `worker.message` | 中途通知或互发消息 | Worker | 通知 `act`（历史为 `info`），互发 `info` |
 | `worker.call` | Worker 的写操作：工具、参数、返回。现在有建 Task、标 `dropped`、交 Artifact、在 Issue 上留评论、建 Issue、改 Issue 状态。给 Task 加 note 不记（D293，`09-task.md`「notes」），读 Issue 不记 | Worker、动到的 Task 或 Issue（`#N`） | 不送 |
 | `system.event` | 启动失败、恢复、context 过阈值、提醒到点、Worker 停滞、空闲的提醒、全局静默、Question 没等到回答、用户打断、接管、交回或重新启用了一个 Worker、程序取消了 Question、换了 session、重新读取了配置、end 和 reopen | 涉及的对象 | 要处理的叫醒，其余是 `info` |
 | `router.call` | Router 的一次调用。MCP 工具：工具、参数、返回。内置工具（`in-project` 时）：工具名和关键参数（路径、命令），不存返回 | 动到的 Worker、Task、Issue（`#N`） | Router 自己产生的 |

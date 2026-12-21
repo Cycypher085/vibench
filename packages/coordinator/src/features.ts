@@ -1,11 +1,15 @@
 type FeatureSource = { features?: Record<string, unknown> };
 
-/** Missing flags (including pre-experiment rows) use the default. Only an explicit false opts out. */
-export function featureOn(coordinator: FeatureSource, name: 'notify_router'): boolean {
-  return coordinator.features?.[name] !== false;
+/** Missing flags (including pre-experiment rows) use the default. */
+export function featureOn(coordinator: FeatureSource, name: 'notify_router' | 'worker_messages'): boolean {
+  return name === 'notify_router' ? coordinator.features?.[name] === true : coordinator.features?.[name] !== false;
 }
 
 /** Snapshot when creating, and expose the same defaults on reads without updating older rows. */
 export function effectiveFeatures(coordinator: FeatureSource) {
-  return { ...coordinator.features, notify_router: featureOn(coordinator, 'notify_router') };
+  return {
+    ...coordinator.features,
+    worker_messages: featureOn(coordinator, 'worker_messages'),
+    notify_router: featureOn(coordinator, 'notify_router'),
+  };
 }

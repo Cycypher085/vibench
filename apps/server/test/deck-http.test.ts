@@ -217,10 +217,17 @@ it('P9 回合中通知在 Thread 可读，三个读入口都按配置的 Worker 
   );
   const { api } = server;
   const issue = await createIssue(server, project.id);
-  const res = await api.post(root + '/start', { projectId: project.id, text: 'go', issueIds: [issue.id] });
+  const res = await api.post(root + '/start', {
+    projectId: project.id,
+    text: 'go',
+    issueIds: [issue.id],
+    features: { notify_router: true, worker_messages: false },
+  });
   expect(res.status).toBe(201);
   const { coordinator } = res.body;
   expect(coordinator.meta.features.notify_router).toBe(true);
+  expect(coordinator.meta.features.worker_messages).toBe(false);
+  expect(coordinator.meta.preference.router).toMatchObject({ notify: true, workerMessages: false });
   const id = coordinator.summary.id;
   const router = (await dispatcher.waitForCommand('session.start')).payload.sessionId;
   await started(dispatcher, router);
@@ -241,7 +248,7 @@ it('P9 回合中通知在 Thread 可读，三个读入口都按配置的 Worker 
   expect(msg).toMatchObject({
     from: 'builder',
     to: 'router',
-    expects: 'info',
+    expects: 'act',
     session: { id: worker },
     content: { text },
     placement: { inBatch: null },

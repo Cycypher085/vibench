@@ -140,6 +140,7 @@ describe('接口封装', () => {
     });
     await api.sendCoordinatorMessage('crd_1', '@builder 停', [], {});
     await api.interruptCoordinatorWorker('crd_1', 'build er');
+    await api.archiveCoordinatorWorker('crd_1', 'build er');
     await api.takeOverCoordinatorWorker('crd_1', 'builder');
     await api.handBackCoordinatorWorker('crd_1', 'builder');
 
@@ -147,6 +148,7 @@ describe('接口封装', () => {
       ['POST', '/api/coordinators/crd_1/messages'],
       ['POST', '/api/coordinators/crd_1/messages'],
       ['POST', '/api/coordinators/crd_1/workers/build%20er/interrupt'],
+      ['POST', '/api/coordinators/crd_1/workers/build%20er/archive'],
       ['POST', '/api/coordinators/crd_1/workers/builder/take-over'],
       ['POST', '/api/coordinators/crd_1/workers/builder/hand-back'],
     ]);

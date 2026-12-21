@@ -33,9 +33,13 @@ mise exec -- node test/local.ts --public-paused
 
 local-d1 通过 Wrangler 的本地 D1 绑定跑真实 SQL、签名请求和假发送器，验证漏写回滚、并发、时间戳和一次投递，然后模拟兑换并切本地 public。公开暂停时 v3 三次业务请求均为 503，多两份答卷，任务数不变。每轮用新目录。
 
-## 1.1.1 官方中转申请
+## 1.1.1 正式开放与停发恢复
 
-2026-12-20 已开放申请和重发，临时取时入口已撤除。仓库默认配置为 restricted，关闭发信并拒绝普通申请和重发。正式发布前核对 Worker 配置、投递限额和 D1 状态。D1 进入 public 后不回退，停收时使用受限配置和暂停页。
+2026-12-20 09:15:59.644 UTC 开放。`c1912d763` 的隔离发布副本使用 `SURVEY_MODE=public`、`MAIL_ENABLED=true`、`MAIL_DAILY_LIMIT=8`，Worker `d9211e16` 承接全部流量。官方中转常开同步，不加载试发观测。仅保留 `/survey/submit`、`/survey/resend`、`/access/claim` 和 `/access/ack` 四条业务优先路由。每分钟执行一次 Cron，`GET /_ops/clock` 已撤除。
+
+- **后续发布**请先核对线上版本、变量和 D1 状态。仓库默认值仍为 restricted、false/0。沿用正式配置时在隔离副本显式设置获批值，核对预演差异。滚动 24 小时的 8 个任务包含显式重发，入队和首试分开计数。开放时三轮历史占入队 3 个、首试 2 个，尚可新增 5 个任务。
+- **应急停发**先发布已验的无取时受限包，静态源取 `17f1b5702`，Worker 取 `dfaf09ebc`。核对单版、restricted、false/0、暂停页、双入口 403、取时 404 和每分钟任务，再由中转维护者停同步并核重连。不要直接回退到含取时入口的 `16635a67`。保留 D1 和中转数据，核对在途、租约、晚到结果及普通待发任务，未对清不得重开。
+- **D1 public 是终态。** 0005 已应用，不能重置或重复执行下文的首次开放 SQL。此后换回公开配置即会重新开放，须另获授权。重新启用同步所需的时钟证据和窗口也须重新确认。
 
 ## 人工发码（历史流程）
 
@@ -49,6 +53,66 @@ node answers.ts done 12
 默认只看本地。正式使用时分别执行 `node answers.ts list --remote` 和 `node answers.ts done 12 --remote`，把 12 换成实际答卷编号。答卷只在终端查看，不转存。作者看过再按中转管理说明使用 `invite create --note '调查 #12'`，备注不放邮箱。发邮件时才生成，一码一台 Mac，七天有效，发完再标记。暂不接 listmonk。以后要同步前先征得用户同意，更新隐私说明，再确定如何用 invited_at 筛选和同步邮箱。
 
 迁移 0002 保留旧答卷，不回填成员或发信任务。list 和 done 仅处理 v1，已进入成员流程的地址不再列入。对旧人工签发的邀请逐笔核对，已标记的地址提交新版时列为 legacy_conflict，不猜测主机归属。官方自动流程启用前须停止并发手工签发，核清已发未标记的记录。保留旧人工工具用于存量核对。
+
+## 受限切站和分轮试发（首次开放前）
+
+**默认暂停普通收卷。** `SURVEY_MODE=restricted`、`MAIL_ENABLED=false`、`MAIL_DAILY_LIMIT=0`，D1 初始为 locked。两个调查 POST 都先检查协议、同源、限流、大小和字段。受限拒绝一律空体 403、no-store，答卷、成员、授权、任务均不写入。协议错误和限流仍按原码。不要把 503 当作隔离。签名同步独立，停发时签名 claim 503，状态 ack 仍可 204，签名错误或 nonce 重放 401。无公网开关。
+
+`survey/src/index.html` 是唯一表单入口。仓库中的默认配置仍会拒绝新申请和重发，线上状态以发布记录为准。正式换版前先在仍提供取时的版本完成同版核时及同步启用。开放包使用获批的公开配置，受限恢复包必须使用停发版的暂停页、首页和文档，不能只把开放版的变量改回默认值。两个包都不含临时取时分支和第五条优先路由。
+
+### 停发切站
+
+1. 1.1.1 由 Router 逐项授权。锁定站点来源和回退版本，核旧答卷、邀请、旧版兼容、未标记人工记录，停人工签发、保持同步关。先备份 D1，核迁移历史，保留 0001，先后应用 0002、0003。确认旧答卷内容不变、零回填，控制行唯一且 locked，迁移中的触发器齐全。任何差异都停下核对。
+2. 组合已核准的隔离提交、暂停页和临时取时分支。核单版本 100%、四条业务路由及临时取时路由、每分钟定时、日志关闭、restricted 和 false/0。用虚构地址及无效身份对两个入口核 403，对照前后行数与控制行，确认旧页也无法提交。换版后重取香港三组时差。禁止用真实申请验证停发。
+3. 试发前确认历史冲突和其他活动任务为零、站内过去 24 小时没有其他入队或首试（下文限额 2 的已核历史除外），核对目标无撤回记录，已有成员只允许下述旧资格已释放的情况。备妥停发权限、异常停同步安排，核准两个独立安装、发件域和唯一收件人。外部维护者负责同步开关和重启。
+
+### 0004、0005 与试发历史
+
+按序应用迁移。每轮先备份并核对旧任务，远程预演确认仅新增预期迁移。0004 冻结首轮 `survey_trial`，0005 冻结第二轮 `survey_trial_next`，两行都须 locked 或 stopped。原表与触发器保留。新控制行 `survey_trial_current` 初始 locked。三轮都经 `survey_trial_all` 排除在普通领取、重发和投递之外，并计入滚动配额。禁止重置旧轮次、删除原尝试、覆盖旧资格或复用标识。
+
+各轮单独批准。只有中转以新版本回传 open、旧授权已关闭且无活动授权时才能复用该成员。仅站点到期或单方面改库均不算双方确认。保持单轮一封、零重发、零重试。限额 1 要求滚动 24 小时没有占用。另批限额 2 时，首轮须已停发且仅尝试一次，标记 manual/uncertain、无邮件 ID。若第二轮已使用，还须为同一成员、已停发并登记、manual/uncertain、无首试时间、无请求摘要、无邮件 ID、尝试 0 次。两轮旧资格均须已关闭并清除密文，第三轮从 open v4 开始。按两次历史入队、一次实际尝试核算，第三轮最多新增一次，其他任务不得占用。先核对历史与滚动占用，再换最终配置、重新采集香港三组。五分钟试发窗口从主库条件更新开始计算。
+
+### 私有开窗
+
+保持 locked。用 envops 单独生成 32 随机字节，转为 64 位小写 hex 文本。只由执行人持有原令牌。Worker secrets 新增 `TRIAL_TOKEN_HASH`（令牌文本的 SHA-256）、`TRIAL_EMAIL`（唯一目标）。`TRIAL_ID` 用新的小写 UUID v4。绑定值为上述 ID、摘要、去首尾空白转小写的目标地址，依次用单个 LF 连接、末尾无 LF 后取 SHA-256。摘要均按 UTF-8 输入、小写 hex 输出。不要复用同步、加密或发信凭据。禁止在页面、查询、历史、日志或报告里放敏感值。
+
+保留 restricted，按下节备齐常规发信配置，发件人严格匹配 wrangler.jsonc，改为 true/1 或上述获批的 true/2。此时仍不可收卷或投递。复验拒绝与时差，通过后才由外部维护者开同步、验重连。以下开窗 SQL 仅适用限额 1。限额 2 须在私有执行器中同时核对上述旧任务、成员和释放条件，禁止直接放宽时间范围。SQL 只在获批私有 D1 通道绑定参数执行，时间均为服务端 UTC Unix 毫秒。登记起止，最多 600000 毫秒，含起不含止。开窗必须恰好返回一行。
+
+```sql
+UPDATE survey_trial_current SET state='armed', round_id=?, binding=?, starts_at=?, ends_at=?
+WHERE id=1 AND state='locked'
+AND NOT EXISTS (SELECT 1 FROM mail_jobs WHERE state IN ('waiting','claimed','ready','sending')
+  OR created_at>round(unixepoch('subsec')*1000)-86400000
+  OR first_attempt_at>round(unixepoch('subsec')*1000)-86400000)
+AND NOT EXISTS (SELECT 1 FROM survey_trial_all WHERE queued_at>round(unixepoch('subsec')*1000)-86400000
+  OR attempted_at>round(unixepoch('subsec')*1000)-86400000)
+RETURNING state, starts_at, ends_at;
+```
+
+专用 HTTPS 客户端仅发一次同源新版合格申请，带 `Authorization: Bearer <令牌文本>`，禁跳转、日志、重试。凭据只证明持有者，泄露即停。只有成功预留唯一首发并核对答卷、成员、授权和任务才回 204、进入 queued。重发始终 403。签名 claim 只取这一项，登记 ack 后才可发。按 claimed_at、registered_at、attempted_at、任务状态和对端观测核次序，时间可相同。单靠 ready 不证明对端收到 204。剩余时间不足或等于 10 秒不发。
+
+### 首试即停、对账及回退
+
+首次占用即 spent。首试、异常、超时、版本变化或证据失效立即停，不延窗。用本轮 ID 条件停发，零行先回读状态，不能据此认定已停。
+
+```sql
+UPDATE survey_trial_current SET state='stopped', stopped_at=round(unixepoch('subsec')*1000)
+WHERE id=1 AND round_id=? AND state IN ('armed','queued','spent')
+RETURNING state, claimed_at, registered_at, attempted_at, stopped_at;
+```
+
+立即恢复 restricted、false/0。清理试发凭据及轮次配置。抢先占用的一次视为在途，已发起请求无法撤回。attempted_at 记的是机会消耗，即使随后越窗未调用也不能重试。未发任务停止，sending 不重领，租约过期后转 manual。超时、冲突、临时故障、迟到响应、进程中断、写回失败均人工对账，不重置行、不补发。核服务商受理、实收、七天期限、首次兑换、拒绝复用和原主机重连。保留签名状态回传、有效已发码和耗用事实。异常协调外部停同步并验重连，保留 v2、D1 和快照，恢复已验受限停发版，禁止退到忽略控制表的代码。退人工版会恢复收卷并失去同步，须另批、无在途、已停同步且旧版兼容。
+
+首次正式开放前，先确认无积压、已兑换或双方已确认失效、试发配置已清除，核正式额度及页面。D1 保持 stopped，先换 Worker 为 public，回读单版本、四条业务路由、表单、取时 404、双入口 403 和签名轮询。全部通过后才执行私有条件更新，核主库恰好一行变为 public。public 为终态，试发任务和授权永久排除在重发、回收、投递之外，24 小时内仍占额度。紧急关闭收卷须换回 restricted、false/0。仅停发仍会保存答卷。
+
+开放包与受限恢复包都必须只保留四条业务优先路由，原 `GET /_ops/clock?n=…` 应为 404。预演后可在受限配置的源码目录用 `OPENING_BUNDLE` 和 `RECOVERY_BUNDLE` 指定两个预演产物的入口文件，运行上述 workerd 测试。两包共用隔离测试库，验第三轮停止、成员释放、正式开放与恢复。已 public 的库保持 public，恢复 restricted 时 Cron 不会立即把普通待发任务全转为 manual。先核实在途和租约，未处理完毕不得重新开放。
+
+```sql
+UPDATE survey_trial_current SET state='public' WHERE id=1 AND state='stopped' AND round_id=?
+AND NOT EXISTS (SELECT 1 FROM mail_jobs WHERE state IN ('waiting','claimed','ready','sending'))
+AND NOT EXISTS (SELECT 1 FROM grants WHERE id IN (SELECT grant_id FROM survey_trial_all) AND state!='closed')
+RETURNING state;
+```
 
 ## 公开模式的新版申请和投递
 
@@ -89,3 +153,13 @@ X-Access-Nonce 的值
 - /access/claim 发送 claim.body。200 返回 claim.response 格式，grants 最多 5 条，可为空。每条租约 60 秒，所有 ID 均为小写 UUID v4。七天期限以 UTC ISO 毫秒表示。tokenHash 沿用中转 hashSecret('invite', code)，即 SHA-256(UTF-8("vibench-relay:invite:v1" + NUL + code)) 小写 hex。code 为 ri_ 加 32 随机字节的无填充 base64url。
 - /access/ack 每次发一个对象。登记成功发 ack.body，revision 必须为 expectedRevision + 1。重发、重试或租约回收会再次领取相同 grantId、摘要、期限和原始 expectedRevision。先核对原请求内容和当前资格，仍然有效才按原 revision 回 registered。其余发 rejected（带当前 revision，允许 0），结束本次申请。若版本更高，Worker 记为 unknown，允许同版本的状态事件补全，只有新提交才能使用新版本登记。丢回执后不得重新创建资格。
 - events 是独立的成员状态回传，不带租约和 grantId。兑换发 redeemed，停用发 suspended，恢复、撤旧换机或撤销后允许新申请发 open。若主动推进版本处理到期也发 open。状态变更必须在中转持久化后逐条重试至 204。revision 为成员单调递增安全整数，登记以外事件从 1 起。Worker 只应用更新的版本，清除旧码且不自动申请。成功、重复、已删除、迟到或租约失效均回 204。失效租约由下一次 claim 恢复。
+
+## 发布任务使用
+
+正式站 `vibench.dev` 已绑定 Worker `vibench-site`，D1 为 `vibench-survey`。远端答卷命令使用 `cf` 的登录身份，先用 `cf auth whoami` 核对账号。本地仍用 Wrangler。更换配置里的数据库 ID 后，本地库也会换，重新执行上面的本地迁移即可。线上每分钟五次是每个 Cloudflare 节点的近似限额，计数传递期间可能多放行请求。
+
+发布前取得授权，按上文核对现行配置。有新迁移时先备份和预演，确认后运行 `cf d1 migrations apply "$(jq -r '.d1_databases[0].database_id' wrangler.jsonc)" --dir worker/migrations`。不要重复建库或绑定域名。
+
+运行 `uv run --no-project python -B assemble.py`。首发用 cf 1.1.0，在独立临时目录按原结构复制 publish 下的 dist、worker、wrangler.jsonc 和相邻 survey 下的 form.json。在副本的 publish 目录安装 cf 和 wrangler 4，执行 `cf migrate`，在生成的 cloudflare.config.ts 中设置 worker.domains 为 `["vibench.dev"]`。迁移目录通过上述命令的 --dir 指定。核对转换提示、原兼容日期和唯一兼容开关 `fetch_redirect_error`、四条业务优先路由、每分钟定时任务、获批的模式及投递开关和额度、绑定和依赖后移除生成的迁移阻断语句。执行 `cf deploy --dry-run`，确认只有原有七个文件和 dist/docs/ 下每页一份 HTML、docs.css、docs.js（首批共 19 个文件，不含 .source-hash），再执行 `cf deploy`。
+
+保持请求日志、预览地址和 workers.dev 关闭。上线后验证首页演示、文档、安装跳转，并按当前模式核对调查页和业务路由。

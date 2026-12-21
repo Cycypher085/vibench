@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Wordmark } from '@/components/wordmark.tsx';
 import { BuildLine } from './shell-parts.tsx';
+import { ShellFeedback } from './ShellFeedback.tsx';
 
 /**
  * The hosted page could not read this device's IndexedDB (private browsing, storage full or
@@ -35,6 +36,7 @@ export function StorageFault({ unfinished = false }: { unfinished?: boolean }) {
         <RefreshCw />
         {unfinished ? '刷新页面再试一次' : '刷新页面'}
       </Button>
+      <ShellFeedback page={unfinished ? 'disconnect_failed' : 'storage_failed'} />
       <BuildLine className="mt-12 font-mono text-xs text-muted-foreground" />
     </main>
   );

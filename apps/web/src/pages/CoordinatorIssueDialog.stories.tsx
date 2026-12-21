@@ -83,6 +83,23 @@ const back = () => storyRouter.current!.navigate(-1);
 const location = () => storyRouter.current!.state.location;
 const click = async (name: string) => userEvent.click(await page().findByRole('button', { name }));
 
+export const Dependencies: Story = {
+  name: '手机按标题查找依赖，Esc 只关搜索',
+  play: async () => {
+    const modal = within(await dialog());
+    await click('添加依赖');
+    const search = await modal.findByRole('combobox');
+    await userEvent.type(search, '#123');
+    await modal.findByText('不能依赖当前 Issue');
+    await userEvent.clear(search);
+    await userEvent.type(search, '搜索');
+    await modal.findByRole('option', { name: /#131 搜索结果的高亮/ });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(modal.queryByRole('combobox')).toBeNull());
+    expect(modal.getByRole('button', { name: '添加依赖' })).toBeVisible();
+  },
+};
+
 export const Phone: Story = {
   name: '手机打开依赖和附件，返回只退一层',
   play: async () => {
@@ -114,7 +131,7 @@ export const Desktop: Story = {
     await click('收起');
     expect(modal.getByText('会话和排队在 Signal Box 里看')).toBeVisible();
     expect(document.querySelector('a[href^="/v1"]')).toBeNull();
-    await click('关掉');
+    await click('关掉 Issue');
     const menu = await modal.findByRole('group', { name: '关掉 Issue' });
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(menu).not.toBeInTheDocument());

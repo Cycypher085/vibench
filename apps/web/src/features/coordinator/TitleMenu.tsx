@@ -1,4 +1,5 @@
-import { type FormEvent, type KeyboardEvent, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useState } from 'react';
+import { Check, Copy } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { openCoordinatorWindow } from './window.ts';
 import { paths } from '../../app/paths.ts';
@@ -13,12 +14,22 @@ import {
   type RouterSwitchAnswer,
   switchedWords,
 } from '../../lib/coordinator-lifecycle.ts';
-import { type CoordinatorSession, contextWords, sessionEffort, sessionTimes } from '../../lib/session-facts.ts';
+import {
+  type CoordinatorSession,
+  contextMeter,
+  thresholdWords,
+  sessionEffort,
+  sessionTimes,
+} from '../../lib/session-facts.ts';
 import { homePath, sameModel } from '../../lib/start-preference.ts';
 import { useDeviceDirectory } from '../session/AgentSelector.tsx';
 import { useNow } from '../workbench/use-now.ts';
 import type { CoordinatorActions, CoordinatorWork } from './CoordinatorWorkPage.tsx';
 import { CoordinatorModelPicker, ModelFace } from './Models.tsx';
+import { useDebug } from './DebugCalls.tsx';
+import { HoverTip } from './HoverTip.tsx';
+import { SessionFacts, TimingNote } from './SessionFacts.tsx';
+import { SwitchThreshold } from './SwitchThreshold.tsx';
 import { Line, useNote } from './preference.tsx';
 import { PreferenceSection } from './PreferenceSection.tsx';
 import './title-menu.css';
@@ -34,11 +45,46 @@ interface Props
     | 'onSwitchRouterModel'
     | 'onSwitchRouter'
     | 'routerPending'
+    | 'threshold'
   > {
   work: CoordinatorWork;
   /** The Router is on a turn or has words queued: End stops them too. */
   routerBusy: boolean;
+  onFeedback: () => void;
   onClose: () => void;
+}
+
+function CopyId({ id }: { id: string }) {
+  const [result, setResult] = useState<'copied' | 'manual' | null>(null);
+  useEffect(() => {
+    if (result !== 'copied') return;
+    const timer = setTimeout(() => setResult(null), 1800);
+    return () => clearTimeout(timer);
+  }, [result]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(id);
+      setResult('copied');
+    } catch {
+      setResult('manual');
+    }
+  }
+  return (
+    <>
+      <HoverTip tip={id}>
+        <button className="copy-id" type="button" aria-label="复制 Coordinator ID" onClick={copy}>
+          {result === 'copied' ? <Check size={13} /> : <Copy size={13} />}
+          <span aria-live="polite">{result === 'copied' ? '已复制' : '复制 ID'}</span>
+        </button>
+      </HoverTip>
+      {result === 'manual' && (
+        <label className="manual-id">
+          请手动复制 ID
+          <input readOnly autoFocus value={id} onFocus={(event) => event.currentTarget.select()} />
+        </label>
+      )}
+    </>
+  );
 }
 
 function OpenWindow({ id }: { id: string }) {
@@ -61,6 +107,7 @@ function OpenWindow({ id }: { id: string }) {
 export function TitleMenu({
   work,
   routerBusy,
+  onFeedback,
   onClose,
   onRename,
   onEnd,
@@ -69,6 +116,7 @@ export function TitleMenu({
   onSwitchRouterModel,
   onSwitchRouter,
   routerPending,
+  threshold,
 }: Props) {
   const [mode, setMode] = useState<'menu' | 'rename' | 'end'>('menu');
   const { meta, where, life, router } = work;
@@ -77,6 +125,7 @@ export function TitleMenu({
   const entries = directory.data;
   // Only on the Coordinator's own page: the demo stories draw the menu without a route.
   const { coordinatorId } = useParams();
+  const debug = useDebug();
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && !event.defaultPrevented) onClose();
   };
@@ -107,7 +156,13 @@ export function TitleMenu({
           </div>
         </div>
       ) : (
-        <div className="menu at-title about" role="dialog" aria-label="Coordinator 的菜单" onKeyDown={onKeyDown}>
+        <div
+          className="menu at-title about"
+          role="dialog"
+          tabIndex={-1}
+          aria-label="Coordinator 的菜单"
+          onKeyDown={onKeyDown}
+        >
           <div className="pf">
             <Line
               acts={
@@ -117,6 +172,22 @@ export function TitleMenu({
                     <Link className="pf-link" to={paths.coordinatorReport(coordinatorId)} onClick={onClose}>
                       工作报告
                     </Link>
+                  )}
+                  {debug && coordinatorId && (
+                    <Link
+                      className="pf-link"
+                      to={paths.coordinatorContext(coordinatorId)}
+                      target="_blank"
+                      rel="noopener"
+                      onClick={onClose}
+                    >
+                      Inspect context ↗
+                    </Link>
+                  )}
+                  {debug && coordinatorId && (
+                    <button type="button" className="pf-link" onClick={act(onFeedback)}>
+                      反馈问题
+                    </button>
                   )}
                   {!ended && onRename && (
                     <button type="button" className="pf-link" autoFocus onClick={() => setMode('rename')}>
@@ -137,6 +208,7 @@ export function TitleMenu({
               }
             >
               {where.project} · {where.device} · <code>{homePath(where.cwd, meta?.preference?.files ?? [])}</code>
+              {coordinatorId && <CopyId key={coordinatorId} id={coordinatorId} />}
             </Line>
             <Session
               router={router}
@@ -144,6 +216,7 @@ export function TitleMenu({
               api={meta?.defaults.router.provider === 'api'}
               entries={entries}
               busy={routerPending}
+              threshold={threshold}
               directory={directory}
               meta={meta}
               onModel={ended ? undefined : onSwitchRouterModel}
@@ -179,7 +252,9 @@ function Session({
   meta,
   onModel,
   onSwitch,
+  threshold,
 }: {
+  threshold?: CoordinatorActions['threshold'];
   directory: ReturnType<typeof useDeviceDirectory>;
   meta: CoordinatorWork['meta'];
   onModel?: CoordinatorActions['onSwitchRouterModel'];
@@ -200,9 +275,16 @@ function Session({
   const about = useNote(
     '当前会话',
     <>
+      <p>这是此 Coordinator 的第 {session?.n} 条会话。</p>
+      <TimingNote />
       <p>
-        Coordinator 现在用的会话，是它的第 {session?.n} 条。<b>Total</b> 从这条会话开始算，空闲的时间也算在内。
-        <b>Last</b> 从它上一次收到或发出消息算起。
+        实测上下文用量超过 {session && thresholdWords(session.contextSwitch.tokens)} 时，Coordinator
+        空闲时收到下一批消息会自动换会话。估算的用量不触发切换。
+      </p>
+      <p>
+        拖动滑块或点数字调整阈值，只对本条会话生效。下一条恢复默认的{' '}
+        {session && thresholdWords(session.contextSwitch.defaultTokens)}。1K 是 1,000 token。
+        接近窗口上限时，模型可能先压缩上下文。
       </p>
       <p>换一条会话，就是开一条新会话接着做，它会收到一份到目前为止的简报。Coordinator 开始忘事、答非所问时用。</p>
       <p>换个模型：选一个新模型，下一批话送进用它的新会话，同样带着简报。重新读取配置文件也不会把它改回去。</p>
@@ -269,13 +351,15 @@ function Session({
         {session && !ended && about.button}
       </Line>
       {session && !ended && about.note}
-      {session && <SessionFacts session={session} endedAt={endedAt} api={api} entries={entries} />}
-      {session && !ended && (
-        <p className="pf-say">
-          {session.contextUsage?.usedTokens != null &&
-            `上下文已用 ${session.contextUsage.usedTokens.toLocaleString('en-US')} token。`}
-          超过 150K token 后，空闲时收到下一批消息会自动换会话。
-        </p>
+      {session && (
+        <CoordinatorFacts
+          session={session}
+          endedAt={endedAt}
+          api={api}
+          entries={entries}
+          threshold={threshold}
+          requested={switchRequested || state.pending || !!busy}
+        />
       )}
       {said && (
         <p className={failed ? 'pf-say red' : 'pf-say'} role={failed ? 'alert' : 'status'}>
@@ -286,47 +370,50 @@ function Session({
   );
 }
 
-function SessionFacts({
+function CoordinatorFacts({
   session,
+  threshold,
+  requested,
   endedAt,
   api,
   entries,
 }: {
   session: CoordinatorSession;
+  threshold?: CoordinatorActions['threshold'];
+  requested: boolean;
   endedAt: string | null;
   api: boolean;
   entries: AgentEntry[] | undefined;
 }) {
   const { agent, model } = session.choice;
-  const { total, last } = sessionTimes(session, useNow(1000), endedAt);
+  const now = useNow(1000);
+  const meter = contextMeter(
+    session.contextUsage,
+    endedAt ? null : session.contextSwitch.tokens,
+    new Date(now),
+    session.contextSwitch.measured,
+  );
   return (
-    <dl>
-      <div>
-        <dt>模型</dt>
-        <dd>
+    <SessionFacts
+      model={
+        <>
           <ModelFace
             choice={{ agent, model: model ?? '默认模型', effort: sessionEffort(session) }}
             entries={entries}
             noEffort="effort 未知"
           />
           {api && <small>用 Claude API</small>}
-        </dd>
-      </div>
-      <div>
-        <dt>Context</dt>
-        <dd>{contextWords(session.contextUsage)}</dd>
-      </div>
-      <div>
-        <dt>Total</dt>
-        <dd>{total}</dd>
-      </div>
-      {last && (
-        <div>
-          <dt>Last</dt>
-          <dd>{last}</dd>
-        </div>
+        </>
+      }
+      usage={session.contextUsage}
+      times={sessionTimes(session, now, endedAt)}
+      meter={meter}
+      blocked={endedAt !== null}
+    >
+      {threshold && !endedAt && (
+        <SwitchThreshold session={session} meter={meter} command={threshold} requested={requested} />
       )}
-    </dl>
+    </SessionFacts>
   );
 }
 

@@ -44,7 +44,7 @@ tags:
 - **回车开工**。写一句话、只带标签或只加附件都可以。首条消息交给 Router 排队后进入工作页，设备端的接收和启动结果在工作页看。单个标签用 Issue 标题给 Coordinator 命名。多个 Coordinator 可以同时带着同一个 Issue，界面提示已有的名字，仍能开工。
 - **⌘↵ 记成 Issue**。第一行必须有标题，其余原文作描述，可以带附件。有标签时先移除。成功后留在 Deck，左栏「其余」显示新记录。记事不启动 Agent，也不创建 Coordinator。
 - **Shift+Enter 换行**。附件可以选择、粘贴或拖入。
-- **「选项」写出这次开工用的配置**。第一行是它来自哪份文件（全局、项目或内置），info 图标说明两份文件的关系和这个项目的情况，右边能重新读取。下面分两组：Coordinator 的模型、读项目、Worker 中途通知（[`notify_router`](../coordinator/foundation/04-mcp.md#工具列表)，创建后不能改）可以只为这次改，Guidelines 只能看；Worker 的模型和 Roles 只能看，由 [coordinator.yaml](../coordinator/foundation/07-coordinator-worker.md#agent-和-model) 定。改过的项变蓝，写出原来的值，能逐项或全部恢复，收起后按钮写「选项 · 改了 N 项」。改回和文件一样就不算改。没读到配置也能开工，没指定的项开工时按文件。开工后在工作页的名字卡片里查看和重新读取配置。面板里不说 Router，也不给选 Provider（`apps/web/src/lib/deck-composer.ts` 的 `COORDINATOR_PROVIDER_CHOICE`，原因见 `kb/todo.md`）。
+- **「选项」写出这次开工用的配置**。第一行是它来自哪份文件（全局、项目或内置），info 图标说明两份文件的关系和这个项目的情况，右边能重新读取。下面分两组：Coordinator 的模型、读项目、Worker 中途通知、Worker 互发消息可以只为这次改，Guidelines 只能看；Worker 的模型和 Roles 只能看，由 [coordinator.yaml](../coordinator/foundation/07-coordinator-worker.md#agent-和-model) 定。改过的项变蓝，写出原来的值，能逐项或全部恢复，收起后按钮写「选项 · 改了 N 项」。改回和文件一样就不算改。没读到配置也能开工，没指定的项开工时按文件。开工后在工作页的名字卡片里查看和重新读取配置。面板里不说 Router，也不给选 Provider（`apps/web/src/lib/deck-composer.ts` 的 `COORDINATOR_PROVIDER_CHOICE`，原因见 `kb/todo.md`）。
 - 切范围或临时缩窄窗口，各范围保留自己的输入、标签、已上传附件和选项。提交被拒时在框下看原因，原稿保留。结果未知时先核对 Coordinator 或 Issue 列表，再点「已核对，继续编辑」，页面不会自动重发。
 
 ### 左栏的 Issue

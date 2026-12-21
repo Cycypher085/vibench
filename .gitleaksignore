@@ -4,3 +4,11 @@ apps/dispatcher/test/session-env.test.ts:generic-api-key:26
 deploy/test/hosted.test.ts:generic-api-key:784
 # Dispatcher 故障隔离测试的固定假凭证，1.0.0 公开树中已有同一字面值。
 apps/dispatcher/test/dispatcher.test.ts:generic-api-key:669
+# 站点与中转共用的固定测试码摘要，members.test.ts 会从样例码重新计算。
+landing-design/publish/test/access-sync.json:generic-api-key:18
+# 本机 WebSocket 握手测试使用 RFC 6455 的示例 nonce。
+apps/relay/test/network.test.ts:generic-api-key:274
+# CLI 迁移测试中手写的重复样例字符串，模拟旧版配置。
+apps/cli/test/admin/config.test.ts:generic-api-key:513
+# Web 流量记录导出测试的固定样例，断言导出的 JSON 不含原始标识、配对码和查询参数值。
+apps/web/test/traffic-recorder.test.ts:generic-api-key:559

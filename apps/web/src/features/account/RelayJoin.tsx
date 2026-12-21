@@ -48,7 +48,7 @@ export function RelayJoin({ guide = false }: { guide?: boolean }) {
           {failure.text}{' '}
           {busy
             ? '正在检查本机状态…'
-            : '未能确认本机已加入。请联系维护者 support@intake.llc 核对，不要重试或发送准入码。'}
+            : '未能确认本机已加入。请联系维护者 vibench-support@intake.llc 核对，不要重试或发送准入码。'}
         </p>
         <Button type="button" variant="outline" disabled={busy} onClick={check}>
           检查本机状态

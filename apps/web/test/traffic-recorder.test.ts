@@ -129,6 +129,11 @@ describe('路由的样式：ID 换成占位', () => {
       'GET /api/coordinators/:crd/workers/:name/items?session',
     ],
     ['GET', '/api/coordinators/crd_1/thread/42', 'GET /api/coordinators/:crd/thread/:n'],
+    [
+      'POST',
+      '/api/coordinators/crd_1/workers/private-name/archive',
+      'POST /api/coordinators/:crd/workers/:name/archive',
+    ],
     ['PUT', '/api/stream/3f1c2a9e-8d7b-4c6a-9e5f-0a1b2c3d4e5f/sessions', 'PUT /api/stream/:uuid/sessions'],
     ['GET', 'https://vibench-live.localhost/api/workbench', 'GET /api/workbench'],
     ['GET', '/api/version?api=91&tunnel=3', 'GET /api/version?api&tunnel'],

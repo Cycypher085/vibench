@@ -22,17 +22,22 @@
     }
   },
   {
-    "name": "notify_router",
-    "description": "Use this only when you will keep working and have a finding the Router should know. The message goes into the next batch without waking the Router. Use add_task_note for progress on an assigned Task. If you need an answer or have finished, end the turn with your reply.",
+    "name": "message_worker",
+    "description": "Send a message to another active Worker of this Coordinator, to coordinate work that touches both of you: shared files, interfaces, commits, test runs. The message is queued for it: a working Worker gets it during its turn, an idle one starts a turn for it. The Router sees every message, also while the user has taken you over, and is not woken by it. Do not assign or change work, report a verdict or acknowledge a message this way; those go to the Router. Do not wait for an answer: if one comes, it arrives as a message from that Worker. When a message is refused, or no Worker has that work yet, tell the Router what must be passed on. Use list to see the Workers.",
     "inputSchema": {
       "type": "object",
       "properties": {
+        "name": {
+          "type": "string",
+          "description": "The Worker to message."
+        },
         "message": {
           "type": "string",
-          "description": "What the Router should know while you continue working."
+          "description": "What that Worker needs to know."
         }
       },
       "required": [
+        "name",
         "message"
       ],
       "additionalProperties": false

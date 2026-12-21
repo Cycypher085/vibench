@@ -78,7 +78,7 @@ it('inherits the Claude role Provider and accepts the Router tool override', () 
   expect(chooseAgent(codexRole, { agent: 'claude' }, {}, role)).toMatchObject({ provider: 'api' });
   expect(chooseAgent(codexRole, { agent: 'claude' }, {}, fallback)).toMatchObject({ provider: 'subscription' });
 });
-it('opens, registers and delivers atomically, records repeated assignments, archives permanently', async () => {
+it('opens, registers and delivers atomically, queues both follow-ups on one assignment, archives permanently', async () => {
   const w = await seam(),
     id = w.create(),
     at = w.clock.now().toISOString();
@@ -125,10 +125,12 @@ it('opens, registers and delivers atomically, records repeated assignments, arch
     if ('refusal' in sent) throw new Error(sent.refusal.kind);
     return sent;
   };
-  expect(send().working).toBe(true);
+  const first = send();
+  expect(first.working).toBe(true);
   const queued = send();
   expect(queued.working).toBe(true);
-  expect(w.db.select().from(crdAssignments).all()).toHaveLength(3);
+  expect(queued.inputId).not.toBe(first.inputId);
+  expect(w.db.select().from(crdAssignments).all()).toHaveLength(1);
   expect(taskWorkers(w.db, id, task)).toEqual(['checker']);
   open({ name: 'peer' });
   const archive = () => w.db.transaction((tx) => archiveWorker(w.host, tx, id, 'checker'));

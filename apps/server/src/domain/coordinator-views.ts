@@ -225,7 +225,6 @@ export function coordinatorMeta(row: CoordinatorRow): CoordinatorMeta {
   const features = Object.fromEntries(
     Object.entries(row.features).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'),
   );
-  features.notify_router = featureOn(row, 'notify_router');
   return {
     projectId,
     deviceId,
@@ -237,7 +236,11 @@ export function coordinatorMeta(row: CoordinatorRow): CoordinatorMeta {
     titleSetBy,
     routerMode,
     defaults,
-    features,
+    features: {
+      ...features,
+      notify_router: featureOn(row, 'notify_router'),
+      worker_messages: featureOn(row, 'worker_messages'),
+    },
     preference: row.preference,
   };
 }
@@ -331,7 +334,7 @@ export function coordinatorDetail(
     flags,
     workers: views.map(({ registration }) => registration),
     workerStates: views.map(({ observation }) => observation),
-    router: coordinatorRouter(db, sessions, row, pendingCount),
+    router: coordinatorRouter(db, api, sessions, row, pendingCount),
     questions: api.questions(id).map((question) => questionView(question, references)),
     artifacts: artifactViews(api, id),
     reminders: api.reminders(id),
@@ -349,6 +352,7 @@ export function routerSummary(
 
 export function coordinatorRouter(
   db: Db,
+  api: Coordinators,
   sessions: SessionsApi,
   row: CoordinatorRow,
   pendingCount: number,
@@ -358,6 +362,7 @@ export function coordinatorRouter(
       n: crdRouterSessions.n,
       id: crdRouterSessions.sessionId,
       mode: crdRouterSessions.mode,
+      overrideTokens: crdRouterSessions.switchTokensOverride,
       startedAt: crdRouterSessions.startedAt,
       endedAt: crdRouterSessions.endedAt,
     })
@@ -380,6 +385,10 @@ export function coordinatorRouter(
           lastActivityAt: lastActivityAt(observed),
           observedEffort: observed.observedEffort,
           contextUsage: contextUsageView(observed),
+          contextSwitch: {
+            ...api.routerThreshold(open.overrideTokens),
+            measured: observed.contextUsage?.usedTokens != null && !observed.contextUsage.estimated,
+          },
         }
       : null;
   const block = db
@@ -559,6 +568,7 @@ function workerObservation(
       text: excerpt(message.text.split(/\r?\n/).find((line) => line.trim()) ?? ''),
     },
     lastTurnEndedAt: observed?.turnEndedAt ?? null,
+    lastActivityAt: observed ? lastActivityAt(observed) : null,
     backgroundTasks: observed?.backgroundTasks ?? null,
     contextUsage: contextUsageView(observed),
   };

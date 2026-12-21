@@ -45,6 +45,36 @@ const isImplementer = eq(crdWorkers.independentCheck, false);
 
 const currentAssignment = or(isNull(crdWorkers.tasksAfter), gt(crdAssignments.entry, crdWorkers.tasksAfter));
 
+/** A missing entry must not make an older assignment look current. Ties are ambiguous. */
+export function followUpInput(tx: Tx, id: string, name: string, n: number) {
+  const [last, previous] = tx
+    .select({
+      task: crdAssignments.task,
+      entry: crdAssignments.entry,
+      session: crdEntries.inputSession,
+      input: crdEntries.inputId,
+    })
+    .from(crdAssignments)
+    .innerJoin(crdWorkers, and(eq(crdWorkers.coordinatorId, id), eq(crdWorkers.name, name)))
+    .leftJoin(
+      crdEntries,
+      and(
+        eq(crdEntries.coordinatorId, id),
+        eq(crdEntries.seq, crdAssignments.entry),
+        eq(crdEntries.kind, 'router.call'),
+        eq(crdEntries.rejected, false),
+        visibleToRouter(),
+      ),
+    )
+    .where(and(eq(crdAssignments.coordinatorId, id), eq(crdAssignments.worker, name), currentAssignment, isImplementer))
+    .orderBy(desc(crdAssignments.entry))
+    .limit(2)
+    .all();
+  if (!last?.input || !last.session || last.task !== n || previous?.entry === last.entry) return;
+  if (assignedWorkerTasks(tx, id, name).some((t) => t.n !== n && t.status !== 'done' && t.status !== 'dropped')) return;
+  return { session: last.session, input: last.input };
+}
+
 export function taskWorkers(tx: Tx, id: string, n: number, { implementersOnly = false } = {}): string[] {
   return tx
     .selectDistinct({ name: crdWorkers.name })

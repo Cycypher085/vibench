@@ -31,7 +31,7 @@ group: 上手
 <!-- 事实：每个 Worker 按角色用各自的模型，角色和模型见设置向导第 3 步（facts: H4、U-roles） -->
 进了工作页，桌面端分成三栏：
 
-- **左栏**：单独记着这件事的结构化信息，依次是 `Status`、`Flags`、`Tasks`、`Decisions`、`Artifacts`。
+- **左栏**：单独记着这件事的结构化信息，包含 `Status`、`Flags`、`Tasks`、`Artifacts`、`Decisions` 五个面板（`Status` 在最前、`Decisions` 在最后，有未关闭的 Flag 时 `Flags` 排在第二）。
 - **中间**：时间线，按先后记着你说的话、Coordinator 做的每个动作，以及 Worker 交回来的结果。
 - **右栏**：`Workers`，列出正在干活或待命的各个 Worker。
 

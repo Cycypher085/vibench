@@ -29,7 +29,7 @@ async function checkWorker(w: Seam, id: string, name: string, sessionId: string,
   const path = { who: 'worker', name } as const;
   expect(await w.coordinators.mcp(id, path, sessionId, list)).toMatchObject({ result: { tools } });
   expect(tools.some((t) => t.name === tool)).toBe(enabled);
-  expect(w.inputs(id, sessionId)[0]!.text.includes(tool)).toBe(enabled);
+  expect(w.inputs(id, sessionId)[0]!.text.includes(tool)).toBe(false);
   const before = w.thread(id).length;
   const result = await w.coordinators.mcp(id, path, sessionId, notify('finding'));
   expect(result).toMatchObject({ result: { isError: !enabled } });
@@ -44,18 +44,21 @@ async function checkWorker(w: Seam, id: string, name: string, sessionId: string,
 it('snapshots the default and explicit settings only on creation, and reads old rows without backfilling', async () => {
   const w = await seam();
   const fresh = w.create({ features: undefined });
-  expect(w.coordinator(fresh).features).toEqual({ notify_router: true });
-  const id = w.create({ features: { notify_router: false, other: 1 } });
-  expect(w.coordinator(id).features).toEqual({ notify_router: false, other: 1 });
+  expect(w.coordinator(fresh).features).toEqual({ notify_router: false, worker_messages: true });
+  const id = w.create({ features: { notify_router: false, worker_messages: true, other: 1 } });
+  expect(w.coordinator(id).features).toEqual({ notify_router: false, worker_messages: true, other: 1 });
   updateCoordinator(w.db, fresh, { features: {} });
   w.restart();
   await w.settle();
-  expect(w.coordinators.get(fresh)?.features).toEqual({ notify_router: true });
-  expect(w.coordinators.list().find((c) => c.id === fresh)?.features).toEqual({ notify_router: true });
-  await checkWorker(w, fresh, 'builder', await start(w, fresh), true);
+  expect(w.coordinators.get(fresh)?.features).toEqual({ notify_router: false, worker_messages: true });
+  expect(w.coordinators.list().find((c) => c.id === fresh)?.features).toEqual({
+    notify_router: false,
+    worker_messages: true,
+  });
+  await checkWorker(w, fresh, 'builder', await start(w, fresh), false);
   expect(w.coordinator(fresh).features).toEqual({});
   await checkWorker(w, id, 'builder', await start(w, id), false);
-  expect(w.coordinator(id).features).toEqual({ notify_router: false, other: 1 });
+  expect(w.coordinator(id).features).toEqual({ notify_router: false, worker_messages: true, other: 1 });
 });
 
 it('keeps the advisor tool and instructions together across restart and replacement, even without Task writes', async () => {
@@ -82,9 +85,9 @@ it('keeps the advisor tool and instructions together across restart and replacem
   }
 });
 
-it('rejects Router calls and blank messages, commits one info entry immediately and wakes only on the final reply', async () => {
+it('rejects Router calls and blank messages, wakes immediately before the final reply', async () => {
   const w = await seam();
-  const id = w.create();
+  const id = w.create({ features: { notify_router: true } });
   const sessionId = await start(w, id);
   expect(w.coordinators.routerTools().map((t) => t.name)).not.toContain(tool);
   expect(w.call(id, tool, { message: 'wrong caller' }).ok).toBe(false);
@@ -101,7 +104,7 @@ it('rejects Router calls and blank messages, commits one info entry immediately 
       kind: 'worker.message',
       from: 'builder',
       to: 'router',
-      expects: 'info',
+      expects: 'act',
       links: ['builder'],
       sessionId,
       turn: 1,
@@ -113,17 +116,12 @@ it('rejects Router calls and blank messages, commits one info entry immediately 
   await w.settle();
   expect(changes).toContain(id);
   await w.tick();
-  expect(w.coordinator(id).routerState).toBe('idle');
-  expect(w.inputs(id)).toHaveLength(1);
-  expect(w.coordinators.threadState(id).pendingCount).toBe(1);
-  w.restart();
-  await w.settle();
-  expect(w.batches(id)).toHaveLength(1);
-  w.twice = true;
-  await w.turn(id, { sessionId, reply: 'final finding' });
   const batch = w.batches(id)[1]!;
+  expect(batch.text).not.toContain('final finding');
+  await w.turn(id);
+  await w.turn(id, { sessionId, reply: 'final finding' });
   expect(batch.text).toContain(message);
-  expect(batch.text).toContain('final finding');
+  expect(w.batches(id)[2]!.text).toContain('final finding');
   expect(
     w
       .thread(id)
@@ -131,7 +129,8 @@ it('rejects Router calls and blank messages, commits one info entry immediately 
       .map((e) => [e.kind, e.inBatch]),
   ).toEqual([
     ['worker.message', 2],
-    ['worker.turn_end', 2],
+    ['router.turn_end', null],
+    ['worker.turn_end', 3],
   ]);
   await expect([result.text, batch.text].join('\n\n')).toMatchFileSnapshot('./messages/notify-router.txt');
   await w.turn(id);
@@ -139,7 +138,7 @@ it('rejects Router calls and blank messages, commits one info entry immediately 
   await w.settle();
   w.say(id, 'continue');
   await w.settle();
-  expect(w.batches(id)).toHaveLength(3);
+  expect(w.batches(id)).toHaveLength(4);
   expect(
     w
       .batches(id)
@@ -151,7 +150,7 @@ it('rejects Router calls and blank messages, commits one info entry immediately 
 
 it('keeps a busy Router’s batch frozen, sends the message with the next user input and the reply separately', async () => {
   const w = await seam({ truncateLimit: 12 });
-  const id = w.create();
+  const id = w.create({ features: { notify_router: true } });
   const sid = await start(w, id);
   w.say(id, 'now');
   await w.settle();
@@ -165,7 +164,7 @@ it('keeps a busy Router’s batch frozen, sends the message with the next user i
   await w.turn(id);
   const next = w.batches(id)[2]!.text;
   expect(next).toContain('later');
-  expect(next).toMatch(/mid-turn.*still working/i);
+  expect(next).toMatch(/mid-turn.*kept working/i);
   expect(next).toContain('xyz');
   expect(next).not.toContain(message);
   expect(w.thread(id).find((e) => e.kind === 'worker.message')?.content).toEqual({ text: message });
@@ -177,7 +176,7 @@ it('keeps a busy Router’s batch frozen, sends the message with the next user i
 
 it('retries the saved batch and leaves later notices for the next batch', async () => {
   const w = await seam();
-  const id = w.create();
+  const id = w.create({ features: { notify_router: true } });
   const sid = await start(w, id);
   const send = (message: string) => expect(w.call(id, tool, { message }, sid).ok).toBe(true);
   send('first notice');
@@ -192,16 +191,21 @@ it('retries the saved batch and leaves later notices for the next batch', async 
   expect(w.attempts(id).at(-1)!.text.startsWith(saved)).toBe(true);
   expect(w.attempts(id).at(-1)!.text).not.toContain('second notice');
   await w.turn(id);
-  expect(w.batches(id)).toHaveLength(2);
+  expect(w.batches(id)).toHaveLength(3);
   await w.turn(id, { sessionId: sid, reply: 'finished' });
   expect(w.batches(id)[2]!.text).toContain('second notice');
   expect(w.batches(id)[2]!.text).not.toContain('first notice');
-  expect(w.thread(id).filter(e => e.kind === 'worker.message').map(e => e.inBatch)).toEqual([2, 3]);
+  expect(
+    w
+      .thread(id)
+      .filter((e) => e.kind === 'worker.message')
+      .map((e) => e.inBatch),
+  ).toEqual([2, 3]);
 });
 
-it('keeps pending info across end and reopen, refuses late calls and waits for a new wake', async () => {
+it('wakes on reopen and refuses late calls', async () => {
   const w = await seam();
-  const id = w.create();
+  const id = w.create({ features: { notify_router: true } });
   const sid = await start(w, id);
   expect(w.call(id, tool, { message: 'before end' }, sid).ok).toBe(true);
   w.coordinators.end(id);
@@ -211,10 +215,7 @@ it('keeps pending info across end and reopen, refuses late calls and waits for a
   await w.settle();
   w.coordinators.reopen(id);
   await w.settle();
-  expect(w.batches(id)).toHaveLength(1);
-  expect(w.coordinators.threadState(id).pendingCount).toBe(1);
-  w.say(id, 'wake');
-  await w.settle();
+  expect(w.batches(id)).toHaveLength(2);
   expect(w.batches(id)[1]!.text).toContain('before end');
   expect(
     w

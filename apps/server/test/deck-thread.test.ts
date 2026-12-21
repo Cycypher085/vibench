@@ -12,10 +12,10 @@ it('旧 features 缺键按开启读，显式关闭保留，其余非布尔键不
   const { db, project } = await bench();
   seedCoordinator(db, project.id, 'c');
   const row = db.select().from(crdCoordinators).get()!;
-  expect(coordinatorMeta(row).features).toEqual({ notify_router: true });
+  expect(coordinatorMeta(row).features).toEqual({ notify_router: false, worker_messages: true });
   expect(
     coordinatorMeta({ ...row, features: { notify_router: false, other: true, secret: 'value' } }).features,
-  ).toEqual({ notify_router: false, other: true });
+  ).toEqual({ notify_router: false, worker_messages: true, other: true });
 });
 
 it('历史页长首条与全文保留完整标签和偏移，手写相同前缀、旧 Thread 和回合中通知不附标签', async () => {

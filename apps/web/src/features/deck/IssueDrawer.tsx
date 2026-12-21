@@ -1,4 +1,4 @@
-import { ChevronDown, CornerDownLeft, Flag, Paperclip, Play, X } from 'lucide-react';
+import { ChevronDown, CornerDownLeft, Flag, Paperclip, Pencil, Play, X } from 'lucide-react';
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useDeckIssue } from '@/app/queries.ts';
@@ -22,6 +22,7 @@ import {
 import { formatFull } from '@/lib/format.ts';
 import { deckCoordinatorLink } from './coordinator-link.ts';
 import { IssueWriteNotice, MoreIssues, useIssueAction } from './IssueAction.tsx';
+import { IssueDependencies } from './IssueDependencies.tsx';
 import { IssueEditor, type EditField, useIssueEdit } from './IssueEditor.tsx';
 import { CommentBox, IssueAuthor, IssueHistory } from './IssueHistory.tsx';
 import { ReadNotice } from './ReadNotice.tsx';
@@ -84,7 +85,13 @@ export function IssueDrawer({ id, scope, onTag, onOpen, onClose }: IssueDrawerPr
       <button tabIndex={-1} aria-label="返回中栏" className="dk-issue-veil" onClick={close} />
       <section ref={sheet} className="dk-issue-sheet" role="dialog" aria-label="Issue 详情" tabIndex={-1}>
         <header className="dk-head">
-          Issue
+          <strong>Issue</strong>
+          {data && (
+            <span className="dk-issue-meta">
+              /　{data.issue.projectName} #{data.issue.number} · {issueStatus(data.issue)}
+              {data.issue.planned && ' · 准备做'}
+            </span>
+          )}
           <button aria-label="关闭抽屉" title="关闭抽屉，保留未保存的输入" onClick={close}>
             <X size={18} />
           </button>
@@ -108,6 +115,11 @@ export function IssueDrawer({ id, scope, onTag, onOpen, onClose }: IssueDrawerPr
   );
 }
 
+function issueStatus(issue: DeckIssueDetail) {
+  const tag = issueTag(issue);
+  return tag ? (tag.openCoordinators.length ? '在做' : '没开工') : stateName(issue.state);
+}
+
 interface DialogActions {
   mention?: () => void;
   view: (issueId: string, files: FileRef[], index: number) => void;
@@ -124,17 +136,7 @@ export function IssueContent({ data, scope, onTag, onVisit, dialog }: ContentPro
   const action = useIssueAction(issue);
   const tag = issueTag(issue);
   const active = tag?.openCoordinators ?? [];
-  const status = tag ? (active.length ? '在做' : '没开工') : stateName(issue.state);
   const closed = closure(issue, activities);
-  const attachments = (
-    <>
-      <dt>附件</dt>
-      <dd>
-        <IssueFiles issue={issue} view={dialog?.view} />
-        <button onClick={() => start('attachments')}>加附件</button>
-      </dd>
-    </>
-  );
   function start(field: EditField) {
     setFirst(field);
     slot.set(beginEdit(issue));
@@ -142,12 +144,6 @@ export function IssueContent({ data, scope, onTag, onVisit, dialog }: ContentPro
   return (
     <>
       <div className="dk-issue-words">
-        {!dialog && (
-          <p className="dk-issue-meta">
-            {issue.projectName} #{issue.number} · {status}
-            {issue.planned && ' · 准备做'}
-          </p>
-        )}
         {edit ? (
           <IssueEditor issue={issue} draft={edit} slot={slot} first={first} busy={action.busy} />
         ) : (
@@ -158,8 +154,24 @@ export function IssueContent({ data, scope, onTag, onVisit, dialog }: ContentPro
             <button className="dk-issue-description" aria-label="编辑描述" onClick={() => start('description')}>
               {issue.description.trim() ? issue.description : <span>没有描述，点这里写</span>}
             </button>
+            {issue.attachments.length > 0 && (
+              <div className="dk-issue-files">
+                <IssueFiles issue={issue} view={dialog?.view} />
+              </div>
+            )}
+            <div className="dk-issue-buttons dk-issue-toolbar">
+              <button onClick={() => start('attachments')}>
+                <Paperclip size={15} />
+                添加附件
+              </button>
+              <button onClick={() => start('title')}>
+                <Pencil size={14} />
+                编辑
+              </button>
+            </div>
           </>
         )}
+        <IssueDependencies issue={issue} slot={slot} busy={action.busy} onVisit={onVisit} />
       </div>
       <aside className="dk-issue-side" aria-label="操作和信息">
         <div className="dk-issue-buttons">
@@ -176,7 +188,7 @@ export function IssueContent({ data, scope, onTag, onVisit, dialog }: ContentPro
           {tag ? (
             <>
               {onTag && (
-                <button className="dk-issue-primary" onClick={() => onTag(tag)}>
+                <button onClick={() => onTag(tag)}>
                   <Play size={14} />
                   开工
                 </button>
@@ -218,21 +230,6 @@ export function IssueContent({ data, scope, onTag, onVisit, dialog }: ContentPro
               <dd>
                 <Working coordinators={active} scope={scope} />
               </dd>
-            </>
-          )}
-          {!edit && (
-            <>
-              {!dialog && attachments}
-              <dt>依赖</dt>
-              <dd>
-                {issue.dependencies.map((d) => (
-                  <button key={d.id} className="dk-issue-ref" onClick={() => onVisit(d)}>
-                    {'#' + d.number + ' ' + d.title + ' · ' + stateName(d.state)}
-                  </button>
-                ))}
-                <button onClick={() => start('dependencies')}>加依赖</button>
-              </dd>
-              {dialog && attachments}
             </>
           )}
           {hasExecution(issue.execution) && (
@@ -329,7 +326,7 @@ function CloseChoices({
           setOpen(!open);
         }}
       >
-        关掉
+        关掉 Issue
         <ChevronDown size={13} />
       </button>
       {open && (

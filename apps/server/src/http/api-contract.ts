@@ -1,3 +1,12 @@
+/** API 157. Cookie-only, no-store. A mismatched session returns 404, invalid cursors 400. */
+export const API_CONTEXT = {
+  directory: 'ContextDirectory',
+  page: 'ContextPage',
+  search: 'ContextSearch → ContextPage',
+  record: 'ContextRecord',
+  call: 'ContextRow',
+} as const;
+
 /** API 152. One attempt via the installed browser listener and the official relay. */
 export const API_RELAY_JOIN = {
   request: 'RelayJoinRequest only, JSON <= 1024 bytes, password cookie and exact local origin, 5 attempts/minute',
@@ -207,25 +216,24 @@ export const API_DECK = {
   },
   write: 'expectedUpdatedAt required except create and start; no writes, events or automatic retries on conflict',
   start:
-    'DeckStartInput; preserve explicit model overrides and user text; provider for Router only; routerModel, routerMode and features.notify_router override the file; 201 after first message queued; no follow-up send or blind replay',
+    'DeckStartInput; preserve explicit model overrides and user text; provider for Router only; routerModel, routerMode, features.notify_router and features.worker_messages override the file; 201 after first message queued; no follow-up send or blind replay',
   preference:
     'API 120: projectId required; the configuration a start without overrides would use now, read from the device; unavailable models kept with their problem; overrides empty; stores nothing; 503 dispatcher_offline',
   deckStart:
     'Only on tagged initial user.message; firstSeq, prefixEnd and userTextStart (UTF-16 offsets), ordered issues [{id,number,title}] with current titles in preview and full entry',
   workerNotification: {
-    feature: 'notify_router defaults on, including older rows. Explicit false disables the Worker tool at creation.',
+    feature:
+      'meta.features includes notify_router (default false) and worker_messages (default true). Preserve stored values. CoordinatorPreference.router.workerMessages defaults true, override path router.workerMessages.',
     kind: 'worker.message',
-    content: {
-      text: 'string',
-    },
+    content: { text: 'string' },
     from: 'Worker name',
-    to: 'router',
-    expects: 'info',
-    links: ['Worker name'],
+    to: 'router or recipient Worker',
+    expects: 'act for notification (legacy info), info for peer',
+    links: ['sender', 'recipient for peer only'],
     origin:
-      'sessionId and turn in CoordinatorEntry; producing session {who,n,id} and turn in CoordinatorEntryVNext, inputSession null',
+      'Sender session and turn. Peer inputSession identifies recipient session, MessageOrigin coordinator_worker. input_failed and input_unknown include optional from for a single peer message.',
     placement:
-      'Visible during the turn without waking the Router. Same seq when inBatch changes from null to the next batch number. byBatch and byAttempt remain null.',
+      'Visible during the turn. Only act wakes the Router. Same seq when inBatch changes from null to the next batch number. byBatch and byAttempt remain null.',
     delivery:
       'Independent of worker.turn_end. Read via the existing Thread routes and coordinator.updated invalidation.',
   },
@@ -718,6 +726,7 @@ export const API_COORDINATORS = {
     observedEffort:
       'API 122: the effort the Agent reported at its last start, whatever choice.effort asked for; null when it did not say',
     contextUsage: 'API 122: { usedTokens, windowTokens, percent, at } as in Worker observations, or null',
+    contextSwitch: 'API 156: { defaultTokens, overrideTokens, tokens, measured } on the current registration only',
   },
   claudeAuthObservation:
     'Router view and Worker observations return authSource (string or null) and authMismatch (boolean) for the current session; no observation is null and false',
@@ -761,8 +770,12 @@ export const API_COORDINATORS = {
       'API 96: optional settlingRefused (E:seq refs of message_worker calls refused while the record was on its way) on worker.turn_end, Worker session system events and session_switched, once; such a session_switched expects act',
     workerBriefOrigin: 'coordinator_brief',
     routerSwitch: '{ rev, summary, router, switched }; switched is none, next or now',
+    routerThreshold:
+      '{ rev, summary, router } without delivery. 409 router_threshold_changed on stale edits or pending switch',
     workerDisplay:
       'Worker registrations add pinnedAt, color, contextSwitch (advisor thresholds or null). PATCH accepts pinned and/or color (blue, teal, green, violet, magenta or null), including after end. Returns { worker }. Pinning archived workers fails with worker_archived.',
+    workerActivity:
+      'API 155: workerStates and archivedWorkerStates include lastActivityAt for the current session or null',
     workerSwitch: '{ rev }; queues a switch on the next input to an idle active advisor; missing Worker is not_found',
   },
   question:
@@ -777,8 +790,15 @@ export const API_COORDINATORS = {
     cancelMessage:
       'API 121: { rev, entry }, again the same; only user.message not given yet: to the Router with inBatch null, to a Worker while held attachments or worker; held dropped with heldDetail { kind: cancelled, at }, hidden from the Router and Workers; entry_not_found, coordinator_message_already_sent, coordinator_message_not_sent (dropped for another reason), coordinator_ended',
     workerActions:
-      '{ rev, entry } for interrupt, take-over and hand-back (summary boolean); an interrupt entry records the request, not the outcome',
-    threadEvents: ['questions_cancelled', 'taken_over', 'handed_back', 'worker_reactivated', 'interrupt_requested'],
+      '{ rev, entry } for interrupt, archive, take-over and hand-back (summary boolean); interrupt records the request, archive wakes the Router with worker_archived',
+    threadEvents: [
+      'questions_cancelled',
+      'taken_over',
+      'handed_back',
+      'worker_reactivated',
+      'worker_archived',
+      'interrupt_requested',
+    ],
     handBackOrigin: 'coordinator_handback',
     entryInputSession:
       'every entry has inputSession { n, id } of the Worker session its words went into (a switch they caused included), else null',
@@ -810,6 +830,7 @@ export const API_COORDINATORS = {
     coordinator_retry_refused: 409,
     coordinator_switch_refused: 409,
     coordinator_worker_archived: 409,
+    coordinator_worker_last_implementer: 409,
     worker_archived: 409,
     coordinator_worker_settling: 409,
     coordinator_worker_not_working: 409,
@@ -1076,6 +1097,42 @@ export const API_ROUTES = [
   },
   {
     method: 'GET',
+    path: '/api/coordinators/:id/context',
+    requests: ["c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'GET',
+    path: '/api/coordinators/:id/context/sessions/:sid',
+    requests: ['parse(contextQuery, c.req.query())', 'c.req.query()', "c.req.param('id')", "c.req.param('sid')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'GET',
+    path: '/api/coordinators/:id/context/sessions/:sid/records/:key',
+    requests: [
+      'parse(recordQuery, c.req.query())',
+      'c.req.query()',
+      "c.req.param('id')",
+      "c.req.param('sid')",
+      "c.req.param('key')",
+    ],
+    statuses: ['200'],
+  },
+  {
+    method: 'GET',
+    path: '/api/coordinators/:id/context/calls/:seq',
+    requests: ["parse(coordinatorOrdinalParam, c.req.param('seq'))", "c.req.param('seq')", "c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'POST',
+    path: '/api/coordinators/:id/context/search',
+    requests: ['readBody(c, contextSearch)', "c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'GET',
     path: '/api/coordinators/:id/thread',
     requests: ['parse(coordinatorThreadQuery, c.req.query())', 'c.req.query()', "c.req.param('id')"],
     statuses: ['200'],
@@ -1141,6 +1198,12 @@ export const API_ROUTES = [
     statuses: ['200'],
   },
   {
+    method: 'POST',
+    path: '/api/coordinators/:id/router/switch-threshold',
+    requests: ['readBody(c, coordinatorRouterThresholdBody)', "c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
     method: 'PATCH',
     path: '/api/coordinators/:id/workers/:name',
     requests: ['readBody(c, coordinatorWorkerDisplayBody)', "c.req.param('id')", "c.req.param('name')"],
@@ -1149,6 +1212,12 @@ export const API_ROUTES = [
   {
     method: 'POST',
     path: '/api/coordinators/:id/workers/:name/interrupt',
+    requests: ["c.req.param('id')", "c.req.param('name')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'POST',
+    path: '/api/coordinators/:id/workers/:name/archive',
     requests: ["c.req.param('id')", "c.req.param('name')"],
     statuses: ['200'],
   },

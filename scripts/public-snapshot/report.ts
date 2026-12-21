@@ -1,4 +1,5 @@
 import { git, rawGit } from './tree.ts';
+import { redaction } from './redaction.ts';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import type { checks, scan } from './scan.ts';
@@ -47,6 +48,7 @@ export function report(
     source + '（本地 origin/master ' + (origin ? '已包含' : '未包含或未知') + '）',
     '上次快照 ' + parent + ' 来自 ' + previous,
     git('log', '--oneline', previous + '..' + source),
+    ...(source === redaction.source ? ['## 定点脱敏', ...redaction.files.map((f) => f.path + ' — ' + f.note)] : []),
     '## 排除',
     ...rules.map((r) => r.pattern + ' — ' + r.reason + '\n' + r.paths.join('\n')),
     '## 变化（新增 / 修改 / 删除及增删行数）',

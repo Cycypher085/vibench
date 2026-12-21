@@ -32,6 +32,22 @@ const startFolded = () => localStorage.setItem(VIEW_SETTINGS_KEY, JSON.stringify
 
 const phone = (theme = 'light') => ({ viewport: { value: 'phone', isRotated: false }, theme });
 
+export const DebugTools: Story = {
+  name: 'Debug 逐个查看工具并把详情移到右栏',
+  play: async () => {
+    await userEvent.click(await button('界面设置'));
+    await userEvent.click(await body().findByRole('checkbox', { name: 'Debug 模式' }));
+    await userEvent.keyboard('{Escape}');
+    const trigger = (await thread()).querySelector<HTMLButtonElement>('[data-inspect-call]');
+    expect(trigger).toBeTruthy();
+    await userEvent.click(trigger!);
+    await userEvent.click(await button('在右侧查看'));
+    await body().findByText(/调用参数/);
+    expect(document.querySelector('.col.right')).toHaveAttribute('inert');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(document.querySelector('.col.right')).not.toHaveAttribute('inert'));
+  },
+};
 export const Work: Story = { name: '自己走一遍 · 顶栏最右边收起，点一行展开一处' };
 
 export const Folded: Story = {
@@ -106,7 +122,7 @@ export const Settings: Story = {
     const choice = await body().findByRole('checkbox', { name: '显示调用细节' });
     expect(choice).not.toBeChecked();
     await userEvent.click(await body().findByRole('checkbox', { name: '显示工具调用' }));
-    expect(saved()).toEqual({ calls: false, thought: true, tools: true });
+    expect(saved()).toEqual({ calls: false, thought: true, tools: true, debug: false });
     await userEvent.click(choice);
     await waitFor(() => expect(folds(root)).toEqual([]));
     await userEvent.keyboard('{Escape}');

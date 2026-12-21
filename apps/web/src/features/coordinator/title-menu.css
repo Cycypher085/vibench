@@ -15,16 +15,27 @@
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
 }
 .crd .menu.about .end:is(:hover, :focus-visible) { color: var(--red); background: var(--red-fill); text-decoration-color: currentColor; }
-/* The model keeps the width of its name, which is an ID until the device has said what it has. */
-.crd .menu.about dl { display: grid; grid-template-columns: minmax(min-content, 2fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.6fr); gap: 8px 16px; margin-top: 8px; }
-.crd .menu.about dt { color: var(--text-3); }
-.crd .menu.about dd { color: var(--text-1); font-variant-numeric: tabular-nums; }
-.crd .menu.about dd small { display: block; font-size: inherit; color: var(--text-3); }
-@container (max-width: 560px) {
-  .crd .menu.about dl { grid-template-columns: minmax(min-content, 1.3fr) minmax(0, 1fr); }
+.crd .menu.about .copy-id { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 68px; margin-left: 5px; padding: 2px 5px; border-radius: 5px; font-size: 12px; line-height: 18px; color: var(--text-2); vertical-align: middle; }
+.crd .menu.about .copy-id:hover { background: var(--fill); color: var(--text-1); }
+.crd .menu.about .manual-id { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; background: var(--fill); border-radius: 7px; padding: 6px 10px; }
+.crd .menu.about .manual-id input { width: min(100%, 32ch); font-family: monospace; user-select: all; }
+.crd.mobile .menu.about .copy-id { min-height: 34px; }
+.crd .session-facts { container: facts / inline-size; }
+.crd .session-facts dl { display: grid; grid-template-columns: minmax(0, 2fr) 1fr 1.2fr 1.6fr; gap: 8px 16px; margin-top: 8px; }
+.crd .session-facts dt { color: var(--text-3); }
+.crd .session-facts dd { margin: 0; color: var(--text-1); font-variant-numeric: tabular-nums; text-wrap: pretty; word-break: keep-all; overflow-wrap: anywhere; }
+.crd .session-facts dd small { display: block; font-size: inherit; color: var(--text-3); }
+.crd .session-facts .model-face { max-width: 100%; flex-wrap: wrap; row-gap: 0; vertical-align: top; }
+.crd .session-facts .model-name { max-width: 100%; white-space: normal; overflow: visible; word-break: normal; }
+@container facts (max-width: 520px) {
+  .crd .session-facts dl { grid-template-columns: 2.38fr 1.14fr .91fr 1.01fr; gap: 8px 10px; }
+  .crd .session-facts .model-face { column-gap: 5px; }
 }
-@container (max-width: 290px) {
-  .crd .menu.about dl > :first-child { grid-column: 1 / -1; }
+@container facts (width < 367px) {
+  .crd .session-facts dl { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 9px 13px; }
+}
+@container facts (width < 286px) {
+  .crd .session-facts dl { grid-template-columns: minmax(0, 1fr); }
 }
 .crd.mobile .menu.about hr { margin: 8px 0; }
 .crd.mobile .menu.about .pf-head { align-items: center; min-height: 36px; }
@@ -32,3 +43,68 @@
 .crd.mobile .menu.about .end::after { inset: -6px 0; }
 
 .crd .menu.about section[aria-label="当前会话"] .pf-acts { flex-wrap: wrap; max-width: 100%; gap: 4px 12px; }
+
+.crd .switch-limit {
+  --handle: var(--text-2);
+  --guide: color-mix(in srgb, var(--text-3) 68%, var(--pop));
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.crd .switch-limit.modified { --handle: var(--blue); }
+.crd .limit-legend, .crd .limit-fine { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.crd .limit-legend { margin-left: auto; min-height: 24px; }
+.crd .limit-value, .crd .limit-default { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.crd .limit-value { color: var(--text-1); }
+.crd .limit-value::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--handle); }
+.crd .limit-value button:enabled { color: var(--blue); text-decoration: underline dotted; text-underline-offset: 3px; }
+.crd .limit-default { color: var(--text-3); }
+.crd .limit-default::before { content: ''; height: 12px; width: 2px; background: var(--guide); }
+.crd .limit-rail:not([hidden]) { display: flex; position: relative; align-items: center; height: 44px; margin: 0 8px; user-select: none; -webkit-user-select: none; }
+.crd .limit-track { height: 6px; flex: 1; background: var(--fill-hover); border-radius: 6px; }
+.crd .limit-track.empty { height: 0; border-top: 1px dashed var(--conn); background: none; }
+.crd .limit-track i { display: block; height: 100%; border-radius: inherit; background: var(--text-2); opacity: .84; }
+.crd .limit-guide { position: absolute; width: 2px; margin-left: -1px; background: var(--guide); box-shadow: 0 0 0 1px var(--pop); border-radius: 2px; }
+.crd .limit-guide::before { content: ''; position: absolute; left: -2px; width: 6px; height: 2px; border-radius: 2px; background: inherit; }
+.crd .limit-guide.readonly { height: 15px; width: 3px; background: var(--text-2); }
+.crd .limit-guide.readonly::before { display: none; }
+.crd .limit-thumb {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  cursor: ew-resize;
+  outline: none;
+  touch-action: pan-y pinch-zoom;
+  -webkit-touch-callout: none;
+}
+.crd .limit-thumb[aria-disabled=true] { cursor: default; touch-action: auto; }
+.crd .limit-thumb i {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--handle);
+  box-shadow: 0 0 0 2px var(--pop), 0 1px 5px #0003;
+}
+.crd .limit-thumb i::after { content: ''; width: 5px; height: 6px; border-inline: 1.5px solid var(--pop); }
+.crd .limit-thumb[aria-disabled=false]:is(:hover, :active) i { box-shadow: 0 0 0 2px var(--pop), 0 0 0 6px color-mix(in srgb, var(--handle) 14%, transparent); }
+.crd .limit-thumb:focus-visible i { outline: 2px solid var(--blue); outline-offset: 3px; }
+.crd .limit-fine { margin-bottom: 6px; }
+.crd .limit-fine input { width: 5em; padding: 4px 6px; border: 1px solid var(--conn); border-radius: 5px; color: var(--text-1); background: var(--pop); }
+.crd .limit-fine button:last-child:enabled { color: var(--blue); }
+@container facts (width < 540px) {
+  .crd .limit-legend { width: 100%; gap: 0 10px; }
+  .crd .limit-legend > button { margin-left: auto; }
+}
+.crd.mobile .limit-thumb i { width: 18px; height: 18px; }
+.crd.mobile .switch-limit button { min-height: 44px; }
+.crd.mobile .switch-limit .pf-link::after { inset: 0; }
+.crd.mobile .limit-fine input { font-size: 16px; }
+@media (forced-colors: active) {
+  .crd .switch-limit { --handle: CanvasText; --guide: ButtonBorder; }
+  .crd .switch-limit.modified { --handle: Highlight; }
+  .crd .limit-thumb i, .crd .limit-value::before, .crd .limit-guide { forced-color-adjust: none; }
+}

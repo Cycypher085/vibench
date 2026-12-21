@@ -35,6 +35,16 @@ export const exemptions: Exemption[] = [
     pattern: /'pending_acceptance \/ Agent 验收'/g,
   },
   {
+    files: ['scripts/public-snapshot/redaction.ts', 'scripts/test/public-snapshot.test.ts'],
+    reason: '公开快照用验收机代替设备名',
+    pattern: /'验收机'|设备名替换为验收机(?=')/g,
+  },
+  {
+    files: ['kb/next-up.md'],
+    reason: '稳定版补验时保留的设备',
+    pattern: /已安装候选包的验收机(?=，)/g,
+  },
+  {
     files: ['apps/cli/src/render.ts', 'apps/cli/test/reports.test.ts', 'kb/docs/cli-internals.md'],
     reason: '旧 Server 返回的用户验收标准字段',
     pattern: /\bacceptanceCriteria\b/g,

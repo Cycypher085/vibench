@@ -1,3 +1,4 @@
+import { ITEM_NAMES, NOTIFY_OPTIONS, MESSAGES_OPTIONS } from '../../lib/start-preference.ts';
 import { useId } from 'react';
 import type { CoordinatorRouterMode } from '../../lib/api/types.ts';
 import { ROUTER_MODES } from '../../lib/coordinator-lifecycle.ts';
@@ -5,18 +6,20 @@ import { ROUTER_MODES } from '../../lib/coordinator-lifecycle.ts';
 // The phone's new menu (CoordinatorHomePage). It picks the project last, so it cannot say what the config
 // file holds: 按配置文件 is a choice of its own here, unlike in the Deck's options (StartOptions.tsx).
 
-export function NotifyChoice({
+export function FeatureChoice({
+  item,
   value,
   onChange,
   disabled,
 }: {
+  item: 'notify' | 'messages';
   value?: boolean;
   onChange: (value?: boolean) => void;
   disabled?: boolean;
 }) {
   return (
     <label className="flex flex-wrap items-center gap-2">
-      Worker 中途通知
+      {ITEM_NAMES[item]}
       <select
         className="rounded-md border border-input bg-card p-1"
         value={String(value ?? '')}
@@ -24,8 +27,11 @@ export function NotifyChoice({
         onChange={(event) => onChange(event.target.value === '' ? undefined : event.target.value === 'true')}
       >
         <option value="">按配置文件</option>
-        <option value="true">接收</option>
-        <option value="false">不接收</option>
+        {(item === 'notify' ? NOTIFY_OPTIONS : MESSAGES_OPTIONS).map(([v, label]) => (
+          <option key={String(v)} value={String(v)}>
+            {label}
+          </option>
+        ))}
       </select>
     </label>
   );

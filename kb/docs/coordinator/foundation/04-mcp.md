@@ -37,7 +37,7 @@ Agent 找 Coordinator 的唯一入口。一个 MCP 服务，管所有的 Coordin
 | 每个 Worker | 读 Status、Tasks、Decisions、Flags、Questions、Artifacts；`submit_artifact`；`add_task_note`（只能加在交给过它、还没结束的 Task 上，调用时程序检查，D293） |
 | 开了 Task 开关的 Worker | 另加：建 Task、标 `dropped`。默认看 role 的 `can_write_tasks`，内置配置里只有 `plan` 开，Router 创建 Worker 时可以覆写 |
 | `full_context` 为真的 Worker | 另加读一条 entry 的全文。内置配置里只有 `advisor` 开 |
-| 每个 Worker（含 `advisor`），`notify_router` 开着时 | `notify_router({message})` 在回合中知会 Router，和 Task 开关无关 |
+| 每个 Worker（含 `advisor`），`notify_router` 开着时 | `notify_router({message})` 在回合中叫醒 Router，和 Task 开关无关 |
 
 - **发话和打断是两个工具。** 要打断之后改派，就调两次；程序保证话在打断之后送到。
 - 给一个正在工作的 Worker 发话，话在回合中送达，它不停（`03-sessions.md`）。
@@ -68,7 +68,7 @@ Server 给 Router 和所有 Worker（含 `advisor`）同一组工具。编号 `#
 - **调用在入口处记进 Thread**，各个工具不用自己记：
   - Router 的每次调用记成 `router.call`：工具、参数、返回。
   - Worker 的写操作（建 Task、标 `dropped`、交 Artifact、建 Issue、评论、改 Issue 状态）记成 `worker.call`，只给用户看。`add_task_note` 不记，见 [Task 的 notes](09-task.md)。
-  - `notify_router` 成功后立即记一条 `worker.message`（`info`），不另记 `worker.call`，不唤醒 Router。下一个新 batch 才带上它，重试原 batch 时不插入新通知。Worker 仍要在回合结束时正常回复。
+  - `notify_router` 成功记 `worker.message`（`act`）。Worker 的 `message_worker` 只接受 `name` 和 `message`，成功记 `worker.message`（`info`），拒绝不留消息。两者不另记 `worker.call`。
   - Worker 的读取不记。
 
 ## 实测

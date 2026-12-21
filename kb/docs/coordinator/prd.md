@@ -116,8 +116,8 @@ tags:
 |---|---|---|---|
 | 用户 | 一个人 | 对 Router 说话，可以带附件；直接对任何一个 Worker 说话（对归档的说话要先确认，确认了它就重新启用）；接管 Worker 并选择带总结或直接交回；打断一个 Worker 正在进行的 turn；回答 Question；手动给 Router 或 `advisor` role 的 Worker 换一条 session；新建（可以选 Router 的模式和实验功能）、改名、end 和 reopen 一个 Coordinator；换 Router 的模式 | 第一版不能直接改 component，也不能直接归档 Worker、换它的 Agent 或 Model，要改就告诉 Router |
 | Router | 用户的入口，全局的序点。每个 Coordinator 一个。有两种模式：`isolated`（默认）和 `in-project` | 回复用户；开 Worker、给它发话（可以带一个 Task）、打断它、归档它；向用户提问（一次 1 到 4 个，成一组），也能按题取消提过的问题；写 Status、Decisions、Flags；建 Task、标 `dropped`、改 Task 的 `status`、给 Task 加 note；给自己留提醒。`in-project` 时另能在项目里只读地看，加 Bash | `isolated` 时不进项目，没有内置工具。两种模式下都不改项目里的文件，都读不到 Worker 超长回复的全文：看不懂就追问那个 Worker，它归档后再请 `advisor` 解答。重大决策不自己做 |
-| Worker（`advisor` role） | 给 Router 答疑。可以没有，也可以同时有几个 | 只读项目，用 Bash 核查，读 entry 全文，读 component，用 `notify_router`。有专用目录时能写长答复 | 不改项目文件，不负责规划和拆任务，默认不能写 Task |
-| Worker | 为一件事开的 Agent，有名字，说它管哪一块。role 从 coordinator.yaml 的名单里选，或不带 | 在项目里什么都能做；每个 turn 结束时交一段回复；把要给用户看的文件交成 Artifact；读 Status、Tasks、Decisions、Flags、Questions、Artifacts；回合中用 `notify_router` 知会 Router 一声（实验功能）；在手上的 Task 上加 note，记做到哪了（D292）。开了 Task 开关的还能建 Task、标 `dropped`，默认只有 `plan` 开 | 不写 Status、Decisions、Flags，不改 Task 的 `status`；不直接向用户提问，问题写在回复里由 Router 问；不给别的 Worker 发消息 |
+| Worker（`advisor` role） | 给 Router 答疑。可以没有，也可以同时有几个 | 只读项目，用 Bash 核查，读 entry 全文，读 component，按开关使用 `message_worker` 和 `notify_router`。有专用目录时能写长答复 | 不改项目文件，不负责规划和拆任务，默认不能写 Task |
+| Worker | 为一件事开的 Agent，有名字，说它管哪一块。role 从 coordinator.yaml 的名单里选，或不带 | 在项目里什么都能做；每个 turn 结束时交一段回复；把要给用户看的文件交成 Artifact；读 Status、Tasks、Decisions、Flags、Questions、Artifacts；按开关互发消息或用 `notify_router` 叫醒 Router；在手上的 Task 上加 note，记做到哪了（D292）。开了 Task 开关的还能建 Task、标 `dropped`，默认只有 `plan` 开 | 不写 Status、Decisions、Flags，不改 Task 的 `status`；不直接向用户提问，问题写在回复里由 Router 问 |
 | 系统 | 程序 | 记 Thread、把 entry 送给 Router；恢复和更换 session；算 Worker 的 state；盯着五种时钟，到点叫醒 Router 或再通知用户；给 Worker 的回复附上 git 的事实、这一回合交的 Artifact 和回复里提到的文件；存 Artifact 的快照；发通知 | 不做判断 |
 
 各角色的工具清单之后另排，这里只写到能做什么。
@@ -128,7 +128,7 @@ tags:
 
 1. **用户只对 Router 说话就够了。** 也可以随时直接对任何一个 Worker 说，有两个入口：在 Router 的输入框里写 `@名字`，是顺手带一句话，它的回复照常先到 Router；在 Worker 的会话里说话，默认给 Router 参考。用户随时能接管，交回时可选择写总结。
 2. **Worker 正常结束的回合叫醒 Router**，由它定去向：告诉用户、就疑问咨询 `advisor`、给另一个 Worker、回给它自己，或者只记下。记录时用户已接管且回合全由会话发话引起时，回复只给用户。被打断的回合不叫醒 Router。
-3. **Worker 之间不直接发消息**，都经 Router。它们共用一块信息板：每个 Worker 都能读 Status、Tasks、Decisions、Flags、Questions、Artifacts。
+3. **Worker 默认能直接发消息**，未送到的由 Router 转达。它们共用一块信息板：每个 Worker 都能读 Status、Tasks、Decisions、Flags、Questions、Artifacts。
 4. **要用户回应的事只由 Router 问**，是 Question，一次可以问 1 到 4 个，成一组（D301）。回答在答题面板里一组一起交，先到 Router，Router 为这一组只醒一次，再由它转给要答案的 Worker；没答的题可以跳过，Router 会看到它没有回答（D303）。一个提问不挡别的 Worker。问题不用答了，Router 会取消它；用户接管提问的那个 Worker、又在它的 session 里说了话，替它问的那一组由程序取消（D248）。没接管时在会话里说话不取消。
 5. **重大决策不由 Router 自己做。** 后面的工作要以它为前提、定错了就得返工或收不回来的判断，Router 交给为它开的 Worker，或者问用户；交给谁做、先做哪个、记下什么是 Router 的事。交出去的结论回来后它照着执行，不自己重新评判。
 6. **派活默认先建 Task。** 要划边界、要写明什么算做完的工作，先建 Task 再交给 Worker；只有一次性的小事，Router 才直接开一个 Worker、只给一段话（D283）。Worker 身上只有名字和 role，工作写在 Task 和 Router 给它的话里（D282）。
@@ -262,7 +262,7 @@ Thread、「等你回答」条和对 Router 说话的输入框；头部见 5.4�
 
 - **Router 的回复是用户了解发生过什么的主线。** 一个 batch 里可能有几条消息；Router 每个 turn 收尾时必须把这一轮逐件说清楚：了解到了什么（哪个 Worker 做完了什么、结论是什么），自己做了什么。用户往回翻，只读 Router 的回复就知道经过。见 5.9。醒目靠字号和颜色，不靠位置：它在一块的最后。
 - **进来的一批**：每条一行，以发送者开头。Worker 的消息必须有：是谁、关于哪个 Task（有的话）、一句摘录；git 的事实只在有变化时带上：这一回合 HEAD 变了写新的 commit，有没提交的改动写一句，都没有就不写，完整的在卡片里（D250）；这一回合交了 Artifact 的，行尾每个一个标签（类型图标加标题），点了在查看器里打开，放不下的写「还有 N 个」，全部在卡片里（D271）；系统的消息写「系统」和是什么事。用户的话是气泡。Worker 的消息、系统的消息、Router 的动作各用一种图标，不共用（D175）。一批不止一条时，上面写一行有哪几类、各几条：「收到 1 条 Worker 消息，1 条用户消息」，按 Worker、用户、系统的顺序，没有的不写（D173、D178）。
-- **Worker 回合中的两种动态**（D191、D193，画在 Thread 的画布上）：它用 `notify_router` 发来的话，画在它发的时候，标明是回合中发的、它还在工作，Router 在下一批里看到；它对 Task 的操作（建、`dropped`），画在块和块之间，像换 session 那样的一行淡字，连着的合成一行，只给用户看，不送给 Router（D251）。
+- **Worker 回合中的两种动态**（D191、D193，画在 Thread 的画布上）：它用 `notify_router` 发来的话，画在它发的时候，标明是回合中发的、它还在工作，立即叫醒 Router；互发消息按时间显示收发双方，不叫醒 Router；它对 Task 的操作（建、`dropped`），画在块和块之间，像换 session 那样的一行淡字，连着的合成一行，只给用户看，不送给 Router（D251）。
 - **Router 做的事**：往里缩一格，左边一条竖线，按调用的先后排。
   - 跟 Worker 有关的每个一行，句子以动词开头，写明对象（D171、D175）：「创建 index-backfill」带 role（和不是默认的 Agent），下面一行是交给它的第一件事（一个 Task 或一段话），比别的动作重一档；「发给 search-web：……」；「归档 search-index」；打断也是一行。点了进到那个 Worker 的 session。
   - 其余工具调用（D172、D174）：连着的几个合成一行，一个工具图标加工具名和对象 ID，比如 `set_task_status T2 · open_flag F1`；被 Worker 的动作隔开就分成两行，不挪位置。Router 的读取和写 Status 也算在里面。`in-project` 的 Router 读文件、跑命令的调用也算在里面，只写工具和对象，不写结果（D187）。这一行只占一行，超出的省略，全部在卡片里（D252）。
@@ -435,7 +435,7 @@ Thread、「等你回答」条和对 Router 说话的输入框；头部见 5.4�
 **新建**
 
 - 不填表单。在 Coordinator 首页点新建，选一个项目，就进到一个空的 Coordinator 页面；说第一句话就开始。设备和默认目录取项目的。
-- 选项目的地方有一个「高级」展开项，不展开就按配置文件：Router 的模型、模式和是否接收 Worker 的中途通知（`notify_router`）。这几项之后由 Router 用 `set_preference` 改，或者改文件再重新读取。Router 的模型和模式从下一条 Router session 起生效，通知开关立即生效。
+- 选项目的地方有一个「高级」展开项，不展开就按配置文件：Router 的模型、模式、Worker 中途通知和 Worker 互发消息。这几项之后由 Router 用 `set_preference` 改，或者改文件再重新读取。Router 的模型和模式从下一条 Router session 起生效，两个开关只保证对新开的 Worker 生效。
 - Coordinator 在启动时读取项目或全局 coordinator.yaml。项目文件整份替换全局文件。没有配置时先请用户选择保存内置配置、调整或仅本次使用。
 - 启动面板只选 Router 模型、Claude 订阅或 API、模式和通知。名字卡片显示生效来源、错误、角色、备选模型和已覆盖的项目，也能重新读取。
 - 临时改动由 Router 通过 set_preference 完成。长期改动交给 Worker 编辑文件，再重新读取。重读保留启动选择，列出丢弃的临时改动。
@@ -583,7 +583,7 @@ role 的名单可以在 coordinator.yaml 里改。下面写的 `execute` 泛指�
 - `verify` 和 `review` 只交能说明发现的问题的截图，检查通过时不交图。
 - 提交代码时限定路径，只提交自己动的地方。
 - Status、Tasks、Decisions、Flags 需要时查，不用一上来全读。在上面看到不归自己管的事（比如别处的一条 Flag），不顺手去做，守着自己手上的 Task 和发给自己的话。丢了上下文就重读手上的 Task。
-- `notify_router` 只用来知会：只在还要接着做下去、而这件事值得让 Router 知道时用；别的情况都写在这一回合最后的回复里。
+- 自己还能继续且 Router 必须现在处理时才用 `notify_router`。需要答复才能继续或已经完成时结束回合。
 - 手上有 Task 时，做到一段（一部分做完了、方向变了、要等很久）用 `add_task_note` 在那个 Task 上记一句做到哪了，不是每一步都记。只是进度就记 note，不用 `notify_router`（D293）。
 
 ## 6. 故事
@@ -641,7 +641,7 @@ role 的名单可以在 coordinator.yaml 里改。下面写的 `execute` 泛指�
 ## 8. 不做的事
 
 - Worker 管 Worker：只有一层，所有 Worker 都由 Router 调度。
-- Worker 之间直接发消息。（成对的 Worker 互相通信在备选里，见 `alternatives.md`。）
+- 成对创建 Worker 或全文转发回复（见 `alternatives.md`）。
 - 用户自己定义 role。
 - 接入外部信道：IM、GitHub、邮件。
 - 接入不是由 Vibench 启动的会话，比如用户自己在终端里开的。
@@ -728,7 +728,7 @@ role 的名单可以在 coordinator.yaml 里改。下面写的 `execute` 泛指�
 30. `dropped` 一个被别的 Task 依赖的 Task：依赖它的一起 `dropped`，工具的返回里列出清掉了哪些、各在谁手上。
 31. Router 带着一个 Task 开 Worker：Worker 的第一条输入里有它的名字、role、别的 Worker 的摘要（含各自手上的 Task）、Task 的完整内容和 Router 的话。
 32. 一个普通的 Worker 读得到 Decisions 和别的 Worker 手上的 Task。
-33. Worker 在回合中调 `notify_router`：Thread 上马上看得到，Router 没有被叫醒，下一批里带着它。关掉这个实验功能新建的 Coordinator 里，Worker 没有这个工具。
+33. Worker 中途通知默认不接收，Worker 互发消息默认允许。开通知后发出就叫醒 Router。互发消息只随下一批送给 Router。关闭后新开的 Worker 没有对应工具。
 34. Router 给一个正在工作的 Worker 发话：话在回合中送到，它没有停。
 35. Worker 提交了代码之后回复：回复上带着分支和 commit。Router 把 Task 标成 `done` 时带着认可它的那条消息，左栏的 Task 上看得到是谁认可的。
 

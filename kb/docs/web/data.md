@@ -1,6 +1,6 @@
 ---
 created: 2026-11-04
-updated: 2026-12-17
+updated: 2026-12-20
 tags:
   - web
   - data
@@ -70,7 +70,7 @@ plan 版本不随会话删除：Server 把它们的 `sessionId` 置空后推 `is
 
 手机和桌面共用路由、查询、草稿和 Thread。宽度小于 768px 时，两个页面在数据容器内切换布局。工作屏保留 Thread 的 DOM，标题菜单、全局、其他待办、Worker 列表和会话、答题、文件查看器由 `use-mobile-work.ts` 用浏览器历史分层打开。返回先关最上层。直达的面板在下面补一条工作屏记录。跨 Coordinator 继续本轮时替换工作屏记录。Worker 现场右上角的 X 一次关掉所有面板层回工作屏（`closeToWork`，`navigate(-层数)`，没有层时不动），之后再返回就离开工作屏；面包屑的「Workers」、系统返回、浏览器后退和 Escape 仍然一次退一层。
 
-- **Flag 卡片的按钮**（`?flag=N`，`MobileWork.tsx`）：有停滞的 Worker 时是它的「看现场」；否则按 `lib/coordinator-mobile.ts` 的 `flagWorker` 从 Flag 的标题、影响、现状里认 Worker 的名字（和 Thread 画链接同一条规则，另认整个在反引号里的和加粗里的），只认到一个、或一个没认到而 Coordinator 只有一个 Worker，就直达它的现场（已归档的写「查看 〈名字〉（已归档）」，也直接打开）；认到几个、或有好几个 Worker 而一个没认到，是「全部 Worker」进列表；一个 Worker 都没有就没有按钮。Flag 的数据里没有 Worker，按钮跟着 Router 改的文字变。
+- **Flag 卡片的按钮**（`?flag=N`，`MobileWork.tsx`）：右上角的「收起」随卡片滚动保持可见。点它只从当前地址移除 `flag`，保留草稿、待办和阻塞状态。卡片下方的 Worker 入口按以下规则显示。有停滞的 Worker 时是它的「看现场」；否则按 `lib/coordinator-mobile.ts` 的 `flagWorker` 从 Flag 的标题、影响、现状里认 Worker 的名字（和 Thread 画链接同一条规则，另认整个在反引号里的和加粗里的），只认到一个、或一个没认到而 Coordinator 只有一个 Worker，就直达它的现场（已归档的写「查看 〈名字〉（已归档）」，也直接打开）；认到几个、或有好几个 Worker 而一个没认到，是「全部 Worker」进列表；一个 Worker 都没有就只显示「收起」。Flag 的数据里没有 Worker，Worker 入口跟着 Router 改的文字变。
 
 - **手机待办**由 `lib/coordinator-mobile.ts` 从首页摘要派生。每个 Coordinator 先排需要人介入的 Router、开放的问题组、阻塞的 Flag，各取第一件按等待时间排，再排各自第二件，依此类推。最后列出仍开放且 `settledReply.seq > (readSeq ?? 0)` 的回复。总数用 `attentionCount` 加未读回复数。摘要截断时，展开或开始本轮才读相关全貌，按代次和版本核对，不在首页加载 Thread。
 - **本轮**在导航状态里只记当前、剩余、已略过的键。键由 Coordinator ID、种类和该次 Router 的 `since`、问题组的 `askedEntry`、Flag 编号或回复序号组成。从所点项开始，走到末尾再接上前面的项。每次继续都与最新清单求交，用仍开放的题号定位。新来的事项不插队。本页还有待处理的事，或 Coordinator 还没确认恢复时，不显示「下一件」，也不能略过，要先去别处就点左上角回首页。都处理完后，断线或清单未补齐时保留返回和重读入口。

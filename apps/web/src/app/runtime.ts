@@ -31,6 +31,8 @@ import { PreviewLoader } from '@/lib/tunnel/preview.ts';
 import { svgThumbnail } from '@/lib/tunnel/svg-thumbnail.ts';
 import type { PairingStore } from '@/lib/tunnel/store.ts';
 import { WEB_BUILD } from '@/lib/web-build.ts';
+import { incidents } from '@/lib/diagnostics.ts';
+import { followLogin, followOtherTabs } from './feedback-session.ts';
 
 // The long-lived objects of the app. Created once, outside React, without touching the network:
 // `startRuntime` starts them, once the page knows how it reaches the server (the Mac's own origin,
@@ -148,6 +150,7 @@ export const versionControl = new VersionControl(version, {
 
 export const api = createApiClient({
   fetch: version.fetch,
+  observeFailure: incidents.observeFailure,
   onUnauthorized: () => loginAgain(),
   sessionGeneration: (): number => sync.deck.epoch,
 });
@@ -186,13 +189,17 @@ export const stream = new PushStream({
   },
   gate: version,
   onEvent: (event) => sync.applyPush(event),
+  onInterruption: () => incidents.push(false),
   onMessage: (data) => recorder.message(data),
   changeSessions: (streamId, sessionIds) => api.changeStreamSessions(streamId, sessionIds),
   onReady: (sessionIds) => {
+    incidents.push(true);
     sync.afterReady(sessionIds).catch((error: unknown) => console.warn('could not catch up after reconnecting', error));
   },
   onSubscribed: (sessionIds) => {
-    sync.afterSubscribed(sessionIds).catch((error: unknown) => console.warn('could not catch up after subscribing', error));
+    sync
+      .afterSubscribed(sessionIds)
+      .catch((error: unknown) => console.warn('could not catch up after subscribing', error));
   },
   // The stream cannot tell a lost login from a server that is down; asking /me can.
   onGaveUp: () => void api.me().catch(() => undefined),
@@ -246,6 +253,8 @@ export type RuntimeMode =
 export function startRuntime(mode: RuntimeMode = { kind: 'local' }): void {
   if (started || typeof window === 'undefined') return;
   started = true;
+  followLogin(queryClient);
+  followOtherTabs();
   if (recordSwitch(window.location.search, localStorageOf())) {
     recorder.turn(true);
     sync.coordinators.observe(recorder);
@@ -256,6 +265,7 @@ export function startRuntime(mode: RuntimeMode = { kind: 'local' }): void {
   if (mode.kind === 'hosted') {
     transport = mode.connection;
     hosted.connection = mode.connection;
+    mode.connection.watch(() => incidents.connection(mode.connection.state.status));
     hosted.shell = mode.shell;
     mode.shell?.useReloader({ flushDrafts: drafts.flush, reload: () => window.location.reload() });
     pairingStore = mode.store;
@@ -333,6 +343,7 @@ async function openNotice(message: NoticeMessage | 'old'): Promise<void> {
  * downloads, and the address (an Issue of the old host is not where the next pairing starts).
  */
 export function forgetHost(): void {
+  incidents.reset(false);
   if (artifacts.access.kind === 'tunnel') artifacts.access.downloads.abortAll();
   stream.stop();
   // Before the cache goes: what a Coordinator's page left waiting to be sent was meant for the old host.
@@ -359,6 +370,7 @@ export function disconnectHere(): Promise<DisconnectResult> {
   const connection = hosted.connection!;
   return disconnectHost({
     freeze: () => {
+      incidents.reset(false);
       stream.stop();
       void queryClient.cancelQueries();
       if (artifacts.access.kind === 'tunnel') artifacts.access.downloads.abortAll();
@@ -390,6 +402,7 @@ function localStorageOf(): Storage | undefined {
 
 /** The login is gone: stop pushing and go to the login page, remembering where the user was. */
 export function loginAgain(): void {
+  incidents.reset(false);
   stream.stop();
   queryClient.removeQueries({ queryKey: queryKeys.me });
   const router = routerRef.current;

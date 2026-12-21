@@ -135,7 +135,7 @@ export function metaView(record: DemoCoordinator): CoordinatorDetail['meta'] {
     titleSetBy: work.titleSetBy,
     routerMode: record.routerMode ?? 'isolated',
     preference: record.preference ?? null,
-    features: { notify_router: record.notifyRouter ?? true },
+    features: { notify_router: record.notifyRouter ?? false, worker_messages: record.workerMessages ?? true },
     defaults: structuredClone(defaultsHeld(record)),
   };
 }
@@ -158,6 +158,12 @@ export function sessionView(
     lastActivityAt: heard?.at ?? null,
     observedEffort: choice.effort ?? 'medium',
     contextUsage: { usedTokens: 50_000, windowTokens: 1_000_000, percent: 5, at: router.since },
+    contextSwitch: {
+      defaultTokens: 150_000,
+      overrideTokens: null,
+      tokens: 150_000,
+      measured: said.contextUsage === undefined || said.contextUsage?.usedTokens != null,
+    },
     ...said,
     n: router.session.n,
     id: router.session.id,
@@ -342,6 +348,7 @@ export function detailView(record: DemoCoordinator, rev: number): CoordinatorDet
         lastMessage,
         backgroundTasks,
         lastTurnEndedAt,
+        lastActivityAt,
         contextUsage,
         ...registration
       }) => registration,
@@ -359,6 +366,7 @@ export function detailView(record: DemoCoordinator, rev: number): CoordinatorDet
         lastMessage,
         backgroundTasks,
         lastTurnEndedAt,
+        lastActivityAt,
         contextUsage,
       } = worker;
       const state = observedState(work, worker);
@@ -387,6 +395,7 @@ export function detailView(record: DemoCoordinator, rev: number): CoordinatorDet
         },
         backgroundTasks,
         lastTurnEndedAt,
+        lastActivityAt,
         contextUsage,
       };
     }),

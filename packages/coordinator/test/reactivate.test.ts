@@ -125,6 +125,10 @@ it('rebuilds each turn with the assignments at its batch across reactivation', a
     expect(brief).toContain(reply);
     expect(brief).not.toContain('Assigned Tasks:');
   }
+  expect(w.call(id, 'message_worker', { name: NAME, task: 'T1', message: 'Resume.' }).ok).toBe(true);
+  await w.settle();
+  expect(t.lastInput().text).toContain('T1: Translate');
+  expect(tasksOnHand(w.db, id, NAME)).toEqual(['T1']);
 });
 
 it('switches a dead session, retains historical assignments and approval evidence, and starts current assignments anew', async () => {

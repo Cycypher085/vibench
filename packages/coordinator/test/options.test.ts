@@ -49,6 +49,11 @@ describe('the options of 10a', () => {
     const made = await host(given);
     expect(makeCtx(made).limits).toMatchObject(given);
     expect(makeCtx(made).limits.advisorSwitchTokens).toBe(given.switchTokens);
+    const api = make(made);
+    expect(api.routerThreshold(null)).toEqual({ defaultTokens: 50_000, tokens: 50_000, overrideTokens: null });
+    expect(api.routerThreshold(50_000)).toEqual({ defaultTokens: 50_000, tokens: 50_000, overrideTokens: 50_000 });
+    expect(api.routerThreshold(1_000).tokens).toBe(1_000);
+    api.close();
     expect(() => make(made).close()).not.toThrow();
   });
 

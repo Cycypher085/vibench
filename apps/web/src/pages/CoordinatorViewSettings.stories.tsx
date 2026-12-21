@@ -27,6 +27,20 @@ async function workingRow() {
   return within(await within(workers).findByRole('button', { name: /search-api.*execute/ }));
 }
 
+export const Debug: Story = {
+  name: 'Debug 默认关闭，独立开启并同步其他标签页的关闭',
+  play: async () => {
+    await userEvent.click(await button('界面设置'));
+    const debug = await checkbox('Debug 模式');
+    expect(debug).not.toBeChecked();
+    await userEvent.click(debug);
+    expect(await checkbox('显示调用细节')).toBeChecked();
+    expect(debug).toBeChecked();
+    localStorage.removeItem('vibench.coordinator.view.v1');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'vibench.coordinator.view.v1' }));
+    await waitFor(() => expect(debug).not.toBeChecked());
+  },
+};
 export const Work: Story = { name: '自己走一遍 · 从左栏底部打开设置' };
 
 export const Toggles: Story = {

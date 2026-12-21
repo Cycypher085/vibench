@@ -2,8 +2,11 @@ import { isBlank, notifyRouterText, openRoleHelp } from '@vibench/prompts';
 import { featureOn } from '../features.ts';
 import { appendEntry } from '../control/thread.ts';
 import { ENTRY_ID, entrySeq, isEntryId } from '../entry-id.ts';
-import { askQuestions, cancelQuestion, questions } from '../components/questions.ts';
-import { workerRow } from '../workers/sessions.ts';
+import { askQuestions, cancelQuestion, openWorkerQuestionIds } from '../components/questions.ts';
+import { hasWaitingInputs } from '../entries.ts';
+import { recordWorkerInput } from '../store.ts';
+import { peerText, workerPeerMessage } from '@vibench/prompts';
+import { currentSession, sendToWorker, workerRow } from '../workers/sessions.ts';
 import { refuse } from '../refusal.ts';
 import { z } from 'zod';
 import {
@@ -34,7 +37,10 @@ function tool<S extends z.ZodRawShape>(
   handler: ToolDef<z.infer<z.ZodObject<S>>>['handler'],
 ): ToolDef {
   const described = Object.fromEntries(
-    Object.entries(shape).map(([key, value]) => [key, (value as z.ZodType).describe(workParam[key]!)]),
+    Object.entries(shape).map(([key, value]) => [
+      key,
+      (value as z.ZodType).describe(workParam[name === 'message_worker' && key === 'task' ? 'messageTask' : key]!),
+    ]),
   ) as unknown as S;
   const def = {
     name,
@@ -53,10 +59,63 @@ function tool<S extends z.ZodRawShape>(
         : def;
   return def;
 }
+export function workerMessageTool(ctx: Ctx): ToolDef<{ name: string; message: string }> {
+  return {
+    name: 'message_worker',
+    description: peerText.description,
+    args: z.strictObject({
+      name: z.string().describe(peerText.name),
+      message: z
+        .string()
+        .refine((text) => !isBlank(text), notifyRouterText.blank)
+        .describe(peerText.message),
+    }),
+    sideEffect: true,
+    silentWorkerWrite: true,
+    for: (_, coordinator) => featureOn(coordinator, 'worker_messages'),
+    handler(tx, { caller, worker, turn }, { name, message }) {
+      const id = caller.coordinatorId;
+      const from = worker!.name;
+      const target = workerRow(tx, id, name);
+      const refused = (reason: Parameters<typeof peerText.refused>[1]) => ({
+        committedRefusal: peerText.refused(name, reason),
+      });
+      if (name === from) return refused('self');
+      if (!target) return refused('missing');
+      if (target.status === 'archived') return refused('archived');
+      if (!currentSession(tx, id, name)) return refused('session');
+      if (target.takenOverAt) return refused('taken');
+      if (hasWaitingInputs(tx, id, name)) return refused('waiting');
+      // Send before appending so a refusal retains failure observations but no message or settling link.
+      const sent = sendToWorker(ctx, tx, id, name, workerPeerMessage(from, message), { origin: 'coordinator_worker' });
+      if ('refusal' in sent) return refused(sent.refusal.kind);
+      const seq = appendEntry(ctx, tx, id, {
+        at: ctx.now(),
+        kind: 'worker.message',
+        from,
+        to: name,
+        expects: 'info',
+        links: [from, name],
+        content: { text: message },
+        sessionId: caller.sessionId,
+        turn,
+        byBatch: null,
+        byAttempt: null,
+        source: null,
+      });
+      recordWorkerInput(tx, id, seq, sent.sessionId, sent.inputId);
+      return { text: peerText.queued(name) };
+    },
+  };
+}
+
 export function notifyRouterTool(ctx: Ctx): ToolDef<{ message: string }> {
   return {
     name: 'notify_router',
-    description: notifyRouterText.description,
+    description: notifyRouterText.description(true),
+    describe(coordinator) {
+      return { ...this, description: notifyRouterText.description(featureOn(coordinator, 'worker_messages')) };
+    },
     args: z.strictObject({
       message: z
         .string()
@@ -73,7 +132,7 @@ export function notifyRouterTool(ctx: Ctx): ToolDef<{ message: string }> {
         kind: 'worker.message',
         from: name,
         to: 'router',
-        expects: 'info',
+        expects: 'act',
         links: [name],
         content: { text: message },
         sessionId: caller.sessionId,
@@ -176,9 +235,7 @@ export function workTools(ctx: Ctx): ToolDef[] {
     }),
     tool('archive_worker', { name: string }, (tx, { caller }, a) => {
       const tasks = archiveWorker(ctx.host, tx, caller.coordinatorId, a.name).map(taskId);
-      const refs = questions(tx, caller.coordinatorId)
-        .filter((q) => q.forWorker === a.name && q.status === 'open')
-        .map((q) => 'Q' + q.n);
+      const refs = openWorkerQuestionIds(tx, caller.coordinatorId, a.name);
       return { text: workResult('archived', tasks) + openQuestionReminder(refs), links: [a.name, ...tasks, ...refs] };
     }),
     taskWrite(

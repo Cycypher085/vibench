@@ -36,7 +36,8 @@ it('开工前读到的配置和随后开工用的一致：都没有、只有全�
         router: {
           models: expect.arrayContaining([{ text: 'sonnet', choice: sonnet, problem: null }]),
           readProject: false,
-          notify: true,
+          notify: false,
+          workerMessages: true,
         },
         roles: [
           { name: 'scout', models: [{ choice: null, problem: 'unknown_model' }, { choice: { agent: 'codex' } }] },
@@ -45,11 +46,12 @@ it('开工前读到的配置和随后开工用的一致：都没有、只有全�
     ],
     [
       '项目替换全局',
-      () => write(projectFile, 'router: {models: [opus/max], read_project: true, notify: false}'),
+      () =>
+        write(projectFile, 'router: {models: [opus/max], read_project: true, notify: true, worker_messages: false}'),
       {
         source: 'project',
         guidelines: '',
-        router: { models: [{ choice: { effort: 'max' } }], readProject: true, notify: false },
+        router: { models: [{ choice: { effort: 'max' } }], readProject: true, notify: true, workerMessages: false },
       },
     ],
     [

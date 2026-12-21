@@ -73,6 +73,31 @@ export function decisionRow(tx: Tx, coordinatorId: string, n: number): DecisionR
 }
 
 /**
+ * The links that name a Question answer: a Question, or an entry the user answered Questions in. Call it
+ * after missingIds, so every entry named here exists and is visible to the Router.
+ */
+export function answerLinks(tx: Tx, coordinatorId: string, ids: string[]): string[] {
+  const seqs = ids.flatMap((id) => entrySeq(id) ?? []);
+  const answers = new Set(
+    seqs.length
+      ? tx
+          .select({ seq: crdEntries.seq })
+          .from(crdEntries)
+          .where(
+            and(
+              eq(crdEntries.coordinatorId, coordinatorId),
+              inArray(crdEntries.seq, seqs),
+              eq(crdEntries.kind, 'user.answer'),
+            ),
+          )
+          .all()
+          .map((row) => entryId(row.seq))
+      : [],
+  );
+  return ids.filter((id) => id.startsWith('Q') || answers.has(id));
+}
+
+/**
  * The ids (E:129, D12, Q4, A3) among these that name nothing of this coordinator. An entry hidden from the
  * Router (entries.ts) is none.
  */

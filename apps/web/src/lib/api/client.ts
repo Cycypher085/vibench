@@ -55,6 +55,7 @@ import type {
   CoordinatorRenameResponse,
   CoordinatorRetryResponse,
   CoordinatorRouterModelInput,
+  CoordinatorRouterThresholdInput,
   CoordinatorRouterSwitchResponse,
   CoordinatorCancelMessageResponse,
   CoordinatorWorkerActionResponse,
@@ -260,7 +261,37 @@ export function retryQuery(failureCount: number, error: unknown): boolean {
   return failureCount < 2;
 }
 
+/** Same set as Server domain/issue-sessions/writes.ts failureDelivery(). */
+export function deliveryUnknownCode(code: string) {
+  return ['send_unknown', 'command_timeout', 'dispatcher_disconnected'].includes(code);
+}
+
+export interface RequestFailure {
+  write: boolean;
+  kind: 'unknown' | 'network' | 'version' | 'http' | 'invalid' | 'refused';
+  status?: '4xx' | '5xx';
+}
+
+function requestFailure(method: string, error: unknown): RequestFailure {
+  const write = method !== 'GET';
+  if (!(error instanceof ApiError)) return { write, kind: 'invalid' };
+  if (error instanceof VersionMismatchError) return { write, kind: 'version' };
+  const status =
+    error.status >= 500 && error.status < 600 ? '5xx' : error.status >= 400 && error.status < 500 ? '4xx' : undefined;
+  if (
+    write &&
+    (error instanceof OutcomeUnknownError ||
+      error instanceof UnconfirmedResponseError ||
+      deliveryUnknownCode(error.code))
+  )
+    return { write, kind: 'unknown', status };
+  if (error.code === 'agent_check_unanswered') return { write, kind: 'refused', status };
+  return { write, kind: error.code === 'network_error' ? 'network' : 'http', status };
+}
+
 export interface ApiClientOptions {
+  /** Capture the login generation before the request. Only classified failures leave the client. */
+  observeFailure?: () => ((failure: RequestFailure) => void) | undefined;
   /** The version gate's fetch in the app: it adds the versions and checks every response before it comes back. */
   fetch?: (input: string, init?: RequestInit) => Promise<Response>;
   /** Called when the login is gone (401 unauthorized), before the error is thrown. */
@@ -274,6 +305,7 @@ export interface ItemsQuery {
   limit?: number;
 }
 
+import type { ContextDirectory, ContextPage, ContextRecord, ContextSearch, ContextRow } from '@vibench/http';
 export type ApiClient = ReturnType<typeof createApiClient>;
 
 /** The server's HTTP API, see kb/docs/server-api.md. */
@@ -315,12 +347,24 @@ export function createApiClient(options: ApiClientOptions = {}) {
   }
 
   async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-    const response = await send(method, path, body, undefined, signal);
-    if (response.status === 204) return undefined as T;
+    const probe =
+      path.startsWith('/api/auth/') ||
+      path === '/api/relay/status' ||
+      path === '/api/usage/pages' ||
+      path.endsWith('/presence') ||
+      path.endsWith('/read') ||
+      path.startsWith('/api/stream/');
+    const observe = probe ? undefined : options.observeFailure?.();
+    let response: Response | undefined;
     try {
+      response = await send(method, path, body, undefined, signal);
+      if (response.status === 204) return undefined as T;
       return (await response.json()) as T;
     } catch (error) {
-      throw bodyFailure(response, error);
+      const failure = response ? bodyFailure(response, error) : error;
+      if (!signal?.aborted && !(failure instanceof DOMException && failure.name === 'AbortError'))
+        observe?.(requestFailure(method, failure));
+      throw failure;
     }
   }
 
@@ -609,6 +653,19 @@ export function createApiClient(options: ApiClientOptions = {}) {
       request<Record<string, never>>('PUT', `${coordinatorPath(id)}/presence`, input),
     markCoordinatorRead: (id: string, input: CoordinatorReadInput) =>
       request<CoordinatorReadResponse>('PUT', `${coordinatorPath(id)}/read`, input),
+    inspectContext: (id: string, signal: AbortSignal) => {
+      const base = coordinatorPath(id) + '/context';
+      const session = (sid: string) => base + '/sessions/' + encodeURIComponent(sid);
+      return {
+        directory: () => get<ContextDirectory>(base, signal),
+        page: (sid: string, q: { before?: string; after?: string; around?: string } = {}) =>
+          get<ContextPage>(session(sid) + queryString(q), signal),
+        record: (sid: string, key: string, cursor?: number) =>
+          get<ContextRecord>(session(sid) + '/records/' + encodeURIComponent(key) + queryString({ cursor }), signal),
+        call: (seq: number) => get<ContextRow>(base + '/calls/' + seq, signal),
+        search: (input: ContextSearch) => request<ContextPage>('POST', base + '/search', input, signal),
+      };
+    },
     getCoordinatorThread: (id: string, query: CoordinatorThreadQuery = {}) =>
       get<CoordinatorThreadPage>(`${coordinatorPath(id)}/thread${queryString(query)}`),
     /** One entry with its content in full: a page cuts short what is over 64 KiB (`truncated`). */
@@ -643,6 +700,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
     /** Interrupts the Worker's turn; 409 coordinator_worker_not_working when it has none. */
     interruptCoordinatorWorker: (id: string, name: string) =>
       post<CoordinatorWorkerActionResponse>(`${coordinatorPath(id)}/workers/${encodeURIComponent(name)}/interrupt`),
+    archiveCoordinatorWorker: (id: string, name: string) =>
+      post<CoordinatorWorkerActionResponse>(`${coordinatorPath(id)}/workers/${encodeURIComponent(name)}/archive`),
     takeOverCoordinatorWorker: (id: string, name: string) =>
       post<CoordinatorWorkerActionResponse>(`${coordinatorPath(id)}/workers/${encodeURIComponent(name)}/take-over`),
     handBackCoordinatorWorker: (id: string, name: string, summary = true) =>
@@ -681,6 +740,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
     /** A new Router session: now when it stopped on a batch, else at its next batch; none before it started. */
     switchCoordinatorRouterModel: (id: string, input: CoordinatorRouterModelInput) =>
       post<CoordinatorRouterSwitchResponse>(`${coordinatorPath(id)}/router/switch-model`, input),
+    setCoordinatorRouterThreshold: (id: string, input: CoordinatorRouterThresholdInput) =>
+      post<CoordinatorRetryResponse>(`${coordinatorPath(id)}/router/switch-threshold`, input),
     switchCoordinatorRouter: (id: string) =>
       post<CoordinatorRouterSwitchResponse>(`${coordinatorPath(id)}/router/switch-session`),
     /** A new session for a full-context Worker at its next input. */
@@ -1115,6 +1176,7 @@ function queryString(
     | ItemsQuery
     | CoordinatorThreadQuery
     | { have?: string }
+    | { before?: string; after?: string; around?: string; cursor?: number }
     | CoordinatorWorkerItemsQuery,
 ): string {
   const params = new URLSearchParams();

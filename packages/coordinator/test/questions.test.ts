@@ -154,7 +154,6 @@ it('commits a linked Question and one notice, and sends the exact answer to the 
   const askedEntry = w.thread(id).at(-1)!.seq;
   expect(w.coordinators.questions(id)[0]).toMatchObject({ n: 1, askedEntry, links: [], status: 'open' });
   expect(w.thread(id).at(-1)!.links).toEqual(['Q1']);
-  expect(call('record_decision', { chose: 'wait', why: 'answer needed', links: ['Q1'] }).ok).toBe(true);
   const foreign = w.create();
   w.say(foreign, 'go');
   await w.settle();
@@ -180,6 +179,25 @@ it('commits a linked Question and one notice, and sends the exact answer to the 
   w.router.play();
   await w.settle();
   expect(w.router.sent.at(-1)!.text).toContain('Q1\nOption: b\n' + text);
+});
+it('refuses a Decision that only repeats a Question answer, and keeps one that changes an existing Decision', async () => {
+  const { w, id, call } = await start();
+  call('ask_user', ask);
+  const answered = answer(w, id, 1, { option: 'b' }, 'alice');
+  const said = w.say(id, 'Use Stripe from now on.');
+  const decisions = () => w.coordinators.decisions(id).length;
+  for (const links of [['Q1'], ['E:' + answered], ['Q1', 'E:' + said]]) {
+    const result = call('record_decision', { chose: 'b', why: 'The user answered Q1.', links });
+    expect(result).toMatchObject({ ok: false, reason: expect.stringContaining('Question') });
+  }
+  expect(decisions()).toBe(0);
+  expect(call('record_decision', { chose: 'Stripe', why: 'Said in chat.', links: ['E:' + said] })).toMatchObject({
+    ok: true,
+    text: 'Recorded D1.',
+  });
+  for (const links of [['Q1', 'D1'], ['E:' + answered, 'D1']])
+    expect(call('record_decision', { chose: 'Not Stripe', why: 'Q1 ends D1.', links }).ok).toBe(true);
+  expect(decisions()).toBe(3);
 });
 it('rejects invalid questions and answers, preserves open cards through end and records cancellation once', async () => {
   const { w, id, call } = await start();

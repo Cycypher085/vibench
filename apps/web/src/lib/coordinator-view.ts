@@ -29,6 +29,7 @@ const UNSEEN: Omit<CoordinatorWorkerObservation, 'name'> = {
   lastMessage: null,
   backgroundTasks: null,
   lastTurnEndedAt: null,
+  lastActivityAt: null,
   contextUsage: null,
 };
 

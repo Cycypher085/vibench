@@ -150,7 +150,7 @@ it('persists only the ordered prefix and original text, with the same offsets in
   const { coordinator, firstSeq } = await host.startDeck({ projectId: project.id, text, issueIds }, user);
   const id = coordinator.summary.id;
   expect(coordinator.summary.title).toBeNull();
-  expect(coordinator.meta.features.notify_router).toBe(true);
+  expect(coordinator.meta.features.notify_router).toBe(false);
   const prefix = 'Work on #2, #1.';
   const full = prefix + '\n\n' + text;
   const start = { firstSeq, prefixEnd: prefix.length, userTextStart: prefix.length + 2 };

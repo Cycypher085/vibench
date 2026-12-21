@@ -1,3 +1,4 @@
+import { ITEM_NAMES } from '../../lib/start-preference.ts';
 import { Info } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import type { AgentEntry, CoordinatorPreference } from '@/lib/api/types.ts';
@@ -43,8 +44,12 @@ export function CoordinatorNote({ children }: { children: ReactNode }) {
         <b>读项目</b>：可以读时，它会自己看文件、运行命令来核对，但不改代码。每一轮会慢一些，也多用一些额度。
       </p>
       <p>
-        <b>Worker 中途通知</b>：接收时，Worker
-        做到一半有发现可以先告诉它。这不会打断它，它下次处理消息时才看到。
+        <b>{ITEM_NAMES.notify}</b>：接收时，Worker 做到一半遇到要 Coordinator 现在处理的事可以先告诉它，Coordinator
+        会马上开始一轮来处理，不用等 Worker 做完。每条通知多用一轮的额度。
+      </p>
+      <p>
+        <b>{ITEM_NAMES.messages}</b>：允许时，Worker
+        之间可以直接互相发消息来协调，比如告诉对方自己改了哪些文件。Coordinator 看得到这些消息，但不会因此开始新的一轮。
       </p>
       <p>{children}</p>
     </>
@@ -54,9 +59,7 @@ export function CoordinatorNote({ children }: { children: ReactNode }) {
 export function GuidelinesNote({ children }: { children: ReactNode }) {
   return (
     <>
-      <p>
-        Guidelines 是你给 Coordinator 定的规矩，例如什么时候要验证、什么时候先问你。它每次安排工作都会照着做。
-      </p>
+      <p>Guidelines 是你给 Coordinator 定的规矩，例如什么时候要验证、什么时候先问你。它每次安排工作都会照着做。</p>
       <p>{children}</p>
     </>
   );
@@ -120,7 +123,17 @@ export function Faults({ faults }: { faults: readonly SourceFault[] }) {
 }
 
 /** The Coordinator's settings or the Workers', under its name, what it does and an ⓘ. */
-export function Group({ name, about, note, children }: { name: string; about: string; note: ReactNode; children: ReactNode }) {
+export function Group({
+  name,
+  about,
+  note,
+  children,
+}: {
+  name: string;
+  about: string;
+  note: ReactNode;
+  children: ReactNode;
+}) {
   const { button, note: opened } = useNote(name, note);
   return (
     <section className="pf-rows" aria-label={name}>
@@ -187,13 +200,7 @@ export function Guidelines({ text, note, mark }: { text: string; note: ReactNode
   return (
     <>
       {text ? (
-        <FoldedRow
-          name={name}
-          lead={own}
-          line={text}
-          open={open}
-          onToggle={() => setOpen(!open)}
-        />
+        <FoldedRow name={name} lead={own} line={text} open={open} onToggle={() => setOpen(!open)} />
       ) : (
         <Row name={name}>
           {own}

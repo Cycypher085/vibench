@@ -33,6 +33,9 @@ export const paths = {
     }`,
   coordinatorArtifact: (id: string, version: string) =>
     `/coordinators/${encodeURIComponent(id)}?artifact=${encodeURIComponent(version)}`,
+  /** Private inspection links carry only an optional Thread sequence number. */
+  coordinatorContext: (id: string, call?: number) =>
+    `/coordinators/${encodeURIComponent(id)}/context` + (call ? '#call=' + call : ''),
   /** A Coordinator's work report: the chart, and the replay behind it. */
   coordinatorReport: (id: string) => `/coordinators/${encodeURIComponent(id)}/report`,
   coordinatorReportPublish: (id: string) => `/coordinators/${encodeURIComponent(id)}/report/publish`,
@@ -55,8 +58,10 @@ export const v1 = {
   account: () => '/v1/account',
   connection: () => '/v1/connection',
   cliAuthorize: (code?: string) => '/v1' + paths.cliAuthorize(code),
-  herdr: (selection?: { device: string; pane: string }) => `/v1/herdr${selection ? `?${new URLSearchParams(selection)}` : ''}`,
-  herdrAgent: (deviceId: string, paneId: string) => `/v1/herdr/${encodeURIComponent(deviceId)}/${encodeURIComponent(paneId)}`,
+  herdr: (selection?: { device: string; pane: string }) =>
+    `/v1/herdr${selection ? `?${new URLSearchParams(selection)}` : ''}`,
+  herdrAgent: (deviceId: string, paneId: string) =>
+    `/v1/herdr/${encodeURIComponent(deviceId)}/${encodeURIComponent(paneId)}`,
   devices: () => '/v1/devices',
   device: (deviceId: string) => `/v1/devices/${deviceId}`,
   /** The list of the prompts the user can change, one copy for the account, and the session templates. */

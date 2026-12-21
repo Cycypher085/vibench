@@ -1,14 +1,14 @@
 import { entryId } from '../entry-id.ts';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { WORKER_HANDBACK, workerMessage, workerSwitchInput } from '@vibench/prompts';
+import { WORKER_HANDBACK, workerMessage, workerPeerMessage, workerSwitchInput } from '@vibench/prompts';
 import type { SessionState } from '@vibench/sessions';
-import { allTasks } from '../components/tasks.ts';
+import { taskRow } from '../components/tasks.ts';
 import { batchSuffix, userWords } from '../composer/batch.ts';
 import { workerBrief } from '../composer/brief.ts';
 import { workerComposer } from '../composer/first-input.ts';
 import { coordinatorRow, type Ctx } from '../context.ts';
 import type { Tx } from '../host.ts';
-import { crdEntries, crdWorkerSessions, type WorkerSessionRow } from '../schema.ts';
+import { crdAssignments, crdEntries, crdWorkerSessions, type WorkerSessionRow } from '../schema.ts';
 import {
   endWorkerSession,
   insertEntry,
@@ -98,6 +98,8 @@ function followed(ctx: Ctx, tx: Tx, id: string, seq: number): string | null {
     .where(and(eq(crdEntries.coordinatorId, id), eq(crdEntries.seq, seq)))
     .get()!;
   if (entry.kind === 'router.call' && entry.content.tool === 'open_worker') return null;
+  if (entry.kind === 'worker.message' && entry.to !== 'router')
+    return workerPeerMessage(entry.from, String(entry.content.text));
   if (entry.kind === 'user.message') return userWords(tx, entry);
   if (entry.kind === 'system.event' && entry.content.event === 'handed_back' && entry.content.summary !== false)
     return WORKER_HANDBACK;
@@ -105,12 +107,24 @@ function followed(ctx: Ctx, tx: Tx, id: string, seq: number): string | null {
     ctx.log.warn('words after a lost brief of a kind not carried', { coordinatorId: id, seq, kind: entry.kind });
     return null;
   }
-  const args = (entry.content.args ?? {}) as { message?: unknown; task?: unknown };
-  const n = typeof args.task === 'string' ? Number(args.task.slice(1)) : undefined;
-  return workerMessage(
-    String(args.message ?? ''),
-    allTasks(tx, id).find((t) => t.n === n),
-  );
+  const args = (entry.content.args ?? {}) as { message?: unknown; name?: unknown; task?: unknown };
+  // The Router may have supplied a task on a follow-up. Only actual assignments carried a hint.
+  const assignment =
+    typeof args.task === 'string' &&
+    typeof args.name === 'string' &&
+    tx
+      .select({ task: crdAssignments.task })
+      .from(crdAssignments)
+      .where(
+        and(
+          eq(crdAssignments.coordinatorId, id),
+          eq(crdAssignments.worker, args.name),
+          eq(crdAssignments.task, Number(args.task.slice(1))),
+          eq(crdAssignments.entry, seq),
+        ),
+      )
+      .get();
+  return workerMessage(String(args.message ?? ''), assignment ? taskRow(tx, id, assignment.task) : undefined);
 }
 
 /**

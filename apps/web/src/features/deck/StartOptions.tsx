@@ -29,6 +29,7 @@ import {
   ITEM_NAMES,
   type ModelRow,
   modelRow,
+  MESSAGES_OPTIONS,
   NOTIFY_OPTIONS,
   optionWords,
   READ_OPTIONS,
@@ -69,7 +70,8 @@ type Status = ReturnType<typeof useStartDirectory>;
 /** Why the files could not be read, with the device's own errors in the page's words. */
 function readWords(read: UseQueryResult<CoordinatorPreference>, device: string | undefined): string | undefined {
   const { error } = read;
-  if (error instanceof ApiError) return deviceErrorWords(error, { device, retry: '读一次' })?.title ?? errorWords(error);
+  if (error instanceof ApiError)
+    return deviceErrorWords(error, { device, retry: '读一次' })?.title ?? errorWords(error);
   return error ? errorWords(error) : read.isPaused ? '连接中断' : undefined;
 }
 
@@ -106,7 +108,7 @@ export function StartOptions({
       <Source read={read} failed={failed} />
       {loading ? (
         <div className="pf-rows" aria-hidden>
-          {['模型', ITEM_NAMES.read, ITEM_NAMES.notify].map((name) => (
+          {['模型', ITEM_NAMES.read, ITEM_NAMES.notify, ITEM_NAMES.messages].map((name) => (
             <Row key={name} name={name}>
               <i className="dk-so-blank" />
             </Row>
@@ -122,7 +124,9 @@ export function StartOptions({
               <button
                 type="button"
                 className="pf-link"
-                onClick={() => edit({ routerModel: undefined, routerMode: undefined, notify: undefined })}
+                onClick={() =>
+                  edit({ routerModel: undefined, routerMode: undefined, notify: undefined, messages: undefined })
+                }
               >
                 全部恢复
               </button>
@@ -168,7 +172,9 @@ function Source({ read, failed }: { read: UseQueryResult<CoordinatorPreference>;
       {source && failed && <p className="pf-say red">重新读取没成功，下面是上次读到的：{failed}</p>}
       {source && <Faults faults={source.faults} />}
       {!source && (
-        <p className="pf-say">{failed ? '连上以后再读一次。也可以先在下面指定，没指定的开工时按配置文件。' : '不用等它，可以直接开工。'}</p>
+        <p className="pf-say">
+          {failed ? '连上以后再读一次。也可以先在下面指定，没指定的开工时按配置文件。' : '不用等它，可以直接开工。'}
+        </p>
       )}
       {source && note}
     </>
@@ -209,7 +215,9 @@ function CoordinatorRows({
         />
         {model ? (
           <Original
-            words={file && (file.kind === 'none' ? `配置文件里的 ${file.text}` : `原来是 ${fileModel(file, directory.data)}`)}
+            words={
+              file && (file.kind === 'none' ? `配置文件里的 ${file.text}` : `原来是 ${fileModel(file, directory.data)}`)
+            }
             restore={() => edit({ routerModel: undefined })}
           />
         ) : !draft.routerModel && file?.kind === 'none' ? (
@@ -234,6 +242,14 @@ function CoordinatorRows({
         file={router?.notify}
         changed={changed.includes('notify')}
         onChange={(notify) => edit({ notify })}
+      />
+      <Switch
+        name={ITEM_NAMES.messages}
+        options={MESSAGES_OPTIONS}
+        value={draft.messages}
+        file={router?.workerMessages}
+        changed={changed.includes('messages')}
+        onChange={(messages) => edit({ messages })}
       />
       {preference && (
         <Guidelines

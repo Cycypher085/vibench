@@ -109,7 +109,18 @@ export const FixedWorkerInfo: Story = {
     expect(pane().scrollTop).toBeGreaterThan(0);
     expect(below()).toBeLessThan(2);
     await userEvent.click(session.getByRole('button', { name: 'long 的信息' }));
-    expect(session.getByRole('dialog', { name: 'Worker 信息' })).toHaveTextContent('只有 advisor');
+    const card = session.getByRole('dialog', { name: 'Worker 信息' });
+    expect(card).toHaveTextContent('不按用量换会话');
+    const archive = within(card).getByRole('button', { name: '归档 Worker' });
+    await userEvent.click(archive);
+    expect(within(card).getByRole('button', { name: '确认归档' })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(archive).toHaveFocus());
+    await userEvent.click(within(card).getByRole('button', { name: '查看换会话规则' }));
+    const rules = await within(document.body).findByRole('dialog', { name: '什么时候换会话' });
+    expect(rules).toHaveTextContent('原会话无法恢复');
+    await userEvent.keyboard('{Escape}');
+    expect(card).toBeVisible();
     await frames();
     expect(below()).toBeLessThan(2);
   },

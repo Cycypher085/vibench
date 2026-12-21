@@ -294,6 +294,7 @@ type SystemEvent =
   | { event: 'taken_over'; worker: string }
   | { event: 'handed_back'; worker: string; summary?: false }
   | { event: 'worker_reactivated'; worker: string }
+  | { event: 'worker_archived'; worker: string }
   | { event: 'interrupt_requested'; worker: string }
   | { event: 'router_waiting'; reason: Omit<CoordinatorRouterReason, 'entry'> }
   | { event: 'router_stopped'; reason: Omit<CoordinatorRouterReason, 'entry'>; batch?: number; attempt?: number }
@@ -332,7 +333,7 @@ type SystemEvent =
           }
         | { event: 'waiting'; wait: 'usage_limit' | DeviceWait; since: string; waitSeq?: number }
         | { event: 'resumed'; wait: 'usage_limit' | DeviceWait; waitSeq?: number }
-        | { event: 'input_failed' | 'input_unknown'; automatic: boolean; error: SessionError | null }
+        | { event: 'input_failed' | 'input_unknown'; from?: string; automatic: boolean; error: SessionError | null }
       ))
   /** The user's words at entry could not be put on the device; they were dropped (held: 'dropped'). */
   | {
@@ -364,7 +365,7 @@ interface EntryContent {
     | BuiltinRouterCall;
   'router.turn_end': { reply: string; contextUsage?: ContextUsage };
   'worker.call': ToolCall;
-  /** notify_router during a turn. Visible immediately, carried as info in the next batch. */
+  /** Mid-turn notification (act, formerly info) or peer input (info). */
   'worker.message': { text: string };
   'worker.turn_end': WorkerTurnEnd;
 }
@@ -489,7 +490,7 @@ export interface CreateCoordinatorInput {
   provider?: ClaudeProvider | null;
   /** Omitted settings come from coordinator.yaml. */
   routerModel?: CoordinatorModelChoice;
-  features?: { notify_router?: boolean };
+  features?: { notify_router?: boolean; worker_messages?: boolean };
   routerMode?: CoordinatorRouterMode;
 }
 
@@ -505,7 +506,7 @@ export interface CoordinatorMeta {
   titleSetBy: CoordinatorStatus['titleSetBy'];
   /** The setting for the next Router session. */
   routerMode: Open<CoordinatorRouterMode>;
-  features: Record<string, boolean>;
+  features: Record<string, boolean> & { notify_router: boolean; worker_messages: boolean };
   /** The Router, fallback, and per-role defaults captured for this Coordinator. */
   defaults: Record<string, CoordinatorAgentChoice> & {
     router: CoordinatorAgentChoice;
@@ -559,6 +560,8 @@ export interface CoordinatorWorkerObservation {
   lastMessage: { text: string; at: string; seq: number } | null;
   backgroundTasks: number | null;
   lastTurnEndedAt: string | null;
+  /** Latest input, output or turn boundary on the current session, if observed. */
+  lastActivityAt: string | null;
   contextUsage: (ContextUsage & { at: string }) | null;
 }
 
@@ -577,6 +580,8 @@ export interface CoordinatorRouterVNext extends CoordinatorRouter {
     observedEffort: string | null;
     /** API 122. */
     contextUsage: (ContextUsage & { at: string }) | null;
+    /** Only this registration. An explicit override can equal a later host default. */
+    contextSwitch: { defaultTokens: number; overrideTokens: number | null; tokens: number; measured: boolean };
   } | null;
   needsUser: boolean;
   /** Automatic retries of the current block, or zero when no block is processing. */
@@ -838,7 +843,7 @@ export interface CoordinatorEntryCommandResponse {
 export type CoordinatorMessageResponseVNext = CoordinatorEntryCommandResponse;
 /** POST /api/coordinators/:id/messages/:seq/cancel, an empty body. The entry as it is now: cancelled. */
 export type CoordinatorCancelMessageResponse = CoordinatorEntryCommandResponse;
-/** Interrupt or hand back a Worker. The entry records the accepted request. */
+/** Interrupt, archive, take over or hand back a Worker. The entry records the accepted request. */
 export type CoordinatorWorkerActionResponse = CoordinatorEntryCommandResponse;
 
 export interface CoordinatorRetryResponseVNext {
@@ -870,6 +875,14 @@ export interface CoordinatorRenameResponse {
 
 /** Agent, Model and Effort as the user picks them for a Coordinator; a null effort is not specified. */
 export type CoordinatorRouterModelInput = { model: CoordinatorModelChoice } | { followFile: true };
+
+export interface CoordinatorRouterThresholdInput {
+  sessionId: string;
+  expectedOverrideTokens: number | null;
+  windowTokens: number | null;
+  /** A whole number of thousands of tokens, or null to follow the host default. */
+  tokens: number | null;
+}
 
 export interface CoordinatorModelChoice {
   agent: AgentId;
@@ -912,7 +925,7 @@ export interface CoordinatorPreference {
   files: CoordinatorPreferenceFile[];
   appliedAt: string;
   overrides: { path: string; by: 'start' | 'session' | 'user' }[];
-  router: { models: CoordinatorPreferredModel[]; readProject: boolean; notify: boolean };
+  router: { models: CoordinatorPreferredModel[]; readProject: boolean; notify: boolean; workerMessages: boolean };
   worker: { models: CoordinatorPreferredModel[] };
   roles: CoordinatorRolePreference[];
   guidelines: string;

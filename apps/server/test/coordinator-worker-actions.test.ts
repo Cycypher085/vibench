@@ -41,7 +41,7 @@ async function setup(testServer?: TestServer) {
   await started(dispatcher, worker);
   const firstInput = (await dispatcher.waitForCommand('session.send', 1)).payload;
   const say = (body: Record<string, unknown>) => api.post<CoordinatorMessageResponse>(`${path}/messages`, body);
-  const action = (name: 'interrupt' | 'hand-back' | 'take-over', who = workerName) =>
+  const action = (name: 'interrupt' | 'hand-back' | 'take-over' | 'archive', who = workerName) =>
     api.post<CoordinatorWorkerActionResponse>(
       `${path}/workers/${who}/${name}`,
       name === 'hand-back' ? { summary: true } : undefined,
@@ -78,6 +78,45 @@ async function setup(testServer?: TestServer) {
     items,
   };
 }
+
+it('names the Task that needs another implementer before the user can archive its Worker', async () => {
+  const { action, call, detail } = await setup();
+  expect(call('create_task', { title: 'Check', content: 'Check this.' }).ok).toBe(true);
+  expect(call('message_worker', { task: 'T1', name: workerName, message: 'Check this.' }).ok).toBe(true);
+  expect(await action('archive')).toMatchObject({
+    status: 409,
+    body: {
+      error: { code: 'coordinator_worker_last_implementer', message: expect.stringContaining('T1 的唯一执行者') },
+    },
+  });
+  expect((await detail()).workers[0]?.status).toBe('active');
+});
+
+it('archives a Worker from the page and returns a wake-up event only once', async () => {
+  const { action, detail, thread, server, path } = await setup();
+  expect(await action('archive', 'missing')).toMatchObject(error(404, 'not_found'));
+  const result = await action('archive');
+  expect(result).toMatchObject({
+    status: 200,
+    body: {
+      rev: expect.any(Number),
+      entry: {
+        kind: 'system.event',
+        expects: 'act',
+        to: 'router',
+        links: [workerName],
+        content: { event: 'worker_archived', worker: workerName },
+      },
+    },
+  });
+  expect((await detail()).workers[0]?.status).toBe('archived');
+  expect(await action('archive')).toMatchObject(error(409, 'coordinator_worker_archived'));
+  expect(
+    (await thread()).filter((e) => e.kind === 'system.event' && e.content.event === 'worker_archived'),
+  ).toHaveLength(1);
+  await server.api.post(`${path}/end`);
+  expect(await action('archive')).toMatchObject(error(409, 'coordinator_ended'));
+});
 
 it('patches Worker display, publishes the changed registration and rejects invalid edits', async () => {
   const { server, path, detail, call, id, turnEnds, firstInput, settle } = await setup();
@@ -420,6 +459,10 @@ it('two sessions of one Worker: each read on its own by its number, the current 
   await started(dispatcher, second);
   const secondInput = (await dispatcher.waitForCommand('session.send', 3)).payload;
   await dispatcher.waitForAck(second, dispatcher.emit('event.session.message.assistant', { sessionId: second }).seq);
+  const overview = (await fullOverview(api, path)).body;
+  expect(overview.workerStates.find(({ name }) => name === 'helper')?.lastActivityAt).toBe(
+    server.runtime.agentSessions.sessions.get(second)!.lastOutputAt,
+  );
   // The device numbers items of all its sessions in one run; the replica keys them by session and number. Two devices
   // may well number two items alike: the earlier session is given one with the number the later one's text has.
   const db = server.runtime.db;

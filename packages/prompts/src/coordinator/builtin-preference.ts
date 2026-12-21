@@ -1,4 +1,4 @@
-export const BUILTIN_PREFERENCE_YAML = `coordinator: { models: [sonnet, sol/medium, gemini-neon/medium, gemini-hydrogen/high], read_project: false, notify: true }
+export const BUILTIN_PREFERENCE_YAML = `coordinator: { models: [sonnet, sol/medium, gemini-neon/medium, gemini-hydrogen/high], read_project: false, notify: false, worker_messages: true }
 worker: { models: [sonnet, sol/medium, gemini-neon/medium, gemini-hydrogen/high] }
 roles:
   - name: plan

@@ -73,6 +73,43 @@ export function LeftColumn({
   useEffect(() => {
     if (focusTask !== null) taskFocused.current?.scrollIntoView({ block: 'nearest' });
   }, [focusTask]);
+  // Keep the fold state when the first Flag opens or the last one closes.
+  const flagsSection = (
+    <Section key="flags" title="Flags" count={openFlags.length} reveal={focusFlag}>
+      {openFlags.length === 0 ? (
+        <p className="sec-empty">没有 Flag</p>
+      ) : (
+        <div className="rows">
+          {openFlags.map((flag) => (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              key={flag.n}
+              ref={flag.n === focusFlag ? focused : undefined}
+              className={`row${flag.n === focusFlag ? ' fresh' : ''}`}
+              data-flag={`F${flag.n}`}
+              onClick={() => onRecord(`F${flag.n}`)}
+            >
+              <span className={`ico${flag.blocking ? ' amber' : ''}`}>
+                <Ic name="flag" />
+              </span>
+              <span className="main">
+                <span className="t1">
+                  <span className="id">F{flag.n}</span>
+                  {flag.title}
+                </span>
+                <span className="t2">
+                  {flag.blocking ? <span className="amber">挡着工作 · </span> : null}
+                  {flag.impact}
+                </span>
+              </span>
+              <span className="tm">{shortSpan(flag.createdAt, now)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Section>
+  );
   return (
     <aside className="col left" aria-label="Coordinator 的 component" inert={list?.open}>
       {phone ? (
@@ -97,40 +134,7 @@ export function LeftColumn({
         <Section title="Status" meta={status.updatedAt ? `${formatClock(status.updatedAt)} 更新` : null}>
           <StatusBody status={status} workers={workers} onWorker={onWorker} />
         </Section>
-        <Section title="Flags" count={openFlags.length} reveal={focusFlag}>
-          {openFlags.length === 0 ? (
-            <p className="sec-empty">没有 Flag</p>
-          ) : (
-            <div className="rows">
-              {openFlags.map((flag) => (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  key={flag.n}
-                  ref={flag.n === focusFlag ? focused : undefined}
-                  className={`row${flag.n === focusFlag ? ' fresh' : ''}`}
-                  data-flag={`F${flag.n}`}
-                  onClick={() => onRecord(`F${flag.n}`)}
-                >
-                  <span className={`ico${flag.blocking ? ' amber' : ''}`}>
-                    <Ic name="flag" />
-                  </span>
-                  <span className="main">
-                    <span className="t1">
-                      <span className="id">F{flag.n}</span>
-                      {flag.title}
-                    </span>
-                    <span className="t2">
-                      {flag.blocking ? <span className="amber">挡着工作 · </span> : null}
-                      {flag.impact}
-                    </span>
-                  </span>
-                  <span className="tm">{shortSpan(flag.createdAt, now)}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </Section>
+        {openFlags.length > 0 && flagsSection}
         <Section title="Tasks" count={rows.open.length + rows.finished.length} reveal={focusTask}>
           <TaskList
             rows={rows}
@@ -142,6 +146,8 @@ export function LeftColumn({
             onRecord={onRecord}
           />
         </Section>
+        <ArtifactSection workers={workers} artifacts={artifacts} now={now} />
+        {openFlags.length === 0 && flagsSection}
         <Section title="Decisions" count={decisions.length}>
           {decisions.length === 0 ? (
             <p className="sec-empty">还没有 Decision</p>
@@ -171,7 +177,6 @@ export function LeftColumn({
             </div>
           )}
         </Section>
-        <ArtifactSection workers={workers} artifacts={artifacts} now={now} />
         {settings}
       </div>
     </aside>

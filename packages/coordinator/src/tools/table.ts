@@ -52,7 +52,7 @@ export interface ToolOutput {
 
 /** Refusal after recording a fact independent of the requested action. */
 interface CommittedRefusal {
-  committedRefusal: WorkRefusal;
+  committedRefusal: WorkRefusal | string;
 }
 
 export interface ToolDef<Args = unknown> {
@@ -267,7 +267,12 @@ function runCall(
         composeToolRejection({ kind: 'failed', message: error instanceof Error ? error.message : String(error) }),
       );
     }
-    if ('committedRefusal' in output) return rejected(workRefusalText(output.committedRefusal));
+    if ('committedRefusal' in output)
+      return rejected(
+        typeof output.committedRefusal === 'string'
+          ? output.committedRefusal
+          : workRefusalText(output.committedRefusal),
+      );
     const links = worker && tool.sideEffect ? [worker.name, ...(output.links ?? [])] : (output.links ?? []);
     const content: RouterCallContent = tool.sideEffect
       ? { tool: name, args, result: output.text }

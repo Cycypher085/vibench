@@ -7,8 +7,6 @@ If the answer needs more than a reply, write it as a Markdown file in /vb/coordi
 Other active Workers:
 other · /work/app
 
-Use notify_router only for a finding the Router should know while you keep working. Use add_task_note for progress on a Task. If you need an answer or have finished, say so in your final reply.
-
 Task T1: first
 full task body
 

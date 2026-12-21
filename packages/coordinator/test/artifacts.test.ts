@@ -14,7 +14,7 @@ import { seam } from './support/world.ts';
 // kb/plans/coordinator/artifacts.md「测试与验证」and「审阅之后的修订」: submit_artifact, the turn's
 // artifacts, reading them, and what a reply mentions.
 
-async function world(options: { deviceHome?: string } = {}) {
+async function world(options: { deviceHome?: string } = {}, role?: string) {
   const device = new FakeDeviceFiles();
   const files = new FakeFiles();
   const router = new ScriptedRouter();
@@ -24,7 +24,10 @@ async function world(options: { deviceHome?: string } = {}) {
   await w.settle();
   const caller = router.unplayed()[0]!;
   const routerCall = (tool: string, args: unknown) => w.coordinators.callTool(caller, tool, args);
-  expect(routerCall('open_worker', { name: 'builder', message: 'go' }).ok).toBe(true);
+  if (role) expect(routerCall('create_task', { title: 'Draft', content: 'Prepare' }).ok).toBe(true);
+  expect(routerCall('open_worker', { name: 'builder', message: 'go', ...(role && { role, task: 'T1' }) }).ok).toBe(
+    true,
+  );
   await w.settle();
   const sid = currentSession(w.db, id, 'builder')!.sessionId;
   const submit = (args: unknown, session = sid) =>
@@ -33,6 +36,63 @@ async function world(options: { deviceHome?: string } = {}) {
   const artifacts = () => w.db.select().from(crdArtifacts).where(eq(crdArtifacts.coordinatorId, id)).all();
   return { w, id, sid, device, files, submit, calls, artifacts, routerCall, caller, router };
 }
+
+describe('approval reminder', () => {
+  async function delivered(role: string) {
+    const t = await world({}, role);
+    for (const body of ['draft', 'revision']) {
+      t.device.write('/work/app/spec.md', body);
+      expect((await t.submit({ path: 'spec.md', title: 'Spec' })).ok).toBe(true);
+    }
+    await t.w.turn(t.id, { sessionId: t.sid, reply: 'Ready' });
+    t.router.play();
+    await t.w.settle();
+    expect(t.router.unplayed()[0]!.text).toContain('A1-2');
+    return t;
+  }
+
+  for (const role of ['design', 'plan']) {
+    it(`nudges once for ${role} after prose, even with a refused question and nonblocking Flag`, async () => {
+      const t = await delivered(role);
+      const options = [{ name: '批准，继续' }, { name: '要改' }];
+      expect(
+        t.routerCall('ask_user', {
+          questions: [{ question: '批准吗？', impact: '实施前', options, recommend: '批准,继续' }],
+        }).ok,
+      ).toBe(false);
+      expect(t.w.coordinators.questions(t.id)).toHaveLength(0);
+      expect(t.routerCall('open_flag', { title: 'FYI', impact: 'later', blocking: false }).ok).toBe(true);
+      t.router.play({ end: { replied: 'Please review' } });
+      await t.w.settle();
+      const reminder = t.router.unplayed()[0]?.text;
+      expect(reminder).toContain('A1-2');
+      expect(reminder).toContain('ask_user');
+      t.router.play();
+      await t.w.settle();
+      expect(t.router.unplayed()).toHaveLength(0);
+    });
+  }
+
+  for (const scenario of ['question', 'blocking', 'dropped', 'execute']) {
+    it(`skips the reminder for ${scenario}`, async () => {
+      const t = await delivered(scenario === 'execute' ? 'execute' : 'design');
+      if (scenario === 'question') {
+        const options = [{ name: 'Approve' }, { name: 'Revise' }];
+        expect(
+          t.routerCall('ask_user', {
+            questions: [{ question: 'Approve?', impact: 'before work', options, recommend: 'Approve' }],
+          }).ok,
+        ).toBe(true);
+      }
+      if (scenario === 'blocking')
+        expect(t.routerCall('open_flag', { title: 'Wait', impact: 'blocked', blocking: true }).ok).toBe(true);
+      if (scenario === 'dropped') expect(t.routerCall('drop_task', { id: 'T1' }).ok).toBe(true);
+      t.router.play();
+      await t.w.settle();
+      expect(t.router.unplayed()).toHaveLength(0);
+    });
+  }
+});
 
 describe('submit_artifact', () => {
   it('keeps a snapshot: A1, A2; the bytes, the Artifact and the call together', async () => {

@@ -1,0 +1,10 @@
+{
+  "kind": "command",
+  "id": "cmd_inspect",
+  "name": "sessions.inspect",
+  "payload": {
+    "sessionId": "ses_test",
+    "from": 1,
+    "to": 60
+  }
+}

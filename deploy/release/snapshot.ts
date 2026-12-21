@@ -17,6 +17,9 @@ function expectedTree(source: string) {
   const temp = mkdtempSync(join(tmpdir(), 'vibench-filter-'));
   try {
     const { tree, excluded } = filteredTree(source, temp);
+    // Independently pin the complete approved tree for the historical redactions.
+    if (source === '270b8d6933366230547b2edcacc8f57033668062' && tree !== '91d257932ab778c1c669e1247794a47d97be3dcc')
+      throw Error('脱敏后的完整文件树与批准结果不符');
     if (excluded.sort().join('\0') !== approved.join('\0')) throw Error('排除范围与批准的四份知识库文件和规则文件不符');
     return tree;
   } finally {

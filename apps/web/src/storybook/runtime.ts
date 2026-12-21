@@ -16,6 +16,7 @@ import type { ShellUpdates } from '@/lib/shell-update.ts';
 import type { ConnectionControl } from '@/lib/tunnel/connection.ts';
 import { offerFromHost } from '@/app/direct-path.ts';
 import { FakeServer } from './fake-server.ts';
+import { followLogin } from '@/app/feedback-session.ts';
 import type { DisconnectResult } from '@/lib/tunnel/disconnect.ts';
 import type { DownloadStarter } from '@/lib/tunnel/download.ts';
 import type { PageSandbox } from '@/lib/page-sandbox.ts';
@@ -97,6 +98,7 @@ version.onRecover(() => void queryClient.invalidateQueries());
 onlineManager.setEventListener((setOnline) => onlineWhileVersionsAllow(version, setOnline));
 
 export const sync = new ServerSync(queryClient, api);
+followLogin(queryClient);
 sync.coordinators.pushNow = () => performance.now() + server.coordinatorElapsed;
 /** The system's passkey sheet, doing what the story's world says (`world.webauthn`). */
 export const webauthn = server.webauthn;

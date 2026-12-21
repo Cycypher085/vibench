@@ -11,7 +11,8 @@ function routerSettings(input: Router, catalog: AgentCatalog, prior?: Preference
   return {
     models: input.models?.map((text) => resolveModel(text, catalog, true)) ?? prior?.models ?? [],
     readProject: input.read_project ?? prior?.readProject ?? false,
-    notify: input.notify ?? prior?.notify ?? true,
+    notify: input.notify ?? prior?.notify ?? false,
+    workerMessages: input.worker_messages ?? prior?.workerMessages ?? true,
   };
 }
 
@@ -85,6 +86,7 @@ function overlay(
     changed.add('roles.' + role.name);
   }
   if (patch.router?.models) changed.add('router.models');
+  if (patch.router?.worker_messages !== undefined) changed.add('router.workerMessages');
   if (patch.router?.notify !== undefined) changed.add('router.notify');
   if (patch.router?.read_project !== undefined) changed.add('router.readProject');
   if (patch.worker?.models) changed.add('worker.models');

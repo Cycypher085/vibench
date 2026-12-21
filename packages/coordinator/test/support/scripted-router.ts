@@ -110,7 +110,17 @@ export class ScriptedRouter implements RouterRun {
     const session = currentRouterSession(tx, coordinatorId);
     if (!session) return null;
     const usedTokens = this.usedTokens.get(session.sessionId) ?? null;
-    return { n: session.n, sessionId: session.sessionId, mode: session.mode, contextUsage: null, usedTokens, idle: true, inTurn: false };
+    const contextUsage = usedTokens === null ? null : { usedTokens, windowTokens: 1_000_000, percent: null };
+    return {
+      n: session.n,
+      sessionId: session.sessionId,
+      mode: session.mode,
+      switchTokensOverride: session.switchTokensOverride,
+      contextUsage,
+      usedTokens,
+      idle: true,
+      inTurn: false,
+    };
   }
 
   /** The attempts not played yet. */

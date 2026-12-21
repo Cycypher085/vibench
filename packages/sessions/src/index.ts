@@ -120,4 +120,5 @@ export type * from './types.ts';
 
 export type { ClaudeApiAuthOutcome, CredentialBalanceChange } from './host.ts';
 
+export { inspectEvents, inspectText, inspectToolCopy, segment } from './inspect.ts';
 export { mcpServer } from './context.ts';

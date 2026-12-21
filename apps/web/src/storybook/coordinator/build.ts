@@ -61,12 +61,21 @@ export function workerMessage(
   session: NonNullable<Base['session']>,
   turn: number,
   text: string,
+  target?: NonNullable<Base['session']>,
 ) {
   return entry(
     seq,
     at,
     { kind: 'worker.message', content: { text } },
-    { from: session.who, to: 'router', expects: 'info', session, turn, links: [session.who] },
+    {
+      from: session.who,
+      to: target?.who ?? 'router',
+      expects: target ? 'info' : 'act',
+      session,
+      turn,
+      links: target ? [session.who, target.who] : [session.who],
+      inputSession: target ? { id: target.id, n: target.n } : null,
+    },
   );
 }
 
@@ -554,6 +563,7 @@ export function worker(
     lastMessage: null,
     backgroundTasks: null,
     lastTurnEndedAt: null,
+    lastActivityAt: null,
     contextUsage: null,
     ...fields,
   };
@@ -638,7 +648,7 @@ export function detailOf(summary: CoordinatorSummary, fields: Partial<Coordinato
       title: summary.title,
       titleSetBy: null,
       routerMode: 'isolated',
-      features: {},
+      features: { notify_router: false, worker_messages: true },
       defaults: { router: choice, default: choice },
     },
     status: { goal: null, summary: null, next: null, updatedAt: null },

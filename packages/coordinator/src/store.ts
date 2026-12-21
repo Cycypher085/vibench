@@ -199,11 +199,31 @@ export function settleReminder(tx: Tx, id: string, n: number, status: 'fired' | 
 
 export function insertRouterSession(
   tx: Tx,
-  row: Omit<typeof crdRouterSessions.$inferInsert, 'endedAt' | 'itemsCursor' | 'lastTurn'>,
+  row: Omit<typeof crdRouterSessions.$inferInsert, 'endedAt' | 'itemsCursor' | 'lastTurn' | 'switchTokensOverride'>,
 ): RouterSessionRow {
-  const session = { ...row, overviewTools: true, recapTools: true, endedAt: null, itemsCursor: null, lastTurn: null };
+  const session = {
+    ...row,
+    overviewTools: true,
+    recapTools: true,
+    endedAt: null,
+    itemsCursor: null,
+    lastTurn: null,
+    switchTokensOverride: null,
+  };
   tx.insert(crdRouterSessions).values(session).run();
   return session;
+}
+
+export function setRouterThreshold(
+  tx: Tx,
+  coordinatorId: string,
+  n: number,
+  switchTokensOverride: number | null,
+): void {
+  tx.update(crdRouterSessions)
+    .set({ switchTokensOverride })
+    .where(and(eq(crdRouterSessions.coordinatorId, coordinatorId), eq(crdRouterSessions.n, n)))
+    .run();
 }
 
 /** in-project (S7): how far the session's items and turn ends have been read. A field not given stays. */

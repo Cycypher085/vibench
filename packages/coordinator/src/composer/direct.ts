@@ -1,5 +1,6 @@
 import {
   workerReactivatedText,
+  workerArchivedText,
   handedBackText,
   interruptRequestedText,
   questionsCancelledText,
@@ -7,6 +8,7 @@ import {
 import type { EntryRow } from '../schema.ts';
 import type {
   WorkerReactivatedContent,
+  WorkerArchivedContent,
   HandedBackContent,
   InterruptRequestedContent,
   QuestionsCancelledContent,
@@ -21,6 +23,7 @@ type DirectRecordContent =
   | QuestionsCancelledContent
   | HandedBackContent
   | InterruptRequestedContent
+  | WorkerArchivedContent
   | WorkerReactivatedContent;
 
 /** A direct-talk record's text; null: the entry is none of them. */
@@ -32,6 +35,8 @@ export function directRecordText(entry: EntryRow): string | null {
       return questionsCancelledText(content);
     case 'worker_reactivated':
       return workerReactivatedText(content);
+    case 'worker_archived':
+      return workerArchivedText(content.worker, entry.links.slice(1));
     case 'taken_over':
     case 'handed_back':
       return handedBackText(content);

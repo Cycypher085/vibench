@@ -1,6 +1,6 @@
 ---
 created: 2026-11-05
-updated: 2026-12-18
+updated: 2026-12-20
 tags:
   - glossary
 ---
@@ -30,7 +30,8 @@ tags:
 | 词 | 分别指 | 怎么区分 |
 |---|---|---|
 | Signal Box、信号楼 | Signal Box 是旧版界面，入口为 `/v1`。信号楼是「颜色和分类」的默认配色方案。 | 切到 Signal Box 会打开旧版首页。选「信号楼」只换配色。 |
-| Router、Coordinator（界面上） | Router 是内部词：Coordinator 里收你的话、拆 Task、派 Worker 的那个 Agent。代码、接口字段、发给 Agent 的文字和内部文档用它。 | 用户看得到的文字（页面、读屏名称、悬停提示、通知、Server 返回给页面的原因）一律写「Coordinator」，Worker 仍写 Worker，不出现「Router」。本文说到 Router 的各行，显示名都是 Coordinator。`apps/web/test/interface-words.test.ts` 检查 Web 源码。 |
+| Router、Coordinator（界面上） | Router 是 Coordinator 里收你的话、拆 Task、派 Worker 的那个 Agent。代码、接口字段、发给 Agent 的文字和内部文档用这个名字。 | 普通界面、读屏名称、悬停提示和通知写「Coordinator」，Worker 仍写 Worker。Debug 的 Inspect context 特例保留技术身份 Router 和「Router 启动简报」。`apps/web/test/interface-words.test.ts` 检查 Web 源码。 |
+| Router 启动简报 | 换 Router 会话时，批次正文前实际附上的交接内容。由留存的首条输入、对应的发送尝试和批次正文共同确认。 | 和会话创建时的「启动指令」分开。普通首次启动未附简报，证据缺失时显示「无法确认简报范围」。 |
 | `coordinator:` | `coordinator.yaml` 里主会话的配置。旧键 `router:` 仍可读取，同时出现时采用 `coordinator:`。 | 界面写「Coordinator」，内部字段与 `set_preference` 参数仍叫 `router`。 |
 | `router_unsupported` | 这家 Agent 还不能用作主会话，仍可用作 Worker。 | 还不能运行 Coordinator。历史快照里的 `claude_only` 保留原文。 |
 | Coordinator（新版）、一个 Coordinator | Coordinator 是新版界面，入口为 `/`，也指在项目里组织工作的一个 Coordinator。 | 旧版菜单里带「新版」小字的是界面入口。项目里可以新建多个 Coordinator。 |
@@ -350,7 +351,7 @@ plan 版本的状态存在版本上：用户的决定（`decision`：`revise` �
 | 原始事件 | 设备库 `as_events` | 驱动产生的原生事件。设备库里 Claude 图片只留类型和字节数，Codex 每回合只留最后一份累计 diff。排查时在会话所在设备读取；升级前的 Issue 会话只能从升级前备份读。 |
 | 代发（origin） | `MessageOrigin` | 不是用户逐字写的消息，标明由谁拼出来：`auto_resume`、`question_answer`、`plan_review`、`usage_limit_auto`、`usage_limit_manual`、`background_timeout`（后台任务等满时限、停掉之前告诉 Agent）、`merge`、`rebase`、`review`、`verification`、`planning`、`design`、`execute`。后三项分别显示「按规划 / 设计 / 执行提示词生成的消息」；关闭 plan mode 的初始规划使用 planning；开启时仍发原文。回合卡标题下和动态里的那一句（如「Server 代发了后台任务超时被停止的消息」）在 `apps/web/src/lib/activities.ts` 的 `messageOriginNote`，时间线上那一行按送达情况的说法（如「后台任务超时被停止，已让 Agent 收尾」）在 `apps/web/src/lib/labels.ts` 的 `serverMessageLine`。 |
 
-Coordinator 的代发项包括 `coordinator_batch`（送给 Router 的 batch）、`coordinator_router`（Router 发给 Worker 的消息）和 `coordinator_first_input`（Worker 的第一条输入）。前两项在页面上写「发给 Coordinator 的一批话」「Coordinator 发来的话」。
+Coordinator 的代发项包括 `coordinator_batch`（送给 Router 的 batch）、`coordinator_router`（Router 发给 Worker 的消息）和 `coordinator_first_input`（Worker 的第一条输入）。前两项在页面上写「发给 Coordinator 的一批话」「Coordinator 发来的话」。 输入来源 `coordinator_worker` 显示「另一个 Worker 发来的话」。
 
 会话来源：
 
@@ -679,6 +680,12 @@ Coordinator 的会话（Router 和 Worker，ID 以 `as_` 开头）从第 5 期�
 - 常规版（如 1.1.0）可以改变接口，手机网页和 Mac 需要配套更新。
 - 修复版（如 1.0.1）只修正问题，接口、协议和表结构保持不变。
 
+## 反馈问题
+
+- **公开模板**用于 GitHub Issues。只带网页类型、接口版本和复现问题的填写项，托管网页另列隧道版本。
+- **诊断摘要**用于邮件私下排查。用户预览并选择要复制的部分，网页和 Mac 终端均不代发。
+- **最近异常**指登录后当前标签页最近 10 分钟内的请求失败、连接异常和恢复，最多 20 条。**结果未确认**表示写请求可能已经生效，先查现状再决定是否重试。等额度和 Worker 停滞属于工作状态，不能从请求失败推断。
+
 ## 中转与托管 Web
 
 | 词 | 说明 |
@@ -727,6 +734,7 @@ Coordinator 的会话（Router 和 Worker，ID 以 `as_` 开头）从第 5 期�
 | 在会话里说话 | `user.message` 的 `via: 'session'`、请求中的 `takenOver` | 未接管时原话作为 `info` 给 Router，正常回复叫醒它。接管期间原话私密，记录回合时仍在接管且只有会话发话引起的正常或被打断回合也私密。旧 `opens` 只供回读。 |
 | 接管 Worker | `takeOver`、`taken_over`、`takeover`、`takeoverAsked` | 用户明确接管，Router 不能发话、打断或归档。空着时是 `waiting_user` / `conversation`。首次会话发话或接管后记为已问过。`@名字` 不改变接管。 |
 | 重新启用 | `reactivate`、系统记录 `worker_reactivated` | 用户明确指定归档 Worker 并确认发送时恢复它的登记。旧任务分配留作历史，重新分配后才算在手上。界面：在归档 Worker 的会话里说话，输入框上方先问「重新启用〈名字〉并发送这句话？」，按「重新启用它并发送」才带 `reactivate` 发出。 |
+| 手动归档 Worker | 系统记录 `worker_archived`，拒绝 `coordinator_worker_last_implementer` | 用户在 Worker 信息卡里确认归档。停止会话并保留记录，清除置顶和接管，取消未送达的输入。Thread 显示「你归档了〈名字〉」，立即唤醒 Router。若会让进行中或待验收的 Task 失去最后一名执行者，提示先安排接手或结束 Task。 |
 | 交回 | `handBack`、`handed_back`、`coordinator_handback`、`nothing_to_hand_back` | 用户结束接管。直接交回只记 `summary: false`，不发输入。带总结时给 Worker 送总结指令，回复叫醒 Router。未接管时拒绝交回。 |
 | 程序取消 Question | 系统记录 `questions_cancelled`；Question 的 `cancelled_by`：`router` / `system`（G1a） | 用户接管了 Worker、又在它的会话里说话时，替它问着的 `open` 的 Question 由程序取消（`system`，原因是一句固定的话），有取消的记一条给 Router 参考（`info`）的 `questions_cancelled`，带 Worker 和这几个短 ID。只点接管、没接管时在会话里说话、`@名字` 都不取消。界面：卡上那一题写「你直接对〈名字〉说了话，程序取消了这个问题」，那句固定原因是写给 Agent 的、不上页面；Router 取消的照它写的原因（`lib/coordinator-question.ts` 的 `cancelWords`）。 |
 | 置顶（Worker） | `pinnedAt` | 显示在 Workers 列表最上面，先置顶的在上。归档时清空，归档期间不能置顶。所有账号共用，不影响 Router。 |
@@ -745,11 +753,14 @@ Coordinator 的会话（Router 和 Worker，ID 以 `as_` 开头）从第 5 期�
 | Worker 的 role | `role`，可省略 | 用户在 coordinator.yaml 里定义的分工。说明、工作方法与四项行为在创建 Worker 时保存。`readOnly` 只读，`canWriteTasks` 能建和撤销 Task，`independentCheck` 独立检查，`fullContext` 完整上下文。 |
 | Coordinator 的配置 | `preference` | 项目文件、主机全局文件或内置配置之一，加上启动和会话中的临时改动。`preference_changed` 记录重新读取的结果。 |
 | Coordinator 的模型快照 | `defaults` | Router、Worker 和单独指定列表的 role 各取第一个可用模型。未写列表的 role 跟着 Worker。 |
+| 自动换会话阈值 | `router.session.contextSwitch` | 只对当前 Coordinator 会话生效。实测用量严格超过 `tokens`，空闲时下次投递才按用量换会话。`overrideTokens` 为空表示跟随主机默认。编辑期间会话、阈值或窗口条件不再匹配时返回 `router_threshold_changed`。 |
 | Worker 的登记与运行 | `active` / `archived`；state 为 `error`、`waiting_system`、`working`、`waiting_user`、`idle` | Worker 登记的是永久名字和 role 等快照，工作边界写在 Task 里。state 和进入时间从会话的事实计算。 |
 | Coordinator 的进程归属 | `DeviceProcess.coordinator` 的 `who` 是 `router` 或 Worker 名字 | `sessionId` 是 `as_` 会话 ID。`title` 来自 Status，第一次写入前为空。 |
 | Task | `T1`、`T2`…；`todo`、`doing`、`submitted`、`done`、`dropped` | assignment 是一次交付，同一个 Task 可交给实施者和验证者。ready 表示 todo 且依赖均已 submitted 或 done。done 后的改动另建 Task，依赖原 Task。 |
 | Flag | `F1`、`F2`…；`open` / `closed` | blocking 表示当前挡着工作。等用户决定用 Question，等用户动手用 blocking Flag，在 `state` 写明步骤。 |
-| Worker 的 entry | `worker.call`、`worker.message`、`worker.turn_end` | `worker.call` 记录用户可见的写调用：建 Task 和标 `dropped`、`submit_artifact`、建 Issue、评论 Issue、改 Issue 状态。`worker.message` 是 Worker 在回合中通过 `notify_router` 发出的通知，立即记入 Thread，随下一批送给 Router，不唤醒 Router；Worker 会话的步骤里这次调用写「通知 Coordinator」。`worker.turn_end` 带最终回复与本回合的 Task 变动、交的 Artifact。 |
+| Worker 的 entry | `worker.call`、`worker.message`、`worker.turn_end` | `worker.call` 记录用户可见的写调用：建 Task 和标 `dropped`、`submit_artifact`、建 Issue、评论 Issue、改 Issue 状态。`worker.message` 包括两种消息，见下两行。`worker.turn_end` 带最终回复与本回合的 Task 变动、交的 Artifact。 |
+| Worker 互发消息 | `message_worker` | 同一 Coordinator 内 Worker 直接协调，Thread 标明收发双方，`info` 不叫醒 Router。 |
+| Worker 中途通知 | `notify_router` | Worker 继续工作时请 Router 立即处理，`act` 叫醒 Router。历史 `info` 保留。 |
 | Coordinator 的 Artifact | `A1-1`、`A1-2`…（`crd_artifacts.n`、`version`） | Worker 用 `submit_artifact` 交的文件。同一个 Coordinator 内，同一路径再次提交会增加版本，换 Worker 也一样。每版是独立快照。同一会话同一回合重复提交，只有最新一版的内容和标题都相同时才复用。程序和 Agent 一律带版本。旧程序字段里的 `A1` 固定为第一版。网页左栏和用户文字里的 `A1` 指最新版。Issue 的文件仍叫「产物」。 |
 | 回复里提到的文件 | `replyFiles`，编号 `n`（`crd_reply_files`） | Worker 的回复里写到、回合结束后查到是文件的路径；读的是设备上现在的样子，不是快照。`artifact` 和 `artifactVersion` 指回合结束前同一路径最近交过的那一版。内部字段 `unsubmitted` 标记本回合写过且可能漏交的文档，只提醒 Router 判断是否需要补交。 |
 | 消息等待投递 | `placement.held`：`attachments` / `worker` / `dropped` / 空 | `attachments` 表示文件还在送到设备；`worker` 表示这句等同一个 Worker 的先前输入或会话记录；`dropped` 表示这句不会再发；空表示已放行。`heldDetail.kind` 是 `retrying`（会重试）、`attachments_failed`（文件送不过去）、`worker_archived`（轮到这句之前 Worker 已归档）或 `cancelled`（用户在送出之前取消了，界面写「已取消 N 条消息」，Router 和 Worker 看不到）。 |

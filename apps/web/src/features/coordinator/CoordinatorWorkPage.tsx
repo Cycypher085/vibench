@@ -28,6 +28,7 @@ import { groupWaits, type QuestionGroup, questionGroups, groupCancelled } from '
 import type { BlockRef, ThreadEntry } from '../../lib/coordinator-thread.ts';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
 import { LeftColumn } from './LeftColumn.tsx';
+import { DebugCalls } from './DebugCalls.tsx';
 import { useViewSettings, ViewSettings } from './ViewSettings.tsx';
 import type { ListToggle } from './WorkHead.tsx';
 import { Artifacts, GoQuestion, RecordLinks } from './parts.tsx';
@@ -95,6 +96,7 @@ export interface CoordinatorActions {
   onEnd?: () => void;
   onReopen?: () => void;
   routerPending?: boolean;
+  threshold?: import('./use-router-threshold.ts').RouterThreshold;
   /** Another try for a Router that stopped or waits. */
   onRetry?: () => void | Promise<unknown>;
   onReloadPreference?: () => Promise<string[]>;
@@ -105,6 +107,7 @@ export interface CoordinatorActions {
   onSwitchRouter?: () => Promise<RouterSwitchAnswer>;
   /** Display preferences stay editable after the Coordinator ends. */
   onWorkerDisplay?: WorkerDisplayAction;
+  onArchiveWorker?: (name: string) => Promise<void>;
   /** A new session for a full-context Worker at its next input; rejects with why not. */
   onSwitchWorker?: (name: string) => Promise<void>;
   /** Cancels words of the user nobody was given yet. */
@@ -244,7 +247,11 @@ export function CoordinatorWorkPage({
     mobile?.connected ?? work.readMark?.connected ?? false,
   );
   // The same function throughout: what draws Markdown with it (Rich) is skipped while nothing else changed.
-  const onOpenWorker = useStable(openWorkerGiven);
+  const closeRef = useRef<() => void>(() => {});
+  const onOpenWorker = useStable((...args: Parameters<typeof openWorkerGiven>) => {
+    closeRef.current();
+    return openWorkerGiven(...args);
+  });
   const ended = work.life.state === 'ended';
   const settings = useViewSettings();
   const groups = questionGroups(work.questions);
@@ -444,96 +451,100 @@ export function CoordinatorWorkPage({
       <Artifacts value={artifacts}>
         <OpenFiles value={openFiles ?? null}>
           <div className={mobile ? 'crd mobile' : 'crd'} data-surface={surface}>
-            <SentMessages mobile={mobile} links={files} load={reading?.onFull}>
-              <LeftColumn
-                closeGlobal={mobile?.layer === 'global' ? mobile.close : undefined}
-                title={work.title}
-                phone={!!mobile}
-                onRecord={records.links.open}
-                status={work.status}
-                flags={work.flags}
-                tasks={work.tasks}
-                decisions={work.decisions}
-                artifacts={work.artifacts}
-                workers={work.workers}
-                fresh={freshTasks}
-                focusFlag={focus?.kind === 'flag' ? focus.n : null}
-                focusTask={focusTask}
-                now={now}
-                onHome={onHome}
-                list={list}
-                settings={<ViewSettings {...settings} mobile={mobile} />}
-                onWorker={onOpenWorker}
-              />
-              <div className="split" />
-              <ThreadColumn
-                routerInput={routerInput}
-                mobile={mobile}
-                folded={!settings.display.calls}
-                onFolded={(folded) => settings.change({ ...settings.display, calls: !folded })}
-                work={work}
-                onWorker={onOpenWorker}
-                drafts={drafts}
-                draftKey={draftKey}
-                onDraft={onDraft}
-                onCompose={onCompose}
-                onSend={onSend}
-                onCommand={onCommand}
-                onEntry={(seq) => {
-                  if (!mobile) setPanel(null);
-                  setJump((held) => ({ entry: seq, token: (held?.token ?? 0) + 1 }));
-                }}
-                readEntry={answering?.readEntry}
-                sentTo={sentTo}
-                attachments={attachments}
-                files={files}
-                reading={reading}
-                commandError={commandError}
-                now={now}
-                jump={jump}
-                onCard={goCard}
-                onGroup={canAnswer ? (group) => choose(group, 'thread') : undefined}
-                panel={mobile ? null : drawn('thread')}
-                failures={failures}
-                strip={strip}
-                {...actions}
-              />
-              <div className="split" />
-              <FileLinks.Provider value={files}>
-                <WorkersColumn
+            <DebugCalls enabled={settings.display.debug} closeRef={closeRef}>
+              <SentMessages mobile={mobile} links={files} load={reading?.onFull}>
+                <LeftColumn
+                  closeGlobal={mobile?.layer === 'global' ? mobile.close : undefined}
+                  title={work.title}
                   phone={!!mobile}
-                  blocks={work.blocks}
-                  onClose={mobile?.closeToWork}
-                  workers={work.workers}
-                  entries={work.entries}
-                  showTools={settings.display.tools}
-                  renderThought={
-                    !ended && settings.display.thought && (!mobile || mobile.layer === 'workers')
-                      ? work.renderThought
-                      : undefined
-                  }
+                  onRecord={records.links.open}
+                  status={work.status}
+                  flags={work.flags}
                   tasks={work.tasks}
-                  questions={work.questions}
-                  ended={ended}
-                  onGroup={canAnswer ? (group) => choose(group, 'worker') : undefined}
-                  panel={mobile ? null : drawn('worker')}
-                  open={openWorker}
-                  session={
-                    session && reply && session.sessionId === reply.sessionId
-                      ? { ...session, focusReply: { turn: reply.turn, done: () => setReply(undefined) } }
-                      : session
-                  }
+                  decisions={work.decisions}
+                  artifacts={work.artifacts}
+                  workers={work.workers}
+                  fresh={freshTasks}
+                  focusFlag={focus?.kind === 'flag' ? focus.n : null}
+                  focusTask={focusTask}
                   now={now}
-                  onOpen={onOpenWorker}
-                  onSession={onWorkerSession}
-                  onDisplay={actions.onWorkerDisplay}
-                  onSwitch={ended ? undefined : actions.onSwitchWorker}
-                  onTask={onTask}
-                  talk={ended ? undefined : talk}
+                  onHome={onHome}
+                  list={list}
+                  settings={<ViewSettings {...settings} mobile={mobile} />}
+                  onWorker={onOpenWorker}
                 />
-              </FileLinks.Provider>
-              {mobile && <MobileSurfaces mobile={mobile} answer={drawn('thread')} hasViewer={!!viewing} />}
-            </SentMessages>
+                <div className="split" />
+                <ThreadColumn
+                  routerInput={routerInput}
+                  mobile={mobile}
+                  folded={!settings.display.calls}
+                  onFolded={(folded) => settings.change({ ...settings.display, calls: !folded })}
+                  work={work}
+                  onWorker={onOpenWorker}
+                  drafts={drafts}
+                  draftKey={draftKey}
+                  onDraft={onDraft}
+                  onCompose={onCompose}
+                  onSend={onSend}
+                  onCommand={onCommand}
+                  onEntry={(seq) => {
+                    if (!mobile) setPanel(null);
+                    setJump((held) => ({ entry: seq, token: (held?.token ?? 0) + 1 }));
+                  }}
+                  readEntry={answering?.readEntry}
+                  sentTo={sentTo}
+                  attachments={attachments}
+                  files={files}
+                  reading={reading}
+                  commandError={commandError}
+                  now={now}
+                  jump={jump}
+                  onCard={goCard}
+                  onGroup={canAnswer ? (group) => choose(group, 'thread') : undefined}
+                  panel={mobile ? null : drawn('thread')}
+                  failures={failures}
+                  strip={strip}
+                  {...actions}
+                />
+                <div className="split" />
+                <FileLinks.Provider value={files}>
+                  <WorkersColumn
+                    phone={!!mobile}
+                    blocks={work.blocks}
+                    onClose={mobile?.closeToWork}
+                    workers={work.workers}
+                    entries={work.entries}
+                    showTools={settings.display.tools}
+                    renderThought={
+                      !ended && settings.display.thought && (!mobile || mobile.layer === 'workers')
+                        ? work.renderThought
+                        : undefined
+                    }
+                    tasks={work.tasks}
+                    questions={work.questions}
+                    ended={ended}
+                    endedAt={work.life.endedAt}
+                    onGroup={canAnswer ? (group) => choose(group, 'worker') : undefined}
+                    panel={mobile ? null : drawn('worker')}
+                    open={openWorker}
+                    session={
+                      session && reply && session.sessionId === reply.sessionId
+                        ? { ...session, focusReply: { turn: reply.turn, done: () => setReply(undefined) } }
+                        : session
+                    }
+                    now={now}
+                    onOpen={onOpenWorker}
+                    onSession={onWorkerSession}
+                    onDisplay={actions.onWorkerDisplay}
+                    onArchive={ended ? undefined : actions.onArchiveWorker}
+                    onSwitch={ended ? undefined : actions.onSwitchWorker}
+                    onTask={onTask}
+                    talk={ended ? undefined : talk}
+                  />
+                </FileLinks.Provider>
+                {mobile && <MobileSurfaces mobile={mobile} answer={drawn('thread')} hasViewer={!!viewing} />}
+              </SentMessages>
+            </DebugCalls>
             {issueNavigation?.number && work.projectId ? (
               <IssueDialog
                 n={issueNavigation.number}

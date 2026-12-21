@@ -16,8 +16,8 @@ import { HoverTip } from './HoverTip.tsx';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
 import { Artifacts, Ic, Section, WorkerName } from './parts.tsx';
 
-// The Artifacts where the page lists them (kb/docs/coordinator/ui/02-work.md): the fifth section
-// of the left column, and the tags under a Worker's reply and on the answer panel. Each opens the
+// The Artifacts where the page lists them (kb/docs/coordinator/ui/02-work.md): the left column
+// and the tags under a Worker's reply and on the answer panel. Each opens the
 // viewer, which whoever renders the page gives (the `Artifacts` context); without one they only show.
 
 const ICON: Record<ArtifactKind, string> = {
@@ -37,7 +37,7 @@ function KindIcon({ mime }: { mime: string | undefined }) {
 /** How many rows by time are listed before 「显示其余 N 个」. */
 const LISTED = 6;
 
-/** The fifth section of the left column: every file once, by time, type or submitting Worker. Opening one shows its latest version. */
+/** Every file once, by time, type or submitting Worker. Opening one shows its latest version. */
 export function ArtifactSection({
   artifacts,
   now,

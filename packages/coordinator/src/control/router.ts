@@ -40,6 +40,7 @@ export interface TurnRef {
 }
 
 export interface RouterDescription {
+  switchTokensOverride: number | null;
   n: number;
   sessionId: string;
   mode: RouterMode;

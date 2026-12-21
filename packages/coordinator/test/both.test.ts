@@ -50,6 +50,42 @@ function outcome(w: Seam | Scripted, id: string) {
 }
 
 describe('one story, both runs of the Router', () => {
+  it('uses the same per-session threshold on both runs without changing another Coordinator', async () => {
+    const harness = await seam();
+    const script = await scripted();
+    for (const w of [harness, script]) {
+      for (const custom of [true, false]) {
+        const id = w.create();
+        w.say(id, 'hello');
+        await w.settle();
+        const sessionId = w.routerSessions(id)[0]!.sessionId;
+        if (w === harness) {
+          await harness.started(id);
+          await harness.turn(id, { reply: 'ok' });
+          const usage = { usedTokens: 140_000, windowTokens: 1_000_000, at: new Date(w.clock.at).toISOString() };
+          harness.client
+            .prepare('UPDATE as_sessions SET context_usage = ? WHERE id = ?')
+            .run(JSON.stringify(usage), sessionId);
+        } else {
+          script.router.play({ end: { replied: 'ok' } }, script.router.sent.at(-1)!);
+          script.router.usedTokens.set(sessionId, 140_000);
+        }
+        await w.settle();
+        await w.tick(4_000);
+        if (custom)
+          w.coordinators.setRouterSwitchThreshold(id, {
+            sessionId,
+            expectedOverrideTokens: null,
+            windowTokens: 1_000_000,
+            tokens: 120_000,
+          });
+        w.say(id, 'next');
+        await w.settle();
+        expect(w.attempts(id)[1]!.via).toBe(custom ? 'replace' : 'deliver');
+      }
+    }
+  });
+
   it('say, two calls, a reply: the same Thread, Status and Decisions', async () => {
     const harness = await seam();
     const a = harness.create();

@@ -34,7 +34,8 @@
 <a href="/docs/privacy" aria-current="page">隐私与数据</a>
 <a href="/docs/upgrade">升级</a>
 <a href="/docs/troubleshooting">出问题怎么办</a>
-<a href="/docs/glossary">术语表</a></nav>
+<a href="/docs/glossary">术语表</a>
+<a href="/docs/uninstall">卸载与数据位置</a></nav>
   </aside>
   <main>
     <article>
@@ -46,6 +47,7 @@
 <li><strong><code>~/.agents/coordinator.yaml</code></strong>：Coordinator 和各角色的模型配置（如果项目里有 <code>.agents/coordinator.yaml</code>，会整份替换它）。</li>
 <li><strong>你的本地项目和各家 Agent 目录</strong>：Agent 直接读写你添加的本地仓库或项目文件夹；各家 Agent 自己的会话记录留在它们各自的目录里。</li>
 </ul>
+<p>包括后台服务、终端配置、命令行凭据、可选外部路径和浏览器站点数据在内的完整清单，见<a href="/docs/uninstall#vibench-在你的-mac-上存了哪些数据">卸载与数据位置</a>。</p>
 <h2 id="会离开你的-mac-的">会离开你的 Mac 的</h2>
 <ul>
 <li><strong>Agent 与自己的模型服务商通信</strong>：Claude Code、Codex、Antigravity 照常连各自的模型服务商，和你平时在终端里用它们一样。Vibench 不转发你和 Agent 的对话。</li>
@@ -56,7 +58,7 @@
 <li><strong>测试 Claude API Key</strong>：你在设置里测试 Claude API Key 时，会请求 <code>api.anthropic.com</code>。</li>
 <li><strong>外部 CDN</strong>：Agent 交上来的 HTML 网页如果引用了常见 CDN（如 cdnjs、jsDelivr、unpkg、Google Fonts 等），你打开时浏览器会去加载。</li>
 </ul>
-<p>没有用量统计，也没有错误上报。</p>
+<p>没有用量统计，也没有错误上报。内置的「反馈问题」和终端诊断命令也只在本机生成纯文本预览，由你检查、复制并手动发送，不会自动外发。</p>
 <h2 id="中转看得到什么">中转看得到什么</h2>
 <p>手机和 Mac 之间用 Noise 协议端到端加密：手机记住 Mac 的公钥，对不上就拒绝连接；中转不解密，只原样转发。<code>app.vibench.dev</code> 只提供网页的代码，你的数据不经过它。</p>
 <table>
@@ -92,17 +94,33 @@
 <li><strong>手机</strong>：用通行密钥登录，敏感操作要求 5 分钟内再验一次；删掉一把通行密钥，用它的设备会立刻失去访问。</li>
 <li><strong>改密码</strong>：在 Mac 的终端运行 <code>vibench user &lt;名字&gt;</code>，改完后原来的登录都会退出。</li>
 </ul>
+<h2 id="反馈与诊断摘要">反馈与诊断摘要</h2>
+<p>自 Vibench 1.1.2 起，为方便你在出问题时保留刚才的现场，内置了两项仅在本机运行的诊断机制（1.1.1 及更早版本尚未提供，升级后可用）：</p>
+<ul>
+<li><strong>网页异常的保留范围</strong>：仅在<strong>已登录</strong>后的<strong>当前标签页内存</strong>中，保留最近 <strong>10 分钟</strong>、至多 <strong>20 条</strong>限定种类的异常与恢复记录——包括读写请求的失败类别、HTTP <code>4xx</code> / <code>5xx</code> 状态档、连接与推送通道状态变化、重连次数，以及写请求「结果未确认」计数。<strong>不保留</strong>请求路径、查询参数、请求头、请求体、响应体、错误原文、堆栈、对话内容、代码或凭据。这项内存记录与 Debug 模式开关无关，不会自动发送，也不会写入本地磁盘。</li>
+<li><strong>网页异常与预览的清除时机</strong>：</li>
+<li>内存里的异常满 10 分钟自动淘汰（定时清理，写入、读取或切回前台时也会再清一次），超过 20 条时丢弃最早的记录。</li>
+<li>刷新或关闭当前标签页立即清空。</li>
+<li>退出登录、登录失效、切换账号、断开或忘掉主机，或同源其他标签页发生登录变更时，立即清空记录、关闭已打开的反馈预览，并丢弃上一代请求迟到的失败回调（重新确认登录前不再记录）。</li>
+<li>打开的反馈预览在关闭弹窗时立即丢弃；从 Coordinator 标题菜单打开的专属预览，在切换 Coordinator 或关闭 Debug 模式时也会立即清除。</li>
+<li><strong>已复制到系统剪贴板的内容、你自行提交到 GitHub 或发往邮箱的内容，无法由 Vibench 自动清除或撤回。</strong></li>
+<li><strong>终端诊断的读取与复制范围</strong>：<code>vibench diagnostics</code> 仅在 Agent 会话外的本机只读运行，默认<strong>不读取日志</strong>，只汇总安装版本、升级中断阶段、服务运行状态与重启次数、本机监听、设备在线和就绪状态，以及缺失的建议系统授权类别。只有你显式运行 <code>vibench diagnostics --events</code> 时，才限量只读当前主服务和设备服务两份日志的末尾（每份最多 256 KiB，拒绝符号链接、不追轮转文件），且只统计最近 10 分钟内已知的 5 类主机故障计数，不输出日志原文、路径、账号、设备名、配置或中转身份。复制时请只复制两条标记之间的内容，详见<a href="/docs/troubleshooting#还是不行">出问题怎么办 · 还是不行</a>。</li>
+</ul>
 <h2 id="我们收到的">我们收到的</h2>
-<p>首页不收邮箱。当前（Vibench 1.1.1）官方中转已开放申请：只有在你前往<a href="/survey">调查页</a>填写新版调查并勾选同意说明时，才会按以下方式处理你的申请——答卷和邮箱保存在 Vibench 的 Cloudflare 数据库里；维护者用回答了解大家如何使用 Agent，用邮箱发放准入码、管理中转资格，并在你同意后发送重要的服务通知。提交申请不会订阅任何更新邮件。</p>
+<p>首页不收邮箱。当前（Vibench 1.1.2）官方中转已开放申请：只有在你前往<a href="/survey">调查页</a>填写新版调查并勾选同意说明时，才会按以下方式处理你的申请——答卷和邮箱保存在 Vibench 的 Cloudflare 数据库里；维护者用回答了解大家如何使用 Agent，用邮箱发放准入码、管理中转资格，并在你同意后发送重要的服务通知。提交申请不会订阅任何更新邮件。</p>
 <ul>
 <li><strong>邮件服务 Resend</strong>：只处理收件地址和包含准入码的邮件正文，不会收到你的调查回答。系统对每个邮箱和全站设有发信限额，且不承诺每封邮件都能送达。</li>
 <li><strong>官方中转</strong>：只通过成员编号关联主机，不接收答卷或邮箱。一个邮箱限一台主机。</li>
 </ul>
 <p>开放自动发码前提交的旧版答卷和邮箱仍保存在 Vibench 的 Cloudflare 数据库里，由维护者人工核对，不会自动转交邮件服务 Resend，也不会自动补发。</p>
+<p>当你主动向 <a href="https://github.com/reorx/vibench/issues">GitHub Issues</a> 或支持邮箱 <code>vibench-support@intake.llc</code> 提交问题反馈、安全报告或中转资格咨询时，维护者会收到你自行发送的内容。私下诊断摘要虽不含对话、代码、日志原文或凭据，但仍可能包含使用时间、网络方式、授权缺失类别和工作规模等信息，<strong>并非匿名</strong>。邮件不保证保密，外部邮箱服务与 GitHub 各自按其平台规则保存记录；普通故障不套用安全漏洞的响应时限，我们也不对邮箱内容承诺特定的留存期限。维护者如需把你提供的原文或附件转交给他人或写入公开记录，会另行征得你的同意。</p>
 <h2 id="删除">删除</h2>
 <p>要删除答卷、邮箱或邮件投递记录，请用申请邮箱写信给 <code>vibench-support@intake.llc</code>，注明是否同时退出中转，请勿在邮件中附上准入码。</p>
-<p>普通卸载默认保留本地数据和主机身份，详见<a href="/docs/install#卸载">安装 · 卸载</a>。运行 <code>vibench uninstall --purge-data --yes</code> 会删除本地数据和这台 Mac 的身份，之后手机和其他设备都要重新配对；本地清理不会释放官方中转名额，如需重新加入，请联系维护者撤销旧主机资格后再发新码。</p>
-<p>两种卸载都不会删掉 <code>PATH</code> 那一行、清除系统授权记录（可自行运行 <code>tccutil reset All dev.vibench.host</code>）或改动 <code>~/.agents/coordinator.yaml</code>。</p>
+<ul>
+<li><strong>只移除程序、保留数据</strong>：运行 <code>vibench uninstall</code>，会保留本地数据库、日志、备份、worktree 和这台 Mac 的主机身份（配置先备份），方便重装。</li>
+<li><strong>彻底卸载（Vibench 1.1.2 起）</strong>：先运行 <code>vibench uninstall --full --dry-run</code> 只读预览全部将删项、可选项与外部残留，再在真实终端运行 <code>vibench uninstall --full</code> 逐项选择终端软链接配置、全局偏好、命令行凭据和系统授权（默认全部保留），输入 <code>uninstall</code> 确认。旧脚本仍可沿用 <code>vibench uninstall --purge-data --yes</code>（仅删服务与安装根目录）。</li>
+</ul>
+<p>删除本地主机身份后，手机和其他设备都要重新配对；<strong>本地清理不会释放官方中转名额，旧准入码不能复用</strong>，如需重新加入，请联系维护者撤销旧主机资格后再发新码。浏览器和手机端站点数据、通行密钥及各家 Agent 自己的目录不会自动清除。完整数据位置清单、核对步骤与注意事项见<a href="/docs/uninstall">卸载与数据位置</a>。</p>
     </article>
     <footer><nav aria-label="翻页"><a rel="prev" href="/docs/phone"><small>上一篇</small>在手机上用</a>
 <a rel="next" href="/docs/upgrade"><small>下一篇</small>升级</a></nav></footer>
@@ -115,6 +133,7 @@
 <a href="#中转看得到什么">中转看得到什么</a>
 <a href="#agent-在你的-mac-上能做什么">Agent 在你的 Mac 上能做什么</a>
 <a href="#登录">登录</a>
+<a href="#反馈与诊断摘要">反馈与诊断摘要</a>
 <a href="#我们收到的">我们收到的</a>
 <a href="#删除">删除</a>
   </nav>

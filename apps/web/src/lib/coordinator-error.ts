@@ -46,6 +46,7 @@ export type CoordinatorCommand =
   | 'handback'
   | 'display'
   | 'interrupt'
+  | 'archive'
   | 'cancel';
 
 /** As each reads before 「没成功」: an English name with its space. */
@@ -61,6 +62,7 @@ const NAMES = {
   handback: '交回',
   display: '修改 Worker 显示设置',
   interrupt: '打断',
+  archive: '归档',
   cancel: '取消发送',
 } as const;
 
@@ -70,7 +72,7 @@ const NAMES = {
  * The API client throws an ApiError for every refusal and for a request that got no response; anything
  * else came after the server answered 2xx, such as a direct connection dropping while the body is read.
  */
-const answerLost = (error: unknown) =>
+export const answerLost = (error: unknown) =>
   !(error instanceof ApiError) || ['outcome_unknown', 'network_error'].includes(error.code);
 
 export function takeoverConflict(error: unknown) {

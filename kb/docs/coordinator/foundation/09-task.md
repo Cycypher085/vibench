@@ -66,7 +66,8 @@ Task 是计划的结构：一开始定的方向。它不追着实际的工作走
 Router 创建 Worker 或给它发话时，可以带上 Task 的 ID。
 
 - Router 每次都给一段话，可以很短（开始做这个 Task），也可以补充要注意的事。
-- 带了 ID，Composer 在 `open_worker` 的第一条输入里附全文，在 `message_worker` 的话后只附一行编号、标题和在不了解内容时用 `read` 读全文的提示，一起成为输入（`05-composer.md`）。程序记一条 assignment：哪个 Task、哪个 Worker、什么时候。`todo` 的 Task 变成 `doing`。
+- `open_worker` 带 ID 时附 Task 全文。`message_worker` 给已有 Worker 首派、切回另一件事、重新启用后重派或派独立验证时带 ID，只附一行编号、标题和按需 `read` 的提示。分派成功后程序记一条 assignment，`todo` 的 Task 变成 `doing`。
+- **跟进当前 Task 时省略 ID。** 即使 Router 重复传了 ID，同时满足以下条件也只送原话，不再记分派。消息有非空白文字，Worker 未开启 `independent_check`，自最近一次重新启用以来最近一笔分派唯一且与本次同号，没有其他未完成的 Task，上次分派的输入已确认送达当前会话，本次也发到这个会话。缺记录或送达不确定时保留分派。每条消息照常投递，Thread 保留调用原始参数和链接。
 - 每个 Worker 都有读 Task 的工具：想重看自己的，想看别的 Task 来思考，都可以。
 
 ## 和 Worker 的关系
@@ -74,7 +75,7 @@ Router 创建 Worker 或给它发话时，可以带上 Task 的 ID。
 Task 不是开 Worker 的前提，但派活默认先建 Task（D283）。
 
 - **多对多。** 一个 Worker 手上可以没有、有一个或几个 Task；一个 Task 可以没有、有一个或几个 Worker（比如先后做它和 review 它的两个）。
-- **只记一笔。** 没有「收回」这个动作；Worker 归档后就不再算在 Task 现在的 Worker 里。
+- **每次分派记一笔。** 没有「收回」这个动作；Worker 归档后就不再算在 Task 现在的 Worker 里。
 - **Task 没有 role。** 一个 Task 交给哪个 role 的 Worker，由 Router 判断。Worker 的方法跟它自己的 role 走。
 - **派活默认先建 Task**（D283）：交给 Worker 的事，只要要划边界、要写明什么算做完，就先建 Task，再带着它开 Worker 或发话。不建 Task 是例外，只给一次性的小事（查一处、答一个问题、改一行）：直接开 Worker，只给一段话。几个 Worker 并行改代码时，各自动哪些路径、共用的文件归谁，一律写在 Task 里。
 - 这是写在提示词里的引导，程序不检查：开 Worker 时不带 Task 照样能开。
@@ -93,7 +94,7 @@ Task 的进度是一份只往后加的记录。每条是：谁写的（一个 Wo
 - **这是「面向用户的面板由 Router 把关」的例外**（`10-components.md`）：note 只陈述做到哪了，不判断；Router 在 Worker 的回合中途看不到进度，Worker 自己最清楚。`status` 照旧只由 Router 改。
 - **读**：谁能读这个 Task，谁就能读它的 notes。Task 的 `read` 带最近 10 条，超出的写条数，加一个参数读全部；`read_status` 里每个 Task 那一行带最新一条。
 - **不进 Thread**：不记 entry，不送给 Router，不叫醒它，也不附在回合结束的那一行里。note 是状态，一个回合里可能写好几次。Router 要知道就读 Task。
-- **和 `notify_router` 的分工**：note 写「我做到哪了」，谁读 Task 谁看得到；`notify_router` 写「这件事 Router 该知道」，随下一个 batch 送到（`11-main-loop.md`）。
+- **和 `notify_router` 的分工**：note 写「我做到哪了」，谁读 Task 谁看得到；`notify_router` 写「这件事 Router 要现在处理」，立即叫醒（`11-main-loop.md`）。
 - 界面上：左栏 Task 的第二行和 Worker 的 session 顶部的 Task 小条显示最新一条，写明谁写的、多久之前。Workers 列表第二行不单独显示 note。
 
 ## ready

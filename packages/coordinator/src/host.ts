@@ -173,6 +173,7 @@ export const OWNER = 'coordinator';
  * (coordinator-interactions.md「直通和打断这一批的接口」): it is archived; words to a Worker carry no
  * attachments in this batch; its last turn's record is still on its way while its process is gone.
  * nothing_to_hand_back (not_allowed): the user has not taken over that Worker.
+ * worker_last_implementer (not_allowed): archiving would leave the listed Tasks without an implementer.
  * worker_not_working (not_allowed): the user's interrupt found no turn to interrupt (only background tasks
  * running, not working, archived; the message says which).
  * message_already_sent (not_allowed): the words to cancel are with the Router or in the Worker's session;
@@ -182,8 +183,10 @@ export const OWNER = 'coordinator';
 export type CoordinatorsRefusal =
   | 'coordinator_ended'
   | 'switch_refused'
+  | 'router_threshold_changed'
   | 'worker_not_found'
   | 'pin_archived'
+  | 'worker_last_implementer'
   | 'worker_archived'
   | 'worker_settling'
   | 'takeover_changed'
@@ -202,6 +205,7 @@ export class CoordinatorsError extends Error {
     | 'not_allowed'
     | 'coordinator_not_ended'
     | 'invalid_worker_display'
+    | 'invalid_router_threshold'
     | 'invalid_title'
     | 'invalid_answer'
     | 'invalid_defaults'

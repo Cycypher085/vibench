@@ -89,7 +89,12 @@ export function startSource({ source, files }: CoordinatorPreference, running = 
 
 /** A list of models as one start reads it: the first that runs, the others that could, and those passed over. */
 export type ModelRow =
-  | { kind: 'runs'; choice: CoordinatorModelChoice; spares: CoordinatorModelChoice[]; skipped: CoordinatorPreferredModel[] }
+  | {
+      kind: 'runs';
+      choice: CoordinatorModelChoice;
+      spares: CoordinatorModelChoice[];
+      skipped: CoordinatorPreferredModel[];
+    }
   /** Which model it is cannot be told: the device's models are not known now (the start checks them again), or none is named. */
   | { kind: 'unchecked'; text: string }
   /** None of them runs. */
@@ -120,11 +125,12 @@ export function spareWords(row: ModelRow, entries: AgentEntry[] | undefined): st
   return [spares && `备选 ${spares}`, skipped && `跳过了 ${skipped}`].filter(Boolean).join('。') || undefined;
 }
 
-export type StartItem = 'model' | 'read' | 'notify';
+export type StartItem = 'model' | 'read' | 'notify' | 'messages';
 export const ITEM_NAMES: Record<StartItem, string> = {
   model: 'Coordinator 模型',
   read: '读项目',
   notify: 'Worker 中途通知',
+  messages: 'Worker 互发消息',
 };
 
 /** The two ways of a setting that is on or off, the default first. */
@@ -134,8 +140,12 @@ export const READ_OPTIONS: TwoOptions = [
   [true, '可以读'],
 ];
 export const NOTIFY_OPTIONS: TwoOptions = [
-  [true, '接收'],
   [false, '不接收'],
+  [true, '接收'],
+];
+export const MESSAGES_OPTIONS: TwoOptions = [
+  [true, '允许'],
+  [false, '不允许'],
 ];
 export const optionWords = (options: TwoOptions, value: boolean) => options.find(([option]) => option === value)![1];
 
@@ -144,7 +154,7 @@ export const optionWords = (options: TwoOptions, value: boolean) => options.find
  * are not known, whatever is chosen counts.
  */
 export function changedItems(
-  { routerModel, routerMode, notify }: Pick<StartDraft, 'routerModel' | 'routerMode' | 'notify'>,
+  { routerModel, routerMode, notify, messages }: Pick<StartDraft, 'routerModel' | 'routerMode' | 'notify' | 'messages'>,
   preference: CoordinatorPreference | undefined,
 ): StartItem[] {
   const router = preference?.router;
@@ -154,6 +164,7 @@ export function changedItems(
   if (routerModel && !(held && sameModel(routerModel, held))) changed.push('model');
   if (routerMode && (routerMode === 'in-project') !== router?.readProject) changed.push('read');
   if (notify !== undefined && notify !== router?.notify) changed.push('notify');
+  if (messages !== undefined && messages !== router?.workerMessages) changed.push('messages');
   return changed;
 }
 

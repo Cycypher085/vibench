@@ -1,5 +1,19 @@
 import { it, expect } from '@vibench/test-kit';
-import { workerRoleDefinition, workerAppend, workerRecovery, workerMessage, workerTurnText, workerEventText, sessionSwitchedText, switchRequestedText, workerSwitchInput, workRefusalText } from '@vibench/prompts';
+import { claude } from '@vibench/sessions/testing';
+import { crdAssignments } from '../src/schema.ts';
+import { directWorld, NAME } from './support/direct.ts';
+import {
+  workerRoleDefinition,
+  workerAppend,
+  workerRecovery,
+  workerMessage,
+  workerTurnText,
+  workerEventText,
+  sessionSwitchedText,
+  switchRequestedText,
+  workerSwitchInput,
+  workRefusalText,
+} from '@vibench/prompts';
 import { seam } from './support/world.ts';
 import { currentSession } from '../src/workers/sessions.ts';
 it('sends the name, role method, current workers, whole task and verbatim instruction', async () => {
@@ -29,7 +43,16 @@ it('sends the name, role method, current workers, whole task and verbatim instru
   const sent = w.coordinators.worker(id, 'guide')!.sessions[0]!.sessionId;
   expect(w.inputs(id, sent)[0]!.text).toContain('full task body');
   const sid = w.coordinators.worker(id, 'other')!.sessions[0]!.sessionId;
-  for (const message of ['Start.', 'Continue.']) {
+  const sessions = w.host.sessions!;
+  const input = sessions.input;
+  for (const delivery of ['first', 'unknown', 'failed', 'missing'] as const) {
+    const message = 'Dispatch: ' + delivery;
+    if (delivery !== 'first') {
+      sessions.input = (...args) => {
+        const record = input(...args);
+        return record && delivery !== 'missing' ? { ...record, delivery } : undefined;
+      };
+    }
     expect(w.call(id, 'message_worker', { name: 'other', message, task: 'T1' }).ok).toBe(true);
     await w.settle();
     const text = w.inputs(id, sid).at(-1)!.text;
@@ -37,6 +60,24 @@ it('sends the name, role method, current workers, whole task and verbatim instru
     expect(text).toContain('T1: first');
     expect(text).not.toContain('full task body');
   }
+  sessions.input = input;
+  w.device.emitAll(sid, claude.taken(w.inputs(id, sid).at(-1)!.inputId));
+  await w.settle();
+  const before = w.db.select().from(crdAssignments).all();
+  expect(before.filter((row) => row.worker === 'other')).toHaveLength(4);
+  const args = { name: 'other', task: 'T1', message: '  Continue.\n  ' };
+  for (let i = 0; i < 2; i++) {
+    expect(w.call(id, 'message_worker', args).ok).toBe(true);
+    await w.settle();
+    expect(w.thread(id).at(-1)).toMatchObject({ content: { args }, links: ['other', 'T1'] });
+  }
+  expect(
+    w
+      .inputs(id, sid)
+      .slice(-2)
+      .map((input) => input.text),
+  ).toEqual([args.message, args.message]);
+  expect(w.db.select().from(crdAssignments).all()).toEqual(before);
   for (const [sessionId, name, advisor] of [
     [sent, 'guide', true],
     [sid, 'other', false],
@@ -56,6 +97,52 @@ it('sends the name, role method, current workers, whole task and verbatim instru
       JSON.stringify(w.coordinators.toolsFor({ coordinatorId: id, sessionId }), null, 2) + '\n',
     ).toMatchFileSnapshot('./messages/worker-tools-' + name + '.json');
   }
+});
+it('keeps explicit assignments for blank messages, competing Tasks and switching back, even after completion', async () => {
+  const t = await directWorld({ task: true });
+  const { w, id } = t;
+  const send = async (task: string, message: string) => {
+    expect(w.call(id, 'message_worker', { name: NAME, task, message }).ok).toBe(true);
+    await t.reply('Received.');
+    return t.lastInput().text;
+  };
+  expect(await send('T1', 'Already started.')).toBe('Already started.');
+  expect(await send('T1', ' \n ')).toContain('T1: Translate');
+  expect(w.call(id, 'create_task', { title: 'Edit', content: 'Edit it.' }).ok).toBe(true);
+  expect(await send('T2', 'Edit.')).toContain('T2: Edit');
+  expect(await send('T2', 'Which task?')).toContain('T2: Edit');
+  expect(w.call(id, 'set_task_status', { id: 'T2', status: 'done', approval_entry: 'E:1' }).ok).toBe(true);
+  expect(await send('T1', 'Back.')).toContain('T1: Translate');
+  expect(w.call(id, 'message_worker', { name: NAME, task: 'T99', message: 'Missing.' }).ok).toBe(false);
+  expect(await send('T1', 'Finish.')).toBe('Finish.');
+  expect(
+    w.db
+      .select()
+      .from(crdAssignments)
+      .orderBy(crdAssignments.entry)
+      .all()
+      .map((a) => a.task),
+  ).toEqual([1, 1, 2, 2, 1]);
+});
+it('assigns the Task being verified on every independent check', async () => {
+  const { w, id } = await directWorld({ task: true });
+  const args = { name: 'checker', task: 'T1', message: 'Verify.' };
+  expect(w.call(id, 'open_worker', { ...args, role: 'verify' }).ok).toBe(true);
+  const sessionId = currentSession(w.db, id, args.name)!.sessionId;
+  await w.settle();
+  await w.started(id, { sessionId });
+  w.device.emitAll(sessionId, claude.taken(w.inputs(id, sessionId)[0]!.inputId));
+  await w.settle();
+  expect(w.call(id, 'message_worker', args).ok).toBe(true);
+  await w.settle();
+  expect(w.inputs(id, sessionId).at(-1)!.text).toContain('T1: Translate');
+  expect(
+    w.db
+      .select()
+      .from(crdAssignments)
+      .all()
+      .filter((a) => a.worker === args.name),
+  ).toHaveLength(2);
 });
 it('gives an advisor Write and its answer directory only when the host has one', async () => {
   for (const noPlanDir of [false, true]) {

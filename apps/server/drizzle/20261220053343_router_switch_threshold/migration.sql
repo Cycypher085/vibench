@@ -1,0 +1,1 @@
+ALTER TABLE `crd_router_sessions` ADD `switch_tokens_override` integer;

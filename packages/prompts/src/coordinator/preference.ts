@@ -36,7 +36,7 @@ export const initialDescription =
   'Inspect both coordinator.yaml files, show the schema, built-in YAML, device models and next steps. Does not change settings.';
 export const preferenceFields = {
   reload: 'Read both files again and discard changes made during this Coordinator. Pass alone.',
-  router: 'Router models, project access and notifications.',
+  router: 'Router models, project access, notifications and Worker messages.',
   worker: 'Default model list for Workers.',
   roles: 'Patch existing roles by name or add a role with a name and description.',
   guidelines: 'Instructions for the Router. An empty string clears them.',
@@ -49,8 +49,8 @@ export function initialInstructions(p: Guidance, catalog: ModelCatalog, agents: 
     'Selected on reload if valid: ' + p.source,
     'All keys are optional. Model lists use [agent/]model[/effort] in priority order. Agents: claude, codex, agy (Antigravity). Coordinator agents: ' +
       agents.join(', ') +
-      '. The coordinator key in the file corresponds to router in set_preference. read_project allows project inspection, notify enables Worker notifications. roles replaces all roles. Each needs a unique name and description. instructions go to the Worker. read_only limits editing (instructions only on Codex and Antigravity), can_write_tasks enables Task creation, independent_check excludes implementers, full_context includes Thread history. guidelines is free text for the Router.',
-    'Example:\ncoordinator: {models: [sonnet], read_project: true, notify: true}\nworker: {models: [sonnet]}\nroles: [{name: scout, description: Inspect, read_only: true}]\nguidelines: Ask before deployment.',
+      '. The coordinator key in the file corresponds to router in set_preference. read_project allows project inspection, notify lets Workers wake you mid-turn with notify_router, worker_messages lets Workers message each other. roles replaces all roles. Each needs a unique name and description. instructions go to the Worker. read_only limits editing (instructions only on Codex and Antigravity), can_write_tasks enables Task creation, independent_check excludes implementers, full_context includes Thread history. guidelines is free text for the Router.',
+    'Example:\ncoordinator: {models: [sonnet], read_project: true, notify: false, worker_messages: true}\nworker: {models: [sonnet]}\nroles: [{name: scout, description: Inspect, read_only: true}]\nguidelines: Ask before deployment.',
     'Built-in coordinator.yaml (save verbatim):\n' + BUILTIN_PREFERENCE_YAML,
     'Available models:\n' + modelList(catalog),
     'Always give the Worker the exact absolute path above. Never use ~ or $HOME as the Worker home may differ. Ask about scope or first use, then open a Worker to write the chosen file and call set_preference({reload:true}). A project file replaces the global file entirely. Copy the full global file first when creating one.',
@@ -76,7 +76,7 @@ export interface PreferenceView {
   overrides: { path: string; by?: 'user' | 'session' | 'start' }[];
   roles: RoleLine[];
   guidelines: string;
-  router: { models: Models; readProject: boolean; notify: boolean };
+  router: { models: Models; readProject: boolean; notify: boolean; workerMessages?: boolean };
   worker: { models: Models };
 }
 
@@ -136,6 +136,8 @@ export function preferenceText(p: PreferenceView, options: { models?: boolean } 
             (p.router.readProject ? 'on' : 'off') +
             ', notifications ' +
             (p.router.notify ? 'on' : 'off') +
+            ', Worker messages ' +
+            (p.router.workerMessages === false ? 'off' : 'on') +
             '.',
           'Worker default: ' + choices(p.worker.models),
         ]

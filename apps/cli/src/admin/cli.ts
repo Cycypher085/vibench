@@ -9,6 +9,7 @@ import { bypassProxy } from '../client.ts';
 import { ADMIN_COMMANDS, inSession, OPS_COMMANDS, SESSION_MARKERS, sessionUpgradeSource } from './commands.ts';
 import { configCommand } from './config-command.ts';
 import { realContext, type AdminContext } from './context.ts';
+import { diagnostics } from './diagnostics.ts';
 import { directCommand } from './direct.ts';
 import { adminHome, adminPaths, installedHome, type HomeSources } from './home.ts';
 import { serviceRunCommand } from './launcher.ts';
@@ -17,7 +18,7 @@ import { logsCommand, opsCommand, pairLink, relayCommand, serviceCommand, userCo
 import { setup } from './setup.ts';
 import { interruptedNotice, readMarker, withLock } from './state.ts';
 import { hostStatus, renderStatus } from './status.ts';
-import { uninstall } from './uninstall.ts';
+import { uninstall, uninstallOptions, verifyCaller, printable } from './uninstall.ts';
 import { recover, rollback, upgrade } from './upgrade.ts';
 
 export const ADMIN_USAGE = `管理这台 Mac 上安装的 Vibench（~/.vibench，VIBENCH_HOME 可改）：
@@ -25,6 +26,7 @@ export const ADMIN_USAGE = `管理这台 Mac 上安装的 Vibench（~/.vibench�
   vibench setup [--claude-proxy none|<地址>] [--adopt-device <设备 id>] [--yes]
                                          初始化：账号、中转、本机 Dispatcher、后台服务，最后在浏览器里打开设置向导；可以重复运行
   vibench status [--json]                版本、服务、中转、设备、快照、无人值守的条件
+  vibench diagnostics [--events]         在会话外生成私下排查摘要。仅加 --events 时读取最近 10 分钟的主机事件
   vibench upgrade [--from <包>] [--yes] [--force]
                                          升级到最新稳定版，或用 --from 指定 .tar.gz 或包目录
   vibench upgrade --check [--json]       只检查稳定版，不下载包
@@ -39,11 +41,14 @@ export const ADMIN_USAGE = `管理这台 Mac 上安装的 Vibench（~/.vibench�
   vibench service use-app [--undo]       将本机 Dispatcher 切换到 Vibench.app 身份（或 --undo 撤回）
   vibench config get <键> | set <键> <值> [--allow-any] [--yes] | unset <键> | list [--reveal]
                  | import-live-env <文件>
-  vibench uninstall [--purge-data --yes] 卸载；默认保留数据和主机身份
+  vibench uninstall [--yes]              移除服务和程序，保留数据、主机身份和配置备份
+  vibench uninstall --purge-data --yes   移除服务并删除安装根目录
+  vibench uninstall --full --dry-run     只读预览彻底卸载清单
+  vibench uninstall --full               彻底卸载，逐项选择共享设置，在终端输入 uninstall 确认
   vibench dir                            打印 Vibench 目录
 
 会停掉 Dispatcher 的命令（upgrade、rollback、service stop|restart|disable、uninstall）会结束进行中的会话，
-要确认或加 --yes。会话内只开放 status 和经用户明确同意、单独确认结束会话的发布包升级。
+要确认或加 --yes（--full 不接受 --yes）。会话内只开放 status 和经用户明确同意、单独确认结束会话的发布包升级。
 `;
 
 export const OPS_USAGE = `运维（只操作这台主机的库）：
@@ -91,7 +96,6 @@ const OPTIONS: Record<string, ParseArgsOptionsConfig> = {
   logs: { follow: { type: 'boolean', short: 'f' }, lines: { type: 'string', short: 'n' } },
   service: { yes: { type: 'boolean' }, undo: { type: 'boolean' } },
   config: { 'allow-any': { type: 'boolean' }, yes: { type: 'boolean' }, reveal: { type: 'boolean' } },
-  uninstall: { 'purge-data': { type: 'boolean' }, yes: { type: 'boolean' } },
   dir: {},
 };
 
@@ -108,7 +112,6 @@ const POSITIONALS: Record<string, number> = {
   logs: 1,
   service: 2,
   config: 3,
-  uninstall: 0,
   dir: 0,
 };
 
@@ -189,9 +192,6 @@ async function dispatch(
         cwd,
       });
       return 0;
-    case 'uninstall':
-      await uninstall(ctx, { purgeData: values['purge-data'] === true, yes });
-      return 0;
     case 'dir':
       ctx.io.out(`${ctx.home}\n`);
       return 0;
@@ -245,8 +245,30 @@ export async function runAdmin(
   }
   const env = { ...sources.env };
   try {
+    // Do not echo rejected arguments, home paths, raw exceptions or the usual interrupted-upgrade warning.
+    if (command === 'diagnostics') {
+      if (rest.length && (rest.length !== 1 || rest[0] !== '--events')) {
+        process.stderr.write('用法：vibench diagnostics [--events]\n');
+        return 1;
+      }
+      const home = adminHome(sources);
+      bypassProxy();
+      const ctx = context ? context(home) : realContext(home, sources.osHome, env);
+      const summary = await diagnostics(ctx, rest.length === 1);
+      if (!summary) throw new Error();
+      ctx.io.out(summary);
+      return 0;
+    }
     const from = inSession(env) ? sessionUpgradeSource(argv) : undefined;
     if (from !== undefined) return await sessionUpgrade(sources, from);
+    // Uninstall plans, confirms, then takes the lock itself. Even reading a marker would traverse run/.
+    if (command === 'uninstall') {
+      const options = uninstallOptions(rest);
+      const home = adminHome(sources);
+      verifyCaller(sources, home);
+      await uninstall(context ? context(home) : realContext(home, sources.osHome, env), options);
+      return 0;
+    }
     let values: Values = {};
     let positionals = rest;
     if (!ops) {
@@ -263,7 +285,7 @@ export async function runAdmin(
       if (positionals.length > POSITIONALS[command]!)
         throw new Error(`多余的参数：${positionals.slice(POSITIONALS[command]).join(' ')}\n${ADMIN_USAGE}`);
     }
-    const home = ['dir', 'uninstall'].includes(command) ? adminHome(sources) : installedHome(sources);
+    const home = command === 'dir' ? adminHome(sources) : installedHome(sources);
     // Every request goes to this Mac: no proxy (Bun's fetch would use HTTP(S)_PROXY even for 127.0.0.1).
     bypassProxy();
     const ctx = context ? context(home) : realContext(home, sources.osHome, env);
@@ -276,7 +298,11 @@ export async function runAdmin(
     if (readsOnly(command, positionals) || ['upgrade', 'rollback', 'logs'].includes(command)) return await run();
     return await withLock(ctx.paths, run);
   } catch (error) {
-    process.stderr.write(`vibench：${(error as Error).message}\n`);
+    process.stderr.write(
+      command === 'diagnostics'
+        ? 'vibench：未取得可用的本机诊断信息。请检查安装，或手动描述问题。\n'
+        : `vibench：${command === 'uninstall' ? printable((error as Error).message) : (error as Error).message}\n`,
+    );
     return 1;
   }
 }

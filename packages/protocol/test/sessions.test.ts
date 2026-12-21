@@ -18,8 +18,8 @@ function fixture(name: string): any {
   return structuredClone(found.message);
 }
 
-describe('sessions.* commands (v26)', () => {
-  it('are eleven, each with the key that makes it safe to send again', () => {
+describe('sessions.* commands', () => {
+  it('keeps the eleven stateful commands and one read with no replay key', () => {
     expect(COMMAND_NAMES.filter((name) => name.startsWith('sessions.'))).toEqual([
       'sessions.open',
       'sessions.send',
@@ -32,7 +32,9 @@ describe('sessions.* commands (v26)', () => {
       'sessions.configure',
       'sessions.add_request',
       'sessions.forget',
+      'sessions.inspect',
     ]);
+    expect(fixture('command.sessions.inspect').payload).not.toHaveProperty('commandId');
     expect(fixture('command.sessions.open').payload.sessionId).toEqual(expect.any(String));
     expect(fixture('command.sessions.send').payload.inputId).toEqual(expect.any(String));
     expect(fixture('command.sessions.interrupt').payload.commandId).toEqual(expect.any(String));
@@ -249,9 +251,10 @@ describe('what sessions.open and sessions.send take beyond v26 (v29)', () => {
   it.each(['mcpStrict', 'builtinTools', 'loadSettings', 'interactive', 'ensureCwd', 'systemPrompt', 'mcpServers'])(
     'does not take the v23 option %s from a session that is read only or in plan mode',
     (option) => {
-      const value = (
-        { mcpStrict: true, builtinTools: 'none', loadSettings: false, interactive: false, ensureCwd: true } as any
-      )[option] ?? (option === 'systemPrompt' ? 'You are a Router.' : [{ name: 'router', path: '/mcp/x' }]);
+      const value =
+        ({ mcpStrict: true, builtinTools: 'none', loadSettings: false, interactive: false, ensureCwd: true } as any)[
+          option
+        ] ?? (option === 'systemPrompt' ? 'You are a Router.' : [{ name: 'router', path: '/mcp/x' }]);
       for (const name of ['command.sessions.open.reporter', 'command.sessions.open.plan-mode']) {
         const message = fixture(name);
         expect(commandSchema.safeParse(message).success).toBe(true);

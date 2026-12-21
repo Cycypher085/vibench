@@ -5,9 +5,21 @@
 // directories, never into dist/, ~/.vibench or ~/.vibench.dev.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { cpSync, linkSync, mkdirSync, realpathSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  linkSync,
+  mkdirSync,
+  realpathSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { productionHome } from '@vibench/home';
+import { fakeLaunchctlEnv } from './admin/support/context.ts';
+import { buildPackage, installFake } from './admin/support/fake-package.ts';
 import pkg from '../package.json' with { type: 'json' };
 import { SESSION_REFUSAL } from '../src/admin/commands.ts';
 import { VERSION_CHECK_TIMEOUT_MS } from '../src/client.ts';
@@ -32,14 +44,18 @@ const newest = bump(newer);
  */
 const TEACH_NEXT: Array<[string, string]> = [
   ["    case 'issues':\n", "    case 'next-command':\n      return { kind: 'issues', json };\n    case 'issues':\n"],
-  ["  '--name': reportFlag('--name', true),\n", "  '--name': reportFlag('--name', true),\n  '--next-option': reportFlag('--next-option'),\n"],
+  [
+    "  '--name': reportFlag('--name', true),\n",
+    "  '--name': reportFlag('--name', true),\n  '--next-option': reportFlag('--next-option'),\n",
+  ],
 ];
 
 function teachNext(copy: string): void {
   const file = join(copy, 'src/args.ts');
   let source = readFileSync(file, 'utf8');
   for (const [old, taught] of TEACH_NEXT) {
-    if (source.split(old).length !== 2) throw new Error(`src/args.ts no longer has ${JSON.stringify(old)} once: update TEACH_NEXT`);
+    if (source.split(old).length !== 2)
+      throw new Error(`src/args.ts no longer has ${JSON.stringify(old)} once: update TEACH_NEXT`);
     source = source.replace(old, taught);
   }
   writeFileSync(file, source);
@@ -65,10 +81,11 @@ function build(out: string, version?: string): string {
     symlinkSync(join(PACKAGE, 'node_modules'), join(copy, 'node_modules'));
     entry = join(copy, 'src/main.ts');
   }
-  const result = Bun.spawnSync(
-    [process.execPath, 'build', ...BUILD_OPTIONS, entry, '--outfile', out],
-    { env: { PATH: process.env.PATH, HOME: work.path, VIBENCH_CONFIG_DIR: join(work.path, 'build-config') }, stdout: 'pipe', stderr: 'pipe' },
-  );
+  const result = Bun.spawnSync([process.execPath, 'build', ...BUILD_OPTIONS, entry, '--outfile', out], {
+    env: { PATH: process.env.PATH, HOME: work.path, VIBENCH_CONFIG_DIR: join(work.path, 'build-config') },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
   if (result.exitCode !== 0) throw new Error(`build failed: ${result.stderr.toString()}`);
   return out;
 }
@@ -109,6 +126,22 @@ beforeAll(() => {
 }, 60_000);
 
 describe('the compiled binary', () => {
+  test('installed binary previews without creating run/ and refuses piped full removal', async () => {
+    const home = realpathSync(work.path);
+    const root = join(home, '.vibench');
+    const env = { HOME: home, ...fakeLaunchctlEnv(home), VIBENCH_HOME: join(home, 'wrong') };
+    installFake(root, buildPackage(join(home, 'fake'), { version: '1.0.0', migrations: 1 }));
+    const binary = join(root, 'bin/vibench');
+    cpSync(oldBinary, binary);
+    const before = readdirSync(root).sort();
+    const preview = await run(['uninstall', '--full', '--dry-run'], env, binary);
+    expect(preview.stderr).toBe('');
+    expect(preview.stdout).toContain(root);
+    const refused = await run(['uninstall', '--full'], env, binary);
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toContain('终端');
+    expect(readdirSync(root).sort()).toEqual(before);
+  });
   test('in a fresh HOME outside a session: only usable in a session vibench started', async () => {
     const home = tempDir('vibench-cli-home-');
     try {
@@ -132,7 +165,9 @@ describe('the compiled binary', () => {
       expect(result.stdout).toContain('Example');
       expect(result.stdout).toContain('Rewrite the login page');
       expect((await run(['skill'], env, oldBinary)).stdout).toContain(realpathSync(oldBinary) + ' whoami');
-    } finally { server.stop(); }
+    } finally {
+      server.stop();
+    }
   });
 
   test('--version', async () => {
@@ -144,7 +179,11 @@ describe('the compiled binary', () => {
     const server = fakeServer();
     const home = tempDir('vibench-cli-home-');
     try {
-      const r = await run(['upgrade', '--from', 'x.tar.gz', '--yes'], { ...sessionEnv(server.url), HOME: home.path }, oldBinary);
+      const r = await run(
+        ['upgrade', '--from', 'x.tar.gz', '--yes'],
+        { ...sessionEnv(server.url), HOME: home.path },
+        oldBinary,
+      );
       expect(r).toEqual({ code: 1, stdout: '', stderr: `vibench：${SESSION_REFUSAL}\n` });
       expect(readdirSync(home.path)).toEqual([]);
       expect(server.requests).toEqual([]);
@@ -194,25 +233,51 @@ describe('upgrading', () => {
   }, 30_000);
 
   test.each([
-    ['report', (report: string) => ['report', '--development', 'done', '--verification', 'done', '--verdict', 'pass', '--report', report, '--conclusion', '通过'], '已收下', '/agent/v1/reports'],
-    ['comment', () => ['comment', '--issue', '2', '--text', '写给 #2'], 'Comment added to #2.', '/agent/v1/issues/2/comments'],
-  ] as const)('%s posts once and keeps the answer while upgrading for the next command', async (name, argsFor, said, path) => {
-    const server = fakeServer({ cliVersion: newer, download: { bytes: readFileSync(newBinary), version: newer } });
-    const binary = installedOld(`${name}-once`);
-    const report = join(work.path, `${name}-verification.md`);
-    writeFileSync(report, '# Verification\n');
-    try {
-      const r = await run([...argsFor(report)], inSession(server.url, binary), binary);
-      expect(r).toMatchObject({ code: 0, stderr: '' });
-      expect(r.stdout.match(new RegExp(said.replace(/\./g, '\\.'), 'g'))).toHaveLength(1);
-      expect(server.requests.filter(q => q.method === 'POST')).toHaveLength(1);
-      expect(server.requests.filter(q => q.path === path)).toHaveLength(1);
-      expect(server.downloads).toBe(1);
-      expect(sha(binary)).toBe(newSha);
-    } finally {
-      server.stop();
-    }
-  }, 30_000);
+    [
+      'report',
+      (report: string) => [
+        'report',
+        '--development',
+        'done',
+        '--verification',
+        'done',
+        '--verdict',
+        'pass',
+        '--report',
+        report,
+        '--conclusion',
+        '通过',
+      ],
+      '已收下',
+      '/agent/v1/reports',
+    ],
+    [
+      'comment',
+      () => ['comment', '--issue', '2', '--text', '写给 #2'],
+      'Comment added to #2.',
+      '/agent/v1/issues/2/comments',
+    ],
+  ] as const)(
+    '%s posts once and keeps the answer while upgrading for the next command',
+    async (name, argsFor, said, path) => {
+      const server = fakeServer({ cliVersion: newer, download: { bytes: readFileSync(newBinary), version: newer } });
+      const binary = installedOld(`${name}-once`);
+      const report = join(work.path, `${name}-verification.md`);
+      writeFileSync(report, '# Verification\n');
+      try {
+        const r = await run([...argsFor(report)], inSession(server.url, binary), binary);
+        expect(r).toMatchObject({ code: 0, stderr: '' });
+        expect(r.stdout.match(new RegExp(said.replace(/\./g, '\\.'), 'g'))).toHaveLength(1);
+        expect(server.requests.filter((q) => q.method === 'POST')).toHaveLength(1);
+        expect(server.requests.filter((q) => q.path === path)).toHaveLength(1);
+        expect(server.downloads).toBe(1);
+        expect(sha(binary)).toBe(newSha);
+      } finally {
+        server.stop();
+      }
+    },
+    30_000,
+  );
 
   test('retired commands never request or upgrade the compiled binary', async () => {
     const server = fakeServer({ cliVersion: newer, download: { bytes: readFileSync(newBinary), version: newer } });
@@ -239,7 +304,7 @@ describe('upgrading', () => {
       expect(readFileSync(`${binary}.version`, 'utf8')).toBe(newer + '\n');
       expect((await run(['--version'], {}, binary)).stdout).toBe(newer + '\n');
       expect(server.downloads).toBe(1);
-      expect((await run(['sessions'], inSession(server.url, binary), binary))).toMatchObject({ code: 0, stderr: '' });
+      expect(await run(['sessions'], inSession(server.url, binary), binary)).toMatchObject({ code: 0, stderr: '' });
       expect(server.downloads).toBe(1);
     } finally {
       server.stop();
@@ -317,7 +382,17 @@ describe.concurrent("only the command line of the session's own device replaces 
 // the same arguments with the new one. It had sent nothing before, so even a report goes once.
 describe('arguments only a newer version knows', () => {
   const unknownCommand = 'vibench：不认识的命令 no-such-command\n运行 vibench --help 查看用法。\n';
-  const report = ['report', '--development', 'done', '--verification', 'none', '--conclusion', '完成', '--next-option', 'x'];
+  const report = [
+    'report',
+    '--development',
+    'done',
+    '--verification',
+    'none',
+    '--conclusion',
+    '完成',
+    '--next-option',
+    'x',
+  ];
   const asked = (server: ReturnType<typeof fakeServer>) => server.requests.map((q) => `${q.method} ${q.path}`);
 
   test('a new command: upgraded, then the new version runs it with the same arguments', async () => {
@@ -325,7 +400,13 @@ describe('arguments only a newer version knows', () => {
     const proxy = await recordingProxy();
     const binary = installedOld('next-command');
     try {
-      const env = { ...inSession(server.url, binary), HTTP_PROXY: proxy.url, http_proxy: proxy.url, NO_PROXY: '', no_proxy: '' };
+      const env = {
+        ...inSession(server.url, binary),
+        HTTP_PROXY: proxy.url,
+        http_proxy: proxy.url,
+        NO_PROXY: '',
+        no_proxy: '',
+      };
       const r = await run(['next-command'], env, binary);
       expect(r).toMatchObject({ code: 0, stderr: '' });
       expect(r.stdout).toStartWith('Issue #1 [');
@@ -348,7 +429,11 @@ describe('arguments only a newer version knows', () => {
       expect(r).toMatchObject({ code: 0, stderr: '' });
       expect(r.stdout.match(/已收下/g)).toHaveLength(1);
       // Nothing was staged before the upgrade: the only POST comes after the download.
-      expect(asked(server)).toEqual(['GET /agent/v1/issues', 'GET /cli/download/darwin-arm64', 'POST /agent/v1/reports']);
+      expect(asked(server)).toEqual([
+        'GET /agent/v1/issues',
+        'GET /cli/download/darwin-arm64',
+        'POST /agent/v1/reports',
+      ]);
       expect(server.reports).toHaveLength(1);
       expect(server.reports[0]!.fields.manifest).toContain('"conclusion":"完成"');
       expect(sha(binary)).toBe(newSha);
@@ -361,7 +446,11 @@ describe('arguments only a newer version knows', () => {
     const server = fakeServer({ cliVersion: newer, download: { bytes: readFileSync(newBinary), version: newer } });
     const binary = installedOld('unknown-to-both');
     try {
-      expect(await run(['no-such-command'], inSession(server.url, binary), binary)).toEqual({ code: 2, stdout: '', stderr: unknownCommand });
+      expect(await run(['no-such-command'], inSession(server.url, binary), binary)).toEqual({
+        code: 2,
+        stdout: '',
+        stderr: unknownCommand,
+      });
       expect(sha(binary)).toBe(newSha);
       // One check by each version, one download: the new one has the server's version and does not download again.
       expect(asked(server)).toEqual(['GET /agent/v1/issues', 'GET /cli/download/darwin-arm64', 'GET /agent/v1/issues']);
@@ -374,7 +463,11 @@ describe('arguments only a newer version knows', () => {
     const server = fakeServer({ cliVersion: current, download: { bytes: readFileSync(newBinary), version: newer } });
     const binary = installedOld('nothing-newer');
     try {
-      expect(await run(['no-such-command'], inSession(server.url, binary), binary)).toEqual({ code: 2, stdout: '', stderr: unknownCommand });
+      expect(await run(['no-such-command'], inSession(server.url, binary), binary)).toEqual({
+        code: 2,
+        stdout: '',
+        stderr: unknownCommand,
+      });
       expect(asked(server)).toEqual(['GET /agent/v1/issues']);
       expect(await run(report, inSession(server.url, binary), binary)).toEqual({
         code: 2,
@@ -391,7 +484,11 @@ describe('arguments only a newer version knows', () => {
   }, 30_000);
 
   test('no version to be had (outside a session, server down, no answer in time): the usage error as before, soon', async () => {
-    const hanging = fakeServer({ cliVersion: newer, hang: true, download: { bytes: readFileSync(newBinary), version: newer } });
+    const hanging = fakeServer({
+      cliVersion: newer,
+      hang: true,
+      download: { bytes: readFileSync(newBinary), version: newer },
+    });
     const binary = installedOld('no-version');
     try {
       for (const env of [{}, inSession('http://127.0.0.1:1', binary), inSession(hanging.url, binary)]) {
@@ -412,7 +509,12 @@ describe('install-local', () => {
   function install(env: Record<string, string>, source = oldBinary) {
     const child = Bun.spawnSync([process.execPath, join(PACKAGE, 'scripts/install-local.ts'), source], {
       // No transpiler cache: Bun keeps it in $HOME/Library/Caches/bun, and these cases list what HOME holds.
-      env: { PATH: process.env.PATH, BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', VIBENCH_CONFIG_DIR: join(env.HOME!, '.config/vibench'), ...env },
+      env: {
+        PATH: process.env.PATH,
+        BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0',
+        VIBENCH_CONFIG_DIR: join(env.HOME!, '.config/vibench'),
+        ...env,
+      },
       stdout: 'pipe',
       stderr: 'pipe',
     });

@@ -16,6 +16,11 @@ import { type AttemptKey, insertQuestion, patchQuestion, recordQuestionNotice } 
 export function questions(tx: Tx, id: string) {
   return tx.select().from(crdQuestions).where(eq(crdQuestions.coordinatorId, id)).orderBy(crdQuestions.n).all();
 }
+export function openWorkerQuestionIds(tx: Tx, id: string, name: string) {
+  return questions(tx, id)
+    .filter((q) => q.forWorker === name && q.status === 'open')
+    .map((q) => 'Q' + q.n);
+}
 export function questionRow(tx: Tx, id: string, n: number) {
   return tx
     .select()

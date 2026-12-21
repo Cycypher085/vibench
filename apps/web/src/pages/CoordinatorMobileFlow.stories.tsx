@@ -373,12 +373,37 @@ export const Contested: Story = {
   },
 };
 
+function smallWindowWorld() {
+  const world = mobileWorld();
+  const demo = world.coordinators!.find((row) => row.id === 'search')!.demo;
+  const helper = demo.work.workers.find((row) => row.name === 'fts5-check')!;
+  helper.fullContext = true;
+  helper.role = 'advisor';
+  helper.agent = 'codex';
+  helper.provider = null;
+  helper.model = 'gpt-6.3-astra';
+  helper.effort = 'xhigh';
+  helper.cwd = '/Users/me/Code/vibench/worktrees/search/fts5-tokenizer-check';
+  helper.lastActivityAt = new Date(Date.now() - 8000).toISOString();
+  helper.sessions[0]!.startedAt = new Date(Date.now() - 36 * 60000).toISOString();
+  helper.contextSwitch = { tokens: 400000, cacheTokens: 30000 };
+  helper.contextUsage = {
+    usedTokens: 192000,
+    windowTokens: 258000,
+    percent: 73,
+    at: new Date(Date.now() - 32 * 60000).toISOString(),
+  };
+  return world;
+}
+
 export const WorkerCard: Story = {
-  name: '手机点 Worker 名字打开信息卡并置顶',
-  parameters: { url: site },
+  name: '手机点 Worker 名字打开信息卡并置顶，自动换会话阈值在窗口外',
+  parameters: { url: site, world: smallWindowWorld() },
   play: async () => {
     await click('展开全屏');
     await click('fts5-check 的信息');
+    expect(await button('归档 Worker')).toBeEnabled();
+    expect(body().getByRole('dialog', { name: 'Worker 信息' })).toHaveTextContent('400K · 窗口外');
     await click('置顶');
     await button('取消置顶');
     await click('关闭 Worker 信息');
@@ -422,6 +447,8 @@ export const Interrupt: Story = {
     await userEvent.selectOptions(await body().findByRole('combobox', { name: 'Worker 会话' }), '1');
     await button('去当前会话');
     expect(body().queryByRole('textbox', { name: '对 fts5-check 说' })).toBeNull();
+    await click('fts5-check 的信息');
+    await expect(body().getByText('当前会话 · 第 2 条')).toBeVisible();
   },
 };
 

@@ -78,7 +78,7 @@ function storage(ctx: AdminContext): HostStatus['storage'] {
   return { backupsBytes: existsSync(backups) ? bytesOf(backups) : 0, failed };
 }
 
-function restartRecord(
+export function restartRecord(
   ctx: AdminContext,
   service: ServiceName,
 ): { autoRestarts: number; lastAutoRestart: string | null } {

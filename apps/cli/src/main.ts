@@ -298,7 +298,7 @@ async function readArguments(argv: string[]): Promise<Command> {
 /** Only the full management help lists commands that can stop the host. */
 const HOST_POINTER = `
 vibench licenses    Show licenses and corresponding source.
-Managing the Vibench installed on this Mac (setup, status, upgrade, rollback, ...): vibench help --all.
+Managing the Vibench installed on this Mac (setup, status, upgrade, rollback, uninstall, ...): vibench help --all.
 Inside a session, only status and explicitly confirmed package upgrades are available.
 `;
 

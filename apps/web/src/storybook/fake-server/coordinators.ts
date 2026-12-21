@@ -1,6 +1,7 @@
 import { BUILTIN_PREFERENCE_YAML } from '@vibench/prompts';
 import { effectivePreference } from '../../../../../packages/coordinator/src/preference/effective.ts';
 import { ROUTER_AGENTS } from '../../../../../packages/coordinator/src/preference/router-agents.ts';
+import type { ContextRow, ContextPage } from '@vibench/http';
 import type { ApiClient } from '@/lib/api/client.ts';
 import type {
   DeckStartInput,
@@ -74,12 +75,14 @@ type Calls = Pick<
   | 'getCoordinatorTask'
   | 'markCoordinatorActive'
   | 'markCoordinatorRead'
+  | 'inspectContext'
   | 'getCoordinatorThread'
   | 'getCoordinatorEntry'
   | 'getCoordinatorBlock'
   | 'sendCoordinatorMessage'
   | 'cancelCoordinatorMessage'
   | 'interruptCoordinatorWorker'
+  | 'archiveCoordinatorWorker'
   | 'takeOverCoordinatorWorker'
   | 'handBackCoordinatorWorker'
   | 'coordinatorFileUrl'
@@ -91,6 +94,7 @@ type Calls = Pick<
   | 'getDeviceCoordinatorPreference'
   | 'updateCoordinator'
   | 'switchCoordinatorRouterModel'
+  | 'setCoordinatorRouterThreshold'
   | 'switchCoordinatorRouter'
   | 'switchCoordinatorWorker'
   | 'setCoordinatorWorkerDisplay'
@@ -443,9 +447,11 @@ function applyFile(
     ),
   };
   const mode = routerMode === undefined ? (held.router.readProject ? 'in-project' : 'isolated') : checkMode(routerMode);
+  const workerMessages = features?.worker_messages ?? held.router.workerMessages;
   const notify = features?.notify_router ?? held.router.notify;
   const overrides: CoordinatorPreference['overrides'] = [];
   if (routerModel) overrides.push({ path: 'router.models', by: 'start' });
+  if (features?.worker_messages !== undefined) overrides.push({ path: 'router.workerMessages', by: 'start' });
   if (features?.notify_router !== undefined) overrides.push({ path: 'router.notify', by: 'start' });
   if (routerMode) overrides.push({ path: 'router.readProject', by: 'start' });
   const text = [choice.agent, choice.model, choice.effort].filter(Boolean).join('/');
@@ -454,6 +460,7 @@ function applyFile(
     router: {
       models: routerModel ? [{ text, choice: routerModel, problem: null }] : held.router.models,
       notify,
+      workerMessages,
       readProject: mode === 'in-project',
     },
     overrides,
@@ -463,7 +470,7 @@ function applyFile(
   if (last) keepMode(record, last.n, sessionMode(record, last));
   if (session && record.routerChoice?.sessionId !== session.id)
     record.routerChoice = { sessionId: session.id, choice: defaultsHeld(record).router };
-  Object.assign(record, { preference, defaults, routerMode: mode, notifyRouter: notify });
+  Object.assign(record, { preference, defaults, routerMode: mode, notifyRouter: notify, workerMessages });
   return preference;
 }
 
@@ -532,7 +539,7 @@ export function notifyRouter(
   turn: number,
   text: string,
 ) {
-  if (open(stage, id).notifyRouter === false) return false;
+  if (open(stage, id).notifyRouter !== true) return false;
   playCoordinator(stage, id, (demo) => {
     const entry = workerMessage(nextSeq(demo), demo.now.toISOString(), session, turn, text);
     return { ...demo, work: { ...demo.work, entries: [...demo.work.entries, entry] } };
@@ -665,6 +672,96 @@ export function coordinatorCalls(stage: Stage): Calls {
         if (!session) throw notFound();
         return { sessionId: session.id, ...listItems(stage, session.id, query) };
       }),
+    inspectContext: (id, signal) => {
+      const { work } = coordinatorOf(stage, id).demo;
+      const sid = 'as_' + id;
+      const rows: ContextRow[] = [];
+      for (const e of work.entries) {
+        const base = { sid, turn: e.turn, at: e.at, source: 'thread' as const };
+        if (e.kind === 'router.call' || e.kind === 'worker.call') {
+          const c = e.content;
+          const text = JSON.stringify(c.args ?? {}, null, 2);
+          const output = 'result' in c && typeof c.result === 'string' ? c.result : undefined;
+          rows.push({
+            ...base,
+            key: 't' + e.seq,
+            text,
+            kind: 'call',
+            tool: c.tool,
+            length: text.length,
+            pair: output ? 'u' + e.seq : undefined,
+            state: output ? '完成' : '只保留引用',
+          });
+          if (output)
+            rows.push({
+              ...base,
+              kind: 'result',
+              key: 'u' + e.seq,
+              text: output,
+              length: output.length,
+              pair: 't' + e.seq,
+              tool: c.tool,
+            });
+        } else if (e.kind === 'user.message')
+          rows.push({ ...base, key: 'i' + e.seq, text: e.content.text, length: e.content.text.length, kind: 'input' });
+      }
+      const check = (s: string) => {
+        signal.throwIfAborted();
+        if (s !== sid) throw notFound();
+      };
+      const find = (key: string) => {
+        const row = rows.find((r) => r.key === key);
+        if (!row) throw notFound();
+        return row;
+      };
+      const page = (s: string, q?: string): ContextPage => {
+        check(s);
+        return {
+          availability: 'offline',
+          brief: { state: 'unknown' },
+          first: rows.find((r) => r.kind === 'input'),
+          rows: rows.map((r) => ({
+            ...r,
+            text: r.text.slice(0, 240),
+            hits: q
+              ? [...r.text.matchAll(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))].map((m) => m.index)
+              : undefined,
+          })),
+        };
+      };
+      return {
+        directory: async () => ({
+          title: work.title ?? id,
+          at: work.entries.at(-1)?.at ?? '',
+          sessions: rows.length
+            ? [
+                {
+                  id: sid,
+                  name: 'Router',
+                  router: true,
+                  n: 1,
+                  archived: false,
+                  start: rows[0]!.at,
+                  end: null,
+                  device: work.where.device,
+                  agent: '未知',
+                  observed: null,
+                  model: null,
+                },
+              ]
+            : [],
+        }),
+        page: async (s) => page(s),
+        search: async (input) => page(input.sid, input.query),
+        call: async (seq) => find('t' + seq),
+        record: async (s, key, cursor = 0) => {
+          check(s);
+          const r = find(key),
+            text = r.text.slice(cursor, cursor + 32768);
+          return { row: { ...r, text }, next: cursor + text.length < r.length ? cursor + text.length : undefined };
+        },
+      };
+    },
     getCoordinatorThread: (id, query = {}) => {
       stage.threadReads.push({ id, query: { ...query } });
       return stage.answer('getCoordinatorThread', () => {
@@ -729,7 +826,10 @@ export function coordinatorCalls(stage: Stage): Calls {
             provider: provider === 'api' ? 'api' : 'subscription',
             routerMode: selected('router.readProject') ? record.routerMode : undefined,
             routerModel: selected('router.models') && model ? { agent, model, effort } : undefined,
-            features: selected('router.notify') ? { notify_router: record.notifyRouter } : undefined,
+            features: {
+              notify_router: selected('router.notify') ? record.notifyRouter : undefined,
+              worker_messages: selected('router.workerMessages') ? record.workerMessages : undefined,
+            },
           },
           dropped,
         );
@@ -809,6 +909,15 @@ export function coordinatorCalls(stage: Stage): Calls {
         if (worker.status !== 'active' || !worker.interruptible)
           throw refused('worker_not_working', `Worker ${name} is not working: there is no turn to interrupt`);
         playCoordinator(stage, id, (demo) => demoInterrupt(demo, name));
+        return { rev: nextRev(), entry: coordinatorOf(stage, id).demo.work.entries.at(-1)! };
+      });
+    },
+    archiveCoordinatorWorker: (id, name) => {
+      stage.coordinatorWrites.push({ call: 'archive', id, name });
+      return stage.answer('archiveCoordinatorWorker', () => {
+        const worker = workerOf(open(stage, id), name);
+        if (worker.status !== 'active') throw refused('worker_archived', 'Worker 已归档');
+        playCoordinator(stage, id, (demo) => demoArchive(demo, name));
         return { rev: nextRev(), entry: coordinatorOf(stage, id).demo.work.entries.at(-1)! };
       });
     },
@@ -900,6 +1009,48 @@ export function coordinatorCalls(stage: Stage): Calls {
         );
         publishChange(stage, record);
         return updated;
+      });
+    },
+    setCoordinatorRouterThreshold: (id, input) => {
+      stage.coordinatorWrites.push({ call: 'switch-threshold', id });
+      return stage.answer('setCoordinatorRouterThreshold', () => {
+        const record = open(stage, id);
+        const { session, switchRequested } = routerView(record);
+        const { sessionId, expectedOverrideTokens, windowTokens, tokens } = input;
+        if (
+          typeof sessionId !== 'string' ||
+          !sessionId.trim() ||
+          Object.keys(input).length !== 4 ||
+          [expectedOverrideTokens, tokens].some(
+            (n) => n !== null && (!Number.isSafeInteger(n) || n <= 0 || n % 1000 !== 0),
+          ) ||
+          (windowTokens !== null && (!Number.isSafeInteger(windowTokens) || windowTokens <= 0))
+        )
+          throw invalid('阈值或会话参数无效');
+        const capacity = session?.contextUsage?.windowTokens ?? null;
+        if (
+          !session ||
+          session.id !== sessionId ||
+          switchRequested ||
+          session.contextSwitch.overrideTokens !== expectedOverrideTokens ||
+          (tokens !== null && (!capacity || capacity !== windowTokens))
+        )
+          throw apiError({ status: 409, code: 'router_threshold_changed', message: '会话或阈值已变化' });
+        if (tokens !== null && tokens >= capacity!) throw invalid('阈值须小于窗口容量');
+        const limits = session.contextSwitch;
+        const contextSwitch = {
+          ...limits,
+          overrideTokens: tokens === limits.defaultTokens ? null : tokens,
+          tokens: tokens ?? limits.defaultTokens,
+        };
+        const { meta, ...result } = act(id, (demo) => ({
+          ...demo,
+          work: {
+            ...demo.work,
+            router: { ...demo.work.router, session: { ...demo.work.router.session!, contextSwitch } },
+          },
+        }));
+        return result;
       });
     },
     // switchRouterSession (packages/coordinator/src/commands.ts): now on a stopped batch, none before a first session.
@@ -1204,6 +1355,57 @@ function demoHandBack(demo: WorkDemo, name: string, summary: boolean): WorkDemo 
         failing: false,
         interruptible: true,
         state: { state: 'working', reason: null, since: iso },
+      })),
+    },
+  };
+}
+
+function demoArchive(demo: WorkDemo, name: string): WorkDemo {
+  const { work } = demo;
+  const iso = demo.now.toISOString();
+  const assigned = work.tasks.filter((t) => t.workers.includes(name) && !['done', 'dropped'].includes(t.status));
+  const blocked = assigned.filter((t) => {
+    if (t.status !== 'doing' && t.status !== 'submitted') return false;
+    const active = work.workers.filter(
+      (w) => t.workers.includes(w.name) && w.status === 'active' && !w.independentCheck,
+    );
+    return active.length === 1 && active[0]!.name === name;
+  });
+  if (blocked.length) {
+    const ids = blocked.map((t) => 'T' + t.n).join('、');
+    throw refused(
+      'worker_last_implementer',
+      `它是 ${ids} 的唯一执行者，请先让 Coordinator 安排其他 Worker 接手或结束任务。`,
+    );
+  }
+  const open = work.questions.filter((q) => q.status === 'open' && q.forWorker === name);
+  const links = [name, ...assigned.map((t) => 'T' + t.n), ...open.map((q) => 'Q' + q.n)];
+  const entries = work.entries.map((entry) => {
+    if (entry.placement.held !== 'worker' && entry.placement.held !== 'attachments') return entry;
+    if (
+      entry.to !== name &&
+      !(entry.kind === 'system.event' && entry.content.event === 'handed_back' && entry.content.worker === name)
+    )
+      return entry;
+    const heldDetail = { kind: 'worker_archived', code: 'worker_archived', at: iso } as const;
+    return { ...entry, placement: { ...entry.placement, held: 'dropped' as const, heldDetail } };
+  });
+  entries.push(systemEvent(nextSeq(demo), iso, { event: 'worker_archived', worker: name }, null, links));
+  return {
+    ...demo,
+    work: {
+      ...work,
+      entries,
+      tasks: work.tasks.map((t) => ({ ...t, workers: t.workers.filter((w) => w !== name) })),
+      workers: changeWorker(demo, name, (w) => ({
+        ...w,
+        status: 'archived',
+        state: null,
+        pinnedAt: null,
+        takeover: null,
+        interruptible: false,
+        currentSession: null,
+        sessions: w.sessions.map((s) => (s.endedAt ? s : { ...s, endedAt: iso })),
       })),
     },
   };

@@ -693,51 +693,112 @@ describe('Worker 连着失败到线、换会话（10a）', () => {
     expect(workerFailingNote(failingWorker({ failing: false }))).toBeNull();
   });
 
-  it('占用百分比直接用读数，换会话的线和缓存阈值来自登记', () => {
-    const contextUsage = { usedTokens: 124000, windowTokens: 1000000, percent: 14, at: ago(2) };
-    const advisor = worker('helper', idle(ago(2)), {
-      fullContext: true,
-      contextUsage,
-      contextSwitch: { tokens: 350000, cacheTokens: 42000 },
-    });
-    expect(workerInfoLine(advisor)).toMatchObject({ context: '14%', marker: 35, switching: false });
+  const usage = { usedTokens: 192000, windowTokens: 258000, percent: 73, at: ago(2) };
+  const advisor = worker('helper', idle(ago(2)), { fullContext: true, contextUsage: usage });
+
+  it('百分比直接用读数，窗口外的阈值单独显示，更新时间与用量分开', () => {
+    expect(workerInfoLine(advisor)).toMatchObject({ context: '73%', marker: null, switching: false });
     expect(workerContextCard(advisor, NOW)).toMatchObject({
-      amount: '12.4 万 / 100 万 token · 2 分钟前更新',
-      rule: expect.stringContaining('35 万 token（窗口的 35%）'),
-      cache: expect.stringContaining('4.2 万 token'),
+      amount: '上下文已用 192,000 token',
+      updated: '2 分钟前更新',
+      limit: '400K',
+      outside: true,
+      marker: null,
+      rule: expect.stringContaining('窗口容量只有 25.8 万'),
+      cache: expect.stringContaining('3 万 token'),
     });
     const configured = { ...advisor, contextSwitch: { tokens: 234567, cacheTokens: 30101 } };
-    expect(workerContextCard(configured, NOW).rule).toContain('23.4567 万 token');
-    expect(workerContextCard(configured, NOW).cache).toContain('3.0101 万 token');
-    const over = { ...advisor, nextInputSwitch: 'tokens' as const };
-    expect(workerInfoLine(over).switching).toBe(true);
-    expect(workerContextCard(over, NOW).lead).toContain('已过 35 万');
-    expect(workerContextCard(over, NOW).rule).toContain('@helper');
-    const small = { ...advisor, contextUsage: { ...contextUsage, windowTokens: 200000 } };
-    expect(workerInfoLine(small).marker).toBeNull();
-    expect(workerContextCard(small, NOW).rule).toContain('窗口只有 20 万');
-    expect(
-      workerInfoLine({ ...advisor, contextUsage: { ...contextUsage, percent: null, windowTokens: null } }),
-    ).toMatchObject({ context: '12.4 万 token', marker: null });
+    expect(workerContextCard(configured, NOW)).toMatchObject({
+      limit: '234,567',
+      rule: expect.stringContaining('超过 23.4567 万 token'),
+      cache: expect.stringContaining('3.0101 万 token'),
+    });
   });
 
-  it('未读到用量、普通 Worker、归档、缓存过期、要求换和会话失效', () => {
+  it('正窗口内的阈值与小条共用刻度，等于窗口时落在末端，只有超出才标窗口外', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 2000000 }), fc.integer({ min: 1, max: 2000000 }), (tokens, size) => {
+        for (const windowTokens of [size, tokens, 0, null]) {
+          const row = {
+            ...advisor,
+            contextUsage: { ...usage, windowTokens },
+            contextSwitch: { tokens, cacheTokens: 30000 },
+          };
+          const card = workerContextCard(row, NOW);
+          expect(card.outside).toBe(!!windowTokens && tokens > windowTokens);
+          expect(card.marker).toBe(windowTokens && tokens <= windowTokens ? (tokens / windowTokens) * 100 : null);
+          expect(card.marker).toBe(workerInfoLine(row).marker);
+        }
+      }),
+      { seed: 20261220 },
+    );
+  });
+
+  it('只有 token 数或没有读数时保留阈值，不猜窗口和百分比', () => {
+    const partial = { ...advisor, contextUsage: { ...usage, percent: null, windowTokens: null } };
+    expect(workerInfoLine(partial)).toMatchObject({ context: '19.2 万 token', marker: null });
+    expect(workerContextCard(partial, NOW)).toMatchObject({
+      amount: '上下文已用 192,000 token',
+      percent: null,
+      limit: '400K',
+      outside: false,
+    });
+    expect(workerContextCard({ ...advisor, contextUsage: null }, NOW)).toMatchObject({
+      amount: '暂时没有读数',
+      updated: '',
+      percent: null,
+      marker: null,
+      limit: '400K',
+      outside: false,
+    });
     const plain = worker('helper', idle(ago(2)));
     expect(workerInfoLine(plain).context).toBe('—');
-    expect(workerContextCard(plain, NOW).amount).toContain('第一个回合');
-    expect(workerContextCard(plain, NOW).rule).toContain('只有 advisor');
-    expect(workerContextCard({ ...plain, status: 'archived' }, NOW).rule).toContain('重新启用');
-    for (const [nextInputSwitch, reason] of [
-      ['dead', '不能用'],
-      ['requested', '已要求'],
-      ['cache_expired', '缓存已过期'],
-    ] as const) {
-      const row = { ...plain, nextInputSwitch };
-      expect(workerInfoLine(row).switching).toBe(true);
-      expect(workerContextCard(row, NOW).lead).toContain(reason);
-      expect(workerContextCard(row, NOW).rule).toContain('下一条');
+    expect(workerContextCard(plain, NOW)).toMatchObject({
+      limit: null,
+      rule: expect.stringContaining('不会因为上下文用量'),
+    });
+  });
+
+  it('仅服务端预告会换时显示去向，区分派活、直聊和手动操作', () => {
+    const over = { ...advisor, contextUsage: { ...usage, usedTokens: 470000, windowTokens: 1000000 } };
+    expect(workerContextCard(over, NOW)).toMatchObject({ notice: '', request: '', marker: 40 });
+    const predicted = { ...over, nextInputSwitch: 'tokens' as const };
+    expect(workerInfoLine(predicted).switching).toBe(true);
+    expect(workerContextCard(predicted, NOW)).toMatchObject({
+      notice: '下次派活或 @ 时换会话，直聊继续用当前会话。',
+      rule: expect.stringContaining('@helper'),
+    });
+    const cache = workerContextCard({ ...over, nextInputSwitch: 'cache_expired' }, NOW);
+    expect(cache.notice).toContain('缓存已过期，下一条消息');
+    expect(cache.cache).toContain('直接说');
+    const requested = workerContextCard({ ...over, nextInputSwitch: 'requested', switchRequested: true }, NOW);
+    expect(requested).toMatchObject({ notice: '', request: '已要求换会话。下一条消息会带着简报进入新会话。' });
+    const busy = { ...over, switchRequested: true, state: working(ago(2)) };
+    expect(workerInfoLine(busy).switching).toBe(true);
+    expect(workerContextCard(busy, NOW).request).toContain('这一轮');
+    expect(workerContextCard({ ...busy, nextInputSwitch: 'dead' }, NOW)).toMatchObject({
+      notice: expect.stringContaining('不能用'),
+      request: '',
+    });
+  });
+
+  it('归档和连着失败时仍显示用量，只在详情解释限制', () => {
+    const row = { ...advisor, contextUsage: { ...usage, windowTokens: 1000000 }, switchRequested: true };
+    for (const blocked of [
+      { ...row, status: 'archived' as const },
+      { ...row, failing: true },
+    ]) {
+      expect(workerContextCard(blocked, NOW)).toMatchObject({
+        percent: 73,
+        marker: null,
+        limit: null,
+        outside: false,
+        notice: '',
+        request: '',
+        cache: '',
+        rule: expect.stringContaining(blocked.failing ? '连着失败' : '重新启用'),
+      });
     }
-    expect(workerInfoLine({ ...plain, switchRequested: true }).switching).toBe(true);
   });
 
   it('手动换会话只给 active、还没要求过的 advisor', () => {

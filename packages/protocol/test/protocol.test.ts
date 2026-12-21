@@ -294,8 +294,8 @@ describe.each(['agent.inspect'])('%s claudeAuth (v25)', (name) => {
 });
 
 describe('connection constants', () => {
-  it('is at protocol version 44: project directories', () => {
-    expect(PROTOCOL_VERSION).toBe(44);
+  it('is at protocol version 45: inspect retained events', () => {
+    expect(PROTOCOL_VERSION).toBe(45);
     expect(ERROR_CODES).toContain('mcp_not_connected');
     expect(fixture('hello').protocolVersion).toBe(PROTOCOL_VERSION);
     expect(fixture('welcome').protocolVersion).toBe(PROTOCOL_VERSION);

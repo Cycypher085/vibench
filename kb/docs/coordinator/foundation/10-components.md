@@ -23,7 +23,7 @@ component（组件）是 Coordinator 运作中数据层面的一块：结构固�
 | Artifacts | Artifact `A3-1` | Worker 交。交了不改 | 能 |
 
 - **面向用户的面板由 Router 把关。** Worker 不能写 Status、Decisions、Flags、Questions，也不能改 Task 的进展：Router 每个 turn 都在场，所有信息都经过它。Router 的每次写入是 Thread 上的一条 `router.call`，变化的过程自带历史。Artifacts 是例外，由 Worker 直接交：文件在 Worker 手里，Router 看不到文件的内容，把不了这个关。Task 的 notes 是另一个例外（D292）：做它的 Worker 能往上加一句进度，因为 Router 在 Worker 的回合中途看不到进度；note 只陈述、不判断，`status` 照旧只由 Router 改（`09-task.md`「notes」）。
-- **这六个 component 是一块公共的信息板。** Worker 之间不直接发消息，要知道用户定过什么、整体做到哪了、别人在动哪里，自己读，不用 Router 在话里转述。Router 的话可以写成「按 `D12` 来」。
+- **这六个 component 是一块公共的信息板。** Worker 可以直接发消息协调，要知道用户定过什么、整体做到哪了、别人在动哪里，自己读，不用 Router 在话里转述。Router 的话可以写成「按 `D12` 来」。
 - **读取分两级**：列出时每条一行，要看哪条再按短 ID 读全文。
 - 提示词里只说有这些工具、需要时查，不要求一上来全读。Worker 看到别处的 Flag 可能顺手去修，只靠提示词，不加机制。
 
@@ -43,6 +43,8 @@ Router 读到的另有没到点的提醒、这次采用的配置和设备上能�
 ## Decision
 
 用户在聊天或与 Worker 直聊中明确做出、后续工作要遵守的决定，由 Router 记下。接管期间的原话 Router 看不到，依据 Worker 的转述记，关联它看得到的那条回复。Question 自己保留用户的答案，不再抄成 Decision。只有答案改变或结束已有 Decision 时才新记一条，说明变化，关联这个 Question 和旧的 Decision。旧记录保留。
+
+这条由 `record_decision` 把关，不只靠提示词：`links` 里有题号，或有用户回答（`user.answer`）的 entry，却没有 `D` 编号时，调用被拒绝（2026-12-20，live 里一个 Sonnet Router 在提示词已收窄的情况下仍把 25 条里的 15 条记成了答案的复述）。
 
 `advisor` 的设计和工作安排不算用户决定。Autopilot 下 Agent 自主做出的决议属于后续设计，当前只记用户的决定。
 

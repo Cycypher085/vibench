@@ -1,3 +1,4 @@
+import { FeedbackButton } from '@/app/FeedbackButton.tsx';
 import { API_VERSION } from '@vibench/connection/version';
 import { type ReactNode, useEffect, useSyncExternalStore } from 'react';
 import { useStreamState } from '@/app/queries.ts';
@@ -17,7 +18,10 @@ export function ConnectionPage() {
   return (
     <>
       <TopBar crumbs={[{ label: '连接' }]} phoneTitle />
-      <Page>{connection ? <Hosted connection={connection} /> : <Local />}</Page>
+      <Page>
+        {connection ? <Hosted connection={connection} /> : <Local />}
+        <FeedbackButton className="mt-4" />
+      </Page>
     </>
   );
 }
@@ -146,7 +150,9 @@ function Versions() {
         网页 {shortBuild(WEB_BUILD.build)} · 接口版本 {API_VERSION}
       </span>
       <span className="block">
-        {host ? `主机 ${host.build ? shortBuild(host.build) : '构建号未知'} · 接口版本 ${host.apiVersion}` : '主机版本读取中'}
+        {host
+          ? `主机 ${host.build ? shortBuild(host.build) : '构建号未知'} · 接口版本 ${host.apiVersion}`
+          : '主机版本读取中'}
       </span>
     </Fact>
   );

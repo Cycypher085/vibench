@@ -120,6 +120,10 @@ import { QuotaButton, QuotaLayer } from './QuotaButton.tsx';
 import { OverviewCard, Overviews } from './OverviewCard.tsx';
 import { RecapCard, Recaps } from './RecapCard.tsx';
 import { type CommandItem, CommandMenu, type RecapSending, RecapStart } from './RecapStart.tsx';
+import { ToolName, useDebug } from './DebugCalls.tsx';
+import { useParams } from 'react-router';
+import { captureFeedback } from '@/app/FeedbackButton.tsx';
+import { useFeedback } from '@/components/Feedback.tsx';
 import { TitleMenu } from './TitleMenu.tsx';
 import { useScrollAnchor } from './use-scroll-anchor.ts';
 import { useComposerFiles, useComposition } from './composer-files.tsx';
@@ -259,6 +263,7 @@ export function ThreadColumn({
   onReopen,
   onRetry,
   routerPending,
+  threshold,
   onReloadPreference,
   onSwitchRouterModel,
   onSwitchRouter,
@@ -441,6 +446,18 @@ export function ThreadColumn({
     if (toggled) follow.settle();
   }, [toggled, follow]);
   const [desktopMenu, setMenu] = useState(false);
+  const feedback = useFeedback();
+  const debug = !!useDebug();
+  const { coordinatorId } = useParams();
+  const dismissFeedback = useRef<(() => void) | undefined>(undefined);
+  const readFeedback = useStable(() => captureFeedback(undefined, { life, router, workers: live }));
+  useLayoutEffect(
+    () => () => {
+      dismissFeedback.current?.();
+      dismissFeedback.current = undefined;
+    },
+    [coordinatorId, debug],
+  );
   const menu = mobile ? mobile.layer === 'menu' : desktopMenu;
   const start = useRef(0);
   const groups = useMemo(() => questionGroups(questions), [questions]);
@@ -617,6 +634,9 @@ export function ThreadColumn({
         {menu ? (
           <TitleMenu
             work={work}
+            onFeedback={() => {
+              dismissFeedback.current = feedback(readFeedback);
+            }}
             routerBusy={router.state === 'processing' || waiting > 0}
             onClose={() => (mobile ? mobile.close() : setMenu(false))}
             onRename={onRename}
@@ -626,6 +646,7 @@ export function ThreadColumn({
             onSwitchRouterModel={onSwitchRouterModel}
             onSwitchRouter={onSwitchRouter}
             routerPending={routerPending}
+            threshold={threshold}
           />
         ) : null}
         {strip?.(() => (mobile ? mobile.open('menu') : setMenu(true)))}
@@ -1103,6 +1124,7 @@ const ThreadPiece = memo(function ThreadPiece({
   if (item.kind === 'between')
     return asksQuestion(item.entry) ? (
       <div data-anchor={item.entry.seq}>
+        <ToolName entry={item.entry} />
         <AskedAt entry={item.entry} workers={workers} onWorker={onWorker} asked={asked} ended={ended} />
       </div>
     ) : (
@@ -1132,6 +1154,7 @@ const ThreadPiece = memo(function ThreadPiece({
       data-holds={row.kind === 'tools' ? row.entries.map((entry) => entry.seq).join(' ') : undefined}
       data-call={row.kind === 'question' ? undefined : ''}
     >
+      {row.kind !== 'tools' && <ToolName entry={row.entry} />}
       <Action row={row} workers={workers} onWorker={onWorker} asked={asked} ended={ended} />
     </div>
   );
@@ -1141,6 +1164,9 @@ const ThreadPiece = memo(function ThreadPiece({
         {item.caption ? <span className="th-cap">{item.caption}</span> : null}
         {item.rows.map(row)}
       </div>
+      {item.cardCalls?.map((c) => (
+        <ToolName key={c.seq} entry={c} />
+      ))}
       {item.recap ? <RecapCard n={item.n} recap={item.recap} /> : null}
       {item.overview ? <OverviewCard n={item.n} card={item.overview} /> : null}
       {item.actions.length > 0 || halt || live ? (
@@ -1318,7 +1344,19 @@ function Input({
               workers={workers}
               onWorker={(name) => onWorker(name, entry.session?.n)}
             />
-            <span>回合中发出，当时仍在工作</span>
+            {entry.to && entry.to !== 'router' ? (
+              <>
+                <span>发给</span>
+                <WorkerName
+                  className="who"
+                  name={entry.to}
+                  workers={workers}
+                  onWorker={(name) => onWorker(name, entry.inputSession?.n)}
+                />
+              </>
+            ) : (
+              <span>回合中发出，当时仍在工作</span>
+            )}
           </div>
           <LongWords seq={entry.seq} text={entry.content.text} />
         </div>
@@ -1483,6 +1521,7 @@ function Action({
   asked: Asked;
   ended: boolean;
 }) {
+  const debug = useDebug();
   const live = useContext(LiveWorkers) ?? workers;
   if (row.kind === 'question')
     return <AskedAt entry={row.entry} workers={workers} onWorker={onWorker} asked={asked} ended={ended} />;
@@ -1547,7 +1586,16 @@ function Action({
       <Ic name="tool" />
       <span className="bd">
         <span className="ln">
-          <span className="t">{row.labels.join(' · ')}</span>
+          <span className="t">
+            {debug
+              ? row.entries.map((entry, i) => (
+                  <Fragment key={entry.seq}>
+                    {i ? ' · ' : ''}
+                    <ToolName entry={entry} label={row.labels[i]} />
+                  </Fragment>
+                ))
+              : row.labels.join(' · ')}
+          </span>
         </span>
       </span>
     </div>
@@ -1694,6 +1742,7 @@ function CallRow({ entry, inProgress }: { entry: ThreadEntry; inProgress?: boole
   const tasks = workerCallLine(entry);
   return (
     <div className={call || tasks ? 'th-write' : undefined} data-anchor={entry.seq} data-call="">
+      {(call || tasks) && <ToolName entry={entry} />}
       {call ? (
         <IssueCallCard entry={entry} call={call} inProgress={inProgress} />
       ) : (
@@ -1702,7 +1751,7 @@ function CallRow({ entry, inProgress }: { entry: ThreadEntry; inProgress?: boole
           <span className="bd">
             <span className="ln">
               {entry.kind === 'worker.call' ? <WorkerLabel name={entry.from} /> : null}
-              <span className="t">{tasks ?? toolLabel(entry)}</span>
+              <span className="t">{tasks ?? <ToolName entry={entry} label={toolLabel(entry)} />}</span>
             </span>
           </span>
           {inProgress && <span className="end">回合中</span>}

@@ -13,6 +13,7 @@ import type { CoordinatorSession } from '@/lib/session-facts.ts';
 import {
   ITEM_NAMES,
   modelRow,
+  MESSAGES_OPTIONS,
   NOTIFY_OPTIONS,
   optionWords,
   READ_OPTIONS,
@@ -62,7 +63,7 @@ export function PreferenceSection({
   const source = legacy ? null : startSource(preference, true);
   const overrides = preference?.overrides ?? [];
   const settings = preference ?? legacySettings(meta);
-  const changes = midwayChanges(overrides);
+  const changes = midwayChanges(overrides, legacy);
   const mark = (path: string) => overrideMark(overrides, path);
   const about = useNote(
     '配置文件',
@@ -125,10 +126,7 @@ export function PreferenceSection({
       {source && <Faults faults={source.faults} />}
       {changes && (
         <div className="pf-bar">
-          <span>
-            <b>{changes.count}</b>：{changes.names}。只对这个 Coordinator 生效，{legacy ? '改用配置文件' : '重新读取'}
-            会取消
-          </span>
+          <span>{changes}</span>
         </div>
       )}
       <Group
@@ -150,9 +148,16 @@ export function PreferenceSection({
         <Setting
           name={ITEM_NAMES.notify}
           options={NOTIFY_OPTIONS}
-          value={features.notify_router !== false}
+          value={features.notify_router}
           own={!!mark('router.notify')}
           hint={mark('router.notify')}
+        />
+        <Setting
+          name={ITEM_NAMES.messages}
+          options={MESSAGES_OPTIONS}
+          value={features.worker_messages}
+          own={!!mark('router.workerMessages')}
+          hint={mark('router.workerMessages')}
         />
         {preference && (!legacy || preference.guidelines) && (
           <Guidelines

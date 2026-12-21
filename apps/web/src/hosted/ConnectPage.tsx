@@ -10,6 +10,7 @@ import { asksForHomeScreen, type ShellDevice } from '@/lib/hosted-shell.ts';
 import { type OfferBuild, type OfferProblem, offerProblemText, parseOffer } from '@/lib/pairing/offer.ts';
 import { WEB_BUILD } from '@/lib/web-build.ts';
 import { BuildLine } from './shell-parts.tsx';
+import { ShellFeedback } from './ShellFeedback.tsx';
 
 /**
  * The hosted page before it is paired with a Mac (kb/plans/2026-10-29-hosted-pwa-relay/index.md PRD 功能 2):
@@ -70,6 +71,7 @@ export function ConnectPage({
           </p>
         </div>
       )}
+      {!pasting && <ShellFeedback page="unpaired" />}
       <BuildLine className="mt-12 font-mono text-xs text-muted-foreground" />
     </main>
   );
@@ -137,6 +139,7 @@ function PasteLink({
           连接
         </Button>
       </div>
+      <ShellFeedback page={problem ? 'link' : 'unpaired'} />
     </form>
   );
 }

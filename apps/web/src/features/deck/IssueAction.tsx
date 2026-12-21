@@ -5,8 +5,10 @@ import { OutcomeUnknownError } from '@/lib/api/client.ts';
 import type { DeckIssueRow, IssueState } from '@/lib/api/types.ts';
 import { type IssueEdit, writeProblem } from '@/lib/deck-issue-edit.ts';
 
+export const issueActionKey = (id: string) => ['deck-issue-action', sync.deck.identity, id];
+
 export function useIssueAction({ id, planned, updatedAt }: Pick<DeckIssueRow, 'id' | 'planned' | 'updatedAt'>) {
-  const key = ['deck-issue-action', sync.deck.identity, id];
+  const key = issueActionKey(id);
   const [edit] = useDeckDraft<IssueEdit>('issue', id);
   const changing = useIsMutating({ mutationKey: key });
   const mutation = useMutation({

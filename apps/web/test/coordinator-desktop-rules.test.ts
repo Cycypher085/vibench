@@ -234,6 +234,7 @@ describe('页面从全貌里拼出来的东西', () => {
       lastMessage,
       backgroundTasks,
       lastTurnEndedAt,
+      lastActivityAt,
       contextUsage,
       ...registration
     } = view;
@@ -257,6 +258,7 @@ describe('页面从全貌里拼出来的东西', () => {
           lastMessage,
           backgroundTasks,
           lastTurnEndedAt,
+          lastActivityAt,
           contextUsage,
         },
       ],

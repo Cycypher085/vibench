@@ -1,3 +1,4 @@
+import { featureOn } from '../features.ts';
 import type { ClaudeRuntime } from '@vibench/protocol';
 import { routerSystemPrompt } from '@vibench/prompts';
 import type { OpenOptions } from '@vibench/sessions';
@@ -43,7 +44,12 @@ export function routerLaunch(
     model,
     effort,
     launch: {
-      systemPrompt: routerSystemPrompt(mode, coordinator.preference, background),
+      systemPrompt: routerSystemPrompt(
+        mode,
+        coordinator.preference,
+        background,
+        featureOn(coordinator, 'worker_messages'),
+      ),
       mcpServers: [{ name: ROUTER_MCP, path: routerMcpPath(coordinator.id), required: true }],
       mcpStrict: true,
       builtinTools: inProject ? 'read_bash' : 'none',

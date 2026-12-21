@@ -75,7 +75,12 @@ export interface StatusRead {
 }
 
 function withFeatures(row: CoordinatorRow): CoordinatorRow {
-  return { ...row, features: effectiveFeatures(row) };
+  const p = row.preference;
+  return {
+    ...row,
+    features: effectiveFeatures(row),
+    preference: p ? { ...p, router: { ...p.router, workerMessages: p.router.workerMessages ?? true } } : p,
+  };
 }
 
 /** Every coordinator, newest first. */
