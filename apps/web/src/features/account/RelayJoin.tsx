@@ -3,7 +3,7 @@ import { ExternalLink } from 'lucide-react';
 import { api, hosted, sync } from '@/app/runtime.ts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { invalidCode, joinFailure, validRelayCode } from '@/lib/pairing/relay-join.ts';
+import { APPLICATION_URL, SUPPORT_ADDRESS, invalidCode, joinFailure, validRelayCode } from '@/lib/pairing/relay-join.ts';
 
 /** Keep the single-use code out of drafts, mutation variables, retries and browser form submissions. */
 export function RelayJoin({ guide = false }: { guide?: boolean }) {
@@ -44,12 +44,8 @@ export function RelayJoin({ guide = false }: { guide?: boolean }) {
   if (failure?.check)
     return (
       <div className="mt-3 space-y-3 text-sm leading-relaxed" role="status">
-        <p>
-          {failure.text}{' '}
-          {busy
-            ? '正在检查本机状态…'
-            : '未能确认本机已加入。请联系维护者 vibench-support@intake.llc 核对，不要重试或发送准入码。'}
-        </p>
+        <p>{failure.text}请先检查本机状态，不要重试。</p>
+        <p>{busy ? '正在检查本机状态…' : `仍未确认加入，请联系 ${SUPPORT_ADDRESS} 核对，不要发送准入码。`}</p>
         <Button type="button" variant="outline" disabled={busy} onClick={check}>
           检查本机状态
         </Button>
@@ -82,6 +78,16 @@ export function RelayJoin({ guide = false }: { guide?: boolean }) {
         <p role="alert" className="text-destructive">
           {failure.text}
         </p>
+      )}
+      {failure?.lookup && (
+        <a
+          className="inline-flex items-center gap-1 underline underline-offset-4"
+          href={APPLICATION_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          查看申请 <ExternalLink size={14} aria-hidden />
+        </a>
       )}
       <a
         className="inline-flex items-center gap-1 underline underline-offset-4"

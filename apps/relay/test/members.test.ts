@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it } from 'vitest';
 import { Store, hashSecret } from '../src/store.ts';
+import { vbJoin } from '../../../packages/connection/fixtures/relay.ts';
+import { relayFirstSchema } from '@vibench/connection/relay';
 import fixture from '../../../landing-design/publish/test/access-sync.json' with { type: 'json' };
 
 const grant = fixture.claim.response.grants[0]!;
@@ -89,6 +91,20 @@ it('matches the survey hash, rejects changed grants and fences replay and replac
   const replacement = store.redeem('other');
   expect(() => store.changeMember(id, 'suspend', 2)).toThrow('member_revision_conflict');
   expect(store.authenticate(replacement.hostId, replacement.credential).id).toBe(replacement.hostId);
+});
+
+it.each(['expired', 'revoked', 'suspended'])('rejects a vb_ grant before first redemption when %s', (reason) => {
+  const { open, expire } = setup();
+  const store = open();
+  expect(relayFirstSchema.parse(vbJoin)).toEqual(vbJoin);
+  const { invite } = vbJoin;
+  expect(() => store.redeem(invite)).toThrow('invite_invalid');
+  expect(store.register({ ...grant, tokenHash: hashSecret('invite', invite) }).state).toBe('registered');
+  if (reason === 'expired') expire();
+  if (reason === 'revoked') store.revokeInvite(store.listInvites()[0]!.id);
+  if (reason === 'suspended') store.changeMember(id, 'suspend', 1);
+  expect(() => store.redeem(invite)).toThrow(reason === 'expired' ? 'invite_expired' : 'invite_revoked');
+  expect(store.listHosts()).toHaveLength(0);
 });
 
 it('rejects stale first claims, blocks unused codes permanently and keeps legacy revoke paths in sync', () => {

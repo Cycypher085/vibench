@@ -23,7 +23,7 @@ const [cron] = config.triggers.crons;
 assert.equal(cron, '* * * * *');
 
 function migration(n){
- const names=['','answers','access','survey_trial','next_trial','third_trial']
+ const names=['','answers','access','survey_trial','next_trial','third_trial','queue']
  const sql=file('worker/migrations/000'+n+'_'+names[n]+'.sql').replace(/^--.*$/gm,'')
  const statements=[]
  let part=''
@@ -47,8 +47,11 @@ function makeWorker(name,script,credentials,flags,wire){
    outboundService:async req=>{
      wire.calls++
      const raw=await req.text(),body=JSON.parse(raw)
+     const codes=body.text.split('\n').filter(line=>/^(?:ri_[A-Za-z0-9_-]{43}|vb_[0-7][0-9abcdefghjkmnpqrstvwxyz]{25})$/.test(line))
+     const prefix=wire.prefix ?? 'ri_'
      wire.match=req.method==='POST'&&req.url==='https://api.resend.com/emails'&&body.to.length===1&&body.to[0]===(wire.to ?? email)&&
-       body.from===bindings.MAIL_FROM&&body.text.includes(wire.expiry)&&sha('vibench-relay:invite:v1\0'+(body.text.match(/ri_[A-Za-z0-9_-]{43}/)?.[0]??''))===wire.hash
+       body.from===bindings.MAIL_FROM&&body.text.includes(wire.expiry)&&codes.length===1&&codes[0].startsWith(prefix)&&
+       sha('vibench-relay:invite:v1\0'+codes[0])===wire.hash
      wire.digest=sha(raw)
      return Response.json({id:'local-fixture-id'},{status:201})
    }}
@@ -77,7 +80,7 @@ async function archived(db, member) {
   await query(db, "UPDATE survey_trial SET claimed_at=?,registered_at=?", at, at);
   await query(db, "UPDATE survey_trial SET state='spent',attempted_at=?", at);
   await query(db, "UPDATE survey_trial SET state='stopped',stopped_at=?", at+1);
-  await query(db, "INSERT INTO members VALUES(?,?,?,2,1,'registered')", member, sha(email), email);
+  await query(db, "INSERT INTO members(id,email_key,recipient,consent_version,relay_revision,relay_state) VALUES(?,?,?,2,1,'registered')", member, sha(email), email);
   await query(db, "INSERT INTO grants VALUES(?,?,NULL,0,'old','sealed','1',?,'registered')", grant, member, at+604800000);
   await query(db, `INSERT INTO mail_jobs(id,grant_id,kind,sender,template_version,created_at,state,next_attempt_at,attempts,first_attempt_at,error_class)
     VALUES(?,?,'first','old',1,?,'manual',?,1,?,'uncertain')`, job, grant, at, at, at);
@@ -151,6 +154,7 @@ async function opening(mf, db, member, id, live, recovery, wire) {
   assert.equal(wire.calls, 1);
   assert.deepEqual(await query(db, "SELECT attempts FROM mail_jobs WHERE state='ready'"), [{attempts:0}]);
   wire.to = fresh.email;
+  wire.prefix = 'vb_';
   wire.hash = g.tokenHash;
   wire.expiry = g.expiresAt;
   await tick(active);
@@ -163,8 +167,9 @@ async function opening(mf, db, member, id, live, recovery, wire) {
   const apply = client(active, live, '192.0.2.12');
   for (let i = 0; i < 5; i++)
     await apply('/survey/submit', { ...sample, email: 'new' + i + '@example.invalid' }, 204);
-  assert.deepEqual(await query(db, "SELECT count(*) n FROM mail_jobs WHERE state='waiting'"), [{n:4}]);
-  assert.deepEqual(await query(db, "SELECT count(*) n FROM answers WHERE review='budget'"), [{n:1}]);
+  // Public mode has no fixed eight-task gate: every application gets its code job.
+  assert.deepEqual(await query(db, "SELECT count(*) n FROM mail_jobs WHERE state='waiting'"), [{n:5}]);
+  assert.deepEqual(await query(db, "SELECT count(*) n FROM answers WHERE review='budget'"), [{n:0}]);
   assert.deepEqual(await history(), old);
 }
 
@@ -175,7 +180,7 @@ async function exercise(fault, third=false, tamper=false, switchSite=false) {
   const workers = [w.options];
   let live, recovery;
   if (switchSite) {
-    live = site('opening', credentials, wire, { SURVEY_MODE:'public', MAIL_ENABLED:'true', MAIL_DAILY_LIMIT:'8' }, process.env.OPENING_BUNDLE);
+    live = site('opening', credentials, wire, { SURVEY_MODE:'public', ACCESS_CODE_FORMAT:'typeid', MAIL_ENABLED:'true', MAIL_DAILY_LIMIT:'8' }, process.env.OPENING_BUNDLE);
     recovery = site('recovery', credentials, wire, {}, process.env.RECOVERY_BUNDLE);
     workers.push(live.options, recovery.options);
   }
@@ -195,6 +200,7 @@ async function exercise(fault, third=false, tamper=false, switchSite=false) {
     const triggers = () => query(db,"SELECT sql FROM sqlite_schema WHERE type='trigger' ORDER BY name");
     const previous = await triggers();
     await migrate(db,5);
+    await migrate(db,6);
     assert.deepEqual(await controls(), archivedControls);
     const after = await triggers();
     assert.ok(previous.every(t=>after.some(u=>u.sql===t.sql)));
@@ -274,4 +280,65 @@ test('third round refuses altered pre-attempt history',async()=>{
 
 test('opening and four-route recovery share the terminal public database without replaying trials', async () => {
   await exercise(null, true, false, true);
+});
+
+// The queue on the real D1 engine: capacity, admission, expansion notice, and mailbox-verified lookup.
+test('one line on workerd and D1: full, queued once, notified on expansion, verified view', async () => {
+  const mails = [];
+  const credentials = {ACCESS_KEY:random(), ACCESS_SYNC_SECRET:random(), RESEND_API_KEY:'fake'};
+  const w = site('queue', credentials, {calls:0}, { SURVEY_MODE:'public', MAIL_ENABLED:'true' });
+  w.options.outboundService = async req => {
+    mails.push(JSON.parse(await req.text()));
+    return Response.json({id:'local-fixture-id'},{status:201});
+  };
+  const mf = new Miniflare(convertV4MiniflareOptions({host:'127.0.0.1', port:0, cf:false, d1Persist:false, workers:[w.options]}));
+  try {
+    const db = await mf.getD1Database('DB', w.name);
+    for (const n of [1,2,3,4,5,6]) await migrate(db,n);
+    await query(db, "UPDATE survey_trial_current SET state='stopped',stopped_at="+clock);
+    await query(db, "UPDATE survey_trial_current SET state='public'");
+    const worker = await mf.getWorker(w.name);
+    const tick = async () => assert.equal((await worker.scheduled({cron, scheduledTime:Date.now()})).outcome, 'ok');
+    const post = client(worker, w, '192.0.2.50');
+    let n = 60;
+    // Each request comes from its own address: the shared limit is five a minute per address.
+    const other = (path, data, expected) => client(worker, w, '198.51.100.' + n++)(path, data, expected);
+    await post('/access/capacity', {version:1, limit:2, used:2}, 204);
+    await post('/survey/submit', { ...sample, email:'one@example.invalid' }, 204);
+    await other('/survey/submit', { ...sample, email:'two@example.invalid' }, 204);
+    assert.deepEqual(await query(db, "SELECT m.recipient e, m.apply_seq s, q.state FROM queue q JOIN members m ON m.id=q.member_id ORDER BY m.apply_seq"),
+      [{e:'one@example.invalid',s:1,state:'waiting'},{e:'two@example.invalid',s:2,state:'waiting'}]);
+    const { grants } = await post('/access/claim', {version:1}, 200);
+    assert.equal(grants.length, 2);
+    for (const g of grants)
+      await post('/access/ack', {version:1,state:'registered',grantId:g.grantId,leaseId:g.leaseId,memberId:g.memberId,revision:g.expectedRevision+1}, 204);
+    const [first] = await query(db, "SELECT m.id member, g.id grant FROM members m JOIN grants g ON g.member_id=m.id WHERE m.recipient='one@example.invalid'");
+    const ask = body => post('/access/admit', {version:1, memberId:first.member, grantId:first.grant, ...body}, 200);
+    assert.equal((await ask({limit:2, used:2})).decision, 'queued');
+    assert.equal((await ask({limit:2, used:2})).decision, 'queued');
+    assert.deepEqual(await query(db, 'SELECT count(*) n FROM queue'), [{n:2}]);
+    // Mail of the two codes goes out first; then one more seat gives exactly one notice.
+    await tick();
+    await post('/access/capacity', {version:1, limit:3, used:2}, 204);
+    await tick();
+    const offers = mails.filter(m => m.subject.startsWith('轮到你'));
+    assert.deepEqual(offers.map(m => m.to[0]), ['one@example.invalid']);
+    assert.deepEqual(await query(db, "SELECT m.recipient e, q.state FROM queue q JOIN members m ON m.id=q.member_id ORDER BY q.id"),
+      [{e:'one@example.invalid',state:'held'},{e:'two@example.invalid',state:'waiting'}]);
+    assert.equal((await ask({limit:3, used:2})).decision, 'admit');
+    // Verified lookup: only the mailbox owner gets a code, and it gives the exact place.
+    await other('/survey/lookup', {email:'two@example.invalid'}, 204);
+    await other('/survey/lookup', {email:'nobody@example.invalid'}, 204);
+    await tick();
+    const proofs = mails.filter(m => m.subject.startsWith('查看 Vibench'));
+    assert.deepEqual(proofs.map(m => m.to[0]), ['two@example.invalid']);
+    const code = proofs[0].text.split('\n').find(line => /^\d{6}$/.test(line));
+    await other('/survey/status', {email:'two@example.invalid', code:'000000'}, 403);
+    const view = await other('/survey/status', {email:'two@example.invalid', code}, 200);
+    assert.deepEqual(view.view.state === 'queued' && [view.view.lane, view.view.rank], ['priority', 1]);
+    await other('/survey/status', {email:'two@example.invalid', code}, 403);
+    assert.equal(JSON.stringify(mails).includes('nobody@'), false);
+  } finally {
+    await mf.dispose();
+  }
 });

@@ -6,6 +6,24 @@ const $ = (id) => document.getElementById(id);
 const narrow = matchMedia('(max-width: 900px)').matches;
 const stop = (name) => K.$(`[data-stop="${name}"]`);
 
+/* 首屏「各家 Agent」：点按展开脚注，悬停只改变光标。 */
+const agents = $('agents');
+const agentsNote = $('agents-note');
+function showAgents(open) {
+  if (agents.getAttribute('aria-expanded') === String(open)) return;
+  agents.setAttribute('aria-expanded', open);
+  agentsNote.setAttribute('aria-hidden', !open);
+  if (open) agents.setAttribute('aria-describedby', agentsNote.id);
+  else agents.removeAttribute('aria-describedby');
+}
+agents.onclick = () => showAgents(agents.getAttribute('aria-expanded') !== 'true');
+document.addEventListener('click', (e) => {
+  if (!agents.contains(e.target) && !agentsNote.contains(e.target)) showAgents(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') showAgents(false);
+});
+
 /* 首屏「开始使用」：把页尾的安装前提和三步原样复制一份，在按钮下面展开；再点收起。不滚动页面 */
 for (const el of K.$$('#install .say, #install .steps')) {
   const copy = el.cloneNode(true);

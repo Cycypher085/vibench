@@ -112,27 +112,44 @@ describe.concurrent('the Server’s scripts', () => {
     await expect(userCommand(ctx, 'me')).rejects.toThrow('两次输入的密码不一样');
   }, 30_000);
 
-  test('relay join: the invite through standard input; a bad one says why', async () => {
-    const host = await installedHost(root(), { running: false, answers: ['WRONG', 'INVITE-OK'] });
-    const { ctx } = host;
-    await expect(relayCommand(ctx, ['join'], { yes: false })).rejects.toThrow('加入中转失败：邀请码无效');
-    expect(host.io.stdout).toContain('https://vibench.dev/survey');
-    expect(host.io.asked[0]).toContain('准入码');
-    await relayCommand(ctx, ['join'], { url: 'wss://relay.example', yes: false });
-    expect(host.io.stdout.match(/vibench\.dev\/survey/g)).toHaveLength(1);
-    expect(host.io.stdout).not.toContain('INVITE-OK');
-    expect(ops(host.home).at(-1)).toMatchObject({
-      args: ['join', '--invite-stdin', '--url', 'wss://relay.example'],
-      stdin: 'INVITE-OK',
-    });
-    expect(ops(host.home).every((op) => !op.args.includes('INVITE-OK'))).toBe(true);
-    const beforeLeave = host.io.stdout;
-    await relayCommand(ctx, ['leave'], { yes: true });
-    expect(() => JSON.parse(host.io.stdout.slice(beforeLeave.length))).not.toThrow();
-    expect(ops(host.home).at(-1)?.args).toEqual(['leave', '--yes']);
-    await relayCommand(ctx, ['pair-link'], { yes: false });
-    expect(host.io.stdout).toContain('https://app.vibench.dev/pair#fake-link');
-  }, 30_000);
+  test.each([
+    ['REFUSED-FULL', ['你已排队，轮到你时会发邮件。', '查看申请  https://vibench.dev/survey#status']],
+    ['REFUSED-UNKNOWN', ['请先运行 vibench relay status 检查本机状态，不要重试。', '请联系 vibench-support@intake.llc 核对，不要发送准入码。']],
+  ])('relay join: a refusal prints the Server’s whole message, on its own lines, without the invite (%s)', async (invite, lines) => {
+    const host = await installedHost(root(), { running: false, answers: [invite] });
+    const failure = await relayCommand(host.ctx, ['join'], { yes: false }).catch((error: Error) => error);
+    expect(failure).toBeInstanceOf(Error);
+    const message = (failure as Error).message;
+    expect(message).toMatch(/^加入中转失败：/);
+    for (const line of lines) expect(message).toContain(line);
+    expect(message + host.io.stdout).not.toContain(invite);
+  });
+
+  test.each(['ri_A-z_' + '9'.repeat(39), 'vb_2x4y6z8a0b1c2d3e4f5g6h7j8k'])(
+    'relay join: the invite through standard input; a bad one says why',
+    async (invite) => {
+      const host = await installedHost(root(), { running: false, answers: ['WRONG', '  ' + invite + '  '] });
+      const { ctx } = host;
+      await expect(relayCommand(ctx, ['join'], { yes: false })).rejects.toThrow('加入中转失败：邀请码无效');
+      expect(host.io.stdout).toContain('https://vibench.dev/survey');
+      expect(host.io.asked[0]).toContain('准入码');
+      await relayCommand(ctx, ['join'], { url: 'wss://relay.example', yes: false });
+      expect(host.io.stdout.match(/vibench\.dev\/survey/g)).toHaveLength(1);
+      expect(host.io.stdout).not.toContain(invite);
+      expect(ops(host.home).at(-1)).toMatchObject({
+        args: ['join', '--invite-stdin', '--url', 'wss://relay.example'],
+        stdin: invite,
+      });
+      expect(ops(host.home).every((op) => !op.args.join(' ').includes(invite))).toBe(true);
+      const beforeLeave = host.io.stdout;
+      await relayCommand(ctx, ['leave'], { yes: true });
+      expect(() => JSON.parse(host.io.stdout.slice(beforeLeave.length))).not.toThrow();
+      expect(ops(host.home).at(-1)?.args).toEqual(['leave', '--yes']);
+      await relayCommand(ctx, ['pair-link'], { yes: false });
+      expect(host.io.stdout).toContain('https://app.vibench.dev/pair#fake-link');
+    },
+    30_000,
+  );
 
   test('the author’s operations: vibench’s arguments, on this host’s database', async () => {
     const host = await installedHost(root(), { running: false });

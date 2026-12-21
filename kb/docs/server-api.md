@@ -30,6 +30,12 @@ API 87 接入 Claude Provider 的选择和运行。API 88 将 Coordinator 创建
 - **用户写给 claude 的文字不要做任何处理**：description、额外验收要求、消息、回答提问时自己输入的答案和整体想法，都不要裁剪首尾空白。Server 原样保存、原样发送。
 - **只有空白的内容被拒绝**：标题、description、额外验收要求、消息、项目名称、回答提问时自己输入的答案和整体想法里一个非空白字符都没有时（空字符串，或者只有空格、换行、制表符、全角空格这类字符），返回 400 `invalid_request`，`message` 写明是哪个字段，例如 `✖ 标题不能为空或只有空白\n  → at title`。零宽字符不算空白。这只是判断，通过的内容照样原样保存、原样发送。可以不填的字段（额外验收要求、项目名称、恢复时的消息）不填就是没有，填了就要有内容；额外验收要求用 `null` 表示没有，空字符串不会被当成 `null`。草稿的 description 也可以先不填（空字符串），填了同样要有内容；启动时必须有，见下面 Issue 一节。预览接口不做这个检查。
 
+### 安装版浏览器入口（API 158）
+
+页面、静态资源和所有 `/api/*` 请求在分流和版本检查前先核对 Host。只认 `http://localhost:P`、`http://127.0.0.1:P`（P 为实际 Web 端口）及显式配置的 `https://N.localhost`（N 为 `portless.name`）。域名忽略 ASCII 大小写，默认端口可省略。转发头不授予权限。主端口、子设备、设备通道和开发服务器沿用各自的入口规则。
+
+地址不匹配返回 403，网页为静态中文指引，API（含版本查询、文件和流）为 `{ "error": { "code": "web_host_forbidden", "message": "无法用这个地址访问 Vibench" } }`，带下述两个版本头。拒绝响应均为 `no-store`，HEAD 无正文，不设置或续期 Cookie。已打开的本机页面识别该错误后暂停请求，保留未提交的内容，不自动跳转或重发。
+
 ### Web 接口版本
 
 进入业务前先调用匿名 `GET /api/version`，响应固定四字段：
@@ -358,14 +364,14 @@ Coordinator 包在让一件事成立的那个事务里记下一条通知（`crd_
 
 ### 本机网页加入中转
 
-API 152 新增 `POST /api/relay/join`。请求、专有错误码和成功响应分别见 `@vibench/http` 的 `RelayJoinRequest`、`RelayJoinErrorCode`、`HostRelayStatus`。只收 `application/json` 正文 `{ "code": "ri_…" }`，前缀后恰好 43 个字母、数字、下划线或连字符。粘贴时网页去掉首尾空白，提交后清空输入。不得把码放进 URL、日志、持久存储或重试队列。
+API 152 新增 `POST /api/relay/join`。请求、专有错误码和成功响应分别见 `@vibench/http` 的 `RelayJoinRequest`、`RelayJoinErrorCode`、`HostRelayStatus`。只收 `application/json` 正文 `{ "code": "vb_…" }`。API 159 起，`code` 与管理命令和中转首帧的 `join.invite` 都接受两种格式，严格匹配 `^vb_[0-7][0-9abcdefghjkmnpqrstvwxyz]{25}$` 或 `^ri_[A-Za-z0-9_-]{43}$`。仅网页和终端粘贴时去掉首尾空白，保留大小写，网页提交后清空输入。不得把码放进 URL、日志、持久存储或重试队列。
 
-只接受安装版 Web 监听器上密码登录的 Cookie。Origin 必须精确等于实际的 `http://127.0.0.1:<Web 端口>` 或由启动器显式配置的 `https://<VIBENCH_PORTLESS_NAME>.localhost`，Host 必须与该源一致。未配置名称就只认前者。转发头不授予权限。Sec-Fetch-Site 如有必须是 `same-origin`。即使带有 Cookie 也拒绝 Authorization 和 X-Vibench-Session。版本闸门仍先执行。
+只接受安装版浏览器入口上密码登录的 Cookie。通过入口和版本检查后，Origin 必须精确等于本次 Host 对应的标准来源，`localhost` 和 `127.0.0.1` 之间也不能交叉提交。Sec-Fetch-Site 如有必须是 `same-origin`。即使带有 Cookie 也拒绝 Authorization 和 X-Vibench-Session。来源或凭据组合不符合要求时返回 403 `relay_join_forbidden`，不占用各地址共用的每分钟五次限额。
 
 Server 只向 `wss://relay.vibench.dev/ws` 尝试一次。成功表示登记已保存，连接可能还在建立。沿用上面的状态视图，按 `pairing.available` 判断能否生成配对链接。已加入但暂时断线等主机重连。成功和错误均为 `Cache-Control: no-store`，错误没有准入码、凭据或底层异常。例如回包丢失时，HTTP 502 返回
 
 ```json
-{ "error": { "code": "join_unknown", "message": "加入结果未确认，准入码可能已用。请先查看本机状态，未确认请联系维护者，不要重试。" } }
+{ "error": { "code": "join_unknown", "message": "加入结果未确认，准入码可能已用。请先检查本机状态，不要重试。仍未确认请联系 vibench-support@intake.llc，不要发送准入码。" } }
 ```
 
 | HTTP | error.code | 含义与处理 |
@@ -377,13 +383,20 @@ Server 只向 `wss://relay.vibench.dev/ws` 尝试一次。成功表示登记已�
 | 409 | `already_joined` | 包括已关闭或已撤销的旧登记。刷新状态，不覆盖或自动退出。 |
 | 409 | `invite_used` | 码已用，不能据此判断哪台主机加入。 |
 | 410 | `invite_revoked` | 码已撤销，查看本机状态并联系维护者。 |
-| 410 | `invite_expired` | 码已过期，可重新申请。 |
+| 409 | `relay_full` | 官方中转已满，这次没有用掉准入码，申请已在排队，轮到时发邮件。可指向调查页「查看申请」。 |
+| 409 | `relay_waiting` | 有空位但正留给排在前面的人，同样没用掉码、已排队。可指向「查看申请」。 |
+| 409 | `relay_full_manual` | 已满，没用掉码，但这枚码没有申请记录（手工发的）：不说已排队，请联系发码人。 |
+| 410 | `invite_expired` | 码已过期（手工码或自建中转）：请联系发码人。 |
+| 410 | `invite_expired_linked` | 官方申请发的码已过期：到「查看申请」用原邮箱验证换新码，不用重填调查，换码不恢复优先。 |
 | 413 | `request_too_large` | 正文超过 1024 字节。 |
 | 429 | `rate_limited` | 每台主机的网页在最近 60 秒最多提交 5 次，含格式错误。中转也可独立限流。 |
 | 503 | `relay_state_error` | 本机状态不可用或发送前写入检查失败，检查配置和存储权限。 |
 | 503 | `relay_unreachable` | 尚未发出兑换请求，先检查网络。 |
-| 503 | `relay_unavailable` | 服务繁忙、关闭中或不支持当前中转协议。 |
+| 503 | `relay_checking` | 中转暂时无法核对名额，这次没有用掉码，稍后再试。 |
+| 503 | `relay_unavailable` | 服务繁忙、关闭中或不支持当前中转协议（也是不声明新结果的旧中转的通用拒绝）。 |
 | 502 | `join_unknown` | 发出后断线、超时、回包异常或登记保存失败，结果未确认。 |
+
+API 160 起细分上面五个中转拒绝。Server 向中转发 join 时在 WebSocket 子协议里同时提供 `vibench-relay-v1` 和 `vibench-relay-join-outcomes-v1`（`RELAY_JOIN_OUTCOMES`）；中转仍回 `vibench-relay-v1`，只对提供了后者的客户端发 `relay_full`、`relay_waiting`、`relay_full_manual`、`invite_expired_linked`、`relay_checking`（`@vibench/connection/relay`），对其他客户端（包括只认旧回复的稳定版）沿用 `capacity`、`service_unavailable` 等旧的通用拒绝。旧中转不认识这个提议，照常工作。这些码都没有用掉准入码；中转发来不认识的码或畸形回复仍是 `join_unknown`，不当成可重兑。网页和终端的文案相同：只有 `relay_full`、`relay_waiting`、`invite_expired_linked` 附「查看申请」（`https://vibench.dev/survey#status`），其余不说已排队也不指向调查页。`join_unknown` 先读本机状态，仍未确认才联系 vibench-support@intake.llc，不要发送准入码。
 
 **不自动重兑**。遇到 `invite_used`、`invite_revoked`、`join_unknown` 或浏览器未收到 HTTP 回应，先读 `GET /api/relay/status`。本机确认已加入就继续连接，无法确认时联系维护者核对。即使本机没有登记，码也可能已被消耗。
 

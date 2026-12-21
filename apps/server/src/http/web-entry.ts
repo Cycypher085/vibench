@@ -1,17 +1,78 @@
 import { getRequestListener } from '@hono/node-server';
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
+import { API_VERSION, API_VERSION_HEADER, TUNNEL_VERSION, TUNNEL_VERSION_HEADER } from '@vibench/connection/version';
 import sirv from 'sirv';
 
 const YEAR_SECONDS = 31_536_000;
 
 // Main, device and tunnel listeners all share the app. No request header grants this capability.
-const webRequests = new WeakSet<Request>();
+const webRequests = new WeakMap<Request, string>();
 
-export function fromWebEntry(request: Request): boolean {
-  return webRequests.has(request);
+export function webRequestOrigin(request: Request): string | undefined {
+  return webRequests.get(request);
+}
+
+/** Only trusted listener configuration goes through URL normalisation. Match incoming authorities literally. */
+export function webAddresses(port: number, portlessName?: string) {
+  const origins = new Map<string, string>();
+  function add(address: string) {
+    const url = new URL(address);
+    origins.set(url.host, url.origin);
+    if (!url.port) origins.set(url.host + (url.protocol === 'https:' ? ':443' : ':80'), url.origin);
+    return url.origin;
+  }
+  const local = add('http://127.0.0.1:' + port);
+  add('http://localhost:' + port);
+  if (portlessName) add('https://' + portlessName + '.localhost');
+  function match(host: string | undefined, target = '/'): string | undefined {
+    if (!host || !/^[a-zA-Z0-9.:-]+$/.test(host)) return;
+    const origin = origins.get(host.toLowerCase());
+    if (!origin || target.startsWith('/')) return origin;
+    const absolute = /^(https?):\/\/([a-zA-Z0-9.:-]+)(?:[/?]|$)/.exec(target);
+    if (absolute && origin.startsWith(absolute[1] + '://') && origins.get(absolute[2]!.toLowerCase()) === origin)
+      return origin;
+  }
+  return { local, match, port };
+}
+
+type Addresses = ReturnType<typeof webAddresses>;
+
+function singleHost(req: IncomingMessage): string | undefined {
+  let host: string | undefined;
+  for (let i = 0; i < req.rawHeaders.length; i += 2) {
+    if (req.rawHeaders[i]!.toLowerCase() !== 'host') continue;
+    if (host !== undefined) return;
+    host = req.rawHeaders[i + 1];
+  }
+  return host;
+}
+
+function forbidden(res: ServerResponse, api: boolean, head: boolean, port: number | undefined) {
+  res.statusCode = 403;
+  res.setHeader('Cache-Control', 'no-store');
+  const message = '无法用这个地址访问 Vibench';
+  if (api) {
+    res.setHeader(API_VERSION_HEADER, String(API_VERSION));
+    res.setHeader(TUNNEL_VERSION_HEADER, String(TUNNEL_VERSION));
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.end(head ? undefined : JSON.stringify({ error: { code: 'web_host_forbidden', message } }));
+  }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  const where = port ? `http://localhost:${port} 或 http://127.0.0.1:${port}` : '安装时显示的地址';
+  return res.end(
+    head
+      ? undefined
+      : `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${message}</title>
+<main style="max-width:36em;margin:12vh auto;padding:1rem;font:1rem/1.7 system-ui;overflow-wrap:anywhere">
+<h1 style="font-size:1.5rem">${message}</h1>
+<p>请在运行 Vibench 的 Mac 上打开 ${where}。如果安装时设置了 Portless，也可以使用安装时显示的地址。</p>
+<p>目前不支持通过局域网 IP 访问，也不能自行添加允许的地址。</p></main></html>`,
+  );
 }
 
 export interface WebEntryOptions {
+  addresses: () => Addresses | undefined;
   /** The Web's compiled output (apps/web/dist). */
   dist: string;
   fetch: Parameters<typeof getRequestListener>[0];
@@ -27,10 +88,6 @@ const INTERNAL = /^\/(dispatcher|agent|cli|healthz|mcp)(\/|$)/;
  * dispatcher and the command line are not here, so they are 404 on this port without a deny list.
  */
 export function createWebEntry(options: WebEntryOptions): RequestListener {
-  const api = getRequestListener((request, bindings) => {
-    webRequests.add(request);
-    return options.fetch(request, bindings);
-  });
   const notFound = (res: ServerResponse) => {
     res.statusCode = 404;
     res.setHeader('Content-Length', '0');
@@ -54,7 +111,16 @@ export function createWebEntry(options: WebEntryOptions): RequestListener {
       res.once('close', () =>
         options.log(`${req.method} ${pathOf(req)} ${res.statusCode} ${Date.now() - startedAt}ms`),
       );
-    if (path.startsWith('/api/')) return api(req, res);
+    const api = path.startsWith('/api/');
+    const addresses = options.addresses();
+    const origin = addresses?.match(singleHost(req), req.url);
+    if (!origin) return forbidden(res, api, req.method === 'HEAD', addresses?.port);
+    if (api) {
+      return getRequestListener((request, bindings) => {
+        webRequests.set(request, origin);
+        return options.fetch(request, bindings);
+      })(req, res);
+    }
     if (INTERNAL.test(path) || (req.method !== 'GET' && req.method !== 'HEAD')) return notFound(res);
     if (path.startsWith('/assets/')) return assets(req, res, () => notFound(res));
     return pages(req, res, () => notFound(res));

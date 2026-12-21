@@ -6,6 +6,7 @@ import { drizzle } from 'drizzle-orm/node-sqlite';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { hosts, invites, memberEvents } from './schema.ts';
 import * as membership from './members.ts';
+import * as limit from './capacity.ts';
 
 export const randomToken = (prefix = '', bytes = 32) => prefix + randomBytes(bytes).toString('base64url');
 export const hashSecret = (kind: 'invite' | 'credential', value: string) => createHash('sha256').update(`vibench-relay:${kind}:v1\0`).update(value).digest('hex');
@@ -29,13 +30,14 @@ export class Store {
       owner.exec('PRAGMA busy_timeout=0; BEGIN EXCLUSIVE');
       database = new DatabaseSync(path); chmodSync(path, 0o600);
       database.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000');
-      const version = database.prepare('PRAGMA user_version').get()!['user_version'];
-      if (version === 0 || version === 1) {
-        database.exec('BEGIN IMMEDIATE');
-        if (version === 0) database.exec(readFileSync(new URL('../drizzle/0001-initial.sql', import.meta.url), 'utf8'));
-        database.exec(readFileSync(new URL('../drizzle/0002-members.sql', import.meta.url), 'utf8'));
-        database.exec('COMMIT');
-      } else if (version !== 2) throw new Error('unsupported_database_version');
+      const version = Number(database.prepare('PRAGMA user_version').get()!['user_version']);
+      if (version > 2) throw new Error('unsupported_database_version');
+      // Every start runs the idempotent capacity step too: a schema-2 database from before it gains its tables here.
+      database.exec('BEGIN IMMEDIATE');
+      if (version === 0) database.exec(readFileSync(new URL('../drizzle/0001-initial.sql', import.meta.url), 'utf8'));
+      if (version < 2) database.exec(readFileSync(new URL('../drizzle/0002-members.sql', import.meta.url), 'utf8'));
+      limit.migrate(database);
+      database.exec('COMMIT');
       for (const suffix of ['-wal', '-shm']) chmodSync(path + suffix, 0o600);
       return new Store(database, owner, now);
     } catch (error) { database?.close(); owner?.close(); throw error; }
@@ -97,19 +99,32 @@ export class Store {
     );
     return { ok: true };
   }
+  /** The hard limit and the unrevoked hosts counted against it; undefined on a relay without one. Throws when unreadable. */
+  capacity() { return limit.read(this.db); }
+  seedLimit(value: number) { limit.seed(this.db, value, new Date(this.now()).toISOString()); }
+  raiseLimit(from: number, to: number) {
+    return this.db.transaction((tx) => limit.raise(tx, from, to, new Date(this.now()).toISOString()), { behavior: 'immediate' });
+  }
+  /** Same checks as redeem, without writing: whether this code could be used now. Returns its member link, if it has one. */
+  screen(invite: string) { return this.inspect(this.db, invite).link; }
+  private inspect(db: membership.DB | membership.Tx, invite: string) {
+    const item = db.select().from(invites).where(eq(invites.tokenHash, hashSecret('invite', invite))).get();
+    if (!item) throw new Error('invite_invalid');
+    if (item.usedAt) throw new Error('invite_used');
+    if (item.revokedAt) throw new Error('invite_revoked');
+    const link = membership.link(db, item.id);
+    if (Date.parse(item.expiresAt) <= this.now()) throw new Error(link ? 'invite_expired_linked' : 'invite_expired');
+    if (link) membership.eligible(db, link);
+    return { item, link };
+  }
   redeem(invite: string) {
     return this.db.transaction(
       (tx) => {
-        const item = tx
-          .select()
-          .from(invites)
-          .where(eq(invites.tokenHash, hashSecret('invite', invite)))
-          .get();
-        if (!item) throw new Error('invite_invalid');
-        if (item.usedAt) throw new Error('invite_used');
-        if (item.revokedAt) throw new Error('invite_revoked');
+        const { item, link } = this.inspect(tx, invite);
+        // The limit is read in the same immediate transaction that writes the host: no entry point can pass a stale count.
+        const cap = limit.read(tx);
+        if (cap && cap.used >= cap.limit) throw new Error(link ? 'relay_full' : 'relay_full_manual');
         const now = this.now();
-        if (Date.parse(item.expiresAt) <= now) throw new Error('invite_expired');
         const hostId = randomToken('rh_');
         const credential = randomToken('rc_');
         const joinedAt = new Date(now).toISOString();

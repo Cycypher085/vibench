@@ -11,6 +11,8 @@ export const defaults = {
   highWaterBytes: 256 * 1024, lowWaterBytes: 64 * 1024, slowMs: 30000,
   attachMs: 10000, anonymousMs: 60000, closeDrainMs: 5000, heartbeatMs: 20000, heartbeatTimeoutMs: 60000,
   flushMs: 5000, seenMs: 30000, logMs: 60000, rateKeys: 8192,
+  // A relay with a hard limit takes joins one at a time: at most joinQueue wait, each at most joinCheckMs from the start.
+  joinQueue: 16, joinCheckMs: 8000,
 };
 export type Limits = typeof defaults;
 /** counts: failures by code since the previous summary line (code 'failures'). */

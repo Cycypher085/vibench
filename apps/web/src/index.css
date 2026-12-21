@@ -945,7 +945,9 @@ body:has([data-tall-headers]) .connection-toasts {
   height: 2px;
   pointer-events: none;
 }
-body:has([data-top-bar]) .connection-line {
+/* On the phone work page the line takes over when the connection notice is dismissed. */
+body:has([data-top-bar]) .connection-line,
+body:has([data-coordinator-work-phone]):has([data-slot='connection-toast']) .connection-line {
   display: none;
 }
 /* The login page already says when logging in can happen (data-login-wait): only a refresh to do is said besides. */

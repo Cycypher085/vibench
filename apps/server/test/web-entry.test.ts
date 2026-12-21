@@ -4,9 +4,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from '@vibench/test-kit';
 import { API_VERSION, TUNNEL_VERSION } from '@vibench/connection/version';
+import fc from 'fast-check';
+import { webAddresses } from '../src/http/web-entry.ts';
 import { loadConfig } from '../src/config.ts';
 import { validateTunnelPath } from '../src/relay/ingress.ts';
-import { SECRET, createIssue, createProject, startTestServer, type TestServer, USERNAME, PASSWORD } from './support/harness.ts';
+import {
+  SECRET,
+  createIssue,
+  createProject,
+  startTestServer,
+  type TestServer,
+  USERNAME,
+  PASSWORD,
+} from './support/harness.ts';
 import { waitFor } from './support/wait.ts';
 
 function makeDist(): string {
@@ -26,6 +36,44 @@ async function webServer(): Promise<{ server: TestServer; web: string; webPort: 
 }
 
 const versions = { 'X-Vibench-Api-Version': String(API_VERSION), 'X-Vibench-Tunnel-Version': String(TUNNEL_VERSION) };
+
+it('安装版 Web 在页面和 API 分流之前拒绝不支持的 Host', async () => {
+  const { web, webPort } = await webServer();
+  const headers = { host: 'bad.localhost', 'x-forwarded-host': new URL(web).host };
+  for (const path of [
+    '/',
+    '/welcome',
+    '/assets/x.js',
+    '/api/version',
+    '/api/auth/me',
+    '/api/auth/login',
+    '/api/stream',
+    '/api/issues/i/files/f',
+    '/api/relay/status',
+    '/api/relay/join',
+    '/api/passkey-links',
+  ]) {
+    for (const method of ['GET', 'HEAD', 'POST']) {
+      const response = await fetch(web + path + '?code=PRIVATE', { method, headers });
+      expect(response.status, path).toBe(403);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(response.headers.get('set-cookie')).toBeNull();
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(response.headers.get('x-frame-options')).toBe('DENY');
+      expect(response.headers.get('referrer-policy')).toBe('same-origin');
+      const api = path.startsWith('/api/');
+      if (api) for (const [key, value] of Object.entries(versions)) expect(response.headers.get(key)).toBe(value);
+      const body = await response.text();
+      expect(body).not.toMatch(/PRIVATE|bad\.localhost|<script/);
+      if (method === 'HEAD') expect(body).toBe('');
+      else if (api) expect(JSON.parse(body).error.code).toBe('web_host_forbidden');
+      else {
+        expect(body).toContain('局域网');
+        for (const name of ['localhost', '127.0.0.1']) expect(body).toContain(`http://${name}:${webPort}`);
+      }
+    }
+  }
+});
 
 it('浏览器入口：/api/auth/me 未登录是 401，登录接口能到达 Server，登录后能用', async () => {
   const { web } = await webServer();
@@ -57,7 +105,8 @@ it('浏览器入口：推送流每一条事件在流结束前就收到', async (
   let text = '';
   const reading = (async () => {
     const decoder = new TextDecoder();
-    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) text += decoder.decode(chunk, { stream: true });
+    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>)
+      text += decoder.decode(chunk, { stream: true });
   })().catch(() => undefined);
   await waitFor(() => text.includes('"ready"'), 'ready event');
   const before = text.length;
@@ -81,7 +130,9 @@ it('页面和 sw.js no-cache 带 ETag，带 If-None-Match 得 304；/ 之外的�
     expect(second.status).toBe(304);
   }
   expect(await (await fetch(`${web}/some/page`)).text()).toContain('<title>Vibench</title>');
-  expect((await fetch(`${web}/manifest.webmanifest`)).headers.get('content-type')).toContain('application/manifest+json');
+  expect((await fetch(`${web}/manifest.webmanifest`)).headers.get('content-type')).toContain(
+    'application/manifest+json',
+  );
 });
 
 it('/assets/ 下的文件 immutable；缺失的 404、不回落、不带缓存头', async () => {
@@ -106,16 +157,24 @@ it('申请返回正在监听的本机浏览器入口，批准页直接打开可�
 
 it('内部接口在浏览器入口上是 404', async () => {
   const { web } = await webServer();
-  for (const path of ['/dispatcher/x', '/agent/v1/issues', '/cli/download', '/healthz', '/cli/x', '/cli/authorize', '/mcp/crd_test/router'])
+  for (const path of [
+    '/dispatcher/x',
+    '/agent/v1/issues',
+    '/cli/download',
+    '/healthz',
+    '/cli/x',
+    '/cli/authorize',
+    '/mcp/crd_test/router',
+  ])
     expect((await fetch(web + path)).status, path).toBe(404);
 });
 
 /** A request written by hand: fetch would normalise the dot segments before sending. */
-function raw(port: number, path: string, method = 'GET'): Promise<string> {
+function raw(port: number, path: string, method = 'GET', host = `127.0.0.1:${port}`): Promise<string> {
   return new Promise((resolve, reject) => {
     const socket = createConnection({ host: '127.0.0.1', port }, () =>
       socket.write(
-        `${method} ${path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Type: application/json\r\n` +
+        `${method} ${path} HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\nContent-Type: application/json\r\n` +
           `Content-Length: 2\r\nX-Vibench-Api-Version: ${API_VERSION}\r\nX-Vibench-Tunnel-Version: ${TUNNEL_VERSION}\r\n\r\n{}`,
       ),
     );
@@ -133,12 +192,51 @@ it.each([
   ['POST', '/api/.%2E/dispatcher/pair'],
   ['GET', '/api/../agent/v1/issue'],
   ['GET', '//x/api/../../../healthz'],
-  ['GET', 'http://127.0.0.1/api/../healthz'],
+  ['GET', 'http://127.0.0.1:PORT/api/../healthz'],
 ])('经点号路径从 /api/ 绕到内部接口（%s %s，Server 会把它规范成内部路径）：仍是 404', async (method, path) => {
   const { webPort } = await webServer();
-  const answer = await raw(webPort, path, method);
+  const answer = await raw(webPort, path.replace('PORT', String(webPort)), method);
   expect(answer.split('\r\n')[0]).toBe('HTTP/1.1 404 Not Found');
   expect(answer).not.toMatch(/"ok":true|"error"/);
+});
+
+it('入口拒绝缺端口、重复 Host 和冲突的绝对请求目标', async () => {
+  const { webPort } = await webServer();
+  for (const host of ['127.0.0.1', `localhost:${webPort}\r\nHost: bad`, `other.localhost`])
+    expect(await raw(webPort, '/', 'GET', host)).toMatch(/^HTTP\/1.1 (400|403)/);
+  expect(await raw(webPort, `http://localhost:${webPort}/api/version`)).toMatch(/^HTTP\/1.1 403/);
+});
+
+it('仅实际端口的两个本机地址和显式配置的别名，标准化默认端口和 ASCII 大小写', () => {
+  const ports = fc.oneof(fc.constantFrom(80, 443, 4638), fc.integer({ min: 1, max: 65535 }));
+  fc.assert(
+    fc.property(ports, ports, fc.boolean(), (port, attempted, alias) => {
+      const { match, local } = webAddresses(port, alias ? 'desk' : undefined);
+      const suffix = port === 80 ? '' : ':' + port;
+      expect(local).toBe('http://127.0.0.1' + suffix);
+      for (const name of ['localhost', '127.0.0.1']) {
+        const origin = 'http://' + name + suffix;
+        expect(match(name.toUpperCase() + ':' + port)).toBe(origin);
+        expect(match(name + ':' + port, origin + '/api/version')).toBe(origin);
+        expect(match(name + ':' + port, 'https://' + name + suffix + '/')).toBeUndefined();
+        expect(match(name)).toBe(port === 80 ? origin : undefined);
+        expect(match(name + ':' + attempted)).toBe(attempted === port ? origin : undefined);
+      }
+      const aliasOrigin = alias ? 'https://desk.localhost' : undefined;
+      for (const name of ['desk.localhost', 'DESK.localhost:443']) expect(match(name)).toBe(aliasOrigin);
+      expect(match('desk.localhost:' + attempted)).toBe(attempted === 443 ? aliasOrigin : undefined);
+      for (const name of [
+        'localhost.',
+        'x.localhost',
+        '127.0.0.2',
+        'localhost@localhost',
+        'localhost/path',
+        '192.168.0.1',
+      ])
+        expect(match(name + ':' + port)).toBeUndefined();
+    }),
+    { seed: 20261221 },
+  );
 });
 
 it('规范化之后仍是 /api/ 的照常到 Server', async () => {
@@ -171,7 +269,9 @@ it('访问日志一行文本，不含 Cookie 和 Authorization', async () => {
     webLog: (line) => lines.push(line),
   });
   const { port } = server.runtime.webServer!.address() as AddressInfo;
-  await fetch(`http://127.0.0.1:${port}/some/page`, { headers: { cookie: 'vibench_session=SECRET-VALUE', authorization: 'Bearer TOP' } });
+  await fetch(`http://127.0.0.1:${port}/some/page`, {
+    headers: { cookie: 'vibench_session=SECRET-VALUE', authorization: 'Bearer TOP' },
+  });
   await waitFor(() => lines.length > 0, 'an access log line');
   expect(lines[0]).toMatch(/^GET \/some\/page 200 \d+ms$/);
   expect(lines.join('\n')).not.toMatch(/SECRET-VALUE|TOP/);
@@ -186,7 +286,11 @@ it('两项配置：都不设时不开第二个端口，只设一项时报错', a
   expect(loadConfig({ VIBENCH_DISPATCHER_SECRET: SECRET }).webDist).toBeUndefined();
   expect(() => loadConfig({ VIBENCH_DISPATCHER_SECRET: SECRET, VIBENCH_WEB_PORT: '4638' })).toThrow();
   expect(() => loadConfig({ VIBENCH_DISPATCHER_SECRET: SECRET, VIBENCH_WEB_DIST: makeDist() })).toThrow();
-  const both = loadConfig({ VIBENCH_DISPATCHER_SECRET: SECRET, VIBENCH_WEB_DIST: makeDist(), VIBENCH_WEB_PORT: '4638' });
+  const both = loadConfig({
+    VIBENCH_DISPATCHER_SECRET: SECRET,
+    VIBENCH_WEB_DIST: makeDist(),
+    VIBENCH_WEB_PORT: '4638',
+  });
   expect(both.webPort).toBe(4638);
   const plain = await startTestServer();
   expect(plain.runtime.webServer).toBeUndefined();
@@ -194,6 +298,7 @@ it('两项配置：都不设时不开第二个端口，只设一项时报错', a
 
 it('dist 里没有 index.html 时启动报错', async () => {
   const empty = mkdtempSync(join(tmpdir(), 'vibench-web-empty-'));
-  expect(() => loadConfig({ VIBENCH_DISPATCHER_SECRET: SECRET, VIBENCH_WEB_DIST: empty, VIBENCH_WEB_PORT: '4638' })).toThrow(/index\.html/);
+  expect(() =>
+    loadConfig({ VIBENCH_DISPATCHER_SECRET: SECRET, VIBENCH_WEB_DIST: empty, VIBENCH_WEB_PORT: '4638' }),
+  ).toThrow(/index\.html/);
 });
-

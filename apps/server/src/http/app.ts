@@ -342,7 +342,7 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
   // Reject other listeners and mixed credentials before the ordinary cookie / bearer selection.
   app.use('/api/relay/join', async (c, next) => {
     c.header('Cache-Control', 'no-store');
-    checkJoinOrigin(c.req.raw, deps.localWebOrigin(), deps.config.portlessName);
+    checkJoinOrigin(c.req.raw);
     await next();
   });
 

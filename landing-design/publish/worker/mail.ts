@@ -1,5 +1,6 @@
 import { candidate, clock, configuration, isPublic, stopBacklog } from './trial.ts';
 import {
+  ceilingOf,
   rollingCount,
   day,
   digest,
@@ -9,6 +10,7 @@ import {
   unseal,
   type Env,
   type Settings,
+  type Notice,
   type Template,
 } from './access.ts';
 import { cleanup } from './sync.ts';
@@ -35,7 +37,30 @@ export function configuredTemplate(mail?: { version: number; subject: string; te
   };
 }
 
-const sendTimeout = 10000;
+type NoticeText = { version: number; subject: string; text: string };
+/** The verification code is the only placeholder, and only the proof mail has one. */
+export function configuredNotices(mail?: { proof?: NoticeText; offer?: NoticeText }) {
+  const make = (text: NoticeText | undefined, code: boolean): Notice | undefined => {
+    if (
+      !text ||
+      !Number.isSafeInteger(text.version) ||
+      !text.subject?.trim() ||
+      /[\r\n{}]/.test(text.subject) ||
+      text.text.split('{{code}}').length !== (code ? 2 : 1) ||
+      /{{|}}/.test(text.text.replace('{{code}}', ''))
+    )
+      return;
+    return {
+      version: text.version,
+      render: ({ code }) => ({ subject: text.subject, text: text.text.replace('{{code}}', code ?? '') }),
+    };
+  };
+  const proof = make(mail?.proof, true);
+  const offer = make(mail?.offer, false);
+  return proof && offer ? { proof, offer } : undefined;
+}
+
+export const sendTimeout = 10000;
 type Job = {
   id: string;
   grant_id: string;
@@ -114,7 +139,7 @@ async function deliver(
   return outcome;
 }
 
-async function classify(response: Response, trial: boolean): Promise<Outcome> {
+export async function classify(response: Response, trial: boolean): Promise<Outcome> {
   if (trial && response.status === 409) return { state: 'manual', error: 'conflict' };
   if (response.status === 429 || response.status === 408 || response.status >= 500)
     return { state: 'waiting', error: 'temporary' };
@@ -203,7 +228,7 @@ export async function drain(env: Env, settings: Settings) {
       now + 2 * minute,
       now,
       lease,
-      Number(env.MAIL_DAILY_LIMIT),
+      ceilingOf(settings),
       now - day,
       now - day,
     ),

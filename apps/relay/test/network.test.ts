@@ -10,6 +10,7 @@ import { startRelay } from '../src/server.ts';
 import { adminRequest } from '../src/admin.ts';
 import fixture from '../../../landing-design/publish/test/access-sync.json' with { type: 'json' };
 import { hashSecret } from '../src/store.ts';
+import { vbJoin } from '../../../packages/connection/fixtures/relay.ts';
 import * as stable from '../../../packages/connection/fixtures/stable-relay.ts';
 import { parseRelayText, relayClientSchema, RELAY_SUBPROTOCOL } from '@vibench/connection/relay';
 const cleanups: (() => Promise<void>)[] = [];
@@ -40,12 +41,12 @@ async function peer(url: string, first: unknown, origin?: string) {
   const next = async (kind: string) => { await expect.poll(() => messages.find(m => m.kind === kind), { timeout: 3000 }).toBeTruthy(); return messages.find(m => m.kind === kind); };
   return { ws, messages, binary, next, code: () => code };
 }
-it('stable join races issue one credential, then reject both replays, replacement closes all channels before reissue', async () => {
+it.each([fixture.code, vbJoin.invite])('join races issue one credential, then reject both replays, replacement closes all channels before reissue', async (invite) => {
   const { runtime, socketPath, command, db, url } = await setup(() => fixture.timestamp);
   const grant = fixture.claim.response.grants[0]!;
   const id = grant.memberId;
-  runtime.store.register(grant);
-  const joinMessage = { ...stable.clientMessages[0], invite: fixture.code };
+  runtime.store.register(invite === fixture.code ? grant : { ...grant, tokenHash: hashSecret('invite', invite) });
+  const joinMessage = { ...stable.clientMessages[0], invite };
   const peers = await Promise.all([peer(url, joinMessage), peer(url, joinMessage)]);
   await expect.poll(() => peers.flatMap((p) => p.messages).length).toBe(2);
   const messages = peers.flatMap((p) => p.messages);
@@ -69,7 +70,7 @@ it('stable join races issue one credential, then reject both replays, replacemen
     adminRequest(socketPath, { command: 'member.' + action, id, revision });
   const shown = await command('member.show', { id });
   expect(shown).toMatchObject({ hostId, state: 'redeemed', revision: 2 });
-  expect(JSON.stringify(shown)).not.toMatch(/credential|Hash|ri_/);
+  expect(JSON.stringify(shown)).not.toMatch(/credential|Hash|ri_|vb_/);
   const raced = await Promise.allSettled([change('replace', 2), change('suspend', 2)]);
   expect(raced.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
   expect((await control.next('error')).code).toBe('host_revoked');
@@ -102,6 +103,7 @@ it('Unix admin creates/revokes; concurrent WS redemption is single-use; HTTP exp
   const { runtime, command, socketPath, url } = await setup();
   expect(statSync(socketPath).mode & 0o777).toBe(0o600);
   const invite = await command('invite.create', { note: 'network' }) as any;
+  expect(invite.invite).toMatch(/^ri_[A-Za-z0-9_-]{43}$/);
   const peers = await Promise.all([peer(url, { kind: 'join', relayProtocol: 1, invite: invite.invite }), peer(url, { kind: 'join', relayProtocol: 1, invite: invite.invite })]);
   await expect.poll(() => peers.flatMap(p => p.messages).length).toBe(2);
   expect(peers.flatMap(p => p.messages).map(m => m.kind).sort()).toEqual(['error', 'joined']);

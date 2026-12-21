@@ -1,5 +1,6 @@
 import WebSocket from 'ws-npm';
 import {
+  RELAY_JOIN_OUTCOMES,
   RELAY_PROTOCOL,
   RELAY_SUBPROTOCOL,
   RELAY_JSON_MAX_BYTES,
@@ -9,12 +10,15 @@ import {
 } from '@vibench/connection/relay';
 
 export type Joined = Extract<RelayServer, { kind: 'joined' }>;
-/** One attempt only: once send is called, loss of the reply is an unknown outcome. */
+/**
+ * One attempt only: once send is called, loss of the reply is an unknown outcome. Offers RELAY_JOIN_OUTCOMES so the
+ * relay may refuse with the specific codes (full, waiting, renewable expiry, unchecked), none of which used the code.
+ */
 export function redeemInvite(url: string, invite: string, timeoutMs = 8000): Promise<Joined> {
   return new Promise((resolve, reject) => {
     let sent = false,
       settled = false;
-    const ws = new WebSocket(url, RELAY_SUBPROTOCOL, {
+    const ws = new WebSocket(url, [RELAY_SUBPROTOCOL, RELAY_JOIN_OUTCOMES], {
       perMessageDeflate: false,
       maxPayload: RELAY_JSON_MAX_BYTES,
       handshakeTimeout: timeoutMs,

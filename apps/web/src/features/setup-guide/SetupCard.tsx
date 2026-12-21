@@ -42,14 +42,11 @@ export function SetupMenuItem() {
   const guide = useSetupGuide().data;
   if (!guide || guide.completedAt) return null;
   return (
-    <>
-      <Drop.Separator />
-      <Drop.Item asChild>
-        <Link to={paths.welcome()}>
-          <ListChecks />
-          设置向导<small>还差 {guide.remaining} 步</small>
-        </Link>
-      </Drop.Item>
-    </>
+    <Drop.Item asChild>
+      <Link to={paths.welcome()}>
+        <ListChecks />
+        设置向导<small>还差 {guide.remaining} 步</small>
+      </Link>
+    </Drop.Item>
   );
 }

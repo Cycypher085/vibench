@@ -77,6 +77,10 @@ def slots(facts: dict[str, str], copy: dict[str, dict[str, str]]) -> dict[str, s
         'version': f'<a class="lnk-t" href="{facts["repo"]}/releases">{facts["version"]}</a>',
         'command': f'<code class="mono">{facts["upgrade"]}</code>',
         'contact': f'<a class="lnk-t" href="{facts["contact"]}">{copy["install.contact"]["text"]}</a>',
+        'agents': (
+            '<button type="button" id="agents" aria-expanded="false" aria-controls="agents-note">'
+            f'<span>{html.escape(copy["hero.agents"]["text"])}</span><sup aria-hidden="true">*</sup></button>'
+        ),
         'q1': copy['demo.q1.big']['text'],
     }
 
@@ -97,7 +101,12 @@ def place(page: str, copy: dict[str, dict[str, str]], values: dict[str, str], re
         key = m[1]
         entry = copy[key]
         label = f' data-k="{key}" data-intent="{html.escape(entry["intent"])}"' if review else ''
-        return f'{label}>{fill(entry["text"], values)}</'
+        text = entry['text']
+        if key == 'hero.lead':
+            # 首屏两句分别保护句尾，窄屏也不拆开「编成一队。」。
+            first, stop, rest = text.partition('。')
+            return f'{label}>{fill(first + stop, values)}{fill(rest, values)}</'
+        return f'{label}>{fill(text, values)}</'
 
     return re.sub(r'\s+copy="([\w.]+)"\s*></', one, page)
 
@@ -191,6 +200,7 @@ def build() -> None:
 DYNAMIC = {
     'meta.title',
     'meta.description',
+    'hero.agents',
     'install.contact',
     'night.1x',
     *(f'demo.{name}' for name in ('send2_yes', 'send2_no', 'd2_yes', 'd2_no', 'd3_fill', 'd3_skip')),

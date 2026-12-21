@@ -1,12 +1,20 @@
 import { createServer, type Server } from 'node:http';
 import { isIP } from 'node:net';
 import WebSocket, { WebSocketServer } from 'ws';
-import { RELAY_SUBPROTOCOL, RELAY_RECORD_MAX_BYTES, type RelayServer } from '@vibench/connection/relay';
+import { RELAY_SUBPROTOCOL, RELAY_JOIN_OUTCOMES, RELAY_RECORD_MAX_BYTES, type RelayServer } from '@vibench/connection/relay';
 import { Store } from './store.ts';
 import { Relay, type Peer } from './relay.ts';
 import type { RelayConfig } from './config.ts';
 import { startAdmin } from './admin.ts';
-import { startSync, type SyncOptions } from './sync.ts';
+import { createChecker, startSync, type SyncOptions } from './sync.ts';
+
+/** The subprotocols a client offered: the relay protocol alone, or with the join outcomes; anything else is refused. */
+function offered(header: string | undefined) {
+  const tokens = header?.split(',').map(token => token.trim()) ?? [];
+  if (new Set(tokens).size !== tokens.length || !tokens.includes(RELAY_SUBPROTOCOL)) return undefined;
+  if (tokens.some(token => token !== RELAY_SUBPROTOCOL && token !== RELAY_JOIN_OUTCOMES)) return undefined;
+  return { outcomes: tokens.includes(RELAY_JOIN_OUTCOMES) };
+}
 
 class SocketPeer implements Peer {
   private closing = false;
@@ -40,10 +48,16 @@ export interface StartOptions {
   onFatal?: () => void;
   now?: () => number;
   sync?: SyncOptions;
+  /** Official instance: seeds the hard limit on unrevoked hosts when the database has none. The stored value wins from then on. */
+  hostLimit?: number;
 }
 export async function startRelay(options: StartOptions) {
   const store = Store.open(options.db, options.now);
-  const relay = new Relay(store, options.config, options.now);
+  let relay: Relay;
+  try {
+    if (options.hostLimit !== undefined) store.seedLimit(options.hostLimit);
+    relay = new Relay(store, options.config, options.now, options.sync && createChecker(store, options.sync));
+  } catch (error) { store.close(); throw error; }
   let stopSync: (() => void) | undefined;
   // autoPong off: an unread pong piles up in memory, so the relay decides per ping (Relay.ping, security review #1).
   const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: RELAY_RECORD_MAX_BYTES, autoPong: false,
@@ -70,7 +84,8 @@ export async function startRelay(options: StartOptions) {
         socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); return;
       }
       const origin = req.headers.origin;
-      if (req.url !== '/ws' || req.headers['sec-websocket-protocol'] !== RELAY_SUBPROTOCOL || (origin && !(options.origins ?? ['https://app.vibench.dev']).includes(origin))) {
+      const protocols = offered(req.headers['sec-websocket-protocol']);
+      if (req.url !== '/ws' || !protocols || (origin && !(options.origins ?? ['https://app.vibench.dev']).includes(origin))) {
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); return;
       }
       const remote = req.socket.remoteAddress ?? 'unknown'; let ip = remote;
@@ -89,7 +104,7 @@ export async function startRelay(options: StartOptions) {
         ws.on('close', () => relay.disconnect(peer));
         ws.on('message', (data, binary) => relay.receive(peer, Buffer.from(data as Buffer), binary));
         ws.on('ping', data => { if (relay.ping(peer)) peer.pong(data); });
-        relay.accept(peer, ip);
+        relay.accept(peer, ip, protocols.outcomes);
       });
     });
     admin = await startAdmin(options.socketPath, store, relay);

@@ -9,8 +9,10 @@ const sample = {
   elapsed_ms: 3000,
   email: ' normal@example.org ',
   answers: {
-    tools: ['none'],
-    orchestration: ['none'],
+    tools: [],
+    orchestration: [],
+    personal_agents: ['none'],
+    personal_agent_intent: 'yes',
     os: 'linux',
     machines: { mac: '0', linux: '1', windows: '0' },
     permission: 'all',

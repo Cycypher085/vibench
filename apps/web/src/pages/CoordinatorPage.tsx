@@ -151,7 +151,7 @@ export function CoordinatorPage() {
   }
   return (
     <CoordinatorFrame>
-      <div ref={shell} className="relative h-full">
+      <div ref={shell} data-coordinator-work-phone={phone ? '' : undefined} className="relative h-full">
         {/* Another Coordinator is another page: nothing of this one's state carries over. */}
         <Work
           key={id}

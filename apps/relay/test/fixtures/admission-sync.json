@@ -1,0 +1,88 @@
+{
+  "note": "Shared by apps/relay (sender) and landing-design/publish (receiver). Fictitious data only; the requests carry ids and counts, never personal data or secrets.",
+  "secret": "ssssssssssssssssssssssssssssssss",
+  "timestamp": 1800000000000,
+  "limits": {
+    "admitResponseMaxBytes": 512,
+    "checkTimeoutMs": 5000,
+    "serialChecks": 1
+  },
+  "admit": {
+    "path": "/access/admit",
+    "nonce": "33333333-3333-4333-8333-333333333333",
+    "signature": "9099e8c74574589c296775be39ea88b5a7dc41a6e72b6b0a1cf2a59e9f802596",
+    "rawBody": "{\"version\":1,\"memberId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"grantId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"limit\":300,\"used\":299}",
+    "body": {
+      "version": 1,
+      "memberId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "grantId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "limit": 300,
+      "used": 299
+    },
+    "expectStatus": 200,
+    "responses": {
+      "admit": {
+        "version": 1,
+        "memberId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "grantId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "decision": "admit"
+      },
+      "queued": {
+        "version": 1,
+        "memberId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "grantId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "decision": "queued"
+      }
+    },
+    "unusable": [
+      {
+        "status": 200,
+        "body": {
+          "version": 1,
+          "memberId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "grantId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "decision": "maybe"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "version": 1,
+          "memberId": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "grantId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "decision": "admit"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "version": 1,
+          "memberId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "grantId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "decision": "admit",
+          "extra": true
+        }
+      },
+      {
+        "status": 404,
+        "body": null
+      },
+      {
+        "status": 503,
+        "body": null
+      }
+    ]
+  },
+  "capacity": {
+    "path": "/access/capacity",
+    "nonce": "44444444-4444-4444-8444-444444444444",
+    "signature": "2cb79cc28254c1f6b91837c8a524aeb2d9be152c6a8a1878694f2c9427ba8847",
+    "rawBody": "{\"version\":1,\"limit\":300,\"used\":299}",
+    "body": {
+      "version": 1,
+      "limit": 300,
+      "used": 299
+    },
+    "expectStatus": 204
+  }
+}

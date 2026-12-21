@@ -4,9 +4,12 @@
 .hero-text { position: relative; z-index: 2; padding: 72px 0 0; }
 /* 副标题较长：桌面放宽到 46em，三行读完 */
 .hero .lead { margin-top: 20px; max-width: 46em; }
-/* 手机上副标题不列三个产品名（D59），名字由舰队的名牌带出来，所以窄屏三个名牌一个都不能少 */
-.hero .lead-narrow { display: none; }
-.hero .keys { margin-top: 26px; }
+#agents { margin-inline: 0.2em; cursor: help; white-space: nowrap; }
+#agents span { text-decoration: underline dashed var(--faded) 1px; text-underline-offset: 0.22em; text-decoration-skip-ink: none; }
+#agents sup { margin-left: 0.08em; color: var(--faded); font-size: 0.8em; font-weight: 600; line-height: 0; }
+/* 脚注占用原有的 26px 留白，收起时仍保留行高，窄屏换行也不会挤动按钮。 */
+#agents-note { color: var(--faded); font-size: 14px; font-weight: 450; line-height: 26px; }
+#agents-note[aria-hidden="true"] { visibility: hidden; }
 /* 主按钮下面一行事实，三段之间用 · 隔开，每段不拆开 */
 .hero-facts { margin-top: 16px; font-size: 15px; line-height: 1.6; color: var(--faded); }
 .hero-facts .nb:not(:last-child) { margin-right: 0.6em; }
@@ -34,8 +37,7 @@
   /* 标题后半句十个字要放在一行里：字号跟着屏宽走，390 宽约 31px，最大 33px */
   .hero .h-hero { font-size: clamp(26px, calc((100vw - 74px) / 10.3), 33px); }
   .hero .lead { font-size: 16px; line-height: 1.7; }
-  .hero .lead-wide { display: none; }
-  .hero .lead-narrow { display: block; }
+  #agents-note { font-size: 13.5px; }
   .hero-facts { font-size: 14px; }
   .fleet { height: 290px; }
   .ftag { font-size: 11.5px; padding: 3px 6px 2px; }

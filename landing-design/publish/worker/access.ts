@@ -1,3 +1,6 @@
+import { TypeID } from 'typeid-js';
+import { enqueueArgs, enqueueFor, publicState } from './queue.ts';
+
 export type DBValue = string | number;
 interface Statement {
   bind(...values: DBValue[]): Statement;
@@ -14,6 +17,7 @@ export interface Env {
   TRIAL_TOKEN_HASH?: string;
   TRIAL_EMAIL?: string;
   ACCESS_KEY?: string;
+  ACCESS_CODE_FORMAT?: string;
   ACCESS_KEY_VERSION?: string;
   ACCESS_SYNC_SECRET?: string;
   RESEND_API_KEY?: string;
@@ -25,13 +29,23 @@ export interface Template {
   version: number;
   render(input: { code: string; expiresAt: string }): { subject: string; text: string };
 }
+/** The two messages that carry no access code: the verification code and the "your turn" notice. */
+export interface Notice {
+  version: number;
+  render(input: { code?: string }): { subject: string; text: string };
+}
 export type Settings = {
   version: number;
   template?: Template;
+  notices?: { proof: Notice; offer: Notice };
+  /** Most messages of any kind in 24 hours: a flood guard, not a quota. */
+  ceiling?: number;
   now: () => number;
   send: (url: string, init: RequestInit) => Promise<Response>;
 };
 export const day = 86400000;
+/** The flood guard on all mail in 24 hours; a test can lower it through the settings. */
+export const ceilingOf = (settings: Settings) => settings.ceiling ?? 2000;
 export const minute = 60000;
 export const utf8 = (s: string) => new TextEncoder().encode(s);
 export const hex = (data: ArrayBuffer) =>
@@ -52,9 +66,7 @@ export function enabled(env: Env, settings: Settings) {
     !!env.MAIL_FROM?.trim() &&
     !!env.ACCESS_KEY_VERSION?.trim() &&
     /^[a-f0-9]{64}$/.test(env.ACCESS_KEY ?? '') &&
-    (env.ACCESS_SYNC_SECRET?.length ?? 0) >= 32 &&
-    Number.isSafeInteger(Number(env.MAIL_DAILY_LIMIT)) &&
-    Number(env.MAIL_DAILY_LIMIT) > 0
+    (env.ACCESS_SYNC_SECRET?.length ?? 0) >= 32
   );
 }
 
@@ -62,13 +74,20 @@ async function encryptionKey(env: Env) {
   return crypto.subtle.importKey('raw', bytes(env.ACCESS_KEY!), 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 
-export async function issue(env: Env, id: string) {
-  const code =
+function newCode(format?: string) {
+  // Use all 128 random bits. The default TypeID generator encodes a timestamp.
+  if (format === 'typeid') return TypeID.fromUUIDBytes('vb', crypto.getRandomValues(new Uint8Array(16))).toString();
+  return (
     'ri_' +
     btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
       .replaceAll('+', '-')
       .replaceAll('/', '_')
-      .replaceAll('=', '');
+      .replaceAll('=', '')
+  );
+}
+
+export async function issue(env: Env, id: string) {
+  const code = newCode(env.ACCESS_CODE_FORMAT);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encrypted = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv, additionalData: utf8(id) },
@@ -76,6 +95,15 @@ export async function issue(env: Env, id: string) {
     utf8(code),
   );
   return { hash: await digest('vibench-relay:invite:v1\0' + code), sealed: hex(iv.buffer) + hex(encrypted) };
+}
+export async function seal(env: Env, id: string, clear: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData: utf8(id) },
+    await encryptionKey(env),
+    utf8(clear),
+  );
+  return hex(iv.buffer) + hex(encrypted);
 }
 export async function unseal(env: Env, id: string, sealed: string) {
   const clear = await crypto.subtle.decrypt(
@@ -89,6 +117,23 @@ export async function unseal(env: Env, id: string, sealed: string) {
 export const expire = (env: Env, now: number) =>
   query(env, "UPDATE grants SET state='closed',sealed_code=NULL WHERE state!='closed' AND expires_at<=?", now);
 
+const grantSQL = `INSERT INTO grants(id,member_id,answer_id,expected_revision,token_hash,sealed_code,key_version,expires_at,state)
+  SELECT ?,id,(SELECT MAX(id) FROM answers WHERE email=? COLLATE NOCASE),relay_revision,?,?,?,?,'pending'
+  FROM members WHERE email_key=? AND relay_state IN ('open','registered','unknown')
+  AND NOT EXISTS(SELECT 1 FROM grants WHERE member_id=members.id AND state!='closed')`;
+
+/** A new code for an application whose code ran out: same member, same first deadline, no new answer. */
+export async function replaceGrant(env: Env, settings: Settings, key: string, email: string, now: number) {
+  const grant = crypto.randomUUID();
+  const code = await issue(env, grant);
+  await env.DB.batch([
+    expire(env, now),
+    query(env, grantSQL, grant, email, code.hash, code.sealed, env.ACCESS_KEY_VERSION!, now + 7 * day, key),
+    enqueue(env, settings, key, now, grant),
+    query(env, `DELETE FROM grants WHERE id=? AND NOT EXISTS(SELECT 1 FROM mail_jobs WHERE grant_id=?)`, grant, grant),
+  ]);
+  return grant;
+}
 export type Answer = { version: number; email: string; answers: object; website: string; elapsed_ms: number };
 export async function apply(env: Env, settings: Settings, email: string, answer?: Answer) {
   const now = settings.now();
@@ -128,23 +173,26 @@ export async function apply(env: Env, settings: Settings, email: string, answer?
       expire(env, now),
       query(
         env,
-        `INSERT INTO members(id,email_key,recipient,consent_version)
-        SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM withdrawn WHERE email_key=?)
+        `INSERT INTO members(id,email_key,recipient,consent_version,apply_seq,first_expires_at)
+        SELECT ?,?,?,?,(SELECT next_seq FROM queue_meta),? WHERE NOT EXISTS(SELECT 1 FROM withdrawn WHERE email_key=?)
         AND NOT EXISTS(SELECT 1 FROM answers WHERE email=? COLLATE NOCASE AND invited_at IS NOT NULL)
         ON CONFLICT(email_key) DO NOTHING`,
         crypto.randomUUID(),
         key,
         email,
         answer.version,
+        now + 7 * day,
         key,
         email,
       ),
+      // The arrival number is used up only when this very statement took it.
       query(
         env,
-        `INSERT INTO grants(id,member_id,answer_id,expected_revision,token_hash,sealed_code,key_version,expires_at,state)
-        SELECT ?,id,(SELECT MAX(id) FROM answers WHERE email=? COLLATE NOCASE),relay_revision,?,?,?,?,'pending'
-        FROM members WHERE email_key=? AND relay_state IN ('open','registered','unknown')
-        AND NOT EXISTS(SELECT 1 FROM grants WHERE member_id=members.id AND state!='closed')`,
+        `UPDATE queue_meta SET next_seq=next_seq+1 WHERE EXISTS(SELECT 1 FROM members WHERE apply_seq=queue_meta.next_seq)`,
+      ),
+      query(
+        env,
+        grantSQL,
         grant,
         email,
         code.hash,
@@ -172,12 +220,17 @@ export async function apply(env: Env, settings: Settings, email: string, answer?
         grant,
         grant,
       ),
+      // Last, so a code that was withdrawn again above never leaves a place in the line behind it.
+      query(env, enqueueFor, ...enqueueArgs(now, key)),
     );
   await env.DB.batch(statements);
-  return status(204);
+  if (!answer) return status(204);
+  const response = status(204);
+  response.headers.set('x-queue', await publicState(env, now));
+  return response;
 }
 
-function enqueue(env: Env, settings: Settings, key: string, now: number, grant?: string) {
+export function enqueue(env: Env, settings: Settings, key: string, now: number, grant?: string) {
   const eligible = grant
     ? 'g.id=?'
     : `(g.state='registered' OR (g.state='pending' AND EXISTS(
@@ -190,7 +243,7 @@ function enqueue(env: Env, settings: Settings, key: string, now: number, grant?:
     ${eligible}
     AND NOT EXISTS(SELECT 1 FROM survey_trial_all WHERE grant_id=g.id)
     AND NOT EXISTS(SELECT 1 FROM mail_jobs WHERE grant_id=g.id AND state IN ('waiting','claimed','ready','sending'))
-    AND (${rollingCount('created_at')})<?
+    AND (SELECT COUNT(*) FROM mail_jobs WHERE created_at>?)+(SELECT COUNT(*) FROM notices WHERE created_at>?)<?
     AND (SELECT COUNT(*) FROM mail_jobs j JOIN grants old ON old.id=j.grant_id
       WHERE old.member_id=m.id AND COALESCE(j.first_attempt_at,j.created_at)>?)<3
     AND NOT EXISTS(SELECT 1 FROM mail_jobs j JOIN grants old ON old.id=j.grant_id
@@ -207,7 +260,7 @@ function enqueue(env: Env, settings: Settings, key: string, now: number, grant?:
     ...(grant ? [grant] : []),
     now - day,
     now - day,
-    Number(env.MAIL_DAILY_LIMIT),
+    ceilingOf(settings),
     now - day,
     now - 5 * minute,
   );

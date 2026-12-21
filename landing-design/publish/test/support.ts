@@ -3,19 +3,22 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHmac, createHash, randomUUID } from 'node:crypto';
 import fixture from './access-sync.json' with { type: 'json' };
+import form from '../../survey/form.json' with { type: 'json' };
 import * as site from '../worker/index.ts';
 
 export const minute = 60000;
 export const day = 1440 * minute;
 export const sample = {
   email: ' Test+1@example.org ',
-  version: 3,
+  version: form.version,
   consent: true,
   elapsed_ms: 4000,
   website: '',
   answers: {
-    tools: ['none'],
-    orchestration: ['none'],
+    tools: [],
+    orchestration: [],
+    personal_agents: ['none'],
+    personal_agent_intent: 'yes',
     os: 'linux',
     permission: 'all',
     sandbox: 'none',
@@ -30,13 +33,25 @@ const fakeTemplate = {
     text: code + '\n' + expiresAt,
   }),
 };
+const fakeNotices = {
+  proof: {
+    version: 1,
+    render: ({ code }: { code?: string }) => ({ subject: 'proof', text: 'proof ' + code }),
+  },
+  offer: { version: 1, render: () => ({ subject: 'offer', text: 'offer' }) },
+};
 const origin = 'https://survey.invalid';
 export const digest = (code: string) =>
   createHash('sha256')
     .update('vibench-relay:invite:v1\0' + code)
     .digest('hex');
 
-export function setup(version = sample.version, mode = 'public', beforeNext?: (db: DatabaseSync) => void) {
+export function setup(
+  version = sample.version,
+  mode = 'public',
+  beforeNext?: (db: DatabaseSync) => void,
+  beforeQueue?: (db: DatabaseSync) => void,
+) {
   const sql = new DatabaseSync(':memory:');
   const migrate = (name: string) =>
     sql.exec(readFileSync(new URL('../worker/migrations/' + name, import.meta.url), 'utf8'));
@@ -69,6 +84,8 @@ export function setup(version = sample.version, mode = 'public', beforeNext?: (d
   beforeNext?.(sql);
   migrate('0004_next_trial.sql');
   migrate('0005_third_trial.sql');
+  beforeQueue?.(sql);
+  migrate('0006_queue.sql');
   if (mode === 'public')
     sql.exec(`UPDATE survey_trial_current SET state='stopped',stopped_at=${now};
     UPDATE survey_trial_current SET state='public'`);
@@ -89,6 +106,8 @@ export function setup(version = sample.version, mode = 'public', beforeNext?: (d
   const settings = {
     version,
     template: { ...fakeTemplate },
+    notices: fakeNotices,
+    ceiling: 2000,
     now: () => now,
     send: async (url: string, init: RequestInit) => {
       assert.equal(url, 'https://api.resend.com/emails');
@@ -136,6 +155,12 @@ export function setup(version = sample.version, mode = 'public', beforeNext?: (d
       revision: g.expectedRevision + 1,
     });
   const tick = () => worker.scheduled({}, env);
+  const admit = (memberId: string, grantId: string, limit = 300, used = 300, nonce?: string) =>
+    sync('/access/admit', { version: 1, memberId, grantId, limit, used }, nonce);
+  const capacity = (limit: number, used: number) => sync('/access/capacity', { version: 1, limit, used });
+  const lookup = (email: string) => post('/survey/lookup', { email });
+  const status = (body: object) => post('/survey/status', body);
+  const act = (ticket: string, action: string) => post('/survey/act', { ticket, action });
   const all = (query: string) => sql.prepare(query).all() as any[];
   return {
     sql,
@@ -146,6 +171,11 @@ export function setup(version = sample.version, mode = 'public', beforeNext?: (d
     post,
     submit,
     resend,
+    admit,
+    capacity,
+    lookup,
+    status,
+    act,
     sync,
     claim,
     ack,

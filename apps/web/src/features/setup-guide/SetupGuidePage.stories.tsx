@@ -357,12 +357,22 @@ export const PhoneUnjoined: Story = {
 };
 
 const joinFromPhone = (answers: World['answers']) => at('phone', { relayStatus: { membership: 'unjoined' }, answers });
-async function pasteAndJoin() {
+async function pasteAndJoin(code = 'ri_' + 'a'.repeat(43)) {
   const field = await body().findByLabelText('粘贴准入码');
-  await userEvent.type(field, '  ri_' + 'a'.repeat(43) + '  ');
+  await userEvent.type(field, '  ' + code + '  ');
   await userEvent.click(await next('加入中转'));
   return field;
 }
+
+export const PhoneJoinNewCode: Story = {
+  name: '粘贴以 vb_ 开头的准入码，加入后显示配对码',
+  parameters: joinFromPhone({}),
+  play: async () => {
+    const field = await pasteAndJoin('vb_2x4y6z8a0b1c2d3e4f5g6h7j8k');
+    expect(field).toHaveValue('');
+    await body().findByRole('img', { name: '配对链接的二维码' });
+  },
+};
 
 export const PhoneJoinInvalid: Story = {
   name: '误粘邮件内容，留在本机提示重新复制',
@@ -395,8 +405,10 @@ export const PhoneJoinUnknown: Story = {
   parameters: joinFromPhone({ relayJoin: fail(502, 'join_unknown', '未知') }),
   play: async () => {
     await pasteAndJoin();
-    await body().findByText(/请联系维护者/);
+    await body().findByText(/请先检查本机状态，不要重试/);
+    await body().findByText(/仍未确认加入，请联系 vibench-support@intake\.llc 核对，不要发送准入码/);
     expect(body().queryByLabelText('粘贴准入码')).toBeNull();
+    expect(body().queryByText(/你已排队/)).toBeNull();
     await next('检查本机状态');
   },
 };
@@ -410,6 +422,77 @@ export const PhoneJoinOffline: Story = {
     await body().findByText(/准入码尚未发送/);
     expect(field).toHaveValue('');
     expect(field).toBeEnabled();
+  },
+};
+
+// 中转拒绝时没有用掉准入码。有申请可查的指向「查看申请」，手工码不承诺排队。
+const lookup = async () => {
+  const link = await body().findByRole('link', { name: /查看申请/ });
+  expect(link).toHaveAttribute('href', 'https://vibench.dev/survey#status');
+  expect(link).toHaveAttribute('target', '_blank');
+};
+export const PhoneJoinFull: Story = {
+  name: '中转已满，已排队并可查看申请',
+  parameters: joinFromPhone({ relayJoin: fail(409, 'relay_full', '满') }),
+  play: async () => {
+    const field = await pasteAndJoin();
+    await body().findByText('中转已满，这次没有用掉准入码。你已排队，轮到你时会发邮件。');
+    await lookup();
+    expect(field).toHaveValue('');
+  },
+};
+
+export const PhoneJoinWaiting: Story = {
+  name: '窄屏 · 空位留给排在前面的人',
+  globals: phone,
+  parameters: joinFromPhone({ relayJoin: fail(409, 'relay_waiting', '等') }),
+  play: async () => {
+    await pasteAndJoin();
+    await body().findByText(/空位正留给排在前面的人。这次没有用掉准入码/);
+    await lookup();
+  },
+};
+
+export const PhoneJoinFullManual: Story = {
+  name: '手工码遇满额，不提排队也不指向调查页',
+  parameters: joinFromPhone({ relayJoin: fail(409, 'relay_full_manual', '满') }),
+  play: async () => {
+    await pasteAndJoin();
+    const alert = await body().findByRole('alert');
+    expect(alert).toHaveTextContent('中转已满，这次没有用掉准入码。请联系发给你准入码的人核对。');
+    expect(alert).not.toHaveTextContent(/排队|邮件/);
+    expect(body().queryByRole('link', { name: /查看申请/ })).toBeNull();
+  },
+};
+
+export const PhoneJoinExpiredLinked: Story = {
+  name: '准入码过期，用申请邮箱换码免重填',
+  parameters: joinFromPhone({ relayJoin: fail(410, 'invite_expired_linked', '过期') }),
+  play: async () => {
+    await pasteAndJoin();
+    await body().findByText(/用申请邮箱验证后可以换新码，不用重填调查/);
+    await lookup();
+  },
+};
+
+export const PhoneJoinExpiredManual: Story = {
+  name: '手工码过期，联系发码人',
+  parameters: joinFromPhone({ relayJoin: fail(410, 'invite_expired', '过期') }),
+  play: async () => {
+    await pasteAndJoin();
+    await body().findByText('准入码已过期，请联系发给你准入码的人。');
+    expect(body().queryByRole('link', { name: /查看申请/ })).toBeNull();
+  },
+};
+
+export const PhoneJoinChecking: Story = {
+  name: '暂时无法核对名额，稍后再试',
+  parameters: joinFromPhone({ relayJoin: fail(503, 'relay_checking', '核对中') }),
+  play: async () => {
+    const field = await pasteAndJoin();
+    await body().findByText('暂时无法核对中转名额。这次没有用掉准入码，请稍后再试。');
+    expect(field).toBeEnabled();
+    expect(body().queryByRole('link', { name: /查看申请/ })).toBeNull();
   },
 };
 

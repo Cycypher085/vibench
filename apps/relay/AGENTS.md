@@ -28,13 +28,23 @@ pnpm --filter @vibench/relay admin -- --socket <path> member show <memberId>
 pnpm --filter @vibench/relay admin -- --socket <path> member suspend <memberId> --revision <revision>
 pnpm --filter @vibench/relay admin -- --socket <path> member replace <memberId> --revision <revision>
 pnpm --filter @vibench/relay admin -- --socket <path> member resume <memberId> --revision <revision>
+pnpm --filter @vibench/relay admin -- --socket <path> capacity show
+pnpm --filter @vibench/relay admin -- --socket <path> capacity raise --from <现值> --to <目标>
 pnpm --filter @vibench/relay admin -- --socket <path> stats
 pnpm --filter @vibench/relay admin -- --socket <path> health
 ```
 
-所有输出为 JSON，支持 `--json`；错误只在 stderr 输出固定 code，退出非零。只有 create 输出邀请码明文一次。已使用的邀请不能当作撤销主机，用 host revoke。离线使用 `admin -- --offline --db <path> <同样的子命令>`；在线进程占锁时拒绝，不能直接改业务库绕过。
+所有输出为 JSON，支持 `--json`；capacity 的错误码是 `capacity_conflict`、`capacity_invalid`、`capacity_not_enforced`；错误只在 stderr 输出固定 code，退出非零。只有 create 输出邀请码明文一次。已使用的邀请不能当作撤销主机，用 host revoke。离线使用 `admin -- --offline --db <path> <同样的子命令>`；在线进程占锁时拒绝，不能直接改业务库绕过。
 
 成员编号从调查站获取。变更用刚查到的 revision，冲突时重新核对主机，不能自动重试。尚未同步的编号显示 unknown、版本 0，可先停用来挡住在途申请。停用、换机先撤旧并断开中转连接。恢复只允许新申请。手工邀请无成员关联。成员变更和兑换在立即事务里写审计及待回传事件，旧的 host revoke、invite revoke 也要同步。只在官方实例显式启用 `--access-sync`，密钥、沙箱和停发见 `kb/docs/deployment.md`「中转成员与准入码」。
+
+## 官方硬上限与加入核对
+
+官方实例启动带 `--host-limit <n>`：数据库没有 `capacity` 行时写入，之后以库里的值为准（`src/capacity.ts`）；没有这一行就是自建，不设上限。上限只升不降（触发器），`capacity raise --from --to` 核对现值、只增到目标值，重复确认返回 `changed:false`。DDL 写在 `src/capacity.ts`，随启动事务原地创建，不新增 SQL 文件，`user_version` 仍是 2：部署包的文件清单、快照读取器和发布冒烟都按 2 写死，改了要连同 `deploy/` 一起改。
+
+`Store.redeem` 在立即事务里数未撤销主机，满了抛 `relay_full`（有成员关联）或 `relay_full_manual`（手工码），所以所有入口都绕不过。`Store.screen` 做同样的只读检查，`Relay.join` 先用它筛掉无效码，设了上限就进一条串行队列（`joinQueue` 个、每个最多 `joinCheckMs`）：有关联的码经 `sync.ts` 的 `createChecker` 向调查站 `POST /access/admit`，答 `admit` 才 redeem，答 `queued` 回 `relay_full`（已满）或 `relay_waiting`（有空位但留给排在前面的人）；失败、超时、答复不合格回 `relay_checking`，不消耗码。网络等待不占数据库事务。`syncOnce` 末尾 `POST /access/capacity` 报告上限和已用数。请求体、签名和答复的样例是 `test/fixtures/admission-sync.json`，调查站侧测试读同一份；只含编号和计数。
+
+客户端有没有带 `vibench-relay-join-outcomes-v1`（`server.ts` 的 `offered`）决定发新码还是旧通用码：没带的客户端收到 `capacity`、`service_unavailable`、`invite_expired`（`relay.ts` 的 `legacy`）。
 
 ## 安全与持久化
 

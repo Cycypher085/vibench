@@ -14,8 +14,8 @@ export const grantSchema = z.strictObject({
 });
 export type Grant = z.infer<typeof grantSchema>;
 export type Action = 'replace' | 'suspend' | 'resume';
-type DB = ReturnType<typeof drizzle>;
-type Tx = Parameters<Parameters<DB['transaction']>[0]>[0];
+export type DB = ReturnType<typeof drizzle>;
+export type Tx = Parameters<Parameters<DB['transaction']>[0]>[0];
 type Member = typeof members.$inferSelect;
 
 function current(db: DB | Tx, member: Member) {
@@ -56,7 +56,7 @@ export function show(db: DB, id: string, now: string) {
   };
 }
 
-function activeHost(tx: Tx, id: string) {
+function activeHost(tx: DB | Tx, id: string) {
   return tx
     .select({ id: hosts.id })
     .from(memberInvites)
@@ -125,18 +125,27 @@ function advance(tx: Tx, member: Member, action: Action | 'redeem' | 'revoke', n
   tx.insert(memberEvents).values({ memberId: member.id, revision, action, state, createdAt: now }).run();
 }
 
-export function consume(tx: Tx, inviteId: string, now: string) {
-  const link = tx.select().from(memberInvites).where(eq(memberInvites.inviteId, inviteId)).get();
-  if (!link) return; // Manual and pre-migration invitations.
-  const member = tx.select().from(members).where(eq(members.id, link.memberId)).get();
+/** The member and grant an invite was registered for. Manual and pre-migration invitations have none. */
+export function link(db: DB | Tx, inviteId: string) {
+  return db.select().from(memberInvites).where(eq(memberInvites.inviteId, inviteId)).get();
+}
+
+/** Throws invite_revoked unless the invite is still the member's current grant on an active, host-less member. */
+export function eligible(db: DB | Tx, link: typeof memberInvites.$inferSelect) {
+  const member = db.select().from(members).where(eq(members.id, link.memberId)).get();
   if (
     member?.status !== 'active' ||
     member.currentGrantId !== link.grantId ||
     member.revision !== link.revision ||
-    activeHost(tx, link.memberId)
+    activeHost(db, link.memberId)
   )
     throw new Error('invite_revoked');
-  advance(tx, member, 'redeem', now);
+  return member;
+}
+
+export function consume(tx: Tx, inviteId: string, now: string) {
+  const found = link(tx, inviteId);
+  if (found) advance(tx, eligible(tx, found), 'redeem', now);
 }
 
 export function change(tx: Tx, id: string, action: Action, revision: number, now: string) {

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { WebSocket, WebSocketServer } from 'ws-npm';
+import { vbJoin } from '../../../packages/connection/fixtures/relay.ts';
 import { RELAY_SUBPROTOCOL } from '@vibench/connection/relay';
 import { HostRelay } from '../src/relay/host.ts';
 import { relayCommand } from '../src/relay/management.ts';
@@ -111,21 +112,25 @@ test('join saves private registration; status is redacted; on/off survive restar
   await expect.poll(() => next.status().connection).toBe('connected');
 });
 
-test('ordinary disconnect reconnects; revoked is persisted and cannot be enabled after restart', async () => {
-  const dir = stateDir(),
-    relay = await fakeRelay(),
-    owner = await host(dir);
-  await relayCommand(dir, { command: 'join', url: relay.url, invite });
-  await expect.poll(() => relay.hosts).toBe(1);
-  relay.control.terminate();
-  await expect.poll(() => relay.hosts).toBe(2);
-  relay.control.send(JSON.stringify({ kind: 'error', code: 'host_revoked' }));
-  await expect.poll(() => owner.status().membership).toBe('revoked');
-  await owner.close();
-  const next = await host(dir);
-  expect(next.status()).toMatchObject({ membership: 'revoked', lastError: 'host_revoked', connection: 'stopped' });
-  await expect(relayCommand(dir, { command: 'on' })).rejects.toThrow('host_revoked');
-});
+test.each([invite, vbJoin.invite])(
+  'ordinary disconnect reconnects; revoked is persisted and cannot be enabled after restart',
+  async (invite) => {
+    const dir = stateDir(),
+      relay = await fakeRelay(),
+      owner = await host(dir);
+    await relayCommand(dir, { command: 'join', url: relay.url, invite });
+    await expect.poll(() => relay.hosts).toBe(1);
+    relay.control.terminate();
+    await expect.poll(() => relay.hosts).toBe(2);
+    expect(relay.joins).toBe(1);
+    relay.control.send(JSON.stringify({ kind: 'error', code: 'host_revoked' }));
+    await expect.poll(() => owner.status().membership).toBe('revoked');
+    await owner.close();
+    const next = await host(dir);
+    expect(next.status()).toMatchObject({ membership: 'revoked', lastError: 'host_revoked', connection: 'stopped' });
+    await expect(relayCommand(dir, { command: 'on' })).rejects.toThrow('host_revoked');
+  },
+);
 
 test('already joined fails before networking; failed and unknown joins never replace registration', async () => {
   const dir = stateDir(),

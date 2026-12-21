@@ -30,6 +30,7 @@ import {
   fillStart,
   mentionCandidates,
   mentionQuery,
+  mentionWorker,
   slashCandidates,
 } from '../../lib/coordinator-mention.ts';
 import { overviewReturned } from '../../lib/coordinator-overview-card.ts';
@@ -104,6 +105,7 @@ import {
   Ic,
   Inline,
   LiveWorkers,
+  MentionWorker,
   NamedWords,
   Rich,
   submits,
@@ -506,6 +508,17 @@ export function ThreadColumn({
         }
       : undefined;
   const worker = useStable(onWorker);
+  const mention = useStable((name: string) => {
+    const input = routerInput.current;
+    if (!input) return;
+    const text = mentionWorker(input.value, name, live);
+    if (text !== input.value) onDraft(text);
+    requestAnimationFrame(() => {
+      if (input !== routerInput.current) return;
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+  });
   const toEntry = useStableOptional(onEntry);
   const read = useStableOptional(readEntry);
   const ask = useStableOptional(askCommand);
@@ -686,21 +699,23 @@ export function ThreadColumn({
               </div>
             ) : (
               <LiveWorkers.Provider value={live}>
-                <CallFolds.Provider value={folds}>
-                  <Recaps.Provider value={recaps}>
-                    <Overviews.Provider value={overviews}>
-                      {(folded ? foldPieces(items) : items).map((item) =>
-                        isFold(item) ? (
-                          <div key={`f${item.seqs[0]}`} className="th-write th-calls">
-                            <FoldedCalls fold={item}>{item.rows.map(piece)}</FoldedCalls>
-                          </div>
-                        ) : (
-                          piece(item)
-                        ),
-                      )}
-                    </Overviews.Provider>
-                  </Recaps.Provider>
-                </CallFolds.Provider>
+                <MentionWorker.Provider value={mobile || ended ? null : mention}>
+                  <CallFolds.Provider value={folds}>
+                    <Recaps.Provider value={recaps}>
+                      <Overviews.Provider value={overviews}>
+                        {(folded ? foldPieces(items) : items).map((item) =>
+                          isFold(item) ? (
+                            <div key={`f${item.seqs[0]}`} className="th-write th-calls">
+                              <FoldedCalls fold={item}>{item.rows.map(piece)}</FoldedCalls>
+                            </div>
+                          ) : (
+                            piece(item)
+                          ),
+                        )}
+                      </Overviews.Provider>
+                    </Recaps.Provider>
+                  </CallFolds.Provider>
+                </MentionWorker.Provider>
               </LiveWorkers.Provider>
             )}
             {/* Room under the last block, so that what the panel covers can be read above it. */}

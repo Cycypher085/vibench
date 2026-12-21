@@ -319,7 +319,13 @@ Reporter 交 `--plan` 时多认的两处目录（`<根目录>/issues/<本 Issue>
 
 按设计会话计划（[plan](plans/2026-11-10-design-session-artifact-pages.md)「风险与待定」第 11–13 条，用户 2026-11-10 接受）保留以下出口，不列为待修故障：HTML 产物的脚本能经 WebRTC 向任意主机发 STUN 包；WebKit 里外站的 preconnect 能建立 TCP/TLS（没有 HTTP）；WebKit 里查看器框中的 `history.back()` 能让 app 沿历史后退（本机和托管的查看器都会，C 期验证实测，Chromium 挡住了）。都拿不到登录、配对和隧道，能带出去的是观看者的 IP 和页面自己的内容。所以不要把页面沙箱说成「对外站零连接」（[安全核对](reviews/2026-11-10-artifact-sandbox-security-review.md)）。
 
-处理 7 项 · 暂缓 1 项 · 待用户安排 9 项。
+处理 7 项 · 暂缓 1 项 · 待用户安排 10 项。
+
+### KI-193 · Server 停止且本机库尚未初始化时，终端加入中转成功却报 JSON 解析错误（2026-12-21 登记）
+
+- **安排** 待用户安排。
+- **影响** 安装目录已有配置但还没有数据库，Server 没有运行时，`vibench relay join` 可能在中转已兑换、本机已保存登记后报 `JSON Parse error` 并退出 1。先运行 `vibench relay status` 查看登记，已加入就不要再用同一码。隔离环境用 1.1.2 源码和当前代码均复现，已初始化数据库或 Server 在线时正常。
+- **原因** 离线登记后，`apps/server/src/cli/owner.ts` 的 `endPasskeyLoginsOffline` 打开数据库，首次迁移的日志和状态 JSON 一起写到标准输出。`apps/cli/src/admin/ops.ts` 的 `relayJoin` 把整段输出当作一个 JSON 解析。后续应隔离日志和命令结果，覆盖离线首次建库后的退出码及登记状态。
 
 ### KI-186 · 安装版：尚无人实走过 `vibench service use-app --undo`（2026-12-18 登记）
 

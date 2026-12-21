@@ -1,16 +1,25 @@
 import form from '../../survey/form.json' with { type: 'json' };
 import { validEmail, validate } from './validate.ts';
 import { apply, status, type Settings, type Env } from './access.ts';
+import { admit, capacity, plan, publicState } from './queue.ts';
+import { act, check, drainNotices, lookup } from './notices.ts';
 import { authorizeTrial, isPublic, reserve } from './trial.ts';
 import { ack, authenticate, claim } from './sync.ts';
-import { configuredTemplate, drain } from './mail.ts';
+import { configuredNotices, configuredTemplate, drain } from './mail.ts';
 
 const max = 8192;
 
+// What anyone may know before applying: whether the relay is full. Nothing about a person.
+async function state(env: Env, settings: Settings) {
+  if (!(await isPublic(env))) return status(403);
+  return Response.json({ state: await publicState(env, settings.now()) }, { headers: { 'cache-control': 'no-store' } });
+}
+
 async function route(request: Request, env: Env, settings: Settings) {
   const { pathname: path, search } = new URL(request.url);
-  const sync = path === '/access/claim' || path === '/access/ack';
-  if (!sync && path !== '/survey/submit' && path !== '/survey/resend') return status(404);
+  const sync = ['/access/claim', '/access/ack', '/access/admit', '/access/capacity'].includes(path);
+  const own = ['/survey/lookup', '/survey/status', '/survey/act', '/survey/capacity'].includes(path);
+  if (!sync && !own && path !== '/survey/submit' && path !== '/survey/resend') return status(404);
   if (request.method !== 'POST') return status(405);
   if (search) return status(400);
   if (!sync) {
@@ -39,7 +48,16 @@ async function route(request: Request, env: Env, settings: Settings) {
   if (sync) {
     if (data?.version !== 1) return status(400);
     if (path === '/access/ack') return ack(env, data, settings);
+    if (path === '/access/admit') return admit(env, data, settings);
+    if (path === '/access/capacity') return capacity(env, data, settings);
     return Object.keys(data).length === 1 ? claim(env, settings) : status(400);
+  }
+  if (own) {
+    if (path === '/survey/status') return check(env, settings, data);
+    if (path === '/survey/act') return act(env, settings, data);
+    if (path === '/survey/capacity') return Object.keys(data).length ? status(400) : state(env, settings);
+    if (!validEmail(data?.email) || Object.keys(data).length !== 1) return status(400);
+    return lookup(env, settings, data.email.trim());
   }
   const resend = path === '/survey/resend';
   if (resend) {
@@ -70,11 +88,15 @@ export function createWorker(settings: Settings) {
       }
     },
     async scheduled(_event: unknown, env: Env) {
-      try {
-        await drain(env, settings);
-      } catch {
-        throw Error('mail maintenance failed');
-      }
+      // Each step is independent: a failure in one must not hold back the others.
+      let failed = false;
+      for (const step of [drain, plan, drainNotices])
+        try {
+          await step(env, settings);
+        } catch {
+          failed = true;
+        }
+      if (failed) throw Error('mail maintenance failed');
     },
   };
 }
@@ -84,4 +106,5 @@ export default createWorker({
   now: Date.now,
   send: (url, init) => fetch(url, init),
   template: configuredTemplate((form as { mail?: Parameters<typeof configuredTemplate>[0] }).mail),
+  notices: configuredNotices((form as { notices?: Parameters<typeof configuredNotices>[0] }).notices),
 });

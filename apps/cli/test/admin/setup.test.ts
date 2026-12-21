@@ -68,10 +68,11 @@ const pairCodes = (home: string) =>
 
 describe.concurrent('vibench setup', () => {
   test('the first run does every step and opens the guide; the second skips what is done and asks nothing', async () => {
+    const invite = 'vb_2x4y6z8a0b1c2d3e4f5g6h7j8k';
     const host = await freshHost({
       which: { portless: '/opt/portless' },
       // Portless: yes; account; password twice; Vibench's relay; invite; no Claude proxy.
-      answers: ['', 'me', 'password1', 'password1', '1', 'INVITE-OK', ''],
+      answers: ['', 'me', 'password1', 'password1', '1', '  ' + invite + '  ', ''],
     });
     try {
       // config.toml without the agent key: setup fills in what is missing.
@@ -88,7 +89,7 @@ describe.concurrent('vibench setup', () => {
       expect(ops.find((op) => op.script === 'set-user')).toMatchObject({ args: ['me'], stdin: 'password1\n' });
       expect(ops.find((op) => op.args[0] === 'join')).toMatchObject({
         args: ['join', '--invite-stdin'],
-        stdin: 'INVITE-OK',
+        stdin: invite,
       });
       expect(pairCodes(host.home)).toEqual([{ command: 'pair_code', name: 'test-mac' }]);
       expect(readDispatcherToml(paths.dispatcherToml)).toMatchObject({
@@ -100,6 +101,7 @@ describe.concurrent('vibench setup', () => {
       expect(readFileSync(join(host.home, 'run', 'fake-pair.log'), 'utf8')).toContain('no_proxy=*');
       expect(host.services.loaded('server') && host.services.loaded('dispatcher')).toBe(true);
       const out = host.io.stdout;
+      expect(out).not.toContain(invite);
       // The Agents and the phone are the guide's: nothing of them here.
       expect(out).not.toMatch(/claude 2|codex|手机配对|fake-link/i);
       // Said before the Dispatcher starts: its first steps may already raise the system's dialogs.
@@ -156,6 +158,29 @@ describe.concurrent('vibench setup', () => {
       expect(again.io.asked[0]).toContain('1) 粘贴准入码');
       expect(host.io.stdout).toContain('https://vibench.dev/survey');
       expect(host.io.stdout).toContain('账号 → 连接新设备');
+    } finally {
+      await host.services.stopAll();
+    }
+  }, 30_000);
+
+  test('a refused invite stops setup with the whole message; running it again asks for the invite again', async () => {
+    const host = await freshHost({ answers: ['', 'me', 'password1', 'password1', '1', 'REFUSED-FULL'] });
+    try {
+      const failure = await setup(host.ctx, { yes: false, claudeProxy: 'http://127.0.0.1:7897' }).catch((e: Error) => e);
+      expect(failure).toBeInstanceOf(Error);
+      expect((failure as Error).message).toContain('加入中转失败：中转已满，这次没有用掉准入码。你已排队，轮到你时会发邮件。');
+      expect((failure as Error).message).toContain('查看申请  https://vibench.dev/survey#status');
+      expect(JSON.stringify(opsLog(host.home))).toContain('REFUSED-FULL');
+      expect(host.io.stdout + (failure as Error).message).not.toContain('REFUSED-FULL');
+      const again = testContext(host.home, {
+        osHome: host.osHome,
+        services: host.services,
+        system: host.system,
+        answers: ['1', 'INVITE-OK'],
+      });
+      await setup(again.ctx, { yes: false, claudeProxy: 'http://127.0.0.1:7897' });
+      expect(again.io.asked.filter((question) => question.includes('准入码'))).toHaveLength(2);
+      expect(again.io.stdout).toContain('已加入');
     } finally {
       await host.services.stopAll();
     }

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { fc } from '../../../packages/connection/test/support/property.ts';
-import { fillStart, mentionCandidates, mentionQuery, slashCandidates } from '../src/lib/coordinator-mention.ts';
+import {
+  fillStart,
+  mentionCandidates,
+  mentionQuery,
+  mentionWorker,
+  slashCandidates,
+} from '../src/lib/coordinator-mention.ts';
 
 // The candidates of the Router's input (web.md P8): only an `@` at the very start, with the caret in
 // that stretch, asks for them. Whom the words go to is the Server's to say.
@@ -44,6 +50,33 @@ describe('fillStart：选中的名字换掉开头那一段', () => {
     expect(fillStart('@se', '@search-api')).toEqual({ text: '@search-api ', caret: 12 });
     expect(fillStart('@se 先停一下', '@search-api')).toEqual({ text: '@search-api 先停一下', caret: 12 });
     expect(fillStart('@\n第二行', '@b')).toEqual({ text: '@b\n第二行', caret: 3 });
+  });
+});
+
+describe('mentionWorker：从 Thread 点名保留草稿', () => {
+  const mention = (text: string) => mentionWorker(text, 'guide', [{ name: 'guide' }, { name: 'old' }]);
+
+  it('只替换开头已有的 Worker 名字，其余内容逐字保留', () => {
+    expect(mention('')).toBe('@guide ');
+    expect(mention('帮我看下 5xx 日志')).toBe('@guide 帮我看下 5xx 日志');
+    expect(mention('@old\n  第二行 ')).toBe('@guide\n  第二行 ');
+    expect(mention('@old')).toBe('@guide ');
+    expect(mention('@old：看这里')).toBe('@guide @old：看这里');
+  });
+
+  it('任意草稿重复点名不变，正文始终保留', () => {
+    fc.assert(
+      fc.property(fc.string(), fc.constantFrom('', '@old ', '@guide\t', '@other ', '  '), (body, prefix) => {
+        const text = prefix + body;
+        const sent = mention(text);
+        expect(mention(sent)).toBe(sent);
+        expect(sent).toBe(
+          /^@(guide|old)(?=\s|$)/u.test(text)
+            ? text.replace(/^@\S+$/u, '@guide ').replace(/^@old/u, '@guide')
+            : '@guide ' + text,
+        );
+      }),
+    );
   });
 });
 

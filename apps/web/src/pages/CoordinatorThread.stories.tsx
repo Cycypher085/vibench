@@ -199,11 +199,12 @@ export const Names: Story = {
     const made = await within(thread).findByRole('button', { name: /^创建/ }, { timeout: 4000 });
     expect(made).toHaveTextContent('创建 guideui-develop· opus-5-5 · high');
     const tip = async (element: HTMLElement, words: string) => {
-      await waitFor(() => expect(body.getByRole('tooltip')).toHaveTextContent(words));
-      const card = document.querySelector<HTMLElement>('.crd.tip')!;
+      const card = await body.findByRole('dialog', { name: / 的 Worker 信息$/ });
+      expect(card).toHaveTextContent(words);
       await waitFor(() => under(card, element));
+      expect(card).toHaveAttribute('data-state', 'open');
     };
-    const gone = () => waitFor(() => expect(body.queryByRole('tooltip')).toBeNull());
+    const gone = () => waitFor(() => expect(body.queryByRole('dialog', { name: / 的 Worker 信息$/ })).toBeNull());
 
     // Written as code, they are names all the same; other code stays code.
     const reply = within(thread.querySelector<HTMLElement>('.reply')!);
@@ -219,19 +220,25 @@ export const Names: Story = {
     const old = reply.getByRole('button', { name: /old-search/ });
     await userEvent.hover(old);
     await tip(old, 'old-searchgpt-6.3-astra · medium');
-    expect(body.getByRole('tooltip')).not.toHaveTextContent('Context');
+    expect(body.getByRole('dialog', { name: 'old-search 的 Worker 信息' })).not.toHaveTextContent('Context');
+    expect(body.getByRole('button', { name: /已归档，不能直接发/ })).toHaveAttribute('aria-disabled', 'true');
     await userEvent.unhover(old);
     await userEvent.keyboard('{Escape}');
     await gone();
 
     // The keyboard stops at the row: its name's facts show under the name.
     thread.querySelector<HTMLElement>('.turn-end')!.focus();
-    expect(body.queryByRole('tooltip')).toBeNull();
+    expect(body.queryByRole('dialog', { name: / 的 Worker 信息$/ })).toBeNull();
     await userEvent.tab();
     expect(made).toHaveFocus();
     await tip(made.querySelector<HTMLElement>('.wn')!, 'Context 18% (1M)');
-    made.blur();
+    await userEvent.tab();
+    expect(body.getByRole('button', { name: '在输入框中 @guide' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
     await gone();
+    const input = within(thread).getByRole('textbox', { name: /对 Coordinator 说/ });
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(input).toHaveValue('@guide ');
 
     await userEvent.click(guide);
     await body.findByLabelText('guide 的 session', undefined, { timeout: 4000 });

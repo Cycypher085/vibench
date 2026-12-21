@@ -2,6 +2,13 @@ import { z } from 'zod';
 
 export const RELAY_PROTOCOL = 1;
 export const RELAY_SUBPROTOCOL = 'vibench-relay-v1';
+/**
+ * Offered next to RELAY_SUBPROTOCOL by a join client that reads the join outcomes below. The relay answers with
+ * RELAY_SUBPROTOCOL either way and sends those codes only to a client that offered this; every other client
+ * (a stable build's strict reader would fail on them) gets the generic code it knew before. A refusal always
+ * means the code was not consumed.
+ */
+export const RELAY_JOIN_OUTCOMES = 'vibench-relay-join-outcomes-v1';
 export const RELAY_JSON_MAX_BYTES = 8192;
 export const RELAY_RECORD_MAX_BYTES = 65535;
 const opaque = (prefix: string, length: number) => z.string().regex(new RegExp(`^${prefix}[A-Za-z0-9_-]{${length}}$`));
@@ -17,8 +24,10 @@ const versions = z.strictObject({
   build: z.string().min(1).max(128),
 });
 const protocol = z.literal(RELAY_PROTOCOL);
+// HTTP distinguishes invalid_format (a bad code) from a malformed request.
+export const relayInviteSchema = z.string().regex(/^(?:ri_[A-Za-z0-9_-]{43}|vb_[0-7][0-9abcdefghjkmnpqrstvwxyz]{25})$/);
 export const relayFirstSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('join'), relayProtocol: protocol, invite: opaque('ri_', 43) }),
+  z.strictObject({ kind: z.literal('join'), relayProtocol: protocol, invite: relayInviteSchema }),
   z.strictObject({ kind: z.literal('host'), relayProtocol: protocol, hostId, credential, versions }),
   z.strictObject({ kind: z.literal('device'), relayProtocol: protocol, hostId }),
   z.strictObject({ kind: z.literal('attach'), relayProtocol: protocol, hostId, generation, connectionId, attachToken }),
@@ -34,12 +43,16 @@ export const relayErrorCodes = [
   'invalid_message', 'unsupported_relay_protocol', 'invite_invalid', 'invite_expired', 'invite_used', 'invite_revoked',
   'host_unauthorized', 'host_revoked', 'host_offline', 'attach_invalid', 'host_replaced', 'rate_limited', 'capacity',
   'service_unavailable', 'timeout',
+  // Join outcomes (RELAY_JOIN_OUTCOMES): full and queued, full with a queued place ahead, full for a code with no
+  // application behind it, expired but renewable from its application, capacity could not be checked.
+  'relay_full', 'relay_waiting', 'relay_full_manual', 'invite_expired_linked', 'relay_checking',
 ] as const;
 export type RelayErrorCode = typeof relayErrorCodes[number];
 export const relayCloseCodes: Record<RelayErrorCode, number> = {
   invalid_message: 4400, unsupported_relay_protocol: 4406, invite_invalid: 4403, invite_expired: 4403,
   invite_used: 4403, invite_revoked: 4403, host_unauthorized: 4401, host_revoked: 4403, host_offline: 4404,
   attach_invalid: 4401, host_replaced: 4409, rate_limited: 4429, capacity: 4429, service_unavailable: 4503, timeout: 4408,
+  relay_full: 4429, relay_waiting: 4429, relay_full_manual: 4429, invite_expired_linked: 4403, relay_checking: 4503,
 };
 export const relayServerSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('joined'), hostId, credential, joinedAt: z.iso.datetime() }),

@@ -32,7 +32,7 @@ export type VersionState =
   | { status: 'checking' }
   | { status: 'equal'; host: VersionInfo }
   | { status: 'mismatch'; direction: VersionDirection; host: HostVersions }
-  | { status: 'unreadable' }
+  | { status: 'unreadable'; reason?: 'web_host_forbidden' }
   | { status: 'offline' };
 
 /** This page's versions: the ones it was built with. */

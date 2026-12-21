@@ -11,12 +11,25 @@
 - 1.1.0 已于 2026-12-19 发布（来源 `f778721b8`，公开快照 `2d9adf173`，标签 `v1.1.0`）。测试用 Mac 已验保留 1.0.0 安装的升级 → 回滚 → 再升级（含 macOS 27 完全磁盘访问修复复验）及发布后 `vibench upgrade --check` / 无参 `vibench upgrade`（已是 1.1.0）。
 - 按[分发四期](plans/2026-12-17-distribution/publish.md)另择机会补验：旧版首页出现更新卡片、从旧版通过公开渠道无参运行 `vibench upgrade` 实际下载升级、手机等 Mac 升级后才切换网页。结果记到该计划的验证表。
 
+## 2026-12-21 · 1.1.2 发布后补验
+
+- [v1.1.2](https://github.com/reorx/vibench/releases/tag/v1.1.2) 已在测试用 Mac 上通过候选升级、回滚、再升级和公开渠道版本检查。工作中会话恢复采用同包在开发主机 live 升级时的恢复记录，测试用 Mac 未启动工作会话。
+- 在仍运行 1.1.1 的 Mac 上查看更新卡片，用无参 `vibench upgrade` 从公开渠道下载升级，再打开手机网页核对恢复连接。结果记入[分发验证表](plans/2026-12-17-distribution/publish.md)，不要为此降级测试用 Mac。
+
 ## 2026-12-20 · 1.1.1 发布后补验
 
 - 按[分发四期](plans/2026-12-17-distribution/publish.md)在仍运行 1.1.0 的 Mac 上补验 [v1.1.1](https://github.com/reorx/vibench/releases/tag/v1.1.1)，结果记入该计划的验证表。保留已安装候选包的验收机，不为补验降级。
   - [ ] 升级前，确认首页出现 1.1.1 更新卡片。
   - [ ] 运行不带参数的 `vibench upgrade`，确认从公开渠道实际下载并升级到 1.1.1。
   - [ ] 等 Mac 升级完成，再用手机打开新版网页，确认恢复连接。
+
+## 2026-12-27 起 · 复查 Worker 互发消息和会叫醒的中途通知
+
+- 2026-12-20 11:31 UTC 随 `1.2.0-local.202612201131` 上线。用过互发消息的 Coordinator 满 5 个，或者到 2026-12-27，先到哪个就做。12-21 已经初查过一次，见[计划](plans/2026-12-19-worker-messages.md)「发布后初查」，这次对着它看变化。
+- 只读查 `crd_entries` 里 `kind = 'worker.message'` 的记录，按 `"to"` 是不是 `router` 分开：
+  - 互发消息：一共多少条；有没有 Worker 还在请 Router 转话；有没有空闲的 Worker 来回发（看完全由互发消息引起的 `worker.turn_end`）；`verify`、`review`、`advisor` 各收到多少条；Router 有没有重转已经送到的话，尤其是 Worker 同时发了中途通知的情况（风险 8）。
+  - 中途通知（`expects = 'act'`）：多少条，从发出到进 batch 用了多久，有多少其实只是进度，或者该直接发给别的 Worker。在关着通知的 Coordinator 里，看有没有 Worker 只为告诉 Router 一件事就提前结束回合。
+- 根据结果定三件事：要不要轮次上限，要不要限制 `advisor`，中途通知的默认值要不要改。结论写进同一份计划，有问题的记进 `kb/known-issues.md`。
 
 ## 工作页操作影响手机推送上线三天后
 

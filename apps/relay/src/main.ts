@@ -12,6 +12,7 @@ try {
       port: { type: 'string', default: '4640' },
       'trust-proxy': { type: 'boolean' },
       'access-sync': { type: 'boolean' },
+      'host-limit': { type: 'string' },
     },
   });
   const secret = process.env.ACCESS_SYNC_SECRET;
@@ -23,6 +24,7 @@ try {
         }
       : undefined;
   if (values['access-sync'] && !sync) process.stderr.write('access_sync_disabled\n');
+  const hostLimit = values['host-limit'] === undefined ? undefined : Number(values['host-limit']);
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('invalid_port');
   const runtime = await startRelay({
@@ -30,6 +32,7 @@ try {
     db: values.db!,
     socketPath: values.socket!,
     port,
+    hostLimit,
     trustProxy: values['trust-proxy'],
     sync,
     onFatal: () => {

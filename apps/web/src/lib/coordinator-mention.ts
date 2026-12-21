@@ -31,6 +31,13 @@ export function fillStart(text: string, head: string): { text: string; caret: nu
   return { text: `${head} ${rest}`, caret: head.length + 1 };
 }
 
+/** From a name in the Thread: replace only an actual addressee, leaving the draft itself intact. */
+export function mentionWorker(text: string, name: string, workers: readonly Pick<WorkerView, 'name'>[]): string {
+  const current = mentionQuery(text, 1);
+  if (current && workers.some((worker) => worker.name === current)) return fillStart(text, `@${name}`).text;
+  return `@${name} ${text}`;
+}
+
 /** The active Workers whose names start with `query`, in the order given. */
 export function mentionCandidates(
   workers: readonly Pick<WorkerView, 'name' | 'role' | 'status'>[],

@@ -10,7 +10,7 @@
 
 # 事实：版本、命令和链接。不润色，发布时改这里。
 [facts]
-version = "1.1.2"
+version = "1.2.3"
 install = "curl -fsSL https://vibench.dev/install.sh | sh"
 upgrade = "vibench upgrade"
 url = "https://vibench.dev/"
@@ -51,14 +51,17 @@ intent = "这是什么：手上现成的 AI 订阅，在这里变成一支自己
 keep = "用户定的（D55）。定稿和备选见 kb/docs/landing-copy.md"
 
 ["hero.lead"]
-text = "Vibench 在你自己的 Mac 上把 Claude Code、Codex、Antigravity 编成一队。你只管跟带队的 Coordinator 说话：它会统一拆解任务、分派多个 Worker 并行推进，替你接下多线操作和盯梢，使你能专注在思考和决策上，并确保在真正需要你的时候能随时、随地介入。"
+text = "Vibench 在你自己的 Mac 上把{agents}编成一队。你只管跟带队的 Coordinator 说话：它会统一拆解任务、分派多个 Worker 并行推进，替你接下多线操作和盯梢，使你能专注在思考和决策上，并确保在真正需要你的时候能随时、随地介入。"
 intent = "怎么做到的：在自己的 Mac 上把几家 Agent 编成一队；你只跟 Coordinator 说话，它拆任务、派 Worker 并行、替你盯着；你专注思考和决策，需要你时随时介入"
-keep = "用户亲手定的（Q172、D59），一字不改。桌面用这一条，手机用 hero.lead.narrow"
+keep = "桌面和手机共用，{agents} 是带星号的「各家 Agent」，其余沿用用户定稿"
 
-["hero.lead.narrow"]
-text = "Vibench 在你自己的 Mac 上把各家 agents 编成一队。你只管跟带队的 Coordinator 说话：它会统一拆解任务、分派多个 Worker 并行推进，替你接下多线操作和盯梢，使你能专注在思考和决策上，并确保在真正需要你的时候能随时、随地介入。"
-intent = "手机宽度下的副标题：和 hero.lead 只差一处，三个产品名换成「各家 agents」，名字由下面舰队的名牌带出来"
-keep = "用户定的（D59）：除这一处替换外和 hero.lead 逐字相同"
+["hero.agents"]
+text = "各家 Agent"
+intent = "副标题里可以点开的词，点一下在段末显示具体名称"
+
+["hero.agents.note"]
+text = "Claude Code、Codex、Antigravity"
+intent = "列出「各家 Agent」指的三家，与舰队名牌一致"
 
 ["hero.install"]
 text = "开始使用"
@@ -488,7 +491,7 @@ intent = "首屏展开时也说明开放申请、可跳过、已有码可用和�
 keep = "{contact} 是链接，文字在 install.contact"
 
 ["install.invite"]
-text = "手机连回 Mac 需要先让这台 Mac 加入官方中转：可{contact}，提交后会向你的邮箱安排发信（不保证每封都能送达，也请留意垃圾邮件）。准入码与邮箱绑定、仅限本人为一台 Mac 使用，请勿转发；此前提交的旧申请仍由维护者人工核对，不会自动补发。"
+text = "手机连回 Mac 需要先让这台 Mac 加入官方中转：可{contact}。官方中转最多容纳 300 台 Mac，满额后自动排队，可在调查页「查看申请」里查进度。提交后会向你的邮箱安排发信（不保证每封都能送达，也请留意垃圾邮件）。准入码与邮箱绑定、仅限本人为一台 Mac 使用，请勿转发；此前提交的旧申请仍由维护者人工核对，不会自动补发。"
 intent = "说明开放申请入口、邮件发送与不承诺送达、绑定与防转发规则，以及旧申请的处理方式"
 keep = "{contact} 是链接，文字在下一条"
 

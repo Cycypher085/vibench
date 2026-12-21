@@ -40,11 +40,11 @@
   <main>
     <article>
       <h1>升级</h1>
-      <p>升级只要一条命令，这页讲怎么知道有新版、升级时会发生什么，以及升坏了怎么退回。</p>
+      <p>升级到 1.2.3 时，请先在 Mac 上运行 <code>vibench upgrade</code>，再打开手机网页。这页讲怎么知道有新版、升级时会发生什么，以及升坏了怎么退回。</p>
 <h2 id="怎么知道有新版">怎么知道有新版</h2>
 <p>Mac 每天会查一次稳定版（启动 60 秒后第一次，之后每 24 小时一次；要关掉，运行 <code>vibench config set update.check false</code> 后再运行 <code>vibench service restart server</code> 重启主服务）。有新版时会在三个地方提醒，但不发推送通知，也不会自动升级：</p>
 <ul>
-<li><strong>首页卡片</strong>：出现「Vibench 1.1.2 可以更新」，带升级命令和提示，点「以后再说」可以收起。</li>
+<li><strong>首页卡片</strong>：出现「Vibench 1.2.3 可以更新」，带升级命令和提示，点「以后再说」可以收起。</li>
 <li><strong>右上角菜单</strong>：一直留着「可以更新到 ……」。</li>
 <li><strong>终端</strong>：运行 <code>vibench status</code>，在「稳定版」一行会写明可更新的版本和命令。</li>
 </ul>
@@ -69,7 +69,7 @@
 <h2 id="手机">手机</h2>
 <p>当新版网页改变了接口或隧道版本时，只要手机已有可用的离线网页，且上次与这台 Mac 匹配（接口和隧道版本一致）的记录未满 14 天，Mac 升级前手机会继续用配套的旧网页（兼容的修复版不限制，可直接更新网页）；Mac 升级后，若新网页已可用，手机下次打开会按版本状态自动切换到新网页。如果回滚到旧版且接口或隧道版本变了，手机要等 Mac 再升级后才能用，Mac 上的浏览器不受影响。详见<a href="/docs/phone#mac-升级前后">在手机上用</a>。</p>
 <h2 id="版本号">版本号</h2>
-<p>稳定版发布在 GitHub Releases，当前稳定版是 <code>1.1.2</code>。常规版（例如 <code>1.1.0</code>）攒了一批新功能，涉及接口或隧道版本变化时手机网页和 Mac 要配套更新；修复版（例如 <code>1.0.1</code>）只修紧急问题，按发布检查不会改动接口、隧道、协议或数据结构，不要求手机配套升级。</p>
+<p>稳定版发布在 GitHub Releases，当前稳定版是 <code>1.2.3</code>。常规版（例如 <code>1.1.0</code>）攒了一批新功能，涉及接口或隧道版本变化时手机网页和 Mac 要配套更新；修复版（例如 <code>1.0.1</code>）只修紧急问题，按发布检查不会改动接口、隧道、协议或数据结构，不要求手机配套升级。</p>
     </article>
     <footer><nav aria-label="翻页"><a rel="prev" href="/docs/privacy"><small>上一篇</small>隐私与数据</a>
 <a rel="next" href="/docs/troubleshooting"><small>下一篇</small>出问题怎么办</a></nav></footer>

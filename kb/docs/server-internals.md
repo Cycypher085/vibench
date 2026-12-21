@@ -190,7 +190,8 @@ Reporter 与回报（Agent 的写入统一经过 Reporter 回报）：
 | `dispatcher-download.ts`、`cli-download.ts`、`dispatcher-install.ts` | 给设备的下载和安装脚本。版本取 `config.version`，没有才在请求时读 checkout 的 `package.json`。 |
 | `binary-download.ts` | 两个下载共用：先流式算 SHA-256，正文再从同一个文件分块读出来发，不整块读进内存；文件在这之间被换掉或改写，正文出错，不交出和校验和不符的字节。文件在第一次读正文时才打开（流的 `highWaterMark: 0`：Bun 在造 Response 时就会 pull 一次），读完、出错、取消时关；读了一半被丢下的流，回收时由 `FinalizationRegistry` 关。HEAD 只给头，不造流（rl-p5-dl2：没关的 FileHandle 被 Bun 回收时抛未捕获的错误，Server 退出）。 |
 | `end-after-drain.ts` | 三个 `node:http` 监听器（主端口、子设备入口、浏览器入口）的响应都包一层：已写的正文没发完时 `end()` 等它发完。Bun 的 `node:http` 在 `end()` 时就开始计 keep-alive 计时（默认 5 秒），到时直接断开，整块交出的大正文在慢链路上被截断（rl-p5-dl）。 |
-| `web-entry.ts`、`device-entry.ts` | 只绑 127.0.0.1 的浏览器入口；反过来的子设备入口（白名单按规范化后的路径判断，监听失败定时重试，不拦 Server 启动）。 |
+| `web-entry.ts` | 浏览器入口只绑 127.0.0.1。`runtime.ts` 用监听后的实际端口和配置的 Portless 名称构造唯一地址表，供页面、资源、API 共用。原始 Host 必须唯一且匹配，绝对请求目标的源也要一致。用 WeakMap 把预期 Origin 绑到交给 Hono 的 Request，`relay-join.ts` 按它检查同源。CLI 批准链接用同一张表的数字地址。 |
+| `device-entry.ts` | 子设备入口按规范化后的路径检查白名单，监听失败定时重试，不拦 Server 启动。 |
 | `loopback.ts` | `fromThisMachine`：请求是不是来自本机，网关和 `/dispatcher/pair` 共用。 |
 
 ### `src/auth/`

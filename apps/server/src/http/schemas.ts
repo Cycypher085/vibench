@@ -1,3 +1,4 @@
+import { relayInviteSchema } from '@vibench/connection/relay';
 import { usagePages } from '@vibench/connection/usage';
 import type { RelayJoinRequest, UsagePageRequest } from '@vibench/http';
 import { CLI_PERMISSIONS } from '../db/schema.ts';
@@ -25,7 +26,7 @@ import { isBlank } from '../domain/text.ts';
 
 const id = z.string().min(1);
 export const relayJoinBody = z.strictObject({
-  code: z.string().regex(/^ri_[A-Za-z0-9_-]{43}$/),
+  code: relayInviteSchema,
 }) satisfies z.ZodType<RelayJoinRequest>;
 const agentChoiceSchema = z.enum(['claude', 'codex', 'agy']);
 /** GET /api/devices/:id/agents?agent=: that one alone, without waiting for the others. */

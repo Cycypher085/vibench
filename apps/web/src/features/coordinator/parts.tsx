@@ -4,16 +4,18 @@ import {
   Fragment,
   type KeyboardEvent,
   memo,
+  type ReactElement,
   type ReactNode,
   useContext,
   useMemo,
   useState,
 } from 'react';
+import { AtSign } from 'lucide-react';
 import type { ExtraProps, Options } from 'react-markdown';
 import Markdown from '../../components/Markdown.tsx';
 import { useIssues } from '@/app/queries.ts';
 import { IssueProject, OpenIssueDialog, type OpenIssue } from './open-issue.ts';
-import { HoverTip } from './HoverTip.tsx';
+import { HoverAction, HoverTip } from './HoverTip.tsx';
 import type { CoordinatorArtifact, CoordinatorTaskVNext } from '../../lib/api/types.ts';
 import { namedArtifact, parseArtifactId } from '../../lib/coordinator-artifacts.ts';
 import { rehypeRefs } from '../../lib/coordinator-markdown.ts';
@@ -137,6 +139,7 @@ export function submits(event: KeyboardEvent<HTMLTextAreaElement>): boolean {
  * this, and not the blocks and Markdown around them.
  */
 export const LiveWorkers = createContext<readonly WorkerView[] | null>(null);
+export const MentionWorker = createContext<((name: string) => void) | null>(null);
 
 /** `workers`, the same list from one render to the next until a name is added, taken away or changed. */
 export function useNamedWorkers(workers: readonly WorkerView[]): readonly WorkerView[] {
@@ -149,20 +152,68 @@ export function useNamedWorkers(workers: readonly WorkerView[]): readonly Worker
 export function WorkerRef({ name, workers, onWorker }: { name: string } & Omit<RichProps, 'text'>) {
   const worker = (useContext(LiveWorkers) ?? workers).find((each) => each.name === name);
   return (
-    <HoverTip tip={worker && <WorkerFacts worker={worker} />}>
+    <WorkerHint worker={worker}>
       <button type="button" className="wref" onClick={() => onWorker?.(name)}>
         {worker ? <WorkerIcon worker={worker} /> : null}
         <span data-wc={worker?.color}>{name}</span>
       </button>
-    </HoverTip>
+    </WorkerHint>
+  );
+}
+
+function WorkerHint({
+  worker,
+  children,
+  inButton,
+}: {
+  worker?: WorkerView;
+  children: ReactElement;
+  inButton?: boolean;
+}) {
+  const mention = useContext(MentionWorker);
+  if (!worker || !mention) {
+    return (
+      <HoverTip tip={worker && <WorkerFacts worker={worker} />} inButton={inButton}>
+        {children}
+      </HoverTip>
+    );
+  }
+  const archived = worker.status === 'archived';
+  const label = archived ? '已归档，不能直接发' : `在输入框中 @${worker.name}`;
+  return (
+    <HoverAction
+      label={`${worker.name} 的 Worker 信息`}
+      panel={(close) => (
+        <WorkerFacts worker={worker}>
+          <HoverTip tip={label} named>
+            <button
+              type="button"
+              className="mention-worker"
+              aria-label={label}
+              aria-disabled={archived}
+              onClick={() => {
+                if (archived) return;
+                close();
+                mention(worker.name);
+              }}
+            >
+              <AtSign size={16} aria-hidden="true" />
+            </button>
+          </HoverTip>
+        </WorkerFacts>
+      )}
+    >
+      {children}
+    </HoverAction>
   );
 }
 
 /** What a Worker's name says on hover: its role, what it runs on, how full its context is when known. */
-function WorkerFacts({ worker }: { worker: WorkerView }) {
+function WorkerFacts({ worker, children }: { worker: WorkerView; children?: ReactNode }) {
   const { setup, context } = workerFacts(worker);
   return (
     <>
+      {children}
       <strong data-wc={worker.color}>{worker.name}</strong>
       {worker.role ? <span className="role"> {worker.role}</span> : null}
       <span className="tip-sub">{setup}</span>
@@ -190,7 +241,7 @@ export function WorkerName({
 }: { name: string; className?: string } & Omit<RichProps, 'text'>) {
   const worker = (useContext(LiveWorkers) ?? workers).find((each) => each.name === name);
   return (
-    <HoverTip tip={worker && <WorkerFacts worker={worker} />} inButton={!onWorker}>
+    <WorkerHint worker={worker} inButton={!onWorker}>
       {onWorker ? (
         <button
           type="button"
@@ -206,7 +257,7 @@ export function WorkerName({
           {name}
         </span>
       )}
-    </HoverTip>
+    </WorkerHint>
   );
 }
 

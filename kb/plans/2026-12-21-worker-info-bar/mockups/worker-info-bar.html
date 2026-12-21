@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worker 信息栏与中栏提醒 · Vibench</title>
+<style>
+:root {
+  color-scheme:light;
+  --paper:#f6f7f9; --bg:white; --pop:white; --fill:#f3f3f3; --track:#e9e9e9; --line:#e8e8e8;
+  --text:#1d1d1d; --sub:#6e6e6e; --quiet:#919191; --amber:#b97d06; --blue:#2465bc; --edge:#dbdde1;
+  --shadow:0 10px 30px #0000000f,0 1px 3px #0001;
+  --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  --strip:26px;
+  font:13px/1.5 -apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Hiragino Sans GB','Helvetica Neue','Microsoft YaHei',sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+:root.dark {
+  color-scheme:dark;
+  --paper:#151618; --bg:#1b1b1b; --pop:#242424; --fill:#2a2a2a; --track:#393939; --line:#313131;
+  --text:#ececec; --sub:#aaa; --quiet:#949494; --amber:#e1a63a; --blue:#91bcff; --edge:#393a3d;
+  --shadow:0 12px 30px #0005,0 2px 3px #0002;
+}
+* { box-sizing:border-box }
+body,h1,h2,h3,p,dl,dd { margin:0 }
+body { background:var(--paper); color:var(--text); font-variant-numeric:tabular-nums }
+button,select { font:inherit; color:inherit; cursor:pointer; border:0; padding:0; background:none; border-radius:6px }
+button:hover,button[aria-expanded=true] { color:var(--text); background:var(--fill) }
+:focus-visible { outline:2px solid var(--blue); outline-offset:2px }
+[hidden] { display:none!important }
+svg { flex:none; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle }
+.mark { fill:currentColor; stroke:none; width:13px; height:13px }
+.wrap { margin:auto; max-width:1056px; width:calc(100% - 80px) }
+nav { background:var(--bg); border-bottom:1px solid var(--line) }
+nav .wrap,h1,.tools,.mode,.cap,.head,.name,.quota,.clock,.reading,.state,.settings,.cardhead,.identity,.actions,.model,.strength,.legend,.subtitle { display:flex; align-items:center }
+nav .wrap { gap:14px; padding:16px 0; flex-wrap:wrap; justify-content:space-between }
+h1 { font-size:16px; font-weight:600; letter-spacing:-.25px; gap:10px }
+h1 svg { width:21px; height:21px }
+.tools { gap:12px }
+.mode { background:var(--fill); padding:3px; border-radius:9px }
+.mode button { height:28px; padding:0 11px; color:var(--sub) }
+.mode button[aria-pressed=true] { background:var(--pop); color:var(--text); font-weight:550; box-shadow:0 1px 3px #0002 }
+#theme { width:32px; height:32px; color:var(--sub) }
+select { border:1px solid var(--edge); background:var(--pop); padding:5px 8px; height:32px }
+main { padding:25px 0 50px }
+.sample { margin-bottom:24px }
+.cap { margin-bottom:9px; gap:12px; flex-wrap:wrap; color:var(--sub); font-size:12px }
+.cap h2 { font-size:14px; font-weight:570; color:var(--text) }
+.after .cap h2 { color:var(--blue) }
+.cap .hint { margin-left:auto }
+.stage,.bottom { display:grid; grid-template-columns:minmax(0,1fr) 440px }
+.stage { background:var(--bg); border:1px solid var(--edge); border-radius:12px; box-shadow:0 1px 2px #00000004 }
+.mid,.right { min-width:0; padding-bottom:20px; position:relative }
+.mid { border-right:1px solid var(--line) }
+.head { height:52px; padding:0 20px; gap:8px; font-size:15px; color:var(--sub); white-space:nowrap; border-bottom:1px solid var(--line) }
+.head .title,.name span,.idle,.short,.reading span,.message { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.name,.head .title { color:var(--text); font-weight:520; gap:4px; min-width:0; padding:3px 4px; margin-left:-4px }
+.name svg,.head .title svg { color:var(--quiet); width:14px; height:14px }
+.head .title { margin-right:auto }
+.quota { gap:5px; margin-left:5px; font-size:13px; font-weight:500 }
+.ring { position:relative; display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:conic-gradient(var(--sub) var(--value),var(--track) 0) }
+.ring:before { content:''; position:absolute; inset:2px; background:var(--bg); border-radius:50% }
+.ring svg { position:relative; color:var(--text) }
+.fold { margin-left:13px; color:var(--sub) }
+.reminder,.reading { padding:2px 16px; border-bottom:1px solid var(--line) }
+.reminder { background:var(--fill); padding-inline:12px }
+.clock { gap:8px; min-height:var(--strip) }
+.clock svg { color:var(--quiet) }
+.clock time,.clock button { color:var(--sub); font-size:12px; flex:none }
+.message { flex:auto }
+.clock button { padding:0 4px; min-height:var(--strip) }
+.clock button:hover { background:var(--track) }
+.clock.open { align-items:flex-start; line-height:20px; padding:3px 0 }
+.open .message { white-space:pre-wrap; overflow-wrap:anywhere }
+.open svg { margin-top:2px }
+.open button { min-height:20px }
+.reading { color:var(--sub); line-height:18px; font-size:12px; gap:8px; justify-content:space-between }
+.state { gap:8px; min-width:0; flex:1 1 auto }
+.idle { flex:none; display:block; width:14px; height:14px; border:1.5px dashed var(--quiet); border-radius:50% }
+.settings { gap:6px; min-height:var(--strip); padding-inline:6px; margin-right:-6px; flex:none; white-space:nowrap; max-width:58% }
+.settings .short { min-width:0 }
+.settings b { color:var(--text); font-weight:540; margin-left:4px }
+.settings .effort,.settings b { flex:none }
+.before .reading { flex-wrap:wrap; font-size:13px; line-height:20px; padding-block:7px; gap:4px 8px }
+.before .state { flex:none }
+.before .settings { margin-left:auto; min-height:22px; padding-block:1px; max-width:100%; flex-wrap:wrap; justify-content:flex-end }
+.before .settings b { margin-left:0 }
+.bar { display:block; background:var(--track); position:relative; border-radius:5px; height:6px }
+.mini { width:30px; height:5px }
+.bar i { display:block; height:100%; background:var(--sub); opacity:.84; border-radius:5px }
+.bar u { position:absolute; left:40%; top:-4px; bottom:-4px; width:2px; background:var(--text); box-shadow:0 0 0 1.5px var(--pop) }
+.bottom { align-items:start; margin-top:28px; gap:0 }
+.explain { padding:15px 52px 8px 0 }
+.explain h2 { font-size:17px; font-weight:600; letter-spacing:-.35px; margin-bottom:10px }
+.explain p { line-height:1.8; color:var(--sub); max-width:36em; text-wrap:pretty }
+.explain strong { color:var(--text); font-weight:550 }
+.explain p+p { margin-top:10px }
+.callout { padding:15px 0 0; border-top:1px solid var(--edge); margin-top:20px }
+.callout h3 { font-size:13px; font-weight:550; margin-bottom:4px }
+.card { width:min(416px,calc(100% - 24px)); margin:0 auto; container:card / inline-size; background:var(--pop); color:var(--text); border:1px solid var(--line); border-radius:13px; box-shadow:var(--shadow); padding:0 15px; font-size:13px; line-height:20px; overflow-wrap:anywhere }
+.cardhead { min-height:50px; gap:4px; padding:10px 0; margin-right:-6px }
+.identity { flex:1; min-width:0; flex-wrap:wrap; gap:0 8px; align-items:baseline }
+.identity strong { font-size:15.5px; font-weight:600; letter-spacing:-.18px; line-height:22px }
+.identity span,dt,.actions,.legend,.subtitle svg,.faint,code { color:var(--sub) }
+.actions { gap:2px }
+.actions span { display:grid; place-items:center; width:30px; height:30px }
+.actions span:first-child { color:var(--amber) }
+.facts { border-block:1px solid var(--line); padding:12px 0 }
+.subtitle { gap:5px; font-weight:550; height:24px }
+.subtitle svg { width:15px; height:15px }
+.subtitle .switch { margin-left:auto; font-size:12.5px; color:var(--blue); font-weight:400 }
+.sample:has(.popup) ~ .bottom #example { visibility:hidden }
+.facts dl { display:grid; grid-template-columns:2.38fr 1.14fr .91fr 1.01fr; gap:8px 10px; margin-top:8px }
+.facts dd { word-break:keep-all; text-wrap:pretty }
+.model,.strength { gap:5px; font:12.5px/18px var(--mono) }
+.model { flex-wrap:wrap; row-gap:0 }
+.model .mark { width:13px }
+.model-name { font-weight:500 }
+.strength { opacity:.85 }
+.gauge { display:flex; align-items:end; gap:1.5px }
+.gauge i { width:3px; background:currentColor }
+.gauge i:last-child { opacity:.22 }
+.legend { gap:0 6px; flex-wrap:wrap; font-size:12px; line-height:19px; margin:6px 0 8px }
+.legend span:last-child { margin-left:auto }
+.details { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 16px; padding:10px 0 12px }
+code { display:block; font:12.5px/20px var(--mono) }
+.notice { margin-top:8px; font-size:12.5px; font-weight:500 }
+.popup { position:absolute; top:46px; left:0; right:0; z-index:3; max-height:calc(100vh - 76px); overflow:auto }
+@container card (max-width:366px) {
+  .facts dl { grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:9px 13px }
+}
+@container card (max-width:285px) { .facts dl { grid-template-columns:minmax(0,1fr) } }
+@media(max-width:960px) {
+  .wrap { width:calc(100% - 40px) }
+  .stage,.bottom { grid-template-columns:minmax(0,1fr) minmax(380px,46%) }
+  .quota { display:none }
+}
+@media(max-width:780px) {
+  .wrap { width:min(530px,calc(100% - 28px)) }
+  .stage,.bottom { grid-template-columns:minmax(0,1fr) }
+  .mid { border:0; padding-bottom:0 }
+  .mid .head { display:none }
+  .head { height:48px; padding:0 14px }
+  .explain { order:2; padding:22px 8px }
+  .cap { gap:4px 9px }
+  .cap .hint { display:none }
+  .card { padding-inline:13px; width:min(416px,calc(100% - 16px)) }
+  .after .reading,.after .reminder { --strip:32px; padding-block:0 }
+  .before .reading { padding-block:6px }
+  .reading { padding-inline:14px }
+  .tools { width:100%; gap:6px; justify-content:space-between }
+  .mode button { padding:0 8px }
+  .mode,.tools { font-size:12px }
+  nav .wrap { gap:10px; padding-block:12px }
+  main { padding-top:18px }
+  .sample { margin-bottom:18px }
+  .bottom { margin-top:20px }
+  .clock { gap:6px }
+  .desktop { display:none }
+}
+@media(max-width:365px) { .tools { flex-wrap:wrap } }
+</style>
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute;width:0;height:0">
+  <!-- Same provider marks as apps/web/src/features/agents/ProviderLogo.tsx (SVG Logos, CC0). -->
+  <symbol id="claude" viewBox="0 0 256 176"><path d="m147.487 0l70.081 175.78H256L185.919 0zM66.183 106.221l23.98-61.774l23.98 61.774zM70.07 0L0 175.78h39.18l14.33-36.914h73.308l14.328 36.914h39.179L110.255 0z"/></symbol>
+<symbol id="codex" viewBox="0 0 256 260"><path d="M239.184 106.203a64.72 64.72 0 0 0-5.576-53.103C219.452 28.459 191 15.784 163.213 21.74A65.586 65.586 0 0 0 52.096 45.22a64.72 64.72 0 0 0-43.23 31.36c-14.31 24.602-11.061 55.634 8.033 76.74a64.67 64.67 0 0 0 5.525 53.102c14.174 24.65 42.644 37.324 70.446 31.36a64.72 64.72 0 0 0 48.754 21.744c28.481.025 53.714-18.361 62.414-45.481a64.77 64.77 0 0 0 43.229-31.36c14.137-24.558 10.875-55.423-8.083-76.483m-97.56 136.338a48.4 48.4 0 0 1-31.105-11.255l1.535-.87l51.67-29.825a8.6 8.6 0 0 0 4.247-7.367v-72.85l21.845 12.636c.218.111.37.32.409.563v60.367c-.056 26.818-21.783 48.545-48.601 48.601M37.158 197.93a48.35 48.35 0 0 1-5.781-32.589l1.534.921l51.722 29.826a8.34 8.34 0 0 0 8.441 0l63.181-36.425v25.221a.87.87 0 0 1-.358.665l-52.335 30.184c-23.257 13.398-52.97 5.431-66.404-17.803M23.549 85.38a48.5 48.5 0 0 1 25.58-21.333v61.39a8.29 8.29 0 0 0 4.195 7.316l62.874 36.272l-21.845 12.636a.82.82 0 0 1-.767 0L41.353 151.53c-23.211-13.454-31.171-43.144-17.804-66.405zm179.466 41.695l-63.08-36.63L161.73 77.86a.82.82 0 0 1 .768 0l52.233 30.184a48.6 48.6 0 0 1-7.316 87.635v-61.391a8.54 8.54 0 0 0-4.4-7.213m21.742-32.69l-1.535-.922l-51.619-30.081a8.39 8.39 0 0 0-8.492 0L99.98 99.808V74.587a.72.72 0 0 1 .307-.665l52.233-30.133a48.652 48.652 0 0 1 72.236 50.391zM88.061 139.097l-21.845-12.585a.87.87 0 0 1-.41-.614V65.685a48.652 48.652 0 0 1 79.757-37.346l-1.535.87l-51.67 29.825a8.6 8.6 0 0 0-4.246 7.367zm11.868-25.58L128.067 97.3l28.188 16.218v32.434l-28.086 16.218l-28.188-16.218z"/></symbol>
+  <symbol id="panes" viewBox="0 0 24 24"><rect x="2.5" y="3" width="19" height="18" rx="3"/><path d="M2.5 9h19M14 9v12M6 6h3"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 11v5m0-9h.01"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M12 17v5M5 17a4 4 0 0 1 2-4 2 2 0 0 0 1-1.8V5l-1.3-1A1.2 1.2 0 0 1 7.5 2h9a1.2 1.2 0 0 1 .8 2L16 5v6.2a2 2 0 0 0 1 1.8 4 4 0 0 1 2 4Z"/></symbol>
+  <symbol id="archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></symbol>
+  <symbol id="palette" viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 1 10-10 5.5 5.5 0 0 1-5.5 5.5H14a1.5 1.5 0 0 0-1.1 2.5 1.2 1.2 0 0 1-.9 2Z"/><path stroke-width="2.9" d="M6.6 12h.1M9 7h.1m5.3 0h.1m3 4.8h.1"/></symbol>
+
+<symbol id="time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="fold" viewBox="0 0 24 24"><path d="m7 4 5 5 5-5M7 20l5-5 5 5"/></symbol>
+</svg>
+<nav>
+  <div class="wrap">
+    <h1><svg aria-hidden="true"><use href="#panes"/></svg>Worker 信息栏与中栏提醒</h1>
+    <div class="tools">
+      <div class="mode" aria-label="中栏提醒">
+        <button aria-pressed="true" data-show="yes">有提醒</button>
+        <button aria-pressed="false" data-show="no">无提醒</button>
+      </div>
+      <select id="scene" aria-label="Worker 会话场景">
+        <option value="actual">示例会话</option>
+        <option value="switch">即将换会话</option>
+        <option value="unknown">Effort 未上报</option>
+        <option value="tokens">只有 token 数</option>
+        <option value="empty">尚无读数</option>
+      </select>
+      <button id="theme" aria-label="切换深浅色"><svg><use href="#moon"/></svg></button>
+    </div>
+  </div>
+</nav>
+<main class="wrap">
+  <section class="sample before">
+    <div class="cap"><h2>现状</h2><span class="desktop">中栏 31px　Worker 37px 起</span></div>
+    <div class="stage" id="old"></div>
+  </section>
+  <section class="sample after">
+    <div class="cap"><h2>调整后</h2><span class="desktop">两栏 31px　Worker 字号 12px</span><span class="hint">点 Worker 名字或读数打开卡片</span></div>
+    <div class="stage" id="next"></div>
+  </section>
+  <div class="bottom">
+    <section class="explain" aria-live="polite">
+      <h2 id="headline"></h2>
+      <p id="reason"></p>
+      <div class="callout">
+        <h3>下拉卡片保留完整读数</h3>
+        <p>收起时只看模型简称、实际 Effort 和上下文占比。点开后可以看模型版本、用量、更新和换会话的条件。</p>
+        <p>中栏有提醒时，两条下边线对齐。展开长提醒只增加中栏高度。没有提醒时，中栏直接显示对话。</p>
+      </div>
+    </section>
+    <div id="example"></div>
+  </div>
+</main>
+<script>
+const q = (selector, node=document) => node.querySelector(selector)
+const icon = (id, cls='') => '<svg aria-hidden="true" class="'+cls+'"><use href="#'+id+'"/></svg>'
+const scenes = {
+  actual: { pct:24, tokens:'240,000', effort:'xhigh',
+    heading:'这条会话实际用了 xhigh',
+    why:'创建时没有指定 Effort，Claude Code 启动后回报了 <strong>xhigh</strong>。原来的两处都只看创建时的设置。新稿直接显示这次的回报。' },
+  switch: { pct:41, tokens:'410,000', effort:'xhigh', switching:true,
+    heading:'换会话预告只放在卡片里',
+    why:'这个示例已超过 400K 阈值。信息栏仍然只有三项，点开卡片可以看到刻度，以及下次派活和直接聊天的区别。' },
+  unknown: { pct:24, tokens:'240,000', effort:null, requested:'high',
+    heading:'没有回报时，收起的栏里略过 Effort',
+    why:'这个示例指定了 high，Agent 还没有回报实际强度。卡片写「Effort 未知」，不把指定值当作实际值。' },
+  tokens: { pct:null, tokens:'240,000', effort:'xhigh',
+    heading:'只有 token 数时，留在卡片里看',
+    why:'没有占比时，顶部读数止于 xhigh。打开卡片依然能看到已用的 token 数，不推算百分比。' },
+  empty: { pct:null, tokens:null, effort:null,
+    heading:'还没有读数时，只保留模型简称',
+    why:'模型简称本身也能打开卡片。Agent 回报强度和用量后，读数各自补上，不显示多余的分隔符。' },
+}
+const scene = q('#scene')
+const worker = 'example-interface-review'
+const reminder = '发布前核对中转主机数、Cron 缺分时的补记规则和调查站申请记录，确认下一批邀请的时间。'
+let showReminder=true
+let anchor=null
+function amount(s) {
+  return s.pct == null ? '' : s.pct + '%'
+}
+function bar(s,mini=false) {
+  if (s.pct == null) return ''
+  return '<span class="bar '+(mini?'mini':'')+'" aria-hidden="true"><i style="width:'+amount(s)+'"></i>'+(s.switching?'<u></u>':'')+'</span>'
+}
+function column(s,old) {
+  const power = old ? s.requested || '默认' : s.effort
+  const config = old
+    ? '<span>fable-5-2 · '+power+'</span> · <span>上下文 <b>'+(amount(s)||(s.tokens?'24 万 token':'—'))+'</b></span>'+bar(s,true)+(s.switching?'<b>· 将换新会话</b>':'')
+    : '<span class="short">fable</span>'+(power?'<span class="effort">· '+power+'</span>':'')+(amount(s)?'<b>'+amount(s)+'</b>':'')
+  const label = ['查看 Worker 信息','fable-5-2',power && 'Effort '+power,amount(s) && '上下文 '+amount(s)].filter(Boolean).join('，')
+  return `<div class="mid">
+    <div class="head">
+      <span class="title">示例项目发布 ${icon('down')}</span>
+      <span class="quota"><span class="ring" style="--value:90%">${icon('claude','mark')}</span>90%</span>
+      <span class="quota"><span class="ring" style="--value:60%">${icon('codex','mark')}</span>60%</span>
+      ${icon('fold','fold')}
+    </div>
+    <div class="reminder" ${showReminder?'':'hidden'}>
+      <div class="clock">${icon('time')}<time>14:00</time><span class="message">${reminder}</span>
+      <button class="more" aria-expanded="false">展开</button></div>
+    </div>
+  </div>
+  <div class="right">
+    <div class="head">Workers <span class="faint">›</span>
+      <button class="name" aria-expanded="false"><span>${worker}</span>${icon('down')}</button>
+    </div>
+    <div class="reading">
+      <div class="state"><i class="idle"></i><span>空闲 · 4 分钟</span></div>
+      <button class="settings" aria-label="${label}" aria-expanded="false">${config}</button>
+    </div>
+  </div>`
+}
+function details(s,old=false,popup=false) {
+  const power = old ? s.requested : s.effort
+  const gauge = power ? '<span class="gauge" aria-hidden="true">'+[2,4,6,8,10].map((h,i)=>'<i style="height:'+h+'px;opacity:'+(i<(power==='xhigh'?4:3)?1:.22)+'"></i>').join('')+'</span>' : ''
+  return `<section class="card ${popup?'popup':''}" aria-label="Worker 下拉卡片">
+    <div class="cardhead">
+      <div class="identity"><strong>${worker}</strong><span>review</span></div>
+      <div class="actions" aria-hidden="true"><span>${icon('archive')}</span><span>${icon('palette')}</span><span>${icon('pin')}</span></div>
+    </div>
+    <div class="facts">
+      <div class="subtitle">当前会话 ${icon('info')}${s.switching?'<span class="switch">换一条会话</span>':''}</div>
+      <dl>
+        <div><dt>模型</dt><dd class="model">${icon('claude','mark')}<span class="model-name">fable-5-2</span>
+          <span class="strength">${gauge}${power || (old?'默认':'Effort 未知')}</span></dd></div>
+        <div><dt>Context</dt><dd>${amount(s) ? amount(s)+' (1M)' : '—'}</dd></div>
+        <div><dt>Total</dt><dd>15 分钟</dd></div>
+        <div><dt>Last</dt><dd>4 分 10 秒前</dd></div>
+      </dl>
+      <div class="legend"><span>${s.tokens?'上下文已用 '+s.tokens+' token':'暂时没有读数'}</span>
+       ${s.tokens?'<span>5 分钟前更新</span>':''}
+       <span>${s.switching?'自动换会话 400K':'不按用量换会话'}</span>
+      </div>
+      ${bar(s)}
+      ${s.switching?'<p class="notice">下次派活或 @ 时换会话，直聊继续用当前会话。</p>':''}
+    </div>
+    <dl class="details">
+      <dt>查看会话</dt><dd>3 <span class="faint">（当前）</span></dd>
+      <dt>Agent</dt><dd>Claude Code · Claude 订阅<code>claude-fable-5-2</code></dd>
+      <dt>目录</dt><dd><code style="color:inherit">~/Code/vibench</code></dd>
+    </dl>
+  </section>`
+}
+function closeCard(restore=false) {
+  q('.popup')?.remove()
+  document.querySelectorAll('.right button').forEach(el=>el.setAttribute('aria-expanded','false'))
+  if (restore) anchor?.focus({preventScroll:true})
+  anchor=null
+}
+function render() {
+  closeCard()
+  const s=scenes[scene.value]
+  q('.before .desktop').textContent=(showReminder?'中栏 31px　':'')+'Worker 37px 起'
+  q('.after .desktop').textContent=(showReminder?'两栏':'Worker')+' 31px　Worker 字号 12px'
+  q('#old').innerHTML=column(s,true)
+  q('#next').innerHTML=column(s,false)
+  q('#example').innerHTML=details(s)
+  q('#headline').textContent=s.heading
+  q('#reason').innerHTML=s.why
+}
+scene.onchange=render
+q('#theme').onclick=()=>{
+  const dark=document.documentElement.classList.toggle('dark')
+  q('#theme').innerHTML=icon(dark?'sun':'moon')
+}
+document.addEventListener('keydown',e=>{ if (e.key==='Escape' && anchor) closeCard(true) })
+document.addEventListener('click',e=>{
+  if (e.target.closest('.popup')) return
+  const btn=e.target.closest('button')
+  const same=anchor===btn
+  closeCard()
+  if (!btn) return
+  if (btn.matches('[data-show]')) {
+    showReminder=btn.dataset.show==='yes'
+    document.querySelectorAll('[data-show]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)))
+    render()
+  }
+  if (btn.matches('.more')) {
+    const open=btn.parentElement.classList.toggle('open')
+    btn.textContent=open?'收起':'展开'
+    btn.setAttribute('aria-expanded',String(open))
+  }
+  if (!same && btn.closest('.right')) {
+    anchor=btn
+    const right=btn.closest('.right')
+    right.querySelectorAll('button').forEach(el=>el.setAttribute('aria-expanded','true'))
+    right.insertAdjacentHTML('beforeend',details(scenes[scene.value],!!btn.closest('.before'),true))
+    q('.popup').scrollIntoView({block:'nearest'})
+  }
+})
+render()
+</script>
+</body>
+</html>

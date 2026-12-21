@@ -6,9 +6,11 @@ import { paths, v1 } from '@/app/paths.ts';
 import { ApiError } from '@/lib/api/client.ts';
 import { queryKeys } from '@/lib/query-keys.ts';
 import type { ConnectionControl, ConnectionState } from '@/lib/tunnel/connection.ts';
+import coordinator from '@/pages/CoordinatorPages.stories.tsx';
 import home from '@/pages/HomePage.stories.tsx';
 import workbench from '@/pages/WorkbenchPage.stories.tsx';
 import { api, hosted, queryClient, server, stream } from '@/storybook/runtime.ts';
+import { LONG_ID, longWorld } from '@/storybook/scenes/coordinators.ts';
 
 // The connection notices on real pages (kb/plans/2026-12-04-hosted-direct-connect/connection-notices.md):
 // they float over the page and move nothing, there is one at most, and the page stays usable. The
@@ -17,6 +19,7 @@ import { api, hosted, queryClient, server, stream } from '@/storybook/runtime.ts
 const Home = composeStory({ parameters: { url: v1.home() } }, home);
 const Login = composeStory({ parameters: { url: paths.login() } }, home);
 const Workbench = composeStory({ parameters: { url: v1.workbench('iss_turn') } }, workbench);
+const Work = composeStory({ parameters: { url: paths.coordinator(LONG_ID), world: longWorld() } }, coordinator);
 
 const body = () => within(document.body);
 const LONG = { timeout: 4000 };
@@ -262,6 +265,64 @@ test('本机入口：菜单写本机入口，连接页说不经中转', async ()
   const facts = body().getByRole('main');
   expect(facts.textContent).toContain('推送通道已连接');
   expect(facts.textContent).not.toContain('延迟');
+});
+
+test('手机 Coordinator 工作页只在收起连接提示后保留细线，结果未确认不影响它', async () => {
+  await page.viewport(393, 852);
+  const host = hostedConnection();
+  await Work.run();
+  await body().findByText('第 60 个回答', undefined, LONG);
+  const thread = body().getByRole('main', { name: 'Thread' });
+  const title = thread.querySelector('.title-btn')!;
+  const view = thread.querySelector<HTMLElement>('.scroll')!;
+  const input = within(thread).getByRole<HTMLTextAreaElement>('textbox', {
+    name: '对 Coordinator 说，或用 @名字 对某个 Worker 说',
+  });
+  await userEvent.type(input, '稍后再发');
+  view.scrollTop = 200;
+  await frames();
+  const positions = () => [title.getBoundingClientRect().top, input.getBoundingClientRect().top, view.scrollTop];
+  const before = positions();
+
+  fakeClock();
+  host.set({ status: 'reconnecting', since: Date.now(), downSince: Date.now() });
+  await pass(1999);
+  expect(notices()).toHaveLength(0);
+  expect(visible(line())).toBe(false);
+  await pass(1);
+  expect(notices()).toHaveLength(1);
+  expect(notices()[0]!.textContent).toContain('正在重新连接…');
+  expect(pressable(within(notices()[0]!).getByRole('button', { name: '反馈问题' }))).toBe(true);
+  expect(visible(line())).toBe(false);
+  expect(positions()).toEqual(before);
+  expect(input.value).toBe('稍后再发');
+
+  await page.viewport(1440, 900);
+  await frames();
+  expect(visible(line())).toBe(true);
+  await page.viewport(393, 852);
+  await frames();
+  expect(visible(line())).toBe(false);
+
+  host.set(offline());
+  await pass(0);
+  expect(notices()[0]!.textContent).toContain('Atlas 现在不在线');
+  expect(visible(line())).toBe(false);
+  await press(within(notices()[0]!).getByRole('button', { name: '收起' }));
+  expect(notices()).toHaveLength(0);
+  expect(visible(line())).toBe(true);
+  host.set({ unknown: 1 });
+  await pass(0);
+  expect(unconfirmed()).toBeVisible();
+  expect(visible(line())).toBe(true);
+
+  host.set({ status: 'connected', downSince: undefined });
+  await pass(0);
+  expect(visible(line())).toBe(false);
+  expect(notices()[0]!.textContent).toBe('已重新连接');
+  await pass(2000);
+  expect(notices()).toHaveLength(0);
+  expect(unconfirmed()).toBeVisible();
 });
 
 test('没有顶栏的 Workbench：顶端一道细线和浮层，页面不动，列头的按钮照样点得到', async () => {

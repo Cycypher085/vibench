@@ -34,6 +34,7 @@
 | 站 | 容器 | 部件 | 对应的产品代码（`apps/web/src/`） |
 |---|---|---|---|
 | 首屏的航母编队 | `#fleet` | `hero.js` 自己画，不用产品部件 | 没有，是插画 |
+| 首屏「各家 Agent」 | `#agents`、`#agents-note` | 桌面和手机共用 `hero.lead`。`build.py` 把 `{agents}` 换成带星号的按钮，悬停显示原生帮助光标。`page.js` 在点按时切换段末脚注，点外面或按 Esc 收起。`hero.css` 保留脚注行高，避免按钮移动 | 没有 |
 | 首屏「开始使用」 | `#begin-steps` | `page.js` 把 `#install` 的前提和三步复制一份，点按钮就地展开、再点收起，不滚动。内容只改页尾那一份 | 没有 |
 | 09:12 | `#say` | `K.startTools` | `features/deck/StartComposer.tsx` |
 | 09:13 | `#work` | `K.Work`，滚到 40% 可见时自动播一次；`K.viewer` 打开 A1-1，`K.tips` 是整页共用的编号悬停卡 | `features/coordinator/ThreadColumn.tsx`、`WorkersColumn.tsx` |
@@ -51,7 +52,7 @@
 ### 首屏的航母编队
 
 - 首屏没有框（D60）：标题和按钮直接放在页面底色上，和其他段落左边对齐；下面 `.fleet` 是海，铺满页面宽（`hero.css` 里的负边距，`.hero` 用 `overflow-x: clip` 挡住横向滚动）。canvas 比 `.fleet` 往上伸 `--up`（给桅杆和连线）、往下伸 `--out`（给开出海的航母和它的影子），两个值写在 `hero.css`，`hero.js` 读它们。
-- 航母是 Coordinator，护卫舰是 Agent。灯照产品的意思：蓝在干活、黄在等你、绿做完了；名牌（`.ftag`）是 HTML，跟着桅顶的灯走，贴边时收进画面里、小竖线斜过去指着灯。名牌上的 Agent 名字是产品名，写在 `hero.js` 的 `NAMES`，不在 `copy.toml`。三家名牌宽窄都要全部看得见（D58），手机上的副标题不列三家名字（`hero.lead.narrow`，D59），只靠这三块名牌。
+- 航母是 Coordinator，护卫舰是 Agent。灯照产品的意思：蓝在干活、黄在等你、绿做完了；名牌（`.ftag`）是 HTML，跟着桅顶的灯走，贴边时收进画面里、小竖线斜过去指着灯。三家名牌宽窄都要全部看得见（D58）。名牌上的产品名写在 `hero.js` 的 `NAMES`，改动时一起核对 `copy.toml` 的脚注 `hero.agents.note`。
 - 编队在 `FLEET`，镜头在 `SHOTS`（宽、窄两套，`.fleet` 窄于 700 px 用窄的）。每套的 `labels` 写三家名牌挂在第几艘船上（`FLEET` 的下标），改了镜头或编队要在 1440、768、390、360 宽下看一遍三块名牌和 Coordinator 不叠、不出边。镜头按 `.wrap`（文字区）的宽度取景，`.fleet` 比它宽出来的两边只是多露出一点海，名牌落点不受屏宽影响。海和别的船裁到 `.fleet` 的下沿，海的最下面一段由 `fadeSea()` 化进页面底色；只有航母不裁，从海里开出来，影子用 `destination-over` 垫在海下面，海化开的地方跟着显出来。页面往下滚，船队再往前冲一点（`push`），冲多远要和首屏下面的留白一起看，别压到「演示」的标题。
 - 只在看得见首屏时画，每秒 30 帧；减少动态时只画到位的一帧。
 - 标题后半句「打造一支自主工作团队」在手机上要放在一行里，所以窄于 560 px 时标题字号跟着屏宽走（`hero.css`），改了 `.wrap` 的左右留白要一起看那条公式。
@@ -88,7 +89,7 @@
 ## 改之前要知道的
 
 - **同一条文案用在几处。** `demo.say` 同时是 09:12 的输入、Thread 的第一条消息、Recap 的第二个起点；`night.1`、`night.4`、`night.4x`、`night.5` 和 `demo.sum`、`demo.next` 也出现在 08:30 卡片之前的记录里。改之前在 `kit.js` 里搜一下编号。Deck 列表里的文字写在 `DECK` 里，不在 `copy.toml`。
-- **`build.py` 直接取了几条文案**：`slots()` 要 `demo.q1.big`、`install.contact`，删掉或改名会生成失败。由脚本拼出编号的文案要登记在 `DYNAMIC`，否则会报「没有用到」。
+- **`build.py` 直接取了几条文案**：`slots()` 要 `demo.q1.big`、`install.contact`、`hero.agents`，删掉或改名会生成失败。由脚本拼出编号的文案要登记在 `DYNAMIC`，否则会报「没有用到」。
 - **`T('编号')` 取不到就抛错**，后面的脚本全部不执行，而 `build.py` 不检查这一点。改完要在浏览器里打开看。
 - `copy="编号"` 必须是标签的最后一个属性，标签里面留空。
 - 图标由 `build.py` 按字面搜 `K.lu('名字'` 和 `data-lu="名字"` 收集，名字不能用变量拼。`K.ic('名字')` 用的是产品 CSS 里的图标。

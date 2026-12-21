@@ -18,7 +18,7 @@
                 },
                 "invite": {
                   "type": "string",
-                  "pattern": "^ri_[A-Za-z0-9_-]{43}$"
+                  "pattern": "^(?:ri_[A-Za-z0-9_-]{43}|vb_[0-7][0-9abcdefghjkmnpqrstvwxyz]{25})$"
                 }
               },
               "required": [
@@ -443,7 +443,12 @@
                 "rate_limited",
                 "capacity",
                 "service_unavailable",
-                "timeout"
+                "timeout",
+                "relay_full",
+                "relay_waiting",
+                "relay_full_manual",
+                "invite_expired_linked",
+                "relay_checking"
               ]
             },
             "retryAfterMs": {

@@ -20,6 +20,8 @@ const adminSchema = z.discriminatedUnion('command', [
   z.strictObject({ command: z.literal('invite.revoke'), id }),
   z.strictObject({ command: z.literal('host.list') }),
   z.strictObject({ command: z.literal('host.revoke'), id }),
+  z.strictObject({ command: z.literal('capacity.show') }),
+  z.strictObject({ command: z.literal('capacity.raise'), from: z.int().positive(), to: z.int().positive() }),
   z.strictObject({ command: z.literal('health') }),
   z.strictObject({ command: z.literal('stats') }),
 ]);
@@ -43,13 +45,29 @@ export function dispatchAdmin(store: Store, relay: Relay | undefined, input: unk
     case 'invite.revoke': return store.revokeInvite(message.id);
     case 'host.list': return relay ? relay.listHosts() : store.listHosts().map(h => ({ ...h, connected: false, devices: { anonymous: 0, authenticated: 0, pending: 0 } }));
     case 'host.revoke': return relay ? relay.revokeHost(message.id) : store.revokeHost(message.id);
+    case 'capacity.show': {
+      const capacity = store.capacity();
+      return capacity
+        ? { enforced: true, ...capacity, free: Math.max(0, capacity.limit - capacity.used) }
+        : { enforced: false };
+    }
+    case 'capacity.raise':
+      return store.raiseLimit(message.from, message.to);
     case 'health': return { ok: true, online: !!relay };
     case 'stats': return relay ? relay.stats() : { online: false };
   }
 }
 export function safeAdminError(error: unknown) {
   return error instanceof Error &&
-    ['invite_used_revoke_host', 'member_revision_conflict', 'member_suspended', 'member_not_suspended'].includes(
+    [
+      'invite_used_revoke_host',
+      'member_revision_conflict',
+      'member_suspended',
+      'member_not_suspended',
+      'capacity_conflict',
+      'capacity_invalid',
+      'capacity_not_enforced',
+    ].includes(
       error.message,
     )
     ? error.message
@@ -86,7 +104,8 @@ export async function startAdmin(socketPath: string, store: Store, relay: Relay)
 export function adminRequest(socketPath: string, input: unknown): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify(input);
-    const req = request({ socketPath, path: '/', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, res => {
+    // agent: false — a pooled keep-alive socket to a relay that restarted on the same path fails with EPIPE.
+    const req = request({ socketPath, agent: false, path: '/', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, res => {
       let length = 0; const chunks: Buffer[] = [];
       res.on('data', (chunk: Buffer) => { length += chunk.length; if (length > 16 * 1024 * 1024) req.destroy(new Error('admin_response_too_large')); else chunks.push(chunk); });
       res.on('error', reject);

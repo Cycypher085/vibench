@@ -4,9 +4,14 @@ import { relayCommandSchema, safeError } from '../relay/rpc.ts';
 import { endPasskeyLoginsOffline, pairLink, printPairLink } from './owner.ts';
 import { relayStateDir, DEFAULT_RELAY_URL } from '../relay/state.ts';
 
+const LOOKUP = '\n查看申请  https://vibench.dev/survey#status';
 const messages: Record<string, string> = {
   join_unknown:
-    '加入结果未确认，准入码可能已用。先运行 vibench relay status 查看本机状态，未确认请联系维护者，不要重试。',
+    '加入结果未确认，准入码可能已用。\n请先运行 vibench relay status 检查本机状态，不要重试。\n仍未确认加入，请联系 vibench-support@intake.llc 核对，不要发送准入码。',
+  relay_full: '中转已满，这次没有用掉准入码。你已排队，轮到你时会发邮件。' + LOOKUP,
+  relay_waiting: '中转的空位正留给排在前面的人。这次没有用掉准入码。你已排队，轮到你时会发邮件。' + LOOKUP,
+  relay_full_manual: '中转已满，这次没有用掉准入码。请联系发给你准入码的人核对。',
+  relay_checking: '暂时无法核对中转名额。这次没有用掉准入码，请稍后再试。',
   relay_unreachable: '未能连接中转，准入码尚未发送。请检查网络后再试。',
   state_error: '无法使用本机中转配置，请检查主机状态和存储权限。',
   rate_limited: '尝试次数过多，请稍后再试。',
@@ -16,7 +21,8 @@ const messages: Record<string, string> = {
   already_joined: '这台主机已有登记。请运行 vibench relay status 查看状态，无需重复加入。',
   confirmation_required: '需要 leave --yes：主机 ID 将改变，所有设备须重新配对；管理员仍需另行撤销旧主机。',
   invite_invalid: '准入码无效，请重新复制完整的准入码。',
-  invite_expired: '准入码已过期，请重新申请。',
+  invite_expired: '准入码已过期，请联系发给你准入码的人。',
+  invite_expired_linked: '准入码已过期，不能再用。到调查页「查看申请」，用申请邮箱验证后可以换新码，不用重填调查。' + LOOKUP,
   invite_used: '准入码已用。先运行 vibench relay status 查看本机状态，未确认请联系维护者，不要重试。',
   invite_revoked: '准入码已撤销。先运行 vibench relay status 查看本机状态，未确认请联系维护者，不要重试。',
   relay_unjoined: '这台 Mac 还没有加入中转，请先运行 vibench relay join 并输入准入码。',

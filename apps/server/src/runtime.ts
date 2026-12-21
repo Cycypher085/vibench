@@ -40,7 +40,7 @@ import type { Duplex } from 'node:stream';
 import type { AddressInfo } from 'node:net';
 import { getRequestListener } from '@hono/node-server';
 import { createServer as createHttpServer } from 'node:http';
-import { createWebEntry } from './http/web-entry.ts';
+import { createWebEntry, webAddresses } from './http/web-entry.ts';
 import { DeviceEntryListener, createDeviceEntry, type ListenerState } from './http/device-entry.ts';
 import { endAfterDrain } from './http/end-after-drain.ts';
 import { DISPATCHER_WS_PATH } from '@vibench/protocol';
@@ -554,10 +554,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
     now,
     cliClients: new CliClientService(db, now),
     localDeviceId: () => gateway.localDeviceId(),
-    localWebOrigin: () => {
-      const port = webServer && listenerState(webServer)?.port;
-      return port ? `http://127.0.0.1:${port}` : null;
-    },
+    localWebOrigin: () => addresses?.local ?? null,
     streams,
     hostPairing,
     passkeys,
@@ -611,12 +608,14 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
         logger,
       })
     : undefined;
+  let addresses: ReturnType<typeof webAddresses> | undefined;
   const webServer =
     config.webDist && config.webPort !== undefined
       ? createHttpServer(
           endAfterDrain(
             createWebEntry({
               dist: config.webDist,
+              addresses: () => addresses,
               fetch: app.fetch,
               log: options.webLog ?? ((line) => logger.info('web', { access: line })),
             }),
@@ -648,7 +647,11 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
     deviceServer,
     tunnel,
     listen: async () => {
-      if (webServer) await listenOn(webServer, config.webPort!, '127.0.0.1');
+      if (webServer) {
+        await listenOn(webServer, config.webPort!, '127.0.0.1');
+        const port = listenerState(webServer)?.port;
+        if (port) addresses = webAddresses(port, config.portlessName);
+      }
       // Not awaited for success: a sub-device's entrance that cannot listen yet does not keep this Mac's from starting.
       await deviceEntry?.start();
       return new Promise((resolve, reject) => {

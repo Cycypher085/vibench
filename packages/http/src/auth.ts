@@ -61,11 +61,22 @@ export interface RelayJoinRequest {
   code: string;
 }
 
-/** In addition to the common version, authentication and request errors. Never retry automatically. */
+/**
+ * In addition to the common version, authentication and request errors. Never retry automatically.
+ * The code was not consumed by `relay_full`, `relay_waiting` (both queued by the relay and linked to an application
+ * the person can look up), `relay_full_manual` (full; nothing queued, ask whoever gave the code),
+ * `invite_expired_linked` (renew from the application, no new questionnaire), `invite_expired` (ask whoever gave
+ * the code), `relay_checking` and `relay_unreachable`. After `join_unknown` read the status first.
+ */
 export type RelayJoinErrorCode =
   | 'relay_join_forbidden'
   | 'invite_invalid'
   | 'invite_expired'
+  | 'invite_expired_linked'
+  | 'relay_full'
+  | 'relay_waiting'
+  | 'relay_full_manual'
+  | 'relay_checking'
   | 'invite_used'
   | 'invite_revoked'
   | 'already_joined'

@@ -1,5 +1,6 @@
 import { parseVersionInfo } from '@vibench/connection/version';
 import type { VersionInfo } from '@vibench/http';
+import { WEB_BUILD } from '../web-build.ts';
 import { ApiError, VersionMismatchError } from '../api/client.ts';
 import {
   CLIENT_VERSIONS,
@@ -48,7 +49,7 @@ export class VersionGate {
   private checking: Promise<VersionState> | undefined;
   /** Why the last query did not get through, when the transport said (the hosted page's tunnel). */
   private refusal: ApiError | undefined;
-  /** Answers to a check made before `reset` are not used. */
+  /** Discard checks started before a reset or an explicit address refusal. */
   private round = 0;
   private readonly listeners = new Set<() => void>();
 
@@ -119,6 +120,14 @@ export class VersionGate {
       throw this.refuse({ status: 'unreadable' });
     }
     if (said === 'malformed') throw this.refuse({ status: 'unreadable' });
+    // Keep the original refusal for the caller (e.g. the single-use join code).
+    if (await addressRefused(response)) {
+      // An older check still in flight must not reopen the gate.
+      this.round++;
+      this.checking = undefined;
+      this.set({ status: 'unreadable', reason: 'web_host_forbidden' });
+      return;
+    }
     const envelope = await versionEnvelope(response);
     if (envelope) {
       const host = parsed(envelope.versions);
@@ -195,6 +204,7 @@ export class VersionGate {
       return { status: 'offline' };
     }
     if (!response.ok) {
+      if (await addressRefused(response)) return { status: 'unreadable', reason: 'web_host_forbidden' };
       // A proxy answering for a server that is down; otherwise a server that does not say (from before versions).
       const proxied = response.status >= 500 && headerVersions(response.headers) === 'missing';
       return proxied ? { status: 'offline' } : { status: 'unreadable' };
@@ -252,6 +262,15 @@ async function versionEnvelope(response: Response): Promise<{ versions: unknown 
   if (isRecord(body) && isRecord(body.error) && VERSION_ERRORS.has(body.error.code as string))
     return { versions: body.versions };
   return response.status === 428 ? { versions: undefined } : undefined;
+}
+
+async function addressRefused(response: Response): Promise<boolean> {
+  if (WEB_BUILD.mode !== 'local' || response.status !== 403) return false;
+  const body: unknown = await response
+    .clone()
+    .json()
+    .catch(() => undefined);
+  return isRecord(body) && isRecord(body.error) && body.error.code === 'web_host_forbidden';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

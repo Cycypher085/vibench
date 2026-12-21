@@ -522,6 +522,20 @@ describe('托管页面有离线外壳：网页旧时等新版本下载好再刷�
 
 describe('版本提示', () => {
   const CLIENT = { apiVersion: 1, tunnelVersion: 1 };
+  it('本机地址被拒只提示换到安装地址，没有刷新或升级操作', () => {
+    const notice = versionNotice(
+      {
+        state: { status: 'unreadable', reason: 'web_host_forbidden' },
+        mode: { kind: 'local' },
+        outcome: undefined,
+      },
+      CLIENT,
+    );
+    expect(notice?.title).toContain('地址');
+    expect(notice?.body).toContain('安装');
+    expect(notice?.action?.kind).toBe('recheck');
+  });
+
   const mismatch = (direction: 'host_older' | 'web_older' | 'mixed', host: Partial<VersionInfo>): VersionState => ({
     status: 'mismatch',
     direction,

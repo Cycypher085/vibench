@@ -25,10 +25,11 @@ home = (site / 'index.html').read_text()
 if 'href="/survey"' not in home or 'id="install"' not in home:
     sys.exit('Rebuild site/index.html with /survey and #install')
 form = json.loads((survey / 'form.json').read_text())
-del form['mail']  # Only the Worker needs the delivery template.
+del form['mail']  # Only the Worker needs the delivery templates.
+del form['notices']
 html = (src / 'index.html').read_text().replace('?v=VERSION', f'?v={form["version"]}')
 css = fonts_css() + strip_css((site / 'src/kit.css').read_text() + '\n' + (src / 'page.css').read_text())
-js = 'const form = ' + json.dumps(form, ensure_ascii=False) + ';\n' + (src / 'page.js').read_text()
+js = 'const form = ' + json.dumps(form, ensure_ascii=False) + ';\n' + (src / 'page.js').read_text() + '\n' + (src / 'status.js').read_text()
 dist = here / 'dist'
 if dist.exists():
     shutil.rmtree(dist)

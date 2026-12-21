@@ -1,3 +1,9 @@
+/** API 158. Installed Web listener only, before routing and version checks. */
+export const API_WEB_ENTRY = {
+  hosts: 'localhost or 127.0.0.1 at actual HTTP port, configured Portless name.localhost at HTTPS 443 only',
+  forbidden: '403 web_host_forbidden, no-store, both version headers, HEAD without body',
+} as const;
+
 /** API 157. Cookie-only, no-store. A mismatched session returns 404, invalid cursors 400. */
 export const API_CONTEXT = {
   directory: 'ContextDirectory',
@@ -7,10 +13,12 @@ export const API_CONTEXT = {
   call: 'ContextRow',
 } as const;
 
-/** API 152. One attempt via the installed browser listener and the official relay. */
+/** API 160. One attempt via the installed browser listener and the official relay. */
 export const API_RELAY_JOIN = {
-  request: 'RelayJoinRequest only, JSON <= 1024 bytes, password cookie and exact local origin, 5 attempts/minute',
-  response: 'HostRelayStatus, no-store. On join_unknown read status, never replay the code.',
+  request:
+    'RelayJoinRequest only, code matches ^ri_[A-Za-z0-9_-]{43}$ or ^vb_[0-7][0-9abcdefghjkmnpqrstvwxyz]{25}$, JSON <= 1024 bytes, password cookie only, Origin matching this Web Host, same-origin Sec-Fetch-Site if present, 5 attempts/minute per host machine',
+  response:
+    'HostRelayStatus, no-store. On join_unknown read status, never replay the code. relay_full, relay_waiting, relay_full_manual, invite_expired_linked, invite_expired and relay_checking never used the code; only relay_full, relay_waiting and invite_expired_linked have an application to look up.',
   errors: {
     invalid_request: 400,
     invite_invalid: 400,
@@ -18,13 +26,18 @@ export const API_RELAY_JOIN = {
     relay_join_forbidden: 403,
     already_joined: 409,
     invite_used: 409,
+    relay_full: 409,
+    relay_waiting: 409,
+    relay_full_manual: 409,
     invite_expired: 410,
+    invite_expired_linked: 410,
     invite_revoked: 410,
     request_too_large: 413,
     rate_limited: 429,
     join_unknown: 502,
     relay_unreachable: 503,
     relay_unavailable: 503,
+    relay_checking: 503,
     relay_state_error: 503,
   },
 } as const;

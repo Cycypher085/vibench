@@ -1,4 +1,12 @@
-import { type ComponentProps, type FocusEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  type FocusEvent,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Tooltip as Primitive } from 'radix-ui';
 import { cn } from 'cn';
 
@@ -10,6 +18,10 @@ export const UNDER = { side: 'bottom', align: 'start', sideOffset: 6, collisionP
  * user asking, and a hint it opened would take the Escape meant for the dialog.
  */
 let tabbing = false;
+export function isTabbing() {
+  return tabbing;
+}
+
 if (typeof document !== 'undefined')
   document.addEventListener(
     'keydown',

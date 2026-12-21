@@ -10,7 +10,7 @@ const WAIT = { timeout: 15_000 };
 const NOTICE = '[aria-label="连接提示"]';
 const menu = (page: Page) => page.getByRole('button', { name: '导航与账号' }).first();
 const via = (page: Page, path: '直连' | '经中转') =>
-  page.getByRole('menuitem', { name: new RegExp(`^${path} · 已连接`) });
+  page.getByRole('menuitem', { name: `连接方式 ${HOST_NAME} · ${path}` });
 const choice = (page: Page, path: '直连' | '中转') => page.getByRole('radio', { name: path, exact: true });
 const pushConnected = (page: Page) =>
   page.locator('dt:text-is("推送通道") + dd').getByText('已连接', { exact: true }).waitFor(WAIT);
@@ -250,7 +250,10 @@ it('a manual switch shows 正在切换 and uses its old tunnel until the new han
       for (const reply of gate.replies.splice(0)) reply();
     });
   }
-  await openConnection(page, '直连');
+  // The prompts page is in Signal Box, whose menu still shows the connection status.
+  await menu(page).click();
+  await page.getByRole('menuitem', { name: /^直连 · 已连接/ }).click(WAIT);
+  await page.getByText('连接方式', { exact: true }).waitFor(WAIT);
   await selected(page, '直连');
   await h.devices((count) => count === 0, 'the old tunnel to drain after the direct handshake');
 });

@@ -16,17 +16,23 @@ async function main() {
         note: { type: 'string' },
         json: { type: 'boolean' },
         revision: { type: 'string' },
+        from: { type: 'string' },
+        to: { type: 'string' },
       },
     });
     const [category, action, id] = positionals;
     if (positionals.length > 3) throw new Error('invalid_command');
     const command = ['health', 'stats'].includes(category ?? '') ? category : `${category}.${action}`;
     if (values.revision !== undefined && !/^(0|[1-9]\d*)$/.test(values.revision)) throw new Error('invalid_revision');
+    for (const value of [values.from, values.to])
+      if (value !== undefined && !/^[1-9]\d*$/.test(value)) throw new Error('capacity_invalid');
     const input = {
       command,
       ...(id ? { id } : {}),
       ...(values.note !== undefined ? { note: values.note } : {}),
       ...(values.revision !== undefined ? { revision: Number(values.revision) } : {}),
+      ...(values.from !== undefined ? { from: Number(values.from) } : {}),
+      ...(values.to !== undefined ? { to: Number(values.to) } : {}),
     };
     let result: unknown;
     if (values.offline) {

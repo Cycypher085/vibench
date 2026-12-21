@@ -361,13 +361,13 @@ Message from Worker <发送方>. To answer, use message_worker; your final reply
 
 ### 实施步骤
 
-- [ ] 1. `packages/prompts`：先改快照和测试并见过失败，再改文字。
-- [ ] 2. `packages/coordinator`：先写下面的测试并见过失败。两个开关和默认值、`message_worker`、送达与拒绝、通知改 `act`、batch 文字、换会话、工作报告。
-- [ ] 3. `packages/http`（单独提交）、`packages/connection` 的版本、`apps/server`，重录契约。
-- [ ] 4. `apps/web`：显示、三处的两个开关、假 Server、故事。
-- [ ] 5. 文档。
-- [ ] 6. 收尾：`pnpm test:remote unit --changed`、`pnpm test:remote stories`、本机 `pnpm typecheck`，按 `kb/docs/reliability-checklist.md` 核对 R1（假 Server）、R5（互发的消息没送到或不确定时 Router 被告知）、R7（三处开关的文字来自同一处）。然后做实机走查。
-- [ ] 7. 发布会结束运行中的会话，先问用户；发布说明里写明风险 6（开着的 6 个 Coordinator 的通知开始叫醒）。发布后在 `kb/next-up.md` 记一条复查（五个用过互发消息的 Coordinator 之后，或发布满一周）：
+- [x] 1. `packages/prompts`：先改快照和测试并见过失败，再改文字。
+- [x] 2. `packages/coordinator`：先写下面的测试并见过失败。两个开关和默认值、`message_worker`、送达与拒绝、通知改 `act`、batch 文字、换会话、工作报告。
+- [x] 3. `packages/http`（单独提交）、`packages/connection` 的版本、`apps/server`，重录契约。
+- [x] 4. `apps/web`：显示、三处的两个开关、假 Server、故事。
+- [x] 5. 文档。
+- [x] 6. 收尾：`pnpm test:remote unit --changed`、`pnpm test:remote stories`、本机 `pnpm typecheck`，按 `kb/docs/reliability-checklist.md` 核对 R1（假 Server）、R5（互发的消息没送到或不确定时 Router 被告知）、R7（三处开关的文字来自同一处）。然后做实机走查。
+- [x] 7. 发布会结束运行中的会话，先问用户；发布说明里写明风险 6（开着的 6 个 Coordinator 的通知开始叫醒）。发布后在 `kb/next-up.md` 记一条复查（五个用过互发消息的 Coordinator 之后，或发布满一周）：
   - 互发消息：发了多少条、有没有 Worker 还在请 Router 转话、有没有空闲的 Worker 来回发、`verify` 和 `advisor` 收到多少条。
   - 中途通知：开着的 Coordinator 里发了多少条、各自多久被处理、有多少其实是进度或者该直接发给别的 Worker；关着的 Coordinator 里有没有 Worker 只为告诉 Router 一件事而提前结束回合。
   - 结果定：要不要轮次上限、要不要限制 `advisor`、中途通知的默认要不要改。
@@ -422,3 +422,30 @@ Message from Worker <发送方>. To answer, use message_worker; your final reply
 10. 桌面和手机宽度各看一遍三处的两个开关和 Thread 上的那两种行。（10、14）
 
 留下 Thread 的导出（`pnpm coordinator:inspect <ID> thread --short`）和几张截图，放在 `tmp/<开始日期>-worker-messages/`。
+
+## 实施与发布记录
+
+- **实现**：`78d0a9a72`（2026-12-20 00:34），HTTP 契约单独提交在 `292420c52`，API 153。走查留下的 Thread 导出和 9 张截图在 `tmp/2026-12-20-worker-messages/`，没有写走查总结。
+- **测试**：提交上的 `Verified:` 只写了 `stories`。同一目录里两次 `test:remote unit --changed` 都没全过：第一次 3 个失败（dispatcher 的 Claude 认证、server 的 `deck-preference`、coordinator 的 advisor 工具），第二次只剩 server 的 `issue-session-launch`「删除 > 结束的会话」，和这次改动无关。2026-12-21 在 master 上补跑：`apps/server` 的 `issue-session-launch`、`deck-preference` 25 项通过；`packages/coordinator` 的 `worker-messages`、`notify-router`、`work-mcp` 19 项通过。
+- **发布**：2026-12-20 11:31 UTC 随 `1.2.0-local.202612201131` 进了 live（live 最后一条 `info` 通知在 10:16，第一条 `act` 在 12:33）。发布说明有没有写风险 6 查不到；风险 6 如预期发生，见下面的初查。
+
+## 发布后初查（只读 live 库）
+
+初查时还没达到正式复查条件（用过互发消息的 Coordinator 满 5 个，或发布满一周），安排见 `kb/next-up.md`。只有两个 Coordinator 用过互发消息。Coordinator 甲在发布前创建，保留了 `notify_router: true`。Coordinator 乙在发布后创建，`preference` 里有 `notify: true` 且没有覆盖，说明这个值来自配置文件。
+
+**互发消息**：54 条，几乎都在前一个 Coordinator 里。
+
+- 消息主要用于错开测试和部署，以及交接路径、提交号和合入顺序。这正是 PRD 要解决的。
+- 只有 1 个回合完全由其他 Worker 的消息唤醒。没有看到空闲 Worker 持续互相唤醒，风险 2 目前没有带来额外负担。
+- 约 8 条简短回复都带着下一步安排。三个 Worker 曾在短时间内互发 18 条消息，几乎全在协调测试机的使用顺序，可能说明测试机排队缺一个可见的锁。
+- 一名负责独立检查的 `review` Worker 收到 3 条消息，都用于 Router 安排的文案定稿，没有私下传递结论。`advisor` 没有收到消息。
+- Router 重转了 1 次。Worker 甲向 Router 发中途通知，同时把同一内容直接发给 Worker 乙，Router 又转了一遍。这是风险 8 的变体，两种渠道同时开放时，Worker 可能两边都发。
+- 有 2 条消息请 Router 转达，都合规。一次是接收方尚未启动，另一次是接收方被接管，`message_worker` 被拒。
+- 排进去之后没送到（`input_failed`、`input_unknown` 带 `from`）：0 次。
+
+**中途通知（`act`）**：21 条，两个 Coordinator 各一部分。
+
+- 被处理的延迟：全部在 1 秒内进了 batch，batch 里只有它或者再多 1 条。上线前中位数 2.5 分钟，最长 32 分钟。
+- 大多需要 Router 当场处理，例如请用户审阅、请求授权、发现发布阻断、请求暂停巡检或启动 Worker。偏进度的有 2–3 条，其中一条回应 Router 的追问，另一条在说明进度的同时提出请求。
+
+**暂时的结论**：不需要轮次上限，不需要限制 `advisor`；中途通知的默认值先不改。正式复查再看一次风险 8（两边都发导致重转），以及测试机排队消息的占比。

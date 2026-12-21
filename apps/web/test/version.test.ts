@@ -265,6 +265,36 @@ describe('版本闸门：查询', () => {
   });
 });
 
+it('先发出的版本查询不能解除后来收到的地址拒绝', async () => {
+  const pending = Promise.withResolvers<Response>();
+  const gate = new VersionGate({ fetch: () => pending.promise, client: CLIENT });
+  const earlier = gate.check();
+  await gate.inspect(json(403, { error: { code: 'web_host_forbidden' } }, versionHeaders(SAME)));
+  pending.resolve(json(200, SAME));
+  expect(await earlier).toEqual({ status: 'unreadable', reason: 'web_host_forbidden' });
+});
+
+it('本机明确地址拒绝会暂停，保留 API 正文，恢复不重发，代理的 403 仍按原规则处理', async () => {
+  const { host, fetch, business } = fakeHost();
+  const gate = new VersionGate({ fetch, client: CLIENT });
+  const refusal = { error: { code: 'web_host_forbidden', message: 'private' } };
+  const refused = { status: 'unreadable', reason: 'web_host_forbidden' };
+  host.query = () => new Response('Forbidden', { status: 403 });
+  expect(await gate.check()).toEqual({ status: 'unreadable' });
+  host.query = () => json(403, refusal, versionHeaders(SAME));
+  expect(await gate.check()).toEqual(refused);
+  await expect(gate.admit()).rejects.toBeInstanceOf(VersionMismatchError);
+  host.query = undefined;
+  await gate.check();
+  host.respond = () => json(403, refusal);
+  const response = await gate.fetch('/api/relay/join', { method: 'POST' });
+  expect(gate.state).toEqual(refused);
+  expect(await response.json()).toEqual(refusal);
+  await expect(gate.fetch('/api/relay/join', { method: 'POST' })).rejects.toBeInstanceOf(VersionMismatchError);
+  await gate.check();
+  expect(business()).toHaveLength(1);
+});
+
 describe('版本闸门：每个响应都核对', () => {
   it('请求发出后 Server 升级：响应头不同就不读业务内容，状态变为不一致，并补查一次完整版本', async () => {
     const { host, fetch } = fakeHost();
@@ -427,7 +457,8 @@ function behindHttpCache(fetch: (input: string, init?: RequestInit) => Promise<R
 describe('版本闸门与浏览器缓存', () => {
   it('升级前看过的报告（缓存一年）升级后再看：读得到正文，不拿旧响应头当成版本不一致，不反复恢复', async () => {
     const { host, fetch } = fakeHost();
-    host.respond = () => new Response('# 验证报告', { headers: { 'cache-control': 'private, max-age=31536000, immutable' } });
+    host.respond = () =>
+      new Response('# 验证报告', { headers: { 'cache-control': 'private, max-age=31536000, immutable' } });
     const cached = behindHttpCache(fetch);
     const open = (apiVersion: number) => {
       const gate = new VersionGate({ fetch: cached, client: { ...CLIENT, apiVersion } });

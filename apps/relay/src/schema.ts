@@ -35,3 +35,14 @@ export const memberEvents = sqliteTable('member_events', {
   createdAt: text().notNull(),
   syncedAt: text(),
 });
+export const capacity = sqliteTable('capacity', {
+  id: integer().primaryKey(),
+  hostLimit: integer().notNull(),
+  updatedAt: text().notNull(),
+});
+export const capacityChanges = sqliteTable('capacity_changes', {
+  id: integer().primaryKey(),
+  fromLimit: integer().notNull(),
+  toLimit: integer().notNull(),
+  createdAt: text().notNull(),
+});

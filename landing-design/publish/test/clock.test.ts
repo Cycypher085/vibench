@@ -49,9 +49,20 @@ test('retired clock path returns 404 without sampling, reflecting the nonce or u
   assert.equal(now.mock.callCount(), 0);
 });
 
-test('only the four business paths precede assets', async () => {
+test('only the ten business paths precede assets', async () => {
   const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
-  const business = ['/survey/submit', '/survey/resend', '/access/claim', '/access/ack'];
+  const business = [
+    '/survey/submit',
+    '/survey/resend',
+    '/survey/lookup',
+    '/survey/status',
+    '/survey/act',
+    '/survey/capacity',
+    '/access/claim',
+    '/access/ack',
+    '/access/admit',
+    '/access/capacity',
+  ];
   assert.deepEqual(config.assets.run_worker_first, business);
   for (const other of ['/', '/docs', '/survey', '/install.sh', path + '/', path + 'x', '/_ops/Clock'])
     assert.equal((await dispatch(request(other + '?n=' + nonce))).status, 404);

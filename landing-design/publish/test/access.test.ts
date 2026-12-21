@@ -2,7 +2,64 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import fixture from './access-sync.json' with { type: 'json' };
+import form from '../../survey/form.json' with { type: 'json' };
 import { setup, minute, day, digest, sample } from './support.ts';
+
+test('format switches preserve queued mail, retries, explicit resend and the original seven days', async () => {
+  for (const initial of [undefined, 'typeid']) {
+    const a = setup();
+    const format = (value?: string) => Object.assign(a.env, { ACCESS_CODE_FORMAT: value });
+    format(initial);
+    await a.submit();
+    const [g] = await a.claim();
+    assert.equal(Date.parse(g.expiresAt), a.settings.now() + 7 * day);
+    format(initial ? 'TYPEID' : 'typeid');
+    await a.register(g);
+    a.replies.push(503);
+    await a.tick();
+    const first = a.sent[0];
+    const code = first.body.text.split('\n')[0];
+    assert.ok((initial ? /^vb_[0-7][0-9abcdefghjkmnpqrstvwxyz]{25}$/ : /^ri_[A-Za-z0-9_-]{43}$/).test(code));
+    assert.equal(digest(code), g.tokenHash);
+    assert.ok(!JSON.stringify([g, a.all('SELECT * FROM grants'), a.all('SELECT * FROM mail_jobs')]).includes(code));
+    a.advance(60 * minute);
+    for (const retry of await a.claim()) await a.register(retry);
+    await a.tick();
+    assert.deepEqual(a.sent[1], first);
+    a.advance(5 * minute);
+    await a.resend();
+    const [again] = await a.claim();
+    assert.equal(again.grantId, g.grantId);
+    assert.equal(again.expiresAt, g.expiresAt);
+    await a.register(again);
+    await a.tick();
+    assert.deepEqual(a.sent[2].body, first.body);
+    a.advance(Date.parse(g.expiresAt) - a.settings.now());
+    await a.submit();
+    const [fresh] = await a.claim();
+    assert.notEqual(fresh.grantId, g.grantId);
+    await a.register(fresh);
+    await a.tick();
+    assert.ok(a.sent[3].body.text.startsWith(initial ? 'ri_' : 'vb_'));
+  }
+});
+
+test('v4 stores both empty arrays and grants access independently of tool use', async () => {
+  for (const tools of [[], ['dsh', 'ampcode']]) {
+    const a = setup();
+    const answers = { ...sample.answers, tools };
+    assert.equal((await a.submit({ answers: { ...answers, orchestration: ['none'] } })).status, 400);
+    assert.equal(a.all(`SELECT * FROM answers WHERE form_version=${form.version}`).length, 0);
+    assert.deepEqual(await a.claim(), []);
+    assert.equal((await a.submit({ answers })).status, 204);
+    const rows = a.all(`SELECT answers FROM answers WHERE form_version=${form.version}`);
+    assert.deepEqual(
+      rows.map((row) => JSON.parse(row.answers)),
+      [answers],
+    );
+    assert.equal((await a.claim()).length, 1);
+  }
+});
 
 test('v1 migration, manual list/done, no implicit consent or auto-upgrade', async () => {
   const admin = await import('../answers.ts');
@@ -31,7 +88,6 @@ test('disabled service saves only answers, no delayed campaign', async () => {
     { MAIL_ENABLED: 'false' },
     { ACCESS_SYNC_SECRET: '' },
     { ACCESS_KEY: '' },
-    { MAIL_DAILY_LIMIT: '0' },
   ]) {
     const a = setup();
     const saved = { ...a.env };
@@ -128,6 +184,7 @@ test('seed 417: casing, concurrent submissions, one lease, accepted only after a
 test('suspension, reordered events, refusal, expiry and deletion', async () => {
   const admin = await import('../answers.ts');
   const a = setup();
+  Object.assign(a.env, { ACCESS_CODE_FORMAT: 'typeid' });
   await a.submit();
   const [g] = await a.claim();
   const event = (n: number) => a.ack({ ...fixture.events[n], memberId: g.memberId });
@@ -201,9 +258,9 @@ test('retry with identical payload and key, stop after 24 hours, permanent error
   }
 });
 
-test('rolling budgets and redeemed members cannot be bypassed by new answers', async () => {
+test('the flood ceiling and redeemed members cannot be bypassed by new answers', async () => {
   const a = setup();
-  a.env.MAIL_DAILY_LIMIT = '3';
+  a.settings.ceiling = 3;
   await a.submit();
   const [g] = await a.claim();
   await a.register(g);
@@ -224,9 +281,9 @@ test('rolling budgets and redeemed members cannot be bypassed by new answers', a
   assert.equal(a.sent.length, 3);
 });
 
-test('actual sends observe rolling budget even after a relay outage', async () => {
+test('actual sends observe the flood ceiling even after a relay outage', async () => {
   const a = setup();
-  a.env.MAIL_DAILY_LIMIT = '1';
+  a.settings.ceiling = 1;
   await a.submit();
   a.advance(day);
   await a.submit({ email: 'delayed@example.org' });
@@ -315,7 +372,7 @@ test('admin lookup hides PII, allows answer-only deletion and keeps suspension a
   const [row] = lookup();
   assert.equal(row.mail_state, 'accepted');
   assert.equal(row.provider_id, 'provider-123');
-  assert.doesNotMatch(JSON.stringify(row), /@|private|ri_|token_hash|sealed_code/);
+  assert.doesNotMatch(JSON.stringify(row), /@|private|ri_|vb_|token_hash|sealed_code/);
   a.sql.exec(admin.deleteAnswerSQL(3));
   assert.equal(lookup()[0].mail_state, 'accepted');
   await a.ack({ ...fixture.events[1], memberId: g.memberId });

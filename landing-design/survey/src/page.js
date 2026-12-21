@@ -57,11 +57,17 @@ function choices(group, id, q) {
     extra.hidden = !grid.querySelector('[value=other]').checked;
   };
 }
-function question(id, title, info) {
+function question(id, title, info, description) {
   const group = add($('#questions'), 'fieldset');
   group.id = id;
   const legend = add(group, 'legend', title);
-  if (info) add(legend, 'small', text(info));
+  if (info) add(legend, 'small', info);
+  if (description) {
+    const detail = add(group, 'p', description);
+    detail.id = id + '-description';
+    detail.className = 'description';
+    group.setAttribute('aria-describedby', detail.id);
+  }
   add(group, 'p').className = 'error';
   return group;
 }
@@ -78,11 +84,11 @@ function heading(title, intro) {
 function render() {
   heading('title', text('intro'));
   for (const [id, q] of Object.entries(form.questions)) {
-    const group = question(id, q.title, q.type === 'single' ? null : q.type);
+    const group = question(id, q.title, q.hint ?? (q.type === 'counts' ? text('counts') : null), q.description);
     if (q.type === 'counts') counts(group, q);
     else choices(group, id, q);
   }
-  const note = add(question('message', text('message'), 'optional'), 'textarea');
+  const note = add(question('message', text('message'), text('optional')), 'textarea');
   Object.assign(note, { name: 'message', maxLength: form.messageMax, rows: 3 });
   note.setAttribute('aria-label', text('message'));
   const email = add(question('email', text('email')), 'input');
@@ -189,11 +195,20 @@ async function requestResend(email) {
     resend.textContent = text('resend');
   }
 }
-function receipt(email, paused) {
+function receipt(email, paused, queue = 'open') {
   page.hidden = true;
-  heading(paused ? 'recorded' : 'success', paused ? text('paused') : text('sent').replace('{email}', () => email));
+  $('#queue').hidden = true;
+  const sentence = { full: form.status.receiptFull, checking: form.status.receiptChecking }[queue];
+  heading(
+    paused ? 'recorded' : 'success',
+    paused ? text('paused') : (sentence ?? text('sent').replace('{email}', () => email)),
+  );
   $('section').hidden = false;
   $('#again').hidden = paused;
+  $('#check').hidden = paused;
+  $('#check').textContent = form.status.open;
+  $('#check').onclick = () => openStatus(email);
+  $('#upgrade').textContent = sentence ? form.status.upgrade : '';
   feedback.textContent = '';
   resend.onclick = () => requestResend(email);
   $('h1').focus();
@@ -202,6 +217,7 @@ function receipt(email, paused) {
 retry.onclick = () => {
   $('section').hidden = true;
   heading('title', text('intro'));
+  $('#queue').hidden = false;
   page.hidden = false;
   $('[name=consent]').checked = false;
   const email = $('input[type=email]');
@@ -218,7 +234,8 @@ page.onsubmit = async (event) => {
   button.textContent = text('pending');
   try {
     const response = await post('/survey/submit', body);
-    if (response.status === 204 || response.status === 503) receipt(body.email, response.status === 503);
+    if (response.status === 204 || response.status === 503)
+      receipt(body.email, response.status === 503, response.headers.get('x-queue') ?? 'open');
     else if (response.status === 400) errors((await response.json()).fields);
     else alertBox.textContent = text(response.status === 429 ? 'limited' : 'failed');
   } catch {

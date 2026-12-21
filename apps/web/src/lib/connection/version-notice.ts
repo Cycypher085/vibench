@@ -44,6 +44,8 @@ export function upgradeNotice(direction: 'mixed' | 'host_older' | 'web_older', p
         copy,
       };
 }
+export const WEB_ADDRESS_GUIDE =
+  '请在运行 Vibench 的 Mac 上，用安装时显示的地址打开网页。也可以用 localhost 或 127.0.0.1 加上网页端口（默认 4638）。目前不支持通过局域网 IP 访问。';
 const REFRESH = { kind: 'refresh', label: '刷新' } as const;
 const FORCE_REFRESH = { kind: 'force_refresh', label: '仍然刷新' } as const;
 const RECHECK = { kind: 'recheck', label: '重新检查' } as const;
@@ -64,6 +66,14 @@ export function versionNotice(
   const local = mode.kind === 'local';
   const ours = `${local ? '页面' : '网页'} ${webBuild === undefined ? pairText(client) : buildText(client, webBuild)}`;
   if (state.status === 'unreadable') {
+    if (local && state.reason === 'web_host_forbidden')
+      return {
+        tone: 'danger',
+        title: '无法用这个地址访问 Vibench',
+        body: WEB_ADDRESS_GUIDE,
+        versions: [],
+        action: RECHECK,
+      };
     return local
       ? {
           tone: 'danger',

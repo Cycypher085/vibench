@@ -9,8 +9,10 @@
 <main>
 <a class="brand" href="/">Vibench</a>
 <noscript>NOSCRIPT</noscript>
+<div class="kicker" id="kicker" hidden></div>
 <h1 tabindex="-1"></h1>
 <p id="intro"></p>
+<div id="queue" hidden></div>
 <form novalidate method="post" action="/survey/submit" hidden>
 <input name="website" hidden tabindex="-1" autocomplete="off">
 <div id="questions"></div>
@@ -27,6 +29,8 @@
 <button type="submit"></button>
 </form>
 <section hidden>
+<p id="upgrade" class="note"></p>
+<button id="check" type="button"></button>
 <div id="again">
 <p id="wait"></p>
 <button id="resend" type="button"></button>
@@ -36,6 +40,7 @@
 <p id="support"></p>
 <a id="back" href="/#install"></a>
 </section>
+<section id="status" hidden></section>
 </main>
 </body>
 </html>

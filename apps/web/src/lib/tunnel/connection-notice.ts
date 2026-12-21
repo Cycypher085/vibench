@@ -25,7 +25,7 @@ export interface ConnectionNotice {
   relay?: string;
 }
 
-/** The menu's first line: how the page reaches its host, or what is wrong with it. */
+/** How the page reaches its host, or what is wrong with it. */
 export interface MenuLine {
   tone: 'ok' | 'caution' | 'danger';
   label: string;
@@ -361,8 +361,13 @@ export function switchingLine(state: ConnectionState): string | undefined {
   return `正在切换到${state.switching === 'direct' ? '直连' : '中转'}，连上后自动换过去`;
 }
 
+export function connectionWay(tunnel: ConnectionState | undefined): string {
+  if (!tunnel) return '本机访问';
+  return tunnel.path === 'direct' ? '直连' : '经中转';
+}
+
 /**
- * The menu's first line. `away`: which of the two the page is saying is down, so that a drop within
+ * The menu's connection line. `away`: which of the two the page is saying is down, so that a drop within
  * its two seconds is not said here either (lib/connection-signal.ts); undefined while it says none.
  */
 export function menuLine(tunnel: ConnectionState | undefined, away: 'tunnel' | 'push' | undefined): MenuLine {
@@ -371,7 +376,7 @@ export function menuLine(tunnel: ConnectionState | undefined, away: 'tunnel' | '
   if (away === 'tunnel') return { tone: tunnel.stopped ? 'danger' : 'caution', label: statusLabel(tunnel.status, true) };
   if (tunnel.status === 'version_blocked') return { tone: 'caution', label: statusLabel(tunnel.status) };
   const rtt = latency(tunnel);
-  const way = tunnel.path === 'direct' ? '直连' : '经中转';
+  const way = connectionWay(tunnel);
   return { tone: 'ok', label: `${way} · 已连接`, ...(rtt ? { detail: rtt } : {}) };
 }
 

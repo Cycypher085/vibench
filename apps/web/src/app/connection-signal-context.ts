@@ -13,7 +13,7 @@ export function useConnectionLevel(): ConnectionSignal['level'] {
   return useContext(ConnectionLevelContext);
 }
 
-/** The menu's first line. */
+/** The connection entry in the Coordinator and Signal Box menus. */
 export function useConnectionMenuLine(): MenuLine | undefined {
   return useContext(ConnectionMenuContext);
 }

@@ -312,7 +312,12 @@ async function menuLinks(phone: boolean, old: boolean) {
       ...(phone ? [v1.projects()] : []), v1.prompts(), v1.agents(), v1.devices(), v1.appearance(), v1.account(),
     ]);
   } else {
-    expect(urls).toEqual([paths.account(), paths.connection(), paths.devices(), paths.storage(), v1.home()]);
+    expect(urls).toEqual([paths.account(), paths.devices(), paths.storage(), paths.connection(), v1.home()]);
+    expect(within(menu).getByRole('menuitem', { name: '登录与通知' })).toHaveAttribute('href', paths.account());
+    expect(within(menu).getByRole('menuitem', { name: /连接方式.*本机访问/ })).toHaveAttribute(
+      'href',
+      paths.connection(),
+    );
   }
   return menu;
 }

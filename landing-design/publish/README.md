@@ -1,6 +1,14 @@
 # vibench.dev 整站
 
-用仓库已有的依赖和 Node 24，在本目录执行。调查页文案、题目、选项和意图都在 `../survey/form.json`。改题或改邮箱旁的同意说明要递增 version，保留旧选项编号的含义。旧版答卷按原始编号显示，按 Git 历史查当时的文字。
+用 Node 24，在本目录执行 `pnpm --ignore-workspace install --frozen-lockfile`。Worker 独立锁定 typeid-js 1.2.0（Apache-2.0），间接依赖 uuid 10.0.0（MIT，上游已停止维护）。页面测试还用仓库已有的 Playwright。调查页文案、题目、选项和意图都在 `../survey/form.json`。改题或改邮箱旁的同意说明要递增 version，保留旧选项编号的含义。旧版答卷按原始编号显示，按 Git 历史查当时的文字。
+
+## 准入码格式
+
+默认继续签发 `ri_`。只有 Worker 变量 `ACCESS_CODE_FORMAT` 严格等于 `typeid` 时，公开和受限申请的新授权才会签发 29 字符的 `vb_` 码。用 TypeID 编码独立的 16 字节随机数，不使用带时间戳的默认生成器。手工邀请不变。邮件模板仍为 v2，无需迁移数据库。
+
+发布本版调查站及开启新格式均须另行批准。先确认兼容中转已部署，兼容稳定版及匹配的托管 Web 已公开，安装、升级均可用，双格式兼容矩阵已通过。1.1.1、1.1.2 或仅 live/nightly 都不满足条件。还要用原反馈的邮件客户端打开本地纯文本样信，分别双击前缀和后缀，复制粘贴均得到完整 29 字符才可切换。未验或选区截断时保持关闭。
+
+回退只移除 `ACCESS_CODE_FORMAT`，保留双格式接收、D1 和原密钥。排队、重试和重发仍使用原码与原七天期限。已有新码的收件人仍需兼容版本。切换前后只核对登记、投递、失败汇总，不记录明文码。
 
 ## 只在本地预览
 
@@ -31,7 +39,13 @@ mise exec -- node test/local.ts --public-paused
 
 在 publish 目录运行 `WRANGLER="$WRANGLER" mise exec -- node --test test/workerd.mjs`，用 Wrangler 随附的 Miniflare、workerd 和内存 D1 验证签名登记、Cron 首试与假投递。可指定 `TRIAL_BUNDLE` 为本地预演生成的 Worker 入口文件。所有出站都由测试接管。受限试发在首试前只记录固定异常类别 `trial_unseal`、`trial_render`、`trial_sql_depth`、`trial_consume`，不写原始异常。首试提交后的异常仍按可能已发处理。
 
-local-d1 通过 Wrangler 的本地 D1 绑定跑真实 SQL、签名请求和假发送器，验证漏写回滚、并发、时间戳和一次投递，然后模拟兑换并切本地 public。公开暂停时 v3 三次业务请求均为 503，多两份答卷，任务数不变。每轮用新目录。
+问卷 v4 的 `tools` 和 `orchestration` 选填，提交时必须带数组。统计时将这两题的空数组与旧版的 `["none"]` 都计为「都没用过」。`personal_agents` 必须非空，`none` 只能单选。未来意向 `personal_agent_intent` 独立必答。旧答卷不回填，统计新增题目或选项时排除未提供它们的版本。邮件模板仍为 v2。
+
+local-d1 通过 Wrangler 的本地 D1 绑定跑真实 SQL、签名请求和假发送器，验证漏写回滚、并发、时间戳和一次投递，然后模拟兑换并切本地 public。公开暂停时 v4 三次业务请求均为 503，多两份答卷，任务数不变。每轮用新目录。
+
+## 1.1.2 官网发布
+
+2026-12-21 从 `1038a01ea` 组装首页和文档，版本 `c554d46e` 全量上线，回退点为 `326f3427`。两版的 Worker、问卷 v3 和开放配置相同。已核对 D1 public、邮件投递开启、滚动 24 小时限额 8、四条业务路由和每分钟 Cron。安装地址仍单跳至 app 站。
 
 ## 1.1.1 正式开放与停发恢复
 
@@ -121,7 +135,7 @@ RETURNING state;
 - 同源 JSON POST /survey/submit 保留原字段，version 与 `../survey/form.json` 一致。v1 永远不自动投递，v2 起必须额外传 `consent: true`。旧页面收到 400 且 fields 含 form 时提示刷新。POST /survey/resend 只收 `{email}`。两个入口共享按 IP 的每分钟五次限制，超限返回 429。地址去首尾空格、忽略 ASCII 大小写，保留点和加号。
 - 204 表示已收请求。重复、停用、已兑换、可疑、超过邮箱或全局配额等统一回应。诱捕字段非空或用时不足三秒只进待核。暂停时新版答卷仍入库，两个入口均返回 503，不积压补发。恢复后须重新申请或对现有资格显式重发。
 - 邮件配置读取表单顶层 `mail: {version: 2, subject: string, text: string}`，每次改文案递增邮件版本。换版前核对旧模板的在途任务，版本不匹配时投递会转入人工核查（manual/configuration）。正文只允许 `{{code}}` 和 `{{expiresAt}}` 各一次，码独占一行，到期时间为 UTC ISO 字符串，地址写成固定文字。模板只接收这两个值。测试用 `createWorker({version, template, now, send})` 注入假时钟、模板及发送器，见 test/access.test.ts。
-- 发信默认关闭。`wrangler.jsonc` 中的 `MAIL_FROM` 为 `Vibench <vibench@intake.llc>`。`intake.llc` 是维护者的公司，其基础设施可供旗下各产品共用。先核对中转、备份和调查说明已就绪，在 Resend 确认发件域 `intake.llc` 已验证，配置获批的正整数 MAIL_DAILY_LIMIT。通过 Worker secrets 分别提供仅发送的 RESEND_API_KEY、中转专用 ACCESS_SYNC_SECRET 和独立随机 32 字节的小写 hex ACCESS_KEY。ACCESS_KEY_VERSION 与临时副本匹配，轮换前处理存量七天有效码。环境文件操作只用 envops。经授权完成指定收件人测试后再开启正式 MAIL_ENABLED（字符串 true）。保持请求日志关闭，禁止记录请求体、签名、邮箱、码和服务错误原文。
+- 发信默认关闭。`wrangler.jsonc` 中的 `MAIL_FROM` 为 `Vibench <vibench@intake.llc>`。`intake.llc` 是维护者的公司，其基础设施可供旗下各产品共用。先核对中转、备份和调查说明已就绪，在 Resend 确认发件域 `intake.llc` 已验证，受限试发仍要配置获批的 MAIL_DAILY_LIMIT；公开模式不读它。通过 Worker secrets 分别提供仅发送的 RESEND_API_KEY、中转专用 ACCESS_SYNC_SECRET 和独立随机 32 字节的小写 hex ACCESS_KEY。ACCESS_KEY_VERSION 与临时副本匹配，轮换前处理存量七天有效码。环境文件操作只用 envops。经授权完成指定收件人测试后再开启正式 MAIL_ENABLED（字符串 true）。保持请求日志关闭，禁止记录请求体、签名、邮箱、码和服务错误原文。
 - 每个邮箱五分钟一次，滚动 24 小时最多三次。登记和显式重发使用同一有效码，重发另建投递任务。每次发送前中转重新确认。每分钟定时处理最多五封。超时、限流和临时故障以 1、2、4、8 分钟退避，最多五次，首试后 24 小时前一分钟截止。任务 ID 是 [Resend 幂等键](https://resend.com/docs/dashboard/emails/idempotency-keys)。重试核对完整请求摘要。关闭发信后保留定时清理，待发任务转 manual，不自动追发。中转状态回传仍开启。停用与投递同时发生时可能收到一封已经无法使用的邮件。
 
 ### 核对和删除
@@ -134,6 +148,19 @@ RETURNING state;
 | `node answers.ts lookup` | 按邮箱看迁移后答卷编号、成员、资格及投递状态。迁移前答卷仍用人工路径。用 member_id 在中转私有管理工具查主机。waiting、claimed、ready、sending 依次为待核对、租约中、已确认、投递中。accepted 仅代表受理。failed 停止重试，manual 需人工核查服务记录，cancelled 已失效。时间戳单位为毫秒。 |
 | `node answers.ts delete-answer 12` | 仅删除指定未标记答卷，不改变成员、邮件和主机。已人工发码的旧记录须先单独核对资格关联。 |
 | `node answers.ts erase` | 核实本人确实要求退出后，按成员编号先在中转停用。等 lookup 确认 suspended 再执行。删除同地址答卷、收件地址、资格副本和投递记录，保留不可用于发信的地址 SHA-256 摘要以防绕过停用。摘要仍属敏感数据。另行处理邮件服务已有记录及备份保留期，不会关闭主机自己的直连。 |
+
+## 中转队列（迁移 0006，随队列版发布）
+
+一条队列，成员唯一：`queue` 表每个成员一行，状态 `unchecked`（容量未知，保留原顺序）、`waiting`、`offering`（通知已排队、未获受理）、`held`（名额保留，`hold_until` 到期不再占位）、`timeout`、`failed`（通知未能送出，等运维核对）。顺序全在 `worker/queue.ts` 的 `order()`：优先队列是 `apply_seq <= 300` 且 `now < first_expires_at` 的成员，按 `pkey`、入队时间；其余按普通排位时间，其中从优先转来的是 `first_expires_at`（从队尾开始），其余是入队时间。`first_expires_at` 只在首次建成员时写，之后换码、重填都不改。`reference()` 是按时间线重放的独立实现，测试用固定种子对照。
+
+- **入队**：提交时中转已满（容量报告 3 分钟内有效，且已用数达上限、没有未许诺空位，或已有人在等）就入队；报告过期则记 `unchecked`，之后报告到达时按原顺序转 `waiting` 或在未满时删除。有效码到中转遇满由 `POST /access/admit` 入队。同一成员只有一行，重复请求不多排。
+- **放行**：`POST /access/admit` 只回 `admit` 或 `queued`。有未过期保留的人、或没有人排在前面且有未被许诺的空位的新人可放行，其余入队。样例见中转仓库 `apps/relay/test/fixtures/admission-sync.json`（只读，两端共用）。`POST /access/capacity` 报告上限和已用数。
+- **递补**：每分钟 Cron 先结束到期保留，再按「上限 − 已用 − 已许诺」通知对应人数。通知经邮件服务受理才开始 48 小时；没受理不占时间。通知失败转 `failed`，名次保留，用 `node answers.ts queue` 看数量，核对后 `node answers.ts queue-retry <成员编号>`。
+- **查看申请**：`POST /survey/lookup`（始终 204，只有该邮箱的主人收到 6 位验证码，15 分钟，最多错 5 次，单次有效；同邮箱 2 分钟冷却、每小时 5 次）、`POST /survey/status`（邮箱 + 验证码，或票据；票据 15 分钟）、`POST /survey/act`（`resend`、`replace`、`resume`）。失败回应一律相同的空 403。`POST /survey/capacity` 只回 `full`/`open`/`checking`，提交的 204 在响应头 `X-Queue` 里带同一个值，旧页面不读它。
+- **邮件**：验证码和放行通知在 `notices` 表，用同一个 Cron、同一个 Resend 和 `Idempotency-Key`；模板在 `form.json` 的 `notices`，只含验证码或不含占位符，不含准入码。
+- **去掉固定任务门槛**：公开模式不再读 `MAIL_DAILY_LIMIT`（它只用于受限试发）。保留同邮箱 5 分钟冷却、24 小时 3 封、每 IP 每分钟 5 次、服务商退避和受限停发；另有全站 24 小时 2000 封的防洪上限（`Settings.ceiling`），只防刷，不是配额。
+- **迁移 0006** 为成员回填到达序号 `apply_seq`（按成员行先后，排除试发成员）和首枚码期限（该成员最早一枚码的到期时间）。不入队、不发信、不改答卷。重复执行会因列已存在而失败，不会重新编号。恢复旧备份后执行本迁移得到同样的编号。
+- **同步已使用与撤销**：中转的 `redeemed`、`suspended` 事件删除该成员的排位；`erase` 删除成员时排位、验证码、票据、通知随外键一起清除。
 
 ## 官方中转同步 v1
 
@@ -151,6 +178,7 @@ X-Access-Nonce 的值
 时差最多 60 秒，D1 跨路由去重，签名错误、过期或重放返回 401。业务重试重新签名并更换 nonce。未知版本或结构错误返回 400。服务未配置返回 503。
 
 - /access/claim 发送 claim.body。200 返回 claim.response 格式，grants 最多 5 条，可为空。每条租约 60 秒，所有 ID 均为小写 UUID v4。七天期限以 UTC ISO 毫秒表示。tokenHash 沿用中转 hashSecret('invite', code)，即 SHA-256(UTF-8("vibench-relay:invite:v1" + NUL + code)) 小写 hex。code 为 ri_ 加 32 随机字节的无填充 base64url。
+- /access/admit 和 /access/capacity 是同一份签名与重放保护：[中转仓库的样例](../../apps/relay/test/fixtures/admission-sync.json)含请求体、签名和答复形状，只有编号和计数。admit 的 body 严格五个字段，不认的成员或资格回 404，从不猜一个答案。
 - /access/ack 每次发一个对象。登记成功发 ack.body，revision 必须为 expectedRevision + 1。重发、重试或租约回收会再次领取相同 grantId、摘要、期限和原始 expectedRevision。先核对原请求内容和当前资格，仍然有效才按原 revision 回 registered。其余发 rejected（带当前 revision，允许 0），结束本次申请。若版本更高，Worker 记为 unknown，允许同版本的状态事件补全，只有新提交才能使用新版本登记。丢回执后不得重新创建资格。
 - events 是独立的成员状态回传，不带租约和 grantId。兑换发 redeemed，停用发 suspended，恢复、撤旧换机或撤销后允许新申请发 open。若主动推进版本处理到期也发 open。状态变更必须在中转持久化后逐条重试至 204。revision 为成员单调递增安全整数，登记以外事件从 1 起。Worker 只应用更新的版本，清除旧码且不自动申请。成功、重复、已删除、迟到或租约失效均回 204。失效租约由下一次 claim 恢复。
 
@@ -160,6 +188,6 @@ X-Access-Nonce 的值
 
 发布前取得授权，按上文核对现行配置。有新迁移时先备份和预演，确认后运行 `cf d1 migrations apply "$(jq -r '.d1_databases[0].database_id' wrangler.jsonc)" --dir worker/migrations`。不要重复建库或绑定域名。
 
-运行 `uv run --no-project python -B assemble.py`。首发用 cf 1.1.0，在独立临时目录按原结构复制 publish 下的 dist、worker、wrangler.jsonc 和相邻 survey 下的 form.json。在副本的 publish 目录安装 cf 和 wrangler 4，执行 `cf migrate`，在生成的 cloudflare.config.ts 中设置 worker.domains 为 `["vibench.dev"]`。迁移目录通过上述命令的 --dir 指定。核对转换提示、原兼容日期和唯一兼容开关 `fetch_redirect_error`、四条业务优先路由、每分钟定时任务、获批的模式及投递开关和额度、绑定和依赖后移除生成的迁移阻断语句。执行 `cf deploy --dry-run`，确认只有原有七个文件和 dist/docs/ 下每页一份 HTML、docs.css、docs.js（首批共 19 个文件，不含 .source-hash），再执行 `cf deploy`。
+运行 `uv run --no-project python -B assemble.py`。首发用 cf 1.1.0，在独立临时目录按原结构复制 publish 下的 dist、worker、wrangler.jsonc、package.json、pnpm-lock.yaml 和相邻 survey 下的 form.json。在副本的 publish 目录先运行 `pnpm --ignore-workspace install --frozen-lockfile`，另备 cf 和 wrangler 4，执行 `cf migrate`，在生成的 cloudflare.config.ts 中设置 worker.domains 为 `["vibench.dev"]`。迁移目录通过上述命令的 --dir 指定。核对转换提示、原兼容日期和唯一兼容开关 `fetch_redirect_error`、四条业务优先路由、每分钟定时任务、获批的模式及投递开关和额度、绑定和依赖后移除生成的迁移阻断语句。执行 `cf deploy --dry-run`，确认只有原有七个文件和 dist/docs/ 下每页一份 HTML、docs.css、docs.js（首批共 19 个文件，不含 .source-hash），再执行 `cf deploy`。
 
 保持请求日志、预览地址和 workers.dev 关闭。上线后验证首页演示、文档、安装跳转，并按当前模式核对调查页和业务路由。

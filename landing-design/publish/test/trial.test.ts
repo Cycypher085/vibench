@@ -60,6 +60,18 @@ function trial(arm = true, history?: Parameters<typeof setup>[2]) {
   return { ...a, env, state, snapshot, stop, submitTrial };
 }
 type Trial = ReturnType<typeof trial>;
+test('restricted application keeps its TypeID through rollback before registration', async () => {
+  const a = trial();
+  Object.assign(a.env, { ACCESS_CODE_FORMAT: 'typeid' });
+  assert.equal((await a.submitTrial()).status, 204);
+  Object.assign(a.env, { ACCESS_CODE_FORMAT: undefined });
+  const [g] = await a.claim();
+  await a.register(g);
+  await a.tick();
+  const code = a.sent[0].body.text.split('\n')[0];
+  assert.ok(/^vb_[0-7][0-9abcdefghjkmnpqrstvwxyz]{25}$/.test(code));
+  assert.equal(digest(code), g.tokenHash);
+});
 async function denied(a: Trial, action: () => Promise<Response>) {
   const before = a.snapshot();
   const res = await action();
@@ -142,7 +154,7 @@ test('qualification, contention, no partial batch even on ignored insert', async
   for (const sql of [
     "UPDATE answers SET invited_at='x' WHERE id=1",
     "INSERT INTO withdrawn VALUES('" + sha(target) + "')",
-    "INSERT INTO members VALUES('old','" + sha(target) + "','" + target + "',2,0,'open')",
+    "INSERT INTO members(id,email_key,recipient,consent_version,relay_revision,relay_state) VALUES('old','" + sha(target) + "','" + target + "',2,0,'open')",
     'CREATE TRIGGER skip BEFORE INSERT ON mail_jobs BEGIN SELECT RAISE(IGNORE); END',
     "CREATE TRIGGER abort BEFORE INSERT ON grants BEGIN SELECT RAISE(ABORT,'test'); END",
   ]) {
@@ -240,7 +252,7 @@ test('one attempt only, including uncertain responses, cross-day public cannot r
   }
 });
 function backlog(a: Trial, state: string, created: number, attempt: number | null) {
-  a.sql.exec("INSERT INTO members VALUES('m','k','old@example.org',2,1,'registered')");
+  a.sql.exec("INSERT INTO members(id,email_key,recipient,consent_version,relay_revision,relay_state) VALUES('m','k','old@example.org',2,1,'registered')");
   a.sql.prepare("INSERT INTO grants VALUES('g','m',NULL,0,'h','s','1',?,'registered')").run(end + day);
   a.sql
     .prepare(
@@ -354,7 +366,7 @@ test('delivery requires positive spend proof, exact payload and ten seconds rema
     assert.equal(a.sent.length, 0);
   }
 });
-test('new public grant budget survives trial erasure and stale resend with same grant stays excluded', async () => {
+test('stale resend with a trial grant stays excluded and the erased trial leaves no gate on public applicants', async () => {
   const a = await ready();
   await a.tick();
   a.stop();
@@ -375,9 +387,7 @@ test('new public grant budget survives trial erasure and stale resend with same 
   await b.ack({ ...fixture.events[1], memberId: b.g.memberId });
   b.sql.exec("DELETE FROM members; UPDATE survey_trial_current SET state='public'");
   b.env.SURVEY_MODE = 'public';
-  await b.submit({ email: 'fresh@example.org' });
-  assert.deepEqual(await b.claim(), []);
-  b.advance(day);
+  // Public mode has no fixed task gate any more: an erased trial leaves nothing that holds back the first real applicant.
   await b.submit({ email: 'fresh@example.org' });
   assert.equal((await b.claim()).length, 1);
 });
@@ -399,7 +409,7 @@ function withPreviousAttempt(age: number) {
     db.prepare('UPDATE survey_trial SET claimed_at=?,registered_at=?').run(at, at);
     db.prepare("UPDATE survey_trial SET state='spent',attempted_at=?").run(at);
     db.prepare("UPDATE survey_trial SET state='stopped',stopped_at=?").run(at + 1);
-    db.prepare("INSERT INTO members VALUES(?,?,?,2,1,'registered')").run(oldMember, sha(target), target);
+    db.prepare("INSERT INTO members(id,email_key,recipient,consent_version,relay_revision,relay_state) VALUES(?,?,?,2,1,'registered')").run(oldMember, sha(target), target);
     db.prepare("INSERT INTO grants VALUES(?,?,NULL,0,'old','sealed','1',?,'registered')").run(
       oldGrant,
       oldMember,

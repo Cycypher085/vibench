@@ -1,6 +1,7 @@
 import { randomToken, Store } from './store.ts';
 import { defaults, type RelayConfig, type Limits } from './config.ts';
 import { addressKey, Bucket, Rates } from './limits.ts';
+import type { AdmitInput } from './sync.ts';
 import { parseRelayText, relayFirstSchema, relayControlSchema, relayCloseCodes, relayErrorCodes, RELAY_RECORD_MAX_BYTES,
   type RelayFirst, type RelayControl, type RelayServer, type RelayErrorCode } from '@vibench/connection/relay';
 
@@ -14,7 +15,16 @@ export interface Peer {
 }
 type HostMessage = Extract<RelayFirst, { kind: 'host' }>;
 /** ip: the address key (addressKey) that per-address limits count. pings: its WS-level ping bucket, made at the first ping. */
-interface Client { peer: Peer; ip: string; since: number; role: 'pending' | 'control' | 'device' | 'attach'; host?: Host; pair?: Pair; pings?: Bucket }
+interface Client { peer: Peer; ip: string; since: number; role: 'pending' | 'joining' | 'control' | 'device' | 'attach'; host?: Host; pair?: Pair; pings?: Bucket; outcomes?: boolean; join?: Join }
+/** One join waiting for, or running, its turn: the checks and the redeem happen one join at a time. */
+interface Join { client: Client; invite: string; link?: { memberId: string; grantId: string }; deadline: number; controller: AbortController; done: boolean }
+/** Asks the survey site whether a member may take a seat now. Rejects on any failure. */
+export type Checker = (input: AdmitInput, signal: AbortSignal) => Promise<'admit' | 'queued'>;
+/** What a client that did not offer the join outcomes (RELAY_JOIN_OUTCOMES) is told instead: codes its strict reader knows. */
+const legacy: Partial<Record<RelayErrorCode, [RelayErrorCode, number]>> = {
+  relay_full: ['capacity', 60000], relay_waiting: ['capacity', 60000], relay_full_manual: ['capacity', 60000],
+  relay_checking: ['service_unavailable', 5000], invite_expired_linked: ['invite_expired', 0],
+};
 /** replies: answers (reject, device_state) the relay's incoming messages still allow without spending the control bucket. */
 interface Host { id: string; generation: string; control: Client; versions: HostMessage['versions']; bucket: Bucket; replies: number; lastPong: number; lastPing: number; nonce?: string; pairs: Set<Pair> }
 /** throttled: the source is over its byte rate; its socket stays paused until the bucket debt is repaid. */
@@ -35,18 +45,19 @@ export class Relay {
   private queuedBytes = 0; private queuePeak = 0; private bytes = 0; private replacements = 0; private disconnects = 0; private staleControl = 0; private throttles = 0;
   private attachCount = 0; private attachTotalMs = 0; private attachMaxMs = 0;
   private flow = new Map<string, { up: number; down: number }>();
+  private joins: Join[] = []; private joining = false; private readonly checker?: Checker;
   private lastFlush: number; private lastSeen: number; private lastReport: number;
-  constructor(store: Store, config: RelayConfig = {}, now: () => number = Date.now) {
-    this.store = store; this.now = now;
+  constructor(store: Store, config: RelayConfig = {}, now: () => number = Date.now, checker?: Checker) {
+    this.store = store; this.now = now; this.checker = checker;
     this.config = { ...defaults, ...config }; this.log = config.log ?? (() => {});
     this.rates = new Rates(this.config.rateKeys); this.lastFlush = this.lastSeen = this.lastReport = now();
   }
-  accept(peer: Peer, address: string): boolean {
+  accept(peer: Peer, address: string, outcomes = false): boolean {
     const ip = addressKey(address); const pending = [...this.clients.values()].filter(c => c.role === 'pending');
     if (pending.length >= this.config.pendingGlobal || pending.filter(c => c.ip === ip).length >= this.config.pendingPerIp) {
       this.error(peer, 'capacity'); return false;
     }
-    this.clients.set(peer, { peer, ip, role: 'pending', since: this.now() }); return true;
+    this.clients.set(peer, { peer, ip, role: 'pending', since: this.now(), outcomes }); return true;
   }
   /**
    * A WS-level ping; true when the caller should answer it. Heartbeats in this protocol are JSON or tunnel frames, so no
@@ -84,8 +95,7 @@ export class Relay {
     const c = this.config; const now = this.now(); const ip = client.ip;
     if (message.kind === 'join') {
       if (!this.rates.take('join:global', now, c.joinGlobalPerMinute / 60, c.joinGlobalPerMinute) || !this.rates.take(`join:${ip}`, now, c.joinPerMinute / 60, c.joinBurst)) return this.fail(client, 'rate_limited');
-      const joined = this.store.redeem(message.invite); client.peer.sendJson({ kind: 'joined', ...joined });
-      this.clients.delete(client.peer); client.peer.close(1000, 'joined'); return;
+      return this.join(client, message.invite);
     }
     if (message.kind === 'host') {
       // Other addresses filling the limiter table skip this address's limit instead of refusing the attempt: only a
@@ -104,6 +114,51 @@ export class Relay {
     }
     if (message.kind === 'device') return this.device(client, message.hostId);
     this.attach(client, message);
+  }
+  /**
+   * Local checks first (invalid, used, revoked, expired codes are refused here and never reach the survey site). A relay
+   * with a hard limit then takes every join through one line, one at a time: check with the survey site, then redeem in
+   * its own immediate transaction. The network wait holds no transaction and never outlives joinCheckMs.
+   */
+  private join(client: Client, invite: string) {
+    const link = this.store.screen(invite);
+    let capped: boolean;
+    try { capped = !!this.store.capacity(); } catch { return this.fail(client, 'relay_checking'); }
+    if (!capped) return this.finishJoin(client, invite);
+    if (this.joins.length >= this.config.joinQueue) return this.fail(client, 'relay_checking');
+    const join: Join = { client, invite, link, deadline: this.now() + this.config.joinCheckMs, controller: new AbortController(), done: false };
+    client.role = 'joining'; client.join = join; this.joins.push(join); this.pump();
+  }
+  private pump() {
+    if (this.joining) return;
+    const next = this.joins.find(join => !join.done); if (!next) { this.joins = []; return; }
+    this.joining = true;
+    void this.runJoin(next).finally(() => { this.joining = false; this.joins = this.joins.filter(join => !join.done); this.pump(); });
+  }
+  // Top-level boundary for a join: every failure becomes one known code; nothing leaks the cause.
+  private async runJoin(join: Join) {
+    const { client } = join;
+    try {
+      const cap = this.store.capacity();
+      if (cap && join.link) {
+        if (!this.checker) throw new Error('relay_checking');
+        const decision = await this.checker({ memberId: join.link.memberId, grantId: join.link.grantId, limit: cap.limit, used: cap.used }, join.controller.signal);
+        if (join.done) return;
+        if (decision !== 'admit') { join.done = true; return this.fail(client, cap.used >= cap.limit ? 'relay_full' : 'relay_waiting'); }
+      }
+      if (join.done || this.clients.get(client.peer) !== client) return;
+      this.finishJoin(client, join.invite); join.done = true;
+    } catch (error) {
+      if (join.done) return;
+      join.done = true;
+      const code = error instanceof Error && relayErrorCodes.includes(error.message as RelayErrorCode) ? error.message as RelayErrorCode : 'relay_checking';
+      // The survey site said a seat was free but the transaction found none: it is not queued, so never claim it was.
+      this.fail(client, code === 'relay_full' ? 'relay_checking' : code);
+    }
+  }
+  private finishJoin(client: Client, invite: string) {
+    const joined = this.store.redeem(invite); client.peer.sendJson({ kind: 'joined', ...joined });
+    this.clients.delete(client.peer); client.peer.close(1000, 'joined');
   }
   private device(client: Client, hostId: string) {
     const host = this.hosts.get(hostId); if (!host) return this.fail(client, 'host_offline');
@@ -205,6 +260,7 @@ export class Relay {
   tick() {
     const now = this.now(); const c = this.config;
     for (const client of this.clients.values()) if (client.role === 'pending' && now - client.since >= c.firstMessageMs) this.fail(client, 'timeout');
+    for (const join of this.joins) if (!join.done && now >= join.deadline) { join.done = true; this.fail(join.client, 'relay_checking'); }
     for (const host of this.hosts.values()) {
       if (now - host.lastPong >= c.heartbeatTimeoutMs) { this.closeHost(host, 'timeout'); continue; }
       if (now - host.lastPing >= c.heartbeatMs) {
@@ -234,15 +290,20 @@ export class Relay {
     this.reported = { ...this.failures };
     if (Object.keys(counts).length) this.log({ code: 'failures', counts });
   }
-  private error(peer: Peer, code: RelayErrorCode) {
+  private error(peer: Peer, code: RelayErrorCode, retryAfterMs = ['capacity', 'rate_limited'].includes(code) ? 1000 : code === 'relay_checking' ? 5000 : 0) {
     this.failures[code] = (this.failures[code] ?? 0) + 1;
-    peer.sendJson({ kind: 'error', code, ...(['capacity', 'rate_limited'].includes(code) ? { retryAfterMs: 1000 } : {}) });
+    peer.sendJson({ kind: 'error', code, ...(retryAfterMs ? { retryAfterMs } : {}) });
     peer.close(relayCloseCodes[code], code);
   }
   private fail(client: Client, code: RelayErrorCode) {
+    if (client.join) { client.join.done = true; client.join.controller.abort(); }
     if (client.role === 'control') this.closeHost(client.host!, code);
     else if (client.pair) this.closePair(client.pair, code);
-    else { this.clients.delete(client.peer); this.error(client.peer, code); }
+    else {
+      this.clients.delete(client.peer);
+      const old = client.outcomes ? undefined : legacy[code];
+      if (old) this.error(client.peer, old[0], old[1]); else this.error(client.peer, code);
+    }
   }
   private closePair(pair: Pair, code?: RelayErrorCode, closeCode = 1000) {
     if (pair.closed) return; pair.closed = true; pair.token = undefined;
@@ -267,6 +328,7 @@ export class Relay {
   }
   disconnect(peer: Peer) {
     const client = this.clients.get(peer); if (!client) return;
+    if (client.join) { client.join.done = true; client.join.controller.abort(); }
     if (client.role === 'control') this.closeHost(client.host!, 'host_offline');
     else if (client.pair) this.leave(client.pair, client);
     this.clients.delete(peer);
@@ -295,7 +357,7 @@ export class Relay {
         anonymous: pairs.filter(p => p.attach && !p.authenticated).length, authenticated: pairs.filter(p => p.authenticated).length } };
     });
   }
-  stats() { return { hosts: this.hosts.size, pairs: this.pairs.size, connections: this.clients.size, failures: { ...this.failures }, staleControl: this.staleControl, throttles: this.throttles,
+  stats() { return { joinQueue: this.joins.filter(join => !join.done).length, hosts: this.hosts.size, pairs: this.pairs.size, connections: this.clients.size, failures: { ...this.failures }, staleControl: this.staleControl, throttles: this.throttles,
     queuedBytes: this.queuedBytes, queuePeak: this.queuePeak, bytes: this.bytes, replacements: this.replacements, disconnects: this.disconnects,
     attach: { count: this.attachCount, totalMs: this.attachTotalMs, maxMs: this.attachMaxMs }, rateKeys: this.rates.size }; }
   shutdown() { for (const host of this.hosts.values()) this.closeHost(host, 'service_unavailable'); for (const client of this.clients.values()) this.fail(client, 'service_unavailable'); this.flush(); this.report(); }

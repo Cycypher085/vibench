@@ -3,6 +3,7 @@ import type { Duplex } from 'node:stream';
 import { chmodSync, existsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { relayInviteSchema } from '@vibench/connection/relay';
 import { relayUrlSchema, DEFAULT_RELAY_URL } from './state.ts';
 
 const directCommands = [
@@ -20,7 +21,7 @@ const relayCommands = [
   z.strictObject({
     command: z.literal('join'),
     url: relayUrlSchema.default(DEFAULT_RELAY_URL),
-    invite: z.string().regex(/^ri_[A-Za-z0-9_-]{43}$/),
+    invite: relayInviteSchema,
   }),
 ] as const;
 /**
@@ -76,6 +77,11 @@ const errorCodes = new Set([
   'invite_expired',
   'invite_used',
   'invite_revoked',
+  'invite_expired_linked',
+  'relay_full',
+  'relay_waiting',
+  'relay_full_manual',
+  'relay_checking',
   'rate_limited',
   'capacity',
   'timeout',

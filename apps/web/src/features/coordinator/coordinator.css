@@ -65,8 +65,11 @@
 .crd *, .crd *::before, .crd *::after { box-sizing: border-box; }
 /* What opens on hover (HoverTip.tsx): a hint over the page, a panel within it. */
 .crd.tip, .crd .tip { border: 1px solid var(--line); border-radius: 10px; background: var(--pop); color: var(--text-1); box-shadow: var(--shadow); }
-.crd.tip { display: block; width: auto; max-width: min(360px, calc(100vw - 16px)); height: auto; min-height: 0; padding: 7px 11px; font-size: 13px; line-height: 20px; white-space: pre-line; overflow-wrap: anywhere; }
-.crd.tip .tip-sub { display: block; color: var(--text-2); }
+.crd.tip, .crd .worker-facts { display: block; width: auto; max-width: min(360px, calc(100vw - 16px)); height: auto; min-height: 0; padding: 7px 11px; font-size: 13px; line-height: 20px; white-space: pre-line; overflow-wrap: anywhere; }
+.crd .tip-sub { display: block; color: var(--text-2); }
+.crd .worker-facts .mention-worker { display: grid; place-items: center; float: right; width: 26px; height: 26px; margin: -3px -4px -3px 10px; color: var(--text-2); border-radius: 6px; }
+.crd .mention-worker:is(:hover, :focus-visible) { background: var(--fill-hover); color: var(--text-1); }
+.crd .worker-facts .mention-worker[aria-disabled="true"] { cursor: not-allowed; background: none; color: var(--text-3); opacity: 0.65; }
 /* The page keeps the reader's place itself (use-scroll-anchor.ts), so the browser is not to move it too. */
 .crd .th-scroll, .crd .session-scroll { overflow-anchor: none; }
 .crd .th-more { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 6px 0; font-size: 12px; color: var(--text-3); }

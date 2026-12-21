@@ -19,7 +19,7 @@ function validChoice(q: (typeof form.questions)[keyof typeof form.questions], va
   if (q.type === 'multi')
     return (
       Array.isArray(value) &&
-      value.length > 0 &&
+      (!q.required || value.length > 0) &&
       value.every(allowed) &&
       new Set(value).size === value.length &&
       (!value.includes('none') || value.length === 1)
@@ -48,7 +48,7 @@ export function validate(body: unknown, version = form.version): string[] {
   for (const [id, q] of Object.entries(form.questions)) {
     keys.add(id);
     const value = answers[id];
-    if ((q.required || value !== undefined) && !validChoice(q, value)) errors.push(id);
+    if ((q.type === 'multi' || q.required || value !== undefined) && !validChoice(q, value)) errors.push(id);
     if (q.type === 'multi' && Array.isArray(value) && value.includes('other')) {
       const key = id + '_other';
       keys.add(key);
