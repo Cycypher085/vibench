@@ -90,6 +90,7 @@ Router 在 `read_status` 和 `open_worker` 的 `role` 参数里看到各 role �
 拿不准但先采纳的功能带开关，方便关掉来对比实测的情况。
 
 - 存在 Coordinator 上，一个 Coordinator 一组，不是全局的。
+- `coordinator.context_limit` 是自动换会话阈值（1,000 到 10,000,000 的整数 token 数）。创建或重新读取时写入 `router.contextLimit`，省略时为 null。仅影响 Router，不能用 `set_preference` 直接修改。
 - `notify_router` 的默认值来自配置的 `router.notify`（默认关），`worker_messages` 默认开，启动选择和中途修改都能覆盖。
 - 现在有的：
 

@@ -50,7 +50,7 @@ function preference(
     ],
     appliedAt: '2026-12-16T00:00:00.000Z',
     overrides: [],
-    router: { models: [sonnet], readProject: false, notify: true, workerMessages: true },
+    router: { models: [sonnet], readProject: false, notify: true, workerMessages: true, contextLimit: null },
     worker: { models: [sonnet] },
     roles: [],
     guidelines: '',

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from '@vibench/test-kit';
+import { afterEach, beforeEach, expect, test, vi } from '@vibench/test-kit';
 import { mkdtempSync, readFileSync, writeFileSync, statSync, rmSync, mkdirSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -11,6 +11,21 @@ import { HostRelay } from '../src/relay/host.ts';
 import { relayCommand } from '../src/relay/management.ts';
 import { loadConfig } from '../src/config.ts';
 import { createRuntime } from '../src/runtime.ts';
+
+import fc from 'fast-check';
+import { hardware, fingerprint } from '../src/relay/machine.ts';
+
+const uuid = 'AAAAAAAA-1111-2222-3333-123456789ABC';
+beforeEach(() => { vi.spyOn(hardware, 'read').mockReturnValue(uuid); });
+
+test('machine fingerprint is stable and scoped to the relay hostname', () => {
+  fc.assert(fc.property(fc.uuid(), (id) => {
+    const value = fingerprint('wss://one.example/ws', id);
+    expect(value).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(value).toBe(fingerprint('ws://ONE.example:8080/path', id));
+    expect(value).not.toBe(fingerprint('wss://two.example/ws', id));
+  }), { seed: 151 });
+});
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -37,6 +52,8 @@ async function fakeRelay() {
   let control: WebSocket | undefined;
   let joins = 0,
     hosts = 0;
+  const machines: unknown[] = [];
+  server.on('connection', (_, req) => machines.push(req.headers['x-vibench-machine']));
   const messages: any[] = [];
   let joinMode = 'ok';
   let beforeReply = () => {};
@@ -61,7 +78,7 @@ async function fakeRelay() {
   );
   return {
     url: `ws://127.0.0.1:${(server.address() as { port: number }).port}/ws`,
-    messages,
+    messages, machines,
     get control() {
       return control!;
     },
@@ -79,6 +96,16 @@ async function fakeRelay() {
     },
   };
 }
+test('offline join and subsequent host connection work without a hardware identifier', async () => {
+  vi.spyOn(hardware, 'read').mockReturnValue(undefined);
+  const dir = stateDir(), relay = await fakeRelay();
+  await relayCommand(dir, { command: 'join', url: relay.url, invite });
+  const owner = await host(dir);
+  await expect.poll(() => owner.status().connection).toBe('connected');
+  expect(relay.machines).toEqual([undefined, undefined]);
+  expect(hardware.read).toHaveBeenCalled();
+});
+
 async function host(dir: string) {
   const host = new HostRelay(dir, versions, { retryBaseMs: 20, random: () => 0.5 });
   await host.start();
@@ -92,6 +119,9 @@ test('join saves private registration; status is redacted; on/off survive restar
     owner = await host(dir);
   await relayCommand(dir, { command: 'join', url: relay.url, invite });
   await expect.poll(() => owner.status().connection).toBe('connected');
+  const expected = fingerprint(relay.url, uuid);
+  expect(relay.machines).toEqual([expected, expected]);
+  expect(readFileSync(join(dir, 'registration.json'), 'utf8')).not.toContain(expected);
   expect(statSync(dir).mode & 0o777).toBe(0o700);
   expect(statSync(join(dir, 'registration.json')).mode & 0o777).toBe(0o600);
   expect(JSON.stringify(await relayCommand(dir, { command: 'status' }))).not.toContain(credential);

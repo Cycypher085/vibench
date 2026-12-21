@@ -23,7 +23,7 @@ function printed(ctx: AdminContext, ran: Ran, what: string): void {
 
 export const APPLY_CODE = '没有准入码？填写调查获取 https://vibench.dev/survey';
 export const REVOKED =
-  '中转资格已被撤销。请联系维护者核实，拿到新准入码后再运行 vibench relay leave --yes 清除旧登记。';
+  '这台 Mac 的中转登记已失效。可能是维护者撤销了资格，也可能是这台 Mac 已用同一枚码重新加入。若要恢复这份安装，请运行 vibench relay leave --yes，再用原准入码加入。这会取代上一次登记。仍被拒绝或要换机，请联系维护者。';
 
 export function askRelayCode(ctx: AdminContext) {
   return ctx.io.ask('粘贴准入码（输入不显示）：', { secret: true });
@@ -95,7 +95,7 @@ export async function relayCommand(
     );
   if (command === 'leave') {
     leaveWithDirectCleanup(ctx, run);
-    if (confirmedLeave) ctx.io.err('只清除了本机登记。旧准入码不能复用，换机请联系维护者撤销旧资格。\n');
+    if (confirmedLeave) ctx.io.err('只清除了本机登记。官方中转名额不会释放。这台 Mac 可以用原准入码重新加入，换一台 Mac 请联系维护者。\n');
   } else run();
 }
 

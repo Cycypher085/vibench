@@ -1,4 +1,5 @@
 import {
+  type ComponentProps,
   Fragment,
   type KeyboardEvent,
   memo,
@@ -14,7 +15,7 @@ import {
   useState,
 } from 'react';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
-import { ArrowUp, ChevronLeft, PanelsTopLeft, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, PanelsTopLeft, X } from 'lucide-react';
 import type { MobileWork } from './use-mobile-work.ts';
 import { MobileActions, Progress } from './MobileWork.tsx';
 import { useLastReadMark, useMobileReading } from './use-mobile-reading.ts';
@@ -91,7 +92,8 @@ import { reminderBar } from '../../lib/coordinator-reminders.ts';
 import { issueCall, workerCallLine } from '../../lib/coordinator-issue-card.ts';
 import { firstMessage } from '../../lib/deck-work.ts';
 import { cardState, latestRecap, type RecapState, recapState } from '../../lib/coordinator-recap.ts';
-import { formatClock } from '../../lib/format.ts';
+import { timeMarks } from '../../lib/coordinator-time-marks.ts';
+import { myMessages, newBelow } from '../../lib/coordinator-my-messages.ts';
 import { redrawn } from '../../lib/redraws.ts';
 import type { CoordinatorActions, CoordinatorWork } from './CoordinatorWorkPage.tsx';
 import { ArtifactChips } from './Artifacts.tsx';
@@ -100,7 +102,10 @@ import { useEntryState } from '../../app/entry-memory.ts';
 import { OpenIssueDialog } from './open-issue.ts';
 import { IssueCallCard } from './IssueCard.tsx';
 import { FileLinks, type MessageFileLinks } from './MessageFiles.tsx';
-import { HoverTip } from './HoverTip.tsx';
+import { HoverTip, ThreadTips } from './HoverTip.tsx';
+import { CopyReply, ThreadToday, TimeMarkLine, useToday, When } from './thread-time.tsx';
+import { MessageRail } from './MessageRail.tsx';
+import { MineButton, type MineReading, MineSheet } from './MyMessages.tsx';
 import {
   Ic,
   Inline,
@@ -292,6 +297,9 @@ export function ThreadColumn({
   // The overview counts everything pending; the page may hold only part of it.
   const waiting = Math.max(router.pending?.count ?? 0, queued?.kind === 'queued' ? queued.entries.length : 0);
   const items = useKept(useMemo(() => withGaps(view, gaps), [view, gaps]));
+  // The faint marks of the day and of an hour gone by, from what is read so far; the times write 「今天」 by `today`.
+  const marks = useMemo(() => timeMarks(items), [items]);
+  const today = useToday(now);
   const headline = workHeadline(life, router, waiting);
   const notice = ended ? null : routerNotice(router);
   const scroll = useRef<HTMLDivElement>(null);
@@ -373,6 +381,49 @@ export function ThreadColumn({
     if (element.scrollHeight - element.scrollTop - element.clientHeight > followPx) follow.hold();
     moved();
   }, [follow, followPx, moved]);
+  // 「回到最新」 (02-work.md「跟随」): more than half a screen from the end it shows; anything not the user's own
+  // arriving while they are away from the end turns it into 「有新内容」. Away from the end is kept from the seq
+  // that was last when they left it.
+  const [away, setAway] = useState<{ far: boolean; from: number | null }>({ far: false, from: null });
+  const lastSeq = useRef(0);
+  useLayoutEffect(() => {
+    lastSeq.current = last?.seq ?? 0;
+  }, [last]);
+  const measureAway = useCallback(() => {
+    const element = scroll.current;
+    if (!element) return;
+    const below = element.scrollHeight - element.scrollTop - element.clientHeight;
+    const far = below > element.clientHeight / 2;
+    setAway((held) => {
+      const from = below <= 24 ? null : (held.from ?? lastSeq.current);
+      return held.far === far && held.from === from ? held : { far, from };
+    });
+  }, []);
+  useEffect(() => {
+    const element = scroll.current;
+    element?.addEventListener('scroll', measureAway, { passive: true });
+    return () => element?.removeEventListener('scroll', measureAway);
+  }, [measureAway]);
+  useLayoutEffect(() => measureAway(), [entries, measureAway]);
+  const news = historyOnly || (away.from !== null && newBelow(entries, away.from));
+  const showLatest = historyOnly || away.far || (news && away.from !== null);
+  // Reading the latest from history, the reader goes to its end once it is in.
+  const latestAsked = useRef(false);
+  const toLatest = () => {
+    if (!historyOnly) {
+      follow.end();
+      return measureAway();
+    }
+    latestAsked.current = true;
+    reading.onNewer?.();
+  };
+  useLayoutEffect(() => {
+    if (historyOnly || !latestAsked.current) return;
+    latestAsked.current = false;
+    follow.end();
+    // The measure above ran before this scroll; its scroll event comes a frame later.
+    measureAway();
+  }, [historyOnly, follow, measureAway]);
   // One of the two reports reading: the phone's while it has `mobile`, else the desktop's when given a mark.
   useMobileReading(scroll, mobile, entries, arrived);
   useDesktopReading(scroll, mobile ? undefined : work.readMark, entries);
@@ -520,6 +571,27 @@ export function ThreadColumn({
     });
   });
   const toEntry = useStableOptional(onEntry);
+  // 「我的消息」: the rail and the list read one list. On the phone a pick waits for the layer to close: the
+  // Thread is inert under it.
+  const mineList = useMemo(() => myMessages(entries, questions), [entries, questions]);
+  const [mineOpen, setMineOpen] = useState(false);
+  const [mineMarked, setMineMarked] = useState<number | null>(null);
+  const [picking, setPicking] = useState<number | null>(null);
+  const mineLayer = mobile?.layer === 'mine';
+  useEffect(() => {
+    if (picking === null || mineLayer) return;
+    setPicking(null);
+    toEntry?.(picking);
+  }, [picking, mineLayer, toEntry]);
+  const pickMine = useStable((seq: number) => toEntry?.(seq));
+  const openMine = useStable(() => setMineOpen(true));
+  const mine: MineReading = {
+    list: mineList,
+    older: !!reading.hasOlder,
+    onOlder: reading.onOlder,
+    onPick: pickMine,
+    onMark: setMineMarked,
+  };
   const read = useStableOptional(readEntry);
   const ask = useStableOptional(askCommand);
   const askNow = useStableOptional(askOverview);
@@ -593,227 +665,264 @@ export function ThreadColumn({
   };
   return (
     <FileLinks.Provider value={files}>
-      <main
-        className="col center"
-        aria-label="Thread"
-        inert={!!mobile?.layer && !['menu', 'quota', 'answer', 'commands'].includes(mobile.layer)}
-      >
-        <header
-          className="head"
-          onTouchStart={(event) => {
-            start.current = event.touches[0]!.clientY;
-          }}
-          onTouchEnd={(event) => {
-            if (mobile && event.changedTouches[0]!.clientY - start.current > 54) mobile.open('global');
-          }}
+      <ThreadToday.Provider value={today}>
+        <main
+          className="col center"
+          aria-label="Thread"
+          inert={!!mobile?.layer && !['menu', 'quota', 'answer', 'commands'].includes(mobile.layer)}
         >
-          {mobile && (
-            <button type="button" className="mob-icon" aria-label="回待办首页" onClick={mobile.home}>
-              <ChevronLeft size={22} />
-            </button>
-          )}
-          <button
-            type="button"
-            className={`title-btn${title ? '' : ' untitled'}${menu ? ' on' : ''}`}
-            aria-haspopup="dialog"
-            aria-expanded={menu}
-            onClick={() => (mobile ? mobile.open('menu') : setMenu(!menu))}
-          >
-            <span>{title ?? '新的 Coordinator'}</span>
-            <Ic name="down" />
-          </button>
-          {headline && !mobile ? (
-            <HoverTip tip={headline.text} named>
-              <span className={`rstate${headline.tone === 'error' ? ' err' : ''}`} role="status">
-                <span className={`si si-${headlineIcon(life, router, headline)}`} aria-hidden="true" />
-                <span className="w">{headline.text}</span>
-              </span>
-            </HoverTip>
-          ) : null}
-          <span className="grow" />
-          {!mobile && (work.quota || onFolded) ? (
-            <div className="head-r">
-              {work.quota && <QuotaButton quota={work.quota} now={now} />}
-              {onFolded && <FoldButton folded={folded} onFolded={onFolded} />}
-            </div>
-          ) : null}
-          {mobile && work.quota && <QuotaButton quota={work.quota} now={now} mobile={mobile} />}
-          {mobile && (
-            <button type="button" className="mob-icon" aria-label="查看全局" onClick={() => mobile.open('global')}>
-              <PanelsTopLeft size={20} />
-            </button>
-          )}
-        </header>
-        {menu ? (
-          <TitleMenu
-            work={work}
-            onFeedback={() => {
-              dismissFeedback.current = feedback(readFeedback);
+          <header
+            className="head"
+            onTouchStart={(event) => {
+              start.current = event.touches[0]!.clientY;
             }}
-            routerBusy={router.state === 'processing' || waiting > 0}
-            onClose={() => (mobile ? mobile.close() : setMenu(false))}
-            onRename={onRename}
-            onEnd={onEnd}
-            onReopen={onReopen}
-            onReloadPreference={onReloadPreference}
-            onSwitchRouterModel={onSwitchRouterModel}
-            onSwitchRouter={onSwitchRouter}
-            routerPending={routerPending}
-            threshold={threshold}
-          />
-        ) : null}
-        {strip?.(() => (mobile ? mobile.open('menu') : setMenu(true)))}
-        {mobile?.layer === 'quota' && work.quota && <QuotaLayer quota={work.quota} now={now} onClose={mobile.close} />}
-        <ReminderBar reminders={work.reminders ?? []} now={now} ended={ended} />
-        {mobile && <Progress mobile={mobile} work={work} scroll={scroll} />}
-        <div className="scroll th-scroll" ref={scroll}>
-          <div className="th" ref={content}>
-            {reading.error ? (
-              <div className="th-more" role="alert">
-                <span className="red">{reading.error}</span>
-                {reading.onRetry ? (
-                  <button type="button" className="lnk" onClick={reading.onRetry}>
-                    再读一次
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-            {reading.hasOlder ? (
-              <div className="th-more">
-                <button type="button" className="lnk" onClick={reading.onOlder}>
-                  更早的
-                </button>
-              </div>
-            ) : null}
-            {reading.pending ? (
-              <p className="empty" role="status">
-                正在读 Thread
-              </p>
-            ) : items.length === 0 ? (
-              <div className="th-empty">
-                <p className="h">对 Coordinator 说要做的事</p>
-                <p className="p">它把事情拆成 Task，开 Worker 去做；要你定的会问你。你不在时它接着推进。</p>
-                <p className="meta">
-                  {work.where.project} · {work.where.device} · {work.where.cwd}
-                </p>
-              </div>
-            ) : (
-              <LiveWorkers.Provider value={live}>
-                <MentionWorker.Provider value={mobile || ended ? null : mention}>
-                  <CallFolds.Provider value={folds}>
-                    <Recaps.Provider value={recaps}>
-                      <Overviews.Provider value={overviews}>
-                        {(folded ? foldPieces(items) : items).map((item) =>
-                          isFold(item) ? (
-                            <div key={`f${item.seqs[0]}`} className="th-write th-calls">
-                              <FoldedCalls fold={item}>{item.rows.map(piece)}</FoldedCalls>
-                            </div>
-                          ) : (
-                            piece(item)
-                          ),
-                        )}
-                      </Overviews.Provider>
-                    </Recaps.Provider>
-                  </CallFolds.Provider>
-                </MentionWorker.Provider>
-              </LiveWorkers.Provider>
+            onTouchEnd={(event) => {
+              if (mobile && event.changedTouches[0]!.clientY - start.current > 54) mobile.open('global');
+            }}
+          >
+            {mobile && (
+              <button type="button" className="mob-icon" aria-label="回待办首页" onClick={mobile.home}>
+                <ChevronLeft size={22} />
+              </button>
             )}
-            {/* Room under the last block, so that what the panel covers can be read above it. */}
-            {panel ? <div className="apn-space" aria-hidden="true" /> : null}
-          </div>
-        </div>
-        <div className="dock">
-          <div className="dock-in">
-            {historyOnly ? (
+            <button
+              type="button"
+              className={`title-btn${title ? '' : ' untitled'}${menu ? ' on' : ''}`}
+              aria-haspopup="dialog"
+              aria-expanded={menu}
+              onClick={() => (mobile ? mobile.open('menu') : setMenu(!menu))}
+            >
+              <span>{title ?? '新的 Coordinator'}</span>
+              <Ic name="down" />
+            </button>
+            {headline && !mobile ? (
+              <HoverTip tip={headline.text} named>
+                <span className={`rstate${headline.tone === 'error' ? ' err' : ''}`} role="status">
+                  <span className={`si si-${headlineIcon(life, router, headline)}`} aria-hidden="true" />
+                  <span className="w">{headline.text}</span>
+                </span>
+              </HoverTip>
+            ) : null}
+            <span className="grow" />
+            {!mobile && (work.quota || onFolded) ? (
+              <div className="head-r">
+                {work.quota && <QuotaButton quota={work.quota} now={now} />}
+                {onFolded && <FoldButton folded={folded} onFolded={onFolded} />}
+              </div>
+            ) : null}
+            {mobile && work.quota && <QuotaButton quota={work.quota} now={now} mobile={mobile} />}
+            {mobile && (
+              <button type="button" className="mob-icon" aria-label="查看全局" onClick={() => mobile.open('global')}>
+                <PanelsTopLeft size={20} />
+              </button>
+            )}
+          </header>
+          {menu ? (
+            <TitleMenu
+              work={work}
+              onFeedback={() => {
+                dismissFeedback.current = feedback(readFeedback);
+              }}
+              routerBusy={router.state === 'processing' || waiting > 0}
+              onClose={() => (mobile ? mobile.close() : setMenu(false))}
+              onMine={mobile ? () => mobile.open('mine', undefined, true) : undefined}
+              onRename={onRename}
+              onEnd={onEnd}
+              onReopen={onReopen}
+              onReloadPreference={onReloadPreference}
+              onSwitchRouterModel={onSwitchRouterModel}
+              onSwitchRouter={onSwitchRouter}
+              routerPending={routerPending}
+              threshold={threshold}
+            />
+          ) : null}
+          {strip?.(() => (mobile ? mobile.open('menu') : setMenu(true)))}
+          {mobile?.layer === 'quota' && work.quota && (
+            <QuotaLayer quota={work.quota} now={now} onClose={mobile.close} />
+          )}
+          {mobile && mineLayer ? (
+            <MineSheet
+              {...mine}
+              onMark={undefined}
+              onPick={(seq) => {
+                setPicking(seq);
+                mobile.close();
+              }}
+              onClose={mobile.close}
+            />
+          ) : null}
+          <ReminderBar reminders={work.reminders ?? []} now={now} ended={ended} />
+          {mobile && <Progress mobile={mobile} work={work} scroll={scroll} />}
+          <div className="th-view">
+            <div className="scroll th-scroll" ref={scroll}>
+              <div className="th" ref={content}>
+                {reading.error ? (
+                  <div className="th-more" role="alert">
+                    <span className="red">{reading.error}</span>
+                    {reading.onRetry ? (
+                      <button type="button" className="lnk" onClick={reading.onRetry}>
+                        再读一次
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+                {reading.hasOlder ? (
+                  <div className="th-more">
+                    <button type="button" className="lnk" onClick={reading.onOlder}>
+                      更早的
+                    </button>
+                  </div>
+                ) : null}
+                {reading.pending ? (
+                  <p className="empty" role="status">
+                    正在读 Thread
+                  </p>
+                ) : items.length === 0 ? (
+                  <div className="th-empty">
+                    <p className="h">对 Coordinator 说要做的事</p>
+                    <p className="p">它把事情拆成 Task，开 Worker 去做；要你定的会问你。你不在时它接着推进。</p>
+                    <p className="meta">
+                      {work.where.project} · {work.where.device} · {work.where.cwd}
+                    </p>
+                  </div>
+                ) : (
+                  <LiveWorkers.Provider value={live}>
+                    <MentionWorker.Provider value={mobile || ended ? null : mention}>
+                      <CallFolds.Provider value={folds}>
+                        <Recaps.Provider value={recaps}>
+                          <Overviews.Provider value={overviews}>
+                            {(folded ? foldPieces(items) : items).flatMap((item) => {
+                              // A folded line of calls takes the mark of its first piece.
+                              const first = isFold(item) ? item.rows[0]! : item;
+                              const mark = marks.get(first);
+                              return [
+                                mark ? <TimeMarkLine key={`m${itemKey(first)}`} mark={mark} /> : null,
+                                isFold(item) ? (
+                                  <div key={`f${item.seqs[0]}`} className="th-write th-calls">
+                                    <FoldedCalls fold={item}>{item.rows.map(piece)}</FoldedCalls>
+                                  </div>
+                                ) : (
+                                  piece(item)
+                                ),
+                              ];
+                            })}
+                          </Overviews.Provider>
+                        </Recaps.Provider>
+                      </CallFolds.Provider>
+                    </MentionWorker.Provider>
+                  </LiveWorkers.Provider>
+                )}
+                {/* Room under the last block, so that what the panel covers can be read above it. */}
+                {panel ? <div className="apn-space" aria-hidden="true" /> : null}
+              </div>
+            </div>
+            <ThreadTips root={scroll} />
+            {mobile ? null : (
+              <MessageRail
+                scroll={scroll}
+                list={mineList}
+                older={!!reading.hasOlder}
+                marked={mineMarked}
+                onPick={pickMine}
+                onOlder={openMine}
+              />
+            )}
+            {showLatest ? (
               <button
                 type="button"
-                className="newer"
-                onClick={() => {
-                  reading.onNewer?.();
-                }}
+                className={`latest${news ? ' news' : ''}`}
+                aria-label={news ? '有新内容，读到最新' : '回到最新'}
+                onClick={toLatest}
               >
-                有新内容，读到最新
+                <ArrowDown size={mobile ? 18 : 15} aria-hidden />
+                {news ? <span>有新内容</span> : null}
               </button>
             ) : null}
-            {reading.handled && (
-              <div className="th-more" role="status">
-                {reading.handled.words}
-                <button type="button" className="lnk" onClick={reading.handled.onClose}>
-                  关闭
-                </button>
-              </div>
-            )}
-            {commandError ? (
-              <p className="cmd-err" role="alert">
-                {commandError}
-              </p>
-            ) : null}
-            {failures.map((failure) => (
-              <p key={failure.group} className="cmd-err" role="alert">
-                {failureWords(failure, groups)}
-              </p>
-            ))}
-            {!ended && router.session ? (
-              <RouterAuthAlert
-                key={router.session.id}
-                sessionId={router.session.id}
-                provider={work.meta?.defaults.router.provider ?? 'subscription'}
-                source={router.authMismatch && router.session.choice?.agent === 'claude' ? router.authSource : null}
-              />
-            ) : null}
-            {notice ? (
-              <RouterBar
-                phone={!!mobile}
-                busy={routerPending}
-                notice={notice}
-                router={router}
-                onRetry={onRetry}
-                onSwitchRouter={onSwitchRouter}
-              />
-            ) : null}
-            {/* The panel hangs above this line: right on top of the bar, over the Thread. */}
-            {panel ? <div className="apn-anchor">{panel}</div> : null}
-            {mobile ? (
-              <MobileActions mobile={mobile} work={work} now={now} />
-            ) : ended ? null : (
-              <AskBar questions={questions} now={now} onOpen={onGroup} />
-            )}
-            {ended ? (
-              <div className="endbar">
-                <span>已经 end，只能看</span>
-                {onReopen ? (
-                  <button type="button" className="lnk" onClick={onReopen}>
-                    Reopen
-                  </button>
-                ) : null}
-              </div>
-            ) : (
-              <>
-                <Composer
-                  field={routerInput}
-                  mobile={mobile}
-                  recap={work.recap?.last && askCommand ? { choices: work.recap, send: askCommand } : undefined}
-                  overview={askOverview ? { busy: overviewBusy, ask: askOverview } : undefined}
-                  entries={entries}
-                  now={now}
-                  empty={items.length === 0}
-                  drafts={drafts}
-                  draftKey={draftKey}
-                  onDraft={onDraft}
-                  onCompose={onCompose}
-                  onSend={() => {
-                    said();
-                    onSend();
-                  }}
-                  attachments={attachments}
-                  workers={live}
-                  sentTo={sentTo}
-                />
-              </>
-            )}
           </div>
-        </div>
-      </main>
+          <div className="dock">
+            <div className="dock-in">
+              {reading.handled && (
+                <div className="th-more" role="status">
+                  {reading.handled.words}
+                  <button type="button" className="lnk" onClick={reading.handled.onClose}>
+                    关闭
+                  </button>
+                </div>
+              )}
+              {commandError ? (
+                <p className="cmd-err" role="alert">
+                  {commandError}
+                </p>
+              ) : null}
+              {failures.map((failure) => (
+                <p key={failure.group} className="cmd-err" role="alert">
+                  {failureWords(failure, groups)}
+                </p>
+              ))}
+              {!ended && router.session ? (
+                <RouterAuthAlert
+                  key={router.session.id}
+                  sessionId={router.session.id}
+                  provider={work.meta?.defaults.router.provider ?? 'subscription'}
+                  source={router.authMismatch && router.session.choice?.agent === 'claude' ? router.authSource : null}
+                />
+              ) : null}
+              {notice ? (
+                <RouterBar
+                  phone={!!mobile}
+                  busy={routerPending}
+                  notice={notice}
+                  router={router}
+                  onRetry={onRetry}
+                  onSwitchRouter={onSwitchRouter}
+                />
+              ) : null}
+              {/* The panel hangs above this line: right on top of the bar, over the Thread. */}
+              {panel ? <div className="apn-anchor">{panel}</div> : null}
+              {mobile ? (
+                <MobileActions mobile={mobile} work={work} now={now} />
+              ) : ended ? null : (
+                <AskBar questions={questions} now={now} onOpen={onGroup} />
+              )}
+              {ended ? (
+                <div className="endbar">
+                  <span>已经 end，只能看</span>
+                  {onReopen ? (
+                    <button type="button" className="lnk" onClick={onReopen}>
+                      Reopen
+                    </button>
+                  ) : null}
+                  {mobile ? null : <MineButton {...mine} open={mineOpen} onOpenChange={setMineOpen} />}
+                </div>
+              ) : (
+                <>
+                  <Composer
+                    field={routerInput}
+                    mobile={mobile}
+                    recap={work.recap?.last && askCommand ? { choices: work.recap, send: askCommand } : undefined}
+                    overview={askOverview ? { busy: overviewBusy, ask: askOverview } : undefined}
+                    entries={entries}
+                    now={now}
+                    empty={items.length === 0}
+                    drafts={drafts}
+                    draftKey={draftKey}
+                    onDraft={onDraft}
+                    onCompose={onCompose}
+                    onSend={() => {
+                      said();
+                      onSend();
+                    }}
+                    attachments={attachments}
+                    workers={live}
+                    sentTo={sentTo}
+                    mine={mobile ? undefined : { ...mine, open: mineOpen, onOpenChange: setMineOpen }}
+                  />
+                </>
+              )}
+            </div>
+          </div>
+        </main>
+      </ThreadToday.Provider>
     </FileLinks.Provider>
   );
 }
@@ -1105,7 +1214,7 @@ const ThreadPiece = memo(function ThreadPiece({
         <RestartRow key={`r${each.entries[0]!.seq}`} entries={each.entries} workers={workers} onWorker={onWorker} />
       );
     return (
-      <CancelledLine key={itemKey(each)} entries={each.entries} place="thread">
+      <CancelledLine key={itemKey(each)} entries={each.entries} place="thread" time={<When at={each.entries[0]!.at} />}>
         {input}
       </CancelledLine>
     );
@@ -1127,6 +1236,7 @@ const ThreadPiece = memo(function ThreadPiece({
           <TalkHeld entry={item.entry} />
           <CancelButton entry={item.entry} place="thread" />
         </span>
+        <When at={item.entry.at} />
       </p>
     );
   // Words that were dropped (their files never reached the device) stand where they were said, as said.
@@ -1218,8 +1328,15 @@ const ThreadPiece = memo(function ThreadPiece({
       ) : null}
       {item.reply?.kind === 'router.turn_end' ? (
         <Entry entry={item.reply} onFull={onFull}>
-          <div className="reply">
-            <Rich text={item.reply.content.reply} workers={workers} onWorker={onWorker} />
+          <div className="reply-wrap">
+            <div className="reply">
+              <Rich text={item.reply.content.reply} workers={workers} onWorker={onWorker} />
+            </div>
+            {/* In the space under the block: it takes no height. Only the whole reply is copied. */}
+            <div className="rfoot">
+              <When at={item.reply.at} />
+              {item.reply.truncated ? null : <CopyReply text={item.reply.content.reply} />}
+            </div>
           </div>
         </Entry>
       ) : null}
@@ -1252,6 +1369,9 @@ function AskedAt({
         <span className="ln">
           <span className="t">{askLabel(entry.links)}</span>
         </span>
+      </span>
+      <span className="end">
+        <When at={entry.at} />
       </span>
     </div>
   );
@@ -1319,24 +1439,27 @@ function Input({
     const links = entry.links.filter((each) => !Number.isNaN(questionNumber(each)));
     return (
       <div className="ub-wrap">
-        {/* As written: no marks are read into an answer. */}
-        <div className="ub">
-          {answerLines(entry.content, asked.questions, links).map((line) =>
-            line.n === null ? (
-              <Fragment key="one">{line.words}</Fragment>
-            ) : (
-              <div key={line.n} className="ub-line">
-                <span className="id">Q{line.n}</span>
-                {line.words}
+        {/* As written: no marks are read into an answer. The time stands left of the bubble. */}
+        <div className="ub-at">
+          <When at={entry.at} />
+          <div className="ub">
+            {answerLines(entry.content, asked.questions, links).map((line) =>
+              line.n === null ? (
+                <Fragment key="one">{line.words}</Fragment>
+              ) : (
+                <div key={line.n} className="ub-line">
+                  <span className="id">Q{line.n}</span>
+                  {line.words}
+                </div>
+              ),
+            )}
+            {'answers' in entry.content && entry.content.note && (
+              <div className="ub-line">
+                <span className="id">整组补充</span>
+                {entry.content.note}
               </div>
-            ),
-          )}
-          {'answers' in entry.content && entry.content.note && (
-            <div className="ub-line">
-              <span className="id">整组补充</span>
-              {entry.content.note}
-            </div>
-          )}
+            )}
+          </div>
         </div>
         {links.length > 0 ? (
           <button type="button" className="ub-note" onClick={() => asked.onCard(questionNumber(links[0]))}>
@@ -1375,7 +1498,7 @@ function Input({
           </div>
           <LongWords seq={entry.seq} text={entry.content.text} />
         </div>
-        <span className="tm">{formatClock(entry.at)}</span>
+        <When at={entry.at} />
       </div>
     );
   }
@@ -1406,7 +1529,7 @@ function Input({
               {git.dirty > 0 ? <span className="dirty">有未提交的改动</span> : null}
             </span>
           ) : null}
-          <span className="tm">{formatClock(entry.at)}</span>
+          <When at={entry.at} />
         </span>
       </button>
     );
@@ -1432,6 +1555,9 @@ function Input({
           </span>
         </span>
         <SystemDetail entry={entry} />
+      </span>
+      <span className="end">
+        <When at={entry.at} />
       </span>
     </div>
   );
@@ -1509,6 +1635,9 @@ function RestartRow({
             </span>
           </span>
         </span>
+        <span className="end">
+          <When at={entries[0]!.at} />
+        </span>
       </div>
     </div>
   );
@@ -1566,7 +1695,7 @@ function Action({
           </span>
         </span>
         <span className="end">
-          <span className="tm">{formatClock(row.entry.at)}</span>
+          <When at={row.entry.at} />
         </span>
       </button>
     );
@@ -1581,6 +1710,9 @@ function Action({
             </span>
           </span>
         </span>
+        <span className="end">
+          <When at={row.entry.at} />
+        </span>
       </button>
     );
   if (row.kind === 'archive_worker')
@@ -1593,6 +1725,9 @@ function Action({
               归档 <WorkerName name={row.name} workers={workers} />
             </span>
           </span>
+        </span>
+        <span className="end">
+          <When at={row.entry.at} />
         </span>
       </button>
     );
@@ -1612,6 +1747,9 @@ function Action({
               : row.labels.join(' · ')}
           </span>
         </span>
+      </span>
+      <span className="end">
+        <When at={row.entries[0]!.at} />
       </span>
     </div>
   );
@@ -1675,6 +1813,7 @@ function Said({
           at={entry.at}
           files={entry.attachments}
           preview={entry.truncated ? entry.seq : undefined}
+          side={<When at={entry.at} />}
           renderText={(part) => <Inline text={part} issuesOnly={!!start} workers={workers} onWorker={onWorker} />}
         />
       )}
@@ -1748,6 +1887,7 @@ function BetweenRow({
         )}
         <SystemDetail entry={entry} />
       </span>
+      <When at={entry.at} />
     </p>
   );
 }
@@ -1769,7 +1909,10 @@ function CallRow({ entry, inProgress }: { entry: ThreadEntry; inProgress?: boole
               <span className="t">{tasks ?? <ToolName entry={entry} label={toolLabel(entry)} />}</span>
             </span>
           </span>
-          {inProgress && <span className="end">回合中</span>}
+          <span className="end">
+            {inProgress && <span>回合中</span>}
+            <When at={entry.at} />
+          </span>
         </div>
       )}
     </div>
@@ -1805,6 +1948,7 @@ function Composer({
   attachments,
   workers,
   sentTo,
+  mine,
 }: {
   field: RefObject<HTMLTextAreaElement | null>;
   mobile?: MobileWork;
@@ -1825,6 +1969,8 @@ function Composer({
   workers: readonly WorkerView[];
   /** The Worker the last words went straight to, until the user types or sends again. */
   sentTo: string | null;
+  /** 「我的消息」 on the line under the input (the desktop's). */
+  mine?: ComponentProps<typeof MineButton>;
 }) {
   const phone = !!mobile;
   // Read here, and not by the page: a key typed redraws the input alone.
@@ -2043,7 +2189,8 @@ function Composer({
               onPick={pick}
             />
           ) : null}
-          {files.picker('ml-auto')}
+          {mine ? <MineButton {...mine} anchor={box} /> : null}
+          {files.picker(mine ? undefined : 'ml-auto')}
           {button ? (
             <button
               type="button"

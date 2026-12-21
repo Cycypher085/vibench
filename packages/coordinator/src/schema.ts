@@ -98,7 +98,7 @@ export const crdRouterSessions = sqliteTable(
     startedAt: text('started_at').notNull(),
     /** Only when it was replaced. */
     endedAt: text('ended_at'),
-    switchTokensOverride: integer('switch_tokens_override'),
+    contextLimitOverride: integer('context_limit_override'),
     /** in-project: the last item of the session whose built-in tool calls are recorded (S7). */
     itemsCursor: integer('items_cursor'),
     /** in-project: the last turn whose end was handled (S7). */

@@ -2640,3 +2640,18 @@ it('backfills takeover only for active Workers whose latest input was in their s
     db.$client.close();
   }
 });
+
+it('renames the Router limit column preserving both overrides and NULL', () => {
+  const db = new DatabaseSync(':memory:');
+  const names = readdirSync(ALL_MIGRATIONS).filter((name) => /^\d/.test(name)).sort();
+  const before = names.filter((name) => name <= '20261220053343_router_switch_threshold');
+  migrate(drizzle({ client: db }), { migrationsFolder: migrationsFolder(before) });
+  const old = 'switch_tokens' + '_override';
+  db.exec(`INSERT INTO crd_router_sessions (coordinator_id,n,session_id,mode,started_at,${old})
+    VALUES ('c',1,'a','isolated','today',120000), ('c',2,'b','isolated','today',NULL)`);
+  migrate(drizzle({ client: db }), { migrationsFolder: ALL_MIGRATIONS });
+  expect(db.prepare('SELECT context_limit_override AS value FROM crd_router_sessions ORDER BY n').all())
+    .toEqual([{ value: 120000 }, { value: null }]);
+  expect(() => db.prepare('SELECT ' + old + ' FROM crd_router_sessions').all()).toThrow();
+  db.close();
+});

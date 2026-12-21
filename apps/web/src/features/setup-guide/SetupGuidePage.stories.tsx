@@ -400,16 +400,15 @@ export const PhoneJoinLostResponse: Story = {
 };
 
 export const PhoneJoinUnknown: Story = {
-  name: '窄屏 · 无法确认登记，不重复兑换',
+  name: '窄屏 · 无法确认登记，可手动重填原码',
   globals: phone,
   parameters: joinFromPhone({ relayJoin: fail(502, 'join_unknown', '未知') }),
   play: async () => {
     await pasteAndJoin();
-    await body().findByText(/请先检查本机状态，不要重试/);
-    await body().findByText(/仍未确认加入，请联系 vibench-support@intake\.llc 核对，不要发送准入码/);
-    expect(body().queryByLabelText('粘贴准入码')).toBeNull();
+    await body().findByText('加入结果未确认。请再提交一次同一枚准入码。');
+    expect(await body().findByLabelText('粘贴准入码')).toHaveValue('');
     expect(body().queryByText(/你已排队/)).toBeNull();
-    await next('检查本机状态');
+    await pasteAndJoin();
   },
 };
 

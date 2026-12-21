@@ -7,7 +7,7 @@ import { joinFailure, validRelayCode } from '../src/lib/pairing/relay-join.ts';
 import { FakeServer } from '../src/storybook/fake-server.ts';
 import { world } from '../src/storybook/fixtures.ts';
 
-it('区分未发出与可能已兑换，未知错误也只读状态，不展示原文', () => {
+it('区分未发出与可能已兑换，未知错误也先读状态，不展示原文', () => {
   for (const code of ['join_unknown', 'invite_used', 'invite_revoked', 'already_joined', 'network_error']) {
     const failure = joinFailure(new ApiError(502, code, 'sensitive'));
     expect(failure.check).toBe(true);
@@ -30,12 +30,13 @@ it.each([
   ['relay_unreachable', '未能连接中转，准入码尚未发送。请检查网络后再试。', false],
 ])('%s 的提示，查看申请=%s', (code, text, lookup) => {
   const failure = joinFailure(new ApiError(409, code, 'sensitive'));
-  expect(failure).toEqual({ text, check: false, lookup });
+  expect(failure).toEqual({ text, check: false, retry: false, lookup });
 });
 
-it('结果未知只引导检查状态和联系支持，不提入队', () => {
+it('未确认可再提交，已使用只允许原机', () => {
   const failure = joinFailure(new ApiError(502, 'join_unknown', 'sensitive'));
-  expect(failure).toEqual({ text: '加入结果未确认，准入码可能已用。', check: true, lookup: false });
+  expect(failure).toEqual({ text: '加入结果未确认。请再提交一次同一枚准入码。', check: true, retry: true, lookup: false });
+  expect(joinFailure(new ApiError(409, 'invite_used', '')).text).toBe('这枚准入码已用过，中转没有认出这台 Mac。只有当初用它加入的那台 Mac 可以再用。');
   expect(joinFailure(new ApiError(409, 'relay_future_code', '')).check).toBe(true);
 });
 

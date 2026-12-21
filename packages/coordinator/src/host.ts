@@ -78,10 +78,10 @@ export interface CoordinatorsHost {
   /** Entries a batch takes at most (default 200). */
   batchLimit?: number;
   // 10a (kb/plans/coordinator/clocks-and-recovery.md「选项」): positive; the cache threshold below the other.
-  /** Overrides both dispatch thresholds (defaults: Router 150000, advisor 400000). */
-  switchTokens?: number;
+  /** Sets the Router fallback and advisor threshold (defaults: Router 300000, advisor 400000). */
+  contextLimit?: number;
   /** Tokens used after which an advisor's next input goes to a new session once its cache ran out (default 30000). */
-  advisorCacheSwitchTokens?: number;
+  advisorCacheContextLimit?: number;
   /** Entries of the Thread a Router's brief keeps whole; replies an advisor's brief keeps whole (default 30). */
   briefRecentEntries?: number;
   /** Code points a brief aims to stay within, what is sent with it not counted (default 40000). */
@@ -144,9 +144,9 @@ export const DEFAULTS = {
   replyFilesRetryMs: 60_000,
   /** A reply's paths not looked up within this are given up on. */
   replyFilesGiveUpMs: 24 * 60 * 60 * 1000,
-  switchTokens: 150_000,
-  advisorSwitchTokens: 400_000,
-  advisorCacheSwitchTokens: 30_000,
+  contextLimit: 300_000,
+  advisorContextLimit: 400_000,
+  advisorCacheContextLimit: 30_000,
   briefRecentEntries: 30,
   briefBudgetChars: 40_000,
   routerTurnTimeoutMs: 30 * 60 * 1000,

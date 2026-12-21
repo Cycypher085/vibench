@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@vibench/test-kit';
 import {
-  composeDeckStart, composeToolRejection, deckCoordinatorBackground, deckIssue, deckIssueList, deckIssueToolText,
+  initialInstructions, composeDeckStart, composeToolRejection, deckCoordinatorBackground, deckIssue, deckIssueList, deckIssueToolText,
   type DeckIssueInput, type DeckIssueListInput, type RouterToolRejection,
 } from '@vibench/prompts';
 import { entryLine, entryText } from '../src/composer/batch.ts';
@@ -16,6 +16,12 @@ import { RUNTIME, type Scripted, scripted } from './support/world.ts';
 // `VIBENCH_UPDATE_SNAPSHOTS=1 pnpm test test/messages.test.ts` and read it before committing.
 
 const snapshot = (name: string) => `./messages/${name}`;
+
+it('describes the file-only Router limit in initial_instructions', async () => {
+  const guidance = { source: 'builtin', files: [], roles: [], guidelines: '' };
+  const text = initialInstructions(guidance, { claude: { sonnet: [] } }, ['claude']);
+  await expect(text.trim() + '\n').toMatchFileSnapshot(snapshot('initial-instructions.txt'));
+});
 
 /** A coordinator with a long record for reference and the user's words, its first batch sent. */
 async function story() {

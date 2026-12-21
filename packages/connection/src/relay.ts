@@ -9,6 +9,12 @@ export const RELAY_SUBPROTOCOL = 'vibench-relay-v1';
  * means the code was not consumed.
  */
 export const RELAY_JOIN_OUTCOMES = 'vibench-relay-join-outcomes-v1';
+/** Optional WS upgrade header, outside the strict v1 messages and subprotocol negotiation. */
+export const RELAY_MACHINE_HEADER = 'X-Vibench-Machine';
+export function isRelayMachine(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
+}
+
 export const RELAY_JSON_MAX_BYTES = 8192;
 export const RELAY_RECORD_MAX_BYTES = 65535;
 const opaque = (prefix: string, length: number) => z.string().regex(new RegExp(`^${prefix}[A-Za-z0-9_-]{${length}}$`));

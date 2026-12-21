@@ -3,7 +3,7 @@ import { IssueProject, OpenIssueDialog } from './open-issue.ts';
 import { useIssues } from '../../app/queries.ts';
 import { type IssueCall, issueCallWords, type IssueTarget, issueTarget } from '../../lib/coordinator-issue-card.ts';
 import type { ThreadEntry } from '../../lib/coordinator-thread.ts';
-import { formatClock } from '../../lib/format.ts';
+import { When } from './thread-time.tsx';
 import { Ic, WorkerLabel } from './parts.tsx';
 
 /**
@@ -55,7 +55,7 @@ function Card({ entry, call, target, inProgress }: CardProps & { target: IssueTa
       </span>
       <span className="end">
         {inProgress && <span>回合中</span>}
-        <span className="tm">{formatClock(entry.at)}</span>
+        <When at={entry.at} />
       </span>
     </>
   );

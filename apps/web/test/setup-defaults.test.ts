@@ -30,6 +30,7 @@ function read(
         readProject: false,
         notify: true,
         workerMessages: true,
+        contextLimit: null,
       },
       worker: { models: [] },
       roles: [

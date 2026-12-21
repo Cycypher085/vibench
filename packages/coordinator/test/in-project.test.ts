@@ -130,7 +130,7 @@ describe('legacy rows and the mode of each Router session (the three ways)', () 
   it("a switch of the package's own (the tokens) keeps the replaced session's mode, not the new setting", async () => {
     const { w, id, first } = await idle('in-project');
     updateCoordinator(w.db, id, { routerMode: 'isolated' });
-    usage(w, first, 150_001);
+    usage(w, first, 300_001);
     await sayAndSettle(w, id, 'more');
     expect(w.attempts(id)[1]).toMatchObject({ via: 'replace', routerSession: 2 });
     expect(w.routerSessions(id).map((s) => s.mode)).toEqual(['in-project', 'in-project']);
@@ -151,7 +151,7 @@ describe('legacy rows and the mode of each Router session (the three ways)', () 
       router: { read_project: false },
     });
     expect(result.ok).toBe(true);
-    usage(w, first, 150_001);
+    usage(w, first, 300_001);
     await sayAndSettle(w, id, 'more');
     expect(w.routerSessions(id).map((s) => s.mode)).toEqual(['in-project', 'isolated']);
   });

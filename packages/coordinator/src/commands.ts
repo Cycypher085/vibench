@@ -6,7 +6,7 @@ import { QUESTIONS_CANCELLED_REASON, WORKER_HANDBACK } from '@vibench/prompts';
 import { cancelWorkerQuestions, openWorkerQuestionIds, saveGroupAnswer } from './components/questions.ts';
 import { addressee } from './control/address.ts';
 import { setTakeover } from './store.ts';
-import { type Ctx, coordinatorRow } from './context.ts';
+import { type Ctx, coordinatorRow, routerContextLimit } from './context.ts';
 import { personRetries, processingBatch } from './control/delivery.ts';
 import { appendEntry } from './control/thread.ts';
 import { CoordinatorsError } from './host.ts';
@@ -745,7 +745,7 @@ export function setRouterSwitchThreshold(ctx: Ctx, id: string, input: RouterThre
     if (
       !session ||
       session.sessionId !== input.sessionId ||
-      session.switchTokensOverride !== input.expectedOverrideTokens ||
+      session.contextLimitOverride !== input.expectedOverrideTokens ||
       coordinator.routerSwitch
     )
       throw new CoordinatorsError(
@@ -762,8 +762,8 @@ export function setRouterSwitchThreshold(ctx: Ctx, id: string, input: RouterThre
       if (!Number.isSafeInteger(tokens) || tokens < 1_000 || tokens % 1_000 !== 0 || tokens >= capacity)
         throw new CoordinatorsError('invalid_router_threshold', '阈值须为至少 1K 且小于窗口容量的整 K 数');
     }
-    const override = tokens === ctx.limits.switchTokens ? null : tokens;
-    if (override === session.switchTokensOverride) return;
+    const override = tokens === routerContextLimit(ctx, coordinator, null).defaultTokens ? null : tokens;
+    if (override === session.contextLimitOverride) return;
     setRouterThreshold(tx, id, session.n, override);
     ctx.changed(id);
   });

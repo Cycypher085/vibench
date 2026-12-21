@@ -8,8 +8,10 @@ const sockets = vi.hoisted(() => [] as any[]);
 vi.mock('ws-npm', () => ({
   default: class extends EventEmitter {
     sent: any[] = [];
-    constructor() {
+    options: unknown;
+    constructor(_url: string, _protocol: string, options: unknown) {
       super();
+      this.options = options;
       sockets.push(this);
     }
     send(text: string) {
@@ -34,7 +36,7 @@ let connector: Connector;
 beforeEach(() => {
   vi.useFakeTimers();
   sockets.length = 0;
-  connector = new Connector(registration, versions, () => {}, { random: () => 0.5 });
+  connector = new Connector(registration, versions, () => {}, { random: () => 0.5, machine: 'a'.repeat(43) });
 });
 afterEach(() => {
   connector.stop();
@@ -63,6 +65,7 @@ test('reconnect doubles to 30 seconds, jitters 20 percent, and resets only after
     expect(sockets).toHaveLength(count);
     vi.advanceTimersByTime(1);
     expect(sockets).toHaveLength(count + 1);
+    expect(sockets.at(-1).options.headers?.['X-Vibench-Machine']).toBe('a'.repeat(43));
   }
   const ws = ready();
   for (let n = 0; n < 3; n++) {

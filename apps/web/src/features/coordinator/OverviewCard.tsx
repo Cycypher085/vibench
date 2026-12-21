@@ -11,7 +11,8 @@ import {
   overviewView,
   writtenOverview,
 } from '../../lib/coordinator-overview-card.ts';
-import { clockOn, type RecapState, recapRefs } from '../../lib/coordinator-recap.ts';
+import { type RecapState, recapRefs } from '../../lib/coordinator-recap.ts';
+import { clockOn } from '../../lib/format.ts';
 import type { BlockRecap, ThreadEntry } from '../../lib/coordinator-thread.ts';
 import { Ic, Inline, WorkerName } from './parts.tsx';
 import { CardBar, CardFailed, CardWriting, FoldedCard, Recaps, Source, useCardOpen, useEntries } from './RecapCard.tsx';

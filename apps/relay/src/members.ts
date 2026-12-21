@@ -143,6 +143,14 @@ export function eligible(db: DB | Tx, link: typeof memberInvites.$inferSelect) {
   return member;
 }
 
+/** A used member code stays on the same grant, one revision past registration. */
+export function canRejoin(tx: Tx, inviteId: string) {
+  const found = link(tx, inviteId);
+  if (!found) return true;
+  const member = tx.select().from(members).where(eq(members.id, found.memberId)).get();
+  return member?.status === 'active' && member.currentGrantId === found.grantId && member.revision === found.revision + 1;
+}
+
 export function consume(tx: Tx, inviteId: string, now: string) {
   const found = link(tx, inviteId);
   if (found) advance(tx, eligible(tx, found), 'redeem', now);

@@ -79,7 +79,16 @@ function withFeatures(row: CoordinatorRow): CoordinatorRow {
   return {
     ...row,
     features: effectiveFeatures(row),
-    preference: p ? { ...p, router: { ...p.router, workerMessages: p.router.workerMessages ?? true } } : p,
+    preference: p
+      ? {
+          ...p,
+          router: {
+            ...p.router,
+            contextLimit: p.router.contextLimit ?? null,
+            workerMessages: p.router.workerMessages ?? true,
+          },
+        }
+      : p,
   };
 }
 
@@ -390,7 +399,7 @@ function workerDetails(ctx: ReadCtx, tx: Tx, row: WorkerRow, now: string) {
   return {
     ...row,
     contextSwitch: row.fullContext
-      ? { tokens: ctx.limits.advisorSwitchTokens, cacheTokens: ctx.limits.advisorCacheSwitchTokens }
+      ? { tokens: ctx.limits.advisorContextLimit, cacheTokens: ctx.limits.advisorCacheContextLimit }
       : null,
     failStreak,
     failing,

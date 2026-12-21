@@ -38,11 +38,19 @@ pnpm --filter @vibench/relay admin -- --socket <path> health
 
 成员编号从调查站获取。变更用刚查到的 revision，冲突时重新核对主机，不能自动重试。尚未同步的编号显示 unknown、版本 0，可先停用来挡住在途申请。停用、换机先撤旧并断开中转连接。恢复只允许新申请。手工邀请无成员关联。成员变更和兑换在立即事务里写审计及待回传事件，旧的 host revoke、invite revoke 也要同步。只在官方实例显式启用 `--access-sync`，密钥、沙箱和停发见 `kb/docs/deployment.md`「中转成员与准入码」。
 
+## 同一台 Mac 重新加入
+
+WS 升级头 `X-Vibench-Machine` 是主机按中转主机名和硬件标识计算的指纹。只接受 43 个 base64url 字符，格式错误当作没带。旧版忽略这个头，首条消息和子协议不变。首次兑换时记录，之后只在主机凭据通过认证且指纹变化或缺失时更新。中转只保存再做一次域分隔 SHA-256 的结果。指纹由客户端自报，不能单独用来认证，不写日志、备注或管理输出。
+
+`Store.rejoin` 只接受已用、未撤销、主机仍有效且指纹匹配的码。成员码还要核对成员在用、当前授权和版本。七天只限制首次使用。重入在一个立即事务里撤旧建新、改指邀请、转移绑定，不调 `membership.consume` 或 `membership.revoked`，不改成员和事件。主机行只追加或标记撤销，WS 升级时记下已提交的最大 rowid，避免并发请求再次取代刚建的主机。提交后先按撤销流程关旧控制连接和配对，再回 `joined`。条件不符一律回 `invite_used`。
+
+`host list` 的 `machineBound` 表示是否存有绑定，旧行的 `replacedBy` 指向取代它的主机。启动事务原地创建 `host_machines`，`user_version` 保持 2。可保留现库回退到带硬上限的 1.2.3 中转，回退期间无法重入或更新指纹。
+
 ## 官方硬上限与加入核对
 
 官方实例启动带 `--host-limit <n>`：数据库没有 `capacity` 行时写入，之后以库里的值为准（`src/capacity.ts`）；没有这一行就是自建，不设上限。上限只升不降（触发器），`capacity raise --from --to` 核对现值、只增到目标值，重复确认返回 `changed:false`。DDL 写在 `src/capacity.ts`，随启动事务原地创建，不新增 SQL 文件，`user_version` 仍是 2：部署包的文件清单、快照读取器和发布冒烟都按 2 写死，改了要连同 `deploy/` 一起改。
 
-`Store.redeem` 在立即事务里数未撤销主机，满了抛 `relay_full`（有成员关联）或 `relay_full_manual`（手工码），所以所有入口都绕不过。`Store.screen` 做同样的只读检查，`Relay.join` 先用它筛掉无效码，设了上限就进一条串行队列（`joinQueue` 个、每个最多 `joinCheckMs`）：有关联的码经 `sync.ts` 的 `createChecker` 向调查站 `POST /access/admit`，答 `admit` 才 redeem，答 `queued` 回 `relay_full`（已满）或 `relay_waiting`（有空位但留给排在前面的人）；失败、超时、答复不合格回 `relay_checking`，不消耗码。网络等待不占数据库事务。`syncOnce` 末尾 `POST /access/capacity` 报告上限和已用数。请求体、签名和答复的样例是 `test/fixtures/admission-sync.json`，调查站侧测试读同一份；只含编号和计数。
+`Store.redeem` 在立即事务里数未撤销主机，满了抛 `relay_full`（有成员关联）或 `relay_full_manual`（手工码），所以所有入口都绕不过。`Store.screen` 做同样的只读检查，`Relay.join` 先用它筛掉无效码，同机重入一撤一建，不问调查站、不比上限、不进队列，上限读不出仍回 `relay_checking`。设了上限的首次兑换进一条串行队列（`joinQueue` 个、每个最多 `joinCheckMs`）：有关联的码经 `sync.ts` 的 `createChecker` 向调查站 `POST /access/admit`，答 `admit` 才 redeem，答 `queued` 回 `relay_full`（已满）或 `relay_waiting`（有空位但留给排在前面的人）；失败、超时、答复不合格回 `relay_checking`，不消耗码。网络等待不占数据库事务。`syncOnce` 末尾 `POST /access/capacity` 报告上限和已用数。请求体、签名和答复的样例是 `test/fixtures/admission-sync.json`，调查站侧测试读同一份；只含编号和计数。
 
 客户端有没有带 `vibench-relay-join-outcomes-v1`（`server.ts` 的 `offered`）决定发新码还是旧通用码：没带的客户端收到 `capacity`、`service_unavailable`、`invite_expired`（`relay.ts` 的 `legacy`）。
 

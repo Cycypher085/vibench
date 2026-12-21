@@ -372,9 +372,9 @@ export function WorkerCard({
             <SessionFacts
               model={
                 <ModelFace
-                  choice={{ agent: worker.agent, model, effort: worker.effort }}
+                  choice={{ agent: worker.agent, model, effort: worker.observedEffort }}
                   entries={undefined}
-                  noEffort="默认"
+                  noEffort="Effort 未知"
                 />
               }
               usage={worker.contextUsage}

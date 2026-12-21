@@ -47,10 +47,13 @@ export function CancelButton({ entry, place }: { entry: ThreadEntry; place: Canc
 export function CancelledLine({
   entries,
   place,
+  time,
   children,
 }: {
   entries: readonly ThreadEntry[];
   place: CancelPlace;
+  /** When the first was said, left of the line (the Thread's). */
+  time?: ReactNode;
   children: (entry: ThreadEntry) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -64,10 +67,13 @@ export function CancelledLine({
       role="group"
       aria-label="取消了的消息"
     >
-      <button type="button" className="ub-gone-t" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {cancelledLine(entries.length)}
-        <Ic name="chev" />
-      </button>
+      <span className="ub-at">
+        {time}
+        <button type="button" className="ub-gone-t" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {cancelledLine(entries.length)}
+          <Ic name="chev" />
+        </button>
+      </span>
       {open ? entries.map((entry) => <Fragment key={entry.seq}>{children(entry)}</Fragment>) : null}
     </div>
   );

@@ -39,7 +39,10 @@ function server(change: (demo: WorkDemo) => WorkDemo = (demo) => demo, parts: Pa
   const record = freshCoordinator(ID, 'p-vibench', 'dev_local', where, new Date(AT));
   record.script = 'none';
   record.demo = change(record.demo);
-  return new FakeServer(coordinatorWorld({ coordinators: [record], ...parts }));
+  const fake = new FakeServer(coordinatorWorld({ coordinators: [record], ...parts }));
+  // Keep responses asynchronous without simulating network latency in contract tests.
+  fake.later = (_ms, run) => queueMicrotask(run);
+  return fake;
 }
 
 const withWork = (demo: WorkDemo, fields: Partial<WorkDemo['work']>): WorkDemo => ({
@@ -1479,6 +1482,29 @@ describe('直通、直接谈、交回和打断（API 98）', () => {
     for (const action of [api.interruptCoordinatorWorker, api.handBackCoordinatorWorker])
       await expect(action(ID, 'builder')).rejects.toMatchObject({ status: 409, code: 'coordinator_ended' });
   });
+});
+
+it('只有实际强度变化时，与 Server 同样只更新 workerStates，归档无当前会话时清空', async () => {
+  const fake = server((demo) =>
+    withWork(demo, {
+      workers: [
+        worker('helper', idle(AT), { effort: 'high' }),
+        worker('past', idle(AT), { status: 'archived', observedEffort: 'low' }),
+      ],
+    }),
+  );
+  const before = await fake.api.getCoordinator(ID);
+  expect(before.parts.workerStates).toMatchObject([{ observedEffort: null }]);
+  expect(before.parts.archivedWorkerStates).toMatchObject([{ observedEffort: null }]);
+  expect(before.parts.workers![0]).not.toHaveProperty('observedEffort');
+  const full = assembleOverview(before);
+  coordinatorOf(fake, ID).demo.work.workers[0]!.observedEffort = 'xhigh';
+  const after = await fake.api.getCoordinator(ID, before.digests);
+  const modulePath = new URL('../../server/src/domain/coordinator-views.ts', import.meta.url).pathname;
+  const { overviewRead } = await import(modulePath);
+  full.workerStates[0]!.observedEffort = 'xhigh';
+  expect(after).toEqual(overviewRead({ ...full, rev: after.rev }, before.digests));
+  expect(after.parts).toEqual({ workerStates: [full.workerStates[0]] });
 });
 
 it('概况分开已归档观测，只回有变化的份，正文和全部备注另读', async () => {

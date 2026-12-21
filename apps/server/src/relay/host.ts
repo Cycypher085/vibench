@@ -22,6 +22,7 @@ import {
   type RelayStatus,
 } from './state.ts';
 import { Connector, type ConnectorOptions } from './connector.ts';
+import { hardware, fingerprint } from './machine.ts';
 import { redeemInvite } from './join.ts';
 import { commandSchema, startManagement, type HostCommand, type ManagementCommand, type OwnerUpgrade } from './rpc.ts';
 
@@ -48,7 +49,7 @@ export interface HostRelayHooks {
   ownerUpgrade?: OwnerUpgrade;
 }
 
-type HostOptions = ConnectorOptions & { directPort?: number; hostedOrigin?: string };
+type HostOptions = Omit<ConnectorOptions, 'machine'> & { readUuid?: () => string | undefined; directPort?: number; hostedOrigin?: string };
 
 export class HostRelay {
   private direct?: DirectEntry;
@@ -66,6 +67,7 @@ export class HostRelay {
   private owner?: DatabaseSync;
   private management?: Server;
   private connector?: Connector;
+  private machineCache?: { url: string; value: string };
   private error: string | null = null;
   private online = false;
   private closing = false;
@@ -75,6 +77,14 @@ export class HostRelay {
     this.dir = dir;
     this.versions = versions;
     this.options = options;
+  }
+  private machine(url: string) {
+    if (this.machineCache?.url === url) return this.machineCache.value;
+    const uuid = (this.options.readUuid ?? hardware.read)();
+    if (!uuid) return;
+    const value = fingerprint(url, uuid);
+    this.machineCache = { url, value };
+    return value;
   }
   setHooks(hooks: HostRelayHooks): void {
     this.hooks = hooks;
@@ -299,7 +309,7 @@ export class HostRelay {
       } catch {
         throw new Error('state_error');
       }
-      const joined = await redeemInvite(command.url, command.invite);
+      const joined = await redeemInvite(command.url, command.invite, undefined, this.machine(command.url));
       const next: Registration = {
         schema: 1,
         relayUrl: command.url,
@@ -365,6 +375,7 @@ export class HostRelay {
       },
       {
         ...this.options,
+        machine: this.machine(registration.relayUrl),
         ...(tunnel?.logger ? { logger: tunnel.logger } : {}),
         ...(identity && tunnel
           ? { createData: () => new RelayData({ privateKey: identity.privateKey, versions: this.versions, ...tunnel }) }

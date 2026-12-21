@@ -26,7 +26,15 @@ const thread = () => body().findByRole('main', { name: 'Thread' });
 /** What the Thread draws of single calls, the question cards aside. */
 const calls = (root: HTMLElement) =>
   root.querySelectorAll('.th-row:is(.tool, .mk), .th-write:not(.th-calls), [data-call] > .th-row:not(.th-fold)');
-const folds = (root: HTMLElement) => [...root.querySelectorAll('.th-fold')].map((line) => line.textContent);
+/** A line's words, without the time it shows on hover. */
+const words = (line: Element) => {
+  const copy = line.cloneNode(true) as Element;
+  for (const time of copy.querySelectorAll('time.tm')) time.remove();
+  return copy.textContent;
+};
+const folds = (root: HTMLElement) => [...root.querySelectorAll('.th-fold')].map(words);
+/** The folded line by its words; its name also has the time. */
+const five = /^进行了 5 次调用/;
 const saved = () => JSON.parse(localStorage.getItem(VIEW_SETTINGS_KEY) ?? '{}') as { calls?: boolean };
 const startFolded = () => localStorage.setItem(VIEW_SETTINGS_KEY, JSON.stringify({ calls: false }));
 
@@ -99,7 +107,7 @@ export const OneOpened: Story = {
   beforeEach: startFolded,
   play: async () => {
     const root = await thread();
-    const line = await button('进行了 5 次调用');
+    const line = await button(five);
     expect(calls(root)).toHaveLength(0);
     await userEvent.click(line);
     expect(line).toHaveAttribute('aria-expanded', 'true');
@@ -109,7 +117,7 @@ export const OneOpened: Story = {
     await userEvent.click(await button('展开调用细节'));
     await userEvent.click(await button('收起调用细节'));
     expect(root.querySelectorAll('.th-fold[aria-expanded="true"]')).toHaveLength(0);
-    await userEvent.click(await button('进行了 5 次调用'));
+    await userEvent.click(await button(five));
   },
 };
 
@@ -122,7 +130,7 @@ export const Settings: Story = {
     const choice = await body().findByRole('checkbox', { name: '显示调用细节' });
     expect(choice).not.toBeChecked();
     await userEvent.click(await body().findByRole('checkbox', { name: '显示工具调用' }));
-    expect(saved()).toEqual({ calls: false, thought: true, tools: true, debug: false });
+    expect(saved()).toEqual({ calls: false, times: false, thought: true, tools: true, debug: false });
     await userEvent.click(choice);
     await waitFor(() => expect(folds(root)).toEqual([]));
     await userEvent.keyboard('{Escape}');
@@ -135,7 +143,7 @@ export const Ended: Story = {
   parameters: { world: callsWorld({ ended: true }) },
   play: async () => {
     await userEvent.click(await button('收起调用细节'));
-    await button('进行了 5 次调用');
+    await button(five);
   },
 };
 
@@ -143,7 +151,7 @@ export const Dark: Story = {
   name: '深色，收起后展开一处',
   beforeEach: startFolded,
   globals: { ...meta.globals, theme: 'dark' },
-  play: async () => userEvent.click(await button('进行了 5 次调用')),
+  play: async () => userEvent.click(await button(five)),
 };
 
 export const Phone: Story = {
@@ -157,7 +165,7 @@ export const Phone: Story = {
     await userEvent.click(await body().findByRole('checkbox', { name: '显示调用细节' }));
     await storyRouter.current!.navigate(-1);
     await userEvent.click(await button('关闭全局'));
-    await userEvent.click(await button('进行了 5 次调用'));
+    await userEvent.click(await button(five));
     expect(within(root).getByText('create_task T34 · open_flag F3')).toBeVisible();
     for (const element of document.querySelectorAll('.crd, .crd .scroll, .crd .center, .crd .head'))
       expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth + 1);

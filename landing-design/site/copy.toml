@@ -10,7 +10,7 @@
 
 # 事实：版本、命令和链接。不润色，发布时改这里。
 [facts]
-version = "1.2.3"
+version = "1.2.4"
 install = "curl -fsSL https://vibench.dev/install.sh | sh"
 upgrade = "vibench upgrade"
 url = "https://vibench.dev/"
@@ -28,6 +28,11 @@ keep = "用户定的 T2（Q174），标点照原样"
 ["meta.description"]
 text = "在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。"
 intent = "搜索结果和分享卡片里的一句介绍"
+
+["meta.image_alt"]
+text = "一艘标着 Coordinator 的航母带着一队护卫舰迎面驶来，三艘护卫舰挂着 Claude Code、Codex、Antigravity 的名牌；上方写着「用你的 AI 订阅，打造一支自主工作团队」"
+intent = "分享图（site/og.png）的替代文字，给读屏和图片加载不出来时用：说清画面里有什么、图上写了什么"
+keep = "图上的标题照 hero.title 原样。分享图换了画面或标题，这条一起改"
 
 # ───── 顶栏 ─────
 

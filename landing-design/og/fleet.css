@@ -1,0 +1,30 @@
+/* 舰队版分享图：打开生成好的首页，只留首屏，排成 1200×630。render.py 注入这份样式，再经 __hero 换镜头。
+   html 上的 data-og 是版本名，版本之间不一样的只有标题的位置和海从哪里开始。 */
+html.og, html.og body { height: 630px; overflow: hidden; scroll-behavior: auto; }
+html.og .bar, html.og .foot, html.og .rails, html.og .hero ~ *, html.og .stretch ~ * { display: none !important; }
+html.og .hero .lead, html.og #agents-note, html.og .hero .keys, html.og .begin-steps { display: none !important; }
+
+html.og .hero { position: relative; height: 630px; margin: 0; overflow: hidden; }
+html.og .hero > .wrap { width: 1104px; }
+html.og .hero-text { padding-top: 44px; }
+html.og .og-mark { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+html.og .og-mark .wordmark { font-size: 15px; padding: 8px 8px 6px 11px; }
+html.og .og-mark .url { font: 600 17px/1 var(--mono-lp); color: var(--faded); letter-spacing: 0.02em; }
+html.og .h-hero { font-size: 62px; line-height: 1.16; max-width: 700px; text-wrap: wrap; }
+html.og .hero-facts { margin-top: 14px; font-size: 19px; }
+
+/* .fleet 不再跟在文字下面排，按版本钉在画面里；canvas 往上伸的一段给桅杆和连线 */
+html.og .fleet { position: absolute; left: 0; width: 1200px; margin: 0; top: var(--og-top); height: var(--og-h); }
+/* 分享图在信息流里只有 500 px 左右宽，名牌放大一号 */
+html.og .ftag { font-size: 16px; padding: 5px 9px 4px; gap: 7px; }
+html.og .ftag .mk { width: 16px; height: 16px; }
+html.og .ftag.lead-tag { font-size: 17px; padding: 7px 11px 6px; }
+
+/* A 俯瞰：标题在上，海从按钮下那行字下面开始铺到底，航母从画面下沿开出去 */
+html.og[data-og='a'] { --og-top: 334px; --og-h: 330px; }
+html.og[data-og='a'] .fleet { --up: 334px; --out: 0px; }
+
+/* B 迎面：海平线压低到标题下面，航母从右下角迎面开来，裁在画面外 */
+html.og[data-og='b'] { --og-top: 268px; --og-h: 420px; }
+html.og[data-og='b'] .fleet { --up: 268px; --out: 0px; }
+html.og[data-og='b'] .hero-facts { display: none; }

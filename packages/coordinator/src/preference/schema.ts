@@ -7,6 +7,7 @@ const router = z.object({
   models,
   read_project: z.boolean().optional(),
   notify: z.boolean().optional(),
+  context_limit: z.number().int().min(1000).max(10_000_000).optional(),
   worker_messages: z.boolean().optional(),
 });
 const worker = z.object({ models });
@@ -31,6 +32,7 @@ export const preferenceSchema = z.object({
   guidelines: limited(8000).optional(),
 });
 export const patchSchema = preferenceSchema.extend({
+  router: router.omit({ context_limit: true }).optional(),
   roles: z
     .array(role.partial({ description: true }))
     .max(30)
@@ -79,7 +81,7 @@ export interface Preference {
   files: PreferenceFile[];
   appliedAt: string;
   overrides: { path: string; by: 'start' | 'session' | 'user' }[];
-  router: { models: PreferredModel[]; readProject: boolean; notify: boolean; workerMessages: boolean };
+  router: { models: PreferredModel[]; readProject: boolean; notify: boolean; workerMessages: boolean; contextLimit: number | null };
   worker: { models: PreferredModel[] };
   roles: RolePreference[];
   guidelines: string;

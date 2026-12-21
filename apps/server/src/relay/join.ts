@@ -1,3 +1,4 @@
+import { machineHeaders } from './machine.ts';
 import WebSocket from 'ws-npm';
 import {
   RELAY_JOIN_OUTCOMES,
@@ -14,11 +15,12 @@ export type Joined = Extract<RelayServer, { kind: 'joined' }>;
  * One attempt only: once send is called, loss of the reply is an unknown outcome. Offers RELAY_JOIN_OUTCOMES so the
  * relay may refuse with the specific codes (full, waiting, renewable expiry, unchecked), none of which used the code.
  */
-export function redeemInvite(url: string, invite: string, timeoutMs = 8000): Promise<Joined> {
+export function redeemInvite(url: string, invite: string, timeoutMs = 8000, machine?: string): Promise<Joined> {
   return new Promise((resolve, reject) => {
     let sent = false,
       settled = false;
     const ws = new WebSocket(url, [RELAY_SUBPROTOCOL, RELAY_JOIN_OUTCOMES], {
+      headers: machineHeaders(machine),
       perMessageDeflate: false,
       maxPayload: RELAY_JSON_MAX_BYTES,
       handshakeTimeout: timeoutMs,

@@ -424,7 +424,7 @@ it('keeps Coordinator and actual session reads cookie-only, including historical
     }).ok,
   ).toBe(true);
   const worker = (await dispatcher.waitForCommand('session.start', 2)).payload.sessionId;
-  await started(dispatcher, worker);
+  await started(dispatcher, worker, { effort: 'high' });
   await dispatcher.waitForCommand('session.send', 1);
   const otherId = await host.create(project.id, user);
   const otherTarget = `${root}/${otherId}`;
@@ -502,6 +502,9 @@ it('keeps Coordinator and actual session reads cookie-only, including historical
     coordinators.callTool({ coordinatorId: id, sessionId: router }, 'archive_worker', { name: 'builder' }).ok,
   ).toBe(true);
   const archived = (await fullOverview(server.api, `${root}/${id}`)).body;
+  expect((await server.api.get(target)).body.parts.archivedWorkerStates).toMatchObject([
+    { name: 'builder', observedEffort: null },
+  ]);
   expect(archived.workers).toContainEqual(
     expect.objectContaining({
       name: 'builder',

@@ -197,9 +197,9 @@ function switchForInput(
   if (!usage || usage.estimated || usage.usedTokens === null) return null;
   const { usedTokens: used, promptCacheExpiresAt: expires } = usage;
   // Cache expiry also switches direct talk, so it must take precedence in the prediction.
-  if (expires && Date.parse(expires) < Date.parse(ctx.now()) && used > ctx.limits.advisorCacheSwitchTokens)
+  if (expires && Date.parse(expires) < Date.parse(ctx.now()) && used > ctx.limits.advisorCacheContextLimit)
     return 'cache_expired';
-  return used > ctx.limits.advisorSwitchTokens ? 'tokens' : null;
+  return used > ctx.limits.advisorContextLimit ? 'tokens' : null;
 }
 
 /** Nothing on hand: not at work (in a turn, given words, background tasks, words kept), not starting, not coming back. */

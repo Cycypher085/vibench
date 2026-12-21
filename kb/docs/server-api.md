@@ -2907,6 +2907,8 @@ API 139 在概况的 `status` 部分加 `overviewCard.previous`，值为最近�
 
 带标签开工时，首条 `user.message` 有 `deckStart: {firstSeq, prefixEnd, userTextStart, issues}`。每个标签按带入顺序返回 `{id, number, title}`，标题取读取时的 Issue 标题。之后修改 Issue 标题只更新标签显示，首条正文、两个位置和 Coordinator 初名不变。分页、截断预览和按 seq 取全文都给同一份元数据，两个位置是全文中自动句末尾和用户原文起点的 UTF-16 下标。无标签不带该字段。
 
+在 `coordinator.yaml` 的 `coordinator` 段可写 `context_limit: 350000`（1,000 到 10,000,000 的整数，单位 token）。只影响 Router。详情的 `meta.preference.router.contextLimit` 是创建或重新读取时的文件值，文件未写或旧快照缺键时为 null。删键后重新读取恢复主机或内置默认值。`set_preference` 只可重新读取，不能直接设置此项。
+
 `POST /api/coordinators` 和 Deck 开工可各自指定 `features.notify_router` 和 `features.worker_messages`，省略按 `coordinator.yaml` 的 `coordinator.notify`、`coordinator.worker_messages`。Worker 中途通知默认不接收，Worker 互发消息默认允许。`meta.features` 总是返回两项实际值，已有值保留，缺键按默认。`preference.router.notify`、`preference.router.workerMessages` 记录配置，单次覆盖记 `by: start`，重新读取时保留。中途调整只保证新开的 Worker 生效。
 
 `worker.message` 的 `content.text` 为原文，`session`、`turn` 指发送方。`to: router` 的新通知为 `act`，旧通知仍为 `info`。互发为 `info`，`to` 指收件人，`inputSession` 指接收会话，输入来源 `coordinator_worker`。`input_failed` 或 `input_unknown` 只关联一条互发消息时带 `from`，并以 `act` 叫醒 Router。
@@ -2966,11 +2968,13 @@ Question 按编号升序在全貌中返回，状态为 `open`、`answered`、`sk
 | `lastActivityAt` | 最近一次输出、交给它输入、回合开始或回合结束，取最晚的。什么都没有时是 null |
 | `observedEffort` | Agent 说它实际用的 effort，每次启动时记一次。`choice.effort` 是 null 时，用哪一档由 Agent 定，只有这里知道。Agent 没说、或会话从协议 v33 之前一直跑到现在，是 null |
 | `contextUsage` | 形状和 Worker 观测里的一样，还没有数据时是 null |
-| `contextSwitch` | API 156。主机默认 `defaultTokens`、本条会话的显式覆盖 `overrideTokens`（跟随默认时为 null）、生效值 `tokens` 和当前用量是否实测 `measured`。用量未知或只有估算时为 false。无当前会话时 `session` 仍是 null。 |
+| `contextSwitch` | API 156。本 Coordinator 的默认值 `defaultTokens`、本条会话的显式覆盖 `overrideTokens`（跟随默认时为 null）、生效值 `tokens` 和当前用量是否实测 `measured`。用量未知或只有估算时为 false。无当前会话时 `session` 仍是 null。 |
 
-自动换会话只比较实测的 `contextUsage.usedTokens > contextSwitch.tokens`。默认 150,000 token，可由主机指定。保存后，下次空闲投递或可复用会话的重试按新值判断，已经开始的投递不变。重新读取配置、空闲释放和重启保留本条登记的覆盖。主机默认后来与覆盖相等时，覆盖仍然存在。换到下一条登记就跟随主机默认。Worker 的阈值不受影响。
+自动换会话只比较实测的 `contextUsage.usedTokens > contextSwitch.tokens`。会话覆盖优先，其次按配置快照、主机、内置 300,000 token 的顺序取默认值。保存后，下次空闲投递或可复用会话的重试按新值判断，已经开始的投递不变。重新读取配置、空闲释放和重启保留本条登记的覆盖。本 Coordinator 的默认值后来与覆盖相等时，覆盖仍然存在。换到下一条登记就跟随本 Coordinator 的默认值。Worker 的阈值不受影响。
 
 `switch-threshold` 的 `tokens` 传正整数倍的 1,000，须严格小于窗口容量。合法值恰等于默认时清除覆盖。传 null 直接恢复默认，即使默认不是整 K、超出窗口、窗口未知或已变化也可恢复。所有数字都须为安全整数。字段、步长或范围不合法返回 400 `invalid_request`。Coordinator 不存在返回 404，已结束返回 409 `coordinator_ended`。当前会话或原覆盖不符、已要求换会话或换模型、非空目标的窗口未知或与提交值不同，均返回 409 `router_threshold_changed`，客户端补读后再编辑。单纯的用量更新不构成冲突。
+
+API 161 起，`workerStates[]` 和 `archivedWorkerStates[]` 必带 `observedEffort: string | null`，值为当前会话最近一次启动时 Agent 回报的推理强度。没有当前会话、没有观测或本次启动未回报时为 `null`。恢复时以新的回报为准，换会话不沿用旧值。`workers[].effort` 仍是启动配置。
 
 API 155 起，`workerStates[]` 和 `archivedWorkerStates[]` 带 `lastActivityAt`，取当前会话最近一次输出、收到输入、回合开始或结束的时间。没有当前会话或没有观测时为 `null`。换会话后只看新会话，和正在阅读的记录无关。
 
@@ -2996,7 +3000,7 @@ Thread 的分页与单条读取会带回五种时钟的 `system.event`：`remind
 
 API 132 起，`worker.turn_end` 和 `worker_stalled` 可带 `backgroundTaskDetails` 数组，每项是 `{ description: string | null, startedAt: string, timedOut: boolean }`。描述限首行 200 个字符，接管期间或 Worker 收过私聊附件时为 `null`。开始时间是 ISO 字符串，包含转入后台之前的前台运行时间。只有确认从前台超时转入才标 `timedOut: true`。旧记录没有该字段。Thread 在只剩后台任务的提醒里追加前五个任务的可见描述，另报剩余数量。
 
-走查和调阈值可在 Server 启动时设置 `VIBENCH_COORDINATOR_LIMITS`。它接受一个 JSON 对象，键限[选项表](../plans/coordinator/clocks-and-recovery.md#方案)中的十五项和通知的 `noticeGraceMs`（默认 5000，可为 0）、`noticePresenceMs`（默认 60000）、`noticeConfirmMs`（默认 60000），值为数，时间以毫秒计。省略的键采用 Coordinator 包的默认值。未知键、非数字或不满足包校验的值会使启动失败，错误会指出相应选项。live 保持未设置。
+走查和调阈值可在 Server 启动时设置 `VIBENCH_COORDINATOR_LIMITS`。它接受一个 JSON 对象，Router 与 advisor 共用的主机阈值键为 `contextLimit`，advisor 的缓存阈值键为 `advisorCacheContextLimit`（默认 30,000，必须小于主机阈值）。不指定主机阈值时 advisor 默认 400,000。其他键见[选项表](../plans/coordinator/clocks-and-recovery.md#方案)和通知的 `noticeGraceMs`（默认 5000，可为 0）、`noticePresenceMs`（默认 60000）、`noticeConfirmMs`（默认 60000），值为数，时间以毫秒计。省略的键采用 Coordinator 包的默认值。未知键、非数字或不满足包校验的值会使启动失败，错误会指出相应选项。live 保持未设置。
 
 Thread 的 `router_stopped` 可带 `batch`、`attempt`。`session_switched` 带 `who`、`reason`、旧、新会话编号 `from`、`to`，可带旧会话的 `error`。API 126 起，Router 换会话时有实测用量就带 `usedTokens`，旧会话缺少回顾工具而换时 `reason` 为 `recap`。`switch_requested`（API 113）带 `who`（只会是 `router`）：用户要求换 Router 会话、要等下一批才生效时记的，`from: 'system'`、`expects` 为空，只给用户看（不送 Router、不进简报、不推送、不算等你处理），Agent 用工具读到的是一句英文；`now`、`none` 和 advisor 的换会话不记。还没生效时页面在这一行后面接「· 下一批话生效」，看的是 `router.switchRequested`。内置工具的 `router.call` 带 `builtin: true`、`tool`、关键参数 `args`、原始调用时间 `at` 和会话条目编号 `item`。API 96 起，`worker.turn_end`、Worker 会话的系统记录和 `session_switched` 可带 `settlingRefused`（`E:seq` 列表）：这条会话的记录还在路上时被拒（`worker_settling`）的 `message_worker` 调用，只在之后第一条要 Router 处理或回复的记录上出现一次；带它的 `session_switched` 的 `expects` 是 `act`。Worker 换会话后，含简报的第一条输入在会话条目上带 `origin: 'coordinator_brief'`。Router 回合超时的原因码是 `turn_timeout`。
 

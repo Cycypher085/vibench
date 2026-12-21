@@ -287,7 +287,8 @@ Reporter 与回报（Agent 的写入统一经过 Reporter 回报）：
 
 | `src/relay/` | 作用 |
 |---|---|
-| `state.ts`、`join.ts` | 主机注册和开关的持久化；兑换邀请码（只试一次，回包丢了就是结果未知）。 |
+| `state.ts`、`join.ts` | 主机注册和开关的持久化；兑换准入码（只试一次，回包丢失时用户可手动再提交原码）。 |
+| `machine.ts` | 从 `ioreg` 读取 `IOPlatformUUID`，按中转主机名计算指纹。网页和离线终端加入、后台连接和重连均在 WS 升级头 `X-Vibench-Machine` 发送，读不到就省略。`registration.json` 不存指纹。旧中转会忽略这个头。 |
 | `host.ts`、`connector.ts` | `HostRelay`：状态和钩子（`setHooks`）；后台的 control WS 和重连。 |
 | `management.ts`、`rpc.ts` | 命令行的边界（socket 不通才试离线的 owner 锁）；owner socket 的命令模式和错误码。 |
 | `identity.ts` | 主机的 Noise 静态密钥 `noise-key.json`。 |
@@ -297,6 +298,7 @@ Reporter 与回报（Agent 的写入统一经过 Reporter 回报）：
 
 - `direct_set { url }` 只在运行中的 Server 执行。它校验登记身份、托管源、端口和挂载路径，监听成功后用 `writeAtomic` 写入 `direct.json`（`schema: 1`、`url`、`enabledAt`）。监听失败返回 `direct_listen_failed`。重复设置同一地址保留原连接和开启时间。
 - `direct_clear` 删除配置并关闭全部直连通道。`direct_status` 返回 `enabled`、`url`、`port`、`listening`、`devices`、`error`、`stale`。两条命令在离线时可拿 owner 锁执行，离线状态标 `stale: true`。Server 启动时从文件恢复直连，端口被占用或文件损坏时只记录直连故障。`relay off` 保留直连，`leave --yes` 同时清除直连。
+- 支持同机重入的中转在首次加入或认证成功时记录指纹。原机用原码重新加入会取代旧登记，旧连接收到 `host_revoked` 后停止重连。存量主机须先升级并连上一次，再清理身份。
 - 在线管理只经状态目录里的私有 Unix socket；Server 与离线的命令行用同一把 OS 排他锁。
 - socket 除了中转命令还接 `pair_link`、`set_user`、`stop_session`、`pair_code`、`server_status`（`HostRelay.setHooks`）。前两个离线时命令行用同一份 `auth/owner-commands.ts`，后三个只有运行中的 Server 做。
 - `leave` 和 `join` 之后由钩子结束全部通行密钥登录（离线的命令行有 `VIBENCH_DB_PATH` 时也是）；Server 启动时再删一次不属于当前 RP 和主机 ID 的（`AuthService.revokePasskeyLogins`，安全审阅第 12 条）。

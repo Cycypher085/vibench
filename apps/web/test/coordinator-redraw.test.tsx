@@ -207,6 +207,19 @@ test('在 Coordinator、Worker 的输入框和回答面板里打字，别的 Coo
   expect(redraws('Opened').length).toBeGreaterThan(0);
   expect.soft(counts().ThreadPiece, '时钟').toEqual([]);
   expect.soft(counts().Rich, '时钟').toEqual([]);
+
+  // Always showing the times is the page's attribute and CSS alone.
+  canvas.getByRole('button', { name: '界面设置' }).click();
+  // The dialog stands in the body.
+  const always = await within(document.body).findByRole('checkbox', { name: '总是显示时间' });
+  for (const shown of ['always', null]) {
+    forgetRedraws();
+    always.click();
+    await expect.poll(() => document.querySelector('.crd')?.getAttribute('data-times') ?? null).toBe(shown);
+    await settled();
+    expect.soft(counts().ThreadPiece, `总是显示时间 ${shown}`).toEqual([]);
+    expect.soft(counts().Rich, `总是显示时间 ${shown}`).toEqual([]);
+  }
 });
 
 test('来一条新记录只画它所在的块；状态、新开的 Worker、收起调用细节、展开全文照常更新', async () => {

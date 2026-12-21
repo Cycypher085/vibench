@@ -1,3 +1,4 @@
+import { effectivePreference } from '../src/preference/effective.ts';
 import { asc, eq } from 'drizzle-orm';
 import { describe, expect, it } from '@vibench/test-kit';
 import { crdDecisions, crdNotices } from '../src/schema.ts';
@@ -51,11 +52,17 @@ function outcome(w: Seam | Scripted, id: string) {
 
 describe('one story, both runs of the Router', () => {
   it('uses the same per-session threshold on both runs without changing another Coordinator', async () => {
-    const harness = await seam();
-    const script = await scripted();
+    const harness = await seam({ contextLimit: 130000 });
+    const script = await scripted({ contextLimit: 130000 });
     for (const w of [harness, script]) {
       for (const custom of [true, false]) {
-        const id = w.create();
+        const preference = effectivePreference([], {
+          catalog: { claude: { sonnet: [] }, codex: false },
+          builtin: 'coordinator: {models: [sonnet], context_limit: ' + (custom ? 160000 : 150000) + '}',
+          appliedAt: 'today',
+        });
+        const id = w.create({ preference });
+        expect(w.coordinators.routerContextLimit(w.coordinator(id), null).tokens).toBe(custom ? 160000 : 150000);
         w.say(id, 'hello');
         await w.settle();
         const sessionId = w.routerSessions(id)[0]!.sessionId;

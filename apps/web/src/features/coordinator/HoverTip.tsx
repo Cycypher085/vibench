@@ -1,4 +1,5 @@
-import { type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactElement, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx';
 import { isTabbing, Tooltip, UNDER } from '@/components/ui/tooltip.tsx';
 import { useHoverOpen } from '@/components/use-hover-open.ts';
@@ -35,6 +36,69 @@ export function HoverTip({
       {children}
     </Tooltip>
   );
+}
+
+/**
+ * The one hint of the Thread's many small things: the full time of a `time[data-full]`, the words of a
+ * `[data-tip]` (the reply's copy button). A Tooltip each would weigh on a Thread of a thousand times, so `root`
+ * is watched for the mouse resting on one, or the keyboard reaching one; looks and place as `HoverTip`'s.
+ */
+export function ThreadTips({ root }: { root: RefObject<HTMLElement | null> }) {
+  const [shown, setShown] = useState<{ words: string; left: number; top: number } | null>(null);
+  const tip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    let target: HTMLElement | null = null;
+    const words = (node: HTMLElement) => node.dataset.full ?? node.dataset.tip ?? '';
+    const place = () => {
+      if (!target) return setShown(null);
+      const box = target.getBoundingClientRect();
+      setShown({ words: words(target), left: box.left, top: box.bottom + UNDER.sideOffset });
+    };
+    // The words change under it (「复制」 to 「已复制」).
+    const changed = new MutationObserver(place);
+    const show = (node: HTMLElement | null) => {
+      if (node === target) return;
+      changed.disconnect();
+      target = node;
+      if (target) changed.observe(target, { attributeFilter: ['data-tip', 'data-full'] });
+      place();
+    };
+    const sought = (event: Event) =>
+      event.target instanceof Element ? event.target.closest<HTMLElement>('time[data-full],[data-tip]') : null;
+    const over = (event: PointerEvent) => event.pointerType === 'mouse' && show(sought(event));
+    const focus = (event: FocusEvent) => isTabbing() && show(sought(event));
+    const leave = () => show(null);
+    element.addEventListener('pointerover', over);
+    element.addEventListener('pointerleave', leave);
+    element.addEventListener('focusin', focus);
+    element.addEventListener('focusout', leave);
+    element.addEventListener('scroll', leave, true);
+    return () => {
+      changed.disconnect();
+      element.removeEventListener('pointerover', over);
+      element.removeEventListener('pointerleave', leave);
+      element.removeEventListener('focusin', focus);
+      element.removeEventListener('focusout', leave);
+      element.removeEventListener('scroll', leave, true);
+    };
+  }, [root]);
+  // Kept within the window, as `UNDER`'s collision padding does.
+  useLayoutEffect(() => {
+    const node = tip.current;
+    if (!node || !shown) return;
+    const room = window.innerWidth - UNDER.collisionPadding;
+    node.style.left = `${Math.max(UNDER.collisionPadding, Math.min(shown.left, room - node.offsetWidth))}px`;
+  }, [shown]);
+  return shown && shown.words
+    ? createPortal(
+        <div ref={tip} className="crd tip thread-tip" role="tooltip" style={{ top: shown.top, left: shown.left }}>
+          {shown.words}
+        </div>,
+        document.body,
+      )
+    : null;
 }
 
 export function usePanelHover() {

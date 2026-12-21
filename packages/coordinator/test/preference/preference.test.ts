@@ -282,3 +282,20 @@ it('preserves contiguous aliases and exact pins while accepting a missing numeri
     }),
   );
 });
+
+it('accepts integer context limits including non-round values without warnings', () => {
+  const check = (context_limit: number) => {
+    const result = parsePreference('coordinator:\n  context_limit: ' + context_limit);
+    expect(result.problems).toEqual([]);
+    expect(result.data?.router?.context_limit).toBe(context_limit);
+  };
+  fc.assert(fc.property(fc.integer({ min: 1000, max: 10_000_000 }), check), {
+    examples: [[1000], [12345], [10_000_000]],
+  });
+});
+
+it.each(['999', '10000001', '1234.5', '"350K"'])('rejects context_limit %s on its line', (value) => {
+  const result = parsePreference('coordinator:\n  context_limit: ' + value);
+  expect(result.data).toBeNull();
+  expect(result.problems[0]?.line).toBe(2);
+});

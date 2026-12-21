@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Store } from '../src/store.ts';
+import { Store, hashSecret } from '../src/store.ts';
 import { Relay, type Peer } from '../src/relay.ts';
 import type { RelayServer } from '@vibench/connection/relay';
 const versions = { apiVersion: 1, tunnelVersion: 1, dispatcherProtocolVersion: 10, build: 'test' };
@@ -22,7 +22,7 @@ function setup(config: ConstructorParameters<typeof Relay>[1] = {}) {
   const store = Store.open(join(dir, 'relay.sqlite'), () => now); const relay = new Relay(store, config, () => now);
   cleanups.push(() => { relay.shutdown(); store.close(); rmSync(dir, { recursive: true, force: true }); });
   const host = store.redeem(store.createInvite('host').invite);
-  const connect = (message?: unknown, ip = '1') => { const peer = new FakePeer(); relay.accept(peer, ip); if (message) relay.receive(peer, JSON.stringify(message), false); return peer; };
+  const connect = (message?: unknown, ip = '1', machine?: string) => { const peer = new FakePeer(); relay.accept(peer, ip, false, machine); if (message) relay.receive(peer, JSON.stringify(message), false); return peer; };
   const control = connect({ kind: 'host', relayProtocol: 1, ...host, joinedAt: undefined, versions });
   const device = (ip = '1') => connect({ kind: 'device', relayProtocol: 1, hostId: host.hostId }, ip);
   const pair = (ip = '1') => {
@@ -384,4 +384,27 @@ describe('per-pair rate limit is backpressure (D3)', () => {
     expect(c.h.data.map(b => b.toString())).toEqual(['x'.repeat(10), 'y'.repeat(10)]); expect(c.h.closed).toBe(1000);
     expect(relay.stats()).toMatchObject({ pairs: 0, queuedBytes: 0 });
   });
+});
+
+it('only successful host authentication binds a new machine, without redundant writes or leaking fingerprints', () => {
+  const logs: unknown[] = [];
+  const { store, relay, host, connect, advance } = setup({ log: entry => logs.push(entry) });
+  const auth = (machine?: string, credential = host.credential) =>
+    connect({ kind: 'host', relayProtocol: 1, hostId: host.hostId, credential, versions }, '1', machine).last();
+  const a = 'x'.repeat(43), b = 'y'.repeat(43);
+  const binding = () => store.sql.prepare('SELECT machineHash, updatedAt FROM host_machines').get();
+  expect(relay.listHosts()[0]?.machineBound).toBe(false);
+  expect(auth(a).kind).toBe('host_ready');
+  const first = binding();
+  expect(first).toMatchObject({ machineHash: hashSecret('machine', a) });
+  advance(1);
+  expect(auth(b, 'rc_' + 'z'.repeat(43)).code).toBe('host_unauthorized');
+  expect(auth().kind).toBe('host_ready');
+  expect(auth(a).kind).toBe('host_ready');
+  expect(binding()).toEqual(first);
+  expect(auth(b).kind).toBe('host_ready');
+  expect(binding()).toMatchObject({ machineHash: hashSecret('machine', b) });
+  expect(relay.listHosts()[0]?.machineBound).toBe(true);
+  for (const secret of [a, b, hashSecret('machine', a), hashSecret('machine', b)])
+    expect(JSON.stringify([logs, relay.listHosts(), relay.stats()])).not.toContain(secret);
 });

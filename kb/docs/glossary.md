@@ -692,7 +692,7 @@ Coordinator 的会话（Router 和 Worker，ID 以 `as_` 开头）从第 5 期�
 | 词 | 说明 |
 |---|---|
 | 中转（relay） | `relay.vibench.dev`：负责主机名单、连接准入和配对，原样转发加密帧，不解密。和设备上的「MCP 中继」不是一回事。 |
-| 准入码 | 主机首次加入中转时使用的一次性码。官方中转通过调查申请，发到本人邮箱，一个邮箱限一台主机。用过后不能复用，换机须联系维护者撤旧再发。已登记的主机重连无需填码，手机仍须通过配对链接登记通行密钥。 |
+| 准入码 | 主机加入中转的凭证。官方中转通过调查申请，发到本人邮箱，一个邮箱限一台主机。7 天有效期只限首次使用。中转认出同一台 Mac 时，原码可以重新加入，取代旧登记，不另占名额。换机须联系维护者撤旧再发。已登记的主机重连无需填码，手机仍须通过配对链接登记通行密钥。 |
 | 托管 Web | `app.vibench.dev`：同一套 Web 代码，经中转或直连连到主机。 |
 | 主机（host） | 加入了中转的 Server，有 `hostId`。`membership` 有三种：`unjoined` 没加入、`joined` 已加入、`revoked` 被撤销；控制连接 `connection` 有四种：`stopped`、`connecting`、`connected`、`error`。 |
 | 设备通道 / 隧道 | 托管 Web 经中转或直连到主机的一条连接，里面跑 Noise NK 加密的隧道帧。 |
@@ -739,6 +739,7 @@ Coordinator 的会话（Router 和 Worker，ID 以 `as_` 开头）从第 5 期�
 | 交回 | `handBack`、`handed_back`、`coordinator_handback`、`nothing_to_hand_back` | 用户结束接管。直接交回只记 `summary: false`，不发输入。带总结时给 Worker 送总结指令，回复叫醒 Router。未接管时拒绝交回。 |
 | 程序取消 Question | 系统记录 `questions_cancelled`；Question 的 `cancelled_by`：`router` / `system`（G1a） | 用户接管了 Worker、又在它的会话里说话时，替它问着的 `open` 的 Question 由程序取消（`system`，原因是一句固定的话），有取消的记一条给 Router 参考（`info`）的 `questions_cancelled`，带 Worker 和这几个短 ID。只点接管、没接管时在会话里说话、`@名字` 都不取消。界面：卡上那一题写「你直接对〈名字〉说了话，程序取消了这个问题」，那句固定原因是写给 Agent 的、不上页面；Router 取消的照它写的原因（`lib/coordinator-question.ts` 的 `cancelWords`）。 |
 | 置顶（Worker） | `pinnedAt` | 显示在 Workers 列表最上面，先置顶的在上。归档时清空，归档期间不能置顶。所有账号共用，不影响 Router。 |
+| Worker 的实际 Effort | `observedEffort` | 当前会话最近一次启动时 Agent 回报的推理强度。没有回报时信息栏省略，卡片写「Effort 未知」。登记的 `effort` 仍表示启动时指定的档位。 |
 | Worker 的颜色 | `color` | 名字的字色。默认（`null`）、蓝（`blue`）、青（`teal`）、绿（`green`）、紫（`violet`）、品红（`magenta`）。所有账号共用，状态图标保持原色。 |
 | 打断 Worker | 系统记录 `interrupt_requested`；Worker 读取里的 `interruptible`；拒绝 `worker_not_working`（HTTP 为 `coordinator_worker_not_working`） | 打断一个 Worker 现在的回合，进程还在、后台任务照跑。用户打断：会话包说有回合可打断才发命令，记一条给 Router 参考（`info`）的 `interrupt_requested`（带 Worker），不叫醒 Router；只剩后台任务、没在工作（还在启动、已经结束）、归档的拒绝（`worker_not_working`，说明是哪一种），什么都不记。Router 的 `interrupt_worker` 同一个判断，没打断成的记成被拒绝的调用。记的是「要求打断」：回合怎么结束看它自己的记录，被打断的是 `interrupted`（参考用），抢在打断之前结束的照常 `completed`。所以 Thread 上那一行写「你请求打断〈名字〉」，不写「你打断了」；结果在 Worker 会话里那个回合结束的地方。`interruptible`：现在打断会不会发命令，和打断是同一个判断，归档的、没有会话的是假。 |
 | 提醒的短 ID | `R<n>`（例 `R3`） | 每个 Coordinator 从 1 开始编号。已触发或取消的提醒保留原编号，Router 仍可按 ID 读取。 |
@@ -754,7 +755,7 @@ Coordinator 的会话（Router 和 Worker，ID 以 `as_` 开头）从第 5 期�
 | Worker 的 role | `role`，可省略 | 用户在 coordinator.yaml 里定义的分工。说明、工作方法与四项行为在创建 Worker 时保存。`readOnly` 只读，`canWriteTasks` 能建和撤销 Task，`independentCheck` 独立检查，`fullContext` 完整上下文。 |
 | Coordinator 的配置 | `preference` | 项目文件、主机全局文件或内置配置之一，加上启动和会话中的临时改动。`preference_changed` 记录重新读取的结果。 |
 | Coordinator 的模型快照 | `defaults` | Router、Worker 和单独指定列表的 role 各取第一个可用模型。未写列表的 role 跟着 Worker。 |
-| 自动换会话阈值 | `router.session.contextSwitch` | 只对当前 Coordinator 会话生效。实测用量严格超过 `tokens`，空闲时下次投递才按用量换会话。`overrideTokens` 为空表示跟随主机默认。编辑期间会话、阈值或窗口条件不再匹配时返回 `router_threshold_changed`。 |
+| 自动换会话阈值 | `router.session.contextSwitch` | 只对当前 Coordinator 会话生效。实测用量严格超过 `tokens`，空闲时下次投递才按用量换会话。`overrideTokens` 为空表示跟随本 Coordinator 的默认值。按会话覆盖、配置快照（文件 `context_limit`，代码 `contextLimit`）、主机 `contextLimit`、内置 300,000 token 的顺序取值。编辑期间会话、阈值或窗口条件不再匹配时返回 `router_threshold_changed`。 |
 | Worker 的登记与运行 | `active` / `archived`；state 为 `error`、`waiting_system`、`working`、`waiting_user`、`idle` | Worker 登记的是永久名字和 role 等快照，工作边界写在 Task 里。state 和进入时间从会话的事实计算。 |
 | Coordinator 的进程归属 | `DeviceProcess.coordinator` 的 `who` 是 `router` 或 Worker 名字 | `sessionId` 是 `as_` 会话 ID。`title` 来自 Status，第一次写入前为空。 |
 | Task | `T1`、`T2`…；`todo`、`doing`、`submitted`、`done`、`dropped` | assignment 是一次交付，同一个 Task 可交给实施者和验证者。ready 表示 todo 且依赖均已 submitted 或 done。done 后的改动另建 Task，依赖原 Task。 |

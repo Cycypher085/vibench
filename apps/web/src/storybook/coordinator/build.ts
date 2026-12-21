@@ -562,6 +562,7 @@ export function worker(
     activity: null,
     lastMessage: null,
     backgroundTasks: null,
+    observedEffort: null,
     lastTurnEndedAt: null,
     lastActivityAt: null,
     contextUsage: null,

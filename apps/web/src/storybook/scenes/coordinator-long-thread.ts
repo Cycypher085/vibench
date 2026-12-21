@@ -111,6 +111,9 @@ export function longThreadEntries(blocks: number, seed = 20261218): CoordinatorE
     for (let call = 0; call < calls; call++)
       entries.push(routerCall(++seq, at(), n, 'set_task_status', { id: t, status: 'doing' }, [t]));
     entries.push(routerReply(++seq, at(), n, reply(next, n)));
+    // Now and then a pause of an hour or more, and a night: the Thread's time marks have something to show.
+    if (n % 7 === 0) minute += 75;
+    if (n % 30 === 0) minute += 14 * 60;
   }
   return entries;
 }

@@ -164,6 +164,58 @@ describe('workerModel：名字后面的模型和 effort', () => {
   });
 });
 
+describe('Worker 信息行', () => {
+  it('用当前会话回报的强度，保留零值和模型版本的读屏说明', () => {
+    const row = worker('helper', idle(ago(1)), {
+      model: 'claude-fable-5-2',
+      effort: 'high',
+      observedEffort: 'xhigh',
+      contextUsage: { usedTokens: 0, windowTokens: 1000000, percent: 0, at: ago(1) },
+    });
+    expect(workerInfoLine(row)).toEqual({
+      model: 'fable',
+      effort: 'xhigh',
+      percent: 0,
+      label: '查看 Worker 信息，fable-5-2，Effort xhigh，上下文 0%',
+    });
+    expect(workerInfoLine(worker('helper', null, { model: null }))).toEqual({
+      model: 'Claude Code',
+      effort: null,
+      percent: null,
+      label: '查看 Worker 信息，Claude Code，Effort 未知',
+    });
+  });
+
+  it('只简写纯数字版本，保留特殊型号，不从配置或用量推算缺失读数', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom('opus', 'sonnet', 'haiku', 'fable'),
+        fc.integer({ min: 1, max: 99 }),
+        fc.constantFrom('', '-preview', '[1m]', '-special-2'),
+        fc.option(fc.constantFrom('low', 'xhigh', 'future')),
+        fc.option(fc.integer({ min: 0, max: 100 })),
+        (family, version, suffix, observedEffort, percent) => {
+          const full = `${family}-${version}-2${suffix}`;
+          const row = worker('helper', null, {
+            model: 'claude-' + full,
+            observedEffort,
+            contextUsage: { usedTokens: 240000, windowTokens: 1000000, percent, at: ago(1) },
+          });
+          expect(workerInfoLine(row)).toEqual({
+            model: suffix ? full : family,
+            effort: observedEffort,
+            percent,
+            label:
+              `查看 Worker 信息，${full}，Effort ${observedEffort ?? '未知'}` +
+              (percent === null ? '' : `，上下文 ${percent}%`),
+          });
+        },
+      ),
+      { seed: 20261221 },
+    );
+  });
+});
+
 describe('workerFacts：悬停在名字上看到的', () => {
   it('模型、effort 和 Context 占用；没量到占用就不写', () => {
     const usage = { usedTokens: 184_000, windowTokens: 1_000_000, percent: 18.4, at: ago(1) };
@@ -697,7 +749,7 @@ describe('Worker 连着失败到线、换会话（10a）', () => {
   const advisor = worker('helper', idle(ago(2)), { fullContext: true, contextUsage: usage });
 
   it('百分比直接用读数，窗口外的阈值单独显示，更新时间与用量分开', () => {
-    expect(workerInfoLine(advisor)).toMatchObject({ context: '73%', marker: null, switching: false });
+    expect(workerInfoLine(advisor)).toMatchObject({ percent: 73 });
     expect(workerContextCard(advisor, NOW)).toMatchObject({
       amount: '上下文已用 192,000 token',
       updated: '2 分钟前更新',
@@ -715,7 +767,7 @@ describe('Worker 连着失败到线、换会话（10a）', () => {
     });
   });
 
-  it('正窗口内的阈值与小条共用刻度，等于窗口时落在末端，只有超出才标窗口外', () => {
+  it('卡片阈值在窗口内时画刻度，等于窗口时落在末端，只有超出才标窗口外', () => {
     fc.assert(
       fc.property(fc.integer({ min: 1, max: 2000000 }), fc.integer({ min: 1, max: 2000000 }), (tokens, size) => {
         for (const windowTokens of [size, tokens, 0, null]) {
@@ -727,7 +779,6 @@ describe('Worker 连着失败到线、换会话（10a）', () => {
           const card = workerContextCard(row, NOW);
           expect(card.outside).toBe(!!windowTokens && tokens > windowTokens);
           expect(card.marker).toBe(windowTokens && tokens <= windowTokens ? (tokens / windowTokens) * 100 : null);
-          expect(card.marker).toBe(workerInfoLine(row).marker);
         }
       }),
       { seed: 20261220 },
@@ -736,7 +787,7 @@ describe('Worker 连着失败到线、换会话（10a）', () => {
 
   it('只有 token 数或没有读数时保留阈值，不猜窗口和百分比', () => {
     const partial = { ...advisor, contextUsage: { ...usage, percent: null, windowTokens: null } };
-    expect(workerInfoLine(partial)).toMatchObject({ context: '19.2 万 token', marker: null });
+    expect(workerInfoLine(partial).percent).toBeNull();
     expect(workerContextCard(partial, NOW)).toMatchObject({
       amount: '上下文已用 192,000 token',
       percent: null,
@@ -752,7 +803,7 @@ describe('Worker 连着失败到线、换会话（10a）', () => {
       outside: false,
     });
     const plain = worker('helper', idle(ago(2)));
-    expect(workerInfoLine(plain).context).toBe('—');
+    expect(workerInfoLine(plain).percent).toBeNull();
     expect(workerContextCard(plain, NOW)).toMatchObject({
       limit: null,
       rule: expect.stringContaining('不会因为上下文用量'),
@@ -763,7 +814,6 @@ describe('Worker 连着失败到线、换会话（10a）', () => {
     const over = { ...advisor, contextUsage: { ...usage, usedTokens: 470000, windowTokens: 1000000 } };
     expect(workerContextCard(over, NOW)).toMatchObject({ notice: '', request: '', marker: 40 });
     const predicted = { ...over, nextInputSwitch: 'tokens' as const };
-    expect(workerInfoLine(predicted).switching).toBe(true);
     expect(workerContextCard(predicted, NOW)).toMatchObject({
       notice: '下次派活或 @ 时换会话，直聊继续用当前会话。',
       rule: expect.stringContaining('@helper'),
@@ -774,7 +824,6 @@ describe('Worker 连着失败到线、换会话（10a）', () => {
     const requested = workerContextCard({ ...over, nextInputSwitch: 'requested', switchRequested: true }, NOW);
     expect(requested).toMatchObject({ notice: '', request: '已要求换会话。下一条消息会带着简报进入新会话。' });
     const busy = { ...over, switchRequested: true, state: working(ago(2)) };
-    expect(workerInfoLine(busy).switching).toBe(true);
     expect(workerContextCard(busy, NOW).request).toContain('这一轮');
     expect(workerContextCard({ ...busy, nextInputSwitch: 'dead' }, NOW)).toMatchObject({
       notice: expect.stringContaining('不能用'),
@@ -818,7 +867,7 @@ describe('Worker 连着失败到线、换会话（10a）', () => {
     // Failed first, then clicked: no button.
     expect(canSwitchWorker(stuck(false))).toBe(false);
     // Asked first, then failed: what its next input does is the failing note's, not a switch.
-    expect(workerInfoLine(stuck(true)).switching).toBe(false);
+    expect(workerContextCard(stuck(true), NOW).request).toBe('');
     expect(workerFailingNote(stuck(true))).toContain('程序不会再拉它起来');
     const busy = worker('helper', working(ago(3)), {
       role: 'advisor',
@@ -827,7 +876,7 @@ describe('Worker 连着失败到线、换会话（10a）', () => {
       failing: true,
       failStreak: 3,
     });
-    expect(workerInfoLine(busy).switching).toBe(false);
+    expect(workerContextCard(busy, NOW).request).toBe('');
   });
 
   it('会话下拉：被换掉的那一条写原因，当前的写「当前」，归档时结束的不写', () => {

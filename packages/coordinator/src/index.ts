@@ -76,7 +76,7 @@ import {
   rename,
 } from './commands.ts';
 import { nextInputSwitch } from './workers/sessions.ts';
-import { type Ctx, type DeviceFiles, makeCtx, routerThreshold } from './context.ts';
+import { type Ctx, type DeviceFiles, makeCtx, routerContextLimit } from './context.ts';
 import { createReports, pump } from './control/delivery.ts';
 import { makeKick, tick } from './control/kick.ts';
 import { CLOCKS, type Clock } from './clocks/index.ts';
@@ -327,7 +327,7 @@ export interface Coordinators {
    */
   switchRouterModel(id: string, input: RouterModelInput, by: string): Promise<{ switched: RouterSwitched }>;
   switchRouterSession(id: string, by: string): { switched: RouterSwitched };
-  routerThreshold(overrideTokens: number | null): ReturnType<typeof routerThreshold>;
+  routerContextLimit(row: Pick<CoordinatorRow, 'preference'>, overrideTokens: number | null): ReturnType<typeof routerContextLimit>;
   setRouterSwitchThreshold(id: string, input: RouterThresholdInput): void;
   callTool(caller: ToolCaller, name: string, args: unknown): ToolResult;
   /** callTool for a tool that may wait (submit_artifact); the same as callTool for any other. */
@@ -496,7 +496,7 @@ export function createCoordinators(host: CoordinatorsHost, options: Coordinators
       return switchRouterModel(ctx, id, input, by, await inspectPreference(ctx, row, row.defaults.router.provider));
     },
     switchRouterSession: (id, by) => switchRouterSession(ctx, id, by),
-    routerThreshold: (override) => routerThreshold(ctx.limits.switchTokens, override),
+    routerContextLimit: (row, override) => routerContextLimit(ctx, row, override),
     setRouterSwitchThreshold: (id, input) => setRouterSwitchThreshold(ctx, id, input),
     callTool: (caller, name, args) => callTool(ctx, caller, name, args),
     callToolAsync: (caller, name, args) => callToolAsync(ctx, caller, name, args),

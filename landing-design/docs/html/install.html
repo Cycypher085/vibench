@@ -49,7 +49,7 @@
 </ul>
 <p>装之前还有两件事先知道：</p>
 <ul>
-<li>官方中转已开放申请：想用手机连回 Mac，可以先去<a href="/survey">调查页</a>填写调查、留下邮箱，提交后系统会安排向你的邮箱发送一次性准入码（7 天内有效，不保证一定送达，请同时查看垃圾邮件；此前提交的旧申请仍由维护者人工核对，不会自动补发）。只在 Mac 上用可以跳过，没有准入码也能安装 Vibench 1.2.3 并正常使用。</li>
+<li>官方中转已开放申请：想用手机连回 Mac，可以先去<a href="/survey">调查页</a>填写调查、留下邮箱，提交后系统会安排向你的邮箱发送准入码（首次使用须在 7 天内，不保证一定送达，请同时查看垃圾邮件；此前提交的旧申请仍由维护者人工核对，不会自动补发）。只在 Mac 上用可以跳过，没有准入码也能安装 Vibench 1.2.4 并正常使用。</li>
 <li>Vibench 里的 Agent 不会每一步停下来问你，和你在终端里放手让它做一样。它能做什么，取决于你在<a href="/docs/setup#第-1-步系统授权">第一次设置</a>里给 Vibench 的系统授权，细节见<a href="/docs/privacy">隐私与数据</a>。</li>
 </ul>
 <h2 id="运行一行命令">运行一行命令</h2>
@@ -95,7 +95,7 @@ vibench uninstall --full
 </code></pre>
 <p><code>--full --dry-run</code> 只读展示将删除项、可选项和外部余项，不停服务、不改文件。<code>--full</code> 会先逐项询问软链接终端配置、全局偏好、命令行凭据和系统授权（默认全部保留），最后在真实终端输入 <code>uninstall</code> 确认。</p>
 <p>沿用旧清数据脚本仍可运行 <code>vibench uninstall --purge-data --yes</code>，它按原范围删除服务与安装根目录，不会扩展到终端配置和系统授权。</p>
-<p>删除本机主机身份后，手机和其他设备都要重新配对；<strong>本地卸载不会释放官方中转名额，旧准入码不能复用</strong>，如需重新加入，请用申请邮箱联系 <code>vibench-support@intake.llc</code>（请勿附上准入码）。每类本地与外部存储位置、卸载后核对步骤和失败处理，详见<a href="/docs/uninstall">卸载与数据位置</a>。</p>
+<p>删除本机主机身份后，手机和其他设备都要重新配对；<strong>本地卸载不会释放官方中转名额</strong>。这台 Mac 可用原准入码重新加入。换一台 Mac 或中转未认出原机时，请用申请邮箱联系 <code>vibench-support@intake.llc</code>（请勿附上准入码）。每类本地与外部存储位置、卸载后核对步骤和失败处理，详见<a href="/docs/uninstall">卸载与数据位置</a>。</p>
     </article>
     <footer><nav aria-label="翻页"><a rel="prev" href="/docs/"><small>上一篇</small>文档</a>
 <a rel="next" href="/docs/setup"><small>下一篇</small>第一次设置</a></nav></footer>

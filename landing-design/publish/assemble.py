@@ -24,6 +24,8 @@ from build import fonts_css, strip_css
 home = (site / 'index.html').read_text()
 if 'href="/survey"' not in home or 'id="install"' not in home:
     sys.exit('Rebuild site/index.html with /survey and #install')
+if 'og.png"' not in home or not (site / 'og.png').is_file():
+    sys.exit('首页的分享图缺失：先运行 uv run landing-design/og/render.py b，再重新生成 site/index.html')
 form = json.loads((survey / 'form.json').read_text())
 del form['mail']  # Only the Worker needs the delivery templates.
 del form['notices']
@@ -42,5 +44,6 @@ for name in docs:
 (dist / 'survey.css').write_text(css)
 (dist / 'survey.js').write_text(js)
 (dist / '404.html').write_text('<title>404</title>404')
+shutil.copyfile(site / 'og.png', dist / 'og.png')  # 首页 og:image、twitter:image 指向的分享图
 for name in ['_headers', '_redirects']:
     shutil.copyfile(here / name, dist / name)

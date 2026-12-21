@@ -562,6 +562,8 @@ export interface CoordinatorWorkerObservation {
   lastTurnEndedAt: string | null;
   /** Latest input, output or turn boundary on the current session, if observed. */
   lastActivityAt: string | null;
+  /** Effort reported on the current session's latest start, independent of the registration. */
+  observedEffort: string | null;
   contextUsage: (ContextUsage & { at: string }) | null;
 }
 
@@ -925,7 +927,7 @@ export interface CoordinatorPreference {
   files: CoordinatorPreferenceFile[];
   appliedAt: string;
   overrides: { path: string; by: 'start' | 'session' | 'user' }[];
-  router: { models: CoordinatorPreferredModel[]; readProject: boolean; notify: boolean; workerMessages: boolean };
+  router: { models: CoordinatorPreferredModel[]; readProject: boolean; notify: boolean; workerMessages: boolean; contextLimit: number | null };
   worker: { models: CoordinatorPreferredModel[] };
   roles: CoordinatorRolePreference[];
   guidelines: string;

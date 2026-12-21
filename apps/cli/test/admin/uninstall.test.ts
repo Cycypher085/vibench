@@ -74,7 +74,7 @@ describe.concurrent('vibench uninstall', () => {
     const host = await launchdHost();
     await uninstall(host.ctx, { purgeData: true, yes: true });
     expect(existsSync(host.ctx.home)).toBe(false);
-    expect(host.io.stdout).toContain('主机身份也没了');
+    expect(host.io.stdout).toContain('名额不会释放。这台 Mac 可以用原准入码重新加入');
   }, 30_000);
 
   test('asks first; refuses --purge-data without --yes, and a folder that is not a Vibench home', async () => {

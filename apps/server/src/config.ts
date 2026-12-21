@@ -40,8 +40,8 @@ const proxyUrl = z.url({ protocol: /^https?$/ });
 // Limit which host options the environment can set. The Coordinator package checks their ranges and relationships.
 const coordinatorLimits = z
   .strictObject({
-    switchTokens: z.number(),
-    advisorCacheSwitchTokens: z.number(),
+    contextLimit: z.number(),
+    advisorCacheContextLimit: z.number(),
     briefRecentEntries: z.number(),
     briefBudgetChars: z.number(),
     routerTurnTimeoutMs: z.number(),

@@ -101,8 +101,8 @@ export interface WorldOptions {
   batchLimit?: number;
   truncateLimit?: number;
   workerFailureCap?: number;
-  switchTokens?: number;
-  advisorCacheSwitchTokens?: number;
+  contextLimit?: number;
+  advisorCacheContextLimit?: number;
   /** The device's files (default: through the sessions package's fake runner). */
   deviceFiles?: DeviceFiles;
   /** The host's bytes for attachments and Artifacts. */
@@ -347,8 +347,8 @@ export async function seam(options: WorldOptions = {}, router?: ScriptedRouter):
     ...(options.batchLimit !== undefined ? { batchLimit: options.batchLimit } : {}),
     ...(options.truncateLimit !== undefined ? { truncateLimit: options.truncateLimit } : {}),
     workerFailureCap: options.workerFailureCap,
-    switchTokens: options.switchTokens,
-    advisorCacheSwitchTokens: options.advisorCacheSwitchTokens,
+    contextLimit: options.contextLimit,
+    advisorCacheContextLimit: options.advisorCacheContextLimit,
     ...clockOptions(options),
     ...(options.files ? { files: options.files } : {}),
     deviceHome: () => options.deviceHome,

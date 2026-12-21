@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LABELS, plistPath } from '../../src/admin/launchd.ts';
 import { relayStatus } from '../../src/admin/node-admin.ts';
-import { opsCommand, relayCommand, serviceCommand, userCommand, logsCommand } from '../../src/admin/ops.ts';
+import { REVOKED, opsCommand, relayCommand, serviceCommand, userCommand, logsCommand } from '../../src/admin/ops.ts';
 import { launchdServices, plistPathValue } from '../../src/admin/services.ts';
 import { installedHost } from './support/host.ts';
 import { tempDir } from '../support/run.ts';
@@ -114,7 +114,7 @@ describe.concurrent('the Server’s scripts', () => {
 
   test.each([
     ['REFUSED-FULL', ['你已排队，轮到你时会发邮件。', '查看申请  https://vibench.dev/survey#status']],
-    ['REFUSED-UNKNOWN', ['请先运行 vibench relay status 检查本机状态，不要重试。', '请联系 vibench-support@intake.llc 核对，不要发送准入码。']],
+    ['REFUSED-UNKNOWN', ['加入结果未确认。请再提交一次同一枚准入码。']],
   ])('relay join: a refusal prints the Server’s whole message, on its own lines, without the invite (%s)', async (invite, lines) => {
     const host = await installedHost(root(), { running: false, answers: [invite] });
     const failure = await relayCommand(host.ctx, ['join'], { yes: false }).catch((error: Error) => error);
@@ -141,9 +141,11 @@ describe.concurrent('the Server’s scripts', () => {
         stdin: invite,
       });
       expect(ops(host.home).every((op) => !op.args.join(' ').includes(invite))).toBe(true);
+      expect(REVOKED).toMatch(/维护者撤销.*这台 Mac.*重新加入.*vibench relay leave --yes.*原准入码.*联系维护者/);
       const beforeLeave = host.io.stdout;
       await relayCommand(ctx, ['leave'], { yes: true });
       expect(() => JSON.parse(host.io.stdout.slice(beforeLeave.length))).not.toThrow();
+      expect(host.io.stderr).toContain('名额不会释放。这台 Mac 可以用原准入码重新加入');
       expect(ops(host.home).at(-1)?.args).toEqual(['leave', '--yes']);
       await relayCommand(ctx, ['pair-link'], { yes: false });
       expect(host.io.stdout).toContain('https://app.vibench.dev/pair#fake-link');

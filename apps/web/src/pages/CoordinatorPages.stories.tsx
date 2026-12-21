@@ -1080,7 +1080,7 @@ export const FailingWorker: Story = {
   },
 };
 
-const HELPER_AT = '2026-12-03T07:20:00.000Z';
+const HELPER_AT = new Date(Date.now() - 4 * 60_000).toISOString();
 
 export const WorkerDisplay: Story = {
   name: '桌面列表置顶，信息卡改色、恢复默认和取消置顶',
@@ -1122,6 +1122,9 @@ export const AdvisorSwitch: Story = {
         worker('helper', idle(HELPER_AT), {
           role: 'advisor',
           fullContext: true,
+          model: 'claude-fable-5-2',
+          effort: null,
+          observedEffort: 'xhigh',
           lastActivityAt: HELPER_AT,
           contextUsage: { usedTokens: 410_000, windowTokens: 1_000_000, percent: 41, at: HELPER_AT },
           nextInputSwitch: 'tokens',
@@ -1137,13 +1140,20 @@ export const AdvisorSwitch: Story = {
   play: async ({ canvasElement }) => {
     const page = await workPage(canvasElement);
     const workers = within(page.workers);
+    playCoordinator(server, 'c-search', (demo) => ({
+      ...demo,
+      reminders: [{ id: 'R1', dueAt: minutesOn(10), text: '核对索引构建进度', createdAt: HELPER_AT }],
+    }));
     await userEvent.click(await workers.findByRole('button', { name: /helper/ }, LONG));
-    await userEvent.click(await workers.findByRole('button', { name: /上下文 41%.*将换新会话/ }));
+    await userEvent.click(
+      await workers.findByRole('button', { name: '查看 Worker 信息，fable-5-2，Effort xhigh，上下文 41%' }),
+    );
     const picker = await workers.findByRole('combobox', { name: 'Worker 会话' });
     await expect(within(picker).getByRole('option', { name: '会话 1 · 已换（上下文用得多了）' })).toBeInTheDocument();
     await expect(within(picker).getByRole('option', { name: '会话 2（当前）' })).toBeInTheDocument();
     await expect(workers.getByText('上下文已用 410,000 token')).toBeVisible();
     const config = within(workers.getByRole('region', { name: '当前会话' }));
+    await expect(config.getByText('xhigh')).toBeVisible();
     await expect(config.getByText('400K')).toBeVisible();
     await expect(config.queryByRole('slider')).toBeNull();
     await expect(config.getByText('Last')).toBeVisible();
@@ -1175,7 +1185,7 @@ export const RouterRotation: Story = {
             from: 1,
             to: 2,
             reason: 'tokens',
-            usedTokens: 156432,
+            usedTokens: 306432,
           }),
           to: null,
           expects: null,
@@ -1186,12 +1196,12 @@ export const RouterRotation: Story = {
   play: async ({ canvasElement }) => {
     const page = await workPage(canvasElement);
     await expect(
-      await within(page.thread).findByText(/第 1 条会话已用 156,432 token，自动换到第 2 条会话/, undefined, LONG),
+      await within(page.thread).findByText(/第 1 条会话已用 306,432 token，自动换到第 2 条会话/, undefined, LONG),
     ).toBeVisible();
     await userEvent.click(page.title());
     const menu = await page.canvas.findByRole('dialog', { name: 'Coordinator 的菜单' });
     await expect(within(menu).getByText('上下文已用 50,000 token')).toBeVisible();
-    await expect(within(menu).getByText('150K')).toBeVisible();
+    await expect(within(menu).getByText('300K')).toBeVisible();
     await expect(within(menu).getByRole('button', { name: '复制 Coordinator ID' })).toBeEnabled();
   },
 };
@@ -1208,11 +1218,11 @@ export const RouterThreshold: Story = {
     slider.focus();
     await fireEvent.keyDown(slider, { key: 'ArrowRight' });
     await fireEvent.keyDown(slider, { key: 'ArrowRight', repeat: true });
-    await expect(slider).toHaveAttribute('aria-valuenow', '152000');
+    await expect(slider).toHaveAttribute('aria-valuenow', '302000');
     await expect(writes()).toHaveLength(0);
     await fireEvent.keyUp(slider, { key: 'ArrowRight' });
-    await menu.findByText(/已保存 152K/, undefined, LONG);
-    await userEvent.click(menu.getByText('152K'));
+    await menu.findByText(/已保存 302K/, undefined, LONG);
+    await userEvent.click(menu.getByText('302K'));
     const input = menu.getByRole('textbox', { name: '自动换会话阈值（K）' });
     await userEvent.clear(input);
     await userEvent.type(input, '40{Escape}');

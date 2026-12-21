@@ -461,6 +461,7 @@ function applyFile(
       models: routerModel ? [{ text, choice: routerModel, problem: null }] : held.router.models,
       notify,
       workerMessages,
+      contextLimit: held.router.contextLimit,
       readProject: mode === 'in-project',
     },
     overrides,

@@ -199,7 +199,7 @@ export function settleReminder(tx: Tx, id: string, n: number, status: 'fired' | 
 
 export function insertRouterSession(
   tx: Tx,
-  row: Omit<typeof crdRouterSessions.$inferInsert, 'endedAt' | 'itemsCursor' | 'lastTurn' | 'switchTokensOverride'>,
+  row: Omit<typeof crdRouterSessions.$inferInsert, 'endedAt' | 'itemsCursor' | 'lastTurn' | 'contextLimitOverride'>,
 ): RouterSessionRow {
   const session = {
     ...row,
@@ -208,7 +208,7 @@ export function insertRouterSession(
     endedAt: null,
     itemsCursor: null,
     lastTurn: null,
-    switchTokensOverride: null,
+    contextLimitOverride: null,
   };
   tx.insert(crdRouterSessions).values(session).run();
   return session;
@@ -218,10 +218,10 @@ export function setRouterThreshold(
   tx: Tx,
   coordinatorId: string,
   n: number,
-  switchTokensOverride: number | null,
+  contextLimitOverride: number | null,
 ): void {
   tx.update(crdRouterSessions)
-    .set({ switchTokensOverride })
+    .set({ contextLimitOverride })
     .where(and(eq(crdRouterSessions.coordinatorId, coordinatorId), eq(crdRouterSessions.n, n)))
     .run();
 }

@@ -47,7 +47,6 @@ import { cancelledRows, heldWords, type BlockRef, type ThreadEntry } from '../..
 import { SentMessage } from './SentMessage.tsx';
 import { CancelButton, CancelledLine, CancelMessages } from './CancelMessage.tsx';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
-import { ContextBar } from './SessionFacts.tsx';
 import { WorkerCard, RowPin, type WorkerDisplayAction } from './WorkerCard.tsx';
 export type { WorkerDisplayAction } from './WorkerCard.tsx';
 import { providerErrorWords, SIGNAL_BOX_AGENTS } from '../../lib/device-error.ts';
@@ -611,25 +610,19 @@ function WorkerSession({
           {stateWords(worker)}
           {worker.state ? ` · ${formatSpan(now.getTime() - new Date(worker.state.since).getTime())}` : ''}
         </span>
-        {wait ? (
-          <span>
-            <Wait wait={wait} />
-          </span>
-        ) : stall ? (
-          <span className={workerStalled(worker) ? 'amber' : undefined}>{stall}</span>
-        ) : null}
       </span>
-      <button type="button" className="wk-cfg" aria-expanded={showing} onClick={onInfo}>
-        <span>
-          {line.model} · {line.effort}
-        </span>{' '}
-        ·{' '}
-        <span className="ctx">
-          上下文 <b>{line.context}</b>
-          <ContextBar line={line} />
-        </span>
-        {line.switching && <span className="nx">· 将换新会话</span>}
+      <button type="button" className="wk-cfg" aria-label={line.label} aria-expanded={showing} onClick={onInfo}>
+        <span>{line.model}</span>
+        {line.effort && <span>· {line.effort}</span>}
+        {line.percent !== null && <b>{line.percent}%</b>}
       </button>
+      {wait ? (
+        <span>
+          <Wait wait={wait} />
+        </span>
+      ) : stall ? (
+        <span className={workerStalled(worker) ? 'amber' : undefined}>{stall}</span>
+      ) : null}
       {phone && current === null && workerKey(worker) === 'working' && (activity || (talk && worker.interruptible)) && (
         <div className="r2">
           {activity && (

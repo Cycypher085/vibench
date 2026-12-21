@@ -24,7 +24,7 @@ const DIRECT =
 const INTERRUPTED = '检测到升级或回滚中断，先运行 vibench upgrade --recover 或 vibench rollback';
 const CANCEL = '没有确认，什么都没有改';
 const IDENTITY =
-  '主机身份也没了，手机和子设备需要重新配对。官方中转名额不会自动释放，旧准入码不能复用。如需重新加入，请用申请邮箱联系维护者。';
+  '主机身份也没了，手机和子设备需要重新配对。官方中转名额不会释放。这台 Mac 可以用原准入码重新加入，换一台 Mac 请联系维护者。';
 
 export function uninstallOptions(args: string[]): Options {
   const yes = args.includes('--yes'),

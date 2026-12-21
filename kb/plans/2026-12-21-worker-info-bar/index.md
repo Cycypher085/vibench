@@ -12,7 +12,7 @@ tags:
 
 ## PRD
 
-[打开新旧对照原型 A70-2](mockups/worker-info-bar.html) · T139 · 设计待审阅
+[打开新旧对照原型 A70-3](mockups/worker-info-bar.html) · T139 · 本轮只调整 Worker 下拉卡片的模型列
 
 **示例会话的实际强度是 `xhigh`。** `example-interface-review` 的第 3 条会话启动时没有指定强度，Claude Code 回报了 `xhigh`。已用 240,000 个 token、窗口 1M。原来两处只看启动配置，未指定就写「默认」。改后收起时看见 **fable · xhigh　24%**，打开卡片看见模型版本和同一个强度。
 
@@ -37,7 +37,13 @@ tags:
 | 尚无任何读数 | `fable` | 「Effort 未知」「暂时没有读数」。模型简称仍能点开 |
 | 明确回报占比为零 | `fable · xhigh　0%` | 如实显示 0% |
 
-收起时，带数字版本的 Claude 常用系列仅显示 `fable`、`opus`、`sonnet` 或 `haiku`。其余模型沿用既有短名，缺模型时用 Agent 名称。卡片模型列保留版本，Agent 行保留完整模型 ID。新档位直接显示回报的文字，只有能确定等级才画强度图。
+收起时，带数字版本的 Claude 常用系列仅显示 `fable`、`opus`、`sonnet` 或 `haiku`。其余模型沿用既有短名，缺模型时用 Agent 名称。
+
+### 下拉卡片的模型列
+
+第一行是 Agent 图标和带版本的模型名。第二行左对齐放信号条和 Effort，两者始终在一起。没有回报时，第二行只写「Effort 未知」。新档位直接显示回报的文字，只有能确定等级才画信号条。完整模型 ID 仍在下方的 Agent 行。
+
+模型列让出约 42px，分给 Context、Total 和 Last。三列的值和模型名对齐，Last 的「4 分 10 秒前」在标准桌面卡片上能一行读完。卡片沿用 416px 宽度上限。手机仍按原有宽度切换成两列或一列，模型名与强度保持上下排列。
 
 读旧会话时，顶部与卡片仍指向当前会话。切换后只显示新会话的读数。没有当前会话时不把上一条的读数填进来。卡片沿用 [A20-3 的四列和操作](../2026-12-20-title-dropdowns/index.md)，保留换会话的条件、回执、预告、认证提醒及橙黄色归档图标。原型可切换状态、展开提醒、打开和关闭卡片，图标及换会话操作只展示位置。
 
@@ -46,6 +52,7 @@ tags:
 1. 用示例会话打开两个入口，均能看见实际的 xhigh。即使没有强度或百分比，也没有空分隔符、虚构数值或失去入口。
 2. 桌面并排时，正常收起的两条底线对齐。开合长提醒、移除最后一条提醒不改变右栏高度。390px 下，即将换会话的例子仍为一行。
 3. 自动换和手动换的说明都能在卡片里找到。手机当前步骤和打断、桌面停滞与后台任务等待、历史阅读位置不受影响。
+4. 从名字和信息栏打开卡片，信号条与 xhigh 都在模型名下。416px 卡片的示例中，Last 的分钟和秒同排，390px 手机上模型列与 Context 互不遮挡。
 
 ## Tech Design
 
@@ -70,9 +77,15 @@ tags:
 5. **只移除小进度条。** `WorkersColumn.tsx` 的 `.wk-cfg` 按字段是否存在拼接子项。百分比只读 `contextUsage.percent`，用非空判断保留零。按钮的可访问名称示例为「查看 Worker 信息，fable-5-2，Effort xhigh，上下文 24%」。保留展开状态、焦点与关闭行为。移除 `.nx`、`.cbar` 和已无调用的紧凑绘制分支，`SessionFacts.tsx` 中只读大进度条及 Coordinator 的阈值控件继续使用各自样式。
 6. **对齐下边线。** 在 `features/coordinator/coordinator.css` 给 `.rmd-row` 和 `.wk-cfg` 共用 26px 最小行高。两容器各上下 2px、底线 1px，合计 31px。右栏沿用左右 16px，文字 12px/18px，图标 14px。正常主行不折行，状态和模型所在的弹性区域设 `min-width:0`，只给可省略的文字截尾，强度和百分比独立不缩。额外的告警和操作能自然增高。在 `mobile.css` 将共用行高改为 32px、上下留白归零。保留 `.rmd.open`、结束说明、滚动上限和 `ThreadColumn.tsx` 的实际溢出检测，不用脚本测量并同步左右高度。
 
+### Worker 卡片样式
+
+在 `features/coordinator/title-menu.css` 用 `.crd .wk-card .session-facts` 限定作用域。复用 `ModelFace` 已有的图标、`.model-name` 和 `.model-power`。前两项排进 `auto minmax(0,1fr)` 两列，强度组用 `grid-column: 1 / -1` 另起一行，与图标左边对齐。模型名行高 20px，两行间隔 1px，强度行用 12px/18px 和次级文字色。特别长的型号在第一行所在区域自然换行，强度组随它下移。
+
+仅在 `@container facts (min-width: 367px)` 下，把 Worker 四列调整为 `minmax(0,1.7fr) 1.25fr 1fr 1.4fr`，列间距 10px。384px 内容宽度下各列约为 112、83、66、93px。更窄的两列、单列规则照旧。保留长时长自然折行。Coordinator 标题菜单和模型选择器不受影响。
+
 ### 实施与验证
 
 - [ ] 先在 `apps/server/test/coordinator-session-facts.test.ts` 复用已有的启动事件模拟，配合 `coordinator-clocks-api.test.ts` 的 Worker 读取方式。覆盖空配置实际 xhigh、配置和观测不同、恢复时新回报覆盖和缺回报清空、换会话、归档无当前会话。验证首次读取和后续只变观测的概况更新。先看到失败，再补契约、映射和指纹。
 - [ ] 用 `apps/web/test/coordinator-fake-contract.test.ts` 对照真假 Server 的字段归属。更新 `coordinator-work.test.ts` 中信息栏的预期结果，把阈值和换会话的断言留在卡片测试。用固定种子的属性测试覆盖缺失组合、零值及特殊型号，确保无多余分隔符、不从 token 数或配置补值。
-- [ ] 接入两个入口，调整 `coordinator.css` 和 `mobile.css`。更新 `CoordinatorPages.stories.tsx` 中依赖「上下文 41%…将换新会话」的按钮定位，按新的可访问名称打开，仍检查卡片里的预告和手动回执。复用提醒开合、历史阅读、等待和手机打断的相关故事，按需要更新 `CoordinatorSessionPaging`、`CoordinatorMobileFlow`。保持计时用假时钟。
+- [ ] 接入两个入口，调整 `coordinator.css`、`mobile.css` 和 `title-menu.css`。更新 `CoordinatorPages.stories.tsx` 中依赖「上下文 41%…将换新会话」的按钮定位，按新的可访问名称打开，仍检查卡片里的预告和手动回执。复用提醒开合、历史阅读、等待和手机打断的相关故事，按需要更新 `CoordinatorSessionPaging`、`CoordinatorMobileFlow`。保持计时用假时钟。
 - [ ] 同步 `kb/docs/server-api.md`、`kb/docs/glossary.md` 与 `kb/docs/coordinator/ui/02-work.md`、`03-workers.md`。在相应包先跑受影响的测试，收尾依次按项目规则跑 `pnpm test:remote unit --changed`、`pnpm test:remote stories`。按可靠性清单核对假 Server 与辅助代码（R1）、共享显示规则（R7）、阅读位置与提醒实际截断检测（R9、R10）。桌面和 390px 各看一张图，细节交给用户在浏览器审阅。

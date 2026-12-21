@@ -1,6 +1,6 @@
 # 落地页文案清单
 
-> 由 `landing-design/site/build.py` 从 `copy.toml` 生成，共 196 条，不要直接改这个文件。
+> 由 `landing-design/site/build.py` 从 `copy.toml` 生成，共 197 条，不要直接改这个文件。
 > 润色改 `copy.toml` 里的 `text`，再运行 `python3 landing-design/site/build.py`，页面和这份清单一起更新。
 > 对照位置：打开 `review.html`，页面上每段文字下面标着编号和想传达什么。
 
@@ -16,6 +16,7 @@
 |---|---|---|---|
 | `meta.title` | Vibench：用你的 AI 订阅，打造一支自主 Agent 团队 | 浏览器标签和分享卡片的标题 | 用户定的 T2（Q174），标点照原样 |
 | `meta.description` | 在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。 | 搜索结果和分享卡片里的一句介绍 |  |
+| `meta.image_alt` | 一艘标着 Coordinator 的航母带着一队护卫舰迎面驶来，三艘护卫舰挂着 Claude Code、Codex、Antigravity 的名牌；上方写着「用你的 AI 订阅，打造一支自主工作团队」 | 分享图（site/og.png）的替代文字，给读屏和图片加载不出来时用：说清画面里有什么、图上写了什么 | 图上的标题照 hero.title 原样。分享图换了画面或标题，这条一起改 |
 
 ## 顶栏
 

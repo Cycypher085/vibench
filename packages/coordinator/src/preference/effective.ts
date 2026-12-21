@@ -12,6 +12,7 @@ function routerSettings(input: Router, catalog: AgentCatalog, prior?: Preference
     models: input.models?.map((text) => resolveModel(text, catalog, true)) ?? prior?.models ?? [],
     readProject: input.read_project ?? prior?.readProject ?? false,
     notify: input.notify ?? prior?.notify ?? false,
+    contextLimit: input.context_limit ?? prior?.contextLimit ?? null,
     workerMessages: input.worker_messages ?? prior?.workerMessages ?? true,
   };
 }

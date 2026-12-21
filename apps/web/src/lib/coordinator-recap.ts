@@ -2,7 +2,7 @@ import type { CoordinatorDetail, CoordinatorRecap, CoordinatorRecapItem } from '
 import { storedId } from './coordinator-artifacts.ts';
 import type { BlockRecap, ThreadBlock, ThreadEntry } from './coordinator-thread.ts';
 import { firstMessage } from './deck-work.ts';
-import { formatClock, formatSpan } from './format.ts';
+import { clockOn, formatClock, formatSpan } from './format.ts';
 
 // Recap (kb/docs/coordinator/ui/02-work.md「Recap」): the rows to choose a start from and the words each
 // sends, and how the card in the Thread reads. Where a Recap starts is the Server's and the Router's to
@@ -26,12 +26,6 @@ const day = (date: Date, now: Date) => {
   const words = `${date.getMonth() + 1}月${date.getDate()}日`;
   return date.getFullYear() === now.getFullYear() ? words : `${date.getFullYear()}年${words}`;
 };
-
-/** 「15:39」 today, 「12月15日 15:39」 before. */
-export function clockOn(at: string, now: Date): string {
-  const date = new Date(at);
-  return date.toDateString() === now.toDateString() ? formatClock(at) : `${day(date, now)} ${formatClock(at)}`;
-}
 
 /**
  * The first 40 characters or so of a message, with nothing added: the Server finds the message by these

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { APPLICATION_URL, SUPPORT_ADDRESS, invalidCode, joinFailure, validRelayCode } from '@/lib/pairing/relay-join.ts';
 
-/** Keep the single-use code out of drafts, mutation variables, retries and browser form submissions. */
+/** Keep the code out of drafts, mutation variables, retries and browser form submissions. */
 export function RelayJoin({ guide = false }: { guide?: boolean }) {
   const field = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -17,7 +17,7 @@ export function RelayJoin({ guide = false }: { guide?: boolean }) {
     try {
       sync.storeRelayStatus(await api.relayStatus());
     } catch {
-      // Keep the uncertain result. A failed status read must never re-enable redemption.
+      // Keep the uncertain result. Only a manual submission can try again.
     } finally {
       setBusy(false);
     }
@@ -41,11 +41,11 @@ export function RelayJoin({ guide = false }: { guide?: boolean }) {
     }
   }
 
-  if (failure?.check)
+  if (failure?.check && !failure.retry)
     return (
       <div className="mt-3 space-y-3 text-sm leading-relaxed" role="status">
-        <p>{failure.text}请先检查本机状态，不要重试。</p>
-        <p>{busy ? '正在检查本机状态…' : `仍未确认加入，请联系 ${SUPPORT_ADDRESS} 核对，不要发送准入码。`}</p>
+        <p>{failure.text}</p>
+        <p>{busy ? '正在检查本机状态…' : `仍无法加入，请联系 ${SUPPORT_ADDRESS} 核对，不要发送准入码。`}</p>
         <Button type="button" variant="outline" disabled={busy} onClick={check}>
           检查本机状态
         </Button>
@@ -54,7 +54,7 @@ export function RelayJoin({ guide = false }: { guide?: boolean }) {
 
   return (
     <div className="mt-4 space-y-3 text-sm leading-relaxed">
-      <p>一枚准入码只能为一台 Mac 使用一次。请勿转发，别人拿到后可能先用掉。</p>
+      <p>一枚准入码只限一台 Mac 使用。这台 Mac 重装后可以用原码重新加入。请勿转发，别人拿到后可能先用掉。</p>
       <div className={guide ? 'sg-field' : ''}>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Input

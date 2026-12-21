@@ -80,7 +80,11 @@ export const Cards: Story = {
     ]);
 
     // Listing the Issues names none: it stays a tool line. A refused call stays one too, marked.
-    const tools = [...shown.querySelectorAll('.th-row.tool')].map((row) => row.textContent);
+    const tools = [...shown.querySelectorAll('.th-row.tool')].map((row) => {
+      const copy = row.cloneNode(true) as Element;
+      for (const time of copy.querySelectorAll('time.tm')) time.remove();
+      return copy.textContent;
+    });
     expect(tools).toEqual(['list_issues', 'comment_issue（被拒绝）', 'guidecreate_issue（被拒绝）']);
     const anchors = (root: Element) =>
       [...root.querySelectorAll<HTMLElement>('[data-anchor]')].map((el) => Number(el.dataset.anchor));

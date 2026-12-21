@@ -477,7 +477,7 @@ export function createHarness(ctx: Ctx, reports: RouterReports, sessions: Sessio
       const state = sessions.get(session.sessionId, tx);
       const usage = state?.contextUsage ?? null;
       return {
-        switchTokensOverride: session.switchTokensOverride,
+        contextLimitOverride: session.contextLimitOverride,
         n: session.n,
         sessionId: session.sessionId,
         mode: session.mode,

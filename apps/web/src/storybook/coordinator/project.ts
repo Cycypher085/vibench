@@ -147,9 +147,14 @@ export function metaView(record: DemoCoordinator): CoordinatorDetail['meta'] {
 export function sessionView(
   { router, entries }: DemoCoordinator['demo']['work'],
   { mode = 'isolated', choice = SONNET, startedAt = router.since }: Partial<RouterSession> = {},
+  contextLimit?: number | null,
 ): RouterSession | null {
   if (!router.session) return null;
   const said: Partial<RouterSession> = router.session;
+  // Standalone stories may supply a host default. A reloaded file with no limit falls back to the built-in value.
+  const configured = contextLimit === undefined ? said.contextSwitch?.defaultTokens : contextLimit;
+  const defaultTokens = configured ?? 300_000;
+  const overrideTokens = said.contextSwitch?.overrideTokens ?? null;
   const heard = entries.findLast(
     ({ from, to, placement }) => from === 'router' || (to === 'router' && placement.inBatch !== null),
   );
@@ -158,13 +163,13 @@ export function sessionView(
     lastActivityAt: heard?.at ?? null,
     observedEffort: choice.effort ?? 'medium',
     contextUsage: { usedTokens: 50_000, windowTokens: 1_000_000, percent: 5, at: router.since },
-    contextSwitch: {
-      defaultTokens: 150_000,
-      overrideTokens: null,
-      tokens: 150_000,
-      measured: said.contextUsage === undefined || said.contextUsage?.usedTokens != null,
-    },
     ...said,
+    contextSwitch: {
+      defaultTokens,
+      overrideTokens,
+      tokens: overrideTokens ?? defaultTokens,
+      measured: said.contextSwitch?.measured ?? (said.contextUsage === undefined || said.contextUsage?.usedTokens != null),
+    },
     n: router.session.n,
     id: router.session.id,
     mode,
@@ -188,7 +193,7 @@ export function routerView(record: DemoCoordinator): CoordinatorDetail['router']
       mode: (session && record.routerSessionModes?.[session.n]) ?? session?.mode ?? record.routerMode,
       choice: { ...choice },
       startedAt: record.createdAt,
-    }),
+    }, record.preference?.router.contextLimit),
     currentBlock: block,
     pending: { count: entries.filter(waiting).length },
   };
@@ -349,6 +354,7 @@ export function detailView(record: DemoCoordinator, rev: number): CoordinatorDet
         backgroundTasks,
         lastTurnEndedAt,
         lastActivityAt,
+        observedEffort,
         contextUsage,
         ...registration
       }) => registration,
@@ -396,7 +402,8 @@ export function detailView(record: DemoCoordinator, rev: number): CoordinatorDet
         backgroundTasks,
         lastTurnEndedAt,
         lastActivityAt,
-        contextUsage,
+        observedEffort: worker.currentSession ? worker.observedEffort : null,
+        contextUsage: worker.currentSession ? contextUsage : null,
       };
     }),
     router: routerView(record),

@@ -315,20 +315,16 @@ function switchFeedback(worker: WorkerView) {
 }
 
 export function workerInfoLine(worker: WorkerView) {
-  const { contextUsage: usage, contextSwitch: limits } = worker;
-  const window = usage?.windowTokens;
-  const context =
-    usage?.percent != null
-      ? `${usage.percent}%`
-      : usage?.usedTokens != null
-        ? `${tokenCount(usage.usedTokens)} token`
-        : '—';
+  const { model } = workerModel(worker);
+  const effort = worker.observedEffort;
+  const percent = worker.contextUsage?.percent ?? null;
+  const label = ['查看 Worker 信息', model, `Effort ${effort ?? '未知'}`];
+  if (percent !== null) label.push(`上下文 ${percent}%`);
   return {
-    ...workerModel(worker),
-    context,
-    percent: usage?.percent ?? null,
-    marker: limits && window && limits.tokens <= window ? (limits.tokens / window) * 100 : null,
-    switching: worker.status === 'active' && !worker.failing && !!(worker.nextInputSwitch || worker.switchRequested),
+    model: worker.agent === 'claude' ? model.replace(/^(fable|opus|sonnet|haiku)(?:-\d+)+$/, '$1') : model,
+    effort,
+    percent,
+    label: label.join('，'),
   };
 }
 

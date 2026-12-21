@@ -10,6 +10,7 @@ import { WebSocketServer, type WebSocket } from 'ws-npm';
 import { afterEach, expect, it, vi } from '@vibench/test-kit';
 import { RELAY_JOIN_OUTCOMES, RELAY_PROTOCOL, RELAY_SUBPROTOCOL } from '@vibench/connection/relay';
 import { loadConfig } from '../src/config.ts';
+import { hardware, fingerprint } from '../src/relay/machine.ts';
 import { HostRelay } from '../src/relay/host.ts';
 import { relayCommand } from '../src/relay/management.ts';
 import { DEFAULT_RELAY_URL } from '../src/relay/state.ts';
@@ -37,6 +38,9 @@ async function fixture(reply: (socket: WebSocket, dir: string) => void = (ws) =>
   const webDist = join(dir, 'web');
   mkdirSync(webDist);
   writeFileSync(join(webDist, 'index.html'), 'Web');
+  const uuid = 'ABCD1234-1111-2222-3333-123456789ABC';
+  vi.spyOn(hardware, 'read').mockReturnValue(uuid);
+  const machines: unknown[] = [];
   const offers: string[][] = [];
   const relay = new WebSocketServer({
     port: 0,
@@ -49,6 +53,7 @@ async function fixture(reply: (socket: WebSocket, dir: string) => void = (ws) =>
   await once(relay, 'listening');
   const url = 'ws://127.0.0.1:' + (relay.address() as AddressInfo).port + '/ws';
   const joins: unknown[] = [];
+  relay.on('connection', (_, req) => machines.push(req.headers['x-vibench-machine']));
   relay.on('connection', (ws) =>
     ws.on('message', (data) => {
       const message = JSON.parse(data.toString());
@@ -121,7 +126,7 @@ async function fixture(reply: (socket: WebSocket, dir: string) => void = (ws) =>
     device,
     web,
     joins,
-    offers,
+    offers, machines, uuid,
     commands,
     url,
     queued,
@@ -376,7 +381,7 @@ it.each(['lost', 'disk'])('%s 发出后丢回包或写盘失败均不确定，�
   expect(joins).toHaveLength(1);
 });
 
-it('内部 CLI 的不确定结果提示先查本机状态，不回显准入码', async () => {
+it('内部 CLI 的不确定结果提示重新提交，不回显准入码', async () => {
   const { dir, url } = await fixture((ws) => ws.terminate());
   const result = await runCli(
     'relay.ts',
@@ -386,7 +391,7 @@ it('内部 CLI 的不确定结果提示先查本机状态，不回显准入码',
   );
   expect(result.code).toBe(1);
   expect(result.stderr).toContain('join_unknown');
-  expect(result.stderr).toContain('vibench relay status');
+  expect(result.stderr).toContain('加入结果未确认。请再提交一次同一枚准入码。');
   expect(result.stderr + result.stdout).not.toContain(code);
 });
 
@@ -402,7 +407,7 @@ const outcomes = [
 
 it('向中转声明能读加入结果，满额、等待、可换码过期和无法核对各有区别', async () => {
   let error = '';
-  const { post, joins, offers, server } = await fixture((ws) => ws.send(JSON.stringify({ kind: 'error', code: error })));
+  const { post, joins, offers, machines, uuid, url, server } = await fixture((ws) => ws.send(JSON.stringify({ kind: 'error', code: error })));
   const messages = new Set<string>();
   for (const [name, status, hint] of outcomes) {
     error = name;
@@ -414,6 +419,7 @@ it('向中转声明能读加入结果，满额、等待、可换码过期和无�
   }
   expect(messages.size).toBe(outcomes.length);
   expect(joins).toHaveLength(outcomes.length);
+  expect(machines).toEqual(outcomes.map(() => fingerprint(url, uuid)));
   expect(offers).toEqual(outcomes.map(() => [RELAY_SUBPROTOCOL, RELAY_JOIN_OUTCOMES]));
 });
 
@@ -444,6 +450,7 @@ it('中转发来不认识的错误或畸形回复，按结果未知处理，不�
 });
 
 const terminal: [string, RegExp[], RegExp[]][] = [
+  ['invite_used', [/这枚准入码已用过，中转没有认出这台 Mac。只有当初用它加入的那台 Mac 可以再用。/], [/不要重试/]],
   ['relay_full', [/中转已满，这次没有用掉准入码。你已排队，轮到你时会发邮件。/, /查看申请 {2}https:\/\/vibench\.dev\/survey#status/], []],
   ['relay_waiting', [/空位正留给排在前面的人.*你已排队/s, /查看申请 {2}https:\/\/vibench\.dev\/survey#status/], []],
   ['relay_full_manual', [/请联系发给你准入码的人核对/], [/排队|邮件|survey/]],
@@ -461,13 +468,11 @@ it.each(terminal)('终端 %s 的提示', async (name, has, lacks) => {
   expect(result.stderr + result.stdout).not.toContain(code);
 });
 
-it('终端结果未知时先查本机状态，再联系支持，不重试也不发送准入码', async () => {
+it('终端结果未知时提示手动提交原码', async () => {
   const { dir, url } = await fixture((ws) => ws.terminate());
   const result = await runCli('relay.ts', ['join', '--invite-stdin', '--url', url], { VIBENCH_RELAY_STATE_DIR: dir }, code);
   const message = JSON.parse(result.stderr.trim().split('\n').at(-1)!).message as string;
-  expect(message).toContain('加入结果未确认，准入码可能已用。');
-  expect(message).toContain('先运行 vibench relay status 检查本机状态，不要重试。');
-  expect(message).toContain('仍未确认加入，请联系 vibench-support@intake.llc 核对，不要发送准入码。');
+  expect(message).toBe('加入结果未确认。请再提交一次同一枚准入码。');
 });
 
 it.each(outcomes)('Server 在线时终端经管理套接字也收到 %s 且没有登记', async (name) => {

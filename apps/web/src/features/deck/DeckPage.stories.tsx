@@ -327,7 +327,7 @@ const configured = {
     { ...agentPresets()[0]!, id: 'pre_api', provider: 'api' as const },
   ],
   coordinatorFile: {
-    router: { models: [sonnet], readProject: false, notify: true, workerMessages: true },
+    router: { models: [sonnet], readProject: false, notify: true, workerMessages: true, contextLimit: null },
     worker: { models: [sonnet] },
     roles: [
       { ...role, name: 'plan', description: '讨论并写技术方案', models: [opus] },
@@ -458,6 +458,7 @@ export const OptionsBroken: Story = {
           readProject: true,
           notify: true,
           workerMessages: true,
+          contextLimit: null,
         },
         roles: [],
         guidelines: '',

@@ -1,7 +1,7 @@
 import { fullOverview } from './support/overview.ts';
 import { startTestServer } from './support/harness.ts';
 import { openStream } from './support/stream.ts';
-import { crdRouterSessions } from '@vibench/coordinator';
+import { crdCoordinators, crdRouterSessions } from '@vibench/coordinator';
 import { claude, type NativeEvent } from '@vibench/sessions/testing';
 import { expect, it, onTestFinished } from '@vibench/test-kit';
 import { and, eq } from 'drizzle-orm';
@@ -49,7 +49,7 @@ it('tells what the Router session runs at, and keeps its start over a new proces
     choice: { effort: null },
     observedEffort: null,
     contextUsage: null,
-    contextSwitch: { defaultTokens: 150_000, overrideTokens: null, tokens: 150_000, measured: false },
+    contextSwitch: { defaultTokens: 300_000, overrideTokens: null, tokens: 300_000, measured: false },
   });
   await started(dispatcher, sessionId, { effort: 'medium' });
   const { inputId } = (await dispatcher.waitForCommand('session.send')).payload;
@@ -85,6 +85,47 @@ it('tells what the Router session runs at, and keeps its start over a new proces
   });
 });
 
+it('reports only the current Worker run’s effort, including a resume without a report', async () => {
+  const { server, project, dispatcher, host, user, coordinators } = await coordinatorProject();
+  const id = await host.create(project.id, user);
+  const path = '/api/coordinators/' + id;
+  await server.api.post(path + '/messages', { text: 'Start' });
+  const { sessionId } = (await dispatcher.waitForCommand('session.start')).payload;
+  await started(dispatcher, sessionId);
+  await dispatcher.waitForCommand('session.send');
+  const router = { coordinatorId: id, sessionId };
+  const name = 'builder';
+  expect(
+    coordinators.callTool(router, 'open_worker', {
+      name,
+      message: 'Begin',
+      agent: 'claude',
+      model: 'claude-sonnet-5-5',
+    }).ok,
+  ).toBe(true);
+  const worker = (await dispatcher.waitForCommand('session.start', 1)).payload.sessionId;
+  const before = (await server.api.get(path)).body;
+  expect(before.parts.workers[0].effort).toBeNull();
+  expect(before.parts.workers[0]).not.toHaveProperty('observedEffort');
+  expect(before.parts.workerStates[0].observedEffort).toBeNull();
+  const have = Object.entries(before.digests)
+    .map(([key, value]) => key + '.' + value)
+    .join(',');
+  await started(dispatcher, worker, { effort: 'xhigh' });
+  const change = (await server.api.get(path + '?have=' + have)).body;
+  expect(change.parts.workers).toBeUndefined();
+  expect(change.parts.workerStates).toMatchObject([{ name, observedEffort: 'xhigh' }]);
+
+  for (const [index, report] of [{ effort: 'low' }, {}].entries()) {
+    const { inputId } = (await dispatcher.waitForCommand('session.send', index + 1)).payload;
+    await play(dispatcher, worker, [...claude.turn({ inputs: [inputId!], reply: 'Done.' }), claude.ended('stopped')]);
+    expect(coordinators.callTool(router, 'message_worker', { name, message: 'Continue' }).ok).toBe(true);
+    expect((await dispatcher.waitForCommand('session.start', index + 2)).payload.sessionId).toBe(worker);
+    await started(dispatcher, worker, report);
+    expect((await fullOverview(server.api, path)).body.workerStates[0]!.observedEffort).toBe(report.effort ?? null);
+  }
+});
+
 it('keeps an estimated Codex count visible without claiming it was measured', async () => {
   const { server, dispatcher, project, host, user } = await coordinatorProject();
   const id = await host.create(project.id, user, 'subscription', {
@@ -110,7 +151,7 @@ it('keeps an estimated Codex count visible without claiming it was measured', as
 
 it('saves against the session and window, notifying another reader even without a Thread entry', async () => {
   const pending = new Set<() => void>();
-  const server = await startTestServer({ coordinatorLimits: { switchTokens: 90_500 } }, undefined, {
+  const server = await startTestServer({ coordinatorLimits: { contextLimit: 90_500 } }, undefined, {
     coordinatorPushSchedule: (callback) => {
       pending.add(callback);
       return () => {
@@ -169,17 +210,26 @@ it('saves against the session and window, notifying another reader even without 
   expect(after.parts).toEqual({ router: saved.body.router });
   expect(await save()).toMatchObject(conflict);
   dispatcher.files.set(project.path + '/.agents/coordinator.yaml', {
-    bytes: new TextEncoder().encode('{}'),
+    bytes: new TextEncoder().encode('coordinator: {context_limit: 80000}'),
     modifiedAt: new Date().toISOString(),
   });
   expect((await server.api.post(path + '/preference/reload', {})).status).toBe(200);
+  const detail = (await server.api.get(path)).body.parts;
+  expect(detail.meta.preference.router.contextLimit).toBe(80000);
+  expect(detail.router.session.contextSwitch).toMatchObject({ defaultTokens: 80000, tokens: 120000 });
   const reset = await save({ expectedOverrideTokens: 120_000, windowTokens: null, tokens: null });
   expect(reset.body.router.session.contextSwitch).toEqual({
-    tokens: 90_500,
-    defaultTokens: 90_500,
+    tokens: 80000,
+    defaultTokens: 80000,
     overrideTokens: null,
     measured: true,
   });
+  const legacy = detail.meta.preference;
+  delete legacy.router.contextLimit;
+  server.runtime.db.update(crdCoordinators).set({ preference: legacy }).where(eq(crdCoordinators.id, id)).run();
+  const old = (await server.api.get(path)).body.parts;
+  expect(old.meta.preference.router.contextLimit).toBeNull();
+  expect(old.router.session.contextSwitch.defaultTokens).toBe(90_500);
   await server.api.post(path + '/router/switch-session');
   expect(await save()).toMatchObject(conflict);
   await server.api.post(path + '/end');

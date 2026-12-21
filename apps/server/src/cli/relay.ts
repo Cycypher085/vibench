@@ -7,7 +7,7 @@ import { relayStateDir, DEFAULT_RELAY_URL } from '../relay/state.ts';
 const LOOKUP = '\n查看申请  https://vibench.dev/survey#status';
 const messages: Record<string, string> = {
   join_unknown:
-    '加入结果未确认，准入码可能已用。\n请先运行 vibench relay status 检查本机状态，不要重试。\n仍未确认加入，请联系 vibench-support@intake.llc 核对，不要发送准入码。',
+    '加入结果未确认。请再提交一次同一枚准入码。',
   relay_full: '中转已满，这次没有用掉准入码。你已排队，轮到你时会发邮件。' + LOOKUP,
   relay_waiting: '中转的空位正留给排在前面的人。这次没有用掉准入码。你已排队，轮到你时会发邮件。' + LOOKUP,
   relay_full_manual: '中转已满，这次没有用掉准入码。请联系发给你准入码的人核对。',
@@ -16,14 +16,14 @@ const messages: Record<string, string> = {
   state_error: '无法使用本机中转配置，请检查主机状态和存储权限。',
   rate_limited: '尝试次数过多，请稍后再试。',
   invalid_message: '命令参数或输入格式有误。加入中转时请粘贴完整的准入码。',
-  host_revoked: '中转资格已被撤销',
+  host_revoked: '这台 Mac 的中转登记已失效。可能是维护者撤销了资格，也可能是这台 Mac 已用同一枚码重新加入。若要恢复这份安装，请运行 vibench relay leave --yes，再用原准入码加入。这会取代上一次登记。仍被拒绝或要换机，请联系维护者。',
   not_joined: '这台主机还没有加入中转，需要准入码',
   already_joined: '这台主机已有登记。请运行 vibench relay status 查看状态，无需重复加入。',
   confirmation_required: '需要 leave --yes：主机 ID 将改变，所有设备须重新配对；管理员仍需另行撤销旧主机。',
   invite_invalid: '准入码无效，请重新复制完整的准入码。',
   invite_expired: '准入码已过期，请联系发给你准入码的人。',
   invite_expired_linked: '准入码已过期，不能再用。到调查页「查看申请」，用申请邮箱验证后可以换新码，不用重填调查。' + LOOKUP,
-  invite_used: '准入码已用。先运行 vibench relay status 查看本机状态，未确认请联系维护者，不要重试。',
+  invite_used: '这枚准入码已用过，中转没有认出这台 Mac。只有当初用它加入的那台 Mac 可以再用。仍无法加入，请联系维护者，不要发送准入码。',
   invite_revoked: '准入码已撤销。先运行 vibench relay status 查看本机状态，未确认请联系维护者，不要重试。',
   relay_unjoined: '这台 Mac 还没有加入中转，请先运行 vibench relay join 并输入准入码。',
   relay_revoked: '中转资格已被撤销，不能生成配对链接。请联系维护者。',
@@ -68,7 +68,7 @@ async function main(): Promise<void> {
   console.log(JSON.stringify(status, null, 2));
   if (status.membership === 'revoked') console.error(messages.host_revoked);
   if (command === 'leave')
-    console.error('已放弃旧资格；再次加入后主机 ID 将改变，所有设备须重新配对。请管理员另行撤销旧主机。');
+    console.error('再次加入后主机 ID 将改变，所有设备须重新配对。');
 }
 main().catch((error) => {
   const code = safeError(error);

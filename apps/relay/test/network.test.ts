@@ -32,8 +32,9 @@ function printed(child: ChildProcess, text: string) {
     child.on('close', code => reject(new Error(`exited with ${code} before printing ${text}\n${out}${err}`)));
   });
 }
-async function peer(url: string, first: unknown, origin?: string) {
-  const ws = new WebSocket(url, RELAY_SUBPROTOCOL, { origin }); const messages: any[] = []; const binary: Buffer[] = []; let code = 0;
+async function peer(url: string, first: unknown, origin?: string, machine?: string) {
+  const headers = machine === undefined ? {} : { 'X-Vibench-Machine': machine };
+  const ws = new WebSocket(url, RELAY_SUBPROTOCOL, { origin, headers }); const messages: any[] = []; const binary: Buffer[] = []; let code = 0;
   ws.on('message', (data, isBinary) => { if (isBinary) binary.push(Buffer.from(data as Buffer)); else messages.push(JSON.parse(data.toString())); });
   ws.on('close', value => { code = value; }); ws.on('error', () => {});
   cleanups.push(async () => { ws.terminate(); });
@@ -359,4 +360,57 @@ it('only accepts canonical HTTPS origins', async () => {
   expect(relayOrigins(['https://example.org:8443'])).toEqual(['https://example.org:8443']);
   for (const value of ['', 'http://a', 'https://a/', 'https://user@a', 'https://a?q', 'https://a#x', 'https://a/x', 'https://*.example.org'])
     expect(() => relayOrigins([value])).toThrow();
+});
+
+it.each([undefined, 'wrong-format', 'm'.repeat(43)])('accepts stable frames and binds only valid machine headers (%s)', async initial => {
+  const { runtime, command, url } = await setup();
+  const machine = 'm'.repeat(43);
+  const invite = runtime.store.createInvite('network').invite;
+  const join = { ...stable.clientMessages[0], invite };
+  const first = await (await peer(url, join, undefined, initial)).next('joined');
+  stable.relayServerSchema.parse(first);
+  expect(await command('host.list')).toMatchObject([{ machineBound: initial === machine, replacedBy: null }]);
+  const host = { ...stable.clientMessages[1], hostId: first.hostId, credential: first.credential };
+  const control = await peer(url, host, undefined, initial === machine ? undefined : machine);
+  stable.relayServerSchema.parse(await control.next('host_ready'));
+  for (const header of [undefined, 'x'.repeat(43), 'bad']) {
+    const error = await (await peer(url, join, undefined, header)).next('error');
+    expect(stable.relayServerSchema.parse(error)).toMatchObject({ code: 'invite_used' });
+  }
+  const device = await peer(url, { ...stable.clientMessages[2], hostId: first.hostId });
+  const ticket = await control.next('incoming');
+  const attach = await peer(url, { ...ticket, kind: 'attach', relayProtocol: 1, hostId: first.hostId });
+  await attach.next('paired');
+  const next = await (await peer(url, join, undefined, machine)).next('joined');
+  stable.relayServerSchema.parse(next);
+  expect(next.hostId).not.toBe(first.hostId);
+  expect(await control.next('error')).toMatchObject({ code: 'host_revoked' });
+  expect(await device.next('error')).toMatchObject({ code: 'host_offline' });
+  expect(await attach.next('error')).toMatchObject({ code: 'host_offline' });
+  const listed = await command('host.list');
+  expect(listed).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: first.hostId, replacedBy: next.hostId, connected: false }),
+    expect.objectContaining({ id: next.hostId, machineBound: true, replacedBy: null }),
+  ]));
+  expect(JSON.stringify(listed)).not.toMatch(/Hash|credential|m{43}|[0-9a-f]{64}/);
+});
+
+it('only one of two simultaneous WS upgrades can replace the current registration', async () => {
+  const { runtime, url } = await setup();
+  const invite = runtime.store.createInvite('race').invite;
+  const machine = 'r'.repeat(43);
+  runtime.store.redeem(invite, machine);
+  const clients = [0, 1].map(() => {
+    const ws = new WebSocket(url, RELAY_SUBPROTOCOL, { headers: { 'X-Vibench-Machine': machine } });
+    cleanups.push(async () => { ws.terminate(); });
+    return ws;
+  });
+  await Promise.all(clients.map(ws => once(ws, 'open')));
+  const replies = await Promise.all(clients.map(async ws => {
+    const reply = once(ws, 'message');
+    ws.send(JSON.stringify({ ...stable.clientMessages[0], invite }));
+    return stable.relayServerSchema.parse(JSON.parse(String((await reply)[0])));
+  }));
+  expect(replies.map(m => m.kind === 'error' ? m.code : m.kind).sort()).toEqual(['invite_used', 'joined']);
+  expect(runtime.store.listHosts()).toHaveLength(2);
 });

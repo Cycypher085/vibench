@@ -15,6 +15,8 @@ import {
   relayWireSchema,
   RELAY_JOIN_OUTCOMES,
   RELAY_SUBPROTOCOL,
+  RELAY_MACHINE_HEADER,
+  isRelayMachine,
 } from '../src/relay.ts';
 
 describe('relay wire contract', () => {
@@ -90,4 +92,21 @@ describe('relay wire contract', () => {
   it('generated schema stays in sync', () => {
     expect(JSON.parse(readFileSync(new URL('../schema/relay.schema.json', import.meta.url), 'utf8'))).toEqual(z.toJSONSchema(relayWireSchema));
   });
+});
+
+it('accepts exactly 43 base64url characters as the optional WS machine header', () => {
+  expect(RELAY_MACHINE_HEADER).toBe('X-Vibench-Machine');
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
+  fc.assert(fc.property(
+    fc.array(fc.constantFrom(...alphabet), { minLength: 43, maxLength: 43 }),
+    fc.integer({ min: 0, max: 42 }),
+    fc.constantFrom('=', '+', '/', ' ', ',', '中', '\n', '', 'aa'),
+    (chars, i, invalid) => {
+      expect(isRelayMachine(chars.join(''))).toBe(true);
+      chars[i] = invalid;
+      expect(isRelayMachine(chars.join(''))).toBe(false);
+    },
+  ));
+  expect(isRelayMachine(undefined)).toBe(false);
+  expect(isRelayMachine(['a'.repeat(43)])).toBe(false);
 });

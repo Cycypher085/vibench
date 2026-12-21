@@ -52,6 +52,8 @@ interface Props
   routerBusy: boolean;
   onFeedback: () => void;
   onClose: () => void;
+  /** Opens 「我的消息」 in place of the menu (the phone's way to it). */
+  onMine?: () => void;
 }
 
 function CopyId({ id }: { id: string }) {
@@ -109,6 +111,7 @@ export function TitleMenu({
   routerBusy,
   onFeedback,
   onClose,
+  onMine,
   onRename,
   onEnd,
   onReopen,
@@ -187,6 +190,11 @@ export function TitleMenu({
                   {debug && coordinatorId && (
                     <button type="button" className="pf-link" onClick={act(onFeedback)}>
                       反馈问题
+                    </button>
+                  )}
+                  {onMine && (
+                    <button type="button" className="pf-link" onClick={onMine}>
+                      我的消息
                     </button>
                   )}
                   {!ended && onRename && (
@@ -283,7 +291,7 @@ function Session({
       </p>
       <p>
         拖动滑块或点数字调整阈值，只对本条会话生效。下一条恢复默认的{' '}
-        {session && thresholdWords(session.contextSwitch.defaultTokens)}。1K 是 1,000 token。
+        {session && thresholdWords(session.contextSwitch.defaultTokens)}。可在 coordinator.yaml 的 coordinator 段用 context_limit 设置默认值。1K 是 1,000 token。
         接近窗口上限时，模型可能先压缩上下文。
       </p>
       <p>换一条会话，就是开一条新会话接着做，它会收到一份到目前为止的简报。Coordinator 开始忘事、答非所问时用。</p>

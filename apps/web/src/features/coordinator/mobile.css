@@ -206,7 +206,9 @@
 .crd.mobile .mob-maximize { margin-left: auto; }
 .crd.mobile .session-scroll { flex: 1; min-height: 0; }
 .crd.mobile .session select { min-width: 0; flex: 1; }
-.crd.mobile .wk-info { padding: 6px 14px; flex: none; }
+.crd.mobile .wk-info { padding: 0 14px; flex: none; }
+.crd.mobile .rmd { padding-block: 0; }
+.crd.mobile .rmd-row, .crd.mobile .rmd-more, .crd.mobile .wk-cfg { min-height: 32px; }
 .crd.mobile .menu.wk-card { left: 8px; right: 8px; width: auto; max-width: 416px; padding-inline: 13px; }
 .crd.mobile .wk-card .wc-top { padding-block: 8px; }
 .crd.mobile .wk-card .wc-top .wc-icon { width: 36px; height: 36px; }

@@ -115,7 +115,7 @@ export class ScriptedRouter implements RouterRun {
       n: session.n,
       sessionId: session.sessionId,
       mode: session.mode,
-      switchTokensOverride: session.switchTokensOverride,
+      contextLimitOverride: session.contextLimitOverride,
       contextUsage,
       usedTokens,
       idle: true,

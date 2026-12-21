@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>官网分享图候选 · Vibench</title>
+<style>
+  :root { --ground: oklch(0.955 0.01 168); --paper: #fff; --ink: oklch(0.23 0.022 215); --faded: oklch(0.44 0.02 205); --seam: oklch(0.86 0.015 175); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.7 -apple-system, "PingFang SC", system-ui, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 40px 24px 80px; }
+  h1 { font-size: 30px; line-height: 1.3; margin: 0 0 10px; }
+  h2 { font-size: 22px; margin: 0; }
+  .intro { color: var(--faded); max-width: 46em; margin: 0 0 8px; }
+  .toc { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 18px 0 8px; font-weight: 600; }
+  .toc a { color: inherit; }
+  section.v { margin-top: 44px; padding-top: 28px; border-top: 1px solid var(--seam); }
+  .head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 14px; }
+  .head .tag { font: 700 13px/1 ui-monospace, Menlo, monospace; background: var(--ink); color: #fff; padding: 5px 8px 4px; border-radius: 3px; }
+  .full { display: block; width: 100%; max-width: 1200px; aspect-ratio: 1200 / 630; border: 1px solid var(--seam); border-radius: 6px; background: #fff; }
+  .notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 16px 0 0; }
+  .notes div { background: var(--paper); border: 1px solid var(--seam); border-radius: 6px; padding: 12px 16px; font-size: 15px; }
+  .notes b { display: block; font-size: 13px; color: var(--faded); margin-bottom: 2px; }
+  .feeds { display: flex; flex-wrap: wrap; gap: 28px; margin-top: 22px; align-items: flex-start; }
+  .feed-label { font-size: 13px; color: var(--faded); margin-bottom: 6px; }
+  /* X：只显示图，左下角盖一块域名，圆角 16 */
+  .x { width: 506px; padding: 14px 16px; background: #fff; border: 1px solid #eff3f4; border-radius: 4px; font: 15px/1.4 -apple-system, system-ui, sans-serif; color: #0f1419; }
+  .x .who { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
+  .x .av { width: 40px; height: 40px; border-radius: 50%; background: #cfd9de; }
+  .x .who span { color: #536471; }
+  .x .card { position: relative; margin-top: 10px; border: 1px solid #cfd9de; border-radius: 16px; overflow: hidden; }
+  .x .card img { display: block; width: 100%; aspect-ratio: 1200 / 630; }
+  .x .card i { position: absolute; left: 12px; bottom: 12px; font-style: normal; font-size: 13px; color: #fff; background: rgba(0, 0, 0, 0.77); padding: 0 4px; border-radius: 4px; line-height: 20px; }
+  /* Discord：站名、标题、描述，下面是图 */
+  .dc { width: 432px; padding: 8px 16px 16px 12px; background: #f2f3f5; border-left: 4px solid #c4c9ce; border-radius: 4px; font: 14px/1.375 "gg sans", -apple-system, system-ui, sans-serif; color: #313338; }
+  .dc .site { font-size: 12px; color: #5c5e66; margin-top: 8px; }
+  .dc .t { color: #006ce7; font-weight: 600; font-size: 16px; margin-top: 8px; }
+  .dc .d { margin-top: 8px; color: #313338; }
+  .dc img { display: block; width: 100%; aspect-ratio: 1200 / 630; margin-top: 16px; border-radius: 4px; }
+  .meta { margin-top: 56px; padding-top: 28px; border-top: 1px solid var(--seam); }
+  pre { background: var(--paper); border: 1px solid var(--seam); border-radius: 6px; padding: 14px 16px; font: 13.5px/1.6 ui-monospace, Menlo, monospace; overflow-x: auto; }
+  ul.plain { padding-left: 1.2em; }
+  @media (max-width: 900px) { .notes { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>官网分享图（OpenGraph）候选</h1>
+  <p class="intro">四个版本，都是 1200×630。每版下面是原图，再往下是它在 X 帖子和 Discord 里大概的样子（按两家的版式画的模拟，不是真实截图）。X 现在只显示图、不显示标题和描述，所以四版都把首屏标题写进了图里。选好一版以后再补 meta 和发布，见页尾。</p>
+  <nav class="toc"><a href="#a">A 舰队 · 俯瞰</a><a href="#b">B 舰队 · 迎面</a><a href="#c">C 标题 + 信号牌</a><a href="#d">D 工作页 + 手机</a><a href="#meta">选定以后</a></nav>
+
+  <section class="v" id="a">
+    <div class="head"><span class="tag">A</span><h2>舰队 · 俯瞰（首屏同款镜头）</h2></div>
+    <img class="full" src="out/a.png" alt="">
+    <div class="notes">
+      <div><b>怎么来的</b>首屏船队的代码原样跑，镜头稍微拉高，标题和按钮下那行字放在海的上方，航母从画面下沿开出去。</div>
+      <div><b>好在</b>和点进来看到的首屏是同一个画面；Coordinator 和三家名牌都在。</div>
+      <div><b>代价</b>船多线多，缩到信息流大小时远处的船只剩小灰点，主要靠标题撑着。</div>
+    </div>
+    <div class="feeds">
+      <div><div class="feed-label">X 帖子里（约 506 px 宽）</div><div class="x"><div class="who"><span class="av"></span><strong>某人</strong><span>@someone</span></div>今天开始用这个管我那几个 Agent 了<div class="card"><img src="out/a.png" alt=""><i>vibench.dev</i></div></div></div>
+      <div><div class="feed-label">Discord 里</div><div class="dc"><div class="site">Vibench</div><div class="t">Vibench：用你的 AI 订阅，打造一支自主 Agent 团队</div><div class="d">在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。</div><img src="out/a.png" alt=""></div></div>
+    </div>
+  </section>
+
+  <section class="v" id="b">
+    <div class="head"><span class="tag">B</span><h2>舰队 · 迎面（压低机位）</h2></div>
+    <img class="full" src="out/b.png" alt="">
+    <div class="notes">
+      <div><b>怎么来的</b>首页留给作者对比的迎面镜头（<code>?fleet=front</code>），再压低、拉近：航母占下半个画面，像朝你开过来，护卫舰散在海平线上。</div>
+      <div><b>好在</b>四版里画面感最强，缩小了也认得出是一艘航母带着一队船。</div>
+      <div><b>代价</b>首页默认是俯瞰，分享图和点进来看到的首屏角度不一样；为了让出海面，去掉了按钮下那行字。</div>
+    </div>
+    <div class="feeds">
+      <div><div class="feed-label">X 帖子里（约 506 px 宽）</div><div class="x"><div class="who"><span class="av"></span><strong>某人</strong><span>@someone</span></div>今天开始用这个管我那几个 Agent 了<div class="card"><img src="out/b.png" alt=""><i>vibench.dev</i></div></div></div>
+      <div><div class="feed-label">Discord 里</div><div class="dc"><div class="site">Vibench</div><div class="t">Vibench：用你的 AI 订阅，打造一支自主 Agent 团队</div><div class="d">在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。</div><img src="out/b.png" alt=""></div></div>
+    </div>
+  </section>
+
+  <section class="v" id="c">
+    <div class="head"><span class="tag">C</span><h2>标题 + 信号牌（纯排版）</h2></div>
+    <img class="full" src="out/c.png" alt="">
+    <div class="notes">
+      <div><b>怎么来的</b>大标题分三行，右边一块牌子：Coordinator 牵出三家 Agent，灯照产品的意思（蓝工作中、黄等你拿主意、绿做完了）。</div>
+      <div><b>好在</b>缩小后最好读；不靠插画，改标题只改一段 HTML。</div>
+      <div><b>代价</b>像常见的 SaaS 卡片，少了首页那种画面感；牌子上的「工作中」「等你拿主意」是新写的字，要 neon 过一遍。</div>
+    </div>
+    <div class="feeds">
+      <div><div class="feed-label">X 帖子里（约 506 px 宽）</div><div class="x"><div class="who"><span class="av"></span><strong>某人</strong><span>@someone</span></div>今天开始用这个管我那几个 Agent 了<div class="card"><img src="out/c.png" alt=""><i>vibench.dev</i></div></div></div>
+      <div><div class="feed-label">Discord 里</div><div class="dc"><div class="site">Vibench</div><div class="t">Vibench：用你的 AI 订阅，打造一支自主 Agent 团队</div><div class="d">在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。</div><img src="out/c.png" alt=""></div></div>
+    </div>
+  </section>
+
+  <section class="v" id="d">
+    <div class="head"><span class="tag">D</span><h2>工作页 + 手机（产品截图）</h2></div>
+    <img class="full" src="out/d.png" alt="">
+    <div class="notes">
+      <div><b>怎么来的</b>首页 09:13 的 Coordinator 工作页和 18:52 的锁屏推送，从页面上截下来叠在一起；标题和三条事实在左边。</div>
+      <div><b>好在</b>一眼看出是真产品，而且离开电脑也能在手机上接着管。</div>
+      <div><b>代价</b>界面里的字在信息流里看不清，只剩质感；产品界面改了要重截。</div>
+    </div>
+    <div class="feeds">
+      <div><div class="feed-label">X 帖子里（约 506 px 宽）</div><div class="x"><div class="who"><span class="av"></span><strong>某人</strong><span>@someone</span></div>今天开始用这个管我那几个 Agent 了<div class="card"><img src="out/d.png" alt=""><i>vibench.dev</i></div></div></div>
+      <div><div class="feed-label">Discord 里</div><div class="dc"><div class="site">Vibench</div><div class="t">Vibench：用你的 AI 订阅，打造一支自主 Agent 团队</div><div class="d">在自己的 Mac 上同时跑几个 Claude Code、Codex 等 Agent。你只跟 Coordinator 对话，需要你拿主意时它才来找你。</div><img src="out/d.png" alt=""></div></div>
+    </div>
+  </section>
+
+  <section class="meta" id="meta">
+    <h2>选定以后</h2>
+    <ul class="plain">
+      <li>把选中的那张放进站点（例如 <code>https://vibench.dev/og.png</code>），在 <code>site/src/index.html</code> 的 head 里补下面几行，opengraph.xyz 报的 2 个错误、2 个警告就都消掉了。地址必须写完整的 https 网址。</li>
+      <li>文档页（<code>/docs</code>）和调查页（<code>/survey</code>）也可以用同一张，或者以后再各做一张。</li>
+      <li>要到线上才生效，发布需要你同意。发布以后各平台有缓存，X 和 Discord 可能要过一阵才换成新图。</li>
+    </ul>
+<pre>&lt;meta property="og:site_name" content="Vibench"&gt;
+&lt;meta property="og:image" content="https://vibench.dev/og.png"&gt;
+&lt;meta property="og:image:width" content="1200"&gt;
+&lt;meta property="og:image:height" content="630"&gt;
+&lt;meta property="og:image:alt" content="用你的 AI 订阅，打造一支自主工作团队"&gt;
+&lt;meta name="twitter:card" content="summary_large_image"&gt;
+&lt;meta name="twitter:image" content="https://vibench.dev/og.png"&gt;</pre>
+  </section>
+</main>
+</body>
+</html>

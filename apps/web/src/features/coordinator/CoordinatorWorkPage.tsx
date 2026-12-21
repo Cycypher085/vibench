@@ -44,6 +44,7 @@ import './coordinator.css';
 import './mobile.css';
 import './deck-work.css';
 import './answer-panel.css';
+import './thread-nav.css';
 
 // The three columns (kb/docs/coordinator/ui/00-layout.md) share their content with the phone:
 // the Thread stays mounted with its sides as overlays. Display only: whoever renders
@@ -450,7 +451,11 @@ export function CoordinatorWorkPage({
     <GoQuestion value={toQuestion}>
       <Artifacts value={artifacts}>
         <OpenFiles value={openFiles ?? null}>
-          <div className={mobile ? 'crd mobile' : 'crd'} data-surface={surface}>
+          <div
+            className={mobile ? 'crd mobile' : 'crd'}
+            data-surface={surface}
+            data-times={settings.display.times ? 'always' : undefined}
+          >
             <DebugCalls enabled={settings.display.debug} closeRef={closeRef}>
               <SentMessages mobile={mobile} links={files} load={reading?.onFull}>
                 <LeftColumn

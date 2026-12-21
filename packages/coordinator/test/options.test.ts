@@ -25,9 +25,9 @@ async function host(options: Partial<CoordinatorsHost> = {}): Promise<Coordinato
 describe('the options of 10a', () => {
   it('have their defaults', async () => {
     expect(makeCtx(await host()).limits).toMatchObject({
-      switchTokens: 150_000,
-      advisorSwitchTokens: 400_000,
-      advisorCacheSwitchTokens: 30_000,
+      contextLimit: 300_000,
+      advisorContextLimit: 400_000,
+      advisorCacheContextLimit: 30_000,
       briefRecentEntries: 30,
       briefBudgetChars: 40_000,
       routerTurnTimeoutMs: 30 * 60_000,
@@ -38,8 +38,8 @@ describe('the options of 10a', () => {
 
   it('take what the host gives', async () => {
     const given = {
-      switchTokens: 50_000,
-      advisorCacheSwitchTokens: 10_000,
+      contextLimit: 50_000,
+      advisorCacheContextLimit: 10_000,
       briefRecentEntries: 5,
       briefBudgetChars: 1_000,
       routerTurnTimeoutMs: 1_000,
@@ -48,19 +48,19 @@ describe('the options of 10a', () => {
     };
     const made = await host(given);
     expect(makeCtx(made).limits).toMatchObject(given);
-    expect(makeCtx(made).limits.advisorSwitchTokens).toBe(given.switchTokens);
+    expect(makeCtx(made).limits.advisorContextLimit).toBe(given.contextLimit);
     const api = make(made);
-    expect(api.routerThreshold(null)).toEqual({ defaultTokens: 50_000, tokens: 50_000, overrideTokens: null });
-    expect(api.routerThreshold(50_000)).toEqual({ defaultTokens: 50_000, tokens: 50_000, overrideTokens: 50_000 });
-    expect(api.routerThreshold(1_000).tokens).toBe(1_000);
+    expect(api.routerContextLimit({ preference: null }, null)).toEqual({ defaultTokens: 50_000, tokens: 50_000, overrideTokens: null });
+    expect(api.routerContextLimit({ preference: null }, 50_000)).toEqual({ defaultTokens: 50_000, tokens: 50_000, overrideTokens: 50_000 });
+    expect(api.routerContextLimit({ preference: null }, 1_000).tokens).toBe(1_000);
     api.close();
     expect(() => make(made).close()).not.toThrow();
   });
 
   it('turn away a value that is not a positive number, and a cache threshold not below the other', async () => {
     for (const [name, value] of [
-      ['switchTokens', 0],
-      ['advisorCacheSwitchTokens', -1],
+      ['contextLimit', 0],
+      ['advisorCacheContextLimit', -1],
       ['briefRecentEntries', 1.5],
       ['briefBudgetChars', Number.NaN],
       ['routerTurnTimeoutMs', 0],
@@ -70,12 +70,12 @@ describe('the options of 10a', () => {
       const made = await host({ [name]: value });
       expect(() => make(made), name).toThrow(new RegExp(name));
     }
-    for (const cache of [150_000, 200_000]) {
-      const made = await host({ advisorCacheSwitchTokens: cache });
-      expect(() => make(made)).toThrow(/advisorCacheSwitchTokens .*switchTokens/);
+    for (const cache of [300_000, 400_000]) {
+      const made = await host({ advisorCacheContextLimit: cache });
+      expect(() => make(made)).toThrow(/advisorCacheContextLimit .*contextLimit/);
     }
-    const made = await host({ switchTokens: 20_000 });
-    expect(() => make(made)).toThrow(/advisorCacheSwitchTokens .*switchTokens/);
+    const made = await host({ contextLimit: 20_000 });
+    expect(() => make(made)).toThrow(/advisorCacheContextLimit .*contextLimit/);
   });
 });
 

@@ -36,8 +36,8 @@ it('keeps Worker display settings out of the Thread and Router reads, clearing o
 it('exposes actual advisor thresholds and accepts only palette keys or reset', async () => {
   const { w, id, worker } = await directWorld({
     role: 'advisor',
-    switchTokens: 234567,
-    advisorCacheSwitchTokens: 4567,
+    contextLimit: 234567,
+    advisorCacheContextLimit: 4567,
   });
   expect(w.coordinators.workers(id)[0]?.contextSwitch).toEqual({ tokens: 234567, cacheTokens: 4567 });
   for (const color of ['blue', 'teal', 'green', 'violet', 'magenta', null]) {

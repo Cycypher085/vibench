@@ -124,3 +124,45 @@ test('本人发送：在末尾时跟到自己的话；往上读时（含离底 5
     await frames();
   }
 });
+
+/** The button at the Thread's bottom right, by its name; null when it is not there. */
+const latest = (name: string) => within(document.body).queryByRole('button', { name });
+
+test('回到最新：往上翻过半屏才出现；自己发的不算新内容，来了回复变「有新内容」；点了到底，之后接着跟随', async () => {
+  const input = await longThread();
+  expect(latest('回到最新')).toBeNull();
+  scroller().scrollBy({ top: -scroller().clientHeight, behavior: 'instant' });
+  await frames();
+  await waitFor(() => expect(latest('回到最新')).not.toBeNull());
+  await userEvent.type(input, '往上读时说一句{Enter}');
+  await frames();
+  expect(latest('回到最新')).not.toBeNull();
+  expect(latest('有新内容，读到最新')).toBeNull();
+  const demo = within(document.body).getByRole('complementary', { name: '演示' });
+  await userEvent.click(within(demo).getByRole('button', { name: /^下一步/ }));
+  const news = await within(document.body).findByRole('button', { name: '有新内容，读到最新' });
+  expect(below()).toBeGreaterThan(24);
+  await userEvent.click(news);
+  await waitFor(() => expect(below()).toBeLessThanOrEqual(2));
+  expect(latest('回到最新')).toBeNull();
+  expect(latest('有新内容，读到最新')).toBeNull();
+  await userEvent.type(input, '到底以后再说一句{Enter}');
+  await userEvent.click(within(demo).getByRole('button', { name: /^下一步/ }));
+  await frames();
+  await waitFor(() => expect(below()).toBeLessThanOrEqual(2));
+});
+
+test('从「我的消息」跳到最早的一句：落在那句、描圈、放开跟随，「回到最新」出现', async () => {
+  await longThread();
+  await userEvent.click(within(document.body).getByRole('button', { name: '我的消息' }));
+  const list = await within(document.body).findByRole('listbox', { name: '我的消息' });
+  const [first] = within(list).getAllByRole('option');
+  await userEvent.click(first!);
+  await waitFor(() => expect(document.querySelector('.th [data-lit]')).not.toBeNull());
+  await frames();
+  const lit = document.querySelector<HTMLElement>('.th [data-lit]')!;
+  const top = lit.getBoundingClientRect().top - scroller().getBoundingClientRect().top;
+  expect(Math.abs(top - 24)).toBeLessThanOrEqual(2);
+  expect(below()).toBeGreaterThan(24);
+  await waitFor(() => expect(latest('回到最新')).not.toBeNull());
+});

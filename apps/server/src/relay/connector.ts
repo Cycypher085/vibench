@@ -1,4 +1,5 @@
 import type { RelayData } from './data.ts';
+import { machineHeaders } from './machine.ts';
 import WebSocket from 'ws-npm';
 import { randomUUID } from 'node:crypto';
 import type { VersionInfo } from '@vibench/http';
@@ -31,6 +32,7 @@ const REJECT_LIMITS = { perSecond: 10, burst: 20 } as const;
 /** Failing to understand the relay is not the relay rejecting this host: reconnect, never stop for good (review A-O5). */
 const UNEXPECTED = 'unexpected_relay_message';
 export interface ConnectorOptions {
+  machine?: string;
   retryBaseMs?: number;
   random?: () => number;
   heartbeatMs?: number;
@@ -100,6 +102,7 @@ export class Connector {
     let rejects: number = REJECT_LIMITS.burst,
       rejectAt = Date.now();
     const ws = new WebSocket(this.registration.relayUrl, RELAY_SUBPROTOCOL, {
+      headers: machineHeaders(this.options.machine),
       perMessageDeflate: false,
       maxPayload: RELAY_JSON_MAX_BYTES,
       handshakeTimeout: 5000,

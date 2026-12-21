@@ -121,6 +121,7 @@ function legacy(row: CoordinatorRow, at: string): Preference {
       models: model(row.defaults.router),
       readProject: row.routerMode === 'in-project',
       notify: row.features.notify_router === true,
+      contextLimit: null,
       workerMessages: row.features.worker_messages !== false,
     },
     worker: { models: model(row.defaults.default) },

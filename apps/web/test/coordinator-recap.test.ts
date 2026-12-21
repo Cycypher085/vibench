@@ -81,10 +81,10 @@ describe('recapStarts：弹框里的几行', () => {
     });
   });
 
-  it('不是今天的写上日期；之后没有记录就说没有', () => {
+  it('不是今天的写上日期（昨天写「昨天」）；之后没有记录就说没有', () => {
     const last = { seq: 20, at: iso(15, 9, 5), text: '好', after: 0 };
     const [start] = recapStarts(choices({ last, earlier: [] }), now);
-    expect(start!.label).toBe('你上一条消息，1 天 6 小时前（12月15日 09:05）');
+    expect(start!.label).toBe('你上一条消息，1 天 6 小时前（昨天 09:05）');
     expect(start!.note).toBe('之后还没有记录');
   });
 
@@ -337,11 +337,11 @@ describe('recapRefs：每条后面的出处', () => {
     [5, userSays(5, iso(15, 14, 5), '好')],
   ]);
   const find = (seq: number) => entries.get(seq);
-  it('记录显示成时间，不是当天的带日期；编号原样', () => {
+  it('记录显示成时间，不是当天的带日期（昨天写「昨天」）；编号原样', () => {
     expect(recapRefs(['E:3', 'T18', 'E:5'], find, now)).toEqual([
       { kind: 'entry', seq: 3, label: '13:41' },
       { kind: 'object', id: 'T18' },
-      { kind: 'entry', seq: 5, label: '12月15日 14:05' },
+      { kind: 'entry', seq: 5, label: '昨天 14:05' },
     ]);
   });
   it('以前存的裸 Artifact 编号是第 1 版，写全', () => {
@@ -356,7 +356,7 @@ describe('recapRefs：每条后面的出处', () => {
   it('「你上次说的」里写成一句话；不是回复的说记录', () => {
     expect(recapRefs(['E:3', 'E:5', 'E:9'], find, now, true).map((ref) => 'label' in ref && ref.label)).toEqual([
       '看 13:41 的回复',
-      '看 12月15日 14:05 的记录',
+      '看 昨天 14:05 的记录',
       '看原文',
     ]);
   });

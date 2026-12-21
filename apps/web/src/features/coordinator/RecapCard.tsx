@@ -1,6 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import {
-  clockOn,
   recapFailed,
   recapFrom,
   recapLead,
@@ -12,6 +11,7 @@ import {
   type RecapState,
   writtenRecap,
 } from '../../lib/coordinator-recap.ts';
+import { clockOn } from '../../lib/format.ts';
 import type { CoordinatorRecapItem } from '../../lib/api/types.ts';
 import type { BlockRecap, ThreadEntry } from '../../lib/coordinator-thread.ts';
 import type { WorkerView } from '../../lib/coordinator-view.ts';

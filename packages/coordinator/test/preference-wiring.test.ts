@@ -213,3 +213,33 @@ it('preserves user choice across tool reload and follows only the file model on 
   );
   expect(w.thread(id).at(-1)?.content).toMatchObject({ event: 'switch_requested', followsFile: true });
 });
+
+it('rejects a Router edit to the file-only context limit', async () => {
+  const { set } = await setup();
+  expect(await set({ router: { context_limit: 10000 } })).toMatchObject({ ok: false });
+});
+
+it.each([20000, null])('uses the reloaded limit %s on delivery while preserving session edits', async (limit) => {
+  const { w, id, files, caller } = await setup();
+  await w.turn(id, { reply: 'ok' });
+  await w.tick(4000);
+  const usage = { usedTokens: 25000, windowTokens: 100000, at: new Date(w.clock.at).toISOString() };
+  w.client.prepare('UPDATE as_sessions SET context_usage = ? WHERE id = ?').run(JSON.stringify(usage), caller.sessionId);
+  const reload = async (value: number | null) => {
+    files.write(path, value ? 'coordinator: {context_limit: ' + value + '}' : '{}');
+    await w.coordinators.reloadPreference(id);
+  };
+  const save = (tokens: number | null, expectedOverrideTokens: number | null) =>
+    w.coordinators.setRouterSwitchThreshold(id, { sessionId: caller.sessionId, windowTokens: 100000, tokens, expectedOverrideTokens });
+  await reload(30000);
+  save(30000, null);
+  expect(w.routerSessions(id)[0]?.contextLimitOverride).toBeNull();
+  save(10000, null);
+  await reload(limit);
+  expect(w.coordinator(id).preference?.router.contextLimit).toBe(limit);
+  expect(makeCtx(w.host).limits.advisorContextLimit).toBe(400000);
+  save(null, 10000);
+  w.say(id, 'next');
+  await w.settle();
+  expect(w.attempts(id)[1]?.via).toBe(limit ? 'replace' : 'deliver');
+});

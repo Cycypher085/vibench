@@ -1,0 +1,110 @@
+/* The Thread's times, its marks, 「我的消息」 and 「回到最新」 (ui/02-work.md「时间」「时间分隔」「跳到我的消息」「跟随」).
+   Imported after the page's other sheets: it adjusts some of their rules. */
+
+/* The scroll and what floats over it: the rail on its right edge, the button at its bottom right. */
+/* Its own stacking: the rail and 「回到最新」 stay under the dock and the maximized answer panel. */
+.crd .th-view { position: relative; isolation: isolate; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.crd.mobile .th-view { flex: 1; }
+
+/* ── Times: on hover, or always (界面设置); they take no room and move nothing as they show. ── */
+.crd .th .tm { opacity: 0; transition: opacity 0.12s; cursor: default; }
+.crd :is(.th-row, .th-sys, .ub-wrap, .ub-gone, .reply-wrap):hover .tm { opacity: 1; }
+.crd[data-times='always'] .th .tm { opacity: 1; }
+.crd .th-sys > .tm { flex: none; margin-left: auto; padding-left: 12px; }
+.crd .th-row.wraps .end { align-self: flex-start; padding-top: 1px; }
+/* A bubble's left of it, bottoms in line. */
+.crd .ub-at { position: relative; display: flex; justify-content: flex-end; max-width: 100%; }
+.crd .ub-at > .tm { position: absolute; right: calc(100% + 10px); bottom: 7px; }
+.crd .ub-gone .ub-at > .tm { bottom: 1px; }
+.crd .ub-wrap:has(> .ub-at > .ub-fold), .crd .ub-at:has(> .ub-fold) { width: 100%; }
+.crd .ub-at > .ub-fold { flex: 1; min-width: 0; }
+/* A reply's under it, in the space between blocks. */
+.crd .reply-wrap { position: relative; }
+.crd .rfoot { position: absolute; left: 0; top: 100%; padding-top: 6px; display: flex; align-items: center; gap: 10px; }
+.crd .th-entry:has(> .lnk) .rfoot { left: auto; right: 0; padding-top: 0; }
+.crd .rfoot .cp { display: inline-grid; place-items: center; width: 24px; height: 22px; border-radius: 6px; color: var(--text-3); opacity: 0; transition: opacity 0.12s; }
+.crd .reply-wrap:hover .cp, .crd .rfoot .cp:focus-visible, .crd .rfoot .cp.done { opacity: 1; }
+.crd .rfoot .cp:is(:hover, :focus-visible) { color: var(--text-1); background: var(--fill); }
+.crd .rfoot .cp.done { color: var(--green); }
+/* What reaches past a block (the reply's time) is still painted where the browser skips the block. */
+.crd .th > [data-drawn] { overflow-clip-margin: 32px; }
+/* The full time and the copy button's words (HoverTip.tsx ThreadTips). */
+.crd.tip.thread-tip { position: fixed; z-index: 60; pointer-events: none; white-space: nowrap; font-size: 12.5px; line-height: 18px; padding: 6px 10px; }
+
+/* The phone has no hover: the times show only always, a bubble's under it. */
+.crd.mobile:not([data-times='always']) .th .tm { display: none; }
+.crd.mobile .ub-at { flex-direction: column; align-items: flex-end; }
+.crd.mobile .ub-at > .tm { position: static; padding: 2px 4px 0; }
+.crd.mobile .rfoot .cp { display: none; }
+
+/* ── The marks: the day's line, the time a block began after an hour or more. Faint, half in the gap above. ── */
+.crd .th-mark { display: flex; align-items: center; justify-content: center; gap: 12px; margin: -22px 0; font-size: 12px; line-height: 18px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.crd .th-mark.day::before, .crd .th-mark.day::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.crd .th-mark.day span { color: var(--text-2); font-weight: 500; }
+.crd.mobile .th-mark { margin: -14px 0; }
+
+/* ── The rail (MessageRail.tsx): faint at rest, darker for what is in view; magnified under the mouse. ── */
+.crd .rail { position: absolute; z-index: 5; top: 14px; bottom: 60px; width: 18px; display: flex; flex-direction: column; justify-content: center; }
+.crd .rail .older { flex: none; height: 22px; display: grid; place-items: center end; padding-right: 2px; font-size: 10.5px; color: var(--text-3); white-space: nowrap; opacity: 0; transition: opacity 0.12s; }
+.crd .rail:is(:hover, .hot) .older, .crd .rail .older:focus-visible { opacity: 1; }
+.crd .rail button.older:hover { color: var(--blue); }
+.crd .rail .tick { flex: none; position: relative; display: flex; justify-content: flex-end; align-items: center; width: 100%; height: var(--slot, 11px); padding-right: 4px; outline: none; }
+.crd .rail .tick i { flex: none; display: block; height: 2px; width: var(--w, 8px); border-radius: 1px; background: var(--conn); transition: width 0.09s ease-out, background 0.12s; }
+.crd .rail .tick.answer i { background: color-mix(in srgb, var(--amber) 55%, var(--conn)); }
+.crd .rail .tick.inview i { background: var(--text-2); }
+.crd .rail.hot .tick i { background: color-mix(in srgb, var(--text-2) 55%, var(--conn)); }
+.crd .rail.hot .tick.inview i { background: var(--text-2); }
+.crd .rail .tick.cur i, .crd .rail .tick:focus-visible i { height: 3px; background: var(--text-1); }
+.crd .rtip { position: absolute; right: calc(100% + 18px); z-index: 6; width: 300px; padding: 8px 12px 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--pop); box-shadow: var(--shadow); pointer-events: none; }
+.crd .rtip .h { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.crd .rtip .h b { font-weight: 600; color: var(--text-2); }
+.crd .rtip .b { margin-top: 2px; font-size: 13.5px; line-height: 20px; color: var(--text-1); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.crd .rtip .m { margin-top: 3px; font-size: 12px; color: var(--text-3); }
+
+/* ── 回到最新: at the bottom right, under the rail; blue once something new came. ── */
+.crd .latest { position: absolute; z-index: 7; right: 10px; bottom: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-width: 32px; padding: 0 9px; border: 1px solid var(--conn); border-radius: 999px; background: var(--pop); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); color: var(--text-1); font-size: 12.5px; }
+.crd .latest:hover { background: var(--row-hover); }
+.crd .latest.news { padding: 0 12px 0 10px; border-color: var(--blue-line); background: var(--blue-fill); color: var(--blue); }
+.crd.mobile .latest { right: 12px; bottom: 12px; height: 38px; min-width: 38px; font-size: 14px; }
+
+/* ── 「我的消息」 (MyMessages.tsx) ── */
+.crd .under > .mine-btn { margin-left: auto; }
+.crd .mine-btn { display: inline-flex; align-items: center; gap: 4px; border-radius: 5px; font-size: 12px; color: var(--text-3); }
+.crd .mine-btn:hover, .crd .mine-btn[data-state='open'] { color: var(--text-1); }
+/* Where the commands go into 「命令」 the line holds one more icon only with less room between. */
+.crd .under > .mine-btn + * { margin-left: 14px; }
+@container (max-width: 370px) {
+  .crd .under > .mine-btn .t { display: none; }
+  .crd .under > .cmd-btn, .crd .under > .mine-btn + * { margin-left: 6px; }
+}
+.crd .endbar .mine-btn { margin-left: 8px; }
+.crd.rc-pop.mine-pop { display: flex; flex-direction: column; width: min(460px, var(--radix-popover-content-available-width)); max-height: min(470px, var(--radix-popover-content-available-height)); padding: 0; overflow: hidden; }
+.crd .mine-find { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line); color: var(--text-3); }
+.crd .mine-find input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 14px var(--font); color: var(--text-1); }
+.crd .mine-find input::-webkit-search-cancel-button { display: none; }
+.crd .mine-pop .n { flex: none; font-size: 12px; color: var(--text-3); }
+.crd .mine-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
+.crd .mine-old { padding: 6px 10px 4px; font-size: 12px; color: var(--text-3); }
+.crd .mine-old .lnk { color: var(--blue); font-size: 12px; }
+.crd .mine-day { position: sticky; top: -4px; z-index: 1; padding: 6px 10px 2px; background: var(--pop); font-size: 12px; font-weight: 500; color: var(--text-2); }
+.crd .mi { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 2px 10px; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+.crd .mi[aria-selected='true'] { background: var(--row-hover); }
+.crd .mi time { font-size: 12px; line-height: 20px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.crd .mi .mx { font-size: 13.5px; line-height: 20px; color: var(--text-1); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.crd .mi .mm { grid-column: 2; font-size: 12px; line-height: 18px; color: var(--text-3); }
+.crd .mi mark { background: #fff0b3; color: inherit; border-radius: 2px; }
+[data-theme='dark'] .crd .mi mark { background: rgba(250, 204, 21, 0.3); }
+.crd .mine-empty { padding: 18px 12px; text-align: center; font-size: 13px; color: var(--text-3); }
+.crd .mine-foot { padding: 6px 12px 8px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--text-3); }
+/* The phone's: a sheet from the bottom, bigger to the finger. */
+.crd.rc-pop.sheet.mine-pop { width: auto; max-height: 72dvh; padding: 8px 0 max(10px, env(safe-area-inset-bottom)); }
+.crd .mine-head { display: flex; align-items: center; gap: 8px; padding: 6px 16px 8px; }
+.crd .mine-title { font-size: 16px; font-weight: 600; }
+.crd .mine-close { order: 2; margin-left: auto; font-size: 14px; color: var(--blue); }
+.crd.sheet .mine-find { margin: 2px 16px 4px; padding: 0 12px; height: 36px; border: 0; border-radius: 10px; background: var(--fill); }
+.crd.sheet .mine-find input { font-size: 15px; }
+.crd.sheet .mine-body { padding: 4px 8px 12px; }
+.crd.sheet .mi { grid-template-columns: 48px minmax(0, 1fr); padding: 9px 10px; }
+.crd.sheet .mi .mx { font-size: 15px; line-height: 22px; }
+.crd.sheet .mi time { font-size: 13px; line-height: 22px; }
+.crd.sheet .mine-day { top: -4px; font-size: 12.5px; }

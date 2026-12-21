@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>分享图卡片 · c、d</title>
+<!-- render.py 打开 cards.html?v=c 或 ?v=d，截左上角 1200×630。外壳令牌、.wordmark、品牌图标都取自落地页的源文件。 -->
+<link rel="stylesheet" href="../site/src/kit.css">
+<style>
+@font-face { font-family: "Overpass Variable"; src: url(../../apps/web/node_modules/@fontsource-variable/overpass/files/overpass-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Overpass Mono Variable"; src: url(../../apps/web/node_modules/@fontsource-variable/overpass-mono/files/overpass-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 300 700; }
+body.lp { margin: 0; background: #fff; }
+.card { position: relative; width: 1200px; height: 630px; overflow: hidden; background: var(--ground); display: none; }
+.card.on { display: block; }
+.mark { display: flex; align-items: center; gap: 14px; }
+.mark .wordmark { font-size: 15px; padding: 8px 8px 6px 11px; }
+.mark .url { font: 600 17px/1 var(--mono-lp); color: var(--faded); letter-spacing: 0.02em; }
+.title { font-weight: 800; line-height: 1.16; letter-spacing: 0; }
+.title .nb { display: block; }
+.facts { color: var(--faded); font-size: 20px; line-height: 1.5; }
+.facts li { display: flex; align-items: center; gap: 12px; }
+.facts li + li { margin-top: 6px; }
+.facts li::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--track); flex: none; }
+
+/* ── C：标题加一块信号牌。Coordinator 牵出三条线，各挂一家 Agent，灯照产品的意思 ── */
+.c .mark { position: absolute; left: 64px; top: 84px; }
+.c .title { position: absolute; left: 64px; top: 156px; font-size: 80px; }
+/* X 会在图的左下角盖一块域名，左下这一段不放字 */
+.c .line { position: absolute; left: 64px; top: 474px; font-size: 21px; color: var(--faded); }
+.c .line i { display: inline-block; width: 5px; height: 5px; margin: 0 14px; border-radius: 50%; background: var(--track); vertical-align: middle; }
+.c .board { position: absolute; right: 64px; top: 168px; width: 404px; padding: 30px 32px 30px; background: var(--paper); border: 1px solid var(--seam); border-radius: 6px; box-shadow: 0 3px 0 oklch(from var(--track) l c h / 0.35); }
+.c .lead-row { display: flex; align-items: center; gap: 12px; }
+.c .lead-row .plate { font: 700 18px/1 var(--sans); letter-spacing: 0.02em; padding: 8px 11px 7px; border-radius: 3px; }
+.c .lead-row .what { color: var(--faded); font-size: 17px; }
+.c .tree { position: relative; margin: 6px 0 0 22px; }
+.c .tree li { position: relative; display: flex; align-items: center; gap: 12px; height: 62px; padding-left: 40px; }
+/* 竖线从 Coordinator 下来，每行一个拐角 */
+.c .tree li::before { content: ''; position: absolute; left: 0; top: 0; width: 26px; height: 31px; border-left: 2px solid var(--track); border-bottom: 2px solid var(--track); border-bottom-left-radius: 10px; }
+.c .tree li:not(:last-child)::after { content: ''; position: absolute; left: 0; top: 31px; bottom: 0; border-left: 2px solid var(--track); }
+.c .lamp { width: 16px; height: 16px; animation: none; }
+.c .lamp.work { box-shadow: 0 0 0 4px oklch(from var(--work) l c h / 0.18); }
+.c .lamp.ask { box-shadow: 0 0 0 4px oklch(from var(--ask) l c h / 0.25), 0 0 0 9px oklch(from var(--ask) l c h / 0.12); }
+.c .lamp.done { box-shadow: 0 0 0 4px oklch(from var(--done) l c h / 0.18); }
+.c .agent { display: inline-flex; align-items: center; gap: 8px; font-size: 21px; font-weight: 700; color: var(--ink); }
+.c .agent .mk { width: 19px; height: 19px; }
+.c .state { margin-left: auto; font-size: 17px; font-weight: 600; color: var(--faded); }
+.c .state.ask { color: var(--ask-ink); }
+
+/* ── D：标题在左，右边是工作页，手机叠在前面，锁屏上是 Coordinator 来找你 ── */
+.d .mark { position: absolute; left: 56px; top: 52px; }
+.d .title { position: absolute; left: 56px; top: 122px; font-size: 58px; }
+.d .facts { position: absolute; left: 56px; top: 372px; font-size: 19px; }
+.d .mac { position: absolute; left: 600px; top: 56px; width: 820px; border-radius: 12px; overflow: hidden; border: 1px solid oklch(from var(--track) l c h / 0.6); box-shadow: 0 24px 60px -20px oklch(0.23 0.022 215 / 0.35); background: #fff; }
+.d .mac img { display: block; width: 100%; }
+.d .phone { position: absolute; left: 528px; top: 150px; width: 226px; filter: drop-shadow(0 22px 34px oklch(0.23 0.022 215 / 0.4)); }
+.d .phone img { display: block; width: 100%; }
+</style>
+</head>
+<body class="lp day">
+
+<section class="card c">
+  <div class="mark"><span class="wordmark">VIBENCH</span><span class="url">vibench.dev</span></div>
+  <h1 class="title"><span class="nb">用你的 AI 订阅，</span><span class="nb">打造一支</span><span class="nb">自主工作团队</span></h1>
+  <div class="board">
+    <div class="lead-row"><span class="plate">Coordinator</span><span class="what">替你拆活、派活、盯着</span></div>
+    <ul class="tree">
+      <li><span class="lamp work"></span><span class="agent" data-logo="claude">Claude Code</span><span class="state">工作中</span></li>
+      <li><span class="lamp ask"></span><span class="agent" data-logo="codex">Codex</span><span class="state ask">等你拿主意</span></li>
+      <li><span class="lamp done"></span><span class="agent" data-logo="agy">Antigravity</span><span class="state">做完了</span></li>
+    </ul>
+  </div>
+  <p class="line">跑在你的 Mac 上<i></i>用现成订阅，不另买额度<i></i>手机随时接上</p>
+</section>
+
+<section class="card d">
+  <div class="mark"><span class="wordmark">VIBENCH</span><span class="url">vibench.dev</span></div>
+  <h1 class="title"><span class="nb">用你的 AI 订阅，</span><span class="nb">打造一支</span><span class="nb">自主工作团队</span></h1>
+  <ul class="facts"><li>跑在你的 Mac 上</li><li>用现成订阅，不另买额度</li><li>手机随时接上</li></ul>
+  <div class="mac"><img src="cap/work.png" alt=""></div>
+  <div class="phone"><img src="cap/phone.png" alt=""></div>
+</section>
+
+<script>const COPY = {}, LUCIDE = {};</script>
+<script src="../site/src/kit.js"></script>
+<script>
+  document.querySelector(`.card.${new URLSearchParams(location.search).get('v') || 'c'}`).classList.add('on');
+  // 品牌图标插在名字前面
+  K.$$('[data-logo]').forEach((el) => el.insertAdjacentHTML('afterbegin', K.logo(el.dataset.logo, 19)));
+</script>
+</body>
+</html>

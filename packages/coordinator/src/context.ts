@@ -62,9 +62,9 @@ export interface Limits {
   replyFilesWaitMs: number;
   replyFilesRetryMs: number;
   replyFilesGiveUpMs: number;
-  switchTokens: number;
-  advisorSwitchTokens: number;
-  advisorCacheSwitchTokens: number;
+  contextLimit: number;
+  advisorContextLimit: number;
+  advisorCacheContextLimit: number;
   briefRecentEntries: number;
   briefBudgetChars: number;
   routerTurnTimeoutMs: number;
@@ -93,7 +93,7 @@ export interface Limits {
  */
 export const MAX_SPAN_MS = 100 * 365.25 * 24 * 60 * 60 * 1000;
 
-const WHOLE = ['switchTokens', 'advisorCacheSwitchTokens', 'briefRecentEntries', 'briefBudgetChars', 'workerFailureCap'] as const;
+const WHOLE = ['contextLimit', 'advisorCacheContextLimit', 'briefRecentEntries', 'briefBudgetChars', 'workerFailureCap'] as const;
 const SPANS = [
   'routerTurnTimeoutMs',
   'uncertainGraceMs',
@@ -122,14 +122,15 @@ function checkLimits(limits: Limits): Limits {
       throw new RangeError(`${name} must be at most ${MAX_SPAN_MS} ms (100 years), not ${limits[name]}`);
   if (!Number.isFinite(limits.clockEveryMs) || limits.clockEveryMs < 0)
     throw new RangeError(`clockEveryMs must be 0 or a positive number, not ${limits.clockEveryMs}`);
-  if (limits.advisorCacheSwitchTokens >= limits.switchTokens)
+  if (limits.advisorCacheContextLimit >= limits.contextLimit)
     throw new RangeError(
-      `advisorCacheSwitchTokens (${limits.advisorCacheSwitchTokens}) must be below switchTokens (${limits.switchTokens})`,
+      `advisorCacheContextLimit (${limits.advisorCacheContextLimit}) must be below contextLimit (${limits.contextLimit})`,
     );
   return limits;
 }
 
-export function routerThreshold(defaultTokens: number, overrideTokens: number | null) {
+export function routerContextLimit(ctx: Ctx, row: Pick<CoordinatorRow, 'preference'>, overrideTokens: number | null) {
+  const defaultTokens = row.preference?.router.contextLimit ?? ctx.limits.contextLimit;
   return { defaultTokens, overrideTokens, tokens: overrideTokens ?? defaultTokens };
 }
 
@@ -197,9 +198,9 @@ export function makeCtx(host: CoordinatorsHost): Omit<Ctx, 'kick' | 'changed' | 
       replyFilesWaitMs: host.replyFilesWaitMs ?? DEFAULTS.replyFilesWaitMs,
       replyFilesRetryMs: host.replyFilesRetryMs ?? DEFAULTS.replyFilesRetryMs,
       replyFilesGiveUpMs: DEFAULTS.replyFilesGiveUpMs,
-      switchTokens: host.switchTokens ?? DEFAULTS.switchTokens,
-      advisorSwitchTokens: host.switchTokens ?? DEFAULTS.advisorSwitchTokens,
-      advisorCacheSwitchTokens: host.advisorCacheSwitchTokens ?? DEFAULTS.advisorCacheSwitchTokens,
+      contextLimit: host.contextLimit ?? DEFAULTS.contextLimit,
+      advisorContextLimit: host.contextLimit ?? DEFAULTS.advisorContextLimit,
+      advisorCacheContextLimit: host.advisorCacheContextLimit ?? DEFAULTS.advisorCacheContextLimit,
       briefRecentEntries: host.briefRecentEntries ?? DEFAULTS.briefRecentEntries,
       briefBudgetChars: host.briefBudgetChars ?? DEFAULTS.briefBudgetChars,
       routerTurnTimeoutMs: host.routerTurnTimeoutMs ?? DEFAULTS.routerTurnTimeoutMs,

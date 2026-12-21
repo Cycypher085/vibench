@@ -41,6 +41,40 @@ export function formatClock(iso: string): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+/** 「12月19日」, with the year when it is not `today`'s. */
+function monthDay(date: Date, today: Date): string {
+  const words = `${date.getMonth() + 1}月${date.getDate()}日`;
+  return date.getFullYear() === today.getFullYear() ? words : `${date.getFullYear()}年${words}`;
+}
+
+/**
+ * When something happened, as the Thread and its cards write it: 「14:32」 today, 「昨天 14:32」,
+ * 「12月19日 14:32」 earlier this year, 「2025年12月19日 14:32」 before.
+ */
+export function clockOn(iso: string, today: Date): string {
+  const date = new Date(iso);
+  if (date.toDateString() === today.toDateString()) return formatClock(iso);
+  const day = dayLabel(date, today);
+  return `${day === '昨天' ? day : monthDay(date, today)} ${formatClock(iso)}`;
+}
+
+/** The whole local time behind a short one: 「2026年12月21日 周一 14:32:05」. */
+export function fullTime(iso: string): string {
+  const date = new Date(iso);
+  const day = `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${WEEKDAYS[date.getDay()]}`;
+  return `${day} ${formatClock(iso)}:${pad(date.getSeconds())}`;
+}
+
+/** The line where the Thread turns to another day: 「今天 · 12月21日 周一」, 「12月19日 周六」 further back. */
+export function dayLine(iso: string, today: Date): string {
+  const date = new Date(iso);
+  const day = `${monthDay(date, today)} ${WEEKDAYS[date.getDay()]}`;
+  const named = dayLabel(date, today);
+  return named === '今天' || named === '昨天' ? `${named} · ${day}` : day;
+}
+
 export function formatDuration(ms: number): string {
   if (ms < 1000) return `${ms} 毫秒`;
   const seconds = ms / 1000;

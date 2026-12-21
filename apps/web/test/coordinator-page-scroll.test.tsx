@@ -181,16 +181,18 @@ test('更早的调用并进正看着的工具行：那一行还在原处', async
   await canvas.findByText('后面的第 25 答', undefined, LONG);
   await waitFor(() => expect(below(thread())).toBeLessThanOrEqual(2));
   const row = () => element('main[aria-label="Thread"] [data-block="2"] .th-row.tool');
+  /** The row's words, without the time it shows on hover. */
+  const words = () => row().querySelector('.bd')!.textContent;
   const offset = () => row().getBoundingClientRect().top - thread().getBoundingClientRect().top;
   // The latest page starts inside the group: two of its four calls, and the first thing in view.
   thread().scrollTop = 30;
   await frames();
-  expect(row().textContent).toBe('read · read');
+  expect(words()).toBe('read · read');
   const before = offset();
   expect(before).toBeGreaterThan(0);
   // From script, so that the click does not scroll the reader up to the button.
   canvas.getByRole('button', { name: '更早的', hidden: true }).click();
-  await waitFor(() => expect(row().textContent).toBe('read · read · read · read'), LONG);
+  await waitFor(() => expect(words()).toBe('read · read · read · read'), LONG);
   await frames();
   await waitFor(() => expect(Math.abs(offset() - before)).toBeLessThanOrEqual(2));
 });

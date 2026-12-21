@@ -11,7 +11,7 @@ import { firstSentence } from '../composer/truncate.ts';
 import { attemptText } from '../composer/attempt.ts';
 import { batchSuffix, composeBatch, retryImages } from '../composer/batch.ts';
 import { routerBrief } from '../composer/brief.ts';
-import { type Ctx, coordinatorRow, routerThreshold } from '../context.ts';
+import { type Ctx, coordinatorRow, routerContextLimit } from '../context.ts';
 import type { Tx } from '../host.ts';
 import { type BatchRow, type CoordinatorRow, crdBatchAttempts, crdBatches, crdEntries } from '../schema.ts';
 import {
@@ -127,14 +127,14 @@ export function pump(ctx: Ctx, coordinatorId: string): void {
 /**
  * Whether what is sent to the Router now goes to a new session of its own accord (kb/plans/coordinator/
  * clocks-and-recovery.md「换 session」): the user asked (router_switch), or the session used more than
- * switchTokens. Only while the session is free; the user's request also while a turn of the session's own
+ * contextLimit. Only while the session is free; the user's request also while a turn of the session's own
  * runs (in-project), the one way out of a turn that does not end. null: the current session, or none yet.
  */
 function plannedSwitch(ctx: Ctx, tx: Tx, coordinator: CoordinatorRow): SwitchReason | null {
   const session = ctx.router.describe(tx, coordinator.id);
   if (!session) return null;
   if (coordinator.routerSwitch && (session.idle || session.inTurn)) return 'requested';
-  const { tokens } = routerThreshold(ctx.limits.switchTokens, session.switchTokensOverride);
+  const { tokens } = routerContextLimit(ctx, coordinator, session.contextLimitOverride);
   if (session.idle && session.usedTokens !== null && session.usedTokens > tokens) return 'tokens';
   return null;
 }

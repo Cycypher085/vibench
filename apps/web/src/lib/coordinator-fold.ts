@@ -17,6 +17,8 @@ export interface CallFold<Row> {
   worker: string | null;
   rows: Row[];
   seqs: number[];
+  /** When the first of them was made: the line's time. */
+  at: string;
 }
 
 /** Whether a row of the Router's actions is calls. A new kind has to say. */
@@ -36,7 +38,7 @@ export function isFold<Row>(row: Row | CallFold<Row>): row is CallFold<Row> {
 /** `callsOf`: the calls a row stands for and whose they are; null for a row that stays. */
 function fold<Row>(
   rows: readonly Row[],
-  callsOf: (row: Row) => { worker: string | null; seqs: number[] } | null,
+  callsOf: (row: Row) => { worker: string | null; seqs: number[]; at: string } | null,
 ): (Row | CallFold<Row>)[] {
   const out: (Row | CallFold<Row>)[] = [];
   for (const row of rows) {
@@ -46,24 +48,30 @@ function fold<Row>(
     else if (last !== undefined && isFold(last) && last.worker === calls.worker) {
       last.rows.push(row);
       last.seqs.push(...calls.seqs);
-    } else out.push({ kind: 'calls', worker: calls.worker, rows: [row], seqs: [...calls.seqs] });
+    } else out.push({ kind: 'calls', worker: calls.worker, rows: [row], seqs: [...calls.seqs], at: calls.at });
   }
   return out;
 }
 
 /** What the Router did in a block. */
 export function foldActions(rows: readonly ActionRow[]): (ActionRow | CallFold<ActionRow>)[] {
-  return fold(rows, (row) =>
-    CALLS[row.kind]
-      ? { worker: null, seqs: (row.kind === 'tools' ? row.entries : [row.entry]).map((entry) => entry.seq) }
-      : null,
-  );
+  return fold(rows, (row) => {
+    if (!CALLS[row.kind]) return null;
+    const entries = row.kind === 'tools' ? row.entries : [row.entry];
+    return { worker: null, seqs: entries.map((entry) => entry.seq), at: entries[0]!.at };
+  });
 }
 
 /** What a Worker did in a turn, above the line of its reply. */
 export function foldWrites(writes: readonly ThreadEntry[]): CallFold<ThreadEntry> | null {
   return writes.length > 0
-    ? { kind: 'calls', worker: writes[0]!.from, rows: [...writes], seqs: writes.map((entry) => entry.seq) }
+    ? {
+        kind: 'calls',
+        worker: writes[0]!.from,
+        rows: [...writes],
+        seqs: writes.map((entry) => entry.seq),
+        at: writes[0]!.at,
+      }
     : null;
 }
 
@@ -71,7 +79,11 @@ export function foldWrites(writes: readonly ThreadEntry[]): CallFold<ThreadEntry
 export function foldPieces(pieces: readonly DrawnPiece[]): (DrawnPiece | CallFold<DrawnPiece>)[] {
   return fold(pieces, (piece) =>
     piece.kind === 'between' && isCall(piece)
-      ? { worker: piece.entry.kind === 'worker.call' ? piece.entry.from : null, seqs: [piece.entry.seq] }
+      ? {
+          worker: piece.entry.kind === 'worker.call' ? piece.entry.from : null,
+          seqs: [piece.entry.seq],
+          at: piece.entry.at,
+        }
       : null,
   );
 }

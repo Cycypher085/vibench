@@ -4,10 +4,16 @@ import { useEffect, useState } from 'react';
 import type { MobileWork } from './use-mobile-work.ts';
 
 export const VIEW_SETTINGS_KEY = 'vibench.coordinator.view.v1';
-const defaults = { calls: true, thought: true, tools: false, debug: false };
+const defaults = { calls: true, times: false, thought: true, tools: false, debug: false };
 
 const GROUPS = [
-  ['Thread', [['calls', '显示调用细节', 'Coordinator 和 Worker 每次调用工具的记录。关掉后收成一行，点那一行能展开']]],
+  [
+    'Thread',
+    [
+      ['calls', '显示调用细节', 'Coordinator 和 Worker 每次调用工具的记录。关掉后收成一行，点那一行能展开'],
+      ['times', '总是显示时间', '不用把鼠标移上去也能看到每条的时间'],
+    ],
+  ],
   [
     'Worker 列表',
     [
@@ -18,7 +24,10 @@ const GROUPS = [
   ['开发者', [['debug', 'Debug 模式', '查看会话原文和工具输入、返回。内容可能含私密信息']]],
 ] as const;
 
-/** How this browser shows every Coordinator: the Thread's calls (the head's button sets it too) and the Worker list. */
+/**
+ * How this browser shows every Coordinator: the Thread's calls (the head's button sets it too), whether its times
+ * show without the mouse, and the Worker list.
+ */
 export function useViewSettings() {
   const read = () => {
     try {
@@ -26,6 +35,7 @@ export function useViewSettings() {
       return {
         debug: saved?.debug === true,
         calls: typeof saved?.calls === 'boolean' ? saved.calls : defaults.calls,
+        times: typeof saved?.times === 'boolean' ? saved.times : defaults.times,
         thought: typeof saved?.thought === 'boolean' ? saved.thought : defaults.thought,
         tools: typeof saved?.tools === 'boolean' ? saved.tools : defaults.tools,
       };

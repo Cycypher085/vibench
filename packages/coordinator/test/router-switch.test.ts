@@ -10,7 +10,7 @@ import { type Seam, seam } from './support/world.ts';
 import { fc } from './support/property.ts';
 
 // S6 of kb/plans/coordinator/clocks-and-recovery.md (10a): switching the Router's session. A planned switch
-// (the user asked, or the session used more than switchTokens) happens when something is sent to the Router
+// (the user asked, or the session used more than contextLimit) happens when something is sent to the Router
 // and its session is free; the new session's first input is the Router's brief, the batch and the calls
 // already done. switchRouterSession by the Router's state: none, next, or now (stopped). Its case 2 (the
 // mode-change sentence is S7's) and the switch half of 8.
@@ -110,7 +110,7 @@ it('refreshes a pre-recap session once and explains the switch without notifying
 describe('the current Router session’s threshold', () => {
   it('accepts precisely the whole thousands inside the window and always allows clearing', async () => {
     const { w, id, first: sessionId } = await idle();
-    const current = () => w.routerSessions(id)[0]!.switchTokensOverride;
+    const current = () => w.routerSessions(id)[0]!.contextLimitOverride;
     const save = (windowTokens: number | null, tokens: number | null) =>
       w.coordinators.setRouterSwitchThreshold(id, {
         sessionId,
@@ -120,7 +120,7 @@ describe('the current Router session’s threshold', () => {
       });
     const window = fc.integer({ min: 1, max: 1_100 }).map((k) => k * 1_000);
     fc.assert(
-      fc.property(window, fc.constantFrom(-1, 0, 1, 1_000), fc.constantFrom(0, 1, 150, -1), (base, offset, k) => {
+      fc.property(window, fc.constantFrom(-1, 0, 1, 1_000), fc.constantFrom(0, 1, 300, -1), (base, offset, k) => {
         const capacity = base + offset;
         const target = k === -1 ? base : k * 1_000;
         const observation = { usedTokens: null, windowTokens: capacity, at: w.clock.now().toISOString() };
@@ -129,7 +129,7 @@ describe('the current Router session’s threshold', () => {
           .run(JSON.stringify(observation), sessionId);
         if (target >= 1_000 && target <= Math.floor((capacity - 1) / 1_000) * 1_000) {
           save(capacity, target);
-          expect(current()).toBe(target === 150_000 ? null : target);
+          expect(current()).toBe(target === 300_000 ? null : target);
         } else {
           expect(() => save(capacity, target)).toThrow(CoordinatorsError);
         }
@@ -150,14 +150,14 @@ describe('the current Router session’s threshold', () => {
         windowTokens: 1_000_000,
         tokens,
       });
-    usage(w, first, 162_000);
+    usage(w, first, 312_000);
     const before = w.thread(id);
-    save(null, 200_000);
+    save(null, 320_000);
     await w.restart();
     expect(w.thread(id)).toEqual(before);
     await sayAndSettle(w, id, 'stay');
     expect(w.current(id)).toBe(first);
-    save(200_000, 120_000);
+    save(320_000, 120_000);
     expect(w.runner.of('stop', first)).toEqual([]);
     await w.turn(id, { reply: 'still here' });
     await w.tick(SETTLE);
@@ -175,7 +175,7 @@ describe('the current Router session’s threshold', () => {
     }
     usage(w, first, 120_001);
     await sayAndSettle(w, id, 'now');
-    expect(w.routerSessions(id).map((row) => row.switchTokensOverride)).toEqual([120_000, null]);
+    expect(w.routerSessions(id).map((row) => row.contextLimitOverride)).toEqual([120_000, null]);
     expect(requests(w, id)).toEqual([]);
     expect(switches(w, id)).toMatchObject([{ content: { reason: 'tokens', usedTokens: 120_001 } }]);
     await w.started(id);
@@ -203,10 +203,10 @@ describe('the current Router session’s threshold', () => {
   });
 });
 
-describe('the context used over switchTokens (10a case 2, first sentence)', () => {
+describe('the context used over contextLimit (10a case 2, first sentence)', () => {
   it('the next batch goes to a new session in the old one’s mode: the brief first, one record for the user', async () => {
     const { w, id, first } = await idle();
-    usage(w, first, 150_001);
+    usage(w, first, 300_001);
     // The program's switch keeps the mode of the session it replaces, not the coordinator's setting.
     setMode(w, id, 1, 'in-project');
     const before = w.thread(id).length;
@@ -230,7 +230,7 @@ describe('the context used over switchTokens (10a case 2, first sentence)', () =
       event: 'session_switched',
       who: 'router',
       reason: 'tokens',
-      usedTokens: 150_001,
+      usedTokens: 300_001,
       from: 1,
       to: 2,
     });
@@ -240,7 +240,7 @@ describe('the context used over switchTokens (10a case 2, first sentence)', () =
 
   it.each([
     ['under the line', 110_000, false],
-    ['at the line', 150_000, false],
+    ['at the line', 300_000, false],
     ['an estimate', 500_000, true],
     ['not read', null, false],
   ] as const)('%s: the same session, nothing recorded', async (_name, used, estimated) => {
@@ -258,7 +258,7 @@ describe('a session not free is not switched (the table: 还要它空着吗)', (
     const { w, id, first } = await idle();
     w.device.emit(first, claude.background(1));
     await w.settle();
-    usage(w, first, 150_001);
+    usage(w, first, 300_001);
     expect(switchRouter(w, id)).toBe('next');
     await sayAndSettle(w, id, 'while busy');
     expect(w.attempts(id)[1]).toMatchObject({ via: 'deliver', routerSession: 1 });
@@ -278,7 +278,7 @@ describe('a session not free is not switched (the table: 还要它空着吗)', (
     w.device.emit(first, claude.text('thinking on my own'));
     await w.settle();
     expect(w.sessions.get(first)!.inTurn).toBe(true);
-    usage(w, first, 150_001);
+    usage(w, first, 300_001);
     await sayAndSettle(w, id, 'next');
     expect(w.attempts(id)[1]).toMatchObject({ via: 'deliver', routerSession: 1 });
   });

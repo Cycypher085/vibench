@@ -362,7 +362,7 @@ export function coordinatorRouter(
       n: crdRouterSessions.n,
       id: crdRouterSessions.sessionId,
       mode: crdRouterSessions.mode,
-      overrideTokens: crdRouterSessions.switchTokensOverride,
+      overrideTokens: crdRouterSessions.contextLimitOverride,
       startedAt: crdRouterSessions.startedAt,
       endedAt: crdRouterSessions.endedAt,
     })
@@ -386,7 +386,7 @@ export function coordinatorRouter(
           observedEffort: observed.observedEffort,
           contextUsage: contextUsageView(observed),
           contextSwitch: {
-            ...api.routerThreshold(open.overrideTokens),
+            ...api.routerContextLimit(row, open.overrideTokens),
             measured: observed.contextUsage?.usedTokens != null && !observed.contextUsage.estimated,
           },
         }
@@ -568,6 +568,7 @@ function workerObservation(
       text: excerpt(message.text.split(/\r?\n/).find((line) => line.trim()) ?? ''),
     },
     lastTurnEndedAt: observed?.turnEndedAt ?? null,
+    observedEffort: observed?.observedEffort ?? null,
     lastActivityAt: observed ? lastActivityAt(observed) : null,
     backgroundTasks: observed?.backgroundTasks ?? null,
     contextUsage: contextUsageView(observed),

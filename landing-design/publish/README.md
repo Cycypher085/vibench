@@ -43,6 +43,12 @@ mise exec -- node test/local.ts --public-paused
 
 local-d1 通过 Wrangler 的本地 D1 绑定跑真实 SQL、签名请求和假发送器，验证漏写回滚、并发、时间戳和一次投递，然后模拟兑换并切本地 public。公开暂停时 v4 三次业务请求均为 503，多两份答卷，任务数不变。每轮用新目录。
 
+## 1.2.3 官网发布
+
+2026-12-21 从 `30b05baf8` 组装整站。确认投递和中转回传均无在途任务后，在 D1 留下恢复点，执行一次 `0006_queue.sql`，随即从 `fa18c086` 切到 `96bc80eb`。全程开放收件。问卷 v5 的十条业务路由、每分钟 Cron、到达序号、首码期限和安装跳转均已核对。
+
+公开模式继续发 `ri_`，保留邮件投递，滚动 24 小时防洪上限为 2000 封。绑定里的 `MAIL_DAILY_LIMIT=8` 只对受限试发生效。启用 300 后保留四条中转接口和 D1 数据，恢复同版或向前修复。严重故障才用 v5 受限包止损，届时 claim 返回 503，容量上报暂停。
+
 ## 1.1.2 官网发布
 
 2026-12-21 从 `1038a01ea` 组装首页和文档，版本 `c554d46e` 全量上线，回退点为 `326f3427`。两版的 Worker、问卷 v3 和开放配置相同。已核对 D1 public、邮件投递开启、滚动 24 小时限额 8、四条业务路由和每分钟 Cron。安装地址仍单跳至 app 站。
@@ -188,6 +194,6 @@ X-Access-Nonce 的值
 
 发布前取得授权，按上文核对现行配置。有新迁移时先备份和预演，确认后运行 `cf d1 migrations apply "$(jq -r '.d1_databases[0].database_id' wrangler.jsonc)" --dir worker/migrations`。不要重复建库或绑定域名。
 
-运行 `uv run --no-project python -B assemble.py`。首发用 cf 1.1.0，在独立临时目录按原结构复制 publish 下的 dist、worker、wrangler.jsonc、package.json、pnpm-lock.yaml 和相邻 survey 下的 form.json。在副本的 publish 目录先运行 `pnpm --ignore-workspace install --frozen-lockfile`，另备 cf 和 wrangler 4，执行 `cf migrate`，在生成的 cloudflare.config.ts 中设置 worker.domains 为 `["vibench.dev"]`。迁移目录通过上述命令的 --dir 指定。核对转换提示、原兼容日期和唯一兼容开关 `fetch_redirect_error`、四条业务优先路由、每分钟定时任务、获批的模式及投递开关和额度、绑定和依赖后移除生成的迁移阻断语句。执行 `cf deploy --dry-run`，确认只有原有七个文件和 dist/docs/ 下每页一份 HTML、docs.css、docs.js（首批共 19 个文件，不含 .source-hash），再执行 `cf deploy`。
+运行 `uv run --no-project python -B assemble.py`。首发用 cf 1.1.0，在独立临时目录按原结构复制 publish 下的 dist、worker、wrangler.jsonc、package.json、pnpm-lock.yaml 和相邻 survey 下的 form.json。在副本的 publish 目录先运行 `pnpm --ignore-workspace install --frozen-lockfile`，另备 cf 和 wrangler 4，执行 `cf migrate`，在生成的 cloudflare.config.ts 中设置 worker.domains 为 `["vibench.dev"]`。迁移目录通过上述命令的 --dir 指定。核对转换提示、原兼容日期和唯一兼容开关 `fetch_redirect_error`、四条业务优先路由、每分钟定时任务、获批的模式及投递开关和额度、绑定和依赖后移除生成的迁移阻断语句。执行 `cf deploy --dry-run`，确认只有原有七个文件、首页分享图 `og.png` 和 dist/docs/ 下每页一份 HTML、docs.css、docs.js（首批共 19 个文件，不含 .source-hash；加分享图后多 1 个），再执行 `cf deploy`。
 
-保持请求日志、预览地址和 workers.dev 关闭。上线后验证首页演示、文档、安装跳转，并按当前模式核对调查页和业务路由。
+保持请求日志、预览地址和 workers.dev 关闭。上线后验证首页演示、文档、安装跳转，并按当前模式核对调查页和业务路由。`https://vibench.dev/og.png` 要能直接打开，可用 opengraph.xyz 看首页的分享卡片。

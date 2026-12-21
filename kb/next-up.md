@@ -2,6 +2,10 @@
 
 > 接下来要做的事，按时间排。做完一项就删掉，结果记到条目指定的 kb 文档，这里不留记录。
 
+## live 执行 20261221082755_router_context_limit 后
+
+- 删除 `apps/server/test/migration.test.ts` 中的临时用例 `renames the Router limit column preserving both overrides and NULL`。
+
 ## 1.0.0 之后 · 会话因授权卡住时加「去授权」链接
 
 - 来自[授权二期 plan](plans/2026-12-17-onboarding/permissions.md)「功能与交互」（挪后项）：当会话因 macOS 隐私授权卡住（如 `privacy_pending` / `privacy_denied`）时，在报错后面加直达设备页「系统授权」一节的「去授权」链接。

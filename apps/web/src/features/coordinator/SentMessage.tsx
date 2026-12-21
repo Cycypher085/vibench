@@ -169,9 +169,12 @@ export function SentMessage({
   files,
   worker,
   preview,
+  side,
   renderText,
 }: Message & {
   preview?: number;
+  /** Stands left of the bubble, its bottom in line (the Thread's time); with files alone, left of them. */
+  side?: ReactNode;
   renderText?: (text: string) => ReactNode;
 }) {
   const messages = useContext(Messages);
@@ -183,9 +186,7 @@ export function SentMessage({
   const words = (value: string) =>
     worker ? <WorkerWords text={value} /> : <MessageWords text={value} files={files} renderText={renderText} />;
   const count = folded ? folded.chars.toLocaleString('zh-CN') + ' 字' : '';
-  return (
-    <>
-      {preview ? (
+  const bubble = preview ? (
         <Preview seq={preview} head={words(messageHead(text, names))} />
       ) : files?.length && isBlank(text) ? null : folded ? (
         <div className="ub ub-fold">
@@ -210,9 +211,27 @@ export function SentMessage({
         </div>
       ) : (
         <div className="ub">{words(text)}</div>
-      )}
-      {files?.length ? <MessageFiles files={files} /> : null}
+      );
+  const sent = files?.length ? <MessageFiles files={files} /> : null;
+  if (!side) return (
+    <>
+      {bubble}
+      {sent}
     </>
+  );
+  return bubble ? (
+    <>
+      <div className="ub-at">
+        {side}
+        {bubble}
+      </div>
+      {sent}
+    </>
+  ) : (
+    <div className="ub-at">
+      {side}
+      {sent}
+    </div>
   );
 }
 

@@ -4,12 +4,36 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { drizzle } from 'drizzle-orm/node-sqlite';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
-import { hosts, invites, memberEvents } from './schema.ts';
+import { hostMachines, hosts, invites, memberEvents } from './schema.ts';
 import * as membership from './members.ts';
 import * as limit from './capacity.ts';
 
 export const randomToken = (prefix = '', bytes = 32) => prefix + randomBytes(bytes).toString('base64url');
-export const hashSecret = (kind: 'invite' | 'credential', value: string) => createHash('sha256').update(`vibench-relay:${kind}:v1\0`).update(value).digest('hex');
+export const hashSecret = (kind: 'invite' | 'credential' | 'machine', value: string) => createHash('sha256').update(`vibench-relay:${kind}:v1\0`).update(value).digest('hex');
+
+function migrateMachines(database: DatabaseSync) {
+  database.exec(`CREATE TABLE IF NOT EXISTS host_machines (
+    hostId TEXT PRIMARY KEY NOT NULL REFERENCES hosts(id),
+    machineHash TEXT,
+    replacedBy TEXT REFERENCES hosts(id),
+    updatedAt TEXT NOT NULL
+  )`);
+  database.prepare('SELECT hostId, machineHash, replacedBy, updatedAt FROM host_machines LIMIT 1').all();
+}
+
+function sameHash(expected: string | null | undefined, actual: string) {
+  return !!expected && Buffer.byteLength(expected) === actual.length && timingSafeEqual(Buffer.from(expected), Buffer.from(actual));
+}
+
+function createHost(tx: membership.Tx, note: string, joinedAt: string, machineHash?: string) {
+  const hostId = randomToken('rh_');
+  const credential = randomToken('rc_');
+  const inserted = tx.insert(hosts)
+    .values({ id: hostId, credentialHash: hashSecret('credential', credential), note, joinedAt })
+    .run();
+  if (machineHash) tx.insert(hostMachines).values({ hostId, machineHash, updatedAt: joinedAt }).run();
+  return { joined: { hostId, credential, joinedAt }, rowId: Number(inserted.lastInsertRowid) };
+}
 
 /** One process owns a database. SQLite's OS lock is automatically released even after SIGKILL. */
 export class Store {
@@ -17,9 +41,11 @@ export class Store {
   private readonly owner: DatabaseSync;
   private readonly db: ReturnType<typeof drizzle>;
   private closed = false;
+  private lastHostRow: number;
   readonly now: () => number;
   private constructor(database: DatabaseSync, owner: DatabaseSync, now: () => number) {
     this.now = now; this.sql = database; this.owner = owner; this.db = drizzle({ client: database });
+    this.lastHostRow = Number(database.prepare('SELECT max(rowid) AS n FROM hosts').get()!.n);
   }
   // Startup boundary: unwind both file handles if lock acquisition/migration fails.
   static open(path: string, now: () => number = Date.now): Store {
@@ -32,11 +58,12 @@ export class Store {
       database.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000');
       const version = Number(database.prepare('PRAGMA user_version').get()!['user_version']);
       if (version > 2) throw new Error('unsupported_database_version');
-      // Every start runs the idempotent capacity step too: a schema-2 database from before it gains its tables here.
+      // Keep schema 2 compatible with existing snapshot readers and the previous relay.
       database.exec('BEGIN IMMEDIATE');
       if (version === 0) database.exec(readFileSync(new URL('../drizzle/0001-initial.sql', import.meta.url), 'utf8'));
       if (version < 2) database.exec(readFileSync(new URL('../drizzle/0002-members.sql', import.meta.url), 'utf8'));
       limit.migrate(database);
+      migrateMachines(database);
       database.exec('COMMIT');
       for (const suffix of ['-wal', '-shm']) chmodSync(path + suffix, 0o600);
       return new Store(database, owner, now);
@@ -117,38 +144,73 @@ export class Store {
     if (link) membership.eligible(db, link);
     return { item, link };
   }
-  redeem(invite: string) {
-    return this.db.transaction(
+  // Hosts are only appended or revoked. Snapshot the last committed row at WS upgrade, before the first frame:
+  // two concurrent requests cannot replace each other's new host, even in the same millisecond.
+  joinSnapshot() { return this.lastHostRow; }
+  redeem(invite: string, machine?: string) {
+    const result = this.db.transaction(
       (tx) => {
         const { item, link } = this.inspect(tx, invite);
         // The limit is read in the same immediate transaction that writes the host: no entry point can pass a stale count.
         const cap = limit.read(tx);
         if (cap && cap.used >= cap.limit) throw new Error(link ? 'relay_full' : 'relay_full_manual');
-        const now = this.now();
-        const hostId = randomToken('rh_');
-        const credential = randomToken('rc_');
-        const joinedAt = new Date(now).toISOString();
+        const joinedAt = new Date(this.now()).toISOString();
         membership.consume(tx, item.id, joinedAt);
-        tx.insert(hosts)
-          .values({ id: hostId, credentialHash: hashSecret('credential', credential), note: item.note, joinedAt })
-          .run();
+        const created = createHost(tx, item.note, joinedAt, machine && hashSecret('machine', machine));
         const changed = tx
           .update(invites)
-          .set({ hostId, usedAt: joinedAt })
+          .set({ hostId: created.joined.hostId, usedAt: joinedAt })
           .where(and(eq(invites.id, item.id), isNull(invites.usedAt)))
           .run();
         if (Number(changed.changes) !== 1) throw new Error('invite_used');
-        return { hostId, credential, joinedAt };
+        return created;
       },
       { behavior: 'immediate' },
     );
+    this.lastHostRow = result.rowId;
+    return result.joined;
   }
-  authenticate(id: string, credential: string) {
+  rejoin(invite: string, machine: string | undefined, snapshot: number) {
+    if (!machine) throw new Error('invite_used');
+    const machineHash = hashSecret('machine', machine);
+    const result = this.db.transaction((tx) => {
+      const row = tx.select({ invite: invites, machineHash: hostMachines.machineHash })
+        .from(invites)
+        .innerJoin(hosts, eq(hosts.id, invites.hostId))
+        .innerJoin(hostMachines, eq(hostMachines.hostId, hosts.id))
+        .where(and(eq(invites.tokenHash, hashSecret('invite', invite)), isNull(invites.revokedAt),
+          isNull(hosts.revokedAt), sql`${hosts}.rowid <= ${snapshot}`)).get();
+      if (!row?.invite.usedAt || !row.invite.hostId || !sameHash(row.machineHash, machineHash) ||
+          !membership.canRejoin(tx, row.invite.id)) throw new Error('invite_used');
+
+      const oldHostId = row.invite.hostId;
+      const now = new Date(this.now()).toISOString();
+      tx.update(hosts).set({ revokedAt: now }).where(eq(hosts.id, oldHostId)).run();
+      const created = createHost(tx, row.invite.note, now, machineHash);
+      const hostId = created.joined.hostId;
+      tx.update(invites).set({ hostId }).where(eq(invites.id, row.invite.id)).run();
+      tx.update(hostMachines).set({ machineHash: null, replacedBy: hostId, updatedAt: now })
+        .where(eq(hostMachines.hostId, oldHostId)).run();
+      return { ...created, oldHostId };
+    }, { behavior: 'immediate' });
+    this.lastHostRow = result.rowId;
+    return { joined: result.joined, oldHostId: result.oldHostId };
+  }
+  authenticate(id: string, credential: string, machine?: string) {
     const host = this.db.select().from(hosts).where(eq(hosts.id, id)).get();
     const actual = Buffer.from(hashSecret('credential', credential), 'hex');
     const expected = Buffer.from(host?.credentialHash ?? '0'.repeat(64), 'hex');
     if (!timingSafeEqual(actual, expected) || !host) throw new Error('host_unauthorized');
     if (host.revokedAt) throw new Error('host_revoked');
+    if (machine) {
+      const machineHash = hashSecret('machine', machine);
+      const binding = this.db.select().from(hostMachines).where(eq(hostMachines.hostId, id)).get();
+      if (!sameHash(binding?.machineHash, machineHash)) {
+        const values = { machineHash, updatedAt: new Date(this.now()).toISOString() };
+        this.db.insert(hostMachines).values({ hostId: id, ...values })
+          .onConflictDoUpdate({ target: hostMachines.hostId, set: values }).run();
+      }
+    }
     return host;
   }
   revokeHost(id: string) {
@@ -170,8 +232,10 @@ export class Store {
   }
   listHosts() {
     return this.db.select({ id: hosts.id, note: hosts.note, joinedAt: hosts.joinedAt, revokedAt: hosts.revokedAt,
-      lastSeenAt: hosts.lastSeenAt, bytesUp: hosts.bytesUp, bytesDown: hosts.bytesDown, inviteId: invites.id })
-      .from(hosts).leftJoin(invites, eq(invites.hostId, hosts.id)).all();
+      lastSeenAt: hosts.lastSeenAt, bytesUp: hosts.bytesUp, bytesDown: hosts.bytesDown, inviteId: invites.id,
+      machineBound: sql`${hostMachines.machineHash} IS NOT NULL`.mapWith(Boolean), replacedBy: hostMachines.replacedBy })
+      .from(hosts).leftJoin(invites, eq(invites.hostId, hosts.id))
+      .leftJoin(hostMachines, eq(hostMachines.hostId, hosts.id)).all();
   }
   record(id: string, up: number, down: number) {
     this.db.update(hosts).set({ bytesUp: sql`${hosts.bytesUp} + ${up}`, bytesDown: sql`${hosts.bytesDown} + ${down}`,

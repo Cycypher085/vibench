@@ -15,7 +15,7 @@ export interface Peer {
 }
 type HostMessage = Extract<RelayFirst, { kind: 'host' }>;
 /** ip: the address key (addressKey) that per-address limits count. pings: its WS-level ping bucket, made at the first ping. */
-interface Client { peer: Peer; ip: string; since: number; role: 'pending' | 'joining' | 'control' | 'device' | 'attach'; host?: Host; pair?: Pair; pings?: Bucket; outcomes?: boolean; join?: Join }
+interface Client { peer: Peer; ip: string; since: number; role: 'pending' | 'joining' | 'control' | 'device' | 'attach'; host?: Host; pair?: Pair; pings?: Bucket; outcomes?: boolean; join?: Join; machine?: { value: string; snapshot: number } }
 /** One join waiting for, or running, its turn: the checks and the redeem happen one join at a time. */
 interface Join { client: Client; invite: string; link?: { memberId: string; grantId: string }; deadline: number; controller: AbortController; done: boolean }
 /** Asks the survey site whether a member may take a seat now. Rejects on any failure. */
@@ -52,12 +52,13 @@ export class Relay {
     this.config = { ...defaults, ...config }; this.log = config.log ?? (() => {});
     this.rates = new Rates(this.config.rateKeys); this.lastFlush = this.lastSeen = this.lastReport = now();
   }
-  accept(peer: Peer, address: string, outcomes = false): boolean {
+  accept(peer: Peer, address: string, outcomes = false, machine?: string): boolean {
     const ip = addressKey(address); const pending = [...this.clients.values()].filter(c => c.role === 'pending');
     if (pending.length >= this.config.pendingGlobal || pending.filter(c => c.ip === ip).length >= this.config.pendingPerIp) {
       this.error(peer, 'capacity'); return false;
     }
-    this.clients.set(peer, { peer, ip, role: 'pending', since: this.now(), outcomes }); return true;
+    const binding = machine ? { value: machine, snapshot: this.store.joinSnapshot() } : undefined;
+    this.clients.set(peer, { peer, ip, role: 'pending', since: this.now(), outcomes, machine: binding }); return true;
   }
   /**
    * A WS-level ping; true when the caller should answer it. Heartbeats in this protocol are JSON or tunnel frames, so no
@@ -97,12 +98,14 @@ export class Relay {
       if (!this.rates.take('join:global', now, c.joinGlobalPerMinute / 60, c.joinGlobalPerMinute) || !this.rates.take(`join:${ip}`, now, c.joinPerMinute / 60, c.joinBurst)) return this.fail(client, 'rate_limited');
       return this.join(client, message.invite);
     }
+    const machine = client.machine?.value;
+    client.machine = undefined;
     if (message.kind === 'host') {
       // Other addresses filling the limiter table skip this address's limit instead of refusing the attempt: only a
       // credential that verifies gets in, so a registered host can always reconnect (security review #6).
       const key = `host:${ip}`;
       if (!this.rates.full(key, now) && !this.rates.take(key, now, c.hostPerMinute / 60, c.hostBurst)) return this.fail(client, 'rate_limited');
-      this.store.authenticate(message.hostId, message.credential);
+      this.store.authenticate(message.hostId, message.credential, machine);
       const old = this.hosts.get(message.hostId);
       const host: Host = { id: message.hostId, generation: randomToken('', 16), control: client, versions: message.versions,
         bucket: new Bucket(c.controlPerSecond, c.controlBurst, now), replies: 0, lastPong: now, lastPing: now, pairs: new Set() };
@@ -116,14 +119,25 @@ export class Relay {
     this.attach(client, message);
   }
   /**
-   * Local checks first (invalid, used, revoked, expired codes are refused here and never reach the survey site). A relay
-   * with a hard limit then takes every join through one line, one at a time: check with the survey site, then redeem in
+   * Used codes never reach the survey site. A matching machine can replace its own host locally.
+   * A relay with a hard limit takes new joins through one line, one at a time: check with the survey site, then redeem in
    * its own immediate transaction. The network wait holds no transaction and never outlives joinCheckMs.
    */
   private join(client: Client, invite: string) {
-    const link = this.store.screen(invite);
+    let link: Join['link'];
+    let rejoin: Client['machine'];
+    try { link = this.store.screen(invite); }
+    catch (error) {
+      if (!(error instanceof Error && error.message === 'invite_used' && client.machine)) throw error;
+      rejoin = client.machine;
+    }
     let capped: boolean;
     try { capped = !!this.store.capacity(); } catch { return this.fail(client, 'relay_checking'); }
+    if (rejoin) {
+      const { joined, oldHostId } = this.store.rejoin(invite, rejoin.value, rejoin.snapshot);
+      this.disconnectRevoked(oldHostId);
+      return this.sendJoined(client, joined);
+    }
     if (!capped) return this.finishJoin(client, invite);
     if (this.joins.length >= this.config.joinQueue) return this.fail(client, 'relay_checking');
     const join: Join = { client, invite, link, deadline: this.now() + this.config.joinCheckMs, controller: new AbortController(), done: false };
@@ -157,7 +171,10 @@ export class Relay {
     }
   }
   private finishJoin(client: Client, invite: string) {
-    const joined = this.store.redeem(invite); client.peer.sendJson({ kind: 'joined', ...joined });
+    this.sendJoined(client, this.store.redeem(invite, client.machine?.value));
+  }
+  private sendJoined(client: Client, joined: ReturnType<Store['redeem']>) {
+    client.peer.sendJson({ kind: 'joined', ...joined });
     this.clients.delete(client.peer); client.peer.close(1000, 'joined');
   }
   private device(client: Client, hostId: string) {

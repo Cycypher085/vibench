@@ -325,9 +325,9 @@ function engine(limit: number, fetcher = survey(), hosts = limit - 1) {
     createChecker(store, { secret, fetcher }),
   );
   cleanups.push(() => relay.shutdown());
-  const join_ = (invite: string, outcomes = true) => {
+  const join_ = (invite: string, outcomes = true, machine?: string) => {
     const peer = new FakePeer();
-    relay.accept(peer, '1', outcomes);
+    relay.accept(peer, '1', outcomes, machine);
     relay.receive(peer, JSON.stringify({ kind: 'join', relayProtocol: 1, invite }), false);
     return peer;
   };
@@ -704,4 +704,22 @@ it('even a survey site that wrongly admits everyone cannot take the relay past i
   expect(s.runtime.store.capacity()).toEqual({ limit: 300, used: 300 });
   expect(s.runtime.store.listInvites()).toHaveLength(4);
   expect(f.state.queue).toEqual([]);
+});
+
+it('rejoins immediately at the hard limit without checking or queuing, but pauses if capacity is unreadable', () => {
+  const e = engine(300);
+  const invite = e.grant(1);
+  const machine = 'm'.repeat(43);
+  const old = e.store.redeem(invite, machine);
+  const events = e.store.pendingEvents();
+  const joined = e.join(invite, true, machine).last();
+  expect(joined.kind).toBe('joined');
+  expect(joined.hostId).not.toBe(old.hostId);
+  expect(e.store.capacity()).toEqual({ limit: 300, used: 300 });
+  expect(e.relay.stats().joinQueue).toBe(0);
+  expect(e.store.pendingEvents()).toEqual(events);
+  e.store.sql.exec('DROP TABLE capacity');
+  expect(e.join(invite, true, machine).last().code).toBe('relay_checking');
+  expect(e.store.authenticate(joined.hostId, joined.credential).id).toBe(joined.hostId);
+  expect(e.fetcher.state.calls).toHaveLength(0);
 });

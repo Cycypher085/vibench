@@ -107,8 +107,8 @@ async function retriedOnce(server: TestServer, d: FakeDispatcher, id: string, ro
   const replacement = (await d.waitForCommand('session.start')).payload.sessionId;
   expect(replacement).not.toBe(router);
   expect((await detail(server, id)).router.session?.contextSwitch).toEqual({
-    tokens: 150_000,
-    defaultTokens: 150_000,
+    tokens: 300_000,
+    defaultTokens: 300_000,
     overrideTokens: null,
     measured: false,
   });

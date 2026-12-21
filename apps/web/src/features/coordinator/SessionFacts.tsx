@@ -8,11 +8,11 @@ import {
 
 type Meter = ReturnType<typeof contextMeter>;
 
-export function ContextBar({ line, large = false }: { line: Pick<Meter, 'percent' | 'marker'>; large?: boolean }) {
-  if (line.percent === null && (large || line.marker === null)) return null;
+function ContextBar({ line }: { line: Meter }) {
+  if (line.percent === null) return null;
   return (
-    <span className={large ? 'wc-bar' : 'cbar'} aria-hidden="true">
-      <i style={{ width: `${Math.min(100, Math.max(0, line.percent ?? 0))}%` }} />
+    <span className="wc-bar" aria-hidden="true">
+      <i style={{ width: `${Math.min(100, Math.max(0, line.percent))}%` }} />
       {line.marker !== null && <i className="tk" style={{ left: `${line.marker}%` }} />}
     </span>
   );
@@ -90,7 +90,7 @@ function ReadOnlyMeter({ meter, blocked }: { meter: Meter; blocked: boolean }) {
       </div>
       {meter.percent !== null && (
         <div className="wc-meter">
-          <ContextBar line={meter} large />
+          <ContextBar line={meter} />
           {meter.outside && (
             <svg
               aria-hidden="true"

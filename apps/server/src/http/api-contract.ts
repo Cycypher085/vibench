@@ -763,7 +763,7 @@ export const API_COORDINATORS = {
   },
   title: 'trimmed, nonempty, single line, at most 80 Unicode code points',
   preference:
-    'API 117: project replaces global, fallback builtin. Reload rejects missing (404), invalid (422) or ended (409), retains start choices and returns dropped paths. Worker behavior is snapshotted.',
+    'API 162: router.contextLimit is the file limit in tokens or null. Project replaces global, fallback builtin. Reload rejects missing (404), invalid (422) or ended (409), retains start choices and returns dropped paths. Worker behavior is snapshotted.',
   issueAuthor:
     'API 106: created.by and comment.author include coordinator snapshots (coordinatorId, title, worker, sessionId). AgentComment exposes only type, title and worker. Null worker means Router.',
   entryRefs:
@@ -784,9 +784,11 @@ export const API_COORDINATORS = {
     workerBriefOrigin: 'coordinator_brief',
     routerSwitch: '{ rev, summary, router, switched }; switched is none, next or now',
     routerThreshold:
-      '{ rev, summary, router } without delivery. 409 router_threshold_changed on stale edits or pending switch',
+      '{ rev, summary, router } without delivery. contextSwitch.defaultTokens uses the Coordinator preference before host defaults. 409 router_threshold_changed on stale edits or pending switch',
     workerDisplay:
       'Worker registrations add pinnedAt, color, contextSwitch (advisor thresholds or null). PATCH accepts pinned and/or color (blue, teal, green, violet, magenta or null), including after end. Returns { worker }. Pinning archived workers fails with worker_archived.',
+    workerEffort:
+      'API 161: workerStates and archivedWorkerStates include observedEffort from the current session’s latest start or null, independent of registered effort',
     workerActivity:
       'API 155: workerStates and archivedWorkerStates include lastActivityAt for the current session or null',
     workerSwitch: '{ rev }; queues a switch on the next input to an idle active advisor; missing Worker is not_found',

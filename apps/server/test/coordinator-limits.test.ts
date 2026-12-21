@@ -11,8 +11,8 @@ it('leaves the package defaults in effect when the variable is unset or empty', 
 
 it('accepts all coordinator overrides as numbers and keeps the original units', () => {
   const limits = {
-    switchTokens: 90_000,
-    advisorCacheSwitchTokens: 10_000,
+    contextLimit: 90_000,
+    advisorCacheContextLimit: 10_000,
     briefRecentEntries: 8,
     briefBudgetChars: 10_000,
     routerTurnTimeoutMs: 15_000,
@@ -34,6 +34,7 @@ it('accepts all coordinator overrides as numbers and keeps the original units', 
 });
 
 it.each([
+  [JSON.stringify({ ['switch' + 'Tokens']: 90000 }), /switch.*Tokens/],
   ['{"truncateLimit":100}', /truncateLimit/],
   ['{"stallSilentMs":"1000"}', /stallSilentMs/],
   ['{"quietMs":1e1000}', /quietMs/],
@@ -48,7 +49,7 @@ it.each([
   ['{"conversationIdleMs":0}', /conversationIdleMs/],
   ['{"clockEveryMs":-1}', /clockEveryMs/],
   ['{"workerFailureCap":1.5}', /workerFailureCap/],
-  ['{"advisorCacheSwitchTokens":150000}', /advisorCacheSwitchTokens.*switchTokens/],
+  ['{"advisorCacheContextLimit":300000}', /advisorCacheContextLimit.*contextLimit/],
 ])('rejects an override that fails package validation at startup (%s)', async (value, error) => {
   const { coordinatorLimits } = config(value);
   await expect(startTestServer({ coordinatorLimits })).rejects.toThrow(error);

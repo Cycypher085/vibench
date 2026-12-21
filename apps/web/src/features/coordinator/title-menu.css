@@ -31,6 +31,12 @@
   .crd .session-facts dl { grid-template-columns: 2.38fr 1.14fr .91fr 1.01fr; gap: 8px 10px; }
   .crd .session-facts .model-face { column-gap: 5px; }
 }
+.crd .wk-card .session-facts .model-face { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: 1px; line-height: 20px; }
+.crd .wk-card .session-facts .model-power { grid-column: 1 / -1; gap: 5px; font-size: 12px; line-height: 18px; color: var(--text-2); }
+.crd .wk-card .session-facts .model-effort { opacity: 1; white-space: normal; }
+@container facts (min-width: 367px) {
+  .crd .wk-card .session-facts dl { grid-template-columns: minmax(0, 1.7fr) 1.25fr 1fr 1.4fr; column-gap: 10px; }
+}
 @container facts (width < 367px) {
   .crd .session-facts dl { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 9px 13px; }
 }

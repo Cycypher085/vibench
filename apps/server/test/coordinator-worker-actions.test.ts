@@ -439,10 +439,13 @@ it('two sessions of one Worker: each read on its own by its number, the current 
       role: 'advisor',
       agent: 'claude',
       model: 'claude-sonnet-5-5',
+      effort: 'high',
     }).ok,
   ).toBe(true);
   const first = (await dispatcher.waitForCommand('session.start', 2)).payload.sessionId;
-  await started(dispatcher, first);
+  await started(dispatcher, first, { effort: 'xhigh' });
+  const observe = async () => (await fullOverview(api, path)).body.workerStates.find((w) => w.name === 'helper')!;
+  expect((await observe()).observedEffort).toBe('xhigh');
   const firstInput = (await dispatcher.waitForCommand('session.send', 2)).payload;
   // Its turn ended and the session settled: free, so the next words go to a new session.
   const { payload } = loadFixture<Extract<SessionEvent, { name: 'session.message' }>>('event.session.message.result');
@@ -456,7 +459,9 @@ it('two sessions of one Worker: each read on its own by its number, the current 
   expect((await api.post(`${path}/workers/helper/switch-session`)).status).toBe(200);
   expect((await say({ text: 'Go on.', to: 'helper', via: 'session', takenOver: false })).status).toBe(201);
   const second = (await dispatcher.waitForCommand('session.start', 3)).payload.sessionId;
-  await started(dispatcher, second);
+  expect((await observe()).observedEffort).toBeNull();
+  await started(dispatcher, second, { effort: 'medium' });
+  expect((await observe()).observedEffort).toBe('medium');
   const secondInput = (await dispatcher.waitForCommand('session.send', 3)).payload;
   await dispatcher.waitForAck(second, dispatcher.emit('event.session.message.assistant', { sessionId: second }).seq);
   const overview = (await fullOverview(api, path)).body;

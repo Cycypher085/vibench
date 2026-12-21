@@ -26,7 +26,7 @@ function configuredWorld() {
       { path: 'router.notify', by: 'start' },
       { path: 'guidelines', by: 'session' },
     ],
-    router: { models: [claude], readProject: false, notify: true, workerMessages: true },
+    router: { models: [claude], readProject: false, notify: true, workerMessages: true, contextLimit: null },
     worker: { models: [claude] },
     roles: [
       {

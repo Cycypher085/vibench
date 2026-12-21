@@ -55,6 +55,17 @@ describe('收起 Router 在一块里的调用', () => {
     expect(drawn(foldActions(rows), actionSeqs)).toEqual(['router 7：2 3 4 5 6 7 8']);
   });
 
+  it('收起的一行写第一次调用的时间', () => {
+    const at = (minute: number) => `2026-12-16T09:${String(minute).padStart(2, '0')}:00.000Z`;
+    const rows = actionsOf([
+      userSays(1, at(0), '开始', 1),
+      routerCall(2, at(1), 1, 'create_task', {}, ['T34']),
+      routerCall(3, at(5), 1, 'archive_worker', { name: 'test-lock-plan' }),
+    ]);
+    const [line] = foldActions(rows);
+    expect(line !== undefined && isFold(line) && line.at).toBe(at(1));
+  });
+
   it('提问卡片留着，前后的调用各成一行', () => {
     const rows = actionsOf([
       userSays(1, AT, '开始', 1),
@@ -80,6 +91,7 @@ describe('收起 Worker 的调用和块之间的调用', () => {
       worker: 'agy-integration-plan',
       rows: writes,
       seqs: [27, 28, 29],
+      at: AT,
     });
     expect(foldWrites([])).toBeNull();
   });

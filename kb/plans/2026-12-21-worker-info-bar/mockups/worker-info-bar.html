@@ -117,6 +117,17 @@ main { padding:25px 0 50px }
 .model .mark { width:13px }
 .model-name { font-weight:500 }
 .strength { opacity:.85 }
+.stacked .model {
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center;
+  line-height:20px; row-gap:1px;
+}
+.stacked .strength {
+  grid-column:1 / -1; font-size:12px; line-height:18px;
+  color:var(--sub); opacity:1;
+}
+@container card (min-width:367px) {
+  .stacked .facts dl { grid-template-columns:minmax(0,1.7fr) 1.25fr 1fr 1.4fr }
+}
 .gauge { display:flex; align-items:end; gap:1.5px }
 .gauge i { width:3px; background:currentColor }
 .gauge i:last-child { opacity:.22 }
@@ -211,8 +222,8 @@ code { display:block; font:12.5px/20px var(--mono) }
       <h2 id="headline"></h2>
       <p id="reason"></p>
       <div class="callout">
-        <h3>下拉卡片保留完整读数</h3>
-        <p>收起时只看模型简称、实际 Effort 和上下文占比。点开后可以看模型版本、用量、更新和换会话的条件。</p>
+        <h3>模型名和强度分两行读</h3>
+        <p>模型名保留版本，信号条和 Effort 一起放在下方。腾出的宽度留给右边三列，Last 里的分钟和秒可以一起读完。</p>
         <p>中栏有提醒时，两条下边线对齐。展开长提醒只增加中栏高度。没有提醒时，中栏直接显示对话。</p>
       </div>
     </section>
@@ -282,7 +293,7 @@ function column(s,old) {
 function details(s,old=false,popup=false) {
   const power = old ? s.requested : s.effort
   const gauge = power ? '<span class="gauge" aria-hidden="true">'+[2,4,6,8,10].map((h,i)=>'<i style="height:'+h+'px;opacity:'+(i<(power==='xhigh'?4:3)?1:.22)+'"></i>').join('')+'</span>' : ''
-  return `<section class="card ${popup?'popup':''}" aria-label="Worker 下拉卡片">
+  return `<section class="card ${old?'':'stacked'} ${popup?'popup':''}" aria-label="Worker 下拉卡片">
     <div class="cardhead">
       <div class="identity"><strong>${worker}</strong><span>review</span></div>
       <div class="actions" aria-hidden="true"><span>${icon('archive')}</span><span>${icon('palette')}</span><span>${icon('pin')}</span></div>

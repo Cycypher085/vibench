@@ -133,6 +133,7 @@ def render(review: bool, copy: dict[str, dict[str, str]], facts: dict[str, str])
         'icon': data_uri(WEB / 'public/icons/favicon.svg', 'image/svg+xml'),
         'title': plain(copy['meta.title']['text']),
         'description': plain(copy['meta.description']['text']),
+        'image_alt': html.escape(plain(copy['meta.image_alt']['text'])),
         **facts,
     }.items():
         page = page.replace(f'[[{key}]]', value)
@@ -200,6 +201,7 @@ def build() -> None:
 DYNAMIC = {
     'meta.title',
     'meta.description',
+    'meta.image_alt',
     'hero.agents',
     'install.contact',
     'night.1x',

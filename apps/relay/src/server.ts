@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import { isIP } from 'node:net';
 import WebSocket, { WebSocketServer } from 'ws';
-import { RELAY_SUBPROTOCOL, RELAY_JOIN_OUTCOMES, RELAY_RECORD_MAX_BYTES, type RelayServer } from '@vibench/connection/relay';
+import { RELAY_MACHINE_HEADER, isRelayMachine, RELAY_SUBPROTOCOL, RELAY_JOIN_OUTCOMES, RELAY_RECORD_MAX_BYTES, type RelayServer } from '@vibench/connection/relay';
 import { Store } from './store.ts';
 import { Relay, type Peer } from './relay.ts';
 import type { RelayConfig } from './config.ts';
@@ -104,7 +104,8 @@ export async function startRelay(options: StartOptions) {
         ws.on('close', () => relay.disconnect(peer));
         ws.on('message', (data, binary) => relay.receive(peer, Buffer.from(data as Buffer), binary));
         ws.on('ping', data => { if (relay.ping(peer)) peer.pong(data); });
-        relay.accept(peer, ip, protocols.outcomes);
+        const machine = req.headers[RELAY_MACHINE_HEADER.toLowerCase()];
+        relay.accept(peer, ip, protocols.outcomes, isRelayMachine(machine) ? machine : undefined);
       });
     });
     admin = await startAdmin(options.socketPath, store, relay);
