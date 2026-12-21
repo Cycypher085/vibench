@@ -137,7 +137,7 @@ function MineBody({
                   id={`${listId}-${item.seq}`}
                   role="option"
                   aria-selected={item.seq === current}
-                  className="mi"
+                  className="mine-row"
                   onMouseDown={(event) => event.preventDefault()}
                   onMouseMove={() => item.seq !== current && setPicked(item.seq)}
                   onClick={() => onPick(item.seq)}

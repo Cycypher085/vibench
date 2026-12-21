@@ -113,13 +113,13 @@ export const Journey: Story = {
     expect(document.querySelector('.mob-actions')).not.toHaveTextContent('Coordinator 已收到总结');
     noNext();
     closeFlags();
-    await click(/^下一件.*发布流程整理/);
+    await click(/^前往下一件：.*发布流程整理/);
     await click('换一条会话再试');
     await body().findByText(/正在重试原来这一批/);
     noNext();
     playCoordinator(server, 'release', (demo) => replyAdvance(demo, () => '发布说明已生成。'));
     await body().findByText(/Coordinator 已恢复/);
-    await click(/^下一件.*托管直连/);
+    await click(/^前往下一件：.*托管直连/);
     await body().findByText(/✓ 已读/);
     await click(/本轮已看完.*回待办/);
     await body().findByText('没有在等你的事');
@@ -168,7 +168,7 @@ export const Remaining: Story = {
     await button(/F2.*性能验证被阻塞.*查看/);
     noNext();
     closeFlags();
-    await button(/^下一件.*发布流程整理/);
+    await button(/^前往下一件：.*发布流程整理/);
   },
 };
 

@@ -226,6 +226,10 @@ export const Create: Story = {
     await userEvent.click(await button('新建 Coordinator'));
     const picker = within(await body.findByRole('menu',{name:'选项目'}));
     expect(await picker.findByRole('menuitem',{name:/mobile-app/})).toBeDisabled();
+    // At 320 every project name is written out (T161: another stylesheet's `.mi` squeezed them to 「第..」).
+    for (const name of document.querySelectorAll('[role="menu"] .pj > span')) {
+      expect(name.scrollWidth, name.textContent ?? '').toBeLessThanOrEqual(name.clientWidth);
+    }
     await userEvent.click(await picker.findByRole('menuitem',{name:/notes-site/}));
     await body.findByText('对 Coordinator 说要做的事');
     await button('查看全局');
@@ -265,15 +269,37 @@ export const Navigation: Story = {
     await button('查看全局');
     noNext();
     playCoordinator(server, 'release', (demo) => replyAdvance(demoRetry(demo)));
-    await userEvent.click(await button(/^下一件.*托管直连/));
+    await userEvent.click(await button(/^前往下一件：.*托管直连/));
     await body.findByText(/✓ 已读/);
-    await userEvent.click(await button(/^下一件.*性能验证/));
+    await userEvent.click(await button(/^前往下一件：.*性能验证/));
     await body.findByText(/尚未解除/);
     noNext();
     await userEvent.click(await button('回待办首页'));
     await button('查看未解除的 F2');
     expect(body.getByRole('region',{name:'等你处理'}).querySelectorAll('.mob-item')).toHaveLength(1);
     expect(server.coordinatorWrites).toEqual([]);
+  },
+};
+
+/** The line to the next item, from 发布流程整理 once it recovers: closed, taken back, closed again. */
+export const CloseNext: Story = {
+  name: '关掉指向下一件的一行：撤销后再关，本页不再提示',
+  ...size(375),
+  play: async () => {
+    const body = within(document.body);
+    await userEvent.click(await button(/Coordinator 停下了.*发布流程整理/));
+    await button('查看全局');
+    playCoordinator(server, 'release', (demo) => replyAdvance(demoRetry(demo)));
+    await button(/^前往下一件：/);
+    await userEvent.click(await button('关闭这条提示'));
+    await body.findByText('已关闭，1 小时内本页不再提示下一件');
+    expect(body.queryByRole('button', { name: /^前往下一件：/ })).toBeNull();
+    await userEvent.click(await button('撤销'));
+    await button(/^前往下一件：/);
+    expect(body.queryByText(/已关闭/)).toBeNull();
+    await userEvent.click(await button('关闭这条提示'));
+    await body.findByText('已关闭，1 小时内本页不再提示下一件');
+    fits();
   },
 };
 

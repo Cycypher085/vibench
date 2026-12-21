@@ -6,6 +6,8 @@ import {
   flagWorker,
   fullAttention,
   mobileInbox,
+  nextKindWord,
+  nextLabel,
   readThrough,
   startRound,
   workActions,
@@ -222,5 +224,33 @@ describe('Flag 卡片指向的 Worker', () => {
   it('state 是空时只看标题和影响', () => {
     expect(flagWorker(words('索引', 'fts5-check 慢', null), two)).toBe('fts5-check');
     expect(flagWorker(words('索引', '', ''), two)).toBeNull();
+  });
+});
+
+describe('输入框上方指向下一件的一行', () => {
+  const waiting = { state: 'waiting', reason: null, since: at(12) } as const;
+  const rows = [
+    summaryOf('a', { title: '示例 Coordinator', attention: [ask, block], attentionCount: 2 }),
+    summaryOf('b', { attention: [router], attentionCount: 1 }),
+    summaryOf('c', { attention: [router], attentionCount: 1, router: waiting }),
+    summaryOf('d', { settledReply: reply }),
+  ];
+  const items = mobileInbox(rows, names, now).items;
+  const of = (coordinator: string, kind: string) =>
+    items.find((item) => item.coordinator === coordinator && item.kind === kind)!;
+
+  it('行尾一个词说是什么事：Flag、问题、停下或等额度、新回复', () => {
+    expect(nextKindWord(of('a', 'flag'))).toBe('Flag');
+    expect(nextKindWord(of('a', 'question'))).toBe('问题');
+    expect(nextKindWord(of('b', 'router'))).toBe('停下了');
+    expect(nextKindWord(of('c', 'router'))).toBe('在等额度');
+    expect(nextKindWord(of('d', 'reply'))).toBe('新回复');
+  });
+
+  it('看得见的只有 Coordinator 名，读屏念出名字、项目和完整标题', () => {
+    const next = of('a', 'flag');
+    expect(next.name).toBe('示例 Coordinator');
+    expect(of('b', 'router').name).toBe('新的 Coordinator');
+    expect(nextLabel(next)).toBe('前往下一件：示例 Coordinator · ' + next.owner.split(' · ')[1] + ' · F2 · 阻塞');
   });
 });

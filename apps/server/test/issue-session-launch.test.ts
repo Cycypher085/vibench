@@ -74,8 +74,10 @@ describe('重试', () => {
     const { issueId, sessionId } = await startedIssue(b);
     const images = [{ path: '/tmp/a.png', mime: 'image/png' as const }];
     b.s.runtime.db.update(sessions).set({ promptImages: images }).where(eq(sessions.id, sessionId)).run();
-    b.dispatcher.emit('event.session.ended.failed', { sessionId });
-    await waitFor(() => factsNow(b, sessionId).status === 'failed', 'the session failed');
+    const ended = b.dispatcher.emit('event.session.ended.failed', { sessionId });
+    // The replica can say failed before the ended event updates the Issue's start revision.
+    await b.dispatcher.waitForAck(sessionId, ended.seq);
+    expect(factsNow(b, sessionId).status).toBe('failed');
     b.s.runtime.db.transaction((tx) =>
       setRunStatus(tx, issueId, { status: 'usage_limited', errorText: null }, b.s.clock.now().toISOString()),
     );
@@ -202,7 +204,7 @@ describe('删除', () => {
     expect(deleted.body.issue.run.status).toBe('draft');
     expect(rowOf(b, sessionId)).toBeUndefined();
     await waitFor(() => b.dispatcher.machine!.detached(sessionId), 'the device let it go');
-    expect(commandsOf(b, sessionId).map((c) => c.kind)).toEqual(['forget']);
+    await waitFor(() => commandsOf(b, sessionId).length === 0, 'the proxy cleared forget');
     expect(syncOf(b, sessionId)).toBeUndefined();
   });
 

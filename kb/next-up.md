@@ -2,30 +2,13 @@
 
 > 接下来要做的事，按时间排。做完一项就删掉，结果记到条目指定的 kb 文档，这里不留记录。
 
-## live 执行 20261221082755_router_context_limit 后
-
-- 删除 `apps/server/test/migration.test.ts` 中的临时用例 `renames the Router limit column preserving both overrides and NULL`。
-
 ## 1.0.0 之后 · 会话因授权卡住时加「去授权」链接
 
 - 来自[授权二期 plan](plans/2026-12-17-onboarding/permissions.md)「功能与交互」（挪后项）：当会话因 macOS 隐私授权卡住（如 `privacy_pending` / `privacy_denied`）时，在报错后面加直达设备页「系统授权」一节的「去授权」链接。
 
-## 1.1.0 发布后补验
+## 发布后补验 · 手机等 Mac 升级后才切换网页
 
-- 1.1.0 已于 2026-12-19 发布（来源 `f778721b8`，公开快照 `2d9adf173`，标签 `v1.1.0`）。测试用 Mac 已验保留 1.0.0 安装的升级 → 回滚 → 再升级（含 macOS 27 完全磁盘访问修复复验）及发布后 `vibench upgrade --check` / 无参 `vibench upgrade`（已是 1.1.0）。
-- 按[分发四期](plans/2026-12-17-distribution/publish.md)另择机会补验：旧版首页出现更新卡片、从旧版通过公开渠道无参运行 `vibench upgrade` 实际下载升级、手机等 Mac 升级后才切换网页。结果记到该计划的验证表。
-
-## 2026-12-21 · 1.1.2 发布后补验
-
-- [v1.1.2](https://github.com/reorx/vibench/releases/tag/v1.1.2) 已在测试用 Mac 上通过候选升级、回滚、再升级和公开渠道版本检查。工作中会话恢复采用同包在开发主机 live 升级时的恢复记录，测试用 Mac 未启动工作会话。
-- 在仍运行 1.1.1 的 Mac 上查看更新卡片，用无参 `vibench upgrade` 从公开渠道下载升级，再打开手机网页核对恢复连接。结果记入[分发验证表](plans/2026-12-17-distribution/publish.md)，不要为此降级测试用 Mac。
-
-## 2026-12-20 · 1.1.1 发布后补验
-
-- 按[分发四期](plans/2026-12-17-distribution/publish.md)在仍运行 1.1.0 的 Mac 上补验 [v1.1.1](https://github.com/reorx/vibench/releases/tag/v1.1.1)，结果记入该计划的验证表。保留已安装候选包的验收机，不为补验降级。
-  - [ ] 升级前，确认首页出现 1.1.1 更新卡片。
-  - [ ] 运行不带参数的 `vibench upgrade`，确认从公开渠道实际下载并升级到 1.1.1。
-  - [ ] 等 Mac 升级完成，再用手机打开新版网页，确认恢复连接。
+- 用一部已配对稳定版主机的手机，验证手机在 Mac 升级后才切换到新网页并恢复连接。等有这样的手机时再做，不要为此降级测试用 Mac。
 
 ## 2026-12-27 起 · 复查 Worker 互发消息和会叫醒的中途通知
 

@@ -319,13 +319,7 @@ Reporter 交 `--plan` 时多认的两处目录（`<根目录>/issues/<本 Issue>
 
 按设计会话计划（[plan](plans/2026-11-10-design-session-artifact-pages.md)「风险与待定」第 11–13 条，用户 2026-11-10 接受）保留以下出口，不列为待修故障：HTML 产物的脚本能经 WebRTC 向任意主机发 STUN 包；WebKit 里外站的 preconnect 能建立 TCP/TLS（没有 HTTP）；WebKit 里查看器框中的 `history.back()` 能让 app 沿历史后退（本机和托管的查看器都会，C 期验证实测，Chromium 挡住了）。都拿不到登录、配对和隧道，能带出去的是观看者的 IP 和页面自己的内容。所以不要把页面沙箱说成「对外站零连接」（[安全核对](reviews/2026-11-10-artifact-sandbox-security-review.md)）。
 
-处理 7 项 · 暂缓 1 项 · 待用户安排 10 项。
-
-### KI-193 · Server 停止且本机库尚未初始化时，终端加入中转成功却报 JSON 解析错误（2026-12-21 登记）
-
-- **安排** 待用户安排。
-- **影响** 安装目录已有配置但还没有数据库，Server 没有运行时，`vibench relay join` 可能在中转已兑换、本机已保存登记后报 `JSON Parse error` 并退出 1。先运行 `vibench relay status` 查看登记，已加入就不要再用同一码。隔离环境用 1.1.2 源码和当前代码均复现，已初始化数据库或 Server 在线时正常。
-- **原因** 离线登记后，`apps/server/src/cli/owner.ts` 的 `endPasskeyLoginsOffline` 打开数据库，首次迁移的日志和状态 JSON 一起写到标准输出。`apps/cli/src/admin/ops.ts` 的 `relayJoin` 把整段输出当作一个 JSON 解析。后续应隔离日志和命令结果，覆盖离线首次建库后的退出码及登记状态。
+处理 7 项 · 暂缓 1 项 · 待用户安排 9 项。
 
 ### KI-186 · 安装版：尚无人实走过 `vibench service use-app --undo`（2026-12-18 登记）
 
@@ -338,6 +332,7 @@ Reporter 交 `--plan` 时多认的两处目录（`<根目录>/issues/<本 Issue>
 - 安排：处理 · 常规（2026-11-04 新登记，2026-12-14 演练了一半）
 - 记录：2026-12-14 演练（私有归档 2026-12-14-known-issues.md）：最新 OSS 备份在 vibench-hosted 的隔离端口恢复成功，`integrity_check` ok、`user_version` 1，起服务探活通过，`host list` 里的 2 台主机（Atlas live、Orbit）及各自的 `inviteId` 与线上一致，线上中转的 PID 和启动时间前后不变。取回命令和坑已写进 `kb/docs/deployment.md`「中转的备份与身份恢复」。
 - 还没验证：放回线上那一半（停线上服务、覆盖 `/var/lib/vibench-relay/relay.sqlite`、改成服务账号所有、启动，包括旧的 `-wal`、`-shm` 要不要同时清）；线上服务账号对恢复文件的读写；恢复后撤销记录还在（线上库现在没有被撤销的主机或邀请，没有真实数据可核对）；整机重装；经 Caddy 的 `relay.vibench.dev` 指向恢复出的中转。
+- 恢复旧快照后的对账（2026-12-21 读代码推断，没有实跑）：官方同步上线后，恢复一份比最近成员变动更旧的快照，中转里这些成员的版本会比调查站的低。调查站只接受更高的版本（`landing-design/publish/worker/sync.ts`），中转登记新码时版本对不上就回 rejected（`apps/relay/src/members.ts` 的 `register`），快照之后才登记的码在中转里不存在。备份每 6 小时一份，所以故障前最多 6 小时内登记、兑换或被停用的成员会卡住，目前没有把两边版本对齐的命令，只能逐个人工处理。快照之前已登记、之后才兑换的码不受影响，在原 Mac 上重新加入即可。
 - 影响：中转的库坏了或机器重装时，退路是重新发邀请，主机重新加入后 hostId 变了，所有设备要重新配对。取回和起服务已确认能走通，最后一步没演练过。
 - 处理方向：下一次计划内的停机里走完放回线上那一半，deploy 仓库 `kb/docs/vibench.md`「备份与恢复」已在 2026-12-14（deploy 仓库 `71dc161`）补上取回命令、演练方法和放回步骤（放回步骤整段没演练过）。
 
@@ -433,12 +428,11 @@ Reporter 交 `--plan` 时多认的两处目录（`<根目录>/issues/<本 Issue>
 - **影响**：要两边都回退（或设备交替恢复两份分叉的备份）才出现，日常发布和回滚不触发；剩下的那一种出现时是那条会话的时间线里几条条目的内容停在另一段历史，需要手动恢复。深跑（`VIBENCH_PROXY_SEEDS=60`）的第二组预期 59/60，只剩种子 1045。
 - **处理方向**：要根治得给同步加分支号（协议改动：设备每次整条重推或启动后进入新历史时换一个分支令牌，两边不一致就整条重推）；协议 29 发布前不做（决定 33）。
 - 依据：`kb/reviews/2026-12-10-rl-p6-rev3.md` 第 5 点；`tmp/2026-12-07-runtime-layering/rl-p6-a6/deep-faults-preexisting.md`；`私有归档·2026-12-10-rl-p6-ki152.md`。
-### KI-156 · 测试：Server 的「删除 > 结束的会话」偶发失败（2026-12-11 登记）
+### KI-156 · 测试：Server 单测和 Web 故事偶发失败（2026-12-11 登记）
 
 - **安排**：待定（2026-12-11 登记）
-- **现象**：`apps/server/test/issue-session-launch.test.ts`「删除 > 结束的会话」偶发失败，断言处 `commandsOf(...)` 是 `[]`。干净 clone 上用 `BUN_OPTIONS=--max-concurrency=1` 跑 3 次失败 1 次，单独跑能过。
-- **同类**：`apps/server/test/push-hosted.test.ts`「主机身份换代」偶发失败（列表顺序不一样，单独重跑能过；`tmp/2026-12-11-coordinator/summaries/crd-10a-s6.md`）。
-- **同类**：Server 的 `invariants-requests.test.ts`「原生回答带 answerDelivery」全量里失败过一次（期望 `pending`，实际 `failed`），单独跑两次都过，原因没查（2026-12-11）。`clear-device-token.test.ts` 全量里失败过一次（`unable to open database file`），单独重跑能过（`tmp/2026-12-11-coordinator/summaries/crd-10a-fix-s10.md`）。Web 故事 `IssueFormPage` 的 `ClaudeApiDraft` 全量里失败过一次（找不到 Provider 标签），单独重跑能过（`summaries/crd-10b-fix-b.md`）。
+- **现象**：`apps/server/test/push-hosted.test.ts`「主机身份换代」偶发失败（列表顺序不一样，单独重跑能过；`tmp/2026-12-11-coordinator/summaries/crd-10a-s6.md`）。
+- **同类**：Server 的 `invariants-requests.test.ts`「原生回答带 answerDelivery」全量里失败过一次（期望 `pending`，实际 `failed`），单独跑两次都过，原因没查（2026-12-11）。Web 故事 `IssueFormPage` 的 `ClaudeApiDraft` 全量里失败过一次（找不到 Provider 标签），单独重跑能过（`summaries/crd-10b-fix-b.md`）。
 - **同类**：Web 故事 `coordinator-answer-panel` 的「退出登录清掉…」全量里失败过一次（`reading 'includes'`，没有堆栈），单独跑和再跑全量都过（`summaries/crd-direct-g8.md`）。
 - **同类**：Server「排队时回答主会话的提问（B-5）」全量里失败过一次，没单独查（`summaries/crd-direct-fix-a.md`）。
 - **同类**：`apps/web` 的 `test:stories`，机器负载 18 以上时 `coordinator-question-return`「手机上点开待答组的通知」、`coordinator-page-scroll`「全文独立滚动…」、`coordinator-step-detail`「固定后运行结束…」轮流失败。2026-12-16 交替跑 master 和取消发送的分支各 4 轮，master 失败 3 轮、分支失败 2 轮。原因没查。日志在 `tmp/2026-12-16-cancel-queued/ab-*.log`。2026-12-17 负载 12–18 时，同一文件的「进来时还等着的题，自己答完」在 master 和 T88 分支上都失败过。`CoordinatorQuota` 的「两种 Agent：停上去就开…」在全量里失败过一次，等面板关上超时，单独跑 3 次都过。

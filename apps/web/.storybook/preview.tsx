@@ -8,6 +8,7 @@ import { routes } from '../src/app/routes.tsx';
 import { ThemeProvider } from '../src/app/theme.tsx';
 import { VIEW_SETTINGS_KEY } from '../src/features/coordinator/ViewSettings.tsx';
 import { COORDINATOR_LIST_KEY } from '../src/lib/coordinator-list.ts';
+import { NEXT_DISMISSED_KEY } from '../src/lib/next-dismissal.ts';
 import { DONE_CLOSED_KEY } from '../src/lib/setup-guide.ts';
 import { forgetEmbedSizes } from '../src/lib/embed-size.ts';
 import { SIGNALS_KEY, SIGNALS_STYLE_ID } from '../src/lib/signal-cache.ts';
@@ -117,6 +118,8 @@ const preview: Preview = {
     window.localStorage.removeItem(LAYOUT_KEY);
     window.localStorage.removeItem(VIEW_SETTINGS_KEY);
     window.localStorage.removeItem(COORDINATOR_LIST_KEY);
+    // And the next-item line a story before closed on a Coordinator for an hour.
+    window.localStorage.removeItem(NEXT_DISMISSED_KEY);
     // And the theme a story before picked in the menu.
     window.localStorage.removeItem(DONE_CLOSED_KEY);
     window.localStorage.removeItem(THEME_KEY);

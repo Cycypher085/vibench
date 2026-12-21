@@ -32,14 +32,15 @@ describe('device permissions HTTP & setup-guide', () => {
     expect(before.status).toBe(200);
     expect(before.body.device.permissions).toBeNull();
 
-    // Releasing the held check resolves the in-flight check that POST /permissions/check joins.
+    // POST may join the automatic check or start another one after it finishes.
     const checkedPromise = server.api.post<{ device: DeviceDetail }>(`/api/devices/${DEVICE_ID}/permissions/check`, {});
-    release!({
+    dispatcher.on('permission.check', () => ({
       kind: 'result',
       name: 'permission.check',
       ok: true,
       payload: report({ full_disk_access: 'granted', accessibility: 'granted' }),
-    });
+    }));
+    release!();
     const checked = await checkedPromise;
     expect(checked.status).toBe(200);
     expect(checked.body.device.permissions).toMatchObject({

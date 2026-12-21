@@ -10,6 +10,11 @@ export const consoleLogger: Logger = {
   error: (message, fields) => console.error(format('error', message, fields)),
 };
 
+export const stderrLogger: Logger = {
+  ...consoleLogger,
+  info: (message, fields) => console.error(format('info', message, fields)),
+};
+
 function format(level: string, message: string, fields: Record<string, unknown> = {}): string {
   return JSON.stringify({ ts: new Date().toISOString(), level, message, ...fields });
 }

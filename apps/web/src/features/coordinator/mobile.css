@@ -155,7 +155,17 @@
   font-size: 14px;
 }
 .crd.mobile .mob-need b { color: var(--bg); background: var(--text-1); border-radius: 18px; padding: 7px 16px; }
-.crd.mobile .mob-need.neutral { background: var(--fill); justify-content: center; font-weight: 600; min-height: 44px; }
+/* Another Coordinator's next item, or home: a line of small words, not a card like what waits here. */
+.crd.mobile .mob-next-line, .crd.mobile .mob-next-closed { display: flex; align-items: center; min-height: 36px; padding-left: 6px; }
+.crd.mobile .mob-next-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; min-height: 36px; white-space: nowrap; text-align: left; }
+.crd.mobile .mob-next-go > * { flex: none; }
+.crd.mobile .mob-next-go > b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--blue); font-weight: 600; }
+.crd.mobile .mob-next-go .ok { color: var(--green); }
+.crd.mobile .mob-next-go .muted { color: var(--text-3); }
+.crd.mobile .mob-next-go .chev { color: var(--blue); }
+.crd.mobile .mob-next-x { flex: none; width: 36px; height: 36px; display: grid; place-items: center; color: var(--text-3); border-radius: 10px; }
+.crd.mobile .mob-next-closed { justify-content: space-between; gap: 10px; }
+.crd.mobile .mob-actions .mob-next-closed .lnk { flex: none; margin-left: 0; min-height: 36px; padding: 0 10px; color: var(--blue); font-weight: 600; text-decoration: none; }
 .crd.mobile .mob-read { color: var(--green); text-align: right; padding: 4px; }
 .crd.mobile .halt { flex-wrap: wrap; }
 .crd.mobile .halt-t { flex-basis: 80%; flex-wrap: wrap; row-gap: 0; white-space: normal; }

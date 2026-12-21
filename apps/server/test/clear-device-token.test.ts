@@ -1,9 +1,8 @@
 import { mkdirSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from '@vibench/test-kit';
-import { openDatabase } from '../src/db/client.ts';
+import { openDatabase, openDatabaseReadOnly } from '../src/db/client.ts';
 import { callManagement } from '../src/relay/rpc.ts';
 import { acquireOwner } from '../src/relay/state.ts';
 import { FakeDispatcher } from './support/fake-dispatcher.ts';
@@ -26,7 +25,7 @@ function installedHome() {
 }
 
 function devicesIn(dbPath: string): Record<string, unknown>[] {
-  const db = new DatabaseSync(dbPath, { readOnly: true });
+  const db = openDatabaseReadOnly(dbPath);
   try {
     return db.prepare('SELECT * FROM devices ORDER BY id').all();
   } finally {

@@ -15,7 +15,7 @@ import { HostRelay } from '../src/relay/host.ts';
 import { relayCommand } from '../src/relay/management.ts';
 import { DEFAULT_RELAY_URL } from '../src/relay/state.ts';
 import { USERNAME, PASSWORD, removeAfter, SECRET, startTestServer } from './support/harness.ts';
-import { HOST_ID, tokenOf, runCli, UNREACHABLE_RELAY } from './support/host.ts';
+import { HOST_ID, tokenOf, runCli, stateDir, UNREACHABLE_RELAY } from './support/host.ts';
 import { ORIGIN, PASSKEY } from './support/passkeys.ts';
 import { TunnelClient } from './support/tunnel-client.ts';
 import { SoftAuthenticator } from './support/soft-authenticator.ts';
@@ -379,6 +379,16 @@ it.each(['lost', 'disk'])('%s 发出后丢回包或写盘失败均不确定，�
   expect(await post()).toMatchObject(failure(502, 'join_unknown'));
   expect((await server.api.get('/api/relay/status')).body.membership).toBe('unjoined');
   expect(joins).toHaveLength(1);
+});
+
+it('离线加入首次建库时标准输出只有登记结果，迁移日志写到标准错误', async () => {
+  const { url } = await fixture();
+  const dir = stateDir();
+  const env = { VIBENCH_RELAY_STATE_DIR: dir, VIBENCH_DB_PATH: join(dir, 'fresh.sqlite') };
+  const result = await runCli('relay.ts', ['join', '--invite-stdin', '--url', url], env, code);
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject({ membership: 'joined', hostId: HOST_ID });
+  expect(result.stderr).toContain('database migrated');
 });
 
 it('内部 CLI 的不确定结果提示重新提交，不回显准入码', async () => {

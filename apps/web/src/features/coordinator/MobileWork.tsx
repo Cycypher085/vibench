@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ChevronDown, ChevronRight, ChevronUp, Flag, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ChevronUp, Flag, Inbox, X } from 'lucide-react';
 import { chipWords, stallNote, waitsForBackground, workerKey, workerStalled } from '@/lib/coordinator-work.ts';
 import { handBackProgress } from '@/lib/coordinator-talk.ts';
-import { flagWorker, workActions } from '@/lib/coordinator-mobile.ts';
+import { flagWorker, type MobileItem, nextKindWord, nextLabel, workActions } from '@/lib/coordinator-mobile.ts';
+import { dismissedWords, dismissNext, NEXT_UNDO_MS, nextDismissed, undoDismiss } from '@/lib/next-dismissal.ts';
 import { formatSpan } from '@/lib/format.ts';
 import type { WorkerView } from '@/lib/coordinator-view.ts';
 import type { CoordinatorWork } from './CoordinatorWorkPage.tsx';
@@ -296,16 +297,80 @@ export function MobileActions({ work, mobile, now }: { work: CoordinatorWork; mo
         ) : inbox.missing.length ? (
           <MoreItems inbox={inbox} />
         ) : (
-          <button type="button" className="mob-need neutral" onClick={mobile.proceed}>
-            {following ? (
-              <span>
-                下一件 · {following.owner} · {following.title}
-              </span>
-            ) : (
-              <span>{skipped ? '还有 ' + skipped + ' 件未解除 · ' : '本轮已看完 · '}回待办</span>
-            )}
-          </button>
+          <NextLine key={summary.id} mobile={mobile} following={following} skipped={skipped} now={now} />
         ))}
+    </div>
+  );
+}
+
+/**
+ * Where the round goes from here, in small words: another Coordinator's next item, or home. It can be closed
+ * for an hour on this Coordinator, with a few seconds to take that back.
+ */
+function NextLine({
+  mobile,
+  following,
+  skipped,
+  now,
+}: {
+  mobile: MobileWork;
+  following: MobileItem | null | undefined;
+  skipped: number;
+  now: Date;
+}) {
+  const id = mobile.summary.id;
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    if (!closed) return;
+    const timer = setTimeout(() => setClosed(false), NEXT_UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [closed]);
+  if (closed)
+    return (
+      <div className="mob-next-closed" role="status">
+        <span>{dismissedWords()}</span>
+        <button
+          type="button"
+          className="lnk"
+          onClick={() => {
+            undoDismiss(window, id);
+            setClosed(false);
+          }}
+        >
+          撤销
+        </button>
+      </div>
+    );
+  if (nextDismissed(window, id, now)) return null;
+  return (
+    <div className="mob-next-line">
+      {following ? (
+        <button type="button" className="mob-next-go" aria-label={nextLabel(following)} onClick={mobile.proceed}>
+          <Check size={14} className="ok" />
+          <span>本页已处理完 · 下一件在</span>
+          <b>{following.name}</b>
+          <span>· {nextKindWord(following)}</span>
+          <ChevronRight size={14} className="chev" />
+        </button>
+      ) : (
+        <button type="button" className="mob-next-go" onClick={mobile.proceed}>
+          {skipped ? <Inbox size={14} className="muted" /> : <Check size={14} className="ok" />}
+          <span>{skipped ? '还有 ' + skipped + ' 件未解除 · ' : '本轮已看完 · '}</span>
+          <b>回待办</b>
+          <ChevronRight size={14} className="chev" />
+        </button>
+      )}
+      <button
+        type="button"
+        className="mob-next-x"
+        aria-label="关闭这条提示"
+        onClick={() => {
+          dismissNext(window, id, new Date());
+          setClosed(true);
+        }}
+      >
+        <X size={16} />
+      </button>
     </div>
   );
 }

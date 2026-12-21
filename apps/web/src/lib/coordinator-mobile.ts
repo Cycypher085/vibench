@@ -10,6 +10,9 @@ export type MobileTarget = HomeTarget | { kind: 'reply'; n: number };
 export interface MobileItem {
   key: string;
   coordinator: string;
+  /** The Coordinator's title, or what an untitled one is called. */
+  name: string;
+  /** `name` · its project. */
   owner: string;
   kind: MobileTarget['kind'];
   target: MobileTarget;
@@ -62,7 +65,8 @@ export function mobileInbox(rows: readonly CoordinatorSummary[], names: Readonly
     if (summary.state !== 'open') continue;
     const row = coordinatorRow(summary, names);
     const coordinator = row.id;
-    const owner = (row.title ?? '新的 Coordinator') + ' · ' + row.project;
+    const name = row.title ?? '新的 Coordinator';
+    const owner = name + ' · ' + row.project;
     const actions = new Map<string, MobileItem>();
     for (const item of summary.attention) {
       const identity = item.kind === 'router' ? item.since : item.kind === 'question' ? item.askedEntry : item.n;
@@ -77,7 +81,7 @@ export function mobileInbox(rows: readonly CoordinatorSummary[], names: Readonly
           : item.kind === 'flag'
             ? { title: 'F' + item.n + ' · ' + item.title }
             : {};
-      actions.set(key, { ...look, ...words, key, coordinator, owner, since: item.since });
+      actions.set(key, { ...look, ...words, key, coordinator, name, owner, since: item.since });
     }
     total += Math.max(summary.attentionCount, actions.size);
     if (summary.attentionCount > actions.size) missing.push(coordinator);
@@ -90,6 +94,7 @@ export function mobileInbox(rows: readonly CoordinatorSummary[], names: Readonly
       replies.push({
         key: JSON.stringify([coordinator, 'reply', reply.seq]),
         coordinator,
+        name,
         owner,
         kind: 'reply',
         target: { kind: 'reply', n: reply.seq },
@@ -101,6 +106,20 @@ export function mobileInbox(rows: readonly CoordinatorSummary[], names: Readonly
     }
   }
   return { items: [...waves.flatMap((wave) => wave.sort(byWait)), ...replies.sort(byWait)], missing, total };
+}
+
+/**
+ * What the next item is, in a word at the end of the line pointing at it. A stopped Coordinator says what the
+ * home page says, without the subject: 停下了 or 在等额度.
+ */
+export function nextKindWord(item: MobileItem): string {
+  if (item.kind === 'router') return item.title.replace(/^Coordinator /, '');
+  return { question: '问题', flag: 'Flag', reply: '新回复' }[item.kind];
+}
+
+/** The line shows only the Coordinator's name; a screen reader reads out all of it. */
+export function nextLabel(item: MobileItem): string {
+  return '前往下一件：' + item.owner + ' · ' + item.title;
 }
 
 /** A route entry owns a round. It carries identities only, never titles, previews or drafts. */

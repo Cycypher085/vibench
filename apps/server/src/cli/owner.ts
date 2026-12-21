@@ -7,6 +7,7 @@ import { hashPassword } from '../auth/password.ts';
 import { AuthService, deletePasskeyLogins, type UserView } from '../auth/service.ts';
 import { loadConfig } from '../config.ts';
 import { openDatabase } from '../db/client.ts';
+import { stderrLogger } from '../logger.ts';
 import type { HostRelay } from '../relay/host.ts';
 import { ownerCommand } from '../relay/management.ts';
 import type { HostCommand } from '../relay/rpc.ts';
@@ -51,7 +52,8 @@ export function endPasskeyLoginsOffline(env: Env): void {
     return;
   }
   try {
-    const db = openDatabase(env.VIBENCH_DB_PATH);
+    // The CLI parses all of stdout as one JSON status, even on the first migration.
+    const db = openDatabase(env.VIBENCH_DB_PATH, { logger: stderrLogger });
     try {
       const ended = deletePasskeyLogins(db, null);
       console.error(`已结束 ${ended.length} 个通行密钥登录`);
