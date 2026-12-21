@@ -16,7 +16,7 @@ test('production fetch rejects redirects without rejecting the original POST', (
 });
 
 test('restricted false/0 refuses both routes without recording answers', async () => {
-  const a = setup(2, 'restricted');
+  const a = setup(sample.version, 'restricted');
   Object.assign(a.env, { MAIL_ENABLED: 'false', MAIL_DAILY_LIMIT: '0' });
   const responses = [];
   for (const email of [sample.email, 'other@example.org'])
@@ -34,7 +34,7 @@ const target = sample.email.trim().toLowerCase();
 const round = randomUUID();
 const binding = sha([round, sha(token), target].join('\n'));
 function trial(arm = true, history?: Parameters<typeof setup>[2]) {
-  const a = setup(2, 'restricted', history);
+  const a = setup(sample.version, 'restricted', history);
   const env = Object.assign(a.env, {
     MAIL_DAILY_LIMIT: '1',
     TRIAL_ID: round,

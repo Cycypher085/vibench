@@ -93,14 +93,14 @@
 <li><strong>改密码</strong>：在 Mac 的终端运行 <code>vibench user &lt;名字&gt;</code>，改完后原来的登录都会退出。</li>
 </ul>
 <h2 id="我们收到的">我们收到的</h2>
-<p>首页不收邮箱。当前（Vibench 1.1.1）官方中转已开放申请：只有在你前往<a href="/survey">调查页</a>填写新版调查并勾选同意说明时，才会按以下方式处理你的申请——答卷和邮箱保存在 Vibench 的 Cloudflare 数据库里；维护者用回答了解大家如何使用 Agent，用邮箱发放准入码并管理中转资格。提交申请不会订阅任何更新邮件。</p>
+<p>首页不收邮箱。当前（Vibench 1.1.1）官方中转已开放申请：只有在你前往<a href="/survey">调查页</a>填写新版调查并勾选同意说明时，才会按以下方式处理你的申请——答卷和邮箱保存在 Vibench 的 Cloudflare 数据库里；维护者用回答了解大家如何使用 Agent，用邮箱发放准入码、管理中转资格，并在你同意后发送重要的服务通知。提交申请不会订阅任何更新邮件。</p>
 <ul>
 <li><strong>邮件服务 Resend</strong>：只处理收件地址和包含准入码的邮件正文，不会收到你的调查回答。系统对每个邮箱和全站设有发信限额，且不承诺每封邮件都能送达。</li>
 <li><strong>官方中转</strong>：只通过成员编号关联主机，不接收答卷或邮箱。一个邮箱限一台主机。</li>
 </ul>
-<p>此前提交的旧版答卷和邮箱仍保存在 Vibench 的 Cloudflare 数据库里，由维护者人工核对，不会自动转交邮件服务 Resend，也不会自动补发。</p>
+<p>开放自动发码前提交的旧版答卷和邮箱仍保存在 Vibench 的 Cloudflare 数据库里，由维护者人工核对，不会自动转交邮件服务 Resend，也不会自动补发。</p>
 <h2 id="删除">删除</h2>
-<p>要删除答卷、邮箱或邮件投递记录，请用申请邮箱写信给 <code>support@intake.llc</code>，注明是否同时退出中转，请勿在邮件中附上准入码。</p>
+<p>要删除答卷、邮箱或邮件投递记录，请用申请邮箱写信给 <code>vibench-support@intake.llc</code>，注明是否同时退出中转，请勿在邮件中附上准入码。</p>
 <p>普通卸载默认保留本地数据和主机身份，详见<a href="/docs/install#卸载">安装 · 卸载</a>。运行 <code>vibench uninstall --purge-data --yes</code> 会删除本地数据和这台 Mac 的身份，之后手机和其他设备都要重新配对；本地清理不会释放官方中转名额，如需重新加入，请联系维护者撤销旧主机资格后再发新码。</p>
 <p>两种卸载都不会删掉 <code>PATH</code> 那一行、清除系统授权记录（可自行运行 <code>tccutil reset All dev.vibench.host</code>）或改动 <code>~/.agents/coordinator.yaml</code>。</p>
     </article>

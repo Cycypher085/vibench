@@ -51,8 +51,14 @@ test('survey requires consent, preserves corrections and never reports delivery 
       .locator('input[name=' + name + ']')
       .first()
       .check();
-  await page.locator('label:has([name=mac-arm][value="1"])').click();
+  assert.match(privacy, /重要的服务通知/);
+  assert.doesNotMatch(privacy, /Gemini CLI|Cursor|Claude Squad|Vibe Kanban|cmux|自己写的脚本|Intel/);
+  await page.locator('[name=linux][value="1"]').check();
+  assert.equal(await page.isVisible('#warning'), true);
+  await page.locator('[name=mac][value="1"]').check();
+  assert.equal(await page.isVisible('#warning'), false);
   const email = page.locator('[type=email]');
+  assert.equal(await email.getAttribute('placeholder'), '用于接收邀请码');
   await email.fill('first@example.org');
   const submit = page.locator('button[type=submit]');
   await submit.click();
@@ -70,7 +76,7 @@ test('survey requires consent, preserves corrections and never reports delivery 
   await click(submit, /刷新/);
   assert.deepEqual(validate(requests[0].body), []);
   assert.equal(requests[0].path, '/survey/submit');
-  assert.equal(requests[0].body.version, 2);
+  assert.equal(requests[0].body.version, 3);
   assert.equal(requests[0].body.consent, true);
   await click(submit, /太频繁/);
   await click(submit, /已收到申请/);

@@ -12,7 +12,7 @@ const sample = {
     tools: ['none'],
     orchestration: ['none'],
     os: 'linux',
-    machines: { 'mac-arm': '0', 'mac-intel': '0', linux: '1', windows: '0' },
+    machines: { mac: '0', linux: '1', windows: '0' },
     permission: 'all',
     sandbox: 'none',
   },

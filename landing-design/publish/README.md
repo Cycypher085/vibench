@@ -31,7 +31,7 @@ mise exec -- node test/local.ts --public-paused
 
 在 publish 目录运行 `WRANGLER="$WRANGLER" mise exec -- node --test test/workerd.mjs`，用 Wrangler 随附的 Miniflare、workerd 和内存 D1 验证签名登记、Cron 首试与假投递。可指定 `TRIAL_BUNDLE` 为本地预演生成的 Worker 入口文件。所有出站都由测试接管。受限试发在首试前只记录固定异常类别 `trial_unseal`、`trial_render`、`trial_sql_depth`、`trial_consume`，不写原始异常。首试提交后的异常仍按可能已发处理。
 
-local-d1 通过 Wrangler 的本地 D1 绑定跑真实 SQL、签名请求和假发送器，验证漏写回滚、并发、时间戳和一次投递，然后模拟兑换并切本地 public。公开暂停时 v2 三次业务请求均为 503，多两份答卷，任务数不变。每轮用新目录。
+local-d1 通过 Wrangler 的本地 D1 绑定跑真实 SQL、签名请求和假发送器，验证漏写回滚、并发、时间戳和一次投递，然后模拟兑换并切本地 public。公开暂停时 v3 三次业务请求均为 503，多两份答卷，任务数不变。每轮用新目录。
 
 ## 1.1.1 官方中转申请
 
@@ -56,7 +56,7 @@ node answers.ts done 12
 
 - 同源 JSON POST /survey/submit 保留原字段，version 与 `../survey/form.json` 一致。v1 永远不自动投递，v2 起必须额外传 `consent: true`。旧页面收到 400 且 fields 含 form 时提示刷新。POST /survey/resend 只收 `{email}`。两个入口共享按 IP 的每分钟五次限制，超限返回 429。地址去首尾空格、忽略 ASCII 大小写，保留点和加号。
 - 204 表示已收请求。重复、停用、已兑换、可疑、超过邮箱或全局配额等统一回应。诱捕字段非空或用时不足三秒只进待核。暂停时新版答卷仍入库，两个入口均返回 503，不积压补发。恢复后须重新申请或对现有资格显式重发。
-- 邮件配置读取表单顶层 `mail: {version: 1, subject: string, text: string}`，每次改文案递增邮件版本。正文只允许 `{{code}}` 和 `{{expiresAt}}` 各一次，码独占一行，到期时间为 UTC ISO 字符串，地址写成固定文字。模板只接收这两个值。测试用 `createWorker({version, template, now, send})` 注入假时钟、模板及发送器，见 test/access.test.ts。
+- 邮件配置读取表单顶层 `mail: {version: 2, subject: string, text: string}`，每次改文案递增邮件版本。换版前核对旧模板的在途任务，版本不匹配时投递会转入人工核查（manual/configuration）。正文只允许 `{{code}}` 和 `{{expiresAt}}` 各一次，码独占一行，到期时间为 UTC ISO 字符串，地址写成固定文字。模板只接收这两个值。测试用 `createWorker({version, template, now, send})` 注入假时钟、模板及发送器，见 test/access.test.ts。
 - 发信默认关闭。`wrangler.jsonc` 中的 `MAIL_FROM` 为 `Vibench <vibench@intake.llc>`。`intake.llc` 是维护者的公司，其基础设施可供旗下各产品共用。先核对中转、备份和调查说明已就绪，在 Resend 确认发件域 `intake.llc` 已验证，配置获批的正整数 MAIL_DAILY_LIMIT。通过 Worker secrets 分别提供仅发送的 RESEND_API_KEY、中转专用 ACCESS_SYNC_SECRET 和独立随机 32 字节的小写 hex ACCESS_KEY。ACCESS_KEY_VERSION 与临时副本匹配，轮换前处理存量七天有效码。环境文件操作只用 envops。经授权完成指定收件人测试后再开启正式 MAIL_ENABLED（字符串 true）。保持请求日志关闭，禁止记录请求体、签名、邮箱、码和服务错误原文。
 - 每个邮箱五分钟一次，滚动 24 小时最多三次。登记和显式重发使用同一有效码，重发另建投递任务。每次发送前中转重新确认。每分钟定时处理最多五封。超时、限流和临时故障以 1、2、4、8 分钟退避，最多五次，首试后 24 小时前一分钟截止。任务 ID 是 [Resend 幂等键](https://resend.com/docs/dashboard/emails/idempotency-keys)。重试核对完整请求摘要。关闭发信后保留定时清理，待发任务转 manual，不自动追发。中转状态回传仍开启。停用与投递同时发生时可能收到一封已经无法使用的邮件。
 

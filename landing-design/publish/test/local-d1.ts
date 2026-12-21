@@ -23,7 +23,7 @@ try {
   const time = await row(`SELECT ${clock} ms,strftime('%f','now') fraction`);
   assert.equal(Number(time.ms) % 60000, Math.round(Number(time.fraction) * 1000));
   console.log('local D1', time, empty);
-  const a = setup(2, 'restricted');
+  const a = setup(sample.version, 'restricted');
   a.settings.now = Date.now;
   const token = randomBytes(32).toString('hex');
   const hash = (s: string) => createHash('sha256').update(s).digest('hex');

@@ -4615,6 +4615,8 @@ new ResizeObserver(() => {
     cam = { spec, C: spec.eye, f, r, u: cross(r, f), F: spec.F * base, cx: (V.w - base) / 2 + spec.ax * base, cy: V.up + spec.ay * V.h };
     const hz = unit([f[0], 0, f[2]]);
     cam.horizon = cam.cy - (cam.F * dot(hz, cam.u)) / dot(hz, f);
+    // 窄屏俯瞰时给 Claude Code 名牌上方多留一段海面，海平线离文字区不足 12px 时不再上移。
+    if (spec === SHOTS.top.narrow) cam.horizon -= clamp(cam.horizon - V.up - 12, 0, 18);
   };
   /** 世界坐标 → 画面坐标（CSS 像素）和到镜头的深度 */
   const P = (p) => {

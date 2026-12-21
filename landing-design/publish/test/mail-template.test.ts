@@ -6,7 +6,7 @@ import { configuredTemplate } from '../worker/mail.ts';
 
 const template = configuredTemplate(form.mail);
 test('the personal code is plain text, with expiry, both ways to join and a contact', () => {
-  assert.equal(template?.version, 1);
+  assert.equal(template?.version, 2);
   const { subject, text } = template.render({
     code: fixture.code,
     expiresAt: fixture.claim.response.grants[0].expiresAt,

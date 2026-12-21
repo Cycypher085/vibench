@@ -35,6 +35,6 @@ Vibench 在你自己的 Mac 上把 Claude Code、Codex、Antigravity 编成一�
 ## 还有问题
 
 <!-- 事实：一般问题到 GitHub 提 Issue：{repo}/issues（README「贡献」） -->
-<!-- 事实：安全漏洞不要公开提 Issue，按 SECURITY.md 发邮件到 support@intake.llc（README「安全」；.github/SECURITY.md） -->
+<!-- 事实：安全漏洞不要公开提 Issue，按 SECURITY.md 发邮件到 vibench-support@intake.llc（README「安全」；.github/SECURITY.md） -->
 - 一般问题请到 [GitHub Issues]({repo}/issues) 提交。
-- 安全漏洞请不要公开提 Issue，按仓库里的 `SECURITY.md` 发邮件到 `support@intake.llc`。
+- 安全漏洞请不要公开提 Issue，按仓库里的 `SECURITY.md` 发邮件到 `vibench-support@intake.llc`。

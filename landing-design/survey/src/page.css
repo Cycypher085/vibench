@@ -7,7 +7,7 @@ main {max-width:730px;margin:auto;padding:40px 22px 80px}
 fieldset {min-width:0;border:0;scroll-margin:24px}
 .lp fieldset {margin-top:30px}
 legend {width:100%;padding:0;font-weight:650;font-size:19px;margin-bottom:10px}
-small {font-weight:400;color:var(--faded);font-size:14px;margin-left:10px}
+small {display:inline-block;font-weight:400;color:var(--faded);font-size:14px;margin-left:10px}
 .grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
 #permission .grid,#sandbox .grid {grid-template-columns:repeat(2,1fr)}
 label {display:flex;align-items:center;gap:8px;cursor:pointer;padding:8px 12px;min-height:46px;font-size:16px;line-height:1.45}

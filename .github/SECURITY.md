@@ -4,7 +4,7 @@
 
 Please **do not** report security vulnerabilities through public GitHub issues.
 
-Instead, send an email to **support@intake.llc** with:
+Instead, send an email to **vibench-support@intake.llc** with:
 
 - A description of the vulnerability and its potential impact
 - Steps to reproduce or a proof of concept

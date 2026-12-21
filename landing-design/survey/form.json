@@ -1,9 +1,9 @@
 {
-  "version": 2,
+  "version": 3,
   "mail": {
-    "version": 1,
+    "version": 2,
     "subject": "你的 Vibench 中转准入码",
-    "text": "这是你的 Vibench 中转准入码，请复制下面一整行。\n\n{{code}}\n\n过期时间（UTC，协调世界时）\n{{expiresAt}}\n\n这枚码绑定到你的邮箱，仅限你本人为一台 Mac 使用，成功加入后即失效。请勿转发，别人拿到后可能先用掉。\n\n回到这台 Mac 的设置向导，粘贴准入码并点「加入中转」。如果跳过了设置，请打开「账号 → 连接新设备」。\n\n也可以在 Mac 终端运行以下命令，按提示粘贴准入码。\nvibench relay join\n\n如需换机、怀疑准入码泄露或遇到问题，请联系 support@intake.llc。请不要在邮件中附上准入码。\n\n如果你没有申请，请忽略这封邮件。"
+    "text": "这是你的 Vibench 中转准入码，请复制下面一整行。\n\n{{code}}\n\n过期时间（UTC，协调世界时）\n{{expiresAt}}\n\n这枚码绑定到你的邮箱，仅限你本人为一台 Mac 使用，成功加入后即失效。请勿转发，别人拿到后可能先用掉。\n\n回到这台 Mac 的设置向导，粘贴准入码并点「加入中转」。如果跳过了设置，请打开「账号 → 连接新设备」。\n\n也可以在 Mac 终端运行以下命令，按提示粘贴准入码。\nvibench relay join\n\n如需换机、怀疑准入码泄露或遇到问题，请联系 vibench-support@intake.llc。请不要在邮件中附上准入码。\n\n如果你没有申请，请忽略这封邮件。"
   },
   "counts": [
     "0",
@@ -16,15 +16,15 @@
   "questions": {
     "tools": {
       "type": "multi",
-      "title": "平时用哪些 AI 编程工具？",
+      "title": "平时用哪些 Agent Harness？",
       "intent": "了解常用的编程助手",
       "required": true,
       "options": {
         "claude-code": "Claude Code",
         "codex": "Codex",
         "antigravity": "Antigravity",
-        "cursor": "Cursor",
-        "gemini-cli": "Gemini CLI",
+        "grok-build": "Grok Build",
+        "pi": "Pi",
         "opencode": "OpenCode",
         "copilot": "GitHub Copilot",
         "other": "其他",
@@ -41,10 +41,8 @@
         "mira": "Mira",
         "paseo": "Paseo",
         "conductor": "Conductor",
-        "claude-squad": "Claude Squad",
-        "vibe-kanban": "Vibe Kanban",
-        "cmux": "cmux",
-        "scripts": "自己写的脚本",
+        "t3-code": "T3 Code",
+        "herdr": "herdr",
         "other": "其他",
         "none": "都没用过"
       }
@@ -63,12 +61,11 @@
     },
     "machines": {
       "type": "counts",
-      "title": "平时写代码会用到哪些机器，各有几台？",
-      "intent": "了解开发环境，提示当前可安装的机型",
+      "title": "平时工作会用到哪些机器，各有几台？",
+      "intent": "了解工作时用到的机器数量",
       "required": true,
       "options": {
-        "mac-arm": "Mac（Apple M 系列芯片）",
-        "mac-intel": "Mac（Intel 芯片）",
+        "mac": "Mac",
         "windows": "Windows",
         "linux": "Linux（含云服务器）"
       }
@@ -125,7 +122,7 @@
       "intent": "不阻止提交"
     },
     "message": {
-      "text": "还有什么想说的？",
+      "text": "你对自己当前的 Agent 工作流程还有什么不满或者期望吗？",
       "intent": "留言"
     },
     "optional": {
@@ -133,19 +130,23 @@
       "intent": "留言限制"
     },
     "email": {
-      "text": "收件邮箱",
+      "text": "你的邮箱",
       "intent": "收件地址"
     },
+    "emailPlaceholder": {
+      "text": "用于接收邀请码",
+      "intent": "说明邮箱用途"
+    },
     "consent": {
-      "text": "我同意按以上说明使用我的答卷和邮箱，通过 Resend 接收准入码。",
+      "text": "我同意按以上说明使用我的答卷，并用我的邮箱接收准入码及重要的服务通知。",
       "intent": "确认后才可提交"
     },
     "privacy": {
-      "text": "答卷和邮箱保存在 Vibench 的 Cloudflare 数据库里。维护者用答案了解大家怎么用 Agent，用邮箱发码、管理中转资格。每个邮箱限一台 Mac，中转通过成员编号关联主机，不接收答卷或邮箱。",
+      "text": "答卷和邮箱保存在 Vibench 的 Cloudflare 数据库里。维护者用答案了解大家怎么用 Agent，用邮箱发码、管理中转资格和发送重要的服务通知。每个邮箱限一台 Mac，中转通过成员编号关联主机，不接收答卷或邮箱。",
       "intent": "说明用途和存储位置"
     },
     "contact": {
-      "text": "support@intake.llc",
+      "text": "vibench-support@intake.llc",
       "intent": "联系方式"
     },
     "submit": {

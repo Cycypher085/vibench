@@ -13,11 +13,20 @@ const sample = {
     tools: ['none'],
     orchestration: ['other'],
     os: 'linux',
-    machines: { 'mac-arm': '0', 'mac-intel': '0', windows: '0', linux: '1' },
+    machines: { mac: '0', windows: '0', linux: '1' },
     permission: 'all',
     sandbox: 'none',
   },
 };
+test('v3 requires fresh consent and distinct option IDs', () => {
+  assert.equal(form.version, 3);
+  assert.deepEqual(validate({ ...sample, version: 2 }), ['form']);
+  assert.deepEqual(validate({ ...sample, consent: false }), ['form']);
+  const answers = { ...sample.answers, tools: ['pi', 'grok-build'], orchestration: ['t3-code', 'herdr'] };
+  assert.deepEqual(validate({ ...sample, answers }), []);
+  const machines = { 'mac-arm': '1', 'mac-intel': '0', windows: '0', linux: '0' };
+  assert.deepEqual(validate({ ...sample, answers: { ...answers, machines } }), ['machines']);
+});
 test('no Mac, optional other and message, exclusive none and bounded text', () => {
   assert.deepEqual(validate(sample), []);
   for (const answers of [

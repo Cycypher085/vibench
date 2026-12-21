@@ -31,7 +31,7 @@ function counts(group, q) {
   hint.id = 'warning';
   hint.hidden = true;
   group.onchange = () => {
-    hint.hidden = page.elements['mac-arm'].value !== '0';
+    hint.hidden = page.elements.mac.value !== '0';
   };
 }
 function choices(group, id, q) {
@@ -87,6 +87,7 @@ function render() {
   note.setAttribute('aria-label', text('message'));
   const email = add(question('email', text('email')), 'input');
   Object.assign(email, { name: 'email', type: 'email', required: true, autocomplete: 'email', maxLength: 254 });
+  email.placeholder = text('emailPlaceholder');
   email.setAttribute('aria-label', text('email'));
   $('#storage').textContent = text('privacy');
   $('#delivery').textContent = text('delivery');

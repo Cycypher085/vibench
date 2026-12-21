@@ -89,7 +89,7 @@
 <p>如果想连数据和主机身份一起彻底删掉，运行：</p>
 <pre><code class="language-sh">vibench uninstall --purge-data --yes
 </code></pre>
-<p>这样清理后，手机和其他设备都要重新配对。删除本机身份不会释放官方中转名额；换 Mac 或清除身份后如需重新加入，请用申请邮箱联系 <code>support@intake.llc</code>，由维护者撤销旧主机资格后再发新码。用过的码不能复用，联系时请勿附上准入码。</p>
+<p>这样清理后，手机和其他设备都要重新配对。删除本机身份不会释放官方中转名额；换 Mac 或清除身份后如需重新加入，请用申请邮箱联系 <code>vibench-support@intake.llc</code>，由维护者撤销旧主机资格后再发新码。用过的码不能复用，联系时请勿附上准入码。</p>
 <p>无论哪种卸载，以下几项都不会自动清理，不需要的话自行处理（打算重装可以先留着，想彻底从头设置就一并清掉）：</p>
 <ul>
 <li><strong>终端 <code>PATH</code> 行</strong>：<code>~/.zprofile</code>（如果 <code>~/.bash_profile</code> 存在也会加）里的 <code>export PATH="$HOME/.vibench/bin:$PATH"</code> 不会自动删除。如果配置文件是指向 dotfiles 仓库的软链接，手动删这行会改到仓库里的文件；删掉后重装时，安装脚本会把它追加到文件末尾。</li>

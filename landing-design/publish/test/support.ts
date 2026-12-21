@@ -9,7 +9,7 @@ export const minute = 60000;
 export const day = 1440 * minute;
 export const sample = {
   email: ' Test+1@example.org ',
-  version: 2,
+  version: 3,
   consent: true,
   elapsed_ms: 4000,
   website: '',
@@ -19,7 +19,7 @@ export const sample = {
     os: 'linux',
     permission: 'all',
     sandbox: 'none',
-    machines: { 'mac-arm': '0', 'mac-intel': '0', linux: '1', windows: '0' },
+    machines: { mac: '0', linux: '1', windows: '0' },
     message: 'private answer',
   },
 };
@@ -36,7 +36,7 @@ export const digest = (code: string) =>
     .update('vibench-relay:invite:v1\0' + code)
     .digest('hex');
 
-export function setup(version = 2, mode = 'public', beforeNext?: (db: DatabaseSync) => void) {
+export function setup(version = sample.version, mode = 'public', beforeNext?: (db: DatabaseSync) => void) {
   const sql = new DatabaseSync(':memory:');
   const migrate = (name: string) =>
     sql.exec(readFileSync(new URL('../worker/migrations/' + name, import.meta.url), 'utf8'));

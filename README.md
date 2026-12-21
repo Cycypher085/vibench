@@ -91,7 +91,7 @@ process-compose up -D
 
 ## 安全
 
-如发现安全漏洞，请**不要**提交公开 Issue，请按照 [SECURITY.md](.github/SECURITY.md) 通过邮件联系 `support@intake.llc`。
+如发现安全漏洞，请**不要**提交公开 Issue，请按照 [SECURITY.md](.github/SECURITY.md) 通过邮件联系 `vibench-support@intake.llc`。
 
 ## 许可证
 
