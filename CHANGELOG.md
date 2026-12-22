@@ -1,5 +1,14 @@
 # 更新记录
 
+## 1.2.6
+
+- 修复在 macOS 15 上能装上、但 `vibench setup` 停在「Server 60 秒内没有起来」的问题。
+- 最低系统要求是 macOS 15。系统更旧时，安装命令会在下载之前停下并说明原因。
+- 已经在 macOS 15 上装了旧版、卡在 `vibench setup` 的 Mac：先运行 `vibench upgrade`，再运行 `vibench setup`。如果升级失败，就运行 `vibench uninstall --full` 彻底卸载，再重新运行安装命令。
+- 旧版在 macOS 15 上卡住期间，`~/.vibench/data/` 里会留下文件名以 `vibench.sqlite.bak-` 开头的空备份，设置完成后可以删除。
+- 正常使用中的 Mac 没有功能变化，照常运行 `vibench upgrade` 即可。这次更新不影响手机连接。
+- 已知问题：主设备是 macOS 15 时，授权子设备访问可能失败，下一个功能版修复。
+
 ## 1.2.5
 
 - 修复手机上点「新建」后，项目名被截断、看不出是哪个项目的问题。

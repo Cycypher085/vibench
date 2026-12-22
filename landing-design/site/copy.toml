@@ -10,7 +10,7 @@
 
 # 事实：版本、命令和链接。不润色，发布时改这里。
 [facts]
-version = "1.2.5"
+version = "1.2.6"
 install = "curl -fsSL https://vibench.dev/install.sh | sh"
 upgrade = "vibench upgrade"
 url = "https://vibench.dev/"

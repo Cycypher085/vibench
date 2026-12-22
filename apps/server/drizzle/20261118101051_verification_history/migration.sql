@@ -89,10 +89,11 @@ pairs AS (
     SELECT id, n, line, lead(line) OVER (PARTITION BY id ORDER BY n) AS following,
            substr(line,1,length(line)-length(guide.old)) AS cli FROM lines, guide WHERE n>0),
 notes AS (
-    SELECT id, group_concat(CASE WHEN (cli='vibench' OR cli GLOB '/*/vibench')
+    SELECT DISTINCT id, group_concat(CASE WHEN (cli='vibench' OR cli GLOB '/*/vibench')
         AND line=cli || guide.old AND following=cli || guide.review
-        THEN cli || guide.new ELSE line END, char(10) ORDER BY n) AS note
-    FROM pairs, guide GROUP BY id)
+        THEN cli || guide.new ELSE line END, char(10)) OVER (PARTITION BY id ORDER BY n
+        ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS note
+    FROM pairs, guide)
 UPDATE sessions SET sessionNote=notes.note FROM notes
 WHERE sessions.id=notes.id AND sessions.sessionNote<>notes.note;
 --> statement-breakpoint

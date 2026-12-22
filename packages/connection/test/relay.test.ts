@@ -89,6 +89,12 @@ describe('relay wire contract', () => {
       expect(stable.relayServerSchema.safeParse({ kind: 'error', code, ...(code === 'capacity' ? { retryAfterMs: 1000 } : {}) }).success).toBe(true);
     expect(RELAY_JOIN_OUTCOMES).not.toBe(RELAY_SUBPROTOCOL);
   });
+  it('a stable join that offers the outcomes reads every code the relay has', () => {
+    expect(stable.RELAY_JOIN_OUTCOMES).toBe(RELAY_JOIN_OUTCOMES);
+    for (const code of relayErrorCodes)
+      expect(stable.relayJoinOutcomeSchema.safeParse({ kind: 'error', code }).success, code).toBe(true);
+    for (const message of stable.serverMessages) stable.relayJoinOutcomeSchema.parse(message);
+  });
   it('generated schema stays in sync', () => {
     expect(JSON.parse(readFileSync(new URL('../schema/relay.schema.json', import.meta.url), 'utf8'))).toEqual(z.toJSONSchema(relayWireSchema));
   });

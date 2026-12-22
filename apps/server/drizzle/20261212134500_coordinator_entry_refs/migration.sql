@@ -23,10 +23,15 @@ WITH arrays(src, rid, field, items) AS (
   SELECT src, rid, field, j.key AS pos, j.value AS ref,
     j.value GLOB '#[1-9]*' AND substr(j.value, 2) NOT GLOB '*[^0-9]*' AND instr(j.value, char(0)) = 0 AS old
   FROM arrays, json_each(items) j
+), rewritten AS (
+  SELECT src, rid, field,
+    json_group_array(CASE WHEN old THEN 'E:' || substr(ref, 2) ELSE ref END) OVER whole AS refs,
+    max(old) OVER whole AS found
+  FROM elements
+  WINDOW whole AS (PARTITION BY src, rid, field ORDER BY pos
+    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
 )
-SELECT src, rid, field,
-  json_group_array(CASE WHEN old THEN 'E:' || substr(ref, 2) ELSE ref END ORDER BY pos) AS refs
-FROM elements GROUP BY src, rid, field HAVING max(old);
+SELECT DISTINCT src, rid, field, refs FROM rewritten WHERE found;
 --> statement-breakpoint
 CREATE TEMP TABLE crd_rewritten_refs AS SELECT * FROM crd_old_refs;
 --> statement-breakpoint

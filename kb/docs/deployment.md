@@ -345,7 +345,7 @@ curl -fsSL https://vibench.dev/install.sh | sh
 curl -fsSL https://vibench.dev/install.sh | sh -s -- --version X.Y.Z --no-setup
 ```
 
-1. 仅支持 Apple Silicon 和 macOS 14 及以上。默认读取 `https://app.vibench.dev/release.json`，用版本和包名从 GitHub Releases 下载。`--version` 读取指定稳定版标签下的清单。只接受 HTTPS 和本机回环地址。
+1. 仅支持 Apple Silicon 和 macOS 15 及以上。默认读取 `https://app.vibench.dev/release.json`，用版本和包名从 GitHub Releases 下载。`--version` 读取指定稳定版标签下的清单。只接受 HTTPS 和本机回环地址。
 2. `--release` 默认是包旁边的 `<名字>.release.json`（网址也一样推）。先取 `release.json`，核对格式、版本号、再算包的 SHA-256 比对，不对就什么都不建。
 3. 根目录是 `VIBENCH_HOME`（绝对路径或 `~/…`）或 `~/.vibench`，新建时 0700。先解到临时目录，清除隔离标记，核对构建。运行或安装包里的程序前，用系统 `codesign` 核对 CLI、Dispatcher 和 `app/Vibench.app` 的开发者团队和各自标识（`dev.vibench.cli`、`dev.vibench.dispatcher`、`dev.vibench.host`）。仅本地包可用 `VIBENCH_ALLOW_SIGNER_CHANGE=1` 放行签名变更，不能缺 App。
 4. **有数据时只装同一个包**：`data/vibench.sqlite` 在、`current` 也在，而新包的版本号或 `contentId` 不同，就拒绝并指向 `vibench upgrade --from <包>`（它先做快照、检查健康、失败自动退回）。`current` 不在（卸载时保留了数据）时，用新包自己的 `bin/vibench __db-tools migrations` 读库里的迁移条数，比包的 `build.json.migrations` 多就拒绝（包比库旧）。没有数据时（还没 `setup`）换版本随便。

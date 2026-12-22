@@ -2,7 +2,7 @@
 // ~/.zprofile and ~/.vibench are never touched. Packages come from deploy/release/build.ts with fake steps.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename, join } from 'node:path';
@@ -212,6 +212,67 @@ test('appends to an existing ~/.bash_profile too; a second run adds no line and 
   assert.equal(read(join(root, 'config.toml')), 'version = 1\n');
   assert.equal(statSync(join(root, 'config.toml')).mtimeMs, before);
   assert.equal(read(join(root, 'data/vibench.sqlite')), '1');
+});
+
+/** A Mac that says it runs `$MACOS` (`fail`: sw_vers does not answer) and a curl that only notes what it was asked. */
+function macWithoutNetwork(t: T) {
+  const { home, root } = account(t);
+  write(home, 'sw_vers', '#!/bin/sh\n[ "$MACOS" != fail ] || exit 1\nprintf \'%s\\n\' "$MACOS"\n', 0o755);
+  write(home, 'curl', '#!/bin/sh\necho "$*" >> "$HOME/requests"\nexit 22\n', 0o755);
+  const url = 'https://example.invalid/vibench-1.2.5-darwin-arm64.tar.gz';
+  return {
+    root,
+    /** Each way to install, and whether anything was downloaded. */
+    async run(macos: string) {
+      const results = [];
+      for (const args of [[], ['--version', '1.2.5'], ['--package', url]]) {
+        const r = await install(home, args, { MACOS: macos });
+        const requests = join(home, 'requests');
+        const asked = existsSync(requests);
+        rmSync(requests, { force: true });
+        results.push({ macos, args, status: r.status, stdout: r.stdout, stderr: r.stderr, asked });
+      }
+      return results;
+    },
+  };
+}
+
+test('below macOS 15: refused before any download, an installation already there untouched', async (t) => {
+  const mac = macWithoutNetwork(t);
+  write(mac.root, 'versions/1.2.5/build.json', '{}');
+  write(mac.root, 'config.toml', 'version = 1\n');
+  const tree = () => readdirSync(mac.root, { recursive: true }).sort();
+  const before = tree();
+  for (const macos of ['14.7.1', '14.0', '14', '9.0'])
+    for (const r of await mac.run(macos)) {
+      assert.equal(r.status, 1, `${macos} ${r.args}`);
+      assert.equal(r.stderr, `vibench 安装：Vibench 需要 macOS 15 或更新版本，这台是 macOS ${macos}\n`);
+      assert.equal(r.stdout, '');
+      assert.equal(r.asked, false, `${macos} ${r.args}`);
+    }
+  assert.deepEqual(tree(), before);
+  assert.equal(read(join(mac.root, 'config.toml')), 'version = 1\n');
+});
+
+test('macOS 15 and later go on to the download', async (t) => {
+  const mac = macWithoutNetwork(t);
+  for (const macos of ['15.0', '15', '15.8.3', '26.0', '27.3.2', '100.1'])
+    for (const r of await mac.run(macos)) {
+      assert.equal(r.asked, true, `${macos} ${r.args}: ${r.stderr}`);
+      assert.doesNotMatch(r.stderr, /macOS/);
+    }
+});
+
+test('a macOS version that cannot be read is refused, saying so', async (t) => {
+  const mac = macWithoutNetwork(t);
+  for (const macos of ['fail', '', 'macOS 27', '.26', 'v27'])
+    for (const r of await mac.run(macos)) {
+      assert.equal(r.status, 1, `${macos} ${r.args}`);
+      const said = macos === 'fail' || macos === '' ? '（读不出版本）' : macos;
+      assert.equal(r.stderr, `vibench 安装：Vibench 需要 macOS 15 或更新版本，这台是 macOS ${said}\n`);
+      assert.equal(r.asked, false, `${macos} ${r.args}`);
+      assert.ok(!existsSync(mac.root));
+    }
 });
 
 test('downloads the package and its release.json with curl', async (t) => {

@@ -62,7 +62,8 @@ fi
 [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] ||
   die "Vibench 只支持 Apple Silicon 的 macOS，这台是 $(uname -s) $(uname -m)"
 
-[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || die "Vibench.app 需要 macOS 14 或更新版本"
+macos=$(sw_vers -productVersion) || macos=
+[ "${macos%%.*}" -ge 15 ] 2>/dev/null || die "Vibench 需要 macOS 15 或更新版本，这台是 macOS ${macos:-（读不出版本）}"
 
 case ${HOME:-} in
   /*) ;;

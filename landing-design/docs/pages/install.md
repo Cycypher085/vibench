@@ -13,12 +13,12 @@ group: 上手
 
 <!-- 意图：三个硬条件，一条一句，不满足就别往下走。 -->
 <!-- 事实：只支持 Apple Silicon 芯片的 Mac（facts: C-req-1） -->
-<!-- 事实：macOS 14 或更新（facts: C-req-2） -->
+<!-- 事实：macOS 15 或更新（facts: C-req-2） -->
 <!-- 事实：至少一家 Agent 已用订阅登录：Claude Code、Codex、Antigravity 任意一个就够（facts: G2-0、U-agents） -->
 <!-- 事实：只有 Claude 的 API Key、没有订阅时，只能跑单独的 Issue，不能运行 Coordinator（facts: H12） -->
 <!-- 贯穿：G2 -->
 <!-- 事实：G2 在这里只说一句：一家就够；有 Claude 的订阅最好，Coordinator 优先用它（链到 how-it-works.md「为什么 Coordinator 优先用 Claude」） -->
-- **Apple Silicon 芯片的 Mac，macOS 14 或更新版本**。Intel 芯片的 Mac 不支持。
+- **Apple Silicon 芯片的 Mac，macOS 15 或更新版本**。Intel 芯片的 Mac 不支持。
 - **至少一家 Agent 已用订阅登录**：Claude Code、Codex、Antigravity 任意一个就够。如果你有 Claude 的订阅，Coordinator 优先用它，原因见[为什么 Coordinator 优先用 Claude](how-it-works.md#为什么-coordinator-优先用-claude)。
 - **只有 Claude API Key、没有订阅时**：只能跑单独开的 Issue，不能运行 Coordinator。想用 Coordinator，需要登录 Claude Code、Codex 或 Antigravity 任意一家的订阅。
 
