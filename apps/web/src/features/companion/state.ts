@@ -52,3 +52,19 @@ export function clearConsole() {
     }
   } catch {}
 }
+
+// A sent task and a sent message each have their own draft. A later edit
+// survives reconciliation. An action has no run of its own and must not be guessed.
+export function reconcileDraft(
+  id: string,
+  rows: readonly { id: string; title: string; task: boolean }[],
+  messageKey: string,
+  taskKey: string,
+) {
+  const match = id && rows.find((item) => item.id === id);
+  if (!match) return;
+  const field = match.task ? taskKey : messageKey;
+  const unchanged = read(field) === match.title;
+  if (unchanged) save(field, '');
+  return { task: match.task, unchanged };
+}

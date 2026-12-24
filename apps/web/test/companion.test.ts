@@ -1,5 +1,14 @@
 import { it, expect } from 'vitest';
-import { settings, choose, scopeKey, canWrite, save, read, clearConsole } from '../src/features/companion/state.ts';
+import {
+  settings,
+  choose,
+  scopeKey,
+  canWrite,
+  save,
+  read,
+  clearConsole,
+  reconcileDraft,
+} from '../src/features/companion/state.ts';
 it('drafts are bound to host, destination, topic and intent', () => {
   const key = scopeKey('host', 'assistant', 'topic', 'message');
   expect(
@@ -32,4 +41,19 @@ it('forgetting the pairing drops notes, drafts and pending receipts, leaving app
   for (const key of keys) expect(read(key)).toBe('');
   expect(read('console.style', true)).toBe('jade');
   save('console.style', '', true);
+});
+it('reconciles only a confirmed run in its own composer and never erases a later edit', () => {
+  const rows = [{ id: 'id1', title: 'same', task: true }];
+  save('chat', 'same');
+  save('task', 'same');
+  expect(reconcileDraft('unconfirmed', rows, 'chat', 'task')).toBeUndefined();
+  expect(read('task')).toBe('same');
+  expect(reconcileDraft('id1', rows, 'chat', 'task')).toEqual({ task: true, unchanged: true });
+  expect(read('chat')).toBe('same');
+  expect(read('task')).toBe('');
+  save('task', 'newer');
+  expect(reconcileDraft('id1', rows, 'chat', 'task')?.unchanged).toBe(false);
+  expect(read('task')).toBe('newer');
+  save('chat', '');
+  save('task', '');
 });

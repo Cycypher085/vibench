@@ -18,8 +18,8 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import type { CompanionMessage, CompanionAction, CompanionRun, CompanionTarget } from '@vibench/http';
-import { api, companionHost as host, disconnectHere } from '@/app/runtime.ts';
-import { settings, choose, scopeKey, canWrite, read, save, type Tab, type Theme } from './state.ts';
+import { api, companionHost as host, disconnectHere, hosted } from '@/app/runtime.ts';
+import { settings, choose, scopeKey, canWrite, read, save, reconcileDraft, type Tab, type Theme } from './state.ts';
 import { Art, useAssets } from './Art.tsx';
 import { API_VERSION } from '@vibench/connection/version';
 import { localId } from '@/lib/local-id.ts';
@@ -60,6 +60,7 @@ const greeting = () => {
 function useView(target: CompanionTarget, visible: boolean) {
   return useQuery({
     queryKey: ['mobile', host, target],
+    enabled: visible,
     queryFn: ({ signal }) => api.companion.snapshot(target, signal),
     retry: false,
     refetchInterval: (q) =>
@@ -97,6 +98,7 @@ export default function Mobile() {
   const [notice, tell] = useState('');
   const [project, filterProject] = useState('');
   const [online, network] = useState(navigator.onLine);
+  const [connected, connect] = useState(() => hosted.connection?.state.status === 'connected');
   const modal = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!notice) return;
@@ -137,6 +139,23 @@ export default function Mobile() {
     refetchInterval: 15000,
     gcTime: 0,
   });
+  useEffect(() => {
+    const tunnel = hosted.connection;
+    if (!tunnel) return;
+    let previous = connected;
+    function update() {
+      const ready = tunnel?.state.status === 'connected';
+      if (ready === previous) return;
+      previous = ready;
+      connect(ready);
+      if (!ready || document.hidden) return;
+      if (tab !== 'codex') void a.refetch({ cancelRefetch: false });
+      if (tab === 'codex' || tab === 'device') void c.refetch({ cancelRefetch: false });
+      if (tab === 'desk') void desk.refetch({ cancelRefetch: false });
+    }
+    update();
+    return tunnel.watch(update);
+  }, [tab, connected]);
   const target = tab === 'codex' ? 'codex' : 'assistant',
     query = target === 'codex' ? c : a,
     v = query.data;
@@ -148,7 +167,8 @@ export default function Mobile() {
     ask = waiting.find((x) => x.id === selected) ?? (!selected ? waiting[0] : undefined);
   const detail = (source === 'assistant' ? a : c).data?.runs.find((r) => r.id === selected);
   const messages = v?.runs.filter((r) => !r.task) ?? [];
-  const stale = (q: typeof a) => !online || q.isError || !visible || !q.data || clock - q.dataUpdatedAt >= 30000;
+  const stale = (q: typeof a) =>
+    !online || !connected || q.isError || !visible || !q.data || clock - q.dataUpdatedAt >= 30000;
   const key = (t: CompanionTarget, intent: string) =>
     scopeKey(host, t, (t === 'codex' ? c : a).data?.generation ?? 'unknown', intent);
   const draft = key(target, 'message'),
@@ -241,9 +261,17 @@ export default function Mobile() {
     for (const t of ['assistant', 'codex'] as const) {
       const id = stuck(t),
         data = (t === 'codex' ? c : a).data;
-      if (id && data?.runs.some((r) => r.id === id)) {
+      const receipt = data && reconcileDraft(id, data.runs, key(t, 'message'), base + 'task');
+      const action = id && data?.confirmedActions?.includes(id);
+      if (action || receipt) {
         save(base + t + '/pending', '');
-        if (read(key(t, 'message')) === data.runs.find((r) => r.id === id)?.title) save(key(t, 'message'), '');
+        if (
+          t === target &&
+          ((action && (sheet === 'wait' || sheet === 'cancel' || sheet === 'pending')) ||
+            (receipt?.unchanged && (sheet === 'pending' || (receipt.task && sheet === 'task'))))
+        )
+          show(null);
+        if (t === target) tell(action ? '操作已确认' : receipt?.task ? '已确认委派' : '已确认送达');
         render((n) => n + 1);
       }
     }
@@ -287,7 +315,7 @@ export default function Mobile() {
       if (status && [400, 401, 403, 409, 429].includes(status)) {
         save(k, '');
         tell('状态已变化，请核对后再操作');
-      } else tell('未收到回执，已停止发送');
+      } else if (read(k) === requestId) tell('未收到回执，已停止发送');
     } finally {
       await q.refetch();
       mutex.current.delete(t);
