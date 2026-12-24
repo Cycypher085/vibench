@@ -21,6 +21,7 @@ import type { CompanionMessage, CompanionAction, CompanionRun, CompanionTarget }
 import { api, companionHost as host, disconnectHere } from '@/app/runtime.ts';
 import { settings, choose, scopeKey, canWrite, read, save, type Tab, type Theme } from './state.ts';
 import { Art, useAssets } from './Art.tsx';
+import { API_VERSION } from '@vibench/connection/version';
 import { localId } from '@/lib/local-id.ts';
 import './mobile.css';
 // UUID v4 on browsers without randomUUID, using the shared secure byte source.
@@ -309,7 +310,9 @@ export default function Mobile() {
   const tabTitle = nav.find((t) => t.id === tab)!.text;
   const diag =
     '请只分析以下状态，给我排查建议。' +
-    (a.isError ? '助手连接异常' : '助手可达') +
+    (stale(a) ? '助手连接未确认' : '助手可达') +
+    ' / API ' +
+    API_VERSION +
     ' / ' +
     time(a.dataUpdatedAt || clock) +
     ' / ' +
@@ -783,9 +786,14 @@ export default function Mobile() {
               <>
                 <h2>排查预览</h2>
                 <p>{diag}</p>
+                {read(key('codex', 'message')) && <p>请先处理 Codex 里的草稿，原文已保留。</p>}
                 <button
+                  disabled={
+                    !c.data || !!read(key('codex', 'message')) || !!read(scopeKey(host, 'codex', 'unknown', 'message'))
+                  }
                   className="primary"
                   onClick={() => {
+                    if (read(key('codex', 'message'))) return;
                     edit(key('codex', 'message'), diag);
                     go('codex');
                   }}
@@ -812,7 +820,7 @@ export default function Mobile() {
             {sheet === 'disconnect' && (
               <>
                 <h2>解除配对</h2>
-                <p>原任务继续执行，本机需要重新配对。</p>
+                <p>这台设备将清除当前标签页的草稿和手记，再次使用需要配对。Mac 上的任务继续执行。</p>
                 <button onClick={() => void disconnectHere()}>确认断开</button>
               </>
             )}

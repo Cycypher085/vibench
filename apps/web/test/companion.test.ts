@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { settings, choose, scopeKey, canWrite } from '../src/features/companion/state.ts';
+import { settings, choose, scopeKey, canWrite, save, read, clearConsole } from '../src/features/companion/state.ts';
 it('drafts are bound to host, destination, topic and intent', () => {
   const key = scopeKey('host', 'assistant', 'topic', 'message');
   expect(
@@ -23,4 +23,13 @@ it('stale, errored and ambiguous views cannot write', () => {
   expect(canWrite(100, 40000, false, false) || canWrite(100, 200, true, false) || canWrite(100, 200, false, true)).toBe(
     false,
   );
+});
+it('forgetting the pairing drops notes, drafts and pending receipts, leaving appearance alone', () => {
+  const keys = ['console.v1/a/notes', 'console.v1/b/codex/pending', scopeKey('a', 'assistant', 't', 'message')];
+  for (const key of keys) save(key, 'only this host');
+  save('console.style', 'jade', true);
+  clearConsole();
+  for (const key of keys) expect(read(key)).toBe('');
+  expect(read('console.style', true)).toBe('jade');
+  save('console.style', '', true);
 });

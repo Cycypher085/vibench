@@ -1,3 +1,4 @@
+import { clearConsole } from '@/features/companion/state.ts';
 import { createFormDock } from '@/features/form-dock/dock-store.ts';
 import { createKeptDraftStore } from '@/lib/coordinator-draft.ts';
 import { onlineManager, QueryCache, QueryClient } from '@tanstack/react-query';
@@ -286,7 +287,7 @@ export function startRuntime(mode: RuntimeMode = { kind: 'local' }): void {
     transport = mode.connection;
     // Its versions come with the tunnel, which every request waits for anyway.
     version.readsAhead = false;
-    companionHost = mode.hostId;
+    companionHost = mode.hostId + '.' + mode.connection.generation;
     hosted.connection = mode.connection;
     mode.connection.watch(() => incidents.connection(mode.connection.state.status));
     hosted.shell = mode.shell;
@@ -369,6 +370,7 @@ async function openNotice(message: NoticeMessage | 'old'): Promise<void> {
  * downloads, and the address (an Issue of the old host is not where the next pairing starts).
  */
 export function forgetHost(): void {
+  clearConsole();
   incidents.reset(false);
   if (artifacts.access.kind === 'tunnel') artifacts.access.downloads.abortAll();
   stream.stop();

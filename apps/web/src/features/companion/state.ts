@@ -40,3 +40,15 @@ export function save(key: string, value: string, local = false) {
     else store.removeItem(key);
   } catch {}
 }
+
+/** The pairing may be forgotten in another tab. Keep only device-wide preferences. */
+export function clearConsole() {
+  const privateKey = (key: string) => key.startsWith('console.v1/');
+  for (const key of fallback.keys()) if (privateKey(key)) fallback.delete(key);
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (key && privateKey(key)) sessionStorage.removeItem(key);
+    }
+  } catch {}
+}
