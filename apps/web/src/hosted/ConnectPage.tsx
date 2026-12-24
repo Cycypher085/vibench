@@ -9,6 +9,7 @@ import { PairBrand, mobileTrial } from './PairBrand.tsx';
 import { asksForHomeScreen, type ShellDevice } from '@/lib/hosted-shell.ts';
 import { type OfferBuild, type OfferProblem, offerProblemText, parseOffer } from '@/lib/pairing/offer.ts';
 import { WEB_BUILD } from '@/lib/web-build.ts';
+import { RelayCheck } from './RelayCheck.tsx';
 import { BuildLine } from './shell-parts.tsx';
 import { ShellFeedback } from './ShellFeedback.tsx';
 
@@ -41,10 +42,10 @@ export function ConnectPage({
       <h1 className="text-[1.0625rem] font-bold tracking-[0.01em]">连接你的 Mac</h1>
       <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">
         {mobileTrial ? (
-          '本次只连接临时测试环境。助手、Codex 和项目都使用模拟数据，请勿输入私人内容。'
+          '助手、Codex 和项目使用示例数据。请勿输入私人内容。'
         ) : (
           <>
-            Vibench 和它管理的 Claude Code、Codex 都运行在你自己的 Mac 上。用 Mac
+            {WEB_BUILD.appName ?? 'Vibench'} 和它管理的 Claude Code、Codex 都运行在你自己的 Mac 上。用 Mac
             给出的配对链接连上它，就能在这台设备上看进展、做决定、启动任务。
           </>
         )}
@@ -72,11 +73,12 @@ export function ConnectPage({
           </Button>
           <p id="pairing-note" className="text-[0.8125rem] leading-relaxed text-muted-foreground">
             {mobileTrial
-              ? '从 Mac 复制本次测试的专用链接，在这里粘贴。'
-              : '在 Mac 上打开 Vibench 的账号页，点「连接新设备」得到配对链接，复制后粘贴到这里。'}
+              ? '在 Mac 上按回车显示二维码。用 iPhone 扫码，拷贝链接，再回到这里粘贴。'
+              : `在 Mac 上打开 ${WEB_BUILD.appName ?? 'Vibench'} 的账号页，点「连接新设备」得到配对链接，复制后粘贴到这里。`}
           </p>
         </div>
       )}
+      <RelayCheck />
       {!pasting && <ShellFeedback page="unpaired" />}
       <BuildLine className="mt-12 font-mono text-xs text-muted-foreground" />
     </main>
@@ -126,7 +128,7 @@ function PasteLink({
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          placeholder={mobileTrial ? '粘贴测试链接' : 'https://app.vibench.dev/#offer=…'}
+          placeholder={mobileTrial || WEB_BUILD.appName ? '粘贴配对链接' : 'https://app.vibench.dev/#offer=…'}
           className="min-h-24 font-mono text-[0.8125rem] break-all"
           aria-invalid={problem !== undefined && text !== '' ? true : undefined}
           aria-describedby="pairing-link-note"
@@ -161,7 +163,9 @@ function HomeScreenFirst() {
         <Share className="size-4 shrink-0" aria-hidden="true" />
         先添加到主屏幕
       </p>
-      <p className="mt-1.5">点分享按钮，选「添加到主屏幕」，再从主屏幕打开 Vibench，在那里配对。</p>
+      <p className="mt-1.5">
+        点分享按钮，选「添加到主屏幕」，再从主屏幕打开 {WEB_BUILD.appName ?? 'Vibench'}，在那里配对。
+      </p>
       <p className="mt-1.5 text-[0.8125rem] text-muted-foreground">
         iPhone 上浏览器和主屏幕 App 的存储是分开的，在这里配对的不会带到 App 里；只有主屏幕 App 能收到通知。
       </p>

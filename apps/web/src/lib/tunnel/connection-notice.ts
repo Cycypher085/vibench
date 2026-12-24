@@ -1,3 +1,4 @@
+import { WEB_BUILD } from '../web-build.ts';
 import { formatSpan, formatWhen } from '../format.ts';
 import type { StreamState } from '../stream.ts';
 import type { ChannelEnd } from './channel.ts';
@@ -152,7 +153,9 @@ function waiting(
     return {
       tone: 'caution',
       title: `${host.name}${host.trail}现在不在线`,
-      body: 'Mac 可能关机、睡眠或断网了，也可能 Vibench 没在运行。会自动重试，不用操作。',
+      body: WEB_BUILD.appName
+        ? '请确认 Mac 保持唤醒、联网，配对窗口仍在运行。这里会自动重试。'
+        : 'Mac 可能关机、睡眠或断网了，也可能 Vibench 没在运行。会自动重试，不用操作。',
       retry,
       action: RETRY_NOW,
     };
@@ -184,7 +187,9 @@ function waiting(
   return {
     tone: 'caution',
     title: '连不上中转服务',
-    body: '可能是这台设备的网络有问题，也可能是中转服务出了故障。会自动重试。',
+    body: WEB_BUILD.relayGateway
+      ? '网页已打开，长连接还没建立。可切换 Wi-Fi 和蜂窝网络，页面会自动重试。'
+      : '可能是这台设备的网络有问题，也可能是中转服务出了故障。会自动重试。',
     retry,
     action: RETRY_NOW,
   };

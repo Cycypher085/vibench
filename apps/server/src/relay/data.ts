@@ -1,5 +1,5 @@
 import WebSocket from 'ws-npm';
-import { mobileAgent } from './mobile-agent.ts';
+import { mobileAgent, mobileTransport } from './mobile-agent.ts';
 import {
   RELAY_PROTOCOL,
   RELAY_SUBPROTOCOL,
@@ -124,7 +124,7 @@ class DataConnection {
       () => control({ kind: 'device_state', connectionId: incoming.connectionId, state: 'authenticated' }),
     );
     try {
-      ws = new WebSocket(registration.relayUrl, RELAY_SUBPROTOCOL, {
+      ws = new WebSocket(mobileTransport(registration.relayUrl), RELAY_SUBPROTOCOL, {
         ...mobileAgent(registration.relayUrl),
         perMessageDeflate: false,
         maxPayload: MAX_RECORD_BYTES,

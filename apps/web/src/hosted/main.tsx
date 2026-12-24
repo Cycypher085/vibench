@@ -67,7 +67,7 @@ const shell = (page: React.ReactNode) =>
     ),
   );
 
-if (isProbePath(window.location.pathname)) {
+if (!WEB_BUILD.appName && isProbePath(window.location.pathname)) {
   becomeProbeApp();
   shell(<ProbePage probe={browserProbe()} />);
 } else {

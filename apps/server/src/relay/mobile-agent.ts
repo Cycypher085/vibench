@@ -9,3 +9,15 @@ export function mobileAgent(url: string, env: NodeJS.ProcessEnv = process.env) {
   if (!port || Number(port) > 65535) throw new Error('Invalid mobile relay proxy');
   return { agent: new HttpsProxyAgent(proxy) };
 }
+
+// Opt-in synthetic control/data sockets only. Never change the pairing URL,
+// enrollment, or a production host. The destination is derived, not user input.
+export function mobileTransport(url: string, env: NodeJS.ProcessEnv = process.env): string {
+  const tag = env.VIBENCH_SYNTHETIC_EDGE;
+  if (env.VIBENCH_PAGE_RELAY !== '1' || !tag || !env.VIBENCH_EDGE_LAB || !env.VIBENCH_MOBILE_DIR) return url;
+  if (!/^[a-f0-9]{10}$/.test(tag) || env.VIBENCH_WEB_ORIGIN !== 'https://vb-mobile-' + tag + '.pages.dev' ||
+    env.VIBENCH_RELAY_URL !== url || !/^wss:\/\/vb-relay-[0-9a-f]{10}\.[a-z0-9-]+\.workers\.dev\/ws$/.test(url) ||
+    new URL(url).hostname.split('.')[0] !== 'vb-relay-' + tag)
+    throw new Error('Mismatched synthetic relay');
+  return 'wss://vb-mobile-' + tag + '.pages.dev/host-ws';
+}

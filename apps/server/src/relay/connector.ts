@@ -1,7 +1,7 @@
 import type { RelayData } from './data.ts';
 import { machineHeaders } from './machine.ts';
 import WebSocket from 'ws-npm';
-import { mobileAgent } from './mobile-agent.ts';
+import { mobileAgent, mobileTransport } from './mobile-agent.ts';
 import { randomUUID } from 'node:crypto';
 import type { VersionInfo } from '@vibench/http';
 import {
@@ -102,7 +102,7 @@ export class Connector {
       pongAt = Date.now();
     let rejects: number = REJECT_LIMITS.burst,
       rejectAt = Date.now();
-    const ws = new WebSocket(this.registration.relayUrl, RELAY_SUBPROTOCOL, {
+    const ws = new WebSocket(mobileTransport(this.registration.relayUrl), RELAY_SUBPROTOCOL, {
       headers: machineHeaders(this.options.machine),
       ...mobileAgent(this.registration.relayUrl),
       perMessageDeflate: false,

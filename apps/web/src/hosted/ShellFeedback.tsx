@@ -23,6 +23,7 @@ function pairing(state: PairingState): Pick<Source, 'page' | 'connection' | 'ver
 }
 
 export function ShellFeedback({ page, step }: { page?: Source['page']; step?: () => PairingState }) {
+  if (WEB_BUILD.appName) return null;
   return (
     <FeedbackLink
       className="mt-3 w-full text-muted-foreground"

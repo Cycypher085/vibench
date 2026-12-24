@@ -18,6 +18,8 @@ if (dir && process.env.VIBENCH_MOBILE_DIR) {
     const { relayUrl, hostId, credential } = JSON.parse(readFileSync(file, 'utf8'));
     let webOrigin = 'http://localhost:4623';
     const cloud = process.env.VIBENCH_SYNTHETIC_EDGE;
+    const label = cloud ? process.env.VIBENCH_COMPANION_NAME : undefined;
+    if (label !== undefined) expect(label).toMatch(/^[\p{L}\p{N}][\p{L}\p{N} -]{0,23}$/u);
     const clean: Array<() => unknown> = [];
     if (cloud) {
       expect(cloud).toMatch(/^[a-f0-9]{10}$/);
@@ -36,11 +38,12 @@ if (dir && process.env.VIBENCH_MOBILE_DIR) {
           process.env.VIBENCH_MOBILE_DIR = previous;
           rmSync(temp, { recursive: true, force: true });
         });
-        for (const t of ['assistant', 'codex'] as const) clean.push(await syntheticMobile(temp, t));
+        for (const t of ['assistant', 'codex'] as const) clean.push(await syntheticMobile(temp, t, label));
       }
       const server = await hostedServer({
         relayStateDir: joinedHost({ relayUrl, hostId, credential }),
         webOrigin,
+        ...(label && { hostName: 'Mac', passkeyDisplayName: label }),
       });
       await server.connectDispatcher();
       if (cloud) {

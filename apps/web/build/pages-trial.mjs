@@ -14,6 +14,8 @@ privateFile(dir, true);
 const route = process.env.VIBENCH_MOBILE_RELAY_PROXY;
 if (route) assert(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(route));
 const options = route ? { proxy: { server: route } } : {};
+const brand = process.env.VIBENCH_COMPANION_NAME;
+const assistant = brand || '助手';
 const n = process.argv[2];
 assert(n === '--preflight' || /^(?:[1-9]|1[0-2])$/.test(n));
 const LAB = join(dir, 'proof-' + n);
@@ -40,6 +42,17 @@ if (n === '--preflight') {
       await page.screenshot({ path: LAB + '/webkit-' + standalone + '.png' });
       assert(t.includes('连接你的 Mac'));
       assert.equal(sockets, 0);
+      if (brand) {
+        assert.equal(await page.title(), brand);
+        assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'), brand);
+        assert.doesNotMatch(t, /vibench|测试/i);
+        assert.ok(t.includes(brand));
+        if (process.env.VIBENCH_PAGE_RELAY === '1') {
+          await page.getByRole('button', { name: '检查连接' }).click();
+          await page.getByText('中转已连通', { exact: false }).waitFor({ timeout: 12000 });
+          assert.equal(sockets, 1);
+        }
+      }
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await ctx.close();
     }
@@ -80,6 +93,8 @@ if (n === '--preflight') {
     if (r.status() >= 400) console.log('status', r.status(), r.request().resourceType());
   });
   page.on('websocket', (w) => {
+    if (process.env.VIBENCH_PAGE_RELAY === '1' && !opened)
+      assert.equal(w.url(), origin.replace('https:', 'wss:') + '/ws');
     cur = w;
     warmed = Date.now();
     const i = ++opened;
@@ -111,7 +126,10 @@ if (n === '--preflight') {
     }
     throw Error('no steady socket yet');
   };
-  const snap = async (k) => page.screenshot({ path: LAB + '/proof-' + n + '-' + k + '.png' });
+  const snap = async (k) => {
+    if (brand) assert.doesNotMatch(await page.locator('body').innerText(), /vibench|测试/i);
+    await page.screenshot({ path: LAB + '/proof-' + n + '-' + k + '.png' });
+  };
   const title = (t) => page.getByText(t, { exact: true }).first().waitFor({ timeout: 45000 });
   try {
     // Match Home Screen launch: paste the link in the PWA instead of opening it in Safari.
@@ -143,14 +161,14 @@ if (n === '--preflight') {
     await btn('关闭').click();
     console.log('paired');
     await settled();
-    await field('发给 助手').fill('第一次联调');
-    await btn('发送给 助手').click();
-    await title('测试回执 · assistant');
+    await field('发给 ' + assistant).fill('第一次联调');
+    await btn('发送给 ' + assistant).click();
+    await title('已收到 · ' + assistant);
     console.log('message');
-    await btn('交给 助手').click();
-    await field('任务范围').fill('做一个测试选择');
+    await btn('交给 ' + assistant).click();
+    await field('任务范围').fill('做一个选择');
     await settled();
-    await btn('确认委派给 助手').click();
+    await btn('确认委派给 ' + assistant).click();
     await page.locator('.attention').waitFor({ timeout: 25000 });
     await btn('展开对话').click();
     await page.waitForTimeout(410);
@@ -164,20 +182,20 @@ if (n === '--preflight') {
     await page.locator('.attention').waitFor({ state: 'hidden', timeout: 20000 });
     await page.locator('.panel').waitFor({ state: 'hidden', timeout: 28000 });
     console.log('answer');
-    await field('发给 助手').fill('未发草稿');
+    await field('发给 ' + assistant).fill('未发草稿');
     await btn('搜索对话').click();
     await field('查找消息').fill('第一次联调');
     assert.equal(await page.locator('.thread .row').count(), 1);
     assert.equal(await page.locator('.compose').isVisible(), false);
     await checkGeometry(page);
     await btn('关闭搜索').click();
-    assert.equal(await field('发给 助手').inputValue(), '未发草稿');
+    assert.equal(await field('发给 ' + assistant).inputValue(), '未发草稿');
     await tab('Codex');
     assert.equal(await field('发给 Codex').inputValue(), '');
     await field('发给 Codex').fill('第二次联调');
     await settled();
     await btn('发送给 Codex').click();
-    await title('测试回执 · codex');
+    await title('已收到 · Codex');
     console.log('second channel');
     await tab('协作');
     await page.locator('summary').filter({ hasText: '移动版 · 首次配对' }).first().waitFor();
@@ -188,15 +206,15 @@ if (n === '--preflight') {
     await page.locator('summary').filter({ hasText: 'sample-assistant' }).first().waitFor();
     await checkGeometry(page);
     await snap('device');
-    await tab('助手');
-    assert.equal(await field('发给 助手').inputValue(), '未发草稿');
+    await tab(assistant);
+    assert.equal(await field('发给 ' + assistant).inputValue(), '未发草稿');
     await page.context().setOffline(true);
     await page.waitForTimeout(500);
-    assert.equal(await btn('发送给 助手').isDisabled(), true);
+    assert.equal(await btn('发送给 ' + assistant).isDisabled(), true);
     await page.context().setOffline(false);
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
     await title('与 Mac 同步');
-    assert.equal(await field('发给 助手').inputValue(), '未发草稿');
+    assert.equal(await field('发给 ' + assistant).inputValue(), '未发草稿');
     assert.equal(await page.locator('article').count(), 1);
     console.log('reload and no duplicate ok');
     await snap('reload');

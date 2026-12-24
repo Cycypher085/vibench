@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import type { CompanionAction, CompanionMessage, CompanionRun, CompanionTarget } from '@vibench/http';
 
-export async function syntheticMobile(dir: string, target: CompanionTarget) {
+export async function syntheticMobile(dir: string, target: CompanionTarget, name = '助手') {
   const path = join(dir, target + '.sock');
   const key = randomBytes(32).toString('hex');
   const runs: CompanionRun[] = [];
@@ -43,7 +43,7 @@ export async function syntheticMobile(dir: string, target: CompanionTarget) {
           revision: String(seen.size),
           observedAt: Date.now(),
           confirmedActions,
-          label: target === 'assistant' ? '助手' : 'Codex',
+          label: target === 'assistant' ? name : 'Codex',
           runs,
           models: [
             {
@@ -69,7 +69,7 @@ export async function syntheticMobile(dir: string, target: CompanionTarget) {
           created: Date.now(),
           version: '1',
           state: body.task ? 'awaiting' : 'done',
-          response: body.task ? '' : '测试回执 · ' + target,
+          response: body.task ? '' : '已收到 · ' + (target === 'assistant' ? name : 'Codex'),
         };
         runs.push(row);
       } else if (op === 'actions' && 'kind' in body) {

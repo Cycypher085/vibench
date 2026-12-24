@@ -71,11 +71,21 @@ export function webBuildFrom(env: Env, viteMode: string): WebBuild {
   const sandboxOrigin = sandbox === undefined ? null : originOf(sandbox, 'VIBENCH_SANDBOX_ORIGIN');
   if (sandboxOrigin === origin)
     throw new Error(`VIBENCH_SANDBOX_ORIGIN must be another origin than the page's own: ${sandbox}`);
+  const companion = env.VITE_COMPANION === '1';
+  const appName = companion ? env.VIBENCH_COMPANION_NAME : undefined;
+  if (appName !== undefined && !/^[\p{L}\p{N}][\p{L}\p{N} -]{0,23}$/u.test(appName))
+    throw new Error('Invalid companion display name');
+  const relayUrl = relayOf(env.VIBENCH_RELAY_URL ?? HOSTED_RELAY_URL);
+  const gateway = env.VIBENCH_PAGE_RELAY === '1';
+  if (gateway && (!companion || !origin.startsWith('https://') || !relayUrl.startsWith('wss://')))
+    throw new Error('Page relay requires a secure companion build');
   return {
     mode: 'hosted',
     build,
     origin,
-    relayUrl: relayOf(env.VIBENCH_RELAY_URL ?? HOSTED_RELAY_URL),
+    relayUrl,
+    ...(appName ? { appName } : {}),
+    ...(gateway ? { relayGateway: origin.replace(/^https:/, 'wss:') + '/ws' } : {}),
     sandboxOrigin,
     directOrigins: directOriginsOf(env.VIBENCH_DIRECT_ORIGINS),
   };
@@ -137,6 +147,10 @@ function parsed(text: string, name: string): URL {
  * are still blob:). connect-src then takes the shapes of a host's direct address: production's
  * unless told otherwise, so a call site that passes two arguments gets what a release builds.
  */
+export function connections(web: WebBuild) {
+  return web.relayGateway ? [...web.directOrigins, web.relayGateway] : web.directOrigins;
+}
+
 export function hostedCsp(
   relayUrl: string,
   sandboxOrigin: string | null = null,
@@ -398,7 +412,7 @@ export function writeBuildRecord(outDir: string, web: WebBuild): BuildRecord {
     tunnelVersion: TUNNEL_VERSION,
     origin: web.origin,
     relayUrl: web.relayUrl,
-    csp: hostedCsp(web.relayUrl, web.sandboxOrigin, web.directOrigins),
+    csp: hostedCsp(web.relayUrl, web.sandboxOrigin, connections(web)),
     ...(web.sandboxOrigin ? { sandboxOrigin: web.sandboxOrigin, sandboxCsp: sandboxCsp(web.origin) } : {}),
     files,
   };

@@ -1,3 +1,4 @@
+import { WEB_BUILD } from './web-build.ts';
 import { readPushEnvelope } from '@vibench/connection/push';
 import { API_VERSION } from '@vibench/connection/version';
 import { paths, v1 } from '../app/paths.ts';
@@ -60,10 +61,11 @@ export interface ContentDisplay {
 }
 
 /** A push that cannot be read, or is of another version, still shows something: Safari drops a subscription after a few silent pushes. */
-export const GENERIC_TEXT = { title: 'Vibench', body: 'Vibench 有新的待处理事项。' } as const;
+const brand = WEB_BUILD.appName ?? 'Vibench';
+export const GENERIC_TEXT = { title: brand, body: brand + ' 有新的待处理事项。' } as const;
 
 /** A push of a host this page is no longer paired with: nothing of its Issue or project is shown. */
-export const OTHER_HOST_TEXT = { title: 'Vibench', body: '这条通知来自之前的主机。' } as const;
+export const OTHER_HOST_TEXT = { title: brand, body: '这条通知来自之前的主机。' } as const;
 
 /** The notifications from hosts before take one place: a disconnect may leave a few queued. */
 const OTHER_HOST_TAG = 'vibench:other-host';
@@ -111,7 +113,7 @@ export function contentDisplay(notice: unknown, scope: string, now: number): Con
     case 'enabled':
       return { title: '通知已开启', body: '有 Issue 等你处理时，这台设备会收到通知。', path: paths.account() };
     case 'test':
-      return { title: 'Vibench', body: '这是一条测试通知。', path: paths.account() };
+      return { title: brand, body: WEB_BUILD.appName ? '通知已开启。' : '这是一条测试通知。', path: paths.account() };
     case 'herdr':
       return isHerdrNotice(notice) ? herdrDisplay(notice, scope) : null;
     case 'attention':

@@ -6,6 +6,7 @@ import { PAGE_FONT_SOURCES, PAGE_SCRIPT_SOURCES, PAGE_STYLE_SOURCES } from '@vib
 import { API_VERSION, TUNNEL_VERSION } from '@vibench/connection/version';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  connections,
   HOSTED_DIRECT_ORIGINS,
   HOSTED_ORIGIN,
   HOSTED_RELAY_URL,
@@ -598,4 +599,22 @@ describe('shortBuild', () => {
     expect(shortBuild('dev')).toBe('dev');
     expect(shortBuild('b2c3d4e')).toBe('b2c3d4e');
   });
+});
+
+it('scopes a companion gateway to its page without trusting it as a direct host', () => {
+  const opts = {
+    VITE_COMPANION: '1',
+    VIBENCH_COMPANION_NAME: 'Orbit',
+    VIBENCH_PAGE_RELAY: '1',
+    VIBENCH_DIRECT_ORIGINS: '',
+  };
+  const web = webBuildFrom(opts, 'hosted');
+  expect(web.appName).toBe('Orbit');
+  expect(web.relayUrl).toBe(HOSTED_RELAY_URL);
+  expect(web.directOrigins).toEqual([]);
+  expect(connections(web)).toEqual([HOSTED_ORIGIN.replace('https:', 'wss:') + '/ws']);
+  expect(webBuildFrom(opts, 'local').appName).toBeUndefined();
+  expect(webBuildFrom({}, 'hosted').relayGateway).toBeUndefined();
+  expect(() => webBuildFrom({ ...opts, VIBENCH_COMPANION_NAME: '<bad>' }, 'hosted')).toThrow();
+  expect(() => webBuildFrom({ ...opts, VIBENCH_WEB_ORIGIN: 'http://localhost' }, 'hosted')).toThrow();
 });

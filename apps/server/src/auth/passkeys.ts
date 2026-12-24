@@ -259,7 +259,7 @@ export class PasskeyService {
     const label = `${user.username} @ ${this.config.hostName}`;
     const options = await generateRegistrationOptions({
       challenge: Buffer.from(this.challenges.issue({ purpose: 'register', linkId: link.id }, binding), 'base64url'),
-      rpName: 'Vibench',
+      rpName: this.config.passkeyDisplayName ?? 'Vibench',
       rpID: identity.rpId,
       userID: new Uint8Array(Buffer.from(await passkeyUserHandle(identity.hostId, user.id), 'base64url')),
       userName: label,

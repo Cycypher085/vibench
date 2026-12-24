@@ -53,7 +53,7 @@ test('requires a bound passkey, projects only the desk and denies terminal and f
   }
 });
 
-import { mobileAgent } from '../src/relay/mobile-agent.ts';
+import { mobileAgent, mobileTransport } from '../src/relay/mobile-agent.ts';
 test('relay proxy is explicit, TLS only and confined to loopback on a mobile host', () => {
   const url = 'wss://relay.example/ws';
   const env = { VIBENCH_MOBILE_RELAY_PROXY: 'http://127.0.0.1:3456' };
@@ -64,4 +64,18 @@ test('relay proxy is explicit, TLS only and confined to loopback on a mobile hos
   for (const proxy of ['http://user@127.0.0.1:5', 'https://elsewhere:3', 'http://127.0.0.1:99999']) {
     expect(() => mobileAgent(url, { ...on, VIBENCH_MOBILE_RELAY_PROXY: proxy })).toThrow();
   }
+});
+
+test('only the paired synthetic origin may carry host traffic', () => {
+  const url = 'wss://vb-relay-abc1234567.lab.workers.dev/ws';
+  const env = {
+    VIBENCH_PAGE_RELAY: '1', VIBENCH_SYNTHETIC_EDGE: 'abc1234567', VIBENCH_EDGE_LAB: 'lab',
+    VIBENCH_MOBILE_DIR: 'demo', VIBENCH_WEB_ORIGIN: 'https://vb-mobile-abc1234567.pages.dev', VIBENCH_RELAY_URL: url,
+  };
+  expect(mobileTransport(url, env)).toBe('wss://vb-mobile-abc1234567.pages.dev/host-ws');
+  expect(mobileTransport(url, { ...env, VIBENCH_PAGE_RELAY: '0' })).toBe(url);
+  expect(mobileTransport(url, { ...env, VIBENCH_EDGE_LAB: '' })).toBe(url);
+  expect(() => mobileTransport(url + '?x', env)).toThrow();
+  expect(() => mobileTransport(url, { ...env, VIBENCH_WEB_ORIGIN: 'https://other.example' })).toThrow();
+  expect(() => mobileTransport(url, { ...env, VIBENCH_SYNTHETIC_EDGE: 'abc1234568' })).toThrow();
 });

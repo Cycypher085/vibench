@@ -4,7 +4,9 @@ import { CautionBox, FaultBox } from '@/components/signals.tsx';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { PairBrand } from './PairBrand.tsx';
+import { WEB_BUILD } from '@/lib/web-build.ts';
+import { RelayCheck } from './RelayCheck.tsx';
+import { PairBrand, mobileTrial } from './PairBrand.tsx';
 import { ApiError } from '@/lib/api/client.ts';
 import { upgradeNotice } from '@/lib/connection/version-notice.ts';
 import { CopyUpgrade } from './CopyUpgrade.tsx';
@@ -154,7 +156,7 @@ function Step({
           body="在另一个标签页里完成的。一个网页同一时间只连一台 Mac，这里的配对没有保存。"
         >
           <Button type="button" size="lg" className="mt-6 w-full" onClick={onReload}>
-            打开{spaced(state.hostName ?? 'Vibench')}
+            打开{spaced(state.hostName ?? WEB_BUILD.appName ?? 'Vibench')}
           </Button>
         </Said>
       );
@@ -194,6 +196,7 @@ function Waiting({
     : notice.body;
   return (
     <Said title={notice.title} body={body}>
+      {state.connection.status === 'relay_unreachable' && <RelayCheck />}
       {notice.retry && (
         <p role="status" className="mt-3 font-mono text-[0.8125rem] text-muted-foreground">
           {notice.retry}
@@ -291,8 +294,10 @@ function Ready({
             {LINK_PROBLEMS[link.code]}
           </p>
           <p>
-            回到 Mac 上 Vibench 的账号页，点「连接新设备」重新生成。这台设备以前连过这台
-            Mac（例如清过网站数据）的话，可以直接用已有的通行密钥登录。
+            {mobileTrial
+              ? '请回到 Mac 重新生成配对链接。'
+              : `回到 Mac 上 ${WEB_BUILD.appName ?? 'Vibench'} 的账号页，点「连接新设备」重新生成。`}
+            这台设备以前连过这台 Mac（例如清过网站数据）的话，可以直接用已有的通行密钥登录。
           </p>
         </CautionBox>
       )}

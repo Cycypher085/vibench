@@ -11,9 +11,13 @@ export function PairBrand() {
   if (import.meta.env.VITE_COMPANION === '1')
     return (
       <div className="mb-brand">
-        <MoonStar aria-hidden="true" />
-        VIBENCH
-        <small>{mobileTrial ? '星蚀 · 测试' : '星蚀'}</small>
+        {WEB_BUILD.appName ? (
+          <img alt="" className="size-9 rounded-[10px]" src="/icons/companion-apple-touch-icon.png" />
+        ) : (
+          <MoonStar aria-hidden="true" />
+        )}
+        {WEB_BUILD.appName ?? 'VIBENCH'}
+        <small>星蚀</small>
       </div>
     );
   return (

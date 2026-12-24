@@ -1,6 +1,7 @@
 import { Check, Copy, Share } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { WEB_BUILD } from '@/lib/web-build.ts';
 import { PairBrand } from './PairBrand.tsx';
 import { BuildLine } from './shell-parts.tsx';
 
@@ -36,7 +37,7 @@ export function SafariFirst({
       <ol className="mt-5 list-decimal space-y-1.5 pl-5 text-[0.9375rem] leading-relaxed">
         <li>拷贝这条配对链接。</li>
         <li>点分享按钮，选「添加到主屏幕」。</li>
-        <li>从主屏幕打开 Vibench，点「通过链接配对」，粘贴。</li>
+        <li>从主屏幕打开 {WEB_BUILD.appName ?? 'Vibench'}，点「通过链接配对」，粘贴。</li>
       </ol>
       <p className="mt-3 text-[0.8125rem] leading-relaxed text-muted-foreground">
         这条链接还没有用掉，在 Mac 上生成后 15 分钟内有效。请当作密码对待，只在自己的设备之间传递。

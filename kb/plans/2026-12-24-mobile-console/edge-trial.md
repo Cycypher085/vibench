@@ -105,3 +105,14 @@ query LabUsage($tag:String!, $ns:String!, $worker:String!, $start:Time!, $end:Ti
 - `pages-trial.mjs` 从首页粘贴链接进入，实测 Chromium 虚拟通行密钥、320/360/390/430 宽度及 844 × 390 横屏、按钮边界和交叠、密度往返、待办与搜索、草稿、双通道和解绑。完整走查通过，期间仍出现约 3 秒断线和重连。WebKit 模拟 Safari 与 standalone 开屏均无配对前中转连接。未覆盖系统剪贴板、真实通行密钥和输入法。
 - R2 已确认字标组件和样式均纳入提交。R10 在首次测量后往返大小视口并旋转，另有独立回环测试模拟可见区域缩小、恢复和输入框、弹层可见性。仍需 iPhone 真机和内嵌页面验证。
 - 远程测试机未配置，改在本机执行 `pnpm typecheck`、`pnpm test --changed f675c97`（5,081 项通过）、`pnpm test:stories`（777 项通过、8 项跳过）。`pnpm test:hosted --changed f675c97` 的 57 项构建检查通过，五个托管文件的 44 项通过，另一个文件的取消验证用例首轮超时，单文件复测 20 通过、1 跳过，见[现场](../../flaky-tests.md)。未把补测记作整组一次通过。
+
+## 同域中转与主屏幕名称 · 2026-12-25 · 试验
+
+基线 `05cce78`。同一台 Mac 上关闭应用代理后首页可用，独立中转域名超时，开启代理后握手成功。网页也可来自离线缓存。这个现象不能确定某部手机的网络状态。
+
+- 托管构建显式设置 `VITE_COMPANION=1`、`VIBENCH_PAGE_RELAY=1` 和新的构建号。[转发文件生成器](../../../apps/web/build/pages-gateway.mjs)的 `gatewayFiles(build, until)` 只接受成对的试验域名及与中转一致的毫秒到期时间。把 worker 和 routes 分别作为应用站部署的 `_worker.js` 与 `_routes.json` 控制文件提交，不得混入静态清单。只匹配 /ws 与 /host-ws。沙箱和中转无需变更。移除时先撤客户端配置，待旧壳更新或到期再撤转发。
+- /ws 只接受同源浏览器，/host-ws 只接受无 Origin 的原生客户端。两者只允许无查询的指定子协议升级。仅传浏览器的 Origin、Upgrade 和固定子协议，不传浏览器 Cookie、授权头或外部指定的目标。浏览器仅为构建指定的中转替换传输入口，升级未成功才在下一次连接切换线路。主机地址直连、配对链接核对、主机公钥校验、加密与请求重放规则不变。「检查连接」只在点击时发起空白握手，随即关闭，不发送任何身份或业务帧，也不能判断 Mac 是否在线。
+- 可选的 `VIBENCH_COMPANION_NAME` 与 `VIBENCH_COMPANION_ICONS` 取公开展示名和干净的 PNG 目录，只读 apple-touch-icon、icon-192、icon-512、icon-maskable-512 四个文件，尺寸分别为 180、192、512、512。构建先换 HTML、清单和图标，再生成离线摘要。合成宿主和验收脚本传相同展示名。普通站点保持原有名称。不在这里保存个人图标、目录、账户或站点。旧主屏幕入口需用新版首页重新添加。演示仅回执，保留示例数据说明。
+- 2026-12-25，Cloudflare 全球 Free，USD，未新增付费资源。转发额外占用 Functions 请求配额，静态文件不走转发。参考 [Pages 高级模式](https://developers.cloudflare.com/pages/functions/advanced-mode/)、[路由](https://developers.cloudflare.com/pages/functions/routing/)和[计费](https://developers.cloudflare.com/pages/functions/pricing/)。
+- `node --test apps/web/build/pages-{gateway,package}.test.mjs` 两项通过。公网 WebKit 模拟 Safari、主屏幕，点击前无长连接，点击后各一次握手。Chromium 虚拟通行密钥在浏览器直连和走代理两种情况下均完成过双路回执、待办、草稿、离线恢复和解绑。前期出现约 3 秒断连，代理注册后等待首页曾超时，独立会话复测通过。随后 Mac 经代理连接独立域名时也出现 TLS 失败，浏览器切换网络仍无法登录。合成宿主也启用 `VIBENCH_PAGE_RELAY=1`，让控制通道和数据通道经同一站点转发，保留原注册与配对 URL。仅在隔离目录、试验编号、站点、已注册中转四者符合条件时生效。最终直连两端仍有超时，代理两端的完整复测通过，期间有短断线。尚未验收实体 iPhone、真实模型和持续稳定性。
+- 未配置远端测试机，回到本机。类型、API 195 指纹、777 项故事通过（跳过 8）。单测中 Web 5,082 项通过，Linux 安装脚本一项超时，补跑该文件 35 项通过。托管六文件 55 项通过，取消通行密钥验证用例超时，停止挂起测试后单文件 20 项通过、1 跳过。已记入[偶发失败](../../flaky-tests.md)。构建首轮发现未配对页提前加载校验库触发 CSP 告警，改用编译期类型核对，保留原策略，重跑 57 项全部通过，相关 Web 单测 166 项通过。R2 已检查新增文件。
