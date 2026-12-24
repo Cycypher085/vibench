@@ -1,3 +1,4 @@
+import * as mobile from './companion.ts';
 import type { StorageDirectory } from '../domain/storage.ts';
 import { switchToWorktreeBody } from './schemas.ts';
 import { serverVersions, versionGate } from './version.ts';
@@ -365,6 +366,11 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
   app.get('/healthz', (c) => c.json({ ok: true }));
 
   const versions = serverVersions(deps.config);
+  const mobileDir=process.env.VIBENCH_MOBILE_DIR;
+  app.use('/api/*', async(c,next)=>{
+    if(mobileDir!==undefined && tunnelContextOf(c.req.raw) && !mobile.permitted(c.req.method,c.req.path)) return c.body(null,403);
+    return next()
+  });
   app.use('/api/*', versionGate(versions));
 
   // Reject other listeners and mixed credentials before the ordinary cookie / bearer selection.
@@ -423,6 +429,25 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
     c.set('authenticated', authenticated);
     c.set('user', authenticated.user);
     return next();
+  });
+
+  app.use('/api/companion/*',async(c,next)=>{
+    c.header('Cache-Control','no-store');
+    if(!mobileDir||!tunnelContextOf(c.req.raw)||!c.get('authenticated')?.passkeyId)return c.body(null,403);
+    return next()
+  });
+  const paired=(c:Ctx)=>c.get('authenticated').passkeyId!;
+  app.get('/api/companion/snapshot',c=>mobile.forward(mobileDir!,paired(c),'snapshot',parse(mobile.snapshot,c.req.query())));
+  app.get('/api/companion/asset',c=>mobile.forward(mobileDir!,paired(c),'asset',parse(mobile.asset,c.req.query())));
+  app.post('/api/companion/messages',async c=>mobile.forward(mobileDir!,paired(c),'messages',await readBody(c,mobile.message)));
+  app.post('/api/companion/actions',async c=>mobile.forward(mobileDir!,paired(c),'actions',await readBody(c,mobile.action)));
+  app.get('/api/companion/desk', c=>{
+    const {projects:all,cards}=issues.listWorkbench();
+    return c.json({
+      projects:all.slice(0,100).map(p=>({id:p.id,title:p.name})),
+      issues:cards.slice(0,100).map(({issue:i})=>({id:i.id,title:i.title,state:i.run.status})),
+      coordinators:deps.coordinator.list(c.get('user').id).coordinators.slice(0,100).map(t=>({id:t.id,title:t.title??'Coordinator',state:t.state})),
+    } satisfies import('@vibench/http').CompanionDesk)
   });
 
   const usageSource = (c: Ctx) => {

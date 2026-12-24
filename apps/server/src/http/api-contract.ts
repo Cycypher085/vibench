@@ -2705,3 +2705,10 @@ export const API_STREAM_SESSIONS = {
 export const API_COORDINATOR_END_CAUSE = {
   entry: { kind: 'system.event', event: 'coordinator_ended', cause: ['system_upgrade'], optional: true },
 } as const;
+
+/** API 192. Optional companion profile. No fallback to normal execution routes. */
+export const API_COMPANION = {
+  reads: 'GET /companion/{snapshot?target,asset?slot&offset,desk}, paired channel only, no store',
+  writes: 'POST /companion/{messages,actions}, UUID, thread and generation, answer/cancel require target version',
+  stale: '409 conflicts, 503 unconfirmed. Reconcile with a snapshot. Never replay automatically.',
+} as const;

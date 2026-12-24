@@ -1,0 +1,145 @@
+import { z } from 'zod';
+import { lstatSync, readFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+
+export function permitted(method: string, path: string) {
+  if (method === 'GET')
+    return /^\/api\/(?:version|auth\/(?:me|methods)|companion\/(?:snapshot|asset|desk))$/.test(path);
+  return (
+    method === 'POST' &&
+    /^\/api\/(?:auth\/(?:logout|passkey\/(?:login(?:\/options)?|link|register(?:\/options)?))|companion\/(?:messages|actions))$/.test(
+      path,
+    )
+  );
+}
+const id = z.string().regex(/^[a-zA-Z0-9_.:-]{1,128}$/),
+  target = z.enum(['assistant', 'codex']);
+const scope = { target, threadId: id, generation: id, requestId: z.string().uuid() };
+const text = z
+  .string()
+  .min(1)
+  .max(4000)
+  .refine((v) => !!v.trim());
+export const message = z
+  .object({ ...scope, text, task: z.enum(['draft', 'review', 'inquiry']).optional() })
+  .strict()
+  .refine((v) => !v.task || v.target === 'assistant');
+export const action = z
+  .object({ ...scope, kind: z.enum(['answer', 'cancel']), targetId: id, version: id, answer: text.optional() })
+  .strict()
+  .refine((v) =>
+    v.kind === 'answer' ? v.target === 'assistant' && !!v.answer && v.answer.length <= 600 : v.answer === undefined,
+  );
+export const snapshot = z.object({ target }).strict();
+export const asset = z
+  .object({ slot: z.enum(['poster', 'film', 'icon']), offset: z.coerce.number().int().min(0).max(10000000) })
+  .strict();
+const digest = z.string().regex(/^[0-9a-f]{64}$/);
+const media = z.object({ size: z.number().int().min(1).max(10000000), sha256: digest });
+const run = z.object({
+  id,
+  version: id,
+  title: z.string(),
+  task: z.boolean(),
+  created: z.number(),
+  state: id,
+  response: z.string().optional(),
+});
+const call = z.object({ id, started: z.number(), ended: z.number().optional(), state: id, runIds: z.array(id) });
+const model = z.object({
+  id: z.string(),
+  availability: z.enum(['available', 'unknown']),
+  source: z.enum(['cloud', 'local']),
+  resident: z.boolean().nullable(),
+  calls: z.array(call),
+  efforts: z.array(id).optional(),
+});
+const view = z.object({
+  target,
+  label: z.string().max(32),
+  revision: id,
+  threadId: id,
+  generation: id,
+  observedAt: z.number(),
+  runs: z.array(run).max(120),
+  models: z.array(model),
+  waiting: z.array(z.object({ id, title: z.string(), options: z.array(z.string()) })),
+  assets: z.object({ poster: media.optional(), film: media.optional(), icon: media.optional() }).optional(),
+});
+const receipt = z.object({ requestId: id, messageId: id, state: id });
+const chunk = z.object({
+  offset: z.number(),
+  data: z
+    .string()
+    .max(300000)
+    .regex(/^[a-zA-Z0-9+/]+=*$/),
+});
+function local(dir: string, name: string, device: string, op: string, body: object) {
+  const socketPath = join(dir, name + '.sock'),
+    key = join(dir, name + '.key');
+  for (const path of [dir, socketPath, key]) {
+    const s = lstatSync(path);
+    if (
+      s.uid !== process.getuid!() ||
+      s.mode & 0o077 ||
+      !(path === dir ? s.isDirectory() : path === key ? s.isFile() : s.isSocket())
+    )
+      throw Error('private transport required');
+  }
+  const secret = readFileSync(key, 'utf8');
+  if (!/^[0-9a-f]{64}$/.test(secret)) throw Error('unavailable');
+  return new Promise<{ status: number; data: string }>((resolve, reject) => {
+    const req = request(
+      {
+        socketPath,
+        method: 'POST',
+        path: '/',
+        agent: false,
+        signal: AbortSignal.timeout(9000),
+        headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },
+      },
+      (res) => {
+        let data = '';
+        res.setEncoding('utf8');
+        res.on('error', reject);
+        res.on('data', (s) => {
+          data += s;
+          if (data.length > 1000000) req.destroy(Error('oversize'));
+        });
+        res.on('end', () => resolve({ status: res.statusCode ?? 500, data }));
+      },
+    );
+    req.on('error', reject);
+    req.end(JSON.stringify({ device, op, body }));
+  });
+}
+export async function forward(
+  dir: string,
+  passkey: string,
+  op: 'messages' | 'actions' | 'snapshot' | 'asset',
+  body: { target?: 'codex' | 'assistant'; requestId?: string; offset?: number },
+) {
+  const fail = (status: number) =>
+    Response.json({ code: 'companion_unavailable', message: '请核对当前会话与回执' }, { status });
+  try {
+    const name = op === 'asset' ? 'assistant' : body.target;
+    if (!name) return fail(400);
+    const device = createHash('sha256')
+      .update('mobile-v1\0' + passkey)
+      .digest('hex');
+    const { status, data } = await local(dir, name, device, op, body);
+    if (status !== 200) return fail([400, 403, 409, 429].includes(status) ? status : 503);
+    const value = JSON.parse(data);
+    if (op === 'snapshot' && (value.target !== name || Math.abs(Date.now() - value.observedAt) > 30000))
+      return fail(503);
+    if (op === 'asset' ? value.offset !== body.offset : op !== 'snapshot' && value.requestId !== body.requestId)
+      return fail(503);
+    return Response.json((op === 'snapshot' ? view : op === 'asset' ? chunk : receipt).parse(value), {
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  } catch {
+    return fail(503);
+  }
+}
