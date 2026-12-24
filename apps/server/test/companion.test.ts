@@ -40,7 +40,9 @@ test('requires a bound passkey, projects only the desk and denies terminal and f
     expect((await guest.request('GET', '/api/companion/desk')).status).toBe(401);
     const { device } = await registerDevice(server);
     expect((await device.request('GET', '/api/companion/desk')).status).toBe(200);
-    expect((await device.request('GET', '/api/projects')).status).toBe(403);
+    const denied = await device.request('GET', '/api/projects');
+    expect(denied.status).toBe(403);
+    expect(denied.headers.get('x-vibench-api-version')).toBeTruthy();
     expect((await device.request('POST', '/api/coordinators', {})).status).toBe(403);
     expect((await device.request('GET', '/api/companion/snapshot?target=assistant')).status).toBe(503);
     expect((await device.request('POST', '/api/companion/messages', { op: 'anything' })).status).toBe(400);

@@ -1,3 +1,5 @@
+import { writeFileSync, lstatSync } from 'node:fs';
+import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { createHash, randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -19,7 +21,12 @@ const script = (
   })
 ).outputFiles[0].text;
 const token = () => randomBytes(32).toString('base64url');
-const origin = 'https://client.example',
+const lab = process.argv.includes('--lab') ? process.env.VIBENCH_EDGE_LAB : undefined;
+if (lab) {
+  const st = lstatSync(lab);
+  assert.ok(st.isDirectory() && st.uid === process.getuid() && !(st.mode & 0o077));
+}
+const origin = lab ? 'http://localhost:4623' : 'https://client.example',
   invite = 'ri_' + token();
 const bindings = {
   WEB_ORIGIN: origin,
@@ -30,6 +37,7 @@ const bindings = {
 };
 const mf = new Miniflare(
   convertV4MiniflareOptions({
+    ...(lab ? { host: '127.0.0.1', port: 15987 } : {}),
     modules: true,
     compatibilityFlags: ['nodejs_compat'],
     script,
@@ -88,62 +96,82 @@ try {
   const replay = await open();
   replay.send({ kind: 'join', invite });
   assert.equal((await replay.read()).code, 'invite_used');
-  const versions = { apiVersion: 1, tunnelVersion: 1, dispatcherProtocolVersion: 1, build: 'test' };
-  const login = { kind: 'host', hostId, credential, versions };
-  const f = await open(true);
-  f.send(login);
-  assert.equal((await f.read()).kind, 'error');
-  let host = await open();
-  host.send(login);
-  assert.equal((await host.read()).kind, 'host_ready');
-  host.ws.send(JSON.stringify({ kind: 'ping', nonce: 'abc' }));
-  assert.equal((await host.read()).kind, 'pong');
-  const pair = async () => {
-    const mobile = await open(true);
-    mobile.send({ kind: 'device', hostId });
-    const { connectionId, generation, attachToken } = await host.read();
-    const join = { kind: 'attach', hostId, connectionId, generation, attachToken };
-    const attach = await open();
-    attach.send(join);
-    assert.equal((await attach.read()).kind, 'paired');
-    assert.equal((await mobile.read()).connectionId, connectionId);
-    const old = await open();
-    old.send(join);
-    assert.equal((await old.read()).code, 'attach_invalid');
-    return { mobile, attach, connectionId };
-  };
-  const { mobile, attach } = await pair();
-  const k = randomBytes(32),
-    init = createInitiator(x25519.getPublicKey(k)),
-    resp = createResponder(k);
-  mobile.send(init.start());
-  const { reply, transport } = resp.accept(await attach.read());
-  attach.send(reply);
-  const ct = init.finish(await mobile.read());
-  const body = Buffer.from('only-endpoints-can-read');
-  mobile.send(ct.seal(body));
-  assert.deepEqual(Buffer.from(transport.open(await attach.read())), body);
-  attach.send(transport.seal(body));
-  assert.deepEqual(Buffer.from(ct.open(await mobile.read())), body);
-  const ns = await mf.getDurableObjectNamespace('ROOM'),
-    stub = ns.get(ns.idFromName('personal-v1'));
-  const stats = await (await stub.fetch('http://internal/usage')).json();
-  assert.ok(stats.bytes > 0);
-  assert.ok(!JSON.stringify(stats).includes(credential));
-  mobile.send(new Uint8Array(65536));
-  assert.equal(await new Promise((ok) => mobile.ws.once('close', ok)), 4400);
-  const again = await open();
-  again.send(login);
-  assert.equal((await again.read()).kind, 'host_ready');
-  host = again;
-  const p = await pair();
-  const closed = new Promise((ok) => p.mobile.ws.once('close', ok));
-  await stub.fetch('http://internal/revoke', { method: 'POST' });
-  assert.equal(await closed, 4403);
-  const stale = await open();
-  stale.send(login);
-  assert.equal((await stale.read()).code, 'host_revoked');
-  console.log('origin, credentials, one-use attach, Noise, oversize, reconnect, revoke OK', stats);
+  if (lab) {
+    writeFileSync(join(lab, 'reg'), JSON.stringify({ relayUrl: url.href, hostId, credential }), {
+      mode: 0o600,
+      flag: 'wx',
+    });
+    console.log('loopback relay ready');
+    const ns = await mf.getDurableObjectNamespace('ROOM'),
+      stub = ns.get(ns.idFromName('personal-v1'));
+    const report = async () => {
+      const r = await stub.fetch('http://internal/usage');
+      console.log('aggregate', await r.json());
+    };
+    process.on('SIGUSR2', report);
+    await new Promise((done) => {
+      process.once('SIGINT', done);
+      process.once('SIGTERM', done);
+    });
+    await report();
+  } else {
+    const versions = { apiVersion: 1, tunnelVersion: 1, dispatcherProtocolVersion: 1, build: 'test' };
+    const login = { kind: 'host', hostId, credential, versions };
+    const f = await open(true);
+    f.send(login);
+    assert.equal((await f.read()).kind, 'error');
+    let host = await open();
+    host.send(login);
+    assert.equal((await host.read()).kind, 'host_ready');
+    host.ws.send(JSON.stringify({ kind: 'ping', nonce: 'abc' }));
+    assert.equal((await host.read()).kind, 'pong');
+    const pair = async () => {
+      const mobile = await open(true);
+      mobile.send({ kind: 'device', hostId });
+      const { connectionId, generation, attachToken } = await host.read();
+      const join = { kind: 'attach', hostId, connectionId, generation, attachToken };
+      const attach = await open();
+      attach.send(join);
+      assert.equal((await attach.read()).kind, 'paired');
+      assert.equal((await mobile.read()).connectionId, connectionId);
+      const old = await open();
+      old.send(join);
+      assert.equal((await old.read()).code, 'attach_invalid');
+      return { mobile, attach, connectionId };
+    };
+    const { mobile, attach } = await pair();
+    const k = randomBytes(32),
+      init = createInitiator(x25519.getPublicKey(k)),
+      resp = createResponder(k);
+    mobile.send(init.start());
+    const { reply, transport } = resp.accept(await attach.read());
+    attach.send(reply);
+    const ct = init.finish(await mobile.read());
+    const body = Buffer.from('only-endpoints-can-read');
+    mobile.send(ct.seal(body));
+    assert.deepEqual(Buffer.from(transport.open(await attach.read())), body);
+    attach.send(transport.seal(body));
+    assert.deepEqual(Buffer.from(ct.open(await mobile.read())), body);
+    const ns = await mf.getDurableObjectNamespace('ROOM'),
+      stub = ns.get(ns.idFromName('personal-v1'));
+    const stats = await (await stub.fetch('http://internal/usage')).json();
+    assert.ok(stats.bytes > 0);
+    assert.ok(!JSON.stringify(stats).includes(credential));
+    mobile.send(new Uint8Array(65536));
+    assert.equal(await new Promise((ok) => mobile.ws.once('close', ok)), 4400);
+    const again = await open();
+    again.send(login);
+    assert.equal((await again.read()).kind, 'host_ready');
+    host = again;
+    const p = await pair();
+    const closed = new Promise((ok) => p.mobile.ws.once('close', ok));
+    await stub.fetch('http://internal/revoke', { method: 'POST' });
+    assert.equal(await closed, 4403);
+    const stale = await open();
+    stale.send(login);
+    assert.equal((await stale.read()).code, 'host_revoked');
+    console.log('origin, credentials, one-use attach, Noise, oversize, reconnect, revoke OK', stats);
+  }
 } finally {
   for (const ws of sockets) ws.terminate();
   await mf.dispose();

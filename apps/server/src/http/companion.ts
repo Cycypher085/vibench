@@ -122,7 +122,7 @@ export async function forward(
   body: { target?: 'codex' | 'assistant'; requestId?: string; offset?: number },
 ) {
   const fail = (status: number) =>
-    Response.json({ code: 'companion_unavailable', message: '请核对当前会话与回执' }, { status });
+    Response.json({ error: { code: 'companion_unavailable', message: '请核对当前会话与回执' } }, { status });
   try {
     const name = op === 'asset' ? 'assistant' : body.target;
     if (!name) return fail(400);

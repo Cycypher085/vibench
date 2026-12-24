@@ -120,8 +120,16 @@ export class Room extends DurableObject<Config> {
   fetch(req: Request) {
     // Only a binding can reach management. Public entry never forwards these paths.
     const url = new URL(req.url);
-    if (url.hostname === 'internal' && url.pathname === '/usage')
-      return Response.json(this.sql.exec('SELECT * FROM daily ORDER BY day DESC LIMIT 1').toArray()[0] ?? {});
+    if (url.hostname === 'internal' && url.pathname === '/usage') {
+      const stats = this.sql
+        .exec<{ upgrades: number; messages: number }>('SELECT * FROM daily ORDER BY day DESC LIMIT 1')
+        .toArray()[0];
+      const ratio = stats ? (stats.upgrades + stats.messages) / 80000 : 0;
+      return Response.json({
+        ...stats,
+        level: ratio >= 1 ? 'stop' : ratio >= 0.9 ? 'reduce' : ratio >= 0.7 ? 'warn' : 'normal',
+      });
+    }
     if (url.hostname === 'internal' && url.pathname === '/revoke' && req.method === 'POST') {
       this.sql.exec('UPDATE host SET revoked=1 WHERE id=1');
       for (const s of this.all()) this.close(s, 'host_revoked');
@@ -196,7 +204,7 @@ export class Room extends DurableObject<Config> {
       if (s.readyState !== 1) return;
       const m = meta(s),
         now = Date.now(),
-        size = typeof data === 'string' ? data.length : data.byteLength;
+        size = typeof data === 'string' ? new TextEncoder().encode(data).length : data.byteLength;
       if (now - m.window >= 1000) {
         m.window = now;
         m.count = m.bytes = 0;

@@ -2712,3 +2712,6 @@ export const API_COMPANION = {
   writes: 'POST /companion/{messages,actions}, UUID, thread and generation, answer/cancel require target version',
   stale: '409 conflicts, 503 unconfirmed. Reconcile with a snapshot. Never replay automatically.',
 } as const;
+
+/** API 193. Project association, timestamp, attention count and recent summary. */
+export const API_COMPANION_DESK = 'desk issues and coordinators carry projectId, updatedAt, attention, recap?';
