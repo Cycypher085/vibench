@@ -52,3 +52,16 @@ test('requires a bound passkey, projects only the desk and denies terminal and f
     else process.env.VIBENCH_MOBILE_DIR = before;
   }
 });
+
+import { mobileAgent } from '../src/relay/mobile-agent.ts';
+test('relay proxy is explicit, TLS only and confined to loopback on a mobile host', () => {
+  const url = 'wss://relay.example/ws';
+  const env = { VIBENCH_MOBILE_RELAY_PROXY: 'http://127.0.0.1:3456' };
+  expect(mobileAgent(url, env)).toEqual({});
+  const on = { ...env, VIBENCH_MOBILE_DIR: '/tmp/test' };
+  expect(mobileAgent('ws://localhost:15987/ws', on)).toEqual({});
+  expect(mobileAgent(url, on).agent).toBeTruthy();
+  for (const proxy of ['http://user@127.0.0.1:5', 'https://elsewhere:3', 'http://127.0.0.1:99999']) {
+    expect(() => mobileAgent(url, { ...on, VIBENCH_MOBILE_RELAY_PROXY: proxy })).toThrow();
+  }
+});

@@ -1,6 +1,7 @@
 import type { RelayData } from './data.ts';
 import { machineHeaders } from './machine.ts';
 import WebSocket from 'ws-npm';
+import { mobileAgent } from './mobile-agent.ts';
 import { randomUUID } from 'node:crypto';
 import type { VersionInfo } from '@vibench/http';
 import {
@@ -103,6 +104,7 @@ export class Connector {
       rejectAt = Date.now();
     const ws = new WebSocket(this.registration.relayUrl, RELAY_SUBPROTOCOL, {
       headers: machineHeaders(this.options.machine),
+      ...mobileAgent(this.registration.relayUrl),
       perMessageDeflate: false,
       maxPayload: RELAY_JSON_MAX_BYTES,
       handshakeTimeout: 5000,

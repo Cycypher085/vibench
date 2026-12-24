@@ -1,4 +1,5 @@
 import WebSocket from 'ws-npm';
+import { mobileAgent } from './mobile-agent.ts';
 import {
   RELAY_PROTOCOL,
   RELAY_SUBPROTOCOL,
@@ -124,6 +125,7 @@ class DataConnection {
     );
     try {
       ws = new WebSocket(registration.relayUrl, RELAY_SUBPROTOCOL, {
+        ...mobileAgent(registration.relayUrl),
         perMessageDeflate: false,
         maxPayload: MAX_RECORD_BYTES,
         handshakeTimeout: 5000,

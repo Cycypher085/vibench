@@ -64,6 +64,7 @@ const view = z.object({
   generation: id,
   observedAt: z.number(),
   runs: z.array(run).max(120),
+  confirmedActions: z.array(z.string().uuid()).max(32).optional(),
   models: z.array(model),
   waiting: z.array(z.object({ id, title: z.string(), options: z.array(z.string()) })),
   assets: z.object({ poster: media.optional(), film: media.optional(), icon: media.optional() }).optional(),
