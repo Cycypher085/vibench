@@ -1,0 +1,846 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  Bell,
+  ChevronRight,
+  CodeXml,
+  History,
+  MessageCircleMore,
+  Monitor,
+  MoonStar,
+  PenLine,
+  Search,
+  SendHorizontal,
+  Sparkles,
+  Users,
+  X,
+  SlidersHorizontal,
+  ChevronDown,
+} from 'lucide-react';
+import type { CompanionMessage, CompanionAction, CompanionRun, CompanionTarget } from '@vibench/http';
+import { api, companionHost as host, disconnectHere } from '@/app/runtime.ts';
+import { settings, choose, scopeKey, canWrite, read, save, type Tab, type Theme } from './state.ts';
+import { Art, useAssets } from './Art.tsx';
+import { localId } from '@/lib/local-id.ts';
+import './mobile.css';
+// UUID v4 on browsers without randomUUID, using the shared secure byte source.
+function requestUuid() {
+  const h = localId();
+  return [
+    h.slice(0, 8),
+    h.slice(8, 12),
+    '4' + h.slice(13, 16),
+    (8 + (parseInt(h[16]!, 16) & 3)).toString(16) + h.slice(17, 20),
+    h.slice(20),
+  ].join('-');
+}
+const base = 'console.v1/' + host + '/';
+const labels: Record<string, string> = {
+  running: '进行中',
+  queued: '排队中',
+  awaiting: '等你决定',
+  done: '完成',
+  cancelled: '已取消',
+  failed: '未完成',
+  stopping: '正在停止',
+  timeout: '超时',
+  open: '进行中',
+  ended: '已结束',
+  draft: '草稿',
+  waiting: '等待中',
+};
+const stage = (s: string) => labels[s] ?? s;
+const time = (ms: number) => new Date(ms).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+const active = (r: CompanionRun) => ['running', 'queued', 'awaiting'].includes(r.state);
+const greeting = () => {
+  const h = new Date().getHours();
+  return h < 5 ? '夜深了' : h < 11 ? '早上好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
+};
+function useView(target: CompanionTarget, visible: boolean) {
+  return useQuery({
+    queryKey: ['mobile', host, target],
+    queryFn: ({ signal }) => api.companion.snapshot(target, signal),
+    retry: false,
+    refetchInterval: (q) =>
+      visible ? (q.state.data?.runs.some((r) => r.state === 'running' || r.state === 'queued') ? 2500 : 18000) : false,
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
+    gcTime: 0,
+  });
+}
+type Sheet =
+  | 'brief'
+  | 'note'
+  | 'task'
+  | 'wait'
+  | 'appearance'
+  | 'run'
+  | 'diagnostic'
+  | 'pending'
+  | 'disconnect'
+  | 'cancel';
+export default function Mobile() {
+  const [tab, pick] = useState<Tab>(() => choose(location.search, read(base + 'tab'))),
+    [theme, setTheme] = useState(() => settings(read('console.style', true)));
+  const [expanded, expand] = useState(false),
+    [search, find] = useState<string | null>(null),
+    [clock, tick] = useState(Date.now);
+  const [sheet, show] = useState<Sheet | null>(() =>
+    new URLSearchParams(location.search).has('question') ? 'wait' : null,
+  );
+  const [selected, select] = useState(new URLSearchParams(location.search).get('question') || '');
+  const [source, setSource] = useState<CompanionTarget>('assistant'),
+    [compact, shrink] = useState(false),
+    [visible, see] = useState(!document.hidden);
+  const [kind, taskKind] = useState<NonNullable<CompanionMessage['task']>>('draft');
+  const [notice, tell] = useState('');
+  const [project, filterProject] = useState('');
+  const [online, network] = useState(navigator.onLine);
+  const modal = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => tell(''), 5000);
+    return () => clearTimeout(id);
+  }, [notice]);
+  useEffect(() => {
+    const el = modal.current;
+    if (el && !el.open) el.showModal();
+    return () => {
+      el?.close();
+    };
+  }, [sheet]);
+  useEffect(() => {
+    function change() {
+      network(navigator.onLine);
+    }
+    window.addEventListener('offline', change);
+    window.addEventListener('online', change);
+    return () => {
+      window.removeEventListener('offline', change);
+      window.removeEventListener('online', change);
+    };
+  }, []);
+  const [, render] = useState(0),
+    [notes, list] = useState(() => read(base + 'notes'));
+  const scroller = useRef<HTMLDivElement>(null),
+    root = useRef<HTMLDivElement>(null),
+    bottom = useRef(true),
+    mutex = useRef(new Set<CompanionTarget>());
+  const a = useView('assistant', visible && tab !== 'codex'),
+    c = useView('codex', visible && (tab === 'codex' || tab === 'device'));
+  const desk = useQuery({
+    queryKey: ['mobile', host, 'desk'],
+    queryFn: ({ signal }) => api.companion.desk(signal),
+    enabled: tab === 'desk',
+    retry: false,
+    refetchInterval: 15000,
+    gcTime: 0,
+  });
+  const target = tab === 'codex' ? 'codex' : 'assistant',
+    query = target === 'codex' ? c : a,
+    v = query.data;
+  const art = useAssets(a.data?.assets, theme.motion === 'still');
+  const name = a.data?.label || '助手',
+    title = target === 'codex' ? 'Codex' : name;
+  const running = a.data?.runs || [],
+    waiting = a.data?.waiting || [],
+    ask = waiting.find((x) => x.id === selected) ?? (!selected ? waiting[0] : undefined);
+  const detail = (source === 'assistant' ? a : c).data?.runs.find((r) => r.id === selected);
+  const messages = v?.runs.filter((r) => !r.task) ?? [];
+  const stale = (q: typeof a) => !online || q.isError || !visible || !q.data || clock - q.dataUpdatedAt >= 30000;
+  const key = (t: CompanionTarget, intent: string) =>
+    scopeKey(host, t, (t === 'codex' ? c : a).data?.generation ?? 'unknown', intent);
+  const draft = key(target, 'message'),
+    text = read(draft);
+  const answerKey = key('assistant', 'answer.' + ask?.id + '.' + running.find((x) => x.id === ask?.id)?.version);
+  const stuck = (t: CompanionTarget) => read(base + t + '/pending');
+  const pending = mutex.current.has(target);
+  const available = (t: CompanionTarget) => {
+    const q = t === 'codex' ? c : a;
+    return canWrite(q.dataUpdatedAt, Date.now(), stale(q), mutex.current.has(t) || !!stuck(t));
+  };
+  const edit = (k: string, value: string) => {
+    save(k, value);
+    render((n) => n + 1);
+  };
+  const position = key(target, 'scroll');
+  useEffect(() => {
+    const q = tab === 'assistant' ? a : c;
+    if ((tab === 'assistant' || tab === 'codex') && Date.now() - q.dataUpdatedAt > 5000) void q.refetch();
+  }, [tab]);
+  useEffect(() => {
+    if (!v) return;
+    const provisional = scopeKey(host, target, 'unknown', 'message');
+    if (read(provisional) && !read(draft)) {
+      save(draft, read(provisional));
+      edit(provisional, '');
+    }
+  }, [draft, v?.generation]);
+  function go(t: Tab) {
+    save(base + 'tab', t);
+    if (location.search) history.replaceState(history.state, '', location.pathname);
+    pick(t);
+    expand(false);
+    find(null);
+    show(null);
+    tell('');
+    bottom.current = true;
+  }
+  function inspect(id: string, t: CompanionTarget = 'assistant') {
+    setSource(t);
+    select(id);
+    show('run');
+  }
+  function style(patch: Partial<Theme>) {
+    const value = { ...theme, ...patch };
+    setTheme(value);
+    save('console.style', JSON.stringify(value), true);
+  }
+  useEffect(() => {
+    const el = root.current!,
+      viewport = visualViewport;
+    function resize() {
+      el.style.height = (viewport?.height ?? innerHeight) + 'px';
+      el.style.top = (viewport?.offsetTop ?? 0) + 'px';
+      shrink((viewport?.height ?? innerHeight) < innerHeight * 0.78);
+    }
+    const changed = () => {
+      see(!document.hidden);
+      tick(Date.now());
+      if (!document.hidden) {
+        void a.refetch();
+        void c.refetch();
+      }
+    };
+    resize();
+    viewport?.addEventListener('resize', resize);
+    viewport?.addEventListener('scroll', resize);
+    document.addEventListener('visibilitychange', changed);
+    const timer = setInterval(() => tick(Date.now()), 2500);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', changed);
+      viewport?.removeEventListener('resize', resize);
+      viewport?.removeEventListener('scroll', resize);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && v) {
+      const old = read(position);
+      el.scrollTop = old ? Number(old) : el.scrollHeight;
+      bottom.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
+    }
+  }, [position, tab]);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && (bottom.current || compact)) el.scrollTop = el.scrollHeight;
+  }, [v?.revision, compact, expanded]);
+  useEffect(() => {
+    for (const t of ['assistant', 'codex'] as const) {
+      const id = stuck(t),
+        data = (t === 'codex' ? c : a).data;
+      if (id && data?.runs.some((r) => r.id === id)) {
+        save(base + t + '/pending', '');
+        if (read(key(t, 'message')) === data.runs.find((r) => r.id === id)?.title) save(key(t, 'message'), '');
+        render((n) => n + 1);
+      }
+    }
+  }, [a.data, c.data]);
+  async function send(
+    t: CompanionTarget,
+    input: string,
+    field: string,
+    task?: CompanionMessage['task'],
+    item?: CompanionRun,
+    cancel = false,
+  ) {
+    const q = t === 'codex' ? c : a,
+      data = q.data;
+    if (!data || !available(t) || (!input.trim() && !cancel)) return;
+    const requestId = requestUuid(),
+      k = base + t + '/pending';
+    const common = { target: t, requestId, generation: data.generation, threadId: data.threadId };
+    const body: CompanionMessage | CompanionAction = item
+      ? {
+          ...common,
+          version: item.version,
+          targetId: item.id,
+          ...(cancel ? { kind: 'cancel' } : { kind: 'answer', answer: input }),
+        }
+      : { ...common, text: input, ...(task ? { task } : {}) };
+    mutex.current.add(t);
+    render((n) => n + 1);
+    save(k, requestId);
+    tell('');
+    try {
+      const receipt = await api.companion.send(body);
+      if (receipt.requestId !== requestId) throw Error();
+      save(k, '');
+      if (field && read(field) === input) edit(field, '');
+      show(null);
+      bottom.current = true;
+      if (item || task) tell(stage(receipt.state) + ' · ' + (t === 'assistant' ? name : 'Codex'));
+    } catch (e) {
+      const status = (e as { status?: number }).status;
+      if (status && [400, 401, 403, 409, 429].includes(status)) {
+        save(k, '');
+        tell('状态已变化，请核对后再操作');
+      } else tell('未收到回执，已停止发送');
+    } finally {
+      await q.refetch();
+      mutex.current.delete(t);
+      render((n) => n + 1);
+    }
+  }
+  const inline = tab === 'assistant' || tab === 'codex';
+  const match = messages.filter((r) =>
+    (r.title + ' ' + r.response).toLowerCase().includes(search?.trim().toLowerCase() || ''),
+  );
+  const nav = [
+    { id: 'assistant', text: name, i: MoonStar },
+    { id: 'codex', text: 'Codex', i: CodeXml },
+    { id: 'desk', text: '协作', i: Users },
+    { id: 'device', text: '设备', i: Monitor },
+  ] as const;
+  const profile = tab === 'assistant' && !expanded && !compact;
+  const stopped = stale(query);
+  const current = running.find((r) => r.id === ask?.id);
+  const tabTitle = nav.find((t) => t.id === tab)!.text;
+  const diag =
+    '请只分析以下状态，给我排查建议。' +
+    (a.isError ? '助手连接异常' : '助手可达') +
+    ' / ' +
+    time(a.dataUpdatedAt || clock) +
+    ' / ' +
+    (detail ? stage(detail.state) : '状态检查');
+  return (
+    <div
+      ref={root}
+      className={
+        'mb-console ' +
+        theme.colour +
+        ' ' +
+        theme.density +
+        (compact ? ' keyboard' : '') +
+        (theme.motion === 'still' ? ' still' : '')
+      }
+    >
+      <div className="mb-frame">
+        <header>
+          <MoonStar />
+          <strong>{tabTitle}</strong>
+          <small>{tab === 'assistant' ? '星 蚀' : tab === 'codex' ? '独立咨询' : '工作台'}</small>
+          <button onClick={() => void query.refetch()} aria-label="刷新连接">
+            <i className={stopped ? '' : 'up'} />
+            {stopped
+              ? v
+                ? '上次 ' + time(v.observedAt)
+                : query.isPending
+                  ? '连接中'
+                  : '暂时离线'
+              : target === 'assistant'
+                ? '与 Mac 同步'
+                : '只读咨询'}
+          </button>
+          <button className="settings" aria-label="外观预览" onClick={() => show('appearance')}>
+            {art.icon ? <img src={art.icon} alt="" /> : <SlidersHorizontal />}
+          </button>
+        </header>
+        {inline ? (
+          <>
+            <div className={'hero ' + (profile ? '' : 'closed')} aria-hidden={!profile} inert={!profile}>
+              <Art art={art} open={() => show('brief')} />
+              <div className="greet">
+                <small>E C L I P S E</small>
+                <h1>{greeting()}</h1>
+                <span>
+                  {new Date(clock).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' })}
+                </span>
+              </div>
+            </div>
+            {tab === 'assistant' && waiting.length > 0 && (
+              <button
+                className="attention"
+                onClick={() => {
+                  select('');
+                  show('wait');
+                }}
+              >
+                <Bell />
+                <b>
+                  {waiting.length} 件{stopped ? '待核对' : '等你处理'}
+                </b>
+                <span>{waiting.map((w) => w.title).join(' · ')}</span>
+                <ChevronRight />
+              </button>
+            )}
+            <div className="line">
+              <button
+                onClick={() => {
+                  find(null);
+                  expand(!expanded);
+                }}
+              >
+                {expanded ? <ChevronDown /> : <MessageCircleMore />}
+                {tab === 'codex' ? '独立上下文 · 无工具' : expanded ? '收起对话' : '展开对话'}
+              </button>
+              <button
+                aria-label="搜索对话"
+                onClick={() => {
+                  find(search === null ? '' : null);
+                  expand(true);
+                }}
+              >
+                <Search />
+              </button>
+            </div>
+            {search !== null && (
+              <input
+                aria-label="查找消息"
+                placeholder="搜索当前话题"
+                autoFocus
+                value={search}
+                onChange={(e) => find(e.target.value)}
+              />
+            )}
+            <div
+              className="scroll thread"
+              ref={scroller}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                bottom.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
+                save(position, bottom.current ? '' : String(el.scrollTop));
+              }}
+            >
+              {search !== null ? (
+                match.map((r) => (
+                  <button
+                    className="row"
+                    key={r.id}
+                    onClick={() => {
+                      bottom.current = false;
+                      find(null);
+                      requestAnimationFrame(() =>
+                        document.getElementById('msg-' + r.id)?.scrollIntoView({ block: 'start' }),
+                      );
+                    }}
+                  >
+                    {r.title.slice(0, 64)}
+                    <ChevronRight />
+                  </button>
+                ))
+              ) : messages.length ? (
+                messages.map((r) => (
+                  <article key={r.id} id={'msg-' + r.id}>
+                    <div className="mine">{r.title}</div>
+                    <div className="answer">
+                      <b>✦</b>
+                      <span>{r.response || (active(r) ? '•••' : stage(r.state))}</span>
+                    </div>
+                    {active(r) && <button onClick={() => inspect(r.id, target)}>{stage(r.state)} · 查看</button>}
+                  </article>
+                ))
+              ) : (
+                <div className="answer welcome">
+                  <b>✦</b>
+                  <span>
+                    {stopped ? '等待连接恢复' : tab === 'codex' ? '想一起推敲哪个问题？' : '我在呢。今天过得怎么样？'}
+                  </span>
+                </div>
+              )}
+            </div>
+            {!compact && tab === 'assistant' && (
+              <div className="quick">
+                <button onClick={() => show('brief')}>
+                  <History />
+                  今日简报
+                </button>
+                <button onClick={() => show('note')}>
+                  <PenLine />
+                  记一笔
+                </button>
+                <button onClick={() => show('task')}>
+                  <Sparkles />
+                  交给 {name}
+                </button>
+              </div>
+            )}
+            {stuck(target) && !pending && (
+              <button className="alert" onClick={() => show('pending')}>
+                核对上次请求 ↗
+              </button>
+            )}
+            {notice && !sheet && <button onClick={() => tell('')}>{notice}</button>}
+            <form
+              className="compose"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send(target, text, draft);
+              }}
+            >
+              <textarea
+                rows={1}
+                maxLength={4000}
+                aria-label={'发给 ' + title}
+                placeholder={'和 ' + title + ' 说点什么…'}
+                value={text}
+                onChange={(e) => edit(draft, e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
+              />
+              <button disabled={!text.trim() || !available(target)} aria-label={'发送给 ' + title}>
+                <SendHorizontal />
+              </button>
+            </form>
+          </>
+        ) : (
+          <div className="scroll panels">
+            {tab === 'device' ? (
+              <>
+                <h2>模型与任务</h2>
+                {([a, c] as const).map((q, i) => (
+                  <section key={i}>
+                    <h3>
+                      {i ? 'Codex' : name} · {stale(q) ? '连接待核对' : '已连接'} {q.data && time(q.data.observedAt)}
+                    </h3>
+                    {q.data?.models.map((m) => (
+                      <details key={m.source + m.id} open={m.calls.some((x) => !x.ended)}>
+                        <summary>
+                          {m.id}
+                          <small>
+                            {m.source === 'local' ? '本地' : '云端'} ·{' '}
+                            {m.availability === 'unknown' ? '可用性未知' : '目录可见'} ·{' '}
+                            {stale(q) ? '活跃情况未知' : m.calls.filter((x) => !x.ended).length + ' 个活跃调用'}
+                          </small>
+                        </summary>
+                        <p>{m.efforts?.join(' / ') || '驻留状态未知'}</p>
+                        {m.calls
+                          .slice()
+                          .reverse()
+                          .map((call) => (
+                            <div key={call.id}>
+                              {!call.ended && stale(q) ? '待核对' : stage(call.state)} ·{' '}
+                              {Math.max(
+                                0,
+                                Math.floor(
+                                  ((call.ended || (stale(q) ? q.data!.observedAt : clock)) - call.started) / 1000,
+                                ),
+                              )}
+                              s · {call.id.slice(0, 7)}
+                              {call.runIds.length
+                                ? call.runIds.map((id) => {
+                                    const r = q.data!.runs.find((x) => x.id === id);
+                                    return r ? (
+                                      <button className="row" key={id} onClick={() => inspect(id, q.data!.target)}>
+                                        {r.title.slice(0, 50)}
+                                        <ChevronRight />
+                                      </button>
+                                    ) : (
+                                      <span key={id}>历史任务</span>
+                                    );
+                                  })
+                                : '未归属'}
+                            </div>
+                          ))}
+                      </details>
+                    ))}
+                  </section>
+                ))}
+                <button
+                  className="row"
+                  onClick={() => {
+                    select('');
+                    show('diagnostic');
+                  }}
+                >
+                  交给 Codex 排查 <ChevronRight />
+                </button>
+                <button className="row" onClick={() => show('appearance')}>
+                  外观预览 <SlidersHorizontal />
+                </button>
+                <button onClick={() => show('disconnect')}>断开这台设备</button>
+              </>
+            ) : (
+              <>
+                <h2>一起推进</h2>
+                <button className="row" onClick={() => show('task')}>
+                  委派新任务 <Sparkles />
+                </button>
+                {running
+                  .filter((r) => r.task)
+                  .map((r) => (
+                    <button className="row" key={r.id} onClick={() => inspect(r.id)}>
+                      {r.title.slice(0, 50)} <small>{stage(r.state)}</small>
+                    </button>
+                  ))}
+                {desk.isError && <button onClick={() => void desk.refetch()}>项目暂时离线 · 重查</button>}
+                {desk.data && (
+                  <>
+                    <select aria-label="当前项目" value={project} onChange={(e) => filterProject(e.target.value)}>
+                      <option value="">全部项目 · {desk.data.projects.length}</option>
+                      {desk.data.projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title}
+                        </option>
+                      ))}
+                    </select>
+                    {(['issues', 'coordinators'] as const).map((group) => {
+                      const items = desk.data[group]
+                        .filter((i) => !project || i.projectId === project)
+                        .sort((x, y) => y.attention - x.attention || y.updatedAt.localeCompare(x.updatedAt));
+                      return (
+                        <section key={group}>
+                          <h3>
+                            {group === 'issues' ? 'Issue' : 'Coordinator'} · {items.length}
+                          </h3>
+                          {items.map((i) => (
+                            <details key={i.id}>
+                              <summary>
+                                {i.title}
+                                <small>
+                                  {desk.data.projects.find((p) => p.id === i.projectId)?.title} · {stage(i.state)}{' '}
+                                  {i.attention > 0 ? ' · ' + i.attention + ' 件待处理' : ''}
+                                </small>
+                              </summary>
+                              <p>{new Date(i.updatedAt).toLocaleString('zh-CN')}</p>
+                              {i.recap && <p>{i.recap}</p>}
+                              <button
+                                onClick={() => {
+                                  const old = read(base + 'task');
+                                  edit(
+                                    base + 'task',
+                                    old + (old ? '\n' : '') + '关于 ' + i.title + '，请帮我梳理下一步。',
+                                  );
+                                  show('task');
+                                }}
+                              >
+                                起草跟进
+                              </button>
+                            </details>
+                          ))}
+                        </section>
+                      );
+                    })}
+                  </>
+                )}
+                <button className="row" onClick={() => show('note')}>
+                  手记 · 当前标签页 <PenLine />
+                </button>
+                <p>{notes}</p>
+              </>
+            )}
+          </div>
+        )}
+        {!compact && (
+          <nav>
+            {nav.map((t) => (
+              <button aria-current={tab === t.id ? 'page' : undefined} key={t.id} onClick={() => go(t.id)}>
+                <t.i />
+                {t.text}
+              </button>
+            ))}
+          </nav>
+        )}
+        {sheet && (
+          <dialog
+            ref={modal}
+            onCancel={() => show(null)}
+            aria-label="操作详情"
+            className="panel"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') show(null);
+            }}
+          >
+            <button className="close" aria-label="关闭" onClick={() => show(null)}>
+              <X />
+            </button>
+            {sheet === 'brief' && (
+              <>
+                <h2>今日简报</h2>
+                <p>{a.data ? '上次同步 ' + time(a.data.observedAt) : '尚未同步'}</p>
+                {running
+                  .filter((r) => active(r) || new Date(r.created).toDateString() === new Date().toDateString())
+                  .reverse()
+                  .map((r) => (
+                    <button className="row" key={r.id} onClick={() => inspect(r.id)}>
+                      {r.title.slice(0, 50)}
+                      <small>{stage(r.state)}</small>
+                    </button>
+                  ))}
+              </>
+            )}
+            {sheet === 'note' && (
+              <>
+                <h2>记一笔</h2>
+                <p>只留在当前标签页</p>
+                <textarea
+                  aria-label="手记"
+                  value={read(base + 'note')}
+                  onChange={(e) => edit(base + 'note', e.target.value)}
+                  maxLength={3000}
+                />
+                <button
+                  className="primary"
+                  disabled={!read(base + 'note').trim()}
+                  onClick={() => {
+                    const s = (read(base + 'note') + '\n' + notes).slice(0, 16000);
+                    save(base + 'notes', s);
+                    list(s);
+                    edit(base + 'note', '');
+                    show(null);
+                  }}
+                >
+                  保存手记
+                </button>
+              </>
+            )}
+            {sheet === 'task' && (
+              <>
+                <h2>交给 {name}</h2>
+                <p>在 Mac 后台执行 · 仅提交下方文字</p>
+                <select aria-label="任务类型" value={kind} onChange={(e) => taskKind(e.target.value as typeof kind)}>
+                  <option value="draft">拟定方案</option>
+                  <option value="review">检查内容</option>
+                  <option value="inquiry">公开资料检索（可能联网）</option>
+                </select>
+                <textarea
+                  aria-label="任务范围"
+                  maxLength={4000}
+                  value={read(base + 'task')}
+                  onChange={(e) => edit(base + 'task', e.target.value)}
+                />
+                <button
+                  disabled={!available('assistant') || !read(base + 'task').trim()}
+                  className="primary"
+                  onClick={() => void send('assistant', read(base + 'task'), base + 'task', kind)}
+                >
+                  确认委派给 {name}
+                </button>
+              </>
+            )}
+            {sheet === 'wait' && (
+              <>
+                <h2>等你决定</h2>
+                {waiting.length > 1 &&
+                  waiting.map((w) => (
+                    <button className="row" key={w.id} onClick={() => select(w.id)}>
+                      {w.title}
+                      <ChevronRight />
+                    </button>
+                  ))}
+                {ask && current ? (
+                  <>
+                    <p>原文 · {current.title}</p>
+                    <h3>{ask.title}</h3>
+                    {ask.options.map((o) => (
+                      <button key={o} onClick={() => edit(answerKey, o)}>
+                        {o}
+                      </button>
+                    ))}
+                    <textarea
+                      aria-label="我的答复"
+                      maxLength={600}
+                      value={read(answerKey)}
+                      onChange={(e) => edit(answerKey, e.target.value)}
+                    />
+                    <button
+                      className="primary"
+                      disabled={!available('assistant') || !read(answerKey).trim()}
+                      onClick={() => void send('assistant', read(answerKey), answerKey, undefined, current)}
+                    >
+                      确认答复
+                    </button>
+                  </>
+                ) : (
+                  <p>{stale(a) ? '等待同步' : '这件事的状态已更新'}</p>
+                )}
+              </>
+            )}
+            {(sheet === 'run' || sheet === 'cancel') && detail && (
+              <>
+                <h2>{sheet === 'cancel' ? '停止这项工作？' : stage(detail.state)}</h2>
+                <p>{detail.title}</p>
+                <p>{detail.response}</p>
+                {detail.state === 'awaiting' && <button onClick={() => show('wait')}>查看追问</button>}
+                {active(detail) && (
+                  <button
+                    disabled={!available(source)}
+                    onClick={() =>
+                      sheet === 'run' ? show('cancel') : void send(source, '', '', undefined, detail, true)
+                    }
+                  >
+                    {sheet === 'run' ? '停止这项工作' : '确认停止 · 尚未完成的部分将中断'}
+                  </button>
+                )}
+              </>
+            )}
+            {sheet === 'diagnostic' && (
+              <>
+                <h2>排查预览</h2>
+                <p>{diag}</p>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    edit(key('codex', 'message'), diag);
+                    go('codex');
+                  }}
+                >
+                  放入 Codex 草稿
+                </button>
+              </>
+            )}
+            {sheet === 'pending' && (
+              <>
+                <h2>等待核对</h2>
+                <p>请求 {stuck(target)} 未确认。请先核对 Mac 上的记录，再解除发送限制。</p>
+                <button onClick={() => void query.refetch()}>刷新回执</button>
+                <button
+                  onClick={() => {
+                    edit(base + target + '/pending', '');
+                    show(null);
+                  }}
+                >
+                  已人工核对
+                </button>
+              </>
+            )}
+            {sheet === 'disconnect' && (
+              <>
+                <h2>解除配对</h2>
+                <p>原任务继续执行，本机需要重新配对。</p>
+                <button onClick={() => void disconnectHere()}>确认断开</button>
+              </>
+            )}
+            {sheet === 'appearance' && (
+              <>
+                <h2>外观预览</h2>
+                <p>仅此设备</p>
+                {(['iris', 'rose', 'jade'] as const).map((x, i) => (
+                  <button key={x} aria-pressed={theme.colour === x} onClick={() => style({ colour: x })}>
+                    {['星紫', '暮玫', '墨玉'][i]}
+                  </button>
+                ))}
+                <button
+                  className="row"
+                  onClick={() => style({ density: theme.density === 'airy' ? 'compact' : 'airy' })}
+                >
+                  间距 · {theme.density === 'airy' ? '舒展' : '紧凑'}
+                </button>
+                <button className="row" onClick={() => style({ motion: theme.motion === 'still' ? 'auto' : 'still' })}>
+                  动效 · {theme.motion === 'still' ? '静止' : '跟随系统'}
+                </button>
+                <button onClick={() => style(settings(''))}>恢复默认</button>
+              </>
+            )}
+            {notice && <p role="status">{notice}</p>}
+          </dialog>
+        )}
+      </div>
+    </div>
+  );
+}

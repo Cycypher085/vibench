@@ -87,6 +87,7 @@ let transport: Transport = {
  * The hosted page's connection to its host, for what the page shows about it, and its offline shell's
  * new versions (lib/shell-update.ts); undefined on the Mac's own page.
  */
+export let companionHost = '';
 export const hosted: { connection: ConnectionControl | undefined; shell: ShellUpdates | undefined } = {
   connection: undefined,
   shell: undefined,
@@ -285,6 +286,7 @@ export function startRuntime(mode: RuntimeMode = { kind: 'local' }): void {
     transport = mode.connection;
     // Its versions come with the tunnel, which every request waits for anyway.
     version.readsAhead = false;
+    companionHost = mode.hostId;
     hosted.connection = mode.connection;
     mode.connection.watch(() => incidents.connection(mode.connection.state.status));
     hosted.shell = mode.shell;

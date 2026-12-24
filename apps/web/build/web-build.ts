@@ -147,6 +147,7 @@ export function hostedCsp(
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
+    "media-src blob:",
     "font-src 'self'",
     ['connect-src', "'self'", new URL(relayUrl).origin, ...directOrigins].join(' '),
     "manifest-src 'self'",

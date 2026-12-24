@@ -1,0 +1,500 @@
+.mb-console {
+  --gold: #ffda91;
+  --top: #17142b;
+  --halo: #422c53;
+  --paper: #f8f3ff;
+  --dim: #c4bcd4;
+  --fine: #ffdfac30;
+  --pad: 16px;
+  position: fixed;
+  inset: 0 0 auto;
+  height: 100dvh;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--paper);
+  background: #0d0b18;
+  font:
+    15px/1.55 -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    sans-serif;
+  color-scheme: dark;
+  &.rose {
+    --top: #291522;
+    --halo: #623343;
+    --gold: #ffc7a5;
+  }
+  &.jade {
+    --top: #0c2229;
+    --halo: #224445;
+    --gold: #dddfac;
+  }
+  &.compact {
+    --pad: 10px;
+  }
+  & .mb-frame {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    max-width: 580px;
+    margin: auto;
+    height: 100%;
+    padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) env(safe-area-inset-bottom)
+      max(16px, env(safe-area-inset-left));
+    background:
+      radial-gradient(ellipse at 78% 28%, var(--halo), transparent 58%),
+      linear-gradient(var(--top), #211a35 52%, #111021 90%);
+  }
+  & svg {
+    width: 19px;
+    height: 19px;
+    stroke-width: 1.6;
+    flex: none;
+  }
+  & button {
+    color: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    min-width: 44px;
+    border: 0;
+    background: none;
+    padding: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  & button:active {
+    opacity: 0.7;
+  }
+  & button:focus-visible,
+  & textarea:focus-visible,
+  & input:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 1px;
+  }
+  & button:disabled {
+    opacity: 0.52;
+    cursor: default;
+  }
+  & header,
+  & .line,
+  & .quick,
+  & nav,
+  & .compose,
+  & .attention {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+  }
+  & header {
+    height: 60px;
+    gap: 9px;
+  }
+  & header > svg {
+    color: var(--gold);
+    width: 26px;
+    height: 26px;
+  }
+  & header strong {
+    color: var(--gold);
+    font:
+      italic 600 28px/1 Georgia,
+      serif;
+    letter-spacing: -0.6px;
+  }
+  & header small {
+    padding-left: 11px;
+    border-left: 1px solid var(--fine);
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+  & header button:first-of-type {
+    margin-left: auto;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  & .settings {
+    margin-right: -5px;
+  }
+  & .settings img {
+    width: 34px;
+    border-radius: 10px;
+  }
+  & i {
+    display: block;
+    border-radius: 100%;
+    width: 7px;
+    height: 7px;
+    background: #baa9bd;
+  }
+  & i.up {
+    background: #8beaca;
+    box-shadow: 0 0 10px #88ffd4;
+  }
+  & .hero {
+    position: relative;
+    margin: 0 -16px;
+    flex: none;
+    height: min(32dvh, 66.67vw, 385px);
+    transition:
+      height 0.35s ease,
+      opacity 0.2s ease;
+  }
+  & .hero.closed {
+    height: 0;
+    opacity: 0;
+    overflow: hidden;
+  }
+  & .sky {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(closest-side at 39% 49%, #ffdb893d, transparent 55%),
+      radial-gradient(ellipse at 60% 40%, #52416d, transparent);
+    mask-image: linear-gradient(transparent, #000 7%, #000 80%, transparent);
+  }
+  & .sky:before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 68% 33%, #1e1935 0 20%, #ffe5b3 20.5%, #bf87ad22 21.4%, transparent 24%),
+      radial-gradient(circle, #fff5 0.6px, transparent 1px) 1px 3px/37px 28px;
+  }
+  & .sky img,
+  & .sky video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  & .sky button {
+    position: absolute;
+    color: var(--gold);
+  }
+  & .motion {
+    top: 6px;
+    right: 8px;
+    border-radius: 50%;
+    background: #1b0f2d66;
+  }
+  & .nova {
+    left: 38.3%;
+    top: 49%;
+    transform: translate(-50%, -50%);
+    font-size: 21px;
+    text-shadow: 0 0 14px #fdb666;
+    animation: glint 3.8s ease-in-out infinite;
+  }
+  & .greet {
+    position: absolute;
+    top: 9%;
+    left: 6%;
+    text-shadow: 0 1px 7px #251328;
+    pointer-events: none;
+  }
+  & .greet small {
+    color: var(--gold);
+    font: 600 12px Georgia;
+    letter-spacing: 2px;
+  }
+  & h1,
+  & h2 {
+    font:
+      600 26px/1.5 Georgia,
+      'Songti SC',
+      serif;
+    letter-spacing: 2px;
+    margin: 2px 0;
+  }
+  & .greet span {
+    font-size: 13px;
+    letter-spacing: 2px;
+  }
+  & .attention {
+    background: #302339ec;
+    border: 1px solid #f0bd6d50;
+    padding: 0 12px;
+    gap: 8px;
+    border-radius: 16px;
+    margin-top: -20px;
+    z-index: 1;
+    font-size: 14px;
+    color: var(--gold);
+  }
+  & .attention span {
+    color: #dfd2e3;
+    flex: 1;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .line {
+    height: 46px;
+    font-size: 13px;
+    color: var(--dim);
+  }
+  & .line button:last-child {
+    margin-right: -10px;
+  }
+  & .line svg,
+  & .quick svg,
+  & .attention svg {
+    width: 16px;
+  }
+  & .scroll {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+    scrollbar-color: #b99fae44 transparent;
+  }
+  & .thread {
+    padding: 0 1px;
+    mask-image: linear-gradient(transparent, #000 13px, #000 calc(100% - 10px), transparent);
+  }
+  & article {
+    padding: var(--pad) 0;
+    white-space: pre-wrap;
+  }
+  & article button,
+  & .alert {
+    color: var(--gold);
+    font-size: 13px;
+  }
+  & .mine {
+    margin: 0 0 12px auto;
+    padding: 10px 14px;
+    max-width: 88%;
+    width: fit-content;
+    border-radius: 18px 18px 4px 18px;
+    background: #ffffff12;
+    border: 1px solid #ffffff0a;
+  }
+  & .answer {
+    display: flex;
+    line-height: 1.85;
+    gap: 9px;
+    font-size: 16px;
+    align-items: baseline;
+  }
+  & .answer b {
+    color: var(--gold);
+    text-shadow: 0 0 12px #ffd996ab;
+    font-size: 21px;
+  }
+  & .welcome {
+    height: 100%;
+    align-items: center;
+    font:
+      600 19px Georgia,
+      'Songti SC',
+      serif;
+    letter-spacing: 1px;
+  }
+  & .quick {
+    height: 47px;
+    padding: 0 4px;
+    font-size: 14px;
+  }
+  & .quick svg {
+    color: var(--gold);
+  }
+  & .compose {
+    gap: 10px;
+    background: #ffffff14;
+    border: 1px solid #ffda9180;
+    border-radius: 26px;
+    padding: 2px 4px 2px 15px;
+    margin-bottom: 11px;
+  }
+  & textarea,
+  & select,
+  & input {
+    color: inherit;
+    display: block;
+    border-radius: 14px;
+    padding: 12px;
+    width: 100%;
+    background: #ffffff0c;
+    border: 1px solid var(--fine);
+    font-size: 16px;
+    resize: none;
+    outline: none;
+  }
+  & .compose textarea {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+    background: none;
+    border: 0;
+    padding: 7px 0;
+    field-sizing: content;
+    max-height: 99px;
+    outline: none;
+  }
+  & .compose button,
+  & button.primary {
+    color: #24162c;
+    background: linear-gradient(135deg, #ffedd3, var(--gold) 55%, #d3995a);
+    border-radius: 25px;
+  }
+  & .compose button:disabled {
+    opacity: 0.85;
+  }
+  & nav {
+    margin: 0 -16px;
+    height: 72px;
+    background: #ffffff07;
+    border-top: 1px solid #fff1;
+  }
+  & nav button {
+    flex-direction: column;
+    flex: 1;
+    color: var(--dim);
+    font-size: 12px;
+    height: 100%;
+  }
+  & nav svg {
+    width: 21px;
+    height: 21px;
+  }
+  & [aria-current='page'],
+  & [aria-pressed='true'] {
+    color: var(--gold);
+    filter: drop-shadow(0 0 8px #ffdb9a60);
+  }
+  & .panel::backdrop {
+    background: #080519aa;
+  }
+  & .panel {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 3;
+    width: 100%;
+    max-width: 580px;
+    margin: 0 auto;
+    max-height: 85dvh;
+    padding: 24px 22px calc(24px + env(safe-area-inset-bottom));
+    border: 1px solid var(--fine);
+    border-radius: 26px 26px 0 0;
+
+    background: linear-gradient(150deg, var(--halo), var(--top) 70%);
+    color: var(--paper);
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+  & .close {
+    position: absolute;
+    right: 14px;
+    top: 15px;
+  }
+  & .panel textarea {
+    margin: 10px 0;
+    min-height: 96px;
+  }
+  & .panel button:not(.row) {
+    padding: 0 13px;
+  }
+  & .panel button.primary {
+    width: 100%;
+    margin-top: 12px;
+  }
+  & h2,
+  & h3 {
+    color: var(--gold);
+  }
+  & h3 {
+    font-size: 15px;
+    margin-bottom: 10px;
+  }
+  & p {
+    margin: 12px 0;
+    color: var(--dim);
+    white-space: pre-wrap;
+  }
+  & section {
+    margin: 14px 0;
+    background: #fff1;
+    border-radius: 20px;
+    padding: var(--pad);
+  }
+  & .row {
+    width: 100%;
+    text-align: left;
+    justify-content: space-between;
+    border-bottom: 1px solid #fff1;
+    padding: 10px 0;
+    overflow-wrap: anywhere;
+  }
+  & details {
+    border-top: 1px solid #ffffff13;
+    padding: 11px 0;
+    font-size: 14px;
+  }
+  & summary {
+    min-height: 36px;
+    cursor: pointer;
+  }
+  & summary small {
+    display: block;
+    font-size: 12px;
+    color: var(--dim);
+    margin-top: 5px;
+  }
+  & .row small {
+    color: var(--gold);
+    white-space: nowrap;
+  }
+  &.keyboard header {
+    height: 46px;
+  }
+  &.still * {
+    animation: none;
+    transition: none;
+  }
+}
+@keyframes glint {
+  50% {
+    text-shadow:
+      0 0 16px #ffe8ba,
+      0 0 30px #ffca6d;
+    color: white;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mb-console * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (max-height: 670px) {
+  .mb-console .hero:not(.closed) {
+    height: 26dvh;
+  }
+  .mb-console nav {
+    height: 58px;
+  }
+  .mb-console .line {
+    height: 39px;
+  }
+}
+@media (max-width: 380px) {
+  .mb-console header {
+    gap: 6px;
+  }
+  .mb-console header small {
+    font-size: 10px;
+  }
+  .mb-console .quick {
+    font-size: 13px;
+  }
+}

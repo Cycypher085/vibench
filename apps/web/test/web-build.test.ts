@@ -221,7 +221,7 @@ describe('topBarFrom', () => {
 describe('CSP', () => {
   it('响应头照总 plan，另加 manifest-src（default-src none 会挡住 manifest）', () => {
     expect(hostedCsp(HOSTED_RELAY_URL)).toBe(
-      "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; " +
+      "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; " +
         "font-src 'self'; connect-src 'self' wss://relay.vibench.dev wss://*.ts.net; manifest-src 'self'; worker-src 'self'; " +
         "frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     );

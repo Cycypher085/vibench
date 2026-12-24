@@ -1,0 +1,26 @@
+import { it, expect } from 'vitest';
+import { settings, choose, scopeKey, canWrite } from '../src/features/companion/state.ts';
+it('drafts are bound to host, destination, topic and intent', () => {
+  const key = scopeKey('host', 'assistant', 'topic', 'message');
+  expect(
+    new Set([
+      key,
+      scopeKey('other', 'assistant', 'topic', 'message'),
+      scopeKey('host', 'codex', 'topic', 'message'),
+      scopeKey('host', 'assistant', 'new', 'message'),
+      scopeKey('host', 'assistant', 'topic', 'note'),
+    ]).size,
+  ).toBe(5);
+});
+it('theme input is data only and the first view honours an explicit waiting link', () => {
+  expect(settings('{"colour":"url(x)","html":"alert(1)","density":99}')).toEqual(settings(''));
+  expect(choose('?question=q', 'codex')).toBe('assistant');
+  expect(choose('', 'codex')).toBe('codex');
+  expect(choose('', null)).toBe('assistant');
+});
+it('stale, errored and ambiguous views cannot write', () => {
+  expect(canWrite(100, 200, false, false)).toBe(true);
+  expect(canWrite(100, 40000, false, false) || canWrite(100, 200, true, false) || canWrite(100, 200, false, true)).toBe(
+    false,
+  );
+});

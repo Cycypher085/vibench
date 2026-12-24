@@ -1,0 +1,42 @@
+export type Tab = 'assistant' | 'codex' | 'desk' | 'device';
+export type Theme = { v: 1; colour: 'iris' | 'jade' | 'rose'; density: 'airy' | 'compact'; motion: 'auto' | 'still' };
+export function settings(input: string): Theme {
+  const base: Theme = { v: 1, colour: 'iris', density: 'airy', motion: 'auto' };
+  try {
+    const { v, colour, density, motion } = JSON.parse(input);
+    if (
+      v === 1 &&
+      ['iris', 'jade', 'rose'].includes(colour) &&
+      ['compact', 'airy'].includes(density) &&
+      ['auto', 'still'].includes(motion)
+    )
+      return { v, colour, density, motion };
+  } catch {}
+  return base;
+}
+export function choose(search: string, stored: string | null): Tab {
+  const q = new URLSearchParams(search);
+  if (q.has('question')) return 'assistant';
+  if (q.get('target') === 'codex') return 'codex';
+  return stored === 'codex' || stored === 'device' || stored === 'desk' ? stored : 'assistant';
+}
+export const scopeKey = (host: string, tab: string, generation: string, kind: string) =>
+  ['console.v1', host, tab, generation, kind].join('/');
+export const canWrite = (observed: number, now: number, stale: boolean, pending: boolean) =>
+  observed > 0 && now - observed < 30000 && !stale && !pending;
+const fallback = new Map<string, string>();
+export function read(key: string, local = false) {
+  try {
+    return (local ? localStorage : sessionStorage).getItem(key) ?? fallback.get(key) ?? '';
+  } catch {
+    return fallback.get(key) ?? '';
+  }
+}
+export function save(key: string, value: string, local = false) {
+  fallback.set(key, value);
+  try {
+    const store = local ? localStorage : sessionStorage;
+    if (value) store.setItem(key, value);
+    else store.removeItem(key);
+  } catch {}
+}
