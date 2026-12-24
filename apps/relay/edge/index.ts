@@ -14,6 +14,7 @@ import {
 
 interface Config {
   WEB_ORIGIN: string;
+  LAB_UNTIL?: string;
   INVITE_HASH: string;
   INVITE_UNTIL: string;
   ROOM: DurableObjectNamespace<Room>;
@@ -43,12 +44,20 @@ const same = (a: string, b: string) =>
 const token = (n = 32) => randomBytes(n).toString('base64url');
 const meta = (s: WebSocket): Meta => s.deserializeAttachment();
 const send = (s: WebSocket, m: RelayServer) => s.send(JSON.stringify(m));
+// Limit a temporary deployment to a fixed deadline and a small, conservative
+// ingress budget. The Worker cannot meter requests rejected by the platform.
+function deadline(env: Config) {
+  if (env.LAB_UNTIL === undefined) return Infinity;
+  return /^\d{13}$/.test(env.LAB_UNTIL) ? Number(env.LAB_UNTIL) : 0;
+}
+const dailyLimit = (env: Config) => (env.LAB_UNTIL === undefined ? 80000 : 8000);
 const denied = () => new Response(null, { status: 403 });
 export default {
   fetch(req: Request, env: Config) {
     const u = new URL(req.url),
       origin = req.headers.get('Origin');
     if (
+      Date.now() >= deadline(env) ||
       u.pathname != '/ws' ||
       u.search ||
       req.method !== 'GET' ||
@@ -106,7 +115,7 @@ export class Room extends DurableObject<Config> {
     const old = this.sql
       .exec<{ upgrades: number; messages: number }>('SELECT upgrades,messages FROM daily WHERE day=?', day)
       .toArray()[0];
-    if (old && old.upgrades + old.messages >= 80000) return false;
+    if (old && old.upgrades + old.messages >= dailyLimit(this.env)) return false;
     this.sql.exec(
       'INSERT INTO daily VALUES(?,?,?,?) ON CONFLICT(day) DO UPDATE SET upgrades=upgrades+excluded.upgrades,messages=messages+excluded.messages,bytes=bytes+excluded.bytes',
       day,
@@ -124,7 +133,7 @@ export class Room extends DurableObject<Config> {
       const stats = this.sql
         .exec<{ upgrades: number; messages: number }>('SELECT * FROM daily ORDER BY day DESC LIMIT 1')
         .toArray()[0];
-      const ratio = stats ? (stats.upgrades + stats.messages) / 80000 : 0;
+      const ratio = stats ? (stats.upgrades + stats.messages) / dailyLimit(this.env) : 0;
       return Response.json({
         ...stats,
         level: ratio >= 1 ? 'stop' : ratio >= 0.9 ? 'reduce' : ratio >= 0.7 ? 'warn' : 'normal',
@@ -135,6 +144,7 @@ export class Room extends DurableObject<Config> {
       for (const s of this.all()) this.close(s, 'host_revoked');
       return new Response(null, { status: 204 });
     }
+    if (Date.now() >= deadline(this.env)) return denied();
     if (url.pathname != '/ws' || req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return denied();
     this.sweep();
     const current = this.all();
@@ -152,7 +162,7 @@ export class Room extends DurableObject<Config> {
       count: 0,
       bytes: 0,
     } satisfies Meta);
-    this.schedule(now + 5000);
+    this.schedule(Math.min(now + 5000, deadline(this.env)));
     return new Response(null, {
       status: 101,
       webSocket: client,
@@ -182,8 +192,9 @@ export class Room extends DurableObject<Config> {
               : m.auth
                 ? Infinity
                 : m.start + 60000;
-      if (at <= now) this.close(s, 'timeout');
-      else next = Math.min(at, next);
+      const expires = Math.min(at, deadline(this.env));
+      if (expires <= now) this.close(s, 'timeout');
+      else next = Math.min(expires, next);
     }
     return next;
   }

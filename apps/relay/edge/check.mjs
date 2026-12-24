@@ -30,12 +30,13 @@ const origin = lab ? 'http://localhost:4623' : 'https://client.example',
   invite = 'ri_' + token();
 const bindings = {
   WEB_ORIGIN: origin,
+  ...(lab ? {} : { LAB_UNTIL: String(Date.now() + 120000) }),
   INVITE_HASH: createHash('sha256')
     .update('vibench-relay:invite:v1\0' + invite)
     .digest('hex'),
   INVITE_UNTIL: String(Date.now() + 120000),
 };
-const mf = new Miniflare(
+const makeOptions = (bindings) =>
   convertV4MiniflareOptions({
     ...(lab ? { host: '127.0.0.1', port: 15987 } : {}),
     modules: true,
@@ -44,8 +45,8 @@ const mf = new Miniflare(
     bindings,
     compatibilityDate: '2026-12-01',
     durableObjects: { ROOM: { className: 'Room', useSQLite: true } },
-  }),
-);
+  });
+const mf = new Miniflare(makeOptions(bindings));
 const sockets = [];
 try {
   const url = new URL('/ws', await mf.ready);
@@ -170,7 +171,27 @@ try {
     const stale = await open();
     stale.send(login);
     assert.equal((await stale.read()).code, 'host_revoked');
-    console.log('origin, credentials, one-use attach, Noise, oversize, reconnect, revoke OK', stats);
+
+    // Expired or malformed deployments cannot accept even a correct Origin.
+    for (const value of [String(Date.now() - 1000), 'invalid']) {
+      await mf.setOptions(makeOptions({ ...bindings, LAB_UNTIL: value }));
+      const nextUrl = new URL('/ws', await mf.ready);
+      nextUrl.protocol = 'ws:';
+      const client = new WebSocket(nextUrl, RELAY_SUBPROTOCOL, { origin });
+      sockets.push(client);
+      assert.equal(
+        await new Promise((ok, fail) => {
+          client.on('error', fail);
+          client.once('open', () => ok(101));
+          client.once('unexpected-response', (_, res) => {
+            res.resume();
+            ok(res.statusCode);
+          });
+        }),
+        403,
+      );
+    }
+    console.log('origin, credentials, one-use attach, Noise, oversize, reconnect, revoke, expiry OK', stats);
   }
 } finally {
   for (const ws of sockets) ws.terminate();
