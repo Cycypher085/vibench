@@ -33,6 +33,8 @@ export type CompanionView = {
   observedAt: number;
   revision: string;
   runs: CompanionRun[];
+  /** Positive action acknowledgements only, scoped to this pairing and thread generation. */
+  confirmedActions?: string[];
   models: CompanionModel[];
   waiting: { id: string; title: string; options: string[] }[];
   assets?: Partial<Record<'poster' | 'film' | 'icon', { size: number; sha256: string }>>;
