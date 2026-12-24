@@ -41,7 +41,9 @@ export function ConnectPage({
       <PairBrand />
       <h1 className="text-[1.0625rem] font-bold tracking-[0.01em]">连接你的 Mac</h1>
       <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">
-        {mobileTrial ? (
+        {WEB_BUILD.appName && import.meta.env.VITE_COMPANION_LIVE === '1' ? (
+          <>与 Mac 配对后，{WEB_BUILD.appName} 在本机回复。切到 Codex 时，你发送的内容会交给 Codex 处理。</>
+        ) : mobileTrial ? (
           '助手、Codex 和项目使用示例数据。请勿输入私人内容。'
         ) : (
           <>

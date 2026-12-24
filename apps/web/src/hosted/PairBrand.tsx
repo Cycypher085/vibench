@@ -26,3 +26,12 @@ export function PairBrand() {
     </div>
   );
 }
+
+export function CompanionLoading() {
+  return (
+    <main className="flex min-h-dvh flex-col justify-center px-5">
+      <PairBrand />
+      <p role="status" className="text-sm text-muted-foreground">正在连接你的 Mac…</p>
+    </main>
+  );
+}

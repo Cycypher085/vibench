@@ -21,6 +21,7 @@ import type { CompanionMessage, CompanionAction, CompanionRun, CompanionTarget }
 import { api, companionHost as host, disconnectHere, hosted } from '@/app/runtime.ts';
 import { settings, choose, scopeKey, canWrite, read, save, reconcileDraft, type Tab, type Theme } from './state.ts';
 import { Art, useAssets } from './Art.tsx';
+import { WEB_BUILD } from '@/lib/web-build.ts';
 import { API_VERSION } from '@vibench/connection/version';
 import { localId } from '@/lib/local-id.ts';
 import './mobile.css';
@@ -117,6 +118,8 @@ export default function Mobile() {
   }, []);
   const [, render] = useState(0),
     [notes, list] = useState(() => read(base + 'notes'));
+  const finger = useRef<{ y: number; x: number; hero: boolean } | null>(null);
+  const [away, setAway] = useState(false);
   const scroller = useRef<HTMLDivElement>(null),
     root = useRef<HTMLDivElement>(null),
     bottom = useRef(true),
@@ -151,14 +154,17 @@ export default function Mobile() {
   const target = tab === 'codex' ? 'codex' : 'assistant',
     query = target === 'codex' ? c : a,
     v = query.data;
-  const art = useAssets(a.data?.assets, theme.motion === 'still');
-  const name = a.data?.label || '助手',
+  const profile = tab === 'assistant' && !expanded && !keyboard && !short && search === null;
+  const art = useAssets(a.data?.assets, theme.motion === 'still', online && connected, profile && visible);
+  const name = a.data?.label || WEB_BUILD.appName || '助手',
     title = target === 'codex' ? 'Codex' : name;
   const running = a.data?.runs || [],
     waiting = a.data?.waiting || [],
     ask = waiting.find((x) => x.id === selected) ?? (!selected ? waiting[0] : undefined);
   const detail = (source === 'assistant' ? a : c).data?.runs.find((r) => r.id === selected);
-  const messages = v?.runs.filter((r) => !r.task) ?? [];
+  const messages = v?.runs.filter((r) => !r.task).sort((x, y) => x.created - y.created) ?? [];
+  const latest = messages.at(-1);
+  const isBusy = target === 'codex' && messages.some((r) => active(r) || r.state === 'stopping');
   const stale = (q: typeof a) =>
     !online || !connected || q.isError || !visible || !q.data || clock - q.dataUpdatedAt >= 30000;
   const key = (t: CompanionTarget, intent: string) =>
@@ -198,6 +204,8 @@ export default function Mobile() {
     show(null);
     tell('');
     bottom.current = true;
+    finger.current = null;
+    setAway(false);
   }
   function inspect(id: string, t: CompanionTarget = 'assistant') {
     setSource(t);
@@ -217,7 +225,8 @@ export default function Mobile() {
       const top = viewport?.offsetTop ?? 0;
       el.style.setProperty('--visible-height', height + 'px');
       el.style.setProperty('--covered-bottom', Math.max(0, innerHeight - top - height) + 'px');
-      el.style.top = top + 'px';
+      // Ignore the visual viewport's rubber-band offsets outside keyboard mode.
+      el.style.top = (height < innerHeight * 0.78 ? Math.max(0, top) : 0) + 'px';
       setShort(innerHeight <= 480);
       shrink(height < innerHeight * 0.78);
     }
@@ -247,21 +256,22 @@ export default function Mobile() {
     const el = scroller.current;
     if (el && v && search === null) {
       const old = read(position);
-      el.scrollTop = old ? Number(old) : el.scrollHeight;
-      bottom.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
+      el.scrollTop = old ? Math.max(0, Number(old) || 0) : el.scrollHeight;
+      bottom.current = el.scrollHeight - el.clientHeight - el.scrollTop < 3;
+      setAway(!bottom.current);
     }
   }, [position, tab, search === null]);
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el || search !== null) return;
     const follow = () => {
-      if (bottom.current) el.scrollTop = el.scrollHeight;
+      if (bottom.current && !finger.current) el.scrollTop = el.scrollHeight;
     };
     follow();
     const observer = new ResizeObserver(follow);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [v?.revision, position, tab, search]);
+  }, [latest?.id, latest?.version, latest?.response, position, tab, search]);
   useEffect(() => {
     for (const t of ['assistant', 'codex'] as const) {
       const id = stuck(t),
@@ -291,7 +301,7 @@ export default function Mobile() {
   ) {
     const q = t === 'codex' ? c : a,
       data = q.data;
-    if (!data || !available(t) || (!input.trim() && !cancel)) return;
+    if (!data || !available(t) || (!input.trim() && !cancel) || (t === 'codex' && isBusy && !item)) return;
     const requestId = requestUuid(),
       k = base + t + '/pending';
     const common = { target: t, requestId, generation: data.generation, threadId: data.threadId };
@@ -313,7 +323,11 @@ export default function Mobile() {
       save(k, '');
       if (field && read(field) === input) edit(field, '');
       show(null);
-      bottom.current = true;
+      if (!task && !item && target === t) {
+        bottom.current = true;
+        save(position, '');
+        setAway(false);
+      }
       if (item || task) tell(stage(receipt.state) + ' · ' + (t === 'assistant' ? name : 'Codex'));
     } catch (e) {
       const status = (e as { status?: number }).status;
@@ -322,9 +336,10 @@ export default function Mobile() {
         tell('状态已变化，请核对后再操作');
       } else if (read(k) === requestId) tell('未收到回执，已停止发送');
     } finally {
-      await q.refetch();
       mutex.current.delete(t);
       render((n) => n + 1);
+      // A paused offline query must not keep the submit lock indefinitely.
+      void q.refetch();
     }
   }
   const inline = tab === 'assistant' || tab === 'codex';
@@ -337,7 +352,6 @@ export default function Mobile() {
     { id: 'desk', text: '协作', i: Users },
     { id: 'device', text: '设备', i: Monitor },
   ] as const;
-  const profile = tab === 'assistant' && !expanded && !keyboard && !short && search === null;
   const stopped = stale(query);
   const current = running.find((r) => r.id === ask?.id);
   const tabTitle = nav.find((t) => t.id === tab)!.text;
@@ -362,7 +376,35 @@ export default function Mobile() {
         (theme.motion === 'still' ? ' still' : '')
       }
     >
-      <div className="mb-frame">
+      <div
+        className="mb-frame"
+        onTouchStart={(e) => {
+          const el = e.target as Element;
+          const point = e.touches[0];
+          finger.current =
+            point &&
+            e.touches.length === 1 &&
+            el.closest('.hero, .thread, .line') &&
+            !el.closest('button, input, textarea, video[controls]')
+              ? { y: point.clientY, x: point.clientX, hero: !!el.closest('.hero') }
+              : null;
+        }}
+        onTouchCancel={() => {
+          finger.current = null;
+        }}
+        onTouchEnd={(e) => {
+          const start = finger.current,
+            end = e.changedTouches[0];
+          finger.current = null;
+          if (!start || !end || tab !== 'assistant' || keyboard || search !== null) return;
+          const dy = end.clientY - start.y,
+            dx = end.clientX - start.x;
+          if (Math.abs(dy) < 42 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
+          // Let native scroll keep its velocity. Only the portrait or its handle changes layout.
+          if (dy < 0 && (start.hero || (e.target as Element).closest('.line'))) expand(true);
+          if (dy > 0 && (e.target as Element).closest('.line')) expand(false);
+        }}
+      >
         <header>
           <MoonStar />
           <strong>{tabTitle}</strong>
@@ -386,7 +428,7 @@ export default function Mobile() {
         {inline ? (
           <>
             <div className={'hero ' + (profile ? '' : 'closed')} aria-hidden={!profile} inert={!profile}>
-              <Art art={art} open={() => show('brief')} />
+              <Art art={art} showing={profile && visible} open={() => show('brief')} />
               <div className="greet">
                 <small>E C L I P S E</small>
                 <h1>{greeting()}</h1>
@@ -439,6 +481,21 @@ export default function Mobile() {
                       {expanded ? '收起对话' : '展开对话'}
                     </button>
                   )}
+                  {away && (
+                    <button
+                      className="jump"
+                      onClick={() => {
+                        bottom.current = true;
+                        save(position, '');
+                        setAway(false);
+                        const el = scroller.current;
+                        if (el) el.scrollTop = el.scrollHeight;
+                      }}
+                    >
+                      回到最新
+                      <ChevronDown />
+                    </button>
+                  )}
                   <button aria-label="搜索对话" onClick={() => find('')}>
                     <Search />
                   </button>
@@ -451,8 +508,9 @@ export default function Mobile() {
               onScroll={(e) => {
                 if (search !== null) return;
                 const el = e.currentTarget;
-                bottom.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
-                save(position, bottom.current ? '' : String(el.scrollTop));
+                bottom.current = el.scrollHeight - el.clientHeight - el.scrollTop < 3;
+                setAway(!bottom.current);
+                save(position, bottom.current ? '' : String(Math.max(0, el.scrollTop)));
               }}
             >
               {search !== null ? (
@@ -480,7 +538,18 @@ export default function Mobile() {
                     <div className="mine">{r.title}</div>
                     <div className="answer">
                       <b>✦</b>
-                      <span>{r.response || (active(r) ? '•••' : stage(r.state))}</span>
+                      <span>
+                        {r.response ||
+                          (active(r) ? (
+                            <span className="thinking" role="status" aria-label="正在回复">
+                              •••
+                            </span>
+                          ) : r.state === 'done' ? (
+                            '没有收到回复内容，请核对这轮对话。'
+                          ) : (
+                            stage(r.state)
+                          ))}
+                      </span>
                     </div>
                     {active(r) && <button onClick={() => inspect(r.id, target)}>{stage(r.state)} · 查看</button>}
                   </article>
@@ -489,7 +558,13 @@ export default function Mobile() {
                 <div className="answer welcome">
                   <b>✦</b>
                   <span>
-                    {stopped ? '等待连接恢复' : tab === 'codex' ? '想一起推敲哪个问题？' : '我在呢。今天过得怎么样？'}
+                    {stopped
+                      ? query.isError && connected
+                        ? title + ' 暂时不可用，轻点上方重试'
+                        : '等待连接恢复'
+                      : tab === 'codex'
+                        ? '想一起推敲哪个问题？'
+                        : '我在呢。今天过得怎么样？'}
                   </span>
                 </div>
               )}
@@ -538,7 +613,7 @@ export default function Mobile() {
                   }
                 }}
               />
-              <button disabled={!text.trim() || !available(target)} aria-label={'发送给 ' + title}>
+              <button disabled={!text.trim() || !available(target) || isBusy} aria-label={'发送给 ' + title}>
                 <SendHorizontal />
               </button>
             </form>

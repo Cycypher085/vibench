@@ -643,3 +643,36 @@
     display: none;
   }
 }
+
+/* The visible viewport has a single native scroll owner. The page behind it must not bounce. */
+html:has(.mb-console),
+body:has(.mb-console) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.mb-console .scroll,
+.mb-console .panel {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: none;
+  touch-action: pan-y pinch-zoom;
+  scroll-behavior: auto;
+}
+.mb-console .hero {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.mb-console .answer > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mb-console .line .jump {
+  color: var(--gold);
+  margin-left: auto;
+  font-size: 12px;
+}
+.mb-console .thinking {
+  letter-spacing: 3px;
+  color: var(--gold);
+  animation: glint 1.4s ease-in-out infinite;
+}

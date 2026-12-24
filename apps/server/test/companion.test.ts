@@ -79,3 +79,19 @@ test('only the paired synthetic origin may carry host traffic', () => {
   expect(() => mobileTransport(url, { ...env, VIBENCH_WEB_ORIGIN: 'https://other.example' })).toThrow();
   expect(() => mobileTransport(url, { ...env, VIBENCH_SYNTHETIC_EDGE: 'abc1234568' })).toThrow();
 });
+
+test('the supervised host needs its own isolated state and cannot mix real and fixture switches', () => {
+  const url = 'wss://vb-relay-abc1234567.lab.workers.dev/ws';
+  const env = {
+    VIBENCH_PAGE_RELAY: '1',
+    VIBENCH_COMPANION_EDGE: 'abc1234567',
+    VIBENCH_RELAY_STATE_DIR: 'state',
+    VIBENCH_MOBILE_DIR: 'adapters',
+    VIBENCH_WEB_ORIGIN: 'https://vb-mobile-abc1234567.pages.dev',
+    VIBENCH_RELAY_URL: url,
+  };
+  expect(mobileTransport(url, env)).toBe('wss://vb-mobile-abc1234567.pages.dev/host-ws');
+  expect(mobileTransport(url, { ...env, VIBENCH_RELAY_STATE_DIR: '' })).toBe(url);
+  expect(() => mobileTransport(url, { ...env, VIBENCH_SYNTHETIC_EDGE: 'abc1234567' })).toThrow();
+  expect(() => mobileTransport(url, { ...env, VIBENCH_COMPANION_EDGE: 'abc1234568' })).toThrow();
+});

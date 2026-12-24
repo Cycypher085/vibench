@@ -1,57 +1,91 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CompanionView } from '@vibench/http';
 import { api } from '@/app/runtime.ts';
-import { Pause, Play } from 'lucide-react';
+import { Pause, Play, RotateCw } from 'lucide-react';
+
 type Assets = CompanionView['assets'];
-async function load(slot: 'film' | 'poster' | 'icon', data: { size: number; sha256: string }, signal: AbortSignal) {
-  if (data.size <= 0 || data.size > 10000000) throw Error('size');
-  const bytes = new Uint8Array(data.size);
-  for (let offset = 0; offset < data.size; ) {
-    if (offset > 0) await new Promise((r) => setTimeout(r, 380));
+type Slot = 'film' | 'poster' | 'icon';
+type Transfer = { url?: string; failed?: boolean };
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// Keep only verified blobs. A transport failure retries just the missing offset.
+// No credentials, links, image bytes or blob URLs go into the PWA's public cache.
+export async function readAsset(
+  slot: Slot,
+  size: number,
+  sha256: string,
+  signal: AbortSignal,
+  ready: () => boolean,
+  read = api.companion.asset,
+  wait = sleep,
+) {
+  if (!Number.isSafeInteger(size) || size <= 0 || size > 10000000) throw Error('size');
+  const bytes = new Uint8Array(size);
+  let failures = 0;
+  for (let offset = 0; offset < size; ) {
     signal.throwIfAborted();
-    const part = await api.companion.asset(slot, offset, signal);
+    if (!ready()) {
+      await wait(400);
+      continue;
+    }
+    let part;
+    try {
+      part = await read(slot, offset, signal);
+    } catch (e) {
+      signal.throwIfAborted();
+      const status = (e as { status?: number }).status;
+      if ((status && [400, 401, 403, 404].includes(status)) || ++failures > 5) throw e;
+      await wait(Math.min(6000, 450 * 2 ** failures));
+      continue;
+    }
     if (part.offset !== offset || !part.data) throw Error('offset');
     const raw = atob(part.data);
-    bytes.set(
-      Uint8Array.from(raw, (x) => x.charCodeAt(0)),
-      offset,
-    );
+    if (!raw.length || raw.length > size - offset) throw Error('length');
+    for (let i = 0; i < raw.length; i++) bytes[offset + i] = raw.charCodeAt(i);
     offset += raw.length;
+    failures = 0;
+    if (offset < size) await wait(380);
   }
   const sum = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (n) =>
     n.toString(16).padStart(2, '0'),
   ).join('');
-  if (sum !== data.sha256) throw Error('incomplete');
+  if (sum !== sha256) throw Error('incomplete');
   signal.throwIfAborted();
-  return URL.createObjectURL(
-    new Blob([bytes], { type: slot === 'film' ? 'video/mp4' : slot === 'icon' ? 'image/png' : 'image/webp' }),
-  );
+  return new Blob([bytes], { type: slot === 'film' ? 'video/mp4' : slot === 'icon' ? 'image/png' : 'image/webp' });
 }
-function useArt(assets: Assets, slot: 'film' | 'poster' | 'icon') {
-  const [url, set] = useState<string>();
+
+function useArt(assets: Assets, slot: Slot, enabled: boolean) {
   const file = assets?.[slot];
+  const [state, set] = useState<Transfer>({});
+  const [retry, restart] = useState(0);
+  const ready = useRef(enabled);
   useEffect(() => {
-    set(undefined);
+    ready.current = enabled;
+  }, [enabled]);
+  useEffect(() => {
+    set({});
     if (!file) return;
     let owned = '';
     const ctrl = new AbortController();
-    load(slot, file, ctrl.signal)
-      .then((u) => {
-        if (ctrl.signal.aborted) return URL.revokeObjectURL(u);
-        owned = u;
-        set(u);
+    void readAsset(slot, file.size, file.sha256, ctrl.signal, () => ready.current && !document.hidden)
+      .then((blob) => {
+        if (ctrl.signal.aborted) return;
+        owned = URL.createObjectURL(blob);
+        set({ url: owned });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!ctrl.signal.aborted) set({ failed: true });
+      });
     return () => {
       ctrl.abort();
       if (owned) URL.revokeObjectURL(owned);
     };
-  }, [slot, file?.sha256, file?.size]);
-  return url;
+  }, [slot, file?.sha256, file?.size, retry]);
+  return { ...state, retry: () => restart((n) => n + 1) };
 }
-export function useAssets(assets: Assets, still: boolean) {
-  const poster = useArt(assets, 'poster'),
-    icon = useArt(assets, 'icon');
+export function useAssets(assets: Assets, still: boolean, connected: boolean, inScene: boolean) {
+  const poster = useArt(assets, 'poster', connected && inScene);
+  const icon = useArt(assets, 'icon', connected && (!!poster.url || !assets?.poster || !!poster.failed));
   const [reduced, setReduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
     const mq = matchMedia('(prefers-reduced-motion: reduce)');
@@ -59,38 +93,69 @@ export function useAssets(assets: Assets, still: boolean) {
     mq.addEventListener('change', f);
     return () => mq.removeEventListener('change', f);
   }, []);
-  const film = useArt(poster && !still && !reduced ? assets : undefined, 'film');
-  return { poster, film, icon };
+  const animated = !still && !reduced;
+  const film = useArt(assets, 'film', connected && inScene && animated && !!poster.url);
+  return {
+    poster: poster.url,
+    icon: icon.url,
+    film: animated ? film.url : undefined,
+    retry: poster.failed ? poster.retry : animated && film.failed ? film.retry : undefined,
+  };
 }
-export function Art({ art, open }: { art: ReturnType<typeof useAssets>; open: () => void }) {
-  const [paused, pause] = useState(false),
-    [failed, fail] = useState(false);
+export function Art({ art, open, showing }: { art: ReturnType<typeof useAssets>; open: () => void; showing: boolean }) {
+  const [paused, pause] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = video.current;
+    if (!el || !art.film) return;
+    if (!showing || paused) {
+      el.pause();
+      return;
+    }
+    let current = true;
+    el.muted = true;
+    void el.play().catch(() => {
+      if (current) pause(true);
+    });
+    return () => {
+      current = false;
+      el.pause();
+    };
+  }, [art.film, showing, paused]);
   return (
     <div className="sky">
-      {art.poster && <img src={art.poster} alt="" />}
-      {art.film && !paused && !failed && (
+      {art.poster && <img src={art.poster} alt="" draggable={false} />}
+      {art.film && (
         <video
+          ref={video}
           playsInline
           muted
-          autoPlay
           loop
           poster={art.poster}
           src={art.film}
-          onError={() => fail(true)}
-          ref={(node) => {
-            if (node) {
-              node.muted = true;
-              node.play().catch(() => {
-                if (node.isConnected) pause(true);
-              });
-            }
-          }}
+          onError={() => pause(true)}
+          onPlay={() => pause(false)}
         />
       )}
-      {art.film && !failed && (
-        <button className="motion" aria-label={paused ? '播放背景' : '暂停背景'} onClick={() => pause(!paused)}>
-          {paused ? <Play /> : <Pause />}
+      {art.retry ? (
+        <button className="motion" aria-label="重新载入画面" onClick={art.retry}>
+          <RotateCw />
         </button>
+      ) : (
+        art.film && (
+          <button
+            className="motion"
+            aria-label={paused ? '播放背景' : '暂停背景'}
+            onClick={() => {
+              if (paused && video.current) {
+                // Start inside the user gesture on iOS, including after a low-power autoplay refusal.
+                void video.current.play().catch(() => pause(true));
+              } else pause(true);
+            }}
+          >
+            {paused ? <Play /> : <Pause />}
+          </button>
+        )
       )}
       <button className="nova" aria-label="打开今日简报" onClick={open}>
         ✦

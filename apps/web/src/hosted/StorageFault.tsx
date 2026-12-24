@@ -1,6 +1,6 @@
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Wordmark } from '@/components/wordmark.tsx';
+import { PairBrand } from './PairBrand.tsx';
 import { BuildLine } from './shell-parts.tsx';
 import { ShellFeedback } from './ShellFeedback.tsx';
 
@@ -13,9 +13,7 @@ import { ShellFeedback } from './ShellFeedback.tsx';
 export function StorageFault({ unfinished = false }: { unfinished?: boolean }) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5 py-10">
-      <div className="mb-10">
-        <Wordmark />
-      </div>
+      <PairBrand />
       {unfinished ? (
         <>
           <h1 className="text-[1.0625rem] font-bold tracking-[0.01em]">断开没有完成</h1>

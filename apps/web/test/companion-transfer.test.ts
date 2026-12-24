@@ -1,0 +1,77 @@
+import { createHash } from 'node:crypto';
+import { expect, it, vi } from 'vitest';
+import { readAsset } from '../src/features/companion/Art.tsx';
+
+vi.mock('@/app/runtime.ts', () => ({ api: { companion: {} } }));
+
+const sum = createHash('sha256').update('abcd').digest('hex');
+const tick = async () => {};
+const connected = () => true;
+
+it('resumes from the interrupted byte after foreground and reconnect', async () => {
+  const calls: number[] = [];
+  let ready = false;
+  const wait = async () => {
+    ready = true;
+  };
+  const result = await readAsset(
+    'film',
+    4,
+    sum,
+    new AbortController().signal,
+    () => ready,
+    async (_, offset) => {
+      expect(ready).toBe(true);
+      calls.push(offset);
+      if (calls.length === 2) {
+        ready = false;
+        throw Error('connection lost');
+      }
+      return { offset, data: btoa(offset === 0 ? 'ab' : 'cd') };
+    },
+    wait,
+  );
+  expect(calls).toEqual([0, 2, 2]);
+  expect(result.type).toBe('video/mp4');
+  expect(await result.text()).toBe('abcd');
+});
+
+it('rejects wrong ranges and corrupted or overlong chunks before building URLs', async () => {
+  for (const [offset, value, reason] of [
+    [1, 'abcd', 'offset'],
+    [0, 'bad!', 'incomplete'],
+    [0, 'abcde', 'length'],
+  ] as const) {
+    await expect(
+      readAsset(
+        'film',
+        4,
+        sum,
+        new AbortController().signal,
+        connected,
+        async () => ({ offset, data: btoa(value) }),
+        tick,
+      ),
+    ).rejects.toThrow(reason);
+  }
+});
+
+it('does not retry an access denial or continue after leaving the view', async () => {
+  const ctrl = new AbortController();
+  const read = vi.fn(async () => {
+    throw Object.assign(Error('forbidden'), { status: 403 });
+  });
+  await expect(readAsset('poster', 4, sum, ctrl.signal, connected, read, tick)).rejects.toThrow('forbidden');
+  await expect(
+    readAsset(
+      'poster',
+      4,
+      sum,
+      ctrl.signal,
+      () => false,
+      read,
+      async () => ctrl.abort(),
+    ),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+  expect(read).toHaveBeenCalledTimes(1);
+});

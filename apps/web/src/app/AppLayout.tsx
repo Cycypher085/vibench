@@ -1,3 +1,4 @@
+import { CompanionLoading } from '@/hosted/PairBrand.tsx';
 import { FeedbackButton } from '@/app/FeedbackButton.tsx';
 import { FormDock } from '@/features/form-dock/FormDock.tsx';
 import { AccountMenuScope } from '@/components/app-header.tsx';
@@ -99,7 +100,7 @@ function AppPages() {
     return (
       <>
         {versionOnly}
-        <PendingPage />
+        {mobile ? <CompanionLoading /> : <PendingPage />}
       </>
     );
   // A lost login is handled by the API client: it goes to the login page by itself. Versions that
@@ -123,7 +124,7 @@ function AppPages() {
       </>
     );
   }
-  if(mobile) return <>{versionOnly}<Suspense fallback={null}><Mobile /></Suspense></>;
+  if (mobile) return <>{versionOnly}<Suspense fallback={<CompanionLoading />}><Mobile /></Suspense></>;
   return (
     <>
       <ScrollRestoration />

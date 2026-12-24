@@ -4,7 +4,7 @@ import { ArrowRightLeft, Link2Off, RefreshCw, RotateCw } from 'lucide-react';
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { CautionBox, FaultBox } from '@/components/signals.tsx';
 import { Button } from '@/components/ui/button';
-import { Wordmark } from '@/components/wordmark.tsx';
+import { PairBrand } from '@/hosted/PairBrand.tsx';
 import { DisconnectSheet } from '@/features/account/DisconnectSheet.tsx';
 import { BuildLine } from '@/hosted/shell-parts.tsx';
 import type { ConnectionControl } from '@/lib/tunnel/connection.ts';
@@ -83,9 +83,7 @@ export function ConnectionGate({
 function ShellColumn({ children }: { children: ReactNode }) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5 py-10">
-      <div className="mb-10">
-        <Wordmark />
-      </div>
+      <PairBrand />
       {children}
       <BuildLine className="mt-12 font-mono text-xs text-muted-foreground" />
     </main>

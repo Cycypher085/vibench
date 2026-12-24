@@ -29,6 +29,16 @@ export function companionIcons(out: string, name: string, source: string | undef
   unlinkSync(path.join(out, 'icons/favicon.svg'));
   const page = path.join(out, 'index.html');
   const html = readFileSync(page, 'utf8')
+    .replace(
+      '</head>',
+      '<style>html:has(.vb-boot),.vb-boot{background:#17142b!important;color:#ffda91!important}.vb-boot img{border-radius:14px;width:58px;height:58px}</style></head>',
+    )
+    .replace(
+      '<div class="vb-boot" role="status">',
+      '<div class="vb-boot" role="status"><img alt="" src="/icons/companion-apple-touch-icon.png"><strong>' +
+        name +
+        '</strong>',
+    )
     .replace('<title>Vibench</title>', '<title>' + name + '</title>')
     .replace(
       'name="apple-mobile-web-app-title" content="Vibench"',

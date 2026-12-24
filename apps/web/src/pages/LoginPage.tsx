@@ -22,6 +22,8 @@ import { ApiFault, CautionBox, FaultBox, Lamp, RowsSkeleton } from '@/components
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PairBrand } from '@/hosted/PairBrand.tsx';
+import { WEB_BUILD } from '@/lib/web-build.ts';
 import { Wordmark } from '@/components/wordmark.tsx';
 import { DisconnectSheet } from '@/features/account/DisconnectSheet.tsx';
 import { ApiError, OutcomeUnknownError } from '@/lib/api/client.ts';
@@ -136,14 +138,14 @@ function LoginFrame({ children }: { children: ReactNode }) {
       <VersionBanner />
       <ShellUpdateBanner />
       <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5 py-10">
-        <div className="mb-10">
+        {WEB_BUILD.appName ? <PairBrand /> : <div className="mb-10">
           <Wordmark />
           <p className="mt-4 text-[0.9375rem] leading-relaxed text-muted-foreground">
             管理你 Mac mini 上的 Claude Code 和 Codex：看进展、发消息、启动任务。
           </p>
-        </div>
+        </div>}
         {children}
-        <FeedbackButton page="login" className="mt-3 text-muted-foreground" />
+        {!WEB_BUILD.appName && <FeedbackButton page="login" className="mt-3 text-muted-foreground" />}
       </main>
     </ConnectionSignals>
   );
