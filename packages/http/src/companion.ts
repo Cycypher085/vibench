@@ -38,8 +38,17 @@ export type CompanionView = {
   assets?: Partial<Record<'poster' | 'film' | 'icon', { size: number; sha256: string }>>;
 };
 export type CompanionChunk = { data: string; offset: number };
+export type CompanionWork = {
+  id: string;
+  projectId: string;
+  title: string;
+  state: string;
+  updatedAt: string;
+  attention: number;
+  recap?: string;
+};
 export type CompanionDesk = {
   projects: { id: string; title: string }[];
-  issues: { id: string; title: string; state: string }[];
-  coordinators: { id: string; title: string; state: string }[];
+  issues: CompanionWork[];
+  coordinators: CompanionWork[];
 };
