@@ -19,8 +19,10 @@ import { insertItem } from './store.ts';
 
 /** How many times an orphan is tried before it is waited for like any other task. */
 const ORPHAN_STOP_ATTEMPTS = 3;
-/** How long a task's line may be: its description's first line, cut. */
+/** How long a task's line may be: its description's first line, cut; its command's the same. */
 const LABEL_CHARS = 200;
+/** How often a task's output file is looked at, at most. */
+const LOOK_MS = 60_000;
 /**
  * Where the stopped tasks go in the policy's message: the host writes the text with this in the place of the list's
  * lines (`- {tasks}`), and each task's line replaces it (the old module named them in the message).
@@ -232,25 +234,174 @@ function stillOrphan(ctx: Ctx, sessionId: string, taskId: string): boolean {
   return backgroundTasksOf(ctx.host.db, sessionId).some((task) => task.taskId === taskId && task.orphan);
 }
 
+/** What messages other than the lists say of a task. */
+type TaskFacts = Partial<Pick<BackgroundTaskDetail, 'taskType' | 'command' | 'outputPath' | 'timedOut'>>;
+
+/**
+ * The session's tasks after a message; undefined: as they are. Which run is the lists' alone. The rest comes with
+ * the task's start and with its command's result, which claude sends in no fixed order with the list
+ * (claude-code-behavior.md D8): each adds what it knows to a task listed, and a task listed for the first time takes
+ * what came before.
+ */
+export function taskDetails(tx: Tx, row: SessionRow, message: Json, at: string): BackgroundTaskDetail[] | undefined {
+  const listed = listedTasks(message);
+  if (listed) return listOf(tx, row, listed, at);
+  const news = row.backgroundTaskDetails.length ? factsIn(tx, row.id, message) : new Map<string, TaskFacts>();
+  if (!row.backgroundTaskDetails.some((task) => news.has(task.taskId))) return undefined;
+  return row.backgroundTaskDetails.map((task) => ({ ...task, ...news.get(task.taskId) }));
+}
+
 /** A list is a snapshot, not a delta. Preserve the original start across lists and raw-event expiry. */
-export function taskDetails(tx: Tx, row: SessionRow, message: Json, at: string): BackgroundTaskDetail[] {
+function listOf(tx: Tx, row: SessionRow, listed: unknown[], at: string): BackgroundTaskDetail[] {
   const previous = new Map(row.backgroundTaskDetails.map((task) => [task.taskId, task]));
-  return (listedTasks(message) ?? []).map((value) => {
+  return listed.map((value) => {
     const task = isObject(value) ? value : {};
     const taskId = text(task.task_id) ?? '';
     const known = taskId ? previous.get(taskId) : undefined;
     const start = !known && taskId ? newestSystemMessage(tx, row.id, 'task_started', taskId) : undefined;
+    const taskType = text(task.task_type);
     const time = typeof task.start_time === 'number' ? new Date(task.start_time) : null;
     const startedAt =
       time && Number.isFinite(time.getTime()) ? time.toISOString() : (known?.startedAt ?? start?.at ?? at);
     const description = text(task.description) ?? known?.description ?? text(start?.message.description) ?? '';
     return {
+      timedOut: false,
+      ...(taskType === undefined ? {} : { taskType }),
+      ...(known ?? (taskId ? factsBefore(tx, row.id, taskId, start?.message) : {})),
       taskId,
       description: taskLabel({ taskId, description }),
       startedAt,
-      timedOut: known?.timedOut ?? start?.message.is_backgrounded === false,
     };
   });
+}
+
+/** What the messages before a task's first list say of it. */
+function factsBefore(tx: Tx, sessionId: string, taskId: string, start: Json | undefined): TaskFacts {
+  const result = newestMessage(tx, sessionId, 'user', taskId, (message) => backgrounded(message).has(taskId));
+  return {
+    ...(result && factsIn(tx, sessionId, result).get(taskId)),
+    ...(start && factsIn(tx, sessionId, start).get(taskId)),
+  };
+}
+
+/** By task: what a start says, or the result of a command that went to the background. */
+function factsIn(tx: Tx, sessionId: string, message: Json): Map<string, TaskFacts> {
+  if (message.type === 'system' && message.subtype === 'task_started') {
+    const taskType = text(message.task_type);
+    const facts = {
+      ...(taskType === undefined ? {} : { taskType }),
+      ...commandOf(tx, sessionId, message.tool_use_id),
+      timedOut: message.is_backgrounded === false,
+    };
+    return new Map(typeof message.task_id === 'string' ? [[message.task_id, facts]] : []);
+  }
+  return new Map(
+    [...backgrounded(message)].map(([taskId, { toolUseId, outputPath }]) => [
+      taskId,
+      { ...commandOf(tx, sessionId, toolUseId), outputPath },
+    ]),
+  );
+}
+
+/** The first line of the command of a Bash call. */
+function commandOf(tx: Tx, sessionId: string, toolUseId: unknown): Pick<BackgroundTaskDetail, 'command'> {
+  const input = typeof toolUseId === 'string' ? toolCallOf(tx, sessionId, toolUseId)?.input : undefined;
+  const command = isObject(input) ? firstLine(text(input.command) ?? '') : undefined;
+  return command === undefined ? {} : { command };
+}
+
+/**
+ * How claude tells that a command runs in the background and where its output goes, on a line of the result's text. A
+ * sub agent's result has nothing but the text (claude-code-behavior.md D8). The file is named after the task: words
+ * like these about another file are not claude's.
+ */
+const TO_BACKGROUND = /^Command .*\bID: ([\w-]+)\)?\. Output is being written to: (\/.*?\/\1\.output)(?=[.\s]|$)/m;
+
+/** The commands a message says went to the background, by task: the call, and the file its output goes to. */
+function backgrounded(message: Json): Map<string, { toolUseId: unknown; outputPath: string }> {
+  const content = message.type === 'user' && isObject(message.message) ? message.message.content : undefined;
+  const results = (Array.isArray(content) ? content : []).filter(
+    (block): block is Json => isObject(block) && block.type === 'tool_result',
+  );
+  const told = isObject(message.tool_use_result) ? message.tool_use_result : {};
+  return new Map(
+    results.flatMap((block) => {
+      const [, said, path] = TO_BACKGROUND.exec(resultText(block.content)) ?? [];
+      const taskId = text(told.backgroundTaskId) ?? said;
+      const outputPath = text(told.backgroundOutputPath) ?? path;
+      return taskId && outputPath ? [[taskId, { toolUseId: block.tool_use_id, outputPath }] as const] : [];
+    }),
+  );
+}
+
+function resultText(content: unknown): string {
+  if (!Array.isArray(content)) return text(content) ?? '';
+  return content.map((block) => (isObject(block) ? (text(block.text) ?? '') : '')).join('\n');
+}
+
+/**
+ * tick: the output files of the commands that run, each at most once in LOOK_MS. Only their size and time are read,
+ * and the session is written only when they changed. A sub agent's file is a link to its whole record, no output.
+ */
+export function watchOutputs(ctx: Ctx, now: string): void {
+  const at = Date.parse(now);
+  const rows = ctx.host.db
+    .select({ id: asSessions.id, deviceId: asSessions.deviceId, tasks: asSessions.backgroundTaskDetails })
+    .from(asSessions)
+    .where(and(eq(asSessions.status, 'running'), gt(asSessions.backgroundTasks, 0)))
+    .all();
+  for (const { id, deviceId, tasks } of rows) {
+    const stops = laneOf(ctx, id).tasks;
+    const due = tasks.filter(
+      (task) =>
+        task.taskType === 'local_bash' &&
+        task.outputPath !== undefined &&
+        at - (stops.looked.get(task.taskId) ?? -Infinity) >= LOOK_MS,
+    );
+    if (!due.length) continue;
+    stops.looked = new Map(
+      tasks.flatMap((task) => {
+        const looked = due.includes(task) ? at : stops.looked.get(task.taskId);
+        return looked === undefined ? [] : [[task.taskId, looked]];
+      }),
+    );
+    lookAt(
+      ctx,
+      id,
+      deviceId,
+      due.map((task) => task.outputPath!),
+    );
+  }
+}
+
+function lookAt(ctx: Ctx, sessionId: string, deviceId: string, paths: string[]): void {
+  answered(
+    ctx,
+    Promise.all(paths.map((path) => ctx.host.runner.statPath(deviceId, { path }))).then((results) => {
+      if (ctx.closed) return;
+      const files = new Map(results.map((result, at) => [paths[at]!, result.ok ? result.value : null]));
+      const wrote = ctx.host.db.transaction((tx) => {
+        const row = sessionRow(tx, sessionId);
+        if (!row) return false;
+        const tasks = row.backgroundTaskDetails.map((task) => withOutput(task, files.get(task.outputPath ?? '')));
+        if (JSON.stringify(tasks) === JSON.stringify(row.backgroundTaskDetails)) return false;
+        updateSession(tx, sessionId, { backgroundTaskDetails: tasks }, iso(ctx.host.now()));
+        return true;
+      });
+      if (wrote) ctx.afterWrite(sessionId, {}, false);
+    }),
+  );
+}
+
+/** file: null: not found; undefined: not this task's look. */
+function withOutput(
+  task: BackgroundTaskDetail,
+  file: { size: number; modifiedAt: string } | null | undefined,
+): BackgroundTaskDetail {
+  if (file === undefined) return task;
+  const { outputBytes: _bytes, outputAt: _at, ...rest } = task;
+  if (!file) return rest;
+  return { ...rest, outputBytes: file.size, ...(file.size > 0 ? { outputAt: file.modifiedAt } : {}) };
 }
 
 /** Each task as the line names it: its id, and its description's first line. */
@@ -260,12 +411,16 @@ function stoppedTasks(tasks: BackgroundTask[]): BackgroundStop['tasks'] {
 
 /** A command's description can be the whole command, a heredoc of kilobytes: its first line, cut; the id when it has none. */
 function taskLabel(task: Pick<BackgroundTask, 'taskId' | 'description'>): string {
-  const line = task.description
+  return firstLine(task.description) ?? task.taskId;
+}
+
+/** The first line that is not blank, cut. */
+function firstLine(value: string): string | undefined {
+  const line = value
     .split('\n')
     .map((text) => text.trim())
     .find((text) => text !== '');
-  if (!line) return task.taskId;
-  return [...line].length > LABEL_CHARS ? `${[...line].slice(0, LABEL_CHARS - 1).join('')}…` : line;
+  return line && [...line].length > LABEL_CHARS ? `${[...line].slice(0, LABEL_CHARS - 1).join('')}…` : line;
 }
 
 /**
@@ -315,6 +470,15 @@ function isOrphan(tx: Tx, sessionId: string, start: Json | undefined, running: S
 
 /** The sub agent call the message that made this tool call came from; null: the main thread; undefined: no such message. */
 function parentCallOf(tx: Tx, sessionId: string, toolUseId: string): string | null | undefined {
+  return toolCallOf(tx, sessionId, toolUseId)?.parent;
+}
+
+/** A tool call as its message has it; parent: as parentCallOf. */
+function toolCallOf(
+  tx: Tx,
+  sessionId: string,
+  toolUseId: string,
+): { parent: string | null; input: unknown } | undefined {
   const rows = tx
     .select({ payload: asEvents.payload })
     .from(asEvents)
@@ -332,13 +496,38 @@ function parentCallOf(tx: Tx, sessionId: string, toolUseId: string): string | nu
   for (const { payload } of rows) {
     const message = payload.message;
     if (!isObject(message) || !isObject(message.message) || !Array.isArray(message.message.content)) continue;
-    const made = message.message.content.some(
-      (block) => isObject(block) && block.type === 'tool_use' && block.id === toolUseId,
+    const made = message.message.content.find(
+      (block): block is Json => isObject(block) && block.type === 'tool_use' && block.id === toolUseId,
     );
     if (!made) continue;
-    return typeof message.parent_tool_use_id === 'string' ? message.parent_tool_use_id : null;
+    return { parent: text(message.parent_tool_use_id) ?? null, input: made.input };
   }
   return undefined;
+}
+
+/** The newest message of this type that has the word in it and passes. */
+function newestMessage(
+  tx: Tx,
+  sessionId: string,
+  type: string,
+  word: string,
+  passes: (message: Json) => boolean,
+): Json | undefined {
+  const rows = tx
+    .select({ payload: asEvents.payload })
+    .from(asEvents)
+    .where(
+      and(
+        eq(asEvents.sessionId, sessionId),
+        eq(asEvents.name, 'session.message'),
+        isNull(asEvents.problem),
+        sql`instr(${asEvents.payload}, ${JSON.stringify(word).slice(1, -1)}) > 0`,
+        sql`json_extract(${asEvents.payload}, '$.message.type') = ${type}`,
+      ),
+    )
+    .orderBy(desc(asEvents.seq))
+    .all();
+  return rows.map(({ payload }) => payload.message).find((message): message is Json => isObject(message) && passes(message));
 }
 
 /** The newest system message of this subtype, of one task when taskId is given. */

@@ -12,6 +12,8 @@ tags:
 
 > 属于[新用户引导总 plan](index.md)的第二期。授权的名字按[一期](app-identity.md)的结果写，下文用「Vibench」。
 >
+> 2026-12-22：本地网络改成查得到，查不到的项点完不再等待，见[后续 plan](../2026-12-22-local-network-check.md)。下文「本地网络查不到」和相关的等待说明以那份为准。
+>
 > 2026-12-18 按 Orbit 实测（[调查](research/permissions-survey.md)）、D39/D40 和 T61 的复查改写，拆成两个 Task：**二期a（T66）** 只做探测，做完 T73（`use-app`）就能开工；**二期b（T70）** 把网页接上。1.0.0 的发布门槛要求二期完成。
 
 ## PRD

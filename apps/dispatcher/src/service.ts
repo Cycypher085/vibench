@@ -2,15 +2,25 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path';
 import { vibenchPaths } from '@vibench/home';
 import { isDefaultVibenchHome, legacyConfigPath } from './config.ts';
+import { installSystemdService } from './systemd.ts';
 const LABEL = 'com.vibench.dispatcher';
 function xml(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
 }
 // bootoutTimeoutMs: how long a reload waits for the old job to go (10 seconds; tests give a stuck launchctl less).
-interface ServiceInput { home: string; vibenchHome: string; executable: string; path: string; uid: number; bootoutTimeoutMs?: number }
+// platform: the system it runs on, unless a test says another.
+export interface ServiceInput { home: string; vibenchHome: string; executable: string; path: string; uid: number; bootoutTimeoutMs?: number; platform?: NodeJS.Platform }
+/** Installs and (re)starts the background service: launchd's on macOS, systemd's on Linux. Returns what is left for the user to do, a line each. */
+export async function installService(input: ServiceInput): Promise<string[]> {
+  if ((input.platform ?? process.platform) === 'linux') return installSystemdService(input);
+  await installLaunchAgent(input);
+  return [];
+}
 // The plist has no --config: the service reads <Vibench home>/dispatcher.toml, found from the HOME (and, when
 // not the default, VIBENCH_HOME) the plist sets. A config at the old location is moved there first.
-export async function installService(input: ServiceInput): Promise<void> {
+// ProcessType, and VIBENCH_PROCESS_TYPE that tells the Dispatcher so (agents/priority.ts): as in the installed host's
+// plists (apps/cli src/admin/launchd.ts). Without them the Dispatcher and its Agents run as background work.
+async function installLaunchAgent(input: ServiceInput): Promise<void> {
   const paths = vibenchPaths(input.vibenchHome);
   const directory = join(input.home, 'Library/LaunchAgents'), logs = paths.logs;
   mkdirSync(directory, { recursive: true }); mkdirSync(input.vibenchHome, { recursive: true, mode: 0o700 }); mkdirSync(logs, { recursive: true, mode: 0o700 });
@@ -22,9 +32,10 @@ export async function installService(input: ServiceInput): Promise<void> {
 <plist version="1.0"><dict>
 <key>Label</key><string>${LABEL}</string>
 <key>ProgramArguments</key><array><string>${xml(input.executable)}</string></array>
+<key>ProcessType</key><string>Interactive</string>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 <key>ThrottleInterval</key><integer>10</integer>
-<key>EnvironmentVariables</key><dict><key>HOME</key><string>${xml(input.home)}</string><key>PATH</key><string>${xml(input.path)}</string>${vibenchHome}</dict>
+<key>EnvironmentVariables</key><dict><key>HOME</key><string>${xml(input.home)}</string><key>PATH</key><string>${xml(input.path)}</string>${vibenchHome}<key>VIBENCH_PROCESS_TYPE</key><string>Interactive</string></dict>
 <key>StandardOutPath</key><string>${xml(join(logs, 'dispatcher.stdout.log'))}</string>
 <key>StandardErrorPath</key><string>${xml(join(logs, 'dispatcher.stderr.log'))}</string>
 </dict></plist>

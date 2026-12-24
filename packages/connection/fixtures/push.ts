@@ -32,7 +32,10 @@ const herdr: Extract<PushNotice['notice'], { kind: 'herdr' }> = {
 type CoordinatorNotice = Extract<PushNotice['notice'], { kind: 'coordinator' }>;
 const coordinator = { id: 'crd_01KCDA8M6N2P4Q6R8S0T2V4W6X', title: '结账页改版' };
 
-/** A Coordinator's four notices (11b): a Question group waiting the second time, a reply, a Flag, a stopped Router. */
+/**
+ * A Coordinator's notices (11b): a Question group waiting the second time, a reply, a Flag, a stopped Router,
+ * files to review and the reminder of what waits, a file the longest (API 178).
+ */
 export const coordinatorNotices = {
   question: {
     kind: 'coordinator',
@@ -42,7 +45,7 @@ export const coordinatorNotices = {
     ref: 'Q2',
     occurrence: 2,
     text: '支付先接 Stripe 还是 Adyen？',
-    question: { forWorker: 'checkout', count: 2, askedEntry: 41, waitedMinutes: 35 },
+    question: { forWorker: 'checkout', count: 2, files: 0, askedEntry: 41, waitedMinutes: 35 },
   },
   reply: {
     kind: 'coordinator',
@@ -72,6 +75,26 @@ export const coordinatorNotices = {
     occurrence: 1,
     text: 'API Error: 500',
     router: { code: 'turn_error', waiting: false },
+  },
+  review: {
+    kind: 'coordinator',
+    noticeId: `${coordinator.id}:7`,
+    coordinator,
+    event: 'review',
+    ref: 'E:70',
+    occurrence: 1,
+    text: '窄屏结账页的截图',
+    review: { count: 2, artifact: 'A3-1', forUser: '按钮的文字，和没有优惠券时的样子' },
+  },
+  reminder: {
+    kind: 'coordinator',
+    noticeId: `${coordinator.id}:8`,
+    coordinator,
+    event: 'question_reminder',
+    ref: 'E:70',
+    occurrence: 1,
+    text: '窄屏结账页的截图',
+    question: { forWorker: 'checkout', count: 3, files: 2, askedEntry: 70, waitedMinutes: 60 },
   },
 } satisfies Record<string, CoordinatorNotice>;
 
@@ -106,6 +129,10 @@ export const pushEnvelopes = {
   hostedCoordinatorFlag: { apiVersion: API_VERSION, hostId: PUSH_FIXTURE_HOST_ID, notice: coordinatorNotices.flag },
   localCoordinatorRouter: { apiVersion: API_VERSION, hostId: null, notice: coordinatorNotices.routerStopped },
   hostedCoordinatorRouter: { apiVersion: API_VERSION, hostId: PUSH_FIXTURE_HOST_ID, notice: coordinatorNotices.routerStopped },
+  localCoordinatorReview: { apiVersion: API_VERSION, hostId: null, notice: coordinatorNotices.review },
+  hostedCoordinatorReview: { apiVersion: API_VERSION, hostId: PUSH_FIXTURE_HOST_ID, notice: coordinatorNotices.review },
+  localCoordinatorReminder: { apiVersion: API_VERSION, hostId: null, notice: coordinatorNotices.reminder },
+  hostedCoordinatorReminder: { apiVersion: API_VERSION, hostId: PUSH_FIXTURE_HOST_ID, notice: coordinatorNotices.reminder },
   hostedCoordinatorAtLimit: { apiVersion: API_VERSION, hostId: PUSH_FIXTURE_HOST_ID, notice: coordinatorAtLimit },
 } satisfies Record<string, PushNotice>;
 

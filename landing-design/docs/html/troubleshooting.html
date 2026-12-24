@@ -31,11 +31,13 @@
 <a href="/docs/how-it-works">它是怎么运转的</a>
 <a href="/docs/phone">在手机上用</a>
 <strong>查阅</strong>
+<a href="/docs/remote-access">远程访问</a>
 <a href="/docs/privacy">隐私与数据</a>
 <a href="/docs/upgrade">升级</a>
 <a href="/docs/troubleshooting" aria-current="page">出问题怎么办</a>
 <a href="/docs/glossary">术语表</a>
-<a href="/docs/uninstall">卸载与数据位置</a></nav>
+<a href="/docs/uninstall">卸载与数据位置</a>
+<a href="/docs/faq">常见问题</a></nav>
   </aside>
   <main>
     <article>
@@ -61,6 +63,32 @@ vibench logs
 <li><strong>你看到</strong>：浏览器打开 <code>http://127.0.0.1:4638</code>（如果你改过端口，用改后的端口）打不开或连接失败。</li>
 <li><strong>原因</strong>：多半是后台服务没有在运行。</li>
 <li><strong>怎么办</strong>：在 Mac 的终端里运行上面这条命令（不写服务名会同时启动两个后台服务）。如果还是打不开，运行 <code>vibench logs</code> 看具体报错。</li>
+</ul>
+<h2 id="忘了用户名或密码">忘了用户名或密码</h2>
+<p>不用卸载重装。在装 Vibench 的那台 Mac 上打开终端，就能查用户名、重设密码，项目和 Coordinator 都不受影响。</p>
+<pre><code class="language-sh">vibench setup
+</code></pre>
+<ul>
+<li><strong>你看到</strong>：登录页提示「用户名或密码不正确」，或者「登录失败次数过多，已锁定」。</li>
+<li><strong>原因</strong>：Vibench 没有云端账号，一台 Mac 一个账号。用户名和密码是安装时在终端里设的，只保存在这台 Mac 上，只能登录这台 Mac 的网页，别的 Mac 上的在这里不能用。</li>
+<li>
+<p><strong>怎么办</strong>：</p>
+<ol>
+<li><strong>查用户名</strong>：运行上面这条命令，看「1. 账号」这一步。显示「已经设置过（……）」时，括号里就是用户名。记下来，后面如果停下来等你输入就按 <code>Control+C</code> 退出，然后接着做第 2 步。如果「1. 账号」让你输入用户名和密码，有两种情况：账号还没设好，按提示设一组并走完后面几步就能登录；普通卸载保留数据后重装过，填原来的用户名就等于重设密码。</li>
+<li><strong>重设密码</strong>：运行 <code>vibench user &lt;用户名&gt;</code>，把 <code>&lt;用户名&gt;</code> 换成你的用户名，按提示输两次新密码，不需要旧密码。</li>
+<li><strong>重新登录</strong>：用新密码登录网页。重设后所有登录都会退出（包括手机）；手机的通行密钥还在，重新登录就行；批准过的<a href="/docs/glossary#命令行客户端">命令行客户端</a>要重新批准。</li>
+</ol>
+</li>
+</ul>
+<p>连错 5 次会锁 10 分钟，重设密码不会提前解锁，等时间到了再登录。</p>
+<p>如果「1. 账号」只显示「这台主机已经有账号了」，没有写出用户名，就用 <code>vibench user &lt;用户名&gt;</code> 逐个试你可能用过的名字。名字不对时会提示「这台主机已经有另一个账号了」，不会改动任何东西。都不对时，按<a href="#还是不行">还是不行</a>联系我们。</p>
+<p><code>vibench login</code> 不是用来登录账号的，它给终端里的 Agent 或脚本申请访问权限，不能找回或重设密码。</p>
+<h2 id="换一台-mac">换一台 Mac</h2>
+<p>Vibench 没有云端账号，账号、项目记录和 Coordinator 都保存在原来那台 Mac 上，不会跟到新 Mac。新 Mac 是一次全新安装：</p>
+<ul>
+<li><strong>账号</strong>：在新 Mac 上<a href="/docs/install">安装</a>，按提示设一组新的用户名和密码。原来那台 Mac 的用户名和密码在这里不能用。</li>
+<li><strong>原来的数据</strong>：Vibench 没有把数据搬到另一台 Mac 的功能，数据只留在原来那台 Mac 上。确定不再需要之前，不要在那台 Mac 上运行 <code>vibench uninstall --full</code>，它会把数据一起删掉，没有另外备份就找不回来。</li>
+<li><strong>手机和官方中转</strong>：准入码只能用于一台 Mac，换机要先联系维护者，见<a href="/docs/phone#更换-mac">在手机上用 · 更换 Mac</a>。新 Mac 加入中转后，手机要重新配对。</li>
 </ul>
 <h2 id="agent-一直不动">Agent 一直不动</h2>
 <ul>
@@ -172,6 +200,8 @@ vibench diagnostics --events
 <a href="#先看一眼状态">先看一眼状态</a>
 <a href="#页面上说后台没在运行">页面上说后台没在运行</a>
 <a href="#浏览器打不开-vibench">浏览器打不开 Vibench</a>
+<a href="#忘了用户名或密码">忘了用户名或密码</a>
+<a href="#换一台-mac">换一台 Mac</a>
 <a href="#agent-一直不动">Agent 一直不动</a>
 <a href="#额度用完了">额度用完了</a>
 <a href="#coordinator-停下了要你处理">Coordinator 停下了，要你处理</a>

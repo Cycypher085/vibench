@@ -219,18 +219,23 @@ export function parseBuild(text: string, what = 'build.json'): BuildManifest {
 /**
  * Throws unless the files under `root` are exactly build.json and the ones it lists, with their SHA-256, and
  * contentId is theirs. `extra` are paths allowed besides them (an installed versions/<v>/ also has release.json
- * and bin/*.version).
+ * and bin/*.version), `what` is the file the list is from.
  */
-export function checkTree(root: string, manifest: BuildManifest, extra: string[] = []): void {
+export function checkTree(
+  root: string,
+  manifest: Pick<BuildManifest, 'files' | 'contentId'>,
+  extra: string[] = [],
+  what = 'build.json',
+): void {
   const expected = new Set(Object.keys(manifest.files));
   const problems: string[] = [];
   for (const path of listFiles(root)) {
     if (path === 'build.json' || extra.includes(path)) continue;
     if (!expected.delete(path)) problems.push(`extra file ${path}`);
-    else if (sha256File(join(root, path)) !== manifest.files[path]) problems.push(`${path} differs from build.json`);
+    else if (sha256File(join(root, path)) !== manifest.files[path]) problems.push(`${path} differs from ${what}`);
   }
   for (const path of expected) problems.push(`missing ${path}`);
   if (contentIdOf(manifest.files) !== manifest.contentId) problems.push('contentId does not match the files');
   if (problems.length)
-    throw new Error(`the package is not what its build.json says: ${problems.slice(0, 10).join('; ')}`);
+    throw new Error(`the package is not what its ${what} says: ${problems.slice(0, 10).join('; ')}`);
 }

@@ -49,7 +49,7 @@ export interface HostRelayHooks {
   ownerUpgrade?: OwnerUpgrade;
 }
 
-type HostOptions = Omit<ConnectorOptions, 'machine'> & { readUuid?: () => string | undefined; directPort?: number; hostedOrigin?: string };
+type HostOptions = Omit<ConnectorOptions, 'machine'> & { readUuid?: () => Promise<string | undefined>; directPort?: number; hostedOrigin?: string };
 
 export class HostRelay {
   private direct?: DirectEntry;
@@ -67,7 +67,8 @@ export class HostRelay {
   private owner?: DatabaseSync;
   private management?: Server;
   private connector?: Connector;
-  private machineCache?: { url: string; value: string };
+  /** This Mac's hardware identifier: undefined before the first read, null when it could not be read. */
+  private uuid?: string | null;
   private error: string | null = null;
   private online = false;
   private closing = false;
@@ -78,13 +79,14 @@ export class HostRelay {
     this.versions = versions;
     this.options = options;
   }
+  /** Awaited before anything that sends the fingerprint. Once read it stays; one that failed is tried again. */
+  private async loadUuid(): Promise<void> {
+    const read = this.options.readUuid ?? hardware.read;
+    // The relay works without a fingerprint, so failing to read it stops neither the start nor a join.
+    this.uuid ??= (await read().catch(() => undefined)) ?? null;
+  }
   private machine(url: string) {
-    if (this.machineCache?.url === url) return this.machineCache.value;
-    const uuid = (this.options.readUuid ?? hardware.read)();
-    if (!uuid) return;
-    const value = fingerprint(url, uuid);
-    this.machineCache = { url, value };
-    return value;
+    return this.uuid ? fingerprint(url, this.uuid) : undefined;
   }
   setHooks(hooks: HostRelayHooks): void {
     this.hooks = hooks;
@@ -93,7 +95,10 @@ export class HostRelay {
   setTunnelDispatch(dispatch: DispatchTunnel, streams: StreamRegistry, logger: Logger): void {
     this.tunnel = { dispatch, streams, logger };
   }
-  /** Runtime boundary: relay configuration/ownership failure never prevents local HTTP startup. */
+  /**
+   * Runtime boundary: relay configuration/ownership failure never prevents local HTTP startup.
+   * Resolves once the owner socket answers (or cannot); the connection to the relay is made after that.
+   */
   async start(): Promise<void> {
     try {
       this.openOffline();
@@ -107,7 +112,13 @@ export class HostRelay {
         }
       }
       this.management = await startManagement(this.dir, (value) => this.command(value), this.hooks.ownerUpgrade);
-      if (!this.closing) this.reconnect();
+      // Not awaited: the Server's ports open after this start, and the hardware identifier may take 500 ms. First in
+      // the queue, so that no command connects before it and this connects once more.
+      this.queue = this.loadUuid()
+        .then(() => this.reconnect())
+        .catch(() => {
+          this.error = 'state_error';
+        });
     } catch {
       await this.stopDirect();
       this.error = 'state_error';
@@ -272,6 +283,7 @@ export class HostRelay {
     if (command.command === 'status') return this.status();
     if (
       command.command === 'pair_link' ||
+      command.command === 'get_user' ||
       command.command === 'set_user' ||
       command.command === 'stop_session' ||
       command.command === 'pair_code' ||
@@ -309,6 +321,7 @@ export class HostRelay {
       } catch {
         throw new Error('state_error');
       }
+      await this.loadUuid();
       const joined = await redeemInvite(command.url, command.invite, undefined, this.machine(command.url));
       const next: Registration = {
         schema: 1,
@@ -329,6 +342,7 @@ export class HostRelay {
       this.registration = next;
       this.hooks.hostChanged?.();
     } else {
+      if (command.command === 'on') await this.loadUuid();
       if (!this.registration) throw new Error('not_joined');
       if (command.command === 'on' && this.registration.membership === 'revoked') throw new Error('host_revoked');
       const next = {

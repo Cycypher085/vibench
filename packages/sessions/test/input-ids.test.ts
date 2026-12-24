@@ -164,7 +164,9 @@ describe('a second open or send with the same id changes nothing', () => {
     };
   }
 
-  it('property (fixed seed): any run with steps repeated ends as the run without the repeats', async () => {
+  // Four draws a test: all forty in one went past its five seconds on a busy machine.
+  const firsts = Array.from({ length: 10 }, (_, nth) => nth * 4);
+  it.each(firsts)('property (fixed seed), from draw %i: any run with steps repeated ends as the run without the repeats', async (from) => {
     await fc.assert(
       fc.asyncProperty(steps, fc.array(fc.nat(), { maxLength: 6 }), async (list, repeats) => {
         const repeated = [...list];
@@ -175,7 +177,8 @@ describe('a second open or send with the same id changes nothing', () => {
         }
         expect(await play(repeated)).toEqual(await play(list));
       }),
-      { seed: SEED, numRuns: 40 },
+      // A path of one number starts at that draw of the seed's.
+      { seed: SEED, numRuns: 4, path: String(from) },
     );
   });
 });

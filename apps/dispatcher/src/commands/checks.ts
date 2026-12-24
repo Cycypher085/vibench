@@ -1,7 +1,9 @@
 import { vibenchPaths } from '@vibench/home';
 import { agentEnvironment } from '../agents/environment.ts';
 import { shellQuote } from './access.ts';
+import { readdir, readFile } from 'node:fs/promises';
 import { connect } from 'node:net';
+import { join } from 'node:path';
 import type { CommandPayload, DeviceCheckItem } from '@vibench/protocol';
 
 export interface CheckEnvironment {
@@ -11,6 +13,9 @@ export interface CheckEnvironment {
   vibenchHome: string;
   path?: string;
   claudeProxy: string;
+  /** Only tests set these two. */
+  platform?: NodeJS.Platform;
+  sshdDirectory?: string;
 }
 
 /** Read-only command boundary. Every subprocess and TCP probe has a deadline. */
@@ -46,7 +51,9 @@ export async function deviceCheck(payload: CommandPayload<'device.check'>, confi
       ),
     );
   }
-  items.push(await tcpCheck('remote_login', '127.0.0.1', 22));
+  const ports = (config.platform ?? process.platform) === 'darwin' ? [22] : await sshdPorts(config.sshdDirectory);
+  const logins = await Promise.all(ports.map((port) => tcpCheck('remote_login', '127.0.0.1', port)));
+  items.push(logins.find((login) => login.status === 'pass') ?? logins[0]!);
   const sshConfig=vibenchPaths(config.vibenchHome).sshConfig;
   for (const master of payload.masters) {
     const alias='vibench-'+master.deviceId;
@@ -75,6 +82,15 @@ async function executable(tool: string, args: string[], env: NodeJS.ProcessEnv, 
     status: code !== 0 ? 'fail' : stdout.trim() || allowEmpty ? 'pass' : 'missing',
     detail: (code === 0 ? stdout : stderr).trim().slice(0, 1000) || `exit ${code}`,
   };
+}
+
+/** The ports sshd is configured for: servers often move it from 22. What only root may read is passed over. */
+async function sshdPorts(directory = '/etc/ssh'): Promise<number[]> {
+  const more = await readdir(join(directory, 'sshd_config.d')).catch((): string[] => []);
+  const files = ['sshd_config', ...more.filter((name) => name.endsWith('.conf')).map((name) => join('sshd_config.d', name))];
+  const texts = await Promise.all(files.map((name) => readFile(join(directory, name), 'utf8').catch(() => '')));
+  const ports = [...texts.join('\n').matchAll(/^[ \t]*port[ \t=]+(\d+)/gim)].map((match) => Number(match[1]));
+  return ports.length ? ports : [22];
 }
 
 function tcpCheck(id: string, host: string, port: number): Promise<DeviceCheckItem> {

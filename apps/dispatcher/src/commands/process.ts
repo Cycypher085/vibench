@@ -3,7 +3,8 @@
 import type { CommandPayload } from '@vibench/protocol';
 import { CommandError } from '../errors.ts';
 import type { Logger } from '../log.ts';
-import { endGroup, groupOf, listRecords, processTable, reconcileRecord, type ProcessInfo } from '../orphans.ts';
+import { endGroup, groupOf, holderOf, listRecords, reconcileRecord } from '../orphans.ts';
+import { processes, type ProcessInfo } from '../process-table.ts';
 import { rmSync } from 'node:fs';
 
 export interface ProcessEndOptions {
@@ -25,9 +26,10 @@ export async function processEnd({ pid, startedAt }: CommandPayload<'process.end
   // The records first: one written after the table was taken would look gone (orphans.ts).
   const found = listRecords(options.stateDir).find(({ record }) => record.pid === pid && record.startedAt === startedAt);
   if (!found) throw new CommandError('process_not_found', `no recorded process group ${pid} started at ${startedAt}`);
-  const table = options.processTable ?? processTable;
-  const seenAt = Date.now();
-  let group = reconcileRecord(found, table(), seenAt, options.log);
+  const look = options.processTable ?? processes.table;
+  const seen = processes.moment();
+  const table = look();
+  let group = reconcileRecord(found, table, seen, options.log);
   // Gone, or what is left cannot be proven to be that group (its leader gone, orphans.ts): not ours to end.
   if (!group) throw new CommandError('process_not_found', `process group ${pid} is gone already, or what is left of it is not provably the recorded group`);
   const heldBy = options.running().get(pid);
@@ -39,14 +41,17 @@ export async function processEnd({ pid, startedAt }: CommandPayload<'process.end
     // The runner's stop can last until the Agent has gone (session-manager.ts): meanwhile members may have exited and
     // their pids gone to other processes (review rl-p6-rev9 B5, second round). Before any signal the group is read
     // again and made sure of; only what is in it now is signalled, and nothing when none of it is left.
-    const now = groupOf(group.record, table());
+    const now = groupOf(group.record, look());
     if (!now) {
       rmSync(found.path, { force: true });
       return {};
     }
     group = now;
-  } else if (group.leader && group.leader.ppid !== 1)
-    throw new CommandError('process_held', `process group ${pid} still has its parent ${group.leader.ppid}`);
+  } else {
+    const holder = holderOf(group, table);
+    if (holder !== undefined)
+      throw new CommandError('process_held', `process group ${pid} still has its parent ${holder}`);
+  }
   if (!(await endGroup(group, options.graceMs)))
     throw new CommandError('internal_error', `process group ${pid} is still there after SIGKILL`);
   rmSync(found.path, { force: true });

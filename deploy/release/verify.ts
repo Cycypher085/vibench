@@ -1,11 +1,22 @@
 // Checking a package (spec A5 `verify`): the tar is the one release.json describes, its files are the ones
-// build.json lists, the binaries carry the signature build.json records, and, labelled with the release's
-// version the way an install labels them, the package runs: the Server's smoke by the package's own bin/vibench,
-// and both binaries' --version. Node built-ins only.
+// build.json lists, the binaries carry the signature build.json records, the device programs next to it are the ones
+// its devices.json lists, the Mac ones with that signature too, and, labelled with the release's version the way an
+// install labels them, the package runs: the Server's smoke by the package's own bin/vibench, and both binaries'
+// --version. The Intel ones' too, where Intel programs run, but that is only reported: they were tried before they
+// were packed (intel.ts), and by now nothing but a new package could leave them out. Node built-ins only.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import {
+  DEVICES_FILE,
+  parseDevices,
+  platformsOf,
+  releasedProblems,
+  type DevicePlatform,
+  type DeviceProgram,
+} from './devices.ts';
+import { INTEL, plainEnv, runPacked, type Tried } from './intel.ts';
 import {
   checkTree,
   isSemver,
@@ -16,16 +27,7 @@ import {
   type BuildManifest,
   type ReleaseManifest,
 } from './manifest.ts';
-import { checkSignatures, DEFAULT_CODESIGN } from './sign.ts';
-
-/** The environment the package runs in here: like a launchd job's, no mise, pnpm, Bun or Node on the PATH. */
-function plainEnv(): Record<string, string> {
-  return {
-    PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
-    HOME: process.env.HOME ?? '/',
-    TMPDIR: process.env.TMPDIR ?? '/tmp',
-  };
-}
+import { checkDeviceSignatures, checkSignatures, DEFAULT_CODESIGN } from './sign.ts';
 
 export interface SmokeReport {
   smoke: Record<string, unknown>;
@@ -104,6 +106,26 @@ export function checkRelease(
   return { build, release };
 }
 
+/**
+ * The programs next to `archive` are the ones the package unpacked at `root` lists. Returns their platforms and who
+ * signed the Mac ones.
+ */
+export function checkDevices(
+  archive: string,
+  root: string,
+  build: BuildManifest,
+  version: string,
+  codesign = DEFAULT_CODESIGN,
+): { platforms: DevicePlatform[]; signatures: Record<string, string> } {
+  if (!Object.hasOwn(build.files, DEVICES_FILE)) return { platforms: [], signatures: {} };
+  const devices = parseDevices(readFileSync(join(root, DEVICES_FILE), 'utf8'));
+  const problems = releasedProblems(devices, dirname(archive), version);
+  if (problems.length) throw new Error(`the device programs next to ${basename(archive)}: ${problems.join('; ')}`);
+  const platforms = platformsOf(devices);
+  const fileOf = (each: DeviceProgram) => join(dirname(archive), each.released(version));
+  return { platforms, signatures: checkDeviceSignatures(platforms, fileOf, build.signing, codesign) };
+}
+
 export interface VerifyReport {
   ok: true;
   version: string;
@@ -112,17 +134,29 @@ export interface VerifyReport {
   contentId: string;
   testOnly: boolean;
   files: number;
+  /** The platforms there are device programs for. */
+  devices: DevicePlatform[];
+  /** Who signed the App, the two binaries and the Mac device programs. */
   signatures: Record<string, string>;
   smoke: Record<string, unknown>;
+  /** What each of the package's own two says its version is. */
   binaries: Record<string, string>;
+  /** Whether the programs for an Intel Mac say theirs. Null: the package has none. */
+  intel: Tried | null;
 }
 
 /** Everything above, in a throwaway folder. `release` defaults to the release.json next to the tar. */
-export function verifyRelease(archive: string, options: { release?: string; codesign?: string } = {}): VerifyReport {
+export async function verifyRelease(
+  archive: string,
+  options: { release?: string; codesign?: string; arch?: string } = {},
+): Promise<VerifyReport> {
   const release = parseRelease(readFileSync(options.release ?? releaseFileFor(archive), 'utf8'));
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'vibench-verify-')));
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'vibench-verify-')));
+  const root = join(scratch, 'package');
+  mkdirSync(root);
   try {
     const { build } = checkRelease(archive, release, root);
+    const devices = checkDevices(archive, root, build, release.version, options.codesign);
     // Older archives have no app/ at all. Never accept a partial bundle.
     if (Object.keys(build.files).some((file) => file.startsWith('app/'))) {
       const contents = join(root, 'app/Vibench.app/Contents');
@@ -132,6 +166,10 @@ export function verifyRelease(archive: string, options: { release?: string; code
     const signatures = checkSignatures(root, build.signing, options.codesign ?? DEFAULT_CODESIGN);
     labelBinaries(root, release.version);
     const { smoke, binaries } = smokePackage(root, release.version, release.version);
+    const released = (each: DeviceProgram) => join(dirname(archive), each.released(release.version));
+    const intel = devices.platforms.includes(INTEL)
+      ? await runPacked(released, release.version, join(scratch, 'devices'), options.arch)
+      : null;
     return {
       ok: true,
       version: release.version,
@@ -140,11 +178,13 @@ export function verifyRelease(archive: string, options: { release?: string; code
       contentId: build.contentId,
       testOnly: build.testOnly === true,
       files: Object.keys(build.files).length + 1,
-      signatures,
+      devices: devices.platforms,
+      signatures: { ...signatures, ...devices.signatures },
       smoke,
       binaries,
+      intel,
     };
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true, force: true });
   }
 }

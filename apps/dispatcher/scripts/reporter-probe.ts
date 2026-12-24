@@ -11,6 +11,7 @@ import { SdkDriver } from '../src/agents/claude/sdk-driver.ts';
 import { ClaudeGuard } from '../src/agents/claude/guard.ts';
 import { vibenchPaths } from '@vibench/home';
 import { claudeProxy } from '../test/support/claude-proxy.ts';
+import { atLocalApi, refusedText, refusingProxy } from '../test/support/local-claude.ts';
 import { resolveClaudePath } from '../src/config.ts';
 import { createLogger } from '../src/log.ts';
 import { transcriptPath } from '../src/agents/claude/transcript.ts';
@@ -55,6 +56,8 @@ async function main() {
   for (const name of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC_|HERDR_)/.test(name)) delete process.env[name];
   const path = resolveClaudePath(process.env.VIBENCH_CLAUDE_PATH, process.env.PATH);
   if (!path) throw new Error('claude not found');
+  // The policy case reaches nothing but the loopback API.
+  const nowhere = await refusingProxy();
   const guard = new ClaudeGuard();
   guard.start();
   const apiRequests: Record<string, unknown>[] = [];
@@ -136,14 +139,10 @@ async function main() {
       const events: DriverEvent[] = [];
       allEvents[mode] = events;
       const factory: typeof query = ({ prompt, options }) => {
-        const settings = options!.settings as { env: Record<string, string> };
-        const extra: Options = mode === 'policy' ? {
-          env: { ...options!.env, ANTHROPIC_BASE_URL: `http://127.0.0.1:${api.port}` },
-          settings: { ...settings, env: { ...settings.env, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' } },
-        } : {};
-        return query({ prompt, options: { ...options, ...extra, persistSession: false } });
+        const own: Options = mode === 'policy' ? atLocalApi(options!, `http://127.0.0.1:${api.port}`) : options!;
+        return query({ prompt, options: { ...own, persistSession: false } });
       };
-      const driver = new SdkDriver(() => path, createLogger('error'), 'vibench-dispatcher/reporter-probe', factory, guard, proxy);
+      const driver = new SdkDriver(() => path, createLogger('error'), 'vibench-dispatcher/reporter-probe', factory, guard, mode === 'policy' ? nowhere.url : proxy);
       session = await driver.create(open, event => {
         events.push(event);
         // Never hold a permission callback indefinitely: record it as a failure and deny it.
@@ -160,7 +159,7 @@ async function main() {
       const init = events.find(e => e.type === 'message' && e.message.type === 'system' && e.message.subtype === 'init');
       const info = init?.type === 'message' ? init.message : {};
       check(`${mode}: four tools only`, JSON.stringify([...(info.tools as string[] ?? [])].sort()) === JSON.stringify(['Bash', 'Glob', 'Grep', 'Read']));
-      const builtInSkills = ['deep-research', 'design', 'design-sync', 'dataviz', 'update-config', 'verify', 'debug', 'code-review', 'simplify', 'batch', 'fewer-permission-prompts', 'doctor', 'loop', 'schedule', 'claude-api', 'workflow-authoring', 'run', 'run-skill-generator', 'plugin-authoring'];
+      const builtInSkills = ['deep-research', 'design', 'design-sync', 'dataviz', 'update-config', 'verify', 'debug', 'code-review', 'simplify', 'batch', 'fewer-permission-prompts', 'doctor', 'loop', 'schedule', 'claude-api', 'workflow-authoring', 'run', 'run-skill-generator', 'plugin-authoring', 'claude-approvals', 'eval-builder'];
       check(`${mode}: no user/project skills or plugins, no MCP`,
         Array.isArray(info.skills) && info.skills.every((name: string) => builtInSkills.includes(name)) &&
         Array.isArray(info.plugins) && info.plugins.every((plugin: { path?: string }) => plugin.path === 'builtin') &&
@@ -186,6 +185,8 @@ async function main() {
   } finally {
     await session?.stop();
     guard.close();
+    nowhere.stop();
+    console.log(`policy: ${refusedText(nowhere)}`);
     api.stop(true);
     // This path belongs solely to the temporary probe repository, never an existing project.
     const projectDir = dirname(transcriptPath(cwd, 'probe', {})!);

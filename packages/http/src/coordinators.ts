@@ -1,6 +1,6 @@
 import type { AgentId, Open } from './common.ts';
 import type { ClaudeProvider } from './claude-api.ts';
-import type { ItemPage, TurnOutcome } from './sessions.ts';
+import type { ItemPage, SessionRetry, TurnOutcome } from './sessions.ts';
 import type { DeckStartMetadata } from './deck.ts';
 
 type ManualReason = 'reset_unknown' | 'beyond_horizon' | 'rearm_cap';
@@ -65,6 +65,12 @@ export interface CoordinatorStatus {
   updatedAt: string | null;
 }
 
+/** The Coordinator had the system leave a Task or Flag unchecked until then, and why. */
+export interface CoordinatorCheckMute {
+  until: string;
+  reason: string;
+}
+
 export interface CoordinatorTask {
   n: number;
   title: string;
@@ -77,11 +83,19 @@ export interface CoordinatorTask {
   createdBy: string;
   createdEntry: number;
   approvalEntry: number | null;
+  /** Only for done Tasks. staleSince points at the first visible later implementation turn in the Thread. */
+  approval: {
+    kind: 'independent' | 'user' | 'self' | 'coordinator';
+    by: string | null;
+    staleSince: number | null;
+  } | null;
   droppedReason: string | null;
   createdAt: string;
   updatedAt: string;
   ready: boolean;
   workers: string[];
+  /** API 180: null when it is checked, or `until` has passed at the time of the response. */
+  checkMute: CoordinatorCheckMute | null;
 }
 
 export interface CoordinatorDecision {
@@ -109,6 +123,8 @@ export interface CoordinatorFlag {
   createdEntry: number;
   createdAt: string;
   updatedAt: string;
+  /** API 180: as on a Task. */
+  checkMute: CoordinatorCheckMute | null;
 }
 
 export interface CoordinatorQuestionAnswerInput {
@@ -144,16 +160,25 @@ export interface CoordinatorQuestion {
   sources: string[];
   /** Latest version per source path at question time, overridden or extended by versions named in the question, impact or options. */
   materials: string[];
+  /** API 183: the work it was about, as that stood when it was asked, or proposed. What came since changes nothing. */
+  about: {
+    /** forWorker; of the Coordinator's own the one Worker with a reply in the batch it asked from. null: none, or several. */
+    worker: string | null;
+    /** The Task that Worker had in hand (T<n>); null when it was never given one. */
+    task: string | null;
+  };
   question: string;
   impact: string;
   options: { name: string; description?: string }[];
   recommend: string;
   forWorker: string | null;
-  /** Worker name and its latest reply confirmed delivered at the time of asking.
+  /** Worker name and the proposing turn or latest delivered reply.
    * API 105: E:n names a Thread entry, #N names an Issue. */
   links: string[];
   askedEntry: number;
-  status: 'open' | 'answered' | 'cancelled' | 'skipped';
+  /** Worker call that proposed this Question. Retained on release and cancellation. */
+  proposedEntry: number | null;
+  status: 'proposed' | 'open' | 'answered' | 'cancelled' | 'skipped';
   statusSince: string;
   answer: CoordinatorQuestionAnswerInput | null;
   answeredBy: string | null;
@@ -169,8 +194,17 @@ export interface CoordinatorQuestionGroupAnswerResponse {
   entry: CoordinatorEntryVNext;
 }
 
+/** API 183: what only an opened group shows (GET question-groups/:group, by `askedEntry`). */
+export interface CoordinatorQuestionGroupDetail {
+  /** When it was sent to the user; null while it is a Worker's proposal, also one cancelled as such. */
+  askedAt: string | null;
+  /** The Thread entry of the submission; null while there is none and when every Question was cancelled. */
+  answer: { seq: number; note: string | null } | null;
+}
+
 export type CoordinatorWorkerState = { since: string } & (
-  | { state: 'waiting_user'; waitingFor: 'question' | 'conversation'; reason: null }
+  /** API 178: review: a file it submitted waits for the user, and no Question of its does. */
+  | { state: 'waiting_user'; waitingFor: 'question' | 'review' | 'conversation'; reason: null }
   | { state: 'working' | 'idle'; reason: null }
   | {
       state: 'error';
@@ -236,6 +270,17 @@ export interface WorkerBackgroundTask {
   description: string | null;
   startedAt: string;
   timedOut: boolean;
+  // API 178: left out when not known, as in every record from before.
+  /** claude's own word: local_bash, local_agent. */
+  taskType?: string;
+  /** The first line of a Bash command; left out where the description is null. */
+  command?: string;
+  /** The file on the device its output goes to; left out where the description is null. */
+  outputPath?: string;
+  /** How long that file was when the record was written; 0: nothing printed since the start. */
+  outputBytes?: number;
+  /** When it last grew. */
+  outputAt?: string;
 }
 
 type WorkerTurnEnd = SettlingRefused & {
@@ -258,8 +303,32 @@ type WorkerTurnEnd = SettlingRefused & {
   backgroundTasks: number;
   backgroundTaskDetails?: WorkerBackgroundTask[];
   tasks: { action: 'create_task' | 'drop_task'; ids: string[] }[];
+  proposed?: string[];
   /** The last submission per path this turn, in submission order; absent when none (and on replies before API 92). */
-  artifacts?: { id: string; title: string; path: string }[];
+  artifacts?: {
+    id: string;
+    title: string;
+    path: string;
+    files?: number;
+    /** API 178: what the user should check in it, when the Worker wrote it. */
+    for_user?: string;
+    /** API 182: an acceptance page without what it shows: only whether that is a picture or a text. */
+    page?: {
+      summary: string;
+      items: {
+        id: string;
+        title: string;
+        result: CoordinatorPageResult;
+        note?: string;
+        before?: 'image' | 'text';
+        now?: 'image' | 'text';
+        /** API 187: of a plan page, in place of now. */
+        after?: 'image' | 'text';
+      }[];
+      /** API 187: only a plan page has it: where the complete plan was on the device, absolute. */
+      plan?: string;
+    };
+  }[];
   role: string | null;
   cwd: string;
   sessionNumber: number;
@@ -270,6 +339,8 @@ type WorkerTurnEnd = SettlingRefused & {
 
 type SystemEvent =
   | { event: 'preference_changed'; preference: CoordinatorPreference; dropped: string[] }
+  /** API 165: the device lists other models, so the same words name others. preference: as it stands now. */
+  | { event: 'models_changed'; moved: ModelMove[]; skipped: ModelSkip[]; preference: CoordinatorPreference }
   | { event: 'reminder_due'; reminders: Pick<CoordinatorReminder, 'id' | 'text' | 'dueAt'>[] }
   | ({ event: 'worker_stalled' } & CoordinatorWorkerStall & {
         worker: string;
@@ -282,6 +353,18 @@ type SystemEvent =
         backgroundOnly: boolean;
         backgroundTaskDetails?: WorkerBackgroundTask[];
       })
+  /** API 177: the system asked the Worker about its background tasks; expects info. */
+  | {
+      event: 'worker_wait_check';
+      worker: string;
+      session: number;
+      /** The how-manyth time in this wait, from 1. */
+      count: number;
+      /** When the task that has run longest began. */
+      oldestSince: string;
+      tasks: string[];
+      backgroundTaskDetails: WorkerBackgroundTask[];
+    }
   | { event: 'worker_idle'; worker: string; since: string; tasks: string[] }
   | { event: 'conversation_idle'; worker: string; since: string; tasks: string[] }
   | {
@@ -289,7 +372,74 @@ type SystemEvent =
       count: number;
       tasks: { id: string; status: string }[];
       workers: { name: string; state: string }[];
+      /** API 178: the files the user shelved, as the version they shelved, each with its Task (T<n>). Absent: none. */
+      shelved?: { id: string; task: string | null }[];
     }
+  /** API 180: the unfinished Tasks nobody worked on for a while and nothing open explained, for the Router; expects act. */
+  | {
+      event: 'task_check';
+      tasks: {
+        id: string;
+        status: string;
+        /** The last thing that happened to it. */
+        since: string;
+        /** The how-manyth time it is told since, from 1. */
+        count: number;
+        /** The active Workers it was assigned to: idle, error, or waiting (for background tasks, the check unanswered). */
+        workers: { name: string; state: string }[];
+        /** It was assigned, if only to Workers archived since. */
+        assigned: boolean;
+        dependsOn: string[];
+      }[];
+    }
+  /** API 184: the open Flags nobody updated for a while in the working hours, or whose Tasks are all finished; expects act. */
+  | {
+      event: 'flag_check';
+      /** The working time a Flag may go without an update. */
+      everyMs: number;
+      flags: {
+        id: string;
+        openedAt: string;
+        updatedAt: string;
+        /** Not updated for everyMs of working time. */
+        stale: boolean;
+        /** The Tasks it names, when all are done or dropped; else empty. */
+        finished: { id: string; status: string }[];
+      }[];
+    }
+  /** API 189: a 7-day quota of an Agent went below a line of the file's `quota_alerts`, for the Router; expects info. */
+  | {
+      event: 'quota_alert';
+      agent: string;
+      /** The quota's own name, such as "seven_day" or "codex:10080". */
+      window: string;
+      /** What is left, a whole percentage rounded as the quota panel does; 0: used up. */
+      left: number;
+      below: number;
+      resetsAt: string | null;
+      /** What the user wrote in the rule, unchanged. */
+      instructions: string;
+    }
+  /** API 189: that quota was reset, or is back at the line or above. alertSeq: the entry of its alert; expects info. */
+  | { event: 'quota_recovered'; agent: string; window: string; below: number; alertSeq: number }
+  /**
+   * API 189: the user turned the quota alerts of this Coordinator on or off. inForce: the alerts not recovered from
+   * when they were turned off, else empty. Expects info when there are any, else null: for the user only.
+   */
+  | {
+      event: 'quota_alerts_switched';
+      on: boolean;
+      by: string;
+      inForce: { agent: string; window: string; below: number; alertSeq: number }[];
+    }
+  | { event: 'proposal_reminder' }
+  /** What stood for review_reminder before API 178, its files in `links`: nothing writes it now, old Threads have it. */
+  | { event: 'approval_reminder' }
+  /**
+   * API 178: files the Router asked nobody to review. for_user: the Worker wrote what to check; revised: a new
+   * version of what the user commented on; plan: from a plan or design Worker, with nothing said about it.
+   */
+  | { event: 'review_reminder'; files: { id: string; why: 'for_user' | 'revised' | 'plan' }[] }
   | { event: 'questions_cancelled'; worker: string; questions: string[] }
   | { event: 'taken_over'; worker: string }
   | { event: 'handed_back'; worker: string; summary?: false }
@@ -346,8 +496,132 @@ type SystemEvent =
       via?: 'session';
     };
 
+/**
+ * E:<seq> for a reply, A<n>-<version> for an annotation; without a quote, a comment on the whole file (API 178);
+ * item: on that item (C<n>) of an acceptance page, which that version must have (API 182).
+ * file: the quote is from this Markdown file of the version, by its path among `files` (API 187); without it, from
+ * the main file.
+ */
+export type CoordinatorRef =
+  | { to: string }
+  | { to: string; quote: string; text: string; file?: string }
+  | { to: string; text: string }
+  | { to: string; item: string; text: string };
+
+/** API 178: what the user did with a file they were asked to review, as the version they looked at (A<n>-<version>). */
+export interface CoordinatorMessageReview {
+  artifact: string;
+  /** shelved: not now, which approves nothing. */
+  verdict: 'lgtm' | 'shelved';
+}
+
+export interface CoordinatorArtifactAnnotationsResponse {
+  annotations: {
+    entry: number;
+    at: string;
+    /** null: a comment on the whole file (API 178), or, with item, on that item of the page (API 182). */
+    quote: string | null;
+    item: string | null;
+    /** API 187: the version's file the quote is from, by its path among `files`; null: the main file, or no quote. */
+    file: string | null;
+    text: string;
+  }[];
+}
+
+/** API 187. acceptance: what a Task changed for the user; plan: what a plan, which goes along with it, will change. */
+export type CoordinatorPageKind = 'acceptance' | 'plan';
+
+/**
+ * API 182. done: what the user now has; needs_user: what only they can judge. API 187, a plan page: planned, what they
+ * will have; needs_user, what was decided for them and they may want otherwise; unsure, what the plan relies on and
+ * nobody has checked; left_out, what they may expect and will not get.
+ */
+export type CoordinatorPageResult =
+  | 'done'
+  | 'not_done'
+  | 'not_checked'
+  | 'needs_user'
+  | 'planned'
+  | 'unsure'
+  | 'left_out';
+
+/** API 182: a picture, by the path it has among the version's files, or the exact text the product shows. */
+export type CoordinatorPageShown = { image: string } | { text: string };
+
+/**
+ * API 182: an acceptance page, a file named *.acceptance.json: what a Task changed for the user, as its Worker wrote it.
+ * API 187: or a plan page, a file named *.plan.json. The limits are checked when it is submitted.
+ */
+export interface CoordinatorAcceptancePage {
+  /** API 187. */
+  kind: CoordinatorPageKind;
+  format: 1;
+  /** API 187: only a plan page has it: the complete plan, by its path among the version's `files` (plan/index.md). */
+  plan?: string;
+  /** What is different for the user, and whether they have it yet; of a plan, what will be. */
+  summary: string;
+  /** 1 to 12, as written. The first is the main result and has a now, or an after on a plan page. */
+  items: {
+    /** C<n>, unique on the page, kept by later versions. */
+    id: string;
+    title: string;
+    result: CoordinatorPageResult;
+    /** Always there for needs_user and unsure. */
+    note?: string;
+    /** Only with a now or an after. */
+    before?: CoordinatorPageShown;
+    now?: CoordinatorPageShown;
+    /** API 187: how it will be; a plan page has it in place of now. */
+    after?: CoordinatorPageShown;
+  }[];
+}
+
+/** API 182: GET /api/coordinators/:id/artifacts/:key/page. 404 when that version is neither kind of page. */
+export interface CoordinatorAcceptancePageResponse {
+  /** Whole, also after the version's files were cleared. */
+  page: CoordinatorAcceptancePage;
+  /** What the user last said of earlier versions and has not settled with an LGTM since, oldest first. */
+  said: {
+    entry: number;
+    at: string;
+    /** The version they wrote it on. */
+    artifact: string;
+    /** Titled as on that version; null: on the whole page. */
+    item: { id: string; title: string } | null;
+    /** This version has no such item. */
+    missing: boolean;
+    /** API 188: the passage it is on, in the version it was written on; null: on an item, or on the whole page. */
+    quote: string | null;
+    /** API 188: the file of that version the quote is from, by its path; null: the main file, or no quote. */
+    file: string | null;
+    text: string;
+  }[];
+  /**
+   * Who checked this version last: a Worker with an independent check (the Router went on after its turn, or it
+   * submitted the version), or the one who submitted it. entry: the turn to read about it, null until it ends.
+   * null: a plan page (API 187), as nothing on it is made yet.
+   */
+  checked: { by: 'independent' | 'self'; worker: string; entry: number | null } | null;
+  /** API 186: what the page shows that the Workers' sessions do not bear out, in the page's order. A plan page: pictures only. */
+  unmatched: CoordinatorPageMark[];
+}
+
+/**
+ * API 186: one picture or text of a page. Empty until the turn that submitted the version ended, and whenever it
+ * cannot be told (a session's record is missing or cut, other Agents did a part of the work, the text is short).
+ */
+export interface CoordinatorPageMark {
+  item: string;
+  side: 'before' | 'now' | 'after';
+  /** image: no Worker opened it since it last changed, nor another it may be in or made from; text: no tool put a line of it out. */
+  kind: 'image' | 'text';
+}
+
 interface EntryContent {
   'user.message': {
+    refs?: CoordinatorRef[];
+    /** API 178. */
+    review?: CoordinatorMessageReview[];
     recap?: true;
     overview?: true;
     text: string;
@@ -407,7 +681,14 @@ export interface CoordinatorBatch {
 }
 
 export interface CoordinatorMessageInput {
-  /** May be blank when attachments are given. */
+  /** At most 50 references, for the Router only. */
+  refs?: CoordinatorRef[];
+  /**
+   * API 178: LGTM or shelving, at most one a file, for the Router only. 409 review_not_open when nobody asked for
+   * the file or the request was withdrawn, and for shelving a file that waits no more.
+   */
+  review?: CoordinatorMessageReview[];
+  /** May be blank when attachments, annotations or review are given. */
   text: string;
   /** Upload ids (upl_…) from POST /api/attachments, at most 20, made by the same login, for the addressed Worker or Router. */
   attachments?: string[];
@@ -419,6 +700,11 @@ export interface CoordinatorMessageInput {
   takenOver?: boolean;
   /** Reactivate an archived Worker when sending this message. Requires to. */
   reactivate?: boolean;
+  /**
+   * API 185: what the sender calls this message, 1–64 characters, one per Coordinator. Sent again under the same
+   * name it is not written again: the answer is the entry already there, whatever changed since.
+   */
+  sendId?: string;
 }
 
 /** Seq cursors, exclusive; omit both for the latest page. */
@@ -438,6 +724,7 @@ export interface CoordinatorWorkerItemsQuery {
 
 type CoordinatorAttention =
   | {
+      /** One group. API 190: only those of it still open are counted, and the words are the first of them. */
       kind: 'question';
       n: number;
       askedEntry: number;
@@ -445,6 +732,17 @@ type CoordinatorAttention =
       question: string;
       impact: string;
       forWorker: string | null;
+      since: string;
+    }
+  | {
+      /** API 178: one request to review files. */
+      kind: 'review';
+      /** The seq of the Router's request_review. */
+      entry: number;
+      /** Those still waiting, at least one, as asked: the latest version of each. */
+      artifacts: { id: string; title: string; forUser: string | null }[];
+      /** What starts after LGTM, in the Router's words. */
+      note: string | null;
       since: string;
     }
   | { kind: 'router'; since: string }
@@ -467,7 +765,10 @@ export interface CoordinatorSummary {
   router: Pick<CoordinatorRouter, 'state' | 'reason' | 'since'>;
   activeWorkerCount: number;
   workingWorkerCount: number;
-  /** At most 20, with a Router that needs the user first. Empty for an ended Coordinator. */
+  /**
+   * At most 20: a Router that needs the user, then Questions and files to review by how long they have waited,
+   * then Flags. Empty for an ended Coordinator.
+   */
   attention: CoordinatorAttention[];
   attentionCount: number;
 }
@@ -506,12 +807,29 @@ export interface CoordinatorMeta {
   titleSetBy: CoordinatorStatus['titleSetBy'];
   /** The setting for the next Router session. */
   routerMode: Open<CoordinatorRouterMode>;
-  features: Record<string, boolean> & { notify_router: boolean; worker_messages: boolean };
+  features: Record<string, boolean> & {
+    notify_router: boolean;
+    worker_messages: boolean;
+    /** API 189: whether quota alerts are given here, on unless the user turned them off. Also there without any rule. */
+    quota_alerts: boolean;
+  };
   /** The Router, fallback, and per-role defaults captured for this Coordinator. */
   defaults: Record<string, CoordinatorAgentChoice> & {
     router: CoordinatorAgentChoice;
     default: CoordinatorAgentChoice;
   };
+  checks: CoordinatorChecks;
+}
+
+/** API 184: what the checks of Tasks and Flags go by now, the file's or the defaults. */
+export interface CoordinatorChecks {
+  /** Spans of every day in the time zone of the Vibench host, such as "09:00-13:00"; empty: the Flags are not checked. */
+  workHours: string[];
+  taskAfterMs: number;
+  /** Working time. */
+  flagEveryMs: number;
+  muteTaskMaxMs: number;
+  muteFlagMaxMs: number;
 }
 
 export type WorkerColor = Open<'blue' | 'teal' | 'green' | 'violet' | 'magenta'>;
@@ -528,12 +846,18 @@ export interface WorkerDisplayResponse {
 export interface CoordinatorWorkerRegistration extends Omit<CoordinatorWorker, 'state' | 'currentSessionId'> {
   switchRequested: boolean;
   pinnedAt: string | null;
+  /** API 163: when it was last archived; null while active. */
+  archivedAt: string | null;
   color: WorkerColor | null;
   contextSwitch: { tokens: number; cacheTokens: number } | null;
   currentSession: { n: number; id: string } | null;
 }
 
 interface CoordinatorWorkerStall {
+  /**
+   * turn, on an observation: the turn is over and the background task that has run longest, begun at since, has
+   * run past the first wait check (API 177).
+   */
   line: 'silent' | 'turn';
   /** The start of the period measured against this threshold. */
   since: string;
@@ -556,6 +880,8 @@ export interface CoordinatorWorkerObservation {
   authSource: string | null;
   authMismatch: boolean;
   activity: { text: string; since: string } | null;
+  /** Of the current session. */
+  retrying: SessionRetry | null;
   /** Last instruction the Router successfully recorded for this Worker. */
   lastMessage: { text: string; at: string; seq: number } | null;
   backgroundTasks: number | null;
@@ -593,6 +919,8 @@ export interface CoordinatorRouterVNext extends CoordinatorRouter {
   sessions: { n: number; id: string }[];
   authSource: string | null;
   authMismatch: boolean;
+  /** Of the current session. */
+  retrying: SessionRetry | null;
   currentBlock: number | null;
   /** Includes all eligible entries, even those behind the first pending entry. */
   pending: { count: number };
@@ -608,7 +936,7 @@ interface CoordinatorThreadWatermarks {
 export interface CoordinatorTaskDetail extends Omit<CoordinatorTask, 'note'> {
   /** All notes, oldest first. Router notes have a null author. */
   notes: { by: string | null; at: string; text: string }[];
-  /** Artifact ids: those of the Worker reply that approved it (done); otherwise empty. */
+  /** Artifact ids: those of the Worker reply that approved it (done), or its files the user gave LGTM; else empty. */
   evidence: string[];
 }
 
@@ -616,6 +944,8 @@ export interface CoordinatorTaskDetail extends Omit<CoordinatorTask, 'note'> {
  * A file a Worker submitted (A<n>-<version> including version one, legacy bare IDs pin version one), a snapshot taken then. Its bytes: GET /api/coordinators/:id/files/:fileId.
  */
 export interface CoordinatorArtifact {
+  /** Snapshot members relative to the main file's directory. Kept after clearing. */
+  files: { path: string; fileId: string; name: string; mime: string; size: number }[];
   n: number;
   version: number;
   clearedAt: string | null;
@@ -635,6 +965,33 @@ export interface CoordinatorArtifact {
   size: number;
   fileId: string;
   createdAt: string;
+  /** API 178: what the user should check in it, in the Worker's words. A page: the titles of its needs_user items. */
+  forUser: string | null;
+  /** API 182: how many items of each result a page has, those its kind (API 187) does not know 0; null: another file. */
+  page: ({ kind: CoordinatorPageKind } & Record<CoordinatorPageResult, number>) | null;
+  /**
+   * API 178: the Task (T<n>) the Worker had when it submitted the file, text its title. Without a Task, the first
+   * line of what the turn was given. null: neither is known.
+   */
+  about: { task: string | null; text: string } | null;
+}
+
+/** API 178: where a file (A<n>, not a version of it) the user was asked to review, or commented on, stands now. */
+export interface CoordinatorReview {
+  n: number;
+  /** withdrawn: the Router took the request back before the user dealt with it. */
+  state: 'waiting' | 'lgtm' | 'comments' | 'shelved' | 'withdrawn';
+  /** The version asked for while it waits, otherwise the one dealt with or withdrawn. A newer one can exist. */
+  version: number;
+  /** The latest request. null: nobody asked, or it was withdrawn before the user commented. LGTM needs one. */
+  request: { entry: number; at: string; note: string | null } | null;
+  /** The entry that made it so: the request, the user's message or the withdrawal. */
+  entry: number;
+  at: string;
+  /** How many comments on this file that message holds. */
+  comments: number;
+  /** Why it was withdrawn. */
+  reason: string | null;
 }
 
 /** A file the user attached to their words. Its bytes: GET /api/coordinators/:id/files/:fileId. */
@@ -697,6 +1054,17 @@ export interface CoordinatorOverviewCard {
     rows: (CoordinatorOverviewText & { tasks: number[] })[];
   }[];
   unplaced: number[];
+  /**
+   * API 178: the files waiting for the user or shelved when the card was written, as the latest version then.
+   * version: the one asked for or shelved. Absent on cards from before.
+   */
+  reviews?: {
+    artifact: string;
+    state: 'waiting' | 'shelved';
+    version: number;
+    title: string;
+    task: number | null;
+  }[];
   raw?: string;
   returned?: true;
   tasks: { n: number; status: CoordinatorTask['status']; workers: string[] }[];
@@ -718,6 +1086,11 @@ export interface CoordinatorRecap {
 }
 type RecapMessage = { seq: number; at: string; text: string };
 export interface CoordinatorTaskVNext extends Omit<CoordinatorTaskDetail, 'content' | 'notes'> {
+  /**
+   * API 182: the latest version (A<n>-<version>) of its acceptance page, whichever Worker submitted it; null: none.
+   * API 187: of its plan page, while it has no acceptance page.
+   */
+  page: string | null;
   summary: string;
   latestNote: CoordinatorTaskDetail['notes'][number] | null;
 }
@@ -743,6 +1116,8 @@ export interface CoordinatorDetailVNext extends CoordinatorThreadWatermarks {
   questions: CoordinatorQuestion[];
   /** Every Artifact version in submission order. */
   artifacts: CoordinatorArtifact[];
+  /** By file number. Files nobody asked about and the user never commented on are not there. */
+  reviews: CoordinatorReview[];
   /** Pending reminders, soonest due first. */
   reminders: CoordinatorReminder[];
   readSeq: number | null;
@@ -787,6 +1162,8 @@ export type CoordinatorEntryVNext = Omit<
   };
   /** Only the first user.message of a start with Issue tags. Also present on truncated previews. */
   deckStart?: DeckStartMetadata;
+  /** user.message only: the `sendId` it was sent with. Also present on truncated previews. */
+  sendId?: string;
   /** user.message with attachments only. */
   attachments?: CoordinatorAttachment[];
   /** worker.turn_end only: the files its reply mentions that were found to be files. */
@@ -830,6 +1207,76 @@ export interface CoordinatorEntryResponse {
   blocks: CoordinatorBlockSummary[];
 }
 
+/** mine: the user's words in the Thread and answers. received: replies to them. all: both, and the rest that was written. */
+export type CoordinatorSearchScope = 'mine' | 'received' | 'all';
+
+/** POST /api/coordinators/:id/search: the whole Thread, whatever the page has read, and what the Workers wrote in their sessions. */
+export interface CoordinatorSearchInput {
+  /** At most 256 characters. Blank lists everything in the scope but write_status calls and 'session.text'. */
+  query: string;
+  scope: CoordinatorSearchScope;
+  /** The cursor a previous page gave: what is older than it. */
+  before?: string;
+  /** 1–100, default 50. */
+  limit?: number;
+}
+
+export interface CoordinatorSearchHit {
+  /** Unique in a result list: 'E:129', for 'session.text' 'S:<sessionId>:<itemId>'. */
+  key: string;
+  /** The Thread entry a click goes to. null: 'session.text' of a turn that has no reply in the Thread (yet). */
+  seq: number | null;
+  at: string;
+  kind:
+    | 'user.message'
+    | 'user.answer'
+    | 'router.turn_end'
+    | 'worker.turn_end'
+    | 'worker.message'
+    | 'router.call'
+    | 'worker.call'
+    /** What a Worker wrote in its session on the way to its reply. Not in the Thread; only in the scope `all`. */
+    | 'session.text';
+  /** 'user', 'router' or a Worker's name. */
+  from: string;
+  to: string | null;
+  /** The tool of a call. */
+  tool?: string;
+  /**
+   * Said in a Worker's session (a direct talk): the user's words there, the turn ends only they caused, and
+   * 'session.text' of such a turn.
+   */
+  viaSession?: true;
+  /** The beginning without a query; else the stretch around the first hit. */
+  text: string;
+  cutStart: boolean;
+  cutEnd: boolean;
+  /** Where in `text` the words are, [start, end), in order, none over another. */
+  hits: [number, number][];
+  /** How many places in the whole message; 0 without a query. */
+  hitCount: number;
+  /** user.message: how many attachments. */
+  files: number;
+  /** user.message (API 178): the files it gave LGTM or shelved; the other files among its links were commented on. */
+  review?: CoordinatorMessageReview[];
+  /**
+   * The entry's links as the Thread gives them (API 105): the Questions an answer covered, the Task, Question,
+   * Decision, Flag, Artifact or Issue a call made or changed, a Worker's name. Empty for 'session.text'.
+   */
+  links: string[];
+  /** 'session.text': whose session, which of that Worker's, and the item and turn there. */
+  session?: { worker: string; n: number; item: number; turn: number | null };
+}
+
+export interface CoordinatorSearchResponse {
+  /** Newest first, of the scope asked for. */
+  hits: CoordinatorSearchHit[];
+  /** How many the same query finds in each scope, whichever was asked for. */
+  totals: Record<CoordinatorSearchScope, number>;
+  /** null: nothing older. */
+  before: string | null;
+}
+
 export interface CoordinatorBlockResponse {
   rev: number;
   block: CoordinatorBlockSummary;
@@ -854,11 +1301,11 @@ export interface CoordinatorRetryResponseVNext {
   router: CoordinatorRouterVNext;
 }
 
-/** At least one field is required. Both changes commit together. */
-export type UpdateCoordinatorInput = UpdateCoordinatorTitleInput;
-
-export interface UpdateCoordinatorTitleInput {
-  title: string;
+/** PATCH /api/coordinators/:id. At least one field is required. */
+export interface UpdateCoordinatorInput {
+  title?: string;
+  /** API 189: turns the quota alerts of this Coordinator on or off. */
+  quotaAlerts?: boolean;
 }
 
 export interface CoordinatorRouterSwitchResponse extends CoordinatorRetryResponseVNext {
@@ -905,6 +1352,22 @@ export interface CoordinatorPreferredModel {
     | 'router_unsupported'
     | null;
 }
+/** API 165: an alias that names another model now. Without the Agent and the effort it was written with. */
+export interface ModelMove {
+  alias: string;
+  /** null: it was not usable before. */
+  from: string | null;
+  to: string;
+}
+/** API 165: an entry that was usable and is not any more. */
+export interface ModelSkip {
+  text: string;
+  problem: NonNullable<CoordinatorPreferredModel['problem']>;
+  /** unsupported_effort: the model the words name now. Otherwise the one they named before. */
+  model: string | null;
+  /** Who ran on it and uses another entry now: router, default or a role. Empty for a spare. */
+  usedBy: string[];
+}
 export interface CoordinatorRolePreference {
   name: string;
   description: string;
@@ -927,10 +1390,31 @@ export interface CoordinatorPreference {
   files: CoordinatorPreferenceFile[];
   appliedAt: string;
   overrides: { path: string; by: 'start' | 'session' | 'user' }[];
-  router: { models: CoordinatorPreferredModel[]; readProject: boolean; notify: boolean; workerMessages: boolean; contextLimit: number | null };
+  router: {
+    models: CoordinatorPreferredModel[];
+    readProject: boolean;
+    notify: boolean;
+    workerMessages: boolean;
+    contextLimit: number | null;
+    /** API 180: `checks` of the file in ms, null the default. Absent in snapshots of before. */
+    checks?: {
+      taskAfterMs: number | null;
+      /** API 184. */
+      flagEveryMs?: number | null;
+      muteTaskMaxMs: number | null;
+      muteFlagMaxMs: number | null;
+    };
+    /** API 184: `work_hours` of the file as written ("09:00-13:00"), null the default. Absent in snapshots of before. */
+    workHours?: string[] | null;
+  };
   worker: { models: CoordinatorPreferredModel[] };
   roles: CoordinatorRolePreference[];
   guidelines: string;
+  /**
+   * API 189: `quota_alerts` of the file: when less than `below` percent of a 7-day quota of the Agent is left, the
+   * Router is given the instructions. Empty: no rules. Absent in snapshots of before.
+   */
+  quotaAlerts?: { agent: string; below: number; instructions: string }[];
 }
 
 export interface CoordinatorPreferenceReloadResponse extends CoordinatorRenameResponse {

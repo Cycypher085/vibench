@@ -1,19 +1,49 @@
 import { useCoordinatorTask } from '@/app/coordinator-queries.ts';
 import { useParams } from 'react-router';
-import { ArrowUpRight } from 'lucide-react';
-import { DetailDialog } from './DetailDialog.tsx';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import type { CoordinatorDecision, CoordinatorFlag, CoordinatorTaskVNext } from '@/lib/api/types.ts';
-import { storedId } from '@/lib/coordinator-artifacts.ts';
-import { answerWords, cancelWords, closedWords } from '@/lib/coordinator-question.ts';
+import { ArrowUpRight, ChevronRight } from 'lucide-react';
+import { Prose } from '@/components/Prose.tsx';
+import { DetailDialog, Field, useLeaving, Words } from './DetailDialog.tsx';
+import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  CoordinatorCheckMute,
+  CoordinatorDecision,
+  CoordinatorFlag,
+  CoordinatorQuestion,
+  CoordinatorTaskVNext,
+} from '@/lib/api/types.ts';
+import { pageNotes } from '@/lib/acceptance-page.ts';
+import {
+  artifactId,
+  KIND_WORDS,
+  listedKind,
+  parseArtifactId,
+  storedArtifact,
+  storedId,
+} from '@/lib/coordinator-artifacts.ts';
+import {
+  answerWords,
+  cancelWords,
+  questionPreview,
+  questionState,
+  STATE_WORDS,
+} from '@/lib/coordinator-question.ts';
+import { dueClock } from '@/lib/coordinator-reminders.ts';
+import { reviewMark, reviewOf } from '@/lib/coordinator-reviews.ts';
 import { latestNote, stateWords } from '@/lib/coordinator-work.ts';
 import { formatFull } from '@/lib/format.ts';
 import type { CoordinatorWork } from './CoordinatorWorkPage.tsx';
-import { taskWords } from './parts.tsx';
+import { approvalWords, Artifacts, type Preview, taskWords } from './parts.tsx';
+import { ArtifactChips, KindIcon } from './Artifacts.tsx';
+import { QuestionDialog } from './QuestionDetail.tsx';
+import { useKept } from './stable.ts';
+import { BackToStatus, StatusDialog, type StatusPlace, type StatusTab } from './StatusDialog.tsx';
 import type { MobileWork } from './use-mobile-work.ts';
 
 type Row = CoordinatorDecision | CoordinatorFlag | CoordinatorTaskVNext;
 type Entry = { kind: 'Decision' | 'Flag' | 'Task'; row: Row; title: string; summary: string; status: string };
+
+const questionPreviews = (questions: readonly CoordinatorQuestion[], now: Date, ended: boolean) =>
+  questions.map((question): [string, Preview] => [`Q${question.n}`, questionPreview(question, now, ended)]);
 
 function recordIndex({ tasks, flags, decisions }: Pick<CoordinatorWork, 'tasks' | 'flags' | 'decisions'>) {
   const index = new Map<string, Entry>();
@@ -44,33 +74,67 @@ function recordIndex({ tasks, flags, decisions }: Pick<CoordinatorWork, 'tasks' 
   return index;
 }
 
+/** Where the details lead on the page. */
+interface Leads {
+  worker: (name: string) => void;
+  entry: (seq: number) => void;
+  /** The card a Question was asked with. */
+  card: (n: number) => void;
+  /** The answer panel at a Question that waits; absent while nothing can be answered. */
+  answer?: (n: number) => void;
+  /** The details were closed, on the desktop. */
+  closed: () => void;
+}
+
+/** The `id` of the Coordinator's Status among the records. */
+const STATUS = 'Status';
+
+interface Selected {
+  id: string;
+  /** Every Question asked with this one. By its number, so the group may be sent while it is open. */
+  whole?: boolean;
+  /** It was come to from the Status, and leads back there. */
+  fromStatus?: boolean;
+  /** It took the place of another one. */
+  still?: boolean;
+}
+
 // Only keep the ID. New notes, answers and changed states come from the latest overview.
-export function useRecordDetails(
-  work: CoordinatorWork,
-  mobile: MobileWork | undefined,
-  onWorker: (name: string) => void,
-) {
+export function useRecordDetails(work: CoordinatorWork, mobile: MobileWork | undefined, now: Date, lead: Leads) {
   const { tasks, flags, decisions } = work;
-  const previews = useMemo(() => recordIndex({ tasks, flags, decisions }), [tasks, flags, decisions]);
-  const [selection, setSelection] = useState<{ id: string; phone: boolean; opener: HTMLElement | null } | null>(null);
+  const records = useMemo(() => recordIndex({ tasks, flags, decisions }), [tasks, flags, decisions]);
+  const questions = useKept(work.questions);
+  const ended = work.life.state === 'ended';
+  // Their times read by the day: 「14:32」 today, 「昨天 14:32」 tomorrow.
+  const day = now.toDateString();
+  const previews = useMemo<ReadonlyMap<string, Preview>>(
+    () => new Map<string, Preview>([...records, ...questionPreviews(questions, now, ended)]),
+    [records, questions, ended, day],
+  );
+  const [selection, setSelection] = useState<
+    (Selected & { phone: boolean; opener: HTMLElement | null }) | null
+  >(null);
+  // Where the Status was being read, also over an Issue or a file opened from it.
+  const place = useRef<StatusPlace>({ tab: 'summary', top: { summary: 0, next: 0 } });
   const back = useRef<(() => void) | null>(null);
   const layer = mobile?.layer;
   useEffect(() => {
     if (!mobile) return;
     // The close function from before open() has no layer to pop on a bare Thread.
     if (layer === 'record') back.current = mobile.close;
-    else if (back.current) {
+    else if (back.current && !mobile.layers.includes('record')) {
       back.current = null;
       setSelection(null);
     }
   }, [layer]);
-  const open = (key: string) => {
-    setSelection({
-      id: key,
-      phone: !!mobile,
-      opener: document.activeElement instanceof HTMLElement ? document.activeElement : null,
-    });
+  const show = (selected: Selected, opener: Element | null) => {
+    setSelection({ ...selected, phone: !!mobile, opener: opener instanceof HTMLElement ? opener : null });
     mobile?.open('record');
+  };
+  const open = (id: string, whole = false, opener = document.activeElement) => show({ id, whole }, opener);
+  const openStatus = (tab: StatusTab, opener: HTMLElement) => {
+    place.current = { tab, top: { summary: 0, next: 0 } };
+    show({ id: STATUS }, opener);
   };
   const close = () => {
     // Keep the dialog until the navigation completes. Otherwise the missing-record
@@ -79,35 +143,91 @@ export function useRecordDetails(
     back.current?.();
     back.current = null;
     setSelection(null);
+    if (!mobile) lead.closed();
   };
   const visit = (name: string) => {
     if (mobile && layer === 'record') {
       mobile.workerPanel(name, undefined, true);
     } else {
       close();
-      onWorker(name);
+      lead.worker(name);
     }
   };
   // Opening also waits for its history entry. Escape must never close the surface below it.
-  const shown = mobile && selection?.phone && layer !== 'record' ? null : selection;
-  const item = shown && previews.get(shown.id);
+  const underViewer = layer === 'viewer' && mobile?.layers.at(-2) === 'record';
+  const shown = mobile && selection?.phone && layer !== 'record' && !underViewer ? null : selection;
+  const item = shown && records.get(shown.id);
+  const asked = shown && questions.find(({ n }) => shown.id === `Q${n}`);
+  const waits = (question: CoordinatorQuestion) => question.status === 'open';
+  const leave = mobile?.closeToWork ?? close;
+  const links = { phone: !!mobile, previews };
+  /** Shows another one in the place of this one. */
+  const turnTo = (selected: Selected) => shown && setSelection({ ...shown, whole: false, still: true, ...selected });
+  /** What a record names: a Question that waits is answered, not read. */
+  const follow = (id: string, leaveFor: (go: () => void) => void, fromStatus = shown?.fromStatus) => {
+    const question = questions.find(({ n }) => id === `Q${n}`);
+    if (question && waits(question) && lead.answer) leaveFor(() => lead.answer!(question.n));
+    else if (previews.has(id)) turnTo({ id, fromStatus });
+  };
+  const toStatus = shown?.fromStatus && (
+    <BackToStatus onBack={() => turnTo({ id: STATUS, fromStatus: false })} />
+  );
   const dialog =
-    shown && item ? (
-      <RecordDialog id={shown.id} item={item} close={close} opener={shown.opener}>
-        <RecordBody
-          work={work}
-          row={item.row}
-          index={previews}
-          select={(id) => setSelection({ ...shown, id })}
-          visit={visit}
-        />
+    shown?.id === STATUS ? (
+      <StatusDialog
+        work={work}
+        place={place.current}
+        close={close}
+        opener={shown.opener}
+        leave={leave}
+        still={shown.still}
+        select={(id, leaveFor) => follow(id, leaveFor, true)}
+        links={links}
+        visit={visit}
+      />
+    ) : shown && item ? (
+      <RecordDialog
+        id={shown.id}
+        item={item}
+        close={close}
+        opener={shown.opener}
+        back={toStatus}
+        still={shown.still}
+        onEntry={lead.entry}
+        leave={leave}
+      >
+        {(leaveFor) => (
+          <RecordBody
+            work={work}
+            row={item.row}
+            index={records}
+            select={(id) => follow(id, leaveFor)}
+            visit={visit}
+          />
+        )}
       </RecordDialog>
+    ) : shown && asked ? (
+      <QuestionDialog
+        work={work}
+        now={now}
+        asked={asked}
+        whole={!!shown.whole}
+        close={close}
+        opener={shown.opener}
+        back={toStatus}
+        still={shown.still}
+        leave={leave}
+        lead={lead}
+        select={(id, whole) => turnTo({ id, whole })}
+        links={links}
+        visit={visit}
+      />
     ) : layer === 'record' ? (
       <button type="button" className="mob-sheet" onClick={mobile?.close}>
         详情已关闭，返回上一页
       </button>
     ) : null;
-  return { links: { phone: !!mobile, previews, open }, dialog };
+  return { links: { ...links, open }, openStatus, dialog, close };
 }
 
 function RecordDialog({
@@ -115,27 +235,48 @@ function RecordDialog({
   item,
   close,
   opener,
+  back,
+  still,
+  onEntry,
+  leave,
   children,
 }: {
   id: string;
   item: Entry;
   close: () => void;
   opener: HTMLElement | null;
-  children: ReactNode;
+  back?: ReactNode;
+  still?: boolean;
+  onEntry: (seq: number) => void;
+  leave: () => void;
+  children: (leaveFor: (go: () => void) => void) => ReactNode;
 }) {
+  const { leaveFor, restoreFocus } = useLeaving(leave, opener);
+  const jump = (seq: number) => leaveFor(() => onEntry(seq));
   return (
     <DetailDialog
       title={item.kind + ' ' + id}
       close={close}
       opener={opener}
+      back={back}
+      still={still}
+      restoreFocus={restoreFocus}
       status={<span className="text-[13px] text-neutral-500 dark:text-neutral-400">{item.status}</span>}
     >
       <div
         key={id}
         className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-5 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"
       >
-        <h3 className="text-[17px] leading-snug font-semibold">{item.title}</h3>
-        {children}
+        <h3 className="text-[17px] leading-snug font-semibold">
+          <Words text={item.title} />
+        </h3>
+        {'approval' in item.row && (
+          <>
+            {item.row.page && <TaskPage id={item.row.page} />}
+            {item.row.approval && <TaskApproval task={item.row} jump={jump} />}
+          </>
+        )}
+        {children(leaveFor)}
         <p className="border-t border-neutral-200 pt-3 text-xs text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
           记录于 {formatFull(item.row.createdAt)}
         </p>
@@ -144,12 +285,82 @@ function RecordDialog({
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+/** What came of the Task, on one page: the latest version of its acceptance page, or of its plan page. */
+function TaskPage({ id }: { id: string }) {
+  const { list, open, reviews } = useContext(Artifacts);
+  const artifact = storedArtifact(id, list);
+  if (!artifact?.page) return null;
+  const mark = reviewMark(reviewOf(artifact, reviews), artifact);
+  const notes = pageNotes(mark ? { ...artifact.page, needs_user: 0 } : artifact.page);
   return (
-    <section>
-      <h4 className="mb-1 text-[13px] font-medium text-neutral-500 dark:text-neutral-400">{label}</h4>
-      {children}
-    </section>
+    <button
+      type="button"
+      className="flex w-full items-center gap-2.5 rounded-lg border border-neutral-200 px-3 py-2.5 text-left whitespace-normal enabled:hover:bg-neutral-50 dark:border-neutral-700 dark:enabled:hover:bg-neutral-700/50"
+      disabled={!open}
+      onClick={() => open?.(artifact)}
+    >
+      <span className="crd task-evidence">
+        <KindIcon of={artifact} waits={mark?.state === 'waiting'} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{artifact.title}</span>
+        <span className="block text-[13px] text-neutral-500 dark:text-neutral-400">
+          {[KIND_WORDS[listedKind(artifact)], artifactId(artifact), ...(mark ? [mark.words] : []), ...notes].join(' · ')}
+        </span>
+      </span>
+      <ChevronRight aria-hidden className="shrink-0 text-neutral-400" size={16} />
+    </button>
+  );
+}
+
+function TaskApproval({ task, jump }: { task: CoordinatorTaskVNext; jump: (seq: number) => void }) {
+  const { approval, approvalEntry } = task;
+  if (!approval) return null;
+  // Its page stands over this.
+  const page = task.page && parseArtifactId(task.page);
+  const evidence = task.evidence.filter((id) => !page || parseArtifactId(id)?.n !== page.n);
+  const { staleSince } = approval;
+  return (
+    <Field label="怎么验的">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {approvalEntry === null ? (
+          approvalWords(approval)
+        ) : (
+          <button
+            type="button"
+            className="py-1 text-left text-blue-600 hover:underline dark:text-blue-300"
+            onClick={() => jump(approvalEntry)}
+          >
+            {approvalWords(approval)} <ArrowUpRight className="inline" size={15} />
+          </button>
+        )}
+        {evidence.length > 0 && (
+          <div className="crd task-evidence">
+            <ArtifactChips label="验证时交的文件" items={evidence.map((id) => ({ id }))} />
+          </div>
+        )}
+      </div>
+      {staleSince !== null && (
+        <button
+          type="button"
+          className="py-1 text-amber-700 hover:underline dark:text-amber-400"
+          onClick={() => jump(staleSince)}
+        >
+          认可之后又有改动 <ArrowUpRight className="inline" size={15} />
+        </button>
+      )}
+    </Field>
+  );
+}
+
+/** The Coordinator had the system leave the Task or Flag unchecked. Nothing once that is over, on a page left open too. */
+function CheckMute({ mute }: { mute: CoordinatorCheckMute | null }) {
+  const now = new Date();
+  if (!mute || Date.parse(mute.until) <= now.getTime()) return null;
+  return (
+    <p>
+      检查已静音到 {dueClock(mute.until, now)}：{mute.reason}
+    </p>
   );
 }
 
@@ -195,14 +406,25 @@ function RecordBody({
   return (
     <>
       {'chose' in row ? (
-        <Field label="原因">{row.why}</Field>
+        <Field label="原因">
+          <Prose text={row.why} />
+        </Field>
       ) : (
         <>
-          {row.impact && <Field label="影响">{row.impact}</Field>}
-          {row.state && <Field label="当前情况">{row.state}</Field>}
+          {row.impact && (
+            <Field label="影响">
+              <Prose text={row.impact} />
+            </Field>
+          )}
+          {row.state && (
+            <Field label="当前情况">
+              <Prose text={row.state} />
+            </Field>
+          )}
           {row.blocking && row.status === 'open' && row.blockingSince && (
             <Field label="开始阻塞">{formatFull(row.blockingSince)}</Field>
           )}
+          <CheckMute mute={row.checkMute} />
         </>
       )}
       {questions.length > 0 && (
@@ -210,14 +432,18 @@ function RecordBody({
           <div className="space-y-2">
             {questions.map((q) => (
               <div key={q.n} className="rounded-lg bg-neutral-100 px-3 py-2 dark:bg-neutral-700">
-                <p className="font-medium">
-                  Q{q.n} · {q.question}
-                </p>
-                {q.impact && <p>{q.impact}</p>}
+                <button
+                  type="button"
+                  className="text-left font-medium text-blue-600 hover:underline dark:text-blue-300"
+                  onClick={() => select(`Q${q.n}`)}
+                >
+                  Q{q.n} · <Words text={q.question} />
+                </button>
+                {q.impact && <Prose text={q.impact} />}
                 <p className="mt-1 text-neutral-600 dark:text-neutral-300">
                   {q.answer
                     ? `你的回答 · ${answerWords(q, q.answer)}`
-                    : (closedWords(q, work.life.state === 'ended') ?? '等你回答')}
+                    : STATE_WORDS[questionState(q, work.life.state === 'ended')]}
                   {cancelWords(q) && ` · ${cancelWords(q)}`}
                 </p>
               </div>
@@ -252,7 +478,7 @@ function TaskBody({
   );
   return (
     <>
-      {data?.content && <p>{data.content}</p>}
+      {data?.content && <Prose text={data.content} />}
       {!data && !error && <p role="status">正在读取正文</p>}
       {error && (
         <div role="alert">
@@ -267,7 +493,12 @@ function TaskBody({
           </button>
         </div>
       )}
-      {row.droppedReason && <Field label="不做的原因">{row.droppedReason}</Field>}
+      {row.droppedReason && (
+        <Field label="不做的原因">
+          <Prose text={row.droppedReason} />
+        </Field>
+      )}
+      <CheckMute mute={row.checkMute} />
       {row.workers.length > 0 && (
         <Field label="Worker">
           {row.workers.map((name) => {
@@ -306,7 +537,7 @@ function TaskBody({
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
                   {by ?? 'Coordinator'} · {formatFull(at)}
                 </p>
-                {text}
+                <Prose text={text} />
               </li>
             ))}
           </ol>

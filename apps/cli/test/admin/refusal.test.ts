@@ -185,6 +185,7 @@ describe('inside a session', () => {
     expect(help.code).toBe(0);
     expect(help.stdout).toContain('vibench issue');
     expect(help.stdout).not.toContain('help --all');
+    expect(help.stdout).not.toContain('vibench setup');
     expect(help.stdout).toContain('vibench status [--json]');
     expect(help.stdout).not.toContain(allow);
     expect(usage.stdout).not.toContain(allow);
@@ -205,11 +206,28 @@ describe.concurrent('outside a session', () => {
     expect(preview.stderr).toContain(SESSION_REFUSAL);
     expect(written(home)).toEqual([]);
   });
-  test('--help points at the management commands; help --all lists them and the operations', async () => {
+  /** The parts that name their readers, in the order the help gives them. */
+  const parts = (text: string, order: string[]) => order.map((part) => text.indexOf(part));
+  const ascending = (places: number[]) => places.every((at, i) => at > (places[i - 1] ?? -1));
+
+  test('--help starts with this Mac (setup, status, user), then the client, then the commands of a session', async () => {
     const help = await run(['--help'], {});
-    expect(help.stdout).toContain('vibench help --all');
+    expect(help.stdout).toStartWith('管理这台 Mac 上的 Vibench：\n');
+    const order = ['vibench setup', 'vibench status', 'vibench user [<用户名>]', 'vibench help --all'];
+    order.push('命令行客户端：让你自己终端里的 Agent 或脚本读写 Vibench。', '它不是网页登录', 'vibench login [--name');
+    order.push('Vibench 启动的会话里，Agent 使用的命令：', 'vibench issue [N]', 'vibench licenses', '工作报告');
+    expect({ order, ascending: ascending(parts(help.stdout, order)) }).toEqual({ order, ascending: true });
+    // Commands that stop the host are named there, their usage is only in the full help.
+    for (const usage of ['vibench upgrade', 'vibench rollback', 'vibench uninstall'])
+      expect(help.stdout).not.toContain(usage);
+  });
+
+  test('help --all lists every management command first, then what --help has, and the operations last', async () => {
     const all = await run(['help', '--all'], {});
     expect(all.code).toBe(0);
+    const order = ['vibench setup [--claude-proxy', 'vibench user [<用户名>] [--yes]', '命令行客户端：', '会话里，Agent'];
+    order.push('vibench licenses', '工作报告', 'vibench import-issues <目录>');
+    expect({ order, ascending: ascending(parts(all.stdout, order)) }).toEqual({ order, ascending: true });
     for (const line of [
       'vibench issue',
       'vibench setup',
@@ -263,5 +281,14 @@ describe.concurrent('outside a session', () => {
     const get = await run(['config', 'get', 'server.port'], env);
     expect(get).toMatchObject({ code: 0, stdout: '4999\n' });
     expect(get.stderr).toContain('注意：上次的升级');
+    // `user` alone reads the name; with one it changes the account.
+    const { ctx, io } = testContext(home, { env });
+    const sources = { env, osHome: env.HOME, execPath: process.execPath, compiled: false };
+    expect(await runAdmin(['user'], sources, () => ctx)).toBe(0);
+    expect(io.stdout).toContain('这台 Mac 还没有设置账号');
+    expect(io.stderr).toContain('注意：上次的升级');
+    const change = await run(['user', 'me'], env);
+    expect(change.code).toBe(1);
+    expect(change.stderr).toContain('vibench upgrade --recover');
   });
 });

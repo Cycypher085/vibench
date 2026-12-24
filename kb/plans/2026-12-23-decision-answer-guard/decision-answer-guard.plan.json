@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "plan": "index.md",
+  "summary": "不让 Coordinator 把问题的答案再抄成 Decision 的那道检查，把你自己写的话也拦了：15 次里拦错 11 次。#171 的建议只解决一半。改成只拦「只抄选项」的。",
+  "items": [
+    {
+      "id": "C1",
+      "title": "答题时在整组补充里定的事不再丢",
+      "result": "planned",
+      "before": {
+        "text": "示例：你回答「列表默认怎么排？」时在整组补充里写：导出以后改用 CSV，你记一下。\nCoordinator 想把它记成 Decision，被这道检查拒绝，之后没有再记。\n约 11 小时后它问你 JSON 导出要不要分页，没有提 CSV。\n\n这样被拦掉的整组补充一共 7 次，没有一次补记上。"
+      },
+      "after": {
+        "text": "同样的回答，Coordinator 记成一条 Decision，关联着你那次回答。\n之后它换会话、问你导出的事、建相关的 Issue 时，这条 Decision 都在它读到的内容里。"
+      }
+    },
+    {
+      "id": "C2",
+      "title": "聊天里推翻旧答案，查得到推翻的是哪道题",
+      "result": "planned",
+      "before": {
+        "text": "你在聊天里说最低支持改回 macOS 15。\n检查见到关联里有题号就拒绝，Coordinator 去掉题号重记才记上（这样的有 6 次）。\n那道题至今写着「不修，最低就是 macOS 26」，看不出已经被推翻。"
+      },
+      "after": {
+        "text": "Decision 带着被推翻的题号一次记上。\n列出或打开那道题时，能看到后来有哪条 Decision 提到它。"
+      }
+    },
+    {
+      "id": "C3",
+      "title": "只选了选项的回答，仍然不重复记成 Decision",
+      "result": "planned",
+      "note": "把选项再抄一遍的情况，上线后只出现过 2 次，新规则照样拦。"
+    },
+    {
+      "id": "C4",
+      "title": "Worker 列出问题时，直接看到答案和有没有补充",
+      "result": "planned",
+      "before": {
+        "text": "每行只有状态和题目，要一道一道打开才知道你选了什么、有没有写补充。\n\nQ12 · answered · 列表默认怎么排？"
+      },
+      "after": {
+        "text": "Q12 · answered · 列表默认怎么排？ · answer: 按更新时间，最近的在上面 · with a note · see D4"
+      }
+    },
+    {
+      "id": "C5",
+      "title": "带整组补充的回答一次就能记，不先拒一次",
+      "result": "needs_user",
+      "note": "#171 是先拒一次、换种写法才放行，7 次里 6 次要多绕这一下。代价：答案的细节偶尔也会被记成 Decision。"
+    },
+    {
+      "id": "C6",
+      "title": "单道题里你自己写的回答，仍不能记成 Decision",
+      "result": "needs_user",
+      "note": "它挂在那道题上，改完后在问题列表里直接看得到。放行的话，把几道题的答案抄成一条 Decision 也拦不住了。"
+    },
+    {
+      "id": "C7",
+      "title": "带补充的回答会不会又被整条抄成 Decision",
+      "result": "unsure",
+      "note": "没验证过。发布三天后复查，多了再收紧。最坏是 Decision 列表多几条重复的。"
+    },
+    {
+      "id": "C8",
+      "title": "Coordinator 用 Sonnet 时守不守新规则",
+      "result": "unsure",
+      "note": "上线后 Sonnet 只记过 12 次，样本少。实施时用 Sonnet 真实走一遍。"
+    },
+    {
+      "id": "C9",
+      "title": "被拦后没记上的 7 条不会自动补记",
+      "result": "left_out",
+      "note": "程序不能替 Coordinator 记。仍有效的两件要你转告。"
+    },
+    {
+      "id": "C10",
+      "title": "被拒的同一回合里说「已记下」的情况不单独修",
+      "result": "left_out",
+      "note": "Coordinator 写这句话时还没看到被拒的结果，出现过 3 次。误拦少了会跟着少。"
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AgentEntry, CoordinatorMeta } from '@/lib/api/types.ts';
 import { commandFailure } from '@/lib/coordinator-error.ts';
 import {
+  checkWords,
   coordinatorModel,
   legacySettings,
   midwayChanges,
@@ -31,6 +32,7 @@ import {
   GuidelinesNote,
   Hint,
   Line,
+  QuotaAlertRules,
   ReadModel,
   Row,
   useNote,
@@ -91,6 +93,8 @@ export function PreferenceSection({
       )
       .finally(() => setPending(false));
   };
+  const { hours, checks, mute } = checkWords(meta.checks);
+  const alertRules = preference?.quotaAlerts ?? [];
   const model = coordinatorModel(modelRow(settings.router.models), {
     session,
     switchRequested,
@@ -132,7 +136,15 @@ export function PreferenceSection({
       <Group
         name="Coordinator"
         about={COORDINATOR_ABOUT}
-        note={<CoordinatorNote>想改的话，直接告诉 Coordinator。</CoordinatorNote>}
+        note={
+          <CoordinatorNote>
+            <b>定期检查</b>：系统定时看一遍没做完的 Task 和开着的 Flag，把停了太久的告诉 Coordinator。Flag
+            只在工作时段里看，时间按运行 Vibench 的那台电脑算。<b>额度提醒</b>：Agent 的 7
+            天额度低于你定的线时，把你写的要求告诉 Coordinator，配置文件里写了才有。想改工作时段、定期检查和额度提醒，改配置文件里的{' '}
+            <code>work_hours</code>、<code>checks</code> 和 <code>quota_alerts</code>
+            ，再点「重新读取」。其他几项直接告诉 Coordinator 就行。
+          </CoordinatorNote>
+        }
       >
         <Row name="模型">
           <ReadModel row={model.row} entries={entries} own={!!mark('router.models')} />
@@ -159,6 +171,14 @@ export function PreferenceSection({
           own={!!mark('router.workerMessages')}
           hint={mark('router.workerMessages')}
         />
+        <Row name="工作时段">
+          {hours ? <span className="pf-value">{hours}</span> : <Hint words={['没有设，不检查 Flag']} />}
+        </Row>
+        <Row name="定期检查">
+          <span className="pf-value">{checks}</span>
+          <Hint words={[mute]} />
+        </Row>
+        {alertRules.length > 0 && <QuotaAlertRules rules={alertRules} on={features.quota_alerts} />}
         {preference && (!legacy || preference.guidelines) && (
           <Guidelines
             text={preference.guidelines}

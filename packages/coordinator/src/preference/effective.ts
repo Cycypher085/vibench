@@ -2,10 +2,29 @@ import type { AgentCatalog } from '../host.ts';
 import type { LoadedFile } from './load.ts';
 import { parsePreference } from './parse.ts';
 import { resolveModel } from './resolve.ts';
-import type { Config, Patch, Preference, RolePreference } from './schema.ts';
+import {
+  type CheckSettings,
+  type Config,
+  NO_CHECKS,
+  type Patch,
+  type Preference,
+  type RolePreference,
+  spanMs,
+} from './schema.ts';
 
 type Router = NonNullable<Config['router']>;
 type RolePatch = NonNullable<Patch['roles']>[number];
+
+function checkSettings({ checks }: Router, prior: CheckSettings = NO_CHECKS): CheckSettings {
+  if (!checks) return prior;
+  const ms = (text: string | undefined) => (text === undefined ? null : spanMs(text));
+  return {
+    taskAfterMs: ms(checks.task_after),
+    flagEveryMs: ms(checks.flag_every),
+    muteTaskMaxMs: ms(checks.mute_task_max),
+    muteFlagMaxMs: ms(checks.mute_flag_max),
+  };
+}
 
 function routerSettings(input: Router, catalog: AgentCatalog, prior?: Preference['router']) {
   return {
@@ -14,6 +33,8 @@ function routerSettings(input: Router, catalog: AgentCatalog, prior?: Preference
     notify: input.notify ?? prior?.notify ?? false,
     contextLimit: input.context_limit ?? prior?.contextLimit ?? null,
     workerMessages: input.worker_messages ?? prior?.workerMessages ?? true,
+    workHours: input.work_hours ?? prior?.workHours ?? null,
+    checks: checkSettings(input, prior?.checks),
   };
 }
 
@@ -59,12 +80,13 @@ export function effectivePreference(
     },
     roles: (config.roles ?? defaults.roles ?? []).map((role) => roleSettings(role, catalog)),
     guidelines: config.guidelines ?? defaults.guidelines ?? '',
+    quotaAlerts: config.quota_alerts ?? [],
   };
   return start ? overlay(result, { router: start }, catalog, 'start') : result;
 }
 
-// The tool validates patches first. Re-resolving untouched aliases here would silently
-// change pinned model versions when the device catalog changes during a session.
+// The tool validates patches first. Only the lists in the patch are resolved: the others follow the
+// device's models when those change (follow.ts), which also puts it on the Thread.
 export function patchPreference(
   current: Preference,
   patch: Patch,

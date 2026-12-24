@@ -5,6 +5,7 @@ import {
   aeStatus,
   fullDiskAccessStatus,
   holderPath,
+  localNetwork,
   request,
   parseInput,
   lifetime,
@@ -35,6 +36,40 @@ it('preflight never prompts on denial or a forced settings request', () => {
   expect(preflight({ id: 'automation_finder' }, 'unknown')).toBe('settings_opened');
   expect(preflight({ id: 'automation_system_events' }, 'not_determined')).toBe('prompted');
   expect(preflight({ id: 'full_disk_access' }, 'not_determined')).toBe('settings_opened');
+});
+it('a local network file that cannot be read is unknown', () => {
+  for (const code of ['ENOENT', 'EACCES']) {
+    const status = localNetwork('dev.vibench.host', () => {
+      throw Object.assign(new Error(code), { code });
+    });
+    expect(status).toBe('unknown');
+  }
+});
+it('a local network request connects only when there is an answer left to give', async () => {
+  const settings =
+    'open x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocalNetwork';
+  const connected = ['emit prompted', 'connect 192.168.1.1'];
+  for (const { state, router = '192.168.1.1', mode, outcome, did } of [
+    { state: 'granted', outcome: 'already_granted', did: [] },
+    { state: 'denied', outcome: 'settings_opened', did: [settings] },
+    { state: 'not_determined', outcome: undefined, did: connected },
+    { state: 'not_determined', router: null, outcome: 'unavailable', did: [] },
+    { state: 'not_determined', mode: 'settings', outcome: 'settings_opened', did: [settings] },
+    // Nothing is known about the app: the connection still brings the prompt up.
+    { state: 'unknown', outcome: undefined, did: connected },
+    { state: 'unknown', router: null, outcome: 'unavailable', did: [] },
+  ] as const) {
+    const calls: string[] = [];
+    const answer = await request({ id: 'local_network', mode }, false, {} as never, {
+      holder: () => ({ path: '/Vibench.app', name: 'Vibench', bundleId: 'dev.vibench.host' }),
+      localNetwork: (bundleId) => (bundleId === 'dev.vibench.host' ? state : 'unknown'),
+      gateway: () => router,
+      open: (...args) => void calls.push(['open', ...args].join(' ')),
+      emit: (outcome) => void calls.push('emit ' + outcome),
+      connect: (host) => void calls.push('connect ' + host),
+    });
+    expect({ state, router, mode, answer, calls }).toEqual({ state, router, mode, answer: outcome, calls: [...did] });
+  }
 });
 it('only private IPv4 gateways can be contacted', () => {
   let seed = 66042;

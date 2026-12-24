@@ -62,6 +62,8 @@ function keptWords(ctx: Ctx, tx: Tx, id: string, session: WorkerSessionRow, fact
     }
     const input = sessions.input(session.sessionId, inputId, tx);
     if (input?.delivery === 'unknown') continue;
+    // The tasks it asks about went with the old session's process.
+    if (input?.origin === 'coordinator_wait_check') continue;
     if (input?.origin === 'coordinator_first_input') {
       kept.relink.push(...seqs);
       continue;

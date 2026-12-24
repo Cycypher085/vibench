@@ -248,8 +248,9 @@ describe('auto input off', () => {
   });
 });
 
+// The rule itself, waiting or not, is in own-empty-turn.test.ts.
 describe('the empty turn while it waits (claude-code-behavior L2)', () => {
-  it('stored, but no turn_ended, not a turn, the wait as it was', async () => {
+  it('no turn_ended, not a turn, no line, the wait as it was', async () => {
     const r = await rig();
     const id = await running(r, { autoInput: AUTO });
     await hit(r, id, 'one');
@@ -259,15 +260,7 @@ describe('the empty turn while it waits (claude-code-behavior L2)', () => {
     expect(eventsOf(r, 'turn_ended')).toHaveLength(1);
     expect(r.sessions.currentTurn(id)).toBe(2);
     expect(r.sessions.get(id)).toMatchObject({ wait: before.wait, usage: before.usage });
-    expect(r.sessions.items(id).items.filter((item) => item.kind === 'turn_end')).toHaveLength(2);
-  });
-
-  it('not waiting: the same empty result is a turn', async () => {
-    const r = await rig();
-    const id = await running(r);
-    r.runner.device(DEVICE).emit(id, claude.emptyResult());
-    await r.settle();
-    expect(eventsOf(r, 'turn_ended')).toHaveLength(1);
+    expect(r.sessions.items(id).items.filter((item) => item.kind === 'turn_end')).toHaveLength(1);
   });
 });
 

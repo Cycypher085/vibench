@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { expect, spyOn, userEvent, waitFor, within } from 'storybook/test';
 import { paths } from '@/app/paths.ts';
 import { storyRouter } from '@/storybook/route.ts';
 import { artifacts, server } from '@/storybook/runtime.ts';
@@ -7,6 +7,9 @@ import {
   API_WORKER,
   ARTIFACTS_ID,
   artifactsWorld,
+  BUNDLES_ID,
+  bundlesWorld,
+  CHECKER,
   DESIGN_B,
   DESIGNER,
   LONG_TITLE,
@@ -49,6 +52,19 @@ async function workPage(canvasElement: HTMLElement) {
   };
 }
 
+const openFacts = async (dialog: HTMLElement) => {
+  await userEvent.click(within(head(dialog)).getByRole('button', { name: '文件信息' }));
+  return within(document.body).findByRole('dialog', { name: '文件信息' }, LONG);
+};
+
+/** What 文件信息 in the head has folded away. */
+async function facts(dialog: HTMLElement) {
+  const words = (await openFacts(dialog)).textContent!;
+  await userEvent.click(within(head(dialog)).getByRole('button', { name: '文件信息', hidden: true }));
+  await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: '文件信息' })).toBeNull(), LONG);
+  return words;
+}
+
 /** The viewer once it has faded in: nothing in it counts as visible before that. */
 const viewer = async () => {
   const dialog = await within(document.body).findByRole('dialog', undefined, LONG);
@@ -57,6 +73,14 @@ const viewer = async () => {
 };
 const noViewer = () => waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull(), LONG);
 const head = (dialog: HTMLElement) => dialog.querySelector<HTMLElement>('[data-viewer-head]')!;
+/** Where the head, the row under it and the buttons in them stand. */
+const places = (dialog: HTMLElement) =>
+  ['.rv-head', '.do .send', '.rv-ask', '.rv-dec .write', '.rv-body'].map((part) => {
+    const { left, top, width } = dialog.querySelector(part)!.getBoundingClientRect();
+    return [part, left, top, width];
+  });
+/** The row under the head: what to check in the file, or that it is an old version. */
+const told = (dialog: HTMLElement) => dialog.querySelector<HTMLElement>('.rv-ask')!;
 
 export const LeftSection: Story = {
   name: '左栏：一个文件一条，先显示 6 条，按类型全部列出',
@@ -90,28 +114,29 @@ export const LeftSection: Story = {
 };
 
 export const Viewer: Story = {
-  name: '查看器：谁交的、原路径，左右键走过页面、Markdown、zip、diff、图片，关掉焦点回到那一条',
+  name: '查看器：谁交的，原路径收在「文件信息」里，左右键走过页面、Markdown、zip、diff、图片，关掉焦点回到那一条',
   play: async ({ canvasElement }) => {
     const page = await workPage(canvasElement);
     await userEvent.click(page.row('A8'));
     let dialog = await viewer();
-    await expect(head(dialog)).toHaveTextContent(`${DESIGN_B}A8-1`);
-    await expect(head(dialog)).toHaveTextContent(`${DESIGNER} 交的`);
-    await expect(head(dialog)).toHaveTextContent('显示的是交的时候存下的内容');
-    await expect(head(dialog)).toHaveTextContent('/Users/me/code/vibench/design/home-b.html');
-    await expect(head(dialog)).toHaveTextContent('第 2 个文件，共 7 个');
+    await expect(head(dialog)).toHaveTextContent(`A8-1${DESIGN_B}`);
+    await expect(within(head(dialog)).getByRole('button', { name: DESIGNER })).toBeVisible();
+    await expect(head(dialog)).toHaveTextContent('2 / 7');
+    const folded = await facts(dialog);
+    await expect(folded).toContain('/Users/me/code/vibench/design/home-b.html');
+    await expect(folded).toContain('交的时候存下的，之后改了原文件这里也不变');
     await expect(within(dialog).getByTitle('home-b.html 的页面')).toHaveAttribute('sandbox', 'allow-scripts');
 
     // The newest one, a Markdown file: typeset.
     await userEvent.keyboard('{ArrowLeft}');
     await expect(head(dialog)).toHaveTextContent('A9-1');
-    await expect(await within(dialog).findByRole('heading', { level: 1, name: LONG_TITLE }, LONG)).toBeVisible();
+    await heading(dialog, LONG_TITLE);
 
     // A8, A7 once, whatever its versions, then the archive.
     await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
     await expect(head(dialog)).toHaveTextContent('A6-1');
-    await expect(within(dialog).getByText('这种类型的文件在页面里显示不了，可以下载后查看')).toBeVisible();
-    await expect(within(dialog).getAllByRole('link', { name: '下载' }).length).toBeGreaterThan(0);
+    await waitFor(() => expect(within(dialog).getByText('这种类型的文件在页面里显示不了，可以下载后查看')).toBeVisible());
+    await expect(within(dialog).getByRole('link', { name: '下载' })).toBeVisible();
 
     await userEvent.keyboard('{ArrowRight}');
     await expect(head(dialog)).toHaveTextContent('A5-1');
@@ -122,7 +147,7 @@ export const Viewer: Story = {
 
     await userEvent.keyboard('{ArrowRight}');
     await expect(head(dialog)).toHaveTextContent('A4-1');
-    await expect(within(dialog).getByRole('img', { name: 'results.png' })).toBeVisible();
+    await waitFor(() => expect(within(dialog).getByRole('img', { name: 'results.png' })).toBeVisible());
 
     // The plan: its image is read as its description and fetches nothing, its table is a table.
     await userEvent.keyboard('{ArrowRight}');
@@ -131,7 +156,7 @@ export const Viewer: Story = {
     const text = plan.closest<HTMLElement>('[data-text-as="markdown"]')!;
     await expect(text).toHaveTextContent('结构图');
     await expect(text.querySelector('img')).toBeNull();
-    await expect(within(text).getByRole('table')).toBeVisible();
+    await waitFor(() => expect(within(text).getByRole('table')).toBeVisible());
 
     await userEvent.keyboard('{Escape}');
     await noViewer();
@@ -162,7 +187,7 @@ export const ThreadTags: Story = {
     await userEvent.click(within(tags).getByRole('button', { name: '还有 1 个' }));
     let dialog = await viewer();
     await expect(head(dialog)).toHaveTextContent('A9-1');
-    await expect(head(dialog)).toHaveTextContent('第 3 个文件，共 3 个');
+    await expect(head(dialog)).toHaveTextContent('3 / 3');
     await userEvent.keyboard('{Escape}');
     await noViewer();
 
@@ -171,8 +196,8 @@ export const ThreadTags: Story = {
     await userEvent.click(within(page.thread).getByRole('button', { name: '查看 A1' }));
     dialog = await viewer();
     await expect(head(dialog)).toHaveTextContent('A1-1');
-    await expect(head(dialog)).toHaveTextContent('旧版，共 3 版');
-    await expect(head(dialog)).toHaveTextContent('共 7 个');
+    await expect(told(dialog)).toHaveTextContent('这是旧版，最新的是 A7-1');
+    await expect(head(dialog)).toHaveTextContent('3 / 7');
     await userEvent.keyboard('{Escape}');
     await noViewer();
   },
@@ -212,9 +237,9 @@ export const AnswerFiles: Story = {
 
     await userEvent.click(within(files).getByRole('button', { name: /A7/ }));
     const dialog = await viewer();
-    await expect(head(dialog)).toHaveTextContent('第 1 个文件，共 3 个');
+    await expect(head(dialog)).toHaveTextContent('1 / 3');
     await userEvent.keyboard('{ArrowRight}');
-    await expect(head(dialog)).toHaveTextContent(`${DESIGN_B}A8-1`);
+    await expect(head(dialog)).toHaveTextContent(`A8-1${DESIGN_B}`);
     await userEvent.keyboard('{Escape}');
     await noViewer();
 
@@ -251,16 +276,66 @@ const opened = async (id: string) => {
 };
 
 export const VersionAddress: Story = {
-  name: '从新页面链接打开指定旧版，换版后地址跟着更新',
+  name: '自己的地址打开指定旧版：占满窗口，没有「在新窗口打开」；标签页写着是哪一版，换版后跟着变；Esc 不关，点 × 回到 Coordinator',
   parameters: { ...VERSIONS, url: paths.coordinator(VERSIONS_ID) + '?artifact=A5-1' },
   play: async () => {
     const dialog = await opened('A5-1');
     await heading(dialog, '搜索接口的规划（待审阅）');
+    const { left, top, width, height } = dialog.getBoundingClientRect();
+    await expect([left, top, width, height]).toEqual([0, 0, innerWidth, innerHeight]);
+    await expect(getComputedStyle(dialog).borderRadius).toBe('0px');
+    await expect(within(dialog).queryByRole('link', { name: '在新窗口打开' })).toBeNull();
+    await expect(document.title).toBe('A5-1 搜索接口的规划（待审阅）');
     await choose(dialog, 'A5-3');
     await waitFor(() => expect(storyRouter.current!.state.location.search).toBe('?artifact=A5-3'));
+    await waitFor(() => expect(document.title).toBe('A5-3 搜索接口的规划（已认可）'));
     await userEvent.keyboard('{Escape}');
+    await expect(head(dialog)).toBeVisible();
+    await userEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
     await noViewer();
     await expect(storyRouter.current!.state.location.search).toBe('');
+  },
+};
+
+export const NewWindow: Story = {
+  name: '「在新窗口打开」：窗口和屏幕可用的地方一样大，开的是正在看的那一版，这里的查看器不问就关上，写的还在；浏览器拦下时交给链接，查看器不关',
+  parameters: VERSIONS,
+  play: async ({ canvasElement }) => {
+    const page = await workPage(canvasElement);
+    const open = spyOn(window, 'open').mockReturnValue(null);
+    // The tab the link would open by itself is not wanted here.
+    let left = 0;
+    const byItself = (event: MouseEvent) => {
+      if (!event.defaultPrevented) left += 1;
+      event.preventDefault();
+    };
+    document.addEventListener('click', byItself);
+    try {
+      await userEvent.click(page.row('A5'));
+      const dialog = await opened('A5-3');
+      await choose(dialog, 'A5-2');
+      await userEvent.click(within(dialog).getByRole('button', { name: '写意见' }));
+      await userEvent.type(await within(dialog).findByRole('textbox', { name: '整体意见' }), '先建索引');
+      left = 0;
+      await userEvent.click(within(dialog).getByRole('link', { name: '在新窗口打开' }));
+      await expect(left).toBe(1);
+      await expect(head(dialog)).toBeVisible();
+
+      open.mockReturnValue({ opener: window } as unknown as Window);
+      await userEvent.click(within(dialog).getByRole('link', { name: '在新窗口打开' }));
+      await noViewer();
+      await expect(left).toBe(1);
+      await expect(open).toHaveBeenLastCalledWith(
+        paths.coordinatorArtifact(VERSIONS_ID, 'A5-2'),
+        expect.stringMatching(/^artifact-./),
+        `popup,width=${screen.availWidth},height=${screen.availHeight}`,
+      );
+      await expect(within(document.body).queryByRole('alertdialog')).toBeNull();
+      await expect(page.row('A5')).toHaveTextContent('A5-2 上 1 条意见没发');
+    } finally {
+      document.removeEventListener('click', byItself);
+      open.mockRestore();
+    }
   },
 };
 
@@ -277,9 +352,8 @@ export const Versions: Story = {
 
     await userEvent.click(page.row('A5'));
     let dialog = await opened('A5-3');
-    await expect(head(dialog)).toHaveTextContent('最新，共 3 版');
-    await expect(head(dialog)).toHaveTextContent('第 1 个文件，共 6 个');
-    await expect(dialog.querySelector('[data-viewer-notice]')).toBeNull();
+    await expect(head(dialog)).toHaveTextContent('1 / 6');
+    await expect(told(dialog)).not.toHaveTextContent('旧版');
 
     // The list is the keyboard's while it is open: the sideways arrows change no file, Escape closes only it.
     await userEvent.click(picker(dialog));
@@ -289,25 +363,22 @@ export const Versions: Story = {
     await expect(items[0]).toHaveTextContent(`A5-3最新搜索接口的规划（已认可）${API_WORKER} · `);
     await expect(items[2]).toHaveTextContent('A5-1搜索接口的规划（待审阅）search-plan · ');
     await userEvent.keyboard('{ArrowRight}{ArrowLeft}{ArrowLeft}');
-    await expect(head(dialog)).toHaveTextContent('第 1 个文件，共 6 个');
+    await expect(head(dialog)).toHaveTextContent('1 / 6');
     await userEvent.keyboard('{Escape}');
     await noMenu();
     dialog = await opened('A5-3');
 
     await choose(dialog, 'A5-1');
-    const link = within(dialog).getByRole('link', { name: '在新页面打开' });
+    const link = within(dialog).getByRole('link', { name: '在新窗口打开' });
     await expect(link).toHaveAttribute('href', paths.coordinator(VERSIONS_ID) + '?artifact=A5-1');
     await expect(link).toHaveAttribute('target', '_blank');
-    await opened('旧版，共 3 版');
     await heading(dialog, '搜索接口的规划（待审阅）');
-    const notice = dialog.querySelector<HTMLElement>('[data-viewer-notice]')!;
-    await expect(notice).toHaveTextContent(new RegExp(`^这是旧版，最新的是 A5-3，${API_WORKER} .+ 交的看最新版$`));
+    await expect(told(dialog)).toHaveTextContent(new RegExp(`^这是旧版，最新的是 A5-3，${API_WORKER} .+ 交的看最新版`));
 
     // The other files are as they were; back on this one, still the version left.
     await userEvent.click(within(dialog).getByRole('button', { name: '下一个文件' }));
     await expect(head(dialog)).toHaveTextContent('A8-1');
     await expect(within(dialog).queryByRole('button', { name: /^正在看/ })).toBeNull();
-    await expect(head(dialog)).not.toHaveTextContent('版');
     await userEvent.click(within(dialog).getByRole('button', { name: '上一个文件' }));
     await expect(picker(dialog)).toHaveTextContent('A5-1');
 
@@ -334,11 +405,11 @@ export const OldNumbers: Story = {
     await expect(
       within(menu)
         .getAllByRole('menuitemradio')
-        .map((item) => item.querySelector('b')?.textContent),
+        .map((item) => item.querySelector('.num')?.textContent),
     ).toEqual(['A4-2', 'A4-1', 'A3-1', 'A1-1']);
     await choose(dialog, 'A3-1');
     await expect(head(dialog)).toHaveTextContent('首页设计（第二稿）');
-    await expect(dialog.querySelector('[data-viewer-notice]')).toHaveTextContent('最新的是 A4-2');
+    await expect(told(dialog)).toHaveTextContent('最新的是 A4-2');
     await userEvent.keyboard('{Escape}');
     await noViewer();
   },
@@ -409,8 +480,7 @@ async function allGone(canvasElement: HTMLElement) {
   await expect(page.row('A5')).not.toHaveTextContent('已清理');
   await userEvent.click(page.row('A5'));
   const dialog = await opened('A5-3');
-  await expect(head(dialog)).toHaveTextContent(/交的时候 9.*KB/);
-  await expect(head(dialog)).not.toHaveTextContent('存下的内容');
+  await expect(await facts(dialog)).toMatch(/大小9.*KB内容已经清理，看不到了$/);
   await clearedBody(dialog);
   // The page, the image and the diff, each by its own way of being read.
   for (let step = 0; step < 5; step += 1) {
@@ -424,7 +494,7 @@ async function allGone(canvasElement: HTMLElement) {
   await expect(menu).not.toHaveTextContent('已清理');
   await choose(dialog, 'A5-1');
   await expect(picker(dialog)).toHaveTextContent('A5-1');
-  await expect(dialog.querySelector('[data-viewer-notice]')).toBeNull();
+  await expect(within(dialog).queryByRole('button', { name: '看最新版' })).toBeNull();
   await clearedBody(dialog);
 }
 
@@ -473,7 +543,7 @@ export const ClearedThenNew: Story = {
     await expect(within(menu).getAllByText(/内容已清理/)).toHaveLength(3);
     server.fileReads.length = 0;
     await choose(dialog, 'A5-3');
-    await waitFor(() => expect(dialog.querySelector('[data-viewer-notice]')).toHaveTextContent('最新的是 A5-4'));
+    await waitFor(() => expect(told(dialog)).toHaveTextContent('最新的是 A5-4'));
     await clearedBody(dialog);
     await userEvent.click(within(dialog).getByRole('button', { name: '看最新版' }));
     await heading(dialog, '搜索接口的规划（加分页）');
@@ -488,7 +558,7 @@ const PHONE = {
 };
 
 export const Phone: Story = {
-  name: '手机：版本单独一行，没有新标签页打开，换过版本后返回先关查看器',
+  name: '手机：编号、标题和「文件信息」在一行，换版本不挪位置；打开和下载在「文件信息」里；换过版本后返回先关查看器',
   globals: PHONE.globals,
   parameters: { ...VERSIONS, viewport: PHONE.viewport },
   play: async () => {
@@ -496,28 +566,36 @@ export const Phone: Story = {
     await userEvent.click(await body.findByRole('button', { name: '查看全局' }, LONG));
     await body.findByRole('button', { name: '关闭全局' }, LONG);
     await userEvent.click(document.querySelector<HTMLElement>('[data-artifact="A5"]')!);
-    const dialog = await opened('最新，共 3 版');
-    const bar = () => dialog.querySelector<HTMLElement>('[data-viewer-versions]')!;
-    await expect(head(dialog)).not.toHaveTextContent('A5-3');
-    await expect(bar()).toHaveTextContent('A5-3最新，共 3 版');
-    await expect(within(dialog).queryByRole('link', { name: '新标签页打开' })).toBeNull();
-    await expect(within(dialog).getByRole('link', { name: '下载' })).toBeVisible();
+    const dialog = await opened('A5-3');
+    // What is pressed at the top is only the version, 文件信息 and the way out.
+    await expect(within(head(dialog)).getAllByRole('button').map(({ textContent }) => textContent)).toEqual([
+      'A5-3',
+      '文件信息',
+      '',
+    ]);
+    await expect(within(dialog).queryByRole('link', { name: /在新窗口打开|下载/ })).toBeNull();
+    await userEvent.click(within(head(dialog)).getByRole('button', { name: '文件信息' }));
+    const sheet = await body.findByRole('dialog', { name: /^文件信息/ }, LONG);
+    await expect(within(sheet).getByRole('link', { name: '在新窗口打开' })).toHaveAttribute('target', '_blank');
+    await expect(within(sheet).getByRole('link', { name: '下载' })).toBeVisible();
+    await userEvent.click(within(sheet).getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(body.queryByRole('dialog', { name: /^文件信息/ })).toBeNull(), LONG);
 
+    const { bottom } = head(dialog).getBoundingClientRect();
     await userEvent.click(picker(dialog));
     const menu = await versionMenu();
     const box = menu.getBoundingClientRect();
     await expect(box.left).toBeGreaterThanOrEqual(0);
     await expect(box.right).toBeLessThanOrEqual(innerWidth);
     await choose(dialog, 'A5-1');
-    await waitFor(() => expect(bar()).toHaveTextContent('A5-1旧版，共 3 版看最新版'));
-    await expect(dialog.querySelector('[data-viewer-notice]')).toBeNull();
-    await userEvent.click(within(bar()).getByRole('button', { name: '看最新版' }));
-    await expect(bar()).toHaveTextContent('A5-3最新，共 3 版');
+    await waitFor(() => expect(told(dialog)).toHaveTextContent('这是旧版，最新的是 A5-3'));
+    await userEvent.click(within(told(dialog)).getByRole('button', { name: '看最新版' }));
+    await expect(picker(dialog)).toHaveTextContent('A5-3');
 
-    // One version: its ID beside the title, in sight however long that is, and no row.
+    // One version: its ID beside the title, in sight however long that is.
     await userEvent.click(within(dialog).getByRole('button', { name: '下一个文件' }));
     await expect(within(head(dialog)).getByText('A8-1')).toBeVisible();
-    await expect(bar()).toBeNull();
+    await expect(head(dialog).getBoundingClientRect().bottom).toBe(bottom);
 
     // Back closes the viewer alone, however many versions and files were looked at.
     await storyRouter.current!.navigate(-1);
@@ -533,8 +611,157 @@ export const PhoneCleared: Story = {
   play: async () => {
     const body = within(document.body);
     await userEvent.click((await body.findAllByRole('button', { name: '查看 A5-1' }, LONG))[0]!);
-    const dialog = await opened('旧版，共 3 版');
+    const dialog = await opened('这是旧版');
     await clearedBody(dialog);
     await expect(within(dialog).queryByRole('button', { name: '看最新版' })).toBeNull();
+  },
+};
+
+// Artifacts that brought files along (kb/plans/2026-12-21-worker-questions-and-artifact-loop/artifact-bundles.md
+// 验收标准 2–4): one row each, the files in the viewer, a link to another file of the group opened there.
+
+const BUNDLES = { url: paths.coordinator(BUNDLES_ID), world: bundlesWorld() };
+
+/** Every image of the group in a Markdown file shown, loaded. */
+async function loadedImages(dialog: HTMLElement, count: number) {
+  await waitFor(() => {
+    const images = [...dialog.querySelectorAll<HTMLImageElement>('img[data-bundle-file]')];
+    expect(images).toHaveLength(count);
+    for (const image of images) expect(image.complete && image.naturalWidth > 0).toBe(true);
+  }, LONG);
+}
+
+const filesMenu = async (dialog: HTMLElement) => {
+  await userEvent.click(within(dialog).getByRole('button', { name: /^另带 \d+ 个文件/ }));
+  return within(document.body).findByRole('menu', { name: /另带|这一版带的文件/ }, LONG);
+};
+
+export const BundleRows: Story = {
+  name: '带文件的 Artifact：左栏和回复下面都是一条，写着另带几个文件',
+  parameters: BUNDLES,
+  play: async ({ canvasElement }) => {
+    const page = await workPage(canvasElement);
+    await expect(page.listed()).toEqual(['A3', 'A2', 'A1']);
+    await expect(page.row('A1')).toHaveTextContent(`${CHECKER} · 另带 3 个文件`);
+    await expect(page.row('A2')).toHaveTextContent('另带 3 个文件');
+    const tags = within(page.thread).getByRole('group', { name: `${CHECKER} 这一回合交的文件` });
+    await expect(tags).toHaveTextContent('A1-1界面检查页另带 3 个文件');
+    await expect(tags).toHaveTextContent('A2-1验证报告另带 3 个文件');
+  },
+};
+
+export const BundlePage: Story = {
+  name: '带文件的页面：图片和样式写进页面里，在沙箱的框里加载，「文件信息」里只有下载',
+  parameters: BUNDLES,
+  play: async ({ canvasElement }) => {
+    const page = await workPage(canvasElement);
+    await userEvent.click(page.row('A1'));
+    const dialog = await opened('A1-1');
+    const frame = await waitFor(() => {
+      const found = dialog.querySelector<HTMLIFrameElement>('iframe[data-bundle-page]');
+      expect(found).not.toBeNull();
+      return found!;
+    }, LONG);
+    await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+    await expect(frame.src).toMatch(/^blob:/);
+    const html = await (await fetch(frame.src)).text();
+    await expect(html.match(/<img src="data:image\/png;base64,/g)).toHaveLength(2);
+    await expect(html).toContain('<style>h1 { color: rgb(200, 0, 0); }</style>');
+    // Not brought along: as it was written.
+    await expect(html).toContain('src="https://example.com/x.png"');
+    const info = await openFacts(dialog);
+    await expect(within(info).queryByRole('link', { name: '直接打开文件' })).toBeNull();
+    await waitFor(() => expect(within(info).getByRole('link', { name: '下载' })).toBeVisible(), LONG);
+  },
+};
+
+export const BundleMarkdown: Story = {
+  name: '带截图的 Markdown 报告：三张图都显示，网上的和目录外的只显示说明',
+  parameters: BUNDLES,
+  play: async ({ canvasElement }) => {
+    const page = await workPage(canvasElement);
+    await userEvent.click(page.row('A2'));
+    const dialog = await opened('A2-1');
+    await heading(dialog, '验证报告');
+    await loadedImages(dialog, 3);
+    const text = dialog.querySelector<HTMLElement>('[data-text-as="markdown"]')!;
+    await expect(text).toHaveTextContent('网上的图');
+    await expect(text).toHaveTextContent('没带上的图');
+  },
+};
+
+export const BundleLinks: Story = {
+  name: '带文件的 plan：点链接在查看器里打开同组的文档，它的图也在，能返回；文件清单里单独打开和下载',
+  parameters: BUNDLES,
+  play: async ({ canvasElement }) => {
+    const page = await workPage(canvasElement);
+    await userEvent.click(page.row('A3'));
+    const dialog = await opened('A3-1');
+    await heading(dialog, '搜索改版的 plan');
+    const before = places(dialog);
+    await userEvent.click(within(dialog).getByRole('button', { name: '第一期的 spec' }));
+    await heading(dialog, '第一期 spec');
+    await expect(head(dialog)).toHaveTextContent('A3-1spec-a.md');
+    // Only what is under the head and the buttons changes.
+    await expect(places(dialog)).toEqual(before);
+    await loadedImages(dialog, 1);
+    await userEvent.click(within(dialog).getByRole('button', { name: '返回 index.md' }));
+    await heading(dialog, '搜索改版的 plan');
+    await expect(dialog.querySelector('[data-viewer-back]')).toBeNull();
+
+    // A link back to the main file from the other one goes back too.
+    await userEvent.click(within(dialog).getByRole('button', { name: '第一期的 spec' }));
+    await userEvent.click(await within(dialog).findByRole('button', { name: '总 plan' }, LONG));
+    await heading(dialog, '搜索改版的 plan');
+
+    const menu = await filesMenu(dialog);
+    await expect(within(menu).getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/^index\.md主文件/),
+      expect.stringMatching(/^spec-a\.md/),
+      expect.stringMatching(/^img\/flow\.png/),
+    ]);
+    await userEvent.click(within(menu).getByRole('menuitemradio', { name: /img\/flow\.png/ }));
+    await waitFor(() => expect(within(dialog).getByRole('img', { name: 'flow.png' })).toBeVisible(), LONG);
+    await expect(within(dialog).getByRole('button', { name: '返回 index.md' })).toBeVisible();
+    const info = await openFacts(dialog);
+    await expect(info).toHaveTextContent('正在看的img/flow.png');
+    await expect(within(info).getByRole('link', { name: '下载' })).toHaveAttribute('download', 'flow.png');
+  },
+};
+
+export const BundleCleared: Story = {
+  name: '带文件的 Artifact 内容已清理：清单还在，打开哪个都说已清理',
+  parameters: { ...BUNDLES, world: bundlesWorld(true) },
+  play: async ({ canvasElement }) => {
+    const page = await workPage(canvasElement);
+    await expect(page.row('A2')).toHaveTextContent('另带 3 个文件');
+    await userEvent.click(page.row('A2'));
+    const dialog = await opened('A2-1');
+    await clearedBody(dialog);
+    const menu = await filesMenu(dialog);
+    await userEvent.click(within(menu).getByRole('menuitemradio', { name: /screens\/list\.png/ }));
+    await waitFor(() => expect(head(dialog)).toHaveTextContent('screens/list.png'), LONG);
+    await clearedBody(dialog);
+  },
+};
+
+export const BundlePhone: Story = {
+  name: '手机：带截图的报告图都显示；另带的文件在「文件信息」里，点一个就打开，能返回',
+  globals: PHONE.globals,
+  parameters: { ...BUNDLES, viewport: PHONE.viewport },
+  play: async () => {
+    const body = within(document.body);
+    await userEvent.click(await body.findByRole('button', { name: '查看全局' }, LONG));
+    await body.findByRole('button', { name: '关闭全局' }, LONG);
+    await userEvent.click(document.querySelector<HTMLElement>('[data-artifact="A2"]')!);
+    const dialog = await opened('验证报告');
+    await loadedImages(dialog, 3);
+    await expect(within(dialog).queryByRole('button', { name: /^另带/ })).toBeNull();
+    await userEvent.click(within(head(dialog)).getByRole('button', { name: '文件信息' }));
+    const sheet = await body.findByRole('dialog', { name: /^文件信息/ }, LONG);
+    await userEvent.click(within(sheet).getByRole('button', { name: 'screens/list.png' }));
+    await waitFor(() => expect(within(dialog).getByRole('img', { name: 'list.png' })).toBeVisible(), LONG);
+    await userEvent.click(await within(dialog).findByRole('button', { name: /^返回 / }, LONG));
+    await loadedImages(dialog, 3);
   },
 };

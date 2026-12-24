@@ -1,6 +1,6 @@
 ---
 created: 2026-11-24
-updated: 2026-12-17
+updated: 2026-12-23
 tags:
   - testing
   - verification
@@ -25,7 +25,7 @@ tags:
 
 - 在本机包目录用 `pnpm test test/<文件>` 跑开发中的 1–3 个相关文件。按文件或故事名筛选也用包内命令。类型检查在本机根目录跑 `pnpm typecheck`。单独的 `pnpm test:deploy` 留在本机，远程 all 已包含 deploy，也可用 `pnpm test:remote deploy` 验证测试机。
 - 真实 Agent 联调、`pnpm stack`、dev 和 live 走查、发布脚本里的托管检查仍在本机。
-- unit 和 hosted 支持 `--changed [<基准>]`，默认基准是 HEAD。省略 `--changed` 会跑整组。远程命令带上暂存、未暂存和未跟踪文件，排除被忽略的未跟踪文件。同步后可继续编辑。末尾提示代码变化时，结果只覆盖当时的快照。
+- unit 和 hosted 支持 `--changed [<基准>]`，默认基准是 HEAD。省略 `--changed` 会跑整组。unit 选中改动的包和 `package.json` 里依赖它们的包；有的测试按路径引用别的包的源码，依赖里看不出来，另外带上（`scripts/test-run.ts` 的 `LOADED_BY_PATH`）：改了 `apps/server` 还会跑 `apps/web` 和 `packages/connection`（核对接口指纹，改了接口没加 `API_VERSION` 会失败），改了 `packages/coordinator` 还会跑 `apps/web`。远程命令带上暂存、未暂存和未跟踪文件，排除被忽略的未跟踪文件。同步后可继续编辑。末尾提示代码变化时，结果只覆盖当时的快照。
 - 测试机地址和工具目录见[多设备说明](multi-device.md#测试机上的远程测试)。从 01:10 到 06:00 前按测试机当地时间暂停接单。
 
 ### 排队和取结果
@@ -34,8 +34,25 @@ tags:
 
 看命令退出码和末尾的「本机日志和截图」。在发起命令的工作区打开 `tmp/test-runs/remote-<任务 ID>/`，`exit` 是测试退出码，`1/tmp/test-runs/`、`2/tmp/test-runs/` 是各组日志，失败截图按原相对路径放在编号目录里（如 `2/apps/web/.vitest/attachments/failure-screenshots/`）。只改文档的 unit 只查术语，没有选中测试时看终端输出和 `exit`，不会生成组日志。用 `pnpm check:terminology` 看术语保留理由和未分类行。
 
+摘要里「运行期间 1 分钟负载峰值」下面还有三行，用来分清高负载是谁造成的：
+
+- **起跑时 1 分钟负载**：起跑时就高，说明峰值里有上一组测试或别的程序留下的部分。本机测试的摘要也有这一行，下面两行只有测试机有。
+- **测试机的另一条道**：起跑时另一处检出目录有没有任务在跑，运行中有任务的时间占多少，括号里是哪几组。对方在装依赖、检出代码也算在跑。跑 all 时，自己占的另一处也这样算。
+- **我们的测试之外平均占 CPU**：两处测试以外的所有程序平均用了几个核，只有总数，不记是哪个程序。每 5 秒看一次，两次之间起了又退的程序数不到，所以可能偏低。macOS 自己的系统进程也算在内。2026-12-22 拆开量过：机器空着时所有程序合计约 0.6 核，我们在跑时光系统进程就占 0.9 到 2.5 核（看到的大头是 Spotlight 建索引），别的项目占 0.1 到 2.1 核。所以 3 核以下说不准是谁，超过 3 核多半有别的项目在跑。
+
+取不到时那一行写「没取到」和原因，不影响测试和退出码。deploy 的摘要没有负载这几行。
+
 - **75 表示没有测试结果**。连接失败、中途断线、临近休眠或准备失败都可能返回 75。不记失败、不记通过，不会自动切回本机。按上表处理，保留原基准。即使终端给出 all 的本机命令，也要先等恢复或取得用户同意。
 - 130 表示中断。其余正常完成的测试沿用原退出码。测试失败先读日志，只补跑失败文件，不因失败换机器重跑。通过时沿用命令打印的 `Verified:` 建议。
+
+### 会话里的浏览器测试会假失败
+
+在 Vibench 会话里跑 `pnpm test:stories`，机器一忙就会有几条失败，每次不固定。常见的是等元素超时，和动画、过渡还没走完就断言。**先别当成回归，也别为它改测试**：
+
+1. 用 `pnpm test:remote stories` 跑同样的范围，按那边的结果算。
+2. 测试机用不了时，把命令放进自己的临时 launchd 任务：plist 放在临时目录，写 `ProcessType` = `Interactive`、`RunAtLoad`、`WorkingDirectory`、输出文件和 `PATH`、`HOME`，`launchctl bootstrap gui/$(id -u) <plist>` 启动，跑完 `launchctl bootout`。不写进 `~/Library/LaunchAgents`。这样跑会和前台应用抢 CPU，用户正在用这台电脑时先问。
+
+原因：Agent 跑的命令比会话低一档优先级（`kb/docs/dispatcher-internals.md`「进程的优先级」），macOS 会把这一档的计时器攒到一起触发，睡 50 毫秒实际约 200 毫秒，Chromium 的计时器和帧都受影响。Bun 和 Node 自己的计时器不受影响，单元测试照常在会话里跑。`taskpolicy -l`、`-t` 恢复不了计时器（2026-12-22 实测）。
 
 ## 按代码的形状选测试
 
@@ -65,13 +82,21 @@ property test 用固定种子，每次输入相同，失败就是代码的问题
 - 单个测试文件 5 秒以内，不占满 CPU。超过了就精简（删重复、减数据量）或提效（假时钟、可注入的时限），再提交。
 - 后端各包（除中转、e2e）的测试从 `@vibench/test-kit` 引入 `describe`、`it`、`expect`、`vi`，不直接 `from 'vitest'`：同一份测试要能在 Vitest 和 `bun test` 下跑。例外和它补了什么见 `packages/test-kit/AGENTS.md`。
 - **各包现在在哪跑**：`protocol`、`home`、`sessions`、`coordinator`、Server 只跑 `bun test`；`http`、`connection`、`noise`、`prompts` 先 Vitest 再 `bun test`；Web、中转、e2e 留在 Vitest（`kb/plans/2026-12-07-runtime-layering/server-on-bun.md`）。命令都是包目录里的 `pnpm test [test/<文件>]`，Bun 的版本和参数由脚本定：不要直接敲 `bun test`。
+- **要给 `bun test` 加 preload，直接写进命令，不用 `BUN_OPTIONS`**：在包目录里运行 `mise exec -- node ../../scripts/test-lock.ts bun test --isolate --preload <绝对路径> -- test/<文件>`。`BUN_OPTIONS="--preload <路径>" pnpm test` 会让 `bun test` 变成运行 `package.json` 里的 `test` 脚本，也就是它自己，2026-12-22 因此耗尽过一台 Mac 的内存和磁盘（#165）。现在测试命令再次进入自己时立刻退出（退出码 2），并打印该用的命令。
 - **Server 的 `bun test`**：每个文件一个隔离的环境（`--parallel`，默认用一半的核，`VIBENCH_TEST_WORKERS` 改，安静模式是 2），单条超时 10 秒。Bun 的失败行是 `(fail) …`；测试之外的报错（定时器里抛的、测试跑完才到的 rejection）只有一块 `# Unhandled error between tests`，没有 `(fail)` 行，用例数照样全过，但退出码是 1，根目录命令的摘要会列出它和文件名。逐字快照用 `VIBENCH_UPDATE_SNAPSHOTS=1` 录（`bun test -u` 不起作用）。
 
 ## 修偶发失败
 
+偶发失败都记在[偶发的测试失败](../flaky-tests.md)，一条测试一行。碰到没改过的文件偶发失败，在那里记一笔就行，不在手上的任务里查。
+
 - **靠确定性复现，不靠连跑**：用假时钟、注入的延迟或放慢某一步，让原测试稳定失败；修完它通过就是证据。
 - 按机制修了却复现不出来的才连跑，不超过 5 次；没修的不连跑。连跑一次只跑一组（`taskpolicy -b` 只降优先级，不减总量）。
-- 两种复现思路都试过还查不出根因的，删掉这条测试，提交说明里写它原来守什么、试过什么。留着一条时好时坏的测试，别人会学着不看它的失败。
+- **原因不明的，开单独的限时排查**，条件固定：
+  - 只查，不改产品代码。
+  - 最多试 3 个思路。
+  - 占 CPU 的运行一次只跑一组，每次不超过 3 分钟，累计不超过 20 分钟，不连跑。
+  - 到限就停。交三种结果之一：确定的复现和原因；没复现，但在测试里留了记录点，卡住或超时的时候自己打印停在哪一步，表里写明抓到什么就能判断什么；两样都没有，写明试过什么。
+- **限时查过两次还没结果的**：只影响测试的，删掉这条测试，提交说明里写它原来守什么、试过什么。留着一条时好时坏的测试，别人会学着不看它的失败。可能牵涉产品的，留着，并在测试里留记录点。
 - 不 skip、不加 sleep、不放宽时限、不加重试：这几样都只是让失败出现得少一些。
 - 常见的原因和修法在 `kb/docs/reliability-checklist.md` 的 R3。
 
@@ -91,7 +116,7 @@ Claude Code 跑根目录测试时，从一开始就用 Bash 的 `run_in_backgrou
 
 用 `pnpm test` 和各包的 `pnpm test:…`。根目录测试（`test:deploy` 除外）、浏览器测试（含 noise）、`pnpm e2e` 和大包整包测试按先后排队，全机最多同时跑两组，第三组等空位。排队时立即提示，可让命令在后台排着，先做别的事。循环每轮单独调用。`pnpm typecheck` 直接运行，不占测试锁。普通测试指定 1–3 个完整文件路径不用等，home、http、prompts、protocol、connection、test-kit 整包也不用等。
 
-`scripts/test-lock.ts` 保留旧锁作为第一个名额，旧 worktree 只用它。新脚本还能用第二个名额，前面有旧脚本排队时也能用。根命令的子测试共用名额。持锁进程退出后，仍在跑的子进程组继续占用名额。同一工作区里会写 `pnpm-exec-summary.json` 的两组测试要错开。结尾显示运行期间采到的 1 分钟负载峰值。手动排障可设 `VIBENCH_TEST_UNLOCKED=1` 跳过排队和直接调用检查。
+`scripts/test-lock.ts` 保留旧锁作为第一个名额，旧 worktree 只用它。新脚本还能用第二个名额，前面有旧脚本排队时也能用。根命令的子测试共用名额。持锁进程退出后，仍在跑的子进程组继续占用名额。同一工作区里会写 `pnpm-exec-summary.json` 的两组测试要错开。结尾显示运行期间采到的 1 分钟负载峰值和起跑时的负载。手动排障可设 `VIBENCH_TEST_UNLOCKED=1` 跳过排队和直接调用检查。
 
 ## 根目录命令撞了时限
 

@@ -7,8 +7,10 @@ import { appendEntry } from '../control/thread.ts';
 import { updateCoordinator } from '../store.ts';
 import { loadPreferences } from './load.ts';
 import { effectivePreference, patchPreference } from './effective.ts';
+import { followPreference, type ModelMove, type ModelSkip } from './follow.ts';
 import { firstChoice, resolveModel } from './resolve.ts';
-import type { Patch, Preference } from './schema.ts';
+import { ROUTER_AGENTS } from './router-agents.ts';
+import { NO_CHECKS, type Patch, type Preference } from './schema.ts';
 
 type Target = Pick<CoordinatorRow, 'deviceId' | 'createdBy'> & { cwd?: string };
 export class PreferenceError extends Error {
@@ -20,12 +22,15 @@ export class PreferenceError extends Error {
   }
   readonly code: 'missing' | 'invalid' | 'unavailable' | 'ended' | 'offline';
 }
-/** A host that already holds the catalog passes it. Otherwise the device is asked, and a failed check throws. */
+/**
+ * A host that already holds the catalog passes it. Otherwise the host is asked for it (inspectCatalog in host.ts says
+ * what known and live wait for), and a failed check throws.
+ */
 export async function inspectPreference(
   ctx: Ctx,
   target: Target,
   provider: AgentChoice['provider'],
-  known?: AgentCatalog,
+  from: AgentCatalog | 'known' | 'live',
 ) {
   const { deviceId, cwd, createdBy } = target;
   const local = ctx.host.localDeviceId?.() ?? deviceId;
@@ -39,12 +44,14 @@ export async function inspectPreference(
     (device, file, options) => ctx.files.readFile(device, file, options),
     10000,
   );
-  const catalog =
-    known ??
-    (await ctx.host.inspectCatalog?.(deviceId, createdBy, provider, files)) ??
-    ctx.host.agentCatalog?.(deviceId, createdBy, provider) ??
-    {};
-  return { files, catalog, builtin: BUILTIN_PREFERENCE_YAML, appliedAt: ctx.now() };
+  const { catalog, unasked } =
+    typeof from === 'object'
+      ? { catalog: from, unasked: [] }
+      : ((await ctx.host.inspectCatalog?.(deviceId, createdBy, provider, from)) ?? {
+          catalog: ctx.host.agentCatalog?.(deviceId, createdBy, provider) ?? {},
+          unasked: [],
+        });
+  return { files, catalog, unasked, builtin: BUILTIN_PREFERENCE_YAML, appliedAt: ctx.now() };
 }
 export type Inspection = Awaited<ReturnType<typeof inspectPreference>>;
 export function applyPreference(preference: Preference, provider: AgentChoice['provider'], catalog: AgentCatalog = {}) {
@@ -99,8 +106,22 @@ export function previewModels(preference: Preference) {
 function sourceLabel(p: Preference) {
   return p.files.find((f) => f.scope === p.source)?.path ?? '内置配置';
 }
-export function startPreference(inspection: Inspection, provider: AgentChoice['provider'], start: Patch['router']) {
-  return applyPreference(effectivePreference(inspection.files, inspection, start), provider, inspection.catalog);
+/** An earlier answer may start a Coordinator and not refuse one: without a Router model in it, the device is asked. */
+export async function startPreference(
+  ctx: Ctx,
+  target: Target,
+  provider: AgentChoice['provider'],
+  start: Patch['router'],
+) {
+  const known = await inspectPreference(ctx, target, provider, 'known');
+  const preference = effectivePreference(known.files, known, start);
+  const unasked = known.unasked.filter((agent) => ROUTER_AGENTS.includes(agent));
+  if (firstChoice(preference.router.models) || !unasked.length)
+    return applyPreference(preference, provider, known.catalog);
+  const { deviceId, createdBy } = target;
+  const live = await ctx.host.inspectCatalog?.(deviceId, createdBy, provider, 'live', unasked);
+  const catalog = { ...known.catalog, ...live?.catalog };
+  return applyPreference(effectivePreference(known.files, { ...known, catalog }, start), provider, catalog);
 }
 /** The files as a start would read them. Unlike a start, it keeps going when no Router model can run. */
 export async function previewPreference(ctx: Ctx, target: Target, catalog: AgentCatalog) {
@@ -117,12 +138,15 @@ function legacy(row: CoordinatorRow, at: string): Preference {
     appliedAt: at,
     overrides: [],
     guidelines: '',
+    quotaAlerts: [],
     router: {
       models: model(row.defaults.router),
       readProject: row.routerMode === 'in-project',
       notify: row.features.notify_router === true,
       contextLimit: null,
       workerMessages: row.features.worker_messages !== false,
+      workHours: null,
+      checks: NO_CHECKS,
     },
     worker: { models: model(row.defaults.default) },
     roles: WORKER_ROLES.map((name) => ({
@@ -200,6 +224,48 @@ function patch(current: Preference, input: Patch, catalog: AgentCatalog, at: str
   if (problems.length) throw new PreferenceError('invalid', problems.join('\n'));
   return { preference: { ...patchPreference(current, input, catalog, by), appliedAt: at }, dropped: [] };
 }
+/**
+ * The device's models changed: every entry resolved again, kept with a record on the Thread for reference.
+ * Nothing is written when no entry changes, the Coordinator ended or is from before preferences, or the
+ * Router would be left without a model. Sessions already open keep theirs.
+ */
+export function followCatalog(
+  ctx: Ctx,
+  tx: Tx,
+  id: string,
+  catalog: AgentCatalog,
+): { moved: ModelMove[]; skipped: ModelSkip[] } {
+  const nothing = { moved: [], skipped: [] };
+  const row = coordinatorRow(tx, id);
+  if (row?.status !== 'open' || !row.preference) return nothing;
+  const { preference: followed, moved, skipped } = followPreference(row.preference, catalog);
+  if (!moved.length && !skipped.length) return nothing;
+  if (!firstChoice(followed.router.models)) return nothing;
+  const { preference, defaults } = applyPreference(
+    { ...followed, appliedAt: ctx.now() },
+    row.defaults.router.provider,
+    catalog,
+  );
+  updateCoordinator(tx, id, { preference, defaults });
+  appendSystemEvent(ctx, tx, id, { event: 'models_changed', moved, skipped, preference });
+  return { moved, skipped };
+}
+function appendSystemEvent(ctx: Ctx, tx: Tx, id: string, content: { event: string } & Record<string, unknown>) {
+  appendEntry(ctx, tx, id, {
+    at: ctx.now(),
+    kind: 'system.event',
+    from: 'system',
+    to: 'router',
+    expects: 'info',
+    links: [],
+    content,
+    byBatch: null,
+    byAttempt: null,
+    sessionId: null,
+    turn: null,
+    source: null,
+  });
+}
 export function changePreference(
   ctx: Ctx,
   tx: Tx,
@@ -221,19 +287,6 @@ export function changePreference(
   const next = applyPreference(preference, provider, catalog);
   updateCoordinator(tx, id, { ...next, features: { ...row.features, ...next.features }, updatedAt: ctx.now() });
   if (inspection && by === 'session')
-    appendEntry(ctx, tx, id, {
-      at: ctx.now(),
-      kind: 'system.event',
-      from: 'system',
-      to: 'router',
-      expects: 'info',
-      links: [],
-      content: { event: 'preference_changed', preference, dropped },
-      byBatch: null,
-      byAttempt: null,
-      sessionId: null,
-      turn: null,
-      source: null,
-    });
+    appendSystemEvent(ctx, tx, id, { event: 'preference_changed', preference, dropped });
   return { preference, dropped };
 }

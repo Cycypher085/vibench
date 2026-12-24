@@ -1,12 +1,12 @@
 // The user's words to a Worker and the talk in its session (kb/plans/coordinator/coordinator-interactions.md
 // 「直通」「在会话里直接谈」), as the Router reads them: facts only, what to do is the system prompt's.
 
-/** Why the system cancelled the open Questions asked for a Worker: kept on each as its reason (D248). */
+/** Why the system cancelled the unresolved Questions for a Worker: kept on each as its reason (D248). */
 export const QUESTIONS_CANCELLED_REASON = 'The user began talking with the Worker directly in its session.';
 
 /** questions_cancelled: the Worker the user began talking with, and the Questions cancelled for it. */
 export function questionsCancelledText(c: { worker: string; questions: readonly string[] }): string {
-  return `The user began talking with Worker ${c.worker} directly in its session. The open Questions asked for it were cancelled: ${c.questions.join(', ')}.`;
+  return `The user began talking with Worker ${c.worker} directly in its session. These Questions for it were cancelled: ${c.questions.join(', ')}.`;
 }
 
 /** A Worker the user is talking with directly, as a list of Workers and the read of one say it. */
@@ -17,7 +17,7 @@ export const USER_TALKED_TEXT =
   'The user also talked with this Worker directly in its session during this turn. Those words are not shown here.';
 
 export function workerArchivedText(worker: string, refs: readonly string[]): string {
-  const followUp = refs.length ? ` Check the remaining tasks and open questions: ${refs.join(', ')}.` : '';
+  const followUp = refs.length ? ` Check the remaining tasks and unresolved questions: ${refs.join(', ')}.` : '';
   return `The user archived Worker ${worker}.${followUp}`;
 }
 

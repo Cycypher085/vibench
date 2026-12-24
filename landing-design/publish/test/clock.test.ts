@@ -49,7 +49,7 @@ test('retired clock path returns 404 without sampling, reflecting the nonce or u
   assert.equal(now.mock.callCount(), 0);
 });
 
-test('only the ten business paths precede assets', async () => {
+test('only the eleven business paths precede assets', async () => {
   const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
   const business = [
     '/survey/submit',
@@ -62,12 +62,15 @@ test('only the ten business paths precede assets', async () => {
     '/access/ack',
     '/access/admit',
     '/access/capacity',
+    '/survey/export',
   ];
   assert.deepEqual(config.assets.run_worker_first, business);
   for (const other of ['/', '/docs', '/survey', '/install.sh', path + '/', path + 'x', '/_ops/Clock'])
     assert.equal((await dispatch(request(other + '?n=' + nonce))).status, 404);
   for (const route of business) {
     assert.equal((await dispatch(request(route))).status, 405);
-    assert.equal((await dispatch(request(route, 'POST'))).status, route.startsWith('/survey/') ? 403 : 415);
+    // The export route is closed (404) before it looks at any binding; the others answer by their own rules.
+    const expected = route === '/survey/export' ? 404 : route.startsWith('/survey/') ? 403 : 415;
+    assert.equal((await dispatch(request(route, 'POST'))).status, expected);
   }
 });

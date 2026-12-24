@@ -1,7 +1,8 @@
 // Every other script of a fake package's server/cli/ (relay, set-user, session-stop, verification-remove,
 // dev-to-live): logs how it was called to <cwd>/run/fake-ops.log and answers like the real one where
 // `vibench` reads the answer. relay keeps its membership in <VIBENCH_RELAY_STATE_DIR>/fake-relay.json;
-// set-user refuses a second user name (user_exists) like the Server. A package without node/ runs it from its
+// set-user keeps the one user's name in run/fake-user (--show prints it) and refuses a second name (user_exists)
+// without --rename, like the Server. A package without node/ runs it from its
 // bin/vibench as `ops.mjs --via <that bin/vibench> <script> …` (`__server-cli`); `program` says which ran it.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -59,8 +60,13 @@ if (script === 'relay') {
   } else console.log(JSON.stringify(status(membership), null, 2));
 } else if (script === 'set-user') {
   const file = join(process.cwd(), 'run', 'fake-user');
-  const name = args[0];
-  if (existsSync(file) && readFileSync(file, 'utf8') !== name) {
+  const [name, option] = args;
+  const current = existsSync(file) ? readFileSync(file, 'utf8') : null;
+  if (name === '--show') {
+    console.log(JSON.stringify({ username: current }));
+    process.exit(0);
+  }
+  if (current !== null && current !== name && option !== '--rename') {
     console.error('user_exists');
     process.exit(1);
   }

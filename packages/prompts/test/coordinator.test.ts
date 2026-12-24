@@ -13,6 +13,7 @@ import {
   omittedNote,
   ROUTER_TOOL_TEXT,
   routerSystemPrompt,
+  deviceRestarted,
   deviceSections,
   workerRoleDefinition,
   workerAppend,
@@ -97,6 +98,15 @@ describe('composeDoneCalls', () => {
     expect(lines[2]!.startsWith(note)).toBe(true);
     expect(composeDoneCalls([], true)).not.toMatch(/again/i);
     expect(composeDoneCalls([{ tool: 'write_status', args: '{}', returned: [] }])).not.toContain(note);
+  });
+});
+
+describe('deviceRestarted', () => {
+  it('says when, in one paragraph, and does not tell the Router what to do', () => {
+    const text = deviceRestarted('2026-12-01T10:04:03.186Z');
+    expect(text).toContain('restarted at 2026-12-01T10:04:03.186Z.');
+    expect(text).not.toContain('\n');
+    expect(text).not.toMatch(/\b(you|please|check|must|should)\b/i);
   });
 });
 
@@ -185,12 +195,12 @@ describe('the tools', () => {
 
   it('list: one line each, the way to earlier entries only when there are more', () => {
     const line = { seq: 4, kind: 'user.message', from: 'user', text: 'hi' };
-    expect(composeRouterList({ what: 'entries', lines: [line], earlier: null }).split('\n')).toEqual([
+    expect(composeRouterList({ what: 'entries', of: { reader: 'router' }, lines: [line], earlier: null }).split('\n')).toEqual([
       expect.stringContaining('E:12'),
       '4 USER: hi',
     ]);
-    expect(composeRouterList({ what: 'entries', lines: [line], earlier: 'E:4' }).split('\n')).toHaveLength(3);
-    expect(composeRouterList({ what: 'entries', lines: [], earlier: null })).not.toBe('');
+    expect(composeRouterList({ what: 'entries', of: { reader: 'router' }, lines: [line], earlier: 'E:4' }).split('\n')).toHaveLength(3);
+    expect(composeRouterList({ what: 'entries', of: { reader: 'router' }, lines: [], earlier: null })).not.toBe('');
     expect(
       composeRouterList({
         what: 'decisions',
@@ -302,15 +312,62 @@ it('reserves planning for plan Workers and decomposition for those with Task wri
   }
 });
 
-it('gives every Worker the file rule and only the relevant role its screenshot instructions', () => {
-  for (const role of [null, 'advisor', 'design', 'plan', 'execute', 'verify', 'review']) {
-    const worker = { name: 'helper', role, ...workerRoleDefinition(role) };
+it('gives every Worker the file rule and its screenshot instructions by behavior, whatever its role is called', () => {
+  const own = 'Look at the page once.';
+  const configured = (role: string, behavior: { readOnly?: boolean; independentCheck?: boolean } = {}) => ({
+    name: 'helper',
+    role,
+    roleDescription: 'General work.',
+    roleInstructions: own,
+    canWriteTasks: false,
+    readOnly: false,
+    independentCheck: false,
+    ...behavior,
+  });
+  const workers = [
+    ...[null, 'advisor', 'design', 'plan', 'execute', 'verify', 'review'].map((role) => ({
+      name: 'helper',
+      role,
+      ...workerRoleDefinition(role),
+    })),
+    configured('my-coder'),
+    configured('execute', { readOnly: true }),
+    configured('execute', { independentCheck: true }),
+    { ...configured('my-planner'), canWriteTasks: true },
+  ];
+  for (const worker of workers) {
     const system = workerAppend(worker);
+    const { readOnly, independentCheck } = worker;
     expect(system).toMatch(/user needs to open.*page or document.*screenshots.*working directory.*paths/i);
-    for (const text of [system, workerFirst(worker, [], 'go')]) {
-      expect(/one file.*before and after/i.test(text)).toBe(role === 'execute');
-      expect(/screenshot only.*problem/i.test(text)).toBe(role === 'verify' || role === 'review');
-    }
+    expect(/screenshots before the work is finished.*one Markdown file/i.test(system)).toBe(!independentCheck);
+    // Whoever only reads or plans shows the user no change (K8); whoever may plan submits it as its page.
+    const finishes = !readOnly && !worker.canWriteTasks;
+    const plans = !readOnly && !independentCheck;
+    expect(system.includes('submit an acceptance page')).toBe(finishes);
+    expect(system.includes('submit a plan page instead')).toBe(plans);
+    expect(system.includes('Submit every plan or design you write')).toBe(!plans);
+    // What holds for both kinds of page is said once.
+    for (const shared of ['will look nothing up', 'Open every picture before you submit', 'without Task numbers'])
+      expect(system.split(shared)).toHaveLength(finishes || plans ? 2 : 1);
+    expect(system.includes('If the implementer submitted an acceptance page')).toBe(independentCheck && !readOnly);
+    expect(system.includes(own)).toBe('roleInstructions' in worker);
+    for (const text of [system, workerFirst(worker, [], 'go')])
+      expect(/screenshot only.*problem/i.test(text)).toBe(independentCheck);
+  }
+});
+
+it('tells every Worker, whatever its role, to bound its waits, right after the progress notes', () => {
+  const custom = { name: 'helper', role: 'my-coder', roleDescription: 'General work.', canWriteTasks: false };
+  const roles = [null, 'advisor', 'design', 'plan', 'execute', 'verify', 'review'];
+  for (const worker of [...roles.map((role) => ({ name: 'helper', role, ...workerRoleDefinition(role) })), custom]) {
+    const sections = workerAppend(worker).split('\n\n');
+    const waits = sections.filter((section) => section.includes('nohup'));
+    expect(waits).toHaveLength(1);
+    expect(sections[sections.indexOf(waits[0]!) - 1]).toContain('add_task_note');
+    // What the Router asks of a wait (routerSystemPrompt) is what the Worker is told to state.
+    expect(waits[0]).toMatch(/normally takes.*progress.*outer limit/);
+    expect(waits[0]).toMatch(/end a turn.*normally takes.*so far.*latest progress.*time.*look again/);
+    expect(waits[0]).toMatch(/&.*nohup.*setsid/);
   }
 });
 
@@ -332,7 +389,7 @@ describe('routerSystemPrompt', () => {
       const prompt = routerSystemPrompt(mode);
       const sections = prompt.split('\n\n');
       const index = sections.findIndex((section) => section.startsWith('When assigning a Task'));
-      expect(sections[index]).toMatch(/For unsettled work.*words unchanged.*facts.*sources/);
+      expect(sections[index]).toMatch(/For unsettled work.*words.*with quote.*facts.*sources/);
       expect(sections[index + 1]).toMatch(/^A fact is/);
       expect(prompt.match(/A fact is/g)).toHaveLength(1);
       return sections.slice(index, index + 2);
@@ -350,6 +407,16 @@ describe('routerSystemPrompt', () => {
     expect(rules[1]).toBe(rules[0]);
   });
 
+  it('has every plan page that needs approval reviewed, and tells who implements it where both are', () => {
+    for (const mode of ['isolated', 'in-project'] as const) {
+      const section = routerSystemPrompt(mode)
+        .split('\n\n')
+        .find((s) => s.includes('plan page'));
+      expect(section).toMatch(/review of every plan page.*approval.*nothing for them to judge/);
+      expect(section).toMatch(/implements.*ID.*path of the complete plan/);
+    }
+  });
+
   it('limits screenshot requests when creating Tasks in both modes', () => {
     for (const mode of ['isolated', 'in-project'] as const) {
       const section = routerSystemPrompt(mode)
@@ -359,12 +426,12 @@ describe('routerSystemPrompt', () => {
     }
   });
 
-  it('distinguishes lasting chat instructions from Question answers in both modes', () => {
+  it('distinguishes the user’s own words, group notes included, from Question answers in both modes', () => {
     for (const mode of ['isolated', 'in-project'] as const) {
       const section = routerSystemPrompt(mode)
         .split('\n\n')
         .find((s) => s.includes('record_decision'));
-      expect(section).toMatch(/chat.*direct conversation/);
+      expect(section).toMatch(/chat.*direct conversation.*group note/);
       expect(section).toMatch(/Do not record Question answers.*exception.*changes or ends an existing Decision/);
     }
   });
@@ -374,25 +441,53 @@ describe('routerSystemPrompt', () => {
     expect(routerSystemPrompt()).not.toMatch(/\{\{/);
   });
 
-  it('in-project: the same prompt with one section more, before the language', () => {
+  it('in-project: the same prompt with one section more, before what is said of replies', () => {
     const isolated = routerSystemPrompt().split('\n\n');
     const inProject = routerSystemPrompt('in-project').split('\n\n');
     expect(routerSystemPrompt('isolated')).toBe(routerSystemPrompt());
     expect(inProject).toHaveLength(isolated.length + 1);
-    expect(inProject.slice(0, -2)).toEqual(isolated.slice(0, -1));
-    expect(inProject.at(-1)).toBe(isolated.at(-1));
-    expect(inProject.at(-2)).toMatch(/read-only tools and Bash/);
+    expect(inProject.toSpliced(-3, 1)).toEqual(isolated);
+    expect(inProject.at(-3)).toMatch(/read-only tools and Bash/);
   });
 
   it('in both modes, one section on what the clocks wake it for, naming set_reminder and the states it reads', () => {
     for (const mode of ['isolated', 'in-project'] as const) {
       const sections = routerSystemPrompt(mode).split('\n\n');
-      const clocks = sections.filter((section) => section.includes('set_reminder'));
+      const clocks = sections.filter((section) => section.includes('waiting_system'));
       expect(clocks).toHaveLength(1);
-      expect(clocks[0]).toContain('waiting_system');
+      expect(clocks[0]).toContain('set_reminder');
       // G4: a stalled Worker may be interrupted; how is the interrupt's own section.
       expect(clocks[0]).toMatch(/interrupt it/);
       expect(clocks[0]).not.toContain('interrupt_worker');
+    }
+  });
+
+  it('in both modes, judges a wait for background tasks by evidence, in one section after the clocks', () => {
+    for (const mode of ['isolated', 'in-project'] as const) {
+      const sections = routerSystemPrompt(mode).split('\n\n');
+      const index = sections.findIndex((section) => section.includes('waiting_system')) + 1;
+      const wait = sections[index]!;
+      expect(wait).toMatch(/background tasks.*evidence/);
+      expect(wait).toMatch(/normally takes.*so far.*progress.*time/);
+      // The Worker first, then another one; the user hears of it until it is settled.
+      expect(wait).toMatch(/have the Worker.*open another Worker.*without changing files.*reply to the user/i);
+      expect(wait).toMatch(/set_reminder/);
+      // The rule lives here only: neither the interrupt nor the clocks say what to do about a background task.
+      const others = sections.filter((_, i) => i !== index);
+      expect(others.filter((section) => /background task looks stuck/.test(section))).toEqual([]);
+      expect(sections[index - 1]).toMatch(/in a turn.*one reminder alone/i);
+    }
+  });
+
+  it('in both modes, one section on the Task check: what to do with each, and to write its ID down', () => {
+    for (const mode of ['isolated', 'in-project'] as const) {
+      const sections = routerSystemPrompt(mode).split('\n\n');
+      const checks = sections.filter((section) => section.includes('Task check'));
+      expect(checks).toHaveLength(1);
+      expect(checks[0]).toMatch(/Question.*review.*blocking Flag.*reminder.*Task’s ID.*mute_check/);
+      expect(checks[0]).toMatch(/not ask the user again/i);
+      // A blocking Flag names its Tasks wherever one is called for.
+      expect(sections.find((section) => section.includes('open a blocking Flag with the exact steps'))).toMatch(/Tasks.*links/);
     }
   });
 
@@ -424,7 +519,7 @@ describe('routerSystemPrompt', () => {
     for (const mode of ['isolated', 'in-project'] as const) {
       const clocks = routerSystemPrompt(mode)
         .split('\n\n')
-        .find((section) => section.includes('set_reminder'))!;
+        .find((section) => section.includes('waiting_system'))!;
       expect(clocks).toContain(MANUAL_WAIT);
       expect(clocks).toContain(TIMED_WAIT);
     }

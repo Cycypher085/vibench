@@ -3,9 +3,12 @@ import type { Annotation } from './api/types.ts';
 // Finding the annotations on a plan in the text the page renders now: an annotation is kept as
 // `{quote, start, end}`, and the offsets are checked against the quote before a mark is drawn.
 
-export interface Anchoring {
+/** What an annotation is placed by. */
+type Anchored = Pick<Annotation, 'id' | 'quote' | 'start' | 'end'>;
+
+export interface Anchoring<T extends Anchored = Annotation> {
   /** In the same order; the moved ones are copies with their new offsets. */
-  annotations: Annotation[];
+  annotations: T[];
   /** The ids of annotations whose quote is nowhere in the text. */
   unplaced: string[];
   /** Some annotation was moved. */
@@ -25,7 +28,7 @@ export interface Anchoring {
  * 4. nowhere: kept as it is and reported unplaced, to be listed but not marked.
  * `updatedAt` is not touched: this is a correction, not an edit.
  */
-export function reanchor(annotations: Annotation[], text: string): Anchoring {
+export function reanchor<T extends Anchored>(annotations: T[], text: string): Anchoring<T> {
   let changed = false;
   let folded: FoldedText | undefined;
   const unplaced: string[] = [];

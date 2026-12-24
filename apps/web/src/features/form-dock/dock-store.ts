@@ -9,6 +9,7 @@ import {
   type DockData,
   type DockEntry,
 } from '@/lib/form-dock.ts';
+import { localId } from '@/lib/local-id.ts';
 import { needsReopen } from '@/lib/workflow-state.ts';
 import { withFreshChoices } from '@/lib/quick-issue.ts';
 import type { Issue, IssueChoices, ProtocolError } from '@/lib/api/types.ts';
@@ -134,7 +135,7 @@ export function createFormDock(storage: StorageAccess, listen = true) {
     pin({ projectId, issueId, handle }: { projectId: string; issueId?: string; handle: DraftHandle }) {
       const id =
         (issueId ? store.find(issueId)?.id : [...handles.entries()].find(([, held]) => held === handle)?.[0]) ??
-        crypto.randomUUID();
+        localId();
       attach(id, handle);
       change({
         entries: [
@@ -151,7 +152,7 @@ export function createFormDock(storage: StorageAccess, listen = true) {
     },
     /** A new issue's form from the last new issue's choices, pinned but not opened (the ＋ in the top bar). */
     compose(projectId: string, choices: IssueChoices | null) {
-      const id = crypto.randomUUID();
+      const id = localId();
       const form = seedDraft(undefined, choices);
       attach(id, createDraftHandle(form));
       change({ entries: [{ id, projectId, view: 'form', form, updatedAt: stamp() }, ...state.entries] });

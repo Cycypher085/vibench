@@ -1,4 +1,13 @@
-import { type ReactElement, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx';
 import { isTabbing, Tooltip, UNDER } from '@/components/ui/tooltip.tsx';
@@ -6,8 +15,8 @@ import { useHoverOpen } from '@/components/use-hover-open.ts';
 import { useStable } from './stable.ts';
 
 // What opens when the mouse rests on something of the Coordinator's pages: one look (coordinator.css `.tip`)
-// and one place, under it with the left edges in line (`UNDER`). No `title` attributes here: the browser
-// draws those its own way.
+// and one place, under it with the left edges in line (`UNDER`); a hint that would cover the list its button
+// changes stands above. No `title` attributes here: the browser draws those its own way.
 
 /**
  * A hint. Words alone do as a `title` would: only the mouse opens them, and they are the element's
@@ -17,18 +26,22 @@ export function HoverTip({
   tip,
   named,
   inButton,
+  side,
+  align,
   children,
 }: {
   tip: ReactNode;
   named?: boolean;
   inButton?: boolean;
   children: ReactElement;
-}) {
+} & Pick<ComponentProps<typeof Tooltip>, 'side' | 'align'>) {
   const words = typeof tip === 'string' ? tip : null;
   return (
     <Tooltip
       content={tip}
       inButton={inButton}
+      side={side}
+      align={align}
       focusable={words === null}
       className="crd tip"
       aria-description={(!named && words) || undefined}

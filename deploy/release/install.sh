@@ -59,11 +59,28 @@ if { [ -z "$package" ] && [ -n "$release" ]; } || { [ -n "$package" ] && [ -n "$
   usage
   exit 2
 fi
-[ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] ||
-  die "Vibench 只支持 Apple Silicon 的 macOS，这台是 $(uname -s) $(uname -m)"
+machine="$(uname -s) $(uname -m)"
+# Apple silicon says x86_64 too, in a terminal under Rosetta. An Intel Mac has no such setting.
+if [ "$machine" = 'Darwin x86_64' ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
+  machine='Darwin arm64'
+fi
+devices=https://github.com/reorx/vibench/blob/master/kb/docs/multi-device.md
+case $machine in
+  'Darwin arm64') ;;
+  # The same words as apps/cli/src/host-refusal.ts.
+  Linux\ * | 'Darwin x86_64') die "这台机器只能作为设备接入，不能安装主机：主机要装在 Apple Silicon 的 Mac 上。
+接入这台机器：在主机的网页打开「设备」→「添加设备」，把给出的命令拿到这里运行。
+支持哪些机器、要先装什么：$devices" ;;
+  *) die "Vibench 只能装在 Apple Silicon 的 Mac 上，这台是 ${machine}，目前也不能作为设备接入。
+哪些机器可以作为设备：$devices" ;;
+esac
 
+# The oldest macOS (T221) is also in apps/cli/src/macos.ts, which lists every place.
 macos=$(sw_vers -productVersion) || macos=
-[ "${macos%%.*}" -ge 15 ] 2>/dev/null || die "Vibench 需要 macOS 15 或更新版本，这台是 macOS ${macos:-（读不出版本）}"
+case ${macos%%.*} in
+  '' | *[!0-9]*) die "读不出这台 Mac 的系统版本（sw_vers -productVersion 输出「${macos}」），Vibench 需要 macOS 15 或更新版本" ;;
+esac
+[ "${macos%%.*}" -ge 15 ] || die "Vibench 需要 macOS 15 或更新版本，这台是 macOS $macos"
 
 case ${HOME:-} in
   /*) ;;

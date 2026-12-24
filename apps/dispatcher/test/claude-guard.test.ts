@@ -113,6 +113,17 @@ it('terminates the owned process group and blocks new spawns before query initia
   guard.close();
 });
 
+it('lets a group go once it is empty, without waiting for the exit event', async () => {
+  const { spawnClaude } = await import('../src/agents/claude/process.ts');
+  const { guard } = setup();
+  const child = spawnClaude('/bin/sleep', ['120'], {}, guard);
+  // Under load the event comes after the group was seen empty; here it does not come at all.
+  child.removeAllListeners('exit');
+  await child.stopGroup();
+  expect(guard['resources'].size).toBe(0);
+  guard.close();
+});
+
 it('observes atomic replacement and reason changes without allowing an existing file', async () => {
   const { renameSync, chmodSync } = await import('node:fs');
   const { guard, home, path } = setup();
@@ -134,10 +145,10 @@ it('observes atomic replacement and reason changes without allowing an existing 
 
 it('escalates to SIGKILL when tools ignore SIGTERM', async () => {
   const { spawn } = await import('node:child_process');
-  const { ClaudeProcessGroup } = await import('../src/agents/claude/process.ts');
+  const { ProcessGroup } = await import('../src/agents/process-group.ts');
   const child = spawn('/bin/sh', ['-c', "trap '' TERM; echo ready; while :; do sleep 1; done"], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
   await new Promise(resolve => child.stdout!.once('data', resolve));
-  const group = new ClaudeProcessGroup(child.pid, 50);
+  const group = new ProcessGroup(child.pid, 'test', 50);
   await group.stop();
   expect(Bun.spawnSync(['/bin/kill', '-0', '--', `-${child.pid}`], { stderr: 'ignore' }).exitCode).not.toBe(0);
 });

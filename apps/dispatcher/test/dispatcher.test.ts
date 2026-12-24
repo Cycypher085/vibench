@@ -451,6 +451,32 @@ describe('the sessions this dispatcher runs itself', () => {
     expect(driver.last.stopped).toBe(true);
   });
 
+  // kb/plans/2026-12-22-agent-speed.md「戊」: the whole way of a stop ends in the store's clean close.
+  it('a normal stop, and an end by a fatal error, close the store: the next start does not check it', async () => {
+    const stateDir = join(tmp, 'state-clean-close');
+    const mark = join(stateDir, 'sessions.sqlite.clean');
+    const logs: string[] = [];
+    const log = createLogger('info', (line) => void logs.push(line));
+    const first = setup({ config: { stateDir }, log });
+    await handshake(first.server);
+    expectOk(await first.server.command('sessions.open', open));
+    await first.server.waitFor(() => first.driver.sessions.length === 1, 'the start');
+    expect(existsSync(mark)).toBe(false);
+    await first.dispatcher.shutdown();
+    await first.running;
+    expect(existsSync(mark)).toBe(true);
+    expect(logs.join(' ')).toContain('checking the whole device store');
+
+    logs.length = 0;
+    const second = setup({ config: { stateDir }, log });
+    await handshake(second.server);
+    expect(existsSync(mark)).toBe(false);
+    expect(logs.join(' ')).toContain('"checked":false');
+    second.server.disconnect(CLOSE_CODES.replaced, 'another one');
+    await second.running.catch(() => {});
+    expect(existsSync(mark)).toBe(true);
+  });
+
   it('a sessions.claude_api that breaks the protocol is dropped, and its key goes in no log line', async () => {
     const logs: string[] = [];
     const { server } = setup({ log: createLogger('debug', (line) => void logs.push(line)) });
@@ -562,6 +588,19 @@ describe('建立连接', () => {
     // Since B10 the hello has no `sessions` of raw events: the device store's two parts are all there is.
     expect(server.hellos[0]).not.toHaveProperty('sessions');
     expect(server.violations).toEqual([]);
+  });
+
+  it.skipIf(process.platform !== 'darwin')('hello 带设备这一次开机的编号和时间，断线重连、换一个 Dispatcher 都不变', async () => {
+    const { server } = setup();
+    await handshake(server);
+    const { boot } = server.hellos[0]!.dispatcher;
+    expect(boot).toEqual({ id: expect.stringMatching(/^[0-9A-F-]{36}$/), at: expect.any(String) });
+    server.disconnect();
+    await handshake(server, 2);
+    expect(server.hellos[1]!.dispatcher.boot?.id).toBe(boot!.id);
+    const other = setup();
+    await handshake(other.server);
+    expect(other.server.hellos[0]!.dispatcher.boot?.id).toBe(boot!.id);
   });
 
   it('找不到 claude 时 hello 不带 claude，照样完成握手', async () => {
@@ -900,8 +939,8 @@ describe('命令', () => {
     const traces = fileTraces(known.data.name, known.detail?.input ?? {});
     expect(traces).toEqual(
       tool === 'Bash'
-        ? { paths: [], commands: ['printf [redacted] > summary.md'] }
-        : { paths: ['/work/[redacted].md'], commands: [] },
+        ? { paths: [], commands: ['printf [redacted] > summary.md'], opened: [] }
+        : { paths: ['/work/[redacted].md'], commands: [], opened: [] },
     );
   });
 
@@ -1208,6 +1247,49 @@ it('shutdown cancels inspection and waits until its process cleanup finishes', a
   await shutdown;
   expect(returnedEarly).toBe(false);
   expect(cleaned).toBe(true);
+});
+
+it('shutdown lets the driver end what answered inspections left running, once the inspections are over', async () => {
+  const { server, driver, dispatcher } = setup();
+  await handshake(server);
+  const [taken, closing, ended] = [1, 2, 3].map(() => Promise.withResolvers<void>()) as [
+    PromiseWithResolvers<void>,
+    PromiseWithResolvers<void>,
+    PromiseWithResolvers<void>,
+  ];
+  const steps: string[] = [];
+  driver.inspect = async (signal) => {
+    taken.resolve();
+    await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }));
+    steps.push('inspection');
+    return { agent: 'claude', installed: true, authenticated: false, models: [] };
+  };
+  driver.close = async () => {
+    steps.push('close');
+    closing.resolve();
+    await ended.promise;
+    steps.push('closed');
+  };
+  server.send({ ...fixture('command.agent.inspect'), payload: { agent: 'claude' } });
+  await taken.promise;
+  const shutdown = dispatcher.shutdown().then(() => steps.push('shutdown'));
+  await closing.promise;
+  // Were it not waited for, the shutdown would be over by now.
+  await Bun.sleep(20);
+  expect(steps).toEqual(['inspection', 'close']);
+  driver.close = undefined;
+  ended.resolve();
+  await shutdown;
+  expect(steps).toEqual(['inspection', 'close', 'closed', 'shutdown']);
+});
+
+it('a driver that cannot end what it left running is logged and keeps nothing else from shutting down', async () => {
+  const lines: string[] = [];
+  const { server, driver, dispatcher } = setup({ log: createLogger('warn', (line) => lines.push(line)) });
+  await handshake(server);
+  driver.close = () => Promise.reject(new Error('Claude process group 4711 did not exit'));
+  await dispatcher.shutdown();
+  expect(lines.join('')).toContain('Claude process group 4711 did not exit');
 });
 
 describe('errors a user can act on (ri-tcc-back)', () => {

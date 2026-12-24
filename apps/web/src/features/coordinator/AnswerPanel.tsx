@@ -1,5 +1,5 @@
-import { Maximize2, Minimize2, X } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ChevronRight, Maximize2, Minimize2, X } from 'lucide-react';
+import { type KeyboardEvent, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CoordinatorQuestion, CoordinatorQuestionGroupAnswerInput } from '../../lib/api/types.ts';
 import type { AnswerFailure } from '../../lib/coordinator-answer-draft.ts';
 import {
@@ -7,9 +7,11 @@ import {
   pick, progress, skip, submission, write,
 } from '../../lib/coordinator-answers.ts';
 import { answerRange, answerWords, cancelWords, groupCancelled, type QuestionGroup } from '../../lib/coordinator-question.ts';
+import { filesWait, type ReviewFile, waitingFiles } from '../../lib/coordinator-reviews.ts';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
+import { KindIcon } from './Artifacts.tsx';
 import { HoverTip } from './HoverTip.tsx';
-import { Ic, Inline, submits } from './parts.tsx';
+import { Artifacts, Ic, Inline, submits } from './parts.tsx';
 import { groupRange, OptionWords, type ReadEntry } from './QuestionCard.tsx';
 import { QuestionOrigin, QuestionSources } from './QuestionSources.tsx';
 import type { ThreadEntry } from '../../lib/coordinator-thread.ts';
@@ -157,6 +159,22 @@ function CancelledGroup(props: AnswerPanelProps) {
   );
 }
 
+/** The files that wait beside the Questions, and the way to the one that waited longest. */
+function FilesWait() {
+  const { reviews, list, open } = useContext(Artifacts);
+  const files = waitingFiles(reviews, list);
+  const words = filesWait(files);
+  if (!words || !open) return null;
+  const [{ artifact }] = files as [ReviewFile];
+  return (
+    <button type="button" className="rv-cross" onClick={() => open(artifact)}>
+      <KindIcon of={artifact} waits />
+      <span>{words}</span>
+      <ChevronRight aria-hidden />
+    </button>
+  );
+}
+
 /** What a submission of this group sends, as the draft stands. */
 export function answersOf(group: QuestionGroup, answering: GroupAnswering) {
   return groupInput(group.questions, answering.draft(group));
@@ -299,6 +317,7 @@ function Questions(props: AnswerPanelProps) {
       <footer className="qp-foot">
         {failure && <p className="cmd-err" role="alert">{failure}</p>}
         {blocked && <p role="status">可以先准备答案，等 Coordinator 恢复后再提交。</p>}
+        <FilesWait />
         {current && choice ? (
           <div className="qp-bar">
             <button type="button" className="qp-btn" disabled={sending} onClick={() => {

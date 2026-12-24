@@ -1,8 +1,8 @@
 import { displayArtifact } from '../components/artifacts.ts';
-import { entryId } from '../entry-id.ts';
+import { entryId, isEntryId } from '../entry-id.ts';
 import { batchEntryText, composeRouterRecord, composeRouterStatus } from '@vibench/prompts';
 import { and, eq } from 'drizzle-orm';
-import { decisionId } from '../components/decisions.ts';
+import { decisionId, missingIds } from '../components/decisions.ts';
 import type { Tx } from '../host.ts';
 import type { StatusView } from '../components/status.ts';
 import { crdBatches, crdEntries, type CoordinatorRow, type DecisionRow, type EntryRow } from '../schema.ts';
@@ -87,6 +87,10 @@ function entryRecordBody(tx: Tx, entry: EntryRow, id: string, limit: number, rea
 /** One entry. For the Router, prefer the Worker turn body as it appeared in the original batch. */
 export function composeEntryRecord(tx: Tx, entry: EntryRow, limit: number, reader: 'router' | 'worker'): Composed {
   const id = entryId(entry.seq);
+  // The referenced message may have been cancelled after the reply was recorded.
+  const hidden =
+    entry.kind === 'user.message' ? missingIds(tx, entry.coordinatorId, entry.links.filter(isEntryId)) : [];
+  const links = entry.links.filter((ref) => !hidden.includes(ref));
   return {
     text: composeRouterRecord({
       id,
@@ -102,7 +106,7 @@ export function composeEntryRecord(tx: Tx, entry: EntryRow, limit: number, reade
         ...field('session', entry.sessionId),
         ...field('turn', entry.turn),
         ...(entry.rejected ? field('rejected', 'yes') : []),
-        ...field('links', entry.links.length ? entry.links.map((ref) => displayArtifact(ref)).join(', ') : null),
+        ...field('links', links.length ? links.map(displayArtifact).join(', ') : null),
       ],
       body: [entryRecordBody(tx, entry, id, limit, reader)],
     }),

@@ -6,7 +6,8 @@ import type { TurnReader } from '../interface.ts';
 // the echo of the input as uuid, the turn's messages as user_message_uuid(s). A result lists the
 // inputs its turn handled in user_message_uuids (kb/docs/claude-code-behavior.md B2, N8, N9); the SDK
 // leaves the field out of a result that failed delivery, one made up after a crash, and the turn claude
-// opens itself after a background task (measured, p3 record background).
+// opens itself after a background task (measured, p3 record background). When that turn is empty, view.ts
+// makes no turn's end of it (D7): the inputs waiting then are left to the turn that lists them.
 
 type Json = Record<string, unknown>;
 

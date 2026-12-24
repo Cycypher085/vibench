@@ -94,7 +94,7 @@ afterAll(() => rmSync(shared, { recursive: true, force: true }));
 writeFileSync(join(shared, 'launchctl'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$HOME/calls"\nif [ "$1" = print ]; then test -f "$HOME/loaded" || exit 113; elif [ "$1" = bootout ]; then rm -f "$HOME/loaded"; else touch "$HOME/loaded"; fi\n', { mode: 0o700 });
 const launchctlPath = shared + ':/usr/bin:/bin';
 /** The plist as launchd reads it, through plutil: also checks that it is well formed. */
-function readPlist(h: string): { ProgramArguments: string[]; EnvironmentVariables: Record<string, string>; StandardOutPath: string; StandardErrorPath: string } {
+function readPlist(h: string): { ProcessType?: string; ProgramArguments: string[]; EnvironmentVariables: Record<string, string>; StandardOutPath: string; StandardErrorPath: string } {
   const result = Bun.spawnSync(['/usr/bin/plutil', '-convert', 'json', '-o', '-', join(h, 'Library/LaunchAgents/com.vibench.dispatcher.plist')]);
   if (result.exitCode !== 0) throw new Error(result.stderr.toString());
   return JSON.parse(result.stdout.toString());
@@ -105,7 +105,8 @@ it('the plist has no --config, logs under the Vibench home, and HOME is all laun
   await installService({ home: h, vibenchHome: root, executable, path, uid: 501 });
   const plist = readPlist(h);
   expect(plist.ProgramArguments).toEqual([executable]);
-  expect(plist.EnvironmentVariables).toEqual({ HOME: h, PATH: path });
+  expect(plist.ProcessType).toBe('Interactive');
+  expect(plist.EnvironmentVariables).toEqual({ HOME: h, PATH: path, VIBENCH_PROCESS_TYPE: 'Interactive' });
   expect(plist.StandardOutPath).toBe(join(root, 'logs/dispatcher.stdout.log'));
   expect(plist.StandardErrorPath).toBe(join(root, 'logs/dispatcher.stderr.log'));
   expect(statSync(join(root, 'logs')).mode & 0o777).toBe(0o700);
@@ -122,7 +123,7 @@ it('a non-default Vibench home goes into the plist as VIBENCH_HOME', async () =>
   const h = home(), root = join(h, 'vibench & home'), path = launchctlPath;
   await installService({ home: h, vibenchHome: root, executable: join(root, 'bin/vibench-dispatcher'), path, uid: 501 });
   const plist = readPlist(h);
-  expect(plist.EnvironmentVariables).toEqual({ HOME: h, PATH: path, VIBENCH_HOME: root });
+  expect(plist.EnvironmentVariables).toEqual({ HOME: h, PATH: path, VIBENCH_HOME: root, VIBENCH_PROCESS_TYPE: 'Interactive' });
   expect(plist.StandardErrorPath).toBe(join(root, 'logs/dispatcher.stderr.log'));
   expect(resolveVibenchHome(plist.EnvironmentVariables, h)).toBe(root);
 });
@@ -133,7 +134,7 @@ it('the install script always passes VIBENCH_HOME; $HOME/.vibench in any spellin
   for (const [osHome, value] of [[h, `${h}/.vibench`], [h, `${h}//.vibench/`], [h, '~/.vibench'], [`${h}/`, `${h}/.vibench`]] as const) {
     const vibenchHome = resolveVibenchHome({ VIBENCH_HOME: value }, osHome);
     await installService({ home: osHome, vibenchHome, executable: join(vibenchHome, 'bin/vibench-dispatcher'), path: launchctlPath, uid: 501 });
-    expect(Object.keys(readPlist(h).EnvironmentVariables).sort()).toEqual(['HOME', 'PATH']);
+    expect(Object.keys(readPlist(h).EnvironmentVariables).sort()).toEqual(['HOME', 'PATH', 'VIBENCH_PROCESS_TYPE']);
   }
   expect(readFileSync(join(h, '.vibench', 'dispatcher.toml'), 'utf8')).toBe('token = "old"\n');
   expect(existsSync(legacy)).toBe(false);
@@ -170,6 +171,19 @@ it('reloads a running service whose old plist still has --config <old location>'
   expect(calls).toEqual(['print', 'bootout', 'print', 'bootstrap']);
   expect(readPlist(h).ProgramArguments).toEqual([executable]);
   expect(existsSync(join(root, 'dispatcher.toml'))).toBe(true);
+});
+it('reloads a running service whose plist has no ProcessType yet', async () => {
+  // An automatic update replaces the binary only: the plist gets it when service install runs again.
+  const h = home(), root = join(h, '.vibench');
+  const input = { home: h, vibenchHome: root, executable: join(root, 'bin/vibench-dispatcher'), path: launchctlPath, uid: 501 };
+  await installService(input);
+  const file = join(h, 'Library/LaunchAgents/com.vibench.dispatcher.plist'), text = readFileSync(file, 'utf8');
+  writeFileSync(file, text.replace('<key>ProcessType</key><string>Interactive</string>\n', '').replace('<key>VIBENCH_PROCESS_TYPE</key><string>Interactive</string>', ''));
+  expect(readPlist(h).ProcessType).toBeUndefined();
+  rmSync(join(h, 'calls'));
+  await installService(input);
+  expect(readPlist(h).ProcessType).toBe('Interactive');
+  expect(readFileSync(join(h, 'calls'), 'utf8').trim().split('\n').map((call) => call.split(' ')[0])).toEqual(['print', 'bootout', 'print', 'bootstrap']);
 });
 it('refreshes a loaded service when PATH changes and exposes launchctl failures', async () => {
   const h = home(), bin = join(h, 'fake'); mkdirSync(bin);

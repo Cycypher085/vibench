@@ -4,7 +4,7 @@ import type { EventEnvelope, SessionEvent } from './runner.ts';
 import { settleDue } from './busy.ts';
 import { type Ctx, deferred, iso, makeCtx, sessionRow } from './context.ts';
 import { configure, interrupt, open, stop } from './control.ts';
-import { send } from './input.ts';
+import { replaceInput, send } from './input.ts';
 import { addRequest, answer, cancelRequest } from './requests.ts';
 import { compact } from './compaction.ts';
 import { type DeliverFile, type DeliveredFile, type FileRead, type FilesEnv, type FilesResult, deliverFiles, readFile, statFile } from './files.ts';
@@ -18,11 +18,12 @@ import { consume, deliver } from './outbox.ts';
 import { adoptWait } from './wait.ts';
 import { deviceReady, reconcile, recoverAfterRestart, replayProgress, type SessionsHello, startTimeouts, type WelcomeSession } from './reconcile.ts';
 import { asItems, asSessions, OWN_TABLES } from './schema.ts';
-import { currentTurn, type ItemsPage, type ItemsQuery, listItems, readInput, readInputText, readItem, toState } from './reads.ts';
+import { currentTurn, type ItemsPage, type ItemsQuery, listItems, readInput, readInputText, readItem, readSessions, type SaidText, saidQuery, toStates } from './reads.ts';
+import { type Look, readSeen, type Seen } from './seen.ts';
 import { advance } from './recovery.ts';
 import { release, releaseIdle } from './idle.ts';
 import { continueDue, haltedWaits } from './quota.ts';
-import { watchTasks } from './tasks.ts';
+import { watchOutputs, watchTasks } from './tasks.ts';
 import { queueGit, releaseDue } from './turn.ts';
 import { reportOffline } from './wait.ts';
 import type {
@@ -42,7 +43,8 @@ import type {
 // them input, interrupts and stops them, recognizes their turns' ends and hands each to its user
 // exactly once, whenever the server restarts. It knows nothing of issues nor of the coordinator.
 
-export type { ItemsPage, ItemsQuery } from './reads.ts';
+export type { ItemsPage, ItemsQuery, SaidText } from './reads.ts';
+export type { Look, Seen } from './seen.ts';
 
 /**
  * The half the users of sessions call (sessions-on-device.md「接口变动」): the coordinator's host and the
@@ -58,10 +60,17 @@ export interface SessionsApi extends SessionsRequestsApi, SessionsControlApi {
    * (images_refused). Both agents refuse fresh on a session that has not ended (session_not_ended).
    */
   send(tx: Tx, sessionId: string, text: string, options?: SendOptions): string;
+  /**
+   * Replaces the words of an input still waiting to go, which keeps its place; everything else of it stays. false,
+   * nothing changed: it was handed over already (the proxy's: sent to the device once), or there is no such input.
+   */
+  replaceInput(tx: Tx, sessionId: string, inputId: string, text: string): boolean;
   interrupt(tx: Tx, sessionId: string): InterruptResult;
   stop(tx: Tx, sessionId: string): void;
 
   get(sessionId: string, tx?: Tx): SessionState | undefined;
+  /** get of each of these sessions, by id, in a fixed number of statements; one there is none of is left out. */
+  states(sessionIds: readonly string[], tx?: Tx): Map<string, SessionState>;
   currentTurn(sessionId: string, tx?: Tx): number;
   input(sessionId: string, inputId: string, tx?: Tx): InputState | undefined;
   /**
@@ -75,6 +84,14 @@ export interface SessionsApi extends SessionsRequestsApi, SessionsControlApi {
   runningCount(deviceId: string, tx?: Tx): number;
   items(sessionId: string, page?: ItemsQuery, tx?: Tx): ItemsPage;
   item(sessionId: string, itemId: number, options?: { detail?: boolean }, tx?: Tx): Record<string, unknown> | undefined;
+  /** What the Agents of these sessions wrote that has every one of the words, ASCII letters in either case; in no order. */
+  said(sessionIds: readonly string[], words: readonly string[], tx?: Tx): SaidText[];
+  /**
+   * What the Agents of these sessions had before their eyes, all of them together: the pictures they opened and
+   * which texts no tool put out. undefined when it cannot be told: there is no whole record of one of the
+   * sessions, or other Agents did a part of the work.
+   */
+  seen(sessionIds: readonly string[], look: Look, tx?: Tx): Seen | undefined;
   owns(sessionId: string): boolean;
   describe(sessionId: string): { deviceId: string; agent: AgentId; alive: boolean; owner: string } | undefined;
 
@@ -274,9 +291,13 @@ export function createSessions(host: SessionsHost): Sessions {
     for (const job of result.git) ctx.queueGit(id, job);
   };
 
+  const states = (sessionIds: readonly string[], tx: Tx = db) =>
+    toStates(tx, OWN_TABLES, readSessions(tx, OWN_TABLES, sessionIds), (row) => ctx.replays.has(row.id));
+
   return {
     open: (tx, options) => open(ctx, tx, options),
     send: (tx, sessionId, text, options) => send(ctx, tx, sessionId, text, options),
+    replaceInput: (tx, sessionId, inputId, text) => replaceInput(ctx, tx, sessionId, inputId, text),
     interrupt: (tx, sessionId) => interrupt(ctx, tx, sessionId),
     stop: (tx, sessionId) => stop(ctx, tx, sessionId),
     cancelRequest: (tx, sessionId, requestId, reply) => cancelRequest(ctx, tx, sessionId, requestId, reply),
@@ -286,10 +307,8 @@ export function createSessions(host: SessionsHost): Sessions {
     release: (tx, sessionId) => release(ctx, tx, sessionId),
     configure: (tx, sessionId, patch) => configure(ctx, tx, sessionId, patch),
 
-    get: (sessionId, tx = db) => {
-      const row = sessionRow(tx, sessionId);
-      return row && toState(tx, OWN_TABLES, row, ctx.replays.has(row.id));
-    },
+    get: (sessionId, tx) => states([sessionId], tx).get(sessionId),
+    states,
     currentTurn: (sessionId, tx = db) => currentTurn(tx, OWN_TABLES, sessionId),
     input: (sessionId, inputId, tx = db) => readInput(tx, OWN_TABLES, sessionId, inputId),
     inputText: (sessionId, inputId, tx = db) => readInputText(tx, OWN_TABLES, sessionId, inputId),
@@ -306,6 +325,8 @@ export function createSessions(host: SessionsHost): Sessions {
         .get()?.count ?? 0,
     items: (sessionId, page = {}, tx = db) => listItems(tx, OWN_TABLES, sessionId, page),
     item: (sessionId, itemId, options = {}, tx = db) => readItem(tx, OWN_TABLES, sessionId, itemId, options.detail ?? true),
+    said: (sessionIds, words, tx = db) => saidQuery(tx, OWN_TABLES, sessionIds, words).all(),
+    seen: (sessionIds, look, tx = db) => readSeen(tx, OWN_TABLES, sessionIds, look),
 
     onEvent(owner, fn) {
       ctx.handlers.set(owner, fn);
@@ -375,6 +396,7 @@ export function createSessions(host: SessionsHost): Sessions {
         ...reportOffline(ctx, tx, now),
       ]);
       for (const id of new Set(touched)) ctx.afterWrite(id);
+      watchOutputs(ctx, now);
       // Commands a lane missed, the queues of the devices, and events nobody took yet.
       const open = db.select({ id: asSessions.id }).from(asSessions).where(ne(asSessions.status, 'ended')).all();
       for (const { id } of open) ctx.wake(id);

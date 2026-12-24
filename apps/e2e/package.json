@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "stack": "node scripts/stack.ts",
     "live-browser": "node src/live-browser.ts",
+    "ui-bench": "mise exec -- node --disable-warning=ExperimentalWarning src/ui-bench/main.ts",
     "coordinator-bench": "node src/coordinator-bench.ts",
     "coordinator-smoke": "node src/coordinator-smoke/main.ts"
   },

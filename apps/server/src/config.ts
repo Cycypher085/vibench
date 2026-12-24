@@ -4,6 +4,7 @@ import { hostname } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import type { CoordinatorsHost } from '@vibench/coordinator';
 import { CONNECTION_TIMEOUT_MS, HELLO_TIMEOUT_MS } from '@vibench/protocol';
+import { webBindProblem } from '@vibench/connection/web-bind';
 import { z } from 'zod';
 import { relayStateDir } from './relay/state.ts';
 
@@ -49,6 +50,13 @@ const coordinatorLimits = z
     workerFailureCap: z.number(),
     stallSilentMs: z.number(),
     stallTurnMs: z.number(),
+    waitCheckMs: z.number(),
+    waitRepeatMs: z.number(),
+    taskCheckMs: z.number(),
+    flagCheckMs: z.number(),
+    quotaAlertEveryMs: z.number(),
+    muteTaskMaxMs: z.number(),
+    muteFlagMaxMs: z.number(),
     idleRemindMs: z.number(),
     conversationIdleMs: z.number(),
     questionRemindMs: z.number(),
@@ -117,6 +125,20 @@ const envSchema = z
       .optional(),
     VIBENCH_DISPATCHER_BINARY: z.string().min(1).optional(),
     VIBENCH_CLI_BINARY: z.string().min(1).optional(),
+    /** `<platform>/vibench-dispatcher` and `<platform>/vibench` of the other platforms: a local build's, a checkout's. */
+    VIBENCH_DEVICE_BINARIES_DIR: z
+      .string()
+      .refine(isAbsolute, 'VIBENCH_DEVICE_BINARIES_DIR must be an absolute path')
+      .optional(),
+    /** Where the releases are; another address is for tests and release rehearsals. */
+    VIBENCH_DEVICE_DOWNLOAD_BASE: z
+      .url()
+      .refine((value) => {
+        if (!URL.canParse(value)) return false;
+        const { protocol, hostname } = new URL(value);
+        return protocol === 'https:' || (protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(hostname));
+      }, 'VIBENCH_DEVICE_DOWNLOAD_BASE must be HTTPS (or this machine)')
+      .default('https://github.com/reorx/vibench/releases/download'),
     /** The address the entrance for other Macs listens on (http/device-entry.ts); unset: no such entrance. */
     VIBENCH_DEVICE_BIND: z
       .string()
@@ -161,6 +183,10 @@ const envSchema = z
     VIBENCH_WORK_REPORT_TEMPLATE: z.string().refine(isAbsolute).optional(),
     VIBENCH_WEB_DIST: z.string().min(1).refine(isAbsolute, 'web dist must be an absolute path').optional(),
     VIBENCH_DIRECT_PORT: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().max(65535)).optional(),
+    VIBENCH_WEB_BIND: z
+      .string()
+      .refine((ip) => !webBindProblem(ip), 'expected a private or tailnet IPv4 address')
+      .optional(),
     VIBENCH_WEB_PORT: z.coerce.number().int().min(1).max(65535).optional(),
   })
   .superRefine((env, ctx) => {
@@ -205,6 +231,12 @@ export interface Config {
   dispatcherPackage?: string;
   /** The agents' command line that GET /cli/download hands out. Default: <resourceDir>/../bin/vibench, else apps/cli/dist/vibench. */
   cliBinary?: string;
+  /** The programs of other platforms this host has itself: `<platform>/vibench-dispatcher`, `<platform>/vibench` (http/device-programs.ts). */
+  deviceBinariesDir?: string;
+  /** devices.json of the installed package: the programs released with it and their checksums. Unset in a checkout. */
+  devicesManifest?: string;
+  /** Where a stable release's programs are: `<base>/v<version>/<file>`, without a slash at the end. */
+  deviceDownloadBase: string;
   /** The package.json whose version is the command line's. Default: apps/cli/package.json; tests point it elsewhere. */
   cliPackage?: string;
   host: string;
@@ -264,6 +296,7 @@ export interface Config {
   webDist?: string;
   workReportTemplate?: string;
   webPort?: number;
+  webBind?: string;
   directPort?: number;
 }
 
@@ -290,6 +323,9 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     publicUrl: parsed.VIBENCH_PUBLIC_URL,
     dispatcherBinary: parsed.VIBENCH_DISPATCHER_BINARY ?? packaged('vibench-dispatcher'),
     cliBinary: parsed.VIBENCH_CLI_BINARY ?? packaged('vibench'),
+    deviceBinariesDir: parsed.VIBENCH_DEVICE_BINARIES_DIR,
+    devicesManifest: parsed.VIBENCH_RESOURCE_DIR && join(parsed.VIBENCH_RESOURCE_DIR, '..', 'devices.json'),
+    deviceDownloadBase: parsed.VIBENCH_DEVICE_DOWNLOAD_BASE.replace(/\/+$/, ''),
     host: parsed.VIBENCH_HOST,
     port: parsed.VIBENCH_PORT,
     deviceBind: parsed.VIBENCH_DEVICE_BIND,
@@ -323,6 +359,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     workReportTemplate: parsed.VIBENCH_WORK_REPORT_TEMPLATE,
     directPort: parsed.VIBENCH_DIRECT_PORT,
     webPort: parsed.VIBENCH_WEB_PORT,
+    webBind: parsed.VIBENCH_WEB_DIST ? parsed.VIBENCH_WEB_BIND : undefined,
   };
 }
 

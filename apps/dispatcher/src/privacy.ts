@@ -32,6 +32,8 @@ export interface PrivacyOptions {
 /** How long an Agent gets to answer an inspection or to get ready for input, and when the probe starts. */
 export interface AgentDeadlines {
   inspectMs: number;
+  versionMs: number;
+  updateMs: number;
   openMs: number;
   /** Agents that need longer to get ready than openMs. */
   agentOpenMs?: Partial<Record<AgentId, number>>;
@@ -44,17 +46,22 @@ export interface AgentDeadlines {
 // agy has taken 47 s to make a session. Nobody waits 30 s for an open any more: the sessions package gives it 120 s.
 export const DEFAULT_DEADLINES: AgentDeadlines = {
   inspectMs: 25_000,
+  versionMs: 20_000,
+  // The server waits 10 minutes: an update may download a few hundred MB.
+  updateMs: 570_000,
   openMs: 25_000,
   agentOpenMs: { agy: 60_000 },
   probeLeadMs: 5000,
 };
 
 /**
- * The locations of the "Files and Folders" privacy list, plus cloud storage File Providers. Under the real
+ * The locations of the "Files and Folders" privacy list, plus cloud storage File Providers; none on a system
+ * other than macOS, where no open() waits for a prompt. Under the real
  * path of home: entries are compared after their links are followed (only home itself is resolved, never
  * anything inside a protected location).
  */
-export function protectedLocations(home: string): ProtectedLocation[] {
+export function protectedLocations(home: string, platform: NodeJS.Platform = process.platform): ProtectedLocation[] {
+  if (platform !== 'darwin') return [];
   home = realHome(home);
   return [
     { path: join(home, 'Library', 'Mobile Documents'), label: 'iCloud Drive' },
@@ -269,7 +276,11 @@ export async function withDeadline<T>(run: (signal: AbortSignal) => Promise<T>, 
     if (!timedOut) throw error;
     // A driver's own deadline can fire earlier. Snapshot the cause before the privacy probe finishes.
     const cause = expired
-      ? new CommandError('agent_timeout', `${options.what} did not finish within ${options.ms / 1000} s`)
+      ? new CommandError(
+          'agent_timeout',
+          `${options.what} did not finish within ${options.ms / 1000} s`,
+          error instanceof CommandError ? error.detail : undefined,
+        )
       : error;
     throw (await look()) ?? cause;
   } finally {

@@ -128,7 +128,7 @@ it('switches legacy sessions once, filters history and keeps Recap anchored', as
 });
 it('snapshots cited flags and links only references, not every assigned Task', async () => {
   const { call, say, card, w: world, id: coordinator } = await start();
-  expect(call('open_flag', { title: 'Confirm limits', impact: 'Payment', blocking: true }).ok).toBe(true);
+  expect(call('open_flag', { title: 'Confirm limits', impact: 'Payment', blocking: true, links: ['T1'] }).ok).toBe(true);
   await say('/overview');
   expect(call(get).ok).toBe(true);
   expect(world.thread(coordinator).at(-1)!.links).not.toContain('T1');

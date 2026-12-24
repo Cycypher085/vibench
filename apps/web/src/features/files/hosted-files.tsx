@@ -17,8 +17,10 @@ import { FaultBox } from '@/components/panel.tsx';
 import { Button } from '@/components/ui/button';
 import { formatSize } from '@/lib/files.ts';
 import type { FileRef } from '@/lib/api/types.ts';
+import { inlinePage } from '@/lib/artifact-bundle.ts';
 import { type PageSandbox, type SandboxStatus, SandboxView } from '@/lib/page-sandbox.ts';
 import type { DownloadHandle, DownloadState } from '@/lib/tunnel/download.ts';
+import type { SourceBundle } from './source.ts';
 import {
   type HostedPlan,
   PIXEL_LIMIT,
@@ -74,9 +76,18 @@ export function usePreview(url: string, kind: PreviewKind, mime: string) {
   return useHeld(`${kind} ${mime} ${url}`, (previews) => previews.acquire(url, { kind, mime }));
 }
 
-/** An HTML artifact's document as a page shows it (`value`, its text), for the sandbox site. */
-function usePageDocument(url: string) {
-  return useHeld(`document ${url}`, (previews) => previews.acquireDocument(url));
+/**
+ * An HTML artifact's document as a page shows it (`value`, its text), for the sandbox site. With
+ * `bundle`, what it uses of the files its Artifact brought is written into it (lib/artifact-bundle.ts):
+ * the frame there fetches nothing.
+ */
+function usePageDocument(url: string, bundle?: SourceBundle) {
+  return useHeld(`document ${url} ${bundle ? 'bundle' : ''}`, (previews) =>
+    previews.acquireDocument(
+      url,
+      bundle && ((html, read) => inlinePage(html, bundle.at, bundle.tree, (file) => read(bundle.url(file)))),
+    ),
+  );
 }
 
 /** Why a preview is a download instead. */
@@ -104,10 +115,21 @@ export function PreviewThumb({ url, mime, fallback }: { url: string; mime: strin
  * site, like an SVG in a frame that runs no script (`sandbox=""`: no scripts, no same origin, no
  * navigating, popups or downloads).
  */
-export function HostedView({ file, url, plan }: { file: ShownFile; url: string; plan: HostedPlan }) {
+export function HostedView({
+  file,
+  url,
+  plan,
+  bundle,
+}: {
+  file: ShownFile;
+  url: string;
+  plan: HostedPlan;
+  /** The files its Artifact brought, for a page on the sandbox site. */
+  bundle?: SourceBundle;
+}) {
   const access = artifacts.access;
   const sandbox = access.kind === 'tunnel' ? access.sandbox : undefined;
-  if (plan === 'page' && sandbox) return <SandboxedPage file={file} url={url} sandbox={sandbox} />;
+  if (plan === 'page' && sandbox) return <SandboxedPage file={file} url={url} sandbox={sandbox} bundle={bundle} />;
   return <PreviewView file={file} url={url} plan={plan} />;
 }
 
@@ -144,8 +166,18 @@ function NotRead({ file, url, reason, retry }: { file: ShownFile; url: string; r
  * Until it is rendered, a placeholder over the frame. The shell not answering in time (offline,
  * blocked, another release's), 页面沙箱打不开 with 再试一次 and 下载; too big to read, only a download.
  */
-function SandboxedPage({ file, url, sandbox }: { file: ShownFile; url: string; sandbox: PageSandbox }) {
-  const page = usePageDocument(url);
+function SandboxedPage({
+  file,
+  url,
+  sandbox,
+  bundle,
+}: {
+  file: ShownFile;
+  url: string;
+  sandbox: PageSandbox;
+  bundle?: SourceBundle;
+}) {
+  const page = usePageDocument(url, bundle);
   const { frame, status, opening, reopen } = useSandboxView(sandbox, page.status === 'ready' ? page.value : undefined);
   if (page.status === 'error') return <NotRead file={file} url={url} reason={page.reason} retry={page.retry} />;
   if (status === 'failed')
@@ -381,11 +413,14 @@ export function DownloadButton({
   url,
   size = 'sm',
   head = false,
+  className,
 }: {
   file: ShownFile;
   url: string;
   size?: 'sm' | 'default';
   head?: boolean;
+  /** The button's, where it stands among others of the caller's. */
+  className?: string;
 }) {
   const download = useDownload(file, url);
   const line = download.state && downloadLine(download.state);
@@ -397,7 +432,7 @@ export function DownloadButton({
           size={size}
           onClick={download.cancel}
           aria-label={`取消下载 ${file.name}`}
-          className={cn(head && HEAD_BUTTON)}
+          className={cn(head && HEAD_BUTTON, className)}
         >
           {head ? <CircleStop className={HEAD_ICON} /> : <X />}
           <span className={cn(head && HEAD_LABEL)}>取消</span>
@@ -408,7 +443,7 @@ export function DownloadButton({
           size={size}
           onClick={download.start}
           aria-label={`下载 ${file.name}`}
-          className={cn(head && HEAD_BUTTON)}
+          className={cn(head && HEAD_BUTTON, className)}
         >
           <Download className={cn(head && HEAD_ICON)} />
           <span className={cn(head && HEAD_LABEL)}>下载</span>

@@ -73,6 +73,12 @@ export interface HostedOptions {
   direct?: boolean;
   /** Close an anonymous direct connection this soon instead of after one minute. */
   directAnonymousMs?: number;
+  /** Server and hosted Web of another checkout (its root), on a build of its own. */
+  checkout?: string;
+  /** A database the Server starts on, and more environment for it; `keepNothing`: no logs left (TunnelOptions). */
+  database?: string;
+  serverEnv?: Record<string, string>;
+  keepNothing?: boolean;
 }
 
 export interface HostedPage {
@@ -209,6 +215,10 @@ export class HostedHarness {
       direct: options.direct,
       directAnonymousMs: options.directAnonymousMs,
       logsIn: join(E2E_DIR, 'tmp', 'hosted'),
+      checkout: options.checkout,
+      database: options.database,
+      serverEnv: options.serverEnv,
+      keepNothing: options.keepNothing,
     });
   }
 
@@ -220,7 +230,7 @@ export class HostedHarness {
   static async start(options: HostedOptions = {}): Promise<HostedHarness> {
     const push = options.push ? await new PushSink().start() : undefined;
     const directOrigins = options.direct ? LOOPBACK_DIRECT_ORIGINS : undefined;
-    const file = options.webApiVersion ? undefined : await shared(directOrigins);
+    const file = options.webApiVersion || options.checkout ? undefined : await shared(directOrigins);
     const harness = file
       ? new HostedHarness(file.ports.site, options, push, file.ports.proxy)
       : new HostedHarness(await freePort(), options, push);
@@ -241,6 +251,7 @@ export class HostedHarness {
         apiVersion: options.webApiVersion,
         sandboxOrigin: `http://localhost:${sandboxPort}`,
         directOrigins,
+        webDir: options.checkout && join(options.checkout, 'apps', 'web'),
       });
       harness.site = await serveHostedWeb(harness.web, harness.port);
       harness.sandbox = await serveSandbox(harness.web, sandboxPort);

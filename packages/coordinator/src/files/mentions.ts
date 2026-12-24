@@ -31,8 +31,8 @@ function looksLikePath(text: string, quoted: boolean): boolean {
   return (slash >= 0 || (quoted && !/\s/.test(text))) && EXTENSION.test(text.slice(slash + 1)) && !/^\.+$/.test(text);
 }
 
-/** The paths a reply mentions, absolute and normalized, in the order they appear, at most limit. */
-export function mentionedPaths(text: string, options: PathBase & { limit: number }): string[] {
+/** What looks like a path in the text, as written, in the order it appears. */
+function candidates(text: string): string[] {
   const found: { at: number; text: string; quoted?: boolean }[] = [];
   // Inline code and link targets first; their spans are blanked so the words of the rest do not take them again.
   let rest = text;
@@ -51,14 +51,31 @@ export function mentionedPaths(text: string, options: PathBase & { limit: number
   }
   for (const word of rest.matchAll(/\S+/g)) found.push({ at: word.index, text: word[0] });
   found.sort((a, b) => a.at - b.at);
-
-  const paths: string[] = [];
-  for (const candidate of found) {
-    if (paths.length >= options.limit) break;
+  return found.flatMap((candidate) => {
     const cleaned = clean(candidate.text);
-    if (!looksLikePath(cleaned, candidate.quoted ?? false)) continue;
-    const path = resolvePath(cleaned, options);
+    return looksLikePath(cleaned, candidate.quoted ?? false) ? [cleaned] : [];
+  });
+}
+
+/** The paths a reply mentions, absolute and normalized, in the order they appear, at most limit. */
+export function mentionedPaths(text: string, options: PathBase & { limit: number }): string[] {
+  const paths: string[] = [];
+  for (const candidate of candidates(text)) {
+    if (paths.length >= options.limit) break;
+    const path = resolvePath(candidate, options);
     if (path && !path.includes('://') && !paths.includes(path)) paths.push(path);
   }
   return paths;
+}
+
+/** Where an absolute or `~/` path begins with no space before it, as in Chinese text; never inside a URL. */
+const GLUED = /(?<![\w/.~-]|:\/\/\S*)(?=~?\/(?!\/))/g;
+
+/** Whether the text names a path on the device, written absolute, in one of the directories or under `~/`. */
+export function mentionsDevicePath(text: string, directories: string[]): boolean {
+  return candidates(text.replace(GLUED, ' ')).some((path) => {
+    if (path.startsWith('~/')) return true;
+    const absolute = path.startsWith('/') && resolvePath(path, { cwd: '/' });
+    return absolute && directories.some((directory) => absolute.startsWith(directory + '/'));
+  });
 }

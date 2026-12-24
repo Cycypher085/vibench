@@ -1,6 +1,6 @@
 ---
 created: 2026-09-29
-updated: 2026-12-21
+updated: 2026-12-23
 tags:
   - deploy
   - live
@@ -42,7 +42,7 @@ live 是安装版，根目录是 `~/.vibench`，代码在 `versions/<版本>/`�
 
 **在 Vibench 会话里发布**，在 master 上按这三步操作。
 
-1. 运行 `./deploy_all.sh --dry-run`，核对要发的提交和各部分的计划。向用户说明升级 live 会结束所有正在进行的会话，先征得用户同意。
+1. 本节下面有「下一次发布 live 要多做的事」时先读。运行 `./deploy_all.sh --dry-run`，核对要发的提交和各部分的计划。向用户说明升级 live 会结束所有正在进行的会话，先征得用户同意。
 2. 运行 `./deploy_all.sh --detach --yes --ref <已确认的提交>`，保留预演时选的跳过选项。记录它打印的 `tmp/deploy-all/` 下的日志路径。升级 live 会结束发起发布的会话，独立进程组会继续完成后续发布。会话里没传 `--detach` 会在查询前拒绝，`--dry-run` 和 `--skip-live` 除外。
 3. 启动命令退出 0 只表示已启动。检查日志最后一行，`DONE 0` 表示成功，其他数字是失败退出码。没有 `DONE` 时先检查是否仍在运行，避免重复发布。发布后核对线上版本。
 
@@ -54,7 +54,8 @@ live 是安装版，根目录是 `~/.vibench`，代码在 `versions/<版本>/`�
 - **live 的签名身份**：`vibench upgrade` 拒绝签名团队变了的包，没签名也算（见「升级与回滚」的签名核对），所以 live 的包要用和现在装的 `~/.vibench/bin/vibench` 同一个团队的 Developer ID 签名。设了 `VIBENCH_CODESIGN_IDENTITY` 就照用（计划下面写「live 签名：<值>（VIBENCH_CODESIGN_IDENTITY）」）；没设（或设成空）时脚本自己找：`codesign -dv ~/.vibench/bin/vibench` 读团队，在 `security find-identity -v -p codesigning` 里找这个团队的 `Developer ID Application: …`，正好一个就传它的 SHA-1 给 `pnpm release build`（证书续期后会有两个同名的，codesign 拒绝有歧义的名字），计划下面写证书名和团队。现在装的没有团队（ad-hoc 或没签名）、钥匙串里没有这个团队的、或者不止一个，都在打印计划后拒绝，什么都不构建，`--dry-run` 也一样；这时设 `VIBENCH_CODESIGN_IDENTITY`（SHA-1 或引号里的全名）再运行。Atlas 上钥匙串里只有一个 Developer ID（团队示例 EXAMPLE123），日常发布不用设。
 - 打印计划，确认后（`--yes` 不问）依次：中转或托管 Web 要发布时默认先跑一次完整的 `pnpm test:hosted`（托管 e2e、Web 的 `test:build` 和中转的 `test:slow`，约 8 分钟；日常开发的 `--changed` 只认托管专属的代码，页面、导航这类改动弄坏托管检查要在这里拦下；计划里会打印这一步；在要发布的提交的临时 worktree 里跑，见下一条）、构建中转和托管 Web 的包、`pnpm release build` 打 live 的签名包（见「构建发布包」；三个构建都带 `--ref <要发布的提交>`，从那个提交 `git archive`，不读工作区，检查期间别人在 checkout 里新提交了也不影响），然后连着发布中转 → live（`~/.vibench/bin/vibench upgrade --from <这次打的包> --yes`）→ 托管 Web，让 live 与托管 Web 的 API 版本不一致的时间尽量短。中间一步失败就停下，已发布的部分不回退；live 升级失败时 `vibench upgrade` 自己退回原来的版本（见「升级与回滚」）。最后打印三处的版本，live 是 `vibench status --json` 的 `{version, build}`。
 - **托管检查总在要发布的提交的临时 worktree 里跑**，要发布的就是 master HEAD 时也一样：检查要排队、要跑几分钟，这期间别人会在主 checkout 里合入新提交，在那里跑就会测到别的提交（2026-12-16 发 `c9746482` 时实际测的是 `c1535d24`）。脚本在 `tmp/deploy-all/<提交>.XXXXXX` 建 worktree，复制 `.pc_env`、`apps/web/.env`，执行 `pnpm install --frozen-lockfile` 后运行选中的测试。结束、失败或中断时把 `tmp/test-runs/` 日志复制回主 checkout 并删除 worktree。三组都跳过时省去这个 worktree 和依赖安装。
-- 升级用的是这次构建打印出的那个 `.tar.gz`，不是 `tmp/releases/vibench/` 整个目录：目录里留着以前的包，`--from <目录>` 遇到多个 `release.json` 会拒绝。
+- 升级用的是这次构建打印出的那个 `.tar.gz`，不是 `tmp/releases/vibench/` 整个目录：目录里留着以前的包，`--from <目录>` 遇到多个 `release.json` 会拒绝。脚本从打完包到结束一直开着这个文件，这期间别处再打本地包，自动清理也不会删它（见「构建发布包」的「清理旧的本地包」）。
+- **live 带上的设备程序**：打 live 的包时一起编出 Intel Mac 和 Linux 设备用的六个程序，升级时带进 live（见「设备程序」）。计划里「live 带上的设备程序」一行列出平台。打完包先核对它们都在包旁边，少了就停下，什么都不发布。只有 Intel 的例外：试运行没通过时构建不带它，这里打印「没有带上的设备程序」，live 照常升级。
 - `--dry-run` 只查版本、打印计划，查询是只读的（VPS 上经 SSH，live 是本机的 `vibench status`）；不建临时 worktree，不装依赖、不构建。
 - **中转要不要发**：看它的包会不会变，依据是构建实际打进包的东西，不是路径表（`deploy/hosted/relay-changes.ts`，P47）。
   - **打包结果**：把线上的提交和要发布的提交各 `git archive` 一份（和构建一样），用 esbuild 打包 `apps/relay/src` 下的全部模块和它们 import 的工作区文件，第三方包留作 external，比较两边的输出。没用到的导出被 tree-shaking 去掉，所以只涨 `API_VERSION`、只改 `packages/http` 的类型、只改注释都不算。真实的中转不 import `TUNNEL_VERSION`（它原样转发密文帧），只改它也不发。
@@ -63,6 +64,11 @@ live 是安装版，根目录是 `~/.vibench`，代码在 `versions/<版本>/`�
   - 计划里中转一行写原因，例如「→ abc1234（代码：packages/connection/src/relay.ts；依赖：zod@4.6.5 → zod@4.7.0）」；不发时写「中转包没有变化，跳过」。分析失败（例如那个提交打包不了）就按要发，写「判断失败，按要发」，原因打在计划上面。
   - 分析在本机临时目录里做，每次约 1–2 秒，`--dry-run` 也做；不装依赖、不建 worktree，也不碰工作区。
   - `--skip-relay` 留着：中转的包变了但这次不想发时用，计划里写「--skip-relay，跳过」。
+- **中转程序只在本机发**：发布机的钥匙不存到 GitHub，GitHub Actions 不发中转。三种入口：
+  - 日常随 `./deploy_all.sh`：包变了才构建，在 live 之前发（计划里的「中转」一行）。
+  - 只发中转：先 `pnpm relay:release build --ref <提交>`，再 `pnpm relay:release deploy --host vibench-hosted --yes`。
+  - 回滚：`pnpm relay:release rollback <40 位 SHA> --host vibench-hosted --yes`。能退到哪些版本，先看「官方中转的硬上限」和「中转成员与准入码」里的回退规则。
+  - 稳定版不随这里发，所以切版本时另外核对线上中转已经跟上，见「发布稳定版」的「发布前核对」。
 - `--skip-live` 不查也不发布 live；它不绕过 Web 与 Server 的 API 版本闸门，发布后两端必须一致。
 - **发布 master HEAD 以外的提交**：HEAD 上已有还不想上线的工作时，用 `./deploy_all.sh --ref <提交>`（先 `--dry-run` 看计划）。
   - 提交解析不出来，或者不在 master 上（不是 HEAD 的祖先），就拒绝，什么都不查。`--ref` 指向 HEAD 时和不带一样。
@@ -71,6 +77,11 @@ live 是安装版，根目录是 `~/.vibench`，代码在 `versions/<版本>/`�
   - 三个构建带 `--ref`，发布照常连着做。最后打印的版本里，这次发布了的部分都应该是这个提交；再核对 `http://127.0.0.1:4630/api/version` 和 `https://nightly.vibench.dev/build.json` 的 API 版本一致，手机上的 Web 才不会停用。
   - 2026-11-15 发 6a5dbed2 时这些是手动做的（`私有归档·2026-11-15-ri-release2.md`），现在都在脚本里（`私有归档·2026-11-15-ri-deploy-ref.md`）。
 - 测试：`deploy/test/deploy-all.test.ts`（`pnpm test:deploy`）在临时仓库和临时 `HOME` 里运行真的脚本，`pnpm` 和 `~/.vibench/bin/vibench` 是假的（`deploy/test/fake-deploy-tool`），碰不到 VPS 和真实的 `~/.vibench`。
+
+#### 设备库有新迁移的版本
+
+- **先把等服务启动的时限调到 180 秒**：在会话外运行 `vibench config set service.health_seconds 180`，发布成功后 `vibench config unset service.health_seconds`。第一次启动要检查并备份整个设备库。2026-12-22 库是 2.4 GB，机器空闲时用了 18 秒（检查 13.5 秒），低优先级时在副本上用了 39 秒，默认的 60 秒在机器忙时可能不够。
+- 超时会自动退回旧版本，而设备库可能已经迁移，旧版本不认识它（`store_ahead`），这台设备上的会话全部不能用，要按「设备库迁移后的整批回滚」换回备份。
 
 ### 出错时与回滚
 
@@ -112,7 +123,7 @@ live 是安装版，根目录是 `~/.vibench`，代码在 `versions/<版本>/`�
 
 ## 目录与进程
 
-`~/.vibench` 保存 `bin/`、`versions/`、`current`、`previous`、`config.toml`、`dispatcher.toml`、`data/`、`relay/`、`backups/`、`run/`、`logs/` 和设备的状态、worktree、附件。路径统一由 `@vibench/home` 拼出。
+`~/.vibench` 保存 `bin/`、`versions/`、`device-binaries/`、`current`、`previous`、`config.toml`、`dispatcher.toml`、`data/`、`relay/`、`backups/`、`run/`、`logs/` 和设备的状态、worktree、附件。路径统一由 `@vibench/home` 拼出。
 
 ### 设备库
 
@@ -226,27 +237,45 @@ Server 是在线时唯一的写入者，命令经状态目录的 Unix socket 串
 
 live 不开公网入口：手机经托管 Web（`app.vibench.dev`）和中转连到它，见「主机加入中转」和「托管 Web 与中转的发布」。
 
-本机的入口是 `https://vibench-live.localhost`（Portless，443 由 root 的 LaunchDaemon `local.portless.proxy-443` 常驻、开机自启，不带端口）。证书由 Portless 签发并受信任；`.localhost` 解析不了时（Safari）运行一次 `portless hosts sync`。升级 Portless 用 `pnpm add -g --global-bin-dir /opt/homebrew/bin portless@latest`。Portless 的上游只能是明文 HTTP，指向 Server 的浏览器入口（`server.web_port`，默认 4638，只绑 127.0.0.1）；静态路由 `vibench-live → 4638` 由 Server 值守进程启动时登记（先查同名路由，不覆盖别人的端口，失败不影响 Server），不要 `--force`、不要停全机共享的代理。经过它的请求都是本机入口，用密码登录；通行密钥只在经中转的设备通道里使用，见 [server-api「登录」](server-api.md#登录)。Server 不读任何来源头，也对 Host/Origin 无检查（只有通行密钥登录看 Origin）。本机进程可以直连 Server（4630），属于受信边界。
+本机的入口是 `https://vibench-live.localhost`（Portless，443 由 root 的 LaunchDaemon `local.portless.proxy-443` 常驻、开机自启，不带端口）。证书由 Portless 签发并受信任；`.localhost` 解析不了时（Safari）运行一次 `portless hosts sync`。升级 Portless 用 `pnpm add -g --global-bin-dir /opt/homebrew/bin portless@latest`。Portless 的上游只能是明文 HTTP，指向 Server 的浏览器入口（`server.web_port`，默认 4638，Portless 走 127.0.0.1）；静态路由 `vibench-live → 4638` 由 Server 值守进程启动时登记（先查同名路由，不覆盖别人的端口，失败不影响 Server），不要 `--force`、不要停全机共享的代理。经过它的请求都是本机入口，用密码登录；通行密钥只在经中转的设备通道里使用，见 [server-api「登录」](server-api.md#登录)。浏览器入口核对 Host，网页加入中转时还要求 Origin 与该 Host 对应的来源完全一致。本机进程可以直连 Server（4630），属于受信边界。
 
 agent 要在 live 页面上做验证时，用托管页面上它专用的、账号页可删除的通行密钥，见 [agent 在 live 页面上做验证](live-browser.md)。本机入口没有给 agent 的登录。
 
 后路：Portless 的代理没起来、被停了或者坏了时，用 Chrome 打开 `http://127.0.0.1:4638`，照样能登录。Safari 不行：它不在本机的 http 地址上保存带 `Secure` 的 cookie，所以排查文档里一律写「后路用 Chrome」。旧入口 `https://localhost:10443`（Caddy）已取消。
 
-Server 在 live 里由 `server.secure_cookie = true` 生成 cookie 配置，登录 cookie 一律带 `HttpOnly; Secure; SameSite=Lax`。
+Server 在 live 里由 `server.secure_cookie = true` 生成 cookie 配置，本机的两个回环地址和 Portless 地址登录时，cookie 带 `HttpOnly; Secure; SameSite=Lax`。局域网 IP 上的 HTTP 请求登录或续期时保留 `HttpOnly` 和 `SameSite=Lax`，去掉 `Secure`，否则浏览器无法保存登录。
 
 ## 浏览器入口做了什么
 
-Server 在配置了 `VIBENCH_WEB_DIST`（Web 编译产物的绝对路径，启动时目录里必须有 `index.html`）和 `VIBENCH_WEB_PORT` 时，另开一个只绑 127.0.0.1 的 HTTP 服务（`apps/server/src/http/web-entry.ts`，静态文件用 sirv）。两项要么都设要么都不设，只设一个时启动报错；dev 不设，不开这个端口。
+Server 在配置了 `VIBENCH_WEB_DIST`（Web 编译产物的绝对路径，启动时目录里必须有 `index.html`）和 `VIBENCH_WEB_PORT` 时，默认另开一个只绑 127.0.0.1 的 HTTP 服务（`apps/server/src/http/web-entry.ts`，静态文件用 sirv）。两项要么都设要么都不设，只设一个时启动报错；dev 不设，不开这个端口。
 
 - 在运行 Vibench 的 Mac 上打开 `http://localhost:4638` 或 `http://127.0.0.1:4638`，改过 `server.web_port` 就换成实际端口。配置了 `portless.name` 时也可用安装时显示的 `https://名称.localhost`。更换地址可能需要重新登录。加入中转、生成配对链接时留在同一地址，手机用托管网页登记通行密钥。
-- 页面、资源和 API 共用 Host 检查。其他地址到达入口时会收到 403，页面给出本机地址，API 返回 `web_host_forbidden`。不支持局域网 IP 或自定义允许名单，其他设备通常在连接时就会失败。代理须保留已配置的 Host，转发头不能代替 Host。
+- 页面、资源和 API 共用 Host 检查。其他地址到达入口时会收到 403，页面给出本机地址，API 返回 `web_host_forbidden`。局域网入口单独放行配置的 IP 和实际网页端口。回环入口不放行这个 IP。不能自行添加域名。代理须保留已配置的 Host，转发头不能代替 Host。
 - `/api/*` 交给同一个 Hono app，推送通道（`/api/stream`）逐条立即写出，15 秒一次的 ping 照常到达页面。
 - 其余路径提供 Web 的文件。找不到的页面地址（例如直接打开或刷新一个 Issue 页）回落到 `index.html`；`/assets/` 下找不到的文件是 404，不回落、不带缓存头。
 - `/dispatcher/*`、`/agent/*`、`/cli/*` 和 `/healthz` 在这个端口上是 404。Dispatcher 和命令行连 4630，不走这里。设备隧道只拿到 app 的 `fetch`，碰不到静态文件。
-- `/assets/` 下带内容哈希的文件缓存一年（`immutable`）；`index.html`、`/sw.js` 和其他页面 `no-cache` 并带 ETag，发布新版本后刷新一次就是新页面。不压缩（只在回环上传输）。
+- `/assets/` 下带内容哈希的文件缓存一年（`immutable`）；`index.html`、`/sw.js` 和其他页面 `no-cache` 并带 ETag，发布新版本后刷新一次就是新页面。不压缩。
 - 响应头：`X-Content-Type-Options: nosniff`、`Referrer-Policy: same-origin`、`X-Frame-Options: DENY`（Server 自己已经设了的，例如 HTML、SVG 文件的 `SAMEORIGIN`，不被覆盖）。
-- 访问日志是 Server 日志里的一行（方法、路径、状态码、用时），不含 query、Cookie 和 Authorization。
+- 访问日志是 Server 日志里的一行（方法、路径、状态码、用时），局域网入口另记 TCP 对端 IP。经中转或直连隧道的请求记成 `tunnel` 行，只写路由。都不含 query、Cookie 和 Authorization。怎么读、怎么统计见 [server-cli](server-cli.md)「看 Server 的日志」。
 - sirv 启动时读一次文件列表；发布包升级会重启 Server，加载新 Web 产物。
+
+### 局域网入口
+
+默认关闭。只在信任的网络上用。**这是明文 HTTP**，同网的人可能看到密码、登录 cookie、页面内容和准入码，也可能篡改网页。拿到密码或 cookie 就有本机入口的权限，可以在这台 Mac 上运行 Agent。Host 检查挡不住主动设置 Host 的客户端。建议在 Mac 本机填写加入中转的准入码。怀疑泄露时关闭入口并改密码，让已有登录失效。
+
+在主机上执行下面的命令，把示例地址换成这台 Mac 的局域网 IP。
+
+```sh
+vibench config set server.web_bind 192.168.1.20
+vibench service restart server
+vibench status
+```
+
+- 只接受具体的 IPv4 地址，限 10/8、172.16/12、192.168/16、169.254/16 和 Tailscale 的 100.64/10。通配地址、回环、公网和 IPv6 都不行。非 Tailscale 地址需要确认，`--yes` 跳过确认。关闭用 `vibench config unset server.web_bind`，再重启 Server。
+- 另一台设备打开状态里「局域网入口」的地址，例如 `http://192.168.1.20:4638`，用这台 Mac 上的账号和密码登录。macOS 防火墙可能询问是否允许传入连接，或直接拦截。网页端口与回环入口相同，改 `server.web_port` 后两处一起变。
+- 换网络或 DHCP 重新分配地址后，旧地址可能连不上。建议在路由器上给这台 Mac 固定地址。要换 IP 就重新设置并重启 Server。启动时绑不上，状态里会给出原因，例如 `EADDRNOTAVAIL` 表示本机没有该地址。Server 每 10 秒重试，本机网页仍能用。
+- 手机在外面时，可用加密 VPN 或代理连回家，仍打开同一个内网 IP 和端口。VPN 或代理出口到 Mac 的最后一段可能仍是明文。不要把端口映射到公网。经端口映射、DDNS 或内网穿透用公网 IP 或域名访问时，Host 不匹配会返回 403。
+- 浏览器按地址判断安全上下文，经 VPN 访问这个 HTTP 地址也一样。没有 Service Worker、PWA 安装、Web Push 或系统通知，登录只用密码。要接收手机推送请用托管网页。
 
 ## Web Push 通知
 
@@ -270,7 +299,7 @@ VAPID 公私钥首次使用时生成，和设备订阅一起保存在 Server 数
 | 现象 | 先查 |
 |---|---|
 | 页面打不开 | `status`、`portless list`；用 Chrome 试 `http://127.0.0.1:4638`。全机 Portless 代理不要停 |
-| 密码不正确 | `vibench user <用户名>`；连续输错会锁定 |
+| 忘了用户名或密码 | `vibench user` 查看用户名，`vibench user <用户名>` 重设密码；都忘了就写一个想用的用户名，确认后改名。连续输错会锁定 |
 | 主设备离线 | Dispatcher 日志、代理连通性、Agent 路径与隐私授权 |
 | 升级失败或中断 | 命令输出、Server 日志；按「升级与回滚」处理 |
 | 数据消失 | 先核对 `status` 的根目录；不要运行 setup 新建库，先检查备份和身份文件 |
@@ -298,16 +327,39 @@ VIBENCH_CODESIGN_IDENTITY='<Developer ID Application 身份>' pnpm release build
 pnpm release verify tmp/releases/vibench/vibench-<版本>-darwin-arm64.tar.gz
 ```
 
-- **`build [--ref 提交] [--version X.Y.Z] [--channel local|nightly] [--out 目录] [--test-break server-start]`**：从提交 `git archive` 出源码（工作区里没提交的改动不进包），在临时目录里 `pnpm install --frozen-lockfile --ignore-scripts`、编 Web（构建号就是提交 SHA）、编两个 Bun 二进制（Server 编在 `bin/vibench` 里）、签名、放进迁移、写 `build.json`、冒烟，最后打包。包里没有 Node（0.33.0 起，[server-on-bun](../plans/2026-12-07-runtime-layering/server-on-bun.md)）。作者机器上约 10 秒。代码在 `deploy/release/`，测试 `deploy/test/release.test.ts`。
-- **产物**在 `tmp/releases/vibench/`：`vibench-<版本>-darwin-arm64.tar.gz`（约 61 MB，解开约 151 MB：`bin/vibench` 75 MB（字节码）、`bin/vibench-dispatcher` 64 MB、迁移 9 MB、Web 3.5 MB；0.33.1 实测，不带字节码的 0.33.0 是 56 MB / 142 MB，之前带 Node 的包约 95 MB / 272 MB）和旁边的 `vibench-<版本>-darwin-arm64.release.json`。同名文件已经在时拒绝，换个 `--version` 或先删掉。
-- **版本号**：不给 `--version` 时是 `<x.y.z>-local.<UTC yyyymmddHHMM>`，`x.y.z` 是被构建的提交（`--ref`）里 `apps/cli/package.json` 的 `version`，不是工作区里的（例如 `0.18.0-local.202611140130`）；它不是 `x.y.z` 就拒绝构建。所以本地包总比前一个 CLI 版本的包新，在 1.0.0 之前按 semver 小于任何 `1.0.0-nightly.*`。`--channel nightly` 必须给 `--version`，而且必须签名。
+- **`build [--ref 提交] [--version X.Y.Z] [--channel local|nightly|stable] [--compression gzip|xz] [--out 目录] [--test-break server-start]`**：从提交 `git archive` 出源码（工作区里没提交的改动不进包），在临时目录里 `pnpm install --frozen-lockfile --ignore-scripts`、编 Web（构建号就是提交 SHA）、编两个 Bun 二进制（Server 编在 `bin/vibench` 里）和别的平台的设备用的六个程序、编 App、放进迁移、试运行 Intel Mac 的两个（见「设备程序」）、签名、写 `build.json`、打包，最后解开打好的包冒烟，通过了才放进输出目录。包里没有 Node（0.33.0 起，[server-on-bun](../plans/2026-12-07-runtime-layering/server-on-bun.md)）。作者机器上约 50 秒，其中试运行 Intel Mac 的程序约 25 秒，用 xz 时另加 1 到 2.5 分钟。代码在 `deploy/release/`，测试 `deploy/test/release.test.ts`、`deploy/test/release-stages.test.ts`。
+- **产物**在 `tmp/releases/vibench/`：`vibench-<版本>-darwin-arm64.tar.gz`（xz 约 32 MB，gzip 约 93 MB，解开约 213 MB：`bin/vibench` 105 MB（字节码）、`bin/vibench-dispatcher` 92 MB、迁移 11 MB、Web 5 MB；1.2.10、Bun 1.4.5 实测）、旁边的 `vibench-<版本>-darwin-arm64.release.json` 和六个设备程序。同名文件已经在时拒绝，换个 `--version` 或先删掉。
+- **清理旧的本地包**（`deploy/release/tidy.ts`，#183）：不带 `--out` 的本地构建成功后，`tmp/releases/vibench/` 里只留最近打的 2 份本地包，更早的连同 `release.json` 和设备程序一起删，删了哪些、多大写在构建日志里。
+  - **只认默认版本号的本地包**：版本是 `X.Y.Z-local.<12 位时间>`，`release.json` 里的通道是 `local`。`nightly`、`stable` 的包，自己用 `--version` 起了别的版本号的包，没有主包的零散文件都不删，也不算在 2 份里。新旧看版本里的打包时间，不看版本号大小。
+  - **超出 2 份也留着的**：live 正在用的版本（`pnpm release stable` 不带 `--ref` 时发布的就是这个文件）；刚回滚时退下来的那个版本（`vibench upgrade --from` 靠它再升上去）；有进程开着的，或者有进程的命令行里写着它的文件名的。留下的原因也写在日志里。
+  - **升级和回滚不靠旧包**：`vibench upgrade --from` 只读指定的那一份，装的时候复制进 `~/.vibench/versions/` 和 `device-binaries/`；`vibench rollback` 用的是那里的副本。nightly 站的包在 `tmp/releases/hosted-nightly/`，回滚用服务器上的，都不在清理范围。
+  - 构建失败、构建的是 `nightly` 或 `stable`、带了 `--out` 时不清理。清理出错只打印 `warning: could not remove all older local packages`，构建照样成功。
+- **压缩**：`local` 默认用 gzip，快，约 5 秒，它不经下载。`nightly` 和 `stable` 默认用 xz。包里两个程序各带一份几乎一样的 Bun，xz 能看到重复，gzip 看不到。
+  - 两种包的名字都以 `.tar.gz` 结尾，因为已经装好的 `vibench upgrade` 只认这个名字。手工解包用 `tar -xf`，macOS 的 tar 自己认格式。
+  - xz 用苹果自带的 `/usr/bin/python3` 压，它随 Xcode 命令行工具安装。没有它就报错，不退回 gzip。压缩要约 1.4 GB 内存，解包要约 140 MB。
+  - 查找范围要装得下包里最大的文件，由命令按文件大小定，现在是 128 MiB。需要超过 512 MiB 时拒绝打包，写出是哪个文件。
+- **版本号**：不给 `--version` 时是 `<x.y.z>-local.<UTC yyyymmddHHMM>`，`x.y.z` 是被构建的提交（`--ref`）里 `apps/cli/package.json` 的 `version`，不是工作区里的（例如 `0.18.0-local.202611140130`）；它不是 `x.y.z` 就拒绝构建。所以本地包总比前一个 CLI 版本的包新，在 1.0.0 之前按 semver 小于任何 `1.0.0-nightly.*`。`--channel nightly` 必须给 `--version`，而且必须签名。`--channel stable` 另外要求版本是 `X.Y.Z`、这个提交上有标签 `v<版本>`，不能带 `--test-break`。
 - **包里不能有 `node/`**：0.32.3 起的 `vibench` 见到版本目录里有 `node/` 就用它跑 db-tools（带 Node 的旧包），`deploy/test/release.test.ts` 守着。
 - **冒烟**：用包里的 `bin/vibench __server-cli smoke`（临时库上跑完全部迁移，起 Server、带包里的 Web，请求 `/healthz`、两个下载、首页、`web/assets/` 里的一个静态文件、`/api/version` 和 owner socket 的 `server_status`），再运行两个二进制的 `--version`。环境只有 `PATH=/usr/bin:/bin:/usr/sbin:/sbin`、`HOME`、`TMPDIR`，和 launchd 里一样没有 mise。
+
+**三段分开跑**：`build` 内部就是下面三段。分开跑时每段可以在不同的机器上，签名证书只需要出现在中间一段。同一个提交分三段和一步构建，`contentId` 相同。
+
+| 段 | 命令 | 需要什么 |
+|---|---|---|
+| 编译 | `pnpm release compile --out <目录> [--ref 提交] [--test-break server-start]` | git、Node、pnpm、Bun、Xcode 命令行工具（`clang`、`sips`、`iconutil`）。这一段运行第三方依赖的代码，不需要证书。检出里不用先装依赖 |
+| 签名打包 | `node deploy/release/cli.ts package <编译出的目录> --out <目录> --version X.Y.Z [--channel local\|nightly\|stable] [--compression gzip\|xz] [--without <平台>]` | 只要 Node、`/usr/bin/codesign`、`/usr/bin/tar`、`VIBENCH_CODESIGN_IDENTITY`，用 xz 时还要 `/usr/bin/python3`。不要 `node_modules`、git、pnpm，不运行包里的程序 |
+| 验证 | `node deploy/release/cli.ts verify <tar>` | Node、`/usr/bin/codesign`。验包加冒烟，见下面的 `verify`。设备程序要在包旁边 |
+
+- **编译的产物**是一个目录：`package/` 里是未签名的文件，`devices/<平台>/` 里是设备程序，`unsigned.json` 记提交、提交时间、提交上的 `v*` 标签、接口版本、每个文件的 SHA-256 和哪些是程序。目录要是空的或不存在，中途失败不留下它。
+- **签名打包先核对再签**：文件和 `unsigned.json` 对不上就拒绝。执行位按 `unsigned.json` 恢复，因为 GitHub Actions 的 artifact 不保留它。签的是副本，编译的目录不变，可以重跑。App 和 Mac 程序的 entitlements 取自运行这一段的检出。
+- **`package --without darwin-x64`** 不带这个平台的设备程序，用在试运行没通过的时候。`package` 自己不试运行：分三段打包时先运行 `node deploy/release/ci/intel.ts <编译出的目录>`，它退出 1 就加上这个选项。
+- `build`、`compile`、`package`、`verify` 和下面的 `step` 都把进度写到标准错误，结果是标准输出的一行 JSON。设了 `GITHUB_OUTPUT` 时，JSON 里的文字、数字和是否同时写成这一步的输出。
 
 包的内容（tar 里没有版本文件；版本在 tar 外，安装时才写 `.version`）：
 
 ```
 build.json
+devices.json                                  和这个版本一起发布的设备程序：每个平台两个文件的 SHA-256 和大小
 bin/vibench                                   命令行和 Server（隐藏入口 __server、__db-tools、__server-cli），Bun 编译
 bin/vibench-dispatcher                        Dispatcher，Bun 编译；两个都 Developer ID 签名
 server/drizzle/<迁移>/…                       apps/server/drizzle 原样（启动器设 VIBENCH_RESOURCE_DIR=<包>/server）
@@ -321,9 +373,33 @@ web/…                                         Web 的构建产物（sirv 读�
 | `build.json` | tar 里，不随提升改变 | `schema: 1`、`build`（提交 SHA）、`builtAt`、`contentId`、`platform: "darwin-arm64"`、`apiVersion`、`tunnelVersion`、`protocolVersion`（构建时从那个提交的源码读）、`migrations`（`server/drizzle` 里的迁移条数）、`signing`（`{identity, teamId}` 或 `null`）、`files`（除它自己以外每个文件的 SHA-256，按路径的字节序）、只有坏包才有的 `testOnly: true`。0.33.0 之前的包另有 `node: {version, sha256}`，读的一方忽略 |
 | `release.json` | tar 外 | `schema: 1`、`version`、`channel`、`build`、`contentId`、`archive`（tar 的文件名）、`sha256`、`size`（tar 的）、`createdAt` |
 
-`contentId` 只取决于文件内容：等于在解开的包里运行 `(find . -type f ! -path ./build.json | cut -c3- | LC_ALL=C sort | xargs shasum -a 256) | shasum -a 256`。tar 是可复现的（ustar、固定顺序、时间取提交时间、不带属主名和扩展属性、gzip 头里没有时间），所以换 `--version`/`--channel` 只改 `release.json`：P5 提升时 tar 一个字节不变。
+`contentId` 只取决于文件内容：等于在解开的包里运行 `(find . -type f ! -path ./build.json | cut -c3- | LC_ALL=C sort | xargs shasum -a 256) | shasum -a 256`。包是可复现的（ustar、固定顺序、时间取提交时间、不带属主名和扩展属性、压缩后的文件头里没有时间）：同样的文件用同一种压缩，换 `--version`/`--channel` 只改 `release.json`。系统换了 zlib 或 liblzma 的版本后，压出的字节可能不同。提升用的是已经打好的包，不重新压，一个字节不变。
 
-**签名**（隐私授权要靠它跨版本保留，见[隐私授权 plan](../plans/2026-11-16-privacy-consent-prompts.md)「现状」）：设了 `VIBENCH_CODESIGN_IDENTITY` 时，两个二进制在写 `build.json` 之前用 `codesign --sign <身份> --force --timestamp --options runtime --entitlements deploy/release/entitlements.plist --identifier <标识>` 签名，标识固定为 `dev.vibench.cli`、`dev.vibench.dispatcher`，再 `codesign --verify --strict`。身份写名字或证书的 SHA-1 都行（`security find-identity -v -p codesigning` 列出本机的），`build.json` 记 codesign 报的证书名和团队。
+#### 设备程序
+
+主机只有 Apple Silicon 版。Intel Mac 和 Linux 设备要的 Dispatcher 和命令行另外编译，不进主安装包，主安装包只多一个约 950 字节的 `devices.json`（设计见[设备程序方案](../plans/2026-12-22-device-pack.md)）。
+
+- **文件**：`vibench-dispatcher-<版本>-<平台>`、`vibench-cli-<版本>-<平台>`，平台是 `darwin-x64`、`linux-x64`、`linux-arm64`，共六个、约 690 MB，放在主安装包旁边。不压缩，设备靠主机给的 SHA-256 核对。
+- **平台名单**在 `deploy/release/devices.ts`，和 `@vibench/protocol` 的 `DEVICE_PLATFORMS` 由测试核对一致。提交里 `apps/cli`、`apps/dispatcher` 的 `package.json` 都有 `build:<平台>` 才编那个平台，所以打更早的提交照常，只是没有设备程序。
+- **Intel Mac 的两个在打包时签名**，身份、标识和选项同包里的两个（见下面「签名」）；没设身份时重新做 ad-hoc 签名，因为交叉编译出来的签名是失效的。`devices.json` 记签名之后的 SHA-256 和大小。Linux 的不签。
+- **Intel Mac 的两个在打包前先试运行**，没通过，这一版就不带它们，发布照常继续（`deploy/release/intel.ts`）：
+  - 试什么：用打包时的同一段代码做 ad-hoc 签名，运行两个程序的 `--version`，再用临时根目录把 Dispatcher 启动到建好设备库、正常结束。
+  - 在哪试：自动发布在 GitHub 的 Intel Mac 上试。本机的 `build`、`stable` 和 `deploy_all.sh` 经 Rosetta 试，约 20 秒，大部分是 Rosetta 第一次翻译。
+  - 没通过时：`devices.json`、包旁边的文件、Release 的附件和 `SHA256SUMS` 里都没有 `darwin-x64`，日志打印 `!!! WITHOUT the programs for an Intel Mac` 和原因，结果的 `leftOut` 里有它。对用户的影响见[多设备说明](multi-device.md#intel-mac-设备试用)。
+  - 本机没有 Rosetta 时照常带上，日志写明没有试过，结果的 `intel` 是 `not run`。
+- **内容里没有版本号**，改版本号重新打包时设备程序只换文件名，内容不变。`devices.json` 是包里的普通文件，算进 `contentId`：同一个提交重复编译，编译出来的文件相同，ad-hoc 签名时 `contentId` 也相同。用 Developer ID 签名时每次的时间戳不同，所以 `contentId` 不同，和包里的两个程序一样。
+- **设备怎么拿到**：设备只问主机，主机给出版本、协议版本和 SHA-256。
+
+| 主机装的是 | 文件在哪 | 主机怎么答 |
+|---|---|---|
+| 稳定版 | GitHub Release 的附件 | 跳转过去，哈希取自包里的 `devices.json` |
+| 本地构建的包 | `<根目录>/device-binaries/<版本>/<平台>/`，由 `vibench upgrade --from` 放进去 | 自己发 |
+| 两边都没有 | — | 404 `device_binary_missing`，设备保留旧程序，10 分钟后再试 |
+
+- **第一次要多做一步**：升级由旧的 `vibench` 执行，1.2.11 及更早的不会带设备程序；`install.sh --package` 装的也没有。下一次用本地包升级时自动带上。等不及就把同一个包再装一次：`vibench upgrade --from <包> --yes --force`。这会再结束一次会话，而且之后 `vibench rollback` 的目标变成这个版本自己，回不到更早的版本。
+- **占用**：每个本地包在 `tmp/releases/vibench/` 占约 780 MB（主包约 90 MB，六个设备程序约 690 MB），自动只留最近 2 份，约 1.6 GB（见「构建发布包」的「清理旧的本地包」）。`device-binaries/` 按版本随 `versions/` 清理，默认留 3 份，约 2 GB；和包在同一个 APFS 卷上时是克隆，原文件还在就不另占空间。
+
+**签名**（隐私授权要靠它跨版本保留，见[隐私授权 plan](../plans/2026-11-16-privacy-consent-prompts.md)「现状」）：设了 `VIBENCH_CODESIGN_IDENTITY` 时，两个二进制在写 `build.json` 之前用 `codesign --sign <身份> --force --timestamp --options runtime --entitlements deploy/release/entitlements.plist --identifier <标识>` 签名，标识固定为 `dev.vibench.cli`、`dev.vibench.dispatcher`，再 `codesign --verify --strict`。Intel Mac 的两个设备程序用同样的命令和标识签，一起验。身份写名字或证书的 SHA-1 都行（`security find-identity -v -p codesigning` 列出本机的），`build.json` 记 codesign 报的证书名和团队。
 
 - **为什么要签**：launchd 启动的 claude、codex 读 iCloud 云盘、外接盘时要隐私授权（TCC），授权记在任务主程序 `bin/vibench` 名下。Developer ID 签名的程序按「标识 + 团队」认（`codesign -d -r-` 的 designated requirement），换版本后授权还在；Bun 默认的 ad-hoc 签名只按字节的哈希认，每个新版本都要重新点一次，无人值守的机器上没人点。P3a 在 Orbit 上实测：同团队签名的包升级（0.17.1→0.17.2、0.17.2→0.18.0-local）后，文稿、桌面、iCloud 云盘的授权都还在；Atlas 的 iCloud 配置已在同团队升级后验证授权保留，外接盘尚未验证。所以 `vibench upgrade` 拒绝签名团队不同或没签名的包（见「安装版」的预检）。
 - **没设身份**：打印警告，两个二进制保持 Bun 的 ad-hoc 签名，`build.json` 记 `signing: null`。本地试用可以，装成后台服务后每次升级都可能卡在授权上；装的是签名包的主机用它升级会被拒绝（见「升级与回滚」的签名核对）。
@@ -331,9 +407,9 @@ web/…                                         Web 的构建产物（sirv 读�
 
 **`--test-break server-start`**：用 `apps/cli` 的 `build:test-break` 编 `bin/vibench`（编译时 `--define` 进去：`__server` 一启动就以 1 退出；正式包用的 `build` 里这段代码被裁掉，环境变量也打不开它），`build.json` 加 `testOnly: true`，其余照常（签名、冒烟都过：冒烟走 `__server-cli smoke`，不经 `__server`；`verify` 报 `testOnly: true`）。给验证测「起不来的包自动退回」用，不发布。
 
-**`verify <tar> [--release <release.json>]`**：解到临时目录，核对 tar 的 SHA-256 和大小、`build.json` 与 `release.json` 的 `build`/`contentId`、每个文件（不多不少）、两个二进制的签名（`codesign --verify --strict`，签名者、团队、标识、Hardened Runtime 与 `build.json` 一致，`signing: null` 时必须是 ad-hoc），再像安装那样写 `.version`，跑冒烟和两个 `--version`（必须报 `release.json` 的版本）。输出一行 JSON，含签名者和 `testOnly`。`VIBENCH_CODESIGN` 换 codesign 的路径，只给测试用。
+**`verify <tar> [--release <release.json>]`**：解到临时目录，核对 tar 的 SHA-256 和大小、`build.json` 与 `release.json` 的 `build`/`contentId`、每个文件（不多不少）、两个二进制的签名（`codesign --verify --strict`，签名者、团队、标识、Hardened Runtime 与 `build.json` 一致，`signing: null` 时必须是 ad-hoc），再像安装那样写 `.version`，跑冒烟和两个 `--version`（必须报 `release.json` 的版本）。包旁边的设备程序要和 `devices.json` 一致，不多不少，而且是那个平台的可执行文件，Intel Mac 的两个还要和包里的两个同样签名。能运行 Intel 程序的 Mac 上再运行这两个的 `--version`，**结果只写进输出的 `intel`**（`passed`、`failed` 或 `not run`，带原因），不影响 `verify` 通过：这时包里已经列了它们，要去掉只能重新打包。Linux 的不运行。输出一行 JSON，含签名者和 `testOnly`。`VIBENCH_CODESIGN`、`VIBENCH_ARCH` 换 codesign 和 `/usr/bin/arch` 的路径，只给测试用。
 
-包根目录的 `LICENSE` 是 Vibench 的许可，`SOURCE.md` 指向构建提交。`THIRD_PARTY_NOTICES.md` 汇总两个 Bun 编译依赖图、本地 Web 的 Vite 清单、样式和字体许可、工作区声明。两个发布包程序都内嵌同一份内容，单独下载后运行 `vibench licenses` 或 `vibench-dispatcher licenses` 即可查看。
+包根目录的 `LICENSE` 是 Vibench 的许可，`SOURCE.md` 说明源码在哪：从带 `v*` 标签的公开快照提交构建时写那个提交在公开仓库的地址，其他提交在公开仓库里查不到，只写公开仓库的标签页和「源码是标签 v<版本>」（`deploy/release/notices.ts`）。`THIRD_PARTY_NOTICES.md` 汇总两个 Bun 编译依赖图、本地 Web 的 Vite 清单、样式和字体许可、工作区声明。两个发布包程序都内嵌同一份内容，单独下载后运行 `vibench licenses` 或 `vibench-dispatcher licenses` 即可查看。
 
 ### `install.sh`
 
@@ -345,7 +421,7 @@ curl -fsSL https://vibench.dev/install.sh | sh
 curl -fsSL https://vibench.dev/install.sh | sh -s -- --version X.Y.Z --no-setup
 ```
 
-1. 仅支持 Apple Silicon 和 macOS 15 及以上。默认读取 `https://app.vibench.dev/release.json`，用版本和包名从 GitHub Releases 下载。`--version` 读取指定稳定版标签下的清单。只接受 HTTPS 和本机回环地址。
+1. 仅支持 Apple Silicon 和 macOS 15 及以上（见「系统要求」），在下载和建目录之前检查，不符就以 1 退出。在 Linux 和 Intel 的 Mac 上说明这台机器只能作为设备接入，并给出[多设备说明](multi-device.md)的地址。Rosetta 终端里 `uname -m` 也是 `x86_64`，按 `sysctl.proc_translated` 认出来，照 Apple Silicon 安装。默认读取 `https://app.vibench.dev/release.json`，用版本和包名从 GitHub Releases 下载。`--version` 读取指定稳定版标签下的清单。只接受 HTTPS 和本机回环地址。
 2. `--release` 默认是包旁边的 `<名字>.release.json`（网址也一样推）。先取 `release.json`，核对格式、版本号、再算包的 SHA-256 比对，不对就什么都不建。
 3. 根目录是 `VIBENCH_HOME`（绝对路径或 `~/…`）或 `~/.vibench`，新建时 0700。先解到临时目录，清除隔离标记，核对构建。运行或安装包里的程序前，用系统 `codesign` 核对 CLI、Dispatcher 和 `app/Vibench.app` 的开发者团队和各自标识（`dev.vibench.cli`、`dev.vibench.dispatcher`、`dev.vibench.host`）。仅本地包可用 `VIBENCH_ALLOW_SIGNER_CHANGE=1` 放行签名变更，不能缺 App。
 4. **有数据时只装同一个包**：`data/vibench.sqlite` 在、`current` 也在，而新包的版本号或 `contentId` 不同，就拒绝并指向 `vibench upgrade --from <包>`（它先做快照、检查健康、失败自动退回）。`current` 不在（卸载时保留了数据）时，用新包自己的 `bin/vibench __db-tools migrations` 读库里的迁移条数，比包的 `build.json.migrations` 多就拒绝（包比库旧）。没有数据时（还没 `setup`）换版本随便。
@@ -355,6 +431,21 @@ curl -fsSL https://vibench.dev/install.sh | sh -s -- --version X.Y.Z --no-setup
 重复运行且加 `--no-setup` 时，安装脚本不碰 `config.toml`、`data/` 和别的数据，不重启服务（服务在跑时，新的 `bin/` 在服务重启后才生效；换版本用 `vibench upgrade`）。
 
 **写法**：变量后面紧跟中文标点等非 ASCII 字符时写成 `${name}`。macOS 的 `/bin/sh` 是 bash 3.2，在 UTF-8 locale 下会把这个字符读成变量名的一部分，`set -u` 报 unbound variable，脚本以 1 退出（P3a 验证发现 1：文件都装好了，最后一句提示让整个安装算失败）。没有 locale（`env -i`）时看不出来，所以测试设了 `LANG`、`LC_ALL`。
+
+### 系统要求
+
+最低 macOS 15。Server 和 Dispatcher 用系统自带的 SQLite，macOS 15 带的是 3.43.2，迁移和查询都要能在它上面执行（#163）。只比较 `sw_vers -productVersion` 的主版本号。读不出版本（命令失败、没有输出或开头不是数字）时也拒绝，提示里写出它的原样输出。检查的地方：
+
+| 在哪里 | 低于 macOS 15 时 |
+|---|---|
+| `install.sh` | 下载之前拒绝，已有的安装不动 |
+| `vibench setup` | 第一个问题之前拒绝，什么都不写 |
+| `vibench upgrade [--from <包>]` | 查清单、下载和停服务之前拒绝。`--check`、`--recover` 和 `rollback` 不检查 |
+| 新包的 `bin/vibench __db-tools migrate-check` | 拒绝。1.2.5 及更早的 `vibench upgrade` 自己不看系统版本，但停服务之前会用新包跑这一步，于是停在预检，原来的安装不变 |
+| 子设备的 `/dispatcher/install.sh`（含 `--cli-only`） | 下载和建目录之前拒绝 |
+| `Vibench.app` | 只是声明：`LSMinimumSystemVersion` 和编译目标都是 15.0 |
+
+两种情况不拒绝：1.2.5 及更早的安装还没有库时（装了，没运行过 `setup`），预检不跑迁移演练，升级会装上新版，再运行 `setup` 才被拒绝；已经接入的子设备自动更新 Dispatcher 和命令行时不看系统版本，免得停在旧协议上连不上。改最低版本时，`apps/cli/src/macos.ts` 开头列了要一起改的文件。
 
 ### `vibench setup`
 
@@ -366,7 +457,7 @@ vibench setup [--claude-proxy none|<地址>] [--adopt-device <设备 id>] [--yes
 
 - **准备**（用户看不到的第 0 步）：根目录（0700）、`config.toml`（缺的键补默认值，`secrets.agent_key` 只生成一次）；Portless（见下）；检查 `server.port`、`server.web_port` 没被占用（占用时说改哪个键）；注册并启动 Server 的 LaunchAgent，等它健康。配置改了而 Server 在跑时重启 Server。
 - **Portless**（准备里，P20）：PATH 里有 `portless`、还没问过、`portless.name` 没设时，先用 `portless list`（`NO_COLOR=1`，3 秒）查 `vibench.localhost`。没有登记、或者已经指向本机的 `server.web_port`：问「找到了 Portless：登记 https://vibench.localhost 作为本机的浏览器入口吗？」，同意就设 `portless.name = vibench` 和 `server.secure_cookie = true`（`--yes` 直接登记）。指向别的端口（这台 Mac 上别的程序在用）：说明不覆盖它，问要不要换个名字（照 `portless.name` 的规则校验，新名字也被占就跳过；`--yes` 时不问，直接跳过）。查不了（`portless list` 失败或输出认不出）：说明原因，跳过。答案记在 `run/setup.json`（`registered` 或 `declined`），以后不再问，可以 `vibench config set portless.name <名字>`。Portless 遇到同名的 alias 会悄悄覆盖，所以只能由我们自己先查；它的路由跟着用户的 `HOME`（`~/.portless`）。
-1. **账号**：不能跳过，没有账号登不进网页。用户名空着会再问，问三次还是空就停下。密码输两次，经标准输入交给当前版本的 `set-user`（`bin/vibench __server-cli set-user`），不进 argv。两次密码和中转邀请码都先关闭终端回显，再提示「输入不显示」。设过的账号记在 `run/setup.json`，重跑不再问。主机已有别的账号时不动它（一台主机一个账号）。
+1. **账号**：不能跳过，没有账号登不进网页。先读库里现在的用户名（`set-user --show`）：已有账号就显示它和重设密码的命令，不再问，也不改名（一台主机一个账号）。没有才问，问之前说明这组用户名和密码只属于这台 Mac。用户名空着会再问，问三次还是空就停下。密码输两次，经标准输入交给当前版本的 `set-user`（`bin/vibench __server-cli set-user`），不进 argv。两次密码和中转邀请码都先关闭终端回显，再提示「输入不显示」。
 2. **中转**：已加入就跳过。否则三选一：粘贴邀请码加入 Vibench 的中转；自建（中转地址 `wss://…` 和托管网页地址，后者写进 `server.web_origin` 并重启 Server，再输邀请码）；先跳过（以后 `vibench relay join`）。邀请码经标准输入交给 `relay join --invite-stdin`（`bin/vibench __server-cli relay`）。
 3. **本机的 Dispatcher**：`dispatcher.toml` 已有 `token` 和 `server_url` 就不再配对。否则向 owner socket 要一次性配对码（`pair_code`），运行 `bin/vibench-dispatcher pair --server http://127.0.0.1:<server.port>`（带 `NO_PROXY=*`），不用共享密钥。`dispatcher.toml` 没有 `claude_proxy` 时问，回车写 `none`（Dispatcher 没有这个键时也是直连，写下来是为了 `config list` 看得到选择）。启动前提示「可能会弹出几个授权框，先别急着点」，再注册、启动 Dispatcher 的 LaunchAgent，等它在 Server 的 `server_status` 里在线。`--adopt-device <id>`（P3b 切换 live 用）：配对码带 `adoptDeviceId`，`pair --replace` 只换 `server_url`、`token`、`dispatcher_id`、`dispatcher_name`，其余键保留，设备 id 不变。
 4. **后台服务**：两个 LaunchAgent 都已注册，登录后自动启动；plist 的 PATH 取运行 setup 的终端（去掉 `node_modules` 之类），再补上 `~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin`，目录当时不在也补：先装 Vibench 后装 Agent 时不用重启服务。
@@ -391,7 +482,7 @@ CLI 独立启动同一份程序执行普通升级，先打印安装目录下的 
 
 本机演练可以把 `update.manifest_url` 设为回环 HTTP 清单地址。此时在同一端口提供 `/reorx/vibench/releases/download/v<版本>/<包名>`。HTTPS 清单的下载地址始终指向 GitHub。
 
-- **预检**（服务照常运行，什么都不改）：核对 tar 的 SHA-256 和大小、`build.json` 的每个文件和平台，解到 `versions/.incoming-<pid>`。拒绝：同一个版本（`--force` 除外）；已有同名但内容不同的版本；`testOnly` 的坏包；比库旧的包（`build.json.migrations` 少于库里已应用的迁移条数，`--force` 也不行，回旧版本用 `rollback`）；磁盘空间不够。签名核对（见下）通过之后，新包的 `bin/vibench --version` 必须报 `release.json` 的版本。最后用当前版本的 `db-tools` 给在线的库做一份快照（`run/precheck-<pid>`），用新包的迁移在这份拷贝上演练，不论成败都删掉。
+- **预检**（服务照常运行，什么都不改）：低于 macOS 15 在下载之前就拒绝（见「系统要求」）。核对 tar 的 SHA-256 和大小、`build.json` 的每个文件和平台，解到 `versions/.incoming-<pid>`。拒绝：同一个版本（`--force` 除外）；已有同名但内容不同的版本；`testOnly` 的坏包；比库旧的包（`build.json.migrations` 少于库里已应用的迁移条数，`--force` 也不行，回旧版本用 `rollback`）；磁盘空间不够。签名核对（见下）通过之后，新包的 `bin/vibench --version` 必须报 `release.json` 的版本。包旁边有同版本的设备程序时，复制到 `versions/.incoming-<pid>-devices`，按包里的 `devices.json` 核对大小和 SHA-256，不一致或一个平台只有一个文件就拒绝；一个都没有就照常升级。最后用当前版本的 `db-tools` 给在线的库做一份快照（`run/precheck-<pid>`），用新包的迁移在这份拷贝上演练，不论成败都删掉。
 - **`db-tools` 由哪个程序跑**：一律是那个版本目录自己的（演练用新包的，快照、读迁移条数、回滚前的检查用当前版本的）。带 `node/` 的版本跑 `node/bin/node server/cli/db-tools.mjs`；不带的（0.33.0 起）跑它的 `bin/vibench __db-tools`，参数和输出相同。Server 和 `user`、`relay`、运维命令同样跟着当前版本走：0.33.0 起是 `current/bin/vibench __server`、`__server-cli <脚本>`。
 - **从带 Node 的版本升到 0.33.0 及以后，必须先升到过渡版 0.32.3**（发布说明要写明）：更早的 `vibench` 只会用新包的 Node 跑演练，在演练这一步原样报 `ENOENT: no such file or directory, posix_spawn '…/versions/.incoming-<pid>/node/bin/node'` 并停下：服务没停，库和 `bin/` 都没动，先 `vibench upgrade --from <0.32.3 的包>` 再升。旧版的报错文字改不了，所以只能写进说明。回滚到带 Node 的版本照常（那个版本目录还带着自己的 Node）。
 - **签名核对**（P19，`apps/cli/src/admin/signature.ts`）：隐私授权（TCC）记在 `bin/vibench` 名下，按「标识 + 团队」认（[隐私授权 plan](../plans/2026-11-16-privacy-consent-prompts.md)「现状」），团队一变，文稿、桌面、iCloud 云盘的授权全部失效，无人值守的主机会卡在授权框上。所以预检在运行新包的任何程序之前，对现在的 `<根目录>/bin/vibench` 和新包的 `bin/vibench`、`bin/vibench-dispatcher` 各跑 `codesign --verify --strict` 和 `codesign -dv --verbose=2`，比真实的签名，不信 `build.json.signing` 的声明。拒绝时什么都没动（`.incoming` 删掉，服务、库、`bin/` 照旧，没有快照）。
@@ -408,11 +499,11 @@ CLI 独立启动同一份程序执行普通升级，先打印安装目录下的 
   放行变量 `VIBENCH_ALLOW_SIGNER_CHANGE=1`（不写进 `--help`）只放行「签名者变了」，`--force` 不放行这一项：开发者在签名的安装上试未签名的本地包时用它，升级后要在这台 Mac 前把弹出的授权都点一遍。现在装的就是 ad-hoc 时装未签名包不需要它。`rollback`、`upgrade --recover` 不核对（回到的是这台 Mac 跑过的版本，恢复不能被挡住），`rollback` 在上一个版本的 `bin/vibench` 团队和现在的不同时提示一行；`install.sh` 的独立验签规则见上文；子设备的 Dispatcher 自动升级和命令行自我替换不核对（下载的是主机装的那份）。
 - **测试用的坏包**：`--test-break server-start` 构建的包带 `testOnly`，平时被拒绝。验证要测「起不来的包自动退回」时运行 `VIBENCH_ALLOW_TEST_PACKAGE=1 vibench upgrade --from <坏包> --yes`：打印醒目的警告，照常升级，新 Server 起不来，自动退回。
 - **确认**：会结束进行中的会话，交互确认或 `--yes`；没有终端又没有 `--yes` 就停下，什么都不改。
-- **事务**：`run/upgrade.json` 记阶段，`run/vibench.lock` 保证同时只有一个管理命令在改。`stopping`（先 Dispatcher 后 Server，各等退出最多 20 秒）→ `snapshotting`（`backups/<UTC>-<旧版本>/`：`vibench.sqlite`、`config.toml`、`dispatcher.toml`、`backup.json`）→ `switching`（`.incoming` 改名为 `versions/<新>`，`previous` 指旧、`current` 指新，复制 `bin/*` 和 `.version`）→ `starting`（起 Server，等 `/healthz` 和浏览器入口的 `/api/auth/me` 返回 401，最多 `service.health_seconds`；这一阶段值守进程给 Server 加 `VIBENCH_MIGRATION_BACKUP=off`，所以一次升级只留一份整库；再起 Dispatcher，等它在线）。
-- **成功**：`run/state.json` 记一条；`versions/` 留 `service.keep_versions`（3）个，永远留 `current`、`previous`；升级快照留 `service.keep_snapshots`（5）份，只删自己建的（名字是 `<UTC>-<版本>` 且有 `backup.json`），不删回滚要用的那份、符号链接、`identity-*`、`pre-*`、`before-rollback-*`。`data/failed-*` 不自动删，`vibench status` 列出它们占多少。
-- **失败**（任何阶段）：停掉起来的；库的迁移条数和快照的不同（新 Server 已经迁移）就把 `data/vibench.sqlite*` 挪到 `data/failed-<UTC>/`、从快照复制回来；切回 `current`、`previous`、`bin/`；删掉这次建的 `versions/<新>`；起旧版本并检查健康；打印原因和日志的位置。旧版本也起不来时停在原地，不循环。
+- **事务**：`run/upgrade.json` 记阶段，`run/vibench.lock` 保证同时只有一个管理命令在改。`stopping`（先 Dispatcher 后 Server，各等退出最多 20 秒）→ `snapshotting`（`backups/<UTC>-<旧版本>/`：`vibench.sqlite`、`config.toml`、`dispatcher.toml`、`backup.json`）→ `switching`（`.incoming` 改名为 `versions/<新>`，设备程序改名为 `device-binaries/<新>`，`previous` 指旧、`current` 指新，复制 `bin/*` 和 `.version`）→ `starting`（起 Server，等 `/healthz` 和浏览器入口的 `/api/auth/me` 返回 401，最多 `service.health_seconds`；这一阶段值守进程给 Server 加 `VIBENCH_MIGRATION_BACKUP=off`，所以一次升级只留一份整库；再起 Dispatcher，等它在线）。
+- **成功**：`run/state.json` 记一条；`versions/` 留 `service.keep_versions`（3）个，永远留 `current`、`previous`，清掉的版本连它的 `device-binaries/<版本>` 一起清；升级快照留 `service.keep_snapshots`（5）份，只删自己建的（名字是 `<UTC>-<版本>` 且有 `backup.json`），不删回滚要用的那份、符号链接、`identity-*`、`pre-*`、`before-rollback-*`。`data/failed-*` 不自动删，`vibench status` 列出它们占多少。
+- **失败**（任何阶段）：停掉起来的；库的迁移条数和快照的不同（新 Server 已经迁移）就把 `data/vibench.sqlite*` 挪到 `data/failed-<UTC>/`、从快照复制回来；切回 `current`、`previous`、`bin/`；删掉这次建的 `versions/<新>` 和 `device-binaries/<新>`；起旧版本并检查健康；打印原因和日志的位置。旧版本也起不来时停在原地，不循环。
 - **中断**（进程被杀、断电）：之后任何会改东西的管理命令都拒绝，说「上次的升级（A → B）在「阶段」阶段中断了」，先 `vibench upgrade --recover`（或 `vibench rollback`）回到 A；`status`、`logs`、`config get|list` 照常，先打一行警告。
-- **回滚**：回到 `previous`。停服务，先给当前库做一份 `backups/before-rollback-<UTC>/`。当前库的迁移条数不超过 `previous` 的 `build.json.migrations`：库不动，不丢数据。超过（新版本改过表结构）：恢复 `run/state.json` 里记的、升级到当前版本之前的快照，并打印「快照之后写入的数据（Issue、会话、配置变更）会丢，丢失的库留在 …」。`previous` 不在或它的目录已被清理就报错。回滚之后 `previous` 指刚离开的版本，可以再 `vibench upgrade --from <包>`。
+- **回滚**：回到 `previous`。停服务，先给当前库做一份 `backups/before-rollback-<UTC>/`。当前库的迁移条数不超过 `previous` 的 `build.json.migrations`：库不动，不丢数据。超过（新版本改过表结构）：恢复 `run/state.json` 里记的、升级到当前版本之前的快照，并打印「快照之后写入的数据（Issue、会话、配置变更）会丢，丢失的库留在 …」。`previous` 不在或它的目录已被清理就报错。回滚之后 `previous` 指刚离开的版本，可以再 `vibench upgrade --from <包>`。两个版本的设备程序都留着，Linux 设备跟着换回去。
 
 ### 后台服务
 
@@ -430,13 +521,15 @@ CLI 独立启动同一份程序执行普通升级，先打印安装目录下的 
 
 | 条件 | 修复 |
 |---|---|
-| 两个 LaunchAgent 已注册、内容是这个版本写的、没被 `launchctl disable`、在运行 | `vibench setup`，或 `vibench service enable [服务]`、`vibench service start [服务]` |
+| 两个 LaunchAgent 已注册、内容是这个版本写的、没被 `launchctl disable`、在运行 | 没注册或被禁用：`vibench setup`，或 `vibench service enable [服务]`。没在运行：`vibench service start [服务]`。内容和这个版本写的不一样：`vibench service restart [服务]`（重写并重启，Dispatcher 会结束进行中的会话） |
 | Dispatcher 的 plist 里的 PATH 有 `git` 和 `claude`（`dispatcher.toml` 写了 `claude_path` 就不查 claude） | 装好后在终端 `vibench service enable dispatcher`，再 `vibench service restart dispatcher` |
 | 自动登录的是当前用户 | 系统设置 → 用户与群组；开着文件保险箱时不能自动登录 |
 | 不睡眠：`pmset -g custom` 的 `sleep` 是 0（笔记本看接电源那一节） | `sudo pmset -a sleep 0` |
 | 上次启动成功（`run/boot/<服务>.json`） | 看 `logs/<服务>.log` |
 
-LaunchAgent 只在图形登录后加载，所以开机自启要靠自动登录。停电来电后是否自动开机（`pmset` 的 `autorestart`）不查：Atlas 有意不开。`status` 还显示版本、构建号、通道、上一个版本、两个服务（`launchctl print`、自动重启次数）、中转、设备和子设备入口（owner socket 的 `server_status`）、最近的升级快照、`backups/` 和 `data/failed-*` 的大小、被中断的升级。`--json` 给脚本读，顶层有 `build`。
+**plist 的写法变了的版本，升级后要多重启一次**：`vibench upgrade` 由升级前的版本执行，两个 plist 也是它写的。升到新写法的第一个版本后，`status` 会提示 plist 不一样，运行 `vibench service restart` 才生效；不运行的话，下一次升级或重启服务时生效。2026-12-22 加的 `ProcessType` 就是这样，重启之前会话和升级前一样快。这一次重启和升级要隔 5 分钟以上：每条会话 5 分钟内只自动恢复一次（`resumed_recently`），连着重启的话，刚恢复的会话会停住，要逐条发消息才继续。`service enable` 只重写文件，不重启正在运行的服务。
+
+LaunchAgent 只在图形登录后加载，所以开机自启要靠自动登录。停电来电后是否自动开机（`pmset` 的 `autorestart`）不查：Atlas 有意不开。`status` 还显示版本、构建号、通道、上一个版本、两个服务（`launchctl print`、自动重启次数）、中转、设备、局域网入口和子设备入口（owner socket 的 `server_status`）、最近的升级快照、`backups/` 和 `data/failed-*` 的大小、被中断的升级。`--json` 给脚本读，顶层有 `build`。
 
 ### 入口与配置
 
@@ -444,13 +537,15 @@ LaunchAgent 只在图形登录后加载，所以开机自启要靠自动登录�
 
 - **Artifact 保留期限**用 `vibench config set server.artifact_retention_days <天数>` 设置，再用 `vibench service restart server` 生效。默认从 Coordinator 结束起保留 60 天，设为 0 关闭清理。缩短期限后，重启时就会清掉已到期的全部版本内容，无法撤销。安装版把这个键传给 Server 的 `VIBENCH_ARTIFACT_RETENTION_DAYS`。
 
-- **浏览器入口**：`http://127.0.0.1:<server.web_port>`（默认 4638），只监听本机，是排障的后路。`server.secure_cookie = true`（setup 登记 Portless 时设的）时 http 地址只有 Chrome 能登录（见「HTTPS 与登录 cookie」）。登记了 Portless 时（`portless.name`；`setup` 默认 `vibench`，作者的 live 由 `import-live-env` 写 `vibench-live`），Server 启动前先 `portless list` 查这个名字：没有登记就 `portless alias <名> <web_port>`；已经指向本机的 web 端口就不再登记；指向别的端口就**不登记**，在 `logs/server.log` 写「<名>.localhost 已经指向 localhost:<端口>，没有覆盖；换名字用 vibench config set portless.name <名字>」；查不了（输出认不出、失败、超时）也不登记，日志写原因。查和登记共 3 秒时限，Server 照常启动。地址 `https://<名>.localhost`；没装 Portless 不影响任何功能，`http://127.0.0.1:<web_port>` 也不受影响。已经写了 `portless.name` 的主机不迁移（例如 Orbit 的 `vibench-live`），要改就 `vibench config set portless.name vibench`。
+- **浏览器入口**：`http://127.0.0.1:<server.web_port>`（默认 4638），是排障的后路。要从其他设备访问见[局域网入口](#局域网入口)。`server.secure_cookie = true`（setup 登记 Portless 时设的）时请用 Chrome 从回环 HTTP 地址登录（见「HTTPS 与登录 cookie」）。登记了 Portless 时（`portless.name`；`setup` 默认 `vibench`，作者的 live 由 `import-live-env` 写 `vibench-live`），Server 启动前先 `portless list` 查这个名字：没有登记就 `portless alias <名> <web_port>`；已经指向本机的 web 端口就不再登记；指向别的端口就**不登记**，在 `logs/server.log` 写「<名>.localhost 已经指向 localhost:<端口>，没有覆盖；换名字用 vibench config set portless.name <名字>」；查不了（输出认不出、失败、超时）也不登记，日志写原因。查和登记共 3 秒时限，Server 照常启动。地址 `https://<名>.localhost`；没装 Portless 不影响任何功能，`http://127.0.0.1:<web_port>` 也不受影响。已经写了 `portless.name` 的主机不迁移（例如 Orbit 的 `vibench-live`），要改就 `vibench config set portless.name vibench`。
 - **`config.toml`**（0600）：`vibench config get <键> | set <键> <值> | unset <键> | list [--reveal] | import-live-env <文件>`。键和默认值见 spec「数据变动」4，逐键规格在 `apps/cli/src/admin/config.ts` 的 `KEYS`。写入前检查、原子替换；`list` 遮住密钥；不认识的键原样保留，只警告。改完按提示重启读它的服务（`server.*`、`devices.*`、`portless.*` → `vibench service restart server`；`agent_env.*` → Dispatcher）。改 `server.web_origin` 会让所有托管设备的通行密钥和推送订阅失效，要确认。`server.idle_timeout_minutes` 是会话等你多久后 Server 释放它的进程（分钟，0 不释放；没设时 Server 默认 60，见 `server-api.md`「空闲释放」），改完重启 Server。`config set portless.name <名字>` 时名字已经指向别的端口，照样设，但提示一句启动器不会覆盖它（旧路由可能是没清掉的，`portless alias --remove <名字>`）。`import-live-env` 翻完 `live.env` 的白名单，再写 live 形态的两个固定值 `portless.name = vibench-live`、`server.secure_cookie = true`（标「（live 的固定值）」，原来有不同的值时再标「（替换了原有的值）」）。
 - **Claude 的代理**：`vibench config set dispatcher.claude_proxy none|http(s)://主机:端口`，写进 `dispatcher.toml` 的 `claude_proxy`。不能清掉：要直连（不走代理）就设成 `none`，效果和没有这个键一样，但写明了是有意不用代理（`config list` 和设备页看得出，`setup` 也不再问）。没设置时 `config list` 显示 `dispatcher.claude_proxy = （没有设置，不走代理）`。
+- **Codex 和 Antigravity 的路径**：`vibench config set dispatcher.codex_path <路径>`、`dispatcher.agy_path <路径>`，写进 `dispatcher.toml`，重启 Dispatcher 后生效，`unset` 回到自动查找。必须是绝对路径或以 `~/` 开头，不检查文件在不在：设错了，模型页面上显示没安装。没设时在 PATH 里找，codex 找不到再用 ChatGPT 应用自带的那份。只装了 Dispatcher 的子设备没有这个命令，改它自己的 `dispatcher.toml`。
 - **子设备入口**：`devices.bind`、`devices.port`、`devices.public_url`，见 `kb/docs/multi-device.md`「安装版的子设备入口」。
-- **其他命令**：`vibench pair-link`、`vibench user <名字>`、`vibench relay join [--url <中转>] | status | on | off | leave --yes | pair-link`、`vibench dir`。作者的运维命令 `import-issues`、`stop-session`、`remove-verification`、`import-dev`、`sync-dev` 只操作本机主机的库（`import-dev`、`sync-dev` 的 `--from` 必填），`vibench help --all` 才列出。
+- **账号**：`vibench user` 显示用户名，只读，升级中断时也能用。`vibench user <用户名>` 建账号或重设密码；名字和现有账号不同时，问密码之前先确认改名（`--yes` 跳过确认，没有终端又没有 `--yes` 就拒绝）。改名只改用户名，项目、Issue 和通行密钥不变。重设和改名都结束全部登录，并撤销命令行客户端。
+- **其他命令**：`vibench pair-link`、`vibench relay join [--url <中转>] | status | on | off | leave --yes | pair-link`、`vibench dir`。作者的运维命令 `import-issues`、`stop-session`、`remove-verification`、`import-dev`、`sync-dev` 只操作本机主机的库（`import-dev`、`sync-dev` 的 `--from` 必填），`vibench help --all` 才列出。
 - **卸载前先选模式**。三种命令都会结束会话并删除命令本身。在会话外用这份安装的 `bin/vibench` 操作，先用 `vibench dir` 核对位置。安装证据不足或同名任务归属冲突时拒绝。主机先停 Dispatcher 再停 Server，独立子设备只停本机 Dispatcher。详见[卸载与数据位置](https://vibench.dev/docs/uninstall)。
-  - 想重装时用 `vibench uninstall [--yes]`。移除自启任务、`bin/`、`Vibench.app`、`versions/`、`current`、`previous`、`config.toml`、`run/`，保留数据、身份、工作目录、日志、设备配置和终端设置。含密钥的配置副本在 `backups/uninstall-<UTC>/`，重装后放回再运行 `setup`。
+  - 想重装时用 `vibench uninstall [--yes]`。移除自启任务、`bin/`、`Vibench.app`、`versions/`、`device-binaries/`、`current`、`previous`、`config.toml`、`run/`，保留数据、身份、工作目录、日志、设备配置和终端设置。含密钥的配置副本在 `backups/uninstall-<UTC>/`，重装后放回再运行 `setup`。
   - 旧脚本用 `vibench uninstall --purge-data --yes` 移除自启任务并删除整个安装目录。有未知顶层条目时先移出。不会修改终端和其他共享设置。
   - 用 `vibench uninstall --full --dry-run` 只读预览。保存未提交工作，把要保留的文件和备份移出，先撤销授权、退出客户端并解除配对。直连已开启时核对转发目标再执行 `vibench direct off`。用 `vibench uninstall --full` 清除安装、数据、身份、标准 PATH 片段和属于本安装的受限 SSH 行，保留未知顶层条目。修改终端软链接目标、清除全局偏好、所有主机的本地登录、重置同标识 App 的系统授权分别询问，默认保留。最后在终端输入 `uninstall`，不接受 `--yes`。
   - 删除主机身份后需重新配对，中转名额不会释放。同一台 Mac 可用原准入码重新加入，换机请联系维护者。外置存储、浏览器和其他设备的数据、历史授权、Portless 别名和 Tailscale Serve 转发需自行核对。
@@ -466,21 +561,189 @@ LaunchAgent 只在图形登录后加载，所以开机自启要靠自动登录�
 
 ## 发布稳定版
 
-常规版复用 live 正在运行的签名包，先用上几天（建议至少三天）。公开仓库和历史确定后再构建来源包，确认它包含所需功能、App 和对应的安装脚本。1.0.0 还要确认 onboarding、主会话支持、Overview 和产物查看器修复已进入来源提交，live 已换用 App 身份。首次发布不要提前开通安装跳转，旧 app 站可能以 HTTP 200 返回 HTML。把三至六行用户可见的变化写在根目录 `CHANGELOG.md` 的 `## 1.0.0` 下，交用户过目。发布前经用户同意跑一次 `pnpm test:all`。
+常规版复用 live 正在运行的签名包：先发到本机 live，用户确认后即可发。公开仓库和历史确定后再构建来源包，确认它包含所需功能、App 和对应的安装脚本。1.0.0 还要确认 onboarding、主会话支持、Overview 和产物查看器修复已进入来源提交，live 已换用 App 身份。首次发布不要提前开通安装跳转，旧 app 站可能以 HTTP 200 返回 HTML。把三至六行用户可见的变化写在根目录 `CHANGELOG.md` 的 `## 1.0.0` 下，交用户过目并提交。发布前经用户同意跑一次 `pnpm test:all`。
+
+**版本提交用 `pnpm release cut X.Y.Z [--ref 提交] [--dry-run]`。** 它把 `apps/cli/package.json`、README 的「当前稳定版为」和 `landing-design/site/copy.toml` 改成同一个版本，重新生成官网首页和文档页，只提交这些文件，再对这个提交运行公开快照的 `prepare`，打印报告位置和要人看的项。
+
+- 先用 `--dry-run` 看会改哪些文件，它不提交也不准备快照。生成和提交都在临时检出里做，工作区里没提交的改动不参加，也不受影响。
+- 版本提交放在当前分支上。`--ref` 指到别的提交时放在新分支 `release/X.Y.Z` 上，不合回主分支，见「急修」。
+- 每个版本的私有来源提交都由私有仓库的标签 `source/vX.Y.Z` 留住。公开快照的 `Snapshot-Of`、下一次 `prepare` 和下一次急修都要找得到它，没有引用的提交会被 git 回收。`pnpm release tag` 推公开标签之前、`pnpm release stable` 公开之后，会在本地打好这个标签，并打印推送命令。推送先经用户同意。
+- 这几种情况会拒绝：提交里的 `CHANGELOG.md` 没有唯一且有内容的 `## X.Y.Z`，版本低于 `apps/cli/package.json` 现在的，要改的文件有没提交的改动，文档页还有【待写】，发布前核对没通过。
+- **发布前核对**是 `deploy/release/cut.ts` 的 `cutChecks`，要加就往里加一项。现在有三项：
+  - **线上中转已经跟上**：只读查线上中转的提交，用和 `deploy_all.sh` 相同的分析（见「中转要不要发」）比较它和版本提交。包相同，或线上已包含这个提交，就放行；否则拒绝，并打印原因和先跑哪条命令。读不出线上版本或比较失败也拒绝。发布机暂时连不上、又确知中转发过了，才加 `--skip-relay-check`，输出里会写明跳过了它。
+  - **中转兼容样例**：`packages/connection/fixtures/stable-relay.ts` 的 `stableVersion` 必须是上一个稳定版。没登记时，对照那一版的 `packages/connection/src/relay.ts` 补样例，改 `stableVersion`，跑 connection 和 relay 的测试后提交。
+  - **Discord 公告**：用这个提交里的 `scripts/discord/` 离线渲染这一版的公告，打印全文。渲染不出来就拒绝，照打印的原因改 `CHANGELOG.md`，提交后重跑。没有这个目录的检出（公开仓库）跳过。公告在这里和更新说明、快照报告一起交用户确认，之后原样发，不再问第二次。自动发送上线之前，切站完成后由 agent 手动运行 `mise exec -- node scripts/discord/cli.ts announce --version <X.Y.Z> --target public --crosspost` 发出，发之前先用 `--dry-run` 核对和确认过的一字不差。这一步写进当次的发布计划。
+- 快照被拦时版本提交保留。处理后重跑同一命令，版本已经写好就不会再多一个提交。
+
+### 自动发布
+
+在公开快照上推标签 `v1.3.0`，公开仓库的 `.github/workflows/release.yml` 就会检查、编译、签名、试装，建好草稿后停下，等用户批准才公开 Release。切 app 站仍在开发主机上做。**还没有用它发过真实版本。**
+
+1. `pnpm release cut 1.3.0` 做版本提交并备好公开快照（见上文）。用户确认树哈希后按[公开快照流程](public-snapshot.md)推送。
+2. `pnpm release tag 1.3.0 --dry-run` 核对，再去掉 `--dry-run` 推标签。标签打在公开 master 最新的快照上，私有来源同时打好本地标签 `source/v1.3.0`。版本号、更新说明、workflow 文件有一样不对就拒绝。
+3. `pnpm release watch 1.3.0` 等这次运行，放在后台跑（2026-12-22 完整试跑用了 78 分钟）。它停在 `publish` 时，把它打印的运行页面链接发给用户。用户看完页面下方的摘要，点 Review deployments 批准。**批准只能由用户做，agent 不替用户批准。**
+4. 公开后把 `source/v1.3.0` 推到私有仓库（官网从它构建），再照摘要里的「下一步」，在开发主机运行 `pnpm release switch-app 1.3.0`（见「切 app 站」）。它切完 app 站接着发官网，并做公布前核对。
+
+| 任务 | 机器 | 做什么 |
+|---|---|---|
+| `plan` | Linux | 决定这次是发布、预演还是没事可做（本机整条发布的版本，标签和 Release 已经公开）。核对标签、版本号、更新说明、标签在公开 master 的快照上 |
+| `checks` | Linux、macOS 26 | 类型检查、单测、托管检查、Web 构建、中转慢测、发布工具测试，全部要通过。stories 不在内，仍在测试机上跑 |
+| `old-sqlite` | macOS 15（Intel） | 用 macOS 15 自带的 SQLite 3.43.2 跑 Server、会话包、Coordinator 包和 Dispatcher 的单测。只记录结果，不拦发布，见下 |
+| `compile` | macOS 26 | 编译出没签名的文件。这里没有证书，也不用缓存 |
+| `intel` | macOS 15（Intel） | 页面上叫 `device programs (Intel Mac)`。打包前试运行 Intel Mac 的设备程序，见「设备程序」。没通过或 10 分钟没做完，任务照样通过，后面打包时不带它们。预演的包也在这里打 |
+| `sign` | macOS 26（Intel） | 签名和打包，用 xz 压缩约 3 分半（在同样的机器上实测 213 秒，整个任务的用时还没有真实数字）。只有它读得到证书，不装依赖，不运行包里的程序，只用 GitHub 官方的 action |
+| `candidate` | macOS 26 | 步骤 `verify`、`web`、`rehearse`，上传 app 站网页包 |
+| `accept` | macOS 15 和 26 | 和用户的 Mac 一样只用安装脚本和包：上一个稳定版 → 升级 → 回滚 → 再升级 → 彻底卸载 → 全新安装 |
+| `draft` | Linux | 步骤 `draft`、`upload`、`digests`，核对 app 站、沙箱 CSP 和官网安装地址，写出给用户看的摘要 |
+| `publish` | Linux | 等用户批准，然后公开 Release，发布报告留在摘要和产物 `release-report-<版本>` 里 |
+
+- **`pnpm release watch <版本 | 运行 ID>`**：等到要批准、全部通过或没通过为止，自己不批准。中断了就再运行同一条命令。
+  - GitHub 分不到 macOS 机器时，约 15 分钟后取消那个任务，整次运行算失败。没有别的任务失败时，这条命令自动重跑，一次最多重跑 10 遍，做完的任务不会重来。
+  - 检查、构建、签名、试装失败，超时，或者被人取消，都不重跑，列出是哪个任务后以 1 退出。有任务失败就马上停，不等其他任务跑完。
+  - Intel Mac 的设备程序没通过时不停下，也不重跑，停下等批准时把原因和任务链接打印出来。分不到 Intel 机器不算没通过，和 macOS 机器一样重跑。
+  - 重跑会带上没通过的 `macOS 15 SQLite`，运行页面只留最后一次的结果，所以这条命令停下时会列出它前几次的失败。
+- **没通过时**：先看列出的任务的日志。确定是偶发失败才点 Re-run failed jobs，再运行 `watch`。要改代码就改好、推新的快照，再运行 `pnpm release tag 1.3.0 --replace`，它删掉旧草稿、移动标签，旧的那次运行自动取消。Release 公开之后标签不能再动，只能发下一个版本号。
+- **摘要里有安装包的大小**和比上一个稳定版多或少多少，例如「安装包 31.8 MB，比 1.3.0 少 59.2 MB」。只显示，不拦发布。没有上一版，或者候选目录是加这一行之前做的，就只写这一版的大小。
+- **摘要里有一行说这一版带不带 Intel Mac 的设备程序**，由批准的人决定要不要就这样发：
+  - **不带**：写明原因和后果。主机装了这一版就不能再接入新的 Intel Mac，已经接入的在协议版本变了之后会离线，直到主机升到带 Intel 程序的版本。想带上就拒绝，修好后用 `--replace` 重打标签。
+  - **带**：另外写正式签名的那一份经 Rosetta 运行的结果，通过、没通过或没有运行。它没有在 Intel 芯片上运行过，在 Intel 芯片上试的是签名前的同一份内容。写着没通过时先看 `candidate` 的日志。
+- **摘要写着「本版建议在真实的 Mac 上试装」时**，这一版改到了安装脚本、setup、系统授权或 App 身份，GitHub 的机器试不到授权弹框和长期使用的环境。先按[表一](../plans/2026-12-17-distribution/publish.md)在真实的 Mac 上验过草稿里的包，再请用户批准。要看哪些路径在 `deploy/release/ci/plan.ts`。
+- **摘要里 `macOS 15 SQLite` 没有全过时**，批准前看它的日志，前几次运行的失败也要看。有 `SQLiteError` 就是用了旧 SQLite 不支持的写法，先修再发。超时和别的偶发失败不用管：那台机器慢，2026-12-22 摸底时这几个包的失败都和 SQLite 无关。
+- **预演**：`gh workflow run release.yml --repo reorx/vibench --ref master`。走到 `accept` 为止，包和正式的一样用 xz 压缩，但不签名，不读证书，不建 Release。Intel Mac 的设备程序没通过时同样不带。在标签上手动触发也只是预演。用 `pnpm release watch <运行 ID>` 等它。
+- **私有仓库里有同一份文件**，每个任务都写明只在 `reorx/vibench` 运行，在别处全部跳过。
+- workflow 调用的脚本在 `deploy/release/ci/`。哪些任务能拿证书、能写仓库、能跑别人的代码，由 `deploy/test/release-workflow.test.ts` 守着。
+
+#### 仓库设置和证书
+
+两个脚本都在开发主机上用本人的 `gh` 运行，不加 `--apply` 只核对，重复执行结果一样。改设置和写证书前先经用户同意。
+
+```sh
+node deploy/release/ci/settings.ts [--apply]
+node deploy/release/ci/signing-secret.ts --p12 <证书.p12> --env <存口令的 env 文件> [--apply]
+```
+
+| 设置 | 内容 |
+|---|---|
+| 环境 `signing` | 只有 `v*` 标签的运行能用。放 `CERT_P12` 和 `CERT_P12_PASSWORD` |
+| 环境 `production` | 只有 `v*` 标签的运行能用，必须仓库所有者批准 |
+| 标签规则 `v*` | 只有仓库所有者能建、移动、删除 |
+| 不可变 Release | 公开后附件和标签不能改，仍能标成预发布来撤回 |
+
+- 换了 Developer ID 证书就用新的 `.p12` 再运行一次 `signing-secret.ts`。里面要正好一张证书和一把私钥。口令经 envops 读，不打印，不写进文件。
+- `VIBENCH_RELEASE_REPO=<owner/name>` 让两个脚本改另一个仓库，用来试跑。
+
+### 稳定版的步骤
+
+稳定版从公开标签构建，再按步骤核对、公开、切站。每一步是一条单独的命令，不需要终端，可以重跑：做过的不会再上传、再公开或再切站，顺序不到的会拒绝。代码在 `deploy/release/stable-steps.ts`。「自动发布」的 workflow 和「在本机整条发布」都调用它们。
+
+```sh
+pnpm release build --ref v1.3.0 --version 1.3.0 --channel stable    # 或分三段，见「构建发布包」
+pnpm release step verify 1.3.0 --package tmp/releases/vibench/vibench-1.3.0-darwin-arm64.tar.gz
+pnpm release step <步骤> 1.3.0 [--dir <候选目录>]
+```
+
+| 步骤 | 做什么 | 写进候选目录 |
+|---|---|---|
+| `verify --package <tar> [--hotfix]` | 核对包已签名、是这个版本的稳定版包、和公开标签是同一个提交，版本比上一个稳定版高。和上一个稳定版比接口、隧道、协议、迁移，`--hotfix` 时有任何不同就拒绝。写清单和更新说明，验包加冒烟 | 全部附件、同名 `.release.json`、`candidate.json` |
+| `checks` | 这个提交的完整托管检查，在临时 worktree 里跑。`deploy_all.sh` 对同一提交跑过的就用那份日志 | `checks.json` |
+| `web` | 构建 app 站网页包，核对它绑定了这份 `release.json` 和 `install.sh`。输出里的 `sha256` 供切站核对。已经有了就不再构建 | `web.tar`、`web.json` |
+| `rehearse` | 在本机空目录里演练切站，再用候选脚本装进临时 `HOME` | — |
+| `accept [--accepted <文件>]` | 核对表一的结果，见下面「在本机整条发布」 | `accepted.json` |
+| `draft`、`upload`、`digests` | 建 GitHub 草稿，传缺的附件，核对全部附件的摘要 | — |
+| `public --yes`、`public --dry-run` | 核对附件摘要、app 站仍是上一个稳定版、线上沙箱 CSP、公开标签，然后公开 Release。`--dry-run` 只核对 | — |
+| `deploy --yes`、`deploy --dry-run` | 核对 Release 已公开，再切 app 站。线上的 `build.json` 已经是这份网页包就不再切。只给「在本机整条发布」用，Actions 发布的版本用下面的 `switch-app`。`--dry-run` 只核对 | — |
+| `external` | 核对 app 站的清单，从官网安装地址真实下载安装 | — |
+
+- **附件**是主安装包、`release.json`、`install.sh`、`SHA256SUMS` 和六个设备程序，共十个。这一版不带 Intel Mac 的程序时是八个。`SHA256SUMS` 列出除它自己以外的全部。公开前少一个、多一个或摘要不对都会拒绝，因为 Release 公开后不能再补。用没有设备程序的旧提交发急修时只有前四个。
+- 步骤之间只靠候选目录（默认 `tmp/release/<版本>/`），里面不写本机路径，可以整个搬到另一台机器接着做。文件被改过就拒绝。同一个目录里换另一个包也拒绝，要换目录或先删掉旧的。
+- 标签要是轻量标签，直接指向提交。
+- **连不上 GitHub 或 app 站**时只报「连不上」，不再往下比较。只读的请求先自动重试 3 次。建草稿、上传、公开不自动重试，因为断线时可能已经做成了，网络恢复后重跑同一条命令，它会先看做到了哪里。
+- `draft`、`upload`、`public` 做完后，会等到 GitHub 上读得到这次的改动才算完成，最多半分钟：它的列表可能晚几秒。
+- 出错退出 1，原因在标准错误。`verify` 的输出另有 `compatibility`（给人看的一行）和 `rollbackNeedsSnapshot`（迁移数变了，回滚要恢复快照）。
+- `VIBENCH_RELEASE_REPO=<owner/name>` 把 GitHub 换成另一个仓库，只用来试跑到公开为止。设了它 `deploy` 会拒绝，`stable` 和 `withdraw` 也不能用，`switch-app` 只能加 `--dry-run`。
+
+### 切 app 站
+
+`app.vibench.dev/release.json` 换掉之后，`vibench upgrade` 和安装脚本才看得到新版本，所以这一步才是稳定版真正上线。能登录发布机的密钥只在开发主机上，GitHub 公开 Release 之后在开发主机运行：
+
+```sh
+pnpm release switch-app 1.3.0 --dry-run    # 做完切站前的全部核对，不上传
+pnpm release switch-app 1.3.0
+```
+
+它是公开动作，运行前先告诉用户。代码在 `deploy/release/switch.ts`，和「在本机整条发布」共用的切站、安装核对在 `deploy/release/app-site.ts`。顺序：
+
+1. **核对 Release**：已公开，不是预发布，附件和 `SHA256SUMS` 列的一致，不多不少，摘要相同。下载 `release.json`、`install.sh` 和 `SHA256SUMS`，核对 GitHub 记的摘要。`release.json` 写的就是附件里的包，标签指向构建它的提交。Release 不可变时用 `gh release verify-asset` 验发布证明，不是时打印一行说明。
+2. **看 app 站**：已经是这一版就跳到第 5 步。比这一版新就拒绝。
+3. **取网页包**：见下面「网页包从哪来」。核对产物和网页包的 SHA-256，包里的 `release.json`、`install.sh` 和 Release 的附件逐字节相同，线上沙箱 CSP 和它一致。
+4. **切站**：`pnpm hosted deploy`，发布事务不变。上次探活失败、发布机已留着这个 build 时改用 `pnpm hosted rollback` 切过去，不再上传。切完线上的 `build.json` 不是这份网页包，就切回原来的版本并报错。
+5. **真实安装**：app 站的 `release.json` 和附件一致，官网安装地址单跳到 app 站的 `install.sh`，在临时 `HOME` 里下载安装，核对 `contentId`。
+6. **发官网**：触发私有仓库的 `site-deploy.yml`，发布这个版本的私有来源提交，等它结束，打印结论和运行链接。发完做「公布前核对」。来源提交从公开提交的 `Snapshot-Of` 读。官网没发成不影响 app 站，命令退出 1，查清后重跑。官网的发布见 `landing-design/publish/README.md`「自动发布」。
+
+- **失败了重跑同一条命令**。没切成会接着切，切过了只补第 5、6 步。官网已经是这一版时不再发，只做公布前核对。下载的文件留在 `tmp/switch-app/<版本>/`，摘要对得上就不再下载。
+- 本机整条发布的版本不能用它，包里的提交和公开标签不同，会拒绝。官网另外触发，见「公布前核对」。
+- **官网发不了时会提前说**：`--dry-run` 的最后和真实运行切站之前，都查私有仓库里来源提交推了没有、`site-deploy.yml` 在不在且没停用、密钥 `CLOUDFLARE_API_TOKEN` 和变量 `SITE_BINDINGS`、`CLOUDFLARE_ACCOUNT_ID` 配了没有，缺的逐项列出补法。只读名字，查不出令牌有没有过期、权限够不够。`--dry-run` 的结果里是 `websiteReady`。
+- **缺了也照样切 app 站**，到发官网那一步停下。这时 GitHub Release 已经公开，用户升级不该等官网的配置，官网也可以按 `landing-design/publish/README.md`「手工发布」另外发。想一起上线就先补齐再切。
+
+**网页包从哪来。** 发布 workflow 照下面交付，改了任何一项要同时改 `switch.ts`：
+
+| 项 | 约定 |
+|---|---|
+| workflow 文件 | `.github/workflows/release.yml` |
+| 触发 | 推送标签 `v<版本>`。手动触发的预演即使传了同名产物也不会被取用 |
+| 产物名 | `app-site-<版本>`，例如 `app-site-1.3.0` |
+| 产物内容 | 根目录下 `web.tar` 和 `web.json` 两个文件，就是 `pnpm release step web` 写进候选目录的那两份，不改动 |
+| 对应的 Release | 同一次运行建的草稿。换一次运行，包和网页就对不上 |
+| 保留时间 | 90 天，公开仓库允许的最长 |
+
+命令按产物名列出产物，只留下提交和标签都对的，从新到旧取第一份由推送触发、来自上面那个 workflow 的。下载后核对 GitHub 记的摘要，再用 `web.json` 里的 `sha256` 核对 `web.tar`，它和 `step web` 写进步骤输出的是同一个值。
+
+### 公布前核对
+
+公布一个稳定版（例如发 Discord 公告）之前，看用户能看到的地方是不是都换成了这一版：GitHub 上最新的 Release、GitHub 仓库首页的「当前稳定版为」、官网首页的版本号、`app.vibench.dev/release.json` 的版本和构建号、官网安装地址拿到的脚本、准入码能不能申请、分享图和首页四项分享信息。脚本是 `deploy/release/ci/announce-check.ts`，只读公开内容，每项不对会再看两次，结果列成一张表。
+
+- `switch-app` 触发的官网发布会在最后自动做，表在运行页面的摘要里，任务名就叫「公布前核对」。以后要在公布前后接着做的任务（例如自动发公告）放在 `site-deploy.yml` 里它的后面，用 `needs.announce.outputs.version` 取版本号，它没通过就不会运行。
+- 单独运行：`node deploy/release/ci/announce-check.ts 1.3.0`。本机要走代理时前面加 `NODE_USE_ENV_PROXY=1`。
+- 本机整条发布和急修的版本，把 `source/v<版本>` 推到私有仓库后手动触发，效果一样：`gh workflow run site-deploy.yml --repo reorx/vibench-full --ref master -f action=all -f commit=<私有来源提交> -f version=1.3.0`。
+
+### 在本机整条发布
+
+`pnpm release stable` 在这台 Mac 上依次做完上面的步骤，包取自 live 正在运行的那份。GitHub 出故障时它是应急通道。这份包是本机打的，用 gzip 压缩，约 93 MB，应急时不为大小重新打包。用 `--ref` 发的急修也一样。
 
 **提交号分两处核对。** 签名包、`build.json`、`release.json` 的 `build` 和 app 构建沿用真实的私有来源。按[公开快照流程](public-snapshot.md)为这个确切提交单独审核并发布快照。GitHub 草稿、Release 和标签只指向核验过的公开快照。不得直接推私有历史，也不要把包里的提交号改成公开提交号。
 
-1. `pnpm release stable 1.0.0 --dry-run` 核对来源、时长、更新说明、版本差异与阻塞项。命令从来源提交读取排除规则，仅允许排除已核准的四份知识库文件和规则文件自身，按确切路径核对。匿名读取公开 master，核对历史根和单父链，要求有唯一对应的 `Snapshot-Of` 尾注，且快照的完整 Git 文件树与本地过滤结果一致。同树但来源不同也会停下。预演不推快照、不创建标签、不构建包或部署。
-2. 经用户同意开始表一后运行 `pnpm release stable 1.0.0`。命令验包并复用该提交完整托管检查的成功日志，缺日志时补跑。网页取同一提交，等价于 `pnpm hosted build --profile app --ref <提交> --release <清单> --install-script <脚本>`。两个文件必须一起给，nightly 禁止传入。候选包和进度在 `tmp/release/1.0.0/`，校验和、安装脚本和网页都绑定这份包。用长期账号完成[表一](../plans/2026-12-17-distribution/publish.md)，通过后才输入 yes。
+1. `pnpm release stable 1.0.0 --dry-run` 核对来源、时长、更新说明、版本差异与阻塞项。「设备程序」一行列出这份包带的平台，没有 Intel Mac 的会写明后果。命令从来源提交读取排除规则，仅允许排除已核准的四份知识库文件和规则文件自身，按确切路径核对。匿名读取公开 master，核对历史根和单父链，要求有唯一对应的 `Snapshot-Of` 尾注，且快照的完整 Git 文件树与本地过滤结果一致。同树但来源不同也会停下。预演不推快照、不创建标签、不构建包或部署。
+2. 经用户同意开始表一后运行 `pnpm release stable 1.0.0`。命令验包并复用该提交完整托管检查的成功日志，缺日志时补跑。网页取同一提交，等价于 `pnpm hosted build --profile app --ref <提交> --release <清单> --install-script <脚本>`。两个文件必须一起给，nightly 禁止传入。候选包和进度在 `tmp/release/1.0.0/`，校验和、安装脚本和网页都绑定这份包。本机演练后命令停在 `accept`，在候选目录留一份 `accept-form.json`。用长期账号完成[表一](../plans/2026-12-17-distribution/publish.md)，把谁在哪台机器上做的、每一行是否通过、看到了什么填进去，再运行 `pnpm release stable 1.0.0 --accepted <这份文件>`。文件绑定包的 SHA-256，有一行没通过或没写依据就不往下走，`--yes` 跳不过它。要不要看「App 换了」和「关于手机的说明」由命令按两版的差别决定：`Info.plist` 和签名团队都没变时，升级按设计保留已装的 App；接口和隧道都没变时，回滚不提手机。这时表里不出现这两句。**每次豁免都要用户先同意**：同意后，没通过或没做的那一行写 `"passed": false` 和 `"waived": { "reason": "<理由>", "question": "Q289" }`，`question` 是用户同意这次豁免的问题编号，`evidence` 照样要写。命令放行这一行，并打印行名、理由和编号。
 3. **1.0.0 要先构建，再应用 role，最后发布 app 站。** deploy 仓库的 `ed92c6e` 只更新了配置。提前应用会使线上响应头与旧构建的 `sandboxCsp` 不一致，回滚探活也会失败。等候选构建和表一通过，停在公开确认处，由 deploy 仓库会话征得用户同意后，在 inventory 所在目录运行 `ansible-playbook -i inventory.yml playbook.yml --limit <清单里的托管主机> --tags vibench-web`。应用前后各运行 `curl -sI https://artifact.vibench.dev/frame.html | grep -i content-security`，分别与旧版和候选版的 `build.json` 比对。若放弃发布，安排该会话恢复旧策略并核对。
-4. 用户明确同意推标签和公开后确认。GitHub 草稿的目标和 tar、release.json、SHA256SUMS、install.sh 摘要全部核对后才公开。创建草稿、公开和切站前复核快照映射，切站前还要回读公开标签。断点绑定私有提交、公开提交、过滤树和包 SHA-256。旧断点缺少映射或任一项变化时先停下核查，不改写断点。随后切换 app 站并记录 `deploy` 断点。切站前失败时 app 仍是原版，切站事务探活失败自动回切。
+4. 用户明确同意推标签和公开后，在终端里确认，或加 `--yes`。GitHub 草稿的目标和全部附件（含设备程序）的摘要核对后才公开。创建草稿、公开和切站前复核快照映射，切站前还要回读公开标签。断点绑定私有提交、公开提交、过滤树和包 SHA-256。旧断点缺少映射或任一项变化时先停下核查，不改写断点。1.2.5 及更早的候选目录没有 `candidate.json`，不能用现在的命令续做。随后切换 app 站并记录 `deploy` 断点。切站前失败时 app 仍是原版，切站事务探活失败自动回切。
 5. 切站后，先核对 app 站的 `release.json` 和 `install.sh` 与候选一致。首次发布由站点会话在 `_redirects` 中加入 `/install.sh https://app.vibench.dev/install.sh 302`，保留已有的其他规则。目标脚本未就绪时不得启用跳转。
 6. 命令在 `external` 步骤从落地页安装地址下载，仅跟随一次 HTTPS 跳转。最终地址必须是 `https://app.vibench.dev/install.sh`，状态必须为 200，Content-Type 必须存在且不能是 HTML 或 XHTML。正文须以 `#!/bin/sh` 独占首行，含完整的 `downloads=https://github.com/reorx/vibench/releases/download` 行，SHA-256 与候选一致。全部通过才用同一份下载文件在临时目录执行 `--no-setup` 并核对 contentId。
-7. 未就绪时 GitHub 和 app 已发布，命令停在 `deploy` 断点，不执行下载的脚本。站点修好后重跑原命令，保留原候选和断点，不重复公开和切站。`--yes` 不能跳过脚本核验。若实际安装失败，由人决定是否撤回。首次安装和邀请门槛交给 T27，另在正式升级时复查手机连接。更新中转兼容样例，常规版发布后将 CLI 版本递增到下一次版本（首次为 1.1.0）。
+7. 未就绪时 GitHub 和 app 已发布，命令停在 `deploy` 断点，不执行下载的脚本。站点修好后重跑原命令，保留原候选和断点，不重复公开和切站。`--yes` 不能跳过脚本核验。若实际安装失败，由人决定是否撤回。首次安装和邀请门槛交给 T27，另在正式升级时复查手机连接。更新中转兼容样例并登记 `stableVersion`（见上面的「发布前核对」），常规版发布后将 CLI 版本递增到下一次版本（首次为 1.1.0）。
 
-急修先合入主分支，再从最近稳定包清单的私有 `build` 建临时分支，挑入修复提交。为该提交核准对应公开快照后，运行 `pnpm release stable 1.0.1 --ref stable/1.0`。另构建签名包并跑完整托管检查，接口、隧道、协议或迁移数不同就停止。完成后清理本地和远端临时分支，保留标签。
+### 急修
 
-用户确认撤回后运行 `pnpm release withdraw 1.1.0 --yes`。只撤最新稳定版，先回滚 app 站和清单，再标 GitHub 预发布。若策略变过，先请 deploy 会话配合恢复目标版本策略。已升级的人可用 `vibench rollback`。首次发布没有可退版本，出现问题暂停邀请并发修复版。
+上一个稳定版有必须马上修的问题时，只带修复发同一系列的下一个版本号，例如 1.3.0 → 1.3.1。接口、隧道、协议或迁移数有一项不同就不能当急修发，在本机发和走 GitHub Actions 都会拒绝。
+
+1. 修复和更新说明先合入主分支。再从上一个稳定版的私有来源开临时分支，挑入它们：`git switch -c stable/1.3 source/v1.3.0`。
+2. `pnpm release cut 1.3.1 --ref stable/1.3` 把版本提交放在 `release/1.3.1` 上并备好公开快照，用户确认后推送。
+3. `pnpm release stable 1.3.1 --ref release/1.3.1 --dry-run` 预演，再去掉 `--dry-run`。它另构建签名包并跑完整托管检查，其余和上面的常规版一样。构建之前就会停下或打印的有：
+   - **来源**：必须从上一个稳定版的私有来源开始。上一版由 Actions 发布时，包里记的是公开提交，命令按它的 `Snapshot-Of` 找私有来源。
+   - **签名身份**：`VIBENCH_CODESIGN_IDENTITY` 要设好，在钥匙串里正好对上一个有效的身份。
+   - **构建脚本**：只有源码取自 `--ref`，打包用的是当前检出的脚本。命令列出两边不同的脚本，这些差异会进包，要看过。不想带上，就在检出来源提交的 worktree 里先打好包，命令会直接用它：`pnpm release build --ref <提交> --version 1.3.1 --out <主检出>/tmp/release/1.3.1/source`。
+4. 发完把 `source/v1.3.1` 推到私有仓库，然后删掉本地和远端的 `stable/1.3`、`release/1.3.1`。版本提交不合回主分支：README 和官网的版本号、中转兼容样例在主分支上另外改。
+
+来源提交里有 `.github/workflows/release.yml` 时也能走「自动发布」：第 3 步换成 `pnpm release tag 1.3.1`。它推标签之前先判断是不是急修，两条都符合才算：
+
+- 和上一个已公开的稳定版同一系列（前两段版本号相同）。
+- 来源提交在 master 以外的分支上，这条分支离开 master 的位置不晚于上一版的来源。之后把 master 或别的分支合进来，仍然算急修。
+
+是急修时，把这一版的公开快照和上一版的公开标签比，有一项变了就拒绝推标签，并写明是哪一项。常规版可以改这些，同一系列的也可以：直接在 master 上切的，或者从较新的 master 开 `release/` 分支、再加更新说明等提交的，都不算急修。workflow 自己不判断，变化照旧写在批准摘要的第二行。
+
+### 撤回
+
+用户确认撤回后在开发主机运行 `pnpm release withdraw 1.1.0 --yes`。Actions 发布的和本机发布的都用它，`switch-app` 没有撤回选项。只撤最新稳定版，先回滚 app 站和清单，再标 GitHub 预发布。GitHub 上已经先标成预发布的，它只回滚 app 站。中途失败可以重跑。官网随后用 `gh workflow run site-deploy.yml --repo reorx/vibench-full --ref master -f action=rollback` 退回上一版。若策略变过，先请 deploy 会话配合恢复目标版本策略。已升级的人可用 `vibench rollback`。首次发布没有可退版本，出现问题暂停邀请并发修复版。
+
+不在开发主机旁边时可以先撤 GitHub 上的一半：`gh workflow run release.yml --repo reorx/vibench --ref v1.1.0 -f action=withdraw`，用户在运行页面批准后，它把这一版标成预发布。只对标签里已经有这个 workflow 的版本有效。app 站这时还是这一版，回来后照样运行上面的命令。
 
 ## 托管 Web 与中转的发布
 
@@ -700,8 +963,8 @@ Mac 上的主机身份（`registration.json`、`noise-key.json` 和标记）不�
 ## 相关文件
 
 - `deploy/test/dispatcher-isolation.bun.ts`：用编译出的 Dispatcher 验证事件隔离；先在 Dispatcher 包里 build，再从仓库根运行 `mise exec -- bun deploy/test/dispatcher-isolation.bun.ts`。
-- `deploy/release/`（`pnpm release`）：安装版的发布包（`cli.ts`、`build.ts`、`steps.ts`、`verify.ts`、`manifest.ts`、`sign.ts`、`entitlements.plist`、`node.ts`）和 `install.sh`；测试 `deploy/test/release.test.ts`、`deploy/test/install.test.ts`（假步骤在 `release-fixture.ts`，假 codesign 是 `fake-codesign`），都在 `pnpm test:deploy` 里。见「安装版」。
-- `deploy_all.sh`：一次发布全部（见「一次发布全部」）；判断中转要不要发的分析是 `deploy/hosted/relay-changes.ts`；测试 `deploy/test/deploy-all.test.ts`，假的 `pnpm` 和 `vibench` 是 `deploy/test/fake-deploy-tool`，分析是真的，在 `pnpm test:deploy` 里。
+- `deploy/release/`（`pnpm release`）：安装版的发布包（`cli.ts`；`build.ts` 依次走 `compile.ts`、`package.ts`、`verify.ts` 三段，`unsigned.ts` 是前两段之间的清单；`steps.ts`、`manifest.ts`、`sign.ts`、`entitlements.plist`）、稳定版的版本提交（`cut.ts`）、步骤（`stable-steps.ts`、`candidate.ts`、`published.ts`）、切 app 站（`switch.ts`、`app-site.ts`）、发官网（`website.ts`）和本机整条发布（`stable.ts`）、`install.sh`；测试 `deploy/test/release.test.ts`（引入 `release-stages`、`stable`、`stable-steps`、`switch-app`、`cut` 五份）、`deploy/test/install.test.ts`（假步骤在 `release-fixture.ts`，假 codesign 是 `fake-codesign`），都在 `pnpm test:deploy` 里。见「安装版」。
+- `deploy_all.sh`：一次发布全部（见「一次发布全部」）；判断中转要不要发的分析是 `deploy/hosted/relay-changes.ts`，`pnpm release cut` 也用它；测试 `deploy/test/deploy-all.test.ts`，假的 `pnpm` 和 `vibench` 是 `deploy/test/fake-deploy-tool`，分析是真的，在 `pnpm test:deploy` 里。
 - `apps/cli/AGENTS.md`：Agent 命令行的编译、版本号和自我升级。
 - `deploy/hosted/cli.ts`（`pnpm hosted`、`pnpm relay:release`）、`deploy/hosted/remote.py`（远端的发布事务）：托管 Web 与中转的构建和发布；`deploy/test/hosted.test.ts`（`pnpm test:publish`）是发布事务、真实 Caddy 和失败注入的测试，role 读本机 deploy 仓库（`VIBENCH_DEPLOY_DIR`，见「托管 Web 与中转的发布」）。
 - `deploy/hosted/proposal/`（已删除）：以前 VPS 变更的审批说明和给 deploy 仓库的补丁，都已执行。2026-11-10 改成 deploy 仓库里的会话直接改之后删掉，内容在 git 历史里：`git log -- deploy/hosted/proposal/`。

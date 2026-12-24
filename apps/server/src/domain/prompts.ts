@@ -184,8 +184,8 @@ function promptRow(tx: Tx, userId: string, key: PromptKey) {
     .get();
 }
 
-/** Reporter defaults to Claude Sonnet with the model's own effort. */
-export const REPORTER_DEFAULT: SideAgentSettings = { agent: 'claude', model: 'claude-sonnet-5-5', effort: null };
+/** Reporter defaults to the newest Claude Sonnet of the device it runs on, with the model's own effort. */
+export const REPORTER_DEFAULT: SideAgentSettings = { agent: 'claude', model: 'sonnet', effort: null };
 
 /**
  * What the Reporter runs on, per user (side_agent_settings): shown under the

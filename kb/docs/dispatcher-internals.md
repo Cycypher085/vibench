@@ -1,6 +1,6 @@
 ---
 created: 2026-11-15
-updated: 2026-12-19
+updated: 2026-12-23
 tags:
   - dispatcher
   - implementation
@@ -28,24 +28,71 @@ tags:
 协议上的说法在协议文档「协议 v18：进程监控」，方案在 `kb/plans/2026-11-15-idle-reclaim-and-process-monitor/process-monitor.md`。
 
 - **只碰登记过的**：发信号的代码（`reapOrphans`、`process.end`）只对本 `state_dir` 的 `agent-processes/` 里登记过、pid 和启动时间都对得上的进程组发，不按命令行找、不扫全机。本机同时跑着 dev 和 live 的 Dispatcher，还有用户自己开的 claude 和 codex：两者的命令行都没有 Vibench 专有的标记（Claude 的 `--permission-prompt-tool stdio` 是 SDK 自己加的）。`endGroup` 拒绝包含 Dispatcher 自己或 1 号进程的组（抛错，不发信号）。
+- **两个系统的读法**（`src/process-table.ts`）：macOS 用 `ps`（`psReader`），Linux 读 `/proc`（`procReader`），上层都经 `processes` 用本系统的那份。Linux 的 `ps` 不用：它的 `lstart` 由开机时间换算，而开机时间会随对时变化，同一个进程两次读出来可能差一秒。Linux 上进程的身份是 `birth = { boot, ticks }`（`/proc/sys/kernel/random/boot_id` 加 `/proc/<pid>/stat` 的启动 tick），终身不变；`startedAt` 照样有，只给人看和放进协议（协议要求 ISO 时间）。比较两次看到的是不是同一个进程一律用 `sameProcess`，不直接比 `startedAt`。
+- **Linux 的登记多三个字段**：`birth`、`seenTicks`（`seenAt` 的 tick 版，对时不影响先后）和 `dispatcher`（启动它的 Dispatcher 的 pid 和 `birth`）。最后一个用来判断还有没有人握着这一组（`holderOf`）：Linux 上父进程死了，孤儿归最近的 subreaper，也就是用户的 systemd，父进程号不是 1，不能用 macOS 的「父进程是不是 1 号」判断；改看登记里的 Dispatcher 还在不在。旧登记没有这些字段时按 macOS 的规则走。
 - **登记**（`src/orphans.ts`）：`processRecorder(stateDir, log)` 是给驱动的 `RecordProcess`，`main.ts` 建一个，交给 `SdkDriver`（`agents/claude/process.ts` 的 `spawnClaude` 启动后调用，探测进程也走这里）和 Codex 的 `StdioTransport`。它是登记的错误边界：写不了只记一行警告，不挡 Agent 启动。驱动报了 `spawned` 后，`SessionManager` 经 `Dispatcher.claimProcess` 调 `claimAgentProcess` 补上 `sessionId`（没有登记就当场登记）。`startedAt` 是 `ps -o lstart` 的时间，按 `LC_ALL=C` 固定五段解析，精确到秒；组长已经不在就不登记。
 - **对账**：`groupOf(record, table)`：pid 还在但启动时间不同，是别的进程占了这个号，返回 undefined（调用方删记录、不碰进程）；成员是 pgid 等于登记 pid 的进程，加上它们按 ppid 找到的后代。claude 每条命令单开进程组，正在跑的命令靠「后代」算进来；放到后台、被 1 号进程收养的命令两条都不满足，看不到（`kb/docs/claude-code-behavior.md` G7、KI-129）。测试里「孙进程被 1 号进程收养也收掉」成立，是因为替身的孙进程还在组里。
 - **组长不在时要证明是原来那一组**：原来的组全部退出后，号可以被别的程序拿去建组、起子进程、组长自己再退出，进程表里的样子和我们要收的一模一样（登记过期的时间：Dispatcher 停着的整段，以及机器重启之后）。登记里的 `seenAt` 是最后一次看到这组有成员活着的时间（取进程表**之前**的时刻，登记时、每次采样、启动清理、`process.end` 对账看到它就往后挪，`reconcileRecord` 里做，写之前重读文件，免得盖掉同时写下的 `sessionId`）。没有组长的组，要有一个成员的启动早于 `seenAt` 才算：冒充的组里每个成员都晚于冒充的组长，冒充的组长晚于原来那组全部退出，而原来那组在 `seenAt` 时还活着。`ps` 的启动时间只到秒、向下取整，所以要整一秒都早于 `seenAt`（`startedBefore`：启动 + 1 秒 ≤ `seenAt`），同一秒算不出先后，不算。旧登记没有 `seenAt` 时按 `startedAt` 算，等于没有组长的组一概不收。证明不了的：删登记、不碰进程、记一行 `cannot be told from another program's group`。代价是 Dispatcher 被 `kill -9` 前最后一次采样（最多 30 秒）之后才起的、组长又已退出的进程收不到。
 - **`ps` 的启动时间按 UTC 取**：`PS_ENV` 带 `TZ=UTC`，按 `Date.UTC` 解析。`bun test` 只把 JavaScript 的时区定成 UTC、不改 `process.env.TZ`，子进程 `ps` 仍按系统时区打印，按本地时间解析会差 8 小时；它要和 `Date.now()` 比（`seenAt`），不能偏。**先列登记、后取进程表**（`listRecords` → `processTable`）：反过来的话，取表之后才写下的登记会被当成整组没了而删掉。读不了的登记文件留着、跳过。
 - **启动时的清理**（`reapOrphans`）：组长在、父进程不是 1 号进程的不碰（还有 Dispatcher 握着它，记一行警告）；其余用 `endGroup` 结束：对 `-pgid` 和每个成员 SIGTERM，等 `graceMs`（默认 3 秒），重新对账，对剩下的（包括这期间新出现的成员）SIGKILL，再等 2 秒，确认整组没了才删登记。没有登记的进程一概不动：B10 删了按旧事件日志里 `{t:'pid'}` 行、命令行像 Vibench 起的 Agent 去收进程的老办法（`reapLegacy`），`test/orphans.test.ts` 有一条守着「没登记的、命令行像 claude 的孤儿不去动」。
 - **`ProcessMonitor`**（`src/monitor.ts`）：每 30 秒（`MONITOR_TIMING.sampleMs`）采样登记过的进程组和整机资源，发 `monitor.state`。形状照 `HerdrBridge`（`Partial<MonitorTiming>`、`latest`、`onChange`），`Dispatcher.run()` 启动，`onChange` 接 `connection.send`，ready 时补发 `latest`，`finally` 里停。`tick` 是采样的错误边界：一次失败记一行，下一次照常。`held` 是会话在设备会话的 `runningProcesses()`（pgid → 会话 id）里，或者组长的父进程是 Dispatcher 自己；还被握着、没有会话 id 的是正在跑的探测进程，不报。CPU 按成员的 `pid@startedAt` 记下上一次的累计 CPU 秒数（`ps -o time`），两次之差除以间隔；组第一次出现时是 null。
-- **整机**（`readMachine`）：负载和核数 `os.loadavg()`、`os.cpus()`；内存总量 `os.totalmem()`；已用 =（`vm.page_pageable_internal_count` − `vm.page_purgeable_count` + `vm_stat` 的 wired + compressor）× `hw.pagesize`，一次 `sysctl -n` 读四个值；内存压力 `kern.memorystatus_vm_pressure_level`（1 正常、2 警告、4 严重）。任何一项读不出就是 null，不拿 `os.freemem()` 顶。磁盘用 `fs.statfsSync` 看 Vibench 根目录（还没建就往上找存在的父目录）所在的卷。2026-11-15 在 Atlas 上编译后的二进制实测：已用 29.48 GB / 32 GB，压力正常；还没和活动监视器的界面逐项对过。**和 `top` 不是一个口径**：`top` 的 used 是总量减 free（active + inactive + speculative + wired + compressor），把文件缓存（`vm_stat` 的 File-backed pages）和可清除的页（purgeable）也算进去了，我们的不含。2026-11-15 验证时页面 27.80 GiB、`top` 31G；06:56Z 复核：我们 27.84 GiB，加上 File-backed 3.43 GiB 和 purgeable 0.10 GiB 是 31.37，`top` 的四项和是 31.38（`tmp/2026-11-15-dispatcher-process-audit/fix2-mem-snapshot.txt`）。
+- **整机**（`readMachine`）：负载和核数 `os.loadavg()`、`os.cpus()`；内存总量 `os.totalmem()`；已用 =（`vm.page_pageable_internal_count` − `vm.page_purgeable_count` + `vm_stat` 的 wired + compressor）× `hw.pagesize`，一次 `sysctl -n` 读四个值；内存压力 `kern.memorystatus_vm_pressure_level`（1 正常、2 警告、4 严重）。任何一项读不出就是 null，不拿 `os.freemem()` 顶。磁盘用 `fs.statfsSync` 看 Vibench 根目录（还没建就往上找存在的父目录）所在的卷。Linux 上已用是 `/proc/meminfo` 的 `MemTotal` − `MemAvailable`，内存压力没有对应的值，一直是 null。2026-11-15 在 Atlas 上编译后的二进制实测：已用 29.48 GB / 32 GB，压力正常；还没和活动监视器的界面逐项对过。**和 `top` 不是一个口径**：`top` 的 used 是总量减 free（active + inactive + speculative + wired + compressor），把文件缓存（`vm_stat` 的 File-backed pages）和可清除的页（purgeable）也算进去了，我们的不含。2026-11-15 验证时页面 27.80 GiB、`top` 31G；06:56Z 复核：我们 27.84 GiB，加上 File-backed 3.43 GiB 和 purgeable 0.10 GiB 是 31.37，`top` 的四项和是 31.38（`tmp/2026-11-15-dispatcher-process-audit/fix2-mem-snapshot.txt`）。
 - **`process.end`**（`src/commands/process.ts`）：同样先列登记再取表；没有这份登记、整组没了或组长不在又证明不了是原来那一组，回 `process_not_found`（后两种顺手删记录）；在运行表里、组长的父进程是自己，或者组长的父进程不是 1 号进程，回 `process_held`；例外是握着它的会话在设备库里已经结束（决定 31）：交给 runner 停（`stopEndedHeld`，不动会话的行），停完**重新取进程表、重新确认是原来那一组**再发信号（runner 可能一直等到 Agent 退出，期间组员的 pid 可能已归别的进程，审阅 rl-p6-rev9 B5），整组没了就删登记直接返回；`endGroup` 之后还在回 `internal_error`。
 - **测试**：`test/orphans.test.ts`（组长已退出留下组员、证明不了是原来那一组的（`seenAt` 早于组员、同一秒、旧登记）不碰、孙进程被 1 号进程收养、pid 被占用、握着它的父进程还在、坏的登记文件、旧格式的进程号、`ps` 的启动时间是真实时刻）、`test/monitor.test.ts`（成员数、合计内存、CPU 第一次 null 第二次有值、`held`、探测进程、没有登记的不报、采样失败、整机读数）、`test/process-end.test.ts`（结束、`process_not_found`、`process_held`）、`test/dispatcher.test.ts`（连上后补发最近一次采样、`process.end` 的分发）。替身进程组用 `detached` 启动一个会自己退出的 `sleep` 当组长，不要用 `sh -c '… &'`（那样替身不是组长）；登记目录用临时目录；只结束自己起的替身。要收没有组长的组，先用 `test/support/agent-records.ts` 的 `seenAfterMembers` 把 `seenAt` 挪到组员启动之后，相当于 Dispatcher 运行时的采样。不对 dev 或 live 的 `state_dir` 跑清理，不手工 `kill`、`pkill` 任何 claude 或 codex。
-- **编译后核对**：涉及 `ps`、`sysctl`、`vm_stat`、`statfs` 的改动编译后用一个只读的小探针跑一次（读进程表和整机、写一份临时目录里的登记），确认二进制里也能读。
+- **Linux 的测试**在 Mac 上跑：`test/process-table.test.ts` 和 `test/orphans-linux.test.ts` 用 `test/fixtures/linux-proc.json`（2026-12-23 从 Ubuntu 24.04 取的 `/proc` 样本）和假的读取器，规则测试守着「对时改了身份不变」「上一次开机的进程不算同一个」。
+- **编译后核对**：涉及 `ps`、`sysctl`、`vm_stat`、`statfs`、`/proc` 的改动编译后用一个只读的小探针跑一次（读进程表和整机、写一份临时目录里的登记），确认二进制里也能读。
 - **收不到的后台进程（盲区，KI-129，2026-12-14 实测 claude 2.1.337、codex 0.177.4）**：Vibench 只收得到 Agent 进程的后代。Claude 用 `&`、`nohup` 放到后台的命令和任何 Agent 用 `setsid`、守护化脱离的进程，shell 退出后被 1 号进程收养，不在登记的进程组里：打断、结束会话、释放、Dispatcher 重启后的清理和设备页的【结束】都收不到，设备页也不列，只能在终端里自己找（不要直接贴 `ps axeww` 的输出，里面有别的进程的环境和凭据；也不要按文本匹配直接 `kill`，先核对 pid、启动时间和命令行）。Claude 的 `run_in_background` 任务仍是它的子进程，结束会话时会收。Codex 自己在每条命令结束时收掉那条命令的整个进程组，所以 `&`、`nohup` 只活到启动它的命令结束，只有 `setsid` 脱离的会留下。启用了命令行环境（`launch.cliEnv`）的会话，Agent 进程环境里带 `VIBENCH_SESSION` 和 `VIBENCH_DEVICE_HOME`，被收养的 node 进程读得到，以后要做「设备页列出遗留进程」可以按它们认；没启用的会话没有，`/bin/sh` 起的进程读不出环境。用户 2026-12-14 决定先只写文档，设备页列出遗留进程那一档以后再看（`kb/known-issues.md` KI-129、`kb/notes/2026-12-14-agent-stop-processes.md`）。
+
+## 进程的优先级
+
+机器忙时谁先得到 CPU。取舍和量到的数在 [plan](../plans/2026-12-22-process-priority.md)，代码在 `src/agents/priority.ts`。
+
+| 进程 | `ps -o pri` | 靠什么 |
+|---|---|---|
+| Server、Dispatcher | 31，和普通程序一样 | plist 的 `ProcessType` = `Interactive`：安装版写在 `apps/cli/src/admin/launchd.ts`，子设备写在 `src/service.ts` |
+| claude，连同它起的 hook 和 MCP 服务 | 31 | 继承 Dispatcher |
+| claude 的 Bash 工具跑的命令和它们的子进程 | 20 | `CLAUDE_CODE_SHELL` 指到壳文件，由它经 `taskpolicy -c utility` 换成真的 shell |
+| Codex、agy，连同它们跑的命令和检查用的短进程 | 20 | `StdioRpc` 起进程时经 `taskpolicy -c utility`。两家都没有只换 shell 的设置（2026-12-22 离线试过 Codex 0.179.0：它按绝对路径用登录 shell，不看 `$SHELL`） |
+| Dispatcher 自己起的 `git`、`ps`、`claude --version` 等短命令 | 31 | 不处理 |
+
+- **两处绑在一起生效**：plist 没写 `ProcessType` 时，launchd 把整棵树当后台任务，全部是 20。这时再降命令没有用，还多了起进程的开销：12 个忙线程旁边，一个线程分到的 CPU 降不降都是三成左右，而 24 个忙线程旁边，第一个请求的中位从 708 毫秒变成 1157 毫秒（各 7 次）。只有 plist 时，编译和用户的程序同级抢 CPU。所以两种 plist 写 `ProcessType` 时，也给 Dispatcher 写环境变量 `VIBENCH_PROCESS_TYPE=Interactive`（安装版经 `launcher.ts` 的白名单传下去），`priority.ts` 的 `inFront()` 看到它才降。表里的 20 都以此为前提。旧 plist 下，新的二进制和以前表现一样。
+- **dev、`pnpm stack` 和测试没有这个变量**，命令不降，都继承外面的优先级：从 Vibench 会话里起的都是 20，从终端起的都是 31。要在本机试降级，就给 Dispatcher 设上它。
+- **壳文件**：`<state_dir>/shells/<shell 的绝对路径>`，如 `shells/bin/zsh`，内容是 `exec /usr/sbin/taskpolicy -c utility '<shell>' "$@"`。打开会话时缺了或内容不对就重写，所以删了、`$SHELL` 换了、升级改了写法都不用管。选哪个 shell 照 claude 自己的规则（`kb/docs/claude-code-behavior.md` N19）。每条命令多约 6 毫秒；文件刚写好后第一次执行多约 0.2 秒，是系统扫描新文件。
+- **壳只写在 `<state_dir>/shells` 里**：`$SHELL` 或 `PATH` 里的 `..` 会把路径带出去，或者 `shells` 和它下面的目录是符号链接时，什么都不写，记一行警告，这个会话的命令不降级。那个位置的文件本身是链接时，换掉链接，不动它指向的文件。Dispatcher 从不删除 shell 或壳文件。
+- **用户设过的优先**：Dispatcher 的环境或会话的 `env` 里已有 `CLAUDE_CODE_SHELL` 就不动，用户设置文件 `env` 里的由 claude 自己取用。那样命令只是不降级。
+- **pid 不变**：`taskpolicy` 用 exec 换成目标程序，进程登记、打断和停止照旧。`yielding` 找不到程序时原样返回，让 `spawn` 自己报 ENOENT，`agent_not_found` 靠它判断。
+- **看到 31 以上的数不一定是没降**：`ps` 显示的是当前值，内核会临时抬高。Codex 启动头 1 秒常见 46，之后稳定在 20。隔一两秒多看几次。
+- **测试**：`test/priority.test.ts`、`test/session-env.test.ts`「Claude: the commands it runs give way」。比较优先级数值的那两条，在 Vibench 会话里不管降没降都是 20，要在 `Interactive` 的 launchd 任务里跑才会因为没降而失败。
+
+- **Linux 上不做**（`inFront` 只在 macOS 为真）：没有 `ProcessType` 和 `taskpolicy` 的对应物，启动时日志里说一句。
+
+## 会话里按名字结束进程的守卫
+
+会话里的 `pkill`、`killall` 只能结束本会话自己启动的进程，匹配到任何一个别的就一个都不停，退出码 1，并说明匹配到了谁、该怎么做。起因（一条写错的 `pkill` 停掉了本机一批程序）和取舍在 [plan](../plans/2026-12-23-process-kill-guard.md)。三家 Agent 的会话都有。
+
+- **怎么生效**：`src/agents/kill-guard.ts` 的 `killGuard(env, log, stateDir)` 把同一个脚本 `kill-guard.sh` 写成 `<state_dir>/guards/bin/pkill` 和 `killall`，返回两个环境变量：`PATH`（最前面加这个目录）和 `VIBENCH_AGENT_PARENT`（Dispatcher 的进程号）。Claude 的 `sdk-driver.ts`、Codex 和 agy 的 `driver.ts` 把它并进会话的环境，排在会话自己的 `env` 之后；探测（`inspect.ts`）和 agy 的额度查询不带。写不了就只记一行 `pkill and killall of this session are not guarded`，会话照常启动。写文件用 `own-program.ts` 的 `ownProgram`，和优先级的壳文件共用：只写在自己的目录里，内容、权限不对或者是链接就重写。
+- **Codex 还要指定命令的 `PATH`**（0.179.0 实测）：Codex 启动时把用户的 rc 文件跑一遍，存成 shell 快照，每条命令先读快照；macOS 的 `path_helper` 已经在快照里把 `/usr/bin` 排到守卫目录前面。快照之后才生效的是配置 `shell_environment_policy.set`，所以打开或恢复 thread 时在它里面设 `PATH`。值必须是 app-server 自己的 `PATH`：Codex 会往里加一个放 `apply_patch` 的临时目录，用 Dispatcher 拼的值，命令里的 `apply_patch` 就找不到了。`handshake.ts` 的 `commandPath` 用 `command/exec` 运行 `printenv PATH` 问它（十几毫秒，和其他问题同时问）。问不到，或答案里没有守卫目录（用户自己的配置设了 `PATH`），就不设，记同一行警告。不跑命令的会话（`builtinTools: none`）不问。
+  - 只在 rc 文件里加进 `PATH` 的目录，Codex 的命令里没有了；rc 文件设的其他变量都在。
+  - **没有快照就没有守卫，也没有警告**：用户关了 `shell_snapshot`，或 rc 文件 10 秒内没跑完时，Codex 改用登录 shell，`PATH` 又被重排。
+  - 升级 Codex 后，在一条 Codex 会话里运行 `command -v pkill apply_patch`：第一行应是 `<state_dir>/guards/bin/pkill`，第二行在 Codex 自己的临时目录里。
+- **agy 不用特别处理**（1.6.2 实测）：它的 `run_command` 是 `zsh -c`，不是登录 shell，只在最前面加自己的 `antigravity-cli/bin`；命令的父进程就是会话的 `agy acp`。
+- **什么算自己的**：脚本从自己往上找父进程是 `VIBENCH_AGENT_PARENT` 的那一个，就是本会话的 Agent，它的后代算自己的，它本身不算。往上找不到（命令已经脱离会话）就没有一个算。用 `&`、`nohup` 留下、已被 1 号进程收养的也认不出，提示里说了这一点。
+- **匹配到谁由系统的程序算**：`pkill` 用同样参数的 `pgrep`，`killall` 在 macOS 用 `killall -s`（只显示不执行）。全是自己的，就用原来的参数执行系统的命令。脚本只需要认得哪些选项带值，不认识的选项、只能读一次的 `-F` 一律拦下。两个系统的差别：macOS 从第一个模式起不再认选项，后面的 `-n`、`-u` 都成了模式（拦下时会点出来），Linux 的选项和信号写在哪里都行。Linux 的 `killall` 没有试跑的选项，直接拦下，提示改用 `pkill -x`。Linux 上带 `-f` 的 `-n`、`-o` 会先选中脚本自己，这时改看全部匹配，有一个是别人的就拦，比系统严。
+- **提示写到标准错误**，标准错误是 `/dev/null` 或已关闭时写到标准输出：常见写法带 `2>/dev/null`，不这样 Agent 看不到原因。
+- **管不到的**（有意的）：`kill <进程号>`，包括 `kill $(pgrep …)`；绝对路径 `/usr/bin/pkill`；命令里再开登录 shell（`zsh -lc`，包括没有快照的 Codex），macOS 的 `path_helper` 会把 `/usr/bin` 排到前面；ssh 到别的机器。它防写错，不防故意。
+- **测试**：`test/kill-guard.test.ts` 每个用例自己起进程，匹配模式只用这个用例临时目录里的标记，守卫完全失效也碰不到别的进程；有一张参数表和系统的 `pgrep` 对照。环境在 `test/session-env.test.ts` 里各家的「pkill and killall of its commands are ours」。守卫目录在真实 claude 里仍排在 `/usr/bin` 前由 `scripts/shell-probe.ts` 核对（[Claude 行为](claude-code-behavior.md) N20）。Mac 上的测试走不到脚本的 Linux 分支，改了那几行要在真的 Linux 上跑一遍。**试的时候不要在本机运行会匹配到别人进程的 `pkill`、`killall`**，先用 `pgrep` 看。
 
 ## 设备自己运行的会话（v27）
 
 方案在 `kb/plans/2026-12-07-runtime-layering/sessions-on-device.md`（问题 5、7，D8、D22，「逻辑变动」apps/dispatcher）。Dispatcher 上的会话只有一套：会话包跑在设备库上（`sessions.*`），Issue 的和 Coordinator 的会话都是。B10 之前 Issue 的会话还走 `session.*` 命令、`SessionManager` 和磁盘事件日志，这条路和它的协议消息都已删除。
 
 - **设备库在哪、里面有什么**：`<state_dir>/sessions.sqlite`（`state_dir` 默认 `<根目录>/dispatcher/<Dispatcher id>@<Server 的主机_端口>/`，live 是 `~/.vibench/dispatcher/dsp_<主机名>@127.0.0.1_4630/`）。表分两组，都在会话包里（`packages/sessions`）：会话包自己的四张（`as_sessions`、`as_items`、`as_events`、`as_outbox`，会话的全部事实，也是这些会话的事件日志，D8），和只在设备上的旁表（`src/device/schema.ts`）：`as_sync`（每条会话的变更序号、Server 确认到第几号、启动标记）、`as_changes`（改过没推的行）、`as_outbox_uid`（事件的去重随机值）、`as_reports`（额度和余额的观测）、`as_applied`（执行过的命令的键和结果）、`as_secrets`（MCP 凭据和 Agent 命令行的凭据 `cli`，不进副本、不进日志）、`as_runs`（有进程的会话）、`as_meta`（`store_id`、`decline_words`；第 6 期起另有 `server_url`、`idle_timeout_ms`、`auto_resume`，上一次 welcome 给的配置）。`as_sync.detached_at` 记标 detached 的时间，30 天按它算。`as_sync`、`as_changes`、`as_outbox_uid` 由 `as_sessions`、`as_items`、`as_outbox` 上的触发器维护，Dispatcher 开库后核对它们都在。库的权限 0600，`-wal`、`-shm` 同；整库的备份和被挪开的坏库里也有凭据和原生事件，同样 0600。
-- **设备库的打开**（`src/session-store.ts`）：bun:sqlite 加 `drizzle({ client })`。`openDeviceStore` 不抛错，打不开就返回 `unavailable` 和原因（hello 的 `reason`）。打开时：文件不在就以 0600 新建，三个文件（库、`-wal`、`-shm`）每次 chmod 0600；`PRAGMA quick_check`，不是 `ok` 或报 `SQLITE_NOTADB` / `SQLITE_CORRUPT*` 的，把存在的那几个文件改名成 `<文件>.corrupt-<UTC>`（0600）再新建，别的文件不动；WAL、`synchronous = FULL`（要显式设）、`busy_timeout`；迁移按名字记在 `__device_migrations`，库里有程序不认识的迁移（回滚过版本）回 `store_ahead`、不动库；有待跑的迁移且库里已经有迁移时，先 `VACUUM INTO <库>.bak-<UTC>-before-<第一个待跑的>`（0600）；迁移在一个事务里，失败回滚、回 `migration_failed`；最后核对触发器都在（`triggers_missing`）、`markBoot`。关库一律 `close(true)`：bun:sqlite 的 `close()` 在有没 finalize 的 `prepare()` 时不真关（WAL 不 checkpoint、文件还占着），坏库紧接着要改名（`tmp/2026-12-07-runtime-layering/rl-p5-s7/probe-close.ts`）。
+- **设备库的打开**（`src/session-store.ts`）：bun:sqlite 加 `drizzle({ client })`。`openDeviceStore` 不抛错，打不开就返回 `unavailable` 和原因（hello 的 `reason`）。打开时：文件不在就以 0600 新建，三个文件（库、`-wal`、`-shm`）每次 chmod 0600；先取走正常关库的标记，标记对得上就跳过检查（见下一条），否则跑 `PRAGMA quick_check`，不是 `ok` 或报 `SQLITE_NOTADB` / `SQLITE_CORRUPT*` 的，把存在的那几个文件改名成 `<文件>.corrupt-<UTC>`（0600）再新建，别的文件不动；WAL、`synchronous = FULL`（要显式设）、`busy_timeout`；迁移按名字记在 `__device_migrations`，库里有程序不认识的迁移（回滚过版本）回 `store_ahead`、不动库；有待跑的迁移且库里已经有迁移时，先 `VACUUM INTO <库>.bak-<UTC>-before-<第一个待跑的>`（0600）；迁移在一个事务里，失败回滚、回 `migration_failed`；最后核对触发器都在（`triggers_missing`）、`markBoot`。关库一律 `close(true)`：bun:sqlite 的 `close()` 在有没 finalize 的 `prepare()` 时不真关（WAL 不 checkpoint、文件还占着），坏库紧接着要改名（`tmp/2026-12-07-runtime-layering/rl-p5-s7/probe-close.ts`）。
+- **正常关库的标记**（`<state_dir>/sessions.sqlite.clean`）：`quick_check` 要读完整个库，期间 Dispatcher 什么都不做，它要找的是异常退出留下的损坏，所以正常关过的库不再查。
+  - **写**：`close(true)` 成功、`-wal` 不在或是空的（macOS 的 SQLite 关库后留一个 0 字节的 `-wal`，别的系统删掉它），就记下主文件的大小和修改时间（纳秒），先写 `.tmp` 再改名，0600。写不成只记一行日志。
+  - **读**：开库时先读标记并删掉它，再碰库。标记和主文件一致、`-wal` 没有内容才跳过。没有标记、对不上、读不出、删不掉都照旧检查。日志 `checking the whole device store` 带原因（`why`）和库的大小，`device store opened` 带有没有查（`checked`）、检查和整个开库的用时。
+  - **不写标记的关库**：运行中读写库出过错（D22、`sessions.inspect` 读不出事件）、会话包没起来、开库后的 `VACUUM` 报了损坏。这些用 `close('failed')`，下次启动照旧检查，坏库才会被挪开。
+  - **走不到正常关库的退出**，下次启动要查：SIGKILL、崩溃、断电；停止时某条会话的进程结束不掉（以 1 退出）；停止途中又收到一次信号（以 130 退出）；超过 `service-run` 的 12 秒被强制结束；关库那一刻还有别的程序开着这个库，`-wal` 没能并回主文件。收到一次 SIGTERM 或 SIGINT、被 Server 拒绝、自动升级后的退出都会走到。
 - **本地 runner**（`src/local-runner.ts`）：会话包的 `SessionRunner`。每个调用先过它的 schema（会话的七个调用是 `@vibench/sessions` 的 `localCommandSchema`，名字仍是 `session.start` 等，只在设备内部；`repo.status`、附件、`fs.*` 用协议的 `commandSchema`；不符回 `invalid_command`），再交给唯一的 `SessionManager`；启动时的检查和 Server 的命令一样：正在停机 `shutting_down`、Claude 暂停 `claude_halted`、上次的 Claude API 凭证没清掉时带 Key 的启动 `capability_unavailable`；回答和日志里的 Key 经 `claudeKeyRedactor` 遮掉。它的 `EventLog` 什么也不留（D8）：事件来了编好号就 `handleEvent`，没有确认和重发。`firstSeq` 取命令给的和库里 `lastSeq + 1` 的较大者。`SessionRunner` 的方法一一对应：`compact` 和 `send`、`answer` 一样先过 Claude 暂停的检查（Claude 会话才查）；`stopTask` 不过（只拿走工作）；`send` 带的 `images` 经 `SessionManager.send` 原样交给驱动。启动的权限 `permissions`（`full`、`read`、`read_with_cli`）和 `cli` 原样交给驱动，不再翻译成 `role`（B10 前叫 `coding`、`side`、`reporter` 和 `reporterCli`）。
 - **`as_runs`**：进程报了 pid（`claim`）就记一行（pid、是否正因 Claude 暂停而被停），`session.ended` 之后删。Claude 暂停时先把这些行标成 halted 再停进程。启动时剩下的行就是没报结束就没了的进程：会话还没结束的补一条 `session.ended`（`halted` 或 `lost`），接着库里的 `lastSeq` 编号。
 - **启动的顺序**（`src/device-sessions.ts`、`dispatcher.ts` 的 `run()`）：清孤儿和 Claude 凭证目录 → `openDeviceStore`（含 `markBoot`）→ 会话包、runner、设备侧同步 → 补 `as_runs` 的 `session.ended` → `attachLocal`（重启后的整理）→ 每秒 tick → 连 Server。补 `session.ended` 必须在整理之前：正在送的输入才会出现在 `ended` 的 `handed` 里，而不是变成 `input_unknown`。
@@ -56,7 +103,7 @@ tags:
 - **MCP 凭据**（D20）：Server 在 `sessions.open` 里随命令下发，存进 `as_secrets`，启动和恢复时读。只在会话 `dead` 时删，30 天的清理不删：被清过事件的会话之后还会恢复，恢复要用它；这一把只能冒充这一条会话，库是 0600。
 - **开库后的维护**：写完 `markBoot` 后按 UTC 时间只留最近一份本目录的设备库迁移备份。开库、迁移或检查失败时不删。恢复会话之前，空闲页超过四分之一且磁盘可用空间至少是库大小的两倍才执行 `VACUUM`。删除失败、空间不足或整理失败都只记日志。
 - **原始事件**：先用完整事件生成时间线。保存时 Claude 消息和工具结果中的图片只留类型和字节数。Codex 的 `turn/diff/updated` 按会话和回合只留最后一份，保留原序号。旧事件按 `(session_id, seq)` 倒序，每秒一批，最多 256 条、约 2 MiB（单条超限时独自处理）。`as_meta.slim_events_v1` 记录进度，与当批改动一起提交。重启后继续，完成后记一行日志，空出的页面可在下次启动时收回。
-- **到期清理**：设备侧同步在第一次 tick 和之后每 24 小时清一次。`status = 'ended'` 的会话从 `ended_at` 算起，满 7 天删 `as_events`，满 30 天删 `as_applied`。没结束的会话不清；`as_sessions`、`as_items`、`as_outbox` 不清。被清过的会话之后又恢复照常工作（包靠会话行上的 `lastSeq` 接着编号，不回读旧事件）。清过的事件就读不到了，仍可在设备和 Server 副本查看时间线（item）。
+- **到期清理**：设备侧同步每 24 小时清一次。启动后的第一次等恢复队列空了再做：没有会话排着等恢复，也没有恢复的启动还没结果。一次清上万条要堵住整个 Dispatcher 近 1 秒。`status = 'ended'` 的会话从 `ended_at` 算起，满 7 天删 `as_events`，满 30 天删 `as_applied`。没结束的会话不清；`as_sessions`、`as_items`、`as_outbox` 不清。被清过的会话之后又恢复照常工作（包靠会话行上的 `lastSeq` 接着编号，不回读旧事件）。清过的事件就读不到了，仍可在设备和 Server 副本查看时间线（item）。
 - **启动标记和对账**（D25）：开库后在别的写入之前，`markBoot` 把还没有标记的会话当时的变更序号记在 `as_sync` 的启动标记里（已经有标记的保持第一次的值，新建的会话没有），连上、对完账、Server 确认之后才清掉。库被回退（整机掉电、从备份恢复）后，设备靠它判断「我比 Server 旧」，整条重推副本、事件带新的 `uid`。不要在开库和 `markBoot` 之间加写库的步骤。
 - **启动目录不可用**：`state_dir` 缺少写权限、不是目录或无法创建时，Dispatcher 启动失败。进入目录后若设备库打不开或运行中写失败，按下述设备库故障处理。
 - **写库失败（D22）**：设备库或会话包在运行中抛错（同步的入口经 `DeviceSessions` 的 `guard`；在调用之后才跑的步骤，即 runner 的答复、git 的答复、包和同步的 microtask、监听和处理函数，经会话包和设备侧同步的 `onFailure`；本地 runner 自己读写库的几处经它的 `onFailure`），只停这一半：runner 不再交事件、不再接启动，进程在下一个 microtask 结束（不在事件回调的同步路径里调 `shutdownAll`），`sessions.*` 回 `store_unavailable`，连接断开重连，下一个 hello 报 `unavailable`（`write_failed: <SQLite 的原话>`，不带 drizzle 的 SQL 和参数：参数里可能有会话的 MCP 凭据）。库保持原样，`as_runs` 还在，下次启动补成 `lost`。Dispatcher 的其余部分（连接、探测、worktree、herdr）照常。
@@ -72,6 +119,7 @@ tags:
 - **SDK 默认用精简的系统提示词**，不是 Claude Code 的。要和用户自己运行 claude 时一样，必须传 `systemPrompt: {type: 'preset', preset: 'claude_code'}`。`settingSources` 默认加载全部设置，我们仍然显式写上。
 - **SDK 会打印一条误导性的警告**，说最大权限下回调不会被调用。实际上提问和退出 plan mode 仍然会调用回调。
 - **不给 SDK 传回调时，claude 没有提问工具**，它会改用文字提问。
+- **`system/thinking_tokens` 到驱动为止**，不进事件流，也不占 `seq`。依赖「有消息就算在动」的逻辑不能指望它：停滞看的是最后一次输出，长时间思考本来就算没有输出。
 - **`system/init` 每个回合都会出现**，而且可能排在 SessionStart hook 的消息后面。驱动把 init 之前的消息暂存，保证 `session.started` 是第一条事件。
 - **不带 prompt 恢复会话时没有 `system/init`**，直到第一条消息发出。驱动在初始化完成时用 `resumeClaudeSessionId` 上报 `started`。
 - **`start()` 返回时 `started` 可能还没到**（`initializationResult()` 比 `system/init` 早）。测试里要等事件，不要直接读第一条。
@@ -92,7 +140,9 @@ tags:
 | `VIBENCH_REAL_CLAUDE=1 pnpm test test/sdk-driver.real.test.ts` | 用真实的 claude 测驱动，约 9 分钟（只跑几条加 `-t '<用例名>'`）。测试自己会去掉 `CLAUDE` 开头的环境变量。claude 的会话记录和 plan 文件结束时从 `~/.claude` 移到 `tmp/real/`，几个用例额外看到的东西记在那里的 `notes.jsonl`。`test/open-send.real.test.ts`（首条输入前关闭、恢复失败，停止时工具进程退出）用同一个开关，记录在 `tmp/open-send-<时间戳>/`。 |
 | `pnpm build && mise exec -- bun run scripts/e2e-real.ts` | 编译出的二进制连假 Server，以 `sessions.*` 驱动真实 Claude。核对会话副本、业务通知和 Claude 的原生记录，覆盖重连、强制结束后的补传、恢复与进程清理。日志和会话记录在 `tmp/e2e/`。 |
 | `pnpm build && mise exec -- bun run scripts/long-hold.ts --minutes 60` | claude 提一个问题，回答扣住指定的分钟数再发，检查它用这个回答继续工作、连接一直正常。用时等于挂起的时长，运行期间用 `caffeinate -i` 防止睡眠。记录在 `tmp/long-hold/`。 |
-| `mise exec -- bun run scripts/claude-runtime-probe.ts` | 用真实的 claude 核对 Claude 运行方式实际生效，约 30 秒，不调用模型，预期不符时以 1 退出。改了 `runtime.ts` 的翻译规则、升级 Claude Code 或 Agent SDK 后重跑。输出在 `tmp/claude-runtime-probe/`，条目见 [Claude 行为](claude-code-behavior.md) A11–A17。 |
+| `mise exec -- bun run scripts/claude-runtime-probe.ts` | 用真实的 claude 核对 Claude 运行方式实际生效，约 30 秒，不调用模型，也不出网：API 指向本机，其余经一个拒绝一切的本机代理（`test/support/local-claude.ts`）。预期不符时以 1 退出。改了 `runtime.ts` 的翻译规则、升级 Claude Code 或 Agent SDK 后重跑。输出在 `tmp/claude-runtime-probe/`，条目见 [Claude 行为](claude-code-behavior.md) A11–A17。 |
+| `mise exec -- bun run scripts/start-bench.ts [--reps N] [--case <名>]` | 量会话从打开到 claude 发出第一个请求的时间，和晚连上的 MCP 工具能不能用，约 1 分钟，不出网、不调用模型，不该等的等了、该等的没等或工具不能用时以 1 退出。`--inspect [次数]` 改量 `agent.inspect`：用真实登录和配置的代理，不起模型回合，报每次的用时和模型数。改了会话的启动选项或检查、升级 Claude Code 后跑；它量时间，别和重活同时跑。 |
+| `mise exec -- bun run scripts/shell-probe.ts [--show]` | 真实的 claude 经壳文件和不经壳文件各跑同一组命令，逐条对比（引号、多行、当前目录、退出码、超时、后台运行和停止、沙箱），再核对它怎么选 shell、`pkill` 和 `killall` 是守卫脚本、用户的 hook 照常运行、没有留下进程，不到 1 分钟，不出网、不调用模型。`--show` 打印每条结果。升级 Claude Code 后跑 |
 | `mise exec -- bun scripts/mcp-real.ts [--out <目录>] [场景…]` | 针对设备本地启动选项、输入 UUID 与 MCP 状态，直接检查驱动，对着真实的 claude 和 codex，约 2 分钟，有一条不符就以 1 退出。改了「会话的启动选项（v23）」里的翻译、驱动的 `send`，升级 Claude Code、Agent SDK 或 Codex 后重跑。场景见下，输出（每个场景的驱动事件、MCP 服务的请求记录、`summary.json`）默认在 `tmp/mcp-real/<时间戳>/`。 |
 
 - 启动 Dispatcher 二进制的两条（`e2e-real.ts`、`long-hold.ts`）把 `VIBENCH_HOME` 设在临时目录；另外几条直接用驱动，不启动 Dispatcher。
@@ -117,6 +167,14 @@ tags:
 
 `probe.ts` 沿父进程找最近的 App 或 launchd 下的程序。检查完全磁盘访问时，只读打开系统的 `/Library/Application Support/com.apple.TCC/TCC.db` 后立即关闭，不读内容。能打开就报 `granted`，打不开就报 `not_determined`。macOS 27 上用户目录里的同名文件可能不存在，即使已授权也会报 `ENOENT`。
 
+本地网络（v46）不归 TCC 管，`local-network.ts` 从 `/Library/Preferences/com.apple.networkextension.plist` 读。这个文件所有用户可读，读它不弹框、不连网。只取 `SigningIdentifier` 等于授权主体 bundle id 的记录，不按路径找，不上报别的 App 的。
+
+- 文件是 NSKeyedArchiver 的二进制 plist，格式没有文档，在 macOS 26.7.1 和 27.0.1 上核对过。`MulticastPreferenceSet` 是用户选过没有，`DenyMulticast` 是拒绝。没选过的记录 `DenyMulticast` 也是真，要先看前一个。
+- 同一个 App 可能有带路径和不带路径两条。没有选过的记录报 `not_determined`，选过的都一致就报那个结果。
+- 没有 bundle id（旧的命令行身份、子设备、iTerm2 里的 shell，它的父进程是 `iTermServer` 而不是 App）、文件读不到、认不出格式、选过的几条互相矛盾，都报 `unknown`，不猜。
+- 解析器自己读二进制，不起 `plutil`，任何损坏都不抛异常（`test/local-network.test.ts` 用固定种子的随机记录和损坏的文件守着）。系统大版本升级后，用 Vibench 所在的主机重新核对一次。
+- 请求时没选过或 `unknown` 才连网关的 80 端口，只为引出弹框，不看结果：已允许时路由器也可能回 `No route to host`。
+
 其他查询使用 AX 和屏幕预检、Apple Events 的非交互结果。请求先看锁屏，设置页和自动化目标都固定在本机。已允许的屏幕录制请求会截取左上角 8×8 点触发额外确认，随后清理临时目录。详见 [协议 v42](dispatcher-protocol.md)。
 
 ## 隐私授权与期限
@@ -126,7 +184,7 @@ tags:
 macOS 的隐私授权框没人点时，在 iCloud 云盘、桌面、文稿、下载、`~/Library/CloudStorage`、`/Volumes` 里 `open()` 一直不返回（不报错），被拒绝时是 `EPERM`。协议上的说法见[协议文档](dispatcher-protocol.md)「隐私授权的错误码」，这里是实现规则：
 
 - **主线程不碰受保护的位置**：`protectedTargets` 只在受保护的位置之外 `lstat`/`readlink`（逐级跟符号链接，`~/.claude` 本身是链接也算），落进去就停下；里面的东西由 `probeAccess` 起子进程去开（文件读 1 个字节，目录 `ls`，环境只有 `PATH`、`LC_ALL=C`），3 秒没答复就 SIGKILL、不等它退出。子进程和 claude 同属 launchd 任务，授权归属相同。
-- **期限**：`agent.inspect` 和 `session.start` 打开 Agent（create / resume 到可以接收输入）各 25 秒（`DEFAULT_DEADLINES`，`withDeadline`）：Server 等结果 30 秒，结束 claude 还要约 2 秒。到期前 5 秒先跑探针，结果在期限到时已经有了，不额外加时间。到期或驱动自己报 `agent_timeout`（Codex 的回执时限）时，有位置打不开就是 `privacy_*`，否则 `agent_timeout`（`… did not finish within 25 s`）；别人中止（shutdown、断线）的照旧。打开超时的会话由驱动收拾干净（`OpenOptions.signal`：Claude `query.close()`，Codex 每个握手请求都带它，失败后 `stop()`），之后同一个会话 ID 可以再启动。
+- **期限**：`agent.version` 20 秒，`agent.update` 9 分 30 秒（Server 等 10 分钟），到期前同样跑探针。`agent.inspect` 和 `session.start` 打开 Agent（create / resume 到可以接收输入）各 25 秒（`DEFAULT_DEADLINES`，`withDeadline`）：Server 等结果 30 秒，结束 claude 还要约 2 秒。到期前 5 秒先跑探针，结果在期限到时已经有了，不额外加时间。到期或驱动自己报 `agent_timeout`（Codex 的回执时限）时，有位置打不开就是 `privacy_*`，否则 `agent_timeout`（`… did not finish within 25 s`）；别人中止（shutdown、断线）的照旧。打开超时的会话由驱动收拾干净（`OpenOptions.signal`：Claude `query.close()`，Codex 每个握手请求都带它，失败后 `stop()`），之后同一个会话 ID 可以再启动。
 - **看哪些入口**：`agentEntries`（Claude 的配置目录和 `~/.claude.json`，`CLAUDE_CONFIG_DIR` 会改；Codex 的 `CODEX_HOME`），会话再加工作目录。环境取 `agentEnvironment()`，和 Agent 看到的一样。
 - **先看一眼的路径**：会话启动（`session.start`，本地 runner 的调用）的工作目录（只有落在受保护位置时才等探针，其余照旧不让出执行权，`shutdownAll` 的顺序不变；等探针时到的 `session.stop` 等这次启动登记了会话或失败了再按原样处理，`test/session-manager.test.ts`「探测途中收到停止」），`repo.validate`、`repo.status`、`worktree.*` 的仓库和 worktree 路径（`dispatcher.ts` 的 `repositoryPaths`）。打不开就在 git 和 `statSync` 之前失败。`fs.*` 和附件命令没有加：会话跑过的目录早已授权。
 - **git**：`gitQuery` 给只读查询 20 秒时限（`GIT_QUERY_TIMEOUT_MS`，Server 等 30 秒，到时还能把 `git_failed`「git X did not answer within 20 s in 路径」送到），到时 SIGKILL、不等管道（hook 的子进程可能还拿着）；带 `GIT_OPTIONAL_LOCKS=0`，`git status` 不写 index，杀掉也不留 `index.lock`，也不和 Agent 自己的 git 抢锁。改仓库的命令不限时：杀到一半会留下半个 worktree 或锁文件，它们只在同一仓库的查询答复之后才跑。
@@ -140,11 +198,22 @@ macOS 的隐私授权框没人点时，在 iCloud 云盘、桌面、文稿、下
 
 改 `src/agents/codex/` 之前读。准入策略和 skill 隐藏的协议侧说明见[协议文档](dispatcher-protocol.md)「协议 v5：能力探测与双 Agent」。
 
-- **四个文件**：`driver.ts` 只执行原生操作，发送队列、打断屏障、活动/完成回合、待答请求和退出状态都由其中的会话对象持有。`handshake.ts` 是会话能接收输入之前的原生交换：initialize、账户、分页模型目录、模式目录、打开或恢复 thread 及打开后的核对。`contracts.ts` 检查实际消费的字段，并把检查过的字段以类型化结果交给后面的代码。`transport.ts` 是 app-server 的启动参数，加上和 agy 共用的 `src/agents/stdio-rpc.ts`（stdio JSON-RPC 和进程组）。每个会话一个 app-server；恢复用原 thread，不创建替代 thread。Server 解释原生事件、生成 Plan 版本和决定恢复。
-- **路径与版本**：路径来自 `codex_path` / `VIBENCH_CODEX_PATH`，缺省从 PATH 查找。版本只用于诊断，不设数字门槛；`contracts.ts` 校验实际消费的核心响应/生命周期字段，允许附加字段。升级后的真实检查记录兼容证据，不维护逐版本白名单。
+- **五个文件**：`driver.ts` 只执行原生操作，发送队列、打断屏障、活动/完成回合、待答请求和退出状态都由其中的会话对象持有。`handshake.ts` 是会话能接收输入之前的原生交换：initialize、账户、分页模型目录、模式目录、配置、打开或恢复 thread 及打开后的核对。`contracts.ts` 检查实际消费的字段，并把检查过的字段以类型化结果交给后面的代码。`inspect.ts` 是 `agent.inspect` 和它起的进程。`transport.ts` 是 app-server 的启动参数，加上和 agy 共用的 `src/agents/stdio-rpc.ts`（stdio JSON-RPC 和进程组）。每个会话一个 app-server；恢复用原 thread，不创建替代 thread。Server 解释原生事件、生成 Plan 版本和决定恢复。
+- **路径与版本**：路径依次看三处（`config.ts` 的 `resolveCodexPath`，每次用到时现找）：`codex_path` / `VIBENCH_CODEX_PATH`；PATH 里的 `codex`；ChatGPT 应用自带的 `Contents/Resources/codex-cli/bin/codex`，在 `/Applications` 和 `~/Applications` 下找 `ChatGPT.app`、`Codex.app`（应用改名前的名字，这个名字下的路径没有验证过）。PATH 优先，因为那是用户自己装的，能更新，更新也不碰正在跑的会话。应用里的位置是 OpenAI 的内部安排，没有文档，变了就回到没安装，用户可以设 `codex_path`。版本只用于诊断，不设数字门槛；`contracts.ts` 校验实际消费的核心响应/生命周期字段，允许附加字段。升级后的真实检查记录兼容证据，不维护逐版本白名单。
 - **隐藏 herdr skill**：新建和恢复 thread 都在 `config['skills.config']` 里按名字禁用 `herdr`、`herdr-coordinator`，不可配置，不经 Server 协议。恢复必须重传：原生 thread 不跨 app-server 保留此覆盖；不存在的名字被接受，无需先查 `skills/list`。在 `apps/dispatcher` 里运行 `mise exec -- bun scripts/codex-real.ts --skills --out <证据目录>` 复验（临时 Git / CODEX_HOME、真实模型、结束后删 auth 链接并核对进程退出）；0.166.0 的证据见 `私有归档·2026-11-07-rpt-herdr.md`。
-- **`agent.inspect`**：探测有整次 25 秒期限（`privacy.ts` 的 `withDeadline`），连接中断与 shutdown 会取消；退出前关闭探测进程。被取消两个驱动都报 `agent_timeout`（Claude 的 SDK 自己抛的是普通 Error，`sdk-driver.ts` 的 `inspect` 换掉它）；到期时由 `withDeadline` 换成 `privacy_*` 或带时限的 `agent_timeout`。Claude 目录来自 SDK，Codex 目录来自分页 `model/list`；只返回账号标签及套餐（拿不到时 null），不返回凭据。Claude 标签取 email 或 organization，套餐取 subscriptionType；Codex 取 email 和 planType，套餐字符串不设白名单。
+- **`agent.inspect`**：探测有整次 25 秒期限（`privacy.ts` 的 `withDeadline`），连接中断与 shutdown 会取消。有答案就返回，探测进程在后台结束，停机时等它们结束完；取消和失败时，Claude 等进程结束才返回，Codex 不等（见下面「检查也不等路由」「探测的进程在后台结束」）。Claude（`agents/claude/inspect.ts`）同时起 `--version` 和一个不带输入的查询，拿到账号和模型就回答，查询的进程还要 0.5–3 秒才退出；它仍登记在 `ClaudeGuard`、`agent-processes/` 和驱动自己的名单里，暂停保护触发时照样结束，停机时 `Dispatcher.closeDrivers` 调各驱动可选的 `close()` 结束并等完。查询带 `strictMcpConfig`，不起用户的 MCP 服务。模型比同一版本、同一登录的上次少时再问一次（[Claude 行为](claude-code-behavior.md) A19）。被取消两个驱动都报 `agent_timeout`（Claude 的 SDK 自己抛的是普通 Error，`sdk-driver.ts` 的 `inspect` 换掉它）；到期时由 `withDeadline` 换成 `privacy_*` 或带时限的 `agent_timeout`。Claude 目录来自 SDK，Codex 目录来自分页 `model/list`；只返回账号标签及套餐（拿不到时 null），不返回凭据。Claude 标签取 email 或 organization，套餐取 subscriptionType；Codex 取 email 和 planType，套餐字符串不设白名单。
 - **打开时的核对**：显式核对 model、effort 和 openai provider；首期不支持 Codex side、secret、审批和 MCP elicitation。普通模式的真实实验没有产生结构化提问，已确认的提问能力在 plan mode。只有选中 plan mode 才在创建 thread 前检查 `collaborationMode/list`；普通模式不依赖这个可选目录。模型分页拒绝重复游标，最多 100 页。发送回执不完整为 `send_unknown`，不会自动重发输入。
+- **互不依赖的问题同时问**：initialize 之后，`getAuthStatus`、`model/list`，以及需要时的 `collaborationMode/list`、`config/read` 一起发出，全部回来并检查通过才发 `thread/start` 或 `thread/resume`。几个都失败时报哪一个是固定的，和谁先回来无关：登录、模型和 effort、plan mode、配置。新加一个问题用 `asked` 包住，按这个次序 await：前面的先被拒时，它自己的失败不会变成没人处理的 rejection。0.179.0 实测只有 `model/list` 会慢：目录没有缓存时要下载。Codex 下载目录满 5 秒就放弃，改报内置列表：实测 12 个模型，包含正常的 9 个，依次问也会这样。用时用 `mise exec -- bun scripts/codex-start-bench.ts` 量：`--cold` 不用缓存，`--against=<另一个检出的 apps/dispatcher>` 新旧交替。它只开临时 thread，不发回合。测试在 `test/codex-parallel.test.ts`。
+- **开会话不等 Codex 联网取路由**：Codex 启动后自己联网取 `workspaceRouting`（KI-05），`account/read` 要等它回来（几秒，或报错），所以开会话用只读本机登录的 `getAuthStatus` 判断有没有登录，几毫秒就有答案；没登录仍在开 thread 之前被拒。`thread/start` 不等路由，**第一个回合要等**：路由一到 Codex 就连模型，和 `thread/start` 里的准备重叠，省下的就是这一段。路由取不到时会话照样打开，回合由 Codex 自己重试，最后以 `turn/completed` 的 `failed` 结束：0.179.0 实测被拒约 13 秒，一直不回约 3.5 分钟，其间只有 `willRetry` 的 `error` 通知，会话包读成 `retrying`，页面写「正在重连」（`kb/docs/dispatcher-protocol.md`「协议 v48」）。路由中途恢复，同一回合接着跑完；失败后再发一条，两条都在下一个模型请求里。等路由时打断回合或重启 Dispatcher 也不丢已发的那条。会话包把这个错误换成看得懂的话（`adapters/codex/view.ts` 的 `turnErrorText`）。测试在 `test/codex-routing.test.ts`。
+- **检查也不等路由**（`inspect.ts`，2026-12-22，0.179.0 实测）：检查要的几乎都在本机，几毫秒就有：登录 `getAuthStatus`，账号标签 `accountSession/list`，版本 `initialize`；模型 `model/list` 有缓存时也一样，没有缓存又连不上时约 5 秒后给内置列表。**只有两样要等 `account/read`**：套餐，和「本机存着登录，但 ChatGPT 已经不认」。四个问题一起发，`account/read` 这样处理：
+  - 本机没有登录：立即报没登录，不等它。
+  - 这个 Dispatcher 问到过同一个账号、答的是有效：用上次的答案（带套餐），不等。
+  - 还没问到过（Dispatcher 刚启动，或换了账号）：最多等 3 秒（`ACCOUNT_WAIT_MS`）。等不到或它报错，就按本机的登录报已登录，有账号、没有套餐。
+  - 上次答的是登录失效：等到它答为止，它报错检查就失败。没有新消息不能当成又好了。
+  - `accountSession/list` 不存在（旧版 Codex）或读不懂：和以前一样，全听 `account/read` 的。
+
+  回答之后进程留着等 `account/read`（最多 25 秒），答案记给下一次检查。登录失效因此可能晚一次检查才报出来；这期间开的会话，第一个回合以 Codex 自己的话失败（要求重新登录）。失效时它先报 `-32603 "Your access token could not be refreshed…"`，之后改答 `account: null`，两种都算没登录。标签同时是 Server 存额度用的键，所以不能缺，套餐只用来显示。Server 那边不用配合：它本来就记着上次的答案、在后台再查。测试在 `test/codex-inspect.test.ts`。
+- **探测的进程在后台结束**：`inspect` 有答案（或失败）就返回，不等 app-server 退出。驱动留着它的登记，直到确认退出；`CodexDriver.close()` 结束并等完剩下的，没确认的再结束一次，仍不行就抛错。
 - **坏消息**：坏关键通知先以 `vibench/protocolError` 原始消息保存（`params.original` 保留原文），再由 transport 关闭进程并上报失败；Server 不把诊断消息解释为完成或普通内容。原生 RPC 拒绝保留方法、数值码和原因文本，不附带请求参数或 `error.data`。未知无关通知原样转发。
 - **系统说明**：`systemAppend` 是 Server 快照，不能改写用户 prompt；Claude 每次附加，Codex 只在新 thread 注入（恢复忽略新参数，原 thread 保留首次说明）。测试在 `test/system-append.test.ts`。
 - **打断只结束回合，前台命令照跑（有意的简化，2026-12-14 实测 codex 0.177.4）**：页面打断后回合结束（`turn_aborted`），Codex 的前台命令（unified exec）继续跑，仍是 app-server 的子进程、算在这条会话名下，设备页成员数里看得到；结束会话（完成、确认通过、取消）、释放、Dispatcher 停止时一起收，被收时没有信号记录。Codex 自己会在下一回合告诉模型「命令可能还在后台跑」。不在打断时去杀：模型可能有意把开发服务器当长命令留着。Codex 自己在每条命令结束时收掉那条命令的整个进程组，所以 `&`、`nohup` 只活到启动它的命令结束，只有 `setsid` 脱离的会留下（见 KI-129 和 `kb/notes/2026-12-14-agent-stop-processes.md`）。用户决定按这个做法收尾（KI-83）。
@@ -171,6 +240,19 @@ macOS 的隐私授权框没人点时，在 iCloud 云盘、桌面、文稿、下
 - **`agent.inspect`**：运行 `agy --version` 和 `agy models`，正常时不建会话。`agy models` 失败时，才在临时的 `--gemini-dir` 里起一次 `agy acp` 调 `session/new`，看是不是没登录（`-32000`），用完删掉，不在用户的历史里留东西。
 - **测试**：`test/agy-driver.test.ts` 用真实的子进程 `test/support/fake-agy.ts`（要做的步骤以 JSON 写在输入里），其中一条按固定种子打乱输入、打断、压缩的次序，核对每条输入只属于一个回合。
 - **真实检查**：`apps/server` 里 `mise exec -- bun src/cli/sessions-real.ts agy`（`base`、`kill`、`restart`、`agent`、`resend`、`image`，约 15 次提问，花用户的订阅额度，结尾会打印次数）。配置和对话在沙盒的 `--gemini-dir` 里，不进用户的历史。实验也一律用临时的 `--gemini-dir` 和 cwd，不改 HOME。
+
+## Agent 的版本与更新（v47）
+
+改 `src/agents/maintenance.ts`、`run-command.ts`、`releases.ts`、`process-group.ts` 之前读。协议上的说法见[协议文档](dispatcher-protocol.md)「协议 v47」，各家命令行的实测见[实测行为](claude-code-behavior.md)「命令行的版本与更新」。
+
+- **分工**：`maintenance.ts` 是三家共用的流程（读版本、问最新版本、跑更新、再读版本）；每个驱动的 `version`、`update` 只交出一个 `CommandLine`：命令行在哪、进程怎么起、环境是什么、最新版本从哪问（`releases.ts`）。`run-command.ts` 跑一条命令到结束。`process-group.ts` 按组结束进程，Claude 的会话也用它。
+- **只运行各家自己的 `update`**，不自己下载，不替换二进制，不装没装的 Agent。命令行自己所在的目录加在 PATH 末尾：codex 的安装目录不在 PATH 上时，它的脚本会往用户的 shell 配置里写一段。不能放最前面：`claude_path` 指向一个再去 PATH 里找 `claude` 的包装脚本时（`pnpm stack` 就是），它会一直找到自己。
+- **应用自带的不更新**（v51，`maintenance.ts` 的 `appWith`）：命令行的真实路径（链接解析掉以后）在某个 `<名字>.app/Contents/Resources/` 下面时，它由那个应用更新。`version` 不问最新版本，`update` 不起进程，都给 `agent_update_unsupported`。看的是文件在哪，不是怎么找到的，所以软链接和 `codex_path` 指过去的也算。**只认 `Contents/Resources/`，不能放宽成 `.app/Contents/`**：Claude Code 2.1.354 起的官方安装把程序自己包成 `claude.app/Contents/MacOS/claude`，它照常用 `claude update` 更新。
+- **问最新版本用 `/usr/bin/curl -q`**，不用 Bun 的 `fetch`：环境里的 `NO_PROXY` 命中时 `fetch` 会绕过给它的代理。`-q` 不读用户的 `~/.curlrc`。进程和 Agent 的其他进程一样登记，Claude 的还过 `ClaudeGuard`、带 Claude 的代理；agy 只认 `agy_proxy`。
+- **读 Claude 的更新频道经 `/bin/cat`**：`~/.claude` 可能是指向 iCloud 云盘的链接，在主线程 `open()` 会卡在授权框上。
+- **结束**：到期、暂停、停机时对整个进程组先 TERM，3 秒后 KILL，等它退出才回结果。命令自己退出时不碰它留下的进程：codex 的更新可能重启它的后台服务。那样的进程可能一直占着输出管道，所以命令退出后最多再等 1 秒收尾。
+- **断线不结束更新**（`Dispatcher.updates`），只结束检查（`inspections`）。停机时两样都结束并等完，更新回 `shutting_down` 并带上已有的输出。
+- **测试只用替身**：`test/support/fake-cli.sh` 一个可执行文件扮三家，步骤由环境变量给，发布地址是本机假 Server。不对真实的命令行运行 `update`：同一台 Mac 上 dev、live 和用户的终端用的是同一份，要做先问用户。`test/agent-update.test.ts` 测驱动，`test/agent-update-commands.test.ts` 测命令层，`outputTail` 有固定种子的 property test。
 
 ## 会话的环境变量与 Claude 运行方式
 
@@ -246,24 +328,30 @@ Claude 认证的临时目录由本次启动持有。会话停止时拒绝未确�
 - **命令**：`vibench-dispatcher pair --server <http(s)地址> --code <ABCD-EFGH> [--name <名称>] [--replace]`。凭据配置写到 `<根目录>/dispatcher.toml`，权限 0600（根目录不存在时以 0700 建）；同一 Server 已有完整凭据时幂等成功，其他 Server 或不完整配置不覆盖。
 - **旧位置**：根目录是默认的 `~/.vibench` 时，旧位置 `~/.config/vibench/dispatcher.toml` 也算“已有”（老设备重跑安装命令不兑换新码）。“是不是默认”比较的是解析后的路径和 `<HOME>/.vibench`：安装脚本总会传 `VIBENCH_HOME="$HOME/.vibench"`，不能看环境里有没有这个变量。`loadConfig`、`service install` 用同一个判断（`config.ts` 的 `isDefaultVibenchHome`）。
 - **`pair --replace`**（给主设备的 Dispatcher 领养用）：已有配置文件（新位置或旧位置，在哪就写回哪）时照样兑换配对码，只替换 `server_url`、`token`、`dispatcher_id`、`dispatcher_name` 这四行，缺的加在文件末尾，其余每一行原样保留（注释、`state_dir`、`worktree_root`、`claude_proxy`、`claude_path`、`auto_update` 等）；权限仍是 0600，原子替换。兑换之前先演练一次替换：带引号的键、跨行的值、表里的键这类没法逐行替换的写法，以及读不出来的文件，报「未覆盖原文件」退出，配对码不消耗。演练和写入后都用 `Bun.TOML.parse` 核对结果「只差这四个值」。没有配置文件时和不带 `--replace` 一样。测试在 `test/pair-replace.test.ts`。
-- **设备身份**：启动时在 `<根目录>/ssh/id_ed25519` 生成独立 Ed25519 密钥（不存在才生成）；hello 报告 `os.hostname()` 得到的主机名（独立于显示名）、HOME、根目录（`vibenchHome`）、公钥、脱敏的 Claude 代理及 autoUpdate。私钥不离开本机。
+- **设备身份**：启动时在 `<根目录>/ssh/id_ed25519` 生成独立 Ed25519 密钥（不存在才生成）；hello 报告 `os.hostname()` 得到的主机名（独立于显示名）、HOME、根目录（`vibenchHome`）、公钥、脱敏的 Claude 代理、autoUpdate，以及这次开机的编号和时间（`boot`，`src/boot.ts` 用 `sysctl` 读，读不到就不报）。私钥不离开本机。
 - **自动升级**：`auto_update` 是 TOML 布尔值，默认 false；环境变量 `VIBENCH_AUTO_UPDATE` 只接受 true/false。pair 写 true。编译后的 Dispatcher 收到带期望协议版本的 4426 时自动校验下载、原子替换并非零退出；失败持久退避 10 分钟，源码模式拒绝自替换。更新前停止持有的 Agent，事件已经在设备库里，新二进制连上后接着推。下载校验由 `src/download.ts` 供访问闸门和自升级共享。
+- **下载**：规则（按平台拼地址、只认 Server 自己回答的头、跳转、30 秒没数据就放弃）在 `@vibench/protocol/device-download` 的 `fetchDeviceProgram`，Dispatcher 和命令行共用；安装脚本用 curl 的选项做同样的事。这台机器没有对应的程序时在请求之前就报错。测试在 `packages/protocol/test/device-download.test.ts` 和 `test/download.test.ts`。
 - **版本文件**：换好二进制之后再按下载响应头 `X-Vibench-Version` 写 `<可执行文件>.version`（先二进制后版本文件：中途崩溃只会让版本文件偏旧）；Server 没给这个头或给的不是版本号时删掉旧的版本文件，新二进制报它编译时的版本。访问闸门装 `bin/vibench-dispatcher` 时同样带上版本文件（下载的按响应头，复制的按原二进制的）。
 
 ## 安装（service install）
 
 改 `src/service.ts` 之前读。
 
-- `service install` 仅由编译二进制执行，注册用户 GUI 域的 LaunchAgent；launchctl 从 PATH 解析。
+- `service install` 仅由编译二进制执行。macOS 上注册用户 GUI 域的 LaunchAgent（下面几条），launchctl 从 PATH 解析；Linux 上是 systemd 的用户服务（最后一条）。
 - plist 只有二进制一个参数，不带 `--config`：服务按 plist 给的 `HOME`（根目录不是默认的再加 `VIBENCH_HOME`）找 `<根目录>/dispatcher.toml`；日志在 `<根目录>/logs/`。默认根目录下旧位置有配置、新位置没有时，先把旧文件原样 `rename` 过去；老 plist（带 `--config <旧位置>`）内容变了，走下面的 bootout/bootstrap 重载。
 - PATH 是安装快照，配置不变时 kickstart，变化时 bootout/bootstrap 重读。
 - **bootout 成功不代表 job 已消失**：真实验证中，运行中的 Agent 探测让 job 暂留 SIGTERMed，立即 bootstrap 得到错误 5。plist 变化时先每 100 ms 查询 print，只有退出码 113（该域中无此服务）才 bootstrap；等待上限 10 秒，每次 launchctl 命令上限 5 秒。查询异常和等待超时明确失败，不把权限错误当作卸载完成。对应复现、超时及错误分支在 `test/install.test.ts`。
+- **Linux**（`src/systemd.ts`，测试 `test/service-linux.test.ts`）：先用 `systemctl --user show-environment` 确认用户服务能用，不能用就在写文件之前报错；再写 `~/.config/systemd/user/vibench-dispatcher.service`，依次 `daemon-reload`、`enable`、`restart`。每次都全做一遍：`enable --now` 不会重启已经在运行的旧进程，单元没变时 `daemon-reload` 也没有害处。最后看 linger，没开就自己开（`loginctl --no-ask-password enable-linger <uid>`，发行版一般允许用户给自己开），开不了不算失败，返回一句话由 `main.ts` 打印。单元里几项的理由：
+  - `KillMode=process`：停服务只结束 Dispatcher，Agent 由它自己按登记结束，和 launchd 的行为一致；用默认的 `control-group` 会把 Agent 放到后台的命令一起杀掉。
+  - `OOMPolicy=continue`：默认是 `stop`，某个 Agent 的命令吃光内存被内核杀掉时，systemd 会把整个服务停掉。
+  - `Restart=always`、`RestartSec=10`：对应 launchd 的 KeepAlive 和它的 10 秒间隔；自动升级就靠退出后被拉起。
+  - 日志用 `append:` 写进 `<根目录>/logs/`，和 Mac 同一处；`systemctl --user` 需要 `XDG_RUNTIME_DIR`，没有时补成 `/run/user/<uid>`。
 
 ## 设备检查与 SSH 访问闸门
 
 改 `src/commands/{checks,access}.ts`、`src/ssh-gate.ts` 之前读。命令的字段和闸门允许什么见[协议文档](dispatcher-protocol.md)「设备检查与账号（v7）」「访问授权（v7）」，用户看到的范围见[多设备](multi-device.md)「访问闸门的范围」。
 
-- **设备检查**：`device.check` 只读取工具、全局 Git 提交身份、代理和本机 22 端口的状态，不安装或修改配置。子进程及 TCP 检查各有 3 秒期限；按 Dispatcher 的 HOME/PATH 执行，装好工具后需要重启服务以获得新 PATH。主设备 SSH/仓库检查使用 masters、独立 SSH config（`<根目录>/ssh/config`，与 `access.configure` 写的同一份）和 `git ls-remote`；空仓库允许读取。
+- **设备检查**：`device.check` 只读取工具、全局 Git 提交身份、代理和本机 SSH 端口的状态，不安装或修改配置。SSH 端口在 Mac 上是 22；Linux 上探测 sshd 配置里写的端口（`/etc/ssh/sshd_config` 和 `sshd_config.d/*.conf`，读不了的文件跳过，没写就是 22），有一个连得上就算通过（服务器常把它改掉，测试机就是这样）。子进程及 TCP 检查各有 3 秒期限；按 Dispatcher 的 HOME/PATH 执行，装好工具后需要重启服务以获得新 PATH。主设备 SSH/仓库检查使用 masters、独立 SSH config（`<根目录>/ssh/config`，与 `access.configure` 写的同一份）和 `git ls-remote`；空仓库允许读取。
 - **授权的写法**：`access.*` 在临时文件写好后替换授权、配置和白名单；只修改带精确 `vibench:<id>` 标记的 authorized_keys 行。生产强制命令为已安装二进制的 `ssh-gate --device <id> --vibench-home '<根目录>'`，读取 `<根目录>/ssh-gate/allow.json`；没有 `--vibench-home` 的旧授权行读 `~/.vibench/ssh-gate`（按 HOME 或 `--home`）。pre-receive hook 同样带 `--vibench-home`，只允许 `vibench/` 分支。
 - **闸门不过根目录守卫**：它由 sshd 拉起、只读，授权行本来就指向已安装的二进制。Git 与 `/usr/bin/rsync` 均按绝对路径执行，不依赖 sshd PATH，也不通过 shell 解释 `SSH_ORIGINAL_COMMAND`。
 - **子设备一侧**：独立 SSH 配置为 `<根目录>/ssh/config`，别名 `vibench-<主设备 id>`。configure 固定授权时的主机公钥，不能自动接受变更。

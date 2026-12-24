@@ -1,6 +1,6 @@
 ---
 created: 2026-11-26
-updated: 2026-12-16
+updated: 2026-12-22
 tags:
   - coordinator
   - foundation
@@ -37,7 +37,7 @@ Router 和 Worker 每开一条新 session，host 都给系统说明补上项目�
 | MCP 服务 | 名字和地址 |
 | 内置工具 | 全部、只读、没有 |
 | 项目的说明和设置 | 加载、不加载 |
-| harness 自带的提问和 plan mode | 关掉。要用户回应的事写在回复里，由 Router 提问 |
+| harness 自带的提问和 plan mode | 关掉。需要用户选择时用 `propose_questions` 提题，等 Router 放行。要用户看一个文件时，交它时写 `for_user`，由 Router 请 |
 
 Composer 按下表给出参数，会话包原样传下去，Dispatcher 只把它翻译成 harness 的选项，不做判断。
 
@@ -61,8 +61,8 @@ Composer 按下表给出参数，会话包原样传下去，Dispatcher 只把它
 | name | 它的名字 |
 | role | 它的 role，和这个 role 的方法 |
 | 现状 | 别的 `active` 的 Worker，每个一行：名字、role、手上的 Task 的短 ID、目录。只有它一个时不出现 |
-| Task | 仅 `open_worker` 带了 Task 的 ID 时附全文 |
-| Router 的话 | 原样 |
+| Task | 仅 `open_worker` 带了 Task 的 ID 或用 `new_task` 新建时附全文 |
+| Router 的话 | 原样，后面接它用 `quote` 引用的原话 |
 
 另加一句说明有哪些 Coordinator 工具，需要时查。Worker 常驻说明按开关交代中途通知和互发消息。普通进度写 Task note，最终结果仍在回合结束时回复。
 
@@ -71,7 +71,7 @@ Composer 按下表给出参数，会话包原样传下去，Dispatcher 只把它
 - **Router 不用把差不多的内容写两遍**：Worker 身上只有名字（D282）。做什么、不能碰什么、什么算做完写在 Task 里，话里写这一次要它做什么。
 - **话和输入**（D284）：Router 写的那段叫 `message`（话），原样送；Composer 把它和上面几项拼成的、真正送进 session 的叫输入（input）。
 - **「现状」是开工那一刻的快照**，之后不更新；要最新的，Worker 自己读 Status。只有后来的知道先来的。
-- Router 每次都要给一段话，可以很短。Task 的 ID 是可选的，程序按 `09-task.md` 判断是否分派。简报本身丢失后，重拼跟在它后面的话时，用当次调用的 assignment 判断是否附提示。简报里的 Task 仍按原规则列出。
+- Router 每次都要给一段话，可以很短，也可以只引用几条原话。Task 的 ID 是可选的，程序按 `09-task.md` 判断是否分派。简报本身丢失后，重拼跟在它后面的话时，用当次调用的 assignment 判断是否附提示。简报里的 Task 仍按原规则列出。
 
 ## Agent 和 Model
 

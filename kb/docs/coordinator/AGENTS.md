@@ -74,7 +74,7 @@ brainstorm-9 改了两个词（2026-11-30）。`foundation/`、`prd.md`、`ui/` 
 
 **最近两天的机制变化**，都写进了 `foundation/`：
 
-- **Decision 收窄**（2026-12-15）：只记用户在聊天或直接谈时做出、后续要遵守的决定。Question 自己保留回答，只有改变或结束已有 Decision 时才另记。Worker 能读 Questions。见 `10-components.md`。
+- **Decision 收窄**（2026-12-15）：不把 Question 的答案抄成 Decision，Worker 能读 Questions。哪些该记见 `10-components.md`「Decision」。
 - **先规划再实现**（2026-12-15）：未定的需求和原因不明的 bug 先交 `plan`，`advisor` 只给 Router 答疑。见 `07-coordinator-worker.md`「role」。
 - **coordinator.yaml**（2026-12-16，已上线）：role 的名单、模型、四项行为和 guidelines 由文件定，项目的整份替换主机的，能中途修改和重新读取。程序只认行为字段，不认 role 的名字。见 `07-coordinator-worker.md`「role」「Agent 和 Model」，计划在 `kb/plans/2026-12-15-coordinator-config.md`。
 - **接管和交回**（2026-12-16，API 119，合入 master，未发布）：在 Worker 的会话里说话默认给 Router 参考，用户明确接管后才私密，交回可以带总结或直接交回。见 `11-main-loop.md`「在 session 里和 Worker 直接谈」，界面见 `ui/03-workers.md`，计划在 `kb/plans/2026-12-16-worker-takeover.md`。
@@ -92,7 +92,7 @@ brainstorm-9 改了两个词（2026-11-30）。`foundation/`、`prd.md`、`ui/` 
 - **D299 的模型来源已更新**。项目 coordinator.yaml 整份替换主机全局配置，未写字段取内置值，不读 Issue 的默认设置。
 - **D300（[2026-12-15 的调整](../../plans/2026-12-15-router-roles-and-planning-first.md)）** 原先由 `advisor` 写 plan。现在它只给 Router 答疑，保留 `Write`（`read_bash_write`），长答复可在 `<VIBENCH_HOME>/coordinators/<ID>/plans/` 里写成 Markdown，提交 Artifact 并回复 ID，别处不写。目录限制靠提示词（D42）。`plan` 按项目惯例写计划，负责调查和拆 Task。
 
-- **D301 一次提一组 Question**：`ask_user` 一次接受 1 到 4 题（`questions[]`），这几题是一组（Question group）：替同一个 Worker 问，或都不替；每题仍是一个 Question，有自己的短 ID 和 `status`，`cancel_question` 仍按题取消；一组只通知一次。用户把一组一起提交，回答是一条 `user.answer` 进 Router，Router 为这一组只醒一次。起因是真实走查里三个问题答了三次，Router 多跑了三个回合。
+- **D301 一次提一组 Question**：`ask_user` 一次接受 1 到 6 题（2026-12-21 调整，由 `questions[]` 新写，或由 `release[]` 原样放行同一 Worker 的待发题），这几题是一组（Question group）：替同一个 Worker 问，或都不替；每题仍是一个 Question，有自己的短 ID 和 `status`，`cancel_question` 仍按题取消；一组只通知一次。用户把一组一起提交，回答是一条 `user.answer` 进 Router，Router 为这一组只醒一次。起因是真实走查里三个问题答了三次，Router 多跑了三个回合。
 - **D302 答题面板，只在面板里答**：「等你回答」条每组一行，点了在 Router 栏下部浮出约三分之一高的答题面板，逐题展开、选中不发出、最后一次提交。Thread 里提问的位置是一张组卡，不再是能作答的答题卡，点了打开面板；Worker 的 session 里同样。
 - **D303 可以跳过**：没答的题不挡提交，Router 收到时那题写着没有回答；跳过的题离开等待，Thread 上标「没回答」，要不要再问由 Router 定。
 - **D304 的选择器已替换**。开工只覆盖 Router 各项。名字卡片展示配置并提供重新读取。

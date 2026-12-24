@@ -1,21 +1,28 @@
-import { artifactByFile } from './components/artifacts.ts';
+import { artifactByFile, artifactFileId } from './components/artifacts.ts';
 import { questionRow, questions } from './components/questions.ts';
+import { readReviews, reviewRequests } from './components/reviews.ts';
 import {
   readTasks,
   readFlags,
   readWorkers,
   readWorker,
   ownerOfSession,
+  ownersOfSessions,
   threadState,
   readThreadPage,
   readEntry,
   blockPlacement,
+  blockPlacements,
   readBlocks,
   tasksWithNotes,
   workerMessage,
+  workerViews,
+  readArtifactAnnotations,
+  readPage,
   readArtifacts,
   entryFiles,
   readReplyFile,
+  questionGroup,
   questionReferences,
   taskEvidence,
 } from './reads.ts';
@@ -24,6 +31,7 @@ import { resolveCaller, type CallerPath } from './tools/caller.ts';
 import { preferenceTools } from './tools/preference-tools.ts';
 import {
   changePreference,
+  followCatalog,
   inspectPreference,
   previewPreference,
   startPreference,
@@ -32,9 +40,17 @@ import {
 export { PreferenceError };
 export { previewModels } from './preference/runtime.ts';
 export { ROUTER_AGENTS } from './preference/router-agents.ts';
+export { resolveModel } from './preference/resolve.ts';
 import { toolsFor } from './tools/table.ts';
 import { coordinatorRow } from './context.ts';
-import { workerMessageTool, notifyRouterTool, workerNoteTool, workTools } from './tools/work-tools.ts';
+import {
+  proposeQuestionsTool,
+  workerMessageTool,
+  notifyRouterTool,
+  workerNoteTool,
+  workerTaskTools,
+  workTools,
+} from './tools/work-tools.ts';
 import { artifactTool } from './tools/artifact-tool.ts';
 import { scheduleDeliveries } from './control/attachments.ts';
 import { scheduleReplyFiles } from './files/reply-files.ts';
@@ -48,7 +64,7 @@ import { scheduleReplyFiles } from './files/reply-files.ts';
 // (src/components/).
 
 import { and, eq } from 'drizzle-orm';
-import { markActive, markRead } from './store.ts';
+import { markActive, markRead, sentEntrySeq } from './store.ts';
 import {
   answerGroup,
   create,
@@ -74,10 +90,11 @@ import {
   type WorkerDisplay,
   switchWorkerSession,
   rename,
+  setQuotaAlerts,
 } from './commands.ts';
-import { nextInputSwitch } from './workers/sessions.ts';
-import { type Ctx, type DeviceFiles, makeCtx, routerContextLimit } from './context.ts';
-import { createReports, pump } from './control/delivery.ts';
+import { nextInputSwitch, workerCounts } from './workers/sessions.ts';
+import { checksInForce, type Ctx, type DeviceFiles, makeCtx, routerContextLimit } from './context.ts';
+import { createReports, deviceConnected, pump } from './control/delivery.ts';
 import { makeKick, tick } from './control/kick.ts';
 import { CLOCKS, type Clock } from './clocks/index.ts';
 import { createHarness, type Harness } from './control/router-harness.ts';
@@ -121,6 +138,14 @@ import type {
   RouterSwitched,
   SwitchReason,
 } from './types.ts';
+import {
+  type SearchInput,
+  type SearchResult,
+  type SearchStart,
+  type SearchViewer,
+  searchHistory,
+  searchThread,
+} from './search.ts';
 import { routerTools } from './tools/router-tools.ts';
 import { overviewTools } from './tools/overview-tools.ts';
 import { overviewCard } from './components/overview-card.ts';
@@ -150,7 +175,9 @@ export {
   type SayOptions,
 } from './commands.ts';
 export type { DeliverableFile, DeliveredFile, DeviceFiles, FileError, FilesResult } from './context.ts';
+export { pageCounts, planMember } from './files/acceptance-page.ts';
 export { mentionedPaths } from './files/mentions.ts';
+export { type ReviewRequest, reviewRequestsOf } from './components/reviews.ts';
 export { resolvePath } from './files/paths.ts';
 export type {
   Attempt,
@@ -174,11 +201,24 @@ export {
   type CoordinatorsHost,
   type CoordinatorsLog,
   type CoordinatorsRefusal,
+  type AgentQuotaWindow,
+  type DeviceBoot,
+  type SessionProcess,
   type Tx,
 } from './host.ts';
 export type { BatchView, StatusRead, ThreadPage } from './reads.ts';
 export type { NoticeCheck, PurgedNotice } from './notices.ts';
 export { THREAD_PAGE } from './reads.ts';
+export {
+  SEARCHED_CALLS,
+  type SearchHit,
+  type SearchInput,
+  type SearchResult,
+  type SearchScope,
+  type SearchStart,
+  type SearchViewer,
+  UNSEARCHED_CALLS,
+} from './search.ts';
 export { markArtifactsCleared } from './store.ts';
 export * from './schema.ts';
 export { ToolRejection, toolJsonSchema } from './tools/table.ts';
@@ -221,15 +261,20 @@ export interface CoordinatorsOptions {
 export interface Coordinators {
   preparePreference(
     target: Pick<CreateInput, 'deviceId' | 'createdBy' | 'cwd'>,
-    provider: Parameters<typeof startPreference>[1],
-    start: Parameters<typeof startPreference>[2],
-  ): Promise<ReturnType<typeof startPreference>>;
+    provider: Parameters<typeof startPreference>[2],
+    start: Parameters<typeof startPreference>[3],
+  ): ReturnType<typeof startPreference>;
   /** What a start with no choices of its own would use, with the host's catalog. Stores nothing. */
   previewPreference(
     target: Parameters<typeof previewPreference>[1],
     catalog: AgentCatalog,
   ): ReturnType<typeof previewPreference>;
   reloadPreference(id: string): Promise<string[]>;
+  /**
+   * The device's models changed: the open Coordinator's words resolved again, with a models_changed record.
+   * Both empty: nothing changed, nothing written. The host calls it for each open one of the device.
+   */
+  followCatalog(id: string, catalog: AgentCatalog): ReturnType<typeof followCatalog>;
   create(input: CreateInput, scope?: CoordinatorTransaction): string;
   question(id: string, n: number): ReturnType<typeof questionRow>;
   questions(id: string): ReturnType<typeof questions>;
@@ -238,6 +283,8 @@ export interface Coordinators {
   markActive(id: string, user: string, at: string): void;
   readMarks(user: string, id?: string): Map<string, number>;
   rename(id: string, title: string): void;
+  /** Turns the quota alerts of the Coordinator on or off (kb/plans/2026-12-23-quota-alert.md). by: the user. */
+  setQuotaAlerts(id: string, on: boolean, by: string): void;
   /** cause: the host ends it by itself, for this reason; the record on the Thread keeps it. */
   end(id: string, cause?: EndCause, scope?: CoordinatorTransaction): { at: string; seq: number };
   reopen(id: string, scope?: CoordinatorTransaction): { at: string; seq: number };
@@ -250,15 +297,34 @@ export interface Coordinators {
   recap(id: string): ReturnType<typeof recapChoices>;
   threadState(id: string): ReturnType<typeof threadState>;
   threadPage(id: string, page?: ThreadPage): ReturnType<typeof readThreadPage>;
+  /**
+   * The words of one Coordinator's Thread, in one of three scopes, newest first (src/search.ts). A RangeError for
+   * a query, a cursor or a limit that is none. For the viewer 'user' also what the Workers wrote in their sessions;
+   * for an Agent never, nor what is hidden from it. start: the entry the host began with words of its own, of which
+   * only the user's are searched.
+   */
+  search(id: string, input: SearchInput, viewer: SearchViewer, start?: SearchStart): SearchResult;
   blockPlacement(id: string, n: number): ReturnType<typeof blockPlacement>;
+  blockPlacements(id: string, ns: number[]): ReturnType<typeof blockPlacements>;
+  artifactFileId(id: string, key: string, path: string): string | undefined;
   artifactByFile(id: string, fileId: string): ReturnType<typeof artifactByFile>;
+  /** Where every file the user was asked to review, or wrote on, stands now, by its number. */
+  reviews(id: string): ReturnType<typeof readReviews>;
+  /** What waits for the user to review it: a request each, the oldest first, with its files still waiting. */
+  reviewRequests(id: string): ReturnType<typeof reviewRequests>;
+  /** What the user wrote on the version, in message order (quote null: on the whole of it); undefined for an unknown one. */
+  artifactAnnotations(id: string, key: string): ReturnType<typeof readArtifactAnnotations>;
+  /** The version as an acceptance or plan page, with what the user last said of earlier ones; undefined: neither. */
+  artifactPage(id: string, key: string): ReturnType<typeof readPage>;
   /** Every version in submission order. */
   artifacts(id: string): ReturnType<typeof readArtifacts>;
   /** user.message attachments and worker.turn_end reply files of these entries. */
   entryFiles(id: string, seqs: number[]): ReturnType<typeof entryFiles>;
   replyFile(id: string, n: number): ReturnType<typeof readReplyFile>;
-  /** Each Question's source entries and materials, and each Task's evidence. */
+  /** Each Question's source entries, materials and the work it was about, and each Task's evidence. */
   questionReferences(id: string): ReturnType<typeof questionReferences>;
+  /** A group of Questions opened, by its `askedEntry`: when it was sent and its answer; null for none. */
+  questionGroup(id: string, group: number): ReturnType<typeof questionGroup>;
   taskEvidence(id: string): ReturnType<typeof taskEvidence>;
   /** Every coordinator, newest first. */
   list(): CoordinatorRow[];
@@ -291,6 +357,8 @@ export interface Coordinators {
    * the files are on the device; tx: the host's transaction that moved their bytes.
    */
   say(coordinatorId: string, text: string, options?: SayOptions): number;
+  /** The seq of the user's message said with this `sendId`, or null; tx: the transaction it may be said in next. */
+  sentEntry(coordinatorId: string, sendId: string, tx?: Tx): number | null;
   /**
    * Cancels the user's words at seq, which neither the Router nor the Worker was given yet; the seq back.
    * Cancelled already: nothing changes. Refused (CoordinatorsError): message_not_found (none, or not the
@@ -328,6 +396,8 @@ export interface Coordinators {
   switchRouterModel(id: string, input: RouterModelInput, by: string): Promise<{ switched: RouterSwitched }>;
   switchRouterSession(id: string, by: string): { switched: RouterSwitched };
   routerContextLimit(row: Pick<CoordinatorRow, 'preference'>, overrideTokens: number | null): ReturnType<typeof routerContextLimit>;
+  /** The working hours and the spans its checks go by: its file's, else the defaults. */
+  checksInForce(row: Pick<CoordinatorRow, 'preference'>): ReturnType<typeof checksInForce>;
   setRouterSwitchThreshold(id: string, input: RouterThresholdInput): void;
   callTool(caller: ToolCaller, name: string, args: unknown): ToolResult;
   /** callTool for a tool that may wait (submit_artifact); the same as callTool for any other. */
@@ -338,7 +408,10 @@ export interface Coordinators {
   flags(id: string): ReturnType<typeof readFlags>;
   workers(id: string, archived?: boolean): ReturnType<typeof readWorkers>;
   worker(id: string, name: string): ReturnType<typeof readWorker>;
+  workerViews(id: string): ReturnType<typeof workerViews>;
+  workerCounts(ids: readonly string[]): ReturnType<typeof workerCounts>;
   ownerOfSession(sid: string): ReturnType<typeof ownerOfSession>;
+  ownersOfSessions(sids: readonly string[]): ReturnType<typeof ownersOfSessions>;
   toolsFor(caller: ToolCaller): RouterToolInfo[];
   resolveCaller(id: string, path: CallerPath, sessionId: string): ReturnType<typeof resolveCaller>;
   mcp(id: string, path: CallerPath, sessionId: string, body: unknown): ReturnType<typeof mcp>;
@@ -354,6 +427,11 @@ export interface Coordinators {
     settle(coordinatorId: string, id: number, as: NoticeSettlement, at: Date): boolean;
     purge(cutoff: Date, also?: (tx: Tx, gone: PurgedNotice[]) => void): PurgedNotice[];
   };
+  /**
+   * The device said hello, and deviceBoot answers by it; before any input goes to it. What still waits to go to a
+   * Router there and was written before the device restarted gets the fact.
+   */
+  deviceConnected(deviceId: string): void;
   /** At start: a look at every open coordinator. */
   recover(): void;
   /** Every few seconds: looks again where something may have been missed. */
@@ -403,11 +481,12 @@ export function createCoordinators(host: CoordinatorsHost, options: Coordinators
     ctx.tools.set(tool.name, tool);
   for (const tool of [
     workerNoteTool(ctx),
+    proposeQuestionsTool(ctx),
     workerMessageTool(ctx),
     notifyRouterTool(ctx),
     artifactTool(ctx),
     ...routerTools(ctx, true).filter((t) => !t.sideEffect),
-    ...work.filter((t) => ['create_task', 'drop_task'].includes(t.name)),
+    ...workerTaskTools(ctx),
   ])
     ctx.workerTools.set(tool.name, tool);
   for (const tool of [...ctx.workerTools.values(), ...routerTools(ctx, true, true).filter((t) => !t.sideEffect)])
@@ -422,17 +501,17 @@ export function createCoordinators(host: CoordinatorsHost, options: Coordinators
   const sessions = host.sessions;
   const unsubscribe = sessions?.onEvent(OWNER, (event) => onSessionEvent(ctx, sessions, harness, event));
   return {
-    async preparePreference(target, provider, start) {
-      return startPreference(await inspectPreference(ctx, target, provider), provider, start);
-    },
+    preparePreference: (target, provider, start) => startPreference(ctx, target, provider, start),
     previewPreference: (target, catalog) => previewPreference(ctx, target, catalog),
     async reloadPreference(id) {
       const row = coordinatorRow(ctx.db, id);
       if (!row) throw new CoordinatorsError('not_found', 'Coordinator 不存在');
       if (row.status !== 'open') throw new PreferenceError('ended', '这个 Coordinator 已经结束');
-      const data = await inspectPreference(ctx, row, row.defaults.router.provider);
+      const data = await inspectPreference(ctx, row, row.defaults.router.provider, 'live');
       return ctx.db.transaction((tx) => changePreference(ctx, tx, id, data).dropped);
     },
+    followCatalog: (id, catalog) => ctx.db.transaction((tx) => followCatalog(ctx, tx, id, catalog)),
+    deviceConnected: (deviceId) => ctx.db.transaction((tx) => deviceConnected(ctx, tx, deviceId)),
     create: (input, scope) => create(ctx, input, scope),
     list: () => listCoordinators(host.db),
     get: (coordinatorId) => getCoordinator(host.db, coordinatorId),
@@ -460,10 +539,11 @@ export function createCoordinators(host: CoordinatorsHost, options: Coordinators
       return new Map(rows.map((row) => [row.coordinatorId, row.seq]));
     },
     rename: (id, title) => rename(ctx, id, title),
+    setQuotaAlerts: (id, on, by) => setQuotaAlerts(ctx, id, on, by),
     end: (id, cause, scope) => end(ctx, id, cause, scope),
     reopen: (id, scope) => reopen(ctx, id, scope),
     blocks: (id, ns) => readBlocks(ctx.db, id, ns),
-    tasksWithNotes: (id) => tasksWithNotes(ctx.db, id),
+    tasksWithNotes: (id) => tasksWithNotes(ctx.db, id, ctx.now()),
     workerMessage: (id, name) => workerMessage(ctx.db, id, name),
     entry: (id, seq) => readEntry(ctx.db, id, seq),
     overviewCard: (id) => overviewCard(ctx.db, id),
@@ -471,14 +551,26 @@ export function createCoordinators(host: CoordinatorsHost, options: Coordinators
     recap: (id) => recapChoices(ctx.db, id),
     threadState: (id) => threadState(ctx.db, id),
     threadPage: (id, page) => readThreadPage(ctx.db, id, page),
+    search: (id, input, viewer, start) =>
+      viewer === 'user'
+        ? searchHistory(ctx.db, host.sessions, { coordinatorId: id, input, start })
+        : searchThread(ctx.db, { coordinatorId: id, input, viewer, start }),
     blockPlacement: (id, n) => blockPlacement(ctx.db, id, n),
+    blockPlacements: (id, ns) => blockPlacements(ctx.db, id, ns),
+    artifactFileId: (id, key, path) => artifactFileId(ctx.db, id, key, path),
     artifactByFile: (id, fileId) => artifactByFile(ctx.db, id, fileId),
+    artifactAnnotations: (id, key) => readArtifactAnnotations(ctx.db, id, key),
+    artifactPage: (id, key) => readPage(ctx.db, id, key),
+    reviews: (id) => readReviews(ctx.db, id),
+    reviewRequests: (id) => reviewRequests(ctx.db, id),
     artifacts: (id) => readArtifacts(ctx.db, id),
     entryFiles: (id, seqs) => entryFiles(ctx.db, id, seqs),
     replyFile: (id, n) => readReplyFile(ctx.db, id, n),
     questionReferences: (id) => questionReferences(ctx.db, id),
+    questionGroup: (id, group) => questionGroup(ctx.db, id, group),
     taskEvidence: (id) => taskEvidence(ctx.db, id),
     say: (coordinatorId, text, options) => say(ctx, coordinatorId, text, options),
+    sentEntry: (coordinatorId, sendId, tx = ctx.db) => sentEntrySeq(tx, coordinatorId, sendId),
     handBack: (id, name, summary) => handBack(ctx, id, name, summary),
     takeOver: (id, name) => takeOver(ctx, id, name),
     archiveWorker: (id, name) => archiveWorker(ctx, id, name),
@@ -493,19 +585,24 @@ export function createCoordinators(host: CoordinatorsHost, options: Coordinators
       const row = coordinatorRow(ctx.db, id);
       if (!row) throw new CoordinatorsError('not_found', 'Coordinator 不存在');
       if (row.status !== 'open') throw new PreferenceError('ended', '这个 Coordinator 已经结束');
-      return switchRouterModel(ctx, id, input, by, await inspectPreference(ctx, row, row.defaults.router.provider));
+      const inspection = await inspectPreference(ctx, row, row.defaults.router.provider, 'live');
+      return switchRouterModel(ctx, id, input, by, inspection);
     },
     switchRouterSession: (id, by) => switchRouterSession(ctx, id, by),
     routerContextLimit: (row, override) => routerContextLimit(ctx, row, override),
+    checksInForce: (row) => checksInForce(ctx, row),
     setRouterSwitchThreshold: (id, input) => setRouterSwitchThreshold(ctx, id, input),
     callTool: (caller, name, args) => callTool(ctx, caller, name, args),
     callToolAsync: (caller, name, args) => callToolAsync(ctx, caller, name, args),
     routerTools: () => [...ctx.tools.values()].map(toolInfo),
-    tasks: (id) => readTasks(ctx.db, id),
-    flags: (id) => readFlags(ctx.db, id),
+    tasks: (id) => readTasks(ctx.db, id, ctx.now()),
+    flags: (id) => readFlags(ctx.db, id, ctx.now()),
     workers: (id, archived) => readWorkers(ctx, ctx.db, id, archived),
     worker: (id, name) => readWorker(ctx, ctx.db, id, name),
+    workerViews: (id) => workerViews(ctx, ctx.db, id),
+    workerCounts: (ids) => workerCounts(ctx, ctx.db, ids),
     ownerOfSession: (sid) => ownerOfSession(ctx.db, sid),
+    ownersOfSessions: (sids) => ownersOfSessions(ctx.db, sids),
     toolsFor(caller) {
       const who = resolveCaller(ctx, ctx.db, caller.coordinatorId, caller.sessionId);
       return who.ok

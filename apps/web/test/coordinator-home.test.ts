@@ -180,6 +180,19 @@ describe('Router 要不要人管看 attention 里有没有它（10a）', () => {
     ]);
   });
 
+  it('请你审阅的一条：标题写第一个，另外几个写个数；第二行写要看什么，没写就用 Coordinator 补的那句', () => {
+    const asked = (forUser: string | null, note: string | null, ...more: string[]) => {
+      const artifacts = ['截图', ...more].map((title, index) => ({ id: `A${index + 3}-1`, title, forUser }));
+      const review = { kind: 'review', entry: 12, artifacts, note, since: at(15) } as const;
+      const [item] = inboxGroups([coordRow('c1', { attention: [review] })], NOW)[0]!.items;
+      return [item!.title, item!.sub, item!.target];
+    };
+    const target = { kind: 'review', artifact: 'A3-1' };
+    expect(asked('按钮的文字', '看完就发', '说明', '日志')).toEqual(['截图，另有 2 个文件', '要你看：按钮的文字', target]);
+    expect(asked(null, '看完就发')).toEqual(['截图', '看完就发', target]);
+    expect(asked(null, null)).toEqual(['截图', '等你审阅', target]);
+  });
+
   it('final 的停下：红色「Coordinator 停下了」，等你的数字不含它', () => {
     const row = coordRow('c1', { router: stopped, attention: [routerItem, flag] });
     expect(homeRow(row, NOW)).toMatchObject({ icon: 'error', wait: { text: 'Coordinator 停下了', tone: 'red' } });

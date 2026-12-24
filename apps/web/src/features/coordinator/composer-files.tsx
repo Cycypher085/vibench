@@ -92,7 +92,7 @@ export function useComposition(begin: () => () => void) {
 
 export function useComposerFiles(
   field: RefObject<HTMLTextAreaElement | null>,
-  draft: Pick<ComposerDraft, 'text' | 'attachments'> & Partial<Pick<ComposerDraft, 'sending'>>,
+  draft: Pick<ComposerDraft, 'text' | 'attachments'> & Partial<Pick<ComposerDraft, 'front'>>,
   onDraft: (text: string) => void,
   attachments: AttachmentDraft | undefined,
   /** `onCaret`: the caret was moved for words put in front of it. */
@@ -103,18 +103,19 @@ export function useComposerFiles(
   const [refused, setRefused] = useState<{ name: string; reason: string }[]>([]);
   const [dragging, setDragging] = useState(false);
   const hold = sendHold(draft);
-  // A send that failed puts its words back in front of what is being written: the caret stays in the
-  // words it was in, where the browser would leave it at the end.
+  // Words taken back come in front of what is being written: the caret stays in the words it was in, where
+  // the browser would leave it at the end.
   const drawn = useRef(draft);
   const { onCaret } = options;
   useLayoutEffect(() => {
     const before = drawn.current;
     drawn.current = draft;
     const at = lastSelection.current;
-    if (!before.sending || draft.sending || draft.text === before.text || !at) return;
-    // Another draft shown in this input, not this one with its words back.
-    if (!draft.text.startsWith(before.sending.text) || !draft.text.endsWith(before.text)) return;
-    const moved = (offset: number) => draft.text.length - before.text.length + Math.min(offset, before.text.length);
+    const front = (draft.front ?? 0) - (before.front ?? 0);
+    // Or another draft is shown in this input, and not this one with words back.
+    if (front <= 0 || !at || draft.text.length !== front + before.text.length || !draft.text.endsWith(before.text))
+      return;
+    const moved = (offset: number) => front + Math.min(offset, before.text.length);
     const selection = { start: moved(at.start), end: moved(at.end) };
     lastSelection.current = selection;
     onCaret?.(selection.start);

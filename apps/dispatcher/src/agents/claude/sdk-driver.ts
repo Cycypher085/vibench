@@ -3,7 +3,6 @@
 // test that guards it), kb/notes/2026-09-28-tech-verification.md and apps/dispatcher/AGENTS.md.
 import {
   query,
-  type AccountInfo,
   type CanUseTool,
   type McpHttpServerConfig,
   type Options,
@@ -17,14 +16,28 @@ import { ClaudeGuard } from './guard.ts';
 import { spawnClaude } from './process.ts';
 import type { RecordProcess } from '../../orphans.ts';
 import { claudeEnvironment } from './proxy.ts';
-import { CLAUDE_AUTH_UNAVAILABLE, claudeAuthLaunch, withoutClaudeAuth, type ClaudeAuthLaunch } from './auth.ts';
+import { authSettings, prepareClaudeAuth, safeSdkError, withoutClaudeAuth, type ClaudeAuthLaunch } from './auth.ts';
+import { ClaudeInspector } from './inspect.ts';
 import { redactClaudeMessage, redactNativeId, redactToolInput, redactToolName } from './message-redaction.ts';
 import { claudeRuntimeOptions, withRuntimeEnv, type ClaudeRuntimeOptions } from './runtime.ts';
 import { agentEnvironment } from '../environment.ts';
+import { killGuard } from '../kill-guard.ts';
+import { claudeShell, inFront, SHELL_VARIABLE, yieldingShell } from '../priority.ts';
+import { agentVersion, updateAgent, type CommandLine } from '../maintenance.ts';
+import { claudeReleases } from '../releases.ts';
 import { assertMcpCredentials, mcpHosts } from '../mcp.ts';
 import { randomUUID, type UUID } from 'node:crypto';
 import { statSync } from 'node:fs';
-import type { AgentInspection, JsonObject, McpServer, ResumeHandle, SessionImage } from '@vibench/protocol';
+import { join } from 'node:path';
+import type {
+  AgentInspection,
+  AgentUpdateReport,
+  AgentVersionReport,
+  JsonObject,
+  McpServer,
+  ResumeHandle,
+  SessionImage,
+} from '@vibench/protocol';
 import type { EventPayload } from '@vibench/sessions';
 import { CommandError } from '../../errors.ts';
 import type { Logger } from '../../log.ts';
@@ -62,6 +75,7 @@ const STDERR_LIMIT = 64 * 1024;
 /** Claude implementation; registry selects it, callers only depend on AgentDriver. */
 export class SdkDriver implements AgentDriver {
   readonly agent = 'claude' as const;
+  private readonly inspector: ClaudeInspector;
   create(options: OpenOptions, onEvent: EventListener): Promise<AgentSession> { return this.open(options, onEvent); }
   resume(handle: ResumeHandle, options: OpenOptions, onEvent: EventListener): Promise<AgentSession> {
     if (handle.agent !== this.agent) return Promise.reject(new DriverStartError('spawn_failed', 'resume agent mismatch'));
@@ -80,142 +94,45 @@ export class SdkDriver implements AgentDriver {
     /** Paces the MCP status lookup before session.started (v23); tests give a fake one. */
     private readonly mcpClock: McpStatusClock = realClock,
     private readonly stateDir?: string,
-  ) {}
+    /** Where the latest version is published; tests give their own. */
+    private readonly releases?: string,
+  ) {
+    this.inspector = new ClaudeInspector({ claudePath, queryFactory, guard: this.guard, proxy: this.proxy, record, stateDir, log });
+  }
 
   /** Cancelled (deadline, lost connection, shutdown) is agent_timeout, as for Codex: not the SDK's own error. */
   async inspect(signal: AbortSignal, options?: InspectOptions): Promise<AgentInspection> {
-    return this.inspectWith(signal, options).catch((error: unknown) => {
+    return this.inspector.inspect(signal, options).catch((error: unknown) => {
       if (signal.aborted && !(error instanceof CommandError))
         throw new CommandError('agent_timeout', 'Claude inspection cancelled');
       throw error;
     });
   }
 
-  private async inspectWith(signal: AbortSignal, options?: InspectOptions): Promise<AgentInspection> {
+  close(): Promise<void> {
+    return this.inspector.close();
+  }
+
+  async version(signal: AbortSignal): Promise<AgentVersionReport> {
+    return this.maintain((line) => agentVersion(line, signal));
+  }
+
+  async update(signal: AbortSignal): Promise<AgentUpdateReport> {
+    return this.maintain((line) => updateAgent(line, signal));
+  }
+
+  /** Every process of it is a Claude process: refused while paused, ended by a halt, behind the proxy. */
+  private async maintain<T>(run: (line: CommandLine) => Promise<T>): Promise<T> {
     this.guard.assertAllowed();
-    const path = this.claudePath();
-    if (!path || !statSync(path, { throwIfNoEntry: false })?.isFile()) return { agent: this.agent, installed: false, authenticated: false, models: [], error: { code: 'agent_not_found', message: 'claude was not found' } };
-    signal.throwIfAborted();
     const env = claudeEnvironment(this.proxy, withoutClaudeAuth(agentEnvironment()));
-    const versionProcess = spawnClaude(path, ['--version'], { env }, this.guard, this.record);
-    versionProcess.stderr.resume();
-    const versionResult = new Promise<void>((resolve, reject) => {
-      versionProcess.once('error', reject);
-      versionProcess.once('close', () => resolve());
+    const start: CommandLine['start'] = (command, args, options) =>
+      spawnClaude(command, args, options, this.guard, this.record);
+    const latest = claudeReleases(env, this.releases);
+    return run({ agent: this.agent, path: this.claudePath(), start, env, latest }).catch((error: unknown) => {
+      // A halt meanwhile ended the process: say that, not how the process ended.
+      this.guard.assertAllowed();
+      throw error;
     });
-    const stopVersion = () => versionProcess.kill('SIGKILL');
-    signal.addEventListener('abort', stopVersion, { once: true });
-    let versionText = '';
-    versionProcess.stdout.setEncoding('utf8').on('data', (chunk: string) => (versionText += chunk));
-    try {
-      await versionResult;
-    } finally {
-      signal.removeEventListener('abort', stopVersion);
-    }
-    signal.throwIfAborted();
-    const version = versionText.trim().split(/\s+/)[0];
-    const abort = new AbortController();
-    const input = new InputQueue();
-    let exited: Promise<void> = Promise.resolve();
-    let child: ReturnType<typeof spawnClaude> | undefined;
-    let inspection: Query | undefined;
-    this.guard.assertAllowed();
-    const auth = this.prepareAuth(options?.claudeAuth);
-    const cancelled = Promise.withResolvers<never>();
-    const cancel = () => cancelled.reject(new Error('Claude inspection cancelled'));
-    try {
-      signal.addEventListener('abort', cancel, { once: true });
-      try {
-        inspection = this.queryFactory({
-          prompt: input,
-          options: {
-            env,
-            settings: authSettings(auth, this.proxy),
-            pathToClaudeCodeExecutable: path,
-            abortController: abort,
-            settingSources: ['user'],
-            persistSession: false,
-            spawnClaudeCodeProcess: ({ command, args, cwd, env, signal }) => {
-              const process = spawnClaude(
-                command,
-                args,
-                { cwd, env: claudeEnvironment(this.proxy, withoutClaudeAuth(env)), signal },
-                this.guard,
-                this.record,
-              );
-              child = process;
-              process.stderr.resume();
-              process.on('error', () => {});
-              exited = new Promise((resolve) => process.once('close', () => resolve()));
-              return process;
-            },
-          },
-        });
-        // Race the control requests so even a late SDK reply cannot keep an aborted probe alive.
-        if (signal.aborted) cancel();
-        const query = inspection;
-        const accountAndModels = async () => {
-          await query.initializationResult();
-          signal.throwIfAborted();
-          const account = await query.accountInfo();
-          signal.throwIfAborted();
-          return { account, rows: await query.supportedModels() };
-        };
-        const { account, rows } = await Promise.race([cancelled.promise, accountAndModels()]);
-        signal.throwIfAborted();
-        const authenticated = matchesAccountSource(account, auth.apiKey);
-        const label = account.email || account.organization;
-        const models = rows.map((m) => {
-          const id = auth.redactText(m.resolvedModel ?? m.value);
-          return [
-            id,
-            {
-              id,
-              displayName: auth.redactText(m.displayName),
-              isDefault: false,
-              efforts: auth.redact(m.supportedEffortLevels ?? []),
-            },
-          ] as const;
-        });
-        return {
-          agent: this.agent,
-          installed: true,
-          version: version && auth.redactText(version),
-          authenticated,
-          account: auth.apiKey
-            ? { label: 'API Key' }
-            : authenticated && label
-              ? { label, ...(account.subscriptionType && { plan: account.subscriptionType }) }
-              : null,
-          models: [...new Map(models).values()],
-          ...(!authenticated && {
-            error: {
-              code: 'agent_not_authenticated',
-              message: auth.apiKey
-                ? 'Claude did not report the configured API key helper as its authentication source'
-                : 'Run claude login on the device',
-            },
-          }),
-        };
-      } finally {
-        signal.removeEventListener('abort', cancel);
-        input.end();
-        try {
-          if (signal.aborted) abort.abort();
-          inspection?.close();
-        } catch (error) {
-          await child?.stopGroup();
-          throw error;
-        } finally {
-          if (!inspection || signal.aborted) await child?.stopGroup();
-          await exited;
-        }
-      }
-    } catch (error) {
-      throw safeSdkError(error, auth);
-    } finally {
-      auth.cleanup();
-    }
   }
 
   private async open(options: OpenOptions, onEvent: EventListener, resumeId?: string): Promise<AgentSession> {
@@ -228,7 +145,7 @@ export class SdkDriver implements AgentDriver {
     this.guard.assertAllowed();
     options.signal?.throwIfAborted();
     const { claudeAuth, ...sessionOptions } = options;
-    const auth = this.prepareAuth(claudeAuth);
+    const auth = prepareClaudeAuth(claudeAuth, this.stateDir);
     try {
       const session = new SdkSession(
         path,
@@ -243,6 +160,7 @@ export class SdkDriver implements AgentDriver {
         auth,
         this.mcpClock,
         this.record,
+        this.stateDir,
       );
       await session.ready;
       return session;
@@ -251,38 +169,6 @@ export class SdkDriver implements AgentDriver {
       throw error;
     }
   }
-
-  private prepareAuth(auth: InspectOptions['claudeAuth']): ClaudeAuthLaunch {
-    try {
-      return claudeAuthLaunch(auth, this.stateDir);
-    } catch {
-      throw new CommandError('capability_unavailable', CLAUDE_AUTH_UNAVAILABLE);
-    }
-  }
-}
-
-function authSettings(auth: ClaudeAuthLaunch, proxy: string, direct?: string[]) {
-  return {
-    apiKeyHelper: auth.apiKeyHelper,
-    env: claudeEnvironment(proxy, auth.settingsEnv, direct) as Record<string, string>,
-  };
-}
-
-/** accountInfo describes credential selection. It never proves that a Messages request succeeded. */
-function matchesAccountSource(account: AccountInfo, apiKey: boolean): boolean {
-  const { apiProvider, apiKeySource, tokenSource, email, subscriptionType } = account;
-  if (apiProvider && apiProvider !== 'firstParty') return false;
-  const noToken = !tokenSource || tokenSource === 'none';
-  if (apiKey) return apiKeySource === 'apiKeyHelper' && (noToken || tokenSource === 'apiKeyHelper');
-  if (apiKeySource && apiKeySource !== 'none') return false;
-  return tokenSource === 'claude.ai' || tokenSource === 'oauth' || Boolean(noToken && email && subscriptionType);
-}
-
-function safeSdkError(error: unknown, auth: ClaudeAuthLaunch): unknown {
-  if (!auth.apiKey) return error;
-  if (error instanceof CommandError)
-    return new CommandError(error.code, auth.redactText(error.message), error.detail && auth.redactText(error.detail));
-  return new Error(auth.redactText(error instanceof Error ? error.message : String(error)));
 }
 
 interface ProcessExit {
@@ -333,6 +219,7 @@ class SdkSession implements AgentSession {
     private readonly auth: ClaudeAuthLaunch,
     private readonly mcpClock: McpStatusClock,
     private readonly record?: RecordProcess,
+    stateDir?: string,
   ) {
     this.input = new InputQueue(() => this.guard.assertAllowed());
     this.nativeId = resumeId ?? randomUUID();
@@ -341,7 +228,9 @@ class SdkSession implements AgentSession {
     // session's env and the runtime's, so neither can change them.
     this.runtime = options.claudeRuntime && claudeRuntimeOptions(options.claudeRuntime);
     this.direct = mcpHosts(options.mcpServers);
-    const inherited = agentEnvironment(options.env);
+    const own = agentEnvironment(options.env);
+    const defaults = { ...mcpWait(options.mcpServers), ...commandShell(own, log, stateDir) };
+    const inherited = { ...defaults, ...own, ...killGuard(own, log, stateDir) };
     this.env = {
       ...claudeEnvironment(
         proxy,
@@ -652,6 +541,8 @@ class SdkSession implements AgentSession {
       }
     }
     this.followSessionId(message);
+    // Several a second while it thinks. Nothing shows them, and each one passed on is written, synced and pushed.
+    if (message.type === 'system' && message.subtype === 'thinking_tokens') return;
     this.emit({ type: 'message', message: redactClaudeMessage(message, this.auth) });
   }
 
@@ -765,6 +656,27 @@ function startOptions(options: OpenOptions, runtimeDisallowed: string[]): Option
   if (options.systemPrompt !== undefined) result.systemPrompt = options.systemPrompt;
   if (options.interactive === false) result.disallowedTools = [...runtimeDisallowed, ...INTERACTION_TOOLS];
   return result;
+}
+
+/**
+ * With an MCP server of ours the Agent SDK makes the first turn wait for the user's as well, up to 30 s, which it
+ * does not without one (claude-code-behavior.md N18). Ours is connected before the start is reported (mcpServers()),
+ * the others' tools appear when they are. Only a default: what the user has set wins.
+ */
+function mcpWait(servers: McpServer[] | undefined): Record<string, string> {
+  return servers?.length ? { CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '0' } : {};
+}
+
+/**
+ * The commands of the Bash tool, and all they start, give way to claude and to the user's programs. Only a default as
+ * well. If claude cannot use the file it picks a shell by itself: the commands then run at claude's own priority.
+ */
+function commandShell(env: Record<string, string | undefined>, log: Logger, stateDir?: string): Record<string, string> {
+  const shell = inFront() && claudeShell(env);
+  if (!shell || !stateDir) return {};
+  const file = yieldingShell(shell, join(stateDir, 'shells'));
+  if (!file) log.warn('the commands of claude do not give way: its shell file would be outside of the state directory', { shell });
+  return file ? { [SHELL_VARIABLE]: file } : {};
 }
 
 /**

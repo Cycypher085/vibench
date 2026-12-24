@@ -1,0 +1,1562 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Status 在弹窗里看全文</title>
+<style>
+/* ===== 原型页面自己的样式（不属于产品） ===== */
+*, *::before, *::after { box-sizing: border-box; border: 0 solid; }
+* { margin: 0; padding: 0; }
+button { font: inherit; color: inherit; background: none; border-radius: 0; text-align: inherit; cursor: pointer; }
+h1, h2, h3 { font: inherit; }
+ul, ol { list-style: none; }
+body { background: #eceae6; color: #1d1d1d; font: 15px/1.6 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif; -webkit-font-smoothing: antialiased; }
+.doc { max-width: 1148px; margin: 0 auto; padding: 32px 24px 96px; }
+.doc > header h1 { font-size: 25px; font-weight: 650; line-height: 1.3; }
+.doc > header p { margin-top: 6px; max-width: 760px; color: #55524c; }
+.sect { margin-top: 44px; }
+.sect > h2 { font-size: 19px; font-weight: 650; }
+.sect > p { margin: 4px 0 16px; max-width: 760px; color: #55524c; }
+.bar { margin: 16px 0 12px; font-size: 13.5px; color: #55524c; }
+.seg { display: inline-flex; padding: 2px; border-radius: 9px; background: #dcd9d3; }
+.seg button { padding: 3px 12px; border-radius: 7px; }
+.seg button[aria-pressed='true'] { background: #fff; color: #1d1d1d; box-shadow: 0 1px 2px rgb(0 0 0 / 14%); }
+.cols { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.cols > div { width: var(--w, 280px); max-width: 100%; }
+.cols h3 { font-size: 14px; font-weight: 600; }
+.cols h3 + p { margin-bottom: 8px; min-height: 42px; font-size: 13px; line-height: 21px; color: #55524c; }
+.frame { position: relative; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px rgb(0 0 0 / 10%), 0 10px 26px rgb(0 0 0 / 7%); }
+/* 产品的 .crd 是整页三栏，这里只放左边一栏。--win 是窗口的高 */
+.frame .crd.page { display: block; min-width: 0 !important; min-height: 0; height: var(--win); container-type: normal; }
+.frame .crd.page > .col { height: 100%; }
+.frame.window .crd.page { display: grid; grid-template-columns: 280px 1px minmax(0, 1fr); }
+.frame .crd.mobile > .left { position: static; visibility: visible; }
+.rest { min-width: 0; display: grid; grid-template-rows: 52px 1fr auto; }
+.rest header { display: flex; align-items: center; padding: 0 16px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+.rest .lines { padding: 26px 32px; display: grid; gap: 12px; align-content: start; }
+.rest .lines i { display: block; height: 11px; border-radius: 6px; background: var(--fill); }
+.rest .say { margin: 0 24px 20px; height: 74px; border: 1px solid var(--line); border-radius: 14px; }
+/* 弹窗的外壳照产品的 DetailDialog（那里用 Tailwind 写） */
+.over { position: absolute; inset: 0; z-index: 20; background: rgb(0 0 0 / 35%); display: grid; place-items: center; }
+.dlg { display: flex; flex-direction: column; width: 600px; max-width: 100%; max-height: 88%; overflow: hidden; border-radius: 16px; background: #fff; color: #171717; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 10%), 0 8px 10px -6px rgb(0 0 0 / 10%); outline: none; font-size: 14px; }
+.phone .over { place-items: end stretch; }
+.phone .dlg { width: 100%; border-radius: 16px 16px 0 0; animation: up 0.18s ease-out; }
+@keyframes up { from { transform: translateY(40px); opacity: 0; } }
+.dlg > header { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 20px; border-bottom: 1px solid #e5e5e5; }
+.dlg > header h2 { font-size: 15px; font-weight: 600; }
+.dlg > header .st8 { font-size: 13px; color: #737373; }
+.dlg > header .x { margin-left: auto; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; }
+.dlg > header :is(.x, .back):hover { background: #f5f5f5; }
+.dlg > header .back { display: inline-flex; align-items: center; gap: 5px; height: 30px; margin-left: -10px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: #525252; }
+.rec { min-height: 0; overflow-y: auto; padding: 20px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rec h3 { margin-bottom: 14px; font-size: 17px; line-height: 1.4; font-weight: 600; }
+[data-theme='dark'] .dlg { background: #262626; color: #f5f5f5; }
+[data-theme='dark'] .dlg > header { border-color: #404040; }
+[data-theme='dark'] .dlg > header :is(.st8, .back) { color: #a3a3a3; }
+[data-theme='dark'] .dlg > header :is(.x, .back):hover { background: #404040; }
+@media (width < 700px) { .doc { padding-inline: 14px; } .frame.window .crd.page { grid-template-columns: 280px 1px minmax(0, 1fr); } }
+
+/* ===== 产品现有的样式，构建时从 apps/web/src/features 原样带进来 ===== */
+/* The Coordinator work page, after the canvas (kb/docs/coordinator/design/canvas/project/coord.css).
+   Its own look, not DESIGN.md's (brainstorm-6 D148): neutral greys, colour for Worker tool names and states — amber asks
+   for you, red is an error, blue a reference you can follow. Every rule sits under .crd, so nothing
+   leaks into the rest of the app; dark follows <html data-theme>. */
+.crd {
+  --bg: #ffffff;
+  --pop: #ffffff;
+  --fill: #f3f3f3;
+  --fill-hover: #e9e9e9;
+  --raise: #ffffff;
+  --row-hover: #f5f5f5;
+  --line: #e8e8e8;
+  --conn: #d2d2d2;
+  --text-1: #1d1d1d;
+  --text-2: #6e6e6e;
+  --text-3: #8f8f8f;
+  --green: #2e9b58;
+  --amber: #b97d06;
+  --red: #d23f3f;
+  --red-fill: #fdecec;
+  --blue: #2a6bd1;
+  --blue-fill: #e9f0fc;
+  --blue-line: rgba(42, 107, 209, 0.32);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  color-scheme: light;
+  background: var(--bg);
+  color: var(--text-1);
+  font: 14px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+  height: 100%;
+  min-height: 560px;
+  display: grid;
+  grid-template-columns: 280px 1px minmax(0, 1fr) 1px 440px;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+  position: relative;
+}
+/* Three columns need this much: 280 + 440 beside a middle that still holds its bar and input. A
+   narrower desktop window scrolls sideways (CoordinatorFrame), the middle column in view first. */
+.crd:not(.home, .issue-dialog, .rc-pop, .tip, .qd) { min-width: 1024px; }
+[data-theme='dark'] .crd {
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --bg: #1b1b1b;
+  --pop: #242424;
+  --fill: #2a2a2a;
+  --fill-hover: #333333;
+  --raise: #3a3a3a;
+  --row-hover: #232323;
+  --line: #2e2e2e;
+  --conn: #474747;
+  --text-1: #ececec;
+  --text-2: #9b9b9b;
+  --text-3: #767676;
+  --green: #5cbf72;
+  --amber: #e1a63a;
+  --red: #ef6b6b;
+  --red-fill: rgba(239, 107, 107, 0.16);
+  --blue: #8ab4f8;
+  --blue-fill: rgba(138, 180, 248, 0.14);
+  --blue-line: rgba(138, 180, 248, 0.4);
+  color-scheme: dark;
+}
+.crd *, .crd *::before, .crd *::after { box-sizing: border-box; }
+/* What opens on hover (HoverTip.tsx): a hint over the page, a panel within it. */
+.crd.tip, .crd .tip { border: 1px solid var(--line); border-radius: 10px; background: var(--pop); color: var(--text-1); box-shadow: var(--shadow); }
+.crd.tip, .crd .worker-facts { display: block; width: auto; max-width: min(360px, calc(100vw - 16px)); height: auto; min-height: 0; padding: 7px 11px; font-size: 13px; line-height: 20px; white-space: pre-line; overflow-wrap: anywhere; }
+.crd .tip-sub { display: block; color: var(--text-2); }
+.crd .tip-when { display: block; margin-top: 3px; font-size: 12px; line-height: 18px; color: var(--text-2); }
+.crd .tip-waits { color: var(--amber); }
+.crd .worker-facts .mention-worker { display: grid; place-items: center; float: right; width: 26px; height: 26px; margin: -3px -4px -3px 10px; color: var(--text-2); border-radius: 6px; }
+.crd .mention-worker:is(:hover, :focus-visible) { background: var(--fill-hover); color: var(--text-1); }
+.crd .worker-facts .mention-worker[aria-disabled="true"] { cursor: not-allowed; background: none; color: var(--text-3); opacity: 0.65; }
+/* The page keeps the reader's place itself (use-scroll-anchor.ts), so the browser is not to move it too. */
+.crd .th-scroll, .crd .session-scroll { overflow-anchor: none; }
+.crd .th-more { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 6px 0; font-size: 12px; color: var(--text-3); }
+.crd .th-more .lnk, .crd .th-entry > .lnk { color: var(--blue); font-size: 12px; }
+.crd .th-entry { display: flex; flex-direction: column; }
+.crd .th-entry > .lnk { align-self: flex-start; }
+.crd .cmd-err { margin: 0 0 8px; color: var(--red); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.crd .cmd-err.in-list { padding: 6px 12px; }
+.crd .cmd-err.in-menu { margin: 0; padding: 2px 10px 8px; }
+.crd button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; }
+.crd textarea { font: inherit; color: inherit; }
+.crd ::placeholder { color: var(--text-3); opacity: 1; }
+.crd :focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; border-radius: 6px; }
+.crd p { margin: 0; }
+.crd code { font-family: var(--mono); font-size: 0.86em; background: var(--fill); padding: 0.1em 0.3em; border-radius: 4px; }
+.crd .left code { background: none; padding: 0; font-size: 0.9em; }
+.crd .c3 { color: var(--text-3); }
+.crd .amber { color: var(--amber); }
+.crd .red { color: var(--red); }
+.crd .i { display: block; flex: none; }
+@keyframes crd-spin { to { transform: rotate(360deg); } }
+
+/* State icons, 16px, drawn in CSS: round for an agent, a rounded square for a Task (ui/00-layout.md「状态图标」) */
+.crd .si { position: relative; display: inline-block; width: 16px; height: 16px; flex: none; vertical-align: -3px; }
+.crd .si::before { content: ''; position: absolute; left: 1.75px; top: 1.75px; width: 12.5px; height: 12.5px; border-radius: 50%; border: 1.5px solid currentColor; }
+.crd .si::after { content: ''; position: absolute; }
+.crd .si-idle, .crd .si-archived, .crd .si-todo { color: var(--text-3); }
+.crd .si-todo.ready { color: var(--text-2); }
+.crd .si-idle::before {
+  border: none; left: 0; top: 0; width: 16px; height: 16px; border-radius: 0; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.25' fill='none' stroke='black' stroke-width='1.5' stroke-dasharray='3.1 1.81' transform='rotate(-80 8 8)'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.25' fill='none' stroke='black' stroke-width='1.5' stroke-dasharray='3.1 1.81' transform='rotate(-80 8 8)'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+}
+.crd .si-archived::before { background: currentColor; }
+/* Keep the stroke still. The two gaps move half a turn apart, with soft edges at this size. */
+@property --crd-ring-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes crd-ring { to { --crd-ring-angle: 360deg; } }
+.crd .si-working { color: var(--text-2); }
+.crd .si-working::before, .crd [data-state=running] > .step-mark::before {
+  border-radius: 0;
+  background: repeating-conic-gradient(from var(--crd-ring-angle), currentColor 0deg 61deg, transparent 74deg 106deg, currentColor 119deg 180deg);
+}
+.crd .si-working::before {
+  inset: 0; width: 100%; height: 100%; border: none;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='5.5' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  animation: crd-ring 1.6s linear infinite;
+}
+.crd .si-waiting_user { color: var(--amber); }
+.crd .si-waiting_user::after { left: 4.25px; top: 4.25px; width: 7.5px; height: 7.5px; border-radius: 50%; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.crd .si-waiting_system { color: var(--text-2); }
+.crd .si-waiting_system::after { left: 5.9px; top: 5.6px; width: 4.2px; height: 4.8px; border-left: 1.5px solid currentColor; border-right: 1.5px solid currentColor; }
+.crd .si-error { color: var(--red); }
+.crd .si-error::after { left: 7.2px; top: 4.6px; width: 1.6px; height: 4px; border-radius: 1px; background: currentColor; box-shadow: 0 5.2px 0 0 currentColor; }
+.crd .si-todo::before, .crd .si-doing::before, .crd .si-submitted::before, .crd .si-done::before, .crd .si-dropped::before { border-radius: 3.5px; }
+.crd .si-doing { color: var(--text-2); }
+.crd .si-doing::after { left: 4.25px; top: 8px; width: 7.5px; height: 3.75px; border-radius: 0 0 1.5px 1.5px; background: currentColor; }
+.crd .si-submitted, .crd .si-done, .crd .si-dropped { color: var(--text-3); }
+.crd .si-done::before { background: currentColor; }
+.crd .si-done::after { left: 5.6px; top: 4.4px; width: 3.4px; height: 5.8px; border-right: 1.6px solid var(--bg); border-bottom: 1.6px solid var(--bg); transform: rotate(40deg); }
+.crd .si-dropped::after { left: 7.25px; top: 1.5px; width: 1.5px; height: 13px; border-radius: 1px; background: currentColor; transform: rotate(45deg); }
+.crd .si-ended { color: var(--text-3); }
+.crd .si-ended::before { background: currentColor; }
+
+/* Line icons, one per kind of row */
+.crd .ic { display: inline-block; width: 16px; height: 16px; flex: none; background: currentColor; -webkit-mask: var(--m) center / 16px 16px no-repeat; mask: var(--m) center / 16px 16px no-repeat; }
+.crd .ic-send { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z'/%3E%3Cpath d='m21.854 2.147-10.94 10.939'/%3E%3C/svg%3E"); }
+.crd .ic-archive { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='4' rx='1'/%3E%3Cpath d='M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4'/%3E%3C/svg%3E"); }
+.crd .ic-tool { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z'/%3E%3C/svg%3E"); }
+.crd .ic-clock { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E"); }
+.crd .ic-in { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 10 5 5-5 5'/%3E%3Cpath d='M4 4v7a4 4 0 0 0 4 4h12'/%3E%3C/svg%3E"); }
+.crd .ic-bot { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 8V4H8'/%3E%3Crect width='16' height='12' x='4' y='8' rx='2'/%3E%3Cpath d='M2 14h2M20 14h2M15 13v2M9 13v2'/%3E%3C/svg%3E"); }
+.crd .ic-tasks { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 12H3M16 6H3M16 18H3M18 9v6M21 12h-6'/%3E%3C/svg%3E"); }
+.crd .ic-branch { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3v12'/%3E%3Ccircle cx='18' cy='6' r='3'/%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Cpath d='M18 9a9 9 0 0 1-9 9'/%3E%3C/svg%3E"); }
+.crd .ic-chev { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E"); }
+.crd .ic-recap { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7.5V12l3 2'/%3E%3C/svg%3E"); }
+.crd .ic-overview { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5h13M13 12h8M13 19h8M3 5v5a2 2 0 0 0 2 2h3M3 10v7a2 2 0 0 0 2 2h3'/%3E%3C/svg%3E"); }
+.crd .ic-fold { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 20 5-5 5 5M7 4l5 5 5-5'/%3E%3C/svg%3E"); }
+.crd .ic-unfold { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5M7 9l5-5 5 5'/%3E%3C/svg%3E"); }
+.crd .ic-down { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.crd .ic-info { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 16v-4M12 8h.01'/%3E%3C/svg%3E"); }
+.crd .ic-flag { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 21V4M5 4h11l-2 4 2 4H5'/%3E%3C/svg%3E"); }
+.crd .ic-home { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10.2 12 3.5l8.5 6.7'/%3E%3Cpath d='M5.5 8.8V20h13V8.8'/%3E%3Cpath d='M10 20v-5.5h4V20'/%3E%3C/svg%3E"); width: 18px; height: 18px; -webkit-mask-size: 18px 18px; mask-size: 18px 18px; }
+.crd .ic-coord { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='2.5' width='6' height='6' rx='1.2'/%3E%3Crect x='2.5' y='15.5' width='6' height='6' rx='1.2'/%3E%3Crect x='15.5' y='15.5' width='6' height='6' rx='1.2'/%3E%3Cpath d='M12 8.5V12'/%3E%3Cpath d='M5.5 15.5V13a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v2.5'/%3E%3C/svg%3E"); width: 18px; height: 18px; -webkit-mask-size: 18px 18px; mask-size: 18px 18px; }
+
+.crd .ic-plus { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
+.crd .ic-folder { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z'/%3E%3C/svg%3E"); }
+.crd .ic-stop { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Crect x='9' y='9' width='6' height='6' rx='1'/%3E%3C/svg%3E"); }
+.crd .ic-check { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m8.5 12.2 2.4 2.4 4.6-4.8'/%3E%3C/svg%3E"); }
+.crd .ic-ask { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01'/%3E%3C/svg%3E"); }
+.crd .ic-alert { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5h.01'/%3E%3C/svg%3E"); }
+/* What an Artifact is: a page, a document, an image, a diff, any other file */
+.crd .ic-file { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5'/%3E%3C/svg%3E"); }
+.crd .ic-doc { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5M9 13h6M9 17h4'/%3E%3C/svg%3E"); }
+.crd .ic-page { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M3 9h18M7 6.5h.01'/%3E%3C/svg%3E"); }
+.crd .ic-result { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5M9 14.6l2.2 2.2 4-4.2'/%3E%3C/svg%3E"); }
+.crd .ic-image { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Ccircle cx='9' cy='10' r='1.6'/%3E%3Cpath d='m21 16-4.5-4.5L8 20'/%3E%3C/svg%3E"); }
+.crd .ic-diff { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v10M7 9h10M7 19.5h10'/%3E%3C/svg%3E"); }
+
+/* Skeleton: three columns, each with its own 52px head over one line across */
+/* The one track of a column is the column's width: a line that does not wrap would otherwise widen it. */
+.crd .col { min-width: 0; min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr); }
+.crd .col.center { grid-template-rows: 52px minmax(0, 1fr) auto; position: relative; }
+.crd.home { grid-template-columns: 280px 1px minmax(0, 1fr); }
+.crd.home .col.center { grid-template-rows: 52px minmax(0, 1fr); }
+.crd .split { background: var(--line); }
+.crd .head { height: 52px; display: flex; align-items: center; gap: 2px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--line); min-width: 0; white-space: nowrap; }
+.crd .grow { flex: 1; min-width: 0; }
+.crd .ib { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 8px; color: var(--text-2); }
+.crd .ib.on { background: var(--fill); color: var(--text-1); }
+.crd .ib.link:hover { background: var(--row-hover); color: var(--text-1); }
+.crd .crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.crd .crumbs .sep { color: var(--text-3); font-size: 14px; padding: 0 2px; }
+.crd .scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--conn) transparent; min-height: 0; }
+
+/* Left column */
+.crd .lbody { padding: 16px 20px 48px; }
+.crd .view-settings { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 24px; min-height: 44px; border-top: 1px solid var(--line); color: var(--text-2); }
+.crd .view-settings:hover { color: var(--text-1); }
+.crd .sec + .sec { margin-top: 26px; }
+.crd .sec-h { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; margin-bottom: 6px; color: var(--text-2); font-size: 13px; font-weight: 500; }
+.crd .lbody .sec-h { color: var(--text-1); }
+.crd .sec-h .n { color: var(--text-3); font-weight: 400; }
+.crd .sec-h .ic { color: var(--text-3); width: 14px; height: 14px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; transition: transform 0.15s; }
+.crd .sec.folded .sec-h .ic { transform: rotate(-90deg); }
+.crd .sec-meta { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--text-3); opacity: 0; transition: opacity 0.12s; }
+.crd .sec-h:hover .sec-meta { opacity: 1; }
+.crd .sec-empty { font-size: 13px; line-height: 20px; color: var(--text-3); padding-top: 2px; }
+.crd .st { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; line-height: 1.65; }
+.crd .st-goal { color: var(--text-1); font-size: 14px; }
+.crd .st-sum { display: block; width: 100%; }
+.crd .st-sum.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.crd .st-next .lbl { color: var(--text-3); margin-bottom: 2px; }
+/* The Status is markdown in a narrow column: close lines, its small headings darker than what is under them. */
+.crd .st-md { color: var(--text-2); overflow-wrap: anywhere; }
+.crd .st-md p { white-space: pre-wrap; }
+.crd .st-md > * + * { margin-top: 10px; }
+.crd .st-md > p + :is(ul, ol) { margin-top: 2px; }
+.crd .st-md ul { padding-left: 1.25em; list-style: disc; }
+.crd .st-md ol { padding-left: 1.5em; list-style: decimal; }
+.crd .st-md li + li { margin-top: 3px; }
+.crd .st-md li::marker { color: var(--text-3); }
+.crd .st-md :is(h1, h2, h3, h4) { font-size: 1em; font-weight: 600; color: var(--text-1); }
+.crd .st-md strong { font-weight: 600; color: var(--text-1); }
+.crd .st-md :is(pre, .tbl) { overflow-x: auto; }
+.crd .rows { display: flex; flex-direction: column; gap: 2px; }
+.crd .row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; padding: 7px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 8px; position: relative; }
+.crd .row.noico { grid-template-columns: minmax(0, 1fr) auto; }
+.crd .row.noico.solo { grid-template-columns: minmax(0, 1fr); }
+.crd button.row:hover { background: var(--row-hover); }
+.crd .row .ico { padding-top: 2px; color: var(--text-3); display: block; }
+.crd .row .ico.amber { color: var(--amber); }
+.crd .row .main { min-width: 0; display: block; }
+.crd .t1 { display: block; font-size: 14px; line-height: 20px; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .t2 { display: -webkit-box; font-size: 13px; line-height: 18px; color: var(--text-2); margin-top: 2px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.crd .t2 .amber { color: var(--amber); }
+.crd .t2 .by { margin-right: 6px; padding: 1px 5px; border-radius: 4px; background: var(--fill); font-size: 11.5px; color: var(--text-3); }
+.crd .id { color: var(--text-3); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.crd .tm { font-size: 12px; line-height: 20px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crd .tm.hov { opacity: 0; transition: opacity 0.12s; }
+/* A stalled Worker's row (03-workers.md, frame ⑨): 「停滞 ·」 before its second line, its time amber. */
+.crd .tm.amber { color: var(--amber); }
+.crd .t2 .stall { flex: none; }
+.crd .t2 .stall::after { content: "·"; margin: 0 5px; color: var(--text-3); }
+.crd .t2 .stall:only-child::after { content: none; }
+.crd .step-line .stall::after { margin: 0 0 0 6px; }
+/* The Router's pending reminders under the head (D296): one line, the rest opened under it; the fill of 「等你回答」. */
+.crd .col.center:has(> .rmd) { grid-template-rows: 52px auto minmax(0, 1fr) auto; }
+.crd .rmd-row, .crd .wk-cfg { min-height: 26px; }
+.crd .rmd { display: flex; flex-direction: column; background: var(--fill); border-bottom: 1px solid var(--line); padding: 2px 12px; max-height: 30vh; overflow-y: auto; font-size: 13px; }
+.crd .rmd-row { display: grid; grid-template-columns: 16px auto minmax(0, 1fr) auto; column-gap: 8px; align-items: center; color: var(--text-1); }
+.crd .rmd-row .ic { color: var(--text-3); }
+.crd .rmd-at { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crd .rmd-t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.crd .rmd-more { font-size: 12px; color: var(--text-3); padding: 0 4px; border-radius: 6px; white-space: nowrap; }
+.crd .rmd.open .rmd-row { align-items: start; padding: 3px 0; line-height: 20px; }
+.crd .rmd.open .rmd-row .ic { margin-top: 3px; }
+.crd .rmd.open .rmd-t { white-space: pre-wrap; overflow-wrap: anywhere; }
+.crd .rmd-note { margin: 4px 0 2px; font-size: 12px; color: var(--text-2); }
+.crd .rmd-more:hover { color: var(--text-1); background: var(--fill-hover); }
+.crd .row:hover .tm.hov { opacity: 1; }
+.crd .foldrow { display: flex; align-items: center; gap: 4px; padding: 6px 0; margin-top: 4px; font-size: 13px; color: var(--text-3); }
+.crd .foldrow:hover { color: var(--text-1); }
+.crd .foldrow .ic { width: 14px; height: 14px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; transition: transform 0.15s; }
+.crd .foldrow.open .ic { transform: rotate(90deg); }
+.crd .row.child { margin-left: 16px; width: calc(100% - 8px); }
+.crd .row.child::before { content: ''; position: absolute; left: -8.75px; top: -2px; width: 13px; height: 19px; border-left: 1.5px solid var(--conn); border-bottom: 1.5px solid var(--conn); border-bottom-left-radius: 8px; }
+.crd .row.child.mid::after { content: ''; position: absolute; left: -8.75px; top: -2px; bottom: -2px; border-left: 1.5px solid var(--conn); }
+.crd .row.fresh { animation: crd-flash 1.6s ease-out; }
+@keyframes crd-flash {
+  0%, 35% { background-color: var(--fill-hover); }
+  100% { background-color: transparent; }
+}
+
+/* Artifacts: the left column, the tags under a Worker's reply and on the answer panel (kb/plans/coordinator/artifacts-ui.md) */
+.crd .sec-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-bottom: 6px; }
+.crd .sec-top .sec-h { width: auto; flex: auto; gap: 4px; white-space: nowrap; margin-bottom: 0; }
+.crd .sec-by { flex: none; display: inline-flex; gap: 6px; font-size: 12px; color: var(--text-3); }
+.crd .sec-by button:hover { color: var(--text-2); }
+.crd .sec-by button.on { color: var(--text-1); }
+.crd .sec-sub { margin: 8px 0 2px; font-size: 12px; line-height: 18px; color: var(--text-3); }
+.crd .sec-top + .sec-sub { margin-top: 0; }
+/* Contents cleared: said once when all are, on the row when only some. */
+.crd .sec-gone { margin: 0 0 6px; font-size: 13px; line-height: 20px; color: var(--text-2); }
+.crd .row.gone .t1 { color: var(--text-2); }
+.crd.task-evidence { display: contents; }
+.crd .row .achip { height: auto; min-height: 22px; line-height: 18px; }
+.crd .achips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.crd .achip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--fill); font-size: 12.5px; line-height: 24px; color: var(--text-2); }
+.crd button.achip:hover { background: var(--fill-hover); color: var(--text-1); }
+.crd .achip .ic { width: 14px; height: 14px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; color: var(--text-3); }
+.crd .achip .id { flex: none; margin-right: 0; }
+.crd .achip .at { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 有新版: the file has a newer version than the tag's. */
+.crd .achip .nv { flex: none; margin-left: 1px; padding-left: 6px; border-left: 1px solid var(--conn); line-height: 14px; color: var(--text-2); }
+.crd .achip.more { color: var(--text-3); }
+/* Under a Worker's reply, in line with its words (the row's icon and gap). A narrow column wraps them. */
+.crd .th-files { padding: 0 0 4px 26px; min-width: 0; }
+/* Questions a Worker proposed (02-work.md「Worker 提的题」): the tag under its reply, the read-only list it opens,
+   and the same words under a row of the left column's Questions. Grey: until sent they ask nothing of the user. */
+.crd .achip.prop .ic { color: var(--text-3); }
+.crd .prop-list { list-style: none; margin: 6px 0 0; padding: 10px 12px; max-width: 620px; border-radius: 12px; background: var(--fill); display: flex; flex-direction: column; gap: 12px; font-size: 14px; color: var(--text-1); overflow-wrap: anywhere; }
+.crd .prop-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; line-height: 20px; }
+.crd .prop-head .id { margin-right: 0; }
+.crd .prop-state { font-size: 12.5px; color: var(--text-3); }
+.crd .prop-q .g-why { margin: 2px 0 0; }
+.crd .prop-impact { margin: 2px 0 0; font-size: 13px; line-height: 1.55; color: var(--text-2); white-space: pre-wrap; }
+.crd .prop-opts { list-style: none; margin: 4px 0 0; padding: 0; }
+.crd .prop-opts .opt { padding: 5px 0; cursor: default; }
+.crd .prop-opts .opt .key { background: var(--bg); }
+/* A file's tile drawn with the app's classes (the files under the user's words, the strip in the input): the
+   reset of `.crd button` above would take its rim and its ground, which a tile that is not a button keeps. */
+.crd button.border-input.bg-card { border: 1px solid var(--color-input); background: var(--color-card); }
+.crd button.border-input.bg-card:hover { background: var(--color-secondary); }
+.crd button.border-input.bg-card.border-danger-ink { border-color: var(--color-danger-ink); }
+
+/* Middle column: the head and the Thread */
+.crd .title { font-size: 15px; font-weight: 500; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; }
+.crd .title.untitled { color: var(--text-3); }
+/* The head gives way in order: the state's words, the title, never what is pressed on the right. */
+.crd .col.center > .head { container: thread-head / inline-size; }
+.crd .head .title-btn { flex: 0 1 auto; min-width: 76px; }
+.crd .head .title-btn .ic { flex: none; }
+.crd .rstate { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--text-3); padding-left: 4px; }
+.crd .rstate.err { color: var(--red); }
+.crd .rstate .si { display: none; }
+.crd .head-r { flex: none; display: flex; align-items: center; gap: 4px; margin-left: 8px; }
+/* No room for the words: the state's icon, the words on hover and for a screen reader. */
+@container thread-head (max-width: 440px) {
+  .crd .rstate { flex: none; padding-left: 2px; }
+  .crd .rstate .si { display: inline-block; }
+  .crd .rstate .w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* The middle column of a 1024 window (302px). */
+@container thread-head (max-width: 340px) {
+  .crd .head-r { gap: 2px; margin-left: 2px; }
+  .crd .head .title-btn { gap: 3px; padding-right: 4px; }
+}
+.crd .th { max-width: 760px; margin: 0 auto; padding: 36px 32px 48px; display: flex; flex-direction: column; gap: 44px; }
+.crd .th-turn { display: flex; flex-direction: column; gap: 12px; }
+/* The browser skips laying out and painting the Thread's blocks far from the view, each at the height it had when
+   last drawn: only blocks drawn once (`data-drawn`, near-blocks.ts), so that none stands at the estimate. What keeps
+   the reader's place measures only blocks near the view, so as not to make it lay them out. Painting stays within
+   a block: rows reach 8 px past it on either side, a lit entry's outline 8 px past the entry. */
+.crd .th > * { contain-intrinsic-block-size: auto 48px; }
+.crd .th > [data-drawn] { content-visibility: auto; overflow-clip-margin: 16px; }
+.crd .th-batch { display: flex; flex-direction: column; gap: 4px; }
+.crd .th-acts { position: relative; display: flex; flex-direction: column; gap: 2px; padding-left: 26px; }
+.crd .th-acts::before { content: ''; position: absolute; left: 7px; top: 5px; bottom: 5px; width: 1.5px; border-radius: 1px; background: var(--conn); }
+.crd .th-turn > .reply { padding-top: 4px; }
+.crd .th-cap { font-size: 12px; line-height: 18px; color: var(--text-3); }
+.crd .th-row { display: flex; align-items: flex-start; gap: 10px; width: calc(100% + 16px); margin: 0 -8px; padding: 3px 8px; border-radius: 8px; font-size: 13.5px; line-height: 22px; color: var(--text-2); min-width: 0; }
+.crd button.th-row:hover { background: var(--row-hover); }
+.crd .th-row > .ic { margin-top: 3px; color: var(--text-3); }
+.crd .th-row .bd { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.crd .th-row .ln { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.crd .th-row .who { flex: none; font-weight: 500; color: var(--text-2); }
+.crd :is(.worker-message, .turn-end, .th-write, .th-row.tool) .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.crd .worker-message .ln { flex-wrap: wrap; row-gap: 0; }
+.crd .th-write .who, .crd .th-row.tool .who { flex-shrink: 1; min-width: 0; }
+.crd .th-row .tid { flex: none; color: var(--text-3); }
+.crd .th-row .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .th-row.wraps .t { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The models changed: a line for each alias, and in gray under them what stays as it is. */
+.crd :is(.th-row, .th-sys) .line { display: block; overflow-wrap: anywhere; color: var(--text-2); }
+.crd :is(.th-row, .th-sys) .line + .line { margin-top: 1px; }
+.crd :is(.th-row, .th-sys) .line :is(code, strong) { padding: 0; background: none; color: var(--text-1); }
+.crd :is(.th-row, .th-sys) .line strong { font-weight: 500; }
+.crd :is(.th-row, .th-sys) .note { display: block; margin-top: 1px; font-size: 13px; line-height: 20px; color: var(--text-2); white-space: normal; }
+.crd :is(.th-row, .th-sys) .note a { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.crd .th-row .ex { color: var(--text-3); }
+/* A name in the system's words: its own button, read as the words around it. */
+.crd :is(.th-row .t, .th-sys) button.wn { display: inline; color: var(--text-1); font-weight: inherit; white-space: normal; text-align: left; cursor: pointer; }
+.crd :is(.th-row .t, .th-sys) button.wn:hover { text-decoration: underline; text-underline-offset: 3px; }
+.crd .th-row .wn { color: var(--text-1); font-weight: 500; }
+.crd .th-row .end { flex: none; margin-left: auto; padding-left: 12px; display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--text-3); align-self: center; }
+.crd .th-row .tm { opacity: 0; transition: opacity 0.12s; }
+.crd .th-row:hover .tm { opacity: 1; }
+.crd .th-row .sub { color: var(--text-2); font-size: 13px; line-height: 20px; padding-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .th-row .sub .tid { margin-right: 6px; }
+/* A system record's words beyond its line (the due reminders'), each whole as written. */
+.crd .th-row .full, .crd .th-sys .full { display: block; margin-top: 2px; color: var(--text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A Worker's long words mid-turn: their first six lines, a link under them for the rest. */
+.crd .th-row .full.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+.crd .th-row .more { display: block; width: fit-content; margin-top: 2px; color: var(--blue); font-size: 12px; line-height: 20px; }
+.crd .th-row.tool .t { font-family: var(--mono); font-size: 12.5px; color: var(--text-3); }
+.crd .th-row.mk > .ic { color: var(--text-1); }
+.crd .th-row.mk .wn { font-weight: 600; }
+.crd .th-row.mk :is(.role, .model) { color: var(--text-3); margin-left: 4px; }
+.crd .th-row.turn-end { position: relative; container-type: inline-size; flex-wrap: wrap; row-gap: 0; }
+.crd .turn-end .who { flex-shrink: 1; }
+.crd .turn-end .ex { flex: 1 0 20px; }
+/* Reserve the first 270px for the icon, Worker, Task and excerpt before shortening the branch. */
+.crd .turn-end .end:has(.git) { max-width: calc(100% - 270px); }
+.crd .turn-end .tm { flex: none; margin-left: auto; }
+.crd .th-row .git { display: inline-flex; min-width: 0; align-items: center; gap: 5px; font-family: var(--mono); font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+.crd .th-row .git .branch { overflow: hidden; text-overflow: ellipsis; }
+.crd .th-row .git .commit, .crd .th-row .git .dirty { flex: none; }
+@container (max-width: 560px) {
+  .crd .turn-end .end:has(.git) { width: 100%; max-width: none; padding-left: 26px; }
+}
+/* In the narrowest desktop column the timestamp fits beside the reply only. */
+@container (max-width: 290px) {
+  .crd:not(.mobile) .turn-end .bd { padding-right: 36px; }
+  .crd .turn-end .ln { gap: 4px; }
+  .crd .turn-end .ex { flex-basis: 14px; }
+  .crd .turn-end .end:not(:has(.git)) { display: contents; }
+  .crd .turn-end .tm { position: absolute; top: 3px; right: 8px; }
+}
+.crd .th-row .git .ic { width: 13px; height: 13px; -webkit-mask-size: 13px 13px; mask-size: 13px 13px; }
+.crd .th-row .git .dirty { font-family: var(--font); font-size: 12px; color: var(--text-2); }
+/* A Worker's writes and reply have separate scroll anchors. Leave 2px to the reply, 14px to the preceding input. */
+.crd .th-batch .th-work { margin-bottom: -2px; }
+.crd .th-batch .th-entry + .th-work { margin-top: 10px; }
+.crd .th > * + .th-write { margin-top: -16px; }
+.crd .th > .th-write + .th-write { margin-top: -42px; }
+.crd .th-row.th-issue { text-decoration: none; }
+.crd .th-issue .t { color: var(--text-1); }
+.crd .th-issue .issue-title { margin-left: 8px; color: var(--text-2); }
+.crd .th-issue .end { gap: 8px; }
+.crd button.th-issue:hover .issue-title { text-decoration: underline; text-decoration-color: var(--conn); text-underline-offset: 3px; }
+/* Calls folded into one line: the arrow stands in the icons' column, so the line differs from the rows under it. */
+.crd .th-fold:hover { color: var(--text-1); }
+.crd .th-fold > .ic { transition: transform 0.15s; }
+.crd .th-fold[aria-expanded='true'] > .ic { transform: rotate(90deg); }
+.crd .th-fold .who { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .th-fold .n { flex: none; }
+.crd .th-calls { display: flex; flex-direction: column; gap: 2px; }
+.crd .th-live { align-items: center; color: var(--text-3); }
+.crd .th-sys { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 20px; color: var(--text-3); }
+.crd .th-sys.th-switch { padding: 9px 12px; border-radius: 8px; background: var(--blue-fill); color: var(--text-1); font-weight: 500; }
+.crd .th-sys > .ic { margin-top: 2px; }
+.crd .th-sys .who { font-weight: 500; color: var(--text-2); }
+.crd .th-sys .tid { color: var(--text-2); margin: 0 3px; }
+/* Records one after another read as one list, not as blocks of their own (the column's gap is 44px). */
+.crd .th > .th-sys + .th-sys { margin-top: -34px; }
+.crd .ub-wrap { align-self: flex-end; max-width: 78%; display: flex; flex-direction: column; align-items: flex-end; }
+.crd .ub { background: var(--fill); border-radius: 18px; padding: 10px 16px; font-size: 15px; line-height: 1.6; color: var(--text-1); overflow-wrap: anywhere; white-space: pre-wrap; }
+.crd .ub-wrap:has(> .ub-fold), .crd .ub-fold { width: 100%; }
+.crd .ub-head { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.crd .ub-fold .ub-head { mask-image: linear-gradient(#000 35%, transparent); }
+.crd .ub-tail { mask-image: linear-gradient(rgb(0 0 0 / 12%), #000 min(2lh, 100%)); }
+.crd .ub-middle { display: flex; justify-content: center; margin-block: 8px; }
+.crd .ub-middle button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: var(--pop); border: 1px solid var(--conn); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.crd .ub-middle button:hover { background: var(--row-hover); }
+.crd .ub-middle .ic { width: 14px; height: 14px; mask-size: 14px; }
+.crd .ub-middle span:last-child { color: var(--text-2); font-weight: 400; }
+.crd.mobile .ub-middle button { min-height: 40px; }
+.crd .reply { font-size: 15px; line-height: 1.72; color: var(--text-1); overflow-wrap: anywhere; }
+.crd .reply p { margin: 0 0 0.75em; white-space: pre-wrap; }
+.crd .reply p:last-child { margin-bottom: 0; }
+.crd .reply ul { margin: 0.2em 0 0.75em; padding-left: 1.4em; list-style: disc; }
+.crd .reply ul:last-child { margin-bottom: 0; }
+.crd .reply li { margin: 0.3em 0; }
+.crd .reply li::marker { color: var(--text-3); }
+.crd .reply strong { font-weight: 600; }
+.crd .reply > :first-child { margin-top: 0; }
+.crd .reply > :last-child { margin-bottom: 0; }
+.crd .reply ol { margin: 0.2em 0 0.75em; padding-left: 1.6em; list-style: decimal; }
+.crd .reply li > ul, .crd .reply li > ol { margin: 0.3em 0 0; }
+.crd .reply h1, .crd .reply h2, .crd .reply h3, .crd .reply h4 { margin: 1.1em 0 0.5em; font-size: 1em; font-weight: 600; }
+.crd .reply h1, .crd .reply h2 { font-size: 1.1em; }
+.crd .reply pre { margin: 0 0 0.75em; padding: 10px 12px; background: var(--fill); border-radius: 8px; overflow-x: auto; font-size: 0.86em; line-height: 1.6; }
+.crd .reply pre code { background: none; padding: 0; font-size: 1em; }
+.crd .reply blockquote { margin: 0 0 0.75em; padding-left: 12px; border-left: 2px solid var(--conn); color: var(--text-2); }
+.crd .reply a { text-decoration: underline; }
+.crd .reply hr { margin: 1em 0; border: 0; border-top: 1px solid var(--line); }
+.crd .reply .tbl { margin: 0 0 0.75em; overflow-x: auto; }
+/* break-word, not anywhere: a narrow column keeps its words whole. */
+.crd .reply table { border-collapse: collapse; overflow-wrap: break-word; font-size: 0.93em; line-height: 1.55; }
+.crd .reply th, .crd .reply td { padding: 6px 14px 6px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.crd .reply th:last-child, .crd .reply td:last-child { padding-right: 0; }
+.crd .reply th { font-weight: 600; }
+.crd .ref { display: inline; color: inherit; text-decoration: underline; text-decoration-color: var(--conn); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.crd .record-ref { text-decoration-color: var(--blue-line); }
+.crd .record-ref:is(:hover, :focus-visible) { color: var(--blue); text-decoration-color: currentColor; }
+.crd .wref { color: var(--text-1); text-underline-offset: 3px; text-decoration-thickness: 1px; white-space: nowrap; cursor: pointer; }
+.crd .wref > span:last-child { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
+.crd .wref:hover > span:last-child { text-decoration-color: currentColor; }
+.crd .wref .si { margin-right: 5px; }
+/* Only the Thread underlines its references (D21): not the left column, nor the Status over a phone's Thread. */
+.crd :is(.left, .mob-progress) :is(.ref, .wref > span:last-child) { text-decoration: none; }
+.crd :is(.left, .mob-progress) .ref { color: var(--text-1); }
+.crd :is(.left, .mob-progress) .ref:is(:hover, :focus-visible) { color: var(--blue); }
+.crd .dots { display: inline-flex; gap: 3px; align-items: center; flex: none; color: var(--text-3); width: 16px; justify-content: center; }
+.crd .dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.25; animation: crd-dot 1.2s infinite; }
+.crd .dots i:nth-child(2) { animation-delay: 0.15s; }
+.crd .dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes crd-dot { 0%, 70%, 100% { opacity: 0.25; } 35% { opacity: 1; } }
+.crd .th-empty { padding: 96px 8px 0; display: flex; flex-direction: column; gap: 10px; color: var(--text-3); }
+
+/* Bottom of the middle column */
+.crd .dock { padding: 6px 32px 14px; }
+.crd .dock-in { max-width: 696px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+.crd .composer { background: var(--fill); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px; }
+.crd .composer:focus-within { border-color: var(--conn); }
+.crd .composer textarea { display: block; width: 100%; border: 0; outline: 0; background: transparent; resize: none; font-size: 15px; line-height: 24px; padding: 0; field-sizing: content; min-height: 24px; max-height: 192px; }
+.crd .under { display: flex; padding: 0 6px; }
+.crd .ap { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); cursor: not-allowed; }
+.crd .ap .tr { width: 24px; height: 14px; border-radius: 7px; background: var(--fill-hover); position: relative; }
+.crd .ap .tr::after { content: ''; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--bg); }
+
+/* Right column: Workers */
+.crd .right .head { padding-left: 20px; }
+
+/* —— Worker 的颜色：五种加默认，浅色和深色各一组，对白底和悬停底色的对比度都不低于 4.5:1 —— */
+.crd { --wc-blue: #2563c9; --wc-teal: #076e69; --wc-green: #257039; --wc-violet: #7445cc; --wc-magenta: #ad2f8c; }
+[data-theme="dark"] .crd { --wc-blue: #86b2f7; --wc-teal: #4fc7bd; --wc-green: #74c98a; --wc-violet: #b89cf5; --wc-magenta: #ec86cf; }
+.crd [data-wc="blue"] { color: var(--wc-blue) !important; }
+.crd [data-wc="teal"] { color: var(--wc-teal) !important; }
+.crd [data-wc="green"] { color: var(--wc-green) !important; }
+.crd [data-wc="violet"] { color: var(--wc-violet) !important; }
+.crd [data-wc="magenta"] { color: var(--wc-magenta) !important; }
+.crd .col.center [data-worker-name] { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+.crd .col.center [data-worker-name]:hover { text-decoration-color: currentColor; }
+
+/* —— 列表：置顶组、行上的置顶按钮（桌面悬停或键盘焦点时出现，盖住右边的时间） —— */
+.crd .wrow { position: relative; }
+.crd .pin-btn { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; color: var(--text-3); opacity: 0; }
+.crd .pin-btn svg { width: 15px; height: 15px; }
+.crd .pin-btn:hover { color: var(--text-1); background: var(--fill-hover); }
+.crd:not(.mobile) .wrow:has(.pin-btn):is(:hover, :focus-within) .pin-btn { opacity: 1; }
+.crd:not(.mobile) .wrow:has(.pin-btn):is(:hover, :focus-within) > .row .tm { visibility: hidden; }
+.crd .row.w .stall { margin-right: 6px; }
+.crd .sec-h .pin-mark { width: 13px; height: 13px; color: var(--text-3); margin-left: -1px; }
+
+/* —— 面包屑里的名字能点，后面一个 ⌄（和中间栏的标题一样） —— */
+.crd .bc .bc-name { display: inline-flex; align-items: center; gap: 2px; min-width: 0; color: var(--text-1); font-weight: 500; }
+.crd .bc .bc-name > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.crd .bc .bc-name .ic { width: 14px; height: 14px; mask-size: 14px 14px; color: var(--text-3); flex: 0 0 auto; }
+.crd .bc .bc-name[aria-expanded="true"] { background: var(--fill); }
+.crd .bc .bc-old { color: var(--text-2); white-space: nowrap; }
+
+/* 状态与读数共用首行，停滞、后台任务和手机操作各占一行。 */
+.crd .wk-info { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 8px; padding: 2px 16px; border-bottom: 1px solid var(--line); font-size: 12px; line-height: 18px; color: var(--text-2); }
+.crd .wk-info > .wk-state { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.crd .wk-state .si { zoom: .875; }
+.crd .wk-cfg { min-width: 0; justify-self: end; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; margin-right: -6px; border-radius: 6px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.crd .wk-cfg > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.crd .wk-cfg > span + span, .crd .wk-cfg > b { flex: none; }
+.crd .wk-cfg > b { margin-left: 6px; font-weight: 500; color: var(--text-1); }
+.crd .wk-cfg:hover, .crd .wk-cfg[aria-expanded="true"] { background: var(--row-hover); color: var(--text-1); }
+.crd .wk-info > .wk-cfg ~ * { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+.crd .wk-info > .r2 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.crd .wk-info > .r2 .mob-activity { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--text-3); }
+.crd .wk-info > .r2 .wk-int { color: var(--red); min-height: 28px; }
+.crd .session > .wnote:first-child, .crd .session > .wd-tasks:first-child { margin-top: 0; }
+
+/* —— 点名字打开的信息卡：复用标题菜单的弹层（.menu） —— */
+.crd .menu.wk-card { --text-3: var(--text-2); top: 46px; left: 12px; width: 416px; max-width: calc(100% - 24px); max-height: calc(100% - 58px); min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 15px; border-radius: 13px; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; color: var(--text-1); }
+.crd .wk-card .wc-top { display: flex; align-items: center; gap: 2px; min-height: 50px; padding: 10px 0; margin-right: -6px; }
+.crd .wk-card .wc-id { flex: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; min-width: 0; margin-right: 3px; }
+.crd .wk-card .wc-name { font-size: 15.5px; line-height: 22px; font-weight: 600; letter-spacing: -.18px; overflow-wrap: anywhere; }
+.crd .wk-card .wc-role, .crd .wk-card .wc-arch { font-size: 12.5px; color: var(--text-2); }
+.crd .wk-card .wc-arch { margin-right: 6px; }
+.crd .wk-card .wc-icon, .crd .wc-pop .wc-close { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; color: var(--text-2); }
+.crd .wk-card .wc-icon:is(:enabled:hover, [aria-expanded="true"]), .crd .wc-pop .wc-close:hover { background: var(--fill); color: var(--text-1); }
+.crd .wk-card .wc-pin[aria-pressed="true"] { background: var(--blue-fill); color: var(--blue); }
+.crd .wk-card .wc-pin[aria-pressed="true"] svg { fill: currentColor; }
+.crd .wk-card > .wd-err { margin-bottom: 8px; }
+.crd .wk-card .wc-icon.wc-archive, .crd .wk-card .wc-icon.wc-archive:enabled:hover { color: var(--amber); }
+.crd .wk-card .confirm { padding: 10px 0 14px; border-top: 1px solid var(--line); }
+.crd .wk-card .confirm .ct { margin: 4px 0 0; }
+.crd .wk-card .confirm .wd-err { margin-top: 8px; }
+
+/* 两个子面板都挂在 .crd 下，避开信息卡的滚动裁剪。 */
+.crd .wc-pop { width: 306px; max-width: calc(100vw - 16px); max-height: var(--radix-popover-content-available-height); overflow-y: auto; overscroll-behavior: contain; padding: 11px 13px 12px; gap: 7px; font-size: 12.5px; line-height: 19px; overflow-wrap: anywhere; }
+.crd .wc-pop .wc-subhead { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; }
+.crd .wc-pop .wc-close { margin: -4px -6px -4px auto; }
+.crd .wc-pop .wc-subhead span, .crd .wc-pop p:not(.wd-err) { font-weight: 400; color: var(--text-2); }
+.crd .wc-pop b { color: var(--text-1); font-weight: 500; }
+.crd .wc-palette { width: 276px; gap: 10px; }
+.crd .wc-palette p { font-size: 12px; line-height: 18px; }
+.crd .wc-palette .wc-sw { display: flex; gap: 2px; justify-content: space-between; }
+.crd .wc-sw button { flex: 0 1 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; }
+.crd .wc-sw button::before { content: ''; width: 20px; height: 20px; border-radius: 50%; background: currentColor; }
+.crd .wc-sw button[aria-checked="true"]::before { outline: 2px solid currentColor; outline-offset: 2px; }
+.crd .wc-sw button:hover { background: var(--fill); }
+.crd .wc-sw button:focus-visible { outline-offset: 0; }
+
+.crd .wk-card .wc-context { border-block: 1px solid var(--line); padding: 12px 0 11px; }
+.crd .wk-card .wc-usage { display: flex; justify-content: space-between; align-items: center; gap: 0 4px; flex-wrap: wrap; }
+.crd .wk-card .wc-key { display: flex; align-items: center; line-height: 22px; font-weight: 550; }
+.crd .wk-card .wc-info { width: 25px; height: 24px; }
+.crd .session-facts .wc-meter { display: flex; align-items: center; gap: 4px; margin: 8px 0 1px; height: 6px; color: var(--text-2); }
+.crd .session-facts .wc-bar { flex: 1; position: relative; height: 100%; border-radius: 99px; background: var(--fill-hover); }
+.crd .session-facts .wc-bar > i:first-child { display: block; height: 100%; border-radius: inherit; background: var(--text-2); opacity: .84; }
+.crd .session-facts .wc-bar > .tk { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text-1); box-shadow: 0 0 0 1.5px var(--pop); }
+.crd .session-facts .wc-legend { margin-top: 6px; display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; color: var(--text-2); font-size: 12px; line-height: 19px; }
+.crd .session-facts .wc-limit { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.crd .session-facts .wc-limit b { color: var(--text-1); font-weight: 500; }
+.crd .session-facts .wc-limit i { width: 2px; height: 11px; border-radius: 1px; background: var(--text-1); margin-right: 2px; }
+.crd .wk-card .wc-notice { margin-top: 6px; font-size: 12.5px; font-weight: 500; }
+
+.crd .wk-card .wc-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 4px 16px; margin: 0; padding: 10px 0 12px; }
+.crd .wk-card .wc-dl dt, .crd .wk-card .wc-current { color: var(--text-2); }
+.crd .wk-card .wc-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.crd .wk-card .wc-session { display: flex; align-items: center; gap: 3px 6px; flex-wrap: wrap; }
+.crd .wk-card .wc-session select { max-width: 100%; min-width: 0; width: auto; font: inherit; font-size: 12.5px; height: 25px; color: inherit; background: var(--fill); border: 0; border-radius: 5px; padding-inline: 4px; }
+.crd .wk-card .wc-switch { display: inline-flex; align-items: center; gap: 5px; height: 25px; margin-left: auto; margin-right: -5px; padding-inline: 5px; border-radius: 6px; color: var(--blue); font-size: 12.5px; }
+.crd .wk-card .wc-switch:enabled:hover { background: var(--blue-fill); }
+.crd .wk-card .wc-switch:disabled { color: var(--text-2); cursor: default; }
+.crd .wk-card .wc-request { flex-basis: 100%; text-align: right; color: var(--text-2); font-size: 12px; line-height: 18px; text-wrap: pretty; }
+.crd .wk-card .wc-model { display: block; color: var(--text-2); }
+.crd .wk-card .wc-tag { display: inline-block; padding: 0 6px; border-radius: 5px; background: var(--fill); font-size: 12px; line-height: 18px; color: var(--text-2); }
+.crd .wk-card .wc-tag { margin-left: 6px; }
+.crd .wk-card code { font-size: 12px; background: none; padding: 0; }
+.crd .rh-t { font-size: 15px; color: var(--text-2); }
+.crd .bc { display: flex; align-items: center; gap: 6px; font-size: 15px; min-width: 0; }
+.crd .bc button { color: var(--text-2); border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
+.crd .bc button:hover { color: var(--text-1); background: var(--row-hover); }
+.crd .bc .sep { color: var(--text-3); }
+.crd .wklist { padding: 14px 20px 48px; }
+.crd .worker-progress { display: flow-root; }
+.crd .worker-progress .thought { display: block; text-overflow: ellipsis; white-space: nowrap; }
+.crd .worker-progress .thought:empty { display: none; }
+.crd .worker-progress .stall { float: left; font-size: 13px; line-height: 18px; margin: 2px 6px 0 0; }
+.crd .grp + .grp { margin-top: 22px; }
+/* There can be hundreds of archived Workers: the browser skips laying out those out of view, each at the height it
+   had when last drawn, before that at a row's with two lines of its last words. Painting stays within the box, so it
+   is as wide as the row's ground; the focus ring goes 4 px past that. */
+.crd .wk-past { margin: 0 -8px; padding: 0 8px; content-visibility: auto; contain-intrinsic-block-size: auto 73px; overflow-clip-margin: 4px; }
+/* The name gives way first: role, model and effort stay readable. The effort shows under the pointer or the focus. */
+.crd .row.w .t1 { display: flex; align-items: baseline; }
+.crd .row.w .t1 .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.crd .row.w .t1 .role, .crd .row.w .t1 .model { flex: none; font-size: 12px; color: var(--text-3); margin-left: 8px; }
+.crd .row.w .t1 .role + .model { margin-left: 4px; }
+.crd .row.w .t1 .eff { display: none; white-space: pre; }
+.crd .row.w:hover .eff, .crd .row.w:focus-visible .eff { display: inline; }
+/* The step it is on, on one line: the tool, then what it is at, lighter and smaller, cut where it does not fit. */
+.crd .t2.step-line { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.crd .step-line .tool { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; color: var(--text-1); }
+.crd .step-line .arg { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--text-3); }
+.crd .step-line .span { flex: none; font-size: 12px; color: var(--text-3); }
+.crd .row.w .tm { padding-left: 8px; }
+.crd .kids { display: flex; flex-direction: column; }
+.crd .kid { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; color: var(--text-2); padding: 3px 0 3px 26px; position: relative; }
+.crd .kid::before { content: ''; position: absolute; left: 7px; top: -4px; width: 12px; height: 14px; border-left: 1.5px solid var(--conn); border-bottom: 1.5px solid var(--conn); border-bottom-left-radius: 8px; }
+.crd .kid .id { flex: none; margin-right: 0; }
+.crd .kid .t, .crd .wd-task .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .session { max-width: 760px; margin: 0 auto; padding: 22px 28px 32px; }
+.crd .wd-sw { margin-left: 10px; font-size: 12.5px; font-weight: 400; color: var(--blue); }
+.crd .wd-sw:hover { text-decoration: underline; }
+.crd .wd-sw:disabled { color: var(--text-3); text-decoration: none; }
+.crd .wd-err { display: block; font-size: 12.5px; font-weight: 400; color: var(--red); }
+.crd .wd-tasks { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.crd .wd-task { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); background: var(--fill); border-radius: 8px; padding: 6px 10px; }
+.crd .wd-task .t { color: var(--text-1); }
+.crd .wd-task .end { margin-left: auto; flex: none; color: var(--text-3); font-size: 12px; }
+/* A chip leads to its Task on the left; its latest note on a second line under the title */
+.crd button.wd-task { flex-wrap: wrap; row-gap: 2px; width: 100%; text-align: left; }
+.crd button.wd-task:hover { background: var(--fill-hover); }
+.crd .wd-task .nt { flex-basis: 100%; min-width: 0; padding-left: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-3); }
+.crd .day { display: flex; align-items: center; gap: 12px; color: var(--text-3); font-size: 12px; padding-top: 22px; }
+.crd .day::before, .crd .day::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.crd .sitems { display: flex; flex-direction: column; gap: 18px; padding-top: 18px; }
+.crd .sitems .ub-wrap { max-width: 86%; }
+.crd .sitems .ub { font-size: 14px; }
+.crd .sitems .reply { font-size: 14.5px; }
+.crd .wd-history { display: flex; flex-direction: column; gap: 8px; max-width: 620px; }
+.crd .wd-history-toggle { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 10px; font-size: 13px; color: var(--text-2); background: var(--fill); border-radius: 9px; }
+.crd .wd-history-toggle:hover { background: var(--fill-hover); color: var(--text-1); }
+.crd .wd-history-toggle .ic-chev { margin-left: auto; }
+.crd .wd-history-toggle[aria-expanded=true] .ic-chev { transform: rotate(90deg); }
+.crd .wnote { text-align: center; font-size: 13px; color: var(--text-3); padding: 12px; }
+/* Worker ownership and composer stay below the scrolling session. */
+.crd .wd-talk { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 8px 16px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.45; color: var(--text-2); overflow-wrap: anywhere; overflow-y: auto; max-height: 35dvh; }
+.crd .wd-talk[data-choosing] { grid-template-columns: auto minmax(0, 1fr); }
+.crd .wd-talk > strong, .crd .wd-talk > div, .crd .wd-talk > .wd-err { grid-column: 1 / -1; }
+.crd .wd-talk > strong { color: var(--text-1); font-weight: 500; }
+.crd .wd-talk > button { justify-self: end; min-height: 28px; white-space: nowrap; }
+.crd:not(.mobile) .col.right:has(> .wk-info) { grid-template-rows: 52px auto minmax(0, 1fr); grid-auto-rows: auto; }
+.crd .wd-talk .wd-sw { margin-left: 0; }
+/* Taken over by the user: amber marks the row and the 交回 button until it is handed back. */
+.crd .wd-talk[data-handback] { color: var(--amber); }
+.crd .wd-talk[data-handback] > strong { color: var(--amber); }
+.crd .wd-talk[data-handback] > .wd-sw { color: var(--amber); }
+.crd .col.right > .wk-dock { padding: 6px 16px 12px; }
+.crd .wk-confirm { flex-wrap: wrap; row-gap: 6px; }
+.crd .wk-confirm .halt-t { flex-basis: 100%; white-space: normal; }
+.crd .wk-under { align-items: center; gap: 10px; }
+.crd .wk-note { font-size: 12px; line-height: 1.5; color: var(--text-3); }
+.crd .wk-int { margin-left: auto; flex: none; padding: 3px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); font-size: 12.5px; color: var(--text-1); }
+.crd .wk-int:hover { background: var(--row-hover); }
+.crd .wk-int:disabled { color: var(--text-3); background: var(--bg); }
+/* 发送 under an input with files (KI-162): Enter alone did not tell how they go. */
+.crd .send-b { flex: none; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--text-1); background: var(--text-1); font-size: 12.5px; line-height: 18px; color: var(--bg); }
+.crd .send-b:hover { opacity: 0.85; }
+.crd .send-b:disabled { opacity: 1; border-color: var(--line); background: var(--bg); color: var(--text-3); }
+.crd .sent-to { padding: 0 6px; font-size: 12.5px; color: var(--text-2); }
+.crd .sturn { display: flex; flex-direction: column; gap: 18px; }
+.crd .sturn > .day { padding-top: 4px; }
+
+/* The home page (ui/01-home.md): the list on the left, 「等你处理」 in the middle */
+.crd .c2 { color: var(--text-2); }
+.crd .sep-dot::before { content: '·'; margin: 0 5px; color: var(--text-3); }
+.crd .newrow { display: flex; align-items: center; gap: 10px; width: calc(100% + 16px); margin: 0 -8px 18px; padding: 7px 8px; border-radius: 8px; font-size: 14px; color: var(--text-2); }
+.crd .newrow .ic { color: var(--text-3); }
+.crd .newrow:hover { background: var(--row-hover); color: var(--text-1); }
+.crd .newrow.on { background: var(--fill); color: var(--text-1); }
+.crd .ctitle { font-size: 15px; font-weight: 500; padding-left: 8px; }
+.crd .ctitle .n { color: var(--text-3); font-weight: 400; margin-left: 6px; }
+.crd .inbox { max-width: 760px; margin: 0 auto; padding: 14px 32px 48px; }
+.crd .ibg { padding-top: 22px; }
+.crd .ibg-h { display: flex; align-items: baseline; gap: 8px; width: 100%; height: 30px; margin-bottom: 4px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.crd .ibg-h:hover { color: var(--text-1); }
+.crd .ibg-h .c3 { font-weight: 400; font-size: 12px; }
+.crd .ib-row .tm { color: var(--amber); }
+.crd .ib-row .t1 .kind { color: var(--text-3); margin-right: 8px; }
+.crd .ib-row .ico .amber { color: var(--amber); display: block; }
+.crd .empty { padding: 80px 0; text-align: center; color: var(--text-3); font-size: 14px; }
+
+/* The title menu, the project menu, rename and the End confirmation (Popovers.dc.html, EndConfirm.dc.html) */
+.crd .title-btn { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: 8px; font-size: 15px; font-weight: 500; min-width: 0; overflow: hidden; }
+.crd .title-btn > span { overflow: hidden; text-overflow: ellipsis; }
+.crd .title-btn:hover, .crd .title-btn.on { background: var(--row-hover); }
+.crd .title-btn .ic { color: var(--text-3); width: 14px; height: 14px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; }
+.crd .title-btn.untitled > span { color: var(--text-3); }
+.crd .menu-back { position: fixed; inset: 0; z-index: 45; cursor: default; }
+.crd .menu { position: absolute; z-index: 50; background: var(--pop); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; min-width: 260px; font-size: 14px; }
+.crd .menu.at-title { top: 46px; left: 12px; max-width: calc(100% - 24px); max-height: calc(100% - 58px); overflow-y: auto; overscroll-behavior: contain; }
+.crd .menu.at-new { top: 91px; left: 12px; width: 300px; max-height: calc(100% - 103px); overflow-y: auto; overscroll-behavior: contain; }
+.crd .menu:focus-visible { outline: none; }
+.crd .mi { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 8px 10px; border-radius: 8px; }
+.crd .mi:hover { background: var(--row-hover); }
+.crd .mi:disabled { cursor: not-allowed; color: var(--text-3); background: none; }
+.crd .mi[aria-disabled='true'] { cursor: default; color: var(--text-3); }
+.crd .mi:focus-visible { outline: none; background: var(--row-hover); }
+.crd .confirm .cf button:focus-visible { outline-offset: 1px; }
+.crd .msep { height: 1px; background: var(--line); margin: 6px 4px; }
+.crd .minfo { padding: 6px 10px; font-size: 12.5px; color: var(--text-3); line-height: 1.55; white-space: normal; }
+.crd .mcap { padding: 8px 10px 4px; font-size: 12.5px; color: var(--text-3); }
+.crd .menu .pj { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
+.crd .menu .pj > span:not(.ic) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .menu .pj .ic { flex: none; color: var(--text-3); }
+.crd .menu .pj-w { max-width: 50%; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; color: var(--text-3); white-space: nowrap; }
+.crd .menu.confirm { width: 380px; padding: 16px 18px 14px; }
+.crd .confirm .ct { font-size: 15px; font-weight: 500; }
+.crd .confirm .cb { margin-top: 8px; font-size: 13.5px; line-height: 22px; color: var(--text-2); }
+.crd .confirm .cb + .cb { margin-top: 6px; font-size: 13px; color: var(--text-3); }
+.crd .confirm .cb.red { color: var(--red); }
+.crd .confirm .cf { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.crd .confirm .cf button { padding: 6px 14px; border-radius: 8px; font-size: 13.5px; }
+.crd .confirm .cf .no:hover { background: var(--row-hover); }
+.crd .confirm .cf .yes { background: var(--text-1); color: var(--bg); }
+.crd .confirm .cf .yes:disabled { opacity: 0.4; cursor: not-allowed; }
+.crd .rn-in { display: block; width: 100%; margin-top: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--fill); color: var(--text-1); font: inherit; font-size: 14px; outline: 0; }
+.crd .rn-in:focus { border-color: var(--conn); }
+
+/* Router model picker when starting a Coordinator. */
+.crd .models { min-width: 0; font-size: 13px; }
+.crd .mline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.crd .mpick { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 4px 8px; border-radius: 8px; color: var(--text-1); }
+.crd .mpick:hover:not(:disabled) { background: var(--row-hover); }
+.crd .mpick:disabled { cursor: default; color: var(--text-2); }
+.crd .mpick .w { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .mpick .ic { color: var(--text-3); width: 14px; height: 14px; -webkit-mask-size: 14px 14px; mask-size: 14px 14px; }
+.crd .mpick.red { color: var(--red); }
+
+/* The empty work page, the Router stopped, and read only after an End (Empty, Halted, Ended.dc.html) */
+.crd .th-empty .h { font-size: 20px; line-height: 28px; font-weight: 500; color: var(--text-1); }
+.crd .th-empty .p { font-size: 14.5px; line-height: 24px; color: var(--text-2); max-width: 520px; }
+.crd .th-empty .meta { margin-top: 14px; font-size: 12.5px; line-height: 20px; color: var(--text-3); }
+.crd .th-row.err { color: var(--red); }
+.crd .th-row.err > .ic { color: var(--red); }
+.crd .halt { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; min-height: 40px; border-radius: 14px; background: var(--fill); font-size: 13.5px; }
+.crd .halt > .si { flex: none; }
+.crd .halt-t { flex: 1; min-width: 0; display: flex; gap: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-2); }
+.crd .halt-t .w { flex: none; color: var(--red); font-weight: 500; }
+.crd .halt.plain .halt-t .w { color: var(--text-1); }
+.crd .halt-b { flex: none; padding: 5px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); font-size: 13px; color: var(--text-1); }
+.crd .halt-b:hover { background: var(--row-hover); }
+.crd .router-auth .halt-t { flex-wrap: wrap; row-gap: 0; white-space: normal; }
+.crd.mobile .halt.router-auth { flex-wrap: nowrap; gap: 6px; padding-inline: 10px 4px; }
+.crd.mobile .router-auth .halt-t { flex-direction: column; gap: 0; font-size: 12.5px; text-wrap: balance; }
+.crd.mobile .router-auth .ib { width: 36px; height: 36px; }
+.crd .endbar { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 14px; font-size: 13.5px; color: var(--text-3); border-top: 1px solid var(--line); }
+.crd .lnk { color: var(--text-1); text-decoration: underline; text-decoration-color: var(--conn); text-underline-offset: 3px; }
+.crd .lnk:hover { text-decoration-color: var(--text-1); }
+
+/* The group card where the Router asked, and in the Worker's session: it shows, the panel answers. */
+.crd .gcard { background: var(--fill); border-radius: 16px; padding: 12px; max-width: 620px; min-width: 0; font-size: 14px; color: var(--text-1); overflow-wrap: anywhere; outline: 0; display: flex; flex-direction: column; gap: 6px; }
+.crd .gcard.open { cursor: pointer; }
+.crd .gcard[data-lit], .crd .gcard:focus-visible { box-shadow: 0 0 0 2px var(--text-1); }
+.crd .th-acts .gcard { margin: 6px 0; }
+.crd .g-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; font-size: 12.5px; line-height: 18px; color: var(--text-3); padding: 0 6px; }
+.crd .g-rows { list-style: none; margin: 0; padding: 0; }
+.crd .g-row { display: grid; grid-template-columns: 16px auto minmax(0, 1fr); column-gap: 8px; align-items: start; padding: 4px 6px; line-height: 20px; }
+.crd .g-row > .si { margin-top: 2px; }
+.crd .g-row .id { margin-right: 0; }
+.crd .g-words { display: flex; flex-direction: column; min-width: 0; }
+.crd .g-q { white-space: pre-wrap; }
+.crd .g-a { font-size: 13px; color: var(--text-2); white-space: pre-wrap; }
+.crd .g-why { font-size: 13px; color: var(--text-3); white-space: pre-wrap; }
+.crd .g-row.cancelled .g-q, .crd .g-row.cancelled .g-a { color: var(--text-3); }
+.crd button.g-row { width: 100%; text-align: left; border-radius: 9px; }
+.crd button.g-row:hover { background: var(--fill-hover); }
+.crd button.g-row:focus-visible { outline: 2px solid var(--text-1); outline-offset: -2px; }
+.crd .g-go { align-self: flex-end; padding: 5px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); font-size: 13px; color: var(--text-1); }
+.crd .g-go:hover { background: var(--row-hover); }
+
+/* A group of Questions in the left column (QuestionSection.tsx): whose, what work, what was asked first. */
+.crd .qg .main { grid-column: 2 / 4; }
+.crd .qg .t1 { display: flex; align-items: baseline; }
+.crd .qg .tm { flex: none; margin-left: auto; padding-left: 8px; }
+.crd .qg .t1 .id { flex: none; }
+.crd .qg .t1 .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.crd .qg .ln { display: block; margin-top: 1px; font-size: 13px; line-height: 19px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .qg .ln.q { color: var(--text-1); }
+.crd .qg .was { color: var(--text-2); }
+.crd .qg-tip { display: block; white-space: normal; }
+.crd .qg-tip .li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 7px; margin-top: 4px; }
+.crd .qg-tip .li .id { margin: 0; }
+/* The body of a Question's detail (QuestionDetail.tsx), in a dialog of its own outside the page. */
+.crd.qd { display: flex; flex-direction: column; gap: 18px; height: auto; min-height: 0; padding: 18px 20px 20px; overflow: hidden auto; overscroll-behavior: contain; background: none; line-height: 1.6; overflow-wrap: anywhere; }
+[data-theme='dark'] .crd.qd { --fill: #333333; }
+.crd .qd-from { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 13.5px; color: var(--text-2); }
+.crd .qd-from b { font-weight: 550; color: var(--text-1); }
+.crd .qd-from .task { text-align: left; color: var(--blue); }
+.crd :is(.qd-from .task, .qd-step .go):is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+.crd .qd-q { display: flex; flex-direction: column; gap: 8px; }
+.crd .qd-q + .qd-q, .crd .qd-rest { border-top: 1px solid var(--line); padding-top: 18px; }
+.crd .qd-q h3 { font-size: 17px; line-height: 1.4; font-weight: 600; white-space: pre-wrap; }
+.crd .qd-q h3 .id { margin-right: 8px; font-weight: 500; }
+.crd .qd-q .impact { color: var(--text-2); white-space: pre-wrap; }
+.crd .qd-q .gone { color: var(--text-2); }
+.crd .qd-q .gone b { font-weight: 550; }
+.crd .qd-q .gone b:not(.amber) { color: var(--text-1); }
+.crd .qd-opts { list-style: none; display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; padding: 0; }
+.crd .qd-opts .opt { align-items: start; width: auto; padding: 8px 10px 8px 8px; }
+.crd .qd-opts .opt .key, .crd .qd-opts .opt.chosen { background: var(--fill); }
+.crd .qd-opts .opt.chosen .key { background: var(--text-1); color: var(--bg); }
+.crd .qd-opts .opt.chosen .o-label { font-weight: 600; }
+.crd .qd-mine { align-self: center; display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.crd .qd-mine .ic { width: 15px; height: 15px; -webkit-mask-size: 15px 15px; mask-size: 15px 15px; color: var(--green); }
+.crd .qd-said { white-space: pre-wrap; padding: 9px 14px; border-radius: 12px; background: var(--fill); }
+.crd .qd-rest { display: flex; flex-direction: column; gap: 18px; }
+.crd .qd-steps { list-style: none; display: flex; flex-direction: column; margin: 0; padding: 0; }
+.crd .qd-step { position: relative; display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; padding: 4px 0; }
+.crd .qd-step::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); transform: translateY(-1px); }
+.crd .qd-step:last-child::before { background: var(--text-1); }
+.crd .qd-step:not(:last-child)::after { content: ''; position: absolute; left: 3px; top: 21px; bottom: -8px; width: 1px; background: var(--conn); }
+.crd .qd-step time { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crd .qd-step .why { display: block; font-size: 13px; color: var(--text-2); }
+.crd .qd-step .go { color: var(--blue); }
+.crd .qd-read { margin-top: 6px; font-size: 13px; color: var(--text-2); }
+.crd .qd-read button { margin-left: 8px; color: var(--blue); }
+.crd .qd-all { align-self: flex-start; padding: 6px 14px; border: 1px solid var(--line); border-radius: 9px; font-size: 13px; }
+.crd .qd-all:hover { background: var(--row-hover); }
+
+/* The size container is the whole work page so menus can still cover all columns. */
+.crd:not(.home, .issue-dialog, .rc-pop, .tip, .qd) { container-type: size; }
+.crd .col.right { position: relative; }
+.crd .apn-anchor { position: relative; height: 0; margin-bottom: -8px; z-index: 4; }
+.crd .apn-space { flex: none; height: var(--apn-h, 320px); margin-top: -44px; }
+.crd .sitems .apn-space { margin-top: 0; }
+.crd .ub-line .id { white-space: nowrap; }
+.crd .ub-line > .ref { margin-right: 6px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crd .ub-line > .ref:is(:hover, :focus-visible) { color: var(--text-1); }
+
+/* What a Question is asked with, on the panel (Work.dc.html「答题卡」) */
+.crd .opt { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; width: 100%; padding: 9px 8px; border-radius: 10px; text-align: left; }
+.crd button.opt:hover:not(:disabled) { background: var(--fill-hover); }
+.crd button.opt:focus-visible { outline: 2px solid var(--text-1); outline-offset: -2px; }
+.crd button.opt:disabled { opacity: 0.55; cursor: default; }
+.crd .opt.chosen { background: var(--fill-hover); }
+.crd .opt .key { width: 30px; height: 30px; border-radius: 8px; background: var(--raise); display: grid; place-items: center; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.crd .o-words { min-width: 0; }
+.crd .o-label { font-size: 14.5px; color: var(--text-1); }
+.crd .rec { display: inline-block; font-size: 12px; line-height: 18px; color: var(--blue); background: var(--blue-fill); border-radius: 6px; padding: 0 7px; margin-left: 8px; vertical-align: 1px; }
+.crd .o-desc { display: block; font-size: 13px; color: var(--text-2); margin-top: 2px; line-height: 1.55; white-space: pre-wrap; }
+.crd .ub-note { font-size: 12px; line-height: 18px; color: var(--text-3); padding: 2px 4px 0; }
+.crd .ub-note:hover { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; }
+/* Under words from the Router's box that went straight to a Worker (@name) */
+.crd .ub-to { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 18px; color: var(--text-3); padding: 2px 4px 0; }
+/* Words on their way (PendingSaid.tsx): the bubble is hollow until the host has them, red-edged when they did not go;
+   how they stand is said where 「取消发送」 stands after that. */
+.crd .ub-out .ub { box-shadow: inset 0 0 0 1px transparent; transition: background-color 0.2s, color 0.2s, box-shadow 0.2s; }
+.crd .ub-out img { transition: opacity 0.2s; }
+.crd .ub-out[data-state='sending'] .ub { background: transparent; box-shadow: inset 0 0 0 1px var(--conn); color: var(--text-2); }
+.crd .ub-out[data-state='sending'] img { opacity: 0.55; }
+.crd .ub-out[data-state='failed'] .ub { background: transparent; box-shadow: inset 0 0 0 1px var(--red); }
+.crd .ub-say { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 10px; min-height: 20px; padding: 2px 4px 0; font-size: 12px; line-height: 18px; color: var(--text-2); }
+.crd .ub-say .w { display: inline-flex; align-items: center; gap: 6px; }
+.crd .ub-out[data-state='failed'] .ub-say, .crd .ub-say[role='alert'] { color: var(--red); }
+.crd .ub-say button { font-weight: 500; color: var(--blue); }
+.crd .ub-say button:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* The same words as the Thread's own from then on: they fill once, from the frame before. */
+.crd .ub-fills .ub { animation: crd-fill 0.2s backwards; animation-delay: inherit; }
+@keyframes crd-fill { from { background-color: transparent; box-shadow: inset 0 0 0 1px var(--conn); color: var(--text-2); } }
+/* After words that wait for the Coordinator they stand as the next of them, which they become. */
+.crd .th > .th-queued + .th-out { margin-top: -40px; }
+/* Over the input, while they are out of sight */
+.crd .out-away { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 0 6px; font-size: 12.5px; line-height: 20px; color: var(--text-2); }
+.crd .out-away .w { display: inline-flex; align-items: center; gap: 6px; }
+.crd .out-away[data-failed] { color: var(--red); }
+.crd .out-away button { font-weight: 500; color: var(--blue); }
+.crd .out-away button:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .crd .ub-out .ub, .crd .ub-out img { transition: none; }
+  .crd .ub-fills .ub { animation: none; }
+}
+/* 「取消发送」 under words nobody was given yet: always there, not on hover */
+.crd .ub-cancel { font-size: 12px; line-height: 18px; font-weight: 500; color: var(--blue); padding: 2px 4px 0; }
+.crd .ub-cancel:hover { text-decoration: underline; text-underline-offset: 3px; }
+.crd .ub-cancel:disabled { color: var(--text-3); text-decoration: none; cursor: default; }
+/* What they become: one line, the words under it once opened */
+.crd .ub-gone { align-self: stretch; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.crd .ub-gone-t { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 18px; color: var(--text-3); padding: 2px 4px; }
+.crd .ub-gone-t:hover { color: var(--text-1); }
+.crd .ub-gone-t .ic { width: 14px; height: 14px; -webkit-mask-size: 14px; mask-size: 14px; }
+.crd .ub-gone-t[aria-expanded=true] .ic { transform: rotate(90deg); }
+.crd .ub-gone .ub { color: var(--text-2); }
+/* 「看这段对话」 after the row of a talk in a Worker's session */
+.crd .th-sys .th-talk { margin-left: 8px; font-size: 12px; color: var(--blue); text-decoration: none; }
+.crd .th-sys .th-talk:hover { text-decoration: underline; }
+
+/* 「等你回答」 above the input: a line each, never opening up */
+.crd .asks { display: flex; flex-direction: column; background: var(--fill); border-radius: 14px; padding: 4px; }
+.crd .ask { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; padding: 6px 10px; border-radius: 10px; font-size: 13.5px; text-align: left; }
+.crd .ask:hover { background: var(--fill-hover); }
+.crd .ask:focus-visible { outline: 2px solid var(--text-1); outline-offset: -2px; }
+.crd .ask-t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-1); }
+.crd .ask-t .w { color: var(--text-2); }
+.crd .ask-tm { font-size: 12px; color: var(--amber); font-variant-numeric: tabular-nums; }
+.crd .ask-more { padding: 3px 10px 3px 36px; font-size: 12px; color: var(--text-3); }
+
+/* The list of every Coordinator over the work page's left column, its switch, and the dialog that starts
+   one (kb/docs/coordinator/ui/02-work.md「所有 Coordinator」). The rows are the home page's
+   (deck/lists.css); what they need to fit 280px is here alone. */
+
+/* The count stands left of the icon, which stays where it is: pressed again, it is the same spot. */
+.crd .ic.ic-list {
+  --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6h11.5M9 12h11.5M9 18h11.5'/%3E%3Cpath d='M4 6h.01M4 12h.01M4 18h.01' stroke-width='2.2'/%3E%3C/svg%3E");
+  width: 18px;
+  height: 18px;
+  -webkit-mask-size: 18px 18px;
+  mask-size: 18px 18px;
+}
+.crd .ib.list-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  min-width: 32px;
+  margin-left: auto;
+  padding-inline: 7px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.crd .ib.list-toggle[aria-pressed='true'] { background: var(--fill); color: var(--text-1); }
+
+/* Over the column and the line beside it: it stays while the page under it is another Coordinator's or
+   still being read. What it covers keeps its scroll. */
+.crd > .left[inert] { visibility: hidden; }
+.crd.clist:not(.home) {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 281px;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+  container-type: normal;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 52px auto minmax(0, 1fr);
+}
+.crd .clist-new { padding: 16px 20px 8px; }
+.crd .clist-title { margin-bottom: 8px; font-size: 15px; font-weight: 600; line-height: 22px; color: var(--text-1); }
+.crd .clist-new .newrow { margin-bottom: 0; }
+.crd.dk.clist-body {
+  display: block;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  container-type: normal;
+  padding: 4px 12px 40px;
+  overflow: hidden auto;
+}
+.crd.clist-body .dk-list + .dk-list { margin-top: 20px; }
+.crd.clist-body .dk-list :is(.dk-h, .dk-empty, .dk-read) { padding-inline: 8px; }
+.crd.clist-body .dk-h { font-size: 13px; }
+
+/* The time is on the first line only; the second runs on to the right edge. */
+.crd.clist-body .dk-list .row { grid-template-columns: 16px minmax(0, 1fr) auto; padding: 7px 8px; }
+.crd.clist-body .dk-list .main { display: contents; }
+.crd.clist-body .dk-list .t1 { grid-area: 1 / 2; }
+.crd.clist-body .dk-list .tm { grid-area: 1 / 3; }
+.crd.clist-body .dk-list .t2 { grid-area: 2 / 2 / auto / -1; display: flex; white-space: nowrap; }
+/* 等你处理: two lines of the title, or a dozen characters would not say what is asked; the time goes below. */
+.crd.clist-body .dk-waits .t1 {
+  grid-area: 1 / 2 / auto / -1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.crd.clist-body .dk-waits .t2 { grid-area: 2 / 2; }
+.crd.clist-body .dk-waits .tm { grid-area: 2 / 3; margin-top: 2px; line-height: 18px; }
+/* In a group there is no second line: the time is at the end of the title's first, which runs round it. */
+.crd.clist-body .dk-wait-fold { padding-inline: 8px; }
+.crd.clist-body .dk-wait-group .t1 > span { display: block; } /* The float goes in here: straight in the -webkit-box, WebKit gives it a line of its own. */
+.crd.clist-body .dk-wait-group .t1 > span::before { content: ''; float: right; width: 50px; height: 20px; }
+.crd.clist-body .dk-wait-group .tm { grid-area: 1 / 3; margin-top: 0; line-height: 20px; }
+/* The project gives way first: 「等你 1」 and 「Coordinator 停下了」 are always whole. */
+.crd.clist-body .dk-list .t2 > * { flex: none; }
+.crd.clist-body .dk-list .t2 > .pj { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.crd.clist-body .dk-list .row[aria-current] { background: var(--fill); cursor: default; }
+.crd.clist-body .dk-list .row[aria-current] .t1 { color: var(--text-1); }
+.crd.clist-body .dk-list-fold { padding-inline: 8px; }
+/* ⋯ is at the end of the second line, whose words make room: the project's name is cut first. */
+.crd.clist-body .dk-act { right: 8px; }
+.crd.clist-body .dk-act-row:is(:hover, :has(:focus-visible), .is-open) > .row .t2 { margin-right: 52px; }
+.crd.clist-body .dk-act-row:has(> .dk-act:not(.more)) > .row .t2 { margin-right: 74px; }
+.crd.clist-body .dk-act-row.is-held > .row[aria-current] .t1 { color: var(--dk-muted); }
+.crd.clist-body .cmd-err.in-list { padding-inline: 8px; }
+/* Under 最近结束的 the second line already says when, so the end of the first is for 重新打开. */
+.crd.clist-body .dk-ended-row { position: relative; }
+.crd.clist-body .dk-ended-row .row .t1 { color: var(--dk-muted); }
+.crd.clist-body .dk-ended-row .dk-reopen {
+  position: absolute;
+  border-radius: 6px;
+  right: 6px;
+  top: 5px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.crd.clist-body .dk-ended-row .t1 { margin-right: 74px; }
+@media (hover: hover) {
+  .crd.clist-body .dk-ended-row:not(:hover, :focus-within, .is-open) .dk-reopen:not([aria-disabled=true]) { opacity: 0; }
+  .crd.clist-body .dk-ended-row:not(:hover, :focus-within):not(:has([aria-disabled=true])) .t1 { margin-right: 0; }
+}
+
+.start-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: auto;
+  padding: min(12vh, 96px) 24px 24px;
+  background: rgb(0 0 0 / 35%);
+}
+.crd.dk.start-dialog {
+  display: block;
+  width: min(720px, 100%);
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  margin-inline: auto;
+  container-type: normal;
+  overflow: visible;
+  border-radius: 20px;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 22%), 0 2px 6px rgb(0 0 0 / 8%);
+  outline: none;
+}
+[data-theme='dark'] .crd.dk.start-dialog { --bg: #242424; --fill: #2f2f2f; --fill-hover: #3a3a3a; --line: #3c3c3c; }
+.start-dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 12px 8px 20px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.crd .start-dialog-x {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--text-2);
+}
+.crd .start-dialog-x:hover { background: var(--row-hover); color: var(--text-1); }
+.start-dialog > .dk-start { padding: 0 16px 16px; }
+.dk.start-dialog > .dk-read { padding: 0 22px 16px; }
+
+/* One screen, with the three columns, once drawn, retaining their DOM, scroll positions and drafts. */
+.crd.mobile {
+  --safe: max(10px, env(safe-area-inset-bottom, 0px));
+  min-height: 0;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.crd.mobile .split { display: none; }
+.crd.mobile .head { flex: none; height: 48px; padding: 0 8px; }
+.crd.mobile h1, .crd.mobile .title-btn { font-size: 17px; font-weight: 600; }
+.crd.mobile h2 { font-size: 15px; font-weight: 600; padding: 12px 0 4px; }
+.crd.mobile h2 span { color: var(--text-3); font-weight: 400; padding-left: 4px; }
+.crd.mobile .mob-icon, .crd.mobile .mob-send {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  color: var(--text-2);
+  border-radius: 50%;
+}
+.crd.mobile button:active { opacity: .7; }
+.crd.mobile .scroll { padding-bottom: var(--safe); }
+.crd.mobile .mob-copy { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.crd.mobile .mob-copy > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd.mobile .mob-copy strong { color: var(--text-1); font-size: 15px; font-weight: 600; }
+.crd.mobile .mob-copy small { color: var(--text-2); font-size: 12.5px; }
+.crd.mobile .mob-link {
+  min-height: 34px;
+  text-align: left;
+  width: 100%;
+  color: var(--text-2);
+  font-size: 13px;
+  padding: 5px;
+  overflow-wrap: anywhere;
+}
+.crd.mobile .mob-item {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  text-align: left;
+  gap: 9px;
+  padding: 11px 0;
+  font-size: 14px;
+  color: var(--text-2);
+  border-bottom: 1px solid var(--line);
+}
+.crd.mobile .mob-item svg { display: inline-block; vertical-align: -3px; }
+.crd.mobile .mob-item small { color: var(--text-3); }
+.crd.mobile .mob-ago { font-size: 12px; white-space: nowrap; color: var(--text-3); }
+.crd.home.mobile .lbody { padding: 0 16px var(--safe); }
+.crd.home.mobile:has(.mob-start) .left { padding-bottom: calc(64px + var(--safe)); }
+.crd.home.mobile .newrow { position: absolute; top: 4px; right: 14px; margin: 0; width: auto; min-height: 40px; }
+.crd.home.mobile .newrow .ic { color: var(--text-1); }
+.crd.home.mobile .menu.at-new { top: 46px; left: auto; right: 12px; max-width: calc(100% - 24px); }
+.crd.home.mobile .mob-start {
+  position: absolute;
+  inset: auto 16px var(--safe);
+  height: 50px;
+  border-radius: 25px;
+  background: var(--text-1);
+  color: var(--bg);
+  font-weight: 600;
+  font-size: 16px;
+  text-align: center;
+}
+.crd.home.mobile .mob-start span { font-size: 14px; font-weight: 400; opacity: .75; margin-left: 5px; }
+.crd.home.mobile .row { padding-block: 9px; }
+.crd.mobile .col.center { display: flex; flex-direction: column; }
+.crd.mobile .th-scroll { flex: 1; padding: 0; }
+.crd.mobile .th { padding: 16px; gap: 28px; }
+.crd.mobile .ub-cancel { min-height: 36px; padding: 0 8px; font-size: 13px; }
+/* As high as 「取消发送」, which takes its place on the Thread; wider than its bubble, for both buttons to fit. */
+.crd.mobile .ub-say { min-height: 36px; margin-left: -64px; font-size: 13px; }
+.crd.mobile .sitems .ub-say { min-height: 20px; margin-left: -32px; }
+.crd.mobile :is(.ub-say, .out-away) button { min-height: 36px; padding: 0 4px; }
+.crd.mobile .out-away { margin-bottom: 4px; font-size: 13px; }
+.crd.mobile .th > .th-queued + .th-out { margin-top: -24px; }
+.crd.mobile .ub-gone-t { min-height: 36px; font-size: 13px; }
+.crd.mobile .th > .th-sys + .th-sys { margin-top: -18px; }
+.crd.mobile .th > .th-write + .th-write { margin-top: -26px; }
+.crd.mobile button.th-issue { position: relative; }
+/* Extend into free space only. Adjacent actions share a 2px gap, including the gap before the reply. */
+.crd.mobile button.th-issue::after { content: ''; position: absolute; inset: -6px 0; }
+.crd.mobile .th-acts > :not(:first-child) > button.th-issue::after, .crd.mobile .th-write + .th-write > button.th-issue::after { top: -1px; }
+.crd.mobile .th-acts > :not(:last-child) > button.th-issue::after, .crd.mobile .th-work button.th-issue::after, .crd.mobile .th-write:has(+ .th-write) > button.th-issue::after { bottom: -1px; }
+.crd.mobile .th-calls > :not(:first-child) > button.th-issue::after { top: -1px; }
+.crd.mobile .th-fold { min-height: 36px; align-items: center; }
+.crd.mobile .th-fold > .ic { margin-top: 0; }
+.crd.mobile button.th-issue .issue-title, .crd.mobile .th-issue .tm { display: none; }
+.crd.mobile .turn-end .tm, .crd.mobile .turn-end .end:not(:has(.git)) { display: none; }
+.crd.mobile .th-write .t { flex: 0 0 auto; max-width: calc(100% - 8px); }
+.crd.mobile .th-empty { padding-top: 32px; }
+.crd.mobile .th [data-last-read]::after {
+  display: block;
+  content: '上次看到这里';
+  text-align: center;
+  font-size: 12px;
+  color: var(--blue);
+  margin-top: 12px;
+  background: linear-gradient(var(--blue-line), var(--blue-line)) left center / calc(50% - 52px) 1px no-repeat,
+    linear-gradient(var(--blue-line), var(--blue-line)) right center / calc(50% - 52px) 1px no-repeat;
+}
+.crd.mobile .mob-progress { padding: 6px 12px 9px 16px; max-height: 32%; overflow: auto; flex: none; border-bottom: 1px solid var(--line); }
+/* The arrow is level with the first row and takes room (42px) from that row only: the words below have the whole width. */
+.crd.mobile .mob-line { position: relative; }
+.crd.mobile .mob-line > .mob-icon { position: absolute; top: -5px; right: 0; }
+.crd.mobile .mob-next { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; padding: 4px 0; }
+.crd.mobile .mob-next > .mob-full { margin-right: 42px; }
+/* A name at the end of the second row is under the arrow's touch area: the name wins. */
+.crd.mobile .mob-next > .st-md :is(a, button) { position: relative; z-index: 1; }
+.crd.mobile .mob-next > :is(small, .mob-full) { font-size: 13px; color: var(--text-2); }
+.crd.mobile .mob-next > .st-md { flex: 1 0 100%; min-width: 0; }
+.crd.mobile [data-folded] .mob-next { flex-wrap: nowrap; gap: 8px; }
+.crd.mobile [data-folded] .mob-next > small { flex: none; }
+.crd.mobile [data-folded] .mob-next > .st-md { flex: 1 1 0; margin-right: 42px; }
+.crd.mobile .mob-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.crd.mobile [data-folded] .mob-clamp { -webkit-line-clamp: 1; }
+.crd.mobile .mob-strip, .crd.mobile .mob-measure, .crd.mobile .mob-chip, .crd.mobile .mob-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+.crd.mobile .mob-strip { position: relative; overflow: hidden; padding-top: 4px; }
+.crd.mobile .mob-measure { position: absolute; visibility: hidden; width: max-content; right: 100%; }
+.crd.mobile .mob-chip.amber { max-width: min(125px, 32vw); }
+.crd.mobile .left h1 { padding-left: 8px; }
+.crd.mobile:not(.home) .left .t2 { -webkit-line-clamp: unset; }
+.crd.mobile .mob-chip { background: var(--fill); border-radius: 8px; padding: 6px 8px; min-width: 0; max-width: min(155px, 41vw); }
+.crd.mobile .mob-chip > span:last-child, .crd.mobile .mob-chip > .chip-name { text-overflow: ellipsis; overflow: hidden; }
+/* A long name gives way, the state is always whole; 「等后台任务」 and 「正在重连」 are longer than the others, their
+   chips too. */
+.crd.mobile .mob-chip > .chip-name { min-width: 0; }
+.crd.mobile .mob-chip > .chip-state { flex: none; }
+.crd.mobile .mob-chip:has(> .chip-state.wait) { max-width: min(180px, 47vw); }
+.crd.mobile .mob-more { flex: none; color: var(--text-2); margin-left: auto; min-height: 34px; gap: 1px; }
+.crd.mobile .dock { padding: 6px 10px var(--safe); max-height: 49%; flex: none; overflow-y: auto; }
+.crd.mobile .dock-in { gap: 5px; }
+.crd.mobile .mob-actions:empty { display: none; }
+.crd.mobile .mob-actions { font-size: 13px; color: var(--text-2); }
+.crd.mobile .mob-actions .lnk { margin-left: 8px; min-height: 32px; }
+.crd.mobile .th-row .more { min-height: 32px; }
+/* A long Flag scrolls above the composer without squeezing the input row. */
+.crd.mobile .mob-actions:has(.mob-flag) { overflow-y: auto; }
+.crd.mobile .dock-in:has(.mob-flag) .composer { flex-shrink: 0; }
+.crd.mobile .mob-flag { overflow-wrap: anywhere; padding: 0 12px 8px; border-radius: 12px; background: var(--fill); font-size: 14px; color: var(--text-1); }
+/* The title row stays while the words scroll under it, so 「收起」 is always in reach and they keep the whole width. */
+.crd.mobile .mob-flag-head {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start;
+  margin: 0 -12px; padding: 8px 12px 0; border-radius: 12px 12px 0 0; background: var(--fill);
+}
+.crd.mobile .mob-flag-head strong { flex: 1; min-width: 0; }
+/* On the title's first line. The negative margins keep its 44px touch area from making the row taller. */
+.crd.mobile .mob-flag-collapse {
+  flex: none; width: 52px; min-height: 44px; margin: -8px -12px -16px 0; padding: 8px 12px 16px 0; text-align: right;
+  color: var(--blue); font-weight: 600;
+}
+.crd.mobile .mob-flag-state { white-space: pre-wrap; }
+.crd.mobile .mob-flag small { color: var(--amber); font-size: 12px; }
+.crd.mobile .mob-need {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  padding: 8px 8px 8px 12px;
+  background: color-mix(in srgb, var(--amber) 12%, var(--bg));
+  color: var(--text-1);
+  text-align: left;
+  font-size: 14px;
+}
+.crd.mobile .mob-need b { color: var(--bg); background: var(--text-1); border-radius: 18px; padding: 7px 16px; }
+/* Another Coordinator's next item, or home: a line of small words, not a card like what waits here. */
+.crd.mobile .mob-next-line, .crd.mobile .mob-next-closed { display: flex; align-items: center; min-height: 36px; padding-left: 6px; }
+.crd.mobile .mob-next-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; min-height: 36px; white-space: nowrap; text-align: left; }
+.crd.mobile .mob-next-go > * { flex: none; }
+.crd.mobile .mob-next-go > b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--blue); font-weight: 600; }
+.crd.mobile .mob-next-go .ok { color: var(--green); }
+.crd.mobile .mob-next-go .muted { color: var(--text-3); }
+.crd.mobile .mob-next-go .chev { color: var(--blue); }
+.crd.mobile .mob-next-x { flex: none; width: 36px; height: 36px; display: grid; place-items: center; color: var(--text-3); border-radius: 10px; }
+.crd.mobile .mob-next-closed { justify-content: space-between; gap: 10px; }
+.crd.mobile .mob-actions .mob-next-closed .lnk { flex: none; margin-left: 0; min-height: 36px; padding: 0 10px; color: var(--blue); font-weight: 600; text-decoration: none; }
+.crd.mobile .mob-read { color: var(--green); text-align: right; padding: 4px; }
+.crd.mobile .halt { flex-wrap: wrap; }
+.crd.mobile .halt-t { flex-basis: 80%; flex-wrap: wrap; row-gap: 0; white-space: normal; }
+.crd.mobile .composer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; padding: 0; gap: 6px; align-items: end; border: none; background: none; }
+.crd.mobile .composer textarea { background: var(--fill); border-radius: 20px; padding: 7px 14px; font-size: 16px; max-height: 104px; }
+/* field-sizing follows the placeholder: at 320 px 「对 Coordinator 说…」 would take three lines. */
+.crd.mobile .composer textarea::placeholder { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* The files stand in one line above the input line and give up their height first: the dock is a column
+   in which only the input shrinks, and in the input only the files' row, which then scrolls on its own.
+   Should what stands above the input still overflow the dock, the input sticks to the dock's foot. */
+.crd.mobile .dock { display: flex; flex-direction: column; }
+.crd.mobile .dock-in { flex: 0 1 auto; min-height: 0; width: 100%; }
+.crd.mobile .composer { min-height: 0; position: sticky; bottom: 0; z-index: 1; background: var(--bg); }
+.crd.mobile .composer:has(> .composer-files) { grid-template-rows: minmax(0, auto) auto; }
+.crd.mobile .composer-files { grid-column: 1 / -1; align-self: stretch; max-height: 116px; overflow-y: auto; overscroll-behavior: contain; }
+.crd.mobile .mob-attach { background: var(--fill); }
+.crd.mobile .mob-send { color: white; background: var(--blue); }
+.crd.mobile .mob-send:disabled { background: var(--fill); color: var(--text-3); }
+.crd.mobile:not(.home) > :is(.left,.right), .crd.mobile .mob-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: var(--bg);
+  visibility: hidden;
+}
+.crd.mobile[data-surface='global'] > .left,
+.crd.mobile:is([data-surface='worker'],[data-surface='workers']) > .right,
+.crd.mobile .mob-sheet { visibility: visible; }
+.crd.mobile .mob-sheet { overflow-y: auto; padding: 14px 16px var(--safe); }
+/* Keep the Thread in its own scroll area above the tray, including while editing. */
+.crd.mobile[data-surface='answer'] .center :is(.mob-progress,.dock) { display: none; }
+.crd.mobile .mob-tray { grid-row: 2; min-height: 0; position: relative; z-index: 4; }
+
+/* In a short visual viewport (including the soft keyboard) keep the controls in view. */
+.crd.mobile[data-surface='worker'] > .col.right {
+  top: auto;
+  height: min(100%, max(66%, 440px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px 18px 0 0;
+  /* Over the Thread, white on white: an edge and a shadow cast upwards (A5). */
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.1);
+}
+[data-theme='dark'] .crd.mobile[data-surface='worker'] > .col.right { box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5); }
+.crd.mobile[data-surface='worker'] > .col.right[data-full] { height: 100%; border-radius: 0; border-top: none; box-shadow: none; }
+.crd.mobile[data-surface='worker']:not(.home) .right .head { padding-inline: 14px 6px; }
+.crd.mobile .mob-maximize { margin-left: auto; }
+.crd.mobile .session-scroll { flex: 1; min-height: 0; }
+.crd.mobile .session select { min-width: 0; flex: 1; }
+.crd.mobile .wk-info { padding: 0 14px; flex: none; }
+.crd.mobile .rmd { padding-block: 0; }
+.crd.mobile .rmd-row, .crd.mobile .rmd-more, .crd.mobile .wk-cfg { min-height: 32px; }
+.crd.mobile .menu.wk-card { left: 8px; right: 8px; width: auto; max-width: 416px; padding-inline: 13px; }
+.crd.mobile .wk-card .wc-top { padding-block: 8px; }
+.crd.mobile .wk-card .wc-top .wc-icon { width: 36px; height: 36px; }
+.crd.mobile .wk-card .wc-info { width: 30px; height: 34px; margin-block: -5px; }
+.crd.mobile .wk-card .wc-session select { height: 32px; }
+.crd.mobile .wk-card .wc-switch, .crd.mobile .wc-pop .wc-close { min-height: 34px; }
+.crd.mobile .wd-state .wk-int { margin-left: auto; color: var(--red); min-height: 32px; }
+.crd.mobile .wd-state .wk-int:disabled { color: var(--text-3); }
+.crd.mobile .mob-activity { flex-basis: 100%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.crd.mobile .wd-talk { padding: 6px 14px; flex: 0 1 auto; min-height: 48px; max-height: 44%; }
+.crd.mobile .wd-talk .wd-sw { min-height: 36px; font-size: 14px; }
+.crd.mobile .right .wk-dock { max-height: 42%; }
+.crd.mobile .wk-under { white-space: normal; }
+.crd.mobile .mob-close { position: absolute; z-index: 11; right: 6px; top: 5px; background: var(--bg); }
+.crd.mobile:not(.home) :is(.left,.right) .head { padding-right: 48px; }
+.crd.mobile:not(.home) .left .t1, .crd.mobile:not(.home) .left .t2 { white-space: normal; }
+.crd.mobile .lbody [role=button] { cursor: pointer; }
+.crd.mobile .session { padding-inline: 14px; }
+@media (max-height: 500px) {
+  .crd.mobile .mob-strip, .crd.mobile .mob-next > :is(small, .mob-full) { display: none; }
+  .crd.mobile .mob-progress { padding-block: 0; max-height: 44px; }
+  /* The words are the first row here. In full, only their first line gives way to the arrow. */
+  .crd.mobile .mob-line { min-height: 38px; }
+  .crd.mobile .mob-line > .mob-icon { top: 0; }
+  .crd.mobile .mob-next > .mob-clamp { flex: 1 1 0; margin-right: 42px; }
+  .crd.mobile .mob-next > .st-md:not(.mob-clamp)::before { content: ''; float: right; width: 42px; height: 1lh; }
+  .crd.mobile .mob-clamp { -webkit-line-clamp: 1; }
+  .crd.mobile .dock { max-height: 56%; }
+  /* With files only: leaves their row its height above a tall draft. Without, the input is as tall as ever. */
+  .crd.mobile .composer:has(> .composer-files) textarea { max-height: 66px; }
+}
+
+
+/* ===== 这次改的样式（放进 coordinator.css，换掉 .st、.st-sum、.st-next 那几行） ===== */
+/* The left column says only how the Status begins, in two blocks; either opens it whole in a dialog. */
+.crd .st:has(.st-part) { gap: 2px; margin: -2px -8px 0; }
+.crd .st-part { position: relative; isolation: isolate; padding: 6px 8px 8px; pointer-events: none; }
+/* The button is the whole block, under its words: a name or a number in them is still its own. */
+.crd .st-hit { position: absolute; inset: 0; z-index: -1; border-radius: 8px; pointer-events: auto; }
+.crd .st-part:hover .st-hit { background: var(--row-hover); }
+.crd .st-part :is(.ref, .wref, a) { pointer-events: auto; }
+.crd .st-part .lbl, .crd.sd .lbl { font-size: 12.5px; line-height: 20px; font-weight: 600; color: var(--text-1); }
+.crd .st-part .lbl:not(:first-of-type) { margin-top: 8px; }
+/* The words' own headings stay under the three titles. */
+.crd .st-part .st-md :is(strong, h1, h2, h3, h4) { color: inherit; }
+.crd .st-cut { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.crd .st-goal.st-cut { -webkit-line-clamp: 3; }
+
+/* The dialog: what the work is for stays, and under it one of the two. Both take their room, so nothing moves on a change. */
+.crd.sd { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0 !important; min-height: 0; height: auto; container-type: normal; background: none; font-size: 14px; line-height: 1.7; }
+[data-theme='dark'] .crd.sd { --fill: #3a3a3a; --row-hover: #333333; }
+.crd .sd-goal { flex: none; max-height: 30%; overflow-y: auto; padding: 14px 20px 12px; }
+.crd .sd-goal .lbl { margin-bottom: 1px; }
+.crd .sd-tabs { flex: none; display: flex; gap: 4px; padding: 0 12px 9px; border-bottom: 1px solid var(--line); }
+.crd .sd-tabs [role='tab'] { height: 30px; padding: 0 10px; border-radius: 8px; font-size: 14px; line-height: 30px; color: var(--text-2); }
+.crd .sd-tabs [role='tab']:hover { background: var(--row-hover); color: var(--text-1); }
+.crd .sd-tabs [role='tab'][aria-selected='true'] { background: var(--fill); color: var(--text-1); font-weight: 600; }
+.crd .sd-pages { flex: 0 1 auto; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.crd .sd-page { grid-area: 1 / 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 20px 22px; visibility: hidden; }
+.crd .sd-page[data-shown] { visibility: visible; }
+.crd .sd-page.st-md { color: var(--text-1); }
+.crd .sd-page.st-md li + li { margin-top: 5px; }
+
+</style>
+</head>
+<body>
+<div class="doc">
+<header>
+  <h1>Status 在弹窗里看全文</h1>
+  <p>左栏只写开头几行，分成上下两块。鼠标移上去变浅灰，点哪一块都打开同一个弹窗，并停在那一块的内容上。</p>
+</header>
+
+<section class="sect" style="margin-top:0">
+  <div class="bar"><span class="seg" id="theme"><button type="button" data-v="light" aria-pressed="true">浅色</button><button type="button" data-v="dark" aria-pressed="false">深色</button></span></div>
+  <div class="frame window" id="live" data-of="long"></div>
+</section>
+
+<section class="sect">
+  <h2>左栏</h2>
+  <p>三个部分都有标题：目标最多三行，进展和下一步各最多四行。左栏里不再展开，也不在里面滚。</p>
+  <div class="cols">
+    <div><h3>现在</h3><p>下一步全文铺开，进展点了也在这里铺开。</p><div class="frame" id="before" data-of="long" data-old></div></div>
+    <div><h3>改完</h3><p>再长也只占这么高，不会挤走下面的东西。</p><div class="frame" id="after" data-of="long"></div></div>
+    <div><h3>内容短时</h3><p>有多少写多少，照样能点开。</p><div class="frame" id="short" data-of="short"></div></div>
+  </div>
+</section>
+
+<section class="sect">
+  <h2>手机的「全局」</h2>
+  <p>同样的两块，点开从底部升起同一个弹窗。也可以点。</p>
+  <div class="cols" style="--w:390px">
+    <div><div class="frame phone" id="phone" data-of="long"></div></div>
+    <div><div class="frame phone" id="phone-open" data-of="long" data-open="next"></div></div>
+  </div>
+</section>
+</div>
+
+<script>
+const DATA = {"long": {"column": "<aside class=\"col left\" aria-label=\"Coordinator 的 component\"><header class=\"head\"><nav class=\"crumbs\" aria-label=\"位置\"><button type=\"button\" class=\"ib link\" aria-label=\"Home\" data-state=\"closed\"><span class=\"ic ic-home\" aria-hidden=\"true\"><\/span><\/button><span class=\"sep\">›<\/span><span class=\"ib on\" data-state=\"closed\" aria-description=\"Issue 全文搜索\"><span class=\"ic ic-coord\" aria-hidden=\"true\"><\/span><\/span><\/nav><button type=\"button\" class=\"ib link list-toggle\" aria-pressed=\"false\" aria-label=\"显示所有 Coordinator，其他的有 3 件事等你处理\" data-state=\"closed\"><span class=\"amber\">3<\/span><span class=\"ic ic-list\" aria-hidden=\"true\"><\/span><\/button><\/header><div class=\"scroll lbody\"><section class=\"sec\" aria-label=\"Status\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Status<span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><span class=\"sec-meta\">15:11 更新<\/span><\/button><div class=\"st\"><p class=\"st-goal\">在 vibench 里按内容找到以前的 Issue 和评论，网页和命令行都能用；中文两个字就能搜到，打一个字就出结果，不加新的服务。<\/p><div class=\"st-sum st-md clamp\"><p><strong>已经定的<\/strong><\/p>\n<ul>\n<li>用 SQLite FTS5 的 trigram（<span class=\"ref\">D1<\/span>），不加依赖，两个字以上的中文能搜到。<\/li>\n<li>旧数据的索引在后台补，补的时候照常能用；中断了，下次从断的地方接着补。<\/li>\n<\/ul>\n<p><strong>做到哪了<\/strong><\/p>\n<ul>\n<li><span class=\"ref\">T1<\/span> 三种做法比过了，FTS5 建索引最快，占的地方多 12 MB。<\/li>\n<li><span class=\"ref\">T2<\/span> 索引和迁移已交，两张索引表、迁移 0042，单测过了，等和 <span class=\"ref\">T3<\/span> 一起 review。<\/li>\n<li><button type=\"button\" class=\"wref\" data-state=\"closed\"><span class=\"si si-working\" role=\"img\" aria-label=\"工作中\"><\/span><span>search-api<\/span><\/button> 在写 <span class=\"ref\">T3<\/span> 的查询。接口草案出来了，标题命中的排在正文前面。<\/li>\n<li><span class=\"ref\">T4<\/span>、<span class=\"ref\">T5<\/span> 等 <span class=\"ref\">T3<\/span> 的接口，还没开始。<\/li>\n<\/ul>\n<p><strong>要留意的<\/strong><\/p>\n<ul>\n<li>node 上的 SQLite 版本不明（<span class=\"ref\">F1<\/span>）。不带 FTS5 的话，搜索在那台机器上起不来，要先换一个版本。<\/li>\n<li>评论很多的 Issue，重建一次索引要 0.8 秒，期间写评论会慢一点，还没决定要不要管。<\/li>\n<\/ul><\/div><div class=\"st-next\"><p class=\"lbl\">下一步<\/p><div class=\"st-md\"><p><strong>接着做<\/strong><\/p>\n<ul>\n<li>等 <button type=\"button\" class=\"wref\" data-state=\"closed\"><span class=\"si si-working\" role=\"img\" aria-label=\"工作中\"><\/span><span>search-api<\/span><\/button> 交 <span class=\"ref\">T3<\/span>，它在写排序，写完先给一份三种排法的对比。<\/li>\n<li>把 <span class=\"ref\">T2<\/span>、<span class=\"ref\">T3<\/span> 一起交给 review，重点看迁移能不能退回，和重建索引时能不能照常写评论。<\/li>\n<li><span class=\"ref\">T4<\/span> 的搜索框等 <span class=\"ref\">T3<\/span> 的接口定了再开，先用假数据做样子。<\/li>\n<\/ul>\n<p><strong>等你<\/strong><\/p>\n<ul>\n<li>看一下搜索结果页的两版样子（A3-1），选一版。<\/li>\n<li>定下评论要不要一起搜（<span class=\"ref\">Q4<\/span>）。一起搜，索引大约多占 12 MB。<\/li>\n<\/ul>\n<p><strong>合入以后<\/strong><\/p>\n<ul>\n<li>在 Atlas 上重建一次索引，量一下要多久。上次 3,200 个 Issue 用了 41 秒。<\/li>\n<li>命令行接上同一个接口（<span class=\"ref\">T5<\/span>），写法和网页的搜索框一致。<\/li>\n<li>更新帮助里「怎么找以前的 Issue」那一段，配两张图。<\/li>\n<\/ul>\n<p><strong>以后<\/strong><\/p>\n<ul>\n<li>附件里的文字先不搜，等有人问再说。<\/li>\n<li>结果多时分页，先看两周的数据再定一页放几条。<\/li>\n<li>一个字的中文搜不到，提示里写清楚，不改索引。<\/li>\n<\/ul><\/div><\/div><\/div><\/section><section class=\"sec\" aria-label=\"Flags\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Flags<span class=\"n\">· 1<\/span><span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><div class=\"rows\"><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-flag=\"F1\"><span class=\"ico\"><span class=\"ic ic-flag\" aria-hidden=\"true\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">F1<\/span>node 的 SQLite 版本不明<\/span><span class=\"t2\">不带 FTS5 的话，搜索在那台机器上起不来<\/span><\/span><span class=\"tm\">16m<\/span><\/button><\/div><\/section><section class=\"sec\" aria-label=\"Tasks\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Tasks<span class=\"n\">· 5<\/span><span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><div class=\"rows\"><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T2\"><span class=\"ico\"><span class=\"si si-submitted\" role=\"img\" aria-label=\"已交\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T2<\/span>Server：建索引和迁移<\/span><span class=\"t2\">Coordinator：两张索引表和迁移已交，单测过了 · 交给 search-index<\/span><\/span><span class=\"tm\">9m<\/span><\/button><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T3\"><span class=\"ico\"><span class=\"si si-doing\" role=\"img\" aria-label=\"在做\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T3<\/span>Server：搜索接口和排序<\/span><span class=\"t2\">Coordinator：接口草案出来了，在写查询 · 交给 search-api<\/span><\/span><span class=\"tm\">18m<\/span><\/button><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T4\"><span class=\"ico\"><span class=\"si si-todo\" role=\"img\" aria-label=\"待做\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T4<\/span>Web：搜索框和结果页<\/span><\/span><span class=\"tm\">19m<\/span><\/button><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T5\"><span class=\"ico\"><span class=\"si si-todo\" role=\"img\" aria-label=\"待做\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T5<\/span>命令行：vibench search<\/span><\/span><span class=\"tm\">19m<\/span><\/button><\/div><button type=\"button\" class=\"foldrow\" aria-expanded=\"false\"><span class=\"ic ic-chev\" aria-hidden=\"true\"><\/span>已完成 1<\/button><\/section><section class=\"sec\" aria-label=\"Artifacts\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Artifacts<span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><p class=\"sec-empty\">Worker 交的文件会出现在这里<\/p><\/section><section class=\"sec\" aria-label=\"Decisions\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Decisions<span class=\"n\">· 1<\/span><span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><div class=\"rows\"><button type=\"button\" aria-haspopup=\"dialog\" class=\"row noico solo\" data-state=\"closed\" aria-description=\"2026-12-03 17:00:00\"><span class=\"main\"><span class=\"t1\"><span class=\"id\">D1<\/span>用 SQLite FTS5 的 trigram<\/span><span class=\"t2\">不加依赖；两个字以上的中文能搜到<\/span><\/span><\/button><\/div><\/section><\/div><\/aside>", "phone": "<aside class=\"col left\" aria-label=\"Coordinator 的 component\"><header class=\"head\"><h1>全局<\/h1><\/header><div class=\"scroll lbody\"><section class=\"sec\" aria-label=\"Status\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Status<span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><span class=\"sec-meta\">15:11 更新<\/span><\/button><div class=\"st\"><p class=\"st-goal\">在 vibench 里按内容找到以前的 Issue 和评论，网页和命令行都能用；中文两个字就能搜到，打一个字就出结果，不加新的服务。<\/p><div class=\"st-sum st-md clamp\"><p><strong>已经定的<\/strong><\/p>\n<ul>\n<li>用 SQLite FTS5 的 trigram（<span class=\"ref\">D1<\/span>），不加依赖，两个字以上的中文能搜到。<\/li>\n<li>旧数据的索引在后台补，补的时候照常能用；中断了，下次从断的地方接着补。<\/li>\n<\/ul>\n<p><strong>做到哪了<\/strong><\/p>\n<ul>\n<li><span class=\"ref\">T1<\/span> 三种做法比过了，FTS5 建索引最快，占的地方多 12 MB。<\/li>\n<li><span class=\"ref\">T2<\/span> 索引和迁移已交，两张索引表、迁移 0042，单测过了，等和 <span class=\"ref\">T3<\/span> 一起 review。<\/li>\n<li><button type=\"button\" class=\"wref\" data-state=\"closed\"><span class=\"si si-working\" role=\"img\" aria-label=\"工作中\"><\/span><span>search-api<\/span><\/button> 在写 <span class=\"ref\">T3<\/span> 的查询。接口草案出来了，标题命中的排在正文前面。<\/li>\n<li><span class=\"ref\">T4<\/span>、<span class=\"ref\">T5<\/span> 等 <span class=\"ref\">T3<\/span> 的接口，还没开始。<\/li>\n<\/ul>\n<p><strong>要留意的<\/strong><\/p>\n<ul>\n<li>node 上的 SQLite 版本不明（<span class=\"ref\">F1<\/span>）。不带 FTS5 的话，搜索在那台机器上起不来，要先换一个版本。<\/li>\n<li>评论很多的 Issue，重建一次索引要 0.8 秒，期间写评论会慢一点，还没决定要不要管。<\/li>\n<\/ul><\/div><div class=\"st-next\"><p class=\"lbl\">下一步<\/p><div class=\"st-md\"><p><strong>接着做<\/strong><\/p>\n<ul>\n<li>等 <button type=\"button\" class=\"wref\" data-state=\"closed\"><span class=\"si si-working\" role=\"img\" aria-label=\"工作中\"><\/span><span>search-api<\/span><\/button> 交 <span class=\"ref\">T3<\/span>，它在写排序，写完先给一份三种排法的对比。<\/li>\n<li>把 <span class=\"ref\">T2<\/span>、<span class=\"ref\">T3<\/span> 一起交给 review，重点看迁移能不能退回，和重建索引时能不能照常写评论。<\/li>\n<li><span class=\"ref\">T4<\/span> 的搜索框等 <span class=\"ref\">T3<\/span> 的接口定了再开，先用假数据做样子。<\/li>\n<\/ul>\n<p><strong>等你<\/strong><\/p>\n<ul>\n<li>看一下搜索结果页的两版样子（A3-1），选一版。<\/li>\n<li>定下评论要不要一起搜（<span class=\"ref\">Q4<\/span>）。一起搜，索引大约多占 12 MB。<\/li>\n<\/ul>\n<p><strong>合入以后<\/strong><\/p>\n<ul>\n<li>在 Atlas 上重建一次索引，量一下要多久。上次 3,200 个 Issue 用了 41 秒。<\/li>\n<li>命令行接上同一个接口（<span class=\"ref\">T5<\/span>），写法和网页的搜索框一致。<\/li>\n<li>更新帮助里「怎么找以前的 Issue」那一段，配两张图。<\/li>\n<\/ul>\n<p><strong>以后<\/strong><\/p>\n<ul>\n<li>附件里的文字先不搜，等有人问再说。<\/li>\n<li>结果多时分页，先看两周的数据再定一页放几条。<\/li>\n<li>一个字的中文搜不到，提示里写清楚，不改索引。<\/li>\n<\/ul><\/div><\/div><\/div><\/section><section class=\"sec\" aria-label=\"Flags\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Flags<span class=\"n\">· 1<\/span><span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><div class=\"rows\"><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-flag=\"F1\"><span class=\"ico\"><span class=\"ic ic-flag\" aria-hidden=\"true\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">F1<\/span>node 的 SQLite 版本不明<\/span><span class=\"t2\">不带 FTS5 的话，搜索在那台机器上起不来<\/span><\/span><span class=\"tm\">16m<\/span><\/button><\/div><\/section><section class=\"sec\" aria-label=\"Tasks\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Tasks<span class=\"n\">· 5<\/span><span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><div class=\"rows\"><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T2\"><span class=\"ico\"><span class=\"si si-submitted\" role=\"img\" aria-label=\"已交\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T2<\/span>Server：建索引和迁移<\/span><span class=\"t2\">Coordinator：两张索引表和迁移已交，单测过了 · 交给 search-index<\/span><\/span><span class=\"tm\">9m<\/span><\/button><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T3\"><span class=\"ico\"><span class=\"si si-doing\" role=\"img\" aria-label=\"在做\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T3<\/span>Server：搜索接口和排序<\/span><span class=\"t2\">Coordinator：接口草案出来了，在写查询 · 交给 search-api<\/span><\/span><span class=\"tm\">18m<\/span><\/button><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T4\"><span class=\"ico\"><span class=\"si si-todo\" role=\"img\" aria-label=\"待做\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T4<\/span>Web：搜索框和结果页<\/span><\/span><span class=\"tm\">19m<\/span><\/button><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T5\"><span class=\"ico\"><span class=\"si si-todo\" role=\"img\" aria-label=\"待做\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T5<\/span>命令行：vibench search<\/span><\/span><span class=\"tm\">19m<\/span><\/button><\/div><button type=\"button\" class=\"foldrow\" aria-expanded=\"false\"><span class=\"ic ic-chev\" aria-hidden=\"true\"><\/span>已完成 1<\/button><\/section><section class=\"sec\" aria-label=\"Artifacts\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Artifacts<span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><p class=\"sec-empty\">Worker 交的文件会出现在这里<\/p><\/section><section class=\"sec\" aria-label=\"Decisions\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Decisions<span class=\"n\">· 1<\/span><span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><div class=\"rows\"><button type=\"button\" aria-haspopup=\"dialog\" class=\"row noico solo\" data-state=\"closed\" aria-description=\"2026-12-03 17:00:00\"><span class=\"main\"><span class=\"t1\"><span class=\"id\">D1<\/span>用 SQLite FTS5 的 trigram<\/span><span class=\"t2\">不加依赖；两个字以上的中文能搜到<\/span><\/span><\/button><\/div><\/section><\/div><\/aside>", "title": "Issue 全文搜索", "when": "15:11 更新", "goal": "在 vibench 里按内容找到以前的 Issue 和评论，网页和命令行都能用；中文两个字就能搜到，打一个字就出结果，不加新的服务。", "summary": "<p><strong>已经定的<\/strong><\/p>\n<ul>\n<li>用 SQLite FTS5 的 trigram（<button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 D1\" aria-haspopup=\"dialog\">D1<\/button>），不加依赖，两个字以上的中文能搜到。<\/li>\n<li>旧数据的索引在后台补，补的时候照常能用；中断了，下次从断的地方接着补。<\/li>\n<\/ul>\n<p><strong>做到哪了<\/strong><\/p>\n<ul>\n<li><button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T1\" aria-haspopup=\"dialog\">T1<\/button> 三种做法比过了，FTS5 建索引最快，占的地方多 12 MB。<\/li>\n<li><button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T2\" aria-haspopup=\"dialog\">T2<\/button> 索引和迁移已交，两张索引表、迁移 0042，单测过了，等和 <button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T3\" aria-haspopup=\"dialog\">T3<\/button> 一起 review。<\/li>\n<li><button type=\"button\" class=\"wref\" data-state=\"closed\"><span class=\"si si-working\" role=\"img\" aria-label=\"工作中\"><\/span><span>search-api<\/span><\/button> 在写 <button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T3\" aria-haspopup=\"dialog\">T3<\/button> 的查询。接口草案出来了，标题命中的排在正文前面。<\/li>\n<li><button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T4\" aria-haspopup=\"dialog\">T4<\/button>、<button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T5\" aria-haspopup=\"dialog\">T5<\/button> 等 <button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T3\" aria-haspopup=\"dialog\">T3<\/button> 的接口，还没开始。<\/li>\n<\/ul>\n<p><strong>要留意的<\/strong><\/p>\n<ul>\n<li>node 上的 SQLite 版本不明（<button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 F1\" aria-haspopup=\"dialog\">F1<\/button>）。不带 FTS5 的话，搜索在那台机器上起不来，要先换一个版本。<\/li>\n<li>评论很多的 Issue，重建一次索引要 0.8 秒，期间写评论会慢一点，还没决定要不要管。<\/li>\n<\/ul>", "next": "<p><strong>接着做<\/strong><\/p>\n<ul>\n<li>等 <button type=\"button\" class=\"wref\" data-state=\"closed\"><span class=\"si si-working\" role=\"img\" aria-label=\"工作中\"><\/span><span>search-api<\/span><\/button> 交 <button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T3\" aria-haspopup=\"dialog\">T3<\/button>，它在写排序，写完先给一份三种排法的对比。<\/li>\n<li>把 <button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T2\" aria-haspopup=\"dialog\">T2<\/button>、<button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T3\" aria-haspopup=\"dialog\">T3<\/button> 一起交给 review，重点看迁移能不能退回，和重建索引时能不能照常写评论。<\/li>\n<li><button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T4\" aria-haspopup=\"dialog\">T4<\/button> 的搜索框等 <button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T3\" aria-haspopup=\"dialog\">T3<\/button> 的接口定了再开，先用假数据做样子。<\/li>\n<\/ul>\n<p><strong>等你<\/strong><\/p>\n<ul>\n<li>看一下搜索结果页的两版样子（A3-1），选一版。<\/li>\n<li>定下评论要不要一起搜（<span class=\"ref\">Q4<\/span>）。一起搜，索引大约多占 12 MB。<\/li>\n<\/ul>\n<p><strong>合入以后<\/strong><\/p>\n<ul>\n<li>在 Atlas 上重建一次索引，量一下要多久。上次 3,200 个 Issue 用了 41 秒。<\/li>\n<li>命令行接上同一个接口（<button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T5\" aria-haspopup=\"dialog\">T5<\/button>），写法和网页的搜索框一致。<\/li>\n<li>更新帮助里「怎么找以前的 Issue」那一段，配两张图。<\/li>\n<\/ul>\n<p><strong>以后<\/strong><\/p>\n<ul>\n<li>附件里的文字先不搜，等有人问再说。<\/li>\n<li>结果多时分页，先看两周的数据再定一页放几条。<\/li>\n<li>一个字的中文搜不到，提示里写清楚，不改索引。<\/li>\n<\/ul>", "records": {"T1": {"kind": "Task", "title": "方案：FTS5 还是外部引擎", "status": "做完了", "body": "比较 FTS5 和外部引擎。"}, "T2": {"kind": "Task", "title": "Server：建索引和迁移", "status": "已交", "body": "两张索引表和迁移，旧数据在后台补。"}, "T3": {"kind": "Task", "title": "Server：搜索接口和排序", "status": "在做", "body": "搜索接口和排序，标题命中的排在前面。"}, "T4": {"kind": "Task", "title": "Web：搜索框和结果页", "status": "待做", "body": "搜索框和结果页。"}, "T5": {"kind": "Task", "title": "命令行：vibench search", "status": "待做", "body": "vibench search，和网页用同一个接口。"}, "F1": {"kind": "Flag", "title": "node 的 SQLite 版本不明", "status": "未关闭", "body": "不带 FTS5 的话，搜索在那台机器上起不来"}, "D1": {"kind": "Decision", "title": "用 SQLite FTS5 的 trigram", "status": "", "body": "不加依赖；两个字以上的中文能搜到"}}}, "short": {"column": "<aside class=\"col left\" aria-label=\"Coordinator 的 component\"><header class=\"head\"><nav class=\"crumbs\" aria-label=\"位置\"><button type=\"button\" class=\"ib link\" aria-label=\"Home\" data-state=\"closed\"><span class=\"ic ic-home\" aria-hidden=\"true\"><\/span><\/button><span class=\"sep\">›<\/span><span class=\"ib on\" data-state=\"closed\" aria-description=\"Issue 全文搜索\"><span class=\"ic ic-coord\" aria-hidden=\"true\"><\/span><\/span><\/nav><button type=\"button\" class=\"ib link list-toggle\" aria-pressed=\"false\" aria-label=\"显示所有 Coordinator，其他的有 3 件事等你处理\" data-state=\"closed\"><span class=\"amber\">3<\/span><span class=\"ic ic-list\" aria-hidden=\"true\"><\/span><\/button><\/header><div class=\"scroll lbody\"><section class=\"sec\" aria-label=\"Status\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Status<span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><span class=\"sec-meta\">15:11 更新<\/span><\/button><div class=\"st\"><p class=\"st-goal\">在 vibench 里按内容找到以前的 Issue 和评论。<\/p><div class=\"st-sum st-md clamp\"><ul>\n<li>方案已定（<span class=\"ref\">D1<\/span>）<\/li>\n<li><button type=\"button\" class=\"wref\" data-state=\"closed\"><span class=\"si si-working\" role=\"img\" aria-label=\"工作中\"><\/span><span>search-api<\/span><\/button> 在写 <span class=\"ref\">T3<\/span> 的查询<\/li>\n<\/ul><\/div><div class=\"st-next\"><p class=\"lbl\">下一步<\/p><div class=\"st-md\"><ul>\n<li>等 <button type=\"button\" class=\"wref\" data-state=\"closed\"><span class=\"si si-working\" role=\"img\" aria-label=\"工作中\"><\/span><span>search-api<\/span><\/button> 交 <span class=\"ref\">T3<\/span>，再和 <span class=\"ref\">T2<\/span> 一起交给 review。<\/li>\n<\/ul><\/div><\/div><\/div><\/section><section class=\"sec\" aria-label=\"Flags\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Flags<span class=\"n\">· 1<\/span><span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><div class=\"rows\"><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-flag=\"F1\"><span class=\"ico\"><span class=\"ic ic-flag\" aria-hidden=\"true\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">F1<\/span>node 的 SQLite 版本不明<\/span><span class=\"t2\">不带 FTS5 的话，搜索在那台机器上起不来<\/span><\/span><span class=\"tm\">16m<\/span><\/button><\/div><\/section><section class=\"sec\" aria-label=\"Tasks\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Tasks<span class=\"n\">· 5<\/span><span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><div class=\"rows\"><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T2\"><span class=\"ico\"><span class=\"si si-submitted\" role=\"img\" aria-label=\"已交\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T2<\/span>Server：建索引和迁移<\/span><span class=\"t2\">Coordinator：两张索引表和迁移已交，单测过了 · 交给 search-index<\/span><\/span><span class=\"tm\">9m<\/span><\/button><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T3\"><span class=\"ico\"><span class=\"si si-doing\" role=\"img\" aria-label=\"在做\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T3<\/span>Server：搜索接口和排序<\/span><span class=\"t2\">Coordinator：接口草案出来了，在写查询 · 交给 search-api<\/span><\/span><span class=\"tm\">18m<\/span><\/button><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T4\"><span class=\"ico\"><span class=\"si si-todo\" role=\"img\" aria-label=\"待做\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T4<\/span>Web：搜索框和结果页<\/span><\/span><span class=\"tm\">19m<\/span><\/button><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T5\"><span class=\"ico\"><span class=\"si si-todo\" role=\"img\" aria-label=\"待做\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T5<\/span>命令行：vibench search<\/span><\/span><span class=\"tm\">19m<\/span><\/button><\/div><button type=\"button\" class=\"foldrow\" aria-expanded=\"false\"><span class=\"ic ic-chev\" aria-hidden=\"true\"><\/span>已完成 1<\/button><\/section><section class=\"sec\" aria-label=\"Artifacts\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Artifacts<span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><p class=\"sec-empty\">Worker 交的文件会出现在这里<\/p><\/section><section class=\"sec\" aria-label=\"Decisions\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Decisions<span class=\"n\">· 1<\/span><span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><div class=\"rows\"><button type=\"button\" aria-haspopup=\"dialog\" class=\"row noico solo\" data-state=\"closed\" aria-description=\"2026-12-03 17:00:00\"><span class=\"main\"><span class=\"t1\"><span class=\"id\">D1<\/span>用 SQLite FTS5 的 trigram<\/span><span class=\"t2\">不加依赖；两个字以上的中文能搜到<\/span><\/span><\/button><\/div><\/section><\/div><\/aside>", "phone": "<aside class=\"col left\" aria-label=\"Coordinator 的 component\"><header class=\"head\"><h1>全局<\/h1><\/header><div class=\"scroll lbody\"><section class=\"sec\" aria-label=\"Status\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Status<span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><span class=\"sec-meta\">15:11 更新<\/span><\/button><div class=\"st\"><p class=\"st-goal\">在 vibench 里按内容找到以前的 Issue 和评论。<\/p><div class=\"st-sum st-md clamp\"><ul>\n<li>方案已定（<span class=\"ref\">D1<\/span>）<\/li>\n<li><button type=\"button\" class=\"wref\" data-state=\"closed\"><span class=\"si si-working\" role=\"img\" aria-label=\"工作中\"><\/span><span>search-api<\/span><\/button> 在写 <span class=\"ref\">T3<\/span> 的查询<\/li>\n<\/ul><\/div><div class=\"st-next\"><p class=\"lbl\">下一步<\/p><div class=\"st-md\"><ul>\n<li>等 <button type=\"button\" class=\"wref\" data-state=\"closed\"><span class=\"si si-working\" role=\"img\" aria-label=\"工作中\"><\/span><span>search-api<\/span><\/button> 交 <span class=\"ref\">T3<\/span>，再和 <span class=\"ref\">T2<\/span> 一起交给 review。<\/li>\n<\/ul><\/div><\/div><\/div><\/section><section class=\"sec\" aria-label=\"Flags\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Flags<span class=\"n\">· 1<\/span><span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><div class=\"rows\"><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-flag=\"F1\"><span class=\"ico\"><span class=\"ic ic-flag\" aria-hidden=\"true\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">F1<\/span>node 的 SQLite 版本不明<\/span><span class=\"t2\">不带 FTS5 的话，搜索在那台机器上起不来<\/span><\/span><span class=\"tm\">16m<\/span><\/button><\/div><\/section><section class=\"sec\" aria-label=\"Tasks\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Tasks<span class=\"n\">· 5<\/span><span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><div class=\"rows\"><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T2\"><span class=\"ico\"><span class=\"si si-submitted\" role=\"img\" aria-label=\"已交\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T2<\/span>Server：建索引和迁移<\/span><span class=\"t2\">Coordinator：两张索引表和迁移已交，单测过了 · 交给 search-index<\/span><\/span><span class=\"tm\">9m<\/span><\/button><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T3\"><span class=\"ico\"><span class=\"si si-doing\" role=\"img\" aria-label=\"在做\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T3<\/span>Server：搜索接口和排序<\/span><span class=\"t2\">Coordinator：接口草案出来了，在写查询 · 交给 search-api<\/span><\/span><span class=\"tm\">18m<\/span><\/button><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T4\"><span class=\"ico\"><span class=\"si si-todo\" role=\"img\" aria-label=\"待做\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T4<\/span>Web：搜索框和结果页<\/span><\/span><span class=\"tm\">19m<\/span><\/button><button type=\"button\" aria-haspopup=\"dialog\" class=\"row\" data-task=\"T5\"><span class=\"ico\"><span class=\"si si-todo\" role=\"img\" aria-label=\"待做\"><\/span><\/span><span class=\"main\"><span class=\"t1\"><span class=\"id\">T5<\/span>命令行：vibench search<\/span><\/span><span class=\"tm\">19m<\/span><\/button><\/div><button type=\"button\" class=\"foldrow\" aria-expanded=\"false\"><span class=\"ic ic-chev\" aria-hidden=\"true\"><\/span>已完成 1<\/button><\/section><section class=\"sec\" aria-label=\"Artifacts\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Artifacts<span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><p class=\"sec-empty\">Worker 交的文件会出现在这里<\/p><\/section><section class=\"sec\" aria-label=\"Decisions\"><button type=\"button\" class=\"sec-h\" aria-expanded=\"true\">Decisions<span class=\"n\">· 1<\/span><span class=\"ic ic-down\" aria-hidden=\"true\"><\/span><\/button><div class=\"rows\"><button type=\"button\" aria-haspopup=\"dialog\" class=\"row noico solo\" data-state=\"closed\" aria-description=\"2026-12-03 17:00:00\"><span class=\"main\"><span class=\"t1\"><span class=\"id\">D1<\/span>用 SQLite FTS5 的 trigram<\/span><span class=\"t2\">不加依赖；两个字以上的中文能搜到<\/span><\/span><\/button><\/div><\/section><\/div><\/aside>", "title": "Issue 全文搜索", "when": "15:11 更新", "goal": "在 vibench 里按内容找到以前的 Issue 和评论。", "summary": "<ul>\n<li>方案已定（<button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 D1\" aria-haspopup=\"dialog\">D1<\/button>）<\/li>\n<li><button type=\"button\" class=\"wref\" data-state=\"closed\"><span class=\"si si-working\" role=\"img\" aria-label=\"工作中\"><\/span><span>search-api<\/span><\/button> 在写 <button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T3\" aria-haspopup=\"dialog\">T3<\/button> 的查询<\/li>\n<\/ul>", "next": "<ul>\n<li>等 <button type=\"button\" class=\"wref\" data-state=\"closed\"><span class=\"si si-working\" role=\"img\" aria-label=\"工作中\"><\/span><span>search-api<\/span><\/button> 交 <button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T3\" aria-haspopup=\"dialog\">T3<\/button>，再和 <button type=\"button\" class=\"ref record-ref\" aria-label=\"查看 T2\" aria-haspopup=\"dialog\">T2<\/button> 一起交给 review。<\/li>\n<\/ul>", "records": {"T2": {"kind": "Task", "title": "Server：建索引和迁移", "status": "已交", "body": "两张索引表和迁移，旧数据在后台补。"}, "T3": {"kind": "Task", "title": "Server：搜索接口和排序", "status": "在做", "body": "搜索接口和排序，标题命中的排在前面。"}, "D1": {"kind": "Decision", "title": "用 SQLite FTS5 的 trigram", "status": "", "body": "不加依赖；两个字以上的中文能搜到"}}}};
+const X = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+const BACK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg>';
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const TABS = [['summary', '进展'], ['next', '下一步']];
+
+const blocks = (d) => `
+  <div class="st-part"><button type="button" class="st-hit" data-tab="summary" aria-haspopup="dialog" aria-label="目标和进展，看全文"></button>
+    <p class="lbl">目标</p><p class="st-goal st-cut">${d.goal}</p>
+    <p class="lbl">进展</p><div class="st-md st-cut">${d.summary}</div></div>
+  <div class="st-part"><button type="button" class="st-hit" data-tab="next" aria-haspopup="dialog" aria-label="下一步，看全文"></button>
+    <p class="lbl">下一步</p><div class="st-md st-cut">${d.next}</div></div>`;
+
+for (const frame of document.querySelectorAll('.frame')) {
+  const d = DATA[frame.dataset.of];
+  const phone = frame.classList.contains('phone');
+  const page = document.createElement('div');
+  page.className = 'crd page' + (phone ? ' mobile' : '');
+  if (phone) page.dataset.surface = 'global';
+  page.style.setProperty('--win', phone ? '760px' : '820px');
+  page.innerHTML = phone ? d.phone : d.column;
+  if (frame.dataset.old === undefined) page.querySelector('.st').innerHTML = blocks(d);
+  if (frame.classList.contains('window'))
+    page.insertAdjacentHTML('beforeend', `<div class="split"></div><div class="rest"><header>${esc(d.title)}</header><div class="lines">${[92, 78, 85, 40, 0, 88, 95, 62, 0, 90, 71].map((w) => `<i style="width:${w}%"></i>`).join('')}</div><div class="say"></div></div>`);
+  frame.append(page);
+  if (frame.dataset.open) show(frame, frame.dataset.open);
+}
+
+/* 弹窗：目标一直在，下面两个 Tab。记住每个 Tab 滚到哪里，从 T3 退回来还在原处 */
+function show(frame, tab, kept) {
+  const d = DATA[frame.dataset.of];
+  const over = lay(frame, `<h2>Status</h2><span class="st8">${d.when}</span>`, `<div class="crd sd">
+    <div class="sd-goal"><p class="lbl">目标</p><p>${d.goal}</p></div>
+    <div class="sd-tabs" role="tablist" aria-label="Status 的内容">${TABS.map(([k, name]) => `<button type="button" role="tab" data-k="${k}">${name}</button>`).join('')}</div>
+    <div class="sd-pages">${TABS.map(([k, name]) => `<div class="sd-page st-md" role="tabpanel" aria-label="${name}" data-k="${k}">${d[k]}</div>`).join('')}</div></div>`);
+  const pick = (k) => {
+    for (const each of over.querySelectorAll('[role=tab]')) { each.setAttribute('aria-selected', each.dataset.k === k); each.tabIndex = each.dataset.k === k ? 0 : -1; }
+    for (const each of over.querySelectorAll('.sd-page')) each.toggleAttribute('data-shown', each.dataset.k === k);
+  };
+  pick(tab);
+  if (kept) for (const each of over.querySelectorAll('.sd-page')) each.scrollTop = kept[each.dataset.k];
+  over.addEventListener('click', (event) => {
+    const to = event.target.closest('[role=tab]');
+    if (to) return pick(to.dataset.k);
+    const ref = event.target.closest('.ref');
+    if (!ref) return;
+    const at = Object.fromEntries([...over.querySelectorAll('.sd-page')].map((each) => [each.dataset.k, each.scrollTop]));
+    record(frame, ref.textContent, () => show(frame, over.querySelector('[aria-selected=true]').dataset.k, at));
+  });
+  over.addEventListener('keydown', (event) => {
+    if (!event.target.matches('[role=tab]') || !/^Arrow(Left|Right)$/.test(event.key)) return;
+    const other = over.querySelector('[role=tab][aria-selected=false]');
+    pick(other.dataset.k);
+    other.focus();
+  });
+}
+function record(frame, id, back) {
+  const r = DATA[frame.dataset.of].records[id];
+  if (!r) return;
+  const over = lay(frame, `${back ? `<button type="button" class="back">${BACK}Status</button>` : ''}<h2>${r.kind} ${id}</h2><span class="st8">${r.status}</span>`, `<div class="rec"><h3>${esc(r.title)}</h3>${esc(r.body)}</div>`);
+  over.querySelector('.back')?.addEventListener('click', back);
+}
+function lay(frame, head, body) {
+  shut(frame);
+  const over = document.createElement('div');
+  over.className = 'over';
+  over.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" tabindex="-1"><header>${head}<button type="button" class="x" aria-label="关闭详情">${X}</button></header>${body}</div>`;
+  over.addEventListener('click', (event) => { if (event.target === over || event.target.closest('.x')) shut(frame); });
+  frame.append(over);
+  if (frame.dataset.ready) over.firstElementChild.focus({ preventScroll: true });
+  return over;
+}
+function shut(frame) { frame.querySelector('.over')?.remove(); }
+for (const frame of document.querySelectorAll('.frame')) frame.dataset.ready = '1';
+
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') document.querySelectorAll('.frame').forEach(shut); });
+document.addEventListener('click', (event) => {
+  const frame = event.target.closest('.frame');
+  const hit = event.target.closest('.st-hit');
+  if (hit) return show(frame, hit.dataset.tab);
+  const ref = event.target.closest('.st-part .ref');
+  if (ref) return record(frame, ref.textContent);
+  const sum = event.target.closest('.st-sum');
+  if (sum && !event.target.closest('button, a')) sum.classList.toggle('clamp');
+  const head = event.target.closest('.sec-h');
+  if (head) { const folded = head.parentElement.classList.toggle('folded'); for (const el of [...head.parentElement.children].slice(1)) el.hidden = folded; }
+  const theme = event.target.closest('#theme button');
+  if (theme) { document.documentElement.dataset.theme = theme.dataset.v; for (const b of document.querySelectorAll('#theme button')) b.setAttribute('aria-pressed', b === theme); }
+});
+</script>
+</body>
+</html>

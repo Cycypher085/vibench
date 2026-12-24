@@ -342,3 +342,48 @@ test('one line on workerd and D1: full, queued once, notified on expansion, veri
     await mf.dispose();
   }
 });
+
+// The read-only export route on the real D1 engine: closed without the secret, answers from v6 on, addresses from v7.
+test('answer export on workerd and D1: closed by default, token opens it, v6 and later only, deletions follow', async () => {
+  const credentials = {ACCESS_KEY:random(), ACCESS_SYNC_SECRET:random(), RESEND_API_KEY:'fake'};
+  const token = random();
+  const closed = site('export-closed', credentials, {calls:0}, { SURVEY_MODE:'public' });
+  const open = site('export-open', credentials, {calls:0}, { SURVEY_MODE:'public', EXPORT_TOKEN_HASH:sha(token) });
+  const mf = new Miniflare(convertV4MiniflareOptions({host:'127.0.0.1', port:0, cf:false, d1Persist:false, workers:[closed.options, open.options]}));
+  try {
+    const db = await mf.getD1Database('DB', open.name);
+    for (const n of [1,2,3,4,5,6]) await migrate(db,n);
+    const add = (version, answers, who) => query(db, 'INSERT INTO answers(form_version,email,answers,suspect,email_key) VALUES(?,?,?,0,?) RETURNING id',
+      version, who + '@example.invalid', JSON.stringify(answers), 'key-' + who);
+    await add(5, {os:'linux'}, 'old');
+    const [{id}] = await add(6, {os:'linux', message:'=1+1'}, 'one');
+    await add(7, {os:'macos'}, 'two');
+    const ask = (name, method = 'POST', auth = 'Bearer ' + token) => mf.getWorker(name).then(w => w.fetch(origin + '/survey/export', {
+      method, headers:{'content-type':'application/json', ...(auth ? {authorization:auth} : {})}, ...(method === 'POST' ? {body:'{}'} : {})}));
+    for (const [name, auth] of [['export-closed', 'Bearer ' + token], ['export-open', null], ['export-open', 'Bearer ' + random()]]) {
+      const res = await ask(name, 'POST', auth);
+      assert.deepEqual([res.status, await res.text(), res.headers.get('cache-control')], [404, '', 'no-store']);
+    }
+    assert.equal((await ask('export-open', 'GET')).status, 405);
+    const rows = async () => {
+      const res = await ask('export-open');
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.deepEqual(body.tabs.map(t => t.name), ['答卷', '选项']);
+      const text = JSON.stringify(body);
+      assert.equal(body.version, 1);
+      assert.equal(body.tabs[0].rows[0].at(-1), '邮箱');
+      assert.doesNotMatch(text, /old@|one@|key-/);
+      assert.doesNotMatch(JSON.stringify(body.tabs[1]), /@|邮箱/);
+      return body.tabs[0].rows.slice(1);
+    };
+    const first = await rows();
+    assert.deepEqual(first.map(r => r[2]), ['6', '7']);
+    assert.deepEqual(first.map(r => r.at(-1)), ['', 'two@example.invalid']);
+    assert.ok(first[0].includes("'=1+1"));
+    await query(db, 'DELETE FROM answers WHERE id=?', id);
+    assert.deepEqual((await rows()).map(r => r[2]), ['7']);
+  } finally {
+    await mf.dispose();
+  }
+});

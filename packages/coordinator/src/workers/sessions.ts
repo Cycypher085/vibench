@@ -1,8 +1,9 @@
 import { workerState, type WorkerState, type WorkerStateFacts } from './state.ts';
 import { refuse } from '../refusal.ts';
 import type { WorkRefusal } from '@vibench/prompts';
-import { and, eq, isNull } from 'drizzle-orm';
-import type { AutoInput, LaunchOptions, SessionState } from '@vibench/sessions';
+import { and, eq, isNull, max } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
+import { among, type AutoInput, type LaunchOptions, type SessionState } from '@vibench/sessions';
 import type { Ctx } from '../context.ts';
 import { OWNER, type CoordinatorsHost, type Tx } from '../host.ts';
 import {
@@ -59,20 +60,19 @@ export function stopActiveWorkers(host: CoordinatorsHost, tx: Tx, id: string): v
   for (const { sessionId } of current) workerSessions(host).stop(tx, sessionId);
 }
 
-/** Whether an interrupt now would find a turn in the session (G4): the sessions package's interruptible, interrupt()'s own test. */
-export function interruptibleSession(host: CoordinatorsHost, tx: Tx, sessionId: string): boolean {
-  return workerSessions(host).get(sessionId, tx)?.interruptible ?? false;
+/** The states of these sessions, by id. The host's sessions package is not asked when there are none. */
+export function sessionStates(host: CoordinatorsHost, tx: Tx, sessionIds: string[]): Map<string, SessionState> {
+  return sessionIds.length ? workerSessions(host).states(sessionIds, tx) : new Map();
 }
 export function workerTurn(host: CoordinatorsHost, tx: Tx, sessionId: string) {
   return workerSessions(host).currentTurn(sessionId, tx);
 }
+/** facts: the session's state; undefined: the sessions package has none of it. */
 export function sessionWorkerState(
-  host: CoordinatorsHost,
-  tx: Tx,
   session: WorkerSessionRow,
+  facts: SessionState | undefined,
   failing: boolean,
 ): WorkerState | null {
-  const facts = workerSessions(host).get(session.sessionId, tx);
   if (facts) return workerState(facts, session.startedAt, failing);
   return failing
     ? {
@@ -118,13 +118,10 @@ function turnsOnTheirWay(session: Pick<WorkerSessionRow, 'turnsSeen'>, facts: Pi
 /**
  * A reply of the Worker is on its way to the Thread (10b, replyInFlight): it is active, its current session
  * not dead (the events of a dead one may never come), a turn of it on its way. The idle and quiet clocks
- * read this, never the comparison themselves.
+ * read this, never the comparison themselves. session: the active Worker's current one, with its facts.
  */
-export function replyInFlight(host: CoordinatorsHost, tx: Tx, worker: WorkerRow): boolean {
-  const session = worker.status === 'active' ? currentSession(tx, worker.coordinatorId, worker.name) : undefined;
-  if (!session) return false;
-  const facts = workerSessions(host).get(session.sessionId, tx);
-  return facts !== undefined && !facts.dead && turnsOnTheirWay(session, facts);
+export function replyInFlight(session: WorkerSessionRow | undefined, facts: SessionState | undefined): boolean {
+  return session !== undefined && facts !== undefined && !facts.dead && turnsOnTheirWay(session, facts);
 }
 /**
  * The run whose failed exit the facts show and fail_streak does not have yet; null: none. The end of the last
@@ -140,12 +137,15 @@ export function uncountedExit(session: WorkerSessionRow, facts: FailureFacts | u
  * The fail streak the Worker's next input will see (sendToWorker): fail_streak and the failures of its
  * current session the facts show and the count does not have yet. While a turn still on its way may clear
  * them (pending), the input waits and the count is as recorded. Read only: nothing is counted here. The
- * read of a Worker (reads.ts failing) and nextInputSwitch go by it, so the page says what the input does.
+ * read of a Worker (reads.ts failing) and nextSwitch go by it, so the page says what the input does.
+ * session: the active Worker's current one, with its facts; undefined: it has none.
  */
-export function inputFailStreak(host: CoordinatorsHost, tx: Tx, worker: WorkerRow): number {
-  const session = worker.status === 'active' ? currentSession(tx, worker.coordinatorId, worker.name) : undefined;
-  if (!session) return worker.failStreak;
-  return streakWithSession(worker.failStreak, session, workerSessions(host).get(session.sessionId, tx));
+export function inputFailStreak(
+  worker: WorkerRow,
+  session: WorkerSessionRow | undefined,
+  facts: SessionState | undefined,
+): number {
+  return session ? streakWithSession(worker.failStreak, session, facts) : worker.failStreak;
 }
 
 function streakWithSession(streak: number, session: WorkerSessionRow, facts: FailureFacts | undefined) {
@@ -159,6 +159,35 @@ export function workerIsWorking(
 ): boolean {
   const failures = session.endedAt === null ? streakWithSession(streak, session, facts) : streak;
   return workerState(facts, session.startedAt, failures >= failureCap).state === 'working';
+}
+
+/** Of each of these Coordinators, how many Workers are active and how many of them at work. Archived ones are not read. */
+export function workerCounts(ctx: Pick<Ctx, 'host' | 'limits'>, tx: Tx, ids: readonly string[]) {
+  const counts = new Map(ids.map((id) => [id, { active: 0, working: 0 }]));
+  const s = crdWorkerSessions;
+  const each = alias(s, 'each_session');
+  const lastN = tx
+    .select({ n: max(each.n) })
+    .from(each)
+    .where(and(eq(each.coordinatorId, crdWorkers.coordinatorId), eq(each.name, crdWorkers.name)));
+  const active = tx
+    .select({ id: crdWorkers.coordinatorId, streak: crdWorkers.failStreak, session: s })
+    .from(crdWorkers)
+    .leftJoin(s, and(eq(s.coordinatorId, crdWorkers.coordinatorId), eq(s.name, crdWorkers.name), eq(s.n, lastN)))
+    .where(and(among(crdWorkers.coordinatorId, ids), eq(crdWorkers.status, 'active')))
+    .all();
+  const states = sessionStates(
+    ctx.host,
+    tx,
+    active.flatMap(({ session }) => (session ? [session.sessionId] : [])),
+  );
+  for (const { id, streak, session } of active) {
+    const count = counts.get(id)!;
+    count.active++;
+    const facts = session && states.get(session.sessionId);
+    if (facts && workerIsWorking(session, facts, streak, ctx.limits.workerFailureCap)) count.working++;
+  }
+  return counts;
 }
 
 /**
@@ -177,9 +206,18 @@ export function nextInputSwitch(
   const worker = workerRow(tx, id, name);
   const session = worker?.status === 'active' ? currentSession(tx, id, name) : undefined;
   if (!worker || !session) return null;
-  const facts = workerSessions(ctx.host).get(session.sessionId, tx);
+  return nextSwitch(ctx, worker, session, workerSessions(ctx.host).get(session.sessionId, tx));
+}
+
+/** nextInputSwitch from what was read: an active Worker, its current session and the facts of it. */
+export function nextSwitch(
+  ctx: Pick<Ctx, 'limits' | 'now'>,
+  worker: WorkerRow,
+  session: WorkerSessionRow,
+  facts: SessionState | undefined,
+): SwitchReason | null {
   if (uncounted(session, facts).pending) return null;
-  if (inputFailStreak(ctx.host, tx, worker) >= ctx.limits.workerFailureCap) return null;
+  if (inputFailStreak(worker, session, facts) >= ctx.limits.workerFailureCap) return null;
   return switchForInput(ctx, worker, session, facts);
 }
 

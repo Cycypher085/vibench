@@ -2,6 +2,10 @@
    Its own look, not DESIGN.md's (brainstorm-6 D148): neutral greys, colour for Worker tool names and states — amber asks
    for you, red is an error, blue a reference you can follow. Every rule sits under .crd, so nothing
    leaks into the rest of the app; dark follows <html data-theme>. */
+:root {
+  /* Also what opens over the page, outside .crd: the viewer of its files (review.css). */
+  --crd-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
+}
 .crd {
   --bg: #ffffff;
   --pop: #ffffff;
@@ -22,7 +26,7 @@
   --blue-fill: #e9f0fc;
   --blue-line: rgba(42, 107, 209, 0.32);
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06);
-  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
+  --font: var(--crd-font);
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   color-scheme: light;
   background: var(--bg);
@@ -39,7 +43,7 @@
 }
 /* Three columns need this much: 280 + 440 beside a middle that still holds its bar and input. A
    narrower desktop window scrolls sideways (CoordinatorFrame), the middle column in view first. */
-.crd:not(.home, .issue-dialog, .rc-pop, .tip) { min-width: 1024px; }
+.crd:not(.home, .issue-dialog, .rc-pop, .tip, .qd, .sd) { min-width: 1024px; }
 [data-theme='dark'] .crd {
   --shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
   --bg: #1b1b1b;
@@ -67,6 +71,8 @@
 .crd.tip, .crd .tip { border: 1px solid var(--line); border-radius: 10px; background: var(--pop); color: var(--text-1); box-shadow: var(--shadow); }
 .crd.tip, .crd .worker-facts { display: block; width: auto; max-width: min(360px, calc(100vw - 16px)); height: auto; min-height: 0; padding: 7px 11px; font-size: 13px; line-height: 20px; white-space: pre-line; overflow-wrap: anywhere; }
 .crd .tip-sub { display: block; color: var(--text-2); }
+.crd .tip-when { display: block; margin-top: 3px; font-size: 12px; line-height: 18px; color: var(--text-2); }
+.crd .tip-waits { color: var(--amber); }
 .crd .worker-facts .mention-worker { display: grid; place-items: center; float: right; width: 26px; height: 26px; margin: -3px -4px -3px 10px; color: var(--text-2); border-radius: 6px; }
 .crd .mention-worker:is(:hover, :focus-visible) { background: var(--fill-hover); color: var(--text-1); }
 .crd .worker-facts .mention-worker[aria-disabled="true"] { cursor: not-allowed; background: none; color: var(--text-3); opacity: 0.65; }
@@ -160,10 +166,12 @@
 .crd .ic-check { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m8.5 12.2 2.4 2.4 4.6-4.8'/%3E%3C/svg%3E"); }
 .crd .ic-ask { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01'/%3E%3C/svg%3E"); }
 .crd .ic-alert { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5h.01'/%3E%3C/svg%3E"); }
-/* What an Artifact is: a page, a document, an image, a diff, any other file */
+/* What an Artifact is: an acceptance page, a plan page, a page, a document, an image, a diff, any other file */
 .crd .ic-file { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5'/%3E%3C/svg%3E"); }
 .crd .ic-doc { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5M9 13h6M9 17h4'/%3E%3C/svg%3E"); }
 .crd .ic-page { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M3 9h18M7 6.5h.01'/%3E%3C/svg%3E"); }
+.crd .ic-result { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5M9 14.6l2.2 2.2 4-4.2'/%3E%3C/svg%3E"); }
+.crd .ic-plan { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5'/%3E%3Ccircle cx='12' cy='14.6' r='2.7'/%3E%3C/svg%3E"); }
 .crd .ic-image { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Ccircle cx='9' cy='10' r='1.6'/%3E%3Cpath d='m21 16-4.5-4.5L8 20'/%3E%3C/svg%3E"); }
 .crd .ic-diff { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v10M7 9h10M7 19.5h10'/%3E%3C/svg%3E"); }
 
@@ -196,11 +204,19 @@
 .crd .sec-meta { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--text-3); opacity: 0; transition: opacity 0.12s; }
 .crd .sec-h:hover .sec-meta { opacity: 1; }
 .crd .sec-empty { font-size: 13px; line-height: 20px; color: var(--text-3); padding-top: 2px; }
-.crd .st { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; line-height: 1.65; }
+/* The left column says only how the Status begins, in two blocks; either opens it whole (`.sd`). */
+.crd .st { display: flex; flex-direction: column; gap: 2px; margin: -2px -8px 0; font-size: 13.5px; line-height: 1.65; }
+.crd .st-part { position: relative; isolation: isolate; padding: 6px 8px 8px; pointer-events: none; }
+/* The button is the whole block, under its words: a name or a number in them is still its own. */
+.crd .st-hit { position: absolute; inset: 0; z-index: -1; border-radius: 8px; pointer-events: auto; }
+.crd .st-hit:focus-visible { outline-offset: -2px; border-radius: 8px; }
+.crd .st-part:hover .st-hit { background: var(--row-hover); }
+.crd .st-part :is(.ref, .wref, a) { pointer-events: auto; }
+.crd :is(.st-part, .sd-goal) .lbl { font-size: 12.5px; line-height: 20px; font-weight: 600; color: var(--text-1); }
+.crd .st-part .lbl:not(:first-of-type) { margin-top: 8px; }
 .crd .st-goal { color: var(--text-1); font-size: 14px; }
-.crd .st-sum { display: block; width: 100%; }
-.crd .st-sum.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.crd .st-next .lbl { color: var(--text-3); margin-bottom: 2px; }
+.crd .st-cut { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.crd .st-goal.st-cut { -webkit-line-clamp: 3; }
 /* The Status is markdown in a narrow column: close lines, its small headings darker than what is under them. */
 .crd .st-md { color: var(--text-2); overflow-wrap: anywhere; }
 .crd .st-md p { white-space: pre-wrap; }
@@ -213,6 +229,12 @@
 .crd .st-md :is(h1, h2, h3, h4) { font-size: 1em; font-weight: 600; color: var(--text-1); }
 .crd .st-md strong { font-weight: 600; color: var(--text-1); }
 .crd .st-md :is(pre, .tbl) { overflow-x: auto; }
+/* The words' own headings stay under the title of the block. */
+.crd .st-part .st-md :is(strong, h1, h2, h3, h4) { color: inherit; }
+/* Code and tables scroll by themselves, and what does is not counted by the line clamp: here they are lines too. */
+.crd .st-cut :is(pre, .tbl) { overflow: visible; }
+.crd .st-cut :is(table, thead, tbody, tr) { display: block; }
+.crd .st-cut :is(th, td) { display: inline; padding: 0 8px 0 0; }
 .crd .rows { display: flex; flex-direction: column; gap: 2px; }
 .crd .row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; padding: 7px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 8px; position: relative; }
 .crd .row.noico { grid-template-columns: minmax(0, 1fr) auto; }
@@ -273,6 +295,8 @@
 /* Contents cleared: said once when all are, on the row when only some. */
 .crd .sec-gone { margin: 0 0 6px; font-size: 13px; line-height: 20px; color: var(--text-2); }
 .crd .row.gone .t1 { color: var(--text-2); }
+.crd.task-evidence { display: contents; }
+.crd .row .achip { height: auto; min-height: 22px; line-height: 18px; }
 .crd .achips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .crd .achip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--fill); font-size: 12.5px; line-height: 24px; color: var(--text-2); }
 .crd button.achip:hover { background: var(--fill-hover); color: var(--text-1); }
@@ -284,6 +308,18 @@
 .crd .achip.more { color: var(--text-3); }
 /* Under a Worker's reply, in line with its words (the row's icon and gap). A narrow column wraps them. */
 .crd .th-files { padding: 0 0 4px 26px; min-width: 0; }
+/* Questions a Worker proposed (02-work.md「Worker 提的题」): the tag under its reply, the read-only list it opens,
+   and the same words under a row of the left column's Questions. Grey: until sent they ask nothing of the user. */
+.crd .achip.prop .ic { color: var(--text-3); }
+.crd .prop-list { list-style: none; margin: 6px 0 0; padding: 10px 12px; max-width: 620px; border-radius: 12px; background: var(--fill); display: flex; flex-direction: column; gap: 12px; font-size: 14px; color: var(--text-1); overflow-wrap: anywhere; }
+.crd .prop-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; line-height: 20px; }
+.crd .prop-head .id { margin-right: 0; }
+.crd .prop-state { font-size: 12.5px; color: var(--text-3); }
+.crd .prop-q .g-why { margin: 2px 0 0; }
+.crd .prop-impact { margin: 2px 0 0; font-size: 13px; line-height: 1.55; color: var(--text-2); white-space: pre-wrap; }
+.crd .prop-opts { list-style: none; margin: 4px 0 0; padding: 0; }
+.crd .prop-opts .opt { padding: 5px 0; cursor: default; }
+.crd .prop-opts .opt .key { background: var(--bg); }
 /* A file's tile drawn with the app's classes (the files under the user's words, the strip in the input): the
    reset of `.crd button` above would take its rim and its ground, which a tile that is not a button keeps. */
 .crd button.border-input.bg-card { border: 1px solid var(--color-input); background: var(--color-card); }
@@ -337,6 +373,13 @@
 .crd .th-row .tid { flex: none; color: var(--text-3); }
 .crd .th-row .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crd .th-row.wraps .t { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The models changed: a line for each alias, and in gray under them what stays as it is. */
+.crd :is(.th-row, .th-sys) .line { display: block; overflow-wrap: anywhere; color: var(--text-2); }
+.crd :is(.th-row, .th-sys) .line + .line { margin-top: 1px; }
+.crd :is(.th-row, .th-sys) .line :is(code, strong) { padding: 0; background: none; color: var(--text-1); }
+.crd :is(.th-row, .th-sys) .line strong { font-weight: 500; }
+.crd :is(.th-row, .th-sys) .note { display: block; margin-top: 1px; font-size: 13px; line-height: 20px; color: var(--text-2); white-space: normal; }
+.crd :is(.th-row, .th-sys) .note a { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .crd .th-row .ex { color: var(--text-3); }
 /* A name in the system's words: its own button, read as the words around it. */
 .crd :is(.th-row .t, .th-sys) button.wn { display: inline; color: var(--text-1); font-weight: inherit; white-space: normal; text-align: left; cursor: pointer; }
@@ -465,9 +508,9 @@
 .crd .composer:focus-within { border-color: var(--conn); }
 .crd .composer textarea { display: block; width: 100%; border: 0; outline: 0; background: transparent; resize: none; font-size: 15px; line-height: 24px; padding: 0; field-sizing: content; min-height: 24px; max-height: 192px; }
 .crd .under { display: flex; padding: 0 6px; }
-.crd .ap { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); cursor: not-allowed; }
-.crd .ap .tr { width: 24px; height: 14px; border-radius: 7px; background: var(--fill-hover); position: relative; }
-.crd .ap .tr::after { content: ''; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--bg); }
+.crd .autopilot { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); cursor: not-allowed; }
+.crd .autopilot .tr { width: 24px; height: 14px; border-radius: 7px; background: var(--fill-hover); position: relative; }
+.crd .autopilot .tr::after { content: ''; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--bg); }
 
 /* Right column: Workers */
 .crd .right .head { padding-left: 20px; }
@@ -585,6 +628,10 @@
 .crd .worker-progress .thought:empty { display: none; }
 .crd .worker-progress .stall { float: left; font-size: 13px; line-height: 18px; margin: 2px 6px 0 0; }
 .crd .grp + .grp { margin-top: 22px; }
+/* There can be hundreds of archived Workers: the browser skips laying out those out of view, each at the height it
+   had when last drawn, before that at a row's with two lines of its last words. Painting stays within the box, so it
+   is as wide as the row's ground; the focus ring goes 4 px past that. */
+.crd .wk-past { margin: 0 -8px; padding: 0 8px; content-visibility: auto; contain-intrinsic-block-size: auto 73px; overflow-clip-margin: 4px; }
 /* The name gives way first: role, model and effort stay readable. The effort shows under the pointer or the focus. */
 .crd .row.w .t1 { display: flex; align-items: baseline; }
 .crd .row.w .t1 .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -758,16 +805,87 @@
 .crd .g-a { font-size: 13px; color: var(--text-2); white-space: pre-wrap; }
 .crd .g-why { font-size: 13px; color: var(--text-3); white-space: pre-wrap; }
 .crd .g-row.cancelled .g-q, .crd .g-row.cancelled .g-a { color: var(--text-3); }
+.crd button.g-row { width: 100%; text-align: left; border-radius: 9px; }
+.crd button.g-row:hover { background: var(--fill-hover); }
+.crd button.g-row:focus-visible { outline: 2px solid var(--text-1); outline-offset: -2px; }
 .crd .g-go { align-self: flex-end; padding: 5px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); font-size: 13px; color: var(--text-1); }
 .crd .g-go:hover { background: var(--row-hover); }
 
+/* A group of Questions in the left column (QuestionSection.tsx): whose, what work, what was asked first. */
+.crd .qg .main { grid-column: 2 / 4; }
+.crd .qg .t1 { display: flex; align-items: baseline; }
+.crd .qg .tm { flex: none; margin-left: auto; padding-left: 8px; }
+.crd .qg .t1 .id { flex: none; }
+.crd .qg .t1 .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.crd .qg .ln { display: block; margin-top: 1px; font-size: 13px; line-height: 19px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .qg .ln.q { color: var(--text-1); }
+.crd .qg .was { color: var(--text-2); }
+.crd .qg-tip { display: block; white-space: normal; }
+.crd .qg-tip .li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 7px; margin-top: 4px; }
+.crd .qg-tip .li .id { margin: 0; }
+/* The Status whole (StatusDialog.tsx): what the work is for stays, and under it one of the two. Both take their
+   room, one over the other, so nothing moves on a change. */
+.crd.sd { display: flex; flex-direction: column; flex: 0 1 auto; height: auto; min-height: 0; background: none; line-height: 1.7; overflow-wrap: anywhere; }
+[data-theme='dark'] .crd.sd { --fill: #3a3a3a; --row-hover: #333333; }
+.crd .sd-goal { flex: none; max-height: 26dvh; overflow-y: auto; padding: 14px 20px 12px; }
+.crd .sd-goal .lbl { margin-bottom: 1px; }
+.crd .sd-tabs { flex: none; display: flex; gap: 4px; padding: 0 12px 9px; border-bottom: 1px solid var(--line); }
+.crd .sd-tabs:first-child { padding-top: 9px; }
+.crd .sd-tabs [role='tab'] { height: 30px; padding: 0 10px; border-radius: 8px; line-height: 30px; color: var(--text-2); }
+.crd .sd-tabs [role='tab']:hover { background: var(--row-hover); color: var(--text-1); }
+.crd .sd-tabs [role='tab'][aria-selected='true'] { background: var(--fill); color: var(--text-1); font-weight: 600; }
+.crd .sd-pages { flex: 0 1 auto; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.crd .sd-page { grid-area: 1 / 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 20px 22px; }
+.crd .sd-page[data-state='inactive'] { visibility: hidden; }
+.crd .sd-page:focus-visible { outline-offset: -2px; }
+.crd .sd-page.st-md { color: var(--text-1); }
+.crd .sd-page.st-md li + li { margin-top: 5px; }
+/* The body of a Question's detail (QuestionDetail.tsx), in a dialog of its own outside the page. */
+.crd.qd { display: flex; flex-direction: column; gap: 18px; height: auto; min-height: 0; padding: 18px 20px 20px; overflow: hidden auto; overscroll-behavior: contain; background: none; line-height: 1.6; overflow-wrap: anywhere; }
+[data-theme='dark'] .crd.qd { --fill: #333333; }
+.crd .qd-from { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 13.5px; color: var(--text-2); }
+.crd .qd-from b { font-weight: 550; color: var(--text-1); }
+.crd .qd-from .task { text-align: left; color: var(--blue); }
+.crd :is(.qd-from .task, .qd-step .go):is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+.crd .qd-q { display: flex; flex-direction: column; gap: 8px; }
+.crd .qd-q + .qd-q, .crd .qd-rest { border-top: 1px solid var(--line); padding-top: 18px; }
+.crd .qd-q h3 { font-size: 17px; line-height: 1.4; font-weight: 600; white-space: pre-wrap; }
+.crd .qd-q h3 .id { margin-right: 8px; font-weight: 500; }
+.crd .qd-q .impact { color: var(--text-2); white-space: pre-wrap; }
+.crd .qd-q .gone { color: var(--text-2); }
+.crd .qd-q .gone b { font-weight: 550; }
+.crd .qd-q .gone b:not(.amber) { color: var(--text-1); }
+.crd .qd-opts { list-style: none; display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; padding: 0; }
+.crd .qd-opts .opt { align-items: start; width: auto; padding: 8px 10px 8px 8px; }
+.crd .qd-opts .opt .key, .crd .qd-opts .opt.chosen { background: var(--fill); }
+.crd .qd-opts .opt.chosen .key { background: var(--text-1); color: var(--bg); }
+.crd .qd-opts .opt.chosen .o-label { font-weight: 600; }
+.crd .qd-mine { align-self: center; display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.crd .qd-mine .ic { width: 15px; height: 15px; -webkit-mask-size: 15px 15px; mask-size: 15px 15px; color: var(--green); }
+.crd .qd-said { white-space: pre-wrap; padding: 9px 14px; border-radius: 12px; background: var(--fill); }
+.crd .qd-rest { display: flex; flex-direction: column; gap: 18px; }
+.crd .qd-steps { list-style: none; display: flex; flex-direction: column; margin: 0; padding: 0; }
+.crd .qd-step { position: relative; display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; padding: 4px 0; }
+.crd .qd-step::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); transform: translateY(-1px); }
+.crd .qd-step:last-child::before { background: var(--text-1); }
+.crd .qd-step:not(:last-child)::after { content: ''; position: absolute; left: 3px; top: 21px; bottom: -8px; width: 1px; background: var(--conn); }
+.crd .qd-step time { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crd .qd-step .why { display: block; font-size: 13px; color: var(--text-2); }
+.crd .qd-step .go { color: var(--blue); }
+.crd .qd-read { margin-top: 6px; font-size: 13px; color: var(--text-2); }
+.crd .qd-read button { margin-left: 8px; color: var(--blue); }
+.crd .qd-all { align-self: flex-start; padding: 6px 14px; border: 1px solid var(--line); border-radius: 9px; font-size: 13px; }
+.crd .qd-all:hover { background: var(--row-hover); }
+
 /* The size container is the whole work page so menus can still cover all columns. */
-.crd:not(.home, .issue-dialog, .rc-pop, .tip) { container-type: size; }
+.crd:not(.home, .issue-dialog, .rc-pop, .tip, .qd, .sd) { container-type: size; }
 .crd .col.right { position: relative; }
 .crd .apn-anchor { position: relative; height: 0; margin-bottom: -8px; z-index: 4; }
 .crd .apn-space { flex: none; height: var(--apn-h, 320px); margin-top: -44px; }
 .crd .sitems .apn-space { margin-top: 0; }
 .crd .ub-line .id { white-space: nowrap; }
+.crd .ub-line > .ref { margin-right: 6px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crd .ub-line > .ref:is(:hover, :focus-visible) { color: var(--text-1); }
 
 /* What a Question is asked with, on the panel (Work.dc.html「答题卡」) */
 .crd .opt { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; width: 100%; padding: 9px 8px; border-radius: 10px; text-align: left; }
@@ -784,6 +902,33 @@
 .crd .ub-note:hover { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; }
 /* Under words from the Router's box that went straight to a Worker (@name) */
 .crd .ub-to { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 18px; color: var(--text-3); padding: 2px 4px 0; }
+/* Words on their way (PendingSaid.tsx): the bubble is hollow until the host has them, red-edged when they did not go;
+   how they stand is said where 「取消发送」 stands after that. */
+.crd .ub-out .ub { box-shadow: inset 0 0 0 1px transparent; transition: background-color 0.2s, color 0.2s, box-shadow 0.2s; }
+.crd .ub-out img { transition: opacity 0.2s; }
+.crd .ub-out[data-state='sending'] .ub { background: transparent; box-shadow: inset 0 0 0 1px var(--conn); color: var(--text-2); }
+.crd .ub-out[data-state='sending'] img { opacity: 0.55; }
+.crd .ub-out[data-state='failed'] .ub { background: transparent; box-shadow: inset 0 0 0 1px var(--red); }
+.crd .ub-say { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 10px; min-height: 20px; padding: 2px 4px 0; font-size: 12px; line-height: 18px; color: var(--text-2); }
+.crd .ub-say .w { display: inline-flex; align-items: center; gap: 6px; }
+.crd .ub-out[data-state='failed'] .ub-say, .crd .ub-say[role='alert'] { color: var(--red); }
+.crd .ub-say button { font-weight: 500; color: var(--blue); }
+.crd .ub-say button:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* The same words as the Thread's own from then on: they fill once, from the frame before. */
+.crd .ub-fills .ub { animation: crd-fill 0.2s backwards; animation-delay: inherit; }
+@keyframes crd-fill { from { background-color: transparent; box-shadow: inset 0 0 0 1px var(--conn); color: var(--text-2); } }
+/* After words that wait for the Coordinator they stand as the next of them, which they become. */
+.crd .th > .th-queued + .th-out { margin-top: -40px; }
+/* Over the input, while they are out of sight */
+.crd .out-away { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 0 6px; font-size: 12.5px; line-height: 20px; color: var(--text-2); }
+.crd .out-away .w { display: inline-flex; align-items: center; gap: 6px; }
+.crd .out-away[data-failed] { color: var(--red); }
+.crd .out-away button { font-weight: 500; color: var(--blue); }
+.crd .out-away button:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .crd .ub-out .ub, .crd .ub-out img { transition: none; }
+  .crd .ub-fills .ub { animation: none; }
+}
 /* 「取消发送」 under words nobody was given yet: always there, not on hover */
 .crd .ub-cancel { font-size: 12px; line-height: 18px; font-weight: 500; color: var(--blue); padding: 2px 4px 0; }
 .crd .ub-cancel:hover { text-decoration: underline; text-underline-offset: 3px; }

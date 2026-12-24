@@ -3,6 +3,7 @@ import type { Item } from '@vibench/http';
 import type { SessionsApi } from '@vibench/sessions';
 import type { WebEvent, WebEventBus } from '../bus.ts';
 import type { Logger } from '../logger.ts';
+import type { StallWatch } from '../stalls.ts';
 import type { CoordinatorService } from './coordinators.ts';
 
 export type CoordinatorPushSchedule = (flush: () => void) => () => void;
@@ -18,6 +19,7 @@ export function attachCoordinatorPush(
   sessions: SessionsApi,
   bus: WebEventBus,
   logger: Logger,
+  stalls: StallWatch,
   schedule = schedulePush,
 ): () => void {
   const pending = new Map<string, () => void>();
@@ -29,8 +31,10 @@ export function attachCoordinatorPush(
       schedule(() => {
         pending.delete(id);
         try {
-          const event = service.updated(id);
-          if (event) bus.publish([event]);
+          stalls.run('push coordinator.updated', () => {
+            const event = service.updated(id);
+            if (event) bus.publish([event]);
+          });
         } catch (error) {
           logger.warn('could not publish Coordinator update', { id, error: String(error) });
         }
@@ -39,23 +43,27 @@ export function attachCoordinatorPush(
   };
 
   const unsubscribeCoordinator = service.coordinators.onChange(changed);
-  const unsubscribeSessions = sessions.onChange(({ owner, sessionId, created, updated }) => {
+  const unsubscribeSessions = sessions.onChange(({ owner, sessionId, session, created, updated }) => {
     if (owner !== OWNER) return;
+    // Every event of the Agent brings one of these, many a second: nothing to show, no summary worked out.
+    if (!session && !created.length && !updated.length) return;
     const registration = service.sessionOwner(sessionId);
     if (!registration) return;
     changed(registration.coordinatorId);
 
-    const events: WebEvent[] = [];
-    for (const [type, ids] of [
-      ['session.item.created', created],
-      ['session.item.updated', updated],
-    ] as const) {
-      for (const id of ids) {
-        const item = sessions.item(sessionId, id, { detail: false });
-        if (item) events.push({ type, sessionId, item: item as Item });
+    stalls.run('push session.item', () => {
+      const events: WebEvent[] = [];
+      for (const [type, ids] of [
+        ['session.item.created', created],
+        ['session.item.updated', updated],
+      ] as const) {
+        for (const id of ids) {
+          const item = sessions.item(sessionId, id, { detail: false });
+          if (item) events.push({ type, sessionId, item: item as Item });
+        }
       }
-    }
-    bus.publish(events);
+      bus.publish(events);
+    });
   });
 
   return () => {

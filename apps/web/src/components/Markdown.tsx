@@ -28,7 +28,8 @@ function Code({ node: _, children, ...props }: ComponentProps<'code'> & ExtraPro
 const PLAIN = { a: ExternalLink };
 const CODE = { a: ExternalLink, pre: Pre, code: Code };
 
-const REMARK = [remarkGfm];
+/** Only `~~words~~` are struck out: single tildes are in paths (`com~apple~CloudDocs`, `~/a … ~/b`). */
+const REMARK: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }]];
 
 /**
  * `renderInlineCode`: what inline code (not a code block's) becomes, when it is not null.

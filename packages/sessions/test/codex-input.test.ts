@@ -58,6 +58,39 @@ it('identifies the MCP server from tool detail only', () => {
   ).toBeUndefined();
 });
 
+// The messages as codex 0.179.0 sends them when chatgpt.com refuses or never answers (2026-12-22).
+for (const message of ['workspace routing discovery failed', 'workspace routing discovery timed out']) {
+  it(`a turn that ended with "${message}" says what to do, and the next input goes out`, async () => {
+    const r = await rig();
+    const id = openSession(r, { agent: 'codex', observeGit: false });
+    await r.settle();
+    const device = r.runner.device(DEVICE);
+    device.emit(id, codex.started());
+    await r.settle();
+    const first = sendInput(r, id, 'first');
+    await r.settle();
+    device.emit(id, codex.turnStarted(undefined, 'turn-1'));
+    const error = { message, codexErrorInfo: 'other', additionalDetails: null };
+    const retrying = { ...error, message: 'Reconnecting... 2/5', additionalDetails: message };
+    device.emit(id, note('error', { error: retrying, willRetry: true, threadId: 'codex-thread', turnId: 'turn-1' }));
+    device.emit(id, note('turn/completed', { threadId: 'codex-thread', turn: { id: 'turn-1', status: 'failed', error } }));
+    await r.settle();
+    expect(turnsOf(r.taken)).toMatchObject([
+      {
+        inputs: [first],
+        outcome: 'error',
+        error: `Codex 连不上 ChatGPT，这一轮没有完成。网络恢复后再发一条消息，它会接着处理。（${message}）`,
+      },
+    ]);
+    const second = sendInput(r, id, 'second');
+    await r.settle();
+    device.emit(id, codex.turnStarted(undefined, 'turn-2'));
+    device.emit(id, codex.turnCompleted(undefined, 'turn-2', 'completed'));
+    await r.settle();
+    expect(turnsOf(r.taken)[1]).toMatchObject({ inputs: [second], outcome: 'completed' });
+  });
+}
+
 // Constructed from Codex app-server generated types, not a recording.
 for (const [hours, manualReason] of [
   [1, null],

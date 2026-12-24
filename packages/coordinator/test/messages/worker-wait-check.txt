@@ -1,0 +1,6 @@
+Your background tasks have been running for a while (check 2):
+- Wait for the unit tests on macOS 15 · running for 21 minutes (since 2026-12-01T10:52:00.000Z) · no output since it started
+- Watch the deploy · running for 13 minutes (since 2026-12-01T11:00:00.000Z) · exceeded its foreground time limit and was moved to the background
+- Serve · running for 13 minutes (since 2026-12-01T11:00:00.000Z)
+- Read the logs · running for 13 minutes (since 2026-12-01T11:00:00.000Z)
+Look at each one now. In your reply, state what it waits for, how long that normally takes and how long it has taken, the evidence that it is still progressing (latest output, log or status, with its time), and when you will look again. If you cannot show progress, find out why and deal with it now instead of waiting.

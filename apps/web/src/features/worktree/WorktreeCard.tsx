@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { agentWorking } from '@/lib/session-state.ts';
 import { ApiError } from '@/lib/api/client.ts';
 import type { Issue, IssueWorktree, WorktreeProblem } from '@/lib/api/types.ts';
+import { COPY_FAILED, copyText } from '@/lib/copy-text.ts';
 import { privacyFault } from '@/lib/device-error.ts';
 import { formatWhen } from '@/lib/format.ts';
 import {
@@ -512,7 +513,7 @@ function CopyButton({ text, label, icon = false }: { text: string; label: string
   const [status, setStatus] = useState<'copied' | 'refused'>();
   async function copy() {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       setStatus('copied');
       setTimeout(() => setStatus(undefined), 1500);
     } catch {
@@ -520,7 +521,7 @@ function CopyButton({ text, label, icon = false }: { text: string; label: string
     }
   }
   const said =
-    status === 'copied' ? `已复制${label}` : status === 'refused' ? '无法自动复制，请长按选中后复制' : undefined;
+    status === 'copied' ? `已复制${label}` : status === 'refused' ? COPY_FAILED : undefined;
   if (icon) {
     return (
       <>

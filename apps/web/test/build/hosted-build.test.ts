@@ -384,11 +384,17 @@ interface Opened {
   violations(): Promise<string[]>;
 }
 
-/** The hosted entry's theme script, and its own script and stylesheet (what a slow first open waits for). */
-const THEME = /^\/assets\/theme-[^/]+\.js$/;
-const ENTRY = /^\/assets\/index-[^/]+\.(js|css)$/;
-const ENTRY_SCRIPT = /^\/assets\/index-[^/]+\.js$/;
-const STYLESHEET = /^\/assets\/index-[^/]+\.css$/;
+/**
+ * What the hosted page names in its index.html: the theme's script, the entry's own, and its stylesheets (what a
+ * slow first open waits for). Read from the page: how many stylesheets there are, and what the chunks are called,
+ * is up to how the build splits the code.
+ */
+let theme: string;
+let entry: string;
+let sheets: string[];
+const isTheme = (pathname: string) => pathname === theme;
+const isSheet = (pathname: string) => sheets.includes(pathname);
+const isEntry = (pathname: string) => pathname === entry || isSheet(pathname);
 
 /** The account's colours as a page last kept them: 工作中 in teal (kb/plans/2026-11-10-theme-settings/appearance-settings.md). */
 const TEAL_CSS = schemeCss(resolveScheme({ ...DEFAULT_APPEARANCE, colors: { work: 'teal' } }));
@@ -448,6 +454,10 @@ describe('托管壳在浏览器里', () => {
   const sites: StaticSite[] = [];
 
   beforeAll(async () => {
+    const html = read(hostedDir, 'index.html');
+    theme = html.match(/<script async src="([^"]+)">/)![1]!;
+    entry = html.match(/<script type="module"[^>]* src="([^"]+)">/)![1]!;
+    sheets = [...html.matchAll(/<link rel="stylesheet"[^>]* href="([^"]+)"/g)].map(([, href]) => href!);
     site = await serveStatic(hostedDir, hostedCsp(HOSTED_RELAY_URL));
     // The real relay is never reached: a socket a check does not route finds no such host.
     browser = await chromium.launch({
@@ -627,24 +637,24 @@ describe('托管壳在浏览器里', () => {
     return shown.length > blank.length * 2;
   }
 
-  /** A brief network failure on a first open: the stylesheet fails before the entry runs (the entry comes 1.5 s late). */
+  /** A brief network failure on a first open: the stylesheets fail before the entry runs (the entry comes 1.5 s late). */
   const failStylesheetFirst = (at: StaticSite) => {
-    at.fault = (pathname) => (STYLESHEET.test(pathname) ? 'drop' : ENTRY_SCRIPT.test(pathname) ? { delay: 1500 } : undefined);
+    at.fault = (pathname) => (isSheet(pathname) ? 'drop' : pathname === entry ? { delay: 1500 } : undefined);
   };
 
   /**
-   * Once the page opened as failStylesheetFirst has it has loaded (its entry has run): the stylesheet
-   * fails again for a while, then the network is back, and the page opens styled without anyone reloading it.
+   * Once the page opened as failStylesheetFirst has it has loaded (its entry has run): the stylesheets
+   * fail again for a while, then the network is back, and the page opens styled without anyone reloading it.
    */
   async function expectStyledOnceBack(page: Page, at: StaticSite) {
-    expect(at.asked.some((asked) => STYLESHEET.test(asked))).toBe(true);
+    expect(at.asked.some((asked) => isSheet(asked))).toBe(true);
     await page.waitForTimeout(1500);
     expect(await page.locator('.vb-boot').count()).toBe(1);
 
     at.fault = () => undefined;
     await page.getByRole('heading', { name: '连接你的 Mac' }).waitFor({ timeout: 15_000 });
-    // Its stylesheet is in and applies to the screen, once. In by its rules: WebKit gives a failed one a sheet too.
-    const sheets = await page.evaluate(() =>
+    // Each of its stylesheets is in and applies to the screen, once. In by its rules: WebKit gives a failed one a sheet too.
+    const shown = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map((link) => {
         let rules = 0;
         try {
@@ -652,10 +662,11 @@ describe('托管壳在浏览器里', () => {
         } catch {
           // A failed one's rules cannot be read in WebKit.
         }
-        return { media: link.media, in: rules > 0 };
+        // Asked for again, it has an address of its own (src/hosted/stylesheet.ts).
+        return { href: new URL(link.href).pathname, media: link.media, in: rules > 0 };
       }),
     );
-    expect(sheets).toEqual([{ media: 'all', in: true }]);
+    expect(shown).toEqual(sheets.map((href) => ({ href, media: 'all', in: true })));
   }
 
   /** The line under the notice, shown after 8 s: by its style, before it is drawn. */
@@ -824,10 +835,10 @@ describe('托管壳在浏览器里', () => {
       const before = at.asked.length;
       await page.reload();
       await page.getByRole('heading', { name: '连接你的 Mac' }).waitFor();
-      // Styled: the held stylesheet came from the shell and was let through.
-      expect(await page.locator('link[data-vibench-held]').evaluate((link) => (link as HTMLLinkElement).media)).toBe(
-        'all',
-      );
+      // Styled: the held stylesheets came from the shell and were let through.
+      expect(
+        await page.locator('link[data-vibench-held]').evaluateAll((links) => links.map((link) => (link as HTMLLinkElement).media)),
+      ).toEqual(sheets.map(() => 'all'));
       expect(await page.locator('.vb-boot').count()).toBe(0);
       await page.goto(`${at.url}/probe`);
       await page.getByRole('heading', { name: 'Vibench 探测' }).waitFor();
@@ -971,7 +982,7 @@ describe('托管壳在浏览器里', () => {
     it('本机构建：存过的配色在 <body> 之前就插进去了（React 还没运行），盖过样式表里的默认配色', async () => {
       // The local build as the server's browser entrance serves it, without a CSP.
       const at = await ownSite(localDir, '');
-      at.fault = (pathname) => (ENTRY_SCRIPT.test(pathname) ? 'hang' : undefined);
+      at.fault = (pathname) => (pathname === entry ? 'hang' : undefined);
       const { page } = await open('/', (_context, page) => keptTeal(page), { at, waitUntil: 'commit' });
       await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--hue-teal-lamp') !== '');
       expect(await signalsOn(page)).toEqual({ css: TEAL_CSS, teal: true, order: [SIGNALS_STYLE_ID, 'BODY'] });
@@ -988,7 +999,7 @@ describe('托管壳在浏览器里', () => {
 
     it('托管构建：主题脚本一直不来，存过的配色也在 React 画出页面之前就在了（入口自己插）', async () => {
       const at = await ownSite();
-      at.fault = (pathname) => (THEME.test(pathname) ? 'hang' : undefined);
+      at.fault = (pathname) => (isTheme(pathname) ? 'hang' : undefined);
       const seen = await open('/', (_context, page) => keptTeal(page), { at, waitUntil: 'commit' });
       await seen.page.getByRole('heading', { name: '连接你的 Mac' }).waitFor();
       expect((await keptSeen(seen.page)).drew).toEqual({ css: TEAL_CSS, styles: 1 });
@@ -1007,7 +1018,7 @@ describe('托管壳在浏览器里', () => {
       const at = await ownSite();
       // The theme script is in at once, before the first paint: WebKit runs it only once the entry has
       // run, and the entry has put the colours in by then (private archive: 2026-11-11-ts-p2-fix.md).
-      at.fault = (pathname) => (ENTRY.test(pathname) ? { delay: 2000 } : undefined);
+      at.fault = (pathname) => (isEntry(pathname) ? { delay: 2000 } : undefined);
       const engine = await webkit.launch();
       try {
         const page = await engine.newPage();
@@ -1030,7 +1041,7 @@ describe('托管壳在浏览器里', () => {
   describe('加载提示', () => {
     it('第一次打开很慢、主题脚本一直不来：先画出正在加载，样式和脚本到了换成页面', async () => {
       const at = await ownSite();
-      at.fault = (pathname) => (THEME.test(pathname) ? 'hang' : ENTRY.test(pathname) ? { delay: 3000 } : undefined);
+      at.fault = (pathname) => (isTheme(pathname) ? 'hang' : isEntry(pathname) ? { delay: 3000 } : undefined);
       const seen = await open('/', undefined, { at, waitUntil: 'commit' });
       const { page } = seen;
       await page.getByText('正在加载…').waitFor();
@@ -1047,7 +1058,7 @@ describe('托管壳在浏览器里', () => {
 
     it('样式和脚本一直下载不下来：8 秒后多一行网络较慢，「重新加载」是一次新的打开', async () => {
       const at = await ownSite();
-      at.fault = (pathname) => (THEME.test(pathname) || ENTRY.test(pathname) ? 'hang' : undefined);
+      at.fault = (pathname) => (isTheme(pathname) || isEntry(pathname) ? 'hang' : undefined);
       const { page } = await open('/', undefined, { at, waitUntil: 'commit' });
       await page.getByText('正在加载…').waitFor();
       expect(await slowLineShown(page)).toBe(false);
@@ -1065,7 +1076,7 @@ describe('托管壳在浏览器里', () => {
       { fault: 'hang', how: '一直不来' },
     ] as const)('主题脚本$how：页面照常打开，主题由页面自己设上', async ({ fault }) => {
       const at = await ownSite();
-      at.fault = (pathname) => (THEME.test(pathname) ? fault : undefined);
+      at.fault = (pathname) => (isTheme(pathname) ? fault : undefined);
       const seen = await open('/', undefined, { at, waitUntil: 'commit' });
       await seen.page.getByRole('heading', { name: '连接你的 Mac' }).waitFor();
       expect(await seen.page.evaluate(() => document.documentElement.dataset.theme)).toMatch(/^(light|dark)$/);
@@ -1097,7 +1108,7 @@ describe('托管壳在浏览器里', () => {
 
     it('WebKit（iPhone 的引擎）：主题脚本、样式和脚本都一直不来，也先画出正在加载，8 秒后画出重新加载那行', async () => {
       const at = await ownSite();
-      at.fault = (pathname) => (THEME.test(pathname) || ENTRY.test(pathname) ? 'hang' : undefined);
+      at.fault = (pathname) => (isTheme(pathname) || isEntry(pathname) ? 'hang' : undefined);
       const engine = await webkit.launch();
       try {
         const page = await engine.newPage();

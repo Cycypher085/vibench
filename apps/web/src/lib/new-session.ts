@@ -236,7 +236,7 @@ export const PLANNING_PLACEHOLDER = '写要规划什么，比如：按 #1 会话
 /**
  * The agent, model and effort before the user changes them, as the execute dialog picks them too:
  * the issue's execute row (执行的配置), not its initial session's; following, the prompts page's
- * default for it, then the built-in default (its effort as the device `entries` has it). null until
+ * default for it, then the built-in default (as the device `entries` has it). null until
  * the prompts page's defaults are read. A template may pick another (the 规划 template, the initial
  * session's).
  */

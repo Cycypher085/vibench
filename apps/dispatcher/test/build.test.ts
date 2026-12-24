@@ -17,3 +17,9 @@ test('the build reads no .env or bunfig.toml where the program runs', () => {
   for (const flag of ['--compile', '--no-compile-autoload-dotenv', '--no-compile-autoload-bunfig'])
     expect(words).toContain(flag);
 });
+
+test.each(['x64', 'arm64'])('the build for linux-%s differs from the host\'s in the target and the place only', (arch) => {
+  const script = scripts[`build:linux-${arch}`]!;
+  expect(script).toContain(` --target=bun-linux-${arch} `);
+  expect(script.replace(`bun-linux-${arch}`, 'bun-darwin-arm64').replace(`dist/linux-${arch}/`, 'dist/')).toBe(scripts.build!);
+});

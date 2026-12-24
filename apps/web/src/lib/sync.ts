@@ -1,8 +1,12 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { issueRef } from '@vibench/connection/issue-ref';
 import { DeckSync } from './deck-sync.ts';
 import type { ApiClient, ItemsQuery } from './api/client.ts';
 import { type CoordinatorApi, CoordinatorSync } from './coordinator-sync.ts';
 import type {
+  AgentEntry,
+  AgentVersion,
+  AgentId,
   Appearance,
   AppearanceSettings,
   HostRelayStatus,
@@ -13,6 +17,7 @@ import type {
   IssueActivity,
   IssueItem,
   IssueItemVersion,
+  IssueRef,
   ItemRemoval,
   Item,
   ItemPage,
@@ -363,6 +368,29 @@ export class ServerSync {
     void this.queryClient.cancelQueries(filters).then(() => this.queryClient.invalidateQueries(filters));
   }
 
+  /**
+   * An agent checked again on the model page. A read on its way holds what was before the check. The pickers'
+   * directories of the device are read again; the other agents were not looked at.
+   */
+  async storeDeviceAgent(deviceId: string, agent: AgentId, entries: AgentEntry[]): Promise<void> {
+    const queryKey = queryKeys.deviceAgent(deviceId, agent);
+    await this.queryClient.cancelQueries({ queryKey, exact: true });
+    this.queryClient.setQueryData<AgentEntry[]>(queryKey, entries);
+    void this.queryClient.invalidateQueries({
+      queryKey: ['agents', deviceId],
+      predicate: (query) => query.queryKey.length < queryKey.length,
+    });
+  }
+
+  /** An agent's update has started, as the Server answered it. A read on its way does not know of it. */
+  async storeAgentVersion(deviceId: string, version: AgentVersion): Promise<void> {
+    const queryKey = queryKeys.agentVersions(deviceId);
+    await this.queryClient.cancelQueries({ queryKey, exact: true });
+    this.queryClient.setQueryData<AgentVersion[]>(queryKey, (versions) =>
+      versions?.map((held) => (held.agent === version.agent ? version : held)),
+    );
+  }
+
   /** A preset was saved: every picker reads the list again. Done once the list is read. */
   refreshAgentPresets(): Promise<void> {
     return this.queryClient.invalidateQueries({ queryKey: queryKeys.agentPresets, exact: true });
@@ -421,6 +449,13 @@ export class ServerSync {
     if (previous?.claudeGuard?.state !== device.claudeGuard?.state) {
       void this.queryClient.invalidateQueries({ queryKey: ['agents', device.id] });
     }
+    // The Server answers the model page with what it knows and checks the agent behind it: here is the check.
+    // Only that page: the pickers ask the device themselves, which would be the next check.
+    for (const { agent, checkedAt } of device.agents) {
+      const held = previous?.agents.find((each) => each.agent === agent);
+      if (held && held.checkedAt !== checkedAt)
+        void this.queryClient.invalidateQueries({ queryKey: queryKeys.deviceAgent(device.id, agent), exact: true });
+    }
   }
 
   /**
@@ -439,6 +474,10 @@ export class ServerSync {
     this.queryClient.setQueryData<Issue[]>(
       queryKeys.issues(issue.projectId),
       (list) => list && upsertIssue(list, issue),
+    );
+    this.queryClient.setQueryData<IssueRef[]>(
+      queryKeys.issueRefs(issue.projectId),
+      (list) => list && upsertRef(list, issueRef(issue)),
     );
     this.queryClient.setQueryData<WorkbenchList>(queryKeys.workbench, (list) => {
       if (!list) return;
@@ -842,6 +881,14 @@ export class ServerSync {
     return issues.map((issue) => this.freshIssue(issue));
   }
 
+  /** The same for references. What was pushed of an Issue while the read was on its way is under its own key. */
+  freshIssueRefs(refs: IssueRef[]): IssueRef[] {
+    return refs.map((ref) => {
+      const pushed = this.queryClient.getQueryData<Issue>(queryKeys.issue(ref.id));
+      return pushed ? newerRef(issueRef(pushed), ref) : ref;
+    });
+  }
+
   storeItem(item: Item): void {
     if (this.deletedSessions.has(item.sessionId)) return;
     // A question can be older than the contiguous timeline. Keep its separate read current too.
@@ -1233,6 +1280,16 @@ function upsertIssue(list: Issue[], issue: Issue): Issue[] {
   const held = list.find((item) => item.id === issue.id);
   if (held) return list.map((item) => (item === held ? newerIssue(held, issue) : item));
   return [...list, issue].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+}
+
+/** The references with one in its place, by number, the highest first, as the server lists them. */
+function upsertRef(list: IssueRef[], ref: IssueRef): IssueRef[] {
+  if (list.some((held) => held.id === ref.id)) return list.map((held) => (held.id === ref.id ? newerRef(held, ref) : held));
+  return [...list, ref].sort((a, b) => b.number - a.number);
+}
+
+function newerRef(held: IssueRef, incoming: IssueRef): IssueRef {
+  return held.updatedAt > incoming.updatedAt ? held : incoming;
 }
 
 /**

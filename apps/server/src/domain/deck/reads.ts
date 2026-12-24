@@ -135,20 +135,35 @@ export function deckStats(db: Db, { projectId }: DeckScopeQuery = {}, now = new 
   });
 }
 
+/**
+ * For each project the time of its latest entry, every entry of that time, and how many entries there are. Index lookups
+ * for each Coordinator, however long its Thread is: its last seq is its number of entries, which have no gaps.
+ */
 function entryWatermarks(tx: Tx) {
+  const own = eq(e.coordinatorId, c.id);
   const latest = tx
-    .select({ projectId: c.hostTag, at: max(e.at).as('latest_at'), total: sql<number>`count(*)`.as('entry_count') })
+    .select({
+      projectId: c.hostTag,
+      id: c.id,
+      seq: e.seq,
+      at: e.at,
+      count: sql<number>`${tx.select({ seq: max(e.seq) }).from(e).where(own)}`,
+    })
     .from(c)
-    .innerJoin(e, eq(c.id, e.coordinatorId))
-    .groupBy(c.hostTag)
-    .as('latest');
-  const ties = tx
-    .select({ projectId: c.hostTag, id: c.id, seq: e.seq, at: e.at, total: latest.total })
-    .from(c)
-    .innerJoin(latest, eq(latest.projectId, c.hostTag))
-    .innerJoin(e, and(eq(e.coordinatorId, c.id), eq(e.at, latest.at)))
+    // A cross join keeps SQLite on this order; otherwise it goes through every entry and looks up its Coordinator.
+    .crossJoin(e)
+    .where(and(own, eq(e.at, tx.select({ at: max(e.at) }).from(e).where(own))))
     .all();
-  return Map.groupBy(ties, (row) => row.projectId);
+  return new Map(
+    [...Map.groupBy(latest, (row) => row.projectId)].map(([projectId, rows]) => {
+      const at = rows.reduce((last, row) => (row.at > last ? row.at : last), '');
+      const keys = rows.filter((row) => row.at === at).map(({ id, seq }) => id + ':' + seq);
+      let total = 0;
+      // Entries of one Coordinator can share its latest time.
+      for (const count of new Map(rows.map((row) => [row.id, row.count])).values()) total += count;
+      return [projectId, { at, keys, total }];
+    }),
+  );
 }
 
 export function deckProjects(db: Db, now = new Date()): DeckProjectsResponse {
@@ -164,25 +179,21 @@ export function deckProjects(db: Db, now = new Date()): DeckProjectsResponse {
         const issue = issueById.get(p.id);
         const comment = comments.get(p.id);
         const coordinator = coordinatorsByProject.get(p.id);
-        const ties = entries.get(p.id);
+        const thread = entries.get(p.id);
         // Maxima give the actual activity time, but miss changes to older rows and tied timestamps.
         const activityTotal =
           BigInt(issue?.seconds ?? 0) * 1000n +
           BigInt(issue?.millisWithCreation ?? 0) +
           BigInt(coordinator?.createdCount ?? 0) +
-          BigInt(ties?.[0]?.total ?? 0) +
+          BigInt(thread?.total ?? 0) +
           BigInt(comment?.position ?? 0);
         const watermark = {
           activityTotal: activityTotal.toString(),
           issueUpdatedAt: issue?.updatedAt ?? null,
           commentPosition: comment?.position ?? null,
           coordinatorCreatedAt: coordinator?.createdAt ?? null,
-          entryAt: ties?.[0]?.at ?? null,
-          entryKey:
-            ties
-              ?.map(({ id, seq }) => id + ':' + seq)
-              .sort()
-              .join(',') ?? null,
+          entryAt: thread?.at ?? null,
+          entryKey: thread?.keys.sort().join(',') ?? null,
         };
         const lastActivityAt =
           [issue?.createdAt, watermark.issueUpdatedAt, comment?.at, watermark.coordinatorCreatedAt, watermark.entryAt]

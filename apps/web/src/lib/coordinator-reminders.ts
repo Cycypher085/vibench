@@ -4,7 +4,7 @@ import { formatClock } from './format.ts';
 // The bar of the Router's pending reminders under the middle column's head (ui/02-work.md「头部」,
 // D296): only to look at; the Router sets and cancels them, the user asks it to.
 
-type Reminder = Pick<CoordinatorDetail['reminders'][number], 'id' | 'dueAt' | 'text'>;
+export type Reminder = Pick<CoordinatorDetail['reminders'][number], 'id' | 'dueAt' | 'text'>;
 
 export interface ReminderRow {
   id: string;
@@ -56,11 +56,13 @@ function oneLine(text: string): string {
   return lines(text).join(' / ');
 }
 
-function lines(text: string): string[] {
+/** The lines that are not blank. */
+export function lines(text: string): string[] {
   return text.split('\n').filter((line) => line.trim() !== '');
 }
 
-function dueClock(iso: string, now: Date): string {
+/** When a reminder is due: the clock today, the date before it on another day. */
+export function dueClock(iso: string, now: Date): string {
   const date = new Date(iso);
   if (date.toDateString() === now.toDateString()) return formatClock(iso);
   const day = `${date.getMonth() + 1}月${date.getDate()}日`;

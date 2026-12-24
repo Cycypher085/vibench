@@ -1,0 +1,99 @@
+/* The command bar (CmdBar.tsx). Over every dialog of a page: it opens there too. */
+.cb-shade { position: fixed; inset: 0; z-index: 80; padding: min(12vh, 96px) 24px 24px; background: rgb(0 0 0 / 28%); }
+/* One height whatever is found: nothing moves as the rows come and go. */
+.crd.dk.cmdbar {
+  display: flex;
+  flex-direction: column;
+  width: min(720px, 100%);
+  height: min(540px, 100%);
+  min-width: 0;
+  min-height: 0;
+  margin-inline: auto;
+  overflow: hidden;
+  container-type: normal;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--pop);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 22%), 0 2px 6px rgb(0 0 0 / 8%);
+  outline: none;
+}
+.cmdbar .cb-box { flex: none; display: flex; align-items: center; gap: 11px; height: 54px; padding: 0 16px 0 18px; color: var(--dk-muted); }
+.cmdbar .cb-box > svg { flex: none; }
+.cmdbar .cb-box input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font: 16px var(--font); color: var(--text-1); }
+.cmdbar .cb-box input::placeholder { color: var(--dk-muted); opacity: 1; }
+/* What the list is narrowed to, before the words. */
+.cmdbar .cb-chip { flex: none; display: inline-flex; align-items: center; gap: 2px; max-width: 45%; height: 28px; margin-right: -3px; padding: 0 3px 0 10px; border-radius: 8px; background: var(--fill); font-size: 14px; color: var(--text-1); }
+[data-theme='dark'] .cmdbar .cb-chip { background: var(--fill-hover); }
+.cmdbar .cb-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdbar .cb-chip button { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--dk-muted); }
+.cmdbar .cb-chip button:hover { background: var(--line); color: var(--text-1); }
+
+.cmdbar .cb-tabs { flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px 10px; border-bottom: 1px solid var(--line); }
+.cmdbar .cb-tabs[data-none] { padding-bottom: 0; }
+.cmdbar .cb-tablist { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 40px; }
+.cmdbar .cb-tab { flex: none; display: inline-flex; align-items: baseline; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 13px; line-height: 28px; color: var(--text-2); white-space: nowrap; }
+.cmdbar .cb-tab:hover { background: var(--row-hover); color: var(--text-1); }
+.cmdbar .cb-tab[aria-selected='true'] { background: var(--fill); color: var(--text-1); font-weight: 600; }
+[data-theme='dark'] .cmdbar .cb-tab[aria-selected='true'] { background: var(--fill-hover); }
+/* The name takes the width it has in bold, chosen or not: changing tabs moves nothing. */
+.cmdbar .cb-tab .w { display: inline-grid; }
+.cmdbar .cb-tab .w::after { content: attr(data-w); height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
+.cmdbar .cb-tab .n { text-align: left; font-size: 12px; font-weight: 400; color: var(--dk-muted); font-variant-numeric: tabular-nums; }
+.cmdbar .cb-opts { flex: none; display: flex; gap: 4px; }
+.cmdbar .cb-opt { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 9px; border-radius: 8px; font-size: 12.5px; color: var(--text-2); }
+.cmdbar .cb-opt:hover { background: var(--row-hover); color: var(--text-1); }
+.cmdbar .cb-opt[aria-pressed='true'] { background: var(--fill); color: var(--text-1); }
+.cmdbar .cb-opt svg { color: var(--dk-muted); }
+
+.cmdbar .cb-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 8px 10px; }
+.cmdbar .cb-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) fit-content(32%);
+  column-gap: 11px;
+  align-items: start;
+  padding: 7px 10px;
+  border-radius: 9px;
+  outline: none;
+  scroll-margin-block: 34px 8px;
+}
+.cmdbar .cb-row[aria-selected='true'] { background: var(--fill); }
+[data-theme='dark'] .cmdbar .cb-row[aria-selected='true'] { background: var(--fill-hover); }
+.cmdbar .cb-row .ico { height: 20px; display: flex; align-items: center; color: var(--dk-muted); }
+.cmdbar .cb-row .m { min-width: 0; }
+.cmdbar .cb-row .a { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 14px; line-height: 20px; color: var(--dk-item); }
+.cmdbar .cb-row[aria-selected='true'] .a { color: var(--text-1); }
+.cmdbar .cb-row .nm, .cmdbar .cb-row .sub, .cmdbar .cb-row .b, .cmdbar .cb-row .r > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdbar .cb-row .nm { min-width: 0; }
+.cmdbar .cb-row .sub { flex: none; max-width: 40%; font-size: 12.5px; color: var(--dk-muted); }
+.cmdbar .cb-row .here { flex: none; align-self: center; padding: 0 6px; border: 1px solid var(--line); border-radius: 5px; font-size: 11.5px; line-height: 17px; color: var(--dk-muted); }
+.cmdbar .cb-row .b { display: block; font-size: 12.5px; line-height: 18px; color: var(--dk-muted); }
+.cmdbar .cb-row .r { min-width: 0; text-align: right; font-size: 12.5px; line-height: 20px; color: var(--dk-muted); font-variant-numeric: tabular-nums; }
+.cmdbar .cb-row .r > span { display: block; line-height: 18px; }
+.cmdbar .cb-row .r.wait { color: var(--amber); }
+.cmdbar .cb-row .r.wait > span { color: var(--dk-muted); }
+.cmdbar .cb-row.ended .a { color: var(--dk-muted); }
+.cmdbar .cb-row .r > .cnt { display: flex; justify-content: flex-end; align-items: center; gap: 12px; height: 38px; }
+.cmdbar .cb-row .cnt > span { display: inline-flex; align-items: center; gap: 4px; }
+.cmdbar .cb-h {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 10px 4px;
+  background: var(--pop);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.cmdbar .cb-h small { font-size: 12px; font-weight: 400; color: var(--dk-muted); }
+.cmdbar .cb-h.quiet { color: var(--dk-muted); }
+.cmdbar .cb-stale { padding: 4px 10px 6px; font-size: 12.5px; line-height: 18px; color: var(--dk-muted); }
+.cmdbar .cb-stale button { margin-left: 4px; text-decoration: underline; text-underline-offset: 2px; color: var(--text-2); }
+.cmdbar .cb-none { padding: 84px 32px 0; text-align: center; font-size: 13.5px; line-height: 22px; color: var(--text-2); }
+.cmdbar .cb-none b { color: var(--text-1); font-weight: 600; overflow-wrap: anywhere; }
+.cmdbar .cb-none button { display: inline-block; margin-top: 12px; padding: 5px 14px; border: 1px solid var(--conn); border-radius: 8px; font-size: 13px; line-height: 20px; color: var(--text-1); }
+.cmdbar .cb-none button:hover { background: var(--fill); }
+.cmdbar .cb-foot { flex: none; padding: 7px 18px 8px; border-top: 1px solid var(--line); font-size: 12px; line-height: 18px; color: var(--dk-muted); }

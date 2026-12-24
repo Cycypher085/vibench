@@ -374,7 +374,7 @@ Deck 是一个新页面，取代三个现有的页面（首页、项目列表、
 | `/issues`（可选 projectId，group 取 open、recent 或 closed） | ID、编号、标题、创建和结束时间、state、planned、updatedAt、关联的 open Coordinator 简表。只在 Issue open 且有 open 关联时算正在进行，其次 planned，剩下其余。组内创建时间倒序，ID 破同分。关的两组各按 endedAt 倒序，recent 是所有已关的子集，`now−24h < endedAt ≤ now`。给折叠数，展开才取长列表，按时间和 ID 游标翻完，不能截掉旧数据 |
 | `/issues/:id` | 基本字段、原文、来源、附件、依赖、自己的动态和评论、关联的 Coordinator 及状态、执行提示（排队种类、关注、占用、可去原页）。按活动位置顺序，历史可翻页。在做列表只取满足 D370 的，历史链接保留 |
 | `/coordinators?projectId` | open 按 lastActivityAt 倒序，最近结束按 endedAt 倒序（P8）。附 title、状态图标所需数据、活动 Worker 数、完整 attentionCount、关联编号（含已关）。空标题沿用工作页兜底 |
-| `/attention?projectId` | 未截断的 Coordinator 事件。复用 `routerNeedsUser`（含需人工处理的额度停止，排除 end）、`openQuestionGroups`（一组算一条，首题的 since 和整组范围，定位第一道仍 open 的 n）、未解且阻塞的 Flag（`blockingSince ?? statusSince`）。只取 open Coordinator |
+| `/attention?projectId` | 未截断的 Coordinator 事件。复用 `routerNeedsUser`（含需人工处理的额度停止，排除 end）、`openQuestionGroups`（一组算一条，首题的 since 和整组范围，定位第一道仍 open 的 n；API 190 起范围只算仍 open 的，#177）、未解且阻塞的 Flag（`blockingSince ?? statusSince`）。只取 open Coordinator |
 | `/issue-events?projectId` | 按 `tabOf` 的轮到你口径取 `run.attention.reason/since`，一 Issue 一条，搁置排除，包含错误、额度、验收、合并等全部原因。两组各按 since 升序、来源 ID、事件种类和序号稳定排序。与 Web 对照测资格，不传完整工作台和 plan |
 | `/stats?projectId` | open、其中 planned、open Coordinator、这周 done（P8）。全部另含每项目的等待、open Issue、进行中 Coordinator 数，零项也列。用同一套聚合算格子、行和总数，不能用分页长度。统计和最近组给出周界、到期时间 |
 

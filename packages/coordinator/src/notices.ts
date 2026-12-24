@@ -1,6 +1,7 @@
 import { and, asc, eq, gt, inArray, isNull, max } from 'drizzle-orm';
 import { routerRowNeedsUser } from './attention.ts';
 import { coordinatorRow, type Limits } from './context.ts';
+import { reviewRequests } from './components/reviews.ts';
 import { notCancelled } from './entries.ts';
 import { entrySeq } from './entry-id.ts';
 import type { CoordinatorsDb, Tx } from './host.ts';
@@ -14,6 +15,9 @@ import type { NoticeSettlement, ReplyNoticePayload } from './types.ts';
 
 /** How long a notice is worth sending after it was recorded: a reply an hour, the others a day. */
 const SPAN = { reply: 60 * 60_000, other: 24 * 60 * 60_000 } as const;
+
+/** Told only to a user who is not there: what they are asked, and a reply. */
+const PRESENCE = new Set<NoticeRow['event']>(['question', 'review', 'reply']);
 
 export type NoticeCheck = 'live' | 'hold' | 'seen' | 'obsolete' | 'expired';
 
@@ -72,7 +76,7 @@ export function checkNotice(tx: Tx, coordinatorId: string, id: number, now: Date
   const t = Date.parse(notice.createdAt);
   const age = now.getTime() - t;
   if (age > span) return 'expired';
-  if (notice.event !== 'question' && notice.event !== 'reply') return 'live';
+  if (!PRESENCE.has(notice.event)) return 'live';
 
   const { acted } = userActivity(tx, coordinatorId);
   if (acted && acted > notice.createdAt) return 'seen';
@@ -86,12 +90,17 @@ function holds(tx: Tx, notice: NoticeRow): boolean {
   switch (notice.event) {
     case 'question_reminder':
       return (
-        !!tx
+        (!!tx
           .select({ n: crdQuestions.n })
           .from(crdQuestions)
           .where(and(eq(crdQuestions.coordinatorId, coordinatorId), eq(crdQuestions.status, 'open')))
-          .get() && isLatest(tx, notice)
+          .get() ||
+          reviewRequests(tx, coordinatorId).length > 0) &&
+        isLatest(tx, notice)
       );
+    // A file of it still waits by this request: not dealt with, nor asked for again since.
+    case 'review':
+      return reviewRequests(tx, coordinatorId).some((request) => 'E:' + request.entry === ref);
     case 'question': {
       const first = questionOf(tx, coordinatorId, ref);
       if (!first) return false;

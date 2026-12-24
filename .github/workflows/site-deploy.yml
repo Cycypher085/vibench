@@ -1,0 +1,237 @@
+# Publishes vibench.dev: the pages and the Worker behind the survey and the relay's codes (landing-design/publish/README.md
+# 「自动发布」). Runs in the private repository only: the public one has the same file, and every job there is skipped.
+#
+#   push to master that changes the Worker's code   that code, with the pages that are served now
+#   by hand, all        all of the commit given; `pnpm release switch-app` starts it for a stable version
+#   by hand, worker     as a push, for the commit given
+#   by hand, check      publishes nothing: compares what is served with the commits it is from
+#   by hand, rollback   the version before, or the one given
+#
+#   plan -> build -> publish -> announce (a stable version only)
+#
+# A migration of the database that is not applied stops the run, and so does a variable that is not as declared: both
+# are changed by a person. What the jobs run is in landing-design/publish/ci/. deploy/test/site-workflow.test.ts holds
+# this file to what is said here.
+name: site-deploy
+run-name: ${{ github.event_name == 'push' && 'worker' || inputs.action }} ${{ inputs.version || inputs.commit || inputs.target || github.sha }}
+
+on:
+  push:
+    branches: [master]
+    paths: ['landing-design/publish/worker/**']
+  workflow_dispatch:
+    inputs:
+      action:
+        description: check 只核对，all 发一个提交的全部内容，worker 只发 Worker 代码，rollback 退回旧版本
+        type: choice
+        options: [check, all, worker, rollback]
+        default: check
+      commit:
+        description: all 必填，worker 默认取运行所在分支的最新提交
+        type: string
+      version:
+        description: 稳定版 X.Y.Z，只和 all 一起用，发完做公布前核对
+        type: string
+      target:
+        description: rollback 要退回的 Worker 版本 ID，不填就是上一个
+        type: string
+
+permissions:
+  contents: read
+
+# One at a time, in order, and none is dropped or stopped halfway.
+concurrency:
+  group: site-deploy
+  queue: max
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    # Only our own scripts, on Node alone.
+    if: github.repository == 'reorx/vibench-full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      worker: ${{ steps.plan.outputs.worker }}
+      pages: ${{ steps.plan.outputs.pages }}
+      live: ${{ steps.plan.outputs.live }}
+      target: ${{ steps.plan.outputs.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the commits that are served, on whatever branch
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.18.0
+          package-manager-cache: false
+      - id: plan
+        run: node landing-design/publish/ci/plan.ts
+        env:
+          ACTION: ${{ inputs.action }}
+          COMMIT: ${{ inputs.commit }}
+          VERSION: ${{ inputs.version }}
+          TARGET: ${{ inputs.target }}
+          SITE_BINDINGS: ${{ vars.SITE_BINDINGS }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  build:
+    # Other people's code runs here, so there is no token of Cloudflare's.
+    needs: plan
+    if: github.repository == 'reorx/vibench-full' && contains(fromJSON('["worker", "all", "check"]'), needs.plan.outputs.mode)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      MODE: ${{ needs.plan.outputs.mode }}
+      # Where the commit of the pages is checked out.
+      PAGES_IN: ${{ needs.plan.outputs.pages == needs.plan.outputs.worker && 'code' || 'pages' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.worker }}
+          path: code
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.PAGES_IN == 'pages'
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.pages }}
+          path: pages
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+          install_args: node
+      - name: pnpm, uv
+        run: |
+          npm install --global "$(node -p "require('./package.json').packageManager")"
+          mise use --global uv@0.11
+          mise reshim
+          echo "PNPM_STORE=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PNPM_STORE }}
+          key: pnpm-site-${{ hashFiles('code/pnpm-lock.yaml', 'landing-design/publish/pnpm-lock.yaml') }}
+          restore-keys: pnpm-site-
+      - name: Dependencies
+        run: |
+          pnpm --dir landing-design/publish --ignore-workspace install --frozen-lockfile
+          pnpm --dir code install --frozen-lockfile
+          pnpm --dir code/landing-design/publish --ignore-workspace install --frozen-lockfile
+          # The pages have the fonts of the app in them.
+          if [ "$PAGES_IN" = pages ]; then pnpm --dir pages install --frozen-lockfile --filter @vibench/web; fi
+      - name: Browser
+        if: env.MODE != 'check'
+        run: pnpm --dir code/apps/e2e exec playwright install --with-deps chromium
+      - name: Build and test
+        run: bash landing-design/publish/ci/build.sh "$MODE" code "$PAGES_IN" "$RUNNER_TEMP/site"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  publish:
+    # Wrangler is the only code of others that gets the token, in the version of the lockfile.
+    needs: [plan, build]
+    if: >-
+      !cancelled() && github.repository == 'reorx/vibench-full' &&
+      (needs.build.result == 'success' || needs.plan.outputs.mode == 'rollback')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      MODE: ${{ needs.plan.outputs.mode }}
+      WORKER: ${{ needs.plan.outputs.worker }}
+      PAGES: ${{ needs.plan.outputs.pages }}
+      LIVE: ${{ needs.plan.outputs.live }}
+      SITE_BINDINGS: ${{ vars.SITE_BINDINGS }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.18.0
+          package-manager-cache: false
+      - name: Wrangler
+        if: env.MODE != 'check'
+        run: |
+          npm install --global "$(node -p "require('./package.json').packageManager")"
+          pnpm --dir landing-design/publish --ignore-workspace install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.MODE != 'rollback'
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+      # A wrong record would take pages out that nobody published, or put unpublished ones in.
+      - name: The pages that stay are the ones that are served
+        if: env.MODE == 'worker'
+        run: node landing-design/publish/ci/readback.ts pages "$RUNNER_TEMP/site"
+      - id: upload
+        name: Upload, without traffic
+        if: env.MODE == 'worker' || env.MODE == 'all'
+        run: node landing-design/publish/ci/publish.ts upload "$RUNNER_TEMP/site"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Serve
+        if: env.MODE != 'check'
+        run: node landing-design/publish/ci/publish.ts serve "$VERSION"
+        env:
+          VERSION: ${{ steps.upload.outputs.version || needs.plan.outputs.target }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - id: readback
+        name: Read back
+        run: |
+          if [ "$MODE" = rollback ]; then
+            node landing-design/publish/ci/readback.ts version "$VERSION"
+          else
+            node landing-design/publish/ci/readback.ts all "$RUNNER_TEMP/site" "$VERSION"
+          fi
+        env:
+          VERSION: ${{ steps.upload.outputs.version || needs.plan.outputs.target || needs.plan.outputs.live }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Also when the run was stopped in between. The run stays red.
+      - name: Go back to the version before
+        if: always() && steps.upload.outcome == 'success' && steps.readback.outcome != 'success'
+        run: |
+          node landing-design/publish/ci/publish.ts serve "$PREVIOUS"
+          echo "::error::发布没有通过回读，官网已退回上一个版本 $PREVIOUS"
+          echo "**已退回上一个版本 \`$PREVIOUS\`。**" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          PREVIOUS: ${{ steps.upload.outputs.previous }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  announce:
+    # What a job after it needs to announce the version: `needs: announce`, and needs.announce.outputs.version.
+    name: 公布前核对
+    needs: [plan, publish]
+    if: >-
+      !cancelled() && github.repository == 'reorx/vibench-full' && inputs.version != '' &&
+      (needs.publish.result == 'success' || needs.plan.outputs.mode == 'none')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.18.0
+          package-manager-cache: false
+      - id: check
+        run: node deploy/release/ci/announce-check.ts "$VERSION"
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}

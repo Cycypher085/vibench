@@ -41,7 +41,7 @@ batch 由 Composer 拼。
 - `in-project` 的 Router 一个 turn 可能有几分钟。这期间新来的话都排着。
 - 回复记成 `router.turn_end`。batch 里有用户的话时，它是给用户的，发通知；否则是处理说明，不通知，除非这条回复之后事情都停下来了（`prd.md` 5.8，D245）。两种在 Thread 上都清楚地显示。
 - **每个 turn 收尾时把这一轮说清楚。** 一个 batch 里可能有几条消息。Router 在回复里逐件说明：了解到了什么（哪个 Worker 做完了什么、结论是什么），自己做了什么。用户往回翻时只读它的回复就知道发生过什么。这是对 Router 提示词的要求。
-- Worker 需要用户回应时，把问题写在回复里；Router 调 `ask_user` 把它变成 Question（见 `10-components.md`）。
+- Worker 用 `propose_questions` 提题，回合结束时随回复交给 Router。Router 用 `ask_user` 放行或 `cancel_question` 取消，没提题时仍能自己写题（见 `10-components.md`）。要用户看文件时，Worker 在 `submit_artifact` 里写 `for_user`，Router 用 `request_review` 请。
 
 ## 到 Worker，再回来
 

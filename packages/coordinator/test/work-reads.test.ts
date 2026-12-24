@@ -2,7 +2,7 @@ import { expect, it } from '@vibench/test-kit';
 import { seam } from './support/world.ts';
 import { ScriptedRouter } from './support/scripted-router.ts';
 import { currentSession } from '../src/workers/sessions.ts';
-it('public reads expose the board and keep worker calls off the Router thread views', async () => {
+it('public reads expose the board; worker calls are off the Router’s lists, there by their number once they wrote', async () => {
   const router = new ScriptedRouter();
   const w = await seam({}, router);
   const id = w.create();
@@ -15,7 +15,16 @@ it('public reads expose the board and keep worker calls off the Router thread vi
   const sid = currentSession(w.db, id, 'guide')!.sessionId;
   expect(w.call(id, 'create_task', { title: 'one', content: 'body' }, sid).ok).toBe(true);
   const n = w.thread(id).at(-1)!.seq;
-  expect(call('read', { id: 'E:' + n }).ok).toBe(false);
+  expect(call('read', { id: 'E:' + n })).toMatchObject({ ok: true, text: expect.stringContaining('"title":"one"') });
+  // A refused one wrote nothing that could be read anywhere else.
+  expect(w.call(id, 'create_task', { title: 'two', content: 'body', parent: 'T9' }, sid).ok).toBe(false);
+  const refused = w.thread(id).at(-1)!;
+  expect(refused).toMatchObject({ kind: 'worker.call', rejected: true });
+  for (const [tool, args] of [
+    ['read', { id: 'E:' + refused.seq }],
+    ['list', { what: 'entries', around: 'E:' + refused.seq }],
+  ] as const)
+    expect(call(tool, args).ok).toBe(false);
   for (const [tool, args] of [
     ['read_status', {}],
     ['list', { what: 'entries' }],
@@ -38,7 +47,7 @@ it('ordinary Workers read whole public records, while Router replies and Task bo
   const text = 'FULL💭'.repeat(40);
   call('create_task', { title: 'Build', content: text });
   call('record_decision', { chose: 'use SQLite', why: 'atomic updates' });
-  call('open_flag', { title: 'Review', impact: 'waiting', blocking: true, state: 'in review' });
+  call('open_flag', { title: 'Review', impact: 'waiting', blocking: true, state: 'in review', links: ['T1'] });
   for (const [name, role] of [
     ['guide', 'advisor'],
     ['maker', undefined],

@@ -140,6 +140,55 @@ describe('installUpdate', () => {
     expect(installed()).toBe('old binary');
   });
 
+  test.each([
+    ['darwin', 'arm64', 'darwin-arm64'],
+    ['darwin', 'x64', 'darwin-x64'],
+    ['linux', 'x64', 'linux-x64'],
+    ['linux', 'arm64', 'linux-arm64'],
+  ])('%s %s downloads the program of %s', async (platform, arch, name) => {
+    expect(await installUpdate('0.2.0', context({ machine: { platform, arch } }))).toBe('installed');
+    expect(server.requests.at(-1)?.path).toBe(`/cli/download/${name}`);
+  });
+
+  test('a platform without a program: nothing is asked for', async () => {
+    const before = server.requests.length;
+    await expect(installUpdate('0.2.0', context({ machine: { platform: 'linux', arch: 'riscv64' } }))).rejects.toThrow('linux-riscv64');
+    expect(server.requests.length).toBe(before);
+    expect(installed()).toBe('old binary');
+  });
+
+  describe('a program that is published elsewhere', () => {
+    const headers = { 'X-Vibench-Cli-Version': '9.9.9', 'X-Vibench-Sha256': createHash('sha256').update('other').digest('hex') };
+    const published = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: (request) => new Response(request.url.endsWith('/right') ? NEW : 'other', { headers }),
+    });
+    afterAll(() => published.stop(true));
+    const at = (path: string) =>
+      server.set({ download: { bytes: NEW, version: '0.2.0', location: `http://127.0.0.1:${published.port}/${path}` } });
+
+    test('is installed with the version and the checksum the server gave', async () => {
+      at('right');
+      expect(await installUpdate('0.2.0', context())).toBe('installed');
+      expect(installed()).toBe('new binary');
+      expect(label()).toBe('0.2.0\n');
+    });
+
+    test('is not installed when it is another file, whatever checksum comes with it', async () => {
+      at('wrong');
+      await expect(installUpdate('0.2.0', context())).rejects.toThrow('sha256');
+      expect(installed()).toBe('old binary');
+      expect(listing()).toEqual(['vibench']);
+    });
+
+    test('is not fetched from an address that is not HTTPS', async () => {
+      server.set({ download: { bytes: NEW, version: '0.2.0', location: 'http://example.test/file' } });
+      await expect(installUpdate('0.2.0', context())).rejects.toThrow('HTTPS');
+      expect(installed()).toBe('old binary');
+    });
+  });
+
   test('a downloaded binary that does not run is not installed', async () => {
     compiledIn = null;
     await expect(installUpdate('0.2.0', context())).rejects.toThrow();

@@ -12,10 +12,14 @@ import { routes } from '@/app/routes.tsx';
 import { ThemeProvider } from '@/app/theme.tsx';
 import { CoordinatorWorkPage } from '@/features/coordinator/CoordinatorWorkPage.tsx';
 import { useDraftStore } from '@/features/coordinator/use-draft-store.ts';
+import { useStoryOutbox } from '@/storybook/coordinator/outbox.ts';
+import { userSays } from '@/storybook/coordinator/build.ts';
+import type { ThreadEntry } from '@/lib/coordinator-thread.ts';
 import {
   answerDrafts,
   api,
   coordinatorDrafts,
+  coordinatorOutbox,
   openVersions,
   queryClient,
   server,
@@ -71,6 +75,7 @@ afterEach(() => {
   sync.dispose();
   queryClient.clear();
   coordinatorDrafts.clear();
+  coordinatorOutbox.clear();
   answerDrafts.clearAll();
 });
 
@@ -83,6 +88,17 @@ interface Sent {
 function WorkPage({ sent }: { sent: Sent[] }) {
   const [demo] = useState(demoStart);
   const drafts = useDraftStore();
+  const outbox = useStoryOutbox(
+    (_, { text, sendId }) =>
+      new Promise<ThreadEntry>((ok, reject) =>
+        sent.push({
+          text,
+          // The Thread does not have it yet: the words stay where they are.
+          ok: () => ok({ ...userSays(10_000 + sent.length, demo.now.toISOString(), text), sendId }),
+          fail: () => reject(new ApiError(500, 'internal_error', '服务器出错')),
+        }),
+      ),
+  );
   return (
     <CoordinatorWorkPage
       work={{ ...demo.work, renderThought: () => null }}
@@ -94,13 +110,11 @@ function WorkPage({ sent }: { sent: Sent[] }) {
       draftKey="work"
       onDraft={(text) => drafts.edit('work', text)}
       onCompose={() => drafts.compose('work')}
-      onSend={() =>
-        drafts.send(
-          'work',
-          (text) =>
-            new Promise<void>((ok, reject) => sent.push({ text, ok, fail: () => reject(new Error('refused')) })),
-        )
-      }
+      outbox={outbox}
+      onSend={() => {
+        const content = drafts.take('work');
+        if (content) outbox.send('work', content);
+      }}
     />
   );
 }
@@ -147,6 +161,8 @@ function refuseFirstSend() {
 
 /** The answer to a send has gone through the page. */
 const settled = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+const putBack = async (scope = within(mounted!.host)) =>
+  userEvent.click(await scope.findByRole('button', { name: '放回输入框' }, LONG));
 
 const writes = (call: string) => server.coordinatorWrites.filter((write) => write.call === call);
 
@@ -200,7 +216,23 @@ test('输入法选字时的 Enter 不发送', async () => {
   expect(sent.map((each) => each.text)).toEqual(['是']);
 });
 
-test('没发出去：原话回到新写的前面，光标还在刚才写到的地方，再按 Enter 一起发', async () => {
+test('上一条还没答复：接着写的照样能发，等上一条到了才走', async () => {
+  const { input, sent, texts } = await routerInput('一');
+  await enter();
+  await insert('二');
+  await enter();
+  await insert('三');
+  await enter();
+  expect(input.value).toBe('');
+  expect(texts()).toEqual(['一']);
+  expect([...mounted!.host.querySelectorAll('.ub-out .ub')].map((bubble) => bubble.textContent)).toEqual(['一', '二', '三']);
+  sent[0]!.ok();
+  await expect.poll(texts).toEqual(['一', '二']);
+  sent[1]!.ok();
+  await expect.poll(texts).toEqual(['一', '二', '三']);
+});
+
+test('没发出去，放回输入框：原话回到新写的前面，光标还在刚才写到的地方，再按 Enter 一起发', async () => {
   const { input, sent, texts } = await routerInput('@search');
   await press('Escape', 27);
   await enter();
@@ -209,37 +241,40 @@ test('没发出去：原话回到新写的前面，光标还在刚才写到的�
   await session().send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowLeft', windowsVirtualKeyCode: 37 });
   expect(input.selectionStart).toBe(1);
   sent[0]!.fail();
+  await within(mounted!.host).findByText('没发出去：服务器出错', undefined, LONG);
+  expect(input.value).toBe('新的');
+  await putBack();
   await expect.poll(() => input.value).toBe('@search\n新的');
+  expect(document.activeElement).toBe(input);
   expect(input.selectionStart).toBe('@search\n新'.length);
   await enter();
   expect(texts()).toEqual(['@search', '@search\n新的']);
   expect(input.value).toBe('');
 });
 
-test('选字中收到发送失败：选字不断，选完原话才回到前面，再按 Enter 一起发', async () => {
-  const { input, sent, texts } = await routerInput('原话');
-  await enter();
-  await compose('shi');
-  sent[0]!.fail();
-  await settled();
-  expect(input.value).toBe('shi');
-  await compose('shijie');
-  expect(input.value).toBe('shijie');
-  await insert('世界');
-  await expect.poll(() => input.value).toBe('原话\n世界');
-  expect(input.selectionStart).toBe('原话\n世界'.length);
-  await enter();
-  expect(texts()).toEqual(['原话', '原话\n世界']);
-});
-
-test('选字中收到发送失败，又把拼音删光：原话照样回来', async () => {
+test('选字中收到发送失败：选字不断，原话留在会话末尾，框里只有选完的字', async () => {
   const { input, sent } = await routerInput('原话');
   await enter();
   await compose('shi');
   sent[0]!.fail();
+  await within(mounted!.host).findByText('没发出去：服务器出错', undefined, LONG);
+  expect(input.value).toBe('shi');
+  await compose('shijie');
+  expect(input.value).toBe('shijie');
+  await insert('世界');
   await settled();
-  await compose('');
-  await expect.poll(() => input.value).toBe('原话');
+  expect(input.value).toBe('世界');
+});
+
+test('选字中点放回输入框：选字先结束，原话再回到前面，再按 Enter 一起发', async () => {
+  const { input, sent, texts } = await routerInput('原话');
+  await enter();
+  await compose('shi');
+  sent[0]!.fail();
+  await putBack();
+  await expect.poll(() => input.value).toBe('原话\nshi');
+  await enter();
+  expect(texts()).toEqual(['原话', '原话\nshi']);
 });
 
 test('选字中收到发送成功：选字不断，框里只有选完的字', async () => {
@@ -255,7 +290,7 @@ test('选字中收到发送成功：选字不断，框里只有选完的字', as
   expect(texts()).toEqual(['原话', '世界']);
 });
 
-test('对 Worker 说：选字中收到发送失败，选完原话和附件才回来', async () => {
+test('对 Worker 说：选字中收到发送失败，选字不断；放回输入框，原话和附件都回来', async () => {
   const canvas = await app(`${paths.coordinator(GROUPED_ID)}?worker=${PLANNER}`);
   const input = await canvas.findByRole<HTMLTextAreaElement>('textbox', { name: `对 ${PLANNER} 说` }, LONG);
   const workers = within(canvas.getByRole('complementary', { name: 'Workers' }));
@@ -270,11 +305,13 @@ test('对 Worker 说：选字中收到发送失败，选完原话和附件才回
   expect(input.value).toBe('');
   await compose('shi');
   refuse();
-  await workers.findByText(/没发出去，原稿还在：服务器出错/, undefined, LONG);
+  await workers.findByText('没发出去：服务器出错', undefined, LONG);
   expect(input.value).toBe('shi');
   expect(workers.queryByRole('region', { name: '附件' })).toBeNull();
   await insert('世界');
+  await putBack(workers);
   await expect.poll(() => input.value).toBe('看这份：![[notes.txt]]\n世界');
+  expect(document.activeElement).toBe(input);
   expect(workers.getByRole('region', { name: '附件' }).textContent).toContain('notes.txt');
 });
 
@@ -331,7 +368,7 @@ for (const [name, size] of [
   ['桌面', [1440, 900]],
   ['手机', [390, 844]],
 ] as const)
-  test(`${name}：没发出去的文字和附件都回来，和等答复时加的同名附件不撞名，再发一起走`, async () => {
+  test(`${name}：没发出去的放回输入框，文字和附件都回来，和等答复时加的同名附件不撞名，再发一起走`, async () => {
     const canvas = await app(paths.coordinator(GROUPED_ID), [...size]);
     const input = await canvas.findByRole<HTMLTextAreaElement>('textbox', { name: ROUTER }, LONG);
     const thread = within(canvas.getByRole('main', { name: 'Thread' }));
@@ -350,7 +387,9 @@ for (const [name, size] of [
     await attach();
     await expect.poll(() => input.value).toBe('![[notes-2.txt]]');
     refuse();
-    await thread.findByText(/没发出去，原稿还在：服务器出错/, undefined, LONG);
+    await thread.findByText('没发出去：服务器出错', undefined, LONG);
+    expect(input.value).toBe('![[notes-2.txt]]');
+    await putBack(thread);
     expect(input.value).toBe('看这份：![[notes.txt]]\n![[notes-2.txt]]');
     await waitFor(() => expect(thread.getByRole('button', { name: '发送消息' })).toBeEnabled(), LONG);
     await send();

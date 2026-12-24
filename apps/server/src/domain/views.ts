@@ -140,7 +140,7 @@ export type SessionSubmissions = {
  * (submissions.ts) for the session.
  */
 export function toSessionView(
-  row: SessionRow,
+  row: SessionRow & { retrying?: Session['retrying'] },
   ended: boolean,
   waitingForUser: WaitingForUser = null,
   submissions?: SessionSubmissions,
@@ -192,6 +192,7 @@ export function toSessionView(
       ? { number: submission.number, verdict: submission.verdict satisfies VerificationVerdict, submittedAt: submission.createdAt }
       : null,
     busy: !readOnly && isAlive(row) && (row.turnActive || row.backgroundTasks > 0),
+    retrying: readOnly ? null : (row.retrying ?? null),
     backgroundStop: readOnly ? null : row.backgroundStop && { at: row.backgroundStop.at, minutes: row.backgroundStop.minutes ?? null, tasks: row.backgroundStop.tasks },
     waitingRequestId: ended || readOnly ? null : waitingRequestId,
     waitingForUser: ended || readOnly ? null : waitingForUser,

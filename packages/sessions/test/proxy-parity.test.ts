@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from '@vibench/test-kit';
+import { describe, expect, it } from '@vibench/test-kit';
 import type { AgentId } from '@vibench/protocol';
 import type { SessionsApi } from '../src/sessions.ts';
 import type { SessionsDb } from '../src/host.ts';
@@ -6,7 +6,7 @@ import type { RequestReply, SessionsEvent } from '../src/types.ts';
 import { claude, type FakeRunner, type NativeEvent } from '../src/testing.ts';
 import { type FixtureName, loadFixture } from './support/fixtures.ts';
 import { DEVICE, OWNER, rig } from './support/host.ts';
-import { ProxyWorld, removeCopies } from './support/proxy.ts';
+import { ProxyWorld } from './support/proxy.ts';
 
 // The parity of the proxy (sessions-on-device.md step 8, the phase's main test): one script of a user's (open,
 // send, interrupt, stop, the agent's events played from the recordings) runs twice, straight on the package and
@@ -15,8 +15,6 @@ import { ProxyWorld, removeCopies } from './support/proxy.ts';
 // things differ by design and are evened out before comparing: the proxy's own waits are numbered below zero
 // (each waitSeq becomes its order of appearance in the session), and an input the device has not made an item
 // for yet has item null (compared only where the script reads at once, D27).
-
-afterAll(removeCopies);
 
 /** One of the two runs, as the script sees it. */
 interface Side {
@@ -203,7 +201,9 @@ describe('the proxy and the package show the user the same', () => {
     'claude-interrupt-tool',
     'claude-interrupt-early',
     'claude-background',
+    'claude-task-outputs',
     'claude-replies',
+    'claude-resume-lost-task',
     'codex-turns',
     'codex-interrupt',
     'codex-no-phase',

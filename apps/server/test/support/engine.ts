@@ -172,6 +172,15 @@ export async function replicated(dispatcher: FakeDispatcher, sessionId: string):
     await waitFor(() => machine.serverHas(sessionId, machine.lastSeq(sessionId)), 'the session at the server');
 }
 
+/**
+ * All the server has asked of the session so far is done on the device, and what that changed is back at the server.
+ * An answer over HTTP does not wait for this: the end of an Issue, say, still tells the device (sessions.configure).
+ */
+export async function caughtUp(s: TestServer, dispatcher: FakeDispatcher, sessionId: string): Promise<void> {
+  await waitFor(() => commandsOf(s, sessionId).every((c) => c.state === 'done' || c.state === 'failed'), 'the commands done on the device');
+  await replicated(dispatcher, sessionId);
+}
+
 /** 额度到点后的自动继续。设备上是它自己每秒的检查。 */
 export async function checkUsageLimits(_s: TestServer, dispatcher: FakeDispatcher): Promise<void> {
   // A Dispatcher that is closed is not running: its device does not tick (the old way's check skipped it too).

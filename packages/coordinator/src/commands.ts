@@ -1,10 +1,13 @@
 import { ROUTER_AGENTS } from './preference/router-agents.ts';
 import type { Preference } from './preference/schema.ts';
-import { applyPreference, changePreference, type Inspection } from './preference/runtime.ts';
-import { effectiveFeatures } from './features.ts';
+import { applyPreference, changePreference, followCatalog, type Inspection } from './preference/runtime.ts';
+import { alertsInForce } from './clocks/quota-alert.ts';
+import { effectiveFeatures, featureOn } from './features.ts';
 import { QUESTIONS_CANCELLED_REASON, WORKER_HANDBACK } from '@vibench/prompts';
 import { cancelWorkerQuestions, openWorkerQuestionIds, saveGroupAnswer } from './components/questions.ts';
-import { addressee } from './control/address.ts';
+import { addressee, mentionedName } from './control/address.ts';
+import { messageLinks, type MessageRef } from './components/message-refs.ts';
+import { checkVerdicts, rereadReviews, reviewed } from './components/reviews.ts';
 import { setTakeover } from './store.ts';
 import { type Ctx, coordinatorRow, routerContextLimit } from './context.ts';
 import { personRetries, processingBatch } from './control/delivery.ts';
@@ -43,8 +46,10 @@ import type {
   WorkerReactivatedContent,
   WorkerArchivedContent,
   InterruptRequestedContent,
+  MessageReview,
   QuestionAnswerInput,
   QuestionsCancelledContent,
+  QuotaAlertsSwitchedContent,
   RoleDefaults,
   RouterMode,
   RouterSwitched,
@@ -184,6 +189,35 @@ export function rename(ctx: Ctx, id: string, title: string): void {
   });
 }
 
+/**
+ * Whether this Coordinator gets quota alerts; as it is already, nothing happens. Turned off, the alerts in force are
+ * over, and the Router is told when there were any. Turned on, the quotas are looked at in the next round of the clocks.
+ */
+export function setQuotaAlerts(ctx: Ctx, id: string, on: boolean, by: string): void {
+  command(ctx, undefined, (tx) => {
+    const row = requireState(tx, id, 'open');
+    if (featureOn(row, 'quota_alerts') === on) return;
+    const inForce = on ? [] : alertsInForce(row.quotaAlerted);
+    updateCoordinator(tx, id, { features: { ...row.features, quota_alerts: on }, quotaAlerted: null });
+    const told = inForce.length > 0;
+    appendEntry(ctx, tx, id, {
+      at: ctx.now(),
+      kind: 'system.event',
+      from: 'system',
+      to: told ? 'router' : null,
+      expects: told ? 'info' : null,
+      links: [],
+      content: { event: 'quota_alerts_switched', on, by, inForce } satisfies QuotaAlertsSwitchedContent,
+      byBatch: null,
+      byAttempt: null,
+      sessionId: null,
+      turn: null,
+      source: null,
+    });
+    ctx.afterCommit(() => ctx.quotaLookedAt.delete(id));
+  });
+}
+
 type Lifecycle =
   | { event: 'coordinator_ended'; cause?: EndCause }
   | { event: 'coordinator_reopened' }
@@ -237,6 +271,9 @@ export function reopen(ctx: Ctx, id: string, scope?: CoordinatorTransaction) {
     updateCoordinator(tx, id, { status: 'open', endedAt: null, reopenedAt: at });
     clearQuiet(tx, id);
     const seq = lifecycleEntry(ctx, tx, id, { event: 'coordinator_reopened' }, at);
+    // The device's models may have changed while it was ended. Before the retry, which can open a session.
+    const catalog = ctx.host.agentCatalog?.(row.deviceId, row.createdBy, row.defaults.router.provider);
+    if (catalog) followCatalog(ctx, tx, id, catalog);
     // A person's action: the batch it ended in counts its automatic retries from zero again.
     if (row.routerState === 'stopped' && row.routerReason?.code === 'end')
       personRetries(ctx, tx, { ...row, status: 'open' });
@@ -293,6 +330,9 @@ export interface NewAttachment {
 }
 
 export interface SayOptions extends Partial<CoordinatorTransaction> {
+  refs?: MessageRef[];
+  /** What the user does with files they were asked to review: only for the Router. */
+  review?: MessageReview[];
   /** The Worker the words are for, by name; the start of the words is not read then. */
   to?: string;
   /** session: said in that Worker's own session (only with to). */
@@ -301,6 +341,8 @@ export interface SayOptions extends Partial<CoordinatorTransaction> {
   /** Brings an archived Worker back (only with to; G3). */
   reactivate?: boolean;
   attachments?: readonly NewAttachment[];
+  /** What the sender calls the message: one per Coordinator. Sent again, the host answers with `sentEntry` instead. */
+  sendId?: string;
 }
 
 /**
@@ -312,6 +354,24 @@ export interface SayOptions extends Partial<CoordinatorTransaction> {
  */
 export function say(ctx: Ctx, coordinatorId: string, text: string, options: SayOptions = {}): number {
   const attachments = options.attachments ?? [];
+  const refs = options.refs ?? [];
+  const review = options.review ?? [];
+  const comments = refs.filter((ref) => 'text' in ref);
+  // Words on a file or an item are the user's own like the text: an opening @name would read as said to that Worker.
+  const words = [text, ...comments.filter((ref) => !('quote' in ref)).map((ref) => ref.text)];
+  if (refs.length || review.length) {
+    const name = options.to ?? words.map(mentionedName).find((found) => found !== null) ?? null;
+    if (name !== null || options.via !== undefined)
+      throw new CoordinatorsError(
+        'invalid_message',
+        comments.length || review.length
+          ? '对文件的意见、LGTM 和搁置只发给 Coordinator。要直接对 Worker 说，请另发一条消息。'
+          : `回复只发给 Coordinator。要直接对 ${name || 'Worker'} 说，先取消回复。`,
+      );
+    if (!text.trim() && !attachments.length && !comments.length && !review.length)
+      throw new CoordinatorsError('invalid_message', '回复不能为空');
+  } else if (options.review && !text.trim() && !attachments.length)
+    throw new CoordinatorsError('invalid_message', '消息不能为空');
   if (options.to === undefined && (options.via !== undefined || options.reactivate !== undefined))
     throw new CoordinatorsError('invalid_message', 'via and reactivate are for words to a Worker named by to');
   if ((options.via === 'session') !== (typeof options.takenOver === 'boolean'))
@@ -322,15 +382,25 @@ export function say(ctx: Ctx, coordinatorId: string, text: string, options: SayO
     requireState(tx, coordinatorId, 'open');
     const worker = addressee(tx, coordinatorId, text, options.to);
     if (worker) return sayToWorker(ctx, tx, coordinatorId, worker.name, text, options);
+    const links = messageLinks(tx, coordinatorId, refs);
+    checkVerdicts(tx, coordinatorId, review);
+    // Shelving with nothing said asks nothing of the Router: it reads it with what comes next.
+    const silent =
+      review.length > 0 &&
+      review.every(({ verdict }) => verdict === 'shelved') &&
+      !refs.length &&
+      !text.trim() &&
+      !attachments.length;
+    const content = { text, ...(refs.length ? { refs } : {}), ...(review.length ? { review } : {}) };
     const seq = appendEntry(ctx, tx, coordinatorId, {
       at: ctx.now(),
       kind: 'user.message',
       from: 'user',
       to: 'router',
-      expects: 'reply',
-      links: [],
+      expects: silent ? 'info' : 'reply',
+      links: [...new Set([...links, ...review.map(({ artifact }) => artifact)])],
       content: {
-        text,
+        ...content,
         ...(/^\/overview(?:\s|$)/.test(text) ? { overview: true } : {}),
         ...(/^\/recap(?:\s|$)/.test(text) ? { recap: true } : {}),
         ...(attachments.length ? { attachments: attachments.map((a) => a.fileId) } : {}),
@@ -341,7 +411,10 @@ export function say(ctx: Ctx, coordinatorId: string, text: string, options: SayO
       turn: null,
       source: null,
       held: attachments.length ? 'attachments' : null,
+      sendId: options.sendId,
     });
+    const files = [...comments.map((ref) => ref.to), ...review.map(({ artifact }) => artifact)];
+    if (files.length) reviewed(tx, coordinatorId, { seq, kind: 'user.message', content }, files);
     if (attachments.length) keepAttachments(ctx, tx, coordinatorId, seq, attachments);
     return seq;
   });
@@ -446,6 +519,7 @@ function sayToWorker(ctx: Ctx, tx: Tx, id: string, name: string, text: string, o
     to: name,
     expects: inSession && worker.takenOverAt ? null : 'info',
     held,
+    sendId: options.sendId,
     links: [],
     content: content as unknown as Record<string, unknown>,
     byBatch: null,
@@ -508,6 +582,7 @@ export function cancelMessage(ctx: Ctx, id: string, seq: number, scope?: Coordin
     if (!waitsToBeGiven(entry))
       throw new CoordinatorsError('not_allowed', 'the message was already sent', 'message_already_sent');
     setHeld(tx, id, seq, 'dropped', { kind: 'cancelled', at: ctx.now() });
+    rereadReviews(tx, id, entry.links);
     ctx.kick(id);
     ctx.afterCommit(() => {
       forgetDelivery(ctx, id, seq);

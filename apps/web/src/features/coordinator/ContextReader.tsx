@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode }
 import type { ContextBrief, ContextRow } from '@vibench/http';
 import type { ApiClient } from '@/lib/api/client.ts';
 import { sync } from '@/app/runtime.ts';
+import { COPY_FAILED, copyText } from '@/lib/copy-text.ts';
 import {
   briefTitle,
   direction,
@@ -174,10 +175,10 @@ function Body({
         <button
           onClick={async () => {
             try {
-              await navigator.clipboard.writeText(text);
+              await copyText(text);
               info('已复制');
             } catch {
-              info('复制失败，请手动选取');
+              info(COPY_FAILED);
             }
           }}
         >

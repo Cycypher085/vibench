@@ -5,6 +5,7 @@ import { drizzle } from 'drizzle-orm/node-sqlite';
 import { type MigrationMeta, readMigrationFiles } from 'drizzle-orm/migrator';
 import { getMigrationsToRun } from 'drizzle-orm/migrator.utils';
 import { type Logger, consoleLogger } from '../logger.ts';
+import { reuseStatements } from './statements.ts';
 
 /** The migrations of this checkout: apps/server/drizzle. */
 export const MIGRATIONS_DIR = join(import.meta.dirname, '..', '..', 'drizzle');
@@ -84,7 +85,9 @@ function inWalMode(path: string): boolean {
 /** Opens the database and brings its tables up to date, see migrateSafely. */
 export function openDatabase(path: string, options: OpenOptions = {}) {
   const { client } = openMigratedDatabase(path, options);
-  return drizzle({ client });
+  const db = drizzle({ client: reuseStatements(client) as DatabaseSync });
+  // $client is the connection itself, for the statements that do not go through drizzle.
+  return Object.assign(db, { $client: client });
 }
 
 /** Opens and migrates on one connection, also returning the names for db-tools' rehearsal. */

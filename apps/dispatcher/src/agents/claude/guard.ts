@@ -43,7 +43,7 @@ export class ClaudeGuard {
 
   register(stop: () => Promise<void>): () => void {
     this.resources.add(stop);
-    return () => this.resources.delete(stop);
+    return () => void this.resources.delete(stop);
   }
 
   start(): void {

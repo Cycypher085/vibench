@@ -254,7 +254,7 @@ function checkPermissions(stage: Stage, deviceId: string): DeviceDetail {
           screenLocked: false,
           items: ALL_PERMISSION_IDS.map((id) => ({
             id,
-            status: id === 'local_network' || id === 'developer_tools' ? 'unknown' : 'not_determined',
+            status: id === 'developer_tools' ? 'unknown' : 'not_determined',
           })),
           checkedAt: now,
           stale: false,

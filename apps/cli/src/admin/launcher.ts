@@ -332,11 +332,15 @@ export function childCommand(service: ServiceName, home: string): string[] {
 }
 
 const SERVER_ENV = ['HOME', 'USER', 'LOGNAME', 'PATH', 'TMPDIR', 'LANG'];
-const DISPATCHER_ENV = ['HOME', 'USER', 'LOGNAME', 'SHELL', 'PATH', 'TMPDIR', 'LANG', 'SSH_AUTH_SOCK'];
+const DISPATCHER_ENV = [
+  ...['HOME', 'USER', 'LOGNAME', 'SHELL', 'PATH', 'TMPDIR', 'LANG', 'SSH_AUTH_SOCK'],
+  // From its plist (launchd.ts).
+  'VIBENCH_PROCESS_TYPE',
+];
 
 /**
  * The child's environment, from a whitelist rather than a blacklist: nothing of whoever ran service-run
- * gets through (no VIBENCH_*, CLAUDE*, NODE_*, npm_*, PC_*). The Server gets serverEnv(); the Dispatcher
+ * gets through (no other VIBENCH_*, CLAUDE*, NODE_*, npm_*, PC_*). The Server gets serverEnv(); the Dispatcher
  * agent_env (it passes them on to the Agents) and VIBENCH_HOME when the home is not ~/.vibench.
  */
 export function childEnv(

@@ -27,7 +27,8 @@ const STAND_IN = join(import.meta.dirname, 'admin/support/package/db-tools.mjs')
 const NODE = Bun.which('node') ?? '/usr/local/bin/node';
 const silent = { info() {}, warn() {}, error() {} };
 // A path, not a literal: tsc leaves the Server's source to the Server's own tsconfig (src/entries.ts).
-const { openDatabase } = (await import(join(SERVER_DIR, 'src/db/client.ts'))) as {
+const { openDatabase, openDatabaseReadOnly } = (await import(join(SERVER_DIR, 'src/db/client.ts'))) as {
+  openDatabaseReadOnly(path: string): DatabaseSync;
   openDatabase(path: string, options: object): { $client: { exec(sql: string): void; close(): void } };
 };
 
@@ -148,6 +149,32 @@ describe('__db-tools', () => {
     expect(missing.code).toBe(1);
     expect(lastError(missing)).toEqual({ error: 'usage', message: expect.stringContaining('--migrations') });
   }, 60_000);
+
+  // The one program of a new package that an old version's `vibench upgrade` runs on its database before it stops
+  // anything: what it says is what the old version prints.
+  test.skipIf(process.platform !== 'darwin')(
+    'migrate-check below macOS 15: refused with the reason, the copy as it was; the other commands answer',
+    async () => {
+      const dir = fresh();
+      const copy = database(dir);
+      const bytes = readFileSync(copy);
+      writeFileSync(join(dir, 'sw_vers'), '#!/bin/sh\nprintf \'%s\\n\' "$MACOS"\n', { mode: 0o755 });
+      const env = (macos: string) => ({ ...plainEnv(dir), PATH: `${dir}:/usr/bin:/bin`, MACOS: macos });
+      const check = ['__db-tools', 'migrate-check', copy, '--migrations', MIGRATIONS];
+      for (const [macos, message] of [
+        ['14.8.3', 'Vibench 需要 macOS 15 或更新版本，这台是 macOS 14.8.3'],
+        ['', '读不出这台 Mac 的系统版本（sw_vers -productVersion 输出「」），Vibench 需要 macOS 15 或更新版本'],
+      ] as const) {
+        const ran = await run(check, env(macos), undefined, dir);
+        expect({ code: ran.code, stdout: ran.stdout }).toEqual({ code: 1, stdout: '' });
+        expect(lastError(ran)).toEqual({ error: 'macos_unsupported', message });
+      }
+      expect(readFileSync(copy).equals(bytes)).toBe(true);
+      expect((await run(['__db-tools', 'migrations', copy], env('14.8.3'), undefined, dir)).code).toBe(0);
+      expect((await run(check, env('15.0'), undefined, dir)).code).toBe(0);
+    },
+    60_000,
+  );
 
   test('clear-device-token answers as the Server’s: cleared, then no token, an unknown device, no owner lock', async () => {
     const sides: Record<string, unknown[]> = {};
@@ -270,7 +297,7 @@ describe('__server-cli', () => {
           : spawn([process.execPath, join(SERVER_DIR, 'src/cli', `${name}.ts`), ...args], dir, env, input);
       const user = await script('set-user', ['me'], 'password1\n');
       const status = await script('relay', ['status']);
-      const db = new DatabaseSync(env.VIBENCH_DB_PATH, { readOnly: true });
+      const db = openDatabaseReadOnly(env.VIBENCH_DB_PATH);
       const users = db.prepare('SELECT username FROM users').all();
       db.close();
       results[side] = {

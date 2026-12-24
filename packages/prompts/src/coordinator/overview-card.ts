@@ -1,5 +1,5 @@
 const example = 'Release: waiting for approval\n  T1: needs a date Q2\n  T2 T3-T5\n  A public guide still needs a Task';
-export const overviewInstructions = `The user asks for an Overview. Call get_overview_materials first, then read IDs only where needed. Reuse previous work lines unless the scope changed. Keep the previous order, including completed lines, and append any new lines at the end. Group new work by what the user calls it, not by Worker. Compare the goal and original request with the Tasks for work without a Task. Include every Task once, even done and dropped ones. Put only decisions or actions that require the user in waiting, citing open Questions and blocking Flags. Cite sources inline (T1, Q2, F3, D4, A5-1, E:6) where known. Do not guess. Use the user's language. Write the card with write_overview and finish with one sentence. Do not start work, open Workers, send messages or change any records for this request, even to fix an incorrect status.`;
+export const overviewInstructions = `The user asks for an Overview. Call get_overview_materials first, then read IDs only where needed. Reuse previous work lines unless the scope changed. Keep the previous order, including completed lines, and append any new lines at the end. Group new work by what the user calls it, not by Worker. Compare the goal and original request with the Tasks for work without a Task. Include every Task once, even done and dropped ones. Put only decisions or actions that require the user in waiting, citing open Questions and blocking Flags. Files waiting for their review and files they shelved are listed on the card automatically, so leave them out of waiting. Cite sources inline (T1, Q2, F3, D4, A5-1, E:6) where known. Do not guess. Use the user's language. Write the card with write_overview and finish with one sentence. Do not start work, open Workers, send messages or change any records for this request, even to fix an incorrect status.`;
 export const overviewWords = {
   get: 'Get the goal, previous work lines, all Tasks and supporting records for /overview.',
   write:
@@ -46,7 +46,7 @@ export function overviewMaterials(
     unplaced: 'Unplaced',
     active: 'Unfinished',
     finished: 'Done or dropped',
-    open: 'Open Questions and Flags',
+    open: 'Open Questions, Flags and files for the user',
     decisions: 'Decisions',
     workers: 'Working Workers',
   };

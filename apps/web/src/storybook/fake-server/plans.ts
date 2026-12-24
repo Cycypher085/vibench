@@ -24,7 +24,7 @@ import {
   settle,
   ISSUE_DEVICE_LOCKED,
 } from './sessions.ts';
-import { apiError, isAlive, type Stage } from './stage.ts';
+import { apiError, isAlive, openedOn, type Stage } from './stage.ts';
 import { sessionRuntime } from './claude-runtime.ts';
 import type { HeldIssueItem, HeldVersion, VersionRef } from './world.ts';
 import { clearAttention, ended, record } from './activities.ts';
@@ -430,13 +430,13 @@ async function executePlan(stage: Stage, ref: VersionRef, selection?: ExecutePla
     provider: provider ?? null,
     authSource: null,
     authMismatch: false,
-    model,
-    effort,
+    ...openedOn(stage, { agent, provider, model, effort }),
     // Resolved again for the execution, not the planning session's (plan「方案」6).
     claudeRuntime: sessionRuntime(stage, issue, agent),
     observedModel: null,
     usageLimit: null,
     contextUsage: null,
+    retrying: null,
     promptCacheExpiresAt: null,
     compaction: null,
     readOnly: null,

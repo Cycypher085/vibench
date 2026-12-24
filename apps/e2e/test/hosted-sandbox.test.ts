@@ -4,8 +4,9 @@
 // artifact.vibench.dev is another origin of the same site), which runs it in a sandboxed blob frame.
 // Chromium and WebKit, against the real relay and Server; the pages are an Issue's HTML attachments,
 // which open in the same viewer as artifacts, so no Agent runs. The design page loads lodash from cdnjs
-// and a Google Fonts face over the real network. What the malicious page aims at the host is looked for in
-// the host's own record of requests (security review SEC-C03), not only in the page's failed attempts.
+// and a Google Fonts face, which the check answers itself (serveCdns). What the malicious page aims at the
+// host is looked for in the host's own record of requests (security review SEC-C03), not only in the page's
+// failed attempts.
 // Accepted by the user (plan risks 11, 12): WebRTC is not checked; history.back() leaves the app alone
 // only in Chromium, WebKit's outcome is only noted.
 //
@@ -29,11 +30,12 @@ import {
   embeddedPage,
   evilPage,
   refreshPage,
+  serveCdns,
   startOutside,
 } from '../src/hosted/sandbox-pages.ts';
 
 const SHORT = { timeout: 15_000 };
-/** The CDNs over the real network, and the shell's 8 seconds before it gives up. */
+/** Past the shell's 8 seconds before it gives up. */
 const NETWORK = { timeout: 45_000 };
 const TITLE = '沙箱里的页面';
 
@@ -167,6 +169,7 @@ describe('plan 2026-11-10 C · HTML artifacts run on the page sandbox site', () 
 
 async function designChecks({ page, errors }: HostedPage, kind: string, responses: Response[]): Promise<void> {
   const asked = h.sandbox.asked.length;
+  const stopCdns = await serveCdns(page);
   await openPage(page, 'design.html');
   const { outer, inner, content } = frames(page, 'design.html');
   // The two frames as built: the shell from the sandbox site, the page in a blob frame that only runs scripts.
@@ -206,6 +209,7 @@ async function designChecks({ page, errors }: HostedPage, kind: string, response
   expect(errors.filter((error) => /Content Security Policy|Refused to/.test(error))).toEqual([]);
   await page.screenshot({ path: `${h.tunnel.run.logDir}/design-${kind}.png` });
   await closeViewer(page);
+  await stopCdns();
 }
 
 /** Reads that failed, or that found nothing of anyone's (an opaque origin's own storage may be empty). */

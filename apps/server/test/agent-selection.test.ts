@@ -278,6 +278,7 @@ it("the check ends in privacy_pending: no falling back on the last answer, the d
   server.clock.advance(61_000);await dispatcher.heartbeat();
   const privacy={code:'privacy_pending',message:'macOS is waiting for permission to access iCloud Drive',detail:'iCloud Drive, waiting for permission: /Users/me/.claude/settings.json -> /Users/me/Library/Mobile Documents/com~apple~CloudDocs/share/settings.json'};
   dispatcher.on('agent.inspect',c=>({kind:'result',name:c.name,ok:false,error:privacy}));
+  await server.api.get(`/api/devices/${project.deviceId}/agents?refresh=1`);
   const issue=await createIssue(server,project.id,{...selections[0]});
   const started=await server.api.post(`/api/issues/${issue.id}/start`);
   expect(started.body.startError).toEqual(privacy);
@@ -324,22 +325,4 @@ it('privacy errors of a command are 409: the device waits for someone, like a ha
   const {commandFailed}=await import('../src/errors.ts');
   expect(commandFailed({code:'privacy_pending',message:'m',detail:'d'})).toMatchObject({status:409,code:'privacy_pending',detail:'d'});
   expect(commandFailed({code:'privacy_denied',message:'m'})).toMatchObject({status:409,code:'privacy_denied'});
-});
-
-it.each([
-  { efforts: ['low', 'high', 'xhigh', 'max'], expected: 'xhigh' },
-  { efforts: ['low', 'medium', 'high'], expected: 'high' },
-  { efforts: [], expected: null },
-])('内置执行 effort 按目录调整 $efforts -> $expected，用户选择不被调整', async ({ efforts, expected }) => {
-  const { deviceDefaultSelection, resolveSelection } = await import('../src/domain/agent-selection.ts');
-  const { BUILT_IN_EXECUTION } = await import('../src/domain/issue-sessions/follow-ups.ts');
-  const entry = { agent: 'claude', capabilities: { planMode: true }, stale: false,
-    inspection: { installed: true, authenticated: true, models: [{ id: 'claude-opus-5-5', efforts, defaultEffort: null }] } };
-  const directory = { list: async () => ({ agents: [entry] }) } as unknown as AgentDirectory;
-  const chosen = await deviceDefaultSelection(directory, 'd', 'p', BUILT_IN_EXECUTION);
-  expect(chosen.effort).toBe(expected);
-  expect(await resolveSelection(directory, 'd', 'p', chosen, false)).toEqual({ selection: chosen });
-  const explicit = { ...BUILT_IN_EXECUTION };
-  expect(await deviceDefaultSelection(directory, 'd', 'p', explicit)).toBe(explicit);
-  if (!(efforts as string[]).includes('xhigh')) expect((await resolveSelection(directory, 'd', 'p', explicit, false)).error?.code).toBe('effort_unsupported');
 });

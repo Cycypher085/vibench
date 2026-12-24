@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, lte, max, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, lte, max, or, sql } from 'drizzle-orm';
 import { storedEvent } from '../stored-event.ts';
 import type {
   CommandPayload,
@@ -113,7 +113,10 @@ export interface DeviceSync {
    * Dispatcher's shutdown waits for it a while, as it waits for its own log now (whenAllAcked).
    */
   settled(): boolean;
-  /** Each second: pushes what is due, forgets Claude API keys not taken, clears old sessions once a day. */
+  /**
+   * Each second: pushes what is due, forgets Claude API keys not taken, clears old sessions once a day. The first
+   * clean-up waits until no session is on its way back after the restart: it may hold everything up for a second.
+   */
   tick(at?: Date): void;
   close(): void;
 }
@@ -693,6 +696,20 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
 
   // ---- the clean-up (question 4) ----
 
+  /** The recovery queue is not empty yet: a session waits in it, or its start has no outcome (recovery.ts). */
+  const comingBack = (): boolean =>
+    db
+      .select({ id: asSessions.id })
+      .from(asSessions)
+      .where(
+        or(
+          isNotNull(asSessions.recovering),
+          and(eq(asSessions.status, 'starting'), isNotNull(asSessions.recover)),
+        ),
+      )
+      .limit(1)
+      .get() !== undefined;
+
   const cleanUp = (at: number) => {
     const cutoff = new Date(at - COMMAND_AND_DETACH_RETENTION_MS).toISOString();
     const endedBy = (time: string) =>
@@ -1040,7 +1057,7 @@ export function createDeviceSync(options: DeviceSyncOptions): DeviceSync {
       const when = at?.getTime() ?? nowMs();
       forgetClaudeApi(when);
       dropDeadSecrets();
-      if (lastCleanup === undefined || when - lastCleanup >= CLEANUP_EVERY_MS) cleanUp(when);
+      if (lastCleanup === undefined ? !comingBack() : when - lastCleanup >= CLEANUP_EVERY_MS) cleanUp(when);
       if (!rewritten) rewritten = rewriteEventBatch(db, log);
       pumpAll();
     },

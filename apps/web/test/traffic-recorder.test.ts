@@ -13,10 +13,15 @@ import {
   TrafficRecorder,
   tunnelWireBytes,
   type Recorded,
+  type TrafficRecorderOptions,
 } from '../src/lib/traffic-recorder.ts';
+import { playedPage } from './support/page-signs.ts';
+
+/** On a page that draws nothing: its timing has a test of its own (page-timing.test.ts). */
+const testRecorder = (options: TrafficRecorderOptions) => new TrafficRecorder({ signs: playedPage().signs, ...options });
 
 it('隧道线上和解压后的字节分别汇总', async () => {
-  const recorder = new TrafficRecorder({ on: true, now: () => 1 });
+  const recorder = testRecorder({ on: true, now: () => 1 });
   const response = new Response('界'.repeat(100));
   tunnelWireBytes.set(response, () => 30);
   await (await recorder.fetch(async () => response, '/api/projects')).text();
@@ -246,7 +251,7 @@ describe('汇总', () => {
 describe('记录器', () => {
   it('关着时不记，请求原样交出', async () => {
     const time = clock();
-    const recorder = new TrafficRecorder({ on: false, now: time.now });
+    const recorder = testRecorder({ on: false, now: time.now });
     const response = new Response('{}');
     const fetched = await recorder.fetch(async () => response, '/api/workbench');
     expect(fetched).toBe(response);
@@ -257,7 +262,7 @@ describe('记录器', () => {
 
   it('请求：字节数按实际读到的算，耗时到读完为止', async () => {
     const time = clock(1_000);
-    const recorder = new TrafficRecorder({ on: true, now: time.now });
+    const recorder = testRecorder({ on: true, now: time.now });
     const fetched = await recorder.fetch(
       async (input, init) => {
         expect([input, init?.method]).toEqual(['/api/coordinators/crd_1', 'GET']);
@@ -278,7 +283,7 @@ describe('记录器', () => {
 
   it('没有正文的回答（204）当场记下；发不出去的请求记成状态 0，错误照样抛出', async () => {
     const time = clock();
-    const recorder = new TrafficRecorder({ on: true, now: time.now });
+    const recorder = testRecorder({ on: true, now: time.now });
     await recorder.fetch(async () => new Response(null, { status: 204 }), '/api/stream/x/sessions', { method: 'PUT' });
     await expect(
       recorder.fetch(async () => Promise.reject(new TypeError('Failed to fetch')), '/api/workbench'),
@@ -290,7 +295,7 @@ describe('记录器', () => {
   });
 
   it('推送：按种类记 UTF-8 字节数；推送连接每开一条记一次', () => {
-    const recorder = new TrafficRecorder({ on: true, now: () => 5 });
+    const recorder = testRecorder({ on: true, now: () => 5 });
     recorder.connection();
     recorder.message('{"type":"coordinator.updated","summary":{"title":"中"}}');
     recorder.message('not json');
@@ -304,7 +309,7 @@ describe('记录器', () => {
 
   it('Coordinator：推送要了一轮补读，到它之后开始的那一轮读完；轮次之前要的都算进这一轮', () => {
     const time = clock();
-    const recorder = new TrafficRecorder({ on: true, now: time.now });
+    const recorder = testRecorder({ on: true, now: time.now });
     recorder.asked('coordinator crd_1');
     time.move(100);
     recorder.asked('coordinator crd_1');
@@ -322,7 +327,7 @@ describe('记录器', () => {
   });
 
   it('Coordinator：作废的一轮（换了连接、读失败）不算更新完，记作作废；首页列表的轮次不管', () => {
-    const recorder = new TrafficRecorder({ on: true, now: () => 0 });
+    const recorder = testRecorder({ on: true, now: () => 0 });
     recorder.asked('coordinator crd_1');
     recorder.round('coordinator crd_1')!(false);
     expect(recorder.round('list')).toBeUndefined();
@@ -332,7 +337,7 @@ describe('记录器', () => {
 
   it('没打开的 Coordinator 的推送不算：之后打开它，首轮不带上几分钟前的推送', () => {
     const time = clock();
-    const recorder = new TrafficRecorder({ on: true, now: time.now });
+    const recorder = testRecorder({ on: true, now: time.now });
     for (let i = 0; i < 15; i++) {
       recorder.message(`{"type":"coordinator.updated","rev":${i},"summary":{"id":"crd_1"}}`);
       time.move(4_000);
@@ -345,7 +350,7 @@ describe('记录器', () => {
   });
 
   it('记得太多时丢最早的，并在汇总里说出来', () => {
-    const recorder = new TrafficRecorder({ on: true, now: () => 0, limit: 3 });
+    const recorder = testRecorder({ on: true, now: () => 0, limit: 3 });
     for (let i = 0; i < 5; i++) recorder.message(`{"type":"t${i}"}`);
     expect(recorder.recorded().pushes.map((push) => push.type)).toEqual(['t2', 't3', 't4']);
     expect(recorder.recorded().truncated).toBe(true);
@@ -353,7 +358,7 @@ describe('记录器', () => {
 
   it('打开：从现在算起；关上：已记的不留，之后不记', async () => {
     const time = clock(1_000);
-    const recorder = new TrafficRecorder({ now: time.now });
+    const recorder = testRecorder({ now: time.now });
     recorder.message('{"type":"ping"}');
     expect(recorder.recorded().pushes).toEqual([]);
     time.set(2_000);
@@ -369,7 +374,7 @@ describe('记录器', () => {
 
   it('重新开始：清空已记的，从现在算起', () => {
     const time = clock(1_000);
-    const recorder = new TrafficRecorder({ on: true, now: time.now });
+    const recorder = testRecorder({ on: true, now: time.now });
     recorder.message('{"type":"ping"}');
     time.set(9_000);
     recorder.reset();
@@ -399,7 +404,7 @@ describe('响应体没读完', () => {
   }
 
   it('中途断了：交出去的回答照样说出断的原因（隧道标记的 OutcomeUnknownError），不是引擎的 TypeError', async () => {
-    const recorder = new TrafficRecorder({ on: true, now: () => 0 });
+    const recorder = testRecorder({ on: true, now: () => 0 });
     const { response, failure } = breaking('{"a');
     const wrapped = await recorder.fetch(async () => response, '/api/issues', { method: 'POST' });
     const error = await wrapped.json().catch((e: unknown) => bodyFailure(wrapped, e));
@@ -408,7 +413,7 @@ describe('响应体没读完', () => {
 
   it('中途断了：照样记下，字节是读到的，记作没读完', async () => {
     const time = clock();
-    const recorder = new TrafficRecorder({ on: true, now: time.now });
+    const recorder = testRecorder({ on: true, now: time.now });
     const wrapped = await recorder.fetch(async () => breaking('{"a').response, '/api/workbench');
     time.move(40);
     await wrapped.text().catch(() => undefined);
@@ -419,7 +424,7 @@ describe('响应体没读完', () => {
 
   it('读的一方取消（预览超了上限、下载取消）：照样记下，记作没读完', async () => {
     const time = clock();
-    const recorder = new TrafficRecorder({ on: true, now: time.now });
+    const recorder = testRecorder({ on: true, now: time.now });
     const wrapped = await recorder.fetch(
       async () => streamed(['abcd', 'efgh', 'ijkl'], time.move),
       '/api/issues/iss_1/files/fil_1',
@@ -544,7 +549,7 @@ describe('导出里不带 ID、名字和查询值', () => {
 
 describe('导出的 JSON', () => {
   it('页面地址同样只留样式：导出的整段 JSON 里找不到 ID、Worker 名和查询值', async () => {
-    const recorder = new TrafficRecorder({ on: true, now: () => 0 });
+    const recorder = testRecorder({ on: true, now: () => 0 });
     await recorder.fetch(async () => new Response('{}'), '/api/coordinators/crd_01SECRET1/workers/auth_fix9/items?session=7');
     await recorder.fetch(async () => new Response('{}'), '/api/cli/authorizations/ABCD-2345');
     const json = JSON.stringify(
@@ -564,7 +569,8 @@ describe('导出的 JSON', () => {
   it('汇总之前写明是哪个页面、哪个构建、什么时候从什么时候记起', () => {
     const recorded = empty(1_000);
     recorded.requests.push({ at: 2_000, route: 'GET /a', status: 200, bytes: 10, ms: 5, complete: true });
-    const exported = recordExport(summarize(recorded, 121_000), {
+    const summary = { ...testRecorder({}).summary(), ...summarize(recorded, 121_000) };
+    const exported = recordExport(summary, {
       mode: 'hosted',
       build: 'abc',
       page: '/coordinators/crd_1',

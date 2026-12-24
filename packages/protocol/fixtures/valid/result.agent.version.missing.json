@@ -1,0 +1,11 @@
+{
+  "kind": "result",
+  "id": "cmd_version",
+  "name": "agent.version",
+  "ok": true,
+  "payload": {
+    "agent": "agy",
+    "current": null,
+    "latest": null
+  }
+}

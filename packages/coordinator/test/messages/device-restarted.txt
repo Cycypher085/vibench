@@ -1,0 +1,7 @@
+Batch sent at 2026-12-01T10:00:00.000Z. One entry of the Thread, each between <entry-6brdx9> tags.
+
+<entry-6brdx9 id="E:3" kind="user.message" from="user" at="2026-12-01T10:00:00.000Z" expects="reply">
+How is it going?
+</entry-6brdx9>
+
+The device restarted at 2026-12-01T10:04:03.186Z. Processes from before then are gone, and earlier readings of load, memory and disk are out of date.

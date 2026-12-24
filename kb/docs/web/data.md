@@ -1,6 +1,6 @@
 ---
 created: 2026-11-04
-updated: 2026-12-20
+updated: 2026-12-22
 tags:
   - web
   - data
@@ -20,15 +20,33 @@ Web 的数据有三个来源：Server 的推送、操作的响应、重新读取
 
 推送之外还有两处自己重读：Workbench 列表（首页和项目列表也从它算）在页面可见时每 15 秒读一次，页面在后台时不读；一个 Issue、它的会话、item 或动态写进缓存后，过 500 毫秒重读这个 Issue 的动态，这期间再有变化也只读这一次。
 
+**桌面首页读过的登录期间一直留着**（`lib/deck-queries.ts` 的 `gcTime`）：项目、统计、等你处理、Coordinator 和不带搜索词的 Issue 列表，离开多久再回来，第一次画出来就有内容，随后照常重读。带搜索词的列表和单个 Issue 没人看 5 分钟后清掉。退出登录、断开主机时全部清掉；登录过期后再登录，进来的可能是另一个账号，所以登录成功时先清掉之前读过的（`pages/LoginPage.tsx` 的 `useLoggedIn`）。
+
 **外观设置**（账号的配色和分类归属）是唯一不按更新时间比较的：推送 `appearance.updated` 每次都带完整的设置，后到的为准（恢复默认的推送没有 `updatedAt`，按时间比反而会丢）。它只在推送、保存和重新连上时变，平时不重读。保存的规则：
 
 - 每次改动都发完整的新设置，马上显示；同一页面的保存排成一队（同一个 mutation scope），按点击的顺序到达 Server。
 - 自己的保存还在路上时，读到的和推来的都先记着、不显示，页面一直显示正在存的，最后一次保存的回答到了才以它为准。这样连点两次时，第一次的回答和推送不会把颜色闪回去。
 - 保存失败就改回 Server 最后一次说的样子（保存期间记着的那份），再读一次。托管页面连接断了、不知道存没存上时不改回，只读一次，以读到的为准。
 
+## 打开页面
+
+页面一打开，要问的都同时发出，不一个等一个（`app/first-reads.ts`，`startRuntime` 在画界面之前叫它）：
+
+- **发什么**按地址定，和 `app/routes.tsx` 一致：版本、`/api/auth/me`、推送通道，加上这一页的代码和它自己的第一份读取。首页列表读 Coordinator 列表和项目名，Deck 读五份，工作页读全貌和 Thread 末尾一页。别的页面只发前三样，登录页只问版本。
+- **读取用页面 hooks 的同一个 key 和同一个函数**，页面画出来时加入在途的那一份，不另发。`first-reads.ts` 失败了不出声：页面自己再读、自己说原因。给一个页面加首屏要用的读取时，这里也加上，样例在 `test/first-reads.test.ts`。
+- **版本和登录都还不知道**。版本靠每个回答和 `ready` 自己带的版本核对（「接口版本闸门」）；没登录时每份都是 401，只去一次登录页。登录的第一个回答认得出是谁，和它同时发出的读取就是这个人的，留下；登录页写入的登录、换了人和退出照旧清空（`lib/deck-sync.ts`）。
+- **推送通道先建、后接手**：`stream.startAhead()` 建，`AppLayout` 知道登录之后 `stream.start()` 接着用，不重连。接手之前没连上不算断开，不提示。
+- **通道第一次就绪时，第一次读取多半还在途**。这时没有旧内容可留，丢掉就得白等一趟，所以在途的照样写入、先显示，读完后对正在看的各再读一次，补上这两者之间的变化。没人看的（提前读的）不再读，打开它时再读。之后的 `ready` 都是重连，规则不变：在途的一律丢掉另读。
+- **页面代码到了就直接画**，不经过占位（`pageCode` 的 `here`）：`lazy()` 就算代码已经在，也会先画占位，React 再把页面压住 300 毫秒。
+- **离开页面后缓存留多久**：Coordinator 列表一直留到退出登录，全貌和 Thread 留 30 分钟（`app/coordinator-queries.ts`），再打开时先画缓存、同时重读。退出登录和断开主机全部清空。
+
+托管页面走同一条路，只有一处不同：版本随隧道握手一起到，握手之前什么都发不出去，所以读取和推送通道仍等版本（`version.readsAhead = false`），握手一完成就一起发。
+
 ## 时间线
 
 ### 会话删除与版本复用
+
+项目的 Issue 有两份列表。完整的一份（`useIssues`）给看板、项目页和表单。只引用 Issue 的地方（Thread 里的卡片和 `#编号`、Issue 弹窗、选依赖）读 `useIssueRefs`，只有编号、标题、摘要和状态，vibench 项目约 80 KB，完整的是 1.2 MB。推送和操作带回的 Issue 同时写进两份，引用按 `updatedAt` 留较新的。`deck.changed` 让正在看的那份重读。工作页里不要用 `useIssues`。
 
 会话可以消失。`sync.dropSessions(issueId, ids)` 先记删除墓碑，再从详情、项目列表和 Workbench 去掉目标并重算主会话，清除其推送副本、时间线、条目和首条消息查询。此 Issue 的活动、items、版本、提交（验证、Code Review、产物共用一份列表）、文件的内容和状态查询整体取消：没有观察者的移除，有观察者的重置，连已禁用的查询也清掉旧数据；Workbench 失效。删除后版本号与提交的序号可复用，旧缓存不能按编号带进新的。
 
@@ -68,9 +86,9 @@ plan 版本不随会话删除：Server 把它们的 `sessionId` 置空后推 `is
 - **页面只拿看得见的部分**。Thread 缓存每次读取都换成新对象（按条记着读取的版本），页面经查询的 `select` 只取条目、块、分段和 `lastSeq`（`lib/coordinator-thread-cache.ts` 的 `threadShown`），TanStack Query 逐层比较后沿用原来的对象，内容没变时页面不重画（`test/coordinator-redraw.test.tsx`）。
 - **打开后读过一次**。每次 `watch(id)` 之后第一次读回总览，即使内容相同也推进一次 `reads`。页面用它判断地址里的提问或 Flag 是否已不存在。后续读取不再推进，推送和已读标记也不算。
 
-手机和桌面共用路由、查询、草稿和 Thread。宽度小于 768px 时，两个页面在数据容器内切换布局。工作屏保留 Thread 的 DOM，标题菜单、全局、其他待办、Worker 列表和会话、答题、文件查看器由 `use-mobile-work.ts` 用浏览器历史分层打开。返回先关最上层。直达的面板在下面补一条工作屏记录。跨 Coordinator 继续本轮时替换工作屏记录。Worker 现场右上角的 X 一次关掉所有面板层回工作屏（`closeToWork`，`navigate(-层数)`，没有层时不动），之后再返回就离开工作屏；面包屑的「Workers」、系统返回、浏览器后退和 Escape 仍然一次退一层。
+手机和桌面共用路由、查询、草稿和 Thread。宽度小于 768px 时，两个页面在数据容器内切换布局。工作屏保留 Thread 的 DOM。手机先画 Thread，画出来之后再用低优先级更新补上全局和 Worker 两栏，用户先打开哪一层就立刻画哪一层，画过就留着（`MobileWork.tsx` 的 `SideColumn`）。标题菜单、全局、其他待办、Worker 列表和会话、答题、文件查看器由 `use-mobile-work.ts` 用浏览器历史分层打开。返回先关最上层。直达的面板在下面补一条工作屏记录。补好并画出来之前按的关闭、回首页和打开别的面板，等画出来再做，只做最后一次。面板退下之前再按，不会多退一层。跨 Coordinator 继续本轮时替换工作屏记录。Worker 现场右上角的 X 一次关掉所有面板层回工作屏（`closeToWork`，`navigate(-层数)`，没有层时不动），之后再返回就离开工作屏；面包屑的「Workers」、系统返回、浏览器后退和 Escape 仍然一次退一层。
 
-- **Flag 卡片的按钮**（`?flag=N`，`MobileWork.tsx`）：右上角的「收起」随卡片滚动保持可见。点它只从当前地址移除 `flag`，保留草稿、待办和阻塞状态。卡片下方的 Worker 入口按以下规则显示。有停滞的 Worker 时是它的「看现场」；否则按 `lib/coordinator-mobile.ts` 的 `flagWorker` 从 Flag 的标题、影响、现状里认 Worker 的名字（和 Thread 画链接同一条规则，另认整个在反引号里的和加粗里的），只认到一个、或一个没认到而 Coordinator 只有一个 Worker，就直达它的现场（已归档的写「查看 〈名字〉（已归档）」，也直接打开）；认到几个、或有好几个 Worker 而一个没认到，是「全部 Worker」进列表；一个 Worker 都没有就只显示「收起」。Flag 的数据里没有 Worker，Worker 入口跟着 Router 改的文字变。
+- **Flag 卡片的按钮**（`?flag=N`，`MobileWork.tsx`）：「收起」在标题那一行的右侧，标题以下的文字用满卡片宽度；标题行随卡片滚动吸顶，「收起」一直可见。点它只从当前地址移除 `flag`，保留草稿、待办和阻塞状态。卡片下方的 Worker 入口按以下规则显示。有停滞的 Worker 时是它的「看现场」；否则按 `lib/coordinator-mobile.ts` 的 `flagWorker` 从 Flag 的标题、影响、现状里认 Worker 的名字（和 Thread 画链接同一条规则，另认整个在反引号里的和加粗里的），只认到一个、或一个没认到而 Coordinator 只有一个 Worker，就直达它的现场（已归档的写「查看 〈名字〉（已归档）」，也直接打开）；认到几个、或有好几个 Worker 而一个没认到，是「全部 Worker」进列表；一个 Worker 都没有就只显示「收起」。Flag 的数据里没有 Worker，Worker 入口跟着 Router 改的文字变。
 
 - **手机待办**由 `lib/coordinator-mobile.ts` 从首页摘要派生。每个 Coordinator 先排需要人介入的 Router、开放的问题组、阻塞的 Flag，各取第一件按等待时间排，再排各自第二件，依此类推。最后列出仍开放且 `settledReply.seq > (readSeq ?? 0)` 的回复。总数用 `attentionCount` 加未读回复数。摘要截断时，展开或开始本轮才读相关全貌，按代次和版本核对，不在首页加载 Thread。
 - **本轮**在导航状态里只记当前、剩余、已略过的键。键由 Coordinator ID、种类和该次 Router 的 `since`、问题组的 `askedEntry`、Flag 编号或回复序号组成。从所点项开始，走到末尾再接上前面的项。每次继续都与最新清单求交，用仍开放的题号定位。新来的事项不插队。本页还有待处理的事，或 Coordinator 还没确认恢复时，不显示「下一件」，也不能略过，要先去别处就点左上角回首页。都处理完后，断线或清单未补齐时保留返回和重读入口。都处理完后输入框上方是一行小字（「本页已处理完 · 下一件在〈Coordinator 名〉· 〈种类〉」或「本轮已看完 / 还有 N 件未解除 · 回待办」），读屏名称念出名字、项目和完整标题。点 ✕ 后按 Coordinator 在这台浏览器的 localStorage（`vibench.next-dismissed.v1`）记 1 小时，期间本页不再出现这一行，到期跟着页面的 `now` 自己回来；关闭后 4 秒内可撤销。规则在 `lib/next-dismissal.ts`，见 `kb/plans/2026-12-21-next-item/index.md`。
@@ -93,20 +111,24 @@ plan 版本不随会话删除：Server 把它们的 `sessionId` 置空后推 `is
 | `coordinator-task` | Task 正文和全部备注 | 按 Coordinator ID、Task 编号、`updatedAt` 和最新备注时间缓存，详情打开时才读 |
 | `coordinator-thread`（按 ID） | 已读的 Thread 页（`lib/coordinator-thread-cache.ts`） | 按条目 `seq` 和块号，另记读过哪几段、验证到哪个水位 |
 
-- **对 Worker 说话、接管、交回、打断**（API 119）。`send` 传 `{ to, via: "session", takenOver }`，重新启用另传 `reactivate: true` 并固定 `takenOver: false`。状态不一致时重读并保留原稿。发送前 `takeoverAsked` 为假且发送成功才在当前页按 Worker 提示。`takeOver`、`handBack(id, name, summary)`、`interruptWorker` 都只发一次，回执按 `seq` 合入 Thread 后重读。重复接管或交回只刷新，手机只跟踪要求总结的交回。
+- **对 Worker 说话、接管、交回、打断**（API 119）。`send` 传 `{ to, via: "session", takenOver }`，重新启用另传 `reactivate: true` 并固定 `takenOver: false`。状态不一致时重读，那句话留在会话末尾写明原因。发送前 `takeoverAsked` 为假且发送成功才在当前页按 Worker 提示。`takeOver`、`handBack(id, name, summary)`、`interruptWorker` 都只发一次，回执按 `seq` 合入 Thread 后重读。重复接管或交回只刷新，手机只跟踪要求总结的交回。
 - **提交一组 Question 的回答**（`answerGroup`，组按 `askedEntry`）：和别的命令一样只发一次、成败都重读。回执里这一组的每一题（答了的、没回答的、取消的）都写进全貌的 `questions` 并各盖水位（`answered`），`user.answer` 那条进 Thread 缓存：两组的回执先后颠倒互不影响，更早发出的全貌哪一题都盖不回 `open`，之后读到的全貌整份生效。能不能答只看全貌，不看 Thread 条目；条目比全貌早读到时那一处先画成工具调用。
 - **地址里的 `?question=N`**（首页的行、旧书签）等页面读到 Q`N` 才用掉：从缓存画出的页面里可能还没有它。组还能答就打开答题面板并展开它，组已经收了或 Coordinator 已 end 就去提问处的组卡；Router 回复里的短 ID 同样。回答气泡总是去组卡。
+- **地址里的 `?artifact=A3-1` 和 `?request=N`**：前者打开独立的 Artifact 页面，Deck 和首页的行用它；后者是一次请你审阅的 Thread 序号，只有通知用，读到全貌后换成那一次里第一个还在等的文件的 `?artifact=`，都处理完了是第一个，后来又请了一次的回到工作页。
 - **地址指的事处理完了**（桌面，`lib/deck-work.ts` 的 `focusState`）：只看进来之后重读过的总览，先见过它在等、后来处理完的，去掉地址里的目标，不提示；重读到的第一份就已处理的才提示。有没有重读过看总览的 `reads`（整份读了几次），不看 React Query 的 `isFetchedAfterMount`：记已读、推送和回执也写这份缓存，会让旧的总览看着像重读过。
 - **选模型**：选了就存（`setModels`）。一个 Coordinator 同时只有一个 `PUT …/models` 在途，期间只记最新选的一份，回来再发（`lib/coordinator-models-queue.ts`，整份替换所以中间的可以丢）；后面还有一份时前一个的失败不算数。没存完时页面显示本地选的值，存完或失败后显示全貌的 `meta.defaults`。队列在 `CoordinatorSync` 里，页面卸载、空页面那一行消失、菜单关上都不影响。**选择在途时发话**：`send` 等它存完才发，Router 拿到的是选的模型；存不上就不发，原稿留着。等的这段时间连接换代、登出或换主机，这句话按取消处理（`CancelledError`，原稿留着），不发给新的对端；登出和换主机调 `sync.coordinators.forget()`，排着的选择也不再发。没有在途的选择时发话照旧当场发出。
+- **点开之前先读**（`app/coordinator-prefetch.ts`）：首页和左侧列表里打开 Coordinator 的行，鼠标、键盘焦点停留或手指按住 100 毫秒就读它的全貌和最新一页 Thread，手指更早抬起时当场读。手指不在按下的一刻读，是为了认出滚动：开始滚动时浏览器会收走这次按下（`pointercancel`），就不读了；按住超过 100 毫秒才开始滚的会多读一次。用的是页面自己的 key 和 `loadDetail`，没读完就点开时页面等这一次，不再请求。已有缓存的不读，连接不可用时不排队。预读不算在看：不报已读和正在看，推送来了也不重读，点开时照旧补读一次；没点开的 5 分钟后清掉。新加这样的行时用 `useCoordinatorPrefetch`。
 - **定位和引用**：去一张没读到的组卡用 `loadAt`（读 `askedEntry` 前面一点起的一页，和别的段一样有缺页）。面板里引的 Worker 回复用 `readEntry`，只读不写缓存：单条进缓存会落在任何已读段之外，画到别人中间。
 - **回答草稿和提交中**（`lib/coordinator-answer-draft.ts`，`app/runtime.ts` 的 `answerDrafts`）：和给 Router 的草稿分开。按（Coordinator，组）存在这个标签页的 `sessionStorage`，收起面板、换组、换到另一栏、刷新页面都在；读出来时和这一组现在的题对一遍，只丢对不上的那一项；存储不让写时留在内存里。提交中和失败原因只在内存，同样按组：在途时这一组不能再交，别的组照常；失败的原因写在这一组的面板上，面板开着别的组或没开时带上题号（`Q1–Q3：…`），下一个命令时撤掉。草稿在提交成功、或读到这一组已经没有 `open` 的题时清掉；回执丢了只重读，读到仍 `open` 就原样留着。登出和换主机全部清掉，之后才回来的回执什么都不动。
-- **代次**：每个 `ready` 开一代。上一代发出的请求回来了不写缓存；`rev` 只在同一代里比。命令的回答晚到时重读确认，命令不补发。打开、换 Worker 只换推送连接的订阅（「时间线」），不重连、不换代，全貌和 Thread 不重读，只读新选中的 Worker 的时间线；换订阅失败退回重连时才换代。
+- **处理一个文件**（`review`，`use-reviewing.ts`）：LGTM、搁置和意见都是一条 `user.message`，走发话的同一条路，成功后重读。处理到哪了只看全貌的 `reviews`；在它读回来之前，对话框上方先收起刚搁置的那一行，查看器先走到下一个。409 `review_not_open` 时写明已经撤回，重读。
+- **Artifact 的意见草稿**（`lib/coordinator-annotations.ts`，`app/runtime.ts` 的 `annotationDrafts`）：按（主机，Coordinator，带版本的编号）存在 `localStorage`，整体意见跟着这一版。一次发几个文件时，每一版各自去掉发出的部分。几个标签页开着同一版时，每次改之前先读回来，不互相盖掉。发送中和失败原因只在内存。存储不让写时留在内存里，列表上写明。登出和忘掉主机时清掉。已发的从 `GET …/artifacts/:key/annotations` 按版本读，发送的回执到了就写进这份缓存。取消发送成了，`cancelMessage` 从这份缓存去掉那几条并重读，把取消的 entry 全文交给 `annotationDrafts.takeBack` 放回草稿：答复丢了就等 Thread 读回来是取消了的再交，没取消成、登出或换了主机就不交。放回的批注的 id 由消息的 seq 和次序拼成，两个标签页都交也只放一份。
+- **代次**：每个 `ready` 开一代。上一代发出的请求回来了不写缓存；`rev` 只在同一代里比。只有打开页面（或清空缓存）后的第一个 `ready` 例外：在途的首读照样写入，算上一代的，盖不过这一代已经到的推送（「打开页面」）。命令的回答晚到时重读确认，命令不补发。打开、换 Worker 只换推送连接的订阅（「时间线」），不重连、不换代，全貌和 Thread 不重读，只读新选中的 Worker 的时间线；换订阅失败退回重连时才换代。
 - **分份读取**。工作页和手机首页展开待办都带 `have`。服务器省略的份取自请求发出时的快照。归档和活跃 Worker 的观测按名字合并，依登记顺序排列。只保存完整采用的份的摘要值。推送、命令、已读回执改动某份时删掉它的摘要值，提问列表混有比读取更新的回执时同样删掉。下一轮必读这些份。
 - **Task 详情**。预览用概况的 `summary`，最多三行。详情先显示标题、状态、依赖和最新备注，正文读到后显示全部进展。详情开着时换键保留上一次的正文，失败可以重试。
-- **重读什么**：只读挂着页面正在看的。`coordinator.updated` 直接改汇总，打开的那条再读一轮全貌和还没验证的 Thread 范围。同一条同时只有一轮，期间来的合成一轮尾随。推送触发的首轮立即开始，之后两轮开始时间至少隔一秒。用户操作、重连和回前台无需等计时器，页面首读加入在途的一轮。
+- **重读什么**：只读挂着页面正在看的。`coordinator.updated` 直接改汇总，打开的那条再读一轮全貌和还没验证的 Thread 范围。同一条同时只有一轮，期间来的合成一轮尾随。推送触发的首轮立即开始，之后两轮开始时间至少隔一秒。用户操作、重连和回前台无需等计时器，页面首读加入在途的一轮，不等推送通道。
 - **漏掉推送靠补读**：回到前台立即读，看得见时每 30 秒读一次（构建时的 `VITE_COORDINATOR_CATCHUP_MS` 可改），藏起来或版本不一致时停。读首页列表，或打开的 Coordinator 和打开的 Worker 会话。本轮处理期间同时看着列表，和工作屏共用补读时钟。
 - **推送连不上**超过 2 秒时和别的页面一样由 `app/ConnectionSignals.tsx` 提示：浮层盖在页面上、窗口顶端一道细线，页面不移动（`hosted.md`「连接状态」）。
-- **量请求和耗时**：页面里有流量记录（`lib/traffic-recorder.ts`，生产构建里也有，默认关）。地址带 `?vibench-record=on` 打开一次就记在这个浏览器的 localStorage，带 `?vibench-record=off` 关掉。开着时左下角一小块「记录中 m:ss · 导出记录 · 重新开始」，导出把汇总复制成一段 JSON（复制不了就显示出来让人全选）：每个路由的次数、每分钟次数、响应字节数（请求总计和各路由的 `wireBytes` 统计隧道收到的正文，不含帧头和加密开销，本机按读取量计；`bytes` 保留解压后实际读到的字节数，读的一方取消或中途断了的也算，另数一个「没读完」）、从发出到读完的耗时的中位数和 P90；推送连接开了几条、各种推送的条数和字节数；打开着的 Coordinator 从收到 `coordinator.updated` 到它要的那一轮补读读完的耗时；每分钟的下行字节（响应加推送）。路由和页面地址只留样式：路径里认得的字（`ROUTE_WORDS`）原样，别的段换成占位（服务端 ID 按前缀，`:as` 是 Worker 的会话、`:ses` 是 Issue 的会话；Worker 名一律 `:name`），查询只留认得的参数名，不带任何值，所以导出里没有 ID、名字和授权码。不上报，数据只在这个页面里；关着时什么都不记。记录器包住响应时，隧道对中途断掉的正文给的原因（`OutcomeUnknownError` 等）照样交出。
+- **量请求和耗时**：页面里有流量记录（`lib/traffic-recorder.ts`，生产构建里也有，默认关）。地址带 `?vibench-record=on` 打开一次就记在这个浏览器的 localStorage，带 `?vibench-record=off` 关掉。开着时左下角一小块：打开的三个时间、卡住的次数和最长一次、「记录中 m:ss · 导出记录 · 重新开始」，导出把汇总复制成一段 JSON（复制不了就显示出来让人全选）：每个路由的次数、每分钟次数、响应字节数（请求总计和各路由的 `wireBytes` 统计隧道收到的正文，不含帧头和加密开销，本机按读取量计；`bytes` 保留解压后实际读到的字节数，读的一方取消或中途断了的也算，另数一个「没读完」）、从发出到读完的耗时的中位数和 P90；推送连接开了几条、各种推送的条数和字节数；打开着的 Coordinator 从收到 `coordinator.updated` 到它要的那一轮补读读完的耗时；每分钟的下行字节（响应加推送）；`opening` 是从页面开始到首次绘制、推送通道第一次就绪、第一份内容画出来的毫秒数（`null` 是还没有，`hidden` 是内容出现之前到过后台，数不准），「重新开始」不清它；`stalls` 是页面在前台时相邻两帧相隔 `overMs` 以上的次数和最长一次（`lib/page-timing.ts`）。路由和页面地址只留样式：路径里认得的字（`ROUTE_WORDS`）原样，别的段换成占位（服务端 ID 按前缀，`:as` 是 Worker 的会话、`:ses` 是 Issue 的会话；Worker 名一律 `:name`），查询只留认得的参数名，不带任何值，所以导出里没有 ID、名字和授权码。不上报，数据只在这个页面里；关着时什么都不记。记录器包住响应时，隧道对中途断掉的正文给的原因（`OutcomeUnknownError` 等）照样交出。
 - **请求量**：首页每次补读 1 个请求。工作页空闲时 1 个（全貌）；有没处理完的批时另加从已验证水位起的页（每页 200 条）。打开的 Worker 和列表里显示思考的每条会话，各按已读范围补读（上面「重连之后自己补齐」）。Worker 在工作时连续推送，每条 Coordinator 每秒最多启动一轮推送补读。
 - **Workers 列表**：工具直接用全貌里的 `workerStates.activity`。列表可见且打开「显示思考」时，仅为需要预览的工作中 Worker 订阅当前会话，复用 `useTimeline`、`useWatchedSession` 和已有缓存。由新往旧找本轮最近一条非空 `assistant_text`，整页都是工具调用就往前补，找到文字或遇到回合结束即停。关掉思考、切进会话、离开列表或 Worker 不再工作时释放列表的订阅。手机没打开列表时不读这些会话。
 - **长历史**：每次调度约读 1000 条，没读完的留着下一次补读接着读，所以 N 条要 ⌈N/1000⌉ 次调度。正在看的那一段先读。整轮读齐才推进水位。
@@ -118,14 +140,20 @@ plan 版本不随会话删除：Server 把它们的 `sessionId` 置空后推 `is
 - **块的先后**按整块第一个 `seq`（块摘要的 `inputs`、`outputs` 区间），不按这一页先碰到哪条；记录和缺页入口按同一个位置排。一批只读到一部分时，标题按块摘要的 `inputs.count` 说总数和这里读到几条，不按种类数。
 - **缺页**：两段之间没读的部分一定有一个「读出来」，排着的消息跨着缺页时就在组里缺的位置，缺的那段里夹着独立记录也一样。
 - **命令失败怎么说**（`lib/coordinator-error.ts`）：Server 拒绝的说没成；回答丢了的说不确定，包括直连时 2xx 已经到了、正文没读完整。
-- **草稿**按 Coordinator 分开，存在 `app/runtime.ts` 的 `coordinatorDrafts`，离开页面、End、Reopen 都在。在 Worker 的会话里写的另按（Coordinator，Worker）各一份，同一个存放处，键是 `lib/coordinator-draft.ts` 的 `workerDraftKey`，刷新前一起交接。发送的同一步就把文字和附件从草稿里取走，留在 `sending` 里等答复，所以框里不会还留着已经发出的字让下一次 Enter 再发一遍。等答复时这份草稿不能再发，新写的是新的一稿。成功就丢掉取走的那份；失败用 `putBack` 放回，排在新写的前面，两边都有字时隔一个换行，光标留在原来写到的地方。输入法正在选字时改框里的字会打断它，所以失败的那份先留在 `sending` 里，选完再放回（`compose`，输入框用 `composer-files.tsx` 的 `useComposition` 接上）。`send`、`handBack`、`interruptWorker` 成功时交回回执里的 entry，页面看它的 `to` 写「直接发给了」，只在发出之后没再写过时写（看 `edit`，回执到之前又写了的不写）。登出和换主机时清空，清空之前发出的那些发送，回执（成败都算）不再改任何草稿，也不解开新的在途。
-- **附件**（API 92）也在这份草稿里：粘贴、拖进输入框或「添加附件」（手机上是输入框左边和发送按钮一样大的圆形「＋」，读屏名称「加附件」，缩略图在输入行上面排一行、横向滑动，`useComposerFiles` 的 `row` 和 `iconPicker`），和 Issue 表单一样当场上传（`features/attachments/use-attachment-draft.ts` 的 `attachmentDraft`，存放处换成 `drafts.attach`），占位符插在光标处。有附件还在上传或上传失败时不发（`sendHold`）；有附件时文字可以是空白。附件和文字一起取走、一起放回，成功后才释放页面里的预览；等答复时新加的留着，起名和数量上限把正在发的也算上（`heldAttachments`），放回时不会重名或超限。上传完成晚于离开页面也写回这份草稿。Thread 上带附件的话在气泡下面画附件，`held` 是 `attachments` 时写「附件还在送」和上次的原因，`dropped` 的留在原处写「没送出」（`lib/coordinator-thread.ts` 的 `heldWords`）。
+- **草稿**按 Coordinator 分开，存在 `app/runtime.ts` 的 `coordinatorDrafts`，离开页面、End、Reopen 都在。在 Worker 的会话里写的另按（Coordinator，Worker）各一份，同一个存放处，键是 `lib/coordinator-draft.ts` 的 `workerDraftKey`，刷新前一起交接。发送的同一步就把文字、附件和正在回复的消息（`reply`）从草稿里取走（`take`），交给下面的「待发的消息」，框里马上能写新的一稿。点「放回输入框」用 `putBack` 放回，排在新写的前面，两边都有字时隔一个换行，光标留在原来写到的地方。`handBack`、`interruptWorker` 成功时交回回执里的 entry。话送到后页面看 entry 的 `to` 写「直接发给了」，只在发出之后没再写过时写（看 `edit`）。登出和换主机时清空。
+- **附件**（API 92）也在这份草稿里：粘贴、拖进输入框或「添加附件」（手机上是输入框左边和发送按钮一样大的圆形「＋」，读屏名称「加附件」，缩略图在输入行上面排一行、横向滑动，`useComposerFiles` 的 `row` 和 `iconPicker`），和 Issue 表单一样当场上传（`features/attachments/use-attachment-draft.ts` 的 `attachmentDraft`，存放处换成 `drafts.attach`），占位符插在光标处。有附件还在上传或上传失败时不发（`sendHold`）；有附件时文字可以是空白。附件和文字一起取走、一起放回，消息送到一会儿后才释放页面里的预览；新加的起名时避开待发消息里的附件，放回时不会重名。上传完成晚于离开页面也写回这份草稿。Thread 上带附件的话在气泡下面画附件，`held` 是 `attachments` 时写「附件还在送」和上次的原因，`dropped` 的留在原处写「没送出」（`lib/coordinator-thread.ts` 的 `heldWords`）。
+- **待发的消息**（`lib/coordinator-outbox.ts`，`app/runtime.ts` 的 `coordinatorOutbox`，API 185）：发给 Coordinator 和 Worker 的话按草稿的键各排一列，时钟、连接和存储都由外面给。界面见 [02-work.md](../coordinator/ui/02-work.md)「刚发出的消息」。
+  - **一列一次只发一条**，每条带页面起的 `sendId`。没有答复就按 1、2、4、8 秒再发，之后都是 8 秒，一次请求 15 秒没答复就中断。推送通道断开时不发，恢复时马上再发，断开前还没答复的请求当作没收到答复。Server 明确拒绝，或 2 分钟到了，就停下等用户。用户点「重试」时马上试一次，不等推送通道恢复。
+  - **按 `sendId` 认同一条**，不比文字。`settle` 对照读到的 Thread 条目，推送比答复先到也算送到。画的时候再按 `sendId` 过滤一次，同一帧不会有两个气泡。Worker 会话的时间线里没有 `sendId`，`landing` 按先后和原文找它。
+  - **可能已经交出去的不能放回**（`left`）。经隧道时 `network_error` 是没交出去，直连时试过一次就算可能交出去了。
+  - 存在这个标签页的 `sessionStorage`，带主机的身份，附件只存上传的 ID。换了主机的不读，登出和换主机时清空。
+  - 接管状态用按下时看到的，自动再发沿用，用户点「重试」时换成当时的。
 
 ## 接口版本闸门
 
 Web 和 Server 之间有两个版本：接口版本，和托管页面经隧道时用的隧道版本。版本不一致时 Web 停用，不做向后兼容（根目录 `AGENTS.md`）。
 
-- **什么时候查**：页面启动、网络恢复、回到前台时问一次 Server 的版本。同一时刻只问一次，这期间的请求等它回来。两个版本都相等才发请求。
+- **什么时候查**：页面启动、网络恢复、回到前台时问一次 Server 的版本。同一时刻只问一次，这期间的请求等它回来。两个版本都相等才发请求。只有本机页面刚打开、还没得到第一个答案时，读取（GET）和推送通道不等，和这一问同时发出，靠下面两条核对；写操作收不回来，仍然等。抢先发出的读取没人回答时，再等这一问说原因，和等着的请求说法一样。
 - **每个回答都先看版本**：成功、401、错误和文件下载都一样。版本不同的回答一概不用，所以新版 Server 回的 401 不会把页面送去登录页。要核对版本的请求都不经浏览器的 HTTP 缓存（`cache: 'no-store'`）：存下来的文件能缓存一年，升级后缓存里带的还是旧版本头，会被当成版本不一致，重查一致后又全部重读、再读到它，页面就不停闪。浏览器自己发起、加不了请求头的地址（文件、推送通道），把版本写在 query 上。
 - **推送通道**：连上后第一条消息必须是带着一致版本的 ready，之后的消息才用、才补齐。ready 读不懂、或者业务消息先到，就断开并重查版本。连接失败时也先重查，版本不一致就停下，不按平时的间隔重连；版本回到一致后再连。
 - **不一致时用户看到什么**：读到的数据留在页面上，页面和上面没提交的草稿都在原处，只是不再更新。写操作立刻失败，不会排队等版本一致后自己发出；真断网时也一样立刻失败。版本错误不跳登录页、不重试，也不算「连不上 Server」，只有问版本这一步本身断网才算。版本回到一致后，所有数据重新读。
@@ -141,7 +169,7 @@ Web 和 Server 之间有两个版本：接口版本，和托管页面经隧道�
 | 写到一半的内容 | 刷新后 |
 |---|---|
 | 会话栏底部的消息 | 回来 |
-| 每个 Coordinator 里没发出的话和上传完的附件 | 全部回来，不管刷新时开着哪个页面（`lib/coordinator-draft.ts` 的 `createKeptDraftStore`）；上传中和失败的附件丢掉，占位符留作普通文字。正在发、还没等到答复的那份也交接，排在新写的前面，宁可重复也不丢 |
+| 每个 Coordinator 里没发出的话和上传完的附件 | 全部回来，不管刷新时开着哪个页面（`lib/coordinator-draft.ts` 的 `createKeptDraftStore`）；上传中和失败的附件丢掉，占位符留作普通文字。已经按下发送、还没送到的在「待发的消息」里，不经交接，刷新后留在会话末尾，2 分钟内的接着发 |
 | Issue 栏的独立评论 | 从动态顶部或头部菜单打开同一 Issue 的「写评论」时取回，键为 `issue-comment:<issueId>` |
 | 新建 Issue 的标题、描述、额外验收要求和上传完的附件 | 回来。设备、Agent 等选择项不交接，上传中和失败的附件丢掉 |
 | 未钉住的草稿 Issue 修改页和已启动 Issue 的执行设置页 | 详情读到后恢复原表单，包括选择项、额外验收要求、已上传的附件和开始编辑时的版本。需要重开或版本有冲突时，保留输入，禁止保存和启动。旧版交接的草稿没有版本号，也要先核对 |
@@ -150,6 +178,7 @@ Web 和 Server 之间有两个版本：接口版本，和托管页面经隧道�
 | 合并、Rebase 弹层里改了的提示词 | 不交接；重开时重新读预览 |
 | 还没存上 Server 的 plan 批注 | 回来，之后照常保存 |
 | 提问的回答 | 本来就存在这个标签页里，不用交接 |
+| Artifact 上没发的批注和那句话 | 本来就存在这个浏览器里，不用交接 |
 | Coordinator 答题面板里选的和写的 | 保存在这个标签页里（「Coordinator 页面」的回答草稿），不用交接。地址仍指向开放题组时可重开，手机还会恢复上次的题号或核对页 |
 | 钉住的 Issue（dock） | 独立存 localStorage：表单全部字段、已上传附件、进入表单时的基准、详情/表单状态与窗口宽度都会恢复，不限于版本刷新。上传中的文件丢掉，占位符留作普通文字 |
 | 提示词和会话模板的编辑框 | 不交接；离开时浏览器会问 |
@@ -165,6 +194,7 @@ Dock 的键是 `vibench.form-dock.v1:local`，托管页按 `host:<hostId>` 隔�
 ## 代码在哪
 
 - 缓存的写入口：`apps/web/src/lib/sync.ts`。推送通道和换订阅：`apps/web/src/lib/stream.ts`。流量记录：`apps/web/src/lib/traffic-recorder.ts`、`apps/web/src/app/TrafficRecorderPanel.tsx`。外观设置的保存：`apps/web/src/lib/appearance-save.ts`（mutation 的参数，`app/queries.ts` 的 `useSaveAppearance` 直接用它），测试 `apps/web/test/appearance-save.test.ts`。
+- 打开页面时发什么：`apps/web/src/app/first-reads.ts`。Deck 的缓存：`apps/web/src/lib/deck-sync.ts`。Coordinator 的缓存：`apps/web/src/lib/coordinator-sync.ts`。
 - 时间线和回合号：`apps/web/src/lib/timeline.ts`（分块、往前翻页）、`apps/web/src/lib/turns.ts`（回合号、哪些条目不算内容）；Server 一侧在 `apps/server/src/domain/issue-sessions/items.ts`，假 Server 在 `apps/web/src/storybook/fake-server/sessions.ts`。
 - 版本闸门：`apps/web/src/lib/connection/` 的 `version-gate.ts`、`online.ts`、`reload.ts`、`version-notice.ts`、`version-control.ts`（等外壳的新版本也在这里），`apps/web/src/lib/api/client.ts` 的版本错误，`apps/web/src/app/VersionBanner.tsx`。
 - 草稿交接：`apps/web/src/lib/connection/reload-drafts.ts`、`apps/web/src/app/use-reload-draft.ts`。

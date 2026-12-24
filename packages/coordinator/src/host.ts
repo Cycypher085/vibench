@@ -1,4 +1,3 @@
-import type { LoadedFile } from './preference/load.ts';
 import type { CoordinatorRow } from './schema.ts';
 import type { AgentId, ClaudeRuntime } from '@vibench/protocol';
 import type { OpenOptions, SessionsApi } from '@vibench/sessions';
@@ -19,21 +18,65 @@ export interface CoordinatorsLog {
 /** What the package needs from the system that runs it (kb/plans/coordinator/index.md「包和 host 之间」). */
 /** A missing key is unknown, false is known absent, otherwise models map to their efforts. */
 export type AgentCatalog = Partial<Record<AgentId, false | Readonly<Record<string, readonly string[]>>>>;
+/** unasked: Agents whose part is an earlier answer, the device was not asked for it now. */
+export interface CatalogInspection {
+  catalog: AgentCatalog;
+  unasked: readonly AgentId[];
+}
+/** A start of a device: the id the system gave it, new at each one, and when it was by the device's own clock. */
+export interface DeviceBoot {
+  id: string;
+  at: string;
+}
+/** A quota of an Agent's account, as a session on the device last reported it. */
+export interface AgentQuotaWindow {
+  agent: AgentId;
+  /** The Agent's own name for it, such as five_hour, seven_day or codex:10080. */
+  window: string;
+  /** In percent; null: not reported. */
+  usedPercent: number | null;
+  resetsAt: string | null;
+  /** The Agent refuses work on it, or all of it is used. */
+  exhausted: boolean;
+}
+/** The process group of a session, as its device last sampled it. */
+export interface SessionProcess {
+  /** The Agent's own process, which leads the group. */
+  pid: number;
+  leaderAlive: boolean;
+  /** The processes alive in the group. */
+  members: number;
+  /** Of all of them since the sample before; 100 is one core. null: not known yet. */
+  cpuPercent: number | null;
+  /** Of all of them. */
+  rssBytes: number;
+  /** When the host got the sample. */
+  at: string;
+}
 export interface CoordinatorsHost {
+  /** For a reader who looks into a Worker; null: no sample has the session. Only what is at hand: nothing is asked of the device. */
+  sessionProcess?(sessionId: string): SessionProcess | null;
   /** Whether newly opened Worker sessions on this device can use the command line. */
   cliAvailable?(deviceId: string): boolean;
   localDeviceId?(): string | null;
+  /**
+   * known: an Agent that the device has said can be used is taken at that, and asked again in the background, whose
+   * other models come by followCatalog. live: every Agent is asked and waited for. only: these Agents alone.
+   */
   inspectCatalog?(
     deviceId: string,
     user: string,
     provider: OpenOptions['provider'],
-    files: LoadedFile[],
-  ): Promise<AgentCatalog>;
+    check: 'known' | 'live',
+    only?: readonly AgentId[],
+  ): Promise<CatalogInspection>;
   background?(coordinator: CoordinatorRow, who: 'router' | 'worker'): string | undefined;
   agentCatalog?(deviceId: string, userId?: string, provider?: OpenOptions['provider']): AgentCatalog;
   /** The same database the sessions package writes to: a tool call and the input it queues commit together. */
   db: CoordinatorsDb;
   now(): Date;
+  /** The time zone of the machine the host runs on (IANA): the user's working hours are by its clock. */
+  timeZone(): string;
   /** A number in [0, 1): the batch's tag suffix. */
   random(): number;
   /** A new coordinator id (crd_…). */
@@ -61,8 +104,15 @@ export interface CoordinatorsHost {
   files?: CoordinatorFiles;
   /** The device's $HOME (not Vibench's home), for paths that start with `~/`; undefined: not known. */
   deviceHome?(deviceId: string): string | undefined;
+  /** The start the device is on, by its last hello (it calls deviceConnected then); undefined: not known. */
+  deviceBoot?(deviceId: string): DeviceBoot | undefined;
+  /** The quotas of the accounts the device's Agents are logged in with now. Not given: no quota alerts. */
+  agentQuota?(deviceId: string): readonly AgentQuotaWindow[];
   /** Bytes an Artifact may have at most (default 16 MiB, as an attachment). */
   artifactMaxBytes?: number;
+  /** Both limits include the main file. */
+  artifactBundleMaxBytes?: number;
+  artifactBundleMaxFiles?: number;
   /** How long submit_artifact waits for the file at most (default 30 s). */
   artifactReadMs?: number;
   /** Paths taken from one reply at most (default 20). */
@@ -97,6 +147,10 @@ export interface CoordinatorsHost {
   stallSilentMs?: number;
   /** Tell the Router when a Worker's turn runs this long (default 60 minutes). */
   stallTurnMs?: number;
+  /** A Worker with its turn over is asked about its background tasks once the oldest has run this long (default 20 minutes). */
+  waitCheckMs?: number;
+  /** Then again this long after each time (default 30 minutes); keep it below the cache's lifetime. */
+  waitRepeatMs?: number;
   /** An idle Worker is brought to the Router after this long (default 10 minutes). */
   idleRemindMs?: number;
   conversationIdleMs?: number;
@@ -110,6 +164,16 @@ export interface CoordinatorsHost {
   noticeConfirmMs?: number;
   /** Nothing moving and Tasks not done for this long wakes the Router (default 8 minutes). */
   quietMs?: number;
+  // What a Coordinator whose file has no `checks` takes (kb/plans/2026-12-22-coordinator-self-check.md).
+  /** An unfinished Task nobody works on and nothing blocks is brought to the Router after this long (default 20 minutes). */
+  taskCheckMs?: number;
+  /** The open Flags are looked at after each such stretch of the user's working time (default 3 hours). */
+  flagCheckMs?: number;
+  /** The longest the Router may mute that check of a Task (default 24 hours), and of a Flag (default 7 days). */
+  muteTaskMaxMs?: number;
+  muteFlagMaxMs?: number;
+  /** How often the quotas are looked at for the alerts of the file (default 60 seconds). */
+  quotaAlertEveryMs?: number;
   /** The doubling spans of the clocks go no longer than this (default 24 hours). */
   backoffCapMs?: number;
   /** How often the clocks run a round, at most; 0: at every tick (default 5 s). */
@@ -138,6 +202,8 @@ export const DEFAULTS = {
   batchLimit: 200,
   artifactMaxBytes: 16 * 1024 * 1024,
   artifactReadMs: 30_000,
+  artifactBundleMaxBytes: 16 * 1024 * 1024,
+  artifactBundleMaxFiles: 50,
   mentionLimit: 20,
   attachmentRetryMs: 10_000,
   replyFilesWaitMs: 3000,
@@ -154,6 +220,8 @@ export const DEFAULTS = {
   workerFailureCap: 3,
   stallSilentMs: 12 * 60 * 1000,
   stallTurnMs: 60 * 60 * 1000,
+  waitCheckMs: 20 * 60 * 1000,
+  waitRepeatMs: 30 * 60 * 1000,
   idleRemindMs: 10 * 60 * 1000,
   conversationIdleMs: 30 * 60 * 1000,
   questionRemindMs: 10 * 60 * 1000,
@@ -161,6 +229,11 @@ export const DEFAULTS = {
   noticePresenceMs: 60_000,
   noticeConfirmMs: 60_000,
   quietMs: 8 * 60 * 1000,
+  taskCheckMs: 20 * 60 * 1000,
+  flagCheckMs: 3 * 60 * 60 * 1000,
+  muteTaskMaxMs: 24 * 60 * 60 * 1000,
+  muteFlagMaxMs: 7 * 24 * 60 * 60 * 1000,
+  quotaAlertEveryMs: 60_000,
   backoffCapMs: 24 * 60 * 60 * 1000,
   clockEveryMs: 5_000,
 } as const;
@@ -195,7 +268,8 @@ export type CoordinatorsRefusal =
   | 'worker_not_working'
   | 'message_already_sent'
   | 'message_not_sent'
-  | 'message_not_found';
+  | 'message_not_found'
+  | 'review_not_open';
 
 /** The package's own error: refused commands. */
 export class CoordinatorsError extends Error {

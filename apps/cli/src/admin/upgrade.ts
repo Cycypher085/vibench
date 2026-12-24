@@ -23,7 +23,8 @@ import { join, relative } from 'node:path';
 import { isVersion } from '../version.ts';
 import { installApp } from './app.ts';
 import { readConfig, settings } from './config.ts';
-import type { AdminContext } from './context.ts';
+import { requireMacos, type AdminContext } from './context.ts';
+import { placeDevices, pruneDevices, takeDevices } from './devices.ts';
 import { affectsPhone, download } from './download.ts';
 import { serverStatus } from './owner.ts';
 import { confirmStop } from './io.ts';
@@ -72,26 +73,32 @@ export interface UpgradeOptions {
 
 export async function upgrade(ctx: AdminContext, options: UpgradeOptions): Promise<void> {
   const { paths, io } = ctx;
+  if (!options.check) requireMacos(ctx.system);
   await withLock(paths, async () => {
     const pending = readMarker(paths);
     if (pending) throw new Error(interruptedNotice(pending));
     const state = readState(paths);
     const from = state.current;
     const incoming = join(paths.versions, `.incoming-${process.pid}`);
-    rmSync(incoming, { recursive: true, force: true });
+    // Next to it, for revert() to find both.
+    const incomingDevices = `${incoming}-devices`;
+    const discard = () => {
+      for (const dir of [incoming, incomingDevices]) rmSync(dir, { recursive: true, force: true });
+    };
+    discard();
     let checked: Preflight;
     try {
       const source = options.from === undefined ? await download(ctx, from, options) : locatePackage(options.from);
       if (!source) return;
-      checked = preflight(ctx, source, incoming, from, options.force, options.from === undefined);
+      checked = preflight(ctx, source, incoming, incomingDevices, from, options.force, options.from === undefined);
     } catch (error) {
-      rmSync(incoming, { recursive: true, force: true });
+      discard();
       throw error;
     } finally {
       if (options.from === undefined)
         rmSync(join(paths.run, 'download-' + process.pid), { recursive: true, force: true });
     }
-    const { opened, reuse } = checked;
+    const { opened, reuse, devices } = checked;
     const to = opened.release.version;
     try {
       const counts = await serverStatus(paths.relay, 1500).then(
@@ -101,7 +108,7 @@ export async function upgrade(ctx: AdminContext, options: UpgradeOptions): Promi
       const detail = counts ? `（本机有 ${counts.working} 条会话在工作，${counts.waiting} 条在等你）` : '';
       await confirmStop(io, `升级 ${from} → ${to}${detail}`, options.yes);
     } catch (error) {
-      rmSync(incoming, { recursive: true, force: true });
+      discard();
       throw error;
     }
     const marker: Marker = {
@@ -126,6 +133,7 @@ export async function upgrade(ctx: AdminContext, options: UpgradeOptions): Promi
       enter(ctx, marker, 'switching');
       if (reuse) rmSync(incoming, { recursive: true, force: true });
       else renameSync(incoming, versionDir(paths, to));
+      placeDevices(incomingDevices, join(paths.deviceBinaries, to));
       switchTo(ctx, to, from);
       enter(ctx, marker, 'starting');
       await startAndCheck(ctx);
@@ -143,6 +151,7 @@ export async function upgrade(ctx: AdminContext, options: UpgradeOptions): Promi
     io.out(
       `已升级到 ${to}（构建 ${opened.build.build.slice(0, 12)}）。上一个版本 ${from} 留着，vibench rollback 可以回去。\n`,
     );
+    if (devices.length) io.out(`设备程序：${devices.join('、')}，放在 ${join(paths.deviceBinaries, to)}\n`);
     if (marker.snapshot) io.out(`升级前的快照：${join(ctx.home, marker.snapshot)}\n`);
     if (pruned.length) io.out(`清理了：${pruned.join('、')}\n`);
   });
@@ -239,17 +248,21 @@ interface Preflight {
   opened: OpenedPackage;
   /** versions/<to> is already there with this very package (e.g. upgrading again to a version kept since). */
   reuse: boolean;
+  /** The platforms whose device programs were next to the package. */
+  devices: string[];
 }
 
 /**
- * Everything that can be checked with the services running; changes nothing but `incoming`. Who signed the new
- * programs is checked before any of them runs (P19, signature.ts). The new package's own program runs its
+ * Everything that can be checked with the services running; changes nothing but `incoming` and `incomingDevices`,
+ * which gets the device programs next to the package. Who signed the new programs is checked before any of them
+ * runs (P19, signature.ts). The new package's own program runs its
  * migrations on a copy of the live database (a snapshot by the current version's db-tools), removed after.
  */
 function preflight(
   ctx: AdminContext,
   source: ReturnType<typeof locatePackage>,
   incoming: string,
+  incomingDevices: string,
   from: string,
   force: boolean,
   downloaded: boolean,
@@ -271,6 +284,7 @@ function preflight(
       throw new Error(`${target} 已经有另一个也叫 ${to} 的包（内容不同），不能覆盖；先删掉它或换一个版本号的包`);
     reuse = true;
   }
+  const devices = takeDevices(source, opened, incomingDevices);
   // Before the new bin/vibench runs at all: a program signed by someone else is not executed.
   const current = ctx.system.signature(join(paths.bin, 'vibench'));
   const hasApp = existsSync(join(incoming, 'app'));
@@ -333,7 +347,7 @@ function preflight(
       rmSync(copy, { recursive: true, force: true });
     }
   }
-  return { opened, reuse };
+  return { opened, reuse, devices };
 }
 
 /** The preflight copy and the snapshot exist at the same time: room for two databases, or stop here. */
@@ -462,7 +476,8 @@ async function revert(ctx: AdminContext, marker: Marker): Promise<RevertOutcome>
     rmSync(join(ctx.home, marker.snapshot), { recursive: true, force: true });
   switchTo(ctx, marker.from, marker.previous);
   if (marker.createdVersion && marker.to !== marker.from)
-    rmSync(versionDir(paths, marker.to), { recursive: true, force: true });
+    for (const dir of [versionDir(paths, marker.to), join(paths.deviceBinaries, marker.to)])
+      rmSync(dir, { recursive: true, force: true });
   for (const name of existsSync(paths.versions) ? readdirSync(paths.versions) : [])
     if (name.startsWith('.incoming-')) rmSync(join(paths.versions, name), { recursive: true, force: true });
   clearMarker(paths);
@@ -540,6 +555,7 @@ function prune(ctx: AdminContext, state: HostState): string[] {
       state.current,
       ...(state.previous ? [state.previous] : []),
     ]),
+    ...pruneDevices(ctx.paths.deviceBinaries, ctx.paths.versions),
     ...pruneSnapshots(ctx.paths.backups, s.service.keepSnapshots, keep ? [keep] : []).map((name) => `backups/${name}`),
   ];
 }

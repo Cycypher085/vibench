@@ -3,8 +3,8 @@ import { expect } from '@vibench/test-kit';
 import { asCommands, asReplicaOutbox } from '../../src/remote/schema.ts';
 import { asItems, asOutbox } from '../../src/schema.ts';
 import { claude, type NativeEvent } from '../../src/testing.ts';
-import { copyOf, DEVICE, deviceEvents, ProxyWorld , rowsOf } from './proxy.ts';
-import type { TestDb } from './db.ts';
+import { DEVICE, deviceEvents, ProxyWorld, rowsOf } from './proxy.ts';
+import { copyOf, type TestDb } from './db.ts';
 import { reply } from './requests.ts';
 
 // The proxy under faults (sessions-on-device.md step 8, the property test; the two groups are
@@ -521,14 +521,16 @@ function toldTwice(run: Run): string[] {
   return twice;
 }
 
+/** The seed's run without faults: what group 1 compares with. */
+export const calmOutcome = async (seed: number) => outcome(await script(seed, 'calm'));
+
 /** Group 1: the link, lost answers, a server restart anywhere; the same as without them. */
-export async function group1(seed: number): Promise<void> {
-  const calm = await script(seed, 'calm');
+export async function group1(seed: number, calm: Awaited<ReturnType<typeof calmOutcome>>): Promise<void> {
   const run = await script(seed, 'group1');
   checkCommon(run, seed);
   const where = `seed ${seed} (${run.faults.join(', ')})`;
   // Each input once on the device, delivered, as without faults.
-  expect([where, outcome(run)]).toEqual([where, outcome(calm)]);
+  expect([where, outcome(run)]).toEqual([where, calm]);
   // The users get each thing once: not twice under another key (the outbox's own key is unique by its index;
   // review rl-p5-s8-rev S3). How the inputs fall into turns may differ from the calm run's.
   expect([where, toldTwice(run)]).toEqual([where, []]);

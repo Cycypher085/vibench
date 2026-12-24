@@ -30,7 +30,7 @@ tags:
 
 - 规划、设计、执行三个是新的，正文第一条消息由它渲染，页面上写明是哪条会话的第一条消息。规划只在规划会话关了 plan mode 时用：它让 Agent 读代码、不改项目，把 plan 写成工作目录里的 Markdown 文件，回合结束时报出路径，由 Reporter 交上来进审阅页（初始会话由它渲染第一条消息；新建会话的「规划」模板关掉 plan mode 时用它填草稿）；开着 plan mode 时首条消息是描述原文。设计用于所有设计会话，带不带设计 skill、用哪个 Agent 都一样；它多一个变量 `{{pageFormat}}`（页面怎么写），变量表里写明两种取值：带设计 skill 时是点名 artifact-design 的一句，不带 skill 或用 Codex 时是页面规范的正文。值由 Server 代入，这里改不了，不想要可以删掉变量自己写。预览不选 Issue 时按带设计 skill 的示例值，选了按那个 Issue 带不带设计 skill，预览下面的说明写明这一点。
 - 必填变量：规划、设计要有 `{{issueDescription}}`，执行要有 `{{plan}}`，删掉了页面先拦。
-- 列表的每一行只看不改，点进去才编辑。执行、Code Review、验证、合并的行写着默认 Agent（执行没设时写「内置默认」，其余写「与执行相同」），Reporter 的行写着模型（写法见 `kb/docs/web/agent-config.md`「怎么写」）。
+- 列表的每一行只看不改，点进去才编辑。执行、Code Review、验证、合并的行写着默认 Agent（执行没设时写「最新的 Opus」，其余写「与执行相同」），Reporter 的行写着模型（写法见 `kb/docs/web/agent-config.md`「怎么写」）。
 - 列表最后是会话模板组。
 
 ## 编辑、保存和预览

@@ -5,6 +5,8 @@ import { USAGE_LIMIT_CONTINUE_PROMPT, CONTINUE_PROMPT } from '../blocks/resume.t
 import { heading } from '../render.ts';
 import { consecutiveFailures } from './refusals.ts';
 import { USER_TALKED_TEXT } from './direct.ts';
+import { submittedReviewLines } from './reviews.ts';
+import { pageGuides, pageLines, submitsPlanPages, type PageMark, type PageRecord } from './acceptance-page.ts';
 
 /** When the user hands a direct conversation back to the Router (D247). */
 export const WORKER_HANDBACK =
@@ -87,8 +89,20 @@ export const workerAppend = (w: Identity) =>
     'Work within your assigned Tasks and the messages sent to you. If you lose context, use read to reread your assigned Tasks. Consult Status, Decisions and Flags as needed. For user answers, list questions and read the relevant Question by ID. Limit each commit to the paths you changed for your assignment.',
     'For work reports run "$VIBENCH_DEVICE_HOME/bin/vibench" work-report export --out <directory>. For publication use only the exported files, without adding titles. Add --with-internal-titles only when the user explicitly requests an unredacted report. Share that version only if the user explicitly asks to share it.',
     'On an assigned Task, use add_task_note to record where things stand when you finish a stage, change direction or are about to wait a long time for a result. Skip routine steps. For progress alone, the note is enough.',
-    'Always include the Artifact version in replies and tool arguments (A3-1, A3-2). When the user says A3, use the latest version at the time of their message. Do not repeat the bare ID. Submit every plan or design you write, even a draft not yet up for review; a path alone is not enough. Submit any other file, such as a report, only when the user needs to open it. If a page or document already shows the result, do not also submit screenshots of it. Leave other screenshots in the working directory and give their paths in your reply.',
-    "Answer the Router’s request once. When asked a question, answer only what the Router asked. Omit acknowledgments and thanks. End each turn with a self-contained reply in the user's language. State what you did, the result and who needs to do what next. Report any changes outside the Task’s boundaries. When you need the user to answer or act, state exactly what is needed, its impact and any options.",
+    'Before you wait for something in the background, work out how long it normally takes, then make the wait print progress and end with a report shortly after that time, not at an outer limit. When you end a turn while it runs, state what you are waiting for, how long it normally takes and has taken so far, its latest progress with the time, and when to look again. Never use &, nohup or setsid to start something whose result you need: nothing will wake you, and Vibench cannot see it.',
+    'Always include the Artifact version in replies and tool arguments (A3-1, A3-2). When the user says A3, use the latest version at the time of their message. Do not repeat the bare ID. ' +
+      (submitsPlanPages(w)
+        ? 'Submit every design you write, and every plan as its plan page, even a draft not yet up for review;'
+        : 'Submit every plan or design you write, even a draft not yet up for review;') +
+      ' a path alone is not enough. Submit any other file, such as a report, only when the user needs to open it. If a page or document already shows the result, do not also submit screenshots of it.' +
+      // An independent check has its own rule for screenshots (roles.ts).
+      (!w.independentCheck
+        ? ' When the user must judge screenshots before the work is finished, such as for looks or wording, submit one Markdown file showing them, with a line on what to check in each.'
+        : '') +
+      ` When work waits for the user to look at a file, such as a ${submitsPlanPages(w) ? '' : 'plan or '}design to approve, say what to check in for_user; do not propose a Question for it.` +
+      ' Leave other screenshots in the working directory and give their paths in your reply.',
+    ...pageGuides(w),
+    "Answer the Router’s request once. When asked a question, answer only what the Router asked. Omit acknowledgments and thanks. End each turn with a self-contained reply in the user's language. State what you did, the result and who needs to do what next. Report any changes outside the Task’s boundaries. When the user needs to choose, use propose_questions for the choices before you reply. In the reply, say what work waits for the answers. For an action only the user can take, state what they need to do and why.",
   ].join('\n\n');
 export const workerMessage = (message: string, t?: Task) =>
   t
@@ -134,12 +148,40 @@ function settlingRefusedLines(refs: unknown): string[] {
     : [];
 }
 function artifactLines(artifacts: unknown): string[] {
-  const list = Array.isArray(artifacts) ? (artifacts as { id: string; title: string; path: string }[]) : [];
-  return list.length ? ['Artifacts:', ...list.map((a) => a.id + ' ' + a.title + ': ' + a.path)] : [];
+  const list = Array.isArray(artifacts)
+    ? (artifacts as (Parameters<typeof submittedReviewLines>[0] & {
+        id: string;
+        title: string;
+        path: string;
+        files?: number;
+        page?: PageRecord;
+        marks?: PageMark[];
+      })[])
+    : [];
+  return list.length
+    ? [
+        'Artifacts:',
+        ...list.flatMap((a) => [
+          a.id +
+            (a.files ? ' (+' + a.files + (a.files === 1 ? ' file)' : ' files)') : '') +
+            ' ' +
+            a.title +
+            ': ' +
+            a.path,
+          // The page's own lines say what it has for the user to judge.
+          ...submittedReviewLines(a.page ? { ...a, forUser: null } : a),
+          ...(a.page ? pageLines(a.page, a.marks).map((text) => '  ' + text) : []),
+        ]),
+      ]
+    : [];
 }
 export function workerTurnText(
   reply: string,
-  c: Record<string, unknown> & { assigned?: TurnTask[]; background?: BackgroundInput },
+  c: Record<string, unknown> & {
+    assigned?: TurnTask[];
+    background?: BackgroundInput;
+    proposals?: { n: number; question: string; options: { name: string }[]; recommend: string; status: string }[];
+  },
   links: string[] = [],
   unsubmitted: { path: string; artifact: string | null }[] = [],
   brief = false,
@@ -164,6 +206,15 @@ export function workerTurnText(
           ),
           ...line('Task changes', c.tasks),
           ...artifactLines(c.artifacts),
+          ...(c.proposals?.length
+            ? [
+                'Questions proposed this turn',
+                ...c.proposals.map(
+                  (q) =>
+                    `Q${q.n} (${q.status}) ${q.question} · ${q.options.map((o) => o.name).join(' / ')} · Recommended ${q.recommend}`,
+                ),
+              ]
+            : []),
         ]),
     ...(unsubmitted.length
       ? [

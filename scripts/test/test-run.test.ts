@@ -17,6 +17,7 @@ import {
   pnpmScope,
   quietGroup,
   releaseLock,
+  ROOT,
   runStep,
   unitChanged,
   type LockOwner,
@@ -354,6 +355,36 @@ test('a failing step does not stop the next one; the log and the summary list bo
   assert.match(out, /退出码 0/);
   assert.ok(out.includes(join(root, 'tmp', 'test-runs', logs[0])));
   assert.ok(log.includes('FAIL  test/broken.test.ts > breaks'));
+});
+
+test('readings of the test machine that fail are named in the summary and do not touch the exit code', async (t) => {
+  const root = scratch(t);
+  // No process has this folder's name in its arguments, and the lane cannot be read as a file.
+  const lane = join(root, `nobody-${process.pid}`, '2.lane');
+  mkdirSync(lane, { recursive: true });
+  for (const [script, exit] of [['', 0], ['process.exit(3)', 1]] as const) {
+    const { code, out } = await fakeRun(
+      {
+        command: 'unit',
+        root,
+        lock: join(root, 'lock'),
+        groups: [
+          {
+            name: 'unit',
+            limitSeconds: 60,
+            steps: [node(`console.log(' FAIL  lane ' + process.env.VIBENCH_TEST_OTHER_LANE); ${script}`)],
+          },
+        ],
+      },
+      { VIBENCH_TEST_OTHER_LANE: lane },
+    ).done;
+    assert.equal(code, exit, out);
+    assert.match(
+      out,
+      /\n运行期间 1 分钟负载峰值 [\d.]+\n起跑时 1 分钟负载 [\d.]+\n测试机的另一条道：没取到（EISDIR.*）\n我们的测试之外占的 CPU：没取到（.*pgrep.*）\n排队 0\.000s，运行 [\d.]+s\n/,
+    );
+    if (exit) assert.match(out, /FAIL {2}lane undefined/, 'the step does not sample again');
+  }
 });
 
 test('a pnpm step lists every package from pnpm-exec-summary.json and removes the file', async (t) => {
@@ -817,15 +848,35 @@ test('pnpm test:hosted --changed with nothing relevant: exit 0, no lock, no log;
   assert.match(unit.stderr, /只接受 --changed \[<基准>\]/);
 });
 
+test('a root command started again by its own step is refused', async (t) => {
+  const root = scratch(t);
+  const runs = join(root, 'runs');
+  // The step starts the command again and stops at the third time, guard or no guard.
+  const again = `const fs = require('fs'); fs.appendFileSync(${JSON.stringify(runs)}, 'run\\n');
+    if (fs.readFileSync(${JSON.stringify(runs)}, 'utf8').length < 12)
+      process.exit(require('child_process').spawnSync(process.execPath, [${JSON.stringify(FIXTURE)}], { stdio: 'inherit' }).status)`;
+  const { code, out } = await fakeRun(
+    { command: 'unit', root, groups: [{ name: 'unit', limitSeconds: 10, steps: [node(again)] }] },
+    { VIBENCH_TEST_VERBOSE: '1' },
+  ).done;
+  assert.equal(readFileSync(runs, 'utf8'), 'run\n');
+  assert.equal(code, 1, out);
+  assert.match(out, /已停止：.* pnpm test 又启动了它自己/);
+});
+
 // ---- pnpm test --changed ----
 
 const PACKAGES = {
   'apps/web/package.json': '{}',
   'apps/server/package.json': '{}',
   'packages/http/package.json': '{}',
+  'packages/connection/package.json': '{}',
+  'packages/coordinator/package.json': '{}',
   'apps/web/src/a.ts': '1',
   'apps/server/src/b.ts': '1',
   'packages/http/src/c.ts': '1',
+  'packages/connection/src/d.ts': '1',
+  'packages/coordinator/src/e.ts': '1',
   'apps/web/AGENTS.md': '1',
   'scripts/test-run.ts': '1',
   'deploy/x.sh': '1',
@@ -860,6 +911,48 @@ test('pnpm test --changed: documents and files outside the packages run nothing;
     `${UNIT} --filter ...{./apps/web} --filter ...{./packages/http} test`,
     'node --test scripts/test/*.test.ts',
   ]);
+});
+
+// What a change to these files alone runs: the command, the packages pnpm picks for it in this repository, the lines.
+function changedOnly(r: ReturnType<typeof repo>, ...paths: string[]) {
+  r.git('checkout', '--', '.');
+  for (const path of paths) r.write(path, '2');
+  const { group, lines } = unitChanged(r.dir, 'HEAD');
+  const [step] = group!.steps;
+  return { command: commandLine(step), picked: pnpmScope(ROOT, step.args)!, lines };
+}
+
+test("pnpm test --changed: a Server change also runs the Web and the connection package, whose tests load the Server's source by path", (t) => {
+  const { command, picked, lines } = changedOnly(repo(t, PACKAGES), 'apps/server/src/b.ts');
+  for (const dir of ['apps/server', 'apps/web', 'packages/connection']) assert.ok(picked.includes(dir), `${dir}: ${command}`);
+  assert.equal(command, `${UNIT} --filter ...{./apps/server} --filter ./apps/web --filter ./packages/connection test`);
+  for (const dir of ['apps/web', 'packages/connection'])
+    assert.ok(lines.includes(`  ${dir}（它的测试按路径引用 apps/server 的源码）`), lines.join('\n'));
+});
+
+test("pnpm test --changed: a change in the coordinator package also runs the Web, whose tests load its source by path", (t) => {
+  const { command, picked, lines } = changedOnly(repo(t, PACKAGES), 'packages/coordinator/src/e.ts');
+  for (const dir of ['packages/coordinator', 'apps/web']) assert.ok(picked.includes(dir), `${dir}: ${command}`);
+  assert.equal(command, `${UNIT} --filter ...{./packages/coordinator} --filter ./apps/web test`);
+  assert.ok(lines.includes('  apps/web（它的测试按路径引用 packages/coordinator 的源码）'), lines.join('\n'));
+});
+
+test('pnpm test --changed: a package added for its references by path is there once, and its own change does not run what it loads', (t) => {
+  const r = repo(t, PACKAGES);
+  const both = changedOnly(r, 'apps/server/src/b.ts', 'packages/coordinator/src/e.ts');
+  assert.equal(
+    both.command,
+    `${UNIT} --filter ...{./apps/server} --filter ...{./packages/coordinator} --filter ./apps/web --filter ./packages/connection test`,
+  );
+  assert.ok(both.lines.includes('  apps/web（它的测试按路径引用 apps/server、packages/coordinator 的源码）'), both.lines.join('\n'));
+  assert.equal(
+    changedOnly(r, 'apps/server/src/b.ts', 'apps/web/src/a.ts').command,
+    `${UNIT} --filter ...{./apps/server} --filter ...{./apps/web} --filter ./packages/connection test`,
+  );
+
+  assert.deepEqual(changedOnly(r, 'apps/web/src/a.ts').picked, ['apps/web']);
+  // The Server depends on the connection package: that is pnpm's own choice, nothing is added to it.
+  assert.equal(changedOnly(r, 'packages/connection/src/d.ts').command, `${UNIT} --filter ...{./packages/connection} test`);
 });
 
 test('pnpm test --changed: only the root scripts run their own tests', (t) => {

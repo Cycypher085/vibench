@@ -1,0 +1,1 @@
+ALTER TABLE `crd_coordinators` ADD `flag_checked_at` text;

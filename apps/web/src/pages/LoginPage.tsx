@@ -1,11 +1,19 @@
 import { FeedbackButton } from '@/app/FeedbackButton.tsx';
 import { loginChanged } from '@/app/feedback-session.ts';
 import { useMutation } from '@tanstack/react-query';
-import { KeyRound, Link2Off } from 'lucide-react';
-import { type FormEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { KeyRound, Link2Off, LockOpen } from 'lucide-react';
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useAuthMethods } from '@/app/queries.ts';
-import { api, hosted, queryClient, webauthn } from '@/app/runtime.ts';
+import { api, hosted, queryClient, sync, webauthn } from '@/app/runtime.ts';
 import { ShellUpdateBanner } from '@/app/ShellUpdateBanner.tsx';
 import { VersionBanner } from '@/app/VersionBanner.tsx';
 import { ConnectionSignals } from '@/app/ConnectionSignals.tsx';
@@ -26,7 +34,8 @@ import { loginWait } from '@/lib/tunnel/connection-notice.ts';
 
 /**
  * The login page. The entrance decides how (GET /api/auth/methods): here on the Mac, the user name
- * and password only (decision 41: the local entrance takes no passkey login); in the hosted page's
+ * and password only (decision 41: the local entrance takes no passkey login), or how to set them up
+ * while this Mac has no account; in the hosted page's
  * tunnel, a passkey only. Either way it goes on to where the user was going (`?next=`, a
  * notification's link included), else the home page. Come from 退出登录 on the hosted page, it first
  * says what the host did not hear (use-logout.ts; security review 5). While the hosted page's
@@ -66,7 +75,11 @@ export function LoginPage() {
           </ApiFault>
         )
       ) : methods.data.ingress === 'local' ? (
-        <PasswordLogin />
+        methods.data.accountMissing ? (
+          <AccountMissing checking={methods.isFetching} recheck={() => void methods.refetch({ cancelRefetch: false })} />
+        ) : (
+          <PasswordLogin />
+        )
       ) : methods.data.passkey ? (
         <PasskeyLogin />
       ) : (
@@ -136,12 +149,18 @@ function LoginFrame({ children }: { children: ReactNode }) {
   );
 }
 
-/** Logged in: who it is goes into the cache, and the page goes on to where the user was going. */
+/**
+ * Logged in: who it is goes into the cache, and the page goes on to where the user was going. A login that ran
+ * out left what it read, and this one may be another account's: it goes first, as logging out has it
+ * (use-logout.ts).
+ */
 function useLoggedIn() {
   const navigate = useNavigate();
   const location = useLocation();
   return (user: User) => {
     loginChanged();
+    sync.coordinators.forget();
+    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== queryKeys.authMethods[0] });
     queryClient.setQueryData(queryKeys.me, user);
     void navigate(nextPathFrom(location.search), { replace: true });
   };
@@ -246,7 +265,44 @@ function inText(name: string): string {
   return `${/^[A-Za-z0-9]/.test(name) ? ' ' : ''}${name}${/[A-Za-z0-9]$/.test(name) ? ' ' : ''}`;
 }
 
-/** Here on the Mac: the user name and the password, as before. */
+/**
+ * Here on a Mac without an account: no form, since no name or password can be right. The account is
+ * made in the terminal, so it looks again when the user comes back from there, and on the button.
+ */
+function AccountMissing({ checking, recheck }: { checking: boolean; recheck: () => void }) {
+  const onReturn = useEffectEvent(() => {
+    if (document.visibilityState === 'visible') recheck();
+  });
+  useEffect(() => {
+    // Both: a terminal beside the browser takes the focus and leaves the page visible.
+    const listen = () => onReturn();
+    window.addEventListener('focus', listen);
+    document.addEventListener('visibilitychange', listen);
+    return () => {
+      window.removeEventListener('focus', listen);
+      document.removeEventListener('visibilitychange', listen);
+    };
+  }, []);
+  return (
+    <div className="space-y-5">
+      <p className="text-[0.9375rem] leading-relaxed">
+        这台 Mac 还没有设置账号。在这台 Mac 的终端运行 <Command>vibench setup</Command>，设好用户名和密码后回到这里。
+      </p>
+      <Button type="button" size="lg" className="w-full" disabled={checking} onClick={recheck}>
+        {checking ? '检查中…' : '重新检查'}
+      </Button>
+    </div>
+  );
+}
+
+function Command({ children }: { children: string }) {
+  return <code className="font-mono text-[0.8125rem] whitespace-nowrap">{children}</code>;
+}
+
+/**
+ * Here on the Mac: the user name and the password, and where they come from. Opened at an http:// address
+ * of the network, it says that others there may see them.
+ */
 function PasswordLogin() {
   const loggedIn = useLoggedIn();
   const [username, setUsername] = useState('');
@@ -323,6 +379,16 @@ function PasswordLogin() {
       >
         {login.isPending ? '登录中…' : locked ? `锁定中 · ${formatWait(secondsLeft)}` : '登录'}
       </Button>
+      {!window.isSecureContext && (
+        <p className="flex items-start gap-2 text-sm leading-relaxed font-semibold">
+          <LockOpen aria-hidden className="mt-1 size-4 shrink-0" />
+          这个连接没有加密，同一网络里的人可能看到你的密码。
+        </p>
+      )}
+      <p className="text-[0.8125rem] leading-relaxed text-muted-foreground">
+        用户名和密码是安装时在这台 Mac 的终端里设的，只对这台 Mac 有效。忘了：在终端运行 <Command>vibench user</Command>{' '}
+        查看用户名，运行 <Command>{'vibench user <用户名>'}</Command> 重设密码。
+      </p>
     </form>
   );
 }

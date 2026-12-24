@@ -9,14 +9,13 @@
  */
 import { mkdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { openDatabase } from '../db/client.ts';
+import { openDatabase, openDatabaseReadOnly } from '../db/client.ts';
 import type { Logger } from '../logger.ts';
 
 type Rows = Record<string, number>;
 
 function rowCounts(path: string): Rows {
-  const db = new DatabaseSync(path, { readOnly: true });
+  const db = openDatabaseReadOnly(path);
   const tables = db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
     .all()
@@ -31,7 +30,7 @@ function rowCounts(path: string): Rows {
 function copyOf(source: string, directory: string): string {
   mkdirSync(directory, { recursive: true });
   const copy = join(resolve(directory), `drill-${new Date().toISOString().replace(/[:.]/g, '')}.sqlite`);
-  const db = new DatabaseSync(resolve(source), { readOnly: true });
+  const db = openDatabaseReadOnly(resolve(source));
   db.prepare('VACUUM INTO ?').run(copy);
   db.close();
   return copy;

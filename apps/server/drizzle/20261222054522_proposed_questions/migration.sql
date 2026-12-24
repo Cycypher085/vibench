@@ -1,0 +1,1 @@
+ALTER TABLE `crd_questions` ADD `proposed_entry` integer;

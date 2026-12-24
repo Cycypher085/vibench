@@ -1,6 +1,6 @@
 import { ArrowLeft } from 'lucide-react';
 import { type RefObject, useCallback, useRef, useState } from 'react';
-import { useIssues } from '@/app/queries.ts';
+import { useIssueRefs } from '@/app/queries.ts';
 import { IssueContent, useIssueHistory } from '@/features/deck/IssueDrawer.tsx';
 import { MoreIssues } from '@/features/deck/IssueAction.tsx';
 import { CommentBox, IssueHistory } from '@/features/deck/IssueHistory.tsx';
@@ -38,7 +38,7 @@ export function IssueDialog({
   const [scrolled, setScrolled] = useState(false);
   const menu = useRef<(() => void) | null>(null);
   const toComposer = useRef(false);
-  const list = useIssues(projectId);
+  const list = useIssueRefs(projectId);
   const id = list.data?.find((row) => row.number === n)?.id;
   const wanted = comment && { ...comment, coordinatorId: navigation.coordinatorId };
   const query = useIssueHistory(id ?? null, wanted);

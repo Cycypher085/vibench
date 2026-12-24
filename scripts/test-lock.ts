@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import {
   appendFileSync,
   mkdirSync,
@@ -9,8 +9,8 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { loadavg } from 'node:os';
-import { basename, join } from 'node:path';
+import { availableParallelism, loadavg } from 'node:os';
+import { basename, dirname, join, relative } from 'node:path';
 import { once } from 'node:events';
 
 export const LOCK_DIR = '/tmp/vibench-test-heavy.lock';
@@ -78,16 +78,168 @@ export function testTiming(now = () => performance.now()) {
   };
 }
 
-export function sampleLoad() {
-  let peak = loadavg()[0]!;
-  const sample = () => {
-    peak = Math.max(peak, loadavg()[0]!);
+/** CPU seconds each running process has used. No names: another project shares the test machine. */
+export type Processes = Map<number, { parent: number; cpu: number }>;
+
+/** Reads `ps -o pid=,ppid=,time=`, where a time is [[days-]hours:]minutes:seconds. */
+export function parseProcesses(output: string): Processes {
+  const found: Processes = new Map();
+  for (const line of output.trim().split('\n')) {
+    const [pid, parent, time] = line.trim().split(/\s+/);
+    const [clock, days] = time!.split('-').reverse();
+    const cpu = clock!.split(':').reduce((sum, part) => sum * 60 + Number(part), 0) + Number(days ?? 0) * 86400;
+    found.set(Number(pid), { parent: Number(parent), cpu });
+  }
+  return found;
+}
+
+function readIfThere(file: string): string {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw error;
+  }
+}
+
+function output(command: string, args: string[]): string {
+  return execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 1000 });
+}
+
+/** Where sampleLoad() reads from. */
+export const machine = {
+  now: () => performance.now(),
+  load: () => loadavg()[0]!,
+  /** The group running in a lane of remote-test-host.sh. The file names the lane's last job, its ticket the state. */
+  lane(file: string): string | null {
+    const [job, group] = readIfThere(file).split(' ');
+    return job && readIfThere(join(dirname(file), job + '.job')).endsWith(' 运行中') ? group! : null;
+  },
+  processes: () => parseProcesses(output('ps', ['-A', '-o', 'pid=,ppid=,time='])),
+  /** Processes with the text in their arguments. pgrep compares, so other programs' arguments never get here.
+   * On macOS -a includes this process and the ones that started it. */
+  matching: (text: string) => output('pgrep', ['-a', '-f', text]).trim().split('\n').map(Number),
+};
+export type Machine = typeof machine;
+
+type Reading = { sample: () => void; report: () => string | undefined };
+
+function otherLane(on: Machine, file: string): Reading {
+  let first: string | undefined;
+  let taken = 0;
+  let busy = 0;
+  const groups = new Set<string>();
+  const read = () => {
+    const group = on.lane(file);
+    taken++;
+    if (group) {
+      busy++;
+      groups.add(group);
+    }
+    return group ? '在跑 ' + group : '空闲';
   };
+  return {
+    sample() {
+      // Only the very first sample is the start.
+      if (first === undefined) {
+        first = '没取到';
+        first = read();
+      } else read();
+    },
+    report() {
+      if (!taken) return;
+      const share = Math.ceil((busy / taken) * 100);
+      const names = groups.size ? `（${[...groups].join('、')}）` : '';
+      return `测试机的另一条道：起跑时${first}，运行中 ${share}% 的时间有任务${names}`;
+    },
+  };
+}
+
+/** Cores used by everything but the jobs of both lanes. A process that starts and ends between two samples is missed. */
+function outsideCpu(on: Machine, folder: string): Reading {
+  let before: Processes | undefined;
+  let ours = new Set<number>();
+  let seconds = 0;
+  let from = 0;
+  let to = 0;
+  return {
+    sample() {
+      const at = on.now();
+      const all = on.processes();
+      // Ours stay ours when the process that started them is gone.
+      ours = new Set([...ours, ...on.matching(folder)].filter((pid) => all.has(pid)));
+      for (let size = -1; size < ours.size; ) {
+        size = ours.size;
+        for (const [pid, { parent }] of all) if (ours.has(parent)) ours.add(pid);
+      }
+      if (!ours.has(process.pid)) throw Error('没认出自己的进程');
+      if (!before) from = at;
+      else
+        for (const [pid, { cpu }] of all) {
+          if (ours.has(pid)) continue;
+          const used = cpu - (before.get(pid)?.cpu ?? 0);
+          seconds += used < 0 ? cpu : used; // Less than before: a new process with a pid used before.
+        }
+      before = all;
+      to = at;
+    },
+    report() {
+      if (to <= from) return;
+      const cores = (seconds / ((to - from) / 1000)).toFixed(1);
+      return `我们的测试之外平均占 CPU ${cores} 核（共 ${availableParallelism()} 核）`;
+    },
+  };
+}
+
+/** Knowing the machine matters less than the test run: a sample that fails is skipped and the summary says so. */
+function tolerant(name: string, reading: Reading) {
+  let failed = 0;
+  let reason = '时间太短';
+  return {
+    sample() {
+      try {
+        reading.sample();
+      } catch (error) {
+        failed++;
+        reason = (error as Error).message.split('\n')[0]!;
+      }
+    },
+    report() {
+      const text = reading.report();
+      if (!text) return `${name}：没取到（${reason}）`;
+      return failed ? `${text}，另有 ${failed} 次没取到` : text;
+    },
+  };
+}
+
+/** Samples until the returned function is called, which gives the lines for the summary. */
+export function sampleLoad(on = machine) {
+  // Set by remote-test-host.sh. Removed so that test commands started by a test do not sample as well.
+  const lane = process.env.VIBENCH_TEST_OTHER_LANE;
+  delete process.env.VIBENCH_TEST_OTHER_LANE;
+  const readings = lane
+    ? [
+        tolerant('测试机的另一条道', otherLane(on, lane)),
+        tolerant('我们的测试之外占的 CPU', outsideCpu(on, basename(dirname(lane)))),
+      ]
+    : [];
+  const start = on.load();
+  let peak = start;
+  const sample = () => {
+    peak = Math.max(peak, on.load());
+    for (const reading of readings) reading.sample();
+  };
+  sample();
   const timer = setInterval(sample, 5000).unref();
   return () => {
     clearInterval(timer);
     sample();
-    return '运行期间 1 分钟负载峰值 ' + peak.toFixed(1);
+    return [
+      '运行期间 1 分钟负载峰值 ' + peak.toFixed(1),
+      // The system's answer when it cannot tell is 0.
+      '起跑时 1 分钟负载' + (start ? ' ' + start.toFixed(1) : '：没取到'),
+      ...readings.map((reading) => reading.report()),
+    ].join('\n');
   };
 }
 
@@ -235,6 +387,33 @@ export function releaseLock(dir: string, pid: number): void {
   if (readOwner(dir)?.pid === pid) rmSync(dir, { recursive: true, force: true });
 }
 
+/**
+ * A test command that ends up starting itself never stops: on 2026-12-22 one filled the memory and the disk and took
+ * the Mac down (#165). Every command adds itself to the list its children inherit. Returns that variable for them, or
+ * null when the command is on the list already, whatever started it again.
+ */
+export function enterOnce(entry: string, env: NodeJS.ProcessEnv): Record<string, string> | null {
+  const inside = env.VIBENCH_TEST_INSIDE?.split('\n') ?? [];
+  return inside.includes(entry) ? null : { VIBENCH_TEST_INSIDE: [...inside, entry].join('\n') };
+}
+
+/** Why a command was refused and what to run instead; steps are the commands it was to run. */
+export function reentryMessage(entry: string, steps: string[][], env: NodeJS.ProcessEnv): string {
+  const stopped = `已停止：${entry} 又启动了它自己，再往下会无限递归，占满内存和磁盘。`;
+  const bun = steps.find((step) => step[0] === 'bun');
+  // Bun puts BUN_OPTIONS before `test` and takes the first word without a dash as what to run: the value of
+  // `--preload <file>`. `test` is then the package.json script of that name.
+  if (bun && /(^|\s)[^-\s]/.test(env.BUN_OPTIONS ?? '')) {
+    const script = relative(process.cwd(), import.meta.filename);
+    return [
+      stopped,
+      `原因：BUN_OPTIONS="${env.BUN_OPTIONS}" 里选项和值用空格隔开，bun test 因此变成运行 package.json 里的 test 脚本。`,
+      `去掉 BUN_OPTIONS，把参数直接写进命令：mise exec -- node ${script} ${bun.join(' ')} ${env.BUN_OPTIONS} -- test/<文件>`,
+    ].join('\n');
+  }
+  return `${stopped}\n它启动的命令或测试里，有一处又运行了同一条命令，去掉那一处。只跑一个文件：到包目录里运行 pnpm test test/<文件>。`;
+}
+
 // package.json supplies one or two commands before --. Forward pnpm's filters to each.
 async function main(argv: string[]) {
   const split = argv.indexOf('--');
@@ -243,6 +422,12 @@ async function main(argv: string[]) {
   const next = commands.indexOf(':::');
   const steps = next < 0 ? [commands] : [commands.slice(0, next), commands.slice(next + 1)];
   const command = process.env.npm_lifecycle_event ?? 'test';
+  const entry = `${process.cwd()} pnpm ${command}`;
+  const inside = enterOnce(entry, process.env);
+  if (!inside) {
+    console.error(reentryMessage(entry, steps, process.env));
+    return 2;
+  }
   const heavy = needsLock(basename(process.cwd()), command, args, process.env);
   const controller = new AbortController();
   let slot: string | false = false;
@@ -278,7 +463,7 @@ async function main(argv: string[]) {
       const child = spawn(step[0]!, [...step.slice(1), ...args], {
         stdio: 'inherit',
         detached: heavy,
-        env: { ...process.env, VIBENCH_TEST_WRAPPED: '1', ...(heavy ? { VIBENCH_TEST_LOCKED: '1' } : {}) },
+        env: { ...process.env, ...inside, VIBENCH_TEST_WRAPPED: '1', ...(heavy ? { VIBENCH_TEST_LOCKED: '1' } : {}) },
       });
       if (slot && child.pid) {
         group = child.pid;

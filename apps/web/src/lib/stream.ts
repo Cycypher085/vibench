@@ -13,14 +13,14 @@ export interface EventSourceLike {
 export type StreamState = 'connecting' | 'open' | 'closed';
 
 /** The version gate as the push channel uses it. */
-export type StreamGate = Pick<VersionGate, 'state' | 'client' | 'ready' | 'check' | 'inspectReady' | 'watch'>;
+export type StreamGate = Pick<VersionGate, 'state' | 'client' | 'ahead' | 'ready' | 'check' | 'inspectReady' | 'watch'>;
 
 export interface PushStreamOptions {
   url?: string;
   createEventSource?: (url: string) => EventSourceLike;
   /**
-   * The version gate: a connection is opened only while the versions are equal, with them in its
-   * query, and used only once its ready says the same versions. Without it, as before versions.
+   * The version gate: a connection is opened while the versions are equal or not known yet, with the
+   * page's in its query, and used only once its ready says the same versions. Without it, as before versions.
    */
   gate?: StreamGate;
   /**
@@ -66,16 +66,18 @@ const DEFAULT_SILENT_LIMIT_MS = 45_000;
  * the wanted one. When the browser gives up, this retries after a delay. A connection that stays
  * silent past the server's pings has died without the browser noticing; it is replaced.
  *
- * With the version gate, the versions are known before a connection is opened, the ready that
- * starts it must say the same versions before anything on it is used, and a connection the
- * browser gave up on has the versions asked for again. While they differ there is no connection
+ * With the version gate, the ready that starts a connection must say the page's versions before
+ * anything on it is used, and a connection the browser gave up on has the versions asked for again.
+ * As the page opens, the first connection does not wait for the versions (VersionGate.readsAhead).
+ * While they differ there is no connection
  * and no retry; once the gate finds them equal again, it connects after the retry delay.
  */
 export class PushStream {
   state: StreamState = 'closed';
   /**
    * Since when the channel has been away while the page asks for it: from starting or leaving open,
-   * through every new try, until it is open again. Undefined while open or stopped.
+   * through every new try, until it is open again. Undefined while open or stopped, and while only
+   * started ahead: nobody sees a page yet that it should keep up to date.
    */
   downSince: number | undefined;
 
@@ -94,6 +96,8 @@ export class PushStream {
   /** The sessions whose timelines are being pushed right now. */
   private ready = new Set<string>();
   private running = false;
+  /** Started ahead of knowing who is logged in (`startAhead`); `start` takes it over. */
+  private early = false;
   /** Each connection, and each wait for the gate before one, is a generation: what an older one says is dropped. */
   private attempt = 0;
   /** The versions differ: no connection, no retry, until the gate finds them equal. */
@@ -109,7 +113,23 @@ export class PushStream {
     this.options = options;
   }
 
+  /** Already running, it goes on as it is. */
   start(): void {
+    const early = this.early;
+    this.early = false;
+    if (!this.running) this.run();
+    // From here on the page is there to be kept up to date: only now does being away count.
+    else if (early && this.state !== 'open') this.setDownSince(Date.now());
+  }
+
+  /** Opens the connection as the page opens, before it is known whether anybody is logged in. */
+  startAhead(): void {
+    if (this.running) return;
+    this.early = true;
+    this.run();
+  }
+
+  private run(): void {
     this.running = true;
     this.unwatchGate ??= this.options.gate?.watch(() => this.gateChanged());
     this.connect();
@@ -117,6 +137,7 @@ export class PushStream {
 
   stop(): void {
     this.running = false;
+    this.early = false;
     this.attempt += 1;
     this.blocked = false;
     this.unwatchGate?.();
@@ -128,10 +149,7 @@ export class PushStream {
     this.setReady(new Set());
     this.setState('closed');
     // Already closed (it had given up): nothing changed state, the time away still goes.
-    if (this.downSince !== undefined) {
-      this.downSince = undefined;
-      this.notify();
-    }
+    this.setDownSince(undefined);
   }
 
   /**
@@ -249,7 +267,7 @@ export class PushStream {
     this.setReady(new Set());
     this.setState('connecting');
     const gate = this.options.gate;
-    if (!gate) {
+    if (!gate || gate.ahead()) {
       this.open();
       return;
     }
@@ -391,8 +409,14 @@ export class PushStream {
   private setState(state: StreamState): void {
     if (this.state === state) return;
     this.state = state;
-    this.downSince = state === 'open' || !this.running ? undefined : (this.downSince ?? Date.now());
+    this.downSince = state === 'open' || !this.running || this.early ? undefined : (this.downSince ?? Date.now());
     this.options.onStateChange?.(state);
+    this.notify();
+  }
+
+  private setDownSince(since: number | undefined): void {
+    if (this.downSince === since) return;
+    this.downSince = since;
     this.notify();
   }
 

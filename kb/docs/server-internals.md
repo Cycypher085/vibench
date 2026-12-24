@@ -1,6 +1,6 @@
 ---
 created: 2026-11-15
-updated: 2026-12-09
+updated: 2026-12-22
 tags:
   - server
   - implementation
@@ -28,8 +28,11 @@ tags:
 | `VIBENCH_AGENT_KEY` | Agent 命令行凭据的密钥（`domain/agent-access.ts`）。安装版只设它，不设 `VIBENCH_DISPATCHER_SECRET`，Dispatcher 只认设备令牌；没设时用 `VIBENCH_DISPATCHER_SECRET`（dev、stack、e2e）。两个都没有不启动。 |
 | `VIBENCH_ANTHROPIC_PROXY` | Server 请求 Anthropic 时使用的 HTTP(S) 代理。未设则用 `VIBENCH_PUSH_PROXY`（安装版由 `server.push_proxy` 提供）。两项皆未设时直连。 |
 | `VIBENCH_VERSION` | 安装的版本（semver），发给设备的 Dispatcher 和命令行都报它（`X-Vibench-Version`、`X-Vibench-Cli-Version`），owner socket 的 `server_status` 也报它。没设时各读 checkout 里的 `package.json`。 |
-| `VIBENCH_RESOURCE_DIR` | 包里 Server 的资源目录（`current/server`），必须是绝对路径。迁移在它的 `drizzle/` 下（`db/client.ts` 的 `migrationsDir`，`runtime.ts` 按 `config.resourceDir` 传）；发给设备的两个二进制默认是 `<它>/../bin/vibench`、`<它>/../bin/vibench-dispatcher`，显式的 `VIBENCH_CLI_BINARY`、`VIBENCH_DISPATCHER_BINARY` 优先。编译进二进制后 `import.meta.dirname` 是 `/$bunfs/root`，没有它就找不到迁移。 |
+| `VIBENCH_RESOURCE_DIR` | 包里 Server 的资源目录（`current/server`），必须是绝对路径。迁移在它的 `drizzle/` 下（`db/client.ts` 的 `migrationsDir`，`runtime.ts` 按 `config.resourceDir` 传）；发给设备的两个二进制默认是 `<它>/../bin/vibench`、`<它>/../bin/vibench-dispatcher`，显式的 `VIBENCH_CLI_BINARY`、`VIBENCH_DISPATCHER_BINARY` 优先。编译进二进制后 `import.meta.dirname` 是 `/$bunfs/root`，没有它就找不到迁移。旁边的 `<它>/../devices.json` 列着和这个版本一起发布的别的平台的设备程序（`http/device-programs.ts`）。 |
 | `VIBENCH_MIGRATION_BACKUP` | `off`：迁移前不做 `.bak-*` 副本（`apps/server/AGENTS.md`「迁移」第 1 条）。只有升级时的那次启动设它。 |
+| `VIBENCH_WEB_BIND` | 仅在同时配置 `VIBENCH_WEB_DIST` 和 `VIBENCH_WEB_PORT` 时增加局域网入口。与 CLI 共用 `@vibench/connection/web-bind` 校验具体的局域网或 tailnet IPv4 地址。 |
+| `VIBENCH_DEVICE_BINARIES_DIR` | 别的平台的设备程序在本机的目录，绝对路径，下面是 `<平台>/vibench-dispatcher` 和 `<平台>/vibench`。目录不在或里面没有这个平台，就只靠 `devices.json` 跳转。安装版的启动器总是设成 `<根目录>/device-binaries/<版本>`，`pnpm stack up --linux` 也用它。 |
+| `VIBENCH_DEVICE_DOWNLOAD_BASE` | 稳定版跳转去取设备程序的地址，默认是 GitHub Release，必须是 HTTPS 或回环地址。只给测试和发布演练改。 |
 | `VIBENCH_DEVICE_BIND`、`VIBENCH_DEVICE_PORT` | 子设备入口（`http/device-entry.ts`）：设了 IP 才在它上面监听，端口默认 4631。规则见 server-api「子设备入口」。 |
 
 包里另有两个给 `vibench` 和构建脚本用的入口，参数写在各自文件开头。安装版经 `bin/vibench` 的隐藏入口运行它们（`__db-tools`、`__server-cli smoke`；`relay`、`set-user`、`session-stop`、`verification-remove`、`dev-to-live` 同样经 `__server-cli <名>`）；在 checkout 里和 `src/cli/` 的其他脚本一样用 `mise exec -- bun src/cli/<名>.ts` 运行。`dev-to-live`、`verification-remove` 只在作为主模块时自己运行，隐藏入口调它们导出的 `devToLive`、`verificationRemove`：
@@ -45,9 +48,10 @@ tags:
 |---|---|
 | `main.ts`、`runtime.ts`、`config.ts` | 见上面「启动与安装版」。 |
 | `bus.ts` | `WebEventBus`：事务提交后给 Web 的推送事件（类型是 `@vibench/http` 的 `PushEvent`）。 |
+| `stalls.ts` | 主线程停顿的记录：定时器晚到就记一行，写明期间谁跑了多久。怎么读见 [server-cli](server-cli.md)「看 Server 的日志」。 |
 | `errors.ts`、`ids.ts`、`logger.ts` | `AppError`（要让 Web 看到的错误，别的一律 500）、带前缀的 ULID（`newId`）、日志。 |
 | `gateway/gateway.ts` | Dispatcher 网关（`DispatcherGateway`）：握手、心跳、命令与答复的配对（没有原始事件和确认，B10 删了）；设备上的会话发来的消息交给 `onSessionsMessage`，回答经 `sendSessionsMessage`（类型上发不了带 Key 的那种）。 |
-| `db/schema.ts`、`db/client.ts` | 表的定义；打开数据库、执行迁移（`openDatabase`）；只读打开（`openDatabaseReadOnly`，Bun 下也打得开没有 `-wal` 的 WAL 库）。迁移文件在 `drizzle/`。WebSocket 的服务端和连中转的客户端都用 npm 的 `ws`，经包别名 `ws-npm` 引入：`maxPayload` 在帧进内存之前挡住超长帧，以 1009 关闭（Bun 换上的内置实现不认它）。 |
+| `db/schema.ts`、`db/client.ts` | 表的定义；打开数据库、执行迁移（`openDatabase`）；只读打开（`openDatabaseReadOnly`，Bun 下也打得开没有 `-wal` 的 WAL 库）。迁移文件在 `drizzle/`。经 drizzle 执行的语句由 `db/statements.ts` 按 SQL 文本复用，同一段只预编译一次；`db.$client` 是连接本身，不经过它。WebSocket 的服务端和连中转的客户端都用 npm 的 `ws`，经包别名 `ws-npm` 引入：`maxPayload` 在帧进内存之前挡住超长帧，以 1009 关闭（Bun 换上的内置实现不认它）。 |
 | `db/tools.ts` | 安装版对库做的事（见上）。 |
 
 ### `@vibench/sessions` 的会话 `src/domain/agent-sessions.ts`
@@ -74,7 +78,7 @@ Server 上没有这些会话的原生事件，也没有原来的 `as_sessions`�
 | `onHello` | 代理的 `onHello` 给 welcome 的 `sync`（每条会话两边各到哪里、`known`）；`sessionsConfig`（`serverUrl`、空闲时限、自动恢复开关、拒绝请求的文字）也在这里给。 |
 | `onReady` | welcome 发出之后调代理的 `onReady`。命令等设备发来 `sessions.synced` 才开始送。 |
 | `onDisconnect` | 通知代理：这台设备不再算「已对完账」，命令停送，在途的当作没答复（重连、`sessions.synced` 之后按键重送）。 |
-| `beforeCommand` | `guardCommand`：Claude 暂停时 Server 不发 `agent.inspect`（对 Claude）。会话的命令不再上线，门在设备上的会话包里（`claudeBlocked`）。 |
+| `beforeCommand` | `guardCommand`：Claude 暂停时 Server 不发 `agent.inspect`、`agent.version`、`agent.update`（对 Claude）。会话的命令不再上线，门在设备上的会话包里（`claudeBlocked`）。 |
 | owner socket 的 `stop_session`（`pnpm session:stop`） | `as_` 会话走 `AgentSessions.stop`：已经结束的报 `session_ended`（和旧模块不同；包里的 `stop` 自己仍是幂等的）；设备离线报 `dispatcher_offline`；否则在事务里调代理的 `stop`，事务成功后才开始等，等到副本显示会话真的结束才返回，最多 120 s（`STOP_WAIT_MS`），超时报 `session_not_stopped`。命令行和管理 socket 等 135 s（`STOP_SESSION_TIMEOUT_MS`），比 Server 长，这个超时才传得到命令行。分流按代理记的 owner（`issue-sessions/events.ts` 的 `issuesOwner`：`issue`、`reporter` 是 Issue 这边的，别的 owner 是会话包自己的），不按 ID 前缀；Issue 的会话在设备上时走 `IssueSessionService.stopSession`。 |
 
 其余接线：
@@ -83,10 +87,11 @@ Server 上没有这些会话的原生事件，也没有原来的 `as_sessions`�
 - **额度**：设备的 host 在同一个事务里把观测写进 `as_reports`，随一批副本的最后一帧推上来；代理在落游标的事务里调 `recordQuota`（`agent_quota` 的 `session_id` 指向 `sessions` 表：Issue 和 Reporter 的会话那里有行就写，Coordinator 的没有就留空）并去重。这个变了，`onFrame` 处理完推一次 `device.updated`。余额观测同样随副本带上来，提交之后才调 `markBalanceLow`、`clearBalanceLow`（它们会当场推给 Web）。
 - **被拒的请求**（总 plan 的 K12）：格式在 `@vibench/sessions` 的适配层（`adapters/decline.ts` 和 `claude/`、`codex/` 各自的 `decline.ts`），文字是 `@vibench/prompts` 的 `composeReply`，Server 在 welcome 的 `sessionsConfig.declineWords` 里下发给设备，设备按它拼（`test/decline-response.test.ts` 对照两边每一句）。
 - **设备页**：`runningSessions` 是代理的 `runningCount`；旧表里升级前留下的行（只读）不算。进程分类按代理记的 owner 分：会话包自己的（Coordinator 的）活会话照下面「进程监控」处理，其余 owner 的活会话进程组不列出、不算未归属、不能从设备页结束；Issue 和 Reporter 的会话按 `sessions` 表联到 Issue，状态由 `factsOf` 从副本读。会话结束后进程还在的，照常算未归属。
-- **Coordinator 读会话**：`coordinator-views.ts` 读代理（Router 的 Agent、Model、Effort 来自 `sessions.get()`），不再查表。
+- **Coordinator 读会话**：`coordinator-views.ts` 读代理（Router 的 Agent、Model、Effort 来自 `sessions.get()`，Worker 的随 `workerViews` 一次读出），不再查表。详情、列表、`coordinator.updated` 和 Thread 一页的查询数与 Worker、任务、条目的数量无关（`test/coordinator-queries.test.ts`）：列表和推送的摘要都走 `coordinatorSummaries`，条目的归属和文件由 `entryReads` 按页读一次。
+- **会话没有看得见的变化就不推送**：设备的每一帧都经代理的 `onChange` 通知一次，`SessionChange.session` 说会话这一行有没有变，`lastSeq` 和 `updatedAt` 不算（`remote/proxy.ts` 的 `COUNTERS`，写的是不算的列，新加的列默认算变化）。它是 `false`、又没有条目时，`coordinator-push.ts` 不算摘要也不推，`issue-sessions/push.ts` 不推会话。对账完成（`sessions.synced`）时没有帧能说明「正在补发」结束了，代理给这台设备没结束的会话各通知一次。
 - **定时器和重启**：`main.ts` 和测试的 `startFileTestServer` 走同一个 `startRuntime`。监听后每秒先调代理的 `tick`，然后调 Coordinator 的 `tick`（`RuntimeOptions.agentSessions.tickMs`，测试可给 0、自己调）。`close` 先停定时器，按 Coordinator、代理的顺序关闭。Server 重启不影响设备上的会话：Dispatcher 和进程都不动，设备重连后对账、补推，Coordinator 再往下处理。
 - **Server 停着时**：设备上的 Coordinator 会话照常工作；需要 Server 的（启动、送输入）排着等，Server 回来自己接着做。有一处不能靠这套机制：Server 不在超过约半分钟，正在工作的会话里 claude 会把 Server 上的 MCP 工具摘掉、回来也不再连上（实测 30 秒内能自己恢复，120 秒不行），所以发布和排查时单独重启 Server 不要停超过约 20 秒（`kb/known-issues.md` KI-147，`kb/docs/deployment.md`「设备库」）。
-- **测试**：`test/agent-sessions.test.ts`（新旧并存、重连、额度、设备页、应急停会话、拒绝、定时器、Server 重启）；`test/sessions-items-parity.test.ts`（同一段原生消息包存的 item 和旧模块当时存的一样，期望值写在文件里）；`test/sessions-schema.test.ts`（包的表和迁移一致，K23）；`test/sessions-recovery-parity.test.ts`（进程没了之后、额度、暂停：会话包做的和旧模块当时一样，期望值是旧模块录下的）；`test/coordinator-router-retry.test.ts`、`coordinator-upgrade.test.ts`、`device-sessions.test.ts`（网关出口检查、兜底）。测试里的假 Dispatcher（`test/support/fake-dispatcher.ts`）带一台假机器（`fake-machine.ts`：会话包的 `FakeSessionsDevice` 加设备库），会答 `sessions.*`；往一条会话塞事件只用它的 `emit` 或 `deliver`，写法见 `apps/server/AGENTS.md`。对着真实 claude、codex 的检查是 `src/cli/sessions-real.ts`。
+- **测试**：`test/agent-sessions.test.ts`（新旧并存、重连、额度、设备页、应急停会话、拒绝、定时器、Server 重启）；`test/sessions-schema.test.ts`（包的表和迁移一致，K23）；`test/coordinator-router-retry.test.ts`、`coordinator-upgrade.test.ts`、`device-sessions.test.ts`（网关出口检查、兜底）。测试里的假 Dispatcher（`test/support/fake-dispatcher.ts`）带一台假机器（`fake-machine.ts`：会话包的 `FakeSessionsDevice` 加设备库），会答 `sessions.*`；往一条会话塞事件只用它的 `emit` 或 `deliver`，写法见 `apps/server/AGENTS.md`。对着真实 claude、codex 的检查是 `src/cli/sessions-real.ts`。
 
 ### Issue 会话 `src/domain/issue-sessions/`
 
@@ -97,7 +102,7 @@ Server 上没有这些会话的原生事件，也没有原来的 `as_sessions`�
 | `facts.ts` | `factsOf(tx, 会话行)`：这条会话现在的状态、进程、回合数、观测和是否只读；`withFacts` 把它叠回行上给 `toSessionView`；`storedFactsOf` 给直接写 SQL 的一次性脚本。新路的会话从副本算成旧列的样子：结束原因 `failed` 读成 `failed`，`stopped` 和自己退出（`lost` 且原生原因 `exited`）读成 `ended`，其余（丢了、暂停、释放）读成 `interrupted`；`autoResume` 是 `continue`（设备会自己带回来）或 `idle`，恢复没成就是 null；只读只看 `dead`（设备上没这条会话了），`path_not_found` 那种不算；`updatedAt` 取业务行和副本行里晚的那个；设备还没推上来时是 `starting`。 |
 | `items.ts` | `itemTable`、`itemTablesOf`：条目在哪张表（`as_replica_items` 或 `session_items`，共有的列同名）；读条目和请求的入口（照旧 `service.ts` 的读法，不带读之前的修复）。副本的用户消息把 `delivery`、`origin` 存在列上：整行读出来先过 `itemRow`（`queued`、`sending` 读成 `pending`，`issueItemVersionId` 是 null），只取 `data` 的查询用 `itemData`，SQL 里问送达和来源用 `deliveryOf`、`originOf`。会话、条目、请求的 HTTP 读走这里（`asRead`）：plan 叠上版本；`dead` 会话还在等的提问和权限请求读成 `cancelled`（`isDead`），`waiting.ts` 也不再等它们，关注让给出错或由 `recovery_failed` 收掉。 |
 | `events.ts`、`reactions/` | 订阅代理的 `onEvent('issue')`：每个事件一个事务，先 `consume` 再做反应（每种事件一个文件），提交后推送，再按 `After` 叫 Reporter、看 git、结算合并。会话按事件的 `sessionId` 找业务行，不信事件里的 owner；Issue 已结束或正在结束（`IssueSessionService.isEnding`）只补历史；不是主会话不改 Issue 的状态和关注。反应抛错这条事件留着、这条会话后面的事件跟着等，按 1 秒起翻倍到 60 秒再试，别的会话照常。`input_failed`、`input_unknown`、`waiting`、`resumed` 不改 Issue，靠推送。 |
-| `push.ts` | 订阅 `onChange`，owner 是 `issue` 的：推条目（plan 叠上版本）和 `session.updated`。只给界面，丢了下一页再读。 |
+| `push.ts` | 订阅 `onChange`，owner 是 `issue` 的：推条目（plan 叠上版本）和 `session.updated`（会话变了才推）。只给界面，丢了下一页再读。 |
 | `wait.ts` | `settleWithin`：HTTP 写接口等副本里出现结果（I17），副本变化和该会话的业务事件处理完成后都检查结果，另按 `pollMs` 轮询（命令被答复不一定改会话），到时限给 `undefined`。计时器可注入。 |
 | `plans.ts` | plan 的状态只看版本：`planRequestView` 按 `(sessionId, requestId)` 把版本叠到请求条目上，用户删掉的版本记在 `removed_plan_requests`（还在等的读成 `cancelled`，已回答的照旧 `answered`；版本还没建的不算删掉）；`versionOfRequest`。版本和它的请求条目只按这一对关联，`session_items.issueItemVersionId` 只剩旧模块在读。设备上的会话：`request` 事件经 `addRequestedVersion` 建版本、取消更早的版本（`reactions/request.ts`），进程看到别处给的回答时 `request_closed` 把版本记成 `closed`；`planStillWaits` 给 `waiting.ts` 判断这个请求还算不算在等（设备的时间线不改，靠版本叠上去）。Reporter 交的 plan 在 `issue-sessions/reports.ts` 里经 `addRequest` 进设备的时间线，版本和活动先写，条目编号等 `request` 事件到了再补到活动上，设备不在线时活动照样能读。 |
 | `service.ts`、`launch.ts`、`lifecycle.ts`、`removal.ts`、`removal-scope.ts`、`guards.ts`、`in-flight.ts`、`writes.ts` | 用户命令的入口（`IssueSessionService`）：启动、重试、新建会话、执行 plan、合并、rebase、接力的 Review 和验证、排队准入和取消、结束、重新打开、删除。检查和回答照旧模块一个个对过去（`test/support/differences.ts` 列着有意不同的地方）。开会话（`launch.ts`）在一个事务里写业务行（状态列留缺省）、`open`（带 `owner: 'issue'` 和策略）、`send` 第一条消息、出队、记活动；然后等设备的结果最多 `commandTimeoutMs`（I17），没等到回 `startError: null`，结果靠推送。停用 `stop` 再等它结束，最多 120 秒，到时 409 `issue_busy`、什么都不改。主会话只读时重试另开一条，快照、第一条消息和图片照抄旧的。策略（自动恢复、额度后继续、后台任务时限）只给没结束的 Issue 的主会话：被接替、Issue 结束时 `configure` 成 null，重新打开时还回去。删除：先停（设备不在线不等），再一个事务删业务行，`proxy.forget` 设备上的那些。准入的那次启动在设备上失败：排队项放回、记失败，Issue 回到排队前，关注是 `queue_failed`；之后同一次启动的失败只补历史（`reactions/start-failed.ts`）。设备不在时不开接力、不结算合并，设备就绪（`onReady`）再做。`removal-scope.ts`：删除会话的范围和引用盘点；`writes.ts`：写业务行并生成推送。 |
@@ -161,8 +166,9 @@ Reporter 与回报（Agent 的写入统一经过 Reporter 回报）：
 | `prompt-inputs.ts` | 从库里取值，组成 `@vibench/prompts` 各入口的输入（首条消息、会话说明、Reporter、会话模板的变量）。拼文字、接系统说明都在包里，启动、预览和模板调同一个入口。 |
 | `session-templates.ts` | 会话模板：内置「返工」「验证」「Code Review」用对应的提示词，后两者以主会话作 requester，返回 kind、标题和 Agent 配置；用户自己的模板存在 `session_templates` 表里，按 Issue 渲染出新会话的 name 和第一条消息的草稿。 |
 | `claude-runtime.ts` | Claude 运行方式：内置默认（`BUILT_IN_CLAUDE_RUNTIME`）、账号设置（`ClaudeRuntimeSettingsService`）、Issue 覆盖只记差异（`diffOverride`），以及新 Claude 会话创建时合成的快照。规则见 server-api「Claude 运行方式」。 |
-| `agent-selection.ts`、`agent-presets.ts`、`agent-directory.ts`、`agent-quota.ts` | 执行时换 Agent 或 Model 的取值；账号的 Agent presets；设备上 Agent 的能力目录；设备 Agent 最近一次已知的额度。 |
-| `claude-guard.ts` | Claude 保护暂停：`claudeIsBlocked`、`assertClaudeAllowed`，和 `agent.inspect` 写进 WS 之前的最后一道同步检查（`guardCommand`）。 |
+| `agent-selection.ts`、`agent-presets.ts`、`agent-directory.ts`、`agent-quota.ts` | 执行时换 Agent 或 Model 的取值；账号的 Agent presets；设备上 Agent 的能力目录：`list` 的 `known` 先用好答案、在后台再查，`live` 等现场结果，`canGoBy` 判断一项能不能拿来启动，`isWhole` 判断 claude 的模型列表会不会偏短。记下的回答里可用的模型或 effort 和上一份不同时（Server 启动后第一份也算）调 `onCatalogChange`，`runtime.ts` 把它接到 `CoordinatorService.followCatalog(deviceId)`；设备 Agent 最近一次已知的额度。 |
+| `agent-versions.ts` | 设备上每个 Agent 的版本、最新版本和正在进行的更新，只在内存里。更新成功后经 `AgentDirectory.recheck` 重查模型目录，别名由此跟随；会话数取自 `monitor.ts` 的 `runningSessions`。规则见接口文档「Agent 的版本与更新」。 |
+| `claude-guard.ts` | Claude 保护暂停：`claudeIsBlocked`、`assertClaudeAllowed`，和 `agent.inspect`、`agent.version`、`agent.update` 写进 WS 之前的最后一道同步检查（`guardCommand`）。 |
 
 | `agent-access.ts`、`issue-views/agent-api.ts` | Agent 的命令行 `vibench`：会话的凭据、Agent 拿到的 Server 地址、每次开会话时带给 Agent 的环境变量（会话说明里的用法由包的 `cliUsage` 拼）；`/agent/v1` 给它的数据，默认读凭据所属会话的 Issue，也能按项目内序号读同项目其他 Issue；写操作只作用于自己，评论除外（可以写同项目的任意 Issue）。 |
 | `session-view.ts` | 转出 `@vibench/sessions` 的条目类型：事件变成的时间线条目，`ItemData` 是 Server 存的样子，`views.ts` 按契约发出去。 |
@@ -189,9 +195,9 @@ Reporter 与回报（Agent 的写入统一经过 Reporter 回报）：
 | `file-headers.ts` | 下载文件时的安全响应头（HTML、SVG 允许隔离的脚本）。 |
 | `dispatcher-download.ts`、`cli-download.ts`、`dispatcher-install.ts` | 给设备的下载和安装脚本。版本取 `config.version`，没有才在请求时读 checkout 的 `package.json`。 |
 | `binary-download.ts` | 两个下载共用：先流式算 SHA-256，正文再从同一个文件分块读出来发，不整块读进内存；文件在这之间被换掉或改写，正文出错，不交出和校验和不符的字节。文件在第一次读正文时才打开（流的 `highWaterMark: 0`：Bun 在造 Response 时就会 pull 一次），读完、出错、取消时关；读了一半被丢下的流，回收时由 `FinalizationRegistry` 关。HEAD 只给头，不造流（rl-p5-dl2：没关的 FileHandle 被 Bun 回收时抛未捕获的错误，Server 退出）。 |
-| `end-after-drain.ts` | 三个 `node:http` 监听器（主端口、子设备入口、浏览器入口）的响应都包一层：已写的正文没发完时 `end()` 等它发完。Bun 的 `node:http` 在 `end()` 时就开始计 keep-alive 计时（默认 5 秒），到时直接断开，整块交出的大正文在慢链路上被截断（rl-p5-dl）。 |
-| `web-entry.ts` | 浏览器入口只绑 127.0.0.1。`runtime.ts` 用监听后的实际端口和配置的 Portless 名称构造唯一地址表，供页面、资源、API 共用。原始 Host 必须唯一且匹配，绝对请求目标的源也要一致。用 WeakMap 把预期 Origin 绑到交给 Hono 的 Request，`relay-join.ts` 按它检查同源。CLI 批准链接用同一张表的数字地址。 |
-| `device-entry.ts` | 子设备入口按规范化后的路径检查白名单，监听失败定时重试，不拦 Server 启动。 |
+| `end-after-drain.ts` | 所有 `node:http` 监听器（主端口、子设备入口、回环和局域网浏览器入口）的响应都包一层：已写的正文没发完时 `end()` 等它发完。Bun 的 `node:http` 在 `end()` 时就开始计 keep-alive 计时（默认 5 秒），到时直接断开，整块交出的大正文在慢链路上被截断（rl-p5-dl）。 |
+| `web-entry.ts` | `runtime.ts` 用回环监听后的实际端口和配置的 Portless 名称构造地址表。局域网监听器同端口，独立的表多一行配置的 IP。各自的表，供页面、资源、API 共用。原始 Host 必须唯一且匹配，绝对请求目标的源也要一致。用 WeakMap 把预期 Origin 和是否匹配局域网 IP 绑到交给 Hono 的 Request，`relay-join.ts` 按它检查同源。CLI 批准链接始终用回环表的数字地址。 |
+| `device-entry.ts` | 子设备入口按规范化后的路径检查白名单。它和局域网入口共用 `EntryListener`，监听失败记原因、每 10 秒重试，不拦 Server 启动。owner socket 的 `server_status` 分别在 `listeners.devices` 和 `listeners.lan` 报告状态。 |
 | `loopback.ts` | `fromThisMachine`：请求是不是来自本机，网关和 `/dispatcher/pair` 共用。 |
 
 ### `src/auth/`
@@ -199,7 +205,7 @@ Reporter 与回报（Agent 的写入统一经过 Reporter 回报）：
 | 文件 | 作用 |
 |---|---|
 | `service.ts` | `AuthService`：登录的建立、认证（`authenticate` 的入口参数决定认哪种登录）、补验（`requireRecentPasskeyVerification`）、撤销（`revoked`、`revokePasskeyLogins`）。 |
-| `password.ts`、`throttle.ts`、`challenges.ts` | 密码的哈希参数；密码登录失败的锁定；一次性 challenge。 |
+| `password.ts`、`throttle.ts`、`challenges.ts` | 密码的哈希参数；按 TCP 对端是否回环分开计算密码登录失败的锁定；一次性 challenge。 |
 | `pairing.ts` | 能不能配对、配对链接的格式、`/api/relay/status` 的视图。 |
 | `passkeys.ts` | 通行密钥的注册、登录（查不到的钥匙分本机删掉的和别的主机的）、补验（`verify`）和删除。user handle 的算法在 `@vibench/connection/passkey`。 |
 | `owner-commands.ts` | 经 owner socket 做的事：`runHostCommand` 是配对链接和设密码（离线的命令行也用它），`runServerCommand` 是只有运行中的 Server 才做的 `pair_code`（主机自己的 Dispatcher 配对、领养已有设备）和 `server_status`。 |
@@ -211,11 +217,12 @@ Reporter 与回报（Agent 的写入统一经过 Reporter 回报）：
 
 | 文件 | 命令 |
 |---|---|
-| `set-user.ts` | `pnpm user:set`：创建用户或改密码。 |
+| `set-user.ts` | `pnpm user:set`：创建用户或改密码。`--rename` 给已有的用户改名并设新密码，不带它而名字不同就报 `user_exists`；`--show` 打印一行 `{"username": …}`，还没有用户时是 `null`，不读标准输入。 |
 | `relay.ts`、`passkey-link.ts` | `pnpm relay join\|status\|on\|off\|leave\|pair-link`；`pnpm passkey:link` 是 `pair-link` 的旧名。 |
 | `owner.ts` | 改密码和生成配对链接先找运行中 Server 的 owner socket，没有才在 owner 锁下自己做。 |
 | `session-inspect.ts`、`dev-to-live.ts`、`verification-remove.ts` | `pnpm session:inspect`、`pnpm project:export` / `project:import`、`pnpm verification:remove`。 |
 | `issue-display-export.ts` | `pnpm issue:display-export` 从库里读出 Issue 和 Workbench，用固定时间对照显示结果。 |
+| `perf-bench.ts`、`perf-copy.ts`、`perf-log.ts` | `pnpm perf:bench`：在库的克隆上量各读取和例行检查（`perf-copy.ts` 做副本、清凭据、收尾时删）。`pnpm perf:log`：统计 Server 日志里各接口的耗时和主线程停顿。用法见 server-cli。 |
 | `migration-drill.ts` | `pnpm migration:drill <库> <目录>`：把一个库拷进目录（`VACUUM INTO`，原库只读）、对拷贝跑迁移，打印外键和完整性检查、大小、每条带 `-- vibench:logs` 的语句改了几行。B9 的切换迁移对 live 的演练用它（`tmp/2026-12-07-runtime-layering/rl-p6-b9/drill/results.md`）。 |
 | `session-stop.ts`、`stop-session.ts` | `pnpm session:stop`。停会话只经运行中的 Server，与确认通过、取消共用停止路径，没有离线回退。`verification:remove` 不停会话（决定 32），选中的会话没停就拒绝，要先用它停。 |
 | `db-tools.ts`、`smoke.ts` | 安装版用的，见「启动与安装版」。 |
@@ -285,14 +292,16 @@ Reporter 与回报（Agent 的写入统一经过 Reporter 回报）：
 
 命令、状态字段、持久化和恢复规则见 [部署文档「主机加入中转」](deployment.md#主机加入中转)；owner socket 的调用方式和 `pair_code`、`server_status` 见 server-api「主机自己的 Dispatcher 与领养（安装版）」。
 
+**启动顺序**：`listen()` 先等 `HostRelay.start()` 开好 owner socket，再开浏览器、局域网、子设备和主端口。反过来的话，本机 Dispatcher 会在主端口已开、socket 还没有的空档里改走 TCP，直到下次断线，期间用 Claude API Key 的会话被拒；发布构建的冒烟也会偶尔连不上（#164）。`start()` 不等硬件标识：读标识和第一次连中转排在命令队列的最前面，所以端口不会晚开，刚启动时到的命令最多等 500 毫秒。socket 开不成只记 `state_error`，端口照常打开。
+
 | `src/relay/` | 作用 |
 |---|---|
 | `state.ts`、`join.ts` | 主机注册和开关的持久化；兑换准入码（只试一次，回包丢失时用户可手动再提交原码）。 |
-| `machine.ts` | 从 `ioreg` 读取 `IOPlatformUUID`，按中转主机名计算指纹。网页和离线终端加入、后台连接和重连均在 WS 升级头 `X-Vibench-Machine` 发送，读不到就省略。`registration.json` 不存指纹。旧中转会忽略这个头。 |
+| `machine.ts` | 从 `ioreg` 读取 `IOPlatformUUID`，按中转主机名计算指纹。异步读取，最多等 500 毫秒，不用同步起进程：Bun 1.4.2 的 `spawnSync` 偶尔不返回，会卡死整个 Server（1.4.3 起已修，`kb/plans/2026-12-22-spawnsync-hang.md`）。`HostRelay` 启动后连中转、加入和 `on` 都等它读完，读到后不再读，读不到下次再试。测试默认用假标识（`test/support/fake-hardware.ts`）。网页和离线终端加入、后台连接和重连均在 WS 升级头 `X-Vibench-Machine` 发送，读不到就省略。`registration.json` 不存指纹。旧中转会忽略这个头。 |
 | `host.ts`、`connector.ts` | `HostRelay`：状态和钩子（`setHooks`）；后台的 control WS 和重连。 |
 | `management.ts`、`rpc.ts` | 命令行的边界（socket 不通才试离线的 owner 锁）；owner socket 的命令模式和错误码。 |
 | `identity.ts` | 主机的 Noise 静态密钥 `noise-key.json`。 |
-| `data.ts`、`device-channel.ts`、`http-tunnel.ts`、`budget.ts` | 中转的数据连接、设备通道、HTTP 流与 credit、一条通道的队列预算。 |
+| `data.ts`、`device-channel.ts`、`http-tunnel.ts`、`budget.ts` | 中转的数据连接、设备通道、HTTP 流与 credit、一条通道的队列预算。每个请求结束时 `http-tunnel.ts` 记一行 `tunnel` 日志。 |
 | `ingress.ts` | 进入 API 的唯一入口（`createTunnelDispatch`）和通道的登录状态（`ChannelAuth`）。 |
 | `streams.ts` | `StreamRegistry`：按登录登记全部推送和已绑定的通道；按连接 ID 和登录换一条推送连接订阅的会话。`createEventStream`：推送连接的队列、ping 和关闭。 |
 
@@ -300,7 +309,7 @@ Reporter 与回报（Agent 的写入统一经过 Reporter 回报）：
 - `direct_clear` 删除配置并关闭全部直连通道。`direct_status` 返回 `enabled`、`url`、`port`、`listening`、`devices`、`error`、`stale`。两条命令在离线时可拿 owner 锁执行，离线状态标 `stale: true`。Server 启动时从文件恢复直连，端口被占用或文件损坏时只记录直连故障。`relay off` 保留直连，`leave --yes` 同时清除直连。
 - 支持同机重入的中转在首次加入或认证成功时记录指纹。原机用原码重新加入会取代旧登记，旧连接收到 `host_revoked` 后停止重连。存量主机须先升级并连上一次，再清理身份。
 - 在线管理只经状态目录里的私有 Unix socket；Server 与离线的命令行用同一把 OS 排他锁。
-- socket 除了中转命令还接 `pair_link`、`set_user`、`stop_session`、`pair_code`、`server_status`（`HostRelay.setHooks`）。前两个离线时命令行用同一份 `auth/owner-commands.ts`，后三个只有运行中的 Server 做。
+- socket 除了中转命令还接 `pair_link`、`get_user`、`set_user`、`stop_session`、`pair_code`、`server_status`（`HostRelay.setHooks`）。`pair_link` 和 `set_user` 离线时命令行用同一份 `auth/owner-commands.ts`；`get_user` 离线时只读打开库，没有库就回答 `null`，不建库也不迁移；后三个只有运行中的 Server 做。
 - `leave` 和 `join` 之后由钩子结束全部通行密钥登录（离线的命令行有 `VIBENCH_DB_PATH` 时也是）；Server 启动时再删一次不属于当前 RP 和主机 ID 的（`AuthService.revokePasskeyLogins`，安全审阅第 12 条）。
 
 ## 设备隧道

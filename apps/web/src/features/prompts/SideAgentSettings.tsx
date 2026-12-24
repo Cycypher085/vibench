@@ -8,13 +8,15 @@ import { Button } from '@/components/ui/button';
 import { AgentPicker } from '@/features/agents/AgentPicker.tsx';
 import { useDeviceDirectory } from '@/features/session/AgentSelector.tsx';
 import { useReportDirty } from './use-leave-guard.ts';
+import { currentSelection, latestName, sameSelection } from '@/lib/agent-picker.ts';
 import type { AgentSelection, SideAgentSettings as Settings } from '@/lib/api/types.ts';
 import { isBlank } from '@/lib/forms.ts';
-import { directoryDevice, sideAgentEdited, sideAgentRequest } from '@/lib/side-agent.ts';
+import { directoryDevice, REPORTER_DEFAULT, sideAgentEdited, sideAgentRequest } from '@/lib/side-agent.ts';
 
 /**
  * Reporter 的模型, beside the Reporter prompt on its page (M2 PRD「辅助 Agent 用什么模型」): what the read-only side
- * agent that finds summaries runs on, one per account. Claude only: Codex has no read-only side
+ * agent that finds summaries runs on, one per account: the newest Sonnet (REPORTER_DEFAULT) until the
+ * user picks another, and again once they pick 跟随. Claude only: Codex has no read-only side
  * sessions. The prompts page belongs to no project, so the models are those of one device's
  * directory, a master's unless the user picks another; a model that device lacks is said so, and
  * still saved if the user keeps it: the side agent runs where the session it looks for ran.
@@ -93,7 +95,7 @@ function SettingsForm({
     <div className="space-y-4">
       {devices.data && listed.length === 0 ? (
         <CautionBox>
-          还没有接入设备，读不到模型目录。现在用的是 <span className="font-mono text-xs">{settings.model}</span>
+          还没有接入设备，读不到模型目录。现在用的是 <span className="font-mono text-xs">{latestName(settings) ?? settings.model}</span>
           {settings.effort ? <span className="font-mono text-xs"> · {settings.effort}</span> : null}。
         </CautionBox>
       ) : (
@@ -125,8 +127,9 @@ function SettingsForm({
           <AgentPicker
             label="模型"
             directory={directory}
-            value={value}
-            onChange={(next) => next && choose(next)}
+            value={sameSelection(value, REPORTER_DEFAULT) ? null : value}
+            onChange={(next) => choose(next ?? REPORTER_DEFAULT)}
+            follow={{ label: '跟随最新的 Sonnet', current: currentSelection(directory.data, REPORTER_DEFAULT) }}
             disabled={save.isPending}
             agents={['claude']}
             effortOptional

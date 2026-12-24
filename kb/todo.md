@@ -3,6 +3,7 @@
 - [ ] 2026-12-18 **用一台 Linux 当子设备，测多平台**（要单独规划）
   - 用户原话：「我们自己暂时用不上子设备，之后准备找个 linux 作为子设备，更利于测试多平台功能」。原来的 macOS 子设备已按 D48 解除，改成单独的主机，发布前在它上面装新版做验证。
   - 现状：子设备链路只支持 macOS arm64。下载入口只有 `darwin-arm64`，子设备安装脚本和 Dispatcher 的 `service install` 只会 `launchctl`，发布包只编 `darwin-arm64`。协议的 hello 已报 `os`、`arch`，但没有按它分支。要做的事见 [onboarding 二期](plans/2026-12-17-onboarding/permissions.md)「机器」。
+  - 2026-12-22 补：按平台出包的部分在 [设备包方案](plans/2026-12-22-device-pack.md)（#175）：Linux 能作为设备接入、自动升级，发布流程会出 Linux 的程序，2026-12-23 都已合入，等第一个带它的稳定版。真实的 Agent 会话没有在 Linux 上跑过。没有长期接入的 Linux 设备，这一条要的多平台测试还没有做；设备侧代码的平台清点在 [笔记](notes/2026-12-22-linux-device-inventory.md)。
 
 - [ ] 2026-12-16 **把旧版的一部分功能迁到新版，先做设备页**（等新旧界面分开之后）
   - 用户原话：「不过要记住，这些东西之后一部分功能都要迁移到新版，在新版增加对应的页面，例如添加设备和查看设备的页面。这个是新版也需要的。」
@@ -61,7 +62,7 @@
     - 手机的「全局」页用的是同一个左栏，节内滚动会不会和「滑到底再上滑关闭」的手势冲突。
   - 现状：`apps/web/src/features/coordinator/Artifacts.tsx`、`apps/web/src/lib/coordinator-artifacts.ts`；这次会改掉[原来的设计](plans/coordinator/artifacts-ui.md)第 1 处。页面已经有每个 Artifact 的 Worker 名字、第几条会话（`sessionNumber`）、回合（`turn`）和 Worker 是否归档，初步看只改 Web，不用改接口。
 
-- [ ] 2026-12-15 **在 Router 栏回复某一条消息**（先做设计）
+- [x] 2026-12-15 **在 Router 栏回复某一条消息**：2026-12-22 做完，见 [pointed-messages.md](plans/2026-12-21-worker-questions-and-artifact-loop/pointed-messages.md)
   - 目的：Router 推进一段时间后，上面会累积好几条消息，其中有些需要用户提问或确认，但没有做成 Question。现在只能在输入框里直接发一句话，Router 要自己猜说的是哪一条。
   - 要做的：消息上有「回复」按钮，点了之后写的话明确针对那一条；发出后，用户看得出这句话回复的是哪条，Router 也明确知道是哪条。
   - 已定（2026-12-15 用户）：Router 给用户的回复和 Thread 里 Worker 返回的消息都能回复；不论回复哪一种，都发给 Router，由它决定要不要转给 Worker。想直接找 Worker 仍用 `@名字`。

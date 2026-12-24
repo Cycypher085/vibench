@@ -1,6 +1,6 @@
 ---
 created: 2026-11-04
-updated: 2026-12-16
+updated: 2026-12-23
 tags:
   - web
   - agents
@@ -27,7 +27,7 @@ Claude 可选「Claude 订阅」和「Claude API」。账号的 API Key 在 Agen
 - **移除与撤销**：「移除」只在清单里，点了马上生效（Server 打墓碑），清单不收起；下面一行「已移除 Opus 5.5 · max　撤销」，直到在这个组件里做下一件事（选卡片、展开收起、细选、再移除、存为 preset）之前都能撤销，撤销后它带着原来的使用记录回到原位。移除、撤销、存为 preset 一次只有一个在路上：没回答之前其余的都点不了，选卡片、展开收起、细选照常；回答到时如果其间做过别的事，就不再给撤销、不挪焦点，失败照样说。移除失败时清单下面写「没有移除 …」和原因，那一行还在。移除的正好是选中的：这一行的值不变，变成「自定义」卡；新 Issue 的「模型配置」还没选过时值是按最近用过的 preset 算出来的，所以移除前先把当前值交回给表单当成选了的，免得跟着变。已经存了这个组合的 Issue、提示词页设置、会话都不受影响，它们存的是组合，不是 preset。
 - **细选**：打开对话框，从设备的模型目录里挑 Agent、模型和 effort，可以「存为 preset」，也可以「只用于这一行」。入口在标题行和清单底部。
 - **自定义**：值不对应任何 preset（细选里「只用于这一行」、preset 被移除）时，它顶替最后一张，标「自定义」，下面一行「这个组合不在 preset 里。存为 preset」（模型在设备的模型目录里时才有按钮，存的显示名取目录的）。之后在外层点了别的卡片，「自定义」卡照「选中的总看得见」留在最后一格，点它又选回这个组合；存成 preset 以后它就是那个 preset 的卡片。
-- **跟随**：有的地方第一张是「跟随」，下面小字写跟随谁（「提示词页」「与执行相同」「内置默认」），值是空的；选它时下面另起一行「当前：Opus 5.5 · max」。
+- **跟随**：有的地方第一张是「跟随」，下面小字写跟随谁（「提示词页」「与执行相同」「最新的 Opus」「最新的 Sonnet」），组件的值是空的；选它时下面另起一行「当前：Opus 5.5 · max」。
 - **还没有 preset**：只有当前值一张卡片，没有「全部」和「更多」，下面一句「还没有 preset。按「细选」挑一个组合，存为 preset 后就排在这一行。」当前值是自定义、模型又在目录里时（包括刚把最后一个 preset 移除），改成「还没有 preset。把这个组合存为 preset，以后就排在这一行。」，「存为 preset」是按钮，不用再进细选。读取中写「正在读取 presets…」，读不到时写「读不到 presets，仍可细选」和「再试一次」。
 - **键盘**：卡片和「更多」之间 ← → 移动，Enter 或空格选中（只有选中的卡片在 Tab 序列里）；清单里 ↑ ↓ 在各行之间移动，Enter 选中，Esc 收起、焦点回到「更多」（手机上是那一整条，← → 也会走到它）。卡片是 `radiogroup` 里的 `radio`，「全部」「更多」带 `aria-expanded`。
 - 换模型时重新选 effort。不认识或已经失效的值保留并提示，不会悄悄换成别的。
@@ -37,32 +37,35 @@ Claude 可选「Claude 订阅」和「Claude API」。账号的 API Key 在 Agen
 
 | 在哪 | 默认 | 用了 preset 会不会记成最近使用 |
 |---|---|---|
-| 新 Issue 初始会话的「模型配置」 | 上次新建 Issue 时选的（见下面「新 Issue 沿用上次的选择」）；它在这台设备上用不了或没有时，最近用过的 preset；再用不了或没有，设备又没登录或没装 Claude 时，是提示词页执行的默认（它在这台设备上能用才用，设置向导会替没登录 Claude 的人设好）；其余是 Claude Code · claude-opus-5-5 · xhigh（模型没有 xhigh 时取它最高的一档） | 会：存草稿、创建并启动时由 Server 记，再存草稿只在配置有变化时记（2026-11-16 起） |
+| 新 Issue 初始会话的「模型配置」 | 上次新建 Issue 时选的（见下面「新 Issue 沿用上次的选择」）；它在这台设备上用不了或没有时，最近用过的 preset；再用不了或没有，设备又没登录或没装 Claude 时，是提示词页执行的默认（它在这台设备上能用才用，设置向导会替没登录 Claude 的人设好）；其余是第一张卡片「跟随 / 最新的 Opus」 | 会：存草稿、创建并启动时由 Server 记，再存草稿只在配置有变化时记（2026-11-16 起） |
 | Issue 的执行行 | 新 Issue 是上次新建 Issue 时这一行的选择，没有时跟随提示词页；「当前」是提示词页执行的默认，那里也没设就是内置默认 | — |
 | Issue 的 Code Review、验证、合并行 | 新 Issue 是上次新建 Issue 时这几行的选择，没有时跟随提示词页；「当前」是提示词页的设置，提示词页也没设就是执行行实际用的 | — |
 | 已启动 Issue 的设置页 | 存的值；初始会话只读 | — |
 | 执行 plan | Issue 的执行配置 | 会 |
 | 新建会话 | 空白、返工与自建模板从 Issue 的执行配置开始；选验证 / Code Review 模板时换成对应配置，选规划模板时换成初始会话的配置 | 会 |
 | 合并弹层 | 合并预览给的 `selection`：Issue 合并行的 → 提示词页的合并默认 → Issue 的执行配置（Server 定，Web 不另算） | 不会 |
-| 提示词页执行的默认 | 内置默认 | — |
+| 提示词页执行的默认 | 跟随最新的 Opus（内置默认） | — |
 | 提示词页的 Code Review、验证、合并默认 | 与执行相同 | — |
-| 提示词页的 Reporter | 默认 Claude Sonnet，不指定 effort；保存过则用保存值 | — |
+| 提示词页的 Reporter | 跟随最新的 Sonnet，不指定 effort；保存过则用保存值，能选回跟随 | — |
 | 开工时 Coordinator 的模型（Deck 开工框的「选项」、手机首页的新建菜单） | 跟随配置文件（`coordinator.yaml`）；没有文件时用内置配置。不读账号设置，不记上次的选择 | 不会 |
 
 Worker 和各 role 的模型没有选择器，写在 coordinator.yaml 里，见 [Agent 和 Model](../coordinator/foundation/07-coordinator-worker.md#agent-和-model)。Coordinator 的选择器是弹层里的 `AgentPicker`（`features/coordinator/Models.tsx`），第一张是「跟随配置文件」，只列 Claude。它带 `providerLocked`：只列 Claude 订阅的 preset，卡片、清单和「细选」里都不写 Provider，存的 preset 也是订阅的。选了就用，没有确认按钮，只管这一次开工。文件里的模型用不了时，按钮写原文和原因（`lib/start-preference.ts`、`lib/coordinator-models.ts`）。
 
+配置文件里的别名（`opus`、`sonnet/high`）跟着设备的模型目录走：目录里有了更新的版本，开着的 Coordinator 之后开的会话就用新的，Thread 里记一条。在选择器里选的是带版本号的具体模型，不跟随。规则见同一节。选择器最下面有一行到模型页面的链接（见「模型页面」）。
+
 - **新 Issue 沿用上次的选择**：新建表单打开时向 Server 重新读一次账号上次新建 Issue 时的选择（`GET /api/issue-choices`，规则见 `kb/docs/server-api.md`「新建 Issue 的上次选择」），读到之前只显示顶栏，读不到就按没有上次的选择开始。初始会话的种类、plan mode、设计 skill 和后续会话四行（勾选和各自配置）直接填进表单；模型配置不填，由上面一行的顺序决定，所以上次的模型在这台设备上用不了时自动往后退，换设备也跟着重算。上次的模型配置认得出是某个 preset 时（没写 effort 的按模型的默认档认），默认值直接用这个 preset 的组合，带明确的 effort，这样保存时 Server 能按全等把这个 preset 记成用过；只有这一处这样换，后续会话行、提示词页、已启动 Issue 里没写 effort 的仍表示「模型默认」。后续会话的自选配置用不了时照常提示「不能启动：…」，不悄悄改成跟随。工作区、设备、运行方式不沿用。草稿和已启动的 Issue 用它自己存的值。代码在 `IssueForm.tsx` 的 `IssueForm`、`lib/form-dock.ts` 的 `seedDraft` 和 `lib/agent-picker.ts` 的 `defaultExecution`。
 - **Agent 没有 plan mode 时 plan mode 自动关掉**：初始会话选了规划、模型目录说这台设备上的 Agent 没有 plan mode，开关关着、不能打开，写明用「规划」提示词，发出 plan mode 关，不拦启动；用户选的值不丢，换回有 plan mode 的 Agent 就恢复（`kb/docs/web/follow-ups.md`「初始会话」）。Server 不替 Web 改这个值，只在 plan mode 真开着时查能力。
 - **初始会话的配置和执行的配置是两份**。初始会话的配置只管第一条会话，启动后不能改；执行的配置是后续会话的执行行，管执行 plan 和新建会话的默认，已启动的设置页里也能改。以前的「执行行」就是现在初始会话的「模型配置」，改名后执行行另有自己的取值（见 `kb/docs/web/follow-ups.md`「后续会话」）。
-- **执行的内置默认**是 Claude Code · claude-opus-5-5 · xhigh，effort 按设备上这个模型有的档位调整（没有 xhigh 取最高一档，没有档位就不指定），设备的模型目录读到之前按 xhigh 写。和 Server 的取值一致（`kb/docs/server-api.md`「Agent、Model 与 Effort」）。
+- **跟随最新版本**（2026-12-23，`kb/plans/2026-12-23-issue-default-model/index.md`）：新 Issue 的「模型配置」、提示词页执行的默认和 Reporter 的模型，第一张卡片是「跟随最新的 Opus」或「跟随最新的 Sonnet」。选了它，存的是不带版本号的 `opus`、`sonnet`，Server 开会话时才换成设备上版本最高的那个，所以草稿放几周再启动用的是那时最新的，下次新建 Issue 仍然选中「跟随」，不变成现在正好相同的 preset。现在是哪个版本由目录的 `latest` 说（`modelOf`、`currentSelection`），Web 不自己比版本；目录读到之前写「最新的 Opus」，不写版本号。选了具体版本的（preset、细选、上次的选择、已有的草稿）不变。执行、合并、rebase、新建会话的弹层不加「跟随」卡：打开时把名字认成现在的模型，能认出对应的 preset，「细选」和存成的 preset 都写具体的模型。GPT 和 Gemini 没有这张卡片。
+- **执行的内置默认**是最新的 Opus · xhigh，effort 按设备上这个模型有的档位调整（没有 xhigh 取最高一档，没有档位就不指定），设备的模型目录读到之前按 xhigh 写。只有这一份会调整，用户自己选的 effort 照旧严格检查。和 Server 的取值一致（`kb/docs/server-api.md`「Agent、Model 与 Effort」）。
 - **执行 plan 和新建会话**等提示词页的设置和设备的模型目录都读到，才算出执行的配置填进去，之前「Agent 配置」处写「正在读取执行的配置…」，不能提交；提示词页的设置读不到时写「读不到执行的配置，先自己选 Agent」，可以再试，也可以直接自己选。
 - 验证 / Code Review 模板由 Server 按 Issue 对应覆盖 → 提示词页默认 → 执行配置预填，之后照常可改；历史模型未知时保持未选，选好前不能新建。切回普通模板保留表单里当前的 Agent 配置。
 - 执行行、开启的 Code Review 和自动验证行、worktree Issue 的合并行按它实际用的配置检查，跟随的要等提示词页的设置读到之后才查，见 `kb/docs/web/follow-ups.md`「后续会话」。
 
 ### 提示词页的附带设置
 
-- **Reporter 的模型**在 Reporter 提示词的页面上，只能选 Claude：Codex 没有只读的辅助会话。effort 可以不指定，用模型自己的默认。
-- **执行的默认 Agent** 在执行提示词的页面上，跟随项是「内置默认」，「当前」写内置默认在看的这台设备上的样子。Issue 执行行选「跟随提示词页」时用它。
+- **Reporter 的模型**在 Reporter 提示词的页面上，只能选 Claude：Codex 没有只读的辅助会话。effort 可以不指定，用模型自己的默认。跟随项是「跟随最新的 Sonnet」。
+- **执行的默认 Agent** 在执行提示词的页面上，跟随项是「跟随最新的 Opus」，「当前」写它在看的这台设备上是哪个版本。Issue 执行行选「跟随提示词页」时用它。
 - **Code Review、验证和合并的默认 Agent** 各在自己的提示词页面上，跟随项是「与执行相同」（执行行实际用的），选它就是删掉这一项设置。合并的默认用在 Issue 合并行选「跟随提示词页」时，也是合并弹层的默认（Issue 上单独选了的除外）。
 - 提示词页不属于哪个项目，所以模型目录读一台设备自己的：默认是在线的项目主设备，有两台以上设备时可以换一台看。设置对所有设备通用。
 - 所选模型在看的这台设备上没有时照常提醒，但仍能保存：Reporter 在要整理的会话所在的设备上运行，不一定是看的这台。
@@ -70,15 +73,32 @@ Worker 和各 role 的模型没有选择器，写在 coordinator.yaml 里，见 
 
 ## 怎么写
 
-- **选择组件的卡片**（2026-11-18 起是等宽字体的小卡，`kb/plans/2026-11-17-picker-cards-compact/index.md`）两行：第一行是模型名，第二行小字是档位条和 effort，不写 Agent 名（模型名前面有这家的 logo，见下一条）：preset 用存它时记下的显示名（`modelName`），自定义和跟随用设备模型目录里的显示名，都没有就写模型 id。字体是 Overpass Mono（模型名是机器给的名字，等宽也让卡宽只看字符数）：模型名 12px 半粗，组件窄于 480px 时 11px（手机上两列两行的卡片除外）；effort 和标签（「自定义」「设备没有」）11px；「跟随」卡的「跟随」和下面的「提示词页」也是这两个字号。卡高 42px，名称不折行。桌面上名称超过 20 个字符（显示的是模型 id 时）卡宽按 20 个字符封顶，名称在卡里折行、不截断，同一行的卡片跟着一样高；手机上格宽是定的，名称放不下用省略号（见「手机上」）。选中的和「初始会话」的卡片一样：`accent` 底、墨色描边加 1px 内描边，悬停不变色；没选中的悬停时底色变浅。effort 没指定写「默认」，不画档位条；自定义的没写 effort 时按模型的默认档写。档位条 5 格，low 到 max 亮 1 到 5 格，不认识的 effort 不画；卡片上的档位条小一号（最高一格 10px），没亮的格用描边色，在选中的底色上也看得出（全部清单里的照旧）。完整的「Agent 名 · 模型 id · effort」（`Codex · gpt-6.1-sol · high`）是卡片的悬停提示和读屏名字，后面跟「，自定义」「，设备没有」。
+- **选择组件的卡片**（2026-11-18 起是等宽字体的小卡，`kb/plans/2026-11-17-picker-cards-compact/index.md`）两行：第一行是模型名，第二行小字是档位条和 effort，不写 Agent 名（模型名前面有这家的 logo，见下一条）：preset 用存它时记下的显示名（`modelName`），自定义和跟随用设备模型目录里的显示名，都没有就写模型 id（`opus`、`sonnet` 写「最新的 Opus」「最新的 Sonnet」，各处都一样）。字体是 Overpass Mono（模型名是机器给的名字，等宽也让卡宽只看字符数）：模型名 12px 半粗，组件窄于 480px 时 11px（手机上两列两行的卡片除外）；effort 和标签（「自定义」「设备没有」）11px；「跟随」卡的「跟随」和下面的「提示词页」也是这两个字号。卡高 42px，名称不折行。桌面上名称超过 20 个字符（显示的是模型 id 时）卡宽按 20 个字符封顶，名称在卡里折行、不截断，同一行的卡片跟着一样高；手机上格宽是定的，名称放不下用省略号（见「手机上」）。选中的和「初始会话」的卡片一样：`accent` 底、墨色描边加 1px 内描边，悬停不变色；没选中的悬停时底色变浅。effort 没指定写「默认」，不画档位条；自定义的没写 effort 时按模型的默认档写。档位条 5 格，low 到 max 亮 1 到 5 格，不认识的 effort 不画；卡片上的档位条小一号（最高一格 10px），没亮的格用描边色，在选中的底色上也看得出（全部清单里的照旧）。完整的「Agent 名 · 模型 id · effort」（`Codex · gpt-6.1-sol · high`）是卡片的悬停提示和读屏名字，后面跟「，自定义」「，设备没有」。
 - **Antigravity**：有标志（见下一条），不显示 Provider。选中后显示设备最近一次读到的 Gemini 5 小时、7 天剩余额度及重置时间。只列设备报告的 Gemini 模型。未安装时提示先安装 Antigravity CLI，未登录时提示在设备终端运行 `agy login`。
 - **Provider 的 logo**（2026-11-17）：卡片和全部清单的每一行，模型名前面是这家的 logo，Claude Code 是 Anthropic 的，Codex 是 OpenAI 的，Antigravity 是它自己的（2026-12-17），一眼分得出是谁家的模型。只给眼睛看（`aria-hidden`），读屏名字里已经有 Agent。logo 用名字的墨色，设备没有时跟着名字变淡，跟着主题走，不用品牌色；大小跟着字号（Anthropic 的和大写字母一样高，OpenAI 的圆形和 Antigravity 的拱形稍高），对齐第一行的大写字母（大写字母的中心在 Overpass 里比行中线高 0.167em，在卡片的 Overpass Mono 里高 0.1em，卡片用 `--logo-lift` 改）。桌面上它浮在名字前面，名字折行时（卡片上只在名称超过 20 个字符时）不会单独留在第一行，后面几行用满宽度；卡片的宽度把它算在内（`markWidth`：Anthropic 的 1em，OpenAI 的 0.8615em，Antigravity 的 0.8136em，后面空 0.3em）。手机上名字不折行，logo 是同一行里的一项（`ProviderLogo` 的 `inline`），清单里单独占一列，上下对齐。不认识的 Agent 不画。「跟随」卡、「当前：…」那一行和细选不加：「跟随」说的是跟谁，不是哪个模型；「当前」那一行是一句话，模型名已经看得出是谁家的；细选是原生下拉框，选项里放不进图形，Agent 另有一栏。图形取自 SVG Logos（CC0-1.0），Antigravity 的只取轮廓，和官网 favicon 的是同一个形状，写死在 `ProviderLogo.tsx`，不加依赖，也不在运行时从 Iconify 拉（托管 Web 要能离线）。
 - **「当前：…」「已移除 …」**写成「模型名 · effort」，例如「当前：Opus 5.5 · max」。
 - **清单的一行**写模型名、模型 id（等宽字）、档位条和 effort。
-- **提示词列表**的默认 Agent 写成「Agent 名 · 模型 id · effort」，例如 `Claude Code · claude-opus-5-5 · high`，effort 没指定写「默认」。
+- **提示词列表**的默认 Agent 写成「Agent 名 · 模型 id · effort」，例如 `Claude Code · claude-opus-5-5 · high`，effort 没指定写「默认」；没设过的执行写「最新的 Opus」，Reporter 在跟随时写「模型：最新的 Sonnet」。
 - **会话列表的卡片、会话配置区和 Issue 信息**写成「Agent 名 · 模型 · Effort x」，不知道的写「模型未知」「未知」（Issue 信息里是「默认模型」「默认」）。Issue 信息的「Agent」一项是初始会话的配置，当前会话用的不一样时分两行「初始会话 …」「当前会话 …」；执行的配置写在「后续会话」一项的第一行。
 - **Issue 表单的后续会话行**写「跟随提示词页 · Claude Code · claude-opus-5-5 · max」这样一行，跟随的后面是现在的值；已启动的 Issue 初始会话只读，写成一行配置，末尾带 `plan mode` 或 `设计 skill`。
 - **会话显示的是创建时的快照**，加上实际观测到的模型。两者不同时明确提示「模型已变化：请求 …，实际观测 …」；历史上不知道的值显示成未知，不补造。
+
+## 模型页面
+
+新版界面的 `/models`，从右上角菜单「模型」进，桌面和手机是同一页。写每台设备上三个 Agent 的版本、登录、能不能运行 Coordinator、模型和 effort，能重新检查其中一个，也能把它的命令行更新到最新版本。更新以后（在这里或在终端里），重新检查一次，别名就跟到新模型。样子和文字以 `kb/plans/2026-12-22-model-refresh/index.md`「界面」一段为准。
+
+- **一个 Agent 一个请求**（`useDeviceAgents`，缓存键 `queryKeys.deviceAgent`）：先答的先显示，不等最慢的。打开页面就读一次：Server 手里有能用的结果就立即给，超过 60 秒的同时在后台重查，查完推送 `device.updated`，页面看到这个 Agent 的 `checkedAt` 变了就重读它（`sync.storeListedDevice`）。所以新模型常常在打开后几秒就出来了，这时点刷新会说「没有变化」。没有能用的结果时，Server 查完才回答。设备重新上线后自动再读。
+- **打开时停在运行 Server 的设备**（设置向导接口给的 `device`），读不到就用第一台。
+- **检查没成功时旧结果留着**：离线、失败和 Claude 保护暂停都保留上次的内容，时间后面写「旧结果」。没登录、没安装是检查成功的回答，不算失败。没登录的 Claude 仍可能报出模型，它跑不了，不列。
+- **Server 重启后只剩版本和账号**，模型目录不落库，写「这里没有存下模型目录」，下次检查成功就有。
+- **Claude API 那一段**只在账号存了 Key 时出现，和订阅的目录相同就收成一行。
+- **刷新**带 `refresh=1` 和 `agent`，直接写进缓存（`sync.storeDeviceAgent`），同一台设备的选择器随后重读。「这次新增」和说明是页面拿刷新前后两份目录比出来的，只留在页面里：切换设备还在，离开页面就没了。之前没有目录可比时只写「读到了模型目录」，不把全部模型标成新增。
+- **版本**另走一个请求（`useAgentVersions`，三个 Agent 一起回答，最多等约 20 秒），没回来之前写「正在查最新版本…」。写什么、能不能更新都在 `lib/agent-versions.ts`：按版本大小比较，`latest` 比装着的旧（Claude Code 的 stable 频道）也是「已是最新」；查不到就写原因，照样能「运行更新」；离线、Claude 保护暂停、版本读不到时只写原因，没有按钮；应用自带的（`agent_update_unsupported`）写「随 ChatGPT 应用更新，不能在这里更新」，也没有按钮；没安装的没有这一格。当前版本取目录和版本两次检查里较晚的那次，因为用户可能刚在终端里更新过。
+- **更新**先确认：在哪台设备运行哪条命令、从哪个版本到哪个版本、有几条会话的进程在运行（点开时重读一次）。只确认，不拦。
+- **更新的状态在 Server**，页面只是每 2 秒重读一次（`running` 时才读），所以离开再回来、换一台设备看都还在。更新中不能刷新这个 Agent。命令跑完到目录查完之间 Server 手里没有版本，页面沿用之前的（`keepWhileRunning`）。
+- **更新成功**：页面看到 `running` 变成 `idle` 时重读目录，和更新前的比较，写在刷新说明的同一个位置（`updateOutcome`）。版本没变时写「已经是最新」；已知还有更新的版本，或者是 Homebrew、npm 装的、应用自带的，只写「版本没有变」。
+- **更新失败**留在 Server，直到下一次更新，所以重新打开页面还看得到；点 ✕ 只在这一页收起，装着的已经是最新版本时不再显示。`dispatcher_disconnected` 和 `command_timeout` 是结果不明，写「不知道更新有没有成功」，不写成失败。
+- **哪些 Coordinator 的别名变了不在这里写**，只记在各自的 Thread：每个别名一行，用不了的写明谁在用、原因和现在用哪一项，末尾一行灰字说清正在跑的会话不变。文字在 `lib/coordinator-models.ts` 的 `modelsChangedLines`。
 
 ## 模型目录出了问题时
 
@@ -119,6 +139,7 @@ Claude 会话的运行方式（给不给 Artifact 工具、带不带 claude.ai �
 ## 代码在哪
 
 - 选择组件：`apps/web/src/features/agents/AgentPicker.tsx`（标题行、一行卡片、移除和撤销、存为 preset），全部清单 `apps/web/src/features/agents/PresetList.tsx`，档位条 `apps/web/src/features/agents/EffortGauge.tsx`，Provider 的 logo `apps/web/src/features/agents/ProviderLogo.tsx`，细选的对话框 `apps/web/src/features/agents/AgentPickerDialog.tsx`，里面的设备模型目录 `apps/web/src/features/session/AgentSelector.tsx`。
+- 模型页面：`apps/web/src/pages/ModelsPage.tsx`、`apps/web/src/features/models/`，卡片写什么和刷新前后的比较在 `apps/web/src/lib/agent-models.ts`，版本和更新在 `apps/web/src/lib/agent-versions.ts`；外框和设备页签用存储页的 `storage.css`。故事 `pages/ModelsPage.stories.tsx`，场景 `scenes/models.ts`；假 Server 刷新和更新后照真实规则让开着的 Coordinator 跟随（`World.foundOnRefresh`），更新多久结束、哪个失败由 `agentUpdateMs`、`failedUpdates` 定。
 - 写法、判断和默认在 `apps/web/src/lib/agent-picker.ts`：哪个 preset（`presetOf`）、卡片上写什么（`cardFace`，卡片照它画）和多宽（`cardWidth`、`textWidth`、`markWidth`，尺寸和 `AgentPicker.tsx` 里 `Card` 的 class 一一对应，改一边要改另一边）、一行给卡片多宽（`rowRoom`、`moreWidth`；手机上四格，`rowFit`）、手机上「更多」那一整条右边写什么（`moreBarNote`）、外层画哪几张、还剩几个和谁占最后一格（`rowCards`，组件把它交回的 `pin` 存着下次再给它）、冻结的顺序（`stableOrder`、`inOrder`）、卡片上的模型名和写法（`modelLabel`、`shownEffort`、`shortText`、`currentText`、`followNote`）、档位条几格（`effortLevel`）、设备没有（`missingModel`）、新 Issue 的默认（`defaultExecution`）。测试在 `apps/web/test/agent-picker.test.ts`。
 - 故事：`IssueFormPage.stories.tsx` 的「模型配置」（十个用过时间不同的 preset，`fixtures.ts` 的 `agentPresets`）和「上次的选择排得靠后」（上次新建 Issue 选的 Sonnet 5.5 没写 effort，认成排第 5 的 medium，顶替最后一张）；假 Server 的排序、移除、撤销照 Server 抄了一份（`storybook/fake-server/projects.ts` 的 `presetView`）。请求在路上时又做了别的事、移除最后一个、Esc 收起、点外层卡片外层不变、从清单选了靠后的留在最后一格、上次的选择存草稿时带明确 effort 的浏览器测试在 `apps/web/test/preset-picker.test.tsx`。
 - 能不能启动、怎么说：`apps/web/src/lib/selection-problem.ts`（`selectionIssue`、`selectionProblem`）；设备报的错怎么说，模型目录、启动失败、被隐私授权挡住的命令和自动恢复失败共用：`apps/web/src/lib/device-error.ts`（`deviceErrorWords`、`startFault`、`privacyFault`）；只有一行的「自动恢复失败」：`apps/web/src/lib/attention.ts`（`notResumedText`），动态里按会话取设备名在 `apps/web/src/lib/activities.ts`（`activityTimeline`）；「排队的任务没能开始」：`apps/web/src/lib/main-branch.ts`（`queueFailure`），待你处理里的 `QueueFailedTask` 和自动恢复失败共用 `PendingAction.tsx` 的 `FailureText`。

@@ -13,6 +13,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { ArrowDown, ArrowUp, ChevronLeft, PanelsTopLeft, X } from 'lucide-react';
@@ -21,10 +22,17 @@ import { MobileActions, Progress } from './MobileWork.tsx';
 import { useLastReadMark, useMobileReading } from './use-mobile-reading.ts';
 import { useDesktopReading } from './use-desktop-reading.ts';
 import { useFollowEnd } from '../workbench/use-follow-end.ts';
-import type { CoordinatorDetail, CoordinatorQuestion } from '../../lib/api/types.ts';
+import type { CoordinatorDetail, CoordinatorQuestion, CoordinatorSearchHit } from '../../lib/api/types.ts';
+import { ReviewAsks } from './ReviewAsks.tsx';
+import { Requested, ReviewCard, ShelvedLine } from './ReviewCard.tsx';
 import { SentMessage } from './SentMessage.tsx';
 import { CancelButton, CancelledLine } from './CancelMessage.tsx';
-import { type DraftStore, hasContent, sendButton, sendHold } from '../../lib/coordinator-draft.ts';
+import { canSend, type DraftStore, sendButton } from '../../lib/coordinator-draft.ts';
+import { unsettled } from '../../lib/coordinator-outbox.ts';
+import { pointedComments } from '../../lib/coordinator-annotations.ts';
+import { storedArtifact } from '../../lib/coordinator-artifacts.ts';
+import { filesSaidText, pastReviews } from '../../lib/coordinator-reviews.ts';
+import { quotedMessages, replyHold, type ReplyTarget, replyTarget, replyTo } from '../../lib/coordinator-refs.ts';
 import {
   COMMANDS,
   type CommandKey,
@@ -62,6 +70,7 @@ import {
 import {
   type ActionRow,
   asksQuestion,
+  asksReview,
   countWords,
   sentDirectTo,
   talkWords,
@@ -70,6 +79,7 @@ import {
   firstLine,
   heldWords,
   isCancelled,
+  onlyShelved,
   pendingSwitchRequest,
   retriedStops,
   systemDetail,
@@ -84,16 +94,18 @@ import {
   withGaps,
 } from '../../lib/coordinator-thread.ts';
 import { restartWords, type ThreadRestart } from '../../lib/coordinator-restart.ts';
+import { MODELS_CHANGED_NOTE } from '../../lib/coordinator-models.ts';
 import { workerFacts } from '../../lib/coordinator-work.ts';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
 import { routerAuthWarning } from '../../lib/claude-provider.ts';
-import { commandFailure } from '../../lib/coordinator-error.ts';
+import { commandFailure, errorWords } from '../../lib/coordinator-error.ts';
 import { reminderBar } from '../../lib/coordinator-reminders.ts';
 import { issueCall, workerCallLine } from '../../lib/coordinator-issue-card.ts';
 import { firstMessage } from '../../lib/deck-work.ts';
 import { cardState, latestRecap, type RecapState, recapState } from '../../lib/coordinator-recap.ts';
 import { timeMarks } from '../../lib/coordinator-time-marks.ts';
 import { myMessages, newBelow } from '../../lib/coordinator-my-messages.ts';
+import { MessageSearch } from '../../lib/coordinator-search.ts';
 import { redrawn } from '../../lib/redraws.ts';
 import type { CoordinatorActions, CoordinatorWork } from './CoordinatorWorkPage.tsx';
 import { ArtifactChips } from './Artifacts.tsx';
@@ -101,18 +113,33 @@ import { CallFolds, FoldedCalls, useCallFolds } from './CallFold.tsx';
 import { useEntryState } from '../../app/entry-memory.ts';
 import { OpenIssueDialog } from './open-issue.ts';
 import { IssueCallCard } from './IssueCard.tsx';
-import { FileLinks, type MessageFileLinks } from './MessageFiles.tsx';
+import { FileLinks, type MessageFileLinks, Pictures } from './MessageFiles.tsx';
 import { HoverTip, ThreadTips } from './HoverTip.tsx';
-import { CopyReply, ThreadToday, TimeMarkLine, useToday, When } from './thread-time.tsx';
-import { MessageRail } from './MessageRail.tsx';
-import { MineButton, type MineReading, MineSheet } from './MyMessages.tsx';
+import { CopyReply, ThreadToday, TimeMarkLine, useToday, When, WhenRoom } from './thread-time.tsx';
 import {
+  AnnotationBoxes,
+  createTaps,
+  Pointing,
+  Replyable,
+  ReplyBox,
+  ReplyButton,
+  Replying,
+  ReplyStrip,
+} from './Reply.tsx';
+import { MessageRail } from './MessageRail.tsx';
+import { PendingNote, PendingSaid, Sending, showPending, useOutgoing, useOwnPictures } from './PendingSaid.tsx';
+import { RetryLine } from './RetryLine.tsx';
+import { entryPlace, FoundAt, useFound } from './FoundAt.tsx';
+import { SearchBack, SearchButton, type Searching, SearchSheet } from './SearchMessages.tsx';
+import {
+  Artifacts,
   Ic,
   Inline,
   LiveWorkers,
   MentionWorker,
   NamedWords,
   Rich,
+  ShortRef,
   submits,
   useNamedWorkers,
   WorkerLabel,
@@ -123,13 +150,16 @@ import { useKept, useStable, useStableOptional } from './stable.ts';
 import { draftFiles, useDraft } from './use-draft-store.ts';
 import { failureWords } from './AnswerPanel.tsx';
 import { AskBar, GroupCard } from './QuestionCard.tsx';
+import { ProposalTag } from './ProposedQuestions.tsx';
 import { QuotaButton, QuotaLayer } from './QuotaButton.tsx';
 import { OverviewCard, Overviews } from './OverviewCard.tsx';
 import { RecapCard, Recaps } from './RecapCard.tsx';
 import { type CommandItem, CommandMenu, type RecapSending, RecapStart } from './RecapStart.tsx';
 import { ToolName, useDebug } from './DebugCalls.tsx';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
+import { paths } from '@/app/paths.ts';
 import { captureFeedback } from '@/app/FeedbackButton.tsx';
+import { underDialog, useShortcut } from '@/app/shortcuts.tsx';
 import { useFeedback } from '@/components/Feedback.tsx';
 import { TitleMenu } from './TitleMenu.tsx';
 import { useScrollAnchor } from './use-scroll-anchor.ts';
@@ -142,7 +172,11 @@ import { useComposerFiles, useComposition } from './composer-files.tsx';
 // far the user has read (use-thread-read.ts), each on its own terms.
 
 /** A question card, its source reply, or any entry (a Recap's source). A new token allows repeated visits. */
-export type QuestionJump = { token: number } & ({ n: number } | { reply: number } | { entry: number });
+export type QuestionJump = { token: number } & (
+  | { n: number }
+  | { reply: number }
+  | { entry: number; center?: boolean }
+);
 
 const NO_GAPS: readonly number[] = [];
 const NO_WORKERS: readonly WorkerView[] = [];
@@ -150,19 +184,6 @@ const NO_WORKERS: readonly WorkerView[] = [];
 /** The blocks that have a card, by number, with its state. */
 function cardsOf(each: readonly { n: number; state: RecapState | null }[]): ReadonlyMap<number, RecapState> {
   return new Map(each.flatMap(({ n, state }) => (state ? [[n, state] as const] : [])));
-}
-
-/** Where an entry is drawn: its own place, the line holding it, else what comes next after it. */
-function entryPlace(root: HTMLElement, seq: number): HTMLElement | null {
-  const own =
-    root.querySelector<HTMLElement>(`.th-entry[data-anchor="${seq}"]`) ??
-    root.querySelector<HTMLElement>(`[data-anchor="${seq}"],[data-holds~="${seq}"]`);
-  if (own) return own;
-  const after = [...root.querySelectorAll<HTMLElement>('[data-anchor]')].filter((node) => +node.dataset.anchor! > seq);
-  return after.reduce<HTMLElement | null>(
-    (first, node) => (first && +first.dataset.anchor! <= +node.dataset.anchor! ? first : node),
-    null,
-  );
 }
 
 /** What of the Thread is not drawn: still being read, failed, or there to be asked for. */
@@ -177,6 +198,8 @@ export interface ThreadReading {
   /** Seqs after which a stretch is not loaded. */
   gaps?: readonly number[];
   onGap?: (after: number) => void;
+  /** The first seq of the stretch that reaches the Thread's end; absent while that is not read. */
+  endFrom?: number;
   /** Only history is loaded and the Thread went on. */
   hasNewer?: boolean;
   onNewer?: () => void;
@@ -184,6 +207,8 @@ export interface ThreadReading {
   onFull?: (seq: number) => void;
   /** Reads the stretch holding entry `seq`: a group card gone to that is not loaded. */
   onAt?: (seq: number) => void;
+  /** The same, for whoever says itself how it went: rejects when it could not be read. */
+  load?: (seq: number) => Promise<void>;
   /** The block the user came for: scrolled to once. */
   focusBlock?: number | null;
   /** Changes when the user comes for the same block again. */
@@ -213,8 +238,8 @@ interface Props extends CoordinatorActions {
   onSend: () => void;
   /** Sends a command (`/recap`, `/overview`) past the draft; without it none can be asked. */
   onCommand?: RecapSending['send'];
-  /** Takes the reader to an entry of the Thread. */
-  onEntry?: (seq: number) => void;
+  /** Takes the reader to an entry of the Thread; `center`: to the middle of what is in view. */
+  onEntry?: (seq: number, center?: boolean) => void;
   readEntry?: (seq: number) => Promise<ThreadEntry>;
   /** The Worker the last words from the input went straight to, said under it. */
   sentTo?: string | null;
@@ -272,8 +297,11 @@ export function ThreadColumn({
   routerPending,
   threshold,
   onReloadPreference,
+  onQuotaAlerts,
   onSwitchRouterModel,
   onSwitchRouter,
+  onSearch,
+  onShelve,
 }: Props) {
   const { title, life, router, entries, blocks, workers: live } = work;
   // What the blocks are handed stays the same object while its content does, so that a block that did not
@@ -309,6 +337,11 @@ export function ThreadColumn({
   // A reader who only has history keeps their place: nothing there is the end to follow.
   const historyOnly = reading.hasNewer === true;
   const followPx = historyOnly ? -1 : 24;
+  // The words on their way stand at the Thread's end: not while that end is not loaded.
+  const { sendKey, rows: outgoing } = useOutgoing();
+  const { endFrom } = reading;
+  const unread = useMemo(() => unsettled(outgoing, entries, endFrom), [outgoing, entries, endFrom]);
+  const pending = historyOnly ? [] : unread;
   // Only the open tray's own group can take a reader back to the submitted answer.
   // A late receipt for another group must leave the current reading position alone.
   const last = entries.at(-1);
@@ -329,7 +362,10 @@ export function ThreadColumn({
   // A Recap or an Overview asked for from here is what the user wants to see next, wherever they were reading.
   // Their other words, and one asked for elsewhere, leave them where they are. The Server says which is which.
   const [saidAfter, setSaidAfter] = useState<number | null>(null);
-  const said = () => setSaidAfter(last?.seq ?? 0);
+  const said = () => {
+    setSaidAfter(last?.seq ?? 0);
+    endSearch();
+  };
   const recapSaid =
     saidAfter === null
       ? undefined
@@ -382,7 +418,7 @@ export function ThreadColumn({
     moved();
   }, [follow, followPx, moved]);
   // 「回到最新」 (02-work.md「跟随」): more than half a screen from the end it shows; anything not the user's own
-  // arriving while they are away from the end turns it into 「有新内容」. Away from the end is kept from the seq
+  // arriving while they are away from the end turns the same button blue. Away from the end is kept from the seq
   // that was last when they left it.
   const [away, setAway] = useState<{ far: boolean; from: number | null }>({ far: false, from: null });
   const lastSeq = useRef(0);
@@ -410,12 +446,19 @@ export function ThreadColumn({
   // Reading the latest from history, the reader goes to its end once it is in.
   const latestAsked = useRef(false);
   const toLatest = () => {
+    endSearch();
     if (!historyOnly) {
       follow.end();
       return measureAway();
     }
     latestAsked.current = true;
     reading.onNewer?.();
+  };
+  const toPending = (sendId: string) => {
+    toLatest();
+    if (historyOnly || !showPending(scroll.current, sendId)) return;
+    arrived();
+    measureAway();
   };
   useLayoutEffect(() => {
     if (historyOnly || !latestAsked.current) return;
@@ -439,6 +482,7 @@ export function ThreadColumn({
   const focused = useRef<string | null>(null);
   const sought = useRef(0);
   const reached = useRef(0);
+  const [landed, setLanded] = useState(0);
   useLayoutEffect(
     () => () => {
       focused.current = null;
@@ -482,12 +526,15 @@ export function ThreadColumn({
           ));
     if (!element || !card || reached.current === jump.token) return;
     reached.current = jump.token;
+    setLanded(jump.token);
     if (!('n' in jump)) {
       card.tabIndex = -1;
       if (held.truncated) reading.onFull?.(target);
     }
     // The column alone scrolls: scrollIntoView would also move a narrow window sideways.
-    element.scrollTop += card.getBoundingClientRect().top - element.getBoundingClientRect().top - 24;
+    // A message replied to goes to the middle, unless it is taller than what is in view.
+    const above = 'entry' in jump && jump.center ? (element.clientHeight - card.offsetHeight) / 2 : 24;
+    element.scrollTop += card.getBoundingClientRect().top - element.getBoundingClientRect().top - Math.max(24, above);
     arrived();
     card.dataset.lit = '';
     card.addEventListener('blur', () => delete card.dataset.lit, { once: true });
@@ -498,6 +545,20 @@ export function ThreadColumn({
   useLayoutEffect(() => {
     if (toggled) follow.settle();
   }, [toggled, follow]);
+  // Which message the phone has the actions open under. What opens grows below the message: the follower must not
+  // pull it up to the end, and a message in view with its actions out of it is moved up to show them.
+  const [taps] = useState(createTaps);
+  const tapped = useSyncExternalStore(taps.subscribe, taps.get);
+  useLayoutEffect(() => {
+    follow.settle();
+    const view = scroll.current;
+    const box = tapped === null ? null : view?.querySelector('[data-tap].sel')?.getBoundingClientRect();
+    if (!view || !box) return;
+    const over = box.bottom + 8 - view.getBoundingClientRect().bottom;
+    if (over <= 0 || box.height + 8 > view.clientHeight) return;
+    view.scrollTop += over;
+    moved();
+  }, [tapped, follow, moved]);
   const [desktopMenu, setMenu] = useState(false);
   const feedback = useFeedback();
   const debug = !!useDebug();
@@ -571,35 +632,93 @@ export function ThreadColumn({
     });
   });
   const toEntry = useStableOptional(onEntry);
-  // 「我的消息」: the rail and the list read one list. On the phone a pick waits for the layer to close: the
-  // Thread is inert under it.
+  // Replying: picked in the Thread, kept in the input's draft, which takes the focus in the same tap (iOS wants that).
+  const reply = useStable((target: ReplyTarget) => {
+    taps.set(null);
+    drafts.reply(draftKey, target);
+    routerInput.current?.focus({ preventScroll: true });
+  });
+  const replying = useMemo(
+    () => (ended ? null : { phone, drafts, draftKey, pick: reply, taps }),
+    [ended, phone, drafts, draftKey, reply, taps],
+  );
+  const quoted = useKept(useMemo(() => quotedMessages(entries), [entries]));
+  // Read once each: what a message says does not change.
+  const named = useRef(new Map<number, Promise<ReplyTarget | null>>());
+  const nameEntry = useStableOptional(
+    readEntry &&
+      ((seq: number) => {
+        const asked = named.current.get(seq) ?? readEntry(seq).then(replyTarget);
+        named.current.set(seq, asked);
+        asked.catch(() => named.current.delete(seq));
+        return asked;
+      }),
+  );
+  const loadEntry = useStableOptional(reading.load);
+  const pointing = useMemo(
+    () => ({ quoted, read: nameEntry, load: loadEntry, go: toEntry && ((seq: number) => toEntry(seq, true)) }),
+    [quoted, nameEntry, loadEntry, toEntry],
+  );
+  const past = useKept(useMemo(() => pastReviews(entries, work.reviews), [entries, work.reviews]));
+  const requested = useMemo(() => ({ past, ended }), [past, ended]);
+  // The rail's ticks, of what is read.
   const mineList = useMemo(() => myMessages(entries, questions), [entries, questions]);
-  const [mineOpen, setMineOpen] = useState(false);
-  const [mineMarked, setMineMarked] = useState<number | null>(null);
-  const [picking, setPicking] = useState<number | null>(null);
-  const mineLayer = mobile?.layer === 'mine';
-  useEffect(() => {
-    if (picking === null || mineLayer) return;
-    setPicking(null);
-    toEntry?.(picking);
-  }, [picking, mineLayer, toEntry]);
   const pickMine = useStable((seq: number) => toEntry?.(seq));
-  const openMine = useStable(() => setMineOpen(true));
-  const mine: MineReading = {
-    list: mineList,
-    older: !!reading.hasOlder,
-    onOlder: reading.onOlder,
-    onPick: pickMine,
-    onMark: setMineMarked,
+  // 「搜索消息」, over the whole history. The search outlives its list once the reader went to a result, until they
+  // are back at the end, say something or end it.
+  const ask = useStableOptional(onSearch);
+  const [search] = useState(() => new MessageSearch((input, signal) => ask!(input, signal), errorWords));
+  const [searchOpen, setSearchOpen] = useState(false);
+  // Where the keyboard was as the search was opened by its key.
+  const searchFrom = useRef<HTMLElement | null>(null);
+  const searchByKey = () => {
+    if (underDialog(scroll.current)) return false;
+    if (!searchOpen && document.activeElement instanceof HTMLElement) searchFrom.current = document.activeElement;
+    setSearchOpen(!searchOpen);
+    // Pressed again, it is the browser's own find.
+    return !searchOpen;
   };
+  useShortcut('f', searchByKey, !mobile && onSearch !== undefined);
+  const [searchMarked, setSearchMarked] = useState<number | null>(null);
+  const searchLayer = mobile?.layer === 'search';
+  const [found, setFound] = useFound({
+    wait: searchLayer,
+    token: jump?.token ?? 0,
+    entries,
+    items: view,
+    gaps,
+    hasNewer: historyOnly,
+    onAt,
+    onEntry,
+    onWorker,
+  });
+  const endSearch = () => {
+    search.over();
+    setFound(null);
+  };
+  const searching: Searching = {
+    search,
+    onPick: useStable((hit: CoordinatorSearchHit) => {
+      search.go(hit);
+      setFound({ hit, query: search.view.text });
+    }),
+    onMark: useStable((seq: number | null) =>
+      setSearchMarked(mineList.some((message) => message.seq === seq) ? seq : null),
+    ),
+  };
+  // From the rail it is the user's own messages from the start, whatever was looked for before.
+  const openMine = useStable(() => {
+    endSearch();
+    setSearchOpen(true);
+  });
   const read = useStableOptional(readEntry);
-  const ask = useStableOptional(askCommand);
+  const command = useStableOptional(askCommand);
   const askNow = useStableOptional(askOverview);
   const onToggled = useCallback(() => setToggled((times) => times + 1), []);
   const recapLatest = latestRecap(states, {
     beyond: historyOnly && (work.recap?.previous?.seq ?? 0) > (last?.seq ?? 0),
   });
-  const recapAgain = ended || again ? undefined : ask;
+  const recapAgain = ended || again ? undefined : command;
   const recaps = useMemo(
     () => ({
       cards: recapCards,
@@ -618,9 +737,12 @@ export function ThreadColumn({
   const overviewLatest = latestRecap(overviewStates, {
     beyond: historyOnly && (work.overviewCard?.previous?.seq ?? 0) > (last?.seq ?? 0),
   });
-  const { tasks, flags } = work;
-  const overviewNow = useMemo(() => ({ tasks, questions, flags }), [tasks, questions, flags]);
-  const overviewAgain = ended || queuedFor('overview') ? undefined : ask;
+  const { tasks, flags, reviews, artifacts } = work;
+  const overviewNow = useMemo(
+    () => ({ tasks, questions, flags, reviews, artifacts }),
+    [tasks, questions, flags, reviews, artifacts],
+  );
+  const overviewAgain = ended || queuedFor('overview') ? undefined : command;
   const overviews = useMemo(
     () => ({
       cards: overviewCards,
@@ -725,11 +847,12 @@ export function ThreadColumn({
               }}
               routerBusy={router.state === 'processing' || waiting > 0}
               onClose={() => (mobile ? mobile.close() : setMenu(false))}
-              onMine={mobile ? () => mobile.open('mine', undefined, true) : undefined}
+              onSearch={mobile && onSearch ? () => mobile.open('search', undefined, true) : undefined}
               onRename={onRename}
               onEnd={onEnd}
               onReopen={onReopen}
               onReloadPreference={onReloadPreference}
+              onQuotaAlerts={onQuotaAlerts}
               onSwitchRouterModel={onSwitchRouterModel}
               onSwitchRouter={onSwitchRouter}
               routerPending={routerPending}
@@ -740,12 +863,11 @@ export function ThreadColumn({
           {mobile?.layer === 'quota' && work.quota && (
             <QuotaLayer quota={work.quota} now={now} onClose={mobile.close} />
           )}
-          {mobile && mineLayer ? (
-            <MineSheet
-              {...mine}
-              onMark={undefined}
-              onPick={(seq) => {
-                setPicking(seq);
+          {mobile && searchLayer && onSearch ? (
+            <SearchSheet
+              search={search}
+              onPick={(hit) => {
+                searching.onPick(hit);
                 mobile.close();
               }}
               onClose={mobile.close}
@@ -754,7 +876,15 @@ export function ThreadColumn({
           <ReminderBar reminders={work.reminders ?? []} now={now} ended={ended} />
           {mobile && <Progress mobile={mobile} work={work} scroll={scroll} />}
           <div className="th-view">
-            <div className="scroll th-scroll" ref={scroll}>
+            <div
+              className="scroll th-scroll"
+              ref={scroll}
+              onClick={(event) => {
+                // Anywhere but on the message itself, which says for itself.
+                const on = (event.target as Element).closest<HTMLElement>('[data-tap]')?.dataset.tap;
+                if (on !== String(taps.get())) taps.set(null);
+              }}
+            >
               <div className="th" ref={content}>
                 {reading.error ? (
                   <div className="th-more" role="alert">
@@ -777,7 +907,7 @@ export function ThreadColumn({
                   <p className="empty" role="status">
                     正在读 Thread
                   </p>
-                ) : items.length === 0 ? (
+                ) : items.length === 0 && pending.length === 0 ? (
                   <div className="th-empty">
                     <p className="h">对 Coordinator 说要做的事</p>
                     <p className="p">它把事情拆成 Task，开 Worker 去做；要你定的会问你。你不在时它接着推进。</p>
@@ -791,21 +921,40 @@ export function ThreadColumn({
                       <CallFolds.Provider value={folds}>
                         <Recaps.Provider value={recaps}>
                           <Overviews.Provider value={overviews}>
-                            {(folded ? foldPieces(items) : items).flatMap((item) => {
-                              // A folded line of calls takes the mark of its first piece.
-                              const first = isFold(item) ? item.rows[0]! : item;
-                              const mark = marks.get(first);
-                              return [
-                                mark ? <TimeMarkLine key={`m${itemKey(first)}`} mark={mark} /> : null,
-                                isFold(item) ? (
-                                  <div key={`f${item.seqs[0]}`} className="th-write th-calls">
-                                    <FoldedCalls fold={item}>{item.rows.map(piece)}</FoldedCalls>
-                                  </div>
-                                ) : (
-                                  piece(item)
-                                ),
-                              ];
-                            })}
+                            <Replying.Provider value={replying}>
+                              <Pointing.Provider value={pointing}>
+                                <Requested.Provider value={requested}>
+                                {(folded ? foldPieces(items) : items).flatMap((item) => {
+                                  // A folded line of calls takes the mark of its first piece.
+                                  const first = isFold(item) ? item.rows[0]! : item;
+                                  const mark = marks.get(first);
+                                  return [
+                                    mark ? <TimeMarkLine key={`m${itemKey(first)}`} mark={mark} /> : null,
+                                    isFold(item) ? (
+                                      <div key={`f${item.seqs[0]}`} className="th-write th-calls">
+                                        <FoldedCalls fold={item}>{item.rows.map(piece)}</FoldedCalls>
+                                      </div>
+                                    ) : (
+                                      piece(item)
+                                    ),
+                                  ];
+                                })}
+                                {pending.length > 0 ? (
+                                  <section className="th-batch th-out" aria-label="还没送到的消息">
+                                    <PendingSaid
+                                      rows={pending}
+                                      sendKey={sendKey}
+                                      field={routerInput}
+                                      side={(at) => <When at={at} />}
+                                      renderText={(part) => (
+                                        <Inline text={part} workers={workers} onWorker={worker} />
+                                      )}
+                                    />
+                                  </section>
+                                ) : null}
+                                </Requested.Provider>
+                              </Pointing.Provider>
+                            </Replying.Provider>
                           </Overviews.Provider>
                         </Recaps.Provider>
                       </CallFolds.Provider>
@@ -822,11 +971,29 @@ export function ThreadColumn({
                 scroll={scroll}
                 list={mineList}
                 older={!!reading.hasOlder}
-                marked={mineMarked}
+                marked={searchMarked}
                 onPick={pickMine}
                 onOlder={openMine}
               />
             )}
+            {found?.jump && found.jump.token === landed && jump?.token === landed ? (
+              <FoundAt
+                key={landed}
+                found={found}
+                at={found.jump.entry}
+                entry={entries.find((entry) => entry.seq === found.hit.seq)}
+                scroll={scroll}
+                content={content}
+                phone={phone}
+                arrived={arrived}
+                onFull={reading.onFull}
+                onWorker={onWorker}
+                onClose={() => setFound(null)}
+              />
+            ) : null}
+            {mobile ? (
+              <SearchBack search={search} onBack={() => mobile.open('search')} onOver={endSearch} />
+            ) : null}
             {showLatest ? (
               <button
                 type="button"
@@ -835,7 +1002,6 @@ export function ThreadColumn({
                 onClick={toLatest}
               >
                 <ArrowDown size={mobile ? 18 : 15} aria-hidden />
-                {news ? <span>有新内容</span> : null}
               </button>
             ) : null}
           </div>
@@ -880,10 +1046,14 @@ export function ThreadColumn({
               {/* The panel hangs above this line: right on top of the bar, over the Thread. */}
               {panel ? <div className="apn-anchor">{panel}</div> : null}
               {mobile ? (
-                <MobileActions mobile={mobile} work={work} now={now} />
+                <MobileActions mobile={mobile} work={work} now={now} onShelve={onShelve} />
               ) : ended ? null : (
-                <AskBar questions={questions} now={now} onOpen={onGroup} />
+                <>
+                  <ReviewAsks now={now} onShelve={onShelve} />
+                  <AskBar questions={questions} now={now} onOpen={onGroup} />
+                </>
               )}
+              <PendingNote rows={unread} drawn={!historyOnly} scroll={scroll} onShow={toPending} />
               {ended ? (
                 <div className="endbar">
                   <span>已经 end，只能看</span>
@@ -892,7 +1062,9 @@ export function ThreadColumn({
                       Reopen
                     </button>
                   ) : null}
-                  {mobile ? null : <MineButton {...mine} open={mineOpen} onOpenChange={setMineOpen} />}
+                  {mobile || !onSearch ? null : (
+                    <SearchButton {...searching} open={searchOpen} onOpenChange={setSearchOpen} from={searchFrom} />
+                  )}
                 </div>
               ) : (
                 <>
@@ -903,7 +1075,7 @@ export function ThreadColumn({
                     overview={askOverview ? { busy: overviewBusy, ask: askOverview } : undefined}
                     entries={entries}
                     now={now}
-                    empty={items.length === 0}
+                    empty={items.length === 0 && pending.length === 0}
                     drafts={drafts}
                     draftKey={draftKey}
                     onDraft={onDraft}
@@ -912,10 +1084,16 @@ export function ThreadColumn({
                       said();
                       onSend();
                     }}
+                    onReply={(target) => drafts.reply(draftKey, target)}
+                    onReplied={toEntry && ((seq) => toEntry(seq, true))}
                     attachments={attachments}
                     workers={live}
                     sentTo={sentTo}
-                    mine={mobile ? undefined : { ...mine, open: mineOpen, onOpenChange: setMineOpen }}
+                    search={
+                      mobile || !onSearch
+                        ? undefined
+                        : { ...searching, open: searchOpen, onOpenChange: setSearchOpen, from: searchFrom }
+                    }
                   />
                 </>
               )}
@@ -1247,10 +1425,14 @@ const ThreadPiece = memo(function ThreadPiece({
       </Entry>
     );
   if (item.kind === 'between')
-    return asksQuestion(item.entry) ? (
+    return asksQuestion(item.entry) || asksReview(item.entry) ? (
       <div data-anchor={item.entry.seq}>
         <ToolName entry={item.entry} />
-        <AskedAt entry={item.entry} workers={workers} onWorker={onWorker} asked={asked} ended={ended} />
+        {asksReview(item.entry) ? (
+          <ReviewCard entry={item.entry} />
+        ) : (
+          <AskedAt entry={item.entry} workers={workers} onWorker={onWorker} asked={asked} ended={ended} />
+        )}
       </div>
     ) : (
       <BetweenRow
@@ -1264,7 +1446,7 @@ const ThreadPiece = memo(function ThreadPiece({
     );
   if (item.kind === 'queued')
     return (
-      <section className="th-batch" aria-label="排着">
+      <section className="th-batch th-queued" aria-label="排着">
         <span className="th-cap">{queuedCaption(life!, router!, countWords(item.entries))}</span>
         {item.rows.map(row)}
       </section>
@@ -1277,7 +1459,7 @@ const ThreadPiece = memo(function ThreadPiece({
       key={actionKey(row)}
       data-anchor={actionKey(row)}
       data-holds={row.kind === 'tools' ? row.entries.map((entry) => entry.seq).join(' ') : undefined}
-      data-call={row.kind === 'question' ? undefined : ''}
+      data-call={row.kind === 'question' || row.kind === 'review' ? undefined : ''}
     >
       {row.kind !== 'tools' && <ToolName entry={row.entry} />}
       <Action row={row} workers={workers} onWorker={onWorker} asked={asked} ended={ended} />
@@ -1321,14 +1503,18 @@ const ThreadPiece = memo(function ThreadPiece({
                 <i />
                 <i />
               </span>
-              <span>处理中</span>
+              {router!.retrying ? <RetryLine retry={router!.retrying} /> : <span>处理中</span>}
             </div>
           ) : null}
         </div>
       ) : null}
       {item.reply?.kind === 'router.turn_end' ? (
         <Entry entry={item.reply} onFull={onFull}>
-          <div className="reply-wrap">
+          <Replyable
+            entry={item.reply}
+            className="reply-wrap"
+            other={item.reply.truncated ? undefined : { copy: item.reply.content.reply }}
+          >
             <div className="reply">
               <Rich text={item.reply.content.reply} workers={workers} onWorker={onWorker} />
             </div>
@@ -1336,8 +1522,9 @@ const ThreadPiece = memo(function ThreadPiece({
             <div className="rfoot">
               <When at={item.reply.at} />
               {item.reply.truncated ? null : <CopyReply text={item.reply.content.reply} />}
+              <ReplyButton entry={item.reply} />
             </div>
-          </div>
+          </Replyable>
         </Entry>
       ) : null}
     </article>
@@ -1448,7 +1635,7 @@ function Input({
                 <Fragment key="one">{line.words}</Fragment>
               ) : (
                 <div key={line.n} className="ub-line">
-                  <span className="id">Q{line.n}</span>
+                  <ShortRef id={`Q${line.n}`} />
                   {line.words}
                 </div>
               ),
@@ -1471,79 +1658,43 @@ function Input({
   }
   if (entry.kind === 'user.message') return <Said entry={entry} workers={workers} onWorker={onWorker} />;
   if (entry.kind === 'worker.message') {
+    const open = () => onWorker(entry.from, entry.session?.n);
     return (
-      <div className="th-row worker-message">
-        <Ic name="in" />
-        <div className="bd">
-          <div className="ln">
-            <WorkerName
-              className="who"
-              name={entry.from}
-              workers={workers}
-              onWorker={(name) => onWorker(name, entry.session?.n)}
-            />
-            {entry.to && entry.to !== 'router' ? (
-              <>
-                <span>发给</span>
-                <WorkerName
-                  className="who"
-                  name={entry.to}
-                  workers={workers}
-                  onWorker={(name) => onWorker(name, entry.inputSession?.n)}
-                />
-              </>
-            ) : (
-              <span>回合中发出，当时仍在工作</span>
-            )}
+      <Replyable entry={entry} className="rw" other={{ open }}>
+        <div className="th-row worker-message">
+          <Ic name="in" />
+          <div className="bd">
+            <div className="ln">
+              <WorkerName
+                className="who"
+                name={entry.from}
+                workers={workers}
+                onWorker={(name) => onWorker(name, entry.session?.n)}
+              />
+              {entry.to && entry.to !== 'router' ? (
+                <>
+                  <span>发给</span>
+                  <WorkerName
+                    className="who"
+                    name={entry.to}
+                    workers={workers}
+                    onWorker={(name) => onWorker(name, entry.inputSession?.n)}
+                  />
+                </>
+              ) : (
+                <span>回合中发出，当时仍在工作</span>
+              )}
+            </div>
+            <LongWords seq={entry.seq} text={entry.content.text} />
           </div>
-          <LongWords seq={entry.seq} text={entry.content.text} />
-        </div>
-        <When at={entry.at} />
-      </div>
-    );
-  }
-  if (entry.kind === 'worker.turn_end') {
-    const git = entry.content.git;
-    const task = entry.links.find((link) => /^T\d+$/.test(link));
-    const submitted = entry.content.artifacts ?? [];
-    const row = (
-      <button type="button" className="th-row turn-end" onClick={() => onWorker(entry.from)}>
-        <Ic name="in" />
-        <span className="bd">
-          <span className="ln">
-            <WorkerName className="who" name={entry.from} workers={workers} />
-            {task ? <span className="tid">{task}</span> : null}
-            <span className="t ex">{excerpt(entry.content.reply)}</span>
-          </span>
-        </span>
-        <span className="end">
-          {git && (git.headChanged || git.dirty > 0) ? (
-            <span className="git">
-              <Ic name="branch" />
-              {git.headChanged && git.branch ? (
-                <HoverTip tip={git.branch} named>
-                  <span className="branch">{git.branch}</span>
-                </HoverTip>
-              ) : null}
-              {git.headChanged ? <span className="commit">· {git.head?.slice(0, 7)}</span> : null}
-              {git.dirty > 0 ? <span className="dirty">有未提交的改动</span> : null}
-            </span>
-          ) : null}
+          <ReplyButton entry={entry} />
           <When at={entry.at} />
-        </span>
-      </button>
-    );
-    if (submitted.length === 0) return row;
-    // What the turn submitted, under its reply: however many, the Thread grows by these tags only (D271).
-    return (
-      <>
-        {row}
-        <div className="th-files">
-          <ArtifactChips items={submitted} max={2} label={`${entry.from} 这一回合交的文件`} />
         </div>
-      </>
+      </Replyable>
     );
   }
+  if (entry.kind === 'worker.turn_end')
+    return <TurnEnd entry={entry} workers={workers} onWorker={onWorker} questions={asked.questions} />;
   return (
     <div className={`th-row${systemWraps(entry) ? ' wraps' : ''}`}>
       <Ic name="clock" />
@@ -1551,7 +1702,7 @@ function Input({
         <span className="ln">
           <span className="who">系统</span>
           <span className="t">
-            <NamedWords text={systemWords(entry)} workers={workers} onWorker={onWorker} />
+            <SystemLine entry={entry} text={systemWords(entry)} workers={workers} onWorker={onWorker} />
           </span>
         </span>
         <SystemDetail entry={entry} />
@@ -1560,6 +1711,86 @@ function Input({
         <When at={entry.at} />
       </span>
     </div>
+  );
+}
+
+/**
+ * A Worker's reply at the end of its turn, one line that opens its session; what the turn submitted under it. The ↩
+ * stands over the line's end, not in it: a button is not put in another. On the phone, where a tap opens the
+ * actions, the line is no button and its name alone opens the session.
+ */
+function TurnEnd({
+  entry,
+  workers,
+  onWorker,
+  questions,
+}: {
+  entry: ThreadEntry & { kind: 'worker.turn_end' };
+  workers: readonly WorkerView[];
+  onWorker: (name: string, session?: number) => void;
+  questions: readonly CoordinatorQuestion[];
+}) {
+  const replying = useContext(Replying);
+  const { git, artifacts: submitted = [], proposed } = entry.content;
+  const task = entry.links.find((link) => /^T\d+$/.test(link));
+  const able = replying !== null && replyTarget(entry) !== null;
+  const taps = able && replying.phone;
+  const open = () => onWorker(entry.from);
+  const line = (
+    <>
+      <Ic name="in" />
+      <span className="bd">
+        <span className="ln">
+          <WorkerName className="who" name={entry.from} workers={workers} onWorker={taps ? open : undefined} />
+          {task ? <span className="tid">{task}</span> : null}
+          <span className="t ex">{excerpt(entry.content.reply)}</span>
+        </span>
+      </span>
+      <span className="end">
+        {git && (git.headChanged || git.dirty > 0) ? (
+          <span className="git">
+            <Ic name="branch" />
+            {git.headChanged && git.branch ? (
+              <HoverTip tip={git.branch} named>
+                <span className="branch">{git.branch}</span>
+              </HoverTip>
+            ) : null}
+            {git.headChanged ? <span className="commit">· {git.head?.slice(0, 7)}</span> : null}
+            {git.dirty > 0 ? <span className="dirty">有未提交的改动</span> : null}
+          </span>
+        ) : null}
+        {able ? <span className="rp-room" aria-hidden /> : null}
+        <When at={entry.at} />
+      </span>
+    </>
+  );
+  return (
+    <>
+      <Replyable entry={entry} className="rw" other={{ open }}>
+        {taps ? (
+          <div className="th-row turn-end">{line}</div>
+        ) : (
+          <>
+            <button type="button" className="th-row turn-end" onClick={open}>
+              {line}
+            </button>
+            {able ? (
+              <span className="rp-over">
+                <ReplyButton entry={entry} />
+                <WhenRoom at={entry.at} />
+              </span>
+            ) : null}
+          </>
+        )}
+      </Replyable>
+      {/* What the turn submitted, under its reply: however many, the Thread grows by these tags only (D271). */}
+      {submitted.length > 0 ? (
+        <div className="th-files">
+          <ArtifactChips items={submitted} max={2} reminds label={`${entry.from} 这一回合交的文件`} />
+        </div>
+      ) : null}
+      {proposed?.length ? <ProposalTag seq={entry.seq} ids={proposed} questions={questions} /> : null}
+    </>
   );
 }
 
@@ -1643,8 +1874,30 @@ function RestartRow({
   );
 }
 
-/** The words a system record carries beyond its line, each whole (the due reminders'). */
+/** What a system record says. That the models changed marks the names in its lines, a role's not being a Worker's. */
+function SystemLine({ entry, text, ...named }: { entry: ThreadEntry } & ComponentProps<typeof NamedWords>) {
+  if (!isModelsChanged(entry)) return <NamedWords text={text} {...named} />;
+  return text.split('\n').map((line, index) => (
+    <span key={index} className="line">
+      <Inline text={line} workers={NO_WORKERS} />
+    </span>
+  ));
+}
+
+const isModelsChanged = (entry: ThreadEntry) =>
+  entry.kind === 'system.event' && entry.content.event === 'models_changed';
+
+/**
+ * The words a system record carries beyond its line, each whole (the due reminders'), or what the change of
+ * models it tells of does not touch.
+ */
 function SystemDetail({ entry }: { entry: ThreadEntry }) {
+  if (isModelsChanged(entry))
+    return (
+      <span className="note">
+        {MODELS_CHANGED_NOTE} <Link to={paths.models()}>模型页面</Link>
+      </span>
+    );
   return systemDetail(entry).map((text, index) => (
     <span key={index} className="full">
       {text}
@@ -1669,6 +1922,7 @@ function Action({
   const live = useContext(LiveWorkers) ?? workers;
   if (row.kind === 'question')
     return <AskedAt entry={row.entry} workers={workers} onWorker={onWorker} asked={asked} ended={ended} />;
+  if (row.kind === 'review') return <ReviewCard entry={row.entry} />;
   if (row.kind === 'issue') return <IssueCallCard entry={row.entry} call={row.call} />;
   // What it was opened with, the role's defaults included, is in its registration, not in the call.
   const opened = row.kind === 'open_worker' ? live.find((worker) => worker.name === row.name) : undefined;
@@ -1756,7 +2010,8 @@ function Action({
 }
 
 /**
- * The user's words: the bubble, each placeholder of a file as its name; the files under it; and under
+ * The user's words, or what they did with files and said of them whole (「LGTM A3-2 搜索接口的 plan」): the bubble, each
+ * placeholder of a file as its name; the files under it; and under
  * them, while the files are still being put on the device or once they never were, what became of the
  * words (API 92). Files alone with blank words have no bubble.
  */
@@ -1772,11 +2027,25 @@ function Said({
   const held = heldWords(entry);
   const start = firstMessage(entry);
   const showIssue = useContext(OpenIssueDialog);
-  const text = start?.text ?? entry.content.text;
+  const { list } = useContext(Artifacts);
+  if (onlyShelved(entry)) return <ShelvedLine entry={entry} />;
+  const said = filesSaidText(entry, (id) => storedArtifact(id, list)?.title);
+  const text = start?.text ?? [entry.content.text, said].filter(Boolean).join('\n');
   // Cancelled, they went to nobody.
   const direct = isCancelled(entry) ? null : sentDirectTo(entry);
+  const replied = replyTo(entry);
+  // Just drawn here as words on their way: the bubble fills once, going on where it is when the row moves
+  // (from those that wait into the Router's turn), and its pictures stay until the host's are read.
+  const { sendId } = entry;
+  const outbox = useContext(Sending)?.outbox;
+  const [filling] = useState(() => (sendId === undefined ? undefined : outbox?.filling(sendId)));
+  const picture = useOwnPictures(sendId);
   return (
-    <div className="ub-wrap">
+    <Pictures.Provider value={picture}>
+    <div
+      className={filling === undefined ? 'ub-wrap' : 'ub-wrap ub-fills'}
+      style={filling ? { animationDelay: `-${filling}ms` } : undefined}
+    >
       {start && (
         <div className="th-start">
           <div className="th-tags">
@@ -1807,7 +2076,7 @@ function Said({
           </div>
         </div>
       )}
-      {(!start || text || entry.truncated || !!entry.attachments?.length) && (
+      {((!start && !pointedComments(entry).length) || text || entry.truncated || !!entry.attachments?.length) && (
         <SentMessage
           text={text}
           at={entry.at}
@@ -1817,6 +2086,8 @@ function Said({
           renderText={(part) => <Inline text={part} issuesOnly={!!start} workers={workers} onWorker={onWorker} />}
         />
       )}
+      {replied === null ? null : <ReplyBox seq={replied} />}
+      <AnnotationBoxes entry={entry} />
       {direct ? (
         <span className="ub-to">
           直接发给了 <WorkerRef name={direct} workers={workers} onWorker={onWorker} />
@@ -1832,6 +2103,7 @@ function Said({
       ) : null}
       <CancelButton entry={entry} place="thread" />
     </div>
+    </Pictures.Provider>
   );
 }
 
@@ -1883,7 +2155,12 @@ function BetweenRow({
         {entry.kind === 'router.turn_end' ? (
           firstLine(entry.content.reply)
         ) : (
-          <NamedWords text={systemWords(entry, retried, switchPending)} workers={workers} onWorker={onWorker} />
+          <SystemLine
+            entry={entry}
+            text={systemWords(entry, retried, switchPending)}
+            workers={workers}
+            onWorker={onWorker}
+          />
         )}
         <SystemDetail entry={entry} />
       </span>
@@ -1921,8 +2198,8 @@ function CallRow({ entry, inProgress }: { entry: ThreadEntry; inProgress?: boole
 
 /**
  * Enter sends, Shift+Enter is a new line, Enter while picking characters in an IME does not count.
- * The draft and its send are the owner's (lib/coordinator-draft.ts): a draft waiting on a send does
- * not go again, whichever input it is typed in. Files come as on the issue form: pasted or dropped
+ * The draft and its send are the owner's (lib/coordinator-draft.ts): sent, the words leave it at once and stand at
+ * the Thread's end (PendingSaid.tsx), and the next ones can go. Files come as on the issue form: pasted or dropped
  * into the text, their placeholders where the caret is, or picked with 「添加附件」; the words go
  * once every file is uploaded, and may then be blank.
  *
@@ -1945,10 +2222,12 @@ function Composer({
   onDraft,
   onCompose,
   onSend,
+  onReply,
+  onReplied,
   attachments,
   workers,
   sentTo,
-  mine,
+  search,
 }: {
   field: RefObject<HTMLTextAreaElement | null>;
   mobile?: MobileWork;
@@ -1965,12 +2244,16 @@ function Composer({
   /** An input method began picking characters in the input (DraftStore.compose); call what it returns when done. */
   onCompose: () => () => void;
   onSend: () => void;
+  /** Has the words reply to a message; null: to none. */
+  onReply: (target: ReplyTarget | null) => void;
+  /** Takes the reader to the message replied to. */
+  onReplied?: (seq: number) => void;
   attachments?: boolean;
   workers: readonly WorkerView[];
   /** The Worker the last words went straight to, until the user types or sends again. */
   sentTo: string | null;
-  /** 「我的消息」 on the line under the input (the desktop's). */
-  mine?: ComponentProps<typeof MineButton>;
+  /** 「搜索消息」 on the line under the input (the desktop's). */
+  search?: ComponentProps<typeof SearchButton>;
 }) {
   const phone = !!mobile;
   // Read here, and not by the page: a key typed redraws the input alone.
@@ -1978,20 +2261,24 @@ function Composer({
   const box = useRef<HTMLDivElement>(null);
   // Where the caret is, for the candidates of an `@` or a `/` at the start.
   const [caret, setCaret] = useState(0);
-  const files = useComposerFiles(field, draft, onDraft, attachments ? draftFiles(drafts, draftKey, draft) : undefined, {
-    row: phone,
-    onCaret: setCaret,
-  });
+  const { outbox } = useOutgoing();
+  const files = useComposerFiles(
+    field,
+    draft,
+    onDraft,
+    attachments ? draftFiles(drafts, draftKey, draft, outbox) : undefined,
+    { row: phone, onCaret: setCaret },
+  );
   const composition = useComposition(onCompose);
   const { lastSelection } = files;
-  const hold = sendHold(draft);
   // With files, a button says how they go (KI-162).
   const button = phone ? undefined : sendButton(draft);
   // The words the candidates' list was closed on with Esc.
   const [dismissed, setDismissed] = useState<string | null>(null);
   // Closed only until the words change.
   if (dismissed !== null && dismissed !== draft.text) setDismissed(null);
-  const query = mentionQuery(draft.text, caret);
+  // A reply goes to the Coordinator alone: no names are offered.
+  const query = draft.reply ? null : mentionQuery(draft.text, caret);
   const offered = new Set<CommandKey>([
     ...(recap ? (['recap'] as const) : []),
     ...(overview ? (['overview'] as const) : []),
@@ -2049,8 +2336,12 @@ function Composer({
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // While the list is open, Enter picks a name: it does not send.
     if (listKeys(event)) return;
+    if (event.key === 'Escape' && draft.reply && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      return onReply(null);
+    }
     if (phone || !submits(event)) return;
-    if (!hasContent(draft) || hold !== undefined || draft.sending !== null) return;
+    if (!canSend(draft)) return;
     files.sent();
     onSend();
   };
@@ -2060,8 +2351,21 @@ function Composer({
     files.remember();
     setCaret(at.selectionStart);
   };
+  const replied = draft.reply;
+  const strip = replied ? (
+    <ReplyStrip
+      target={replied}
+      hold={replyHold(draft)}
+      onGo={onReplied && (() => onReplied(replied.seq))}
+      onCancel={() => {
+        onReply(null);
+        field.current?.focus({ preventScroll: true });
+      }}
+    />
+  ) : null;
   return (
     <>
+      {phone && strip}
       <Popover
         open={listing}
         onOpenChange={(open) => {
@@ -2069,7 +2373,12 @@ function Composer({
         }}
       >
         <PopoverAnchor asChild>
-          <div ref={box} className="composer" data-dragging={files.dragging || undefined}>
+          <div
+            ref={box}
+            className={`composer${replied && !phone ? ' replying' : ''}`}
+            data-dragging={files.dragging || undefined}
+          >
+            {!phone && strip}
             {phone && files.strip}
             {phone && files.iconPicker}
             {mobile && recap ? (
@@ -2092,11 +2401,13 @@ function Composer({
               aria-controls={listing ? listId : undefined}
               aria-activedescendant={listing ? optionId(candidates[at]!.name) : undefined}
               placeholder={
-                phone
-                  ? '对 Coordinator 说…'
-                  : empty
-                    ? '说要做的事，比如：给 Issue 加全文搜索，Server、Web、CLI 都要'
-                    : '说要做的事，或者问进展'
+                replied
+                  ? '回复这条，发给 Coordinator'
+                  : phone
+                    ? '对 Coordinator 说…'
+                    : empty
+                      ? '说要做的事，比如：给 Issue 加全文搜索，Server、Web、CLI 都要'
+                      : '说要做的事，或者问进展'
               }
               rows={1}
               value={draft.text}
@@ -2116,7 +2427,7 @@ function Composer({
                 type="button"
                 className="mob-send"
                 aria-label="发送消息"
-                disabled={!hasContent(draft) || hold !== undefined || draft.sending !== null}
+                disabled={!canSend(draft)}
                 onClick={() => {
                   files.sent();
                   onSend();
@@ -2164,7 +2475,7 @@ function Composer({
       ) : null}
       {!phone && (
         <div className="under">
-          <span className="ap" aria-disabled="true">
+          <span className="autopilot" aria-disabled="true">
             <span className="tr" />
             Autopilot
           </span>
@@ -2189,8 +2500,8 @@ function Composer({
               onPick={pick}
             />
           ) : null}
-          {mine ? <MineButton {...mine} anchor={box} /> : null}
-          {files.picker(mine ? undefined : 'ml-auto')}
+          {search ? <SearchButton {...search} anchor={box} /> : null}
+          {files.picker(search ? undefined : 'ml-auto')}
           {button ? (
             <button
               type="button"

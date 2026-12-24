@@ -148,6 +148,8 @@ export type {
   Issue,
   IssueAttachment,
   IssueCore,
+  IssueRef,
+  IssueRefsResponse,
   IssueRun,
   IssueState,
   IssueChoices,
@@ -249,9 +251,18 @@ export type {
   WorktreeProblem,
   WorktreeState,
   CoordinatorBlockResponse,
+  CoordinatorAcceptancePage,
+  CoordinatorAcceptancePageResponse,
+  CoordinatorPageKind,
+  CoordinatorPageMark,
+  CoordinatorPageResult,
+  CoordinatorPageShown,
+  CoordinatorArtifactAnnotationsResponse,
   CoordinatorArtifact,
   CoordinatorAttachment,
   CoordinatorBlockSummary,
+  CoordinatorCheckMute,
+  CoordinatorChecks,
   CoordinatorDecision,
   CoordinatorDetail,
   CoordinatorTaskDetail,
@@ -261,6 +272,7 @@ export type {
   CoordinatorOverviewCard,
   CoordinatorOverviewText,
   CoordinatorReadInput,
+  CoordinatorRef,
   CoordinatorRecap,
   CoordinatorRecapItem,
   CoordinatorReadResponse,
@@ -271,6 +283,7 @@ export type {
   CoordinatorListResponse,
   CoordinatorMessageInput,
   CoordinatorMessageResponse,
+  CoordinatorMessageReview,
   CoordinatorMeta,
   CoordinatorModelChoice,
   CreateCoordinatorInput,
@@ -282,8 +295,10 @@ export type {
   CoordinatorQuestionAnswerInput,
   CoordinatorQuestionGroupAnswerInput,
   CoordinatorQuestionGroupAnswerResponse,
+  CoordinatorQuestionGroupDetail,
   CoordinatorRenameResponse,
   CoordinatorRetryResponse,
+  CoordinatorReview,
   CoordinatorRouter,
   CoordinatorRouterMode,
   CoordinatorRouterReason,
@@ -295,6 +310,10 @@ export type {
   CoordinatorTaskVNext,
   CoordinatorThreadPage,
   CoordinatorThreadQuery,
+  CoordinatorSearchScope,
+  CoordinatorSearchInput,
+  CoordinatorSearchHit,
+  CoordinatorSearchResponse,
   CoordinatorUpdatedEvent,
   CoordinatorWorkerObservation,
   CoordinatorWorkerItemsResponseVNext,
@@ -318,6 +337,7 @@ export type {
   ReportLabel,
   ReportRewrite,
   ReportSubject,
+  SessionRetry,
 } from '@vibench/http';
 
 export interface Category {
@@ -329,4 +349,4 @@ export interface Category {
   position: number;
 }
 
-export type { AgentEntry, AgentModel } from '@vibench/http';
+export type { AgentEntry, AgentModel, AgentVersion } from '@vibench/http';

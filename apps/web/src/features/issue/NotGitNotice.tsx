@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { paths } from '@/app/paths.ts';
 import { useDevices, useProject } from '@/app/queries.ts';
 import { Button } from '@/components/ui/button';
+import { COPY_FAILED, copyText } from '@/lib/copy-text.ts';
 import { gitInitCommand, notGitText } from '@/lib/project-git.ts';
 
 export function NotGitNotice({ projectId }: { projectId: string }) {
@@ -13,10 +14,10 @@ export function NotGitNotice({ projectId }: { projectId: string }) {
   const command = gitInitCommand(project.path);
   async function copy() {
     try {
-      await navigator.clipboard.writeText(command);
+      await copyText(command);
       setCopied('已复制');
     } catch {
-      setCopied('无法自动复制，请选中命令后复制');
+      setCopied(COPY_FAILED);
     }
   }
   return (

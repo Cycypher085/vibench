@@ -4,12 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import {
+  crdArtifacts,
   crdAttachments,
   crdBatchAttempts,
   crdBatches,
   crdCoordinators,
   crdEntries,
   crdQuestions,
+  crdReviews,
   crdRouterSessions,
   crdWorkerSessions,
   crdWorkers,
@@ -330,7 +332,148 @@ describe('coordinator:inspect', () => {
     const flow = await inspect(C, 'flow');
     expect(flow).toMatch(/E:14 .*Q3.*临时目录.*Q4.*没回答/);
   });
+
+  it('shows the files the user was asked to review, and what they did with them; nothing on a database before that', async () => {
+    const path = join(tmp, 'reviews.sqlite');
+    const db = openDatabase(path);
+    const run = async (...args: string[]) =>
+      (
+        await command(process.execPath, [
+          join(import.meta.dirname, '../src/cli/coordinator-inspect.ts'),
+          C,
+          ...args,
+          '--db',
+          path,
+          '--device-db',
+          storePath,
+        ])
+      ).stdout;
+    const close = () => {
+      db.$client.exec('PRAGMA journal_mode = DELETE');
+      db.$client.close();
+    };
+    try {
+      seed(db);
+      seedReviews(db);
+    } finally {
+      close();
+    }
+    const summary = await run();
+    expect(summary).toContain('请用户审阅过或用户提过意见的文件：3 个');
+    expect(summary).toMatch(/A1-1 lgtm +总 plan（E:16，请求在 E:15）\n +要看什么：先后和范围/);
+    expect(summary).toMatch(/A2-1 shelved +第一期（E:16，请求在 E:15）/);
+    expect(summary).toMatch(/A3-1 comments +笔记（E:16）/);
+    const flow = await run('flow');
+    expect(flow).toMatch(/E:15 .*request_review artifacts=\["A1-1","A2-1"\] note=批准后开始做/);
+    expect(flow).toMatch(/E:16 .*user：LGTM A1-1；搁置 A2-1；对 A3-1 的意见「太长」；对 A4-2 的 C5 的意见「短一点」；对 A5-1 的 plan\/index.md 的意见「先做这个」；先这样/);
+    expect(JSON.parse(await run('--json')).reviews).toHaveLength(3);
+    expect(summary).toMatch(/验收页：1 份\n  A4-2 2 项做到了、1 项没验到、1 项要用户看  能看到新版本（x-advisor）\n +页上标着没核对上：C2 现在的原文\n/);
+    expect(summary).toMatch(/plan 页：1 份\n  A5-1 1 项打算做、1 项要用户看、1 项没把握、1 项这次不做  以后能看到新版本（x-advisor）\n +页上标着没核对上：C1 做完以后的图\n/);
+
+    const older = openDatabase(path);
+    older.$client.exec('DROP TABLE crd_reviews; ALTER TABLE crd_artifacts DROP COLUMN for_user; ALTER TABLE crd_artifacts DROP COLUMN page; ALTER TABLE crd_artifacts DROP COLUMN page_checks;');
+    older.$client.exec('PRAGMA journal_mode = DELETE');
+    older.$client.close();
+    expect(await run()).not.toMatch(/审阅|验收页|plan 页/);
+  });
 });
+
+/** Three files: one approved, one shelved, one nobody asked about commented on, all in one message. */
+function seedReviews(db: ReturnType<typeof openDatabase>) {
+  const file = (n: number, title: string, forUser: string | null) => ({
+    coordinatorId: C,
+    n,
+    version: 1,
+    title,
+    forUser,
+    worker: 'x-advisor',
+    sessionId: 'as_w',
+    turn: 1,
+    entry: 4,
+    path: `/repo/${n}.md`,
+    name: `${n}.md`,
+    mime: 'text/markdown',
+    size: 1,
+    sha256: String(n),
+    fileId: `cfl_${n}`,
+    createdAt: at(5),
+  });
+  const item = <T extends string>(id: string, result: T) => ({ id, title: id, result });
+  const page = {
+    format: 1 as const,
+    summary: '能看出有没有新版本。',
+    items: [item('C1', 'done'), item('C2', 'done'), item('C3', 'not_checked'), item('C5', 'needs_user')],
+  };
+  const planPage = {
+    format: 1 as const,
+    plan: '/repo/index.md',
+    summary: '现在看不出有没有新版本。',
+    items: [item('C1', 'planned'), item('C2', 'needs_user'), item('C3', 'unsure'), item('C4', 'left_out')],
+  };
+  db.insert(crdArtifacts)
+    .values([
+      file(1, '总 plan', '先后和范围'),
+      file(2, '第一期', null),
+      file(3, '笔记', null),
+      { ...file(4, '旧的一版', null), page },
+      {
+        ...file(4, '能看到新版本', 'C5'),
+        version: 2,
+        page,
+        pageChecks: { changedAt: {}, unmatched: [{ item: 'C2', side: 'now', kind: 'text' }] },
+      },
+      {
+        ...file(5, '以后能看到新版本', 'C2'),
+        page: planPage,
+        pageChecks: { changedAt: {}, unmatched: [{ item: 'C1', side: 'after', kind: 'image' }] },
+      },
+    ])
+    .run();
+  const artifacts = ['A1-1', 'A2-1'];
+  db.insert(crdEntries)
+    .values([
+      {
+        coordinatorId: C,
+        seq: 15,
+        at: at(11),
+        kind: 'router.call',
+        from: 'router',
+        links: artifacts,
+        content: { tool: 'request_review', args: { artifacts, note: '批准后开始做' }, result: 'Asked.' },
+      },
+      {
+        coordinatorId: C,
+        seq: 16,
+        at: at(12),
+        kind: 'user.message',
+        from: 'user',
+        to: 'router',
+        expects: 'reply',
+        links: [...artifacts, 'A3-1'],
+        content: {
+          text: '先这样',
+          review: [
+            { artifact: 'A1-1', verdict: 'lgtm' },
+            { artifact: 'A2-1', verdict: 'shelved' },
+          ],
+          refs: [
+            { to: 'A3-1', text: '太长' },
+            { to: 'A4-2', item: 'C5', text: '短一点' },
+            { to: 'A5-1', file: 'plan/index.md', quote: '一期', text: '先做这个' },
+          ],
+        },
+      },
+    ])
+    .run();
+  const review = { coordinatorId: C, version: 1, stateEntry: 16 };
+  db.insert(crdReviews)
+    .values([
+      { ...review, n: 1, state: 'lgtm', requestEntry: 15 },
+      { ...review, n: 2, state: 'shelved', requestEntry: 15 },
+      { ...review, n: 3, state: 'comments', requestEntry: null },
+    ])
+    .run();
+}
 
 function seed(db: ReturnType<typeof openDatabase>) {
   const opus = { agent: 'claude' as const, model: 'claude-opus-5-5', effort: 'xhigh' };

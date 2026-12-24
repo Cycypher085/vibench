@@ -1,0 +1,25 @@
+#!/bin/sh
+# Stands in for /usr/bin/arch in deploy/test, which runs the programs for Intel Macs (deploy/release/intel.ts,
+# ci/intel.ts). A program there is only a header, so this does what the real one would: it says the version in its
+# .version file, answers the permission probe, or runs as the Dispatcher until it is told to stop. One with a line
+# "broken --version", "broken permission-probe" or "broken start" fails at that. (For a Mac that runs no Intel program
+# at all, /usr/bin/false will do.)
+[ "$1" = -x86_64 ] || { echo "fake-arch: unknown call $*" >&2; exit 2; }
+program=$2
+[ "$program" != /usr/bin/true ] || exit 0
+if [ ! -x "$program" ]; then echo "fake-arch: cannot run $program" >&2; exit 126; fi
+if LC_ALL=C grep -aq "^broken ${3:-start}\$" "$program"; then echo 'dyld: injected failure' >&2; exit 134; fi
+case ${3:-start} in
+  --version) cat "$program.version" ;;
+  permission-probe) cat > /dev/null; echo '{"items":[]}' ;;
+  start)
+    trap 'echo stopped >&2; exit 0' TERM
+    mkdir -p "$VIBENCH_HOME/dispatcher/fake"
+    : > "$VIBENCH_HOME/dispatcher/fake/sessions.sqlite"
+    echo "INFO device store opened {\"server\":\"$VIBENCH_SERVER_URL\"}" >&2
+    # At most ten seconds, should nobody stop it.
+    for _ in $(seq 100); do sleep 0.1; done
+    exit 1
+    ;;
+  *) echo "fake-arch: unknown call $*" >&2; exit 2 ;;
+esac

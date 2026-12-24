@@ -39,10 +39,17 @@ test('设备页的系统授权不与检查清单重叠，且跨断点不丢等�
   await within(fda).findByText(/⇧⌘G/);
   within(fda).getByText(VIBENCH_HOLDER.path);
 
+  // 开发者工具 cannot be looked up: 点过了 at once, while 完全磁盘访问 is still waited for.
+  const asked = /已在「Atlas」上打开系统设置的「开发者工具」/;
+  const tools = await body.findByRole('group', { name: '开发者工具' });
+  await userEvent.click(within(tools).getByRole('button', { name: '去打开' }));
+  await within(tools).findByText(asked);
+
   // Switch to phone width and back: waiting state must survive (R9).
   await page.viewport(390, 844);
   const fdaPhone = await body.findByRole('group', { name: '完全磁盘访问' });
   await within(fdaPhone).findByText(/等你在「Atlas」上打开/);
+  await within(await body.findByRole('group', { name: '开发者工具' })).findByText(asked);
   expect(permSection.getBoundingClientRect().bottom).toBeLessThanOrEqual(
     checkSection.getBoundingClientRect().top,
   );

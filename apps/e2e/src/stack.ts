@@ -28,6 +28,8 @@ import { text } from 'node:stream/consumers';
 import { Api } from './api.ts';
 import { NOAUTH_DIR, keepArtifacts } from './artifacts.ts';
 import { buildCli } from './cli.ts';
+import type { DevicePlatform } from '../../../deploy/release/devices.ts';
+import { LINUX_CHIPS, type LinuxChip, buildDevicePrograms, devicePlatforms } from './device-programs.ts';
 import { MODEL, buildDispatcher, startDispatcher, stateDir } from './dispatcher.ts';
 import { assertRunHome, runVibenchHome } from './vibench-home.ts';
 import { type ProcessInfo, kill } from './processes.ts';
@@ -70,6 +72,10 @@ export interface StackOptions {
    * and the hosted build served on localhost (tunnel-spec「测试与验证」).
    */
   hosted?: boolean;
+  /** Also the programs for Linux on this chip (x64 or arm64), for the server to hand out to a Linux machine. */
+  linux?: string;
+  /** Also the programs for a Mac with an Intel chip, which run on this one under Rosetta. */
+  intelMac?: boolean;
   /** The server's time limit for background tasks after a main turn (VIBENCH_BACKGROUND_TIMEOUT_MINUTES); its default when absent. */
   backgroundTimeoutMinutes?: number;
   /** How long a session may wait for the user before the server releases its process (VIBENCH_IDLE_TIMEOUT_MINUTES, 0: never); its default when absent. */
@@ -77,6 +83,10 @@ export interface StackOptions {
   /** JSON overrides for the Server's Coordinator limits (VIBENCH_COORDINATOR_LIMITS). */
   noCoordinatorConfig?: boolean;
   coordinatorLimits?: string;
+}
+
+function isLinuxChip(value: string): value is LinuxChip {
+  return (LINUX_CHIPS as readonly string[]).includes(value);
 }
 
 /** The host name of this stack: the Server's (VIBENCH_HOST_NAME, in a valid pairing link) and the pairing page's. */
@@ -90,6 +100,7 @@ export interface StackState {
   root: string;
   controlUrl?: string;
   webUrl?: string;
+  lanUrl?: string;
   serverUrl?: string;
   username?: string;
   password?: string;
@@ -98,6 +109,8 @@ export interface StackState {
   cli?: string;
   /** The Dispatcher's VIBENCH_HOME, <root>/vibench-home: the command line, attachments, worktrees, state_dir and ssh are below it. */
   vibenchHome?: string;
+  /** The device programs the server hands out (`up --linux`, `--intel-mac`), `<platform>/<program>`: replace them to try others. */
+  deviceBinaries?: string;
   claude?: { path: string; version: string | null } | null;
   dispatcher?: { pid: number; mode: DispatcherMode; running: boolean };
   /** pid is the process that runs now, or the last one. */
@@ -168,6 +181,8 @@ export class Stack {
   private herdrSession?: string;
   private backgroundTimeoutMinutes?: number;
   private idleTimeoutMinutes?: number;
+  private platforms: DevicePlatform[] = [];
+  private deviceBinaries?: string;
   private coordinatorLimits?: string;
   private readonly stateFile: string;
   private agyPath?: string;
@@ -181,6 +196,7 @@ export class Stack {
   private tunnel?: TcpProxy;
   private vite?: Child;
   private webUrl?: string;
+  private lanUrl?: string;
   private readonly hosted: boolean;
   private relay?: Child;
   private relayPort = 0;
@@ -221,6 +237,8 @@ export class Stack {
     stateFile = STATE_FILE,
     hosted = false,
     herdrSession,
+    linux,
+    intelMac,
     backgroundTimeoutMinutes,
     idleTimeoutMinutes,
     coordinatorLimits,
@@ -228,6 +246,7 @@ export class Stack {
   }: StackOptions = {}): Promise<Stack> {
     if (herdrSession !== undefined && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(herdrSession))
       throw new Error('invalid --herdr-session name');
+    if (linux !== undefined && !isLinuxChip(linux)) throw new Error(`invalid --linux: ${LINUX_CHIPS.join(' or ')}`);
     if (
       backgroundTimeoutMinutes !== undefined &&
       !(Number.isSafeInteger(backgroundTimeoutMinutes) && backgroundTimeoutMinutes > 0)
@@ -245,6 +264,7 @@ export class Stack {
     }
     const stack = new Stack(new Run({ logsIn, prefix: 'vibench-stack-' }), model, stateFile, hosted);
     stack.herdrSession = herdrSession;
+    stack.platforms = devicePlatforms({ linux, intelMac });
     stack.backgroundTimeoutMinutes = backgroundTimeoutMinutes;
     stack.idleTimeoutMinutes = idleTimeoutMinutes;
     stack.coordinatorLimits = coordinatorLimits;
@@ -299,10 +319,32 @@ exec agy "$@"
       ...(this.idleTimeoutMinutes === undefined
         ? {}
         : { VIBENCH_IDLE_TIMEOUT_MINUTES: String(this.idleTimeoutMinutes) }),
+      ...(this.deviceBinaries === undefined ? {} : { VIBENCH_DEVICE_BINARIES_DIR: this.deviceBinaries }),
       ...(this.coordinatorLimits === undefined ? {} : { VIBENCH_COORDINATOR_LIMITS: this.coordinatorLimits }),
       ...(process.env.VIBENCH_WORK_REPORT_TEMPLATE
         ? { VIBENCH_WORK_REPORT_TEMPLATE: process.env.VIBENCH_WORK_REPORT_TEMPLATE }
         : {}),
+    };
+  }
+
+  /** Serve a fresh local build through the installed browser handlers, beside Vite. */
+  private async lanEnv(): Promise<Record<string, string>> {
+    const bind = process.env.VIBENCH_WEB_BIND;
+    if (!bind) return {};
+    const dir = join(this.run.root, 'web-lan');
+    const build = spawnSync(process.execPath, [VITE, 'build', '--outDir', dir], {
+      cwd: WEB_DIR,
+      env: childEnv({}),
+      encoding: 'utf8',
+    });
+    if (build.status !== 0) throw new Error(`LAN Web build failed:\n${build.stdout}\n${build.stderr}`);
+    const port = await freePort();
+    this.lanUrl = `http://${bind}:${port}`;
+    return {
+      VIBENCH_WEB_BIND: bind,
+      VIBENCH_WEB_PORT: String(port),
+      VIBENCH_WEB_DIST: dir,
+      VIBENCH_COOKIE_SECURE: 'true',
     };
   }
 
@@ -314,8 +356,15 @@ exec agy "$@"
     this.binary = buildDispatcher(this.run);
     this.log('building the command line');
     this.cli = buildCli(this.run);
+    if (this.platforms.length) {
+      this.log(`building the programs for ${this.platforms.join(', ')}`);
+      this.deviceBinaries = buildDevicePrograms(this.run, this.platforms);
+    }
     const sitePort = this.hosted ? await this.startRelayProxy() : 0;
-    this.server = await startServer(this.run, username, this.cli, this.serverEnv(sitePort));
+    this.server = await startServer(this.run, username, this.cli, {
+      ...this.serverEnv(sitePort),
+      ...(await this.lanEnv()),
+    });
     this.api = new Api(this.server.url, this.run.root);
     await this.api.login(username, this.server.password);
     if (this.hosted) await this.startHosted(sitePort);
@@ -389,12 +438,14 @@ exec agy "$@"
       root: this.run.root,
       controlUrl: control ? `http://127.0.0.1:${control.port}` : undefined,
       webUrl: this.webUrl,
+      lanUrl: this.lanUrl,
       serverUrl: this.server?.url,
       username: this.server?.username,
       password: this.server?.password,
       model: this.model,
       cli: this.cli,
       vibenchHome: runVibenchHome(this.run),
+      deviceBinaries: this.deviceBinaries,
       claude: this.claude,
       dispatcher: this.dispatcher && { pid: this.dispatcher.pid, mode: this.mode, running: this.dispatcher.running },
       server: this.server && {

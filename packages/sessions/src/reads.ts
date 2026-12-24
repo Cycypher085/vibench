@@ -14,7 +14,9 @@ import {
   min,
   notInArray,
   sql,
+  type SQL,
 } from 'drizzle-orm';
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { asking } from './requests.ts';
 import { authMismatch } from './adapters/claude/view.ts';
 import type { Tx } from './host.ts';
@@ -42,9 +44,32 @@ export interface ItemsQuery {
   detail?: boolean;
 }
 
+/**
+ * The column is one of these values, all of them one parameter: a read of many has the same statement for any number
+ * of them, which has no limit of parameters and is prepared once.
+ */
+export function among(column: SQLiteColumn, values: readonly (string | number)[]): SQL {
+  return inArray(column, sql`(select value from json_each(${JSON.stringify(values)}))`);
+}
+
 export function readSession(tx: Tx, t: ReadTables, sessionId: string): SessionRow | undefined {
   return tx.select().from(t.sessions).where(eq(t.sessions.id, sessionId)).get();
 }
+
+/** The rows of these sessions, in no order; one there is none of is left out. */
+export function readSessions(tx: Tx, t: ReadTables, sessionIds: readonly string[]): SessionRow[] {
+  if (!sessionIds.length) return [];
+  return tx.select().from(t.sessions).where(among(t.sessions.id, sessionIds)).all();
+}
+
+/** An input queued or handed over that no turn has handled. */
+const unhandledInput = (t: ReadTables) =>
+  and(
+    eq(t.items.kind, 'user_message'),
+    inArray(t.items.delivery, ['queued', 'sending', 'delivered', 'unknown']),
+    isNull(t.items.turn),
+    eq(t.items.turnUnknown, false),
+  );
 
 /** Whether inputs are queued or handed over that no turn has handled: what holds an interrupt's turn besides the turn itself. */
 export function inputsUnhandled(tx: Tx, t: ReadTables, sessionId: string): boolean {
@@ -52,18 +77,21 @@ export function inputsUnhandled(tx: Tx, t: ReadTables, sessionId: string): boole
     tx
       .select({ id: t.items.id })
       .from(t.items)
-      .where(
-        and(
-          eq(t.items.sessionId, sessionId),
-          eq(t.items.kind, 'user_message'),
-          inArray(t.items.delivery, ['queued', 'sending', 'delivered', 'unknown']),
-          isNull(t.items.turn),
-          eq(t.items.turnUnknown, false),
-        ),
-      )
+      .where(and(eq(t.items.sessionId, sessionId), unhandledInput(t)))
       .limit(1)
       .get() !== undefined
   );
+}
+
+/** Of these sessions, those inputsUnhandled is true of. */
+function withInputsUnhandled(tx: Tx, t: ReadTables, sessionIds: string[]): Set<string> {
+  if (!sessionIds.length) return new Set();
+  const rows = tx
+    .selectDistinct({ id: t.items.sessionId })
+    .from(t.items)
+    .where(and(among(t.items.sessionId, sessionIds), unhandledInput(t)))
+    .all();
+  return new Set(rows.map((row) => row.id));
 }
 
 /**
@@ -84,14 +112,30 @@ export function interruptOutcome(
   return row.backgroundTasks > 0 ? 'background_only' : 'idle';
 }
 
-/** There is a turn an interrupt would end: in a turn, or inputs queued or handed over that no turn has handled. */
-function interruptible(tx: Tx, t: ReadTables, row: SessionRow): boolean {
-  if (row.status !== 'running') return false;
-  return interruptOutcome(row, row.turnActive ? false : inputsUnhandled(tx, t, row.id)) === 'turn';
-}
-
 /** The session's state; replaying: its old events are being resent, known only where they are taken. */
 export function toState(tx: Tx, t: ReadTables, row: SessionRow, replaying: boolean): SessionState {
+  return toStates(tx, t, [row], () => replaying).get(row.id)!;
+}
+
+/** toState of many sessions, by id: their inputs read once for all of them. */
+export function toStates(
+  tx: Tx,
+  t: ReadTables,
+  rows: readonly SessionRow[],
+  replaying: (row: SessionRow) => boolean,
+): Map<string, SessionState> {
+  // Only a session running between turns has to be asked for its inputs.
+  const between = rows.filter((row) => row.status === 'running' && !row.turnActive);
+  const unhandled = withInputsUnhandled(
+    tx,
+    t,
+    between.map((row) => row.id),
+  );
+  return new Map(rows.map((row) => [row.id, stateOf(tx, t, row, unhandled.has(row.id), replaying(row))]));
+}
+
+/** unhandled: inputs no turn has handled, asked of a session running between turns only. */
+function stateOf(tx: Tx, t: ReadTables, row: SessionRow, unhandled: boolean, replaying: boolean): SessionState {
   return {
     id: row.id,
     owner: row.owner,
@@ -117,13 +161,15 @@ export function toState(tx: Tx, t: ReadTables, row: SessionRow, replaying: boole
     lastOutputAt: row.lastOutputAt,
     activity: row.activity,
     activitySince: row.activitySince,
+    retrying: row.retrying,
     backgroundTasks: row.backgroundTasks,
     backgroundTaskDetails: row.backgroundTaskDetails,
     contextUsage: toContextUsageView(row.agent, row.contextUsage),
     working: row.status !== 'ended' && row.busySince !== null,
     busySince: row.busySince,
     quietSince: row.quietSince,
-    interruptible: interruptible(tx, t, row),
+    // There is a turn an interrupt would end: in a turn, or inputs queued or handed over that no turn has handled.
+    interruptible: row.status === 'running' && interruptOutcome(row, unhandled) === 'turn',
     replaying,
     stopRequested: row.stopRequested,
     lastEnd: row.lastEnd,
@@ -131,6 +177,7 @@ export function toState(tx: Tx, t: ReadTables, row: SessionRow, replaying: boole
     recovering: row.recovering !== null,
     recoveryFailed: row.recoveryFailed,
     usage: row.usage,
+    // Reads the requests of a session that asks about them (an Issue's), nothing for the others.
     asking: asking(tx, row, t),
     compacting: row.compacting,
     observedModel: row.observedModel,
@@ -231,6 +278,36 @@ export function listItems(tx: Tx, t: ReadTables, sessionId: string, page: ItemsQ
     hasMore: rows.length > limit,
     turnsBefore: turnsBefore(tx, t, sessionId, items[0]?.id),
   };
+}
+
+/** A passage an Agent wrote in its session (an assistant_text item). */
+export interface SaidText {
+  sessionId: string;
+  /** The item's id. */
+  id: number;
+  turn: number | null;
+  at: string;
+  text: string;
+}
+
+/**
+ * The passages of these sessions that have every one of the words, in no order. As literal text, ASCII letters in
+ * either case. The replica has an index of nothing but these texts (as_replica_items_said), beside hundreds of MB
+ * of tool output. SQLite uses it only while the expression is written as the index has it, and nothing is ordered
+ * by the primary key, which it then reads by instead (test/said.test.ts).
+ */
+export function saidQuery(tx: Tx, t: ReadTables, sessionIds: readonly string[], words: readonly string[]) {
+  const text = sql<string>`json_extract(${t.items.data}, '$.text')`;
+  return tx
+    .select({ sessionId: t.items.sessionId, id: t.items.id, turn: t.items.turn, at: t.items.createdAt, text })
+    .from(t.items)
+    .where(
+      and(
+        inArray(t.items.sessionId, [...sessionIds]),
+        sql`${t.items.kind} = 'assistant_text'`,
+        ...words.map((word) => sql`instr(lower(${text}), lower(${word})) > 0`),
+      ),
+    );
 }
 
 /** The server's TURN_ENDING_KINDS and NOT_CONTENT_KINDS (service.ts): the web counts turns by them. */

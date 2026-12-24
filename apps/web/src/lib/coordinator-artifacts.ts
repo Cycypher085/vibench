@@ -8,10 +8,12 @@ import { dayLabel } from './format.ts';
 // Worker does. A file is one path: before versions each submission took a new number, and those are one
 // file too. Order goes by `entry`, when each was submitted, never by number.
 
-export type ArtifactKind = 'page' | 'doc' | 'image' | 'diff' | 'text' | 'other';
+export type ArtifactKind = 'acceptance-page' | 'plan-page' | 'page' | 'doc' | 'image' | 'diff' | 'text' | 'other';
 
 /** The headings of the groups by type, in the order they are listed. */
 export const KIND_WORDS: Record<ArtifactKind, string> = {
+  'acceptance-page': '验收页',
+  'plan-page': 'plan 页',
   page: '页面',
   doc: '文档',
   image: '图片',
@@ -30,6 +32,10 @@ export function artifactKind(mime: string): ArtifactKind {
   const kind = fileKind(mime);
   return kind === 'pdf' ? 'other' : kind;
 }
+
+/** What one is in a list: an acceptance page and a plan page are JSON files only on the disk. */
+export const listedKind = ({ mime, page }: Pick<CoordinatorArtifact, 'mime' | 'page'>): ArtifactKind =>
+  page ? `${page.kind}-page` : artifactKind(mime);
 
 type ArtifactKey = Pick<CoordinatorArtifact, 'n' | 'version'>;
 
@@ -110,32 +116,55 @@ export interface ArtifactGroup {
 /**
  * What the left column draws. By time: the first `limit` rows (null for all), under their days when
  * they span more than one. By type: every row, under its type; a limit would hide whole types.
+ * `rank`: what waits for the user (0) and what they shelved (1) come before the others (2). By time they stand
+ * over the days and none of them is held back; by type or Worker they come first in their own group.
  * `rest`: how many files are not shown.
  */
 export function artifactGroups(
-  rows: readonly ArtifactFile[],
-  { by, now, limit }: { by: 'time' | 'type' | 'worker'; now: Date; limit: number | null },
+  files: readonly ArtifactFile[],
+  {
+    by,
+    now,
+    limit,
+    rank = () => 2,
+  }: {
+    by: 'time' | 'type' | 'worker';
+    now: Date;
+    limit: number | null;
+    rank?: (latest: CoordinatorArtifact) => 0 | 1 | 2;
+  },
 ): { groups: ArtifactGroup[]; rest: number } {
+  const place = (row: ArtifactFile) => rank(row.versions[0]!);
+  const rows = [...files].sort((a, b) => place(a) - place(b));
   if (by === 'worker') {
-    const grouped = Map.groupBy(rows, (row) => row.versions[0]!.worker);
+    // The groups keep the order of their last submission.
+    const workers = [...new Set(files.map((row) => row.versions[0]!.worker))];
+    const grouped = new Map(
+      workers.map((worker) => [worker, rows.filter((row) => row.versions[0]!.worker === worker)]),
+    );
     return { groups: Array.from(grouped, ([label, rows]) => ({ label, rows })), rest: 0 };
   }
   if (by === 'type') {
     const groups = KINDS.map((kind) => ({
       label: KIND_WORDS[kind],
-      rows: rows.filter((row) => artifactKind(row.versions[0]!.mime) === kind),
+      rows: rows.filter((row) => listedKind(row.versions[0]!) === kind),
     }));
     return { groups: groups.filter((group) => group.rows.length > 0), rest: 0 };
   }
-  const shown = limit === null ? rows : rows.slice(0, limit);
+  const first = rows.filter((row) => place(row) < 2).length;
+  const shown = limit === null ? rows : rows.slice(0, Math.max(limit, first));
   const groups: ArtifactGroup[] = [];
-  for (const row of shown) {
+  for (const row of shown.slice(first)) {
     const label = dayLabel(new Date(row.versions[0]!.createdAt), now);
     const last = groups.at(-1);
     if (last?.label === label) last.rows.push(row);
     else groups.push({ label, rows: [row] });
   }
   if (groups.length === 1) groups[0]!.label = null;
+  if (first > 0) {
+    const others = groups[0]?.label === null ? groups.shift()!.rows : [];
+    groups.unshift({ label: null, rows: [...shown.slice(0, first), ...others] });
+  }
   return { groups, rest: rows.length - shown.length };
 }
 
@@ -171,7 +200,7 @@ export function questionFiles(questions: readonly CoordinatorQuestion[], list: r
     const same = materials.filter(({ path }) => path === a.path);
     return same.some(named) ? named(a) : !newerThan(a, same);
   });
-  const main = files.filter((a) => named(a) || ['page', 'doc'].includes(artifactKind(a.mime)));
+  const main = files.filter((a) => named(a) || ['plan-page', 'page', 'doc'].includes(listedKind(a)));
   if (!main.length && files[0]) main.push(files[0]);
   const rest = files.filter((a) => !main.includes(a));
   const unit = rest.every((a) => artifactKind(a.mime) === 'image') ? '张图' : '个文件';

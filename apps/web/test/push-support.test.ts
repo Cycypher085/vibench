@@ -34,6 +34,7 @@ const capable: PushEnvironment = {
   userAgent: MAC_CHROME,
   maxTouchPoints: 0,
   standalone: false,
+  secure: true,
   hasServiceWorker: true,
   hasPushManager: true,
   hasNotification: true,
@@ -68,6 +69,14 @@ describe('这台设备能不能收通知', () => {
     ['没有 Notification', { hasNotification: false }],
   ])('%s：收不到', (_name, missing) => {
     expect(pushAvailability({ ...capable, ...missing })).toBe('unsupported');
+  });
+
+  it('地址不是 HTTPS（局域网 IP）：说地址的原因，iPhone 上也不劝人添加到主屏幕', () => {
+    const none = { secure: false, hasServiceWorker: false, hasPushManager: false, hasNotification: false };
+    expect(pushAvailability({ ...capable, ...none })).toBe('insecure');
+    expect(pushAvailability({ ...capable, ...none, userAgent: IPHONE, maxTouchPoints: 5 })).toBe('insecure');
+    // Chrome keeps Notification there, always refused.
+    expect(pushAvailability({ ...capable, ...none, hasNotification: true, permission: 'denied' })).toBe('insecure');
   });
 
   it('拒绝过权限：要到系统设置里允许', () => {

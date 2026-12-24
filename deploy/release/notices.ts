@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { rawGit } from '../../scripts/public-snapshot/tree.ts';
 
 const read = (file: string) => readFileSync(file, 'utf8').trim();
 
@@ -32,10 +33,28 @@ function notice(source: string, dir: string): string {
   ].join('\n\n');
 }
 
-export function writeNotices(source: string, stage: string, sha: string): void {
+const PUBLIC = 'https://github.com/reorx/vibench';
+
+/**
+ * Where the source of a package built from `sha` is. Only a public snapshot with a version tag gets a link to its
+ * commit. A build from the private repository says where the versions are instead: its commit is not public, and
+ * `pnpm release stable` may still publish such a package under a version that then has its tag.
+ */
+export function sourceNote(repo: string, sha: string): string {
+  const git = (...args: string[]) => rawGit(args, repo).toString().trim();
+  const commit = git('rev-parse', '--verify', '--end-of-options', sha + '^{commit}');
+  const snapshot = /\nSnapshot-Of: [a-f0-9]{40}$/.test(git('show', '-s', '--format=%B', commit));
+  if (snapshot && git('tag', '--points-at', commit, '--list', 'v*')) return PUBLIC + '/tree/' + commit + '\n';
+  return (
+    PUBLIC +
+    '/tags\n\n' +
+    'This package was not built from a public commit. The source of a released version is the tag v<version> there.\n'
+  );
+}
+
+export function writeNotices(source: string, stage: string, link: string): void {
   const apps = ['cli', 'dispatcher'].map((name) => join(source, 'apps', name));
   const license = read(join(source, 'LICENSE'));
-  const link = 'https://github.com/reorx/vibench/tree/' + sha;
   const bun = /^bun = "([^"]+)"/m.exec(read(join(source, 'mise.toml')))?.[1];
   if (!bun) throw new Error('Missing Bun version');
   const packages = [...new Set(apps.flatMap(bundled))].map((dir) => notice(source, dir)).sort();
@@ -49,12 +68,12 @@ export function writeNotices(source: string, stage: string, sha: string): void {
       web,
     ].join('\n\n') + '\n';
   writeFileSync(join(stage, 'LICENSE'), readFileSync(join(source, 'LICENSE')));
-  writeFileSync(join(stage, 'SOURCE.md'), link + '\n');
+  writeFileSync(join(stage, 'SOURCE.md'), link);
   writeFileSync(join(stage, 'THIRD_PARTY_NOTICES.md'), notices);
   // Only the git archive is edited. Standalone downloads have no sibling license files.
   for (const app of apps)
     writeFileSync(
       join(app, 'src/licenses.ts'),
-      'export default ' + JSON.stringify([link, license, notices].join('\n\n')) + ';\n',
+      'export default ' + JSON.stringify([link.trimEnd(), license, notices].join('\n\n')) + ';\n',
     );
 }

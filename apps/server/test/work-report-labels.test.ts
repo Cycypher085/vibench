@@ -6,7 +6,7 @@ import { DATA_MARK } from '@vibench/work-report/template.ts';
 import { removeAfter } from './support/harness.ts';
 import { claude } from '@vibench/sessions/testing';
 import { fc } from './support/property.ts';
-import { coordinatorProject, started } from './support/coordinator.ts';
+import { coordinatorProject, inspect, started } from './support/coordinator.ts';
 import { parseLabels } from '../src/domain/work-report/parse.ts';
 
 it('takes the last valid known line and flags long or uncertain titles', () => {
@@ -251,4 +251,18 @@ it('only sends new or renamed titles, protecting concurrent edits and hiding', a
   expect((await read()).labels).toHaveLength(1);
   expect(await (await begin())('C new\nT2 new')).toContain('C New name\nT2 changed');
   expect((await read()).rewrite).toBeNull();
+});
+
+it('rewrites on the newest Sonnet of the device while the Reporter was given no model', async () => {
+  const { server, dispatcher, host, project, user } = await coordinatorProject();
+  const models = ['claude-sonnet-5-5', 'claude-sonnet-5-6'].map((model) => ({
+    id: model,
+    displayName: model,
+    isDefault: false,
+    efforts: ['high'],
+  }));
+  inspect(dispatcher, { models });
+  const url = `/api/coordinators/${await host.create(project.id, user)}/work-report/rewrite`;
+  expect(await server.api.post(url, {})).toMatchObject({ body: { rewrite: { state: 'running' } } });
+  expect((await dispatcher.waitForCommand('session.start')).payload).toMatchObject({ model: 'claude-sonnet-5-6' });
 });

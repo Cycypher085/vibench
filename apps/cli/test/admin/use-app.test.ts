@@ -340,6 +340,7 @@ describe('temporary LaunchAgent probe (com.vibench.permission-probe) and two-ide
     expect(plist).toContain(`<string>${APP_BUNDLE_ID}</string>`);
     expect(plist).toContain('<key>RunAtLoad</key><true/>');
     expect(plist).not.toContain('<key>KeepAlive</key>');
+    expect(plist).not.toContain('<key>ProcessType</key>');
     expect(plist).toContain('<key>StandardInPath</key>');
     expect(plist).toContain('<key>StandardOutPath</key>');
   });
@@ -625,6 +626,79 @@ describe('vibench service use-app (switching from CLI to Vibench.app)', () => {
     const plistXml = readFileSync(host.dispatcherPlist, 'utf8');
     expect(plistXml).toContain('AssociatedBundleIdentifiers');
     expect(plistXml).toContain(APP_BUNDLE_ID);
+  });
+
+  test('local network: what the App can read is said as it is, and never holds the switch back on its own', async () => {
+    const said = async (status: StatusMap['local_network']) => {
+      const host = setupInstalled({ plistMode: 'cli', answers: ['n'] });
+      let requested = 0;
+      await expect(
+        useAppCommand(host.ctx, {
+          undo: false,
+          deps: {
+            clock: fakeClock(),
+            appProbe: {
+              check: async () => makeCheck(host.appHolder, { accessibility: 'granted', local_network: status }),
+              request: async () => {
+                requested++;
+                return { outcome: 'prompted', timedOut: false };
+              },
+            },
+            // The legacy identity has no bundle id, so its local network stays unknown.
+            checkRunning: async () => ({
+              report: makeReport(host.cliHolder, { accessibility: 'granted', local_network: 'unknown' }),
+              sessions: { working: 0, waiting: 0 },
+            }),
+            isDispatcherOnline: async () => true,
+          },
+        }),
+        // Reaching the final question means there was no gap to fill first.
+      ).rejects.toThrow('没有确认');
+      expect(requested).toBe(0);
+      expect(host.io.stdout).not.toContain('[缺]');
+      return host.io.stdout.split('\n').find((line) => line.startsWith('  - 本地网络'))!;
+    };
+    expect(await said('unknown')).toContain('macOS 不允许自动查询授权结果');
+    const known = {
+      granted: await said('granted'),
+      denied: await said('denied'),
+      not_determined: await said('not_determined'),
+    };
+    for (const line of Object.values(known)) {
+      expect(line).not.toContain('不允许自动查询');
+      expect(line).not.toContain('errno 65');
+    }
+    expect(known.granted).toContain('已允许');
+    expect(known.denied).toContain('「系统设置 → 隐私与安全性 → 本地网络」');
+    expect(known.not_determined).toContain('弹框');
+  });
+
+  test('local network request: says the result cannot be read only when it cannot', async () => {
+    const said = async (status: StatusMap['local_network']) => {
+      const host = setupInstalled({ plistMode: 'cli', answers: ['1', 'q'] });
+      await expect(
+        useAppCommand(host.ctx, {
+          undo: false,
+          deps: {
+            clock: fakeClock(),
+            appProbe: {
+              check: async () => makeCheck(host.appHolder, { local_network: status }),
+              request: async () => ({ outcome: 'prompted', timedOut: false }),
+            },
+            checkRunning: async () => ({
+              report: makeReport(host.cliHolder, { local_network: 'granted' }),
+              sessions: { working: 0, waiting: 0 },
+            }),
+            isDispatcherOnline: async () => true,
+          },
+        }),
+      ).rejects.toThrow('已取消切换');
+      return host.io.stdout;
+    };
+    expect(await said('unknown')).toContain('系统不允许查询结果');
+    const known = await said('not_determined');
+    expect(known).not.toContain('系统不允许查询结果');
+    expect(known).toContain('已发起「本地网络」授权请求，请在系统弹窗中点击「允许」。');
   });
 
   test('cancelling mid-grant or declining final confirmation keeps old service and plist unchanged', async () => {

@@ -2,6 +2,7 @@ import { ITEM_NAMES } from '../../lib/start-preference.ts';
 import { Info } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import type { AgentEntry, CoordinatorPreference } from '@/lib/api/types.ts';
+import { quotaAlertRules } from '@/lib/coordinator-quota.ts';
 import { type ModelRow, modelRow, type SourceFault, spareWords } from '@/lib/start-preference.ts';
 import { ModelFace } from './Models.tsx';
 import './preference.css';
@@ -209,6 +210,35 @@ export function Guidelines({ text, note, mark }: { text: string; note: ReactNode
       )}
       {about.note}
       {open && text && <p className="pf-text">{text}</p>}
+    </>
+  );
+}
+
+/** The file's rules for quota alerts: what each watches, and opened the words it gives the Coordinator. */
+export function QuotaAlertRules({
+  rules,
+  on,
+}: {
+  rules: NonNullable<CoordinatorPreference['quotaAlerts']>;
+  on: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <FoldedRow
+        name="额度提醒"
+        lead={!on && <span className="pf-own">已关闭</span>}
+        line={quotaAlertRules(rules)}
+        open={open}
+        onToggle={() => setOpen(!open)}
+      />
+      {open &&
+        rules.map((rule) => (
+          <div key={`${rule.agent}/${rule.below}`} className="pf-text">
+            <b>{quotaAlertRules([rule])}</b>
+            <p>{rule.instructions}</p>
+          </div>
+        ))}
     </>
   );
 }

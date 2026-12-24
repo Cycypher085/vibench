@@ -281,6 +281,41 @@ describe('Coordinator 的进程归属', () => {
   });
 });
 
+describe('Router 读到的进程行', () => {
+  it('取最近一份采样里这条会话的组：没有采样就没有这一行，残留的旧组不算，断线后照样说采样是多久以前的', async () => {
+    const s = await startTestServer({}, undefined, { agentSessions: { tickMs: 0 } });
+    s.clock.freeze();
+    const { host, coordinators, user, project, dispatcher } = await coordinatorProject(s);
+    const id = await host.create(project.id, user);
+    coordinators.say(id, 'Open a Worker');
+    const router = (await dispatcher.waitForCommand('session.start')).payload.sessionId;
+    await started(dispatcher, router);
+    await dispatcher.waitForCommand('session.send');
+    const caller = { coordinatorId: id, sessionId: router };
+    expect(coordinators.callTool(caller, 'open_worker', { name: 'builder', message: 'Begin' }).ok).toBe(true);
+    const worker = (await dispatcher.waitForCommand('session.start', 1)).payload.sessionId;
+    await started(dispatcher, worker);
+    const read = () => {
+      const answer = coordinators.callTool(caller, 'read', { id: 'builder' });
+      expect(answer.ok).toBe(true);
+      return (answer as { text: string }).text.split('\n').filter((line) => line.startsWith('Process:'));
+    };
+    expect(read()).toEqual([]);
+
+    const others = [group({ sessionId: router }), group({ sessionId: worker, held: false, leaderAlive: false, members: 1 })];
+    await sample(s, dispatcher, others.slice(0, 1));
+    expect(read()).toEqual([]);
+    const current = group({ sessionId: worker, startedAt: '2026-11-15T10:00:00.000Z', rssBytes: 512 * 1024 ** 2 });
+    await sample(s, dispatcher, [...others, current]);
+    s.clock.advance(12_000);
+    const line = (ago: string) => [`Process: pid ${current.pid} · 3 processes · CPU 4.5% · memory 512 MB (sampled ${ago} ago)`];
+    expect(read()).toEqual(line('12 seconds'));
+    s.runtime.monitor.disconnect(deviceId);
+    s.clock.advance(5 * MINUTE);
+    expect(read()).toEqual(line('5 minutes'));
+  });
+});
+
 describe('不属于任何会话的进程', () => {
   it('会话已经不是活着的、没有会话的、组长不在又没人握着的、会话活着但不是它握着的：都进未归属，带原因', async () => {
     const s = await startTestServer();
@@ -453,8 +488,10 @@ describe('手动释放', () => {
     await turnEnds(dispatcher, sessionId);
     await sample(s, dispatcher, [group({ sessionId })]);
     expect((await s.api.post(`/api/sessions/${sessionId}/release`)).status).toBe(204);
+    expect((await monitorOf(s))!.processes).toEqual([]);
     expect(dispatcher.commands.filter((c) => c.name === 'session.stop')).toHaveLength(1);
-    expect(factsOfSession(s, sessionId)).toMatchObject({ status: 'interrupted' });
+    // 204: the device took it. That the process is gone it says on its own, a moment later.
+    await waitFor(() => factsOfSession(s, sessionId).status === 'interrupted' || undefined, 'the session paused');
     expect((await monitorOf(s))!.processes).toEqual([]);
   });
 

@@ -1,7 +1,9 @@
 import type { Preference } from './preference/schema.ts';
+import { and, isNotNull, isNull, sql } from 'drizzle-orm';
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import type {
   AgentChoice,
+  AlertsInForce,
   AttemptOutcome,
   AttemptVia,
   BatchState,
@@ -9,11 +11,14 @@ import type {
   EntryHeld,
   EntryKind,
   Expects,
+  AcceptancePage,
   HeldDetail,
   NoticeEvent,
   NoticePayload,
   NoticeSettlement,
+  PageChecks,
   ReminderStatus,
+  ReviewState,
   RoleDefaults,
   RouterMode,
   RouterReason,
@@ -31,7 +36,7 @@ export const crdCoordinators = sqliteTable(
   'crd_coordinators',
   {
     id: text('id').primaryKey(),
-    /** The host's mark of what it belongs to; not read by the package. */
+    /** The host's mark of what it belongs to. The package only compares two for being equal (sameProject). */
     hostTag: text('host_tag').notNull(),
     createdBy: text('created_by').notNull(),
     deviceId: text('device_id').notNull(),
@@ -60,6 +65,10 @@ export const crdCoordinators = sqliteTable(
     quietNextAt: text('quiet_next_at'),
     /** The quiet is counted from after this entry (a seq, or 0 for none): an entry to act on or reply to after it is a stir. */
     quietEntry: integer('quiet_entry'),
+    /** When the open Flags were last looked at (clocks/flag-check.ts), found any or not; null: never. */
+    flagCheckedAt: text('flag_checked_at'),
+    /** The quota alerts given and not over (clocks/quota-alert.ts); null: none. */
+    quotaAlerted: text('quota_alerted', { mode: 'json' }).$type<AlertsInForce>(),
     /** Latest accepted reply that left no work outstanding. Never inferred from earlier history. */
     settledReply: text('settled_reply', { mode: 'json' }).$type<{ seq: number; at: string; preview: string }>(),
     /** The last reopen (10b): the idle and Question clocks count from it at the earliest. */
@@ -157,12 +166,27 @@ export const crdEntries = sqliteTable(
      * found to have none, or given up on. null: still to look up.
      */
     filesCheckedAt: text('files_checked_at'),
+    /** user.message: what the page that sent it calls it, so that sent again it is recognised. null: it gave no name. */
+    sendId: text('send_id'),
   },
   (table) => [
     primaryKey({ columns: [table.coordinatorId, table.seq] }),
+    uniqueIndex('crd_entries_send').on(table.coordinatorId, table.sendId).where(isNotNull(table.sendId)),
     index('crd_entries_batch').on(table.coordinatorId, table.inBatch),
     index('crd_entries_by_batch').on(table.coordinatorId, table.byBatch),
     index('crd_entries_input').on(table.inputSession, table.inputId),
+    // What the checks of every second look for (control/kick.ts). The partial ones hold next to nothing. SQLite uses
+    // one only when the query's own conditions imply its WHERE, whatever is bound: no comparison with a value there.
+    // in_batch, always null in the second, is there so that SQLite prefers it to crd_entries_batch, where the entries
+    // never sent are most of the Thread.
+    index('crd_entries_held').on(table.coordinatorId, table.seq).where(isNotNull(table.held)),
+    index('crd_entries_unsent')
+      .on(table.coordinatorId, table.inBatch, table.seq)
+      .where(and(isNull(table.inBatch), isNotNull(table.expects))!),
+    index('crd_entries_files').on(table.coordinatorId, table.kind, table.filesCheckedAt, table.seq),
+    index('crd_entries_kind').on(table.coordinatorId, table.kind, table.seq),
+    /** The latest activity: the clock may have gone back, so it is not always the last entry's. */
+    index('crd_entries_at').on(table.coordinatorId, table.at, table.seq),
   ],
 );
 
@@ -180,7 +204,10 @@ export const crdBatches = sqliteTable(
     /** The retries the package made of this batch by itself since a person last moved it (10a). */
     autoRetries: integer('auto_retries').notNull().default(0),
   },
-  (table) => [primaryKey({ columns: [table.coordinatorId, table.n] })],
+  (table) => [
+    primaryKey({ columns: [table.coordinatorId, table.n] }),
+    index('crd_batches_state').on(table.coordinatorId, table.state, table.n),
+  ],
 );
 
 export const crdBatchAttempts = sqliteTable(
@@ -203,6 +230,8 @@ export const crdBatchAttempts = sqliteTable(
     sawTurnEnd: integer('saw_turn_end', { mode: 'boolean' }).notNull().default(false),
     reason: text('reason'),
     error: text('error'),
+    /** The start of the device the text was written under (DeviceBoot.id); null: not known then. */
+    deviceBoot: text('device_boot'),
   },
   (table) => [
     primaryKey({ columns: [table.coordinatorId, table.batch, table.n] }),
@@ -267,6 +296,10 @@ export const crdWorkers = sqliteTable(
     longTurnKey: text('long_turn_key'),
     longTurnCount: integer('long_turn_count').notNull().default(0),
     longTurnNextAt: text('long_turn_next_at'),
+    /** When it was last asked about its background tasks (clocks/wait.ts); a task begun before then goes on with the count. */
+    waitCheckedAt: text('wait_checked_at'),
+    /** The how-manyth time that was for the same wait. */
+    waitCount: integer('wait_count').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.coordinatorId, t.name] })],
 );
@@ -319,6 +352,13 @@ export const crdTasks = sqliteTable(
     droppedReason: text('dropped_reason'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
+    /** How many times the Router was told that nobody works on it (clocks/task-check.ts), since something last happened to it. */
+    checkCount: integer('check_count').notNull().default(0),
+    /** When it was last told so, or muted that or took the mute back. */
+    checkAt: text('check_at'),
+    /** The Router muted the check until then; null: it did not, or something ended the mute. */
+    checkMutedUntil: text('check_muted_until'),
+    checkMuteReason: text('check_mute_reason'),
   },
   (t) => [primaryKey({ columns: [t.coordinatorId, t.n] })],
 );
@@ -366,6 +406,9 @@ export const crdFlags = sqliteTable(
     createdEntry: integer('created_entry').notNull(),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
+    /** The Router muted the check of it until then (mute_check); an update of the Flag ends that. */
+    checkMutedUntil: text('check_muted_until'),
+    checkMuteReason: text('check_mute_reason'),
   },
   (t) => [primaryKey({ columns: [t.coordinatorId, t.n] })],
 );
@@ -382,7 +425,8 @@ export const crdQuestions = sqliteTable(
     forWorker: text('for_worker'),
     links: text('links', { mode: 'json' }).$type<string[]>().notNull(),
     askedEntry: integer('asked_entry').notNull(),
-    status: text('status').$type<'open' | 'answered' | 'cancelled' | 'skipped'>().notNull(),
+    proposedEntry: integer('proposed_entry'),
+    status: text('status').$type<'proposed' | 'open' | 'answered' | 'cancelled' | 'skipped'>().notNull(),
     statusSince: text('status_since').notNull(),
     answer: text('answer', { mode: 'json' }).$type<Answer>(),
     answeredBy: text('answered_by'),
@@ -478,6 +522,14 @@ export const crdArtifacts = sqliteTable(
     /** The seq of the worker.call that submitted it. */
     entry: integer('entry').notNull(),
     title: text('title').notNull(),
+    /** What the user is to check in it, in the Worker's words (submit_artifact's for_user); null: nothing. */
+    forUser: text('for_user'),
+    /** The acceptance page this version is, whole: its words outlive the bytes. null: another file. */
+    page: text('page', { mode: 'json' }).$type<AcceptancePage>(),
+    /** What of the page the Workers' sessions do not bear out; null: another file, or a page from before the checks. */
+    pageChecks: text('page_checks', { mode: 'json' }).$type<PageChecks>(),
+    bundleSha256: text('bundle_sha256'),
+    bundleSize: integer('bundle_size'),
     /** Where it was on the device, absolute. */
     path: text('path').notNull(),
     name: text('name').notNull(),
@@ -493,6 +545,51 @@ export const crdArtifacts = sqliteTable(
   ],
 );
 export type ArtifactRow = typeof crdArtifacts.$inferSelect;
+
+/** Member metadata survives cleanup, like the main file's. */
+export const crdArtifactFiles = sqliteTable(
+  'crd_artifact_files',
+  {
+    coordinatorId: text('coordinator_id').notNull(),
+    n: integer('n').notNull(),
+    version: integer('version').notNull(),
+    relPath: text('rel_path').notNull(),
+    fileId: text('file_id').notNull(),
+    name: text('name').notNull(),
+    mime: text('mime').notNull(),
+    size: integer('size').notNull(),
+    sha256: text('sha256').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.coordinatorId, t.n, t.version, t.relPath] }),
+    uniqueIndex('crd_artifact_files_file_id').on(t.fileId),
+  ],
+);
+
+/**
+ * Where each file the user was asked to review, or wrote on, stands now: a row a file, not a version. What
+ * the Thread read from the start says (components/reviews.ts), kept for the reads across Coordinators.
+ */
+export const crdReviews = sqliteTable(
+  'crd_reviews',
+  {
+    coordinatorId: text('coordinator_id').notNull(),
+    /** The Artifact's number. */
+    n: integer('n').notNull(),
+    state: text('state').$type<ReviewState>().notNull(),
+    /** The version it was asked for, or that the user dealt with. */
+    version: integer('version').notNull(),
+    /** The seq of the last request_review; null: never asked, or withdrawn before the user wrote on it. */
+    requestEntry: integer('request_entry'),
+    /** The seq of the entry that made it so. */
+    stateEntry: integer('state_entry').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.coordinatorId, t.n] }),
+    index('crd_reviews_waiting').on(t.coordinatorId).where(sql`state = 'waiting'`),
+  ],
+);
+export type ReviewRow = typeof crdReviews.$inferSelect;
 
 /** Files a Worker's reply mentions that are files on the device (D272): read live, no snapshot. Only unsubmitted documents are flagged to the Router. */
 export const crdReplyFiles = sqliteTable(

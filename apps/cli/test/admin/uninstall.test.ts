@@ -51,6 +51,8 @@ describe.concurrent('vibench uninstall', () => {
     const host = await launchdHost();
     const { ctx } = host;
     mkdirSync(ctx.paths.worktrees, { recursive: true });
+    // Programs too, of this version for the devices of another platform.
+    mkdirSync(join(ctx.paths.deviceBinaries, host.a.version, 'linux-x64'), { recursive: true });
     const config = readFileSync(ctx.paths.config, 'utf8');
     await uninstall(ctx, { purgeData: false, yes: true });
     for (const service of ['server', 'dispatcher'] as const) {

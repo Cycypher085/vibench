@@ -1,5 +1,6 @@
 import { BUILTIN_PREFERENCE_YAML } from '@vibench/prompts';
 import { effectivePreference } from '../../../../../packages/coordinator/src/preference/effective.ts';
+import { followPreference } from '../../../../../packages/coordinator/src/preference/follow.ts';
 import { ROUTER_AGENTS } from '../../../../../packages/coordinator/src/preference/router-agents.ts';
 import type { ContextRow, ContextPage } from '@vibench/http';
 import type { ApiClient } from '@/lib/api/client.ts';
@@ -11,17 +12,24 @@ import type {
   CoordinatorPreference,
   CoordinatorPreferredModel,
   AgentEntry,
+  AgentId,
   DeviceCoordinatorPreferenceResponse,
+  CoordinatorArtifact,
   CoordinatorAttachment,
   CoordinatorEntryVNext,
+  CoordinatorMessageReview,
+  CoordinatorMeta,
   CoordinatorQuestion,
   CoordinatorQuestionGroupAnswerInput,
+  CoordinatorRef,
   CoordinatorRouterMode,
   Item,
 } from '@/lib/api/types.ts';
+import { artifactId, parseArtifactId } from '@/lib/coordinator-artifacts.ts';
 import { checkTitle } from '@/lib/coordinator-lifecycle.ts';
 import { answerInput } from '@/lib/coordinator-question.ts';
-import { canCancel, isCancelled } from '@/lib/coordinator-thread.ts';
+import { mentionedAtStart } from '@/lib/coordinator-refs.ts';
+import { canCancel, isCancelled, talkedInSession } from '@/lib/coordinator-thread.ts';
 import { fileKind } from '@/lib/files.ts';
 import { isBlank } from '@/lib/forms.ts';
 import { textOpening } from '@/lib/text-opening.ts';
@@ -31,6 +39,7 @@ import type { HeldUpload } from './attachments.ts';
 import { pageBlob, SAMPLE_IMAGE } from './files.ts';
 import { record as activity } from './activities.ts';
 import { workerMessage, itemsOf, systemEvent, userMentions, userTalks } from '../coordinator/build.ts';
+import { lastSaid } from '../coordinator/acceptance-pages.ts';
 import { type DemoCoordinator, freshCoordinator } from '../coordinator/home-demo.ts';
 import {
   blocksFor,
@@ -38,15 +47,19 @@ import {
   defaultsHeld,
   detailView,
   overviewView,
+  questionGroupDetail,
   questionViews,
   metaView,
   routerView,
   summaryView,
   threadPageView,
 } from '../coordinator/project.ts';
+import { verdictRefusal } from '../coordinator/reviews.ts';
+import { searchView } from '../coordinator/search.ts';
 import {
   demoAnswer,
   demoEnd,
+  demoQuotaAlerts,
   demoRename,
   demoReopen,
   demoRetry,
@@ -56,6 +69,7 @@ import {
   demoSwitchRequested,
   nextSeq,
   type WorkDemo,
+  sentAs,
 } from '../coordinator/work-demo.ts';
 import { apiError, notFound, type Stage } from './stage.ts';
 import { listItems } from './sessions.ts';
@@ -73,13 +87,17 @@ type Calls = Pick<
   | 'listCoordinatorWorkerItems'
   | 'getCoordinator'
   | 'getCoordinatorTask'
+  | 'getCoordinatorQuestionGroup'
   | 'markCoordinatorActive'
   | 'markCoordinatorRead'
   | 'inspectContext'
   | 'getCoordinatorThread'
+  | 'searchCoordinator'
   | 'getCoordinatorEntry'
   | 'getCoordinatorBlock'
   | 'sendCoordinatorMessage'
+  | 'listCoordinatorAnnotations'
+  | 'getCoordinatorPage'
   | 'cancelCoordinatorMessage'
   | 'interruptCoordinatorWorker'
   | 'archiveCoordinatorWorker'
@@ -106,7 +124,8 @@ type Calls = Pick<
 
 function login(entry?: AgentEntry): DeviceCoordinatorPreferenceResponse['agents'][number]['login'] {
   const answer = entry?.inspection;
-  if (!answer || entry.error || entry.stale || entry.agent !== answer.agent) return 'unknown';
+  // Stale without an error is only older than a minute, and the Server goes by it.
+  if (!answer || entry.error || entry.agent !== answer.agent) return 'unknown';
   if (answer.error && !['agent_not_found', 'agent_not_authenticated'].includes(answer.error.code)) return 'unknown';
   if (!answer.installed || answer.error?.code === 'agent_not_found') return 'not_installed';
   return answer.authenticated && !answer.error ? 'ready' : 'not_logged_in';
@@ -281,20 +300,29 @@ function takeUploads(stage: Stage, uploads: HeldUpload[]): CoordinatorAttachment
 function storedUrl(stage: Stage, id: string, fileId: string): string | undefined {
   const given = stage.world.fileUrls?.[fileId];
   if (given) return given;
-  const artifact = stage.world.coordinators
-    ?.find((each) => each.id === id)
-    ?.demo.work.artifacts.find((each) => each.fileId === fileId);
-  if (!artifact || artifact.clearedAt) return undefined;
+  const artifacts = stage.world.coordinators?.find((each) => each.id === id)?.demo.work.artifacts ?? [];
+  const held = storedFile(artifacts, fileId);
+  if (!held || held.owner.clearedAt) return undefined;
   const text = stage.world.coordinatorTexts?.[fileId];
-  const kind = fileKind(artifact.mime);
+  const kind = fileKind(held.file.mime);
   if (kind === 'page' && text) return pageBlob(text);
   if (kind === 'image') return SAMPLE_IMAGE;
-  return `data:${artifact.mime};charset=utf-8,${encodeURIComponent(text ?? '')}`;
+  return `data:${held.file.mime};charset=utf-8,${encodeURIComponent(text ?? '')}`;
+}
+
+/** An Artifact's snapshot or one of the files it brought, by the file's id, with the Artifact. */
+function storedFile(artifacts: readonly CoordinatorArtifact[], fileId: string) {
+  for (const owner of artifacts) {
+    if (owner.fileId === fileId) return { owner, file: owner as { mime: string } };
+    const file = owner.files.find((each) => each.fileId === fileId);
+    if (file) return { owner, file };
+  }
+  return undefined;
 }
 
 /** As the Server's `file` (domain/coordinators.ts): the record of a cleared Artifact is there, its bytes are gone. */
 function stillStored(record: DemoCoordinator, fileId: string): void {
-  if (record.demo.work.artifacts.some((each) => each.fileId === fileId && each.clearedAt))
+  if (storedFile(record.demo.work.artifacts, fileId)?.owner.clearedAt)
     throw apiError({ status: 410, code: 'artifact_cleared', message: '这版 Artifact 的内容已清理' });
 }
 
@@ -349,10 +377,8 @@ function lifecycle(stage: Stage, record: DemoCoordinator, changed: boolean) {
   });
 }
 
-// The story's global file overrides the mode and roles. Use the real resolver for the
-// remaining fields so that an installation with no Claude login can still preview its models.
-function fileSettings(stage: Stage, { deviceId, path }: { deviceId: string; path: string }): CoordinatorPreference {
-  const line = stage.world.coordinatorProjectErrorLine;
+/** What the device's agents can run, as the resolver takes it. */
+function catalogOf(stage: Stage, deviceId: string) {
   const catalog: Parameters<typeof effectivePreference>[1]['catalog'] = {};
   for (const entry of directoryEntries(stage, deviceId)) {
     if (entry.provider === 'api') continue;
@@ -361,6 +387,77 @@ function fileSettings(stage: Stage, { deviceId, path }: { deviceId: string; path
       catalog[entry.agent] = Object.fromEntries(entry.inspection!.models.map((m) => [m.id, m.efforts]));
     else if (status !== 'unknown') catalog[entry.agent] = false;
   }
+  return catalog;
+}
+
+/** The models of the Worker default and the roles; without its own, the default is the Coordinator's. */
+function workerDefaults(
+  { worker, roles }: Pick<CoordinatorPreference, 'worker' | 'roles'>,
+  router: CoordinatorMeta['defaults']['router'],
+): CoordinatorMeta['defaults'] {
+  return {
+    router,
+    default: selected(worker.models) ?? router,
+    ...Object.fromEntries(
+      roles.flatMap((r) => {
+        const choice = selected(r.models);
+        return choice ? [[r.name, choice]] : [];
+      }),
+    ),
+  };
+}
+
+/** The running session keeps what it was opened with. */
+function keepRouterChoice(record: DemoCoordinator): void {
+  const { session } = record.demo.work.router;
+  if (session && record.routerChoice?.sessionId !== session.id)
+    record.routerChoice = { sessionId: session.id, choice: defaultsHeld(record).router };
+}
+
+/**
+ * The device's models changed: the Coordinator's words resolved again, with a record for the Router's reference
+ * (packages/coordinator preference/runtime.ts followCatalog). Whether any changed.
+ */
+function followModels(stage: Stage, record: DemoCoordinator): boolean {
+  if (!record.preference || record.demo.work.life.state === 'ended') return false;
+  type Held = Parameters<typeof followPreference>[0];
+  const followed = followPreference(record.preference as Held, catalogOf(stage, record.deviceId));
+  const { moved, skipped } = followed;
+  const router = selected(followed.preference.router.models);
+  if (!router || (moved.length === 0 && skipped.length === 0)) return false;
+  keepRouterChoice(record);
+  const { provider } = defaultsHeld(record).router;
+  const preference = { ...followed.preference, appliedAt: new Date(stage.now()).toISOString() };
+  Object.assign(record, {
+    preference,
+    defaults: workerDefaults(preference, provider === 'api' && router.agent === 'claude' ? { ...router, provider } : router),
+  });
+  playCoordinator(stage, record.id, (demo) => {
+    const content = { event: 'models_changed' as const, moved, skipped, preference };
+    const entry = referenceRecord(nextSeq(demo), demo.now.toISOString(), content, []);
+    return { ...demo, work: { ...demo.work, entries: [...demo.work.entries, entry] } };
+  });
+  publishChange(stage, record);
+  return true;
+}
+
+/** A refresh asked the device's agents again: what they list now, and the open Coordinators that follow it. */
+export function recheckAgents(stage: Stage, deviceId: string, agent?: AgentId): void {
+  const found = stage.world.foundOnRefresh?.[deviceId];
+  const held = found ?? stage.world.directories?.[deviceId];
+  if (!held || !stage.device(deviceId).online) return;
+  const before = stage.world.directories?.[deviceId] ?? stage.world.agents;
+  const asked = (entry: AgentEntry) => agent === undefined || entry.agent === agent;
+  const checkedAt = new Date(stage.now()).toISOString();
+  const now = held.filter(asked).map((entry) => (entry.error ? entry : { ...entry, checkedAt, stale: false }));
+  stage.world.directories = { ...stage.world.directories, [deviceId]: [...now, ...before.filter((e) => !asked(e))] };
+  for (const record of coordinatorsOf(stage)) if (record.deviceId === deviceId) followModels(stage, record);
+}
+
+// The story's global file overrides the mode and roles. Use the real resolver for the
+// remaining fields so that an installation with no Claude login can still preview its models.
+function fileSettings(stage: Stage, { deviceId, path }: { deviceId: string; path: string }): CoordinatorPreference {
+  const line = stage.world.coordinatorProjectErrorLine;
   const base = effectivePreference(
     [
       {
@@ -378,7 +475,7 @@ function fileSettings(stage: Stage, { deviceId, path }: { deviceId: string; path
         data: { router: { read_project: true }, roles: [] },
       },
     ],
-    { catalog, builtin: BUILTIN_PREFERENCE_YAML, appliedAt: new Date(stage.now()).toISOString() },
+    { catalog: catalogOf(stage, deviceId), builtin: BUILTIN_PREFERENCE_YAML, appliedAt: new Date(stage.now()).toISOString() },
   );
   return { ...base, ...structuredClone(stage.world.coordinatorFile) };
 }
@@ -436,16 +533,7 @@ function applyFile(
       message: '设备上没有可用的 Coordinator 模型',
     });
   const router = choice.agent === 'claude' && provider === 'api' ? { ...choice, provider } : choice;
-  const defaults = {
-    router,
-    default: selected(held.worker.models) ?? router,
-    ...Object.fromEntries(
-      held.roles.flatMap((r) => {
-        const choice = selected(r.models);
-        return choice ? [[r.name, choice]] : [];
-      }),
-    ),
-  };
+  const defaults = workerDefaults(held, router);
   const mode = routerMode === undefined ? (held.router.readProject ? 'in-project' : 'isolated') : checkMode(routerMode);
   const workerMessages = features?.worker_messages ?? held.router.workerMessages;
   const notify = features?.notify_router ?? held.router.notify;
@@ -462,6 +550,8 @@ function applyFile(
       notify,
       workerMessages,
       contextLimit: held.router.contextLimit,
+      workHours: held.router.workHours,
+      checks: held.router.checks,
       readProject: mode === 'in-project',
     },
     overrides,
@@ -469,8 +559,7 @@ function applyFile(
   const { session, sessions } = record.demo.work.router;
   const last = session ?? sessions.at(-1);
   if (last) keepMode(record, last.n, sessionMode(record, last));
-  if (session && record.routerChoice?.sessionId !== session.id)
-    record.routerChoice = { sessionId: session.id, choice: defaultsHeld(record).router };
+  keepRouterChoice(record);
   Object.assign(record, { preference, defaults, routerMode: mode, notifyRouter: notify, workerMessages });
   return preference;
 }
@@ -653,6 +742,13 @@ export function coordinatorCalls(stage: Stage): Calls {
         const { summary: _summary, latestNote: _latest, ...task } = found;
         return task;
       }),
+    getCoordinatorQuestionGroup: (id, group) =>
+      stage.answer('getCoordinatorQuestionGroup', () => {
+        if (!Number.isSafeInteger(group) || group < 1) throw invalid('Invalid Question group');
+        const found = questionGroupDetail(coordinatorOf(stage, id), group);
+        if (!found) throw notFound();
+        return found;
+      }),
     markCoordinatorActive: (id, { idleMs }) =>
       stage.answer('markCoordinatorActive', () => {
         coordinatorOf(stage, id);
@@ -771,6 +867,13 @@ export function coordinatorCalls(stage: Stage): Calls {
         return { ...page, entries: page.entries.map((entry) => currentLabels(stage, record.projectId, entry)) };
       });
     },
+    searchCoordinator: (id, input, signal) =>
+      stage
+        .answer('searchCoordinator', () => searchView(coordinatorOf(stage, id).demo, input))
+        .then((found) => {
+          signal.throwIfAborted();
+          return found;
+        }),
     getCoordinatorEntry: (id, seq) =>
       stage.answer('getCoordinatorEntry', () => {
         const record = coordinatorOf(stage, id);
@@ -849,7 +952,12 @@ export function coordinatorCalls(stage: Stage): Calls {
       });
     },
     // CoordinatorService.say and the package's say (commands.ts): to the Router, or to a Worker and its refusals.
-    sendCoordinatorMessage: (id, text, attachments = [], { to, via, takenOver, reactivate } = {}) => {
+    sendCoordinatorMessage: (
+      id,
+      text,
+      attachments = [],
+      { to, via, takenOver, reactivate, refs = [], review = [], sendId } = {},
+    ) => {
       stage.coordinatorWrites.push({
         call: 'send',
         id,
@@ -857,13 +965,21 @@ export function coordinatorCalls(stage: Stage): Calls {
         ...(to !== undefined && { name: to }),
         ...(via !== undefined && { via }),
         ...(reactivate !== undefined && { reactivate }),
+        ...(refs.length > 0 && { refs }),
+        ...(review.length > 0 && { review }),
         ...(attachments.length > 0 && {
           files: attachments.map((upload) => stage.world.uploads?.[upload]?.name ?? upload),
         }),
       });
       return stage.answer('sendCoordinatorMessage', () => {
+        // Sent again under the same name: the entry it wrote then, whatever has changed since.
+        const written =
+          sendId !== undefined && coordinatorOf(stage, id).demo.work.entries.find((entry) => entry.sendId === sendId);
+        if (written) return { rev: nextRev(), entry: written };
         const record = open(stage, id);
-        if (isBlank(text) && attachments.length === 0) throw invalid('消息不能是空的');
+        const annotates = refs.some((ref) => 'text' in ref);
+        if (isBlank(text) && attachments.length === 0 && !annotates && !review.length) throw invalid('消息不能是空的');
+        checkRefs(record, refs, review, to ?? mentionedAtStart(text), via);
         if (to === undefined && (via !== undefined || reactivate !== undefined))
           throw invalid('指定 Worker 后才能在会话里直接谈或重新启用');
         // As the server (coordinators.ts say): the uploads are taken first, in the transaction a refusal rolls back.
@@ -874,15 +990,62 @@ export function coordinatorCalls(stage: Stage): Calls {
         if (via === 'session' && typeof takenOver !== 'boolean') throw invalid('请提供接管状态');
         if (via === 'session' && takenOver !== !!worker?.takeover)
           throw refused('takeover_changed', '接管状态刚变了，请确认后再发');
+        checkVerdicts(record, review);
         const files = takeUploads(stage, uploads);
         playCoordinator(stage, id, (demo) =>
-          worker ? demoToWorker(demo, id, worker.name, text, via, files) : demoSend(demo, text, files),
+          worker
+            ? demoToWorker(demo, id, worker.name, text, via, files, sendId)
+            : demoSend(demo, text, files, refs, review, sendId),
         );
         publishChange(stage, record);
         const entry = record.demo.work.entries.at(-1)!;
         return { rev: nextRev(), entry };
       });
     },
+    // readArtifactAnnotations (reads.ts): what the messages the Router sees said of this version.
+    listCoordinatorAnnotations: (id, artifact) =>
+      stage.answer('listCoordinatorAnnotations', () => {
+        const record = coordinatorOf(stage, id);
+        if (!hasVersion(record, artifact)) throw notFound();
+        const annotations = [...record.demo.work.entries]
+          .sort((a, b) => a.seq - b.seq)
+          .flatMap((entry) => {
+            if (entry.kind !== 'user.message' || isCancelled(entry) || talkedInSession(entry)) return [];
+            return (entry.content.refs ?? []).flatMap((ref) =>
+              ref.to === artifact && 'text' in ref
+                ? [
+                    {
+                      entry: entry.seq,
+                      at: entry.at,
+                      quote: 'quote' in ref ? ref.quote : null,
+                      item: 'item' in ref ? ref.item : null,
+                      file: ('file' in ref && ref.file) || null,
+                      text: ref.text,
+                    },
+                  ]
+                : [],
+            );
+          });
+        return { annotations };
+      }),
+    // artifactPage (reads.ts): kept with the version, also once its files are cleared.
+    getCoordinatorPage: (id, artifact) =>
+      stage.answer('getCoordinatorPage', () => {
+        const { pages = {}, pageChecks, pageMarks, demo } = coordinatorOf(stage, id);
+        const page = pages[artifact];
+        const held = demo.work.artifacts.find((each) => artifactId(each) === artifact);
+        if (!page || !held) throw notFound();
+        return structuredClone({
+          page,
+          said: lastSaid(demo.work.entries, pages, artifact),
+          checked:
+            page.kind === 'plan'
+              ? null
+              : (pageChecks?.[artifact] ?? { by: 'self', worker: held.worker, entry: held.turnEndEntry }),
+          // Settled when the turn ends (workers/page-marks.ts).
+          unmatched: held.turnEndEntry === null ? [] : (pageMarks?.[artifact] ?? []),
+        });
+      }),
     // cancelMessage (commands.ts): words nobody was given yet, never sent from then on. Again: nothing changes.
     cancelCoordinatorMessage: (id, seq) => {
       stage.coordinatorWrites.push({ call: 'cancel', id, seq });
@@ -994,20 +1157,26 @@ export function coordinatorCalls(stage: Stage): Calls {
       });
     },
     updateCoordinator: (id, input) => {
+      const { title, quotaAlerts: on, ...unknown } = input;
       stage.coordinatorWrites.push({
         call: 'update',
         id,
-        ...(input.title !== undefined && { text: input.title }),
+        ...(title !== undefined && { text: title }),
+        ...(on !== undefined && { quotaAlerts: on }),
       });
       return stage.answer('updateCoordinator', () => {
         const record = open(stage, id);
-        if (typeof input.title !== 'string' || 'routerMode' in input) throw invalid('Give a title');
-        const problem = checkTitle(input.title);
+        const none = title === undefined && on === undefined;
+        const typed = ['string', 'undefined'].includes(typeof title) && ['boolean', 'undefined'].includes(typeof on);
+        if (none || !typed || Object.keys(unknown).length) throw invalid('Give a title or quotaAlerts');
+        const problem = title === undefined ? null : checkTitle(title);
         if (problem) throw invalid(problem);
-        const title = input.title;
-        const { router: _router, ...updated } = act(id, (demo) =>
-          title === undefined ? demo : demoRename(demo, title),
-        );
+        const switched = on !== undefined && on !== (record.quotaAlerts ?? true);
+        if (switched) record.quotaAlerts = on;
+        const { router: _router, ...updated } = act(id, (demo) => {
+          const named = title === undefined ? demo : demoRename(demo, title);
+          return switched ? demoQuotaAlerts(named, on, stage.world.user.id) : named;
+        });
         publishChange(stage, record);
         return updated;
       });
@@ -1123,7 +1292,9 @@ export function coordinatorCalls(stage: Stage): Calls {
       return stage.answer('reopenCoordinator', () => {
         if (coordinatorOf(stage, id).demo.work.life.state !== 'ended')
           throw apiError({ status: 409, code: 'coordinator_not_ended', message: '这个 Coordinator 没有结束' });
-        return act(id, demoReopen);
+        const reopened = act(id, demoReopen);
+        // Closed, it did not follow what the device lists.
+        return followModels(stage, coordinatorOf(stage, id)) ? answer(coordinatorOf(stage, id)) : reopened;
       });
     },
     retryCoordinatorRouter: (id) => {
@@ -1171,6 +1342,58 @@ function addressee(record: DemoCoordinator, text: string, to: string | undefined
   }
   const head = /^@(\S*)/u.exec(text);
   return head ? workers.find((held) => held.name === head[1]) : undefined;
+}
+
+function hasVersion(record: DemoCoordinator, key: string): boolean {
+  const id = parseArtifactId(key);
+  return record.demo.work.artifacts.some((each) => each.n === id?.n && each.version === id.version);
+}
+
+/** What words that point at something are refused for (packages/coordinator commands.ts say, components/message-refs.ts). */
+function checkRefs(
+  record: DemoCoordinator,
+  refs: readonly CoordinatorRef[],
+  review: readonly CoordinatorMessageReview[],
+  name: string | null,
+  via?: 'session',
+) {
+  if (refs.length === 0 && review.length === 0) return;
+  // The words of a comment on the whole file are read for an @name too.
+  name ??= refs.map((ref) => ('text' in ref && !('quote' in ref) ? mentionedAtStart(ref.text) : null)).find(Boolean) ?? null;
+  if (name !== null || via !== undefined)
+    throw invalid(
+      review.length > 0 || refs.some((ref) => 'text' in ref)
+        ? '对文件的意见、LGTM 和搁置只发给 Coordinator。要直接对 Worker 说，请另发一条消息。'
+        : `回复只发给 Coordinator。要直接对 ${name || 'Worker'} 说，先取消回复。`,
+    );
+  if (refs.length > 50) throw invalid('一条消息最多带 50 项指向');
+  for (const ref of refs) {
+    if ('text' in ref) {
+      const annotation = 'quote' in ref;
+      if (annotation && (isBlank(ref.quote) || ref.quote.length > 2000)) throw invalid('引文不能为空或超过 2,000 个字符');
+      if (isBlank(ref.text) || ref.text.length > 8192)
+        throw invalid(annotation ? '批注不能为空或超过 8,192 个字符' : '意见不能为空或超过 8,192 个字符');
+      if (!hasVersion(record, ref.to)) throw invalid('指定的 Artifact 版本不存在');
+      if ('item' in ref && !record.pages?.[ref.to]?.items.some((item) => item.id === ref.item))
+        throw invalid(`${ref.to} 上没有 ${ref.item} 这一项`);
+      if ('file' in ref && ref.file !== undefined) {
+        const { files } = record.demo.work.artifacts.find((each) => artifactId(each) === ref.to)!;
+        if (!files.some(({ path }) => path === ref.file)) throw invalid(`${ref.to} 没有附带 ${ref.file}`);
+        if (!/\.(?:md|markdown)$/i.test(ref.file)) throw invalid(`${ref.file} 不是 Markdown，不能选一段写批注`);
+      }
+      continue;
+    }
+    const target = record.demo.work.entries.find((entry) => ref.to === `E:${entry.seq}`);
+    if (!target || isCancelled(target) || talkedInSession(target)) throw invalid('回复的消息不存在');
+  }
+}
+
+/** Mirror checkVerdicts (packages/coordinator/src/components/reviews.ts). */
+function checkVerdicts({ demo: { work } }: DemoCoordinator, review: readonly CoordinatorMessageReview[]) {
+  const refusal = verdictRefusal(work.entries, work.artifacts, review);
+  if (refusal === 'missing') throw invalid('指定的 Artifact 版本不存在');
+  if (refusal === 'repeated') throw invalid('一条消息里，一个文件只能处理一次');
+  if (refusal) throw apiError({ status: 409, code: 'review_not_open', message: '这个文件已经不在等你审阅' });
 }
 
 const refused = (code: string, message: string) => apiError({ status: 409, code: `coordinator_${code}`, message });
@@ -1223,6 +1446,7 @@ function demoToWorker(
   text: string,
   via: 'session' | undefined,
   files: CoordinatorAttachment[],
+  sendId?: string,
 ): WorkDemo {
   const iso = demo.now.toISOString();
   let seq = nextSeq(demo);
@@ -1230,12 +1454,12 @@ function demoToWorker(
   let worker = demo.work.workers.find((held) => held.name === name)!;
   if (worker.status === 'archived') {
     entries.push(referenceRecord(seq++, iso, { event: 'worker_reactivated', worker: name }, [name]));
-    worker = { ...worker, status: 'active', currentSession: worker.sessions.at(-1) ?? null };
+    worker = { ...worker, status: 'active', archivedAt: null, currentSession: worker.sessions.at(-1) ?? null };
   }
   let questions = demo.work.questions;
   if (via === 'session' && worker.takeover) {
     const cancelled = questions
-      .filter((each) => each.status === 'open' && each.forWorker === name)
+      .filter((each) => (each.status === 'open' || each.status === 'proposed') && each.forWorker === name)
       .map((each) => each.n);
     questions = questions.map((each) =>
       cancelled.includes(each.n)
@@ -1286,7 +1510,12 @@ function demoToWorker(
     ...demo,
     fresh: [],
     sessions: withItems(demo, tail.sessionId, [input]),
-    work: { ...demo.work, entries, questions, workers: changeWorker(demo, name, () => talking) },
+    work: {
+      ...demo.work,
+      entries: sentAs(entries, sendId),
+      questions,
+      workers: changeWorker(demo, name, () => talking),
+    },
   };
 }
 
@@ -1379,7 +1608,7 @@ function demoArchive(demo: WorkDemo, name: string): WorkDemo {
       `它是 ${ids} 的唯一执行者，请先让 Coordinator 安排其他 Worker 接手或结束任务。`,
     );
   }
-  const open = work.questions.filter((q) => q.status === 'open' && q.forWorker === name);
+  const open = work.questions.filter((q) => (q.status === 'open' || q.status === 'proposed') && q.forWorker === name);
   const links = [name, ...assigned.map((t) => 'T' + t.n), ...open.map((q) => 'Q' + q.n)];
   const entries = work.entries.map((entry) => {
     if (entry.placement.held !== 'worker' && entry.placement.held !== 'attachments') return entry;
@@ -1401,6 +1630,7 @@ function demoArchive(demo: WorkDemo, name: string): WorkDemo {
       workers: changeWorker(demo, name, (w) => ({
         ...w,
         status: 'archived',
+        archivedAt: iso,
         state: null,
         pinnedAt: null,
         takeover: null,

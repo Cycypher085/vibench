@@ -1,38 +1,61 @@
+import { artifactExists, type MessageRef } from './components/message-refs.ts';
 import { effectiveFeatures } from './features.ts';
 import { entryId, entrySeq } from './entry-id.ts';
-import { allTasks, readyTasks, taskNotes, taskWorkers } from './components/tasks.ts';
+import {
+  allTasks,
+  readyTasks,
+  staleTaskApprovals,
+  taskNotes,
+  withCheckMute,
+  workersByTask,
+} from './components/tasks.ts';
 import { allFlags } from './components/flags.ts';
 import { waitingSince } from './components/questions.ts';
+import { type ArtifactAbout, artifactAbout, taskInHand } from './components/artifact-about.ts';
+import { lastSaid, pageAt, pageCheck, taskPages } from './components/pages.ts';
+import { approvedByUser, reviewsWaitingSince } from './components/reviews.ts';
 import { pendingReminders, reminderId } from './components/reminders.ts';
 import {
   inputFailStreak,
-  interruptibleSession,
+  nextSwitch,
   replyInFlight,
-  workerRow,
+  sessionStates,
   sessionWorkerState,
+  workerRow,
 } from './workers/sessions.ts';
-import { stalledOf, workerStall } from './workers/stall.ts';
+import { blockedReader, stalledOf, stallReading, workersWithHiddenText } from './workers/stall.ts';
 import { backgroundInput } from './composer/clocks.ts';
-import { lastPrivateSpeech } from './workers/direct.ts';
-import { routerSessionById } from './control/router.ts';
+import { lastPrivateSpeeches } from './workers/direct.ts';
 import {
+  crdRouterSessions,
   crdTaskNotes,
+  crdTasks,
+  crdAssignments,
   crdWorkers,
   crdWorkerSessions,
   type WorkerRow,
+  type WorkerSessionRow,
   crdReplyFiles,
   crdQuestions,
   type AttachmentRow,
   type ReplyFileRow,
 } from './schema.ts';
-import { allArtifacts, displayArtifact, questionMaterials } from './components/artifacts.ts';
+import {
+  allArtifacts,
+  artifactId,
+  artifactMembers,
+  displayArtifact,
+  questionMaterials,
+} from './components/artifacts.ts';
 import { attachmentRows } from './components/attachments.ts';
 import type { Ctx } from './context.ts';
 import { and, asc, count, desc, eq, gt, inArray, isNull, lt, max, min, or, sql } from 'drizzle-orm';
-import { waitingEntry } from './entries.ts';
+import { among } from '@vibench/sessions';
+import { visibleToRouter, waitingEntry } from './entries.ts';
 import { pendingPredicate } from './control/thread.ts';
 import { allDecisions } from './components/decisions.ts';
 import { coordinatorRow } from './context.ts';
+import { NO_CHECKS } from './preference/schema.ts';
 import type { Tx } from './host.ts';
 import {
   type AttemptRow,
@@ -86,6 +109,8 @@ function withFeatures(row: CoordinatorRow): CoordinatorRow {
             ...p.router,
             contextLimit: p.router.contextLimit ?? null,
             workerMessages: p.router.workerMessages ?? true,
+            workHours: p.router.workHours ?? null,
+            checks: { ...NO_CHECKS, ...p.router.checks },
           },
         }
       : p,
@@ -197,22 +222,45 @@ export function readThreadPage(db: Tx, id: string, page: ThreadPage = {}) {
 
 /** Complete input and output ranges even when the visible page starts in the middle of a block. */
 export function blockPlacement(db: Tx, id: string, n: number) {
+  return blockPlacements(db, id, [n]).get(n)!;
+}
+
+/** blockPlacement of each of these batches. */
+export function blockPlacements(db: Tx, id: string, numbers: number[]) {
   const of = eq(crdEntries.coordinatorId, id);
   const range = { count: count(), firstSeq: min(crdEntries.seq), lastSeq: max(crdEntries.seq) };
   const inputs = db
-    .select(range)
+    .select({ n: crdEntries.inBatch, ...range })
     .from(crdEntries)
-    .where(and(of, eq(crdEntries.inBatch, n)))
-    .get()!;
-  const { replySeq, ...outputs } = db
+    .where(and(of, among(crdEntries.inBatch, numbers)))
+    .groupBy(crdEntries.inBatch)
+    .all();
+  const outputs = db
     .select({
+      n: crdEntries.byBatch,
       ...range,
       replySeq: sql<number | null>`max(case when ${crdEntries.kind} = 'router.turn_end' then ${crdEntries.seq} end)`,
     })
     .from(crdEntries)
-    .where(and(of, eq(crdEntries.byBatch, n)))
-    .get()!;
-  return { inputs, outputs, replySeq };
+    .where(and(of, among(crdEntries.byBatch, numbers)))
+    .groupBy(crdEntries.byBatch)
+    .all();
+  const none = { count: 0, firstSeq: null, lastSeq: null };
+  const inputsOf = new Map(inputs.map(({ n, ...placed }) => [n, placed]));
+  const outputsOf = new Map(outputs.map(({ n, replySeq, ...placed }) => [n, { placed, replySeq }]));
+  return new Map(
+    numbers.map((n) => {
+      const output = outputsOf.get(n);
+      return [
+        n,
+        {
+          inputs: inputsOf.get(n) ?? { ...none },
+          outputs: output?.placed ?? { ...none },
+          replySeq: output?.replySeq ?? null,
+        },
+      ];
+    }),
+  );
 }
 
 /** A batch and its attempts; null if there is no such batch. */
@@ -230,7 +278,7 @@ export function readBlocks(db: Tx, id: string, numbers: number[]): BatchView[] {
   const rows = db
     .select()
     .from(crdBatches)
-    .where(and(eq(crdBatches.coordinatorId, id), inArray(crdBatches.n, numbers)))
+    .where(and(eq(crdBatches.coordinatorId, id), among(crdBatches.n, numbers)))
     .orderBy(crdBatches.n)
     .all();
   const attempts = attemptsOf(db, id, numbers);
@@ -259,7 +307,7 @@ function attemptsOf(db: Tx, coordinatorId: string, batches: number[]): Map<numbe
   const rows = db
     .select()
     .from(crdBatchAttempts)
-    .where(and(eq(crdBatchAttempts.coordinatorId, coordinatorId), inArray(crdBatchAttempts.batch, batches)))
+    .where(and(eq(crdBatchAttempts.coordinatorId, coordinatorId), among(crdBatchAttempts.batch, batches)))
     .orderBy(asc(crdBatchAttempts.batch), asc(crdBatchAttempts.n))
     .all();
   const byBatch = new Map<number, AttemptRow[]>();
@@ -293,17 +341,62 @@ export function boardTasks(tx: Tx, id: string, task?: number) {
   const rows = allTasks(tx, id);
   const ready = new Set(readyTasks(rows));
   const selected = task === undefined ? rows : rows.filter((row) => row.n === task);
-  return selected.map((row) => ({ ...row, ready: ready.has(row.n), workers: taskWorkers(tx, id, row.n) }));
+  const workers = workersByTask(tx, id, { task });
+  return selected.map((row) => ({ ...row, ready: ready.has(row.n), workers: workers.get(row.n) ?? [] }));
 }
 
 /** The host's API 80 single-note projection is restricted to Router-authored progress. */
-export function readTasks(tx: Tx, id: string) {
+export function readTasks(tx: Tx, id: string, now: string) {
   return boardTasks(tx, id).map((row) => ({
-    ...row,
+    ...withCheckMute(row, now),
     note: taskNotes(tx, id, row.n, 1, 'router')[0]?.text ?? null,
   }));
 }
-export function tasksWithNotes(db: Tx, id: string) {
+function taskApprovals(db: Tx, id: string) {
+  // Use the assignment at approval, even if the Worker was later archived or reactivated.
+  const rows = db
+    .selectDistinct({
+      n: crdTasks.n,
+      kind: crdEntries.kind,
+      from: crdEntries.from,
+      independent: crdWorkers.independentCheck,
+      assigned: crdAssignments.worker,
+    })
+    .from(crdTasks)
+    .leftJoin(
+      crdEntries,
+      and(eq(crdEntries.coordinatorId, id), eq(crdEntries.seq, crdTasks.approvalEntry), visibleToRouter()),
+    )
+    .leftJoin(crdWorkers, and(eq(crdWorkers.coordinatorId, id), eq(crdWorkers.name, crdEntries.from)))
+    .leftJoin(
+      crdAssignments,
+      and(
+        eq(crdAssignments.coordinatorId, id),
+        eq(crdAssignments.task, crdTasks.n),
+        eq(crdAssignments.worker, crdWorkers.name),
+        lt(crdAssignments.entry, crdEntries.seq),
+      ),
+    )
+    .where(and(eq(crdTasks.coordinatorId, id), eq(crdTasks.status, 'done')))
+    .all();
+  const stale = staleTaskApprovals(db, id, { firstVisibleTurn: true });
+  return new Map(
+    rows.map(({ n, kind, from, independent, assigned }) => {
+      const by = kind === 'worker.turn_end' ? from : null;
+      const source =
+        kind === 'user.message' || kind === 'user.answer'
+          ? 'user'
+          : by && independent
+            ? 'independent'
+            : by && assigned
+              ? 'self'
+              : 'coordinator';
+      return [n, { kind: source, by, staleSince: stale.get(n) ?? null }] as const;
+    }),
+  );
+}
+
+export function tasksWithNotes(db: Tx, id: string, now: string) {
   const rows = db
     .select({ task: crdTaskNotes.task, by: crdTaskNotes.author, at: crdTaskNotes.at, text: crdTaskNotes.text })
     .from(crdTaskNotes)
@@ -316,34 +409,54 @@ export function tasksWithNotes(db: Tx, id: string) {
     if (history) history.push(note);
     else notes.set(task, [note]);
   }
-  return boardTasks(db, id).map((task) => ({ ...task, notes: notes.get(task.n) ?? [] }));
+  const approvals = taskApprovals(db, id);
+  const evidence = taskEvidence(db, id);
+  const pages = taskPages(db, id);
+  return boardTasks(db, id).map((task) => ({
+    ...withCheckMute(task, now),
+    page: pages.get(task.n) ?? null,
+    notes: notes.get(task.n) ?? [],
+    approval: approvals.get(task.n) ?? null,
+    evidence: evidence.get(task.n) ?? [],
+  }));
 }
 
 export function workerMessage(db: Tx, id: string, name: string) {
+  return lastMessages(db, id, name).get(name) ?? null;
+}
+
+/** What the Router last told each Worker, by name (or one of them); absent: nothing, or a call without words. */
+function lastMessages(db: Tx, id: string, name?: string) {
   // The successful open/message call records the receiving session and item in the same transaction.
-  const targets = db
-    .select({ id: crdWorkerSessions.sessionId })
+  const last = db
+    .select({ name: crdWorkerSessions.name, seq: max(crdEntries.seq).as('last_seq') })
     .from(crdWorkerSessions)
-    .where(and(eq(crdWorkerSessions.coordinatorId, id), eq(crdWorkerSessions.name, name)));
-  const row = db
-    .select({ at: crdEntries.at, seq: crdEntries.seq, content: crdEntries.content })
-    .from(crdEntries)
+    .innerJoin(crdEntries, eq(crdEntries.inputSession, crdWorkerSessions.sessionId))
     .where(
       and(
+        eq(crdWorkerSessions.coordinatorId, id),
+        name === undefined ? undefined : eq(crdWorkerSessions.name, name),
         eq(crdEntries.coordinatorId, id),
         eq(crdEntries.kind, 'router.call'),
         eq(crdEntries.rejected, false),
-        inArray(crdEntries.inputSession, targets),
       ),
     )
-    .orderBy(desc(crdEntries.seq))
-    .limit(1)
-    .get();
-  const text = (row?.content.args as { message?: unknown } | undefined)?.message;
-  return row && typeof text === 'string' ? { text, at: row.at, seq: row.seq } : null;
+    .groupBy(crdWorkerSessions.name)
+    .as('last');
+  const rows = db
+    .select({ name: last.name, at: crdEntries.at, seq: crdEntries.seq, content: crdEntries.content })
+    .from(last)
+    .innerJoin(crdEntries, and(eq(crdEntries.coordinatorId, id), eq(crdEntries.seq, last.seq)))
+    .all();
+  return new Map(
+    rows.flatMap(({ name, at, seq, content }) => {
+      const text = (content.args as { message?: unknown } | undefined)?.message;
+      return typeof text === 'string' ? [[name, { text, at, seq }] as const] : [];
+    }),
+  );
 }
 
-export const readFlags = allFlags;
+export const readFlags = (tx: Tx, id: string, now: string) => allFlags(tx, id).map((row) => withCheckMute(row, now));
 
 /** What reading a Worker needs: the host (its sessions) and the limits. */
 type ReadCtx = Pick<Ctx, 'host' | 'limits'>;
@@ -351,26 +464,125 @@ type ReadCtx = Pick<Ctx, 'host' | 'limits'>;
 /** now: the time it is read at (ISO; the host's now when not given), the clocks' own when they read. */
 export function readWorker(ctx: ReadCtx, tx: Tx, id: string, name: string, now?: string) {
   const row = workerRow(tx, id, name);
-  return row ? workerDetails(ctx, tx, row, now ?? ctx.host.now().toISOString()) : null;
+  return row ? readRows(ctx, tx, id, [row], now)[0]!.worker : null;
 }
-/** now: what the state of the moment is worked out against (10b's stalled). */
-function workerDetails(ctx: ReadCtx, tx: Tx, row: WorkerRow, now: string) {
-  const { host } = ctx;
-  const history = tx
+
+export function readWorkers(ctx: ReadCtx, tx: Tx, id: string, archived = false, now?: string) {
+  return readRows(ctx, tx, id, workerRows(tx, id, archived), now).map(({ worker }) => worker);
+}
+
+/** The active Workers for the clocks, each with the reading of its session its stalls are told from (null: none). */
+export function readActiveWorkers(ctx: ReadCtx, tx: Tx, id: string, now: string) {
+  return readRows(ctx, tx, id, workerRows(tx, id, false), now).map(({ worker, reading, facts }) => ({
+    worker,
+    reading,
+    turnStartedAt: facts?.turnStartedAt ?? null,
+  }));
+}
+
+/**
+ * Every Worker, archived ones too, as readWorkers has it, and what a screen shows beside it: the state of its
+ * current session, whether its next input would go to a new one (nextInputSwitch) and what it was last told.
+ */
+export function workerViews(ctx: ReadCtx & Pick<Ctx, 'now'>, tx: Tx, id: string) {
+  const messages = lastMessages(tx, id);
+  return readRows(ctx, tx, id, workerRows(tx, id, true)).map(({ row, worker, session, facts }) => ({
+    worker,
+    session: facts,
+    // The row as recorded: the failStreak of the Worker as read has the session's failures in it already.
+    nextInputSwitch: row.status === 'active' && session ? nextSwitch(ctx, row, session, facts) : null,
+    lastMessage: messages.get(row.name) ?? null,
+  }));
+}
+
+function workerRows(tx: Tx, id: string, archived: boolean) {
+  return tx
     .select()
-    .from(crdWorkerSessions)
-    .where(and(eq(crdWorkerSessions.coordinatorId, row.coordinatorId), eq(crdWorkerSessions.name, row.name)))
-    .orderBy(crdWorkerSessions.n)
+    .from(crdWorkers)
+    .where(and(eq(crdWorkers.coordinatorId, id), archived ? undefined : eq(crdWorkers.status, 'active')))
+    .orderBy(crdWorkers.name)
     .all();
+}
+
+/** These Workers of one Coordinator, each with its current session and the facts of it. now: as readWorker's. */
+function readRows(ctx: ReadCtx, tx: Tx, id: string, rows: WorkerRow[], now = ctx.host.now().toISOString()) {
+  if (!rows.length) return [];
+  const sources = workerSources(ctx, tx, id, rows);
+  return rows.map((row) => {
+    const history = sources.registrations.get(row.name) ?? [];
+    const session = history.findLast(({ endedAt }) => endedAt === null);
+    const facts = session && sources.states.get(session.sessionId);
+    return { row, session, facts, ...workerDetails(ctx, row, history, session, sources, now) };
+  });
+}
+
+/** What the reading of these Workers takes, each kind read once for all of them: the same statements for any number. */
+function workerSources({ host }: ReadCtx, tx: Tx, id: string, rows: WorkerRow[]) {
+  const registrations = Map.groupBy(
+    tx
+      .select()
+      .from(crdWorkerSessions)
+      .where(
+        and(
+          eq(crdWorkerSessions.coordinatorId, id),
+          among(
+            crdWorkerSessions.name,
+            rows.map((row) => row.name),
+          ),
+        ),
+      )
+      .orderBy(crdWorkerSessions.name, crdWorkerSessions.n)
+      .all(),
+    (session) => session.name,
+  );
+  // The last session is shown, the current one is asked for its facts: the same one but for an archived Worker.
+  const shown = [...registrations.values()].flatMap((history) =>
+    history.filter((session, i) => session.endedAt === null || i === history.length - 1),
+  );
+  const states = sessionStates(
+    host,
+    tx,
+    shown.map((session) => session.sessionId),
+  );
+  const withBackground = rows.filter((row) =>
+    registrations.get(row.name)?.some(({ sessionId }) => states.get(sessionId)?.backgroundTaskDetails?.length),
+  );
+  return {
+    registrations,
+    states,
+    speeches: lastPrivateSpeeches(tx, id, rows),
+    waiting: waitingSince(tx, id),
+    reviews: reviewsWaitingSince(tx, id),
+    hidden: workersWithHiddenText(tx, id, withBackground),
+    blocked: blockedReader(host),
+  };
+}
+
+/**
+ * The Worker as read, and the reading of its session behind it. now: what the state of the moment is worked out
+ * against (10b's stalled).
+ */
+function workerDetails(
+  ctx: ReadCtx,
+  row: WorkerRow,
+  history: WorkerSessionRow[],
+  current: WorkerSessionRow | undefined,
+  sources: ReturnType<typeof workerSources>,
+  now: string,
+) {
   const last = history.at(-1);
+  const session = row.status === 'active' ? current : undefined;
+  const facts = session && sources.states.get(session.sessionId);
   // What the next input will see, failures the session shows before their events included (workers/sessions.ts).
-  const failStreak = inputFailStreak(host, tx, row);
+  const failStreak = inputFailStreak(row, session, facts);
   const failing = row.status === 'active' && failStreak >= ctx.limits.workerFailureCap;
-  let state = last ? sessionWorkerState(host, tx, last, failing) : null;
-  const speech = lastPrivateSpeech(tx, row);
+  let state = last ? sessionWorkerState(last, sources.states.get(last.sessionId), failing) : null;
+  const speech = sources.speeches.get(row.name) ?? null;
   const talking = row.takenOverAt && speech && speech > row.takenOverAt ? speech : row.takenOverAt;
   if (row.status === 'active' && state?.state === 'idle') {
-    const waiting = waitingSince(tx, row.coordinatorId, row.name);
+    const asked = sources.waiting.get(row.name);
+    const file = sources.reviews.get(row.name);
+    const waiting = asked && file ? (asked < file ? asked : file) : (asked ?? file);
     if (talking)
       state = {
         state: 'waiting_user',
@@ -381,22 +593,24 @@ function workerDetails(ctx: ReadCtx, tx: Tx, row: WorkerRow, now: string) {
     else if (waiting)
       state = {
         state: 'waiting_user',
-        waitingFor: 'question',
+        waitingFor: asked ? 'question' : 'review',
         reason: null,
         since: waiting > state.since ? waiting : state.since,
       };
   }
   // Whether a reply of the Worker is still on its way to the Thread (10b): the idle and quiet clocks read this, not the session.
   // stalled (10b): the stall clock's own reading at the same now (workers/stall.ts); null when not stalled or not seen.
-  const reading = workerStall(ctx, tx, row, state, now);
+  const reading = facts
+    ? stallReading(
+        { session, facts, blocked: sources.blocked(facts), hidden: sources.hidden.has(row.name) },
+        state,
+        ctx.limits,
+        now,
+      )
+    : null;
   const stalled = stalledOf(reading);
   const longTurnSince = reading?.duration.kind === 'stalled' && !reading.backgroundOnly ? reading.duration.since : null;
-  // Whether an interrupt now would find a turn (G4): the sessions package's own test, the same as interrupt()'s.
-  const interruptible =
-    row.status === 'active' && last !== undefined && last.endedAt === null
-      ? interruptibleSession(host, tx, last.sessionId)
-      : false;
-  return {
+  const worker = {
     ...row,
     contextSwitch: row.fullContext
       ? { tokens: ctx.limits.advisorContextLimit, cacheTokens: ctx.limits.advisorCacheContextLimit }
@@ -409,34 +623,92 @@ function workerDetails(ctx: ReadCtx, tx: Tx, row: WorkerRow, now: string) {
     background: backgroundInput(reading?.background.backgroundTaskDetails, now),
     longTurnSince,
     takeover: row.takenOverAt ? { since: row.takenOverAt, talked: speech !== null } : null,
-    interruptible,
-    replyInFlight: replyInFlight(host, tx, row),
+    // Whether an interrupt now would find a turn (G4): the sessions package's own test, the same as interrupt()'s.
+    interruptible: facts?.interruptible ?? false,
+    replyInFlight: replyInFlight(session, facts),
     sessions: history,
   };
+  return { worker, reading };
 }
-export function readWorkers(ctx: ReadCtx, tx: Tx, id: string, archived = false, now?: string) {
-  const at = now ?? ctx.host.now().toISOString();
-  return tx
-    .select()
-    .from(crdWorkers)
-    .where(and(eq(crdWorkers.coordinatorId, id), archived ? undefined : eq(crdWorkers.status, 'active')))
-    .orderBy(crdWorkers.name)
-    .all()
-    .map((w) => workerDetails(ctx, tx, w, at));
-}
+
 export function ownerOfSession(tx: Tx, sessionId: string) {
-  const router = routerSessionById(tx, sessionId);
-  const worker = router
-    ? null
-    : tx.select().from(crdWorkerSessions).where(eq(crdWorkerSessions.sessionId, sessionId)).get();
-  const registration = router ?? worker;
-  const coordinator = registration && coordinatorRow(tx, registration.coordinatorId);
-  return coordinator && registration
-    ? { coordinatorId: coordinator.id, title: coordinator.title, who: worker?.name ?? 'router', n: registration.n }
-    : null;
+  return ownersOfSessions(tx, [sessionId]).get(sessionId) ?? null;
+}
+
+/** The Coordinator and the Router or Worker each of these sessions is registered for; one of nobody is absent. */
+export function ownersOfSessions(tx: Tx, sessionIds: readonly string[]) {
+  const c = crdCoordinators;
+  const owner = { coordinatorId: c.id, title: c.title };
+  const workers = tx
+    .select({ sessionId: crdWorkerSessions.sessionId, ...owner, who: crdWorkerSessions.name, n: crdWorkerSessions.n })
+    .from(crdWorkerSessions)
+    .innerJoin(c, eq(c.id, crdWorkerSessions.coordinatorId))
+    .where(among(crdWorkerSessions.sessionId, sessionIds))
+    .all();
+  const routers = tx
+    .select({ sessionId: crdRouterSessions.sessionId, ...owner, who: sql<string>`'router'`, n: crdRouterSessions.n })
+    .from(crdRouterSessions)
+    .innerJoin(c, eq(c.id, crdRouterSessions.coordinatorId))
+    .where(among(crdRouterSessions.sessionId, sessionIds))
+    .all();
+  return new Map([...workers, ...routers].map(({ sessionId, ...owned }) => [sessionId, owned]));
 }
 
 // ---- Artifacts, attachments and reply files (kb/plans/coordinator/artifacts.md「读模型」, 9b) ----
+
+/**
+ * What the user wrote on this version, in order; quote null: on the whole of it, or on the item of the page. file: the
+ * one that went along which the quote is from; null: the main one.
+ */
+export function readArtifactAnnotations(db: Tx, id: string, key: string) {
+  if (!artifactExists(db, id, key)) return;
+  const e = crdEntries;
+  const rows = db
+    .select({ entry: e.seq, at: e.at, content: e.content })
+    .from(e)
+    .where(
+      and(
+        eq(e.coordinatorId, id),
+        eq(e.kind, 'user.message'),
+        visibleToRouter(),
+        sql`exists (select 1 from json_each(${e.links}) where value = ${key})`,
+      ),
+    )
+    .orderBy(asc(e.seq))
+    .all();
+  return rows.flatMap(({ entry, at, content }) =>
+    ((content.refs ?? []) as MessageRef[]).flatMap((ref) =>
+      ref.to === key && 'text' in ref
+        ? [
+            {
+              entry,
+              at,
+              quote: 'quote' in ref ? ref.quote : null,
+              item: 'item' in ref ? ref.item : null,
+              file: ('file' in ref && ref.file) || null,
+              text: ref.text,
+            },
+          ]
+        : [],
+    ),
+  );
+}
+
+/**
+ * The acceptance page or plan page of this version, what the user last said of those before it, who checked it (null:
+ * a plan page), and what of it the records do not bear out (none before its turn has ended); undefined: none.
+ */
+export function readPage(db: Tx, id: string, key: string) {
+  const found = pageAt(db, id, key);
+  return (
+    found && {
+      page: found.page,
+      said: lastSaid(db, id, found),
+      checked: pageCheck(db, id, found),
+      unmatched: found.row.pageChecks?.unmatched ?? [],
+    }
+  );
+}
 
 /** Every Artifact, oldest first, with the session's number and the seq of the turn's worker.turn_end (null: not ended). */
 export function readArtifacts(db: Tx, id: string) {
@@ -456,13 +728,26 @@ export function readArtifacts(db: Tx, id: string) {
       .all()
       .map((row) => [row.sessionId + '/' + row.turn, row.seq]),
   );
+  const members = Map.groupBy(artifactMembers(db, id), (file) => artifactId(file.n, file.version));
+  const aboutOf = artifactAbout(db, id);
   return allArtifacts(db, id).map((a) => ({
     ...a,
+    files: (members.get(artifactId(a.n, a.version)) ?? []).map(({ path, name, mime, size, fileId }) => ({
+      path,
+      name,
+      mime,
+      size,
+      fileId,
+    })),
     version: a.version ?? 1,
     sessionNumber: sessions.get(a.sessionId) ?? null,
     turnEndEntry: turnEnds.get(a.sessionId + '/' + a.turn) ?? null,
+    about: aboutText(aboutOf(a)),
   }));
 }
+
+const aboutText = (about: ArtifactAbout | null) =>
+  about && { task: about.task === null ? null : 'T' + about.task, text: about.text };
 
 /** For these entries: the attachments of user.message, the reply files of worker.turn_end. */
 export function entryFiles(db: Tx, id: string, seqs: number[]) {
@@ -474,7 +759,7 @@ export function entryFiles(db: Tx, id: string, seqs: number[]) {
     for (const row of db
       .select()
       .from(crdReplyFiles)
-      .where(and(eq(crdReplyFiles.coordinatorId, id), inArray(crdReplyFiles.entry, seqs)))
+      .where(and(eq(crdReplyFiles.coordinatorId, id), among(crdReplyFiles.entry, seqs)))
       .orderBy(asc(crdReplyFiles.n))
       .all())
       replyFiles.set(row.entry, [...(replyFiles.get(row.entry) ?? []), row]);
@@ -491,16 +776,17 @@ export function readReplyFile(db: Tx, id: string, n: number): ReplyFileRow | nul
   );
 }
 
-/** The Artifact ids a turn_end lists (its content's artifacts). */
-function turnArtifacts(db: Tx, id: string, seq: number): string[] {
-  const entry = readEntry(db, id, seq);
-  if (entry?.kind !== 'worker.turn_end' || !Array.isArray(entry.content.artifacts)) return [];
-  return (entry.content.artifacts as { id: string }[]).map((a) => displayArtifact(a.id));
+/** What a Question was asked from, and the work it was about as that stood then. */
+interface QuestionReferences {
+  sources: string[];
+  materials: string[];
+  /** worker: null when it cannot be told; task: null when that Worker was never given one. */
+  about: { worker: string | null; task: string | null };
 }
 
-/** Read only the turns the questions can refer to, once per overview, even for four questions per group. */
+/** Read only the turns the questions can refer to, once per overview, even for six questions per group. */
 export function questionReferences(db: Tx, id: string) {
-  const references = new Map<number, { sources: string[]; materials: string[] }>();
+  const references = new Map<number, QuestionReferences>();
   const questions = db.select().from(crdQuestions).where(eq(crdQuestions.coordinatorId, id)).all();
   if (!questions.length) return references;
 
@@ -525,6 +811,7 @@ export function questionReferences(db: Tx, id: string) {
     .select({
       seq: crdEntries.seq,
       kind: crdEntries.kind,
+      from: crdEntries.from,
       content: crdEntries.content,
       inBatch: crdEntries.inBatch,
       byBatch: crdEntries.byBatch,
@@ -560,10 +847,29 @@ export function questionReferences(db: Tx, id: string) {
     index.set(batch, list);
   }
 
+  const inHand = taskInHand(db, id);
+  /** Of the Coordinator's own: the one Worker whose reply it asked from. Several or none, nobody is guessed. */
+  const answered = (batch: number | null | undefined) => {
+    const names = new Set(
+      (batch == null ? [] : (workers.get(batch) ?? [])).flatMap(({ from, content: { reply } }) =>
+        typeof reply === 'string' && reply.trim() !== '' ? [from] : [],
+      ),
+    );
+    return names.size === 1 ? [...names][0]! : null;
+  };
+
   for (const q of questions) {
     const batch = batchOf.get(q.askedEntry);
-    const seq = q.links.map(entrySeq).find((n) => n !== undefined);
-    const replies = seq !== undefined ? [bySeq.get(seq)] : batch == null ? [] : (workers.get(batch) ?? []);
+    const worker = q.forWorker ?? answered(batch);
+    const task = worker === null ? undefined : inHand(worker, q.proposedEntry ?? q.askedEntry, q.createdAt);
+    const about = { worker, task: task ? 'T' + task.n : null };
+    // The turn a Worker's Question came with; of the Router's own, every turn of the batch it was asked from.
+    const linkedTurns = q.links.flatMap((link) => entrySeq(link) ?? []);
+    const replies = linkedTurns.length
+      ? linkedTurns.map((seq) => bySeq.get(seq))
+      : batch == null
+        ? []
+        : (workers.get(batch) ?? []);
     const sources: string[] = [];
     const materials = new Set<string>();
     for (const turn of [...replies, ...(batch == null ? [] : (routers.get(batch) ?? []))]) {
@@ -571,21 +877,79 @@ export function questionReferences(db: Tx, id: string) {
       const { reply, artifacts } = turn.content;
       const hasText = typeof reply === 'string' && reply.trim() !== '';
       // Keep submissions on explicitly linked turns even when the reply itself was empty.
-      if (!hasText && turn.seq !== seq) continue;
+      if (!hasText && !linkedTurns.includes(turn.seq)) continue;
       if (Array.isArray(artifacts)) for (const artifact of artifacts) materials.add(displayArtifact(artifact.id));
       if (!hasText) continue;
       sources.push(entryId(turn.seq));
     }
     const text = [q.question, q.impact, ...q.options.flatMap((o) => [o.name, o.description ?? ''])].join('\n');
-    references.set(q.n, { sources, materials: materialsAt(materials, text, q.askedEntry) });
+    references.set(q.n, { sources, materials: materialsAt(materials, text, q.askedEntry), about });
   }
   return references;
 }
 
-/** Each done Task's evidence (D276): the Artifacts of the turn whose reply approved it; none for other approvals. */
+/** What only an opened group shows, by its `askedEntry`: when it was sent to the user and what they submitted. */
+export function questionGroup(db: Tx, id: string, group: number) {
+  const questions = db
+    .select({ n: crdQuestions.n, proposedEntry: crdQuestions.proposedEntry })
+    .from(crdQuestions)
+    .where(and(eq(crdQuestions.coordinatorId, id), eq(crdQuestions.askedEntry, group)))
+    .all();
+  if (!questions.length) return null;
+  const refs = questions.map(({ n }) => sql`${'Q' + n}`);
+  const answer = db
+    .select({ seq: crdEntries.seq, content: crdEntries.content })
+    .from(crdEntries)
+    .where(
+      and(
+        eq(crdEntries.coordinatorId, id),
+        eq(crdEntries.kind, 'user.answer'),
+        gt(crdEntries.seq, group),
+        sql`exists (select 1 from json_each(${crdEntries.links}) where value in (${sql.join(refs, sql`, `)}))`,
+      ),
+    )
+    .orderBy(desc(crdEntries.seq))
+    .get();
+  const { note } = answer?.content ?? {};
+  // A proposal not sent yet stands under the call that proposed it.
+  const sent = questions.some(({ proposedEntry }) => proposedEntry !== group);
+  return {
+    askedAt: sent ? (readEntry(db, id, group)?.at ?? null) : null,
+    answer: answer ? { seq: answer.seq, note: typeof note === 'string' ? note : null } : null,
+  };
+}
+
+/**
+ * Each done Task's evidence (D276): the Artifacts of the turn whose reply approved it; when the user did, the
+ * versions of its files they gave LGTM (approvedByUser).
+ */
 export function taskEvidence(db: Tx, id: string): Map<number, string[]> {
-  const evidence = new Map<number, string[]>();
-  for (const t of allTasks(db, id))
-    evidence.set(t.n, t.approvalEntry === null ? [] : turnArtifacts(db, id, t.approvalEntry));
+  const rows = db
+    .select({
+      n: crdTasks.n,
+      approvalEntry: crdTasks.approvalEntry,
+      kind: crdEntries.kind,
+      artifacts: sql<string | null>`${crdEntries.content} -> '$.artifacts'`,
+    })
+    .from(crdTasks)
+    .leftJoin(
+      crdEntries,
+      and(
+        eq(crdEntries.coordinatorId, crdTasks.coordinatorId),
+        eq(crdEntries.seq, crdTasks.approvalEntry),
+        inArray(crdEntries.kind, ['worker.turn_end', 'user.message', 'user.answer']),
+      ),
+    )
+    .where(eq(crdTasks.coordinatorId, id))
+    .orderBy(crdTasks.n)
+    .all();
+  const evidence = new Map(
+    rows.map(({ n, kind, artifacts }) => {
+      const listed: unknown = kind === 'worker.turn_end' && artifacts !== null ? JSON.parse(artifacts) : null;
+      return [n, Array.isArray(listed) ? listed.map((a: { id: string }) => displayArtifact(a.id)) : []];
+    }),
+  );
+  const byUser = rows.filter(({ kind }) => kind === 'user.message' || kind === 'user.answer');
+  for (const [n, files] of approvedByUser(db, id, byUser)) evidence.set(n, files);
   return evidence;
 }

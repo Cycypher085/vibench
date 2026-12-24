@@ -26,7 +26,7 @@ import { useNow } from '@/features/workbench/use-now.ts';
 import { RemoveDevice } from '@/features/devices/RemoveDevice.tsx';
 import { ApiError } from '@/lib/api/client.ts';
 import type { DeviceDetail, Project } from '@/lib/api/types.ts';
-import { deviceTags, proxyText, readinessText, upgradeAdvice } from '@/lib/devices.ts';
+import { deviceTags, isMac, proxyText, readinessText, thisMachine, upgradeAdvice } from '@/lib/devices.ts';
 import { formatWhen } from '@/lib/format.ts';
 
 /**
@@ -150,7 +150,7 @@ function DeviceBody({
               {proxyText(device.claudeProxy)}
             </span>
             <span className="mt-0.5 block text-xs text-muted-foreground">
-              在这台 Mac 的 Dispatcher 配置里用 claude_proxy 修改，改完重启 Dispatcher。
+              在{thisMachine(device, '的')} Dispatcher 配置里用 claude_proxy 修改，改完重启 Dispatcher。
             </span>
           </Fact>
           <Fact label="主设备">
@@ -175,7 +175,7 @@ function DeviceBody({
         <AgentList device={device} now={now} />
       </Section>
 
-      <PermissionsSection device={device} />
+      {isMac(device) && <PermissionsSection device={device} />}
 
       <Section
         title="检查清单"
@@ -286,8 +286,8 @@ function Upgrade({ device }: { device: DeviceDetail }) {
       <p>
         从 {since}起，这台设备一直没有以新版本连回。
         {advice === 'reinstall'
-          ? '它是通过安装命令接入的：在它的终端里重跑安装命令，已经配对过的 Mac 不会重复登记；需要命令时在设备页点「添加设备」生成。'
-          : '这台 Mac 上的 Dispatcher 不会自己升级：按原来的方式更新它，然后重启。'}
+          ? '它是通过安装命令接入的：在它的终端里重跑安装命令，已经配对过的设备不会重复登记；需要命令时在设备页点「添加设备」生成。'
+          : `${thisMachine(device, '上的')} Dispatcher 不会自己升级：按原来的方式更新它，然后重启。`}
       </p>
     </CautionBox>
   );

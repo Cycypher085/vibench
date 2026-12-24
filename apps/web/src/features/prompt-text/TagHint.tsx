@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { COPY_FAILED, copyText } from '@/lib/copy-text.ts';
 import { tagStats } from '@/lib/prompt-draft.ts';
 
 // What pressing a variable's tag shows (Issue #100): its name, how many times the prompt has it,
@@ -76,11 +77,14 @@ function DockedHint(props: TagHintProps) {
 }
 
 function HintBody({ name, description, count, where, value, onExpand, onClose }: TagHintProps) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string>();
   const stats = value === undefined ? null : tagStats(value);
   const copy = () => {
     if (value === undefined) return;
-    void navigator.clipboard?.writeText(value).then(() => setCopied(true));
+    void copyText(value).then(
+      () => setCopied('已复制'),
+      () => setCopied(COPY_FAILED),
+    );
   };
   return (
     <>
@@ -125,7 +129,7 @@ function HintBody({ name, description, count, where, value, onExpand, onClose }:
           </Button>
           {value !== '' && value !== undefined && (
             <Button type="button" size="sm" variant="secondary" onClick={copy}>
-              {copied ? '已复制' : '复制值'}
+              {copied ?? '复制值'}
             </Button>
           )}
         </div>

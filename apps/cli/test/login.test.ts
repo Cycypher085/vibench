@@ -12,6 +12,23 @@ const env = () => ({ HOME: home.path, VIBENCH_CONFIG_DIR: join(home.path, 'confi
 const cli = (...args: string[]) => run(args, env());
 const credentials = () => join(env().VIBENCH_CONFIG_DIR, 'credentials.json');
 const requests = () => server.requests.filter(r => r.path === '/api/cli/authorizations').length;
+/** What the request is for and that it takes no password, right before the code. */
+const EXPLAINED = `为这个终端申请访问 Vibench 的权限，供终端里的 Agent 或脚本使用，要在 Vibench 网页上批准。
+这里不用输入用户名和密码。网页的登录密码忘了，在装 Vibench 的那台 Mac 上运行 vibench user <用户名> 重设。
+验证码：BCDF-GHJK
+`;
+
+test('新申请和续等都先说明这是什么，已经登录时只显示身份', async () => {
+  server.set({ pollStatus: 'pending' });
+  for (let i = 0; i < 2; i++) expect((await cli('login', '--wait', '0')).stdout).toStartWith(EXPLAINED);
+  expect(requests()).toBe(1);
+  server.set({ pollStatus: 'approved' });
+  expect((await cli('login', '--wait', '0')).stdout).toStartWith(EXPLAINED);
+  const known = await cli('login');
+  expect(known.code).toBe(0);
+  expect(known.stdout).not.toContain('为这个终端申请');
+  expect(known.stdout).not.toContain('验证码');
+});
 
 test('等待超时保留同一申请，批准后只保存令牌，退出撤销并清理', async () => {
   server.set({ pollStatus: 'pending' });

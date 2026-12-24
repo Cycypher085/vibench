@@ -14,6 +14,7 @@ import {
 import { workSearch } from '@/lib/deck-work.ts';
 import type { BlockRef, ThreadEntry } from '@/lib/coordinator-thread.ts';
 import { useMobileInbox } from './MobileInbox.tsx';
+import { useStable } from './stable.ts';
 
 type Surface =
   | 'global'
@@ -23,6 +24,8 @@ type Surface =
   | 'workers'
   | 'worker'
   | 'answer'
+  /** The files that wait to be reviewed, all of them. */
+  | 'reviews'
   | 'viewer'
   | 'message'
   | 'settings'
@@ -30,8 +33,8 @@ type Surface =
   | 'recap'
   /** The 「命令」 menu over the input. */
   | 'commands'
-  /** 「我的消息」, from the title menu. */
-  | 'mine'
+  /** 「搜索消息」, from the title menu or the tag back to its results. */
+  | 'search'
   | 'issue';
 interface EntryState {
   fromHome?: boolean;
@@ -109,22 +112,44 @@ export function useMobileWork(
         : answer
           ? 'answer'
           : undefined;
-  // A deep link has no underlying work entry yet. Install it before pushing the requested surface.
+  const here = location.pathname + location.search;
+  // The surface a deep link asks for, drawn from the address until the page is drawn for the entry pushed for it.
+  const seeding = !top && (issue ? 'issue' : phone && direct);
   const seeded = useRef<string | null>(null);
+  // What was pressed meanwhile, and at which address. There are no `layers` to count over yet, so it waits for
+  // that entry. The last press counts.
+  const early = useRef<{ at: string; run: () => void } | null>(null);
+  const tooEarly = (run: () => void) => {
+    if (seeding) early.current = { at: here, run };
+    return !!seeding;
+  };
+  // The entry already being left. It stays drawn until the browser has gone back, and a second press on it must
+  // not take the entry below away too.
+  const left = useRef<string | null>(null);
+  const back = (steps: number) => {
+    if (left.current === location.key) return false;
+    left.current = location.key;
+    void navigate(-steps);
+    return true;
+  };
   useLayoutEffect(() => {
-    const requested = issue ? 'issue' : phone && direct;
-    if (top || !requested || seeded.current === location.key) return;
+    if (left.current !== location.key) left.current = null;
+    if (top && early.current) {
+      const { at, run } = early.current;
+      early.current = null;
+      if (at === here) run();
+    }
+    // A deep link has no underlying work entry yet. Install it before pushing the requested surface.
+    if (!seeding || seeded.current === location.key) return;
     seeded.current = location.key;
     const options = { preventScrollReset: true, state: { fromHome, round, deck } };
     void Promise.resolve(navigate(base, { ...options, replace: true })).then(() =>
-      navigate(location.pathname + location.search, {
-        ...options,
-        state: { fromHome, round, deck, layers: [requested] },
-      }),
+      navigate(here, { ...options, state: { fromHome, round, deck, layers: [seeding] } }),
     );
-  }, [phone, issue, top, direct, location, navigate, base, round]);
+  }, [seeding, top, location, navigate, base, round]);
   const layer = top ?? direct;
-  const open = (surface: Surface, change?: (next: URLSearchParams) => void, replace = false) => {
+  const open = useStable((surface: Surface, change?: (next: URLSearchParams) => void, replace?: boolean): void => {
+    if (tooEarly(() => open(surface, change, replace))) return;
     const next = new URLSearchParams(params);
     change?.(next);
     const stack = replace ? layers.slice(0, -1) : layers;
@@ -132,15 +157,16 @@ export function useMobileWork(
       { search: next.toString() },
       { replace, preventScrollReset: true, state: { fromHome, round, deck, layers: [...stack, surface] } },
     );
-  };
-  const close = () => {
-    if (top) void navigate(-1);
-  };
-  // Closes every layer at once. With none (a deep link still seeding its work entry) it does nothing:
-  // navigate(-0) reloads the page.
-  const closeToWork = () => {
-    if (layers.length) void navigate(-layers.length);
-  };
+  });
+  const close = useStable((): void => {
+    if (tooEarly(close)) return;
+    if (top) back(1);
+  });
+  // Closes every layer at once. With none it does nothing: navigate(-0) reloads the page.
+  const closeToWork = useStable((): void => {
+    if (tooEarly(closeToWork)) return;
+    if (layers.length) back(layers.length);
+  });
   const reset = () => {
     setBoundary(null);
     setReadFailure('');
@@ -166,17 +192,18 @@ export function useMobileWork(
     pendingTarget.current = null;
     replaceTarget(next);
   }, [top, location.key]);
-  const target = (next: MobileTarget) => {
+  const target = useStable((next: MobileTarget): void => {
+    if (tooEarly(() => target(next))) return;
     if (!layers.length) return replaceTarget(next);
     if (next.kind === 'question' && top === 'items')
       return open('answer', (params) => params.set('question', String(next.n)), true);
-    pendingTarget.current = next;
-    void navigate(-layers.length);
-  };
-  const home = () => {
-    if (round || fromHome) void navigate(-layers.length - 1);
+    if (back(layers.length)) pendingTarget.current = next;
+  });
+  const home = useStable((): void => {
+    if (tooEarly(home)) return;
+    if (round || fromHome) back(layers.length + 1);
     else void navigate(paths.coordinators(), { replace: true });
-  };
+  });
   const workerPanel = (name: string | null, session?: number, replace = false) => {
     if (!name && layers.at(-2) === 'workers') return close();
     open(
@@ -254,12 +281,13 @@ export function useMobileWork(
           layers.findLast(
             (item) =>
               item !== 'viewer' &&
+              item !== 'reviews' &&
               item !== 'message' &&
               item !== 'settings' &&
               item !== 'record' &&
               item !== 'recap' &&
               item !== 'commands' &&
-              item !== 'mine' &&
+              item !== 'search' &&
               item !== 'issue',
           ) ?? direct,
         layers,

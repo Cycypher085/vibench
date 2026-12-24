@@ -1,10 +1,8 @@
-import { afterAll, expect, it } from '@vibench/test-kit';
+import { expect, it } from '@vibench/test-kit';
 import fc from 'fast-check';
 import { storedEvent } from '../src/stored-event.ts';
 import { claude, codex, type NativeEvent } from '../src/testing.ts';
-import { deviceRows, removeCopies, started, world } from './support/device.ts';
-
-afterAll(removeCopies);
+import { deviceRows, started, world } from './support/device.ts';
 
 function imagePayload(data: string, text = 'read', extra = {}) {
   const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data } };

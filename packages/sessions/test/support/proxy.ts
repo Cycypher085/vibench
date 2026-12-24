@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-sqlite';
@@ -63,21 +60,6 @@ function proxyStatements(): Promise<string[]> {
 async function proxyDb(): Promise<TestDb> {
   const client = new DatabaseSync(':memory:');
   for (const statement of await proxyStatements()) client.exec(statement);
-  return { db: drizzle({ client }) as unknown as SessionsDb, client };
-}
-
-const dirs: string[] = [];
-export function removeCopies(): void {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-}
-
-/** A copy of a database as it is now (a store that goes back in time is a copy of an earlier one). */
-export function copyOf(store: TestDb): TestDb {
-  const dir = mkdtempSync(join(tmpdir(), 'vibench-proxy-'));
-  dirs.push(dir);
-  const path = join(dir, 'copy.sqlite');
-  store.client.exec(`VACUUM INTO '${path}'`);
-  const client = new DatabaseSync(path);
   return { db: drizzle({ client }) as unknown as SessionsDb, client };
 }
 

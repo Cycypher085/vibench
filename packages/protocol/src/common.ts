@@ -52,11 +52,17 @@ import { z } from 'zod';
  * 40: fs.create makes a new file on the device and never changes one that is there.
  * 41: remove repo.prepare after the last server caller was retired.
  * 42: device permissions.
+ * 51: agent_update_unsupported: an app updates the command line, as ChatGPT.app does its codex, which is found now (D26).
+ * 50: background task details also have the command, its output file and how far that has got (D26).
+ * 49: no message changes; an empty turn claude opens itself is no turn_ended any more (D26).
+ * 48: the session rows of sessions.replica have retrying: the Agent tries its request to the model again (D26).
+ * 47: agent.version and agent.update: the installed and the latest version of an Agent, and its own update command.
+ * 46: local_network in permission.check has a real status, permission.request answers it like the others.
  * 45: sessions.inspect reads retained events without starting a session.
  * 44: repo.validate reports the directory and optional repository root.
  * 43: repo.commits across local branches by author date.
  */
-export const PROTOCOL_VERSION = 45;
+export const PROTOCOL_VERSION = 51;
 
 /** Opaque identifier. The side that creates it picks the format. */
 export const idSchema = z.string().min(1);
@@ -150,6 +156,19 @@ export const ERROR_CODES = [
   'store_unavailable',
   /** sessions.claude_api: the server does not give this device a credential for this session. */
   'not_allowed',
+  /** agent.update: the Agent's own update command failed; detail is the end of its output. The version stays. */
+  'agent_update_failed',
+  /** agent.update: this device is updating this Agent already; one at a time. */
+  'agent_update_running',
+  /** agent.version, beside latest null: the Agent came from a package manager, which has versions of its own. */
+  'agent_latest_unsupported',
+  /** agent.version, beside latest null: the place that publishes it did not answer; detail says why. */
+  'agent_latest_unreachable',
+  /**
+   * agent.version, beside latest null, and agent.update, which runs nothing then: the command line is inside an app,
+   * which updates it. message names the app.
+   */
+  'agent_update_unsupported',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

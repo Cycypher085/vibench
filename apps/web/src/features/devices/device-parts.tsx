@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Lamp, Plate } from '@/components/panel.tsx';
 import { Button } from '@/components/ui/button';
 import type { Device } from '@/lib/api/types.ts';
+import { COPY_FAILED, copyText } from '@/lib/copy-text.ts';
 import { readinessText, upgradeRefreshAt } from '@/lib/devices.ts';
 import { formatWhen } from '@/lib/format.ts';
 import { queryKeys } from '@/lib/query-keys.ts';
@@ -150,10 +151,10 @@ export function CommandBlock({ command, label }: { command: string; label: strin
   const [status, setStatus] = useState('');
   async function copy() {
     try {
-      await navigator.clipboard.writeText(command);
+      await copyText(command);
       setStatus('已复制');
     } catch {
-      setStatus('无法自动复制，请长按或拖选命令复制。');
+      setStatus(COPY_FAILED);
     }
   }
   return (

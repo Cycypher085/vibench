@@ -1,6 +1,6 @@
 # 落地页文案清单
 
-> 由 `landing-design/site/build.py` 从 `copy.toml` 生成，共 195 条，不要直接改这个文件。
+> 由 `landing-design/site/build.py` 从 `copy.toml` 生成，共 199 条，不要直接改这个文件。
 > 润色改 `copy.toml` 里的 `text`，再运行 `python3 landing-design/site/build.py`，页面和这份清单一起更新。
 > 对照位置：打开 `review.html`，页面上每段文字下面标着编号和想传达什么。
 
@@ -15,7 +15,7 @@
 | 编号 | 初稿 | 想传达什么 | 不能变的 |
 |---|---|---|---|
 | `meta.title` | Vibench：用你的 AI 订阅，打造一支自主 Agent 团队 | 浏览器标签和分享卡片的标题 | 用户定的 T2（Q174），标点照原样 |
-| `meta.description` | Vibench 在你自己的 Mac 上把各家 Agent*编成一队。你只管跟带队的 Coordinator 说话，它会统一拆解任务、分派多个 Worker 并行推进，替你接下多线操作和盯梢，使你能专注在思考和决策上，并确保在真正需要你的时候能随时、随地介入。 | 搜索结果和分享卡片里的一句介绍 |  |
+| `meta.description` | Vibench 在你自己的 Mac 上把各家 Agent编成一队。你只管跟带队的 Coordinator 说话，它会统一拆解任务、分派多个 Worker 并行推进，替你接下多线操作和盯梢，使你能专注在思考和决策上，并确保在真正需要你的时候能随时、随地介入。 | 搜索结果和分享卡片里的一句介绍 |  |
 | `meta.image_alt` | 一艘标着 Coordinator 的航母带着一队护卫舰迎面驶来，三艘护卫舰挂着 Claude Code、Codex、Antigravity 的名牌；上方写着「用你的 AI 订阅，打造一支自主工作团队」 | 分享图（site/og.png）的替代文字，给读屏和图片加载不出来时用：说清画面里有什么、图上写了什么 | 图上的标题照 hero.title 原样。分享图换了画面或标题，这条一起改 |
 
 ## 顶栏
@@ -24,6 +24,7 @@
 |---|---|---|---|
 | `nav.docs` | 文档 | 去同站的文档（/docs） |  |
 | `nav.github` | GitHub | 去源码 |  |
+| `nav.discord` | Discord | 顶栏和页脚：去社区 | 用户定的（Q185，2026-12-21） |
 | `nav.install` | 安装 | 跳到安装一段 |  |
 
 ## 首屏
@@ -183,7 +184,7 @@
 | 编号 | 初稿 | 想传达什么 | 不能变的 |
 |---|---|---|---|
 | `install.title` | 即刻安装，\|开始 Agent 工作的最佳实践 | 行动 | 用户定的说法 |
-| `install.need` | 需要一台 Apple Silicon 芯片的 Mac，并已登录 Claude Code、Codex、Antigravity 中的任意一个。 | 先说清楚要什么，免得装到一半才发现不行 | 两个条件都是硬要求；「登录」指订阅账号，只有 Claude API Key 的人走不完设置向导。如果 1.0.0 赶不上 Codex、Antigravity 运行 Coordinator，这句和 mac.account.say 要改回「登录了 Claude Code」 |
+| `install.need` | 需要一台 Apple Silicon 芯片、macOS 15 或更新的 Mac，并已登录 Claude Code、Codex、Antigravity 中的任意一个。 | 先说清楚要什么，免得装到一半才发现不行 | 两个条件都是硬要求；「登录」指订阅账号，只有 Claude API Key 的人走不完设置向导。如果 1.0.0 赶不上 Codex、Antigravity 运行 Coordinator，这句和 mac.account.say 要改回「登录了 Claude Code」 |
 | `install.1.title` | 在终端运行这一行 | 只有一行命令 | 命令是 curl -fsSL https://vibench.dev/install.sh \| sh，不进文案 |
 | `install.1.say` | 装在你自己的目录里，不用 sudo。 | 打消对 curl \| sh 的顾虑 |  |
 | `install.2.title` | 跟着向导走 | 装完自动开始设置 |  |
@@ -193,6 +194,9 @@
 | `install.contact` | 填写调查问卷 | install.3.say 里的链接文字，去调查页填问卷、申请官方中转准入码 | 用户定的说法（2026-12-21） |
 | `install.docs` | 看文档 | 去文档 |  |
 | `install.source` | GitHub 上的源码 | 去源码 |  |
+| `install.community` | 加入 Discord 社区 | 安装段下面那排按钮的第三个，去社区 | 用户定的（Q185，2026-12-21） |
+| `install.copied` | 安装遇到问题、想第一时间知道新版本，来 {discord} 找我们。 | 点了「复制」以后命令下面出现的一行，给刚要动手装的人：卡住了去哪问，以后去哪看更新 | 用户定的（Q185，2026-12-21）。{discord} 是链接，文字在 install.copied.link |
+| `install.copied.link` | Discord 社区 | install.copied 里的链接文字 | 用户定的（Q185，2026-12-21） |
 | `install.license` | 源码公开，按 AGPL-3.0 授权。 | 可以自己看、自己改 |  |
 | `install.upgrade` | 当前版本 {version}，以后运行 {command} 就能升到最新稳定版。 | 以后怎么升级 | {version} 链接到 GitHub Releases，{command} 是 vibench upgrade |
 | `copy.button` | 复制 | 复制命令的按钮 |  |

@@ -2,32 +2,56 @@ import { entryId } from './entry-id.ts';
 import {
   DIRECT_TALK_TEXT,
   boardGroups,
+  proposedHeading,
+  reviewLine,
+  reviewStateText,
+  reviewsHeading,
   composeBoardList,
   composeReminderList,
   composeRouterRecord,
+  pageLines,
   deviceSections,
   stalledText,
   backgroundFields,
+  processText,
   waitingText,
   taskApprovalWarning,
   taskNotesText,
 } from '@vibench/prompts';
 import { questions, questionRow } from './components/questions.ts';
 import { REMINDER_ID, reminderRow } from './components/reminders.ts';
-import { artifactId, resolveArtifact, displayArtifact, recentArtifacts } from './components/artifacts.ts';
-import { crdEntries, crdWorkerSessions } from './schema.ts';
+import {
+  artifactId,
+  artifactMembers,
+  resolveArtifact,
+  displayArtifact,
+  recentArtifacts,
+} from './components/artifacts.ts';
+import { artifactAbout } from './components/artifact-about.ts';
+import { latestVersion, reviewRows } from './components/reviews.ts';
+import { pageRecord } from './files/acceptance-page.ts';
+import { crdEntries, crdWorkerSessions, type ReviewRow } from './schema.ts';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { visibleToRouter } from './entries.ts';
 import { statusView } from './components/status.ts';
-import { assignedWorkerTasks, staleTaskApprovals, taskNotes } from './components/tasks.ts';
+import { assignedWorkerTasks, staleTaskApprovals, taskNotes, withCheckMute } from './components/tasks.ts';
 import { composeStatus } from './composer/tools.ts';
-import { cut, firstSentence } from './composer/truncate.ts';
+import { clip, cut, firstSentence } from './composer/truncate.ts';
+import { allDecisions, decisionId } from './components/decisions.ts';
+import { allFlags } from './components/flags.ts';
 import { readFlags, boardTasks, readReminders, readWorkers, readWorker } from './reads.ts';
 import type { Ctx } from './context.ts';
 import type { Tx } from './host.ts';
 import type { WorkerState } from './workers/state.ts';
 import type { CoordinatorRow } from './schema.ts';
 type Group = (typeof boardGroups)[number] | 'reminders';
+
+/** The last sample of the process of a Worker's current session, for processText; undefined: there is none. */
+function processOf({ host }: Pick<Ctx, 'host'>, worker: NonNullable<ReturnType<typeof readWorker>>) {
+  const session = worker.sessions.findLast(({ endedAt }) => endedAt === null);
+  const sample = worker.status === 'active' && session ? host.sessionProcess?.(session.sessionId) : null;
+  return sample ? { ...sample, sampledMs: host.now().getTime() - Date.parse(sample.at) } : undefined;
+}
 export function listBoard(
   ctx: Pick<Ctx, 'host' | 'limits'>,
   tx: Tx,
@@ -60,18 +84,24 @@ export function listBoard(
       });
     }
     case 'questions':
-      return composeBoardList({ kind: what, rows: questions(tx, id).filter((q) => !forStatus || q.status === 'open') });
+      return composeBoardList({
+        kind: what,
+        rows: forStatus ? questions(tx, id).filter((q) => q.status === 'open') : questionRows(tx, id),
+      });
     case 'artifacts': {
       // Newest first: twenty in a list, five in the Status (artifacts.md「读 Artifact」).
       const { rows, total } = recentArtifacts(tx, id, forStatus ? 5 : 20);
+      const reviews = new Map(reviewRows(tx, id).map((review) => [review.n, review]));
       return composeBoardList({
         kind: what,
         rows: rows.map((a) => ({
           id: artifactId(a.n, a.version),
           version: a.version ?? 1,
+          files: a.bundleSha256 ? artifactMembers(tx, id, a).map((file) => file.path) : [],
           title: firstSentence(a.title),
           worker: a.worker,
           createdAt: a.createdAt,
+          review: reviewOf(reviews.get(a.n), a.version),
         })),
         total,
       });
@@ -79,7 +109,7 @@ export function listBoard(
     case 'flags':
       return composeBoardList({
         kind: what,
-        rows: readFlags(tx, id)
+        rows: allFlags(tx, id)
           .filter((f) => !forStatus || f.status === 'open')
           .map((f) => ({ ...f, title: firstSentence(f.title) })),
       });
@@ -89,11 +119,77 @@ export function listBoard(
         rows: readWorkers(ctx, tx, id, archived).map((w) => ({
           ...w,
           takenOver: !!w.takeover,
+          // The Status is read for the whole: a sample is for who looks at the Workers.
+          processGroup: forStatus ? undefined : processOf(ctx, w),
           tasks: assignedWorkerTasks(tx, id, w.name).map((t) => t.n),
         })),
       });
   }
 }
+/** The Decisions linked with each Question (Q4), oldest first. */
+function decisionsByQuestion(tx: Tx, id: string): Map<string, string[]> {
+  const found = new Map<string, string[]>();
+  for (const { n, links } of allDecisions(tx, id))
+    for (const ref of new Set(links))
+      if (ref.startsWith('Q')) found.set(ref, [...(found.get(ref) ?? []), decisionId(n)]);
+  return found;
+}
+
+/** Every Question; one the user answered or skipped with what came of it. */
+function questionRows(tx: Tx, id: string) {
+  const noted = tx
+    .select({ links: crdEntries.links })
+    .from(crdEntries)
+    .where(
+      and(
+        eq(crdEntries.coordinatorId, id),
+        eq(crdEntries.kind, 'user.answer'),
+        visibleToRouter(),
+        sql`json_extract(${crdEntries.content}, '$.note') <> ''`,
+      ),
+    )
+    .all();
+  const withNote = new Set(noted.flatMap(({ links }) => links));
+  const decisions = decisionsByQuestion(tx, id);
+  return questions(tx, id).map((q) => {
+    if (q.status !== 'answered' && q.status !== 'skipped') return q;
+    const { option, text } = q.answer ?? {};
+    return {
+      ...q,
+      answer: { option: option && clip(option.replace(/\s+/gu, ' ')), text: text && firstSentence(text) },
+      note: withNote.has('Q' + q.n),
+      decisions: decisions.get('Q' + q.n),
+    };
+  });
+}
+
+/** Where the file stands with the user; the version it is about when a list shows another. */
+function reviewOf(review: ReviewRow | undefined, shown: number): string | undefined {
+  if (!review) return undefined;
+  const { state, n, version } = review;
+  return reviewStateText(state, state === 'waiting' || version === shown ? undefined : artifactId(n, version));
+}
+
+/** Every file waiting for the user or shelved by them, however old: what a compacted Router must still know. */
+function reviewSection(tx: Tx, id: string) {
+  const rows = reviewRows(tx, id).filter((row) => row.state === 'waiting' || row.state === 'shelved');
+  if (!rows.length) return undefined;
+  const about = artifactAbout(tx, id);
+  const files = rows.map(({ n, state, version }) => {
+    const latest = latestVersion(tx, id, n);
+    const task = about(latest)?.task ?? null;
+    const shelved = state === 'shelved';
+    return {
+      id: artifactId(n, shelved ? version : latest.version),
+      title: firstSentence(latest.title),
+      state: shelved ? ('shelved' as const) : ('waiting' as const),
+      task: task === null ? null : 'T' + task,
+      newer: shelved && latest.version > version ? artifactId(n, latest.version) : undefined,
+    };
+  });
+  return { name: reviewsHeading, text: files.map(reviewLine).join('\n'), links: files.map((file) => file.id) };
+}
+
 /** The Status as read_status reads it. entries: false leaves the recent entries out (a brief has its own). */
 export function boardStatus(
   ctx: Pick<Ctx, 'host' | 'limits'>,
@@ -109,6 +205,19 @@ export function boardStatus(
     const view = listBoard(ctx, tx, c.id, what, false, true);
     sections.push({ name: what, text: view.text });
     links.push(...view.links);
+    if (what === 'questions') {
+      const rows = questions(tx, c.id).filter((q) => q.status === 'proposed');
+      if (rows.length) {
+        const proposed = composeBoardList({ kind: 'questions', rows });
+        sections.push({ name: proposedHeading, text: proposed.text });
+        links.push(...proposed.links);
+      }
+      const reviews = reviewSection(tx, c.id);
+      if (reviews) {
+        sections.push({ name: reviews.name, text: reviews.text });
+        links.push(...reviews.links);
+      }
+    }
   }
   if (!worker) {
     const reminders = composeReminderList(readReminders(tx, c.id));
@@ -175,8 +284,18 @@ export function boardRecord(
         ),
       )
       .get();
+    const review = reviewRows(tx, id).find((row) => row.n === a.n);
     const data = {
       title: cut(a.title, limit),
+      ...(a.forUser && { forUser: a.forUser }),
+      ...(review && {
+        review: {
+          state: review.state,
+          version: artifactId(review.n, review.version),
+          entry: entryId(review.stateEntry),
+          request: review.requestEntry === null ? null : entryId(review.requestEntry),
+        },
+      }),
       worker: a.worker,
       session: session?.n ?? null,
       turn: a.turn,
@@ -185,17 +304,20 @@ export function boardRecord(
       mime: a.mime,
       size: a.size,
       submittedAt: a.createdAt,
+      ...(a.bundleSha256 && { files: artifactMembers(tx, id, a).map((file) => file.path) }),
       versions: versions.length,
       latest: artifactId(a.n, versions.at(-1)!.version),
     };
 
-    return { text: composeRouterRecord({ id: key, fields: recordFields(data), body: [] }), ids: [key] };
+    const body = a.page ? [{ name: 'page', text: pageLines(pageRecord(a.page), a.pageChecks?.unmatched ?? []).join('\n') }] : [];
+    return { text: composeRouterRecord({ id: key, fields: recordFields(data), body }), ids: [key] };
   }
   let note: string | undefined;
   let body: { name: string; text: string }[] = [];
   if (/^T[1-9]\d*$/.test(key)) {
-    const [t] = boardTasks(tx, id, Number(key.slice(1)));
-    if (t) {
+    const [row] = boardTasks(tx, id, Number(key.slice(1)));
+    if (row) {
+      const { checkMute, ...t } = withCheckMute(row, ctx.host.now().toISOString());
       const approval = staleTaskApprovals(tx, id, { task: t.n }).get(t.n);
       if (approval !== undefined) note = taskApprovalWarning(t.n, approval);
       const history = taskNotes(tx, id, t.n, allNotes ? -1 : 10);
@@ -209,6 +331,7 @@ export function boardRecord(
         dependsOn: t.dependsOn.map((n) => 'T' + n),
         createdEntry: entryId(t.createdEntry),
         approvalEntry: t.approvalEntry && entryId(t.approvalEntry),
+        ...(checkMute && { checkMute }),
       };
     }
   } else if (/^Q[1-9]\d*$/.test(key)) {
@@ -231,6 +354,8 @@ export function boardRecord(
         .get();
       if (typeof answer?.content.note === 'string') data = { ...q, groupNote: answer.content.note };
     }
+    const decisions = decisionsByQuestion(tx, id).get(key);
+    if (q && decisions) data = { ...data, decisions };
   } else if (REMINDER_ID.test(key)) {
     const reminder = reminderRow(tx, id, Number(key.slice(1)));
     if (reminder) {
@@ -239,8 +364,9 @@ export function boardRecord(
       body = [{ name: 'text', text: cut(text, limit) }];
     }
   } else if (/^F[1-9]\d*$/.test(key)) {
-    const f = readFlags(tx, id).find((f) => f.n === Number(key.slice(1)));
-    if (f)
+    const row = readFlags(tx, id, ctx.host.now().toISOString()).find((f) => f.n === Number(key.slice(1)));
+    if (row) {
+      const { checkMute, ...f } = row;
       data = {
         ...f,
         links: f.links.map((ref) => displayArtifact(ref)),
@@ -248,9 +374,12 @@ export function boardRecord(
         impact: cut(f.impact, limit),
         state: f.state && cut(f.state, limit),
         createdEntry: entryId(f.createdEntry),
+        ...(checkMute && { checkMute }),
       };
+    }
   } else {
     const w = readWorker(ctx, tx, id, key);
+    const processGroup = w && processOf(ctx, w);
     if (w)
       data = {
         name: w.name,
@@ -271,6 +400,7 @@ export function boardRecord(
             ? { stalled: stalledText(w.stalled) }
             : {}),
         ...backgroundFields(w.background),
+        ...(processGroup ? { Process: processText(processGroup) } : {}),
         // Only one the user talks with directly says so (coordinator-interactions.md「在会话里直接谈」).
         ...(w.takeover ? { takeover: DIRECT_TALK_TEXT } : {}),
       };

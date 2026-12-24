@@ -151,6 +151,7 @@ const SERVER_MESSAGE: Record<string, { sent: string; sending: string; failed: st
   coordinator_router: coordinatorInput('Coordinator 发来的话'),
   coordinator_batch: coordinatorInput('发给 Coordinator 的一批话'),
   coordinator_handback: coordinatorInput('交回时程序发的'),
+  coordinator_wait_check: coordinatorInput('系统让它检查后台任务'),
 };
 
 function coordinatorInput(what: string): { sent: string; sending: string; failed: string } {

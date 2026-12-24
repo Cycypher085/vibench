@@ -1,5 +1,5 @@
 import { composeStories } from '@storybook/react-vite';
-import { describe, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { pickStoryFiles } from './story-filter.ts';
 
@@ -22,6 +22,21 @@ const modules = await Promise.all(
     .filter(([file]) => picked.has(file))
     .map(async ([file, load]) => [file, await load()] as const),
 );
+
+// The stories move a simulated mouse. A real one, left in this page by another test file, hovers whatever a story opens
+// under it: a panel that closes when the mouse leaves then stays, and only that story fails, now and then.
+// vitest.config.ts gives the stories a page of their own; test/stories-page.test.ts checks which files share one.
+test('故事的页面里没有别的测试文件留下的真鼠标', async () => {
+  await page.viewport(2000, 1500); // Larger than any test's, so the mouse is under the cover wherever it was left.
+  const cover = document.createElement('div');
+  cover.style.cssText = 'position:fixed;inset:0';
+  document.body.append(cover);
+  // Chromium looks up what is under a resting mouse again in a frame after the layout changed.
+  for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
+  const hovered = cover.matches(':hover');
+  cover.remove();
+  expect(hovered, '真鼠标停在故事的页面里，见 vitest.config.ts 的 stories').toBe(false);
+});
 
 for (const [file, module] of modules) {
   // A story tagged `!test` is a manual entry (CoordinatorLongThread.stories.tsx), as in Storybook's own test runner;

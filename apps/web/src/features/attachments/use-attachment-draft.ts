@@ -11,6 +11,7 @@ import {
   planAdditions,
   uploadFailure,
 } from '@/lib/attachments.ts';
+import { localId } from '@/lib/local-id.ts';
 
 // The attachments of the issue form (kb/plans/2026-11-04-issue-attachments.md「附件区域」): the
 // issue's own, and the files added here, each uploaded as soon as it is added. Nothing changes on
@@ -67,6 +68,8 @@ export function useAttachmentDraft(own: IssueAttachment[], handedOver?: KeptAtta
 export interface AttachmentItems {
   get: () => readonly DraftAttachment[];
   set: (change: (current: DraftAttachment[]) => DraftAttachment[]) => void;
+  /** Names a file added here must not have though it is not among these: of files that may come back to them. */
+  reserved?: () => readonly string[];
 }
 
 /**
@@ -98,12 +101,12 @@ export function attachmentDraft(
       const current = store.get();
       const plan = planAdditions(
         files,
-        current.map((item) => item.name),
+        [...current.map((item) => item.name), ...(store.reserved?.() ?? [])],
         current.length,
         place,
       );
       const added = plan.accepted.map(({ file, name }) => ({
-        key: `local-${crypto.randomUUID()}`,
+        key: `local-${localId()}`,
         name,
         mime: file.type || 'application/octet-stream',
         size: file.size,

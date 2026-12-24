@@ -101,7 +101,7 @@ it('agrees across the project grid, both waiting lists, statistics, linked rows 
   expect(issues.rows[0]?.openCoordinators[0]?.id).toBe(coordinators.rows[0]!.id);
   expect(coordinators.rows[0]?.issues[0]?.id).toBe(detail.issue.id);
   expect(detail.activities.map((a) => a.position)).toEqual([1, 2, 3]);
-  expect(attention.rows[0]).toMatchObject({ kind: 'question', firstN: 1, lastN: 3, n: 2 });
+  expect(attention.rows[0]).toMatchObject({ kind: 'question', firstN: 2, lastN: 3, n: 2 });
 });
 
 it('records only the external actor and broadcasts invalidation without personal read progress', () => {

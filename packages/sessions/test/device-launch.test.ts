@@ -1,17 +1,15 @@
-import { afterAll, describe, expect, it } from '@vibench/test-kit';
+import { describe, expect, it } from '@vibench/test-kit';
 import type { CommandPayload } from '@vibench/protocol';
 import type { LocalCommandPayload } from '../src/runner.ts';
 import { eq } from 'drizzle-orm';
 import { asSecrets } from '../src/device/schema.ts';
 import { claude, fail } from '../src/testing.ts';
-import { input, openOf, removeCopies, started, world, type World } from './support/device.ts';
+import { input, openOf, started, world, type World } from './support/device.ts';
 import { CONFIG } from './support/replica-server.ts';
 
 // The device's side of the start (issue-on-sessions.md 问题 2「启动」, step A5): the command line credential kept
 // with the MCP one, the welcome's settings kept in as_meta for a run that has not connected yet, and the commands
 // of an Issue's session run by their keys.
-
-afterAll(removeCopies);
 
 const AUTO = {
   resume: { text: 'go on', textWithLost: 'go on; {count} lost', origin: 'router' },

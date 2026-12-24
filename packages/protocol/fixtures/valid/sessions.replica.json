@@ -99,8 +99,26 @@
     "stopRequested": false,
     "stopAfter": null,
     "pendingDeclines": [],
-    "backgroundTasks": 0,
-    "backgroundTaskDetails": [],
+    "backgroundTasks": 2,
+    "backgroundTaskDetails": [
+      {
+        "taskId": "bg-1",
+        "description": "Wait for the build",
+        "startedAt": "2026-12-01T09:58:00.000Z",
+        "timedOut": false,
+        "taskType": "local_bash",
+        "command": "./wait-for-build.sh",
+        "outputPath": "/private/tmp/claude-501/-Users-user-repo/3f0c/tasks/bg-1.output",
+        "outputBytes": 0
+      },
+      {
+        "taskId": "a1",
+        "description": "Look at the logs",
+        "startedAt": "2026-12-01T09:59:00.000Z",
+        "timedOut": false,
+        "taskType": "local_agent"
+      }
+    ],
     "busySeq": 1,
     "busySince": null,
     "quietSince": "2026-12-01T10:00:00.000Z",
@@ -110,6 +128,7 @@
     "lastOutputAt": "2026-12-01T10:00:00.000Z",
     "activity": null,
     "activitySince": null,
+    "retrying": null,
     "contextUsage": null,
     "rateLimit": null,
     "gitBase": {

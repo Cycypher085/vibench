@@ -14,6 +14,7 @@ import type {
   OutboxState,
   RecoveryFailure,
   SessionError,
+  SessionRetry,
   SettleCause,
   SessionStatus,
   StartKind,
@@ -128,6 +129,8 @@ export const sessionColumns = () => ({
     .$type<BackgroundTaskDetail[]>()
     .notNull()
     .default(sql`'[]'`),
+  /** The Agent tries its request to the model again, in this turn; null: it does not say so. */
+  retrying: text('retrying', { mode: 'json' }).$type<SessionRetry>(),
 });
 
 export const asSessions = sqliteTable(

@@ -1,3 +1,4 @@
+import { QUESTION_LIMIT } from './work-tools.ts';
 import { modelList, type ModelCatalog } from './preference.ts';
 const messages = {
   coordinator_closed: 'Coordinator is not open. Stop making calls here.',
@@ -6,6 +7,7 @@ const messages = {
   duplicate_name:
     'Worker names are permanent. Archiving a Worker does not free its name. Choose a new name and call open_worker now without asking the user.',
   empty_brief: 'Supply a non-blank initial message and call open_worker again.',
+  two_tasks: 'Supply task for an existing Task or new_task for a new one, not both.',
   relative_cwd: 'Supply an absolute directory.',
   unknown_worker: 'Unknown Worker. List Workers and choose an active Worker.',
   archived_worker: 'Worker archived. Give outstanding work to an active Worker or open a Worker with a new name.',
@@ -17,14 +19,20 @@ const messages = {
   empty_status: 'Supply a status or note.',
   approval_required: 'Supply approval_entry for done and omit it for other updates.',
   invalid_approval:
-    'Choose a user message, user answer, or Worker reply as approval. If the work has no approval yet, arrange independent verification or ask the user to approve it before marking it done.',
+    'Choose a user message, user answer, or Worker reply as approval. If the work has no approval yet, arrange independent verification before marking it done. Ask the user only when no Worker can check it independently.',
   completed_task:
     'This Task is already complete. Keep its record and create a new Task depending on it for follow-up work.',
-  invalid_question:
-    'Supply at most four Questions. For each, give the question and its impact, at least two distinct non-blank option names, and recommend one of those options.',
-  question_not_open: 'Choose an open Question. Use list to check its current status.',
+  invalid_question: `Supply at most ${QUESTION_LIMIT} Questions. For each, give the question and its impact, at least two distinct non-blank option names, and recommend one of those options.`,
+  invalid_release: 'Use distinct IDs of proposed Questions. List Questions to check their status.',
+  mixed_workers: 'Release Questions from one Worker per call. Use separate calls for different Workers.',
+  question_mode: 'Give either questions or release. Omit for_worker when releasing.',
+  question_not_open: 'Choose a proposed or open Question. Use list to check its current status.',
   missing_cancel_reason: 'Supply a non-blank reason for cancelling the Question.',
+  missing_withdraw_reason: 'Supply a non-blank reason for taking the request back.',
+  repeated_artifact: 'Name each file once, by one version.',
   closed_flag: 'Choose an open flag.',
+  flag_task:
+    'A blocking Flag names the Tasks it holds up, such as T3, in links. If it holds up no Task, set blocking to false. The links of an open Flag cannot change: to make one without a Task blocking, close it and open another.',
   worker_taken_over:
     'The user has taken over this Worker. Wait for the user to hand it back. If its work blocks something else, ask the user with ask_user.',
   worker_input_pending:
@@ -41,10 +49,14 @@ export type WorkRefusal =
   | { kind: 'unknown_role'; names: string[] }
   | { kind: 'role_models_unavailable'; models: string[]; catalog: ModelCatalog }
   | { kind: keyof typeof messages }
+  | { kind: 'worker_taken_over'; proposing: true }
   | { kind: 'unavailable_agent' | 'unknown_model' | 'unsupported_effort'; choices: string[] }
   | { kind: 'missing_question'; ref: string }
   | { kind: 'missing_artifact'; ref: string; versions: string[] }
+  | { kind: 'cleared_artifact'; refs: string[] }
+  | { kind: 'review_not_waiting'; refs: string[] }
   | { kind: 'missing_task'; n: number }
+  | { kind: 'not_quotable'; ids: string[] }
   | {
       kind: 'worker_failing';
       name: string;
@@ -60,6 +72,10 @@ export type WorkRefusal =
   | { kind: 'last_implementer'; tasks: number[] };
 export function workRefusalText(reason: WorkRefusal): string {
   switch (reason.kind) {
+    case 'worker_taken_over':
+      return 'proposing' in reason
+        ? 'The user has taken over. Ask them directly in your reply.'
+        : messages.worker_taken_over;
     case 'unknown_role':
       return 'unknown_role. Available roles: ' + reason.names.join(', ');
     case 'role_models_unavailable':
@@ -75,8 +91,14 @@ export function workRefusalText(reason: WorkRefusal): string {
       if (reason.versions.length)
         return `Specify an existing Artifact version instead of ${reason.ref}. Available: ${reason.versions.join(', ')}. Latest: ${reason.versions.at(-1)}.`;
       return `No such Artifact version: ${reason.ref}. List Artifacts and use an existing ID.`;
+    case 'cleared_artifact':
+      return `The content of ${reason.refs.join(', ')} has been cleared, so the user cannot open it. Have a Worker submit the file again.`;
+    case 'review_not_waiting':
+      return `${reason.refs.join(', ')} ${reason.refs.length === 1 ? 'is' : 'are'} not waiting for the user. Nothing was withdrawn. Name only files that wait; read_status lists them.`;
     case 'missing_task':
       return `T${reason.n} is missing or dropped. List Tasks and choose one that has not been dropped.`;
+    case 'not_quotable':
+      return `${reason.ids.join(', ')} cannot be quoted. Quote the user’s messages and answers, and Worker replies.`;
     case 'worker_failing': {
       const { name, failStreak, error } = reason;
       const latest =

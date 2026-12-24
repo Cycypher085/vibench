@@ -8,6 +8,7 @@ import { launchctl, type Launchctl } from './launchd.ts';
 import { realRuntime, type Runtime } from './node-admin.ts';
 import { launchdServices, pathSnapshot, type ServiceControl } from './services.ts';
 import { codesignFile, type FileSignature } from './signature.ts';
+import { macosRefusal } from '../macos.ts';
 
 /** What status and setup read from the Mac; tests answer with fixed text. */
 export interface SystemFacts {
@@ -41,6 +42,12 @@ export interface AdminContext {
   launchctl: Launchctl;
   system: SystemFacts;
   hooks?: Hooks;
+}
+
+/** Before setup or upgrade changes or downloads anything. */
+export function requireMacos(system: SystemFacts): void {
+  const refusal = macosRefusal(system.output(['/usr/bin/sw_vers', '-productVersion']));
+  if (refusal) throw new Error(refusal);
 }
 
 const realSystem: SystemFacts = {

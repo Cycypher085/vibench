@@ -84,6 +84,8 @@ export interface RunOptions {
   logsIn?: string;
   /** The start of the run directory's name, which also names claude's project directories. */
   prefix?: string;
+  /** The logs are in the run directory and go with it, also when the guardian cleans up: for runs on the user's data. */
+  keepNothing?: boolean;
 }
 
 export class Run {
@@ -91,9 +93,11 @@ export class Run {
   readonly logDir: string;
   private readonly children: Child[] = [];
 
-  constructor({ logsIn = join(E2E_DIR, 'tmp'), prefix = 'vibench-e2e-' }: RunOptions = {}) {
+  constructor({ logsIn = join(E2E_DIR, 'tmp'), prefix = 'vibench-e2e-', keepNothing = false }: RunOptions = {}) {
     this.root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
-    this.logDir = join(logsIn, new Date().toISOString().replace(/[:.]/g, '-'));
+    this.logDir = keepNothing
+      ? join(this.root, 'logs')
+      : join(logsIn, new Date().toISOString().replace(/[:.]/g, '-'));
     mkdirSync(this.logDir, { recursive: true });
     // Outside the run directory, so that it is never taken for a leftover itself.
     const guardian = spawn(process.execPath, [GUARDIAN, String(process.pid), this.root, this.logDir], {
@@ -104,10 +108,10 @@ export class Run {
     guardian.unref();
   }
 
-  /** Starts a process that works inside the run directory. Log names are made unique. */
-  spawn(name: string, command: string, args: string[], env: Record<string, string>): Child {
+  /** Starts a process that works inside the run directory, or in `cwd`. Log names are made unique. */
+  spawn(name: string, command: string, args: string[], env: Record<string, string>, cwd = this.root): Child {
     const logName = this.uniqueName(name);
-    const proc = spawn(command, args, { cwd: this.root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawn(command, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
     const child = new Child(logName, proc, join(this.logDir, `${logName}.log`));
     this.children.push(child);
     appendFileSync(join(this.root, 'pids'), `${child.pid} ${logName}\n`);

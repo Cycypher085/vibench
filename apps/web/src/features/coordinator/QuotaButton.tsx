@@ -6,11 +6,17 @@ import type { MobileWork } from './use-mobile-work.ts';
 import './quota.css';
 
 // What is left of the quota the Coordinator lives on (kb/docs/coordinator/ui/02-work.md「额度」): a button in the
-// head with a reading an agent in use, and the panel it opens with every window. Display only: what is read,
-// and which number the button shows, is lib/coordinator-quota.ts's.
+// head with a reading an agent in use, and the panel it opens with every window. What is read, and which number the
+// button shows, is lib/coordinator-quota.ts's. The quota is the device's: the switch of this one Coordinator's quota
+// alerts is in the title menu, not here.
+
+interface PanelProps {
+  quota: CoordinatorQuota;
+  now: Date;
+}
 
 /** The button; on the desktop with its panel, which a mouse opens by resting on it and a click keeps open. */
-export function QuotaButton({ quota, now, mobile }: { quota: CoordinatorQuota; now: Date; mobile?: MobileWork }) {
+export function QuotaButton({ quota, now, mobile }: PanelProps & { mobile?: MobileWork }) {
   const many = quota.readings.length > 2 || undefined;
   const readings = quota.readings.map((reading) => <Reading key={reading.agent} reading={reading} />);
   if (mobile)
@@ -37,12 +43,12 @@ export function QuotaButton({ quota, now, mobile }: { quota: CoordinatorQuota; n
 }
 
 /** The phone's panel, a layer under the head: beside it or 后退 closes it. */
-export function QuotaLayer({ quota, now, onClose }: { quota: CoordinatorQuota; now: Date; onClose: () => void }) {
+export function QuotaLayer({ onClose, ...panel }: PanelProps & { onClose: () => void }) {
   return (
     <>
       <button type="button" className="menu-back" aria-label="关掉剩余额度" onClick={onClose} />
       <div className="qp-layer" role="dialog" aria-label="剩余额度">
-        <QuotaPanel quota={quota} now={now} />
+        <QuotaPanel {...panel} />
       </div>
     </>
   );
@@ -134,7 +140,7 @@ function Ring({ agent, name, left }: { agent: string; name: string; left: number
   );
 }
 
-function QuotaPanel({ quota, now }: { quota: CoordinatorQuota; now: Date }) {
+function QuotaPanel({ quota, now }: PanelProps) {
   return (
     <div className="qp">
       <div className="qp-h">

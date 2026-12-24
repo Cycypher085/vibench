@@ -62,15 +62,14 @@ export function afterDependencySave(draft: IssueEdit, expected: string, updatedA
   return { ...draft, base: { ...draft.base, updatedAt } };
 }
 
-export function dependencyChoices<T extends Pick<DeckIssueDetail, 'projectId' | 'id' | 'title' | 'number'>>(
+/** `rows`: the Issues of the issue's own project. */
+export function dependencyChoices<T extends Pick<DeckIssueDetail, 'id' | 'title' | 'number'>>(
   rows: readonly T[],
   issue: DeckIssueDetail,
   ids: string[],
   search = '',
 ) {
-  return rows.filter(
-    (r) => r.projectId === issue.projectId && r.id !== issue.id && !ids.includes(r.id) && matchesIssue(r, search),
-  );
+  return rows.filter((r) => r.id !== issue.id && !ids.includes(r.id) && matchesIssue(r, search));
 }
 
 export function dependencyEmptyText(issue: DeckIssueDetail, search: string) {

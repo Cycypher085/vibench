@@ -2,10 +2,10 @@ import { and, asc, eq } from 'drizzle-orm';
 import fc from 'fast-check';
 import { describe, expect, it } from '@vibench/test-kit';
 import { claude, fail } from '@vibench/sessions/testing';
-import type { SessionState } from '@vibench/sessions';
 import { WORKER_SWITCH_CONTINUE, workerMessage } from '@vibench/prompts';
 import { CoordinatorsError } from '../src/host.ts';
 import { crdWorkers, crdWorkerSessions } from '../src/schema.ts';
+import { changeFacts } from './support/facts.ts';
 import { ScriptedRouter } from './support/scripted-router.ts';
 import { seam } from './support/world.ts';
 
@@ -132,12 +132,10 @@ function dies(
 ) {
   const sessions = w.host.sessions!;
   const sessionId = current();
-  const { get, input } = sessions;
-  sessions.get = (id, tx) => {
-    const real = get(id, tx);
-    if (id !== sessionId || !real) return real;
+  const { input } = sessions;
+  changeFacts(sessions, (_, id) => {
+    if (id !== sessionId) return {};
     return {
-      ...real,
       dead: true,
       status: 'ended',
       working: false,
@@ -149,8 +147,8 @@ function dies(
         error: facts.error ?? { code: 'device_store_lost', message: 'the device has no record of the session' },
         inputs,
       },
-    } as SessionState;
-  };
+    };
+  });
   sessions.input = (id, inputId, tx) => {
     const real = input(id, inputId, tx);
     const patch = id === sessionId ? facts.inputs?.[inputId] : undefined;

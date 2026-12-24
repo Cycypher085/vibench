@@ -4,6 +4,7 @@
 // and the web, with the same database, secret and user.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { type AddressInfo, createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { type Child, E2E_DIR, type Exit, type Run, childEnv } from './run.ts';
@@ -37,11 +38,20 @@ export interface ServerHandle {
   password: string;
   /** What every start of this server gets. */
   env: Record<string, string>;
+  /** The apps/server it runs from. */
+  serverDir: string;
 }
 
 /** `cliBinary`: the vibench command line the server hands out at /cli/download (src/cli.ts). */
 /** `extra`: more environment for every start, e.g. the hosted Web origin and relay state dir of the tunnel harness. */
-export async function startServer(run: Run, username = USERNAME, cliBinary?: string, extra: Record<string, string> = {}): Promise<ServerHandle> {
+/** `serverDir`: apps/server of another checkout. A database already in the run directory is used, its user renamed. */
+export async function startServer(
+  run: Run,
+  username = USERNAME,
+  cliBinary?: string,
+  extra: Record<string, string> = {},
+  serverDir = SERVER_DIR,
+): Promise<ServerHandle> {
   const secret = randomBytes(24).toString('base64url');
   const password = randomBytes(12).toString('base64url');
   const port = await freePort();
@@ -52,19 +62,26 @@ export async function startServer(run: Run, username = USERNAME, cliBinary?: str
     VIBENCH_DB_PATH: join(run.root, 'server.sqlite'),
     VIBENCH_COOKIE_SECURE: 'false',
     ...(cliBinary ? { VIBENCH_CLI_BINARY: cliBinary } : {}),
+    // A machine added to this run comes in through an SSH forward of the same port.
+    ...(extra.VIBENCH_DEVICE_BINARIES_DIR ? { VIBENCH_PUBLIC_URL: `http://127.0.0.1:${port}` } : {}),
     ...extra,
   });
 
-  const setUser = spawnSync(serverBun(), [join(SERVER_DIR, 'src', 'cli', 'set-user.ts'), username], {
-    cwd: run.root,
-    env,
-    input: `${password}\n`,
-    encoding: 'utf8',
-  });
-  if (setUser.status !== 0) throw new Error(`could not create the user: ${setUser.stderr}${setUser.stdout}`);
-
-  const child = await launch(run, env, port);
-  return { child, url: `http://127.0.0.1:${port}`, port, secret, username, password, env };
+  const setUser = (...options: string[]) => {
+    const set = spawnSync(serverBun(), [join(serverDir, 'src', 'cli', 'set-user.ts'), username, ...options], {
+      cwd: run.root,
+      env,
+      input: `${password}\n`,
+      encoding: 'utf8',
+    });
+    if (set.status !== 0) throw new Error(`could not create the user: ${set.stderr}${set.stdout}`);
+  };
+  // A database that is there already is migrated by the Server, which can be told to make no backup of it first.
+  const existing = existsSync(join(run.root, 'server.sqlite'));
+  if (!existing) setUser();
+  const child = await launch(run, env, port, serverDir);
+  if (existing) setUser('--rename');
+  return { child, url: `http://127.0.0.1:${port}`, port, secret, username, password, env, serverDir };
 }
 
 /** Ends the server process at once (SIGKILL): nothing is flushed, no connection is closed in order. */
@@ -78,11 +95,11 @@ export function killServer(server: ServerHandle): Promise<Exit> {
  */
 export async function relaunchServer(run: Run, server: ServerHandle): Promise<void> {
   if (server.child.running) throw new Error('the server is still running');
-  server.child = await launch(run, server.env, server.port);
+  server.child = await launch(run, server.env, server.port, server.serverDir);
 }
 
-async function launch(run: Run, env: Record<string, string>, port: number): Promise<Child> {
-  const child = run.spawn('server', serverBun(), [join(SERVER_DIR, 'src', 'main.ts')], env);
+async function launch(run: Run, env: Record<string, string>, port: number, serverDir: string): Promise<Child> {
+  const child = run.spawn('server', serverBun(), [join(serverDir, 'src', 'main.ts')], env);
   await waitFor('the server to listen', () => listeningPort(child) === port || (!child.running && fail(child)), {
     timeoutMs: 30_000,
   });

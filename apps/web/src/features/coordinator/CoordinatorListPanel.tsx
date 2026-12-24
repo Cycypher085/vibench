@@ -1,4 +1,5 @@
-import type { ComponentProps, Ref } from 'react';
+import type { ComponentProps } from 'react';
+import { useStartDialog } from '@/features/cmd-bar/page-shell.ts';
 import { AttentionGroups } from '@/features/deck/AttentionGroups.tsx';
 import { CoordinatorRows } from '@/features/deck/CoordinatorRows.tsx';
 import type { NarrowList } from '@/features/deck/sections.ts';
@@ -15,21 +16,22 @@ import './coordinator-list.css';
 export function CoordinatorListPanel({
   head,
   narrow,
-  create,
-  onCreate,
 }: {
   head: ComponentProps<typeof WorkHead>;
   narrow: NarrowList;
-  /** The button of 新建, which the dialog gives the focus back to. */
-  create: Ref<HTMLButtonElement>;
-  onCreate: () => void;
 }) {
+  const start = useStartDialog();
   return (
     <aside className="crd clist" aria-label="所有 Coordinator">
       <WorkHead {...head} />
       <div className="clist-new">
         <h1 className="clist-title">所有 Coordinator</h1>
-        <button ref={create} type="button" className="newrow" aria-haspopup="dialog" onClick={onCreate}>
+        <button
+          type="button"
+          className="newrow"
+          aria-haspopup="dialog"
+          onClick={(event) => start(event.currentTarget)}
+        >
           <Ic name="plus" />
           新建 Coordinator
         </button>

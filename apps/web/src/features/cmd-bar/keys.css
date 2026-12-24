@@ -1,0 +1,39 @@
+/* A shortcut written beside what it opens, and 「快捷键」 from the menu (kb/docs/web/home-and-projects.md「快捷键和
+   cmd bar」). */
+.crd kbd.cap {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  font: 500 11px/1 var(--font);
+  letter-spacing: 0.02em;
+  color: var(--dk-muted, var(--text-2));
+}
+
+.keys-shade { position: fixed; inset: 0; z-index: 50; overflow: auto; padding: min(12vh, 96px) 24px 24px; background: rgb(0 0 0 / 28%); }
+.crd.dk.keys {
+  display: block;
+  width: min(460px, 100%);
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  margin-inline: auto;
+  padding: 12px 20px 18px;
+  container-type: normal;
+  border-radius: 16px;
+  background: var(--pop);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 22%), 0 2px 6px rgb(0 0 0 / 8%);
+  outline: none;
+}
+.keys > header { display: flex; align-items: center; justify-content: space-between; margin: 0 -8px 6px 0; font-size: 15px; font-weight: 600; }
+.keys > header button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--text-2); }
+.keys > header button:hover { background: var(--row-hover); color: var(--text-1); }
+.keys dl > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 20px; }
+.keys dt small { display: block; font-size: 12px; line-height: 17px; color: var(--dk-muted); }
+.crd.keys kbd.cap { min-width: 34px; height: 22px; font-size: 12px; }

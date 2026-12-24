@@ -58,6 +58,8 @@ interface TaskStops {
   /** How often each orphan was tried (ORPHAN_STOP_ATTEMPTS), and those whose stop the line already names. */
   tried: Map<string, number>;
   recorded: Set<string>;
+  /** When the output of each task that runs was last looked at (ms). */
+  looked: Map<string, number>;
 }
 
 interface Replay {
@@ -189,7 +191,7 @@ export function laneOf(ctx: Ctx, sessionId: string): Lane {
       declining: new Set(),
       interruptsOut: new Set(),
       answers: new Map(),
-      tasks: { orphans: [], tried: new Map(), recorded: new Set() },
+      tasks: { orphans: [], tried: new Map(), recorded: new Set(), looked: new Map() },
     };
     ctx.lanes.set(sessionId, lane);
   }

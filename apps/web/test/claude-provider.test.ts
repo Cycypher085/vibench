@@ -239,7 +239,13 @@ describe('FakeServer 的 Provider 契约', () => {
     };
     const { api } = new FakeServer(
       world({
-        authMethods: { ingress: 'tunnel', password: false, passkey: true, webOrigin: 'https://app.vibench.dev' },
+        authMethods: {
+          ingress: 'tunnel',
+          password: false,
+          passkey: true,
+          webOrigin: 'https://app.vibench.dev',
+          accountMissing: false,
+        },
         loginPasskeyId: 'test-passkey',
         verifiedAt: '2000-01-01T00:00:00.000Z',
         claudeApiCredentials: held,

@@ -66,5 +66,11 @@ export const DEVICE_MIGRATIONS: readonly DeviceMigration[] = [
     "statements": [
       "ALTER TABLE `as_sessions` ADD `background_task_details` text DEFAULT '[]' NOT NULL;"
     ]
+  },
+  {
+    "name": "20261222075623_codex_retrying",
+    "statements": [
+      "ALTER TABLE `as_sessions` ADD `retrying` text;"
+    ]
   }
 ];

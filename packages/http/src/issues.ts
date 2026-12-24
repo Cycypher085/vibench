@@ -187,6 +187,26 @@ export interface Issue extends IssueCore {
   revision: string;
 }
 
+/**
+ * What a reference to an Issue shows: a card or `#N` in a Thread, a row to choose a dependency from.
+ * Made by issueRef in @vibench/connection/issue-ref, on the Server and in the Web alike.
+ */
+export interface IssueRef {
+  id: string;
+  number: number;
+  title: string;
+  /** The start of the description, at most 200 UTF-16 code units, never cut inside a character. */
+  summary: string;
+  state: Open<IssueState>;
+  /** IssueCore.updatedAt: tells which of a read and a push is newer. */
+  updatedAt: string;
+}
+
+/** GET /api/projects/:projectId/issues/refs: every Issue of the project, closed ones too, the highest number first. */
+export interface IssueRefsResponse {
+  issues: IssueRef[];
+}
+
 /** The fields of a new issue, and of the changes to a draft. Text is sent exactly as the user typed it. */
 export interface IssueInput {
   /** Legacy input. A device other than the project’s main device is rejected. */

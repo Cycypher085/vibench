@@ -1,16 +1,14 @@
 import { eq } from 'drizzle-orm';
 import type { SessionsDownMessage } from '@vibench/protocol';
-import { afterAll, describe, expect, it } from '@vibench/test-kit';
+import { describe, expect, it } from '@vibench/test-kit';
 import { asSessions } from '../src/schema.ts';
 import { claude } from '../src/testing.ts';
 import { deviceDb } from './support/db.ts';
-import { DEVICE, ProxyWorld, removeCopies, rowsOf } from './support/proxy.ts';
+import { DEVICE, ProxyWorld, rowsOf } from './support/proxy.ts';
 
 // The Claude API key goes only where the server's own record says (sessions-on-device.md D19, D28; step 8, the
 // examples of the first blocking criterion, one each): the session is on the device that asks, uses the API, is
 // not lost and not dead. Whatever the device pushed about the session does not change who gets which key.
-
-afterAll(removeCopies);
 
 const ALICE = 'alice';
 

@@ -1,6 +1,6 @@
 ---
 created: 2026-11-26
-updated: 2026-12-16
+updated: 2026-12-23
 tags:
   - coordinator
   - foundation
@@ -49,12 +49,12 @@ Coordinator 里的每个对象都有一个短 ID，每种各自从 1 数。它�
 
 | `kind` | 内容 | `links` | 叫醒 Router 吗 |
 |---|---|---|---|
-| `user.message` | 原话 | | 给 Router 的叫醒；`@名字` 直接给 Worker 的是 `info`；会话内说的在接管时私密，其余是 `info` |
+| `user.message` | 原话 `text`，可带 `attachments`、`via`。只给 Router 的话可带 `refs`，回复为 `{ to: "E:129" }`，批注为 `{ to: "A3-2", quote, text }`，没有 `quote` 的是整体意见。`review` 是对文件的 LGTM 和搁置。只发意见或 `review` 时正文可空 | 去重的指向编号，按首次出现排序 | 给 Router 的叫醒，只搁置、什么都没说的是 `info`；`@名字` 直接给 Worker 的是 `info`；会话内说的在接管时私密，其余是 `info` |
 | `user.answer` | 一组 Question 的回答：每题答了什么，跳过的写没有回答（D301、D303） | 这一组的各个 Question | 叫醒，一组一条、只叫醒一次 |
 | `worker.turn_end` | 最后一条回复；context 占用；git 的事实；这一回合动过的 Task；这一回合交的 Artifact；还在跑的后台任务数（有的话） | Worker、Task、引起这个回合的那条 entry | 正常结束的叫醒；被打断的是 `info`；记录时处于接管且输入全是会话发话的不送（`11-main-loop.md`「在 session 里和 Worker 直接谈」） |
 | `worker.message` | 中途通知或互发消息 | Worker | 通知 `act`（历史为 `info`），互发 `info` |
 | `worker.call` | Worker 的写操作：工具、参数、返回。现在有建 Task、标 `dropped`、交 Artifact、在 Issue 上留评论、建 Issue、改 Issue 状态。给 Task 加 note 不记（D293，`09-task.md`「notes」），读 Issue 不记 | Worker、动到的 Task 或 Issue（`#N`） | 不送 |
-| `system.event` | 启动失败、恢复、context 过阈值、提醒到点、Worker 停滞、空闲的提醒、全局静默、Question 没等到回答、用户打断、接管、交回或重新启用了一个 Worker、程序取消了 Question、换了 session、重新读取了配置、end 和 reopen | 涉及的对象 | 要处理的叫醒，其余是 `info` |
+| `system.event` | 启动失败、恢复、context 过阈值、提醒到点、Worker 停滞、空闲的提醒、全局静默、有文件没请用户看（`review_reminder`）、Question 没等到回答、用户打断、接管、交回或重新启用了一个 Worker、程序取消了 Question、换了 session、重新读取了配置、end 和 reopen | 涉及的对象 | 要处理的叫醒，其余是 `info` |
 | `router.call` | Router 的一次调用。MCP 工具：工具、参数、返回。内置工具（`in-project` 时）：工具名和关键参数（路径、命令），不存返回 | 动到的 Worker、Task、Issue（`#N`） | Router 自己产生的 |
 | `router.turn_end` | Router 的返回，也就是它对用户说的话 | 它回应的那个 batch 里的 entry | Router 自己产生的 |
 
@@ -65,17 +65,25 @@ Coordinator 里的每个对象都有一个短 ID，每种各自从 1 数。它�
 
 ## Question 在 Thread 上
 
-Question 是 component，有自己的 ID 和 `status`，见 `10-components.md`。Router 一次提出的 1 到 4 个 Question 是一组（Question group，D301）。Thread 上和它们有关的 entry 有三种，`links` 指向 Question 的 ID：
+Question 是 component，有自己的 ID 和 `status`，见 `10-components.md`。Router 一次放行或新写的 1 到 6 个 Question 是一组（Question group，D301）。Worker 的 `propose_questions` 记成 `worker.call`，不叫醒 Router。回合结束时 `worker.turn_end` 的 `proposed` 和 `links` 按提题顺序列出题号。批次结束仍未处理的题号合成一条 `proposal_reminder`（`act`），每批最多一次。放行后，`links` 指向 Question 的 ID：
 
-- 提它们的那条 `router.call`（`ask_user`）：一次调用一条，`links` 是这一组的所有 Question。界面上在这个位置画组卡，不画能作答的答题卡（D302）。
+- 放行或新写它们的那条 `router.call`（`ask_user`）：一次调用一条，`links` 是这一组的所有 Question。界面上在这个位置画组卡，不画能作答的答题卡（D302）。
 - 取消其中一题的那条 `router.call`（按题取消）。程序取消的（用户接管了提问的 Worker 并在它的会话里说了话）是一条 `system.event`，一组都是替这个 Worker 问的，所以一起取消。
-- 回答它们的 `user.answer`：用户把一组一起提交，一次一条，`links` 是提交时还 `open` 的那几题。每题答了什么，或者没有回答（D303）。回答先到 Router，Router 只醒一次，把回答和题号发给需要的 Worker。只有改变或结束已有 Decision 的回答才另记 Decision。已经被取消的题不在这条回答里。
+- 回答它们的 `user.answer`：用户把一组一起提交，一次一条，`links` 是提交时还 `open` 的那几题。每题答了什么，或者没有回答（D303）。回答先到 Router，Router 只醒一次，把回答和题号发给需要的 Worker。答案只在改变或结束已有 Decision 时才另记 Decision，整组补充里说了题目没问、后续要遵守的事也记（`10-components.md`「Decision」）。已经被取消的题不在这条回答里。
 
 **材料是推出来的**（`brainstorm-11.md` D270，2026-12-15 按 Q31、Q35 调整）。Router 不用填写文件清单。
 
-- `ask_user` 替一个 Worker 提问时，把它最近一条送达 Router 的 `worker.turn_end` 记进 Question 的 `links`，之后不变。没有链接到具体回合时，取这一批里有回复正文的 Worker 回合。
+- `ask_user` 放行时优先用提题所在回合的可见回复。找不到，或 Router 自己替 Worker 提问时，把它最近一条送达 Router 的 `worker.turn_end` 记进 Question 的 `links`，之后不变。没有链接到具体回合时，取这一批里有回复正文的 Worker 回合。
 - 每题先取这些回合提交的 Artifact（明确链接的回合即使没有正文也保留提交），再取题目、影响、选项名称和说明里写到的有效 Artifact ID。答题面板把整组的材料合并去重，没有文件就不显示这一行。
 - 只在 Worker 或 Router 的回复正文里提到的 Artifact 不进入材料。仍可从「查看完整消息」读回复，点正文里的编号打开文件。
+
+## 审阅请求在 Thread 上
+
+请用户审阅的文件没有自己的 component，状态在表 `crd_reviews` 里，见 `10-components.md`「请用户审阅」。Thread 上的每一步都指向文件的版本：
+
+- Router 的 `request_review`、`withdraw_review` 各是一条 `router.call`，`links` 是这几个文件。
+- 用户的处理是一条 `user.message`：LGTM 和搁置在 `review`，意见在 `refs`，一条消息可以处理几个文件。
+- 一批处理完，有文件该请却没请时，程序写一条 `review_reminder`（`act`），同一版只提醒一次。三种情况：Worker 写了 `for_user`；用户提过意见的文件有了新版；`plan` 或 `design` role 的 Worker 交的，手上还有没做完的 Task，又没说要不要看。已经在等、已搁置、这一批里请过的不提醒，第三种在这一批里发过题或开了阻塞 Flag 的也不提醒。旧的 `approval_reminder` 照常能读，不再产生，页面上和 `review_reminder` 写成同一句话。
 
 ## 回复里提到的文件
 
@@ -113,7 +121,7 @@ Worker 忘了交 Artifact 时的底线（D272）：它在回复里写了一个�
 
 - 存全文。
 - **不送的**有两种，给 Router 拼简报时也不带：
-  - `worker.call`。Worker 对 Task 的操作，Router 从它回复里的纪要知道（带着原因），再自己去读 Task。一条条同步过来的状态不带原因，还会让 Router 看到建了一半的计划。交 Artifact 的那一条也不送：这一回合交了哪些，附在它的 `worker.turn_end` 上。
+  - `worker.call`。Worker 对 Task 的操作，Router 从它回复里的纪要知道（带着原因），再自己去读 Task。一条条同步过来的状态不带原因，还会让 Router 看到建了一半的计划。交 Artifact 的那一条也不送：这一回合交了哪些，附在它的 `worker.turn_end` 上。不送，但 Router 和 `advisor` 要找时搜得到、读得到（Q52，`04-mcp.md`）。
   - 接管期间的私密消息、私密回合及相关送达失败。Router 的工具也读不到它们。接管和交回各记一条 `info`，只有带总结的交回计入输入。
 - 全文送给 Router 的：用户的话、`full_context` 的 Worker（内置配置里是 `advisor`）的回复。
 - 别的 Worker 的回复：不超过上限就全文送。超过了就截断：末尾多留，开头少留，中间省略，并写明省略了多少字。上限按实测定。

@@ -5,8 +5,20 @@ import type { TunnelRequest } from '@vibench/connection/tunnel';
 import { API_VERSION_HEADER, TUNNEL_VERSION_HEADER } from '@vibench/connection/version';
 import type { Authenticated } from '../auth/service.ts';
 
+/** What one request through the tunnel took, filled in on its way; http-tunnel.ts writes its line. */
+export interface TunnelTiming {
+  /** The method and the route's pattern, without IDs. Not set for a request that no route was looked up for. */
+  route?: string;
+  /** Until the API had its response. */
+  handleMs?: number;
+  /** Reading that response's JSON and compressing it. */
+  gzipMs?: number;
+}
+
 /** What the HTTP layer may ask of the device channel a request arrived on. */
 export interface TunnelContext {
+  /** Of the one request this context is for. */
+  readonly timing?: TunnelTiming;
   readonly connectionId: string;
   /** The login this channel is bound to, after its first passkey-authenticated request. */
   readonly loginHash: string | undefined;
@@ -136,7 +148,7 @@ const gzipRoutes = [
   /^\/api\/coordinators(?:\/crd_[^/]+(?:\/(?:thread(?:\/\d+)?|blocks\/\d+|tasks\/\d+|workers\/[^/]+\/items))?)?$/,
   /^\/api\/sessions\/(?:as|ses)_[^/]+(?:\/(?:reports|items(?:\/[^/]+)?|requests\/[^/]+))?$/,
   /^\/api\/issues\/iss_[^/]+(?:\/(?:activities|submissions|items(?:\/[^/]+\/versions\/\d+)?|preview|(?:merge|rebase)\/preview))?$/,
-  /^\/api\/projects(?:\/prj_[^/]+(?:\/(?:categories|devices|issues))?)?$/,
+  /^\/api\/projects(?:\/prj_[^/]+(?:\/(?:categories|devices|issues(?:\/refs)?))?)?$/,
   /^\/api\/deck\/(?:projects|issues(?:\/[^/]+)?|coordinators|attention|issue-events|stats|preference)$/,
 ];
 
@@ -220,7 +232,10 @@ export function createTunnelDispatch(
       ...(body ? { body, duplex: 'half' } : {}),
     });
     contexts.set(request, context);
+    const at = performance.now();
     const response = await fetch(request);
+    const { timing } = context;
+    if (timing) timing.handleMs = performance.now() - at;
     if (
       (response.status >= 300 && response.status < 400 && response.status !== 304) ||
       response.headers.has('content-encoding')
@@ -245,10 +260,12 @@ export function createTunnelDispatch(
       return new Response(response.body, init);
 
     // Hono JSON responses are already materialized and often have no length.
+    const compressing = performance.now();
     const bytes = await readJsonBody(response.body, signal);
     signal.throwIfAborted();
     if (bytes.length < 1024) return new Response(bytes, init);
     const encoded = await compress(bytes);
+    if (timing) timing.gzipMs = performance.now() - compressing;
     signal.throwIfAborted();
     filtered.delete('content-length');
     filtered.set('content-encoding', 'gzip');

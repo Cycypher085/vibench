@@ -874,7 +874,8 @@ it('failed open with unconfirmed cleanup keeps the process owned until a later s
 it('halts Claude only while Codex continues accepting input', async () => {
   const other = new FakeDriver();
   const codex = { agent: 'codex' as const, create: other.create.bind(other), resume: other.resume.bind(other),
-    inspect: async () => ({ agent: 'codex' as const, installed: true, authenticated: true, models: [] }) };
+    inspect: async () => ({ agent: 'codex' as const, installed: true, authenticated: true, models: [] }),
+    version: other.version.bind(other), update: other.update.bind(other) };
   const events = new EventLog();
   events.online(event => sent.push(event));
   manager = new SessionManager(new DriverRegistry([driver, codex]), events, createLogger('error'));

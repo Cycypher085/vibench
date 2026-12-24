@@ -1,11 +1,13 @@
 import type { CoordinatorDetail, CoordinatorFlag, CoordinatorSummary } from './api/types.ts';
-import { type HomeAttention, type HomeTarget, inboxItem } from './coordinator-home.ts';
-import { openGroups } from './coordinator-question.ts';
+import { type HomeAttention, type InboxTarget, inboxItem } from './coordinator-home.ts';
+import { groupWaiting, openGroups } from './coordinator-question.ts';
+import { reviewAttention } from './coordinator-reviews.ts';
+import { askWords } from './review-words.ts';
 import { inlineTokens } from './coordinator-thread.ts';
 import { coordinatorRow, type WorkerView } from './coordinator-view.ts';
 import { shortSpan } from './coordinator-work.ts';
 
-export type MobileTarget = HomeTarget | { kind: 'reply'; n: number };
+export type MobileTarget = InboxTarget | { kind: 'reply'; n: number };
 
 export interface MobileItem {
   key: string;
@@ -22,23 +24,15 @@ export interface MobileItem {
   since: string;
 }
 
-/** Only for summaries beyond the cap. The overview has all flags and all members of each group. */
+/** Only for summaries beyond the cap. The overview has all files, all flags and all members of each group. */
 export function fullAttention(detail: CoordinatorDetail): HomeAttention[] {
   if (detail.summary.state !== 'open') return [];
   const items: HomeAttention[] = detail.summary.attention.filter((item) => item.kind === 'router');
-  for (const { questions, askedEntry, forWorker, since } of openGroups(detail.questions)) {
-    const { question, impact } = questions[0]!;
-    items.push({
-      kind: 'question',
-      n: questions.find((q) => q.status === 'open')!.n,
-      askedEntry,
-      count: questions.length,
-      question,
-      impact,
-      forWorker,
-      since,
-    });
+  for (const group of openGroups(detail.questions)) {
+    const { askedEntry, since } = group;
+    items.push({ kind: 'question', askedEntry, since, ...groupWaiting(group) });
   }
+  items.push(...reviewAttention(detail.reviews, detail.artifacts));
   for (const flag of detail.flags) {
     if (flag.status === 'open' && flag.blocking) {
       items.push({
@@ -54,7 +48,7 @@ export function fullAttention(detail: CoordinatorDetail): HomeAttention[] {
 }
 
 const byWait = (a: MobileItem, b: MobileItem) => a.since.localeCompare(b.since) || a.key.localeCompare(b.key);
-const priority = { router: 0, question: 1, flag: 2, reply: 3 };
+const priority = { router: 0, question: 1, review: 1, flag: 2, reply: 3 };
 
 export function mobileInbox(rows: readonly CoordinatorSummary[], names: ReadonlyMap<string, string>, now: Date) {
   const waves: MobileItem[][] = [];
@@ -69,7 +63,14 @@ export function mobileInbox(rows: readonly CoordinatorSummary[], names: Readonly
     const owner = name + ' · ' + row.project;
     const actions = new Map<string, MobileItem>();
     for (const item of summary.attention) {
-      const identity = item.kind === 'router' ? item.since : item.kind === 'question' ? item.askedEntry : item.n;
+      const identity =
+        item.kind === 'router'
+          ? item.since
+          : item.kind === 'question'
+            ? item.askedEntry
+            : item.kind === 'review'
+              ? item.entry
+              : item.n;
       const key = JSON.stringify([coordinator, item.kind, identity]);
       const look = inboxItem(row, item, now);
       const words =
@@ -80,7 +81,9 @@ export function mobileInbox(rows: readonly CoordinatorSummary[], names: Readonly
             }
           : item.kind === 'flag'
             ? { title: 'F' + item.n + ' · ' + item.title }
-            : {};
+            : item.kind === 'review'
+              ? { title: '请你审阅 ' + item.artifacts.length + ' 个文件', sub: fileLine(item.artifacts) }
+              : {};
       actions.set(key, { ...look, ...words, key, coordinator, name, owner, since: item.since });
     }
     total += Math.max(summary.attentionCount, actions.size);
@@ -108,13 +111,19 @@ export function mobileInbox(rows: readonly CoordinatorSummary[], names: Readonly
   return { items: [...waves.flatMap((wave) => wave.sort(byWait)), ...replies.sort(byWait)], missing, total };
 }
 
+/** 「A3-1 搜索接口的 plan · 要你看：…」, of the first; what the others are is said once it is opened. */
+function fileLine([first]: Extract<HomeAttention, { kind: 'review' }>['artifacts']): string {
+  const { id, title, forUser } = first!;
+  return `${id} ${title}${forUser ? ` · ${askWords({ forUser })}` : ''}`;
+}
+
 /**
  * What the next item is, in a word at the end of the line pointing at it. A stopped Coordinator says what the
  * home page says, without the subject: 停下了 or 在等额度.
  */
 export function nextKindWord(item: MobileItem): string {
   if (item.kind === 'router') return item.title.replace(/^Coordinator /, '');
-  return { question: '问题', flag: 'Flag', reply: '新回复' }[item.kind];
+  return { question: '问题', review: '审阅', flag: 'Flag', reply: '新回复' }[item.kind];
 }
 
 /** The line shows only the Coordinator's name; a screen reader reads out all of it. */
@@ -138,7 +147,8 @@ export function startRound(items: MobileItem[], key: string): MobileRound | null
 /**
  * What stands above the input of a work page: `lead` in the open, `other` counted behind 其他待办. While
  * anything here waits for the user (`pending`, unread replies aside), one of it leads and the round offers
- * nothing of another Coordinator. `flag` and `reply` are what the address already shows.
+ * nothing of another Coordinator. `flag` and `reply` are what the address already shows. The files to review have a
+ * card of their own, and beside it only a Question has another: the rest is counted then.
  */
 export function workActions(
   local: readonly MobileItem[],
@@ -146,18 +156,21 @@ export function workActions(
 ) {
   const shown = ({ target }: MobileItem) =>
     (target.kind === 'flag' && target.n === flag) || (target.kind === 'reply' && target.n === reply);
-  const waits = local.filter((item) => item.kind !== 'reply');
+  const own = local.filter((item) => item.kind !== 'review');
+  const files = own.length < local.length;
+  const waits = own.filter((item) => item.kind !== 'reply');
   // `local` has the kinds in order: the Router, Questions, Flags. The user's own choice leads among its kind.
   const kind = waits[0]?.kind;
-  const lead =
+  const first =
     waits.find((item) => item.kind === kind && (kind === 'flag' ? shown(item) : item.key === current)) ??
     waits[0] ??
-    (current === undefined ? local[0] : undefined);
+    (current === undefined ? own[0] : undefined);
+  const lead = files && first && ['flag', 'reply'].includes(first.kind) && !shown(first) ? undefined : first;
   return {
-    pending: waits.length > 0,
+    pending: files || waits.length > 0,
     lead,
     leadShown: !!lead && shown(lead),
-    other: local.filter((item) => item !== lead && !shown(item)),
+    other: own.filter((item) => item !== lead && !shown(item)),
   };
 }
 

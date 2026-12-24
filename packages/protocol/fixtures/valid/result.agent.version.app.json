@@ -1,0 +1,15 @@
+{
+  "kind": "result",
+  "id": "cmd_version",
+  "name": "agent.version",
+  "ok": true,
+  "payload": {
+    "agent": "codex",
+    "current": "0.179.0",
+    "latest": null,
+    "error": {
+      "code": "agent_update_unsupported",
+      "message": "codex comes with ChatGPT.app, which updates it"
+    }
+  }
+}

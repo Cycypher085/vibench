@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
+import { devicePlatforms } from '../src/device-programs.ts';
 import { startDispatcher } from '../src/dispatcher.ts';
 import { Stack } from '../src/stack.ts';
 
@@ -35,6 +36,24 @@ it('--background-timeout 给 Server 的 VIBENCH_BACKGROUND_TIMEOUT_MINUTES；不
 
 it.each([0, 1.5, Number.NaN])('不合法的 --background-timeout %s 在创建环境前拒绝', async (backgroundTimeoutMinutes) => {
   await expect(Stack.start({ backgroundTimeoutMinutes })).rejects.toThrow('invalid --background-timeout');
+});
+
+it('--linux 编译出的程序目录给 Server 的 VIBENCH_DEVICE_BINARIES_DIR；不给就没有', () => {
+  const serverEnv = (deviceBinaries?: string) =>
+    Object.assign(Object.create(Stack.prototype), { hosted: false, deviceBinaries }).serverEnv(0);
+  expect(serverEnv('/run/device-binaries')).toEqual({ VIBENCH_DEVICE_BINARIES_DIR: '/run/device-binaries' });
+  expect(serverEnv()).toEqual({});
+});
+
+it('--linux 和 --intel-mac 说明要编译哪些平台的设备程序，可以一起给', () => {
+  expect(devicePlatforms({})).toEqual([]);
+  expect(devicePlatforms({ linux: 'arm64' })).toEqual(['linux-arm64']);
+  expect(devicePlatforms({ intelMac: true })).toEqual(['darwin-x64']);
+  expect(devicePlatforms({ linux: 'x64', intelMac: true })).toEqual(['linux-x64', 'darwin-x64']);
+});
+
+it.each(['', 'x86', 'linux-x64'])('不合法的 --linux %j 在创建环境前拒绝', async (linux) => {
+  await expect(Stack.start({ linux })).rejects.toThrow('invalid --linux');
 });
 
 it('--idle-timeout 给 Server 的 VIBENCH_IDLE_TIMEOUT_MINUTES，0 是关闭；不给就用 Server 的默认', () => {

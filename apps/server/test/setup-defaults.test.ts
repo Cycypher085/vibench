@@ -1,5 +1,10 @@
 import type { AgentId, ProtocolError } from '@vibench/protocol';
+import { DEFAULTS } from '@vibench/coordinator';
+import { BUILTIN_PREFERENCE_YAML } from '@vibench/prompts';
 import { describe, expect, it } from '@vibench/test-kit';
+import { DEFAULT_WORK_HOURS } from '../../../packages/coordinator/src/clocks/work-hours.ts';
+import { effectivePreference } from '../../../packages/coordinator/src/preference/effective.ts';
+import { parsePreference } from '../../../packages/coordinator/src/preference/parse.ts';
 import { confirmDefaults, issueDefault, PREFERENCE_TEXT, type DevicePreview } from '../src/domain/setup-guide/preference-file.ts';
 
 // 「就用这些」 (kb/plans/2026-12-17-onboarding/setup-guide.md「第 3 步」): ~/.agents/coordinator.yaml is made when
@@ -113,6 +118,30 @@ describe('confirmDefaults', () => {
     await expect(confirmDefaults(ports)).rejects.toMatchObject({
       code: 'preference_unreadable',
       message: expect.stringContaining(PATH),
+    });
+  });
+});
+
+describe('写进新文件的内容', () => {
+  const read = (text: string) => {
+    expect(parsePreference(text).problems).toEqual([]);
+    return effectivePreference([], { builtin: text, catalog: {}, appliedAt: 'x' });
+  };
+
+  it('原样就是内置的配置', () => {
+    expect(read(PREFERENCE_TEXT)).toEqual(read(BUILTIN_PREFERENCE_YAML));
+  });
+
+  it('工作时段和定期检查是注释，去掉 # 就能用，写的是默认值', () => {
+    const { router } = read(PREFERENCE_TEXT.replaceAll(/^  # ((work_hours|checks): ?.*|  \w+: .*)$/gm, '  $1'));
+    expect(router).toMatchObject({
+      workHours: DEFAULT_WORK_HOURS,
+      checks: {
+        taskAfterMs: DEFAULTS.taskCheckMs,
+        flagEveryMs: DEFAULTS.flagCheckMs,
+        muteTaskMaxMs: DEFAULTS.muteTaskMaxMs,
+        muteFlagMaxMs: DEFAULTS.muteFlagMaxMs,
+      },
     });
   });
 });

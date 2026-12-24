@@ -59,6 +59,15 @@ describe('openPackage', () => {
     expect(existsSync(join(dir, 'server', 'main.mjs'))).toBe(true);
   });
 
+  test('a package compressed with xz, under the name that ends in .tar.gz', () => {
+    const out = fresh();
+    const pkg = buildPackage(out, { version: V, migrations: 2, compression: 'xz' });
+    expect(readFileSync(pkg.archive).subarray(1, 5).toString()).toBe('7zXZ');
+    const dir = join(out, 'incoming');
+    expect(openPackage(locatePackage(pkg.archive), dir, { allowTestOnly: false }).build.migrations).toBe(2);
+    expect(existsSync(join(dir, 'server', 'main.mjs'))).toBe(true);
+  });
+
   test('refuses a tar whose checksum or size is not the release.json’s', () => {
     const out = fresh();
     const pkg = buildPackage(out, { version: V, migrations: 1 });

@@ -1,26 +1,34 @@
-import { Fragment, useContext, useState } from 'react';
+import { Fragment, useContext, useState, useSyncExternalStore } from 'react';
 import type { CoordinatorArtifact } from '../../lib/api/types.ts';
 import {
   allCleared,
   type ArtifactKind,
   artifactFiles,
   artifactGroups,
-  artifactKind,
+  artifactId,
   KIND_WORDS,
+  listedKind,
   newerThan,
   storedArtifact,
   storedId,
 } from '../../lib/coordinator-artifacts.ts';
+import { pageNotes } from '../../lib/acceptance-page.ts';
+import { backWords, commentCount, unsentOf } from '../../lib/coordinator-annotations.ts';
+import { reviewMark, reviewOf, reviewRank } from '../../lib/coordinator-reviews.ts';
+import { isCancelled, type ThreadEntry } from '../../lib/coordinator-thread.ts';
 import { shortSpan } from '../../lib/coordinator-work.ts';
 import { HoverTip } from './HoverTip.tsx';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
-import { Artifacts, Ic, Section, WorkerName } from './parts.tsx';
+import { type ArtifactAccess, Artifacts, Ic, Section, WorkerName } from './parts.tsx';
+import { ReviewIcon } from './ReviewIcon.tsx';
 
 // The Artifacts where the page lists them (kb/docs/coordinator/ui/02-work.md): the left column
 // and the tags under a Worker's reply and on the answer panel. Each opens the
 // viewer, which whoever renders the page gives (the `Artifacts` context); without one they only show.
 
 const ICON: Record<ArtifactKind, string> = {
+  'acceptance-page': 'result',
+  'plan-page': 'plan',
   page: 'page',
   doc: 'doc',
   image: 'image',
@@ -29,15 +37,48 @@ const ICON: Record<ArtifactKind, string> = {
   other: 'file',
 };
 
-function KindIcon({ mime }: { mime: string | undefined }) {
-  const kind = mime === undefined ? 'other' : artifactKind(mime);
-  return <span className={`ic ic-${ICON[kind]}`} role="img" aria-label={KIND_WORDS[kind]} />;
+/** `waits`: for the user to review it, in the colour of what waits. */
+export function KindIcon({
+  of,
+  waits,
+}: {
+  of: Pick<CoordinatorArtifact, 'mime' | 'page'> | undefined;
+  waits?: boolean;
+}) {
+  const kind = of ? listedKind(of) : 'other';
+  return <span className={`ic ic-${ICON[kind]}${waits ? ' amber' : ''}`} role="img" aria-label={KIND_WORDS[kind]} />;
 }
+
+const never = () => () => undefined;
+
+/** What was done with these versions (the latest first) and is not sent, as their tag says it; null for nothing. */
+export function useUnsent(versions: readonly CoordinatorArtifact[]): string | null {
+  const { list, unsent } = useContext(Artifacts);
+  const old = versions[0] !== undefined && newerThan(versions[0], list) !== null;
+  return useSyncExternalStore(unsent?.subscribe ?? never, () =>
+    unsent ? (unsentOf(versions, unsent.draft, old)?.words ?? null) : null,
+  );
+}
+
+/** 「LGTM 和 2 条意见」: what these messages said was cancelled with them and waits among what is not sent. */
+export function useTakenBack(entries: readonly ThreadEntry[]): string | null {
+  const { unsent } = useContext(Artifacts);
+  return useSyncExternalStore(unsent?.subscribe ?? never, () =>
+    unsent ? backWords(entries.filter(isCancelled).map(unsent.back)) : null,
+  );
+}
+
+/** What it opens with: its comments beside it when some are not sent. */
+export const unsentFocus = (unsent: ArtifactAccess['unsent'], artifact: CoordinatorArtifact) =>
+  unsent && commentCount(unsent.draft(artifactId(artifact))) > 0 ? {} : undefined;
 
 /** How many rows by time are listed before 「显示其余 N 个」. */
 const LISTED = 6;
 
-/** Every file once, by time, type or submitting Worker. Opening one shows its latest version. */
+/**
+ * Every file once, by time, type or submitting Worker; what waits for the user first, then what they shelved.
+ * Opening one shows its latest version.
+ */
 export function ArtifactSection({
   artifacts,
   now,
@@ -47,11 +88,16 @@ export function ArtifactSection({
   artifacts: readonly CoordinatorArtifact[];
   now: Date;
 }) {
-  const { open } = useContext(Artifacts);
+  const { open, reviews } = useContext(Artifacts);
   const [by, setBy] = useState<'time' | 'type' | 'worker'>('time');
   const [all, setAll] = useState(false);
   const rows = artifactFiles(artifacts);
-  const { groups, rest } = artifactGroups(rows, { by, now, limit: all ? null : LISTED });
+  const { groups, rest } = artifactGroups(rows, {
+    by,
+    now,
+    limit: all ? null : LISTED,
+    rank: (latest) => reviewRank(reviewOf(latest, reviews)),
+  });
   const gone = allCleared(artifacts);
   const choice = (value: typeof by, words: string) => (
     <button type="button" className={by === value ? 'on' : ''} aria-pressed={by === value} onClick={() => setBy(value)}>
@@ -123,9 +169,12 @@ function Row({
   versions: readonly CoordinatorArtifact[];
   gone: boolean;
   now: Date;
-  onOpen?: (artifact: CoordinatorArtifact) => void;
+  onOpen?: ArtifactAccess['open'];
 }) {
   const artifact = versions[0]!;
+  const { unsent, reviews } = useContext(Artifacts);
+  const waiting = useUnsent(versions);
+  const mark = reviewMark(reviewOf(artifact, reviews), artifact);
   const id = `A${artifact.n}`;
   const cleared = artifact.clearedAt !== null;
   const given = {
@@ -137,7 +186,7 @@ function Row({
   const body = (
     <>
       <span className="ico">
-        <KindIcon mime={artifact.mime} />
+        <KindIcon of={artifact} waits={mark?.state === 'waiting'} />
       </span>
       <span className="main">
         <span className="t1">
@@ -145,12 +194,46 @@ function Row({
           {artifact.title}
         </span>
         <span className="t2">
+          {mark ? (
+            <>
+              <span className={`rvs ${mark.state}`}>
+                {mark.state === 'waiting' ? null : <ReviewIcon state={mark.state} named />}
+                {mark.words}
+              </span>
+              {' · '}
+              {mark.newer ? (
+                <>
+                  <span className="whitespace-nowrap">{mark.newer}</span>
+                  {' · '}
+                </>
+              ) : null}
+            </>
+          ) : null}
           <WorkerName name={artifact.worker} workers={workers} />
-          {versions.length > 1 ? ` · 共 ${versions.length} 版` : null}
+          {versions.length > 1 ? (
+            <>
+              {' · '}
+              <span className="whitespace-nowrap">共 {versions.length} 版</span>
+            </>
+          ) : null}
+          {artifact.page ? (
+            <NotDone page={artifact.page} />
+          ) : artifact.files.length > 0 ? (
+            <>
+              {' · '}
+              <span className="whitespace-nowrap">另带 {artifact.files.length} 个文件</span>
+            </>
+          ) : null}
           {cleared && !gone ? (
             <>
               {' · '}
               <span className="whitespace-nowrap">内容已清理</span>
+            </>
+          ) : null}
+          {waiting ? (
+            <>
+              {' · '}
+              <span className="un whitespace-nowrap">{waiting}</span>
             </>
           ) : null}
         </span>
@@ -159,7 +242,15 @@ function Row({
     </>
   );
   return onOpen ? (
-    <button type="button" {...given} onClick={() => onOpen(artifact)}>
+    <button
+      type="button"
+      {...given}
+      onClick={() => {
+        // To the version it was done with.
+        const held = (unsent && unsentOf(versions, unsent.draft)?.artifact) ?? artifact;
+        onOpen(held, undefined, unsentFocus(unsent, held));
+      }}
+    >
       {body}
     </button>
   ) : (
@@ -168,24 +259,47 @@ function Row({
 }
 
 /**
+ * What its row says of an acceptance page or a plan page: its pictures are part of it, not files beside it, and that
+ * something of it is for the user is said by the mark before it.
+ */
+function NotDone({ page }: { page: NonNullable<CoordinatorArtifact['page']> }) {
+  return pageNotes({ ...page, needs_user: 0 }).map((words) => (
+    <Fragment key={words}>
+      {' · '}
+      <span className="whitespace-nowrap">{words}</span>
+    </Fragment>
+  ));
+}
+
+/**
  * Artifacts as tags, by the IDs a record holds (`A3-1`, a bare one from before versions): under the reply of the
  * turn that submitted them, and as what a Question is asked with. A tag is that very version and opens the viewer
  * on these Artifacts; one the file has a newer version of says so. One not in the list yet (the reply read before
- * the overview) or without a viewer only shows. Past `max`, 「还有 N 个」 opens the next one.
+ * the overview) or without a viewer only shows. Past `max`, 「还有 N 个」 opens the next one. `reminds`: one with
+ * annotations written on it and not sent says so (the Thread's; the answer panel's never do).
  */
 export function ArtifactChips({
   items,
   max = Number.POSITIVE_INFINITY,
   label,
+  reminds = false,
 }: {
-  items: readonly { id: string; title?: string }[];
+  /** `files`: how many files it brought, as the record says; the list's version says it when it is there. */
+  items: readonly { id: string; title?: string; files?: number }[];
   max?: number;
   label: string;
+  reminds?: boolean;
 }) {
-  const { list, open } = useContext(Artifacts);
-  const tags = items.map(({ id, title }) => {
+  const { list, open, unsent } = useContext(Artifacts);
+  const tags = items.map(({ id, title, files }) => {
     const artifact = storedArtifact(id, list);
-    return { id: storedId(id), artifact, words: title ?? artifact?.title ?? '' };
+    const brought = artifact?.files.length ?? files ?? 0;
+    return {
+      id: storedId(id),
+      artifact,
+      words: title ?? artifact?.title ?? '',
+      notes: artifact?.page ? pageNotes(artifact.page) : brought > 0 ? [`另带 ${brought} 个文件`] : [],
+    };
   });
   const among = tags.flatMap(({ artifact }) => artifact ?? []);
   const shown = tags.slice(0, max);
@@ -193,18 +307,28 @@ export function ArtifactChips({
   const next = tags[shown.length]?.artifact;
   return (
     <span className="achips" role="group" aria-label={label}>
-      {shown.map(({ id, artifact, words }) => {
+      {shown.map(({ id, artifact, words, notes }) => {
         const body = (
           <>
-            <KindIcon mime={artifact?.mime} />
+            <KindIcon of={artifact} />
             <span className="id">{id}</span>
             <span className="at">{words}</span>
+            {notes.map((note) => (
+              <span key={note} className="nv">
+                {note}
+              </span>
+            ))}
             {artifact && newerThan(artifact, list) ? <span className="nv">有新版</span> : null}
+            {artifact && reminds ? <Unsent artifact={artifact} /> : null}
           </>
         );
         return artifact && open ? (
           <HoverTip key={id} tip={words} named>
-            <button type="button" className="achip" onClick={() => open(artifact, among)}>
+            <button
+              type="button"
+              className="achip"
+              onClick={() => open(artifact, among, reminds ? unsentFocus(unsent, artifact) : undefined)}
+            >
               {body}
             </button>
           </HoverTip>
@@ -223,4 +347,10 @@ export function ArtifactChips({
       )}
     </span>
   );
+}
+
+/** At the end of a version's tag: what was done with it and is not sent. */
+function Unsent({ artifact }: { artifact: CoordinatorArtifact }) {
+  const waiting = useUnsent([artifact]);
+  return waiting ? <span className="nv un">{waiting}</span> : null;
 }

@@ -149,6 +149,54 @@ it('keeps an estimated Codex count visible without claiming it was measured', as
   });
 });
 
+it('tells that a Codex session cannot reach the model, of the Router and of a Worker, until it answers', async () => {
+  const { server, dispatcher, project, host, user, coordinators } = await coordinatorProject();
+  const codexModel = { agent: 'codex' as const, model: 'gpt-6.1-sol', effort: 'high' };
+  const id = await host.create(project.id, user, 'subscription', { routerModel: codexModel });
+  const path = '/api/coordinators/' + id;
+  const stream = await openStream(server);
+  onTestFinished(() => stream.close());
+  await server.api.post(path + '/messages', { text: 'Start' });
+  const { sessionId } = (await dispatcher.waitForCommand('session.start')).payload;
+  await started(dispatcher, sessionId);
+  await dispatcher.waitForCommand('session.send');
+  const name = 'builder';
+  const opened = coordinators.callTool({ coordinatorId: id, sessionId }, 'open_worker', {
+    name,
+    message: 'Begin',
+    ...codexModel,
+  });
+  expect(opened.ok).toBe(true);
+  const worker = (await dispatcher.waitForCommand('session.start', 1)).payload.sessionId;
+  await started(dispatcher, worker);
+  await dispatcher.waitForCommand('session.send', 1);
+  const say = async (to: string, method: string, params: Record<string, unknown> = {}) => {
+    const sent = dispatcher.emitMessage(to, { method, params });
+    await dispatcher.waitForAck(to, sent.seq);
+  };
+  const retry = (codexErrorInfo: unknown) => ({ error: { message: 'x', codexErrorInfo }, willRetry: true });
+  const shown = async () => {
+    const { router, workerStates } = (await fullOverview(server.api, path)).body;
+    return { router: router.retrying, worker: workerStates[0]!.retrying };
+  };
+  for (const to of [sessionId, worker]) await say(to, 'turn/started', { turn: { id: 't' } });
+  expect(await shown()).toEqual({ router: null, worker: null });
+
+  const told = stream.events.length;
+  await say(sessionId, 'error', retry({ responseStreamDisconnected: { httpStatusCode: null } }));
+  await say(worker, 'error', retry('serverOverloaded'));
+  const since = expect.stringMatching(/^2\d{3}-/);
+  const both = { router: { cause: 'unreachable', since }, worker: { cause: 'overloaded', since } };
+  expect(await shown()).toEqual(both);
+  // The pages are told to read again.
+  await stream.waitForEvent('coordinator.updated', (event) => stream.events.indexOf(event) >= told);
+
+  await say(sessionId, 'item/started', { item: { id: 'r', type: 'reasoning' } });
+  expect(await shown()).toEqual({ ...both, router: null });
+  await say(worker, 'turn/completed', { turn: { id: 't', status: 'interrupted' } });
+  expect(await shown()).toEqual({ router: null, worker: null });
+});
+
 it('saves against the session and window, notifying another reader even without a Thread entry', async () => {
   const pending = new Set<() => void>();
   const server = await startTestServer({ coordinatorLimits: { contextLimit: 90_500 } }, undefined, {

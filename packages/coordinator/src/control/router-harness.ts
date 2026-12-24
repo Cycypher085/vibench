@@ -434,6 +434,11 @@ export function createHarness(ctx: Ctx, reports: RouterReports, sessions: Sessio
       const session = openSession(tx, attempt);
       return session ? send(tx, session, attempt) : null;
     },
+    rewrite(tx, attempt, text) {
+      const session = currentRouterSession(tx, attempt.coordinatorId);
+      if (!session || attempt.routerSession !== session.n || attempt.inputId === null) return false;
+      return sessions.replaceInput(tx, session.sessionId, attempt.inputId, text);
+    },
     stop(tx, coordinatorId) {
       const session = currentRouterSession(tx, coordinatorId);
       if (session) sessions.stop(tx, session.sessionId);

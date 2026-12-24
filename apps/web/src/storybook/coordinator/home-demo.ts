@@ -1,12 +1,14 @@
 import type { CoordinatorWork } from '../../features/coordinator/CoordinatorWorkPage.tsx';
 import type { ProjectChoice } from '../../lib/coordinator-view.ts';
 import type {
+  CoordinatorAcceptancePage,
+  CoordinatorAcceptancePageResponse,
   CoordinatorEntryVNext,
   CoordinatorMeta,
   CoordinatorRouterMode,
   CoordinatorSummary,
 } from '../../lib/api/types.ts';
-import type { CoordinatorRow, HomeAttention, HomeTarget } from '../../lib/coordinator-home.ts';
+import type { CoordinatorRow, HomeAttention, HomeTarget, InboxTarget } from '../../lib/coordinator-home.ts';
 import { flag, idle, itemsOf, routerCall, routerReply, task, userSays, worker, workerReply, working } from './build.ts';
 import {
   demoAdvance,
@@ -44,6 +46,8 @@ export interface DemoCoordinator {
   preference?: CoordinatorMeta['preference'];
   notifyRouter?: boolean;
   workerMessages?: boolean;
+  /** Whether its quota alerts are on; none: they are. */
+  quotaAlerts?: boolean;
   issueIds?: string[];
   readSeq?: number;
   settledReply?: CoordinatorSummary['settledReply'];
@@ -64,6 +68,12 @@ export interface DemoCoordinator {
    * setting changes and when a session opens); one not in it runs on routerMode.
    */
   routerSessionModes?: Record<number, string>;
+  /** What each version of an acceptance page (`A4-1`) says (coordinator/acceptance-pages.ts). */
+  pages?: Record<string, CoordinatorAcceptancePage>;
+  /** Who checked a version; none: the Worker that submitted it. */
+  pageChecks?: Record<string, CoordinatorAcceptancePageResponse['checked']>;
+  /** What of a version no Worker looked at; none: nothing. */
+  pageMarks?: Record<string, CoordinatorAcceptancePageResponse['unmatched']>;
   /** A new Router session cannot be opened (say the isolated directory cannot be made): why, as start_failed. */
   routerStartFails?: string;
 }
@@ -155,8 +165,8 @@ export function appHome(app: AppDemo): AppDemo {
   return { ...app, view: { kind: 'home' } };
 }
 
-export function appOpen(app: AppDemo, id: string, target: HomeTarget | null = null): AppDemo {
-  return { ...app, view: { kind: 'work', id, focus: target } };
+export function appOpen(app: AppDemo, id: string, target: InboxTarget | null = null): AppDemo {
+  return { ...app, view: { kind: 'work', id, focus: target?.kind === 'review' ? null : target } };
 }
 
 /** POST /api/coordinators in a project: an empty Coordinator, straight into its work page. */
@@ -188,11 +198,11 @@ function appUpdate(app: AppDemo, change: (demo: WorkDemo) => WorkDemo): AppDemo 
  * POST /api/coordinators/:id/messages: lands in the Coordinator it was sent from, whichever page is
  * open by then (a held receipt may be let go from the home page or another Coordinator).
  */
-export function appSend(app: AppDemo, id: string, text: string): AppDemo {
+export function appSend(app: AppDemo, id: string, text: string, sendId?: string): AppDemo {
   return {
     ...app,
     coordinators: app.coordinators.map((each) =>
-      each.id === id ? { ...each, demo: demoSend(each.demo, text) } : each,
+      each.id === id ? { ...each, demo: demoSend(each.demo, text, [], [], [], sendId) } : each,
     ),
   };
 }
@@ -263,6 +273,7 @@ function freshStart(now: Date, where: CoordinatorWork['where']): WorkDemo {
       tasks: [],
       decisions: [],
       artifacts: [],
+      reviews: [],
       workers: [],
       entries: [],
       questions: [],
@@ -490,6 +501,7 @@ function haltedStart(): WorkDemo {
       ],
       decisions: [],
       artifacts: [],
+      reviews: [],
       workers: [
         worker('proc-registry', working(t(5, 33)), {
           role: 'execute',
@@ -553,6 +565,7 @@ function releaseStart(): WorkDemo {
       ],
       decisions: [],
       artifacts: [],
+      reviews: [],
       workers: [worker('release-notes', idle(t(8, 40, 2)), { role: 'execute' })],
       entries: [
         userSays(1, t(7, 0, 2), '把 0.9 的发布清单走完。', 1),

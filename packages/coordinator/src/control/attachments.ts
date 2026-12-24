@@ -8,6 +8,7 @@ import { type Ctx, coordinatorRow, type FileError } from '../context.ts';
 import type { Tx } from '../host.ts';
 import { crdCoordinators, crdEntries, type EntryRow } from '../schema.ts';
 import { attachmentRows } from '../components/attachments.ts';
+import { rereadReviews } from '../components/reviews.ts';
 import { deliverAttachments, recordWorkerInput, setHeld } from '../store.ts';
 import type { HeldDetail } from '../types.ts';
 import { appendEntry } from './thread.ts';
@@ -191,6 +192,8 @@ function failed(ctx: Ctx, tx: Tx, entry: EntryRow, error: FileError, at: string)
     return;
   }
   setHeld(tx, entry.coordinatorId, entry.seq, 'dropped', { kind: 'attachments_failed', ...why });
+  // What was said of files with it reached nobody either.
+  if (entry.kind === 'user.message') rereadReviews(tx, entry.coordinatorId, entry.links);
   appendEntry(ctx, tx, entry.coordinatorId, {
     at,
     kind: 'system.event',

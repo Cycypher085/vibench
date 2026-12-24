@@ -119,7 +119,7 @@ type Json = Record<string, unknown>;
 
 function addMessage(view: DerivedView, message: Json, context: ViewContext): void {
   if (message.type === 'result') {
-    view.items.push({ data: turnEndItem(message, context) });
+    if (!isOwnEmptyTurn(message)) view.items.push({ data: turnEndItem(message, context) });
     return;
   }
   if (message.type === 'conversation_reset') {
@@ -254,9 +254,27 @@ function turnErrorText(message: Json): string | undefined {
   return undefined;
 }
 
-/** True when the message says that a turn has ended. */
+/** True when the message says that a turn has ended, an empty one of claude's own too: claude is not at work after it. */
 export function isTurnEnd(message: Json): boolean {
   return message.type === 'result';
+}
+
+/**
+ * The result of a turn claude opened itself because a background task ended, and closed at once: the model was not
+ * asked, nothing was said, no input handled (claude-code-behavior.md D7, L2). It is no turn of the session's: it has no
+ * turn_end, so nothing is counted, handed over or attributed to it. The results of /compact and /clear are as empty,
+ * but they list their input.
+ */
+function isOwnEmptyTurn(message: Json): boolean {
+  return (
+    message.subtype === 'success' &&
+    message.is_error !== true &&
+    message.num_turns === 0 &&
+    message.result === '' &&
+    !(Array.isArray(message.user_message_uuids) && message.user_message_uuids.length > 0) &&
+    isObject(message.origin) &&
+    message.origin.kind === 'task-notification'
+  );
 }
 
 /** True when the message shows that claude itself is working in the main conversation. */
@@ -355,13 +373,14 @@ const WRITTEN_FILE: Record<string, string> = {
   NotebookEdit: 'notebook_path',
 };
 
-/** The file a writing tool wrote, and the command Bash ran. */
+/** The file a writing tool wrote, the command Bash ran, and the file Read opened. */
 export function fileTraces(name: string, input: Record<string, unknown>): FileTraces {
   const key = WRITTEN_FILE[name];
   const path = key === undefined ? undefined : input[key];
   return {
     paths: typeof path === 'string' ? [path] : [],
     commands: name === 'Bash' && typeof input.command === 'string' ? [input.command] : [],
+    opened: name === 'Read' && typeof input.file_path === 'string' ? [input.file_path] : [],
   };
 }
 

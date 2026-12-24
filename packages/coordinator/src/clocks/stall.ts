@@ -1,11 +1,11 @@
 import type { Ctx, Limits } from '../context.ts';
 import type { Tx } from '../host.ts';
-import { readWorkers } from '../reads.ts';
 import { setWorkerStall } from '../store.ts';
 import type { StallLine, WorkerStalledContent } from '../types.ts';
-import { hideWorkerText, workerStall } from '../workers/stall.ts';
+import { hideWorkerText } from '../workers/stall.ts';
 import { appendEntry } from '../control/thread.ts';
 import { tasksOnHand } from './on-hand.ts';
+import type { RoundReads } from './round.ts';
 
 // kb/plans/coordinator/clocks-and-recovery.md「时钟」「停滞」(B3). For each active Worker, its stall now
 // (workers/stall.ts, the reading the full view shows): unseen, nothing changes, the span goes on once it is
@@ -23,9 +23,8 @@ export function stallNextAt(
   return new Date(Date.parse(now) + Math.min(threshold * 2 ** count, limits.backoffCapMs)).toISOString();
 }
 
-export function stallClock(ctx: Ctx, tx: Tx, coordinatorId: string, now: string): void {
-  for (const worker of readWorkers(ctx, tx, coordinatorId, false, now)) {
-    const reading = workerStall(ctx, tx, worker, worker.state, now);
+export function stallClock(ctx: Ctx, tx: Tx, coordinatorId: string, now: string, reads: RoundReads): void {
+  for (const { worker, reading } of reads.workers(tx)) {
     for (const line of ['silent', 'turn'] as const) {
       const stall = line === 'turn' ? reading?.duration : reading?.stall;
       if (stall?.kind === 'unseen') continue;

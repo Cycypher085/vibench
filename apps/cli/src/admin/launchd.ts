@@ -50,6 +50,8 @@ export function plistContent(options: PlistOptions): string {
   const log = join(home, 'logs', `launchd-${service}.log`);
   const env: Record<string, string> = { HOME: osHome, PATH: options.path };
   if (home !== join(osHome, '.vibench')) env.VIBENCH_HOME = home;
+  // The ProcessType below, for the Dispatcher to know of (its agents/priority.ts).
+  if (service === 'dispatcher') env.VIBENCH_PROCESS_TYPE = 'Interactive';
   const program = options.program ?? [join(home, 'bin', 'vibench'), 'service-run', service];
   const string = (value: string) => `<string>${xml(value)}</string>`;
   const entry = (key: string, value: string) => `\t<key>${xml(key)}</key>${value}`;
@@ -70,6 +72,9 @@ export function plistContent(options: PlistOptions): string {
         .map(([key, value]) => `<key>${xml(key)}</key>${string(value)}`)
         .join('')}</dict>`,
     ),
+    // Without it launchd treats the whole tree as background work: priority 20 instead of an app's 31, timers
+    // coalesced. The Dispatcher puts the commands Agents run back on 20.
+    entry('ProcessType', string('Interactive')),
     entry('RunAtLoad', '<true/>'),
     entry('KeepAlive', '<true/>'),
     entry('ThrottleInterval', '<integer>10</integer>'),

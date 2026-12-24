@@ -31,6 +31,8 @@ import type { Logger } from '../logger.ts';
 
 /** What the rest of the server does with the things a dispatcher reports. */
 interface GatewayHooks {
+  /** A frame has come in; what is returned is called when it is dealt with. kind() is 'invalid' until it is parsed. */
+  onFrame?(kind: () => string): () => void;
   authenticateDevice?(token: string): string | undefined;
   allowDevice?(deviceId: string, shared: boolean): boolean;
   beforeCommand?(deviceId: string, command: Command): { code: string; message: string } | undefined;
@@ -318,6 +320,8 @@ export class DispatcherGateway {
   /** The outermost handler of an incoming frame: whatever goes wrong ends the connection, not the server. */
   private receive(connection: Connection, data: RawData, isBinary: boolean): void {
     this.touch(connection);
+    let kind = 'invalid';
+    const done = this.options.hooks.onFrame?.(() => kind);
     try {
       if (isBinary) throw new Error('binary frames are not part of the protocol');
       const frame: unknown = JSON.parse(data.toString());
@@ -335,14 +339,17 @@ export class DispatcherGateway {
         return this.drop(connection, CLOSE_CODES.versionMismatch, `server speaks protocol version ${PROTOCOL_VERSION}`);
       }
       const parsed = dispatcherMessageSchema.safeParse(frame);
-      if (parsed.success) return this.handle(connection, parsed.data);
-      throw parsed.error;
+      if (!parsed.success) throw parsed.error;
+      kind = parsed.data.kind;
+      this.handle(connection, parsed.data);
     } catch (error) {
       this.options.logger.warn('dropping dispatcher connection', {
         deviceId: connection.deviceId,
         error: String(error),
       });
       this.drop(connection, CLOSE_CODES.protocolError, 'message broke the protocol');
+    } finally {
+      done?.();
     }
   }
 

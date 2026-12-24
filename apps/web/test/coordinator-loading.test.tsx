@@ -10,13 +10,15 @@ import { API_VERSION } from '@vibench/connection/version';
 import { clickEntry } from '@/lib/notice-intent.ts';
 import { LOCAL_OWNER } from '@/lib/push-notice.ts';
 import { nextPathFrom } from '@/lib/auth-redirect.ts';
+import { queryKeys } from '@/lib/query-keys.ts';
 import { AppLayout } from '@/app/AppLayout.tsx';
+import { firstPage, pageCode, startFirstReads } from '@/app/first-reads.ts';
 import { paths, v1 } from '@/app/paths.ts';
 import { lazyPages, routes } from '@/app/routes.tsx';
 import { ThemeProvider } from '@/app/theme.tsx';
 import { CoordinatorLoading } from '@/features/coordinator/CoordinatorLoading.tsx';
 import { THEME_KEY } from '@/lib/theme.ts';
-import { dock, openVersions, queryClient, server, stream, sync } from '@/storybook/runtime.ts';
+import { api, dock, openVersions, queryClient, server, stream, sync } from '@/storybook/runtime.ts';
 import { coordinatorWorld } from '@/storybook/scenes/coordinators.ts';
 
 // What stands on the screen while a page's code is fetched (kb/plans/2026-12-04-hosted-direct-connect/
@@ -114,6 +116,42 @@ it('首页的代码到了，打开和新建都直接是工作页，不经过任�
   await userEvent.click(pick);
   await body().findByText('对 Coordinator 说要做的事', undefined, LONG);
   expect(seen).toEqual({ page: false, coordinator: false });
+});
+
+it('页面画出来之前代码已经到了（打开时就下载）：直接是页面，不经过占位', async () => {
+  const code = pageCode(async () => ({ Ahead: () => <p>提前到的页面</p> }));
+  await code();
+  const seen = watchStandIns();
+  open('/ahead', [{ path: '/ahead', Component: lazyPages(code, <CoordinatorLoading />)('Ahead') }]);
+  await body().findByText('提前到的页面', undefined, LONG);
+  expect(seen).toEqual({ page: false, coordinator: false });
+});
+
+// first-reads.ts says by itself which page an address opens: it and the routes must agree.
+it.each([
+  [1280, '/', 'deck'],
+  [1280, '/?new=1', 'coordinators'],
+  [1280, '/projects/:project', 'deck'],
+  [1280, '/coordinators/:coordinator', 'coordinator'],
+  [390, '/', 'coordinators'],
+  [390, '/projects/:project', 'coordinators'],
+  [390, '/coordinators/:coordinator', 'coordinator'],
+])('宽 %i 打开 %s：抢先读的每一份都是画出来的页面在用的', async (width, address, kind) => {
+  await page.viewport(width, 844);
+  const { coordinators } = await server.api.listCoordinators();
+  const [project] = await server.api.listProjects();
+  const url = address.replace(':project', project!.id).replace(':coordinator', coordinators[0]!.id);
+  const first = firstPage(new URL(url, location.origin), width < 768);
+  expect(first.kind).toBe(kind);
+  startFirstReads(first, { queryClient, api, sync, stream });
+  const cache = queryClient.getQueryCache();
+  const ahead = cache.getAll().map((query) => query.queryKey);
+  expect(ahead.length).toBeGreaterThan(1);
+
+  open(url);
+
+  const unused = () => ahead.filter((queryKey) => !cache.find({ queryKey })?.isActive());
+  await waitFor(() => expect(unused()).toEqual([]), LONG);
 });
 
 it('PWA 标题栏跟随 Deck 的主题、窄屏旧首页和 Coordinator，新版下的共用页也是灰的，切回旧页面恢复原色', async () => {
@@ -312,7 +350,10 @@ async function menuLinks(phone: boolean, old: boolean) {
       ...(phone ? [v1.projects()] : []), v1.prompts(), v1.agents(), v1.devices(), v1.appearance(), v1.account(),
     ]);
   } else {
-    expect(urls).toEqual([paths.account(), paths.devices(), paths.storage(), paths.connection(), v1.home()]);
+    expect(urls).toEqual([
+      ...[paths.account(), paths.devices(), paths.models(), paths.storage(), paths.connection()],
+      v1.home(),
+    ]);
     expect(within(menu).getByRole('menuitem', { name: '登录与通知' })).toHaveAttribute('href', paths.account());
     expect(within(menu).getByRole('menuitem', { name: /连接方式.*本机访问/ })).toHaveAttribute(
       'href',
@@ -390,14 +431,28 @@ for (const width of [390, 1440]) {
   });
 
   for (const side of [v1, paths]) {
-    it('主动退出后登录回到 ' + side.home() + ' ' + width, async () => {
+    it('主动退出后登录回到 ' + side.home() + ' ' + width + '，读过的列表和 Coordinator 都不留', async () => {
       await page.viewport(width, 840);
+      await queryClient.prefetchQuery({
+        queryKey: queryKeys.coordinators,
+        queryFn: () => sync.coordinators.loadList(),
+        gcTime: Infinity,
+      });
+      const { id } = sync.coordinators.list()![0]!;
+      await queryClient.prefetchQuery({
+        queryKey: queryKeys.coordinator(id),
+        queryFn: () => sync.coordinators.loadDetail(id),
+      });
+      expect(sync.coordinators.detail(id)).toBeDefined();
       open(side.connection());
       await body().findByRole('heading', { name: '连接', level: 1 }, LONG);
       const menu = await menuLinks(phone, side === v1);
       await userEvent.click(within(menu).getByText('退出登录'));
       await expect.poll(() => router!.state.location.pathname).toBe(paths.login());
       expect(nextPathFrom(router!.state.location.search)).toBe(side.home());
+      await waitFor(() => expect(sync.coordinators.list()).toBeUndefined(), LONG);
+      expect(sync.coordinators.detail(id)).toBeUndefined();
+      expect(queryClient.getQueryData(queryKeys.coordinatorThread(id))).toBeUndefined();
     });
   }
 }

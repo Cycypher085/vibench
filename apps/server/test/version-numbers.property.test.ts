@@ -18,6 +18,8 @@ import { addSession, reportFixture } from './support/report-fixture.ts';
 
 const RUNS = Number(process.env.VIBENCH_PROPERTY_RUNS ?? 30);
 const FIRST_SEED = Number(process.env.VIBENCH_PROPERTY_SEED ?? 20261124);
+/** Seeds in one test: all of them together come close to its time limit on a slow machine. */
+const SEEDS_PER_TEST = 5;
 const STEPS = 40;
 const NAMES = ['a.html', 'b.md', 'c.png'];
 
@@ -202,14 +204,17 @@ class Run {
 }
 
 describe('版本号只增不减', () => {
-  it('随机交错地交 plan、交产物、删 plan 的一版、删一批产物、删会话、删整个 plan：每个 item 新出的版本号都比它出现过的号大 1，整个删掉的从 1 开始', () => {
-    for (let run = 0; run < RUNS; run++) {
-      const seed = FIRST_SEED + run;
-      const model = new Run(generator(seed));
-      model.log.push(`seed ${seed}`);
-      for (let i = 0; i < STEPS; i++) model.step();
-    }
-  });
+  const seeds = Array.from({ length: RUNS }, (_, run) => FIRST_SEED + run);
+  for (let first = 0; first < RUNS; first += SEEDS_PER_TEST) {
+    const group = seeds.slice(first, first + SEEDS_PER_TEST);
+    it(`随机交错地交 plan、交产物、删 plan 的一版、删一批产物、删会话、删整个 plan：每个 item 新出的版本号都比它出现过的号大 1，整个删掉的从 1 开始（种子 ${group[0]}–${group.at(-1)}）`, () => {
+      for (const seed of group) {
+        const model = new Run(generator(seed));
+        model.log.push(`seed ${seed}`);
+        for (let i = 0; i < STEPS; i++) model.step();
+      }
+    });
+  }
 
   it('例子：删掉最新的 V2 之后，下一版是 V3', () => {
     const model = new Run(generator(1));

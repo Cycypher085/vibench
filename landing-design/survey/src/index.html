@@ -17,9 +17,15 @@
 <input name="website" hidden tabindex="-1" autocomplete="off">
 <div id="questions"></div>
 <div id="privacy">
+<p id="summary"></p>
+<button type="button" class="link" id="open-privacy" aria-haspopup="dialog"></button>
+<dialog id="statement" aria-labelledby="statement-title">
+<h2 id="statement-title"></h2>
 <p id="storage"></p>
 <p id="delivery"></p>
 <p id="deletion"></p>
+<button type="button" id="close-privacy"></button>
+</dialog>
 </div>
 <fieldset id="consent">
 <label><input type="checkbox" name="consent" required autocomplete="off"><span></span></label>

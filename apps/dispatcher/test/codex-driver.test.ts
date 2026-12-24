@@ -87,7 +87,7 @@ test('completion before start acknowledgement must not leave a phantom active tu
 test('opening rejects missing authentication, unavailable model and unsupported effort before thread creation',async()=>{
  for(const failure of ['authentication','model','effort'] as const) {
   const {rpc,driver,events}=make();
-  rpc.handle=async(method,params)=>method==='account/read'&&failure==='authentication'?{account:null,requiresOpenaiAuth:true}:rpc.result(method,params);
+  rpc.handle=async(method,params)=>method==='getAuthStatus'&&failure==='authentication'?{authMethod:null,authToken:null,requiresOpenaiAuth:true}:rpc.result(method,params);
   await expect(driver.create({...options,...(failure==='model'?{model:'nonexistent'}:{}),...(failure==='effort'?{effort:'maximum'}:{})},e=>events.push(e))).rejects.toMatchObject({code:failure==='authentication'?'agent_not_authenticated':failure==='model'?'model_unavailable':'effort_unsupported'});
   expect(rpc.calls.some(c=>c.method==='thread/start')).toBe(false);expect(rpc.closes).toBe(1);expect(events.some(e=>e.type==='started')).toBe(false);
  }
@@ -103,7 +103,7 @@ test('Codex versions are diagnostic, including unknown old/new and development b
  for(const version of ['0.160.0','0.162.1','0.999.0','development']) {
   const {rpc,driver}=make();rpc.handle=async(method,params)=>method==='initialize'?{userAgent:`vibench/${version}`} : rpc.result(method,params);
   expect((await driver.inspect(AbortSignal.timeout(1000))).version).toBe(version==='development'?'vibench/development':version);
-  expect(rpc.closes).toBe(1);
+  await new Promise(resolve=>setImmediate(resolve));expect(rpc.closes).toBe(1);
  }
 });
 

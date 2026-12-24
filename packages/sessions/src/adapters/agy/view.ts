@@ -17,12 +17,13 @@ import { commandLine, oneLine } from '../summary.ts';
 // the pieces of a text together and left out what is not read here (updates.ts next to it).
 type Json = Record<string, unknown>;
 
-/** The file edit_file or write_file changed, and the command run_command ran. */
+/** The file edit_file or write_file changed, the command run_command ran, and the file read_file opened. */
 export function fileTraces(name: string, input: Record<string, unknown>): FileTraces {
   const edits = name === 'edit_file' || name === 'write_file';
   return {
     paths: edits && typeof input.Path === 'string' ? [input.Path] : [],
     commands: name === 'run_command' && typeof input.CommandLine === 'string' ? [input.CommandLine] : [],
+    opened: name === 'read_file' && typeof input.Path === 'string' ? [input.Path] : [],
   };
 }
 

@@ -17,14 +17,23 @@ describe('推送的固定信封', () => {
     });
   });
 
-  it('Coordinator 的四种通知本机和托管同一份内容；顶着上限的那条托管信封正好 3000 字节', () => {
+  it('Coordinator 的每种通知本机和托管同一份内容；顶着上限的那条托管信封正好 3000 字节', () => {
     const pairs = [
       [pushEnvelopes.localCoordinatorQuestion, pushEnvelopes.hostedCoordinatorQuestion],
       [pushEnvelopes.localCoordinatorReply, pushEnvelopes.hostedCoordinatorReply],
       [pushEnvelopes.localCoordinatorFlag, pushEnvelopes.hostedCoordinatorFlag],
       [pushEnvelopes.localCoordinatorRouter, pushEnvelopes.hostedCoordinatorRouter],
+      [pushEnvelopes.localCoordinatorReview, pushEnvelopes.hostedCoordinatorReview],
+      [pushEnvelopes.localCoordinatorReminder, pushEnvelopes.hostedCoordinatorReminder],
     ] as const;
-    expect(pairs.map(([local]) => local.notice.event)).toEqual(['question', 'reply', 'flag', 'router_stopped']);
+    expect(pairs.map(([local]) => local.notice.event)).toEqual([
+      'question',
+      'reply',
+      'flag',
+      'router_stopped',
+      'review',
+      'question_reminder',
+    ]);
     for (const [local, hosted] of pairs) {
       expect([local.hostId, hosted.hostId]).toEqual([null, pushEnvelopes.hostedEnabled.hostId]);
       expect(local.notice).toEqual(hosted.notice);

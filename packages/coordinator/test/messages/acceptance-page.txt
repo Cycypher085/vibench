@@ -1,0 +1,49 @@
+The page was not submitted. Change these and submit again:
+- format must be 1.
+- C1 now is missing. The first item is the main result and needs something to look at. If nothing is visible to the user, submit no page and say it in one sentence in your reply.
+- C1 result must be done or needs_user: the first item is the main result.
+
+---
+
+A1-1. Refer to it by this ID in your reply.
+The page has 2 done, 1 not done (C8), 1 not checked (C6), 2 for the user to judge (C5, C7).
+Not opened since they last changed: c1-now.png, b.png, n.png. Open them, and submit again if anything is off.
+The page tells the user what is still so when your turn ends.
+
+---
+
+Artifacts:
+A1-1 (+3 files) 能看到新版本: /work/app/result.acceptance.json
+  Acceptance page, for the user to judge: C5, C7. 现在能看出有没有新版本。还没有发布。
+  - C1 done (picture): Title of C1
+  - C2 done (picture before, picture now): 版本旁写明有没有新版本
+  - C5 for the user to judge (text): 我自己加的两句提示，请看措辞 · Why C5
+  - C7 for the user to judge: 两个按钮的先后 · Why C7
+  - C8 not done: 手机上的样子
+  - C6 not checked: 没有对真实的 Agent 做过更新
+  The page tells the user that its Workers did not open the picture of C1, the before picture of C2 and the now picture of C2 after they last changed.
+
+---
+
+其他的可以。
+
+[System: comment on C5 of A1-1, “我自己加的两句提示，请看措辞”]
+短一点。
+
+[System: Not mentioned on A1-1: C7 “两个按钮的先后”, flagged for the user to judge.]
+
+---
+
+A1-2. Updates A1-1. Refer to it by this ID in your reply.
+The page has 3 done, 1 not done (C8).
+The user commented on C5 in A1-1. A1-2 has no C5.
+If the item is still there under another id, give it back the old one and submit again.
+C7 was for the user to judge in A1-1, and nothing they wrote on that page mentions it. Unless it no longer applies, keep it for them to judge under the same id and submit again.
+Not opened since they last changed: c1-now.png, b.png, n.png. Open them, and submit again if anything is off.
+The page tells the user what is still so when your turn ends.
+
+---
+
+[System: LGTM on A1-2]
+
+[System: Listed as not done on A1-2: C8 “手机上的样子”.]

@@ -1,4 +1,10 @@
-import { crdCoordinators, crdWorkerSessions, crdWorkers } from '@vibench/coordinator';
+import {
+  crdCoordinators,
+  crdWorkerSessions,
+  crdWorkers,
+  SEARCHED_CALLS,
+  UNSEARCHED_CALLS,
+} from '@vibench/coordinator';
 import { callerRefusal } from '@vibench/prompts';
 import { eq } from 'drizzle-orm';
 import { expect, it, vi } from '@vibench/test-kit';
@@ -152,6 +158,23 @@ it('answers initialize, ping, list and call, and logs tools/list for the registe
     who: 'builder',
     count: workerTools.length,
   });
+});
+
+it('knows of every tool, the Server’s own too, whether the search of a Thread reads its calls', async () => {
+  const { id, router, dispatcher, coordinators } = await setup();
+  const opened = { name: 'builder', message: 'Begin', can_write_tasks: true };
+  expect(coordinators.callTool({ coordinatorId: id, sessionId: router }, 'open_worker', opened).ok).toBe(true);
+  const worker = (await dispatcher.waitForCommand('session.start', 1)).payload.sessionId;
+  for (const [who, sessionId, own] of [
+    ['router', router, 'comment_issue'],
+    ['worker', worker, 'create_issue'],
+  ] as const) {
+    const names = coordinators.toolsFor({ coordinatorId: id, sessionId }).map((tool) => tool.name);
+    expect(names).toContain(own);
+    // A tool that is in neither: decide in packages/coordinator/src/search.ts whether the user would look for it.
+    const decided = [...Object.keys(SEARCHED_CALLS[who]), ...UNSEARCHED_CALLS[who]];
+    expect(names.filter((name) => !decided.includes(name))).toEqual([]);
+  }
 });
 
 it('handles notifications, invalid JSON-RPC, malformed JSON and the 1 MiB request-body limit', async () => {

@@ -31,6 +31,7 @@ export const relayJoinBody = z.strictObject({
 const agentChoiceSchema = z.enum(['claude', 'codex', 'agy']);
 /** GET /api/devices/:id/agents?agent=: that one alone, without waiting for the others. */
 export const agentQuery = agentChoiceSchema.optional();
+export const agentParam = agentChoiceSchema;
 
 export const usagePageBody = z
   .object({
@@ -410,7 +411,7 @@ export const createIssueBody = z
     verificationModel: followUpSettings.verificationModel.default(null),
     verificationEffort: followUpSettings.verificationEffort.default(null),
     agent: issueFields.agent.default('claude'),
-    model: issueFields.model.default('claude-opus-5-5'),
+    model: issueFields.model.default('opus'),
     effort: issueFields.effort.default(null),
     initialKind: issueFields.initialKind.default('planning'),
     designSkills: issueFields.designSkills.default(true),
@@ -561,26 +562,50 @@ export const coordinatorWorkerDisplayBody = z.strictObject({
 });
 export const coordinatorHandBackBody = z.object({ summary: z.boolean() }).strict();
 
-/** Blank words are allowed only with attachments (9b); the ids are checked when the words are taken. */
+/** Blank words are allowed only with attachments (9b), annotations or review; the ids are checked when the words are taken. */
 export const coordinatorMessageBody = z
   .object({
     text: z.string(),
+    refs: z
+      .array(
+        z.union([
+          z.strictObject({ to: z.string() }),
+          z.strictObject({ to: z.string(), quote: z.string(), text: z.string(), file: z.string().optional() }),
+          z.strictObject({ to: z.string(), item: z.string(), text: z.string() }),
+          z.strictObject({ to: z.string(), text: z.string() }),
+        ]),
+      )
+      .optional(),
+    review: z
+      .array(z.strictObject({ artifact: z.string(), verdict: z.enum(['lgtm', 'shelved']) }))
+      .min(1)
+      .optional(),
     attachments: z.array(z.string().min(1)).max(20).optional(),
     to: z.string().optional(),
     via: z.literal('session').optional(),
     takenOver: z.boolean().optional(),
     reactivate: z.boolean().optional(),
+    sendId: z.string().min(1).max(64).optional(),
   })
   .strict()
-  .refine((body) => (body.attachments?.length ?? 0) > 0 || !isBlank(body.text), {
-    message: '消息不能为空或只有空白',
-    path: ['text'],
-  })
+  .refine(
+    (body) =>
+      (body.attachments?.length ?? 0) > 0 ||
+      body.refs?.some((ref) => 'text' in ref) ||
+      !!body.review ||
+      !isBlank(body.text),
+    {
+      message: '消息不能为空或只有空白',
+      path: ['text'],
+    },
+  )
   .refine((body) => body.to !== undefined || (body.via === undefined && body.reactivate === undefined), {
     message: '指定 Worker 后才能在会话里直接谈或重新启用',
     path: ['to'],
   });
-export const coordinatorSettingsBody = z.strictObject({ title: z.string() });
+export const coordinatorSettingsBody = z
+  .strictObject({ title: z.string().optional(), quotaAlerts: z.boolean().optional() })
+  .refine((input) => input.title !== undefined || input.quotaAlerts !== undefined);
 // Deck reads an exclusive position or an opaque, scope-bound list cursor.
 const deckPositive = z
   .string()
@@ -633,6 +658,13 @@ export const coordinatorOverviewQuery = z.object({
     .optional(),
 });
 export const coordinatorThreadQuery = itemsQuery;
+/** The cursor is the package's to read: it refuses one that is none. */
+export const coordinatorSearchBody = z.strictObject({
+  query: z.string().max(256),
+  scope: z.enum(['mine', 'received', 'all']),
+  before: z.string().max(200).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+});
 export const coordinatorOrdinalParam = z.coerce.number().int().positive();
 export const coordinatorWorkerItemsQuery = itemsQuery.safeExtend({
   session: z.coerce.number().int().positive().optional(),

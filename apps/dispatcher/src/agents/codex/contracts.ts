@@ -31,6 +31,18 @@ export function accountAuthenticated(value: unknown): boolean {
   return value.account !== null || value.requiresOpenaiAuth === false;
 }
 
+/** getAuthStatus: whether a login is stored, or none is needed. */
+export function authStatusSignedIn(value: unknown): boolean {
+  requireField(object(value), 'getAuthStatus', 'result');
+  requireField(value.authMethod === null || text(value.authMethod), 'getAuthStatus', 'authMethod');
+  requireField(
+    value.requiresOpenaiAuth === null || typeof value.requiresOpenaiAuth === 'boolean',
+    'getAuthStatus',
+    'requiresOpenaiAuth',
+  );
+  return value.authMethod !== null || value.requiresOpenaiAuth === false;
+}
+
 export function accountLabel(value: unknown): { label: string; plan?: string } | null {
   requireField(object(value), 'account/read', 'result');
   const account = value.account;
@@ -39,6 +51,19 @@ export function accountLabel(value: unknown): { label: string; plan?: string } |
   requireField(account.email == null || typeof account.email === 'string', 'account/read', 'account.email');
   requireField(account.planType == null || typeof account.planType === 'string', 'account/read', 'account.planType');
   return account.email ? { label: account.email, ...(account.planType ? { plan: account.planType } : {}) } : null;
+}
+
+/** accountSession/list: the label of the login in use, or null when none is stored or it has no address (an API key). */
+export function activeLogin(value: unknown): { label: string } | null {
+  requireField(object(value) && Array.isArray(value.sessions), 'accountSession/list', 'sessions');
+  const active: unknown = value.sessions.find((session) => object(session) && session.isActive === true);
+  if (active === undefined) return null;
+  requireField(
+    object(active) && (active.email === null || typeof active.email === 'string'),
+    'accountSession/list',
+    'sessions[].email',
+  );
+  return active.email ? { label: active.email as string } : null;
 }
 
 /** One page of model/list: its visible models, and the cursor of the next page. */

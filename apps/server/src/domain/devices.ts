@@ -115,6 +115,7 @@ export class DeviceService {
       upgradeFrom: null, upgradeSince: null,
       home: hello.dispatcher.home ?? null,
       vibenchHome: hello.dispatcher.vibenchHome ?? null,
+      boot: hello.dispatcher.boot ?? null,
       hostname: hello.dispatcher.hostname ?? null,
       sshPublicKey: hello.dispatcher.sshPublicKey ?? null,
       claudeProxy: hello.dispatcher.claudeProxy ?? null,

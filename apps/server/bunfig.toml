@@ -6,4 +6,4 @@ env = false
 # The flags that have no key here (--parallel, --timeout) are in package.json.
 [test]
 root = "test"
-preload = ["../../scripts/test-guard.ts", "@vibench/test-kit/preload"]
+preload = ["../../scripts/test-guard.ts", "@vibench/test-kit/preload", "./test/support/fake-hardware.ts"]

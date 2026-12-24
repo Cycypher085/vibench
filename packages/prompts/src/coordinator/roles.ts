@@ -17,10 +17,7 @@ const roles = {
     instructions:
       'Use a plan-writing skill if one is available. Otherwise keep the plan brief: the goal, decisions and open questions, the approach, the steps or Tasks and how to verify them.',
   },
-  execute: {
-    description: 'Implement the assigned code changes.',
-    instructions: 'When a visible change has no page or document to open, submit one file comparing before and after.',
-  },
+  execute: { description: 'Implement the assigned code changes.' },
   review: { description: 'Review the changes for defects.', independentCheck: true },
   verify: { description: 'Verify the result against its requirements.', independentCheck: true },
 } satisfies Record<WorkerRole, Partial<typeof ordinary> & { description: string; instructions?: string }>;

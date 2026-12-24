@@ -4,6 +4,7 @@ import { UpdateCard } from '@/features/deck/UpdateCard.tsx';
 import { SetupCard } from '@/features/setup-guide/SetupCard.tsx';
 import { CoordinatorMenu } from '@/features/deck/DeckHeader.tsx';
 import { useNavigate, useSearchParams } from 'react-router';
+import { useContentShown } from '@/app/content-shown.ts';
 import { useCoordinatorList } from '@/app/coordinator-queries.ts';
 import { paths } from '@/app/paths.ts';
 import { useDevices, useProjects } from '@/app/queries.ts';
@@ -42,6 +43,7 @@ function Home({ add }: { add: () => void }) {
   const navigate = useNavigate();
   const now = useNow();
   const list = useCoordinatorList();
+  useContentShown(list.data !== undefined);
   const projects = useProjects();
   const devices = useDevices();
   const providerStatus = useProviderStatus();

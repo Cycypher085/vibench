@@ -1,6 +1,6 @@
 import { fullOverview } from './support/overview.ts';
 import { crdEntries, crdReminders } from '@vibench/coordinator';
-import type { CoordinatorEntryVNext, CoordinatorThreadPageVNext } from '@vibench/http';
+import type { CoordinatorEntryVNext, CoordinatorTaskDetail, CoordinatorThreadPageVNext } from '@vibench/http';
 import { expect, it } from '@vibench/test-kit';
 import { loadConfig } from '../src/config.ts';
 import { coordinatorProject, started } from './support/coordinator.ts';
@@ -85,6 +85,38 @@ it.each([
   expect(await observe()).toMatchObject({ stalled: null, lastActivityAt: server.clock.now().toISOString() });
 });
 
+it('says until when the check of a Task or Flag is muted and why, no longer than that, and nothing else of the check', async () => {
+  const server = await startTestServer({}, undefined, options);
+  server.clock.freeze();
+  const { dispatcher, project, host, user, coordinators } = await coordinatorProject(server);
+  const id = await host.create(project.id, user);
+  const path = `${root}/${id}`;
+  expect((await server.api.post(`${path}/messages`, { text: 'Start' })).status).toBe(201);
+  const sessionId = (await dispatcher.waitForCommand('session.start')).payload.sessionId;
+  await started(dispatcher, sessionId);
+  await dispatcher.waitForCommand('session.send');
+  const call = (tool: string, args: unknown) =>
+    expect(coordinators.callTool({ coordinatorId: id, sessionId }, tool, args)).toMatchObject({ ok: true });
+  for (const title of ['Build', 'Test']) call('create_task', { title, content: title });
+  for (const title of ['Slow', 'Old']) call('open_flag', { title, impact: 'Later', blocking: false });
+  call('mute_check', { id: 'T1', minutes: 60, reason: '等上游发版' });
+  call('mute_check', { id: 'F1', minutes: 60, reason: '要等一周' });
+
+  const until = new Date(server.clock.now().getTime() + 60 * minute).toISOString();
+  const read = async () => {
+    const { tasks, flags } = (await fullOverview(server.api, path)).body;
+    const one = await server.api.get<CoordinatorTaskDetail>(`${path}/tasks/1`);
+    expect(one.status).toBe(200);
+    const rows = [...tasks, ...flags, one.body];
+    for (const row of rows) expect(Object.keys(row).filter((key) => /^check/.test(key))).toEqual(['checkMute']);
+    return rows.map(({ checkMute }) => checkMute);
+  };
+  const [task, flag] = [{ until, reason: '等上游发版' }, { until, reason: '要等一周' }];
+  expect(await read()).toEqual([task, null, flag, null, task]);
+  server.clock.advance(60 * minute);
+  expect(await read()).toEqual([null, null, null, null, null]);
+});
+
 it('preserves all clock records in the Thread page and individual entries', async () => {
   const { server, project, host, user } = await coordinatorProject();
   const id = await host.create(project.id, user);
@@ -104,9 +136,37 @@ it('preserves all clock records in the Thread page and individual entries', asyn
       tasks: ['T1'],
       backgroundOnly: false,
     },
+    {
+      event: 'worker_wait_check',
+      worker: 'builder',
+      session: 2,
+      count: 1,
+      oldestSince: at,
+      tasks: ['T1'],
+      backgroundTaskDetails: [{ description: 'Wait for CI', startedAt: at, timedOut: false }],
+    },
     { event: 'conversation_idle', worker: 'builder', since: at, tasks: [] },
     { event: 'worker_idle', worker: 'builder', since: at, tasks: ['T1'] },
     { event: 'quiet', count: 2, tasks: [{ id: 'T1', status: 'doing' }], workers: [{ name: 'builder', state: 'idle' }] },
+    {
+      event: 'task_check',
+      tasks: [
+        {
+          id: 'T1',
+          status: 'doing',
+          since: at,
+          count: 1,
+          workers: [{ name: 'builder', state: 'waiting' }],
+          assigned: true,
+          dependsOn: ['T2'],
+        },
+      ],
+    },
+    {
+      event: 'flag_check',
+      everyMs: 10_800_000,
+      flags: [{ id: 'F1', openedAt: at, updatedAt: at, stale: false, finished: [{ id: 'T2', status: 'done' }] }],
+    },
   ] satisfies Extract<CoordinatorEntryVNext, { kind: 'system.event' }>['content'][];
   const records = contents.map((content, index) => ({
     coordinatorId: id,

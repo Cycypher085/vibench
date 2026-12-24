@@ -235,6 +235,7 @@ describe('Codex 的 view：本 thread 的 thread/tokenUsage/updated 给出用量
     const [replay] = codexStep(codex.main, 'resume');
     expect(replay!.params.turnId).toBe(after(20757).params.turnId);
     expect(fromCodex(replay!)).toEqual({
+      retry: null,
       items: [],
       toolResults: [],
       cancelledRequests: [],
@@ -450,7 +451,8 @@ describe('ingest：会话的 contextUsage 随事件更新，推送只在百分�
     // device syncs what arrived together at once. Its end is taken once the session settles (on the device, its tick).
     for (const message of claude.opus55.turn2) await replay(dispatcher, sessionId, [message]);
     settles(server, dispatcher);
-    await stream.waitForEvent('session.updated', (event) => event.session.busy === false);
+    // The last of them, however long the Reporter takes on a busy machine; then nothing more comes.
+    await stream.waitForEvent('session.updated', (event) => event.session.report?.status === 'reported');
     await sleep(50);
 
     const pushed = stream.events.filter((event) => event.type === 'session.updated').map((event) => event.session);

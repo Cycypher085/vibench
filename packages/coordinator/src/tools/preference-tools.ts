@@ -43,7 +43,7 @@ export function preferenceTools(ctx: Ctx): ToolDef[] {
     args: z.strictObject({}),
     sideEffect: false,
     async prepare({ coordinator: c }) {
-      return { ok: true, value: await inspectPreference(ctx, c, c.defaults.router.provider) };
+      return { ok: true, value: await inspectPreference(ctx, c, c.defaults.router.provider, 'known') };
     },
     handler(_tx, _context, _args, value) {
       const data = value as Inspection;
@@ -56,7 +56,8 @@ export function preferenceTools(ctx: Ctx): ToolDef[] {
     args,
     sideEffect: true,
     async prepare({ coordinator: c }, a) {
-      return { ok: true, value: a.reload ? await inspectPreference(ctx, c, c.defaults.router.provider) : undefined };
+      const value = a.reload ? await inspectPreference(ctx, c, c.defaults.router.provider, 'live') : undefined;
+      return { ok: true, value };
     },
     handler(tx, { coordinator }, a, value) {
       try {

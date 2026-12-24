@@ -77,6 +77,10 @@ def slots(facts: dict[str, str], copy: dict[str, dict[str, str]]) -> dict[str, s
         'version': f'<a class="lnk-t" href="{facts["repo"]}/releases">{facts["version"]}</a>',
         'command': f'<code class="mono">{facts["upgrade"]}</code>',
         'contact': f'<a class="lnk-t" href="{facts["contact"]}">{copy["install.contact"]["text"]}</a>',
+        'discord': (
+            f'<a class="lnk-t" href="{facts["discord"]}" target="_blank" rel="noopener">'
+            f'{copy["install.copied.link"]["text"]}</a>'
+        ),
         'agents': (
             '<button type="button" id="agents" aria-expanded="false" aria-controls="agents-note">'
             f'<span>{html.escape(copy["hero.agents"]["text"])}</span><sup aria-hidden="true">*</sup></button>'
@@ -204,6 +208,7 @@ DYNAMIC = {
     'meta.image_alt',
     'hero.agents',
     'install.contact',
+    'install.copied.link',
     'night.1x',
     *(f'demo.{name}' for name in ('send2_yes', 'send2_no', 'd2_yes', 'd2_no', 'd3_fill', 'd3_skip')),
     *(f'demo.recap.done2_{name}' for name in ('fill', 'skip')),

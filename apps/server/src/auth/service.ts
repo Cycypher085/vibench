@@ -60,7 +60,8 @@ export class AuthService {
   private readonly db: Db;
   private readonly config: Config;
   private readonly now: () => Date;
-  private readonly throttle: LoginThrottle;
+  private readonly loopbackThrottle: LoginThrottle;
+  private readonly remoteThrottle: LoginThrottle;
   private decoyHash: Promise<string> | undefined;
   /** Called synchronously after the transaction that removed the logins has committed. */
   revoked: (revocation: Revocation) => void = () => {};
@@ -69,7 +70,14 @@ export class AuthService {
     this.db = db;
     this.config = config;
     this.now = now;
-    this.throttle = new LoginThrottle({ maxFailures: config.loginMaxFailures, lockMs: config.loginLockMs, now });
+    const limits = { maxFailures: config.loginMaxFailures, lockMs: config.loginLockMs, now };
+    this.loopbackThrottle = new LoginThrottle(limits);
+    this.remoteThrottle = new LoginThrottle(limits);
+  }
+
+  /** The name of this host's one user; null before it is set up. */
+  username(): string | null {
+    return this.db.select({ username: users.username }).from(users).get()?.username ?? null;
   }
 
   /** Creates the user or replaces the password. There is one user; a second name is refused. */
@@ -80,17 +88,22 @@ export class AuthService {
   /**
    * The password and the end of every login change in one transaction; the open streams of those
    * logins close once it has committed. A running Server is the only one that can close them, so the
-   * command line sends the hash over the owner socket while it runs.
+   * command line sends the hash over the owner socket while it runs. With `rename` the one user also
+   * takes the new name; its id stays, and with it the projects, the Issues and the passkeys.
    */
-  setUserHash(username: string, passwordHash: string): UserView {
+  setUserHash(username: string, passwordHash: string, options: { rename?: boolean } = {}): UserView {
     const timestamp = this.now().toISOString();
     const { user, revoked } = this.db.transaction((tx) => {
       const existing = tx.select().from(users).all();
-      const current = existing.find((user) => user.username === username);
+      const current = existing.find((user) => user.username === username) ?? (options.rename ? existing[0] : undefined);
       if (current) {
-        tx.update(users).set({ passwordHash, updatedAt: timestamp }).where(eq(users.id, current.id)).run();
+        tx.update(users).set({ username, passwordHash, updatedAt: timestamp }).where(eq(users.id, current.id)).run();
         tx.delete(cliClients).where(eq(cliClients.userId, current.id)).run();
-        const removed = tx.delete(logins).where(eq(logins.userId, current.id)).returning({ tokenHash: logins.tokenHash }).all();
+        const removed = tx
+          .delete(logins)
+          .where(eq(logins.userId, current.id))
+          .returning({ tokenHash: logins.tokenHash })
+          .all();
         return { user: { id: current.id, username }, revoked: removed.map((row) => row.tokenHash) };
       }
       if (existing.length > 0) throw new Error(`there is already a user: ${existing[0]?.username}`);
@@ -102,18 +115,19 @@ export class AuthService {
     return user;
   }
 
-  async login(username: string, password: string): Promise<LoginResult> {
-    const lockedForMs = this.throttle.lockedForMs();
+  async login(username: string, password: string, loopback: boolean): Promise<LoginResult> {
+    const throttle = loopback ? this.loopbackThrottle : this.remoteThrottle;
+    const lockedForMs = throttle.lockedForMs();
     if (lockedForMs > 0) throw loginLocked(lockedForMs);
 
     const user = this.db.select().from(users).where(eq(users.username, username)).get();
     // An unknown name costs as much time as a wrong password.
     const matches = await verifyPassword(password, user?.passwordHash ?? (await this.decoy()));
     if (!user || !matches) {
-      this.throttle.recordFailure();
+      throttle.recordFailure();
       throw new AppError(401, 'invalid_credentials', '用户名或密码不正确');
     }
-    this.throttle.recordSuccess();
+    throttle.recordSuccess();
     return { user: { id: user.id, username: user.username }, token: this.startLogin(user.id, null) };
   }
 
@@ -134,7 +148,8 @@ export class AuthService {
     } else {
       const scope = entrance.passkey;
       if (entrance.loginHash && entrance.loginHash !== tokenHash) return undefined;
-      if (!scope || !row.passkey || row.passkey.rpId !== scope.rpId || row.passkey.hostId !== scope.hostId) return undefined;
+      if (!scope || !row.passkey || row.passkey.rpId !== scope.rpId || row.passkey.hostId !== scope.hostId)
+        return undefined;
     }
     const now = this.now();
     if (Date.parse(row.login.expiresAt) <= now.getTime()) {
@@ -161,20 +176,29 @@ export class AuthService {
    */
   requireRecentPasskeyVerification(login: Authenticated): void {
     if (!login.passkeyId) return;
-    if (login.verifiedAt && Date.parse(login.verifiedAt) + PASSKEY_VERIFICATION_WINDOW_MS > this.now().getTime()) return;
+    if (login.verifiedAt && Date.parse(login.verifiedAt) + PASSKEY_VERIFICATION_WINDOW_MS > this.now().getTime())
+      return;
     throw new AppError(403, 'passkey_verification_required', '这项操作要先用通行密钥验证一次');
   }
 
   /** Whether the login still exists and has not expired; no writes. */
   isActive(loginHash: string): boolean {
-    const row = this.db.select({ expiresAt: logins.expiresAt }).from(logins).where(eq(logins.tokenHash, loginHash)).get();
+    const row = this.db
+      .select({ expiresAt: logins.expiresAt })
+      .from(logins)
+      .where(eq(logins.tokenHash, loginHash))
+      .get();
     return Boolean(row && Date.parse(row.expiresAt) > this.now().getTime());
   }
 
   /** Ends this one login everywhere; others, the pairing and push subscriptions stay. */
   logout(token: string | undefined): void {
     if (!token) return;
-    const removed = this.db.delete(logins).where(eq(logins.tokenHash, hashToken(token))).returning({ tokenHash: logins.tokenHash }).all();
+    const removed = this.db
+      .delete(logins)
+      .where(eq(logins.tokenHash, hashToken(token)))
+      .returning({ tokenHash: logins.tokenHash })
+      .all();
     if (removed.length) this.revoked({ loginHashes: removed.map((row) => row.tokenHash) });
   }
 

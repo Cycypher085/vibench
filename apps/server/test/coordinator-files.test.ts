@@ -1,3 +1,4 @@
+import { storageResult } from '../src/domain/storage.ts';
 import { fullOverview } from './support/overview.ts';
 import { crdEntries, crdReplyFiles } from '@vibench/coordinator';
 import { API_VERSION, TUNNEL_VERSION } from '@vibench/connection/version';
@@ -149,6 +150,144 @@ it('an expired upload is refused, and words to an ended Coordinator keep the upl
   ).toContain(fresh);
 });
 
+it('accepts annotation-only messages and reads notes by exact version and Coordinator', async () => {
+  const { server, path, other } = await bundled();
+  const ref = { to: 'A1-1', quote: 'rendered', text: '  改  ' };
+  const send = (body: unknown) => server.api.post<CoordinatorMessageResponseVNext>(path + '/messages', body);
+  const sent = await send({ text: '', refs: [ref] });
+  expect(sent.status).toBe(201);
+  const { seq, at, content } = sent.body.entry;
+  expect(content).toEqual({ text: '', refs: [ref] });
+  const url = '/artifacts/A1-1/annotations';
+  expect((await server.api.get(path + url)).body).toEqual({
+    annotations: [{ entry: seq, at, quote: ref.quote, item: null, file: null, text: ref.text }],
+  });
+  expect((await server.api.get(root + '/' + other + url)).status).toBe(404);
+  for (const body of [
+    { text: '', refs: [{ to: 'E:1' }] },
+    { text: 'reply', refs: [{ ...ref, extra: true }] },
+    { text: 'reply', refs: [{ ...ref, to: 'A1-9' }] },
+    { text: '@builder', refs: [ref] },
+    { text: 'reply', refs: [ref], to: 'builder' },
+  ])
+    expect((await send(body)).status).toBe(400);
+});
+
+async function bundled() {
+  const env = await setup();
+  const { dispatcher, id, coordinators } = env;
+  coordinators.say(id, 'go');
+  const router = (await dispatcher.waitForCommand('session.start')).payload.sessionId;
+  await started(dispatcher, router);
+  await dispatcher.waitForCommand('session.send');
+  expect(
+    coordinators.callTool({ coordinatorId: id, sessionId: router }, 'open_worker', { name: 'builder', message: 'go' })
+      .ok,
+  ).toBe(true);
+  const sessionId = (await dispatcher.waitForCommand('session.start', 1)).payload.sessionId;
+  const html = '<link href="assets/a%20b.css"><script src="app.js"></script>';
+  for (const [name, text] of Object.entries({ 'page.html': html, 'assets/a b.css': 'body{}', 'app.js': 'void 0' }))
+    dispatcher.files.set('/work/' + name, {
+      bytes: Buffer.from(text),
+      modifiedAt: env.server.clock.now().toISOString(),
+    });
+  expect(
+    await coordinators.callToolAsync({ coordinatorId: id, sessionId }, 'submit_artifact', {
+      path: '/work/page.html',
+      title: 'Page',
+    }),
+  ).toMatchObject({ ok: true });
+  dispatcher.files.clear();
+  return { ...env, html, tree: env.path + '/artifacts/A1-1/tree/' };
+}
+
+it('rolls back the main file and all members together on a member write error', async () => {
+  const { server, coordinators, id, dispatcher } = await bundled();
+  const db = server.runtime.db.$client;
+  const count = () => db.prepare('SELECT count(*) n FROM coordinator_files').get()!.n;
+  const before = count();
+  const sessionId = coordinators.artifacts(id)[0]!.sessionId;
+  db.exec("CREATE TRIGGER fail_member BEFORE INSERT ON crd_artifact_files BEGIN SELECT RAISE(ABORT, 'broken'); END");
+  for (const [name, text] of Object.entries({ 'page.html': '<img src="pic.png">', 'pic.png': 'pic' }))
+    dispatcher.files.set('/work/' + name, { bytes: Buffer.from(text), modifiedAt: server.clock.now().toISOString() });
+  const result = await coordinators.callToolAsync({ coordinatorId: id, sessionId }, 'submit_artifact', {
+    path: '/work/page.html',
+    title: 'Page',
+  });
+  expect(result.ok).toBe(false);
+  expect(coordinators.artifacts(id)).toHaveLength(1);
+  expect(count()).toBe(before);
+});
+
+it('serves only the requested Coordinator and version’s tree with the snapshot headers', async () => {
+  const { server, other, tree, html, path } = await bundled();
+  const get = (url: string) => fetch(server.url + url, { headers: server.api.headers() });
+  const versions = 'apiVersion=' + API_VERSION + '&tunnelVersion=' + TUNNEL_VERSION;
+  const native = (suffix: string, method = 'GET') =>
+    fetch(server.url + tree + suffix, { method, headers: { cookie: server.api.cookie! } });
+  const page = await native('page.html?view=page&' + versions);
+  expect((await native('app.js?' + versions, 'HEAD')).status).toBe(200);
+  expect((await native('app.js')).status).toBe(428);
+  expect((await native('app.js?apiVersion=1&tunnelVersion=' + TUNNEL_VERSION)).status).toBe(409);
+  expect((await fetch(server.url + tree + 'app.js?' + versions)).status).toBe(401);
+  expect(page.status).toBe(200);
+  expect(page.headers.get('content-security-policy')).toContain('sandbox allow-scripts');
+  expect((await page.text()).endsWith(html)).toBe(true);
+  const css = await get(tree + 'assets/a%20b.css');
+  expect(css.headers.get('content-type')).toContain('text/css');
+  expect(css.headers.get('x-content-type-options')).toBe('nosniff');
+  expect(await css.text()).toBe('body{}');
+  expect((await get(tree + 'app.js')).headers.get('content-type')).toContain('javascript');
+  const detail = (await fullOverview(server.api, path)).body;
+  expect(detail.artifacts[0]!.files).toEqual(
+    expect.arrayContaining([
+      { path: 'assets/a b.css', fileId: expect.stringMatching(/^cfl_/), name: 'a b.css', mime: 'text/css', size: 6 },
+    ]),
+  );
+  for (const url of [
+    tree + 'missing',
+    tree + '..%2Fapp.js',
+    tree + 'assets%2F..%2Fapp.js',
+    tree.replace('A1-1', 'A1-2') + 'app.js',
+    root + '/' + other + '/artifacts/A1-1/tree/app.js',
+  ])
+    expect((await get(url)).status).toBe(404);
+});
+
+it('clears the whole snapshot once and keeps its manifest and 410s', async () => {
+  const { server, coordinators, id, path, tree, html } = await bundled();
+  const files = coordinators.artifacts(id)[0]!.files;
+  coordinators.end(id);
+  const now = new Date(server.clock.now().getTime() + 2 * 86_400_000);
+  const purge = () => purgeExpiredArtifacts(server.runtime.db, now, 1);
+  expect(purge()).toEqual({ coordinators: 1, files: 3, bytes: html.length + 12 });
+  expect(purge().files).toBe(0);
+  expect(coordinators.artifacts(id)[0]!.files).toEqual(files);
+  for (const url of [tree + 'page.html', tree + 'app.js', ...files.map((f) => path + '/files/' + f.fileId)])
+    expect(await server.api.get(url)).toMatchObject({ status: 410, body: { error: { code: 'artifact_cleared' } } });
+});
+
+it('counts the extra files as Artifact storage, leaving attachment bytes at zero', async () => {
+  const { server } = await bundled();
+  const { db, config } = server.runtime;
+  const result = storageResult(
+    db,
+    config,
+    'host',
+    true,
+    {
+      root: '/root',
+      diskTotalBytes: 5000,
+      diskFreeBytes: 1024,
+      store: { bytes: 100, freeBytes: 0, sessions: [] },
+      entries: [],
+    },
+    'now',
+  );
+  expect(result.items.find((i) => i.kind === 'artifact')).toMatchObject({ count: 3 });
+  expect(result.items.find((i) => i.kind === 'coordinatorAttachment')).toMatchObject({ count: 0, bytes: 0 });
+});
+
 it('clears all versions only after a full retention period since the last end, preserving attachments', async () => {
   const { server, dispatcher, coordinators, id, path } = await setup();
   const {
@@ -259,8 +398,12 @@ it('keeps an Artifact’s snapshot, lists it, and reads the files a reply mentio
       name: 'report.html',
       mime: 'text/html',
       size: 9,
+      files: [],
       fileId: expect.stringMatching(/^cfl_/),
       createdAt: expect.any(String),
+      forUser: null,
+      about: { task: null, text: 'go' },
+      page: null,
     },
   ]);
   expect(detail.tasks.every((t) => Array.isArray(t.evidence))).toBe(true);

@@ -1,5 +1,6 @@
 import type { AgentSelection, Device, SaveSideAgentSettingsInput, SideAgentSettings } from './api/types.ts';
-import { providerOf, selectionRequest } from './claude-provider.ts';
+import { sameSelection } from './agent-picker.ts';
+import { selectionRequest } from './claude-provider.ts';
 
 // What the side agent that finds a session's summary runs on (M2 PRD「辅助 Agent 用什么模型」,
 // kb/docs/server-api.md「会话的总结」), set under the Reporter prompt: one per user, Claude only, since
@@ -23,14 +24,12 @@ export function directoryDevice(devices: Device[] | undefined, chosen?: string):
   return pick?.id;
 }
 
+/** Reporter's default (the server's REPORTER_DEFAULT): the newest Sonnet of the device it runs on, with the model's own effort. */
+export const REPORTER_DEFAULT = { agent: 'claude', model: 'sonnet', effort: null } as const satisfies AgentSelection;
+
 /** The form differs from what is saved. */
 export function sideAgentEdited(saved: SideAgentSettings, draft: AgentSelection): boolean {
-  return (
-    saved.agent !== draft.agent ||
-    providerOf(saved) !== providerOf(draft) ||
-    saved.model !== draft.model ||
-    saved.effort !== draft.effort
-  );
+  return !sameSelection(saved, draft);
 }
 
 /** What 保存 sends: the choice as it is. No effort is null: the side agent runs with the model's own default. */

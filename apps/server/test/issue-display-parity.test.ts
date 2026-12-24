@@ -47,10 +47,15 @@ it('保留旧库里每个 Issue 的显示、动态顺序、项目统计和 Workb
   const deckKinds = Object.keys(deckExample().changes);
   expect(legacyKinds).toEqual(new Set(ACTIVITY_KINDS.filter((kind) => !deckKinds.includes(kind))));
 
-  // API 149 adds a required observation. Every legacy project migrated as a git repository.
+  // API 149 adds a required observation: every legacy project migrated as a git repository. API 176 adds one to
+  // every session: none of these tries the model again.
+  const since = (value: any) => {
+    if (value?.currentBranch !== undefined) return { ...value, git: true };
+    return value?.promptCacheExpiresAt === undefined ? value : { ...value, retrying: null };
+  };
   const json = (folder: string, name: string) =>
     JSON.parse(readFileSync(join(folder, name), 'utf8'), (_key, value) =>
-      folder === fixtures && value?.currentBranch !== undefined ? { ...value, git: true } : value,
+      folder === fixtures ? since(value) : value,
     );
   expect(json(dir, 'display.json')).toEqual(json(fixtures, 'display.golden.json'));
   expect(json(dir, 'wire.json')).toEqual(json(fixtures, 'wire.json'));

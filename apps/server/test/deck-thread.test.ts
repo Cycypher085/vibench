@@ -9,13 +9,19 @@ import { at, seedCoordinator } from './support/deck-link.ts';
 import { bench } from './support/queue.ts';
 
 it('旧 features 缺键按开启读，显式关闭保留，其余非布尔键不透出', async () => {
-  const { db, project } = await bench();
+  const { db, project, server } = await bench();
+  const api = server.runtime.coordinator.coordinators;
   seedCoordinator(db, project.id, 'c');
   const row = db.select().from(crdCoordinators).get()!;
-  expect(coordinatorMeta(row).features).toEqual({ notify_router: false, worker_messages: true });
+  expect(coordinatorMeta(api, row).features).toEqual({
+    notify_router: false,
+    worker_messages: true,
+    quota_alerts: true,
+  });
   expect(
-    coordinatorMeta({ ...row, features: { notify_router: false, other: true, secret: 'value' } }).features,
-  ).toEqual({ notify_router: false, worker_messages: true, other: true });
+    coordinatorMeta(api, { ...row, features: { notify_router: false, quota_alerts: false, other: true, secret: 'value' } })
+      .features,
+  ).toEqual({ notify_router: false, worker_messages: true, quota_alerts: false, other: true });
 });
 
 it('历史页长首条与全文保留完整标签和偏移，手写相同前缀、旧 Thread 和回合中通知不附标签', async () => {

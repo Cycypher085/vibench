@@ -7,7 +7,7 @@ import type {
 } from '../../lib/api/types.ts';
 import {
   type CoordinatorRow,
-  type HomeTarget,
+  type InboxTarget,
   homeLists,
   homeRow,
   inboxCount,
@@ -17,6 +17,7 @@ import type { ProjectChoice } from '../../lib/coordinator-view.ts';
 import { HoverTip } from './HoverTip.tsx';
 import { Ic } from './parts.tsx';
 import { routerOverrides } from '../../lib/deck-composer.ts';
+import { useCoordinatorPrefetch } from '../../app/coordinator-prefetch.ts';
 import { useStartPreference } from '../../app/queries.ts';
 import { modelRow } from '../../lib/start-preference.ts';
 import { useAgentDirectory } from '../session/AgentSelector.tsx';
@@ -53,7 +54,7 @@ export interface CoordinatorHomePageProps {
   /** Why the last one was not made. */
   createError?: string | null;
   /** Into a Coordinator's work page; from 「等你处理」 with what the user came for. */
-  onOpen: (id: string, target?: HomeTarget) => void;
+  onOpen: (id: string, target?: InboxTarget) => void;
   onCreate: (projectId: string, options: Omit<CreateCoordinatorInput, 'projectId'>) => void;
   /** Whether Claude API can be picked; undefined hides the choice (COORDINATOR_PROVIDER_CHOICE). */
   apiAvailable?: boolean;
@@ -80,6 +81,7 @@ export function CoordinatorHomePage({
   updateCard,
   onAddProject,
 }: CoordinatorHomePageProps) {
+  const prefetch = useCoordinatorPrefetch();
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [provider, setProvider] = useState<ClaudeProvider>('subscription');
@@ -182,7 +184,7 @@ export function CoordinatorHomePage({
           ) : null}
           <div className="rows" role="group" aria-label="进行中">
             {lists.open.map((row) => (
-              <HomeRow key={row.id} row={row} now={now} onOpen={onOpen} />
+              <HomeRow key={row.id} row={row} now={now} onOpen={onOpen} prefetch={prefetch} />
             ))}
           </div>
           {lists.ended.length > 0 ? (
@@ -199,7 +201,7 @@ export function CoordinatorHomePage({
               {endedOpen ? (
                 <div className="rows" role="group" aria-label="已 end">
                   {lists.ended.map((row) => (
-                    <HomeRow key={row.id} row={row} now={now} onOpen={onOpen} />
+                    <HomeRow key={row.id} row={row} now={now} onOpen={onOpen} prefetch={prefetch} />
                   ))}
                 </div>
               ) : null}
@@ -228,6 +230,7 @@ export function CoordinatorHomePage({
                       className="ibg-h"
                       onAuxClick={middleButton(group.id)}
                       onClick={() => onOpen(group.id)}
+                      {...prefetch(group.id)}
                     >
                       <span>{group.title}</span>
                       <span className="c3">{group.project}</span>
@@ -240,6 +243,7 @@ export function CoordinatorHomePage({
                           className="row ib-row"
                           onAuxClick={middleButton(group.id, item.target)}
                           onClick={() => onOpen(group.id, item.target)}
+                          {...prefetch(group.id)}
                         >
                           <span className="ico">
                             {item.kind === 'flag' ? (
@@ -248,6 +252,10 @@ export function CoordinatorHomePage({
                               </span>
                             ) : item.kind === 'question' ? (
                               <span className="si si-waiting_user" role="img" aria-label="等你回答" />
+                            ) : item.kind === 'review' ? (
+                              <span className="amber" role="img" aria-label="等你审阅">
+                                <Ic name="doc" />
+                              </span>
                             ) : (
                               <span className="si si-error" role="img" aria-label="出错" />
                             )}
@@ -448,10 +456,26 @@ function ReadNote({ state, what }: { state: ReadState; what: string }) {
   ) : null;
 }
 
-function HomeRow({ row, now, onOpen }: { row: CoordinatorRow; now: Date; onOpen: (id: string) => void }) {
+function HomeRow({
+  row,
+  now,
+  onOpen,
+  prefetch,
+}: {
+  row: CoordinatorRow;
+  now: Date;
+  onOpen: (id: string) => void;
+  prefetch: ReturnType<typeof useCoordinatorPrefetch>;
+}) {
   const look = homeRow(row, now);
   return (
-    <button type="button" className="row" onAuxClick={middleButton(row.id)} onClick={() => onOpen(row.id)}>
+    <button
+      type="button"
+      className="row"
+      onAuxClick={middleButton(row.id)}
+      onClick={() => onOpen(row.id)}
+      {...prefetch(row.id)}
+    >
       <span className="ico">
         <span className={`si si-${look.icon}`} aria-hidden="true" />
       </span>

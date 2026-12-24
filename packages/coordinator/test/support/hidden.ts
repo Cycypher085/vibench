@@ -5,7 +5,8 @@ import { crdEntries, type EntryRow } from '../../src/schema.ts';
 import type { TestDb } from './db.ts';
 
 // Check every test world's Thread for entries the Router cannot see. Require independent evidence
-// of private speech, cancelled words or an idle record kept on the Thread for the user.
+// of private speech, cancelled words, an idle record kept on the Thread for the user, or the quota alerts switched
+// with none in force.
 function unexplainedHidden(rows: EntryRow[]): EntryRow[] {
   const taken = new Set<string>();
   const said = new Set<string>();
@@ -51,13 +52,15 @@ function unexplainedHidden(rows: EntryRow[]): EntryRow[] {
     if (e.kind === 'worker.turn_end') return !taken.has(key + e.from) || !turn;
     if (e.kind === 'system.event' && e.content.event === 'worker_idle')
       return e.expects !== null || e.inBatch !== null || !Array.isArray(e.content.tasks) || !e.content.tasks.length;
+    if (e.kind === 'system.event' && e.content.event === 'quota_alerts_switched')
+      return e.inBatch !== null || !Array.isArray(e.content.inForce) || e.content.inForce.length > 0;
     return !privateDelivery(e) && !privateFile(e);
   });
 }
 
-/** When the test ends (before the database goes), every entry of the world is checked. */
-export function checkHiddenAtEnd(testDb: () => TestDb): void {
-  onTestFinished(() => {
+/** When the test ends (before the database goes), every entry of the world is checked. atEnd: another end than the test's. */
+export function checkHiddenAtEnd(testDb: () => TestDb, atEnd: (run: () => void) => void = onTestFinished): void {
+  atEnd(() => {
     const db = testDb();
     // A test that closed the database itself (a restart that failed) has no Thread left to read.
     if (!db.client.isOpen) return;

@@ -1,10 +1,11 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useClosedByJump, useWrittenTo } from '../cmd-bar/page-shell.ts';
 import { FileDialog } from '../files/FileViewer.tsx';
 import { IssueDialog } from './IssueDialog.tsx';
 import { IssueProject, OpenIssueDialog, type OpenIssue } from './open-issue.ts';
 import { useCoordinatorPresence } from './use-coordinator-presence.ts';
 import type { IssueNavigation, MobileWork } from './use-mobile-work.ts';
-import { MobileSurfaces } from './MobileWork.tsx';
+import { MobileSurfaces, SideColumn } from './MobileWork.tsx';
 import type {
   FileRef,
   CoordinatorArtifact,
@@ -13,9 +14,13 @@ import type {
   CoordinatorDetail,
   CoordinatorFlag,
   CoordinatorQuestion,
+  CoordinatorReview,
   CoordinatorTaskVNext,
 } from '../../lib/api/types.ts';
 import type { DraftStore } from '../../lib/coordinator-draft.ts';
+import type { Outbox } from '../../lib/coordinator-outbox.ts';
+import { Sending } from './PendingSaid.tsx';
+import type { AskSearch } from '../../lib/coordinator-search.ts';
 import { LocalImage, type LocalImageView, OpenLocalImage } from '../attachments/AttachmentStrip.tsx';
 import { FileLinks, type MessageFileLinks, OpenFiles } from './MessageFiles.tsx';
 import { SentMessages } from './SentMessage.tsx';
@@ -25,13 +30,23 @@ import type { CoordinatorLife, RouterSwitchAnswer } from '../../lib/coordinator-
 import { nextToExpand } from '../../lib/coordinator-answers.ts';
 import { artifactId, namedArtifact, viewGroup } from '../../lib/coordinator-artifacts.ts';
 import { groupWaits, type QuestionGroup, questionGroups, groupCancelled } from '../../lib/coordinator-question.ts';
+import { reviewGroup } from '../../lib/coordinator-reviews.ts';
 import type { BlockRef, ThreadEntry } from '../../lib/coordinator-thread.ts';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
 import { LeftColumn } from './LeftColumn.tsx';
 import { DebugCalls } from './DebugCalls.tsx';
 import { useViewSettings, ViewSettings } from './ViewSettings.tsx';
 import type { ListToggle } from './WorkHead.tsx';
-import { Artifacts, GoQuestion, RecordLinks } from './parts.tsx';
+import {
+  type ArtifactAccess,
+  Artifacts,
+  GoAsked,
+  GoQuestion,
+  RecordLinks,
+  type UnsentAnnotations,
+} from './parts.tsx';
+import type { AnnotationFocus } from './use-annotating.ts';
+import type { ReviewContext } from './use-reviewing.ts';
 import type { RecapSending } from './RecapStart.tsx';
 import { useRecordDetails } from './RecordDetail.tsx';
 import { AnswerPanel, answersOf, type GroupAnswering } from './AnswerPanel.tsx';
@@ -45,11 +60,12 @@ import './mobile.css';
 import './deck-work.css';
 import './answer-panel.css';
 import './thread-nav.css';
+import './reply.css';
 
 // The three columns (kb/docs/coordinator/ui/00-layout.md) share their content with the phone:
-// the Thread stays mounted with its sides as overlays. Display only: whoever renders
-// it holds the data and acts on what the user does (pages/CoordinatorPage.tsx with the server, the
-// demo story with its fixture). The shapes are @vibench/http's.
+// the Thread stays mounted with its sides as overlays, drawn a step after it (SideColumn). Display only:
+// whoever renders it holds the data and acts on what the user does (pages/CoordinatorPage.tsx with the
+// server, the demo story with its fixture). The shapes are @vibench/http's.
 
 export interface CoordinatorWork {
   /** The name the Router or the user gave it, or null before either did. */
@@ -73,6 +89,8 @@ export interface CoordinatorWork {
   reminders?: CoordinatorDetail['reminders'];
   /** Every file a Worker submitted, each submission one (D268). */
   artifacts: readonly CoordinatorArtifact[];
+  /** Where each of those the user was asked to review stands. */
+  reviews: readonly CoordinatorReview[];
   /** Registrations with what was observed of each (lib/coordinator-view.ts). */
   workers: readonly WorkerView[];
   renderThought?: (sessionId: string) => ReactNode;
@@ -101,16 +119,22 @@ export interface CoordinatorActions {
   /** Another try for a Router that stopped or waits. */
   onRetry?: () => void | Promise<unknown>;
   onReloadPreference?: () => Promise<string[]>;
+  /** Turns the quota alerts of this Coordinator on or off; rejects with why not. */
+  onQuotaAlerts?: (on: boolean) => Promise<unknown>;
   /** A new Router session: resolves with what the server did and the Router as it answered, rejects with why not. */
   onSwitchRouterModel?: (
     input: import('@/lib/api/types.ts').CoordinatorRouterModelInput,
   ) => Promise<RouterSwitchAnswer>;
   onSwitchRouter?: () => Promise<RouterSwitchAnswer>;
+  /** Finds messages in the whole history; as long as the Coordinator is there, ended or not. */
+  onSearch?: AskSearch;
   /** Display preferences stay editable after the Coordinator ends. */
   onWorkerDisplay?: WorkerDisplayAction;
   onArchiveWorker?: (name: string) => Promise<void>;
   /** A new session for a full-context Worker at its next input; rejects with why not. */
   onSwitchWorker?: (name: string) => Promise<void>;
+  /** Shelves a file that waits to be reviewed, as this version. Whether it went; why not is told above the input. */
+  onShelve?: (artifact: string) => Promise<boolean>;
   /** Cancels words of the user nobody was given yet. */
   cancelling?: MessageCancelling;
 }
@@ -121,19 +145,29 @@ export interface FileView {
   /** Every Artifact of the Coordinator, where the versions of the one shown are found. */
   list: readonly CoordinatorArtifact[];
   index: number;
-  onIndex: (index: number) => void;
+  /** `artifact`: as this version, when it is not the one the group has. */
+  onIndex: (index: number, artifact?: string) => void;
   /** Shows another version of the file in its place; the others of the group stay as they are. */
   onVersion: (id: string) => void;
   onClose: () => void;
   /** A Worker named in the viewer: it closes, the Workers column goes to its session. */
   onWorker: (name: string) => void;
+  /** What the files are dealt with by. */
+  review: ReviewContext;
+  /** Opened for the comments on the version shown; `entry`: those a message sent. */
+  focus?: AnnotationFocus;
+  /** A message of the Thread named in the viewer: it closes, the Thread goes to it. */
+  onThread?: (entry: number) => void;
+  /** The same for a Worker's turn end, where the viewer is on a page of its own. */
+  onTurn?: (entry: number) => void;
 }
 
 /** The viewer's group as held: Artifacts by full ID, so a list read again does not shift what is shown. */
 type Viewing =
   | { kind: 'issue'; issueId: string; files: FileRef[]; index: number }
   | { kind: 'draft'; image: LocalImageView }
-  | { kind: 'artifacts'; ids: readonly string[]; index: number }
+  /** `together`: opened to be reviewed, a tab each. */
+  | { kind: 'artifacts'; ids: readonly string[]; index: number; focus?: AnnotationFocus; together: boolean }
   | { kind: 'files'; files: readonly CoordinatorAttachment[]; index: number };
 
 export interface CoordinatorWorkPageProps extends CoordinatorActions {
@@ -151,10 +185,12 @@ export interface CoordinatorWorkPageProps extends CoordinatorActions {
   commandError?: string | null;
   /** Tasks that just changed, drawn with a short flash. */
   freshTasks?: ReadonlySet<number>;
-  /** What the user came for from the home page: a Flag to find on the left, a Question to answer. */
+  /** What the user came for from the home page: a Flag to read, a Question to answer. */
   focus?: HomeTarget | null;
   /** Changes when the user asks for the same `focus` again: gone to once more. */
   focusToken?: string;
+  /** The user closed the Flag they came for. */
+  onFlagRead?: () => void;
   /** The Task the user went to from a Worker's chip (`?task=`): scrolled to and flashed on the left. */
   focusTask?: number | null;
   /** Goes to a Task on the left; without it the chips only show. */
@@ -165,8 +201,7 @@ export interface CoordinatorWorkPageProps extends CoordinatorActions {
   onOpenWorker: (name: string | null, session?: number) => void;
   onWorkerSession?: (number: number) => void;
   /**
-   * Where what the user is writing to the Router is held, with the send it may be waiting on, and its key
-   * there. Held by whoever renders the page, one per Coordinator (lib/coordinator-draft.ts, use-draft-store.ts),
+   * Where what the user is writing to the Router is held, and its key there. Held by whoever renders the page, one per Coordinator (lib/coordinator-draft.ts, use-draft-store.ts),
    * so it outlives the input: an End takes the input away, going home unmounts the page. The input reads
    * it itself (useDraft): a key typed does not redraw the page.
    */
@@ -175,8 +210,13 @@ export interface CoordinatorWorkPageProps extends CoordinatorActions {
   onDraft: (text: string) => void;
   /** An input method began picking characters in the input (DraftStore.compose); call what it returns when done. */
   onCompose: () => () => void;
-  /** Enter on a draft that is not blank and not already waiting: the owner sends it, exactly as typed. */
+  /** Enter on a draft that is not blank: the owner sends it, exactly as typed, through `outbox`. */
   onSend: () => void;
+  /**
+   * The messages on their way to the Router (under `draftKey`) and to the Workers (workerDraftKey), drawn at the
+   * end of each conversation. Held where the drafts are.
+   */
+  outbox: Outbox;
   /** Sends a command (`/recap`, `/overview`) past the draft (RecapStart.tsx); without it no buttons. */
   onCommand?: RecapSending['send'];
   /** The Worker the last words from the Router's input went straight to, until the user types or sends again. */
@@ -192,6 +232,8 @@ export interface CoordinatorWorkPageProps extends CoordinatorActions {
    * holds the data gives it; without it the Artifacts and the attachments are listed and do not open.
    */
   viewer?: (view: FileView) => ReactNode;
+  /** Comments written in the viewer and not sent: the files' tags and rows say so. */
+  unsentAnnotations?: UnsentAnnotations;
   onHome?: () => void;
   /** A line under the Thread's head, for 设置向导; `menu` opens the title menu. */
   strip?: (menu: () => void) => ReactNode;
@@ -222,6 +264,7 @@ export function CoordinatorWorkPage({
   freshTasks = NONE,
   focus = null,
   focusToken = '',
+  onFlagRead,
   focusTask = null,
   onTask,
   answering,
@@ -232,12 +275,14 @@ export function CoordinatorWorkPage({
   onDraft,
   onCompose,
   onSend,
+  outbox,
   onCommand,
   sentTo = null,
   talk,
   attachments,
   files,
   viewer,
+  unsentAnnotations,
   onHome,
   strip,
   list,
@@ -254,6 +299,10 @@ export function CoordinatorWorkPage({
     return openWorkerGiven(...args);
   });
   const ended = work.life.state === 'ended';
+  const sending = useMemo(() => ({ outbox, drafts, id: draftKey, ended }), [outbox, drafts, draftKey, ended]);
+  // What is read of the Thread says which of them arrived.
+  const endFrom = reading?.endFrom;
+  useEffect(() => outbox.settle(draftKey, work.entries, endFrom), [outbox, draftKey, work.entries, endFrom]);
   const settings = useViewSettings();
   const groups = questionGroups(work.questions);
   const canAnswer = answering !== undefined && !ended;
@@ -296,15 +345,15 @@ export function CoordinatorWorkPage({
       };
     });
   };
-  /** A short ID or the address: the panel while its group can be answered, else its card. */
-  const goQuestion = (n: number, fromUrl = false) => {
+  /** The address, or the tag of what a Worker proposed: the panel while its group can be answered, else its card. */
+  const goAsked = (n: number, fromUrl = false) => {
     const group = groups.find((each) => each.questions.some((question) => question.n === n));
     if (!group) return;
     if (mobile && !fromUrl && canAnswer && groupWaits(group)) {
       mobile.open(
         'answer',
         (next) => next.set('question', String(n)),
-        mobile.layer === 'items' || mobile.layer === 'answer',
+        mobile.layer === 'items' || mobile.layer === 'answer' || mobile.layer === 'viewer',
       );
       return;
     }
@@ -321,7 +370,7 @@ export function CoordinatorWorkPage({
     setPending(came);
   } else if (pending !== null && work.questions.some((question) => question.n === pending)) {
     setPending(null);
-    goQuestion(pending, true);
+    goAsked(pending, true);
   }
   // The group the panel is open on, while there is something to say about it there: answered by a
   // submission, ended, or the Worker's session it stood in left behind, the panel is gone.
@@ -344,7 +393,7 @@ export function CoordinatorWorkPage({
   }, [mobile?.layer, stays, came, work.questions, ended]);
   const choose = (group: QuestionGroup, host: OpenPanel['host']) => {
     if (!mobile) openPanel(group, host);
-    else goQuestion(group.questions.find((q) => q.status === 'open')!.n);
+    else goAsked(group.questions.find((q) => q.status === 'open')!.n);
   };
   const closePanel = (group: number) => setPanel((held) => (held?.group === group ? null : held));
   const drawn = (host: OpenPanel['host']): ReactNode =>
@@ -386,20 +435,42 @@ export function CoordinatorWorkPage({
   // A failure is told on the panel while one is open, else above the input.
   const failures = stays ? [] : (answering?.failures ?? []);
   const [viewing, setViewing] = useState<Viewing | null>(null);
+  useClosedByJump(() => setViewing(null), !mobile && viewing !== null);
   const previousLayer = useRef(mobile?.layer);
   useEffect(() => {
     if (mobile && previousLayer.current === 'viewer' && mobile.layer !== 'viewer') setViewing(null);
     if (mobile) previousLayer.current = mobile.layer;
   }, [mobile?.layer]);
+  // Opened on the desktop, which has no layers, in a window made as narrow as a phone since: it stays, and gets the
+  // layer that closes it. Once it had one, it is closed when that is gone.
+  const [layered, setLayered] = useState(false);
+  const carried = !!mobile && viewing !== null && !layered && mobile.layer !== 'viewer';
+  useEffect(() => {
+    if (carried) mobile.open('viewer');
+  }, [carried]);
+  useEffect(() => {
+    if (mobile?.layer === 'viewer') setLayered(true);
+  }, [mobile?.layer]);
   const showFile = (value: Viewing) => {
     setViewing(value);
-    mobile?.open('viewer');
+    setLayered(!!mobile);
+    // Closed, it leaves the reader where the sheet of the files was opened.
+    mobile?.open('viewer', undefined, mobile.layer === 'reviews');
   };
-  const openArtifact = (opened: CoordinatorArtifact, among?: readonly CoordinatorArtifact[]) => {
-    const group = viewGroup(work.artifacts, opened, among);
-    showFile({ kind: 'artifacts', ids: group.map(artifactId), index: group.indexOf(opened) });
+  const openArtifact: ArtifactAccess['open'] = (opened, among, focus) => {
+    const { reviews, artifacts: list } = work;
+    // At what a message said of it, it is read, not reviewed.
+    const asked = ended || focus?.entry !== undefined ? null : reviewGroup(opened, { reviews, list });
+    const group = asked ?? viewGroup(list, opened, among);
+    showFile({
+      kind: 'artifacts',
+      ids: group.map(artifactId),
+      index: group.findIndex(({ path }) => path === opened.path),
+      focus,
+      together: asked !== null,
+    });
   };
-  const visible = mobile && mobile.layer !== 'viewer' ? null : viewing;
+  const visible = mobile && mobile.layer !== 'viewer' && !carried ? null : viewing;
   const viewed =
     visible?.kind === 'artifacts'
       ? visible.ids.flatMap((id) => namedArtifact(id, work.artifacts) ?? [])
@@ -407,8 +478,56 @@ export function CoordinatorWorkPage({
         ? visible.files
         : [];
   const close = () => (mobile ? mobile.close() : setViewing(null));
+  const firstAsked = canAnswer ? groups.find(groupWaits) : undefined;
+  const review: ReviewContext = {
+    reviews: work.reviews,
+    tasks: work.tasks,
+    questions: firstAsked ? work.questions.filter(({ status }) => status === 'open').length : 0,
+    onAnswer:
+      firstAsked &&
+      (() => {
+        if (!mobile) setViewing(null);
+        choose(firstAsked, 'thread');
+      }),
+    together: visible?.kind === 'artifacts' && visible.together,
+  };
   const routerInput = useRef<HTMLTextAreaElement>(null);
-  const records = useRecordDetails(work, mobile, onOpenWorker);
+  useWrittenTo(draftKey, routerInput);
+  const goEntry = (seq: number, center?: boolean) => {
+    if (!mobile) setPanel(null);
+    setJump((held) => ({ entry: seq, center, token: (held?.token ?? 0) + 1 }));
+  };
+  const records = useRecordDetails(work, mobile, now, {
+    worker: onOpenWorker,
+    entry: goEntry,
+    card: goCard,
+    answer: canAnswer ? (n) => goAsked(n) : undefined,
+    closed: () => focus?.kind === 'flag' && onFlagRead?.(),
+  });
+  // The Flag the address names, once the page has it: its details, as from its row on the left. The phone has a card.
+  const cameFlag = !mobile && focus?.kind === 'flag' && work.flags.some(({ n }) => n === focus.n) ? `F${focus.n}` : null;
+  const readFlag = useEffectEvent((id: string) => {
+    const held = document.activeElement;
+    // Come from another page, the focus is nowhere: what the user says next is said in the input.
+    records.links.open(id, false, held === document.body ? routerInput.current : held);
+  });
+  useEffect(() => {
+    if (cameFlag) readFlag(cameFlag);
+  }, [cameFlag, focusToken]);
+  /** A Question's number, or its row on a card nothing is waited for on: all there is of that one. */
+  const goQuestion = (n: number) => {
+    const question = work.questions.find((each) => each.n === n);
+    if (!question) return;
+    if (canAnswer && question.status === 'open') goAsked(n);
+    else records.links.open(`Q${n}`);
+  };
+  /** A row of the left column: the panel while any of the group waits, else the whole group. */
+  const goGroup = (askedEntry: number) => {
+    const waiting = canAnswer && groups.find((group) => group.askedEntry === askedEntry && groupWaits(group));
+    const first = work.questions.find((question) => question.askedEntry === askedEntry);
+    if (waiting) choose(waiting, 'thread');
+    else if (first) records.links.open(`Q${first.n}`, true);
+  };
   const [origin, setOrigin] = useState<{ opener: HTMLElement; comment?: Parameters<OpenIssue>[2]; n: number }>();
   useEffect(() => {
     if (!issueNavigation?.number) setOrigin(undefined);
@@ -420,10 +539,16 @@ export function CoordinatorWorkPage({
       }
     : null;
   const surface = mobile?.surface;
+  // What stands in the Thread's place while it is read is not the Thread yet: the columns beside it wait for it.
+  const threadThere = !reading?.pending;
   // What the Thread's blocks read from here stays the same while it does: they are skipped then (stable.ts).
   const toQuestion = useStable(goQuestion);
+  const toAsked = useStable((n: number) => goAsked(n));
   const open = useStableOptional(viewer ? openArtifact : undefined);
-  const artifacts = useMemo(() => ({ list: work.artifacts, open }), [work.artifacts, open]);
+  const artifacts = useMemo(
+    () => ({ list: work.artifacts, reviews: work.reviews, open, unsent: unsentAnnotations }),
+    [work.artifacts, work.reviews, open, unsentAnnotations],
+  );
   const openFiles = useStableOptional(
     viewer
       ? (sent: readonly CoordinatorAttachment[], index: number) => showFile({ kind: 'files', files: sent, index })
@@ -433,7 +558,7 @@ export function CoordinatorWorkPage({
     mobile ? (image: LocalImageView) => showFile({ kind: 'draft', image }) : undefined,
   );
   const toIssue = useStableOptional(openIssue ?? undefined);
-  const recordOpen = useStable(records.links.open);
+  const recordOpen = useStable((id: string) => records.links.open(id));
   const { phone: recordsPhone, previews } = records.links;
   const recordLinks = useMemo(
     () => ({ phone: recordsPhone, previews, open: recordOpen }),
@@ -448,6 +573,7 @@ export function CoordinatorWorkPage({
     [cancel, pendingCancels, failure],
   );
   const page = (
+    <Sending value={sending}>
     <GoQuestion value={toQuestion}>
       <Artifacts value={artifacts}>
         <OpenFiles value={openFiles ?? null}>
@@ -458,26 +584,32 @@ export function CoordinatorWorkPage({
           >
             <DebugCalls enabled={settings.display.debug} closeRef={closeRef}>
               <SentMessages mobile={mobile} links={files} load={reading?.onFull}>
-                <LeftColumn
-                  closeGlobal={mobile?.layer === 'global' ? mobile.close : undefined}
-                  title={work.title}
-                  phone={!!mobile}
-                  onRecord={records.links.open}
-                  status={work.status}
-                  flags={work.flags}
-                  tasks={work.tasks}
-                  decisions={work.decisions}
-                  artifacts={work.artifacts}
-                  workers={work.workers}
-                  fresh={freshTasks}
-                  focusFlag={focus?.kind === 'flag' ? focus.n : null}
-                  focusTask={focusTask}
-                  now={now}
-                  onHome={onHome}
-                  list={list}
-                  settings={<ViewSettings {...settings} mobile={mobile} />}
-                  onWorker={onOpenWorker}
-                />
+                <SideColumn phone={!!mobile} open={surface === 'global'} after={threadThere}>
+                  <LeftColumn
+                    closeGlobal={mobile?.layer === 'global' ? mobile.close : undefined}
+                    title={work.title}
+                    phone={!!mobile}
+                    onRecord={(id) => records.links.open(id)}
+                    status={work.status}
+                    onStatus={records.openStatus}
+                    flags={work.flags}
+                    tasks={work.tasks}
+                    decisions={work.decisions}
+                    artifacts={work.artifacts}
+                    questions={work.questions}
+                    onQuestions={goGroup}
+                    ended={ended}
+                    workers={work.workers}
+                    fresh={freshTasks}
+                    focusFlag={focus?.kind === 'flag' ? focus.n : null}
+                    focusTask={focusTask}
+                    now={now}
+                    onHome={onHome}
+                    list={list}
+                    settings={<ViewSettings {...settings} mobile={mobile} />}
+                    onWorker={onOpenWorker}
+                  />
+                </SideColumn>
                 <div className="split" />
                 <ThreadColumn
                   routerInput={routerInput}
@@ -492,10 +624,7 @@ export function CoordinatorWorkPage({
                   onCompose={onCompose}
                   onSend={onSend}
                   onCommand={onCommand}
-                  onEntry={(seq) => {
-                    if (!mobile) setPanel(null);
-                    setJump((held) => ({ entry: seq, token: (held?.token ?? 0) + 1 }));
-                  }}
+                  onEntry={goEntry}
                   readEntry={answering?.readEntry}
                   sentTo={sentTo}
                   attachments={attachments}
@@ -512,41 +641,43 @@ export function CoordinatorWorkPage({
                   {...actions}
                 />
                 <div className="split" />
-                <FileLinks.Provider value={files}>
-                  <WorkersColumn
-                    phone={!!mobile}
-                    blocks={work.blocks}
-                    onClose={mobile?.closeToWork}
-                    workers={work.workers}
-                    entries={work.entries}
-                    showTools={settings.display.tools}
-                    renderThought={
-                      !ended && settings.display.thought && (!mobile || mobile.layer === 'workers')
-                        ? work.renderThought
-                        : undefined
-                    }
-                    tasks={work.tasks}
-                    questions={work.questions}
-                    ended={ended}
-                    endedAt={work.life.endedAt}
-                    onGroup={canAnswer ? (group) => choose(group, 'worker') : undefined}
-                    panel={mobile ? null : drawn('worker')}
-                    open={openWorker}
-                    session={
-                      session && reply && session.sessionId === reply.sessionId
-                        ? { ...session, focusReply: { turn: reply.turn, done: () => setReply(undefined) } }
-                        : session
-                    }
-                    now={now}
-                    onOpen={onOpenWorker}
-                    onSession={onWorkerSession}
-                    onDisplay={actions.onWorkerDisplay}
-                    onArchive={ended ? undefined : actions.onArchiveWorker}
-                    onSwitch={ended ? undefined : actions.onSwitchWorker}
-                    onTask={onTask}
-                    talk={ended ? undefined : talk}
-                  />
-                </FileLinks.Provider>
+                <SideColumn phone={!!mobile} open={surface === 'worker' || surface === 'workers'} after={threadThere}>
+                  <FileLinks.Provider value={files}>
+                    <WorkersColumn
+                      phone={!!mobile}
+                      blocks={work.blocks}
+                      onClose={mobile?.closeToWork}
+                      workers={work.workers}
+                      entries={work.entries}
+                      showTools={settings.display.tools}
+                      renderThought={
+                        !ended && settings.display.thought && (!mobile || mobile.layer === 'workers')
+                          ? work.renderThought
+                          : undefined
+                      }
+                      tasks={work.tasks}
+                      questions={work.questions}
+                      ended={ended}
+                      endedAt={work.life.endedAt}
+                      onGroup={canAnswer ? (group) => choose(group, 'worker') : undefined}
+                      panel={mobile ? null : drawn('worker')}
+                      open={openWorker}
+                      session={
+                        session && reply && session.sessionId === reply.sessionId
+                          ? { ...session, focusReply: { turn: reply.turn, done: () => setReply(undefined) } }
+                          : session
+                      }
+                      now={now}
+                      onOpen={onOpenWorker}
+                      onSession={onWorkerSession}
+                      onDisplay={actions.onWorkerDisplay}
+                      onArchive={ended ? undefined : actions.onArchiveWorker}
+                      onSwitch={ended ? undefined : actions.onSwitchWorker}
+                      onTask={onTask}
+                      talk={ended ? undefined : talk}
+                    />
+                  </FileLinks.Provider>
+                </SideColumn>
                 {mobile && <MobileSurfaces mobile={mobile} answer={drawn('thread')} hasViewer={!!viewing} />}
               </SentMessages>
             </DebugCalls>
@@ -587,15 +718,29 @@ export function CoordinatorWorkPage({
                 files: viewed,
                 list: work.artifacts,
                 index: Math.min(visible.index, viewed.length - 1),
-                onIndex: (index) => setViewing({ ...visible, index }),
+                onIndex: (index, artifact) => {
+                  if (visible.kind !== 'artifacts') return setViewing({ ...visible, index });
+                  const ids = artifact ? visible.ids.with(index, artifact) : visible.ids;
+                  setViewing({ ...visible, ids, index, focus: undefined });
+                },
                 onVersion: (id) => {
                   if (visible.kind === 'artifacts')
-                    setViewing({ ...visible, ids: visible.ids.with(visible.index, id) });
+                    setViewing({ ...visible, ids: visible.ids.with(visible.index, id), focus: undefined });
                 },
                 onClose: close,
+                review,
+                focus: visible.kind === 'artifacts' ? visible.focus : undefined,
+                onThread: (entry) => {
+                  // The viewer may stand over a Task's details: neither stays over the Thread.
+                  if (mobile) mobile.closeToWork();
+                  else setViewing(null);
+                  if (!mobile && records.dialog) records.close();
+                  goEntry(entry, true);
+                },
                 onWorker: (name) => {
                   if (mobile) return mobile.workerPanel(name, undefined, true);
                   close();
+                  if (records.dialog) records.close();
                   onOpenWorker(name);
                 },
               })
@@ -603,13 +748,16 @@ export function CoordinatorWorkPage({
         </OpenFiles>
       </Artifacts>
     </GoQuestion>
+    </Sending>
   );
   return (
     <OpenLocalImage value={openImage ?? null}>
       <IssueProject.Provider value={work.projectId}>
         <OpenIssueDialog value={toIssue ?? null}>
           <RecordLinks value={recordLinks}>
-            <CancelMessages value={cancelling}>{page}</CancelMessages>
+            <GoAsked value={toAsked}>
+              <CancelMessages value={cancelling}>{page}</CancelMessages>
+            </GoAsked>
           </RecordLinks>
         </OpenIssueDialog>
       </IssueProject.Provider>

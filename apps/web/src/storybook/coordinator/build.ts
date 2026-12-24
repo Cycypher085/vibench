@@ -5,10 +5,12 @@ import type {
   CoordinatorDetail,
   CoordinatorEntryVNext,
   CoordinatorFlag,
+  CoordinatorMessageReview,
   CoordinatorQuestion,
   CoordinatorQuestionAnswerInput,
   CoordinatorQuestionGroupAnswerInput,
   CoordinatorOverviewCard,
+  CoordinatorRef,
   CoordinatorRecap,
   CoordinatorSummary,
   CoordinatorTaskVNext,
@@ -20,7 +22,9 @@ import type {
   UserMessageItem,
 } from '../../lib/api/types.ts';
 import type { CoordinatorRow } from '../../lib/coordinator-home.ts';
+import { onlyShelved } from '../../lib/coordinator-thread.ts';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
+import { checksInForce } from './checks.ts';
 
 // Builders for the Coordinator's shapes in @vibench/http: only what differs from a plain default is
 // written at the call. The Coordinator work page's story and the tests of lib/coordinator-*.ts use them.
@@ -87,6 +91,34 @@ export function userSays(seq: number, at: string, text: string, inBatch: number 
     { kind: 'user.message', content: { text } },
     { from: 'user', to: 'router', expects: 'reply', placement: placed({ inBatch }) },
   );
+}
+
+/** The user's words with what they point at: each kept, a target linked once. */
+export function userPoints(said: CoordinatorEntryVNext, refs: CoordinatorRef[]): CoordinatorEntryVNext {
+  if (said.kind !== 'user.message' || refs.length === 0) return said;
+  return { ...said, content: { ...said.content, refs }, links: [...new Set(refs.map((ref) => ref.to))] };
+}
+
+/** The user's words with what they do with files. Shelving one with nothing said asks nothing of the Router. */
+export function userReviews(said: CoordinatorEntryVNext, review: CoordinatorMessageReview[]): CoordinatorEntryVNext {
+  if (said.kind !== 'user.message' || review.length === 0) return said;
+  const entry = {
+    ...said,
+    content: { ...said.content, review },
+    links: [...new Set([...said.links, ...review.map(({ artifact }) => artifact)])],
+  };
+  return onlyShelved(entry) ? { ...entry, expects: 'info' } : entry;
+}
+
+/** The user's words replying to the message at `to`. */
+export function userReplies(
+  seq: number,
+  at: string,
+  text: string,
+  to: number,
+  inBatch: number | null = null,
+): CoordinatorEntryVNext {
+  return userPoints(userSays(seq, at, text, inBatch), [{ to: `E:${to}` }]);
 }
 
 /**
@@ -191,7 +223,9 @@ export function question(n: number, words: string, fields: Partial<CoordinatorQu
     forWorker: null,
     sources: [],
     materials: [],
+    about: { worker: fields.forWorker ?? null, task: null },
     links: [],
+    proposedEntry: null,
     askedEntry: 1,
     status: 'open',
     statusSince: at,
@@ -448,7 +482,11 @@ export function artifact(n: number, title: string, fields: Partial<CoordinatorAr
     turn: 1,
     version: 1,
     clearedAt: null,
+    files: [],
     turnEndEntry: null,
+    forUser: null,
+    about: null,
+    page: null,
     entry: n,
     path: `/Users/me/code/vibench/design/${name}`,
     name,
@@ -476,6 +514,7 @@ export function task(
     parent: null,
     dependsOn: [],
     evidence: [],
+    page: null,
     status: 'todo',
     statusSince: at,
     notes: note ? [{ by: null, at, text: note }] : [],
@@ -486,11 +525,13 @@ export function task(
     createdBy: 'router',
     createdEntry: 1,
     approvalEntry: null,
+    approval: fields.status === 'done' ? { kind: 'coordinator', by: null, staleSince: null } : null,
     droppedReason: null,
     createdAt: at,
     updatedAt: at,
     ready: true,
     workers: [],
+    checkMute: null,
     ...fields,
   };
 }
@@ -510,6 +551,7 @@ export function flag(n: number, title: string, fields: Partial<CoordinatorFlag> 
     createdEntry: 1,
     createdAt: at,
     updatedAt: at,
+    checkMute: null,
     ...fields,
   };
 }
@@ -541,6 +583,7 @@ export function worker(
     independentCheck: false,
     fullContext: false,
     pinnedAt: null,
+    archivedAt: null,
     color: null,
     contextSwitch: fields.fullContext ? { tokens: 400000, cacheTokens: 30000 } : null,
     canWriteTasks: false,
@@ -557,6 +600,7 @@ export function worker(
     longTurnSince: null,
     authSource: null,
     authMismatch: false,
+    retrying: null,
     currentSession: fields.status === 'archived' ? null : session,
     sessions: [{ ...session, startedAt: '2026-12-03T09:00:00.000Z', endedAt: null, endedReason: null }],
     activity: null,
@@ -649,13 +693,15 @@ export function detailOf(summary: CoordinatorSummary, fields: Partial<Coordinato
       title: summary.title,
       titleSetBy: null,
       routerMode: 'isolated',
-      features: { notify_router: false, worker_messages: true },
+      features: { notify_router: false, worker_messages: true, quota_alerts: true },
       defaults: { router: choice, default: choice },
+      checks: checksInForce(null),
     },
     status: { goal: null, summary: null, next: null, updatedAt: null },
     tasks: [],
     decisions: [],
     flags: [],
+    reviews: [],
     workers: [],
     workerStates: [],
     router: {
@@ -667,6 +713,7 @@ export function detailOf(summary: CoordinatorSummary, fields: Partial<Coordinato
       sessions: [],
       authSource: null,
       authMismatch: false,
+      retrying: null,
       currentBlock: null,
       pending: { count: 0 },
     },

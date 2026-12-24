@@ -1,4 +1,5 @@
 import type { AgentEntry, AgentSelection } from './api/types.ts';
+import { currentSelection, latestName, modelOf } from './agent-picker.ts';
 import { deviceErrorWords, inner, lead } from './device-error.ts';
 import { agentLabel } from './labels.ts';
 import { directoryEntry, providerOf } from './claude-provider.ts';
@@ -82,12 +83,12 @@ export function selectionIssue(
       ? directory(`Claude API 在${inner(device)}上尚未就绪，请${RECHECK}。`)
       : directory(`请先在${inner(device)}上登录 ${agent}，再${RECHECK}。`);
   if (planMode && !entry.capabilities.planMode) return choice('所选 Agent 不支持规划模式，请关闭该模式或更换 Agent。');
-  const model = info.models.find((m) => m.id === value.model);
+  const model = modelOf(entries, value);
   if (!model)
     return value.model
-      ? directory(`所选模型不可用：${value.model}。请选择其他模型，或${RECHECK}。`)
+      ? directory(`所选模型不可用：${latestName(value) ?? value.model}。请选择其他模型，或${RECHECK}。`)
       : choice('请选择模型。');
-  const effort = value.effort ?? model.defaultEffort;
+  const effort = currentSelection(entries, value).effort ?? model.defaultEffort;
   if (model.efforts.length && !effort && !effortOptional) return choice('无法确定默认 effort，请明确选择。');
   if (effort && !model.efforts.includes(effort)) return choice(`所选模型不支持 effort：${effort}。`);
   return undefined;

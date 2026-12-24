@@ -1,5 +1,5 @@
 import { asc, eq } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from '@vibench/test-kit';
+import { describe, expect, it } from '@vibench/test-kit';
 import { openRow } from '../src/control.ts';
 import { SessionsError } from '../src/host.ts';
 import { asApplied, asSecrets, asSync } from '../src/device/schema.ts';
@@ -9,14 +9,13 @@ import { claude } from '../src/testing.ts';
 import type { RequestReply, SessionChange, SessionsEvent } from '../src/types.ts';
 import { deviceDb } from './support/db.ts';
 import { QUESTION_INPUT, reply, request } from './support/requests.ts';
-import { copyOf, DEVICE, OWNER, ProxyWorld, removeCopies } from './support/proxy.ts';
+import { DEVICE, OWNER, ProxyWorld } from './support/proxy.ts';
+import { copyOf } from './support/db.ts';
 
 // The proxy's phase 6 commands and cancel_request (issue-on-sessions.md step A6「验」): answer, compact, release, configure,
 // add_request and forget written to as_commands; every place the proxy tells commands apart by kind; the entry
 // that stops them for a dead or legacy session; pendingInputs and what became of a command; the policy the server
 // asked for, checked after a whole push (I34).
-
-afterAll(removeCopies);
 
 const PLAN = { kind: 'plan' as const, native: false, via: 'reporter' as const, plan: { plan: '1. change' } };
 const TASKS = { timeoutMs: 1_200_000, message: { text: 'tasks ran too long', origin: 'background_timeout' } };

@@ -1,10 +1,18 @@
 import { and, asc, desc, eq, isNull, lt } from 'drizzle-orm';
 import { type Ctx, coordinatorRow } from '../context.ts';
-import { crdArtifacts, crdCoordinators, crdEntries, crdWorkerSessions, type EntryRow } from '../schema.ts';
+import {
+  crdArtifactFiles,
+  crdArtifacts,
+  crdCoordinators,
+  crdEntries,
+  crdWorkerSessions,
+  type EntryRow,
+} from '../schema.ts';
 import type { NewEntry } from '../store.ts';
 import { recordReplyFiles } from '../store.ts';
 import { baseName } from './paths.ts';
 import { mentionedPaths } from './mentions.ts';
+import { settlePageMarks } from '../workers/page-marks.ts';
 
 // The files a Worker's reply mentions (kb/plans/coordinator/artifacts.md「回复里提到的文件」and「审阅之后
 // 的修订」B4): looked up on the device after the worker.turn_end is written, outside any transaction,
@@ -26,10 +34,14 @@ function paths(ctx: Ctx, deviceId: string, content: Record<string, unknown>): st
   });
 }
 
+/** Whether the turn submitted an acceptance page, whose marks are settled first (workers/page-marks.ts). */
+const submittedPage = ({ artifacts }: Record<string, unknown>) =>
+  Array.isArray(artifacts) && artifacts.some((artifact: { page?: unknown }) => artifact.page);
+
 /** A worker.turn_end about to be written: looked up already when there is nothing to look up. */
 export function withReplyCheck(ctx: Ctx, deviceId: string, entry: NewEntry): { entry: NewEntry; pending: boolean } {
   if (entry.kind !== 'worker.turn_end') return { entry, pending: false };
-  const pending = paths(ctx, deviceId, entry.content).length > 0;
+  const pending = submittedPage(entry.content) || paths(ctx, deviceId, entry.content).length > 0;
   return { entry: pending ? entry : { ...entry, filesCheckedAt: entry.at }, pending };
 }
 
@@ -85,6 +97,12 @@ async function lookUp(ctx: Ctx, coordinatorId: string, seq: number): Promise<voi
     .where(and(eq(crdEntries.coordinatorId, coordinatorId), eq(crdEntries.seq, seq)))
     .get();
   if (!coordinator || !entry || entry.filesCheckedAt !== null) return;
+  const { sessionId, turn } = entry;
+  // Before the device is asked: what it takes is on the server.
+  if (submittedPage(entry.content) && sessionId && turn !== null)
+    ctx.db.transaction((tx) => {
+      if (settlePageMarks(ctx.host, tx, coordinatorId, sessionId, turn).length) ctx.changed(coordinatorId);
+    });
   const k = replyLookupKey(coordinatorId, seq);
   const at = ctx.now();
   if (ctx.host.now().getTime() - Date.parse(entry.at) > ctx.limits.replyFilesGiveUpMs) {
@@ -124,18 +142,32 @@ async function lookUp(ctx: Ctx, coordinatorId: string, seq: number): Promise<voi
         path: crdArtifacts.path,
         name: crdArtifacts.name,
         size: crdArtifacts.size,
+        memberName: crdArtifactFiles.name,
+        memberSize: crdArtifactFiles.size,
       })
       .from(crdArtifacts)
+      .leftJoin(
+        crdArtifactFiles,
+        and(
+          eq(crdArtifactFiles.coordinatorId, crdArtifacts.coordinatorId),
+          eq(crdArtifactFiles.n, crdArtifacts.n),
+          eq(crdArtifactFiles.version, crdArtifacts.version),
+        ),
+      )
       .where(and(eq(crdArtifacts.coordinatorId, coordinatorId), lt(crdArtifacts.entry, seq)))
       .orderBy(desc(crdArtifacts.entry))
       .all();
+    // A bundled document has been submitted, but is not a standalone Artifact for the reply link.
+    const submitted = artifacts.flatMap((a) =>
+      a.memberName === null || a.memberSize === null ? [a] : [a, { name: a.memberName, size: a.memberSize }],
+    );
     const files = found.map((file) => {
       const prior = artifacts.find((a) => a.path === file.path);
       return {
         path: file.path,
         artifact: prior?.n ?? null,
         artifactVersion: prior ? (prior.version ?? 1) : null,
-        unsubmitted: isUnsubmitted(file, start, artifacts),
+        unsubmitted: isUnsubmitted(file, start, submitted),
       };
     });
     recordReplyFiles(tx, coordinatorId, seq, files, at);

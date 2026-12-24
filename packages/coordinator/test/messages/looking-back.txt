@@ -1,0 +1,85 @@
+### search {"query":"docs site"}
+Found 2 entries with "docs site": 1 USER, 1 @docs-site.
+ROUTER is you. Unnamed tool calls are yours. In tools write entry 12 as E:12.
+2 12-10 09:00 USER: … g else: is anybody still working on the docs site we talked about last week?
+4 12-10 09:30 @docs-site: The site builds. The docs site is at docs/, with three pages.
+
+### search {"query":"docs site","context":1,"limit":1}
+Found 2 entries with "docs site": 1 USER, 1 @docs-site. The latest 1, marked ">":
+ROUTER is you. Unnamed tool calls are yours. In tools write entry 12 as E:12.
+3 12-10 09:01 ROUTER: Not yet.
+> 4 12-10 09:30 @docs-site: The site builds. The docs site is at docs/, with three pages.
+5 12-01 10:00 search({"query":"docs site"}) → E:2, E:4
+More before these: search with before "E:4".
+
+### search {"query":"docs site","before":"E:2"}
+Found 2 entries with "docs site": 1 USER, 1 @docs-site. None before E:2.
+
+### search {"query":"docs site","project":true}
+"docs site" in this project: 4 entries in 2 Coordinators.
+ROUTER is each Coordinator's own Router; unnamed tool calls are its calls. In tools write entry 12 as E:12, with coordinator set to the ID above it unless it is in this Coordinator.
+This Coordinator: 2
+2 12-10 09:00 USER: … g else: is anybody still working on the docs site we talked about last week?
+4 12-10 09:30 @docs-site: The site builds. The docs site is at docs/, with three pages.
+crd_1 "Release 1.0" (ended 12-05): 2
+2 12-02 09:00 USER: The docs site should have a search box.
+3 12-02 09:01 create_task(Docs site Set it up.)
+For more from one of them, search with its coordinator ID instead of project.
+
+### search {"query":"docs site","coordinator":"crd_1"}
+Found 2 entries with "docs site": 1 USER, 1 ROUTER.
+This is Coordinator crd_1 "Release 1.0". ROUTER is its Router; unnamed tool calls are its calls. In tools write entry 12 as E:12 with coordinator "crd_1".
+2 12-02 09:00 USER: The docs site should have a search box.
+3 12-02 09:01 create_task(Docs site Set it up.)
+
+### search {"query":"nowhere"}
+No entries match "nowhere". All words must be in the same entry. Try fewer or other words, or search the project with project: true.
+
+### search {"query":"nowhere","from":"user"}
+No entries match "nowhere". All words must be in the same entry. Try fewer or other words, drop from, since and until, or search the project with project: true.
+
+### search {"query":"nowhere","coordinator":"crd_1"}
+No entries match "nowhere" in crd_1. All words must be in the same entry. Try fewer or other words.
+
+### search {"query":"nowhere","project":true,"since":"2026-12-01"}
+No entries match "nowhere" in this project. All words must be in the same entry. Try fewer or other words, or drop from, since and until.
+
+### search {"query":"","since":"yesterday"}
+(rejected) Correct the following arguments before calling again: query: Supply one to eight words; since: Supply a local date such as 2026-12-18 or a local time such as 2026-12-18T14:00.
+
+### search {"query":"docs","project":true,"context":2}
+(rejected) Correct the following arguments before calling again: project: Use project without coordinator, before and context.
+
+### list {"what":"entries","around":"E:3","limit":3}
+ROUTER is you. Unnamed tool calls are yours. In tools write entry 12 as E:12.
+2 USER: Before anything else: is anybody still working on the docs site we talked about last week?
+> 3 ROUTER: Not yet.
+4 @docs-site: The site builds.
+More before these: list with before "E:2".
+More after these: list with around "E:4".
+
+### list {"what":"entries","limit":1,"coordinator":"crd_1"}
+This is Coordinator crd_1 "Release 1.0". ROUTER is its Router; unnamed tool calls are its calls. In tools write entry 12 as E:12 with coordinator "crd_1".
+3 create_task({"title":"Docs site","content":"Set it up."})
+More before these: list with before "E:3", coordinator "crd_1".
+
+### list {"what":"entries","before":"E:3","around":"E:3"}
+(rejected) Correct the following arguments before calling again: arguments: Use either before or around.
+
+### list {"what":"tasks","coordinator":"crd_1"}
+(rejected) Correct the following arguments before calling again: arguments: Use around and coordinator only to list entries.
+
+### read {"id":"E:2","coordinator":"crd_1"}
+From Coordinator crd_1 "Release 1.0". IDs here are its own: read them with coordinator "crd_1".
+
+E:2
+kind: user.message
+from: user
+at: 2026-12-02T09:00:00.000Z
+expects: info
+
+content:
+The docs site should have a search box.
+
+### read {"id":"E:9","coordinator":"crd_1"}
+(rejected) Unavailable to this call: E:9. Use IDs from records visible to you.

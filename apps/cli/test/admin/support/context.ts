@@ -81,6 +81,9 @@ export function fakeLaunchctlEnv(dir: string): Record<string, string> {
   return { VIBENCH_LAUNCHCTL: bin, FAKE_TOOL_STATE: state, FAKE_TOOL_LOG: join(dir, 'launchctl.log') };
 }
 
+/** How the management commands ask for the macOS version (requireMacos). */
+export const SW_VERS = '/usr/bin/sw_vers -productVersion';
+
 /** What codesign says about every file unless a test says otherwise: a valid ad-hoc signature, as Bun leaves it. */
 const AD_HOC: FileSignature = {
   signature: { identifier: 'vibench-55aa', authority: 'adhoc', teamId: null },
@@ -89,8 +92,8 @@ const AD_HOC: FileSignature = {
 };
 
 /**
- * Fixed answers about the Mac: `outputs` and `runs` keyed by the command joined with spaces; `signature` for
- * codesign (ad-hoc for every file by default).
+ * Fixed answers about the Mac: `outputs` and `runs` keyed by the command joined with spaces (`outputs` says macOS 15.0
+ * unless it has its own answer); `signature` for codesign (ad-hoc for every file by default).
  */
 export function fixedSystem(
   facts: Partial<{
@@ -105,7 +108,7 @@ export function fixedSystem(
   return {
     ran,
     signature: facts.signature ?? (() => AD_HOC),
-    output: (command) => facts.outputs?.[command.join(' ')] ?? null,
+    output: (command) => ({ [SW_VERS]: '15.0', ...facts.outputs })[command.join(' ')] ?? null,
     which: (name) => facts.which?.[name] ?? null,
     run: (command) => {
       ran.push(command.join(' '));

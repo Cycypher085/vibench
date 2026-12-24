@@ -31,11 +31,13 @@
 <a href="/docs/how-it-works">它是怎么运转的</a>
 <a href="/docs/phone">在手机上用</a>
 <strong>查阅</strong>
+<a href="/docs/remote-access">远程访问</a>
 <a href="/docs/privacy">隐私与数据</a>
 <a href="/docs/upgrade">升级</a>
 <a href="/docs/troubleshooting">出问题怎么办</a>
 <a href="/docs/glossary" aria-current="page">术语表</a>
-<a href="/docs/uninstall">卸载与数据位置</a></nav>
+<a href="/docs/uninstall">卸载与数据位置</a>
+<a href="/docs/faq">常见问题</a></nav>
   </aside>
   <main>
     <article>
@@ -83,6 +85,8 @@
 <h2 id="设备和连接">设备和连接</h2>
 <h3 id="主机设备">主机、设备</h3>
 <p>主机是装了 Vibench、你登录的那台 Mac；设备是一台运行 Vibench 后台服务的 Mac（单台 Mac 使用时指的就是同一台）。从右上角菜单进「设备」可以查看状态和系统授权。</p>
+<h3 id="账号">账号</h3>
+<p>登录 Vibench 网页用的用户名和密码，安装时在 Mac 的终端里设。它只保存在那台 Mac 上，一台 Mac 一个账号，不是云端账号，换一台 Mac 要另设一组。忘了可以在终端里重设，见<a href="/docs/troubleshooting#忘了用户名或密码">忘了用户名或密码</a>。</p>
 <h3 id="中转">中转</h3>
 <p><code>relay.vibench.dev</code>，手机连回 Mac 时经过的服务器。它只原样转发端到端加密后的数据，看不到内容，详见<a href="/docs/privacy#中转看得到什么">隐私与数据</a>。</p>
 <h3 id="准入码">准入码</h3>
@@ -93,6 +97,8 @@
 <p>1.1.0 里的旧叫法，由维护者人工发放。仍然有效的旧邀请码可以直接填进「粘贴准入码」使用；此前提交的旧申请仍由维护者人工核对，不会自动补发。</p>
 <h3 id="通行密钥">通行密钥</h3>
 <p>手机登录 Vibench 的方式，扫码配对时在手机上登记；Mac 上的浏览器用你在终端里设的用户名和密码登录。</p>
+<h3 id="命令行客户端">命令行客户端</h3>
+<p>在终端里让 Agent 或脚本读写 Vibench 的 <code>vibench</code> 命令行，比如看项目和 Issue、新建 Issue。运行 <code>vibench login</code> 会打印验证码和链接，在 Vibench 网页上批准后才能用；已批准的列在「登录与通知」页，可以改权限或撤销。它不是用来登录网页的，也不问用户名和密码；只用网页和手机时不需要它。</p>
 <h2 id="设置和运行">设置和运行</h2>
 <h3 id="设置向导">设置向导</h3>
 <p>装完 Vibench 后在浏览器里走的六步（系统授权、Agent、默认配置、手机、第一个 Project、跑第一个 Coordinator），和终端里的 <code>vibench setup</code> 不是一回事。没走完时，首页有「设置还差 N 步」的卡片，菜单里有「设置向导」。</p>
@@ -136,11 +142,13 @@
 <a href="#issue" class="sub">Issue</a>
 <a href="#设备和连接">设备和连接</a>
 <a href="#主机设备" class="sub">主机、设备</a>
+<a href="#账号" class="sub">账号</a>
 <a href="#中转" class="sub">中转</a>
 <a href="#准入码" class="sub">准入码</a>
 <a href="#排队" class="sub">排队</a>
 <a href="#邀请码" class="sub">邀请码</a>
 <a href="#通行密钥" class="sub">通行密钥</a>
+<a href="#命令行客户端" class="sub">命令行客户端</a>
 <a href="#设置和运行">设置和运行</a>
 <a href="#设置向导" class="sub">设置向导</a>
 <a href="#系统授权" class="sub">系统授权</a>

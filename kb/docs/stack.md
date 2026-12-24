@@ -1,6 +1,6 @@
 ---
 created: 2026-10-03
-updated: 2026-12-15
+updated: 2026-12-23
 tags:
   - e2e
   - verification
@@ -12,11 +12,13 @@ tags:
 
 在 `apps/e2e` 里运行，`pnpm stack help` 列出全部子命令和选项。
 
+在可信网络上走查局域网入口时，用 `VIBENCH_WEB_BIND=192.168.1.20 pnpm stack up`，把 IP 换成这台 Mac 的地址。额外构建一次本机网页并交给 Server 提供，使用随机网页端口，开启安全 cookie 配置。用输出的「局域网入口」（JSON 字段 `lanUrl`）验证明文 HTTP。原来的 Web 地址仍走 Vite，`tunnel pause` 只影响后者。修改网页后需要重新启动 stack 才会更新局域网入口的页面。
+
 ## 子命令
 
 | 子命令 | 做什么 |
 |---|---|
-| `up [--logs <目录>] [--user <名字>] [--model <模型>] [--codex] [--agy] [--hosted] [--herdr-session <名字>] [--background-timeout <分钟>] [--idle-timeout <分钟>] [--coordinator-limits <JSON>]` | 编译 Dispatcher 和命令行，起三个进程，前台运行，约 10 秒就绪后打印地址、用户名（默认 `e2e`）、密码。日志在 `<--logs 给的目录，默认 apps/e2e/tmp>/<时间>/`。`--model` 只是 Claude 进程的回退值，会话的模型以页面或 API 的选择为准。`--background-timeout` 是 Server 的 `VIBENCH_BACKGROUND_TIMEOUT_MINUTES`（主回合结束后等后台任务的时限，正整数，默认 20），走查超时用 `1`。`--idle-timeout` 是 `VIBENCH_IDLE_TIMEOUT_MINUTES`（会话等你多久后释放进程，非负整数，0 不释放，默认 60），走查空闲释放用 `1`。`--coordinator-limits` 覆盖本次 Server 的 Coordinator 阈值，见下文。 |
+| `up [--logs <目录>] [--user <名字>] [--model <模型>] [--codex] [--agy] [--hosted] [--herdr-session <名字>] [--linux <x64\|arm64>] [--intel-mac] [--background-timeout <分钟>] [--idle-timeout <分钟>] [--coordinator-limits <JSON>]` | 编译 Dispatcher 和命令行，起三个进程，前台运行，约 10 秒就绪后打印地址、用户名（默认 `e2e`）、密码。日志在 `<--logs 给的目录，默认 apps/e2e/tmp>/<时间>/`。`--model` 只是 Claude 进程的回退值，会话的模型以页面或 API 的选择为准。`--background-timeout` 是 Server 的 `VIBENCH_BACKGROUND_TIMEOUT_MINUTES`（主回合结束后等后台任务的时限，正整数，默认 20），走查超时用 `1`。`--idle-timeout` 是 `VIBENCH_IDLE_TIMEOUT_MINUTES`（会话等你多久后释放进程，非负整数，0 不释放，默认 60），走查空闲释放用 `1`。`--coordinator-limits` 覆盖本次 Server 的 Coordinator 阈值，见下文。`--linux` 见「接入一台 Linux 设备」，`--intel-mac` 见「接入一台 Intel Mac 设备」，两个可以一起用。 |
 | `status [--json]` | 地址、账号、claude 版本、命令行路径（`--json` 的 `cli`）、Vibench 根目录（`vibenchHome`）、各进程、日志和临时目录。还在启动时等到就绪；没有环境时退出码 1。 |
 | `down` | 停掉全部进程，归档日志、数据库和 Agent 的会话记录，检查没有残留进程，删掉临时目录（连同临时仓库）。 |
 | `new-repo <名字>` / `new-dir <名字>` | 在临时目录建一个 git 仓库（`main`，一个提交）/ 一个普通目录，打印路径。Agent 只在这样的目录里运行。仓库的 `.git/info/exclude` 忽略顶层的 `tmp/`（worktree 共用）：本机全局的忽略规则进不了 Dispatcher 的独立 HOME，Agent 放在 `tmp/` 的草稿文件会让合并一直不干净。 |
@@ -41,6 +43,58 @@ tags:
 - Claude 代理：外层 shell 的 `VIBENCH_CLAUDE_PROXY`，没有就用 dev 的 `~/.vibench.dev/dispatcher.toml` 里的 `claude_proxy`（只读），都没有就不走代理（`none`）。dev 配置了代理就默认走它；设备页显示实际用的值。
 - 日志目录：各进程的日志、`stack.log`（每次操作的时间和结果，对时间用）、`state.json`、`cleanup.json`（`down` 的检查结果）、`check-transcripts-*.txt`。
 - 中途退出时由守护进程清理，同 `pnpm e2e`（`apps/e2e/AGENTS.md`「日志与清理」）。
+
+## 接入一台 Intel Mac 设备
+
+`pnpm stack up --intel-mac` 另外编译 Intel Mac 的 Dispatcher 和命令行，重新做 ad-hoc 签名（交叉编译出来的签名是失效的），放在 `<临时目录>/device-binaries/darwin-x64/`，其余同下一节 Linux 的。
+
+**没有 Intel Mac 时，在这台 Apple Silicon 的 Mac 上经 Rosetta 走**：走得到安装脚本、配对、会话和自动升级，走不到后台服务和真的 Intel 芯片。
+
+1. 先确认有 Rosetta：`/usr/bin/arch -x86_64 /usr/bin/true` 退出 0。
+2. 建一个临时根目录，用 `VIBENCH_HOME` 指给它。
+3. 把安装脚本存成文件，**删掉执行 `service install` 的那一行**：后台服务的名字和 live 的一样，装了会换掉 live 的。
+4. 用 `/usr/bin/arch -x86_64 /bin/sh <脚本> <配对码>` 运行。脚本会认出 Rosetta，改装 Apple Silicon 的程序；要让它装 Intel 的，在 `PATH` 最前面放一个只会退出 1 的 `sysctl`。
+5. 在前台用循环启动 `<根目录>/bin/vibench-dispatcher`，非零退出就再起，代替 launchd。自动升级靠它重新启动。
+6. 测完用 SIGTERM 停掉自己起的这个进程，再 `pnpm stack down`，删掉临时根目录。
+
+- Rosetta 第一次运行一个新文件要翻译约 20 秒，换了文件就再来一次，内容相同的副本也一样。
+- 命令行的自我更新在 Rosetta 下总是失败，报「下载的 CLI 运行不了」：它只给新文件 10 秒回答 `--version`（`apps/cli/src/update.ts`），翻译就要约 20 秒。真的 Intel 芯片不翻译。要走这条路，就临时编一个放宽时限的版本。
+
+## 接入一台 Linux 设备
+
+`pnpm stack up --linux x64`（或 `arm64`）另外编译这种芯片的 Dispatcher 和命令行，放在 `<临时目录>/device-binaries/linux-x64/`，Server 用 `VIBENCH_DEVICE_BINARIES_DIR` 分发它们，并把公开地址设成 `http://127.0.0.1:<Server 端口>`，这样设备页的「添加设备」能生成安装命令。换掉目录里的文件，下一次下载拿到的就是新的。
+
+Linux 机器经 SSH 反向转发接进来，两边用同一个端口，不用改网络配置：
+
+```sh
+ssh -N -C -o ControlPath=none -R 127.0.0.1:<Server 端口>:127.0.0.1:<Server 端口> <用户>@<机器>
+```
+
+- 要单独一条连接（`ControlPath=none`）：复用已有的主连接时，转发留在主连接上，命令自己会退出。
+- 两个程序共约 235 MB，经慢的转发会超过配对码的 15 分钟。先用 `rsync` 把程序送到那台机器，在转发前面放一个只替换下载内容的小代理；头仍来自 Server，安装脚本照样核对 SHA-256。直接送也慢（2026-12-23 约 230 KB/s，要十几分钟）：程序的大部分是 Bun 的运行时，先在那台机器上下载同版本的 `bun-linux-x64.zip`，把里面的 `bun` 复制成两个程序的名字，再用 `rsync -z --no-whole-file` 只传差异，约 1 分钟。
+- 那台机器上安装时设临时的 `VIBENCH_HOME`。一个用户只有一个 `vibench-dispatcher` 服务，换一个根目录再装之前，先 `systemctl --user disable --now vibench-dispatcher` 并删掉单元文件。
+
+**临时用户**：不用 root，也不用机器上已有的用户，用 root 登录建一个专用的，没有 sudo，不进 docker 组：
+
+```sh
+useradd --create-home --shell /bin/bash --comment "Vibench Linux device test (temporary)" vibench-test
+install -d -m 700 -o vibench-test -g vibench-test /home/vibench-test/.ssh
+install -m 600 -o vibench-test -g vibench-test /root/.ssh/authorized_keys /home/vibench-test/.ssh/authorized_keys
+```
+
+- 之后用 `ssh -l vibench-test <机器>` 直接登录，不要从 root 用 `su` 切过去。不用先开 linger，安装脚本会开。
+- 开始前记下原有的服务和容器（`systemctl list-units --type=service --state=running`、`docker ps`），内存小的机器看一眼剩余内存。
+
+测完用 root 清掉，先核对 `getent passwd vibench-test` 的说明和家目录是自己建的那一个：
+
+```sh
+loginctl disable-linger vibench-test
+systemctl stop "user@$(id -u vibench-test).service"    # 结束这个用户的服务和里面的进程
+userdel --remove vibench-test                          # 连同家目录；还有进程时会拒绝，按它报的 PID 核对后再结束
+```
+
+- **不按 UID 找进程或文件来删**：容器里的进程和文件常常也是 UID 1000，会和新建的用户撞上。
+- 删完核对：`getent passwd vibench-test`、`/home/vibench-test`、`/var/lib/systemd/linger/vibench-test` 都没有了，没有残留进程，原有的服务和容器都还在运行。
 
 ## Coordinator 试验台
 
@@ -77,7 +131,7 @@ stack 首次启动在隔离目录 `agent-home/.agents/coordinator.yaml` 写入�
 
 用 `show` 核对 `meta.preference` 和实际模型。改文件后已有 Coordinator 要执行 `reload`，已经运行的会话保留原选择。
 
-用 `pnpm coordinator-bench say` 请 Router 开 Worker。`open_worker` 接受名字和一段话，需要工作边界时先建 Task 再附上它。试验台的 `worker` 从 Coordinator 的 HTTP 响应读取登记与会话列表。
+用 `pnpm coordinator-bench say` 请 Router 开 Worker。`open_worker` 接受名字和一段话，需要工作边界时用 `new_task` 一并建 Task，或附上已有的。试验台的 `worker` 从 Coordinator 的 HTTP 响应读取登记与会话列表。
 
 `watch` 每秒取一次数据，可能错过很短的状态。要核对 batch 尝试的起止时间和结果，用 `show`。`watch` 的「待送」表示 entry 的 `expects` 有值。
 

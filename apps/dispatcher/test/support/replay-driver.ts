@@ -66,6 +66,12 @@ export class ReplayDriver implements AgentDriver {
   async inspect() {
     return { agent: this.agent, installed: true, authenticated: true, models: [] };
   }
+  async version(): Promise<never> {
+    throw new Error('this driver only runs sessions');
+  }
+  async update(): Promise<never> {
+    throw new Error('this driver only runs sessions');
+  }
 
   async create(options: OpenOptions, onEvent: EventListener): Promise<AgentSession> {
     return this.open(options, onEvent);

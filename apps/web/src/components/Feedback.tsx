@@ -1,5 +1,6 @@
 import { ChevronDown, Copy, ExternalLink, FileText, Info, Mail, RefreshCw, X } from 'lucide-react';
 import { createContext, type ReactNode, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { copyText } from '@/lib/copy-text.ts';
 import { incidents, privateSummary, type Snapshot } from '@/lib/diagnostics.ts';
 import './feedback.css';
 
@@ -103,7 +104,7 @@ function Preview({ initial, read, close }: { initial: Snapshot; read: Read; clos
     busy(true);
     if (mail && to === 'text') privateCopy = true;
     try {
-      await navigator.clipboard.writeText(to === 'address' ? address : text);
+      await copyText(to === 'address' ? address : text);
       privateCopy = mail && to === 'text';
       say(to === 'address' ? '已复制邮箱地址。要粘贴摘要，请重新复制摘要。' : '已复制，还没有发送');
     } catch {

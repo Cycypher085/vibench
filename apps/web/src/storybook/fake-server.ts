@@ -31,6 +31,7 @@ import { planCalls } from './fake-server/plans.ts';
 import { queueCalls } from './fake-server/queue.ts';
 import { deckCalls } from './fake-server/deck.ts';
 import { projectCalls } from './fake-server/projects.ts';
+import { agentVersionCalls } from './fake-server/agent-versions.ts';
 import { attachmentCalls } from './fake-server/attachments.ts';
 import { promptCalls } from './fake-server/prompts.ts';
 import { fakeNoticeMarks, fakePushClient, pushCalls } from './fake-server/push.ts';
@@ -67,6 +68,8 @@ import { worktreeCalls } from './fake-server/worktrees.ts';
 //                             public titles' rewrite and edits
 //   fake-server/coordinators.ts the Coordinators: listed, made, their Thread page by page, spoken to,
 //                             renamed, ended, reopened, retried; a Worker's session by its own id
+//   fake-server/agent-versions.ts the versions of a device's agents, and updating one: it ends as the world
+//                             says, and the models are checked again as after a refresh
 //   fake-server/projects.ts   who is logged in, logging out, devices, projects, categories and issues
 //   fake-server/devices.ts    a device's details, checking it again, its SSH address, removing it,
 //                             access between devices, and the pairing code for adding one
@@ -110,6 +113,7 @@ export class FakeServer extends Stage {
     ...cliClientCalls(this),
     ...pushCalls(this),
     ...projectCalls(this),
+    ...agentVersionCalls(this),
     ...deckCalls(this),
     ...deviceCalls(this),
     ...usageCalls,

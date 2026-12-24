@@ -22,6 +22,8 @@ SITE = HERE.parent / 'site'
 SRC = HERE / 'src'
 OUT = HERE / 'html'
 COMMANDS = HERE.parents[1] / 'apps/cli/src/admin/commands.ts'
+# Client commands the pages may mention, from CLIENT_USAGE in apps/cli/src/client-args.ts.
+CLIENT_COMMANDS = {'login'}
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(SITE))
 from build import fonts_css, strip_css
@@ -175,7 +177,7 @@ def broken(link, base, routes):
 
 def check(files, draft):
     commands = re.search(r'ADMIN_COMMANDS\s*=\s*\[(.*?)\]', COMMANDS.read_text(), re.S)[1]
-    allowed = set(re.findall(r"""['"]([\w-]+)['"]""", re.sub(r'//.*', '', commands)))
+    allowed = CLIENT_COMMANDS | set(re.findall(r"""['"]([\w-]+)['"]""", re.sub(r'//.*', '', commands)))
     refs = {p.href: References(html) for p, html in files}
     routes = {path: ref.ids for path, ref in refs.items()}
     routes.update(

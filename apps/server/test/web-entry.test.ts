@@ -2,7 +2,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { type AddressInfo, createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from '@vibench/test-kit';
+import { once } from 'node:events';
+import { callManagement } from '../src/relay/rpc.ts';
+import type { ServerStatus } from '../src/auth/owner-commands.ts';
+import { stateDir } from './support/host.ts';
+import { expect, it, vi } from '@vibench/test-kit';
 import { API_VERSION, TUNNEL_VERSION } from '@vibench/connection/version';
 import fc from 'fast-check';
 import { webAddresses } from '../src/http/web-entry.ts';
@@ -10,6 +14,7 @@ import { loadConfig } from '../src/config.ts';
 import { validateTunnelPath } from '../src/relay/ingress.ts';
 import {
   SECRET,
+  removeAfter,
   createIssue,
   createProject,
   startTestServer,
@@ -26,7 +31,7 @@ function makeDist(): string {
   writeFileSync(join(dist, 'sw.js'), 'self.skipWaiting();');
   writeFileSync(join(dist, 'manifest.webmanifest'), '{"name":"Vibench"}');
   writeFileSync(join(dist, 'assets', 'x.js'), 'console.log(1);');
-  return dist;
+  return removeAfter(dist);
 }
 
 async function webServer(): Promise<{ server: TestServer; web: string; webPort: number }> {
@@ -68,7 +73,7 @@ it('安装版 Web 在页面和 API 分流之前拒绝不支持的 Host', async (
       if (method === 'HEAD') expect(body).toBe('');
       else if (api) expect(JSON.parse(body).error.code).toBe('web_host_forbidden');
       else {
-        expect(body).toContain('局域网');
+        expect(body).toContain('vibench config set server.web_bind');
         for (const name of ['localhost', '127.0.0.1']) expect(body).toContain(`http://${name}:${webPort}`);
       }
     }
@@ -207,14 +212,16 @@ it('入口拒绝缺端口、重复 Host 和冲突的绝对请求目标', async (
   expect(await raw(webPort, `http://localhost:${webPort}/api/version`)).toMatch(/^HTTP\/1.1 403/);
 });
 
-it('仅实际端口的两个本机地址和显式配置的别名，标准化默认端口和 ASCII 大小写', () => {
+it('按监听器放行实际端口的本机地址、局域网 IP 和显式配置的别名，标准化默认端口和 ASCII 大小写', () => {
   const ports = fc.oneof(fc.constantFrom(80, 443, 4638), fc.integer({ min: 1, max: 65535 }));
   fc.assert(
-    fc.property(ports, ports, fc.boolean(), (port, attempted, alias) => {
-      const { match, local } = webAddresses(port, alias ? 'desk' : undefined);
+    fc.property(ports, ports, fc.boolean(), fc.boolean(), (port, attempted, alias, lan) => {
+      const bind = '192.168.1.20';
+      const { match, local } = webAddresses(port, alias ? 'desk' : undefined, lan ? bind : undefined);
+      if (!lan) expect(match(bind + ':' + port)).toBeUndefined();
       const suffix = port === 80 ? '' : ':' + port;
       expect(local).toBe('http://127.0.0.1' + suffix);
-      for (const name of ['localhost', '127.0.0.1']) {
+      for (const name of ['localhost', '127.0.0.1', ...(lan ? [bind] : [])]) {
         const origin = 'http://' + name + suffix;
         expect(match(name.toUpperCase() + ':' + port)).toBe(origin);
         expect(match(name + ':' + port, origin + '/api/version')).toBe(origin);
@@ -294,6 +301,105 @@ it('两项配置：都不设时不开第二个端口，只设一项时报错', a
   expect(both.webPort).toBe(4638);
   const plain = await startTestServer();
   expect(plain.runtime.webServer).toBeUndefined();
+});
+
+it('局域网只在开了网页入口时生效，环境变量也拒绝通配、回环、公网和 IPv6', () => {
+  const base = { VIBENCH_DISPATCHER_SECRET: SECRET, VIBENCH_WEB_BIND: '10.0.0.1' };
+  expect(loadConfig(base).webBind).toBeUndefined();
+  const web = { ...base, VIBENCH_WEB_PORT: '4638', VIBENCH_WEB_DIST: makeDist() };
+  for (const ip of ['10.0.0.1', '172.16.1.2', '172.31.1.2', '192.168.0.5', '169.254.0.1', '100.127.0.2'])
+    expect(loadConfig({ ...web, VIBENCH_WEB_BIND: ip }).webBind).toBe(ip);
+  for (const ip of [
+    '0.0.0.0',
+    '::',
+    '127.0.0.1',
+    '8.8.8.8',
+    'fd7a:115c:a1e0::1',
+    '172.32.0.1',
+    '100.63.0.1',
+    '10.0.0.256',
+  ])
+    expect(() => loadConfig({ ...web, VIBENCH_WEB_BIND: ip })).toThrow(/VIBENCH_WEB_BIND/);
+});
+
+const absent = '192.0.2.1';
+it('局域网地址不在本机时，本机网页可用，状态给出原因，10 秒后重试', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const dir = stateDir();
+    const server = await startTestServer({ webDist: makeDist(), webPort: 0, webBind: absent, relayStateDir: dir });
+    const { port } = server.runtime.webServer!.address() as AddressInfo;
+    expect((await fetch('http://127.0.0.1:' + port)).status).toBe(200);
+    const status = (await callManagement(dir, { command: 'server_status' })) as ServerStatus;
+    expect(status.listeners.lan).toEqual({ host: absent, port, listening: false, error: 'EADDRNOTAVAIL' });
+    const listener = server.runtime.lanServer!;
+    const listen = vi.spyOn(listener, 'listen');
+    const retry = once(listener, 'error');
+    vi.advanceTimersByTime(9999);
+    expect(listen).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    await retry;
+    expect(listen).toHaveBeenCalledWith(port, absent);
+    listen.mockRestore();
+    await server.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// Exercise the LAN handler on a spare loopback port without exposing a test account on the network.
+it.each([true, false])('局域网地址单独放行、同源校验、日志和登录 cookie，secure_cookie=%s', async (cookieSecure) => {
+  const lines: string[] = [];
+  const server = await startTestServer(
+    {
+      webDist: makeDist(),
+      webPort: 0,
+      webBind: absent,
+      portlessName: 'desk',
+      cookieSecure,
+    },
+    undefined,
+    { webLog: (line) => lines.push(line) },
+  );
+  const { port } = server.runtime.webServer!.address() as AddressInfo;
+  const host = absent + ':' + port;
+  expect((await fetch('http://127.0.0.1:' + port, { headers: { host } })).status).toBe(403);
+  const listener = server.runtime.lanServer!;
+  listener.prependListener('request', (req) => {
+    Object.defineProperty(req.socket, 'remoteAddress', { configurable: true, value: '192.168.1.40' });
+  });
+  listener.listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  const url = 'http://127.0.0.1:' + (listener.address() as AddressInfo).port;
+  expect((await fetch(url + '/api/auth/me', { headers: { host, 'x-forwarded-for': '127.0.0.1' } })).status).toBe(428);
+  for (const path of ['/dispatcher/x', '/agent/v1/issues', '/cli/download', '/healthz', '/mcp/test/router'])
+    expect((await fetch(url + path, { headers: { host } })).status).toBe(404);
+  for (const other of ['10.0.0.1:' + port, 'example.org', absent + ':1']) {
+    const denied = await fetch(url, { headers: { host: other } });
+    expect(denied.status).toBe(403);
+    expect(await denied.text()).not.toContain(absent);
+  }
+  for (const name of ['localhost:' + port, '127.0.0.1:' + port, 'desk.localhost', host]) {
+    const response = await fetch(url + '/api/auth/login?key=PRIVATE', {
+      method: 'POST',
+      headers: { ...versions, host: name, 'content-type': 'application/json' },
+      body: JSON.stringify({ username: USERNAME, password: PASSWORD }),
+    });
+    expect(response.status).toBe(200);
+    const cookie = response.headers.getSetCookie()[0]!;
+    expect(cookie.includes('Secure')).toBe(name !== host && cookieSecure);
+    if (name !== host) continue;
+    for (const origin of ['http://' + host, 'http://localhost:' + port]) {
+      const join = await fetch(url + '/api/relay/join', {
+        method: 'POST',
+        headers: { ...versions, host, origin, cookie: cookie.split(';')[0]!, 'content-type': 'application/json' },
+        body: '{}',
+      });
+      expect(join.status).toBe(origin === 'http://' + host ? 400 : 403);
+    }
+  }
+  expect(lines.join('\n')).toMatch(/POST \/api\/auth\/login 200 .*192\.168\.1\.40/);
+  expect(lines.join('\n')).not.toMatch(/PRIVATE|vibench_session/);
 });
 
 it('dist 里没有 index.html 时启动报错', async () => {

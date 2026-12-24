@@ -83,6 +83,7 @@ it('Deck 客户端按原文传递 12 个请求，范围、分页、路径转义�
 
 it('切范围中止旧读，独立失败、成功空、后台失败保留内容，重连丢弃晚到的首读', async () => {
   const { client, api, read, sync } = setup();
+  await sync.afterReady([]);
   const old = Promise.withResolvers<typeof s.stats>();
   const pending = Promise.withResolvers<typeof s.stats>();
   const stats = vi
@@ -117,6 +118,90 @@ it('切范围中止旧读，独立失败、成功空、后台失败保留内容�
   client.clear();
 });
 
+it('通道第一次就绪：在途的首读留下，正在看的到了之后再读一次，提前读的不再读；期间的推送也不丢掉它', async () => {
+  const { client, api, read, sync } = setup();
+  const first = Promise.withResolvers<typeof s.stats>();
+  const stats = vi
+    .spyOn(api, 'getDeckStats')
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValue({ ...s.stats, rows: [] });
+  const ahead = Promise.withResolvers<typeof s.attention>();
+  const attention = vi.spyOn(api, 'getDeckAttention').mockReturnValueOnce(ahead.promise);
+  const projects = vi.spyOn(api, 'getDeckProjects').mockResolvedValue(s.projects);
+  await client.prefetchQuery(read.projects());
+  const watched = new QueryObserver(client, read.stats(null));
+  const seen: unknown[] = [];
+  const off = watched.subscribe(({ data }) => data && seen.push(data.rows));
+  void client.prefetchQuery(read.attention(null));
+
+  await sync.afterReady([]);
+  sync.applyPush(s.change);
+  await tick();
+  expect(stats).toHaveBeenCalledTimes(1);
+  first.resolve(s.stats);
+  ahead.resolve(s.attention);
+  await tick();
+  expect(seen[0]).toEqual(s.stats.rows);
+  expect(watched.getCurrentResult().data?.rows).toEqual([]);
+  expect(stats).toHaveBeenCalledTimes(2);
+  expect(client.getQueryData(read.attention(null).queryKey)).toEqual(s.attention);
+  expect(attention).toHaveBeenCalledTimes(1);
+  // Read before the channel was there and not looked at: read again when it is.
+  expect(projects).toHaveBeenCalledTimes(1);
+  expect(client.getQueryState(read.projects().queryKey)?.isInvalidated).toBe(true);
+  off();
+  client.clear();
+});
+
+it('首读失败了：不当成要补读的，失败照样说出来', async () => {
+  const { client, api, read, sync } = setup();
+  const first = Promise.withResolvers<typeof s.stats>();
+  const stats = vi
+    .spyOn(api, 'getDeckStats')
+    .mockReturnValueOnce(first.promise)
+    .mockRejectedValue(new ApiError(503, 'oops', '失败'));
+  const watched = new QueryObserver(client, read.stats(null));
+  const off = watched.subscribe(() => {});
+  await sync.afterReady([]);
+  first.reject(new ApiError(503, 'oops', '失败'));
+  await tick();
+  expect(watched.getCurrentResult().isError).toBe(true);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(stats.mock.calls.length).toBeLessThanOrEqual(2);
+  off();
+  client.clear();
+});
+
+it('打开页面时问到的登录：同时发出的读取留下；换了人、退出、登录页写入的登录照旧清空', async () => {
+  const { client, api, read, deck } = setup();
+  vi.spyOn(api, 'getDeckStats').mockResolvedValue(s.stats);
+  const key = read.stats(null).queryKey;
+  // As on a page just opened: nobody known yet.
+  const fresh = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const opened = new ServerSync(fresh, api).deck;
+  const reading = fresh.prefetchQuery(opened.read.stats(null));
+  const before = opened.epoch;
+  await fresh.fetchQuery({ queryKey: queryKeys.me, queryFn: async () => ({ id: 'one', username: 'one' }) });
+  await reading;
+  expect(fresh.getQueryData(key)).toEqual(s.stats);
+  expect(opened.epoch).toBe(before);
+  // Later answers say who is there now.
+  await fresh.fetchQuery({ queryKey: queryKeys.me, queryFn: async () => ({ id: 'two', username: 'two' }) });
+  expect(fresh.getQueryData(key)).toBeUndefined();
+  expect(opened.epoch).not.toBe(before);
+  await fresh.prefetchQuery(opened.read.stats(null));
+  fresh.removeQueries({ queryKey: queryKeys.me });
+  expect(fresh.getQueryData(key)).toBeUndefined();
+
+  await client.prefetchQuery(read.stats(null));
+  const epoch = deck.epoch;
+  client.setQueryData(queryKeys.me, { id: 'three', username: 'three' });
+  expect(client.getQueryData(key)).toBeUndefined();
+  expect(deck.epoch).not.toBe(epoch);
+  fresh.clear();
+  client.clear();
+});
+
 it('旧身份的 401 不影响新登录，当前范围被拒绝后撤下缓存，临时网络错误仍保留', async () => {
   let generation = 1;
   const unauthorized = vi.fn();
@@ -145,10 +230,10 @@ it('旧身份的 401 不影响新登录，当前范围被拒绝后撤下缓存�
   client.clear();
 });
 
-it('旧页依赖的查询也按同批 deck.changed 合并重读', async () => {
+it.each(['issues', 'issueRefs'] as const)('项目的 %s 也按同批 deck.changed 合并重读', async (list) => {
   const { client, sync } = setup();
   const read = vi.fn(async () => [issue()]);
-  const observer = new QueryObserver(client, { queryKey: queryKeys.issues('prj_a'), queryFn: read });
+  const observer = new QueryObserver(client, { queryKey: queryKeys[list]('prj_a'), queryFn: read });
   const off = observer.subscribe(() => {});
   await tick();
   for (let n = 0; n < 6; n++) sync.applyPush(s.change);
@@ -315,6 +400,56 @@ it.each(['logout', 'user', 'host'])('%s 隔离草稿和缓存，旧写回执不�
   expect(start).toHaveBeenCalledTimes(2);
   second.resolve(s.started);
   await expect(now).resolves.toEqual(s.started);
+  client.clear();
+});
+
+it.each(['end', 'reopen'] as const)(
+  '列表里的 %s：同时只发一次，离线不发，答复丢了算结果未知，成没成都重读这个项目',
+  async (command) => {
+    const { api, client, deck } = setup();
+    const sent = vi.spyOn(api, command === 'end' ? 'endCoordinator' : 'reopenCoordinator');
+    const refresh = vi.spyOn(deck, 'refresh');
+    const run = () => deck[command]('crd_1', 'p');
+
+    onlineManager.setOnline(false);
+    await expect(run()).rejects.toMatchObject({ code: 'offline' });
+    expect(sent).not.toHaveBeenCalled();
+    onlineManager.setOnline(true);
+
+    const { summary, meta, router, rev } = s.started.coordinator;
+    const answer = Promise.withResolvers<never>();
+    sent.mockReturnValueOnce(answer.promise);
+    const first = run();
+    await expect(run()).rejects.toMatchObject({ code: 'deck_busy' });
+    expect(refresh).not.toHaveBeenCalled();
+    answer.resolve({ rev, summary, meta, router } as never);
+    await first;
+    expect(sent.mock.calls).toEqual([['crd_1']]);
+    expect(refresh.mock.calls).toEqual([['p']]);
+
+    sent.mockRejectedValueOnce(new ApiError(409, 'coordinator_ended', '已经结束'));
+    await expect(run()).rejects.toMatchObject({ code: 'coordinator_ended' });
+    sent.mockRejectedValueOnce(new ApiError(0, 'network_error', '连不上 Server'));
+    await expect(run()).rejects.toBeInstanceOf(OutcomeUnknownError);
+    expect(sent).toHaveBeenCalledTimes(3);
+    expect(refresh).toHaveBeenCalledTimes(3);
+    client.clear();
+  },
+);
+
+it('额度提醒的开关：只发开还是关，成没成都重读这个项目', async () => {
+  const { api, client, deck } = setup();
+  const { summary, meta, router, rev } = s.started.coordinator;
+  const sent = vi.spyOn(api, 'updateCoordinator').mockResolvedValueOnce({ rev, summary, meta, router } as never);
+  const refresh = vi.spyOn(deck, 'refresh');
+  await deck.setQuotaAlerts('crd_1', 'p', false);
+  sent.mockRejectedValueOnce(new ApiError(409, 'coordinator_ended', '已经结束'));
+  await expect(deck.setQuotaAlerts('crd_1', 'p', true)).rejects.toMatchObject({ code: 'coordinator_ended' });
+  expect(sent.mock.calls).toEqual([
+    ['crd_1', { quotaAlerts: false }],
+    ['crd_1', { quotaAlerts: true }],
+  ]);
+  expect(refresh.mock.calls).toEqual([['p'], ['p']]);
   client.clear();
 });
 

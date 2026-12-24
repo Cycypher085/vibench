@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/app/runtime.ts';
 import type { ToolCallItem } from '@/lib/api/types.ts';
 import { errorWords } from '@/lib/coordinator-error.ts';
+import { COPY_FAILED, copyText } from '@/lib/copy-text.ts';
 import { queryKeys } from '@/lib/query-keys.ts';
 
 /** A step's input and result, read once it is opened; a call that finishes since is read again. */
@@ -119,10 +120,10 @@ function Command({ text }: { text: string }) {
   const [label, setLabel] = useState('复制命令');
   async function copy() {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       setLabel('已复制');
     } catch {
-      setLabel('复制失败，重试');
+      setLabel(COPY_FAILED);
     }
   }
   return (

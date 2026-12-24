@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stands in for Bun when BUN_OPTIONS turns `bun test` into the package's own test script (#165): it starts that
+# script again. Never more than 3 times, so a guard that fails cannot run away.
+echo run >>"$STAND_IN_RUNS"
+[ "$(wc -l <"$STAND_IN_RUNS")" -ge 3 ] && exit 0
+exec "$STAND_IN_NODE" "$STAND_IN_LOCK" bun test --isolate -- "$@"

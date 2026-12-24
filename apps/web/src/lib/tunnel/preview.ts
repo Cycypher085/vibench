@@ -201,6 +201,9 @@ export interface PreviewLoaderOptions {
   rasterize: (svg: Uint8Array) => Promise<Blob>;
 }
 
+/** What is made of the bytes read; `read` reads more for it (a page's files) within what is left of the limit. */
+type Finish = (bytes: Uint8Array, read: (url: string) => Promise<Uint8Array>) => Promise<Made>;
+
 /** What a read made: a blob: URL to revoke once let go, or a page's text. */
 interface Made {
   value: string;
@@ -239,11 +242,19 @@ export class PreviewLoader {
    * An HTML artifact's document as text, as a page shows it (pageDocument: a fragment after its
    * skeleton), for the sandbox site's frame, where it runs: within the same limit and turns as a
    * preview, and no blob, so nothing of it can be opened at this page's origin. No CSP of its own:
-   * the frame has the sandbox site's.
+   * the frame has the sandbox site's. `inline`: what the page uses of the files its Artifact brought
+   * written into it (lib/artifact-bundle.ts), each read by `read` through the same limit, the page
+   * and its files together held within PREVIEW_LIMIT.
    */
-  acquireDocument(url: string): { result: Promise<string>; release: () => void } {
-    return this.share(`document:${url}`, () =>
-      this.make(url, async (bytes) => ({ value: pageDocument(bytes), objectUrl: false })),
+  acquireDocument(
+    url: string,
+    inline?: (html: string, read: (url: string) => Promise<Uint8Array>) => Promise<string>,
+  ): { result: Promise<string>; release: () => void } {
+    return this.share(`${inline ? 'bundle' : 'document'}:${url}`, () =>
+      this.make(url, async (bytes, read) => ({
+        value: inline ? await inline(pageDocument(bytes), read) : pageDocument(bytes),
+        objectUrl: false,
+      })),
     );
   }
 
@@ -273,7 +284,7 @@ export class PreviewLoader {
     };
   }
 
-  private make(url: string, finish: (bytes: Uint8Array) => Promise<Made>): Entry {
+  private make(url: string, finish: Finish): Entry {
     const abort = new AbortController();
     let begin!: () => void;
     const started = new Promise<void>((resolve) => (begin = resolve));
@@ -316,7 +327,18 @@ export class PreviewLoader {
     }
   }
 
-  private async read(url: string, signal: AbortSignal, finish: (bytes: Uint8Array) => Promise<Made>): Promise<Made> {
+  private async read(url: string, signal: AbortSignal, finish: Finish): Promise<Made> {
+    let held = 0;
+    const read = async (next: string) => {
+      const bytes = await this.fetchCapped(next, signal, PREVIEW_LIMIT - held);
+      held += bytes.byteLength;
+      return bytes;
+    };
+    return finish(await read(url), read);
+  }
+
+  /** The body of `url`, never more than `limit` bytes held. */
+  private async fetchCapped(url: string, signal: AbortSignal, limit: number): Promise<Uint8Array> {
     if (signal.aborted) throw new PreviewError('cancelled');
     let response: Response;
     try {
@@ -328,7 +350,7 @@ export class PreviewLoader {
       await response.body?.cancel().catch(() => undefined);
       throw new PreviewError('failed', response.status);
     }
-    return finish(await readCapped(response.body, signal));
+    return readCapped(response.body, signal, limit);
   }
 
   /** The preview's blob: URL, of a type that runs nothing opened on its own (PREVIEW_TYPES). */
@@ -357,8 +379,8 @@ export class PreviewLoader {
   }
 }
 
-/** The whole body, but never more than PREVIEW_LIMIT bytes held: past it the read stops and is cancelled. */
-async function readCapped(body: ReadableStream<Uint8Array>, signal: AbortSignal): Promise<Uint8Array> {
+/** The whole body, but never more than `limit` bytes held: past it the read stops and is cancelled. */
+async function readCapped(body: ReadableStream<Uint8Array>, signal: AbortSignal, limit: number): Promise<Uint8Array> {
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let held = 0;
@@ -367,7 +389,7 @@ async function readCapped(body: ReadableStream<Uint8Array>, signal: AbortSignal)
       const { done, value } = await reader.read();
       if (done) break;
       held += value.byteLength;
-      if (held > PREVIEW_LIMIT) {
+      if (held > limit) {
         await reader.cancel().catch(() => undefined);
         throw new PreviewError('too_large');
       }

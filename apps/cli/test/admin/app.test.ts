@@ -1,8 +1,8 @@
 import { afterAll, expect, test } from 'bun:test';
 import { cpSync, existsSync, readFileSync, statSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { LABELS, plistContent, plistPath, writePlist } from '../../src/admin/launchd.ts';
-import { launchdServices } from '../../src/admin/services.ts';
+import { LABELS, plistContent, plistPath, SERVICES, writePlist } from '../../src/admin/launchd.ts';
+import { launchdServices, plistPathValue, plistValue } from '../../src/admin/services.ts';
 import { unattended } from '../../src/admin/unattended.ts';
 import { uninstall } from '../../src/admin/uninstall.ts';
 import { rollback, upgrade } from '../../src/admin/upgrade.ts';
@@ -51,6 +51,36 @@ for (const legacy of [false, true]) {
     expect(host.io.stdout).toContain('tccutil reset All dev.vibench.host');
   });
 }
+
+test('a plist of a version before ProcessType is reported, and a restart rewrites it', async () => {
+  const host = await installedHost(join(realpathSync.native(work.path), 'before-process-type'), {
+    running: false,
+    db: null,
+  });
+  const { ctx, home, osHome } = host;
+  const path = '/opt/tools:/usr/bin:/bin';
+  ctx.services = launchdServices({ home, osHome, launchctl: ctx.launchctl, path: '/usr/bin:/bin' });
+  // An upgrade is run by the version it replaces, so the first one to this version leaves that version's plists.
+  for (const service of SERVICES)
+    writePlist(
+      plistPath(osHome, LABELS[service]),
+      plistContent({ service, home, osHome, path }).replace(/.*<key>ProcessType<.*\n/, '').replace(/<key>VIBENCH_PROCESS_TYPE<\/key><string>Interactive<\/string>/, ''),
+    );
+  const before = unattended(ctx);
+  expect(SERVICES.map((service) => before.services[service].matches)).toEqual([false, false]);
+  for (const service of SERVICES)
+    expect(before.problems.join('\n')).toContain(
+      `${service} 的 plist 和这个版本写的不一样：运行 vibench service restart ${service} 重写并重启`,
+    );
+  for (const service of SERVICES) await ctx.services.start(service);
+  const after = unattended(ctx);
+  for (const service of SERVICES) {
+    expect(after.services[service].matches).toBe(true);
+    expect(plistValue(after.services[service].plist, 'ProcessType')).toBe('Interactive');
+    expect(plistPathValue(after.services[service].plist)).toBe(path);
+  }
+  expect(after.problems.join('\n')).not.toContain('的 plist 和这个版本写的不一样');
+});
 
 test('app version follows upgrade, failure recovery and rollback, skipping an unchanged bundle', async () => {
   const host = await installedHost(join(work.path, 'versions'), { running: false, db: null });

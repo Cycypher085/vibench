@@ -1,6 +1,6 @@
 ---
 created: 2026-09-28
-updated: 2026-12-17
+updated: 2026-12-22
 tags:
   - protocol
   - server
@@ -43,6 +43,69 @@ Dispatcher 主动连接 Server 的 WebSocket 地址 `/dispatcher/ws`。消息是
 线上没有 `session.*` 命令、`event` 和 `ack`：它们在 B10 删了（见「协议 v29」）。设备自己的 runner 调 Agent 驱动用的 `session.start` 一族和驱动产生的 `session.*` 事件还在，是设备内部的调用和事件，见「设备本地的调用和事件」。
 
 
+## 协议 v51：ChatGPT 应用自带的 codex
+
+没有新消息，结果的结构不变，两处行为变了：
+
+- **找 codex 多一步**：没有设 `codex_path`、PATH 里也没有时，用 ChatGPT 应用自带的那份。以前这样的设备报没安装。
+- **新错误码 `agent_update_unsupported`**：命令行在某个应用的包里，由那个应用更新，不能用它自己的 `update`。`agent.version` 的结果里它和 `latest: null` 一起出现，不联网；`agent.update` 直接以它失败，不运行任何命令。`message` 写明应用的名字：`codex comes with ChatGPT.app, which updates it`，页面从里面取名字。
+
+设备上怎么找、怎么判断，见[实现说明](dispatcher-internals.md)「Codex」和「Agent 的版本与更新（v47）」。Server 看得到这两处变化，所以按 D26 升版本，让子设备跟着更新。
+
+## 协议 v50：后台任务的命令和输出
+
+后台任务详情（v38）的每一项多五个可选字段，会话行的 `backgroundTaskDetails` 和 `turn_ended` 里的同名数组都有。没有新消息，不加列，两边都不用迁移。
+
+| 字段 | 内容 |
+|---|---|
+| `taskType` | claude 的 `task_type`，`local_bash` 是后台命令，`local_agent` 是子 agent |
+| `command` | 后台命令的第一个非空行，最多 200 个字符 |
+| `outputPath` | claude 写命令输出的文件，设备上的绝对路径 |
+| `outputBytes` | 上次看时文件的大小，0 表示启动以来没有输出。还没看过或文件找不到时缺省 |
+| `outputAt` | 上次看时文件的修改时间（ISO），文件是空的就缺省 |
+
+- 命令和路径从会话的消息里认，消息的样子见 [Claude Code 的实测行为](claude-code-behavior.md) D8。认不出就缺省，不按路径规则猜。
+- 输出文件由设备上的会话包在定时检查里看，只对 `local_bash`，每个任务最多一分钟一次，大小或时间变了才改会话行。只读大小和时间，不读内容。
+- 旧的 Dispatcher 不带这些字段，Server 照样显示原来的几项。按 D26 升版本，子设备才会跟着更新。
+
+## 协议 v49：claude 自己的空回合不算回合
+
+消息都没有变，变的是设备上会话包的行为：会话恢复时如果丢了后台任务，claude 会先自己跑一个空回合，它不再产生 `turn_ended`，也不占一个回合号（[Claude Code 的实测行为](claude-code-behavior.md) D7）。旧的 Dispatcher 仍会多交回一次空的，所以按 D26 升版本，让子设备跟着更新。
+
+## 协议 v48：模型连不上时的重试
+
+`sessions.replica` 的会话行多一列 `retrying`：Agent 得不到模型的回应、自己在重试时，是 `{ cause, since }`，别的时候是 `null`。`cause` 是 `unreachable`（没连上）、`overloaded`（模型满载）或 `error`（模型那边返回了错误），`since` 是模型上一次有动静之后第一次报告重试的时间。现在只有 Codex 的会话会有值，怎么读见[实现说明](dispatcher-internals.md)「Codex」。没有新消息。Server 按列逐项核对推来的行，v47 设备的行缺这一列会被拒，所以按 D26 升版本。
+
+## 协议 v47：Agent 的版本与更新
+
+两条新命令，都只带 `{ agent }`，和 `agent.inspect` 一样按 Agent 分给驱动。
+
+| 命令 | 结果 | 设备上做什么 |
+|---|---|---|
+| `agent.version` | `{ agent, current, latest, error? }` | 运行 `--version`，同时向发布地址问最新版本。什么都不安装，期限 20 秒。 |
+| `agent.update` | `{ agent, before, after, output }` | 运行这个 Agent 自己的 `update`，前后各读一次版本，期限 9 分 30 秒。 |
+
+- `current` 为 null 表示没安装，这时 `latest` 也是 null，不起进程、不联网。
+- `latest` 为 null 而 `current` 有值时，`error` 说明原因：`agent_latest_unsupported` 是 Homebrew 或 npm 装的，版本由包管理器决定；`agent_latest_unreachable` 是没问到或答复里认不出版本；v51 起还有 `agent_update_unsupported`。`error` 只说最新版本，命令本身仍是成功。
+- `latest` 可能比 `current` 旧（Claude Code 的 stable 频道落后于已经装上的版本），要按版本比较，不能只看是否相同。
+- `output` 是更新命令输出的末尾，标准输出和标准错误按到达顺序合在一起，去掉颜色和被覆盖的进度行，最多 4096 字节。`before` 和 `after` 相同表示已经是最新。
+- 失败时输出末尾在错误的 `detail` 里：退出码不是 0 或更新后命令行跑不起来是 `agent_update_failed`，到期是 `agent_timeout`，更新途中 Dispatcher 停止是 `shutting_down`。没安装是 `agent_not_found`。
+- 同一个 Agent 同时只运行一个更新，第二条命令回 `agent_update_running`。
+- **断线不结束更新**：更新在设备上跑完，结果丢掉，不补发。版本检查和 `agent.inspect` 一样随断线取消。
+- Claude 保护暂停时两条命令都回 `claude_halted`，更新途中暂停会结束更新进程。
+
+各家的更新命令怎么表现、最新版本从哪问，见[实测行为](claude-code-behavior.md)「命令行的版本与更新」，实现规则见[实现说明](dispatcher-internals.md)「Agent 的版本与更新（v47）」。
+
+## 协议 v46：本地网络查得到状态
+
+消息的结构和取值不变，变的是 `local_network` 的含义。以前它恒为 `unknown`。
+
+- `permission.check` 的 `local_network` 现在四种状态都可能：用户选过「允许」是 `granted`，选过「不允许」是 `denied`，还没选过是 `not_determined`。授权主体没有 bundle id、系统的记录读不到、格式不认识或几条记录互相矛盾时是 `unknown`。
+- `permission.request` 对 `local_network` 和别的项一样先看状态：已允许回 `already_granted`，拒绝过就打开设置页、回 `settings_opened`。没选过和 `unknown` 照旧连一次局域网网关引出弹框，回 `prompted`，没有网关回 `unavailable`。
+- `developer_tools` 仍恒为 `unknown`。
+
+从哪读、怎么认见[实现说明](dispatcher-internals.md)「系统授权探测」。
+
 ## 协议 v44：验证项目目录
 
 Dispatcher 在握手时上报家目录的真实路径，Server 可以直接和项目目录比较。
@@ -59,7 +122,7 @@ Dispatcher 在握手时上报家目录的真实路径，Server 可以直接和�
 
 ## 协议 v42：macOS 授权
 
-- `permission.check` 发 `{}`，不弹框。返回 `{holder:{name,path,bundleId}, screenLocked, items:[{id,status}]}`，没有 bundle id 时为 null。七个 id 是 full_disk_access、accessibility、screen_recording、automation_system_events、automation_finder、local_network、developer_tools。状态是 granted、denied、not_determined 或 unknown。后两项无法预检。探测失败时各项 unknown，主体路径为空。
+- `permission.check` 发 `{}`，不弹框。返回 `{holder:{name,path,bundleId}, screenLocked, items:[{id,status}]}`，没有 bundle id 时为 null。七个 id 是 full_disk_access、accessibility、screen_recording、automation_system_events、automation_finder、local_network、developer_tools。状态是 granted、denied、not_determined 或 unknown。developer_tools 无法预检，恒为 unknown。local_network 从 v46 起查得到（见上文）。探测失败时各项 unknown，主体路径为空。
 - `permission.request` 发 `{id,mode?}`，默认 ask，settings 直接去系统设置。返回 `{outcome}`，取值 already_granted、prompted、settings_opened、screen_locked、unavailable（无局域网网关）。prompted 只表示发起，结果要再 check。超时也可能已经弹框，不自动重发。
 - `vibench-dispatcher permission-probe` 不带其他参数。stdin 写不超过 4096 字节的 JSON 后关闭，查询写 `{"op":"check"}`，请求写 `{"op":"request","id":"accessibility","mode":"ask"}`。非法输入无输出并退出 64。stdout 首行是对应命令的结果 JSON。查询限 5 秒，请求打印 prompted 后可继续等待，最多 120 秒。共用 `@vibench/protocol` 的 `permissionProbeInput`、`permissionCheckResult`、`permissionRequestResult`（packages/protocol/src/commands.ts）。
 - owner socket 发 `{"command":"permission_check"}` 现查本机，返回 `{report,sessions:{working,waiting}}`。report 在查询结果上加 ISO 时间 checkedAt。离线或超时报错。CLI 从 `apps/cli/src/admin/owner.ts` 调 `permissionCheck(relayDir)`。server_status 只读本机 devices[].permissions 缓存。
@@ -615,6 +678,8 @@ v7 起，hello.dispatcher 可选上报 hostname、home、sshPublicKey、claudePr
 
 hello.dispatcher 后来又加了可选的 `vibenchHome`（协议仍是 v17）：设备的 Vibench 根目录（`VIBENCH_HOME`，默认 `~/.vibench`），绝对路径，`~/` 由 Dispatcher 展开后再报。Server 拼给 Agent 的命令行路径、子设备说明里的 SSH 配置路径都按它算（`@vibench/home` 的 `vibenchPaths`）；缺省时（旧 Dispatcher）退回 `home + /.vibench`，连 `home` 也没有就写 `~/.vibench`。不升版本的理由见 `kb/plans/2026-11-13-release-install/vibench-home.md`「方案」：旧 Dispatcher 不发、新 Server 兜底；新 Dispatcher 连旧 Server 时字段被忽略。示例 `fixtures/valid/hello.vibench-home.json`。
 
+hello.dispatcher 的 `boot` 也可选（协议仍是 v49，写法同 `vibenchHome`）：`{ id, at }`，说这是设备的哪一次开机。`id` 是系统给每次开机的编号（macOS 的 `kern.bootsessionuuid`），睡眠唤醒、改系统时间、只重启 Dispatcher 都不变；`at` 是开机时间（`kern.boottime`），按设备自己的时钟，改系统时间会跟着变。所以判断重启过没有只比 `id`，`at` 只用来给人和 Agent 看。旧 Dispatcher 和读不到的系统不带，Server 就当不知道。Server 存在 `devices.boot`，用处见 [agent-messages.md](agent-messages.md)「Coordinator 发给 Router 的文字」。示例 `fixtures/valid/hello.boot.json`。
+
 Web 登录后生成 15 分钟有效的一次性配对码；Dispatcher 用 POST /dispatcher/pair 兑换随机设备 id 和 32 字节长期凭据。Server 只保存码和凭据的 SHA-256。请求头仍为 Bearer，gateway 的 authenticateDevice hook 查凭据所属设备，hello 的 id 必须与它一致。已移除的设备、冒用其他 id 均以 4401 关闭；移除也会立即断开现有连接。设备名称不参与身份判断。
 
 共享密钥（Server 的 `VIBENCH_DISPATCHER_SECRET`）只在设了它的 Server 上有效：dev、`pnpm stack`、e2e 和单元测试，以及还没换成安装版的 live worktree。在这些 Server 上，它接受原设备及未登记的旧配置 id，但不能冒用已配对设备（有令牌的）的 id，所以被领养的设备之后也只能用令牌（`pair_code` 带 `adoptDeviceId`，见 [server-api.md](server-api.md)「主机自己的 Dispatcher 与领养（安装版）」）。安装版的 Server 不设共享密钥，只有派生 Agent 凭据的 `VIBENCH_AGENT_KEY`；主机自己的 Dispatcher 也经回环配对，所有连接都用设备令牌。
@@ -753,6 +818,8 @@ Codex 会话默认隐藏 `herdr` 和 `herdr-coordinator`，避免模型按全局
 ### 为什么原样转发
 
 `session.message` 里的 `message` 就是 claude 以 stream-json 格式输出的那一条，Dispatcher 不解析、不裁剪。原因有两个：上下文压缩和卡片判断都是 Server 的职责；claude 升级后多出来的字段不需要改 Dispatcher 就能到达 Server。
+
+**只有一种不转发**：`system` / `thinking_tokens`，claude 思考时每零点几秒报一次的估算 token 数。没有界面用它，而每条都要在设备和 Server 各写一次库、推一次。驱动照常从它认出新的会话 ID，然后丢掉（`sdk-driver.ts` 的 `onMessage`）。旧版本的设备仍会发，Server 照收，见 `server-internals.md`。
 
 关于这些消息，Server 需要知道的几件事：
 
@@ -922,7 +989,7 @@ Server 和 Dispatcher 都用 TypeScript，都直接引用 `@vibench/protocol`，
 
 `device.check` 请求为 `{ masters: [{ deviceId, repos: string[] }] }`，repos 是主设备的绝对仓库路径。masters 只含已授权给这台设备的主设备：未授权或撤销中的主设备不在子设备的 Vibench SSH config 里，ssh 会把别名当主机名去解析，得到像网络故障的错误。结果为 `{ items: [{ id, status, detail? }] }`；status 为 pass、missing、fail、na。时间由 Server 收到结果时记录，不由 Dispatcher 决定就绪状态。
 
-工具项为 git、git_identity、rsync、mise、uv、claude_proxy、remote_login。工具执行及 TCP 探测各限 3 秒，配置 none 的代理返回 na。本机 22 端口只证明 TCP 可达，不证明 SSH 认证或文件权限可用。Server 每次 welcome 发出后自动运行，单次命令超时为 60 秒；重新检查并发合并，重连废弃旧连接在途结果。
+工具项为 git、git_identity、rsync、mise、uv、claude_proxy、remote_login。工具执行及 TCP 探测各限 3 秒，配置 none 的代理返回 na。remote_login 探测本机 22 端口；Linux 上探测 sshd 配置里写的端口（`/etc/ssh/sshd_config` 和 `sshd_config.d/*.conf`，读不了的文件跳过，没写就是 22），有一个连得上就算通过。端口连得上只证明 TCP 可达，不证明 SSH 认证或文件权限可用。Server 每次 welcome 发出后自动运行，单次命令超时为 60 秒；重新检查并发合并，重连废弃旧连接在途结果。
 
 主设备项保留 `master:<deviceId>:ssh` 与 `master:<deviceId>:repo:<absolutePath>`。Server 填入其他项目主设备及其仓库。Dispatcher 使用独立 SSH config 探测 ping，并以 git ls-remote 检查每个仓库；空仓库返回成功也算可读。每个探测限 3 秒。
 
@@ -941,7 +1008,7 @@ Server 在发授权前保存 revoking 清理意图，只有成功回执后变 au
 
 Server 在当前 hello 结构校验之前读取 JSON 的 kind 和整数 protocolVersion，因此旧结构仍能收到 4426。关闭原因固定为 `server speaks protocol version <整数>`。写入升级记录前仍校验设备凭据与 id 归属、移除状态；只更新已登记设备，不靠未校验的旧 hello 创建设备。重复 hello 不走升级路径。
 
-自动升级只在 auto_update=true 且运行编译产物时启用。Dispatcher 从自身 server_url 对应的 /dispatcher/download/darwin-arm64 下载，响应协议头必须与关闭原因的期望版本相同，SHA-256 必须与内容相同。校验后在 execPath 同目录写临时文件、chmod 0700、rename 原子替换；停止持有的 Agent 后以非零退出，launchd 再启动。下载、校验或替换失败保留旧产物，state_dir/self-update-backoff.json 限制 10 分钟内不再下载，包括进程重启。源码模式不替换 Bun 可执行文件。
+自动升级只在 auto_update=true 且运行编译产物时启用。Dispatcher 从自身 server_url 对应的 /dispatcher/download/<平台> 下载（平台名是 Node 的 `platform`-`arch`，名单是 `@vibench/protocol` 的 `DEVICE_PLATFORMS`：`darwin-arm64`、`darwin-x64`、`linux-x64`、`linux-arm64`），响应协议头必须与关闭原因的期望版本相同，SHA-256 必须与内容相同。Server 可以回跳转（稳定版主机上别的平台的程序在 GitHub Release）：版本、协议和 SHA-256 只认 Server 自己那次回答的头，跳转目标给的同名头不算；每一跳都要是 HTTPS（回环地址可以用 HTTP），最多 5 跳。连续 30 秒没有收到数据就算失败。校验后在 execPath 同目录写临时文件、chmod 0700、rename 原子替换；停止持有的 Agent 后以非零退出，launchd（Linux 上是 systemd）再启动。下载、校验或替换失败保留旧产物，state_dir/self-update-backoff.json 限制 10 分钟内不再下载，包括进程重启。源码模式不替换 Bun 可执行文件。
 
 设备首次不匹配记录 upgradeFrom/upgradeSince，后续失败不重置时间；兼容 hello 清除记录。Web 读取时，未启用 autoUpdate 的设备直接呈现 incomplete（需手动更新），启用的设备按 10 分钟边界呈现 upgrading/incomplete，详见 [Server API](server-api.md)。Server 下载头代表 checkout 的版本，因此部署必须同步编译产物；SHA-256 是传输完整性检查，信任仍来自正确的 Server 地址和安全网络。
 

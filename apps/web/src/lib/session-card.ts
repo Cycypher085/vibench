@@ -13,6 +13,7 @@ import { isBlank } from './forms.ts';
 import { attentionLamp, type CategoryOf } from './attention.ts';
 import { agentLabel } from './labels.ts';
 import { versionLabel } from './plan-review.ts';
+import { retryWords } from './retrying.ts';
 import { isPaused, sessionActivity } from './session-state.ts';
 import type { LampTone } from './signal-scheme.ts';
 import { endsBlock } from './timeline.ts';
@@ -39,7 +40,8 @@ export interface SessionLampView {
 }
 
 /**
- * The lamp of a session's row: at work and breathing while claude works, waiting on you while it
+ * The lamp of a session's row: at work and breathing while claude works (the words then say so when
+ * its agent tries the model again), waiting on you while it
  * waits for an answer, white while it is idle, a fault, unlit once the process is gone: 暂停连接 when
  * the server keeps it paused for the user's next answer, review or message (after a restart of the
  * dispatcher, or its process released after idling), 已停止 otherwise. `fault`:
@@ -51,7 +53,10 @@ export function sessionLamp(session: Session, fault = false): SessionLampView {
   if (session.report?.status === 'reporting') return { tone: 'work', breathe: true, label: '整理中' };
   if (session.status === 'failed') return { tone: 'fault', breathe: false, label: '出错' };
   if (activity === 'working' && session.waitingForUser) return { tone: 'ask', breathe: false, label: '等你回答' };
-  if (activity === 'working') return { tone: 'work', breathe: true, label: '工作中' };
+  if (activity === 'working') {
+    const label = session.retrying ? retryWords(session.retrying).short : '工作中';
+    return { tone: 'work', breathe: true, label };
+  }
   if (activity === 'starting') return { tone: 'work', breathe: true, label: '启动中' };
   if (fault && activity === 'idle') return { tone: 'fault', breathe: false, label: '出错' };
   if (activity === 'idle') return { tone: 'idle', breathe: false, label: '空闲' };

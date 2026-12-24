@@ -1,6 +1,6 @@
 // Configuration comes from a TOML file and from environment variables; the environment wins.
 // See dispatcher.example.toml for the file format.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { resolveVibenchHome, vibenchPaths } from '@vibench/home';
@@ -31,6 +31,7 @@ export interface Config {
   claudePath?: string;
   /** `none` or an HTTP(S) proxy URL; `none` (direct) when neither file nor environment names one, set in loadConfig only. */
   claudeProxy: string;
+  /** Explicit path of the codex executable. When unset, resolveCodexPath looks for one. */
   codexPath?: string;
   /** Explicit path of the agy executable. When unset, agy is looked up in PATH. */
   agyPath?: string;
@@ -147,6 +148,25 @@ function configuredPath(value: string | undefined, home: string): string | undef
 /** The claude executable to use: the configured one, or the first `claude` in PATH. */
 export function resolveClaudePath(configured: string | undefined, path: string | undefined): string | undefined {
   return configured ?? Bun.which('claude', { PATH: path ?? '' }) ?? undefined;
+}
+
+/** The ChatGPT app has a codex of its own, and was called Codex before. Where in it is OpenAI's own affair: undocumented. */
+const CODEX_APPS = ['ChatGPT.app', 'Codex.app'];
+const CODEX_IN_APP = 'Contents/Resources/codex-cli/bin/codex';
+
+/** The codex executable to use: the configured one, the first `codex` in PATH, or the one of the ChatGPT app in `appDirs`. */
+export function resolveCodexPath(
+  configured: string | undefined,
+  path: string | undefined,
+  appDirs: string[],
+): string | undefined {
+  return (
+    configured ??
+    Bun.which('codex', { PATH: path ?? '' }) ??
+    appDirs
+      .flatMap((dir) => CODEX_APPS.map((app) => join(dir, app, CODEX_IN_APP)))
+      .find((file) => statSync(file, { throwIfNoEntry: false })?.isFile())
+  );
 }
 
 /**

@@ -72,7 +72,13 @@ export const HostedClaudeApiVerification: Story = {
   name: '托管入口：测试候选 Key 先验证通行密钥',
   parameters: {
     world: world({
-      authMethods: { ingress: 'tunnel', password: false, passkey: true, webOrigin: 'https://app.vibench.dev' },
+      authMethods: {
+        ingress: 'tunnel',
+        password: false,
+        passkey: true,
+        webOrigin: 'https://app.vibench.dev',
+        accountMissing: false,
+      },
       loginPasskeyId: 'test-passkey',
       devicePasskey: 'test-passkey',
       verifiedAt: '2000-01-01T00:00:00.000Z',

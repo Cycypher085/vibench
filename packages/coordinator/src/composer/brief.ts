@@ -6,6 +6,8 @@ import {
   briefWords,
   threadEntry,
   type ThreadEntry,
+  type ModelsChanged,
+  modelsChanged,
   preferenceChanged,
   type PreferenceView,
   briefBuiltinLine,
@@ -97,10 +99,56 @@ function items(part: Part): string[] {
   return out;
 }
 
-function partPoints(part: Part): number {
-  const list = items(part);
-  const body = list.length ? list.reduce((sum, item) => sum + points(item), 0) + list.length - 1 : NONE_POINTS;
-  return (part.title === null ? 0 : points(part.title) + 1) + body;
+/** How long a part is, kept as its pieces get shorter: a step costs its piece, not the whole part. */
+class PartLength {
+  private readonly part: Part;
+  private readonly at = new Map<Piece, number>();
+  private readonly title: number;
+  /** The pieces kept: how many, and their code points. */
+  private kept = 0;
+  private sum = 0;
+  /** The entries the pieces left out stand for, the first of those pieces, and the first kept after it. */
+  private left = 0;
+  private first = Infinity;
+  private next = 0;
+
+  constructor(part: Part) {
+    this.part = part;
+    this.title = part.title === null ? 0 : points(part.title) + 1;
+    part.pieces.forEach((p, n) => {
+      this.at.set(p, n);
+      this.kept++;
+      this.sum += points(p.forms[p.form]!);
+    });
+    for (const p of part.pieces) if (p.gone) this.leftOut(p);
+  }
+
+  shorten(p: Piece, to: number | 'gone'): void {
+    if (to === 'gone') {
+      p.gone = true;
+      this.leftOut(p);
+      return;
+    }
+    this.sum += points(p.forms[to]!) - points(p.forms[p.form]!);
+    p.form = to;
+  }
+
+  get points(): number {
+    const { part } = this;
+    const note =
+      this.first < Infinity && part.omitted ? points(part.omitted(this.left, part.pieces[this.next]?.id)) : null;
+    const count = this.kept + (note === null ? 0 : 1);
+    return this.title + (count ? this.sum + (note ?? 0) + count - 1 : NONE_POINTS);
+  }
+
+  private leftOut(p: Piece): void {
+    const n = this.at.get(p)!;
+    this.kept--;
+    this.sum -= points(p.forms[p.form]!);
+    this.left += p.count;
+    if (n < this.first) this.first = this.next = n;
+    while (this.part.pieces[this.next]?.gone) this.next++;
+  }
 }
 
 /**
@@ -115,15 +163,13 @@ export function fit(
   budget: number,
   free = 0,
 ): { text: string; counted: number } {
-  const lengths = new Map(parts.map((part) => [part, partPoints(part)]));
+  const lengths = new Map(parts.map((part) => [part, new PartLength(part)]));
   const fixed = head.reduce((sum, h) => sum + points(h), 0) + 2 * Math.max(0, head.length + parts.length - 1);
-  const total = () => fixed + [...lengths.values()].reduce((sum, n) => sum + n, 0) - free;
+  const total = () => fixed + [...lengths.values()].reduce((sum, part) => sum + part.points, 0) - free;
   for (const [part, p, to] of steps) {
     if (total() <= budget) break;
     if (p.gone || (to !== 'gone' && (p.form >= to || to >= p.forms.length))) continue;
-    if (to === 'gone') p.gone = true;
-    else p.form = to;
-    lengths.set(part, partPoints(part));
+    lengths.get(part)!.shorten(p, to);
   }
   const text = composeBrief({
     head,
@@ -138,7 +184,7 @@ const each = (part: Part, list: Piece[], to: number | 'gone'): Step[] => list.ma
 // ---- the Router's ----
 
 /** What of the Thread a Router's brief has: no Worker's calls, no record for the user only, no words not sent. */
-const skippedCalls = new Set(['read', 'read_status', 'list', 'initial_instructions']);
+const skippedCalls = new Set(['read', 'read_status', 'list', 'search', 'initial_instructions']);
 
 const commands = [
   { name: 'overview', materials: 'get_overview_materials', write: 'write_overview' },
@@ -191,7 +237,9 @@ export function commandTraces(rows: readonly TraceRow[]): Set<number> {
 }
 
 function forRouter(entry: EntryRow): boolean {
-  if (entry.kind === 'system.event' && entry.content.event === 'worker_idle') return false;
+  // What was so then: an idle Worker, the Tasks nobody worked on, the Flags nobody updated. The brief says how things are now.
+  const then = ['worker_idle', 'task_check', 'flag_check'];
+  if (entry.kind === 'system.event' && then.includes(String(entry.content.event))) return false;
   if (entry.kind === 'worker.call' || entry.held !== null) return false;
   if (entry.kind === 'router.call' && !isBuiltinCall(entry.content) && skippedCalls.has(String(entry.content.tool)))
     return false;
@@ -212,6 +260,8 @@ function wholeEntry(
   if (row.kind === 'router.turn_end') return { ...summary, text: fold(entryText(row)) };
   if (row.kind === 'system.event' && row.content.event === 'preference_changed')
     return { ...summary, text: preferenceChanged(row.content.preference as PreferenceView, [], true) };
+  if (row.kind === 'system.event' && row.content.event === 'models_changed')
+    return { ...summary, text: modelsChanged(row.content as unknown as ModelsChanged, true) };
   const text = entryBody(tx, row, limit, names, true);
   return { ...summary, text: row.kind === 'user.message' ? fold(text) : text };
 }
@@ -392,7 +442,8 @@ export function workerBrief(
         .where(and(eq(crdEntries.coordinatorId, coordinatorId), inArray(crdEntries.inputSession, sessions)))
         .orderBy(asc(crdEntries.seq))
         .all()
-        .filter((e) => !options.exclude?.has(e.seq))
+        // The wait checks are about tasks a new session does not have.
+        .filter((e) => !options.exclude?.has(e.seq) && e.content.event !== 'worker_wait_check')
     : [];
   const replies = tx
     .select()

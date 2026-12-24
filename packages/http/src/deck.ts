@@ -195,6 +195,8 @@ export interface DeckCoordinatorRow
     DeckCoordinatorRef,
     Pick<CoordinatorSummary, 'started' | 'createdAt' | 'lastActivityAt' | 'endedAt'> {
   issues: DeckIssueRef[];
+  /** API 189: whether its quota alerts are turned on; null: its preference has no rule for them. */
+  quotaAlerts: 'on' | 'off' | null;
 }
 
 export interface DeckCoordinatorsResponse extends DeckList<DeckCoordinatorRow> {
@@ -203,7 +205,8 @@ export interface DeckCoordinatorsResponse extends DeckList<DeckCoordinatorRow> {
 }
 
 type Attention = CoordinatorSummary['attention'][number];
-/** n selects the first still-open question. firstN and lastN include cancelled and answered questions. */
+/** n selects the first still-open question. API 190: firstN and lastN are the first and the last still open.
+ * API 178: a request to review files is one row, whatever the number of its files. */
 export type DeckAttentionRow = ProjectLabel & {
   coordinatorId: string;
   coordinatorTitle: string | null;

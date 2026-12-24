@@ -47,6 +47,8 @@ type StateColumn =
 export type SessionFacts = Pick<SessionRow, StateColumn> & {
   /** Why the session takes no command. null: it does. */
   readOnly: 'legacy' | 'dead' | null;
+  /** The Agent tries its request to the model again. */
+  retrying: ReplicaSession['retrying'];
 };
 
 type ReplicaSession = typeof asReplicaSessions.$inferSelect;
@@ -221,6 +223,7 @@ function ownFacts(session: SessionRow): SessionFacts {
     updatedAt: session.updatedAt,
     // Nothing writes the old tables since the switch (B9): a session there is from before it, read only.
     readOnly: 'legacy',
+    retrying: null,
   };
 }
 
@@ -308,6 +311,7 @@ function replicaFacts(
     // The later of the two (brief 决定 19): the session changes on the device without its business row moving.
     updatedAt: replica.updatedAt > session.updatedAt ? replica.updatedAt : session.updatedAt,
     readOnly,
+    retrying: replica.retrying,
   };
 }
 
@@ -337,6 +341,7 @@ const NOTHING_YET = {
   idleSince: null,
   release: null,
   compaction: null,
+  retrying: null,
 } as const satisfies Omit<SessionFacts, 'authSource' | 'updatedAt' | 'readOnly'>;
 
 /**

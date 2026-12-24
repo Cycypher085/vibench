@@ -5,6 +5,10 @@
 //
 // Opening never throws. A store that cannot be used leaves the dispatcher running without its sessions (the
 // Issue sessions still run here): the hello says why. A corrupt one is moved aside and a new one made.
+//
+// quick_check reads the whole file, seconds once it is large, and nothing else runs meanwhile. It looks for what an
+// abnormal end left behind, so a clean close leaves a mark (<store>.clean) by which the next open goes without it
+// (kb/plans/2026-12-22-agent-speed.md「戊」).
 import { Database, SQLiteError } from 'bun:sqlite';
 import {
   chmodSync,
@@ -13,10 +17,12 @@ import {
   mkdirSync,
   openSync,
   readdirSync,
+  readFileSync,
   renameSync,
   statfsSync,
   statSync,
   unlinkSync,
+  writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
@@ -35,8 +41,15 @@ export const DEVICE_STORE_FILE = 'sessions.sqlite';
 /** Which of the device's migrations the store has had, by name (not one of the package's tables). */
 const MIGRATIONS_TABLE = '__device_migrations';
 
+export interface OpenStore {
+  db: SessionsDb;
+  client: Database;
+  /** 'failed': the store gave an error while it ran. It is closed without the clean mark, so the next open checks it. */
+  close(how?: 'failed'): void;
+}
+
 export type DeviceStore =
-  | { state: 'ready'; db: SessionsDb; client: Database; close(): void }
+  | ({ state: 'ready' } & OpenStore)
   | { state: 'unavailable'; reason: string };
 
 export interface DeviceStoreOptions {
@@ -69,8 +82,8 @@ export function openDeviceStore(path: string, options: DeviceStoreOptions): Devi
     // Only after open (including markBoot) succeeds. A corrupt store's replacement
     // deliberately leaves all recovery files alone on this boot.
     pruneBackups(path, options);
-    compactStore(store.client, path, options);
-    return { state: 'ready', ...store };
+    if (compactStore(store.client, path, options)) return { state: 'ready', ...store };
+    return { state: 'ready', ...store, close: () => store.close('failed') };
   } catch (error) {
     if (!(error instanceof Corrupt)) return unavailable(path, error, options.log);
     options.log.error('the device store is corrupt; moving it aside and making a new one', {
@@ -92,12 +105,11 @@ function unavailable(path: string, error: unknown, log: Logger): DeviceStore {
   return { state: 'unavailable', reason: reason.slice(0, 500) };
 }
 
-function open(
-  path: string,
-  options: DeviceStoreOptions,
-  now: () => Date,
-): { db: SessionsDb; client: Database; close(): void } {
+function open(path: string, options: DeviceStoreOptions, now: () => Date): OpenStore {
+  const start = performance.now();
   mkdirSync(dirname(path), { recursive: true });
+  // Before anything touches the store: whatever happens from here on, the mark is not there for the next open.
+  const why = takeCleanMark(path, options);
   if (!existsSync(path)) closeSync(openSync(path, 'wx', 0o600));
   for (const file of storeFiles(path)) if (existsSync(file)) chmodSync(file, 0o600);
   let client: Database;
@@ -107,7 +119,13 @@ function open(
     throw isCorrupt(error) ? new Corrupt(messageOf(error)) : error;
   }
   try {
-    check(client);
+    let checkMs: number | undefined;
+    if (why) {
+      options.log.info('checking the whole device store', { path, bytes: statSync(path).size, why });
+      const from = performance.now();
+      check(client);
+      checkMs = Math.round(performance.now() - from);
+    }
     client.exec('PRAGMA journal_mode = WAL');
     client.exec('PRAGMA synchronous = FULL');
     client.exec('PRAGMA busy_timeout = 5000');
@@ -117,11 +135,68 @@ function open(
     if (missing.length) throw new Unavailable(`triggers_missing: ${missing.join(', ')}`);
     const db = drizzle({ client }) as unknown as SessionsDb;
     markBoot(db);
-    return { db, client, close: () => client.close(true) };
+    options.log.info('device store opened', {
+      path,
+      checked: why !== undefined,
+      ...(checkMs !== undefined && { checkMs }),
+      ms: Math.round(performance.now() - start),
+    });
+    return {
+      db,
+      client,
+      close: (how) => {
+        client.close(true);
+        if (how !== 'failed') markClean(path, options.log);
+      },
+    };
   } catch (error) {
     client.close(true);
     if (isCorrupt(error)) throw new Corrupt(messageOf(error));
     throw error;
+  }
+}
+
+const cleanMark = (path: string) => `${path}.clean`;
+
+/** The store's file as it is: a write to it changes the time, if not the size. */
+function fingerprint(path: string): string {
+  const { size, mtimeNs } = statSync(path, { bigint: true });
+  return JSON.stringify({ size: String(size), mtimeNs: String(mtimeNs) });
+}
+
+/** Whether the -wal holds anything. macOS's SQLite leaves it on a clean close, emptied; others remove it. */
+function walLeft(path: string): boolean {
+  return (statSync(`${path}-wal`, { throwIfNoEntry: false })?.size ?? 0) > 0;
+}
+
+/** Takes the mark of the last clean close away: why the store has to be checked, or undefined when it need not be. */
+function takeCleanMark(path: string, options: DeviceStoreOptions): string | undefined {
+  const mark = cleanMark(path);
+  try {
+    if (!existsSync(path)) return 'new';
+    if (!existsSync(mark)) return 'not closed cleanly';
+    const kept = readFileSync(mark, 'utf8');
+    (options.unlink ?? unlinkSync)(mark);
+    if (walLeft(path)) return 'a -wal is left';
+    return kept === fingerprint(path) ? undefined : 'the file is not as it was closed';
+  } catch (error) {
+    return `the clean mark cannot be used: ${messageOf(error)}`;
+  }
+}
+
+/** After the close. A mark that cannot be written only costs the next open its check. */
+function markClean(path: string, log: Logger): void {
+  try {
+    // Another connection (a reader) was open: the last writes are not in the file.
+    if (walLeft(path)) return log.info('the device store was closed with a -wal left; the next start checks it', { path });
+    const mark = cleanMark(path);
+    writeFileSync(`${mark}.tmp`, fingerprint(path), { mode: 0o600 });
+    renameSync(`${mark}.tmp`, mark);
+  } catch (error) {
+    log.warn('could not mark the device store as closed cleanly; the next start checks it', {
+      path,
+      problem: messageOf(error),
+    });
   }
 }
 
@@ -219,25 +294,28 @@ function availableBytes(path: string): number {
   return bavail * bsize;
 }
 
-function compactStore(client: Database, path: string, options: DeviceStoreOptions): void {
+/** false: it found the store damaged. It goes on as it is, and the next open checks it. */
+function compactStore(client: Database, path: string, options: DeviceStoreOptions): boolean {
   try {
     const { pages, free, size } = client
       .query(
         'SELECT page_count AS pages, freelist_count AS free, page_size AS size FROM pragma_page_count, pragma_freelist_count, pragma_page_size',
       )
       .get() as { pages: number; free: number; size: number };
-    if (free * 4 <= pages) return;
+    if (free * 4 <= pages) return true;
     const required = 2 * pages * size;
     const available = (options.availableBytes ?? availableBytes)(path);
     if (available < required) {
       options.log.warn('skipping device store VACUUM: insufficient disk space', { path, required, available });
-      return;
+      return true;
     }
     const start = performance.now();
     client.exec('VACUUM');
     options.log.info('vacuumed device store', { path, pages, free, ms: Math.round(performance.now() - start) });
+    return true;
   } catch (error) {
     options.log.warn('could not vacuum device store', { path, problem: messageOf(error) });
+    return !isCorrupt(error);
   }
 }
 

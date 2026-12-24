@@ -294,6 +294,84 @@ it('accepts integer context limits including non-round values without warnings',
   });
 });
 
+const checks = (yaml: string) => parsePreference('coordinator:\n  checks:\n    ' + yaml);
+
+it('reads the spans of the checks as a number and m, h or d', () => {
+  const units = { m: 1, h: 60, d: 24 * 60 };
+  const spans = {
+    task_after: [5, 24 * 60],
+    flag_every: [60, 24 * 60],
+    mute_task_max: [1, 30 * 24 * 60],
+    mute_flag_max: [1, 30 * 24 * 60],
+  } as const;
+  const file = fc.record({
+    name: fc.constantFrom('task_after', 'flag_every', 'mute_task_max', 'mute_flag_max'),
+    count: fc.integer({ min: 0, max: 50_000 }),
+    unit: fc.constantFrom('m', 'h', 'd'),
+  });
+  fc.assert(
+    fc.property(file, ({ name, count, unit }) => {
+      const minutes = count * units[unit];
+      const [least, most] = spans[name];
+      const { data, problems } = checks(`${name}: ${count}${unit}`);
+      if (count === 0 || minutes < least || minutes > most) {
+        expect(data).toBeNull();
+        expect(problems[0]).toMatchObject({ line: 3 });
+        return;
+      }
+      expect(problems).toEqual([]);
+      const made = effectivePreference([], { catalog, builtin: `coordinator: {checks: {${name}: ${count}${unit}}}`, appliedAt: 'x' });
+      const key = {
+        task_after: 'taskAfterMs',
+        flag_every: 'flagEveryMs',
+        mute_task_max: 'muteTaskMaxMs',
+        mute_flag_max: 'muteFlagMaxMs',
+      }[name];
+      const none = { taskAfterMs: null, flagEveryMs: null, muteTaskMaxMs: null, muteFlagMaxMs: null };
+      expect(made.router.checks).toEqual({ ...none, [key]: minutes * 60_000 });
+    }),
+  );
+});
+
+it.each(['20', '"20 m"', '20s', '1.5h', '-5m', '4m', '25h', '[20m]', 'true'])('rejects task_after %s on its line', (value) => {
+  const result = checks('task_after: ' + value);
+  expect(result.data).toBeNull();
+  expect(result.problems[0]?.line).toBe(3);
+});
+
+it('reads the working hours as they are written; none written, the default is left to the host', () => {
+  const made = (router: string) =>
+    effectivePreference([], { catalog, builtin: `coordinator: {${router}}`, appliedAt: 'x' }).router.workHours;
+  expect(made('work_hours: ["9:00-12:30", 22:00-02:00]')).toEqual(['9:00-12:30', '22:00-02:00']);
+  expect(made('work_hours: []')).toEqual([]);
+  expect(made('notify: false')).toBeNull();
+});
+
+it.each([
+  ['work_hours: 09:00-13:00', 2],
+  ['work_hours:', 2],
+  ['work_hours: [9]', 2],
+  ['work_hours:\n    - 09:00-13:00\n    - 15-23', 4],
+  ['work_hours:\n    - 09:00-09:00', 3],
+])('rejects %j on its line', (yaml, line) => {
+  const { data, problems } = parsePreference('coordinator:\n  ' + yaml);
+  expect(data).toBeNull();
+  expect(problems).toMatchObject([{ line, message: expect.stringContaining('09:00-13:00') }]);
+});
+
+it('keeps the working hours and the checks through a change made on the way', () => {
+  const builtin = 'coordinator: {models: [sonnet], work_hours: ["10:00-12:00"], checks: {flag_every: 2h}}';
+  const before = effectivePreference([], { catalog, builtin, appliedAt: 'x' });
+  const { router } = patchPreference(before, { router: { notify: true } }, catalog);
+  expect(router).toMatchObject({ notify: true, workHours: ['10:00-12:00'], checks: { flagEveryMs: 7_200_000 } });
+});
+
+it('warns of a name under checks it does not know, and keeps the rest', () => {
+  const { data, problems } = checks('task_afer: 10m\n    mute_task_max: 2h');
+  expect(data?.router?.checks).toEqual({ mute_task_max: '2h' });
+  expect(problems).toMatchObject([{ line: 3, warning: true }]);
+});
+
 it.each(['999', '10000001', '1234.5', '"350K"'])('rejects context_limit %s on its line', (value) => {
   const result = parsePreference('coordinator:\n  context_limit: ' + value);
   expect(result.data).toBeNull();

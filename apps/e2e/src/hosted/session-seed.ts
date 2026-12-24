@@ -25,6 +25,9 @@ for await (const line of createInterface({ input: process.stdin })) {
     case 'initialize':
       result({ userAgent: 'hosted-test/0.1.0' });
       break;
+    case 'getAuthStatus':
+      result({ authMethod: 'chatgpt', authToken: null, requiresOpenaiAuth: true });
+      break;
     case 'account/read':
       result({ account: { type: 'chatgpt' }, requiresOpenaiAuth: true });
       break;

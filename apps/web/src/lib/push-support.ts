@@ -12,6 +12,8 @@ export interface PushEnvironment {
   maxTouchPoints: number;
   /** Opened from the home screen (display-mode: standalone, or iOS's navigator.standalone). */
   standalone: boolean;
+  /** window.isSecureContext: at http:// on a LAN address the browser has none of the below. */
+  secure: boolean;
   hasServiceWorker: boolean;
   hasPushManager: boolean;
   hasNotification: boolean;
@@ -19,13 +21,16 @@ export interface PushEnvironment {
 }
 
 /**
+ * insecure: a page at an http:// address of the network, whose browser allows no notifications there;
  * ios_browser: an iPhone or iPad's web page, which gets notifications only once added to the home
  * screen; unsupported: a browser that never does; denied: the user refused the permission, which only
  * the system's settings give back; available: it can be turned on (or is on).
  */
-export type PushAvailability = 'ios_browser' | 'unsupported' | 'denied' | 'available';
+export type PushAvailability = 'insecure' | 'ios_browser' | 'unsupported' | 'denied' | 'available';
 
 export function pushAvailability(env: PushEnvironment): PushAvailability {
+  // First: on an iPhone, the home screen would not help at such an address.
+  if (!env.secure) return 'insecure';
   if (isIos(env.userAgent, env.maxTouchPoints) && !env.standalone) return 'ios_browser';
   if (!env.hasServiceWorker || !env.hasPushManager || !env.hasNotification) return 'unsupported';
   if (env.permission === 'denied') return 'denied';

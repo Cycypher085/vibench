@@ -3,7 +3,7 @@ import { startsOnDevice } from './engine.ts';
 import { API_VERSION, TUNNEL_VERSION } from '@vibench/connection/version';
 import type { Hello } from '@vibench/protocol';
 import { createHmac } from 'node:crypto';
-import { existsSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AdapterRegistry } from '../../src/agents/registry.ts';
 import { afterEach } from '@vibench/test-kit';
@@ -270,7 +270,6 @@ async function openTestServer(
         !options.url && config.claudeApiLoopback && config.relayStateDir
           ? join(config.relayStateDir, 'control.sock')
           : undefined;
-      if (ownerSocket) await waitFor(() => existsSync(ownerSocket), 'owner socket');
       const machine = options.machine ?? machineOf((options.hello?.dispatcher ?? loadFixture<Hello>('hello').dispatcher).id);
       machine.now = clock.now;
       machine.advance = (ms) => clock.advance(ms);

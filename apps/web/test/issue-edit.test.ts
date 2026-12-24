@@ -152,6 +152,7 @@ it('U1/U2 迟到移列被拒，重读卡片、列计数、详情和工作台', a
     const done = { ...closed, board: { categoryId: 'done' } };
     const reads = [
       [queryKeys.issues(base.projectId), [cached], [done]],
+      [queryKeys.issueRefs(base.projectId), [{ state: 'open' }], [{ state: 'done' }]],
       [queryKeys.projects, [{ categoryCounts: [{ categoryId: 'backlog', count: 1 }] }],
         [{ categoryCounts: [{ categoryId: 'done', count: 1 }] }]],
       [queryKeys.issue(base.id), cached, done],

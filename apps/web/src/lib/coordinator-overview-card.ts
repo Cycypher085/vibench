@@ -1,4 +1,11 @@
-import type { CoordinatorOverviewCard, CoordinatorOverviewText } from './api/types.ts';
+import type {
+  CoordinatorArtifact,
+  CoordinatorOverviewCard,
+  CoordinatorOverviewText,
+  CoordinatorReview,
+} from './api/types.ts';
+import { artifactId, namedArtifact, parseArtifactId } from './coordinator-artifacts.ts';
+import { heldTask, reviewOf, shelvedFiles, waitingFiles } from './coordinator-reviews.ts';
 import type { BlockRecap, ThreadEntry } from './coordinator-thread.ts';
 
 // Overview (kb/plans/2026-12-17-overview-command/index.md「界面」): what the card of a `/overview` draws, from what
@@ -20,6 +27,9 @@ export interface OverviewNow {
   }[];
   questions: readonly { n: number; status: string }[];
   flags: readonly { n: number; status: string }[];
+  /** Where the files the user was asked to review stand, and the files. */
+  reviews: readonly CoordinatorReview[];
+  artifacts: readonly CoordinatorArtifact[];
 }
 
 /** A stretch of the Router's words, or an ID in them with how it stands: `is` now (changed), `was` when written. */
@@ -56,6 +66,8 @@ export interface OverviewTaskRow {
   worker: string | null;
   /** Held up by something in 「等你的事」 that still waits. */
   you: boolean;
+  /** Held up by a file the user shelved. */
+  shelved: boolean;
   note: OverviewSaid | null;
   /** Prerequisites not through yet when written, that the note does not name. */
   deps: ({ n: number } & OverviewStatus)[];
@@ -84,9 +96,26 @@ export interface OverviewWait {
   off: boolean;
 }
 
+/** A file the user was asked to review: listed by the program, not in the Router's words. */
+export interface OverviewFile {
+  /** Its latest version. */
+  id: string;
+  title: string;
+  /** The Task it holds up. */
+  task: number | null;
+  /** It no longer waits: grey. */
+  off: boolean;
+  /** What the user did with it since; of one shelved, which version it was once there is a newer one. */
+  note: string | null;
+}
+
 export interface OverviewView {
   highlight: OverviewSaid | null;
   waiting: OverviewWait[];
+  /** In 「等你的事」 too, after the Router's. */
+  files: OverviewFile[];
+  /** 「你搁置的」. */
+  shelved: OverviewFile[];
   /** Every item in 「等你的事」 went grey. */
   settled: boolean;
   lines: OverviewLine[];
@@ -127,6 +156,62 @@ const ID = /(?<![a-zA-Z0-9_])(?:[TQDF]|A)[1-9]\d*(?:-\d+)?(?![a-zA-Z0-9_])/g;
 /** Sentences, each keeping what ends it. */
 export function overviewSentences(text: string): string[] {
   return text.split(/(?<=[。；！？])/u).filter((part) => part !== '');
+}
+
+const DEALT = { lgtm: '你点了 LGTM', comments: '你提了意见', withdrawn: '不用看了' };
+
+/**
+ * The files the card lists. The newest one goes by how they stand now, with those that waited when it was written
+ * and were dealt with since; an older one by what it saved.
+ */
+function overviewFiles(card: Card, now: OverviewNow, latest: boolean): Pick<OverviewView, 'files' | 'shelved'> {
+  const written = card.reviews ?? [];
+  const newer = (n: number, version: number, last: number) =>
+    version < last ? `你搁置的是 ${artifactId({ n, version })}，之后有新版` : null;
+  if (!latest) {
+    const statuses = new Map(card.tasks.map(({ n, status }) => [n, status]));
+    const listed = (state: 'waiting' | 'shelved') =>
+      written
+        .filter((each) => each.state === state)
+        .map(({ artifact, title, task, version }): OverviewFile => {
+          const key = parseArtifactId(artifact)!;
+          return {
+            id: artifact,
+            title,
+            task: task !== null && !over(statuses.get(task) ?? '') ? task : null,
+            off: false,
+            note: state === 'shelved' ? newer(key.n, version, key.version!) : null,
+          };
+        });
+    return { files: listed('waiting'), shelved: listed('shelved') };
+  }
+  const { reviews, artifacts, tasks } = now;
+  const holds = (artifact: CoordinatorArtifact) => {
+    const task = heldTask(artifact, tasks);
+    return task === null ? null : Number(task.slice(1));
+  };
+  const asked = written.filter(({ state }) => state === 'waiting').map(({ artifact }) => parseArtifactId(artifact)!.n);
+  const listed = new Set([...asked, ...waitingFiles(reviews, artifacts).map(({ review }) => review.n)]);
+  return {
+    files: [...listed].flatMap((n): OverviewFile[] => {
+      const state = reviewOf({ n }, reviews)?.state ?? 'withdrawn';
+      const artifact = namedArtifact(`A${n}`, artifacts);
+      if (!artifact || state === 'shelved') return [];
+      const file = { id: artifactId(artifact), title: artifact.title };
+      return [
+        state === 'waiting'
+          ? { ...file, task: holds(artifact), off: false, note: null }
+          : { ...file, task: null, off: true, note: DEALT[state] },
+      ];
+    }),
+    shelved: shelvedFiles(reviews, artifacts).map(({ artifact, review }) => ({
+      id: artifactId(artifact),
+      title: artifact.title,
+      task: holds(artifact),
+      off: false,
+      note: newer(review.n, review.version, artifact.version),
+    })),
+  };
 }
 
 /**
@@ -208,7 +293,12 @@ export function overviewView(card: Card, now: OverviewNow, { latest }: { latest:
       off,
     };
   });
-  const waits = new Set(waiting.filter((item) => !item.off).flatMap((item) => item.holds.map(({ n }) => n)));
+  const { files, shelved } = overviewFiles(card, now, latest);
+  const waits = new Set([
+    ...waiting.filter((item) => !item.off).flatMap((item) => item.holds.map(({ n }) => n)),
+    ...files.map(({ task }) => task),
+  ]);
+  const putOff = new Set(shelved.map(({ task }) => task));
 
   const taskRow = (n: number, part: Part | null): OverviewTaskRow => {
     const status = statusOf(n);
@@ -224,6 +314,7 @@ export function overviewView(card: Card, now: OverviewNow, { latest }: { latest:
       status,
       worker: then?.workers.at(-1) ?? null,
       you: waits.has(n) && !over(is),
+      shelved: putOff.has(n) && !over(is),
       note: part?.text
         ? say(part, { grey: status.was !== undefined ? true : undefined, deps: new Set(deps.filter(named)) })
         : null,
@@ -280,7 +371,8 @@ export function overviewView(card: Card, now: OverviewNow, { latest }: { latest:
             icon: task.status,
             status: { is: taskWord(task.status) },
             worker: task.workers.at(-1) ?? null,
-            you: false,
+            you: waits.has(task.n),
+            shelved: putOff.has(task.n),
             note: null,
             deps: task.dependsOn
               .filter((dep) => unfinished(current.get(dep)?.status ?? ''))
@@ -300,7 +392,9 @@ export function overviewView(card: Card, now: OverviewNow, { latest }: { latest:
   return {
     highlight: card.highlight ? say(card.highlight) : null,
     waiting,
-    settled: waiting.length > 0 && waiting.every((item) => item.off),
+    files,
+    shelved,
+    settled: waiting.length + files.length > 0 && [...waiting, ...files].every((item) => item.off),
     lines: raw === null ? card.lines.map((line) => lineOf(line.name, line.now, line.rows)) : [],
     raw,
     unplaced: raw === null ? listed(card.unplaced) : listed(card.tasks.map(({ n }) => n)),

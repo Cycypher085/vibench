@@ -323,7 +323,7 @@ it('validates message options, keeps refused uploads, and reactivates only an ex
 
   expect(call('archive_worker', { name: workerName }).ok).toBe(true);
   const archived = await detail();
-  expect(archived.workers).toMatchObject([{ status: 'archived' }]);
+  expect(archived.workers).toMatchObject([{ status: 'archived', archivedAt: expect.any(String) }]);
   expect(archived.workerStates).toMatchObject([{ takeover: null, interruptible: false }]);
   const before = await thread();
   expect(await say({ text: 'Hi', to: workerName })).toMatchObject(error(409, 'coordinator_worker_archived'));
@@ -354,7 +354,7 @@ it('validates message options, keeps refused uploads, and reactivates only an ex
       },
     },
   });
-  expect((await detail()).workers).toMatchObject([{ status: 'active', currentSession: { id: worker } }]);
+  expect((await detail()).workers).toMatchObject([{ status: 'active', archivedAt: null, currentSession: { id: worker } }]);
   expect(await thread()).toContainEqual(
     expect.objectContaining({
       kind: 'system.event',

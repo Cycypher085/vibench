@@ -5,6 +5,7 @@ import { admit, capacity, plan, publicState } from './queue.ts';
 import { act, check, drainNotices, lookup } from './notices.ts';
 import { authorizeTrial, isPublic, reserve } from './trial.ts';
 import { ack, authenticate, claim } from './sync.ts';
+import { authorizeExport, exportAnswers } from './export-route.ts';
 import { configuredNotices, configuredTemplate, drain } from './mail.ts';
 
 const max = 8192;
@@ -19,10 +20,13 @@ async function route(request: Request, env: Env, settings: Settings) {
   const { pathname: path, search } = new URL(request.url);
   const sync = ['/access/claim', '/access/ack', '/access/admit', '/access/capacity'].includes(path);
   const own = ['/survey/lookup', '/survey/status', '/survey/act', '/survey/capacity'].includes(path);
-  if (!sync && !own && path !== '/survey/submit' && path !== '/survey/resend') return status(404);
+  const exporting = path === '/survey/export';
+  if (!sync && !own && !exporting && path !== '/survey/submit' && path !== '/survey/resend') return status(404);
   if (request.method !== 'POST') return status(405);
+  // Closed (404) before anything else is looked at, so a caller without the token learns nothing.
+  if (exporting && !(await authorizeExport(env, request))) return status(404);
   if (search) return status(400);
-  if (!sync) {
+  if (!sync && !exporting) {
     if (request.headers.get('origin') !== new URL(request.url).origin) return status(403);
     const key = request.headers.get('cf-connecting-ip') || 'local';
     if (!(await env.LIMIT.limit({ key })).success) return status(429);
@@ -45,6 +49,10 @@ async function route(request: Request, env: Env, settings: Settings) {
     if (error) return error;
   }
   const data = JSON.parse(raw);
+  if (exporting)
+    return data && typeof data === 'object' && !Array.isArray(data) && !Object.keys(data).length
+      ? exportAnswers(env, settings)
+      : status(400);
   if (sync) {
     if (data?.version !== 1) return status(400);
     if (path === '/access/ack') return ack(env, data, settings);

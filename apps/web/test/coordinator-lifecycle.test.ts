@@ -208,11 +208,51 @@ describe('endConfirm：End 的确认', () => {
         '还有 2 个 Worker 在工作，会被停下：search-api、search-web。Coordinator 这一轮和排着的话也停在这里。',
         'end 之后只能看，不能说话。Reopen 能接着做，session 按需回来。',
       ],
+      interrupts: true,
     });
     expect(endConfirm([worker('a', idle(at(9)))], false).lines).toEqual([
       'end 之后只能看，不能说话。Reopen 能接着做，session 按需回来。',
     ]);
     expect(endConfirm([], true).lines[0]).toBe('Coordinator 这一轮和排着的话停在这里。');
+  });
+
+  const now = new Date(2026, 11, 3, 15, 0);
+  const due = (dueAt: Date, text: string) => ({ id: text, dueAt: dueAt.toISOString(), text });
+  const CI = due(new Date(2026, 11, 23, 9, 30), '看 CI 修好没有');
+  const listed = (workers: ReturnType<typeof worker>[], busy: boolean, reminders: ReturnType<typeof due>[] = []) =>
+    endConfirm(workers, busy, { reminders, now, words: '结束' });
+  const last = '结束之后只能看，不能说话。重新打开能接着做。';
+
+  it('列表里：什么都不会打断就不用确认，三种情况各说一段', () => {
+    expect(listed([worker('a', idle(at(9)))], false)).toEqual({ working: [], lines: [last], interrupts: false });
+    expect(listed([worker('a', working(at(9)))], false)).toMatchObject({
+      lines: ['还有 1 个 Worker 在工作，会被停下：a。', last],
+      interrupts: true,
+    });
+    expect(listed([], true)).toMatchObject({
+      lines: ['Coordinator 这一轮和排着的话停在这里。', last],
+      interrupts: true,
+    });
+    expect(listed([], false, [CI])).toMatchObject({
+      lines: ['定在 12月23日 09:30 的提醒不会响：「看 CI 修好没有」。', last],
+      interrupts: true,
+    });
+    expect(listed([worker('a', working(at(9)))], true, [CI]).lines).toEqual([
+      '还有 1 个 Worker 在工作，会被停下：a。Coordinator 这一轮和排着的话也停在这里。',
+      '定在 12月23日 09:30 的提醒不会响：「看 CI 修好没有」。',
+      last,
+    ]);
+  });
+
+  it('几个提醒写最近的一个；内容只引第一行，太长就截断，不切开表情', () => {
+    const today = due(new Date(2026, 11, 3, 18, 5), '\n  问一下 review  \n第二行');
+    expect(listed([], false, [today, CI, CI]).lines[0]).toBe(
+      '定在 18:05 的提醒不会响：「问一下 review」。另外还有 2 个。',
+    );
+    const long = due(new Date(2026, 11, 3, 18, 5), '🔍'.repeat(41));
+    expect(listed([], false, [long]).lines[0]).toBe(`定在 18:05 的提醒不会响：「${'🔍'.repeat(40)}…」。`);
+    const fits = due(new Date(2026, 11, 3, 18, 5), '🔍'.repeat(40));
+    expect(listed([], false, [fits]).lines[0]).toBe(`定在 18:05 的提醒不会响：「${'🔍'.repeat(40)}」。`);
   });
 });
 

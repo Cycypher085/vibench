@@ -1,11 +1,13 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
-import { overviewCorrection, overviewRead, overviewWords } from '@vibench/prompts';
+import { overviewCorrection, overviewRead, overviewWords, reviewLine } from '@vibench/prompts';
 import type { Tx } from '../host.ts';
-import type { OverviewCard, OverviewText } from '../types.ts';
+import type { OverviewCard, OverviewReview, OverviewText } from '../types.ts';
 import { crdEntries as e } from '../schema.ts';
 import { visibleToRouter } from '../entries.ts';
 import { entryId, isEntryId } from '../entry-id.ts';
 import { allArtifacts, artifactId, parseArtifactId } from './artifacts.ts';
+import { artifactAbout } from './artifact-about.ts';
+import { latestVersion, reviewRows } from './reviews.ts';
 import { allTasks, taskWorkers } from './tasks.ts';
 import { localTime, recapObjects } from './recap.ts';
 import { parse, check, merge, parseWaiting } from './overview-text.ts';
@@ -41,6 +43,9 @@ export function readOverview(tx: Tx, id: string) {
   const describe = (n: number) => `T${n} ${current.get(n)?.title} (${statuses.get(n)} → ${current.get(n)?.status})`;
   const items = [
     ...card.waiting.map((r) => [...r.tasks.map((n) => 'T' + n), r.text].join(' ')),
+    ...(card.reviews ?? []).map((r) =>
+      reviewLine({ id: r.artifact, title: r.title, state: r.state, task: r.task === null ? null : 'T' + r.task }),
+    ),
     ...card.lines.flatMap((l) => [
       [l.name, l.now?.text].filter(Boolean).join(' · '),
       ...l.rows.map((r) => [...r.tasks.map(describe), r.text].filter(Boolean).join(' · ')),
@@ -51,6 +56,16 @@ export function readOverview(tx: Tx, id: string) {
     ids: [entryId(row.seq)],
     text: overviewRead([localTime(row.at), card.highlight?.text, card.raw].filter(Boolean).join(' · '), items),
   };
+}
+/** The files waiting for the user and those they shelved, as they stand while the card is written. */
+function reviewsNow(tx: Tx, id: string): OverviewReview[] {
+  const about = artifactAbout(tx, id);
+  return reviewRows(tx, id).flatMap(({ n, state, version }) => {
+    if (state !== 'waiting' && state !== 'shelved') return [];
+    const latest = latestVersion(tx, id, n);
+    const task = about(latest)?.task ?? null;
+    return [{ artifact: artifactId(n, latest.version), state, version, title: latest.title, task }];
+  });
 }
 function citations(tx: Tx, id: string) {
   const objects = recapObjects(tx, id);
@@ -106,6 +121,7 @@ export function writeOverview(
     waiting: waiting.map(mark),
     lines: raw ? [] : lines.map((l) => ({ name: l.name, now: l.now ? mark(l.now) : null, rows: l.rows.map(mark) })),
     unplaced: missing.map((t) => t.n),
+    reviews: reviewsNow(tx, id),
     ...(raw ? { raw: [base?.raw, args.lines].filter(Boolean).join('\n') } : {}),
     ...(returned ? { returned: true } : {}),
     tasks: tasks.map(({ n, status }) => ({ n, status, workers: taskWorkers(tx, id, n) })),

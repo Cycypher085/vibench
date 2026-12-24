@@ -37,6 +37,7 @@ describe('plistContent', () => {
       Label: 'com.vibench.server',
       ProgramArguments: [`${home}/bin/vibench`, 'service-run', 'server'],
       WorkingDirectory: home,
+      ProcessType: 'Interactive',
       EnvironmentVariables: { HOME: osHome, PATH },
       RunAtLoad: true,
       KeepAlive: true,
@@ -55,7 +56,9 @@ describe('plistContent', () => {
     expect(plist).toMatchObject({
       Label: 'com.vibench.dispatcher',
       ProgramArguments: [`${home}/bin/vibench`, 'service-run', 'dispatcher'],
-      EnvironmentVariables: { HOME: osHome, PATH, VIBENCH_HOME: home },
+      ProcessType: 'Interactive',
+      // Tells the Dispatcher that its job is Interactive, so that the commands Agents run go one step lower.
+      EnvironmentVariables: { HOME: osHome, PATH, VIBENCH_HOME: home, VIBENCH_PROCESS_TYPE: 'Interactive' },
       ExitTimeOut: 15,
       StandardOutPath: `${home}/logs/launchd-dispatcher.log`,
     });

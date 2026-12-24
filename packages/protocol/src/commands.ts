@@ -79,6 +79,28 @@ export const agentInspectionSchema = z.object({
 export type AgentInspection = z.infer<typeof agentInspectionSchema>;
 export type AgentModel = z.infer<typeof agentModelSchema>;
 
+/** agent.version and agent.update (v47). */
+export const agentMaintenancePayload = z.object({ agent: agentIdSchema });
+export const agentVersionResult = z.object({
+  agent: agentIdSchema,
+  /** null: the Agent is not installed. */
+  current: z.string().min(1).nullable(),
+  /** The newest version its installer publishes, read without installing it. null: not known, error says why. */
+  latest: z.string().min(1).nullable(),
+  error: errorSchema.optional(),
+});
+export type AgentVersionReport = z.infer<typeof agentVersionResult>;
+export const agentUpdateResult = z.object({
+  agent: agentIdSchema,
+  /** null: the command line there was did not say its version. */
+  before: z.string().min(1).nullable(),
+  /** The same as before when it was the latest already. */
+  after: z.string().min(1).nullable(),
+  /** The end of what the update command printed, 4 KB of UTF-8 at most. */
+  output: z.string().max(4096),
+});
+export type AgentUpdateReport = z.infer<typeof agentUpdateResult>;
+
 export const permissionId = z.enum([
   'full_disk_access',
   'accessibility',
@@ -722,6 +744,8 @@ export const commandSchema = z.discriminatedUnion('name', [
   command('permission.request', permissionRequestPayload),
   command('device.check', deviceCheckPayload),
   command('agent.inspect', agentInspectPayload),
+  command('agent.version', agentMaintenancePayload),
+  command('agent.update', agentMaintenancePayload),
   command('repo.changes', repoChangesPayload),
   command('repo.commits', repoCommitsPayload),
   command('repo.status', repoStatusPayload),
@@ -777,6 +801,8 @@ export const COMMAND_NAMES = [
   'permission.request',
   'device.check',
   'agent.inspect',
+  'agent.version',
+  'agent.update',
   'repo.changes',
   'repo.commits',
   'repo.status',
@@ -819,6 +845,8 @@ export const successResultSchema = z.discriminatedUnion('name', [
   success('permission.request', permissionRequestResult),
   success('device.check', deviceCheckResult),
   success('agent.inspect', agentInspectionSchema),
+  success('agent.version', agentVersionResult),
+  success('agent.update', agentUpdateResult),
   success('repo.changes', repoChangesResult),
   success('repo.commits', repoCommitsResult),
   success('repo.status', repoStatusResult),

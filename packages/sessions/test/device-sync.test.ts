@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from '@vibench/test-kit';
+import { describe, expect, it } from '@vibench/test-kit';
 import type { CommandPayload } from '@vibench/protocol';
 import type { LocalCommandPayload } from '../src/runner.ts';
 import type { DeviceCommandName } from '../src/device/sync.ts';
@@ -9,7 +9,6 @@ import {
   eventFrames,
   input,
   openOf,
-  removeCopies,
   replicaFrames,
   replicaRows,
   started,
@@ -18,12 +17,11 @@ import {
   world,
   type World,
 } from './support/device.ts';
+import { AUTO } from './support/host.ts';
 
 // The device's side of the sessions (sessions-on-device.md step 6「验」), against a server that answers by
 // script (support/replica-server.ts): the four commands once by their keys, going over the welcome when the
 // device connects (question 3), the Claude API keys of the starts (D19) and the retention periods.
-
-afterAll(removeCopies);
 
 const DAY = 24 * 60 * 60_000;
 
@@ -702,5 +700,57 @@ describe('the clean-up of events after 7 days and commands after 30 days', () =>
     await turn(w, 'as_1', [again], 'back');
     expect(w.device.sessions.input('as_1', again)?.delivery).toBe('delivered');
     expect(count(w, 'as_events', 'as_1')).toBeGreaterThan(0);
+  });
+
+  it('after a restart the first one waits until nothing is on its way back, then is done once; the next a day later', async () => {
+    const cleared: unknown[] = [];
+    const log = { info: (message: string, data?: unknown) => void (message === 'cleared old raw events' && cleared.push(data)), warn() {}, error() {} };
+    const w = await world({ log });
+    w.connect();
+    await w.settle();
+    for (const id of ['as_old', 'as_later']) {
+      await started(w, id);
+      w.device.command('sessions.stop', { sessionId: id, commandId: w.uuid() });
+      await w.settle();
+      w.emit(id, [claude.ended('stopped')]);
+      await w.settle();
+      if (id === 'as_old') await w.tick(DAY);
+    }
+    for (const id of ['as_1', 'as_2']) {
+      await started(w, id, { options: { autoInput: AUTO } });
+      input(w, id, w.uuid());
+      await w.settle();
+    }
+    // as_old ended over 7 days ago, as_later an hour short of it; as_1 and as_2 were at work when the device went down.
+    w.store.client.exec(`UPDATE as_sessions SET ended_at = '${new Date(w.clock.now().getTime() - 8 * DAY).toISOString()}' WHERE id = 'as_old'`);
+    w.store.client.exec(`UPDATE as_sessions SET ended_at = '${new Date(w.clock.now().getTime() - 7 * DAY + 3_600_000).toISOString()}' WHERE id = 'as_later'`);
+    cleared.length = 0;
+    w.restart();
+    const back = () => w.store.client.prepare("SELECT id FROM as_sessions WHERE recovering IS NOT NULL OR status = 'starting'").all().length;
+    // Before the server is there: both are held in the queue.
+    await w.tick(1000);
+    await w.tick(1000);
+    expect(back()).toBe(2);
+    expect(count(w, 'as_events', 'as_old')).toBeGreaterThan(0);
+    w.connect();
+    await w.settle();
+    for (const left of [2, 1]) {
+      await w.tick(1000);
+      // The start that is out has no outcome yet, the other waits behind it.
+      expect(back()).toBe(left);
+      expect(count(w, 'as_events', 'as_old')).toBeGreaterThan(0);
+      const [{ id }] = w.store.client.prepare("SELECT id FROM as_sessions WHERE status = 'starting'").all() as [{ id: string }];
+      w.emit(id, [claude.started()]);
+      await w.settle();
+    }
+    expect(back()).toBe(0);
+    await w.tick(1000);
+    expect(count(w, 'as_events', 'as_old')).toBe(0);
+    expect(cleared).toHaveLength(1);
+    await w.tick(DAY - 60_000);
+    expect(count(w, 'as_events', 'as_later')).toBeGreaterThan(0);
+    await w.tick(60_000);
+    expect(count(w, 'as_events', 'as_later')).toBe(0);
+    expect(cleared).toHaveLength(2);
   });
 });

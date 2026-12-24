@@ -1,10 +1,27 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import type { AgentInspection, JsonObject, McpServer, ResumeHandle, SessionImage } from '@vibench/protocol';
+import { homedir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import type {
+  AgentInspection,
+  AgentUpdateReport,
+  AgentVersionReport,
+  JsonObject,
+  McpServer,
+  ResumeHandle,
+  SessionImage,
+} from '@vibench/protocol';
 import { CommandError } from '../../errors.ts';
+import type { Logger } from '../../log.ts';
+import type { RecordProcess } from '../../orphans.ts';
+import { agentEnvironment } from '../environment.ts';
 import type { AgentDriver, AgentSession, EventListener, OpenOptions } from '../interface.ts';
 import { DriverStartError } from '../interface.ts';
+import { killGuard } from '../kill-guard.ts';
+import { agentVersion, updateAgent, type CommandLine } from '../maintenance.ts';
 import { assertMcpCredentials } from '../mcp.ts';
+import { codexReleases } from '../releases.ts';
+import { startRecorded } from '../run-command.ts';
 import { RpcError, StdioTransport, type ProcessExit, type RpcTransport, type TransportFactory } from './transport.ts';
 import {
   readLifecycle,
@@ -14,42 +31,55 @@ import {
   type NativeMessage,
   type NativeQuestion,
 } from './contracts.ts';
-import { inspectAccount, checkOpenedThread, initialize, modelDirectory, openThread, rpcFailure } from './handshake.ts';
+import { asked, checkOpenedThread, commandPath, initialize, openThread, rpcFailure } from './handshake.ts';
+import { CodexInspector } from './inspect.ts';
 
 export class CodexDriver implements AgentDriver {
   readonly agent = 'codex' as const;
+  private readonly inspector: CodexInspector;
+
   constructor(
     private readonly path: () => string | undefined,
     private readonly factory: TransportFactory = (path, handlers, env, config) =>
       new StdioTransport(path, handlers, env, undefined, undefined, config),
-  ) {}
+    /** For the processes of version and update; the app-server's are the factory's. */
+    private readonly record?: RecordProcess,
+    /** Where the latest version is published; tests give their own. */
+    private readonly releases?: string,
+    accountWaitMs?: number,
+    /** Where the pkill and killall of the sessions are kept (kill-guard.ts); without it they are the system's. */
+    private readonly guards?: { log: Logger; stateDir: string },
+  ) {
+    this.inspector = new CodexInspector(path, factory, accountWaitMs);
+  }
 
-  async inspect(signal: AbortSignal): Promise<AgentInspection> {
-    const path = this.path();
-    if (!path) return notInstalled('codex was not found; set codex_path');
-    let rpc: RpcTransport | undefined;
-    try {
-      rpc = this.factory(path, { message: () => {}, exit: () => {} });
-      const version = await initialize(rpc, signal);
-      const { authenticated: isAuthenticated, account } = await inspectAccount(rpc, signal);
-      const models = await modelDirectory(rpc, signal);
-      return {
-        agent: this.agent,
-        installed: true,
-        version,
-        authenticated: isAuthenticated,
-        account,
-        models,
-        ...(!isAuthenticated
-          ? { error: { code: 'agent_not_authenticated', message: 'Run codex login on the device' } }
-          : {}),
-      };
-    } catch (error) {
-      if (error instanceof CommandError && error.code === 'agent_not_found') return notInstalled(error.message);
-      throw error;
-    } finally {
-      await rpc?.close();
-    }
+  version(signal: AbortSignal): Promise<AgentVersionReport> {
+    return agentVersion(this.commandLine(), signal);
+  }
+
+  update(signal: AbortSignal): Promise<AgentUpdateReport> {
+    return updateAgent(this.commandLine(), signal);
+  }
+
+  private commandLine(): CommandLine {
+    const inherited = agentEnvironment();
+    // Its installer writes to the user's shell profile when the directory it installs into is not on PATH.
+    const installDir = inherited.CODEX_INSTALL_DIR || join(inherited.HOME || homedir(), '.local', 'bin');
+    return {
+      agent: this.agent,
+      path: this.path(),
+      start: startRecorded(this.agent, this.record),
+      env: { ...inherited, PATH: [inherited.PATH, installDir].filter(Boolean).join(delimiter) },
+      latest: codexReleases(this.releases),
+    };
+  }
+
+  inspect(signal: AbortSignal): Promise<AgentInspection> {
+    return this.inspector.inspect(signal);
+  }
+
+  close(): Promise<void> {
+    return this.inspector.close();
   }
 
   assertSupported(options: OpenOptions): void {
@@ -76,7 +106,15 @@ export class CodexDriver implements AgentDriver {
     assertMcpCredentials(options.mcpServers, options.env);
     const path = this.path();
     if (!path) throw new CommandError('agent_not_found', 'codex was not found; set codex_path');
-    const session = new CodexSession(path, this.factory, options, listener);
+    const guard = this.guards && killGuard(agentEnvironment(options.env), this.guards.log, this.guards.stateDir);
+    const session = new CodexSession(
+      path,
+      this.factory,
+      guard?.PATH === undefined ? options : { ...options, env: { ...options.env, ...guard } },
+      listener,
+      guard?.PATH?.split(delimiter)[0],
+      this.guards?.log,
+    );
     try {
       await session.open(resumeId);
       return session;
@@ -111,16 +149,6 @@ export function mcpConfigArgs(servers: readonly McpServer[] | undefined, timeout
     // Behind the MCP relay: Codex's own limit (300 s) would cut a held call.
     ...(timeoutMs !== undefined ? ['-c', `mcp_servers.${server.name}.tool_timeout_sec=${Math.ceil(timeoutMs / 1000)}`] : []),
   ]);
-}
-
-function notInstalled(message: string): AgentInspection {
-  return {
-    agent: 'codex',
-    installed: false,
-    authenticated: false,
-    models: [],
-    error: { code: 'agent_not_found', message },
-  };
 }
 
 interface PendingRequest {
@@ -168,6 +196,9 @@ class CodexSession implements AgentSession {
     factory: TransportFactory,
     private readonly options: OpenOptions,
     private readonly listener: EventListener,
+    /** The directory of the session's own pkill and killall, first on the PATH of the process. */
+    private readonly guardDir?: string,
+    private readonly log?: Logger,
   ) {
     this.rpc = factory(
       path,
@@ -178,9 +209,17 @@ class CodexSession implements AgentSession {
     if (this.rpc.pid) this.listener({ type: 'spawned', pid: this.rpc.pid });
   }
 
+  /** Only for a session that runs commands, and has a pkill of its own for them. */
+  private async commandPath(): Promise<string | undefined> {
+    if (this.guardDir === undefined || this.options.builtinTools === 'none') return undefined;
+    const path = await commandPath(this.rpc, this.guardDir, this.options.signal);
+    if (path === undefined) this.log?.warn('pkill and killall of this session are not guarded', { codex: 'no PATH with them' });
+    return path;
+  }
+
   async open(resumeId?: string): Promise<void> {
     await initialize(this.rpc, this.options.signal);
-    const opened = await openThread(this.rpc, this.options, resumeId);
+    const opened = await openThread(this.rpc, this.options, resumeId, asked(this.commandPath()));
     if (this.closed) throw new CommandError('agent_disconnected', 'Codex exited while opening');
     checkOpenedThread(opened, this.options, resumeId);
     this.threadId = opened.thread.id;

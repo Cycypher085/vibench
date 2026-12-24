@@ -1,6 +1,104 @@
-/** API 158. Installed Web listener only, before routing and version checks. */
+/**
+ * API 185 (kb/plans/2026-12-22-instant-send/index.md). The one write a client sends again by itself: a message to a
+ * Coordinator or one of its Workers, told apart by the name the sender gave it.
+ */
+export const API_SEND_ID = {
+  request: 'POST /coordinators/:id/messages sendId?, 1-64 characters, the sender makes it, one per Coordinator',
+  again:
+    'a sendId already in the Thread writes nothing and answers with that entry, whatever changed since: ended, takeover, reactivate, attachments taken by the first',
+  entry: 'user.message sendId?, also on truncated previews; absent when sent without one',
+} as const;
+
+/** API 180 (kb/plans/2026-12-22-coordinator-self-check.md). Every unfinished Task is checked on its own. */
+export const API_TASK_CHECK = {
+  record:
+    'system.event task_check { tasks: { id, status, since, count, workers: { name, state: idle|error|waiting }[], assigned, dependsOn }[] }, expects act, links the Tasks and Workers',
+  mute: 'checkMute { until, reason } or null on tasks[] of the detail, the Task detail and flags[]; null once until has passed',
+  tool: 'router.call mute_check { id: T<n>|F<n>, minutes, reason }',
+  preference: 'router.checks? { taskAfterMs, muteTaskMaxMs, muteFlagMaxMs } in ms, null the default; absent in older snapshots',
+} as const;
+
+/** API 184 (the same plan). The open Flags are looked at in the working hours. */
+export const API_FLAG_CHECK = {
+  record:
+    'system.event flag_check { everyMs, flags: { id, openedAt, updatedAt, stale, finished: { id, status }[] }[] }, expects act, links the Flags; none when a look finds nothing',
+  preference:
+    'router.workHours? string[] as written, null the default; router.checks.flagEveryMs? in ms, null the default; absent in older snapshots',
+  meta: 'meta.checks { workHours, taskAfterMs, flagEveryMs, muteTaskMaxMs, muteFlagMaxMs }: in force now, the file’s or the defaults; hours in the zone of the host',
+} as const;
+
+/** API 190 (#177). What of a group the user cannot answer any more is left out of the line that says it waits. */
+export const API_GROUP_WAITING = {
+  attention:
+    'question of GET /coordinators, coordinator.updated and GET /deck/attention: n, question, impact, forWorker of the first still open; count of those still open; askedEntry and since of the group',
+  deck: 'firstN, lastN: the first and the last still open',
+} as const;
+
+/** API 191 (kb/plans/2026-12-23-issue-default-model/index.md, #155). A model kept as a name without a version. */
+export const API_LATEST_MODEL = {
+  names: 'opus, sonnet: the newest model of that name on the device, chosen as a session opens; kept and returned as written',
+  directory:
+    'AgentEntry.latest? { opus?, sonnet? }: the id each names in this entry’s models now; Claude only, absent with none',
+  mayName: [
+    'Issue.run.model, choices.model of GET /api/issue-choices, settings.model of GET /api/side-agent-settings',
+    'selection.model of a merge, rebase or template preview',
+  ],
+  defaults: {
+    createIssue: 'model opus when omitted',
+    execute: 'claude, opus, xhigh; the model’s highest effort without xhigh',
+    reporter: 'claude, sonnet, effort null',
+  },
+  session: 'model stays the id it opened with',
+} as const;
+
+/** API 189 (kb/plans/2026-12-23-quota-alert.md). A 7-day quota below a line of the file is told to the Router once. */
+export const API_QUOTA_ALERT = {
+  records: [
+    'system.event quota_alert { agent, window, left, below, resetsAt, instructions }, expects info, once until it recovers; window is the quota’s own name, 7 days only; left a whole percentage, 0 used up',
+    'system.event quota_recovered { agent, window, below, alertSeq }, expects info: reset, or back at the line',
+    'system.event quota_alerts_switched { on, by: user id, inForce: { agent, window, below, alertSeq }[] }: to router, expects info when turned off with some in force; else to null, expects null, inForce []',
+  ],
+  preference: 'quotaAlerts? { agent, below, instructions }[] of the file used, [] none; absent in older snapshots; agent and below together are unique',
+  meta: 'meta.features.quota_alerts, default true, also without rules; kept when the preference changes',
+  deck: 'quotaAlerts on|off of a row, ended ones too; null: no rules',
+  patch:
+    'PATCH /api/coordinators/:id { title?, quotaAlerts? }, at least one; a refused title changes neither; the same setting writes nothing; 409 coordinator_ended',
+} as const;
+
+/** API 177 (kb/plans/2026-12-22-background-wait-check.md). A Worker with its turn over is asked about its background tasks. */
+export const API_WAIT_CHECK = {
+  record:
+    'system.event worker_wait_check { worker, session, count, oldestSince, tasks, backgroundTaskDetails }, expects info, inputSession is the session asked',
+  messageOrigin: 'coordinator_wait_check',
+  stalled:
+    'line turn on workerStates[].stalled: only background tasks run and the oldest, begun at since, is past the first check. No silent line while only background tasks run',
+} as const;
+
+/** API 176. The agent of a session gets no answer from the model and tries again by itself. */
+export const API_SESSION_RETRY = {
+  fields: ['Session.retrying', 'workerStates[].retrying', 'archivedWorkerStates[].retrying', 'router.retrying'],
+  shape: '{ cause, since } or null',
+  cause: { unreachable: 'nothing answered', overloaded: 'the model has no room', error: 'an error came back' },
+  since: 'the first report of it since the model last answered; another cause keeps it',
+  cleared: "by the model's next answer, the turn's end and the process's end; null for read-only sessions",
+  agents: ['codex'],
+} as const;
+
+/** API 176. GET /api/projects/:projectId/issues/refs: access and errors as the full list's. */
+export const API_ISSUE_REFS = {
+  response: 'IssueRefsResponse: every Issue of the project, closed ones too, the highest number first',
+  summary: 'the description up to 200 UTF-16 code units, cut before the grapheme cluster that would pass them',
+} as const;
+
+/** API 164. GET /api/auth/methods, anonymous. */
+export const API_AUTH_METHODS = {
+  accountMissing: 'local entrance: true while the database has no user; device channel: always false, never read',
+} as const;
+
+/** API 168. Installed Web listener only, before routing and version checks. */
 export const API_WEB_ENTRY = {
-  hosts: 'localhost or 127.0.0.1 at actual HTTP port, configured Portless name.localhost at HTTPS 443 only',
+  hosts:
+    'localhost or 127.0.0.1 at actual HTTP port, configured Portless name.localhost at HTTPS 443, configured LAN IPv4 at actual HTTP port on LAN listener only',
   forbidden: '403 web_host_forbidden, no-store, both version headers, HEAD without body',
 } as const;
 
@@ -48,6 +146,9 @@ export const API_DEVICE_PERMISSIONS = {
   routes: ['POST /api/devices/:id/permissions/check', 'POST /api/devices/:id/permissions/:permission/request'],
   automation:
     'permission=automation sends permission.request for each ungranted target (finder, system_events); mode=settings opens once; screen_locked short-circuits',
+  /** API 166. It was always unknown, and a request never answered already_granted. */
+  localNetwork:
+    'local_network in items is granted, denied or not_determined as macOS recorded it, unknown when the record cannot be read; a request answers already_granted when granted and settings_opened when denied',
   outcomes: ['already_granted', 'prompted', 'settings_opened', 'screen_locked', 'unavailable'],
   modes: ['ask', 'settings'],
   setupGuide:
@@ -90,16 +191,40 @@ export const API_SETUP_GUIDE = {
 export const API_COORDINATOR_OVERVIEW = {
   overview:
     'GET /api/coordinators/:id?have=part.digest,... returns CoordinatorOverviewRead with all digests and only changed parts. Ignore unknown names, reject malformed have with 400.',
-  task: 'GET /api/coordinators/:id/tasks/:n returns CoordinatorTaskDetail or 404. Overviews include summary and latestNote only. Worker message previews use the first line, up to 200 code points.',
+  task: 'API 173: GET /api/coordinators/:id/tasks/:n returns CoordinatorTaskDetail or 404. Overviews replace content and notes with summary and latestNote. Both include evidence and approval (null unless done, then kind independent/user/self/coordinator, by Worker name or null, staleSince first visible later implementation turn seq or null). Worker message previews use the first line, up to 200 code points.',
+  questions:
+    'API 183: about of each Question is {worker, task} as they stood when it was asked or proposed: forWorker, else the one Worker with a reply in the batch it was asked from (null for none or several), and its Task then as Artifact about reads it. GET /api/coordinators/:id/question-groups/:group (askedEntry) returns CoordinatorQuestionGroupDetail or 404: askedAt null while proposed, answer null without a submission.',
   tunnel:
     'Accept-Encoding: gzip opts into Content-Encoding: gzip without Content-Length for allowlisted tunnel GET 200 JSON responses of at least 1024 bytes (Coordinator, session, Issue, project, Deck).',
 } as const;
 
 /** API 132: Worker background tasks in the Thread. */
 export const API_WORKER_BACKGROUND_TASKS = {
-  records: ['worker.turn_end', 'worker_stalled'],
+  records: ['worker.turn_end', 'worker_stalled', 'worker_wait_check'],
   backgroundTaskDetails:
     'optional array of {description: string | null, startedAt: ISO, timedOut: boolean}. No description during takeover or after private attachments.',
+  output:
+    'API 179: each may also have taskType, command (first line, up to 200 characters), outputPath, outputBytes and outputAt (ISO), as they were when the record was written. Absent: not known. command and outputPath are absent where description is null.',
+} as const;
+
+/** API 167: the installed and the latest version of the Agents on a device, and their own update commands. */
+export const API_AGENT_VERSIONS = {
+  versions:
+    'GET /api/devices/:id/agents/versions returns {versions: AgentVersion[]}, one for each Agent. Asks the device when the last answer is older than 10 minutes (1 minute for one without a latest version) or another version was seen since; not while it is offline, Claude is paused or the Agent is being updated.',
+  sessions: 'sessions of the Agent with a process in the last monitor.state sample',
+  appUpdates:
+    'API 181: error.code agent_update_unsupported of a version, latest null: the command line is inside the app its message names, which updates it. An update of it fails with the same code and nothing is run.',
+  update:
+    'POST /api/devices/:id/agents/:agent/update returns 202 {version: AgentVersion} with update.state running. When it succeeds the models are checked again before the state is idle.',
+  failed:
+    "update {state: 'failed', at, output, error}: output is at most 4 KB; kept until the next update, in memory. What the device answers is here and not a status of the POST, also agent_not_found. After dispatcher_disconnected and command_timeout a later version other than before makes it idle.",
+  errors: {
+    invalid_request: 400,
+    not_found: 404,
+    claude_halted: 409,
+    agent_update_running: 409,
+    dispatcher_offline: 503,
+  },
 } as const;
 
 /** API 128: Antigravity supports plan review, questions and Gemini quota. */
@@ -108,6 +233,59 @@ export const API_AGY_VALUE = {
   requests: 'agent fields accept agy without a Provider',
   directory: 'GET /api/devices/:id/agents includes agy with planMode and questions enabled',
   quota: 'gemini-5h and gemini-weekly report percent used and optional reset time',
+} as const;
+
+/**
+ * API 178 (artifact-review.md): files the user is asked to review. Artifacts carry what to check and the Task they were
+ * submitted for, reviews says where each file stands, a request waiting for the user is an attention item.
+ */
+export const API_COORDINATOR_REVIEWS = {
+  detail: {
+    artifacts: 'forUser: string | null, about: { task: T<n> | null, text } | null',
+    reviews:
+      'by file number, only files asked for or commented on: {n,state: waiting|lgtm|comments|shelved|withdrawn,version,request: {entry,at,note} | null,entry,at,comments,reason}',
+  },
+  attention:
+    'one item a request: {kind: review,entry,artifacts: {id: latest version,title,forUser}[] still waiting,note,since}, sorted with Questions by since between the Router and Flags. Shelved files never count.',
+  message: {
+    review:
+      '{artifact: A<n>-<version>,verdict: lgtm|shelved}[], one a file, Router only, blank body allowed. LGTM needs a request not withdrawn, shelving one still waiting, else 409 review_not_open. Only shelving with nothing said expects info.',
+    refs: 'a ref {to: A<n>-<version>,text} without quote is a comment on the whole file, for any file',
+    cancel: 'cancelling the message restores the states from before it',
+  },
+  workerState: 'waiting_user.waitingFor review: a file of its waits and no Question of its does',
+  thread:
+    'router.call request_review {artifacts,note?} and withdraw_review {artifacts,reason}, worker.turn_end artifacts for_user?, system.event review_reminder {files: {id,why: for_user|revised|plan}[]}, quiet shelved?: {id,task}[]',
+  overviewCard: 'reviews?: {artifact,state: waiting|shelved,version,title,task}[] when it was written',
+  search: 'user.message hits carry review?',
+} as const;
+
+/**
+ * API 182 (verification-evidence.md): acceptance pages, files named *.acceptance.json that say item by item what a Task
+ * changed for the user. result: done|not_done|not_checked|needs_user. API 187 (kb/plans/2026-12-22-plan-page/index.md):
+ * plan pages, files named *.plan.json, the same of a plan, which goes along. result: planned|needs_user|unsure|left_out.
+ */
+export const API_COORDINATOR_PAGES = {
+  detail: {
+    artifacts:
+      'page: {kind: acceptance|plan (API 187),done,not_done,not_checked,needs_user,planned,unsure,left_out} item counts | null for another file. forUser of a page: the titles of its needs_user items.',
+    tasks: 'page: A<n>-<latest version> of the page some version of which was submitted for the Task, whoever submitted it since | null. An acceptance page before a plan page (API 187).',
+  },
+  read: 'GET /api/coordinators/:id/artifacts/:key/page exact version, 404 when it is no page: {page: {kind: acceptance|plan,format: 1,plan?: member path of the plan, only on a plan page,summary,items: {id: C<n>,title,result,note?,before?,now?,after? (a plan page, in place of now)}[]}, said, checked}. before, now and after: {image: member path} | {text}. Whole after the files were cleared.',
+  said: '{entry,at,artifact,item: {id,title as on that version} | null (whole page),missing: this version has no such item,quote: the passage it is on | null (API 188),file: member path the quote is from | null (main file, or no quote; API 188),text}[] of earlier versions, oldest first, until the user writes on a later one before this or gives LGTM without comments',
+  checked:
+    '{by: independent|self,worker,entry: its worker.turn_end | null until it ends}. independent: a Worker with independent_check submitted the version, had the last completed turn on a Task of the page before the review request or done, or its turn approved one. null: a plan page (API 187).',
+  message:
+    'a ref {to: A<n>-<version>,item: C<n>,text} is a comment on that item, 400 when the version has none. The Router reads its title, the needs_user items never mentioned on that version, and on LGTM the not_done ones.',
+  /** API 186. */
+  unmatched:
+    'on the page read: {item: C<n>,side: before|now|after,kind: image|text}[], only images of a plan page. image: not opened since it last changed; text: in nothing a tool put out. Settled when the turn that submitted the version ends, [] before and whenever it cannot be told.',
+  annotations: 'item: C<n> | null',
+  /** API 187. */
+  files:
+    'the plan of a plan page and what it references are among files as plan/<path from the directory of the plan>',
+  thread:
+    'worker.turn_end artifacts page?: {plan?: absolute path of the plan on the device,summary,items: {id,title,result,note?,before?: image|text,now?: image|text,after?: image|text}[]}',
 } as const;
 
 /** API 139: on-demand Overview cards, separate from the Coordinator overview read. */
@@ -166,14 +344,17 @@ export const API_COORDINATOR_PUSH = {
     'occurrence',
     'text',
     'question?',
+    'review?',
     'reply?',
     'router?',
   ],
   events: {
     question:
-      'ref Q<first n of the group>; question {forWorker,count in group,askedEntry,waitedMinutes null}; occurrence 1 (legacy repeats 2+ carry minutes)',
+      'ref Q<first n of the group>; question {forWorker,count in group,files 0,askedEntry,waitedMinutes null}; occurrence 1 (legacy repeats 2+ carry minutes)',
+    review:
+      'API 178: ref E:<seq of request_review>; text the first file’s title; review {count of files,artifact: first version,forUser: at most 200 code points | null}; occurrence 1',
     question_reminder:
-      'ref Q<first n of oldest open group>; text first open question; question {forWorker,count across Coordinator,askedEntry,waitedMinutes of oldest group}; occurrence per Coordinator',
+      'ref Q<first n of oldest open group>; text first open question; question {forWorker,count across Coordinator,files waiting for review,askedEntry,waitedMinutes of oldest group}; occurrence per Coordinator. API 178: a file waiting the longest makes ref E:<its request>, text its title, forWorker who submitted it, count maybe 0',
     reply: 'ref E:<reply seq>; reply {why: answer|settled|worker, worker}',
     flag: 'ref F<n>; text the title; occurrence the entry that made it blocking',
     router_stopped: 'ref E:<seq of the stop>; text the first line of the error; router {code,waiting}',
@@ -722,9 +903,20 @@ export const API_COORDINATORS = {
   groupNote: 'optional verbatim note on the same user.answer, omitted when blank',
   clocks: {
     stalled:
-      'workerStates[].stalled indicates silence or a background-only stall. longTurnSince is the start of an overlong active turn or null',
+      'workerStates[].stalled indicates silence in a turn, or background tasks past the first wait check once the turn is over. longTurnSince is the start of an overlong active turn or null',
     reminders: 'pending only, { id: R<n>, dueAt, text, createdAt }[], ordered by dueAt then reminder number',
-    threadEvents: ['reminder_due', 'worker_stalled', 'worker_idle', 'conversation_idle', 'quiet'],
+    threadEvents: [
+      'reminder_due',
+      'worker_stalled',
+      'worker_wait_check',
+      'worker_idle',
+      'conversation_idle',
+      'quiet',
+      'task_check',
+      'flag_check',
+      'quota_alert',
+      'quota_recovered',
+    ],
   },
   routerSessions: {
     field: 'router.sessions',
@@ -761,6 +953,23 @@ export const API_COORDINATORS = {
     blockDetail: 'all attempts',
     entryDetail: 'full content and referenced block summaries',
   },
+  search: {
+    since: 'API 169: POST /api/coordinators/:id/search, a read: no rev, no write, no push; also when ended',
+    match:
+      'terms split at whitespace, 8 at most, every one a literal substring of the same entry; ASCII letters in any case',
+    scopes: {
+      mine: 'user.answer, and user.message but /recap, /overview and private words in a taken-over session',
+      received: 'nonblank router.turn_end and worker.turn_end replies, worker.message to router',
+      all: 'mine, received, the other user.message, worker.message between Workers, the words written in accepted calls, and session.text',
+    },
+    sessionText:
+      "API 170: kind 'session.text' with session { worker, n, item, turn }: what a Worker wrote in a session on the way to its reply. Only in the scope all and only with a query; not when it is the reply itself. seq is the worker.turn_end of the same session and turn, null while the Thread has none; no links",
+    never: 'cancelled words, rejected and built-in calls, calls without words of their own, system.event',
+    blankQuery: 'lists the scope; write_status calls neither listed nor counted',
+    text: 'from 20 code points before the first hit, 300 long, longer only to hold that hit; the first 300 without a query. The words of a Deck start count from deckStart.userTextStart',
+    order:
+      'newest first; before is a cursor from the last hit, exclusive; totals of all three scopes on every page. session.text comes right after its reply; API 171: without one by its own time, right after the first entry later than it. The pages after the first are of the Thread as the first found it',
+  },
   title: 'trimmed, nonempty, single line, at most 80 Unicode code points',
   preference:
     'API 162: router.contextLimit is the file limit in tokens or null. Project replaces global, fallback builtin. Reload rejects missing (404), invalid (422) or ended (409), retains start choices and returns dropped paths. Worker behavior is snapshotted.',
@@ -787,19 +996,24 @@ export const API_COORDINATORS = {
       '{ rev, summary, router } without delivery. contextSwitch.defaultTokens uses the Coordinator preference before host defaults. 409 router_threshold_changed on stale edits or pending switch',
     workerDisplay:
       'Worker registrations add pinnedAt, color, contextSwitch (advisor thresholds or null). PATCH accepts pinned and/or color (blue, teal, green, violet, magenta or null), including after end. Returns { worker }. Pinning archived workers fails with worker_archived.',
+    modelsChanged:
+      'API 165: system.event models_changed { moved, skipped, preference }, expects info, to each open Coordinator of the device whose aliases name other models after a catalog change; none when nothing changed',
+    workerArchivedAt: 'API 163: Worker registrations include archivedAt, the last archive time, or null while active',
     workerEffort:
       'API 161: workerStates and archivedWorkerStates include observedEffort from the current session’s latest start or null, independent of registered effort',
     workerActivity:
       'API 155: workerStates and archivedWorkerStates include lastActivityAt for the current session or null',
     workerSwitch: '{ rev }; queues a switch on the next input to an idle active advisor; missing Worker is not_found',
   },
+  proposals:
+    'API 172: proposedEntry (worker.call seq or null), proposed status before release, worker.turn_end proposed IDs and proposal_reminder event. Only open Questions can be answered. Up to six per group.',
   question:
     'open cards appear in attention after a Router that needs the user and before Flags; answer once by number with option, verbatim non-blank text or both; ownership comes from login; ending preserves open cards',
   takeover: {
     message:
       'verbatim text; explicit to takes precedence over @name; via session requires to and matching takenOver, reactivate requires to',
     workerStates:
-      'takeover {since, talked} or null, takeoverAsked and interruptible booleans; waiting_user.waitingFor is question or conversation',
+      'takeover {since, talked} or null, takeoverAsked and interruptible booleans; waiting_user.waitingFor is question, review or conversation',
     userMessage: 'via session is info unless taken over, legacy opens preserved',
     workerTurnEnd: 'optional userTalked true when a turn visible to the Router included words in the Worker session',
     cancelMessage:
@@ -855,6 +1069,7 @@ export const API_COORDINATORS = {
     coordinator_message_already_sent: 409,
     coordinator_message_not_sent: 409,
     question_not_open: 409,
+    review_not_open: 409,
     coordinator_ended: 409,
     coordinator_not_ended: 409,
   },
@@ -874,25 +1089,30 @@ export const API_COORDINATOR_FILES = {
   message: {
     attachments: 'upload ids (upl_), at most 20, same login, unexpired, distinct names',
     blankTextWithAttachments: true,
+    refs: 'Router only, no @name, to or via. Up to 50 visible {to:E:n} or {to:A<n>-<version>,quote?:1..2000,text:1..8192,file?} or {to:A<n>-<version>,item:C<n>,text:1..8192}. file (API 187), only with quote: the path among files of the Markdown file quoted, without it the main file. Annotations allow blank body. Invalid references return 400.',
   },
   entry: {
     placement: {
       held: ['attachments', 'worker', 'dropped', null],
       heldDetail: ['retrying', 'attachments_failed', 'worker_archived', 'cancelled', null],
     },
+    refs: 'user.message preserves refs in order, links deduplicates targets',
     attachments: 'user.message with attachments: { fileId, name, mime, size, width, height, delivered }[]',
     replyFiles: 'worker.turn_end: { n, path, name, artifact, artifactVersion }[] and replyFilesChecked',
     turnEndArtifacts:
-      'content.artifacts: { id, title, path }[] last per path in submission order, IDs in artifacts, links, materials and evidence use A<n>-<version> including version 1, legacy A<n> pins version 1',
+      'content.artifacts: { id, title, path, files?: number }[] last per path in submission order, IDs in artifacts, links, materials and evidence use A<n>-<version> including version 1, legacy A<n> pins version 1',
     systemEvent: 'attachment_delivery_failed { entry, code, file, message, worker?, via?: session }',
   },
   detail: {
-    artifacts: 'CoordinatorArtifact[] all versions oldest first, version: number, clearedAt: string | null',
+    artifacts:
+      'CoordinatorArtifact[] all versions oldest first, version: number, clearedAt: string | null, files: { path, fileId, name, mime, size }[]',
     questionMaterials:
       'sources: string[] (Worker then Router), materials: string[] (latest per source path at question time unless versions named in question, impact or options)',
     taskEvidence: 'evidence: string[]',
   },
   file: 'GET /api/coordinators/:id/files/:fileId',
+  annotations: 'exact version or 404, visible annotations: {entry,at,quote: string | null (whole file or item),item: string | null,file: string | null (main file),text}[] in Thread and message order',
+  tree: 'GET /api/coordinators/:id/artifacts/:key/tree/:path{.+} exact version, main name or member relative path',
   replyFile: 'GET /api/coordinators/:id/reply-files/:n',
   replyFileState: {
     route: 'GET /api/coordinators/:id/reply-files/:n/state',
@@ -1047,6 +1267,12 @@ export const API_ROUTES = [
     statuses: ['200'],
   },
   {
+    method: 'GET',
+    path: '/api/coordinators/:id/question-groups/:group',
+    requests: ["parse(coordinatorQuestionGroupParam, c.req.param('group'))", "c.req.param('group')", "c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
     method: 'PATCH',
     path: '/api/coordinators/:id',
     requests: ['readBody(c, coordinatorSettingsBody)', "c.req.param('id')"],
@@ -1159,6 +1385,12 @@ export const API_ROUTES = [
     statuses: ['200'],
   },
   {
+    method: 'POST',
+    path: '/api/coordinators/:id/search',
+    requests: ['readBody(c, coordinatorSearchBody)', "c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
     method: 'GET',
     path: '/api/coordinators/:id/blocks/:n',
     requests: ["parse(coordinatorOrdinalParam, c.req.param('n'))", "c.req.param('n')", "c.req.param('id')"],
@@ -1174,6 +1406,30 @@ export const API_ROUTES = [
       "c.req.param('name')",
     ],
     statuses: ['200'],
+  },
+  {
+    method: 'GET',
+    path: '/api/coordinators/:id/artifacts/:key/annotations',
+    requests: ["c.req.param('id')", "c.req.param('key')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'GET',
+    path: '/api/coordinators/:id/artifacts/:key/page',
+    requests: ["c.req.param('id')", "c.req.param('key')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'GET',
+    path: '/api/coordinators/:id/artifacts/:key/tree/:path{.+}',
+    requests: [
+      "c.req.param('id')",
+      "c.req.param('key')",
+      "c.req.param('path')",
+      'parse(fileQuery, c.req.query())',
+      'c.req.query()',
+    ],
+    statuses: [],
   },
   {
     method: 'GET',
@@ -1401,6 +1657,18 @@ export const API_ROUTES = [
       "c.req.query('agent')",
     ],
     statuses: ['200'],
+  },
+  {
+    method: 'GET',
+    path: '/api/devices/:id/agents/versions',
+    requests: ["c.req.param('id')"],
+    statuses: ['200'],
+  },
+  {
+    method: 'POST',
+    path: '/api/devices/:id/agents/:agent/update',
+    requests: ["parse(agentParam, c.req.param('agent'))", "c.req.param('agent')", "c.req.param('id')"],
+    statuses: ['202'],
   },
   {
     method: 'POST',
@@ -1664,6 +1932,12 @@ export const API_ROUTES = [
     statuses: ['200'],
   },
   { method: 'GET', path: '/api/projects/:projectId/issues', requests: ["c.req.param('projectId')"], statuses: ['200'] },
+  {
+    method: 'GET',
+    path: '/api/projects/:projectId/issues/refs',
+    requests: ["c.req.param('projectId')"],
+    statuses: ['200'],
+  },
   {
     method: 'POST',
     path: '/api/projects/:projectId/issues',

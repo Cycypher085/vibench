@@ -1,0 +1,139 @@
+/* The model page, after kb/plans/2026-12-22-model-refresh/mockups/model-page.html. The frame, the device tabs and
+   the button are the storage page's (features/storage/storage.css); what is under them is here. */
+.crd.mdl {
+  --mdl-text: #555;
+  --mdl-green: #237a43;
+  --mdl-green-dot: #2e9b58;
+  --mdl-green-fill: #eff7f2;
+  --mdl-red: #c93636;
+  --mdl-red-fill: #fdf0f0;
+}
+[data-theme='dark'] .crd.mdl {
+  --mdl-text: #b4b4b4;
+  --mdl-green: #6fcf86;
+  --mdl-green-dot: #5cbf72;
+  --mdl-green-fill: rgb(92 191 114 / 12%);
+  --mdl-red: #ef7b7b;
+  --mdl-red-fill: rgb(239 107 107 / 14%);
+}
+.mdl .stg-body { max-width: 1124px; padding-top: 22px; }
+.mdl code { padding: 0; background: none; font-size: 12.5px; }
+.mdl .mdl-lede { max-width: 760px; font-size: 13.5px; color: var(--mdl-text); }
+.mdl .mdl-lede :is(b, code) { font-weight: 500; color: var(--text-1); }
+
+.mdl .stg-devices { width: fit-content; max-width: 100%; margin-top: 16px; }
+.mdl .stg-devices button { align-items: center; gap: 7px; }
+.mdl .stg-devices i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--mdl-green-dot); }
+.mdl .stg-devices i[data-off] { background: none; box-shadow: inset 0 0 0 1.5px var(--stg-muted); }
+
+.mdl .mdl-notice { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: var(--fill); font-size: 13.5px; overflow-wrap: anywhere; }
+.mdl .mdl-notice > i { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--stg-muted); }
+.mdl .mdl-notice > svg { flex: none; margin-top: 3px; }
+.mdl .mdl-notice[data-tone='amber'] > i { background: var(--amber); }
+.mdl .mdl-notice[data-tone='red'] > i { background: var(--mdl-red); }
+
+/* An agent */
+.mdl .mdl-card { margin-top: 20px; padding: 16px 20px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.mdl .mdl-card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.mdl .mdl-card h2 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.mdl .mdl-chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 11px; background: var(--fill); font-size: 12.5px; color: var(--mdl-text); }
+.mdl .mdl-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--stg-muted); }
+.mdl .mdl-chip[data-tone='ok'] i { background: var(--mdl-green-dot); }
+.mdl .mdl-chip[data-tone='amber'] { color: var(--amber); }
+.mdl .mdl-chip[data-tone='red'] { color: var(--mdl-red); }
+.mdl .mdl-chip:is([data-tone='amber'], [data-tone='red']) i { background: currentColor; }
+.mdl .mdl-when { margin-left: auto; font-size: 13px; color: var(--stg-muted); }
+.mdl .mdl-when b { font-weight: 500; color: var(--amber); }
+.mdl .stg-button { white-space: nowrap; }
+.mdl .stg-button[aria-disabled] { background: none; color: var(--stg-muted); cursor: default; }
+
+.mdl dl { display: flex; flex-wrap: wrap; gap: 6px 36px; margin-top: 10px; font-size: 13.5px; }
+.mdl dl > div { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.mdl dt, .mdl dd[data-quiet='true'] { color: var(--stg-muted); }
+.mdl dd { min-width: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mdl .mdl-version svg { display: inline; margin-right: 5px; vertical-align: -2px; }
+.mdl .mdl-version > span[data-tone='quiet'] { color: var(--stg-muted); }
+.mdl .mdl-version > span[data-tone='new'] { font-weight: 500; }
+.mdl .mdl-version .stg-button { min-height: 26px; margin: 2px 0 2px 6px; padding: 2px 10px; font-size: 13px; vertical-align: middle; }
+.mdl .mdl-version .stg-button[data-primary] { border-color: var(--text-1); background: var(--text-1); color: var(--bg); }
+.mdl .mdl-version .stg-button[data-primary]:hover { opacity: 0.85; }
+.mdl .mdl-empty { margin-top: 12px; padding: 2px 0 6px; font-size: 13.5px; color: var(--mdl-text); overflow-wrap: anywhere; }
+.mdl .mdl-empty code { padding: 0 4px; border-radius: 4px; background: var(--fill); color: var(--text-1); }
+
+/* What a refresh found */
+.mdl .mdl-outcome { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--mdl-green-fill); font-size: 13.5px; overflow-wrap: anywhere; }
+.mdl .mdl-outcome[data-failed] { background: var(--mdl-red-fill); }
+.mdl .mdl-outcome > div { display: flex; align-items: flex-start; gap: 8px; }
+.mdl .mdl-outcome > div > svg { flex: none; margin-top: 3px; color: var(--mdl-green); }
+.mdl .mdl-outcome[data-failed] > div > svg { color: var(--mdl-red); }
+.mdl .mdl-outcome b { flex: 1; min-width: 0; font-weight: 600; }
+.mdl .mdl-outcome b span { font-weight: 400; }
+.mdl .mdl-outcome button { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin: -2px -4px 0 0; border-radius: 6px; color: var(--stg-muted); }
+.mdl .mdl-outcome button:hover { background: color-mix(in srgb, var(--text-1) 7%, transparent); }
+.mdl .mdl-outcome p { margin: 6px 0 0 22px; }
+.mdl .mdl-outcome .mdl-note { color: var(--mdl-text); }
+.mdl .mdl-outcome pre { max-height: 180px; margin: 6px 0 0 22px; padding: 10px 12px; overflow: auto; border-radius: 8px; background: var(--bg); font: 12px/18px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* The models */
+.mdl .mdl-catalog { margin-top: 16px; }
+.mdl .mdl-catalog-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding-bottom: 6px; }
+.mdl .mdl-catalog-head h3 { font-size: 14px; font-weight: 600; }
+.mdl .mdl-catalog-head span { font-size: 13px; color: var(--stg-muted); overflow-wrap: anywhere; }
+.mdl .mdl-catalog-head button { font-size: 13px; font-weight: 500; text-decoration: underline; text-decoration-color: var(--stg-muted); text-underline-offset: 3px; }
+.mdl .mdl-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.25fr) minmax(0, 1.5fr) 90px; align-items: baseline; gap: 2px 16px; padding: 9px 2px; border-top: 1px solid var(--line); font-size: 13.5px; }
+.mdl .mdl-row:last-child { border-bottom: 1px solid var(--line); }
+.mdl .mdl-names { padding: 0 2px 6px; border-top: 0; font-size: 12.5px; color: var(--stg-muted); }
+.mdl .mdl-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
+.mdl .mdl-name b { font-weight: 500; }
+.mdl .mdl-name small { padding: 0 6px; border: 1px solid var(--line); border-radius: 5px; font-size: 11.5px; line-height: 17px; color: var(--mdl-text); white-space: nowrap; }
+.mdl .mdl-name small[data-new] { border-color: transparent; background: var(--mdl-green-fill); color: var(--mdl-green); }
+.mdl .mdl-id { font-family: var(--mono); font-size: 12.5px; color: var(--mdl-text); overflow-wrap: anywhere; }
+.mdl .mdl-row [data-none] { color: var(--stg-muted); }
+
+/* Asked before an update. Outside .mdl: it is drawn over the page. */
+.mdl-shade { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; overflow: auto; padding: 24px 16px; background: rgb(0 0 0 / 35%); }
+.crd.dk.mdl-ask { display: block; width: min(460px, 100%); height: auto; container-type: normal; padding: 20px 22px 16px; border-radius: 14px; box-shadow: 0 20px 50px rgb(0 0 0 / 18%); line-height: 21px; overflow-wrap: anywhere; outline: none; }
+[data-theme='dark'] .crd.dk.mdl-ask { --bg: #242424; --fill: #2f2f2f; --line: #3c3c3c; }
+.mdl-ask h2 { font-size: 16px; font-weight: 600; }
+.mdl-ask p { margin-top: 10px; }
+.mdl-ask code { padding: 0 4px; border-radius: 4px; background: var(--fill); font-size: 12.5px; }
+.mdl-ask .mdl-ask-note { font-size: 13px; color: var(--text-2); }
+.mdl-ask .mdl-ask-fault { color: var(--red); }
+.mdl-ask footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.crd.mdl-ask footer button { min-height: 34px; padding: 5px 14px; border: 1px solid var(--line); border-radius: 8px; font-weight: 500; text-align: center; }
+.crd.mdl-ask footer button:hover { background: var(--row-hover); }
+.crd.mdl-ask footer button[data-primary] { border-color: var(--text-1); background: var(--text-1); color: var(--bg); }
+.crd.mdl-ask footer button[data-primary]:hover { opacity: 0.85; }
+.crd.mdl-ask footer button:disabled { opacity: 0.5; cursor: default; }
+
+/* A model takes three lines when four columns do not fit, four when its efforts leave no room for the default one. */
+@container storage (max-width: 640px) {
+  .mdl .mdl-row { display: flex; flex-wrap: wrap; gap: 1px 10px; padding: 9px 0; }
+  .mdl .mdl-names { display: none; }
+  .mdl :is(.mdl-name, .mdl-id) { width: 100%; }
+  .mdl .mdl-name b { overflow-wrap: anywhere; }
+  .mdl :is(.mdl-effort, .mdl-default) { font-size: 13px; }
+  .mdl .mdl-effort:not([data-none])::before { content: 'Effort '; color: var(--stg-muted); }
+  .mdl .mdl-default::before { content: '默认 '; color: var(--stg-muted); }
+  .mdl .mdl-default[data-none] { display: none; }
+}
+@media (max-width: 560px) {
+  .mdl .stg-body { padding: 14px 12px calc(48px + env(safe-area-inset-bottom, 0px)); }
+  .mdl .mdl-lede { font-size: 13px; }
+  .mdl .stg-devices { width: 100%; margin-top: 12px; }
+  .mdl .stg-devices button { flex-direction: row; align-items: center; justify-content: center; gap: 7px; min-height: 40px; }
+  .mdl .mdl-card { margin-top: 14px; padding: 12px 14px 8px; }
+  .mdl .mdl-when { order: 9; width: 100%; margin: -2px 0 0; }
+  .mdl .stg-button { margin-left: auto; }
+  .mdl .mdl-long { display: none; }
+  .mdl dl { flex-flow: column nowrap; gap: 2px; }
+  .mdl dl > div { align-items: flex-start; }
+  .mdl dt { flex: none; width: 82px; }
+  .mdl .mdl-version .stg-button { display: flex; width: fit-content; min-height: 32px; margin: 4px 0; white-space: normal; }
+  .mdl .mdl-outcome :is(p, pre) { margin-left: 0; }
+  .mdl-shade { place-items: end stretch; padding: 24px 0 0; }
+  .crd.dk.mdl-ask { width: 100%; padding: 20px 18px calc(20px + env(safe-area-inset-bottom, 0px)); border-radius: 18px 18px 0 0; }
+  .mdl-ask footer { flex-direction: column-reverse; }
+  .crd.mdl-ask footer button { min-height: 44px; }
+  .mdl .mdl-outcome button { width: 32px; height: 32px; margin: -6px -8px -4px 0; }
+}

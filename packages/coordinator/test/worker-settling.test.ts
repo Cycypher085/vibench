@@ -1,5 +1,6 @@
 import { expect, it } from '@vibench/test-kit';
 import { claude } from '@vibench/sessions/testing';
+import { changeFacts } from './support/facts.ts';
 import { ScriptedRouter } from './support/scripted-router.ts';
 import { seam } from './support/world.ts';
 
@@ -36,7 +37,7 @@ async function workerWorld(cap = 3) {
   /** The device lost the session (the proxy's facts of it), its recovery_failed still to come. */
   const lose = (inputs: string[] = []) => {
     const api = w.host.sessions!;
-    const { get, input } = api;
+    const { input } = api;
     const failure = {
       at: w.clock.now().toISOString(),
       reason: 'start_failed' as const,
@@ -44,10 +45,7 @@ async function workerWorld(cap = 3) {
       inputs,
       error: { code: 'device_store_lost' },
     };
-    api.get = (sid, tx) => {
-      const s = get(sid, tx);
-      return sid === old && s ? { ...s, dead: true, status: 'ended', recoveryFailed: failure } : s;
-    };
+    changeFacts(api, (_, sid) => (sid === old ? { dead: true, status: 'ended', recoveryFailed: failure } : {}));
     api.input = (sid, key, tx) => {
       const row = input(sid, key, tx);
       return sid === old && inputs.includes(key) && row ? { ...row, delivery: 'failed' } : row;

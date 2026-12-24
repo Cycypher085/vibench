@@ -37,6 +37,8 @@ export class FakeDeviceFiles implements DeviceFiles {
   /** Files on the device: path → bytes; a directory is a path in dirs. */
   readonly disk = new Map<string, Uint8Array>();
   readonly dirs = new Set<string>();
+  /** When a file last changed; any other: after everything the tests' clock comes to. */
+  readonly modified = new Map<string, string>();
   readonly calls: { kind: Kind; path?: string; scope?: string; files?: string[]; deadlineMs?: number }[] = [];
   /** What the next calls of a kind answer, first in first out, instead of the disk. */
   private readonly errors: Record<Kind, string[]> = { deliver: [], stat: [], read: [] };
@@ -112,7 +114,7 @@ export class FakeDeviceFiles implements DeviceFiles {
     const code = await this.gate('stat');
     if (code) return { ok: false, error: fileError(code) };
     const bytes = this.disk.get(path);
-    if (bytes) return { ok: true, value: { size: bytes.length, modifiedAt: '2026-12-08T00:00:00.000Z' } };
+    if (bytes) return { ok: true, value: { size: bytes.length, modifiedAt: this.modified.get(path) ?? '2026-12-08T00:00:00.000Z' } };
     return { ok: false, error: fileError(this.dirs.has(path) ? 'not_a_file' : 'path_not_found') };
   }
 
@@ -129,7 +131,7 @@ export class FakeDeviceFiles implements DeviceFiles {
     if (bytes.length > options.maxBytes) return { ok: false, error: fileError('too_large') };
     return {
       ok: true,
-      value: { bytes, size: bytes.length, sha256: await sha256(bytes), modifiedAt: '2026-12-08T00:00:00.000Z' },
+      value: { bytes, size: bytes.length, sha256: await sha256(bytes), modifiedAt: this.modified.get(path) ?? '2026-12-08T00:00:00.000Z' },
     };
   }
 }

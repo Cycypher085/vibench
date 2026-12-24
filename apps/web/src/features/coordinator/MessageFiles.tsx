@@ -33,6 +33,9 @@ export const FileLinks = createContext<MessageFileLinks | undefined>(undefined);
 /** Opens the viewer on the files of one message, at the one pressed. */
 export const OpenFiles = createContext<((files: readonly CoordinatorAttachment[], index: number) => void) | null>(null);
 
+/** This page's own picture of a file the user just sent, by its name: drawn until the host's is read. */
+export const Pictures = createContext<((name: string) => string | undefined) | undefined>(undefined);
+
 type AttachmentLinkProps = { full?: boolean } & (
   | { reference: FileRef }
   | { files: readonly CoordinatorAttachment[]; index: number }
@@ -115,7 +118,11 @@ function SentTile({ file, links, onOpen }: { file: CoordinatorAttachment; links?
   const kind = fileKind(file.mime);
   const tunnel = artifacts.access.kind === 'tunnel';
   const url = links?.url(file.fileId);
-  const icon = <KindIcon kind={kind} />;
+  // As it is drawn first: the picture may be let go of while the tile stands.
+  const pictures = useContext(Pictures);
+  const [own] = useState(() => (kind === 'image' ? pictures?.(file.name) : undefined));
+  const plain = <KindIcon kind={kind} />;
+  const icon = own ? <Thumb url={own} fallback={plain} /> : plain;
   // Over what the hosted page reads through the tunnel, an image only downloads: no thumbnail to read for.
   const thumbnail = kind === 'image' && url !== undefined && (!tunnel || hostedPlan(file) !== 'download');
   const body = (
@@ -125,7 +132,7 @@ function SentTile({ file, links, onOpen }: { file: CoordinatorAttachment; links?
           tunnel ? (
             <PreviewThumb url={url} mime={file.mime} fallback={icon} />
           ) : (
-            <Thumb url={url} fallback={icon} />
+            <Thumb url={url} under={own} fallback={icon} />
           )
         ) : (
           icon
@@ -166,7 +173,7 @@ function SentTile({ file, links, onOpen }: { file: CoordinatorAttachment; links?
   );
 }
 
-function Thumb({ url, fallback }: { url: string; fallback: ReactNode }) {
+function Thumb({ url, under, fallback }: { url: string; under?: string; fallback: ReactNode }) {
   const [broken, setBroken] = useState(false);
   if (broken) return <>{fallback}</>;
   return (
@@ -176,6 +183,7 @@ function Thumb({ url, fallback }: { url: string; fallback: ReactNode }) {
       loading="lazy"
       onError={() => setBroken(true)}
       className="size-full object-cover object-top"
+      style={under ? { background: `url("${under}") top / cover` } : undefined}
     />
   );
 }

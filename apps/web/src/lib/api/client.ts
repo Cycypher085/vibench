@@ -1,4 +1,4 @@
-import type { CoordinatorPresenceInput } from '@vibench/http';
+import type { AgentUpdateResponse, AgentVersionsResponse, CoordinatorPresenceInput } from '@vibench/http';
 import { textOpening } from '../text-opening.ts';
 import { headerVersions, type VersionState, withVersionQuery } from '../connection/versions.ts';
 import type { AgentEntry } from './types.ts';
@@ -37,6 +37,8 @@ import type {
   IssueCommentInput,
   IssueCommentResponse,
   WorkbenchList,
+  CoordinatorAcceptancePageResponse,
+  CoordinatorArtifactAnnotationsResponse,
   CoordinatorBlockResponse,
   CoordinatorDetail,
   CoordinatorOverviewRead,
@@ -52,6 +54,7 @@ import type {
   CoordinatorPreferenceReloadResponse,
   CoordinatorQuestionGroupAnswerInput,
   CoordinatorQuestionGroupAnswerResponse,
+  CoordinatorQuestionGroupDetail,
   CoordinatorRenameResponse,
   CoordinatorRetryResponse,
   CoordinatorRouterModelInput,
@@ -64,6 +67,8 @@ import type {
   WorkerDisplayResponse,
   UpdateCoordinatorInput,
   CoordinatorThreadPage,
+  CoordinatorSearchInput,
+  CoordinatorSearchResponse,
   CoordinatorThreadQuery,
   CoordinatorWorkerItemsResponseVNext,
   CoordinatorWorkerItemsQuery,
@@ -92,6 +97,7 @@ import type {
   SwitchToWorktreeInput,
   ExecuteResult,
   Issue,
+  IssueRefsResponse,
   IssueChoicesView,
   IssueInput,
   IssuePreview,
@@ -649,6 +655,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
       return get<CoordinatorOverviewRead>(coordinatorPath(id) + queryString({ have: have || undefined }));
     },
     getCoordinatorTask: (id: string, n: number) => get<CoordinatorTaskDetail>(`${coordinatorPath(id)}/tasks/${n}`),
+    /** `group`: the Questions' `askedEntry`. */
+    getCoordinatorQuestionGroup: (id: string, group: number) =>
+      get<CoordinatorQuestionGroupDetail>(`${coordinatorPath(id)}/question-groups/${group}`),
     markCoordinatorActive: (id: string, input: CoordinatorPresenceInput) =>
       request<Record<string, never>>('PUT', `${coordinatorPath(id)}/presence`, input),
     markCoordinatorRead: (id: string, input: CoordinatorReadInput) =>
@@ -668,6 +677,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
     },
     getCoordinatorThread: (id: string, query: CoordinatorThreadQuery = {}) =>
       get<CoordinatorThreadPage>(`${coordinatorPath(id)}/thread${queryString(query)}`),
+    /** Finds words in the whole Thread, whatever of it was read. The words are not in the address. */
+    searchCoordinator: (id: string, input: CoordinatorSearchInput, signal: AbortSignal) =>
+      request<CoordinatorSearchResponse>('POST', `${coordinatorPath(id)}/search`, input, signal),
     /** One entry with its content in full: a page cuts short what is over 64 KiB (`truncated`). */
     getCoordinatorEntry: (id: string, seq: number) =>
       get<CoordinatorEntryResponse>(`${coordinatorPath(id)}/thread/${seq}`),
@@ -681,19 +693,37 @@ export function createApiClient(options: ApiClientOptions = {}) {
      */
     /**
      * `target`: to a Worker (`to`), in its session (`via`), reactivating it when archived; without it the Server
-     * reads an `@name` at the start of the words. The words go as written either way.
+     * reads an `@name` at the start of the words. `refs`: what the words point at, for the Router only (API 175).
+     * The words go as written either way. `sendId`: what this page calls the message (API 185); sent again under
+     * it, the Server answers the entry it wrote the first time.
      */
     sendCoordinatorMessage: (
       id: string,
       text: string,
       attachments: string[] = [],
-      target: Pick<CoordinatorMessageInput, 'to' | 'via' | 'takenOver' | 'reactivate'> = {},
+      target: Omit<CoordinatorMessageInput, 'text' | 'attachments'> = {},
+      signal?: AbortSignal,
     ) =>
-      post<CoordinatorMessageResponse>(`${coordinatorPath(id)}/messages`, {
-        text,
-        ...(attachments.length > 0 && { attachments }),
-        ...target,
-      } satisfies CoordinatorMessageInput),
+      request<CoordinatorMessageResponse>(
+        'POST',
+        `${coordinatorPath(id)}/messages`,
+        {
+          text,
+          ...(attachments.length > 0 && { attachments }),
+          ...target,
+        } satisfies CoordinatorMessageInput,
+        signal,
+      ),
+    /** What the user's messages said of passages of one Artifact version (`A3-2`), oldest first; 404 for none of that ID. */
+    listCoordinatorAnnotations: (id: string, artifact: string) =>
+      get<CoordinatorArtifactAnnotationsResponse>(
+        `${coordinatorPath(id)}/artifacts/${encodeURIComponent(artifact)}/annotations`,
+      ),
+    /** An acceptance page, whole, with what the user last said of its earlier versions; 404 for any other file. */
+    getCoordinatorPage: (id: string, artifact: string) =>
+      get<CoordinatorAcceptancePageResponse>(
+        `${coordinatorPath(id)}/artifacts/${encodeURIComponent(artifact)}/page`,
+      ),
     /** Cancels the user's words nobody was given yet; 409 coordinator_message_already_sent when it is too late. */
     cancelCoordinatorMessage: (id: string, seq: number) =>
       post<CoordinatorCancelMessageResponse>(`${coordinatorPath(id)}/messages/${seq}/cancel`),
@@ -734,7 +764,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
       readText(`${coordinatorPath(id)}/files/${encodeURIComponent(fileId)}`, limit),
     renameCoordinator: (id: string, title: string) =>
       request<CoordinatorRenameResponse>('PATCH', coordinatorPath(id), { title }),
-    /** Only the title can be changed directly. */
+    /** The title, and whether it is given quota alerts; the other settings come from the file and the Router. */
     updateCoordinator: (id: string, input: UpdateCoordinatorInput) =>
       request<CoordinatorRenameResponse>('PATCH', coordinatorPath(id), input),
     /** A new Router session: now when it stopped on a batch, else at its next batch; none before it started. */
@@ -772,6 +802,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
       (await post<{ issue: Issue }>(`/api/issues/${issueId}/shelve`, input)).issue,
     listIssues: async (projectId: string) =>
       (await get<{ issues: Issue[] }>(`/api/projects/${projectId}/issues`)).issues,
+    /** Every Issue as references to it show it, the highest number first. */
+    listIssueRefs: async (projectId: string) =>
+      (await get<IssueRefsResponse>(`/api/projects/${projectId}/issues/refs`)).issues,
     getIssue: async (issueId: string) => (await get<{ issue: Issue }>(`/api/issues/${issueId}`)).issue,
     createIssue: (projectId: string, input: IssueInput, { start }: { start: boolean }) =>
       post<StartResult>(`/api/projects/${projectId}/issues`, { ...input, start }),
@@ -1047,6 +1080,12 @@ export function createApiClient(options: ApiClientOptions = {}) {
      */
     listAgents: async (deviceId: string, projectId: string | undefined, refresh = false, agent?: AgentId) =>
       (await get<{ agents: AgentEntry[] }>(agentsPath(deviceId, projectId, refresh, agent))).agents,
+    /** The installed and the newest version of each agent, and its update. Waits for the device when it has to ask it. */
+    listAgentVersions: async (deviceId: string) =>
+      (await get<AgentVersionsResponse>(`/api/devices/${deviceId}/agents/versions`)).versions,
+    /** Answers as soon as the device was told to run the agent's own update command: listAgentVersions says how it goes. */
+    updateAgent: async (deviceId: string, agent: AgentId) =>
+      (await post<AgentUpdateResponse>(`/api/devices/${deviceId}/agents/${agent}/update`)).version,
     /**
      * Ends the planning session and starts a new one that carries this version of the plan out.
      * Without a device it runs where the plan was made. Preparing another device that fails is a

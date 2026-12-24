@@ -225,6 +225,16 @@ pick_identity() {
   export VIBENCH_CODESIGN_IDENTITY=$sha
   sign_line="${name}（钥匙串里团队 ${team} 唯一的 Developer ID，和现在装的 live 同一团队；证书 ${sha:0:8}…）"
 }
+# 要发布的提交会一起编出哪些平台的设备程序（命令行的 build:<系统>-<芯片> 脚本；早于它们的提交没有）。Intel Mac 的
+# （darwin-x64）打包前先试运行，没通过就不带（deploy/release/intel.ts）。每个平台两个文件，
+# 放在安装包旁边，vibench upgrade --from 一起带到 live。
+device_platforms=()
+if has live; then
+  names=$(git show "$TARGET:apps/cli/package.json" 2>/dev/null |
+    jq -r '.scripts // {} | keys[] | select(test("^build:(darwin|linux)-")) | ltrimstr("build:")') || true
+  while IFS= read -r name; do [ -z "$name" ] || device_platforms+=("$name"); done <<<"$names"
+fi
+
 if has live; then
   if [ -n "${VIBENCH_CODESIGN_IDENTITY:-}" ]; then
     sign_line="${VIBENCH_CODESIGN_IDENTITY}（VIBENCH_CODESIGN_IDENTITY）"
@@ -262,6 +272,12 @@ if has relay || has hosted; then
     check="${check}，在 $(short "$TARGET") 的临时 worktree 里跑（tmp/deploy-all/ 下，先装依赖，跑完删掉）"
 fi
 [ -z "$sign_line" ] || echo "live 签名：${sign_line}"
+if [ ${#device_platforms[@]} -gt 0 ]; then
+  joined=$(printf '、%s' "${device_platforms[@]}")
+  echo "live 带上的设备程序：${joined#、}（各有 Dispatcher 和命令行，供这些平台的设备下载）"
+  [[ " ${device_platforms[*]} " != *" darwin-x64 "* ]] ||
+    echo "其中 darwin-x64 打包前先试运行，没通过就不带它，live 照常升级"
+fi
 [ -z "$check" ] || echo "构建前检查：${check}"
 [ -z "${sign_line}${check}" ] || echo
 
@@ -324,9 +340,28 @@ archive=""
 if has live; then
   # 进度在标准错误，标准输出只有一行结果。升级用这次打出的那个包：tmp/releases/vibench 里还有以前的包。
   step "构建 live 的安装包（pnpm release build，签名）"
-  archive=$(pnpm -s release build --ref "$TARGET" | jq -r '.archive // empty')
+  built=$(pnpm -s release build --ref "$TARGET")
+  archive=$(jq -r '.archive // empty' <<<"$built")
   [ -n "$archive" ] || { echo "pnpm release build 没有给出包的路径" >&2; exit 1; }
   echo "包：${archive}"
+  # 一直开着它到脚本结束：升级之前别处又打了本地包时，自动清理不删正开着的（deploy/release/tidy.ts）。
+  exec 9<"$archive"
+  # 少一个就停在这里：升级只带上包旁边有的，少了要到设备来下载时才发现。构建说了不带的平台除外。
+  programs=0
+  device_files=$(jq -r '.devices // [] | .[]' <<<"$built")
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    [ -s "$file" ] || { echo "设备程序不在构建产物里：${file}" >&2; exit 1; }
+    programs=$((programs + 1))
+    echo "设备程序：${file}"
+  done <<<"$device_files"
+  left_out=$(jq -r '.leftOut // [] | join("、")' <<<"$built")
+  [ -z "$left_out" ] || echo "没有带上的设备程序：${left_out}，试运行没有通过，原因见上面的构建输出"
+  expected=$((2 * (${#device_platforms[@]} - $(jq -r '.leftOut // [] | length' <<<"$built"))))
+  [ "$programs" = "$expected" ] || {
+    echo "设备程序只编出 ${programs} 个，应当有 ${expected} 个" >&2
+    exit 1
+  }
 fi
 # 用这次构建的归档做上传检查。权限或内容有问题时，在任何线上版本切换前退出。
 if has hosted; then

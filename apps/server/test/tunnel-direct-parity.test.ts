@@ -72,13 +72,14 @@ it('隧道只压缩协商过的读取，线上更小，解压后逐字节等同�
   await check(path, false, data, 'text/plain');
   for (const route of [
     '/api/projects',
+    '/api/projects/prj_x/issues/refs',
     '/api/deck/issues',
     '/api/sessions/as_x/items',
     '/api/issues/iss_x',
     '/api/issues/iss_x/items/ii_x/versions/1',
   ])
     await check(route, true);
-  for (const route of ['/api/auth/me', '/api/passkeys', '/api/issues/iss_x/files/f', '/api/coordinators/crd_1/new'])
+  for (const route of ['/api/auth/me', '/api/passkeys', '/api/issues/iss_x/files/f', '/api/coordinators/crd_1/new', '/api/projects/prj_x/refs'])
     await check(route, false);
   let seed = 84;
   for (let i = 0; i < 16; i++) {

@@ -1,6 +1,7 @@
-import { backgroundText, waitingText, type BackgroundInput } from './background.ts';
+import { backgroundText, processText, waitingText, type BackgroundInput, type ProcessInput } from './background.ts';
 import { DIRECT_TALK_TEXT } from './direct.ts';
 
+export const proposedHeading = 'Proposed Questions';
 export const boardGroups = ['tasks', 'workers', 'flags', 'questions', 'artifacts'] as const;
 
 type BoardList =
@@ -17,12 +18,35 @@ type BoardList =
         staleApproval?: number;
       }[];
     }
-  | { kind: 'questions'; rows: { n: number; question: string; status: string; forWorker: string | null }[] }
+  | {
+      kind: 'questions';
+      rows: {
+        n: number;
+        question: string;
+        status: string;
+        forWorker: string | null;
+        /** What the user chose and wrote, already cut to one line each. */
+        answer?: { option?: string; text?: string } | null;
+        /** Whether the answers it came with have a group note. */
+        note?: boolean;
+        /** The Decisions linked with it. */
+        decisions?: string[];
+      }[];
+    }
   | { kind: 'flags'; rows: { n: number; status: string; blocking: boolean; title: string }[] }
   /** Newest first; total: how many there are, when more than the rows. */
   | {
       kind: 'artifacts';
-      rows: { id: string; version: number; title: string; worker: string; createdAt: string }[];
+      rows: {
+        id: string;
+        version: number;
+        files?: string[];
+        title: string;
+        worker: string;
+        createdAt: string;
+        /** Where the file stands with the user (reviewStateText); not there: nothing was asked or said of it. */
+        review?: string;
+      }[];
       total?: number;
     }
   | {
@@ -38,6 +62,7 @@ type BoardList =
         state: { state: string } | null;
         /** 10b: past a stall line (workers/stall.ts in the coordinator package); null or absent: not stalled. */
         background?: BackgroundInput;
+        processGroup?: ProcessInput;
         waitingSince?: string | null;
         longTurnSince?: string | null;
         stalled?: { line: 'silent' | 'turn'; since: string } | null;
@@ -98,29 +123,53 @@ function lines(list: BoardList): [string, string][] {
         ]),
       ]);
     case 'questions':
-      return list.rows.map((q) => ['Q' + q.n, details([q.status, q.forWorker, q.question])]);
+      return list.rows.map((q) => {
+        const answer = details([q.answer?.option, q.answer?.text]);
+        return [
+          'Q' + q.n,
+          details([
+            q.status,
+            q.forWorker,
+            q.question,
+            answer && 'answer: ' + answer,
+            q.note ? 'with a note' : '',
+            q.decisions?.length ? 'see ' + q.decisions.join(', ') : '',
+          ]),
+        ];
+      });
     case 'flags':
       return list.rows.map((f) => ['F' + f.n, details([f.status, f.blocking ? 'blocking' : '', f.title])]);
     case 'artifacts':
       return list.rows.map((a) => [
         a.id,
-        details([a.title, a.worker, a.createdAt, a.version + (a.version === 1 ? ' version' : ' versions')]),
+        details([
+          a.title,
+          a.worker,
+          a.createdAt,
+          a.version + (a.version === 1 ? ' version' : ' versions'),
+          a.review,
+          a.files?.length ? JSON.stringify(a.files) : undefined,
+        ]),
       ]);
     case 'workers':
       return list.rows.map((w) => [
         w.name,
-        details([
-          w.role,
-          taskIds(w.tasks),
-          w.cwd,
-          w.agent,
-          w.model,
-          w.status,
-          w.state?.state,
-          w.waitingSince ? waitingText(w.waitingSince) : w.stalled && stalledText(w.stalled),
-          w.longTurnSince ? 'turn running since ' + w.longTurnSince : '',
-          w.takenOver ? DIRECT_TALK_TEXT : '',
-        ]) + (w.background ? '\n' + backgroundText(w.background).join('\n') : ''),
+        [
+          details([
+            w.role,
+            taskIds(w.tasks),
+            w.cwd,
+            w.agent,
+            w.model,
+            w.status,
+            w.state?.state,
+            w.waitingSince ? waitingText(w.waitingSince) : w.stalled && stalledText(w.stalled),
+            w.longTurnSince ? 'turn running since ' + w.longTurnSince : '',
+            w.takenOver ? DIRECT_TALK_TEXT : '',
+          ]),
+          ...backgroundText(w.background),
+          ...(w.processGroup ? ['Process: ' + processText(w.processGroup)] : []),
+        ].join('\n'),
       ]);
   }
 }

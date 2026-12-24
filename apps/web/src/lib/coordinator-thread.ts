@@ -3,8 +3,10 @@ import { storedId } from './coordinator-artifacts.ts';
 import { mergeRestarts, restartWords, type ThreadRestart, workerOf } from './coordinator-restart.ts';
 import { providerErrorWords, SIGNAL_BOX_AGENTS } from './device-error.ts';
 import { type IssueCall, issueCall, workerCallLine } from './coordinator-issue-card.ts';
+import { modelsChangedLines } from './coordinator-models.ts';
 import type { WorkerView } from './coordinator-view.ts';
-import { formatSpan } from './format.ts';
+import { quotaName } from './devices.ts';
+import { formatClock, formatSpan } from './format.ts';
 import { startErrorReason } from './labels.ts';
 import { overrideNames } from './running-preference.ts';
 
@@ -55,6 +57,8 @@ export type ActionRow =
   | { kind: 'archive_worker'; entry: ThreadEntry; name: string }
   /** Where the Router asked: the answer card of the Question whose `askedEntry` is this entry. */
   | { kind: 'question'; entry: ThreadEntry }
+  /** Where the Router asked the user to review files: the card that says how each stands. */
+  | { kind: 'review'; entry: ThreadEntry }
   /** A successful call on an Issue of the project: a card of its own (lib/coordinator-issue-card.ts). */
   | { kind: 'issue'; entry: ThreadEntry; call: IssueCall }
   /** The Router's other tool calls in a row, one line: the tool and the object it touched. */
@@ -201,6 +205,9 @@ function workerWrites(entries: readonly ThreadEntry[], current: WorkerProgress) 
   return { writes, grouped, live };
 }
 
+/** A Worker's calls without a row of their own: the reply of their turn has them as tags. */
+export const TAGGED_CALLS = new Set(['submit_artifact', 'propose_questions']);
+
 export function threadView(
   source: readonly ThreadEntry[],
   blocks: readonly BlockRef[],
@@ -241,8 +248,9 @@ export function threadView(
     if (grouped.has(original.seq)) continue;
     const group = writes.get(original.seq);
     const entry = group ? { ...original, writes: group } : original;
-    // A Worker submitting an Artifact has no row of its own (D271): its reply's row shows what the turn submitted.
-    if (entry.kind === 'worker.call' && entry.content.tool === 'submit_artifact') continue;
+    // A Worker submitting an Artifact or proposing Questions has no row of its own (D271): its reply shows what
+    // the turn submitted and proposed.
+    if (entry.kind === 'worker.call' && TAGGED_CALLS.has(entry.content.tool)) continue;
     // The user's talk with a Worker in its session and the turns only it caused: the first words stand for it all.
     if (talkedInSession(entry)) {
       if (entry.kind !== 'user.message' || entry.to === null) continue;
@@ -265,7 +273,8 @@ export function threadView(
     else if (byBatch !== null && entry.kind === 'router.turn_end') blockOf(byBatch).reply = entry;
     // What waits for the Router: not in a block yet and expecting something of it. `to` only names a receiver.
     // Words dropped because their attachments could not be put on the device never go: not queued (API 92).
-    else if (entry.expects !== null && entry.placement.held !== 'dropped') queued.push(entry);
+    // A file shelved without a word asks nothing of it: the line stands by itself, and goes along with the next.
+    else if (entry.expects !== null && entry.placement.held !== 'dropped' && !onlyShelved(entry)) queued.push(entry);
     else items.push({ kind: 'between', entry });
   }
 
@@ -583,8 +592,23 @@ export function canCancel(entry: ThreadEntry): boolean {
   return held !== null;
 }
 
-export function cancelledLine(count: number): string {
-  return `已取消 ${count} 条消息`;
+/** `back`: what of theirs is among what is not sent again (lib/coordinator-annotations.ts backWords). */
+export function cancelledLine(entries: readonly ThreadEntry[], back: string | null = null): string {
+  if (!back && entries.every(onlyShelved)) return '已取消搁置，文件回到「需要你审阅」';
+  return `已取消 ${entries.length} 条消息${back ? `，${back}放回「没发」` : ''}`;
+}
+
+/** Only shelves files, with nothing said: a line of the Thread, not a bubble. */
+export function onlyShelved(entry: ThreadEntry): boolean {
+  if (entry.kind !== 'user.message') return false;
+  const { review = [], refs = [], text } = entry.content;
+  return (
+    review.length > 0 &&
+    review.every(({ verdict }) => verdict === 'shelved') &&
+    refs.length === 0 &&
+    text.trim() === '' &&
+    !entry.attachments?.length
+  );
 }
 
 /** The row that stands for a talk with a Worker in its session. */
@@ -607,6 +631,11 @@ export function sentDirectTo(entry: ThreadEntry): string | null {
  */
 export function asksQuestion(entry: ThreadEntry): boolean {
   return entry.kind === 'router.call' && entry.content.tool === 'ask_user' && !entry.rejected;
+}
+
+/** Where the Router asked the user to review files. A refused call asked for none. */
+export function asksReview(entry: ThreadEntry): boolean {
+  return entry.kind === 'router.call' && entry.content.tool === 'request_review' && !entry.rejected;
 }
 
 /** A call that did something for a Recap: the card stands for it. A refused one reads in the tool line. */
@@ -668,6 +697,10 @@ function actionRows(calls: readonly ThreadEntry[]): ActionRow[] {
     }
     if (asksQuestion(entry)) {
       rows.push({ kind: 'question', entry });
+      continue;
+    }
+    if (asksReview(entry)) {
+      rows.push({ kind: 'review', entry });
       continue;
     }
     const call = issueCall(entry);
@@ -932,6 +965,8 @@ export function systemWords(entry: ThreadEntry, retried = false, switchPending: 
   switch (content.event) {
     case 'preference_changed':
       return content.dropped.length ? `配置已更新，取消了这些改动：${overrideNames(content.dropped)}` : '配置已更新';
+    case 'models_changed':
+      return modelsChangedLines(content).join('\n');
     case 'coordinator_ended':
       return content.cause === 'system_upgrade'
         ? '系统升级，这个 Coordinator 已结束，可以 Reopen'
@@ -988,15 +1023,45 @@ export function systemWords(entry: ThreadEntry, retried = false, switchPending: 
       return `${content.worker} 停滞：${stallLength(content.line, content.since, entry.at)}${
         content.activity ? `，在做 ${firstLine(content.activity)}` : ''
       }`;
+    case 'worker_wait_check':
+      return `已让 ${content.worker} 检查后台任务（第 ${content.count} 次，最老的已运行 ${formatSpan(
+        Date.parse(entry.at) - Date.parse(content.oldestSince),
+      )}）`;
     case 'conversation_idle':
       return `${content.worker} 等你继续说话或交回，已空闲 ${minutesBetween(content.since, entry.at)} 分钟`;
     case 'worker_idle':
       return `${content.worker} 空闲 ${minutesBetween(content.since, entry.at)} 分钟`;
-    case 'quiet':
+    case 'quiet': {
       // A preview cut short keeps only the Tasks that fit: a floor, the whole record has the number (review B5).
-      return entry.truncated
-        ? `没人在工作，至少还有 ${(content.tasks ?? []).length} 个 Task 没做完`
-        : `没人在工作，还有 ${content.tasks.length} 个 Task 没做完`;
+      const count = `${entry.truncated ? '至少' : ''}还有 ${(content.tasks ?? []).length} 个 Task 没做完`;
+      const shelved = content.shelved?.length ? `，你搁置了 ${content.shelved.map(({ id }) => id).join('、')}` : '';
+      return `没人在工作，${count}${shelved}`;
+    }
+    case 'task_check': {
+      const tasks = content.tasks ?? [];
+      const shortest = Math.min(...tasks.map(({ since }) => Date.parse(entry.at) - Date.parse(since)));
+      return `Task 检查：${tasks.map(({ id }) => id).join('、')} 超过 ${formatSpan(shortest)}没人在做，已让 Coordinator 看一下`;
+    }
+    case 'flag_check': {
+      const flags = content.flags ?? [];
+      const ids = (of: typeof flags) => of.map(({ id }) => id).join('、');
+      const stale = flags.filter((flag) => flag.stale);
+      const finished = flags.filter((flag) => !flag.stale);
+      const why = [
+        stale.length > 0 && `${ids(stale)} 在工作时段里有 ${formatSpan(content.everyMs)}没更新`,
+        finished.length > 0 && `${ids(finished)} 关联的 Task 都结束了`,
+      ];
+      return `Flag 检查：${why.filter(Boolean).join('，')}，已让 Coordinator 看一下`;
+    }
+    case 'quota_alert': {
+      const reset = content.resetsAt === null ? '' : `，${resetDay(content.resetsAt)} 重置`;
+      const left = `${quotaName(content.agent, content.window)}还剩 ${content.left}%（低于 ${content.below}%）`;
+      return `额度提醒：${left}${reset}。已把配置里的要求告诉 Coordinator`;
+    }
+    case 'quota_recovered':
+      return `${quotaName(content.agent, content.window)}已重置，已告诉 Coordinator 可以恢复原来的模型`;
+    case 'quota_alerts_switched':
+      return content.on ? '你打开了额度提醒' : '你关闭了额度提醒';
     case 'taken_over':
       return `你接管了 ${content.worker}`;
     case 'handed_back':
@@ -1011,6 +1076,13 @@ export function systemWords(entry: ThreadEntry, retried = false, switchPending: 
       return `你请求打断 ${content.worker}`;
     case 'questions_cancelled':
       return `你直接对 ${content.worker} 说了话，替它问的 ${content.questions.join('、')} 已取消`;
+    case 'proposal_reminder':
+      return `Worker 提的 ${entry.links.join('、')} 还没发给你，已提醒 Coordinator 处理`;
+    case 'review_reminder':
+      return `${(content.files ?? []).map(({ id }) => id).join('、')} 还没请你审阅，已提醒 Coordinator 处理`;
+    // Its predecessor, in old Threads only.
+    case 'approval_reminder':
+      return `${entry.links.join('、')} 还没请你审阅，已提醒 Coordinator 处理`;
     case 'attachment_delivery_failed':
       // Its entry's seq is shown nowhere on the page: the file names the words, under which the same file stands.
       return `${content.file ? `${content.file} ` : '附件'}没能放到设备上，${content.worker ? `给 ${content.worker} 的` : '带着它的'}那句话没有送出`;
@@ -1019,13 +1091,21 @@ export function systemWords(entry: ThreadEntry, retried = false, switchPending: 
   }
 }
 
+/** 「12 月 25 日 09:00」, always with its day: the record is read on other days too. */
+function resetDay(iso: string): string {
+  const date = new Date(iso);
+  return `${date.getMonth() + 1} 月 ${date.getDate()} 日 ${formatClock(iso)}`;
+}
+
 /**
  * What a system record carries beyond its line, each whole, to show under it: the due reminders' words
- * (review B4: what is on a second line is part of what the Router was told). None when the line says it
- * all: one reminder of one line, however long (the line wraps, `systemWraps`).
+ * (review B4: what is on a second line is part of what the Router was told), what the user wrote for a quota
+ * alert. None when the line says it all: one reminder of one line, however long (the line wraps, `systemWraps`).
  */
 export function systemDetail(entry: ThreadEntry): string[] {
-  if (entry.kind !== 'system.event' || entry.content.event !== 'reminder_due') return [];
+  if (entry.kind !== 'system.event') return [];
+  if (entry.content.event === 'quota_alert') return [entry.content.instructions];
+  if (entry.content.event !== 'reminder_due') return [];
   const reminders = entry.content.reminders ?? [];
   if (!entry.truncated && reminders.length === 1 && singleLine(reminders[0]!.text)) return [];
   return reminders.map((reminder) => reminder.text);
@@ -1035,10 +1115,11 @@ export function systemDetail(entry: ThreadEntry): string[] {
  * A system record whose line carries words the Router was told, a due reminder's, or says which Worker's
  * process stopped or came back and what it lost: the line wraps rather than ending in an ellipsis, since how
  * much of one line a row shows depends on its width, and the words cut off can turn the meaning around
- * (review B4).
+ * (review B4). So do a quota alert, and the one that the models changed, a line for each alias.
  */
 export function systemWraps(entry: ThreadEntry): boolean {
-  return entry.kind === 'system.event' && ['reminder_due', 'ended', 'recovered'].includes(entry.content.event);
+  const wrapping = ['reminder_due', 'ended', 'recovered', 'models_changed', 'quota_alert'];
+  return entry.kind === 'system.event' && wrapping.includes(entry.content.event);
 }
 
 /** At most one line that is not blank. */

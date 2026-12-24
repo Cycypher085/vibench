@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError, createApiClient, OutcomeUnknownError } from '../src/lib/api/client.ts';
-import { cancelFailure, commandFailure, errorWords } from '../src/lib/coordinator-error.ts';
+import {
+  annotationFailure,
+  cancelFailure,
+  commandFailure,
+  errorWords,
+  shelveFailure,
+} from '../src/lib/coordinator-error.ts';
 
 // What a command that failed says (R5): refused, or the answer lost on the way, when nobody knows
 // whether the server did it.
@@ -20,6 +26,15 @@ describe('commandFailure：Coordinator 命令失败时说什么', () => {
     expect(commandFailure('rename', refused)).toBe('改名没成功：这个 Coordinator 已经结束');
     expect(commandFailure('retry', refused)).toBe('重试没成功：这个 Coordinator 已经结束');
     expect(commandFailure('reload', refused)).toBe('重新读取配置没成功：这个 Coordinator 已经结束');
+  });
+
+  it('列表里叫「结束」「重新打开」；命令没发出去就失败的一定没做成，不说不确定', () => {
+    expect(commandFailure('end', refused, { name: '结束' })).toBe('结束没成功：这个 Coordinator 已经结束');
+    expect(commandFailure('reopen', refused, { name: '重新打开' })).toBe('重新打开没成功：这个 Coordinator 已经结束');
+    for (const error of lost) {
+      expect(commandFailure('end', error, { name: '结束' })).toMatch(/^不确定这次结束成没成/);
+      expect(commandFailure('end', error, { name: '结束', unsent: true })).toMatch(/^结束没成功：/);
+    }
   });
 
   it('整组回答：别人先答了或 Router 取消了就照实说；丢了回执不说没成功、不叫人再试', () => {
@@ -122,6 +137,20 @@ describe('直连：Server 已经回了 2xx，正文没读完整', () => {
       .sendCoordinatorMessage('crd_1', '接着做')
       .catch((thrown: unknown) => thrown);
     expect(commandFailure('send', error)).toMatch(/^没发出去，原稿还在/);
+  });
+});
+
+describe('审阅没发出去', () => {
+  it('Coordinator 已经撤回：照实说；写的意见还在', () => {
+    const gone = new ApiError(409, 'review_not_open', 'the server says it in English');
+    expect(annotationFailure(gone)).toBe('没发出去：Coordinator 已经撤回，不用看了。你处理的都还在，可以再发');
+    expect(shelveFailure(gone)).toBe('没有搁置：Coordinator 已经撤回，不用看了');
+  });
+  it('答复丢在路上的：不说没搁置', () => {
+    for (const error of lost) {
+      expect(shelveFailure(error)).toMatch(/^不确定搁置了没有/);
+      expect(annotationFailure(error)).toMatch(/^不确定送到没有/);
+    }
   });
 });
 

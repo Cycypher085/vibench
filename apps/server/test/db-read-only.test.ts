@@ -141,9 +141,25 @@ describe('openDatabaseReadOnly 的连接本身（审阅 S2）', () => {
     }
   });
 
-  it('路径是目录：报 SQLite 打不开，不是读文件头时的 EISDIR', () => {
+  it('路径是目录：报 SQLite 自己的错，不是读文件头时的 EISDIR', () => {
     const dir = join(tempDir(), 'a-directory.sqlite');
     mkdirSync(dir);
-    expect(() => openDatabaseReadOnly(dir)).toThrow(/unable to open database file/);
+    const said = (open: () => DatabaseSync) => {
+      try {
+        open().close();
+      } catch (error) {
+        const { code, message } = error as NodeJS.ErrnoException;
+        return { code, message };
+      }
+    };
+    // What SQLite says of a folder is its own: macOS's cannot open it, the one Bun carries on Linux has a disk I/O error.
+    const plain = said(() => {
+      const client = new DatabaseSync(dir, { readOnly: true });
+      client.exec('PRAGMA schema_version');
+      return client;
+    });
+    expect(plain?.message).toMatch(/^(unable to open database file|disk I\/O error)$/);
+    expect(plain?.code).toBe('ERR_SQLITE_ERROR');
+    expect(said(() => openDatabaseReadOnly(dir))).toEqual(plain);
   });
 });

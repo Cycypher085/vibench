@@ -6,9 +6,22 @@
 
 ## 会话与执行
 
+### KI-195 · 题里写了设备路径，补交的文件不一定出现在那道题上（2026-12-22 登记，#150）
+
+Coordinator 自己问的题里写了设备上的路径时，工具会提醒它让 Worker 先交成 Artifact。但题的材料在问的时候就定了，之后交的不会补进去。提醒里已请它在 Worker 交了之后取消仍待答的题，用带版本的编号代替路径重新问。加这句之前 Sonnet 两场里有一场没有重问，加了之后两场都重问了，新题上有材料。
+
+请用户看文件、批准 plan 或设计稿，2026-12-22 起走「请你审阅」，不再发问题，也就没有这个情况。剩下的是别的题，比如从几个做法里选一个、同意发布时，题里提到了一个文件：重问靠 Router 照做，程序不检查，它没照做时那道题上仍没有材料。重问之前旧题一直开着，用户这时看到的还是打不开的路径，重问时会多收到一次提问通知。
+
 ### KI-191 · Coordinator 从 Claude API 切到其他 Agent 再切回时使用订阅（2026-12-18 登记）
 
 用 Claude API 开工后，通过「换个模型」或 `set_preference` 切到 Codex 或 Antigravity，再切回 Claude，会消耗订阅额度。Provider 只存在当前模型快照里，切走后丢失。需要继续用 API 时，重新用 Claude API 开工。后续可把 Provider 单独存在 Coordinator 上。
+
+### KI-200 · Codex：用 ChatGPT 应用自带的命令行时，应用更新的那一刻正在跑的会话会怎样，没有验证（2026-12-23 登记，T74）
+
+- **安排**：暂缓，有人碰到再处理（2026-12-23 登记，[plan](plans/2026-12-22-codex-from-chatgpt-app.md)「风险与待定」）
+- **推测**：应用更新会换掉整个 `ChatGPT.app`。已经在跑的 `codex app-server` 不受影响，但同一个包里的 `codex-path/rg`、`bin/codex-code-mode-host` 是用到时才按路径找的，更新时可能找不到，或者新旧版本对不上。单独安装的 codex 各版本分目录，没有这个问题。
+- **谁会碰到**：PATH 里没有 `codex`、也没设 `codex_path` 的 Mac，和把它们指到应用里那份的人。
+- **临时办法**：重新开始那条会话。不想碰到就单独装一份 Codex 命令行，装好以后 Vibench 下一次就用它。
 
 ### 删除会话的有意简化（2026-11-06）
 
@@ -62,14 +75,17 @@
 - 现象：路径没有完整出现时被当成「没有找到总结」：`cd kb/sessions && cat > x.md`、用 `$PWD/` 或 `~/` 拼出来的路径、经符号链接写的。再点「重新查找」结果一样，用户没有办法指定。
 - 处理方向：Dispatcher 的 `fs.read` 回报规范化后的真实路径，Server 用它和会话写过的文件比较；或者在会话栏让用户手动指定总结文件。
 
-### KI-05 · Codex：启动阶段偶发路由发现超时，原因未查清
+### KI-05 · Codex：联网取路由慢或失败时，第一个回合要等，其间只显示工作中
 
-- 安排：处理 · 常规
+- 安排：暂缓（2026-12-22 用户定，Coordinator『用户反馈和日常新功能开发』的 Q99：标题写清现在的表现，暂时不安排人）
 - 记录：2026-10-09，JSONL 修复后的真实验证中，C1 和 Codex stack 首次均在原生启动阶段报 `workspace routing discovery timed out`，分别单独重跑通过。2026-10-12 结构重构 P1 的真实驱动实验（`apps/dispatcher/scripts/codex-real.ts`）中，第三个 app-server 在 `account/read` 报同一错误，失败进程正常退出、未发出 started，重跑通过：超时不只出现在打开 thread 时。证据 `tmp/2026-10-12-structure-refactoring/p1/real/`。
 - 2026-10-27 在 Herdr 里直接启动交互式 Codex（`codex --yolo -m gpt-6-astra …`），当天两轮协调共启动 17 次，有 4 次在 TUI 启动时报 `account/read failed during TUI bootstrap: workspace routing discovery timed out` 后退出，在同一个 pane 里重新启动就正常。这几次没有经过 Vibench，说明原生 Codex 或本机环境自己就会出现这个问题。
 - 2026-10-27 接力会话的实机验证中，`pnpm stack` 自动开出的 Codex Code Review 会话在 `account/read` 遇到同样的超时（fu-accept 总结（私有归档 2026-10-27-fu-accept.md）「F1」）。那时页面把它显示成普通结束；e63d025 修好后，这类失败显示为启动失败，可以点「从头重试」。
 - 2026-11-13 Orbit 安装版（0.17.2）验证：KI-33 的重启测试中，第 3 次启动的 Codex 会话在 `account/read` 报 `rejected (-32603): failed to reload workspace requirements: deadlock`，Issue 进 error；当时 Orbit 负载约 13、ssh 反复超时。同一晚 Dispatcher 的 `agent.inspect` 另有 6 次在 `account/read` 被拒（16:05–20:35Z，日志截断，只看得到 `failed to lo…`）。报错文字和路由超时不同，阶段相同，先记在这里。证据 `tmp/2026-11-13-release-install/ri-p3-accept.md`「过程与发现」KI-33 一段、`ri-p3-accept/30-recheck-state.txt`。
-- 该现象会阻止本次会话正常启动；目前只确认重跑成功，原因在原生 Codex 还是本机环境仍未确定，也未证明已修复。它与已修复的 Unicode JSONL 分帧错误分开跟踪。
+- 2026-12-22（codex 0.179.0）：查到这一步在等什么。`account/read` 要等 Codex 自己联网取 `workspaceRouting`，不问它也会取：进程开着 4 秒后第一次问只要 3 毫秒，同一个进程里 `getAuthStatus` 和 `thread/start` 都不等它。网络差的时候（ping 丢包三分之一，经代理直接访问 chatgpt.com 3 次失败 2 次），一次 `account/read` 用了 14 秒，另一次报 `workspace routing discovery failed`。至少这一次的原因是网络，不是 Vibench 的启动方式。读数在主工作区的 `tmp/2026-12-22-codex-start/`。
+- 2026-12-22 起开会话不再问 `account/read`，这个错误不会再让会话开不了：路由取不到时会话照样打开，由第一个回合等它。回合由 Codex 自己重试，路由恢复就接着跑完；一直取不到才以「Codex 连不上 ChatGPT…」结束，再发一条消息就能继续（被拒约 13 秒，一直不回约 3.5 分钟，其间页面只显示工作中）。同一时刻旧、新各开 28 次，旧的 2 次报 `workspace routing discovery timed out` 开不了，新的都打开了。读数在主工作区的 `tmp/2026-12-22-codex-routing/`。
+- 2026-12-22 起 `agent.inspect` 也不再受它影响：登录、账号和模型从本机读，`account/read` 只补套餐，最多等 3 秒，等不到就先不显示套餐，下次检查补上。改之前，路由不通、Server 又没有这台设备的旧答案时，新建 Codex Coordinator 会被 `catalog_unknown` 拒绝。读数在主工作区的 `tmp/2026-12-22-codex-inspect/`。
+- 还剩的影响：路由取不到时，第一个回合要等，其间页面只显示工作中；只有旧版 Codex（没有 `accountSession/list`）的检查仍会慢或报这个错误。它与已修复的 Unicode JSONL 分帧错误分开跟踪。
 - 再次发生时保留启动日志与原生记录，对照直接启动 Codex 和隔离 stack 定位，不因单次重试成功关闭问题。证据见 修复总结（私有归档 2026-10-09-codex-json-parse-fix.md） 及 `tmp/2026-10-09-codex-json-parse-fix/` 下的 `codex-e2e.log`、`codex-c1-retry.log`、`codex-stack-retry.log`。
 - 用户意见（2026-10-09）：codex 自动升级导致的，应该通过 env或 args 禁止该行为
 - 已核实本机 standalone 0.162.0；Dispatcher 直接运行 stdio app-server，没有调用更新或 daemon 管理命令。官方支持 `-c check_for_update_on_startup=false`，只读对照确认 false 回读有效，但两种启动都成功，未建立更新与路由超时的因果关系。暂不改启动参数、不增加超时/重试；下次故障需留存原生路由请求和更新活动的同期证据。见 [启动调查](notes/2026-10-10-codex-startup-investigation.md)。
@@ -193,7 +209,7 @@ Reporter 交 `--plan` 时多认的两处目录（`<根目录>/issues/<本 Issue>
 
 ## 界面与性能
 
-处理 4 项 · 暂缓 2 项 · 待用户安排 4 项。六项交付、历史证据与关闭依据见协调总结（私有归档 2026-10-11-ui-performance-coordination.md）；2026-10-12 另补齐并关闭 KI-52（私有归档 2026-10-12-ki52-claude-followup.md）、KI-06（私有归档 2026-10-12-ki06-claude-followup.md） 与 KI-40（私有归档 2026-10-12-ki40-claude-followup.md）；2026-11-12 修好并关闭 KI-108（私有归档 2026-11-12-ki108-disconnect-dialog.md）（加载占位顶栏里打开的「断开」弹层，页面到了被卸载，`1dfb7e2f`）。2026-11-15 修好并关闭 KI-126（私有归档 2026-11-16-plan-artifact-links.md）（plan 里指向产物的相对链接点开是「地址不对」，[plan 里的产物](plans/2026-11-14-plan-artifact-links/index.md)第一期，`6e9891fb`）。
+处理 4 项 · 暂缓 2 项 · 待用户安排 6 项。六项交付、历史证据与关闭依据见协调总结（私有归档 2026-10-11-ui-performance-coordination.md）；2026-10-12 另补齐并关闭 KI-52（私有归档 2026-10-12-ki52-claude-followup.md）、KI-06（私有归档 2026-10-12-ki06-claude-followup.md） 与 KI-40（私有归档 2026-10-12-ki40-claude-followup.md）；2026-11-12 修好并关闭 KI-108（私有归档 2026-11-12-ki108-disconnect-dialog.md）（加载占位顶栏里打开的「断开」弹层，页面到了被卸载，`1dfb7e2f`）。2026-11-15 修好并关闭 KI-126（私有归档 2026-11-16-plan-artifact-links.md）（plan 里指向产物的相对链接点开是「地址不对」，[plan 里的产物](plans/2026-11-14-plan-artifact-links/index.md)第一期，`6e9891fb`）。
 
 ### KI-190 · Web：Coordinator 工作页读进近千条时，每次推送后的补读仍让页面按条数重算（2026-12-18 登记，同日第一期后改写）
 
@@ -201,7 +217,7 @@ Reporter 交 `--plan` 时多认的两处目录（`<根目录>/issues/<本 Issue>
 - 记录：2026-12-18，用户在 nightly 上发现 CPU 93%、打字卡，T127 测量定位（[诊断结论](notes/2026-12-18-coordinator-page-cpu-diagnosis.md)）。修前读进 935 条时每个按键 0.3–1 秒才出字。
 - 第一期之后（长 Thread 故事，Storybook 开发模式，无头 Chromium，约 900 条，每秒一条内容没变的推送）：按键到出字中位 56–104 ms（三次），修前 480 ms；约 50 条时 40–48 ms。不打字 20 秒里脚本 3.6–3.7 秒（修前 19.2 秒），约 50 条时约 1 秒。
 - T141 之后（同样条件，约 900 条两次）：页面经 `select` 只拿看得见的部分，内容没变的推送和读取不再重画页面最上层。不打字 20 秒脚本 0.32、0.50 秒（T136 后 3.6–3.7 秒），按键中位 56 ms 两次。
-- 「不打字时长帧占比不超过 5%」在无头浏览器里量不出来：转圈动画的软件绘制让约 50 条时也有三成多的长帧。发布到 nightly 后由用户在真实页面上复测（`tmp/2026-12-18-web-cpu-profiling/profiling-steps.md`）。
+- 「不打字时长帧占比不超过 5%」在无头浏览器里量不出来：转圈动画的软件绘制让约 50 条时也有三成多的长帧。发布到 nightly 后由用户在真实页面上复测：打开记录面板，点「重新开始」后照平常打字、滑动，看卡住的次数和最长一次（`kb/docs/ui-bench.md`「在手机或电脑上量」）；要看是哪段代码再按 `tmp/2026-12-18-web-cpu-profiling/profiling-steps.md` 录。
 - 临时办法：刷新页面。
 
 ### KI-165 · Coordinator 手机版的几处小毛病（2026-12-12 登记）
@@ -212,6 +228,20 @@ Reporter 交 `--plan` 时多认的两处目录（`<根目录>/issues/<本 Issue>
 - **Worker 条临界宽度**：「另有 N 个」按估算宽度留位，全部刚好放得下时可能多省略几个。不横向溢出。
 - **子设备时钟偏差**：交回的「已发起 / 已送达」比较设备端和 Server 端的时间，子设备时钟比 Server 慢时，写总结阶段可能只显示「已发起」，不会谎报送达。同一台机器上验过没有问题，跨机器没验。
 - 依据：`tmp/2026-12-12-coordinator-mobile/summaries/cmob-p2-review.md`、`cmob-p3-review.md`、`cmob-p4-verify.md`、`cmob-p3-flow.md`。
+
+### KI-203 · Web：手机上写到一半按系统的返回，还没保存的字丢失（2026-12-23 登记，#184）
+
+- **安排**：待用户安排（2026-12-23 登记）
+- **现象**：手机宽度上，在一项或一段的小框里写着字，按浏览器或系统的返回，查看器连同小框一起关掉，框里的字没了。再打开是空的。已经保存、还没发的意见都在；点 ×、换文件、点「Send」都会先存下，按返回不会。在 `pnpm stack` 里用 Chrome 看到一次，把桌面窗口拉窄以后按后退也一样。
+- **临时办法**：返回之前先点保存。
+
+### KI-196 · Dispatcher：异常退出后的下一次启动仍要检查整个设备库，库越大越久（2026-12-22 登记）
+
+- **安排**：待用户安排（2026-12-22 登记）
+- **现象**：Dispatcher 被强制结束、崩溃或整机断电后再启动，先同步跑一遍 `PRAGMA quick_check`，读完整个设备库才连 Server。期间这台机器上的会话都停着。正常停止再启动不受影响（库上有正常关库的标记，跳过检查）。
+- **读数**：live 的设备库 1.9 GB，平时从启动到连上 12–16 秒；2026-12-22 14:05 整机异常重启后 43.7 秒。同一天在库的副本上、本机负载 50–70 时，检查 21–62 秒，跳过检查 1–5 毫秒。12 月 9 日库只有几 MB 时是 0.2 秒。
+- **处理方向**：先让库变小（保留时长、空闲页的整理）。挪到后台查要处理「查出损坏时会话已经在写」，按 plan 否决了（`kb/plans/2026-12-22-agent-speed.md`「关键取舍」）。
+- **依据**：`kb/docs/dispatcher-internals.md`「正常关库的标记」，测量脚本 `tmp/2026-12-22-dispatcher-fast-restart/open-bench.ts`。
 
 ### KI-144 · Web：登出前发出的请求晚到，可能在登录后显示旧协调列表
 
@@ -307,13 +337,14 @@ Reporter 交 `--plan` 时多认的两处目录（`<根目录>/issues/<本 Issue>
 - **处理方向**：确认设备库已丢后补一个可幂等消费的终局事实，并分清终局事件是否已经交付过，避免双计和重复换会话。要改代理和 Coordinator 两层。
 - 依据：`tmp/2026-12-11-coordinator/summaries/crd-10a-rev-ki158.md` 的 B2，复现 `rev-ki158-checkout/packages/{coordinator,sessions}/test/rev-ki158.test.ts`。
 
-### KI-150 · 多设备：子设备下载 Dispatcher 的时限在慢链路上余量不大（2026-12-09 登记）
+### KI-150 · 多设备：慢链路上装不完、命令行更新不了（2026-12-09 登记，2026-12-23 缩小）
 
 - **安排**：处理 · 以后（2026-12-09 登记）
-- **现象**：Server 现在不会再截断慢速下载（`7228f2c5`），但客户端自己有时限：Dispatcher 自升级 45 秒，64 MB 至少要 1.5 MB/s；安装脚本 120 秒，至少要 0.55 MB/s。node 实测约 2 MB/s，够，余量不大。
-- **影响**：更慢的链路（子设备在外网、经代理）自升级和装机会超时失败，Dispatcher 写 10 分钟退避后重试同样失败。
-- **处理方向**：时限改成按「多久没收到数据」算，而不是整次下载的总时长；或让二进制变小。Bun 的 `node:http` 在 `res.end()` 后按 keep-alive 计时截断大响应，Server 已用 `end-after-drain.ts` 绕开，最小复现在 `tmp/2026-12-07-runtime-layering/rl-p5-dl/repro2.ts`，可以报给上游。
-- 依据：`私有归档·2026-12-09-rl-p5-dl.md`、`rl-p5-ship.md`「交给协调者」1。
+- **已处理**：Dispatcher 自升级（原来共 45 秒）和安装脚本（原来每个文件 120 秒）改成 30 秒没收到数据才放弃（T78，#175）。
+- **现象**：还剩两处看总时长。① 会话里的命令行自我更新共 120 秒（`apps/cli/src/update.ts`），Linux 的 124 MB 至少要约 1 MB/s；没有放宽，因为 Agent 的命令在等它。② 安装时先下载再兑换配对码，配对码 15 分钟过期，Linux 的两个程序共约 236 MB，至少要约 260 KB/s，Intel Mac 的约 216 MB，至少要约 240 KB/s；重跑会从头下载。
+- **影响**：① 更新失败时这次命令仍用旧版本，10 分钟后再试，可能一直更新不了，要手动补装（`--cli-only`）。② 很慢的网络装不上 Linux 和 Intel Mac 设备。
+- **处理方向**：命令行放到后台更新；安装脚本发现已有的文件和主机给的 SHA-256 相同就不再下载；或让二进制变小。Bun 的 `node:http` 在 `res.end()` 后按 keep-alive 计时截断大响应，Server 已用 `end-after-drain.ts` 绕开，最小复现在 `tmp/2026-12-07-runtime-layering/rl-p5-dl/repro2.ts`，可以报给上游。
+- 依据：`私有归档·2026-12-09-rl-p5-dl.md`、`rl-p5-ship.md`「交给协调者」1；T78 在测试机上经 SSH 转发实测，124 MB 用了 8 分 19 秒。
 
 ### 页面沙箱的有意简化（2026-11-10）
 
@@ -352,10 +383,8 @@ Reporter 交 `--plan` 时多认的两处目录（`<根目录>/issues/<本 Issue>
   - 根目录同时跑的包从 6 个降到 4 个（`88207d46`），Web 的逻辑测试只用一半的核（`3377d576`）；同类的 KI-120（relay 固定等 3 秒）、KI-124（dispatcher 每次新写假 ssh 等 XProtect 扫描）按根因修掉（`3bf35119`、`7e9d91c1`）。改后一次全量 `pnpm test` 0 条失败，2 分 25 秒，峰值负载 35（当时别的项目占着约 8）；同一天另外两个任务改了 `packages/connection` 后的 `pnpm test --changed`（8 个包）也都一次通过。
   - 安静模式（`--quiet` 或 `VIBENCH_TEST_QUIET=1`，用法见根 `AGENTS.md`「测试」）：全量 6 分 14 秒，自己的进程最多 1.8 核（并发 4 时 5.0 核）。
 - 还剩：
-  - 满载下一次跑绿只有这几次的证据，再遇到满载下的超时，把日志路径补到这里。
-  - 2026-12-15 发布前合并自检（`17d61280`，平均 4.0 核）中，`packages/coordinator/test/clock-pace.test.ts` 的 1000 ms 一档超过 5 秒，随后报数据库已关闭。该文件未改，单跑 3 条全过，原用例 2.91 秒。日志在 `tmp/2026-12-15-release-merge-2/` 的 `worktree/tmp/test-runs/unit-20261215-172806.log` 和 `clock-pace.log`。
+  - 满载下一次跑绿只有这几次的证据。再遇到满载下的超时，记进[偶发的测试失败](flaky-tests.md)；原来记在这里的 `worktree.test.ts` 已搬过去，`clock-pace.test.ts` 已拆细修好（T68）。
   - 2026-11-20 Issue #114 的 `pnpm test --changed` 中，Server 有 5 条用例超时，Dispatcher 有 2 条握手用例超时。超时都发生在本次未修改的测试文件，详见 `tmp/test-runs/unit-20261120-164536.log`。
-  - 2026-12-01 Coordinator 第 2 期改了锁文件后跑全量（平均约 3.5 核），`apps/dispatcher/test/worktree.test.ts` 的「wouldConflict：两边改了同一行时为 true」「路径上是一个普通目录时 exists 为 false」两条 5 秒超时；单独跑这个文件 43 条全过，4.08 秒。这一次没改这个文件，输出在 `tmp/2026-12-01-coordinator-backend/evidence/p2/c1-test-changed.txt`。
   - cli `test/binary.test.ts` 里会下载新二进制的两组用例改成了顺序跑（`a1025f3c`）：原来并行时几份新的 60 MB 二进制同时等首次执行的扫描，`src/update.ts` 跑 `--version` 的 10 秒时限会超。这是按机制改的，没有确定性复现；再出现「下载的 CLI 运行不了」就把日志路径补到这里。
   - cli `test/binary.test.ts` 加 `test/update.test.ts` 约 20 秒，超过单个文件 5 秒的线：真实编译和新二进制的首次执行省不掉。要压到线内，得决定哪些二进制检查挪到发布前的验证里（vp-flaky-cli 总结（私有归档 2026-11-18-vp-flaky-cli.md）「交给协调者与限制」第 3 条）。
   - `scripts/` 不在任何 typecheck 里，`scripts/test-run.ts` 改错类型只有运行时才发现；`scripts/test/test-run.test.ts` 一个文件约 6 秒，超过 5 秒线（原有三条各等满 1 秒）。
@@ -380,31 +409,6 @@ Reporter 交 `--plan` 时多认的两处目录（`<根目录>/issues/<本 Issue>
 - 安装版 CLI 0.33.7 起，会话内的管理命令只放行帮助、`status [--json]` 和显式确认的发布包升级（见 [会话内限制](docs/deployment.md#入口与配置)）。这些限制只能防误操作，同一用户运行的 Agent 仍能直接读取配置、设备令牌和数据库。
 - 处理方向：把 live 数据放到 home 目录只是不在 agent 的工作目录里，同一个用户照样读得到。推测（未核实）更有效的做法：密钥放进 macOS 钥匙串，启动时由值守进程取出；或者在仓库的 `.claude/settings.json` 里用 `permissions.deny` 挡住 针对 `~/.vibench` 的 Read 规则，但它挡不住 Bash 里的 `cat`。
 
-### KI-176 · 测试：几条随机偶发，满载或整套跑得慢时才失败（2026-12-14 登记）
-
-- **安排**：待用户安排（2026-12-14 登记）
-- **现象**：本轮收尾的全量确认里和各任务里出现了三条，都不是本轮改的文件，只重跑失败的那个文件通过：
-  - `apps/server/test/issue-session-launch.test.ts`「删除 > 结束的会话：业务行删掉，代理里只留 sessions.forget，设备做了之后放开它」：第 205 行 `commandsOf(...)` 期望 `['forget']`、实际 `[]`，满载 4.0 核时出现一次，重跑 17 条全过。嫌疑：那一步只等了 `detached`，没等 `forget` 命令入队（没验证）。
-  - `IssuePage` 的 `DeleteReportedBatch`：Escape 时「全部产物」弹层还没卸载，12 月 9 日起就有。
-  - `apps/web/test/merge-start.test.tsx`：Coordinator 故事里偶发一次，单独重跑通过。
-- **处理方向**：按 `kb/docs/testing.md`「修偶发失败」逐个先造出确定的复现再改（不 skip、不加 sleep、不放宽时限）；时间依赖的用故事时钟。
-- 依据：`tmp/2026-12-14-known-issues/summaries/ki-final-verify.md`、`ki-p3-review.md` S2、`ki-web-hints.md`。
-
-### KI-182 · 测试：Coordinator 额度面板故事在测试机上偶发超时（2026-12-17 登记）
-
-- **安排**：待用户安排（2026-12-17 登记）
-- **现象**：`apps/web/src/pages/CoordinatorQuota.stories.tsx` 的 `Panel`（两种 Agent）在测试机整组运行时失败，单独在测试机和开发机运行都通过。尚未定位超时发生在哪一步。
-- **处理方向**：保留整组运行的失败现场，确定是哪次打开、关闭或焦点检查没有完成，再按 `kb/docs/testing.md`「修偶发失败」控制事件顺序复现。
-- 依据：T95 的 `../vibench-t95/tmp/2026-12-17-remote-test/` 下的 `stories.log`、`remote-isolated.log`、`dev-isolated-2.log`。
-
-### KI-181 · 测试：Coordinator 的 `quiet.test.ts` 按 1 秒一轮推进假时钟的用例，机器负载高时超过 5 秒时限（2026-12-16 登记）
-
-- **安排**：待用户安排（2026-12-16 登记）
-- **现象**：`packages/coordinator/test/quiet.test.ts`「a whole turn just before the first span is over (a round every 1000 ms)」在多个包并行跑 `pnpm test --changed`、机器负载高时超过 5 秒时限；单独跑约 1.7 秒通过。2026-12-11 做过一次提速（`52eff4d6`，整包里当时从超时降到约 1.3 秒），之后又出现。
-- **原因**：判断是负载所致，根因没有实测。
-- **处理方向**：按 `kb/docs/testing.md`「修偶发失败」先造出确定的复现再改（不 skip、不加 sleep、不放宽时限）。
-- 依据：`tmp/2026-12-11-coordinator/summaries/crd-flaky-stall.md`（上一次提速）。
-
 ### KI-139 · 测试：Dispatcher 的测试读本机真实的 `~/.halt.claude`，主机暂停 Claude 时整组失败
 
 - 安排：待用户安排（2026-11-18 新登记）
@@ -428,25 +432,11 @@ Reporter 交 `--plan` 时多认的两处目录（`<根目录>/issues/<本 Issue>
 - **影响**：要两边都回退（或设备交替恢复两份分叉的备份）才出现，日常发布和回滚不触发；剩下的那一种出现时是那条会话的时间线里几条条目的内容停在另一段历史，需要手动恢复。深跑（`VIBENCH_PROXY_SEEDS=60`）的第二组预期 59/60，只剩种子 1045。
 - **处理方向**：要根治得给同步加分支号（协议改动：设备每次整条重推或启动后进入新历史时换一个分支令牌，两边不一致就整条重推）；协议 29 发布前不做（决定 33）。
 - 依据：`kb/reviews/2026-12-10-rl-p6-rev3.md` 第 5 点；`tmp/2026-12-07-runtime-layering/rl-p6-a6/deep-faults-preexisting.md`；`私有归档·2026-12-10-rl-p6-ki152.md`。
-### KI-156 · 测试：Server 单测和 Web 故事偶发失败（2026-12-11 登记）
+### KI-156 · 测试：几十条测试偶发失败，逐条记在单独的表里（2026-12-11 登记，2026-12-22 并入 KI-176、KI-181、KI-182）
 
-- **安排**：待定（2026-12-11 登记）
-- **现象**：`apps/server/test/push-hosted.test.ts`「主机身份换代」偶发失败（列表顺序不一样，单独重跑能过；`tmp/2026-12-11-coordinator/summaries/crd-10a-s6.md`）。
-- **同类**：Server 的 `invariants-requests.test.ts`「原生回答带 answerDelivery」全量里失败过一次（期望 `pending`，实际 `failed`），单独跑两次都过，原因没查（2026-12-11）。Web 故事 `IssueFormPage` 的 `ClaudeApiDraft` 全量里失败过一次（找不到 Provider 标签），单独重跑能过（`summaries/crd-10b-fix-b.md`）。
-- **同类**：Web 故事 `coordinator-answer-panel` 的「退出登录清掉…」全量里失败过一次（`reading 'includes'`，没有堆栈），单独跑和再跑全量都过（`summaries/crd-direct-g8.md`）。
-- **同类**：Server「排队时回答主会话的提问（B-5）」全量里失败过一次，没单独查（`summaries/crd-direct-fix-a.md`）。
-- **同类**：`apps/web` 的 `test:stories`，机器负载 18 以上时 `coordinator-question-return`「手机上点开待答组的通知」、`coordinator-page-scroll`「全文独立滚动…」、`coordinator-step-detail`「固定后运行结束…」轮流失败。2026-12-16 交替跑 master 和取消发送的分支各 4 轮，master 失败 3 轮、分支失败 2 轮。原因没查。日志在 `tmp/2026-12-16-cancel-queued/ab-*.log`。2026-12-17 负载 12–18 时，同一文件的「进来时还等着的题，自己答完」在 master 和 T88 分支上都失败过。`CoordinatorQuota` 的「两种 Agent：停上去就开…」在全量里失败过一次，等面板关上超时，单独跑 3 次都过。
-- **同类**：Web 浏览器测试 `coordinator-thread-follow.test.tsx`「贴底时窗口缩窄、变矮再还原：一直看得到最后一条」偶发失败。窗口缩到 1100×900 后，距底部应不超过 2 px，2026-12-15 实测 179 px，12-16 验证取消发送时实测 223 px，同一版代码在另一组通过。原因未查。日志见 `tmp/test-runs/stories-20261215-121321.log` 和 `tmp/2026-12-16-cancel-queued/test-runs/` 下的 `stories-20261216-172642.log`（失败）、`stories-20261216-172218.log`（通过）。
-- **同类**：Dispatcher 的 `session-env.test.ts` 发布前全量里超过 5 秒一次，单跑 31 毫秒（`summaries/crd-release.md`）。
-- **同类**：Server 的 Issue 附件并发测试期望一次 stat、观测到两次，全量里一次，单跑文件 11/11（`summaries/crd-att-core.md`）。
-- **同类**：Server 的 `gateway.test.ts`「按时发 ping 的连接不会被断开」发布前全量里收到关闭码 1006 一次，单跑 43/43（`summaries/crd-release2.md`）。
-- **同类**：Server 的 `agent-messages/replies.test.ts` 后台任务超时消息和 `background-timeout.txt` 快照对不上，全量里一次，单文件 13 项全过（`summaries/crd-hd-d1.md`）。
-- **同类**：Web 故事 `IssuePage` 的 `DeleteReportedBatch` 全量里失败过一次（按 Escape 后「全部产物」仍在），单跑 1/1（`summaries/crd-hd-d7.md`）。Server 的 Coordinator inspect 超时、usage-limit 快照在负载下各失败过一次，单独重跑 14/14（`summaries/crd-hd-flaky.md`）。
-- **影响**：只影响测试结果，会让开发任务收尾时的 `pnpm test --changed` 偶尔红一条。
-- **处理方向**：看起来是 forget 命令在断言之前就被确认并删掉了（推断，未证实）。按 `kb/docs/testing.md`「修偶发失败」处理。
-- **同类**（2026-12-13，解耦一期收尾）：全量里各失败过一次、再跑或单跑都过：Server 的 `old-sessions.test.ts:307`、`invariants-requests.test.ts:198`、`issue-session-rev5.test.ts:446`、`clear-device-token.test.ts:31`（SQLite 错误码 14，同时有多个 agent 在这台机器上跑测试时出现）；Web 故事 `MergeHoldingInfo` 和时间有关：数据在模块导入时按「10 分钟前」造好，导入后超过约 1 分钟才运行就显示「11 分钟」而失败（`tmp/2026-12-13-deck/summaries/dk-p1-a4b.md`）。
-- **同类**（2026-12-16）：机器忙时（负载约 15 以上）Coordinator 包的 `clocks-together.property.test.ts` 会超过 5 秒，Web 故事 `CoordinatorMobile` 的 `CloseToWork`、`AccessLost`、`OldReply` 会等不到返回上一层或已读位置。`clocks-together` 和 `CloseToWork` 在 master 上同样失败过，另两条只在一个分支上见过，那个分支没改它们走到的产品代码。负载降下来后两边都全过（`tmp/2026-12-16-title-menu-config/mobile-runs.sh`）。Server 的 `issue-state.test.ts`「U10」全量里失败过一次（会话的 `updatedAt` 在两次读取之间晚了 14 毫秒），单跑 7/7。同日晚负载 20 到 37 时，`CloseToWork`、`OldReply` 和 `CoordinatorPages` 的 `CancelInSession`（等不到「已经收到，取消不了」）又各失败一次，只重跑这三条全过；`apps/web/test/coordinator-fake-contract.test.ts`「同批多个回复和明确链接的题」超过 5 秒一次，单跑 2.8 秒（`tmp/2026-12-16-topbar-fold/coordinator-stories.log`、`three.log`）。
-- 依据：`tmp/2026-12-11-coordinator/summaries/crd-10a-s2.md`。
+- **安排**：按[方案](plans/2026-12-22-parked-failures.md)处理（用户 2026-12-22 批准）。知道原因的攒成修复 Task，原因不明的见过满 3 次就开限时排查。
+- **现状**：每条测试见过几次、最近一次、日志在哪、已经知道什么，都在[偶发的测试失败](flaky-tests.md)。再碰到时改那张表，不往这里加。
+- **影响**：多数只影响测试结果，让收尾的测试偶尔红一条。可能牵涉产品的几条，在表里写明了。
 
 ### KI-169 · Reporter：默认 Reporter 偶发漏交 `--summary`，回报应用了但 `summaryPath` 是空的（2026-12-14 登记）
 
@@ -504,6 +494,7 @@ Reporter 交 `--plan` 时多认的两处目录（`<根目录>/issues/<本 Issue>
   - 报告写着执行过 `agent-browser get title`，原生记录里没有这次调用。
   用户看到 pass 和逐条的依据，会以为每一条都查过。那次 stack 里的 Claude 用的是 `claude-sonnet-5`、effort high。独立验证会话（两种 Agent）在证据不足时都如实判了 fail。
 - 处理方向：接力会话（`plans/2026-10-26-follow-up-sessions.md`）上线后，新 Issue 默认勾选验证，由独立的验证会话判定，自我验证只在 Code Review 和验证都不勾时才用，这个问题的影响面小了。剩下的可以考虑计划「风险与待定」里写明这次不做的一件事：提交时由 CLI 列出报告里提到、但会话没打开过的文件。也值得对照一次 Opus 的表现。
+- Coordinator 这边（T31，2026-12-23）：验收页上的图和原文由程序核对了，没打开看过的图、没出现过的原文会提醒 Worker，它没补上就标在页上（[foundation/10](docs/coordinator/foundation/10-components.md#验收页)）。回复里写了没做过的检查、没运行过的命令，仍然发现不了：命令先不核对（Q52）。Issue 的验证报告不走这一步，上面的现象没有变。
 
 ### KI-138 · 提示词：Issue 没有 plan 时，验证和返工的提示词里 plan 那一句渲染得不通
 

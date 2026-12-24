@@ -2,7 +2,7 @@ import { fc, runs } from './support/property.ts';
 import { artifactId, parseArtifactId } from '../src/components/artifacts.ts';
 import { describe, expect, it } from '@vibench/test-kit';
 import { artifactRefusalText } from '@vibench/prompts';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { crdArtifacts, crdBatches, crdEntries, crdWorkerSessions } from '../src/schema.ts';
 import { currentSession, workerTurn } from '../src/workers/sessions.ts';
 import { entryBody } from '../src/composer/batch.ts';
@@ -14,7 +14,10 @@ import { seam } from './support/world.ts';
 // kb/plans/coordinator/artifacts.md「测试与验证」and「审阅之后的修订」: submit_artifact, the turn's
 // artifacts, reading them, and what a reply mentions.
 
-async function world(options: { deviceHome?: string } = {}, role?: string) {
+async function world(
+  options: { deviceHome?: string; artifactBundleMaxBytes?: number; artifactBundleMaxFiles?: number } = {},
+  role?: string,
+) {
   const device = new FakeDeviceFiles();
   const files = new FakeFiles();
   const router = new ScriptedRouter();
@@ -33,9 +36,64 @@ async function world(options: { deviceHome?: string } = {}, role?: string) {
   const submit = (args: unknown, session = sid) =>
     w.coordinators.callToolAsync({ coordinatorId: id, sessionId: session }, 'submit_artifact', args);
   const calls = () => w.thread(id).filter((e) => e.kind === 'worker.call');
-  const artifacts = () => w.db.select().from(crdArtifacts).where(eq(crdArtifacts.coordinatorId, id)).all();
+  const artifacts = () =>
+    w.db.select().from(crdArtifacts).where(eq(crdArtifacts.coordinatorId, id)).orderBy(asc(crdArtifacts.entry)).all();
   return { w, id, sid, device, files, submit, calls, artifacts, routerCall, caller, router };
 }
+
+describe('Task approval in the work page', () => {
+  const approve = (t: Awaited<ReturnType<typeof world>>, seq: number) => {
+    expect(t.routerCall('set_task_status', { id: 'T1', status: 'done', approval_entry: 'E:' + seq }).ok).toBe(true);
+    return t.w.coordinators.tasksWithNotes(t.id)[0]!.approval;
+  };
+
+  it('links an independent check to the exact Artifact version of the approving turn', async () => {
+    const t = await world({}, 'verify');
+    t.device.write('/work/app/result.md', 'checked');
+    expect((await t.submit({ path: 'result.md', title: 'Result' })).ok).toBe(true);
+    await t.w.turn(t.id, { sessionId: t.sid, reply: 'Passed' });
+    const turn = t.w.thread(t.id).findLast((e) => e.kind === 'worker.turn_end')!;
+    expect(approve(t, turn.seq)).toEqual({ kind: 'independent', by: 'builder', staleSince: null });
+    expect(t.w.coordinators.taskEvidence(t.id).get(1)).toEqual(['A1-1']);
+  });
+
+  for (const source of ['message', 'answer']) {
+    it('recognizes a user ' + source, async () => {
+      const t = await world({}, 'execute');
+      if (source === 'message') t.w.say(t.id, '可以');
+      else {
+        const questions = [
+          { question: 'Ready?', impact: 'Release', options: [{ name: 'yes' }, { name: 'no' }], recommend: 'yes' },
+        ];
+        expect(t.routerCall('ask_user', { questions }).ok).toBe(true);
+        const group = t.w.coordinators.question(t.id, 1)!.askedEntry;
+        t.w.coordinators.answerGroup(t.id, group, [{ n: 1, option: 'yes' }], 'alice');
+      }
+      const entry = t.w.thread(t.id).findLast((e) => e.kind === 'user.' + source)!;
+      expect(approve(t, entry.seq)).toEqual({ kind: 'user', by: null, staleSince: null });
+    });
+  }
+
+  for (const assigned of [true, false]) {
+    it(
+      assigned
+        ? 'shows a self check without evidence'
+        : 'does not attribute an unassigned reply to the user or implementer',
+      async () => {
+        const t = await world({}, assigned ? 'execute' : undefined);
+        if (!assigned) expect(t.routerCall('create_task', { title: 'T', content: 'c' }).ok).toBe(true);
+        await t.w.turn(t.id, { sessionId: t.sid, reply: 'Checked' });
+        const turn = t.w.thread(t.id).findLast((e) => e.kind === 'worker.turn_end')!;
+        expect(approve(t, turn.seq)).toEqual({
+          kind: assigned ? 'self' : 'coordinator',
+          by: 'builder',
+          staleSince: null,
+        });
+        expect(t.w.coordinators.taskEvidence(t.id).get(1)).toEqual([]);
+      },
+    );
+  }
+});
 
 describe('approval reminder', () => {
   async function delivered(role: string) {
@@ -66,16 +124,17 @@ describe('approval reminder', () => {
       await t.w.settle();
       const reminder = t.router.unplayed()[0]?.text;
       expect(reminder).toContain('A1-2');
-      expect(reminder).toContain('ask_user');
+      expect(reminder).toContain('request_review');
       t.router.play();
       await t.w.settle();
       expect(t.router.unplayed()).toHaveLength(0);
     });
   }
 
-  for (const scenario of ['question', 'blocking', 'dropped', 'execute']) {
+  for (const scenario of ['review', 'question', 'blocking', 'dropped', 'execute']) {
     it(`skips the reminder for ${scenario}`, async () => {
       const t = await delivered(scenario === 'execute' ? 'execute' : 'design');
+      if (scenario === 'review') expect(t.routerCall('request_review', { artifacts: ['A1-2'] }).ok).toBe(true);
       if (scenario === 'question') {
         const options = [{ name: 'Approve' }, { name: 'Revise' }];
         expect(
@@ -85,7 +144,7 @@ describe('approval reminder', () => {
         ).toBe(true);
       }
       if (scenario === 'blocking')
-        expect(t.routerCall('open_flag', { title: 'Wait', impact: 'blocked', blocking: true }).ok).toBe(true);
+        expect(t.routerCall('open_flag', { title: 'Wait', impact: 'blocked', blocking: true, links: ['T1'] }).ok).toBe(true);
       if (scenario === 'dropped') expect(t.routerCall('drop_task', { id: 'T1' }).ok).toBe(true);
       t.router.play();
       await t.w.settle();
@@ -95,6 +154,81 @@ describe('approval reminder', () => {
 });
 
 describe('submit_artifact', () => {
+  it('keeps the main file and reports each skipped reference without reading outside the directory', async () => {
+    const t = await world();
+    t.device.write('/work/app/docs/page.html', '<img src="./one.png"><img src="../two.png">');
+    expect(await t.submit({ path: 'docs/page.html', title: 'Page' })).toEqual({
+      ok: true,
+      text:
+        'A1-1. Refer to it by this ID in your reply.\n' +
+        'Included 0 referenced files.\nSkipped:\n' +
+        '- "./one.png" (not found)\n- "../two.png" (outside the main file’s directory)',
+    });
+    expect(t.artifacts()).toHaveLength(1);
+    expect(t.device.calls.filter((c) => c.kind === 'read').map((c) => c.path)).toEqual([
+      '/work/app/docs/page.html',
+      '/work/app/docs/one.png',
+    ]);
+  });
+
+  it('snapshots two levels once, versions image-only changes, and exposes paths and counts', async () => {
+    const t = await world();
+    const submit = () => t.submit({ path: 'index.md', title: 'Plan' });
+    t.device.write('/work/app/index.md', '[spec](d/spec.md) [style](a.css) [again](./a.css)');
+    t.device.write('/work/app/d/spec.md', '![](../pic.png) [more](more.md) [home](../index.md)');
+    t.device.write('/work/app/a.css', 'a{background:url(pic.png)}');
+    t.device.write('/work/app/d/more.md', '[not scanned](deep.md)');
+    t.device.write('/work/app/pic.png', 'old');
+    expect(await submit()).toMatchObject({ text: expect.stringContaining('Included 4 referenced files.') });
+    expect(t.device.count('read')).toBe(5);
+    t.device.write('/work/app/pic.png', 'new');
+    for (let i = 0; i < 2; i++) expect(await submit()).toMatchObject({ text: expect.stringMatching(/^A1-2\./) });
+    const versions = t.w.coordinators.artifacts(t.id);
+    expect(versions).toHaveLength(2);
+    expect(
+      versions.map((v) =>
+        new TextDecoder().decode(t.files.read(t.id, v.files.find((f) => f.path === 'pic.png')!.fileId)),
+      ),
+    ).toEqual(['old', 'new']);
+    expect(versions[0]!.bundleSize).toBe(versions[0]!.size + versions[0]!.files.reduce((n, f) => n + f.size, 0));
+    expect(versions[0]!.bundleSha256).not.toBe(versions[1]!.bundleSha256);
+    for (const call of [t.routerCall('read', { id: 'A1-1' }), t.routerCall('list', { what: 'artifacts' })])
+      expect(call).toMatchObject({ text: expect.stringContaining('d/spec.md') });
+    await t.w.turn(t.id, { sessionId: t.sid, reply: 'Plan' });
+    const end = t.w.thread(t.id).findLast((e) => e.kind === 'worker.turn_end')!;
+    expect(end.content.artifacts).toMatchObject([{ id: 'A1-2', files: 4 }]);
+    expect(entryBody(t.w.db, end, 6000)).toContain('A1-2 (+4 files)');
+  });
+
+  it('shares the deadline with the main file and reports timeouts without dropping it', async () => {
+    const t = await world();
+    t.device.write('/work/app/page.md', '![](x.png)');
+    t.device.hold('read');
+    const result = t.submit({ path: 'page.md', title: 'Page' });
+    await t.w.settle();
+    t.w.clock.advance(30_001);
+    t.device.release('read');
+    expect(await result).toMatchObject({ ok: true, text: expect.stringContaining('"x.png" (timed out)') });
+    expect(t.device.deadlines()).toEqual([30_000]);
+  });
+
+  for (const limit of ['bytes', 'files']) {
+    it('includes the main file in the limit on ' + limit + ' and stops in source order', async () => {
+      const source = '![](z) ![](a) ![](b)';
+      const t = await world(
+        limit === 'bytes' ? { artifactBundleMaxBytes: source.length + 2 } : { artifactBundleMaxFiles: 2 },
+      );
+      t.device.write('/work/app/page.md', source);
+      for (const name of ['z', 'a', 'b']) t.device.write('/work/app/' + name, name === 'a' ? 'aa' : name);
+      const result = await t.submit({ path: 'page.md', title: 'Page' });
+      expect(result).toMatchObject({
+        ok: true,
+        text: expect.stringMatching(/Included 1 referenced file\.\nSkipped:\n- "a" .*limit.*\n- "b" .*limit/),
+      });
+      expect(t.w.coordinators.artifacts(t.id)[0]!.files.map((f) => f.path)).toEqual(['z']);
+    });
+  }
+
   it('keeps a snapshot: A1, A2; the bytes, the Artifact and the call together', async () => {
     const t = await world();
     t.device.write('/work/app/report.html', '<p>one</p>');
@@ -412,6 +546,7 @@ describe('the turn’s artifacts and reading them', () => {
       expect(refs.get(n)).toEqual({
         sources: ['E:' + worker.seq, 'E:' + router.seq],
         materials: ['A6-1', 'A3-1', 'A4-1', 'A5-1'],
+        about: { worker: 'builder', task: null },
       });
     }
   });
@@ -456,6 +591,24 @@ describe('the turn’s artifacts and reading them', () => {
 });
 
 describe('the files a reply mentions', () => {
+  it('does not flag a document included in the snapshot as missing', async () => {
+    const t = await world();
+    t.device.write('/work/app/index.md', '[Spec](spec.md)');
+    t.device.write('/work/app/spec.md', 'draft');
+    expect((await t.submit({ path: 'index.md', title: 'Plan' })).ok).toBe(true);
+    t.w.clock.advance(5000);
+    const stat = t.device.statFile.bind(t.device);
+    t.device.statFile = async (id, path) => {
+      const result = await stat(id, path);
+      if (result.ok) result.value.modifiedAt = t.w.clock.now().toISOString();
+      return result;
+    };
+    t.router.play();
+    await t.w.turn(t.id, { sessionId: t.sid, reply: 'See ./spec.md' });
+    await t.w.settle();
+    expect(t.w.batches(t.id)[1]!.text).not.toContain('Documents without an Artifact');
+  });
+
   it('waits for stat and sends only missing documents before later user words', async () => {
     const t = await world();
     const names = ['draft.MD', 'new.html', 'old.pdf', 'code.ts', 'view.png', 'done.docx', 'copy.md'];

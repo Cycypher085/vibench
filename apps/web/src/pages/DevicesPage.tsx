@@ -52,7 +52,7 @@ export function DevicesPage() {
         ) : devices.data.length === 0 ? (
           <div className="flex gap-3 rounded-lg border border-dashed border-input p-3 text-sm leading-relaxed text-muted-foreground">
             <Lamp tone="off" className="mt-1" />
-            <p>还没有设备。点「添加设备」，在要接入的 Mac 上执行生成的安装命令。</p>
+            <p>还没有设备。点「添加设备」，在要接入的 Mac 或 Linux 机器上执行生成的安装命令。</p>
           </div>
         ) : (
           <ul className="overflow-hidden rounded-lg border border-panel-edge bg-card">

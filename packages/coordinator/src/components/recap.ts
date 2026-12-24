@@ -1,4 +1,6 @@
+import { reviewStateText } from '@vibench/prompts';
 import { allArtifacts, artifactId, parseArtifactId } from './artifacts.ts';
+import { reviewRows } from './reviews.ts';
 import { and, asc, desc, eq, lt, isNull, sql } from 'drizzle-orm';
 import { visibleToRouter } from '../entries.ts';
 import type { Tx } from '../host.ts';
@@ -137,9 +139,10 @@ export function touched(rows: Pick<EntryRow, 'kind' | 'links' | 'rejected' | 'co
       row.content.returned ||
       row.content.recap ||
       row.content.tool === 'write_overview' ||
-      !['router.call', 'worker.call', 'user.answer'].includes(row.kind)
+      !['router.call', 'worker.call', 'user.answer', 'user.message'].includes(row.kind)
     )
       continue;
+    // A message of the user links only what they wrote on, dealt with or replied to.
     for (const id of row.links) {
       const ref = parseArtifactId(id);
       if (ref) ids.add(artifactId(ref.n, 1));
@@ -180,12 +183,18 @@ export function recapObjects(tx: Tx, id: string) {
     );
   for (const r of tx.select().from(crdDecisions).where(eq(crdDecisions.coordinatorId, id)).all())
     put('D' + r.n, r.createdEntry, r.chose + ' · ' + r.why);
-  for (const r of allArtifacts(tx, id))
+  // Waiting for the user, or shelved by them: open as a Question is, whenever it was asked.
+  const reviews = new Map(reviewRows(tx, id).map((review) => [review.n, review]));
+  for (const r of allArtifacts(tx, id)) {
+    const review = reviews.get(r.n);
+    const other = review && review.state !== 'waiting' && review.version !== r.version;
+    const stands = review && reviewStateText(review.state, other ? artifactId(r.n, review.version) : undefined);
     all.set(artifactId(r.n, 1), {
       id: artifactId(r.n, r.version),
       seq: r.entry,
-      text: r.worker + ' · ' + r.title,
-      pending: false,
+      text: [r.worker, r.title, stands].filter(Boolean).join(' · '),
+      pending: review?.state === 'waiting' || review?.state === 'shelved',
     });
+  }
   return all;
 }

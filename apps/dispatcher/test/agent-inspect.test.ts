@@ -26,6 +26,7 @@ test('Codex inspection pages model directory, filters hidden, closes on completi
   };
   const result = await new CodexDriver(() => '/codex', rpc.factory).inspect(new AbortController().signal);
   expect(result.models.map((m) => m.id)).toEqual(['a', 'b']);
+  await new Promise((resolve) => setImmediate(resolve));
   expect(rpc.closes).toBe(1);
 });
 test('missing executable is reported without a process', async () => {

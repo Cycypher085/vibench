@@ -75,6 +75,16 @@ Router 在 `read_status` 和 `open_worker` 的 `role` 参数里看到各 role �
 
 模型写在 coordinator.yaml 里，每处是一个按先后排的列表，取这台设备上第一个可用的。角色没写列表或没有可用候选时，先用 `worker.models`，再用 Coordinator 的模型。创建 Worker 时不指定就用默认，结果存成这个 Worker 的快照。
 
+**不带版本号的别名跟随设备的模型目录**（2026-12-22 起，之前解析一次就固定）。Server 每得到一份和上次不同的模型目录，不管这次检查因何而起，都当场让这台设备上开着的 Coordinator 重新解析配置里的每一项：
+
+- `opus` 这样的别名指向目录里版本最高的那个。写了完整名字的（`claude-opus-5-5`）还在目录里就不变，要固定版本就写完整名字。
+- 新版本不支持原来写的 effort 时，这一项作废，用列表里的下一项，不降档，也不退回旧版本。
+- 没登录、还没查到目录的 Agent，它名下的项保持原样。Coordinator 自己会没有可用的模型时，整个不改。
+- 只重新解析存着的原文，不重读文件，`set_preference` 和换会话时的改动都留着。
+- 只影响之后开的 Worker 和 Router 的下一条会话。正在跑的会话不变。
+- 有变化时 Thread 上记一条 `models_changed`（`info`，不叫醒 Router），没有变化什么都不写。
+- 已结束的 Coordinator 不跟随，重新打开时按当时的目录补一次，在 Router 开新会话之前。
+
 配置的几种改法，都不影响已经开了的 Worker：
 
 | 怎么改 | 影响 |
@@ -91,6 +101,7 @@ Router 在 `read_status` 和 `open_worker` 的 `role` 参数里看到各 role �
 
 - 存在 Coordinator 上，一个 Coordinator 一组，不是全局的。
 - `coordinator.context_limit` 是自动换会话阈值（1,000 到 10,000,000 的整数 token 数）。创建或重新读取时写入 `router.contextLimit`，省略时为 null。仅影响 Router，不能用 `set_preference` 直接修改。
+- `coordinator.work_hours` 是用户的工作时段（默认 `["09:00-13:00", "15:00-23:00"]`），只管 Flag 的检查。`coordinator.checks` 是 Task 和 Flag 检查的阈值，见 `12-sessions-clock-faults.md`「时钟」：`task_after`（默认 `20m`，5 分钟到 24 小时）、`flag_every`（默认 `3h`，1 到 24 小时）、`mute_task_max`（默认 `24h`）、`mute_flag_max`（默认 `7d`，两个都最长 30 天）。时长写成数字加 `m`、`h`、`d`。两项同样只能改文件，不能用 `set_preference`。
 - `notify_router` 的默认值来自配置的 `router.notify`（默认关），`worker_messages` 默认开，启动选择和中途修改都能覆盖。
 - 现在有的：
 
@@ -108,7 +119,7 @@ Router 在 `read_status` 和 `open_worker` 的 `role` 参数里看到各 role �
 | `error` | 坏了，要人管 | 两种，界面分开写：session 恢复不了（没启动起来、恢复失败），再给它发话也回不来；或者 Agent 的进程运行中出错退出了、还没有人再给它发话，再发话它会回来（D229、D243）。工作中丢了进程、没有自动恢复、但再发话就能回来的不算，它是 `idle` |
 | `waiting_system` | 系统 | 它没在工作，在等一个外部条件：等额度、设备离线、Claude 被暂停，条件满足后自己恢复。带一句原因（比如额度几点恢复） |
 | `working` | Worker | 它的 session 有一个 turn 在进行，或者有话排着等它收下；或者回合结束了，它起的后台任务还在跑（D212）。后台任务清零之后要稳定几秒才算停下 |
-| `waiting_user` | 用户 | 两种，界面分开写：替它问的 Question 还是 `open`；或者用户已接管（优先） |
+| `waiting_user` | 用户 | 三种，界面分开写：用户已接管（优先）；替它问的 Question 还是 `open`；它交的文件在等用户审阅 |
 | `idle` | 没人 | 以上都不是 |
 
 每个 state 带进入的时间。
@@ -122,7 +133,7 @@ Router 在 `read_status` 和 `open_worker` 的 `role` 参数里看到各 role �
 | state | 程序做什么 | 阈值（按实测调） |
 |---|---|---|
 | `working` | 回合中没有动静才标 `stalled`。单轮过长独立提醒，间隔各自加倍 | 没有动静超过 12 分钟。总时长超过 60 分钟，抓一直有动静但在原地打转的 |
-| `waiting_user` | 不标，不提醒。界面显示等了多久。等回答的时钟在 Question 上；接管后空闲满 30 分钟提醒 Router | |
+| `waiting_user` | 不标，不提醒。界面显示等了多久。等回答的时钟在 Question 和审阅请求上；接管后空闲满 30 分钟提醒 Router | |
 | `idle` | 提醒 Router 一次。不标。每段空闲只提醒一次：提醒过了它没有归档，就算它决定留着 | 比如 10 分钟 |
 | `waiting_system`、`error` | 不算 | |
 

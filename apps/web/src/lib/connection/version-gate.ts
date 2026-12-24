@@ -34,7 +34,9 @@ export interface VersionGateOptions {
  * time (`check`), holds what it found (`state`), sends requests only while equal (`fetch`, `admit`),
  * and looks at every answer before it is used (`inspect`, `inspectReady`): an answer from another
  * version is not used, whatever its status, so a 401 from a newer server does not send the page to
- * logging in. The page asks again when it starts, when the network comes back and when it comes
+ * logging in. As the page opens, before the first answer, reads and the push channel go out beside the
+ * query (`readsAhead`): what they bring is looked at all the same. A write cannot be taken back and
+ * waits. The page asks again when it starts, when the network comes back and when it comes
  * back to the foreground; the push channel asks again when its connection fails.
  */
 export class VersionGate {
@@ -43,6 +45,12 @@ export class VersionGate {
   /** Only installed for an authenticated pairing. Repeated discoveries renew the 14-day window. */
   remember?: (page: VersionPair, host: VersionPair) => Promise<'written' | 'stale'>;
   saved?: Promise<'written' | 'stale' | 'failed'>;
+  /**
+   * Reads and the push channel do not wait for the first answer: on the Mac's own page it takes a round
+   * trip of its own. In the hosted page it comes with the tunnel's handshake, before which nothing else
+   * can go out either: they wait for it as before, and lose nothing.
+   */
+  readsAhead = true;
   private readonly built: VersionPair;
   private readonly raw: FetchLike;
   private readonly url: string;
@@ -99,13 +107,35 @@ export class VersionGate {
    * then the check as a recovery, then the same cached answer again, without end.
    */
   fetch: FetchLike = async (input, init) => {
-    await this.admit();
+    const ahead = (init?.method ?? 'GET') === 'GET' && this.ahead();
+    if (!ahead) await this.admit();
     const headers = new Headers(init?.headers);
     for (const [name, value] of Object.entries(versionHeaders(this.client))) headers.set(name, value);
-    const response = await this.raw(input, { ...init, headers, cache: 'no-store' });
+    const sent = this.raw(input, { ...init, headers, cache: 'no-store' });
+    const response = ahead ? await this.answered(sent, init?.signal) : await sent;
     await this.inspect(response);
     return response;
   };
+
+  /** Whether a read may go now although the versions are not known yet; the query is on its way beside it. */
+  ahead = (): boolean => {
+    if (!this.readsAhead || this.state.status !== 'checking') return false;
+    void this.check();
+    return true;
+  };
+
+  /** What became of a read sent ahead: when no server answered it, the version query says why, as for one that waited. */
+  private async answered(sent: Promise<Response>, signal?: AbortSignal | null): Promise<Response> {
+    let response: Response;
+    try {
+      response = await sent;
+    } catch (error) {
+      if (!signal?.aborted) await this.admit();
+      throw error;
+    }
+    if (response.status >= 500 && headerVersions(response.headers) === 'missing') await this.admit();
+    return response;
+  }
 
   /**
    * Throws a VersionMismatchError for an answer that must not be used: one without the versions

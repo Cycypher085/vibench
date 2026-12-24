@@ -64,6 +64,19 @@ export function bypassProxy(env: Record<string, string | undefined> = process.en
   env.no_proxy = '*';
 }
 
+/** What this process was started with, before bypassProxy. Empty rather than absent: Bun reads both on every request. */
+const STARTED_WITH = { NO_PROXY: process.env.NO_PROXY ?? '', no_proxy: process.env.no_proxy ?? process.env.NO_PROXY ?? '' };
+
+/** For a request to the internet, not to the server: it goes the way the environment says, by its proxy if it has one. */
+export async function throughProxy<T>(run: () => Promise<T>): Promise<T> {
+  Object.assign(process.env, STARTED_WITH);
+  try {
+    return await run();
+  } finally {
+    bypassProxy();
+  }
+}
+
 /** The server's address and a path under it; an address that ends with a slash or a path is kept. */
 export function endpoint(base: string, path: string): string {
   return base.replace(/\/+$/, '') + path;

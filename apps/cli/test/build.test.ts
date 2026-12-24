@@ -41,6 +41,12 @@ describe('package.json builds', () => {
       expect(scripts.build!.split(' ')).toContain(flag);
   });
 
+  test.each(['darwin-x64', 'linux-x64', 'linux-arm64'])('the build for %s differs from the host\'s in the target and the place only', (platform) => {
+    const script = scripts[`build:${platform}`]!;
+    expect(script).toContain(` --target=bun-${platform} `);
+    expect(script.replace(`bun-${platform}`, 'bun-darwin-arm64').replace(`dist/${platform}/`, 'dist/')).toBe(scripts.build!);
+  });
+
   test('the broken start is in the test-break build only', async () => {
     const real = await bundle(defined(scripts.build!));
     const broken = await bundle(defined(scripts['build:test-break']!));

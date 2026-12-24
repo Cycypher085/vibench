@@ -1,17 +1,16 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from '@vibench/test-kit';
+import { describe, expect, it } from '@vibench/test-kit';
 import { cliCredentialOf } from '../src/credential.ts';
 import { SessionsError } from '../src/host.ts';
 import { asReplicaSessions, asReplicaSync } from '../src/remote/schema.ts';
 import { asSessions } from '../src/schema.ts';
 import { claude } from '../src/testing.ts';
 import type { AutoInput } from '../src/types.ts';
-import { copyOf, DEVICE, OWNER, ProxyWorld, removeCopies, SECRET } from './support/proxy.ts';
+import { DEVICE, OWNER, ProxyWorld, SECRET } from './support/proxy.ts';
+import { copyOf } from './support/db.ts';
 
 // The review rl-p6-rev3's findings on the proxy, one repro each (kb/reviews/2026-12-10-rl-p6-rev3.md; the
 // scripts were tmp/2026-12-07-runtime-layering/rl-p6-rev3/repro.ts).
-
-afterAll(removeCopies);
 
 async function world(): Promise<ProxyWorld> {
   const w = await ProxyWorld.create();

@@ -1,9 +1,9 @@
 // The Vibench home: the one directory a device keeps its Vibench files in (plan D1, D3), and the guard
 // that keeps development and test processes out of the production one (D4). Node and Bun import this
 // source directly; keep it to node: built-ins.
-import { spawnSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { accountHome } from './account.ts';
 
 /** Where things live under a Vibench home. Only what P1 uses; later phases add to it. */
 export interface VibenchPaths {
@@ -37,6 +37,11 @@ export interface VibenchPaths {
   agyAgents: string;
   /** `coordinators/`: one directory per Coordinator; an isolated Router works in its `router/`. */
   coordinators: string;
+  /**
+   * `device-binaries/`, on a host with a locally built version: the programs for its devices of another platform, in
+   * `<version>/<platform>/`.
+   */
+  deviceBinaries: string;
 }
 
 /**
@@ -71,12 +76,13 @@ export function vibenchPaths(root: string): VibenchPaths {
     agy: at('agy'),
     agyAgents: at('agy-agents'),
     coordinators: at('coordinators'),
+    deviceBinaries: at('device-binaries'),
   };
 }
 
 /**
  * The real path of the production home, `~/.vibench` of the account this process runs as, whatever
- * HOME says. Asks the user database through id(1): Bun's os.userInfo() returns $HOME instead.
+ * HOME says. Asks the user database (account.ts): Bun's os.userInfo() returns $HOME instead.
  */
 export function productionHome(): string {
   return realPath(join(accountHome(), '.vibench'));
@@ -97,17 +103,6 @@ export function assertHomeAllowed(root: string, permitted: boolean, production?:
         `${real === guarded ? '' : ' or inside it'}, which only installed services may use. ` +
         'Set VIBENCH_HOME to another directory (dev uses ~/.vibench.dev, tests a temporary directory).',
     );
-}
-
-/** The home directory of the real user id in the user database (macOS `id -P`: a master.passwd line). */
-function accountHome(): string {
-  const result = spawnSync('/usr/bin/id', ['-P'], { encoding: 'utf8', timeout: 10_000 });
-  const home = result.status === 0 ? result.stdout.trim().split(':')[8] : undefined;
-  if (!home || !isAbsolute(home))
-    throw new Error(
-      `cannot read this account's home directory with id -P: ${result.error?.message ?? (result.stderr.trim() || `exit ${result.status}`)}`,
-    );
-  return home;
 }
 
 /**

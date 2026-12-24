@@ -271,9 +271,11 @@ test('an old page and an old script keep working against the new Worker and are 
   const a = setup();
   await a.capacity(300, 300);
   // A stale shell posting the previous questionnaire version is refused with the same refresh hint as before.
-  const stale = await a.submit({ version: 4 });
-  assert.equal(stale.status, 400);
-  assert.deepEqual(await stale.json(), { fields: ['form'] });
+  for (const version of [5, 4]) {
+    const stale = await a.submit({ version });
+    assert.equal(stale.status, 400);
+    assert.deepEqual(await stale.json(), { fields: ['form'] });
+  }
   // The old receipt code path only ever looked at 204; the new queue hint rides in a header an old page never reads.
   const ok = await a.submit({ email: 'old@example.org' });
   assert.equal(ok.status, 204);

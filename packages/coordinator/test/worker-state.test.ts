@@ -128,7 +128,9 @@ it('returns the usage plan and original recovery error', () => {
   ).toMatchObject({ kind: 'usage_limit', resetsAt: 'reset', manual: true, manualReason: 'beyond_horizon' });
 });
 async function liveWorker() {
-  const w = await seam({}, new ScriptedRouter()),
+  // No wait check: the fake device's own clock starts at midnight, ten hours before the world's, so its background
+  // tasks look ten hours old.
+  const w = await seam({ waitCheckMs: 86_400_000 }, new ScriptedRouter()),
     id = w.create(),
     created = w.clock.now().toISOString();
   const entry = () =>

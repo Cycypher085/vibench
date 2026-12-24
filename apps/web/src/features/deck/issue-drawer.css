@@ -29,8 +29,53 @@
 }
 .dk .dk-issue-title { font-size: 21px; line-height: 30px; font-weight: 600; }
 .dk .dk-issue-description { margin-top: 10px; font-size: 14.5px; line-height: 1.7; }
-.dk .dk-issue-description span { color: var(--dk-muted); }
-.dk button:is(.dk-issue-title, .dk-issue-description):hover { background: var(--row-hover); box-shadow: 0 0 0 6px var(--row-hover); }
+.dk .dk-issue-none { color: var(--dk-muted); }
+/* The button that edits it lies under the words (IssueDrawer.tsx), which stay selectable. */
+.dk div.dk-issue-description { position: relative; isolation: isolate; cursor: pointer; }
+.dk .dk-issue-rewrite { position: absolute; inset: 0; z-index: -1; }
+/* A disabled checkbox takes the click and tells no one. */
+.dk .dk-issue-description input { pointer-events: none; }
+/* Over the page's own `.crd p` and `.crd code`. */
+.dk :is(.dk-issue-description, .dk-issue-text) .md > * + * { margin-top: .7em; }
+.dk :is(.dk-issue-description, .dk-issue-text) .md pre { background: var(--fill); }
+.dk :is(.dk-issue-description, .dk-issue-text) .md pre code { background: none; padding: 0; font-size: 1em; }
+/* An image of its attachments where it is written: as wide as the words at most, never larger than it is. */
+.dk .dk-issue-picture {
+  --most: 420px;
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--fill);
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: zoom-in;
+}
+.dk .dk-issue-picture:empty { min-width: 120px; min-height: 60px; }
+.dk .dk-issue-picture img { display: block; max-width: 100%; max-height: var(--most); }
+.dk .dk-issue-picture[data-sized] {
+  width: min(var(--w) * 1px, var(--most) * var(--w) / var(--h));
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: var(--w) / var(--h);
+}
+.dk .dk-issue-picture[data-sized] img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+/* Any other file, over the page's own `.crd button`: like its tag under the words. */
+.dk .dk-issue-description [data-attachment] > :not(.dk-issue-picture) {
+  margin: 0 2px;
+  padding: 0 7px 0 5px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fill);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--text-2);
+  font: inherit;
+  font-size: .88em;
+  text-decoration: none;
+}
+.dk .dk-issue-description [data-attachment] > :not(.dk-issue-picture):hover { color: var(--text-1); }
+.dk :is(button.dk-issue-title, .dk-issue-words > .dk-issue-description):hover { background: var(--row-hover); box-shadow: 0 0 0 6px var(--row-hover); }
 
 .dk .dk-issue-buttons { position: relative; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 16px; }
 .dk .dk-issue-buttons > button, .dk .dk-issue-close > button {
@@ -117,10 +162,10 @@
 }
 .dk .dk-issue-event svg { margin-top: 2px; color: var(--dk-muted); }
 .dk .dk-issue-event time { font-size: 12px; color: var(--dk-muted); }
-.dk .dk-issue-event strong { color: var(--text-1); font-weight: 400; }
-.dk .dk-issue-event:has(p) { padding: 10px 0; }
-.dk .dk-issue-event p { color: var(--text-1); font-size: 14px; line-height: 1.65; margin-top: 3px; white-space: pre-wrap; }
-.dk :is(.dk-issue-event, .dk-issue-note, .dk-issue-choices, .dk-issue-info) a {
+.dk .dk-issue-event > div > strong { color: var(--text-1); font-weight: 400; }
+.dk .dk-issue-event:has(.dk-issue-text) { padding: 10px 0; }
+.dk .dk-issue-text { color: var(--text-1); font-size: 14px; line-height: 1.65; margin-top: 3px; }
+.dk :is(.dk-issue-description, .dk-issue-event, .dk-issue-note, .dk-issue-choices, .dk-issue-info) a {
   color: var(--text-1);
   text-decoration: underline var(--conn);
   text-underline-offset: 3px;
@@ -160,7 +205,9 @@
 .dk .dk-issue-toolbar > .dk-issue-primary:disabled { opacity: .45; }
 .dk .dk-issue-current { white-space: pre-wrap; background: var(--fill); border-radius: 8px; padding: 12px; }
 
-.dk .dk-issue-event p.dk-issue-cut { max-height: 6lh; overflow: hidden; }
+.dk .dk-issue-cut { max-height: 6lh; overflow: hidden; }
+/* Blocks and their gaps are not whole lines: the cut fades instead of slicing one. */
+.dk .dk-issue-cut[data-long] { mask-image: linear-gradient(#000 calc(100% - 1.5lh), transparent); }
 .dk .dk-issue-event .dk-issue-more { color: var(--blue); font-size: 13px; margin-top: 4px; }
 .dk .dk-issue-author { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
 .dk .dk-issue-event[data-target] { background: var(--blue-fill); border-radius: 8px; margin-inline: -8px; padding-inline: 8px; }

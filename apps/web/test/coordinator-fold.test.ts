@@ -76,6 +76,17 @@ describe('收起 Router 在一块里的调用', () => {
     expect(drawn(foldActions(rows), actionSeqs)).toEqual(['router 1：2', [3], 'router 1：4']);
   });
 
+  it('请你审阅的卡片也留着；被拒的那次算调用', () => {
+    const asks = (seq: number) => routerCall(seq, AT, 1, 'request_review', { artifacts: ['A3-1'] }, ['A3-1']);
+    const rows = actionsOf([
+      userSays(1, AT, '开始', 1),
+      { ...asks(2), rejected: true },
+      asks(3),
+      routerCall(4, AT, 1, 'write_status', {}),
+    ]);
+    expect(drawn(foldActions(rows), actionSeqs)).toEqual(['router 1：2', [3], 'router 1：4']);
+  });
+
   it('只有提问、什么都没做：没有收起的行', () => {
     const rows = actionsOf([userSays(1, AT, '开始', 1), routerCall(2, AT, 1, 'ask_user', {}, ['Q1'])]);
     expect(drawn(foldActions(rows), actionSeqs)).toEqual([[2]]);
@@ -108,6 +119,7 @@ describe('收起 Worker 的调用和块之间的调用', () => {
       op(9, 'a'),
       routerCall(10, AT, null, 'write_status', {}),
       routerCall(11, AT, null, 'ask_user', {}, ['Q1']),
+      routerCall(12, AT, null, 'request_review', { artifacts: ['A3-1'] }, ['A3-1']),
     ].map((entry) => (entry.kind === 'system.event' ? { ...entry, expects: null } : entry));
     const pieces = foldPieces(withGaps(threadView(entries, []), [6]));
     const seqs = (piece: DrawnPiece) =>
@@ -122,6 +134,7 @@ describe('收起 Worker 的调用和块之间的调用', () => {
       'a 1：9',
       'router 1：10',
       [11],
+      [12],
     ]);
   });
 });

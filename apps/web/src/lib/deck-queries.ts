@@ -31,34 +31,38 @@ function history({ pages }: InfiniteData<DeckIssueResponse>): DeckIssueResponse 
 export function deckQueries(api: ApiClient) {
   const keys = queryKeys.deck;
   const fresh = { staleTime: 0, retry: false } as const;
+  // The home page's lists stay for as long as the login does (DeckSync.forget): back on it after any time, the
+  // page is drawn with them and reads again. Small, and one of each per project looked at.
+  const kept = { ...fresh, gcTime: Number.POSITIVE_INFINITY } as const;
   return {
     projects: () =>
       queryOptions({
-        ...fresh,
+        ...kept,
         queryKey: keys.projects,
         queryFn: ({ signal }) => api.getDeckProjects(signal),
       }),
     stats: (id: DeckScope) =>
       queryOptions({
-        ...fresh,
+        ...kept,
         queryKey: keys.stats(id),
         queryFn: ({ signal }) => api.getDeckStats(scope(id), signal),
       }),
     attention: (id: DeckScope) =>
       queryOptions({
-        ...fresh,
+        ...kept,
         queryKey: keys.attention(id),
         queryFn: ({ signal }) => api.getDeckAttention(scope(id), signal),
       }),
     coordinators: (id: DeckScope) =>
       queryOptions({
-        ...fresh,
+        ...kept,
         queryKey: keys.coordinators(id),
         queryFn: ({ signal }) => api.listDeckCoordinators(scope(id), signal),
       }),
     issues: (id: DeckScope, group: DeckIssueGroup, { enabled = true, q = '' } = {}) =>
       infiniteQueryOptions({
-        ...fresh,
+        // Not what was typed on the way to a search: a list for each word.
+        ...(q ? fresh : kept),
         queryKey: keys.issues(id, group, q),
         enabled,
         initialPageParam: undefined as string | undefined,

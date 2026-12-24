@@ -14,6 +14,7 @@
 // gets what it works on from its arguments and environment (an upgrade runs a new package's copy from
 // versions/.incoming-<pid>, private archive: 2026-12-07-rl-p4-bridge.md「__db-tools 约定」).
 import { CliError } from './client.ts';
+import { macosRefusal } from './macos.ts';
 
 /**
  * Set only by the build: `--define VIBENCH_TEST_BREAK=null` for every package, `"server-start"` for the one
@@ -41,6 +42,19 @@ function shift(count: number): string[] {
   return process.argv.slice(2);
 }
 
+/**
+ * Below the oldest macOS, the rehearsal of an upgrade fails with the reason, as db-tools reports a failure: it is the
+ * one program of this package that the installed version's `vibench upgrade` runs before it stops anything, and
+ * versions up to 1.2.5 do not look at macOS themselves. sw_vers comes from PATH, the system's folders in an upgrade.
+ */
+function refuseOldMacos(): void {
+  const said = Bun.spawnSync(['sw_vers', '-productVersion'], { stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' });
+  const message = macosRefusal(said.exitCode === 0 ? said.stdout.toString() : null);
+  if (!message) return;
+  process.stderr.write(`${JSON.stringify({ error: 'macos_unsupported', message })}\n`);
+  process.exit(1);
+}
+
 export async function runEntry(argv: string[]): Promise<void> {
   const [entry, script] = argv;
   if (entry === '__server') {
@@ -55,6 +69,7 @@ export async function runEntry(argv: string[]): Promise<void> {
     return;
   }
   if (entry === '__db-tools') {
+    if (script === 'migrate-check' && process.platform === 'darwin') refuseOldMacos();
     shift(1);
     await import('@vibench/server/src/cli/db-tools.ts' as string);
     return;

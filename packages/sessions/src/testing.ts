@@ -686,9 +686,10 @@ export const claude = {
       },
     });
   },
-  /** The empty turn a usage limit leaves (L2): no input, no error, an empty reply. */
+  /** The empty turn of claude's own for a background task that ended (claude-code-behavior.md D7, L2): no turn. */
   emptyResult(): NativeEvent {
-    return message({ type: 'result', subtype: 'success', is_error: false, result: '', num_turns: 0 });
+    const origin = { kind: 'task-notification' };
+    return message({ type: 'result', subtype: 'success', is_error: false, result: '', num_turns: 0, origin });
   },
   ended(reason: SessionEndReason, options: { exitCode?: number | null; message?: string } = {}): NativeEvent {
     return {

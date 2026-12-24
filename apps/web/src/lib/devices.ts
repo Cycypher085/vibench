@@ -30,6 +30,23 @@ export function deviceTags(devices: Device[]): Map<string, string> {
   return tags;
 }
 
+/** Whether the device is a Mac: only a Mac has 系统授权, and only its memory is described the macOS way. */
+export function isMac(device: Pick<Device, 'os'>): boolean {
+  return device.os === 'darwin';
+}
+
+/** The machine itself in a sentence about it, with what follows: a Latin word is set off by a space. */
+export function thisMachine(device: Pick<Device, 'os'>, rest: string): string {
+  return isMac(device) ? `这台 Mac ${rest}` : `这台机器${rest}`;
+}
+
+/** What to know about the memory figures of this system. */
+export function memoryNote(device: Pick<Device, 'os'>): string {
+  return isMac(device)
+    ? '已用不含文件缓存。macOS 会把空闲内存拿去缓存和压缩，已用常年接近用满，要不要紧看内存压力。'
+    : '已用不含能随时让出来的缓存。';
+}
+
 /** A paired device's id is `dsp_` and a ULID, whose end is random; an older device's id is `dsp_` and its host name. */
 export function shortDeviceId(id: string): string {
   const rest = withoutPrefix(id);
@@ -271,6 +288,12 @@ const CLAUDE_WINDOWS: Record<string, { label: string; model: string | null }> = 
   seven_day_sonnet: { label: '7 天 · Sonnet', model: 'sonnet' },
 };
 const CLAUDE_MODEL_WINDOWS = Object.keys(CLAUDE_WINDOWS).filter((key) => CLAUDE_WINDOWS[key]!.model !== null);
+
+/** A quota in a sentence: 「Claude 的 7 天额度」, a model's own 「Claude 的「7 天 · Fable」额度」. */
+export function quotaName(agent: string, window: string): string {
+  const { label, model } = windowName(window);
+  return `${agentShortName(agent)} 的${model === null ? ` ${label}` : `「${label}」`}额度`;
+}
 
 /** Claude's window names, and Codex's `<limitId>:<minutes>`; anything else as it came, taken for a limit of its own. */
 function windowName(window: string): { label: string; model: string | null } {

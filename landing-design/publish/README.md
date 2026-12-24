@@ -39,9 +39,34 @@ mise exec -- node test/local.ts --public-paused
 
 在 publish 目录运行 `WRANGLER="$WRANGLER" mise exec -- node --test test/workerd.mjs`，用 Wrangler 随附的 Miniflare、workerd 和内存 D1 验证签名登记、Cron 首试与假投递。可指定 `TRIAL_BUNDLE` 为本地预演生成的 Worker 入口文件。所有出站都由测试接管。受限试发在首试前只记录固定异常类别 `trial_unseal`、`trial_render`、`trial_sql_depth`、`trial_consume`，不写原始异常。首试提交后的异常仍按可能已发处理。
 
-问卷 v4 的 `tools` 和 `orchestration` 选填，提交时必须带数组。统计时将这两题的空数组与旧版的 `["none"]` 都计为「都没用过」。`personal_agents` 必须非空，`none` 只能单选。未来意向 `personal_agent_intent` 独立必答。旧答卷不回填，统计新增题目或选项时排除未提供它们的版本。邮件模板仍为 v2。
+问卷 v4 的 `tools` 和 `orchestration` 选填，提交时必须带数组。统计时将这两题的空数组与旧版的 `["none"]` 都计为「都没用过」。`personal_agents` 必须非空，`none` 只能单选。未来意向 `personal_agent_intent` 独立必答。旧答卷不回填，统计新增题目或选项时排除未提供它们的版本。邮件模板仍为 v2。v6 与 v5 题目相同，只改了调查页的隐私说明（新增答卷同步到 Google 表格），所以版本递增、旧页面提交会收到 400 并提示刷新。v7 沿用 v6 的题目，更新隐私和同意说明，允许同步邮箱并就留言回复，旧页面需要刷新后重新同意。
 
 local-d1 通过 Wrangler 的本地 D1 绑定跑真实 SQL、签名请求和假发送器，验证漏写回滚、并发、时间戳和一次投递，然后模拟兑换并切本地 public。公开暂停时 v4 三次业务请求均为 503，多两份答卷，任务数不变。每轮用新目录。
+
+## 问卷 v7、带邮箱的导出和 Discord 入口（T209、T178）
+
+2026-12-22 版本 `db13462e` 全量上线，回退点 `dd0ecf47`。master 的远程访问页还有【待写】，仍不能整站正式生成，做法是先复原线上那一版，再只叠加要发的改动：
+
+1. 另开 worktree 到 `b892380d8`，`git revert -n beef9f9d0`。把主工作区的 `apps/web/node_modules` 软链进来（生成器读字体），生成文档并拼站，结果与线上逐字节相同。
+2. 叠加 `59d920a3b`（`git cherry-pick -n`，方案文件在基线上不存在的冲突删掉即可），重新生成和拼站，只有 `survey.html`、`survey.js`、`docs/privacy.html` 变化。
+3. 首页和 `_redirects` 直接取 `9cf63a7cd` 提交里的文件，不重跑 `site/build.py`。
+4. 复制 T15 留下的隔离副本（它带线上变量），换掉 `dist/`、`worker/` 里导出的两个文件和 `survey/form.json`，`cf deploy --dry-run` 后 `cf deploy`。
+
+回读：首页、调查页、`survey.js`、`survey.css`、`og.png` 和各文档页与组装结果逐字节相同；`/discord` 和 `/install.sh` 都是 302；`POST /survey/capacity` 回 `{"state":"open"}`；线上版本的绑定、密钥名、兼容设置和路由与上一版相同；D1 计数前后相同。导出接口不带或错令牌仍是空 404，带令牌 200，`version` 为 1，「答卷」最后一列是「邮箱」，「选项」表头不变。当时没有 v6 和 v7 答卷，只核对到表头。首页控制台无报错，点「复制」后出现 Discord 提示。v6 请求体返回 400（发布前在本地用同一份 Worker 验证）。`cf` 1.1.0 读不到线上的 Cron，以部署输出的 `* * * * *` 为准。
+
+下次沿用的隔离副本在 `tmp/2026-12-22-remote-access-publish/site/public/`（T252 单独发布远程访问页，之前的副本已过期）。
+
+## 官网加 FAQ（T203）
+
+2026-12-22 在干净 worktree 里从 `b52d7a26c` 摘取 `a7f056e74`（不含当时未发布的 `54c2a1e4d` 账号说明），重新生成文档后拼站，版本 `8075f9b2` 全量上线，回退点 `0babd589`。沿用上一版隔离副本做法：复制 T195 留下的副本（它带线上变量），只替换 `dist/`，`cf deploy`（要设 `XDG_CONFIG_HOME=$HOME/.config`）。只多了 `/docs/faq`、文档首页入口和各页侧栏链接。
+
+回读：首页、FAQ、文档首页、安装、设置、调查页和 `og.png` 与组装结果逐字节相同，首页两处描述无星号，`POST /survey/capacity`（带 `Origin` 和 JSON 类型）回 `{"state":"open"}`，D1 计数前后相同。下次从 master 拼站会带上 `54c2a1e4d`。
+
+## 1.2.5 官网发布
+
+2026-12-22 从 `f2d8e896e` 组装整站（含 T175 的 `5e612c394`），版本 `76c120ec` 全量上线，回退点 `64bb7b01`。只换静态文件：首页（版本号 1.2.5、演示里手机「下一件」的样式）和术语、安装、手机、隐私、升级五页文档的版本号。Worker、问卷 v5、绑定和每分钟 Cron 与上一版相同，没有 D1 迁移。沿用 T175 留在 `tmp/2026-12-21-og-description-fix/public/` 的隔离副本做法：复制后只替换 `dist/`，`cf deploy`（要设 `XDG_CONFIG_HOME=$HOME/.config`）。
+
+回读：首页、各文档页和调查页与组装结果逐字节相同，`og.png` 200、PNG、1200×630，首页四项 meta 和两处描述（无星号）都在，安装地址单跳到 app 站。`POST /survey/capacity`（要带 `origin`）回 `{"state":"open"}`。
 
 ## 1.2.4 官网发布
 
@@ -76,7 +101,7 @@ node answers.ts list
 node answers.ts done 12
 ```
 
-默认只看本地。正式使用时分别执行 `node answers.ts list --remote` 和 `node answers.ts done 12 --remote`，把 12 换成实际答卷编号。答卷只在终端查看，不转存。作者看过再按中转管理说明使用 `invite create --note '调查 #12'`，备注不放邮箱。发邮件时才生成，一码一台 Mac，七天有效，发完再标记。暂不接 listmonk。以后要同步前先征得用户同意，更新隐私说明，再确定如何用 invited_at 筛选和同步邮箱。
+默认只看本地。正式使用时分别执行 `node answers.ts list --remote` 和 `node answers.ts done 12 --remote`，把 12 换成实际答卷编号。这组命令只在终端看答卷，不转存。作者看过再按中转管理说明使用 `invite create --note '调查 #12'`，备注不放邮箱。发邮件时才生成，一码一台 Mac，七天有效，发完再标记。暂不接 listmonk。答卷同步已按问卷版本和同意说明实施，见「答卷导出」和 `kb/plans/2026-12-22-survey-sheet-email.md`（公开快照不含）。
 
 迁移 0002 保留旧答卷，不回填成员或发信任务。list 和 done 仅处理 v1，已进入成员流程的地址不再列入。对旧人工签发的邀请逐笔核对，已标记的地址提交新版时列为 legacy_conflict，不猜测主机归属。官方自动流程启用前须停止并发手工签发，核清已发未标记的记录。保留旧人工工具用于存量核对。
 
@@ -159,7 +184,7 @@ RETURNING state;
 | `node answers.ts review` | 列出新版待核编号和原因。suspect、paused、legacy_conflict、budget 分别是可疑、暂停、历史冲突、配额限制。核实后请本人重新提交，不能把旧答卷改成自动申请。 |
 | `node answers.ts lookup` | 按邮箱看迁移后答卷编号、成员、资格及投递状态。迁移前答卷仍用人工路径。用 member_id 在中转私有管理工具查主机。waiting、claimed、ready、sending 依次为待核对、租约中、已确认、投递中。accepted 仅代表受理。failed 停止重试，manual 需人工核查服务记录，cancelled 已失效。时间戳单位为毫秒。 |
 | `node answers.ts delete-answer 12` | 仅删除指定未标记答卷，不改变成员、邮件和主机。已人工发码的旧记录须先单独核对资格关联。 |
-| `node answers.ts erase` | 核实本人确实要求退出后，按成员编号先在中转停用。等 lookup 确认 suspended 再执行。删除同地址答卷、收件地址、资格副本和投递记录，保留不可用于发信的地址 SHA-256 摘要以防绕过停用。摘要仍属敏感数据。另行处理邮件服务已有记录及备份保留期，不会关闭主机自己的直连。 |
+| `node answers.ts erase` | 核实本人确实要求退出后，按成员编号先在中转停用。等 lookup 确认 suspended 再执行。删除同地址答卷、收件地址、资格副本和投递记录，保留不可用于发信的地址 SHA-256 摘要以防绕过停用。摘要仍属敏感数据。表格按 `sheets/README.md` 清理。另行处理邮件服务已有记录及备份保留期，不会关闭主机自己的直连。 |
 
 ## 中转队列（迁移 0006，随队列版发布）
 
@@ -173,6 +198,39 @@ RETURNING state;
 - **去掉固定任务门槛**：公开模式不再读 `MAIL_DAILY_LIMIT`（它只用于受限试发）。保留同邮箱 5 分钟冷却、24 小时 3 封、每 IP 每分钟 5 次、服务商退避和受限停发；另有全站 24 小时 2000 封的防洪上限（`Settings.ceiling`），只防刷，不是配额。
 - **迁移 0006** 为成员回填到达序号 `apply_seq`（按成员行先后，排除试发成员）和首枚码期限（该成员最早一枚码的到期时间）。不入队、不发信、不改答卷。重复执行会因列已存在而失败，不会重新编号。恢复旧备份后执行本迁移得到同样的编号。
 - **同步已使用与撤销**：中转的 `redeemed`、`suspended` 事件删除该成员的排位；`erase` 删除成员时排位、验证码、票据、通知随外键一起清除。
+
+## 答卷导出
+
+把答卷变成可读行，有三个出口，共用 `worker/export.ts` 的一个纯函数。方案见 `kb/plans/2026-12-22-survey-sheet-mirror.md` 和 `kb/plans/2026-12-22-survey-sheet-email.md`，公开快照不含这两份。
+
+**输出两张表**（第一行是表头，所有单元格都是文本）：
+
+- 「答卷」：一行一份。编号、提交时间（UTC）、问卷版本、是否可疑，之后每题一列（选项文字，多选用顿号连接；数量题写成「Mac × 1、Linux（含云服务器） × 2」，台数为 0 的不写），再是每个带「其他」的多选题一列手写内容，再是留言。接口在留言后追加「邮箱」列，只有问卷 v7 起有值。
+- 「选项」：一行一个被选中的选项，列为编号、问卷版本、题目、选项、台数（只有数量题有）。在表格里对它插透视表，就是每题每个选项的人数。
+
+**口径**：
+
+- 列和选项文字取当前 `../survey/form.json`；答案里的选项编号在当前表单里找不到，就原样输出。当前表单里已没有的题不导出。
+- `tools`、`orchestration` 的空数组和旧版的 `["none"]` 都写成「都没用过」，在「选项」里也记同一行。该版本没有的题，「答卷」里留空，「选项」里没有行，不补零。
+- 两个查询都选 `id,created_at,form_version,answers,suspect`，接口另选 `CASE WHEN form_version>=? THEN email ELSE '' END AS email`（`MIN_EMAIL_VERSION = 7`），v6 的邮箱留在数据库里。都不选邮箱摘要、`review`、`invited_at`，不关联成员、准入码和投递记录。「选项」页不加邮箱列。用户自己写进「其他」或留言里的邮箱不识别，会原样出现。
+- 公式防护：手写内容去掉控制字符（只留换行）；以 `=`、`+`、`-`、`@`、制表符或回车开头的单元格前面加一个 `'`。表格一侧再把两个标签页设成纯文本，两层都做。
+
+**本机命令**：`node answers.ts export > 答卷.csv`。输出全部版本（含 v1 到 v5）按「答卷」那张表排的 CSV，不带邮箱列，UTF-8 带 BOM，Numbers、Excel 和 Google 表格能直接打开。本地库用 `--persist-to <目录>`，`--remote` 读线上库（要单独获得用户许可）。
+
+**接口** `POST /survey/export`：
+
+- `Authorization: Bearer <令牌>`，令牌是 64 位小写十六进制。Worker 只存它的 SHA-256，密钥名 `EXPORT_TOKEN_HASH`（`printf %s "$TOKEN" | shasum -a 256` 得到）。仓库默认不配，接口关闭。令牌泄露会暴露 v6 起的答卷和 v7 起的邮箱名单，怀疑泄露就立即更换令牌并更新 Worker 摘要和脚本属性。
+- 没配密钥、没带令牌、令牌不对，一律返回同一个空的 404（`no-store`）；非 POST 是 405；之后依次是查询串 400、`content-type` 非 `application/json` 415、超过 8192 字节 413、请求体不是 `{}` 400。
+- 不做同源检查（调用方是脚本），也不用按 IP 的 `LIMIT`：令牌已经挡住外人，错令牌只花一次 SHA-256。
+- 只导出 `form_version >= 6`（常量 `MIN_EXPORT_VERSION`，6 是写明表格同步的那一版）；旧答卷不进表格，只能用本机命令看。可疑答卷也导出，靠「是否可疑」列区分。
+- 返回 `{"version":1,"generatedAt":"<ISO 时间>","tabs":[{"name":"答卷","rows":[…]},{"name":"选项","rows":[…]}]}`，`no-store`。只读：不写库、不发邮件、不加出站请求，不改提交、重发、查看申请、中转同步和每分钟任务的任何逻辑，无 D1 迁移。
+- 这是第 11 条业务优先路由（`wrangler.jsonc` 的 `run_worker_first`）。核对线上路由数应读这份清单，不写死数字。
+
+**表格脚本**：`sheets/Code.gs` 和 `sheets/README.md`。用户在表格里要做的步骤：新建表格，贴脚本，在脚本属性填 `EXPORT_URL` 和 `EXPORT_TOKEN`，点菜单「立即同步」授权，再点「建立每小时同步」。脚本在本仓库里没法实跑，接通时和用户一起验。
+
+**打开接口**（线上）要先发布这版 Worker，再写入 `EXPORT_TOKEN_HASH`，两步都要先问用户；令牌原文只给表格的脚本属性，不进仓库和日志。
+
+测试：`node --test test/export.test.ts test/clock.test.ts`（纯函数、性质测试、接口、路由清单），workerd 一组里还有一条真实 D1 上的接口用例。
 
 ## 官方中转同步 v1
 
@@ -196,10 +254,98 @@ X-Access-Nonce 的值
 
 ## 发布任务使用
 
-正式站 `vibench.dev` 已绑定 Worker `vibench-site`，D1 为 `vibench-survey`。远端答卷命令使用 `cf` 的登录身份，先用 `cf auth whoami` 核对账号。本地仍用 Wrangler。更换配置里的数据库 ID 后，本地库也会换，重新执行上面的本地迁移即可。线上每分钟五次是每个 Cloudflare 节点的近似限额，计数传递期间可能多放行请求。
+正式站 `vibench.dev` 是 Worker `vibench-site`，D1 是 `vibench-survey`。远端答卷命令使用 `cf` 的登录身份，先用 `cf auth whoami` 核对账号。更换配置里的数据库 ID 后，本地库也会换，重新执行上面的本地迁移即可。线上每分钟五次是每个 Cloudflare 节点的近似限额，计数传递期间可能多放行请求。
 
-发布前取得授权，按上文核对现行配置。有新迁移时先备份和预演，确认后运行 `cf d1 migrations apply "$(jq -r '.d1_databases[0].database_id' wrangler.jsonc)" --dir worker/migrations`。不要重复建库或绑定域名。
+### 自动发布
 
-运行 `uv run --no-project python -B assemble.py`。首发用 cf 1.1.0，在独立临时目录按原结构复制 publish 下的 dist、worker、wrangler.jsonc、package.json、pnpm-lock.yaml 和相邻 survey 下的 form.json。在副本的 publish 目录先运行 `pnpm --ignore-workspace install --frozen-lockfile`，另备 cf 和 wrangler 4，执行 `cf migrate`，在生成的 cloudflare.config.ts 中设置 worker.domains 为 `["vibench.dev"]`。迁移目录通过上述命令的 --dir 指定。核对转换提示、原兼容日期和唯一兼容开关 `fetch_redirect_error`、四条业务优先路由、每分钟定时任务、获批的模式及投递开关和额度、绑定和依赖后移除生成的迁移阻断语句。执行 `cf deploy --dry-run`，确认只有原有七个文件、首页分享图 `og.png` 和 dist/docs/ 下每页一份 HTML、docs.css、docs.js（首批共 19 个文件，不含 .source-hash；加分享图后多 1 个），再执行 `cf deploy`。
+由私有仓库的 `.github/workflows/site-deploy.yml` 发布，脚本在 `ci/`。2026-12-23 在 Actions 上跑通了 `check`，**还没有真实发布过。** 公开仓库有同一份文件，在那里全部跳过。
 
-保持请求日志、预览地址和 workers.dev 关闭。上线后验证首页演示、文档、安装跳转，并按当前模式核对调查页和业务路由。`https://vibench.dev/og.png` 要能直接打开，可用 opengraph.xyz 看首页的分享卡片。
+| 怎么触发 | 发什么 |
+|---|---|
+| master 的推送改到 `landing-design/publish/worker/**` | 只发 Worker 代码，页面保持线上那一版 |
+| 手动，`action=all`，`commit` 写提交 | 这个提交的页面和 Worker 代码 |
+| `pnpm release switch-app` 切完 app 站自动触发 | 同上，发完再做[公布前核对](../../kb/docs/deployment.md) |
+| 手动，`action=worker` | 和推送一样，可以用 `commit` 指定提交 |
+| 手动，`action=check` | 不发布，核对线上和它记下的提交一致 |
+| 手动，`action=rollback` | 退回上一个版本，或 `target` 写的版本 |
+
+```sh
+gh workflow run site-deploy.yml --repo reorx/vibench-full --ref master -f action=check
+gh workflow run site-deploy.yml --repo reorx/vibench-full --ref master -f action=all -f commit=<提交>
+```
+
+依次是 `plan`（核对该不该发）、`build`（生成文档、拼站、跑本目录的测试）、`publish`（上传新版本、切流量、回读）。同一时间只跑一次，后来的排队。结果写在运行页面的摘要里。
+
+**这些情况会停下，不发布：**
+
+- 线上的变量或密钥名和[声明](#正式变量的声明)不一致。
+- 要发的提交有 D1 迁移线上还没应用，见[有新的 D1 迁移](#有新的-d1-迁移)。
+- 只发 Worker 时，`survey/form.json` 和线上页面的不同。改用 `action=all`。
+- 线上的 Worker 代码不在要发的提交里。发出去会把 Worker 换回旧的。急修分支上发稳定版会碰到，先把线上的 Worker 代码并进分支。
+- 线上的定时任务和 `wrangler.jsonc` 不同。本流程不改定时任务，由人改。
+- 只发 Worker 时，线上页面和它记下的提交拼出来的不同。
+- `action=all` 时，提交里的 `docs/html/` 不是由源文件生成的。master 里有「先不发」的文档时就是这样，见[文档说明](../docs/README.md)「局域网 IP」。
+
+**回读**看这些：新版本拿到全部流量；每个页面、分享图和跳转与拼出的逐字节一致；`run_worker_first` 里的每条地址由 Worker 回答；每分钟的定时任务还在；容量接口能用；首页四项分享信息都在；D1 的迁移条数、公开状态和中转上限没变。新版本传到各地要几秒，所以不对的会再看，最多两分钟。没通过就切回原来的版本，运行显示失败。
+
+**线上的页面来自哪个提交**写在 Worker 版本自己的说明里：`worker=<提交> pages=<提交>`。退回旧版本后读到的就是旧版本的，不会和线上对不上。改用本流程之前手工发的版本没有这行，登记在 `ci/state.ts` 的 `byHand`。自动发布的版本不用再往「发布记录」加行，说明和运行摘要就是记录。
+
+只想改一处页面文字、不等下一个功能版，而 master 上有先不发的内容时：从线上页面的提交开分支，把先不发的源文件改成线上的写法，改好文字，重新生成并提交 `docs/html/` 或 `site/index.html`，推送后用 `action=all` 指定这个提交。
+
+### 正式变量的声明
+
+私有仓库的 Actions 变量 `SITE_BINDINGS` 写着线上应有的变量值和密钥名，发布前拿线上的来比，不同就停下列出差异。
+
+```json
+{"vars":{"SURVEY_MODE":"public","ACCESS_CODE_FORMAT":null},"secrets":["ACCESS_KEY","EXPORT_TOKEN_HASH"]}
+```
+
+- 这只是写法示例，全部内容用 `gh variable get SITE_BINDINGS --repo reorx/vibench-full` 看。第一次写这个变量时，内容照 `test/fake-cloudflare.ts` 的 `DECLARED`（2026-12-23 和线上一致）。
+- 变量写成 `null` 表示线上不该有它。密钥只写名字，值谁也读不到，新版本沿用原来的。
+- **改正式变量**（开放状态、发信开关、额度）：由人先在线上改好，再改声明。流程不会替人改线上的值。
+- 新增变量或密钥时两边都要加，例如导出令牌 `EXPORT_TOKEN_HASH`。
+- `wrangler.jsonc` 里的默认值保持受限、停发。它给本地预览、测试和手工运行 Wrangler 的人用，少了声明时宁可关着，也不能误开放。发布时变量全部取自声明，不用这里的。
+
+### 有新的 D1 迁移
+
+流程只检查，不应用。迁移由人做：先取得授权，再备份和预演。`d1 migrations apply` 按文件名应用全部还没应用的，所以先确认没有别的迁移在等。
+
+1. 从要发的提交运行 `cf d1 migrations apply "$(jq -r '.d1_databases[0].database_id' wrangler.jsonc)" --dir worker/migrations`（要设 `XDG_CONFIG_HOME=$HOME/.config`）。
+2. 核对旧版 Worker 在新表结构上仍正常。
+3. 重新触发：推送触发的运行点 Re-run all jobs，手动的再触发一次。
+
+迁移必须兼容旧版 Worker：它比代码先上线，代码没通过回读时也会退回旧版，数据库不会退。
+
+### 退回旧版本
+
+`gh workflow run site-deploy.yml --repo reorx/vibench-full --ref master -f action=rollback`，要更早的就加 `-f target=<版本 ID>`。旧版本的变量和声明不一致时会拒绝，免得把旧开关带回来。退回只换 Worker 和页面，D1 不动。急用时在 Cloudflare 控制台直接切也行，本流程下次会照线上的版本来。
+
+### 手工发布
+
+Actions 用不了时才用。取得授权后，在干净的 worktree 里运行同样的脚本，顺序和 workflow 相同：
+
+```sh
+export CLOUDFLARE_ACCOUNT_ID=<账号 ID> CLOUDFLARE_API_TOKEN=<临时令牌，权限见下>
+export SITE_BINDINGS="$(gh variable get SITE_BINDINGS --repo reorx/vibench-full)"
+ACTION=all COMMIT=<提交> node landing-design/publish/ci/plan.ts      # 得到 worker、pages、live
+bash landing-design/publish/ci/build.sh all . . <产物目录>
+WORKER=<worker> PAGES=<pages> LIVE=<live> node landing-design/publish/ci/publish.ts upload <产物目录>
+node landing-design/publish/ci/publish.ts serve <新版本>
+node landing-design/publish/ci/readback.ts all <产物目录> <新版本>    # 没通过就 serve <live>
+```
+
+只能用别的办法发时，要带上 `--message "worker=<提交> pages=<提交>"`，变量照声明写全。忘了带就把版本登记进 `byHand`，否则下一次只发 Worker 会拒绝。然后在 [AGENTS.md](../AGENTS.md)「发布记录」加一行。
+
+不要重复建库或绑定域名。保持请求日志、预览地址和 workers.dev 关闭。
+
+### 令牌和工具
+
+- **令牌** `CLOUDFLARE_API_TOKEN` 只放在私有仓库的 Actions 密钥里，账号 ID 是变量 `CLOUDFLARE_ACCOUNT_ID`。用账号级令牌，两项权限：只对 `vibench-site` 的 Individual Workers Editor，和 D1 Read。Cloudflare 的 D1 权限不能限定到一个数据库，所以它能读账号里所有的 D1，但都不能写。只有 `plan` 和 `publish` 拿得到它，装依赖、跑测试的 `build` 拿不到。
+- **用 Wrangler，不用 `cf`**（2026-12-23 查 Cloudflare 文档并试过）：`wrangler versions upload` 上传的版本没有流量，核对过再用 `versions deploy` 切，退回也是同一条命令。两条都不碰域名、定时任务、密钥和 D1。`cf` 1.1.0 要先转换配置，读不到定时任务。版本固定在 `package.json`。
+- 只发 Worker 时重新拼一遍线上的页面，不用 `keep_assets`：它沿用的是最近上传的版本，退回过旧版后就不是线上那一版，也不会更新业务优先路由。
+- **改了 `ci/` 的脚本**：跑 `node --test deploy/test/site-deploy.test.ts deploy/test/site-workflow.test.ts`，再用真实的 Wrangler 在本机演练，不连 Cloudflare：
+
+  ```sh
+  bash landing-design/publish/ci/build.sh worker . . <产物目录>
+  node landing-design/publish/test/rehearse-deploy.ts <产物目录>
+  ```

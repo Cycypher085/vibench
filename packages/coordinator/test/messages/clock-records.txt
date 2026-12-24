@@ -23,18 +23,88 @@ Session 2. Last output: 2026-12-01T11:00:00.000Z. Current step: Bash: pnpm test.
 Worker builder: its turn ended 1 hour 13 minutes ago (2026-12-01T10:00:00.000Z) and its background tasks are still running. This is reminder 2.
 Session 2. Last output: 2026-12-01T11:00:00.000Z. Current step: Bash: pnpm test. Tokens used: 48200. Its Tasks: T2, T5.
 
+### worker_wait_check, the first time
+Worker builder was asked to check its background tasks (check 1); the oldest has been running for 21 minutes.
+Session 2. Its Tasks: T2.
+Background tasks: 1
+- Wait for the unit tests on macOS 15 · running for 21 minutes (since 2026-12-01T10:52:00.000Z)
+
+### worker_wait_check, with what the tasks run and print
+Worker builder was asked to check its background tasks (check 1); the oldest has been running for 21 minutes.
+Session 2. Its Tasks: T2.
+Background tasks: 4
+- Wait for the unit tests on macOS 15 · running for 21 minutes (since 2026-12-01T10:52:00.000Z)
+  Command: ./wait-for-run.sh 51013061676
+  Output: none since start · /private/tmp/claude-501/-w/3f0c/tasks/b1.output
+- Watch the deploy · running for 13 minutes (since 2026-12-01T11:00:00.000Z) · exceeded its foreground time limit and was moved to the background
+  Command: tail -f deploy.log
+  Output: last 2 minutes ago · /private/tmp/claude-501/-w/3f0c/tasks/b2.output
+- Serve · running for 13 minutes (since 2026-12-01T11:00:00.000Z)
+  Output: unknown
+- Read the logs · running for 13 minutes (since 2026-12-01T11:00:00.000Z)
+
+### worker_wait_check, again, what they do kept private
+Worker builder was asked to check its background tasks (check 3); the oldest has been running for 21 minutes.
+Session 2. Its Tasks: none.
+Background tasks: 2
+- running for 21 minutes (since 2026-12-01T10:52:00.000Z) · exceeded its foreground time limit and was moved to the background
+- running for 13 minutes (since 2026-12-01T11:00:00.000Z)
+  Output: none since start
+
 ### worker_idle
 Worker reviewer has been idle for 14 minutes (since 2026-12-01T10:58:30.000Z). Its Tasks: T3.
 
 ### conversation_idle
 Worker notes has been waiting while taken over by the user for 43 minutes (since 2026-12-01T10:30:00.000Z). Its Tasks: none.
 
+### task_check, idle, submitted with its Worker archived, never assigned
+Task check: nobody is working on these unfinished Tasks and nothing open blocks them.
+- T201 (doing) · builder has been idle · 20 minutes
+- T238 (submitted) · no active Worker holds it · 40 minutes · raised before
+- T29 (todo) · its dependencies are done · not assigned · 20 minutes
+- T30 (todo) · not assigned · 2 hours 20 minutes · raised 3 times before
+If a Task is expected to wait, call mute_check with the Task, how long and why.
+
+### task_check, a Worker stopped by an error, one that did not answer the wait check
+Task check: nobody is working on these unfinished Tasks and nothing open blocks them.
+- T4 (doing) · builder has stopped with an error · reviewer is waiting for background tasks and has not answered the system’s check of them · 20 minutes
+If a Task is expected to wait, call mute_check with the Task, how long and why.
+
+### flag_check, never updated and all its Tasks finished, updated, updated just now with its Task dropped
+Flag check: each of these open Flags has gone 3 hours of working time without an update, or names only finished Tasks.
+- F15 · open for 5 hours · never updated · every Task it names is finished (T209 done, T210 dropped)
+- F6 · open for 6 days · last updated 5 days ago
+- F20 · open for 1 hour · last updated 1 minute ago · every Task it names is finished (T3 dropped)
+Close a Flag that no longer holds or update its current state. If it is expected to stay as it is, call mute_check with the Flag, how long and why.
+
+### quota_alert, the quota of all models
+Quota alert: Claude’s 7-day quota is at 4% left, below the user’s line of 5%. It resets at 2026-12-04T01:00:00.000Z.
+Carry out the user’s instructions below now, before you open another Worker. They hold until you are told that this alert is over. Before you change a setting, write down in the Status (write_status) what it was and what you change it to, so that you can put it back then.
+The user’s instructions, from quota_alerts in coordinator.yaml:
+Open no new Worker on Opus or Fable. Sonnet is fine.
+Take both out of the list of every role.
+
+
+### quota_alert, used up, one of its own, no reset known
+Quota alert: Codex’s 7-day (gpt-6-spark) quota is at 0% left, below the user’s line of 20%. When it resets is not known.
+Carry out the user’s instructions below now, before you open another Worker. They hold until you are told that this alert is over. Before you change a setting, write down in the Status (write_status) what it was and what you change it to, so that you can put it back then.
+The user’s instructions, from quota_alerts in coordinator.yaml:
+  Use Claude.  
+
+### quota_recovered, one model’s
+Quota alert over: Claude’s 7-day (Fable) quota was reset or is back at 5% or more. The instructions in E:12 no longer hold; those of other quota alerts still do.
+Put back only what you changed for that, as the Status has it, with a set_preference patch. Do not use reload: it also drops what else was set for this Coordinator. Then update the Status.
+
+### quota_alerts_switched, off with two in force
+The user turned quota alerts off for this Coordinator: its Workers may use the quotas up. The instructions in E:12 (Claude’s 7-day quota, below 20%), E:31 (Antigravity’s 7-day quota, below 5%) no longer hold.
+Put back only what you changed for that, as the Status has it, with a set_preference patch. Do not use reload: it also drops what else was set for this Coordinator. Then update the Status.
+
 ### quiet, the first time
-Nothing is moving: no Worker is working or waiting, no Question or blocking Flag is open, no reminder is set and nothing is on its way to you, yet some Tasks are not done.
+Nothing is moving: no Worker is working or waiting, no Question, file or blocking Flag waits for the user, no reminder is set and nothing is on its way to you, yet some Tasks are not done.
 Not done: T1 (submitted), T2 (todo).
 Active Workers: none.
 
 ### quiet, again, Workers left idle
-Nothing is moving: no Worker is working or waiting, no Question or blocking Flag is open, no reminder is set and nothing is on its way to you, yet some Tasks are not done. This is reminder 2; nothing has moved since the last one.
+Nothing is moving: no Worker is working or waiting, no Question, file or blocking Flag waits for the user, no reminder is set and nothing is on its way to you, yet some Tasks are not done. This is reminder 2; nothing has moved since the last one.
 Not done: T2 (doing).
 Active Workers: builder (idle), reviewer (error).

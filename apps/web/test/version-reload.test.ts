@@ -533,6 +533,9 @@ describe('版本提示', () => {
     );
     expect(notice?.title).toContain('地址');
     expect(notice?.body).toContain('安装');
+    // How to open it from the network, as the Server's refusal page says.
+    expect(notice?.body).toContain('vibench config set server.web_bind <这台 Mac 的 IP>');
+    expect(notice?.body).not.toContain('不支持');
     expect(notice?.action?.kind).toBe('recheck');
   });
 

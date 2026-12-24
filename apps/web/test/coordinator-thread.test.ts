@@ -29,6 +29,8 @@ import {
   routerReply,
   systemEvent,
   userMentions,
+  userPoints,
+  userReviews,
   userSays,
   userTalks,
   workerReply,
@@ -161,6 +163,19 @@ describe('threadView：一块是 Router 的一个 turn', () => {
     expect(block.caption).toBeNull();
   });
 
+  it('开 Worker 时一并建的 Task：和分两次调用一样写出 Task 和消息', () => {
+    const newTask = { title: '建索引', content: '先量再建' };
+    const args = { name: 'search-index', message: 'User (E:1): 给 Issue 加全文搜索', new_task: newTask, task: 'T1' };
+    const [block] = threadView(
+      [routerCall(2, at(1), 1, 'open_worker', args, ['search-index', 'T1'])],
+      [{ n: 1, state: 'done' }],
+    );
+    if (block?.kind !== 'block') throw new Error('not a block');
+    expect(block.actions).toMatchObject([
+      { kind: 'open_worker', name: 'search-index', task: 'T1', message: 'User (E:1): 给 Issue 加全文搜索' },
+    ]);
+  });
+
   it('连着的其余工具调用合成一行，被 Worker 的动作隔开就分成两行', () => {
     const [block] = threadView(
       [
@@ -201,6 +216,26 @@ describe('threadView：一块是 Router 的一个 turn', () => {
     expect(queued?.kind === 'queued' && queued.entries.map((entry) => entry.seq)).toEqual([3]);
   });
 
+  it('只搁置、一个字没写的不在排着的里面，自成一行；附了话的照样排着', () => {
+    const shelves = (seq: number, words: string) =>
+      userReviews(
+        userPoints(userSays(seq, at(seq), ''), words ? [{ to: 'A3-1', text: words }] : []),
+        [{ artifact: 'A3-1', verdict: 'shelved' }],
+      );
+    const view = threadView([userSays(1, at(0), '开始', 1), shelves(2, ''), shelves(3, 'T5 做完再说')], []);
+    expect(view.map((item) => item.kind)).toEqual(['block', 'between', 'queued']);
+  });
+
+  it('请你审阅的那次调用是一张卡片，被拒的只是一次调用', () => {
+    const asks = routerCall(2, at(1), 1, 'request_review', { artifacts: ['A3-1'] }, ['A3-1']);
+    const kinds = (entry: ThreadEntry) =>
+      threadView([userSays(1, at(0), '开始', 1), entry], []).flatMap((item) =>
+        item.kind === 'block' ? item.actions.map(({ kind }) => kind) : [],
+      );
+    expect(kinds(asks)).toEqual(['review']);
+    expect(kinds({ ...asks, rejected: true })).toEqual(['tools']);
+  });
+
   it('Worker 交 Artifact 的那次调用不成行，交成的、被拒的都一样；对 Task 的操作照旧', () => {
     const view = threadView(
       [
@@ -212,6 +247,18 @@ describe('threadView：一块是 Router 的一个 turn', () => {
       [{ n: 1, state: 'done' }],
     );
     expect(view.map((item) => (item.kind === 'between' ? item.entry.seq : item.kind))).toEqual(['block', 4]);
+  });
+
+  it('Worker 提题的那次调用也不成行：回复下的标签写着提了几道', () => {
+    const view = threadView(
+      [
+        userSays(1, at(0), '开始', 1),
+        workerWrite(2, at(1), 'home-layout', 'propose_questions', {}, 'Proposed Q1, Q2.', ['Q1', 'Q2']),
+        workerTaskOp(3, at(1), 'home-layout', 'create_task', ['T14']),
+      ],
+      [{ n: 1, state: 'done' }],
+    );
+    expect(view.map((item) => (item.kind === 'between' ? item.entry.seq : item.kind))).toEqual(['block', 3]);
   });
 
   it('块的位置按它的第一条输入；输入不在手上时按它最早的那条', () => {
@@ -1337,7 +1384,7 @@ describe('in-project 的 Router 调内置工具（10a）', () => {
   });
 });
 
-describe('systemWords：时钟的四种记录（10b）', () => {
+describe('systemWords：时钟的记录（10b）', () => {
   const clock = (content: object) =>
     systemEvent(20, at(30), content as Parameters<typeof systemEvent>[2], 3) as ThreadEntry;
   const stall = {
@@ -1408,6 +1455,104 @@ describe('systemWords：时钟的四种记录（10b）', () => {
     );
   });
 
+  it('让它检查后台任务：写第几次、最老的跑了多久，算到记下的时候', () => {
+    const check = (count: number, oldest: number) =>
+      systemWords(
+        clock({
+          event: 'worker_wait_check',
+          worker: 'search-api',
+          session: 1,
+          count,
+          oldestSince: at(oldest),
+          tasks: ['T3'],
+          backgroundTaskDetails: [{ description: 'Run tests', startedAt: at(oldest), timedOut: false }],
+        }),
+      );
+    expect(check(1, 10)).toBe('已让 search-api 检查后台任务（第 1 次，最老的已运行 20 分钟）');
+    expect(check(3, -50)).toBe('已让 search-api 检查后台任务（第 3 次，最老的已运行 1 小时 20 分）');
+  });
+
+  it('Task 检查：写哪几个、其中最短的多久没人在做', () => {
+    const checked = (id: string, since: number) => ({
+      id,
+      status: 'doing',
+      since: at(since),
+      count: 1,
+      workers: [],
+      assigned: false,
+      dependsOn: [],
+    });
+    const words = (...tasks: ReturnType<typeof checked>[]) => systemWords(clock({ event: 'task_check', tasks }));
+    expect(words(checked('T201', 9))).toBe('Task 检查：T201 超过 21 分钟没人在做，已让 Coordinator 看一下');
+    expect(words(checked('T201', -50), checked('T238', 10))).toBe(
+      'Task 检查：T201、T238 超过 20 分钟没人在做，已让 Coordinator 看一下',
+    );
+    expect(words(checked('T5', -65))).toBe('Task 检查：T5 超过 1 小时 35 分没人在做，已让 Coordinator 看一下');
+  });
+
+  it('Flag 检查：没更新的和 Task 都结束了的分开写，两样都占的只写没更新', () => {
+    const flag = (id: string, stale: boolean, finished: { id: string; status: string }[] = []) => ({
+      id,
+      openedAt: at(-600),
+      updatedAt: at(-500),
+      stale,
+      finished,
+    });
+    const done = [{ id: 'T1', status: 'done' }];
+    const words = (everyMs: number, ...flags: ReturnType<typeof flag>[]) =>
+      systemWords(clock({ event: 'flag_check', everyMs, flags }));
+    const HOUR = 3_600_000;
+    expect(words(3 * HOUR, flag('F15', true, done), flag('F6', true))).toBe(
+      'Flag 检查：F15、F6 在工作时段里有 3 小时没更新，已让 Coordinator 看一下',
+    );
+    expect(words(1.5 * HOUR, flag('F6', true), flag('F2', false, done))).toBe(
+      'Flag 检查：F6 在工作时段里有 1 小时 30 分没更新，F2 关联的 Task 都结束了，已让 Coordinator 看一下',
+    );
+    expect(words(3 * HOUR, flag('F2', false, done), flag('F3', false, done))).toBe(
+      'Flag 检查：F2、F3 关联的 Task 都结束了，已让 Coordinator 看一下',
+    );
+  });
+
+  it('额度提醒：哪种额度、还剩多少、线和重置时间，下面是配置里写的要求；恢复和开关各一行', () => {
+    const resets = new Date(2026, 11, 25, 9, 0).toISOString();
+    const instructions = '不再用 Opus 开新的 Worker。\n\n  develop 把 astra 放在第一位。\n';
+    const alert = (fields: object = {}) =>
+      clock({
+        event: 'quota_alert',
+        agent: 'claude',
+        window: 'seven_day',
+        left: 4,
+        below: 5,
+        resetsAt: resets,
+        instructions,
+        ...fields,
+      });
+    expect(systemWords(alert())).toBe(
+      '额度提醒：Claude 的 7 天额度还剩 4%（低于 5%），12 月 25 日 09:00 重置。已把配置里的要求告诉 Coordinator',
+    );
+    expect(systemDetail(alert())).toEqual([instructions]);
+    expect(systemWraps(alert())).toBe(true);
+    // A model's own quota, another Agent's, and one whose reset is not known.
+    expect(systemWords(alert({ window: 'seven_day_overage_included', left: 0 }))).toBe(
+      '额度提醒：Claude 的「7 天 · Fable」额度还剩 0%（低于 5%），12 月 25 日 09:00 重置。已把配置里的要求告诉 Coordinator',
+    );
+    expect(systemWords(alert({ agent: 'codex', window: 'codex:10080', resetsAt: null }))).toBe(
+      '额度提醒：Codex 的 7 天额度还剩 4%（低于 5%）。已把配置里的要求告诉 Coordinator',
+    );
+    const recovered = clock({
+      event: 'quota_recovered',
+      agent: 'claude',
+      window: 'seven_day',
+      below: 5,
+      alertSeq: 12,
+    });
+    expect(systemWords(recovered)).toBe('Claude 的 7 天额度已重置，已告诉 Coordinator 可以恢复原来的模型');
+    expect(systemDetail(recovered)).toEqual([]);
+    const switched = (on: boolean) => clock({ event: 'quota_alerts_switched', on, by: 'user', inForce: [] });
+    expect(systemWords(switched(false))).toBe('你关闭了额度提醒');
+    expect(systemWords(switched(true))).toBe('你打开了额度提醒');
+  });
+
   it('空闲写名字和多久，没人在工作写还有几个 Task 没做完', () => {
     expect(systemWords(clock({ event: 'conversation_idle', worker: 'notes', since: at(20), tasks: [] }))).toBe(
       'notes 等你继续说话或交回，已空闲 10 分钟',
@@ -1426,6 +1571,8 @@ describe('systemWords：时钟的四种记录（10b）', () => {
       workers: [],
     });
     expect(systemWords(quiet)).toBe('没人在工作，还有 3 个 Task 没做完');
+    const shelved = { ...quiet, content: { ...quiet.content, shelved: [{ id: 'A3-2', task: 'T5' }] } } as ThreadEntry;
+    expect(systemWords(shelved)).toBe('没人在工作，还有 3 个 Task 没做完，你搁置了 A3-2');
   });
 });
 
@@ -1506,6 +1653,21 @@ describe('直接谈和 @名字（直通这一批）', () => {
     expect(
       systemWords(systemEvent(4, at(0), { event: 'questions_cancelled', worker: 'builder', questions: ['Q3', 'Q4'] })),
     ).toBe('你直接对 builder 说了话，替它问的 Q3、Q4 已取消');
+    // The page does not name the Router: the reminder is told as what it is about.
+    expect(systemWords(systemEvent(5, at(0), { event: 'proposal_reminder' }, null, ['Q5', 'Q6']))).toBe(
+      'Worker 提的 Q5、Q6 还没发给你，已提醒 Coordinator 处理',
+    );
+    const files = [
+      { id: 'A33-1', why: 'for_user' as const },
+      { id: 'A34-1', why: 'revised' as const },
+    ];
+    expect(systemWords(systemEvent(6, at(0), { event: 'review_reminder', files }))).toBe(
+      'A33-1、A34-1 还没请你审阅，已提醒 Coordinator 处理',
+    );
+    // What stood in its place until API 178: nothing writes it now, the old Threads have it.
+    expect(systemWords(systemEvent(7, at(0), { event: 'approval_reminder' }, null, ['A7-2', 'A8-1']))).toBe(
+      'A7-2、A8-1 还没请你审阅，已提醒 Coordinator 处理',
+    );
   });
 });
 
@@ -1663,7 +1825,15 @@ describe('取消还没送出的话（API 121）', () => {
   });
 
   it('那一行写明条数', () => {
-    expect([1, 2, 12].map(cancelledLine)).toEqual(['已取消 1 条消息', '已取消 2 条消息', '已取消 12 条消息']);
+    const said = userSays(1, at(0), '一');
+    const shelved = userReviews(userSays(2, at(1), ''), [{ artifact: 'A3-1', verdict: 'shelved' }]);
+    expect([[said], [said, shelved]].map((entries) => cancelledLine(entries))).toEqual([
+      '已取消 1 条消息',
+      '已取消 2 条消息',
+    ]);
+    expect(cancelledLine([said], 'LGTM 和 3 条意见')).toBe('已取消 1 条消息，LGTM 和 3 条意见放回「没发」');
+    expect(cancelledLine([shelved])).toBe('已取消搁置，文件回到「需要你审阅」');
+    expect(cancelledLine([shelved], '搁置')).toBe('已取消 1 条消息，搁置放回「没发」');
   });
 
   it('不计入排着的条数，留在原来的位置，相邻的合成一行', () => {

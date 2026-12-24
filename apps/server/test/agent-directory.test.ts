@@ -3,7 +3,7 @@ import type { AgentEntry } from '@vibench/http';
 import type { Hello } from '@vibench/protocol';
 import { startTestServer } from './support/harness.ts';
 import { loadFixture } from './support/fixtures.ts';
-import { sleep } from './support/wait.ts';
+import { sleep, waitFor } from './support/wait.ts';
 // These cases exercise the subscription and Codex directory. API probes have their own credential tests.
 const baseEntries = ({ body }: { body: { agents: AgentEntry[] } }) =>
   body.agents.filter((entry) => entry.provider !== 'api');
@@ -51,17 +51,23 @@ it('device directory coalesces queries, caches, refreshes and marks offline data
 });
 
 
-it('reconnect invalidates authenticated cache before the first create-and-start', async () => {
+it('after a reconnect a start goes by the older "yes", the check behind it finds nobody logged in, the next start is refused', async () => {
  const {createProject} = await import('./support/harness.ts');
+ const {startedBy} = await import('./support/engine.ts');
  const server = await startTestServer(); const old = await server.connectDispatcher();
  const project = await createProject(server);
- await server.api.get('/api/devices/'+project.deviceId+'/agents');
+ // Twice: the first list of a claude login is not one to go by later.
+ for (let i = 0; i < 2; i++) await server.api.get('/api/devices/'+project.deviceId+'/agents?refresh=1');
  await old.close();
  const next = await server.connectDispatcher({prepare: dispatcher => dispatcher.on('agent.inspect', command => ({kind:'result',name:command.name,ok:true,payload:{agent:command.payload.agent,installed:true,authenticated:false,models:[]}}))});
- const response = await server.api.post('/api/projects/'+project.id+'/issues', {title:'Reconnect',description:'Do work',workspace:'main',start:true});
+ const start = (id: string) => server.api.post('/api/projects/'+id+'/issues', {title:'Reconnect',description:'Do work',workspace:'main',start:true});
+ expect((await startedBy(server, start(project.id))).body.startError).toBeNull();
+ const claude = async () => (await server.api.get('/api/devices/'+project.deviceId+'/agents?agent=claude')).body.agents[0];
+ await waitFor(async () => (await claude()).inspection.authenticated === false, 'the check behind it');
+ const response = await start((await createProject(server, '/Users/me/Code/other')).id);
  expect(response.body.startError?.code).toBe('agent_not_authenticated');
  expect(response.body.issue.run).toMatchObject({status:'draft',sessions:[]});
- expect(next.commandsNamed('session.start')).toHaveLength(0);
+ expect(next.commandsNamed('session.start')).toHaveLength(1);
 });
 
 
@@ -117,15 +123,18 @@ it('without reconnect the same directory remains cached for 60 seconds and expir
   server.clock.freeze();
   const dispatcher = await server.connectDispatcher();
   const id = (await server.api.get('/api/devices')).body.devices[0].id;
-  const first = await server.api.get('/api/devices/' + id + '/agents');
+  // Twice: the first list of a claude login is asked for again sooner (agent-known-answer.test.ts).
+  await server.api.get('/api/devices/' + id + '/agents');
+  const first = await server.api.get('/api/devices/' + id + '/agents?refresh=1');
   server.clock.advance(60_000);
   await dispatcher.heartbeat();
   expect((await server.api.get('/api/devices/' + id + '/agents')).body).toEqual(first.body);
-  expect(dispatcher.commandsNamed('agent.inspect')).toHaveLength(3);
+  expect(dispatcher.commandsNamed('agent.inspect')).toHaveLength(6);
   server.clock.advance(1);
   await dispatcher.heartbeat();
   await server.api.get('/api/devices/' + id + '/agents');
-  expect(dispatcher.commandsNamed('agent.inspect')).toHaveLength(6);
+  // Nobody waits for them (agent-known-answer.test.ts).
+  await waitFor(() => dispatcher.commandsNamed('agent.inspect').length === 9, 'the checks');
 });
 
 const inspected=(agent:string)=>({kind:'result',name:'agent.inspect',ok:true,payload:{agent,installed:true,authenticated:true,models:[{id:agent==='claude'?'claude-opus-5-5':'gpt-6.1-sol',displayName:'Test model',isDefault:true,efforts:['high'],defaultEffort:'high'}]}});
@@ -167,6 +176,8 @@ it('a new guard snapshot voids the Claude directory and the probe in flight, nev
   dispatcher.send({ kind: 'claude.guard', guard: later(1) });
   await sleep(50);
   await server.api.get(`/api/devices/${id}/agents`);
+  await waitFor(() => dispatcher.commandsNamed('agent.inspect').length === 4, 'the check of Claude');
+  await dispatcher.heartbeat();
   expect(dispatcher.commandsNamed('agent.inspect').map((command) => command.payload.agent)).toEqual([
     'claude',
     'codex',

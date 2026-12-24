@@ -1,7 +1,8 @@
 import type { DeviceDetail, RequestDevicePermissionResponse, SetupGuide } from '@vibench/http';
-import { permissionId, type PermissionCheck, type PermissionId, type PermissionRequest } from '@vibench/protocol';
-import { describe, expect, it } from '@vibench/test-kit';
+import { type Hello, permissionId, type PermissionCheck, type PermissionId, type PermissionRequest } from '@vibench/protocol';
+import { describe, expect, it, vi } from '@vibench/test-kit';
 import { deviceId } from './support/coordinator.ts';
+import { loadFixture } from './support/fixtures.ts';
 import { startTestServer } from './support/harness.ts';
 
 const DEVICE_ID = deviceId;
@@ -19,6 +20,23 @@ function report(
 }
 
 describe('device permissions HTTP & setup-guide', () => {
+  it('a device that is not a Mac is never sent permission.*: not on connecting, not when asked to', async () => {
+    const server = await startTestServer();
+    const { dispatcher: hello } = loadFixture<Hello>('hello');
+    const dispatcher = await server.connectDispatcher({ hello: { dispatcher: { ...hello, os: 'linux', arch: 'x64' } } });
+    // The device check goes out after the permission check would have.
+    await vi.waitFor(() => expect(dispatcher.commandsNamed('device.check')).toHaveLength(1));
+    for (const path of ['permissions/check', 'permissions/accessibility/request']) {
+      const refused = await server.api.post<{ error: { code: string } }>(`/api/devices/${hello.id}/${path}`, {});
+      expect(refused.status).toBe(422);
+      expect(refused.body.error.code).toBe('capability_unavailable');
+    }
+    expect(dispatcher.commandsNamed('permission.check')).toEqual([]);
+    expect(dispatcher.commandsNamed('permission.request')).toEqual([]);
+    const detail = await server.api.get<{ device: DeviceDetail }>(`/api/devices/${hello.id}`);
+    expect(detail.body.device.permissions).toBeNull();
+  });
+
   it('DeviceDetail exposes permissions (null before check, fresh after check, stale offline)', async () => {
     const server = await startTestServer();
     let release: ReturnType<Awaited<ReturnType<typeof server.connectDispatcher>>['hold']> | undefined;

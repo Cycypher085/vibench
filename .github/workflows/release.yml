@@ -1,0 +1,534 @@
+# The stable release (kb/docs/deployment.md「自动发布」). Runs in the public repository only: the private one has the
+# same file, and every job there is skipped.
+#
+#   push of a tag v1.3.0   plan -> checks                            -> draft -> (approval) -> publish
+#                               -> compile -> intel -> sign -> candidate
+#                                                           -> accept
+#   by hand, rehearsal     the same up to `accept`, with a package that is not signed: no secret, no Release
+#   by hand, withdraw      on the version's tag, after an approval: marks its Release as a prerelease
+#
+# The app site is not switched here. That is `pnpm release switch-app` on the maintainer's Mac, which takes the page
+# from this run by the file's name, the event and the artifact's name (deploy/release/switch.ts).
+#
+# What the jobs run is in deploy/release/. Actions are pinned to a commit, and all but one are GitHub's own.
+# deploy/test/release-workflow.test.ts holds this file to what is said here.
+name: release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      action:
+        description: rehearsal makes no Release. withdraw has to run on the tag of the version.
+        type: choice
+        options: [rehearsal, withdraw]
+        default: rehearsal
+
+permissions:
+  contents: read
+
+# A tag that was moved to another commit starts again: the run for the old one is over, also when it waits for approval.
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.action || 'release' }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    if: github.repository == 'reorx/vibench' && inputs.action != 'withdraw'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      version: ${{ steps.plan.outputs.version }}
+      previous: ${{ steps.plan.outputs.previous }}
+      real-mac: ${{ steps.plan.outputs.realMac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # master and the tag of the previous version
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.18.0
+      - id: plan
+        run: node deploy/release/ci/plan.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # ---- checks --------------------------------------------------------------------------------------------------
+  checks:
+    needs: plan
+    if: github.repository == 'reorx/vibench' && needs.plan.outputs.mode != 'none'
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # All of them have to pass. Linux and Intel machines come within seconds. An Apple Silicon one can take an hour,
+        # and sometimes GitHub finds none and cancels the job, so only what needs one asks for it: the hosted checks
+        # start a binary compiled for it. The stories are not here: on GitHub's machines they never passed as a whole.
+        include:
+          - { name: typecheck, system: ubuntu-24.04, minutes: 10, run: pnpm typecheck }
+          - { name: relay slow, system: ubuntu-24.04, minutes: 10, run: 'pnpm --dir apps/relay test:slow' }
+          - name: unit (Linux)
+            system: ubuntu-24.04
+            minutes: 15
+            browsers: true # packages/noise
+            packages: >-
+              packages/connection packages/http packages/noise packages/prompts packages/protocol packages/test-kit
+              packages/work-report apps/web apps/relay
+          # Jobs of their own, so that one slow test costs minutes to run again and not all of them.
+          - { name: unit (sessions), system: ubuntu-24.04, minutes: 10, packages: packages/sessions }
+          - { name: unit (coordinator), system: ubuntu-24.04, minutes: 10, packages: packages/coordinator }
+          - { name: unit (server), system: ubuntu-24.04, minutes: 15, packages: apps/server }
+          - { name: hosted e2e, system: macos-26, minutes: 25, run: 'pnpm --dir apps/e2e test:hosted', browsers: true }
+          - name: unit (macOS), web build, release tools
+            system: macos-26
+            minutes: 30
+            browsers: true
+            uv: true
+            packages: packages/home apps/e2e apps/cli apps/dispatcher
+            run: pnpm --dir apps/web test:build && pnpm test:deploy
+    env:
+      VIBENCH_TEST_VERBOSE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+      - name: pnpm
+        run: |
+          npm install --global "$(node -p "require('./package.json').packageManager")"
+          mise reshim
+          echo "PNPM_STORE=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PNPM_STORE }}
+          key: pnpm-${{ matrix.system }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile
+      - name: Browsers
+        if: matrix.browsers
+        run: |
+          options=()
+          if [ "$RUNNER_OS" = Linux ]; then options+=(--with-deps); fi
+          pnpm --dir apps/web exec playwright install "${options[@]}" chromium webkit
+          pnpm --dir packages/noise exec playwright install chromium webkit
+      - name: uv
+        if: matrix.uv
+        run: mise use --global uv@0.11 && mise reshim
+      # One package after another: next to each other they run into the tests' own time limits.
+      - name: ${{ matrix.name }}
+        env:
+          PACKAGES: ${{ matrix.packages }}
+        run: |
+          failed=
+          for package in $PACKAGES; do
+            echo "::group::$package"
+            pnpm --dir "$package" test || failed="$failed $package"
+            echo '::endgroup::'
+          done
+          if [ -n "$failed" ]; then echo "::error::failed:$failed"; exit 1; fi
+          ${{ matrix.run }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: logs-${{ strategy.job-index }}
+          path: |
+            tmp/test-runs
+            apps/web/.vitest
+          if-no-files-found: ignore
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 14
+
+  old-sqlite:
+    # The packages that query a database, on the SQLite macOS 15 brings (3.43.2): what they ask of it while running is
+    # tried nowhere else. Written down for the approver, and nothing waits for it: this machine is slow enough to fail a
+    # test now and then. Intel, because an Apple Silicon machine takes an hour to get; the database is the same.
+    needs: plan
+    if: github.repository == 'reorx/vibench' && needs.plan.outputs.mode != 'none'
+    name: macOS 15 SQLite (${{ matrix.name }})
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: server, packages: apps/server }
+          - { name: others, packages: packages/sessions packages/coordinator apps/dispatcher }
+    env:
+      VIBENCH_TEST_VERBOSE: '1'
+      PACKAGES: ${{ matrix.packages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+      - name: pnpm
+        run: |
+          npm install --global "$(node -p "require('./package.json').packageManager")"
+          mise reshim
+      - run: pnpm install --frozen-lockfile
+      # A minute for each test instead of five or ten seconds, so that what fails is more than slow.
+      - name: Tests
+        run: |
+          bun -e 'console.log("SQLite", new (require("bun:sqlite").Database)(":memory:").query("select sqlite_version() v").get().v)'
+          failed=
+          for package in $PACKAGES; do
+            echo "::group::$package"
+            pnpm --dir "$package" test --timeout 60000 || failed="$failed $package"
+            echo '::endgroup::'
+          done
+          if [ -n "$failed" ]; then echo "::error::failed:$failed"; exit 1; fi
+
+  # ---- the package ---------------------------------------------------------------------------------------------
+  compile:
+    # Other people's code runs here, so there is no certificate, and nothing comes out of a cache.
+    needs: plan
+    if: github.repository == 'reorx/vibench' && needs.plan.outputs.mode != 'none'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+          cache: false
+      - name: pnpm
+        run: |
+          npm install --global "$(node -p "require('./package.json').packageManager")"
+          mise reshim
+      - run: pnpm release compile --out "$RUNNER_TEMP/unsigned"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: ${{ runner.temp }}/unsigned
+          if-no-files-found: error
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 3
+
+  intel:
+    # The device programs for a Mac with an Intel processor, which none of ours has, tried on one before anything is
+    # packed, on the oldest macOS we support. A version whose programs do not run there, or not in time, goes out
+    # without them: the job passes and says so. It fails only when they could not be tried at all, and like any other
+    # job it is started again when GitHub finds no machine. Node and our own scripts, no dependency and no certificate.
+    # So it also packs what a rehearsal tries.
+    needs: [plan, compile]
+    if: github.repository == 'reorx/vibench' && needs.plan.outputs.mode != 'none'
+    name: device programs (Intel Mac)
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    outputs:
+      without: ${{ steps.try.outcome != 'success' && 'darwin-x64' || '' }}
+      reason: ${{ steps.try.outcome != 'success' && (steps.try.outputs.reason || '检查没有在 10 分钟内做完') || '' }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.18.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: ${{ runner.temp }}/unsigned
+      - id: try
+        continue-on-error: true
+        timeout-minutes: 10
+        run: node deploy/release/ci/intel.ts "$RUNNER_TEMP/unsigned"
+      # `pnpm release watch` looks for a warning that begins like this.
+      - name: This version goes out without them
+        if: steps.try.outcome != 'success'
+        env:
+          REASON: ${{ steps.try.outputs.reason || '检查没有在 10 分钟内做完' }}
+        run: echo "::warning::Intel Mac 的设备程序没有通过检查，这一版不带它：$REASON"
+      - name: Pack without a signature
+        if: needs.plan.outputs.mode == 'rehearsal'
+        env:
+          WITHOUT: ${{ steps.try.outcome != 'success' && 'darwin-x64' || '' }}
+        run: |
+          node deploy/release/cli.ts package "$RUNNER_TEMP/unsigned" --out "$RUNNER_TEMP/package" \
+            --version "$VERSION" --channel local --compression xz ${WITHOUT:+--without "$WITHOUT"}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.plan.outputs.mode == 'rehearsal'
+        with:
+          name: package
+          path: ${{ runner.temp }}/package
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  sign:
+    # The only job with the certificate. It has Node and Apple's codesign, tar and python3, which compresses the package
+    # (213 seconds on this machine): no dependency is installed, no program of the package is run, and no action is used
+    # that is not GitHub's. So an Intel machine does, and those come at once.
+    needs: [plan, intel]
+    if: github.repository == 'reorx/vibench' && needs.plan.outputs.mode == 'release'
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    environment: signing
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      WITHOUT: ${{ needs.intel.outputs.without }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.18.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: ${{ runner.temp }}/unsigned
+      - name: Certificate into a temporary keychain
+        env:
+          CERT_P12: ${{ secrets.CERT_P12 }}
+          CERT_P12_PASSWORD: ${{ secrets.CERT_P12_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(uuidgen)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 900 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERT_P12_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identities=$(security find-identity -v -p codesigning "$keychain" | grep -oE '\b[0-9A-F]{40}\b' | sort -u)
+          if [ "$(grep -c . <<< "$identities")" != 1 ]; then
+            echo '::error::the keychain does not have exactly one valid signing identity'
+            exit 1
+          fi
+          echo "VIBENCH_CODESIGN_IDENTITY=$identities" >> "$GITHUB_ENV"
+      - name: Sign and pack
+        run: |
+          node deploy/release/cli.ts package "$RUNNER_TEMP/unsigned" --out "$RUNNER_TEMP/package" \
+            --version "$VERSION" --channel stable ${WITHOUT:+--without "$WITHOUT"}
+      - name: Remove the keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: ${{ runner.temp }}/package
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  candidate:
+    # Checks the package by running it, compares it with the previous version and builds the app site's page. Other
+    # people's code runs here as well, so the token can only read.
+    needs: [plan, intel, sign]
+    if: >-
+      !cancelled() && github.repository == 'reorx/vibench' && needs.intel.result == 'success' &&
+      (needs.sign.result == 'success' || needs.plan.outputs.mode == 'rehearsal')
+    runs-on: macos-26
+    timeout-minutes: 30
+    outputs:
+      rollback-needs-snapshot: ${{ steps.verify.outputs.rollbackNeedsSnapshot }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+          cache: false
+      - name: pnpm, uv
+        run: |
+          npm install --global "$(node -p "require('./package.json').packageManager")"
+          mise use --global uv@0.11
+          mise reshim
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: ${{ runner.temp }}/package
+      - name: Verify the package of a rehearsal
+        if: needs.plan.outputs.mode == 'rehearsal'
+        run: pnpm release verify "$RUNNER_TEMP/package/vibench-$VERSION-darwin-arm64.tar.gz"
+      - id: verify
+        if: needs.plan.outputs.mode == 'release'
+        run: pnpm release step verify "$VERSION" --package "$RUNNER_TEMP/package/vibench-$VERSION-darwin-arm64.tar.gz"
+      - if: needs.plan.outputs.mode == 'release'
+        run: |
+          pnpm release step web "$VERSION"
+          pnpm release step rehearse "$VERSION"
+      # What `pnpm release switch-app` downloads: this name, these two files at the root.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.plan.outputs.mode == 'release'
+        with:
+          name: app-site-${{ needs.plan.outputs.version }}
+          path: |
+            tmp/release/${{ needs.plan.outputs.version }}/web.tar
+            tmp/release/${{ needs.plan.outputs.version }}/web.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
+      # The whole folder moves on to the next jobs. An approval can take 30 days.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.plan.outputs.mode == 'release'
+        with:
+          name: candidate
+          path: tmp/release
+          if-no-files-found: error
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 31
+
+  accept:
+    # As on a user's Mac, on both systems we support: no Node, no Bun, only the package and the public installer.
+    needs: [plan, intel, sign]
+    if: >-
+      !cancelled() && github.repository == 'reorx/vibench' && needs.intel.result == 'success' &&
+      (needs.sign.result == 'success' || needs.plan.outputs.mode == 'rehearsal')
+    name: accept (${{ matrix.system }})
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-15, macos-26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: ${{ runner.temp }}/package
+      - run: bash deploy/release/ci/accept.sh "$RUNNER_TEMP/package" "$PREVIOUS" "$RUNNER_TEMP/accept"
+        env:
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+          # The package of a rehearsal is not signed and the public version is. A release has to do without this.
+          VIBENCH_ALLOW_SIGNER_CHANGE: ${{ needs.plan.outputs.mode == 'rehearsal' && '1' || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: accept-${{ matrix.system }}
+          path: ${{ runner.temp }}/accept
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+
+  # ---- the Release ---------------------------------------------------------------------------------------------
+  draft:
+    # From here on nothing but our own scripts runs, on Node alone: these jobs can write to the repository.
+    needs: [plan, checks, intel, candidate, accept]
+    if: github.repository == 'reorx/vibench' && needs.plan.outputs.mode == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # the draft and its files, which nobody else can see
+      actions: read # the results of this run's jobs, for the report
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.18.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate
+          path: tmp/release
+      - run: node deploy/release/cli.ts step draft "$VERSION"
+      - run: node deploy/release/cli.ts step upload "$VERSION"
+      - run: node deploy/release/cli.ts step digests "$VERSION"
+      - name: The app site, the sandbox and the website are ready for it
+        run: |
+          node deploy/release/cli.ts step public "$VERSION" --dry-run
+          node deploy/release/ci/preflight.ts
+      - name: What to read before the approval
+        run: node deploy/release/ci/report.ts approval "$VERSION"
+        env:
+          INTEL_REASON: ${{ needs.intel.outputs.reason }}
+          REAL_MAC: ${{ needs.plan.outputs.real-mac }}
+          ROLLBACK_NEEDS_SNAPSHOT: ${{ needs.candidate.outputs.rollback-needs-snapshot }}
+
+  publish:
+    needs: [plan, intel, candidate, draft]
+    if: github.repository == 'reorx/vibench' && needs.plan.outputs.mode == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production # waits for the maintainer
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.18.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate
+          path: tmp/release
+      - run: node deploy/release/cli.ts step public "$VERSION" --yes
+      - id: report
+        run: node deploy/release/ci/report.ts published "$VERSION"
+        env:
+          INTEL_REASON: ${{ needs.intel.outputs.reason }}
+          REAL_MAC: ${{ needs.plan.outputs.real-mac }}
+          ROLLBACK_NEEDS_SNAPSHOT: ${{ needs.candidate.outputs.rollback-needs-snapshot }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-report-${{ needs.plan.outputs.version }}
+          path: ${{ steps.report.outputs.file }}
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
+
+  withdraw:
+    if: github.repository == 'reorx/vibench' && inputs.action == 'withdraw'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: production # waits for the maintainer, and lets only version tags in
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.18.0
+          package-manager-cache: false
+      - run: node deploy/release/ci/withdraw.ts
+        env:
+          GH_TOKEN: ${{ github.token }}

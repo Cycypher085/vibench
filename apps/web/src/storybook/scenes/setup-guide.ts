@@ -66,7 +66,7 @@ export function permissionReport(
     stale: false,
     items: PERMISSION_IDS_ALL.map((id) => ({
       id,
-      status: overrides[id] ?? (id === 'local_network' || id === 'developer_tools' ? 'unknown' : 'not_determined'),
+      status: overrides[id] ?? (id === 'developer_tools' ? 'unknown' : 'not_determined'),
     })),
     ...rest,
   };

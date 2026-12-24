@@ -2,6 +2,7 @@ import { Probes } from './permissions/children.ts';
 import { StorageMeter } from './commands/storage.ts';
 import { authorizeAccess, configureAccess, revokeAccess, syncAccess } from './commands/access.ts';
 import { dispatcherIdentity, ensureSshKey } from './identity.ts';
+import { readBoot } from './boot.ts';
 import { deviceCheck } from './commands/checks.ts';
 // Ties the connection, the device's sessions and the command handlers together.
 import { ClaudeGuard } from './agents/claude/guard.ts';
@@ -55,6 +56,7 @@ import {
   defaultPrivacy,
   withDeadline,
   type AgentDeadlines,
+  type DeadlineOptions,
   type PrivacyOptions,
 } from './privacy.ts';
 import { HerdrBridge } from './herdr/bridge.ts';
@@ -75,6 +77,8 @@ export interface DispatcherDeps {
   deadlines?: AgentDeadlines;
   /** Records the Agent processes this dispatcher starts itself (the claude --version of hello); main.ts gives the drivers the same. */
   record?: RecordProcess;
+  /** Tests: the system this runs on. */
+  platform?: NodeJS.Platform;
   /** Tests: the monitor's interval, process table and machine figures. */
   monitor?: Pick<ProcessMonitorOptions, 'timing' | 'processTable' | 'machine'>;
 }
@@ -97,9 +101,13 @@ export class Dispatcher {
   private sshPublicKey?: string;
   private readonly guard: ClaudeGuard;
   private readonly herdr?: HerdrBridge;
+  private readonly mac: boolean;
   private claudeAuthReapFailed = false;
   private readonly drivers: DriverRegistry;
+  /** The checks of the Agents (agent.inspect, agent.version): ended too when the connection they answer on is lost. */
   private readonly inspections = new Map<AbortController, Promise<unknown>>();
+  /** One at a time for each Agent. A lost connection leaves them running: half an update is worse than no answer. */
+  private readonly updates = new Map<AgentId, { abort: AbortController; done: Promise<unknown> }>();
   private readonly privacy: PrivacyOptions;
   private readonly deadlines: AgentDeadlines;
   private readonly record: RecordProcess;
@@ -118,7 +126,8 @@ export class Dispatcher {
     usableStateDir(config.stateDir);
     this.storage = new StorageMeter(config);
     this.guard = deps.guard ?? new ClaudeGuard();
-    this.herdr = config.herdr ? (deps.herdr ?? new HerdrBridge(config)) : undefined;
+    this.mac = (deps.platform ?? process.platform) === 'darwin';
+    this.herdr = config.herdr && this.mac ? (deps.herdr ?? new HerdrBridge(config)) : undefined;
     this.timing = deps.timing ?? DEFAULT_TIMING;
     this.privacy = deps.privacy ?? defaultPrivacy(config.home, agentEnvironment());
     this.deadlines = deps.deadlines ?? DEFAULT_DEADLINES;
@@ -148,8 +157,7 @@ export class Dispatcher {
               this.stopping = true;
               this.storage.stop();
               await this.stopHerdr();
-              for (const controller of this.inspections.keys()) controller.abort();
-              await Promise.allSettled(this.inspections.values());
+              await this.endAgentCommands();
               await this.shutdownSessions();
               const outcome = await selfUpdate({
                 serverUrl: config.serverUrl,
@@ -191,6 +199,7 @@ export class Dispatcher {
    * the hello that follows says they are gone, and the server may resume their sessions at once.
    */
   async run(): Promise<void> {
+    if (!this.mac) this.logMissing();
     if (this.config.sshDir) this.sshPublicKey = await ensureSshKey(this.config.sshDir);
     this.guard.onChange = (guard) => {
       this.connection.send({ kind: 'claude.guard', guard });
@@ -230,6 +239,8 @@ export class Dispatcher {
       await this.probes.stop();
       await this.monitor.stop();
       await this.stopHerdr();
+      // After a fatal error: shutdown has done it already.
+      await this.closeDrivers();
       // After its processes ended (shutdown): no more ticks, the store closed.
       this.device?.close();
       // Also when run ends with a fatal error, which does not go through shutdown: no port left listening.
@@ -246,8 +257,7 @@ export class Dispatcher {
     await this.probes.stop();
     this.storage.stop();
     await this.stopHerdr();
-    for (const controller of this.inspections.keys()) controller.abort();
-    await Promise.allSettled(this.inspections.values());
+    await this.endAgentCommands();
     try {
       await this.shutdownSessions();
     } finally {
@@ -271,6 +281,12 @@ export class Dispatcher {
       // Every session has ended: what is still held is dropped, nothing reaches the server after this.
       await this.mcpRelay.stop();
     }
+  }
+
+  /** What macOS has and this system does not (kb/docs/dispatcher-internals.md「macOS 和 Linux 的差别」): off, not broken. */
+  private logMissing(): void {
+    if (this.config.herdr) this.log.info('herdr is off: it works on macOS only');
+    this.log.info('commands run at the same priority as the sessions: giving way works on macOS only');
   }
 
   /** The processes of the device's sessions: process group id → session id. */
@@ -329,22 +345,28 @@ export class Dispatcher {
   }
 
   private async hello(): Promise<Hello> {
-    const claude = await probeClaude(
-      resolveClaudePath(this.config.claudePath, process.env.PATH),
-      this.guard,
-      this.config.claudeProxy,
-      this.record,
-    ).catch((error: unknown) => {
-      this.log.warn('could not run claude --version', { error: String(error) });
-      return undefined;
-    });
+    const [claude, boot] = await Promise.all([
+      probeClaude(
+        resolveClaudePath(this.config.claudePath, process.env.PATH),
+        this.guard,
+        this.config.claudeProxy,
+        this.record,
+      ).catch((error: unknown) => {
+        this.log.warn('could not run claude --version', { error: String(error) });
+        return undefined;
+      }),
+      readBoot().catch((error: unknown) => {
+        this.log.warn('could not read when the device started', { error: String(error) });
+        return undefined;
+      }),
+    ]);
     if (!claude) this.log.warn('claude not found; set claude_path in the config');
     return {
       kind: 'hello',
       protocolVersion: PROTOCOL_VERSION,
       claudeGuard: this.guard.snapshot,
       ...(this.herdr && { herdr: this.herdr.status }),
-      dispatcher: { ...dispatcherIdentity(this.config, this.sshPublicKey), version: VERSION },
+      dispatcher: { ...dispatcherIdentity(this.config, this.sshPublicKey), version: VERSION, ...(boot && { boot }) },
       ...(claude && { claude }),
       ...(this.device?.hello() ?? { sessionsStore: { state: 'unavailable', reason: 'not_started' }, sync: [] }),
     };
@@ -384,15 +406,20 @@ export class Dispatcher {
   }
 
   private async execute(command: Command): Promise<object> {
-    if (this.stopping && (command.name === 'agent.inspect' || command.name === 'herdr.terminal.open'))
+    const forAgent = isAgentCommand(command);
+    if (this.stopping && (forAgent || command.name === 'herdr.terminal.open'))
       throw new CommandError('shutting_down', 'dispatcher is shutting down');
-    if (command.name === 'agent.inspect' && command.payload.agent === 'claude') {
-      this.guard.assertAllowed();
-      if (this.claudeAuthReapFailed && command.payload.claudeAuth?.mode === 'api_key')
-        throw new CommandError('capability_unavailable', CLAUDE_AUTH_UNAVAILABLE);
-    }
+    if (forAgent && command.payload.agent === 'claude') this.guard.assertAllowed();
+    if (
+      this.claudeAuthReapFailed &&
+      command.name === 'agent.inspect' &&
+      command.payload.claudeAuth?.mode === 'api_key'
+    )
+      throw new CommandError('capability_unavailable', CLAUDE_AUTH_UNAVAILABLE);
     if (command.name.startsWith('herdr.terminal.') && !this.herdr)
       throw new CommandError('herdr_disabled', 'herdr is disabled');
+    if (command.name.startsWith('permission.') && !this.mac)
+      throw new CommandError('capability_unavailable', 'privacy permissions exist on macOS only');
     // git, statSync and a new file behind a waiting privacy prompt would hang; say so in seconds instead.
     const touched = touchedPaths(command);
     if (touched.length) await assertReachable(touched, this.privacy);
@@ -422,24 +449,19 @@ export class Dispatcher {
         return deviceCheck(command.payload, this.config);
       case 'agent.inspect': {
         const { agent, claudeAuth } = command.payload;
-        const controller = new AbortController();
         const driver = this.drivers.get(agent);
-        // Shutdown aborts the same controller; only the deadline makes it privacy_* / agent_timeout.
-        const inspection = withDeadline((signal) => driver.inspect(signal, claudeAuth && { claudeAuth }), {
-          abort: controller,
-          ms: this.deadlines.inspectMs,
-          probeLeadMs: this.deadlines.probeLeadMs,
-          entries: () => agentEntries(agent, this.privacy),
-          privacy: this.privacy,
-          what: `${agent} inspection`,
-        });
-        this.inspections.set(controller, inspection);
-        try {
-          return await inspection;
-        } finally {
-          this.inspections.delete(controller);
-        }
+        return this.checkAgent(agent, 'inspection', this.deadlines.inspectMs, (signal) =>
+          driver.inspect(signal, claudeAuth && { claudeAuth }),
+        );
       }
+      case 'agent.version': {
+        const driver = this.drivers.get(command.payload.agent);
+        return this.checkAgent(driver.agent, 'version check', this.deadlines.versionMs, (signal) =>
+          driver.version(signal),
+        );
+      }
+      case 'agent.update':
+        return this.updateAgent(command.payload.agent);
       case 'repo.commits':
         return repoCommits(command.payload);
       case 'repo.changes':
@@ -498,6 +520,79 @@ export class Dispatcher {
     }
   }
 
+  /** A question to an Agent, under its deadline. Shutdown and a lost connection abort it too; only the deadline makes it privacy_* / agent_timeout. */
+  private async checkAgent<T>(
+    agent: AgentId,
+    what: string,
+    ms: number,
+    run: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    const controller = new AbortController();
+    const check = withDeadline(run, this.agentDeadline(agent, what, ms, controller));
+    this.inspections.set(controller, check);
+    try {
+      return await check;
+    } finally {
+      this.inspections.delete(controller);
+    }
+  }
+
+  private async updateAgent(agent: AgentId): Promise<object> {
+    const driver = this.drivers.get(agent);
+    if (this.updates.has(agent))
+      throw new CommandError('agent_update_running', `an update of ${agent} is running already`);
+    const abort = new AbortController();
+    const done = withDeadline(
+      (signal) => driver.update(signal),
+      this.agentDeadline(agent, 'update', this.deadlines.updateMs, abort),
+    ).catch((error: unknown) => {
+      if (!this.stopping || !abort.signal.aborted) throw error;
+      const printed = error instanceof CommandError ? error.detail : undefined;
+      throw new CommandError('shutting_down', `dispatcher is shutting down; the ${agent} update was ended`, printed);
+    });
+    this.updates.set(agent, { abort, done });
+    this.log.info('agent update started', { agent });
+    try {
+      const report = await done;
+      this.log.info('agent update finished', { agent, before: report.before, after: report.after });
+      return report;
+    } finally {
+      this.updates.delete(agent);
+    }
+  }
+
+  private agentDeadline(agent: AgentId, what: string, ms: number, abort: AbortController): DeadlineOptions {
+    return {
+      abort,
+      ms,
+      probeLeadMs: this.deadlines.probeLeadMs,
+      entries: () => agentEntries(agent, this.privacy),
+      privacy: this.privacy,
+      what: `${agent} ${what}`,
+    };
+  }
+
+  /** Stopping: ends what runs for the Agents outside a session, and waits for it. */
+  private async endAgentCommands(): Promise<void> {
+    for (const controller of this.inspections.keys()) controller.abort();
+    for (const { abort } of this.updates.values()) abort.abort();
+    await Promise.allSettled([...this.inspections.values(), ...[...this.updates.values()].map(({ done }) => done)]);
+    await this.closeDrivers();
+  }
+
+  /** What does not end is still recorded: the next start ends it. It must not keep the sessions from being ended. */
+  private async closeDrivers(): Promise<void> {
+    const close = async (driver: AgentDriver) => {
+      await driver.close?.();
+    };
+    for (const [index, result] of (await Promise.allSettled(this.drivers.all().map(close))).entries())
+      if (result.status === 'rejected')
+        this.log.warn('could not end the processes an agent left running', {
+          agent: this.drivers.all()[index]!.agent,
+          error: String(result.reason),
+        });
+  }
+
   // A command that breaks the protocol still gets an answer when it has an id to answer to.
   private onInvalid(frame: unknown, problem: string) {
     const { kind, id, name, payload, claudeAuth, requestId } = (frame ?? {}) as Record<string, unknown>;
@@ -547,6 +642,10 @@ export class Dispatcher {
 function failure(id: string, name: string, error: ProtocolError): FailureResult {
   return { kind: 'result', id, name, ok: false, error };
 }
+
+type AgentCommand = Extract<Command, { name: 'agent.inspect' | 'agent.version' | 'agent.update' }>;
+const isAgentCommand = (command: Command): command is AgentCommand =>
+  ['agent.inspect', 'agent.version', 'agent.update'].includes(command.name);
 
 /** The repositories and worktrees a command runs git in, the directory it makes a file in. */
 function touchedPaths(command: Command): string[] {

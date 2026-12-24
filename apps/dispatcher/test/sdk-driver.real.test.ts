@@ -4,6 +4,7 @@
 import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -1040,7 +1041,7 @@ describe.skipIf(!REAL)('SdkDriver 驱动真实的 claude', () => {
   );
 });
 
-describe.skipIf(!REAL)('后台任务的停止（D5、D6）', () => {
+describe.skipIf(!REAL)('后台任务的停止和输出', () => {
   type Task = { task_id: string; task_type: string; description: string; parent_task_id?: string; ambient?: boolean };
   type TasksChanged = MessageEvent & { message: { tasks: Task[] } };
   const tasksChanged = (e: DriverEvent): e is TasksChanged => isMessage('system', 'background_tasks_changed')(e);
@@ -1219,6 +1220,63 @@ describe.skipIf(!REAL)('后台任务的停止（D5、D6）', () => {
   );
 
   it(
+    'D8 后台命令的输出文件：路径在 Bash 的结果里（字段和文字），启动时就建好、有输出才变长；子 agent 起的只在文字里，子 agent 自己的是链接',
+    async () => {
+      const cwd = sandbox();
+      const { recorder } = await start({
+        cwd,
+        prompt: [
+          '按顺序做三件事，每件一次工具调用，不要等待任何一件：',
+          '1. 用 Bash 工具在后台运行（run_in_background 设为 true）：while true; do echo tick; sleep 1; done',
+          '2. 用 Bash 工具在后台运行（run_in_background 设为 true）：tail -f /dev/null',
+          '3. 用 Agent 工具启动一个后台子 agent（run_in_background 设为 true，subagent_type 用 general-purpose），交给它的任务原文是：',
+          '「用 Bash 工具在后台运行命令 `sleep 3600`（把 run_in_background 设为 true）。启动后不要等待、不要查看、不要停止它，立刻结束，只回复：子任务已启动。」',
+          '然后立刻结束这一回合，只回复：已启动。之后收到任何通知，只回复：收到。不要停止任何后台任务，也不要查看它们的输出。',
+        ].join('\n'),
+      });
+      keep('D8', recorder);
+      expect((await recorder.result()).subtype).toBe('success');
+      /** The start of the task whose command has the word in it, its list entry, and the result of its call. */
+      const taskOf = async (word: string) => {
+        const call = await recorder.waitFor(
+          (e): e is MessageEvent => isMessage('assistant')(e) && toolUses([e]).some((u) => u.name === 'Bash' && String((u.input as any).command).includes(word)),
+          0,
+          90_000,
+        );
+        const id = ((call.message as any).message.content as any[]).find((b) => b.type === 'tool_use').id;
+        const result = await recorder.waitFor(
+          (e): e is MessageEvent => isMessage('user')(e) && JSON.stringify((e.message as any).message.content).includes(`"tool_use_id":"${id}"`),
+        );
+        const started = await recorder.waitFor(
+          (e): e is MessageEvent => isMessage('system', 'task_started')(e) && e.message.tool_use_id === id,
+        );
+        const text = String(((result.message as any).message.content as any[])[0].content);
+        const taskId = String(started.message.task_id);
+        const path = /^Command .*\bID: ([\w-]+)\)?\. Output is being written to: (\/.*?\/\1\.output)(?=[.\s]|$)/m.exec(text);
+        expect(path?.[1]).toBe(taskId);
+        return { taskId, path: path![2]!, told: (result.message as any).tool_use_result };
+      };
+      const [printing, silent, below] = [await taskOf('echo tick'), await taskOf('tail -f'), await taskOf('sleep 3600')];
+      for (const task of [printing, silent])
+        expect(task.told).toMatchObject({ backgroundTaskId: task.taskId, backgroundOutputPath: task.path });
+      expect(below.told).toBeUndefined();
+      const size = (path: string) => {
+        expect(lstatSync(path).isFile()).toBe(true);
+        return lstatSync(path).size;
+      };
+      const before = size(printing.path);
+      await Bun.sleep(3_000);
+      expect(size(printing.path)).toBeGreaterThan(before);
+      expect([size(silent.path), size(below.path)]).toEqual([0, 0]);
+      // The sub agent's own is its whole record, not an output.
+      const agent = recorder.events.filter(tasksChanged).flatMap((e) => e.message.tasks).find((t) => t.task_type === 'local_agent')!;
+      expect(lstatSync(join(dirname(printing.path), `${agent.task_id}.output`)).isSymbolicLink()).toBe(true);
+      note({ case: 'D8', printing, silent, below, agent });
+    },
+    TIMEOUT,
+  );
+
+  it(
     'D6 孤儿命令：后台子 agent 留下的后台命令，task_started 带 owned_by_subagent、tool_use_id 和 parent_task_id，发出它的消息的 parent_tool_use_id 是那次 Agent 调用；D5 停掉它，主人子 agent 先被唤醒，主线程再开一个回合',
     async () => {
       const cwd = sandbox();
@@ -1274,14 +1332,13 @@ describe.skipIf(!REAL)('后台任务的停止（D5、D6）', () => {
       await Bun.sleep(QUIET_MS);
       const after = recorder.events.slice(mark);
       const at = stoppedThenMainTurn(after, orphan!.task_id);
-      // The owner is woken first: the same task id is started again (same Agent call, a new run_id) with
-      // the stop as its prompt, the subagent answers once and completes. Only then the main turn.
+      // The owner is woken first: the same task id is started again (same Agent call, a new run_id), the
+      // subagent answers once and completes. Only then the main turn. What it was woken with is no longer
+      // in this message: 2.1.321 had the stop as its prompt, 2.1.354 has no prompt.
       const resumed = after.findIndex((e, i) => i > at.empty && taskEvent('task_started', agentTaskId)(e));
       const resumedTask = (after[resumed] as MessageEvent).message as Record<string, any>;
       expect(resumedTask.tool_use_id).toBe(agentCall.id);
       expect(resumedTask.run_id).not.toBe(agentStarted.message.run_id);
-      expect(String(resumedTask.prompt)).toContain(orphan!.task_id);
-      expect(String(resumedTask.prompt)).toContain('<status>stopped</status>');
       const ownerReply = after.findIndex((e, i) => i > resumed && isMessage('assistant')(e) && parentOf(e) === agentCall.id);
       const ownerDone = after.findIndex((e, i) => i > ownerReply && taskEvent('task_notification', agentTaskId)(e));
       expect(ownerReply).toBeGreaterThan(resumed);

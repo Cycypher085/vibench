@@ -47,8 +47,8 @@ export interface FakeOptions {
   cliVersion: string | null;
   /** false: a server from before /agent/v1, every agent path is a missing route. */
   agentRoutes: boolean;
-  /** What /cli/download/darwin-arm64 serves; null answers 404. */
-  download: { bytes: Uint8Array; sha256?: string; version?: string } | null;
+  /** What /cli/download/<platform> serves, or redirects to with `location`; null answers 404. */
+  download: { bytes: Uint8Array; sha256?: string; version?: string; location?: string } | null;
   /** Never answer the agent routes (the command's timeout). */
   hang: boolean;
   /** The answer to POST …/comments. */
@@ -380,13 +380,15 @@ export function fakeServer(initial: Partial<FakeOptions> = {}) {
         authorization: req.headers.get('Authorization'),
       });
       if (url.pathname.startsWith('/api/')) return api(url.pathname, req);
-      if (url.pathname === '/cli/download/darwin-arm64') {
+      if (url.pathname.startsWith('/cli/download/')) {
         downloads++;
         const download = options.download;
         if (!download) return failure(404, 'cli_binary_missing', 'CLI 二进制不存在');
         const sha256 = download.sha256 ?? createHash('sha256').update(download.bytes).digest('hex');
-        return new Response(download.bytes, {
+        return new Response(download.location ? null : download.bytes, {
+          status: download.location ? 302 : 200,
           headers: {
+            ...(download.location ? { Location: download.location } : {}),
             'Content-Type': 'application/octet-stream',
             'X-Vibench-Sha256': sha256,
             ...(download.version ? { 'X-Vibench-Cli-Version': download.version } : {}),

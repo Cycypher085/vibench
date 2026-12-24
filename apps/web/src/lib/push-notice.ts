@@ -3,6 +3,7 @@ import { API_VERSION } from '@vibench/connection/version';
 import { paths, v1 } from '../app/paths.ts';
 import type { PushNoticeContent } from './api/types.ts';
 import { attentionLabel, waitingDetail } from './attention.ts';
+import { askWords, reviewTitle } from './review-words.ts';
 
 // What a Web Push says (kb/plans/2026-10-29-hosted-pwa-relay/hosted-push.md「SW、点击与多标签」; the words are
 // kb/plans/2026-10-28-public-access/web-push.md's PRD 4). Every push is the fixed envelope
@@ -186,6 +187,7 @@ function isAttention(data: Record<string, unknown>): data is AttentionNotice {
 }
 
 type CoordinatorNotice = Extract<PushNoticeContent, { kind: 'coordinator' }>;
+type Question = NonNullable<CoordinatorNotice['question']>;
 
 /** A Coordinator's ID as the server makes them (crd_ and a ULID). */
 export function isCoordinatorId(value: unknown): value is string {
@@ -197,19 +199,25 @@ export function isWorkerName(value: unknown): value is string {
   return typeof value === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(value);
 }
 
-/** Which ref each event carries: a Question group's Q<n>, a Flag's F<n>, a Thread entry's E:<seq>. */
+/**
+ * Which ref each event carries: a Question group's Q<n>, a Flag's F<n>, a Thread entry's E:<seq>; a reminder that of
+ * what waited longest, a group or a request to review.
+ */
 const COORDINATOR_REF: Record<string, RegExp> = {
   question: /^Q([1-9][0-9]{0,8})$/,
-  question_reminder: /^Q([1-9][0-9]{0,8})$/,
+  review: /^E:([1-9][0-9]{0,8})$/,
+  question_reminder: /^(?:Q|E:)([1-9][0-9]{0,8})$/,
   flag: /^F([1-9][0-9]{0,8})$/,
   reply: /^E:([1-9][0-9]{0,8})$/,
   router_stopped: /^E:([1-9][0-9]{0,8})$/,
 };
 
+const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+
 /** The fields of its event are checked here too: the display reads them as there. */
 function isCoordinatorNotice(data: unknown): data is CoordinatorNotice {
   if (!isRecord(data)) return false;
-  const { coordinator, event, question, reply, router } = data;
+  const { coordinator, event, question, review, reply, router } = data;
   if (!isRecord(coordinator) || !isCoordinatorId(coordinator.id)) return false;
   if (coordinator.title !== null && typeof coordinator.title !== 'string') return false;
   // Only the table's own keys: a push may name what every object has (constructor, __proto__, toString).
@@ -220,15 +228,20 @@ function isCoordinatorNotice(data: unknown): data is CoordinatorNotice {
       return (
         isRecord(question) &&
         (question.forWorker === null || isWorkerName(question.forWorker)) &&
-        typeof question.count === 'number' &&
-        Number.isSafeInteger(question.count) &&
-        question.count > 0 &&
-        typeof question.askedEntry === 'number' &&
-        Number.isSafeInteger(question.askedEntry) &&
+        isCount(question.count) &&
+        isCount(question.files) &&
+        // What it is about is among what it counts.
+        (data.ref.startsWith('Q') ? question.count : question.files) > 0 &&
+        isCount(question.askedEntry) &&
         question.askedEntry > 0 &&
-        typeof question.waitedMinutes === 'number' &&
-        Number.isSafeInteger(question.waitedMinutes) &&
-        question.waitedMinutes >= 0
+        isCount(question.waitedMinutes)
+      );
+    case 'review':
+      return (
+        isRecord(review) &&
+        isCount(review.count) &&
+        review.count > 0 &&
+        (review.forUser === null || typeof review.forUser === 'string')
       );
     case 'question':
       return (
@@ -251,7 +264,8 @@ function isCoordinatorNotice(data: unknown): data is CoordinatorNotice {
 
 /**
  * A Coordinator's notice: what is waiting (its title the Coordinator's), the start of it, and the work page
- * at that thing. One notification per thing (a group, all reminders, a Flag, a reply, a stop): telling it again
+ * at that thing. One notification per thing (a group, a request to review, all reminders, a Flag, a reply, a stop):
+ * telling it again
  * takes the place of the one before.
  */
 function coordinatorDisplay(notice: CoordinatorNotice, scope: string): ContentDisplay {
@@ -259,7 +273,22 @@ function coordinatorDisplay(notice: CoordinatorNotice, scope: string): ContentDi
   const n = Number(COORDINATOR_REF[event]!.exec(ref)![1]);
   const page = { title: '', body: text, path: paths.coordinator(coordinator.id) };
   switch (notice.event) {
+    case 'review': {
+      const { count, forUser } = notice.review!;
+      page.title = `请你审阅 ${count} 个文件`;
+      page.body = reviewTitle(text, count) + (forUser ? `\n${askWords({ forUser })}` : '');
+      page.path = paths.coordinator(coordinator.id, { target: { kind: 'request', n } });
+      break;
+    }
     case 'question_reminder':
+      if (notice.question!.files > 0) {
+        Object.assign(page, reminderWords(notice.question!, ref, text));
+        page.path = paths.coordinator(coordinator.id, {
+          target: { kind: ref.startsWith('Q') ? 'question' : 'request', n },
+        });
+        break;
+      }
+    // Falls through: Questions alone read as when they were asked, with how long ago.
     case 'question': {
       const { forWorker, count, waitedMinutes } = notice.question!;
       page.title = count > 1 ? `${count} 个问题等你回答` : '有问题等你回答';
@@ -296,6 +325,16 @@ function coordinatorDisplay(notice: CoordinatorNotice, scope: string): ContentDi
     tag: `vibench:${scope}:crd:${coordinator.id}:${event}${event === 'question_reminder' ? '' : ':' + ref}`,
     renotify: true,
     path: page.path,
+  };
+}
+
+/** 「1 个文件和 3 个问题还在等你」, with files among what waits; then what waited longest, and how long. */
+function reminderWords({ forWorker, count, files, waitedMinutes }: Question, ref: string, text: string) {
+  const what = ref.startsWith('Q') && forWorker ? `${forWorker} 问：${text}` : text;
+  const waited = `已经等了 ${waitedMinutes} 分钟`;
+  return {
+    title: count > 0 ? `${files} 个文件和 ${count} 个问题还在等你` : `${files} 个文件还在等你审阅`,
+    body: files + count > 1 ? `最久的${waited}：${what}` : `${what}\n${waited}`,
   };
 }
 

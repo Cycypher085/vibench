@@ -1,14 +1,43 @@
 import { describe, expect, it } from '@vibench/test-kit';
-import { artifactRefusalText, artifactSubmitted, renderWithAttachments, submitArtifactText } from '../src/index.ts';
+import {
+  artifactRefusalText,
+  artifactSubmitted,
+  pageKind,
+  planIncluded,
+  renderWithAttachments,
+  submitArtifactText,
+} from '../src/index.ts';
 
 // submit_artifact's words and the user's words with attachments (kb/plans/coordinator/artifacts.md,
 // coordinator-interactions.md 9b).
 
 describe('submit_artifact', () => {
+  it('appends the count and skipped files after the version information', () => {
+    expect(artifactSubmitted('A3-2', 'A3-1', 1, [{ path: 'one.png', reason: 'changed' }])).toBe(
+      'A3-2. Updates A3-1. Refer to it by this ID in your reply.\n' +
+        'Included 1 referenced file.\nSkipped:\n- "one.png" (changed while reading)',
+    );
+  });
   it('returns the ID to refer to', () => {
     expect(artifactSubmitted('A3')).toBe('A3. Refer to it by this ID in your reply.');
     expect(submitArtifactText).toContain('Changed source code is not an Artifact');
     expect(submitArtifactText).not.toMatch(/such as|screenshot/i);
+  });
+  it('shows the format of either kind of page by one that is accepted as it stands', () => {
+    const pages = [...submitArtifactText.matchAll(/^\{"format"[^]*?\]\}$/gm)].map(
+      ([json]) => JSON.parse(json) as { plan?: string; items: unknown[] },
+    );
+    for (const page of pages) expect(page).toMatchObject({ format: 1, summary: expect.any(String) });
+    expect(pages.map((page) => [pageKind(page), page.items.length])).toEqual([
+      ['acceptance', 3],
+      ['plan', 4],
+    ]);
+  });
+  it('says what went along with a plan page apart from its pictures', () => {
+    expect(planIncluded(0, [])).toEqual('Included the plan.');
+    expect(planIncluded(2, [{ path: '../a.md', reason: 'outside' }])).toBe(
+      'Included the plan and 2 referenced files.\nSkipped:\n- "../a.md" (outside the plan’s directory)',
+    );
   });
 
   it('a refusal that waiting might fix allows one more try and no scheduled retry (rl-att-mcp)', () => {

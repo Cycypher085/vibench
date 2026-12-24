@@ -14,6 +14,8 @@ import { assistantText } from './support/items.ts';
 
 const SESSION = 'ses_1';
 const SEEDS = 500;
+/** Seeds in one test. It is all computing, some 2 ms a seed: 500 in one test took over 5 seconds on a busy machine. */
+const EACH = 50;
 /** Items in the first page: a catch-up always asks for more. */
 const FIRST = 3;
 const KEY = queryKeys.timeline(SESSION);
@@ -111,8 +113,9 @@ function play(seed: number) {
   return { below, moves, settle, first, arrive, held, items, asked, sync, subscribe: moves[6]! };
 }
 
-it('property（固定种子）：第一页、订阅生效、推送和更早的页以任意顺序到达，最后等于一次完整读取', async () => {
-  for (let seed = 1; seed <= SEEDS; seed += 1) {
+const firsts = Array.from({ length: SEEDS / EACH }, (_, index) => index * EACH + 1);
+it.each(firsts)('property（固定种子，从 %i 起）：第一页、订阅生效、推送和更早的页以任意顺序到达，最后等于一次完整读取', async (first) => {
+  for (let seed = first; seed < first + EACH; seed += 1) {
     const game = play(seed);
     void game.first();
     for (let step = 0; step < 60; step += 1) {

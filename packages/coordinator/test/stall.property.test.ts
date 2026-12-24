@@ -10,8 +10,10 @@ import { seam } from './support/world.ts';
 // stall told was a span really past its line; within a spell the reminders are counted one by one, each
 // at least the doubled span (capped) after the one before; and however often tick runs, the same are told.
 //
-// What happens happens on whole minutes and the lines are whole minutes, so a tick every 15 seconds and
-// one every minute see each line passed in the same minute: the only difference is when in it.
+// What happens happens on whole minutes and the lines are whole minutes, so a tick every 30 seconds and
+// one every minute see each line passed in the same minute: the only difference is when in it. Other paces,
+// down to a second, are clock-pace.test.ts's. The time a story takes is all work, none of it waiting: twelve in
+// one test went past its five seconds on a slow machine. Now there are four of each of three kinds, a test each.
 
 const MIN = 60_000;
 const SILENT = 2 * MIN;
@@ -20,10 +22,19 @@ const CAP = 16 * MIN;
 const name = 'builder';
 
 type Step = { advance: number } | 'output' | 'turn' | 'stop' | 'offline' | 'online';
-const step: fc.Arbitrary<Step> = fc.oneof(
-  { arbitrary: fc.integer({ min: 1, max: 5 }).map((minutes): Step => ({ advance: minutes })), weight: 5 },
-  { arbitrary: fc.constantFrom<Step>('output', 'turn', 'stop', 'offline', 'online'), weight: 4 },
-);
+const minutes = (min: number, max: number) => fc.integer({ min, max }).map((advance): Step => ({ advance }));
+const event = fc.constantFrom<Step>('output', 'turn', 'stop', 'offline', 'online');
+const steps = (minLength: number, maxLength: number) =>
+  fc.array(fc.oneof({ arbitrary: minutes(1, 5), weight: 5 }, { arbitrary: event, weight: 4 }), { minLength, maxLength });
+// Two stretches that a few runs of any steps would often not draw, with any steps around them.
+/** A turn that goes past its line, with output on the way. */
+const longTurn = fc
+  .tuple(steps(0, 3), minutes(3, 5), minutes(3, 5), minutes(2, 5), steps(0, 3))
+  .map(([before, a, b, c, after]): Step[] => [...before, 'online', 'turn', a, 'output', b, 'output', c, ...after]);
+/** The device away for some minutes, with time before it. */
+const awayAndBack = fc
+  .tuple(steps(0, 4), minutes(1, 5), minutes(1, 5), steps(0, 4))
+  .map(([before, first, away, after]): Step[] => [...before, 'online', first, 'offline', away, 'online', ...after]);
 
 interface Told extends WorkerStalledContent {
   at: string;
@@ -99,10 +110,16 @@ async function play(steps: Step[], every: number): Promise<Told[]> {
 const line = (told: Told) => (told.line === 'turn' ? TURN : SILENT);
 
 describe('stall reminders (property, fixed seed)', () => {
-  it('each one past its line, doubling within a spell, the same however often tick runs', async () => {
+  const kinds = [
+    { what: 'anything', story: steps(4, 14) },
+    { what: 'a long turn', story: longTurn },
+    { what: 'the device away and back', story: awayAndBack },
+  ];
+  const stories = kinds.flatMap((kind) => [0, 1, 2, 3].map((nth) => ({ ...kind, nth })));
+  it.each(stories)('$what, $nth: past its line, doubling in a spell, same at either pace', async ({ story, nth }) => {
     await fc.assert(
-      fc.asyncProperty(fc.array(step, { minLength: 4, maxLength: 14 }), async (steps) => {
-        const fine = await play(steps, 15_000);
+      fc.asyncProperty(story, async (steps) => {
+        const fine = await play(steps, MIN / 2);
         const coarse = await play(steps, MIN);
         for (const told of [...fine, ...coarse])
           expect(Date.parse(told.at) - Date.parse(told.since)).toBeGreaterThan(line(told));
@@ -123,7 +140,8 @@ describe('stall reminders (property, fixed seed)', () => {
         const shape = (list: Told[]) => list.map(({ line, since, count }) => ({ line, since, count }));
         expect(shape(coarse)).toEqual(shape(fine));
       }),
-      { numRuns: runs(12) },
+      // A path of one number starts at that story of the seed's.
+      { numRuns: runs(1), path: String(nth) },
     );
   });
 });

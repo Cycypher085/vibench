@@ -2,7 +2,14 @@ import { isBlank, notifyRouterText, openRoleHelp } from '@vibench/prompts';
 import { featureOn } from '../features.ts';
 import { appendEntry } from '../control/thread.ts';
 import { ENTRY_ID, entrySeq, isEntryId } from '../entry-id.ts';
-import { askQuestions, cancelQuestion, openWorkerQuestionIds } from '../components/questions.ts';
+import {
+  askQuestions,
+  proposeQuestions,
+  releaseQuestions,
+  cancelQuestion,
+  openWorkerQuestionIds,
+} from '../components/questions.ts';
+import { requestReview, REVIEW_LIMIT, withdrawReview } from '../components/reviews.ts';
 import { hasWaitingInputs } from '../entries.ts';
 import { recordWorkerInput } from '../store.ts';
 import { peerText, workerPeerMessage } from '@vibench/prompts';
@@ -10,7 +17,12 @@ import { currentSession, sendToWorker, workerRow } from '../workers/sessions.ts'
 import { refuse } from '../refusal.ts';
 import { z } from 'zod';
 import {
+  QUESTION_LIMIT,
+  proposedReceipt,
+  devicePathReminder,
   openQuestionReminder,
+  reviewRequested,
+  reviewWithdrawn,
   workToolsText,
   workParam,
   taskNoteRecorded,
@@ -24,24 +36,31 @@ import { addWorkerNote, createTask, dropTask, setTaskStatus } from '../component
 import { openFlag, updateFlag } from '../components/flags.ts';
 import { openWorker, messageWorker, archiveWorker, interruptWorker } from '../workers/registry.ts';
 import { workerComposer } from '../composer/first-input.ts';
-import type { Ctx } from '../context.ts';
+import { type Ctx, coordinatorRow } from '../context.ts';
+import type { Tx } from '../host.ts';
+import { mentionsDevicePath } from '../files/mentions.ts';
 import { missingIds } from '../components/decisions.ts';
+import { quoted } from './quotes.ts';
 import { reject, type ToolDef } from './table.ts';
 const task = z.string().regex(/^T[1-9]\d*$/);
 const num = (s: string) => Number(s.slice(1));
 const optionalNum = (s: string | undefined) => (s === undefined ? undefined : num(s));
 const taskId = (n: number) => 'T' + n;
+/** Each argument with its words: those of its name, or of the one given for it. */
+const describedArgs = <S extends z.ZodRawShape>(shape: S, words: Partial<Record<keyof S, string>> = {}) =>
+  Object.fromEntries(
+    Object.entries(shape).map(([key, value]) => [
+      key,
+      (value as z.ZodType).describe(workParam[words[key as keyof S] ?? key]!),
+    ]),
+  ) as unknown as S;
 function tool<S extends z.ZodRawShape>(
   name: keyof typeof workToolsText,
   shape: S,
   handler: ToolDef<z.infer<z.ZodObject<S>>>['handler'],
+  words?: Partial<Record<keyof S, string>>,
 ): ToolDef {
-  const described = Object.fromEntries(
-    Object.entries(shape).map(([key, value]) => [
-      key,
-      (value as z.ZodType).describe(workParam[name === 'message_worker' && key === 'task' ? 'messageTask' : key]!),
-    ]),
-  ) as unknown as S;
+  const described = describedArgs(shape, words);
   const def = {
     name,
     description: workToolsText[name],
@@ -156,40 +175,180 @@ export function workerNoteTool(ctx: Ctx): ToolDef {
     silentWorkerWrite: true,
   };
 }
-export function workTools(ctx: Ctx): ToolDef[] {
-  const string = z.string(),
-    opt = string.optional();
-  const question = z.object({
-    question: string.describe(workParam.question!),
-    impact: string.describe(workParam.impact!),
-    options: z.array(z.object({ name: string, description: opt })).describe(workParam.options!),
-    recommend: string.describe(workParam.recommend!),
+const string = z.string(),
+  opt = string.optional();
+const question = z.object({
+  question: string.describe(workParam.question!),
+  impact: string.describe(workParam.impact!),
+  options: z.array(z.object({ name: string, description: opt })).describe(workParam.options!),
+  recommend: string.describe(workParam.recommend!),
+});
+const group = z.array(question).min(1).max(QUESTION_LIMIT);
+const questionId = z.string().regex(/^Q[1-9]\d*$/);
+const artifactVersions = z
+  .array(z.string().regex(/^A[1-9]\d*-[1-9]\d*$/))
+  .min(1)
+  .max(REVIEW_LIMIT);
+
+/** The reminder for the Questions just recorded that name a path on the device; '' for none. */
+function pathReminder(
+  ctx: Ctx,
+  tx: Tx,
+  id: string,
+  inputs: z.infer<typeof group>,
+  refs: string[],
+  by: 'router' | 'worker',
+  workerCwd?: string,
+): string {
+  const { cwd, deviceId } = coordinatorRow(tx, id)!;
+  const directories = [cwd, workerCwd, ctx.host.deviceHome?.(deviceId)].filter((d) => d !== undefined);
+  const found = refs.filter((_, i) => {
+    const { question, impact, options } = inputs[i]!;
+    const texts = [question, impact, ...options.flatMap((o) => [o.name, o.description ?? ''])];
+    return texts.some((text) => mentionsDevicePath(text, directories));
   });
-  const taskWrite = (def: ToolDef): ToolDef => ({ ...def, taskWrite: true });
-  return [
-    tool('ask_user', { questions: z.array(question).min(1).max(4), for_worker: opt }, (tx, { caller, seq }, a) => {
-      const id = caller.coordinatorId;
-      if (a.for_worker !== undefined) {
-        const worker = workerRow(tx, id, a.for_worker);
-        if (!worker) refuse({ kind: 'unknown_worker' });
-        if (worker.status !== 'active') refuse({ kind: 'archived_worker' });
-      }
-      const refs = askQuestions(tx, id, a.questions, a.for_worker ?? null, seq, ctx.now(), (db, sid, item) =>
-        ctx.router.inputDelivered(db, sid, item),
-      );
-      return { text: refs.join(', '), links: refs };
+  return found.length ? devicePathReminder(found, by) : '';
+}
+
+export function proposeQuestionsTool(ctx: Ctx): ToolDef {
+  return tool('propose_questions', { questions: group }, (tx, { caller, seq, worker }, a) => {
+    if (worker!.takenOverAt) refuse({ kind: 'worker_taken_over', proposing: true });
+    const refs = proposeQuestions(tx, caller.coordinatorId, a.questions, worker!.name, seq, ctx.now());
+    const reminder = pathReminder(ctx, tx, caller.coordinatorId, a.questions, refs, 'worker', worker!.cwd);
+    return { text: proposedReceipt(refs) + (reminder && ' ' + reminder), links: refs };
+  });
+}
+
+const taskWrite = (def: ToolDef): ToolDef => ({ ...def, taskWrite: true });
+const newTask = {
+  title: z.string(),
+  content: z.string(),
+  parent: task.optional(),
+  depends_on: z.array(task).optional(),
+};
+const quote = z.array(z.string().regex(ENTRY_ID).refine(isEntryId)).optional();
+/** Only the Router quotes: it has the entries' numbers. */
+const quotingTask = { ...newTask, quote };
+const QUOTING_WORDS = { content: 'quotedContent' };
+type NewTask = z.infer<z.ZodObject<typeof quotingTask>>;
+
+/** Creates the Task a call describes. args: as they are kept, what was quoted written into the content. */
+function addTask(
+  ctx: Ctx,
+  tx: Tx,
+  id: string,
+  { quote, ...given }: NewTask,
+  { entry, by }: { entry: number; by: string },
+) {
+  const args = { ...given, content: quoted(tx, id, given.content, quote) };
+  const row = createTask(tx, id, {
+    ...args,
+    parent: optionalNum(args.parent),
+    dependsOn: args.depends_on?.map(num),
+    entry,
+    at: ctx.now(),
+    by,
+  });
+  return { task: taskId(row.n), args };
+}
+
+function createTaskTool(ctx: Ctx, quotes: boolean): ToolDef {
+  const handler: ToolDef<NewTask>['handler'] = (tx, { caller, seq, worker }, a) => {
+    const { task, args } = addTask(ctx, tx, caller.coordinatorId, a, { entry: seq, by: worker?.name ?? 'router' });
+    return { text: task, links: [task], ...(a.quote && { args }) };
+  };
+  return taskWrite(
+    quotes ? tool('create_task', quotingTask, handler, QUOTING_WORDS) : tool('create_task', newTask, handler),
+  );
+}
+
+const dropTaskTool = (ctx: Ctx) =>
+  taskWrite(
+    tool('drop_task', { id: task, reason: z.string().optional() }, (tx, { caller }, a) => {
+      const dropped = dropTask(tx, caller.coordinatorId, num(a.id), a.reason ?? null, ctx.now());
+      return {
+        text: workResult(
+          'dropped',
+          dropped.map((t) => [taskId(t.n), ...t.workers].join(' ')),
+        ),
+        links: dropped.map((t) => taskId(t.n)),
+      };
     }),
-    tool('cancel_question', { id: z.string().regex(/^Q[1-9]\d*$/), reason: string }, (tx, { caller }, a) => {
+  );
+
+/** The Task writes a Worker may be given. */
+export const workerTaskTools = (ctx: Ctx): ToolDef[] => [createTaskTool(ctx, false), dropTaskTool(ctx)];
+
+/** The Router's. */
+export function workTools(ctx: Ctx): ToolDef[] {
+  return [
+    tool(
+      'ask_user',
+      {
+        questions: group.optional(),
+        release: z.array(questionId).min(1).max(QUESTION_LIMIT).optional(),
+        for_worker: opt,
+      },
+      (tx, { caller, seq, attempt }, a) => {
+        const id = caller.coordinatorId;
+        if (a.release) {
+          if (a.questions || a.for_worker !== undefined) refuse({ kind: 'question_mode' });
+          const refs = releaseQuestions(tx, id, a.release.map(num), seq, ctx.now(), (db, sid, item) =>
+            ctx.router.inputDelivered(db, sid, item),
+          );
+          return { text: refs.join(', '), links: refs };
+        }
+        if (!a.questions) refuse({ kind: 'question_mode' });
+        const worker = a.for_worker === undefined ? undefined : workerRow(tx, id, a.for_worker);
+        if (a.for_worker !== undefined) {
+          if (!worker) refuse({ kind: 'unknown_worker' });
+          if (worker.status !== 'active') refuse({ kind: 'archived_worker' });
+        }
+        const refs = askQuestions(
+          tx,
+          id,
+          a.questions,
+          a.for_worker ?? null,
+          seq,
+          ctx.now(),
+          (db, sid, item) => ctx.router.inputDelivered(db, sid, item),
+          attempt?.batch,
+        );
+        const reminder = pathReminder(ctx, tx, id, a.questions, refs, 'router', worker?.cwd);
+        return { text: refs.join(', ') + (reminder && '. ' + reminder), links: refs };
+      },
+    ),
+    tool('cancel_question', { id: questionId, reason: string }, (tx, { caller }, a) => {
       cancelQuestion(tx, caller.coordinatorId, num(a.id), a.reason, ctx.now());
       return { text: a.id, links: [a.id] };
     }),
+    tool(
+      'request_review',
+      { artifacts: artifactVersions, note: z.string().max(300).optional() },
+      (tx, { caller, seq }, a) => {
+        const { newer, shelved } = requestReview(tx, caller.coordinatorId, a, seq, ctx.now());
+        return { text: reviewRequested(a.artifacts, newer, shelved), links: a.artifacts };
+      },
+      { note: 'reviewNote' },
+    ),
+    tool(
+      'withdraw_review',
+      { artifacts: artifactVersions, reason: string },
+      (tx, { caller, seq }, a) => {
+        withdrawReview(tx, caller.coordinatorId, a, seq);
+        return { text: reviewWithdrawn(a.artifacts), links: a.artifacts };
+      },
+      { artifacts: 'withdrawnArtifacts' },
+    ),
     tool(
       'open_worker',
       {
         name: string,
         message: string,
+        quote,
         role: z.string().optional(),
         task: task.optional(),
+        new_task: z.object(describedArgs(quotingTask, QUOTING_WORDS)).optional(),
         cwd: opt,
         agent: z.enum(['claude', 'codex', 'agy']).optional(),
         provider: z.enum(['subscription', 'api']).optional(),
@@ -197,34 +356,47 @@ export function workTools(ctx: Ctx): ToolDef[] {
         effort: opt,
         can_write_tasks: z.boolean().optional(),
       },
-      (tx, { caller, seq }, a) => {
+      (tx, { caller, seq }, { quote, new_task, ...a }) => {
         const id = caller.coordinatorId;
+        if (a.task && new_task) refuse({ kind: 'two_tasks' });
+        const message = quoted(tx, id, a.message, quote);
+        const created = new_task && addTask(ctx, tx, id, new_task, { entry: seq, by: 'router' });
+        const task = created?.task ?? a.task;
         const { worker } = openWorker(
           ctx,
           tx,
           id,
-          { ...a, task: optionalNum(a.task), canWriteTasks: a.can_write_tasks },
+          { ...a, message, task: optionalNum(task), canWriteTasks: a.can_write_tasks },
           seq,
           workerComposer(tx, id, ctx.host),
         );
         return {
-          text: workerOpened(a.name, worker.readOnly && worker.agent !== 'claude' ? worker.agent : undefined),
-          links: [a.name, ...(a.task ? [a.task] : [])],
+          text: workerOpened(
+            a.name,
+            worker.readOnly && worker.agent !== 'claude' ? worker.agent : undefined,
+            created?.task,
+          ),
+          links: [a.name, ...(task ? [task] : [])],
+          ...(quote || created ? { args: { ...a, message, ...(created && { task, new_task: created.args }) } } : {}),
         };
       },
     ),
-    tool('message_worker', { name: string, message: string, task: task.optional() }, (tx, { caller, seq }, a) => {
-      const result = messageWorker(
-        ctx,
-        tx,
-        caller.coordinatorId,
-        { ...a, task: optionalNum(a.task) },
-        seq,
-        workerMessage,
-      );
-      if ('refusal' in result) return { committedRefusal: result.refusal };
-      return { text: workerMessaged(a.name, result.working), links: [a.name, ...(a.task ? [a.task] : [])] };
-    }),
+    tool(
+      'message_worker',
+      { name: string, message: string, quote, task: task.optional() },
+      (tx, { caller, seq }, { quote, ...a }) => {
+        const id = caller.coordinatorId;
+        const args = { ...a, message: quoted(tx, id, a.message, quote) };
+        const result = messageWorker(ctx, tx, id, { ...args, task: optionalNum(a.task) }, seq, workerMessage);
+        if ('refusal' in result) return { committedRefusal: result.refusal };
+        return {
+          text: workerMessaged(a.name, result.working),
+          links: [a.name, ...(a.task ? [a.task] : [])],
+          ...(quote && { args }),
+        };
+      },
+      { task: 'messageTask' },
+    ),
     // No turn to interrupt: a committed refusal, a call refused like any other (not among a retry's done calls).
     tool('interrupt_worker', { name: string }, (tx, { caller }, a) => {
       const outcome = interruptWorker(ctx.host, tx, caller.coordinatorId, a.name);
@@ -238,35 +410,8 @@ export function workTools(ctx: Ctx): ToolDef[] {
       const refs = openWorkerQuestionIds(tx, caller.coordinatorId, a.name);
       return { text: workResult('archived', tasks) + openQuestionReminder(refs), links: [a.name, ...tasks, ...refs] };
     }),
-    taskWrite(
-      tool(
-        'create_task',
-        { title: string, content: string, parent: task.optional(), depends_on: z.array(task).optional() },
-        (tx, { caller, seq, worker }, a) => {
-          const row = createTask(tx, caller.coordinatorId, {
-            ...a,
-            parent: optionalNum(a.parent),
-            dependsOn: a.depends_on?.map(num),
-            entry: seq,
-            at: ctx.now(),
-            by: worker?.name ?? 'router',
-          });
-          return { text: taskId(row.n), links: [taskId(row.n)] };
-        },
-      ),
-    ),
-    taskWrite(
-      tool('drop_task', { id: task, reason: opt }, (tx, { caller }, a) => {
-        const dropped = dropTask(tx, caller.coordinatorId, num(a.id), a.reason ?? null, ctx.now());
-        return {
-          text: workResult(
-            'dropped',
-            dropped.map((t) => [taskId(t.n), ...t.workers].join(' ')),
-          ),
-          links: dropped.map((t) => taskId(t.n)),
-        };
-      }),
-    ),
+    createTaskTool(ctx, true),
+    dropTaskTool(ctx),
     tool(
       'set_task_status',
       {

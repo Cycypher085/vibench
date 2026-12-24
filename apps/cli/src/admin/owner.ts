@@ -37,7 +37,7 @@ export interface ServerStatus {
     readiness: DeviceReadiness;
   }>;
   listeners: Record<
-    'server' | 'web' | 'devices',
+    'server' | 'web' | 'lan' | 'devices',
     { host: string; port: number; listening: boolean; error: string | null } | null
   >;
 }

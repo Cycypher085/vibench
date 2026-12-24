@@ -80,6 +80,7 @@ it('假主机只接受本机一次登记，结果和重新读取的状态一致�
     password: false,
     passkey: true,
     webOrigin: 'https://app.vibench.dev',
+    accountMissing: false,
   };
   await expect(api.relayJoin(input)).rejects.toMatchObject({ status: 403, code: 'relay_join_forbidden' });
 });

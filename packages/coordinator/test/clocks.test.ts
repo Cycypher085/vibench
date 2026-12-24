@@ -1,12 +1,13 @@
 import { describe, expect, it } from '@vibench/test-kit';
 import { claude } from '@vibench/sessions/testing';
 import { CLOCKS, type Clock } from '../src/clocks/index.ts';
-import { setQuiet } from '../src/store.ts';
+import { setIdleReminded, setQuiet } from '../src/store.ts';
+import { changeFacts } from './support/facts.ts';
 import { ScriptedRouter } from './support/scripted-router.ts';
 import { scripted, seam } from './support/world.ts';
 
 // The way in for the clocks of 10b (kb/plans/coordinator/clocks-and-recovery.md「时钟」「怎么跑」, B1): tick
-// runs a round every clockEveryMs, each open coordinator's five clocks in a transaction of their own; the
+// runs a round every clockEveryMs, each open coordinator's clocks in a transaction of their own; the
 // time of the last round is the package instance's own. And the one fact of a session the clocks read
 // that the work layer works out: whether a Worker's reply is still on its way (replyInFlight).
 
@@ -24,8 +25,18 @@ function probes(throws: (name: string, id: string) => boolean = () => false) {
 }
 
 describe('the round of clocks', () => {
-  it('runs the five in order: reminders, stalls, idle Workers, Questions, the quiet', () => {
-    expect(CLOCKS.map((clock) => clock.name)).toEqual(['reminders', 'stall', 'idle', 'questions', 'quiet']);
+  it('runs them in order: reminders, stalls, waits for background tasks, idle Workers, Questions, the quiet, the Tasks, the Flags, the quota', () => {
+    expect(CLOCKS.map((clock) => clock.name)).toEqual([
+      'reminders',
+      'stall',
+      'wait',
+      'idle',
+      'questions',
+      'quiet',
+      'taskCheck',
+      'flagCheck',
+      'quotaAlert',
+    ]);
   });
 
   it('runs once every clockEveryMs however often tick is called, the first tick of a package always', async () => {
@@ -39,7 +50,7 @@ describe('the round of clocks', () => {
       '2026-12-01T10:00:05.000Z',
       '2026-12-01T10:00:10.000Z',
     ]);
-    expect(runs.filter((run) => run.id === id)).toHaveLength(15);
+    expect(runs.filter((run) => run.id === id)).toHaveLength(3 * CLOCKS.length);
   });
 
   it('with clockEveryMs 0 runs at every tick, at the time tick was given', async () => {
@@ -82,9 +93,13 @@ describe('the round of clocks', () => {
     await w.tick();
     expect(runs.filter((run) => run.id === one).map((run) => run.name)).toEqual([
       'reminders',
+      'wait',
       'idle',
       'questions',
       'quiet',
+      'taskCheck',
+      'flagCheck',
+      'quotaAlert',
     ]);
     expect(runs.filter((run) => run.id === two).map((run) => run.name)).toEqual(CLOCKS.map((clock) => clock.name));
     expect(w.logs.filter((line) => line.level === 'error')).toEqual([
@@ -115,6 +130,56 @@ describe('the round of clocks', () => {
     expect(w.coordinator(id)).toMatchObject({ quietCount: 1, quietEntry: null });
   });
 
+  it('reads the active Workers once for its clocks, and again after one of them wrote', async () => {
+    const seen: { clock: string; workers: unknown; reminded: (string | null)[] }[] = [];
+    const w = await seam(
+      {
+        clockEveryMs: 0,
+        clocks: CLOCKS.map(({ name }) => ({
+          name,
+          run(_ctx, tx, id, _now, reads) {
+            const workers = reads.workers(tx);
+            seen.push({ clock: name, workers, reminded: workers.map(({ worker }) => worker.idleRemindedFor) });
+            if (name === 'stall') setIdleReminded(tx, id, 'builder', 'written');
+            if (name === 'questions') {
+              setIdleReminded(tx, id, 'builder', 'undone');
+              throw new Error('questions broke');
+            }
+          },
+        })),
+      },
+      new ScriptedRouter(),
+    );
+    const id = w.create();
+    w.say(id, 'Start');
+    await w.settle();
+    expect(w.call(id, 'open_worker', { name: 'builder', message: 'Build it.' }).ok).toBe(true);
+    await w.settle();
+    await w.tick();
+    expect(seen.map(({ clock, reminded }) => [clock, ...reminded])).toEqual([
+      ['reminders', null],
+      ['stall', null],
+      ['wait', 'written'],
+      ['idle', 'written'],
+      ['questions', 'written'],
+      ['quiet', 'written'],
+      ['taskCheck', 'written'],
+      ['flagCheck', 'written'],
+      ['quotaAlert', 'written'],
+    ]);
+    const [reminders, stall, wait, idle, questions, quiet, taskCheck, flagCheck, quotaAlert] = seen.map(({ workers }) => workers);
+    expect(stall).toBe(reminders);
+    expect(idle).toBe(wait);
+    expect(questions).toBe(idle);
+    expect(quiet).not.toBe(questions);
+    expect(taskCheck).toBe(quiet);
+    expect(flagCheck).toBe(quiet);
+    expect(quotaAlert).toBe(quiet);
+    // The next round reads them anew, nothing written or not.
+    await w.tick();
+    expect(seen[CLOCKS.length]!.workers).not.toBe(quiet);
+  });
+
   it('leaves an ended coordinator alone', async () => {
     const { runs, clocks } = probes();
     const w = await scripted({ clockEveryMs: 0, clocks });
@@ -125,7 +190,7 @@ describe('the round of clocks', () => {
     expect(new Set(runs.map((run) => run.id))).toEqual(new Set([open]));
   });
 
-  it('does nothing yet: the five are empty, a tick changes no row', async () => {
+  it('changes no row where nothing is due', async () => {
     const w = await scripted({ clockEveryMs: 0 });
     const id = w.create();
     const before = { coordinator: w.coordinator(id), thread: w.thread(id) };
@@ -185,12 +250,7 @@ describe("a Worker's reply on its way (replyInFlight)", () => {
 
   it('is false for a dead session: its events may never come', async () => {
     const { w, sessionId, worker } = await turnHeld();
-    const api = w.host.sessions!;
-    const { get } = api;
-    api.get = (sid, tx) => {
-      const facts = get(sid, tx);
-      return sid === sessionId && facts ? { ...facts, dead: true, status: 'ended' } : facts;
-    };
+    changeFacts(w.host.sessions!, (_, sid) => (sid === sessionId ? { dead: true, status: 'ended' } : {}));
     expect(worker().replyInFlight).toBe(false);
   });
 

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { paths } from '@/app/paths.ts';
+import { COMMUNITY_URL } from '@/components/community.tsx';
 import { PermissionRow } from '@/features/devices/PermissionRows.tsx';
 import type { PermissionId, PermissionState } from '@/lib/permissions.ts';
 import type { World } from '@/storybook/fake-server.ts';
@@ -74,10 +75,14 @@ export const PermissionsAllGranted: Story = {
       screen_recording: 'granted',
       automation_finder: 'granted',
       automation_system_events: 'granted',
+      local_network: 'granted',
     }),
   }),
   play: async () => {
     await body().findByText('都打开了');
+    const lan = await body().findByRole('group', { name: '本地网络' });
+    within(lan).getByText('已允许');
+    expect(within(lan).queryByRole('button')).toBeNull();
     oneBlack();
     const go = await next('继续');
     expect(go).toHaveClass('go');
@@ -108,6 +113,35 @@ export const PermissionsWaiting: Story = {
       (write) => write.call === 'requestDevicePermission' && write.permission === 'screen_recording',
     );
     expect(srCalls).toHaveLength(2);
+  },
+};
+export const PermissionsLocalNetwork: Story = {
+  name: '第 1 步 · 等本地网络的弹框，示意图写明这里点不了',
+  parameters: at('permissions'),
+  play: async () => {
+    const lan = await body().findByRole('group', { name: '本地网络' });
+    await userEvent.click(await within(lan).findByRole('button', { name: '去打开' }));
+    await within(lan).findByText('等你在「Atlas」上点「允许」…');
+    within(lan).getByText(/点完这里几秒内会变成「已允许」/);
+    within(lan).getByText('示意图。真的框在「Atlas」的屏幕上，这里点不了。');
+  },
+};
+export const PermissionsAsked: Story = {
+  name: '第 1 步 · 查不到的两项点过了，不等',
+  parameters: at('permissions', { permissions: permissionReport({ local_network: 'unknown' }) }),
+  play: async () => {
+    const lan = await body().findByRole('group', { name: '本地网络' });
+    await userEvent.click(await within(lan).findByRole('button', { name: '去点一下' }));
+    await within(lan).findByText(/已从「Atlas」连了一次局域网/);
+    within(lan).getByRole('button', { name: '再点一次' });
+    within(lan).getByRole('button', { name: '打开系统设置' });
+
+    const tools = await body().findByRole('group', { name: '开发者工具' });
+    await userEvent.click(within(tools).getByRole('button', { name: '去打开' }));
+    await within(tools).findByText(/已在「Atlas」上打开系统设置的「开发者工具」/);
+    within(tools).getByText(VIBENCH_HOLDER.path);
+    within(tools).getByRole('button', { name: '再打开一次' });
+    for (const row of [lan, tools]) expect(row).not.toHaveTextContent(/等你在|弹出了一个框|点好了/);
   },
 };
 export const PermissionsUnchecked: Story = {
@@ -153,6 +187,11 @@ export const PermissionsDeniedAndUnknown: Story = {
         mode: 'settings',
       }),
     );
+    // 拒绝过就不再弹框：等的是系统设置里的开关
+    await within(auto).findByText('等你在「Atlas」上打开…');
+    expect(auto).toHaveTextContent('打开 Vibench 下面访达和 System Events 的开关');
+    within(auto).getByText('示意图。开关在「Atlas」的系统设置里，这里点不了。');
+    expect(auto).not.toHaveTextContent(/弹出/);
 
     const lan = await body().findByRole('group', { name: '本地网络' });
     await userEvent.click(within(lan).getByRole('button', { name: '去点一下' }));
@@ -167,7 +206,7 @@ export const Offline: Story = {
     expect(await next('继续')).toBeDisabled();
   },
 };
-const NINE: [PermissionId, PermissionState][] = [
+const STATES: [PermissionId, PermissionState, { blind?: boolean; noDialog?: boolean }?][] = [
   ['full_disk_access', 'off'],
   ['full_disk_access', 'wait'],
   ['screen_recording', 'wait'],
@@ -177,21 +216,27 @@ const NINE: [PermissionId, PermissionState][] = [
   ['accessibility', 'late'],
   ['accessibility', 'locked'],
   ['automation', 'denied'],
+  ['automation', 'wait', { noDialog: true }],
+  ['local_network', 'wait'],
+  ['local_network', 'wait', { noDialog: true }],
   ['local_network', 'unavailable'],
+  ['local_network', 'unavailable', { blind: true }],
   ['local_network', 'na'],
-  ['developer_tools', 'unknown'],
-  ['local_network', 'asked'],
+  ['developer_tools', 'unknown', { blind: true }],
+  ['local_network', 'asked', { blind: true }],
+  ['developer_tools', 'asked', { blind: true }],
 ];
 export const PermissionStates: Story = {
   name: '一项授权的全部状态',
   render: () => (
     <div className="crd dk sg" style={{ display: 'block', overflow: 'auto', height: '100dvh' }}>
       <div className="sg-body">
-        {NINE.map(([id, state], i) => (
+        {STATES.map(([id, state, known], i) => (
           <PermissionRow
             key={i}
             id={id}
             state={state}
+            {...known}
             device="Atlas"
             holder="Vibench"
             holderPath={VIBENCH_HOLDER.path}
@@ -578,6 +623,9 @@ export const Done: Story = {
   play: async () => {
     const strip = await body().findByRole('status', { name: '设置向导' });
     expect(strip).toHaveTextContent('设置完成');
+    const community = within(strip).getByRole('link', { name: '加入 Vibench 社区 ↗' });
+    await expect(community).toHaveAttribute('href', COMMUNITY_URL);
+    await expect(community).toHaveAttribute('target', '_blank');
     await userEvent.click(within(strip).getByRole('button', { name: '看配置' }));
     await body().findByRole('dialog', { name: 'Coordinator 的菜单' });
     await userEvent.keyboard('{Escape}');

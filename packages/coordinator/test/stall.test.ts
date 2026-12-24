@@ -188,8 +188,8 @@ async function working(options: WorldOptions = {}) {
 }
 
 describe('the stall clock', () => {
-  it('reports the foreground start on the turn, reminder and both reads (2026-12-16)', async () => {
-    const { w, id, router, sessionId, input, answer } = await working();
+  it('reports the foreground start on the turn, the wait check and both reads (2026-12-16)', async () => {
+    const { w, id, router, sessionId, input, answer } = await working({ waitCheckMs: 5 * MIN });
     const task = { task_id: 'brv8whp04', description: 'Prototype the full text view read-only' };
     w.device.emit(sessionId, {
       name: 'session.message',
@@ -226,8 +226,8 @@ describe('the stall clock', () => {
       ') · exceeded its foreground time limit and was moved to the background';
     expect(router.sent.at(-1)?.text).toContain(detail(2));
     await answer();
-    await w.tick(SILENT + 1);
-    expect(router.sent.at(-1)?.text).toContain(detail(5));
+    await w.tick(3 * MIN);
+    expect(w.inputs(id, sessionId).at(-1)?.text).toContain(detail(5));
     for (const result of [w.call(id, 'list', { what: 'workers' }), w.call(id, 'read', { id: name })]) {
       if (!result.ok) throw new Error(result.reason);
       expect(result.text).toContain(detail(5));
@@ -396,19 +396,23 @@ describe('the stall clock', () => {
     expect(counts()).toEqual([1, 2, 3]);
   });
 
-  it('a turn ended with background tasks still running: both lines from its end, the record says so', async () => {
-    const { w, id, sessionId, input, worker, stalls } = await working({ stallSilentMs: 30 * MIN });
+  it('a turn ended with background tasks still running: no stall by either line; in a turn again, told of', async () => {
+    const { w, id, sessionId, input, worker, stalls, answer } = await working({ stallSilentMs: 30 * MIN, waitCheckMs: 1_000 * MIN });
     await w.tick(5 * MIN);
     w.device.emitAll(sessionId, claude.turn({ inputs: [input], background: 1, reply: 'Running the suite.' }).slice(2));
     await w.settle();
     expect(worker().state?.state).toBe('working');
-    const ended = at(5 * MIN);
-    await w.tick(TURN);
-    expect(stalls()).toEqual([]);
-    await w.tick(1);
-    expect(worker().stalled).toEqual({ line: 'turn', since: ended });
-    expect(stalls()[0]!.content).toMatchObject({ line: 'turn', since: ended, backgroundOnly: true });
     expect(w.thread(id).some((entry) => entry.kind === 'worker.turn_end')).toBe(true);
+    await answer();
+    await w.tick(100 * MIN);
+    expect(worker().stalled).toBeNull();
+    expect(stalls()).toEqual([]);
+    w.device.emit(sessionId, claude.text('Back at it.'));
+    await w.settle();
+    await w.tick(TURN + 1);
+    expect(stalls().map((s) => s.content)).toMatchObject([
+      { line: 'turn', since: at(105 * MIN), backgroundOnly: false, count: 1 },
+    ]);
   });
 
   it('words to a Worker idle for half an hour: not stalled; no first message after them, from when they were taken', async () => {

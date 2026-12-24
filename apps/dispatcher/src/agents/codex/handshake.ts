@@ -5,6 +5,8 @@ import { RpcError, type RpcTransport } from './transport.ts';
 import {
   accountAuthenticated,
   accountLabel,
+  activeLogin,
+  authStatusSignedIn,
   collaborationModes,
   modelPage,
   openedThread,
@@ -15,7 +17,7 @@ import {
 } from './contracts.ts';
 
 // The native exchanges before a session can take input: initialize, account, model directory,
-// collaboration modes and opening the thread. Inspection uses the first three.
+// collaboration modes, config and opening the thread. Inspection uses the first three.
 
 const CODEX_DISABLED_SKILLS = ['herdr', 'herdr-coordinator'];
 
@@ -75,13 +77,34 @@ export async function initialize(rpc: RpcTransport, signal?: AbortSignal): Promi
   return /\/(\d+\.\d+\.\d+(?:[-+][^\s)]+)?)/.exec(agent ?? '')?.[1] ?? agent;
 }
 
-async function authenticated(rpc: RpcTransport, signal?: AbortSignal): Promise<boolean> {
-  return accountAuthenticated(await request(rpc, 'account/read', { refreshToken: false }, signal));
+/** From the login stored on this device, in milliseconds: account/read also waits for Codex to fetch the workspace routing. */
+export async function signedIn(rpc: RpcTransport, signal?: AbortSignal): Promise<boolean> {
+  return authStatusSignedIn(await request(rpc, 'getAuthStatus', { includeToken: false, refreshToken: false }, signal));
 }
 
-export async function inspectAccount(rpc: RpcTransport, signal?: AbortSignal) {
-  const value = await request(rpc, 'account/read', { refreshToken: false }, signal);
-  return { authenticated: accountAuthenticated(value), account: accountLabel(value) };
+/** Whose login is stored on this device, without the plan. undefined: this Codex does not say, or not in a known way. */
+export async function storedAccount(rpc: RpcTransport, signal?: AbortSignal): Promise<{ label: string } | null | undefined> {
+  const answer = rpc.request('accountSession/list', {}, signal).then(activeLogin);
+  return answer.catch((error) => {
+    if (error instanceof RpcError || error.code === 'agent_protocol_error') return undefined;
+    throw error;
+  });
+}
+
+export interface AccountAnswer {
+  authenticated: boolean;
+  account: { label: string; plan?: string } | null;
+}
+
+/** The login as ChatGPT sees it. One it no longer takes is first refused with these words, then not there. */
+export function readAccount(rpc: RpcTransport, signal?: AbortSignal): Promise<AccountAnswer> {
+  return request(rpc, 'account/read', { refreshToken: false }, signal).then(
+    (value) => ({ authenticated: accountAuthenticated(value), account: accountLabel(value) }),
+    (error) => {
+      if (String(error).includes('access token could not be refreshed')) return { authenticated: false, account: null };
+      throw error;
+    },
+  );
 }
 
 /** Pages are bounded and a repeated cursor fails, so a misbehaving directory cannot hang an inspection or an open. */
@@ -104,24 +127,58 @@ export async function modelDirectory(rpc: RpcTransport, signal?: AbortSignal): P
 }
 
 /**
+ * A question sent now and awaited later. When an earlier one is refused nobody awaits this one any more:
+ * its own failure (the process is closed) is then not an unhandled rejection. Awaiting it still throws.
+ */
+export function asked<T>(answer: Promise<T>): Promise<T> {
+  answer.catch(() => {});
+  return answer;
+}
+
+/**
+ * The PATH of the app-server, to be that of the commands in its thread. Their shell reads the user's startup files, and
+ * these put /usr/bin before `dir` again (path_helper on macOS); a PATH set in the config comes after them. It has to be
+ * the app-server's own: Codex adds a directory with apply_patch to it. undefined when it does not say, or when `dir` is
+ * not in it, as with a PATH in the user's own config.
+ */
+export async function commandPath(rpc: RpcTransport, dir: string, signal?: AbortSignal): Promise<string | undefined> {
+  const command = { command: ['/usr/bin/printenv', 'PATH'], sandboxPolicy: { type: 'dangerFullAccess' }, timeoutMs: 5000 };
+  const answer = await rpc.request('command/exec', command, signal).catch(() => undefined);
+  if (!object(answer) || answer.exitCode !== 0 || typeof answer.stdout !== 'string') return undefined;
+  const path = answer.stdout.trimEnd();
+  return path.split(':').includes(dir) ? path : undefined;
+}
+
+/**
  * Everything is checked before thread/start or thread/resume, so a refused configuration creates
  * no thread. A failed resume never falls back to a new thread. options.signal (the open's deadline)
  * cancels each request on the way.
+ *
+ * The questions need nothing of each other and may take over a second each, so they go out together. They
+ * are awaited in a fixed order: of several failures the same one is reported whichever answer came first.
+ *
+ * path: what commandPath() answers, asked before this.
  */
-export async function openThread(rpc: RpcTransport, options: OpenOptions, resumeId?: string): Promise<OpenedThread> {
+export async function openThread(
+  rpc: RpcTransport,
+  options: OpenOptions,
+  resumeId?: string,
+  path?: Promise<string | undefined>,
+): Promise<OpenedThread> {
   const { signal } = options;
-  if (!(await authenticated(rpc, signal))) throw new CommandError('agent_not_authenticated', 'Run codex login on the device');
-  if (options.model) {
-    const model = (await modelDirectory(rpc, signal)).find((entry) => entry.id === options.model);
-    if (!model) throw new CommandError('model_unavailable', `Codex model is unavailable: ${options.model}`);
-    if (options.effort && !model.efforts.includes(options.effort))
-      throw new CommandError('effort_unsupported', `Codex ${model.id} does not support effort ${options.effort}`);
-  }
+  const isSignedIn = asked(signedIn(rpc, signal));
+  const models = options.model ? asked(modelDirectory(rpc, signal)) : undefined;
   // The mode directory is optional in Codex: only a session that selected plan mode depends on it.
-  if (options.planMode && !collaborationModes(await request(rpc, 'collaborationMode/list', {}, signal)).includes('plan'))
+  const modes = options.planMode ? asked(request(rpc, 'collaborationMode/list', {}, signal)) : undefined;
+  const configured = options.mcpStrict ? asked(configuredServers(rpc, options.cwd, signal)) : undefined;
+
+  if (!(await isSignedIn)) throw new CommandError('agent_not_authenticated', 'Run codex login on the device');
+  if (models) checkModel(await models, options);
+  if (modes && !collaborationModes(await modes).includes('plan'))
     throw new CommandError('capability_unavailable', 'Codex collaborationMode/list does not offer plan mode');
+  const config = threadConfig(options, (await configured) ?? []);
+  const commands = await path;
   const method = resumeId ? 'thread/resume' : 'thread/start';
-  const config = await threadConfig(rpc, options);
   return openedThread(
     await request(
       rpc,
@@ -143,6 +200,7 @@ export async function openThread(rpc: RpcTransport, options: OpenOptions, resume
         config: {
           ...(options.effort ? { model_reasoning_effort: options.effort } : {}),
           'skills.config': CODEX_DISABLED_SKILLS.map((name) => ({ name, enabled: false })),
+          ...(commands !== undefined && { 'shell_environment_policy.set.PATH': commands }),
           ...config,
         },
       },
@@ -150,6 +208,13 @@ export async function openThread(rpc: RpcTransport, options: OpenOptions, resume
     ),
     method,
   );
+}
+
+function checkModel(models: AgentModel[], options: OpenOptions): void {
+  const model = models.find((entry) => entry.id === options.model);
+  if (!model) throw new CommandError('model_unavailable', `Codex model is unavailable: ${options.model}`);
+  if (options.effort && !model.efforts.includes(options.effort))
+    throw new CommandError('effort_unsupported', `Codex ${model.id} does not support effort ${options.effort}`);
 }
 
 // Codex 0.178.0. Recheck scripts/codex-surface.ts after changing these switches or upgrading.
@@ -177,16 +242,20 @@ const DISABLED = [
   'model_catalog_in_context',
 ];
 
-async function threadConfig(rpc: RpcTransport, options: OpenOptions): Promise<JsonObject> {
+/** The names of the MCP servers in the user's and the project's config. */
+async function configuredServers(rpc: RpcTransport, cwd: string, signal?: AbortSignal): Promise<string[]> {
+  const result = await request(rpc, 'config/read', { includeLayers: false, cwd }, signal);
+  requireField(object(result) && object(result.config), 'config/read', 'config');
+  const servers = result.config.mcp_servers ?? {};
+  requireField(object(servers), 'config/read', 'mcp_servers');
+  return Object.keys(servers);
+}
+
+/** configured: the servers a strict session turns off, except its own. */
+function threadConfig(options: OpenOptions, configured: string[]): JsonObject {
   const config: JsonObject = {};
   const names = options.mcpServers?.map((s) => s.name) ?? [];
-  if (options.mcpStrict) {
-    const result = await request(rpc, 'config/read', { includeLayers: false, cwd: options.cwd }, options.signal);
-    requireField(object(result) && object(result.config), 'config/read', 'config');
-    const servers = result.config.mcp_servers ?? {};
-    requireField(object(servers), 'config/read', 'mcp_servers');
-    for (const name of Object.keys(servers)) if (!names.includes(name)) config[`mcp_servers.${name}.enabled`] = false;
-  }
+  for (const name of configured) if (!names.includes(name)) config[`mcp_servers.${name}.enabled`] = false;
   if (options.loadSettings === false || options.builtinTools === 'read_bash') {
     Object.assign(config, {
       ...(options.builtinTools === 'read_bash' ? {} : { project_doc_max_bytes: 0 }),

@@ -1,5 +1,16 @@
 import { describe, expect, it } from '@vibench/test-kit';
-import { composeBoardList, quietText, spanText, workerIdleText, workerStalledText } from '../src/index.ts';
+import {
+  composeBoardList,
+  processText,
+  quietText,
+  spanText,
+  flagCheckText,
+  taskCheckText,
+  workerIdleText,
+  workerStalledText,
+  workerWaitCheck,
+  workerWaitCheckText,
+} from '../src/index.ts';
 
 // The clocks' records as the Router reads them (coordinator/clocks.ts, 10b): structure and branches only;
 // the wording is guarded by the coordinator package's verbatim snapshots (test/messages/clock-records.txt).
@@ -56,6 +67,45 @@ describe('the clocks’ records', () => {
     expect(workerStalledText(stalled)).not.toContain('reminder');
   });
 
+  it('a wait check: the Worker is asked for evidence of each task, the Router told only that it was asked', () => {
+    const task = (n: number, minutes: number) => ({
+      description: `task ${n}`,
+      startedAt: `s${n}`,
+      timedOut: false,
+      lastedMs: minutes * 60_000,
+    });
+    const background = { tasks: [task(1, 50), task(2, 35)] };
+    const asked = workerWaitCheck(2, background);
+    expect(asked).toMatch(/\(check 2\):\n- task 1 · running for 50 minutes .*\n- task 2 · running for 35 minutes /);
+    for (const part of ['how long that normally takes', 'evidence', 'with its time', 'when you will look again', 'find out why'])
+      expect(asked).toContain(part);
+    const told = workerWaitCheckText({
+      worker: 'builder',
+      session: 1,
+      count: 2,
+      lastedMs: 50 * 60_000,
+      tasks: ['T3'],
+      background,
+    });
+    expect(told).toMatch(/builder.*check 2.*50 minutes\.\nSession 1\. Its Tasks: T3\.\nBackground tasks: 2\n- task 1/);
+    expect(told).not.toContain('evidence');
+  });
+
+  it('a process: whole numbers a reader can compare, what is not known left out, a leader that has gone said', () => {
+    const process = {
+      pid: 7,
+      leaderAlive: true,
+      members: 1,
+      cpuPercent: null,
+      rssBytes: 1.6 * 1024 * 1024,
+      sampledMs: 1_000,
+    };
+    expect(processText(process)).toBe('pid 7 · 1 process · memory 2 MB (sampled 1 second ago)');
+    expect(processText({ ...process, leaderAlive: false, members: 2, cpuPercent: 99.96, sampledMs: 5 * 60_000 })).toBe(
+      'pid 7 has exited · 2 processes left · CPU 100% · memory 2 MB (sampled 5 minutes ago)',
+    );
+  });
+
   it('idle: how long and its Tasks', () => {
     expect(workerIdleText({ worker: 'builder', since: 's', lastedMs: 11 * 60_000, tasks: ['T2'] })).toMatch(
       /builder.*idle for 11 minutes.*Tasks: T2/,
@@ -79,6 +129,45 @@ describe('the clocks’ records', () => {
       rows: [{ ...row, stalled: { line: 'silent', since: 's' } }],
     }).text;
     expect(list).toContain('stalled: no output since s');
+  });
+
+  it('task check: who holds each Task and in what state, or why it was free to be taken; again, how often before', () => {
+    const task = { id: 'T1', status: 'doing', lastedMs: 20 * 60_000, count: 1, workers: [], assigned: false, dependsOn: [] };
+    const line = (more: Partial<Parameters<typeof taskCheckText>[0][number]>) =>
+      taskCheckText([{ ...task, ...more }]).split('\n')[1]!;
+    const two = [
+      { name: 'a', state: 'idle' as const },
+      { name: 'b', state: 'error' as const },
+    ];
+    expect(line({ assigned: true, workers: two })).toMatch(/^- T1 \(doing\) · a .*idle · b .*error · 20 minutes$/);
+    expect(line({ assigned: true, dependsOn: ['T2'] })).toMatch(/no active Worker/);
+    expect(line({ dependsOn: ['T2'] })).toMatch(/dependencies are done · not assigned/);
+    expect(line({})).not.toContain('dependencies');
+    expect([1, 2, 3].map((count) => /raised.*$/.exec(line({ count }))?.[0])).toEqual([
+      undefined,
+      'raised before',
+      'raised 2 times before',
+    ]);
+    // The way out for a wait that is as it should be, in the record itself.
+    expect(taskCheckText([task])).toContain('mute_check');
+  });
+
+  it('flag check: how long each is open and since its last update, and its Tasks once all are finished', () => {
+    const flag = { id: 'F1', openMs: 5 * 3_600_000, updatedMs: null, finished: [] };
+    const line = (more: Partial<Parameters<typeof flagCheckText>[0]['flags'][number]>) =>
+      flagCheckText({ everyMs: 3 * 3_600_000, flags: [{ ...flag, ...more }] }).split('\n')[1]!;
+    expect(line({})).toBe('- F1 · open for 5 hours · never updated');
+    expect(line({ updatedMs: 60 * 60_000 })).toBe('- F1 · open for 5 hours · last updated 1 hour ago');
+    expect(line({ openMs: 150 * 3_600_000, updatedMs: 47 * 3_600_000 })).toBe('- F1 · open for 6 days · last updated 47 hours ago');
+    const finished = [
+      { id: 'T1', status: 'done' },
+      { id: 'T2', status: 'dropped' },
+    ];
+    expect(line({ finished })).toMatch(/ · every Task it names is finished \(T1 done, T2 dropped\)$/);
+    const text = flagCheckText({ everyMs: 90 * 60_000, flags: [flag] });
+    expect(text).toMatch(/^Flag check: .*1 hour 30 minutes of working time/);
+    // The way out for a Flag that is as it should be, in the record itself.
+    expect(text).toContain('mute_check');
   });
 
   it('quiet: the Tasks not done and the Workers; again, which time', () => {

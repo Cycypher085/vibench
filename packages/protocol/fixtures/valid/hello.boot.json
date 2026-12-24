@@ -1,0 +1,31 @@
+{
+  "kind": "hello",
+  "protocolVersion": 51,
+  "dispatcher": {
+    "hostname": "mini.local",
+    "id": "dsp_macmini",
+    "name": "Mac mini",
+    "version": "0.1.0",
+    "os": "darwin",
+    "arch": "arm64",
+    "home": "/Users/me",
+    "vibenchHome": "/Users/me/.vibench.dev",
+    "sshPublicKey": "ssh-ed25519 AAAATEST",
+    "claudeProxy": "none",
+    "autoUpdate": true,
+    "boot": {
+      "id": "5A6153F5-6B82-4D90-AEC1-E8EDE0D31A2C",
+      "at": "2026-12-22T06:04:03.186Z"
+    }
+  },
+  "claudeGuard": {
+    "state": "clear",
+    "reason": "",
+    "changedAt": "2026-10-16T10:00:00.000Z"
+  },
+  "sessionsStore": {
+    "state": "unavailable",
+    "reason": "not_implemented"
+  },
+  "sync": []
+}

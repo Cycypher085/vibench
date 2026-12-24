@@ -34,6 +34,7 @@ import {
   isHiddenEntry,
   SESSION_REFUSAL,
 } from './admin/commands.ts';
+import { hostRefusal } from './host-refusal.ts';
 import { parseArgs, USAGE, type Command, type Transcript } from './args.ts';
 import {
   bypassProxy,
@@ -295,11 +296,20 @@ async function readArguments(argv: string[]): Promise<Command> {
   }
 }
 
-/** Only the full management help lists commands that can stop the host. */
-const HOST_POINTER = `
+/**
+ * What a person at this Mac looks for first. Only the full management help (ADMIN_USAGE, admin/cli.ts) gives the
+ * usage of commands that can stop the host; here they are named. It stays in this file: importing admin/cli.ts
+ * for it would slow every read command down.
+ */
+const HOST_USAGE = `管理这台 Mac 上的 Vibench：
+  vibench setup             第一次设置，或补完没做完的步骤（账号、中转、后台服务）
+  vibench status            版本、后台服务和设备是否正常
+  vibench user [<用户名>]   查看登录网页用的用户名；带上用户名可重设密码或改名
+  升级、回滚、卸载、日志、配置等全部命令：vibench help --all
+`;
+
+const LICENSES_USAGE = `
 vibench licenses    Show licenses and corresponding source.
-Managing the Vibench installed on this Mac (setup, status, upgrade, rollback, uninstall, ...): vibench help --all.
-Inside a session, only status and explicitly confirmed package upgrades are available.
 `;
 
 /**
@@ -328,13 +338,20 @@ async function entry(argv: string[]): Promise<void> {
 }
 
 async function usage(argv: string[]): Promise<string> {
-  const base = inSession(process.env)
-    ? USAGE + '\n  vibench status [--json]    Read the status of the installed host.\n'
-    : CLIENT_USAGE + '\n会话里的命令：\n' + USAGE + HOST_POINTER;
   const report = (await import('./work-report.ts')).REPORT_USAGE;
-  if (!argv.includes('--all')) return base + report;
-  const { ADMIN_USAGE, OPS_USAGE } = await import('./admin/cli.ts');
-  return `${base}${report}\n${ADMIN_USAGE}\n${OPS_USAGE}`;
+  // On a device that cannot be the host, the commands it refuses are left out.
+  const deviceOnly = hostRefusal('setup');
+  if (deviceOnly)
+    return inSession(process.env)
+      ? `${USAGE}\n${report}`
+      : `${deviceOnly}\n\n${CLIENT_USAGE}\nVibench 启动的会话里，Agent 使用的命令：\n${USAGE}${LICENSES_USAGE}${report}`;
+  const full = argv.includes('--all') ? await import('./admin/cli.ts') : undefined;
+  if (inSession(process.env)) {
+    const base = `${USAGE}\n  vibench status [--json]    Read the status of the installed host.\n${report}`;
+    return full ? `${base}\n${full.ADMIN_USAGE}\n${full.OPS_USAGE}` : base;
+  }
+  const rest = `${CLIENT_USAGE}\nVibench 启动的会话里，Agent 使用的命令：\n${USAGE}${LICENSES_USAGE}${report}`;
+  return full ? `${full.ADMIN_USAGE}${rest}\n${full.OPS_USAGE}` : HOST_USAGE + rest;
 }
 
 /** Save only over a known submitted version, unless the caller explicitly discards local edits. */
@@ -373,6 +390,8 @@ async function runLocal(command: LocalCommand, argv: string[]): Promise<void> {
 async function main(argv: string[]): Promise<void> {
   if (argv.length === 1 && argv[0] === 'licenses')
     return void process.stdout.write((await import('./licenses.ts')).default);
+  const refused = hostRefusal(argv[0]);
+  if (refused) throw new CliError(refused);
   if (isHiddenEntry(argv[0])) return entry(argv);
   if (isAdminCommand(argv[0])) return admin(argv);
   if (argv[0] === 'work-report') {

@@ -101,6 +101,7 @@
   max-height: 320px;
   overflow-y: auto;
 }
+.crd .pf-text b { font-weight: 600; }
 .crd .pf-roles { border: 1px solid var(--line); border-radius: 10px; }
 .crd .pf-roles li {
   display: grid;

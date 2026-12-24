@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@vibench/test-kit';
+import { workRefusalText } from '@vibench/prompts';
 import { memoryDb } from './support/db.ts';
 import { createTask, dropTask, setTaskStatus, taskRow, allTasks, taskNotes } from '../src/components/tasks.ts';
 import { openFlag, updateFlag, flagRow } from '../src/components/flags.ts';
@@ -141,8 +142,9 @@ describe('Task transitions', () => {
   });
 });
 it('tracks when a Flag began blocking and freezes a closed Flag', async () => {
-  const { db } = await board();
-  openFlag(db, 'c', { ...stamp, title: 'f', impact: 'blocked', blocking: false });
+  const { db, task } = await board();
+  task();
+  openFlag(db, 'c', { ...stamp, title: 'f', impact: 'blocked', blocking: false, links: ['T1'] });
   let entry = 10;
   const set = (patch: Parameters<typeof updateFlag>[3], at: string) => updateFlag(db, 'c', 1, patch, at, ++entry);
   expect(() => set({}, 't')).toThrow();
@@ -166,6 +168,9 @@ it('accepts a local worker reply but rejects a router reply and a foreign approv
   while (foreign <= worker) foreign = insertEntry(db, 'elsewhere', { ...sample, kind: 'user.answer' });
   const approve = (n: number) => setTaskStatus(db, 'c', 1, { status: 'done', approvalEntry: n }, 'later');
   for (const n of [router, foreign]) expect(() => approve(n)).toThrow('invalid_approval');
+  expect(workRefusalText({ kind: 'invalid_approval' })).toBe(
+    'Choose a user message, user answer, or Worker reply as approval. If the work has no approval yet, arrange independent verification before marking it done. Ask the user only when no Worker can check it independently.',
+  );
   approve(worker);
   expect(taskRow(db, 'c', 1)?.approvalEntry).toBe(worker);
 });

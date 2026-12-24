@@ -77,11 +77,12 @@ export interface ListenerState {
 }
 
 /**
- * Keeps the entrance for the other Macs listening without holding up the Server: at login the tailnet address it is
+ * Keeps an optional entrance listening without holding up the Server: at login the tailnet address it is
  * bound to may not exist yet, and a port may be held for a while. A failed attempt is logged and tried again after
  * retryMs; everything on this Mac works meanwhile.
  */
-export class DeviceEntryListener {
+export class EntryListener {
+  private readonly name: string;
   readonly server: Server | HttpsServer;
   private readonly bind: string;
   private readonly port: number;
@@ -91,8 +92,12 @@ export class DeviceEntryListener {
   private timer: NodeJS.Timeout | undefined;
   private closed = false;
 
-  constructor(server: Server | HttpsServer, options: { bind: string; port: number; retryMs: number; logger: Logger }) {
+  constructor(
+    server: Server | HttpsServer,
+    options: { name: string; bind: string; port: number; retryMs: number; logger: Logger },
+  ) {
     this.server = server;
+    this.name = options.name;
     this.bind = options.bind;
     this.port = options.port;
     this.retryMs = options.retryMs;
@@ -120,7 +125,7 @@ export class DeviceEntryListener {
       const failed = (error: NodeJS.ErrnoException) => {
         this.server.off('listening', listening);
         this.error = listenErrorCode(error, this.bind);
-        this.logger.warn('device entrance is not listening, trying again', {
+        this.logger.warn(this.name + ' entrance is not listening, trying again', {
           bind: this.bind,
           port: this.port,
           error: this.error,
@@ -132,7 +137,10 @@ export class DeviceEntryListener {
       const listening = () => {
         this.server.off('error', failed);
         this.error = null;
-        this.logger.info('device entrance is listening', { bind: this.bind, port: (this.server.address() as AddressInfo).port });
+        this.logger.info(this.name + ' entrance is listening', {
+          bind: this.bind,
+          port: (this.server.address() as AddressInfo).port,
+        });
         resolve();
       };
       this.server.once('error', failed);

@@ -130,8 +130,9 @@ interface Machine {
 }
 
 /**
- * A new Mac: an empty HOME, the system tools, and a curl that notes what it was asked for. The
- * script runs the way the pairing command runs it: `curl … | sh -s -- <code>`.
+ * A new Mac: an empty HOME, the system tools, macOS 15.0 unless `env.MACOS` says otherwise (`fail`: sw_vers does not
+ * answer), and a curl that notes what it was asked for. The script runs the way the pairing command runs it:
+ * `curl … | sh -s -- <code>`.
  */
 function machine(server: TestServer, script: string, env: Record<string, string> = {}): Machine {
   const home = temp();
@@ -142,10 +143,11 @@ function machine(server: TestServer, script: string, env: Record<string, string>
     'curl',
     '#!/bin/sh\nfor arg in "$@"; do case "$arg" in http*) printf \'%s\\n\' "$arg" >> "$HOME/curl-urls";; esac; done\nexec /usr/bin/curl "$@"\n',
   );
+  binary(bin, 'sw_vers', '#!/bin/sh\n[ "$MACOS" != fail ] || exit 1\nprintf \'%s\\n\' "$MACOS"\n');
   return {
     home,
     bin,
-    run: (...args) => sh(script, args, { HOME: home, PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, ...env }),
+    run: (...args) => sh(script, args, { HOME: home, PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, MACOS: '15.0', ...env }),
     downloads: () =>
       existsSync(join(home, 'curl-urls')) ? readFileSync(join(home, 'curl-urls'), 'utf8').trim().split('\n') : [],
   };
@@ -187,6 +189,35 @@ describe.skipIf(!DARWIN_ARM64)('安装脚本', () => {
       `VIBENCH_HOME=${mac.home}/.vibench service install`,
     ]);
     expect(result.stdout).toContain(`${mac.home}/.vibench/logs/dispatcher.stderr.log`);
+  });
+
+  it.each([
+    ['14.8.3', 'Vibench requires macOS 15 or later; this Mac runs macOS 14.8.3'],
+    ['9.0', 'Vibench requires macOS 15 or later; this Mac runs macOS 9.0'],
+    ['fail', 'Vibench requires macOS 15 or later; could not read the version of this Mac (sw_vers -productVersion: "")'],
+    ['v27', 'Vibench requires macOS 15 or later; could not read the version of this Mac (sw_vers -productVersion: "v27")'],
+  ])('macOS %s：配对和 --cli-only 都拒绝，什么都不下载，已装的不动', async (macos, message) => {
+    const server = await serving(CLI_BYTES);
+    const mac = machine(server, await installScript(server), { MACOS: macos });
+    for (const arg of ['ABCD-EFGH', '--cli-only']) {
+      const result = await mac.run(arg);
+      expect(result).toEqual({ status: 1, stdout: '', stderr: `${message}\n` });
+      expect(existsSync(join(mac.home, '.vibench'))).toBe(false);
+    }
+    mkdirSync(join(mac.home, '.vibench/bin'), { recursive: true });
+    writeFileSync(join(mac.home, '.vibench/bin/vibench'), 'old cli', { mode: 0o755 });
+    expect((await mac.run('--cli-only')).status).toBe(1);
+    expect(readdirSync(join(mac.home, '.vibench/bin'))).toEqual(['vibench']);
+    expect(readFileSync(join(mac.home, '.vibench/bin/vibench'), 'utf8')).toBe('old cli');
+    expect(mac.downloads()).toEqual([]);
+  });
+
+  it.each(['15', '15.8.3', '26.6.1', '27.3.2'])('macOS %s：照常安装', async (macos) => {
+    const server = await serving(CLI_BYTES);
+    const mac = machine(server, await installScript(server), { MACOS: macos });
+    const result = await mac.run('--cli-only');
+    expect(result.status, result.stderr).toBe(0);
+    expect(readFileSync(join(mac.home, '.vibench/bin/vibench'), 'utf8')).toBe(CLI_BYTES);
   });
 
   it('设了 VIBENCH_HOME：Dispatcher 和 CLI 装在它的 bin 下，pair、service install 带着它，$HOME/.vibench 不建', async () => {

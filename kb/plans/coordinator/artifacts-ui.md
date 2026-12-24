@@ -69,7 +69,7 @@ Artifacts · 9                  按时间 · 按类型
   - 从文字里写的 `A3`：全部 Artifact，停在 A3。
 - **按类型显示**：
   - HTML：渲染成页面，放在沙箱里（脚本能跑，碰不到 Vibench 的页面和登录）。
-  - Markdown：排好版。里面的图片不加载，只显示它的说明文字；链接在新标签页打开。
+  - Markdown：排好版。里面的图片不加载，只显示它的说明文字；链接在新标签页打开。Artifact 带了文件以后（[artifact-bundles.md](../2026-12-21-worker-questions-and-artifact-loop/artifact-bundles.md)），同组的图片显示、链到同组文件的在查看器里打开，见 `kb/docs/coordinator/ui/02-work.md`「看文件：查看器」。
   - 图片：按窗口大小显示。
   - diff（`.diff`、`.patch`）：等宽，加的行、删的行、区块头各一种颜色。
   - 其余文本（日志、JSON、代码）：等宽原样。
@@ -257,7 +257,7 @@ export const OpenFiles: Context<((files: readonly CoordinatorAttachment[], index
 
 - **查看器的样子和 Coordinator 页面不是一套**（应用的样式对 `.crd` 的灰度）。按「优先复用」接受，画布补的时候再定要不要改。
 - **被拒的 `submit_artifact` 在 Thread 上看不到了**。Worker 自己看得到拒绝并会在回复里说明（提示词要求的）；用户在它的 session 里看得到那次调用。打断之后迟到的提交只出现在左栏和 session 里，那个回合的回复下面没有它（`artifacts.md`「MCP 实测之后定的」已接受）。
-- **Markdown 是 Agent 写的内容**：不渲染原始 HTML（`react-markdown` 默认不渲染，不加 `rehype-raw`），图片不加载，链接用现有的 `ExternalLink`。托管页面上不能因此出现指向主机的 `<img>`、`<a>`。
+- **Markdown 是 Agent 写的内容**：不渲染原始 HTML（`react-markdown` 默认不渲染，不加 `rehype-raw`），图片不加载，链接用现有的 `ExternalLink`。例外只有 Artifact 带的同组文件：图片按它的 `fileId` 读，链接在查看器里打开（`lib/artifact-bundle.ts`），网上的图片仍不加载。托管页面上不能因此出现指向主机的 `<img>`、`<a>`。
 - **「新标签页打开」HTML**（只在本机页面）：新标签页里是同源的地址，靠 Server 的响应头挡着脚本（`apps/server/src/http/file-headers.ts` 的 `Content-Security-Policy: sandbox …`）。两条路由都走 `FileServer.serveFile`，实现时用 curl 对一遍 Coordinator 的路由确实带着这个头（带登录 cookie 和 query 里的版本），记进总结。
 - **托管**：Coordinator 的文件经隧道读没有实测过（隧道放行全部 `/api/*`，代码路径和 Issue 的一样，只是地址不同）。实现后用 `pnpm stack up --hosted` 真实看一遍；不为它加新的托管 e2e（那要往主机的库里造 Coordinator 和 Artifact 的行），上线后的冒烟由 rl-att-ship 做。
 - **本机页面图片读不到的提示对 Issue 的文件也生效**（`FileBody` 是共用的）：破图变成「读不到这个文件」和再试一次。这是这一轮对 Issue 查看器唯一看得见的变化。

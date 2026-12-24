@@ -2,9 +2,9 @@
 // Server, relay script and Dispatcher, as real service-run processes, then the browser on the setup guide. Running
 // it again skips what is done and asks nothing; skipped steps are asked again; a missing name, an existing account,
 // a taken port and the adoption of live's device each say what to do.
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createServer } from 'node:net';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   initialConfig,
@@ -16,13 +16,22 @@ import {
 } from '../../src/admin/config.ts';
 import { pathSnapshot } from '../../src/admin/services.ts';
 import { portlessStep, setup, type SetupRecord } from '../../src/admin/setup.ts';
-import { fixedSystem, testContext } from './support/context.ts';
+import { fixedSystem, SW_VERS, testContext } from './support/context.ts';
 import { buildPackage, freePorts, installFake, writeTestConfig } from './support/fake-package.ts';
 import { tempDir } from '../support/run.ts';
 
 const work = tempDir('vb-setup-');
 afterAll(() => work.remove());
 let count = 0;
+
+/** The Claude proxy of these tests, a port that only listens: the launcher waits for it before the Dispatcher starts. */
+const proxy = createServer((socket) => socket.destroy());
+let claudeProxy: string;
+beforeAll(async () => {
+  await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+  claudeProxy = `http://127.0.0.1:${(proxy.address() as { port: number }).port}`;
+});
+afterAll(() => void proxy.close());
 
 /** `portless list` as setup runs it (NO_COLOR=1), with nothing registered. */
 const LIST = '/usr/bin/env NO_COLOR=1 /opt/portless list';
@@ -58,6 +67,8 @@ const opsLog = (home: string) =>
         .split('\n')
         .map((line) => JSON.parse(line) as { script: string; args: string[]; stdin: string })
     : [];
+/** The accounts setup made: the set-user calls that are not `--show`, which only reads the name. */
+const accounts = (home: string) => opsLog(home).filter((op) => op.script === 'set-user' && op.args[0] !== '--show');
 const pairCodes = (home: string) =>
   existsSync(join(home, 'run', 'fake-pair-codes.log'))
     ? readFileSync(join(home, 'run', 'fake-pair-codes.log'), 'utf8')
@@ -67,6 +78,26 @@ const pairCodes = (home: string) =>
     : [];
 
 describe.concurrent('vibench setup', () => {
+  test('below macOS 15, or when the version cannot be read: refused before anything is asked or written', async () => {
+    const host = await freshHost();
+    try {
+      const tree = () => readdirSync(host.home, { recursive: true }).sort();
+      const before = tree();
+      for (const [answer, message] of [
+        ['14.8.3', 'Vibench 需要 macOS 15 或更新版本，这台是 macOS 14.8.3'],
+        [null, '读不出这台 Mac 的系统版本（sw_vers -productVersion 输出「」），Vibench 需要 macOS 15 或更新版本'],
+      ] as const) {
+        host.ctx.system = fixedSystem({ outputs: { [SW_VERS]: answer } });
+        await expect(setup(host.ctx, { yes: false })).rejects.toThrow(new Error(message));
+      }
+      expect(tree()).toEqual(before);
+      expect(host.io.stdout).toBe('');
+      expect(host.ctx.services.loaded('server')).toBe(false);
+    } finally {
+      await host.services.stopAll();
+    }
+  });
+
   test('the first run does every step and opens the guide; the second skips what is done and asks nothing', async () => {
     const invite = 'vb_2x4y6z8a0b1c2d3e4f5g6h7j8k';
     const host = await freshHost({
@@ -86,7 +117,11 @@ describe.concurrent('vibench setup', () => {
       expect(config['server.secure_cookie']).toBe(true);
       expect(String(config['secrets.agent_key'])).toMatch(/^[A-Za-z0-9_-]{43}$/);
       const ops = opsLog(host.home);
-      expect(ops.find((op) => op.script === 'set-user')).toMatchObject({ args: ['me'], stdin: 'password1\n' });
+      expect(accounts(host.home)).toMatchObject([{ args: ['me'], stdin: 'password1\n' }]);
+      // Whose name and password these are, said once and before the name is asked for.
+      const local = '这组用户名和密码只保存在这台 Mac 上，只用来登录这台 Mac 的 Vibench 网页，和别的 Mac 无关。\n';
+      expect(host.io.stdout.split(local)).toHaveLength(2);
+      expect(host.io.stdout.split(local)[0]).not.toContain('账号 me 已设置');
       expect(ops.find((op) => op.args[0] === 'join')).toMatchObject({
         args: ['join', '--invite-stdin'],
         stdin: invite,
@@ -122,13 +157,14 @@ describe.concurrent('vibench setup', () => {
       const opened = host.system.ran.length;
       await setup(again.ctx, { yes: false });
       expect(again.io.asked).toEqual([]);
-      expect(again.io.stdout).toContain('已经设置过（me）');
+      expect(again.io.stdout).toContain('这台 Mac 已经有账号，用户名：me。重设密码：vibench user me\n');
+      expect(again.io.stdout).not.toContain('这组用户名和密码');
       expect(again.io.stdout).toContain('已经加入了');
       expect(again.io.stdout).toContain('已经配对过了');
       // Over SSH the browser would open on a screen nobody is at: the address alone.
       expect(again.io.stdout).toContain('https://vibench.localhost/welcome');
       expect(host.system.ran.slice(opened).some((command) => command.startsWith('/usr/bin/open'))).toBe(false);
-      expect(opsLog(host.home).filter((op) => op.script === 'set-user')).toHaveLength(1);
+      expect(accounts(host.home)).toHaveLength(1);
       expect(pairCodes(host.home)).toHaveLength(1);
       // Nothing changed: neither service was started again.
       expect(host.services.starts).toEqual({ server: 1, dispatcher: 1 });
@@ -140,13 +176,13 @@ describe.concurrent('vibench setup', () => {
   test('the account is asked for until there is a name; a skipped relay is asked again', async () => {
     const host = await freshHost({ answers: ['', ' ', 'me', 'password1', 'password1', '3'] });
     try {
-      await setup(host.ctx, { yes: false, claudeProxy: 'http://127.0.0.1:7897' });
+      await setup(host.ctx, { yes: false, claudeProxy });
       expect(host.io.asked.filter((question) => question.includes('用户名'))).toHaveLength(3);
       expect(host.io.stdout).toContain('没有账号就登不进网页');
-      expect(opsLog(host.home).find((op) => op.script === 'set-user')).toMatchObject({ args: ['me'] });
+      expect(accounts(host.home)).toMatchObject([{ args: ['me'] }]);
       expect(host.io.stdout).toContain('跳过了。以后用 vibench relay join 加入');
       expect(host.io.stdout).toContain(`http://127.0.0.1:${host.ports[1]}/welcome`);
-      expect(readDispatcherToml(host.ctx.paths.dispatcherToml)?.claude_proxy).toBe('http://127.0.0.1:7897');
+      expect(readDispatcherToml(host.ctx.paths.dispatcherToml)?.claude_proxy).toBe(claudeProxy);
       const again = testContext(host.home, {
         osHome: host.osHome,
         services: host.services,
@@ -166,7 +202,7 @@ describe.concurrent('vibench setup', () => {
   test('a refused invite stops setup with the whole message; running it again asks for the invite again', async () => {
     const host = await freshHost({ answers: ['', 'me', 'password1', 'password1', '1', 'REFUSED-FULL'] });
     try {
-      const failure = await setup(host.ctx, { yes: false, claudeProxy: 'http://127.0.0.1:7897' }).catch((e: Error) => e);
+      const failure = await setup(host.ctx, { yes: false, claudeProxy }).catch((e: Error) => e);
       expect(failure).toBeInstanceOf(Error);
       expect((failure as Error).message).toContain('加入中转失败：中转已满，这次没有用掉准入码。你已排队，轮到你时会发邮件。');
       expect((failure as Error).message).toContain('查看申请  https://vibench.dev/survey#status');
@@ -178,7 +214,7 @@ describe.concurrent('vibench setup', () => {
         system: host.system,
         answers: ['1', 'INVITE-OK'],
       });
-      await setup(again.ctx, { yes: false, claudeProxy: 'http://127.0.0.1:7897' });
+      await setup(again.ctx, { yes: false, claudeProxy });
       expect(again.io.asked.filter((question) => question.includes('准入码'))).toHaveLength(2);
       expect(again.io.stdout).toContain('已加入');
     } finally {
@@ -196,14 +232,17 @@ describe.concurrent('vibench setup', () => {
     }
   }, 30_000);
 
-  test('a host that already has an account keeps it', async () => {
-    const host = await freshHost({ answers: ['me', 'password1', 'password1', '3', ''] });
+  test('a host that already has an account keeps it: shows the name it has now, not the one setup once wrote down', async () => {
+    const host = await freshHost({ answers: ['3', ''] });
     try {
       mkdirSync(join(host.home, 'run'), { recursive: true });
-      writeFileSync(join(host.home, 'run', 'fake-user'), 'someone-else');
+      writeFileSync(join(host.home, 'run', 'fake-user'), 'bob');
+      writeFileSync(join(host.home, 'run', 'setup.json'), JSON.stringify({ user: 'alice' }));
       await setup(host.ctx, { yes: false });
-      expect(host.io.stdout).toContain('这台主机已经有账号了，没有改它');
-      expect(JSON.parse(readFileSync(join(host.home, 'run', 'setup.json'), 'utf8')).user).toBeNull();
+      expect(host.io.stdout).toContain('这台 Mac 已经有账号，用户名：bob。重设密码：vibench user bob\n');
+      expect(host.io.stdout).not.toContain('alice');
+      expect(host.io.asked.filter((question) => /用户名|密码/.test(question))).toEqual([]);
+      expect(accounts(host.home)).toEqual([]);
     } finally {
       await host.services.stopAll();
     }
@@ -229,7 +268,7 @@ describe.concurrent('vibench setup', () => {
     try {
       writeFileSync(
         host.ctx.paths.dispatcherToml,
-        'server_url = "http://127.0.0.1:4630"\ntoken = "shared-secret"\ndispatcher_id = "dsp_live"\nherdr = true\nclaude_proxy = "http://127.0.0.1:7897"\n',
+        `server_url = "http://127.0.0.1:4630"\ntoken = "shared-secret"\ndispatcher_id = "dsp_live"\nherdr = true\nclaude_proxy = "${claudeProxy}"\n`,
         { mode: 0o600 },
       );
       await setup(host.ctx, { yes: false, adoptDevice: 'dsp_live' });
@@ -238,7 +277,7 @@ describe.concurrent('vibench setup', () => {
       expect(readDispatcherToml(host.ctx.paths.dispatcherToml)).toMatchObject({
         token: 'tok_CODE-1234',
         herdr: true,
-        claude_proxy: 'http://127.0.0.1:7897',
+        claude_proxy: claudeProxy,
       });
       expect(host.io.stdout).toContain('已重新配对，沿用设备 dsp_live');
       // claude_proxy was set: not asked.

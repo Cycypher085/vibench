@@ -121,7 +121,8 @@ export type { Draft, DraftInput } from './sessions/drafts.ts';
 // values, formats the times and gives the batch's tag suffix. Its verbatim snapshots are in
 // packages/coordinator/test/messages/.
 
-export { batchEntryText, composeDoneCalls, composeRouterBatch } from './coordinator/batch.ts';
+export { composePointedMessage } from './coordinator/pointed-message.ts';
+export { batchEntryText, composeDoneCalls, composeRouterBatch, deviceRestarted } from './coordinator/batch.ts';
 export type {
   RouterBatchEntry,
   RouterBatchEntryHeader,
@@ -148,16 +149,24 @@ export {
 export type { BriefBlockHeader, BriefInput, BriefSection } from './coordinator/brief.ts';
 export type { RouterStatusInput } from './coordinator/status.ts';
 export { WORKER_ROLES, workerRoleDefinition, type WorkerRole } from './coordinator/roles.ts';
-export { BUILTIN_PREFERENCE_YAML } from './coordinator/builtin-preference.ts';
+export { BUILTIN_PREFERENCE, BUILTIN_PREFERENCE_YAML } from './coordinator/builtin-preference.ts';
 export * from './coordinator/preference.ts';
-export { approvalReminder, routerSystemPrompt } from './coordinator/router.ts';
+export { approvalReminder, proposalReminder, routerSystemPrompt } from './coordinator/router.ts';
+export * from './coordinator/reviews.ts';
 export {
   conversationIdleText,
   quietText,
   reminderDueText,
   spanText,
+  flagCheckText,
+  quotaAlertsOffText,
+  quotaAlertText,
+  quotaRecoveredText,
+  taskCheckText,
   workerIdleText,
   workerStalledText,
+  workerWaitCheck,
+  workerWaitCheckText,
 } from './coordinator/clocks.ts';
 export {
   DIRECT_TALK_TEXT,
@@ -169,10 +178,14 @@ export {
   interruptRequestedText,
   questionsCancelledText,
 } from './coordinator/direct.ts';
-export type { QuietInput, WorkerIdleInput, WorkerStalledInput } from './coordinator/clocks.ts';
+export type { FlagCheckInput, QuietInput, TaskCheckInput, WorkerIdleInput, WorkerStalledInput } from './coordinator/clocks.ts';
 export {
+  LIST_ERRORS,
   ROUTER_TOOL_TEXT,
+  SEARCH_ERRORS,
   composeDecisionRecorded,
+  muteCheckReceipt,
+  muteReasonError,
   reminderCancelledText,
   reminderSetText,
   reminderTextError,
@@ -218,6 +231,7 @@ export * from './coordinator/issues.ts';
 export * from './coordinator/worker.ts';
 export {
   boardGroups,
+  proposedHeading,
   composeBoardList,
   finishedTasksNote,
   composeReminderList,
@@ -225,13 +239,24 @@ export {
   taskApprovalWarning,
   taskNotesText,
 } from './coordinator/board.ts';
+export { type QuotedEntry, withQuotes } from './coordinator/quotes.ts';
 export * from './coordinator/work-tools.ts';
 export * from './coordinator/artifacts.ts';
+export * from './coordinator/acceptance-page.ts';
 export * from './coordinator/recap.ts';
 export * from './coordinator/overview-card.ts';
 export * from './coordinator/report-labels.ts';
 
 export { foldHead, foldText, needsFold, type FoldLimits } from './fold.ts';
 
-export { threadEntry, threadGuide, type ThreadEntry } from './coordinator/thread.ts';
-export { backgroundFields, waitingText } from './coordinator/background.ts';
+export { fromCoordinator, threadEntry, threadGuide, type ThreadEntry, type ThreadOf } from './coordinator/thread.ts';
+export { composeProjectSearch, composeSearch } from './coordinator/search.ts';
+export type {
+  ProjectSearchInput,
+  ProjectSearchPlace,
+  SearchInput as ThreadSearchInput,
+  SearchLine,
+} from './coordinator/search.ts';
+/** What is written for a Question without an answer. */
+export { NO_ANSWER } from './blocks/answers.ts';
+export { backgroundFields, processText, waitingText } from './coordinator/background.ts';

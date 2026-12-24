@@ -2,6 +2,7 @@ import { describe, expect, it } from '@vibench/test-kit';
 import { claude } from '@vibench/sessions/testing';
 import { insertReminder } from '../src/store.ts';
 import type { QuietContent } from '../src/types.ts';
+import { changeFacts } from './support/facts.ts';
 import { FakeDeviceFiles, FakeFiles } from './support/files.ts';
 import { ScriptedRouter } from './support/scripted-router.ts';
 import { seam, type WorldOptions } from './support/world.ts';
@@ -29,6 +30,7 @@ async function still(options: WorldOptions = {}) {
       stallSilentMs: FAR,
       stallTurnMs: FAR,
       questionRemindMs: FAR,
+      taskCheckMs: FAR,
       deviceFiles: device,
       files,
       ...options,
@@ -72,7 +74,7 @@ async function still(options: WorldOptions = {}) {
 describe('the quiet', () => {
   it('an open blocking Flag holds the quiet clock', async () => {
     const { call, w, quiets } = await still();
-    expect(call('open_flag', { title: 'Enable access', impact: 'Blocked', blocking: true }).ok).toBe(true);
+    expect(call('open_flag', { title: 'Enable access', impact: 'Blocked', blocking: true, links: ['T1'] }).ok).toBe(true);
     await w.tick(0);
     await w.tick(QUIET);
     expect(quiets()).toEqual([]);
@@ -80,7 +82,7 @@ describe('the quiet', () => {
 
   it('closing the blocking Flag starts a fresh span even with a nonblocking Flag open', async () => {
     const { call, w, quiets } = await still();
-    expect(call('open_flag', { title: 'Enable access', impact: 'Blocked', blocking: true }).ok).toBe(true);
+    expect(call('open_flag', { title: 'Enable access', impact: 'Blocked', blocking: true, links: ['T1'] }).ok).toBe(true);
     expect(call('open_flag', { title: 'Notice', impact: 'Minor', blocking: false }).ok).toBe(true);
     await w.tick(0);
     await w.tick(QUIET / 2);
@@ -90,6 +92,39 @@ describe('the quiet', () => {
     expect(quiets()).toEqual([]);
     await w.tick(1);
     expect(quiets()).toHaveLength(1);
+  });
+
+  it('a muted Task holds it: the Router said the wait is as it should be; from the end of the mute, a fresh span', async () => {
+    const { call, w, quiets } = await still();
+    expect(call('mute_check', { id: 'T2', minutes: 60, reason: 'Upstream releases then.' }).ok).toBe(true);
+    await w.tick(0);
+    await w.tick(60 * MIN - 1);
+    expect(quiets()).toEqual([]);
+    await w.tick(1);
+    await w.tick(QUIET - 1);
+    expect(quiets()).toEqual([]);
+    await w.tick(1);
+    expect(quiets()).toHaveLength(1);
+  });
+
+  it('a muted Task that is done holds nothing', async () => {
+    const { call, w, quiets } = await still();
+    expect(call('mute_check', { id: 'T2', minutes: 600, reason: 'Upstream releases then.' }).ok).toBe(true);
+    expect(call('drop_task', { id: 'T2' }).ok).toBe(true);
+    await w.tick(0);
+    await w.tick(QUIET);
+    expect(quiets()).toHaveLength(1);
+  });
+
+  it('the check of the Tasks (task-check.ts) stirs nothing: the quiet goes on with its own count', async () => {
+    const { w, answer, quiets } = await still({ taskCheckMs: 20 * MIN });
+    await w.tick(0);
+    for (let minute = 1; minute <= 60; minute++) {
+      await w.tick(MIN);
+      await answer();
+    }
+    // At 8, 24 and 56 minutes, each a round later than the Router was done; told of its Tasks at 20 and 60.
+    expect(quiets().map((q) => q.content.count)).toEqual([1, 2, 3]);
   });
 
   it('the last Worker archived, Tasks not done: the Router woken once the span is over', async () => {
@@ -306,12 +341,7 @@ describe('the quiet', () => {
     const { sessionId, finish } = await s.worker();
     s.w.hold();
     await finish();
-    const api = s.w.host.sessions!;
-    const { get } = api;
-    api.get = (sid, tx) => {
-      const facts = get(sid, tx);
-      return sid === sessionId && facts ? { ...facts, dead: true, status: 'ended' } : facts;
-    };
+    changeFacts(s.w.host.sessions!, (_, sid) => (sid === sessionId ? { dead: true, status: 'ended' } : {}));
     expect(s.w.coordinators.worker(s.id, name)).toMatchObject({ state: { state: 'error' }, replyInFlight: false });
     await s.w.tick(0);
     await s.w.tick(QUIET);

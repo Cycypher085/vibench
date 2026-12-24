@@ -1,6 +1,6 @@
 import { useContext } from 'react';
 import { IssueProject, OpenIssueDialog } from './open-issue.ts';
-import { useIssues } from '../../app/queries.ts';
+import { useIssueRefs } from '../../app/queries.ts';
 import { type IssueCall, issueCallWords, type IssueTarget, issueTarget } from '../../lib/coordinator-issue-card.ts';
 import type { ThreadEntry } from '../../lib/coordinator-thread.ts';
 import { When } from './thread-time.tsx';
@@ -26,7 +26,7 @@ export function IssueCallCard(props: CardProps) {
 }
 
 function Linked({ project, ...props }: CardProps & { project: string }) {
-  const issues = useIssues(project);
+  const issues = useIssueRefs(project);
   return <Card {...props} target={issueTarget(props.call.n, issues.data)} />;
 }
 

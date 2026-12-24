@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { Link } from 'react-router';
+import { paths } from '@/app/paths.ts';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { type AgentDirectory, AgentPicker } from '@/features/agents/AgentPicker.tsx';
 import { EffortGauge } from '@/features/agents/EffortGauge.tsx';
@@ -123,6 +125,9 @@ export function CoordinatorModelPicker({
             onChoose(next ? { agent: next.agent, model: next.model, effort: next.effort ?? null } : undefined);
           }}
         />
+        <p className="model-foot">
+          没看到新出的模型？到<Link to={paths.models()}>模型页面</Link>更新或刷新
+        </p>
       </PopoverContent>
     </Popover>
   );

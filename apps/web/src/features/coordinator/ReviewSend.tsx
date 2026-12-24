@@ -1,0 +1,348 @@
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { AlertDialog } from 'radix-ui';
+import { type ReactNode, useState } from 'react';
+import { useAcceptancePage } from '@/app/coordinator-queries.ts';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx';
+import type { CoordinatorArtifact } from '@/lib/api/types.ts';
+import { type AnnotationDraft, byFile, draftHold, inTextOrder } from '@/lib/coordinator-annotations.ts';
+import { artifactId } from '@/lib/coordinator-artifacts.ts';
+import { fileCount, leaveWords, pileMark, sendTip, sendWords } from '@/lib/coordinator-reviews.ts';
+import { isBlank } from '@/lib/forms.ts';
+import { HoverTip } from './HoverTip.tsx';
+import { PhoneSheet } from './PhoneSheet.tsx';
+import { ReviewIcon } from './ReviewIcon.tsx';
+import { Did } from './ReviewViewer.tsx';
+import type { Reviewing } from './use-reviewing.ts';
+import './annotations.css';
+import './review.css';
+
+// Sending what was done with the files opened together (kb/docs/coordinator/ui/02-work.md「审阅一个文件」): one press, one
+// message. Review lists what goes and what does not; with one file there is no Review, only Send. At the end of the head
+// on the desktop, at the bottom of a phone. Closed with something not sent, the viewer asks.
+
+/** From one file to the next, where they were not asked for together: no tabs then. */
+export interface Steps {
+  at: number;
+  count: number;
+  go: (at: number) => void;
+}
+
+function Step({ steps: { at, count, go } }: { steps: Steps }) {
+  return (
+    <span className="rv-step">
+      <button type="button" className="rv-x" aria-label="上一个文件" onClick={() => go((at + count - 1) % count)}>
+        <ChevronLeft aria-hidden />
+      </button>
+      {at + 1} / {count}
+      <button type="button" className="rv-x" aria-label="下一个文件" onClick={() => go((at + 1) % count)}>
+        <ChevronRight aria-hidden />
+      </button>
+    </span>
+  );
+}
+
+/** Grey with nothing to send, outlined in black with something, black with all of it. `last`: it stands in a box. */
+function SendButton({
+  reviewing: { pile, actions, sending, send },
+  last = false,
+  className = '',
+  onSend,
+}: {
+  reviewing: Reviewing;
+  last?: boolean;
+  className?: string;
+  onSend?: () => void;
+}) {
+  const off = pile.going.length === 0 || pile.hold !== null || sending;
+  const look = off ? '' : last || pile.done ? ' solid' : ' some';
+  const tip = sending ? '' : sendTip(pile, actions.lgtm);
+  return (
+    <HoverTip tip={tip} align="end">
+      {/* A button that cannot be pressed is told nothing of the mouse. */}
+      <span className="rv-tipped">
+        <button
+          type="button"
+          className={`rv-b send${look}${className}`}
+          disabled={off}
+          onClick={() => {
+            onSend?.();
+            send();
+          }}
+        >
+          {sending ? '正在发送' : sendWords(pile)}
+        </button>
+      </span>
+    </HoverTip>
+  );
+}
+
+/** What stands at the end of the head on the desktop. */
+export function ReviewSend({
+  coordinatorId,
+  reviewing,
+  steps,
+  sends,
+  onVersion,
+}: {
+  coordinatorId: string;
+  reviewing: Reviewing;
+  steps: Steps | null;
+  /** Something can be: not once the Coordinator ended. */
+  sends: boolean;
+  onVersion: (id: string) => void;
+}) {
+  const { pile } = reviewing;
+  const [open, setOpen] = useState(false);
+  const off = pile.going.length === 0;
+  if (!sends) return steps ? <Step steps={steps} /> : null;
+  return (
+    <>
+      {steps ? <Step steps={steps} /> : null}
+      {pile.solo ? null : (
+        <Popover open={open && !off} onOpenChange={setOpen}>
+          <HoverTip tip={open ? '' : off ? '先处理一份' : '看看每一份要发什么'} align="end">
+            <span className="rv-tipped">
+              <PopoverTrigger className="rv-b review" disabled={off}>
+                Review
+              </PopoverTrigger>
+            </span>
+          </HoverTip>
+          <PopoverContent
+            align="end"
+            sideOffset={8}
+            collisionPadding={16}
+            aria-label={TITLE}
+            className="an rv-pop rv-rev"
+          >
+            <p className="title">{TITLE}</p>
+            <ReviewList
+              coordinatorId={coordinatorId}
+              reviewing={reviewing}
+              onVersion={onVersion}
+              onPicked={() => setOpen(false)}
+            />
+            <div className="foot">
+              <SendButton reviewing={reviewing} last onSend={() => setOpen(false)} />
+            </div>
+          </PopoverContent>
+        </Popover>
+      )}
+      <SendButton reviewing={reviewing} />
+    </>
+  );
+}
+
+const TITLE = '要发给 Coordinator 的';
+
+/** The bottom of a phone, in two parts: what is done with this file (`children`), and what is to be sent. */
+export function ReviewBar({
+  coordinatorId,
+  reviewing,
+  steps,
+  sends,
+  onVersion,
+  children,
+}: {
+  coordinatorId: string;
+  reviewing: Reviewing;
+  steps: Steps | null;
+  sends: boolean;
+  onVersion: (id: string) => void;
+  children: ReactNode;
+}) {
+  const { pile } = reviewing;
+  const [open, setOpen] = useState(false);
+  const count = fileCount([...pile.going, ...pile.later]);
+  if (!sends) return <footer className="rv-bar">{steps ? <Step steps={steps} /> : null}</footer>;
+  return (
+    <footer className="rv-bar">
+      {steps ? <Step steps={steps} /> : null}
+      {children || <span className="rv-dec none" />}
+      {pile.solo ? (
+        <SendButton reviewing={reviewing} className=" end" />
+      ) : (
+        <button
+          type="button"
+          className={`rv-b end review${pile.done ? ' solid' : ''}`}
+          aria-label={count > 0 ? `Review，${count} 份处理了没发` : 'Review，还没有处理过的'}
+          disabled={count === 0}
+          onClick={() => setOpen(true)}
+        >
+          Review{count > 0 ? <span className="count">{count}</span> : null}
+        </button>
+      )}
+      <PhoneSheet
+        title={TITLE}
+        open={open && count > 0}
+        onClose={() => setOpen(false)}
+        foot={<SendButton reviewing={reviewing} last onSend={() => setOpen(false)} />}
+      >
+        <ReviewList
+          coordinatorId={coordinatorId}
+          reviewing={reviewing}
+          onVersion={onVersion}
+          onPicked={() => setOpen(false)}
+        />
+      </PhoneSheet>
+    </footer>
+  );
+}
+
+/** What goes, then what does not: a row a file, which goes back to it. */
+function ReviewList({
+  coordinatorId,
+  reviewing: { pile, tabs, go },
+  onVersion,
+  onPicked,
+}: {
+  coordinatorId: string;
+  reviewing: Reviewing;
+  onVersion: (id: string) => void;
+  onPicked: () => void;
+}) {
+  const row = (artifact: CoordinatorArtifact, draft?: AnnotationDraft) => (
+    <Row
+      key={artifactId(artifact)}
+      coordinatorId={coordinatorId}
+      artifact={artifact}
+      draft={draft}
+      onPick={() => {
+        onPicked();
+        const at = tabs?.findIndex((tab) => tab.artifact.n === artifact.n) ?? -1;
+        if (tabs?.[at]?.shown) onVersion(artifactId(artifact));
+        else go(at);
+      }}
+    />
+  );
+  return (
+    <div className="rows">
+      {pile.going.map(({ artifact, draft }) => row(artifact, draft))}
+      {pile.later.length > 0 ? <p className="apart">这次放不下，发完再发</p> : null}
+      {pile.later.map(({ artifact, draft }) => row(artifact, draft))}
+      {pile.undone.length > 0 ? <p className="apart">还没处理，这次不发</p> : null}
+      {pile.undone.map((artifact) => row(artifact))}
+    </div>
+  );
+}
+
+/** `draft`: what goes with it; without it nothing was done. */
+function Row({
+  coordinatorId,
+  artifact,
+  draft,
+  onPick,
+}: {
+  coordinatorId: string;
+  artifact: CoordinatorArtifact;
+  draft?: AnnotationDraft;
+  onPick: () => void;
+}) {
+  const hold = draft && draftHold(draft);
+  const mark = draft && pileMark(draft, null);
+  return (
+    <button type="button" className={`r${draft ? '' : ' none'}`} onClick={onPick}>
+      <span className="top">
+        <ReviewIcon state={mark?.state ?? 'waiting'} unsent={!!mark} named />
+        <span className="num">{artifactId(artifact)}</span>
+        <span className="tt">{artifact.title}</span>
+        {draft ? <Did draft={draft} /> : null}
+        <ChevronRight aria-hidden />
+      </span>
+      {hold ? <span className="an-hold">{hold}</span> : null}
+      {draft ? <Said coordinatorId={coordinatorId} artifact={artifactId(artifact)} draft={draft} /> : null}
+    </button>
+  );
+}
+
+/**
+ * The user's own words: what goes along with shelving it, or each comment under what it is on. The first on each file
+ * that came along has that file's path over it.
+ */
+function Said({ coordinatorId, artifact, draft }: { coordinatorId: string; artifact: string; draft: AnnotationDraft }) {
+  const { verdict, why, annotations, items, words } = draft;
+  const page = useAcceptancePage(coordinatorId, items.length > 0 ? artifact : undefined);
+  const titled = (item: string) => page.data?.page.items.find(({ id }) => id === item)?.title ?? item;
+  const said: { id: string; file?: string; quote: string | null; text: string }[] =
+    verdict === 'shelved'
+      ? [{ id: 'why', quote: null, text: why }]
+      : [
+          ...items.map(({ id, item, text }) => ({ id, quote: titled(item), text })),
+          ...byFile(inTextOrder(annotations)).flatMap(({ file, annotations }) =>
+            annotations.map(({ id, quote, text }, at) => ({ id, file: at === 0 ? file : undefined, quote, text })),
+          ),
+          { id: 'words', quote: null, text: words },
+        ];
+  const shown = said.filter(({ text }) => !isBlank(text));
+  if (shown.length === 0) return null;
+  return (
+    <span className="said-list">
+      {shown.map(({ id, file, quote, text }) => (
+        <span key={id} className="one">
+          {file ? <span className="along">{file}</span> : null}
+          {quote === null ? null : <span className="an-quote">{quote}</span>}
+          {text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Asked as the viewer is closed with something done and not sent. `kept`: the browser holds it. */
+export function LeaveBox({
+  reviewing,
+  wide,
+  kept,
+  onLeave,
+}: {
+  reviewing: Reviewing;
+  wide: boolean;
+  kept: boolean;
+  onLeave: () => void;
+}) {
+  const { pile, leaving, stay } = reviewing;
+  // Over the viewer alone, whose colours and corners it takes.
+  const [mark, setMark] = useState<HTMLElement | null>(null);
+  const files = [...pile.going, ...pile.later];
+  return (
+    <>
+      <span ref={setMark} hidden />
+      <AlertDialog.Root open={leaving && files.length > 0} onOpenChange={(open) => !open && stay()}>
+        <AlertDialog.Portal container={mark?.closest<HTMLElement>('.rv-viewer')}>
+          <AlertDialog.Overlay className="rv-veil" onClick={stay} />
+          <AlertDialog.Content className="rv-leave">
+            <div className="top">
+              <AlertDialog.Title className="title">{files.length > 0 ? leaveWords(pile) : ''}</AlertDialog.Title>
+              {wide ? null : (
+                <button type="button" className="rv-x" aria-label="关闭" onClick={stay}>
+                  <X aria-hidden />
+                </button>
+              )}
+            </div>
+            <ul className="kept">
+              {files.map(({ artifact, draft }) => (
+                <li key={artifactId(artifact)}>
+                  <ReviewIcon state={pileMark(draft, null)!.state} unsent named />
+                  <span className="num">{artifactId(artifact)}</span>
+                  <span className="tt">{artifact.title}</span>
+                  <Did draft={draft} />
+                </li>
+              ))}
+            </ul>
+            <AlertDialog.Description className="what">
+              {kept
+                ? '先不发也不会丢，下次打开还在，只是 Coordinator 还不知道。'
+                : '浏览器没存下来，不发的话，关掉页面就没了。'}
+            </AlertDialog.Description>
+            <div className="buttons">
+              <AlertDialog.Cancel className="rv-b">接着看</AlertDialog.Cancel>
+              <button type="button" className="rv-b" onClick={onLeave}>
+                先不发
+              </button>
+              <SendButton reviewing={reviewing} last onSend={stay} />
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
+    </>
+  );
+}

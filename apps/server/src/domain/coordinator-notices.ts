@@ -4,6 +4,7 @@ import type {
   NoticeRow,
   QuestionNoticePayload,
   ReplyNoticePayload,
+  ReviewNoticePayload,
   RouterNoticePayload,
 } from '@vibench/coordinator';
 import type { PushNoticeContent } from '@vibench/http';
@@ -265,9 +266,20 @@ export class CoordinatorNotices {
           question: {
             forWorker: payload.forWorker,
             count: payload.count ?? 1,
+            files: payload.files ?? 0,
             askedEntry: payload.askedEntry,
             waitedMinutes: payload.waitedMs === undefined ? null : Math.floor(payload.waitedMs / 60_000),
           },
+        };
+      }
+      case 'review': {
+        const { artifacts } = notice.payload as ReviewNoticePayload;
+        const { id, title, forUser } = artifacts[0]!;
+        return {
+          ...base,
+          event: 'review',
+          text: title,
+          review: { count: artifacts.length, artifact: id, forUser },
         };
       }
       case 'reply': {

@@ -463,7 +463,7 @@ export const ClaudeAuthentication: Story = {
 };
 
 export const SendRefused: Story = {
-  name: '发送失败：原稿留着，说清原因',
+  name: '被主机拒绝：消息留在原处，写明原因，放回输入框后能改',
   parameters: {
     url: paths.coordinator('c-search'),
     world: coordinatorWorld({
@@ -477,9 +477,12 @@ export const SendRefused: Story = {
       'CLI 也要能搜{Enter}',
     );
     await expect(await within(page.thread).findByRole('alert', undefined, LONG)).toHaveTextContent(
-      '没发出去，原稿还在：服务器出错',
+      '没发出去：服务器出错',
     );
+    await expect(page.input()).toHaveValue('');
+    await userEvent.click(within(page.thread).getByRole('button', { name: '放回输入框' }));
     await expect(page.input()).toHaveValue('CLI 也要能搜');
+    await expect(within(page.thread).queryByRole('alert')).toBeNull();
   },
 };
 
@@ -1388,10 +1391,10 @@ export const StalledWorker: Story = {
   },
 };
 
-/** T61: one Worker just past 12 minutes after its turn ended, one past 60, both with a background task running. */
+/** T61, T243: both Workers wait for background tasks; the oldest of one has run past the first check, the other's not. */
 export const BackgroundWait: Story = {
   beforeEach: showToolsOnly,
-  name: '只剩后台任务的 Worker：列表、会话头部和 Thread 写等后台任务，超过 60 分钟时间变琥珀色，任务结束后消失',
+  name: '只剩后台任务的 Worker：列表和会话头部写等后台任务，最老的任务过了检查时间就变琥珀色，Thread 写第几次检查，任务结束后消失',
   parameters: {
     url: paths.coordinator('c-search'),
     world: searchWorld((work) => ({
@@ -1401,37 +1404,34 @@ export const BackgroundWait: Story = {
           role: 'execute',
           backgroundTasks: 1,
           lastTurnEndedAt: minutesAgo(15),
-          stalled: { line: 'silent', since: minutesAgo(15) },
         }),
         worker('perf-run', working(minutesAgo(90)), {
           role: 'verify',
           backgroundTasks: 2,
-          lastTurnEndedAt: minutesAgo(72),
-          stalled: { line: 'turn', since: minutesAgo(72) },
+          lastTurnEndedAt: minutesAgo(3),
+          stalled: { line: 'turn', since: minutesAgo(75) },
         }),
       ],
       entries: [
         ...work.entries,
         systemEvent(
           13,
-          minutesAgo(3),
+          minutesAgo(4),
           {
-            event: 'worker_stalled',
-            worker: 'search-api',
+            event: 'worker_wait_check',
+            worker: 'perf-run',
             session: 1,
-            line: 'silent',
-            since: minutesAgo(15),
-            count: 1,
-            lastOutputAt: minutesAgo(15),
-            activity: null,
-            usedTokens: null,
+            count: 2,
+            oldestSince: minutesAgo(75),
             tasks: ['T3'],
-            backgroundOnly: true,
+            backgroundTaskDetails: [
+              { description: 'Run the full suite', startedAt: minutesAgo(75), timedOut: false },
+            ],
           },
           3,
-          ['search-api', 'T3'],
+          ['perf-run', 'T3'],
         ),
-        routerReply(14, minutesAgo(2), 3, 'search-api 的全量测试还在后台跑，先等它。'),
+        routerReply(14, minutesAgo(2), 3, 'perf-run 的全量测试比平时久，已让它查原因。'),
       ],
       blocks: [...work.blocks, { n: 3, state: 'done' }],
     })),
@@ -1448,7 +1448,11 @@ export const BackgroundWait: Story = {
     await expect(long.querySelector('.amber')).toHaveTextContent(/^1 小时 \d+ 分$/);
     await expect(page.workers).not.toHaveTextContent('停滞');
     await expect(
-      await within(page.thread).findByText(line('search-api 在等后台任务，回合已结束 12 分钟'), undefined, LONG),
+      await within(page.thread).findByText(
+        line('已让 perf-run 检查后台任务（第 2 次，最老的已运行 1 小时 11 分）'),
+        undefined,
+        LONG,
+      ),
     ).toBeVisible();
     await userEvent.click(long);
     const head = page.workers.querySelector('.wd-state')!;
@@ -1466,6 +1470,73 @@ export const BackgroundWait: Story = {
       },
     }));
     await waitFor(() => expect(page.workers.querySelector('.wd-state')).not.toHaveTextContent('等后台任务'));
+  },
+};
+
+/** The Router and a Worker on Codex, neither gets an answer from the model; the Worker long enough to be stalled. */
+export const CodexRetrying: Story = {
+  beforeEach: showToolsOnly,
+  name: 'Codex 连不上网络：Thread、Worker 列表和会话末尾写正在重连和多久，模型满载另有说法，恢复后写回原样',
+  parameters: {
+    url: paths.coordinator('c-search'),
+    world: searchWorld((work) => ({
+      router: {
+        ...work.router,
+        state: 'processing',
+        since: minutesAgo(4),
+        currentBlock: 3,
+        retrying: { cause: 'unreachable', since: minutesAgo(3) },
+      },
+      workers: work.workers.map((held) =>
+        held.name === 'search-api'
+          ? worker('search-api', working(minutesAgo(20)), {
+              role: 'execute',
+              agent: 'codex',
+              model: 'gpt-6.1-sol',
+              interruptible: true,
+              activity: { text: 'commandExecution pnpm test', since: minutesAgo(15) },
+              stalled: { line: 'silent', since: minutesAgo(15) },
+              retrying: { cause: 'unreachable', since: minutesAgo(14) },
+            })
+          : held,
+      ),
+      entries: [...work.entries, userSays(13, minutesAgo(4), '现在到哪一步了？', 3)],
+      blocks: [...work.blocks, { n: 3, state: 'processing' }],
+    })),
+  },
+  play: async ({ canvasElement }) => {
+    const page = await workPage(canvasElement);
+    const workers = within(page.workers);
+    const live = () => page.thread.querySelector('.th-live');
+    await waitFor(() => expect(live()).toHaveTextContent(/^连不上 ChatGPT，正在重连 · \d+ 分钟$/), LONG);
+    await expect(live()!.querySelector('.amber')).toHaveTextContent(/^连不上 ChatGPT，正在重连$/);
+    const busy = await workers.findByRole('region', { name: '工作中' }, LONG);
+    const row = within(busy).getByRole('button', { name: /search-api/ });
+    await expect(row).toHaveTextContent(/连不上 ChatGPT，正在重连 · \d+ 分钟/);
+    await expect(row).not.toHaveTextContent(/停滞|pnpm test/);
+    await expect(row.querySelector('.tm')).toHaveClass('amber');
+    await userEvent.click(row);
+    const end = () => page.workers.querySelector('.live');
+    await waitFor(() => expect(end()).toHaveTextContent(/^连不上 ChatGPT，正在重连 · \d+ 分钟$/), LONG);
+    // Whole in the column, however long it takes.
+    await expect(end()!.scrollWidth).toBeLessThanOrEqual(end()!.clientWidth);
+
+    const retry = (retrying: { cause: string; since: string } | null) =>
+      playCoordinator(server, 'c-search', (demo) => ({
+        ...demo,
+        work: {
+          ...demo.work,
+          router: { ...demo.work.router, retrying },
+          workers: demo.work.workers.map((held) => (held.name === 'search-api' ? { ...held, retrying } : held)),
+        },
+      }));
+    retry({ cause: 'overloaded', since: minutesAgo(72) });
+    await waitFor(() => expect(live()).toHaveTextContent(/^模型满载，正在重试 · 1 小时 \d+ 分$/), LONG);
+    await waitFor(() => expect(end()).toHaveTextContent(/^模型满载，正在重试 · 1 小时 \d+ 分$/), LONG);
+    // The model answered: nothing is left of it.
+    retry(null);
+    await waitFor(() => expect(live()).toHaveTextContent(/^处理中$/), LONG);
+    await waitFor(() => expect(end()).toHaveTextContent(/^工作中$/), LONG);
   },
 };
 
@@ -1814,6 +1885,8 @@ export const TalkAndHandBack: Story = {
     answerInSession('search-index', '好的。');
     await expect(await workers.findByText('好的。', undefined, LONG)).toBeVisible();
     const handBack = workers.getByRole('button', { name: '交回' });
+    // Not while the words are on their way.
+    await waitFor(() => expect(handBack).toBeEnabled(), LONG);
     await userEvent.click(handBack);
     await userEvent.click(workers.getByRole('button', { name: '写总结再交回' }));
     await expect(await workers.findByText('已交回，正在给 Coordinator 写总结', undefined, LONG)).toBeVisible();
@@ -1850,6 +1923,32 @@ function archivedWorld() {
   ];
   return world;
 }
+
+/** Three archived Workers whose names run the other way from when they were archived. */
+function archivedInTurnsWorld() {
+  const archived = (name: string, at: number) =>
+    worker(name, null, {
+      status: 'archived',
+      archivedAt: TALK_AT(at),
+      currentSession: null,
+      sessions: [{ n: 1, id: `as_${name}`, startedAt: TALK_AT(1), endedAt: TALK_AT(at), endedReason: null }],
+    });
+  return searchWorld((work) => ({
+    workers: [...work.workers, archived('alpha-probe', 2), archived('beta-probe', 6), archived('gamma-probe', 4)],
+  }));
+}
+
+export const ArchivedWorkersByTime: Story = {
+  name: '展开已归档：最近归档的在最上面，不按名字',
+  parameters: { url: paths.coordinator('c-search'), world: archivedInTurnsWorld() },
+  play: async ({ canvasElement }) => {
+    const page = await workPage(canvasElement);
+    const section = await within(page.workers).findByRole('region', { name: '已归档' }, LONG);
+    await userEvent.click(within(section).getByRole('button', { expanded: false }));
+    const names = () => [...section.querySelectorAll('.row.w .nm')].map((el) => el.textContent);
+    await waitFor(() => expect(names()).toEqual(['beta-probe', 'gamma-probe', 'alpha-probe']), LONG);
+  },
+};
 
 export const ReactivateWorker: Story = {
   name: '直通这一批（做得了）：归档的 Worker 说话前先确认，取消不发、原稿留着；确认后重新启用并发送',
@@ -1977,7 +2076,7 @@ export const MentionWorker: Story = {
 };
 
 export const TalkRefused: Story = {
-  name: '直通这一批（做得了）：在会话里说话被拒（上一轮的记录还没到齐），原稿留着、写明原因；替它问的问题会被取消的提示',
+  name: '直通这一批（做得了）：在会话里说话被拒（上一轮的记录还没到齐），消息留在会话末尾、写明原因；替它问的问题会被取消的提示',
   parameters: {
     url: paths.coordinator('c-search'),
     world: (() => {
@@ -2006,9 +2105,12 @@ export const TalkRefused: Story = {
     ).toBeVisible();
     await userEvent.type(input, '先别管评论{Enter}');
     await expect(await workers.findByRole('alert', undefined, LONG)).toHaveTextContent(
-      '没发出去，原稿还在：它上一轮的记录还没到齐，过几秒再发。',
+      '没发出去：它上一轮的记录还没到齐，过几秒再发',
     );
-    await expect(input).toHaveValue('先别管评论');
+    await expect(workers.getByText('先别管评论', { selector: '.ub *' })).toBeVisible();
+    await expect(input).toHaveValue('');
+    // Nothing is on its way any more: the talk can be handed back.
+    await expect(workers.getByRole('button', { name: '交回' })).toBeEnabled();
     // The Router's draft is another one.
     await expect(page.input()).toHaveValue('');
   },
@@ -2158,6 +2260,7 @@ export const MentionReceiptAfterEdit: Story = {
     delete server.world.answers.sendCoordinatorMessage;
     server.releaseResponse('sendCoordinatorMessage');
     // The receipt landed: its bubble is on the Thread, the words being written stay.
+    await waitFor(() => expect(thread.queryByRole('region', { name: '还没送到的消息' })).toBeNull(), LONG);
     const bubble = await thread.findByText('第一句', { exact: false }, LONG);
     await expect(bubble.closest('.ub-wrap')).toHaveTextContent('直接发给了 search-api');
     await expect(input).toHaveValue('第二句');
@@ -2172,10 +2275,10 @@ const textFile = (name: string, body = 'x') => new File([body], name, { type: 't
 
 /**
  * The words a Worker got, in its session: the bubble holding the file `name`, which shows its name, its
- * path on the device only on hover (KI-162).
+ * path on the device only on hover (KI-162). Before that the page's own bubble has the name alone.
  */
 async function sentWords(column: HTMLElement, name: string) {
-  const file = await within(column).findByText(name, { selector: '.ub code' }, LONG);
+  const file = await within(column).findByText(name, { selector: '.ub code[aria-description]' }, LONG);
   await expect(file.getAttribute('aria-description')).toMatch(new RegExp(`^/.+/${name.replace('.', '\\.')}$`));
   return file.closest('.ub') as HTMLElement;
 }
@@ -2244,7 +2347,7 @@ export const TalkWithFiles: Story = {
 };
 
 export const ReactivateWithFiles: Story = {
-  name: '附件：归档的 Worker 带附件说话，点发送也先确认；取消和被拒后原稿和附件都留着，确认后重新启用、带着附件发出',
+  name: '附件：归档的 Worker 带附件说话，点发送也先确认；取消后原稿和附件都留着；被拒后点重试，重新启用、带着附件发出',
   parameters: {
     url: paths.coordinator('c-search'),
     world: (() => {
@@ -2269,21 +2372,18 @@ export const ReactivateWithFiles: Story = {
     await expect(input).toHaveValue('看看这份结果：![[trigram.txt]]');
     await expect(workers.getByRole('region', { name: '附件' })).toHaveTextContent('trigram.txt');
     await expect(server.coordinatorWrites).toEqual([]);
-    // Refused: what was written and the file stay, with why.
+    // Refused: the words and the file stand at the end, with why; asked for again, no second question.
     await userEvent.type(input, '{Enter}');
     await userEvent.click(
       within(await workers.findByRole('group', { name: '重新启用' })).getByRole('button', { name: '重新启用它并发送' }),
     );
     await expect(await workers.findByRole('alert', undefined, LONG)).toHaveTextContent(
-      '没发出去，原稿还在：它上一轮的记录还没到齐，过几秒再发。',
+      '没发出去：它上一轮的记录还没到齐，过几秒再发',
     );
-    await expect(input).toHaveValue('看看这份结果：![[trigram.txt]]');
-    await expect(workers.getByRole('region', { name: '附件' })).toHaveTextContent('trigram.txt');
+    await expect(input).toHaveValue('');
+    await expect(workers.getByRole('list', { name: '附件' })).toHaveTextContent('trigram.txt');
     delete server.world.answers.sendCoordinatorMessage;
-    await userEvent.type(input, '{Enter}');
-    await userEvent.click(
-      within(await workers.findByRole('group', { name: '重新启用' })).getByRole('button', { name: '重新启用它并发送' }),
-    );
+    await userEvent.click(workers.getByRole('button', { name: '重试' }));
     await waitFor(
       () =>
         expect(server.coordinatorWrites.at(-1)).toEqual({

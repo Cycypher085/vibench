@@ -26,13 +26,15 @@ const FAULTS = [...FAULT_MODES, 'encrypted-version'].join('、');
 
 const HELP = `用法：pnpm stack <命令>（在 apps/e2e 里运行）
 
-  up [--logs <目录>] [--user <用户名>] [--model <模型>] [--codex] [--agy] [--hosted] [--herdr-session <名字>] [--background-timeout <分钟>] [--idle-timeout <分钟>] [--coordinator-limits <JSON>] [--no-coordinator-config]
+  up [--logs <目录>] [--user <用户名>] [--model <模型>] [--codex] [--agy] [--hosted] [--herdr-session <名字>] [--linux <x64|arm64>] [--intel-mac] [--background-timeout <分钟>] [--idle-timeout <分钟>] [--coordinator-limits <JSON>] [--no-coordinator-config]
                           启动 Server、Dispatcher 二进制和 Web，就绪后打印地址、用户名、密码。
                           在前台运行，Ctrl-C 或 pnpm stack down 结束。
                           日志默认在 apps/e2e/tmp/<时间>/，--logs 指定别的目录时在 <目录>/<时间>/。
                           用户名默认 e2e；--model 仅设 Claude 进程的回退值，实际会话模型由页面/API 选择。
                           --hosted：再加隔离的中转（前面是故障代理）、加入它的主机和托管 Web（localhost）。
                           --herdr-session：只接指定命名 session，供隔离验证；默认不接 herdr。
+                          --linux <x64|arm64>：再编译这种芯片的 Linux 程序给 Server 分发，供接入一台 Linux 设备。
+                          --intel-mac：再编译 Intel 芯片的 Mac 程序给 Server 分发，可以在本机的 Rosetta 下运行。
                           --background-timeout：主回合结束后等后台任务的时限（分钟，正整数），默认 Server 的 20。
                           --idle-timeout：会话等你多久后释放进程（分钟，0 是不释放），默认 Server 的 60。
                           --coordinator-limits：覆盖本次 Server 的 Coordinator 阈值，例如 '{"quietMs":90000}'，时间用毫秒。
@@ -141,6 +143,8 @@ async function up(args: string[]): Promise<number> {
       codex: { type: 'boolean' },
       hosted: { type: 'boolean' },
       'herdr-session': { type: 'string' },
+      linux: { type: 'string' },
+      'intel-mac': { type: 'boolean' },
       'background-timeout': { type: 'string' },
       'idle-timeout': { type: 'string' },
       'no-coordinator-config': { type: 'boolean' },
@@ -162,6 +166,8 @@ async function up(args: string[]): Promise<number> {
     agy: values.agy,
     hosted: values.hosted,
     herdrSession: values['herdr-session'],
+    linux: values.linux,
+    intelMac: values['intel-mac'],
     backgroundTimeoutMinutes: timeout === undefined ? undefined : Number(timeout),
     idleTimeoutMinutes: idle === undefined ? undefined : Number(idle),
     noCoordinatorConfig: values['no-coordinator-config'],
@@ -451,12 +457,14 @@ function describe(state: StackState): string {
     : '没有';
   return [
     `Web        ${state.webUrl}`,
+    ...(state.lanUrl ? [`局域网入口 ${state.lanUrl}（明文 HTTP，只在可信网络使用）`] : []),
     `用户名     ${state.username}`,
     `密码       ${state.password}`,
     `模型回退   ${state.model || '（claude 自己的默认模型）'}（会话以页面/API 的选择为准）`,
     `claude     ${claude}`,
     `命令行     ${state.cli ?? '没有'}（会话说明和 Reporter 用的就是它，见 kb/docs/stack.md「Agent 的命令行」）`,
     `根目录     ${state.vibenchHome ?? '没有'}（Dispatcher 的 VIBENCH_HOME：附件、worktree、state_dir、ssh 都在下面）`,
+    ...(state.deviceBinaries ? [`设备程序   ${state.deviceBinaries}（Server 按平台分发，换掉里面的文件就分发新的）`] : []),
     `Dispatcher ${dispatcher}`,
     `Server     ${describeServer(state)}`,
     `Web 到 Server 的连接 ${state.tunnel?.paused ? '已暂停' : '正常'}（经过 ${state.tunnel?.url}）`,

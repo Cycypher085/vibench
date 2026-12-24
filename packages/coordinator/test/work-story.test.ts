@@ -29,7 +29,7 @@ it('the plan Worker creates three tasks and the router assigns, receives and arc
   w.restart();
   await w.settle();
   call('set_task_status', { id: 'T1', status: 'submitted' });
-  call('open_flag', { title: 'Review', impact: 'needs review', blocking: true });
+  call('open_flag', { title: 'Review', impact: 'needs review', blocking: true, links: ['T1'] });
   call('message_worker', { name: 'peer', task: 'T1', message: 'Take over pending review' });
   call('archive_worker', { name: 'maker' });
   call('write_status', { goal: 'build', summary: 'built', next: 'review', title: 'Build' });

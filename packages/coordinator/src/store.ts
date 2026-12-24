@@ -30,13 +30,16 @@ import {
   crdRouterSessions,
   crdAttachments,
   crdArtifacts,
+  crdArtifactFiles,
   crdReplyFiles,
+  crdReviews,
+  type ReviewRow,
   type AttachmentRow,
   type ArtifactRow,
   type EntryRow,
   type RouterSessionRow,
 } from './schema.ts';
-import type { AttemptOutcome, NoticeEvent, NoticePayload, NoticeSettlement, SwitchReason } from './types.ts';
+import type { AttemptOutcome, NoticeEvent, NoticePayload, NoticeSettlement, PageChecks, SwitchReason } from './types.ts';
 
 // Every write to the crd_ tables, one group per table (kb/plans/coordinator/coordinator-loop.md「写表只经
 // 一层」). Nothing else in the package inserts, updates or deletes them: phase 11 declares here which
@@ -52,14 +55,14 @@ export function patchQuestion(tx: Tx, id: string, n: number, fields: Partial<Que
     .run();
 }
 export function recordQuestionNotice(tx: Tx, rows: QuestionRow[]) {
-  const { coordinatorId, n, question, forWorker, askedEntry, createdAt } = rows[0]!;
+  const { coordinatorId, n, question, forWorker, askedEntry, statusSince } = rows[0]!;
   recordNotice(tx, {
     coordinatorId,
     event: 'question',
     ref: 'Q' + n,
     occurrence: 1,
     payload: { question, forWorker, askedEntry, count: rows.length },
-    at: createdAt,
+    at: statusSince,
   });
 }
 
@@ -267,8 +270,9 @@ export type NewEntry = Omit<
   | 'held'
   | 'heldDetail'
   | 'filesCheckedAt'
+  | 'sendId'
 > &
-  Partial<Pick<EntryRow, 'rejected' | 'held' | 'heldDetail' | 'filesCheckedAt'>>;
+  Partial<Pick<EntryRow, 'rejected' | 'held' | 'heldDetail' | 'filesCheckedAt' | 'sendId'>>;
 
 /** Entries are append-only. Let SQLite arbitrate concurrent reports from different logins. */
 export function markRead(tx: Tx, coordinatorId: string, user: string, seq: number, updatedAt: string): number | null {
@@ -312,6 +316,17 @@ export function lastEntrySeq(tx: Tx, coordinatorId: string): number {
   );
 }
 
+/** The seq of the message sent under this name; null: none has arrived. */
+export function sentEntrySeq(tx: Tx, coordinatorId: string, sendId: string): number | null {
+  return (
+    tx
+      .select({ seq: crdEntries.seq })
+      .from(crdEntries)
+      .where(and(eq(crdEntries.coordinatorId, coordinatorId), eq(crdEntries.sendId, sendId)))
+      .get()?.seq ?? null
+  );
+}
+
 /**
  * Writes an entry with the next seq of its coordinator: the largest there is, plus one, in the caller's
  * transaction. No counter: a rolled back transaction leaves no number used, so the committed ones run
@@ -328,6 +343,7 @@ export function insertEntry(tx: Tx, coordinatorId: string, entry: NewEntry): num
       held: entry.held ?? null,
       heldDetail: entry.heldDetail ?? null,
       filesCheckedAt: entry.filesCheckedAt ?? null,
+      sendId: entry.sendId ?? null,
       inBatch: null,
       inputSession: null,
       inputId: null,
@@ -425,7 +441,7 @@ const attemptWhere = (key: AttemptKey) =>
 
 export function insertAttempt(
   tx: Tx,
-  row: Pick<AttemptRow, 'coordinatorId' | 'batch' | 'n' | 'text' | 'via' | 'startedAt'>,
+  row: Pick<AttemptRow, 'coordinatorId' | 'batch' | 'n' | 'text' | 'via' | 'startedAt' | 'deviceBoot'>,
 ): void {
   tx.insert(crdBatchAttempts)
     .values({
@@ -445,6 +461,14 @@ export function insertAttempt(
 export function setAttemptInput(tx: Tx, key: AttemptKey, routerSession: number, inputId: string): void {
   tx.update(crdBatchAttempts)
     .set({ routerSession, inputId })
+    .where(and(attemptWhere(key), isNull(crdBatchAttempts.endedAt)))
+    .run();
+}
+
+/** An open attempt's text, written anew under another start of the device before it went. */
+export function rewriteAttempt(tx: Tx, key: AttemptKey, row: Pick<AttemptRow, 'text' | 'deviceBoot'>): void {
+  tx.update(crdBatchAttempts)
+    .set(row)
     .where(and(attemptWhere(key), isNull(crdBatchAttempts.endedAt)))
     .run();
 }
@@ -500,6 +524,8 @@ export function insertWorker(
     WorkerRow,
     | 'switchRequested'
     | 'failStreak'
+    | 'waitCheckedAt'
+    | 'waitCount'
     | 'stallKey'
     | 'stallCount'
     | 'stallNextAt'
@@ -514,6 +540,8 @@ export function insertWorker(
       ...row,
       switchRequested: false,
       failStreak: 0,
+      waitCheckedAt: null,
+      waitCount: 0,
       stallKey: null,
       stallCount: 0,
       stallNextAt: null,
@@ -540,6 +568,11 @@ export function setWorkerStall(
     )
     .where(workerWhere(id, name))
     .run();
+}
+
+/** The Worker was asked about its background tasks (clocks/wait.ts): when, and the how-manyth time. */
+export function setWorkerWait(tx: Tx, id: string, name: string, wait: { waitCheckedAt: string; waitCount: number }): void {
+  tx.update(crdWorkers).set(wait).where(workerWhere(id, name)).run();
 }
 
 /** The idle spell recorded on the Thread (10b), by its start. */
@@ -674,6 +707,9 @@ export function insertFlag(tx: Tx, row: FlagRow): void {
   tx.insert(crdFlags).values(row).run();
 }
 
+/** What a change of a Task's status and an update of a Flag make of a mute (mute_check). */
+export const NOT_MUTED = { checkMutedUntil: null, checkMuteReason: null };
+
 export function updateTask(
   tx: Tx,
   id: string,
@@ -681,8 +717,20 @@ export function updateTask(
   patch: Partial<Pick<TaskRow, 'status' | 'statusSince' | 'updatedAt' | 'approvalEntry' | 'droppedReason'>>,
 ): void {
   tx.update(crdTasks)
-    .set(patch)
+    .set({ ...patch, ...(patch.statusSince !== undefined && NOT_MUTED) })
     .where(and(eq(crdTasks.coordinatorId, id), eq(crdTasks.n, n)))
+    .run();
+}
+/** The check of a Task (clocks/task-check.ts): told of, muted, or its mute over. */
+export function setTaskCheck(
+  tx: Tx,
+  id: string,
+  tasks: readonly number[],
+  check: Partial<Pick<TaskRow, 'checkCount' | 'checkAt' | 'checkMutedUntil' | 'checkMuteReason'>>,
+): void {
+  tx.update(crdTasks)
+    .set(check)
+    .where(and(eq(crdTasks.coordinatorId, id), inArray(crdTasks.n, [...tasks])))
     .run();
 }
 export function patchFlag(
@@ -690,7 +738,18 @@ export function patchFlag(
   id: string,
   n: number,
   patch: Partial<
-    Pick<FlagRow, 'status' | 'statusSince' | 'updatedAt' | 'blocking' | 'blockingSince' | 'impact' | 'state'>
+    Pick<
+      FlagRow,
+      | 'status'
+      | 'statusSince'
+      | 'updatedAt'
+      | 'blocking'
+      | 'blockingSince'
+      | 'impact'
+      | 'state'
+      | 'checkMutedUntil'
+      | 'checkMuteReason'
+    >
   >,
 ): void {
   tx.update(crdFlags)
@@ -778,16 +837,65 @@ export function nextArtifact(tx: Tx, id: string): number {
 }
 
 export function markArtifactsCleared(tx: Tx, id: string, at: string) {
-  return tx
+  const members = tx
+    .select({ fileId: crdArtifactFiles.fileId })
+    .from(crdArtifactFiles)
+    .innerJoin(
+      crdArtifacts,
+      and(
+        eq(crdArtifacts.coordinatorId, crdArtifactFiles.coordinatorId),
+        eq(crdArtifacts.n, crdArtifactFiles.n),
+        eq(crdArtifacts.version, crdArtifactFiles.version),
+      ),
+    )
+    .where(and(eq(crdArtifacts.coordinatorId, id), isNull(crdArtifacts.clearedAt)))
+    .all();
+  const main = tx
     .update(crdArtifacts)
     .set({ clearedAt: at })
     .where(and(eq(crdArtifacts.coordinatorId, id), isNull(crdArtifacts.clearedAt)))
     .returning({ fileId: crdArtifacts.fileId })
     .all();
+  return main.concat(members);
+}
+
+export function insertArtifactFile(tx: Tx, row: typeof crdArtifactFiles.$inferInsert): void {
+  tx.insert(crdArtifactFiles).values(row).run();
 }
 
 export function insertArtifact(tx: Tx, row: ArtifactRow): void {
   tx.insert(crdArtifacts).values(row).run();
+}
+
+/** The same submission made again in the turn with what the user is to check. */
+export function setArtifactForUser(tx: Tx, id: string, n: number, version: number, forUser: string): void {
+  tx.update(crdArtifacts)
+    .set({ forUser })
+    .where(and(eq(crdArtifacts.coordinatorId, id), eq(crdArtifacts.n, n), eq(crdArtifacts.version, version)))
+    .run();
+}
+
+export function setPageChecks(tx: Tx, id: string, n: number, version: number, pageChecks: PageChecks): void {
+  tx.update(crdArtifacts)
+    .set({ pageChecks })
+    .where(and(eq(crdArtifacts.coordinatorId, id), eq(crdArtifacts.n, n), eq(crdArtifacts.version, version)))
+    .run();
+}
+
+/** Where a file stands, as components/reviews.ts reads it from the Thread; undefined: nothing was said of it. */
+export function putReview(
+  tx: Tx,
+  id: string,
+  n: number,
+  review: Omit<ReviewRow, 'coordinatorId' | 'n'> | undefined,
+): void {
+  tx.delete(crdReviews)
+    .where(and(eq(crdReviews.coordinatorId, id), eq(crdReviews.n, n)))
+    .run();
+  if (review)
+    tx.insert(crdReviews)
+      .values({ coordinatorId: id, n, ...review })
+      .run();
 }
 
 /** The paths found to be files for a worker.turn_end, and that it was looked up (or given up on). */

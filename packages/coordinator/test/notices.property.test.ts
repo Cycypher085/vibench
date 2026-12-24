@@ -170,7 +170,8 @@ it('only later actions suppress a reply, while unrelated events bypass both wait
   const t = w.clock.now().getTime();
   const at = (ms: number) => new Date(t + ms);
   expect(w.call(sent, 'ask_user', { questions: [question] }).ok).toBe(true);
-  expect(w.call(sent, 'open_flag', { title: 'Risk', impact: 'Blocked', blocking: true }).ok).toBe(true);
+  expect(w.call(sent, 'create_task', { title: 'Pay', content: 'Pay.' }).ok).toBe(true);
+  expect(w.call(sent, 'open_flag', { title: 'Risk', impact: 'Blocked', blocking: true, links: ['T1'] }).ok).toBe(true);
   updateCoordinator(w.db, id, { routerState: 'stopped', routerReason: { code: 'turn_error', entry: 1, final: true } });
   const common = { coordinatorId: id, occurrence: 1, at: at(0).toISOString() };
   recordNotice(w.db, {

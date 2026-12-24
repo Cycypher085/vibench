@@ -1,6 +1,6 @@
 import type { ClaudeProvider } from '@vibench/http';
 import type { AgentId, BuiltinTools, ClaudeRuntime, SessionImage } from '@vibench/protocol';
-import type { TurnOutcome } from '@vibench/http';
+import type { RetryCause, TurnOutcome } from '@vibench/http';
 import type { BackgroundStop, SessionPolicy } from './schema.ts';
 
 // The package's own types: what a session is opened with, the state of an input, the events it hands
@@ -27,6 +27,12 @@ export type StartKind = 'first' | 'resume' | 'fresh';
 export interface AutoInput {
   resume: { text: string; textWithLost: string; origin: string };
   continue: { text: string; origin: string };
+}
+
+/** The Agent tries its request to the model again: since its first report of it after the model last answered. */
+export interface SessionRetry {
+  cause: RetryCause;
+  since: string;
 }
 
 /** A device the session's start or input cannot reach: offline (or its Dispatcher going away), or Claude paused there. */
@@ -306,6 +312,16 @@ export interface BackgroundTaskDetail {
   startedAt: string;
   /** Only true for a task explicitly reported as initially in the foreground. */
   timedOut: boolean;
+  /** claude's own word: local_bash, local_agent. Left out: not told, as in every record from before protocol 50. */
+  taskType?: string;
+  /** Of a Bash command: its first line, at most 200 characters. */
+  command?: string;
+  /** Of a Bash command: the file on the device claude writes its output to. */
+  outputPath?: string;
+  /** How long that file was at the last look (tasks.ts watchOutputs); left out: not looked at yet, or not found. */
+  outputBytes?: number;
+  /** When it last grew; left out while it is empty. */
+  outputAt?: string;
 }
 
 export interface TurnEndedEvent extends EventBase {
@@ -512,6 +528,8 @@ export interface SessionState {
   lastOutputAt: string | null;
   activity: string | null;
   activitySince: string | null;
+  /** In a turn, the Agent cannot get an answer of the model's and tries again; null: it does not say so. */
+  retrying: SessionRetry | null;
   backgroundTasks: number;
   backgroundTaskDetails: BackgroundTaskDetail[];
   contextUsage: ContextUsageView | null;
@@ -604,5 +622,9 @@ export interface SessionChange {
   owner: string;
   created: number[];
   updated: number[];
+  /**
+   * False: a frame of the device left the session as every read shows it (only how many events it has had, and when,
+   * changed) and no item changed. True does not promise that something shows.
+   */
   session: boolean;
 }

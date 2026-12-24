@@ -39,7 +39,7 @@ async function fixture(reply: (socket: WebSocket, dir: string) => void = (ws) =>
   mkdirSync(webDist);
   writeFileSync(join(webDist, 'index.html'), 'Web');
   const uuid = 'ABCD1234-1111-2222-3333-123456789ABC';
-  vi.spyOn(hardware, 'read').mockReturnValue(uuid);
+  vi.spyOn(hardware, 'read').mockResolvedValue(uuid);
   const machines: unknown[] = [];
   const offers: string[][] = [];
   const relay = new WebSocketServer({

@@ -1,11 +1,15 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { issueRef } from '@vibench/connection/issue-ref';
 import { describe, expect, it, vi } from 'vitest';
 import type {
+  AgentEntry,
+  AgentVersion,
   Device,
   Issue,
   IssueActivity,
   IssueItem,
   IssueItemVersion,
+  IssueRef,
   Item,
   ItemPage,
   RequestItem,
@@ -25,6 +29,7 @@ import {
   toolCall,
   userMessage,
 } from './support/items.ts';
+import { agentDirectory } from '../src/storybook/fixtures.ts';
 import { type IssueChanges, withChanges } from '../src/storybook/issue-changes.ts';
 
 it.each([false, true])('收到生效回报后重读列表，删除后清除（首次读取尚在途：%s）', async (pending) => {
@@ -263,6 +268,52 @@ describe('推送的 Issue 和会话写进缓存', () => {
 
     expect(queryClient.getQueryData(queryKeys.issues('prj_1'))).toBeUndefined();
     expect(queryClient.getQueryData<Issue[]>(queryKeys.issues('prj_2'))?.map((item) => item.id)).toEqual(['iss_5']);
+  });
+
+  it('引用用的列表：推送更新标题、摘要和状态，新 Issue 按编号插进去，旧的推送不覆盖', () => {
+    const { queryClient, sync } = setup();
+    const push = (changes: IssueChanges) => sync.applyPush({ type: 'issue.updated', issue: issue(changes) });
+    const refs = () => queryClient.getQueryData<IssueRef[]>(queryKeys.issueRefs('prj_1'));
+    push({ id: 'iss_1', number: 1 });
+    expect(refs()).toBeUndefined();
+    queryClient.setQueryData(
+      queryKeys.issueRefs('prj_1'),
+      [issue({ id: 'iss_3', number: 3 }), issue({ id: 'iss_1', number: 1 })].map(issueRef),
+    );
+
+    push({ id: 'iss_1', number: 1, title: '改过', description: '字'.repeat(300), state: 'done', updatedAt: at(5) });
+    push({ id: 'iss_1', number: 1, title: '更早的', updatedAt: at(4) });
+    push({ id: 'iss_2', number: 2, title: '新的' });
+    push({ id: 'iss_9', number: 9, title: '别的项目', projectId: 'prj_2' });
+
+    expect(refs()?.map(({ number, title }) => [number, title])).toEqual([
+      [3, issue().title],
+      [2, '新的'],
+      [1, '改过'],
+    ]);
+    expect(refs()?.[2]).toMatchObject({ summary: '字'.repeat(200), state: 'done' });
+  });
+
+  it('引用用的列表：读的途中推送过的留下较新的那份，读到的没有就是删了，会话的变化不碰它', () => {
+    const { queryClient, sync } = setup();
+    const read = [issue({ id: 'iss_1', number: 1, title: '读到的' }), issue({ id: 'iss_2', number: 2 })].map(issueRef);
+    sync.applyPush({
+      type: 'issue.updated',
+      issue: issue({ id: 'iss_1', number: 1, title: '推送的', updatedAt: at(5) }),
+    });
+    sync.applyPush({ type: 'issue.updated', issue: issue({ id: 'iss_3', number: 3 }) });
+    const fresh = sync.freshIssueRefs(read);
+    expect(fresh.map(({ id, title }) => [id, title])).toEqual([
+      ['iss_1', '推送的'],
+      ['iss_2', issue().title],
+    ]);
+    const newer = { ...read[0]!, title: '更新的', updatedAt: at(9) };
+    expect(sync.freshIssueRefs([newer])).toEqual([newer]);
+
+    queryClient.setQueryData(queryKeys.issueRefs('prj_1'), fresh);
+    sync.applyPush({ type: 'session.updated', session: session({ issueId: 'iss_1', updatedAt: at(9) }) });
+    sync.dropSessions('iss_1', ['ses_1']);
+    expect(queryClient.getQueryData(queryKeys.issueRefs('prj_1'))).toBe(fresh);
   });
 
   it('比缓存里旧的 Issue 不覆盖新的', () => {
@@ -1757,4 +1808,100 @@ describe('不重连换订阅之后只补读新加的会话（afterSubscribed）'
 
     expect(listItems).not.toHaveBeenCalled();
   });
+});
+
+it('模型页面刷新一个 Agent：在途的旧读取不盖掉结果，同设备的选择器重读，别的 Agent 和设备不动', async () => {
+  const { queryClient, sync } = setup();
+  const reads: string[] = [];
+  const old = Promise.withResolvers<AgentEntry[]>();
+  const watch = (name: string, queryKey: readonly unknown[], first?: Promise<AgentEntry[]>) => {
+    if (!first) queryClient.setQueryData(queryKey, []);
+    const queryFn = () => {
+      reads.push(name);
+      return first ?? Promise.resolve([]);
+    };
+    return new QueryObserver(queryClient, { queryKey, queryFn, staleTime: Infinity }).subscribe(() => {});
+  };
+  const checked = queryKeys.deviceAgent('dev_1', 'claude');
+  const stops = [
+    watch('claude', checked, old.promise),
+    watch('codex', queryKeys.deviceAgent('dev_1', 'codex')),
+    watch('picker', ['agents', 'dev_1', 'prj_1']),
+    // Its command line may be another version now.
+    watch('versions', queryKeys.agentVersions('dev_1')),
+    watch('other device', ['agents', 'dev_2', null]),
+  ];
+  const found = agentDirectory().slice(0, 1);
+  await sync.storeDeviceAgent('dev_1', 'claude', found);
+  old.resolve([]);
+  await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  expect(reads).toEqual(['claude', 'picker', 'versions']);
+  expect(queryClient.getQueryData(checked)).toEqual(found);
+  for (const stop of stops) stop();
+  sync.dispose();
+});
+
+it('设备上的一个 Agent 重新检查过：模型页面重读它，别的 Agent 和选择器不动', async () => {
+  const { queryClient, sync } = setup();
+  const agents = (['claude', 'codex'] as const).map((agent) => ({
+    agent,
+    installed: true,
+    version: '1.0.0',
+    authenticated: true,
+    account: null,
+    quota: { offline: false, windows: [] },
+    checkedAt: '2026-12-22T05:00:00.000Z',
+    stale: false,
+  }));
+  const held = device({ agents });
+  queryClient.setQueryData<Device[]>(queryKeys.devices, [held]);
+  const reads: string[] = [];
+  const watch = (name: string, queryKey: readonly unknown[]) => {
+    queryClient.setQueryData(queryKey, []);
+    const queryFn = () => {
+      reads.push(name);
+      return [];
+    };
+    return new QueryObserver(queryClient, { queryKey, queryFn, staleTime: Infinity }).subscribe(() => {});
+  };
+  const stops = [
+    watch('claude', queryKeys.deviceAgent(held.id, 'claude')),
+    watch('codex', queryKeys.deviceAgent(held.id, 'codex')),
+    // It asks the device itself: read again for each check, it would go on for ever.
+    watch('picker', ['agents', held.id, 'prj_1']),
+    watch('prompts page', ['agents', held.id, null]),
+  ];
+  const checked = agents.map((agent) =>
+    agent.agent === 'claude' ? { ...agent, checkedAt: '2026-12-22T06:00:00.000Z' } : agent,
+  );
+  sync.applyPush({ type: 'device.updated', device: { ...held, agents: checked } });
+  sync.applyPush({ type: 'device.updated', device: { ...held, agents: checked, online: false } });
+  await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  expect(reads).toEqual(['claude']);
+  for (const stop of stops) stop();
+  sync.dispose();
+});
+
+it('模型页面开始更新一个 Agent：在途的旧版本读取不盖掉「正在更新」，别的 Agent 不动', async () => {
+  const { queryClient, sync } = setup();
+  const idle = (agent: AgentVersion['agent']): AgentVersion => ({
+    agent,
+    current: '1.0.0',
+    latest: '1.1.0',
+    checkedAt: null,
+    sessions: 0,
+    update: { state: 'idle' },
+  });
+  const queryKey = queryKeys.agentVersions('dev_1');
+  queryClient.setQueryData(queryKey, [idle('claude'), idle('codex')]);
+  const old = Promise.withResolvers<AgentVersion[]>();
+  const stop = new QueryObserver(queryClient, { queryKey, queryFn: () => old.promise }).subscribe(() => {});
+  await vi.waitFor(() => expect(queryClient.isFetching()).toBe(1));
+  const running: AgentVersion = { ...idle('claude'), update: { state: 'running', startedAt: '2026-12-22T06:00:00.000Z' } };
+  await sync.storeAgentVersion('dev_1', running);
+  old.resolve([idle('claude'), idle('codex')]);
+  await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  expect(queryClient.getQueryData(queryKey)).toEqual([running, idle('codex')]);
+  stop();
+  sync.dispose();
 });

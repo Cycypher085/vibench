@@ -25,6 +25,10 @@ it('keeps open tasks and the latest 20 done or dropped by time then number in St
       droppedReason: null,
       createdAt: at,
       updatedAt: at,
+      checkCount: 0,
+      checkAt: null,
+      checkMutedUntil: null,
+      checkMuteReason: null,
     });
   }
   for (const worker of [true, false]) {

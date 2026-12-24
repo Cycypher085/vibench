@@ -364,7 +364,7 @@ it('所有关注原因对照 Web 轮到你，排除搁置、草稿和已结束�
   expect(deckStats(db, {}, now).totals).toMatchObject({ waitingCount: 0, issueWaitingCount: expected.length });
 });
 
-it('与原首页对照，取消首题仍用整组信息，超过 20 不截断，排除已结束、自动重试及非阻塞', async () => {
+it('与原首页对照，取消首题就写第一道还在等的题、只数还在等的，超过 20 不截断，排除已结束、自动重试及非阻塞', async () => {
   const { db, project, server } = await bench();
   const other = (await createProject(server, '/projects/other')).id;
   for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) {
@@ -424,11 +424,11 @@ it('与原首页对照，取消首题仍用整组信息，超过 20 不截断，
   expect(rows[1]).toMatchObject({
     kind: 'question',
     n: 2,
-    firstN: 1,
-    lastN: 3,
-    count: 3,
+    firstN: 2,
+    lastN: 2,
+    count: 1,
     since: stamp(-4),
-    question: '题1',
+    question: '题2',
   });
   expect(old.find((c) => c.id === 'a')!.attention).toHaveLength(20);
   for (const c of old) {

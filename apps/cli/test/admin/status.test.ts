@@ -77,7 +77,7 @@ describe.concurrent('vibench status', () => {
       expect(status.snapshot).toMatchObject({ at: '2026-11-13T12:00:00.000Z' });
       expect(status.storage.failed).toHaveLength(1);
       const problems = status.unattended.problems.join('\n');
-      expect(problems).toContain('dispatcher 的 plist 和这个版本写的不一样：运行 vibench service enable dispatcher');
+      expect(problems).toContain('dispatcher 的 plist 和这个版本写的不一样：运行 vibench service restart dispatcher');
       expect(problems).toContain('dispatcher 被 launchctl disable 了');
       expect(problems).toContain('dispatcher 的 PATH 里没有 claude');
       expect(problems).not.toContain('server 的 PATH');
@@ -96,6 +96,12 @@ describe.concurrent('vibench status', () => {
 
       // A device that is not ready, with the reasons as the Server sends them (DeviceReadiness).
       if ('error' in status.server) throw new Error(status.server.error);
+      expect(text).toContain('局域网入口：没有开（vibench config set server.web_bind <IP>）');
+      const lan = { host: '10.0.0.3', port: 4638, listening: true, error: null };
+      status.server.listeners.lan = lan;
+      expect(renderStatus(status)).toContain('局域网入口：监听 http://10.0.0.3:4638');
+      status.server.listeners.lan = { ...lan, listening: false, error: 'EADDRNOTAVAIL' };
+      expect(renderStatus(status)).toContain('局域网入口：没有监听上 10.0.0.3:4638（EADDRNOTAVAIL）');
       expect(status.permissionHolder).toBeNull();
       const holder = { name: 'Test Terminal', path: '/Terminal.app', bundleId: null };
       const local = {

@@ -2,7 +2,7 @@ import { ROUTER_AGENTS } from './router-agents.ts';
 import type { AgentCatalog } from '../host.ts';
 import type { PreferredModel } from './schema.ts';
 
-const agents = ['claude', 'codex', 'agy'] as const;
+export const agents = ['claude', 'codex', 'agy'] as const;
 type Agent = (typeof agents)[number];
 
 function parts(name: string) {
@@ -44,15 +44,22 @@ function matches(name: string, catalog: AgentCatalog, scope: readonly Agent[]) {
   return exact.length ? exact : partial.length ? partial : versionless;
 }
 
+/** [agent/]model[/effort], in the case it was written. rest: more than that, so not a model. */
+export function splitModel(text: string) {
+  const tokens = text.split('/');
+  const prefix = tokens[0]!.toLowerCase();
+  const agent = tokens.length > 1 ? agents.find((a) => a === prefix) : undefined;
+  if (agent) tokens.shift();
+  const [name = '', effort, ...rest] = tokens;
+  return { agent, name, effort, rest };
+}
+
 export function resolveModel(text: string, catalog: AgentCatalog, router = false): PreferredModel {
   const skip = (problem: NonNullable<PreferredModel['problem']>): PreferredModel => ({ text, choice: null, problem });
-  const tokens = text.toLowerCase().split('/');
-  const prefix = tokens[0];
-  const agent =
-    tokens.length > 1 && (prefix === 'claude' || prefix === 'codex' || prefix === 'agy') ? prefix : undefined;
-  if (agent) tokens.shift();
-  const [name, effort] = tokens;
-  if (!name || tokens.length > 2 || effort === '') return skip('unknown_model');
+  const { agent, name: written, rest, ...split } = splitModel(text);
+  const name = written.toLowerCase();
+  const effort = split.effort?.toLowerCase();
+  if (!name || rest.length || effort === '') return skip('unknown_model');
   const scope: readonly Agent[] = agent ? [agent] : agents;
   const found = matches(name, catalog, scope);
   const first = found[0];

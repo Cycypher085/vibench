@@ -19,20 +19,28 @@ export class DevicePermissions {
     this.devices = devices;
     this.now = now;
   }
+  /** macOS alone has these permissions: any other device is asked nothing, and its page shows none. */
+  applies(id: string): boolean {
+    return this.devices.pick(id).os === 'darwin';
+  }
+  private assertApplies(id: string): void {
+    if (!this.applies(id))
+      throw new AppError(422, 'capability_unavailable', '这台设备不是 Mac，没有要查的系统授权');
+  }
   invalidate(id: string) {
     this.pending.delete(id);
   }
   present(id: string) {
     const row = this.devices.pick(id);
     const report = row.permissionReport;
-    if (!report) return null;
+    if (!report || !this.applies(id)) return null;
     return {
       ...report,
       stale: !this.gateway.isOnline(id) || Date.parse(report.checkedAt) < Date.parse(row.lastConnectedAt ?? ''),
     };
   }
   async run(id: string): Promise<PermissionReport> {
-    this.devices.pick(id);
+    this.assertApplies(id);
     if (!this.gateway.isOnline(id)) throw new AppError(503, 'dispatcher_offline', '设备离线，无法查询授权');
     const pending = this.pending.get(id);
     if (pending) return pending;
@@ -54,7 +62,7 @@ export class DevicePermissions {
     return task;
   }
   async request(id: string, input: PermissionRequest) {
-    this.devices.pick(id);
+    this.assertApplies(id);
     const result = await this.gateway.sendCommand(id, 'permission.request', input, 7000);
     if (!result.ok) throw commandFailed(result.error);
     return result.payload;

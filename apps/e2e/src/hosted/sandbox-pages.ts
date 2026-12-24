@@ -3,13 +3,44 @@
 // and a site "outside" (another origin, as an attacker's host would be) that records every request and
 // WebSocket that reaches it. Plan 2026-11-10 C「测试与验证」; the malicious page follows the C phase
 // experiment's checks (private archive: 2026-11-10-dsap-c0.md, its proto/checks.mjs).
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
+import { join } from 'node:path';
+import type { Page } from 'playwright';
+import { E2E_DIR } from '../run.ts';
 import { freePort } from '../server.ts';
 
 /** A version of lodash on cdnjs, whose `_.VERSION` the design page reports. */
 export const LODASH = { url: 'https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.21/lodash.min.js', version: '4.17.21' };
 /** Google Fonts: the stylesheet, subset to the one word the page sets in it. */
-export const FONT = { family: 'Lobster', css: 'https://fonts.googleapis.com/css2?family=Lobster&display=block&text=Vibench' };
+export const FONT = {
+  family: 'Lobster',
+  css: 'https://fonts.googleapis.com/css2?family=Lobster&display=block&text=Vibench',
+  file: 'https://fonts.gstatic.com/l/font?kit=Vibench&v=v32',
+};
+
+/**
+ * Answers for cdnjs and Google Fonts in their place, with the types and the CORS header they send: the check is of
+ * what the page may load (the browser holds its policy against a request before it gets here), not of their network,
+ * which failed it on 2026-12-22. The font is one the Web ships, under the name the page asks for. Returns how to stop.
+ */
+export async function serveCdns(page: Page): Promise<() => Promise<void>> {
+  const font = join(E2E_DIR, '../web/node_modules/@fontsource-variable/overpass/files/overpass-latin-wght-normal.woff2');
+  const answers: Record<string, { contentType: string; body: string | Buffer }> = {
+    [LODASH.url]: { contentType: 'application/javascript; charset=utf-8', body: `function _() {} _.VERSION = '${LODASH.version}';` },
+    [FONT.css]: {
+      contentType: 'text/css; charset=utf-8',
+      body: `@font-face { font-family: '${FONT.family}'; font-display: block; src: url(${FONT.file}) format('woff2'); }`,
+    },
+    [FONT.file]: { contentType: 'font/woff2', body: readFileSync(font) },
+  };
+  const cdns = /^https:\/\/(cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
+  await page.route(cdns, (route) => {
+    const answer = answers[route.request().url()];
+    return answer ? route.fulfill({ ...answer, headers: { 'access-control-allow-origin': '*' } }) : route.abort();
+  });
+  return () => page.unroute(cdns);
+}
 
 /**
  * A page fragment (no doctype, html, head or body: the viewer adds them) whose script reports into

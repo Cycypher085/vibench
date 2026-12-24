@@ -168,6 +168,8 @@ export function openWorker(ctx: Ctx, tx: Tx, id: string, input: NewWorker, entry
     longTurnKey: null,
     longTurnCount: 0,
     longTurnNextAt: null,
+    waitCheckedAt: null,
+    waitCount: 0,
     stallKey: null,
     stallCount: 0,
     stallNextAt: null,

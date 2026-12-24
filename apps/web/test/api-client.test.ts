@@ -128,6 +128,20 @@ describe('接口封装', () => {
     ]);
   });
 
+  it('对 Coordinator 说的话带上指向；按版本读已发的批注', async () => {
+    const { fetch, requests } = fakeFetch(() => json(201, { annotations: [] }));
+    const api = createApiClient({ fetch });
+    const refs = [{ to: 'A3-2', quote: '第三节', text: ' 太长 ' }];
+
+    await api.sendCoordinatorMessage('crd_1', '', [], { refs });
+    await api.listCoordinatorAnnotations('crd_1', 'A3-2');
+
+    expect(JSON.parse(requests[0]!.body!)).toEqual({ text: '', refs });
+    expect(requests[1]).toMatchObject({ method: 'GET', url: '/api/coordinators/crd_1/artifacts/A3-2/annotations' });
+    await api.getCoordinatorPage('crd_1', 'A9-2');
+    expect(requests[2]).toMatchObject({ method: 'GET', url: '/api/coordinators/crd_1/artifacts/A9-2/page' });
+  });
+
   it('对 Worker 说话带上 to、via、reactivate；打断和交回各自的地址', async () => {
     const { fetch, requests } = fakeFetch(() => json(201, { rev: 1, entry: { seq: 1 } }));
     const api = createApiClient({ fetch });
@@ -720,7 +734,13 @@ describe('通行密钥的接口', () => {
     const user = { id: 'usr_1', username: 'me' };
     const { fetch, requests } = fakeFetch((r) => {
       if (r.url === '/api/auth/methods')
-        return json(200, { ingress: 'tunnel', password: false, passkey: true, webOrigin: 'https://app.vibench.dev' });
+        return json(200, {
+          ingress: 'tunnel',
+          password: false,
+          passkey: true,
+          webOrigin: 'https://app.vibench.dev',
+          accountMissing: false,
+        });
       if (r.url.endsWith('/options')) return json(200, { challenge: 'c1', rpId: 'app.vibench.dev' });
       if (r.url === '/api/auth/passkey/link') return json(200, { expiresAt: '2026-10-28T12:15:00.000Z', host: HOST });
       return json(200, { user });

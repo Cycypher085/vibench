@@ -1,4 +1,5 @@
 import { createFormDock } from '@/features/form-dock/dock-store.ts';
+import { createAnnotationDrafts } from '@/lib/coordinator-annotations.ts';
 import { createAnswerStore } from '@/lib/coordinator-answer-draft.ts';
 import { createKeptDraftStore } from '@/lib/coordinator-draft.ts';
 import { createPermissionAsksStore } from '@/lib/permissions.ts';
@@ -15,6 +16,7 @@ import { ServerSync } from '@/lib/sync.ts';
 import type { ShellUpdates } from '@/lib/shell-update.ts';
 import type { ConnectionControl } from '@/lib/tunnel/connection.ts';
 import { offerFromHost } from '@/app/direct-path.ts';
+import { createPageOutbox } from '@/app/outbox.ts';
 import { FakeServer } from './fake-server.ts';
 import { followLogin } from '@/app/feedback-session.ts';
 import type { DisconnectResult } from '@/lib/tunnel/disconnect.ts';
@@ -61,6 +63,8 @@ export const coordinatorDrafts = createKeptDraftStore(drafts);
 
 /** The answer panel's drafts, as the app's runtime holds them. */
 export const answerDrafts = createAnswerStore(() => window.sessionStorage);
+
+export const annotationDrafts = createAnnotationDrafts(() => window.localStorage);
 
 /** Per-device macOS permission waiting state, cleared between stories (.storybook/preview.tsx). */
 export const permissionAsks = createPermissionAsksStore();
@@ -127,11 +131,21 @@ export const stream = new PushStream({
   },
 });
 
+/** The messages on their way, as the app's runtime holds them: this host's own page, so a failed request may have arrived. */
+export const coordinatorOutbox = createPageOutbox({
+  stream,
+  storage: () => window.sessionStorage,
+  deliver: (id, row, signal) => sync.coordinators.deliver(id, row, signal),
+  surelyUnsent: () => false,
+});
+
 /**
  * A story opens as a new page would, after its world is in place and the tab emptied: the reloads
  * and drafts its world says a reload left in this tab, and the versions not known yet.
  */
 export function openVersions(): void {
+  coordinatorOutbox.clear();
+  coordinatorOutbox.start('local');
   seedTab(server);
   version.reset(server.world.pageVersions);
   versionControl.reset(server.world.connection ?? { kind: 'local' }, undefined);

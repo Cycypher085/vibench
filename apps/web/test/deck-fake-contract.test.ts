@@ -7,6 +7,7 @@ import matrix from '../../server/test/fixtures/deck-issue-matrix.json';
 import { queueUp } from '../src/storybook/fake-server/queue.ts';
 import { FakeServer } from '../src/storybook/fake-server.ts';
 import { issue, PROJECT_ID, world } from '../src/storybook/fixtures.ts';
+import { ALIAS_FILE, modelsWorld } from '../src/storybook/scenes/models.ts';
 import { ServerSync } from '../src/lib/sync.ts';
 import { queryKeys } from '../src/lib/query-keys.ts';
 import type { Issue } from '../src/lib/api/types.ts';
@@ -434,4 +435,107 @@ it('设备预览只列全局文件，支持情况与 Agent 列表一致', async 
   expect(response.agents.map((a) => a.agent)).toEqual(['claude', 'codex', 'agy']);
   expect(response.models?.coordinator.model).toBe('claude-sonnet-5-5');
   expect(response.models?.worker).toEqual(response.models?.coordinator);
+});
+
+it('刷新出新的模型后，开着的 Coordinator 的别名跟过去并记一行；结束的等重新打开时再跟', async () => {
+  const fake = new FakeServer(modelsWorld({ coordinators: [], coordinatorFile: ALIAS_FILE }));
+  const { api } = fake;
+  const start = () => answer(api.createCoordinator('p-vibench', undefined, {}));
+  const last = async (id: string) => (await answer(api.getCoordinatorThread(id))).entries.at(-1);
+  const open = await start();
+  const ended = await start();
+  await answer(api.endCoordinator(ended.summary.id));
+  const before = await last(ended.summary.id);
+
+  // Another agent's check says nothing of Claude's models.
+  await answer(api.listAgents('dev_local', undefined, true, 'codex'));
+  expect((await last(open.summary.id))?.content).not.toMatchObject({ event: 'models_changed' });
+  const entries = await answer(api.listAgents('dev_local', undefined, true, 'claude'));
+  expect(entries[0]!.inspection!.models.map(({ id }) => id)).toContain('claude-opus-5-6');
+
+  const change = {
+    event: 'models_changed',
+    moved: [{ alias: 'sonnet', from: 'claude-sonnet-5-5', to: 'claude-sonnet-5-6' }],
+    skipped: [{ text: 'opus/xhigh', problem: 'unsupported_effort', model: 'claude-opus-5-6', usedBy: ['reviewer'] }],
+  };
+  const meta = (await answer(api.getCoordinator(open.summary.id))).parts.meta!;
+  expect(await last(open.summary.id)).toMatchObject({
+    expects: 'info',
+    content: { ...change, preference: meta.preference },
+  });
+  expect(meta.defaults).toMatchObject({
+    default: { model: 'claude-sonnet-5-6' },
+    reviewer: { model: 'claude-sonnet-5-6', effort: 'high' },
+  });
+
+  expect(await last(ended.summary.id)).toEqual(before);
+  const reopened = await answer(api.reopenCoordinator(ended.summary.id));
+  expect((await last(ended.summary.id))?.content).toMatchObject(change);
+  expect(reopened.meta.defaults.default).toMatchObject({ model: 'claude-sonnet-5-6' });
+  // Again, with nothing new.
+  const count = (await answer(api.getCoordinatorThread(open.summary.id))).entries.length;
+  await answer(api.listAgents('dev_local', undefined, true, 'claude'));
+  expect((await answer(api.getCoordinatorThread(open.summary.id))).entries).toHaveLength(count);
+});
+
+it('更新 Agent：立即答复正在更新，结束时版本和模型一起换，别名跟随；失败留下输出；不能更新时拒绝', async () => {
+  const failure = { output: 'EACCES', error: { code: 'agent_update_failed', message: 'codex update failed (exit 1)' } };
+  const fake = new FakeServer(
+    modelsWorld({ coordinators: [], coordinatorFile: ALIAS_FILE, agentUpdateMs: 60_000, failedUpdates: { dev_local: { codex: failure } } }),
+  );
+  const { api } = fake;
+  const open = await answer(api.createCoordinator('p-vibench', undefined, {}));
+  const read = async (agent: string) =>
+    (await answer(api.listAgentVersions('dev_local'))).find((version) => version.agent === agent)!;
+  expect(await read('claude')).toMatchObject({
+    current: '2.1.320',
+    latest: '2.1.354',
+    sessions: 4,
+    update: { state: 'idle' },
+  });
+  // Not installed: no version and no error.
+  expect(await read('agy')).toMatchObject({ current: null, latest: null, update: { state: 'idle' } });
+  expect((await read('agy')).error).toBeUndefined();
+
+  // Without waiting for the update itself.
+  const soon = async <T>(request: Promise<T>) => {
+    const settled = Promise.allSettled([request]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const [result] = await settled;
+    if (result.status === 'rejected') throw result.reason;
+    return result.value;
+  };
+  const started = await soon(api.updateAgent('dev_local', 'claude'));
+  expect(started).toMatchObject({ current: '2.1.320', update: { state: 'running' } });
+  await expect(soon(api.updateAgent('dev_local', 'claude'))).rejects.toMatchObject({
+    status: 409,
+    code: 'agent_update_running',
+  });
+  await soon(api.updateAgent('dev_local', 'codex'));
+  await vi.runAllTimersAsync();
+  expect(await read('claude')).toMatchObject({ current: '2.1.354', latest: '2.1.354', update: { state: 'idle' } });
+  const [claude] = await answer(api.listAgents('dev_local', undefined, false, 'claude'));
+  expect(claude!.inspection!.models.map(({ id }) => id)).toContain('claude-opus-5-6');
+  expect((await answer(api.getCoordinator(open.summary.id))).parts.meta!.defaults.default).toMatchObject({
+    model: 'claude-sonnet-5-6',
+  });
+  expect(await read('codex')).toMatchObject({ current: '0.171.0', update: { state: 'failed', ...failure } });
+
+  await expect(answer(api.updateAgent('dev_orbit', 'claude'))).rejects.toMatchObject({
+    status: 503,
+    code: 'dispatcher_offline',
+  });
+  const [offline] = await answer(api.listAgentVersions('dev_orbit'));
+  expect(offline).toMatchObject({ current: '2.1.301', error: { code: 'dispatcher_offline' } });
+});
+
+it('更新应用自带的 Codex：Server 照样答复正在更新，设备拒绝后是失败，版本不变', async () => {
+  const { api } = new FakeServer(modelsWorld());
+  const read = async () =>
+    (await answer(api.listAgentVersions('dev_local'))).find((version) => version.agent === 'codex')!;
+  const error = { code: 'agent_update_unsupported', message: expect.stringContaining('ChatGPT.app') };
+  expect(await read()).toMatchObject({ current: '0.171.0', latest: null, error, update: { state: 'idle' } });
+  expect((await answer(api.updateAgent('dev_local', 'codex'))).update.state).toBe('running');
+  await vi.runAllTimersAsync();
+  expect(await read()).toMatchObject({ current: '0.171.0', error, update: { state: 'failed', output: '', error } });
 });

@@ -727,6 +727,21 @@ describe('结果未确认', () => {
     expect(t.connection.state.unknown).toBe(0);
   });
 
+  it('带编号的 Coordinator 消息断了：页面自己会再发，不记未确认；同一个接口不带编号的照样记', async () => {
+    for (const [body, unknown] of [
+      [{ text: '一', sendId: 'send-1' }, 0],
+      [{ text: 'LGTM' }, 1],
+    ] as const) {
+      const t = await setup({ session: 'tok_1', answer: () => 'cut' });
+      await flush();
+      const error = await t.connection
+        .fetch('/api/coordinators/crd_1/messages', { method: 'POST', body: JSON.stringify(body) })
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(OutcomeUnknownError);
+      expect(t.connection.state.unknown).toBe(unknown);
+    }
+  });
+
   it('别的 PUT（选模型）断了照样记未确认', async () => {
     const t = await setup({ session: 'tok_1', answer: () => 'cut' });
     await flush();

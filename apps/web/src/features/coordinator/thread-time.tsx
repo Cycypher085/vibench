@@ -1,6 +1,7 @@
 import { Check, Copy } from 'lucide-react';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { TimeMark } from '../../lib/coordinator-time-marks.ts';
+import { COPY_FAILED, copyText } from '../../lib/copy-text.ts';
 import { clockOn, dayLine, formatClock, fullTime } from '../../lib/format.ts';
 
 // The Thread's times (kb/docs/coordinator/ui/02-work.md「时间」): each entry's, shown on hover or always
@@ -27,6 +28,12 @@ export function When({ at }: { at: string }) {
       {clockOn(at, today)}
     </time>
   );
+}
+
+/** Room as wide as `When` at the same time, for what stands beside it in a layer over the row. */
+export function WhenRoom({ at }: { at: string }) {
+  const today = useContext(ThreadToday);
+  return <span className="tm-room" data-time={clockOn(at, today)} aria-hidden />;
 }
 
 /** Above a piece: the day's line, or the time a block began an hour or more after what came before it. */
@@ -61,19 +68,22 @@ export function CopyReply({
   text: string;
   wait?: (ms: number, done: () => void) => () => void;
 }) {
-  const [copied, setCopied] = useState(0);
-  useEffect(() => (copied ? wait(COPIED_MS, () => setCopied(0)) : undefined), [copied, wait]);
+  const [result, setResult] = useState<{ tip: string; copied: boolean }>();
+  useEffect(() => (result ? wait(COPIED_MS, () => setResult(undefined)) : undefined), [result, wait]);
   return (
     <button
       type="button"
-      className={`cp${copied ? ' done' : ''}`}
+      className={`cp${result?.copied ? ' done' : ''}`}
       aria-label="复制这条回复"
-      data-tip={copied ? '已复制' : '复制'}
+      data-tip={result?.tip ?? '复制'}
       onClick={() => {
-        void navigator.clipboard.writeText(text).then(() => setCopied((times) => times + 1));
+        void copyText(text).then(
+          () => setResult({ tip: '已复制', copied: true }),
+          () => setResult({ tip: COPY_FAILED, copied: false }),
+        );
       }}
     >
-      {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+      {result?.copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
     </button>
   );
 }

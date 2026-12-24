@@ -2,18 +2,24 @@ import { entryId } from '../entry-id.ts';
 import { latestOverview } from '../components/overview-card.ts';
 import { recapCalls } from '../components/recap.ts';
 import type { SessionImage } from '@vibench/protocol';
-import { and, asc, desc, eq, max, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, max, sql } from 'drizzle-orm';
 import { ballSomewhere, hasUnfinishedTasks } from '../clocks/quiet.ts';
-import { askedInAttempt } from '../components/questions.ts';
-import { assignedWorkerTasks } from '../components/tasks.ts';
-import { parseArtifactId } from '../components/artifacts.ts';
+import { askedInAttempt, questionRow } from '../components/questions.ts';
+import { type ReminderInput, requestedInAttempt, unaskedFiles } from '../components/reviews.ts';
 import { firstSentence } from '../composer/truncate.ts';
-import { attemptText } from '../composer/attempt.ts';
+import { attemptText, withRestart } from '../composer/attempt.ts';
 import { batchSuffix, composeBatch, retryImages } from '../composer/batch.ts';
 import { routerBrief } from '../composer/brief.ts';
 import { type Ctx, coordinatorRow, routerContextLimit } from '../context.ts';
 import type { Tx } from '../host.ts';
-import { type BatchRow, type CoordinatorRow, crdBatchAttempts, crdBatches, crdEntries } from '../schema.ts';
+import {
+  type BatchRow,
+  type CoordinatorRow,
+  crdBatchAttempts,
+  crdBatches,
+  crdCoordinators,
+  crdEntries,
+} from '../schema.ts';
 import {
   type AttemptKey,
   assignBatch,
@@ -25,6 +31,7 @@ import {
   lastEntrySeq,
   markUncertain,
   recordNotice,
+  rewriteAttempt,
   noticeText,
   setAttemptInput,
   setAutoRetries,
@@ -172,15 +179,16 @@ function startAttempt(
     .from(crdBatchAttempts)
     .where(and(eq(crdBatchAttempts.coordinatorId, coordinator.id), eq(crdBatchAttempts.batch, batch.n)))
     .get();
+  const key = { coordinatorId: coordinator.id, batch: batch.n, n: (last?.n ?? 0) + 1 };
+  const boot = ctx.host.deviceBoot?.(coordinator.deviceId);
+  const text = attemptText(tx, coordinator, batch, via, (before) => routerBrief(ctx, tx, coordinator, { before }));
   const attempt = {
-    coordinatorId: coordinator.id,
-    batch: batch.n,
-    n: (last?.n ?? 0) + 1,
-    text: attemptText(tx, coordinator, batch, via, (before) => routerBrief(ctx, tx, coordinator, { before })),
+    ...key,
+    text: withRestart(tx, key, boot, text),
     via,
     ...(via === 'replace' ? { mode: newSessionMode(tx, coordinator, switched) } : {}),
   };
-  insertAttempt(tx, { ...attempt, startedAt: now });
+  insertAttempt(tx, { ...attempt, startedAt: now, deviceBoot: boot?.id ?? null });
   const input = images.length ? { ...attempt, images } : attempt;
   setRouterState(ctx, tx, coordinator.id, 'processing', null);
   const from = via === 'replace' ? lastRouterSession(tx, coordinator.id)?.n : undefined;
@@ -192,6 +200,29 @@ function startAttempt(
   if (coordinator.routerSwitch && delivered) setRouterSwitch(tx, coordinator.id, false);
   if (switched && delivered && from !== undefined)
     recordSwitch(ctx, tx, coordinator.id, switched, from, delivered.session, usedTokens);
+}
+
+/**
+ * The device said which start it is on. What was written for a Router there under another one and still waits to go
+ * is written under this one from here on, with the fact if it is due. What has gone stays: the next batch says it.
+ */
+export function deviceConnected(ctx: Ctx, tx: Tx, deviceId: string): void {
+  const boot = ctx.host.deviceBoot?.(deviceId);
+  if (!boot) return;
+  const open = tx
+    .select({ attempt: crdBatchAttempts })
+    .from(crdCoordinators)
+    .innerJoin(
+      crdBatchAttempts,
+      and(eq(crdBatchAttempts.coordinatorId, crdCoordinators.id), isNull(crdBatchAttempts.endedAt)),
+    )
+    .where(eq(crdCoordinators.deviceId, deviceId))
+    .all();
+  for (const { attempt } of open) {
+    if (attempt.deviceBoot === boot.id) continue;
+    const text = withRestart(tx, attempt, boot, attempt.text);
+    if (ctx.router.rewrite(tx, attempt, text)) rewriteAttempt(tx, attempt, { text, deviceBoot: boot.id });
+  }
 }
 
 /** A switch of the Router's session, for the user only (expects null): who, why, from which to which. */
@@ -360,44 +391,43 @@ function batchInputs(tx: Tx, coordinatorId: string, batch: number) {
     .all();
 }
 
-function remindApproval(ctx: Ctx, tx: Tx, key: AttemptKey, inputs: ReturnType<typeof batchInputs>, at: string) {
-  const { coordinatorId, batch } = key;
-  const versions = new Map<number, string>();
-  for (const input of inputs) {
-    if (input.kind !== 'worker.turn_end' || (input.role !== 'design' && input.role !== 'plan')) continue;
-    const artifacts = input.links.filter((link) => parseArtifactId(link)?.version !== undefined);
-    if (!artifacts.length) continue;
-    const tasks = assignedWorkerTasks(tx, coordinatorId, input.from, batch);
-    if (!tasks.some((t) => t.status !== 'done' && t.status !== 'dropped')) continue;
-    for (const link of artifacts) versions.set(parseArtifactId(link)!.n, link);
-  }
-  if (!versions.size) return;
-  // A previous attempt of this batch may already have asked successfully.
-  const e = crdEntries;
-  const handled = tx
-    .select({ seq: e.seq })
-    .from(e)
-    .where(
-      and(
-        eq(e.coordinatorId, coordinatorId),
-        eq(e.byBatch, batch),
-        eq(e.kind, 'router.call'),
-        eq(e.rejected, false),
-        sql`(json_extract(${e.content}, '$.tool') = 'ask_user' or
-      (json_extract(${e.content}, '$.tool') in ('open_flag', 'update_flag') and
-       json_extract(${e.content}, '$.args.blocking') = 1))`,
-      ),
-    )
-    .get();
-  if (handled) return;
-  appendEntry(ctx, tx, coordinatorId, {
+function remindProposals(ctx: Ctx, tx: Tx, key: AttemptKey, inputs: ReturnType<typeof batchInputs>, at: string) {
+  const links = inputs
+    .filter((e) => e.kind === 'worker.turn_end')
+    .flatMap((e) => e.links)
+    .filter(
+      (ref) =>
+        /^Q[1-9]\d*$/.test(ref) && questionRow(tx, key.coordinatorId, Number(ref.slice(1)))?.status === 'proposed',
+    );
+  if (!links.length) return;
+  appendEntry(ctx, tx, key.coordinatorId, {
     at,
     kind: 'system.event',
     from: 'system',
     to: null,
     expects: 'act',
-    links: [...versions.values()],
-    content: { event: 'approval_reminder' },
+    links,
+    content: { event: 'proposal_reminder' },
+    byBatch: null,
+    byAttempt: null,
+    sessionId: null,
+    turn: null,
+    source: null,
+  });
+}
+
+/** Files the user may have to look at came in this batch, and it ended without asking them (components/reviews.ts). */
+function remindReview(ctx: Ctx, tx: Tx, key: AttemptKey, inputs: ReminderInput[], at: string) {
+  const files = unaskedFiles(tx, key.coordinatorId, key.batch, inputs);
+  if (!files.length) return;
+  appendEntry(ctx, tx, key.coordinatorId, {
+    at,
+    kind: 'system.event',
+    from: 'system',
+    to: null,
+    expects: 'act',
+    links: files.map((file) => file.id),
+    content: { event: 'review_reminder', files },
     byBatch: null,
     byAttempt: null,
     sessionId: null,
@@ -506,6 +536,8 @@ function turnEnd(reply: Reply): RouterTurnEndContent {
 }
 
 const DEVICE_WAITS: RouterReason['code'][] = ['device_offline', 'claude_halted'];
+/** The clocks' records a turn on which alone decides nothing new for the user. */
+const HOUSEKEEPING = ['worker_idle', 'conversation_idle', 'task_check', 'flag_check'];
 
 export function createReports(ctx: Ctx): RouterReports {
   return {
@@ -529,13 +561,14 @@ export function createReports(ctx: Ctx): RouterReports {
       });
       endAttempt(tx, key, { outcome: 'replied', sawTurnEnd: true, reason: null, error: null, at: now });
       finishBatch(tx, key.coordinatorId, key.batch);
-      remindApproval(ctx, tx, key, inputs, now);
+      remindReview(ctx, tx, key, inputs, now);
+      remindProposals(ctx, tx, key, inputs, now);
       setRouterState(ctx, tx, key.coordinatorId, 'idle', null);
       // D245: reference-only entries alongside idle housekeeping do not make it a new decision.
       const substantive = inputs.some(
         (input) =>
           input.expects !== 'info' &&
-          !(input.kind === 'system.event' && (input.event === 'worker_idle' || input.event === 'conversation_idle')),
+          !(input.kind === 'system.event' && HOUSEKEEPING.includes(String(input.event))),
       );
       const card = recapCalls(tx, key.coordinatorId, key.batch).find((r) => r.content.tool === 'write_recap')?.content
         .args as { headline: string } | undefined;
@@ -552,12 +585,15 @@ export function createReports(ctx: Ctx): RouterReports {
         });
       }
       // 11b「通知」: told when the user talked to the Router in the batch (words to it, an answer), or when
-      // everything stopped after it. An @name's words are for the Worker: not talking to the Router. Not
-      // when this attempt asked the user Questions (the user's call of 2026-12-14): their notice is the one.
+      // everything stopped after it. An @name's words are for the Worker: not talking to the Router; nor is
+      // shelving a file with nothing said (info). Not when this attempt asked the user Questions (the user's
+      // call of 2026-12-14) or to review files: that notice is the one.
       const fromUser = inputs.some(
-        (input) => (input.kind === 'user.message' && input.to === 'router') || input.kind === 'user.answer',
+        (input) =>
+          (input.kind === 'user.message' && input.to === 'router' && input.expects === 'reply') ||
+          input.kind === 'user.answer',
       );
-      if (said && (fromUser || settled) && !askedInAttempt(tx, key))
+      if (said && (fromUser || settled) && !askedInAttempt(tx, key) && !requestedInAttempt(tx, key))
         recordNotice(tx, {
           coordinatorId: key.coordinatorId,
           event: 'reply',

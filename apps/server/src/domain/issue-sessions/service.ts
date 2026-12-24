@@ -35,12 +35,7 @@ import type { DispatcherGateway } from '../../gateway/gateway.ts';
 import type { Logger } from '../../logger.ts';
 import type { AgentAccess } from '../agent-access.ts';
 import type { AgentDirectory } from '../agent-directory.ts';
-import {
-  deviceDefaultSelection,
-  executionSelection,
-  resolveSelection,
-  type AgentSelection,
-} from '../agent-selection.ts';
+import { executionSelection, lastKnownSelection, resolveSelection, type AgentSelection } from '../agent-selection.ts';
 import { latestActivity, subjectActivityEvents } from './activities.ts';
 import { raiseAttention } from './attention.ts';
 import { AttachmentDeliveryError, deliverAttachments, type Delivered } from '../attachment-delivery.ts';
@@ -763,12 +758,7 @@ export class IssueSessionService {
       const worktree = issue.workspace === 'worktree' ? this.options.worktrees.placement(issue.id) : null;
       if (worktree) this.options.worktrees.requireUsable(issue.id);
       let placement = worktree ?? { deviceId, cwd: planning.cwd, systemAppend: null };
-      const chosen = executionSelection(
-        override.provider === 'api'
-          ? base
-          : await deviceDefaultSelection(this.options.directory, deviceId, project.id, base),
-        override,
-      );
+      const chosen = executionSelection(base, override);
       const resolved = await resolveSelection(
         this.options.directory,
         deviceId,
@@ -1749,24 +1739,26 @@ export class IssueSessionService {
     // Claude paused: the launch would be refused after the session it takes over from was stopped, and the follow-up
     // lost with it (审阅组 6 B9). It waits for Claude to be clear instead (onClaudeClear), nothing stopped, nothing marked.
     if (claudeIsBlocked(this.db, placement.deviceId, chosen.agent)) return;
-    let selection = chosen;
+    let resolvedSelection: AgentSelection | undefined;
     try {
       const resolved = await resolveSelection(
         this.options.directory,
         placement.deviceId,
         issue.projectId,
-        await deviceDefaultSelection(this.options.directory, placement.deviceId, issue.projectId, chosen),
+        chosen,
         false,
         false,
         userId,
       );
       if (resolved.error)
         this.logger.warn('a follow-up opened with its preflight refused', { issueId, error: resolved.error.code });
-      else selection = resolved.selection;
+      else resolvedSelection = resolved.selection;
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
       this.logger.warn('a follow-up opened with its preflight refused', { issueId, error: error.code });
     }
+    const selection =
+      resolvedSelection ?? lastKnownSelection(this.options.directory, placement.deviceId, userId, chosen);
     if (!asked()) return this.finishFollowUp(sessionId, reportId, 'turn_end');
     const current = runOf(this.db, issueId);
     if (

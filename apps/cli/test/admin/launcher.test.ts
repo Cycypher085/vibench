@@ -178,6 +178,12 @@ describe('the environment, rebuilt from a whitelist', () => {
     });
   });
 
+  test('the Dispatcher: also what its plist says of its job', () => {
+    const plist = { ...host, VIBENCH_PROCESS_TYPE: 'Interactive' };
+    expect(childEnv('dispatcher', plist, { home: osHome, osHome }).VIBENCH_PROCESS_TYPE).toBe('Interactive');
+    expect(childEnv('server', plist, {})).not.toHaveProperty('VIBENCH_PROCESS_TYPE');
+  });
+
   test('the Dispatcher: also SHELL and SSH_AUTH_SOCK, agent_env, and VIBENCH_HOME only for a non-default home', () => {
     const agentEnv = { HTTPS_PROXY: 'http://127.0.0.1:7897', CODEX_HOME: '/c' };
     const expected = {
@@ -229,6 +235,7 @@ describe('the environment, rebuilt from a whitelist', () => {
         'VIBENCH_CLAUDE_API_LOOPBACK',
         'VIBENCH_COOKIE_SECURE',
         'VIBENCH_DB_PATH',
+        'VIBENCH_DEVICE_BINARIES_DIR',
         'VIBENCH_DIRECT_PORT',
         'VIBENCH_HOST',
         'VIBENCH_PORT',
@@ -253,6 +260,7 @@ describe('the environment, rebuilt from a whitelist', () => {
       VIBENCH_KEEP_SNAPSHOTS: '5',
       VIBENCH_BUILD_ID: BUILD,
       VIBENCH_DB_PATH: join(home, 'data/vibench.sqlite'),
+      VIBENCH_DEVICE_BINARIES_DIR: join(home, 'device-binaries', VERSION),
       VIBENCH_DIRECT_PORT: '4632',
     });
   });

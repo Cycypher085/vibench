@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { drizzle } from 'drizzle-orm/node-sqlite';
 import { migrate } from 'drizzle-orm/node-sqlite/migrator';
 import { afterEach, describe, expect, it } from '@vibench/test-kit';
-import { MIGRATIONS_DIR, openDatabase } from '../src/db/client.ts';
+import { MIGRATIONS_DIR, openDatabase, openDatabaseReadOnly } from '../src/db/client.ts';
 import type { Logger } from '../src/logger.ts';
 import { startTestServer, USERNAME } from './support/harness.ts';
 import { exitPlanMode } from './support/plans.ts';
@@ -633,6 +633,8 @@ it('drops the Worker charter and preserves registrations, sessions and assignmen
         long_turn_key: null,
         long_turn_count: 0,
         long_turn_next_at: null,
+        wait_checked_at: null,
+        wait_count: 0,
         idle_reminded_for: null,
       },
     ]);
@@ -902,7 +904,7 @@ function prepareOld(): { file: string; before: Record<string, Row[]> } {
 }
 
 function readOnly(file: string): DatabaseSync {
-  return new DatabaseSync(file, { readOnly: true });
+  return openDatabaseReadOnly(file);
 }
 
 function appliedMigrations(client: DatabaseSync): string[] {

@@ -1,15 +1,13 @@
-import { afterAll, describe, expect, it } from '@vibench/test-kit';
+import { describe, expect, it } from '@vibench/test-kit';
 import { eq } from 'drizzle-orm';
 import { asApplied, asOutboxUid, asSecrets, asSync } from '../src/device/schema.ts';
 import { claude } from '../src/testing.ts';
-import { input, removeCopies, started, syncOf, turn, world, type World } from './support/device.ts';
+import { input, started, syncOf, turn, world, type World } from './support/device.ts';
 
 // sessions.forget on the device (issue-on-sessions.md I31, step A6): the server deleted the session. Its process
 // stops, it is marked detached with the time, its credentials go at once; 30 days after it was marked its rows go
 // from every table. A session the device does not have is forgotten all the same. The server's other way of saying
 // it does not know a session (D25, the welcome) detaches it the same way.
-
-afterAll(removeCopies);
 
 const DAY = 24 * 60 * 60_000;
 

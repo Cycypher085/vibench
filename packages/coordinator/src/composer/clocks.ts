@@ -1,4 +1,17 @@
-import { conversationIdleText, quietText, reminderDueText, workerIdleText, workerStalledText } from '@vibench/prompts';
+import {
+  conversationIdleText,
+  quietText,
+  quotaAlertsOffText,
+  quotaAlertText,
+  quotaRecoveredText,
+  reminderDueText,
+  flagCheckText,
+  taskCheckText,
+  workerIdleText,
+  workerStalledText,
+  workerWaitCheckText,
+} from '@vibench/prompts';
+import { entryId } from '../entry-id.ts';
 import type { EntryRow } from '../schema.ts';
 import type { ClockRecordContent, WorkerStalledContent } from '../types.ts';
 
@@ -13,7 +26,11 @@ export function backgroundInput(tasks: unknown, at: string) {
   const details = tasks as WorkerStalledContent['backgroundTaskDetails'];
   if (!details?.length) return undefined;
   return {
-    tasks: details.map((task) => ({ ...task, lastedMs: Date.parse(at) - Date.parse(task.startedAt) })),
+    tasks: details.map((task) => ({
+      ...task,
+      lastedMs: Date.parse(at) - Date.parse(task.startedAt),
+      quietMs: task.outputAt === undefined ? undefined : Date.parse(at) - Date.parse(task.outputAt),
+    })),
   };
 }
 
@@ -30,12 +47,40 @@ export function clockRecordText(entry: EntryRow): string | null {
         background: backgroundInput(content.backgroundTaskDetails, entry.at),
         lastedMs: lasted(entry, content.since),
       });
+    case 'worker_wait_check':
+      return workerWaitCheckText({
+        ...content,
+        background: backgroundInput(content.backgroundTaskDetails, entry.at),
+        lastedMs: lasted(entry, content.oldestSince),
+      });
     case 'conversation_idle':
       return conversationIdleText({ ...content, lastedMs: lasted(entry, content.since) });
     case 'worker_idle':
       return workerIdleText({ ...content, lastedMs: lasted(entry, content.since) });
     case 'quiet':
       return quietText(content);
+    case 'task_check':
+      return taskCheckText(content.tasks.map((task) => ({ ...task, lastedMs: lasted(entry, task.since) })));
+    case 'flag_check':
+      return flagCheckText({
+        everyMs: content.everyMs,
+        flags: content.flags.map(({ id, openedAt, updatedAt, finished }) => ({
+          id,
+          openMs: lasted(entry, openedAt),
+          updatedMs: updatedAt === openedAt ? null : lasted(entry, updatedAt),
+          finished,
+        })),
+      });
+    case 'quota_alert':
+      return quotaAlertText({ ...content, quota: content.window });
+    case 'quota_recovered':
+      return quotaRecoveredText({ ...content, quota: content.window, alert: entryId(content.alertSeq) });
+    case 'quota_alerts_switched':
+      // The Router reads it only when it had alerts to follow (hiddenFromRouter).
+      if (!content.inForce.length) return null;
+      return quotaAlertsOffText(
+        content.inForce.map((alert) => ({ ...alert, quota: alert.window, alert: entryId(alert.alertSeq) })),
+      );
     default:
       return null;
   }

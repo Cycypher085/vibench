@@ -8,13 +8,20 @@ import {
   crdRouterSessions,
   featureOn,
   lastActivityAt,
-  routerNeedsUser,
+  pageCounts,
+  planMember,
+  reviewRequestsOf,
+  routerRowNeedsUser,
+  type AcceptancePage,
   type BatchView,
   type CoordinatorRow,
   type Coordinators,
   type EntryRow,
+  type ReviewRequest,
+  type SearchHit,
 } from '@vibench/coordinator';
 import type {
+  CoordinatorAcceptancePage,
   CoordinatorArtifact,
   CoordinatorBlockResponse,
   CoordinatorDetailVNext,
@@ -23,16 +30,19 @@ import type {
   CoordinatorParts,
   CoordinatorEntryVNext,
   CoordinatorFlag,
+  CoordinatorMessageReview,
   CoordinatorMeta,
   CoordinatorRouterVNext,
   CoordinatorQuestion,
+  CoordinatorSearchHit,
   CoordinatorSummary,
   CoordinatorWorkerObservation,
   CoordinatorWorkerRegistration,
   DeckStartMetadata,
 } from '@vibench/http';
-import type { SessionsApi, SessionState } from '@vibench/sessions';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { pageKind } from '@vibench/prompts';
+import { among, type SessionsApi, type SessionState } from '@vibench/sessions';
+import { and, asc, desc, eq, exists, inArray, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../db/client.ts';
 import { coordinatorIssues, issues } from '../db/schema.ts';
 import { contentPreview } from './coordinator-preview.ts';
@@ -41,58 +51,80 @@ const ATTENTION_LIMIT = 20;
 const ATTEMPT_LIMIT = 10;
 
 type Worker = ReturnType<Coordinators['workers']>[number];
+type WorkerView = ReturnType<Coordinators['workerViews']>[number];
+type WorkerCounts = ReturnType<Coordinators['workerCounts']>;
 
-export function coordinatorSummary(
-  db: Db,
-  api: Coordinators,
-  row: CoordinatorRow,
-  readSeq: number | null,
-  workers = api.workers(row.id),
-  flags: CoordinatorFlag[] = row.status === 'open' ? api.flags(row.id) : [],
-): CoordinatorSummary {
-  const { id, hostTag: projectId, deviceId, title, status: state, createdAt, endedAt } = row;
-  const last = db
-    .select({ at: crdEntries.at })
+/** When each Coordinator's Thread last grew, and whether the user has said anything in it. */
+function threadActivity(db: Tx, ids: string[]) {
+  const ofThis = eq(crdEntries.coordinatorId, crdCoordinators.id);
+  const last = db.select({ at: crdEntries.at }).from(crdEntries).where(ofThis).orderBy(desc(crdEntries.seq)).limit(1);
+  const said = db
+    .select({ seq: crdEntries.seq })
     .from(crdEntries)
-    .where(eq(crdEntries.coordinatorId, id))
-    .orderBy(desc(crdEntries.seq))
-    .get();
-  const started =
-    !!last &&
-    !!db
-      .select({ seq: crdEntries.seq })
-      .from(crdEntries)
-      .where(and(eq(crdEntries.coordinatorId, id), eq(crdEntries.kind, 'user.message')))
-      .limit(1)
-      .get();
-  const router = routerSummary(row);
+    .where(and(ofThis, eq(crdEntries.kind, 'user.message')));
+  const rows = db
+    .select({ id: crdCoordinators.id, at: sql<string | null>`${last}`, started: sql<number>`${exists(said)}` })
+    .from(crdCoordinators)
+    .where(among(crdCoordinators.id, ids))
+    .all();
+  return new Map(rows.map(({ id, at, started }) => [id, { at, started: started === 1 }]));
+}
+
+/**
+ * The summaries of these Coordinators, in their order, by the same statements for any number of them and of
+ * their Workers. counts: of their active Workers, when the caller has read them.
+ */
+export function coordinatorSummaries(
+  db: Tx,
+  api: Coordinators,
+  rows: CoordinatorRow[],
+  readSeqs: ReadonlyMap<string, number>,
+  counts: WorkerCounts = api.workerCounts(rows.map((row) => row.id)),
+): CoordinatorSummary[] {
+  const activity = threadActivity(
+    db,
+    rows.map((row) => row.id),
+  );
+  const attentions = attentionByCoordinator(
+    db,
+    rows
+      .filter((row) => row.status === 'open')
+      .map((row) => ({ id: row.id, since: row.routerStateSince, needsUser: routerRowNeedsUser(row) })),
+  );
+  return rows.map((row) => {
+    const { id, hostTag: projectId, deviceId, title, status: state, createdAt, endedAt } = row;
+    const attention = attentions.get(id) ?? [];
+    const { active, working } = counts.get(id)!;
+    const { at, started } = activity.get(id)!;
+    return {
+      id,
+      projectId,
+      deviceId,
+      title,
+      state,
+      createdAt,
+      endedAt,
+      lastActivityAt: at,
+      readSeq: readSeqs.get(id) ?? null,
+      settledReply: row.settledReply,
+      started,
+      router: routerSummary(row),
+      activeWorkerCount: active,
+      workingWorkerCount: working,
+      attention: attention.slice(0, ATTENTION_LIMIT).map((event) => {
+        if (event.kind !== 'question') return event;
+        const { firstN, lastN, ...group } = event;
+        return group;
+      }),
+      attentionCount: attention.length,
+    };
+  });
+}
+
+function countWorkers(id: string, workers: Worker[]): WorkerCounts {
   const active = workers.filter((worker) => worker.status === 'active');
-  const attention =
-    state === 'open'
-      ? coordinatorAttention(router.since, routerNeedsUser(db, id), flags, openQuestionGroups(questionRows(db, [id])))
-      : [];
-  return {
-    id,
-    projectId,
-    deviceId,
-    title,
-    state,
-    createdAt,
-    endedAt,
-    lastActivityAt: last?.at ?? null,
-    readSeq,
-    settledReply: row.settledReply,
-    started,
-    router,
-    activeWorkerCount: active.length,
-    workingWorkerCount: active.filter((worker) => worker.state?.state === 'working').length,
-    attention: attention.slice(0, ATTENTION_LIMIT).map((event) => {
-      if (event.kind !== 'question') return event;
-      const { firstN, lastN, ...group } = event;
-      return group;
-    }),
-    attentionCount: attention.length,
-  };
+  const working = active.filter((worker) => worker.state?.state === 'working');
+  return new Map([[id, { active: active.length, working: working.length }]]);
 }
 
 type QuestionAttention = Extract<CoordinatorSummary['attention'][number], { kind: 'question' }>;
@@ -116,7 +148,9 @@ function questionRows(db: Tx, ids: string[]) {
       impact: crdQuestions.impact,
       forWorker: crdQuestions.forWorker,
       askedEntry: crdQuestions.askedEntry,
-      since: crdQuestions.createdAt,
+      proposedEntry: crdQuestions.proposedEntry,
+      createdAt: crdQuestions.createdAt,
+      statusSince: crdQuestions.statusSince,
       status: crdQuestions.status,
     })
     .from(crdQuestions)
@@ -134,17 +168,20 @@ function openQuestionGroups(rows: ReturnType<typeof questionRows>): QuestionGrou
   const groups = Map.groupBy(rows, (row) => row.askedEntry);
   return [...groups.values()]
     .flatMap((group): QuestionGroup[] => {
-      const firstOpen = group.find(({ status }) => status === 'open');
+      // Those cancelled since are of no concern to the user any more: only those that still wait are told.
+      const open = group.filter(({ status }) => status === 'open');
+      const firstOpen = open[0];
       if (!firstOpen) return [];
-      const { question, impact, forWorker, askedEntry, since } = group[0]!;
+      const { question, impact, forWorker, askedEntry } = firstOpen;
+      const since = firstOpen.proposedEntry === null ? group[0]!.createdAt : firstOpen.statusSince;
       return [
         {
           kind: 'question',
           n: firstOpen.n,
-          firstN: group[0]!.n,
-          lastN: group.at(-1)!.n,
+          firstN: firstOpen.n,
+          lastN: open.at(-1)!.n,
           askedEntry,
-          count: group.length,
+          count: open.length,
           question,
           impact,
           forWorker,
@@ -161,10 +198,11 @@ type FlagFields = Pick<
 >;
 type OtherAttention = Exclude<CoordinatorSummary['attention'][number], QuestionAttention>;
 
-/** Same grouping and filtering as Home, with the complete question range and no preview limit. */
+/** Same grouping and filtering as Home, with the range of the questions still open and no preview limit. */
 export function attentionByCoordinator(tx: Tx, sources: { id: string; since: string; needsUser: boolean }[]) {
   const ids = sources.map((row) => row.id);
   const questions = Map.groupBy(questionRows(tx, ids), (row) => row.coordinatorId);
+  const reviews = Map.groupBy(reviewRequestsOf(tx, ids), (request) => request.coordinatorId);
   const flags = tx
     .select({
       coordinatorId: crdFlags.coordinatorId,
@@ -183,16 +221,29 @@ export function attentionByCoordinator(tx: Tx, sources: { id: string; since: str
   return new Map(
     sources.map(({ id, since, needsUser }) => [
       id,
-      coordinatorAttention(since, needsUser, byId.get(id) ?? [], openQuestionGroups(questions.get(id) ?? [])),
+      coordinatorAttention(
+        since,
+        needsUser,
+        byId.get(id) ?? [],
+        openQuestionGroups(questions.get(id) ?? []),
+        reviews.get(id) ?? [],
+      ),
     ]),
   );
 }
 
+function reviewAttention({ entry, at, note, artifacts }: ReviewRequest): OtherAttention {
+  const files = artifacts.map(({ id, title, forUser }) => ({ id, title, forUser }));
+  return { kind: 'review', entry, artifacts: files, note, since: at };
+}
+
+/** The Router first, then what the user is asked, Questions and files to review, the longest wait first, then the Flags. */
 function coordinatorAttention(
   routerSince: string,
   needsUser: boolean,
   flags: FlagFields[],
   questions: QuestionGroup[],
+  reviews: ReviewRequest[],
 ) {
   const attention: (QuestionGroup | OtherAttention)[] = flags
     .filter((flag) => flag.status === 'open' && flag.blocking)
@@ -204,12 +255,14 @@ function coordinatorAttention(
       since: blockingSince ?? statusSince,
     }))
     .sort((a, b) => a.since.localeCompare(b.since) || a.n - b.n);
-  attention.unshift(...questions);
+  attention.unshift(
+    ...[...questions, ...reviews.map(reviewAttention)].sort((a, b) => a.since.localeCompare(b.since)),
+  );
   if (needsUser) attention.unshift({ kind: 'router', since: routerSince });
   return attention;
 }
 
-export function coordinatorMeta(row: CoordinatorRow): CoordinatorMeta {
+export function coordinatorMeta(api: Pick<Coordinators, 'checksInForce'>, row: CoordinatorRow): CoordinatorMeta {
   const {
     hostTag: projectId,
     deviceId,
@@ -240,8 +293,10 @@ export function coordinatorMeta(row: CoordinatorRow): CoordinatorMeta {
       ...features,
       notify_router: featureOn(row, 'notify_router'),
       worker_messages: featureOn(row, 'worker_messages'),
+      quota_alerts: featureOn(row, 'quota_alerts'),
     },
     preference: row.preference,
+    checks: api.checksInForce(row),
   };
 }
 
@@ -249,7 +304,7 @@ export function questionView(
   { coordinatorId: _id, ...question }: typeof crdQuestions.$inferSelect,
   references: ReturnType<Coordinators['questionReferences']>,
 ): CoordinatorQuestion {
-  return { ...question, ...(references.get(question.n) ?? { sources: [], materials: [] }) };
+  return { ...question, ...references.get(question.n)! };
 }
 
 /** Every Artifact of a Coordinator, oldest first. */
@@ -269,8 +324,17 @@ export function artifactViews(api: Coordinators, id: string): CoordinatorArtifac
     mime: a.mime,
     size: a.size,
     fileId: a.fileId,
+    files: a.files,
     createdAt: a.createdAt,
+    forUser: a.forUser,
+    about: a.about,
+    page: a.page && { kind: pageKind(a.page), ...pageCounts(a.page) },
   }));
+}
+
+/** The page as the Web reads it: the plan where this version has it, not where it was on the device. */
+export function pageView(page: AcceptancePage): CoordinatorAcceptancePage {
+  return { ...page, kind: pageKind(page), ...(page.plan === undefined ? {} : { plan: planMember(page.plan) }) };
 }
 
 function excerpt(text: string) {
@@ -304,43 +368,42 @@ export function coordinatorDetail(
   sessions: SessionsApi,
   row: CoordinatorRow,
   rev: number,
-  readSeq: number | null,
+  readSeqs: ReadonlyMap<string, number>,
 ): CoordinatorDetailVNext {
-  const { id, goal, summary, next, statusUpdatedAt: updatedAt } = row;
+  const { id, goal, next, statusUpdatedAt: updatedAt } = row;
   const { lastSeq, stableSeq, pendingCount } = api.threadState(id);
   const flags = api.flags(id).map(({ coordinatorId: _id, ...flag }) => flag);
-  const workers = api.workers(id, true);
+  const workers = api.workerViews(id);
+  const counts = countWorkers(
+    id,
+    workers.map(({ worker }) => worker),
+  );
+  const [summary] = coordinatorSummaries(db, api, [row], readSeqs, counts);
   const references = api.questionReferences(id);
-  const evidence = api.taskEvidence(id);
-  const views = workers.map((worker) => {
-    const registration = workerView(worker);
-    const observation = workerObservation(api, sessions, id, worker, registration.currentSession?.id);
-    return { registration, observation };
-  });
   return {
     rev,
     overviewCard: api.overviewCard(id),
     recap: api.recap(id),
-    summary: coordinatorSummary(db, api, row, readSeq, workers, flags),
-    meta: coordinatorMeta(row),
-    status: { goal, summary, next, updatedAt },
+    summary: summary!,
+    meta: coordinatorMeta(api, row),
+    status: { goal, summary: row.summary, next, updatedAt },
     tasks: api.tasksWithNotes(id).map(({ coordinatorId: _id, content, notes, ...task }) => ({
       ...task,
       summary: excerpt(content),
       latestNote: notes.at(-1) ?? null,
-      evidence: evidence.get(task.n) ?? [],
     })),
     decisions: api.decisions(id).map(({ coordinatorId: _id, ...decision }) => decision),
     flags,
-    workers: views.map(({ registration }) => registration),
-    workerStates: views.map(({ observation }) => observation),
+    workers: workers.map(({ worker }) => workerView(worker)),
+    workerStates: workers.map(workerObservation),
     router: coordinatorRouter(db, api, sessions, row, pendingCount),
     questions: api.questions(id).map((question) => questionView(question, references)),
     artifacts: artifactViews(api, id),
+    reviews: api.reviews(id),
     reminders: api.reminders(id),
     lastSeq,
     stableSeq,
-    readSeq,
+    readSeq: readSeqs.get(id) ?? null,
   };
 }
 
@@ -399,13 +462,14 @@ export function coordinatorRouter(
     .get();
   return {
     ...routerSummary(row),
-    needsUser: routerNeedsUser(db, row.id),
+    needsUser: routerRowNeedsUser(row),
     autoRetries: block?.autoRetries ?? 0,
     switchRequested: row.routerSwitch,
     session: current,
     sessions: registrations.map(({ n, id }) => ({ n, id })),
     authSource: observed?.authSource ?? null,
     authMismatch: observed?.authMismatch ?? false,
+    retrying: observed?.retrying ?? null,
     currentBlock: block?.n ?? null,
     pending: { count: pendingCount },
   };
@@ -433,15 +497,30 @@ export function deckStartMetadata(tx: Tx, id: string): DeckStartMetadata | undef
   return { firstSeq, prefixEnd, userTextStart, issues: links.map(({ id, number, title }) => ({ id, number, title })) };
 }
 
+/** What the views of these entries of one Coordinator show beside them, read once for all of them. */
+export function entryReads(api: Coordinators, id: string, rows: readonly EntryRow[]) {
+  const sessions = new Set(rows.flatMap((row) => [row.sessionId, row.inputSession]).filter((sid) => sid !== null));
+  const withFiles = rows.filter((row) => row.kind === 'worker.turn_end' || withAttachments(row));
+  const owners: ReturnType<Coordinators['ownersOfSessions']> = sessions.size
+    ? api.ownersOfSessions([...sessions])
+    : new Map();
+  const files = api.entryFiles(
+    id,
+    withFiles.map((row) => row.seq),
+  );
+  return { owners, files };
+}
+
 export function entryView(
   api: Coordinators,
   row: EntryRow,
   content = row.content,
   start?: DeckStartMetadata,
+  { owners, files }: ReturnType<typeof entryReads> = entryReads(api, row.coordinatorId, [row]),
 ): CoordinatorEntryVNext {
   const { seq, at, from, to, expects, links, inBatch, byBatch, byAttempt, sessionId, turn, rejected, kind } = row;
-  const owner = sessionId ? api.ownerOfSession(sessionId) : null;
-  const input = row.inputSession ? api.ownerOfSession(row.inputSession) : null;
+  const owner = sessionId ? owners.get(sessionId) : null;
+  const input = row.inputSession ? owners.get(row.inputSession) : null;
   // The Coordinator package writes content in the shape selected by kind.
   return {
     seq,
@@ -458,7 +537,8 @@ export function entryView(
     inputSession:
       input?.coordinatorId === row.coordinatorId && row.inputSession ? { n: input.n, id: row.inputSession } : null,
     placement: { inBatch, byBatch, byAttempt, held: row.held, heldDetail: row.heldDetail },
-    ...entryFiles(api, row),
+    ...entryFiles(files, row),
+    ...(row.sendId !== null && { sendId: row.sendId }),
     ...(kind === 'user.message' && start?.firstSeq === seq && { deckStart: start }),
   } as CoordinatorEntryVNext;
 }
@@ -468,13 +548,10 @@ export function entryView(
  * reply files and whether they have been looked up.
  */
 function entryFiles(
-  api: Coordinators,
+  files: ReturnType<Coordinators['entryFiles']>,
   row: EntryRow,
 ): Pick<CoordinatorEntryVNext, 'attachments' | 'replyFiles' | 'replyFilesChecked'> {
-  const withAttachments = row.kind === 'user.message' && Array.isArray(row.content.attachments);
-  if (!withAttachments && row.kind !== 'worker.turn_end') return {};
-  const files = api.entryFiles(row.coordinatorId, [row.seq]);
-  if (withAttachments)
+  if (withAttachments(row))
     return {
       attachments: (files.attachments.get(row.seq) ?? []).map((a) => ({
         fileId: a.fileId,
@@ -486,6 +563,7 @@ function entryFiles(
         delivered: a.deliveredAt !== null,
       })),
     };
+  if (row.kind !== 'worker.turn_end') return {};
   return {
     replyFiles: (files.replyFiles.get(row.seq) ?? []).map((f) => ({
       n: f.n,
@@ -498,10 +576,56 @@ function entryFiles(
   };
 }
 
-export function entryPreview(api: Coordinators, row: EntryRow, start?: DeckStartMetadata) {
+const withAttachments = (row: EntryRow) => row.kind === 'user.message' && Array.isArray(row.content.attachments);
+
+export function entryPreview(
+  api: Coordinators,
+  row: EntryRow,
+  start?: DeckStartMetadata,
+  reads?: ReturnType<typeof entryReads>,
+) {
   const content = contentPreview(row.content);
-  const entry = entryView(api, row, content, start);
+  const entry = entryView(api, row, content, start, reads);
   return content ? { ...entry, truncated: true as const } : entry;
+}
+
+export function searchHitView(hit: SearchHit): CoordinatorSearchHit {
+  if ('said' in hit) {
+    const { said, seq, inSession, ...found } = hit;
+    const { worker, n, sessionId, item, turn, at } = said;
+    return {
+      key: `S:${sessionId}:${item}`,
+      seq,
+      at,
+      kind: 'session.text',
+      from: worker,
+      to: null,
+      ...(inSession && { viaSession: true }),
+      ...found,
+      files: 0,
+      links: [],
+      session: { worker, n, item, turn },
+    };
+  }
+  const { entry, inSession, ...found } = hit;
+  const { seq, at, kind, from, to, links, content } = entry;
+  const call = kind === 'router.call' || kind === 'worker.call';
+  return {
+    key: 'E:' + seq,
+    seq,
+    at,
+    // A system record is never found.
+    kind: kind as CoordinatorSearchHit['kind'],
+    from,
+    to,
+    ...(call && { tool: String(content.tool) }),
+    ...(inSession && { viaSession: true }),
+    ...found,
+    files: kind === 'user.message' && Array.isArray(content.attachments) ? content.attachments.length : 0,
+    ...(kind === 'user.message' &&
+      Array.isArray(content.review) && { review: content.review as CoordinatorMessageReview[] }),
+    links,
+  };
 }
 
 export function workerView(row: Worker): CoordinatorWorkerRegistration {
@@ -527,6 +651,7 @@ export function workerView(row: Worker): CoordinatorWorkerRegistration {
     independentCheck: row.independentCheck,
     fullContext: row.fullContext,
     pinnedAt: row.pinnedAt,
+    archivedAt: row.archivedAt,
     color: row.color,
     contextSwitch: row.contextSwitch,
     status,
@@ -536,16 +661,13 @@ export function workerView(row: Worker): CoordinatorWorkerRegistration {
   };
 }
 
-function workerObservation(
-  api: Coordinators,
-  sessions: SessionsApi,
-  id: string,
-  worker: Worker,
-  sessionId: string | undefined,
-): CoordinatorWorkerObservation {
+function workerObservation({
+  worker,
+  session: observed,
+  nextInputSwitch,
+  lastMessage,
+}: WorkerView): CoordinatorWorkerObservation {
   const { name, state, takeover, takeoverAsked, interruptible, failStreak, failing, stalled } = worker;
-  const message = api.workerMessage(id, name);
-  const observed = sessionId ? sessions.get(sessionId) : undefined;
   return {
     name,
     state,
@@ -554,18 +676,19 @@ function workerObservation(
     interruptible,
     failStreak,
     failing,
-    nextInputSwitch: api.nextInputSwitch(id, name),
+    nextInputSwitch,
     stalled,
     longTurnSince: worker.longTurnSince,
     authSource: observed?.authSource ?? null,
     authMismatch: observed?.authMismatch ?? false,
+    retrying: observed?.retrying ?? null,
     activity:
       observed?.activity != null && observed.activitySince !== null
         ? { text: observed.activity, since: observed.activitySince }
         : null,
-    lastMessage: message && {
-      ...message,
-      text: excerpt(message.text.split(/\r?\n/).find((line) => line.trim()) ?? ''),
+    lastMessage: lastMessage && {
+      ...lastMessage,
+      text: excerpt(lastMessage.text.split(/\r?\n/).find((line) => line.trim()) ?? ''),
     },
     lastTurnEndedAt: observed?.turnEndedAt ?? null,
     observedEffort: observed?.observedEffort ?? null,
@@ -582,7 +705,12 @@ function contextUsageView(observed: SessionState | undefined): CoordinatorWorker
   return { usedTokens, windowTokens, percent, at };
 }
 
-export function blockView(api: Coordinators, id: string, view: BatchView): Omit<CoordinatorBlockResponse, 'rev'> {
+export function blockView(
+  api: Coordinators,
+  id: string,
+  view: BatchView,
+  placement = api.blockPlacement(id, view.batch.n),
+): Omit<CoordinatorBlockResponse, 'rev'> {
   const { n, createdAt, state } = view.batch;
   const attempts = view.attempts.map(
     ({ n, routerSession, via, startedAt, endedAt, outcome, sawTurnEnd, reason, error }) => ({
@@ -602,7 +730,7 @@ export function blockView(api: Coordinators, id: string, view: BatchView): Omit<
       n,
       createdAt,
       state,
-      ...api.blockPlacement(id, n),
+      ...placement,
       attempts: attempts.slice(-ATTEMPT_LIMIT),
       attemptCount: attempts.length,
     },
@@ -616,5 +744,6 @@ export function entryBlocks(api: Coordinators, id: string, entries: readonly Ent
     if (inBatch !== null) numbers.add(inBatch);
     if (byBatch !== null) numbers.add(byBatch);
   }
-  return api.blocks(id, [...numbers]).map((view) => blockView(api, id, view).block);
+  const placements = api.blockPlacements(id, [...numbers]);
+  return api.blocks(id, [...numbers]).map((view) => blockView(api, id, view, placements.get(view.batch.n)).block);
 }

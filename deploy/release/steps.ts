@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { BuildSteps } from './build.ts';
+import { devicePlatforms } from './compile.ts';
 import { smokePackage } from './verify.ts';
 
 function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = process.env): void {
@@ -37,7 +38,7 @@ function buildApp(source: string, bundle: string): void {
     [
       '-arch',
       'arm64',
-      '-mmacosx-version-min=14',
+      '-mmacosx-version-min=15',
       '-Wall',
       '-Werror',
       '-Os',
@@ -101,6 +102,9 @@ export function realSteps(): BuildSteps {
       }
       run('pnpm', ['--filter', '@vibench/cli', cliBuildScript(testBreak)], source);
       run('pnpm', ['--filter', '@vibench/dispatcher', 'build'], source);
+      for (const platform of devicePlatforms(source))
+        for (const app of ['cli', 'dispatcher'])
+          run('pnpm', ['--filter', '@vibench/' + app, 'build:' + platform], source);
     },
     app: buildApp,
     smoke: (out, version) => void smokePackage(out, version),

@@ -1,4 +1,4 @@
-// Replacing this binary with the one the server hands out (GET /cli/download/darwin-arm64), so that the
+// Replacing this binary with the one the server hands out for this platform (GET /cli/download/<platform>), so that the
 // command line on every device is the host's version (spec T2): up, and down after a rollback or a change
 // of channel. The version of a binary is the line in <binary>.version (T3, version.ts); the download
 // carries the server's in X-Vibench-Cli-Version, written next to the new binary. Only the command line of
@@ -8,7 +8,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { vibenchPaths } from '@vibench/home';
-import { endpoint } from './client.ts';
+import { fetchDeviceProgram } from '@vibench/protocol/device-download';
+import { devicePlatform } from '@vibench/protocol/platforms';
+import { endpoint, throughProxy } from './client.ts';
 import { isVersion, sidecarPath } from './version.ts';
 
 /** How long a server version whose download did not hold up is left alone. */
@@ -59,6 +61,8 @@ export interface UpdateContext {
   executable: string;
   serverUrl: string;
   now?: number;
+  /** The machine to download for, this one unless a test gives another. */
+  machine?: { platform: string; arch: string };
   /** The version a binary says it is; runs `<binary> --version` unless a test gives another. */
   versionOf?: (binary: string) => string | null;
 }
@@ -73,21 +77,31 @@ function reportedVersion(binary: string): string | null {
   return result.exitCode === 0 ? result.stdout.toString().trim() : null;
 }
 
-/** The binary, and the version the server says it is (absent from servers before 0.16.0 or not a version: null). */
-async function download(serverUrl: string): Promise<{ bytes: Uint8Array; version: string | null }> {
-  const response = await fetch(endpoint(serverUrl, '/cli/download/darwin-arm64'), {
+/**
+ * The binary for this machine, and the version the server says it is (absent from servers before 0.16.0 or not a
+ * version: null). The server sends it or redirects to where it is published; checksum and version are the server's
+ * own either way (fetchDeviceProgram).
+ */
+async function download(
+  serverUrl: string,
+  { platform, arch }: { platform: string; arch: string },
+): Promise<{ bytes: Uint8Array; version: string | null }> {
+  const name = devicePlatform(platform, arch);
+  if (!name) throw new Error(`没有给 ${platform}-${arch} 编译的 vibench`);
+  const { headers, bytes } = await fetchDeviceProgram(new URL(endpoint(serverUrl, `/cli/download/${name}`)), {
     signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+    published: throughProxy,
+  }).catch((error: Error) => {
+    throw new Error(`下载失败：${error.message}`);
   });
-  if (!response.ok) throw new Error(`下载失败：HTTP ${response.status}`);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  const expected = response.headers.get('X-Vibench-Sha256');
+  const expected = headers.get('X-Vibench-Sha256');
   const arrived = createHash('sha256').update(bytes).digest('hex');
   // What arrived goes into the message, so that a mismatch tells a cut download from other content (KI-125).
   if (!bytes.length || !expected || arrived !== expected)
     throw new Error(
       `下载的文件与 Server 给的 sha256 不符：收到 ${bytes.length} 字节，算出 ${arrived}，Server 给的是 ${expected ?? '（没有给）'}`,
     );
-  const version = response.headers.get('X-Vibench-Cli-Version');
+  const version = headers.get('X-Vibench-Cli-Version');
   return { bytes, version: version !== null && isVersion(version) ? version : null };
 }
 
@@ -116,7 +130,7 @@ export async function installUpdate(advertised: string, context: UpdateContext):
   const temporary = `${context.executable}.update-${randomUUID()}`;
   const label = sidecarPath(temporary);
   try {
-    const { bytes, version: served } = await download(context.serverUrl);
+    const { bytes, version: served } = await download(context.serverUrl, context.machine ?? process);
     writeFileSync(temporary, bytes, { mode: 0o755, flag: 'wx' });
     chmodSync(temporary, 0o755);
     if (served !== null) writeFileSync(label, `${served}\n`, { flag: 'wx' });

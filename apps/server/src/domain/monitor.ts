@@ -1,7 +1,7 @@
 // The processes and the machine of each device, from its dispatcher's monitor.state every 30 seconds
 // (protocol v18, kb/docs/server-api.md「设备的进程与资源」). The dispatcher reports what it observes; which
 // process group is a live session's, at work or idle, and which belongs to no session is decided here.
-import { OWNER, type Coordinators } from '@vibench/coordinator';
+import { OWNER, type Coordinators, type SessionProcess } from '@vibench/coordinator';
 import { issuesOwner } from './issue-sessions/events.ts';
 import type {
   DeviceMonitor,
@@ -12,7 +12,7 @@ import type {
   MonitorRange,
   UnattributedProcess,
 } from '@vibench/http';
-import type { CommandName, CommandPayload, MonitoredProcess, MonitorStateMessage } from '@vibench/protocol';
+import type { AgentId, CommandName, CommandPayload, MonitoredProcess, MonitorStateMessage } from '@vibench/protocol';
 import type { SessionsApi } from '@vibench/sessions';
 import { and, asc, eq, gte, inArray, lt } from 'drizzle-orm';
 import type { Db, Tx } from '../db/client.ts';
@@ -114,6 +114,23 @@ export class MonitorDirectory {
   remove(deviceId: string): void {
     this.entries.delete(deviceId);
     this.db.delete(deviceSamples).where(eq(deviceSamples.deviceId, deviceId)).run();
+  }
+
+  /** The sessions with a process of this Agent in the device's last sample. */
+  runningSessions(deviceId: string, agent: AgentId): number {
+    const processes = this.entries.get(deviceId)?.state.processes ?? [];
+    return new Set(processes.flatMap((group) => (group.agent === agent && group.sessionId) || [])).size;
+  }
+
+  /** The group its dispatcher holds for this session, in its device's last sample; null: there is none in it. */
+  processOf(sessionId: string): SessionProcess | null {
+    for (const { state, receivedAt } of this.entries.values()) {
+      const found = state.processes.find((group) => group.sessionId === sessionId && group.held);
+      if (!found) continue;
+      const { pid, leaderAlive, members, cpuPercent, rssBytes } = found;
+      return { pid, leaderAlive, members, cpuPercent, rssBytes, at: receivedAt };
+    }
+    return null;
   }
 
   received(deviceId: string): number {

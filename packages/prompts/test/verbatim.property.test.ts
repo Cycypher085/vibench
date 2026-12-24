@@ -1,8 +1,10 @@
 import {
+  composePointedMessage,
   composeDeckStart,
   deckIssue,
   coordinatorComments,
   questionAnswersText,
+  withQuotes,
   workerFirst,
   workerMessage,
   workerPeerMessage,
@@ -51,6 +53,32 @@ const userText = fc.oneof(
     .map((parts) => parts.join('')),
 );
 
+it('preserves the body and every annotation exactly once, leaving unpointed words untouched', () => {
+  const id = fc.integer({ min: 1, max: 9999 });
+  const ref = fc.oneof(
+    fc.record({ to: id.map((n) => 'E:' + n), from: fc.constant('notes'), excerpt: userText }),
+    fc.record({ to: id.map((n) => 'A' + n + '-1'), quote: userText.map((s) => '选' + s), text: userText }),
+    fc.record({
+      to: id.map((n) => 'A' + n + '-1'),
+      item: id.map((n) => 'C' + n),
+      title: userText.map((s) => '标题' + s),
+      text: userText,
+    }),
+  );
+  fc.assert(
+    fc.property(userText, fc.array(ref, { minLength: 1, maxLength: 50 }), (raw, refs) => {
+      expect(composePointedMessage(raw)).toBe(raw);
+      expect(composePointedMessage(raw, [])).toBe(raw);
+      // Distinguish equal and empty inputs from occurrences in the generated headings or quotations.
+      const text = ' \n【正文】' + raw + '，！\n ';
+      const tagged = refs.map((r, i) => ('text' in r ? { ...r, text: ' 【批注' + i + '】' + r.text + '\n ' } : r));
+      const result = composePointedMessage(text, tagged);
+      expect(result.split(text)).toHaveLength(2);
+      for (const r of tagged) if ('text' in r) expect(result.split(r.text)).toHaveLength(2);
+    }),
+  );
+});
+
 it('keeps the ordered selection separate from arbitrary first words and hand-written lookalikes', () => {
   fc.assert(
     fc.property(
@@ -66,6 +94,25 @@ it('keeps the ordered selection separate from arbitrary first words and hand-wri
         expect(result.text.slice(result.userTextStart)).toBe(text);
       },
     ),
+  );
+});
+
+it('adds quoted entries after the text, each as written, and nothing without any', () => {
+  const quote = fc.record({ id: fc.constant('E:12'), worker: fc.constantFrom(null, 'guide'), text: userText });
+  fc.assert(
+    fc.property(userText, fc.array(quote, { maxLength: 4 }), (text, quotes) => {
+      let rest = withQuotes(text, quotes);
+      if (!quotes.length || text.trim() !== '') {
+        expect(rest.startsWith(text)).toBe(true);
+        rest = rest.slice(text.length);
+      } else rest = '\n\n' + rest;
+      for (const { worker, text } of quotes) {
+        const said = `\n\n${worker ? 'Worker guide' : 'User'} (E:12): ${text}`;
+        expect(rest.startsWith(said)).toBe(true);
+        rest = rest.slice(said.length);
+      }
+      expect(rest).toBe('');
+    }),
   );
 });
 

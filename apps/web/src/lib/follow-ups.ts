@@ -7,7 +7,7 @@ import type {
   IssueInput,
   IssueRun,
 } from './api/types.ts';
-import { agentLine, modelOf, newIssueEffort } from './agent-picker.ts';
+import { agentLine, BUILT_IN_EXECUTION, currentSelection, latestName, modelOf } from './agent-picker.ts';
 import { knownProvider, providerOf } from './claude-provider.ts';
 
 // 后续会话 (session-kinds spec A「后续会话」「执行的配置」, kb/docs/server-api.md「Agent、Model 与
@@ -72,23 +72,12 @@ export type FollowUpForm = Record<FollowUpKind, FollowUpRow> & { merge: MergeRow
 const INITIAL_ROW_NAME = '初始会话';
 
 /**
- * What the execute row runs when neither it nor the prompts page chooses (执行的配置「内置默认」):
- * Claude Code · claude-opus-5-5 · xhigh, the effort as the device has it (`builtInExecution`).
- */
-export const BUILT_IN_EXECUTION = {
-  agent: 'claude',
-  model: 'claude-opus-5-5',
-  effort: 'xhigh',
-} as const satisfies AgentSelection;
-
-/**
- * The built-in default on the device (`entries`), as the server adjusts it: xhigh, or the model's
- * highest effort without it (`newIssueEffort`), none for a model without efforts. Until the device's
- * models are read, xhigh.
+ * What the execute row runs on the device (`entries`) when neither it nor the prompts page chooses
+ * (执行的配置「内置默认」): the newest Opus there, at an effort it has. Until the device's models are
+ * read, 最新的 Opus at xhigh (BUILT_IN_EXECUTION).
  */
 export function builtInExecution(entries?: AgentEntry[]): AgentSelection {
-  const model = modelOf(entries, BUILT_IN_EXECUTION);
-  return { ...BUILT_IN_EXECUTION, effort: model ? newIssueEffort(model.efforts) : BUILT_IN_EXECUTION.effort };
+  return currentSelection(entries, BUILT_IN_EXECUTION);
 }
 
 type Settings = Pick<
@@ -277,7 +266,7 @@ function defaultEffort(entries: AgentEntry[] | undefined, selection: AgentSelect
 
 /**
  * What a row that follows the prompts page runs on now: the default saved there; with none, for the
- * execute row the built-in default (its effort as `entries` has it), for the others what the execute
+ * execute row the built-in default (as the device `entries` has it), for the others what the execute
  * row runs on (`execution`, 与执行相同). null until the prompts page's defaults are read.
  */
 export function followCurrent(
@@ -409,11 +398,11 @@ export function followUpEdited(saved: FollowUpAgentSettings[AgentDefaultKind], d
 }
 
 /**
- * A row's default agent as the prompts list says it: none saved, 内置默认 for the execute row and
+ * A row's default agent as the prompts list says it: none saved, 最新的 Opus for the execute row and
  * 与执行相同 for the others; or the agent, the model and the effort as AgentPicker writes them
  * (`agentLine`).
  */
 export function followUpDefaultText(saved: FollowUpAgentSettings[AgentDefaultKind], kind: AgentDefaultKind): string {
-  if (!saved) return kind === 'execute' ? '内置默认' : '与执行相同';
+  if (!saved) return kind === 'execute' ? latestName(BUILT_IN_EXECUTION)! : '与执行相同';
   return agentLine(saved.agent, saved.model, saved.effort, saved.provider);
 }

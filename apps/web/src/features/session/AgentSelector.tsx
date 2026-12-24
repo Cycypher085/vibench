@@ -6,6 +6,7 @@ import { api } from '@/app/runtime.ts';
 import { ApiFault, CautionBox } from '@/components/panel.tsx';
 import { Button } from '@/components/ui/button';
 import { GeminiQuota, ProviderStatus, useProviderStatus } from '@/features/agents/ProviderStatus.tsx';
+import { latestName } from '@/lib/agent-picker.ts';
 import type { AgentSelection, ClaudeProvider } from '@/lib/api/types.ts';
 import { directoryEntry, providerOf, providerLabel } from '@/lib/claude-provider.ts';
 import { SIGNAL_BOX_AGENTS } from '@/lib/device-error.ts';
@@ -142,7 +143,7 @@ export function AgentSelector({
           value={value?.model ?? ''}
           onChange={(model) => pickModel(model)}
         >
-          {!model && <option value={value?.model ?? ''}>{value?.model || '请选择模型'}</option>}
+          {!model && <option value={value?.model ?? ''}>{(value && latestName(value)) || value?.model || '请选择模型'}</option>}
           {models.map((m) => (
             <option key={m.id} value={m.id}>
               {m.displayName} · {m.id}

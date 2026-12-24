@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { once } from 'node:events';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deviceCheck } from '../src/commands/checks.ts';
@@ -38,6 +40,33 @@ test('fake executables distinguish broken tools and missing identity; none proxy
     result = await deviceCheck({ masters: [] }, { home, vibenchHome: join(home, 'vh'), path: bin, claudeProxy: 'none' });
     expect(result.items.find((i) => i.id === 'git_identity')?.status).toBe('missing');
   } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('remote login is asked on the ports sshd is configured for on Linux, on 22 on a Mac', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'vibench-check-'));
+  const listening = createServer().listen(0, '127.0.0.1');
+  try {
+    await once(listening, 'listening');
+    const { port } = listening.address() as AddressInfo;
+    const remoteLogin = async (platform: NodeJS.Platform) => {
+      const environment = { home, vibenchHome: join(home, 'vh'), path: home, claudeProxy: 'none', platform, sshdDirectory: home };
+      return (await deviceCheck({ masters: [] }, environment)).items.find((item) => item.id === 'remote_login')!;
+    };
+    mkdirSync(join(home, 'sshd_config.d'));
+    writeFileSync(join(home, 'sshd_config'), 'Include sshd_config.d/*.conf\n#Port 22\n  port 1\nPermitRootLogin no\n');
+    expect((await remoteLogin('linux')).status).toBe('fail');
+    // Files only root may read are passed over.
+    writeFileSync(join(home, 'sshd_config.d', '50-cloud.conf'), 'Port 2\n', { mode: 0o000 });
+    writeFileSync(join(home, 'sshd_config.d', '60-port.conf'), `Port=${port}\n`);
+    expect(await remoteLogin('linux')).toEqual({ id: 'remote_login', status: 'pass', detail: `127.0.0.1:${port} connected` });
+    expect((await remoteLogin('darwin')).detail).not.toContain(String(port));
+    // Without a port written down it is 22.
+    for (const file of ['sshd_config', 'sshd_config.d/60-port.conf']) writeFileSync(join(home, file), '');
+    expect((await remoteLogin('linux')).detail).toContain(':22');
+  } finally {
+    listening.close();
     rmSync(home, { recursive: true, force: true });
   }
 });

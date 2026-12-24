@@ -1,6 +1,7 @@
 import {
   type ActionRow,
   asksQuestion,
+  asksReview,
   type DrawnPiece,
   type ThreadBetween,
   type ThreadEntry,
@@ -29,6 +30,7 @@ const CALLS: Record<ActionRow['kind'], boolean> = {
   issue: true,
   tools: true,
   question: false,
+  review: false,
 };
 
 export function isFold<Row>(row: Row | CallFold<Row>): row is CallFold<Row> {
@@ -89,7 +91,7 @@ export function foldPieces(pieces: readonly DrawnPiece[]): (DrawnPiece | CallFol
 }
 
 function isCall({ entry }: ThreadBetween): boolean {
-  return entry.kind === 'worker.call' || (entry.kind === 'router.call' && !asksQuestion(entry));
+  return entry.kind === 'worker.call' || (entry.kind === 'router.call' && !asksQuestion(entry) && !asksReview(entry));
 }
 
 export function foldWords(calls: number): string {

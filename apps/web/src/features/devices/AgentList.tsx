@@ -88,7 +88,6 @@ function ClaudeApiStatus({ agent, device }: { agent: DeviceAgent; device: Device
     device.online &&
     available &&
     entry &&
-    !entry.stale &&
     !entry.error &&
     !entry.inspection?.error &&
     entry.inspection?.installed &&

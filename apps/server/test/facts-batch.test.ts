@@ -56,6 +56,7 @@ it('factsOfMany gives each session what factsOf gives it alone', async () => {
         usage: random() < 0.3 ? { phase: 'waiting', hitAt: at(0), resetsAt: at(60), window: null, continueAt: at(61), manualReason: null, rearms: 0 } as never : null,
         dead: random() < 0.05,
         turnActive: random() < 0.3,
+        retrying: random() < 0.3 ? { cause: pick(['unreachable', 'overloaded', 'error'] as const), since: at(1) } : null,
       }).run();
       if (random() < 0.4)
         db.insert(asReplicaItems).values({

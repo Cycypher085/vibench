@@ -11,14 +11,48 @@ import { directoryEntry, providerLabel, providerOf } from './claude-provider.ts'
 // the model's default, so it is the preset that names that default: the device's directory tells
 // which one it is.
 
-/** The model a selection names in the device's directory, when the device has it. */
-export function modelOf(entries: AgentEntry[] | undefined, selection: AgentSelection): AgentModel | undefined {
-  return directoryEntry(entries, selection)?.inspection?.models.find((model) => model.id === selection.model);
+/**
+ * What execution runs on, and a new issue's initial session, when nobody chose (the server's BUILT_IN_EXECUTION):
+ * the newest Opus. Kept as it is, a name without a version, wherever it is saved: the server makes it a model as a
+ * session opens (kb/plans/2026-12-23-issue-default-model/index.md).
+ */
+export const BUILT_IN_EXECUTION = {
+  agent: 'claude',
+  model: 'opus',
+  effort: 'xhigh',
+} as const satisfies AgentSelection;
+
+/** Claude's names without a version, as they read. */
+const LATEST_NAMES: Record<string, string> = { opus: '最新的 Opus', sonnet: '最新的 Sonnet' };
+
+/** How a name without a version reads (最新的 Opus), where the version it is now is not known; none for any other model. */
+export function latestName({ agent, model }: { agent: string; model: string }): string | undefined {
+  return agent === 'claude' && Object.hasOwn(LATEST_NAMES, model) ? LATEST_NAMES[model] : undefined;
 }
 
-/** No effort read as the model's default, as the server will run it; still none when the directory does not say. */
+/** The model a selection names in the device's directory, when the device has it; opus, the one the server says it is now. */
+export function modelOf(entries: AgentEntry[] | undefined, selection: AgentSelection): AgentModel | undefined {
+  const entry = directoryEntry(entries, selection);
+  const find = (id: string | undefined) => entry?.inspection?.models.find((model) => model.id === id);
+  return find(selection.model) ?? find(entry?.latest?.[selection.model]);
+}
+
+/**
+ * What a selection runs on the device now, as the server opens a session with it: the model its name stands for
+ * (`modelOf`), and for the built-in default an effort that model has (`newIssueEffort`). As it is, when it names a
+ * version or the directory does not say.
+ */
+export function currentSelection(entries: AgentEntry[] | undefined, selection: AgentSelection): AgentSelection {
+  const model = modelOf(entries, selection);
+  if (!model || model.id === selection.model) return selection;
+  const builtIn = selection.model === BUILT_IN_EXECUTION.model && selection.effort === BUILT_IN_EXECUTION.effort;
+  return { ...selection, model: model.id, ...(builtIn && { effort: newIssueEffort(model.efforts) }) };
+}
+
+/** `currentSelection`, with no effort read as the model's default; still none when the directory does not say. */
 export function resolvedSelection(entries: AgentEntry[] | undefined, selection: AgentSelection): AgentSelection {
-  return { ...selection, effort: selection.effort ?? modelOf(entries, selection)?.defaultEffort ?? null };
+  const current = currentSelection(entries, selection);
+  return { ...current, effort: current.effort ?? modelOf(entries, current)?.defaultEffort ?? null };
 }
 
 /** The preset a choice is, compared with its effort resolved; none when it is no preset's. */
@@ -34,9 +68,10 @@ export function presetOf(
 
 /**
  * An agent's configuration wherever it is written out, as the mockups write it: the agent's name, the
- * model's id and the effort (Claude 订阅 · claude-opus-5-5 · high), 默认 for an effort nobody names.
- * The select here and the prompts list both say it so. `providerLocked`, here and below: the Provider is
- * not chosen where this is shown, so it is left out (Claude Code · claude-opus-5-5 · high).
+ * model's id (最新的 Opus for a name without a version) and the effort (Claude 订阅 · claude-opus-5-5 · high),
+ * 默认 for an effort nobody names. The select here and the prompts list both say it so. `providerLocked`,
+ * here and below: the Provider is not chosen where this is shown, so it is left out (Claude Code ·
+ * claude-opus-5-5 · high).
  */
 export function agentLine(
   agent: string,
@@ -46,10 +81,10 @@ export function agentLine(
   providerLocked = false,
 ): string {
   const name = agent === 'claude' && !providerLocked ? providerLabel(provider ?? 'subscription') : agentLabel(agent);
-  return `${name} · ${model} · ${effort ?? '默认'}`;
+  return `${name} · ${latestName({ agent, model }) ?? model} · ${effort ?? '默认'}`;
 }
 
-/** A choice in full, for a card's tooltip and screen readers: agentLine with its effort resolved. */
+/** A choice in full, for a card's tooltip and screen readers: agentLine of what it runs on now. */
 export function selectionText(
   selection: AgentSelection,
   entries: AgentEntry[] | undefined,
@@ -69,10 +104,13 @@ type Shown = AgentSelection & { modelName?: string };
 
 /**
  * The model's name on a card and in 当前：: a preset's the name it was saved with (Opus 5.5), any
- * other choice's the device's directory's; the model's id when neither has one.
+ * other choice's the device's directory's; when neither has one 最新的 Opus for a name without a version,
+ * and the model's id for the rest.
  */
 export function modelLabel(selection: Shown, entries: AgentEntry[] | undefined): string {
-  return selection.modelName || modelOf(entries, selection)?.displayName || selection.model;
+  return (
+    selection.modelName || modelOf(entries, selection)?.displayName || latestName(selection) || selection.model
+  );
 }
 
 /**
@@ -104,7 +142,7 @@ export function currentText(
 
 /**
  * The small line of the follow card, under 跟随: whom it follows. The callers' labels say it whole
- * (跟随提示词页, 与执行相同, 内置默认), so a leading 跟随 is dropped.
+ * (跟随提示词页, 与执行相同, 跟随最新的 Opus), so a leading 跟随 is dropped.
  */
 export function followNote(label: string): string {
   return label.replace(/^跟随/, '');
@@ -326,8 +364,8 @@ export function cardWidth(face: CardFace, narrow: boolean): number {
  */
 export type RowPin = { kind: 'preset'; id: string } | { kind: 'custom'; selection: AgentSelection };
 
-/** Whether two choices are the same, to the letter. */
-function sameSelection(a: AgentSelection, b: AgentSelection): boolean {
+/** Whether two choices are the same, to the letter; Claude with no Provider named is on the subscription. */
+export function sameSelection(a: AgentSelection, b: AgentSelection): boolean {
   return a.agent === b.agent && providerOf(a) === providerOf(b) && a.model === b.model && a.effort === b.effort;
 }
 
@@ -424,26 +462,24 @@ export function rowCards({
   return { cards, hidden: presets.length - cards.filter((card) => card.kind === 'preset').length, pin: held };
 }
 
-/** The effort a new issue runs at when no preset does: xhigh, or the model's highest when it has no xhigh; none when it has none. */
+/** The effort the built-in default runs at: xhigh, or the model's highest when it has no xhigh; none when it has none. */
 export function newIssueEffort(efforts: string[]): string | null {
   return efforts.includes('xhigh') ? 'xhigh' : (efforts.at(-1) ?? null);
 }
-
-/** What a new issue's execution row runs when no preset does: Claude's default model. */
-const NEW_ISSUE_MODEL = { agent: 'claude', model: 'claude-opus-5-5' } as const;
 
 /** Whether a choice runs on the device: its agent signed in there, its model there, its effort one the model has. */
 function runsOn(entries: AgentEntry[], selection: AgentSelection): boolean {
   const inspection = directoryEntry(entries, selection)?.inspection;
   const model = modelOf(entries, selection);
   if (!inspection?.installed || !inspection.authenticated || !model) return false;
-  if (selection.effort) return model.efforts.includes(selection.effort);
+  const { effort } = currentSelection(entries, selection);
+  if (effort) return model.efforts.includes(effort);
   return !model.efforts.length || Boolean(model.defaultEffort);
 }
 
 /** Whether the device said Claude is not signed in or not there; no answer is not that. */
 function withoutClaude(entries: AgentEntry[]): boolean {
-  const inspection = directoryEntry(entries, NEW_ISSUE_MODEL)?.inspection;
+  const inspection = directoryEntry(entries, BUILT_IN_EXECUTION)?.inspection;
   return Boolean(inspection && !(inspection.installed && inspection.authenticated));
 }
 
@@ -451,11 +487,11 @@ function withoutClaude(entries: AgentEntry[]): boolean {
  * A new issue's initial session before the user chooses: what the last new issue chose (`last`,
  * 上次新建 Issue 的选择), then the preset used last. An API choice stays selected even if it cannot
  * start on the device. Other choices must run there, otherwise use the account's default for
- * execution (`execute`, 提示词页) where Claude is not signed in and that one runs, and else
- * Claude's default model at xhigh (`newIssueEffort`), so that no row is left without an effort the
- * server could not tell. Until the directory is read either is taken to run. The last choice that a
- * preset is (`presetOf`: no effort read as the model's default) is that preset's, effort and all, so
- * that saving the issue marks it used: the server knows a preset only to the letter.
+ * execution (`execute`, 提示词页) where Claude is not signed in and that one runs, and else follow
+ * the newest Opus (BUILT_IN_EXECUTION). Until the directory is read either is taken to run. The last
+ * choice that a preset is (`presetOf`: no effort read as the model's default) is that preset's,
+ * effort and all, so that saving the issue marks it used: the server knows a preset only to the
+ * letter. One that follows the newest Opus stays so, whichever preset that is now.
  */
 export function defaultExecution(
   presets: AgentPresetState | undefined,
@@ -471,12 +507,12 @@ export function defaultExecution(
     ...(provider !== undefined && { provider }),
   });
   const used = recent && chosenFields(recent);
-  const named = presets && presetOf(presets.presets, last ?? null, entries);
+  const follows = last && sameSelection(last, BUILT_IN_EXECUTION);
+  const named = !follows && presets && presetOf(presets.presets, last ?? null, entries);
   const lastChoice = named ? chosenFields(named) : last;
   for (const chosen of [lastChoice, used]) {
     if (chosen && (providerOf(chosen) === 'api' || !entries || runsOn(entries, chosen))) return chosen;
   }
   if (entries && execute && withoutClaude(entries) && runsOn(entries, execute)) return chosenFields(execute);
-  const model = modelOf(entries, { ...NEW_ISSUE_MODEL, effort: null });
-  return { ...NEW_ISSUE_MODEL, effort: model ? newIssueEffort(model.efforts) : null };
+  return BUILT_IN_EXECUTION;
 }

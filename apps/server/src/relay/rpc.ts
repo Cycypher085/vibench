@@ -26,8 +26,9 @@ const relayCommands = [
 ] as const;
 /**
  * Commands of the Server that only its owner may carry out while it runs, because they must reach
- * its open streams: a pairing link (one writer of links and host state), a new password (every
- * login's streams close), and stopping a session (the live Dispatcher connection). pair_code and
+ * its open streams: a pairing link (one writer of links and host state), a new password or user name
+ * (every login's streams close), and stopping a session (the live Dispatcher connection). get_user reads
+ * the user name the same way: the command line's process never opens a running Server's database. pair_code and
  * server_status are only for a running Server (no offline fallback): a code for the host's own
  * dispatcher to pair with over loopback (`vibench setup`), and what that Server is (`vibench status`).
  */
@@ -41,10 +42,13 @@ const hostCommands = [
   z.strictObject({ command: z.literal('server_status') }),
   z.strictObject({ command: z.literal('stop_session'), sessionId: z.string().min(1), dbPath: z.string().min(1) }),
   z.strictObject({ command: z.literal('pair_link') }),
+  z.strictObject({ command: z.literal('get_user') }),
   z.strictObject({
     command: z.literal('set_user'),
     username: z.string().min(1).max(200),
     passwordHash: z.string().regex(/^\$argon2id\$[!-~]{1,500}$/),
+    /** Gives the existing user this name; without it another name is refused (user_exists). */
+    rename: z.boolean().optional(),
   }),
 ] as const;
 export const relayCommandSchema = z.discriminatedUnion('command', relayCommands);

@@ -98,19 +98,73 @@ describe.concurrent('vibench service', () => {
   }, 30_000);
 });
 
-describe.concurrent('the Server’s scripts', () => {
-  test('user: the password twice, through standard input; another account is refused', async () => {
-    const host = await installedHost(root(), {
-      running: false,
-      answers: ['password1', 'password1', 'password2', 'password2', 'a', 'b'],
-    });
+/** The set-user calls that change something: `--show` only reads. */
+const changes = (home: string) => ops(home).filter((op) => op.script === 'set-user' && op.args[0] !== '--show');
+
+describe.concurrent('vibench user', () => {
+  /** A host whose account is `alice`, or without one. */
+  async function userHost(options: { account?: string; answers?: string[]; interactive?: boolean } = {}) {
+    const host = await installedHost(root(), { running: false, ...options });
+    mkdirSync(host.ctx.paths.run, { recursive: true });
+    const file = join(host.ctx.paths.run, 'fake-user');
+    if (options.account) writeFileSync(file, options.account);
+    return { ...host, account: () => (existsSync(file) ? readFileSync(file, 'utf8') : null) };
+  }
+
+  test('without a name: this Mac’s user name and how to set its password, or that there is none; asks and changes nothing', async () => {
+    const alice = await userHost({ account: 'alice', interactive: false });
+    await userCommand(alice.ctx);
+    expect(alice.io.stdout).toBe('这台 Mac 上 Vibench 的用户名：alice\n重设密码：vibench user alice\n');
+    const none = await userHost({ interactive: false });
+    await userCommand(none.ctx);
+    expect(none.io.stdout).toBe('这台 Mac 还没有设置账号。运行 vibench setup 完成设置。\n');
+    for (const host of [alice, none]) {
+      expect(host.io.asked).toEqual([]);
+      expect(ops(host.home)).toMatchObject([{ script: 'set-user', args: ['--show'], stdin: '' }]);
+    }
+  }, 30_000);
+
+  test('a first account, then a new password for it: the password twice, through standard input', async () => {
+    const host = await userHost({ answers: ['password1', 'password1', 'password2', 'password2', 'a', 'b'] });
     const { ctx } = host;
     await userCommand(ctx, 'me');
     expect(host.io.stdout).toContain('已为 me 设置密码');
-    expect(ops(host.home)[0]).toMatchObject({ script: 'set-user', args: ['me'], stdin: 'password1\n', agentKey: true });
-    await expect(userCommand(ctx, 'other')).rejects.toThrow('这台主机已经有另一个账号了');
+    expect(changes(host.home)).toMatchObject([{ args: ['me'], stdin: 'password1\n', agentKey: true }]);
+    await userCommand(ctx, 'me');
+    expect(changes(host.home)[1]).toMatchObject({ args: ['me'], stdin: 'password2\n' });
+    expect(host.io.asked.every((question) => question.includes('输入不显示'))).toBe(true);
     await expect(userCommand(ctx, 'me')).rejects.toThrow('两次输入的密码不一样');
   }, 30_000);
+
+  test('another name: asks before the password whether to rename; no leaves everything as it was', async () => {
+    const host = await userHost({ account: 'alice', answers: ['n', 'y', 'password1', 'password1'] });
+    const { ctx } = host;
+    const question =
+      '这台 Mac 已经有账号 alice（一台 Mac 只有一个账号）。把它改名为 bob 并设新密码吗？原来的登录都会退出。 [y/N] ';
+    await expect(userCommand(ctx, 'bob')).rejects.toThrow('没有确认，什么都没有改');
+    expect(host.io.asked).toEqual([question]);
+    expect(changes(host.home)).toEqual([]);
+    expect(host.account()).toBe('alice');
+    await userCommand(ctx, 'bob');
+    expect(host.io.asked.slice(1)).toEqual([question, expect.stringContaining('密码'), expect.stringContaining('再输一次')]);
+    expect(changes(host.home)).toMatchObject([{ args: ['bob', '--rename'], stdin: 'password1\n' }]);
+    expect(host.account()).toBe('bob');
+    expect(host.io.stdout).toBe('账号已改名为 bob 并设了新密码，原来的登录都已退出。\n');
+  }, 30_000);
+
+  test('another name with nobody to confirm: refused with --yes named; --yes goes straight to the password', async () => {
+    const silent = await userHost({ account: 'alice', interactive: false });
+    await expect(userCommand(silent.ctx, 'bob')).rejects.toThrow(/已经有账号 alice.*--yes/);
+    expect(silent.io.asked).toEqual([]);
+    expect(changes(silent.home)).toEqual([]);
+    const sure = await userHost({ account: 'alice', answers: ['password1', 'password1'] });
+    await userCommand(sure.ctx, 'bob', { yes: true });
+    expect(sure.io.asked).toHaveLength(2);
+    expect(changes(sure.home)).toMatchObject([{ args: ['bob', '--rename'] }]);
+  }, 30_000);
+});
+
+describe.concurrent('the Server’s scripts', () => {
 
   test.each([
     ['REFUSED-FULL', ['你已排队，轮到你时会发邮件。', '查看申请  https://vibench.dev/survey#status']],
@@ -197,6 +251,7 @@ describe.concurrent('the Server’s scripts', () => {
     const db = ctx.paths.database;
     const program = join(ctx.paths.current, 'bin', 'vibench');
     expect(ops(host.home).map((op) => [op.program, op.script, op.args, op.stdin, op.db, op.agentKey])).toEqual([
+      [program, 'set-user', ['--show'], '', db, true],
       [program, 'set-user', ['me'], 'password1\n', db, true],
       [program, 'relay', ['join', '--invite-stdin'], 'INVITE-OK', db, true],
       [program, 'relay', ['status'], '', db, true],

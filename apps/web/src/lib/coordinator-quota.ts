@@ -1,4 +1,4 @@
-import type { ClaudeApiCredentialsView, CoordinatorDetail, Device } from './api/types.ts';
+import type { ClaudeApiCredentialsView, CoordinatorDetail, CoordinatorPreference, Device } from './api/types.ts';
 import { providerOf } from './claude-provider.ts';
 import {
   agentPlan,
@@ -38,6 +38,25 @@ export interface QuotaAgent {
   text: string | null;
   /** `shown`: the one on the button. */
   windows: (QuotaWindowView & { shown: boolean })[];
+}
+
+type AlertRule = Pick<NonNullable<CoordinatorPreference['quotaAlerts']>[number], 'agent' | 'below'>;
+
+/** 「Claude 的 7 天额度低于 5%」, several with 、 between them. */
+export function quotaAlertRules(rules: readonly AlertRule[]): string {
+  return rules.map(({ agent, below }) => `${agentShortName(agent)} 的 7 天额度低于 ${below}%`).join('、');
+}
+
+/** What the switch does as it stands, in the row's menu, in the title menu and in what a failure says. */
+export const quotaAlertsAct = (on: boolean) => (on ? '关闭额度提醒' : '打开额度提醒');
+
+/** The switch as the Deck's row has it (`quotaAlerts`): null without a rule in the file, as there is nothing to turn off. */
+export function quotaAlertsState({
+  preference,
+  features,
+}: Pick<CoordinatorDetail['meta'], 'preference' | 'features'>): 'on' | 'off' | null {
+  if (!preference?.quotaAlerts?.length) return null;
+  return features.quota_alerts ? 'on' : 'off';
 }
 
 export interface CoordinatorQuota {

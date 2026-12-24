@@ -14,9 +14,17 @@ import {
   GROUPED_ID,
   groupedCoordinator,
   groupedWorld,
+  lookBackWorld,
   looseWorld,
+  DESIGNER,
+  PLAN_NOTE,
   PLAN_REPLY,
+  PLAN_TASK,
   PLANNER,
+  PROPOSED,
+  PROPOSING_ID,
+  proposingWorld,
+  releaseProposed,
   SUMMARY,
 } from '@/storybook/scenes/coordinator-questions.ts';
 import { coordinatorWorld } from '@/storybook/scenes/coordinators.ts';
@@ -298,7 +306,7 @@ export const Switching: Story = {
     // A short ID where it is written opens its group at that very Question: Q2, though it has words
     // already and Q3 is the one the group would open at by itself.
     const left = page.canvas.getByRole('complementary', { name: 'Coordinator 的 component' });
-    await userEvent.click(within(left).getByRole('button', { name: 'Q2' }));
+    await userEvent.click(within(left).getByRole('button', { name: '查看 Q2' }));
     panel = await page.panel();
     await expect(panel).toHaveTextContent(`来自 ${PLANNER}`);
     await expect(panel).toHaveTextContent('3 个问题');
@@ -323,19 +331,40 @@ export const Cancelled: Story = {
     await review(panel);
     await expect(panel).toHaveTextContent('已答 1 / 2');
     await expect(submit(panel)).toBeEnabled();
-    // The bar keeps the group's line as it was.
-    await expect(await page.bar()).toHaveTextContent(PLAN_GROUP);
+    // The bar counts those that still wait.
+    await expect(await page.bar()).toHaveTextContent(`${PLANNER} 问了 2 个问题：下载做在哪一层？`);
 
     cancel([1, 3]);
     await waitFor(() => expect(panel).toHaveTextContent('这组问题已经取消'), LONG);
     await expect(panel).toHaveTextContent('不用定了');
     await expect(within(panel).queryByRole('button', { name: '提交' })).toBeNull();
-    await expect(await page.bar()).not.toHaveTextContent(PLAN_GROUP);
+    await expect(await page.bar()).not.toHaveTextContent(PLANNER);
     // It closes after a while: the page's clock, fired here.
     await expect(page.panels()).toHaveLength(1);
     panelClock.fire();
     await waitFor(() => expect(page.panels()).toHaveLength(0), LONG);
     await expect(answerWrites()).toEqual([]);
+  },
+};
+
+export const FirstCancelled: Story = {
+  name: '第一题取消了：首页、输入框上方和左栏都写第一道还在等的，左栏的编号照旧是整组；剩一题时照一题写',
+  parameters: { url: paths.deck() },
+  play: async ({ canvasElement }) => {
+    const inbox = await within(canvasElement).findByRole('region', { name: '等你处理' }, LONG);
+    await within(inbox).findByRole('link', { name: /Q1–Q3.*下载做在哪一层/ }, LONG);
+    cancel([1]);
+    const row = await within(inbox).findByRole('link', { name: /Q2–Q3.*要不要支持断点续传/ }, LONG);
+    await expect(inbox).not.toHaveTextContent('下载做在哪一层');
+    await userEvent.click(row);
+    const page = await workPage(canvasElement);
+    await visibleQuestion(await page.panel(), 2);
+    const bar = await page.bar();
+    await expect(bar).toHaveTextContent(`${PLANNER} 问了 2 个问题：要不要支持断点续传`);
+    const listed = canvasElement.querySelector('[data-question-group="Q1–Q3"]');
+    await expect(listed).toHaveTextContent('等你回答 · 要不要支持断点续传');
+    cancel([3]);
+    await waitFor(() => expect(bar).toHaveTextContent(`${PLANNER} 问：要不要支持断点续传`), LONG);
   },
 };
 
@@ -470,7 +499,7 @@ export const LateReceipt: Story = {
 };
 
 export const EndAndReopen: Story = {
-  name: 'End 之后没有面板和「等你回答」条，组卡只能看；Reopen 后接着答，草稿还在',
+  name: 'End 之后没有面板和「等你回答」条，组卡点一题看它的详情；Reopen 后接着答，草稿还在',
   // With the Question still in the address: letting go of it must not keep the page from going home.
   parameters: { url: `${paths.coordinator(GROUPED_ID)}?question=1` },
   play: async ({ canvasElement }) => {
@@ -492,9 +521,12 @@ export const EndAndReopen: Story = {
     await expect(page.panels()).toHaveLength(0);
     await expect(within(page.thread).queryByRole('group', { name: '等你回答' })).toBeNull();
     await expect(within(card).queryByRole('button', { name: '去回答' })).toBeNull();
+    // Its rows open what was asked, never a panel.
     await userEvent.click(within(card).getByText('安装包存多久？'));
+    await expect(await detail('Question Q3')).toHaveTextContent('end 时还没回答');
     await expect(page.panels()).toHaveLength(0);
-    // A short ID leads to the card, never to a panel.
+    await userEvent.keyboard('{Escape}');
+    await noDetail();
     await userEvent.click(within(page.thread).getByRole('button', { name: 'Reopen' }));
     await userEvent.click(await within(card).findByRole('button', { name: '去回答' }, LONG));
     await expect(tab(await page.panel(), 1)).toHaveAttribute('aria-description', '只做后台');
@@ -563,7 +595,7 @@ async function arrivedAt(thread: HTMLElement, card: HTMLElement) {
 }
 
 export const History: Story = {
-  name: '早已答过的单题：回答气泡、短 ID 和地址都回到提问处的组卡，不开面板',
+  name: '早已答过的单题：回答气泡和地址都回到提问处的组卡，不开面板',
   parameters: { url: `${paths.coordinator(ASKING_ID)}?question=1`, world: answeredWorld() },
   play: async ({ canvasElement }) => {
     const page = await workPage(canvasElement);
@@ -642,5 +674,189 @@ export const OutsideBlock: Story = {
     const task = page.thread.querySelector('[data-block="20"] + [data-anchor]');
     await expect(task).toHaveTextContent('search-api建了 T1');
     await expect(task?.nextElementSibling).toContainElement(card);
+  },
+};
+
+const leftQuestions = (canvasElement: HTMLElement) =>
+  within(
+    within(within(canvasElement).getByRole('complementary', { name: 'Coordinator 的 component' })).getByRole('region', {
+      name: 'Questions',
+    }),
+  );
+
+// Looking back (kb/plans/2026-12-22-question-history/index.md 验收标准): the left column by group, the detail of a whole
+// group and of one Question, and the way back to the Thread.
+
+const detail = (name: string) => within(document.body).findByRole('dialog', { name }, LONG);
+const noDetail = () => waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull(), LONG);
+
+export const LookBack: Story = {
+  name: '回看：答完的一组进「已结束」，点开看整组、跳回 Thread；在 Thread 里点一题只看那一题',
+  parameters: { world: lookBackWorld() },
+  play: async ({ canvasElement }) => {
+    const page = await workPage(canvasElement);
+    const left = leftQuestions(canvasElement);
+    // A row for each group, whose it is and what work it was about.
+    const row = await left.findByRole('button', { name: /Q1–Q3/ }, LONG);
+    await expect(row).toHaveTextContent(`Q1–Q3${PLANNER}`);
+    await expect(row).toHaveTextContent(`T1 ${PLAN_TASK}等你回答 · 下载做在哪一层？`);
+    await expect(left.getByRole('button', { name: /^Questions/ })).toHaveTextContent('· 2 组');
+
+    // What waits is answered as from the Thread; once submitted it is among those that are over.
+    await userEvent.click(row);
+    const panel = await page.panel();
+    await userEvent.click(option(await visibleQuestion(panel, 1), /后台和 Agent 都做/));
+    await write(panel);
+    await userEvent.type(words(await visibleQuestion(panel, 2)), '上线后再看');
+    await review(panel);
+    await userEvent.type(within(panel).getByRole('textbox', { name: '整组补充' }), PLAN_NOTE);
+    await userEvent.click(submit(panel));
+    await waitFor(() => expect(page.panels()).toHaveLength(0), LONG);
+    await userEvent.click(await left.findByRole('button', { name: '已结束 1 组' }, LONG));
+    const past = left.getByRole('group', { name: /结束的问题$/ });
+
+    await userEvent.click(within(past).getByRole('button', { name: /Q1–Q3/ }));
+    let shown = await detail('Questions Q1–Q3');
+    await expect(shown).toHaveTextContent('已答，其中 1 题没回答');
+    await expect(shown).toHaveTextContent(`来自 ${PLANNER}T1 ${PLAN_TASK}`);
+    const first = within(within(shown).getByRole('region', { name: 'Q1' }));
+    await expect(first.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'A后台和 Agent 都做建议后台和 Agent 都做，改动小你选的',
+      'B只做后台',
+    ]);
+    await expect(within(shown).getByRole('region', { name: 'Q2' })).toHaveTextContent('你写的回答上线后再看');
+    await expect(within(shown).getByRole('region', { name: 'Q3' })).toHaveTextContent('没回答 你提交时这题空着');
+    await expect(await within(shown).findByText(PLAN_NOTE, undefined, LONG)).toBeVisible();
+
+    // Back to the answer and to the card.
+    await userEvent.click(within(shown).getByRole('button', { name: '你回答了' }));
+    await noDetail();
+    await waitFor(() => expect(document.activeElement).toHaveTextContent('回答 Q1–Q3'), LONG);
+    const bubble = document.activeElement as HTMLElement;
+    await userEvent.click(within(past).getByRole('button', { name: /Q1–Q3/ }));
+    shown = await detail('Questions Q1–Q3');
+    await userEvent.click(within(shown).getByRole('button', { name: `Coordinator 替 ${PLANNER} 问你` }));
+    const card = await page.card('Q1–Q3');
+    await arrivedAt(page.thread, card);
+
+    // One Question pressed in the Thread, on the card or in the answer, is that one alone.
+    await userEvent.click(within(card).getByRole('button', { name: /安装包存多久/ }));
+    shown = await detail('Question Q3');
+    await expect(within(shown).getAllByRole('region')).toHaveLength(1);
+    await userEvent.click(within(shown).getByRole('button', { name: '关闭详情' }));
+    await noDetail();
+    await userEvent.click(within(bubble).getByRole('button', { name: '查看 Q2' }));
+    shown = await detail('Question Q2');
+    await expect(shown).not.toHaveTextContent('下载做在哪一层？');
+    await userEvent.click(within(shown).getByRole('button', { name: '查看整组 3 个问题（Q1–Q3）' }));
+    await detail('Questions Q1–Q3');
+    await expect(page.panels()).toHaveLength(0);
+  },
+};
+
+export const LookBackOnPhone: Story = {
+  name: '手机回看：「全局」里点开整组，返回先回到「全局」；点「你回答了」回到 Thread',
+  parameters: { world: lookBackWorld({ answered: true }) },
+  globals: { viewport: { value: 'phone', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    await userEvent.click(await body.findByRole('button', { name: '查看全局' }, LONG));
+    const layers = () => storyRouter.current!.state.location.state?.layers;
+    await waitFor(() => expect(layers()).toEqual(['global']), LONG);
+    const left = leftQuestions(canvasElement);
+    await userEvent.click(await left.findByRole('button', { name: '已结束 1 组' }, LONG));
+    await userEvent.click(left.getByRole('button', { name: /Q1–Q3/ }));
+    const shown = await detail('Questions Q1–Q3');
+    await waitFor(() => expect(shown).toHaveTextContent(`你给整组写的补充${PLAN_NOTE}`), LONG);
+    await storyRouter.current!.navigate(-1);
+    await noDetail();
+    await expect(layers()).toEqual(['global']);
+    await expect(left.getByRole('button', { name: /Q1–Q3/ })).toBeVisible();
+
+    await userEvent.click(left.getByRole('button', { name: /Q1–Q3/ }));
+    await userEvent.click(within(await detail('Questions Q1–Q3')).getByRole('button', { name: '你回答了' }));
+    await noDetail();
+    await waitFor(() => expect(layers()).toBeUndefined(), LONG);
+    await waitFor(() => expect(document.activeElement).toHaveTextContent('回答 Q1–Q3'), LONG);
+  },
+};
+
+// Questions a Worker proposed (kb/plans/2026-12-21-worker-questions-and-artifact-loop/worker-questions.md 验收标准 1、2):
+// under its reply, and in the left column after what waits for the user; read only until the Coordinator sends them.
+
+const PROPOSED_TAG = '提了 3 道题，还没发给你';
+const SENT_TAG = '提的 3 道题已发给你';
+export const ProposedNotSent: Story = {
+  name: 'Worker 提了 3 道题还没发：回复下有标签、点开只读，左栏写还没发给你，没有「等你回答」',
+  parameters: { url: paths.coordinator(PROPOSING_ID), world: proposingWorld() },
+  play: async ({ canvasElement }) => {
+    const page = await workPage(canvasElement);
+    const tag = await within(page.thread).findByRole('button', { name: PROPOSED_TAG }, LONG);
+    await expect(within(page.thread).queryByRole('group', { name: '等你回答' })).toBeNull();
+    await expect(within(page.thread).queryByText(/propose_questions/)).toBeNull();
+    await userEvent.click(tag);
+    const list = await within(page.thread).findByRole('list', { name: 'Worker 提的题' }, LONG);
+    await expect(list).toHaveTextContent(PROPOSED[0]!);
+    await expect(list).toHaveTextContent('决定接下来细化哪一版。');
+    await expect(list).toHaveTextContent('A 版：卡片建议');
+    await expect(within(list).getAllByText('还没发给你')).toHaveLength(3);
+    await expect(page.panels()).toHaveLength(0);
+
+    const left = leftQuestions(canvasElement);
+    const row = left.getByRole('button', { name: /Q1–Q3/ });
+    await expect(row).toHaveTextContent(`Q1–Q3${DESIGNER}`);
+    await expect(row).toHaveTextContent(`还没发给你 · ${PROPOSED[0]}`);
+    await userEvent.click(row);
+    const shown = await detail('Questions Q1–Q3');
+    await expect(within(shown).getByRole('region', { name: 'Q2' })).toHaveTextContent('顶栏建议');
+    await expect(within(shown).getAllByRole('listitem').at(-1)).toHaveTextContent(`${DESIGNER} 提出`);
+    await expect(page.panels()).toHaveLength(0);
+  },
+};
+
+export const ProposedThenSent: Story = {
+  name: 'Coordinator 发出 Worker 提的题之后：标签写已发给你，点了打开答题面板里那一组，左栏改成等你回答',
+  parameters: { url: paths.coordinator(PROPOSING_ID), world: proposingWorld() },
+  play: async ({ canvasElement }) => {
+    const page = await workPage(canvasElement);
+    await within(page.thread).findByRole('button', { name: PROPOSED_TAG }, LONG);
+    playCoordinator(server, PROPOSING_ID, (demo) => ({ ...demo, work: releaseProposed(demo.work) }));
+    const tag = await within(page.thread).findByRole('button', { name: SENT_TAG }, LONG);
+    await page.row(`${DESIGNER} 问了 3 个问题：${PROPOSED[0]}`);
+    await expect(
+      await within(page.thread).findByText(
+        'Worker 提的 Q1、Q2、Q3 还没发给你，已提醒 Coordinator 处理',
+        undefined,
+        LONG,
+      ),
+    ).toBeVisible();
+    await expect(leftQuestions(canvasElement).getByRole('button', { name: /Q1–Q3/ })).toHaveTextContent(
+      `等你回答 · ${PROPOSED[0]}`,
+    );
+
+    await userEvent.click(tag);
+    const panel = await page.panel();
+    await expect(await visibleQuestion(panel, 1)).toHaveTextContent(PROPOSED[0]!);
+    await expect(option(await visibleQuestion(panel, 1), /A 版：卡片/)).toHaveTextContent('建议');
+  },
+};
+
+export const ProposedOnPhone: Story = {
+  name: '手机：回复下的标签点开只读，「全局」里的 Questions 写还没发给你',
+  parameters: { url: paths.coordinator(PROPOSING_ID), world: proposingWorld() },
+  globals: { viewport: { value: 'phone', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    await userEvent.click(await body.findByRole('button', { name: PROPOSED_TAG }, LONG));
+    await expect(await body.findByRole('list', { name: 'Worker 提的题' }, LONG)).toHaveTextContent(PROPOSED[2]!);
+    await expect(body.queryByRole('group', { name: '等你回答' })).toBeNull();
+    await userEvent.click(await body.findByRole('button', { name: '查看全局' }, LONG));
+    await waitFor(
+      () =>
+        expect(leftQuestions(canvasElement).getByRole('button', { name: /Q1–Q3/ })).toHaveTextContent(
+          `还没发给你 · ${PROPOSED[0]}`,
+        ),
+      LONG,
+    );
   },
 };

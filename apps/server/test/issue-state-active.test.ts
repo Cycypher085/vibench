@@ -3,9 +3,9 @@ import { requireIssue } from '../src/domain/issues/core.ts';
 import { listWorkbench } from '../src/domain/issue-views/workbench.ts';
 import { firstCategoryOfType } from '../src/domain/kanban/categories.ts';
 import { changeState, history } from './support/issue-state.ts';
-import { getIssue } from './support/harness.ts';
+import { getIssue, waitFor } from './support/harness.ts';
 import { bench, create, holding, planned, SELECTION, turnEnds, verdict } from './support/queue.ts';
-import { checkUsageLimits, startedBy } from './support/engine.ts';
+import { caughtUp, checkUsageLimits, startedBy } from './support/engine.ts';
 import {
   endTurn,
   issueOf,
@@ -45,7 +45,12 @@ for (const [name, release] of [
   it(name + '关闭后仍在 Workbench 等人，不重启进程', async () => {
     const b = await bench();
     const { issue } = await planned(b);
-    if (release) expect((await b.server.api.post('/api/sessions/' + issue.run.session.id + '/release')).status).toBe(204);
+    if (release) {
+      expect((await b.server.api.post('/api/sessions/' + issue.run.session.id + '/release')).status).toBe(204);
+      // 204: the device took it. That the process is gone it says on its own, a moment later.
+      await waitFor(async () => (await getIssue(b.server, issue.id)).run.session.paused, 'the session paused');
+      await caughtUp(b.server, b.dispatcher, issue.run.session.id);
+    }
     const before = (await getIssue(b.server, issue.id)).run;
     expect(before.attention.reason).toBe('plan');
     if (release) expect(before.session.paused).toBe(true);

@@ -1,4 +1,4 @@
-import { type MouseEvent } from 'react';
+import { type MouseEvent, useContext } from 'react';
 import type { CoordinatorQuestion } from '../../lib/api/types.ts';
 import {
   answerRange,
@@ -7,14 +7,17 @@ import {
   cardHead,
   closedWords,
   groupHead,
+  groupWaiting,
   groupWaits,
   optionKey,
   type QuestionGroup,
+  type QuestionState,
+  STATE_WORDS,
 } from '../../lib/coordinator-question.ts';
 import type { ThreadEntry } from '../../lib/coordinator-thread.ts';
 import { shortSpan } from '../../lib/coordinator-work.ts';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
-import { WorkerRef } from './parts.tsx';
+import { GoQuestion, WorkerRef } from './parts.tsx';
 
 // The group card, the 「等你回答」 bar and what one Question is asked with (ui/02-work.md「答题卡」「底部」).
 // The Questions of one call are a group: where the Router asked, and in the session of the Worker they
@@ -39,19 +42,19 @@ export function AskedFor({
   return <WorkerRef name={name} workers={workers} onWorker={onWorker} />;
 }
 
-const STATUS_ICON: Record<CoordinatorQuestion['status'], string> = {
+const STATE_ICON: Record<QuestionState, string> = {
+  proposed: 'si si-todo',
   open: 'si si-waiting_user',
   answered: 'si si-done',
+  left: 'si si-todo',
+  unsent: 'si si-todo',
   skipped: 'si si-todo',
   cancelled: 'si si-dropped',
 };
 
-const STATUS_WORDS: Record<CoordinatorQuestion['status'], string> = {
-  open: '等你回答',
-  answered: '已答',
-  skipped: '没回答',
-  cancelled: '已取消',
-};
+export function QuestionIcon({ state }: { state: QuestionState }) {
+  return <span className={STATE_ICON[state]} role="img" aria-label={STATE_WORDS[state]} />;
+}
 
 export function GroupCard({
   group,
@@ -69,6 +72,8 @@ export function GroupCard({
   onOpen?: (group: QuestionGroup) => void;
 }) {
   const open = !ended && onOpen && groupWaits(group) ? () => onOpen(group) : undefined;
+  // Once nothing of it can be answered, each Question opens for itself.
+  const read = useContext(GoQuestion);
   // The whole card opens the panel; its own links and buttons do what they say.
   const clicked = (event: MouseEvent<HTMLElement>) => {
     if (!(event.target as HTMLElement).closest('button, a')) open?.();
@@ -93,15 +98,27 @@ export function GroupCard({
         {group.questions.map((question) => {
           const words = closedWords(question, ended);
           const why = cancelWords(question);
-          return (
-            <li key={question.n} className={`g-row ${question.status}`} data-question={question.n}>
-              <span className={STATUS_ICON[question.status]} role="img" aria-label={STATUS_WORDS[question.status]} />
+          const row = (
+            <>
+              <QuestionIcon state={question.status} />
               <span className="id">Q{question.n}</span>
               <span className="g-words">
                 <span className="g-q">{question.question}</span>
                 {words ? <span className="g-a">{words}</span> : null}
                 {why ? <span className="g-why">{why}</span> : null}
               </span>
+            </>
+          );
+          const look = `g-row ${question.status}`;
+          return open || !read ? (
+            <li key={question.n} className={look} data-question={question.n}>
+              {row}
+            </li>
+          ) : (
+            <li key={question.n} data-question={question.n}>
+              <button type="button" className={look} aria-haspopup="dialog" onClick={() => read(question.n)}>
+                {row}
+              </button>
             </li>
           );
         })}
@@ -144,11 +161,7 @@ export function AskBar({
   return (
     <div className="asks" role="group" aria-label="等你回答">
       {rows.map((group) => {
-        const head = groupHead({
-          forWorker: group.forWorker,
-          count: group.questions.length,
-          question: group.questions[0]!.question,
-        });
+        const head = groupHead(groupWaiting(group));
         return (
           <button key={group.askedEntry} type="button" className="ask" onClick={() => onOpen?.(group)}>
             <span className="si si-waiting_user" aria-hidden="true" />

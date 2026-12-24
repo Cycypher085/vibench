@@ -1,4 +1,11 @@
-import type { AgentEntry, CoordinatorMeta, CoordinatorPreference, CoordinatorPreferredModel } from './api/types.ts';
+import type {
+  AgentEntry,
+  CoordinatorChecks,
+  CoordinatorMeta,
+  CoordinatorPreference,
+  CoordinatorPreferredModel,
+} from './api/types.ts';
+import { formatSpan } from './format.ts';
 import type { CoordinatorSession } from './session-facts.ts';
 import {
   ITEM_NAMES,
@@ -124,6 +131,16 @@ export function readingHint(setting: string, session: CoordinatorSession | null,
 const LEGACY_ROLES = ['advisor', 'plan', 'design', 'execute', 'review', 'verify'];
 
 /** The settings of a Coordinator opened before there were config files, in the shape of the others'. */
+/** What the system brings back to the Coordinator, and how long that may hold off. No working hours: no Flags. */
+export function checkWords({ workHours, taskAfterMs, flagEveryMs, muteTaskMaxMs, muteFlagMaxMs }: CoordinatorChecks) {
+  const flags = workHours.length > 0;
+  return {
+    hours: flags ? workHours.join('、') : null,
+    checks: `Task ${formatSpan(taskAfterMs)}没人做${flags ? `、Flag ${formatSpan(flagEveryMs)}没更新` : ''}，就让 Coordinator 看一下`,
+    mute: `它可以先静音，Task 最长 ${formatSpan(muteTaskMaxMs)}${flags ? `，Flag 最长 ${formatSpan(muteFlagMaxMs)}` : ''}`,
+  };
+}
+
 export function legacySettings({ defaults }: Pick<CoordinatorMeta, 'defaults'>): Pick<
   CoordinatorPreference,
   'worker' | 'roles'

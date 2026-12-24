@@ -1,5 +1,6 @@
 import { createContext, Fragment, type ReactNode, useContext, useRef, useState } from 'react';
-import { canCancel, cancelledLine, type ThreadEntry } from '@/lib/coordinator-thread.ts';
+import { canCancel, cancelledLine, onlyShelved, type ThreadEntry } from '@/lib/coordinator-thread.ts';
+import { useTakenBack } from './Artifacts.tsx';
 import { Ic } from './parts.tsx';
 
 // Words of the user that nobody was given yet: 「取消发送」 under them, and the line they become (Q57).
@@ -38,12 +39,15 @@ export function CancelButton({ entry, place }: { entry: ThreadEntry; place: Canc
         });
       }}
     >
-      {pending ? '正在取消' : '取消发送'}
+      {pending ? '正在取消' : onlyShelved(entry) ? '取消搁置' : '取消发送'}
     </button>
   );
 }
 
-/** Cancelled words next to each other as one line; pressed, the words and files as they were. */
+/**
+ * Cancelled words next to each other as one line, which says where their comments are now; pressed, the words
+ * and files as they were.
+ */
 export function CancelledLine({
   entries,
   place,
@@ -57,6 +61,7 @@ export function CancelledLine({
   children: (entry: ThreadEntry) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const back = useTakenBack(entries);
   // A session's own anchors are the numbers of its items.
   const anchor = place === 'worker' ? 'unsent-gone-' : '';
   return (
@@ -70,7 +75,7 @@ export function CancelledLine({
       <span className="ub-at">
         {time}
         <button type="button" className="ub-gone-t" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {cancelledLine(entries.length)}
+          {cancelledLine(entries, back)}
           <Ic name="chev" />
         </button>
       </span>

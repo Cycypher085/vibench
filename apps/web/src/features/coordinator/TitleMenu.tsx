@@ -1,10 +1,13 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
+import { useMutation } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { openCoordinatorWindow } from './window.ts';
 import { paths } from '../../app/paths.ts';
 import type { AgentEntry } from '../../lib/api/types.ts';
+import { copyText } from '../../lib/copy-text.ts';
 import { commandFailure } from '../../lib/coordinator-error.ts';
+import { quotaAlertsAct, quotaAlertsState } from '../../lib/coordinator-quota.ts';
 import {
   checkTitle,
   endConfirm,
@@ -42,6 +45,7 @@ interface Props
     | 'onEnd'
     | 'onReopen'
     | 'onReloadPreference'
+    | 'onQuotaAlerts'
     | 'onSwitchRouterModel'
     | 'onSwitchRouter'
     | 'routerPending'
@@ -52,8 +56,8 @@ interface Props
   routerBusy: boolean;
   onFeedback: () => void;
   onClose: () => void;
-  /** Opens 「我的消息」 in place of the menu (the phone's way to it). */
-  onMine?: () => void;
+  /** Opens 「搜索消息」 in place of the menu (the phone's way to it). */
+  onSearch?: () => void;
 }
 
 function CopyId({ id }: { id: string }) {
@@ -65,7 +69,7 @@ function CopyId({ id }: { id: string }) {
   }, [result]);
   async function copy() {
     try {
-      await navigator.clipboard.writeText(id);
+      await copyText(id);
       setResult('copied');
     } catch {
       setResult('manual');
@@ -111,11 +115,12 @@ export function TitleMenu({
   routerBusy,
   onFeedback,
   onClose,
-  onMine,
+  onSearch,
   onRename,
   onEnd,
   onReopen,
   onReloadPreference,
+  onQuotaAlerts,
   onSwitchRouterModel,
   onSwitchRouter,
   routerPending,
@@ -129,6 +134,13 @@ export function TitleMenu({
   // Only on the Coordinator's own page: the demo stories draw the menu without a route.
   const { coordinatorId } = useParams();
   const debug = useDebug();
+  // The menu stays after it: the words of the switch and the settings below say how it stands.
+  const alerts = meta && onQuotaAlerts ? quotaAlertsState(meta) : null;
+  const switching = useMutation({
+    mutationFn: async (on: boolean) => onQuotaAlerts?.(on),
+    networkMode: 'always',
+    retry: false,
+  });
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && !event.defaultPrevented) onClose();
   };
@@ -192,14 +204,24 @@ export function TitleMenu({
                       反馈问题
                     </button>
                   )}
-                  {onMine && (
-                    <button type="button" className="pf-link" onClick={onMine}>
-                      我的消息
+                  {onSearch && (
+                    <button type="button" className="pf-link" onClick={onSearch}>
+                      搜索消息
                     </button>
                   )}
                   {!ended && onRename && (
                     <button type="button" className="pf-link" autoFocus onClick={() => setMode('rename')}>
                       改名
+                    </button>
+                  )}
+                  {alerts && (
+                    <button
+                      type="button"
+                      className="pf-link"
+                      aria-disabled={switching.isPending}
+                      onClick={() => switching.isPending || switching.mutate(alerts === 'off')}
+                    >
+                      {quotaAlertsAct(alerts === 'on')}
                     </button>
                   )}
                   {!ended && onEnd && (
@@ -218,6 +240,11 @@ export function TitleMenu({
               {where.project} · {where.device} · <code>{homePath(where.cwd, meta?.preference?.files ?? [])}</code>
               {coordinatorId && <CopyId key={coordinatorId} id={coordinatorId} />}
             </Line>
+            {switching.error && (
+              <p className="pf-say red" role="alert">
+                {commandFailure('quotaAlerts', switching.error, { name: quotaAlertsAct(!switching.variables) })}
+              </p>
+            )}
             <Session
               router={router}
               endedAt={ended ? (life.endedAt ?? router.since) : null}

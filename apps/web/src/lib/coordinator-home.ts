@@ -3,10 +3,11 @@ import { routerNotice } from './coordinator-lifecycle.ts';
 import { groupHead } from './coordinator-question.ts';
 import { shortSpan } from './coordinator-work.ts';
 import { dayLabel, formatClock } from './format.ts';
+import { askWords, reviewTitle } from './review-words.ts';
 
 // The Coordinator home page (kb/docs/coordinator/ui/01-home.md): the list of every Coordinator, open
 // ones first and the ended folded away, and 「等你处理」 across them: a Router that needs the user, groups of open
-// Questions, blocking Flags. Questions are only answered on the work page; a row here leads there.
+// Questions, files to review, blocking Flags. Questions are only answered on the work page; a row here leads there.
 
 /** Something on one Coordinator that waits for the user, as the server's summary lists it. */
 export type HomeAttention = CoordinatorSummary['attention'][number];
@@ -91,7 +92,7 @@ export function homeRow(row: CoordinatorRow, now: Date): HomeRowLook {
   }
   // The Router's item comes first, so the cap of 20 never cuts it off.
   const router = routerWait(row);
-  // Groups of open Questions and blocking Flags, those past the 20 listed too.
+  // Groups of open Questions, of files to review and blocking Flags, those past the 20 listed too.
   const asks = row.attention.length === 0 ? 0 : row.attentionCount - (router ? 1 : 0);
   const line = !row.started ? `${row.project} · 还没开始` : row.working > 0 ? `${row.project} · ${row.working} 个在工作` : row.project;
   return { ...base, line, ...homeIndicator(router, asks, row.working) };
@@ -115,16 +116,19 @@ export function homeIndicator(
 /** Where a row of 「等你处理」 leads in the work page. */
 export type HomeTarget = { kind: 'router' } | { kind: 'flag'; n: number } | { kind: 'question'; n: number };
 
+/** A file to review opens in the viewer. */
+export type InboxTarget = HomeTarget | { kind: 'review'; artifact: string };
+
 export interface InboxItem {
   key: string;
-  kind: HomeTarget['kind'];
+  kind: InboxTarget['kind'];
   /** The short ID, none for the Router. */
   id: string | null;
   title: string;
   sub: string;
   /** How long it has waited. */
   ago: string;
-  target: HomeTarget;
+  target: InboxTarget;
 }
 
 export interface InboxGroup {
@@ -179,6 +183,18 @@ export function inboxItem(row: CoordinatorRow, item: HomeAttention, now: Date): 
       sub: item.impact,
       ago: shortSpan(item.since, now),
       target: { kind: 'question', n: item.n },
+    };
+  }
+  if (item.kind === 'review') {
+    const first = item.artifacts[0]!;
+    return {
+      key: `E${item.entry}`,
+      kind: 'review',
+      id: first.id,
+      title: reviewTitle(first.title, item.artifacts.length),
+      sub: first.forUser ? askWords(first) : (item.note ?? '等你审阅'),
+      ago: shortSpan(item.since, now),
+      target: { kind: 'review', artifact: first.id },
     };
   }
   return {

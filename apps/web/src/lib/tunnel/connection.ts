@@ -201,6 +201,15 @@ const HARMLESS_POSTS = new Set([
  */
 const STREAM_SESSIONS = /^\/api\/stream\/[^/]+\/sessions$/;
 
+/**
+ * A message with its `sendId`: it goes again by itself, the host writes it once, and its bubble says how it stands
+ * (lib/coordinator-outbox.ts). The endpoint's other callers (LGTM, comments, a Recap) send none and are told of here.
+ */
+const MESSAGES = /^\/api\/coordinators\/[^/]+\/messages$/;
+function sentById(path: string, body: RequestInit['body']): boolean {
+  return MESSAGES.test(path) && typeof body === 'string' && 'sendId' in (JSON.parse(body) as object);
+}
+
 interface Live {
   /** The host's direct address it goes to; undefined through the relay. */
   directUrl: string | undefined;
@@ -534,7 +543,7 @@ export class TunnelConnection implements ConnectionControl {
     const write = method !== 'GET' && method !== 'HEAD';
     const counted =
       write &&
-      !(method === 'POST' && HARMLESS_POSTS.has(url.pathname)) &&
+      !(method === 'POST' && (HARMLESS_POSTS.has(url.pathname) || sentById(url.pathname, init.body))) &&
       !(method === 'PUT' && STREAM_SESSIONS.test(url.pathname));
     // A write goes out only for the pairing IndexedDB holds now: another tab may have changed it.
     if (write) await this.checkPairing();

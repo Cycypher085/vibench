@@ -52,7 +52,8 @@
 .crd .qa-h > svg { flex: none; fill: currentColor; }
 .crd .qa-h b { font-weight: 600; font-size: 14px; }
 .crd .qa-h .plan { color: var(--text-2); }
-.crd .qa-h .st { font-size: 12.5px; font-weight: 600; }
+/* `.crd .st` is the Status list's: its margins are not for here. */
+.crd .qa-h .st { margin: 0; font-size: 12.5px; font-weight: 600; }
 .crd .qa-h .st.low { color: var(--amber); }
 .crd .qa-h .st.out { color: var(--red); }
 .crd .qa-h .at { margin-left: auto; white-space: nowrap; font-size: 12px; color: var(--text-2); }

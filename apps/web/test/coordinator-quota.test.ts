@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CoordinatorDetail, Device, QuotaWindow } from '../src/lib/api/types.ts';
-import { coordinatorQuota } from '../src/lib/coordinator-quota.ts';
+import { coordinatorQuota, quotaAlertRules, quotaAlertsAct, quotaAlertsState } from '../src/lib/coordinator-quota.ts';
 import { idle, worker } from '../src/storybook/coordinator/build.ts';
 import { routerAt } from '../src/storybook/coordinator/work-demo.ts';
 import { agent } from '../src/storybook/scenes/devices.ts';
@@ -61,7 +61,11 @@ function scene({
   const held = routerAt('idle', from(0), session && { n: 1, id: 'as_router' });
   if (held.session) Object.assign(held.session, { choice: session });
   return coordinatorQuota(
-    { router: held, meta: { defaults: { router, default: router } }, workers } as unknown as CoordinatorDetail,
+    {
+      router: held,
+      meta: { defaults: { router, default: router } },
+      workers,
+    } as unknown as CoordinatorDetail,
     {
       device: { ...device({ name: 'Atlas', online }), agents },
       credentials: { configured: true, keyPreview: null, unreadable: false, balanceLowAt, updatedAt: null },
@@ -77,6 +81,29 @@ const readings = (options?: Scene) =>
   scene(options)!.readings.map(({ name, kind, left, faded }) => `${name} ${kind} ${left}${faded ? ' 淡' : ''}`);
 const shownRows = (options?: Scene) =>
   scene(options)!.agents.map((each) => each.windows.filter((window) => window.shown).map((window) => window.label));
+
+describe('额度提醒的开关', () => {
+  const rules = [{ agent: 'claude', below: 5, instructions: '换个模型' }];
+  const meta = (quotaAlerts: typeof rules | undefined, on = true) =>
+    ({ preference: { quotaAlerts }, features: { quota_alerts: on } }) as unknown as CoordinatorDetail['meta'];
+
+  it('开着能关，关着能打开', () => {
+    expect(quotaAlertsState(meta(rules))).toBe('on');
+    expect(quotaAlertsState(meta(rules, false))).toBe('off');
+    expect([quotaAlertsAct(true), quotaAlertsAct(false)]).toEqual(['关闭额度提醒', '打开额度提醒']);
+  });
+
+  it('没有规则、旧的配置快照没有这个键、有配置文件之前开的：没有开关', () => {
+    expect(quotaAlertsState(meta([]))).toBeNull();
+    expect(quotaAlertsState(meta(undefined, false))).toBeNull();
+    expect(quotaAlertsState({ ...meta(rules), preference: null } as CoordinatorDetail['meta'])).toBeNull();
+  });
+
+  it('规则的说法：几条用顿号隔开', () => {
+    const many = [{ agent: 'claude', below: 20 }, ...rules, { agent: 'codex', below: 10 }];
+    expect(quotaAlertRules(many)).toBe('Claude 的 7 天额度低于 20%、Claude 的 7 天额度低于 5%、Codex 的 7 天额度低于 10%');
+  });
+});
 
 describe('正在用的 Agent', () => {
   it('只有 Router：一个读数；加一个 Codex 的 Worker 就有两个，归档后剩一个', () => {

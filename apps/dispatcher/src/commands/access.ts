@@ -7,8 +7,11 @@ import { downloadBinary } from '../download.ts';
 import { CommandError } from '../errors.ts';
 import { labelBinary, resolveVersion } from '../version.ts';
 
-/** home is HOME (~/.ssh/authorized_keys); everything else of Vibench's is under vibenchHome. */
-interface AccessEnvironment { home: string; vibenchHome: string; serverUrl?: string; executable?: string }
+/**
+ * home is HOME (~/.ssh/authorized_keys); everything else of Vibench's is under vibenchHome. Only tests set where the
+ * host keys are and what reads them: both differ from one macOS to the next.
+ */
+interface AccessEnvironment { home: string; vibenchHome: string; serverUrl?: string; executable?: string; hostKeyDirectory?: string; sshKeygen?: string }
 /** What a grant line lets in: this key, through the gate binary, with the policy under this Vibench home. */
 interface Grant { key: string; binary: string; vibenchHome: string }
 export function shellQuote(value: string): string { return "'"+value.replaceAll("'","'\\''")+"'"; }
@@ -57,8 +60,10 @@ export async function syncAccess(payload: CommandPayload<'access.sync'>,env: Acc
   const gitPath=Bun.which('git');if(!gitPath)throw new CommandError('access_denied','git is not installed');
   writePrivate(join(dir,'allow.json'),JSON.stringify({roots:payload.roots,gitPath})+'\n');return {};
 }
-function readHostKeys(directory='/etc/ssh'): string[] {
-  return readdirSync(directory).filter(name=>/^ssh_host_.*_key\.pub$/.test(name)).filter(name=>Bun.spawnSync(['/usr/bin/ssh-keygen','-lf',join(directory,name)]).exitCode===0).map(name=>publicKey(readFileSync(join(directory,name),'utf8').trim())).filter(key=>!key.startsWith('ssh-dss '));
+/** DSA keys go before the format check, which refuses them: macOS 15's ssh-keygen still reads one, macOS 26's does not. */
+function readHostKeys(directory='/etc/ssh',keygen='/usr/bin/ssh-keygen'): string[] {
+  return readdirSync(directory).filter(name=>/^ssh_host_.*_key\.pub$/.test(name)).filter(name=>Bun.spawnSync([keygen,'-lf',join(directory,name)]).exitCode===0)
+    .map(name=>readFileSync(join(directory,name),'utf8').trim()).filter(key=>!key.startsWith('ssh-dss ')).map(key=>publicKey(key));
 }
 async function installGate(env: AccessEnvironment): Promise<string> {
   const paths=vibenchPaths(env.vibenchHome);mkdirSync(paths.bin,{recursive:true,mode:0o700});const dest=paths.dispatcherBin;
@@ -76,7 +81,7 @@ async function installGate(env: AccessEnvironment): Promise<string> {
 }
 export async function authorizeAccess(payload: CommandPayload<'access.authorize'>,env: AccessEnvironment) {
   validateId(payload.deviceId);publicKey(payload.publicKey);
-  const hostKeys=readHostKeys();if(!hostKeys.length)throw new CommandError('access_denied','No usable SSH host keys');
+  const hostKeys=readHostKeys(env.hostKeyDirectory,env.sshKeygen);if(!hostKeys.length)throw new CommandError('access_denied','No usable SSH host keys');
   const binary=await installGate(env);
   await syncAccess(payload,env);
   const hooks=join(vibenchPaths(env.vibenchHome).sshGate,'hooks');mkdirSync(hooks,{recursive:true,mode:0o700});

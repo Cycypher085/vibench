@@ -9,7 +9,7 @@ import type { PasskeyService } from './passkeys.ts';
 import type { AuthService } from './service.ts';
 
 /**
- * The owner-socket commands that belong to the Server's data: a pairing link and a new password.
+ * The owner-socket commands that belong to the Server's data: a pairing link, the user's name and a new password.
  * The running Server runs them for the command line; with no Server running, the command line runs
  * them itself under the owner lock.
  */
@@ -23,8 +23,9 @@ export function runHostCommand(command: HostCommand, passkeys: PasskeyService, a
   )
     throw new Error('management_unavailable');
   if (command.command === 'pair_link') return passkeys.createLink();
+  if (command.command === 'get_user') return { username: auth.username() };
   try {
-    return auth.setUserHash(command.username, command.passwordHash);
+    return auth.setUserHash(command.username, command.passwordHash, { rename: command.rename });
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('there is already a user')) throw new Error('user_exists');
     throw error;
@@ -51,7 +52,7 @@ export interface ServerStatus {
     readiness: DeviceReadiness;
   }>;
   /** Where it listens; null for an entrance that is not configured. The devices' entrance may be failing (retrying). */
-  listeners: Record<'server' | 'web' | 'devices', ListenerState | null>;
+  listeners: Record<'server' | 'web' | 'lan' | 'devices', ListenerState | null>;
 }
 
 export interface RunningServer {

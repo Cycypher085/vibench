@@ -71,7 +71,7 @@ export const Inbox: Story = {
     await back();
     await button('查看全局');
     await waitFor(() => expect(document.querySelector('.apn')).toBeNull());
-    await button(/search-api 问了 2 个问题.*回答/);
+    await button(/search-api 问了 1 个问题.*回答/);
     noNext();
   },
 };
@@ -411,6 +411,27 @@ function longFlagWorld() {
   return world;
 }
 
+/** 「收起」 stands beside the title only: the words below use the card's whole width, also while they scroll under it. */
+function flagFills(collapse: HTMLElement) {
+  const card = document.querySelector<HTMLElement>('.mob-flag')!;
+  const title = card.querySelector('strong')!;
+  const outer = card.getBoundingClientRect();
+  for (const words of card.querySelectorAll('p')) {
+    const inner = words.getBoundingClientRect();
+    expect(outer.right - inner.right).toBeCloseTo(inner.left - outer.left, 0);
+  }
+  const line = parseFloat(getComputedStyle(title).lineHeight);
+  expect(title.getBoundingClientRect().height).toBeGreaterThan(line * 1.5);
+  expect(title.getBoundingClientRect().right).toBeLessThanOrEqual(collapse.getBoundingClientRect().left);
+  const scroller = card.closest('.mob-actions')!;
+  scroller.scrollTop = scroller.scrollHeight;
+  expect(scroller.scrollTop).toBeGreaterThan(0);
+  for (const element of [title, collapse]) {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    expect(element.contains(document.elementFromPoint(left + width / 2, top + height / 2))).toBe(true);
+  }
+}
+
 export const CollapseFlag: Story = {
   name: '收起长 Flag 后草稿和待办仍在，能从摘要重新打开',
   parameters: { url: paths.coordinator('search'), world: longFlagWorld() },
@@ -424,6 +445,7 @@ export const CollapseFlag: Story = {
     await body.findByText(/尚未解除/);
     expect(storyRouter.current!.state.location.search).toBe('?flag=2');
     inView(draft);
+    flagFills(await button('收起 F2 详情'));
     await userEvent.click(await button('收起 F2 详情'));
     await waitFor(() => expect(document.querySelector('.mob-flag')).toBeNull());
     expect(storyRouter.current!.state.location.search).toBe('');
@@ -727,8 +749,34 @@ function backgroundWorld() {
               interruptible: false,
               activity: null,
               backgroundTasks: 1,
-              lastTurnEndedAt: ago(72),
-              stalled: { line: 'turn' as const, since: ago(72) },
+              lastTurnEndedAt: ago(3),
+              stalled: { line: 'turn' as const, since: ago(75) },
+            }
+          : held,
+      ),
+  };
+  return world;
+}
+
+/** The phone's chip and list of a Worker whose Codex gets no answer from the model, long enough to be stalled. */
+function retryingWorld() {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const world = mobileWorld();
+  const search = world.coordinators!.find((each) => each.id === 'search')!;
+  search.demo.work = {
+    ...search.demo.work,
+    flags: [],
+    questions: [],
+    workers: search.demo.work.workers
+      .filter((held) => held.name === 'fts5-check' || held.name === 'review')
+      .map((held) =>
+        held.name === 'fts5-check'
+          ? {
+              ...held,
+              agent: 'codex',
+              interruptible: true,
+              stalled: { line: 'silent' as const, since: ago(15) },
+              retrying: { cause: 'unreachable', since: ago(14) },
             }
           : held,
       ),
@@ -737,19 +785,38 @@ function backgroundWorld() {
 }
 
 const phone = size(390);
+/** The state is whole in every chip, whatever the name's length. */
+function chipStatesWhole() {
+  for (const state of document.querySelectorAll<HTMLElement>('.mob-strip > .mob-chip > .chip-state')) {
+    expect(state.scrollWidth).toBeLessThanOrEqual(state.clientWidth);
+    expect(state.getBoundingClientRect().right).toBeLessThanOrEqual(state.parentElement!.getBoundingClientRect().right);
+  }
+}
+
+export const CodexRetrying: Story = {
+  name: 'Codex 连不上网络的 Worker：标签写正在重连，列表写原因和多久，都不写停滞',
+  globals: phone.globals,
+  parameters: { ...phone.parameters, url: paths.coordinator('search'), world: retryingWorld() },
+  play: async () => {
+    const chip = await button('工作中 fts5-check 正在重连');
+    await expect(chip.querySelector('.chip-state')).toHaveClass('amber');
+    chipStatesWhole();
+    fits();
+    await userEvent.click(await button(/另有 .* 个|全部 Worker/));
+    const row = await column().findByRole('button', { name: /fts5-check/ });
+    await expect(row).toHaveTextContent(/连不上 ChatGPT，正在重连 · \d+ 分钟/);
+    await expect(row).not.toHaveTextContent('停滞');
+    fits();
+  },
+};
+
 export const BackgroundWait: Story = {
   name: '只剩后台任务的 Worker：标签、列表和会话头部写等后台任务，不写停滞',
   globals: phone.globals,
   parameters: { ...phone.parameters, url: paths.coordinator('search'), world: backgroundWorld() },
   play: async () => {
     const chip = await button('工作中 fts5-check 等后台任务');
-    // The state is whole in every chip, whatever the name's length.
-    for (const state of document.querySelectorAll<HTMLElement>('.mob-strip > .mob-chip > .chip-state')) {
-      expect(state.scrollWidth).toBeLessThanOrEqual(state.clientWidth);
-      expect(state.getBoundingClientRect().right).toBeLessThanOrEqual(
-        state.parentElement!.getBoundingClientRect().right,
-      );
-    }
+    chipStatesWhole();
     fits();
     await userEvent.click(await button(/另有 .* 个|全部 Worker/));
     const row = await column().findByRole('button', { name: /fts5-check/ });

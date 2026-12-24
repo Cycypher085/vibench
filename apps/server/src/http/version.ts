@@ -19,6 +19,7 @@ export function serverVersions(config: Config): VersionInfo {
 const OPENED_FILES = [
   /^\/api\/issues\/[^/]+\/files\/[^/]+$/,
   /^\/api\/coordinators\/[^/]+\/files\/[^/]+$/,
+  /^\/api\/coordinators\/[^/]+\/artifacts\/[^/]+\/tree\/.+$/,
   /^\/api\/coordinators\/[^/]+\/reply-files\/[^/]+$/,
 ];
 

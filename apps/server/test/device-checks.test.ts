@@ -1,5 +1,6 @@
-import { expect, it } from '@vibench/test-kit';
+import { expect, it, vi } from '@vibench/test-kit';
 import { eq } from 'drizzle-orm';
+import type { DeviceCheck } from '@vibench/http';
 import type { Hello } from '@vibench/protocol';
 import { devices, deviceAgents, deviceAccess } from '../src/db/schema.ts';
 import type { DispatcherGateway } from '../src/gateway/gateway.ts';
@@ -29,6 +30,30 @@ function lateDisconnects(gateway: DispatcherGateway): void {
     setTimeout(() => cleanUp(connection), 50);
   };
 }
+
+it('the repairs of a Linux device are for Linux: no Homebrew, no Xcode, no System Settings', async () => {
+  const server = await startTestServer();
+  const { dispatcher: hello } = loadFixture<Hello>('hello');
+  await server.connectDispatcher({
+    hello: { dispatcher: { ...hello, os: 'linux', arch: 'x64' } },
+    prepare: (d) =>
+      void d.on('device.check', (c) => ({
+        kind: 'result',
+        name: c.name,
+        ok: true,
+        payload: { items: tools.map((id) => ({ id, status: 'missing' })) },
+      })),
+  });
+  const read = async () => (await server.api.get(`/api/devices/${hello.id}`)).body.device.checks as DeviceCheck[];
+  await vi.waitFor(async () => expect((await read())[0]!.checkedAt).not.toBeNull());
+  const checks = await read();
+  const fix = (id: string) => checks.find((check) => check.id === id)!.fix;
+  expect(fix('git')).toBe('sudo apt install git');
+  expect(fix('rsync')).toBe('sudo apt install rsync');
+  expect(fix('mise')).toBe('curl https://mise.run | sh');
+  expect(fix('uv')).toBe('curl -LsSf https://astral.sh/uv/install.sh | sh');
+  for (const check of checks) expect(check.fix ?? '', check.id).not.toMatch(/brew|xcode|系统设置/);
+});
 
 it('hello sends checks without blocking welcome; detail persists accounts and presents repair instructions offline', async () => {
   const server = await startTestServer();

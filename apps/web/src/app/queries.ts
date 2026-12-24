@@ -68,7 +68,10 @@ export function useMe() {
   return useQuery({ queryKey: queryKeys.me, queryFn: api.me, staleTime: Number.POSITIVE_INFINITY, retry: false });
 }
 
-/** How this entrance logs in: read once, it does not change while the server runs. */
+/**
+ * How this entrance logs in: read once. Only `accountMissing` changes while the server runs, and the
+ * login page reads it again itself while it is true.
+ */
 export function useAuthMethods() {
   return useQuery({ queryKey: queryKeys.authMethods, queryFn: api.authMethods, staleTime: Number.POSITIVE_INFINITY });
 }
@@ -168,7 +171,6 @@ export interface UseDevicePermissionsResult {
   checkError: Error | null;
   onOpen: (id: PermissionId, mode?: DevicePermissionRequestMode) => void;
   onCheck: () => void;
-  onSettle: (id: PermissionId) => void;
 }
 
 /**
@@ -245,11 +247,6 @@ export function useDevicePermissions(
     });
   };
 
-  const onSettle = (id: PermissionId) => {
-    if (!deviceId) return;
-    permissionAsks.settle(deviceId, id);
-  };
-
   return {
     report,
     asks,
@@ -257,7 +254,6 @@ export function useDevicePermissions(
     checkError: checkMutation.error,
     onOpen,
     onCheck,
-    onSettle,
   };
 }
 
@@ -526,6 +522,14 @@ export function useIssues(projectId: string) {
   return useQuery({
     queryKey: queryKeys.issues(projectId),
     queryFn: async () => sync.freshIssues(projectId, await api.listIssues(projectId)),
+  });
+}
+
+/** The project's Issues for a page that only refers to them. The full list is some fifteen times the size. */
+export function useIssueRefs(projectId: string) {
+  return useQuery({
+    queryKey: queryKeys.issueRefs(projectId),
+    queryFn: async () => sync.freshIssueRefs(await api.listIssueRefs(projectId)),
   });
 }
 

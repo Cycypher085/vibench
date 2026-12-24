@@ -69,7 +69,9 @@ async function apply(w: World, op: Op, sessionId: string, open: Open): Promise<v
 }
 
 describe('pushing while the store goes on changing', () => {
-  it('writes during a batch, late acknowledgements, many rows at once, rolled back writes, breaks: the copy is the store in the end (fixed seed)', async () => {
+  // Four draws a test: all forty in one went past its five seconds on a busy machine.
+  const firsts = Array.from({ length: 10 }, (_, nth) => nth * 4);
+  it.each(firsts)('from draw %i: writes during a batch, late acknowledgements, many rows at once, rolled back writes, breaks: the copy is the store in the end (fixed seed)', async (from) => {
     await fc.assert(
       fc.asyncProperty(
         fc.array(fc.tuple(fc.constantFrom(...OPS), fc.constantFrom(...SESSIONS)), { minLength: 5, maxLength: 40 }),
@@ -106,7 +108,8 @@ describe('pushing while the store goes on changing', () => {
           }
         },
       ),
-      { seed: 20261209, numRuns: 40 },
+      // A path of one number starts at that draw of the seed's.
+      { seed: 20261209, numRuns: 4, path: String(from) },
     );
   });
 });

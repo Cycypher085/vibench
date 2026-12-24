@@ -1,12 +1,12 @@
 // Looks back at a Coordinator as a whole: its models, Router and Worker sessions with what they cost, the
-// Questions, Tasks and Decisions, and the flow of calls between them in time order. Reads only, the server
+// Questions, files to review, Tasks and Decisions, and the flow of calls between them in time order. Reads only, the server
 // may be running. One session in detail is `session-inspect.ts`; this prints the commands for it.
 //
 //   bun src/cli/coordinator-inspect.ts                          the Coordinators, newest first
 //   bun src/cli/coordinator-inspect.ts <id | page url> [summary | flow | thread] [options]
 //
 //   summary   (default) the snapshot of models, sessions and cost, Router batches and attempts, Questions,
-//             Tasks, Decisions, Flags, then what is worth a look and the commands to look closer
+//             the files the user was asked to review, Tasks, Decisions, Flags, then what is worth a look and the commands to look closer
 //   flow      everything in time order: batches made, attempts started and ended, Worker sessions opened
 //             and closed, every Thread entry with the batch it went into (→B3) or came from (B3.1)
 //
@@ -27,10 +27,12 @@ import { parseArgs } from 'node:util';
 import {
   inspectionColumns,
   threadLines,
+  type ArtifactRow,
   type AssignmentRow,
   type AttemptRow,
   type BatchRow,
   type CoordinatorRow,
+  crdArtifacts,
   crdAssignments,
   crdBatchAttempts,
   crdBatches,
@@ -39,23 +41,27 @@ import {
   crdEntries,
   crdFlags,
   crdQuestions,
+  crdReviews,
   crdRouterSessions,
   crdTasks,
   crdWorkerSessions,
   crdWorkers,
+  pageCounts,
   type DecisionRow,
   type EntryRow,
   type FlagRow,
+  type MessageReview,
   type QuestionAnswer,
   type QuestionRow,
+  type ReviewRow,
   type TaskRow,
   type WorkerRow,
 } from '@vibench/coordinator';
 import { asReplicaSessions } from '@vibench/sessions';
-import { asc, desc, eq, inArray } from 'drizzle-orm';
+import { asc, desc, eq, getTableName, inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-sqlite';
 import { type Db, openDatabaseReadOnly } from '../db/client.ts';
-import { WORKER_ROLES } from '@vibench/prompts';
+import { type PageKind, pageKind, type PageMark, type PageResult, WORKER_ROLES } from '@vibench/prompts';
 import { createDeviceReader, type DeviceReader, parseRange } from './session-inspect.ts';
 
 const DEFAULT_DB_PATH = join(import.meta.dirname, '..', '..', 'data', 'dev.sqlite');
@@ -96,6 +102,9 @@ export interface Inspection {
   batches: BatchRow[];
   attempts: AttemptRow[];
   questions: QuestionRow[];
+  artifacts: ArtifactRow[];
+  /** Where each file the user was asked to review, or commented on, stands now. */
+  reviews: ReviewRow[];
   tasks: TaskRow[];
   assignments: AssignmentRow[];
   decisions: DecisionRow[];
@@ -191,6 +200,13 @@ export function readInspection(db: Db, id: string, devices?: DeviceReader, path 
       .where(eq(crdQuestions.coordinatorId, id))
       .orderBy(asc(crdQuestions.n))
       .all(),
+    artifacts: db
+      .select(inspectionColumns(db, crdArtifacts))
+      .from(crdArtifacts)
+      .where(eq(crdArtifacts.coordinatorId, id))
+      .orderBy(asc(crdArtifacts.n), asc(crdArtifacts.version))
+      .all(),
+    reviews: reviewRows(db, id),
     tasks: db
       .select(inspectionColumns(db, crdTasks))
       .from(crdTasks)
@@ -217,6 +233,12 @@ export function readInspection(db: Db, id: string, devices?: DeviceReader, path 
       .all(),
   };
   return { ...inspection, signals: signalsOf(inspection) };
+}
+
+/** Empty on a database from before the table (live, not upgraded yet). */
+function reviewRows(db: Db, id: string): ReviewRow[] {
+  if (!db.get(sql`select 1 from sqlite_schema where name = ${getTableName(crdReviews)}`)) return [];
+  return db.select().from(crdReviews).where(eq(crdReviews.coordinatorId, id)).orderBy(asc(crdReviews.n)).all();
 }
 
 function sessionView(
@@ -453,8 +475,11 @@ export function formatSummary(i: Inspection, db?: string, deviceDb?: string): st
   if (replied !== i.attempts.length) out.push(`  回复了的 ${replied} 次`);
 
   out.push('', `Question：${i.questions.length} 个`);
+  const entryTimes = new Map(i.entries.map((e) => [e.seq, e.at]));
   for (const q of i.questions) {
-    const waited = q.status === 'open' ? '还在等' : `等了 ${span(q.createdAt, q.statusSince)}`;
+    const sent = q.askedEntry !== q.proposedEntry;
+    const askedAt = sent && q.proposedEntry != null ? (entryTimes.get(q.askedEntry) ?? q.createdAt) : q.createdAt;
+    const waited = !sent ? '还没发给你' : q.status === 'open' ? '还在等' : `等了 ${span(askedAt, q.statusSince)}`;
     const answer =
       q.status === 'skipped'
         ? '，没回答'
@@ -463,16 +488,37 @@ export function formatSummary(i: Inspection, db?: string, deviceDb?: string): st
           : '';
     const cancelled = q.status === 'cancelled' ? `，${q.cancelledBy} 取消：${q.cancelReason ?? ''}` : '';
     out.push(
-      `  Q${q.n} ${q.status}  ${time(q.createdAt)} 提于 E:${q.askedEntry}${q.forWorker ? `（为 ${q.forWorker}）` : ''}，${waited}${answer}${cancelled}`,
+      `  Q${q.n} ${q.status}  ${time(askedAt)} 提于 E:${q.askedEntry}${q.forWorker ? `（为 ${q.forWorker}）` : ''}，${waited}${answer}${cancelled}`,
     );
     out.push(`     ${q.question}`);
   }
 
+  if (i.reviews.length) out.push('', `请用户审阅过或用户提过意见的文件：${i.reviews.length} 个`);
+  for (const { n, version, state, stateEntry, requestEntry } of i.reviews) {
+    const file = i.artifacts.find((a) => a.n === n && a.version === version);
+    const asked = requestEntry === null || requestEntry === stateEntry ? '' : `，请求在 E:${requestEntry}`;
+    out.push(`  A${n}-${version} ${state.padEnd(9)} ${file?.title ?? ''}（E:${stateEntry}${asked}）`);
+    if (file?.forUser) out.push(`     要看什么：${file.forUser}`);
+  }
+
+  const pages = i.artifacts.filter((a) => a.page && !i.artifacts.some((b) => b.n === a.n && b.version > a.version));
+  for (const [kind, name] of PAGE_NAMES) {
+    const ofKind = pages.filter(({ page }) => pageKind(page!) === kind);
+    if (ofKind.length) out.push('', `${name}：${ofKind.length} 份`);
+    for (const { n, version, title, worker, page, pageChecks } of ofKind) {
+      out.push(`  A${n}-${version} ${pageBrief(page!)}  ${title}（${worker}）`);
+      const marks = pageChecks?.unmatched ?? [];
+      if (marks.length) out.push(`     页上标着没核对上：${marks.map(markBrief).join('、')}`);
+    }
+  }
+
   out.push('', `Task：${i.tasks.length} 个`);
+  const muted = (row: { checkMutedUntil: string | null; checkMuteReason: string | null }) =>
+    row.checkMutedUntil ? `（检查静音到 ${row.checkMutedUntil}：${row.checkMuteReason}）` : '';
   for (const t of i.tasks) {
     const who = [...new Set(i.assignments.filter((a) => a.task === t.n).map((a) => a.worker))];
     out.push(
-      `  T${t.n} ${t.status.padEnd(9)} ${t.title}${who.length ? `  ← ${who.join('、')}` : ''}${t.droppedReason ? `（${t.droppedReason}）` : ''}`,
+      `  T${t.n} ${t.status.padEnd(9)} ${t.title}${who.length ? `  ← ${who.join('、')}` : ''}${t.droppedReason ? `（${t.droppedReason}）` : ''}${muted(t)}`,
     );
   }
   if (i.decisions.length)
@@ -481,7 +527,7 @@ export function formatSummary(i: Inspection, db?: string, deviceDb?: string): st
     out.push(
       '',
       `Flag：${i.flags.length} 个`,
-      ...i.flags.map((f) => `  F${f.n} ${f.status}${f.blocking ? ' blocking' : ''} ${f.title}`),
+      ...i.flags.map((f) => `  F${f.n} ${f.status}${f.blocking ? ' blocking' : ''} ${f.title}${muted(f)}`),
     );
 
   out.push('', '值得看的');
@@ -565,7 +611,7 @@ export function describeEntry(e: EntryRow): string {
   const content = e.content as Record<string, unknown>;
   switch (e.kind) {
     case 'user.message':
-      return `user：${str(content.text)}`;
+      return `user：${[...reviewBrief(content), str(content.text)].filter(Boolean).join('；')}`;
     case 'user.answer':
       if (Array.isArray(content.answers)) {
         const items = (content.answers as QuestionAnswer[]).map((item) => {
@@ -594,6 +640,50 @@ export function describeEntry(e: EntryRow): string {
   }
 }
 
+const PAGE_NAMES: [PageKind, string][] = [
+  ['acceptance', '验收页'],
+  ['plan', 'plan 页'],
+];
+const RESULT_NAMES: Record<PageResult, string> = {
+  done: '做到了',
+  not_done: '没做到',
+  not_checked: '没验到',
+  planned: '打算做',
+  needs_user: '要用户看',
+  unsure: '没把握',
+  left_out: '这次不做',
+};
+/** How many items of each result the page has. */
+function pageBrief(page: NonNullable<ArtifactRow['page']>): string {
+  const counts = pageCounts(page);
+  return (Object.keys(RESULT_NAMES) as PageResult[])
+    .flatMap((result) => (counts[result] ? [`${counts[result]} 项${RESULT_NAMES[result]}`] : []))
+    .join('、');
+}
+
+/** A picture nobody opened, or a text no tool put out. */
+const markBrief = ({ item, side, kind }: PageMark) =>
+  `${item} ${SIDE_NAMES[side]}的${kind === 'image' ? '图' : '原文'}`;
+const SIDE_NAMES = { before: '以前', now: '现在', after: '做完以后' } as const;
+
+/** What a message did with files: LGTM, shelving, comments on the whole of one, an item or a passage of it. */
+function reviewBrief(content: Record<string, unknown>): string[] {
+  const review = (content.review ?? []) as MessageReview[];
+  const refs = (content.refs ?? []) as {
+    to: string;
+    item?: string;
+    file?: string;
+    quote?: string;
+    text?: string;
+  }[];
+  return [
+    ...review.map(({ artifact, verdict }) => `${verdict === 'lgtm' ? 'LGTM' : '搁置'} ${artifact}`),
+    ...refs.flatMap(({ to, item, file, text }) =>
+      text === undefined ? [] : [`对 ${[to, item ?? file].filter(Boolean).join(' 的 ')} 的意见「${text}」`],
+    ),
+  ];
+}
+
 const BRIEF_KEYS = [
   'name',
   'role',
@@ -601,6 +691,8 @@ const BRIEF_KEYS = [
   'id',
   'status',
   'title',
+  'artifacts',
+  'for_user',
   'question',
   'what',
   'chose',

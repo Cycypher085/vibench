@@ -1,6 +1,6 @@
 ---
 created: 2026-11-26
-updated: 2026-12-16
+updated: 2026-12-23
 tags:
   - coordinator
   - foundation
@@ -38,10 +38,10 @@ tags:
 | component | 组件 | Coordinator 运作中数据层面的一块：Status、Tasks、Decisions、Flags、Questions、Artifacts |
 | Panel | 面板 | UI 的词：一个 component 在界面上的展示。设计界面时才用 |
 | Status | 现状 | 恢复工作时第一个看的：Router 写的 `goal`、`summary`、`next`，加现算的全貌 |
-| Decision | 决议 | Router 记下后续工作要遵守的用户聊天或直聊决定，以及改变或结束旧决定的 Question 答案。Autopilot 的自主决议另见 `10-components.md` |
+| Decision | 决议 | Router 记下后续工作要遵守的用户决定（在聊天、直聊或答题的整组补充里说的），以及改变或结束旧决定的 Question 答案。Autopilot 的自主决议另见 `10-components.md` |
 | Flag | 提请注意的事 | Router 认为用户迟早要知道的事，或只有用户能执行的操作。`blocking` 的那些是瓶颈。Router 写 |
-| Question | 提问 | Router 用 `ask_user` 向用户提的问题。component 之一，Router 能提、能读、能取消，不能改 |
-| Question group | 一组提问 | Router 一次 `ask_user` 提出的 1 到 4 个 Question（D301）。这几题是一起问的：替同一个 Worker 问，或都不替；一起通知、一起看、一次提交，Router 为这一组只醒一次。组不是新的 component，没有自己的状态：每题仍有自己的短 ID 和 `status`，取消也按题。一个 Question 也可以是一组里唯一的一题。界面上叫答题面板（组的作答）和组卡（Thread 上代表它）|
+| Question | 提问 | Worker 或 Router 写的问题。由 Router 用 `ask_user` 原样放行或新写，能按题取消 |
+| Question group | 一组提问 | Router 一次 `ask_user` 放行或新写的 1 到 6 个 Question（D301）。这几题是一起问的：替同一个 Worker 问，或都不替；一起通知、一起看、一次提交，Router 为这一组只醒一次。组不是新的 component，没有自己的状态：每题仍有自己的短 ID 和 `status`，取消也按题。一个 Question 也可以是一组里唯一的一题。界面上叫答题面板（组的作答）和组卡（Thread 上代表它）|
 | features | 实验功能 | Coordinator 上的一组开关：拿不准但先采纳的功能。包括 `notify_router` 和 `worker_messages`，启动时和中途都能改。不叫 flag：Flag 是 component 的名字 |
 | Artifact | 产物 | Worker 用 `submit_artifact` 交上来的、要给用户看的一个文件：plan、报告、设计稿、截图、diff。component 之一，交的时候存一份快照，交了不改。和 Issue 的产物是两套数据，互不相干 |
 | 回复里提到的文件 | | Worker 的回复里写到的路径，回合结束时在设备上确实是一个文件的。界面上可以点开，看到的是文件现在的样子。它不是 Artifact：没有 ID，没有快照 |
@@ -57,11 +57,11 @@ tags:
 | Coordinator 的状态 | `open`（进行中）、`ended`（已结束）。动作叫 end、reopen |
 | Router 的模式 | `isolated`（在项目之外，没有内置工具）、`in-project`（在项目里，只读加 Bash）。默认 `isolated` |
 | Worker 的状态 | `active`（活跃）、`archived`（归档） |
-| Worker 的 state | 现算的，回答「球在谁手里」：`working`（Worker）、`waiting_user`（用户：替它问的 Question 还 `open`，或者用户已接管）、`waiting_system`（系统，比如等额度）、`idle`（没人）、`error`（坏了） |
+| Worker 的 state | 现算的，回答「球在谁手里」：`working`（Worker）、`waiting_user`（用户：替它问的 Question 还 `open`，它交的文件在等用户审阅，或者用户已接管）、`waiting_system`（系统，比如等额度）、`idle`（没人）、`error`（坏了） |
 | `stalled` | 停滞。只用于 `working`：回合中太久没有动静才标停滞。单轮超过 60 分钟另提醒 Router。只剩后台任务时仍按两道线提醒 Router，但界面写「等后台任务」，不写「停滞」 |
 | Task 的 `status` | `todo`、`doing`、`submitted`、`done`、`dropped` |
 | Flag 的 `status` | `open`、`closed` |
-| Question 的 `status` | `open`（等用户回答）、`answered`、`skipped`（用户提交这一组时没答，界面写「没回答」，D303）、`cancelled`（Router 取消了；或者用户接管了提问的 Worker 并在它的会话里说了话，程序取消的） |
+| Question 的 `status` | `proposed`（还没发给你）、`open`（等用户回答）、`answered`、`skipped`（用户提交这一组时没答，界面写「没回答」，D303）、`cancelled`（Router 取消了；或者用户接管了提问的 Worker 并在它的会话里说了话，程序取消的） |
 | Flag 的 `blocking` | 另一个字段，布尔值：是不是正挡着当前的工作。和 `status` 无关 |
 | Task 的 ready | 现算的，不是 `status`：`todo` 且 `depends_on` 都已 `submitted` 或 `done` |
 | entry 的 `expects` | `reply`（要回应）、`act`（要处理）、`info`（参考）。前两种叫醒 Router。没有 `expects` 的不送给 Router |

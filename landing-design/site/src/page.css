@@ -241,6 +241,12 @@
 .install > .wrap > .say { margin-top: 10px; }
 .install > .wrap > .say, .begin-steps .say { max-width: none; }
 .install .steps { margin-top: 28px; }
+/* 点了「复制」以后命令下面的 Discord 提示，页尾和首屏「开始使用」各一份 */
+.copied { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px 10px 11px; border: 1px solid var(--seam); border-left: 3px solid var(--ink); border-radius: 3px; background: var(--paper); font-size: 14px; line-height: 1.6; animation: copied-in 0.28s ease-out; }
+.copied > i { flex: none; margin-top: 3px; }
+.copied .mk { display: block; }
+.copied .lnk-t { font-weight: 700; white-space: nowrap; }
+@keyframes copied-in { from { opacity: 0; transform: translateY(-4px); } }
 .in-more { margin-top: 30px; }
 .in-up { margin-top: 18px; }
 
@@ -289,7 +295,7 @@
   .log li { grid-template-columns: 56px 22px minmax(0, 1fr); padding-inline: 0; }
 }
 @media (max-width: 350px) { .phone { zoom: 0.8; } }
-@media (prefers-reduced-motion: reduce) { .start-win .dk-start-go.lit, .spot *, .spot *::before, .spot *::after, .fv-layer, .begin-steps, .on-screen .head { animation: none !important; } .spot i::before { display: none; } .bar, .way, .way::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .start-win .dk-start-go.lit, .spot *, .spot *::before, .spot *::after, .fv-layer, .begin-steps, .copied, .on-screen .head { animation: none !important; } .spot i::before { display: none; } .bar, .way, .way::after { transition: none; } }
 @media (prefers-reduced-motion: reduce) {
   .recap-box .rc-layer, .recap-box .rc-pop.sheet.in { animation: none; }
 }

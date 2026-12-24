@@ -25,6 +25,7 @@ const UNSEEN: Omit<CoordinatorWorkerObservation, 'name'> = {
   longTurnSince: null,
   authSource: null,
   authMismatch: false,
+  retrying: null,
   activity: null,
   lastMessage: null,
   backgroundTasks: null,

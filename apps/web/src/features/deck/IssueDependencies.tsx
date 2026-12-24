@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { ChevronDown, CircleCheck, CircleDot, CircleMinus, Plus, Search, Undo2, X } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { useIssues } from '@/app/queries.ts';
+import { useIssueRefs } from '@/app/queries.ts';
 import { sync } from '@/app/runtime.ts';
 import { ApiError, OutcomeUnknownError } from '@/lib/api/client.ts';
 import type { DeckIssueDetail } from '@/lib/api/types.ts';
@@ -13,7 +13,7 @@ import type { useIssueEdit } from './IssueEditor.tsx';
 import { ReadNotice } from './ReadNotice.tsx';
 import type { VisitIssue } from './sections.ts';
 
-type Target = DeckIssueDetail['dependencies'][number];
+type Target = Pick<DeckIssueDetail['dependencies'][number], 'id' | 'number' | 'title' | 'state'>;
 type Change = { target: Target; add: boolean; undo?: boolean };
 
 export function IssueDependencies({
@@ -141,7 +141,7 @@ function IssueLabel({ target }: { target: Target }) {
 }
 
 function DependencyPicker({ issue, onSelect }: { issue: DeckIssueDetail; onSelect: (target: Target) => void }) {
-  const query = useIssues(issue.projectId);
+  const query = useIssueRefs(issue.projectId);
   const [search, setSearch] = useState('');
   const [index, setIndex] = useState(0);
   const listId = useId();

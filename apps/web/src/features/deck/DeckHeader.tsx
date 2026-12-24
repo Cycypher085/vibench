@@ -4,8 +4,10 @@ import {
   ArrowUpCircle,
   Cable,
   ChevronDown,
+  Cpu,
   HardDrive,
   House,
+  Keyboard,
   Laptop,
   Link2Off,
   LogOut,
@@ -16,7 +18,7 @@ import {
 import '@/features/coordinator/coordinator.css';
 import './deck.css';
 import { DropdownMenu as Drop } from 'radix-ui';
-import { useContext, useState, type ReactNode } from 'react';
+import { useContext, useRef, useState, type ReactNode } from 'react';
 import { UpdateDialog, useUpdate } from './UpdateCard.tsx';
 import { SetupMenuItem } from '../setup-guide/SetupCard.tsx';
 import { Link } from 'react-router';
@@ -24,10 +26,13 @@ import { useConnectionLevel, useConnectionMenuLine } from '@/app/connection-sign
 import { paths, v1 } from '@/app/paths.ts';
 import { useDeckProjects } from '@/app/queries.ts';
 import { hosted } from '@/app/runtime.ts';
+import { useShortcutsOn } from '@/app/shortcuts.tsx';
 import { useTheme } from '@/app/theme.tsx';
 import { useLogout } from '@/app/use-logout.ts';
 import { AccountMenuContext, logoutFault, THEMES } from '@/components/app-header.tsx';
+import { COMMUNITY_URL, DiscordMark } from '@/components/community.tsx';
 import { ApiFault } from '@/components/panel.tsx';
+import { KeyList } from '@/features/cmd-bar/KeyList.tsx';
 import type { ThemeChoice } from '@/lib/theme.ts';
 import { connectionWay } from '@/lib/tunnel/connection-notice.ts';
 
@@ -46,12 +51,15 @@ export function DeckHeader({ name, detail }: { name: string; detail?: string }) 
 export function CoordinatorMenu() {
   const release = useUpdate();
   const [show, setShow] = useState(false);
+  const shortcuts = useShortcutsOn();
+  const [showKeys, setShowKeys] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   const level = useConnectionLevel();
   const scope = useContext(AccountMenuContext);
   return (
     <div className="crd dk" style={{ display: 'contents' }}>
       <Drop.Root open={scope?.open} onOpenChange={scope?.setOpen}>
-        <Drop.Trigger aria-label="导航与账号" title="菜单" className="dk-menu-button">
+        <Drop.Trigger ref={button} aria-label="导航与账号" title="菜单" className="dk-menu-button">
           <Menu size={16} />
           <ChevronDown size={12} />
           {level !== 'none' && <span className="dk-dot" data-slot="connection-dot" data-level={level} />}
@@ -64,10 +72,17 @@ export function CoordinatorMenu() {
                 可以更新到 {release.version}
               </Drop.Item>
             )}
+            {shortcuts && (
+              <Drop.Item onSelect={() => setShowKeys(true)}>
+                <Keyboard />
+                快捷键
+              </Drop.Item>
+            )}
           </MenuItems>
         </Drop.Content>
       </Drop.Root>
       {show && release && <UpdateDialog release={release} close={() => setShow(false)} />}
+      {showKeys && shortcuts && <KeyList opener={button} close={() => setShowKeys(false)} />}
     </div>
   );
 }
@@ -93,6 +108,12 @@ function MenuItems({ children }: { children: ReactNode }) {
         <Link to={paths.devices()}>
           <Laptop />
           设备
+        </Link>
+      </Drop.Item>
+      <Drop.Item asChild>
+        <Link to={paths.models()}>
+          <Cpu />
+          模型
         </Link>
       </Drop.Item>
       <Drop.Item asChild>
@@ -158,6 +179,13 @@ function MenuItems({ children }: { children: ReactNode }) {
           断开这台主机
         </Drop.Item>
       )}
+      <Drop.Item asChild>
+        <a href={COMMUNITY_URL} target="_blank" rel="noopener noreferrer">
+          <DiscordMark size={15} />
+          Discord 社区
+          <small>更新和交流 ↗</small>
+        </a>
+      </Drop.Item>
       <Drop.Item onSelect={() => feedback(captureFeedback)}>
         <MessageSquare />
         反馈问题

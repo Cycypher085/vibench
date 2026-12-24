@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import form from '../survey/form.json' with { type: 'json' };
 
 import { validEmail } from './worker/validate.ts';
+import { exportTabs, toCSV, type AnswerRow } from './worker/export.ts';
 
 const manual = `form_version=1 AND invited_at IS NULL AND NOT EXISTS(
   SELECT 1 FROM members WHERE recipient=answers.email COLLATE NOCASE)`;
@@ -12,6 +13,9 @@ export const listSQL = `SELECT * FROM answers WHERE ${manual} AND id IN
  ORDER BY suspect, id DESC`;
 export const doneSQL = (id: number) =>
   `UPDATE answers SET invited_at=CURRENT_TIMESTAMP WHERE id=${id} AND ${manual} RETURNING id`;
+
+// Every version, no address, digest or member column: the same shape as the sheet's 答卷 tab.
+export const exportSQL = 'SELECT id,created_at,form_version,answers,suspect FROM answers ORDER BY id';
 
 export const deleteAnswerSQL = (id: number) => `DELETE FROM answers WHERE id=${id} AND invited_at IS NULL RETURNING id`;
 
@@ -106,6 +110,10 @@ function main(args: string[]) {
     }
     return;
   }
+  if (cmd === 'export' && args.length === 1) {
+    process.stdout.write(toCSV(exportTabs(run(exportSQL) as AnswerRow[], form)[0].rows));
+    return;
+  }
   if (cmd === 'review' && args.length === 1) {
     console.table(
       run('SELECT id,created_at,review FROM answers WHERE form_version>=2 AND review IS NOT NULL ORDER BY id DESC'),
@@ -147,7 +155,7 @@ function main(args: string[]) {
       return;
     }
   }
-  throw Error('node answers.ts list | done <id> | review | queue | queue-retry <成员编号> | lookup | delete-answer <id> | erase [--remote]');
+  throw Error('node answers.ts list | done <id> | review | export > 答卷.csv | queue | queue-retry <成员编号> | lookup | delete-answer <id> | erase [--persist-to <目录>] [--remote]');
 }
 if (import.meta.main) {
   try {

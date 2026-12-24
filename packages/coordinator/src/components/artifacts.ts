@@ -1,7 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { refuse } from '../refusal.ts';
 import type { Tx } from '../host.ts';
-import { type ArtifactRow, crdArtifacts } from '../schema.ts';
+import { type ArtifactRow, crdArtifacts, crdArtifactFiles } from '../schema.ts';
 
 // Artifacts (kb/plans/coordinator/artifacts.md): what Workers submitted, never changed. Written by
 // submit_artifact (src/tools/artifact-tool.ts) through src/store.ts.
@@ -35,11 +35,56 @@ function artifactVersions(tx: Tx, id: string, n: number) {
     .all();
 }
 
+const f = crdArtifactFiles;
+const a = crdArtifacts;
+
+export function artifactMembers(tx: Tx, id: string, version?: Pick<ArtifactRow, 'n' | 'version'>) {
+  return tx
+    .select({ n: f.n, version: f.version, path: f.relPath, fileId: f.fileId, name: f.name, mime: f.mime, size: f.size })
+    .from(f)
+    .where(and(eq(f.coordinatorId, id), version && eq(f.n, version.n), version && eq(f.version, version.version)))
+    .orderBy(f.n, f.version, f.relPath)
+    .all();
+}
+
+export function artifactFileId(tx: Tx, id: string, key: string, path: string) {
+  const ref = parseArtifactId(key);
+  if (!ref?.version || path.includes('\0') || path.split('/').some((p) => !p || p === '.' || p === '..')) return;
+  const row = tx
+    .select({ name: a.name, fileId: a.fileId })
+    .from(a)
+    .where(and(eq(a.coordinatorId, id), eq(a.n, ref.n), eq(a.version, ref.version)))
+    .get();
+  if (!row || row.name === path) return row?.fileId;
+  return artifactFile(tx, id, key, path)?.fileId;
+}
+
+/** A file that went along with this version, by its path there; never the main one. */
+export function artifactFile(tx: Tx, id: string, key: string, path: string) {
+  const ref = parseArtifactId(key);
+  if (!ref?.version) return undefined;
+  return tx
+    .select({ fileId: f.fileId })
+    .from(f)
+    .where(and(eq(f.coordinatorId, id), eq(f.n, ref.n), eq(f.version, ref.version), eq(f.relPath, path)))
+    .get();
+}
+
 export function artifactByFile(tx: Tx, id: string, fileId: string) {
+  const member = tx
+    .select({ n: f.n, version: f.version })
+    .from(f)
+    .where(and(eq(f.coordinatorId, id), eq(f.fileId, fileId)))
+    .get();
   return tx
     .select()
     .from(crdArtifacts)
-    .where(and(eq(crdArtifacts.coordinatorId, id), eq(crdArtifacts.fileId, fileId)))
+    .where(
+      and(
+        eq(a.coordinatorId, id),
+        member ? and(eq(a.n, member.n), eq(a.version, member.version)) : eq(a.fileId, fileId),
+      ),
+    )
     .get();
 }
 

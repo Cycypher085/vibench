@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useDevices, useIssue, useProjects } from '@/app/queries.ts';
 import { CautionBox } from '@/components/panel.tsx';
+import { latestName } from '@/lib/agent-picker.ts';
 import type { Session } from '@/lib/api/types.ts';
 import { claudeRuntimeSummary } from '@/lib/claude-runtime.ts';
 import { providerLabel } from '@/lib/claude-provider.ts';
@@ -17,13 +18,15 @@ import { ClaudeAuthObservation } from './ClaudeAuthObservation.tsx';
  * agent on its line: when the session began, at the top of the Workbench's session pane.
  */
 export function SessionConfiguration({ session, lead }: { session: Session; lead?: ReactNode }) {
-  const different = session.model && session.observedModel && session.model !== session.observedModel;
+  // Opened as opus, with the device's models not known: the version it runs is no change.
+  const named = session.model && latestName({ agent: session.agent, model: session.model });
+  const different = session.model && session.observedModel && session.model !== session.observedModel && !named;
   return (
     <div className="space-y-2 py-2 text-[0.8125rem] wrap-anywhere" aria-label="会话配置">
       <p>
         {lead}
         <strong>{session.agent === 'claude' ? providerLabel(session.provider) : agentLabel(session.agent)}</strong> ·{' '}
-        {session.model ?? '模型未知'} · Effort {session.effort ?? '未知'}
+        {named || (session.model ?? '模型未知')} · Effort {session.effort ?? '未知'}
       </p>
       {different ? (
         <CautionBox>

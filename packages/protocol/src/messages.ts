@@ -48,6 +48,12 @@ export const helloSchema = z.object({
      * `home` + `/.vibench`. Optional, so no new protocol version: see kb/plans/2026-11-13-release-install/vibench-home.md.
      */
     vibenchHome: absolutePathSchema.optional(),
+    /**
+     * Which start of the device this is: the id the system gives each start (it stays over a sleep and a change of
+     * the clock), and when it was, by the device's clock. Compare the ids, never the times. Left out by a
+     * dispatcher from before it existed, and when the system does not say.
+     */
+    boot: z.object({ id: z.string().min(1), at: timestampSchema }).optional(),
     sshPublicKey: z.string().min(1).optional(),
     claudeProxy: z.string().min(1).optional(),
     autoUpdate: z.boolean().optional(),

@@ -91,6 +91,7 @@ export function session(overrides: Partial<Session> = {}): Session {
     observedModel: null,
     claudeRuntime: null,
     contextUsage: null,
+    retrying: null,
     promptCacheExpiresAt: null,
     compaction: null,
     paused: false,

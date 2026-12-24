@@ -153,6 +153,7 @@ export function session(overrides: Partial<Session> = {}): Session {
     // null while the context usage is not known (a session from before it, before Claude's first
     // turn ends, after a compaction).
     contextUsage: null,
+    retrying: null,
     promptCacheExpiresAt: null,
     compaction: null,
     readOnly: null,
@@ -659,6 +660,8 @@ export function agentDirectory(): import('@/lib/api/types.ts').AgentEntry[] {
     capabilities: { planMode: true, questions: true, side: agent === 'claude' },
     checkedAt: new Date().toISOString(),
     stale: false,
+    // The server works it out of the models (latestModels): a story with other models gives its own.
+    ...(agent === 'claude' && { latest: { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5' } }),
     inspection: {
       agent,
       installed: true,

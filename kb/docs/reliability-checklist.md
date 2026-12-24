@@ -37,7 +37,7 @@ tags:
 ### R3 · 测试的结果取决于机器快慢
 
 - **触发**：新增或改动的测试里有真实的 `setTimeout`、sleep、轮询间隔；在一条用例的时限里启动真实进程；自己 `close()` 之后马上断言对端的状态；`waitFor` 的回调里写 DOM；`findBy…` 找到元素后马上断言 `toBeVisible`，而元素在淡入的菜单或弹层里；模块级的记忆（`Map`、单例）在测试或故事之间不清。
-- **核对**：先让它稳定失败（注入延迟、假时钟、放慢某一步），再改到通过；断言之前等对端的事件或等元素可见（`waitFor`），不等自己的动作；懒加载的部件在测试里先 import，不加长等待；每条测试开始时清掉模块级的记忆；单个文件 5 秒以内。
+- **核对**：先让它稳定失败（注入延迟、假时钟、放慢某一步），再改到通过；断言之前等对端的事件或等元素可见（`waitFor`），不等自己的动作；懒加载的部件在测试里先 import，不加长等待；每条测试开始时清掉模块级的记忆；反复写入的测试数据库放内存，不放磁盘文件（机器忙时每次提交都要等落盘）；单个文件 5 秒以内。
 - **来历**：`ab381b17`、`3d1f952d`、`c2014546`、`1ba2f129`、`6f46e9bb`、`f99d6a34`、`a1025f3c`、`46b6673b`；还开着的 KI-130。
 
 ### R4 · 请求成功但启动失败（2xx 带 `startError`）
@@ -104,7 +104,7 @@ tags:
 
 - **触发**：diff 里有 `packages/sessions/src/` 下写 `as_sessions`、`as_items`、`as_outbox`、`as_events` 的地方（`store.ts`、`ingest.ts`、`attribution.ts`、`context.ts`、`end.ts`、`control.ts`、`input.ts`），或 `src/schema.ts`、`src/device/schema.ts`、`drizzle/` 的表和触发器，或 `src/remote/`、`src/device/`，或 Dispatcher 的 `local-runner.ts`、`device-sessions.ts`、`session-store.ts`，或 `apps/server` 里 `agent-sessions.ts`、`as_replica_*`、`as_commands` 的迁移。
 - **核对**：
-  1. 跑副本的对照测试，不只跑改到的文件：`packages/sessions` 里的 `replica-triggers`（按变更记录覆盖写成的拷贝和设备库逐行相同）、`device-store`、`proxy-parity`（同一份脚本直接对包和对代理）、`proxy-faults-links`、`proxy-faults-rollback`、`device-sync`，再跑 `apps/server` 的 `sessions-items-parity`、`sessions-recovery-parity`、`agent-sessions`。改了代理或设备侧同步之后用 `VIBENCH_PROXY_SEEDS=60` 把故障测试跑一次深的。
+  1. 跑副本的对照测试，不只跑改到的文件：`packages/sessions` 里的 `replica-triggers`（按变更记录覆盖写成的拷贝和设备库逐行相同）、`device-store`、`proxy-parity`（同一份脚本直接对包和对代理）、`proxy-faults-links`、`proxy-faults-rollback`、`device-sync`，再跑 `apps/server` 的 `agent-sessions`。改了代理或设备侧同步之后用 `VIBENCH_PROXY_SEEDS=60` 把故障测试跑一次深的。
   2. 新加一张表，写明它进不进副本；进的话列和 `as_sessions`、`as_items` 同一组，触发器跟着加。**重建 `as_sessions`、`as_items`、`as_outbox` 中任何一张的迁移，要在同一个迁移里把它的触发器重建一遍**，否则副本从那以后静悄悄地旧着（Dispatcher 开库时的触发器核对会让设备库「不可用」，不是静默，但会话从此不在设备上跑）。
   3. 设备侧会话包对 Server 可见的行为变了（事件的内容和时机、对账、命令执行、凭证流程）：`PROTOCOL_VERSION` 加 1，否则子设备不会自动升级。
   4. 带 Key 的帧、MCP 凭据：不进日志，不落设备库以外的地方（`as_secrets` 只在会话 `dead` 时删）。

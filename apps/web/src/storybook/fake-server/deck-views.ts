@@ -229,7 +229,21 @@ export function coordinatorList(stage: Stage, q?: DeckScopeQuery) {
     .map(({ record, summary, ref: link }) => {
       const { createdAt, lastActivityAt, started, endedAt } = summary;
       const issues = linkedIssues(stage, record.projectId, record.issueIds ?? []).map(ref);
-      return { ...label(stage, record.projectId), ...link, createdAt, lastActivityAt, started, endedAt, issues };
+      const quotaAlerts = !record.preference?.quotaAlerts?.length
+        ? null
+        : (record.quotaAlerts ?? true)
+          ? ('on' as const)
+          : ('off' as const);
+      return {
+        ...label(stage, record.projectId),
+        ...link,
+        createdAt,
+        lastActivityAt,
+        started,
+        endedAt,
+        issues,
+        quotaAlerts,
+      };
     });
   rows.sort(
     (a, b) =>
@@ -255,7 +269,9 @@ export function attentionList(stage: Stage, q?: DeckScopeQuery) {
     for (const a of s.attention) {
       if (a.kind !== 'question') rows.push({ ...source, ...a });
       else {
-        const ns = record.demo.work.questions.filter((item) => item.askedEntry === a.askedEntry).map((item) => item.n);
+        const ns = record.demo.work.questions
+          .filter((item) => item.askedEntry === a.askedEntry && item.status === 'open')
+          .map((item) => item.n);
         rows.push({ ...source, ...a, firstN: Math.min(...ns), lastN: Math.max(...ns) });
       }
     }

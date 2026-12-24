@@ -25,7 +25,7 @@ pnpm typecheck                           # tsconfig.json（DOM）和 tsconfig.sw
 | 目录 | 内容 |
 |---|---|
 | `src/lib/` | 与界面无关的规则、判断和说法，每个文件都有 `test/<同名>.test.ts`。`api/` 接口封装，`connection/` 版本闸门和刷新前草稿，`tunnel/` 托管页面的隧道，`pairing/` 配对。 |
-| `src/app/` | 路由（`routes.tsx`、`paths.ts`，浏览器和页面故事共用）、数据 hooks（`queries.ts`）、只创建一次的全局对象（`runtime.ts`：QueryClient、接口、推送通道、`webauthn`、`push`）、托管页面的入口 `hosted-app.tsx`。 |
+| `src/app/` | 路由（`routes.tsx`、`paths.ts`，浏览器和页面故事共用）、数据 hooks（`queries.ts`）、只创建一次的全局对象（`runtime.ts`：QueryClient、接口、推送通道、`webauthn`、`push`）、页面一打开先发的请求（`first-reads.ts`）、托管页面的入口 `hosted-app.tsx`。 |
 | `src/pages/`、`src/features/` | 页面；按区域分的组件。`features/workbench/` 的 Issue 栏和 Session 栏由 Workbench 和 Issue 页共用。 |
 | `src/components/` | 面板的公共部件（`panel.tsx` 的 `TopBar`；灯、牌、故障框在不碰 runtime 的 `signals.tsx`）和按设计改过的 shadcn/ui（`ui/`）。 |
 | `src/hosted/`、`build/` | 托管 Web 的入口、配对页和探测页；两种构建的参数、CSP、`build.json`。 |
@@ -72,11 +72,12 @@ Coordinator（新版）从 `/` 进入，Signal Box（旧版）从 `/v1` 进入�
 
 **界面**
 
+- **本机页面要能在 `http://<局域网 IP>` 上用**：那里不是安全上下文，没有 `crypto.randomUUID`、`crypto.subtle`、`navigator.clipboard`、`navigator.serviceWorker` 和 Web Push，dev 和 live 平时的地址上都有，写错了看不出来。复制用 `lib/copy-text.ts` 的 `copyText`（失败时说 `COPY_FAILED`），页面里的本地 id 用 `lib/local-id.ts`，其余接口先判空。`test/insecure-context.test.ts` 和同名的 `.tsx` 守着。
 - **顶栏只认面包屑**：除登录页和 Workbench 外都用 `TopBar({ crumbs, … })`，页面只给面包屑；顶栏不放返回键、状态牌和页面的操作。Signal Box 页右边固定放 ＋（新建 Issue，新建 Issue 页除外，按地址认）：由 `TopBar` 画（`features/issue-form/NewIssueButton.tsx`），默认是面包屑里标了 `project` 的那个项目，没有就按 `lib/quick-issue.ts` 的 `quickProject` 选，见 `kb/docs/web/workbench.md`「从顶栏新建」。新建 Issue 的项目只在 `ProjectPicker` 里选，它不抢输入框的焦点（iOS 的键盘不收），别换成 `<select>` 或挂到 body 的弹出层。
 - **连接和推送通道的提示只由 `app/ConnectionSignals.tsx` 画**，页面不自己挂横条；什么时候说哪一条在 `lib/connection-signal.ts`。提示不占高度。没有 `TopBar` 的页面如果栏头超过一行，根元素加 `data-tall-headers`，别让浮层盖住栏头按钮。改之前读 `kb/docs/web/hosted.md`「连接状态」。
 - **滚动位置由 `AppLayout` 的 `<ScrollRestoration />` 管**（必须在 `<Outlet />` 之前），页面不自己补「打开时回到顶部」，页面内换地址不想回顶部时加 `preventScrollReset`。Workbench、Issue 页和会话页滚自己的容器，不滚 window。Issue 栏的滚动和展开用 `app/entry-memory.ts` 的 `useEntryScroll`、`useEntryState` 按历史记录项记住，后退时恢复；新加的折叠想后退时保留，就用 `useEntryState`，name 带上它显示的东西的 id（`useEntryScroll` 要写在量容器的 hook 之前，layout effect 按声明顺序执行）；常驻的窗口（dock）用 `EntryMemoryOff` 包住。
 - **弹层打开时焦点在弹层本身**（`components/ui/sheet.tsx` 的 `SheetContent`），不在第一个控件上：iOS 上被代码聚焦的 `<select>` 之后点了不弹出选项（执行 Plan 的 Agent 选择）。要别的起点就在自己的 `onOpenAutoFocus` 里给，或在文本框上 `autoFocus`；不要用代码聚焦 `<select>`。Chromium 复现不出点不开，真机现象要在 iPhone 或模拟器的 Safari 里点（`kb/notes/2026-11-07-ios-safari-select-focus.md`）。
-- **Coordinator 页面上悬停打开的东西只用 `features/coordinator/HoverTip.tsx`**（提示 `HoverTip`，能点住的面板 `HoverPanel`），不写 `title`：外观和位置（元素下方、左对齐）只在那里和 `ui/tooltip.tsx` 的 `UNDER` 定。
+- **Coordinator 页面上悬停打开的东西只用 `features/coordinator/HoverTip.tsx`**（提示 `HoverTip`，能点住的面板 `HoverPanel`），不写 `title`：外观和位置（元素下方、左对齐）只在那里和 `ui/tooltip.tsx` 的 `UNDER` 定。提示会盖住按钮所管的列表时，给 `HoverTip` 传 `side="top"`（鼠标一离开按钮就消失），现在只有「等你处理」的两个按钮这样。
 - **传给 Thread 块的 props 和 context 要保持稳定**：`ThreadPiece`、`Rich`、`Markdown` 包了 `memo`，输入框只订阅自己的草稿（`use-draft-store.ts` 的 `useDraft`），`test/coordinator-redraw.test.tsx` 按次数守着。新加给块的回调用 `features/coordinator/stable.ts` 的 `useStable`，内容相同就该沿用的对象用 `useKept` 或 `useMemo`；Worker 的状态从 `LiveWorkers` 读，块只拿名单；`now` 这类一直在变的值不放进每个块都读的 context。
 - **主题只看 `<html data-theme>`**，不写 `prefers-color-scheme`；偏好的键名和取值改了，`index.html` 里首帧前的内联脚本一起改。
 - **首帧脚本还插账号的配色**：同一段内联脚本读 `vibench.signals.v1`（上一次生成的配色 CSS），非空就插 `<style id="vibench-signals">`。它和 `lib/theme.ts`、`lib/signal-cache.ts` 是两份写法，键名、style 的 id 改了要一起改（`test/signal-cache.test.ts` 在 Node 里跑这段脚本核对）。只能有这一段内联脚本：托管构建把它整段搬成 `assets/theme-<hash>.js`（async，最坏情况下加载提示那一帧是默认配色），所以托管页面没有第二份要同步。但不能指望它在 React 之前运行：WebKit 对在首次绘制前就下载好的 async 脚本，要等入口（module 脚本）运行完才运行，入口一直不来它就一直不运行；它下载慢了，React 也会先画。所以托管入口（`hosted/main.tsx`）在 React 渲染前自己调 `applyKeptSignalCss` 插一次，首帧脚本见到已经有 `#vibench-signals` 就不再插（否则 WebKit 里会有两份，之后改色只改第一份）。这两处都由 `pnpm test:build`「首帧的配色」守着（含 WebKit）。生成的 CSS 用 `:root:root`，不管插在样式表前后都盖得住；配色只经 `app/signal-scheme.ts` 的 `useAppliedSignals` 上到页面，组件按项取色，不读设置。
@@ -86,16 +87,17 @@ Coordinator（新版）从 `/` 进入，Signal Box（旧版）从 `/v1` 进入�
 - **导出的网页是单独打包的模板**：`features/work-report/export/page.tsx` 由 `build/work-report-template.ts` 打成内联脚本和样式的 `export/work-report.html`，导出时只往唯一的 JSON 占位里填公开数据。它带进去的只能是 `features/work-report/` 和 `lib/work-report/` 这类只收数据的模块，不能引 API client、路由、登录这些运行时模块；改 `features/work-report/` 或模板构建都要过 `pnpm test:build test/build/work-report-export.test.ts`（断网打开、记号不外泄、`</script>` 标题、横竖图一致，Chromium 和 WebKit）。
 - **`@codemirror/commands` 钉在 6.11.1，带一处补丁**（根目录 `patches/README.md`：改了哪里、为什么、升级时怎么判断还要不要）。会话提示词编辑器靠它在撤销时把标签放回原处；提示词页的模板编辑器用的是同一份。不要把版本放宽成范围。改 `features/prompt-text/codemirror/tags.ts` 之前读 `kb/docs/web/workbench.md`「会话提示词编辑器」里的「编辑器的撤销」，改完跑一次大的随机序列检查：`PROMPT_UNDO_SEEDS=2000 PROMPT_UNDO_STEPS=40 pnpm test test/prompt-undo-model.test.ts`（约一分钟）。
 - **编辑器里的值另有来源（表单字段写进标签、不进撤销记录的外部改写），先写清撤销语义再写代码**：撤销、重做在外部改写前后各该得到什么，写进计划或 `workbench.md`，做成 `prompt-undo-model.test.ts` 那样的模型检查，随机序列逐步对照全文、标签范围和发出的值；标签范围和当时的值记进撤销历史，不靠位置换算和边界规则推。只按审阅给的反例逐个补，每轮都会冒出新反例（Goal 标签审了四轮，`kb/notes/2026-11-23-goal-tag-undo-rework.md`）。
-- 批注库 `@recogito/text-annotator` 的样式表没有加载，需要的几条规则在 `src/index.css`；库的实例只在 `features/plan-review/annotation-library.ts`，升级后用 `STORIES=PlanReviewPage pnpm test:stories` 检查审阅页，再手动试选区和批注。
+- 批注库 `@recogito/text-annotator` 的样式表没有加载，需要的几条规则在 `src/index.css`；库的实例只在 `features/plan-review/annotation-library.ts`（plan 审阅，库的脾气写在这里）和 `features/coordinator/annotation-marks.ts`（Artifact 的批注），升级后用 `STORIES=PlanReviewPage,CoordinatorAnnotations pnpm test:stories` 检查，再手动试选区和批注，手机上的用真机。
 - Issue 栏里会话列表那块的 region 名是「Issue 的会话」，「会话」是会话栏的；测试里找部件时别弄混。
 
 ## 文档
 
 - `kb/docs/web/herdr.md` — 改 herdr 的列表、终端、输入与手势、分组排序、导航数字、设备页 herdr 情况或通知落点之前读。
+- `kb/docs/ui-bench.md` — 改打开、站内切换、打字、列表或时间线的画法，要量快慢或和旧版对比时读（`apps/e2e` 里 `pnpm ui-bench`，手机上用记录面板）。
 - `kb/docs/web/data.md` — 改缓存的写入、时间线的分页和重连补齐、回合号、Coordinator 页面的读取和补读、接口版本闸门或刷新前的草稿交接之前读。
 - `kb/docs/web/workbench.md` — 改 Workbench、Issue 页（桌面两栏和手机）、会话页、Issue 栏、会话列表、会话栏、会话的按钮和启动结果、等额度、新建会话、Issue 的草稿和设置页、提问或 plan 审阅之前读。
 - `kb/docs/web/follow-ups.md` — 改 Issue 表单的初始会话（规划、设计、默认）或后续会话（执行、Code Review、验证、合并）、验证结论、Code Review 报告、验证记录和 Code Review 记录，或本机页面的文件查看（产物、报告、证据）之前读。
-- `kb/docs/web/agent-config.md` — 改 Agent 选择组件、preset、各处的默认 Agent、会话配置的显示、Claude 运行方式或提示词页的 Side Agent 和接力默认 Agent 之前读。
+- `kb/docs/web/agent-config.md` — 改 Agent 选择组件、模型页面、preset、各处的默认 Agent、会话配置的显示、Claude 运行方式或提示词页的 Side Agent 和接力默认 Agent 之前读。
 - `kb/docs/web/devices-and-worktrees.md` — 改设备页（含进程块和变化曲线）、选运行设备、从主设备取代码的确认、推回的分支、worktree 那块、合并或结束前没合并的确认之前读。
 - `kb/docs/web/home-and-projects.md` — 改顶栏和面包屑、滚动位置、主题、首页、存储页、项目列表或看板之前读。
 - `kb/docs/web/prompts.md` — 改提示词页或会话模板之前读。

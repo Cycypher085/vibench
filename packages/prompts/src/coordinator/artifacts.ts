@@ -1,19 +1,53 @@
 import { composePrompt, type Delivered } from '../blocks/attachments.ts';
+import { pageFormatText } from './acceptance-page.ts';
 
 // Artifacts (kb/plans/coordinator/artifacts.md, D276) and the user's attachments to the Router (9b):
 // submit_artifact's description, what it returns and why it refuses; the user's words with the
 // placeholders of their attachments replaced by the paths on the device.
 
 export const submitArtifactText =
-  'Submit one file for the user to open as an Artifact. Changed source code is not an Artifact. The file is copied as it is now; submitting the same path again adds a version to the same Artifact, even across Workers. Include the version even for the first submission (A5-1). Refer to it by the returned ID in your reply.';
+  'Submit one file for the user to open as an Artifact. Changed source code is not an Artifact. HTML and Markdown include local files they reference within the same directory or its subdirectories. The file is copied as it is now; submitting the same path again adds a version to the same Artifact, even across Workers. Include the version even for the first submission (A5-1). Refer to it by the returned ID in your reply.\n\n' +
+  pageFormatText;
 
-export const artifactParam: Record<'path' | 'title', string> = {
+export const artifactParam: Record<'path' | 'title' | 'for_user', string> = {
   path: 'Absolute path of the file, or relative to your working directory.',
   title: 'Short title for the user.',
+  for_user:
+    'What the user should check in this file, in one line in their language, shown to them as written. Set it only when work waits for their eyes on it.',
+};
+export const FOR_USER_LIMIT = 200;
+export const forUserInvalid = `Write one non-blank line of at most ${FOR_USER_LIMIT} characters, or leave it out`;
+
+const skipReasons = {
+  outside: 'outside the main file’s directory',
+  path_not_found: 'not found',
+  not_a_file: 'not a regular file',
+  changed: 'changed while reading',
+  timeout: 'timed out',
+  unreadable: 'could not read',
+  too_large: 'size limit',
+  too_many: 'file count limit',
 };
 
-export const artifactSubmitted = (id: string, previous?: string) =>
-  id + (previous ? '. Updates ' + previous : '') + '. Refer to it by this ID in your reply.';
+type SkippedFile = { path: string; reason: keyof typeof skipReasons };
+const skippedLines = (skipped: SkippedFile[], reasons: typeof skipReasons = skipReasons) => [
+  ...(skipped.length ? ['Skipped:'] : []),
+  ...skipped.map(({ path, reason }) => '- ' + JSON.stringify(path) + ' (' + reasons[reason] + ')'),
+];
+const referencedFiles = (count: number) => count + (count === 1 ? ' referenced file' : ' referenced files');
+
+export function artifactSubmitted(id: string, previous?: string, included = 0, skipped: SkippedFile[] = []) {
+  const result = id + (previous ? '. Updates ' + previous : '') + '. Refer to it by this ID in your reply.';
+  if (!included && !skipped.length) return result;
+  return [result, 'Included ' + referencedFiles(included) + '.', ...skippedLines(skipped)].join('\n');
+}
+
+/** What went along with a plan page: its plan, and of the files that references. */
+export const planIncluded = (included: number, skipped: SkippedFile[]) =>
+  [
+    'Included the plan' + (included ? ' and ' + referencedFiles(included) : '') + '.',
+    ...skippedLines(skipped, { ...skipReasons, outside: 'outside the plan’s directory' }),
+  ].join('\n');
 
 export type ArtifactRefusal =
   | {

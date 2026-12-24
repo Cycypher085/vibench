@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { MESSAGE_PLACE } from '../../lib/attachments.ts';
-import { type ComposerDraft, createDraftStore, type DraftStore, heldAttachments } from '../../lib/coordinator-draft.ts';
+import { type ComposerDraft, createDraftStore, type DraftStore } from '../../lib/coordinator-draft.ts';
+import type { Outbox } from '../../lib/coordinator-outbox.ts';
 import { type AttachmentDraft, attachmentDraft } from '../attachments/use-attachment-draft.ts';
 
 /**
@@ -21,11 +22,18 @@ export function useDraft(store: DraftStore, key: string): ComposerDraft {
   return useSyncExternalStore(store.subscribe, () => store.get(key));
 }
 
-/** The files of the draft under `key`, changed in the store: an upload landing after its input is gone still writes there. */
-export function draftFiles(store: DraftStore, key: string, draft: ComposerDraft): AttachmentDraft {
+/**
+ * The files of the draft under `key`, changed in the store: an upload landing after its input is gone still writes
+ * there. The files of messages on their way (`outbox`) keep their names: they may be put back in this draft.
+ */
+export function draftFiles(store: DraftStore, key: string, draft: ComposerDraft, outbox?: Outbox): AttachmentDraft {
   return attachmentDraft(
     draft.attachments,
-    { get: () => heldAttachments(store.get(key)), set: (change) => store.attach(key, change) },
+    {
+      get: () => store.get(key).attachments,
+      set: (change) => store.attach(key, change),
+      reserved: () => outbox?.rows(key).flatMap((row) => row.attachments.map((item) => item.name)) ?? [],
+    },
     MESSAGE_PLACE,
   );
 }

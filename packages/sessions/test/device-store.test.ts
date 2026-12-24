@@ -103,6 +103,7 @@ describe('a store of the fifth period, migrated to the sixth', () => {
       background_stop: null,
       observed_model: null,
       observed_effort: null,
+      retrying: null,
     });
     expect(one(client, "SELECT * FROM as_secrets WHERE session_id = 'as_old'")).toEqual({
       session_id: 'as_old',

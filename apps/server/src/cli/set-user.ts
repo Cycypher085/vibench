@@ -1,24 +1,28 @@
 // Creates the user or replaces the password:  pnpm user:set <username>
-// The password is asked for on the terminal, or read from standard input when piped. While the
-// Server runs, it makes the change over its owner socket, so every login's open streams close too;
+// Gives the existing user another name too:   pnpm user:set <username> --rename
+// Prints the user's name as a line of JSON:   pnpm user:set --show
+// The password is asked for on the terminal, or read from standard input when piped (--show reads neither).
+// While the Server runs, it makes the change over its owner socket, so every login's open streams close too;
 // otherwise this process makes it under the owner lock.
 
 import { text } from 'node:stream/consumers';
 import { safeError } from '../relay/rpc.ts';
-import { setUser } from './owner.ts';
+import { getUser, setUser } from './owner.ts';
 
 const MIN_PASSWORD_LENGTH = 8;
 
 async function main(): Promise<void> {
-  const username = process.argv[2];
-  if (!username) throw new Error('usage: pnpm user:set <username>');
+  const [username, option] = process.argv.slice(2);
+  if (username === '--show' && !option) return console.log(JSON.stringify(await getUser(process.env)));
+  if (!username || (option && option !== '--rename'))
+    throw new Error('usage: pnpm user:set <username> [--rename] | --show');
 
   const password = process.stdin.isTTY ? await askPassword('Password: ') : firstLine(await text(process.stdin));
   if (password.length < MIN_PASSWORD_LENGTH) {
     throw new Error(`the password needs at least ${MIN_PASSWORD_LENGTH} characters`);
   }
 
-  await setUser(process.env, username, password);
+  await setUser(process.env, username, password, { rename: option === '--rename' });
   console.log(`Password set for ${username}. Existing logins were signed out.`);
 }
 

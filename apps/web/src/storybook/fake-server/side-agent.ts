@@ -1,6 +1,7 @@
 import type { ApiClient } from '@/lib/api/client.ts';
 import type { SaveSideAgentSettingsInput, SideAgentSettings } from '@/lib/api/types.ts';
 import { isBlank } from '@/lib/forms.ts';
+import { REPORTER_DEFAULT } from '@/lib/side-agent.ts';
 import { apiError, type Stage } from './stage.ts';
 
 // What Reporter runs on (kb/docs/server-api.md「会话的总结」, Side Agent 的
@@ -9,13 +10,8 @@ import { apiError, type Stage } from './stage.ts';
 // as written, no effort saved as null. Whether a device has the model is not checked: looking for a
 // summary checks it, and the pretend server does not play that.
 
-/** The server's REPORTER_DEFAULT (apps/server/src/domain/prompts.ts): Claude Sonnet, with the model's own effort. */
-const SIDE_AGENT_DEFAULT: SideAgentSettings = {
-  agent: 'claude',
-  provider: 'subscription',
-  model: 'claude-sonnet-5-5',
-  effort: null,
-};
+/** The server's REPORTER_DEFAULT (apps/server/src/domain/prompts.ts): the newest Sonnet, with the model's own effort. */
+const SIDE_AGENT_DEFAULT: SideAgentSettings = { ...REPORTER_DEFAULT, provider: 'subscription' };
 
 export function sideAgentCalls(stage: Stage): Pick<ApiClient, 'getSideAgentSettings' | 'saveSideAgentSettings'> {
   return {

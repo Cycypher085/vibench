@@ -26,7 +26,7 @@ Omit title and supply the Status parts that changed.
 Unavailable to this call: E:99, D7. Use IDs from records visible to you.
 
 ### decision_answer
-Not recorded: a Question keeps its answer (Q2, E:14). Record an answer only when it changes or ends an existing Decision, and link that Decision.
+Not recorded: a Question keeps its answer (Q2, E:14). Record an answer only when it changes or ends an existing Decision, and link that Decision. To record a choice the user made in chat or in a group note, link that message or answer entry. The Questions can stay in links.
 
 ### failed
 The tool failed: cannot read properties of undefined. Report the failure before relying on this action.

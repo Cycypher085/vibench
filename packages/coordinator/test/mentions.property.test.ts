@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@vibench/test-kit';
-import { mentionedPaths } from '../src/files/mentions.ts';
-import { resolvePath } from '../src/files/paths.ts';
+import { mentionedPaths, mentionsDevicePath } from '../src/files/mentions.ts';
+import { artifactRelativePath, insideFileDirectory, resolvePath } from '../src/files/paths.ts';
 import { fc } from './support/property.ts';
 
 // kb/plans/coordinator/artifacts.md「回复里提到的文件」: the paths a Worker's reply mentions, before they
@@ -10,6 +10,23 @@ import { fc } from './support/property.ts';
 const at = { cwd: '/work/app', home: '/Users/me', limit: 20 };
 
 describe('resolvePath', () => {
+  it('checks directory boundaries after folding parent segments', () => {
+    expect(insideFileDirectory('/work/app/a.md', '../apple/x')).toBe(false);
+    expect(insideFileDirectory('/work/app/a.md', 'img/../x')).toBe(true);
+    fc.assert(
+      fc.property(fc.array(fc.constantFrom('..', '.', 'app', 'apple', 'sub')), (parts) => {
+        const ref = [...parts, '..', 'x'].join('/');
+        const target = new URL(ref, 'file:///work/app/sub/spec.md').pathname;
+        expect(artifactRelativePath('/work/app/a.md', '/work/app/sub/spec.md', ref)).toBe(
+          target.startsWith('/work/app/') ? target.slice('/work/app/'.length) : null,
+        );
+        expect(insideFileDirectory('/work/app/a.md', ref)).toBe(
+          new URL(ref, 'file:///work/app/a.md').pathname.startsWith('/work/app/'),
+        );
+      }),
+      { seed: 1209 },
+    );
+  });
   it('absolute, relative to the directory, from home; . and .. and repeated slashes folded', () => {
     expect(resolvePath('/a//b/./c/../d.md', at)).toBe('/a/b/d.md');
     expect(resolvePath('docs/plan.md', at)).toBe('/work/app/docs/plan.md');
@@ -127,6 +144,51 @@ describe('mentionedPaths', () => {
           expect(path.includes('://')).toBe(false);
           for (const segment of path.slice(1).split('/')) expect(['', '.', '..']).not.toContain(segment);
         }
+      }),
+    );
+  });
+});
+
+describe('mentionsDevicePath', () => {
+  const roots = ['/work/app', '/Users/me'];
+
+  it('finds absolute paths in the directories and under ~/, glued to Chinese text or punctuation too', () => {
+    for (const text of [
+      'Is /Users/me/shots/ fine?',
+      '截图在/Users/me/shots/a.png，可以吗?',
+      '登录页(/work/app/tmp/a.png)可以吗?',
+      '截图:`/work/app/a b.png`',
+      '看 [图](/Users/me/a.png)',
+      '在 ~/shots/a.png',
+      'Compare /Users/me/文档/a.png',
+    ])
+      expect(mentionsDevicePath(text, roots)).toBe(true);
+  });
+
+  it('leaves URLs, routes, relative paths and other directories alone', () => {
+    for (const text of [
+      'Keep /api/coordinators/:id or /login?',
+      'See https://example.com/Users/me/a.png and http://localhost:4620/work/app/a.png',
+      'https://example.com/?from=/Users/me/a.png',
+      'file:///Users/me/a.png',
+      'Split src/a.ts and ./work/app/b.ts?',
+      '/Users/merlin/a.png or /work/apple/b.png',
+      'On/off, 1/2, and/or ~ 3',
+      '',
+    ])
+      expect(mentionsDevicePath(text, roots)).toBe(false);
+  });
+
+  it('any path in a directory is found whatever stands before it, unless it is part of a URL', () => {
+    const segment = fc.stringMatching(/^[A-Za-z0-9_\u4e00-\u9fa5][A-Za-z0-9_.\u4e00-\u9fa5-]{0,8}$/);
+    const path = fc
+      .tuple(fc.constantFrom(...roots, '~'), fc.array(segment, { minLength: 1, maxLength: 3 }))
+      .map(([root, parts]) => [root, ...parts].join('/'));
+    const before = fc.constantFrom('', ' ', '在', '：', ':', '(', '（', '「', '`', '"', '\n', '，');
+    fc.assert(
+      fc.property(before, path, (lead, found) => {
+        expect(mentionsDevicePath('Look' + lead.padStart(1, ' ') + found, roots)).toBe(true);
+        expect(mentionsDevicePath('Look https://example.com' + found.replace('~', ''), roots)).toBe(false);
       }),
     );
   });

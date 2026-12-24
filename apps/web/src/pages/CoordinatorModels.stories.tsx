@@ -26,7 +26,15 @@ function configuredWorld() {
       { path: 'router.notify', by: 'start' },
       { path: 'guidelines', by: 'session' },
     ],
-    router: { models: [claude], readProject: false, notify: true, workerMessages: true, contextLimit: null },
+    router: {
+      models: [claude],
+      readProject: false,
+      notify: true,
+      workerMessages: true,
+      contextLimit: null,
+      workHours: ['10:00-12:30', '14:00-22:00'],
+      checks: { taskAfterMs: 30 * 60_000, flagEveryMs: null, muteTaskMaxMs: null, muteFlagMaxMs: null },
+    },
     worker: { models: [claude] },
     roles: [
       {
@@ -124,6 +132,9 @@ export const TitleMenu: Story = {
     await expect(section.getByText(/^以下来自项目配置文件/)).toBeVisible();
     await expect(section.getByText('中途改了 1 项，只对当前 coordinator 生效，重新读取会取消')).toBeVisible();
     await expect(section.getByText('开工时选的')).toBeVisible();
+    // The file's values where it has them, the server's defaults for the rest.
+    await expect(section.getByText('10:00-12:30、14:00-22:00')).toBeVisible();
+    await expect(section.getByText('Task 30 分钟没人做、Flag 3 小时没更新，就让 Coordinator 看一下')).toBeVisible();
     await userEvent.click(section.getByRole('button', { name: '展开 1 个' }));
     const role = section.getByRole('list', { name: 'Roles' });
     await expect(role).toHaveTextContent('跳过了 neon/high，这台设备上没有');

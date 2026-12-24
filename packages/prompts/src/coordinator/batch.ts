@@ -99,6 +99,14 @@ export function batchEntryText(
   return batch.slice(start, earliestEnds[index]);
 }
 
+/**
+ * What follows a batch when the device restarted since the Router was last sent something. A fact only: what was
+ * written before then, in this batch too, speaks of processes and readings that are gone. at: formatted.
+ */
+export function deviceRestarted(at: string): string {
+  return `The device restarted at ${at}. Processes from before then are gone, and earlier readings of load, memory and disk are out of date.`;
+}
+
 /** A call an earlier attempt of the batch made, that took effect: the tool, its arguments as JSON, the ids it returned. */
 export interface RouterDoneCall {
   tool: string;

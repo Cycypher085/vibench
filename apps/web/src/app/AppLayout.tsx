@@ -7,6 +7,7 @@ import { Outlet, ScrollRestoration, useMatch, useLocation } from 'react-router';
 import { agentCheckKey } from '@vibench/connection/usage';
 import { pageReport } from '@/lib/usage.ts';
 import { Interface } from './interface.ts';
+import { PageShell } from '@/features/cmd-bar/PageShell.tsx';
 import { CoordinatorFrame } from '@/features/coordinator/CoordinatorFrame.tsx';
 import { ApiFault, Page } from '@/components/panel.tsx';
 import { Button } from '@/components/ui/button';
@@ -22,8 +23,9 @@ import { TrafficRecorderPanel } from './TrafficRecorderPanel.tsx';
 import { VersionBanner } from './VersionBanner.tsx';
 
 /**
- * Every page after login. Holds the push channel open while the user is logged in, and then, on the
- * hosted page, asks the host for its direct address (runtime.ts askHost). A new address
+ * Every page after login. Holds the push channel open while the user is logged in (first-reads.ts opened
+ * it with the page; this takes it over), and then, on the hosted page, asks the host for its direct
+ * address (runtime.ts askHost). A new address
  * opens at the top of the page and the browser's back returns to where the page was left
  * (`ScrollRestoration`). It stays before `<Outlet />`: layout effects run in sibling order, so its
  * scroll happens first and a page that scrolls on opening (the prompts list's `#templates`) still has
@@ -138,7 +140,9 @@ export function CoordinatorLayout() {
   usePalette('coordinator');
   return (
     <Interface.Provider value="coordinator">
-      <Outlet />
+      <PageShell>
+        <Outlet />
+      </PageShell>
     </Interface.Provider>
   );
 }

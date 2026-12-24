@@ -91,6 +91,7 @@ exec bash -c "\${!#}"
     `#!/bin/sh
 [ "$1" = test ] || exit 0
 git status --porcelain
+echo "other lane $VIBENCH_TEST_OTHER_LANE"
 test "$(git rev-list --count HEAD)" = 1 || exit 19
 git cat-file -e "$(git cat-file -p HEAD | awk '/^parent / {print $2;exit}')" 2>/dev/null && exit 20
 git show :tracked
@@ -146,6 +147,7 @@ test(
     assert.equal(await second.done, 37, second.output());
     assert.ok(second.output().includes(status), second.output());
     assert.match(second.output(), /stagedworkingnew/);
+    assert.match(second.output(), /^other lane \/.*\/vibench-remote\/2\.lane$/m);
     assert.deepEqual(readFileSync(join(cwd, '.git/index')), index);
     assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
   },

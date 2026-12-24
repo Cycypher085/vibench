@@ -1,0 +1,28 @@
+{
+  "about": "Raw /proc files of five processes on Ubuntu 24.04 (kernel 6.8, x86_64), 2026-12-23, stat and cmdline in base64: a systemd --user, a shell that leads a group, a zombie, a program whose name has spaces and parentheses, a sleep.",
+  "bootId": "3f2b8c1e-5d47-4a90-9c36-7e1f0b6a2d58\n",
+  "uptime": "14877502.23 28951617.46\n",
+  "meminfo": "MemTotal:        4009868 kB\nMemFree:          294748 kB\nMemAvailable:    2329092 kB\nBuffers:          106296 kB\nCached:          1881568 kB\nSwapCached:            0 kB\nActive:          1266304 kB\nInactive:        1852232 kB\nActive(anon):     461160 kB\nInactive(anon):   680124 kB\nActive(file):     805144 kB\nInactive(file):  1172108 kB\nUnevictable:       27156 kB\nMlocked:           27156 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\nZswap:                 0 kB\nZswapped:              0 kB\nDirty:               180 kB\nWriteback:             0 kB\nAnonPages:       1157860 kB\nMapped:           368512 kB\nShmem:              1856 kB\nKReclaimable:     350324 kB\nSlab:             467124 kB\nSReclaimable:     350324 kB\nSUnreclaim:       116800 kB\nKernelStack:        7408 kB\nPageTables:        16640 kB\nSecPageTables:         0 kB\nNFS_Unstable:          0 kB\nBounce:                0 kB\nWritebackTmp:          0 kB\nCommitLimit:     2004932 kB\nCommitted_AS:    4168588 kB\nVmallocTotal:   34359738367 kB\nVmallocUsed:       27072 kB\nVmallocChunk:          0 kB\nPercpu:             3936 kB\nHardwareCorrupted:     0 kB\nAnonHugePages:         0 kB\nShmemHugePages:        0 kB\nShmemPmdMapped:        0 kB\nFileHugePages:         0 kB\nFilePmdMapped:         0 kB\nUnaccepted:            0 kB\nHugePages_Total:       0\nHugePages_Free:        0\nHugePages_Rsvd:        0\nHugePages_Surp:        0\nHugepagesize:       2048 kB\nHugetlb:               0 kB\nDirectMap4k:      143212 kB\nDirectMap2M:     4050944 kB\nDirectMap1G:     2097152 kB\n",
+  "processes": {
+    "531796": {
+      "stat": "NTMxNzk2IChzeXN0ZW1kKSBTIDEgNTMxNzk2IDUzMTc5NiAwIC0xIDQxOTQ1NjAgMTQ5MiAzNDAwIDAgMCAxMiA4IDEgNCAyMCAwIDEgMCAxNDg3NzAyNTI5IDIwODk3NzkyIDI4ODAgMTg0NDY3NDQwNzM3MDk1NTE2MTUgMSAxIDAgMCAwIDAgNjcxMTczMTIzIDQwOTYgMCAwIDAgMCAxNyAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAK",
+      "cmdline": "L3Vzci9saWIvc3lzdGVtZC9zeXN0ZW1kAC0tdXNlcgA="
+    },
+    "533710": {
+      "stat": "NTMzNzEwIChzaCkgUyA1MzM3MDkgNTMzNzEwIDUzMzcxMCAwIC0xIDQxOTQzMDQgNzMgMCAwIDAgMCAwIDAgMCAyMCAwIDEgMCAxNDg3NzUwMTcxIDI4NjcyMDAgNDQ4IDE4NDQ2NzQ0MDczNzA5NTUxNjE1IDEwMjg0NTgwMTM1NzMxMiAxMDI4NDU4MDE0NDEzMDkgMTQwNzMyNzM2MTE4MTYwIDAgMCAwIDAgMCA2NTUzOCAxIDAgMCAxNyAwIDAgMCAwIDAgMCAxMDI4NDU4MDE0NjczNDQgMTAyODQ1ODAxNDcyNTQ0IDEwMjg0NjQxNzI3NjkyOCAxNDA3MzI3MzYxMjYzODkgMTQwNzMyNzM2MTI2NDcyIDE0MDczMjczNjEyNjQ3MiAxNDA3MzI3MzYxMjY5NjAgMAo=",
+      "cmdline": "L2Jpbi9zaAAtYwAiL2hvbWUvdmliZW5jaC10ZXN0L3NhbXBsZS9vZGQgKSAobmFtZSIgMzAwICYgL3Vzci9iaW4vc2xlZXAgMzAxICYgd2FpdAA="
+    },
+    "533711": {
+      "stat": "NTMzNzExICh0cnVlKSBaIDUzMzcwOSA1MzM3MDggNTMzNzA4IDAgLTEgNDIyNzA4NCA1MiAwIDEgMCAwIDAgMCAwIDIwIDAgMSAwIDE0ODc3NTAxNzEgMCAwIDE4NDQ2NzQ0MDczNzA5NTUxNjE1IDAgMCAwIDAgMCAwIDAgMCAwIDEgMCAwIDE3IDEgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMAo=",
+      "cmdline": ""
+    },
+    "533712": {
+      "stat": "NTMzNzEyIChvZGQgKSAobmFtZSkgUyA1MzM3MTAgNTMzNzEwIDUzMzcxMCAwIC0xIDQxOTQzMDQgMTAyIDAgMCAwIDAgMCAwIDAgMjAgMCAxIDAgMTQ4Nzc1MDE3MSA2MjU4Njg4IDQ4MCAxODQ0Njc0NDA3MzcwOTU1MTYxNSAxMDExOTUxMjcwNTQzMzYgMTAxMTk1MTI3MDY4MzM3IDE0MDczMjgyMzUxMzA4OCAwIDAgMCAwIDYgMCAxIDAgMCAxNyAwIDAgMCAwIDAgMCAxMDExOTUxMjcwNzc4NDAgMTAxMTk1MTI3MDc5MDY0IDEwMTE5NTI3OTEyMjQzMiAxNDA3MzI4MjM1MTQ1NjAgMTQwNzMyODIzNTE0NjAyIDE0MDczMjgyMzUxNDYwMiAxNDA3MzI4MjM1MTUwOTAgMAo=",
+      "cmdline": "L2hvbWUvdmliZW5jaC10ZXN0L3NhbXBsZS9vZGQgKSAobmFtZQAzMDAA"
+    },
+    "533713": {
+      "stat": "NTMzNzEzIChzbGVlcCkgUyA1MzM3MTAgNTMzNzEwIDUzMzcxMCAwIC0xIDQxOTQzMDQgMTA0IDAgMCAwIDAgMCAwIDAgMjAgMCAxIDAgMTQ4Nzc1MDE3MSA2MjU4Njg4IDQ4MCAxODQ0Njc0NDA3MzcwOTU1MTYxNSAxMTEwMzEyNDg2ODMwMDggMTExMDMxMjQ4Njk3MDA5IDE0MDcyNzI5NzA1ODMyMCAwIDAgMCAwIDYgMCAxIDAgMCAxNyAwIDAgMCAwIDAgMCAxMTEwMzEyNDg3MDY1MTIgMTExMDMxMjQ4NzA3NzM2IDExMTAzMTQwNzE5ODIwOCAxNDA3MjcyOTcwNjQ0MzAgMTQwNzI3Mjk3MDY0NDQ5IDE0MDcyNzI5NzA2NDQ0OSAxNDA3MjcyOTcwNjQ5MzcgMAo=",
+      "cmdline": "L3Vzci9iaW4vc2xlZXAAMzAxAA=="
+    }
+  }
+}

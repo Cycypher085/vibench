@@ -1,18 +1,16 @@
-import { afterAll, describe, expect, it } from '@vibench/test-kit';
+import { describe, expect, it } from '@vibench/test-kit';
 import { claude } from '../src/testing.ts';
 import type { SessionsEvent } from '../src/types.ts';
 import { deviceDb } from './support/db.ts';
 import { running, turn } from './support/flow.ts';
 import { openSession, rig, sendInput } from './support/host.ts';
-import { ProxyWorld, removeCopies, rowsOf } from './support/proxy.ts';
+import { ProxyWorld, rowsOf } from './support/proxy.ts';
 
 // The words an input was handed over with, by its id (kb/plans/coordinator/clocks-and-recovery.md S1): what a
 // Coordinator carries to a new session when the old one died. The package reads its own items; the proxy reads
 // the replica's items first, then the send commands the device has not made items of (one never made, or listed
 // by recovery_failed when the device lost its record of the session). And the proxy's replaying: true while the
 // device is connected and has not said sessions.synced on this connection.
-
-afterAll(removeCopies);
 
 /** Words that would not survive a trim or a rewrite. */
 const ONE = '  one: read `a.ts`\n\tthen stop \n';

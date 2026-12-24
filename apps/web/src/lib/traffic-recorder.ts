@@ -1,12 +1,14 @@
 // The page's traffic recorder (kb/plans/2026-12-07-runtime-layering/stream-subscriptions.md, S6 and
 // 「逻辑变动 / 量测」): how many requests the page sends and what each reads, how long each takes to be
-// read to its end, what the push channel brings, and how long a Coordinator's page takes from a
-// `coordinator.updated` to the end of the read it set off. Turned on with `?vibench-record=on` in
+// read to its end, what the push channel brings, how long a Coordinator's page takes from a
+// `coordinator.updated` to the end of the read it set off, how long the page took to open and how often
+// it stood still (page-timing.ts). Turned on with `?vibench-record=on` in
 // the address, remembered in localStorage, off with `?vibench-record=off`; in every build, off by
 // default, nothing kept while off. Nothing leaves the page: the summary is copied by hand, and it
 // holds no id, name or query value (`pagePattern`).
 
 import { type ApiError, bodyFailure, markBodyFailure } from './api/client.ts';
+import { browserSigns, type Opening, type PageSigns, PageTiming, STALL_MS } from './page-timing.ts';
 
 /** The address's parameter that turns the recorder on (`on`) or off (`off`). */
 const RECORD_PARAM = 'vibench-record';
@@ -45,6 +47,7 @@ function attempt<T>(run: () => T): T | undefined {
  */
 export const ROUTE_WORDS: ReadonlySet<string> = new Set([
   'usage',
+  'page',
   'pages',
   'update',
   'coordinator-preference',
@@ -55,6 +58,7 @@ export const ROUTE_WORDS: ReadonlySet<string> = new Set([
   ...['files', 'follow-up-agent-settings', 'herdr', 'history', 'interrupt', 'issue-choices', 'issues', 'items'],
   ...['join', 'link', 'login', 'logout', 'main-branch', 'me', 'merge', 'messages', 'methods', 'monitor'],
   ...[
+    'models',
     'move',
     'now',
     'options',
@@ -79,6 +83,7 @@ export const ROUTE_WORDS: ReadonlySet<string> = new Set([
     'rebuild',
     'recycle',
     'refresh',
+    'refs',
     'request',
   ],
   ...[
@@ -102,6 +107,8 @@ export const ROUTE_WORDS: ReadonlySet<string> = new Set([
     'size',
     'switch-model',
     'switch-session',
+    'annotations',
+    'artifacts',
     'context',
     'calls',
     'records',
@@ -236,6 +243,10 @@ interface RouteSummary {
 
 export interface TrafficSummary {
   durationMs: number;
+  /** How the page opened, whenever the recording started over since. */
+  opening: Opening;
+  /** Times the page in front drew nothing for `overMs` or longer. */
+  stalls: { overMs: number; count: number; longestMs: number };
   requests: { total: number; perMinute: number; bytes: number; wireBytes: number; routes: RouteSummary[] };
   push: { connections: number; bytes: number; events: { type: string; count: number; bytes: number }[] };
   coordinatorRefresh: { count: number; dropped: number; ms: Spread };
@@ -254,8 +265,8 @@ function spread(values: number[]): Spread {
 
 const MINUTE = 60_000;
 
-/** What was recorded from `startedAt` up to `now`, the way the export shows it. */
-export function summarize(recorded: Recorded, now: number): TrafficSummary {
+/** What was recorded from `startedAt` up to `now`, the way the export shows it; the page's timing is beside it. */
+export function summarize(recorded: Recorded, now: number): Omit<TrafficSummary, 'opening' | 'stalls'> {
   const durationMs = Math.max(0, now - recorded.startedAt);
   const minutes = durationMs / MINUTE;
   const rate = (count: number) => (minutes > 0 ? Math.round(count / minutes) : 0);
@@ -357,14 +368,17 @@ const COORDINATOR_ROUND = 'coordinator ';
 
 export interface TrafficRecorderOptions {
   on?: boolean;
-  /** Milliseconds, for durations; `performance.now` in the page. */
+  /** Milliseconds since the page's start; `performance.now` in the page. */
   now?: () => number;
   limit?: number;
+  /** What says how the page paints; the browser. */
+  signs?: PageSigns;
 }
 
 /**
  * Records while on. The runtime puts it around the transport's fetch and the push channel's
- * messages, and the Coordinator sync tells it its rounds; while off each of those is passed through.
+ * messages, and the Coordinator sync tells it its rounds; while off each of those is passed through
+ * and nothing of the page is observed.
  */
 export class TrafficRecorder {
   private recording: boolean;
@@ -374,12 +388,21 @@ export class TrafficRecorder {
   /** `coordinator.updated` arrivals per Coordinator, not yet taken by a round. */
   private readonly arrivals = new Map<string, number[]>();
   private readonly encoder = new TextEncoder();
+  /** How the page opened and stood still. */
+  readonly timing: PageTiming;
 
-  constructor({ on = false, now = () => performance.now(), limit = DEFAULT_LIMIT }: TrafficRecorderOptions = {}) {
-    this.recording = on;
+  constructor({
+    on = false,
+    now = () => performance.now(),
+    limit = DEFAULT_LIMIT,
+    signs = browserSigns,
+  }: TrafficRecorderOptions = {}) {
+    this.recording = false;
     this.now = now;
     this.limit = limit;
     this.record = blank(now());
+    this.timing = new PageTiming(signs, now);
+    if (on) this.turn(true);
   }
 
   get on(): boolean {
@@ -389,6 +412,8 @@ export class TrafficRecorder {
   /** Turned on (from now, with nothing before) or off (what was kept goes). */
   turn(on: boolean): void {
     this.recording = on;
+    if (on) this.timing.start();
+    else this.timing.stop();
     this.reset();
   }
 
@@ -397,13 +422,24 @@ export class TrafficRecorder {
   }
 
   summary(): TrafficSummary {
-    return summarize(this.record, this.now());
+    const { opening, stalls } = this.timing;
+    return {
+      ...summarize(this.record, this.now()),
+      opening: { ...opening },
+      stalls: { overMs: STALL_MS, ...stalls },
+    };
   }
 
-  /** Starts over from now. */
+  /** Starts over from now; how the page opened stays. */
   reset(): void {
     this.record = blank(this.now());
     this.arrivals.clear();
+    this.timing.restartStalls();
+  }
+
+  /** The page now draws what it read (app/content-shown.ts). */
+  contentDrawn(): void {
+    if (this.on) this.timing.contentDrawn();
   }
 
   /** `fetch` with this request recorded once its body has been read to the end. */
@@ -479,11 +515,9 @@ export class TrafficRecorder {
   /** A message of the push channel, as it came. */
   message(data: string): void {
     if (!this.on) return;
-    this.keep(this.record.pushes, {
-      at: this.now(),
-      type: typeOf(data) ?? 'unreadable',
-      bytes: this.encoder.encode(data).length,
-    });
+    const type = typeOf(data) ?? 'unreadable';
+    if (type === 'ready') this.timing.pushReady();
+    this.keep(this.record.pushes, { at: this.now(), type, bytes: this.encoder.encode(data).length });
   }
 
   /**

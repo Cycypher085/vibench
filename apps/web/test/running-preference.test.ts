@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CoordinatorModelChoice, CoordinatorPreference, CoordinatorPreferredModel } from '../src/lib/api/types.ts';
 import {
+  checkWords,
   coordinatorModel,
   legacySettings,
   midwayChanges,
@@ -35,6 +36,27 @@ const session: CoordinatorSession = {
   contextUsage: null,
   contextSwitch: { defaultTokens: 150_000, overrideTokens: null, tokens: 150_000, measured: false },
 };
+
+it('工作时段和定期检查写现在用的值；没有工作时段就不提 Flag', () => {
+  const MIN = 60_000;
+  const checks = {
+    workHours: ['09:00-13:00', '15:00-23:00'],
+    taskAfterMs: 20 * MIN,
+    flagEveryMs: 180 * MIN,
+    muteTaskMaxMs: 120 * MIN,
+    muteFlagMaxMs: 7 * 24 * 60 * MIN,
+  };
+  expect(checkWords(checks)).toEqual({
+    hours: '09:00-13:00、15:00-23:00',
+    checks: 'Task 20 分钟没人做、Flag 3 小时没更新，就让 Coordinator 看一下',
+    mute: '它可以先静音，Task 最长 2 小时，Flag 最长 7 天',
+  });
+  expect(checkWords({ ...checks, workHours: [] })).toEqual({
+    hours: null,
+    checks: 'Task 20 分钟没人做，就让 Coordinator 看一下',
+    mute: '它可以先静音，Task 最长 2 小时',
+  });
+});
 
 describe('和文件不一样的项', () => {
   const overrides: CoordinatorPreference['overrides'] = [

@@ -12,7 +12,7 @@ import {
   startRound,
   workActions,
 } from '../src/lib/coordinator-mobile.ts';
-import { detailOf, flag, question, questionGroup, summaryOf } from '../src/storybook/coordinator/build.ts';
+import { artifact, detailOf, flag, question, questionGroup, summaryOf } from '../src/storybook/coordinator/build.ts';
 
 const now = new Date('2026-12-12T07:40:00Z');
 const at = (minutes: number) => new Date(now.valueOf() - minutes * 60000).toISOString();
@@ -43,6 +43,7 @@ describe('手机待办', () => {
         ],
       }),
     );
+    expect(attention).toMatchObject([{ n: 3, count: 1, question: '次题' }]);
     const local = mobileInbox([{ ...summary, attention }], names, now).items;
     expect(workActions(local, { current: round.current, flag: 0, reply: 0 }).lead?.target).toEqual({
       kind: 'question',
@@ -151,6 +152,43 @@ describe('输入框上方的待办', () => {
       other: [{ kind: 'reply' }],
     });
     expect(workActions(left, none)).toMatchObject({ pending: false, lead: { kind: 'reply' }, other: [] });
+  });
+
+  const files: Extract<HomeAttention, { kind: 'review' }> = {
+    kind: 'review',
+    entry: 12,
+    artifacts: [
+      { id: 'A3-1', title: 'plan', forUser: '分页的取舍' },
+      { id: 'A5-1', title: '截图', forUser: null },
+    ],
+    note: null,
+    since: at(60),
+  };
+
+  it('要审阅的文件另有自己的卡片：旁边只再放一件问题，Flag 和回复收进「其他待办」', () => {
+    const [item] = items(files);
+    expect(item).toMatchObject({ title: '请你审阅 2 个文件', sub: 'A3-1 plan · 要你看：分页的取舍' });
+    const drawn = (...attention: HomeAttention[]) => {
+      const { pending, lead, other } = workActions(items(...attention), none);
+      return [pending, lead?.kind, other.map(({ kind }) => kind)];
+    };
+    expect(drawn(files, ask, block)).toEqual([true, 'question', ['flag', 'reply']]);
+    expect(drawn(files, block)).toEqual([true, undefined, ['flag', 'reply']]);
+    expect(drawn(files)).toEqual([true, undefined, ['reply']]);
+    // The one the address already points at stays in sight.
+    expect(workActions(items(files, block), { ...none, flag: 2 })).toMatchObject({ leadShown: true });
+  });
+
+  it('摘要只列到上限时，从全貌补齐在等的文件', () => {
+    const list = [artifact(3, 'plan', { forUser: '分页的取舍' }), artifact(5, '截图')];
+    const review = (n: number, state: 'waiting' | 'shelved') => ({
+      ...{ n, state, version: 1, request: { entry: 12, at: files.since, note: null } },
+      ...{ entry: 12, at: files.since, comments: 0, reason: null },
+    });
+    const all = (...reviews: ReturnType<typeof review>[]) =>
+      fullAttention(detailOf(summaryOf('a', {}), { artifacts: list, reviews }));
+    expect(all(review(3, 'waiting'), review(5, 'waiting'))).toEqual([files]);
+    expect(all(review(3, 'shelved'))).toEqual([]);
   });
 
   it('固定种子，任意组合和任意当前项：有待处理就有一件在外面，有问题时在外面的是问题，一件不丢', () => {

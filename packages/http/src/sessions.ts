@@ -16,6 +16,21 @@ export type SessionPurpose = 'planning' | 'design' | 'default';
 export type SessionStatus = 'starting' | 'running' | 'interrupted' | 'ended' | 'failed';
 
 /**
+ * Why the agent tries its request to the model again. unreachable: nothing answered (no network, a proxy that does not
+ * let it through). overloaded: the model has no room now. error: the model's service answered with an error.
+ */
+export type RetryCause = 'unreachable' | 'overloaded' | 'error';
+
+/**
+ * API 176: in its turn the agent gets no answer from the model and tries again by itself; gone with the model's next
+ * answer or the turn's end. since: its first report of it. Only Codex says so.
+ */
+export interface SessionRetry {
+  cause: Open<RetryCause>;
+  since: string;
+}
+
+/**
  * Why a session was made, which is what the server's rules look at; its name is only shown.
  * start: the issue's first session, retries included. execute: executing a plan. merge: merging a
  * worktree issue. rebase: rebasing a worktree issue's task branch onto its target, then working on
@@ -192,6 +207,8 @@ export interface Session {
   review: { number: number; submittedAt: string } | null;
   /** The agent is working: a turn is in progress, or background tasks are running. */
   busy: boolean;
+  /** null for a session that can only be read. */
+  retrying: SessionRetry | null;
   /**
    * The server stopped the session's background tasks because they still ran `minutes` after its
    * turn ended (null for stops recorded before the minutes were kept), and the user has not given the
@@ -368,7 +385,8 @@ export type Delivery = 'pending' | 'delivered' | 'failed' | 'unknown';
  * to a question (question_answer) or annotations on a plan (plan_review) that the agent no longer
  * waits for, or rendering the merge prompt as the first message of a merge session (merge), or the
  * rebase prompt as the first message of a rebase session (rebase), or the verification prompt as the first message of a verification session (verification), or telling the agent
- * that its background tasks ran too long after its turn ended and were stopped (background_timeout).
+ * that its background tasks ran too long after its turn ended and were stopped (background_timeout), or asking
+ * a Coordinator's Worker what shows that its background tasks get on (coordinator_wait_check).
  */
 export type MessageOrigin =
   | 'planning'
@@ -389,7 +407,8 @@ export type MessageOrigin =
   | 'coordinator_worker'
   | 'coordinator_first_input'
   | 'coordinator_brief'
-  | 'coordinator_handback';
+  | 'coordinator_handback'
+  | 'coordinator_wait_check';
 
 /** unfinished: the call never got to the end, e.g. its turn, process or session ended or the user interrupted it. */
 export type ToolCallState = 'running' | 'done' | 'error' | 'unfinished';

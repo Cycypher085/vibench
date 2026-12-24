@@ -87,7 +87,13 @@ export async function saveIssueEdit(
 
 /** Failed edits and drops can precede their push. Re-read the same queries, including cached counts. */
 export async function refreshIssueViews(client: QueryClient, issue: Issue) {
-  const keys = [queryKeys.issue(issue.id), queryKeys.issues(issue.projectId), queryKeys.projects, queryKeys.workbench];
+  const keys = [
+    queryKeys.issue(issue.id),
+    queryKeys.issues(issue.projectId),
+    queryKeys.issueRefs(issue.projectId),
+    queryKeys.projects,
+    queryKeys.workbench,
+  ];
   await Promise.all(keys.map(queryKey => client.invalidateQueries({ queryKey, exact: true, refetchType: 'all' })));
 }
 

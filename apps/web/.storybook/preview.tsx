@@ -7,7 +7,10 @@ import { entryMemory } from '../src/app/entry-memory.ts';
 import { routes } from '../src/app/routes.tsx';
 import { ThemeProvider } from '../src/app/theme.tsx';
 import { VIEW_SETTINGS_KEY } from '../src/features/coordinator/ViewSettings.tsx';
+import { CMD_BAR_KEY } from '../src/lib/cmd-bar.ts';
+import { ANNOTATION_PANEL_KEY } from '../src/lib/coordinator-annotations.ts';
 import { COORDINATOR_LIST_KEY } from '../src/lib/coordinator-list.ts';
+import { DECK_WAITS_KEY } from '../src/lib/deck-waits.ts';
 import { NEXT_DISMISSED_KEY } from '../src/lib/next-dismissal.ts';
 import { DONE_CLOSED_KEY } from '../src/lib/setup-guide.ts';
 import { forgetEmbedSizes } from '../src/lib/embed-size.ts';
@@ -18,8 +21,10 @@ import type { World } from '../src/storybook/fake-server.ts';
 import { world } from '../src/storybook/fixtures.ts';
 import { storyRouter } from '../src/storybook/route.ts';
 import {
+  annotationDrafts,
   answerDrafts,
   coordinatorDrafts,
+  coordinatorOutbox,
   dock,
   openVersions,
   panelClock,
@@ -98,7 +103,11 @@ const preview: Preview = {
     presence.online();
     dock.reset();
     coordinatorDrafts.clear();
+    // Before the server is another one: what is on its way goes nowhere (openVersions begins anew).
+    coordinatorOutbox.clear();
     answerDrafts.clearAll();
+    annotationDrafts.clear();
+    window.localStorage.removeItem(ANNOTATION_PANEL_KEY);
     permissionAsks.clear();
     panelClock.clear();
     userClock.reset();
@@ -118,6 +127,8 @@ const preview: Preview = {
     window.localStorage.removeItem(LAYOUT_KEY);
     window.localStorage.removeItem(VIEW_SETTINGS_KEY);
     window.localStorage.removeItem(COORDINATOR_LIST_KEY);
+    window.localStorage.removeItem(CMD_BAR_KEY);
+    window.localStorage.removeItem(DECK_WAITS_KEY);
     // And the next-item line a story before closed on a Coordinator for an hour.
     window.localStorage.removeItem(NEXT_DISMISSED_KEY);
     // And the theme a story before picked in the menu.

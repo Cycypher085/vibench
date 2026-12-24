@@ -180,24 +180,95 @@ it('commits a linked Question and one notice, and sends the exact answer to the 
   await w.settle();
   expect(w.router.sent.at(-1)!.text).toContain('Q1\nOption: b\n' + text);
 });
-it('refuses a Decision that only repeats a Question answer, and keeps one that changes an existing Decision', async () => {
+it('records a Decision from the user’s own words with the Questions beside them, and refuses one that only repeats an answer', async () => {
   const { w, id, call } = await start();
-  call('ask_user', ask);
-  const answered = answer(w, id, 1, { option: 'b' }, 'alice');
-  const said = w.say(id, 'Use Stripe from now on.');
-  const decisions = () => w.coordinators.decisions(id).length;
-  for (const links of [['Q1'], ['E:' + answered], ['Q1', 'E:' + said]]) {
-    const result = call('record_decision', { chose: 'b', why: 'The user answered Q1.', links });
-    expect(result).toMatchObject({ ok: false, reason: expect.stringContaining('Question') });
-  }
-  expect(decisions()).toBe(0);
-  expect(call('record_decision', { chose: 'Stripe', why: 'Said in chat.', links: ['E:' + said] })).toMatchObject({
-    ok: true,
-    text: 'Recorded D1.',
-  });
-  for (const links of [['Q1', 'D1'], ['E:' + answered, 'D1']])
-    expect(call('record_decision', { chose: 'Not Stripe', why: 'Q1 ends D1.', links }).ok).toBe(true);
-  expect(decisions()).toBe(3);
+  const answered = (n: number, input: { option?: string; text?: string }, note?: string) => {
+    expect(call('ask_user', ask).ok).toBe(true);
+    const group = w.coordinators.question(id, n)!.askedEntry;
+    return 'E:' + w.coordinators.answerGroup(id, group, [{ n, ...input }], 'alice', note);
+  };
+  const chosen = answered(1, { option: 'b' });
+  const typed = answered(2, { text: 'Neither. Use Stripe from now on.' });
+  const noted = answered(3, { option: 'a' }, 'From now on, write the docs in English.');
+  const said = 'E:' + w.say(id, 'Use Stripe from now on.');
+  const record = (links: string[]) => call('record_decision', { chose: 'Stripe', why: 'The user said so.', links });
+
+  const refused: [links: string[], answers: string][] = [
+    [['Q1'], 'Q1'],
+    [[chosen], chosen],
+    [['Q1', chosen], `Q1, ${chosen}`],
+    [[typed], typed],
+    [['Q2', typed], `Q2, ${typed}`],
+    // The note is on the answer entry: the Question alone does not show it.
+    [['Q3'], 'Q3'],
+  ];
+  for (const [links, answers] of refused)
+    expect(record(links)).toMatchObject({ ok: false, reason: expect.stringContaining(`(${answers})`) });
+  expect(w.coordinators.decisions(id)).toEqual([]);
+
+  const recorded = [['Q1', said], ['Q3', noted], [noted], [chosen, noted], ['Q1', 'D1'], [chosen, 'D1'], []];
+  for (const links of recorded) expect(record(links)).toMatchObject({ ok: true });
+  expect(w.coordinators.decisions(id).map((decision) => decision.links)).toEqual(recorded);
+});
+it('lists what the user answered, whether with a group note, and the Decisions linked with each Question', async () => {
+  const w = await seam();
+  const id = w.create();
+  w.say(id, 'go');
+  await w.settle();
+  await w.started(id);
+  const text = (tool: string, args: unknown) => {
+    const result = w.call(id, tool, args);
+    if (!result.ok) throw new Error(result.reason);
+    return result.text;
+  };
+  const askAll = (...titles: string[]) => text('ask_user', { questions: titles.map((t) => ({ ...question, question: t })) });
+  const answerGroup = (n: number, answers: { n: number; option?: string; text?: string }[], note?: string) =>
+    'E:' + w.coordinators.answerGroup(id, w.coordinators.question(id, n)!.askedEntry, answers, 'alice', note);
+  const long = 'x'.repeat(200);
+  askAll('Chosen?', 'Written?', 'Both?', 'Skipped?');
+  askAll('No note?', 'Long?');
+  askAll('Cancelled?');
+  askAll('Open?');
+  const noted = answerGroup(
+    1,
+    [
+      { n: 1, option: 'b' },
+      { n: 2, text: '  Neither.\nUse Stripe.' },
+      { n: 3, option: 'a', text: 'Only in the app. Not on the web.' },
+    ],
+    'From now on, write the docs in English.',
+  );
+  answerGroup(5, [
+    { n: 5, option: 'a' },
+    { n: 6, text: long },
+  ]);
+  text('cancel_question', { id: 'Q7', reason: 'resolved' });
+  const said = 'E:' + w.say(id, 'Not Stripe after all.');
+  const record = (links: string[]) => text('record_decision', { chose: 'c', why: 'w', links });
+  record(['Q1', 'Q4', noted]);
+  record(['Q1', 'Q7', 'Q8', said]);
+  record([said]);
+
+  const listed = text('list', { what: 'questions' });
+  expect(listed.split('\n')).toEqual([
+    'Q1 answered · Chosen? · answer: b · with a note · see D1, D2',
+    'Q2 answered · Written? · answer: Neither. · with a note',
+    'Q3 answered · Both? · answer: a · Only in the app. · with a note',
+    'Q4 skipped · Skipped? · with a note · see D1',
+    'Q5 answered · No note? · answer: a',
+    `Q6 answered · Long? · answer: ${'x'.repeat(159)}…`,
+    'Q7 cancelled · Cancelled?',
+    'Q8 open · Open?',
+  ]);
+  expect(text('read', { id: 'Q1' })).toMatch(/^groupNote: From now on.*\ndecisions: \["D1","D2"\]$/m);
+  expect(text('read', { id: 'Q8' })).toContain('decisions: ["D2"]');
+  for (const ref of ['Q2', 'Q5']) expect(text('read', { id: ref })).not.toContain('decisions');
+  // The Status names the open ones only, as before.
+  expect(text('read_status', {}).match(/^.*Q\d.* · .*\?.*$/gm)).toEqual(['Q8 open · Open?']);
+
+  text('open_worker', { name: 'maker', message: 'go' });
+  const session = currentSession(w.db, id, 'maker')!.sessionId;
+  expect(w.call(id, 'list', { what: 'questions' }, session)).toEqual({ ok: true, text: listed });
 });
 it('rejects invalid questions and answers, preserves open cards through end and records cancellation once', async () => {
   const { w, id, call } = await start();

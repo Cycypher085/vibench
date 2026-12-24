@@ -4,7 +4,9 @@ import { v1 } from '@/app/paths.ts';
 import { CautionBox, LatchButton } from '@/components/panel.tsx';
 import { Label } from '@/components/ui/label';
 import { type AgentDirectory, AgentPicker } from '@/features/agents/AgentPicker.tsx';
+import { BUILT_IN_EXECUTION, sameSelection } from '@/lib/agent-picker.ts';
 import type { AgentSelection, InitialKind, Issue } from '@/lib/api/types.ts';
+import { builtInExecution } from '@/lib/follow-ups.ts';
 import {
   designNote,
   configNote,
@@ -157,6 +159,8 @@ function KindCards({
 
 /**
  * The configuration card of an issue not started: 模型配置, the switch of the kind chosen, and the 首条消息 line.
+ * Its first card follows the newest Opus: chosen, the issue keeps the name without a version (BUILT_IN_EXECUTION),
+ * and so runs the newest one whenever it starts.
  * The agent checks plan mode while the planning session uses it. An agent without plan mode on the
  * device holds the switch off and says so; the user's value stays in `setting`, back once the agent has it.
  */
@@ -179,8 +183,9 @@ function InitialChoice({
       <AgentPicker
         label={MODEL_LABEL}
         directory={directory}
-        value={editing.selection}
-        onChange={(next) => next && editing.onSelection(next)}
+        value={sameSelection(editing.selection, BUILT_IN_EXECUTION) ? null : editing.selection}
+        onChange={(next) => editing.onSelection(next ?? BUILT_IN_EXECUTION)}
+        follow={{ label: '跟随最新的 Opus', current: builtInExecution(directory.data) }}
         planMode={kind === 'planning' && planMode}
         disabled={disabled}
       />

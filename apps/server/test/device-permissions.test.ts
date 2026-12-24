@@ -3,7 +3,7 @@ import { DevicePermissions } from '../src/domain/device-permissions.ts';
 it('late results cannot replace a new connection report', async () => {
   let online = true;
   const replies: Array<(v: unknown) => void> = [];
-  const row = { permissionReport: null, lastConnectedAt: '2026-01-01' };
+  const row = { os: 'darwin', permissionReport: null, lastConnectedAt: '2026-01-01' };
   const db = { update: () => ({ set: (v: object) => ({ where: () => ({ run: () => Object.assign(row, v) }) }) }) };
   const gateway = { isOnline: () => online, sendCommand: () => new Promise((r) => replies.push(r)) };
   const devices = { pick: () => row, publish: () => {} };

@@ -64,8 +64,8 @@ export function checkPublicHistory(parent: string) {
   if (roots !== first || git('rev-list', '--merges', parent)) throw new Error('公开历史异常，先手工核对外部改动');
 }
 
-export function snapshotSource(commit: string) {
-  const message = git('show', '-s', '--format=%B', commit);
+export function snapshotSource(commit: string, cwd = process.cwd()) {
+  const message = rawGit(['show', '-s', '--format=%B', commit], cwd).toString().trimEnd();
   if (message.split('Snapshot-Of:').length !== 2) return undefined;
   return message
     .split('\n')
@@ -96,4 +96,14 @@ export function snapshot(tree: string, parent: string, message: string) {
 export function push(commit: string, parent: string) {
   if (fetchPublic() !== parent) throw new Error('公开 master 已变化，请先手工核对并重新准备');
   git('push', '--no-follow-tags', '--recurse-submodules=no', url, commit + ':refs/heads/master');
+}
+
+/**
+ * Puts a lightweight tag on a public commit. `replaces` is the commit the tag is on now: the push fails when it is on
+ * another one by then, and without `replaces` when there is such a tag at all.
+ */
+export function pushTag(tag: string, commit: string, replaces = '') {
+  const ref = 'refs/tags/' + tag;
+  const lease = '--force-with-lease=' + ref + ':' + replaces;
+  git('push', '--no-follow-tags', '--recurse-submodules=no', lease, url, commit + ':' + ref);
 }

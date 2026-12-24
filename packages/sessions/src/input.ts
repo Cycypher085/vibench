@@ -7,6 +7,7 @@ import { writeEvent } from './outbox.ts';
 import { markRecovering } from './recovery.ts';
 import { asks } from './requests.ts';
 import { asItems, type SessionRow } from './schema.ts';
+import { updateItem } from './store.ts';
 import type { SendOptions } from './types.ts';
 
 // An input (kb/plans/coordinator/sessions-recovery.md「input.ts」): queued now and sent in its order. A
@@ -34,6 +35,19 @@ const FRESH: Partial<SessionRow> = {
   backgroundStop: null,
   usage: null,
 };
+
+/** The words of an input still queued become text; false when it is not queued any more, or there is none. */
+export function replaceInput(ctx: Ctx, tx: Tx, sessionId: string, inputId: string, text: string): boolean {
+  const item = tx
+    .select()
+    .from(asItems)
+    .where(and(eq(asItems.sessionId, sessionId), eq(asItems.inputUuid, inputId)))
+    .get();
+  if (item?.data.kind !== 'user_message' || item.delivery !== 'queued') return false;
+  updateItem(tx, item, { data: { ...item.data, text } }, iso(ctx.host.now()));
+  ctx.soon(sessionId, { updated: [item.id] });
+  return true;
+}
 
 /** Whether the session has an input on its timeline already. */
 function hasInput(tx: Tx, sessionId: string): boolean {

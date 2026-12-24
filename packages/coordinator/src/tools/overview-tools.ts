@@ -35,7 +35,7 @@ function materials(ctx: Ctx, tx: Tx, { coordinator: c }: ToolContext) {
   const id = c.id;
   const previous = latestOverview(tx, id)?.card.lines ?? [];
   const grouped = new Set(previous.flatMap((l) => l.rows.flatMap((r) => r.tasks)));
-  const tasks = tasksWithNotes(tx, id);
+  const tasks = tasksWithNotes(tx, id, ctx.now());
   const first = tx
     .select()
     .from(e)

@@ -78,6 +78,9 @@ importers:
       '@vibench/prompts':
         specifier: workspace:*
         version: link:../../packages/prompts
+      fast-check:
+        specifier: ^4.10.2
+        version: 4.10.2
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

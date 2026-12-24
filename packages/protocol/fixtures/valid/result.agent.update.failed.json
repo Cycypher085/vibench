@@ -1,0 +1,11 @@
+{
+  "kind": "result",
+  "id": "cmd_update",
+  "name": "agent.update",
+  "ok": false,
+  "error": {
+    "code": "agent_update_failed",
+    "message": "codex update failed (exit 1)",
+    "detail": "Updating Codex via the standalone installer...\nmktemp: mkdtemp failed on /var/folders/xx/T/tmp.8Zk1: Operation not permitted"
+  }
+}

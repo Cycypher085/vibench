@@ -1,3 +1,4 @@
+import type { RetryCause } from '@vibench/http';
 import type { SessionEvent } from '../../runner.ts';
 import {
   MAX_SUMMARY_CHARS,
@@ -20,12 +21,13 @@ interface NativeItem extends Params {
   type: string;
 }
 
-/** The files a fileChange item changed, and the command a commandExecution item ran. */
+/** The files a fileChange item changed, the command a commandExecution item ran, and the picture an imageView showed. */
 export function fileTraces(name: string, input: Record<string, unknown>): FileTraces {
   const changes = name === 'fileChange' && Array.isArray(input.changes) ? input.changes : [];
   return {
     paths: changes.flatMap((change) => (isRecord(change) && typeof change.path === 'string' ? [change.path] : [])),
     commands: name === 'commandExecution' && typeof input.command === 'string' ? [input.command] : [],
+    opened: name === 'imageView' && typeof input.path === 'string' ? [input.path] : [],
   };
 }
 
@@ -72,6 +74,7 @@ function deriveView(event: SessionEvent, context: ViewContext, declined: Decline
       );
       break;
     case 'session.request': {
+      view.retry = null;
       const p = event.payload;
       const request = readRequest(p.name, p.input, declined);
       view.items.push({
@@ -100,25 +103,48 @@ function deriveView(event: SessionEvent, context: ViewContext, declined: Decline
   return view;
 }
 
+/**
+ * An error Codex tries again after. Its words are not read: they count, start over, or say it waits for the network, and
+ * change between versions. A failure to connect names the HTTP status it would have had, null: nobody answered.
+ */
+function retryCause(error: unknown): RetryCause {
+  const info = isRecord(error) ? error.codexErrorInfo : undefined;
+  if (info === 'serverOverloaded') return 'overloaded';
+  const unanswered = isRecord(info) && Object.values(info).some((it) => isRecord(it) && it.httpStatusCode === null);
+  return unanswered ? 'unreachable' : 'error';
+}
+
+/** Codex could not learn where to send its requests: its own words name neither the cause nor what to do. */
+function turnErrorText(message: string): string {
+  if (!message.startsWith('workspace routing discovery ')) return message;
+  return `Codex 连不上 ChatGPT，这一轮没有完成。网络恢复后再发一条消息，它会接着处理。（${message}）`;
+}
+
 function messageView(view: DerivedView, message: Record<string, unknown>, context: ViewContext) {
   const params = message.params;
   if (!isRecord(params)) return;
   // Child threads (subagents) report their own turns; only the session's thread counts.
   if (params.threadId && params.threadId !== context.agentSessionId) return;
+  // Codex never says that a retry went through: the next thing the model does says it. A command that ends does not.
   switch (message.method) {
+    case 'error':
+      if (params.willRetry === true) view.retry = { cause: retryCause(params.error) };
+      return;
     case 'item/commandExecution/terminalInteraction':
       view.terminalInteraction = true;
+      view.retry = null;
       return;
     case 'turn/started':
       view.turnActive = true;
+      view.retry = null;
       return;
     case 'turn/completed': {
       if (!isTurn(params.turn)) return;
       const { id, status, error } = params.turn;
-      const errorText = isRecord(error) ? error.message : undefined;
+      const errorText = isRecord(error) && typeof error.message === 'string' ? turnErrorText(error.message) : undefined;
       view.turnActive = false;
       view.completedTurn = { id, successful: status === 'completed' };
-      // status and the error text are shown as Codex sent them; the Dispatcher checks both before forwarding.
+      // status and the error text are shown as Codex sent them (but see turnErrorText); the Dispatcher checks both before forwarding.
       view.items.push({
         data: {
           kind: 'turn_end',
@@ -131,7 +157,7 @@ function messageView(view: DerivedView, message: Record<string, unknown>, contex
                 : isRecord(error) && error.codexErrorInfo === 'usageLimitExceeded'
                   ? 'usage_limit'
                   : 'error',
-          ...(errorText ? { errorText: errorText as string } : {}),
+          ...(errorText ? { errorText } : {}),
         },
       });
       return;
@@ -149,12 +175,16 @@ function messageView(view: DerivedView, message: Record<string, unknown>, contex
       return;
     case 'item/started':
     case 'item/completed':
-      if (isItem(params.item)) itemView(view, params.item, params.turnId, message.method === 'item/completed');
+      if (!isItem(params.item)) return;
+      // The user's own words come as an item too.
+      if (message.method === 'item/started' && params.item.type !== 'userMessage') view.retry = null;
+      itemView(view, params.item, params.turnId, message.method === 'item/completed');
       return;
     // Never the turn's state: a resumed thread replays its last usage with an older turn's id.
     case 'thread/tokenUsage/updated': {
       const usage = tokenUsage(params.tokenUsage);
       if (usage) view.contextUsage = usage;
+      view.retry = null;
       return;
     }
   }

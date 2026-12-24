@@ -11,6 +11,7 @@ import { adminPaths } from '../../../src/admin/home.ts';
 import { initialConfig, setValue, writeConfig, type HostConfig } from '../../../src/admin/config.ts';
 import type { Runtime } from '../../../src/admin/node-admin.ts';
 import { contentIdOf, installBinaries, listFiles, openPackage, sha256File } from '../../../src/admin/package.ts';
+import { DEVICE_PLATFORMS, devicePrograms } from '../../../../../deploy/release/devices.ts';
 
 const SUPPORT = join(import.meta.dirname, 'package');
 /** The Node the tests run the fake packages' scripts with (the one mise put on PATH for `pnpm test`). */
@@ -23,6 +24,8 @@ export const testRuntime: Runtime = {
 
 export interface FakePackageOptions {
   version: string;
+  /** Default gzip. The name ends in .tar.gz either way. */
+  compression?: 'xz';
   appVersion?: string;
   /** Folders in server/drizzle. */
   migrations: number;
@@ -34,6 +37,8 @@ export interface FakePackageOptions {
   signing?: { identity: string; teamId: string } | null;
   /** A real binary to be bin/vibench (the compiled command line, C6). */
   vibench?: string;
+  /** devices.json in the package and, next to it, the programs it lists, under the names a release gives them. */
+  devices?: boolean;
   /**
    * false: a package without node/ and server/cli (the version that drops Node). Its bin/vibench stands in for
    * `__db-tools`: it records the call in FakePackage.calls and answers as db-tools does; for `__server`, as
@@ -52,6 +57,8 @@ export interface FakePackage {
   build: string;
   /** Where the bin/vibench of the packages without node/ built next to this one record their __db-tools calls. */
   calls: string;
+  /** With `devices`: `<platform>/<program>` → the file next to the package. */
+  devices: Record<string, string>;
 }
 
 const script = (lines: string[]) => lines.join('\n') + '\n';
@@ -126,6 +133,17 @@ export function buildPackage(out: string, options: FakePackageOptions): FakePack
     put(`server/drizzle/${String(i).padStart(14, '0')}_m${i}${broken ? '_broken' : ''}/migration.sql`, `-- ${i}\n`);
   }
   put('web/index.html', `<!doctype html><title>${version}</title>\n`);
+  const devices: Record<string, string> = {};
+  if (options.devices) {
+    const platforms: Record<string, Record<string, object>> = {};
+    for (const { platform, program, path, released } of devicePrograms(DEVICE_PLATFORMS)) {
+      const file = join(out, released(version));
+      writeFileSync(file, `${program} ${version} for ${platform}\n`);
+      devices[path] = file;
+      (platforms[platform] ??= {})[program] = { sha256: sha256File(file), size: statSync(file).size };
+    }
+    put('devices.json', JSON.stringify({ schema: 1, platforms }));
+  }
   const files = Object.fromEntries(listFiles(dir).map((path) => [path, sha256File(join(dir, path))]));
   const build = createHash('sha1').update(version).digest('hex');
   const manifest = {
@@ -147,7 +165,16 @@ export function buildPackage(out: string, options: FakePackageOptions): FakePack
   const name = `vibench-${version}-darwin-arm64`;
   const archive = join(out, `${name}.tar.gz`);
   const tar = Bun.spawnSync(
-    ['/usr/bin/tar', '--no-xattrs', '-czf', archive, '-C', dir, 'build.json', ...Object.keys(files)],
+    [
+      '/usr/bin/tar',
+      '--no-xattrs',
+      options.compression === 'xz' ? '-cJf' : '-czf',
+      archive,
+      '-C',
+      dir,
+      'build.json',
+      ...Object.keys(files),
+    ],
     {
       env: { COPYFILE_DISABLE: '1', PATH: '/usr/bin:/bin' },
       stderr: 'pipe',
@@ -169,7 +196,7 @@ export function buildPackage(out: string, options: FakePackageOptions): FakePack
       createdAt: '2026-11-13T00:00:00.000Z',
     }),
   );
-  return { version, archive, release, dir, build, calls };
+  return { version, archive, release, dir, build, calls, devices };
 }
 
 /** What install.sh leaves: versions/<version> labelled, bin/ copied, `current`, the home 0700. */

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { paths } from '@/app/paths.ts';
+import type { CoordinatorPreference } from '@/lib/api/types.ts';
 import {
   idle,
   routerCall,
@@ -229,6 +230,9 @@ export const Names: Story = {
     // The keyboard stops at the row: its name's facts show under the name.
     thread.querySelector<HTMLElement>('.turn-end')!.focus();
     expect(body.queryByRole('dialog', { name: / 的 Worker 信息$/ })).toBeNull();
+    // Then the ↩ at its end.
+    await userEvent.tab();
+    expect(body.getByRole('button', { name: '回复 old-search 的这条消息' })).toHaveFocus();
     await userEvent.tab();
     expect(made).toHaveFocus();
     await tip(made.querySelector<HTMLElement>('.wn')!, 'Context 18% (1M)');
@@ -322,4 +326,57 @@ export const LongMessageDesktop: Story = {
   globals: { viewport: { value: 'wide', isRotated: false } },
   parameters: { world: longMessageWorld() },
   play: checkLongMessage,
+};
+
+/** The device lists new models: in a batch with an entry that went out of use, then on its own between blocks. */
+function modelsChangedWorld() {
+  const world = issuesWorld();
+  const { work, now } = world.coordinators![0]!.demo;
+  const at = now.toISOString();
+  const usable = (text: string, model: string, effort: string | null) => ({
+    text,
+    choice: { agent: 'claude' as const, model, effort },
+    problem: null,
+  });
+  const gone = { text: 'opus/xhigh', choice: null, problem: 'unsupported_effort' as const };
+  const preference = {
+    router: { models: [] },
+    worker: { models: [usable('sonnet', 'claude-sonnet-5-6', null)] },
+    roles: [{ name: 'reviewer', models: [gone, usable('sonnet/high', 'claude-sonnet-5-6', 'high')] }],
+  } as unknown as CoordinatorPreference;
+  const sonnet = { alias: 'sonnet', from: 'claude-sonnet-5-5', to: 'claude-sonnet-5-6' };
+  const opus = { alias: 'opus', from: 'claude-opus-5-5', to: 'claude-opus-5-6' };
+  const skipped = [{ text: gone.text, problem: gone.problem, model: 'claude-opus-5-6', usedBy: ['reviewer'] }];
+  work.workers = [worker(backend, idle(at))];
+  work.entries = [
+    workerReply(1, at, backend, '已接入配置', { task: 'T3', inBatch: 1 }),
+    {
+      ...systemEvent(2, at, { event: 'models_changed', moved: [opus, sonnet], skipped, preference }, 1),
+      expects: 'info',
+    },
+    routerReply(3, at, 1, '收到。reviewer 之后改用 `sonnet/high`。'),
+    { ...systemEvent(4, at, { event: 'models_changed', moved: [opus], skipped: [], preference }), expects: 'info' },
+  ];
+  return world;
+}
+
+export const ModelsChanged: Story = {
+  name: '模型目录变了：每个别名一行，顺延的写清换成哪一项',
+  parameters: { world: modelsChangedWorld() },
+  play: async ({ canvasElement }) => {
+    const thread = within(await within(canvasElement).findByRole('main', { name: 'Thread' }, { timeout: 4000 }));
+    const lines = await thread.findAllByText(
+      (_, element) => element?.className === 'line' && /^opus 的指向从/.test(element.textContent ?? ''),
+      {},
+      { timeout: 4000 },
+    );
+    await expect(lines).toHaveLength(2);
+    await expect(lines[0]).toHaveTextContent('opus 的指向从 claude-opus-5-5 更新到了 claude-opus-5-6');
+    await expect(lines[0]!.parentElement!.lastElementChild).toHaveTextContent(
+      'reviewer 用的 opus/xhigh 用不了了：claude-opus-5-6 不支持 xhigh。现在用下一项 sonnet/high（claude-sonnet-5-6 · high）',
+    );
+    for (const link of thread.getAllByRole('link', { name: '模型页面' })) {
+      await expect(link).toHaveAttribute('href', paths.models());
+    }
+  },
 };

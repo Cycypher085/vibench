@@ -1,6 +1,6 @@
 import { dlopen, ptr, read, type Pointer } from 'bun:ffi';
 import { spawnSync } from 'node:child_process';
-import { closeSync, openSync, mkdtempSync, rmSync, writeSync } from 'node:fs';
+import { closeSync, openSync, mkdtempSync, readFileSync, rmSync, writeSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { isIPv4 } from 'node:net';
@@ -12,6 +12,7 @@ import {
   type PermissionResult,
 } from '@vibench/protocol';
 import { agentEnvironment } from '../agents/environment.ts';
+import { localNetworkStatus } from './local-network.ts';
 
 const pages = {
   full_disk_access: 'AllFiles',
@@ -126,12 +127,33 @@ export function fullDiskAccessStatus(open: (path: string, flags: 'r') => number 
     return 'not_determined';
   }
 }
-function status(api: Native, id: PermissionId) {
+export function localNetwork(
+  bundleId: string | null,
+  read: () => Uint8Array = () => readFileSync('/Library/Preferences/com.apple.networkextension.plist'),
+) {
+  // Every user can read this file, and reading it neither prompts nor connects.
+  try {
+    return localNetworkStatus(read(), bundleId);
+  } catch {
+    return 'unknown';
+  }
+}
+/** What a query or request reads from this Mac and does to it. Tests pass their own. */
+const mac = {
+  holder,
+  localNetwork: (bundleId: string | null) => localNetwork(bundleId),
+  gateway,
+  open: (...args: string[]) => void run('/usr/bin/open', ...args),
+  emit,
+  connect: runNetwork,
+};
+function status(api: Native, id: PermissionId, on: Pick<typeof mac, 'holder' | 'localNetwork'>) {
   const target = targets[id];
   if (target) return automation(api, target, false);
   if (id === 'accessibility') return api.AXIsProcessTrusted() ? 'granted' : 'not_determined';
   if (id === 'screen_recording') return api.CGPreflightScreenCaptureAccess() ? 'granted' : 'not_determined';
   if (id === 'full_disk_access') return fullDiskAccessStatus();
+  if (id === 'local_network') return on.localNetwork(on.holder(api).bundleId);
   return 'unknown';
 }
 function gateway() {
@@ -170,28 +192,29 @@ export async function request(
   { id, mode }: PermissionRequest,
   locked: boolean,
   api?: Native,
+  on = mac,
 ): Promise<PermissionResult['outcome'] | void> {
   if (locked) return 'screen_locked';
   if (!api) throw Error('missing system interfaces');
   const target = targets[id];
-  if (target && mode !== 'settings') run('/usr/bin/open', '-gj', '-b', target);
-  const state = status(api, id);
+  if (target && mode !== 'settings') on.open('-gj', '-b', target);
+  const state = status(api, id, on);
   const action = preflight({ id, mode }, state);
   if (action === 'already_granted') return action;
   if (action === 'settings_opened') {
-    run('/usr/bin/open', 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_' + pages[id]);
-    if (id === 'full_disk_access' || id === 'developer_tools') run('/usr/bin/open', '-R', holder(api).path);
+    on.open('x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_' + pages[id]);
+    if (id === 'full_disk_access' || id === 'developer_tools') on.open('-R', on.holder(api).path);
     return 'settings_opened';
   }
-  const hostname = id === 'local_network' ? gateway() : null;
+  const hostname = id === 'local_network' ? on.gateway() : null;
   if (id === 'local_network' && !hostname) return 'unavailable';
-  emit('prompted');
+  on.emit('prompted');
   if (target) automation(api, target, true);
   else if (id === 'accessibility') api.AXIsProcessTrustedWithOptions(api.options);
   else if (id === 'screen_recording') {
     if (state === 'granted') capture();
     else api.CGRequestScreenCaptureAccess();
-  } else if (hostname) runNetwork(hostname);
+  } else if (hostname) on.connect(hostname);
 }
 function runNetwork(host: string) {
   spawnSync('/usr/bin/nc', ['-nz', '-G', '20', host, '80'], {
@@ -224,12 +247,14 @@ export async function probe() {
   const api = native();
   if (input.op === 'check') {
     api.alarm(5);
+    const who = holder(api);
+    const on = { ...mac, holder: () => who };
     writeSync(
       1,
       JSON.stringify({
-        holder: holder(api),
+        holder: who,
         screenLocked: api.locked,
-        items: permissionId.options.map((id) => ({ id, status: status(api, id) })),
+        items: permissionId.options.map((id) => ({ id, status: status(api, id, on) })),
       }) + '\n',
     );
   } else {

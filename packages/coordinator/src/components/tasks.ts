@@ -1,13 +1,38 @@
 import { isBlank } from '@vibench/prompts';
 import { refuse } from '../refusal.ts';
-import { and, desc, eq, gt, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, lte, min, or, sql } from 'drizzle-orm';
 import type { Tx } from '../host.ts';
 import { crdBatches, crdTaskNotes, crdTasks, crdEntries, crdAssignments, crdWorkers, type TaskRow } from '../schema.ts';
-import { insertTask, insertTaskNote, updateTask } from '../store.ts';
+import { insertTask, insertTaskNote, NOT_MUTED, updateTask } from '../store.ts';
 import { visibleToRouter } from '../entries.ts';
 
 export function allTasks(tx: Tx, id: string): TaskRow[] {
   return tx.select().from(crdTasks).where(eq(crdTasks.coordinatorId, id)).orderBy(crdTasks.n).all();
+}
+/** Whether the words name the Task: T1 is not in T12, nor in PORT1. */
+export const namesTask = (text: string, n: number) => new RegExp(`(?<![A-Za-z0-9])T${n}(?!\\d)`).test(text);
+
+/** Whether the Router's mute of the check (mute_check) of a Task or Flag still lasts. */
+export const mutedNow = ({ checkMutedUntil }: Pick<TaskRow, 'checkMutedUntil'>, now: string) =>
+  checkMutedUntil !== null && Date.parse(checkMutedUntil) > Date.parse(now);
+
+type CheckColumns = Pick<TaskRow, 'checkMutedUntil' | 'checkMuteReason'> & Partial<Pick<TaskRow, 'checkCount' | 'checkAt'>>;
+
+/** A Task or Flag for its readers: the Router's mute of the check, null once it is over, for all the check keeps on it. */
+export function withCheckMute<T extends CheckColumns>(row: T, now: string) {
+  const { checkCount, checkAt, checkMutedUntil, checkMuteReason, ...rest } = row;
+  const checkMute = mutedNow(row, now) ? { until: checkMutedUntil!, reason: checkMuteReason! } : null;
+  return { ...rest, checkMute };
+}
+
+/** The Tasks not done or dropped, in order, without what they say. */
+export function unfinishedTasks(tx: Tx, id: string) {
+  return tx
+    .select({ n: crdTasks.n, status: crdTasks.status, checkMutedUntil: crdTasks.checkMutedUntil })
+    .from(crdTasks)
+    .where(and(eq(crdTasks.coordinatorId, id), inArray(crdTasks.status, ['todo', 'doing', 'submitted'])))
+    .orderBy(crdTasks.n)
+    .all();
 }
 export function taskNotes(tx: Tx, id: string, task: number, limit: number, authors: 'all' | 'router' = 'all') {
   return tx.select({ n: crdTaskNotes.n, author: crdTaskNotes.author, text: crdTaskNotes.text, at: crdTaskNotes.at })
@@ -75,9 +100,14 @@ export function followUpInput(tx: Tx, id: string, name: string, n: number) {
   return { session: last.session, input: last.input };
 }
 
-export function taskWorkers(tx: Tx, id: string, n: number, { implementersOnly = false } = {}): string[] {
-  return tx
-    .selectDistinct({ name: crdWorkers.name })
+/** The active Workers each Task is assigned to, by name; a Task without any is absent. */
+export function workersByTask(
+  tx: Tx,
+  id: string,
+  { task, implementersOnly = false }: { task?: number; implementersOnly?: boolean } = {},
+): Map<number, string[]> {
+  const rows = tx
+    .selectDistinct({ task: crdAssignments.task, name: crdWorkers.name })
     .from(crdAssignments)
     .innerJoin(
       crdWorkers,
@@ -86,15 +116,42 @@ export function taskWorkers(tx: Tx, id: string, n: number, { implementersOnly = 
     .where(
       and(
         eq(crdAssignments.coordinatorId, id),
-        eq(crdAssignments.task, n),
+        task === undefined ? undefined : eq(crdAssignments.task, task),
         eq(crdWorkers.status, 'active'),
         currentAssignment,
         implementersOnly ? isImplementer : undefined,
       ),
     )
     .orderBy(crdWorkers.name)
-    .all()
-    .map((r) => r.name);
+    .all();
+  const names = new Map<number, string[]>();
+  for (const { task, name } of rows) {
+    const others = names.get(task);
+    if (others) others.push(name);
+    else names.set(task, [name]);
+  }
+  return names;
+}
+/** The assignments of these Tasks that still count, those of archived Workers (archivedAt) too. */
+export function assignmentsOf(tx: Tx, id: string, tasks: readonly number[]) {
+  return tx
+    .select({
+      task: crdAssignments.task,
+      worker: crdAssignments.worker,
+      at: crdAssignments.at,
+      archivedAt: crdWorkers.archivedAt,
+    })
+    .from(crdAssignments)
+    .innerJoin(
+      crdWorkers,
+      and(eq(crdWorkers.coordinatorId, crdAssignments.coordinatorId), eq(crdWorkers.name, crdAssignments.worker)),
+    )
+    .where(and(eq(crdAssignments.coordinatorId, id), inArray(crdAssignments.task, [...tasks]), currentAssignment))
+    .orderBy(crdAssignments.entry, crdAssignments.worker)
+    .all();
+}
+export function taskWorkers(tx: Tx, id: string, n: number, { implementersOnly = false } = {}): string[] {
+  return workersByTask(tx, id, { task: n, implementersOnly }).get(n) ?? [];
 }
 export function createTask(
   tx: Tx,
@@ -127,6 +184,9 @@ export function createTask(
     droppedReason: null,
     createdAt: at,
     updatedAt: at,
+    checkCount: 0,
+    checkAt: null,
+    ...NOT_MUTED,
   };
   insertTask(tx, row);
   return row;
@@ -186,7 +246,8 @@ export function dropTask(tx: Tx, id: string, n: number, reason: string | null, a
     updateTask(tx, id, task.n, { status: 'dropped', statusSince: at, updatedAt: at, droppedReason: reason });
     dropped.add(task.n);
   }
-  return [...dropped].map((n) => ({ n, workers: taskWorkers(tx, id, n) }));
+  const workers = workersByTask(tx, id);
+  return [...dropped].map((n) => ({ n, workers: workers.get(n) ?? [] }));
 }
 
 /** Reconstruct the assignment window that was current when this batch was sent. */
@@ -224,9 +285,13 @@ export function assignedWorkerTasks(tx: Tx, id: string, name: string, batch?: nu
 }
 
 /** An implementation turn is evidence of possible later work, even if its Worker is now archived. */
-export function staleTaskApprovals(tx: Tx, id: string, { task, turn }: { task?: number; turn?: number } = {}) {
+export function staleTaskApprovals(
+  tx: Tx,
+  id: string,
+  { task, turn, firstVisibleTurn }: { task?: number; turn?: number; firstVisibleTurn?: boolean } = {},
+) {
   const rows = tx
-    .selectDistinct({ n: crdTasks.n, approval: crdTasks.approvalEntry })
+    .select({ n: crdTasks.n, entry: firstVisibleTurn ? min(crdEntries.seq) : crdTasks.approvalEntry })
     .from(crdTasks)
     .innerJoin(
       crdAssignments,
@@ -248,10 +313,12 @@ export function staleTaskApprovals(tx: Tx, id: string, { task, turn }: { task?: 
         eq(crdEntries.kind, 'worker.turn_end'),
         gt(crdEntries.seq, crdTasks.approvalEntry),
         lt(crdAssignments.entry, crdEntries.seq),
+        firstVisibleTurn ? visibleToRouter() : undefined,
         task === undefined ? undefined : eq(crdTasks.n, task),
         turn === undefined ? undefined : eq(crdEntries.seq, turn),
       ),
     )
+    .groupBy(crdTasks.n, crdTasks.approvalEntry)
     .all();
-  return new Map(rows.flatMap(({ n, approval }) => (approval === null ? [] : [[n, approval] as const])));
+  return new Map(rows.flatMap(({ n, entry }) => (entry === null ? [] : [[n, entry] as const])));
 }

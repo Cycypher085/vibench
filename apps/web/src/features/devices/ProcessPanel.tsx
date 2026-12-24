@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { SESSION_BESIDE, useMediaQuery } from '@/components/use-media-query.ts';
 import type { DeviceDetail, DeviceMonitor, IssueDeviceProcess, MonitorRange, UnattributedProcess } from '@/lib/api/types.ts';
+import { isMac, memoryNote } from '@/lib/devices.ts';
 import { formatSpan, formatWhen } from '@/lib/format.ts';
 import {
   cpuText,
@@ -117,12 +118,17 @@ function Processes({ device, monitor, now }: { device: DeviceDetail; monitor: De
             </span>
             <span className="ml-2 text-[0.8125rem]">
               压力
-              <span className={machine.memPressure === 'normal' ? 'ml-1' : 'ml-1 font-semibold text-caution-ink'}>
-                {pressureText(machine.memPressure)}
-              </span>
+              {/* Only a Mac measures it: nothing is wrong when another system has none. */}
+              {isMac(device) ? (
+                <span className={machine.memPressure === 'normal' ? 'ml-1' : 'ml-1 font-semibold text-caution-ink'}>
+                  {pressureText(machine.memPressure)}
+                </span>
+              ) : (
+                <span className="ml-1 text-muted-foreground">没有数据</span>
+              )}
             </span>
             <span className="mt-0.5 block text-xs text-muted-foreground">
-              已用不含文件缓存。macOS 会把空闲内存拿去缓存和压缩，已用常年接近用满，要不要紧看内存压力。
+              {memoryNote(device)}
             </span>
           </Fact>
           <Fact label="负载">

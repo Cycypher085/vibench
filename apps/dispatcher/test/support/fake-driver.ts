@@ -1,7 +1,7 @@
 // A claude driver that records what it is told and emits whatever the test scripts.
 // It behaves like the SDK-backed driver where the session manager can observe the difference:
 // `started` comes right away, stop() is followed by an `exited` event with code 0.
-import type { JsonObject, ResumeHandle, SessionImage } from '@vibench/protocol';
+import type { AgentUpdateReport, AgentVersionReport, JsonObject, ResumeHandle, SessionImage } from '@vibench/protocol';
 import type { EventPayload } from '@vibench/sessions';
 import {
   DriverStartError,
@@ -17,8 +17,15 @@ import { transcriptPath } from '../../src/agents/claude/transcript.ts';
 
 export class FakeDriver implements AgentDriver {
   readonly agent = 'claude' as const;
+  close?: AgentDriver['close'];
   async inspect(_signal: AbortSignal, _options?: InspectOptions) {
     return { agent: this.agent, installed: true, authenticated: true, models: [] };
+  }
+  async version(_signal: AbortSignal): Promise<AgentVersionReport> {
+    return { agent: this.agent, current: '9.9.9', latest: '9.9.9' };
+  }
+  async update(_signal: AbortSignal): Promise<AgentUpdateReport> {
+    return { agent: this.agent, before: '9.9.9', after: '9.9.9', output: '' };
   }
   create(options: OpenOptions, onEvent: EventListener) {
     return this.open(options, onEvent);

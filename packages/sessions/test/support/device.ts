@@ -1,15 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { asc, eq } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-sqlite';
 import type { CommandPayload, SessionsUpMessage } from '@vibench/protocol';
 import type { SessionsDb, SessionsLog } from '../../src/host.ts';
 import { asItems, asSessions } from '../../src/schema.ts';
 import { asSync } from '../../src/device/schema.ts';
 import { claude, FakeSessionsDevice, type NativeEvent } from '../../src/testing.ts';
-import { deviceDb, type TestDb } from './db.ts';
+import { copyOf, deviceDb, type TestDb } from './db.ts';
 import { Clock } from './host.ts';
 import { ScriptedServer } from './replica-server.ts';
 
@@ -36,13 +31,6 @@ export interface World {
   emit(sessionId: string, events: NativeEvent[]): void;
   /** A copy of the store as it is now. */
   copy(): TestDb;
-}
-
-const dirs: string[] = [];
-
-/** Removes the copies of stores made so far (each test file's afterAll). */
-export function removeCopies(): void {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 }
 
 export async function world(
@@ -95,14 +83,7 @@ export async function world(
     emit(sessionId, events) {
       self.device.runner.device(DEVICE).emitAll(sessionId, events);
     },
-    copy() {
-      const dir = mkdtempSync(join(tmpdir(), 'vibench-device-store-'));
-      dirs.push(dir);
-      const path = join(dir, 'sessions.sqlite');
-      self.store.client.exec(`VACUUM INTO '${path}'`);
-      const client = new DatabaseSync(path);
-      return { db: drizzle({ client }) as unknown as SessionsDb, client };
-    },
+    copy: () => copyOf(self.store),
   };
   return self;
 }

@@ -1,8 +1,8 @@
 // `vibench setup` (spec PRD「vibench setup」, 逻辑变动 setup): after install.sh, what has to be done in a terminal:
 // account, relay, the host's own Dispatcher, the background services. Before them, unseen, config.toml and the
 // Server's LaunchAgent (every later step needs a running Server). The system's permissions, the Agents and the
-// phone are the setup guide's, which it opens in the browser at the end. Running it again skips what is done: the
-// account it set (run/setup.json), a joined relay, a paired Dispatcher.
+// phone are the setup guide's, which it opens in the browser at the end. Running it again skips what is done: an
+// account, a joined relay, a paired Dispatcher.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -19,13 +19,13 @@ import {
   writeConfig,
   type HostConfig,
 } from './config.ts';
-import type { AdminContext } from './context.ts';
+import { requireMacos, type AdminContext } from './context.ts';
 import { ensureHomeDir } from './home.ts';
 import { installApp } from './app.ts';
 import { confirm } from './io.ts';
 import { LABELS, plistPath } from './launchd.ts';
 import { relayStatus } from './node-admin.ts';
-import { APPLY_CODE, askPassword, askRelayCode, relayJoin, REVOKED, setUser } from './ops.ts';
+import { APPLY_CODE, askPassword, askRelayCode, currentUser, relayJoin, REVOKED, setUser } from './ops.ts';
 import { pairCode } from './owner.ts';
 import { nameState, portlessRoutes, runWithSystem } from './portless.ts';
 import { dispatcherOnline, logOf, pathSnapshot, serverHealthy, waitFor } from './services.ts';
@@ -41,8 +41,6 @@ export interface SetupOptions {
 
 /** run/setup.json: what setup did that it cannot ask the Server about. */
 export interface SetupRecord {
-  /** The account setup created; `null` when the host already had one. */
-  user?: string | null;
   /** The answer about Portless, once asked. */
   portless?: 'registered' | 'declined';
 }
@@ -77,9 +75,10 @@ function heading(ctx: AdminContext, text: string): void {
 }
 
 export async function setup(ctx: AdminContext, options: SetupOptions): Promise<void> {
+  requireMacos(ctx.system);
   const record = readRecord(ctx);
   let config = await prepare(ctx, options, record);
-  await account(ctx, record);
+  await account(ctx);
   config = await relayStep(ctx, config);
   await dispatcherStep(ctx, options, config);
   heading(ctx, '4. 后台服务');
@@ -184,23 +183,19 @@ export async function portlessStep(
 }
 
 /** 1. The account: once, and not to be skipped (the web takes no one without it); a host that already has one keeps it. */
-async function account(ctx: AdminContext, record: SetupRecord): Promise<void> {
+async function account(ctx: AdminContext): Promise<void> {
   heading(ctx, '1. 账号');
-  if (record.user !== undefined) {
-    ctx.io.out(
-      record.user
-        ? `已经设置过（${record.user}）。改密码：vibench user ${record.user}\n`
-        : '这台主机已经有账号了。改密码：vibench user <名字>\n',
-    );
+  const current = currentUser(ctx);
+  if (current !== null) {
+    ctx.io.out(`这台 Mac 已经有账号，用户名：${current}。重设密码：vibench user ${current}\n`);
     return;
   }
+  ctx.io.out('这组用户名和密码只保存在这台 Mac 上，只用来登录这台 Mac 的 Vibench 网页，和别的 Mac 无关。\n');
   const name = await askUsername(ctx);
   const password = await askPassword(ctx);
-  record.user = setUser(ctx, name, password) ? name : null;
-  writeRecord(ctx, record);
-  ctx.io.out(
-    record.user ? `账号 ${name} 已设置。\n` : '这台主机已经有账号了，没有改它。改密码：vibench user <那个名字>\n',
-  );
+  // Only when an account was made since the name was read.
+  if (!setUser(ctx, name, password)) throw new Error('这台 Mac 已经有另一个账号了，什么都没有改。再运行一次 vibench setup');
+  ctx.io.out(`账号 ${name} 已设置。\n`);
 }
 
 /** Asks again for an empty name, but not for ever: piped answers that ran out are empty too. */

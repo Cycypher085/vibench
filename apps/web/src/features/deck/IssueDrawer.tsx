@@ -1,7 +1,9 @@
 import { ChevronDown, CornerDownLeft, Flag, Paperclip, Pencil, Play, X } from 'lucide-react';
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type MouseEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useDeckIssue } from '@/app/queries.ts';
+import { DEAD_LINK_ATTRIBUTE } from '@/components/DeadLink.tsx';
+import { DescriptionProse } from '@/features/attachments/IssueAttachments.tsx';
 import { FileChip } from '@/features/files/FileChip.tsx';
 import { FileDialog, opensInViewer } from '@/features/files/FileViewer.tsx';
 import type { DeckCoordinatorRef, DeckIssueDetail, DeckIssueResponse, FileRef } from '@/lib/api/types.ts';
@@ -134,6 +136,7 @@ export function IssueContent({ data, scope, onTag, onVisit, dialog }: ContentPro
   const { edit, slot } = useIssueEdit(issue.id);
   const [first, setFirst] = useState<EditField | null>(null);
   const action = useIssueAction(issue);
+  const files = useIssueFiles(issue, dialog?.view);
   const tag = issueTag(issue);
   const active = tag?.openCoordinators ?? [];
   const closed = closure(issue, activities);
@@ -151,14 +154,13 @@ export function IssueContent({ data, scope, onTag, onVisit, dialog }: ContentPro
             <button className="dk-issue-title" aria-label="编辑标题" onClick={() => start('title')}>
               {issue.title}
             </button>
-            <button className="dk-issue-description" aria-label="编辑描述" onClick={() => start('description')}>
-              {issue.description.trim() ? issue.description : <span>没有描述，点这里写</span>}
-            </button>
+            <Description issue={issue} onOpen={files.open} onEdit={() => start('description')} />
             {issue.attachments.length > 0 && (
               <div className="dk-issue-files">
-                <IssueFiles issue={issue} view={dialog?.view} />
+                <IssueFiles issue={issue} onOpen={files.open} />
               </div>
             )}
+            {files.viewer}
             <div className="dk-issue-buttons dk-issue-toolbar">
               <button onClick={() => start('attachments')}>
                 <Paperclip size={15} />
@@ -241,6 +243,40 @@ export function IssueContent({ data, scope, onTag, onVisit, dialog }: ContentPro
         </dl>
       </aside>
     </>
+  );
+}
+
+/**
+ * The description as it reads; a click on it edits what was written. The button lies under the words, not
+ * around them: a link in them is followed, an attachment opens, and they can be selected (the next click only
+ * lets go of them).
+ */
+function Description({ issue, onOpen, onEdit }: { issue: DeckIssueDetail; onOpen: OpenFile; onEdit: () => void }) {
+  if (!issue.description.trim())
+    return (
+      <button className="dk-issue-description" aria-label="编辑描述" onClick={onEdit}>
+        <span className="dk-issue-none">没有描述，点这里写</span>
+      </button>
+    );
+  function click(e: MouseEvent<HTMLElement>) {
+    const hit = e.target as Element;
+    // What a dead link says is drawn outside of this, and its clicks still arrive here.
+    if (!e.currentTarget.contains(hit) || hit.closest(`a, [data-attachment], [${DEAD_LINK_ATTRIBUTE}]`)) return;
+    // A press of the key has no `detail`; a drag over the words ends in a click too.
+    const selection = getSelection();
+    if (e.detail > 0 && selection && !selection.isCollapsed && e.currentTarget.contains(selection.anchorNode)) return;
+    onEdit();
+  }
+  return (
+    <div className="dk-issue-description" onClick={click}>
+      <button className="dk-issue-rewrite" aria-label="编辑描述" />
+      <DescriptionProse
+        issueId={issue.id}
+        text={issue.description}
+        attachments={issue.attachments}
+        onOpen={onOpen}
+      />
+    </div>
   );
 }
 
@@ -344,35 +380,39 @@ function CloseChoices({
   );
 }
 
-function IssueFiles({ issue, view }: { issue: DeckIssueDetail; view?: DialogActions['view'] }) {
+type OpenFile = (file: FileRef) => void;
+
+/** Opens an attachment among the others: in the viewer of the page (`view`), or in one here (`viewer`). */
+function useIssueFiles(issue: DeckIssueDetail, view?: DialogActions['view']) {
   const [opened, setOpened] = useState<string>();
-  const refs = issue.attachments.map(attachmentRef);
-  const viewable = refs.filter(opensInViewer);
-  const index = viewable.findIndex((f) => f.id === opened);
-  return (
-    <>
-      {refs.map((file) => (
-        <FileChip
-          key={file.id}
-          issueId={issue.id}
-          file={file}
-          className="dk-issue-file"
-          label={'查看附件 ' + file.name}
-          onOpen={() => (view ? view(issue.id, viewable, viewable.indexOf(file)) : setOpened(file.id))}
-        >
-          <Paperclip size={14} />
-          <span>{file.name}</span>
-        </FileChip>
-      ))}
-      {index >= 0 && (
-        <FileDialog
-          issueId={issue.id}
-          files={viewable}
-          index={index}
-          onIndex={(i) => setOpened(viewable[i]?.id)}
-          onClose={() => setOpened(undefined)}
-        />
-      )}
-    </>
+  const viewable = issue.attachments.map(attachmentRef).filter(opensInViewer);
+  const at = (id: string | undefined) => viewable.findIndex((file) => file.id === id);
+  const index = at(opened);
+  const open: OpenFile = ({ id }) => (view ? view(issue.id, viewable, at(id)) : setOpened(id));
+  const viewer = index >= 0 && (
+    <FileDialog
+      issueId={issue.id}
+      files={viewable}
+      index={index}
+      onIndex={(i) => setOpened(viewable[i]?.id)}
+      onClose={() => setOpened(undefined)}
+    />
   );
+  return { open, viewer };
+}
+
+function IssueFiles({ issue, onOpen }: { issue: DeckIssueDetail; onOpen: OpenFile }) {
+  return issue.attachments.map(attachmentRef).map((file) => (
+    <FileChip
+      key={file.id}
+      issueId={issue.id}
+      file={file}
+      className="dk-issue-file"
+      label={'查看附件 ' + file.name}
+      onOpen={onOpen}
+    >
+      <Paperclip size={14} />
+      <span>{file.name}</span>
+    </FileChip>
+  ));
 }

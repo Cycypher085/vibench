@@ -78,19 +78,6 @@ export function limitHit(ctx: Ctx, row: SessionRow, turn: number, now: string): 
 }
 
 /**
- * The empty turn claude may give while it waits (kb/docs/claude-code-behavior.md L2): no input, no
- * error, an empty reply. It is not a turn: no turn_ended, the wait as it was.
- */
-export function emptyWhileWaiting(
-  row: SessionRow,
-  outcome: string,
-  handled: string[] | undefined,
-  reply: string | undefined,
-): boolean {
-  return row.usage?.phase === 'waiting' && outcome === 'completed' && !handled?.length && !reply;
-}
-
-/**
  * The current wait for the usage limit, made one that does not go on by itself (the server's makeManual): no event,
  * the usage column changes and the replica carries it. Nothing when there is no wait that would go on.
  */

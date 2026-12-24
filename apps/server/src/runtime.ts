@@ -23,6 +23,7 @@ import { AgentAccess } from './domain/agent-access.ts';
 import { SessionTemplateService } from './domain/session-templates.ts';
 import { DeviceAccessService } from './domain/device-access.ts';
 import { PairingService } from './domain/pairing.ts';
+import { AgentVersions } from './domain/agent-versions.ts';
 import { DeviceChecks } from './domain/device-checks.ts';
 import { DevicePermissions } from './domain/device-permissions.ts';
 import { guardCommand } from './domain/claude-guard.ts';
@@ -41,7 +42,7 @@ import type { AddressInfo } from 'node:net';
 import { getRequestListener } from '@hono/node-server';
 import { createServer as createHttpServer } from 'node:http';
 import { createWebEntry, webAddresses } from './http/web-entry.ts';
-import { DeviceEntryListener, createDeviceEntry, type ListenerState } from './http/device-entry.ts';
+import { EntryListener, createDeviceEntry, type ListenerState } from './http/device-entry.ts';
 import { endAfterDrain } from './http/end-after-drain.ts';
 import { DISPATCHER_WS_PATH } from '@vibench/protocol';
 import type { SessionsApi } from '@vibench/sessions';
@@ -62,6 +63,7 @@ import { DispatcherGateway } from './gateway/gateway.ts';
 import { startUpdates } from './domain/update-check.ts';
 import { createHttpApp } from './http/app.ts';
 import { type Logger, consoleLogger } from './logger.ts';
+import { StallWatch } from './stalls.ts';
 import { HostRelay } from './relay/host.ts';
 import { DEFAULT_RELAY_URL } from './relay/state.ts';
 import { UNJOINED_HOST } from './auth/pairing.ts';
@@ -106,6 +108,8 @@ export interface RuntimeOptions {
   ) => Reporter;
   now?: () => Date;
   logger?: Logger;
+  /** Tests: one with a clock of its own. */
+  stalls?: StallWatch;
   /** Where the browser entrance writes its access lines. Default: the logger's info. */
   webLog?: (line: string) => void;
   /** Opens config.dbPath. Default: openDatabase. Tests give ':memory:' a copy of a database migrated once. */
@@ -137,6 +141,7 @@ export interface Runtime {
   server: Server;
   /** The browser entrance (config.webDist / webPort); undefined when not configured. */
   webServer?: Server;
+  lanServer?: Server;
   /** The entrance for the other Macs (config.deviceBind / devicePort); undefined when not configured. */
   deviceServer?: Server | HttpsServer;
   /** In-process only: the device-channel entry the relay connector uses, and the open SSE/channel registry. */
@@ -185,6 +190,7 @@ function createDeviceListener(config: Config, handle: ReturnType<typeof createDe
 export function createRuntime(config: Config, options: RuntimeOptions = {}): Runtime {
   const now = options.now ?? (() => new Date());
   const logger = options.logger ?? consoleLogger;
+  const stalls = options.stalls ?? new StallWatch(logger);
   const hostedOrigin = config.webOrigin ?? 'https://app.vibench.dev';
   const relay = config.relayStateDir
     ? new HostRelay(config.relayStateDir, serverVersions(config), { directPort: config.directPort, hostedOrigin })
@@ -207,6 +213,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
     now,
     logger,
     hooks: {
+      onFrame: (kind) => stalls.begin(() => `frame ${kind()}`),
       authenticateDevice: (token) => pairing.authenticate(token),
       allowDevice: (id, shared) => devices.allowDevice(id, shared),
       beforeCommand: (deviceId, command) => guardCommand(db, deviceId, command),
@@ -215,7 +222,9 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
         deviceChecks.invalidate(hello.dispatcher.id);
         devicePermissions.invalidate(hello.dispatcher.id);
         agentDirectory.invalidate(hello.dispatcher.id);
+        agentVersions.invalidate(hello.dispatcher.id);
         devices.recordHello(hello);
+        coordinator.deviceConnected(hello.dispatcher.id);
         herdr.recordHello(hello.dispatcher.id, hello.herdr);
         return {
           // The sessions that run on the device: what each side has of them (question 3).
@@ -243,9 +252,10 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
         // The welcome is out: the proxy sends this device commands once it said sessions.synced.
         agentSessions.sessions.onReady(deviceId);
         storage.onReady(deviceId);
-        void devicePermissions
-          .run(deviceId)
-          .catch((error) => logger.warn('permission check failed', { deviceId, error: String(error) }));
+        if (devicePermissions.applies(deviceId))
+          void devicePermissions
+            .run(deviceId)
+            .catch((error) => logger.warn('permission check failed', { deviceId, error: String(error) }));
         // What waited for the device about its Issues' sessions waits for sessions.synced (onSynced above): the
         // Reporters, the merges to settle and the follow-ups (B-3, B-6).
         herdrTerminals.ready(deviceId);
@@ -310,6 +320,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
     herdr.remove(deviceId);
     monitor.remove(deviceId);
     storage.remove(deviceId);
+    agentVersions.remove(deviceId);
   };
   const random = options.usageLimit?.random ?? Math.random;
   const agentSessions = new AgentSessions({
@@ -337,7 +348,8 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
   let artifactTicks: ReturnType<typeof setInterval> | undefined;
   function purgeArtifacts() {
     try {
-      logger.info('cleared expired Artifacts', purgeExpiredArtifacts(db, now(), config.artifactRetentionDays));
+      const purge = () => purgeExpiredArtifacts(db, now(), config.artifactRetentionDays);
+      logger.info('cleared expired Artifacts', stalls.run('purge Artifacts', purge));
     } catch (error) {
       logger.error('could not clear expired Artifacts', { error: String(error) });
     }
@@ -355,6 +367,15 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
     logger,
     claudeApiCredentials,
   );
+  const agentVersions = new AgentVersions({
+    gateway,
+    devices,
+    directory: agentDirectory,
+    monitor,
+    registry: options.agents ?? agents,
+    now,
+    logger,
+  });
   const followUpAgentSettings = new FollowUpAgentSettingsService(db);
   const coordinator = new CoordinatorService({
     cli: agentAccess.cliPath,
@@ -367,13 +388,16 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
     random,
     logger,
     coordinatorLimits: config.coordinatorLimits,
+    sessionProcess: (sessionId) => monitor.processOf(sessionId),
     isAdmitting: (tx, id) => issueSessions.isAdmitting(tx, id),
   });
+  agentDirectory.onCatalogChange = (deviceId) => coordinator.followCatalog(deviceId);
   const detachCoordinatorPush = attachCoordinatorPush(
     coordinator,
     agentSessions.sessions,
     bus,
     logger,
+    stalls,
     options.coordinatorPushSchedule,
   );
   monitor.agentProcessOwners = { sessions: agentSessions.sessions, coordinators: coordinator.coordinators };
@@ -439,7 +463,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
   const stopIssuePush = pushIssueSessions(
     db,
     agentSessions.sessions,
-    (events) => bus.publish([...events, ...subjectActivityEvents(db, events)]),
+    (events) => stalls.run('push issue', () => bus.publish([...events, ...subjectActivityEvents(db, events)])),
     logger,
     now,
     (subscriber) => bus.subscribe(subscriber),
@@ -528,6 +552,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
           listeners: {
             server: listenerState(server),
             web: webServer ? listenerState(webServer) : null,
+            lan: lanEntry?.state() ?? null,
             devices: deviceEntry?.state() ?? null,
           },
         });
@@ -545,6 +570,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
     },
   });
   const app = createHttpApp({
+    stalls,
     joinRelay: async (code) => {
       await relayStarted;
       if (!relay || !relayStarted) throw Error('state_error');
@@ -585,6 +611,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
     appearanceSettings: new AppearanceSettingsService(db, now, bus),
     setupGuide,
     agentDirectory,
+    agentVersions,
     coordinator,
     agentSessions: agentSessions.sessions,
     deviceChecks,
@@ -601,7 +628,8 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
   const deviceServer = createDeviceListener(config, endAfterDrain(createDeviceEntry({ fetch: app.fetch })), logger);
   deviceServer?.on('upgrade', dispatcherUpgrade('device'));
   const deviceEntry = deviceServer
-    ? new DeviceEntryListener(deviceServer, {
+    ? new EntryListener(deviceServer, {
+        name: 'device',
         bind: config.deviceBind!,
         port: config.devicePort,
         retryMs: options.deviceEntryRetryMs ?? 10_000,
@@ -609,19 +637,23 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
       })
     : undefined;
   let addresses: ReturnType<typeof webAddresses> | undefined;
-  const webServer =
+  let lanAddresses: ReturnType<typeof webAddresses> | undefined;
+  let lanEntry: EntryListener | undefined;
+  const browserServer = (table: () => typeof addresses) =>
     config.webDist && config.webPort !== undefined
       ? createHttpServer(
           endAfterDrain(
             createWebEntry({
               dist: config.webDist,
-              addresses: () => addresses,
+              addresses: table,
               fetch: app.fetch,
               log: options.webLog ?? ((line) => logger.info('web', { access: line })),
             }),
           ),
         )
       : undefined;
+  const webServer = browserServer(() => addresses);
+  const lanServer = config.webBind ? browserServer(() => lanAddresses) : undefined;
 
   return {
     config,
@@ -644,39 +676,60 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
     storage,
     server,
     webServer,
+    lanServer,
     deviceServer,
     tunnel,
     listen: async () => {
+      relayStarted = relay?.start();
+      // start() has read the registration before it first waits. The passkey logins of another host
+      // identity or web origin (changed while the Server was stopped, e.g. by an offline leave or
+      // join) go before any request is served; with the state unreadable the identity is unknown.
+      if (!hostPairing().stateError) auth.revokePasskeyLogins(passkeys.scope());
+      // The owner socket opens before any port: a Dispatcher that finds the port but not the socket stays on TCP,
+      // where Claude API keys are refused, until its connection next drops (#164).
+      await relayStarted;
       if (webServer) {
         await listenOn(webServer, config.webPort!, '127.0.0.1');
         const port = listenerState(webServer)?.port;
         if (port) addresses = webAddresses(port, config.portlessName);
+        if (port && lanServer && config.webBind) {
+          lanAddresses = webAddresses(port, config.portlessName, config.webBind);
+          lanEntry = new EntryListener(lanServer, {
+            name: 'LAN web',
+            bind: config.webBind,
+            port,
+            retryMs: 10_000,
+            logger,
+          });
+          await lanEntry.start();
+        }
       }
       // Not awaited for success: a sub-device's entrance that cannot listen yet does not keep this Mac's from starting.
       await deviceEntry?.start();
       return new Promise((resolve, reject) => {
         server.once('error', reject);
         server.listen(config.port, config.host, () => {
+          stalls.start();
           const tickMs = options.agentSessions?.tickMs ?? 1_000;
           if (tickMs > 0 && !agentTicks) {
             agentTicks = setInterval(() => {
               try {
-                agentSessions.sessions.tick();
+                stalls.run('tick sessions', () => agentSessions.sessions.tick());
               } catch (error) {
                 logger.error('the sessions tick failed', { error: String(error) });
               }
               try {
-                reportRewriter.tick();
+                stalls.run('tick work report', () => reportRewriter.tick());
               } catch (error) {
                 logger.error('work report rewrite tick failed', { error: String(error) });
               }
               try {
-                coordinator.coordinators.tick();
+                stalls.run('tick coordinators', () => coordinator.coordinators.tick());
               } catch (error) {
                 logger.error('the Coordinator tick failed', { error: String(error) });
               }
               try {
-                coordinatorNotices.tick();
+                stalls.run('tick notices', () => coordinatorNotices.tick());
               } catch (error) {
                 logger.error('the Coordinator notices tick failed', { error: String(error) });
               }
@@ -692,16 +745,12 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
           monitor.startPurgeTicks((error) =>
             logger.error('could not delete old device samples', { error: String(error) }),
           );
-          relayStarted = relay?.start();
-          // start() has read the registration before it first waits. The passkey logins of another host
-          // identity or web origin (changed while the Server was stopped, e.g. by an offline leave or
-          // join) go before any request is served; with the state unreadable the identity is unknown.
-          if (!hostPairing().stateError) auth.revokePasskeyLogins(passkeys.scope());
           resolve({ port: (server.address() as AddressInfo).port });
         });
       });
     },
     close: async (options = {}) => {
+      stalls.stop();
       clearInterval(artifactTicks);
       artifactTicks = undefined;
       clearInterval(agentTicks);
@@ -721,6 +770,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
       storage.close();
       monitor.close();
       deviceEntry?.close();
+      lanEntry?.close();
       queuePump.close();
       issueSessions.close();
       reporter.close();
@@ -728,7 +778,7 @@ export function createRuntime(config: Config, options: RuntimeOptions = {}): Run
       worktrees.close();
       await gateway.close();
       await relay?.close();
-      const closed = [server, webServer, deviceServer]
+      const closed = [server, webServer, lanServer, deviceServer]
         .filter((s): s is Server | HttpsServer => !!s && s.listening)
         .map(
           (s) =>

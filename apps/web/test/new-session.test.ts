@@ -87,7 +87,7 @@ describe('默认的 Agent 配置 defaultSessionSelection（执行 plan 的弹层
     const follows = issue({ run: { agent: 'codex', model: 'gpt-6', executeAgent: null, executeModel: null, executeEffort: null } });
     const sonnet = { agent: 'claude' as const, model: 'claude-sonnet-5-5', effort: 'low' };
     expect(defaultSessionSelection(follows, { ...NONE, execute: sonnet })).toEqual(sonnet);
-    expect(defaultSessionSelection(follows, NONE)).toEqual({ agent: 'claude', model: 'claude-opus-5-5', effort: 'xhigh' });
+    expect(defaultSessionSelection(follows, NONE)).toEqual({ agent: 'claude', model: 'opus', effort: 'xhigh' });
     expect(defaultSessionSelection(follows, undefined)).toBeNull();
   });
 });

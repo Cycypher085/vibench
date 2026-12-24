@@ -1,0 +1,1 @@
+ALTER TABLE `crd_coordinators` ADD `quota_alerted` text;

@@ -79,6 +79,7 @@ tags:
 | `test/stack-agent.test.ts` | `agent kill` 拒绝未登记的会话和不匹配的启动时间，不发信号；真实 `ps` 核对通过后只向登记的替身进程组发送 SIGKILL | 无（`pnpm test`） |
 | `test/coordinator-bench.test.ts` | 试验台的 HTTP 路径、参数、回执和拒绝原因，`show` 的换会话和故障观测字段，Thread 的分页和尝试记录 | 无（`pnpm test`） |
 | `test/dispatcher-selection.test.ts`（KI-105 几条） | 指定 session 时 Dispatcher 按临时 HOME 找到的 socket 就是用户的命名 session（herdr 后起、`XDG_CONFIG_HOME` 也一样）；接管终端的 herdr 包装器恢复本机 HOME；不指定时不接线；删临时目录不动用户的 session 目录 | 无（`pnpm test`） |
+| `test/dispatcher-selection.test.ts`（钥匙串两条） | 临时 HOME 里的 `Library/Keychains` 就是用户的，codex 启动的 Chrome 找得到默认钥匙串；删临时目录不动用户的钥匙串 | 无（`pnpm test`） |
 
 ## Coordinator 真实 Sonnet 冒烟检查
 
@@ -169,7 +170,7 @@ Server 经 `src/hosted/push-hook.ts` 把推送交给假推送服务，再经 CDP
 
 | 页面 | 守什么 |
 |---|---|
-| `design.html` | 页面片段能跑脚本、加载 cdnjs 和 Google Fonts（要真实网络），`origin` 是 `null`，没有 CSP 报错 |
+| `design.html` | 页面片段能跑脚本、加载 cdnjs 和 Google Fonts（由检查代答，不走外网），`origin` 是 `null`，没有 CSP 报错 |
 | `evil.html` | 读父页面和存储、各种网络请求、导航顶层、开窗口都失败；外面和主机都没收到它的请求；伪造的消息不改查看器的状态 |
 | `refresh.html` | meta refresh 到外面不生效 |
 | `back.html` | `history.back()` 不动 app 的地址（只在 Chromium 断言；WebKit 会退，已接受） |

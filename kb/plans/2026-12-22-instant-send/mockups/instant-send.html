@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>按下回车就看到自己的消息</title>
+<style>
+:root {
+  --page: #fafafa; --card: #ffffff;
+  --bg: #ffffff; --pop: #ffffff; --fill: #f3f3f3; --fill-hover: #e9e9e9; --row-hover: #f5f5f5;
+  --line: #e8e8e8; --conn: #d2d2d2;
+  --text-1: #1d1d1d; --text-2: #6e6e6e; --text-3: #8f8f8f;
+  --green: #2e9b58; --amber: #b97d06; --red: #d23f3f; --red-line: rgba(210,63,63,.42);
+  --blue: #2a6bd1; --blue-fill: #e9f0fc;
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue', sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  color-scheme: light;
+}
+[data-theme='dark'] {
+  --page: #141414; --card: #1b1b1b;
+  --bg: #1b1b1b; --pop: #242424; --fill: #2a2a2a; --fill-hover: #333333; --row-hover: #232323;
+  --line: #2e2e2e; --conn: #474747;
+  --text-1: #ececec; --text-2: #9b9b9b; --text-3: #767676;
+  --green: #5cbf72; --amber: #e1a63a; --red: #ef6b6b; --red-line: rgba(239,107,107,.5);
+  --blue: #8ab4f8; --blue-fill: rgba(138,180,248,.14);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
+body { margin: 0; background: var(--page); color: var(--text-1); font: 14px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* —— 说明部分 —— */
+.page { max-width: 1240px; margin: 0 auto; padding: 30px 28px 96px; }
+h1 { font-size: 22px; margin: 0 0 6px; }
+h2 { font-size: 17px; margin: 44px 0 4px; }
+.lede { color: var(--text-2); margin: 0 0 14px; max-width: 860px; }
+.note { color: var(--text-2); font-size: 13px; margin: 10px 0 0; max-width: 860px; }
+
+/* —— 开关 —— */
+.ctrl { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin: 14px 0; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
+.ctrl .g { display: inline-flex; align-items: center; gap: 8px; }
+.ctrl .g > span { color: var(--text-2); }
+.seg { display: inline-flex; border: 1px solid var(--conn); border-radius: 8px; overflow: hidden; }
+.seg button { padding: 3px 10px; font-size: 12.5px; }
+.seg button + button { border-left: 1px solid var(--conn); }
+.seg button[aria-pressed='true'] { background: var(--text-1); color: var(--bg); }
+.act { padding: 3px 10px; border: 1px solid var(--conn); border-radius: 8px; font-size: 12.5px; }
+.act:hover { background: var(--fill); }
+
+.stages { display: flex; gap: 32px; align-items: flex-start; flex-wrap: wrap; }
+.stage-cap { font-size: 12.5px; color: var(--text-2); margin: 0 0 6px; }
+
+/* —— 中栏（照 coordinator.css） —— */
+.col { position: relative; height: 640px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+.col.desk { width: 720px; }
+.col.phone { width: 390px; border-radius: 28px; }
+.head { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 14.5px; }
+.head .st { font-weight: 400; font-size: 12.5px; color: var(--text-2); }
+.conn { flex: none; display: none; justify-content: center; padding: 4px 12px; font-size: 12.5px; background: var(--fill); color: var(--text-1); }
+.off .conn { display: flex; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; }
+.th { display: flex; flex-direction: column; padding: 32px 32px 40px; }
+.phone .th { padding: 16px 16px 24px; }
+
+.th > * { margin-top: 12px; }
+.th > :first-child { margin-top: 0; }
+.th > .new { margin-top: 44px; }
+.phone .th > .new { margin-top: 28px; }
+.th > .near { margin-top: 4px; }
+
+.row { display: flex; align-items: center; gap: 10px; font-size: 13.5px; line-height: 22px; color: var(--text-2); }
+.row .i { color: var(--text-3); }
+.row .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row b { font-weight: 500; color: var(--text-1); }
+.cap { font-size: 12px; line-height: 18px; color: var(--text-3); }
+.live { display: inline-flex; align-items: center; gap: 10px; font-size: 13.5px; line-height: 22px; color: var(--text-3); }
+.reply { font-size: 15px; line-height: 1.72; overflow-wrap: anywhere; }
+.reply p { margin: 0 0 .75em; } .reply p:last-child { margin: 0; }
+
+.dots { display: inline-flex; gap: 3px; align-items: center; justify-content: center; width: 16px; flex: none; }
+.dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .25; animation: dot 1.2s infinite; }
+.dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes dot { 0%, 70%, 100% { opacity: .25; } 35% { opacity: 1; } }
+
+/* —— 你的话 —— */
+.ub-wrap { align-self: flex-end; max-width: 78%; display: flex; flex-direction: column; align-items: flex-end; }
+.ub-at { position: relative; display: flex; justify-content: flex-end; max-width: 100%; }
+.ub { background: var(--fill); border-radius: 18px; padding: 10px 16px; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; box-shadow: inset 0 0 0 1px transparent; transition: background-color .2s, color .2s, box-shadow .2s; }
+/* 发送中：空心，等收到了再填实 */
+.pending .ub { color: var(--text-2); }
+[data-look='hollow'] .pending .ub { background: transparent; box-shadow: inset 0 0 0 1px var(--conn); }
+/* 没发出去：红边，字恢复正常颜色 */
+.failed .ub { background: transparent; box-shadow: inset 0 0 0 1px var(--red-line); }
+.tiles { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+.tile { width: 96px; }
+.tile .pic { display: block; height: 64px; border-radius: 8px; border: 1px solid var(--line); background: linear-gradient(135deg, #cfe0fb 0 45%, #f4d9b4 45% 70%, #bfe3cb 70%); transition: opacity .2s; }
+.tile .nm { display: block; font-size: 11.5px; line-height: 16px; margin-top: 2px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pending .pic { opacity: .55; }
+.refbox { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin-top: 4px; padding: 3px 9px 3px 7px; border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; line-height: 18px; color: var(--text-2); }
+.refbox .i { width: 13px; height: 13px; color: var(--text-3); }
+.refbox b { font-weight: 500; color: var(--text-1); white-space: nowrap; }
+.refbox span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 气泡下面那一行：这条消息现在怎样，能做什么 */
+.what { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 10px; padding: 2px 4px 0; font-size: 12px; line-height: 18px; color: var(--text-2); }
+.what .w { display: inline-flex; align-items: center; gap: 6px; }
+.what.bad .w { color: var(--red); }
+.what .acts { display: inline-flex; gap: 10px; white-space: nowrap; }
+.what button, .gone { color: var(--blue); font-weight: 500; }
+.what button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.phone .what { font-size: 13px; }
+.phone .what button { min-height: 36px; padding: 0 4px; }
+.beside { position: absolute; right: calc(100% + 10px); bottom: 9px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 18px; color: var(--text-2); white-space: nowrap; }
+.gone { align-self: flex-end; font-size: 12px; color: var(--text-3); font-weight: 400; }
+
+/* —— 底部 —— */
+.dock { flex: none; padding: 6px 32px 14px; }
+.phone .dock { padding: 6px 10px 16px; }
+.err { margin: 0 0 8px; font-size: 13px; color: var(--red); }
+.away { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 0 6px; font-size: 12.5px; color: var(--text-2); }
+.away.bad { color: var(--red); }
+.away button { color: var(--blue); font-weight: 500; }
+.phone .away button { min-height: 36px; padding: 0 6px; }
+.composer { background: var(--fill); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px; }
+.composer:focus-within { border-color: var(--conn); }
+.composer textarea { display: block; width: 100%; border: 0; outline: 0; background: transparent; resize: none; font: 15px/24px var(--font); padding: 0; color: var(--text-1); field-sizing: content; min-height: 24px; max-height: 120px; }
+.composer textarea::placeholder { color: var(--text-3); }
+.picked { display: flex; gap: 6px; margin-top: 8px; }
+.picked:empty { display: none; }
+.picked span { font-size: 12px; padding: 2px 8px; border: 1px solid var(--conn); border-radius: 6px; background: var(--bg); }
+.under { display: flex; align-items: center; justify-content: space-between; padding: 8px 6px 0; font-size: 12px; color: var(--text-3); }
+.under button { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); }
+.under button .i { width: 14px; height: 14px; }
+.phone .composer { display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; gap: 6px; align-items: end; padding: 0; border: 0; background: none; }
+.phone .composer textarea { background: var(--fill); border-radius: 20px; padding: 7px 14px; font-size: 16px; min-height: 38px; }
+.phone .composer .rd { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--fill); color: var(--text-2); }
+.phone .composer .rd.go { background: #2a6bd1; color: #fff; }
+.phone .composer .rd.go:disabled { background: var(--fill); color: var(--text-3); }
+.phone .picked { grid-column: 1 / -1; margin: 0; }
+
+/* —— 所有状态 —— */
+.states { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; margin-top: 12px; }
+.state { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px 16px; display: flex; flex-direction: column; }
+.state h3 { font-size: 13.5px; margin: 0; }
+.state p { margin: 2px 0 14px; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+.state .demo { margin-top: auto; display: flex; flex-direction: column; gap: 4px; }
+table.cmp { border-collapse: separate; border-spacing: 0; width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 10px; }
+table.cmp th, table.cmp td { text-align: left; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 13.5px; vertical-align: top; }
+table.cmp th { background: var(--fill); font-size: 13px; font-weight: 600; }
+table.cmp tr:last-child td { border-bottom: 0; }
+@media (prefers-reduced-motion: reduce) { .ub, .pic { transition: none; } .dots i { animation: none; opacity: .6; } }
+@media (max-width: 800px) { .page { padding: 18px 12px 60px; } .col.desk { width: 100%; } .col.phone { width: 100%; max-width: 390px; } .ctrl { position: static; } .th, .dock { padding-inline: 16px; } }
+</style>
+</head>
+<body data-look="hollow">
+<div class="page">
+  <h1>按下回车就看到自己的消息</h1>
+  <p class="lede">先切换网络，再在下面任意一个输入框里打字、按回车。桌面和手机是同一个会话的两种布局，会一起变化。切到「现在」可以对比目前的表现。</p>
+
+  <div class="ctrl" id="ctrl">
+    <span class="g"><span>网络</span><span class="seg" data-key="net">
+      <button data-v="fast">正常</button><button data-v="slow">慢（3 秒）</button><button data-v="crawl">很慢（12 秒）</button><button data-v="off">断开</button><button data-v="refuse">主机报错</button></span></span>
+    <span class="g"><span>做法</span><span class="seg" data-key="mode"><button data-v="new">改后</button><button data-v="old">现在</button></span></span>
+    <span class="g"><span>Coordinator</span><span class="seg" data-key="busy"><button data-v="no">空闲</button><button data-v="yes">正忙</button></span></span>
+    <span class="g"><span>气泡</span><span class="seg" data-key="look"><button data-v="hollow">空心（推荐）</button><button data-v="dim">只变灰</button></span></span>
+    <span class="g"><span>「发送中」写在</span><span class="seg" data-key="place"><button data-v="below">气泡下面（推荐）</button><button data-v="beside">气泡左边</button></span></span>
+    <span class="g"><span>主题</span><span class="seg" data-key="theme"><button data-v="light">浅色</button><button data-v="dark">深色</button></span></span>
+    <button class="act" id="reset">清空重来</button>
+  </div>
+
+  <div class="stages">
+    <div><p class="stage-cap">桌面</p><div class="col desk" id="desk"></div></div>
+    <div><p class="stage-cap">手机</p><div class="col phone" id="phone"></div></div>
+  </div>
+  <p class="note">正式版本断开 2 分钟后停止自动发送，原型里缩短成 20 秒。往上翻一段再发送，可以看到输入框上方的提示。</p>
+
+  <h2>一条消息会经过的状态</h2>
+  <p class="lede">上面的「气泡」和「发送中」两个选项在这里也生效。</p>
+  <div class="states" id="states"></div>
+
+  <h2>和现在的区别</h2>
+  <table class="cmp">
+    <tr><th style="width:24%">情况</th><th style="width:36%">现在</th><th>改后</th></tr>
+    <tr><td>按下回车，还没收到确认</td><td>输入框空了，消息哪里都看不到</td><td>消息立刻出现在会话末尾，空心灰字，超过 0.6 秒写「发送中」</td></tr>
+    <tr><td>上一条没确认，又发一条</td><td>按回车没有反应，也不说原因</td><td>照样出现，排在后面，按顺序一条条发</td></tr>
+    <tr><td>发送途中断网</td><td>原话回到输入框，提示「不确定送到没有」，要自己判断是否重发</td><td>消息留在原处，恢复后自动接着发，不会出现两条</td></tr>
+    <tr><td>最后没发出去</td><td>原话回到输入框，和新写的字接在一起</td><td>消息留在原处，标红并写明原因，可以重试，也可以放回输入框修改</td></tr>
+    <tr><td>没发出去时刷新页面</td><td>原话丢失</td><td>还在原处</td></tr>
+  </table>
+</div>
+
+<script>
+const LIMIT = 20000, WORDS_AFTER = 600, SLOW_AFTER = 8000;
+const LATENCY = { fast: 90, slow: 3000, crawl: 12000, refuse: 500 };
+const S = { net: 'slow', mode: 'new', busy: 'no', look: 'hollow', place: 'below', theme: 'light' };
+const svg = (d) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  plus: svg('<path d="M5 12h14"/><path d="M12 5v14"/>'),
+  up: svg('<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>'),
+  back: svg('<path d="m9 17-5-5 5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>'),
+  bot: svg('<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M9 13v2"/><path d="M15 13v2"/>'),
+};
+const DOTS = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+const el = (cls, html = '', tag = 'div') => { const n = document.createElement(tag); n.className = cls; n.innerHTML = html; return n; };
+
+/** 这条消息现在怎样：写什么、什么颜色、能做什么 */
+function said(m, now = Date.now()) {
+  if (m.fixed) return m.fixed;
+  if (m.status === 'failed') return { text: m.why, bad: true, acts: ['retry', 'back'] };
+  if (m.status === 'queued') return { text: '', acts: ['cancel'] };
+  if (m.status !== 'pending') return null;
+  if (outbox()[0] !== m) return { text: '等上一条发出', acts: ['back'] };
+  if (S.net === 'off') return { text: '连接断开，恢复后自动发送', acts: m.left ? [] : ['back'] };
+  const waited = now - m.t0;
+  if (waited > SLOW_AFTER) return { text: '网络较慢，还在发送', dots: true, acts: [] };
+  return waited > WORDS_AFTER ? { text: '发送中', dots: true, short: true, acts: [] } : null;
+}
+const ACTS = { retry: '重试', back: '放回输入框', cancel: '取消发送' };
+
+function paint(node, m) {
+  const pending = m.status === 'pending', failed = m.status === 'failed';
+  node.classList.toggle('pending', pending);
+  node.classList.toggle('failed', failed);
+  const w = said(m), beside = w && w.short && S.place === 'beside';
+  const key = JSON.stringify([w, beside]);
+  if (node.dataset.key === key) return;
+  node.dataset.key = key;
+  node.querySelector('.beside')?.remove();
+  node.querySelector('.what')?.remove();
+  if (!w || (!w.text && !w.acts.length)) return;
+  const words = `${w.dots ? DOTS : ''}${w.text}`;
+  if (beside) return void node.querySelector('.ub-at').prepend(el('beside', words, 'span'));
+  const line = el(`what${w.bad ? ' bad' : ''}`, w.text ? `<span class="w">${words}</span>` : '');
+  line.setAttribute('role', w.bad ? 'alert' : 'status');
+  const acts = el('acts', '', 'span');
+  for (const act of w.acts) {
+    const b = el('', ACTS[act], 'button');
+    b.type = 'button';
+    b.onclick = () => !m.fixed && DO[act](m);
+    acts.append(b);
+  }
+  if (w.acts.length) line.append(acts);
+  node.append(line);
+}
+function bubble(m) {
+  const node = el('ub-wrap');
+  if (m.text) { const at = el('ub-at'), ub = el('ub'); ub.textContent = m.text; at.append(ub); node.append(at); }
+  if (m.file) node.append(el('tiles', `<span class="tile"><span class="pic"></span><span class="nm">${m.file}</span></span>`));
+  if (m.reply) node.append(el('refbox', `${ICON.back}<b>${m.reply[0]}：</b><span>${m.reply[1]}</span>`));
+  if (!m.text && m.file) node.prepend(el('ub-at'));
+  paint(node, m);
+  return node;
+}
+
+/* —— 会话 —— */
+let msgs = [], turn = null, timer, n = 0, oldBusy = false, oldError = '';
+const outbox = () => msgs.filter((m) => m.status === 'pending' || m.status === 'failed');
+const HISTORY = [
+  ['new', 'mine', '搜索结果里希望能看到是哪个 Worker 写的'],
+  ['', 'row', `${ICON.bot}<span class="t">创建 <b>search-web</b></span>`],
+  ['', 'reply', '<p>已经交给 search-web。它会在每条结果前面加上 Worker 的名字，点名字可以打开对应的会话。</p><p>顺便确认了一下：结果按时间排，最新的在最前面，这一点没有变。</p>'],
+  ['new', 'row', `${svg('<path d="m15 10 5 5-5 5"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>')}<span class="t"><b>search-web</b>　名字加好了，窄屏上会折成两行，截图在附件里</span>`],
+  ['', 'reply', '<p>名字已经加上，测试通过。手机宽度下名字和时间会折成两行，不影响点按。</p><p>如果你更想保持一行，可以只在手机上省略时间，要改的话告诉我。</p>'],
+];
+class View {
+  constructor(id, phone) {
+    this.phone = phone;
+    this.root = document.getElementById(id);
+    this.root.innerHTML = `<div class="head">搜索改版 <span class="st"></span></div><div class="conn">连接断开，正在重新连接…</div>
+      <div class="scroll"><div class="th"></div></div>
+      <div class="dock"><div class="slot"></div>
+        <div class="composer">${phone ? `<div class="picked"></div><button class="rd att" aria-label="加附件">${ICON.plus}</button>` : ''}
+          <textarea rows="1" aria-label="对 Coordinator 说" placeholder="${phone ? '对 Coordinator 说…' : '说要做的事，或者问进展'}"></textarea>
+          ${phone ? `<button class="rd go" aria-label="发送消息">${ICON.up}</button>` : '<div class="picked"></div>'}</div>
+        ${phone ? '' : `<div class="under"><span>Enter 发送，Shift+Enter 换行</span><button class="att">${ICON.plus}添加附件</button></div>`}</div>`;
+    this.q = (s) => this.root.querySelector(s);
+    this.scroll = this.q('.scroll'); this.th = this.q('.th'); this.input = this.q('textarea');
+    this.file = null; this.nodes = new Map(); this.follow = true;
+    this.scroll.addEventListener('scroll', () => { this.follow = this.scroll.scrollHeight - this.scroll.scrollTop - this.scroll.clientHeight < 24; this.away(); });
+    this.input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229 || phone) return;
+      e.preventDefault(); if (!e.repeat) this.send();
+    });
+    this.input.addEventListener('input', () => this.ready());
+    this.q('.att').onclick = () => { this.file = this.file ? null : '截图 1.png'; this.ready(); this.input.focus(); };
+    if (phone) this.q('.go').onclick = () => { this.send(); this.input.focus(); };
+    this.clear();
+  }
+  clear() {
+    this.nodes.clear(); this.th.replaceChildren();
+    for (const [gap, kind, html] of HISTORY) this.th.append(kind === 'mine' ? Object.assign(bubble({ text: html, status: 'sent' }), { className: `ub-wrap ${gap}` }) : el(`${kind} ${gap}`, html));
+    this.follow = true; this.ready();
+  }
+  ready() {
+    this.q('.picked').innerHTML = this.file ? `<span>${this.file}</span>` : '';
+    if (this.phone) this.q('.go').disabled = !this.input.value.trim() && !this.file;
+  }
+  send() {
+    const text = this.input.value;
+    if (!text.trim() && !this.file) return;
+    if (S.mode === 'old' && oldBusy) return;
+    const file = this.file;
+    this.input.value = ''; this.file = null; this.ready();
+    (S.mode === 'old' ? sendOld : sendNew)({ id: ++n, text, file, t0: Date.now(), from: this });
+  }
+  putBack(m) {
+    this.input.value = m.text + (m.text && this.input.value ? '\n' : '') + this.input.value;
+    this.file ??= m.file; this.ready(); this.input.focus();
+  }
+  node(key, make) { let k = this.nodes.get(key); if (!k) this.nodes.set(key, (k = make())); return k; }
+  draw() {
+    // 气泡一直是同一个元素，从空心到填实才有过渡；说明行和回复插在它们之间
+    const want = []; let group;
+    const put = (key, make, gap) => { const k = this.node(key, make); k.classList.remove('new', 'near'); if (gap) k.classList.add(gap); want.push(k); return k; };
+    const queued = msgs.filter((m) => m.status === 'queued'), out = outbox();
+    for (const m of msgs) {
+      if (m.status !== 'sent' && m.status !== 'gone') continue;
+      const first = m.turn !== group; group = m.turn;
+      if (m.status === 'gone') put(`g${m.id}`, () => el('gone', '已取消 1 条消息'), 'near');
+      else paint(put(`m${m.id}`, () => bubble(m), first ? 'new' : 'near'), m);
+      if (m.last) {
+        if (m.turn.reply) put(`r${m.id}`, () => el('reply', `<p>${m.turn.reply}</p>`));
+        else put(`l${m.id}`, () => el('live', `${DOTS}处理中`));
+      }
+    }
+    if (S.busy === 'yes' && !turn) put('hold', () => el('live', `${DOTS}处理中`));
+    if (queued.length) put('cap', () => el('cap', '排着，这一轮做完一起送给 Coordinator'), 'new');
+    queued.forEach((m) => paint(put(`m${m.id}`, () => bubble(m), 'near'), m));
+    out.forEach((m, i) => paint(put(`m${m.id}`, () => bubble(m), i || queued.length ? 'near' : 'new'), m));
+    const base = HISTORY.length, th = this.th;
+    for (const k of [...th.children].slice(base)) if (!want.includes(k)) k.remove();
+    want.forEach((k, i) => { if (th.children[base + i] !== k) th.insertBefore(k, th.children[base + i] ?? null); });
+    this.root.classList.toggle('off', S.net === 'off');
+    this.q('.st').textContent = turn || S.busy === 'yes' ? '处理中' : '空闲';
+    if (this.follow) this.scroll.scrollTop = this.scroll.scrollHeight;
+    this.away();
+  }
+  /** 往上翻着时，发送中或没发出去的那条不在眼前，在输入框上面说一句 */
+  away() {
+    const slot = this.q('.slot'), out = outbox();
+    const bad = out.find((m) => m.status === 'failed'), m = bad ?? out[0];
+    const node = m && this.nodes.get(`m${m.id}`);
+    const hidden = node?.isConnected && node.getBoundingClientRect().top > this.scroll.getBoundingClientRect().bottom - 20;
+    const words = S.mode === 'old' ? oldError && `<p class="err">${oldError}</p>`
+      : hidden ? `<div class="away${bad ? ' bad' : ''}">${bad ? '有消息没发出去' : `${DOTS}${out.length} 条消息发送中`}<button type="button">查看</button></div>` : '';
+    if (slot.dataset.key === words) return;
+    slot.dataset.key = words; slot.innerHTML = words || '';
+    slot.querySelector('button')?.addEventListener('click', () => this.scroll.scrollTo({ top: this.scroll.scrollHeight, behavior: 'smooth' }));
+  }
+}
+
+/* —— 改后：先出现，再按顺序一条条发 —— */
+function sendNew(m) { msgs.push(Object.assign(m, { status: 'pending', left: false })); pump(); draw(); }
+function pump() {
+  const m = outbox()[0];
+  if (!m || m.status === 'failed' || timer || S.net === 'off') return;
+  m.left = true;
+  timer = setTimeout(() => {
+    timer = undefined;
+    if (S.net === 'refuse') Object.assign(m, { status: 'failed', why: '没发出去：主机出错了' });
+    else took(m);
+    pump(); draw();
+  }, LATENCY[S.net]);
+}
+function took(m) { m.status = 'queued'; if (!turn && S.busy === 'no') begin(); }
+function begin() {
+  const batch = msgs.filter((m) => m.status === 'queued');
+  if (!batch.length) return;
+  const t = (turn = { reply: null });
+  for (const m of batch) Object.assign(m, { status: 'sent', turn: t });
+  batch.at(-1).last = true;
+  setTimeout(() => { if (turn !== t) return; t.reply = '收到，我接着处理，有结果再告诉你。'; turn = null; if (S.busy === 'no') begin(); draw(); }, 2600);
+}
+const DO = {
+  retry(m) { Object.assign(m, { status: 'pending', t0: Date.now() }); pump(); draw(); },
+  back(m) { msgs = msgs.filter((x) => x !== m); m.from.putBack(m); pump(); draw(); },
+  cancel(m) { Object.assign(m, { status: 'gone', turn: null }); draw(); },
+};
+
+/* —— 现在：确认之前什么都看不到 —— */
+function sendOld(m) {
+  oldBusy = true; oldError = ''; draw();
+  setTimeout(() => {
+    oldBusy = false;
+    if (S.net === 'off' || S.net === 'refuse') {
+      oldError = S.net === 'off' ? '不确定送到没有，原稿还在。Thread 里没出现再发：连不上 Server' : '没发出去，原稿还在：主机出错了';
+      m.from.putBack(m);
+    } else { msgs.push(m); took(m); }
+    draw();
+  }, S.net === 'off' ? 300 : LATENCY[S.net]);
+}
+
+/* —— 所有状态，不会动的 —— */
+const T = '把手机上的时间也省掉，保持一行';
+const STATES = [
+  ['刚按下回车', '0.6 秒以内。网络正常时直接从这里变成填实，不会闪出文字。', { status: 'pending' }, null],
+  ['发送中', '超过 0.6 秒还没收到确认。', { status: 'pending' }, { text: '发送中', dots: true, short: true, acts: [] }],
+  ['网络较慢', '超过 8 秒，仍在自动尝试。', { status: 'pending' }, { text: '网络较慢，还在发送', dots: true, acts: [] }],
+  ['连接断开', '恢复后自动发送。确定还没发出去的，可以放回输入框。', { status: 'pending' }, { text: '连接断开，恢复后自动发送', acts: ['back'] }],
+  ['前一条还没发出', '按先后顺序发，后一条等前一条。', { status: 'pending' }, { text: '等上一条发出', acts: ['back'] }],
+  ['主机已收到，Coordinator 正忙', '气泡填实。从这里开始和现在一样。', { status: 'queued', cap: '排着，这一轮做完一起送给 Coordinator' }, { text: '', acts: ['cancel'] }],
+  ['没发出去：被拒绝', '写明主机给的原因。后面排队的消息先停下。', { status: 'failed' }, { text: '没发出去：主机出错了', bad: true, acts: ['retry', 'back'] }],
+  ['没发出去：断开超过 2 分钟', '不再自动发送，免得过时的话突然发出去。', { status: 'failed' }, { text: '没发出去：断开超过 2 分钟', bad: true, acts: ['retry', 'back'] }],
+  ['不确定送到没有', '已经交给网络，但 2 分钟没收到确认。重试不会出现两条。', { status: 'failed' }, { text: '2 分钟没收到确认，可能已经送到', bad: true, acts: ['retry', 'back'] }],
+  ['带附件，回复某条消息', '附件用本地的预览图，和文字一起出现。', { status: 'pending', file: '截图 1.png', reply: ['回复 search-web', '名字加好了，窄屏上会折成两行'] }, { text: '发送中', dots: true, short: true, acts: [] }],
+];
+function drawStates() {
+  document.getElementById('states').replaceChildren(...STATES.map(([title, about, m, fixed]) => {
+    const card = el('state', `<h3>${title}</h3><p>${about}</p>`), demo = el('demo');
+    if (m.cap) demo.append(el('cap', m.cap));
+    demo.append(bubble({ text: T, ...m, fixed: fixed ?? { text: '', acts: [] } }));
+    card.append(demo);
+    return card;
+  }));
+}
+
+const views = [new View('desk', false), new View('phone', true)];
+const draw = () => views.forEach((v) => v.draw());
+function reset() { clearTimeout(timer); timer = undefined; msgs = []; turn = null; oldBusy = false; oldError = ''; views.forEach((v) => v.clear()); draw(); }
+function set(key, value) {
+  S[key] = value;
+  document.querySelectorAll(`[data-key="${key}"] button`).forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === value));
+  document.body.dataset.look = S.look;
+  document.documentElement.dataset.theme = S.theme;
+  if (key === 'net' && timer) { clearTimeout(timer); timer = undefined; }
+  if (key === 'busy' && value === 'no' && !turn) begin();
+  if (key === 'mode') return reset();
+  if (key === 'place' || key === 'look') drawStates();
+  pump(); draw();
+}
+document.getElementById('ctrl').addEventListener('click', (e) => { const b = e.target.closest('.seg button'); if (b) set(b.parentElement.dataset.key, b.dataset.v); });
+document.getElementById('reset').onclick = reset;
+setInterval(() => {
+  const m = outbox()[0];
+  if (m?.status === 'pending' && S.net === 'off' && Date.now() - m.t0 > LIMIT)
+    Object.assign(m, { status: 'failed', why: m.left ? '2 分钟没收到确认，可能已经送到' : '没发出去：断开超过 2 分钟' });
+  if (outbox().length) draw();
+}, 200);
+for (const key of Object.keys(S)) set(key, S[key]);
+drawStates();
+</script>
+</body>
+</html>

@@ -69,12 +69,11 @@ it('只有正文、附件未变化才可主动保留输入，依赖由独立区�
   expect(draft.description).toBe('  我写的\n');
 });
 
-it('依赖来自同项目，去掉自身、已选，允许已关；去掉后可重新选择', () => {
+it('可选的依赖去掉自身、已选，允许已关；去掉后可重新选择', () => {
   const rows = [
     issue,
     { ...issue, id: 'b' },
     { ...issue, id: 'c', state: 'done', number: 238, title: 'Web 断线' },
-    { ...issue, projectId: 'other', id: 'd' },
   ];
   expect(dependencyChoices(rows, issue, ['b']).map((i) => i.id)).toEqual(['c']);
   expect(dependencyChoices(rows, issue, []).map((i) => i.id)).toEqual(['b', 'c']);

@@ -29,3 +29,15 @@ export function resolvePath(path: string, base: PathBase): string | null {
 export function baseName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
 }
+
+/** Lexical check only. The main file path has already been resolved on the device's path base. */
+export function insideFileDirectory(main: string, reference: string): boolean {
+  return artifactRelativePath(main, main, reference) !== null;
+}
+
+/** Resolve a link against the document containing it, scoped to the main document's directory. */
+export function artifactRelativePath(main: string, source: string, reference: string): string | null {
+  const root = main.slice(0, main.lastIndexOf('/') + 1);
+  const resolved = resolvePath(reference, { cwd: source.slice(0, source.lastIndexOf('/') + 1) });
+  return resolved?.startsWith(root) ? resolved.slice(root.length) : null;
+}

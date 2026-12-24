@@ -68,6 +68,7 @@ describe('vibenchPaths', () => {
       agy: '/Users/me/.vibench/agy',
       agyAgents: '/Users/me/.vibench/agy-agents',
       coordinators: '/Users/me/.vibench/coordinators',
+      deviceBinaries: '/Users/me/.vibench/device-binaries',
     });
   });
 

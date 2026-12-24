@@ -4,7 +4,8 @@ export type { IssueFields } from './issue-sessions/drafts.ts';
 import { runOf } from './issue-sessions/runs.ts';
 import { checkEditRevision, issueChanged, revisionOf } from './issues/changes.ts';
 import { issueView, listByProject } from './issue-views/issue.ts';
-import type { AttachmentUpload, IssueCreator, IssuePreviewInput, IssuePreview, SubmissionList } from '@vibench/http';
+import { listRefs } from './issue-views/refs.ts';
+import type { AttachmentUpload, IssueCreator, IssuePreviewInput, IssuePreview, IssueRef, SubmissionList } from '@vibench/http';
 import { stageUpload, type UploadInput } from './issues/attachments.ts';
 import { eq } from 'drizzle-orm';
 import type { WebEventBus } from '../bus.ts';
@@ -54,6 +55,10 @@ export class IssueService {
 
   listByProject(projectId: string): IssueView[] {
     return listByProject(this.db, projectId);
+  }
+
+  listRefs(projectId: string): IssueRef[] {
+    return listRefs(this.db, projectId);
   }
 
   get(issueId: string): IssueView {

@@ -12,6 +12,7 @@ import { describe, test } from 'node:test';
 import { SESSION_MARKERS } from '../../apps/cli/src/admin/commands.ts';
 import { BUILDER_IMPORTS, RELAY_COPIED, RELAY_SOURCE } from '../hosted/relay-changes.ts';
 import { fixtureRepo, scratch, write } from './release-fixture.ts';
+import { WORKSPACE } from './relay-workspace.ts';
 
 const SCRIPT = join(import.meta.dirname, '../../deploy_all.sh');
 const HOST = 'vibench-hosted';
@@ -38,140 +39,6 @@ type T = { after(fn: () => void): void };
 const FAKE = join(import.meta.dirname, 'fake-deploy-tool');
 /** The real analysis deploy_all.sh runs to decide on the relay, linked into the throwaway repository. */
 const RELAY_CHANGES = join(import.meta.dirname, '../hosted/relay-changes.ts');
-
-/**
- * A small workspace shaped like the real one, for the relay's analysis: the relay imports one file of
- * packages/connection, a constant of version.ts (the real relay does not; here it shows that only what the bundle
- * uses counts), zod and drizzle-orm. The lockfile has a peer (bun-types) with its own dependency, and another
- * package's dependency (left-pad).
- */
-const WORKSPACE: Record<string, string> = {
-  'apps/web/package.json': JSON.stringify({
-    name: '@vibench/web',
-    dependencies: { '@vibench/work-report': 'workspace:*', '@vibench/connection': 'workspace:*' },
-  }),
-  'packages/work-report/package.json': JSON.stringify({
-    name: '@vibench/work-report',
-    dependencies: { '@vibench/format': 'workspace:*' },
-  }),
-  'packages/formatter/package.json': JSON.stringify({ name: '@vibench/format' }),
-  'pnpm-workspace.yaml': 'packages:\n  - "packages/*"\n  - "apps/*"\n',
-  'apps/relay/package.json': JSON.stringify({
-    name: '@vibench/relay',
-    type: 'module',
-    dependencies: { '@vibench/connection': 'workspace:*', 'drizzle-orm': '1.0.0', zod: '^4.6.5' },
-  }),
-  'apps/relay/src/main.ts': [
-    "import { sql } from 'drizzle-orm';",
-    "import { z } from 'zod';",
-    "import { RELAY_RECORD_MAX_BYTES } from '@vibench/connection/relay';",
-    "import { TUNNEL_VERSION } from '@vibench/connection/version';",
-    '// limits',
-    'export const limits = z.object({ max: z.number().max(RELAY_RECORD_MAX_BYTES) });',
-    'console.log(sql, TUNNEL_VERSION, limits);',
-    '',
-  ].join('\n'),
-  'apps/relay/drizzle/0001_init/migration.sql': 'CREATE TABLE hosts (id text);\n',
-  'deploy/hosted/cli.ts': "const nodeVersion = '24.18.0';\n",
-  'packages/connection/package.json': JSON.stringify({
-    name: '@vibench/connection',
-    type: 'module',
-    exports: { './relay': './src/relay.ts', './version': './src/version.ts' },
-    dependencies: { '@vibench/http': 'workspace:*', zod: '^4.6.5' },
-  }),
-  'packages/connection/src/relay.ts': 'export const RELAY_RECORD_MAX_BYTES = 65536;\n',
-  'packages/connection/src/version.ts': [
-    "import type { VersionInfo } from '@vibench/http';",
-    'export const API_VERSION = 47;',
-    'export const TUNNEL_VERSION = 1;',
-    'export const info = (v: VersionInfo) => v;',
-    '',
-  ].join('\n'),
-  'packages/http/package.json': JSON.stringify({ name: '@vibench/http', type: 'module', exports: { '.': './src/index.ts' } }),
-  'packages/http/src/index.ts': 'export type VersionInfo = { apiVersion: number };\n',
-  'pnpm-lock.yaml': `lockfileVersion: '9.0'
-
-importers:
-
-  .:
-    devDependencies:
-      esbuild:
-        specifier: 0.28.2
-        version: 0.28.2
-
-  apps/relay:
-    dependencies:
-      '@vibench/connection':
-        specifier: workspace:*
-        version: link:../../packages/connection
-      drizzle-orm:
-        specifier: 1.0.0
-        version: 1.0.0(bun-types@1.4.2)(zod@4.6.5)
-      zod:
-        specifier: ^4.6.5
-        version: 4.6.5
-
-  apps/web:
-    dependencies:
-      left-pad:
-        specifier: ^1.3.0
-        version: 1.3.0
-
-  packages/connection:
-    dependencies:
-      '@vibench/http':
-        specifier: workspace:*
-        version: link:../http
-      zod:
-        specifier: ^4.6.5
-        version: 4.6.5
-
-packages:
-
-  '@types/node@26.6.3':
-    resolution: {integrity: sha512-a}
-
-  bun-types@1.4.2:
-    resolution: {integrity: sha512-b}
-
-  esbuild@0.28.2:
-    resolution: {integrity: sha512-f}
-
-  drizzle-orm@1.0.0:
-    resolution: {integrity: sha512-c}
-    peerDependencies:
-      bun-types: '*'
-      zod: ^3.25.0 || ^4.0.0
-    peerDependenciesMeta:
-      bun-types:
-        optional: true
-
-  left-pad@1.3.0:
-    resolution: {integrity: sha512-d}
-
-  zod@4.6.5:
-    resolution: {integrity: sha512-e}
-
-snapshots:
-
-  '@types/node@26.6.3': {}
-
-  bun-types@1.4.2:
-    dependencies:
-      '@types/node': 26.6.3
-
-  drizzle-orm@1.0.0(bun-types@1.4.2)(zod@4.6.5):
-    optionalDependencies:
-      bun-types: 1.4.2
-      zod: 4.6.5
-
-  esbuild@0.28.2: {}
-
-  left-pad@1.3.0: {}
-
-  zod@4.6.5: {}
-`,
-};
 
 const exec = promisify(execFile);
 async function world(t: T) {
@@ -605,8 +472,64 @@ test('a release builds the package after the relay and the Web, then upgrades li
     `pnpm -s hosted status --profile nightly --host ${HOST}`,
   ]);
   assert.equal(readFileSync(join(w.state, 'release-identity'), 'utf8'), IDENTITY);
+  // Another local build in the meantime removes older packages, but none that is open (deploy/release/tidy.ts).
+  assert.notEqual(readFileSync(join(w.state, 'package-open'), 'utf8'), '', 'deploy_all.sh has the package open');
   assert.match(r.stdout, new RegExp(`中转 +${w.short(w.base)} → ${w.short(head)}（代码：apps/relay/src/main\\.ts；`));
   assert.match(r.stdout, new RegExp(`live +\\{"version":"0\\.19\\.0-local\\.202611140900","build":"${head}"\\}`));
+});
+
+test('the plan names the device programs of the commit, and live is upgraded only with all of them built', async (t) => {
+  const w = await world(t);
+  const platforms = ['darwin-x64', 'linux-arm64', 'linux-x64'];
+  const scripts = Object.fromEntries(['', ...platforms, 'test-break'].map((name) => [`build:${name}`, 'bun']));
+  w.write('apps/cli/package.json', JSON.stringify({ name: '@vibench/cli', scripts }));
+  const head = await w.commit('device programs');
+  w.online({ relay: head, hosted: head, live: w.base });
+  const dry = await w.run(['--dry-run']);
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.match(dry.stdout, /live 带上的设备程序：darwin-x64、linux-arm64、linux-x64（/);
+  assert.match(dry.stdout, /darwin-x64 打包前先试运行，没通过就不带它/);
+  assert.deepEqual(dry.calls, QUERIES);
+
+  const files = ['dispatcher', 'cli'].flatMap((program) =>
+    platforms.map((platform) => join(w.root, `vibench-${program}-0.19.0-${platform}`)),
+  );
+  const built = (listed: string[]) => writeFileSync(join(w.state, 'devices'), JSON.stringify(listed));
+  const refused = async (reason: RegExp) => {
+    const r = await w.run(['--yes']);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, reason);
+    assert.ok(!r.calls.some((call) => call.startsWith('vibench upgrade')), r.calls.join('\n'));
+  };
+  for (const file of files) writeFileSync(file, 'program');
+  built(files.slice(1));
+  await refused(/设备程序.*5 个.*6 个/);
+  built(files);
+  rmSync(files[2]!);
+  await refused(new RegExp(`设备程序.*${files[2]}`));
+  writeFileSync(files[2]!, 'program');
+  const r = await w.run(['--yes']);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  for (const file of files) assert.ok(r.stdout.includes(`设备程序：${file}`));
+  assert.ok(r.calls.includes(`vibench upgrade --from ${w.repo}/tmp/releases/vibench/${ARCHIVE} --yes`));
+
+  // Those for an Intel Mac did not run: the build says so, and live goes up without them.
+  w.online({ relay: head, hosted: head, live: w.base });
+  writeFileSync(join(w.state, 'left-out'), '["darwin-x64"]');
+  await refused(/设备程序.*6 个.*4 个/);
+  built(files.filter((file) => !file.endsWith('darwin-x64')));
+  const fewer = await w.run(['--yes']);
+  assert.equal(fewer.status, 0, fewer.stderr + fewer.stdout);
+  assert.match(fewer.stdout, /没有带上的设备程序：darwin-x64，试运行没有通过/);
+  assert.ok(fewer.calls.some((call) => call.startsWith('vibench upgrade --from ')));
+
+  // A commit from before there were any.
+  w.write('apps/cli/package.json', JSON.stringify({ name: '@vibench/cli', scripts: { build: 'bun' } }));
+  await w.commit('none');
+  w.online({ relay: head, hosted: head, live: head });
+  const without = await w.run(['--dry-run']);
+  assert.match(without.stdout, /live +\S+ →/);
+  assert.doesNotMatch(without.stdout, /设备程序/);
 });
 
 test('a hosted archive unreadable by other users stops the release before relay deploy and live upgrade', async (t) => {

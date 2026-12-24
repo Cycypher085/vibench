@@ -1,7 +1,7 @@
 ---
 title: 术语表
 summary: 界面上这个词是什么意思
-order: 10
+order: 11
 group: 查阅
 ---
 
@@ -35,7 +35,7 @@ Claude Code、Codex、Antigravity 这类 Agent 的命令行程序。Vibench 里�
 
 ## 一件活里的东西
 
-<!-- 意图：Coordinator 工作页上看到的几样。左栏的分区名是英文：Status、Flags、Tasks、Decisions、Artifacts；中间的对话没有可见的标题（facts: U-work-1）。词条名用界面上的英文分区名，括号里给中文说法。 -->
+<!-- 意图：Coordinator 工作页上看到的几样。左栏的分区名是英文：Status、Flags、Questions、Tasks、Decisions、Artifacts；中间的对话没有可见的标题（facts: U-work-1）。词条名用界面上的英文分区名，括号里给中文说法。 -->
 
 ### Task
 <!-- 事实：能交给 Worker 的一件事，编号 T1、T2……；建好以后内容不改，要改就另建一个；面板与状态详述见 coordinator-ui.md（foundation 00-terms.md Task） -->
@@ -43,7 +43,7 @@ Claude Code、Codex、Antigravity 这类 Agent 的命令行程序。Vibench 里�
 
 ### 提问、答题面板
 <!-- 事实：Coordinator 要你定的事，编号 Q1、Q2……，一次攒成一组问；答题面板操作见 coordinator-ui.md（foundation 00-terms.md Question group；D302、D303） -->
-Coordinator 要你定夺的事，编号 `Q1`、`Q2`……，会攒成一组一次问完；答题面板是你集中回答这组问题的地方。提问条和答题面板的用法见[Coordinator 界面 · 提问条与答题面板](coordinator-ui.md#提问条与答题面板)。
+Coordinator 要你定夺的事，编号 `Q1`、`Q2`……，会攒成一组一次问完；答题面板是你集中回答这组问题的地方。问过的问题都列在左栏的 `Questions` 里，答完以后也能回来看。提问条和答题面板的用法见[Coordinator 界面 · 提问条与答题面板](coordinator-ui.md#提问条与答题面板)。
 
 ### Decision（决定）
 <!-- 事实：你在对话里定下、之后要照着做的事，编号 D1、D2……（foundation 00-terms.md Decision；facts: U-work-1） -->
@@ -56,6 +56,14 @@ Coordinator 觉得你迟早要知道的事，或者只能由你动手做的操�
 ### Artifact
 <!-- 事实：Worker 交上来给你看的文件，编号带版本如 A3-1，交了就不改，再交是下一版（foundation 00-terms.md Artifact；kb/docs/glossary.md「Coordinator」Artifact 一行） -->
 Worker 交上来给你看的文件（方案、报告、设计稿、截图等），编号带版本（如 `A3-1`），交了就不改，再交就是下一版。分组和文件查看器见[Coordinator 界面 · Artifacts](coordinator-ui.md#artifacts交上来的文件)。
+
+### 审阅、LGTM、搁置
+<!-- 事实：coordinator-ui.md「审阅文件」；LGTM 是 Looks Good To Me 的缩写 -->
+Coordinator 请你看一份文件，等你表态。`LGTM`（Looks Good To Me）表示同意，可以照着做；也可以写意见让它改；「搁置」表示先不看，不算同意，等这份文件的工作会先停着。见[Coordinator 界面 · 审阅文件](coordinator-ui.md#审阅文件)。
+
+### 验收页
+<!-- 事实：coordinator-ui.md「验收页」 -->
+Worker 做完一件你能看到效果的 Task 后交的一页说明：现在有什么不同，哪些没做到、没验到，哪些要你看。见[Coordinator 界面 · 验收页](coordinator-ui.md#验收页)。
 
 ### Status（现状）
 <!-- 事实：这个 Coordinator 的目标、做到哪了、接下来做什么，由 Coordinator 写（foundation 00-terms.md Status；facts: U-work-1） -->
@@ -104,6 +112,10 @@ Vibench 的首页，把所有项目里「等你处理」的事、正在做的 Co
 <!-- 事实：设备是一台运行 Vibench 后台服务的 Mac；主机是装了 Vibench、你登录的那台（kb/docs/glossary.md「容易混的词」设备、主设备、主机；只写用户需要的一层，不讲后台程序各自的名字） -->
 主机是装了 Vibench、你登录的那台 Mac；设备是一台运行 Vibench 后台服务的 Mac（单台 Mac 使用时指的就是同一台）。从右上角菜单进「设备」可以查看状态和系统授权。
 
+### 账号
+<!-- 事实：vibench setup 第 1 步在终端里设，存在这台 Mac 的库里，一台 Mac 一个账号（apps/cli/src/admin/setup.ts 的 account；apps/server/src/auth/service.ts 的 setUserHash；facts: C-setup-1、P4） -->
+登录 Vibench 网页用的用户名和密码，安装时在 Mac 的终端里设。它只保存在那台 Mac 上，一台 Mac 一个账号，不是云端账号，换一台 Mac 要另设一组。忘了可以在终端里查用户名、重设密码，见[忘了用户名或密码](troubleshooting.md#忘了用户名或密码)。
+
 ### 中转
 <!-- 事实：relay.vibench.dev，手机连回 Mac 时经过它；它只原样转发加密的数据，看不到内容（kb/docs/glossary.md「中转与托管 Web」；facts: P3） -->
 `relay.vibench.dev`，手机连回 Mac 时经过的服务器。它只原样转发端到端加密后的数据，看不到内容，详见[隐私与数据](privacy.md#中转看得到什么)。
@@ -123,6 +135,11 @@ Vibench {version} 中让 Mac 加入官方中转的凭证，首次使用须在 7 
 ### 通行密钥
 <!-- 事实：手机登录 Vibench 的方式，扫码配对时在手机上登记；Mac 上的浏览器用你设的密码登录（kb/docs/glossary.md「中转与托管 Web」通行密钥、本机入口；facts: P4） -->
 手机登录 Vibench 的方式，扫码配对时在手机上登记；Mac 上的浏览器用你在终端里设的用户名和密码登录。
+
+### 命令行客户端
+<!-- 事实：会话外使用、由账号批准的 vibench 命令行；vibench login 打印验证码和批准链接，不问用户名和密码（kb/docs/glossary.md「命令行客户端」；apps/cli/src/client-args.ts、login.ts） -->
+<!-- 事实：权限只读、读 + 创建、读 + 创建 + 启动，在「登录与通知」页改名、改权限、撤销（apps/web/src/lib/cli-clients.ts；features/account/CliClientSection.tsx） -->
+在终端里让 Agent 或脚本读写 Vibench 的 `vibench` 命令行，比如看项目和 Issue、新建 Issue。运行 `vibench login` 会打印验证码和链接，在 Vibench 网页上批准后才能用；已批准的列在「登录与通知」页，可以改权限或撤销。它不是用来登录网页的，也不问用户名和密码；只用网页和手机时不需要它。
 
 ## 设置和运行
 

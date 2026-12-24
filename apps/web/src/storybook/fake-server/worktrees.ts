@@ -19,7 +19,7 @@ import type {
 import { followUpSelection } from './submissions.ts';
 import { clearAttention, ended, record } from './activities.ts';
 import { agentBusy, endSession, ready, reply, resumable, settle } from './sessions.ts';
-import { apiError, isAlive, type Stage } from './stage.ts';
+import { apiError, isAlive, openedOn, type Stage } from './stage.ts';
 import { sessionRuntime } from './claude-runtime.ts';
 import { checkUnended } from './workbench.ts';
 import { checkNotQueued, placeCheck, queueUp } from './queue.ts';
@@ -390,12 +390,12 @@ function takeOver(
     provider: providerOf(input) ?? null,
     authSource: null,
     authMismatch: false,
-    model: input.model,
-    effort: input.effort ?? null,
+    ...openedOn(stage, input),
     claudeRuntime: sessionRuntime(stage, issue, input.agent),
     observedModel: null,
     usageLimit: null,
     contextUsage: null,
+    retrying: null,
     promptCacheExpiresAt: null,
     compaction: null,
     readOnly: null,

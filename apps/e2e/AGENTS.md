@@ -20,6 +20,7 @@
 | `VIBENCH_SKIP_CLAUDE_E2E=1 VIBENCH_CODEX_E2E=1 mise exec -- pnpm e2e` | 没有 Claude 额度时：不用 Agent 的检查加纯 Codex 的 C2、C3、C5 和 Codex stack。 |
 | `pnpm stack <子命令>` | 再加上 Web，起一整套环境在浏览器里走查（`kb/docs/stack.md`）。 |
 
+- **`pnpm ui-bench`** 不是检查：在 live 库的副本上量页面的快慢，不启动 Agent。用法和读法见 `kb/docs/ui-bench.md`，改 `src/ui-bench/` 之前也读它。
 - **真实 Agent 的命令花用户自己的额度**，一次只跑一组，不叠在别人的测试上。改一个场景时用 `-t` 只跑它。
 - **`VIBENCH_SKIP_CLAUDE_E2E=1`**（只认字面的 `1`）优先于 Claude 的启用开关：共用 Claude 会话的 `m1.e2e.test.ts`、普通 stack 的检查和跨 Agent 的 C1、C4 整组跳过，跳过项照常列在报告里，不拿 Codex 顶替。它不会顺带启用 Codex，也管不到 Dispatcher 包自己的真实驱动测试。这样通过不代表 Claude 的路径通过。
 - **Codex**：换一个 codex（别的安装、注入故障的包装器）在外层设 `VIBENCH_CODEX_PATH=<绝对路径>`，`pnpm e2e` 和 `pnpm stack` 都会传给 Dispatcher。跑完在总结里写明实际的 codex 版本。
@@ -31,7 +32,7 @@
 - 中转对同一地址的设备连接默认突发 5 条、每分钟 10 条（`apps/relay/src/config.ts`）。托管文件默认用 `DEVICE_RATE_RAISED` 放宽，不然一条用例里的几次重连会被限流、按退避等上十几秒；测限流本身的用例自己给限额。
 - `hosted-push.test.ts` 要完整的 Chromium（无头 shell 恒拒通知权限），新机器上先在本包运行一次 `pnpm exec playwright install chromium`。
 - **通知正在显示时不要读通知**：`getNotifications()` 在 `showNotification()` 进行中到达浏览器，Chromium 会把这条通知的记录删掉，之后再也读不到（它先列出已显示的，再删掉库里不在其中的）。投递推送后只用 `push-browser.ts` 的 `shown()` 等：它先等 worker 的打点说每条推送的 `showNotification` 都返回了才读。`deliverPush` 和 `shown()` 之间不要调 `notifications()`、`clearNotifications()`、`clickNotification()`，也不要自己轮询。超时信息里的 `trace` 是 worker 的打点（`push` 收到、`show` 读完归属并调用、`shown` 返回、`read during show` 就是这种重叠）。
-- `hosted-sandbox.test.ts` 的设计稿页面从 cdnjs 和 Google Fonts 经真实网络加载，断网时这项失败。
+- 托管检查不走真实的外网：`hosted-sandbox.test.ts` 的设计稿页面要的 cdnjs 和 Google Fonts 由 `sandbox-pages.ts` 的 `serveCdns` 代答，CSP 照样由浏览器执行。真的 CDN 通不通不在检查里。
 - 同一页面上的 CDP 会话不要 `detach()`：断开第二个会话会结束这个页面的 WebAuthn 虚拟验证器环境，页面之后再也登录不了（`push-browser.ts` 的 `deliverPush` 为此每页复用一个会话）。
 - 托管 Web 把端口写进了产物，所以一个文件只构建一次、占一组固定端口（`src/hosted/ports.ts`）；每条用例仍有自己的中转、Server 和浏览器 context，测版本的用例自己另构建。
 - `hosted-direct.test.ts` 经 Server 的 `direct set`、`direct clear` 操作每条用例自己的回环监听器。回环请求共用一个来源的 4 个匿名名额，总上限仍是 16 个。
@@ -49,7 +50,7 @@
 一次运行的全部东西都在一个系统临时目录里，不碰用户的环境。每一步的细节见实现说明「一次运行怎么搭起来」。
 
 - **Vibench 根目录是 `<临时目录>/vibench-home`**：Dispatcher 的 `VIBENCH_HOME`、编译出的 CLI（`bin/vibench`）、附件、worktree、`state_dir` 都在它下面。`startDispatcher` 和 `buildCli` 断言它在临时目录下、不是正式的 `~/.vibench`，调用方在 `env` 里给了别的就抛错。不写 `apps/cli/dist`，不用 `install-local`。
-- **Dispatcher 的 HOME 是临时的**（`agent-home/`），用户的 git、ssh 配置不进来；claude 经包装器恢复本机 HOME 来用本机的登录。所以会话的 shell 里 `~/.vibench/bin/vibench` 是真实的那一份，`check-transcripts --agent claude` 的最后一项（KI-94）查 Agent 有没有用它。stack 指定了 herdr session 时，只把这一个命名 session 的目录链接进临时 HOME，接管终端的 herdr 经包装器恢复本机 HOME（实现说明「一次运行怎么搭起来」）。
+- **Dispatcher 的 HOME 是临时的**（`agent-home/`），用户的 git、ssh 配置不进来；claude 经包装器恢复本机 HOME 来用本机的登录。所以会话的 shell 里 `~/.vibench/bin/vibench` 是真实的那一份，`check-transcripts --agent claude` 的最后一项（KI-94）查 Agent 有没有用它。codex 留在临时 HOME 里，所以用户的 `~/Library/Keychains` 链接进来，不然它启动的 Chrome 每次都让 macOS 弹「Keychain Not Found」。stack 指定了 herdr session 时，只把这一个命名 session 的目录链接进临时 HOME，接管终端的 herdr 经包装器恢复本机 HOME（实现说明「一次运行怎么搭起来」）。
 - **子进程不继承外层的 `CLAUDE*`、`VIBENCH_*`、`VITEST*`、`NODE_ENV`、`TEST`**（`src/run.ts` 的 `isForeign`），就像从终端直接启动。要传给子进程的变量在启动处显式给；现在的例外只有 `VIBENCH_CODEX_PATH` 和代理。
 - **Agent 只在临时目录里新建的仓库里运行**，每个场景一个，不碰这个仓库。
 - **Server 的端口、数据库、密钥和用户一次运行里不变**：强制结束后再启动（`killServer`、`relaunchServer`）还是同一个。主 Dispatcher 经 TCP 中继连 Server，断线靠切断中继模拟，不动两边的进程。

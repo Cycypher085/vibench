@@ -4,6 +4,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { AgentId, JsonObject } from '@vibench/protocol';
 import { CommandError } from '../errors.ts';
 import type { RecordProcess } from '../orphans.ts';
+import { yielding } from './priority.ts';
 
 /** A notification or request of the Agent whose JSON-RPC envelope has been checked. */
 export type NativeMessage = JsonObject & { method: string; id?: string | number; params?: JsonObject };
@@ -33,6 +34,8 @@ export interface StdioRpcOptions {
   jsonrpc: boolean;
   /** How long a process whose stdin was closed gets to exit by itself before SIGTERM. */
   exitGraceMs: number;
+  /** How long a process gets to be gone after SIGTERM, then after SIGKILL; 2 s each unless given. */
+  signalWaitMs?: { term: number; kill: number };
   /** How long a request waits for its response, unless it says otherwise. */
   timeoutMs: number;
   /** A stdout line that is not JSON is counted and skipped; without it the line ends the process. */
@@ -79,8 +82,7 @@ interface Pending {
   clear(): void;
 }
 
-/** How long a signalled process gets to be gone. */
-const SIGNAL_WAIT_MS = 2000;
+const SIGNAL_WAIT_MS = { term: 2000, kill: 2000 };
 const STDERR_KEPT = 64 * 1024;
 
 export class StdioRpc {
@@ -102,8 +104,9 @@ export class StdioRpc {
     private readonly handlers: StdioRpcHandlers,
   ) {
     const { command, args, env, cwd, name } = options;
-    // A separate process group lets stop kill tool descendants, including after the root exits.
-    this.child = spawn(command, args, { stdio: 'pipe', detached: true, env: env as NodeJS.ProcessEnv, cwd });
+    // One step below the dispatcher, with the commands it runs. A separate process group lets stop kill tool
+    // descendants, including after the root exits.
+    this.child = spawn(...yielding(command, args, env.PATH), { stdio: 'pipe', detached: true, env: env as NodeJS.ProcessEnv, cwd });
     this.pid = this.child.pid ?? 0;
     // Recorded at once, sessions and probes alike: <state_dir>/agent-processes (orphans.ts).
     if (this.pid) options.record?.(this.pid, options.agent);
@@ -318,7 +321,7 @@ export class StdioRpc {
   }
 
   private async dispose(): Promise<void> {
-    const { name, exitGraceMs } = this.options;
+    const { name, exitGraceMs, signalWaitMs = SIGNAL_WAIT_MS } = this.options;
     this.fragments = [];
     this.bufferedBytes = 0;
     this.rejectPending(new CommandError('agent_disconnected', `${name} transport is closing`));
@@ -326,9 +329,9 @@ export class StdioRpc {
     // Once it is gone nothing more is signalled: its group number may go to another program.
     if (exitGraceMs && (await this.doneWithin(exitGraceMs))) return;
     await this.signalGroup('SIGTERM');
-    if (await this.doneWithin(SIGNAL_WAIT_MS)) return;
+    if (await this.doneWithin(signalWaitMs.term)) return;
     await this.signalGroup('SIGKILL');
-    if (await this.doneWithin(SIGNAL_WAIT_MS)) return;
+    if (await this.doneWithin(signalWaitMs.kill)) return;
     throw new CommandError('agent_timeout', `${name} process did not exit; PID ownership retained`);
   }
 

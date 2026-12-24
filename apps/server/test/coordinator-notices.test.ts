@@ -12,6 +12,7 @@ import { coordinatorNoticeDeliveries, pushSubscriptions } from '../src/db/schema
 import { type PushSender, pushTopic } from '../src/domain/push.ts';
 import { coordinatorProject, started } from './support/coordinator.ts';
 import type { FakeDispatcher } from './support/fake-dispatcher.ts';
+import { reviewing } from './support/reviews.ts';
 import { removeAfter, startFileTestServer, startTestServer, type TestServer } from './support/harness.ts';
 
 // 11b of kb/plans/coordinator/http-and-push.md「通知」: a Coordinator's notices delivered to every Web Push
@@ -206,6 +207,7 @@ it('a group of three Questions: one push to each subscription, with the IDs to f
     question: {
       forWorker: null,
       count: 3,
+      files: 0,
       askedEntry: (asked!.payload as { askedEntry: number }).askedEntry,
       waitedMinutes: null,
     },
@@ -263,6 +265,66 @@ it('a Coordinator has one reminder topic even when the oldest group changes, sep
   expect(push.sent.map((s) => s.topic)).toEqual([
     topic('question:Q1'),
     topic('question:Q2'),
+    topic('question_reminder'),
+    topic('question_reminder'),
+  ]);
+});
+
+it('files to review: one push for all of a request, and one reminder with the Questions, of what waited longest', async () => {
+  const push = pushService();
+  const server = await startTestServer(immediate, undefined, { ...options, pushSender: push.sender });
+  await subscribe(server, PHONE);
+  server.clock.freeze();
+  const env = await coordinatorProject(server);
+  const { id, call, submit } = await reviewing(env);
+  const { coordinators } = env;
+  const long = '看'.repeat(200);
+  await submit('screens.md', { title: '窄屏截图', for_user: long });
+  await submit('plan.md', { title: '总 plan' });
+  server.clock.advance(MIN + 1);
+  expect(call('request_review', { artifacts: ['A1-1', 'A2-1'], note: '之后开始做' }).ok).toBe(true);
+  await settle(server);
+  const { entry } = coordinators.reviewRequests(id)[0]!;
+  expect(push.notices()).toMatchObject([
+    {
+      event: 'review',
+      ref: 'E:' + entry,
+      occurrence: 1,
+      text: '窄屏截图',
+      review: { count: 2, artifact: 'A1-1', forUser: long },
+    },
+  ]);
+  server.clock.advance(MIN);
+  expect(call('ask_user', { questions: [question('Which cache?'), question('Which queue?')] }).ok).toBe(true);
+  await settle(server);
+  server.clock.advance(11 * MIN);
+  coordinators.tick();
+  await tick(server);
+  expect(push.notices().slice(2)).toEqual([
+    expect.objectContaining({
+      event: 'question_reminder',
+      ref: 'E:' + entry,
+      occurrence: 1,
+      text: '窄屏截图',
+      question: { forWorker: 'builder', count: 2, files: 2, askedEntry: entry, waitedMinutes: 12 },
+    }),
+  ]);
+  // One put aside, one approved: the next is of the Questions alone.
+  for (const [artifact, verdict] of [
+    ['A1-1', 'shelved'],
+    ['A2-1', 'lgtm'],
+  ] as const)
+    coordinators.say(id, '', { review: [{ artifact, verdict }] });
+  server.clock.advance(HOUR);
+  coordinators.tick();
+  await tick(server);
+  expect(push.notices().slice(3)).toMatchObject([
+    { event: 'question_reminder', ref: 'Q1', text: 'Which cache?', question: { count: 2, files: 0 } },
+  ]);
+  const topic = (suffix: string) => pushTopic('local', null, `crd:${id}:${suffix}`);
+  expect(push.sent.map((s) => s.topic)).toEqual([
+    topic('review:E:' + entry),
+    topic('question:Q1'),
     topic('question_reminder'),
     topic('question_reminder'),
   ]);

@@ -292,6 +292,7 @@ it.each([
   ['/herdr/d/p%3A1', '/v1/herdr/d/p%3A1'],
   ['/v1/herdr/d/p%3A1', '/v1/herdr/d/p%3A1'],
   ['/coordinators/crd_123?question=1', '/coordinators/crd_123?question=1'],
+  ['/coordinators/crd_123?request=70', '/coordinators/crd_123?request=70'],
 ])('已显示的 %s 经入口打开对应界面', (path, to) => {
   for (const apiVersion of [117, 118]) {
     const entry = clickEntry(data({ path, apiVersion }), HOSTED, 118);

@@ -1,4 +1,6 @@
 export interface ThreadEntry {
+  /** The one asked for, among those around it. */
+  hit?: boolean;
   seq: number;
   time?: string;
   mark?: string;
@@ -11,6 +13,28 @@ export interface ThreadEntry {
 }
 
 export const THREAD_KEY = 'ROUTER is you. Unnamed tool calls are yours. In tools write entry 12 as E:12.';
+
+/** Whose Thread lines are of, for the one who reads them: its own Coordinator's, or another's of the project. */
+export interface ThreadOf {
+  reader: 'router' | 'advisor';
+  coordinator?: { id: string; title: string | null };
+}
+
+const coordinatorName = ({ id, title }: NonNullable<ThreadOf['coordinator']>) =>
+  title === null ? id : `${id} "${title}"`;
+
+/** How to read the lines of a Thread. */
+export function threadKey({ reader, coordinator }: ThreadOf): string {
+  if (coordinator)
+    return `This is Coordinator ${coordinatorName(coordinator)}. ROUTER is its Router; unnamed tool calls are its calls. In tools write entry 12 as E:12 with coordinator "${coordinator.id}".`;
+  if (reader === 'router') return THREAD_KEY;
+  return 'ROUTER is the Router; unnamed tool calls are its calls. In tools write entry 12 as E:12.';
+}
+
+/** A record read from another Coordinator: whose it is, and so whose the IDs in it are. */
+export function fromCoordinator(coordinator: NonNullable<ThreadOf['coordinator']>, record: string): string {
+  return `From Coordinator ${coordinatorName(coordinator)}. IDs here are its own: read them with coordinator "${coordinator.id}".\n\n${record}`;
+}
 
 function callText(call: NonNullable<ThreadEntry['call']>) {
   const extra = call.returned.filter((id) => !call.args.includes(JSON.stringify(id)));
@@ -42,7 +66,7 @@ function speaker(entry: ThreadEntry) {
 }
 
 export function threadEntry(entry: ThreadEntry): string {
-  const prefix = [entry.seq, entry.time, entry.mark].filter(Boolean).join(' ') + ' ';
+  const prefix = (entry.hit ? '> ' : '') + [entry.seq, entry.time, entry.mark].filter(Boolean).join(' ') + ' ';
   if (entry.call) {
     const actor = entry.kind === 'worker.call' ? '@' + entry.from + ' ' : '';
     const body = callText(entry.call);
@@ -76,7 +100,7 @@ export function threadGuide({ short }: { short: boolean }) {
     'How to read it:',
     '- Each entry starts with its number and local time under a local date. ' + THREAD_INDENT,
     '- USER is the user, ROUTER the Router, @name a Worker, SYSTEM Vibench. USER to @name addressed that Worker directly.',
-    '- tool(...) is a Router call, @name tool(...) a Worker call. → gives the stored result, rejected: the reason. Results of read, list and read_status are not stored.',
+    '- tool(...) is a Router call, @name tool(...) a Worker call. → gives the stored result, rejected: the reason. Results of read, list, search and read_status are not stored.',
     '- ── batch 12: 30, 31 marks a Router delivery attempt for entries 30 and 31, with retry number, outcome on failure and local time. A new session means the Router was replaced.',
     '- Parentheses after a Worker reply summarize the outcome, session, turn, context, Tasks, git, Artifacts and errors.',
     '- [private] was hidden from the Router during takeover. [cancelled] was withdrawn, [dropped] undelivered, [attachments] or [worker] still waiting.',

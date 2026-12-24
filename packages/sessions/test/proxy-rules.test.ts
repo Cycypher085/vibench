@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from '@vibench/test-kit';
+import { describe, expect, it } from '@vibench/test-kit';
 import { openRow } from '../src/control.ts';
 import { asReplicaItems, asReplicaSessions, asReplicaSync } from '../src/remote/schema.ts';
 import { asSessions } from '../src/schema.ts';
@@ -7,13 +7,12 @@ import { claude } from '../src/testing.ts';
 import type { SessionsEvent } from '../src/types.ts';
 import { deviceDb } from './support/db.ts';
 import { AUTO } from './support/host.ts';
-import { copyOf, DEVICE, OWNER, ProxyWorld, removeCopies, replicaEvents, rowsOf } from './support/proxy.ts';
+import { DEVICE, OWNER, ProxyWorld, replicaEvents, rowsOf } from './support/proxy.ts';
+import { copyOf } from './support/db.ts';
 
 // The proxy's rules one example each (sessions-on-device.md step 8「验」): the three tables of question 1, every
 // rule of stopping, the answers it does not list, the commands gone over after the reconciliation, a store that
 // changed, the missing sessions, a stale batch, a session the device lost.
-
-afterAll(removeCopies);
 
 async function world(options: { offlineGraceMs?: number } = {}): Promise<ProxyWorld> {
   const w = await ProxyWorld.create(options);

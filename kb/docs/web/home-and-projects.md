@@ -1,6 +1,6 @@
 ---
 created: 2026-11-04
-updated: 2026-12-21
+updated: 2026-12-23
 tags:
   - web
   - navigation
@@ -57,21 +57,58 @@ tags:
 2. **准备做**。其余带旗子（`planned`）的 Issue。标记不移动看板列，开工、关掉和重开都保留标记。
 3. **其余**。剩下的打开项。
 
-点一行打开抽屉，查看来源、在做的 Coordinator 和动态。可以编辑标题、描述、附件和依赖，保存或取消，也能写评论。点「关掉」选「做完了」或「不做了」。关掉就不再列为正在进行。「最近关掉的」只含关掉未满 24 小时的记录，可以直接重新打开。「全部已关掉的」也含这些记录。
+点一行打开抽屉，查看来源、在做的 Coordinator 和动态。描述和评论按 Markdown 画，段内换行保留，外链图片只写说明文字；和工作页的 Issue 弹窗用同一套组件。描述里的 `![[附件名]]` 在原处画成附件：图片直接显示（最高 420 px，不放大，读到之前按宽高比留好位置），其他文件和显示不了的图片是带文件名的小标签，点开和下面的附件标签一样。对不上附件名的、写在代码里的照原文显示，评论不能带附件，里面的也照原文。点描述的文字改 Markdown 原文，点里面的链接只打开链接，拖选文字不进编辑。超过六行高的评论先收起，点「展开全文」看全。可以编辑标题、描述、附件和依赖，保存或取消，也能写评论。点「关掉」选「做完了」或「不做了」。关掉就不再列为正在进行。「最近关掉的」只含关掉未满 24 小时的记录，可以直接重新打开。「全部已关掉的」也含这些记录。
 
 动态保留 Issue 自身的变化和评论，包括关联 Coordinator 的开始、结束和重新打开，可点回工作页。依赖和动态里新建的 Issue 也在抽屉里打开。有会话或在排队的 Issue 多一行「会话和排队在 Signal Box 里看」，执行动态、撤队和启动 Issue 执行会话从菜单进 Signal Box 处理。关掉 Issue 后，已开始的执行仍会继续，见 [Issue 和执行的关系](workbench.md#issue-和执行的关系)。
 
 ### 中栏的等待和工作页
 
-「等你处理」只列 Coordinator 的事，等得最久的在上。每组未答 Question 算一条，点开到整组答题面板。阻塞的 Flag 和需要人介入的 Router（包括要手动继续的额度等待）各自直达工作页相应位置。Signal Box 里等你的 Issue 不在这里，只在菜单里显示件数。
+「等你处理」只列 Coordinator 的事，默认等得最久的在上。每组未答 Question 算一条，点开到整组答题面板。一次请你审阅的几个文件算一条，点开就是查看器。阻塞的 Flag 点开就是它的详情弹窗。需要人介入的 Router（包括要手动继续的额度等待）直达工作页上停下的地方。Signal Box 里等你的 Issue 不在这里，只在菜单里显示件数。
+
+标题右边有两个按钮，没有在等的事时不出现：
+
+- **按 Coordinator 分组**。一个 Coordinator 一组，组名右边写 Project（选了一个 Project 时不写），行里不再写是谁的。组先按 Project 的名字排，同一个 Project 里看各组最上面那件事。滚动时组名停在顶上。点组名收起，收起后写件数。收起只在当前页面有效，刷新后都展开，免得新来的事藏着没人看见；从首页进出再后退还在。
+- **换先后**。从新到旧是把 Server 给的次序整个倒过来，同一刻的几件不会乱。分组时 Project 的次序不变，组和组里的事倒过来。
+
+两个选择记在这个浏览器里（`vibench.deck.waits.v1`），首页和工作页的左栏共用，别的标签页跟着变。存储不可用时只在当前页面有效。规则在 `lib/deck-waits.ts`。按钮的提示在上方，不盖住列表；组名没有提示。手机的「等你处理」（`MobileInbox.tsx`）另有自己的先后，没有这两个按钮。
 
 「进行中的 Coordinator」按最近活动排序，带出关联的 Issue 编号。「最近结束的」收近 7 天的记录，展开可重开。从这里、等待列表、开工框或抽屉进入[工作页](../coordinator/ui/02-work.md)，点 Home 或成功执行 End 后回到来时的范围。直接打开工作页时回到这个 Coordinator 的项目。窄屏下 End 成功后回到 Coordinator 待办首页。End 失败时留在工作页显示原因，其他窗口结束的 Coordinator 仍可在原地只读查看。工作页的左栏也能切成「全部」的这两个列表，并用同一份稿子[新建](../coordinator/ui/02-work.md#所有-coordinator)，改它们的行或输入框时两处都看。
+
+「进行中的 Coordinator」的行能直接结束，两个列表一样：鼠标或键盘移到一行，时间下面出现 ⋯，里面是「结束」。配置文件里写了额度提醒的规则时，「结束」上面还有「关闭额度提醒」或「打开额度提醒」，不用确认，和工作页标题菜单里的是同一个开关（`sync.deck.setQuotaAlerts`）。
+
+- **先读再决定要不要确认**。点了先读一次它此刻的详情。没有正在做的事直接结束。有 Worker 在工作、Coordinator 正在处理或有排着的话、定了没到点的提醒，先确认，写明会停下什么（`endConfirm`，和标题菜单共用）。没回答的问题不用确认。读不到就不结束，原因写在行下面。
+- **结束后留在原处**。这一行变灰，写「刚刚结束」，⋯ 换成「重新打开」，别的行不动。至少过 3 秒、鼠标和键盘都离开列表、没有开着的菜单或在途的请求，才收进「最近结束的」（`lib/deck-work.ts` 的 `coordinatorLists`、`mayRelease`）。读到的状态跟上之后按读到的画，在别处重新打开的会跟着变。
+- **不能悬停的设备没有 ⋯**，从工作页的标题菜单结束、关掉或打开额度提醒。手机的 Coordinator 列表也没有。
 
 ### 右栏和总菜单
 
 工作量列出 `open` 的 Issue 数、其中标了「准备做」的数、进行中的 Coordinator 数和这周做完的 Issue 数。标记计数包含正在进行的，所以可能比左栏同名组多。本周从主机当地周一零时起算，只数这段时间关掉且现在仍为 `done` 的 Issue。「全部」下方另有每个项目的等待（和格子同一个数）、打开的 Issue 和进行中的 Coordinator 数。
 
-新版菜单从「登录与通知」（账号页）、设备、存储和连接开始。外观下面依次是设置向导（未完成时）、版本更新（有新版本时）和 Signal Box（旧版）。Signal Box 旁的「N 件等你」是所有项目的合计，和旧版「轮到你」同一批 Issue，搁置的不算，没有就只写「旧版」。底部是「反馈问题」和「退出登录」，托管页面在两项上方另有「断开这台主机」。手机没有项目时可直接添加 Project。
+新版菜单从「登录与通知」（账号页）、设备、存储和连接开始。外观下面依次是设置向导（未完成时）、版本更新（有新版本时）、快捷键（手机上没有）和 Signal Box（旧版）。Signal Box 旁的「N 件等你」是所有项目的合计，和旧版「轮到你」同一批 Issue，搁置的不算，没有就只写「旧版」。底部是「Discord 社区」（在新标签页打开 `vibench.dev/discord`）、「反馈问题」和「退出登录」，托管页面在这三项上方另有「断开这台主机」。手机没有项目时可直接添加 Project。
+
+## 快捷键和 cmd bar
+
+新版的每一页都能用这几个键，正在输入框里打字时也行。旧版、登录页、设置向导和手机宽度没有。来历和取舍见 `kb/plans/2026-12-23-cmd-bar/index.md`。
+
+| 键 | 做什么 |
+|---|---|
+| ⌘L | Coordinator 列表。再按一次关掉，并把键交还浏览器（光标到地址栏） |
+| ⌘K | 等你处理。⌘. 切换从新到旧、从旧到新，⌘G 按 Coordinator 分组 |
+| ⌘P | Project 列表，第一行「全部」回首页 |
+| ⌘O | 新建 Coordinator。Deck 上光标进到页面上的输入框，别的页面打开弹窗，再按一次关掉 |
+| ⌘F | 工作页上搜索消息，再按一次关掉并交还浏览器。别的页面是浏览器的页内查找 |
+
+- **⌘L、⌘K、⌘P 开的是同一个 cmd bar**。打字筛选，空格隔开的几个词都要出现。Tab、Shift+Tab 换 tab，↑↓ 或 Ctrl+N、Ctrl+P 选，Enter 打开，Esc 或点外面关闭，光标回到原处。每次从上次的 tab 和空输入框开始，默认选中列出来的第一个不是「当前」的。换 tab 和打字时 tabs 不移位。
+- **数据就是首页「全部」的三份列表**，整份读来在页面里筛，不加接口。已经读过的先显示，再读新的。行里的话和首页用同样的函数（`lib/deck-work.ts`）。
+- **选中后和点列表一样走**：工作页上按[所有 Coordinator](../coordinator/ui/02-work.md#所有-coordinator) 的规则，别的页面按 Deck 的规则，Home 仍回到最初的来处。cmd bar 能开在弹窗上面。选中后下面的弹窗一起关，没选就关掉则回到弹窗。
+- **从 ⌘L 进到一个 Coordinator，光标就在中间的输入框里**，接在没发出的稿子后面，可以直接打字。选「当前」那个也一样，除非页面上还开着弹窗。已经结束的没有输入框。由 `page-shell.ts` 的 `useWrittenTo` 接光标。
+- **选了某个 Project 或某一类，名字作为标签写在输入框最前面**，和 tab 始终一致，「全部」没有标签。光标在最前面时按一次退格，或者点标签上的 ×，回到「全部」。按住退格删字，删完就停，不带走标签。记住的那一类空了时给一个按钮，看「全部」里的几个。
+- **上次的 tab 记在这个浏览器**：⌘L 记 Project，⌘K 记类型，一换就记，去掉标签也算换。记住的优先于现在所在的 Project。记住的 Project 眼下没有 Coordinator 时显示「全部」，记着的不清掉。列表还没读到时不换也不记，否则记着的 Project 会变成「全部」。
+- **⌘K 的排序和分组也记在这个浏览器**，和上次的 tab 同在 `vibench.cmd-bar.v1`，默认不分组、从新到旧。和首页、左栏的那两个按钮各记各的，互不影响。分组的次序三处一样：先按 Project 的名字，都用 `lib/deck-waits.ts` 的 `waitGroups`。
+- **Mac 上只认 ⌘**，Ctrl+K、Ctrl+F 是文本框自带的编辑键。别的系统用 Ctrl，那里上下移动只用 ↑↓。输入法拼字时都不响应。
+- **焦点在 HTML 预览里面时按键不起作用**：预览在隔离的 iframe 里，点一下外面就恢复。
+
+加一个键或者让某一页另有做法，用 `app/shortcuts.tsx` 的 `useShortcut` 登记，不自己监听 `keydown`。后登记的先问，返回 `false` 表示不接，都不接就留给浏览器。页面上的弹窗用 `features/cmd-bar/page-shell.ts` 的 `useClosedByJump` 登记怎么关，否则从 cmd bar 跳到同一页的别处时它还盖着。
 
 ## 存储页
 
@@ -198,6 +235,7 @@ Signal Box 的首页在 `/v1`，两种宽度都显示「旧版首页」。
 
 - 顶栏和面包屑：`apps/web/src/components/panel.tsx`、`apps/web/src/components/app-header.tsx`；路由 `apps/web/src/app/routes.tsx`、`apps/web/src/app/paths.ts`；滚动在 `apps/web/src/app/AppLayout.tsx`；主题 `apps/web/src/lib/theme.ts`、`apps/web/src/app/theme.tsx` 和 `apps/web/index.html` 的首帧脚本；账号的配色 `apps/web/src/lib/signal-scheme.ts`（方案、过滤、合成、生成 CSS）、`apps/web/src/lib/signal-cache.ts`（首帧缓存）、`apps/web/src/app/signal-scheme.ts`（`useAppliedSignals`、`useCategoryOf`），外观页 `apps/web/src/pages/AppearancePage.tsx`、`apps/web/src/features/appearance/`、`apps/web/src/lib/appearance-page.ts`（分组、色板的标注、要问的话、保存失败怎么说），规格 `kb/plans/2026-11-10-theme-settings/appearance-settings.md`。
 - 桌面首页见 [路由分流](../../../apps/web/src/lib/deck-shell.ts)、[Deck 页面](../../../apps/web/src/features/deck/DeckPage.tsx)、[整页故事](../../../apps/web/src/features/deck/DeckPage.stories.tsx) 和 [Deck 规格](../../plans/2026-12-09-deck/deck.md)。
+- 快捷键和 cmd bar：`apps/web/src/app/shortcuts.tsx`、`apps/web/src/features/cmd-bar/`，按键的判断在 `apps/web/src/lib/shortcuts.ts`，列表的规则在 `apps/web/src/lib/cmd-bar.ts`。新建 Coordinator 的弹窗也由那里的 `PageShell.tsx` 打开。
 - 存储页：`apps/web/src/pages/StoragePage.tsx`、`apps/web/src/features/storage/`，数字和文字的规则在 `apps/web/src/lib/storage.ts`。规格 `kb/plans/2026-12-16-artifact-versions-and-storage/storage-page.md`，接口见 `kb/docs/server-api.md`。
 - 旧版首页：`apps/web/src/pages/HomePage.tsx`、`apps/web/src/features/home/`，从卡片算的部分在 `apps/web/src/lib/home.ts`。
 - 项目列表和看板：`apps/web/src/pages/ProjectsPage.tsx`、`apps/web/src/pages/ProjectPage.tsx`、`apps/web/src/pages/BoardPage.tsx`；统计的重读在 `apps/web/src/lib/sync.ts`。

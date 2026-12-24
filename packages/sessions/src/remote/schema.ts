@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import type { ClaudeProvider } from '@vibench/http';
 import { itemColumns, readTables, sessionColumns, type SessionPolicy } from '../schema.ts';
@@ -25,6 +26,10 @@ export const asReplicaItems = sqliteTable(
     index('as_replica_items_tool_use').on(table.sessionId, table.toolUseId),
     uniqueIndex('as_replica_items_input_uuid').on(table.sessionId, table.inputUuid),
     uniqueIndex('as_replica_items_ord').on(table.sessionId, table.ord),
+    // The search reads only what the Agents wrote, by this (reads.ts saidQuery, written the same). Not on the device.
+    index('as_replica_items_said')
+      .on(table.sessionId, table.id, sql`json_extract(${table.data}, '$.text')`)
+      .where(sql`${table.kind} = 'assistant_text'`),
   ],
 );
 

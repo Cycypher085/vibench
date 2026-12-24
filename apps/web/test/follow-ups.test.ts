@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentEntry, FollowUpAgentSettings } from '../src/lib/api/types.ts';
+import { BUILT_IN_EXECUTION } from '../src/lib/agent-picker.ts';
 import {
-  BUILT_IN_EXECUTION,
   builtInExecution,
   executeCurrent,
   executeSelection,
@@ -55,6 +55,7 @@ const codex: AgentEntry[] = [
 const claudeWithoutXhigh: AgentEntry[] = [
   {
     agent: 'claude',
+    latest: { opus: 'claude-opus-5-5' },
     provider: 'subscription',
     canRunCoordinator: false,
     capabilities: { planMode: true, questions: true, side: true },
@@ -131,7 +132,7 @@ describe('后续会话的四行', () => {
       own: { agent: 'claude', model: 'claude-sonnet-5-5', effort: null },
     });
     expect(followUpForm(following({ run: { ...initial, executeEffort: 'low' } })).execute).toEqual({
-      own: { agent: 'claude', model: 'claude-opus-5-5', effort: 'low' },
+      own: { agent: 'claude', model: 'opus', effort: 'low' },
     });
     // Another agent without a model has none: the user picks one.
     expect(
@@ -160,9 +161,9 @@ describe('后续会话的四行', () => {
     const merge = following({ run: { agent: 'codex', model: 'gpt-6', mergeEffort: 'low' } });
     expect(followUpForm(merge, { ...NONE, execute: GPT }).merge).toEqual({ own: { ...GPT, effort: 'low' } });
     expect(followUpForm(merge, NONE).merge).toEqual({
-      own: { agent: 'claude', model: 'claude-opus-5-5', effort: 'low' },
+      own: { agent: 'claude', model: 'opus', effort: 'low' },
     });
-    expect(followUpForm(merge).merge).toEqual({ own: { agent: 'claude', model: 'claude-opus-5-5', effort: 'low' } });
+    expect(followUpForm(merge).merge).toEqual({ own: { agent: 'claude', model: 'opus', effort: 'low' } });
     // Only the model, or only the effort, of the execute row: it is merged first.
     expect(
       followUpForm(following({ run: { executeModel: 'claude-sonnet-5-5', reviewEffort: 'low' } })).review.own,
@@ -283,15 +284,15 @@ describe('执行一行跟随时用什么', () => {
     expect(followCurrent('execute', null, { ...NONE, execute: GPT })).toEqual(GPT);
   });
 
-  it('没选：内置默认 Claude 订阅 · claude-opus-5-5 · xhigh；不看初始会话', () => {
-    expect(BUILT_IN_EXECUTION).toEqual({ agent: 'claude', model: 'claude-opus-5-5', effort: 'xhigh' });
+  it('没选：内置默认，最新的 Opus · xhigh；不看初始会话', () => {
+    expect(BUILT_IN_EXECUTION).toEqual({ agent: 'claude', model: 'opus', effort: 'xhigh' });
     expect(followCurrent('execute', SONNET, NONE)).toEqual(BUILT_IN_EXECUTION);
   });
 
-  it('内置默认的 effort 按设备上的模型取：没有 xhigh 取最高一档；设备还没读到时是 xhigh', () => {
+  it('内置默认在设备上是哪个模型：现在最新的 Opus，没有 xhigh 取最高一档；设备还没读到时原样', () => {
     expect(builtInExecution(claudeWithoutXhigh)).toEqual({ agent: 'claude', model: 'claude-opus-5-5', effort: 'high' });
     expect(builtInExecution(undefined)).toEqual(BUILT_IN_EXECUTION);
-    expect(followCurrent('execute', null, NONE, claudeWithoutXhigh)).toMatchObject({ effort: 'high' });
+    expect(followCurrent('execute', null, NONE, claudeWithoutXhigh)).toMatchObject({ model: 'claude-opus-5-5', effort: 'high' });
   });
 
   it('提示词页的默认还没读到时不知道', () => {
@@ -383,7 +384,7 @@ describe('启动前检查哪些配置', () => {
     ]);
   });
 
-  it('执行一行跟随内置默认时，effort 按设备上的模型取', () => {
+  it('执行一行跟随内置默认时，模型和 effort 按设备上的取', () => {
     expect(rowsToCheck(form, NONE, { worktree: false, entries: claudeWithoutXhigh })[0]).toEqual({
       row: '执行',
       selection: { agent: 'claude', model: 'claude-opus-5-5', effort: 'high' },
@@ -418,7 +419,7 @@ describe('每一行下面的摘要', () => {
 
   it('勾上、跟随的：跟随提示词页 · 当前实际的配置；还没读到时写读取中', () => {
     expect(rowSummary('execute', { on: true, own: null, current: BUILT_IN_EXECUTION })).toBe(
-      '跟随提示词页 · Claude 订阅 · claude-opus-5-5 · xhigh',
+      '跟随提示词页 · Claude 订阅 · 最新的 Opus · xhigh',
     );
     expect(rowSummary('verification', { on: true, own: null, current: null })).toBe('跟随提示词页 · 读取中…');
   });
@@ -506,8 +507,8 @@ describe('提示词页的默认配置', () => {
     expect(followUpEdited(GPT, { ...GPT, effort: 'low' })).toBe(true);
   });
 
-  it('列表上写的默认 Agent：执行没选是内置默认，其余没选是与执行相同；选了写 Agent · 模型 · effort', () => {
-    expect(followUpDefaultText(null, 'execute')).toBe('内置默认');
+  it('列表上写的默认 Agent：执行没选是最新的 Opus，其余没选是与执行相同；选了写 Agent · 模型 · effort', () => {
+    expect(followUpDefaultText(null, 'execute')).toBe('最新的 Opus');
     expect(followUpDefaultText(null, 'review')).toBe('与执行相同');
     expect(followUpDefaultText(null, 'merge')).toBe('与执行相同');
     expect(followUpDefaultText(GPT, 'execute')).toBe('Codex · gpt-6 · high');

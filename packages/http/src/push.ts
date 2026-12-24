@@ -68,8 +68,9 @@ export type PushNoticeContent =
     }
   | CoordinatorPushNotice;
 /**
- * A Coordinator's notice (kb/plans/coordinator/http-and-push.md「通知」, 11b): a new Question group,
- * a reminder for all open Questions, a reply to the user, a Flag starting to block, a Router that needs a person.
+ * A Coordinator's notice (kb/plans/coordinator/http-and-push.md「通知」, 11b): a new Question group, files to
+ * review (API 178), a reminder for all that wait of both, a reply to the user, a Flag starting to block, a Router
+ * that needs a person.
  * Recorded once, delivered at least once to each subscription: a repeat carries the same noticeId. No path:
  * the service worker makes the work page's address from the IDs.
  */
@@ -78,22 +79,27 @@ export interface CoordinatorPushNotice {
   /** Stable for the same notice: the Coordinator's ID and the notice's number, `<id>:<n>`. */
   noticeId: string;
   coordinator: { id: string; title: string | null };
-  event: 'question' | 'question_reminder' | 'reply' | 'flag' | 'router_stopped';
+  event: 'question' | 'review' | 'question_reminder' | 'reply' | 'flag' | 'router_stopped';
   /**
-   * What it is about: `Q<n>` (the group's first Question), `F<n>` (the Flag), `E:<seq>` (the reply, or the
-   * system record of the Router's stop).
+   * What it is about: `Q<n>` (the group's first Question), `F<n>` (the Flag), `E:<seq>` (the reply, the
+   * system record of the Router's stop, or the request to review). question_reminder: whichever waited longest,
+   * `Q<n>` or `E:<seq>`.
    */
   ref: string;
   /** A new group starts at 1. Reminders are numbered across the Coordinator, independent of ref. */
   occurrence: number;
-  /** The start of what it is about, cut to fit: the question, the reply, the Flag's title, the Router's error; may be empty. */
+  /** The start of what it is about, cut to fit: the question, the first file's title, the reply, the Flag's title, the Router's error; may be empty. */
   text: string;
   /**
    * question: the new group's first Question, size and entry, waitedMinutes null (older repeats may carry minutes).
    * question_reminder: text and forWorker of the first open Question of the oldest pending group, ref and
-   * askedEntry of that group, whole minutes since it was asked, count of all open Questions in this Coordinator.
+   * askedEntry of that group, whole minutes since it was asked, count of all open Questions in this Coordinator,
+   * files of all files waiting for review (API 178, 0 for question). When a file waited longest, text is its title,
+   * forWorker the Worker that submitted it, askedEntry its request, and count can be 0.
    */
-  question?: { forWorker: string | null; count: number; askedEntry: number; waitedMinutes: number | null };
+  question?: { forWorker: string | null; count: number; files: number; askedEntry: number; waitedMinutes: number | null };
+  /** event review (API 178): how many files; of the first, the version and what to check, at most 200 characters. */
+  review?: { count: number; artifact: string; forUser: string | null };
   /** event reply: the user talked to the Router, everything stopped after it (D245), a Worker answered in its session (D249). */
   reply?: { why: 'answer' | 'settled' | 'worker'; worker: string | null };
   /** event router_stopped: the reason's code; waiting: on a usage limit only a person continues. */

@@ -3,7 +3,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { agentDirectory, writeAgent, AGENT_NAME } from './agent-file.ts';
 import { randomUUID } from 'node:crypto';
 import { Usage, usageBuckets } from './usage.ts';
-import type { AgentInspection, JsonObject, ResumeHandle, SessionImage } from '@vibench/protocol';
+import type {
+  AgentInspection,
+  AgentUpdateReport,
+  AgentVersionReport,
+  JsonObject,
+  ResumeHandle,
+  SessionImage,
+} from '@vibench/protocol';
 import { CommandError } from '../../errors.ts';
 import type { Logger } from '../../log.ts';
 import {
@@ -13,11 +20,16 @@ import {
   type EventListener,
   type OpenOptions,
 } from '../interface.ts';
+import { agentEnvironment } from '../environment.ts';
+import { killGuard } from '../kill-guard.ts';
+import { agentVersion, updateAgent, type CommandLine } from '../maintenance.ts';
 import { assertMcpCredentials } from '../mcp.ts';
+import { agyReleases } from '../releases.ts';
+import { startRecorded } from '../run-command.ts';
 import type { NativeMessage, ProcessExit, RpcConnection } from '../stdio-rpc.ts';
 import { initialize, openSession } from './handshake.ts';
 import { inspectAgy, notInstalled } from './inspect.ts';
-import { hideSkills, startAgy, type AgyProcessOptions } from './process.ts';
+import { agyEnvironment, hideSkills, startAgy, type AgyProcessOptions } from './process.ts';
 import { Turns, type Prompt } from './turns.ts';
 import { UpdateFilter } from './updates.ts';
 
@@ -55,6 +67,26 @@ export class AgyDriver implements AgentDriver {
   async inspect(signal: AbortSignal): Promise<AgentInspection> {
     const path = this.path();
     return path ? inspectAgy(path, this.options, signal) : notInstalled('agy was not found; set agy_path');
+  }
+
+  version(signal: AbortSignal): Promise<AgentVersionReport> {
+    return agentVersion(this.commandLine(), signal);
+  }
+
+  /** AGY_CLI_DISABLE_AUTO_UPDATE is about its updates by itself: `agy update` goes on with it set. */
+  update(signal: AbortSignal): Promise<AgentUpdateReport> {
+    return updateAgent(this.commandLine(), signal);
+  }
+
+  private commandLine(): CommandLine {
+    const { proxy, record, releases } = this.options;
+    return {
+      agent: this.agent,
+      path: this.path(),
+      start: startRecorded(this.agent, record),
+      env: agyEnvironment(proxy, agentEnvironment()),
+      latest: agyReleases(releases),
+    };
   }
 
   /** What agy has no way to honour. */
@@ -122,7 +154,8 @@ export class AgyDriver implements AgentDriver {
     resumeId?: string,
     custom?: Custom,
   ): Promise<AgentSession> {
-    const session = new AgySession(this.start, path, this.options, this.log, options, listener, custom, () =>
+    const env = { ...options.env, ...killGuard(agentEnvironment(options.env), this.log, this.options.stateDir) };
+    const session = new AgySession(this.start, path, this.options, this.log, { ...options, env }, listener, custom, () =>
       this.usage.read(() => this.queryUsage(path, this.options, options.env)),
     );
     try {

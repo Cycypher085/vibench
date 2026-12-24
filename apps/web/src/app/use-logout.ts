@@ -7,7 +7,19 @@ import { queryKeys } from '@/lib/query-keys.ts';
 import { type LogoutOutcome, logoutOutcome } from '@/lib/tunnel/connection-notice.ts';
 import { useInterfacePaths } from './interface.ts';
 import { loginPathFor } from '@/lib/auth-redirect.ts';
-import { answerDrafts, api, coordinatorDrafts, drafts, dock, hosted, queryClient, stream, sync } from './runtime.ts';
+import {
+  annotationDrafts,
+  answerDrafts,
+  api,
+  coordinatorDrafts,
+  coordinatorOutbox,
+  drafts,
+  dock,
+  hosted,
+  queryClient,
+  stream,
+  sync,
+} from './runtime.ts';
 
 /** What the login page shows after logging out on the hosted page (location state): what the host did not hear. */
 export interface LogoutState {
@@ -59,6 +71,8 @@ export function useLogout() {
       answerDrafts.clearAll();
       drafts.clear();
       coordinatorDrafts.clear();
+      coordinatorOutbox.clear();
+      annotationDrafts.clear();
       dock.clear();
     },
   });

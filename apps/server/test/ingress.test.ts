@@ -14,12 +14,14 @@ it('登录方式只看可信上下文：本机入口是 local，设备通道是 
       password: true,
       passkey: false,
       webOrigin: ORIGIN,
+      accountMissing: false,
     });
   expect((await new TunnelClient(server).json('GET', '/api/auth/methods')).body).toEqual({
     ingress: 'tunnel',
     password: false,
     passkey: true,
     webOrigin: ORIGIN,
+    accountMissing: false,
   });
   const missing = await startTestServer();
   expect((await new TunnelClient(missing).json('GET', '/api/auth/methods')).body).toEqual({
@@ -27,7 +29,18 @@ it('登录方式只看可信上下文：本机入口是 local，设备通道是 
     password: false,
     passkey: false,
     webOrigin: null,
+    accountMissing: false,
   });
+});
+
+it('本机入口在还没有账号时报 accountMissing，建了账号就不报；伪造的头不改变', async () => {
+  const server = await startTestServer();
+  const reported = async (headers = {}) =>
+    (await new ApiClient(server.url, headers).get('/api/auth/methods')).body.accountMissing;
+  server.runtime.db.$client.exec('DELETE FROM users');
+  for (const headers of [{}, ...FORGED]) expect(await reported(headers)).toBe(true);
+  await server.runtime.auth.setUser('alice', 'a-long-password', { memory: 64, passes: 1, parallelism: 1 });
+  for (const headers of [{}, ...FORGED]) expect(await reported(headers)).toBe(false);
 });
 
 it('本机入口带什么头都能用密码登录，通行密钥接口一律 403 tunnel_required，不发预认证 cookie', async () => {

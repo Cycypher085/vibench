@@ -2,7 +2,7 @@ import { expect, it } from '@vibench/test-kit';
 import { CoordinatorsError } from '../src/index.ts';
 import { directWorld, NAME } from './support/direct.ts';
 import { FakeDeviceFiles, FakeFiles } from './support/files.ts';
-import { expectNoLeak, routerSees } from './support/leak.ts';
+import { expectNoLeak, neighbour, routerSees } from './support/leak.ts';
 import { fc, runs } from './support/property.ts';
 
 // The user speaking to the Router and to a Worker, with files and without, files arriving or not, words
@@ -87,8 +87,11 @@ async function run(ops: Op[]) {
 
 const count = (texts: string[], mark: string) => texts.reduce((n, text) => n + text.split(mark).length - 1, 0);
 
-it('the user’s words are given once or cancelled, whatever happens in between', async () => {
-  let cancelledInAll = 0;
+// A draw a test: all fourteen in one went past its five seconds on a busy machine.
+const draws = Array.from({ length: 14 }, (_, nth) => nth);
+let cancelledInAll = 0;
+
+it.each(draws)('draw %i: the user’s words are given once or cancelled, whatever happens in between', async (nth) => {
   await fc.assert(
     fc.asyncProperty(fc.array(op, { minLength: 8, maxLength: 28 }), async (ops) => {
       const { t, said, given } = await run(ops);
@@ -111,6 +114,7 @@ it('the user’s words are given once or cancelled, whatever happens in between'
       for (const places of Object.values(placed)) expect(places).toEqual([...places].sort((a, b) => a - b));
       const gone = said.filter((message) => message.cancelled);
       cancelledInAll += gone.length;
+      await neighbour(t);
       expectNoLeak(
         [
           ...inputs.map((text, n) => ({ where: `the Worker’s input ${n + 1}`, text })),
@@ -119,8 +123,11 @@ it('the user’s words are given once or cancelled, whatever happens in between'
         { markers: gone.map((message) => message.mark), seqs: gone.map((message) => message.seq) },
       );
     }),
-    { numRuns: runs(14) },
+    // A path of one number starts at that draw of the seed's.
+    { numRuns: runs(1), path: String(nth) },
   );
-  // The draw does reach what it is about.
+});
+
+it('the draws above do reach what they are about: words cancelled', () => {
   expect(cancelledInAll).toBeGreaterThan(10);
 });

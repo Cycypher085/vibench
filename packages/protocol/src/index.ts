@@ -3,5 +3,6 @@ export * from './commands.ts';
 export * from './herdr.ts';
 export * from './messages.ts';
 export * from './monitor.ts';
+export * from './platforms.ts';
 export * from './sessions.ts';
 export * from './json-schema.ts';

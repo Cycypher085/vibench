@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { DemoPanel } from '@/storybook/coordinator/DemoPanel.tsx';
 import { sessionView } from '@/storybook/coordinator/project.ts';
@@ -24,6 +24,8 @@ import {
 } from '@/storybook/coordinator/home-demo.ts';
 import { CoordinatorHomePage } from './CoordinatorHomePage.tsx';
 import { CoordinatorWorkPage } from './CoordinatorWorkPage.tsx';
+import { useStoryOutbox } from '@/storybook/coordinator/outbox.ts';
+import type { ThreadEntry } from '@/lib/coordinator-thread.ts';
 import { useDraftStore } from './use-draft-store.ts';
 
 // Coordinator 首页和工作页之间来回（桌面，kb/docs/coordinator/ui/01-home.md、02-work.md）：几条 Coordinator，
@@ -39,21 +41,20 @@ function App({ start, holdSends = false }: { start: () => AppDemo; holdSends?: b
   const [app, setApp] = useState(start);
   const [open, setOpen] = useState<string | null>(null);
   const [held, setHeld] = useState<(() => void)[]>([]);
-  // Bound to the Coordinator it was sent from when it is written, not looked up when it lands.
-  const deliver = (id: string, text: string): Promise<void> | void => {
-    if (!holdSends) return setApp((now) => appSend(now, id, text));
-    return new Promise<void>((resolve) =>
-      setHeld((all) => [
-        ...all,
-        () => {
-          setApp((now) => appSend(now, id, text));
-          resolve();
-        },
-      ]),
-    );
-  };
-  // What the user is writing, per Coordinator, with its sends: kept here so it outlives the work page.
+  const latest = useRef(app);
+  latest.current = app;
+  // What the user is writing, per Coordinator, and what is on its way: kept here so it outlives the work page.
   const drafts = useDraftStore();
+  // Bound to the Coordinator it was sent from when it is written, not looked up when it lands.
+  const outbox = useStoryOutbox(async (id, { text, sendId }) => {
+    const write = () => {
+      latest.current = appSend(latest.current, id, text, sendId);
+      setApp(latest.current);
+      return latest.current.coordinators.find((each) => each.id === id)!.demo.work.entries.at(-1)!;
+    };
+    if (!holdSends) return write();
+    return new Promise<ThreadEntry>((resolve) => setHeld((all) => [...all, () => resolve(write())]));
+  });
   const coordinator = current(app);
   const go = (change: (app: AppDemo) => AppDemo) => {
     setOpen(null);
@@ -80,7 +81,11 @@ function App({ start, holdSends = false }: { start: () => AppDemo; holdSends?: b
           draftKey={coordinator.id}
           onDraft={(text) => drafts.edit(coordinator.id, text)}
           onCompose={() => drafts.compose(coordinator.id)}
-          onSend={() => drafts.send(coordinator.id, (text) => deliver(coordinator.id, text))}
+          outbox={outbox}
+          onSend={() => {
+            const content = drafts.take(coordinator.id);
+            if (content) outbox.send(coordinator.id, content);
+          }}
           onHome={() => go(appHome)}
           onRename={(text) => setApp((now) => appRename(now, text))}
           onEnd={() => setApp(appEnd)}
@@ -270,11 +275,13 @@ export const Halted: Story = {
     await userEvent.click(within(demo).getByRole('button', { name: /^下一步/ }));
     await waitFor(() => expect(thread.textContent).toContain('F2 还挡着'));
 
-    // Home: only the blocking Flag waits now; it leads to the Flag on the left.
+    // Home: only the blocking Flag waits now; it opens over the page, marked on the left.
     await userEvent.click(canvas.getByRole('button', { name: 'Home' }));
     const after = await canvas.findByRole('main', { name: '等你处理' });
     await expect(after).not.toHaveTextContent('Coordinator 停下了');
     await userEvent.click(within(after).getByRole('button', { name: /node 连不上/ }));
+    await expect(await within(document.body).findByRole('dialog', { name: 'Flag F2' })).toHaveTextContent('node 连不上');
+    await userEvent.keyboard('{Escape}');
     const left = await canvas.findByRole('complementary', { name: 'Coordinator 的 component' });
     await expect(left.querySelector('[data-flag="F2"]')).toHaveClass('fresh');
     // A Task held up by the Flag and nothing else to say: no separator left dangling.
@@ -388,9 +395,9 @@ export const PickNoneAvailable: Story = {
   },
 };
 
-/** A send's receipt held while the user leaves A, writes in B, comes back to A and writes on: what went is not in the input, the late success clears nothing new and nothing goes twice. */
+/** A send's receipt held while the user leaves A, writes in B, comes back to A and sends more: what went is still at the end, the next waits for it, and each goes once. */
 export const HeldReceipt: Story = {
-  name: '发送回执晚到：离开再回来，发出的不在框里，新稿不被清，旧稿只发一次',
+  name: '发送回执晚到：离开再回来，发出的还在末尾，接着发的排在它后面，新稿不被清，各发一次',
   args: { holdSends: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -423,14 +430,27 @@ export const HeldReceipt: Story = {
       '',
     );
 
-    // A new draft, and Enter while the first send has no answer yet: nothing goes.
-    await userEvent.type(input(), '新稿{Enter}');
-    await expect(receipts()).toHaveTextContent('共 1 个');
+    const bubbles = (name: string) =>
+      [...(within(thread()).queryByRole('region', { name })?.querySelectorAll('.ub') ?? [])].map(
+        (bubble) => bubble.textContent,
+      );
+    await expect(bubbles('还没送到的消息')).toEqual(['原稿']);
 
-    // The old success arrives: the new draft stays, the old words are there once.
+    // The next one while the first send has no answer yet: it stands after it and waits.
+    await userEvent.type(input(), '第二句{Enter}');
+    await expect(bubbles('还没送到的消息')).toEqual(['原稿', '第二句']);
+    await expect(await within(thread()).findByText('等上一条发出')).toBeVisible();
+    await expect(receipts()).toHaveTextContent('共 1 个');
+    await userEvent.type(input(), '新稿');
+
+    // The first success arrives: the words are there once, the next one goes, what is being written stays.
     await userEvent.click(within(receipts()).getByRole('button'));
-    const queued = await within(thread()).findByRole('region', { name: '排着' });
-    await expect([...queued.querySelectorAll('.ub')].map((bubble) => bubble.textContent)).toEqual(['原稿']);
+    await waitFor(() => expect(bubbles('排着')).toEqual(['原稿']));
+    await expect(bubbles('还没送到的消息')).toEqual(['第二句']);
+    await expect(receipts()).toHaveTextContent('共 1 个');
+    await userEvent.click(within(receipts()).getByRole('button'));
+    await waitFor(() => expect(bubbles('排着')).toEqual(['原稿', '第二句']));
+    await expect(bubbles('还没送到的消息')).toEqual([]);
     await expect(input()).toHaveValue('新稿');
     await expect(canvas.queryByRole('complementary', { name: '发送回执' })).toBeNull();
 

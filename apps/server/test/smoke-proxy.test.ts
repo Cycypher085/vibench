@@ -1,8 +1,10 @@
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, it } from '@vibench/test-kit';
+import { afterEach, expect, it, vi } from '@vibench/test-kit';
 import { MIGRATIONS_DIR } from '../src/db/client.ts';
+import { hardware } from '../src/relay/machine.ts';
+import { smoke } from '../src/smoke.ts';
 import { fakeProxy } from './support/fake-proxy.ts';
 import { runCli } from './support/host.ts';
 
@@ -44,4 +46,13 @@ it('带着代理环境变量启动时，smoke 仍直连本机，代理收不到�
   expect(proxy.requests.map((request) => request.line)).toEqual([]);
   expect(result.code, result.stderr).toBe(0);
   expect(JSON.parse(result.stdout)).toMatchObject({ ok: true });
+});
+
+it('硬件标识读得慢，smoke 照样连得上管理套接字（只试一次，#164）', async () => {
+  // However long the read or the checks take, a smoke that passes here passes; 200 ms only makes the old order fail.
+  vi.spyOn(hardware, 'read').mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 200, undefined)));
+
+  const result = await smoke(packageRoot(), { version: '0.16.0' });
+
+  expect(result.checks).toContain('server_status');
 });

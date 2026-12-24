@@ -28,7 +28,7 @@
 
 **第五组**是 Coordinator 包发给 Router 和 Worker 的文字（总 plan `kb/plans/coordinator/index.md`，第 5 期 `coordinator-loop.md`）：
 
-- 文字放 `src/coordinator/`，每个文件一样东西（`router.ts` 系统提示词、`batch.ts` batch 和重试时附的一段、`status.ts` Status 读出来的样子、`board.ts` 信息板各行及首条输入里其他 Worker 的摘要、`tools.ts` 工具的说明、返回和拒绝、`thread.ts` 统一 Router 简报、`list entries` 和 `read_status` 最近记录的写法、`preference.ts` 共用 role 和模型列表、`brief.ts` 换会话简报各段的文字和拼法，压到预算内由 Coordinator 包决定、`clocks.ts` 时钟记录给 Router 看的文字（含直接谈时等用户的 `conversation_idle`），多久由 Coordinator 包算好传进来、`direct.ts` 用户直接对 Worker 说话的那一批（G1a 起）给 Router 看的系统记录（G2 的 `handed_back`、G3 的 `worker_reactivated` 和 G4 的 `interrupt_requested`）、程序取消 Question 的原因、「用户在和它直接谈」和混着的回合那一句，快照在 Coordinator 包的 `test/messages/direct-talk.txt`、`hand-back.txt`、`interrupt.txt`）。不是可编辑的提示词，不进 `CATALOG`。
+- 文字放 `src/coordinator/`，每个文件一样东西（`router.ts` 系统提示词、`batch.ts` batch 和重试时附的一段、`status.ts` Status 读出来的样子、`board.ts` 信息板各行及首条输入里其他 Worker 的摘要、`tools.ts` 工具的说明、返回和拒绝、`thread.ts` 统一 Router 简报、`list entries` 和 `read_status` 最近记录的写法、`preference.ts` 共用 role 和模型列表、`brief.ts` 换会话简报各段的文字和拼法，压到预算内由 Coordinator 包决定、`acceptance-page.ts` 验收页和 plan 页的写法、格式和上限，两种页不同的地方在 `PAGE_KINDS` 一张表（校验在 Coordinator 包，读这里的上限）、`clocks.ts` 时钟记录给 Router 看的文字（含直接谈时等用户的 `conversation_idle`），多久由 Coordinator 包算好传进来、`direct.ts` 用户直接对 Worker 说话的那一批（G1a 起）给 Router 看的系统记录（G2 的 `handed_back`、G3 的 `worker_reactivated` 和 G4 的 `interrupt_requested`）、程序取消 Question 的原因、「用户在和它直接谈」和混着的回合那一句，快照在 Coordinator 包的 `test/messages/direct-talk.txt`、`hand-back.txt`、`interrupt.txt`）。不是可编辑的提示词，不进 `CATALOG`。
 - 提醒的列表、Status 段和到点记录共用同一行格式（`board.ts` 的 `reminderLine`）。留提醒、取消和拒绝的回执在 `tools.ts`，逐字快照在 Coordinator 包的 `test/messages/reminder-tools.txt` 和 `clock-records.txt`。
 - 函数只收自己声明的数据（`RouterBatchInput` 这样的类型），不引用 Coordinator 包的类型和表：包里的行怎么变成这些输入，是 Coordinator 包 `src/composer/` 的事。
 - 本包的 `test/coordinator.test.ts` 只断言结构（有哪些段、条件分支、空的时候），不断言散文原文；原文只由 Coordinator 包的逐字快照守着，改措辞只动一处。会带上用户的话的入口（`composeRouterBatch`）在 `test/verbatim.property.test.ts` 有一条。
@@ -66,7 +66,7 @@ pnpm typecheck
 `test/verbatim.property.test.ts` 是 property test（fast-check，固定种子，写法和探索用的 `VIBENCH_PROPERTY_RUNS` 见 `packages/connection/AGENTS.md`）：用户写的内容经每个入口原样出来、`renderPrompt` 只填一遍，用带首尾空白、`{{…}}`、`$&`、占位符的生成文字来试。新增会带上用户文字的入口时在这里加一条。
 
 文字有没有变，看本包的快照：在 `packages/prompts` 里 `pnpm test`（不加 `VIBENCH_UPDATE_SNAPSHOTS=1`）。
-Worker 的系统追加、第一条输入（`coordinator_first_input`）、带 Task 的后续输入（`coordinator_router`）、交回时的总结指令（`WORKER_HANDBACK`，`coordinator_handback`，快照 `test/messages/hand-back-instruction.txt`）、恢复和额度到点的自动输入、回到 Router 的回复和事件在 `coordinator/worker.ts`。工具说明与业务拒绝在 `work-tools.ts`、`refusals.ts`。逐字快照在 Coordinator 包的 `test/worker-text.test.ts`，原话的 property test 在本包的 `test/verbatim.property.test.ts`。
+Worker 的系统追加、第一条输入（`coordinator_first_input`）、带 Task 的后续输入（`coordinator_router`）、交回时的总结指令（`WORKER_HANDBACK`，`coordinator_handback`，快照 `test/messages/hand-back-instruction.txt`）、恢复和额度到点的自动输入、回到 Router 的回复和事件在 `coordinator/worker.ts`。工具说明与业务拒绝在 `work-tools.ts`、`refusals.ts`，按编号引用的原话怎么接在正文后在 `quotes.ts`。逐字快照在 Coordinator 包的 `test/worker-text.test.ts`，原话的 property test 在本包的 `test/verbatim.property.test.ts`。
 
 Worker 连着失败到线的系统记录由 `workerEventText` 取调用方给的计数，保留出错和送达事实，并说明已停止自动拉起。`workRefusalText` 的 `worker_failing` 带计数、最近错误和询问用户的下一步，并说明用户直接对它说一句它就会回来（G4）。这两处文字的快照在 Coordinator 包的 `test/messages/worker-failure-words.txt`。
 

@@ -4,6 +4,7 @@ import { useContext, useEffect, useId, useMemo, useState } from 'react';
 import { Lamp } from '@/components/panel.tsx';
 import { Button } from '@/components/ui/button';
 import type { RequestItem } from '@/lib/api/types.ts';
+import { COPY_FAILED, copyText } from '@/lib/copy-text.ts';
 import { type AnsweredQuestion, cardView, draftText, submissionDraft, type Question } from '@/lib/question.ts';
 import { Row, SessionReadOnly } from './parts.tsx';
 import { drafts, QuestionForm } from './QuestionForm.tsx';
@@ -262,10 +263,10 @@ export function UnsentDraft({
   const [copyStatus, setCopyStatus] = useState('');
   async function copyDraft() {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       setCopyStatus('已复制');
     } catch {
-      setCopyStatus('无法自动复制，请选中文字复制。');
+      setCopyStatus(COPY_FAILED);
     }
   }
   return (

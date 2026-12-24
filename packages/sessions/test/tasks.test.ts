@@ -66,17 +66,32 @@ it('keeps the start time and a bounded first line for foreground, intentional an
   expect(r.sessions.get(id)?.backgroundTaskDetails).toEqual([]);
 });
 
+const movedText = (task: string) =>
+  `Command running in background with ID: ${task}. Output is being written to: /tmp/tasks/${task}.output. You will be notified`;
+
 it('keeps counts and details together across lists, turn ends, process exits and late events', async () => {
   await fc.assert(
-    fc.asyncProperty(fc.array(fc.integer({ min: -2, max: 4 }), { minLength: 1, maxLength: 20 }), async (steps) => {
+    // -5 to -3: the result of a task's command, its start and a look at its file, listed or not.
+    fc.asyncProperty(fc.array(fc.integer({ min: -5, max: 4 }), { minLength: 1, maxLength: 20 }), async (steps) => {
       const r = await rig();
       const id = await running(r);
       const device = r.runner.device(DEVICE);
-      for (const step of [1, ...steps, -2]) {
-        device.emit(
-          id,
-          step === -2 ? claude.ended('stopped') : step === -1 ? claude.result() : claude.background(step),
-        );
+      for (const [at, step] of [1, ...steps, -2].entries()) {
+        const task = `task-${(at % 4) + 1}`;
+        if (step === -3) await r.tick(60_000);
+        else
+          device.emit(
+            id,
+            step === -5
+              ? claude.toolResult(`tu_${task}`, movedText(task))
+              : step === -4
+                ? system({ subtype: 'task_started', task_id: task, tool_use_id: `tu_${task}`, task_type: 'local_bash' })
+                : step === -2
+                  ? claude.ended('stopped')
+                  : step === -1
+                    ? claude.result()
+                    : claude.background(step),
+          );
         await r.settle();
         const state = r.sessions.get(id)!;
         expect(state.backgroundTaskDetails).toHaveLength(state.backgroundTasks);

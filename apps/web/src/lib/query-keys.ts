@@ -65,6 +65,9 @@ export const queryKeys = {
   /** One Coordinator's overview, merged part by part by the sync. */
   coordinatorTask: (id: string, n: number, updatedAt: string, latestAt?: string) =>
     ['coordinator-task', id, n, updatedAt, latestAt] as const,
+  /** `since`: the latest change of any of the group's Questions. */
+  coordinatorQuestionGroup: (id: string, askedEntry: number, since: string) =>
+    ['coordinator-question-group', id, askedEntry, since] as const,
   coordinator: (id: string) => ['coordinator', id] as const,
   /** The loaded pages of one Coordinator's Thread (lib/coordinator-thread-cache.ts). */
   coordinatorThread: (id: string) => ['coordinator-thread', id] as const,
@@ -92,6 +95,10 @@ export const queryKeys = {
   setupGuide: ['setup-guide'] as const,
   /** One agent of the guide's second step, on the Server's device. */
   guideAgent: (deviceId: string, agent: string) => ['guide-agent', deviceId, agent] as const,
+  /** One agent on a device, on the model page. Under `agents`, as the pickers' reads: what makes those old makes this old. */
+  deviceAgent: (deviceId: string, agent: string) => ['agents', deviceId, null, agent] as const,
+  /** The versions of a device's agents and their updates, on the model page. Under `agents` as well: an agent checked again may have another. */
+  agentVersions: (deviceId: string) => ['agents', deviceId, 'versions'] as const,
   /** What a Coordinator on the device would run on, before there is a project. Never pushed. */
   devicePreference: (deviceId: string) => ['device-preference', deviceId] as const,
   activities: (issueId: string) => ['activities', issueId] as const,
@@ -101,6 +108,8 @@ export const queryKeys = {
   project: (projectId: string) => ['project', projectId] as const,
   categories: (projectId: string) => ['categories', projectId] as const,
   issues: (projectId: string) => ['issues', projectId] as const,
+  /** The same Issues as references to them show them (a card or `#N` in a Thread, a dependency to choose). */
+  issueRefs: (projectId: string) => ['issue-refs', projectId] as const,
   issue: (issueId: string) => ['issue', issueId] as const,
   /** What the issue has (its plan), each item with its versions. Pushes of an item update it. */
   issueItems: (issueId: string) => ['issue-items', issueId] as const,
@@ -124,6 +133,14 @@ export const queryKeys = {
   fileText: (issueId: string, fileId: string) => ['file-text', issueId, fileId] as const,
   /** The start of a Coordinator's stored text file (an Artifact, an attachment). It never changes. */
   coordinatorFileText: (id: string, fileId: string) => ['coordinator-file-text', id, fileId] as const,
+  /** What the user's messages said of passages of one Artifact version (`A3-2`); without it, of every version. */
+  coordinatorAnnotations: (id: string, artifact?: string) =>
+    artifact === undefined ? (['coordinator-annotations', id] as const) : (['coordinator-annotations', id, artifact] as const),
+  /** One version of an acceptance page, with what the user last said of those before; without it, every page. */
+  coordinatorPage: (id: string, artifact?: string) =>
+    artifact === undefined ? (['coordinator-page', id] as const) : (['coordinator-page', id, artifact] as const),
+  /** An Artifact's page with the files it brought written in, by the file's id. Its files never change. */
+  bundlePage: (fileId: string) => ['bundle-page', fileId] as const,
   /** How a file not stored when submitted stands on its device now. */
   fileState: (issueId: string, fileId: string) => ['file-state', issueId, fileId] as const,
   /** One version with its text, by its number. The text never changes. */

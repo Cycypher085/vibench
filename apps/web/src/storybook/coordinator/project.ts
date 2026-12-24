@@ -6,6 +6,7 @@ import type {
   CoordinatorPart,
   CoordinatorOverviewRead,
   CoordinatorEntryVNext,
+  CoordinatorQuestionGroupDetail,
   CoordinatorSummary,
   CoordinatorThreadPage,
   CoordinatorThreadQuery,
@@ -20,7 +21,10 @@ import {
 import { openGroups, replySeq } from '../../lib/coordinator-question.ts';
 import type { CoordinatorWork } from '../../features/coordinator/CoordinatorWorkPage.tsx';
 import { isCancelled, talkedInSession } from '../../lib/coordinator-thread.ts';
+import { taskPages } from './acceptance-pages.ts';
+import { checksInForce } from './checks.ts';
 import type { DemoCoordinator } from './home-demo.ts';
+import { requestsOf, reviewsOf } from './reviews.ts';
 import { waiting } from './work-demo.ts';
 
 // What the server answers for a Coordinator, worked out from what the demo holds of it, the way
@@ -78,20 +82,23 @@ export function summaryView(record: DemoCoordinator, full = false): CoordinatorS
       since: flag.blockingSince ?? flag.statusSince,
     }))
     .sort((a, b) => a.since.localeCompare(b.since) || a.n - b.n);
-  // One per group still waiting: all of it counted, the smallest open number, the first one's words.
-  const questions = openGroups(work.questions).map(({ askedEntry, questions: all, forWorker, since }) => ({
-    kind: 'question' as const,
-    n: all.find((question) => question.status === 'open')!.n,
-    askedEntry,
-    count: all.length,
-    question: all[0]!.question,
-    impact: all[0]!.impact,
-    forWorker,
-    since,
+  // One per group still waiting: those of it still open, the first one's number and words.
+  const questions = openGroups(work.questions).map(({ askedEntry, questions: all, forWorker, since }) => {
+    const open = all.filter((question) => question.status === 'open');
+    const { n, question, impact } = open[0]!;
+    return { kind: 'question' as const, n, askedEntry, count: open.length, question, impact, forWorker, since };
+  });
+  const reviews = requestsOf(work.entries, work.artifacts).map(({ entry, at, note, artifacts }) => ({
+    kind: 'review' as const,
+    entry,
+    artifacts: artifacts.map((each) => ({ id: artifactId(each), title: each.title, forUser: each.forUser })),
+    note,
+    since: at,
   }));
+  const asked = [...questions, ...reviews].sort((a, b) => a.since.localeCompare(b.since));
   const attention: CoordinatorSummary['attention'] =
     state === 'open'
-      ? [...(routerNeedsUser(work) ? [{ kind: 'router' as const, since: router.since }] : []), ...questions, ...flags]
+      ? [...(routerNeedsUser(work) ? [{ kind: 'router' as const, since: router.since }] : []), ...asked, ...flags]
       : [];
   const entries = sorted(record);
   return {
@@ -135,8 +142,13 @@ export function metaView(record: DemoCoordinator): CoordinatorDetail['meta'] {
     titleSetBy: work.titleSetBy,
     routerMode: record.routerMode ?? 'isolated',
     preference: record.preference ?? null,
-    features: { notify_router: record.notifyRouter ?? false, worker_messages: record.workerMessages ?? true },
+    features: {
+      notify_router: record.notifyRouter ?? false,
+      worker_messages: record.workerMessages ?? true,
+      quota_alerts: record.quotaAlerts ?? true,
+    },
     defaults: structuredClone(defaultsHeld(record)),
+    checks: checksInForce(record.preference),
   };
 }
 
@@ -200,8 +212,8 @@ export function routerView(record: DemoCoordinator): CoordinatorDetail['router']
 }
 
 /**
- * An idle Worker with an open Question asked for it waits for the user, else one the user talks with in its session
- * (packages/coordinator reads.ts workerDetails).
+ * An idle Worker with an open Question asked for it, or a file it submitted to review, waits for the user, else one
+ * the user talks with in its session (packages/coordinator reads.ts workerDetails).
  */
 function observedState(
   work: DemoCoordinator['demo']['work'],
@@ -210,14 +222,16 @@ function observedState(
   if (state?.state !== 'idle' || status !== 'active') return state;
   const [asked] = work.questions
     .filter((question) => question.status === 'open' && question.forWorker === name)
-    .map((question) => question.createdAt)
+    .map((question) => question.statusSince)
     .sort();
-  if (!takeover && asked !== undefined)
+  const file = requestsOf(work.entries, work.artifacts).find((each) => each.artifacts.some((a) => a.worker === name))?.at;
+  const [waits] = [asked, file].filter((each) => each !== undefined).sort();
+  if (!takeover && waits !== undefined)
     return {
       state: 'waiting_user',
-      waitingFor: 'question',
+      waitingFor: asked === undefined ? 'review' : 'question',
       reason: null,
-      since: asked > state.since ? asked : state.since,
+      since: waits > state.since ? waits : state.since,
     };
   if (!takeover) return state;
   const lastInput = work.entries.findLast(
@@ -263,11 +277,47 @@ export function questionMaterials(
 
 const byEntry = (record: DemoCoordinator) => [...record.demo.work.artifacts].sort((a, b) => a.entry - b.entry);
 
+/**
+ * Which Worker was given which Task and when: the calls that did it, and for one no call names, the Task's
+ * creation. The demo keeps no assignments of its own.
+ */
+export function assignmentsOf(record: DemoCoordinator): { worker: string; task: number; entry: number }[] {
+  const calls = sorted(record).flatMap((entry) => {
+    if (entry.kind !== 'router.call' || entry.rejected || entry.content.builtin) return [];
+    const { tool, args } = entry.content;
+    const { name, task } = (args ?? {}) as { name?: unknown; task?: unknown };
+    if (tool !== 'open_worker' && tool !== 'message_worker') return [];
+    return typeof name === 'string' && typeof task === 'string'
+      ? [{ worker: name, task: Number(task.slice(1)), entry: entry.seq }]
+      : [];
+  });
+  const untold = record.demo.work.tasks.flatMap(({ n, workers, createdEntry }) =>
+    workers.flatMap((worker) =>
+      calls.some((call) => call.worker === worker && call.task === n) ? [] : [{ worker, task: n, entry: createdEntry }],
+    ),
+  );
+  return [...untold, ...calls].sort((a, b) => a.entry - b.entry);
+}
+
+/** Mirror taskInHand (packages/coordinator/src/components/artifact-about.ts). */
+function taskInHand(record: DemoCoordinator) {
+  const tasks = new Map(record.demo.work.tasks.map((task) => [task.n, task]));
+  const assignments = assignmentsOf(record);
+  return (worker: string, entry: number, at: string) => {
+    const given = assignments
+      .filter((each) => each.worker === worker && each.entry < entry)
+      .flatMap((each) => tasks.get(each.task) ?? []);
+    const open = given.findLast((task) => !['done', 'dropped'].includes(task.status) || task.statusSince > at);
+    return open ?? given.at(-1);
+  };
+}
+
 /** Mirror questionReferences, including replies outside the page of Thread entries. */
 export function questionViews(record: DemoCoordinator) {
   const entries = sorted(record);
   const { questions } = record.demo.work;
   const artifacts = byEntry(record);
+  const inHand = taskInHand(record);
   return structuredClone(
     [...questions]
       .sort((a, b) => a.n - b.n)
@@ -292,9 +342,39 @@ export function questionViews(record: DemoCoordinator) {
           sources.push('E:' + e.seq);
         }
         const text = [q.question, q.impact, ...q.options.flatMap((o) => [o.name, o.description ?? ''])].join('\n');
-        return { ...q, sources, materials: questionMaterials(artifacts, submitted, text, q.askedEntry) };
+        const replied = new Set(
+          entries.flatMap((e) =>
+            e.kind === 'worker.turn_end' && batch != null && e.placement.inBatch === batch && e.content.reply.trim()
+              ? [e.from]
+              : [],
+          ),
+        );
+        const worker = q.forWorker ?? (replied.size === 1 ? [...replied][0]! : null);
+        const task = worker === null ? undefined : inHand(worker, q.proposedEntry ?? q.askedEntry, q.createdAt);
+        return {
+          ...q,
+          sources,
+          materials: questionMaterials(artifacts, submitted, text, q.askedEntry),
+          about: { worker, task: task ? `T${task.n}` : null },
+        };
       }),
   );
+}
+
+/** Mirror questionGroup (packages/coordinator/src/reads.ts); null for a group there is none of. */
+export function questionGroupDetail(record: DemoCoordinator, group: number): CoordinatorQuestionGroupDetail | null {
+  const { questions, entries } = record.demo.work;
+  const asked = questions.filter((q) => q.askedEntry === group);
+  if (asked.length === 0) return null;
+  const answer = entries.findLast(
+    (e) => e.kind === 'user.answer' && e.seq > group && asked.some(({ n }) => e.links.includes(`Q${n}`)),
+  );
+  const note = answer?.kind === 'user.answer' && 'note' in answer.content ? answer.content.note : undefined;
+  const sent = asked.some((q) => q.proposedEntry !== group);
+  return {
+    askedAt: sent ? (entries.find((e) => e.seq === group)?.at ?? null) : null,
+    answer: answer ? { seq: answer.seq, note: note ?? null } : null,
+  };
 }
 
 /** The starts a Recap can be asked from, as packages/coordinator src/components/recap.ts recapChoices reads them. */
@@ -322,6 +402,7 @@ export function detailView(record: DemoCoordinator, rev: number): CoordinatorDet
   const written = work.entries.findLast(
     (entry) => entry.kind === 'router.call' && !entry.content.builtin && entry.content.overview,
   );
+  const pages = taskPages(work.artifacts);
   return {
     rev,
     overviewCard: { previous: written ? { seq: written.seq, at: written.at } : null },
@@ -331,11 +412,13 @@ export function detailView(record: DemoCoordinator, rev: number): CoordinatorDet
     status: work.status,
     tasks: work.tasks.map(({ content, notes, ...row }) => ({
       ...row,
+      page: pages.get(row.n) ?? null,
       summary: Array.from(content).slice(0, 200).join(''),
       latestNote: notes.at(-1) ?? null,
     })),
     decisions: work.decisions as CoordinatorDetail['decisions'],
     flags: work.flags as CoordinatorDetail['flags'],
+    reviews: reviewsOf(work.entries),
     workers: work.workers.map(
       ({
         state,
@@ -349,6 +432,7 @@ export function detailView(record: DemoCoordinator, rev: number): CoordinatorDet
         interruptible: _interruptible,
         authSource,
         authMismatch,
+        retrying: _retrying,
         activity,
         lastMessage,
         backgroundTasks,
@@ -403,6 +487,7 @@ export function detailView(record: DemoCoordinator, rev: number): CoordinatorDet
         lastTurnEndedAt,
         lastActivityAt,
         observedEffort: worker.currentSession ? worker.observedEffort : null,
+        retrying: worker.currentSession ? worker.retrying : null,
         contextUsage: worker.currentSession ? contextUsage : null,
       };
     }),

@@ -63,6 +63,8 @@ export interface RouterRun {
   deliver(tx: Tx, attempt: Attempt): Delivered | null;
   /** Stops the current session, opens a new one and sends the text to it; null as deliver. */
   replace(tx: Tx, attempt: Attempt): Delivered | null;
+  /** Replaces the text of the open attempt while its input still waits to go; false: it has gone, nothing changed. */
+  rewrite(tx: Tx, attempt: AttemptRow, text: string): boolean;
   /** Stops (end, phase 9). */
   stop(tx: Tx, coordinatorId: string): void;
   /**

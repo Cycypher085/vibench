@@ -24,7 +24,7 @@
 |---|---|
 | `pnpm test` | 全部测试，只跑一个文件用 `pnpm test test/<文件>`。`binary.test.ts` 照 `build` 的选项（字节码、define）编译几个二进制到系统临时目录（每个约 75 MB），用完删掉。 |
 | `pnpm typecheck` | 类型检查。 |
-| `pnpm build` | 编译到 `dist/vibench`，dev 的 Server 发给设备的就是它（`/cli/download/darwin-arm64`）。`build:test-break` 只给 `pnpm release build --test-break server-start` 用：编出的 `__server` 一启动就退出 1。 |
+| `pnpm build` | 编译到 `dist/vibench`，dev 的 Server 发给设备的就是它（`/cli/download/darwin-arm64`）。`build:darwin-x64`、`build:linux-x64`、`build:linux-arm64` 编译到 `dist/<平台>/vibench`，除了目标平台和 `build` 一字不差（`test/build.test.ts`）；`darwin-x64` 的签名是失效的，重新签名后才能运行。`build:test-break` 只给 `pnpm release build --test-break server-start` 用：编出的 `__server` 一启动就退出 1。 |
 | `pnpm install-local` | 先编译，再装到 `<VIBENCH_HOME>/bin/vibench`，替换已有文件；没设 `VIBENCH_HOME` 时是 `~/.vibench.dev`，即 dev 会话用的那份。根目录是正式的 `~/.vibench` 就拒绝。**会写真实的 `~/.vibench.dev`，开发任务和测试不要运行它**；测试用 `bun scripts/install-local.ts <二进制>` 加临时的 `HOME` 或 `VIBENCH_HOME`。见实现说明「手动安装」。 |
 | `mise exec -- bun src/main.ts <命令>` | 从源码运行。源码模式不会自我升级。 |
 
@@ -48,6 +48,7 @@
 | `src/report-form.ts` | `report` 的文件检查、类型、SHA-256 和 multipart。 |
 | `src/legacy.ts` | 对旧 Server 的回退：旧路由、旧字段名。 |
 | `src/version.ts`、`src/update.ts` | 版本（「版本号」）和自我升级（「自我升级」）。 |
+| `src/host-refusal.ts`、`src/flock.ts` | 只能当设备的机器（Linux）上拒绝管理主机的命令；Linux 的文件锁。 |
 | `src/admin/commands.ts` | 管理命令、隐藏入口的名单和会话内拒绝。小而静态，`main.ts` 静态引用的只有它。 |
 | `src/entries.ts` | 隐藏入口 `__server`、`__db-tools`、`__server-cli`：跑 `apps/server` 的模块（「Server 的入口」）。 |
 | `src/admin/cli.ts` | 管理命令的入口（`runAdmin`）：参数、根目录、建 `AdminContext`、锁、升级中断时拒绝改动；`ADMIN_USAGE`、`OPS_USAGE`。 |
@@ -59,7 +60,8 @@
 
 ## 会话外的命令行客户端
 
-- 任一会话标记存在时走会话模式。客户端的登录、退出和身份查询必须在读取凭据文件前拒绝。会话内的帮助不列客户端命令。
+- 任一会话标记存在时走会话模式。客户端的登录、退出和身份查询必须在读取凭据文件前拒绝。会话内的帮助不列客户端命令。会话外的帮助先列管理这台 Mac 的命令，再列客户端命令。
+- `login` 申请的是终端里的 Agent 或脚本的权限，不是网页登录。帮助和 `login` 显示验证码之前都要写明这一点，并指向重设网页密码的 `vibench user`。
 - `src/login.ts` 保存每个 Server 的待批准申请或令牌。默认文件是 `~/.config/vibench/credentials.json`，权限 0600；测试子进程用临时的 `HOME` 和 `VIBENCH_CONFIG_DIR`，默认连 `http://127.0.0.1:1`。测地址回落时显式移除 `VIBENCH_SERVER`。等待超时退出 4，再运行 `login` 可续等，`--wait 0` 查一次，`--new` 领到新验证码才替换当前 Server 的待批准申请。退出调用 Server 撤销自己的令牌。
 - 子设备从 tailnet 直连主机的设备入口（默认 4631）。Server 地址依次取 `--server`、`VIBENCH_SERVER`、凭据中唯一的地址、本机 `config.toml` 的回环端口（默认 4630）。首次登录子设备需指定主机地址。批准链接使用 `/account/cli/authorize?code=…`，连接回环地址时才展示本机浏览器入口，远端只展示可用的托管链接和验证码。
 - `src/client-mode.ts` 选择项目。选项可指定项目名或 id，省略时按当前目录匹配最近的项目根；不唯一时列出 id。项目读取沿用会话命令的路径和输出，客户端要给 Issue 序号。缺少序号或项目不明确时，报错要提示检查会话的 `shell_environment_policy`。客户端用 `plan show` 读全文，`plan download` 要在读取凭据、发请求、写文件前拒绝。
@@ -109,7 +111,7 @@ Server 和命令行是同一个 `bin/vibench`（[server-on-bun](../../kb/plans/2
 
 ## 管理命令（安装版）
 
-名单在 `src/admin/commands.ts`：`setup`、`status`、`diagnostics`、`upgrade`、`rollback`、`pair-link`、`user`、`relay`、`direct`、`logs`、`service`、`config`、`uninstall`、`dir`、launchd 用的 `service-run`，和作者的几个运维命令。`vibench help --all` 列出全部；普通 `--help` 在会话外列出客户端命令，并用一行指向管理命令，会话内的普通帮助只列出 `status [--json]` 这一条管理命令。
+名单在 `src/admin/commands.ts`：`setup`、`status`、`diagnostics`、`upgrade`、`rollback`、`pair-link`、`user`、`relay`、`direct`、`logs`、`service`、`config`、`uninstall`、`dir`、launchd 用的 `service-run`，和作者的几个运维命令。`vibench help --all` 列出全部，管理命令排在最前。普通 `--help` 在会话外先列管理这台 Mac 的 `setup`、`status`、`user` 和一行指向 `help --all`，再列客户端命令和会话里的命令；会停掉主机的命令在那一行里只写名字，用法只在完整帮助里。这几行写在 `main.ts` 的 `HOST_USAGE`，不为它静态引用 `admin/cli.ts`。会话内的普通帮助只列出 `status [--json]` 这一条管理命令。
 
 - **会话内的管理命令**：`VIBENCH_URL`、`VIBENCH_SESSION`、`VIBENCH_SESSION_AUTH`、`VIBENCH_DEVICE_HOME` 任一存在就算会话（空值也算）。`main.ts` 先检查 `commands.ts` 的 `allowedInSession`，只接受帮助、`status [--json]` 和专门确认结束会话的发布包升级（用法见 `deployment.md`「升级与回滚」）。其余退出 1，不读文件、不发请求、不加载管理命令实现。不要用 `readsOnly` 放行，它包括配对链接和明文密钥。新增会话标记要同步改 `deploy_all.sh`。
 - **会话内升级**：放行参数不写入帮助、拒绝提示或 Agent 的用法示例。`sessionUpgrade` 独立启动普通升级，保留原有预检、签名和锁。会话结束后从它打印的日志路径确认结果。该检查用于防误操作，用户仍须事先同意。

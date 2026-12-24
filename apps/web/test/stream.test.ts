@@ -98,6 +98,49 @@ afterEach(() => {
 });
 
 describe('推送通道', () => {
+  it('打开页面时先建的连接：登录知道之后接着用，不重连；等着的那段不算断开，接手时还没连上才开始算', async () => {
+    vi.useFakeTimers({ now: 1000 });
+    const { stream, onReady } = setup();
+    stream.startAhead();
+    expect(FakeEventSource.opened).toHaveLength(1);
+    expect(stream.downSince).toBeUndefined();
+    vi.setSystemTime(5000);
+    const seen: (number | undefined)[] = [];
+    stream.watch(() => seen.push(stream.downSince));
+    stream.start();
+    expect(stream.downSince).toBe(5000);
+    expect(seen).toEqual([5000]);
+    // The app drawn twice, or a page opened again: the same connection.
+    stream.start();
+    stream.startAhead();
+    expect(FakeEventSource.opened).toHaveLength(1);
+
+    FakeEventSource.latest().send({ type: 'ready' });
+    expect(onReady).toHaveBeenCalledOnce();
+    expect(stream.downSince).toBeUndefined();
+    vi.setSystemTime(9000);
+    FakeEventSource.latest().drop();
+    expect(stream.downSince).toBe(9000);
+    stream.stop();
+  });
+
+  it('先建的连接在登录知道之前就绪：接手时已经连上，不算断开；没登录就停下，再登录另建一条', () => {
+    const { stream, onReady } = setup();
+    stream.startAhead();
+    FakeEventSource.latest().send({ type: 'ready' });
+    expect(onReady).toHaveBeenCalledOnce();
+    stream.start();
+    expect(stream.state).toBe('open');
+    expect(stream.downSince).toBeUndefined();
+    stream.stop();
+    expect(FakeEventSource.latest().readyState).toBe(CLOSED);
+
+    stream.start();
+    expect(FakeEventSource.opened).toHaveLength(2);
+    expect(stream.downSince).toBeDefined();
+    stream.stop();
+  });
+
   it('没有订阅会话时连接不带参数', () => {
     const { stream } = setup();
 

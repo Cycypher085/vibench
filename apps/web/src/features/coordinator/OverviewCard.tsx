@@ -1,5 +1,6 @@
 import { createContext, Fragment, useContext, useState } from 'react';
 import {
+  type OverviewFile,
   type OverviewLine,
   type OverviewNow,
   type OverviewPiece,
@@ -27,7 +28,7 @@ export interface OverviewAccess {
   cards: ReadonlyMap<number, RecapState>;
   /** The block whose card is open by itself and marks what changed: the newest. */
   latest: number | null;
-  /** The Tasks, Questions and Flags as they stand now. */
+  /** The Tasks, Questions, Flags and files to review as they stand now. */
   now: OverviewNow;
   /** Sends `/overview` past the draft; without it (ended) the newest card has no 「重新整理」. */
   onAsk?: () => void;
@@ -40,7 +41,7 @@ export interface OverviewAccess {
 export const Overviews = createContext<OverviewAccess>({
   cards: new Map(),
   latest: null,
-  now: { tasks: [], questions: [], flags: [] },
+  now: { tasks: [], questions: [], flags: [], reviews: [], artifacts: [] },
   busy: false,
 });
 
@@ -118,7 +119,7 @@ function Written({
           <Said said={view.highlight} />
         </p>
       ) : null}
-      {view.waiting.length > 0 ? (
+      {view.waiting.length + view.files.length > 0 ? (
         <div className={`rc-sec need${view.settled ? ' settled' : ''}`} role="group" aria-label="等你的事">
           <p className="name" aria-hidden="true">
             等你的事
@@ -140,6 +141,21 @@ function Written({
                   </span>
                 ) : null}
               </li>
+            ))}
+            {view.files.map((file) => (
+              <FileLine key={file.id} file={file} asks />
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {view.shelved.length > 0 ? (
+        <div className="rc-sec need settled" role="group" aria-label="你搁置的">
+          <p className="name" aria-hidden="true">
+            你搁置的
+          </p>
+          <ul>
+            {view.shelved.map((file) => (
+              <FileLine key={file.id} file={file} />
             ))}
           </ul>
         </div>
@@ -184,6 +200,28 @@ function Written({
 function Id({ id }: { id: string }) {
   const { workers, onWorker } = useContext(Recaps);
   return <Inline text={id} workers={workers} onWorker={onWorker} />;
+}
+
+/** A file to review and the Task it holds up; one dealt with since in grey, with what became of it. */
+function FileLine({ file, asks = false }: { file: OverviewFile; asks?: boolean }) {
+  return (
+    <li className={file.off ? 'off' : undefined}>
+      <span className={file.off ? 'stale' : undefined}>
+        {asks && !file.off ? '审阅 ' : null}
+        <Id id={file.id} /> {file.title}
+        {file.note ? (
+          <span className={file.off ? 'hit' : undefined}>
+            <i className="is">（{file.note}）</i>
+          </span>
+        ) : null}
+      </span>
+      {file.task !== null ? (
+        <span className="holds">
+          卡着 <Id id={`T${file.task}`} />
+        </span>
+      ) : null}
+    </li>
+  );
 }
 
 /** The Router's words, the sentences that may no longer hold in grey; its sources at its end. */
@@ -279,7 +317,7 @@ function Rows({ line }: { line: OverviewLine }) {
 
 function TaskLine({ row }: { row: OverviewTaskRow }) {
   const { workers, onWorker } = useContext(Recaps);
-  const rest = row.note !== null || row.deps.length > 0;
+  const rest = row.note !== null || row.shelved || row.deps.length > 0;
   return (
     <li className="tk">
       <span className={`si si-${row.icon}`} aria-hidden="true" />
@@ -299,6 +337,7 @@ function TaskLine({ row }: { row: OverviewTaskRow }) {
               <Said said={row.note} />
             </p>
           ) : null}
+          {row.shelved ? <p className="nt">你搁置了要看的文件，先停着</p> : null}
           {row.deps.length > 0 ? (
             <p className="dep">
               前置 Task：

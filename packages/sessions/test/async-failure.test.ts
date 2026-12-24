@@ -1,14 +1,12 @@
-import { afterAll, describe, expect, it } from '@vibench/test-kit';
+import { describe, expect, it } from '@vibench/test-kit';
 import { claude } from '../src/testing.ts';
-import { input, removeCopies, started, world, type World } from './support/device.ts';
+import { input, started, world, type World } from './support/device.ts';
 
 // The steps of the package that run after the call that caused them (a runner's answer, a microtask, a
 // listener, an event handler): when one throws, the store most likely failed. With the host's onFailure it goes
 // there (on the device: only its half of the sessions goes down, D22, step 7 review B1); it is not thrown into
 // the event loop, where it would take the whole Dispatcher with it, and not swallowed into a log line that
 // carries the SQL's parameters.
-
-afterAll(removeCopies);
 
 async function failing(): Promise<World & { failures: unknown[] }> {
   const failures: unknown[] = [];

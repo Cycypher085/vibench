@@ -14,7 +14,7 @@ import type {
   WorktreeProblem,
   WorktreeProblemAction,
 } from '@vibench/http';
-import type { ClaudeRuntime, SessionImage, HerdrStatus } from '@vibench/protocol';
+import type { ClaudeRuntime, SessionImage, Hello, HerdrStatus } from '@vibench/protocol';
 import { sql } from 'drizzle-orm';
 import {
   type AnySQLiteColumn,
@@ -327,6 +327,8 @@ export const devices = sqliteTable('devices', {
    * under home + '/.vibench'. Paths handed to its agents are built from it (vibenchHomeOf in domain/devices.ts).
    */
   vibenchHome: text(),
+  /** The start the device is on, by its last hello; null: that dispatcher does not say. Compare the ids, not the times. */
+  boot: text({ mode: 'json' }).$type<NonNullable<Hello['dispatcher']['boot']>>(),
   hostname: text(),
   sshPublicKey: text(),
   sshTarget: text(),
@@ -488,6 +490,7 @@ export const issueRuns = sqliteTable(
       .notNull()
       .default('claude'),
     provider: text().$type<ClaudeProvider>(),
+    /** opus, sonnet: the newest one, chosen as a session opens. Every insert gives it: the column's default is not used, and changing it would rebuild the table. */
     model: text().notNull().default('claude-opus-5-5'),
     effort: text(),
     initialKind: text('initial_kind', { enum: INITIAL_KINDS }).notNull().default('default'),
@@ -1041,6 +1044,7 @@ export const sessionItems = sqliteTable(
     index('session_items_session').on(table.sessionId, table.id),
     index('session_items_tool_use').on(table.sessionId, table.toolUseId),
     index('session_items_request').on(table.sessionId, table.requestId),
+    index('session_items_kind').on(table.sessionId, table.kind, table.id),
     index('session_items_continuation')
       .on(table.sessionId, table.id)
       .where(sql`${table.kind} IN ('user_message', 'session_started', 'session_interrupted', 'session_ended')`),
@@ -1646,8 +1650,8 @@ const storageTables = {
     claude_runtime_settings agent_quota submissions session_reports appearance_settings setup_guide issue_choices issue_queue
     device_samples cli_clients crd_assignments crd_batch_attempts crd_batches crd_coordinators crd_decisions
     crd_entries crd_flags crd_router_sessions crd_tasks crd_worker_sessions crd_workers crd_task_notes crd_notices
-    crd_questions claude_api_credentials crd_artifacts crd_attachments crd_reply_files removed_plan_requests
-    crd_reminders crd_read_marks issue_revisions issue_runs kanban_placements issues issue_attention_spans
+    crd_questions claude_api_credentials crd_artifacts crd_artifact_files crd_attachments crd_reply_files removed_plan_requests
+    crd_reminders crd_read_marks crd_reviews issue_revisions issue_runs kanban_placements issues issue_attention_spans
     issue_run_activities issue_timeline_counter issue_activities coordinator_issues coordinator_notice_deliveries
     coordinator_report_labels coordinator_report_rewrites`,
 } as const;

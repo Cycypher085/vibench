@@ -1,20 +1,72 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { Check, ChevronDown, ChevronRight, ChevronUp, Flag, Inbox, X } from 'lucide-react';
-import { chipWords, stallNote, waitsForBackground, workerKey, workerStalled } from '@/lib/coordinator-work.ts';
+import {
+  chipWords,
+  stallNote,
+  waitsForBackground,
+  workerKey,
+  workerRetry,
+  workerStalled,
+} from '@/lib/coordinator-work.ts';
 import { handBackProgress } from '@/lib/coordinator-talk.ts';
 import { flagWorker, type MobileItem, nextKindWord, nextLabel, workActions } from '@/lib/coordinator-mobile.ts';
 import { dismissedWords, dismissNext, NEXT_UNDO_MS, nextDismissed, undoDismiss } from '@/lib/next-dismissal.ts';
 import { formatSpan } from '@/lib/format.ts';
 import type { WorkerView } from '@/lib/coordinator-view.ts';
-import type { CoordinatorWork } from './CoordinatorWorkPage.tsx';
+import type { CoordinatorActions, CoordinatorWork } from './CoordinatorWorkPage.tsx';
 import type { MobileWork } from './use-mobile-work.ts';
 import { ItemRows, MoreItems } from './MobileInbox.tsx';
 import { onControl, Rich, WorkerIcon } from './parts.tsx';
+import { MobileReviews } from './ReviewAsks.tsx';
+
+/** The state on a chip: the words longer than the others get a wider chip; a retry is amber as in the list. */
+function chipStateClass(worker: WorkerView): string {
+  if (waitsForBackground(worker)) return 'chip-state wait';
+  return workerRetry(worker) ? 'chip-state wait amber' : 'chip-state';
+}
 
 function priority(worker: WorkerView) {
   if (worker.failing || workerKey(worker) === 'error') return 0;
   if (workerStalled(worker)) return 1;
   return workerKey(worker) === 'waiting_user' ? 2 : workerKey(worker) === 'working' ? 3 : 4;
+}
+
+/**
+ * A column beside the Thread. On the phone it lies out of sight under the Thread and can hold most of the page
+ * (every archived Worker), so it is drawn a step later: once the Thread is there (`after`) and the browser has
+ * painted it, in an update that gives way to the user; or at once when it is `open`. Drawn once it stays, with what
+ * is unfolded, scrolled to and chosen in it. The state is held here so that drawing it leaves the Thread alone.
+ */
+export function SideColumn({
+  phone,
+  open,
+  after,
+  children,
+}: {
+  phone: boolean;
+  open: boolean;
+  after: boolean;
+  children: ReactNode;
+}) {
+  const [drawn, setDrawn] = useState(false);
+  if (!drawn && (!phone || open)) setDrawn(true);
+  useEffect(() => {
+    if (drawn || !after) return;
+    // The second frame: the first one is the Thread's own.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => startTransition(() => setDrawn(true)));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [drawn, after]);
+  return drawn ? children : null;
 }
 
 /** Measure the chips in their own font, including the space needed to reach the rest. */
@@ -59,7 +111,7 @@ function WorkerStrip({ work, mobile }: { work: CoordinatorWork; mobile: MobileWo
       <span className="chip-name" data-wc={worker.color}>
         {worker.name}
       </span>{' '}
-      <span className={`chip-state${waitsForBackground(worker) ? ' wait' : ''}`}>{chipWords(worker)}</span>
+      <span className={chipStateClass(worker)}>{chipWords(worker)}</span>
     </button>
   ));
   return (
@@ -172,7 +224,17 @@ export function Progress({
   );
 }
 
-export function MobileActions({ work, mobile, now }: { work: CoordinatorWork; mobile: MobileWork; now: Date }) {
+export function MobileActions({
+  work,
+  mobile,
+  now,
+  onShelve,
+}: {
+  work: CoordinatorWork;
+  mobile: MobileWork;
+  now: Date;
+  onShelve: CoordinatorActions['onShelve'];
+}) {
   const { round, following, inbox, local, summary, connected } = mobile;
   const { pending, lead, leadShown, other } = workActions(local, {
     current: round?.current,
@@ -219,17 +281,19 @@ export function MobileActions({ work, mobile, now }: { work: CoordinatorWork; mo
       )}
       {flag && (
         <div className="mob-flag">
-          <button
-            type="button"
-            className="mob-flag-collapse"
-            aria-label={`收起 F${flag.n} 详情`}
-            onClick={mobile.collapseFlag}
-          >
-            收起
-          </button>
-          <strong>
-            F{flag.n}　{flag.title}
-          </strong>
+          <div className="mob-flag-head">
+            <strong>
+              F{flag.n}　{flag.title}
+            </strong>
+            <button
+              type="button"
+              className="mob-flag-collapse"
+              aria-label={`收起 F${flag.n} 详情`}
+              onClick={mobile.collapseFlag}
+            >
+              收起
+            </button>
+          </div>
           <p>{flag.impact}</p>
           {flag.state && <p className="mob-flag-state">{flag.state}</p>}
           <small>
@@ -254,6 +318,7 @@ export function MobileActions({ work, mobile, now }: { work: CoordinatorWork; mo
         </div>
       )}
       {read && !mobile.readFailure && !mobile.unavailable && <p className="mob-read">✓ 已读</p>}
+      {summary.state === 'open' && <MobileReviews mobile={mobile} now={now} onShelve={onShelve} />}
       {question && !work.router.needsUser && summary.state === 'open' && (
         <button
           type="button"
@@ -389,6 +454,7 @@ export function MobileSurfaces({
     if (
       !layer ||
       layer === 'viewer' ||
+      layer === 'reviews' ||
       layer === 'message' ||
       layer === 'menu' ||
       layer === 'settings' ||

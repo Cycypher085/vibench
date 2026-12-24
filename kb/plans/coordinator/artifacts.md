@@ -78,7 +78,7 @@ Worker 做出来要给用户看的东西（plan、设计稿、截图、报告、
 - 删 Artifact、改标题、Router 交 Artifact。
 - 把文件直接挂在 Task 上（`alternatives.md` 第 8 条）。
 - 在查看器里直接回答 Question（`alternatives.md` 第 12 条，D275）。
-- HTML 引用的本地文件跟着交上来：HTML 要自带全部内容（D273）。
+- 早期 D273 要求 HTML 自带全部内容。后续已改为[主文件加引用文件](../2026-12-21-worker-questions-and-artifact-loop/artifact-bundles.md)。
 - 一次交一个目录或多个文件。
 - 回复里提到的文件存快照：它只读现在的样子。
 - 第二台设备上的验证（D234）。
@@ -139,7 +139,7 @@ Neon 的设计审阅（`kb/reviews/2026-12-08-rl-att-rev.md`）挑出的都是�
   2. 事务外等 `prepare`。
   3. 一个事务里重查 Coordinator 还是 `open`、调用者还是现在的会话（K25）：不成立就什么都不写，字节丢掉，返回写明原因（和第 1 步的拒绝一样，不记 entry）。成立：`prepare` 失败的，记一条被拒绝的 `worker.call`，原因是它的文字；成功的，记 `worker.call`，在 savepoint 里跑处理函数（写字节、写 `crd_artifacts`），处理函数抛错照旧回滚它写的、调用记成被拒绝。
 
-**回复里提到的文件按不透明的编号读（B3）**：`crd_reply_files` 的主键是（Coordinator、`n`），`n` 在一个 Coordinator 里从 1 递增；（Coordinator、`entry`、`path`）另有唯一约束。路由是 `GET /api/coordinators/:id/reply-files/:n` 和 `GET /api/coordinators/:id/reply-files/:n/state`，和 `/files/:fileId` 一样只认路径里的编号，绝对路径不进 URL。读模型里 `replyFiles` 每条是 `{ n, path, name, artifact }`。`reply-file` 读的是设备上现在的文件，没有快照的 hash：响应不带 `X-File-Changed`，`/state` 只发不带 hash 的 `fs.stat`，回 `live`（带大小和修改时间）、`gone`、`offline`、`unreadable`。
+**回复里提到的文件按不透明的编号读（B3）**：`crd_reply_files` 的主键是（Coordinator、`n`），`n` 在一个 Coordinator 里从 1 递增；（Coordinator、`entry`、`path`）另有唯一约束。路由是 `GET /api/coordinators/:id/reply-files/:n` 和 `GET /api/coordinators/:id/reply-files/:n/state`，和 `/files/:fileId` 一样只认路径里的编号，绝对路径不进 URL。API 174 只为已保存的 Artifact 快照增加 `GET /api/coordinators/:id/artifacts/:key/tree/*`，相对路径只在同一 Coordinator、同一版本的快照里查，找不到返回 404，不读设备。读模型里 `replyFiles` 每条是 `{ n, path, name, artifact }`。`reply-file` 读的是设备上现在的文件，没有快照的 hash：响应不带 `X-File-Changed`，`/state` 只发不带 hash 的 `fs.stat`，回 `live`（带大小和修改时间）、`gone`、`offline`、`unreadable`。
 
 **Thread 的水位、`tick` 和界面（B4）**：
 

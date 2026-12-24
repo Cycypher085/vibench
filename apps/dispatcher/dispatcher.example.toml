@@ -50,7 +50,8 @@ token = "change-me"
 # VIBENCH_STATE_DIR
 # state_dir = "~/.vibench/dispatcher/dsp_macmini@vibench.example.com"
 
-# Codex app-server executable; otherwise discovered on PATH.
+# The codex executable; otherwise discovered on PATH, then in the ChatGPT app (/Applications or ~/Applications).
+# VIBENCH_CODEX_PATH
 # codex_path = "/absolute/path/to/codex"
 
 # The agy (Antigravity CLI) executable; otherwise discovered on PATH. It uses this account's own ~/.gemini.

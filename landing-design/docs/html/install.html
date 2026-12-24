@@ -31,11 +31,13 @@
 <a href="/docs/how-it-works">它是怎么运转的</a>
 <a href="/docs/phone">在手机上用</a>
 <strong>查阅</strong>
+<a href="/docs/remote-access">远程访问</a>
 <a href="/docs/privacy">隐私与数据</a>
 <a href="/docs/upgrade">升级</a>
 <a href="/docs/troubleshooting">出问题怎么办</a>
 <a href="/docs/glossary">术语表</a>
-<a href="/docs/uninstall">卸载与数据位置</a></nav>
+<a href="/docs/uninstall">卸载与数据位置</a>
+<a href="/docs/faq">常见问题</a></nav>
   </aside>
   <main>
     <article>
@@ -60,7 +62,7 @@
 <h2 id="终端里会问什么">终端里会问什么</h2>
 <p>装好后会自动进入 <code>vibench setup</code>，首次不需要另开终端。如果这台 Mac 上装了 Portless，开始前可能会先问是否登记本地 HTTPS 入口（例如 <code>https://vibench.localhost</code>），同意后后面的向导地址也会换成这个 HTTPS 地址。接下来按顺序过四步：</p>
 <ol>
-<li><strong>账号</strong>：设置登录网页用的用户名和密码（至少 8 个字符，输入时不显示，输两次），不能跳过。</li>
+<li><strong>账号</strong>：设置登录网页用的用户名和密码（至少 8 个字符，输入时不显示，输两次），不能跳过。这组用户名和密码只保存在这台 Mac 上，不是云端账号，也只能登录这台 Mac 的网页。忘了可以<a href="/docs/troubleshooting#忘了用户名或密码">在终端里重设</a>。</li>
 <li><strong>中转</strong>：有三个选项。还没有准入码可以先选 <code>3</code> 跳过，之后在<a href="/docs/setup#第-4-步手机">第一次设置的第 4 步</a>里去调查页申请并加入；已有有效的准入码或旧邀请码，直接回车默认选 <code>1</code> 加入官方中转，等提示出现后粘贴（留空回车也会跳过）；自建中转选 <code>2</code>。</li>
 <li><strong>本机</strong>：自动完成配对，不用输入。接着会问 Claude Code 要不要经代理访问 API，不用就直接回车。</li>
 <li><strong>后台服务</strong>：把后台服务注册成登录后自动启动。</li>

@@ -21,6 +21,7 @@ import type { DeskActions } from '@/features/session/use-desk-actions.ts';
 import { AttachmentTiles, DescriptionText } from '@/features/attachments/IssueAttachments.tsx';
 import { WorktreeStatePlate } from '@/features/worktree/WorktreeCard.tsx';
 import { WorktreeDetail } from '@/features/worktree/WorktreeDetail.tsx';
+import { latestName } from '@/lib/agent-picker.ts';
 import type { Issue, IssueItemVersion } from '@/lib/api/types.ts';
 import { providerLabel } from '@/lib/claude-provider.ts';
 import { FOLLOW_UP_NAMES, FOLLOW_UPS, followUpSetting } from '@/lib/follow-ups.ts';
@@ -237,7 +238,8 @@ function agentLine(
 ): string {
   const name =
     agent === 'claude' ? providerLabel(provider === undefined ? 'subscription' : provider) : agentLabel(agent);
-  return `${name} · ${model ?? '默认模型'} · Effort ${effort ?? '默认'}`;
+  const shown = agent && model ? (latestName({ agent, model }) ?? model) : model;
+  return `${name} · ${shown ?? '默认模型'} · Effort ${effort ?? '默认'}`;
 }
 
 

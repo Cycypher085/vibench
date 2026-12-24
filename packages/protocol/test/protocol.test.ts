@@ -294,8 +294,8 @@ describe.each(['agent.inspect'])('%s claudeAuth (v25)', (name) => {
 });
 
 describe('connection constants', () => {
-  it('is at protocol version 45: inspect retained events', () => {
-    expect(PROTOCOL_VERSION).toBe(45);
+  it('is at protocol version 51: codex is found in the ChatGPT app, which updates it', () => {
+    expect(PROTOCOL_VERSION).toBe(51);
     expect(ERROR_CODES).toContain('mcp_not_connected');
     expect(fixture('hello').protocolVersion).toBe(PROTOCOL_VERSION);
     expect(fixture('welcome').protocolVersion).toBe(PROTOCOL_VERSION);
@@ -377,6 +377,29 @@ describe('hello vibenchHome (optional, since v17)', () => {
   });
 });
 
+describe('hello boot (optional, since v49)', () => {
+  it('reports which start of the device this is, and when it was', () => {
+    const parsed = dispatcherMessageSchema.parse(fixture('hello.boot'));
+    expect(parsed.kind === 'hello' && parsed.dispatcher.boot).toEqual({
+      id: '5A6153F5-6B82-4D90-AEC1-E8EDE0D31A2C',
+      at: '2026-12-22T06:04:03.186Z',
+    });
+  });
+
+  it('can do without it: a dispatcher from before it existed, or one that cannot read it, does not send it', () => {
+    const parsed = dispatcherMessageSchema.parse(fixture('hello'));
+    expect(parsed.kind === 'hello' && 'boot' in parsed.dispatcher).toBe(false);
+  });
+
+  it('rejects one that does not say which start it is, or when in a form that is no time', () => {
+    for (const boot of [{ at: '2026-12-22T06:04:03.186Z' }, { id: '', at: '2026-12-22T06:04:03.186Z' }, { id: 'b' }, { id: 'b', at: 'Tue Dec 22' }]) {
+      const hello = fixture('hello.boot');
+      hello.dispatcher.boot = boot;
+      expect(dispatcherMessageSchema.safeParse(hello).success, JSON.stringify(boot)).toBe(false);
+    }
+  });
+});
+
 describe('privacy errors (v17)', () => {
   // Known values of an open string: receivers tolerate codes they do not know, so no version bump.
   it('names the two macOS privacy outcomes without a new protocol version', () => {
@@ -388,5 +411,61 @@ describe('privacy errors (v17)', () => {
       ok: false,
       error: { code: 'privacy_pending', detail: expect.stringContaining('Mobile Documents') },
     });
+  });
+});
+
+describe('agent.version and agent.update (v47)', () => {
+  it('takes the Agent and nothing about a version: what to install is the Agent’s own choice', () => {
+    for (const name of ['agent.version', 'agent.update']) {
+      expect(COMMAND_NAMES as readonly string[]).toContain(name);
+      expect(serverMessageSchema.parse(fixture(`command.${name}`))).toMatchObject({ name, payload: { agent: 'claude' } });
+    }
+    expect(serverMessageSchema.safeParse(fixture('command.agent.update.unknown', 'invalid')).success).toBe(false);
+  });
+
+  it('says why the latest version is not known, and is null for both when the Agent is not installed', () => {
+    const payload = (name: string) => (dispatcherMessageSchema.parse(fixture(name)) as { payload: unknown }).payload;
+    expect(payload('result.agent.version')).toEqual({ agent: 'claude', current: '2.1.347', latest: '2.1.354' });
+    expect(payload('result.agent.version.missing')).toEqual({ agent: 'agy', current: null, latest: null });
+    expect(payload('result.agent.version.unreachable')).toMatchObject({
+      latest: null,
+      error: { code: 'agent_latest_unreachable', detail: expect.stringContaining('curl') },
+    });
+    expect(payload('result.agent.version.homebrew')).toMatchObject({ error: { code: 'agent_latest_unsupported' } });
+    expect(payload('result.agent.version.app')).toMatchObject({
+      current: '0.179.0',
+      latest: null,
+      error: { code: 'agent_update_unsupported', message: expect.stringContaining('ChatGPT.app') },
+    });
+    expect(
+      dispatcherMessageSchema.safeParse(fixture('result.agent.version.without-latest', 'invalid')).success,
+    ).toBe(false);
+  });
+
+  it('answers an update with the versions around it and at most 4 KB of its output; a failure has the output in detail', () => {
+    const result = fixture('result.agent.update');
+    expect(dispatcherMessageSchema.parse(result)).toMatchObject({ payload: { before: '2.1.347', after: '2.1.354' } });
+    result.payload.output = 'x'.repeat(4096);
+    expect(dispatcherMessageSchema.safeParse(result).success).toBe(true);
+    result.payload.output += 'x';
+    expect(dispatcherMessageSchema.safeParse(result).success).toBe(false);
+    expect(dispatcherMessageSchema.parse(fixture('result.agent.update.failed'))).toMatchObject({
+      ok: false,
+      error: { code: 'agent_update_failed', detail: expect.stringContaining('mktemp') },
+    });
+    // Refused before the command is run (v51): nothing was printed.
+    expect(dispatcherMessageSchema.parse(fixture('result.agent.update.app'))).toMatchObject({
+      ok: false,
+      error: { code: 'agent_update_unsupported' },
+    });
+    expect(ERROR_CODES).toEqual(
+      expect.arrayContaining([
+        'agent_update_failed',
+        'agent_update_running',
+        'agent_latest_unsupported',
+        'agent_latest_unreachable',
+        'agent_update_unsupported',
+      ]),
+    );
   });
 });

@@ -1,4 +1,4 @@
-// Developer ID signatures on the package's two Bun binaries (brief-p3a P8,
+// Developer ID signatures on the package's two Bun binaries, and on the same two for an Intel Mac (brief-p3a P8,
 // kb/plans/2026-11-16-privacy-consent-prompts.md): macOS keeps a privacy grant (TCC) for a launchd job's program
 // by its designated requirement, which for a Developer ID signature is the identifier and the team, so the grant
 // survives an upgrade. Bun's own ad-hoc signature is a hash of the bytes: every new version would ask again, and
@@ -8,6 +8,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { macPrograms, type DevicePlatform, type DeviceProgram } from './devices.ts';
 import type { Signing } from './manifest.ts';
 
 /** The binaries a package signs: path in the package → the code signing identifier. Fixed, so that TCC grants last. */
@@ -50,6 +51,32 @@ export function readSignature(file: string, command = DEFAULT_CODESIGN): Signatu
 }
 
 /**
+ * Signs `file` in place, with the Hardened Runtime, the entitlements and a secure timestamp, checks the signature and
+ * reads it back. Without an identity it is an ad-hoc one, which has no timestamp.
+ */
+function signFile(
+  command: string,
+  file: string,
+  { identity, identifier, entitlements }: { identity?: string; identifier: string; entitlements: string },
+): SignatureInfo {
+  codesign(command, [
+    '--sign',
+    identity ?? '-',
+    '--force',
+    ...(identity ? ['--timestamp'] : []),
+    '--options',
+    'runtime',
+    '--entitlements',
+    entitlements,
+    '--identifier',
+    identifier,
+    file,
+  ]);
+  codesign(command, ['--verify', '--strict', file]);
+  return readSignature(file, command);
+}
+
+/**
  * Signs the App and both Bun binaries in the package at `root` in place, then checks the signatures.
  * Without an identity they keep Bun's ad-hoc signature: it says so and returns null.
  */
@@ -74,21 +101,10 @@ export function signBinaries(
     const app = path === 'app/Vibench.app';
     if (app && !existsSync(join(root, 'app'))) continue;
     if (!identity && !app) continue;
-    codesign(command, [
-      '--sign',
-      identity ?? '-',
-      '--force',
-      ...(identity ? ['--timestamp'] : []),
-      '--options',
-      'runtime',
-      '--entitlements',
-      app ? (options.appEntitlements ?? join(import.meta.dirname, 'app/entitlements.plist')) : ENTITLEMENTS,
-      '--identifier',
-      identifier,
-      file,
-    ]);
-    codesign(command, ['--verify', '--strict', file]);
-    const info = readSignature(file, command);
+    const entitlements = app
+      ? (options.appEntitlements ?? join(import.meta.dirname, 'app/entitlements.plist'))
+      : ENTITLEMENTS;
+    const info = signFile(command, file, { identity, identifier, entitlements });
     if (!identity) {
       if (info.authority !== 'adhoc') throw new Error('Expected an ad-hoc App signature');
       continue;
@@ -101,6 +117,64 @@ export function signBinaries(
     log(`signed ${path} as ${identifier}: ${info.authority}`);
   }
   return signing;
+}
+
+/** The Mac programs among the device programs have the identifiers of the package's own: the same two programs. */
+const identifierOf = ({ path }: DeviceProgram) => SIGNED_BINARIES[`bin/${basename(path)}`]!;
+
+/** Throws unless a Mac device program is signed like the package, whose signature is `signing`. */
+function checkDevice(each: DeviceProgram, info: SignatureInfo, signing: Signing | null): void {
+  const { identity, teamId } = signing ?? { identity: 'adhoc', teamId: null };
+  const identifier = identifierOf(each);
+  if (info.authority === identity && info.teamId === teamId && info.identifier === identifier && info.runtime) return;
+  throw new Error(
+    `${each.path} is signed by ${info.authority} (${info.identifier})${info.runtime ? '' : ' without the Hardened Runtime'}, ` +
+      `not by ${identity} (${identifier}) like the package`,
+  );
+}
+
+/**
+ * Signs the Mac programs among the device programs in `dir` in place, as signBinaries signed the package, which made
+ * `signing`. Without an identity they are signed ad-hoc: compiled for another processor, what Bun leaves is no valid
+ * signature, and macOS starts no program without one.
+ */
+export function signDevices(
+  dir: string,
+  platforms: readonly DevicePlatform[],
+  identity: string | undefined,
+  signing: Signing | null,
+  options: { codesign?: string; log?: (line: string) => void } = {},
+): void {
+  for (const each of macPrograms(platforms)) {
+    const identifier = identifierOf(each);
+    const info = signFile(options.codesign ?? DEFAULT_CODESIGN, join(dir, each.path), {
+      identity,
+      identifier,
+      entitlements: ENTITLEMENTS,
+    });
+    checkDevice(each, info, signing);
+    options.log?.(`signed ${each.path} as ${identifier}: ${info.authority}`);
+  }
+}
+
+/**
+ * Throws unless the Mac programs next to a package have a valid signature that is the package's. `fileOf` says where
+ * each is. Returns the authority of each.
+ */
+export function checkDeviceSignatures(
+  platforms: readonly DevicePlatform[],
+  fileOf: (each: DeviceProgram) => string,
+  signing: Signing | null,
+  command = DEFAULT_CODESIGN,
+): Record<string, string> {
+  const found: Record<string, string> = {};
+  for (const each of macPrograms(platforms)) {
+    codesign(command, ['--verify', '--strict', fileOf(each)]);
+    const info = readSignature(fileOf(each), command);
+    checkDevice(each, info, signing);
+    found[each.path] = info.authority;
+  }
+  return found;
 }
 
 /**

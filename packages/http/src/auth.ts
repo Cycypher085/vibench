@@ -6,6 +6,8 @@ export interface AuthMethods {
   /** Only in a device channel, and only when the Server has a web origin. */
   passkey: boolean;
   webOrigin: string | null;
+  /** This Mac has no user yet, so nobody can log in until one is set up. Local entrance only: always false in a device channel. */
+  accountMissing: boolean;
 }
 
 export interface Passkey {

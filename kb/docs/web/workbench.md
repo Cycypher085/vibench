@@ -215,7 +215,7 @@ worktree Issue 确认通过或完成后进 To Merge（`kb/docs/web/devices-and-w
 
 会话那块在待你处理之后（没有待你处理时是第一块），还没有会话就没有。
 
-- 一条会话一行，从旧到新。名字和状态不省略。Reporter 回报中显示「整理中」，不再显示接力申请标记或取消。进程不在了是熄灭的灯：暂停连接的（Dispatcher 重启或空闲释放后在等你）写「暂停连接」，其余写「已停止」（`lib/session-card.ts` 的 `sessionLamp`）。手机底部那一条在有事等你时仍写「等你回复」。
+- 一条会话一行，从旧到新。名字和状态不省略。Reporter 回报中显示「整理中」，不再显示接力申请标记或取消。Codex 连不上模型、正在重试时灯不变，「工作中」写成「正在重连」或「正在重试」（`lib/retrying.ts`），手机底部那一条一样。进程不在了是熄灭的灯：暂停连接的（Dispatcher 重启或空闲释放后在等你）写「暂停连接」，其余写「已停止」（`lib/session-card.ts` 的 `sessionLamp`）。手机底部那一条在有事等你时仍写「等你回复」。
 - 交过验证的会话，状态列显示它最近一次的结论；但「待你确认」只为 Issue 正在等的那次显示，过期的不标，那一行照常写进程状态（「已停止」等）。规则见 `kb/docs/web/follow-ups.md`「结论和报告」。
 - 每行的信息是模型、context 占用（`ctx 34%`，Server 算的，不知道时不写）和跑了多久、几点开始。
 - **手机（640px 以下）每行两行**：名称和状态在上，模型、ctx 和跑了多久在下，从名称的左边延伸到状态之下；不写几点开始。ctx 和跑了多久不截断，放不下时截模型。
@@ -254,6 +254,7 @@ worktree Issue 确认通过或完成后进 To Merge（`kb/docs/web/devices-and-w
 - **发起请求的那次调用**（`AskUserQuestion`、`ExitPlanMode`）：你处理过它的提问或 plan，而它没有结果时（执行 plan 停掉了规划会话，`detached` 的请求回答了），时间线那一行、刻度条和它的说明写「已回答」「已发送」「已执行」，不写「未完成」；展开后「结果」一栏说这次调用没有结果和你做了什么。按请求的 `toolUseId` 找到调用，plan 看它的版本（`lib/timeline.ts` 的 `handledCalls`），请求改回等待中时跟着回去。显示名和取值见 `kb/docs/glossary.md`「工具调用的状态」。
 - **展开了哪些步骤、消息、回答和回报**在 Workbench 里换 Issue、换会话、换 Tab 都不丢，但不存进浏览器，刷新后全部折起。读了更早的记录后，最早那张不完整的卡片折回去。
 - **相对路径的链接不可点**：Agent 写的 Markdown 里，链接地址不带协议、也不是页内锚点（`#…`）的（`lib/links.ts` 的 `isLocalHref`），浏览器会按当前页面的地址去解析，落到「地址不对」。所以它画成文字（`components/DeadLink.tsx`：点线下划线，不是链接），悬停或点一下提示「相对路径的链接，Vibench 打不开」。时间线、Agent 的回复、待你处理、会话总结等所有 Markdown 都一样（改在 `features/timeline/parts.tsx` 的 `ExternalLink`）；这些地方不认产物，认产物只在 plan 的审阅里（见「审阅页」）。网址照旧在新标签页打开。
+- **单个波浪号原样显示**：只有 `~~文字~~` 画删除线。路径里常有单个波浪号（`com~apple~CloudDocs`，一段话里的两个 `~/…`），画成删除线会丢字符。设置只在 `components/Markdown.tsx`，所有画 Markdown 的地方都经过它：时间线、待你处理、plan 审阅、文件查看器、Coordinator 的回复（`Rich`）、记录详情和 Issue 的描述评论（`Prose`）。
 
 ### 从动态定位到会话
 

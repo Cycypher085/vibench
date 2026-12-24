@@ -2,7 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 import { v1 } from '@/app/paths.ts';
 import { useDevices } from '@/app/queries.ts';
-import { agentsFoot, COORDINATOR_NOTE, folded, type GuideAgent, type GuideAgentRow } from '@/lib/setup-guide.ts';
+import { agentsFoot, COORDINATOR_NOTE, folded, type GuideAgent, type GuideAgentRow, LOGIN } from '@/lib/setup-guide.ts';
 import { providerMark } from '../agents/ProviderLogo.tsx';
 import { Ic } from '../coordinator/parts.tsx';
 import { Btn, Cmd, Group, LinkButton, StepPage, useDeviceWords, useGuide } from './parts.tsx';
@@ -111,7 +111,6 @@ function AgentRow({ row, device, folded }: { row: GuideAgentRow; device: string;
   );
 }
 
-const LOGIN: Record<GuideAgent, string> = { claude: 'claude', codex: 'codex login', agy: 'agy login' };
 const INSTALL: Record<GuideAgent, ReactNode> = {
   claude: (
     <>

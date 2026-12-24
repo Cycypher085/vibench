@@ -5,12 +5,14 @@
   "type": "module",
   "exports": {
     "./version": "./src/version.ts",
+    "./web-bind": "./src/web-bind.ts",
     "./usage": "./src/usage.ts",
     "./relay": "./src/relay.ts",
     "./tunnel": "./src/tunnel.ts",
     "./passkey": "./src/passkey.ts",
     "./push": "./src/push.ts",
     "./attachments": "./src/attachments.ts",
+    "./issue-ref": "./src/issue-ref.ts",
     "./artifact-page": "./src/artifact-page.ts",
     "./fixtures/push": "./fixtures/push.ts"
   },

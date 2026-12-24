@@ -1,0 +1,16 @@
+{
+  "kind": "result",
+  "id": "cmd_version",
+  "name": "agent.version",
+  "ok": true,
+  "payload": {
+    "agent": "agy",
+    "current": "1.6.1",
+    "latest": null,
+    "error": {
+      "code": "agent_latest_unreachable",
+      "message": "could not read the latest agy version from antigravity-cli-auto-updater-974169037036.us-central1.run.app",
+      "detail": "curl: (28) Connection timed out after 12004 milliseconds"
+    }
+  }
+}

@@ -168,6 +168,14 @@ it('locks down the appended role methods, automatic inputs, attached task and tu
   );
   blocks.push(
     workerAppend({ name: 'helper', role: 'advisor', readOnly: true, canWriteTasks: true, planDir: '/vb/coordinators/crd_1/plans' }),
+    // A role the project named itself, with its own instructions.
+    workerAppend({
+      name: 'helper',
+      role: 'my-coder',
+      roleDescription: 'General code writing.',
+      roleInstructions: 'Look at the page once.',
+      canWriteTasks: false,
+    }),
   );
   blocks.push(
     workerRecovery.resume.text,

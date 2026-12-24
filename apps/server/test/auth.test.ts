@@ -134,7 +134,18 @@ describe('限制连续失败的登录尝试（PRD 5.11）', () => {
     expect(locked.headers.get('retry-after')).toBe('600');
   });
 
-  it('锁定对所有来源生效，换一个客户端也不能绕过', async () => {
+  it.each([true, false])('回环和非回环分别节流，锁住回环=%s', async (loopback) => {
+    const server = await startTestServer({ loginMaxFailures: 1, loginLockMs: MINUTE });
+    const login = (local: boolean, password = PASSWORD) => server.runtime.auth.login(USERNAME, password, local);
+    await expect(login(loopback, 'wrong')).rejects.toMatchObject({ status: 401 });
+    await expect(login(loopback)).rejects.toMatchObject({ status: 429 });
+    await expect(login(!loopback)).resolves.toHaveProperty('token');
+    await expect(login(loopback)).rejects.toMatchObject({ status: 429 });
+    server.clock.advance(MINUTE);
+    await expect(login(loopback)).resolves.toHaveProperty('token');
+  });
+
+  it('锁定对同一类来源生效，换一个客户端也不能绕过', async () => {
     const server = await startTestServer({ loginMaxFailures: 3, loginLockMs: 10 * MINUTE });
     for (let i = 0; i < 3; i++) await server.anonymous().login('someone', 'wrong');
 

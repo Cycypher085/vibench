@@ -37,18 +37,24 @@ export const Empty: Story = {
 };
 
 export const Presets: Story = {
-  name: '模型配置：最近用过的 preset 两列两行，下面一整条打开全部清单',
+  name: '模型配置：先是「跟随最新的 Opus」，再是最近用过的 preset，两列两行，下面一整条打开全部清单',
   parameters: { world: world({ agentPresets: agentPresets() }) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const row = await canvas.findByRole('radiogroup', { name: '模型配置' });
-    // The preset used last comes first, and a new issue starts from it.
+    // After the card that follows, the preset used last comes first, and a new issue starts from it.
     await waitFor(() =>
-      expect(within(row).getAllByRole('radio')[0]).toHaveAccessibleName('Codex · gpt-6.1-sol · high'),
+      expect(within(row).getAllByRole('radio')[1]).toHaveAccessibleName('Codex · gpt-6.1-sol · high'),
     );
-    await expect(within(row).getAllByRole('radio')[0]).toBeChecked();
-    // On a phone 更多 is the bar under the cards (全部 preset 10 · 还有 6 个), and the list's title.
-    await userEvent.click(canvas.getByRole('button', { name: '全部 preset 10 还有 6 个' }));
+    await expect(within(row).getAllByRole('radio')[1]).toBeChecked();
+    // Following the newest Opus says which one that is on the device now; its Opus has no xhigh.
+    const follow = within(row).getAllByRole('radio')[0]!;
+    await expect(follow).toHaveAccessibleName('跟随最新的 Opus');
+    await userEvent.click(follow);
+    await expect(follow).toBeChecked();
+    await expect(canvas.getByText('当前：Claude 订阅 · Opus 5.5 · max')).toBeVisible();
+    // On a phone 更多 is the bar under the cards (全部 preset 10 · 还有 7 个), and the list's title.
+    await userEvent.click(canvas.getByRole('button', { name: '全部 preset 10 还有 7 个' }));
     const list = await canvas.findByRole('region', { name: '全部 preset 10' });
     await expect(within(list).getByText('设备没有')).toBeVisible();
     await expect(within(list).getAllByRole('button', { name: /^移除 preset / })).toHaveLength(10);

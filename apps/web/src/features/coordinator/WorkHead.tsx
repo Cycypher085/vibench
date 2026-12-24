@@ -1,3 +1,4 @@
+import { useWithKey } from '@/features/cmd-bar/KeyCap.tsx';
 import { HoverTip } from './HoverTip.tsx';
 import { Ic } from './parts.tsx';
 import './coordinator-list.css';
@@ -52,11 +53,12 @@ export function WorkHead({
 }
 
 function Toggle({ open, waiting, toggle }: ListToggle) {
+  const withKey = useWithKey();
   const label = open
     ? '回到这个 Coordinator 的信息'
     : `显示所有 Coordinator${waiting > 0 ? `，其他的有 ${waiting} 件事等你处理` : ''}`;
   return (
-    <HoverTip tip={label} named>
+    <HoverTip tip={open ? label : withKey(label, 'l')} named>
       <button type="button" className="ib link list-toggle" aria-pressed={open} aria-label={label} onClick={toggle}>
         {!open && waiting > 0 && <span className="amber">{waiting}</span>}
         <Ic name="list" />

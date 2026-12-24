@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import type { SideAgentSettings } from '../src/lib/api/types.ts';
 import { queryKeys } from '../src/lib/query-keys.ts';
-import { directoryDevice, sideAgentEdited, sideAgentRequest } from '../src/lib/side-agent.ts';
+import { directoryDevice, REPORTER_DEFAULT, sideAgentEdited, sideAgentRequest } from '../src/lib/side-agent.ts';
 import { ServerSync } from '../src/lib/sync.ts';
 import { device } from '../src/storybook/fixtures.ts';
 
@@ -54,6 +54,17 @@ describe('改过没有、发什么', () => {
       model: 'claude-sonnet-5-5',
       effort: null,
     });
+  });
+});
+
+describe('跟随最新的 Sonnet：Reporter 的默认，也能选回来', () => {
+  it('存的是不带版本号的名字，effort 用模型自己的', () => {
+    expect(sideAgentRequest(REPORTER_DEFAULT)).toEqual({ agent: 'claude', model: 'sonnet', effort: null });
+  });
+
+  it('选过别的模型以后选回它：算改过；已经在跟随的再选一次：没有改', () => {
+    expect(sideAgentEdited(SAVED, REPORTER_DEFAULT)).toBe(true);
+    expect(sideAgentEdited({ ...REPORTER_DEFAULT, provider: 'subscription' }, REPORTER_DEFAULT)).toBe(false);
   });
 });
 

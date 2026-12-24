@@ -6,11 +6,17 @@ import { connect, createServer, type AddressInfo } from 'node:net';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CLOSE_CODES } from '@vibench/protocol';
+import { CLOSE_CODES, type Hello } from '@vibench/protocol';
 import { expect, it, vi } from '@vibench/test-kit';
+import { loadConfig } from '../src/config.ts';
 import { claudeApiCredentials, devices } from '../src/db/schema.ts';
+import { hardware } from '../src/relay/machine.ts';
+import { createRuntime } from '../src/runtime.ts';
 import { issueService, settles } from './support/engine.ts';
-import { createProject, startSession, startTestServer } from './support/harness.ts';
+import { FakeDispatcher } from './support/fake-dispatcher.ts';
+import { loadFixture } from './support/fixtures.ts';
+import { createProject, memoryDatabase, SECRET, startSession, startTestServer } from './support/harness.ts';
+import { stateDir } from './support/host.ts';
 import { stopsSessions, turnEnds } from './support/queue.ts';
 
 const KEY = 'synthetic-provider-test-key';
@@ -112,6 +118,29 @@ it('checks the current Dispatcher listener before sending a credential-bearing c
   await other.close();
   await server.connectDispatcher({ url: server.wsUrl, headers: { 'X-Forwarded-For': '127.0.0.1' } });
   expect(await gateway.sendCommand(id, 'agent.inspect', { agent: 'claude', claudeAuth })).toMatchObject(denied);
+});
+
+it('takes the local Dispatcher on the owner socket from the moment its port opens, whatever the hardware identifier takes', async () => {
+  // A Dispatcher that finds the port but not the socket stays on TCP, without Claude API keys (#164).
+  const reading = Promise.withResolvers<undefined>();
+  vi.spyOn(hardware, 'read').mockReturnValue(reading.promise);
+  const relayStateDir = stateDir();
+  const runtime = createRuntime(
+    { ...loadConfig({ VIBENCH_DISPATCHER_SECRET: SECRET, VIBENCH_PORT: '0' }), dbPath: ':memory:', relayStateDir, claudeApiLoopback: true },
+    { openDatabase: memoryDatabase, logger: { info() {}, warn() {}, error() {} } },
+  );
+  const connecting = once(runtime.server, 'listening').then(() =>
+    FakeDispatcher.connect({ url: 'ws://127.0.0.1:1', secret: SECRET, ownerSocket: join(relayStateDir, 'control.sock') }),
+  );
+  try {
+    await runtime.listen();
+    const dispatcher = await connecting;
+    expect(runtime.gateway.supportsClaudeApi(loadFixture<Hello>('hello').dispatcher.id)).toBe(true);
+    await dispatcher.close();
+  } finally {
+    reading.resolve(undefined);
+    await runtime.close();
+  }
 });
 
 it('does not give local Claude API eligibility to loopback TCP or a TCP forward', async () => {

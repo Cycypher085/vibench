@@ -321,7 +321,8 @@ it('for every continuation origin only detached permissions expire on delivery',
   }), { seed: 1214, numRuns: 12 });
 });
 
-it('only answer, cancel, withdrawal, stop or replacement close a released question', async () => {
+// Three draws a test: all 24 in one went past its five seconds on a busy machine.
+it.each([0, 3, 6, 9, 12, 15, 18, 21])('from draw %i: only answer, cancel, withdrawal, stop or replacement close a released question', async from => {
   // One released blocking Claude question at a time. Each round ends with a fresh one, then
   // releases it too. This exercises chains of replacements as well as explicit closures.
   const round = fc.record({
@@ -376,6 +377,7 @@ it('only answer, cancel, withdrawal, stop or replacement close a released questi
       expect(requestOf(r, id, q).state).toBe('cancelled');
       expect(waiting()).toHaveLength(0);
     }),
-    { seed: 1214, numRuns: 24 },
+    // A path of one number starts at that draw of the seed's.
+    { seed: 1214, numRuns: 3, path: String(from) },
   );
 });

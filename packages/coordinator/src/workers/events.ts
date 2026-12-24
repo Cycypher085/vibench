@@ -1,6 +1,7 @@
 import { visibleBackground } from './stall.ts';
-import { artifactId, latestByPath } from '../components/artifacts.ts';
+import { artifactId, artifactMembers, latestByPath } from '../components/artifacts.ts';
 import { entryId } from '../entry-id.ts';
+import { pageRecord } from '../files/acceptance-page.ts';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { SessionState, SessionsEvent, TurnEndedEvent } from '@vibench/sessions';
 import type { Tx } from '../host.ts';
@@ -8,7 +9,7 @@ import { crdArtifacts, crdEntries, type WorkerSessionRow } from '../schema.ts';
 import { resetFailStreak, type NewEntry } from '../store.ts';
 import { countWorkerDeath, countWorkerExit, uncountedExit, workerRow } from './sessions.ts';
 import type { Expects } from '../types.ts';
-import { privateSpeech, saidInSession } from '../entries.ts';
+import { privateSpeech, saidInSession, visibleToRouter } from '../entries.ts';
 
 /** An entry an input of the session stands for: its seq, the input, whether the user said it in the session. */
 interface InputEntry {
@@ -96,18 +97,32 @@ function turnRecord(tx: Tx, s: WorkerSessionRow, event: TurnEndedEvent) {
         eq(crdEntries.sessionId, s.sessionId),
         eq(crdEntries.turn, turn),
         eq(crdEntries.kind, 'worker.call'),
+        visibleToRouter(),
         eq(crdEntries.rejected, false),
       ),
     )
     .orderBy(crdEntries.seq)
     .all();
+  const proposed = hidden
+    ? []
+    : calls
+        .filter((c) => c.content.tool === 'propose_questions')
+        .flatMap((c) => c.links.filter((ref) => /^Q[1-9]\d*$/.test(ref)));
   const tasks = calls
     .filter((c) => c.content.tool === 'create_task' || c.content.tool === 'drop_task')
     .map((c) => ({ action: c.content.tool, ids: c.links.filter((l) => /^T[1-9]\d*$/.test(l)) }));
   // What it submitted this turn, in the order submitted; refused calls made none (artifacts.md「worker.turn_end 上的 artifacts」).
   const artifacts = latestByPath(
     tx
-      .select({ n: crdArtifacts.n, version: crdArtifacts.version, title: crdArtifacts.title, path: crdArtifacts.path })
+      .select({
+        n: crdArtifacts.n,
+        version: crdArtifacts.version,
+        title: crdArtifacts.title,
+        path: crdArtifacts.path,
+        forUser: crdArtifacts.forUser,
+        page: crdArtifacts.page,
+        bundleSha256: crdArtifacts.bundleSha256,
+      })
       .from(crdArtifacts)
       .where(
         and(
@@ -118,7 +133,14 @@ function turnRecord(tx: Tx, s: WorkerSessionRow, event: TurnEndedEvent) {
       )
       .orderBy(crdArtifacts.entry)
       .all(),
-  ).map((a) => ({ id: artifactId(a.n, a.version), title: a.title, path: a.path }));
+  ).map((a) => ({
+    id: artifactId(a.n, a.version),
+    title: a.title,
+    path: a.path,
+    ...(a.forUser && { for_user: a.forUser }),
+    ...(a.page && { page: pageRecord(a.page) }),
+    ...(a.bundleSha256 && { files: artifactMembers(tx, s.coordinatorId, a).length }),
+  }));
   const expects: Expects | null = hidden
     ? null
     : outcome === 'completed'
@@ -129,7 +151,7 @@ function turnRecord(tx: Tx, s: WorkerSessionRow, event: TurnEndedEvent) {
   return {
     sessionReply: listed.some((e) => e.said),
     expects,
-    links: [...inputs, ...tasks.flatMap((t) => t.ids), ...artifacts.map((a) => a.id)],
+    links: [...inputs, ...tasks.flatMap((t) => t.ids), ...artifacts.map((a) => a.id), ...proposed],
     content: {
       reply,
       outcome,
@@ -141,6 +163,7 @@ function turnRecord(tx: Tx, s: WorkerSessionRow, event: TurnEndedEvent) {
       ...visibleBackground(tx, worker, event.backgroundTaskDetails),
       tasks,
       ...(artifacts.length ? { artifacts } : {}),
+      ...(proposed.length ? { proposed } : {}),
       role: worker.role,
       cwd: worker.cwd,
       sessionNumber: s.n,

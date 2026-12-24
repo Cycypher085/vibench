@@ -110,6 +110,7 @@ it('resolves the registered identity, role and switch on every request and each 
     'add_task_note',
     'list',
     'message_worker',
+    'propose_questions',
     'read',
     'read_status',
     'submit_artifact',

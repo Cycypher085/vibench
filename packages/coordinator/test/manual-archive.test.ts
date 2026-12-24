@@ -53,7 +53,7 @@ it('queues the remaining Task and Question references behind a busy Router', asy
   await t.answer();
   expect(t.attempts()).toBe(before + 1);
   expect(w.batches(id).at(-1)!.text).toContain(
-    'The user archived Worker notes. Check the remaining tasks and open questions: T1, Q1.',
+    'The user archived Worker notes. Check the remaining tasks and unresolved questions: T1, Q1.',
   );
 });
 

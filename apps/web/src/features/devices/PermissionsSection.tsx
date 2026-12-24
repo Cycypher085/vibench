@@ -51,7 +51,6 @@ export function PermissionsSection({ device }: { device: DeviceDetail }) {
             checkError={permissions.checkError}
             onOpen={permissions.onOpen}
             onCheck={permissions.onCheck}
-            onSettle={permissions.onSettle}
           />
           <p className="sg-tail">{PERMISSIONS_TAIL_NOTICE}</p>
         </div>

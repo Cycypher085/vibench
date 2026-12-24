@@ -521,7 +521,7 @@ it('creates an open Issue without a run or a link, rejects blank descriptions an
   expect(runOf(db, db.select().from(issues).where(eq(issues.number, 2)).get()!.id)).toMatchObject({
     ...draft,
     agent: 'claude',
-    model: 'claude-opus-5-5',
+    model: 'opus',
     initialKind: 'planning',
     planMode: true,
     status: 'draft',

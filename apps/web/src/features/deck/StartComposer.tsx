@@ -127,7 +127,10 @@ function Composer({
   };
   const attachments = attachmentDraft(draft.attachments, composerUploads(slot, start), MESSAGE_PLACE);
   const files = useComposerFiles(field, draft, (text) => edit({ text }), attachments);
+  // W2 closes the drawer / side overlay in the same event. Wait until this input is no longer inert.
+  const focusSoon = () => requestAnimationFrame(() => field.current?.focus());
   useImperativeHandle(ref, () => ({
+    focus: focusSoon,
     addIssue(issue) {
       const latest = read();
       if (latest.pending) return;
@@ -136,8 +139,7 @@ function Composer({
           ? { ...latest, error: '只能添加当前 Project 的 Issue。' }
           : tagIssue(latest, issue),
       );
-      // W2 closes the drawer / side overlay in the same event. Wait until this input is no longer inert.
-      requestAnimationFrame(() => field.current?.focus());
+      focusSoon();
     },
   }));
 

@@ -16,7 +16,7 @@ import fc from 'fast-check';
 import { hardware, fingerprint } from '../src/relay/machine.ts';
 
 const uuid = 'AAAAAAAA-1111-2222-3333-123456789ABC';
-beforeEach(() => { vi.spyOn(hardware, 'read').mockReturnValue(uuid); });
+beforeEach(() => { vi.spyOn(hardware, 'read').mockResolvedValue(uuid); });
 
 test('machine fingerprint is stable and scoped to the relay hostname', () => {
   fc.assert(fc.property(fc.uuid(), (id) => {
@@ -97,7 +97,7 @@ async function fakeRelay() {
   };
 }
 test('offline join and subsequent host connection work without a hardware identifier', async () => {
-  vi.spyOn(hardware, 'read').mockReturnValue(undefined);
+  vi.spyOn(hardware, 'read').mockResolvedValue(undefined);
   const dir = stateDir(), relay = await fakeRelay();
   await relayCommand(dir, { command: 'join', url: relay.url, invite });
   const owner = await host(dir);
@@ -106,8 +106,70 @@ test('offline join and subsequent host connection work without a hardware identi
   expect(hardware.read).toHaveBeenCalled();
 });
 
-async function host(dir: string) {
-  const host = new HostRelay(dir, versions, { retryBaseMs: 20, random: () => 0.5 });
+test('join waits for the hardware identifier, and it is read only once', async () => {
+  const dir = stateDir(), relay = await fakeRelay();
+  const reading = Promise.withResolvers<string | undefined>();
+  const readUuid = vi.fn(() => reading.promise);
+  const owner = new HostRelay(dir, versions, { readUuid });
+  cleanups.push(() => owner.close());
+  owner.openOffline();
+  const joining = owner.command({ command: 'join', url: relay.url, invite });
+  await expect.poll(() => readUuid.mock.calls.length).toBe(1);
+  expect(relay.machines).toEqual([]);
+  reading.resolve(uuid);
+  await joining;
+  expect(relay.machines).toEqual([fingerprint(relay.url, uuid)]);
+  await owner.command({ command: 'leave', yes: true });
+  await owner.command({ command: 'join', url: relay.url, invite });
+  expect(relay.machines).toHaveLength(2);
+  expect(readUuid).toHaveBeenCalledTimes(1);
+});
+
+test('an identifier that could not be read is tried again by join and by on', async () => {
+  const dir = stateDir(), relay = await fakeRelay();
+  const readUuid = vi.fn<() => Promise<string | undefined>>()
+    .mockRejectedValueOnce(Error('spawn failed')) // start
+    .mockResolvedValueOnce(undefined) // join
+    .mockResolvedValue(uuid);
+  const owner = await host(dir, { readUuid });
+  await owner.command({ command: 'join', url: relay.url, invite });
+  await expect.poll(() => owner.status().connection).toBe('connected');
+  expect(relay.machines).toEqual([undefined, undefined]);
+  await owner.command({ command: 'off' });
+  await owner.command({ command: 'on' });
+  await expect.poll(() => owner.status().connection).toBe('connected');
+  expect(relay.machines).toEqual([undefined, undefined, fingerprint(relay.url, uuid)]);
+  expect(readUuid).toHaveBeenCalledTimes(3);
+});
+
+test('the owner socket answers while the hardware identifier is being read; a join then waits for it and connects once', async () => {
+  const dir = stateDir(), relay = await fakeRelay();
+  const reading = Promise.withResolvers<string | undefined>();
+  const readUuid = vi.fn(() => reading.promise);
+  const owner = await host(dir, { readUuid });
+  const joining = owner.command({ command: 'join', url: relay.url, invite });
+  // Reaches the socket, and is refused there: no command of the queue is waited for.
+  await expect(relayCommand(dir, { command: 'nonsense' } as never)).rejects.toThrow('invalid_message');
+  expect(relay.machines).toEqual([]);
+  reading.resolve(uuid);
+  await joining;
+  await expect.poll(() => owner.status().connection).toBe('connected');
+  const expected = fingerprint(relay.url, uuid);
+  expect(relay.machines).toEqual([expected, expected]);
+  expect(readUuid).toHaveBeenCalledTimes(1);
+});
+
+test('a host whose owner socket cannot open does not connect to the relay', async () => {
+  const dir = stateDir(), relay = await fakeRelay();
+  await relayCommand(dir, { command: 'join', url: relay.url, invite });
+  mkdirSync(join(dir, 'control.sock'));
+  const owner = await host(dir);
+  await owner.command({ command: 'status' });
+  expect(owner.status()).toMatchObject({ connection: 'error', lastError: 'state_error', stale: true });
+});
+
+async function host(dir: string, options: ConstructorParameters<typeof HostRelay>[2] = {}) {
+  const host = new HostRelay(dir, versions, { retryBaseMs: 20, random: () => 0.5, ...options });
   await host.start();
   cleanups.push(() => host.close());
   return host;

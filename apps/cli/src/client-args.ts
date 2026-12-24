@@ -19,7 +19,8 @@ export interface ClientArgs {
 }
 
 export const CLIENT_USAGE = `
-会话外的命令行客户端（可用 --server <地址> 或 VIBENCH_SERVER 指定 Server）：
+命令行客户端：让你自己终端里的 Agent 或脚本读写 Vibench。
+先运行 vibench login，再到 Vibench 网页上批准。它不是网页登录，只用网页和手机时不需要它。
   vibench login [--name <名字>] [--server <地址>] [--wait <秒>] [--new]
   vibench logout
   vibench whoami
@@ -31,7 +32,7 @@ export const CLIENT_USAGE = `
           [--workspace main|worktree] [--requirements TEXT] [--depends-on N]... [--start] [--project P]
   vibench comment --issue N --text TEXT [--project P]
   vibench skill
-其他设备可用 --server http://<主机 tailnet 地址>:4631 连接子设备入口。
+可用 --server <地址> 或 VIBENCH_SERVER 指定 Server。其他设备可用 --server http://<主机 tailnet 地址>:4631 连接子设备入口。
 客户端可用 plan show --issue N 读 plan 全文。其余 Issue 读命令带 --issue N。--project 接受项目 id 或名字；省略时按当前目录选择。
 `;
 

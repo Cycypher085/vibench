@@ -70,7 +70,7 @@ function save(path: string, entries: Credentials): void {
   }
 }
 
-/** The CLI ships for Darwin. O_EXLOCK acquires flock(2) atomically on open and the kernel
+/** flock(2), taken on open with macOS's O_EXLOCK and right after it elsewhere (flock.ts). The kernel
  * releases it even on SIGKILL. Use a stable sibling inode: save() replaces credentials.json. */
 async function withCredentials(path: string, action: (entries: Credentials) => Promise<void>) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -79,15 +79,24 @@ async function withCredentials(path: string, action: (entries: Credentials) => P
 
 export async function withCredentialLock(path: string, action: (fd: number) => Promise<void>, noFollow = true) {
   const O_EXLOCK = 0x20; // Darwin <sys/fcntl.h>; node:fs does not export this flag.
+  const atOpen = process.platform === 'darwin';
   const flags =
-    constants.O_CREAT | constants.O_RDWR | constants.O_NONBLOCK | O_EXLOCK | (noFollow ? constants.O_NOFOLLOW : 0);
+    constants.O_CREAT |
+    constants.O_RDWR |
+    constants.O_NONBLOCK |
+    (atOpen ? O_EXLOCK : 0) |
+    (noFollow ? constants.O_NOFOLLOW : 0);
+  const taken = () => new CliError('其他终端正在登录或退出，等该命令结束后再试');
   let fd: number;
   try {
     fd = openSync(path + '.lock', flags, 0o600);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EAGAIN')
-      throw new CliError('其他终端正在登录或退出，等该命令结束后再试');
+    if ((error as NodeJS.ErrnoException).code === 'EAGAIN') throw taken();
     throw error;
+  }
+  if (!atOpen && !(await import('./flock.ts')).tryLock(fd)) {
+    closeSync(fd);
+    throw taken();
   }
   try {
     await action(fd);
@@ -122,8 +131,13 @@ function loopbackUrl(url: string): boolean {
   );
 }
 
+/** First what is asked for, and that it is not the web's login: people look for their password here. */
 function showAuthorization(pending: CliAuthorizationResponse, server: string): void {
-  const lines = [`验证码：${pending.userCode}`];
+  const lines = [
+    '为这个终端申请访问 Vibench 的权限，供终端里的 Agent 或脚本使用，要在 Vibench 网页上批准。',
+    '这里不用输入用户名和密码。网页的登录密码忘了，在装 Vibench 的那台 Mac 上运行 vibench user <用户名> 重设。',
+    `验证码：${pending.userCode}`,
+  ];
   const local = loopbackUrl(server);
   const { localUrl, hostedUrl } = pending;
   if (local && localUrl) lines.push(`本机浏览器：${localUrl}`);

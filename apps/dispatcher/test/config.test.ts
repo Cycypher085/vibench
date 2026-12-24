@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { legacyConfigPath, loadConfig, resolveClaudePath } from '../src/config.ts';
+import { legacyConfigPath, loadConfig, resolveClaudePath, resolveCodexPath } from '../src/config.ts';
 import { claudeProxy } from './support/claude-proxy.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'vibench-config-'));
@@ -243,6 +243,45 @@ describe('claude 的路径', () => {
 
   it('PATH 里也没有时返回 undefined', () => {
     expect(resolveClaudePath(undefined, '/nonexistent')).toBeUndefined();
+  });
+});
+
+describe('codex 的路径', () => {
+  const CLI = 'Contents/Resources/codex-cli/bin/codex';
+  const root = join(dir, 'codex-lookup');
+  const [system, user, empty] = [join(root, 'Applications'), join(root, 'home/Applications'), join(root, 'empty')];
+  const executable = (path: string) => {
+    writeAt(path, '#!/bin/sh\n');
+    chmodSync(path, 0o755);
+    return path;
+  };
+  const inPath = executable(join(root, 'bin/codex'));
+  const inApp = executable(join(system, 'ChatGPT.app', CLI));
+  const inUserApp = executable(join(user, 'Codex.app', CLI));
+
+  it('配置了路径时用配置的，不看文件在不在', () => {
+    expect(resolveCodexPath('/opt/codex', dirname(inPath), [system, user])).toBe('/opt/codex');
+  });
+
+  it('PATH 里有就用 PATH 里的，应用里也有时一样', () => {
+    expect(resolveCodexPath(undefined, `/nonexistent:${dirname(inPath)}`, [system, user])).toBe(inPath);
+  });
+
+  it('PATH 里没有时用应用自带的：先看前一个目录，再看后一个，应用叫 ChatGPT 或 Codex', () => {
+    expect(resolveCodexPath(undefined, '/nonexistent', [system, user])).toBe(inApp);
+    expect(resolveCodexPath(undefined, undefined, [empty, user])).toBe(inUserApp);
+    const both = join(root, 'both');
+    executable(join(both, 'Codex.app', CLI));
+    expect(resolveCodexPath(undefined, '', [both])).toBe(join(both, 'Codex.app', CLI));
+    const renamed = executable(join(both, 'ChatGPT.app', CLI));
+    expect(resolveCodexPath(undefined, '', [both])).toBe(renamed);
+  });
+
+  it('哪里都没有，或者那个位置不是文件时，返回 undefined', () => {
+    expect(resolveCodexPath(undefined, '/nonexistent', [empty])).toBeUndefined();
+    const other = join(root, 'other');
+    mkdirSync(join(other, 'ChatGPT.app', CLI), { recursive: true });
+    expect(resolveCodexPath(undefined, '/nonexistent', [other])).toBeUndefined();
   });
 });
 

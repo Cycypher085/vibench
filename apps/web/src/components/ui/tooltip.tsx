@@ -70,7 +70,8 @@ export function Tooltip({
   }, [inButton]);
   return (
     <Primitive.Provider delayDuration={300}>
-      <Primitive.Root open={open && !!content} onOpenChange={setOpen}>
+      {/* Above the element it lies over what the mouse goes to next: it leaves with the mouse, not staying under it. */}
+      <Primitive.Root open={open && !!content} onOpenChange={setOpen} disableHoverableContent={side === 'top'}>
         <Primitive.Trigger
           asChild
           ref={part}

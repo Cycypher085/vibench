@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { API_VERSION, TUNNEL_VERSION } from '@vibench/connection/version';
 import { describe, expect, it } from '@vibench/test-kit';
 import { verifyPassword } from '../src/auth/password.ts';
+import { openDatabaseReadOnly } from '../src/db/client.ts';
 import { callManagement } from '../src/relay/rpc.ts';
 import { acquireOwner } from '../src/relay/state.ts';
 import { PASSWORD, SECRET, USERNAME, type TestServer } from './support/harness.ts';
@@ -216,6 +218,89 @@ describe('改密码', () => {
         for (;;) if ((await pushes.read()).done) return 'done';
       })(),
     ).rejects.toThrow('stream_closed');
+  });
+});
+
+describe('查看用户名、改名', () => {
+  function env(dir: string, dbPath: string) {
+    return { VIBENCH_RELAY_STATE_DIR: dir, VIBENCH_DB_PATH: dbPath, VIBENCH_DISPATCHER_SECRET: SECRET };
+  }
+
+  function user(dbPath: string) {
+    const db = openDatabaseReadOnly(dbPath);
+    try {
+      const { id, username, passwordHash } = db.prepare('SELECT id, username, passwordHash FROM users').get()!;
+      return { id: String(id), username: String(username), passwordHash: String(passwordHash) };
+    } finally {
+      db.close();
+    }
+  }
+
+  it('--show 只在标准输出写一行 JSON：Server 运行时由它回答，停了在 owner 锁下读库；还没有库是 null，也不建库', async () => {
+    const dir = joinedHost();
+    const dbPath = join(stateDir(), 'db.sqlite');
+    const server = await hostedServer({ relayStateDir: dir, dbPath });
+    const shown = { code: 0, stdout: `${JSON.stringify({ username: USERNAME })}\n`, stderr: '' };
+    // The Server holds the owner lock: an answer can only be its own.
+    expect(await callManagement(dir, { command: 'get_user' })).toEqual({ username: USERNAME });
+    expect(await runCli('set-user.ts', ['--show'], env(dir, dbPath))).toEqual(shown);
+    await server.close();
+    expect(await runCli('set-user.ts', ['--show'], env(dir, dbPath))).toEqual(shown);
+    const missing = join(stateDir(), 'none.sqlite');
+    expect(await runCli('set-user.ts', ['--show'], env(dir, missing))).toEqual({
+      code: 0,
+      stdout: '{"username":null}\n',
+      stderr: '',
+    });
+    expect(existsSync(missing)).toBe(false);
+  });
+
+  it('Server 运行时改名：id 和通行密钥不变，新名字和通行密钥能登录，旧名字不能；登录和命令行客户端全部结束', async () => {
+    const dir = joinedHost();
+    const dbPath = join(stateDir(), 'db.sqlite');
+    const server = await hostedServer({ relayStateDir: dir, dbPath });
+    const a = await registerDevice(server);
+    const local = await localStream(server, server.api.cookie!);
+    const { deviceCode, userCode } = (await server.anonymous().post('/api/cli/authorizations', { name: 'x' })).body;
+    await server.api.post(`/api/cli/authorizations/${userCode}/approve`, { permission: 'read' });
+    expect((await server.anonymous().post('/api/cli/authorizations/token', { deviceCode })).body.status).toBe('approved');
+    const before = user(dbPath);
+
+    const refused = await runCli('set-user.ts', ['bob'], env(dir, dbPath), 'new password 123\n');
+    expect(refused).toMatchObject({ code: 1, stderr: 'user_exists\n' });
+    expect(user(dbPath)).toEqual(before);
+    expect(a.device.closed).toBe(0);
+    expect(count(server, 'cli_clients')).toBe(1);
+
+    const renamed = await runCli('set-user.ts', ['bob', '--rename'], env(dir, dbPath), 'new password 123\n');
+    expect(renamed.code, renamed.stderr).toBe(0);
+    expect(user(dbPath)).toMatchObject({ id: before.id, username: 'bob' });
+    expect(a.device.closed).toBe(1);
+    expect(await local.ended()).toBe(true);
+    expect(count(server, 'logins')).toBe(0);
+    expect(count(server, 'cli_clients')).toBe(0);
+    expect(count(server, 'passkeys')).toBe(1);
+    expect((await server.anonymous().login(USERNAME, 'new password 123')).status).toBe(401);
+    expect((await server.anonymous().login('bob', 'new password 123')).status).toBe(200);
+    const again = await loginDevice(server, a.authenticator);
+    expect(again.result.status, JSON.stringify(again.result.body)).toBe(200);
+    expect((await again.device.json('GET', '/api/auth/me')).body.user).toMatchObject({ id: before.id, username: 'bob' });
+  });
+
+  it('Server 停着时改名直接改库；不带 --rename 仍是 user_exists，什么都不改', async () => {
+    const dir = joinedHost();
+    const dbPath = join(stateDir(), 'db.sqlite');
+    const server = await hostedServer({ relayStateDir: dir, dbPath });
+    await server.close();
+    const before = user(dbPath);
+    const refused = await runCli('set-user.ts', ['bob'], env(dir, dbPath), 'offline password\n');
+    expect(refused).toMatchObject({ code: 1, stderr: 'user_exists\n' });
+    expect(user(dbPath)).toEqual(before);
+    const renamed = await runCli('set-user.ts', ['bob', '--rename'], env(dir, dbPath), 'offline password\n');
+    expect(renamed.code, renamed.stderr).toBe(0);
+    const after = user(dbPath);
+    expect(after).toMatchObject({ id: before.id, username: 'bob' });
+    expect(await verifyPassword('offline password', after.passwordHash)).toBe(true);
   });
 });
 

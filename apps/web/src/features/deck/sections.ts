@@ -31,6 +31,7 @@ export interface IssueDrawerProps extends ScopeProps {
 }
 export interface StartComposerHandle {
   addIssue: (issue: DeckTag) => void;
+  focus: () => void;
 }
 export interface StartComposerProps extends ScopeProps {
   ref?: Ref<StartComposerHandle>;

@@ -17,9 +17,12 @@
     "project:import": "mise exec -- bun src/cli/dev-to-live.ts import-json",
     "verification:remove": "mise exec -- bun src/cli/verification-remove.ts",
     "migration:drill": "mise exec -- bun src/cli/migration-drill.ts",
+    "perf:bench": "mise exec -- bun src/cli/perf-bench.ts",
+    "perf:log": "mise exec -- bun src/cli/perf-log.ts",
+    "agent:latency": "mise exec -- bun src/cli/agent-latency.ts",
     "relay": "mise exec -- bun src/cli/relay.ts",
     "db:generate": "drizzle-kit generate",
-    "test": "mise exec -- node ../../scripts/test-lock.ts bun test --parallel=${VIBENCH_TEST_WORKERS:-$(( n = $(getconf _NPROCESSORS_ONLN) / 2, n > 0 ? n : 1 ))} --timeout 10000 --",
+    "test": "mise exec -- node ../../scripts/test-lock.ts bun test --parallel=${VIBENCH_TEST_WORKERS:-$(( $(getconf _NPROCESSORS_ONLN) > 1 ? $(getconf _NPROCESSORS_ONLN) / 2 : 1 ))} --timeout 10000 --",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

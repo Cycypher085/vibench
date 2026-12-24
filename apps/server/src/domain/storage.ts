@@ -52,7 +52,7 @@ function database(db: Db, config: Config, items: StorageItem[]) {
   const sessionBytes = totals.replica + totals.legacy;
   const fileBytes = totals.issueFile + totals.artifact;
   const groups = sql
-    .prepare(`SELECT EXISTS(SELECT 1 FROM crd_artifacts a WHERE a.file_id=f.id) artifact,
+    .prepare(`SELECT f.id IN (SELECT file_id FROM crd_artifacts UNION ALL SELECT file_id FROM crd_artifact_files) artifact,
     count(*) n, sum(length(f.bytes)) bytes FROM coordinator_files f GROUP BY 1`)
     .all();
   const attachment = groups.find((g) => !g.artifact),

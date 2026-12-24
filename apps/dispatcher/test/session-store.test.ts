@@ -5,6 +5,7 @@
 import { afterAll, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -14,6 +15,8 @@ import {
   renameSync,
   rmSync,
   statSync,
+  unlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -334,5 +337,170 @@ describe('openDeviceStore', () => {
     const again = ready(open(path));
     expect(again.client.query('SELECT id FROM as_sessions').all()).toEqual([{ id: 'as_new' }]);
     again.close();
+  });
+});
+
+// kb/plans/2026-12-22-agent-speed.md「戊」: a clean close leaves <store>.clean, and the next open goes without
+// quick_check by it. Each case opens a store with damaged pages: moved aside means it was checked.
+describe('the check at open, and the mark a clean close leaves', () => {
+  const PAGE = 4096;
+  const markOf = (path: string) => `${path}.clean`;
+  const asClosed = (path: string) => {
+    const { size, mtimeNs } = statSync(path, { bigint: true });
+    return JSON.stringify({ size: String(size), mtimeNs: String(mtimeNs) });
+  };
+  const moved = (path: string) => existsSync(`${path}.corrupt-${STAMP}`);
+
+  /** A store closed cleanly whose pages in the middle of a table are damaged, with the mark of the file as it is. */
+  function damaged(): string {
+    const path = place();
+    const { client, close } = ready(open(path));
+    // One transaction: 3000 of them are seconds of syncing.
+    client.exec(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+      INSERT INTO as_meta (key, value) SELECT 'key ' || i, printf('%060d', i) FROM n`);
+    close();
+    const bytes = readFileSync(path);
+    const middle = Math.floor(bytes.length / 2 / PAGE) * PAGE;
+    writeFileSync(path, bytes.fill(0xab, middle, middle + 2 * PAGE));
+    writeFileSync(markOf(path), asClosed(path));
+    return path;
+  }
+
+  it('a clean close leaves the mark (0600): the size and the time of the file as it was closed', () => {
+    const path = place();
+    const store = ready(open(path));
+    addSession(store.client, 'as_1');
+    expect(existsSync(markOf(path))).toBe(false);
+    store.close();
+    expect(readFileSync(markOf(path), 'utf8')).toBe(asClosed(path));
+    expect(mode(markOf(path))).toBe(0o600);
+    expect(readdirSync(join(path, '..')).filter((name) => name.includes('.tmp'))).toEqual([]);
+  });
+
+  it('with the mark of the file as it is, the store is not checked, and the log says so', () => {
+    const path = damaged();
+    const { out, log } = lines();
+    const store = ready(openDeviceStore(path, { log, now: () => AT }));
+    expect(moved(path)).toBe(false);
+    expect(existsSync(markOf(path))).toBe(false);
+    expect(out.join(' ')).toMatch(/device store opened \{.*"checked":false,"ms":\d+/);
+    store.close();
+  });
+
+  const cases: [string, (path: string) => void][] = [
+    ['there is no mark (not closed cleanly)', (path) => unlinkSync(markOf(path))],
+    ['only the size differs', (path) => {
+      const { size } = statSync(path);
+      appendFileSync(path, Buffer.alloc(PAGE));
+      writeFileSync(markOf(path), JSON.stringify({ ...JSON.parse(asClosed(path)), size: String(size) }));
+    }],
+    ['only the time differs', (path) => utimesSync(path, AT, AT)],
+    ['a -wal is left', (path) => writeFileSync(`${path}-wal`, 'frames not in the file yet')],
+    ['the mark is broken', (path) => writeFileSync(markOf(path), '{"size":')],
+    ['the mark is empty', (path) => writeFileSync(markOf(path), '')],
+    ['the mark cannot be read', (path) => {
+      unlinkSync(markOf(path));
+      mkdirSync(markOf(path));
+    }],
+  ];
+  it.each(cases)('checked, the damage found and the store moved aside: %s', (_name, change) => {
+    const path = damaged();
+    change(path);
+    const { out, log } = lines();
+    const store = ready(openDeviceStore(path, { log, now: () => AT }));
+    expect(moved(path)).toBe(true);
+    expect(store.client.query('SELECT count(*) AS n FROM as_meta').get()).toEqual({ n: 0 });
+    expect(out.join(' ')).toMatch(/checking the whole device store \{.*"why":"[^"]+/);
+    store.close();
+  });
+
+  it('the mark is gone before the store is touched; one that cannot be removed does not count', () => {
+    const path = place();
+    ready(open(path)).close();
+    for (const file of [`${path}-wal`, `${path}-shm`]) rmSync(file, { force: true });
+    const touched: boolean[] = [];
+    const unlink = (file: string) => {
+      if (file === markOf(path)) touched.push(existsSync(`${path}-shm`));
+      unlinkSync(file);
+    };
+    const store = ready(openDeviceStore(path, { log: lines().log, unlink }));
+    expect(touched).toEqual([false]);
+    expect(existsSync(`${path}-shm`)).toBe(true);
+    store.close();
+
+    const stuck = damaged();
+    const refuse = () => {
+      throw new Error('denied deletion');
+    };
+    ready(openDeviceStore(stuck, { log: lines().log, now: () => AT, unlink: refuse })).close();
+    expect(moved(stuck)).toBe(true);
+  });
+
+  it('no mark while the store runs, after a failed open, after a close that says it failed, or with a -wal left', () => {
+    const path = place();
+    ready(open(path)).close();
+    const running = ready(open(path));
+    expect(existsSync(markOf(path))).toBe(false);
+    running.close('failed');
+    expect(existsSync(markOf(path))).toBe(false);
+
+    ready(open(path)).close();
+    expect(existsSync(markOf(path))).toBe(true);
+    const broken = { name: '20270101000000_broken', statements: ['NOT SQL'] };
+    expect(open(path, { migrations: [...DEVICE_MIGRATIONS, broken] }).state).toBe('unavailable');
+    expect(existsSync(markOf(path))).toBe(false);
+
+    // Another connection keeps the last writes in the -wal over the close.
+    const store = ready(open(path));
+    const reader = new Database(path, { readonly: true });
+    reader.query('SELECT id FROM as_sessions').all();
+    addSession(store.client, 'as_1');
+    store.close();
+    expect(statSync(`${path}-wal`).size).toBeGreaterThan(0);
+    expect(existsSync(markOf(path))).toBe(false);
+    reader.close(true);
+  });
+
+  it('damage the VACUUM at open runs into: the store goes on, is closed without the mark, and the next open finds it', () => {
+    const path = damaged();
+    const client = new Database(path);
+    client.exec('CREATE TABLE padding (x); INSERT INTO padding VALUES (zeroblob(2000000)); DROP TABLE padding');
+    client.close(true);
+    writeFileSync(markOf(path), asClosed(path));
+    const { out, log } = lines();
+    const store = ready(openDeviceStore(path, { log, now: () => AT }));
+    expect(out.join(' ')).toContain('could not vacuum device store');
+    store.close();
+    expect(moved(path)).toBe(false);
+    expect(existsSync(markOf(path))).toBe(false);
+    ready(open(path)).close();
+    expect(moved(path)).toBe(true);
+  });
+
+  it('a mark that cannot be written is only logged: the store is closed, the next start checks it', () => {
+    const path = place();
+    const { out, log } = lines();
+    const store = ready(openDeviceStore(path, { log }));
+    mkdirSync(`${markOf(path)}.tmp`);
+    store.close();
+    expect(out.join(' ')).toContain('could not mark the device store as closed cleanly');
+    expect(() => store.client.query('SELECT 1').get()).toThrow();
+  });
+
+  it('a new store and one with migrations to run open as before, with or without the mark', () => {
+    const extra: DeviceMigration = { name: '20270101000000_extra', statements: ['CREATE TABLE as_extra (x integer);'] };
+    for (const marked of [true, false]) {
+      const path = place();
+      const first = ready(open(path));
+      addSession(first.client, 'as_1');
+      first.close();
+      if (!marked) unlinkSync(markOf(path));
+      const store = ready(open(path, { migrations: [...DEVICE_MIGRATIONS, extra] }));
+      expect(names(store.client, 'table')).toContain('as_extra');
+      expect(store.client.query('SELECT id FROM as_sessions').all()).toEqual([{ id: 'as_1' }]);
+      expect(existsSync(`${path}.bak-${STAMP}-before-${extra.name}`)).toBe(true);
+      store.close();
+      expect(existsSync(markOf(path))).toBe(true);
+    }
   });
 });

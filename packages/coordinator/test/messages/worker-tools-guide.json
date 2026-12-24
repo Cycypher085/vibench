@@ -22,6 +22,65 @@
     }
   },
   {
+    "name": "propose_questions",
+    "description": "Propose 1 to 6 related Questions for the Router to release unchanged. Use multiple calls for more. Write each as a one-line question in the user’s language, with what waits, the trade-offs and your recommendation. For a file the user has to look at or approve, set for_user in submit_artifact instead.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "questions": {
+          "minItems": 1,
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "question": {
+                "type": "string",
+                "description": "One-line question for the user."
+              },
+              "impact": {
+                "type": "string",
+                "description": "Impact if this remains unresolved."
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                },
+                "description": "At least two options with distinct names and optional descriptions."
+              },
+              "recommend": {
+                "type": "string",
+                "description": "Name of the recommended option."
+              }
+            },
+            "required": [
+              "question",
+              "impact",
+              "options",
+              "recommend"
+            ]
+          },
+          "description": "1 to 6 related Questions in the order the user should answer them."
+        }
+      },
+      "required": [
+        "questions"
+      ]
+    }
+  },
+  {
     "name": "message_worker",
     "description": "Send a message to another active Worker of this Coordinator, to coordinate work that touches both of you: shared files, interfaces, commits, test runs. The message is queued for it: a working Worker gets it during its turn, an idle one starts a turn for it. The Router sees every message, also while the user has taken you over, and is not woken by it. Do not assign or change work, report a verdict or acknowledge a message this way; those go to the Router. Do not wait for an answer: if one comes, it arrives as a message from that Worker. When a message is refused, or no Worker has that work yet, tell the Router what must be passed on. Use list to see the Workers.",
     "inputSchema": {
@@ -45,7 +104,7 @@
   },
   {
     "name": "submit_artifact",
-    "description": "Submit one file for the user to open as an Artifact. Changed source code is not an Artifact. The file is copied as it is now; submitting the same path again adds a version to the same Artifact, even across Workers. Include the version even for the first submission (A5-1). Refer to it by the returned ID in your reply.",
+    "description": "Submit one file for the user to open as an Artifact. Changed source code is not an Artifact. HTML and Markdown include local files they reference within the same directory or its subdirectories. The file is copied as it is now; submitting the same path again adds a version to the same Artifact, even across Workers. Include the version even for the first submission (A5-1). Refer to it by the returned ID in your reply.\n\nA file named *.acceptance.json is an acceptance page, which the user reads item by item, with its pictures from the same directory:\n{\"format\": 1, \"summary\": \"What is different for the user, in a sentence or two.\", \"items\": [\n  {\"id\": \"C1\", \"title\": \"The main result\", \"result\": \"done\", \"before\": {\"image\": \"before.png\"}, \"now\": {\"image\": \"now.png\"}},\n  {\"id\": \"C2\", \"title\": \"What you chose, for them to judge\", \"result\": \"needs_user\", \"note\": \"Why you chose it.\", \"now\": {\"text\": \"The exact words the product shows\"}},\n  {\"id\": \"C3\", \"title\": \"Something nobody could check\", \"result\": \"not_checked\"}]}\nresult is done, not_done, not_checked or needs_user. note, before and now are optional, but a needs_user item needs a note, and the first item needs a now and is done or needs_user. before and now are each one picture (png, jpg, webp or gif, shown once) or one text. Limits, a Latin letter counting as half a character: title 28, summary 100, item title 40, note 80, a text 15 lines and 800 characters; 5 done, 3 needs_user and 12 items in all. Leave for_user out: the needs_user items say it. To revise a page, edit the file and submit the same path. It stays the page of the whole result, not of this change: keep its items and their ids, and keep a needs_user item until the user has judged it.\n\nA file named *.plan.json is a plan page, which the user reads to approve a plan. The plan, a Markdown file wherever it is, goes along with the page, and so do the local files it references:\n{\"format\": 1, \"plan\": \"/path/to/the/plan.md\", \"summary\": \"What is wrong today, and what will be different.\", \"items\": [\n  {\"id\": \"C1\", \"title\": \"The main result\", \"result\": \"planned\", \"before\": {\"image\": \"before.png\"}, \"after\": {\"image\": \"after.png\"}},\n  {\"id\": \"C2\", \"title\": \"What you decided for them\", \"result\": \"needs_user\", \"note\": \"Why, and what the other way would give or cost them.\"},\n  {\"id\": \"C3\", \"title\": \"Something nobody has checked\", \"result\": \"unsure\", \"note\": \"What happens if it turns out otherwise.\"},\n  {\"id\": \"C4\", \"title\": \"Something they may expect and will not get\", \"result\": \"left_out\"}]}\nThe rules of an acceptance page hold, but for these: result is planned, needs_user, unsure or left_out. before is how it is today, and after, in place of now, how it will be. An unsure item needs a note too. The first item is planned or needs_user. At most 5 planned and 3 of each other result.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -58,6 +117,10 @@
           "type": "string",
           "minLength": 1,
           "description": "Short title for the user."
+        },
+        "for_user": {
+          "description": "What the user should check in this file, in one line in their language, shown to them as written. Set it only when work waits for their eyes on it.",
+          "type": "string"
         }
       },
       "required": [
@@ -68,7 +131,7 @@
   },
   {
     "name": "read_status",
-    "description": "Read the current Status, Tasks, Decisions, active Workers and open Flags and Questions.",
+    "description": "Read the current Status, Tasks, Decisions, active Workers and open Flags, open and proposed Questions.",
     "inputSchema": {
       "type": "object",
       "properties": {}
@@ -76,7 +139,7 @@
   },
   {
     "name": "list",
-    "description": "List tasks, decisions, flags, workers, questions or artifacts, one per line.",
+    "description": "List tasks, decisions, flags, workers, questions, artifacts or entries, one per line.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -88,13 +151,35 @@
             "workers",
             "decisions",
             "questions",
-            "artifacts"
+            "artifacts",
+            "entries"
           ],
-          "description": "tasks, decisions, flags, workers, questions or artifacts"
+          "description": "tasks, decisions, flags, workers, questions, artifacts or entries"
         },
         "archived": {
           "description": "Include archived Workers.",
           "type": "boolean"
+        },
+        "before": {
+          "type": "string",
+          "pattern": "^E:[1-9]\\d*$",
+          "description": "Entries only. List entries before this ID, which is E: followed by a positive integer without leading zeros. Default: the latest."
+        },
+        "around": {
+          "type": "string",
+          "pattern": "^E:[1-9]\\d*$",
+          "description": "Entries only. List this entry (E: followed by its number) with those before and after it, limit in all. Not with before."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Entries only: how many, at most 100. Default 20."
+        },
+        "coordinator": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Entries only. Another Coordinator of this project, by its ID."
         }
       },
       "required": [
@@ -117,10 +202,71 @@
           "description": "Use all to read the entire Task note history; the default is the latest ten.",
           "type": "string",
           "const": "all"
+        },
+        "coordinator": {
+          "description": "Another Coordinator of this project, by its ID: only its entries, Tasks, Decisions, Questions, Flags and Artifacts can be read.",
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [
         "id"
+      ]
+    }
+  },
+  {
+    "name": "search",
+    "description": "Find something said or done earlier: the latest Thread entries with the given words, one line each with the time, who, and the words around the match. Narrow with from, since and until. Use context to see what came before and after each match, or list entries with around for a single entry. Use read for the full text of an entry.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "One to eight words, separated by spaces. An entry matches when it has all of them, as written; only the case of ASCII letters is ignored."
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "description": "user, router or the name of a Worker: only what they said or did."
+        },
+        "since": {
+          "type": "string",
+          "description": "Local date or time, such as 2026-12-18 or 2026-12-18T14:00."
+        },
+        "until": {
+          "type": "string",
+          "description": "Same form as since. A date includes that whole day."
+        },
+        "context": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "How many entries to show before and after each match, at most 5. Default 0."
+        },
+        "project": {
+          "type": "boolean",
+          "description": "Search every Coordinator of this project, ended ones included: how many matches each has and its latest three. Not with coordinator, before or context."
+        },
+        "coordinator": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Search another Coordinator of this project, by its ID. Default: this one."
+        },
+        "before": {
+          "type": "string",
+          "pattern": "^E:[1-9]\\d*$",
+          "description": "Only matches before this entry: E: followed by its number."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "description": "How many matches, at most 30. Default 10. The latest are shown."
+        }
+      },
+      "required": [
+        "query"
       ]
     }
   }

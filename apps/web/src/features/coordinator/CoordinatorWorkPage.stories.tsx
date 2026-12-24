@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { DemoPanel } from '@/storybook/coordinator/DemoPanel.tsx';
 import { sessionView } from '@/storybook/coordinator/project.ts';
+import { ApiError } from '@/lib/api/client.ts';
 import { workerThought } from '@/lib/coordinator-work.ts';
 import {
   demoAdvance,
@@ -16,6 +17,7 @@ import {
   type WorkDemo,
 } from '@/storybook/coordinator/work-demo.ts';
 import { CoordinatorWorkPage } from './CoordinatorWorkPage.tsx';
+import { useStoryOutbox } from '@/storybook/coordinator/outbox.ts';
 import { useDraftStore } from './use-draft-store.ts';
 
 // Coordinator 工作页（桌面，kb/docs/coordinator/ui/02-work.md、03-workers.md）：一条已有的工作和一次续话。
@@ -23,23 +25,23 @@ import { useDraftStore } from './use-draft-store.ts';
 // 「演示」的每一步放出 Server 接着会推来的变化；改名、End、Reopen、重试也由 fixture 照 Server 的规则改。
 // 页面组件只接数据和动作。没有接 Server。从首页进来、新建和 Router 停下了见 CoordinatorHomePage 的故事。
 
-/**
- * `refuseSend`: every send fails, as the server refusing it would. `throwOnce`: the first send throws
- * before it returns anything, the next ones go.
- */
-function Demo({
-  start,
-  refuseSend = false,
-  throwOnce = false,
-}: {
-  start: () => WorkDemo;
-  refuseSend?: boolean;
-  throwOnce?: boolean;
-}) {
+/** `refuse`: how many sends fail before one goes, as the server refusing them would. */
+function Demo({ start, refuse = 0 }: { start: () => WorkDemo; refuse?: number }) {
   const [demo, setDemo] = useState(start);
-  const thrown = useRef(false);
+  const latest = useRef(demo);
+  latest.current = demo;
+  const refused = useRef(0);
   const [open, setOpen] = useState<string | null>(null);
   const drafts = useDraftStore();
+  const outbox = useStoryOutbox(async (_, { text, sendId }) => {
+    if (refused.current < refuse) {
+      refused.current += 1;
+      throw new ApiError(409, 'refused', '主机不收这一条。');
+    }
+    const next = demoSend(latest.current, text, [], [], [], sendId);
+    setDemo(next);
+    return next.work.entries.at(-1)!;
+  });
   const next = demoNext(demo);
   return (
     <div style={{ height: '100vh', position: 'relative' }}>
@@ -58,15 +60,11 @@ function Demo({
         draftKey="work"
         onDraft={(text) => drafts.edit('work', text)}
         onCompose={() => drafts.compose('work')}
-        onSend={() =>
-          drafts.send('work', (text) => {
-            if (throwOnce && !thrown.current) {
-              thrown.current = true;
-              throw new Error('refused');
-            }
-            return refuseSend ? Promise.reject(new Error('refused')) : setDemo((current) => demoSend(current, text));
-          })
-        }
+        outbox={outbox}
+        onSend={() => {
+          const content = drafts.take('work');
+          if (content) outbox.send('work', content);
+        }}
         onRename={(text) => setDemo((current) => demoRename(current, text))}
         onEnd={() => setDemo(demoEnd)}
         onReopen={() => setDemo(demoReopen)}
@@ -188,36 +186,50 @@ export const EndReopen: Story = {
 };
 
 export const SendFails: Story = {
-  name: '发送失败时原稿留在输入框里',
-  args: { refuseSend: true },
+  name: '没发出去：消息留在原处，放回输入框后能改',
+  args: { refuse: 1 },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const thread = await canvas.findByRole('main', { name: 'Thread' });
     const input = within(thread).getByRole('textbox', { name: '对 Coordinator 说，或用 @名字 对某个 Worker 说' });
     await userEvent.type(input, 'CLI 也要能搜{Enter}');
-    // A zero-delay task runs after every promise callback of the refused send has.
-    await new Promise<void>((resolve) => setTimeout(resolve));
-    await expect(input).toHaveValue('CLI 也要能搜');
+    const out = await within(thread).findByRole('region', { name: '还没送到的消息' });
+    await expect(await within(out).findByRole('alert')).toHaveTextContent('没发出去：主机不收这一条');
+    await expect([...out.querySelectorAll('.ub')].map((bubble) => bubble.textContent)).toEqual(['CLI 也要能搜']);
+    await expect(input).toHaveValue('');
     await expect(within(thread).queryByRole('region', { name: '排着' })).toBeNull();
+    await userEvent.type(input, '还有 Web');
+    await userEvent.click(within(out).getByRole('button', { name: '放回输入框' }));
+    await expect(input).toHaveValue('CLI 也要能搜\n还有 Web');
+    await expect(input).toHaveFocus();
+    await expect(within(thread).queryByRole('region', { name: '还没送到的消息' })).toBeNull();
   },
 };
 
-export const SendThrows: Story = {
-  name: '发送同步抛错：原稿留着，同一稿能再发',
-  args: { throwOnce: true },
+export const SendAgain: Story = {
+  name: '没发出去：点重试就送到，后面写的跟着走，各一条',
+  args: { refuse: 1 },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const thread = await canvas.findByRole('main', { name: 'Thread' });
     const input = within(thread).getByRole('textbox', { name: '对 Coordinator 说，或用 @名字 对某个 Worker 说' });
     await userEvent.type(input, 'CLI 也要能搜{Enter}');
-    await new Promise<void>((resolve) => setTimeout(resolve));
-    await expect(input).toHaveValue('CLI 也要能搜');
+    const out = await within(thread).findByRole('region', { name: '还没送到的消息' });
+    await within(out).findByRole('alert');
+    // What comes after it waits.
+    await userEvent.type(input, 'Web 也要{Enter}');
+    await expect(await within(out).findByText('等上一条发出')).toBeVisible();
     await expect(within(thread).queryByRole('region', { name: '排着' })).toBeNull();
-    // The same words again: they go this time.
-    await userEvent.keyboard('{Enter}');
+    await userEvent.click(within(out).getByRole('button', { name: '重试' }));
     const queued = await within(thread).findByRole('region', { name: '排着' });
-    await expect([...queued.querySelectorAll('.ub')].map((bubble) => bubble.textContent)).toEqual(['CLI 也要能搜']);
-    await waitFor(() => expect(input).toHaveValue(''));
+    await waitFor(() =>
+      expect([...queued.querySelectorAll('.ub')].map((bubble) => bubble.textContent)).toEqual([
+        'CLI 也要能搜',
+        'Web 也要',
+      ]),
+    );
+    await expect(within(thread).queryByRole('region', { name: '还没送到的消息' })).toBeNull();
+    await expect(input).toHaveValue('');
   },
 };
 

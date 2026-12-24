@@ -4,11 +4,12 @@ import {
   crdWorkerSessions as registrations,
   crdWorkers,
   DEFAULTS,
+  featureOn,
   routerRowNeedsUser,
   workerIsWorking,
 } from '@vibench/coordinator';
 import type { DeckAttentionRow, DeckCoordinatorRef, DeckCoordinatorRow, DeckIssueRef } from '@vibench/http';
-import { and, eq, gt, inArray, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, exists, gt, inArray, lte, or, sql, type SQL } from 'drizzle-orm';
 import type { Tx } from '../../db/client.ts';
 import { coordinatorIssues as links, issues, projects } from '../../db/schema.ts';
 import { attentionByCoordinator, routerSummary } from '../coordinator-views.ts';
@@ -27,6 +28,9 @@ function sources(tx: Tx, where?: SQL) {
       routerStateSince: c.routerStateSince,
       createdAt: c.createdAt,
       endedAt: c.endedAt,
+      features: c.features,
+      // Not the snapshot itself, which is long.
+      quotaRules: sql<number | null>`json_array_length(${c.preference}, '$.quotaAlerts')`,
     })
     .from(c)
     .innerJoin(projects, eq(projects.id, c.hostTag))
@@ -196,20 +200,24 @@ function linkedIssues(tx: Tx, ids: string[]) {
 }
 
 function threadSummaries(tx: Tx, ids: string[]) {
-  // SQLite picks the bare at column from the unique max(seq) row. Activity on Home follows seq,
-  // even when the clock moved backwards. The project watermark instead uses max(at).
+  // Two index lookups for each Coordinator, however long its Thread is. Activity on Home follows seq, even when the
+  // clock moved backwards. The project watermark instead uses max(at).
   const e = crdEntries;
+  const own = eq(e.coordinatorId, c.id);
   const rows = batches(ids, (batch) =>
     tx
       .select({
-        id: e.coordinatorId,
-        lastSeq: sql<number>`max(${e.seq})`,
-        at: e.at,
-        started: sql<number>`sum(${e.kind} = 'user.message')`,
+        id: c.id,
+        at: sql<string | null>`${tx.select({ at: e.at }).from(e).where(own).orderBy(desc(e.seq)).limit(1)}`,
+        started: sql<number>`${exists(
+          tx
+            .select({ seq: e.seq })
+            .from(e)
+            .where(and(own, eq(e.kind, 'user.message'))),
+        )}`,
       })
-      .from(e)
-      .where(inArray(e.coordinatorId, batch))
-      .groupBy(e.coordinatorId)
+      .from(c)
+      .where(inArray(c.id, batch))
       .all(),
   );
   return new Map(rows.map((row) => [row.id, row]));
@@ -235,15 +243,16 @@ export function coordinatorRows(tx: Tx, projectId: string | undefined, now: Date
   const ids = selected.map((r) => r.id);
   const issuesById = linkedIssues(tx, ids);
   const threads = threadSummaries(tx, ids);
-  const rows: DeckCoordinatorRow[] = selected.map(({ id, projectId, projectName, createdAt, endedAt }) => ({
-    ...refs.get(id)!,
-    projectId,
-    projectName,
-    createdAt,
-    endedAt,
-    issues: issuesById.get(id) ?? [],
-    started: !!threads.get(id)?.started,
-    lastActivityAt: threads.get(id)?.at ?? null,
+  const rows: DeckCoordinatorRow[] = selected.map((row) => ({
+    ...refs.get(row.id)!,
+    projectId: row.projectId,
+    projectName: row.projectName,
+    createdAt: row.createdAt,
+    endedAt: row.endedAt,
+    issues: issuesById.get(row.id) ?? [],
+    started: !!threads.get(row.id)?.started,
+    lastActivityAt: threads.get(row.id)?.at ?? null,
+    quotaAlerts: row.quotaRules ? (featureOn(row, 'quota_alerts') ? 'on' : 'off') : null,
   }));
   const time = (r: DeckCoordinatorRow) => r.endedAt ?? r.lastActivityAt ?? r.createdAt;
   rows.sort(

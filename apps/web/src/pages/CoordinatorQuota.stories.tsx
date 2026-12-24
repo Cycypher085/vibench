@@ -15,6 +15,7 @@ import {
   threeAgents,
   windowLeft,
 } from '@/storybook/scenes/coordinator-quota.ts';
+import { alerting } from '@/storybook/scenes/quota-alerts.ts';
 import { CoordinatorsPage } from './CoordinatorsPage.tsx';
 
 // 工作页顶栏的额度按钮和面板（kb/docs/coordinator/ui/02-work.md「额度」），画面照
@@ -168,6 +169,60 @@ export const Api: Story = {
   play: async () => {
     await button('剩余额度：Claude API 余额不足，Codex 65%');
     expect(await opened()).toHaveTextContent('按量计费，没有订阅额度。最近一次调用返回余额不足');
+  },
+};
+
+function alertsWorld() {
+  const held = quotaWorld({ agents: [claudeLeft(4, 31), codexLeft()] });
+  return { ...held, coordinators: held.coordinators!.map((record) => alerting(record)) };
+}
+
+const openMenu = async () => {
+  await userEvent.click(document.querySelector<HTMLElement>('.title-btn')!);
+  return within(await body().findByRole('dialog', { name: 'Coordinator 的菜单' }));
+};
+
+export const Alerts: Story = {
+  name: '配置里有额度提醒：在标题菜单里关掉、再打开，额度面板里没有开关',
+  parameters: { world: alertsWorld() },
+  play: async () => {
+    expect(await opened()).not.toHaveTextContent('额度提醒');
+    // The phone's layer closes by what is beside it.
+    const beside = body().queryByRole('button', { name: '关掉剩余额度' });
+    await (beside ? userEvent.click(beside) : userEvent.keyboard('{Escape}'));
+    await closed();
+
+    const menu = await openMenu();
+    const rules = menu.getByText('额度提醒').closest<HTMLElement>('.pf-row')!;
+    expect(rules).toHaveTextContent('Claude 的 7 天额度低于 5%');
+    await userEvent.click(menu.getByRole('button', { name: '关闭额度提醒' }));
+    // The menu stays, and says how it stands now.
+    const on = await menu.findByRole('button', { name: '打开额度提醒' });
+    expect(menu.queryByRole('button', { name: '关闭额度提醒' })).toBeNull();
+    await waitFor(() => expect(rules).toHaveTextContent('已关闭'));
+
+    server.world.answers.updateCoordinator = { fail: { status: 500, code: 'internal_error', message: '服务器出错' } };
+    await userEvent.click(on);
+    expect(await menu.findByRole('alert')).toHaveTextContent('打开额度提醒没成功：服务器出错');
+    delete server.world.answers.updateCoordinator;
+    await userEvent.click(menu.getByRole('button', { name: '打开额度提醒' }));
+    await menu.findByRole('button', { name: '关闭额度提醒' });
+    expect(menu.queryByRole('alert')).toBeNull();
+    expect(rules).not.toHaveTextContent('已关闭');
+    // Off, the one that failed, and on.
+    expect(server.coordinatorWrites.map(({ quotaAlerts }) => quotaAlerts)).toEqual([false, true, true]);
+  },
+};
+
+export const PhoneAlerts: Story = { ...Alerts, name: '手机：标题菜单里关掉、再打开额度提醒', globals: phone() };
+
+export const NoAlerts: Story = {
+  name: '配置里没有额度提醒：标题菜单里没有开关',
+  play: async () => {
+    await button();
+    const menu = await openMenu();
+    await menu.findByRole('button', { name: '改名' });
+    expect(menu.queryByRole('button', { name: /额度提醒/ })).toBeNull();
   },
 };
 

@@ -8,7 +8,7 @@ tags:
 
 # Server 的命令行工具
 
-写给分析 Coordinator、Router 或 Thread、排查一条会话、备份或搬运项目 Issue、准备重跑独立验证的人。命令都在 `apps/server` 里运行，Server 运行时也能用；`session:inspect`、`coordinator:inspect` 和 `project:export` 只读数据库（`as_` 开头的会话另外只读它所在设备的设备库），`project:import` 往库里加 Issue，`session:stop` 经运行中的 Server 停止单条会话，`verification:remove` 默认预览、加 `--apply` 才删除验证，一次性脚本 `src/cli/issue-move.ts` 同样默认预览、加 `--apply` 才把 Issue 挪到另一个项目。数据库默认是 dev 组的 `apps/server/data/dev.sqlite`。
+写给分析 Coordinator、Router 或 Thread、排查一条会话、量 Server 或 Agent 快慢、备份或搬运项目 Issue、准备重跑独立验证的人。命令都在 `apps/server` 里运行，Server 运行时也能用；`session:inspect`、`coordinator:inspect` 和 `project:export` 只读数据库（`as_` 开头的会话另外只读它所在设备的设备库），`project:import` 往库里加 Issue，`session:stop` 经运行中的 Server 停止单条会话，`verification:remove` 默认预览、加 `--apply` 才删除验证，一次性脚本 `src/cli/issue-move.ts` 同样默认预览、加 `--apply` 才把 Issue 挪到另一个项目。数据库默认是 dev 组的 `apps/server/data/dev.sqlite`。
 
 ## 停掉一条会话
 
@@ -146,7 +146,7 @@ thinking 块的内容通常是空的（Claude Code 不把它写出来），claud
 
 ## 回顾一个 Coordinator
 
-`pnpm coordinator:inspect`（`apps/server/src/cli/coordinator-inspect.ts`）把一个 Coordinator 整体读出来：各 role 现在的模型（没单独设的写「跟着 Worker」；这是现在的快照，不是已开会话的）、Router 和每个 Worker 的会话与花费、batch 与尝试、Question、Task、Decision，以及按时间的流转。只读，Server 运行时也能用；ID 或页面地址都行。回顾的做法和记录在 `kb/reviews/coordinator/README.md`。
+`pnpm coordinator:inspect`（`apps/server/src/cli/coordinator-inspect.ts`）把一个 Coordinator 整体读出来：各 role 现在的模型（没单独设的写「跟着 Worker」；这是现在的快照，不是已开会话的）、Router 和每个 Worker 的会话与花费、batch 与尝试、Question、请用户审阅过或用户提过意见的文件、验收页和 plan 页（几份、各项的结论）、Task、Decision，以及按时间的流转。只读，Server 运行时也能用；ID 或页面地址都行。回顾的做法和记录在 `kb/reviews/coordinator/README.md`。
 
 ```bash
 pnpm coordinator:inspect                                   # 最近的 Coordinator
@@ -170,6 +170,93 @@ Router 和 Worker 都是 `as_` 会话，所以每条会话的花费和「最后�
 flow 里 `→B3` 是这条 entry 进了第 3 个 batch，`B3.1` 是 Router 在第 3 个 batch 的第 1 次尝试里产生的；没有标记的是 Worker 自己的调用（如 `create_task`），不送 Router。花费（设备库里的事件）取 claude 每个回合结束时报告的累计 `total_cost_usd`，按 `session.started` 分段相加；被停在回合中间的那个回合没有报告，算不进去，概况里会标出来。Codex 的会话没有花费。
 
 流转里一条组回答列出每题的内容，`skipped` 显示「没回答」。同一条组回答里的题号算作一次送达。旧历史中同一个 batch 提出的问题若分批回答，仍会出现在「值得看的」。
+
+## 量 Server 的读取
+
+`pnpm perf:bench` 用真实的服务代码在 live 库的副本上量各个读取和每秒的例行检查，机器空闲时约半分钟，很忙时要几分钟。改读取、索引或例行检查，前后各量一次来对比。
+
+```bash
+pnpm perf:bench                                     # 全部
+pnpm perf:bench --only deck                         # 只量名字里带这段文字的
+pnpm perf:bench --sql 'coordinators/:id (big)'      # 再列出最贵的 15 条语句
+pnpm perf:bench --against /Users/me/Code/vibench    # 和另一个 checkout 比：同一份副本，交替各跑 3 次
+pnpm perf:bench --make-copy /tmp/base.sqlite        # 只做一份副本，之后用 --copy 反复量同一份数据
+```
+
+- **看哪个数**：先看「查询」（执行了几条语句）和「SQL 种数」，它们不受机器忙闲影响。次数远多于种数，就是在逐个读。毫秒数在忙的机器上能差一半，要下结论就用 `--against`，看「后/前」。
+- `big`、`mid`、`small` 是打开着的 Coordinator 里 Worker 最多的、第三多的和最少的。`tick coordinators + clocks` 每轮把时钟拨快一分钟，让每 5 秒一次的那组时钟也跑。
+- 没有设备连着，会话都算离线。多数项直接调服务层的函数，不含鉴权和网络；`HTTP` 开头的几项经真实的端口请求，两样都含，还含读响应的开销。
+- `--db` 换一个库，默认 live。`--rounds` 改轮数，`--json` 输出全部读数和语句。
+- **副本**：源库只读，Server 开着也能做。用 APFS 克隆，不占空间；登录、通行密钥、推送订阅、API Key 等凭据当场删掉；命令结束或按 Ctrl-C 就删副本，被强杀时由下一次运行删。`--make-copy` 做的那份要自己删，里面是真实数据，不要提交。
+- 全机同一时间只跑一个，后来的排队等。`--against` 从头到尾占着，机器忙时先用 `--only` 和 `--rounds` 缩小范围。
+
+## 看 Server 的日志
+
+`pnpm perf:log` 统计安装版 Server 的日志（`~/.vibench/logs/server.log*`，只读）：每个接口的次数、p50、p95、p99、最长和总耗时，以及主线程停顿的次数、长短和是谁造成的。发布前后各看一次，用 `--since` 分开。
+
+```bash
+pnpm perf:log                                       # 现有日志的全部时间
+pnpm perf:log --since 2026-12-22T14:00              # 本地时间，另有 --until
+pnpm perf:log --all --json                          # 全部接口；给脚本用
+```
+
+日志每满 10 MB 换一个文件、留 4 个（含正在写的），更早的已经没有了。能回看多久看用量：2026-12-23 约 34 小时，写满一个要 6 到 15 小时。要和以后对比，就在那段时间结束后半天内量，或先把 `server.log*` 复制到别的目录，以后用 `--logs <目录>` 读。推送通道（`…/stream`）一开几小时，不算在内。
+
+### 停顿的一行
+
+Server 只有一条主线程，读库是同步的，一件事没做完，其他请求、推送和工具调用都等着。定时器每 100 毫秒看一次自己有没有准时，晚了 250 毫秒以上就记一行（`src/stalls.ts`）：
+
+```json
+{"message":"main thread stalled","ms":812,"cpuMs":790,"pageReads":0,"load":4.2,"work":[{"name":"GET /api/coordinators/:id","ms":640,"count":2},{"name":"tick coordinators","ms":151,"count":1}],"unnamedMs":21,"open":["mcp submit_artifact"]}
+```
+
+- `ms` 是停了多久。`work` 是这段时间里做完的事，最长的在前；里层另有名字的事单独列，不重复算进外层。
+- 名字有这几类：请求（方法加路由）、`tick …`（每秒检查的四项）、`frame …`（设备送来的帧）、`mcp …`（Agent 调的工具）、`push …`（推送）、`purge Artifacts`。都不带 ID 和正文。
+- **`cpuMs` 远小于 `ms`**：主要不是代码慢，是机器忙。`load` 高就是抢不到 CPU 或在等磁盘，`pageReads` 大就是在换页。实测负载 70 时，3.4 秒 CPU 的工作停了 25 秒。停了几十分钟、几乎没有 CPU，是 Mac 睡过。
+- `unnamedMs` 是没有名字的时间，其中最多 100 毫秒是停顿之前的空闲。经常很大，就给缺的那件事加名字：同步的用 `stalls.run(名字, …)`，中间会等待的用 `stalls.begin(名字)`。
+- `open` 是开始了还没做完的事：多半在等设备，也可能就是它在中途占着主线程（这时 `unnamedMs` 也大）。
+
+`perf:log` 另有一段「从请求的时间推断」：0.7 秒以上没有任何日志、接着一批等过 0.4 秒以上的请求，算一次停顿。没有上面这种行的旧日志只能这样数，新旧版本对比也用它。它只看得出谁在等，看不出谁造成的。
+
+### 请求的一行
+
+本机和局域网入口是 `web`，经中转或直连隧道来的是 `tunnel`，`access` 都是「方法 路径 状态 用时」，不含查询参数。隧道的行只写路由，不写 ID，另有：
+
+```json
+{"message":"tunnel","access":"GET /api/coordinators/:id 200 913ms","handleMs":154,"gzipMs":11,"bytes":98304}
+```
+
+- `access` 里的用时从收到请求算到最后一段交给通道。`handleMs` 是接口算出响应的时间，`gzipMs` 是读出正文并压缩，剩下的是在等手机收：正文要对方给了额度才继续发。
+- `bytes` 是发出的正文大小，压缩过的算压缩后的。`cut` 表示没发完就断了或被取消。
+- 状态是 `-`、路由是 `(no route)`：请求没到接口就被拒绝了。
+
+## 量 Agent 的快慢
+
+`pnpm agent:latency` 从已有的记录里量 Agent 多久开始干活、Router 多久派出活、Dispatcher 重启多久连上、工具跑多久。改启动、派工或重启之前和之后各量一次。
+
+```bash
+pnpm agent:latency                                      # live 的全部记录，约半分钟
+pnpm agent:latency --since 2026-12-22T14:00             # 只量这之后开始的，--until 是到什么时候为止
+pnpm agent:latency --since 2026-12-22 --json            # 全部读数，单位毫秒
+```
+
+全程只读，Server 和 Dispatcher 开着也能跑。输出只有数字、Agent、工具名和 ID。时间不带时区就是本机时间。默认读 live，`--db`、`--device-db`、`--log`、`--transcripts` 分别换 Server 库、设备库、`dispatcher.log` 和 Claude 的会话记录目录（默认按设备库里记的路径）。只量得到这台机器上的会话。
+
+**从入队到第一段输出**，每一行是一种会话、一种 Agent、一种情况。「次数」是输入的条数，某一格的条数不同时写在格子里。
+
+| 列 | 从哪到哪 |
+|---|---|
+| 入队 → 就绪 | 设备收下输入，到把它交给 Agent 进程。新会话和恢复主要是启动进程，Dispatcher 正在重启时也算在里面 |
+| 就绪 → 发出请求 | 到会话记录里这条输入之后的第一行 `api-request`。Claude 等 MCP 服务的时间在这里 |
+| 请求 → 第一段输出 | 到这个请求的第一段回答写完，含思考。这是模型的时间 |
+| 入队 → 第一段输出 | 合计。Codex 和 agy 算到第一段文字或第一次工具调用，不含看不到的思考，所以不和 Claude 比 |
+
+- **四种情况**：「新会话」是会话的第一条输入，「恢复」是要重新启动进程的，「进行中」是进程还在。「空闲」是 Agent 在等输入，「正忙」是它还在做上一件事，那时的等待是在等手上这一步做完，不是 Vibench 慢。
+- **「没有数据」**：记录里没有这个时刻，不推算。Codex 和 agy 不记请求。Claude 的工具从 2.1.354 起才记开始时间（`call-started`），更早的只计次数。
+- **Router 派工**从一批建好算起。「新 Task 的第一个 Worker」只算同一批里建 Task 又为它开 Worker 的，一步开的（`new_task`）和分两步的都算，「建好 Task → 开 Worker」是分两步时多出来的那一趟。
+- **Dispatcher** 从日志的 `starting` 量到第一次 `connected`，含等 Server 起来的时间，断线重连不算。
+- **工具**从 `call-started` 量到结果写进会话记录，含钩子。
+- 偶尔有很长的读数，先看 p50、p90。次数少于 30 时 p95 就是最长的一两次，不要拿来下结论。
 
 ## 对照 Issue 的显示结果
 
@@ -213,7 +300,7 @@ pnpm project:import <文件夹> --to <数据库文件>                          
 ```
 
 - **只增加**：不删、不改项目里已有的 Issue。项目里已经有标题（加上状态前缀之后的）和描述都相同的 Issue 时跳过这一个，所以同一份导出重复导入不会多出来；描述改过的算新的，照样加。
-- **只带问题描述**：每个 Issue 只带过来标题、描述和额外验收要求，原样不改（额外验收要求是空白的当作没有）；原来不是草稿的，标题前加上原来的状态，例如 `[cancelled] 把 planner 变成 issue 的一个阶段。`、`[done] …`，免得把做完或取消了的当成新的活。其余都和在页面上新建一个草稿时的默认值一样：新的 id，草稿，在 Backlog 列，Claude `claude-opus-5-5`、不指定思考强度，不用 plan mode，在主分支上做，不指定设备（跟项目的设备），完成后自动验证、不做 Code Review，Claude 运行方式跟账号。依赖、状态、Agent 选择、工作区、设备、会话都不带。每个新草稿记一条「创建」的动态。
+- **只带问题描述**：每个 Issue 只带过来标题、描述和额外验收要求，原样不改（额外验收要求是空白的当作没有）；原来不是草稿的，标题前加上原来的状态，例如 `[cancelled] 把 planner 变成 issue 的一个阶段。`、`[done] …`，免得把做完或取消了的当成新的活。其余都和在页面上新建一个草稿时的默认值一样：新的 id，草稿，在 Backlog 列，Claude `opus`（最新的 Opus）、不指定思考强度，不用 plan mode，在主分支上做，不指定设备（跟项目的设备），完成后自动验证、不做 Code Review，Claude 运行方式跟账号。依赖、状态、Agent 选择、工作区、设备、会话都不带。每个新草稿记一条「创建」的动态。
 - **顺序**：按导出的先后加，第一个的创建时间是导入的时刻，后面每个晚 1 毫秒，所以在看板上按原来的先后排在最前面。
 - **目标项目**默认是导出的项目同名的那个，`--project` 换一个。没有这个项目时报错，不建项目。
 - **全部或者都不**：有一个 Issue 没有标题、`project.json` 列了的文件不在，整批都不写。只读 `project.json` 列的 Issue，文件夹里上次导出留下的旧文件不读。

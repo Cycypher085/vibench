@@ -1,0 +1,2 @@
+Q5, Q6, Q7, Q8, Q9. The user cannot open the device paths in Q6, Q7, Q8, Q9 from the answer panel. Have the Worker submit what the user needs to see there as an Artifact first. Then cancel each one still open and ask it again, giving the versioned Artifact ID (e.g. A3-1) instead of the path.
+Q10, Q11, Q12, Q13, Q14. The Router will receive these when your turn ends. Say what waits for the answers. The user cannot open the device paths in Q11, Q12, Q13, Q14 from the answer panel. Submit what the user needs to see there as an Artifact in this turn.

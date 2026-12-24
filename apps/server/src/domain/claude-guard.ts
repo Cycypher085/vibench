@@ -15,14 +15,16 @@ export function assertClaudeAllowed(tx: Tx, deviceId: string, agent: string): vo
 }
 
 /**
- * Last synchronous gate, after any awaited preflight and before the WS write. Only a probe of an Agent goes over the
- * wire now; what a session is told runs on the device, where its package holds back while Claude is paused.
+ * Last synchronous gate, after any awaited preflight and before the WS write. Only a probe or an update of an Agent
+ * goes over the wire now; what a session is told runs on the device, where its package holds back while Claude is paused.
  */
 export function guardCommand(
   tx: Tx,
   deviceId: string,
   command: Command,
 ): { code: string; message: string } | undefined {
-  if (command.name === 'agent.inspect' && claudeIsBlocked(tx, deviceId, command.payload.agent))
+  const forAgent =
+    command.name === 'agent.inspect' || command.name === 'agent.version' || command.name === 'agent.update';
+  if (forAgent && claudeIsBlocked(tx, deviceId, command.payload.agent))
     return { code: 'claude_halted', message: 'Claude 已暂停，等待保护解除后手动恢复' };
 }

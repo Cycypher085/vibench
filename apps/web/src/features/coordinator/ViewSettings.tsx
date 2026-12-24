@@ -1,6 +1,7 @@
 import { ChevronRight, Settings, X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { useEffect, useState } from 'react';
+import { useClosedByJump } from '../cmd-bar/page-shell.ts';
 import type { MobileWork } from './use-mobile-work.ts';
 
 export const VIEW_SETTINGS_KEY = 'vibench.coordinator.view.v1';
@@ -72,6 +73,7 @@ export function ViewSettings({
   mobile,
 }: ReturnType<typeof useViewSettings> & { mobile?: MobileWork }) {
   const [desktopOpen, setDesktopOpen] = useState(false);
+  useClosedByJump(() => setDesktopOpen(false), !mobile && desktopOpen);
   const open = mobile ? mobile.layer === 'settings' : desktopOpen;
   const toggle = (next: boolean) => {
     if (!mobile) setDesktopOpen(next);

@@ -406,6 +406,17 @@ describe('手机 Issue 页底部那一条：主会话的情况', () => {
     });
   });
 
+  it('Codex 自己在重试时灯不变，字换成短的那句，列表和主会话栏一样；等你回答、回合结束时不写', () => {
+    const retrying = { cause: 'unreachable', since: '2026-10-05T04:00:00.000Z' };
+    const at = session({ agent: 'codex', status: 'running', busy: true, retrying });
+    const lamp = { tone: 'work', breathe: true, label: '正在重连' };
+    expect(sessionLamp(at)).toEqual(lamp);
+    expect(mainSessionStanding(issue({ run: { session: at } }), byDefault)).toEqual(lamp);
+    expect(sessionLamp({ ...at, retrying: { ...retrying, cause: 'overloaded' } })).toEqual({ ...lamp, label: '正在重试' });
+    expect(sessionLamp({ ...at, waitingForUser: 'question' }).label).toBe('等你回答');
+    expect(sessionLamp({ ...at, busy: false }).label).toBe('空闲');
+  });
+
   it('其他情况是会话列表里那一行的灯和状态', () => {
     expect(mainSessionStanding(issue({ run: { session: session({ status: 'running', busy: false }) } }), byDefault)).toEqual({
       tone: 'idle',

@@ -3,6 +3,7 @@ import { CircleCheck, MessageSquare, NotebookPen, Play, Square } from 'lucide-re
 import { Link } from 'react-router';
 import { useDeckDraft } from '@/app/queries.ts';
 import { sync } from '@/app/runtime.ts';
+import { Prose } from '@/components/Prose.tsx';
 import type { DeckActivity, DeckIssueDetail } from '@/lib/api/types.ts';
 import { authorName } from '@/lib/coordinator-author.ts';
 import { type IssueComment, commentEnter, keepSubmission, restoreComment, submitDraft } from '@/lib/deck-issue-edit.ts';
@@ -113,7 +114,7 @@ export function IssueHistory({
 }
 
 function CommentText({ text, selected }: { text: string; selected: boolean }) {
-  const ref = useRef<HTMLParagraphElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(selected);
   const [long, setLong] = useState(false);
   useLayoutEffect(() => {
@@ -126,9 +127,9 @@ function CommentText({ text, selected }: { text: string; selected: boolean }) {
   }, [text]);
   return (
     <>
-      <p ref={ref} className={expanded ? undefined : 'dk-issue-cut'}>
-        {text}
-      </p>
+      <div ref={ref} className={'dk-issue-text' + (expanded ? '' : ' dk-issue-cut')} data-long={long || undefined}>
+        <Prose text={text} />
+      </div>
       {long && (
         <button className="dk-issue-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? '收起' : '展开全文'}

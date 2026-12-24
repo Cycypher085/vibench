@@ -4,7 +4,7 @@
 import { afterAll, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CommandPayload, SessionsUpMessage, Welcome } from '@vibench/protocol';
@@ -230,6 +230,49 @@ describe('the welcome', () => {
 });
 
 describe('the store failing while running (D22)', () => {
+  // The next start has to look for the damage: a clean close leaves the mark that has it skip the check.
+  it('closed after a failure, the store has no clean mark; closed as usual, it has', async () => {
+    const dir = place();
+    const mark = join(dir, 'sessions.sqlite.clean');
+    device(dir).ds.close();
+    expect(existsSync(mark)).toBe(true);
+
+    const failed = device(dir);
+    await openSession(failed, dir);
+    failed.client.exec('PRAGMA query_only = 1');
+    failed.driver.sessions[0]!.emit({ type: 'message', message: { type: 'assistant', message: { content: [] } } });
+    await settle();
+    expect(failed.unavailable).toBe(1);
+    failed.client.exec('PRAGMA query_only = 0');
+    failed.ds.close();
+    expect(existsSync(mark)).toBe(false);
+
+    // An inspect that cannot read the events answers with an error and takes nothing down; the store is checked all the same.
+    const unread = device(dir);
+    unread.client.exec('ALTER TABLE as_events RENAME TO as_events_gone');
+    expect(() => unread.ds.inspect({ sessionId: SESSION } as CommandPayload<'sessions.inspect'>)).toThrow(CommandError);
+    unread.client.exec('ALTER TABLE as_events_gone RENAME TO as_events');
+    unread.ds.close();
+    expect(existsSync(mark)).toBe(false);
+
+    // A half that could not start leaves none either.
+    const dirs = place();
+    const store = openDeviceStore(join(dirs, 'sessions.sqlite'), { log: createLogger('error', () => {}) });
+    if (store.state !== 'ready') throw new Error(store.reason);
+    store.client.exec('ALTER TABLE as_sessions RENAME TO as_sessions_gone');
+    const ds = new DeviceSessions({
+      store,
+      deviceId: 'mac',
+      send: () => true,
+      runner: undefined as never,
+      log: createLogger('error', () => {}),
+      onUnavailable: () => {},
+      tickMs: null,
+    });
+    expect(ds.hello().sessionsStore.state).toBe('unavailable');
+    expect(existsSync(join(dirs, 'sessions.sqlite.clean'))).toBe(false);
+  });
+
   it('only this half goes down: its processes end, commands answer store_unavailable, the hello says why', async () => {
     const dir = place();
     const d = device(dir);

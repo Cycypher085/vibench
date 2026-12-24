@@ -73,16 +73,20 @@ function cycle(
 }
 
 function inspect(root: Mapping, report: (path: Path, message: string, warning?: boolean) => void) {
-  function unknownKeys(value: unknown, shape: object, path: Path) {
+  function unknownKeys(value: unknown, shape: object, path: Path, warning = true) {
     if (!mapping(value)) return;
-    for (const key of Object.keys(value)) if (!Object.hasOwn(shape, key)) report([...path, key], '不认识的字段', true);
+    for (const key of Object.keys(value))
+      if (!Object.hasOwn(shape, key)) report([...path, key], '不认识的字段', warning);
   }
   unknownKeys(root, fields.root, []);
   const key = Object.hasOwn(root, 'coordinator') ? 'coordinator' : 'router';
   if (key === 'coordinator' && Object.hasOwn(root, 'router'))
     report(['router'], 'router 已改名为 coordinator，这一段没有使用', true);
-  unknownKeys(root[key], fields.router, [key]);
+  const own = root[key];
+  unknownKeys(own, fields.router, [key]);
+  if (mapping(own)) unknownKeys(own.checks, fields.checks, [key, 'checks']);
   unknownKeys(root.worker, fields.worker, ['worker']);
+  inspectQuotaAlerts(root.quota_alerts);
   if (!Array.isArray(root.roles)) return;
   const names = new Set<string>();
   root.roles.forEach((role: unknown, i: number) => {
@@ -91,6 +95,19 @@ function inspect(root: Mapping, report: (path: Path, message: string, warning?: 
     if (names.has(role.name)) report(['roles', i, 'name'], 'role 名称重复');
     names.add(role.name);
   });
+
+  // A key it does not have is an error here: a rule that ignored it would look at another quota than was meant.
+  function inspectQuotaAlerts(rules: unknown) {
+    if (!Array.isArray(rules)) return;
+    const lines = new Set<string>();
+    rules.forEach((rule: unknown, i: number) => {
+      unknownKeys(rule, fields.quotaAlert, ['quota_alerts', i], false);
+      if (!mapping(rule) || typeof rule.below !== 'number') return;
+      const line = rule.agent + ' ' + rule.below;
+      if (lines.has(line)) report(['quota_alerts', i, 'below'], '和前面的规则重复，同一个 agent 的 below 要不同');
+      lines.add(line);
+    });
+  }
 }
 
 export function parsePreference(text: string): Parsed {

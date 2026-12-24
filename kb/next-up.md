@@ -2,6 +2,89 @@
 
 > 接下来要做的事，按时间排。做完一项就删掉，结果记到条目指定的 kb 文档，这里不留记录。
 
+## 额度提醒 · Claude 的 7 天额度下一次重置后看一次恢复
+
+额度提醒已上 live（T102，[方案](plans/2026-12-23-quota-alert.md)）。额度真的重置后 Coordinator 会不会把模型改回来，还没见过。重置后在提醒过的 Coordinator 上看：Thread 有「额度已重置」那一行，之后新开的 Worker 用回原来的模型。这期间没有任何一个提醒过，就删掉这一条。
+
+## 随下一个稳定版切 app 站 · 官网第一次由 Actions 发布
+
+T189（2026-12-23）：令牌和变量已写入私有仓库，`action=check` 在 Actions 上通过。上传、切流量和退回只在本机用假的 Cloudflare 接口和真实的 Wrangler 演练过。**从现在起，向私有仓库推送的 master 里只要有 `landing-design/publish/worker/**` 的改动，就会真实发布**，第一次发布之前推送先核对这个目录。做法见[官网发布说明](../landing-design/publish/README.md)「自动发布」，每次先告诉用户时间：
+
+1. 第一次真实发布要有人看着，经用户同意才做，选一次只换静态文件的 `action=all`，不为验证造改动。看回读通过，线上版本的说明是 `worker=… pages=…`。
+2. 下一次 Worker 代码合入 master：自动只发 Worker，首页和文档不变。
+3. 下一次带 D1 迁移的改动：`plan` 停在「D1 迁移 … 线上还没应用」，人应用后重跑通过。
+
+都看过后删掉这一条，并删掉那份说明里的「还没有真实发布过」。
+
+## 第一个由 GitHub Actions 发布的稳定版 · 核对整条流程，真实跑一次 `switch-app`
+
+- **发布 workflow**（T185，2026-12-22）只在一次性的试跑仓库里跑过。这几处试跑时跳过了，第一次真实发布时逐项看：
+  1. `pnpm release tag <版本> --dry-run` 通过，去掉 `--dry-run` 后运行开始，私有仓库里没有任务运行。
+  2. `draft` 任务里「The app site, the sandbox and the website are ready for it」核对了官网安装地址，`preflight.ts` 的输出不是 `"installer":null`。
+  3. 批准页面的摘要里「下一步」的命令能照着做。
+  4. 「macOS 15 SQLite (others)」的日志里，`apps/dispatcher/test/access.test.ts` 的这 3 条通过：「source authorize downloads…」「bad download cannot install a key」「the gate it installs carries its version…」。它们是 #172 的修复（`71fca90ec`，T241）第一次在真实的 macOS 15 上跑，试跑的代码里没有这个修复。这组不拦发布，任务显示通过与否都要打开日志看。通过后在 #172 写上结果；两台真实的 Mac 之间授权还没走过，关不关由用户定。
+- `pnpm release switch-app`（T186，2026-12-22）只在替身上切过站，`--dry-run` 对着试跑仓库里真实公开的不可变 Release 通过过一次。这个版本公开后，先告诉用户，再在开发主机上按[「切 app 站」](docs/deployment.md)做：
+  1. `pnpm release switch-app <版本> --dry-run`：能找到 `app-site-<版本>` 产物，不可变 Release 的发布证明能验过。
+  2. 去掉 `--dry-run`：切站成功，从官网安装地址真实安装并核对 `contentId`。
+  3. 再跑一次：输出 `"switched":false`，不重复切站。
+  4. 官网随它发布（T189，2026-12-23）：先把 `source/v<版本>` 推到私有仓库。`--dry-run` 打印「官网会从私有提交 … 发布」，真实运行最后打印官网的运行链接，摘要里公布前核对七项通过。上面「官网第一次由 Actions 发布」的第 1 条要先做完。
+- 有不对的修完再发下一版，结果记到 `docs/deployment.md` 的「自动发布」和「切 app 站」，删掉那里的「还没有用它发过真实版本」。
+
+## 第一个带设备程序的稳定版 · 核对 Release 的附件，让一台 Linux 设备经跳转安装一次
+
+Linux 和 Intel Mac 设备的程序随稳定版发布（#175，T79、T92，2026-12-23）只在替身的 GitHub 和本机的假下载地址上走过。自动发布里试运行 Intel 程序的任务 `intel` 还没有在 GitHub 上跑过，发这一版之前先跑一次预演。
+
+1. 批准前看摘要和草稿：
+   - 摘要里说这一版带不带 Intel Mac 的设备程序。`intel` 任务的结果和用时记到[部署说明](docs/deployment.md)「自动发布」的表里。
+   - 附件共十个，其中六个是 `vibench-dispatcher-<版本>-<平台>`、`vibench-cli-<版本>-<平台>`，平台是 `darwin-x64`、`linux-x64`、`linux-arm64`。不带 Intel 时是八个。
+   - `compile`、`intel`、`sign`、`draft` 几个任务的用时：每次多传约 690 MB。
+2. 公开并切站后，用装着这个稳定版的主机（或临时根目录）让一台 Linux 设备执行设备页的安装命令：经跳转从 GitHub 下载，装好后在线。测试机的做法见[接入一台 Linux 设备](docs/stack.md#接入一台-linux-设备)。
+3. 结果记到 #175 和[设备程序方案](plans/2026-12-22-device-pack.md)「实施步骤」第 3 步。通过后改 `docs/multi-device.md`「Linux 设备（试用）」里的实测范围。
+4. 这一版带了 Intel 的程序，就告诉用户可以请 PR #2 的作者试装了。消息草稿在 #175 的评论里，由用户决定什么时候发。试装结果记到同一个地方，再改「Intel Mac 设备（试用）」里的实测范围。
+
+## 第一个用 xz 压缩的稳定版 · 批准前核对两处
+
+- 包换成 xz（T263）之后的第一个稳定版。
+  1. 运行页面里 `sign` 的用时：估计约 5 分钟（压缩实测 213 秒），时限 20 分钟。
+  2. 批准摘要里「安装包」那一行：约 32 MB。上一版是 1.2.6 时，少约 29 MB。
+- 结果记到 `docs/deployment.md` 的「自动发布」表格 `sign` 一行，换掉「还没有真实数字」。
+
+## Agent 提速（2026-12-22 22:39 已发布（`5d3d9855f`，API 176、协议 49））· 随 #188 重量一次，要有 30 条新 Worker 会话
+
+- 用户 2026-12-23 决定推迟，等有空再量，由 #188 跟。
+- 在 `apps/server` 运行 `pnpm agent:latency --since 2026-12-22T22:46`，确认「Worker claude 新会话」的次数不少于 30，再和 [Agent 提速 plan](plans/2026-12-22-agent-speed.md) 的「目标」表对比。发布前（到 2026-12-22 13:37）同一条命令的读数，单位秒：
+
+  | 目标表的行 | 看哪一格 | 发布前 |
+  |---|---|---|
+  | Worker 新会话发出第一个请求 | Worker claude 新会话，就绪 → 发出请求 | p50 1.80，p95 6.87，最长 30.1 |
+  | `initial_instructions` 里等 Agent 检查 | 工具 `mcp__coordinator__initial_instructions` | p50 4.66（只有 5 次） |
+  | Codex 新会话到进程就绪 | Worker codex 新会话，入队 → 就绪 | p50 2.45，p95 4.65 |
+  | Dispatcher 重启 | 最近几次「启动 → 连上」 | 12–16 |
+  | 新建 Task 并开 Worker 的一批 | 收到一批 → 新 Task 的第一个 Worker 开出来 | p50 13.7，p90 36.5 |
+
+- 挑机器不太忙的时间段比。2026-12-22 当天多组 Agent 一起干活（负载 50 以上），同一格是 p50 2.23、p95 28.1。
+- 新建 Coordinator 和启动 Issue 时等 Agent 检查的时间没有记录，这条命令量不到，在页面上各试一次。
+- 结果写回 plan。达不到目标的，按读数继续查。
+
+## 下一个稳定版切版本时 · 确认 `cut` 打印的 Discord 公告
+
+- `pnpm release cut` 会渲染并打印这一版的 Discord 公告（T217，2026-12-22），只在仓库的克隆里用 `--dry-run` 走过。下一个稳定版真实运行时，看打印的全文和「下一步」的提示，把公告和更新说明、快照报告一起交用户确认。
+- 自动发送（T220）上线之前，切站完成后手动发，做法见[「发布稳定版」](docs/deployment.md)的「发布前核对」。发出后核对 `#announcements` 里的文字和确认过的一致。
+
+## 第一份真实的 v6 或 v7 答卷出现后 · 看它进表格
+
+- 2026-12-22 问卷 v6 与答卷导出接口上线（T195），同日升到 v7、导出带邮箱（T209）。线上出现第一份真实答卷后（只查计数：`SELECT form_version,count(*) FROM answers WHERE form_version>=6 GROUP BY form_version`），确认它在一小时内进了 Google 表格的「答卷」和「选项」两个标签页，手写的「其他」和留言显示正常。v7 的答卷带邮箱、v6 的不带：第一份 v7 答卷在「答卷」页最后一列「邮箱」有值且与其他列不错位，「选项」页没有邮箱。做法见 `landing-design/publish/README.md`「答卷导出」。
+
+## 本地网络查得到状态的版本发到 nightly 之后 · 开关实测（要有人在 Mac 前）
+
+- 2026-12-22 设备改成读系统文件报本地网络的状态（协议 v46、API 166，[plan](plans/2026-12-22-local-network-check.md)）。只读核对过文件里的取值，没有实测开关切换后多快更新，请用户在自己的 Mac 上做：
+  1. 打开设备页「系统授权」，本地网络应直接是「已允许」，没有按钮。
+  2. 在系统设置里关掉 Vibench 的本地网络开关，点「重新检查」，应变「拒绝过」。
+  3. 点「去设置里打开」，再打开开关，几秒内应自己变「已允许」。
+- 有新装的 Mac 时看一眼弹框还没点时页面是什么状态，应是「等你点『允许』」。
+- 请反馈「允许一直点不了」的用户再走一次设置向导第 1 步。
+- 结果记进[授权调查](plans/2026-12-17-onboarding/research/permissions-survey.md)「本地网络的授权状态从哪读」，并勾上 plan 的第一条验收标准。
+
 ## 1.0.0 之后 · 会话因授权卡住时加「去授权」链接
 
 - 来自[授权二期 plan](plans/2026-12-17-onboarding/permissions.md)「功能与交互」（挪后项）：当会话因 macOS 隐私授权卡住（如 `privacy_pending` / `privacy_denied`）时，在报错后面加直达设备页「系统授权」一节的「去授权」链接。
@@ -9,6 +92,27 @@
 ## 发布后补验 · 手机等 Mac 升级后才切换网页
 
 - 用一部已配对稳定版主机的手机，验证手机在 Mac 升级后才切换到新网页并恢复连接。等有这样的手机时再做，不要为此降级测试用 Mac。
+
+## 每周一（从 2026-12-28 起）· 扫一遍偶发失败的表，约半小时
+
+- 按[方案](plans/2026-12-22-parked-failures.md)第四节，看[偶发的测试失败](flaky-tests.md)：
+  1. 删过期的行：只见过一次、14 天没再出现的；写着「可能已修」、到 2027-01-05 没再出现的。
+  2. 给「未分」的行归类。新出现的「知道原因」按包攒成修复 Task 的建议。
+  3. 看测试里留的记录点有没有打印过东西，有就开限时排查。
+  4. 对一下这周 Worker 的回复：报了偶发、表里没记的补上。
+- 用一段话报告：表里多少行，这周进出多少，上一批排查的结果。
+- 这一条每周都做，做完不删。
+
+## 2026-12-29 之后 · 社区运营的两项后续
+
+- 内容和做法记在 `kb/confidential/local-operations.md` 和 `scripts/discord/README.md`（公开快照都不含）。
+
+## 2027-01-05 · 复查偶发失败的表用不用得起来
+
+- 只读运行主仓库的 `tmp/2026-12-22-parked-problems/mention-rate.sql`（用法在文件开头），看回复里提到「偶发」的 Worker 占多少，和 2026-12-22 的 12% 比。把两处起始日期改成 `2026-12-23`，只数建表之后的。
+- 数[表](flaky-tests.md)的行数，和建表时的 44 行比。
+- 看第一批三个限时排查的结果。一条原因都没查出来，就停掉排查这一半，只留表和删行的规矩。
+- 结果写回[方案](plans/2026-12-22-parked-failures.md)，勾掉最后一步。
 
 ## 2026-12-27 起 · 复查 Worker 互发消息和会叫醒的中途通知
 
@@ -18,9 +122,71 @@
   - 中途通知（`expects = 'act'`）：多少条，从发出到进 batch 用了多久，有多少其实只是进度，或者该直接发给别的 Worker。在关着通知的 Coordinator 里，看有没有 Worker 只为告诉 Router 一件事就提前结束回合。
 - 根据结果定三件事：要不要轮次上限，要不要限制 `advisor`，中途通知的默认值要不要改。结论写进同一份计划，有问题的记进 `kb/known-issues.md`。
 
+## Worker 写题上线 7 天后 · 再量一次提问
+
+- 上线日期 2026-12-22 22:46（`5d3d9855f`）。满 7 天后，只读运行 `python3 -I scripts/question_stats.py ~/.vibench/data/vibench.sqlite --since <上线时间>`，和[规划](plans/2026-12-21-worker-questions-and-artifact-loop/worker-questions.md)「背景」里上线前的数对照：替 Worker 问的题里 Worker 自己提的（`proposed_entry` 不为空）占多少，放行、放行前取消、一直没发的各多少，`proposal_reminder` 几次，满 6 题的组后面紧跟另一组的次数。
+- 结果记回那份规划的步骤 10 下面。Worker 很少用工具，或提醒很多，记进 `kb/known-issues.md` 并问用户要不要调提示词。
+
+## 验收页（四期第二步，#150）· 2026-12-23 10:32 已发布（`837976224`）
+
+- **2026-12-30 数一次**：交了几页、占做完的 Task 多少；有「要你看」的项的页占多少，每页几项；你点 LGTM 和提意见各多少；Coordinator 把页退回给 Worker 几次。做完的回复里带提交号的、说怎么查的各占多少；有没有为了结掉任务来问用户的（这两样 T47 改过，这次数到的是改之前的，那一版发布满 7 天再数一遍对比，写回[那份规划](plans/2026-12-21-worker-questions-and-artifact-loop/reporting-results.md)的「风险与待定」）。看「什么都标要你看」和「写得不好没人把关」有没有发生，结果写回[规划](plans/2026-12-21-worker-questions-and-artifact-loop/verification-evidence.md)的「风险与待定」。
+
+## 验收页核对图和原文（四期第三步，#150）发布 7 天后 · 看误报
+
+- 列出标过的页，逐条对着那个 Worker 的会话看标得对不对（`pnpm coordinator:inspect <ID> --db ~/.vibench/data/vibench.sqlite` 的「验收页」下面也写着没核对上的项）：
+
+  ```sh
+  sqlite3 -readonly "file:$HOME/.vibench/data/vibench.sqlite?mode=ro" "select coordinator_id, 'A'||n||'-'||version, worker, json_extract(page_checks,'$.unmatched') from crd_artifacts where json_array_length(page_checks,'$.unmatched') > 0"
+  ```
+
+- 误报：Worker 其实看过那张图，或那段文字确实是产品显示的。误报多，就改成只提醒写的 Worker，不标在页上、不告诉 Coordinator。
+- 顺带数提醒有没有用：`submit_artifact` 的返回里有「Not opened」「Not found」的有几次，之后同一回合补上的有几次。
+- 结果写回[规划](plans/2026-12-21-worker-questions-and-artifact-loop/verification-evidence.md)「风险与待定」第 7 条。
+
+## Task 和 Flag 的检查发到 live 满 7 天后 · 看叫醒 Coordinator 值不值
+
+[方案](plans/2026-12-22-coordinator-self-check.md)（T250、T251，#135），API 不低于 184 才算发了，2026-12-23 10:32 随 `837976224`（API 185）发到 live。只读查 live 的 `crd_entries`，结果写回方案的「风险与待定」：
+
+- `task_check`、`flag_check` 各有多少条，Router 收到后那一轮做了什么。什么都没做的超过一半就调提示词，再不行请用户调阈值。
+- `mute_check` 静音了多久、写了什么原因。总取上限（Task 24 小时、Flag 7 天）或原因含糊，就是在拿静音图省事。
+- 默认的工作时段（9:00-13:00、15:00-23:00）用户要不要改。
+
 ## 工作页操作影响手机推送上线三天后
 
 - 按[验收标准 C](plans/2026-12-18-idle-reminder.md)只读统计上线后三天内 `crd_notices` 的 `question`、`reply`，分别按 `settled_as` 计数，算出 `seen` 的占比。和用户核对有没有实际没看到却没推的通知，再定 5 秒和两个 60 秒是否调整。
+
+## 界面提速（2026-12-22 22:39 已发布（`5d3d9855f`，API 176、协议 49））· 随 #188 在真实手机和中转上量一次（要用户的 iPhone）
+
+- 用户 2026-12-23 决定推迟，等有空再量，由 #188 跟。
+- 来自[界面提速 plan](plans/2026-12-22-ui-speed.md)（#84、#85）。发布前没有真实手机的读数：记录面板是这一轮才加的。本机模拟的读数（2026-12-22，机器安静，中位）供对照：
+
+  | 再次打开 | 改之前 | 改之后 |
+  |---|---|---|
+  | 首页，模拟手机 | 1891 毫秒 | 857 毫秒 |
+  | 首页，模拟手机，经本机起的中转 | 2751 毫秒 | 1906 毫秒 |
+  | 最大的 Coordinator，模拟手机 | 3537 毫秒 | 2059 毫秒 |
+  | 最大的 Coordinator，模拟手机，经本机起的中转 | 3687 毫秒 | 2542 毫秒 |
+
+- 按[「在手机或电脑上量」](docs/ui-bench.md)打开记录面板，在 iPhone 上各量三次：同一个 Wi-Fi 和蜂窝网络经中转，再次打开首页、打开最大的 Coordinator，再滑动和打字各一段，看「卡住 0.1 秒以上」。导出的 JSON 贴到 #188。
+- 同时看主机那一侧：`apps/server` 的 `pnpm perf:log --since <起算时间>` 里「经隧道来的请求」，起算时间见下面「Server 提速」。经中转重开首页约 2.3 秒里，第一个请求到主机时已经过去 1.8 秒，还嫌慢就先查这一段。
+- 顺便在 iPhone 上从通知打开一个 Question，答题层刚出现就点「收起」，应该一次就关上（T28）。
+- 结果写回 plan 和 #188。#84、#85 量过再关。
+
+## Server 提速（2026-12-22 22:39 已发布（`5d3d9855f`，API 176、协议 49））· 随 #188 重量效果
+
+- 用户 2026-12-23 决定推迟，等有空再量，由 #188 跟。
+- **起算时间**：用当时 live 那个版本的升级时间（最近一份升级快照的时间，`~/.vibench/bin/vibench status` 会写，是 UTC，`--since` 用本地时间），之后要满一天、中间没有再升级。日志只留一两天，满一天后半天内就量，或先另存，见 [server-cli.md](docs/server-cli.md)「看 Server 的日志」。
+- 来自[plan](plans/2026-12-22-server-speed.md)的验收标准第 6 条（T4，#84）。在 `apps/server` 运行 `pnpm perf:log --since <起算时间>`，对照：
+
+  | 指标 | 发布前（2026-12-17 至 22，124 小时） | 预计 |
+  |---|---|---|
+  | `GET /api/coordinators/:id` | p50 135 毫秒，p95 346 毫秒 | p50 ≤ 50，p95 ≤ 150 |
+  | 0.4 秒以上的停顿（看「从请求的时间推断」，前后口径相同） | 每小时 13.3 次 | 每小时 1 次以内 |
+  | Coordinator 工具调用（用 agent-speed-planning 的 `ingest.py`、`overview.py` 重量） | p95 0.7–1.2 秒 | p95 < 0.3 秒 |
+
+- 有 4–6 秒的停顿就看 `main thread stalled` 那一行是谁：`cpuMs` 远小于 `ms` 是机器太忙（抢不到 CPU、等磁盘或换页），不是代码慢。另看一眼「经隧道来的请求」，手机打开首页的时间花在处理、压缩还是传输上。
+- **换 Router 会话时的长停顿已修**（`c6307597f`，[plan](plans/2026-12-22-router-switch-stall.md)）：2026-12-23 10:32 随 `837976224` 上了 live，真实效果还没核对。用 `tmp/2026-12-22-startup-stall/correlate.py` 列出换会话的时刻，对照停顿记录：换会话时不应再有 1 秒以上的停顿（名字是 `tick coordinators`、当时的请求，或没有名字），再出现就查。停机打断 Router 时，简报可能在停机途中写，停顿记录里没有，要看 Server 停得慢不慢（修之前的 2026-12-22 23:09 那次约 12 秒）。
+- 达不到预计就按停顿日志里的名字继续查。结果写回 plan 和 #188。
 
 ## 使用记录发布两周后复查
 
@@ -49,6 +215,14 @@
 - 重新测量打开 Worker 会话的用时，直连和经中转各 8 次，和 [plan](plans/2026-12-17-worker-session-open.md) 里的基线比（验收标准 5）。
 - 在 iPhone 上打开一个长的 Worker 会话：打开时停在底部；往上滚，更早的内容接上时不跳。
   → 结果记到同一份 plan，勾掉第四步；不符的记进 `kb/known-issues.md`。
+
+## 2027-12 · 续签名证书（现在这张 2028-01-22 到期）
+
+Developer ID Application 证书现在由 G2 中间证书签发，只签一年，以后每年续一次。旧的不能延长，只能新建（要用户在开发者网站上做）。
+
+1. 同一个账号、同一种证书新建一张，装进钥匙串，导出只含它和私钥的 `.p12`，换掉本机的证书备份（位置见 `kb/confidential/local-operations.md`「签名证书」）。开发者网站上不要 Revoke 旧证书。
+2. 按[「仓库设置和证书」](docs/deployment.md)把新证书写进公开仓库的环境 `signing`，改本机运维清单里的指纹和到期日。
+3. 删掉这一条，记下一年的。
 
 ## 2027-02-07 起 · 看第一次到期清理
 
@@ -506,3 +680,23 @@ live 最早结束的 Coordinator 是 2026-12-09，默认保留 60 天。查 `~/.
 ## 2026-12-20 · 复查收尾测试切换后的三天
 
 用 `git worktree list` 找到各工作区，查切换后三天的会话命令和起止时间，按 `pnpm test:remote` 的组别统计次数和从发起到结束的用时（排除 status、clean），单列退出 75 的次数与原因、130 的中断。用任务 ID 对照 `tmp/test-runs/remote-*/exit` 和子目录里的日志，all 算一次。按终端「排队 … 秒，等待 …」末次提示估算测试机排队时间，另看组内日志的排队和运行时间。记录缺失就注明样本范围。核对失败行、截图和单跑结果，列出偶发失败。若与另一个项目有任务重叠，向维护者核实对方耗时和超时情况，对比无重叠的同组耗时。未遇到就保留待测。结果记到[远程测试规划](plans/2026-12-17-remote-test.md)。
+
+## 新的 Artifact 查看器发布之后 · 在真的 Safari 和 iPhone 上各试一次（T91）
+
+自动检查里用的是 WebKit 测试浏览器和手机宽度，没在用户的 Safari 和 iPhone 上试过。做完删掉这一节，有问题记进 `kb/known-issues.md`。
+
+1. Safari 里打开一个等你审阅的文件，点「在新窗口打开」。预期：开出单独的窗口，占满屏幕，原来的查看器关掉。
+2. 在新窗口点 LGTM，再点「Send」。预期：窗口自己关上，Coordinator 里多一条消息。关不上时，那个窗口应回到这个 Coordinator。
+3. iPhone 上打开几份一起请看的文件，写意见、点「好了」、点「Review」、「Send」。预期：按钮不被键盘和底部的横条挡住。
+4. T95（API 188，2026-12-23 17:53 起在 live，当时只用桌面 Chromium 看过）。打开一份 plan 页，点开完整的 plan，再点「在新窗口打开」：Safari 里点一次，iPhone 上从「文件信息」点一次。预期：开出来的直接是完整的 plan，刷新后还是它，点「返回 plan 页」回到页上。再在 Safari 里对一段写几个字，把窗口拉到最窄再拉宽。预期：查看器一直开着，字还在。
+
+## record_decision 新规则（#171）· 2026-12-26 22:24 以后看误拦有没有消失，抄答案有没有回来
+
+已上 live：`999ebe99b`（API 190），发布时间按 `2026-12-23T14:24:27Z` 算（T112）。规则和做法见[方案](plans/2026-12-23-decision-answer-guard/index.md)「测试与验证」。只读 live，在方案的 `analysis/` 目录里：
+
+1. `python3 dump.py <发布时间> --rejected-only`：被拦的应该都只是抄答案。单道题里用户自己写的回答有没有因此被误拦，也在这里看。
+2. `python3 dump.py <发布时间>`：挑出关联了带整组补充的回答的新 Decision，逐条看是真说了题目以外的事，还是抄了答案。多数是抄的，就要收紧。
+3. 在同一份输出里找 `links` 同时有 `worker.turn_end` 和题号、又没有用户自己的话的：用户在 Worker 会话里定的事由 Worker 转述，这样关联会被拒（T109，上线前没出现过）。出现了再决定要不要放行。
+4. 分开看 Router 是 Sonnet 的 Coordinator。
+
+结果记到 #171，再更新 #147 的「待观察」。都没问题就关掉 #171，删掉这一条。

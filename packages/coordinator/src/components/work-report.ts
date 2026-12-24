@@ -188,12 +188,14 @@ export function workReport(db: Tx, id: string, asOf: string) {
       n: q.n,
       group: q.askedEntry,
       worker: q.forWorker,
-      askedAt: q.createdAt,
+      askedAt: sql<string>`coalesce(${e.at}, ${q.createdAt})`,
       status: q.status,
       closedAt: sql<string | null>`case when ${q.status} <> 'open' then ${q.statusSince} end`,
     })
     .from(q)
-    .where(eq(q.coordinatorId, id))
+    .leftJoin(e, and(eq(e.coordinatorId, q.coordinatorId), eq(e.seq, q.askedEntry)))
+    // Unreleased proposals never put the user on the clock, even if later cancelled.
+    .where(and(eq(q.coordinatorId, id), sql`${q.proposedEntry} is not ${q.askedEntry}`))
     .orderBy(q.n)
     .all();
   const artifacts = db

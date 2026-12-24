@@ -28,6 +28,15 @@ const fixes: Record<string, { title: string; fix: string }> = {
   claude_guard: { title: 'Claude 保护状态', fix: '先排查保护暂停的原因；保护解除后手动恢复任务' },
 };
 
+/** The repairs that are another command, or another place, on Linux. */
+const linuxFixes: Record<string, string> = {
+  git: 'sudo apt install git',
+  rsync: 'sudo apt install rsync',
+  mise: 'curl https://mise.run | sh',
+  remote_login: '让管理员启动 SSH 服务：sudo systemctl enable --now ssh（有的发行版叫 sshd）',
+  codex_installed: 'npm install -g @openai/codex',
+};
+
 /** What the checklist says about a master this device may not reach; it is not probed. */
 const noAccess: Record<string, { detail: string; fix: string }> = {
   unauthorized: {
@@ -78,7 +87,7 @@ export class DeviceChecks {
           .where(eq(devices.id, deviceId))
           .run();
         this.devices.publish(deviceId);
-        await this.directory.list(deviceId, true);
+        await this.directory.list(deviceId, 'live');
       })
       .finally(() => {
         if (this.pending.get(deviceId) === task) this.pending.delete(deviceId);
@@ -136,10 +145,11 @@ export class DeviceChecks {
       !report ||
       Date.parse(report.checkedAt) < Date.parse(row.lastConnectedAt ?? '');
     const raw = new Map((report?.items ?? []).map((item) => [item.id, item]));
+    const item = (found: DeviceCheckItem, checkedAt: string | null, old: boolean) => this.item(found, checkedAt, old, row.os);
     const items: DeviceCheck[] = Object.keys(fixes)
       .slice(0, 7)
       .map((id) =>
-        this.item(raw.get(id) ?? { id, status: 'missing', detail: '尚未检查' }, report?.checkedAt ?? null, stale),
+        item(raw.get(id) ?? { id, status: 'missing', detail: '尚未检查' }, report?.checkedAt ?? null, stale),
       );
     const access = this.accessStates(deviceId);
     for (const id of this.masterIds(deviceId)) {
@@ -148,13 +158,13 @@ export class DeviceChecks {
       // Results from before the authorization went away say nothing about the network; show the real reason.
       const { detail, fix } = noAccess[state]!;
       items.push({
-        ...this.item({ id: `master:${id}:ssh`, status: 'missing', detail }, report?.checkedAt ?? null, stale),
+        ...item({ id: `master:${id}:ssh`, status: 'missing', detail }, report?.checkedAt ?? null, stale),
         fix,
       });
     }
-    for (const item of raw.values())
-      if (item.id.startsWith('master:') && access.get(item.id.split(':')[1]!) === 'authorized')
-        items.push(this.item(item, report!.checkedAt, stale));
+    for (const found of raw.values())
+      if (found.id.startsWith('master:') && access.get(found.id.split(':')[1]!) === 'authorized')
+        items.push(item(found, report!.checkedAt, stale));
     const isMaster = Boolean(this.db.select().from(projects).where(eq(projects.deviceId, deviceId)).get());
     const hasOther = Boolean(
       this.db
@@ -170,14 +180,14 @@ export class DeviceChecks {
       });
     for (const agent of this.devices.agents(deviceId)) {
       items.push(
-        this.item(
+        item(
           { id: `${agent.agent}_installed`, status: agent.installed ? 'pass' : 'missing' },
           agent.checkedAt,
           agent.stale,
         ),
       );
       items.push(
-        this.item(
+        item(
           {
             id: `${agent.agent}_authenticated`,
             status: !agent.installed ? 'na' : agent.authenticated ? 'pass' : 'fail',
@@ -188,7 +198,7 @@ export class DeviceChecks {
       );
     }
     items.push(
-      this.item(
+      item(
         {
           id: 'claude_guard',
           status: row.claudeGuard?.state === 'clear' ? 'pass' : 'fail',
@@ -203,15 +213,16 @@ export class DeviceChecks {
     return items;
   }
 
-  private item(item: DeviceCheckItem, checkedAt: string | null, stale: boolean): DeviceCheck {
+  private item(item: DeviceCheckItem, checkedAt: string | null, stale: boolean, os: string): DeviceCheck {
     const entry = fixes[item.id];
+    const fix = (os === 'linux' ? linuxFixes[item.id] : undefined) ?? entry?.fix;
     return {
       ...item,
       title: entry?.title ?? (item.id.endsWith(':ssh') ? '主设备 SSH 连通' : '主设备仓库读取'),
       checkedAt,
       stale,
       ...(item.status !== 'pass' && item.status !== 'na'
-        ? { fix: entry?.fix ?? '确认主设备在线、SSH 地址及访问授权，然后重新检查' }
+        ? { fix: fix ?? '确认主设备在线、SSH 地址及访问授权，然后重新检查' }
         : {}),
     };
   }

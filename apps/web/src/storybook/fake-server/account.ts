@@ -30,6 +30,7 @@ const LOCAL_METHODS: AuthMethods = {
   password: true,
   passkey: false,
   webOrigin: 'https://app.vibench.dev',
+  accountMissing: false,
 };
 
 /** The stories' host: joined to the relay, connected, able to pair. */

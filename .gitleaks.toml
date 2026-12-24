@@ -1,0 +1,64 @@
+# 公开快照前 gitleaks 扫描的误报登记（kb/docs/public-snapshot.md）。
+# 每条同时限定规则、文件和原值，三样都对上才放行。文件里加减行不影响，换了值、换了文件或命中别的规则照样拦。
+# 不用行内的 gitleaks:allow：JSON 样例写不了注释，而且它会放过那一行的所有规则。
+# 新增一条：确认是误报，写明原因，paths 和 regexes 都用 ^…$ 写全，不写通配。
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Dispatcher 环境传递测试的固定假凭证，首次公开树中已有同一字面值。"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/dispatcher/test/session-env\.test\.ts$''']
+regexes = ['''^q3Zr0xQm8yJb2nVfL5tKc9WsHd1pGe7aUo4iRz6XlEw$''']
+
+[[allowlists]]
+description = "WebSocket 握手测试使用 RFC 6455 示例的 nonce，首次公开树中已有同一字面值。"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^deploy/test/hosted\.test\.ts$''']
+regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']
+
+[[allowlists]]
+description = "Dispatcher 故障隔离测试的固定假凭证，1.0.0 公开树中已有同一字面值。"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/dispatcher/test/dispatcher\.test\.ts$''']
+regexes = ['''^launch-ABC123$''']
+
+[[allowlists]]
+description = "站点与中转共用的固定测试码摘要，members.test.ts 会从样例码重新计算。"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^landing-design/publish/test/access-sync\.json$''']
+regexes = ['''^923901614118231c7eedf0bc1e0f1b1d029bef7539465361463e79b1a50684c2$''']
+
+# 原来按行号登记过两次（276，T150 加行后又补 277），是同一处。
+[[allowlists]]
+description = "本机 WebSocket 握手测试使用 RFC 6455 的示例 nonce。"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/relay/test/network\.test\.ts$''']
+regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']
+
+[[allowlists]]
+description = "CLI 迁移测试中手写的重复样例字符串，模拟旧版配置。"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/cli/test/admin/config\.test\.ts$''']
+regexes = ['''^c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3JldA==$''']
+
+[[allowlists]]
+description = "Web 流量记录导出测试的固定样例，断言导出的 JSON 不含原始标识、配对码和查询参数值。"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/web/test/traffic-recorder\.test\.ts$''']
+regexes = ['''^billing-refactor9$''']
+
+[[allowlists]]
+description = "批注草稿在浏览器 localStorage 里的键名，不是凭证。常量名带 KEY 才被当成密钥。"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/web/src/lib/coordinator-annotations\.ts$''']
+regexes = ['''^vibench\.annotations\.v1$''']

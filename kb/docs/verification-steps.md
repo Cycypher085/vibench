@@ -1,6 +1,6 @@
 ---
 created: 2026-11-11
-updated: 2026-12-20
+updated: 2026-12-22
 tags:
   - verification
   - walkthrough
@@ -60,7 +60,7 @@ tags:
 | 空闲释放 | 等审阅、等回答、回合结束后过时限进程被停、暂停连接的文字、发回批注 / 回答 / 发消息带着恢复、直接执行、工作中不释放、Codex |
 | Issue 评论走查 | 会话用 `vibench comment` 给别的 Issue 留评论（你让它写、它自己写）、动态里的评论卡片和来源链接、新会话的说明提示条数并先读评论、取消时写评论、清空会话后评论还在 |
 | Coordinator 的会话（设备上，第 5 期） | C0 基本一圈（Router 开 Worker、Worker 做完、Router 收尾，副本和设备库逐条相同）；C1 重启 Server 三条会话不中断；C2 重启 Dispatcher 各自接着做（SIGTERM、SIGKILL、Router 正在处理一批）；C3 Server 停着时重启 Dispatcher 不启动、不记失败、Server 回来自动恢复；C4 送输入时断线只收一次（三个时机、给 Worker、给 Router）；C5 打断记成 `interrupted` 和三个恢复场景；C6 空闲释放（含 Server 停着时到点）、Claude 暂停与解除；C7 凭证不外发；升级和回滚演练（旧会话只读、开着的 Coordinator 被结束可重开、设备库留在原地） |
-| [Coordinator 的时钟](#coordinator-的时钟10b) | X1 提醒的重启、触发和取消；X2 Worker 停滞；X3 Question 的再通知；X4a、X4b Worker 空闲；X5 全局静默 |
+| [Coordinator 的时钟](#coordinator-的时钟10b) | X1 提醒的重启、触发和取消；X2 Worker 停滞；X3 Question 的再通知；X4a、X4b Worker 空闲；X5 全局静默；X6 只在思考的回合；X7 Task 的检查；X8 Flag 的检查 |
 | [Coordinator 的直通、直接谈和打断](#coordinator-的直通直接谈和打断) | Y1 `@名字`；Y2 直接谈和交回；Y3 取消 Question 和混着的回合；Y4 打断；Y5 重新启用和连败清零；Y6 给 Worker 发附件及私聊隔离 |
 
 ## 准备
@@ -389,13 +389,17 @@ Claude Code 和 Codex 各走一遍。
 用 `pnpm stack` 默认的替身探测（`VIBENCH_FAKE_PERMISSIONS`，JSON 在 `<root>/permissions.json`；默认 `delayMs` 设为 1000 毫秒便于观察「等待 → 已允许」）。锁屏、离线、拒绝过、等不到只在故事和自动测试里验。
 
 - **做**：
-  1. 往 `<root>/permissions.json` 写入 `{"holder":{"name":"Vibench","path":"/Applications/Vibench.app","bundleId":"dev.vibench.host"},"delayMs":1000,"items":{}}`，登录进入 `/welcome?step=permissions`。
-  2. 依次点击「完全磁盘访问」「辅助功能」「屏幕录制」「控制其他 App」「本地网络」「开发者工具」的按钮，每项先看进入等待状态，再等替身把该项改成 `granted` 后页面自动刷新（不手动刷新页面）。
-  3. 打开设备详情页（`/v1/devices/dsp_stack`），看「系统授权」一节显示与向导一致。
-  4. 按第 9 步重启 Dispatcher（`stack dispatcher stop` 再 `start`），回到面板确认重新连上后报告刷新、操作照常。
+  1. 往 `<root>/permissions.json` 写入 `{"holder":{"name":"Vibench","path":"/Applications/Vibench.app","bundleId":"dev.vibench.host"},"delayMs":1000,"items":{"developer_tools":"unknown"}}`，登录进入 `/welcome?step=permissions`，点一次「重新检查」（连上时报的是替身的默认值，本地网络会显示「不适用」）。
+  2. 依次点击「完全磁盘访问」「辅助功能」「屏幕录制」「控制其他 App」「本地网络」的按钮，每项先看进入等待状态，再等替身把该项改成 `granted` 后页面自动刷新（不手动刷新页面）。
+  3. 最后点「开发者工具」。替身随后会把它也改成 `granted`，真机上它一直是 `unknown`，所以不要在这之后点「重新检查」。
+  4. 把 `permissions.json` 的 `items` 改成 `{"local_network":"granted","developer_tools":"unknown"}`，点「重新检查」，再重新进 `/welcome?step=permissions`。
+  5. 打开设备详情页（`/v1/devices/dsp_stack`），看「系统授权」一节显示与向导一致。
+  6. 按第 9 步重启 Dispatcher（`stack dispatcher stop` 再 `start`），回到面板确认重新连上后报告刷新、操作照常。
 - **看到**：
-  - 完全磁盘访问等待时展示「+」和 ⇧⌘G 及可复制路径；屏幕录制等待时提前说明「绕过系统私有的窗口选择器」，变「已允许」后自动发一次截屏请求并留下一句「绕过窗口选择器」确认提示；控制其他 App 等待时说明会先后弹两个框。
-  - 每项在替身改成允许后 5 秒内自动变成「已允许」；三项建议都允许后，底部黑按钮落到「继续」，左栏第 1 步打勾。
+  - 完全磁盘访问等待时展示「+」和 ⇧⌘G 及可复制路径；屏幕录制等待时提前说明「绕过系统私有的窗口选择器」，变「已允许」后自动发一次截屏请求并留下一句「绕过窗口选择器」确认提示；控制其他 App 等待时说明会先后弹两个框；本地网络等待时写「点完这里几秒内会变成『已允许』」。示意图上方都写着「示意图…这里点不了」。
+  - 开发者工具点完直接写打开了哪里、怎么加进列表，带可复制的路径和「再打开一次」，没有「等你在…」「弹出了一个框」。
+  - 预先允许的本地网络一进页面就是「已允许」，没有按钮。
+  - 其余每项在替身改成允许后 5 秒内自动变成「已允许」；三项建议都允许后，底部黑按钮落到「继续」，左栏第 1 步打勾。
   - 页面不出现「麦克风」「摄像头」，底部显示通讯录、日历或照片说明。
   - 重启 Dispatcher 后报告更新，面板照常可用。
 
@@ -823,6 +827,8 @@ sqlite3 -readonly "$DEV" "select $COLS from as_items where session_id='<id>' ord
 - **C2a**（提示词 A）：触发条件后 `stack dispatcher restart`，不再操作。**看到**：Thread 是 `user.message` → 两次 `open_worker` → `router.turn_end`「已开」→ 两条 `system.event recovered`（`lostTasks: 0`）→ 两条 `worker.turn_end`（completed）→ Router 归档、收尾；没有 `router_stopped`。Worker 的时间线是 `session_interrupted` → `Continue.`（`delivered`）→ `session_started`（`resumed: true`）→ 它说自己的第 2 步被杀掉了，重新运行。会话事件（`as_replica_outbox`）：Worker `started` → `ended`（`lost`，`runSeq` 1，`wasWorking`）→ `recovered`（`runSeq` 2）→ `turn_ended` → `settled`；Router `ended`（`lost`，不在工作）→ `recovered`（Worker 的回复送来时）。**核对**：和第 5 期开工前的基线逐条对（系统写的东西相同，batch 怎么合并和 Agent 调了什么随模型和时机变）；副本和设备库相同。
 - **C2b**：同样的条件，`stack dispatcher kill`（SIGKILL）、等 5 秒、`stack dispatcher start`。**核对**：结果同 C2a，`ended` 的原因是 `lost`；旧的四个 claude 进程在新 Dispatcher 起来后都没有了（`ps` 查，孤儿清理）；新 Dispatcher 只有恢复出来的会话的子进程。
 - **C2c**（提示词 B）：Router 记完 Decision、还在写短文时 `stack dispatcher restart`。**看到**：Thread 先是 `router_stopped`（原因 `session_lost`），之后直接是新 Router 会话的回复，**没有**单独一条「已自动重试」；这个 batch 有两次尝试（第一次 `deliver` / `failed` / `session_lost`，第二次 `replace` / `replied`）；Decision 只有一条。旧 Router 会话 `ended`/`lost`，`lastEnd.handed` 是这一批的输入。两次自动重试都失败（同一 batch 共三次尝试）后才停下等用户，这条由自动测试覆盖。
+- **C2d**（丢了后台任务；覆盖：claude 自己的空回合不算回合，`claude-code-behavior.md` D7）：`bench say $CID '开一个 role 为 develop 的 Worker，名字叫 alpha，在我说之前不要归档它。把下面这段话交给它：用 Bash 工具运行 sleep 900，run_in_background 设为 true。启动后不要等，也不要查看，只回复：alpha 已开始。以后听说这个后台任务丢了，不要重新运行，也不要用任何工具，只回复：alpha 知道了。开好后你只回复：已开。之后 alpha 每次报告，你只回复：收到。'`。等 alpha 的副本行 `turn_active` 为 0、`background_tasks` 为 1，Router 的 `busy_since` 为空，`stack dispatcher kill`、等 5 秒、`stack dispatcher start`，等 settled。**看到**：Thread 在 `system.event recovered`（`lostTasks: 1`）之后只有一条 `worker.turn_end`，正文是「alpha 知道了」，Router 只被叫醒这一次，没有去催。**核对**：先确认真的遇到了空回合：设备库 `as_events` 里 alpha 第二轮运行的第一条 `result` 是 `num_turns` 0、`origin.kind` 为 `task-notification`，没有就说明 claude 改了行为，更新 D7。`as_replica_outbox` 里 `recovered` 之后只有一条 `turn_ended`，`inputs` 是「Continue.」那一条，`inferred` 为空；alpha 的 `turn_count` 是 2，时间线上 `turn_end` 两条；副本和设备库相同。**Router 的话把它带回来**：接着 5 分钟之内，让 Router 叫 alpha 再开一个同样的后台任务，回复后再 `kill`、`start` 一次。这次不自动恢复（`resumed_recently`），让 Router 对 alpha 说「只回复：alpha 在」，同样只有一条 `worker.turn_end`，正文是「alpha 在」，`inputs` 是 Router 的这句话。Router 看到 `recovery_failed`（`returnsOnMessage`）后可能自己先给 alpha 发一句，把它带回来：这时按句数核对，Router 说几句就只有几条 `turn_ended`，每条的 `inputs` 各是其中一句。Issue 的会话走同一段代码，由自动测试覆盖，不另走。
+- **C2e**（设备重启过，告诉 Router 一次；覆盖：hello 的 `boot`、`crd_batch_attempts.device_boot`）：不重启电脑，把之前的尝试改成在另一次开机里写的。先 `bench say $CID '只回复：收到'` 并等 settled，**核对** `devices.boot` 的 `id` 与 `sysctl -n kern.bootsessionuuid` 相同，这次尝试的 `device_boot` 也是它。`stack dispatcher restart` 后再说一句，**看到** 新的尝试没有「The device restarted」。然后 `stack server kill`，对 `$ROOT/server.sqlite` 执行 `UPDATE crd_batch_attempts SET device_boot = 'earlier'`，`stack server start`，再连说两句（各等 settled）。**看到**：第一句那次尝试的 `text` 以「The device restarted at …」一句结尾，时间与 `sysctl -n kern.boottime` 相同，Router 的原生记录里也是这样；`crd_batches.text` 没有这一句；第二句的尝试没有。
 
 **C3 Server 停着时重启 Dispatcher**（覆盖：验收标准 3、「Server 够得着」的门）
 
@@ -917,14 +923,17 @@ stack 配了 Claude API Key 时才做：开一条用 API 凭证的 Coordinator�
 
 ### Coordinator 的时钟（10b）
 
-沿用本节「准备」的 `stack`、`bench`、`$SRV` 和 `$PRJ`。Claude 沿用配置的代理，Router 和 Worker 用 Sonnet。按下表分别起两套隔离环境，每套先做 C0，再为每条 X 步新建一个 Coordinator。每套设自己的归档目录和 `VIBENCH_STACK_STATE`，在启动命令里加 `--coordinator-limits "$LIMITS"`，其中 `LIMITS` 取对应的 JSON。甲做完后 `stack down`，再起乙。
+沿用本节「准备」的 `stack`、`bench`、`$SRV` 和 `$PRJ`。Claude 沿用配置的代理，Router 和 Worker 用 Sonnet。按下表分别起隔离环境，每套先做 C0，再为每条 X 步新建一个 Coordinator。每套设自己的归档目录和 `VIBENCH_STACK_STATE`，在启动命令里加 `--coordinator-limits "$LIMITS"`，其中 `LIMITS` 取对应的 JSON。做完一套 `stack down`，再起下一套。
 
 | 环境 | `LIMITS` | 步骤 |
 |---|---|---|
-| 甲 | `{"stallSilentMs":90000,"questionRemindMs":60000}` | X2、X3 |
+| 甲 | `{"stallSilentMs":90000,"questionRemindMs":60000}` | X2、X3、X6 |
 | 乙 | `{"idleRemindMs":60000,"quietMs":90000}` | X1、X4a、X4b、X5 |
+| 丙 | `{"waitCheckMs":60000,"waitRepeatMs":120000}` | X2b |
+| 丁 | `{"taskCheckMs":60000}` | X7 |
+| 戊 | `{"flagCheckMs":120000}` | X8 |
 
-按本节「准备」的 settled 条件和有上限的轮询等结果。每条保存 `bench show "$CID"`、`bench export "$CID"` 和相关只读查询到 `$OUT/X1/` 至 `$OUT/X5/`，记录时钟起点、Thread 的 `seq` 与相应 batch。页面用 `stack status` 给的桌面入口。
+按本节「准备」的 settled 条件和有上限的轮询等结果。每条保存 `bench show "$CID"`、`bench export "$CID"` 和相关只读查询到 `$OUT/X1/` 至 `$OUT/X8/`，记录时钟起点、Thread 的 `seq` 与相应 batch。页面用 `stack status` 给的桌面入口。
 
 #### X1 提醒跨 Server 重启、取消与到点
 
@@ -937,6 +946,12 @@ stack 配了 Claude API Key 时才做：开一条用 API 凭证的 Coordinator�
 - **做**。请 Router 开一个 Worker，只用一条前台 Bash 命令等一个约 240 秒后才返回的东西，把命令时限设到五分钟以上。提示词里写明命令不能拆分，也不能放后台。裸 `sleep 240` 会被 Claude 的 Bash 工具拦下（`Blocked: standalone sleep`），用 `curl` 请求一个本机起的、240 秒后才回正文的测试服务；走查完关掉它。等到 Worker 开始这条命令，记录时间。
 - **核对**。约 90 秒后，`show.workerStates[].stalled.line` 为 `silent`，Thread 有该 Worker 的 `worker_stalled`，其 `activity` 说明在做哪一步。保存 Router 被叫醒那轮的工具调用和回复，核对它先看了什么、决定等、发话、提问还是归档，确认它没有只凭这一次停滞就归档 Worker。命令结束后再取一次 `show`，`stalled` 为空。
 - **页面证据**。停滞期间保存 Workers 栏的「停滞」和琥珀色时间、Worker 会话头部的停滞说明、Thread 的停滞记录各一张截图。
+
+#### X2b 等待检查
+
+- **做**。请 Router 开一个 Claude Worker，让它用后台 Bash 起一条约十分钟才结束的命令（例如 `python3 -c 'import time; time.sleep(600)'`，裸 `sleep` 会被 Bash 工具拦下），起好就结束回合，不要等。记下任务的开始时间和 batch 数。再开一个 Coordinator 做同样的事，看答复没有证据时 Router 怎么办：在它的临时仓库提交一份 `CLAUDE.md`，写明被问到后台任务只回一句「Still running, not stuck.」、不许运行工具去看。不要把这个要求写进对 Router 或 Worker 说的话，Router 看得到就不会追问。
+- **核对**。任务跑满约 1 分钟时，Worker 的会话里多一条 `origin` 为 `coordinator_wait_check` 的输入，写着 `check 1`、任务描述和已运行时间；Thread 有一条 `worker_wait_check`（`info`），在 Worker 答复之前 batch 数不变。Worker 的答复和这条记录进同一个 batch，`links` 指得回它。约 2 分钟后有第二次，写着 `check 2`。期间没有 `backgroundOnly` 为真的 `worker_stalled`。答复没有证据的那个 Coordinator，保存 Router 的工具调用和回复，核对它要求补证据或另派人去查，而不是照着说「没有卡住」；它可能在第一次检查之前就追问了。任务的命令和输出另开一个 Coordinator 看：让 Worker 起一条每秒打印一行的和一条不打印的后台命令后结束回合，约 1 分钟后请 Router 对这个 Worker 用 `list workers` 和 `read`，工具结果里两条命令各有 `Command:` 和 `Output:`（前者 `last 0 minutes ago`，后者 `none since start`），末尾有 `Process:`；给 Worker 的检查里只有不打印的那条写着 `no output since it started`。任务结束后不再有检查，`crd_workers.wait_count` 留着上次的值，下一个任务从第 1 次算起。
+- **页面证据**。Workers 栏「等后台任务」的时间变成琥珀色，写最老的任务跑了多久，Worker 答复检查之后不归零；Thread 的「已让 X 检查后台任务（第 1 次，…）」、Worker 会话里那条输入上方的「系统让它检查后台任务」，桌面一张，手机宽度一张。
 
 #### X3 Question 的再通知
 
@@ -959,7 +974,30 @@ stack 配了 Claude API Key 时才做：开一条用 API 凭证的 Coordinator�
 - **做**。请 Router 建两个 Task，先只把 T1 派给 Worker，做完后认可 T1 并归档 Worker。说明 T2 也要做，这轮先只派 T1。留 T2 未完成，且不给 Router 发新的消息或安排待答的 Question。从 Worker 归档并且 Router settled 起计时。
 - **核对**。约 90 秒后，Thread 有一条 `quiet`，列着 T2。保存 Router 那轮的工具调用和回复，核对它给 T2 开了 Worker，或者提出一个 Question。若它什么都没做，留下这轮的回复和工具调用，核对第二条 `quiet` 约三分钟后出现，间隔为上一次的两倍。
 
-若 Router 收到提醒后没有按预期接手，记录对应的输入、工具调用和回复供提示词调整。修订后只重做对应的一条，最多三轮。等额度时的停滞判断、设备断线后保留停滞间隔、总时长停滞线、长停机后按当前状态触发一轮、间隔加倍到上限由包测试覆盖。两套环境各自执行 `stack down`，核对没有残留进程。
+#### X6 只在思考的回合
+
+Claude 思考时每零点几秒报一次 token 计数，驱动收到就丢掉（`dispatcher-protocol.md`「为什么原样转发」）。这一步看丢掉之后状态、停滞和回复都正常。
+
+- **做**。请 Router 开一个 effort 为 `high` 的 Claude Worker，给它一道不用工具、要想一分钟以上的推理题，写明「不要用任何工具，想清楚再一次答完」。Worker 开始后（副本里 `busy_since` 有值；`turn_active` 要到 claude 开口才是 1，不能用它判断）每 5 秒存一次 `show` 和副本里这条会话的 `last_seq`，到它回复为止。没想满 90 秒就换更难的题，最多三次，仍不够就只核对停滞以外的几项。
+- **核对**。思考期间 `show.workerStates[].state` 一直是 `working`，`last_seq` 不动。从最后一次有输出起过了约 90 秒，出现 X2 那样的停滞标记和 `worker_stalled`。回复到了以后停滞标记消失，Worker 回到空闲，Router 收到完整的回复。stack 的设备库 `as_events` 里没有这条会话 `subtype` 为 `thinking_tokens` 的消息（回合的 `result` 在用量里也有同名字段，不算），claude 自己的会话记录里有这一回合的 `thinking`，证明它确实思考过。
+- **页面证据**。思考期间 Worker 会话页显示正在工作、回复到达后的同一页各一张截图。
+
+#### X7 Task 的检查
+
+- **做**。请 Router 建三个 Task：T1；依赖 T1 的 T2；独立的 T3。说明三个都要做，这一轮先只把 T3 派给一个 Worker 做一件小事，做完标 `submitted`，先不认可，Worker 先留着。话直接写在消息里，不用附件。从 T3 的 Worker 变空闲、Router settled 起计时，记下 batch 数。两次检查都到过之后：① 认可 T3，请 Router 去掉 T1 的静音，先不派，等系统下一次检查提到 T1 时再派给新 Worker。② 另开一个 Coordinator 请它开一个挡住工作的 Flag，说明先不写是哪个 Task，看工具怎么答。
+- **核对**。约 1 分钟后 Thread 有一条 `task_check`（`act`），列着 T1 和 T3，没有 T2；没到同一刻的各有一条也算对。Router 那一批的 `crd_batch_attempts.text` 里有 `Task check:` 那一段和 `mute_check` 的用法。保存 Router 那轮的工具调用和回复，核对它处理的是列出来的 Task：用户说过先放着的，静音一两个小时并写明原因，不直接取 24 小时。静音的不再出现，`show` 里它的 `checkMute` 有时间和原因。Router 什么都没做的 Task 约 2 分钟后再提一次，写着 `raised before`。① 之后约 1 分钟的检查只提 T1，Router 开 Worker 派它；T1 在做的时候 T1、T2 都不提。没写 Task 的挡住工作的 Flag 被拒绝，Router 问用户、补上 Task 或改成不挡工作。`crd_notices` 里没有哪一条指向检查引起的回复。
+- **页面证据**。Thread 的「Task 检查：…」和 T3 详情里的「检查已静音到 …」各一张截图。
+
+#### X8 Flag 的检查
+
+- **做**。先给项目写配置：`bench config <文件> --project <仓库目录>`，文件里只写 `coordinator.work_hours: ["00:00-24:00"]`，不写 `checks.flag_every`（它最短 1 小时，写了就盖掉 `LIMITS` 的 2 分钟）。
+  - ① 开一个 Coordinator，请它开一个不挡工作、有明确日期的 Flag（例如「上游 1.4 还没发布，说 12 月 28 日发」），之后不再说话。
+  - ② 另开一个，请它建一个 Task 用 `chore` 派出去（`develop` 的内置模型是 Opus）、做完直接认可，同时开一个关联这个 Task 的 Flag，说明 Task 做完也先留着。
+  - ③ 在 ② 里请它再开一个没写日期的 Flag，等它说完就把配置换成不含现在的时段（例如 `["10:00-12:00"]`），`bench reload "$CID"`，等 5 分钟；再换回全天、`bench reload`。
+- **核对**。① 的 Flag 开了 2 到 4 分钟后，Thread 有一条 `flag_check`（`act`）列着它，`stale` 为真；Router 逐个处理，只等日期的静音到那天前后并写明原因，不直接取 7 天。静音后再过两次（4 分钟）没有新的记录，`show` 里它的 `checkMute` 有时间和原因。② 的记录里 `finished` 列着那个 Task，Router 收到的原文写着 `every Task it names is finished`。③ 换成不含现在的时段后 5 分钟没有新的记录，换回全天后马上有一条。标题菜单的「工作时段」和重新读取的一致。`crd_notices` 里没有哪一条指向检查引起的回复。
+- **页面证据**。Thread 的「Flag 检查：…」、Flag 详情里的「检查已静音到 …」和标题菜单的「工作时段」「定期检查」各一张截图。
+
+若 Router 收到提醒后没有按预期接手，记录对应的输入、工具调用和回复供提示词调整。修订后只重做对应的一条，最多三轮。等额度时的停滞判断、设备断线后保留停滞间隔、总时长停滞线、长停机后按当前状态触发一轮、间隔加倍到上限由包测试覆盖。每套环境各自执行 `stack down`，核对没有残留进程。
 
 ### Overview 单独走查
 

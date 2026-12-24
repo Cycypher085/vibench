@@ -199,3 +199,18 @@ test('窄桌面：Worker 会话里的「交回」「打断」「添加附件」�
     LONG,
   );
 });
+
+test('窄桌面：「搜索消息」只剩图标时也点得开，列表整个在窗口里', async () => {
+  await page.viewport(1024, 700);
+  await Stopped.run();
+  const button = await within(document.body).findByRole('button', { name: '搜索消息' }, LONG);
+  await waitFor(() => expect(button.querySelector<HTMLElement>('.t')!.offsetWidth).toBe(0), LONG);
+  await userEvent.click(button);
+  await within(document.body).findByRole('searchbox', { name: '搜索消息' }, LONG);
+  await frames();
+  const { left, right, top, bottom } = element('.find-pop').getBoundingClientRect();
+  expect(left).toBeGreaterThanOrEqual(0);
+  expect(right).toBeLessThanOrEqual(1024);
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(bottom).toBeLessThanOrEqual(700);
+});

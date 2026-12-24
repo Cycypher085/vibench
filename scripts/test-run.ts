@@ -28,7 +28,17 @@ import { scanTerminology } from './residual.ts';
 import { suggestedTrailer } from './verified.ts';
 
 export const ROOT = dirname(import.meta.dirname);
-import { acquireLock, releaseLock, LOCK_DIR, trackGroup, sampleLoad, testTiming, type LockOwner } from './test-lock.ts';
+import {
+  acquireLock,
+  enterOnce,
+  reentryMessage,
+  releaseLock,
+  LOCK_DIR,
+  trackGroup,
+  sampleLoad,
+  testTiming,
+  type LockOwner,
+} from './test-lock.ts';
 export { acquireLock, releaseLock, LOCK_DIR, type LockOwner };
 const TAIL_LINES = 15;
 const MAX_FAILURES = 40;
@@ -297,6 +307,15 @@ export function hostedChanged(root: string, base: string): { group: Group | null
 /** Root files a change to which can affect every package. */
 const ROOT_CONFIG = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', 'tsconfig.base.json'];
 
+/**
+ * A package, and the ones whose tests load its source by path without declaring it: pnpm does not know that they
+ * depend on it, so a change in it adds them here (#167).
+ */
+const LOADED_BY_PATH: Record<string, string[]> = {
+  'apps/server': ['apps/web', 'packages/connection'],
+  'packages/coordinator': ['apps/web'],
+};
+
 /** The workspace packages in this checkout: apps/* and packages/* with a package.json. */
 function packageDirs(root: string): string[] {
   return ['apps', 'packages']
@@ -309,8 +328,8 @@ const named = (paths: string[]) => `${paths.slice(0, 3).join('、')}${paths.leng
 
 /**
  * What `pnpm test --changed <base>` runs (null: nothing) and the lines that say why: the packages with changes
- * other than documents, with the packages that depend on them; the scripts' tests when scripts/ changed;
- * everything when the root configuration did.
+ * other than documents, with the packages that depend on them or load their source by path (LOADED_BY_PATH); the
+ * scripts' tests when scripts/ changed; everything when the root configuration did.
  */
 export function unitChanged(root: string, base: string): { group: Group | null; lines: string[] } {
   const paths = changedPaths(root, base);
@@ -334,8 +353,19 @@ export function unitChanged(root: string, base: string): { group: Group | null; 
   const steps: Step[] = [];
   if (byPackage.size) {
     const packages = [...byPackage.keys()].sort();
-    const filters = packages.flatMap((dir) => ['--filter', `...{./${dir}}`]);
-    lines.push('跑这些包和依赖它们的包：', ...packages.map((dir) => `  ${dir}（${named(byPackage.get(dir)!)}）`));
+    const readers = new Map<string, string[]>();
+    for (const dir of packages)
+      for (const reader of LOADED_BY_PATH[dir] ?? [])
+        if (!byPackage.has(reader)) readers.set(reader, [...(readers.get(reader) ?? []), dir]);
+    const filters = [
+      ...packages.flatMap((dir) => ['--filter', `...{./${dir}}`]),
+      ...[...readers.keys()].flatMap((reader) => ['--filter', `./${reader}`]),
+    ];
+    lines.push(
+      '跑这些包和依赖它们的包：',
+      ...packages.map((dir) => `  ${dir}（${named(byPackage.get(dir)!)}）`),
+      ...[...readers].map(([reader, from]) => `  ${reader}（它的测试按路径引用 ${from.join('、')} 的源码）`),
+    );
     steps.push({
       label: `pnpm -r --no-bail test ${filters.join(' ')}`,
       command: 'pnpm',
@@ -546,6 +576,7 @@ export function runStep(
     graceMs?: number;
     onOutput?: (chunk: string) => void;
     signal?: AbortSignal;
+    env?: Record<string, string>;
   },
 ): Promise<StepResult> {
   const started = Date.now();
@@ -560,7 +591,7 @@ export function runStep(
       cwd: opts.cwd,
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, ...step.env, ...(opts.lockDir ? { VIBENCH_TEST_LOCKED: '1' } : {}) },
+      env: { ...process.env, ...step.env, ...opts.env, ...(opts.lockDir ? { VIBENCH_TEST_LOCKED: '1' } : {}) },
     },
   );
   if (opts.lockDir && child.pid) trackGroup(opts.lockDir, child.pid);
@@ -827,6 +858,12 @@ export async function main(
     console.error(problem);
     return 2;
   }
+  const entry = `${root} ${scriptName(command)}`;
+  const inside = enterOnce(entry, process.env);
+  if (!inside) {
+    console.error(reentryMessage(entry, [], process.env));
+    return 2;
+  }
   let picked: string[] = [];
   if (args.base !== null) {
     const { group, lines } = command === 'hosted' ? hostedChanged(root, args.base) : unitChanged(root, args.base);
@@ -933,6 +970,7 @@ export async function main(
           cwd: root,
           limitMs: left,
           signal: controller.signal,
+          env: inside,
           onOutput: stream ? say : toLog,
         });
         if (step.pnpmSummary) result.packages = readPnpmSummary(root);

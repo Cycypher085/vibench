@@ -42,14 +42,14 @@ export const preferenceFields = {
   guidelines: 'Instructions for the Router. An empty string clears them.',
 };
 export const setDescription =
-  'Pass reload:true alone to reread both files, discarding session changes and preserving start choices. Otherwise patch settings for this Coordinator only. Roles merge by name. New roles need a description. An empty guidelines string clears them.';
+  'Pass reload:true alone to reread both files, discarding session changes and preserving start choices. Otherwise patch settings for this Coordinator only. Roles merge by name. New roles need a description. An empty guidelines string clears them. quota_alerts is set only in the file.';
 export function initialInstructions(p: Guidance, catalog: ModelCatalog, agents: readonly string[]) {
   return [
     p.files.map((f) => f.path + ' ' + f.state + ' ' + f.problems.join(', ')).join('\n'),
     'Selected on reload if valid: ' + p.source,
     'All keys are optional. Model lists use [agent/]model[/effort] in priority order. Agents: claude, codex, agy (Antigravity). Coordinator agents: ' +
       agents.join(', ') +
-      '. The coordinator key in the file corresponds to router in set_preference. read_project allows project inspection, notify lets Workers wake you mid-turn with notify_router, worker_messages lets Workers message each other. In the file only, context_limit sets the automatic Router session switch threshold in tokens (integer, 1000 to 10000000). roles replaces all roles. Each needs a unique name and description. instructions go to the Worker. read_only limits editing (instructions only on Codex and Antigravity), can_write_tasks enables Task creation, independent_check excludes implementers, full_context includes Thread history. guidelines is free text for the Router.',
+      '. The coordinator key in the file corresponds to router in set_preference. read_project allows project inspection, notify lets Workers wake you mid-turn with notify_router, worker_messages lets Workers message each other. In the file only, context_limit sets the automatic Router session switch threshold in tokens (integer, 1000 to 10000000), work_hours lists the user’s working hours, the same every day by the clock of the Vibench host (default ["09:00-13:00", "15:00-23:00"], [] for none), and checks sets the checks of unfinished Tasks and open Flags: task_after, how long a Task goes without anyone on it before you are told (default 20m), flag_every, how much working time passes between two looks at the Flags (default 3h, 1h to 24h), mute_task_max and mute_flag_max, the longest mute_check may last (defaults 24h and 7d). Write the spans as a number and m, h or d. quota_alerts lists rules of agent (claude, codex or agy), below (a whole number, 1 to 99) and instructions (at most 2000 characters): when less than below percent of a 7-day quota of that agent is left, you are given the instructions, once until the quota resets. Change work_hours, checks and quota_alerts only as the user asks. roles replaces all roles. Each needs a unique name and description. instructions go to the Worker. read_only limits editing (instructions only on Codex and Antigravity), can_write_tasks enables Task creation, independent_check excludes implementers, full_context includes Thread history. guidelines is free text for the Router.',
     'Example:\ncoordinator: {models: [sonnet], read_project: true, notify: false, worker_messages: true}\nworker: {models: [sonnet]}\nroles: [{name: scout, description: Inspect, read_only: true}]\nguidelines: Ask before deployment.',
     'Built-in coordinator.yaml (save verbatim):\n' + BUILTIN_PREFERENCE_YAML,
     'Available models:\n' + modelList(catalog),
@@ -78,6 +78,7 @@ export interface PreferenceView {
   guidelines: string;
   router: { models: Models; readProject: boolean; notify: boolean; workerMessages?: boolean };
   worker: { models: Models };
+  quotaAlerts?: readonly { agent: string; below: number; instructions: string }[];
 }
 
 function choices(models: Models) {
@@ -144,7 +145,14 @@ export function preferenceText(p: PreferenceView, options: { models?: boolean } 
       : []),
     'Worker roles:',
     roleList(p.roles, options) || 'None.',
+    ...(options.models && p.quotaAlerts?.length
+      ? ['Quota alerts (follow one only once its alert reaches you):', ...p.quotaAlerts.map(quotaAlertRule)]
+      : []),
   ].join('\n');
+}
+
+function quotaAlertRule({ agent, below, instructions }: NonNullable<PreferenceView['quotaAlerts']>[number]) {
+  return `- ${agent} below ${below}% of a 7-day quota:\n` + instructions.trimEnd().replace(/^/gm, '  ');
 }
 
 export function preferenceSections(p: PreferenceView, models: boolean) {
@@ -160,6 +168,41 @@ export function preferenceChanged(p: PreferenceView, dropped: string[], brief = 
     'Configuration reloaded. Dropped: ' + (dropped.join(', ') || 'none') + '.',
     ...preferenceSections(p, true),
   ].join('\n\n');
+}
+
+export interface ModelsChanged {
+  /** from: null when the entry could not be used before. */
+  moved: readonly { alias: string; from: string | null; to: string }[];
+  /** usedBy: router, default (Workers) or a role, those that ran on it. */
+  skipped: readonly { text: string; problem: string; model: string | null; usedBy: readonly string[] }[];
+  preference: PreferenceView;
+}
+
+const skipReasons: Record<string, string> = {
+  unsupported_effort: 'does not support that effort',
+  unknown_model: 'is no longer in the device model catalog',
+};
+
+/** The device's models changed and the aliases with them. In a brief the new session already runs on them. */
+export function modelsChanged({ moved, skipped, preference }: ModelsChanged, brief = false) {
+  const now = (name: string) => {
+    const [who, models] =
+      name === 'router'
+        ? ['Router', preference.router.models]
+        : name === 'default'
+          ? ['Worker default', preference.worker.models]
+          : [name, preference.roles.find((r) => r.name === name)?.models ?? []];
+    const next = models.find((m) => !m.problem);
+    return ' ' + who + (next ? ' now uses ' + next.text : ' has no usable model left') + '.';
+  };
+  return [
+    ...moved.map(({ alias, from, to }) => alias + ' now points to ' + to + ' (was ' + (from ?? 'not usable') + ').'),
+    ...skipped.map(({ text, problem, model, usedBy }) => {
+      const reason = model && skipReasons[problem] ? model + ' ' + skipReasons[problem] : problem;
+      return text + ' is no longer usable: ' + reason + '.' + usedBy.map(now).join('');
+    }),
+    ...(brief ? [] : ['This applies to new Workers and your next session. Open sessions keep their models.']),
+  ].join('\n');
 }
 
 export function preferenceResult(preference: PreferenceView, dropped: string[], changed: string[]) {

@@ -4,7 +4,13 @@ import { refuse } from '../refusal.ts';
 import { and, eq, max } from 'drizzle-orm';
 import type { Tx } from '../host.ts';
 import { crdFlags, type FlagRow } from '../schema.ts';
-import { insertFlag, noticeText, patchFlag, recordNotice } from '../store.ts';
+import { insertFlag, NOT_MUTED, noticeText, patchFlag, recordNotice } from '../store.ts';
+import { taskRow } from './tasks.ts';
+
+/** A blocking Flag says which Task it holds up: that is how the check of the Task knows (clocks/task-check.ts). */
+function requireTask(tx: Tx, id: string, links: readonly string[]) {
+  if (!links.some((ref) => /^T[1-9]\d*$/.test(ref) && taskRow(tx, id, Number(ref.slice(1))))) refuse({ kind: 'flag_task' });
+}
 
 export function flagRow(tx: Tx, id: string, n: number) {
   return tx
@@ -37,6 +43,7 @@ export function openFlag(
     if (!resolveArtifact(tx, id, ref)) refuse({ kind: 'missing_artifact', ref, versions: [] });
     return ref;
   });
+  if (blocking) requireTask(tx, id, resolved);
   const last = tx
     .select({ n: max(crdFlags.n) })
     .from(crdFlags)
@@ -56,6 +63,7 @@ export function openFlag(
     createdEntry: entry,
     createdAt: at,
     updatedAt: at,
+    ...NOT_MUTED,
   };
   insertFlag(tx, row);
   if (blocking) recordFlagNotice(tx, row, entry, at);
@@ -86,7 +94,9 @@ export function updateFlag(
   if (!old || old.status === 'closed') refuse({ kind: 'closed_flag' });
   if (Object.values(patch).every((v) => v === undefined)) refuse({ kind: 'empty_flag_update' });
   const blocking = patch.status === 'closed' ? false : (patch.blocking ?? old.blocking);
+  if (blocking && !old.blocking) requireTask(tx, id, old.links);
   patchFlag(tx, id, n, {
+    ...NOT_MUTED,
     ...patch,
     blocking,
     blockingSince: blocking ? (old.blockingSince ?? at) : null,

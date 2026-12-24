@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "plan": "index.md",
+  "summary": "Coordinator 里写 opus 已经会用最新版本，Issue 的默认模型却还写死在 5.5，要等 Vibench 发版才换。改成同样跟着最新版本走。",
+  "items": [
+    {
+      "id": "C1",
+      "title": "Issue 的默认模型总用最新版本，不用等发版",
+      "result": "planned",
+      "note": "和 Coordinator 一样：模型页面上先要有这个新模型。",
+      "before": {
+        "text": "12 月 22 日，模型页面上有了 Opus 5.6 和 Sonnet 5.6：\n· 你的 Coordinator：写 opus 的已经在用 5.6\n· Issue 的执行：仍是 Opus 5.5 · xhigh\n· Issue 的整理回报：仍是 Sonnet 5.5"
+      },
+      "after": {
+        "text": "改完以后：\n· Issue 的执行：Opus 5.6 · xhigh\n· Issue 的整理回报：Sonnet 5.6\n\n以后出了 Opus 5.7，模型页面上一有它，下一次执行就用 5.7。已经开着的会话不变。"
+      }
+    },
+    {
+      "id": "C2",
+      "title": "新建 Issue 时能选「跟随最新的 Opus」",
+      "result": "planned",
+      "note": "头一次打开仍先选中你上次用的那个。选过「跟随」以后，每次新建都先选中它；草稿放久了再启动，也用当时最新的。",
+      "before": {
+        "image": "before.png"
+      },
+      "after": {
+        "image": "after.png"
+      }
+    },
+    {
+      "id": "C3",
+      "title": "提示词页也能选「跟随」：执行跟随 Opus，整理回报跟随 Sonnet",
+      "result": "planned",
+      "note": "整理回报的模型，现在只要改过一次就选不回默认，这次一起修好。"
+    },
+    {
+      "id": "C4",
+      "title": "已经存下的具体版本不变，旧草稿也一样",
+      "result": "needs_user",
+      "note": "现有草稿里写着 Opus 5.5 的，分不出是你选的还是默认带上的，都仍用 5.5。若一起换成最新，不用逐个改，但特意选 5.5 的也会变。"
+    },
+    {
+      "id": "C5",
+      "title": "GPT 和 Gemini 没有「跟随最新」可选",
+      "result": "left_out",
+      "note": "Issue 的默认只用到 Opus 和 Sonnet，其他模型仍要选具体版本。"
+    }
+  ]
+}

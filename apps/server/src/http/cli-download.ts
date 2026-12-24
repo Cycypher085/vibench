@@ -1,8 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { DevicePlatform } from '@vibench/protocol';
 import type { Config } from '../config.ts';
 import { AppError } from '../errors.ts';
 import { binaryResponse } from './binary-download.ts';
+import { deviceProgramResponse } from './device-programs.ts';
 
 // The agents' command line, handed out like the dispatcher (dispatcher-download.ts). Its version is the installed
 // one (config.version), or apps/cli/package.json's in a checkout, read when asked rather than imported: the file
@@ -20,18 +22,20 @@ export function cliVersion(config: Config): string | undefined {
   return typeof version === 'string' && version !== '' ? version : undefined;
 }
 
-/** Public artifact boundary; hash and body are of the same file (binary-download.ts). */
-export async function downloadCli(config: Config, method: string): Promise<Response> {
+/** Public artifact boundary; hash and body are of the same file (binary-download.ts). Another platform than the host's: device-programs.ts. */
+export async function downloadCli(config: Config, platform: DevicePlatform, method: string): Promise<Response> {
   const version = cliVersion(config);
   if (version === undefined)
     throw new AppError(404, 'cli_unavailable', 'CLI 不可用：读不到 apps/cli/package.json 里的版本号');
+  const headers = {
+    'Content-Type': 'application/octet-stream',
+    'Content-Disposition': 'attachment; filename="vibench"',
+    'X-Vibench-Cli-Version': version,
+    'Cache-Control': 'no-store',
+  };
+  if (platform !== 'darwin-arm64') return deviceProgramResponse(config, 'cli', platform, version, headers, method);
   try {
-    return await binaryResponse(config.cliBinary ?? DEFAULT_BINARY, {
-      'Content-Type': 'application/octet-stream',
-      'Content-Disposition': 'attachment; filename="vibench"',
-      'X-Vibench-Cli-Version': version,
-      'Cache-Control': 'no-store',
-    }, method);
+    return await binaryResponse(config.cliBinary ?? DEFAULT_BINARY, headers, method);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT')
       throw new AppError(

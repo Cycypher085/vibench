@@ -125,7 +125,10 @@ export function unattended(ctx: AdminContext): UnattendedReport {
       continue;
     }
     if (!s.matches)
-      problems.push(`${service} 的 plist 和这个版本写的不一样：运行 vibench service enable ${service} 重写`);
+      // restart, not enable: enable rewrites the file and leaves the running service with what it was loaded with.
+      problems.push(
+        `${service} 的 plist 和这个版本写的不一样：运行 vibench service restart ${service} 重写并重启${service === 'dispatcher' ? '（会结束进行中的会话，之后自动恢复）' : ''}`,
+      );
     if (s.enabled === false)
       problems.push(`${service} 被 launchctl disable 了，登录后不会启动：运行 vibench service enable ${service}`);
     if (!s.loaded) problems.push(`${service} 没有在运行：运行 vibench service start ${service}`);

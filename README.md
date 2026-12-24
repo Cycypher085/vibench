@@ -17,6 +17,7 @@
 
 <p align="center">
   <a href="#安装与试用">安装与试用</a> ·
+  <a href="https://vibench.dev/discord">Discord 社区</a> ·
   <a href=".github/CONTRIBUTING.md">贡献指南</a> ·
   <a href=".github/SECURITY.md">安全政策</a> ·
   <a href="#许可证">许可证</a>
@@ -58,8 +59,10 @@ Agent 仍会与对应的模型服务商通信。
 
 ### 环境要求
 
-- **设备与系统**：Apple Silicon 芯片的 Mac（macOS 15 或更新）
+- **设备与系统**：Apple Silicon 芯片的 Mac（macOS 15 或更新）。Intel 芯片的 Mac 和 Linux 机器不能单独安装，可以[作为设备接入](kb/docs/multi-device.md)这台 Mac（试用）
 - **Coding Agent**：已登录 [Claude Code](https://docs.anthropic.com/en/docs/claude-code)、[Codex](https://github.com/openai/codex)、Antigravity 中的任意一个
+
+关于收费、设备要求、Agent 订阅和日常使用，请看[常见问题](https://vibench.dev/docs/faq)。
 
 ### 当前状态
 
@@ -82,6 +85,12 @@ process-compose up -D
 ```
 
 更多本地开发说明和模块结构见 [AGENTS.md](AGENTS.md)。
+
+## 社区
+
+欢迎加入 [Vibench 的 Discord 社区](https://vibench.dev/discord)：新版本发布会第一时间在这里通知，也可以和其他用户交流用法、反馈遇到的问题、提出想要的功能。
+
+可以公开复现的问题也欢迎直接提 [GitHub Issue](https://github.com/reorx/vibench/issues)；安全漏洞请按下面「安全」一节私下发邮件。
 
 ## 贡献
 

@@ -90,7 +90,8 @@
 ## 改之前要知道的
 
 - **同一条文案用在几处。** `demo.say` 同时是 09:12 的输入、Thread 的第一条消息、Recap 的第二个起点；`night.1`、`night.4`、`night.4x`、`night.5` 和 `demo.sum`、`demo.next` 也出现在 08:30 卡片之前的记录里。改之前在 `kit.js` 里搜一下编号。Deck 列表里的文字写在 `DECK` 里，不在 `copy.toml`。
-- **`build.py` 直接取了几条文案**：`slots()` 要 `demo.q1.big`、`install.contact`、`hero.agents`，删掉或改名会生成失败。由脚本拼出编号的文案要登记在 `DYNAMIC`，否则会报「没有用到」。
+- **`build.py` 直接取了几条文案**：`slots()` 要 `demo.q1.big`、`install.contact`、`install.copied.link`、`hero.agents`，删掉或改名会生成失败。由脚本拼出编号的文案要登记在 `DYNAMIC`，否则会报「没有用到」。
+- **点「复制」后的 Discord 提示有两份**：`#install` 第 1 步命令下面的 `.copied`，和首屏「开始使用」照它复制的那份。`kit.js` 的复制按钮只显示同一个 `li` 里的那份，复制失败也显示，不自动收起。文案是 `install.copied`，里面的 `{discord}` 由 `slots()` 拼成链接。所有 Discord 入口都写 `https://vibench.dev/discord`，换邀请只改 `../publish/_redirects`。
 - **`T('编号')` 取不到就抛错**，后面的脚本全部不执行，而 `build.py` 不检查这一点。改完要在浏览器里打开看。
 - `copy="编号"` 必须是标签的最后一个属性，标签里面留空。
 - 图标由 `build.py` 按字面搜 `K.lu('名字'` 和 `data-lu="名字"` 收集，名字不能用变量拼。`K.ic('名字')` 用的是产品 CSS 里的图标。

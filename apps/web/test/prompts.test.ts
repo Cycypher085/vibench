@@ -445,8 +445,8 @@ describe('列表页的分组 groupPrompts', () => {
 });
 
 describe('列表页上的说法', () => {
-  it('后续会话的默认 Agent：执行没选是内置默认，其余没选是与执行相同；选了和 AgentPicker 同一种写法 Agent · 模型 · effort', () => {
-    expect(followUpDefaultText(null, 'execute')).toBe('内置默认');
+  it('后续会话的默认 Agent：执行没选是最新的 Opus，其余没选是与执行相同；选了和 AgentPicker 同一种写法 Agent · 模型 · effort', () => {
+    expect(followUpDefaultText(null, 'execute')).toBe('最新的 Opus');
     expect(followUpDefaultText(null, 'review')).toBe('与执行相同');
     expect(followUpDefaultText({ agent: 'claude', model: 'claude-opus-5-5', effort: 'high' }, 'review')).toBe(
       'Claude 订阅 · claude-opus-5-5 · high',

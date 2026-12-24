@@ -80,8 +80,8 @@ export interface PromptPreview {
 
 /**
  * What the side agent that looks for a session's summary file runs on, one per account: Claude
- * only, Codex has no read-only side sessions. claude-sonnet-5-5 without an effort until the user
- * saves their own. GET /api/side-agent-settings and PUT /api/side-agent-settings answer with
+ * only, Codex has no read-only side sessions. sonnet, the newest Sonnet the device has (AgentEntry's
+ * latest), without an effort until the user saves their own. GET /api/side-agent-settings and PUT /api/side-agent-settings answer with
  * `{ settings: SideAgentSettings }`.
  */
 export interface SideAgentSettings {

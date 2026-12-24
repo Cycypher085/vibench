@@ -1,4 +1,4 @@
-import { CircleDot, Plus, Settings, Waypoints } from 'lucide-react';
+import { Plus, Settings } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useEntryState } from '@/app/entry-memory.ts';
@@ -7,6 +7,7 @@ import type { useDeckProjects } from '@/app/queries.ts';
 import { sync } from '@/app/runtime.ts';
 import type { DeckCounts, DeckProject } from '@/lib/api/types.ts';
 import { frequent, projectCells, watchUnread } from '@/lib/deck-shell.ts';
+import { ProjectCounts } from './DeckList.tsx';
 import { ReadNotice } from './ReadNotice.tsx';
 
 type Projects = ReturnType<typeof useDeckProjects>;
@@ -36,30 +37,11 @@ function Cell({
   current: boolean;
   unread: boolean;
 }) {
-  const { waitingCount, routerStopped, openCoordinatorCount, openIssueCount } = counts;
   return (
     <Link className="dk-cell" to={paths.deck(id)} aria-current={current ? 'page' : undefined} title={name}>
       <span className="dk-name">{name}</span>
       <span className="dk-counts">
-        {waitingCount > 0 && (
-          <span
-            title={routerStopped ? '等你处理的事，有 Coordinator 停下了' : '等你处理的事'}
-            className={routerStopped ? 'red' : 'amber'}
-          >
-            <span className={routerStopped ? 'si si-error' : 'si si-waiting_user'} aria-hidden />
-            {waitingCount}
-          </span>
-        )}
-        {openCoordinatorCount > 0 && (
-          <span title="进行中的 Coordinator">
-            <Waypoints size={14} />
-            {openCoordinatorCount}
-          </span>
-        )}
-        <span title="open 的 Issue">
-          <CircleDot size={14} />
-          {openIssueCount}
-        </span>
+        <ProjectCounts counts={counts} />
       </span>
       {unread && <span role="img" aria-label="有新活动" className="dk-dot" />}
     </Link>

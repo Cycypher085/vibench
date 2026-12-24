@@ -281,6 +281,10 @@ for (const [name, strict] of [
         work: { ...demo.work, flags: demo.work.flags.map((each) => ({ ...each, status: 'closed' as const })) },
       }));
       await waitFor(() => expect(router.state.location.search).toBe(''), LONG);
+      // Read to the end: what became of it is said where it is being read.
+      const flag = within(document.body).getByRole('dialog', { name: 'Flag F1' });
+      expect(flag.textContent).toContain('已关闭');
+      await userEvent.click(within(flag).getByRole('button', { name: '关闭详情' }));
 
       await router.navigate(paths.coordinator(ASKING_ID, { target: { kind: 'question', n: 2 } }));
       await within(thread).findByRole('region', { name: 'Question Q2' }, LONG);

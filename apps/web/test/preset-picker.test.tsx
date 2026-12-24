@@ -15,15 +15,17 @@ import { server, sync } from '@/storybook/runtime.ts';
 const body = () => within(document.body);
 
 /**
- * The 模型配置 picker with its list open, on a phone: its four cards two by two, GPT-6.1 Sol high,
- * Opus 5.5 high, GPT-6.1 Sol xhigh and Opus 5.5 max.
+ * The 模型配置 picker with its list open, on a phone: its four cards two by two, 跟随最新的 Opus, GPT-6.1 Sol
+ * high (chosen here, the story ends on 跟随), Opus 5.5 high and GPT-6.1 Sol xhigh.
  */
 async function opened() {
   await page.viewport(390, 844);
   await composeStory(Presets, meta).run();
   const row = await body().findByRole('radiogroup', { name: '模型配置' });
   const picker = within(row.closest<HTMLElement>('[data-agent-picker]')!);
-  await waitFor(() => expect(within(row).getAllByRole('radio')[0]).toBeChecked());
+  const first = within(row).getByRole('radio', { name: SOL_HIGH });
+  await userEvent.click(first);
+  await waitFor(() => expect(first).toBeChecked());
   await userEvent.click(moreBar(picker));
   await picker.findByRole('region', { name: /^全部 preset/ });
   return picker;
@@ -54,24 +56,21 @@ async function openedFurtherDown() {
   return row;
 }
 const SONNET_MEDIUM = 'Claude 订阅 · claude-sonnet-5-5 · medium';
+const OPUS_HIGH = 'Claude 订阅 · claude-opus-5-5 · high';
+const SOL_HIGH = 'Codex · gpt-6.1-sol · high';
 
 test('打开时上次的选择顶替了最后一张：点外层别的卡片只是选中，外层的卡片和位置都不变（live 2026-11-16）', async () => {
   const row = await openedFurtherDown();
   // A desktop keeps one line, 更多 at its end and 全部 on the title line (issue 80 changed only the phone).
   expect(getComputedStyle(row).display).toBe('flex');
   const picker = within(row.closest<HTMLElement>('[data-agent-picker]')!);
-  expect(picker.getByRole('button', { name: '更多，还有 6 个 preset 没露出来' })).toBeVisible();
+  expect(picker.getByRole('button', { name: '更多，还有 7 个 preset 没露出来' })).toBeVisible();
   expect(picker.getByRole('button', { name: '全部 10' })).toBeVisible();
   const opened = cardNames(row);
-  expect(opened).toEqual([
-    'Codex · gpt-6.1-sol · high',
-    'Claude 订阅 · claude-opus-5-5 · high',
-    'Codex · gpt-6.1-sol · xhigh',
-    SONNET_MEDIUM,
-  ]);
+  expect(opened).toEqual(['跟随最新的 Opus', SOL_HIGH, OPUS_HIGH, SONNET_MEDIUM]);
   // As wide as cardWidth counts them, the names stay on one line: every card 42px high.
   for (const card of within(row).getAllByRole('radio')) expect(card.getBoundingClientRect().height).toBe(42);
-  for (const name of ['Codex · gpt-6.1-sol · xhigh', 'Codex · gpt-6.1-sol · high']) {
+  for (const name of [OPUS_HIGH, SOL_HIGH, '跟随最新的 Opus']) {
     await userEvent.click(within(row).getByRole('radio', { name }));
     expect(within(row).getByRole('radio', { name })).toBeChecked();
     expect(cardNames(row)).toEqual(opened);

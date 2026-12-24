@@ -1,0 +1,1 @@
+CREATE INDEX `as_replica_items_said` ON `as_replica_items` (`session_id`,`id`,json_extract("data", '$.text')) WHERE "as_replica_items"."kind" = 'assistant_text';

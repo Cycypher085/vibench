@@ -21,6 +21,7 @@ import {
   type CardFace,
   cardFace,
   cardWidth,
+  currentSelection,
   currentText,
   inOrder,
   modelOf,
@@ -54,7 +55,7 @@ export interface AgentPickerProps {
   value: AgentSelection | null;
   onChange: (value: AgentSelection | null) => void;
   /**
-   * The first card, chosen by null: what it follows (跟随提示词页, 与执行相同), and what that is now,
+   * The first card, chosen by null: what it follows (跟随提示词页, 与执行相同, 跟随最新的 Opus), and what that is now,
    * said on a line under the row while it follows.
    */
   follow?: { label: string; current: AgentSelection | null };
@@ -531,7 +532,7 @@ export function AgentPicker({
       {refining && (
         <AgentPickerDialog
           directory={directory}
-          initial={runs}
+          initial={runs && currentSelection(entries, runs)}
           agents={agents}
           planMode={planMode}
           effortOptional={effortOptional}

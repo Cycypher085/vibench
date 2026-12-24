@@ -1,5 +1,12 @@
-export const BUILTIN_PREFERENCE_YAML = `coordinator: { models: [sonnet, sol/medium, gemini-neon/medium, gemini-hydrogen/high], read_project: false, notify: false, worker_messages: true }
-worker: { models: [sonnet, sol/medium, gemini-neon/medium, gemini-hydrogen/high] }
+/** In two parts, so that the file of the setup guide can say more under `coordinator`. */
+export const BUILTIN_PREFERENCE = {
+  coordinator: `coordinator:
+  models: [sonnet, sol/medium, gemini-neon/medium, gemini-hydrogen/high]
+  read_project: false
+  notify: false
+  worker_messages: true
+`,
+  rest: `worker: { models: [sonnet, sol/medium, gemini-neon/medium, gemini-hydrogen/high] }
 roles:
   - name: plan
     description: Discuss and write the tech plan.
@@ -17,15 +24,12 @@ roles:
   - name: develop
     description: General code writing.
     models: [astra/medium, opus/high, sonnet/high, sol/high, gemini-neon/medium, gemini-hydrogen/high]
-    instructions: &evidence When a visible change has no page or document to open, submit one file comparing before and after.
   - name: ui-develop
     description: Replaces develop when the work is mostly UI.
     models: [opus/high, astra/medium, gemini-neon/medium, gemini-hydrogen/high]
-    instructions: *evidence
   - name: core-develop
     description: Difficult or core work, and refactoring.
     models: [astra/high, opus/xhigh, gemini-neon/high, gemini-hydrogen/high]
-    instructions: *evidence
   - name: review
     description: Review code when a Worker's result is not convincing. Use a different model from the one that did the work.
     models: [opus/high, astra/high, sonnet/high, sol/high, gemini-hydrogen/high, gemini-neon/high]
@@ -37,4 +41,7 @@ roles:
   - name: chore
     description: Odd jobs such as releases and disk cleanup.
     models: [sonnet/high, sol/high, gemini-hydrogen/high, gemini-neon/medium]
-`;
+`,
+};
+
+export const BUILTIN_PREFERENCE_YAML = BUILTIN_PREFERENCE.coordinator + BUILTIN_PREFERENCE.rest;

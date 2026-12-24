@@ -555,9 +555,18 @@ function evaluateDiff(
   };
 }
 
-function renderManualUnknownGuide(id: PermissionId): string {
+/** Local network once the App's own state can be read: only the old identity is left unknown. */
+const LOCAL_NETWORK_GUIDE: Record<Exclude<PermissionStatus, 'unknown'>, string> = {
+  granted: 'Vibench.app 已允许，不用处理。',
+  denied:
+    'Vibench.app 之前选过「不允许」，macOS 不会再弹框。如需访问局域网，请到「系统设置 → 隐私与安全性 → 本地网络」打开 Vibench 的开关。',
+  not_determined: 'Vibench.app 还没有选过，第一次访问局域网时 macOS 会弹框，请点「允许」。',
+};
+
+function renderManualUnknownGuide(id: PermissionId, appStatus: PermissionStatus): string {
   switch (id) {
     case 'local_network':
+      if (appStatus !== 'unknown') return `  - 本地网络：旧身份的授权查不到；${LOCAL_NETWORK_GUIDE[appStatus]}`;
       return '  - 本地网络：macOS 不允许自动查询授权结果，也不能凭 errno 65（No route to host）判定；如需访问局域网，请到「系统设置 → 隐私与安全性 → 本地网络」手动核对。';
     case 'developer_tools':
       return '  - 开发者工具：macOS 不允许自动查询授权结果；如需使用，请到「系统设置 → 隐私与安全性 → 开发者工具」手动核对。';
@@ -599,7 +608,7 @@ function renderCheckSummary(
 
   if (diff.unknownIds.length > 0) {
     lines.push('', '无法自动核对的项（手动核对说明）：');
-    for (const id of diff.unknownIds) lines.push(renderManualUnknownGuide(id));
+    for (const id of diff.unknownIds) lines.push(renderManualUnknownGuide(id, statusOf(newCheck, id)));
   }
 
   lines.push('', 'Agent 配置可读性（独立核对）：');
@@ -632,6 +641,7 @@ function renderCheckSummary(
 function renderOutcomeGuidance(
   ctx: AdminContext,
   id: PermissionId,
+  appStatus: PermissionStatus,
   outcome: PermissionResult['outcome'],
   timedOut: boolean,
 ): void {
@@ -676,7 +686,7 @@ function renderOutcomeGuidance(
     );
   } else if (id === 'accessibility') {
     ctx.io.out('已发起「辅助功能」授权请求，请在系统弹窗或「系统设置 → 隐私与安全性 → 辅助功能」中打开 Vibench 的开关。\n');
-  } else if (id === 'local_network') {
+  } else if (id === 'local_network' && appStatus === 'unknown') {
     ctx.io.out('已发起一次局域网连接以触发「本地网络」授权框。系统不允许查询结果，也不能凭 errno 65 判定，请确认弹窗已允许或到系统设置手动核对。\n');
   } else {
     ctx.io.out(`已发起「${label}」授权请求，请在系统弹窗中点击「允许」。\n`);
@@ -985,7 +995,7 @@ export async function useAppCommand(ctx: AdminContext, options: UseAppOptions = 
       if (result.outcome === 'screen_locked') {
         throw new Error('当前 Mac 处于锁屏状态，无法发起授权请求。请解锁后再运行，原服务和 plist 保持不变。');
       }
-      renderOutcomeGuidance(ctx, chosenId, result.outcome, result.timedOut);
+      renderOutcomeGuidance(ctx, chosenId, statusOf(newCheck, chosenId), result.outcome, result.timedOut);
       if (result.outcome === 'prompted' || result.outcome === 'settings_opened') {
         const after = (await ctx.io.ask('处理完后按回车重新检查（输入 q 取消）：')).trim().toLowerCase();
         if (after === 'q' || after === 'quit' || after === 'cancel') {

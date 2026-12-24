@@ -6,13 +6,17 @@ import {
   questionGroup,
   routerCall,
   routerReply,
+  systemEvent,
+  task,
   userAnswers,
   userSays,
   worker,
   workerReply,
   workerTaskOp,
+  workerWrite,
 } from '../coordinator/build.ts';
 import { type DemoCoordinator, freshCoordinator } from '../coordinator/home-demo.ts';
+import { demoAnswer, type WorkDemo } from '../coordinator/work-demo.ts';
 import { coordinatorWorld } from './coordinators.ts';
 
 // A Coordinator with Questions waiting, for the stories of answering them. The Thread is long: the
@@ -211,6 +215,25 @@ export function groupedCoordinator(reply = PLAN_REPLY): DemoCoordinator {
 
 export const groupedWorld = () => coordinatorWorld({ coordinators: [groupedCoordinator()] });
 
+/** The Task the Worker had in hand when its three Questions were asked. */
+export const PLAN_TASK = '后台和 Agent 都能下载安装包';
+export const PLAN_NOTE = '先上后台，Agent 的命令下周再说。';
+
+/** The same two groups to look back at, that Task beside them; `answered`: the Worker's three already are. */
+export function lookBackWorld({ answered = false } = {}) {
+  const record = groupedCoordinator();
+  const { work } = record.demo;
+  work.tasks = [task(1, PLAN_TASK, { status: 'doing', workers: [PLANNER], createdAt: AT, statusSince: AT })];
+  if (answered) {
+    const answers = [
+      { n: 1, option: '后台和 Agent 都做' },
+      { n: 2, option: '不要', text: '上线后再看' },
+    ];
+    record.demo = demoAnswer(record.demo, work.questions[0]!.askedEntry, answers, PLAN_NOTE);
+  }
+  return coordinatorWorld({ coordinators: [record] });
+}
+
 /**
  * The long Thread after its first Question was answered, before there were groups: the answer is an
  * entry of the old shape, in the last turn's bubble. Q2 to Q4 still wait.
@@ -230,3 +253,109 @@ function answeredCoordinator(): DemoCoordinator {
 }
 
 export const answeredWorld = () => coordinatorWorld({ coordinators: [answeredCoordinator()] });
+
+// A Worker proposed three Questions with its reply and the Coordinator has not sent them yet
+// (kb/plans/2026-12-21-worker-questions-and-artifact-loop/worker-questions.md): they stand under the reply and in
+// the left column, read only, and nothing waits for the user. `releaseProposed` sends them as the Coordinator
+// does after the reminder: a group like any other, opened on the answer panel.
+
+export const PROPOSING_ID = 'crd_proposing';
+export const DESIGNER = 'home-layout';
+export const PROPOSED = ['首页先放哪一版？', '搜索框放在顶栏还是正文？', '空状态要不要插图？'];
+const PROPOSED_IDS = ['Q1', 'Q2', 'Q3'];
+const PROPOSING_REPLY = '两版首页布局都做好了。有三处要你定，我提成了 Q1–Q3，定了再细化。';
+/** The `propose_questions` call: the Questions' `proposedEntry`. */
+const PROPOSE_CALL = 3;
+const PROPOSING_REPLY_SEQ = 4;
+
+export function proposingCoordinator(): DemoCoordinator {
+  const where = { project: 'vibench', device: 'Atlas', cwd: '~/code/vibench' };
+  const record = freshCoordinator(PROPOSING_ID, 'p-vibench', 'dev_local', where, new Date(at(30)));
+  const reply = workerReply(PROPOSING_REPLY_SEQ, at(10), DESIGNER, PROPOSING_REPLY, { inBatch: 2 });
+  if (reply.kind !== 'worker.turn_end') throw new Error('a Worker reply is a turn end');
+  const entries: CoordinatorEntryVNext[] = [
+    userSays(1, at(1), '首页出两版布局，要我定的提成题', 1),
+    routerReply(2, at(2), 1, `交给 ${DESIGNER} 了。`),
+    workerWrite(PROPOSE_CALL, at(9), DESIGNER, 'propose_questions', {}, 'Proposed Q1, Q2, Q3.', PROPOSED_IDS),
+    { ...reply, content: { ...reply.content, proposed: PROPOSED_IDS }, links: PROPOSED_IDS },
+    routerReply(5, at(11), 2, `${DESIGNER} 交了两版布局，先看它提的三道题和已有的决定有没有冲突。`),
+  ];
+  const choose = (names: [string, string], impact: string) => ({
+    options: [{ name: names[0], description: `${names[0]}，改动小` }, { name: names[1] }],
+    recommend: names[0],
+    impact,
+  });
+  const questions = questionGroup(
+    1,
+    {
+      askedEntry: PROPOSE_CALL,
+      proposedEntry: PROPOSE_CALL,
+      status: 'proposed',
+      forWorker: DESIGNER,
+      links: [DESIGNER],
+      createdAt: at(9),
+      statusSince: at(9),
+    },
+    [
+      [PROPOSED[0]!, choose(['A 版：卡片', 'B 版：列表'], '决定接下来细化哪一版。')],
+      [PROPOSED[1]!, choose(['顶栏', '正文'], '顶栏的高度和手机上的折叠。')],
+      [PROPOSED[2]!, choose(['不要', '要'], '要的话还得出一张图。')],
+    ],
+  );
+  const session = itemsOf(`as_${DESIGNER}`);
+  return {
+    ...record,
+    script: 'none',
+    demo: {
+      ...record.demo,
+      sessions: {
+        [`as_${DESIGNER}`]: [
+          session.input(at(3), '出两版首页布局'),
+          session.text(at(10), PROPOSING_REPLY),
+          session.end(at(10)),
+        ],
+      },
+      work: {
+        ...record.demo.work,
+        title: '首页布局',
+        status: { goal: null, summary: null, next: null, updatedAt: null },
+        workers: [worker(DESIGNER, idle(at(10)), { role: 'design' })],
+        questions,
+        entries,
+        blocks: [
+          { n: 1, state: 'done' },
+          { n: 2, state: 'done' },
+        ],
+      },
+    },
+  };
+}
+
+export const proposingWorld = () => coordinatorWorld({ coordinators: [proposingCoordinator()] });
+
+/** The Coordinator, reminded, sends all three as one group in its next turn. */
+export function releaseProposed(work: WorkDemo['work']): WorkDemo['work'] {
+  const seq = work.entries.length + 1;
+  const ask = seq + 1;
+  return {
+    ...work,
+    questions: work.questions.map((each) =>
+      each.status === 'proposed'
+        ? {
+            ...each,
+            status: 'open',
+            askedEntry: ask,
+            statusSince: at(12),
+            links: [DESIGNER, `E:${PROPOSING_REPLY_SEQ}`],
+          }
+        : each,
+    ),
+    entries: [
+      ...work.entries,
+      systemEvent(seq, at(12), { event: 'proposal_reminder' }, 3, PROPOSED_IDS),
+      routerCall(ask, at(12), 3, 'ask_user', { release: PROPOSED_IDS }, PROPOSED_IDS),
+      routerReply(ask + 1, at(12), 3, `把 ${DESIGNER} 提的三道题发给你了。`),
+    ],
+    blocks: [...work.blocks, { n: 3, state: 'done' }],
+  };
+}

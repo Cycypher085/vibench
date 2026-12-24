@@ -134,3 +134,29 @@ test('D5 lifecycle messages are forwarded unchanged', async () => {
   await session.stop();
   expect(events.find(e => e.type === 'message')).toEqual({ type: 'message', message });
 });
+
+// claude counts its thinking tokens every fraction of a second; nothing shows them, and each one passed on is written,
+// synced and pushed (kb/plans/2026-12-22-server-speed.md「戊」).
+test('D9 a count of thinking tokens is not passed on; its session id, the receipts and the messages after it are', async () => {
+  const { sdk, session, events, forwarded } = await setup();
+  const thinking = (session_id: string) => ({
+    type: 'system', subtype: 'thinking_tokens', estimated_tokens: 50, estimated_tokens_delta: 50, uuid: 'count', session_id,
+  } as unknown as SDKMessage);
+  let accepted = false;
+  const sent = session.send('think first').then(() => { accepted = true; }, error => error);
+  await sdk.received(1);
+  const queued = lifecycle(sdk.inputs[0]!.uuid!);
+  const other = { type: 'system', subtype: 'status', status: 'requesting', uuid: 'after', session_id: 'moved' } as unknown as SDKMessage;
+  sdk.emit(thinking('native'));
+  sdk.emit(queued);
+  sdk.emit(thinking('moved'));
+  sdk.emit(other);
+  await forwarded(messages => messages.some(m => m.uuid === 'after'));
+  await session.stop();
+  await sent;
+  expect(accepted).toBe(true);
+  const passed = events.flatMap(e => e.type === 'message' ? [(e.message as { uuid: string }).uuid]
+    : e.type === 'agent_session_changed' ? [e.agentSessionId] : []);
+  expect(passed.slice(-3)).toEqual(['event-id', 'moved', 'after']);
+  expect(passed).not.toContain('count');
+});

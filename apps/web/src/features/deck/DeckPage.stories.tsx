@@ -1,15 +1,20 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { paths } from '@/app/paths.ts';
-import { questionGroup, routerCall, worker, working } from '@/storybook/coordinator/build.ts';
+import { COMMUNITY_URL } from '@/components/community.tsx';
+import { flag, questionGroup, routerCall, worker, working } from '@/storybook/coordinator/build.ts';
 import { freshCoordinator } from '@/storybook/coordinator/home-demo.ts';
 import { holdFile } from '@/storybook/fake-server/files.ts';
 import { guideOf } from '@/storybook/fake-server/setup-guide.ts';
 import { agentDirectory, agentPresets, ago, issue, project, session, world } from '@/storybook/fixtures.ts';
 import { storyRouter } from '@/storybook/route.ts';
+import { DECK_WAITS_KEY } from '@/lib/deck-waits.ts';
 import { queryKeys } from '@/lib/query-keys.ts';
+import { readsAndEditsMarkdown, showsAttachmentsInPlace, withAttachments } from '@/storybook/issue-markdown.ts';
 import { queryClient, server } from '@/storybook/runtime.ts';
+import { shortcut } from '@/storybook/shortcut.ts';
 import { coordinatorWorld } from '@/storybook/scenes/coordinators.ts';
+import { alerting } from '@/storybook/scenes/quota-alerts.ts';
 import { DeckPage } from './DeckPage.tsx';
 
 const selected = 'p-vibench';
@@ -287,6 +292,96 @@ export const All: Story = {
   },
 };
 
+/** Another project's Coordinator, with what has waited longest and what came last. */
+const reading = freshCoordinator(
+  'c-toc',
+  'p-notes',
+  'dev_local',
+  { project: 'notes-site', device: 'Atlas', cwd: '~/code/notes-site' },
+  new Date(fromSearch(-1440)),
+);
+reading.demo.work.title = '目录跟随阅读进度';
+reading.demo.work.flags = [
+  flag(1, '线上的旧文章没有小节标题', { blocking: true, createdAt: fromSearch(-1440) }),
+  flag(2, '字体的授权快到期了，要你续', { blocking: true, createdAt: fromSearch(100) }),
+];
+const waitsWorld = { ...populated, coordinators: [...populated.coordinators!, reading] };
+
+/** 「等你处理」: its rows by their label or title, and its groups by all their names say. */
+function waitParts(section: HTMLElement) {
+  const list = within(section);
+  const text = (selector: string, within: Element = section) =>
+    [...within.querySelectorAll(selector)].map((each) => each.textContent);
+  return {
+    rows: () => text('.row .t1'),
+    groups: () => text('.dk-wait-fold > :is(.nm, .n, .pj)'),
+    group: () => list.getByRole('button', { name: '按 Coordinator 分组' }),
+    order: () => list.getByRole('button', { name: /^换成/ }),
+    fold: (name: RegExp) => list.getByRole('button', { name }),
+  };
+}
+
+export const Waits: Story = {
+  name: '等你处理：按 Coordinator 分组、换先后，去工作页再后退都还在',
+  parameters: { world: waitsWorld },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const find = async () => waitParts(await canvas.findByRole('region', { name: '等你处理' }));
+    const waits = await find();
+    await waitFor(() => expect(waits.rows().at(-1)).toMatch(/^F2字体/));
+    const longest = waits.rows();
+    await expect(longest[0]).toMatch(/^F1线上/);
+    await expect(waits.group()).toHaveAttribute('aria-pressed', 'false');
+
+    // The hint is above, off the list, and goes once the button is pressed.
+    await userEvent.hover(waits.order());
+    const hint = await waitFor(() => {
+      const shown = document.querySelector('.crd.tip');
+      expect(shown).toHaveTextContent('换成从新到旧');
+      return shown!;
+    });
+    await expect(hint.getBoundingClientRect().bottom).toBeLessThanOrEqual(waits.order().getBoundingClientRect().top);
+    await userEvent.click(waits.order());
+    await waitFor(() => expect(document.querySelector('.crd.tip')).toBeNull());
+    await expect(waits.rows()).toEqual(longest.toReversed());
+    await expect(waits.order()).toHaveAccessibleName('换成从旧到新');
+    await expect(waits.order()).toHaveFocus();
+
+    // The project of what came last is not first for it: they stand by name.
+    await userEvent.click(waits.group());
+    await expect(waits.group()).toHaveAttribute('aria-pressed', 'true');
+    const newest = ['目录跟随阅读进度', 'notes-site', 'Issue 全文搜索', 'vibench', 'Dispatcher 进程登记重构', 'vibench'];
+    await expect(waits.groups()).toEqual(newest);
+    await expect(waits.rows().slice(0, 2)).toEqual([longest.at(-1), longest[0]]);
+    await userEvent.click(waits.order());
+    await expect(waits.groups()).toEqual([...newest.slice(0, 2), ...newest.slice(4), ...newest.slice(2, 4)]);
+    await expect(waits.rows().slice(0, 2)).toEqual([longest[0], longest.at(-1)]);
+    await expect(JSON.parse(localStorage.getItem(DECK_WAITS_KEY)!)).toEqual({ group: true, order: 'old' });
+
+    // A group's name has no hint, not even the browser's.
+    await expect(waits.fold(/^目录跟随/)).not.toHaveAttribute('title');
+    await userEvent.click(waits.fold(/^目录跟随/));
+    await expect(waits.groups().slice(0, 3)).toEqual(['目录跟随阅读进度', '· 2', 'notes-site']);
+    await expect(waits.rows()).toHaveLength(longest.length - 2);
+
+    await userEvent.click(within(canvasElement).getByRole('link', { name: /Q2–Q3/ }));
+    await waitFor(() => expect(storyRouter.current!.state.location.pathname).toBe(paths.coordinator('c-search')));
+    await storyRouter.current!.navigate(-1);
+    const back = await find();
+    await waitFor(() => expect(back.groups().slice(0, 3)).toEqual(['目录跟随阅读进度', '· 2', 'notes-site']));
+  },
+};
+
+export const WaitsOfProject: Story = {
+  name: '等你处理：选了一个 Project，组名右边不写 Project',
+  parameters: { url: paths.deck(selected), world: waitsWorld },
+  beforeEach: () => localStorage.setItem(DECK_WAITS_KEY, '{"group":true,"order":"old"}'),
+  play: async ({ canvasElement }) => {
+    const waits = waitParts(await within(canvasElement).findByRole('region', { name: '等你处理' }));
+    await waitFor(() => expect(waits.groups()).toEqual(['Dispatcher 进程登记重构', 'Issue 全文搜索']));
+  },
+};
+
 export const Project: Story = {
   name: '选中项目，带两个 Issue 开工',
   parameters: { url: paths.deck(selected) },
@@ -551,6 +646,26 @@ export const Drawer: Story = {
   },
 };
 
+export const DrawerMarkdown: Story = {
+  name: '抽屉里描述和评论按 Markdown 画，点描述改原文',
+  parameters: { url: paths.deck(selected) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: /^打开 #236 / }));
+    await readsAndEditsMarkdown(await canvas.findByRole('dialog', { name: 'Issue 详情' }));
+  },
+};
+
+export const DrawerAttachments: Story = {
+  name: '抽屉里描述引用的附件：图片画在原处，其他文件是标签，点开看，点文字改原文',
+  parameters: { url: paths.deck(selected), world: withAttachments(populated, 'i236') },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: /^打开 #236 / }));
+    await showsAttachmentsInPlace(await canvas.findByRole('dialog', { name: 'Issue 详情' }));
+  },
+};
+
 export const DrawerDependencies: Story = {
   name: '编辑正文时按编号添加依赖，取消正文后仍可撤销依赖',
   parameters: { url: paths.deck(selected) },
@@ -657,6 +772,207 @@ export const Menu: Story = {
     await waitFor(() => expect(trigger).toHaveFocus());
     await userEvent.keyboard('{Enter}');
     await expect(await canvas.findByRole('menuitem', { name: '退出登录' })).toBeVisible();
+    const items = canvas.getAllByRole('menuitem');
+    const community = canvas.getByRole('menuitem', { name: /^Discord 社区/ });
+    await expect(community).toHaveAttribute('href', COMMUNITY_URL);
+    await expect(community).toHaveAttribute('target', '_blank');
+    await expect(items.indexOf(community)).toBe(items.indexOf(canvas.getByRole('menuitem', { name: '反馈问题' })) - 1);
+  },
+};
+
+export const CmdBar: Story = {
+  name: '⌘K：换 tab 时一个都不动，排序、分组和类型记着，退格回到「全部」，Esc 回到写了一半的字，Enter 去答题；⌘P 去 Project，⌘O 到输入框',
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(document.body);
+    const input = await canvas.findByRole('textbox', { name: '写一句话开工，或者记成 Issue' });
+    await userEvent.type(input, '写到一半');
+    const bar = (name: string) => page.findByRole('dialog', { name });
+    const rows = () => page.getAllByRole('option').map((row) => row.querySelector('.nm')!.textContent);
+
+    await expect(await shortcut('k')).toBe(true);
+    const waits = within(await bar('等你处理'));
+    await expect(waits.getByRole('combobox')).toHaveFocus();
+    const tabs = () => waits.getAllByRole('tab');
+    await expect(tabs().map((tab) => tab.textContent)).toEqual(['全部3', 'Questions1', 'Flags1', 'Artifacts0']);
+    const places = () => tabs().map((tab) => [tab.getBoundingClientRect().x, tab.getBoundingClientRect().width]);
+    const before = places();
+    const chosen = () => tabs().findIndex((tab) => tab.ariaSelected === 'true');
+    for (const at of [1, 2, 3, 0]) {
+      await userEvent.keyboard('{Tab}');
+      await expect(chosen()).toBe(at);
+      await expect(places()).toEqual(before);
+    }
+    const newest = rows();
+    await expect(await shortcut('.')).toBe(true);
+    await expect(rows()).toEqual([...newest].reverse());
+    await expect(await shortcut('g')).toBe(true);
+    await expect(waits.getByRole('group', { name: 'Issue 全文搜索' })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(page.queryByRole('dialog')).toBeNull());
+    await expect(input).toHaveFocus();
+    await expect(input).toHaveValue('写到一半');
+
+    await shortcut('k');
+    const again = within(await bar('等你处理'));
+    await expect(again.getByRole('button', { name: '从旧到新' })).toBeVisible();
+    await expect(again.getByRole('button', { name: '按 Coordinator 分组' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Left on Flags, it opens on them, and says so where the words go; Backspace is the way back to all.
+    await userEvent.keyboard('{Tab}{Tab}{Escape}');
+    await waitFor(() => expect(page.queryByRole('dialog')).toBeNull());
+    await shortcut('k');
+    const flags = within(await bar('等你处理'));
+    await expect(flags.getByRole('tab', { selected: true })).toHaveTextContent('Flags');
+    await expect(flags.getByRole('combobox', { name: '在 Flags 里找等你处理的事' })).toHaveFocus();
+    await userEvent.keyboard('{Backspace}');
+    await expect(flags.getByRole('tab', { selected: true })).toHaveTextContent('全部');
+    await expect(flags.getByRole('combobox', { name: '找等你处理的事' })).toHaveFocus();
+
+    // Another key of the bar takes its place.
+    await shortcut('p');
+    await bar('Project');
+    await userEvent.keyboard('notes{Enter}');
+    await waitFor(() => expect(storyRouter.current!.state.location.pathname).toBe(paths.deck('p-notes')));
+    await expect(page.queryByRole('dialog')).toBeNull();
+    await expect(await shortcut('o')).toBe(true);
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: '写一句话开工，或者记成 Issue' })).toHaveFocus());
+    // Not here: the browser's own find.
+    await expect(await shortcut('f')).toBe(false);
+
+    await shortcut('k');
+    await bar('等你处理');
+    await userEvent.keyboard('分词{Enter}');
+    await expect(await canvas.findByRole('region', { name: '回答问题' }, { timeout: 4000 })).toBeVisible();
+  },
+};
+
+/** One nobody works on, and one that only looks so: it waits for a reminder. */
+const quiet = (id: string, title: string, minutes: number) => {
+  const row = freshCoordinator(
+    id,
+    selected,
+    'dev_local',
+    { project: 'vibench', device: 'Atlas', cwd: '~/code/vibench' },
+    new Date(fromSearch(minutes)),
+  );
+  row.script = 'none';
+  row.demo.work.title = title;
+  // Ended now: 最近结束的 lists the last seven days.
+  row.demo.now = new Date();
+  return row;
+};
+const reminded = quiet('c-ci', '等 CI 修好再合并', -200);
+reminded.demo.reminders = [
+  { id: 'R1', dueAt: '2026-12-23T01:30:00.000Z', text: '看 CI 修好没有', createdAt: reminded.createdAt },
+];
+
+export const EndRow: Story = {
+  name: '在列表里结束：没在做事的直接结束，留在原处能重新打开；会打断事情的先确认',
+  parameters: {
+    url: paths.deck(),
+    world: { ...populated, coordinators: [...populated.coordinators!, quiet('c-docs', '整理 API 文档', -100), reminded] },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const list = within(await canvas.findByRole('region', { name: '进行中的 Coordinator' }));
+    const more = (title: string) => list.findByRole('button', { name: `「${title}」的操作` });
+    const titles = () => list.getAllByRole('link').map((row) => row.getAttribute('title'));
+    const ends = () => server.coordinatorWrites.filter(({ call }) => call === 'end').map(({ id }) => id);
+    const chooseEnd = async (title: string) => {
+      (await more(title)).focus();
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(canvas.getByRole('menuitem', { name: '结束' })).toHaveFocus());
+      await userEvent.keyboard('{Enter}');
+    };
+
+    // By the keyboard alone: the focus goes from ⋯ to 重新打开 in the same place, and back.
+    await more('整理 API 文档');
+    const before = titles();
+    const row = list.getByRole('link', { name: /整理 API 文档/ });
+    await chooseEnd('整理 API 文档');
+    const again = await list.findByRole('button', { name: '重新打开' });
+    await waitFor(() => expect(again).toHaveFocus());
+    await expect(row).toHaveTextContent('刚刚结束');
+    await expect(titles()).toEqual(before);
+    await expect(ends()).toEqual(['c-docs']);
+    await userEvent.keyboard('{Enter}');
+    await waitFor(async () => expect(await more('整理 API 文档')).toHaveFocus());
+    await expect(row).not.toHaveTextContent('刚刚结束');
+    await expect(titles()).toEqual(before);
+
+    await chooseEnd('搜索的性能基线');
+    const asked = await canvas.findByRole('dialog', { name: '结束「搜索的性能基线」？' });
+    await expect(asked).toHaveTextContent('还有 1 个 Worker 在工作，会被停下：bench。');
+    await waitFor(() => expect(within(asked).getByRole('button', { name: '结束' })).toHaveFocus());
+    await userEvent.tab({ shift: true });
+    await expect(within(asked).getByRole('button', { name: '取消' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(async () => expect(await more('搜索的性能基线')).toHaveFocus());
+    await expect(canvas.queryByRole('dialog')).toBeNull();
+
+    // What it is doing cannot be read: it is not ended, and says why.
+    server.world.answers.getCoordinator = { fail: { status: 500, code: 'internal_error', message: '服务器出错' } };
+    await chooseEnd('等 CI 修好再合并');
+    await expect(await list.findByRole('alert')).toHaveTextContent('结束没成功：服务器出错');
+    delete server.world.answers.getCoordinator;
+    await chooseEnd('等 CI 修好再合并');
+    await expect(await canvas.findByRole('dialog')).toHaveTextContent(/的提醒不会响：「看 CI 修好没有」/);
+    await expect(list.queryByRole('alert')).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull());
+    await expect(titles()).toEqual(before);
+    await expect(ends()).toEqual(['c-docs']);
+  },
+};
+
+export const QuotaAlerts: Story = {
+  name: '在列表里关掉、打开额度提醒；配置里没有规则的没有这一项',
+  parameters: {
+    url: paths.deck(),
+    world: {
+      ...populated,
+      coordinators: [
+        ...populated.coordinators!,
+        alerting(quiet('c-docs', '整理 API 文档', -100)),
+        quiet('c-plain', '更新依赖', -120),
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const list = within(await canvas.findByRole('region', { name: '进行中的 Coordinator' }));
+    const items = async (title: string) => {
+      const more = await list.findByRole('button', { name: `「${title}」的操作` });
+      more.focus();
+      await userEvent.keyboard('{Enter}');
+      return (await canvas.findAllByRole('menuitem')).map((item) => item.textContent);
+    };
+    const closed = () => waitFor(() => expect(canvas.queryByRole('menu')).toBeNull());
+    const choose = async (name: string) => {
+      await userEvent.click(canvas.getByRole('menuitem', { name }));
+      await closed();
+    };
+    const sent = () => server.coordinatorWrites.map(({ call, id, quotaAlerts }) => ({ call, id, quotaAlerts }));
+
+    await expect(await items('更新依赖')).toEqual(['结束']);
+    await userEvent.keyboard('{Escape}');
+    await closed();
+
+    await expect(await items('整理 API 文档')).toEqual(['关闭额度提醒', '结束']);
+    await choose('关闭额度提醒');
+    await waitFor(() => expect(sent()).toEqual([{ call: 'update', id: 'c-docs', quotaAlerts: false }]));
+    await waitFor(async () => {
+      const shown = await items('整理 API 文档');
+      if (shown[0] !== '打开额度提醒') await userEvent.keyboard('{Escape}');
+      expect(shown).toEqual(['打开额度提醒', '结束']);
+    });
+
+    server.world.answers.updateCoordinator = { fail: { status: 500, code: 'internal_error', message: '服务器出错' } };
+    await choose('打开额度提醒');
+    await expect(await list.findByRole('alert')).toHaveTextContent('打开额度提醒没成功：服务器出错');
+    delete server.world.answers.updateCoordinator;
+    await expect(await items('整理 API 文档')).toEqual(['打开额度提醒', '结束']);
   },
 };
 

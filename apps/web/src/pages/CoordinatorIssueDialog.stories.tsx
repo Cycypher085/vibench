@@ -6,8 +6,11 @@ import { paths } from '@/app/paths.ts';
 import { itemsOf } from '@/storybook/coordinator/build.ts';
 import { holdFile } from '@/storybook/fake-server/files.ts';
 import { session } from '@/storybook/fixtures.ts';
+import { readsAndEditsMarkdown, showsAttachmentsInPlace, withAttachments } from '@/storybook/issue-markdown.ts';
 import { storyRouter } from '@/storybook/route.ts';
+import { artifacts } from '@/storybook/runtime.ts';
 import { ISSUES_ID, issuesWorld } from '@/storybook/scenes/coordinator-issues.ts';
+import { PreviewLoader } from '@/lib/tunnel/preview.ts';
 import { CoordinatorsPage } from './CoordinatorsPage.tsx';
 
 function dialogWorld() {
@@ -147,6 +150,74 @@ export const Desktop: Story = {
     await userEvent.click(await within(await dialog()).findByRole('button', { name: 'guide' }));
     await waitFor(() => expect(location().search).toBe('?worker=guide'));
     expect(location().state?.layers).toBeUndefined();
+  },
+};
+
+export const Markdown: Story = {
+  name: '弹窗里描述和评论按 Markdown 画，点描述改原文',
+  globals: { viewport: { value: 'wide', isRotated: false } },
+  play: async () => readsAndEditsMarkdown(await dialog()),
+};
+
+export const Attachments: Story = {
+  name: '弹窗里描述引用的附件：图片画在原处，其他文件是标签，点开看，点文字改原文',
+  globals: { viewport: { value: 'wide', isRotated: false } },
+  parameters: { world: withAttachments(dialogWorld(), 'iss_123') },
+  play: async () => showsAttachmentsInPlace(await dialog()),
+};
+
+// The tunnel's reads wait until the story lets them go.
+const tunnel = { open: () => {} };
+const unread = () => {
+  throw new Error('nothing is downloaded here');
+};
+const sample = { mime: 'image/png', width: 720, height: 480 };
+
+export const AttachmentsHosted: Story = {
+  name: '托管页面的手机上：图片经隧道读，读到之前留好位置，太大的是标签',
+  parameters: {
+    world: withAttachments(dialogWorld(), 'iss_123', '![[截图.png]]\n\n原图 ![[原图.png]]\n\n下一段', [
+      { ...sample, name: '截图.png', size: 2051 },
+      { ...sample, name: '原图.png', size: 11 * 1024 * 1024 },
+    ]),
+  },
+  beforeEach: () => {
+    const opened = new Promise<void>((resolve) => (tunnel.open = resolve));
+    artifacts.access = {
+      kind: 'tunnel',
+      previews: new PreviewLoader({
+        fetch: async (address, init) => {
+          await opened;
+          return fetch(address, init);
+        },
+        createObjectURL: (blob) => URL.createObjectURL(blob),
+        revokeObjectURL: (address) => URL.revokeObjectURL(address),
+        rasterize: () => Promise.reject(new Error('no SVG here')),
+      }),
+      downloads: { start: unread, abortAll: () => {} },
+      sandbox: undefined,
+    };
+    return () => {
+      artifacts.access = { kind: 'url' };
+    };
+  },
+  play: async () => {
+    const detail = await dialog();
+    const image = await within(detail).findByRole('button', { name: '放大查看 截图.png' });
+    expect(image.querySelector('img')).toBeNull();
+    const words = image.closest<HTMLElement>('.md')!;
+    const next = within(words).getByText('下一段');
+    // As laid out: the dialog may still be growing into view.
+    const below = next.offsetTop;
+    expect(image.offsetWidth).toBe(words.offsetWidth);
+    expect(image.offsetHeight).toBe(Math.round(words.offsetWidth / 1.5));
+    within(words).getByRole('button', { name: '下载 原图.png' });
+
+    tunnel.open();
+    const read = await within(image).findByRole<HTMLImageElement>('img', { name: '截图.png' });
+    await waitFor(() => expect(read.naturalWidth).toBe(720));
+    expect(read.src).toMatch(/^blob:/);
+    expect(next.offsetTop).toBe(below);
   },
 };
 

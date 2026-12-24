@@ -20,7 +20,7 @@ import type {
   TurnEndItem,
   UserMessageItem,
 } from '@/lib/api/types.ts';
-import { BUILT_IN_EXECUTION, builtInExecution } from '@/lib/follow-ups.ts';
+import { BUILT_IN_EXECUTION } from '@/lib/agent-picker.ts';
 import { isBlank } from '@/lib/forms.ts';
 import { EMPTY_REPORT } from '../report-fixture.ts';
 import { attend, clearAttention, ended, record } from './activities.ts';
@@ -28,7 +28,7 @@ import { addVersion, type FileIds, holdFile, refOf } from './files.ts';
 import { composeLaunch } from '@vibench/prompts';
 import { verificationInput, CLI_PATH, reviewInput, workdirOf } from './prompts.ts';
 import { endSession, ready, resumable, settle } from './sessions.ts';
-import { apiError, isAlive, type Stage } from './stage.ts';
+import { apiError, isAlive, openedOn, type Stage } from './stage.ts';
 import { checkUnended } from './workbench.ts';
 import { sessionRuntime } from './claude-runtime.ts';
 import { providerFailure } from './claude-api.ts';
@@ -267,8 +267,8 @@ const FOLLOW_UP_TITLE: Record<FollowUpKind, string> = {
  * What a session of a row runs on, the first there of (the server's followUpSelection): the issue's
  * own choice for the row (any of the three set; an agent or model left null is the base's, its
  * effort as set), the prompts page's default, the base. The execute row's base is the built-in
- * default, its effort as the device has it (world.agents); the other rows' is what the execute row
- * runs on. Never the initial session's configuration.
+ * default as it is, which a session makes a model as it opens (openedOn); the other rows' is what the
+ * execute row runs on. Never the initial session's configuration.
  */
 export function followUpSelection(
   stage: Stage,
@@ -277,11 +277,7 @@ export function followUpSelection(
 ): { agent: AgentId; model: string; effort: string | null; provider: ClaudeProvider | null } {
   const base =
     kind === 'execute'
-      ? {
-          ...BUILT_IN_EXECUTION,
-          provider: 'subscription' as const,
-          effort: builtInExecution(stage.world.agents).effort ?? null,
-        }
+      ? { ...BUILT_IN_EXECUTION, provider: 'subscription' as const }
       : followUpSelection(stage, issue, 'execute');
   const own = {
     agent: issue.run[`${kind}Agent`],
@@ -335,7 +331,9 @@ function startFollowUp(stage: Stage, issue: Issue): void {
       usageLimit: null,
     });
   }
-  const { agent, model, effort, provider } = followUpSelection(stage, issue, kind);
+  const selection = followUpSelection(stage, issue, kind);
+  const { agent, provider } = selection;
+  const { model, effort } = openedOn(stage, selection);
   const refused = providerFailure(stage, { agent, provider }, main.deviceId);
   const name = nextName(stage, issue, kind);
   const now = stage.now();
@@ -387,6 +385,7 @@ function startFollowUp(stage: Stage, issue: Issue): void {
     observedModel: null,
     usageLimit: null,
     contextUsage: null,
+    retrying: null,
     promptCacheExpiresAt: null,
     compaction: null,
     readOnly: null,

@@ -6,6 +6,7 @@ import type {
   CoordinatorQuestion,
   CoordinatorTaskVNext,
   Item,
+  SessionRetry,
   ToolCallItem,
   TurnEndItem,
   UserMessageItem,
@@ -16,6 +17,7 @@ import type { WorkerView } from './coordinator-view.ts';
 import { formatClock, formatSpan, formatWhen, tokenCount } from './format.ts';
 import { agentLabel, serverMessageLine } from './labels.ts';
 import { contextMeter, contextWords } from './session-facts.ts';
+import { retryWords } from './retrying.ts';
 import { shortModel } from './session-card.ts';
 import { providerErrorWords, SIGNAL_BOX_AGENTS } from './device-error.ts';
 import { endsBlock } from './timeline.ts';
@@ -59,22 +61,29 @@ export function workerKey(worker: WorkerStanding): WorkerKey {
 export function stateWords(worker: WorkerStanding): string {
   const key = workerKey(worker);
   if (key === 'waiting_user' && worker.state?.state === 'waiting_user')
-    return worker.state.waitingFor === 'conversation' ? '等你接着说，或者交回 Coordinator' : '等你回答';
+    return { conversation: '等你接着说，或者交回 Coordinator', question: '等你回答', review: '等你审阅' }[
+      worker.state.waitingFor
+    ];
   return GROUPS.find((group) => group.key === key)!.label;
 }
 
-/** Groups in the order that asks for attention first; empty groups are left out, archived ones last. */
-export function workerGroups<W extends WorkerStanding & Pick<WorkerView, 'pinnedAt'>>(workers: readonly W[]) {
+/**
+ * Groups in the order that asks for attention first; empty groups are left out, archived ones last.
+ * Archived ones go from the latest archived down; the rest keep the order they came in.
+ */
+export function workerGroups<W extends WorkerStanding & Pick<WorkerView, 'pinnedAt' | 'archivedAt'>>(
+  workers: readonly W[],
+) {
   const pinned = (w: W) => w.status !== 'archived' && !!w.pinnedAt;
   const top = workers.filter(pinned).sort((a, b) => a.pinnedAt!.localeCompare(b.pinnedAt!));
   const rest = workers.filter((w) => !pinned(w));
+  const latestArchived = (a: W, b: W) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '');
   return [
     { key: 'pinned' as const, label: '置顶', workers: top },
-    ...GROUPS.map(({ key, label }) => ({
-      key,
-      label,
-      workers: rest.filter((worker) => workerKey(worker) === key),
-    })),
+    ...GROUPS.map(({ key, label }) => {
+      const members = rest.filter((worker) => workerKey(worker) === key);
+      return { key, label, workers: key === 'archived' ? members.sort(latestArchived) : members };
+    }),
   ].filter((group) => group.workers.length > 0);
 }
 
@@ -153,7 +162,7 @@ export function workerThought(items: readonly Item[]): string | null | undefined
   return undefined;
 }
 
-/** 「等后台任务 · 12 分钟」; `long`: past the long-turn limit, the time alone turns amber. */
+/** 「等后台任务 · 12 分钟」; `long`: the time, amber then, is how long the oldest task has run, past the first check. */
 export interface BackgroundWait {
   words: string;
   span: string;
@@ -170,7 +179,8 @@ function whoseSession(worker: Pick<WorkerView, 'currentSession'>, viewing?: stri
  * A Worker whose turn is over and whose background tasks still run, counted from the turn's end; null
  * otherwise. It is never called stalled, however long (T61). Over or not is read from `interruptible`, true
  * all through a turn, not from the times: a turn can begin in the millisecond the last one ended (KI-160).
- * The Server gives the `turn` line only to such a wait past 60 minutes.
+ * The Server gives the `turn` line only to such a wait whose oldest task is past the first check (20 minutes).
+ * It is counted from that task's start then: each answer to a check ends a turn, which would start it over.
  */
 export function backgroundWait(
   worker: Pick<
@@ -181,10 +191,11 @@ export function backgroundWait(
   viewing?: string,
 ): BackgroundWait | null {
   if (!waitsForBackground(worker)) return null;
+  const long = worker.stalled?.line === 'turn';
   return {
     words: `${whoseSession(worker, viewing)}等后台任务`,
-    span: formatSpan(now.getTime() - new Date(worker.lastTurnEndedAt!).getTime()),
-    long: worker.stalled?.line === 'turn',
+    span: formatSpan(now.getTime() - Date.parse(long ? worker.stalled!.since : worker.lastTurnEndedAt!)),
+    long,
   };
 }
 
@@ -201,21 +212,38 @@ export function waitsForBackground(
   );
 }
 
+/** What a Worker at work tries the model again over (lib/retrying.ts), null when it does not. */
+export function workerRetry(worker: WorkerStanding & Pick<WorkerView, 'retrying'>): SessionRetry | null {
+  return workerKey(worker) === 'working' ? worker.retrying : null;
+}
+
+/** The second line of a Worker that tries the model again; `RetryLine` has the words and the time. */
+export interface WorkerRetryLine {
+  retrying: SessionRetry;
+}
+
 /**
  * The second line of a Worker's row, the first that applies: the open Question asked for it, a talk with the
- * user not handed back, why it waits for the system, why it failed, that it waits for its background tasks,
- * the step it is on while working, the latest note of its Task
- * (the list has no line of its own for notes, D293), the Router's last words to it.
+ * user not handed back, what it submitted that waits to be reviewed, why it waits for the system, why it failed,
+ * that it waits for its background tasks, that it tries the model again, the step it is on while working, the
+ * latest note of its Task (the list has no line of its own for notes, D293), the Router's last words to it.
  */
 export function workerLine(
-  worker: Pick<WorkerView, 'name' | 'activity' | 'lastMessage' | 'failing' | 'failStreak'> &
+  worker: Pick<WorkerView, 'name' | 'activity' | 'lastMessage' | 'failing' | 'failStreak' | 'retrying'> &
     Parameters<typeof backgroundWait>[0],
   {
     tasks,
     questions = [],
+    review = null,
     now,
-  }: { tasks: readonly CoordinatorTaskVNext[]; questions?: readonly CoordinatorQuestion[]; now: Date },
-): string | WorkerStep | BackgroundWait | null {
+  }: {
+    tasks: readonly CoordinatorTaskVNext[];
+    questions?: readonly CoordinatorQuestion[];
+    /** What of it waits to be reviewed, in words (lib/coordinator-reviews.ts workerReview). */
+    review?: string | null;
+    now: Date;
+  },
+): string | WorkerStep | BackgroundWait | WorkerRetryLine | null {
   const state = worker.state;
   const asked =
     worker.status === 'archived'
@@ -224,6 +252,8 @@ export function workerLine(
   if (asked) return `Q${asked.n} ${asked.question}`;
   if (worker.status !== 'archived' && state?.state === 'waiting_user' && state.waitingFor === 'conversation')
     return '你已接管，等你接着说';
+  if (review && worker.status !== 'archived' && state?.state === 'waiting_user' && state.waitingFor === 'review')
+    return review;
   if (worker.status !== 'archived' && state?.state === 'waiting_system') {
     const reason = state.reason;
     if (reason.kind === 'usage_limit') {
@@ -236,7 +266,11 @@ export function workerLine(
   if (worker.status !== 'archived' && worker.failing) return `连着失败 ${worker.failStreak} 次，已停止自动拉起`;
   if (worker.status !== 'archived' && state?.state === 'error') return errorText(state.reason);
   if (worker.status !== 'archived' && state?.state === 'working') {
-    return backgroundWait(worker, now) ?? (worker.activity ? workerStep(worker.activity, now) : null);
+    const wait = backgroundWait(worker, now);
+    if (wait) return wait;
+    const retrying = workerRetry(worker);
+    if (retrying) return { retrying };
+    return worker.activity ? workerStep(worker.activity, now) : null;
   }
   const note = workerTasks(worker.name, tasks).find((task) => task.latestNote)?.latestNote;
   if (note) return note.text;
@@ -253,8 +287,10 @@ export function workerStalled(worker: Pick<WorkerView, 'stalled'> & Parameters<t
 }
 
 /** What a Worker's chip says on the phone, with no time: the list and the session have it. */
-export function chipWords(worker: Parameters<typeof workerStalled>[0]): string {
+export function chipWords(worker: Parameters<typeof workerStalled>[0] & Pick<WorkerView, 'retrying'>): string {
   if (waitsForBackground(worker)) return '等后台任务';
+  const retrying = workerRetry(worker);
+  if (retrying) return retryWords(retrying).short;
   return workerStalled(worker) ? '停滞' : stateWords(worker);
 }
 
@@ -418,8 +454,8 @@ export function flagRows(flags: readonly CoordinatorFlag[]): CoordinatorFlag[] {
 
 /**
  * What an input in a Worker's session says besides its words: the user's own (no `origin`: said in the session
- * or with `@name`), under the bubble; the brief of a new session and the hand-back's request, the program's,
- * above it. The Router's and the first input go unmarked.
+ * or with `@name`), under the bubble; the brief of a new session, the hand-back's request and the wait check, the
+ * program's, above it. The Router's and the first input go unmarked.
  */
 export function workerInputNote(
   item: Pick<UserMessageItem, 'origin'>,
@@ -428,7 +464,8 @@ export function workerInputNote(
   if (
     item.origin === 'coordinator_brief' ||
     item.origin === 'coordinator_handback' ||
-    item.origin === 'coordinator_worker'
+    item.origin === 'coordinator_worker' ||
+    item.origin === 'coordinator_wait_check'
   )
     return { text: serverMessageLine(item.origin, 'delivered'), place: 'above' };
   return null;

@@ -28,13 +28,16 @@ type NoticeTarget =
   | { kind: 'herdr'; deviceId: string; paneId: string }
   | { kind: 'coordinator'; coordinatorId: string; focus: CoordinatorFocus | null };
 
-/** Where on a Coordinator's work page: a Question's answer card, a Flag, a reply, the Router's stop, a Worker. */
+/**
+ * Where on a Coordinator's work page: a Question's answer card, a Flag, a reply, the files of a request to review,
+ * the Router's stop, a Worker.
+ */
 type CoordinatorFocus =
-  | { kind: 'question' | 'flag' | 'reply'; n: number }
+  | { kind: 'question' | 'flag' | 'reply' | 'request'; n: number }
   | { kind: 'router' }
   | { kind: 'worker'; name: string };
 
-const FOCUS_NAMES = ['question', 'flag', 'reply', 'focus', 'worker'] as const;
+const FOCUS_NAMES = ['question', 'flag', 'reply', 'request', 'focus', 'worker'] as const;
 
 /** An entry: its host (`local` for the local entrance); a version and a target only for a notice of that host. */
 export interface NoticeEntry {

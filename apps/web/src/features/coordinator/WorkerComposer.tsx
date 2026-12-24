@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, type RefObject, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
 import type { CoordinatorQuestion } from '../../lib/api/types.ts';
 import { type DraftStore, hasContent, sendButton, sendHold } from '../../lib/coordinator-draft.ts';
@@ -14,17 +14,22 @@ import type { WorkerView } from '../../lib/coordinator-view.ts';
 import { HoverTip } from './HoverTip.tsx';
 import { useComposerFiles, useComposition } from './composer-files.tsx';
 import { submits } from './parts.tsx';
+import { useOutgoing } from './PendingSaid.tsx';
 import { draftFiles, useDraft } from './use-draft-store.ts';
 
 // Talking with a Worker in its session (kb/plans/coordinator/web.md P5, P7): at the foot of the Workers
 // column while a Worker's session is open. What the user writes goes to that Worker only, exactly as
 // written; the Router does not see it. Files come as in the Router's input (composer-files.tsx) and go
 // with the words once every one is uploaded; the words may then be blank. Words to an archived Worker
-// reactivate it, once the user confirms on a line above the input; cancelling, or a refusal, leaves the
-// words and files in the draft. The interrupt sits at the right end of the line under it.
+// reactivate it, once the user confirms on a line above the input; cancelling leaves the words and files in
+// the draft. Sent, they stand at the end of the session, with why when they did not go (PendingSaid.tsx).
+// The interrupt sits at the right end of the line under the input.
 
 export interface WorkerComposerProps {
   phone?: boolean;
+  field: RefObject<HTMLTextAreaElement | null>;
+  /** Over the input: words on their way out of sight. */
+  note?: ReactNode;
   worker: WorkerView;
   /**
    * Where the draft of words to this Worker is held, by whoever renders the page (lib/coordinator-draft.ts),
@@ -37,8 +42,8 @@ export interface WorkerComposerProps {
   onCompose: () => () => void;
   /** Files can go with the words; without it the input takes words only. */
   attachments?: boolean;
-  /** Sends the draft, reactivating an archived Worker; rejects with why not. */
-  onSend: (reactivate: boolean) => Promise<unknown>;
+  /** Sends the draft, reactivating an archived Worker. */
+  onSend: (reactivate: boolean) => void;
   /** Interrupts its turn; rejects with why not. Without it there is no button. */
   onInterrupt?: () => Promise<unknown>;
   /** All the Questions: those asked for this Worker and open are cancelled by talking to it. */
@@ -47,6 +52,8 @@ export interface WorkerComposerProps {
 
 export function WorkerComposer({
   phone,
+  field,
+  note,
   worker,
   drafts,
   draftKey,
@@ -57,24 +64,28 @@ export function WorkerComposer({
   onInterrupt,
   questions,
 }: WorkerComposerProps) {
-  const field = useRef<HTMLTextAreaElement>(null);
   const draft = useDraft(drafts, draftKey);
-  const files = useComposerFiles(field, draft, onDraft, attachments ? draftFiles(drafts, draftKey, draft) : undefined, {
-    row: phone,
-  });
+  const { outbox } = useOutgoing(worker.name);
+  const files = useComposerFiles(
+    field,
+    draft,
+    onDraft,
+    attachments ? draftFiles(drafts, draftKey, draft, outbox) : undefined,
+    { row: phone },
+  );
   const composition = useComposition(onCompose);
   const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [interrupting, setInterrupting] = useState(false);
   const archived = worker.status === 'archived';
   const cancels = archived || !worker.takeover ? null : talkCancelsNote(worker.name, questions);
-  // Nothing to send, a file not uploaded, or the draft already on its way.
-  const held = !hasContent(draft) || sendHold(draft) !== undefined || draft.sending !== null;
+  // Nothing to send, or a file not uploaded.
+  const held = !hasContent(draft) || sendHold(draft) !== undefined;
   const send = (reactivate: boolean) => {
     setConfirming(false);
     setFailure(null);
     files.sent();
-    onSend(reactivate).catch((error: unknown) => setFailure(commandFailure('send', error)));
+    onSend(reactivate);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (phone || !submits(event)) return;
@@ -101,6 +112,7 @@ export function WorkerComposer({
   return (
     <div className="dock wk-dock">
       <div className="dock-in">
+        {note}
         {confirming ? (
           <div className="halt plain wk-confirm" role="group" aria-label="重新启用">
             <span className="halt-t">{reactivateQuestion(worker.name)}</span>

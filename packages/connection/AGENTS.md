@@ -27,10 +27,12 @@
 
 `@vibench/connection/attachments` 是 Issue 附件的规则，Web 起名、写占位符，Server 上传时校验、启动时把占位符换成设备上的路径，都用它，没有依赖：上限 `ATTACHMENT_MAX_BYTES`（16 MiB，等于 Server 的认证请求体上限，Server 测试守着）和 `ATTACHMENTS_PER_ISSUE`（20）；`attachmentName` 把文件名规整成能当路径最后一段、能放进占位符的名字（替换 `/ \ [ ] |` 和控制字符，`.`/`..`/空变成 `file`，按码点截到 120 个字符、240 个 UTF-8 字节，保留扩展名，规整两次不变）；`uniqueAttachmentName` 重名时在扩展名前加 `-2`、`-3`；占位符是 `![[名字]]`，`findPlaceholders` 只认对得上附件名的，大小写敏感。改规则就是改已有附件名和占位符的含义，Web 与 Server 一起改、一起加 `API_VERSION`。
 
+`@vibench/connection/issue-ref` 是引用一个 Issue 时显示的那几项（`issueRef`）和描述的摘要（`issueSummary`，最多 200 个 UTF-16 码元，按显示的字符切）。Server 列项目的引用、Web 从推送的 Issue 更新那一条都用它，改规则就加 `API_VERSION`。
+
 `@vibench/connection/artifact-page` 是设计 skill 格式的页面（页面片段）怎么显示，Server 的 `GET …/files/:fileId?view=page` 和托管页面的查看器共用，没有依赖：`isPageFragment(head)` 只看文件开头 `PAGE_SNIFF_BYTES`（1024）字节，按 UTF-8 解码、去掉 BOM、空白和注释后开头不是 `<!doctype` 也不是 `<html` 就是片段，读到的范围里注释没结束算完整文档；片段前面加 `PAGE_SKELETON`（只是前缀，不加结尾），片段开头的 BOM 去掉（放在外壳后面会成为正文里的字符），完整文档原样显示。两边必须传原始字节、补出逐字相同的内容。`PAGE_SCRIPT_SOURCES`、`PAGE_STYLE_SOURCES`、`PAGE_FONT_SOURCES` 是页面规范的外部资源白名单（CSP 源表达式），「设计」提示词和托管沙箱的 CSP 都从这里取。外壳和白名单照 Claude Code 2.1.321 的 `artifact-design` 写，升级后按 `kb/docs/claude-code-behavior.md` 重读，有变化就改这里（改外壳等于改所有片段的显示，`test/artifact-page.test.ts` 钉着原文）。
 
 plan 里的内嵌预览也用它（`kb/plans/2026-11-14-plan-artifact-links/inline-preview.md`）：`embedDocument(text)` 是 Server 的 `?view=embed` 和托管 Web 共用的拼接——去掉开头的 BOM，片段（判断和 `isPageFragment` 看原始字节的结论相同，所以文本要带着 BOM 传进来）补外壳，`stripPageMetas` 去掉页面自带的 CSP 和 refresh meta，末尾追加 `PAGE_MEASURE_SCRIPT`；对已经补过外壳的文本再拼结果不变。脚本在 `load` 时、`html` 或 `body` 变尺寸时、框改尺寸（窗口 `resize`）时给父窗口发 `{vibenchPageSize: {w, h, vw, vh}}`，同一组尺寸和视口只发一次：框每改一次都会带着新视口报一次，页面高度没变也报，收的一方靠它分清页面跟着框变还是自己长高。`h` 可以小于视口（规则写在常量的注释里，`test/artifact-page.test.ts` 用假的 window 运行它；改了要在 Chromium 和 WebKit 里各量一个比视口矮的页面，改了报告时机还要量一次改框之后的报告序列）。收的一方用 `readPageSize(data)`：只认四个有限的非负数，其他一律 undefined。`EMBED_LIMIT`（10 MiB）是两边读整篇的上限。
 
 **property test**（`test/*.property.test.ts`，fast-check）：附件名与占位符、隧道帧编解码「对任何输入都成立」的规则用生成的输入来试，例子仍写在普通测试里。平时用固定种子（`test/support/property.ts`），每次输入相同，失败就是代码的问题。改 `src/attachments.ts` 或 `src/tunnel.ts` 时另跑一次 `VIBENCH_PROPERTY_RUNS=5000 pnpm test test/<文件>.property.test.ts`（新种子，几秒）；它打印出的反例写成普通测试里的一个例子，再把生成器放宽到固定种子也找得到。新增「再做一次不变」「编码再解码相同」「结果总在上限以内」这类规则时，加一条 property，并故意改坏一次代码确认它会失败。
 
-中转与稳定版共用同一个外层协议。只加可选字段，不直接改 `RELAY_PROTOCOL`。稳定版会严格校验回复，不能给旧客户端发它不认识的字段。`fixtures/stable-relay.ts` 冻结现行稳定版的消息和回复解析规则，首次发布前用当前样例。只在发布稳定版时更新，改协议时保留它，跑 `apps/relay/test/network.test.ts`。
+中转与稳定版共用同一个外层协议。只加可选字段，不直接改 `RELAY_PROTOCOL`。稳定版会严格校验回复，不能给旧客户端发它不认识的字段。`fixtures/stable-relay.ts` 冻结现行稳定版的消息和回复解析规则，`stableVersion` 写它覆盖到哪一版。只在发布稳定版后更新：对照那一版的 `src/relay.ts` 补上新的消息和错误码，旧的保留，再改 `stableVersion`，没登记时 `pnpm release cut` 会拒绝切下一版。改协议时不动它，跑 `apps/relay/test/network.test.ts`。

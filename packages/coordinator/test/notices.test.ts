@@ -404,7 +404,8 @@ describe('a reply in a turn that asked Questions', () => {
     const { w, id, call } = await talking();
     const before = notices(w, id).length;
     expect(call('ask_user', { questions: [question] }).ok).toBe(true);
-    expect(call('open_flag', { title: 'Card data', impact: 'PCI', blocking: true }).ok).toBe(true);
+    expect(call('create_task', { title: 'Pay', content: 'Pay.' }).ok).toBe(true);
+    expect(call('open_flag', { title: 'Card data', impact: 'PCI', blocking: true, links: ['T1'] }).ok).toBe(true);
     w.router.play({ end: { replied: 'Asked, and flagged the card data.' } });
     await w.settle();
     expect(events(w, id, before)).toEqual(['question', 'flag']);
@@ -414,7 +415,8 @@ describe('a reply in a turn that asked Questions', () => {
 describe('flag notices', () => {
   it('blocking when opened, not again for an edit, again after it stopped blocking and blocks once more', async () => {
     const { w, id, call } = await talking();
-    expect(call('open_flag', { title: 'Card data must not touch our server', impact: 'PCI', blocking: true }).ok).toBe(
+    expect(call('create_task', { title: 'Pay', content: 'Pay.' }).ok).toBe(true);
+    expect(call('open_flag', { title: 'Card data must not touch our server', impact: 'PCI', blocking: true, links: ['T1'] }).ok).toBe(
       true,
     );
     const opened = last(w, id).seq;
@@ -431,7 +433,8 @@ describe('flag notices', () => {
 
   it('a non-blocking Flag made blocking: one notice; closing it records none', async () => {
     const { w, id, call } = await talking();
-    expect(call('open_flag', { title: 'A risk', impact: 'Small', blocking: false }).ok).toBe(true);
+    expect(call('create_task', { title: 'Pay', content: 'Pay.' }).ok).toBe(true);
+    expect(call('open_flag', { title: 'A risk', impact: 'Small', blocking: false, links: ['T1'] }).ok).toBe(true);
     expect(call('update_flag', { id: 'F1', blocking: true }).ok).toBe(true);
     const blocked = last(w, id).seq;
     expect(call('update_flag', { id: 'F1', status: 'closed' }).ok).toBe(true);
@@ -521,7 +524,8 @@ describe('whether a notice still holds', () => {
 
   it('a flag: while it blocks and no later block of it was told', async () => {
     const { w, id, call } = await talking();
-    expect(call('open_flag', { title: 'Risk', impact: 'Big', blocking: true }).ok).toBe(true);
+    expect(call('create_task', { title: 'Pay', content: 'Pay.' }).ok).toBe(true);
+    expect(call('open_flag', { title: 'Risk', impact: 'Big', blocking: true, links: ['T1'] }).ok).toBe(true);
     const first = idOf(w, id, 'flag');
     expect(w.coordinators.notices.check(id, first, at(w))).toBe('live');
     expect(call('update_flag', { id: 'F1', blocking: false }).ok).toBe(true);
@@ -576,7 +580,8 @@ describe('whether a notice still holds', () => {
     w.say(id, 'Go on');
     await w.settle();
     expect(call('ask_user', { questions: [question] }).ok).toBe(true);
-    expect(call('open_flag', { title: 'Risk', impact: 'Big', blocking: true }).ok).toBe(true);
+    expect(call('create_task', { title: 'Pay', content: 'Pay.' }).ok).toBe(true);
+    expect(call('open_flag', { title: 'Risk', impact: 'Big', blocking: true, links: ['T1'] }).ok).toBe(true);
     w.router.play({ end: { replied: 'Asked and flagged.' } });
     await w.settle();
     // The fourth: a stop that needs a person, as the router_stopped case above makes it.
@@ -609,7 +614,8 @@ describe('settling and purging', () => {
   it('open() lists those not settled, oldest first; settle once; purge only the settled before the cutoff', async () => {
     const { w, id, call } = await talking();
     expect(call('ask_user', { questions: [question] }).ok).toBe(true);
-    expect(call('open_flag', { title: 'Risk', impact: 'Big', blocking: true }).ok).toBe(true);
+    expect(call('create_task', { title: 'Pay', content: 'Pay.' }).ok).toBe(true);
+    expect(call('open_flag', { title: 'Risk', impact: 'Big', blocking: true, links: ['T1'] }).ok).toBe(true);
     const open = w.coordinators.notices.open();
     expect(open.map((n) => [n.coordinatorId, n.event])).toEqual([
       [id, 'question'],
@@ -639,7 +645,8 @@ describe('settling and purging', () => {
   it("a Coordinator's latest notice stays when all are settled, so the next takes a new number", async () => {
     const { w, id, call } = await talking();
     expect(call('ask_user', { questions: [question] }).ok).toBe(true);
-    expect(call('open_flag', { title: 'Risk', impact: 'Big', blocking: true }).ok).toBe(true);
+    expect(call('create_task', { title: 'Pay', content: 'Pay.' }).ok).toBe(true);
+    expect(call('open_flag', { title: 'Risk', impact: 'Big', blocking: true, links: ['T1'] }).ok).toBe(true);
     const [q, f] = w.coordinators.notices.open();
     for (const n of [q!, f!]) w.coordinators.notices.settle(id, n.id, 'delivered', at(w));
     expect(w.coordinators.notices.purge(at(w, 1))).toEqual([{ coordinatorId: id, id: q!.id }]);
@@ -651,7 +658,8 @@ describe('settling and purging', () => {
   it('what the host deletes with them is in the same transaction: it failing keeps the notices', async () => {
     const { w, id, call } = await talking();
     expect(call('ask_user', { questions: [question] }).ok).toBe(true);
-    expect(call('open_flag', { title: 'Risk', impact: 'Big', blocking: true }).ok).toBe(true);
+    expect(call('create_task', { title: 'Pay', content: 'Pay.' }).ok).toBe(true);
+    expect(call('open_flag', { title: 'Risk', impact: 'Big', blocking: true, links: ['T1'] }).ok).toBe(true);
     const [q, f] = w.coordinators.notices.open();
     for (const n of [q!, f!]) w.coordinators.notices.settle(id, n.id, 'delivered', at(w));
     const seen: unknown[] = [];

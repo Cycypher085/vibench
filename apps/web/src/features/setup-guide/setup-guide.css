@@ -80,13 +80,16 @@
 .crd .sg-wait { display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 18px; align-items: center; margin-top: 12px; padding: 16px 16px 16px 18px; border-radius: 14px; background: var(--fill); }
 .crd .sg-wait p { font-size: 13.5px; line-height: 21px; color: var(--text-1); }
 .crd .sg-wait p + p { margin-top: 8px; font-size: 12.5px; line-height: 19px; color: var(--text-2); }
-.crd .sg-mac { border-radius: 11px; background: var(--pop); box-shadow: 0 0 0 1px var(--line), 0 6px 18px rgb(0 0 0 / 8%); overflow: hidden; user-select: none; }
+.crd .sg-fig { margin: 0; min-width: 0; }
+.crd .sg-fig figcaption { margin-bottom: 8px; font-size: 12px; line-height: 18px; color: var(--text-2); text-wrap: pretty; }
+.crd .sg-mac { cursor: default; border-radius: 11px; background: var(--pop); box-shadow: 0 0 0 1px var(--line), 0 6px 18px rgb(0 0 0 / 8%); overflow: hidden; user-select: none; }
 .crd .sg-mac > header { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-bottom: 1px solid var(--line); font-size: 11.5px; font-weight: 600; color: var(--text-1); }
 .crd .sg-mac > header i { width: 8px; height: 8px; border-radius: 50%; background: var(--conn); }
 .crd .sg-mac > header span { margin-left: 6px; }
 .crd .sg-mac .line { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 12.5px; color: var(--text-3); }
 .crd .sg-mac .line + .line { border-top: 1px solid var(--line); }
 .crd .sg-mac .line.us { color: var(--text-1); font-weight: 600; background: var(--pop); }
+.crd .sg-mac .line.sub { padding-left: 40px; font-weight: 400; }
 .crd .sg-mac .app { width: 20px; height: 20px; border-radius: 5px; background: var(--fill-hover); flex: none; }
 .crd .sg-mac .us .app { display: grid; place-items: center; background: var(--text-1); color: var(--bg); font-size: 11px; font-weight: 700; }
 .crd .sg-mac .tgl { margin-left: auto; width: 30px; height: 18px; border-radius: 9px; background: var(--conn); position: relative; }
@@ -194,6 +197,10 @@
 .crd .sg-strip.end b { font-size: 15px; line-height: 22px; }
 .crd .sg-strip.end p { color: color-mix(in srgb, var(--bg) 78%, transparent); }
 .crd .sg-strip.end .sg-link { color: inherit; text-decoration-color: color-mix(in srgb, var(--bg) 45%, transparent); }
+.crd .sg-strip .sg-comm { margin-top: 3px; }
+.crd .sg-strip .sg-comm svg { display: inline-block; margin-right: 6px; vertical-align: -2px; }
+.crd .sg-strip .sg-comm a { color: var(--bg); font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--bg) 45%, transparent); text-underline-offset: 3px; white-space: nowrap; }
+.crd .sg-strip .sg-comm a:hover { text-decoration-color: var(--bg); }
 .crd .sg-strip.end .sg-btn { border-color: transparent; background: var(--bg); color: var(--text-1); font-weight: 500; }
 .crd .sg-strip.end .sg-btn.quiet { background: none; color: inherit; font-weight: 400; }
 .crd .sg-strip.end .x { color: color-mix(in srgb, var(--bg) 78%, transparent); }

@@ -1,4 +1,11 @@
-import { CancelledError, onlineManager, type InfiniteData, type Query, type QueryClient } from '@tanstack/react-query';
+import {
+  CancelledError,
+  onlineManager,
+  type InfiniteData,
+  type Query,
+  type QueryClient,
+  type QueryFilters,
+} from '@tanstack/react-query';
 import { ApiError, OutcomeUnknownError, UnconfirmedResponseError, type ApiClient } from './api/client.ts';
 import type {
   DeckCreateIssueInput,
@@ -42,6 +49,12 @@ export class DeckSync {
   readonly read;
   private host = 'local';
   private user?: string;
+  /** Nobody is known to be logged in since the page opened: what is read is read beside asking who is. */
+  private opening = true;
+  /** The push channel has been ready since the page opened, or since what was held was forgotten. */
+  private readied = false;
+  /** First reads the channel's first ready (or a change since) found on their way: kept, and read once more after. */
+  private crossed = new Set<Query>();
   private generation = 0;
   private locks = new Set<string>();
   private pending = new Set<string>();
@@ -62,9 +75,14 @@ export class DeckSync {
       if (q.queryKey[0] === 'me' && (event.type === 'removed' || event.type === 'updated')) {
         const next = event.type === 'removed' ? undefined : (q.state.data as User | undefined)?.id;
         if (next !== this.user) {
-          this.forget();
+          // The page's first answer: what went out beside the question went out with the same login. A login
+          // written by hand (the login page's) is another: whatever was asked before it is dropped.
+          const same =
+            this.opening && event.type === 'updated' && event.action.type === 'success' && !event.action.manual;
+          if (!same) this.forget();
           this.user = next;
         }
+        if (event.type === 'removed' || next !== undefined) this.opening = false;
       }
       if (q.queryKey[0] !== 'deck') return;
       // Keep stale content during a transient outage, but never for a vanished or inaccessible resource.
@@ -73,6 +91,9 @@ export class DeckSync {
         if (error instanceof ApiError && (error.status === 403 || error.status === 404))
           q.setState({ data: undefined, dataUpdatedAt: 0 });
       }
+      if (event.type === 'removed') this.crossed.delete(q);
+      else if (event.type === 'updated' && q.state.fetchStatus === 'idle' && this.crossed.delete(q))
+        queueMicrotask(() => void this.client.invalidateQueries({ queryKey: q.queryKey, exact: true }));
       // Appending retains the old head. Its timer must also survive a failed or slow
       // next page. Invalidation at the boundary cancels that page and refetches the head.
       if (event.type === 'removed' || !q.isActive()) {
@@ -104,6 +125,7 @@ export class DeckSync {
     this.pending.clear();
     this.all = false;
     this.legacy = undefined;
+    this.readied = false;
     this.client.removeQueries(deckOnly);
   }
 
@@ -121,13 +143,29 @@ export class DeckSync {
     );
   }
 
-  // A ready replaces even an unfinished initial read (invalidate alone would join it).
+  // A new connection replaces even an unfinished initial read (invalidate alone would join it). The
+  // first one finds the page's first reads on their way, sent beside it: they are shown, then read again.
   ready() {
     this.pending.clear();
     this.all = false;
     this.legacy = undefined;
-    void this.client.cancelQueries(deckOnly);
-    void this.client.invalidateQueries(deckOnly);
+    if (this.readied) {
+      void this.client.cancelQueries(deckOnly);
+      void this.client.invalidateQueries(deckOnly);
+      return;
+    }
+    this.readied = true;
+    this.readAgain(deckOnly);
+  }
+
+  /** Reads what is shown again. A first read on its way has nothing to show in its place: it lands, then goes again. */
+  private readAgain(filters: QueryFilters) {
+    const first = (q: Query) => q.state.data === undefined && q.state.fetchStatus !== 'idle';
+    for (const q of this.client.getQueryCache().findAll(filters)) if (first(q)) this.crossed.add(q);
+    const others = { ...filters, predicate: (q: Query) => !first(q) && (filters.predicate?.(q) ?? true) };
+    if (!this.client.getQueryCache().findAll(others).length) return;
+    void this.client.cancelQueries(others);
+    void this.client.invalidateQueries(others);
   }
 
   activity(id: string) {
@@ -137,8 +175,8 @@ export class DeckSync {
     this.refresh(project);
   }
 
-  // Collapse a burst into one refresh per affected query. Even an uncooperative transport
-  // cannot write its old response after TanStack cancels the request.
+  // Collapse a burst into one refresh per affected query. Even an uncooperative transport cannot
+  // write its old response over newer content after TanStack cancels the request.
   refresh(projectId?: string) {
     if (this.all || (projectId && this.pending.has(projectId))) return;
     const enqueue = this.pending.size === 0;
@@ -156,9 +194,7 @@ export class DeckSync {
       this.legacy = undefined;
       if (legacy) this.refreshLegacy(legacy.projects, legacy.ids);
       const filters = { ...deckOnly, predicate: (q: Query) => all || applies(q, projects) };
-      if (!this.client.getQueryCache().findAll(filters).length) return;
-      void this.client.cancelQueries(filters);
-      void this.client.invalidateQueries(filters);
+      this.readAgain(filters);
     });
   }
 
@@ -176,7 +212,7 @@ export class DeckSync {
       predicate: (q: Query) => {
         const [kind, id] = q.queryKey;
         if (kind === 'projects' || kind === 'workbench') return true;
-        if (kind === 'issues') return projects.has(undefined) || projects.has(String(id));
+        if (kind === 'issues' || kind === 'issue-refs') return projects.has(undefined) || projects.has(String(id));
         return (kind === 'issue' || kind === 'activities') && (ids.has(undefined) || ids.has(String(id)));
       },
     };
@@ -247,6 +283,21 @@ export class DeckSync {
         if (answer) this.storeComment(answer);
         else this.changed(undefined, [id]);
       },
+    );
+  }
+  end(id: string, projectId: string) {
+    return this.once(
+      'end:' + id,
+      () => this.coordinators.end(id),
+      () => this.refresh(projectId),
+    );
+  }
+  /** From the row's menu and from the work page's title menu: the row says how it stands. */
+  setQuotaAlerts(id: string, projectId: string, on: boolean) {
+    return this.once(
+      'quota-alerts:' + id,
+      () => this.coordinators.setQuotaAlerts(id, on),
+      () => this.refresh(projectId),
     );
   }
   reopen(id: string, projectId: string) {

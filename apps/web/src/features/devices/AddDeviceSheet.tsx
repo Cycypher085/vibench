@@ -16,32 +16,32 @@ import { queryKeys } from '@/lib/query-keys.ts';
 import { PasskeyVerificationDeclined, withPasskeyVerification } from '@/lib/passkey-verification.ts';
 import { CommandBlock, useTick } from './device-parts.tsx';
 
-/** How often the codes' status and the list are read while waiting for the new Mac. */
+/** How often the codes' status and the list are read while waiting for the new device. */
 const WAIT_POLL_MS = 5000;
 /** How long 已连接 stays before the page moves on to the new device. */
 const CONNECTED_PAUSE_MS = 1200;
 
 interface Pairing {
-  /** Every code made in this sheet, the newest last (the one shown): a Mac may still use an older one. */
+  /** Every code made in this sheet, the newest last (the one shown): a machine may still use an older one. */
   codes: PairingCode[];
   name: string | undefined;
 }
 
 /**
- * 添加设备: an optional name, then the command to paste on the new Mac with its one-time code, the
+ * 添加设备: an optional name, then the command to paste on the new machine with its one-time code, the
  * time left, and a new code on request. The code's status says which device used it; once that one
  * is online it says 已连接 and opens it.
  */
 export function AddDeviceSheet({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('');
   const [pairing, setPairing] = useState<Pairing>();
-  // A code lets a new Mac get Dispatcher credentials: a passkey login proves its user first (security review B-O1).
+  // A code lets a new machine get Dispatcher credentials: a passkey login proves its user first (security review B-O1).
   const verification = usePasskeyVerification('生成安装命令');
   const create = useMutation({
     mutationFn: (given: string | undefined) => withPasskeyVerification(() => api.createPairing(given), verification.confirm),
     retry: false,
     onSuccess: (code, given) => {
-      // A new code keeps the old ones: a Mac that used one of them is still the new device.
+      // A new code keeps the old ones: a machine that used one of them is still the new device.
       setPairing((held) => ({ codes: [...(held?.codes ?? []), code], name: given }));
     },
   });
@@ -49,7 +49,7 @@ export function AddDeviceSheet({ onClose }: { onClose: () => void }) {
   function submit(event: FormEvent) {
     event.preventDefault();
     if (create.isPending) return;
-    // The name as written; empty means the new Mac's host name.
+    // The name as written; empty means the new machine's host name.
     create.mutate(name === '' ? undefined : name);
   }
 
@@ -66,8 +66,9 @@ export function AddDeviceSheet({ onClose }: { onClose: () => void }) {
           {!pairing ? (
             <form onSubmit={submit} className="space-y-4">
               <SheetDescription className="text-[0.8125rem] leading-relaxed text-muted-foreground">
-                生成一条安装命令，在新 Mac 的终端里执行。它会下载
+                生成一条安装命令，在新设备的终端里执行。它会下载
                 Dispatcher、写好配置、换取这台设备自己的凭据、设为开机后台运行，然后连上 Server。
+                支持 Mac（macOS 15 起）和 Linux。Intel 芯片的 Mac 和 Linux 目前是试用。
               </SheetDescription>
               <div className="space-y-1.5">
                 <Label htmlFor="device-name">显示名</Label>
@@ -133,7 +134,7 @@ function PairingView({
   // A second reader of the list, polling while the dialog waits; pushes update it too.
   const list = useQuery({ queryKey: queryKeys.devices, queryFn: api.listDevices, refetchInterval: WAIT_POLL_MS });
   // Which device used a code is the server's to say; it is read again whenever the list changes,
-  // which is when a new Mac shows up or comes online.
+  // which is when a new device shows up or comes online.
   const ids = pairing.codes.map((code) => code.id);
   const statuses = useQuery({
     queryKey: queryKeys.pairings(ids),
@@ -156,7 +157,7 @@ function PairingView({
   return (
     <div className="space-y-4">
       <SheetDescription className="text-[0.8125rem] leading-relaxed text-muted-foreground">
-        在新 Mac 的终端里粘贴执行这条命令。中途失败可以重跑同一条命令，已经配对过的设备不会重复登记。
+        在新设备的终端里粘贴执行这条命令。Linux 上请用普通用户登录后执行，不要用 root。中途失败可以重跑同一条命令，已经配对过的设备不会重复登记。
       </SheetDescription>
       <CommandBlock command={shown.installCommand} label="安装命令" />
       <div className="flex items-center justify-between gap-3 text-sm">

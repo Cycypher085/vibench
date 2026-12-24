@@ -29,12 +29,18 @@ input[type=text] {margin-top:10px}
 #privacy,.lp #support {margin-top:20px;border-top:1px solid var(--seam);padding-top:16px;color:var(--faded);font-size:15px}
 #privacy p+p,.lp [role=status]:not(:empty) {margin-top:10px}
 #privacy a,.lp section a {text-decoration:underline}
+#privacy #summary {margin-bottom:2px}
+#statement {box-sizing:border-box;width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;margin:auto;padding:20px 22px;background:var(--paper);color:var(--ink);border:1px solid var(--seam);border-radius:12px;font-size:15px;line-height:1.7}
+#statement::backdrop {background:oklch(0.23 0.022 215 / .45)}
+#statement h2 {font-size:19px;font-weight:650;margin-bottom:10px}
+#statement #close-privacy {margin-top:18px}
 .lp button {display:block;text-align:center;background:var(--action);color:white;padding:13px;border-radius:9px;margin-top:20px;font-weight:600;width:100%}
 .lp #retry {background:var(--paper);color:var(--action);border:1px solid var(--seam);margin-top:12px}
 #back {display:inline-block;margin-top:18px}
 button:disabled{opacity:.65}
 @media(max-width:540px){
  main{padding:24px 16px 48px}
+ #statement{padding:16px}
  .row{grid-template-columns:repeat(4,1fr)}
  .row span{grid-column:1/-1}
  .grid{grid-template-columns:repeat(2,1fr)}

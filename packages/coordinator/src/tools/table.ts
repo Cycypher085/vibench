@@ -48,6 +48,11 @@ export interface ToolOutput {
   text: string;
   /** The objects it touched or returned (D12, E:129). */
   links?: string[];
+  /**
+   * The arguments to keep on the entry in place of those given, with what they stand for written out: every
+   * later reader (a new session's brief, the search, the page) finds the call as if it had been made so.
+   */
+  args?: Record<string, unknown>;
 }
 
 /** Refusal after recording a fact independent of the requested action. */
@@ -274,9 +279,10 @@ function runCall(
           : workRefusalText(output.committedRefusal),
       );
     const links = worker && tool.sideEffect ? [worker.name, ...(output.links ?? [])] : (output.links ?? []);
+    const kept = output.args ?? args;
     const content: RouterCallContent = tool.sideEffect
-      ? { tool: name, args, result: output.text }
-      : { tool: name, args, returned: links };
+      ? { tool: name, args: kept, result: output.text }
+      : { tool: name, args: kept, returned: links };
     if (output.overview) content.overview = output.overview;
     if (output.recap) content.recap = output.recap;
     if (record) fillCall(tx, coordinator.id, seq, { content: { ...content }, rejected: false, links });

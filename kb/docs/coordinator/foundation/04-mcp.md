@@ -33,16 +33,18 @@ Agent 找 Coordinator 的唯一入口。一个 MCP 服务，管所有的 Coordin
 
 | 给谁 | 工具 |
 |---|---|
-| Router | 开 Worker、给 Worker 发话、打断、归档；`ask_user`（一次 1 到 4 题，成一组，D301）和按题取消；写 Status、Decisions、Flags；建 Task、标 `dropped`、改 Task 的 `status`、加 note；留提醒（`set_reminder`、`cancel_reminder`，D295）；看和改这次的配置（`initial_instructions`、`set_preference`）；读各个 component、Worker 和更早的 entry |
-| 每个 Worker | 读 Status、Tasks、Decisions、Flags、Questions、Artifacts；`submit_artifact`；`add_task_note`（只能加在交给过它、还没结束的 Task 上，调用时程序检查，D293） |
+| Router | 开 Worker、给 Worker 发话、打断、归档；`ask_user`（一次放行或新写 1 到 6 题，成一组，D301）和按题取消；`request_review`（请用户审阅 1 到 10 个文件）和 `withdraw_review`；写 Status、Decisions、Flags；建 Task、标 `dropped`、改 Task 的 `status`、加 note；留提醒（`set_reminder`、`cancel_reminder`，D295）；静音一个 Task 或 Flag 的检查（`mute_check`）；看和改这次的配置（`initial_instructions`、`set_preference`）；读各个 component、Worker 和更早的 entry；按字找 entry（`search`） |
+| 每个 Worker | 读 Status、Tasks、Decisions、Flags、Questions、Artifacts；`propose_questions`（一次 1 到 6 题，接管中拒绝）；`submit_artifact`（`for_user` 写要用户看什么，可省）；`add_task_note`（只能加在交给过它、还没结束的 Task 上，调用时程序检查，D293） |
 | 开了 Task 开关的 Worker | 另加：建 Task、标 `dropped`。默认看 role 的 `can_write_tasks`，内置配置里只有 `plan` 开，Router 创建 Worker 时可以覆写 |
-| `full_context` 为真的 Worker | 另加读一条 entry 的全文。内置配置里只有 `advisor` 开 |
+| `full_context` 为真的 Worker | 另加读 entry：`search`、`list` 的 `entries`、读一条的全文。提醒是 Router 自己的，它读不到。内置配置里只有 `advisor` 开 |
 | 每个 Worker（含 `advisor`），`notify_router` 开着时 | `notify_router({message})` 在回合中叫醒 Router，和 Task 开关无关 |
 
 - **发话和打断是两个工具。** 要打断之后改派，就调两次；程序保证话在打断之后送到。
 - 给一个正在工作的 Worker 发话，话在回合中送达，它不停（`03-sessions.md`）。
 - **用户接管着的 Worker**，Router 发话、打断、归档都被拒绝（`worker_taken_over`）。私密的话和回合，Router 和 Worker 的读取工具都读不到。见 `11-main-loop.md`「在 session 里和 Worker 直接谈」。
 - **读取分两级**：列一个 component 时每条一行，要看哪条再按短 ID 读全文。
+- **找之前说过的事一步一步来**（Q32 至 Q34）：`search` 给几个词，每条命中一行，带前后的字；用 `from`、`since`、`until` 收窄；`context` 或 `list` 的 `around` 看一条的前后；`read` 读全文。只搜 Thread，不搜 Worker 会话里的过程。
+- **三个读取能读同项目的另一个 Coordinator**，包括已经 End 的（Q33）：`search`、`list` 的 `entries`、`read` 带 `coordinator`。`search` 的 `project` 先看哪几个里有。只能读，隐藏规则和读自己的一样；别的项目的和不存在的答得一样。调用记在自己的 Thread 上，`links` 不放别人的编号。
 - **工具列表在 session 启动时取。** `open_worker` 接受字符串 role，按最新配置拒绝 `unknown_role`。角色没有可用候选时，按 Worker 默认和 Coordinator 的顺序选择模型。关闭 `notify_router` 后老会话仍看得到工具，调用会被拒绝。
 - 只有 Router 能调 `initial_instructions` 查看路径、诊断、示例、内置 YAML 和设备模型。`set_preference` 接受单独的 `reload: true` 或配置补丁。补丁按名字更新 role，新名字要写 description。整次校验通过才提交。两者都不写文件。
 
@@ -67,7 +69,7 @@ Server 给 Router 和所有 Worker（含 `advisor`）同一组工具。编号 `#
 - **在事务外准备文件。** 交 Artifact、读 Issue 材料、生成大段内容的快照或带文件建 Issue 时，可能要等设备。准备好后在写事务里复核调用者。工具拒绝请求时，已做的 Issue 改动会回滚。应记入 Thread 的调用仍会标明被拒绝。
 - **调用在入口处记进 Thread**，各个工具不用自己记：
   - Router 的每次调用记成 `router.call`：工具、参数、返回。
-  - Worker 的写操作（建 Task、标 `dropped`、交 Artifact、建 Issue、评论、改 Issue 状态）记成 `worker.call`，只给用户看。`add_task_note` 不记，见 [Task 的 notes](09-task.md)。
+  - Worker 的写操作（建 Task、标 `dropped`、交 Artifact、建 Issue、评论、改 Issue 状态）记成 `worker.call`。它不送给 Router，简报、Status 和 `list entries` 也不列。Router 和 `advisor` 要找时能用 `search` 搜到、按编号读到（2026-12-22 用户同意，Q52；之前只给用户看）：它写下的 Task、Artifact、Issue 评论，Router 本来就读得到。接管期间的也一样。被拒绝的那次没有写下东西，对它们不存在。`add_task_note` 不记，见 [Task 的 notes](09-task.md)。
   - `notify_router` 成功记 `worker.message`（`act`）。Worker 的 `message_worker` 只接受 `name` 和 `message`，成功记 `worker.message`（`info`），拒绝不留消息。两者不另记 `worker.call`。
   - Worker 的读取不记。
 

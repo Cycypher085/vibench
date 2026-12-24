@@ -10,7 +10,7 @@ import { systemInput } from './prompts.ts';
 import { lineProblem } from './session-templates.ts';
 import { NAME_MAX, nextName } from './session-names.ts';
 import { ISSUE_DEVICE_LOCKED, agentBusy, endSession, ready, reply, resumable, settle } from './sessions.ts';
-import { apiError, isAlive, type Stage } from './stage.ts';
+import { apiError, isAlive, openedOn, type Stage } from './stage.ts';
 import { designSkillsOn, sessionRuntime, withDesignSkills } from './claude-runtime.ts';
 import { checkUnended } from './workbench.ts';
 import { checkPresent } from './worktrees.ts';
@@ -138,12 +138,12 @@ function create(stage: Stage, issue: Issue, input: CreateSessionInput): StartRes
     provider: providerOf(input) ?? null,
     authSource: null,
     authMismatch: false,
-    model: input.model,
-    effort: input.effort ?? null,
+    ...openedOn(stage, input),
     claudeRuntime: appendRuntime(stage, issue, input),
     observedModel: null,
     usageLimit: null,
     contextUsage: null,
+    retrying: null,
     promptCacheExpiresAt: null,
     compaction: null,
     readOnly: null,

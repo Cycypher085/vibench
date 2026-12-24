@@ -1,4 +1,4 @@
-import type { IssueState } from './api/types.ts';
+import type { IssueRef, IssueState } from './api/types.ts';
 import type { ThreadEntry } from './coordinator-thread.ts';
 
 // The Thread's rows for a call on an Issue of the project (plan coordinator/issue-access PRD 5): the
@@ -73,20 +73,13 @@ export function issueCallWords(call: IssueCall): string {
   }
 }
 
-/** What a card needs of an Issue of the project's list. */
-export interface IssueRef {
-  id: string;
-  number: number;
-  title: string;
-}
-
 /**
  * Where a card goes: the Issue numbered `n` in the project's list, which holds every Issue the project
  * has. Not in it: deleted. No list (not read yet, or not readable): not known, the card says nothing more.
  */
 export type IssueTarget = { kind: 'found'; id: string; title: string } | { kind: 'gone' } | { kind: 'unknown' };
 
-export function issueTarget(n: number, issues: readonly IssueRef[] | undefined): IssueTarget {
+export function issueTarget(n: number, issues: readonly Pick<IssueRef, 'id' | 'number' | 'title'>[] | undefined): IssueTarget {
   if (!issues) return { kind: 'unknown' };
   const found = issues.find((issue) => issue.number === n);
   return found ? { kind: 'found', id: found.id, title: found.title } : { kind: 'gone' };

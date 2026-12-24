@@ -10,7 +10,7 @@ import { endSnapshot } from './busy.ts';
 import type { CredentialBalanceChange, Tx } from './host.ts';
 import type { DerivedView, ItemData, ViewContext } from './items.ts';
 import { writeEvent } from './outbox.ts';
-import { emptyWhileWaiting, limitHit } from './quota.ts';
+import { limitHit } from './quota.ts';
 import { agentPlans, cancelledByAgent, expireContinued, plansArrived, requestArrived, toolResultSeen } from './requests.ts';
 import { recoveryFailed } from './recovery.ts';
 import { asEvents, asItems, type ItemRow, type SessionRow } from './schema.ts';
@@ -163,13 +163,13 @@ export function ingestEvent(ctx: Ctx, tx: Tx, deviceId: string, event: SessionEv
     view.terminalInteraction ||
     view.toolResults.length > 0 ||
     view.items.some((item) => !NOT_OUTPUT.has(item.data.kind));
+  const details = event.name === 'session.message' ? taskDetails(tx, row, event.payload.message, event.ts) : undefined;
   const patch: Partial<SessionRow> = {
     lastSeq: event.seq,
     turnActive,
+    retrying: turnActive ? retryingAfter(row, view.retry, now) : null,
     backgroundTasks: backgroundAfter,
-    ...(view.backgroundTasks !== undefined && event.name === 'session.message'
-      ? { backgroundTaskDetails: taskDetails(tx, row, event.payload.message, event.ts) }
-      : {}),
+    ...(details ? { backgroundTaskDetails: details } : {}),
     contextUsage: mergeContextUsage(row.contextUsage, view.contextUsage, event.ts),
     ...(view.authSource !== undefined ? { authSource: view.authSource } : {}),
     ...(view.observedModel !== undefined ? { observedModel: view.observedModel } : {}),
@@ -401,6 +401,12 @@ function changeRequest(
   out.updated.push(request.id);
 }
 
+/** The model's answer ends it. A retry for another cause goes on from the same time: the user waits since then. */
+function retryingAfter(row: SessionRow, retry: DerivedView['retry'], now: string): SessionRow['retrying'] {
+  if (retry === undefined) return row.retrying;
+  return retry && { cause: retry.cause, since: row.retrying?.since ?? now };
+}
+
 /** On completion prefer the most recently started tool still running in this turn.
  * A single notification may complete multiple calls in a different order. */
 function latestActivity(tx: Tx, id: string, turn: number, view: DerivedView, lastResult?: ItemRow): string | undefined {
@@ -538,8 +544,6 @@ function turnEnded(
   const turn = row.turnCount + 1;
   const handled = ctx.readers[row.agent].inputIds(event).handled;
   const reply = row.agent !== 'claude' ? (row.turnReply ?? undefined) : piece;
-  if (emptyWhileWaiting(row, end.outcome, handled, reply?.text))
-    return updateSession(tx, row.id, { turnActive: false, turnReply: null, activity: null, activitySince: null }, now);
   const hit = end.outcome === 'usage_limit' ? limitHit(ctx, row, turn, now) : undefined;
   const { inputs, inferred, unattributed, changed } = attribute(tx, row, handled, now);
   out.updated.push(...changed);

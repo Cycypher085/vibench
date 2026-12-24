@@ -26,7 +26,12 @@
         "taskId": "bg-1",
         "description": "Run tests",
         "startedAt": "2026-12-01T09:58:00.000Z",
-        "timedOut": true
+        "timedOut": true,
+        "taskType": "local_bash",
+        "command": "pnpm test",
+        "outputPath": "/private/tmp/claude-501/-Users-user-repo/3f0c/tasks/bg-1.output",
+        "outputBytes": 2048,
+        "outputAt": "2026-12-01T09:59:30.000Z"
       }
     ],
     "git": {

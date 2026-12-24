@@ -44,8 +44,11 @@ type WorkerWait =
 export type WorkerState =
   | { state: 'error'; since: string; reason: WorkerError }
   | { state: 'waiting_system'; since: string; reason: WorkerWait }
-  /** For the user: a Question asked for it is open, or the user is talking with it directly (conversation). */
-  | { state: 'waiting_user'; since: string; waitingFor: 'question' | 'conversation'; reason: null }
+  /**
+   * For the user: a Question asked for it is open, a file it submitted waits for their review, or they are
+   * talking with it directly (conversation).
+   */
+  | { state: 'waiting_user'; since: string; waitingFor: 'question' | 'review' | 'conversation'; reason: null }
   | { state: 'working' | 'idle'; since: string; reason: null };
 
 function idleSince(s: WorkerStateFacts, created: string): string {

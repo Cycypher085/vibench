@@ -1,28 +1,56 @@
 import { assembleOverview } from '../src/lib/coordinator-sync.ts';
 import { describe, expect, it } from 'vitest';
 import { fc } from '../../../packages/connection/test/support/property.ts';
+import type {
+  AssistantTextItem,
+  CoordinatorAcceptancePage,
+  CoordinatorMessageReview,
+  CoordinatorSearchInput,
+  CoordinatorSearchResponse,
+} from '../src/lib/api/types.ts';
+import { myMessages } from '../src/lib/coordinator-my-messages.ts';
+import { SEARCHED_TOOLS, wordRanges } from '../src/lib/coordinator-search.ts';
+import type { ThreadEntry } from '../src/lib/coordinator-thread.ts';
 import type { World } from '../src/storybook/fake-server.ts';
 import { FakeServer } from '../src/storybook/fake-server.ts';
-import { questionMaterials } from '../src/storybook/coordinator/project.ts';
+import { lastSaid, pageFields } from '../src/storybook/coordinator/acceptance-pages.ts';
+import {
+  assignmentsOf,
+  questionGroupDetail,
+  questionMaterials,
+  questionViews,
+} from '../src/storybook/coordinator/project.ts';
+import { reviewsOf } from '../src/storybook/coordinator/reviews.ts';
 import {
   task,
   artifact,
   flag,
   idle,
   itemsOf,
+  overviewWritten,
   question,
+  refusedCall,
   routerCall,
   routerReply,
+  systemEvent,
+  userAnswers,
+  userGroupAnswers,
+  userMentions,
+  userOverview,
+  userPoints,
   userRecap,
+  userReviews,
   userSays,
   userTalks,
   worker,
+  workerMessage,
   workerReply,
+  workerWrite,
   working,
 } from '../src/storybook/coordinator/build.ts';
 import { freshCoordinator } from '../src/storybook/coordinator/home-demo.ts';
 import { coordinatorOf, playCoordinator } from '../src/storybook/fake-server/coordinators.ts';
-import { takeQueued, type WorkDemo } from '../src/storybook/coordinator/work-demo.ts';
+import { replyAdvance, takeQueued, type WorkDemo } from '../src/storybook/coordinator/work-demo.ts';
 import { ARTIFACTS_ID, artifactsWorld } from '../src/storybook/scenes/coordinator-artifacts.ts';
 import { coordinatorWorld } from '../src/storybook/scenes/coordinators.ts';
 
@@ -30,6 +58,17 @@ import { coordinatorWorld } from '../src/storybook/scenes/coordinators.ts';
 // 「测试与验证」). The real server's side of them is in apps/server/test/coordinator-api.test.ts,
 // coordinator-desktop.test.ts and packages/coordinator/test/first-ui-core.test.ts; a rule changed
 // there changes here.
+
+// The real side is loaded with this file, not inside a test: the first to load it was charged a second of loading, over
+// five on a busy machine. By a path worked out here, so that the Web's type check does not follow it into the packages.
+const load = (path: string) => import(new URL(`../../../${path}`, import.meta.url).pathname);
+const { questionReferences, questionGroup } = await load('packages/coordinator/src/reads.ts');
+const realArtifacts = await load('packages/coordinator/src/components/artifacts.ts');
+const { searchHistory, SEARCHED_CALLS } = await load('packages/coordinator/src/search.ts');
+const realReviews = (await load('packages/coordinator/src/components/reviews.ts')) as {
+  after: (before: object | undefined, entry: ThreadEntry, n: number) => object | undefined;
+};
+const { coordinatorSummaries, overviewRead, searchHitView } = await load('apps/server/src/domain/coordinator-views.ts');
 
 const AT = '2026-12-03T07:00:00.000Z';
 const ID = 'crd_t';
@@ -83,8 +122,6 @@ it('个人已读取大，越界拒绝，已结束仍能读，Thread 不变', asy
 });
 
 it('同批多个回复和明确链接的题，真实 questionReferences 和假 Server 给出同样的消息和文件', async () => {
-  const modulePath = new URL('../../../packages/coordinator/src/reads.ts', import.meta.url).pathname;
-  const { questionReferences } = await import(modulePath);
   const fake = new FakeServer(artifactsWorld());
   const record = coordinatorOf(fake, ARTIFACTS_ID);
   const questions = [
@@ -108,12 +145,14 @@ it('同批多个回复和明确链接的题，真实 questionReferences 和假 S
     asked.map(({ seq }) => ({ seq, batch: 1 })),
     turns.map((entry) => ({ ...entry, ...entry.placement })),
     record.demo.work.artifacts,
+    record.demo.work.tasks,
+    assignmentsOf(record),
   ];
   const db = { select: () => db, from: () => db, where: () => db, orderBy: () => db, all: () => rows.shift() };
   const real = [...questionReferences(db, ARTIFACTS_ID).values()];
   const detail = assembleOverview(await fake.api.getCoordinator(ARTIFACTS_ID));
+  expect(detail.questions.map(({ sources, materials, about }) => ({ sources, materials, about }))).toEqual(real);
   const projected = detail.questions.map(({ sources, materials }) => ({ sources, materials }));
-  expect(projected).toEqual(real);
   // A1 and A3 are one file: the question that names A3 is asked with that version.
   expect(projected).toEqual([
     { sources: ['E:1', 'E:2', 'E:6'], materials: ['A1-1', 'A2-1'] },
@@ -122,9 +161,90 @@ it('同批多个回复和明确链接的题，真实 questionReferences 和假 S
   ]);
 });
 
+it('任意的提问、交回和分派：真实的 questionReferences 和假 Server 认出同一个 Worker 和 Task', () => {
+  const minute = (n: number) => `2026-12-03T07:${String(n).padStart(2, '0')}:00.000Z`;
+  const name = fc.constantFrom('maker', 'tester');
+  const said = fc.record({
+    kind: fc.constant('reply' as const),
+    name,
+    text: fc.constantFrom('做完了', '做完了', ' '),
+    batch: fc.integer({ min: 1, max: 3 }),
+  });
+  const given = fc.record({
+    kind: fc.constant('give' as const),
+    name,
+    task: fc.integer({ min: 1, max: 3 }),
+    tool: fc.constantFrom('open_worker', 'message_worker'),
+  });
+  const asks = fc.record({
+    kind: fc.constant('ask' as const),
+    name: fc.option(name),
+    proposed: fc.boolean(),
+    batch: fc.integer({ min: 1, max: 3 }),
+  });
+  const status = fc.record({
+    status: fc.constantFrom('doing', 'done', 'dropped'),
+    since: fc.integer({ min: 0, max: 20 }),
+  });
+  let named = 0;
+  fc.assert(
+    fc.property(
+      fc.array(fc.oneof(said, given, asks), { minLength: 1, maxLength: 16 }),
+      fc.array(status, { minLength: 3, maxLength: 3 }),
+      (steps, held) => {
+        const record = freshCoordinator(
+          ID,
+          'p-vibench',
+          'dev_local',
+          { project: 'vibench', device: 'Atlas', cwd: '~/code' },
+          new Date(AT),
+        );
+        const entries: ThreadEntry[] = [];
+        const questions: ReturnType<typeof question>[] = [];
+        for (const [index, step] of steps.entries()) {
+          const seq = index + 1;
+          const at = minute(seq);
+          if (step.kind === 'reply')
+            entries.push(workerReply(seq, at, step.name, step.text, { inBatch: step.batch }));
+          else if (step.kind === 'give')
+            entries.push(routerCall(seq, at, 1, step.tool, { name: step.name, task: `T${step.task}` }));
+          else {
+            entries.push(routerCall(seq, at, step.batch, 'ask_user', {}));
+            // Proposed a few steps before it was sent.
+            const proposedEntry = step.name && step.proposed ? Math.max(1, seq - 4) : null;
+            questions.push(
+              question(questions.length + 1, '哪个？', {
+                askedEntry: seq,
+                proposedEntry,
+                forWorker: step.name,
+                createdAt: proposedEntry ? minute(proposedEntry) : at,
+              }),
+            );
+          }
+        }
+        const tasks = held.map((each, index) =>
+          task(index + 1, `任务 ${index + 1}`, { status: each.status, statusSince: minute(each.since) }),
+        );
+        record.demo = withWork(record.demo, { entries, questions, tasks, artifacts: [] });
+        const rows = [
+          questions,
+          entries.map((entry) => ({ seq: entry.seq, batch: entry.placement.byBatch })),
+          entries.filter(({ kind }) => kind === 'worker.turn_end').map((entry) => ({ ...entry, ...entry.placement })),
+          [],
+          tasks,
+          assignmentsOf(record),
+        ];
+        const db = { select: () => db, from: () => db, where: () => db, orderBy: () => db, all: () => rows.shift() };
+        const real = [...questionReferences(db, ID).values()].map(({ about }) => about);
+        expect(questionViews(record).map(({ about }) => about)).toEqual(real);
+        named += real.filter(({ task }) => task !== null).length;
+      },
+    ),
+  );
+  expect(named).toBeGreaterThan(20);
+});
+
 it('任意几份文件的各版、旧的裸编号和题目里写的编号：真实的 questionMaterials 和假 Server 选出同样的材料', async () => {
-  const modulePath = new URL('../../../packages/coordinator/src/components/artifacts.ts', import.meta.url).pathname;
-  const real = await import(modulePath);
   const id = fc
     .tuple(fc.integer({ min: 1, max: 4 }), fc.option(fc.integer({ min: 1, max: 3 })))
     .map(([n, version]) => 'A' + n + (version === null ? '' : '-' + version));
@@ -146,13 +266,707 @@ it('任意几份文件的各版、旧的裸编号和题目里写的编号：真�
         });
         const text = words.join(' ');
         // The Server writes the IDs of its records in full before it picks (reads.ts).
-        const held = new Set(sources.map((each) => real.displayArtifact(each) as string));
+        const held = new Set(sources.map((each) => realArtifacts.displayArtifact(each) as string));
         expect(questionMaterials(rows, sources, text, askedEntry)).toEqual(
-          real.questionMaterials(rows)(held, text, askedEntry),
+          realArtifacts.questionMaterials(rows)(held, text, askedEntry),
         );
       },
     ),
   );
+});
+
+describe('搜索历史：真实的 searchHistory 和假 Server', () => {
+  /**
+   * The real search over these entries and what the Workers wrote: what the database lets through is judged again
+   * there, so it gets them all. What it reads of them is told by the columns; the words in the sessions are found
+   * by the sessions' own package, whose test has the rule.
+   */
+  async function real(entries: readonly ThreadEntry[], input: CoordinatorSearchInput, wrote: readonly AssistantTextItem[] = []) {
+    const rows = [...entries]
+      .sort((a, b) => b.seq - a.seq)
+      .map((entry) => ({
+        ...entry,
+        ...entry.placement,
+        sessionId: entry.session?.id ?? null,
+        turn: entry.turn ?? null,
+        content: { ...entry.content, ...(entry.attachments && { attachments: entry.attachments }) },
+      }));
+    const read = (all: () => unknown[]) => {
+      const query = { from: () => query, where: () => query, orderBy: () => query, all };
+      return query;
+    };
+    const db = {
+      select: (columns: object) =>
+        read(() =>
+          'name' in columns ? REGISTERED : 'content' in columns ? rows : rows.filter((row) => row.kind === 'worker.turn_end'),
+        ),
+    };
+    const sessions = {
+      said: (ids: string[], words: string[]) =>
+        wrote.flatMap((item) =>
+          item.kind === 'assistant_text' &&
+          ids.includes(item.sessionId) &&
+          words.every((word) => wordRanges(item.text, word).length > 0)
+            ? [{ sessionId: item.sessionId, id: item.id, turn: item.turn ?? null, at: item.createdAt, text: item.text }]
+            : [],
+        ),
+    };
+    const deck = entries.find((entry) => entry.deckStart)?.deckStart;
+    const start = deck && { seq: deck.firstSeq, userTextStart: deck.userTextStart };
+    // As the Server answers (domain/coordinators.ts): what else the package tells is not in the response.
+    const { hits, totals, before } = searchHistory(db, sessions, { coordinatorId: ID, input, start });
+    return { hits: hits.map(searchHitView), totals, before } as CoordinatorSearchResponse;
+  }
+
+  const words = fc
+    .array(fc.constantFrom('文档站', '文档', 'Index', 'INDEX', ' ', '\n', '**', '"', '\\', '😀', '好', 'Q1'), { maxLength: 8 })
+    .map((parts) => parts.join(''));
+  // Several words, some of them inside others: which place counts when they overlap must agree too.
+  const query = fc.oneof(
+    fc.constant(''),
+    words,
+fc.array(fc.constantFrom('文档', '文档站', '档站', 'dex', 'Index', '**', '"'), { maxLength: 4 }).map((each) => each.join(' ')),
+  );
+  const long = fc.tuple(words, fc.nat(400), words).map(([a, n, b]) => a + '长'.repeat(n) + b);
+  const text = fc.oneof(words, long);
+  const session = { id: 'as_docs', n: 1, who: 'docs' };
+  const REGISTERED = [
+    { name: 'docs', n: 1, sessionId: 'as_docs' },
+    { name: 'docs', n: 2, sessionId: 'as_docs_2' },
+  ];
+  const refs = [{ text: '引用', refs: ['T1'] }];
+  /** A call of any tool, its fields filled from one stock: those searched and those not. */
+  const callOf = (seq: number, by: 'router' | 'worker', tool: string, said: string): ThreadEntry => {
+    const args = {
+      ...Object.fromEntries(
+        'message title content note reason chose why state impact goal summary next text description path headline role'
+          .split(' ')
+          .map((name, n) => [name, n % 3 === seq % 3 ? '' : `${name[0]} ${said}`]),
+      ),
+      ...(seq % 2 ? { new_task: { title: said, content: `内容 ${said}` } } : {}),
+      questions: [{ question: said, impact: '影响', recommend: '是', options: [{ name: '是' }, { name: '否', description: said }] }],
+      outcome: { text: said, refs: [] },
+      done: refs,
+      running: [{ text: said, refs: [] }],
+    };
+    // Questions a Worker proposed are released by their numbers alone.
+    if (tool === 'ask_user' && seq % 3 === 0) return routerCall(seq, AT, 1, tool, { release: ['Q1'] }, ['Q1']);
+    const overview = {
+      highlight: seq % 2 ? { text: said, refs: [] } : null,
+      waiting: [{ text: '等你', refs: [], tasks: [] }],
+      lines: [{ name: '文档站', now: { text: said, refs: [] }, rows: [{ text: '首页', refs: [], tasks: [] }] }],
+      unplaced: [],
+      tasks: [],
+      cited: {},
+    };
+    return by === 'worker'
+      ? workerWrite(seq, AT, 'docs', tool, args, 'ok', ['T1'])
+      : tool === 'write_overview'
+        ? overviewWritten(seq, AT, 1, overview, args)
+        : routerCall(seq, AT, 1, tool, args, ['T1']);
+  };
+  const KINDS = ['says', 'reviews', 'cancelled', 'recap', 'overview', 'mention', 'talk', 'answer', 'group', 'reply', 'end'] as const;
+  const entryOf = (seq: number, kind: string, said: string): ThreadEntry => {
+    if (kind === 'says') return userSays(seq, AT, said);
+    if (kind === 'reviews') return userReviews(userSays(seq, AT, said), [{ artifact: 'A1-1', verdict: 'lgtm' }]);
+    if (kind === 'cancelled') {
+      const entry = userSays(seq, AT, said);
+      return { ...entry, placement: { ...entry.placement, held: 'dropped', heldDetail: { kind: 'cancelled', at: AT } } };
+    }
+    if (kind === 'recap') return userRecap(seq, AT, said);
+    if (kind === 'overview') return userOverview(seq, AT, said);
+    if (kind === 'mention') return userMentions(seq, AT, 'docs', said);
+    if (kind === 'talk') return userTalks(seq, AT, 'docs', said);
+    if (kind === 'answer') return userAnswers(seq, AT, 1, { option: '是', text: said });
+    if (kind === 'group')
+      return userGroupAnswers(seq, AT, [{ n: 1, option: said }, { n: 2, skipped: true }, { n: 3, text: said }], null, said);
+    if (kind === 'reply') return routerReply(seq, AT, 1, said);
+    if (kind === 'end') return { ...workerReply(seq, AT, 'docs', said), session, turn: seq };
+    if (kind === 'ended talk') return { ...workerReply(seq, AT, 'docs', said), session, turn: seq, expects: null };
+    if (kind === 'message') return workerMessage(seq, AT, session, 1, said);
+    if (kind === 'peer') return workerMessage(seq, AT, session, 1, said, { id: 'as_api', n: 1, who: 'api' });
+    if (kind === 'refused') return refusedCall(seq, AT, 'router', 'create_task', { title: said }, '不行');
+    return systemEvent(seq, AT, { event: 'worker_archived', worker: said } as never);
+  };
+  const tools = fc.constantFrom(
+    ...SEARCHED_TOOLS.router.map((tool) => ['router', tool] as const),
+    ...SEARCHED_TOOLS.worker.map((tool) => ['worker', tool] as const),
+    ['router', 'archive_worker'] as const,
+    ['worker', 'message_worker'] as const,
+  );
+  const one = fc.oneof(
+    fc.tuple(fc.constantFrom(...KINDS, 'ended talk', 'message', 'peer', 'refused', 'system'), text).map(
+      ([kind, said]) => (seq: number) => entryOf(seq, kind, said),
+    ),
+    fc.tuple(tools, text).map(([[by, tool], said]) => (seq: number) => callOf(seq, by, tool, said)),
+  );
+  const threads = fc.array(one, { minLength: 1, maxLength: 12 }).map((each) => each.map((make, at) => make(at + 1)));
+  const minuteOf = (minute: number) => `2026-12-03T07:${String(minute).padStart(2, '0')}:00.000Z`;
+  /** The entries written one after another, a clock that at times goes back telling when. */
+  const timed = (entries: ThreadEntry[], steps: number[]) => {
+    let minute = 1;
+    return entries.map((entry, n): ThreadEntry => ({
+      ...entry,
+      at: minuteOf((minute = Math.max(0, minute + steps[n]!))),
+    }));
+  };
+  const scopes = fc.constantFrom('mine', 'received', 'all');
+  /** Of the turns with a reply (`end`, whose turn is its seq) and of others; of a session of nobody's as well. */
+  const written = fc
+    .array(
+      fc.record({
+        sessionId: fc.constantFrom('as_docs', 'as_docs', 'as_docs_2', 'as_router'),
+        kind: fc.constantFrom('assistant_text', 'assistant_text', 'assistant_text', 'user_message'),
+        turn: fc.option(fc.integer({ min: 1, max: 12 }), { nil: null }),
+        minute: fc.integer({ min: 0, max: 3 }),
+        text,
+      }),
+      { maxLength: 8 },
+    )
+    .map((each) =>
+      each.map(({ minute, ...item }, at) => {
+        const time = minuteOf(minute);
+        return { ...item, id: at + 1, seq: null, createdAt: time, updatedAt: time } as AssistantTextItem;
+      }),
+    );
+
+  it('两张工具表收的是同样的工具', async () => {
+    expect({ router: Object.keys(SEARCHED_CALLS.router), worker: Object.keys(SEARCHED_CALLS.worker) }).toEqual(
+      SEARCHED_TOOLS,
+    );
+  });
+
+  /** These items in the sessions of `docs`, both registered, and of the Router. */
+  const wroteInSessions = (demo: WorkDemo, items: AssistantTextItem[]): WorkDemo => {
+    const docs = worker('docs', idle(AT));
+    const [first] = docs.sessions;
+    docs.sessions = REGISTERED.map(({ n, sessionId }) => ({ ...first!, n, id: sessionId }));
+    const of = (id: string) => [id, items.filter((item) => item.sessionId === id)];
+    return {
+      ...demo,
+      work: { ...demo.work, workers: [docs] },
+      sessions: Object.fromEntries(['as_docs', 'as_docs_2', 'as_router'].map(of)),
+    };
+  };
+
+  it('任意条目、会话文字、搜索词、范围和分页：结果一样', async () => {
+    // Passages of a turn with a reply; those of one without, before every entry listed and below some.
+    const seen = { ended: 0, open: 0, among: 0 };
+    await fc.assert(
+      fc.asyncProperty(
+        fc
+          .tuple(threads, fc.constantFrom('end', 'ended talk'), text)
+          .map(([each, kind, said]) => [...each, entryOf(each.length + 1, kind, said)]),
+        written,
+        query,
+        fc.oneof(scopes, fc.constant('all')),
+        fc.integer({ min: 1, max: 4 }),
+        fc.option(fc.integer({ min: 1, max: 13 }), { nil: undefined, freq: 1 }),
+        fc.array(fc.constantFrom(0, 1, 1, 2, -1), { minLength: 13, maxLength: 13 }),
+        fc.constantFrom(0, 0, 0, 1, 2),
+        async (drawn, wrote, query, scope, limit, from, steps, late) => {
+          const entries = timed(drawn, steps);
+          // Two in three have the words, half of these in a turn with a reply, which may say the same.
+          const ends = entries.filter((entry) => entry.kind === 'worker.turn_end');
+          const items = wrote.map((item, at): AssistantTextItem => {
+            const end = ends[at % (ends.length || 1)];
+            if (at % 3 === 0) return item;
+            if (at % 2 === 0 || !end) return { ...item, text: `${query} ${item.text}` };
+            const same = at % 5 === 0;
+            return { ...item, sessionId: session.id, turn: end.turn, text: same ? end.content.reply : `${item.text} ${query}` };
+          });
+          let before = from === undefined ? undefined : `E:${from}`;
+          let api!: FakeServer['api'];
+          let below = false;
+          for (let pages = 0; pages < 30; pages++) {
+            // The last of them come only while the pages are read, one before each.
+            const there = entries.slice(0, Math.max(1, entries.length - late + pages));
+            if (pages <= late) ({ api } = server((demo) => wroteInSessions(withWork(demo, { entries: there }), items)));
+            const input = { query, scope, limit, ...(before && { before }) } as CoordinatorSearchInput;
+            const found = await api.searchCoordinator(ID, input, new AbortController().signal);
+            expect(found).toEqual(await real(there, input, items));
+            for (const { kind, seq } of found.hits) {
+              if (kind !== 'session.text') below = true;
+              else if (seq !== null) seen.ended++;
+              else seen[below ? 'among' : 'open']++;
+            }
+            if (found.before === null) return;
+            before = found.before;
+          }
+          throw new Error('the pages do not end');
+        },
+      ),
+      { numRuns: 300 },
+    );
+    expect(Math.min(...Object.values(seen))).toBeGreaterThan(50);
+  });
+
+  it('Server 的「我的消息」和刻度条的 myMessages 是同一组，每条的文字也一样；从 Deck 开始的只算你写的', async () => {
+    const prefix = 'Work on #3.';
+    await fc.assert(
+      fc.asyncProperty(threads, words, async (entries, said) => {
+        const first: ThreadEntry = {
+          ...userSays(1, AT, `${prefix}\n\n${said}`, 1),
+          deckStart: { issues: [], firstSeq: 1, prefixEnd: prefix.length, userTextStart: prefix.length + 2 },
+        };
+        const all = [first, ...entries.slice(1)];
+        const { hits } = await real(all, { query: '', scope: 'mine', limit: 100 });
+        const mine = myMessages(all).reverse();
+        expect(hits.map((hit) => hit.seq)).toEqual(mine.map((item) => item.seq));
+        for (const [at, hit] of hits.entries())
+          expect(hit.text).toBe([...mine[at]!.text].slice(0, 300).join(''));
+      }),
+    );
+  });
+
+  it('不存在 404；词太长、范围或游标不认识、条数不对 400；已结束照常能搜', async () => {
+    const { api } = server(oneTurn);
+    const { signal } = new AbortController();
+    const search = (input: Partial<CoordinatorSearchInput>, id = ID) =>
+      api.searchCoordinator(id, { query: '', scope: 'all', ...input }, signal);
+    await expect(search({}, 'missing')).rejects.toMatchObject({ status: 404 });
+    for (const input of [{ query: 'x'.repeat(257) }, { scope: 'none' as never }, { before: 'x' }, { limit: 0 }, { limit: 101 }])
+      await expect(search(input)).rejects.toMatchObject({ status: 400, code: 'invalid_request' });
+    await api.endCoordinator(ID);
+    expect(await search({ query: '做' })).toMatchObject({ totals: { mine: 1, received: 1, all: 2 }, before: null });
+  });
+});
+
+// The real side: apps/server/test/coordinator-send-id.test.ts.
+describe('同一个 sendId 再发一次', () => {
+  const said = async (api: ReturnType<typeof server>['api']) =>
+    (await api.getCoordinatorThread(ID)).entries.filter((entry) => entry.kind === 'user.message');
+
+  it('只有一条，两次交回同一条；字一样、编号不同的是两条；没带编号的条目上没有', async () => {
+    const { api } = server((demo) => withWork(demo, {}));
+    const first = await api.sendCoordinatorMessage(ID, '继续', [], { sendId: 'one' });
+    expect(first.entry).toMatchObject({ sendId: 'one', content: { text: '继续' } });
+    const again = await api.sendCoordinatorMessage(ID, '继续', [], { sendId: 'one' });
+    expect(again.entry.seq).toBe(first.entry.seq);
+    await api.sendCoordinatorMessage(ID, '继续', [], { sendId: 'two' });
+    const unnamed = await api.sendCoordinatorMessage(ID, '继续');
+    expect(unnamed.entry).not.toHaveProperty('sendId');
+    expect((await said(api)).map((entry) => entry.sendId)).toEqual(['one', 'two', undefined]);
+  });
+
+  it('之间 End 了、接管状态变了：照样交回那一条；没存过的编号照常被拒', async () => {
+    const { api } = server((demo) => withWork(demo, { workers: [worker('builder', idle(AT))] }));
+    const target = { to: 'builder', via: 'session', takenOver: false } as const;
+    const { entry } = await api.sendCoordinatorMessage(ID, '停一下', [], { ...target, sendId: 'talk' });
+    await api.takeOverCoordinatorWorker(ID, 'builder');
+    expect((await api.sendCoordinatorMessage(ID, '停一下', [], { ...target, sendId: 'talk' })).entry.seq).toBe(entry.seq);
+    await expect(api.sendCoordinatorMessage(ID, '停一下', [], { ...target, sendId: 'new' })).rejects.toMatchObject({
+      code: 'coordinator_takeover_changed',
+    });
+    await api.endCoordinator(ID);
+    expect((await api.sendCoordinatorMessage(ID, '停一下', [], { ...target, sendId: 'talk' })).entry.seq).toBe(entry.seq);
+    await expect(api.sendCoordinatorMessage(ID, '还有', [], { sendId: 'late' })).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+// The real side: apps/server/test/coordinator-files.test.ts and packages/coordinator/test/pointed-messages.test.ts.
+describe('带指向的话', () => {
+  const pointed = () =>
+    server((demo) =>
+      withWork(demo, {
+        workers: [worker('builder', idle(AT))],
+        artifacts: [artifact(1, 'plan', { path: '/p.md', entry: 1 }), artifact(1, 'plan', { path: '/p.md', version: 2, entry: 2 })],
+        entries: [
+          workerReply(1, AT, 'builder', '交了 plan'),
+          workerMessage(2, AT, { n: 1, id: 'as_builder', who: 'builder' }, 1, '先问一句'),
+          userTalks(3, AT, 'builder', '私下说'),
+        ],
+      }),
+    );
+  const note = { to: 'A1-1', quote: '第三节', text: '  太长  ' };
+
+  it('原话和指向原样留在条目上，目标在 links 里只列一次；没有指向的和以前一样', async () => {
+    const { api } = pointed();
+    const reply = await api.sendCoordinatorMessage(ID, ' 好\n', [], { refs: [{ to: 'E:1' }] });
+    expect(reply.entry).toMatchObject({
+      to: 'router',
+      links: ['E:1'],
+      content: { text: ' 好\n', refs: [{ to: 'E:1' }] },
+    });
+    const refs = [note, { ...note, text: '再短一点' }];
+    const noted = await api.sendCoordinatorMessage(ID, '', [], { refs });
+    expect(noted.entry).toMatchObject({ links: ['A1-1'], content: { text: '', refs } });
+    const plain = await api.sendCoordinatorMessage(ID, '接着做', [], { refs: [] });
+    expect(plain.entry).toMatchObject({ links: [], content: { text: '接着做' } });
+    expect(plain.entry.content).not.toHaveProperty('refs');
+  });
+
+  it('某一版上已发的批注：按发的先后，各版不混；取消了的不算；没有这一版是 404', async () => {
+    const { api } = pointed();
+    const first = await api.sendCoordinatorMessage(ID, '', [], { refs: [note, { ...note, to: 'A1-2' }] });
+    const whole = { to: 'A1-1', text: '整体太长' };
+    const second = await api.sendCoordinatorMessage(ID, '还有', [], { refs: [{ ...note, text: '第二次' }, whole] });
+    const at = expect.any(String);
+    const { quote, text } = note;
+    expect(await api.listCoordinatorAnnotations(ID, 'A1-1')).toEqual({
+      annotations: [
+        { entry: first.entry.seq, at, quote, item: null, file: null, text },
+        { entry: second.entry.seq, at, quote, item: null, file: null, text: '第二次' },
+        { entry: second.entry.seq, at, quote: null, item: null, file: null, text: whole.text },
+      ],
+    });
+    await api.cancelCoordinatorMessage(ID, first.entry.seq);
+    expect(await api.listCoordinatorAnnotations(ID, 'A1-2')).toEqual({ annotations: [] });
+    for (const id of ['A1-3', 'A1', 'A9-1'])
+      await expect(api.listCoordinatorAnnotations(ID, id)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('拒绝：发给 Worker 的、开头是 @名字 的、指着没有或看不见的、没写字的回复、超过长度和条数的', async () => {
+    const { api } = pointed();
+    const reply = [{ to: 'E:1' }];
+    const refused = [
+      ['@builder 好', reply, {}, '要直接对 builder 说，先取消回复'],
+      ['@someone 好', reply, {}, '要直接对 someone 说，先取消回复'],
+      ['@builder 好', [note], {}, '只发给 Coordinator'],
+      ['', [{ to: 'A1-1', text: '@builder 好' }], {}, '只发给 Coordinator'],
+      ['', [{ to: 'A1-1', text: ' ' }], {}, '意见不能为空'],
+      ['好', reply, { to: 'builder' }, '回复只发给 Coordinator'],
+      ['好', [{ to: 'E:3' }], {}, '回复的消息不存在'],
+      ['好', [{ to: 'E:99' }], {}, '回复的消息不存在'],
+      [' ', reply, {}, '不能'],
+      ['', [{ ...note, to: 'A1-3' }], {}, 'Artifact 版本不存在'],
+      ['', [{ ...note, quote: '长'.repeat(2001) }], {}, '2,000'],
+      ['', [{ ...note, text: ' ' }], {}, '批注不能为空'],
+      ['', Array.from({ length: 51 }, () => note), {}, '50'],
+    ] as const;
+    for (const [text, refs, target, why] of refused)
+      await expect(api.sendCoordinatorMessage(ID, text, [], { ...target, refs: [...refs] })).rejects.toMatchObject({
+        status: 400,
+        message: expect.stringContaining(why),
+      });
+    const { entry } = await api.sendCoordinatorMessage(ID, '@builder 好');
+    expect(entry.to).toBe('builder');
+  });
+});
+
+// The real side: packages/coordinator/test/reviews.test.ts and apps/server/test/coordinator-reviews.test.ts.
+describe('请用户审阅的文件', () => {
+  const PLAN = 'A1-1';
+  const asks = (seq: number, artifacts: string[], note = '') =>
+    routerCall(seq, AT, 1, 'request_review', { artifacts, note }, artifacts);
+  const withdraws = (seq: number, artifacts: string[], reason: string) =>
+    routerCall(seq, AT, 1, 'withdraw_review', { artifacts, reason }, artifacts);
+  const file = (n: number, version: number, worker: string) =>
+    artifact(n, `文件 ${n}`, {
+      path: `/${n}.md`,
+      version,
+      worker,
+      entry: n * 10 + version,
+      forUser: n === 1 ? '看第三节' : null,
+      about: n === 1 ? { task: 'T5', text: '搜索接口' } : null,
+    });
+  const asked = (entries = [asks(1, ['A2-1', PLAN], '先看 plan')]) =>
+    server((demo) =>
+      withWork(demo, {
+        workers: [worker('planner', idle(AT)), worker('builder', idle(AT))],
+        artifacts: [file(1, 1, 'planner'), file(2, 1, 'builder'), file(2, 2, 'planner'), file(3, 1, 'builder')],
+        entries,
+      }),
+    );
+  const read = async ({ api }: FakeServer) => assembleOverview(await api.getCoordinator(ID));
+  const lgtm = (id: string): CoordinatorMessageReview => ({ artifact: id, verdict: 'lgtm' });
+  const shelve = (id: string): CoordinatorMessageReview => ({ artifact: id, verdict: 'shelved' });
+
+  it('任意先后的请看、撤回、意见、LGTM、搁置和取消：每个文件的状态与真实的 after 一致', async () => {
+    const ids = fc
+      .uniqueArray(fc.integer({ min: 1, max: 3 }), { minLength: 1, maxLength: 3 })
+      .chain((files) => fc.tuple(...files.map((n) => fc.integer({ min: 1, max: 3 }).map((v) => `A${n}-${v}`))));
+    const one = fc.oneof(
+      ids.map((files) => (seq: number) => asks(seq, files)),
+      ids.map((files) => (seq: number): ThreadEntry => ({ ...asks(seq, files), rejected: true })),
+      ids.map((files) => (seq: number) => withdraws(seq, files, '不用看了')),
+      fc
+        .tuple(ids, ids, fc.constantFrom('lgtm' as const, 'shelved' as const), fc.boolean(), fc.boolean())
+        .map(([noted, done, verdict, both, dropped]) => (seq: number): ThreadEntry => {
+          const refs = noted.map((to) => ({ to, text: '改短' }));
+          const review = done.map((id) => ({ artifact: id, verdict }));
+          const said = userReviews(userPoints(userSays(seq, AT, ''), refs), both ? review : []);
+          return dropped ? { ...said, placement: { ...said.placement, held: 'dropped' } } : said;
+        }),
+    );
+    fc.assert(
+      fc.property(fc.array(one, { maxLength: 8 }), (made) => {
+        const entries = made.map((make, at) => make(at + 1)) as ThreadEntry[];
+        const heard = entries.filter((entry) => !entry.rejected && entry.placement.held !== 'dropped');
+        const real = [1, 2, 3].flatMap((n) => {
+          const last = heard.reduce<object | undefined>((before, entry) => realReviews.after(before, entry, n), undefined);
+          return last ? [{ n, ...last }] : [];
+        });
+        const faked = reviewsOf(entries).map(({ n, state, version, request, entry }) => ({
+          n,
+          state,
+          version,
+          requestEntry: request?.entry ?? null,
+          stateEntry: entry,
+        }));
+        expect(faked).toEqual(real);
+      }),
+    );
+  });
+
+  it('请用户看：reviews、等你处理的一条（最新版、照点名的先后）和 Worker 的状态', async () => {
+    const { reviews, summary, workerStates } = await read(asked());
+    const request = { entry: 1, at: AT, note: '先看 plan' };
+    const waiting = { state: 'waiting', version: 1, request, entry: 1, at: AT, comments: 0, reason: null };
+    expect(reviews).toEqual([
+      { n: 1, ...waiting },
+      { n: 2, ...waiting },
+    ]);
+    expect(summary.attention).toEqual([
+      {
+        kind: 'review',
+        entry: 1,
+        artifacts: [
+          { id: 'A2-2', title: '文件 2', forUser: null },
+          { id: PLAN, title: '文件 1', forUser: '看第三节' },
+        ],
+        note: '先看 plan',
+        since: AT,
+      },
+    ]);
+    const states = workerStates.map(({ name, state }) => [name, state?.state === 'waiting_user' && state.waitingFor]);
+    expect(Object.fromEntries(states)).toEqual({ planner: 'review', builder: false });
+  });
+
+  it('有话等 Coordinator 的一条消息：意见和 LGTM 一起发；取消后两个文件都回到等你审阅', async () => {
+    const fake = asked();
+    const refs = [{ to: 'A2-2', text: '再短一点' }];
+    const { entry } = await fake.api.sendCoordinatorMessage(ID, '', [], { refs, review: [lgtm(PLAN)] });
+    expect(entry).toMatchObject({
+      expects: 'reply',
+      links: ['A2-2', PLAN],
+      content: { text: '', refs, review: [lgtm(PLAN)] },
+    });
+    const { reviews, summary } = await read(fake);
+    expect(reviews.map(({ state, version, comments }) => [state, version, comments])).toEqual([
+      ['lgtm', 1, 0],
+      ['comments', 2, 1],
+    ]);
+    expect(summary.attention).toEqual([]);
+    await fake.api.cancelCoordinatorMessage(ID, entry.seq);
+    expect((await read(fake)).reviews.map(({ state }) => state)).toEqual(['waiting', 'waiting']);
+  });
+
+  it('只搁置、什么都没写的不叫醒 Coordinator；写了字的照常', async () => {
+    const quiet = await asked().api.sendCoordinatorMessage(ID, '', [], { review: [shelve(PLAN)] });
+    expect(quiet.entry).toMatchObject({ expects: 'info', links: [PLAN], content: { review: [shelve(PLAN)] } });
+    const said = await asked().api.sendCoordinatorMessage(ID, '下周再说', [], { review: [shelve(PLAN)] });
+    expect(said.entry.expects).toBe('reply');
+  });
+
+  it('拒绝：没请看过的、撤回的、搁置处理过的、没有的版本、写了两次的、发给 Worker 的；LGTM 可以在发过意见后再点', async () => {
+    const fake = asked([asks(1, [PLAN, 'A2-1']), withdraws(2, ['A2-1'], '不用看了')]);
+    const send = (review: CoordinatorMessageReview[], text = '') =>
+      fake.api.sendCoordinatorMessage(ID, text, [], { review });
+    for (const review of [[lgtm('A3-1')], [shelve('A3-1')], [lgtm('A2-1')]])
+      await expect(send(review)).rejects.toMatchObject({ status: 409, code: 'review_not_open' });
+    for (const [review, text, why] of [
+      [[lgtm('A1-9')], '', '指定的 Artifact 版本不存在'],
+      [[lgtm(PLAN), shelve(PLAN)], '', '一个文件只能处理一次'],
+      [[lgtm(PLAN)], '@builder 好', 'LGTM 和搁置只发给 Coordinator'],
+      [[], ' ', '不能'],
+    ] as const)
+      await expect(send([...review], text)).rejects.toMatchObject({
+        status: 400,
+        message: expect.stringContaining(why),
+      });
+    await fake.api.sendCoordinatorMessage(ID, '', [], { refs: [{ to: PLAN, text: '再短一点' }] });
+    await expect(send([shelve(PLAN)])).rejects.toMatchObject({ status: 409, code: 'review_not_open' });
+    await send([lgtm(PLAN)]);
+    expect((await read(fake)).reviews[0]).toMatchObject({ state: 'lgtm', request: { entry: 1 } });
+  });
+
+  it('撤回的写着原因；`/overview` 记下写它时在等的和搁置的，每个是最新一版', async () => {
+    const fake = asked([asks(1, [PLAN, 'A2-1', 'A3-1']), withdraws(2, ['A3-1'], '合进 plan 了')]);
+    await fake.api.sendCoordinatorMessage(ID, '', [], { review: [shelve('A2-1')] });
+    expect((await read(fake)).reviews.at(-1)).toMatchObject({ n: 3, state: 'withdrawn', reason: '合进 plan 了' });
+    await fake.api.sendCoordinatorMessage(ID, '/overview');
+    playCoordinator(fake, ID, replyAdvance);
+    const { entries } = await fake.api.getCoordinatorThread(ID);
+    const card = entries.flatMap((entry) => (entry.kind === 'router.call' && !entry.content.builtin && entry.content.overview) || []);
+    expect(card.at(-1)).toMatchObject({
+      reviews: [
+        { artifact: PLAN, state: 'waiting', version: 1, title: '文件 1', task: 5 },
+        { artifact: 'A2-2', state: 'shelved', version: 1, title: '文件 2', task: null },
+      ],
+    });
+  });
+});
+
+// The real side: packages/coordinator/test/acceptance-page.test.ts and acceptance-page-said.property.test.ts.
+describe('验收页', () => {
+  const page = (ids: string[], version = 1): CoordinatorAcceptancePage => ({
+    kind: 'acceptance',
+    format: 1,
+    summary: `第 ${version} 版`,
+    items: ids.map((id) => ({ id, title: `${id} 在第 ${version} 版`, result: id === 'C2' ? 'needs_user' : 'done' })),
+  });
+  const file = (version: number, held: CoordinatorAcceptancePage | null, n = 1, task = 'T5') =>
+    artifact(n, `文件 ${n}`, {
+      version,
+      entry: n * 10 + version,
+      turnEndEntry: 99,
+      about: { task, text: '搜索' },
+      ...(held && pageFields(held)),
+    });
+  const submitted = () => {
+    const fake = server((demo) =>
+      withWork(demo, {
+        tasks: [task(5, '搜索'), task(6, '搜索，再改一次'), task(7, '别的')],
+        artifacts: [file(1, page(['C1', 'C2'])), file(2, page(['C1'], 2), 1, 'T6'), file(1, null, 2, 'T7')],
+      }),
+    );
+    coordinatorOf(fake, ID).pages = { 'A1-1': page(['C1', 'C2']), 'A1-2': page(['C1'], 2) };
+    return fake;
+  };
+
+  it('任意几版、任意先后的意见、LGTM、搁置和取消：「你上次说」与真实的 lastSaid 一字不差', async () => {
+    const modulePath = new URL('../../../packages/coordinator/src/components/pages.ts', import.meta.url).pathname;
+    const real = (await import(modulePath)) as { lastSaid: (tx: object, id: string, version: object) => unknown };
+    /** The values a condition of the package compares with, in the order written. */
+    const params = (condition: unknown): unknown[] => {
+      const { queryChunks = [], value, encoder } = condition as { queryChunks?: unknown[]; value?: unknown; encoder?: unknown };
+      return encoder ? [value] : queryChunks.flatMap((chunk) => (chunk && typeof chunk === 'object' ? params(chunk) : []));
+    };
+    const ref = fc.record(
+      {
+        version: fc.integer({ min: 1, max: 3 }),
+        item: fc.constantFrom('C1', 'C2', 'C3', null),
+        other: fc.boolean(),
+        /** A passage of the main file, or of one that went along. */
+        passage: fc.option(
+          fc.record({
+            quote: fc.constantFrom('一段', '另一段\n两行'),
+            file: fc.option(fc.constantFrom('plan/new.md', 'b.md'), { freq: 2 }),
+          }),
+        ),
+      },
+    );
+    const message = fc.record({
+      refs: fc.array(ref, { maxLength: 3 }),
+      verdict: fc.option(fc.record({ version: fc.integer({ min: 1, max: 3 }), verdict: fc.constantFrom('lgtm' as const, 'shelved' as const) })),
+      dropped: fc.integer({ min: 0, max: 4 }).map((n) => n === 0),
+    });
+    const items = fc.subarray(['C1', 'C2', 'C3'], { minLength: 1 });
+    const seen = { items: 0, whole: 0, missing: 0, quoted: 0, along: 0 };
+    fc.assert(
+      fc.property(fc.tuple(items, items, items), fc.array(message, { maxLength: 7 }), (versions, messages) => {
+        const pages = Object.fromEntries(versions.map((ids, at) => [`A1-${at + 1}`, page(ids, at + 1)]));
+        const entries = messages.map(({ refs, verdict, dropped }, at): ThreadEntry => {
+          const pointed = refs.map(({ version, item, other, passage }, n) => {
+            const to = other ? 'A2-1' : `A1-${version}`;
+            const there = !other && item !== null && versions[version - 1]!.includes(item);
+            const text = `意见 ${at}-${n}`;
+            if (there) return { to, item, text };
+            return { to, ...(passage && { quote: passage.quote, ...(passage.file && { file: passage.file }) }), text };
+          });
+          const review = verdict ? [{ artifact: `A1-${verdict.version}`, verdict: verdict.verdict }] : [];
+          const said = userReviews(userPoints(userSays(at + 1, AT, ''), pointed), review);
+          return dropped ? { ...said, placement: { ...said.placement, held: 'dropped' } } : said;
+        });
+        for (const version of [1, 2, 3]) {
+          const heard = entries.filter((entry) => entry.placement.held !== 'dropped');
+          let where: unknown[] = [];
+          const db = {
+            select: () => db,
+            from: () => db,
+            where: (condition: unknown) => ((where = params(condition)), db),
+            orderBy: () => db,
+            all: () => heard,
+            get: () => ({ page: pages[`A1-${where.at(-1)}`] }),
+          };
+          const row = { n: 1, version };
+          const said = lastSaid(entries, pages, `A1-${version}`);
+          expect(said).toEqual(real.lastSaid(db, ID, { row, page: pages[`A1-${version}`] }));
+          seen.items += said.filter((each) => each.item && !each.missing).length;
+          seen.whole += said.filter((each) => !each.item).length;
+          seen.missing += said.filter((each) => each.missing).length;
+          seen.quoted += said.filter((each) => each.quote && !each.file).length;
+          seen.along += said.filter((each) => each.quote && each.file).length;
+        }
+      }),
+    );
+    for (const [what, times] of Object.entries(seen)) expect(times, what).toBeGreaterThan(20);
+  });
+
+  it('Task 的那一页是最新一版，为哪个 Task 交过就算哪个的；别的文件不是页', async () => {
+    const { tasks } = assembleOverview(await submitted().api.getCoordinator(ID));
+    expect(tasks.map(({ n, page: held }) => [n, held])).toEqual([
+      [5, 'A1-2'],
+      [6, 'A1-2'],
+      [7, null],
+    ]);
+  });
+
+  it('读一页：整页、上次说的、谁验的；不是页的 404。对没有的一项提意见 400', async () => {
+    const { api } = submitted();
+    const refs = [{ to: 'A1-1', item: 'C2', text: ' 太长 ' }];
+    const { entry } = await api.sendCoordinatorMessage(ID, '', [], { refs });
+    expect(entry).toMatchObject({ links: ['A1-1'], content: { text: '', refs } });
+    expect(await api.getCoordinatorPage(ID, 'A1-2')).toEqual({
+      page: page(['C1'], 2),
+      said: [
+        {
+          entry: entry.seq,
+          at: expect.any(String),
+          artifact: 'A1-1',
+          item: { id: 'C2', title: 'C2 在第 1 版' },
+          missing: true,
+          quote: null,
+          file: null,
+          text: ' 太长 ',
+        },
+      ],
+      checked: { by: 'self', worker: 'search-web', entry: 99 },
+      unmatched: [],
+    });
+    for (const id of ['A2-1', 'A1-3', 'A1'])
+      await expect(api.getCoordinatorPage(ID, id)).rejects.toMatchObject({ status: 404 });
+    for (const to of ['A1-2', 'A2-1'])
+      await expect(
+        api.sendCoordinatorMessage(ID, '', [], { refs: [{ to, item: 'C2', text: '太长' }] }),
+      ).rejects.toMatchObject({ status: 400, message: `${to} 上没有 C2 这一项` });
+  });
+
+  // The real side: packages/coordinator/test/plan-page.test.ts.
+  it('plan 页：没有验收页时才算 Task 的那一页，没有谁验的；附带的 Markdown 能选一段写批注，别的退回', async () => {
+    const plan: CoordinatorAcceptancePage = {
+      kind: 'plan',
+      format: 1,
+      plan: 'plan/new.md',
+      summary: '以后',
+      items: [{ id: 'C1', title: '以后有', result: 'planned', after: { text: '有' } }],
+    };
+    const along = (path: string) => ({ path, fileId: `cfl_${path}`, name: path, mime: 'text/plain', size: 1 });
+    const held = (n: number, taskId: string) => ({
+      ...file(1, plan, n, taskId),
+      files: [along('plan/new.md'), along('a.png')],
+    });
+    const fake = server((demo) =>
+      withWork(demo, {
+        tasks: [task(5, '搜索'), task(6, '还没做')],
+        artifacts: [file(1, page(['C1'])), held(2, 'T5'), held(3, 'T6')],
+      }),
+    );
+    coordinatorOf(fake, ID).pages = { 'A1-1': page(['C1']), 'A2-1': plan, 'A3-1': plan };
+    const { tasks, artifacts } = assembleOverview(await fake.api.getCoordinator(ID));
+    expect(tasks.map((each) => each.page)).toEqual(['A1-1', 'A3-1']);
+    expect(artifacts[2]!.page).toMatchObject({ kind: 'plan', planned: 1, needs_user: 0, done: 0 });
+    expect(await fake.api.getCoordinatorPage(ID, 'A3-1')).toMatchObject({ page: plan, checked: null });
+
+    const say = (where: string) =>
+      fake.api.sendCoordinatorMessage(ID, '', [], { refs: [{ to: 'A3-1', file: where, quote: '有', text: '改' }] });
+    await say('plan/new.md');
+    const { annotations } = await fake.api.listCoordinatorAnnotations(ID, 'A3-1');
+    expect(annotations).toMatchObject([{ file: 'plan/new.md', quote: '有', item: null, text: '改' }]);
+    await expect(say('new.md')).rejects.toMatchObject({ status: 400, message: 'A3-1 没有附带 new.md' });
+    await expect(say('a.png')).rejects.toMatchObject({ status: 400, message: 'a.png 不是 Markdown，不能选一段写批注' });
+  });
 });
 
 it('内容已清理的 Artifact：记录还在，读它是 410；从来没有的仍是 404', async () => {
@@ -166,10 +980,8 @@ it('内容已清理的 Artifact：记录还在，读它是 410；从来没有的
   expect(assembleOverview(await api.getCoordinator(ARTIFACTS_ID)).artifacts[1]).toMatchObject({ n: 2, clearedAt: AT });
 });
 
-it('同一份记录送给真实 coordinatorSummary 和 FakeServer，比较个人游标、回复、截断和取消首题', async () => {
+it('同一份记录送给真实 coordinatorSummaries 和 FakeServer，比较个人游标、回复、截断和取消首题', async () => {
   // Run the Server projection itself. Only its synchronous Drizzle reads are replaced by fixture rows.
-  const modulePath = new URL('../../server/src/domain/coordinator-views.ts', import.meta.url).pathname;
-  const { coordinatorSummary } = await import(modulePath);
   const questions = [
     question(1, '第一题', { askedEntry: 2, status: 'cancelled' }),
     question(2, '第二题', { askedEntry: 2 }),
@@ -191,8 +1003,14 @@ it('同一份记录送给真实 coordinatorSummary 和 FakeServer，比较个人
     routerReason: work.router.reason,
     routerStateSince: work.router.since,
   };
+  // Four reads, told apart by a column only one of them selects: the Thread's activity, the Flags, the files to review
+  // (none here; the subquery for the latest version is selected last), the Questions.
+  let selected: object = {};
   const db = {
-    select: () => db,
+    select: (columns: object) => {
+      selected = columns;
+      return db;
+    },
     from: () => db,
     where: () => db,
     // Both fixture questions share the one group with an open question.
@@ -201,10 +1019,15 @@ it('同一份记录送给真实 coordinatorSummary 和 FakeServer，比较个人
     innerJoin: () => db,
     orderBy: () => db,
     limit: () => db,
-    get: () => ({ ...row, at: AT, seq: 1 }),
-    all: () => questions.map((q) => ({ ...q, since: q.createdAt })),
+    all: () => {
+      if ('started' in selected) return [{ id: ID, at: AT, started: 1 }];
+      if ('blockingSince' in selected) return flags.map((f) => ({ ...f, coordinatorId: ID }));
+      if ('version' in selected) return [];
+      return questions.map((q) => ({ ...q, coordinatorId: ID, since: q.createdAt }));
+    },
   };
-  const real = coordinatorSummary(db, {}, row, 1, [], flags);
+  const counts = new Map([[ID, { active: 0, working: 0 }]]);
+  const [real] = coordinatorSummaries(db, {}, [row], new Map([[ID, 1]]), counts);
   expect((await fake.api.listCoordinators()).coordinators).toEqual([real]);
   expect(assembleOverview(await fake.api.getCoordinator(ID)).summary).toEqual(real);
 });
@@ -442,6 +1265,42 @@ describe('Question', () => {
     });
   };
 
+  it('按组的读取：发出的时间、提交和整组补充，真实的 questionGroup 和假 Server 一样', async () => {
+    const fake = server((demo) => {
+      const { work } = grouped(demo);
+      const held = { askedEntry: 1, proposedEntry: 1, status: 'proposed' as const, forWorker: 'maker' };
+      return withWork(demo, { ...work, questions: [...work.questions, question(5, 'Which 5?', held)] });
+    });
+    const real = (group: number) => {
+      const { entries, questions } = coordinatorOf(fake, ID).demo.work;
+      const asked = questions.filter((q) => q.askedEntry === group);
+      const rows = [
+        entries.findLast((e) => e.kind === 'user.answer' && asked.some(({ n }) => e.links.includes(`Q${n}`))),
+        entries.find((e) => e.seq === group),
+      ];
+      const db = {
+        ...{ select: () => db, from: () => db, where: () => db, orderBy: () => db },
+        ...{ all: () => asked, get: () => rows.shift() },
+      };
+      return questionGroup(db, ID, group);
+    };
+    const read = (group: number) => fake.api.getCoordinatorQuestionGroup(ID, group);
+    const { entries } = coordinatorOf(fake, ID).demo.work;
+    const askedAt = entries.find((e) => e.seq === 2)!.at;
+    expect(await read(2)).toEqual({ askedAt, answer: null });
+    expect(await read(1)).toEqual({ askedAt: null, answer: null });
+    for (const group of [1, 2, 3]) expect(await read(group)).toEqual(real(group));
+    const { entry } = await fake.api.answerCoordinatorQuestionGroup(ID, 2, {
+      answers: [{ n: 3, option: 'b' }],
+      note: ' 整组 ',
+    });
+    expect(await read(2)).toEqual({ askedAt, answer: { seq: entry.seq, note: ' 整组 ' } });
+    for (const group of [1, 2, 3]) expect(await read(group)).toEqual(real(group));
+    expect(questionGroupDetail(coordinatorOf(fake, ID), 9)).toBeNull();
+    await expect(read(9)).rejects.toMatchObject({ status: 404, code: 'not_found' });
+    await expect(read(1.5)).rejects.toMatchObject({ status: 400, code: 'invalid_request' });
+  });
+
   it('组备注原样保留，空白省略', async () => {
     for (const note of ['  原话  ', '  ']) {
       const { entry } = await server(grouped).api.answerCoordinatorQuestionGroup(ID, 2, { answers: [], note });
@@ -455,16 +1314,16 @@ describe('Question', () => {
     }
   });
 
-  it('摘要一组一条：题数是全组的，题号是最小的还 open 的，话取组首题', async () => {
+  it('摘要一组一条：只算还 open 的，题号和话取其中第一题', async () => {
     const { summary } = assembleOverview(await server(grouped).api.getCoordinator(ID));
     expect(summary.attention).toEqual([
       {
         kind: 'question',
         n: 2,
         askedEntry: 2,
-        count: 3,
-        question: 'Which 1?',
-        impact: 'Impact 1',
+        count: 2,
+        question: 'Which 2?',
+        impact: 'Impact 2',
         forWorker: null,
         since: '2026-12-03T07:05:00.000Z',
       },
@@ -805,7 +1664,11 @@ describe('生命周期和拒绝', () => {
       turn: 1,
       version: 1,
       clearedAt: null,
+      files: [],
       turnEndEntry: null,
+      forUser: null,
+      about: null,
+      page: null,
       entry: 2,
       path: '/Users/me/code/vibench/kb/plan.md',
       name: 'plan.md',
@@ -865,6 +1728,41 @@ describe('Router 的模式和换会话（10a）', () => {
     const both = await api.updateCoordinator(id, { title: '  New title  ' });
     expect(both.meta).toMatchObject({ title: 'New title', routerMode: 'in-project' });
     expect(both.summary.title).toBe('New title');
+  });
+
+  // Same rules as the Server's PATCH and packages/coordinator's setQuotaAlerts.
+  it('额度提醒的开关：记一行，关的时候带上还在生效的提醒；没有变化不记，End 之后不收', async () => {
+    const alert = {
+      event: 'quota_alert' as const,
+      agent: 'claude',
+      window: 'seven_day',
+      left: 4,
+      below: 5,
+      resetsAt: null,
+      instructions: '不再用 Opus',
+    };
+    const { api } = server((demo) =>
+      withWork(demo, { entries: [...demo.work.entries, systemEvent(90, '2026-12-03T07:00:00.000Z', alert)] }),
+    );
+    const last = async () => (await api.getCoordinatorThread(ID)).entries.at(-1)!;
+    const before = await last();
+    expect((await api.updateCoordinator(ID, { quotaAlerts: true })).meta.features.quota_alerts).toBe(true);
+    expect((await last()).seq).toBe(before.seq);
+    expect((await api.updateCoordinator(ID, { quotaAlerts: false })).meta.features.quota_alerts).toBe(false);
+    const inForce = [{ agent: 'claude', window: 'seven_day', below: 5, alertSeq: 90 }];
+    expect(await last()).toMatchObject({
+      to: 'router',
+      expects: 'info',
+      content: { event: 'quota_alerts_switched', on: false, inForce },
+    });
+    await api.updateCoordinator(ID, { quotaAlerts: true });
+    expect(await last()).toMatchObject({ to: null, expects: null, content: { on: true, inForce: [] } });
+    // Told off once, that alert is in force no longer.
+    await api.updateCoordinator(ID, { quotaAlerts: false });
+    expect(await last()).toMatchObject({ to: null, expects: null, content: { on: false, inForce: [] } });
+    await expect(api.updateCoordinator(ID, { quotaAlerts: 'on' } as never)).rejects.toMatchObject({ status: 400 });
+    await api.endCoordinator(ID);
+    await expect(api.updateCoordinator(ID, { quotaAlerts: true })).rejects.toMatchObject({ status: 409 });
   });
 
   it('换模型和跟随配置文件各留一条记录', async () => {
@@ -1500,11 +2398,40 @@ it('只有实际强度变化时，与 Server 同样只更新 workerStates，归�
   const full = assembleOverview(before);
   coordinatorOf(fake, ID).demo.work.workers[0]!.observedEffort = 'xhigh';
   const after = await fake.api.getCoordinator(ID, before.digests);
-  const modulePath = new URL('../../server/src/domain/coordinator-views.ts', import.meta.url).pathname;
-  const { overviewRead } = await import(modulePath);
   full.workerStates[0]!.observedEffort = 'xhigh';
   expect(after).toEqual(overviewRead({ ...full, rev: after.rev }, before.digests));
   expect(after.parts).toEqual({ workerStates: [full.workerStates[0]] });
+});
+
+it('Codex 开始重试时，与 Server 同样只更新它所在的那一份：Worker 的在 workerStates，Router 的在 router', async () => {
+  const retrying = { cause: 'unreachable', since: AT };
+  const fake = server((demo) =>
+    withWork(demo, {
+      workers: [
+        worker('helper', working(AT), { agent: 'codex' }),
+        worker('past', idle(AT), { status: 'archived', retrying }),
+      ],
+    }),
+  );
+  const before = await fake.api.getCoordinator(ID);
+  expect(before.parts.router).toMatchObject({ retrying: null });
+  expect(before.parts.workerStates).toMatchObject([{ retrying: null }]);
+  expect(before.parts.archivedWorkerStates).toMatchObject([{ retrying: null }]);
+  expect(before.parts.workers![0]).not.toHaveProperty('retrying');
+  const full = assembleOverview(before);
+  const { work } = coordinatorOf(fake, ID).demo;
+
+  work.workers[0]!.retrying = retrying;
+  full.workerStates[0]!.retrying = retrying;
+  const worked = await fake.api.getCoordinator(ID, before.digests);
+  expect(worked).toEqual(overviewRead({ ...full, rev: worked.rev }, before.digests));
+  expect(worked.parts).toEqual({ workerStates: [full.workerStates[0]] });
+
+  work.router.retrying = retrying;
+  full.router.retrying = retrying;
+  const routed = await fake.api.getCoordinator(ID, worked.digests);
+  expect(routed).toEqual(overviewRead({ ...full, rev: routed.rev }, worked.digests));
+  expect(routed.parts).toEqual({ router: full.router });
 });
 
 it('概况分开已归档观测，只回有变化的份，正文和全部备注另读', async () => {
@@ -1518,8 +2445,6 @@ it('概况分开已归档观测，只回有变化的份，正文和全部备注�
     }),
   );
   const read = await api.getCoordinator(ID);
-  const modulePath = new URL('../../server/src/domain/coordinator-views.ts', import.meta.url).pathname;
-  const { overviewRead } = await import(modulePath);
   const full = assembleOverview(read);
   expect(read).toEqual(overviewRead(full));
   expect(read.parts.workerStates).toEqual([]);
@@ -1530,7 +2455,8 @@ it('概况分开已归档观测，只回有变化的份，正文和全部备注�
   const again = await api.getCoordinator(ID, read.digests);
   expect(again.parts).toEqual({});
   expect(again).toEqual(overviewRead({ ...full, rev: again.rev }, read.digests));
-  expect(await api.getCoordinatorTask(ID, 1)).toMatchObject({ content, notes: [{ text: '进展' }] });
+  expect(read.parts.tasks![0]!.approval).toBeNull();
+  expect(await api.getCoordinatorTask(ID, 1)).toMatchObject({ content, approval: null, notes: [{ text: '进展' }] });
   await expect(api.getCoordinatorTask(ID, 2)).rejects.toMatchObject({ status: 404 });
   await expect(api.getCoordinatorTask(ID, 0)).rejects.toMatchObject({ status: 400 });
 });

@@ -5,16 +5,12 @@ import { join } from 'node:path';
 import type { AgentInspection } from '@vibench/protocol';
 import { CommandError } from '../../errors.ts';
 import { agentEnvironment } from '../environment.ts';
+import { runCommand, startRecorded, type Ran } from '../run-command.ts';
 import { initialize, rpcFailure } from './handshake.ts';
 import { modelDirectory, parseModels } from './models.ts';
 import { agyEnvironment, startAgy, type AgyProcessOptions } from './process.ts';
 
 const NOT_SIGNED_IN = { code: 'agent_not_authenticated', message: 'Run agy login on the device' } as const;
-
-interface Ran {
-  code: number | null;
-  stdout: string;
-}
 
 export function notInstalled(message: string): AgentInspection {
   return {
@@ -60,30 +56,12 @@ export async function run(
   signal: AbortSignal,
   env?: Record<string, string>,
 ): Promise<Ran> {
-  signal.throwIfAborted();
-  const child = Bun.spawn([path, ...args], {
+  const ran = await runCommand(startRecorded('agy', record), path, args, {
     env: agyEnvironment(proxy, agentEnvironment(env)),
-    cwd: tmpdir(),
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'ignore',
-    detached: true,
+    signal,
   });
-  record?.(child.pid, 'agy');
-  const end = () => endGroup(child.pid);
-  signal.addEventListener('abort', end, { once: true });
-  try {
-    const [stdout, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-    signal.throwIfAborted();
-    return { code, stdout };
-  } finally {
-    signal.removeEventListener('abort', end);
-  }
-}
-
-/** A subprocess, so that a group already gone is an exit status and not an exception. */
-function endGroup(pid: number): void {
-  Bun.spawn(['/bin/kill', '-KILL', '--', `-${pid}`], { stdout: 'ignore', stderr: 'ignore' });
+  signal.throwIfAborted();
+  return ran;
 }
 
 /** The sign-in is in the keychain, not under --gemini-dir: a temporary one keeps the probe's session out of the user's. */

@@ -1,5 +1,6 @@
 import { expect, it } from '@vibench/test-kit';
 import { claude, fail } from '@vibench/sessions/testing';
+import { changeFacts } from './support/facts.ts';
 import { ScriptedRouter } from './support/scripted-router.ts';
 import { seam } from './support/world.ts';
 
@@ -177,14 +178,27 @@ function loseOnDevice(w: Awaited<ReturnType<typeof setup>>['w'], sessionId: stri
     inputs: [],
     error: { code: 'device_store_lost' },
   };
-  const api = w.host.sessions!;
-  const { get } = api;
-  api.get = (sid, tx) => {
-    const state = get(sid, tx);
-    return sid === sessionId && state ? { ...state, dead: true, recoveryFailed: failure } : state;
-  };
+  changeFacts(w.host.sessions!, (_, sid) => (sid === sessionId ? { dead: true, recoveryFailed: failure } : {}));
   return failure;
 }
+
+it('shows beside a Worker what each read says of it by itself, a failure on its way counted once', async () => {
+  const { w, id, worker, sid, message, start } = await setup(true);
+  expect(message()).toMatchObject({ ok: true });
+  await w.settle();
+  await start();
+  loseOnDevice(w, sid());
+  // One failure recorded, one the session shows before its event: one short of the cap.
+  expect(worker()).toMatchObject({ failStreak: 2, failing: false });
+  const alone = {
+    worker: worker(),
+    session: w.host.sessions!.get(sid()),
+    nextInputSwitch: w.coordinators.nextInputSwitch(id, name),
+    lastMessage: w.coordinators.workerMessage(id, name),
+  };
+  expect(alone).toMatchObject({ session: { dead: true }, nextInputSwitch: 'dead', lastMessage: { text: 'Continue.' } });
+  expect(w.coordinators.workerViews(id)).toEqual([alone]);
+});
 
 it('does not decide on a death before the Thread has the completed turn before it: refuses, the turn names the refusal', async () => {
   const { w, id, worker, sid, failRecovery } = await failTwice();
@@ -294,16 +308,13 @@ it('counts a death while the Coordinator is ended: after reopen a turn lost with
   const { w, id, worker, sid, message, start } = await setup();
   await start();
   const sessionId = sid();
-  const sessions = w.host.sessions!;
-  const { get } = sessions;
   const failure = { at: w.clock.now().toISOString(), reason: 'start_failed' as const, retryable: false, inputs: [] };
   // Its last turn ended on the device, which lost the session before that event came out: only the facts have it.
-  sessions.get = (sid, tx) => {
-    const real = get(sid, tx);
-    return sid === sessionId && real
-      ? { ...real, dead: true, turnCount: real.turnCount + 1, recoveryFailed: { ...failure, error: null } }
-      : real;
-  };
+  changeFacts(w.host.sessions!, (real, sid) =>
+    sid === sessionId
+      ? { dead: true, turnCount: real.turnCount + 1, recoveryFailed: { ...failure, error: null } }
+      : {},
+  );
   w.coordinators.end(id);
   await w.inject(sessionId, 'recovery_failed', failure);
   expect(worker()).toMatchObject({ failStreak: 1, sessions: [{ deathCounted: true }] });

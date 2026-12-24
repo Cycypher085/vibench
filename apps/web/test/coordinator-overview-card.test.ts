@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CoordinatorOverviewCard } from '../src/lib/api/types.ts';
+import type { CoordinatorArtifact, CoordinatorOverviewCard, CoordinatorReview } from '../src/lib/api/types.ts';
 import {
   type OverviewNow,
   type OverviewSaid,
@@ -11,6 +11,7 @@ import {
 import { cardState } from '../src/lib/coordinator-recap.ts';
 import { type ThreadBlock, type ThreadEntry, threadView } from '../src/lib/coordinator-thread.ts';
 import {
+  artifact,
   blockSummary,
   overviewMaterials,
   overviewWritten,
@@ -87,7 +88,13 @@ const TITLES: Record<number, string> = {
 /** The records as they were when written, with `statuses` changed and `extra` Tasks added. */
 function now(
   statuses: Record<number, string> = {},
-  { questions = { 57: 'open' }, flags = { 3: 'open' }, extra = [] as number[] } = {},
+  {
+    questions = { 57: 'open' },
+    flags = { 3: 'open' },
+    extra = [] as number[],
+    reviews = [] as CoordinatorReview[],
+    artifacts = [] as CoordinatorArtifact[],
+  } = {},
 ): OverviewNow {
   return {
     tasks: [
@@ -102,6 +109,8 @@ function now(
     })),
     questions: Object.entries(questions).map(([n, status]) => ({ n: Number(n), status })),
     flags: Object.entries(flags).map(([n, status]) => ({ n: Number(n), status })),
+    reviews,
+    artifacts,
   };
 }
 
@@ -294,6 +303,81 @@ describe('overviewView：写得不规整', () => {
     expect(view.unplaced!.rows.map((each) => each.kind === 'task' && each.n)).toEqual([12, 14, 15, 16, 28, 29]);
     expect(view.unplaced!.done.map(({ n }) => n)).toEqual([5, 9, 18]);
     expect(view.unplaced!.dropped).toHaveLength(1);
+  });
+});
+
+describe('等用户审阅的和搁置的文件，由程序列出', () => {
+  const file = (n: number, title: string, task: string | null, version = 1) =>
+    artifact(n, title, {
+      path: `/d/${n}.md`,
+      version,
+      entry: n * 10 + version,
+      about: task === null ? null : { task, text: '' },
+    });
+  const at = '2026-12-22T07:00:00.000Z';
+  const review = (n: number, state: CoordinatorReview['state'], fields: Partial<CoordinatorReview> = {}) => ({
+    ...{ n, state, version: 1, entry: 50 + n, at, comments: 0, reason: null },
+    request: { entry: 40 + n, at, note: null },
+    ...fields,
+  });
+  const PLAN = file(3, '分发二期的 plan', 'T14');
+  const PAGE = file(4, '落地页截图', null);
+  const NOTES = file(6, '发布说明', 'T15');
+  const written: CoordinatorOverviewCard = {
+    ...CARD,
+    waiting: [],
+    reviews: [
+      { artifact: 'A3-1', state: 'waiting', version: 1, title: '分发二期的 plan', task: 14 },
+      { artifact: 'A6-2', state: 'shelved', version: 1, title: '发布说明', task: 15 },
+    ],
+  };
+  const artifacts = [PLAN, PAGE, NOTES, { ...NOTES, version: 2, entry: 99 }];
+  const drawn = (
+    reviews: CoordinatorReview[],
+    { latest = true, card = written, statuses = {} as Record<number, string>, files = artifacts } = {},
+  ) => overviewView(card, now(statuses, { reviews, artifacts: files }), { latest });
+  const lines = (view: ReturnType<typeof drawn>) => ({
+    files: view.files.map(({ id, task, off, note }) => [id, task, off, note]),
+    shelved: view.shelved.map(({ id, task, note }) => [id, task, note]),
+  });
+  const waits = [review(3, 'waiting'), review(6, 'shelved')];
+  const newer = '你搁置的是 A6-1，之后有新版';
+
+  it('写着卡着哪个 Task，那个 Task 标「等你」；搁置的另成一块，写明之后有新版', () => {
+    const view = drawn(waits);
+    expect(lines(view)).toEqual({ files: [['A3-1', 14, false, null]], shelved: [['A6-2', 15, newer]] });
+    expect(view.settled).toBe(false);
+    const rows = view.lines.flatMap((line) => line.rows).flatMap((each) => (each.kind === 'task' ? [each] : []));
+    expect(rows.filter(({ you }) => you).map(({ n }) => n)).toEqual([14]);
+    expect(rows.filter(({ shelved }) => shelved).map(({ n }) => n)).toEqual([15]);
+  });
+
+  it('最新的一张跟着变：处理掉的变灰，写怎么处理的；后来请看的加进来', () => {
+    const words = (state: CoordinatorReview['state']) => drawn([review(3, state)]).files.map(({ off, note }) => [off, note]);
+    expect(words('lgtm')).toEqual([[true, '你点了 LGTM']]);
+    expect(words('comments')).toEqual([[true, '你提了意见']]);
+    expect(words('withdrawn')).toEqual([[true, '不用看了']]);
+    expect(drawn([review(3, 'lgtm')]).settled).toBe(true);
+    const later = drawn([review(3, 'lgtm'), review(4, 'waiting')]);
+    expect(lines(later).files).toEqual([
+      ['A3-1', null, true, '你点了 LGTM'],
+      ['A4-1', null, false, null],
+    ]);
+    expect(later.settled).toBe(false);
+    // Shelved since: it goes to the other block.
+    expect(lines(drawn([review(3, 'shelved')]))).toEqual({ files: [], shelved: [['A3-1', 14, null]] });
+  });
+
+  it('没写过文件的旧卡片，成了最新一张也照现在的列；Task 做完了就不写卡着它', () => {
+    const { reviews: _, ...card } = written;
+    expect(lines(drawn(waits, { card })).files).toEqual([['A3-1', 14, false, null]]);
+    expect(lines(drawn(waits, { statuses: { 14: 'done' } })).files).toEqual([['A3-1', null, false, null]]);
+  });
+
+  it('旧的一张照写时的样子，不管现在怎样', () => {
+    const view = drawn([review(3, 'lgtm'), review(4, 'waiting')], { latest: false, files: [] });
+    expect(lines(view)).toEqual({ files: [['A3-1', 14, false, null]], shelved: [['A6-2', 15, newer]] });
+    expect(lines(drawn([], { latest: false, card: CARD }))).toEqual({ files: [], shelved: [] });
   });
 });
 

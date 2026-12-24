@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, chmodSync, lstatSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { resolveVibenchHome, vibenchPaths } from '@vibench/home';
 import { claudeProxy } from './claude-proxy.ts';
 import { type Child, E2E_DIR, type Run, childEnv } from './run.ts';
@@ -61,10 +61,17 @@ export function startDispatcher(run: Run, binary: string, options: DispatcherOpt
     // isolated (git and ssh of the user stay out of the run). No credentials are copied.
     mkdirSync(isolatedHome, { recursive: true });
     const quotedHome = shellQuote(homedir());
-    writeFileSync(claudeWrapper, `#!/bin/sh\nexport HOME=${quotedHome}\n${process.env.CLAUDE_CONFIG_DIR ? '' : `if [ "$CLAUDE_CONFIG_DIR" = ${quotedHome}/.claude ]; then unset CLAUDE_CONFIG_DIR; fi\n`}exec claude "$@"\n`);
+    writeFileSync(
+      claudeWrapper,
+      `#!/bin/sh\nexport HOME=${quotedHome}\n${process.env.CLAUDE_CONFIG_DIR ? '' : `if [ "$CLAUDE_CONFIG_DIR" = ${quotedHome}/.claude ]; then unset CLAUDE_CONFIG_DIR; fi\n`}exec claude "$@"\n`,
+    );
     chmodSync(claudeWrapper, 0o755);
+    // codex keeps the isolated HOME, and so does a Chrome it starts. macOS looks for the default keychain
+    // below HOME: without one, every such Chrome opens a "Keychain Not Found" dialog on the user's screen.
+    linkUserDirectory(join(homedir(), 'Library', 'Keychains'), join(isolatedHome, 'Library', 'Keychains'));
   }
-  const herdrWrapper = hasCli && options.herdrSession ? connectHerdrSession(isolatedHome, options.herdrSession) : undefined;
+  const herdrWrapper =
+    hasCli && options.herdrSession ? connectHerdrSession(isolatedHome, options.herdrSession) : undefined;
   const env = childEnv({
     VIBENCH_PERMISSION_PROBE: join(DISPATCHER_DIR, 'test/support/fake-permission-probe.ts'),
     VIBENCH_FAKE_PERMISSIONS: join(run.root, options.id + '-permissions.json'),
@@ -87,18 +94,18 @@ export function startDispatcher(run: Run, binary: string, options: DispatcherOpt
     // run (a Codex at another path, or a wrapper that injects faults), so it is passed on.
     ...(process.env.VIBENCH_CODEX_PATH ? { VIBENCH_CODEX_PATH: process.env.VIBENCH_CODEX_PATH } : {}),
     // The claude wrapper puts the user's HOME back for claude itself.
-    ...(hasCli ? {
-      HOME: isolatedHome,
-      VIBENCH_CLAUDE_PATH: claudeWrapper,
-      CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'),
-    } : {}),
+    ...(hasCli
+      ? {
+          HOME: isolatedHome,
+          VIBENCH_CLAUDE_PATH: claudeWrapper,
+          CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'),
+        }
+      : {}),
     ...options.env,
     ...(options.herdrSession ? { VIBENCH_HERDR: 'true', VIBENCH_HERDR_SESSION: options.herdrSession } : {}),
     ...(herdrWrapper ? { VIBENCH_HERDR_PATH: herdrWrapper } : {}),
     // Strict Codex-only runs must not even invoke Claude for hello's version probe.
-    ...(process.env.VIBENCH_SKIP_CLAUDE_E2E === '1'
-      ? { VIBENCH_CLAUDE_PATH: join(run.root, 'claude-disabled') }
-      : {}),
+    ...(process.env.VIBENCH_SKIP_CLAUDE_E2E === '1' ? { VIBENCH_CLAUDE_PATH: join(run.root, 'claude-disabled') } : {}),
   });
   // A caller's env must not move it out of the run either; resolved as the Dispatcher will.
   assertRunHome(run, resolveVibenchHome(env, env.HOME!));
@@ -116,17 +123,23 @@ export function startDispatcher(run: Run, binary: string, options: DispatcherOpt
  */
 function connectHerdrSession(isolatedHome: string, session: string): string {
   const sessions = join(isolatedHome, '.config', 'herdr', 'sessions');
-  const link = join(sessions, session);
-  mkdirSync(sessions, { recursive: true });
   const herdrConfig = process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
-  // A restarted Dispatcher finds the link already there.
-  if (!lstatSync(link, { throwIfNoEntry: false })) symlinkSync(join(herdrConfig, 'herdr', 'sessions', session), link);
+  linkUserDirectory(join(herdrConfig, 'herdr', 'sessions', session), join(sessions, session));
   // The one the Dispatcher picks with the user's HOME: ~/.local/bin/herdr, else herdr on PATH.
   const installed = join(homedir(), '.local', 'bin', 'herdr');
   const wrapper = join(isolatedHome, 'herdr');
-  writeFileSync(wrapper, `#!/bin/sh\nexport HOME=${shellQuote(homedir())}\nexec ${existsSync(installed) ? shellQuote(installed) : 'herdr'} "$@"\n`);
+  writeFileSync(
+    wrapper,
+    `#!/bin/sh\nexport HOME=${shellQuote(homedir())}\nexec ${existsSync(installed) ? shellQuote(installed) : 'herdr'} "$@"\n`,
+  );
   chmodSync(wrapper, 0o755);
   return wrapper;
+}
+
+/** Makes link, inside the run directory, point to a directory of the user's. A restarted Dispatcher finds it already there. */
+function linkUserDirectory(target: string, link: string): void {
+  mkdirSync(dirname(link), { recursive: true });
+  if (!lstatSync(link, { throwIfNoEntry: false })) symlinkSync(target, link);
 }
 
 function shellQuote(value: string): string {

@@ -33,7 +33,7 @@ export const ADMIN_USAGE = `管理这台 Mac 上安装的 Vibench（~/.vibench�
   vibench upgrade --recover              收拾被中断的升级或回滚
   vibench rollback [--yes]               回到上一个版本
   vibench pair-link                      手机的配对链接和二维码
-  vibench user <名字>                    建账号，或给它设新密码
+  vibench user [<用户名>] [--yes]        查看登录网页用的用户名；带上用户名可建账号、重设密码或改名（--yes 跳过改名的确认）
   vibench relay join [--url <中转>] | status | on | off | leave --yes | pair-link
   vibench direct on | off | status       经 Tailscale 直连主机
   vibench logs [server|dispatcher] [-f] [-n <行数>]
@@ -63,6 +63,7 @@ export const OPS_USAGE = `运维（只操作这台主机的库）：
 /** Commands that only read: they run while an upgrade is cut short, with a warning. */
 function readsOnly(command: string, positionals: string[]): boolean {
   if (['status', 'logs', 'dir', 'pair-link'].includes(command)) return true;
+  if (command === 'user') return !positionals[0];
   if (command === 'config') return ['get', 'list'].includes(positionals[0] ?? '');
   if (command === 'relay') return ['status', 'pair-link'].includes(positionals[0] ?? '');
   if (command === 'service' || command === 'direct') return positionals[0] === 'status';
@@ -90,7 +91,7 @@ const OPTIONS: Record<string, ParseArgsOptionsConfig> = {
   },
   rollback: { yes: { type: 'boolean' } },
   'pair-link': {},
-  user: {},
+  user: { yes: { type: 'boolean' } },
   relay: { url: { type: 'string' }, yes: { type: 'boolean' } },
   direct: {},
   logs: { follow: { type: 'boolean', short: 'f' }, lines: { type: 'string', short: 'n' } },
@@ -161,8 +162,7 @@ async function dispatch(
       pairLink(ctx);
       return 0;
     case 'user':
-      if (!positionals[0]) throw new Error('用法：vibench user <名字>');
-      await userCommand(ctx, positionals[0]);
+      await userCommand(ctx, positionals[0], { yes });
       return 0;
     case 'relay':
       await relayCommand(ctx, positionals, { url: values.url as string | undefined, yes });

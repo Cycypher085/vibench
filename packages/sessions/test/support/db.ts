@@ -23,6 +23,16 @@ export interface TestDb {
   client: DatabaseSync;
 }
 
+/**
+ * A copy of a database as it is now, in memory (a store that goes back in time is a copy of an earlier one). Not a
+ * file: each commit would wait for the disk, and a busy disk makes the tests that write on copies time out.
+ */
+export function copyOf(store: TestDb): TestDb {
+  const client = new DatabaseSync(':memory:');
+  client.deserialize(store.client.serialize());
+  return { db: drizzle({ client }) as unknown as SessionsDb, client };
+}
+
 /** A fresh in-memory database with the package's tables. */
 export async function memoryDb(): Promise<TestDb> {
   const client = new DatabaseSync(':memory:');

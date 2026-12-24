@@ -1,5 +1,8 @@
 import { cn } from 'cn';
 import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -17,19 +20,37 @@ import {
 } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { useQuery } from '@tanstack/react-query';
-import { type ComponentProps, type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  createContext,
+  type KeyboardEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { ExtraProps } from 'react-markdown';
 import { useFileState } from '@/app/queries.ts';
 import { api, artifacts } from '@/app/runtime.ts';
 import Markdown from '@/components/Markdown.tsx';
 import { ApiFault, FaultBox } from '@/components/panel.tsx';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu.tsx';
+import { ExternalLink as OutLink } from '@/features/timeline/parts.tsx';
+import { type BundleFile, bundleFile, inlinePage } from '@/lib/artifact-bundle.ts';
 import { diffLines } from '@/lib/diff-lines.ts';
 import { bodyOf } from '@/lib/file-view.ts';
 import { fileCleared, fileDeleted, fileKind, fileStanding, formatSize, TEXT_LIMIT } from '@/lib/files.ts';
 import { dayLabel } from '@/lib/format.ts';
 import type { FileRef } from '@/lib/api/types.ts';
-import { hostedPlan } from '@/lib/tunnel/preview.ts';
+import { queryKeys } from '@/lib/query-keys.ts';
+import { hostedPlan, pageDocument } from '@/lib/tunnel/preview.ts';
 import {
   DownloadButton,
   DownloadTile,
@@ -39,8 +60,9 @@ import {
   HostedView,
   ONLY_DOWNLOAD,
   PreviewThumb,
+  usePreview,
 } from './hosted-files.tsx';
-import { type FileSource, issueSource, type ViewedFile } from './source.ts';
+import { type FileSource, issueSource, type SourceBundle, type ViewedFile } from './source.ts';
 
 /**
  * The files of a submission (a verification's or a Code Review's evidence, an artifacts submission's
@@ -382,11 +404,34 @@ export function FileDialog({
   );
 }
 
+/** The files opened over the Artifact that brought them, from the list or a link, one after the other: the way back. */
+export interface Trail {
+  /** The file of the group they came with: on another the way starts anew. */
+  index: number;
+  paths: readonly string[];
+}
+
+/** The file open over the one at `index`; undefined while that one is shown itself. */
+export const broughtAt = <T extends { path: string }>(files: readonly T[], { index: at, paths }: Trail, index: number) =>
+  at === index ? files.find(({ path }) => path === paths.at(-1)) : undefined;
+
+/** What the viewer gives a head of the caller's to stand in it. */
+export interface HeadParts {
+  /** The file shown of those an Artifact brought; undefined: the main one. */
+  member?: BundleFile;
+  /** Where the file is opened by itself in a tab; undefined where a tab cannot show it. */
+  tab?: string;
+  /** 下载, with its progress on the hosted page; null where there is nothing to download. */
+  download: ReactNode;
+  /** The menu of the files an Artifact brought; null without any. */
+  bundle: ReactNode;
+}
+
 /**
  * The viewer over files from anywhere (source.ts): an issue's (FileDialog) or a Coordinator's.
- * `describe`: what the head says of the file shown, in place of its name, size and type; `beside` stands
- * after the title and is never cut short with it. A file whose content was cleared says so, reads nothing
- * and has no buttons for what is gone.
+ * `head`, `page`, `bar`, `markdown`, `body`, `trail`, `frame`, `onEscape`: what a Coordinator's Artifact is reviewed with
+ * (features/coordinator/CoordinatorFileViewer.tsx). A file whose content was cleared says so, reads nothing and has no
+ * buttons for what is gone.
  */
 export function SourceDialog({
   sources,
@@ -395,8 +440,13 @@ export function SourceDialog({
   onClose,
   notice,
   bar,
-  phoneNewTab = true,
-  describe,
+  head,
+  page = false,
+  markdown,
+  body,
+  trail: given,
+  frame = (body) => body,
+  onEscape,
 }: {
   sources: FileSource[];
   index: number;
@@ -405,20 +455,62 @@ export function SourceDialog({
   notice?: ReactNode;
   /** A row of the caller's own under the head. */
   bar?: ReactNode;
-  /** Whether 新标签页打开 is there below 640px too. */
-  phoneNewTab?: boolean;
-  /** Undefined for a file told by its name, size and type like an issue's. */
-  describe?: (index: number) => { title: ReactNode; beside?: ReactNode; detail: ReactNode } | undefined;
+  /**
+   * Draws the head, also over a file an Artifact brought, with the Dialog's title, its description and the way to close
+   * it. Undefined, or given back by it: the file's name, size and type, with the arrows and the buttons.
+   */
+  head?: (parts: HeadParts) => ReactNode | undefined;
+  /** It is a page by itself, not a dialog over one: it fills the window, and Esc does not close it. */
+  page?: boolean;
+  /** Draws a typeset Markdown file, also one an Artifact brought, in a frame of the caller's. */
+  markdown?: MarkdownFrame;
+  /**
+   * What the caller draws in place of the file, cleared or not: an acceptance page. The file itself is then nothing to
+   * read, so the head has no button for it, nor a menu of what it brought. A file it leads to (`useOpenBrought`) is
+   * shown after it: the caller hides it meanwhile. `name`: what the way back calls it.
+   */
+  body?: { name: string; drawn: ReactNode };
+  /** Where the user is among the files an Artifact brought, held by a caller that goes to them too. */
+  trail?: readonly [Trail, (trail: Trail) => void];
+  /** Draws the file in what the caller has around it, under the head. */
+  frame?: (body: ReactNode) => ReactNode;
+  /** Asked before Esc closes the viewer: true when something open in it took the key. */
+  onEscape?: () => boolean;
 }) {
-  const source = sources[index]!;
+  const own = useState<Trail>({ index, paths: [] });
+  const [trail, setTrail] = given ?? own;
+  const paths = trail.index === index ? trail.paths : [];
+  const root = sources[index]!;
+  const tree = root.bundle?.tree;
+  const member = tree && broughtAt(tree.files, trail, index);
+  const source = member ? root.bundle!.source(member) : root;
+  const openPath = (path: string) => setTrail({ index, paths: path === tree?.main.path ? [] : [...paths, path] });
+  const back = paths.length > 1 ? tree?.files.find((each) => each.path === paths.at(-2)) : tree?.main;
   const { file, url } = source;
   const cleared = !!source.clearedAt;
   const files = sources;
-  const described = describe?.(index);
   // An HTML page opens in a new tab as in its frame (a fragment after its skeleton); 下载 is the file as submitted.
   const tab = fileKind(file.mime) === 'page' ? source.pageUrl : url;
+  // Opened on its own a page that brought files would not find them (its frame gets them written in).
+  const tabWorks = !(source.bundle && fileKind(file.mime) === 'page');
   // What the browser cannot show either (a zip) would only download in a new tab: 下载 alone says so.
   const tabShows = VIEWED.includes(fileKind(file.mime)) || fileKind(file.mime) === 'pdf';
+  const hosted = artifacts.access.kind === 'tunnel';
+  const there = !cleared && !(body && !member);
+  const drawnHead = head?.({
+    member,
+    // No new tab on the hosted page: an HTML page runs only in the viewer, on the sandbox site.
+    tab: there && !hosted && tabShows && tabWorks ? tab : undefined,
+    download: !there ? null : hosted ? (
+      <DownloadButton key={source.key} file={file} url={url} className="rv-b" />
+    ) : (
+      <a className="rv-b" href={url} download={file.name}>
+        <Download aria-hidden />
+        下载
+      </a>
+    ),
+    bundle: tree && !body ? <BundleMenu tree={tree} shown={member?.path ?? tree.main.path} onOpen={openPath} /> : null,
+  });
   const panel = useRef<HTMLDivElement>(null);
   // Radix gives the focus back to a Dialog.Trigger; there is none, so it goes back to what opened it
   // (a tile, a tag or a preview's button in a plan), without scrolling to it: nothing scrolled while
@@ -431,14 +523,17 @@ export function SourceDialog({
     // A menu of the head bubbles here from outside the panel: its keys are its own.
     if (!event.currentTarget.contains(event.target as Node)) return;
     // In the text, the arrow keys move the caret of a selection; they step only from the viewer itself.
-    if (event.target instanceof HTMLElement && event.target.closest('pre, iframe')) return;
+    if (event.shiftKey) return;
+    if (event.target instanceof HTMLElement && event.target.closest('pre, iframe, input, textarea')) return;
     event.preventDefault();
     step(event.key === 'ArrowLeft' ? -1 : 1);
   };
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[oklch(0.15_0.02_220/0.6)] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        {page ? null : (
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-[oklch(0.15_0.02_220/0.6)] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        )}
         <Dialog.Content
           ref={panel}
           tabIndex={-1}
@@ -452,41 +547,39 @@ export function SourceDialog({
             if (opener.current instanceof HTMLElement) opener.current.focus({ preventScroll: true });
           }}
           onKeyDown={keys}
-          className="fixed inset-0 z-50 mx-auto flex max-w-6xl flex-col overflow-hidden bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-card-foreground outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 sm:inset-4 sm:rounded-lg sm:border sm:border-panel-edge sm:py-0 md:inset-8"
+          onEscapeKeyDown={(event) => {
+            if (event.isComposing || onEscape?.() || page) event.preventDefault();
+          }}
+          className={cn(
+            'fixed inset-0 z-50 flex flex-col overflow-hidden bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-card-foreground outline-none',
+            !page &&
+              'mx-auto max-w-6xl data-[state=open]:animate-in data-[state=open]:fade-in-0 sm:inset-4 sm:rounded-lg sm:border sm:border-panel-edge sm:py-0 md:inset-8',
+            drawnHead && 'rv-viewer',
+            page && 'page',
+          )}
         >
+          {drawnHead ?? (
           <div
             data-viewer-head
             className="flex shrink-0 flex-wrap items-center gap-x-1 border-b border-panel-edge py-1.5 pr-1.5 pl-4 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-x-3 sm:gap-y-1"
           >
             <div className="min-w-0 flex-1">
-              <div className={cn('flex min-w-0 gap-2', described?.beside ? 'min-h-6 items-center' : 'items-baseline')}>
-                <Dialog.Title className="truncate font-mono text-sm font-bold">
-                  {described ? described.title : file.name}
-                </Dialog.Title>
-                {described?.beside}
+              <div className="flex min-w-0 items-baseline gap-2">
+                <Dialog.Title className="truncate font-mono text-sm font-bold">{file.name}</Dialog.Title>
                 {file.version !== undefined && (
                   <span data-viewer-version className="shrink-0 text-xs text-muted-foreground tabular">
                     第 {file.version} 版
                   </span>
                 )}
               </div>
-              {/* A div: what a caller describes the file with may hold lines and a button. */}
-              <Dialog.Description asChild>
-                <div className="text-xs break-words text-muted-foreground max-sm:sr-only">
-                  {described ? (
-                    described.detail
-                  ) : (
-                    <>
-                      <span className="font-mono tabular">{formatSize(file.size)}</span> · {file.mime}
-                      {files.length > 1 && (
-                        <span className="tabular">
-                          {' '}
-                          · 第 {index + 1} 个，共 {files.length} 个
-                        </span>
-                      )}
-                    </>
-                  )}
-                </div>
+              <Dialog.Description className="text-xs break-words text-muted-foreground max-sm:sr-only">
+                <span className="font-mono tabular">{formatSize(file.size)}</span> · {file.mime}
+                {files.length > 1 && (
+                  <span className="tabular">
+                    {' '}
+                    · 第 {index + 1} 个，共 {files.length} 个
+                  </span>
+                )}
               </Dialog.Description>
             </div>
             <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-1">
@@ -500,18 +593,12 @@ export function SourceDialog({
                   </Button>
                 </>
               )}
-              {cleared ? null : artifacts.access.kind === 'tunnel' ? (
-                // No new tab on the hosted page: an HTML page runs only in the viewer, on the sandbox site.
+              {cleared ? null : hosted ? (
                 <DownloadButton key={source.key} file={file} url={url} head />
               ) : (
                 <>
-                  {tabShows && (
-                    <Button
-                      asChild
-                      variant="secondary"
-                      size="sm"
-                      className={cn(HEAD_BUTTON, !phoneNewTab && 'max-sm:hidden')}
-                    >
+                  {tabShows && tabWorks && (
+                    <Button asChild variant="secondary" size="sm" className={HEAD_BUTTON}>
                       <a href={tab} target="_blank" rel="noopener noreferrer">
                         <ExternalLink className={HEAD_ICON} />
                         <span className={HEAD_LABEL}>新标签页打开</span>
@@ -533,6 +620,7 @@ export function SourceDialog({
               </Button>
             </Dialog.Close>
           </div>
+          )}
           {notice && (
             <p
               data-viewer-notice
@@ -543,7 +631,32 @@ export function SourceDialog({
             </p>
           )}
           {bar}
-          {cleared ? <Cleared source={source} /> : <FileBody key={source.key} source={source} />}
+          {frame(
+            <>
+              {back && member && (
+                <div data-viewer-back className="rv-back">
+                  <button
+                    type="button"
+                    className="rv-q"
+                    onClick={() => setTrail({ index, paths: paths.slice(0, -1) })}
+                  >
+                    <ArrowLeft aria-hidden />
+                    返回 {body && back === tree?.main ? body.name : back.path}
+                  </button>
+                </div>
+              )}
+              <OpenInBundle.Provider value={openPath}>
+                {body?.drawn}
+                {body && !member ? null : cleared ? (
+                  <Cleared source={source} />
+                ) : (
+                  <Frame.Provider value={markdown}>
+                    <FileBody key={source.key} source={source} />
+                  </Frame.Provider>
+                )}
+              </OpenInBundle.Provider>
+            </>,
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -613,9 +726,11 @@ function FileBody({ source }: { source: FileSource }) {
         </p>
       )}
       {body === 'hosted' ? (
-        <HostedView file={file} url={url} plan={hostedPlan(file)} />
+        <HostedView file={file} url={url} plan={hostedPlan(file)} bundle={source.bundle} />
       ) : body === 'image' ? (
         <OwnImage file={file} url={url} />
+      ) : body === 'page' && source.bundle ? (
+        <BundlePage source={source} bundle={source.bundle} />
       ) : body === 'page' ? (
         // An opaque origin: its scripts run, but cannot read this page, its cookie or Vibench's API.
         // A page fragment (the design skill's format) comes with the skeleton the server puts in front.
@@ -749,6 +864,7 @@ function Cleared({ source: { file, clearedAt } }: { source: FileSource }) {
 /** A text or a log as it was written, in mono: its first megabyte, read only that far. */
 function TextBody({ source }: { source: FileSource }) {
   const { file, url } = source;
+  const frame = useContext(Frame);
   // A stored file never changes, so it is read once; one read from its device is what it is now.
   const text = useQuery({
     queryKey: source.textKey,
@@ -769,6 +885,21 @@ function TextBody({ source }: { source: FileSource }) {
       </div>
     );
   if (!text.data) return <div aria-label="读取中" className="m-4 h-40 animate-pulse rounded-md bg-muted" />;
+  const area = (content: ReactNode) => (
+    <div
+      tabIndex={0}
+      aria-label={`${file.name} 的内容`}
+      data-text-as="markdown"
+      className="md min-h-0 flex-1 overflow-auto px-6 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
+      {content}
+    </div>
+  );
+  const typeset = source.rich && type === 'text/markdown' && (
+    <InBundle.Provider value={source.bundle}>
+      <Markdown text={text.data.text} components={DOCUMENT} />
+    </InBundle.Provider>
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {text.data.cut && (
@@ -791,15 +922,12 @@ function TextBody({ source }: { source: FileSource }) {
           )}
         </p>
       )}
-      {source.rich && type === 'text/markdown' ? (
-        <div
-          tabIndex={0}
-          aria-label={`${file.name} 的内容`}
-          data-text-as="markdown"
-          className="md min-h-0 flex-1 overflow-auto px-6 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        >
-          <Markdown text={text.data.text} components={DOCUMENT} />
-        </div>
+      {typeset ? (
+        frame ? (
+          frame(typeset, area)
+        ) : (
+          area(typeset)
+        )
       ) : (
         <pre
           tabIndex={0}
@@ -819,13 +947,168 @@ function TextBody({ source }: { source: FileSource }) {
   );
 }
 
-/** What an agent wrote does not make the page fetch: an image of a Markdown file is read as its description. */
-function Described({ alt }: ComponentProps<'img'> & ExtraProps) {
+/** A frame around a typeset Markdown file: its text, and the stretch of the viewer it scrolls in. */
+export type MarkdownFrame = (text: ReactNode, area: (content: ReactNode) => ReactNode) => ReactNode;
+const Frame = createContext<MarkdownFrame | undefined>(undefined);
+
+/** The files an Artifact brought, as the Markdown file shown sees them; none for any other file. */
+const InBundle = createContext<SourceBundle | undefined>(undefined);
+/** Opens a file of the group in the viewer, by its path; the main file's goes back to it. */
+const OpenInBundle = createContext<(path: string) => void>(() => {});
+export const useOpenBrought = () => useContext(OpenInBundle);
+
+/**
+ * What an agent wrote does not make the page fetch: an image of a Markdown file is read as its
+ * description, unless it is a file its Artifact brought, stored with it (read through the tunnel on
+ * the hosted page).
+ */
+function DocumentImage({ src, alt }: ComponentProps<'img'> & ExtraProps) {
+  const bundle = useContext(InBundle);
+  const file = bundle && typeof src === 'string' ? bundleFile(bundle.tree, bundle.at, src) : undefined;
+  if (!bundle || !file || fileKind(file.mime) !== 'image') return <>{alt}</>;
+  const url = bundle.url(file);
+  if (artifacts.access.kind === 'tunnel') return <TunnelImage url={url} mime={file.mime} alt={alt ?? ''} />;
+  return <img src={url} alt={alt ?? ''} data-bundle-file={file.path} />;
+}
+
+function TunnelImage({ url, mime, alt }: { url: string; mime: string; alt: string }) {
+  const preview = usePreview(url, 'image', mime);
+  if (preview.status === 'ready') return <img src={preview.value} alt={alt} />;
+  if (preview.status === 'loading')
+    return <span aria-label="图片读取中" className="inline-block h-24 w-40 animate-pulse rounded-sm bg-muted" />;
   return <>{alt}</>;
 }
 
+/** A link to another file its Artifact brought opens that file in the viewer; any other link is as anywhere. */
+function DocumentLink({ href, children, node: _, ...props }: ComponentProps<'a'> & ExtraProps) {
+  const bundle = useContext(InBundle);
+  const open = useContext(OpenInBundle);
+  const file = bundle && href ? bundleFile(bundle.tree, bundle.at, href) : undefined;
+  if (!file)
+    return (
+      <OutLink href={href} {...props}>
+        {children}
+      </OutLink>
+    );
+  return (
+    <button
+      type="button"
+      data-bundle-link={file.path}
+      onClick={() => open(file.path)}
+      className="cursor-pointer font-semibold text-foreground underline decoration-input underline-offset-4 hover:decoration-foreground"
+    >
+      {children}
+    </button>
+  );
+}
+
 /** At the module's top level: components made while rendering would mount the whole text again. */
-const DOCUMENT = { img: Described };
+const DOCUMENT = { img: DocumentImage, a: DocumentLink };
+
+/**
+ * The files an Artifact brought, from the viewer's head: the main file first, then each of them, the
+ * one shown checked. Each opens in the viewer, where its 下载 is.
+ */
+function BundleMenu({
+  tree,
+  shown,
+  onOpen,
+}: {
+  tree: SourceBundle['tree'];
+  shown: string;
+  onOpen: (path: string) => void;
+}) {
+  const item = (file: BundleFile, main: boolean) => (
+    <DropdownMenuItem
+      key={file.path}
+      role="menuitemradio"
+      aria-checked={file.path === shown}
+      className="grid cursor-pointer grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-2 py-[7px] pr-2.5 pl-2 max-sm:py-2.5"
+      onSelect={() => onOpen(file.path)}
+    >
+      <span className="pt-0.5">{file.path === shown && <Check aria-hidden />}</span>
+      <span className="min-w-0 font-mono text-[0.8125rem] leading-5 [overflow-wrap:anywhere]">
+        {file.path}
+        {main && <span className="ml-2 font-sans text-xs text-muted-foreground">主文件</span>}
+      </span>
+      <span className="pt-px font-mono text-xs text-muted-foreground tabular">{formatSize(file.size)}</span>
+    </DropdownMenuItem>
+  );
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="rv-q" aria-label={`另带 ${tree.files.length} 个文件，打开其中一个`}>
+          <span>
+            另带 {tree.files.length}
+            <span className="many"> 个文件</span>
+          </span>
+          <ChevronDown aria-hidden />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        aria-label="这一版带的文件"
+        collisionPadding={8}
+        sideOffset={8}
+        className="rv-pop rv-bundle max-h-[min(380px,var(--radix-dropdown-menu-content-available-height))]"
+      >
+        {item(tree.main, true)}
+        {tree.files.map((each) => item(each, false))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * An HTML page that brought files, on this host's own page. Its frame is at an opaque origin, where
+ * what the page asks for itself goes without the login cookie or the versions: so the page is read
+ * here with the files it uses written into it (lib/artifact-bundle.ts) and framed as a blob, which
+ * the sandbox keeps at an opaque origin all the same.
+ */
+function BundlePage({ source, bundle }: { source: FileSource; bundle: SourceBundle }) {
+  const page = useQuery({
+    queryKey: queryKeys.bundlePage(source.key),
+    queryFn: async () =>
+      inlinePage(pageDocument(await bytesAt(source.url)), bundle.at, bundle.tree, (file) => bytesAt(bundle.url(file))),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const [frameUrl, setFrameUrl] = useState<string>();
+  useEffect(() => {
+    if (page.data === undefined) return;
+    const made = URL.createObjectURL(new Blob([page.data], { type: 'text/html;charset=utf-8' }));
+    setFrameUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [page.data]);
+  if (page.error)
+    return (
+      <div className="p-4">
+        <FaultBox title="读不到这个页面或它带的文件" detail={page.error.message}>
+          <Button variant="secondary" onClick={() => void page.refetch()}>
+            再试一次
+          </Button>
+        </FaultBox>
+      </div>
+    );
+  if (!frameUrl) return <div aria-label="读取中" className="m-4 h-40 animate-pulse rounded-md bg-muted" />;
+  return (
+    <iframe
+      title={`${source.file.name} 的页面`}
+      src={frameUrl}
+      sandbox="allow-scripts"
+      data-bundle-page
+      className="min-h-0 w-full flex-1 bg-white"
+    />
+  );
+}
+
+/**
+ * The bytes at a stored file's address, as an <img> would load it: the same origin and cookie, the
+ * versions in its query (the server refuses a mismatch).
+ */
+async function bytesAt(url: string): Promise<Uint8Array> {
+  const response = await fetch(url, { credentials: 'same-origin' });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
 
 /** A diff's lines, each a block of its own: added, removed, a hunk's head, the file's. */
 const DIFF: Record<ReturnType<typeof diffLines>[number]['kind'], string> = {

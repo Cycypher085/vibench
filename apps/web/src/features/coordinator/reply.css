@@ -1,0 +1,66 @@
+/* Replying to a message (Reply.tsx, ui/02-work.md「回复一条消息」). Imported after thread-nav.css, whose hover rules it joins. */
+
+/* ── The ↩ at the end of a message: there on hover or the keyboard's focus, its room always kept. ── */
+.crd .rp { flex: none; display: inline-grid; place-items: center; width: 24px; height: 22px; border-radius: 6px; color: var(--text-3); opacity: 0; transition: opacity 0.12s; }
+.crd :is(.rw, .reply-wrap):hover .rp, .crd .rp:focus-visible, .crd .rp.on { opacity: 1; }
+.crd .rp:is(:hover, :focus-visible) { color: var(--text-1); background: var(--fill-hover); }
+.crd .rp.on { color: var(--blue); }
+.crd .rfoot > .cp + .rp { margin-left: -4px; }
+
+/* A Worker's row. The ↩ of its reply lies over the row, which is a button: beside a room as wide as the time. */
+.crd .rw { position: relative; }
+.crd .rw:hover > button.th-row { background: var(--row-hover); }
+.crd .rw:hover .tm { opacity: 1; }
+.crd .worker-message > .rp { margin: 0 -2px; }
+.crd .rp-room { flex: none; width: 24px; margin: 0 -4px; }
+.crd .rp-over { position: absolute; right: 0; bottom: 3px; height: 22px; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.crd .rp-over > .rp { pointer-events: auto; }
+.crd .tm-room { visibility: hidden; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crd .tm-room::after { content: attr(data-time); }
+@container (max-width: 290px) {
+  .crd:not(.mobile) .turn-end .bd:has(+ .end > .rp-room) { padding-right: 64px; }
+  .crd .turn-end .end:not(:has(.git)) > .rp-room { display: none; }
+}
+
+/* ── What the words point at, under the bubble: above 「直接发给了」 and what became of them. ── */
+.crd .refbox { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; margin-top: 4px; padding: 3px 9px 3px 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 12.5px; line-height: 18px; color: var(--text-2); }
+.crd .refbox:hover:not(:disabled) { background: var(--row-hover); border-color: var(--conn); }
+.crd .refbox > svg { flex: none; color: var(--text-3); }
+.crd .refbox .rb-who { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-1); font-weight: 500; }
+.crd .refbox .rb-ex { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .refbox .rb-id { color: var(--text-3); }
+.crd .ub-wrap > .refbox:first-child { margin-top: 0; }
+.crd .refbox.loading .rb-ex { color: var(--text-3); }
+.crd .refbox.lost .rb-ex { color: var(--red); }
+.crd.mobile .refbox { min-height: 34px; font-size: 13px; }
+
+/* ── Which message the input replies to: in the desktop's box, above the phone's. ── */
+.crd .composer.replying { padding-top: 8px; }
+.crd .rstrip { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0 -8px 8px -6px; padding: 0 0 7px; border-bottom: 1px solid var(--line); }
+.crd .rs-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 7px; font-size: 13px; line-height: 20px; color: var(--text-2); text-align: left; }
+.crd .rs-go:hover:not(:disabled) { background: var(--fill-hover); }
+.crd .rs-go > svg { flex: none; color: var(--text-3); }
+.crd .rs-go .rs-who { flex: none; color: var(--text-1); font-weight: 500; }
+.crd .rs-go .rs-ex { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crd .rs-x { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; color: var(--text-3); }
+.crd .rs-x:hover { background: var(--fill-hover); color: var(--text-1); }
+.crd .rwarn { margin: -2px 0 8px; font-size: 12.5px; line-height: 18px; color: var(--amber); }
+.crd.mobile .rstrip { flex: none; margin: 0; padding: 4px 4px 4px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--fill); }
+.crd.mobile .rs-go { padding: 2px 0; font-size: 13.5px; }
+.crd.mobile .rs-x { width: 34px; height: 34px; }
+.crd.mobile .rwarn { flex: none; margin: 0 4px; }
+
+/* ── The phone: nothing is there until a message is tapped; then its ground, and the actions under it. ── */
+.crd.mobile [data-tap] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.crd.mobile .reply-wrap.sel { background: var(--row-hover); box-shadow: 0 0 0 8px var(--row-hover); border-radius: 3px; }
+.crd.mobile .rw.sel { background: var(--row-hover); box-shadow: 0 0 0 8px var(--row-hover); clip-path: inset(0 -8px round 8px); }
+/* A long message ends out of view: the actions stay at the bottom of what is in it. */
+.crd .tapbar { position: sticky; bottom: 8px; z-index: 3; display: flex; align-items: center; width: max-content; margin: 8px 0 2px; border: 1px solid var(--conn); border-radius: 10px; background: var(--bg); box-shadow: 0 2px 8px rgb(0 0 0 / 7%); cursor: default; }
+.crd .rw > .tapbar { margin: 4px 0 8px 26px; }
+.crd .tapbar button { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; font-size: 14px; color: var(--text-1); }
+.crd .tapbar button + button { border-left: 1px solid var(--line); }
+.crd .tapbar svg { flex: none; color: var(--text-2); }
+
+/* ── Annotations written on a file and not sent, on its tag and its row. ── */
+.crd .un, .crd .achip .nv.un { color: #8a5a00; font-weight: 500; }
+[data-theme='dark'] .crd .un, [data-theme='dark'] .crd .achip .nv.un { color: var(--amber); }

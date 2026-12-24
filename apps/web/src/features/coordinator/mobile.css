@@ -1,4 +1,4 @@
-/* One screen, with the three columns retaining their DOM, scroll positions and drafts. */
+/* One screen, with the three columns, once drawn, retaining their DOM, scroll positions and drafts. */
 .crd.mobile {
   --safe: max(10px, env(safe-area-inset-bottom, 0px));
   min-height: 0;
@@ -72,6 +72,12 @@
 .crd.mobile .th-scroll { flex: 1; padding: 0; }
 .crd.mobile .th { padding: 16px; gap: 28px; }
 .crd.mobile .ub-cancel { min-height: 36px; padding: 0 8px; font-size: 13px; }
+/* As high as 「取消发送」, which takes its place on the Thread; wider than its bubble, for both buttons to fit. */
+.crd.mobile .ub-say { min-height: 36px; margin-left: -64px; font-size: 13px; }
+.crd.mobile .sitems .ub-say { min-height: 20px; margin-left: -32px; }
+.crd.mobile :is(.ub-say, .out-away) button { min-height: 36px; padding: 0 4px; }
+.crd.mobile .out-away { margin-bottom: 4px; font-size: 13px; }
+.crd.mobile .th > .th-queued + .th-out { margin-top: -24px; }
 .crd.mobile .ub-gone-t { min-height: 36px; font-size: 13px; }
 .crd.mobile .th > .th-sys + .th-sys { margin-top: -18px; }
 .crd.mobile .th > .th-write + .th-write { margin-top: -26px; }
@@ -98,13 +104,18 @@
     linear-gradient(var(--blue-line), var(--blue-line)) right center / calc(50% - 52px) 1px no-repeat;
 }
 .crd.mobile .mob-progress { padding: 6px 12px 9px 16px; max-height: 32%; overflow: auto; flex: none; border-bottom: 1px solid var(--line); }
-.crd.mobile .mob-line { display: flex; align-items: flex-start; gap: 4px; }
-.crd.mobile .mob-next { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; min-width: 0; padding: 4px 0; }
+/* The arrow is level with the first row and takes room (42px) from that row only: the words below have the whole width. */
+.crd.mobile .mob-line { position: relative; }
+.crd.mobile .mob-line > .mob-icon { position: absolute; top: -5px; right: 0; }
+.crd.mobile .mob-next { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; padding: 4px 0; }
+.crd.mobile .mob-next > .mob-full { margin-right: 42px; }
+/* A name at the end of the second row is under the arrow's touch area: the name wins. */
+.crd.mobile .mob-next > .st-md :is(a, button) { position: relative; z-index: 1; }
 .crd.mobile .mob-next > :is(small, .mob-full) { font-size: 13px; color: var(--text-2); }
 .crd.mobile .mob-next > .st-md { flex: 1 0 100%; min-width: 0; }
 .crd.mobile [data-folded] .mob-next { flex-wrap: nowrap; gap: 8px; }
 .crd.mobile [data-folded] .mob-next > small { flex: none; }
-.crd.mobile [data-folded] .mob-next > .st-md { flex: 1 1 0; }
+.crd.mobile [data-folded] .mob-next > .st-md { flex: 1 1 0; margin-right: 42px; }
 .crd.mobile .mob-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .crd.mobile [data-folded] .mob-clamp { -webkit-line-clamp: 1; }
 .crd.mobile .mob-strip, .crd.mobile .mob-measure, .crd.mobile .mob-chip, .crd.mobile .mob-more {
@@ -121,7 +132,8 @@
 .crd.mobile:not(.home) .left .t2 { -webkit-line-clamp: unset; }
 .crd.mobile .mob-chip { background: var(--fill); border-radius: 8px; padding: 6px 8px; min-width: 0; max-width: min(155px, 41vw); }
 .crd.mobile .mob-chip > span:last-child, .crd.mobile .mob-chip > .chip-name { text-overflow: ellipsis; overflow: hidden; }
-/* A long name gives way, the state is always whole; 「等后台任务」 is longer than the others, its chip too. */
+/* A long name gives way, the state is always whole; 「等后台任务」 and 「正在重连」 are longer than the others, their
+   chips too. */
 .crd.mobile .mob-chip > .chip-name { min-width: 0; }
 .crd.mobile .mob-chip > .chip-state { flex: none; }
 .crd.mobile .mob-chip:has(> .chip-state.wait) { max-width: min(180px, 47vw); }
@@ -135,9 +147,16 @@
 /* A long Flag scrolls above the composer without squeezing the input row. */
 .crd.mobile .mob-actions:has(.mob-flag) { overflow-y: auto; }
 .crd.mobile .dock-in:has(.mob-flag) .composer { flex-shrink: 0; }
-.crd.mobile .mob-flag { display: flow-root; overflow-wrap: anywhere; padding: 8px 64px 8px 12px; border-radius: 12px; background: var(--fill); font-size: 14px; color: var(--text-1); }
+.crd.mobile .mob-flag { overflow-wrap: anywhere; padding: 0 12px 8px; border-radius: 12px; background: var(--fill); font-size: 14px; color: var(--text-1); }
+/* The title row stays while the words scroll under it, so 「收起」 is always in reach and they keep the whole width. */
+.crd.mobile .mob-flag-head {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start;
+  margin: 0 -12px; padding: 8px 12px 0; border-radius: 12px 12px 0 0; background: var(--fill);
+}
+.crd.mobile .mob-flag-head strong { flex: 1; min-width: 0; }
+/* On the title's first line. The negative margins keep its 44px touch area from making the row taller. */
 .crd.mobile .mob-flag-collapse {
-  float: right; position: sticky; top: 4px; width: 52px; min-height: 44px; margin-right: -58px;
+  flex: none; width: 52px; min-height: 44px; margin: -8px -12px -16px 0; padding: 8px 12px 16px 0; text-align: right;
   color: var(--blue); font-weight: 600;
 }
 .crd.mobile .mob-flag-state { white-space: pre-wrap; }
@@ -240,6 +259,11 @@
 @media (max-height: 500px) {
   .crd.mobile .mob-strip, .crd.mobile .mob-next > :is(small, .mob-full) { display: none; }
   .crd.mobile .mob-progress { padding-block: 0; max-height: 44px; }
+  /* The words are the first row here. In full, only their first line gives way to the arrow. */
+  .crd.mobile .mob-line { min-height: 38px; }
+  .crd.mobile .mob-line > .mob-icon { top: 0; }
+  .crd.mobile .mob-next > .mob-clamp { flex: 1 1 0; margin-right: 42px; }
+  .crd.mobile .mob-next > .st-md:not(.mob-clamp)::before { content: ''; float: right; width: 42px; height: 1lh; }
   .crd.mobile .mob-clamp { -webkit-line-clamp: 1; }
   .crd.mobile .dock { max-height: 56%; }
   /* With files only: leaves their row its height above a tall draft. Without, the input is as tall as ever. */

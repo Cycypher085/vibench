@@ -2,7 +2,7 @@
 // processes, joined through a recording proxy, with their own state on random loopback ports.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { type Child, E2E_DIR, Run, childEnv } from '../run.ts';
 import { type ServerHandle, freePort, killServer, relaunchServer, serverBun, startServer } from '../server.ts';
@@ -127,6 +127,14 @@ export interface TunnelOptions {
   /** Close an anonymous direct connection this soon instead of after one minute. */
   directAnonymousMs?: number;
   logsIn?: string;
+  /** The Server of another checkout (its root), instead of this one's. */
+  checkout?: string;
+  /** A database file the Server starts on, moved into the run directory; its user becomes the harness's. */
+  database?: string;
+  /** More environment for the Server. */
+  serverEnv?: Record<string, string>;
+  /** Logs go with the run, nothing of it is kept (RunOptions.keepNothing). */
+  keepNothing?: boolean;
 }
 
 export interface HostStatus {
@@ -156,6 +164,7 @@ export class TunnelHarness {
   private readonly proxyPort?: number;
   private readonly direct: boolean;
   private readonly directAnonymousMs?: number;
+  private readonly given: Pick<TunnelOptions, 'checkout' | 'database' | 'serverEnv'>;
   private directPort?: number;
   relay!: Child;
   relayPort = 0;
@@ -181,8 +190,13 @@ export class TunnelHarness {
     direct = false,
     directAnonymousMs,
     logsIn = join(E2E_DIR, 'tmp', 'tunnel'),
+    checkout,
+    database,
+    serverEnv,
+    keepNothing,
   }: TunnelOptions = {}) {
-    this.run = new Run({ prefix: 'vibench-tunnel-', logsIn });
+    this.run = new Run({ prefix: 'vibench-tunnel-', logsIn, keepNothing });
+    this.given = { checkout, database, serverEnv };
     this.webOrigin = webOrigin;
     this.hostName = hostName;
     this.hostApiVersion = hostApiVersion ?? API_VERSION;
@@ -214,6 +228,8 @@ export class TunnelHarness {
   async start(): Promise<this> {
     this.relayPort = await freePort();
     if (this.direct) this.directPort = await freePort();
+    const { checkout, database, serverEnv } = this.given;
+    if (database) renameSync(database, join(this.run.root, 'server.sqlite'));
     const [, url, server] = await Promise.all([
       this.startRelay(),
       this.proxy.start(`ws://127.0.0.1:${this.relayPort}/ws`, this.proxyPort),
@@ -232,10 +248,13 @@ export class TunnelHarness {
           push: this.push,
           requestLog: this.requestLog,
         }),
-      }),
+        ...serverEnv,
+      }, checkout && join(checkout, 'apps', 'server')),
     ]);
     this.url = url;
     this.server = server;
+    // Another checkout has a version of its own; nothing here knows it before its Server is up.
+    if (checkout) this.hostApiVersion = ((await (await fetch(`${server.url}/api/version`)).json()) as VersionInfo).apiVersion;
     this.hostId = await joinRelay(this.run, this.stateDir, this.url);
     await Promise.all([this.relayTookHost(), this.loginLocal()]);
     this.pin = new Uint8Array(Buffer.from(hostPublicKey(this.stateDir), 'base64url'));

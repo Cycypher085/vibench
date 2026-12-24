@@ -96,7 +96,10 @@ test('带有会话标记时客户端管理命令被拒绝，帮助沿用会话�
     expect(r.stderr).toContain('会话');
   }
   expect((await run(['--help'], session)).stdout).not.toContain('vibench login');
-  expect((await run(['--help'], env())).stdout).toContain('vibench login');
+  const outside = (await run(['--help'], env())).stdout;
+  expect(outside).toContain('vibench login');
+  expect(outside.slice(0, outside.indexOf('vibench login'))).toContain('vibench setup');
+  expect(outside).toContain('VIBENCH_SERVER');
   expect(server.requests).toEqual([]);
 });
 

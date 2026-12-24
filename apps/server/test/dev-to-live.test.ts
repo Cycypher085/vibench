@@ -611,7 +611,7 @@ describe('从导出的 JSON 往一个项目里加 Issue', () => {
       errorText: null,
       deviceId: null,
       agent: 'claude',
-      model: 'claude-opus-5-5',
+      model: 'opus',
       effort: null,
       planMode: false,
       workspace: 'main',

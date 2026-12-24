@@ -1,7 +1,7 @@
 ---
 title: 升级
 summary: 怎么知道有新版、升级会不会打断工作、升坏了怎么办
-order: 8
+order: 9
 group: 查阅
 ---
 

@@ -4,13 +4,14 @@ import { pair } from './pair.ts';
 // Entry point: vibench-dispatcher [--config <path>]
 import { ClaudeGuard } from './agents/claude/guard.ts';
 import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { vibenchPaths } from '@vibench/home';
 import { AgyDriver } from './agents/agy/driver.ts';
 import { CodexDriver } from './agents/codex/driver.ts';
 import { StdioTransport } from './agents/codex/transport.ts';
 import { processRecorder } from './orphans.ts';
 import { SdkDriver } from './agents/claude/sdk-driver.ts';
-import { CONFIG_PATH_ENV, legacyConfigPath, loadConfig, resolveClaudePath } from './config.ts';
+import { CONFIG_PATH_ENV, legacyConfigPath, loadConfig, resolveClaudePath, resolveCodexPath } from './config.ts';
 import { Dispatcher, VERSION } from './dispatcher.ts';
 import { runtimeHome } from './home.ts';
 import { createLogger, isLogLevel } from './log.ts';
@@ -60,14 +61,14 @@ async function main() {
     if (argv.length !== 2 || argv[1] !== 'install') throw new Error('Usage: service install');
     if (!import.meta.dirname.startsWith('/$bunfs/'))
       throw new Error('service install requires the compiled dispatcher');
-    await installService({
+    const left = await installService({
       home: homedir(),
       vibenchHome,
       executable: process.execPath,
       path: process.env.PATH ?? '/usr/bin:/bin',
       uid: process.getuid!(),
     });
-    process.stdout.write('后台服务已安装\n');
+    process.stdout.write(['后台服务已安装', ...left].join('\n') + '\n');
     return;
   }
   if (argv[0] === 'pair') {
@@ -98,6 +99,7 @@ async function main() {
       to: `${vibenchHome}/dispatcher.toml`,
     });
   const claudePath = () => resolveClaudePath(config.claudePath, process.env.PATH);
+  const appDirs = ['/Applications', join(config.home, 'Applications')];
   const guard = new ClaudeGuard();
   // Every Agent process, sessions and probes, is recorded in state_dir as soon as it starts (orphans.ts).
   const record = processRecorder(config.stateDir, log);
@@ -128,14 +130,19 @@ async function main() {
     guard,
     additionalDrivers: [
       new CodexDriver(
-        () => config.codexPath ?? Bun.which('codex') ?? undefined,
+        () => resolveCodexPath(config.codexPath, process.env.PATH, appDirs),
         (path, handlers, env, config) => new StdioTransport(path, handlers, env, undefined, record, config),
+        record,
+        undefined,
+        undefined,
+        { log, stateDir: config.stateDir },
       ),
       new AgyDriver(() => config.agyPath ?? Bun.which('agy') ?? undefined, log, {
         home: vibenchPaths(vibenchHome).agy,
         agentRoot: vibenchPaths(vibenchHome).agyAgents,
         proxy: config.agyProxy,
         record,
+        stateDir: config.stateDir,
       }),
     ],
     log,

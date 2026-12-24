@@ -395,11 +395,61 @@ describe('Issue 开始等你处理：和「待你处理」卡片同样的说法'
   });
 });
 
+describe('请用户审阅文件', () => {
+  const { review, reminder } = coordinatorNotices;
+  const id = review.coordinator.id;
+  const show = (notice: unknown) =>
+    pushDisplay(text({ apiVersion: API_VERSION, hostId: PUSH_FIXTURE_HOST_ID, notice }), HOSTED, NOW);
+  const opens = { path: paths.coordinator(id, { target: { kind: 'request', n: 70 } }) };
+
+  it('写几个文件、第一个是什么、要看什么；点开是那次请看的文件', () => {
+    expect(show(review)).toMatchObject({
+      title: '结账页改版 · 请你审阅 2 个文件',
+      body: '窄屏结账页的截图，另有 1 个文件\n要你看：按钮的文字，和没有优惠券时的样子',
+      tag: `vibench:${PUSH_FIXTURE_HOST_ID}:crd:${id}:review:E:70`,
+      data: opens,
+    });
+    expect(show({ ...review, review: { ...review.review, count: 1, forUser: null } })).toMatchObject({
+      title: '结账页改版 · 请你审阅 1 个文件',
+      body: '窄屏结账页的截图',
+    });
+  });
+
+  it('和没答的问题合成一次提醒，写最久的是哪一个、等了多久', () => {
+    expect(show(reminder)).toMatchObject({
+      title: '结账页改版 · 2 个文件和 3 个问题还在等你',
+      body: '最久的已经等了 60 分钟：窄屏结账页的截图',
+      tag: `vibench:${PUSH_FIXTURE_HOST_ID}:crd:${id}:question_reminder`,
+      data: opens,
+    });
+    expect(show({ ...reminder, question: { ...reminder.question, count: 0, files: 1 } })).toMatchObject({
+      title: '结账页改版 · 1 个文件还在等你审阅',
+      body: '窄屏结账页的截图\n已经等了 60 分钟',
+      data: opens,
+    });
+    expect(show({ ...reminder, question: { ...reminder.question, count: 0 } })).toMatchObject({
+      title: '结账页改版 · 2 个文件还在等你审阅',
+      body: '最久的已经等了 60 分钟：窄屏结账页的截图',
+    });
+    expect(show({ ...reminder, ref: 'Q6', text: '何时发？' })).toMatchObject({
+      body: '最久的已经等了 60 分钟：checkout 问：何时发？',
+      data: { path: paths.coordinator(id, { target: { kind: 'question', n: 6 } }) },
+    });
+  });
+
+  it('读不懂的只显示通用文字', () => {
+    for (const fields of [{ count: 0 }, { count: '2' }, { forUser: undefined }])
+      expect(show({ ...review, review: { ...review.review, ...fields } })).toMatchObject(GENERIC_TEXT);
+    expect(show({ ...review, ref: 'Q2' })).toMatchObject(GENERIC_TEXT);
+    expect(show({ ...review, review: undefined })).toMatchObject(GENERIC_TEXT);
+  });
+});
+
 describe('Question 的再通知', () => {
   const initial = {
     ...coordinatorNotices.question,
     occurrence: 1,
-    question: { forWorker: 'checkout', count: 2, askedEntry: 41, waitedMinutes: null },
+    question: { forWorker: 'checkout', count: 2, files: 0, askedEntry: 41, waitedMinutes: null },
   };
   const reminder = {
     ...initial,
@@ -430,7 +480,7 @@ describe('Question 的再通知', () => {
         ...reminder,
         ref: 'Q6',
         text: '何时发？',
-        question: { forWorker: null, count: 1, askedEntry: 55, waitedMinutes: 32 },
+        question: { forWorker: null, count: 1, files: 0, askedEntry: 55, waitedMinutes: 32 },
       }),
     ).toMatchObject({
       title: '结账页改版 · 有问题等你回答',
@@ -452,9 +502,13 @@ describe('Question 的再通知', () => {
         { askedEntry: '41' },
         { waitedMinutes: null },
         { waitedMinutes: -1 },
+        { files: undefined },
+        { files: -1 },
       ].map((fields) => ({ ...reminder.question, ...fields })),
     ])
       expect(show({ ...reminder, question })).toMatchObject(GENERIC_TEXT);
     expect(show({ ...reminder, ref: 'F2' })).toMatchObject(GENERIC_TEXT);
+    // A file waited longest, and none is counted.
+    expect(show({ ...reminder, ref: 'E:70' })).toMatchObject(GENERIC_TEXT);
   });
 });

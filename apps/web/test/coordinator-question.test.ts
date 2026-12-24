@@ -15,9 +15,18 @@ import {
   cardHead,
   closedWords,
   groupHead,
+  groupWaiting,
+  groupLines,
+  groupPreview,
+  groupState,
   openGroups,
   openQuestions,
+  proposalOf,
+  proposedState,
+  questionBoard,
   questionGroups,
+  questionPreview,
+  questionSteps,
   replySeq,
   workerQuestionCards,
 } from '../src/lib/coordinator-question.ts';
@@ -139,7 +148,7 @@ describe('问题成组', () => {
     expect(askBar(group(9, [1], { status: 'skipped' }))).toEqual({ rows: [], more: 0 });
   });
 
-  it('一组一行的话：几题的写几个，取已取消的首题也照写；一题的照旧', () => {
+  it('一组一行的话：几题的写几个；一题的照旧', () => {
     expect(groupHead({ forWorker: 'app-download-planning', count: 3, question: '下载做在哪？' })).toEqual({
       who: 'app-download-planning 问了 3 个问题：',
       question: '下载做在哪？',
@@ -147,6 +156,22 @@ describe('问题成组', () => {
     expect(groupHead({ forWorker: 'search-api', count: 1, question: '分词？' }).who).toBe('search-api 问：');
     expect(groupHead({ forWorker: null, count: 2, question: '名字？' }).who).toBe('Coordinator 问了 2 个问题：');
     expect(cardHead(3)).toBe('Coordinator 问了 3 个问题');
+  });
+
+  it('一组里还在等的：话取其中第一题，只数它们，取消的不算', () => {
+    const [asked] = questionGroups([
+      q(1, { askedEntry: 2, status: 'cancelled' }),
+      q(2, { askedEntry: 2, impact: '第二题的影响' }),
+      q(3, { askedEntry: 2, status: 'cancelled' }),
+      q(4, { askedEntry: 2 }),
+    ]);
+    expect(groupWaiting(asked!)).toEqual({
+      n: 2,
+      count: 2,
+      question: '第 2 个问题？',
+      impact: '第二题的影响',
+      forWorker: asked!.forWorker,
+    });
   });
 
   it('回答覆盖的题号：连着的写区间，断开的逐个写', () => {
@@ -216,6 +241,320 @@ describe('问题成组', () => {
     expect(replySeq(['search-api', '#42', 'E:01', 'E:9007199254740992', 'E:42'])).toBe(42);
     expect(replySeq(['search-api', '#42'])).toBeNull();
     expect(replySeq([])).toBeNull();
+  });
+});
+
+describe('Worker 提的题', () => {
+  // Proposed at seq 5 by search-api: Q1–Q3. A release moves askedEntry to the release's seq.
+  const proposed = (n: number, fields: Partial<CoordinatorQuestion> = {}) =>
+    q(n, { proposedEntry: 5, askedEntry: 5, forWorker: 'search-api', status: 'proposed', ...fields });
+  const released = (n: number, fields: Partial<CoordinatorQuestion> = {}) =>
+    proposed(n, { askedEntry: 9, status: 'open', statusSince: at(9), ...fields });
+  const ids = ['Q1', 'Q2', 'Q3'];
+
+  it('回复旁的标签：都没发、发了一部分、都发了、发了一部分取消一部分、都取消', () => {
+    const words = (questions: CoordinatorQuestion[]) => proposalOf(ids, questions)?.words;
+    expect(words([proposed(1), proposed(2), proposed(3)])).toBe('提了 3 道题，还没发给你');
+    expect(words([released(1), released(2), proposed(3)])).toBe('提了 3 道题，1 道还没发给你');
+    expect(words([released(1), released(2, { status: 'answered' }), released(3)])).toBe('提的 3 道题已发给你');
+    expect(words([released(1), released(2), proposed(3, { status: 'cancelled' })])).toBe(
+      '提的 3 道题发给你 2 道，取消了 1 道',
+    );
+    const cancelled = { status: 'cancelled' } as const;
+    expect(words([proposed(1, cancelled), proposed(2, cancelled), proposed(3, cancelled)])).toBe('提的 3 道题都取消了');
+  });
+
+  it('标签只认这一回合提的、页面上已有的题；一道都没有就不画', () => {
+    const questions = [proposed(1), proposed(2), proposed(3), q(4)];
+    const proposal = proposalOf(['Q2', 'Q3'], questions)!;
+    expect(proposal.questions.map(({ n }) => n)).toEqual([2, 3]);
+    expect(proposal.words).toBe('提了 2 道题，还没发给你');
+    expect(proposalOf(['Q7'], questions)).toBeNull();
+    expect(proposalOf(undefined, questions)).toBeNull();
+    expect(proposalOf([], questions)).toBeNull();
+  });
+
+  it('发出去之后点标签去发出的那一组；还有没发的时候只读', () => {
+    expect(proposalOf(ids, [released(1), released(2), released(3)])!.go).toBe(1);
+    expect(proposalOf(ids, [proposed(1, { status: 'cancelled' }), released(2), released(3)])!.go).toBe(2);
+    expect(proposalOf(ids, [released(1), proposed(2), proposed(3)])!.go).toBeNull();
+    expect(proposalOf(ids, [proposed(1, { status: 'cancelled' })])!.go).toBeNull();
+  });
+
+  it('只读时每题写现在怎样：还没发给你、已发给你、已取消', () => {
+    expect(proposedState(proposed(1))).toBe('还没发给你');
+    expect(proposedState(released(1, { status: 'answered' }))).toBe('已发给你');
+    expect(proposedState(proposed(1, { status: 'cancelled' }))).toBe('已取消');
+    expect(proposedState(released(1, { status: 'cancelled' }))).toBe('已取消');
+  });
+
+  it('待发的题不进组、不进「等你回答」；发出去的才算等你回答', () => {
+    const questions = [released(1), proposed(2, { proposedEntry: 7, askedEntry: 7 })];
+    expect(questionGroups(questions).map((group) => group.askedEntry)).toEqual([9]);
+    expect(askBar(questions).rows.map((group) => group.askedEntry)).toEqual([9]);
+    expect(openQuestions(questions).map(({ n }) => n)).toEqual([1]);
+  });
+});
+
+describe('左栏的 Questions：一组一个条目', () => {
+  const NOW = new Date(2026, 11, 22, 23, 45);
+  /** Local on purpose: the days are the user's. */
+  const on = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).toISOString();
+  const asked = (n: number, askedEntry: number, since: string, fields: Partial<CoordinatorQuestion> = {}) =>
+    q(n, { askedEntry, createdAt: since, statusSince: since, ...fields });
+  const board = (questions: CoordinatorQuestion[], { limit = 10, ended = false } = {}) =>
+    questionBoard(questions, { now: NOW, limit, ended });
+  const ns = (groups: { questions: CoordinatorQuestion[] }[]) => groups.map((g) => g.questions.map(({ n }) => n));
+
+  it('等你回答的在前（等得最久的先），再是还没发给你的，已结束的按天分段、最近结束的在上面', () => {
+    const got = board([
+      asked(1, 3, on(20, 14), { status: 'answered', statusSince: on(20, 15) }),
+      asked(2, 5, on(21, 9), { status: 'answered', statusSince: on(22, 10) }),
+      asked(3, 5, on(21, 9), { status: 'skipped', statusSince: on(22, 10) }),
+      asked(4, 7, on(21, 9), { status: 'cancelled', statusSince: on(21, 11) }),
+      asked(5, 9, on(22, 20)),
+      asked(6, 9, on(22, 20)),
+      asked(7, 11, on(22, 18)),
+      asked(8, 12, on(22, 21), { proposedEntry: 12, status: 'proposed', forWorker: 'web-ui' }),
+      // Withdrawn before it was ever sent: over, all the same.
+      asked(9, 13, on(22, 21), { proposedEntry: 13, status: 'cancelled', statusSince: on(22, 22) }),
+    ]);
+    expect(ns(got.waiting)).toEqual([[7], [5, 6]]);
+    expect(ns(got.held)).toEqual([[8]]);
+    expect(got.days.map((day) => [day.label, ns(day.groups)])).toEqual([
+      ['今天', [[9], [2, 3]]],
+      ['昨天', [[4]]],
+      ['12月20日', [[1]]],
+    ]);
+    expect([got.total, got.ended, got.more]).toEqual([7, 4, 0]);
+    // What a row's time counts from: asked, proposed, over.
+    expect(got.waiting[1]!.at).toBe(on(22, 20));
+    expect(got.held[0]!.at).toBe(on(22, 21));
+    expect(got.days[0]!.groups[1]!.at).toBe(on(22, 10));
+  });
+
+  it('标题：有题在等的写第一道还在等的，编号照旧是整组；没有题在等的写第一题', () => {
+    const cancelled = { status: 'cancelled', statusSince: on(22, 11) } as const;
+    const group = [asked(1, 3, on(22, 9), cancelled), asked(2, 3, on(22, 9)), asked(3, 3, on(22, 9))];
+    const titles = (questions: CoordinatorQuestion[], ended = false) => {
+      const { waiting, held, days } = board(questions, { ended });
+      return [waiting, held, days.flatMap((day) => day.groups)].map((groups) => groups.map(({ title }) => title));
+    };
+    expect(titles(group)).toEqual([[group[1]!.question], [], []]);
+    expect(ns(board(group).waiting)).toEqual([[1, 2, 3]]);
+    // Nothing of it waits: ended with the Coordinator, cancelled, or not sent yet.
+    expect(titles(group, true)).toEqual([[], [], [group[0]!.question]]);
+    expect(titles(group.map((each) => ({ ...each, ...cancelled })))).toEqual([[], [], [group[0]!.question]]);
+    const proposed = [4, 5].map((n) => asked(n, 7, on(22, 9), { proposedEntry: 7, status: 'proposed' }));
+    const withdrawn = [{ ...proposed[0]!, ...cancelled }, proposed[1]!];
+    expect(titles(withdrawn)).toEqual([[], [proposed[0]!.question], []]);
+  });
+
+  it('已结束的先列这么多组，其余的给个数；同一时刻结束的，后问的在上面', () => {
+    const questions = [1, 2, 3, 4, 5].map((n) => asked(n, n, on(22, 9), { status: 'answered', statusSince: on(22, 10) }));
+    const got = board(questions, { limit: 2 });
+    expect(got.days.flatMap((day) => ns(day.groups))).toEqual([[5], [4]]);
+    expect([got.ended, got.more]).toEqual([5, 3]);
+  });
+
+  it('Coordinator 已经 end：没答的和没发的也归到已结束', () => {
+    const questions = [asked(1, 3, on(22, 9)), asked(2, 4, on(22, 10), { proposedEntry: 4, status: 'proposed' })];
+    const got = board(questions, { ended: true });
+    expect([got.waiting, got.held]).toEqual([[], []]);
+    expect(got.days.flatMap((day) => day.groups.map((g) => g.state.words))).toEqual([
+      'end 时还没发给你',
+      'end 时还没回答',
+    ]);
+  });
+
+  // A fixed-seed draw over every state, sent and not.
+  it('property：每一题正好出现在一组里，三段加起来是全部组，没有重复，已结束的从新到旧', () => {
+    let seed = 20261223;
+    const next = (below: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % below;
+    };
+    const statuses = ['open', 'answered', 'skipped', 'cancelled', 'proposed'] as const;
+    for (let run = 0; run < 200; run += 1) {
+      const questions = Array.from({ length: next(30) }, (_, i) => {
+        const askedEntry = 1 + Math.floor(i / 3) * 2;
+        const status = statuses[next(statuses.length)]!;
+        const sent = askedEntry % 4 === 1;
+        return asked(i + 1, askedEntry, on(15 + next(8), next(24)), {
+          status: sent && status === 'proposed' ? 'open' : !sent && status === 'open' ? 'proposed' : status,
+          proposedEntry: sent ? null : askedEntry,
+        });
+      }).sort(() => next(3) - 1);
+      const entries = new Set(questions.map(({ askedEntry }) => askedEntry));
+      for (const ended of [false, true]) {
+        const limit = 1 + next(12);
+        const got = board(questions, { ended, limit });
+        const whole = board(questions, { ended, limit: Number.POSITIVE_INFINITY });
+        const over = whole.days.flatMap((day) => day.groups);
+        const all = [...whole.waiting, ...whole.held, ...over];
+        expect(all.flatMap((g) => g.questions.map(({ n }) => n)).sort((a, b) => a - b)).toEqual(
+          questions.map(({ n }) => n).sort((a, b) => a - b),
+        );
+        expect(new Set(all.map((g) => g.askedEntry))).toEqual(entries);
+        expect([whole.total, whole.ended]).toEqual([entries.size, over.length]);
+        const listed = got.days.flatMap((day) => day.groups);
+        expect(listed.length + got.more).toBe(over.length);
+        expect(listed.map((g) => g.askedEntry)).toEqual(over.slice(0, limit).map((g) => g.askedEntry));
+        expect(over.map((g) => g.at)).toEqual(over.map((g) => g.at).sort().reverse());
+        expect(whole.waiting.every((g) => g.questions.some(({ status }) => status === 'open'))).toBe(true);
+        expect(whole.held.every((g) => g.questions.some(({ status }) => status === 'proposed'))).toBe(true);
+      }
+    }
+  });
+
+  it('一组的状态：有一题等着就算等你；答了一部分的写其中几题没回答', () => {
+    const words = (statuses: CoordinatorQuestion['status'][], ended = false) =>
+      groupState(
+        statuses.map((status, i) => q(i + 1, { status })),
+        ended,
+      ).words;
+    expect(words(['open', 'cancelled'])).toBe('等你回答');
+    expect(words(['proposed', 'cancelled'])).toBe('还没发给你');
+    expect(words(['answered', 'answered'])).toBe('已答');
+    expect(words(['answered', 'skipped', 'answered'])).toBe('已答，其中 1 题没回答');
+    expect(words(['answered', 'skipped', 'skipped', 'cancelled'])).toBe('已答，其中 2 题没回答，1 题已取消');
+    expect(words(['skipped', 'cancelled'])).toBe('没回答');
+    expect(words(['cancelled', 'cancelled'])).toBe('已取消');
+    expect(words(['open', 'cancelled'], true)).toBe('end 时还没回答');
+  });
+
+  it('写明是谁的、哪项工作：Worker 的写它的 Task，Coordinator 问的写看了谁的回复，查不出的不写', () => {
+    const tasks = [{ n: 6, title: '搜索结果列表和跳转' }];
+    const lines = (forWorker: string | null, about: CoordinatorQuestion['about']) =>
+      groupLines([q(9, { forWorker, about }), q(10, { forWorker, about }), q(11, { forWorker, about })], tasks);
+    expect(lines('search-web', { worker: 'search-web', task: 'T6' })).toEqual({
+      ids: 'Q9–Q11',
+      who: 'search-web',
+      work: 'T6 搜索结果列表和跳转',
+    });
+    expect(lines(null, { worker: 'search-web', task: 'T6' })).toMatchObject({
+      who: 'Coordinator',
+      work: 'search-web · T6 搜索结果列表和跳转',
+    });
+    expect(lines(null, { worker: 'search-web', task: null }).work).toBe('search-web');
+    expect(lines(null, { worker: null, task: null }).work).toBe('');
+    // A Task the page does not have reads by its number.
+    expect(lines('search-web', { worker: 'search-web', task: 'T9' }).work).toBe('T9');
+  });
+
+  it('停在一题上：题目、结果、谁问的和时间', () => {
+    const show = (fields: Partial<CoordinatorQuestion>, ended = false) =>
+      questionPreview(asked(10, 9, on(21, 14, 2), fields), NOW, ended);
+    expect(show({ forWorker: 'search-web' })).toEqual({
+      title: '第 10 个问题？',
+      summary: '等你回答 · 来自 search-web',
+      when: '昨天 14:02 问的 · 建议 B：分词扩展',
+      waits: true,
+    });
+    expect(show({}, true)).toMatchObject({ summary: 'end 时还没回答', when: '昨天 14:02 问的', waits: false });
+    expect(show({ forWorker: 'search-web', proposedEntry: 9, status: 'proposed' })).toMatchObject({
+      summary: '还没发给你 · search-web 提的',
+      when: '昨天 14:02 提出',
+      waits: false,
+    });
+    const answered = { status: 'answered', statusSince: on(22, 9, 30), answer: { option: 'trigram' } } as const;
+    expect(show({ forWorker: 'search-web', ...answered })).toMatchObject({
+      summary: '你选了 A：trigram',
+      when: 'search-web · 昨天 14:02 问的 · 09:30 提交',
+    });
+    // Proposed first: when it was sent is not at hand, when it was proposed is.
+    expect(show({ forWorker: 'search-web', proposedEntry: 5, ...answered }).when).toBe(
+      'search-web · 昨天 14:02 提出 · 09:30 提交',
+    );
+    expect(show({ status: 'cancelled', cancelledBy: 'router', cancelReason: '不用定了', statusSince: on(22, 9) }))
+      .toMatchObject({ summary: '已取消 · 不用定了', when: '昨天 14:02 问的 · 09:00 取消' });
+    expect(show({ status: 'cancelled', cancelReason: null }).summary).toBe('已取消');
+  });
+
+  it('停在一组上：谁的、哪项工作、每个问题的结果和时间', () => {
+    const about = { worker: 'search-web', task: 'T6' };
+    const group = [
+      asked(9, 9, on(21, 14), { forWorker: 'search-web', about, status: 'answered', statusSince: on(22, 9), answer: { option: 'trigram' } }),
+      asked(10, 9, on(21, 14), { forWorker: 'search-web', about, status: 'skipped', statusSince: on(22, 9) }),
+    ];
+    expect(groupPreview(group, { tasks: [{ n: 6, title: '搜索结果' }], now: NOW, ended: false })).toEqual({
+      who: 'search-web',
+      work: 'T6 搜索结果',
+      lines: [
+        { n: 9, question: '第 9 个问题？', words: '你选了 A：trigram' },
+        { n: 10, question: '第 10 个问题？', words: '没回答' },
+      ],
+      when: '昨天 14:00 问的 · 09:00 提交',
+    });
+  });
+});
+
+describe('一个问题的过程', () => {
+  const steps = (questions: CoordinatorQuestion[], detail: Parameters<typeof questionSteps>[1]) =>
+    questionSteps(questions, detail).map(({ words, at: when, why, go }) => [words, when, why, go]);
+  const card = { to: 'card' };
+  const answer = { to: 'answer', seq: 12 };
+  const sent = { askedAt: at(5), answer: null };
+  const done = { askedAt: at(5), answer: { seq: 12, note: null } };
+  const asked = (fields: Partial<CoordinatorQuestion> = {}) => q(1, { askedEntry: 9, createdAt: at(5), ...fields });
+  const answered = { status: 'answered', statusSince: at(17), answer: { option: 'trigram' } } as const;
+
+  it('Coordinator 自己问的、替 Worker 问的、Worker 提出再发给你的', () => {
+    expect(steps([asked()], sent)).toEqual([['Coordinator 问你', at(5), null, card]]);
+    expect(steps([asked({ forWorker: 'web', ...answered })], done)).toEqual([
+      ['Coordinator 替 web 问你', at(5), null, card],
+      ['你回答了', at(17), '等了 12 分钟', answer],
+    ]);
+    expect(steps([asked({ forWorker: 'web', proposedEntry: 7, createdAt: at(1), ...answered })], done)).toEqual([
+      ['web 提出', at(1), null, null],
+      ['Coordinator 发给你', at(5), null, card],
+      ['你回答了', at(17), '等了 12 分钟', answer],
+    ]);
+  });
+
+  it('还没发给你的只有提出；没发就取消的不写发给你', () => {
+    const proposed = { forWorker: 'web', proposedEntry: 9, createdAt: at(1) } as const;
+    const nothing = { askedAt: null, answer: null };
+    expect(steps([asked({ ...proposed, status: 'proposed' })], nothing)).toEqual([['web 提出', at(1), null, null]]);
+    expect(
+      steps([asked({ ...proposed, status: 'cancelled', cancelledBy: 'router', statusSince: at(8) })], nothing),
+    ).toEqual([
+      ['web 提出', at(1), null, null],
+      ['Coordinator 取消', at(8), null, null],
+    ]);
+  });
+
+  it('只看一题：空着的写你提交时没回答这题；整组有一题答了就是你回答了', () => {
+    const skipped = { ...asked({ status: 'skipped', statusSince: at(17) }), n: 2 };
+    expect(steps([skipped], done).at(-1)).toEqual(['你提交时没回答这题', at(17), '等了 12 分钟', answer]);
+    expect(steps([skipped, asked(answered)], done).at(-1)![0]).toBe('你回答了');
+    // A group may be submitted with nothing answered.
+    expect(steps([skipped, { ...skipped, n: 3 }], done).at(-1)![0]).toBe('你提交时都没回答');
+  });
+
+  it('取消的写谁取消的；只取消了其中几题的写是哪几题，按时间排', () => {
+    const off = (n: number, cancelledBy: 'router' | 'system', minute: number) => ({
+      ...asked({ status: 'cancelled', cancelledBy, statusSince: at(minute) }),
+      n,
+    });
+    expect(steps([off(1, 'system', 8)], sent).at(-1)).toEqual(['程序取消', at(8), null, null]);
+    expect(steps([asked(answered), off(2, 'router', 8), off(3, 'router', 8)], done).map(([words]) => words)).toEqual([
+      'Coordinator 问你',
+      'Coordinator 取消 Q2–Q3',
+      '你回答了',
+    ]);
+  });
+
+  it('另外读取的还没读到：知道发过就仍写发给你，不写时间；直接问的时间页面自己有', () => {
+    expect(steps([asked({ forWorker: 'web', proposedEntry: 7, createdAt: at(1), ...answered })], undefined)).toEqual([
+      ['web 提出', at(1), null, null],
+      ['Coordinator 发给你', null, null, card],
+      ['你回答了', at(17), null, null],
+    ]);
+    expect(steps([asked(answered)], undefined)).toEqual([
+      ['Coordinator 问你', at(5), null, card],
+      ['你回答了', at(17), '等了 12 分钟', null],
+    ]);
   });
 });
 
@@ -439,6 +778,10 @@ describe('整组回答和同步', () => {
   /** Two groups open on the page, an answer to each on its way. */
   async function bothSent() {
     const h = await opened([open(1), open(2, 8), open(3, 8)]);
+    // The push channel is there: a `ready` from here on is a new connection.
+    h.sync.ready();
+    (await h.take('detail')).resolve(detail(1, [open(1), open(2, 8), open(3, 8)]));
+    await h.settle();
     // A read that left before either answer was recorded.
     void h.sync.refresh(ID);
     const slow = await h.take('detail');

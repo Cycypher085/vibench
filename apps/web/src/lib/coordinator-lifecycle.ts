@@ -1,5 +1,6 @@
 import type { CoordinatorRouter, CoordinatorRouterSwitchResponse } from './api/types.ts';
 import type { WorkerView } from './coordinator-view.ts';
+import { dueClock, lines as linesOf, type Reminder } from './coordinator-reminders.ts';
 import { routerHeadline, stopWords } from './coordinator-thread.ts';
 import { formatClock } from './format.ts';
 
@@ -238,11 +239,42 @@ export function checkTitle(text: string): string | null {
   return null;
 }
 
-/** The End confirmation: who gets stopped, and that the Router's turn and the queue stop too. */
+/** How much of a reminder's words the End confirmation quotes. */
+const QUOTED = 40;
+
+const AFTER_END = {
+  end: 'end 之后只能看，不能说话。Reopen 能接着做，session 按需回来。',
+  结束: '结束之后只能看，不能说话。重新打开能接着做。',
+} as const;
+
+export interface EndConfirmOptions {
+  /** Not due yet, the soonest first. */
+  reminders?: readonly Reminder[];
+  now?: Date;
+  /** What the place that asks calls it: the title menu says End, the lists 结束. */
+  words?: keyof typeof AFTER_END;
+}
+
+/** The reminders an End keeps from going off: the soonest by the first line of its words, the others counted. */
+function silenced(reminders: readonly Reminder[], now: Date): string[] {
+  const [first] = reminders;
+  if (!first) return [];
+  const words = [...(linesOf(first.text)[0]?.trim() ?? '')];
+  const quoted = words.length > QUOTED ? words.slice(0, QUOTED).join('') + '…' : words.join('');
+  const others = reminders.length > 1 ? `另外还有 ${reminders.length - 1} 个。` : '';
+  return [`定在 ${dueClock(first.dueAt, now)} 的提醒不会响：「${quoted}」。${others}`];
+}
+
+/**
+ * The End confirmation: who gets stopped, that the Router's turn and the queue stop too, and which reminder
+ * stays silent; the last line says what an ended one can still do. `interrupts`: End would cut something
+ * short. The lists ask only then; the title menu always asks.
+ */
 export function endConfirm(
   workers: readonly Pick<WorkerView, 'name' | 'status' | 'state'>[],
   routerBusy: boolean,
-): { working: string[]; lines: string[] } {
+  { reminders = [], now = new Date(), words = 'end' }: EndConfirmOptions = {},
+): { working: string[]; lines: string[]; interrupts: boolean } {
   const working = workers
     .filter((worker) => worker.status !== 'archived' && worker.state?.state === 'working')
     .map((worker) => worker.name);
@@ -252,6 +284,6 @@ export function endConfirm(
       `还有 ${working.length} 个 Worker 在工作，会被停下：${working.join('、')}。${routerBusy ? 'Coordinator 这一轮和排着的话也停在这里。' : ''}`,
     );
   else if (routerBusy) lines.push('Coordinator 这一轮和排着的话停在这里。');
-  lines.push('end 之后只能看，不能说话。Reopen 能接着做，session 按需回来。');
-  return { working, lines };
+  lines.push(...silenced(reminders, now));
+  return { working, lines: [...lines, AFTER_END[words]], interrupts: lines.length > 0 };
 }

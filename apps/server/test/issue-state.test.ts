@@ -12,6 +12,8 @@ import { requireIssue } from '../src/domain/issues/core.ts';
 import { runOf } from '../src/domain/issue-sessions/runs.ts';
 import { listWorkbench } from '../src/domain/issue-views/workbench.ts';
 import { firstCategoryOfType } from '../src/domain/kanban/categories.ts';
+import { caughtUp } from './support/engine.ts';
+import { getIssue } from './support/harness.ts';
 import { changeState, history } from './support/issue-state.ts';
 import { bench, create, holding, turnEnds, verdict, PROJECT_PATH, type Bench } from './support/queue.ts';
 
@@ -61,12 +63,21 @@ it('U7 待验收被放弃后确认通过，只在执行记 accepted', async () =
 });
 
 async function reopenExternally(b: Bench) {
-  const { id } = await holding(b);
-  const ended = await b.server.api.post('/api/issues/' + id + '/accept', { interrupt: true });
-  expect(ended.body.issue.run.status).toBe('done');
+  const { id, run: { session } } = await holding(b);
+  const accepted = (await b.server.api.post('/api/issues/' + id + '/accept', { interrupt: true })).body.issue;
+  expect(accepted.run.status).toBe('done');
+  // The device hears of the end after the answer; taking it in moves the session's updatedAt, and nothing else.
+  await caughtUp(b.server, b.dispatcher, session.id);
+  const ended = await getIssue(b.server, id);
+  const { updatedAt } = ended.run.session;
+  expect(ended.run).toEqual({
+    ...accepted.run,
+    session: { ...accepted.run.session, updatedAt },
+    sessions: accepted.run.sessions.map((s: object) => ({ ...s, updatedAt })),
+  });
   b.server.clock.advance(15 * day);
   const reopened = changeState(b.server, id, 'open');
-  return { id, ended: ended.body.issue, reopened };
+  return { id, ended, reopened };
 }
 
 it('U10 外部重开回第一个 Backlog，已结束的执行仍只读', async () => {

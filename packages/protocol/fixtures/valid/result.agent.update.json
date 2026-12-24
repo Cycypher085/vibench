@@ -1,0 +1,12 @@
+{
+  "kind": "result",
+  "id": "cmd_update",
+  "name": "agent.update",
+  "ok": true,
+  "payload": {
+    "agent": "claude",
+    "before": "2.1.347",
+    "after": "2.1.354",
+    "output": "Current version: 2.1.347\nChecking for updates to latest version...\nSuccessfully updated from 2.1.347 to version 2.1.354"
+  }
+}

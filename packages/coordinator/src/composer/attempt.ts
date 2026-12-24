@@ -1,8 +1,9 @@
 import { displayArgs } from './call-args.ts';
-import { and, asc, eq, min } from 'drizzle-orm';
-import { composeDoneCalls, type RouterDoneCall } from '@vibench/prompts';
-import type { Tx } from '../host.ts';
+import { and, asc, desc, eq, isNotNull, lt, min, type SQL } from 'drizzle-orm';
+import { composeDoneCalls, deviceRestarted, type RouterDoneCall } from '@vibench/prompts';
+import type { DeviceBoot, Tx } from '../host.ts';
 import { type BatchRow, type CoordinatorRow, crdBatchAttempts, crdEntries, crdRouterSessions } from '../schema.ts';
+import type { AttemptKey } from '../store.ts';
 import type { AttemptVia, RouterCallContent } from '../types.ts';
 
 // What an attempt sends (kb/plans/coordinator/coordinator-loop.md「重试」): always from the batch's own text,
@@ -94,5 +95,28 @@ export function attemptText(
     parts.unshift(briefBefore(before));
   }
   return parts.filter(Boolean).join('\n\n');
+}
+
+/**
+ * The text of an attempt written under boot, with the fact after it when the device restarted since the Router was
+ * last sent something: since the last attempt of an earlier batch or, when there is none, the first of this one. So
+ * the first batch after a restart has it at every attempt, as it has its entries, and no later batch does. The ids
+ * of the starts are compared, never their times: the device's clock is its own.
+ */
+export function withRestart(tx: Tx, key: AttemptKey, boot: DeviceBoot | undefined, text: string): string {
+  if (!boot) return text;
+  const a = crdBatchAttempts;
+  const known = (where: SQL | undefined, ...order: SQL[]) =>
+    tx
+      .select({ boot: a.deviceBoot })
+      .from(a)
+      .where(and(eq(a.coordinatorId, key.coordinatorId), isNotNull(a.deviceBoot), where))
+      .orderBy(...order)
+      .limit(1)
+      .get()?.boot;
+  const last =
+    known(lt(a.batch, key.batch), desc(a.batch), desc(a.n)) ??
+    known(and(eq(a.batch, key.batch), lt(a.n, key.n)), asc(a.n));
+  return last && last !== boot.id ? `${text}\n\n${deviceRestarted(boot.at)}` : text;
 }
 import { displayArtifact } from '../components/artifacts.ts';

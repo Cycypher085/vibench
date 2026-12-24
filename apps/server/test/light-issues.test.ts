@@ -176,7 +176,7 @@ it('默认设置和纯核心编辑不落行，后续每种选择和运行方式�
     const defaults = {
       agent: 'claude' as const,
       provider: 'subscription' as const,
-      model: 'claude-opus-5-5',
+      model: 'opus',
       effort: null,
       initialKind: 'planning' as const,
       planMode: true,

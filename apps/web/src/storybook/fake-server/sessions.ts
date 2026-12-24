@@ -11,6 +11,7 @@ import type {
   UserMessageItem,
   SendMessageResult,
 } from '@/lib/api/types.ts';
+import { resolvedSelection } from '@/lib/agent-picker.ts';
 import { canCompactSession } from '@/lib/session-state.ts';
 import { isBlank } from '@/lib/forms.ts';
 import { coordinatorSessionItems } from './coordinators.ts';
@@ -560,6 +561,7 @@ export function launch(
 ): Session {
   if (issue.run.session) stage.cancelSessionWork(issue.run.session.id);
   const now = stage.now();
+  const opened = resolvedSelection(stage.world.agents, issue.run);
   const session: Session = issue.run.session ?? {
     id: stage.newSessionId(),
     issueId: issue.id,
@@ -588,13 +590,8 @@ export function launch(
     provider: providerOf(issue.run) ?? null,
     authSource: null,
     authMismatch: false,
-    model: issue.run.model,
-    effort:
-      issue.run.effort ??
-      stage.world.agents
-        .find((a) => a.agent === issue.run.agent)
-        ?.inspection?.models.find((m) => m.id === issue.run.model)?.defaultEffort ??
-      null,
+    model: opened.model,
+    effort: opened.effort ?? null,
     // A design session with its skills carries them, this session alone (withDesignSkills).
     claudeRuntime:
       issue.run.initialKind === 'design' && issue.run.designSkills
@@ -618,6 +615,7 @@ export function launch(
     endedAt: null,
     usageLimit: null,
     contextUsage: null,
+    retrying: null,
     promptCacheExpiresAt: null,
     compaction: null,
     readOnly: null,

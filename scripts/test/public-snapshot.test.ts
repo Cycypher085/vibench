@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { dirname, resolve, join } from 'node:path';
 import { match, parseRules } from '../public-snapshot/rules.ts';
 import { buildTree } from '../public-snapshot/tree.ts';
 import { redactLine, anonymizeSessions } from '../public-snapshot/redaction.ts';
@@ -78,6 +78,7 @@ exit 0
   };
   const git = (...args: string[]) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trimEnd();
   const write = (path: string, body: string) => writeFileSync(join(cwd, path), body);
+  write('.gitleaks.toml', '[extend]\nuseDefault = true\n');
   git('init', '-q', '-b', 'master');
   git('config', 'user.name', 'Tester');
   git('config', 'user.email', 'test@example.org');
@@ -220,59 +221,178 @@ test('只发布确认过的树，重扫并核对父提交，裸库仅增加一�
   assert.match(result.stdout, /没有变化/);
 });
 
-test('gitleaks 使用当前工作区的 .gitleaksignore，而不是源提交树里的', (t) => {
-  const { cwd, env, write, git } = fixture(t);
+/** 一个公开快照，加一个改了 files 的私有提交。返回对这个提交运行 prepare 的函数。 */
+test('标签只按网址推一个，已有的标签要写明原来在哪个提交才会移动', (t) => {
+  const { cwd, env, git } = fixture(t);
+  const [first, second] = ['一', '二'].map((message) =>
+    git('commit-tree', '4b825dc642cb6eb9a060e54bf8d69288fbee4904', '-m', message),
+  );
+  git('init', '-q', '--bare', env.VIBENCH_PUBLIC_REPO_URL);
+  git('tag', 'v0.9.0', first);
+  const tree = resolve(import.meta.dirname, '../public-snapshot/tree.ts');
+  const push = (...args: string[]) =>
+    spawnSync(
+      process.execPath,
+      ['--input-type=module', '-e', `(await import(${JSON.stringify(tree)})).pushTag(...process.argv.slice(1))`, ...args],
+      { cwd, env, encoding: 'utf8' },
+    );
+  const tags = () => git('ls-remote', '--tags', env.VIBENCH_PUBLIC_REPO_URL);
+  const pushed = push('v1.0.0', first);
+  assert.equal(pushed.status, 0, pushed.stderr);
+  assert.equal(tags(), first + '\trefs/tags/v1.0.0', '本地别的标签不带出去');
+  assert.notEqual(push('v1.0.0', second).status, 0, '没说要移动');
+  assert.notEqual(push('v1.0.0', second, second).status, 0, '说错了原来的位置');
+  assert.equal(tags(), first + '\trefs/tags/v1.0.0');
+  assert.equal(push('v1.0.0', second, first).status, 0);
+  assert.equal(tags(), second + '\trefs/tags/v1.0.0');
+});
+
+function changedSince(f: ReturnType<typeof fixture>, before: string, files: Record<string, string>) {
+  const { cwd, env, write, git } = f;
+  const put = (path: string, body: string) => {
+    mkdirSync(dirname(join(cwd, path)), { recursive: true });
+    write(path, body);
+    git('add', path);
+  };
+  put('README.md', 'base\n');
+  for (const path of Object.keys(files)) put(path, before);
+  git('commit', '-qm', 'base');
+  const root = git('commit-tree', 'HEAD^{tree}', '-m', 'Snapshot-Of: ' + git('rev-parse', 'HEAD'));
+  git('init', '--bare', '-q', '-b', 'master', 'public.git');
+  git('push', '-q', env.VIBENCH_PUBLIC_REPO_URL, root + ':refs/heads/master');
+  put(rules, '# self\n' + rules + '\n');
+  put('README.md', 'updated\n');
+  for (const [path, body] of Object.entries(files)) put(path, body);
+  write('scan', '测试\tabsent\n');
+  git('commit', '-qm', 'change');
+  return (status: number, path = env.PATH) => {
+    const result = spawnSync(process.execPath, [cli, 'prepare'], {
+      cwd,
+      env: { ...env, PATH: path },
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, status, result.stdout + result.stderr);
+    return result.stdout + result.stderr;
+  };
+}
+
+test('gitleaks 使用当前工作区的 .gitleaks.toml，而不是源提交树里的', (t) => {
+  const f = fixture(t);
   writeFileSync(
-    join(cwd, 'gitleaks'),
+    join(f.cwd, 'gitleaks'),
     `#!/bin/sh
-ignore=""
+config=""
 report=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --gitleaks-ignore-path) ignore="$2"; shift 2 ;;
+    --config) config="$2"; shift 2 ;;
     --report-path) report="$2"; shift 2 ;;
     *) shift ;;
   esac
 done
-if [ -n "$ignore" ] && grep -q '^README.md:example:1$' "$ignore"; then
-  exit 0
-fi
+test -n "$config" || exit 2
+grep -q '^# allow README$' "$config" && exit 0
 echo '[{"File":"README.md","RuleID":"example","StartLine":1}]' > "$report"
 exit 10
 `,
     { mode: 0o700 },
   );
-  write('README.md', 'base\n');
-  git('add', 'README.md');
-  git('commit', '-qm', 'base');
-  const root = git('commit-tree', 'HEAD^{tree}', '-m', 'Snapshot-Of: ' + git('rev-parse', 'HEAD'));
-  git('init', '--bare', '-q', '-b', 'master', 'public.git');
-  git('push', '-q', env.VIBENCH_PUBLIC_REPO_URL, root + ':refs/heads/master');
-  mkdirSync(join(cwd, 'scripts/public-snapshot'), { recursive: true });
-  write(rules, '# self\n' + rules + '\n');
-  write('README.md', 'updated\n');
-  write('scan', '测试\tabsent\n');
-  git('add', 'scripts', 'README.md');
-  git('commit', '-qm', 'target without ignore');
-  const target = git('rev-parse', 'HEAD');
-  // 源提交里不含 .gitleaksignore，只放在当前工作区（未提交也可）。
-  write('.gitleaksignore', 'README.md:example:1\n');
-  const passWithWorktree = spawnSync(process.execPath, [cli, 'prepare', '--rev', target], {
-    cwd,
-    env,
-    encoding: 'utf8',
+  const allow = '# allow README\n';
+  const prepare = changedSince(f, '', { '.gitleaks.toml': '# nothing\n' });
+  prepare(1);
+  // 没提交的登记也算，源提交不用变。
+  f.write('.gitleaks.toml', allow);
+  prepare(0);
+  // 源提交里登记了，工作区没有，就不算。
+  f.git('commit', '-qam', 'registered in the commit');
+  f.write('.gitleaks.toml', '# nothing\n');
+  prepare(1);
+  // 缺文件时 gitleaks 会自己去用扫描目录里的那份，所以直接停下。
+  rmSync(join(f.cwd, '.gitleaks.toml'));
+  assert.match(prepare(2), /缺少 \.gitleaks\.toml/);
+});
+
+const root = resolve(import.meta.dirname, '../..');
+const allowed = [
+  ...readFileSync(join(root, '.gitleaks.toml'), 'utf8').matchAll(
+    /^\[\[allowlists\]\]\ndescription = ".+"\ntargetRules = \["(.+)"\]\ncondition = "AND"\npaths = \['''\^(.+)\$'''\]\nregexes = \['''\^(.+)\$'''\]$/gm,
+  ),
+].map(([, rule, path, value]) => ({ rule, path: path.replaceAll('\\.', '.'), value: value.replaceAll('\\.', '.') }));
+
+test('误报登记每条都限定规则、完整路径和原值，原来的八处都在', () => {
+  const text = readFileSync(join(root, '.gitleaks.toml'), 'utf8');
+  assert.equal(allowed.length, text.split('[[allowlists]]').length - 1, '有一条没按固定写法写全');
+  for (const { path, value } of allowed) {
+    assert.match(path + value, /^[\w./=-]+$/, '不写通配');
+    assert.ok(readFileSync(join(root, path), 'utf8').includes(value), path + ' 里已经没有这个值，删掉这条登记');
+  }
+  assert.deepEqual(
+    allowed.map(({ path }) => path),
+    [
+      'apps/dispatcher/test/session-env.test.ts',
+      'deploy/test/hosted.test.ts',
+      'apps/dispatcher/test/dispatcher.test.ts',
+      'landing-design/publish/test/access-sync.json',
+      'apps/relay/test/network.test.ts',
+      'apps/cli/test/admin/config.test.ts',
+      'apps/web/test/traffic-recorder.test.ts',
+      'apps/web/src/lib/coordinator-annotations.ts',
+    ],
+  );
+});
+
+const installed = spawnSync('gitleaks', ['version']).status === 0;
+const real = { skip: installed ? false : '这台机器没装 gitleaks' };
+
+test('真实 gitleaks：加行后登记照样有效，换值、换文件、命中别的规则都拦', real, (t) => {
+  mkdirSync(scratch, { recursive: true });
+  const dir = mkdtempSync(join(scratch, 'leaks-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const write = (path: string, body: string) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), body);
+  };
+  // 运行时拼出来，这个文件自己不含会被扫到的字面值。
+  const token = 'ghp_' + Array.from({ length: 36 }, (_, i) => ((i * 7 + 3) % 36).toString(36)).join('');
+  const expected: string[] = [];
+  for (const { rule, path, value } of allowed) {
+    const body = readFileSync(join(root, path), 'utf8');
+    const at = Math.floor(value.length / 2);
+    const other = value.slice(0, at) + (value[at] === '7' ? '8' : '7') + value.slice(at + 1);
+    write('same/' + path, '\n' + body);
+    write('value/' + path, body.replaceAll(value, other));
+    write('longer/' + path, body.replaceAll(value, 'x' + value));
+    write('file/moved/' + path, body);
+    write('rule/' + path, body + '\n' + token + '\n');
+    expected.push(`value ${rule} ${path}`, `longer ${rule} ${path}`, `file ${rule} moved/${path}`);
+    expected.push(`rule github-pat ${path}`);
+  }
+  const found = ['same', 'value', 'longer', 'file', 'rule'].flatMap((name) => {
+    const report = join(dir, name + '.json');
+    const args = ['dir', '--no-banner', '--config', join(root, '.gitleaks.toml'), '--report-path', report, '.'];
+    const result = spawnSync('gitleaks', args, { cwd: join(dir, name), encoding: 'utf8' });
+    assert.ok(result.status === 0 || result.status === 1, result.stderr);
+    const findings: { RuleID: string; File: string }[] = JSON.parse(readFileSync(report, 'utf8'));
+    return [...new Set(findings.map((finding) => `${name} ${finding.RuleID} ${finding.File}`))];
   });
-  assert.equal(passWithWorktree.status, 0, passWithWorktree.stdout + passWithWorktree.stderr);
-  // 源提交里有 .gitleaksignore，但工作区没有时，不应沿用源提交里的。
-  write('.gitleaksignore', 'README.md:example:1\n');
-  git('add', '.gitleaksignore');
-  git('commit', '-qm', 'commit with ignore');
-  const targetWithIgnore = git('rev-parse', 'HEAD');
-  rmSync(join(cwd, '.gitleaksignore'));
-  const failWithoutWorktree = spawnSync(process.execPath, [cli, 'prepare', '--rev', targetWithIgnore], {
-    cwd,
-    env,
-    encoding: 'utf8',
+  assert.deepEqual(found.sort(), expected.sort());
+});
+
+test('真实 gitleaks：被忽略的测试文件在命中行之前加一行，prepare 仍通过；源提交里的 .gitleaksignore 不算', real, (t) => {
+  const { path, value } = allowed[0];
+  const body = readFileSync(join(root, path), 'utf8');
+  const line = body.slice(0, body.indexOf(value)).split('\n').length;
+  const changed = 'const added = 1;\n' + body.replace(value, value.replace('q3', 'q4'));
+  const f = fixture(t);
+  const prepare = changedSince(f, body, {
+    [path]: 'const added = 1;\n' + body,
+    '.gitleaksignore': `${path}:generic-api-key:${line + 1}\n`,
   });
-  assert.equal(failWithoutWorktree.status, 1, failWithoutWorktree.stdout + failWithoutWorktree.stderr);
+  f.write('.gitleaks.toml', readFileSync(join(root, '.gitleaks.toml'), 'utf8'));
+  prepare(0, process.env.PATH);
+  f.write(path, changed);
+  f.git('commit', '-qam', 'another value');
+  const output = prepare(1, process.env.PATH);
+  const report = readFileSync(join(f.cwd, output.match(/tmp\/[^\s]+\/report.md/)![0]), 'utf8');
+  assert.ok(report.includes(`generic-api-key ${path}:${line + 1}`), report);
 });

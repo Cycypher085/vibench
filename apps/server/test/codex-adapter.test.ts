@@ -42,7 +42,7 @@ const empty={items:[],toolResults:[],cancelledRequests:[],detachedRequests:[]};
 const lifecycle=(name:string,payload:unknown,viewContext=context)=>adapter.deriveView({kind:'event',name,sessionId:'s',seq:1,ts:'2026-10-09T00:00:00Z',payload} as SessionEvent,viewContext);
 it('maps native tool items exactly, by summary, state and output',()=>{
  const command={id:'c1',type:'commandExecution',command:'ls -la',status:'inProgress'};
- expect(derive({method:'item/started',params:{threadId:'root',turnId:'t',item:command}})).toEqual({...empty,items:[{toolUseId:'c1',data:{kind:'tool_call',toolUseId:'c1',name:'commandExecution',summary:'ls -la',state:'running'},detail:{input:command}}]});
+ expect(derive({method:'item/started',params:{threadId:'root',turnId:'t',item:command}})).toEqual({...empty,retry:null,items:[{toolUseId:'c1',data:{kind:'tool_call',toolUseId:'c1',name:'commandExecution',summary:'ls -la',state:'running'},detail:{input:command}}]});
  const summary=(item:object)=>derive({method:'item/started',params:{item}}).items[0]?.data;
  expect(summary({id:'m',type:'mcpToolCall',tool:'search'})).toMatchObject({summary:'search'});
  expect(summary({id:'f',type:'fileChange'})).toMatchObject({summary:'fileChange'});
@@ -57,8 +57,8 @@ it('maps native tool items exactly, by summary, state and output',()=>{
  for(const item of [undefined,{id:7,type:'commandExecution'},{id:'c',type:null}])expect(derive({method:'item/started',params:{item}})).toEqual(empty);
 });
 it('maps native turns, text, reroutes and foreign threads exactly',()=>{
- expect(derive({method:'turn/started',params:{threadId:'root',turn:{id:'t'}}})).toEqual({...empty,turnActive:true});
- expect(derive({method:'turn/started',params:{}})).toEqual({...empty,turnActive:true});
+ expect(derive({method:'turn/started',params:{threadId:'root',turn:{id:'t'}}})).toEqual({...empty,turnActive:true,retry:null});
+ expect(derive({method:'turn/started',params:{}})).toEqual({...empty,turnActive:true,retry:null});
  for(const params of [undefined,null,'text',{threadId:'child'}])expect(derive({method:'turn/started',params})).toEqual(empty);
  expect(derive({method:'turn/completed',params:{threadId:'root',turn:{id:'t',status:'failed',error:{message:'bad'}}}})).toEqual({...empty,turnActive:false,completedTurn:{id:'t',successful:false},items:[{data:{kind:'turn_end',subtype:'failed',outcome:'error',errorText:'bad'}}]});
  expect(derive({method:'turn/completed',params:{threadId:'root',turn:{id:'t',status:'interrupted',error:null}}}).items).toEqual([{data:{kind:'turn_end',subtype:'interrupted',outcome:'interrupted'}}]);
@@ -66,7 +66,7 @@ it('maps native turns, text, reroutes and foreign threads exactly',()=>{
  expect(derive({method:'turn/completed',params:{threadId:'root',turn:{status:'completed'}}})).toEqual(empty);
  expect(derive({method:'model/rerouted',params:{threadId:'root',fromModel:'a',toModel:'b',reason:'capacity'}})).toEqual({...empty,observedModel:'b',items:[{data:{kind:'assistant_text',text:'[模型已改道] a → b（capacity）'}}]});
  expect(derive({method:'model/rerouted',params:{threadId:'root',toModel:7}})).toEqual(empty);
- expect(derive({method:'item/started',params:{item:{id:'a',type:'agentMessage',text:'partial'}}})).toEqual(empty);
+ expect(derive({method:'item/started',params:{item:{id:'a',type:'agentMessage',text:'partial'}}})).toEqual({...empty,retry:null});
  expect(derive({method:'item/completed',params:{item:{id:'a',type:'agentMessage',text:7}}})).toEqual(empty);
  expect(derive({method:'item/completed',params:{item:{id:'p',type:'plan',text:'plan'}}})).toEqual({...empty,items:[{data:{kind:'assistant_text',text:'plan'}}]});
  expect(derive({method:'vibench/protocolError',params:{threadId:'root',problem:'bad',original:{}}})).toEqual(empty);
@@ -81,7 +81,7 @@ it('maps session lifecycle and requests exactly',()=>{
  expect(lifecycle('session.request_cancelled',{requestId:'a',reason:'shutdown'})).toEqual({...empty,detachedRequests:['a']});
  expect(lifecycle('session.request_cancelled',{requestId:'b',reason:'interrupted'})).toEqual({...empty,cancelledRequests:['b']});
  const input={threadId:'root',questions:[{id:'q',question:'Q?',options:[]}]};
- expect(lifecycle('session.request',{requestId:'r',toolUseId:'call',name:'item/tool/requestUserInput',input})).toEqual({...empty,items:[{requestId:'r',toolUseId:'call',data:{kind:'request',requestId:'r',toolName:'item/tool/requestUserInput',input,request:adapter.readRequest('item/tool/requestUserInput',input),state:'pending'}}]});
+ expect(lifecycle('session.request',{requestId:'r',toolUseId:'call',name:'item/tool/requestUserInput',input})).toEqual({...empty,retry:null,items:[{requestId:'r',toolUseId:'call',data:{kind:'request',requestId:'r',toolName:'item/tool/requestUserInput',input,request:adapter.readRequest('item/tool/requestUserInput',input),state:'pending'}}]});
  const reason=declined({kind:'unsupported_request',name:'item/fileChange/requestApproval'});
  expect(lifecycle('session.request',{requestId:'r',name:'item/fileChange/requestApproval',input:{}}).items).toEqual([
   {requestId:'r',data:{kind:'request',requestId:'r',toolName:'item/fileChange/requestApproval',input:{},request:{kind:'other',native:true,unsupportedReason:reason},state:'pending'}},

@@ -45,7 +45,7 @@ const DEFAULTS = {
   designSkills: true,
   agent: 'claude',
   provider: 'subscription',
-  model: 'claude-opus-5-5',
+  model: 'opus',
   effort: null,
   executeAgent: null,
   executeProvider: null,

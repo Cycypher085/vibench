@@ -88,6 +88,11 @@ export class RecordingProxy {
   fault?: (frame: RelayFrame) => Verdict;
   /** Off when only the faults matter: a 500 MiB download would otherwise be kept in memory. */
   recording = true;
+  /**
+   * How long everything takes one way between a device and its host, for measuring a page as over a distant
+   * relay. Opening a connection takes one round trip more (the upgrade; TCP and TLS are not counted).
+   */
+  delayMs = 0;
   private active?: FaultSpec & { counted: number; spent: boolean };
   private server?: WebSocketServer;
   private readonly pairs = new Set<Pair>();
@@ -100,6 +105,7 @@ export class RecordingProxy {
       perMessageDeflate: false,
       maxPayload: 1 << 20,
       handleProtocols: (protocols) => (protocols.has(RELAY_SUBPROTOCOL) ? RELAY_SUBPROTOCOL : false),
+      verifyClient: (_, admit) => this.later(2 * this.delayMs, () => admit(true)),
     });
     this.server = server;
     server.on('connection', (client) => this.pipe(client, target));
@@ -202,15 +208,18 @@ export class RecordingProxy {
     client.on('message', (data, binary) => relay('up', data as Buffer, binary));
     upstream.on('message', (data, binary) => relay('down', data as Buffer, binary));
     upstream.on('open', () => {
-      for (const [data, binary] of pending.splice(0)) upstream.send(data, { binary });
+      for (const [data, binary] of pending.splice(0)) this.send(pair, 'up', data, binary);
     });
     const end = (other: WebSocket) => (code: number, reason: Buffer) => {
       if (this.pairs.has(pair))
         this.closes.push({ connection: pair.connection, role: pair.role, by: other === upstream ? 'client' : 'relay', afterFrames: this.frames.length });
       this.pairs.delete(pair);
       if (pair.slow) clearInterval(pair.slow.timer);
-      if (other.readyState === WebSocket.OPEN) other.close(code >= 4000 || code === 1000 ? code : 1000, reason);
-      else other.terminate();
+      // After what was sent before it.
+      this.later(pair.role === 'device' ? this.delayMs : 0, () => {
+        if (other.readyState === WebSocket.OPEN) other.close(code >= 4000 || code === 1000 ? code : 1000, reason);
+        else other.terminate();
+      });
     };
     client.on('close', end(upstream));
     upstream.on('close', end(client));
@@ -296,7 +305,15 @@ export class RecordingProxy {
 
   private send(pair: Pair, direction: 'up' | 'down', data: Buffer, binary: boolean): void {
     const to = direction === 'up' ? pair.upstream : pair.client;
-    if (to.readyState === WebSocket.OPEN) to.send(data, { binary });
+    this.later(pair.role === 'device' ? this.delayMs : 0, () => {
+      if (to.readyState === WebSocket.OPEN) to.send(data, { binary });
+    });
+  }
+
+  /** At once without a delay. Timers of one length fire in the order they were set, so nothing overtakes. */
+  private later(ms: number, run: () => void): void {
+    if (ms > 0) setTimeout(run, ms);
+    else run();
   }
 }
 

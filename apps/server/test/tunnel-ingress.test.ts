@@ -280,6 +280,15 @@ describe('the real API behind a device channel', () => {
     expect(device.bound).toBe(0);
   });
 
+  it('never tells a device channel whether the host has an account', async () => {
+    const server = await hostedServer({ webOrigin: origin });
+    const device = new TunnelClient(server);
+    const reported = async () => (await device.json('GET', '/api/auth/methods')).body.accountMissing;
+    expect(await reported()).toBe(false);
+    server.runtime.db.$client.exec('DELETE FROM users');
+    expect(await reported()).toBe(false);
+  });
+
   it('a password login cookie is refused before renewal or expiry writes, and never binds the channel', async () => {
     const server = await hostedServer({ webOrigin: origin });
     server.clock.advance(2 * 3600000);

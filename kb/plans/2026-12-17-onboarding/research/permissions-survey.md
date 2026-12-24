@@ -1,6 +1,6 @@
 ---
 created: 2026-12-17
-updated: 2026-12-18
+updated: 2026-12-22
 tags: [onboarding, permissions, tcc, macos]
 ---
 
@@ -150,3 +150,35 @@ macOS 27 的以下八项行为均可能与 26.7.3 不同，尚无实测结论。
 | 完全磁盘访问 | 开 | 开 |
 
 已卸载临时任务，执行 `tccutil reset All dev.vibench.spike` 成功，并删除远端两版 App、截图及测试目录。
+
+## 2026-12-22 · 本地网络的授权状态从哪读
+
+给[本地网络查得到状态](../../2026-12-22-local-network-check.md)做的只读核对。没有改系统设置，没有发起请求。
+
+### 系统文件里的三种取值
+
+`/Library/Preferences/com.apple.networkextension.plist` 所有用户可读，是 NSKeyedArchiver 的二进制 plist。每个 App 一个字典，`SigningIdentifier` 指向 bundle id，两个布尔值合起来是用户的选择。
+
+| `MulticastPreferenceSet` | `DenyMulticast` | 含义 | Atlas 26.7.1 | node 27.0.1 |
+|---|---|---|---|---|
+| 假 | 真 | 没选过 | 393 条，如 `dev.vibench.spike` | 62 条 |
+| 真 | 假 | 允许 | 64 条，如 `dev.vibench.host`、iTerm2 | 9 条，含 `dev.vibench.host` |
+| 真 | 真 | 拒绝 | 2 条，如 `org.python.python` | 没有 |
+
+- 两台机器上每条记录都有这两个键，没见到别的组合，也没见到同一个 App 的两条记录互相矛盾。
+- Atlas 上同一个 App 可能有两条，一条带路径，一条不带（459 条记录、425 个 App）。
+- 文件 138 KB，读一次约 16 毫秒。
+
+### 核对结果
+
+| 在哪 | 怎么测 | 结果 |
+|---|---|---|
+| Atlas · 26.7.1 | 编译出的 `vibench-dispatcher permission-probe` 在「终端」里 check | 授权主体 `com.apple.Terminal`，本地网络 `not_determined`。文件里没有它的记录，一致 |
+| Atlas · 26.7.1 | 对真实文件调 `localNetworkStatus` | `dev.vibench.host` → `granted`，`dev.vibench.spike` → `not_determined`，`org.python.python` → `denied`。425 个 App 逐个和 Python `plistlib` 的读法比，没有不一致 |
+| node · 27.0.1（26A434） | 经 ssh 只读文件，做同一个调用 | `dev.vibench.host` → `granted`。格式和 26 相同，`plistlib` 的读法一致 |
+
+macOS 27 上「拒绝」没有实例可看。拒绝、开关切换后文件多快更新，弹框还没点时是什么值，都要有人在场才能测，还没测。
+
+### 不能用连接结果判断授权
+
+Atlas 上 Vibench 的本地网络已经允许，从会话里连网关，80 和 9 端口仍立即返回 `errno=65 No route to host`，53 端口是 `Connection refused`，`ping` 通。这个 65 是路由器回的，和上文拒绝后的错误一样。

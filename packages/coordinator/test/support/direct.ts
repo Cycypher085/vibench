@@ -1,8 +1,8 @@
 import { expect } from '@vibench/test-kit';
 import { claude, codex } from '@vibench/sessions/testing';
-import type { SessionState } from '@vibench/sessions';
 import type { SayOptions } from '../../src/index.ts';
 import type { EntryRow } from '../../src/schema.ts';
+import { changeFacts } from './facts.ts';
 import { ScriptedRouter } from './scripted-router.ts';
 import { seam, type WorldOptions } from './world.ts';
 
@@ -34,6 +34,7 @@ export async function directWorld(options: DirectOptions = {}) {
       stallSilentMs: FAR,
       stallTurnMs: FAR,
       questionRemindMs: FAR,
+      taskCheckMs: FAR,
       ...world,
     },
     router,
@@ -141,19 +142,12 @@ export function dies(t: DirectWorld, inputs: string[] = [], delivery: Record<str
     error: { code: 'device_store_lost', message: 'the device has no record of the session' },
     inputs,
   };
-  const { get, input } = sessions;
-  sessions.get = (id, tx) => {
-    const real = get(id, tx);
-    if (id !== sessionId || !real) return real;
-    return {
-      ...real,
-      dead: true,
-      status: 'ended',
-      working: false,
-      recovering: false,
-      recoveryFailed: failure,
-    } as SessionState;
-  };
+  const { input } = sessions;
+  changeFacts(sessions, (_, id) =>
+    id === sessionId
+      ? { dead: true, status: 'ended', working: false, recovering: false, recoveryFailed: failure }
+      : {},
+  );
   sessions.input = (id, inputId, tx) => {
     const real = input(id, inputId, tx);
     const patch = id === sessionId ? delivery[inputId] : undefined;

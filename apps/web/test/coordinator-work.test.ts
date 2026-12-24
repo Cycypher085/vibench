@@ -139,6 +139,16 @@ describe('workerGroups：按球在谁手里分组', () => {
   it('还没有 state 的算空闲', () => {
     expect(workerGroups([worker('a', null)]).map((group) => group.key)).toEqual(['idle']);
   });
+
+  it('已归档按归档时间由近到远，不按名字', () => {
+    const archived = (name: string, at: string) => worker(name, null, { status: 'archived', archivedAt: at });
+    const groups = workerGroups([archived('alpha', ago(90)), archived('beta', ago(5)), archived('gamma', ago(30))]);
+    expect(groups.find((group) => group.key === 'archived')!.workers.map((w) => w.name)).toEqual([
+      'beta',
+      'gamma',
+      'alpha',
+    ]);
+  });
 });
 
 describe('decisionMark：Decision 理由前面的标记', () => {
@@ -317,23 +327,22 @@ describe('停滞：列表行的标记和会话头部的那一句（10b）', () =
 });
 
 describe('等后台任务：回合结束了，后台任务还在跑（T61）', () => {
-  // As the Server gives it: nothing before 12 minutes, the silent line until 60, then the turn's line.
-  const waiting = (minutes: number, fields: Partial<WorkerView> = {}) =>
+  // As the Server gives it: the turn's line once the oldest task has run for 20 minutes, else nothing.
+  const waiting = (minutes: number, fields: Partial<WorkerView> = {}, oldest = minutes) =>
     worker('fts5-check', working(ago(100)), {
       backgroundTasks: 1,
       lastTurnEndedAt: ago(minutes),
-      stalled: minutes > 12 ? { line: minutes > 60 ? 'turn' : 'silent', since: ago(minutes) } : null,
+      stalled: oldest >= 20 ? { line: 'turn', since: ago(oldest) } : null,
       ...fields,
     });
   const line = (view: WorkerView) => workerLine(view, { tasks: [], now: NOW });
 
-  it('回合一结束就写，从回合结束算起，12 分钟前后是同一句，都不算停滞', () => {
+  it('回合一结束就写，从回合结束算起，没到检查时间都是同一句，不算停滞', () => {
     for (const [minutes, span] of [
       [0, '不到 1 分钟'],
       [3, '3 分钟'],
       [12, '12 分钟'],
-      [13, '13 分钟'],
-      [60, '1 小时'],
+      [19, '19 分钟'],
     ] as const) {
       const view = waiting(minutes);
       expect(backgroundWait(view, NOW)).toEqual({ words: '等后台任务', span, long: false });
@@ -344,9 +353,9 @@ describe('等后台任务：回合结束了，后台任务还在跑（T61）', (
     }
   });
 
-  it('超过 60 分钟只是时间变色，仍不算停滞', () => {
-    const view = waiting(72);
-    expect(line(view)).toEqual({ words: '等后台任务', span: '1 小时 12 分', long: true });
+  it('最老的任务过了检查时间，时间变色并写它跑了多久：答复一次检查不让它从头算，仍不算停滞', () => {
+    const view = waiting(0, {}, 25);
+    expect(line(view)).toEqual({ words: '等后台任务', span: '25 分钟', long: true });
     expect(workerStalled(view)).toBe(false);
     expect(stallNote(view, NOW)).toBeNull();
   });
@@ -381,6 +390,56 @@ describe('等后台任务：回合结束了，后台任务还在跑（T61）', (
     const view = waiting(15, { currentSession: { n: 2, id: 'as_2' } });
     expect(backgroundWait(view, NOW, 'as_1')?.words).toBe('会话 2（当前）等后台任务');
     expect(backgroundWait(view, NOW, 'as_2')?.words).toBe('等后台任务');
+  });
+});
+
+describe('Codex 连不上模型、自己在重试的 Worker', () => {
+  const since = ago(3);
+  const retrying = { cause: 'unreachable', since };
+  const step = { activity: { text: 'Bash pnpm test', since: ago(9) } };
+  const line = (view: WorkerView, questions: Parameters<typeof workerLine>[1]['questions'] = []) =>
+    workerLine(view, { tasks: [], questions, now: NOW });
+
+  it('第二行写在重试，不写之前那一步；标签写短的', () => {
+    const view = worker('a', working(ago(10)), { ...step, interruptible: true, retrying });
+    expect(line(view)).toEqual({ retrying });
+    expect(chipWords(view)).toBe('正在重连');
+    expect(chipWords({ ...view, retrying: { cause: 'overloaded', since } })).toBe('正在重试');
+    // The model answered: as before.
+    expect(line({ ...view, retrying: null })).toMatchObject({ tool: 'Bash' });
+    expect(chipWords({ ...view, retrying: null })).toBe('工作中');
+  });
+
+  it('排在停滞前面：标签不写停滞，那一行仍算停滞，时间照样变色', () => {
+    const view = worker('a', working(ago(20)), {
+      ...step,
+      interruptible: true,
+      retrying,
+      stalled: { line: 'silent', since: ago(15) },
+    });
+    expect(line(view)).toEqual({ retrying });
+    expect(chipWords(view)).toBe('正在重连');
+    expect(workerStalled(view)).toBe(true);
+  });
+
+  it('替它问的问题、接管、等额度、出错都比它优先；空闲和已归档的不写', () => {
+    const asked = question(2, '用哪种分词？', { forWorker: 'a' });
+    expect(line(worker('a', working(ago(10)), { retrying }), [asked])).toBe('Q2 用哪种分词？');
+    const limit = { kind: 'usage_limit', resetsAt: null, continueAt: null, manual: false, manualReason: null } as const;
+    const failed = { kind: 'process_failed', error: { message: '进程退出' }, returnsOnMessage: true } as const;
+    for (const [state, second, chip] of [
+      [{ state: 'waiting_user', waitingFor: 'conversation', reason: null }, '你已接管，等你接着说', '等你接着说，或者交回 Coordinator'],
+      [{ state: 'waiting_system', reason: limit }, '等额度', '等系统'],
+      [{ state: 'error', reason: failed }, '进程退出', '出错'],
+      [{ state: 'idle', reason: null }, null, '空闲'],
+    ] as const) {
+      const view = worker('a', { ...state, since } as WorkerView['state'], { retrying });
+      expect(line(view), state.state).toBe(second);
+      expect(chipWords(view), state.state).toBe(chip);
+    }
+    const past = worker('a', working(ago(10)), { status: 'archived', retrying });
+    expect(line(past)).toBeNull();
+    expect(chipWords(past)).toBe('已归档');
   });
 });
 
@@ -911,6 +970,18 @@ describe('直接谈（直通这一批）', () => {
     expect(stateWords(talking())).toBe('等你接着说，或者交回 Coordinator');
   });
 
+  it('workerLine：它交的文件等你审阅时写是哪个；替它问的问题在前', () => {
+    const reviewed = worker('helper', { state: 'waiting_user', waitingFor: 'review', reason: null, since: ago(6) });
+    const review = '等你审阅它交的 A5-1';
+    expect(workerLine(reviewed, { tasks: [], review, now: NOW })).toBe(review);
+    expect(stateWords(reviewed)).toBe('等你审阅');
+    const q = question(3, '用哪个库？', { forWorker: 'helper' });
+    expect(workerLine(reviewed, { tasks: [], questions: [q], review, now: NOW })).toBe('Q3 用哪个库？');
+    // At work on something else, the step it is on says more.
+    const busy = worker('helper', working(ago(1)), { activity: { text: 'Read a.ts', since: ago(1) } });
+    expect(workerLine(busy, { tasks: [], review, now: NOW })).toMatchObject({ tool: 'Read' });
+  });
+
   it('workerLine：直接谈还没交回；有替它问的问题时写问题', () => {
     expect(workerLine(talking(), { tasks: [], now: NOW })).toBe('你已接管，等你接着说');
     const q = question(3, '用哪个库？', { forWorker: 'builder' });
@@ -923,7 +994,7 @@ describe('直接谈（直通这一批）', () => {
     expect(workerLine(busy, { tasks: [], now: NOW })).toEqual({ tool: 'Read', detail: 'a.ts', span: '1 分钟' });
   });
 
-  it('会话里的输入气泡：没有 origin 的标你直接说的（在下方），简报和交回写在上方，别的不写', () => {
+  it('会话里的输入气泡：没有 origin 的标你直接说的（在下方），简报、交回和检查写在上方，别的不写', () => {
     const items = itemsOf('as_builder');
     const input = (origin?: string) => {
       const item = items.input(ago(1), '话');
@@ -935,6 +1006,10 @@ describe('直接谈（直通这一批）', () => {
     expect(workerInputNote(input('coordinator_handback'))).toEqual({ text: '交回时程序发的', place: 'above' });
     expect(workerInputNote(input('coordinator_brief'))).toEqual({
       text: '换会话后的第一条输入：简报加当时要送的话',
+      place: 'above',
+    });
+    expect(workerInputNote(input('coordinator_wait_check'))).toEqual({
+      text: '系统让它检查后台任务',
       place: 'above',
     });
     expect(workerInputNote(input('coordinator_router'))).toBeNull();

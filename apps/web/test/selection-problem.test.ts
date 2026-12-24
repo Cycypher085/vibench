@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentEntry, AgentSelection, ProtocolError } from '../src/lib/api/types.ts';
+import { BUILT_IN_EXECUTION } from '../src/lib/agent-picker.ts';
 import { selectionIssue, selectionProblem } from '../src/lib/selection-problem.ts';
 import { agentDirectory } from '../src/storybook/fixtures.ts';
 
@@ -178,5 +179,27 @@ describe('哪些问题可以刷新模型目录', () => {
     }));
     expect(selectionProblem(noDefault, { ...opus, effort: null })).toBe('无法确定默认 effort，请明确选择。');
     expect(selectionProblem(noDefault, { ...opus, effort: null }, { effortOptional: true })).toBeUndefined();
+  });
+});
+
+describe('跟随最新的 Opus（kb/plans/2026-12-23-issue-default-model/index.md）', () => {
+  it('这台设备有 Opus：能用；它没有 xhigh 时取最高一档，不算不支持', () => {
+    expect(agentDirectory()[0]!.inspection!.models[0]!.efforts).not.toContain('xhigh');
+    expect(selectionIssue(agentDirectory(), BUILT_IN_EXECUTION)).toBeUndefined();
+  });
+
+  it('用户自己选的 effort 仍然严格检查', () => {
+    expect(selectionProblem(agentDirectory(), { ...BUILT_IN_EXECUTION, effort: 'ultra' })).toBe(
+      '所选模型不支持 effort：ultra。',
+    );
+  });
+
+  it('这台设备没有 Opus：写「最新的 Opus」，不写 opus', () => {
+    const entries = agentDirectory();
+    entries[0]!.inspection!.models.shift();
+    delete entries[0]!.latest;
+    expect(selectionProblem(entries, BUILT_IN_EXECUTION)).toBe(
+      '所选模型不可用：最新的 Opus。请选择其他模型，或点「刷新模型目录」。',
+    );
   });
 });

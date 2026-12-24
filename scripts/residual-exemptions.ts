@@ -25,6 +25,37 @@ type Exemption = {
 
 export const exemptions: Exemption[] = [
   {
+    reason: '验收页：做完以后交给用户判断的一页，和它的文件名',
+    pattern: /验收页|acceptance[ -]?page|\.acceptance\.json\b/gi,
+  },
+  {
+    files: [
+      'packages/http/src/coordinators.ts',
+      'packages/prompts/src/coordinator/acceptance-page.ts',
+      'packages/prompts/test/artifacts.test.ts',
+      'packages/coordinator/src/index.ts',
+      'packages/coordinator/test/acceptance-page.property.test.ts',
+      'packages/coordinator/test/support/pages.ts',
+      'apps/server/src/cli/coordinator-inspect.ts',
+      'apps/server/src/http/api-contract.ts',
+      'apps/server/test/coordinator-reviews.test.ts',
+      'apps/web/src/lib/acceptance-page.ts',
+      'apps/web/src/storybook/scenes/coordinator-acceptance-page.ts',
+      'apps/web/test/acceptance-page.test.ts',
+      'apps/web/test/coordinator-artifacts.test.ts',
+      'apps/web/test/coordinator-fake-contract.test.ts',
+      'apps/web/test/coordinator-reviews.test.ts',
+      'kb/docs/server-api.md',
+    ],
+    reason: '页的种类 kind：acceptance 是验收页，plan 是 plan 页',
+    pattern: /(['"])acceptance\1|\bacceptance(?=\|plan\b| or plan page\b|: \{$|:$|: \['done'|: what a Task changed\b)/g,
+  },
+  {
+    files: ['CHANGELOG.md'],
+    reason: '更新说明用「验收说明」向用户称呼验收页',
+    pattern: /验收说明/g,
+  },
+  {
     files: ['scripts/residual-exemptions.ts'],
     reason: '检查器在规则定义里列出要识别的拼法和理由',
     pattern: /^(?:export const oldTerm = |    pattern: )\/.+\/[a-z]*[,;]$|^    reason: '[^']+',$/g,
@@ -140,7 +171,7 @@ export const exemptions: Exemption[] = [
   },
   {
     reason: '历史文档路径和小节名',
-    pattern: /(?:[\w./-]*(?:plans|reviews|sessions|notes|refs)\/[\w./-]+\.md)(?:#[^\s)]+)?(?:`?「[^」]+」)?|(?:self-acceptance|M3)(?: PRD| spec)?「[^」]+」/g,
+    pattern: /(?:[\w./-]*(?:plans|reviews|sessions|notes|refs)\/[\w./-]+\.(?:md|html))(?:#[^\s)]+)?(?:`?「[^」]+」)?|(?:self-acceptance|M3)(?: PRD| spec)?「[^」]+」/g,
   },
   {
     reason: '用户定义的要求或等待用户验收的状态',

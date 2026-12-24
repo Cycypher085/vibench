@@ -98,6 +98,29 @@ export function answerLinks(tx: Tx, coordinatorId: string, ids: string[]): strin
 }
 
 /**
+ * Whether the links name something no Question keeps: an existing Decision, the user's chat message, or an
+ * answer entry with a group note. What the user wrote as the answer to one Question stays with that Question.
+ */
+export function linksOwnWords(tx: Tx, coordinatorId: string, ids: string[]): boolean {
+  if (ids.some((id) => id.startsWith('D'))) return true;
+  const seqs = ids.flatMap((id) => entrySeq(id) ?? []);
+  if (!seqs.length) return false;
+  return tx
+    .select({ kind: crdEntries.kind, content: crdEntries.content })
+    .from(crdEntries)
+    .where(
+      and(
+        eq(crdEntries.coordinatorId, coordinatorId),
+        inArray(crdEntries.seq, seqs),
+        inArray(crdEntries.kind, ['user.message', 'user.answer']),
+        visibleToRouter(),
+      ),
+    )
+    .all()
+    .some(({ kind, content: { note } }) => kind === 'user.message' || (typeof note === 'string' && note !== ''));
+}
+
+/**
  * The ids (E:129, D12, Q4, A3) among these that name nothing of this coordinator. An entry hidden from the
  * Router (entries.ts) is none.
  */

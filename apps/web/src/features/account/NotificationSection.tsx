@@ -140,7 +140,9 @@ export function NotificationSection() {
         Issue 开始等你处理时，开启了通知的设备都会收到一条。每台设备分别开启；点开通知时，打开的是开启时用的网址。
       </p>
       <div aria-label="本机的通知" role="group" className="space-y-3">
-        {availability === 'ios_browser' ? (
+        {availability === 'insecure' ? (
+          <CautionBox>这个地址不是 HTTPS，浏览器不让开通知。要在手机上收通知，请用托管网页。</CautionBox>
+        ) : availability === 'ios_browser' ? (
           <CautionBox>
             <p className="font-semibold">在这里收不到通知</p>
             <p>在 iPhone 上，先点 Safari 的分享按钮，选「添加到主屏幕」，从主屏幕打开后再来这里开启。</p>

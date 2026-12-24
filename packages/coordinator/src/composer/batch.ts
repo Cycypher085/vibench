@@ -1,18 +1,33 @@
-import { artifactId, displayArtifact } from '../components/artifacts.ts';
+import { replyTargets, type MessageRef } from '../components/message-refs.ts';
+import { artifactId, displayArtifact, parseArtifactId } from '../components/artifacts.ts';
+import { pageAt, pageFacts } from '../components/pages.ts';
+import { latestVersion, reviewRequests, reviewRows } from '../components/reviews.ts';
 import { and, asc, eq } from 'drizzle-orm';
 import { SESSION_IMAGES_MAX, type SessionImage } from '@vibench/protocol';
 import { isNativeImage } from '@vibench/sessions';
 import { visibleToRouter } from '../entries.ts';
 import { localTime, previousRecap } from '../components/recap.ts';
 import { overviewInstructions, recapInstructions } from '@vibench/prompts';
+import { questionRow, questions } from '../components/questions.ts';
 import { entryId, isEntryId } from '../entry-id.ts';
 import { displayArgs } from './call-args.ts';
 import {
   approvalReminder,
+  listedNotDone,
+  notMentioned,
+  proposalReminder,
+  pointedSummary,
+  reviewReminder,
+  type ReviewReminderReason,
+  stillWaiting,
+  submittedAfter,
+  composePointedMessage,
   composePrompt,
   composeRouterBatch,
   questionAnswersText,
   questionAnswersSummary,
+  type ModelsChanged,
+  modelsChanged,
   preferenceChanged,
   type PreferenceView,
   type ThreadEntry,
@@ -29,7 +44,7 @@ import type { Tx } from '../host.ts';
 import { attachmentRows } from '../components/attachments.ts';
 import { assignedWorkerTasks, staleTaskApprovals } from '../components/tasks.ts';
 import { crdEntries, crdReplyFiles, crdWorkers, type EntryRow } from '../schema.ts';
-import type { Expects, QuestionAnswer, RouterCallContent } from '../types.ts';
+import type { Expects, MessageReview, QuestionAnswer, RouterCallContent } from '../types.ts';
 import { clip, cut, firstSentence, LINE_LIMIT } from './truncate.ts';
 import { backgroundInput, clockRecordText } from './clocks.ts';
 import { directRecordText } from './direct.ts';
@@ -93,16 +108,42 @@ function answerLine(entry: EntryRow, questions?: ReadonlyMap<string, string>): s
   return clip([questionAnswersSummary(items), note].filter(Boolean).join(' · '));
 }
 
+/** What the user did with files and wrote on them in this message. */
+function onFiles({ content }: Pick<EntryRow, 'content'>) {
+  const refs = (content.refs ?? []) as MessageRef[];
+  return {
+    review: (content.review ?? []) as MessageReview[],
+    comments: refs.filter((ref) => 'text' in ref).map((ref) => ref.to),
+  };
+}
+
+/** The user's words, after what they did with files; with neither, that they wrote on some (userWords has it all). */
+function saidText(entry: EntryRow): string {
+  const text = String(entry.content.text);
+  const { review, comments } = onFiles(entry);
+  if (!review.length && (!comments.length || text.trim())) return text;
+  const counts = new Map<string, number>();
+  for (const id of comments) counts.set(id, (counts.get(id) ?? 0) + 1);
+  const summary = '[' + pointedSummary(review, counts) + ']';
+  return text.trim() ? summary + ' ' + text : summary;
+}
+
 /** What an entry says, whole: the user's words, a reply, or the content as JSON. */
 export function entryText(entry: EntryRow): string {
   const content = entry.content as Record<string, unknown>;
   if (entry.kind === 'user.answer') return answerText(entry);
-  if (entry.kind === 'user.message' || entry.kind === 'worker.message') return String(content.text);
+  if (entry.kind === 'user.message') return saidText(entry);
+  if (entry.kind === 'worker.message') return String(content.text);
   if (entry.kind === 'router.turn_end' || entry.kind === 'worker.turn_end') return String(content.reply);
   if (entry.kind === 'system.event' && content.event === 'preference_changed')
     return preferenceChanged(content.preference as PreferenceView, content.dropped as string[]);
+  if (entry.kind === 'system.event' && content.event === 'models_changed')
+    return modelsChanged(content as unknown as ModelsChanged);
   if (entry.kind === 'system.event' && content.workerSession) return workerEventText(content, entry.links);
+  if (entry.kind === 'system.event' && content.event === 'proposal_reminder') return proposalReminder(entry.links);
   if (entry.kind === 'system.event' && content.event === 'approval_reminder') return approvalReminder(entry.links);
+  if (entry.kind === 'system.event' && content.event === 'review_reminder')
+    return reviewReminder(content.files as { id: string; why: ReviewReminderReason }[]);
   if (entry.kind === 'system.event' && content.event === 'session_switched')
     return sessionSwitchedText(content as unknown as SessionSwitched, entry.links);
   if (entry.kind === 'system.event' && content.event === 'switch_requested')
@@ -125,6 +166,8 @@ export function fullContextNames(tx: Tx, id: string): Set<string> {
     .all();
   return new Set(rows.map((row) => row.name));
 }
+
+const WHOLE_EVENTS = ['reminder_due', 'preference_changed', 'quota_alert'];
 
 /** What an entry says to the Router, with the truncation rules for its kind. */
 export function entryBody(
@@ -149,11 +192,13 @@ export function entryBody(
       cut(text, replyLimit),
       {
         ...c,
+        proposals:
+          !brief && Array.isArray(c.proposed)
+            ? c.proposed.flatMap((ref: string) => questionRow(tx, entry.coordinatorId, Number(ref.slice(1))) ?? [])
+            : undefined,
         background: backgroundInput(c.backgroundTaskDetails, entry.at),
         assigned,
-        artifacts: Array.isArray(c.artifacts)
-          ? c.artifacts.map((a) => ({ ...a, id: displayArtifact(a.id) }))
-          : undefined,
+        artifacts: Array.isArray(c.artifacts) ? submitted(tx, entry, c.artifacts, brief) : undefined,
         error: typeof c.error === 'string' ? cut(c.error, limit) : c.error,
       },
       entry.links.filter(isEntryId),
@@ -184,13 +229,38 @@ export function entryBody(
   if (entry.kind === 'worker.message' && entry.to === 'router')
     return workerNotificationText(cut(text, limit), entry.expects === 'act', brief);
   if (entry.kind === 'user.answer') return text;
-  // Each reminder is bounded at creation and has already been settled by the time this entry is read.
-  if (
-    entry.kind === 'system.event' &&
-    (entry.content.event === 'reminder_due' || entry.content.event === 'preference_changed')
-  )
-    return text;
+  // Each reminder is bounded at creation and has already been settled by the time this entry is read. A quota alert
+  // ends in the user's words, bounded by the file.
+  if (entry.kind === 'system.event' && WHOLE_EVENTS.includes(String(entry.content.event))) return text;
   return cut(text, limit);
+}
+
+/**
+ * The files of a turn with what the user is to check in each and, now, where the file stands with them; of a page,
+ * what the sessions do not bear out, settled after the turn was recorded (workers/page-marks.ts).
+ */
+function submitted(
+  tx: Tx,
+  entry: EntryRow,
+  artifacts: { id: string; for_user?: string; page?: unknown }[],
+  brief: boolean,
+) {
+  const reviews = brief ? [] : reviewRows(tx, entry.coordinatorId);
+  return artifacts.map((a) => {
+    const id = displayArtifact(a.id);
+    const row = reviews.find((review) => review.n === parseArtifactId(id)?.n);
+    return {
+      ...a,
+      id,
+      marks: a.page && pageAt(tx, entry.coordinatorId, id)?.row.pageChecks?.unmatched,
+      forUser: a.for_user,
+      review: row && {
+        state: row.state,
+        version: artifactId(row.n, row.version),
+        entry: entryId(row.stateEntry),
+      },
+    };
+  });
 }
 
 /**
@@ -203,6 +273,22 @@ export function userWords(tx: Tx, entry: EntryRow): string {
 
 /** Only the current batch sends images. Briefs, reads and Worker inputs keep paths. */
 function message(tx: Tx, entry: EntryRow, imageOffset?: number) {
+  const result = withAttachments(tx, entry, imageOffset);
+  if (!Array.isArray(entry.content.refs) && !Array.isArray(entry.content.review)) return result;
+  const refs = (entry.content.refs ?? []) as MessageRef[];
+  const targets = replyTargets(tx, entry.coordinatorId, refs);
+  const resolved = refs
+    .map((ref) => {
+      if ('item' in ref) return { ...ref, title: itemTitle(tx, entry.coordinatorId, ref) };
+      if ('text' in ref) return ref;
+      const row = targets.get(ref.to);
+      return row && { to: ref.to, from: row.from, excerpt: firstSentence(entryText(row)) };
+    })
+    .filter((ref) => ref !== undefined);
+  return { ...result, text: composePointedMessage(result.text, resolved, onFiles(entry).review) };
+}
+
+function withAttachments(tx: Tx, entry: EntryRow, imageOffset?: number) {
   const description = String(entry.content.text);
   if (!Array.isArray(entry.content.attachments)) return { text: description, images: [] };
   const attachments = attachmentRows(tx, entry.coordinatorId, [entry.seq]).flatMap((a) => {
@@ -265,9 +351,55 @@ export function batchEntryHeader(
   };
 }
 
+/** The user can only write on an item the version has (message-refs.ts). */
+function itemTitle(tx: Tx, id: string, { to, item }: { to: string; item: string }): string {
+  return pageAt(tx, id, to)!.page.items.find((each) => each.id === item)!.title;
+}
+
+/** What the user's words on acceptance pages leave unsaid, a line each. */
+function pageNotes(tx: Tx, entry: EntryRow): string[] {
+  const { notMentioned: left, notDone } = pageFacts(tx, entry.coordinatorId, entry);
+  return [
+    ...left.map(({ version, items }) => notMentioned(version, items)),
+    ...notDone.map(({ version, items }) => listedNotDone(version, items)),
+  ];
+}
+
+/** The files the user dealt with in this message whose latest version is not the one they saw. */
+function laterVersions(tx: Tx, entry: EntryRow): string[] {
+  const { review, comments } = onFiles(entry);
+  const seen = new Map<number, number>();
+  for (const id of [...review.map(({ artifact }) => artifact), ...comments]) {
+    const { n, version = 1 } = parseArtifactId(id)!;
+    seen.set(n, Math.max(version, seen.get(n) ?? 0));
+  }
+  return [...seen].flatMap(([n, version]) => {
+    const latest = latestVersion(tx, entry.coordinatorId, n);
+    return latest.version > version ? [artifactId(n, latest.version)] : [];
+  });
+}
+
+/** What the user still has in front of them: files first, then Questions, each named. */
+function waitingIds(tx: Tx, id: string): string[] {
+  return [
+    ...reviewRequests(tx, id).flatMap((request) => request.artifacts.map((a) => a.id)),
+    ...questions(tx, id)
+      .filter((q) => q.status === 'open')
+      .map((q) => 'Q' + q.n),
+  ];
+}
+
+const dealtWith = (entry: EntryRow) => {
+  if (entry.kind === 'user.answer') return true;
+  const { review, comments } = onFiles(entry);
+  return entry.kind === 'user.message' && review.length + comments.length > 0;
+};
+
 export function composeBatch(tx: Tx, pending: EntryRow[], sentAt: string, suffix: string, limit: number) {
   const images: SessionImage[] = [];
-  const entries = [];
+  const entries: Parameters<typeof composeRouterBatch>[0]['entries'] = [];
+  /** The last entry in which the user dealt with something of what waits for them. */
+  let dealt: { entry: EntryRow; at: number } | undefined;
   const seqs: number[] = [];
   let names: ReadonlySet<string> | undefined;
   for (const entry of pending) {
@@ -280,9 +412,17 @@ export function composeBatch(tx: Tx, pending: EntryRow[], sentAt: string, suffix
     if (user && entry.content.overview) text += '\n\n' + overviewInstructions;
     if (user && entry.content.recap)
       text += '\n\n' + recapInstructions(localTime(entry.at), previousRecap(tx, entry.coordinatorId, entry.seq)?.seq);
+    if (dealtWith(entry)) {
+      if (user)
+        text = [text, ...pageNotes(tx, entry), submittedAfter(laterVersions(tx, entry))].filter(Boolean).join('\n\n');
+      dealt = { entry, at: entries.length };
+    }
     entries.push({ ...batchEntryHeader(entry), text });
     seqs.push(entry.seq);
   }
+  // Once, as things stand now: the Router could take one answer for the whole of what it asked (K8).
+  const waiting = dealt && stillWaiting(waitingIds(tx, dealt.entry.coordinatorId));
+  if (dealt && waiting) entries[dealt.at]!.text += '\n\n' + waiting;
   return { text: composeRouterBatch({ sentAt, suffix, entries }), images, seqs };
 }
 

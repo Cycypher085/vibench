@@ -146,6 +146,13 @@ function isAlive(pid: number): boolean {
   }
 }
 
+/** To a session that cannot start. The input is refused itself when the start has failed before it comes. */
+async function sendToRefused(probe: RealSessions, sessionId: string): Promise<void> {
+  await probe.send(sessionId, 'Reply OK.').catch((error: Error) => {
+    if (!error.message.includes('session_dead')) throw error;
+  });
+}
+
 async function stop(probe: RealSessions, sessionId: string): Promise<void> {
   const mark = probe.events.length;
   await probe.command('sessions.stop', { sessionId, commandId: crypto.randomUUID() });
@@ -334,7 +341,7 @@ async function main() {
   };
   const outside = join(root, 'outside', 'router');
   await probe.open('as_e2e_outside', outside, MODEL, launchMcp);
-  await probe.send('as_e2e_outside', 'Reply OK.');
+  await sendToRefused(probe, 'as_e2e_outside');
   const rejected = await probe.event('as_e2e_outside', 'start_failed');
   check('ensureCwd 拒绝根目录之外的目录', rejected.error.code === 'invalid_command' && !existsSync(outside));
 
@@ -376,7 +383,7 @@ async function main() {
   const unusedRouter = join(root, 'vibench-home', 'coordinators', 'crd_rejected', 'router');
   const rejectedId = 'as_e2e_bad_mcp_host';
   await otherMcpHost.open(rejectedId, unusedRouter, MODEL, launchMcp);
-  await otherMcpHost.send(rejectedId, 'Reply OK.');
+  await sendToRefused(otherMcpHost, rejectedId);
   const rejectedHost = await otherMcpHost.event(rejectedId, 'start_failed');
   check('MCP 主机不在允许范围时拒绝启动，不创建目录', rejectedHost.error.code === 'invalid_command' && !existsSync(unusedRouter));
   childOnOtherHost.kill('SIGTERM');
@@ -389,7 +396,7 @@ async function main() {
   await missing.wait(() => missing.synced > 0, 'hello without Claude', 15_000);
   check('找不到 Claude 时仍能连接', missing.server.hellos[0]?.claude === undefined);
   await missing.open('as_e2e_missing', repo, MODEL);
-  await missing.send('as_e2e_missing', 'Reply OK.');
+  await sendToRefused(missing, 'as_e2e_missing');
   check('找不到 Claude 时启动失败原因明确', (await missing.event('as_e2e_missing', 'start_failed')).error.code === 'claude_not_found');
   child2.kill('SIGTERM');
   await exited(child2);

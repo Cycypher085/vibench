@@ -25,8 +25,8 @@ tags:
 
 同一份二进制用于会话、安装版管理，以及主机或其他设备上的命令行客户端。入口先分出管理命令和离线的 `skill`。`inSession` 检查四个会话标记，任一标记存在就使用会话凭据，缺少其余标记时照原来的规则报错。只有会话外的客户端命令读取登录文件。
 
-1. `login [--name 名字] [--server 地址] [--wait 秒] [--new]` 向选定的 Server 申请，立即打印验证码。Server 给出的批准链接包含 `/account/cli/authorize?code=…`。连回环地址时，本机浏览器可打开本机入口；手机可打开托管 Web。连非回环地址时只显示可用的托管链接和验证码。回环的 Web 地址只标为本机浏览器；账号页也可手工输入验证码。名字默认取主机名，等待默认 60 秒。最多同时有 5 条待批准的申请，每条自申请起 20 分钟后失效。`--wait 0` 发送一次轮询，已批准就登录，仍待批准就退出 4；下次可接着等。`--new` 领到新验证码后才原子替换此 Server 的待批准条目。申请失败且旧码仍有效时，CLI 会显示旧验证码，可在账号页批准后运行 `vibench login` 续等。已有有效令牌时直接显示身份。轮询按 Server 给的间隔进行，拒绝或过期会提示原因，下次可重新申请。
-2. `src/login.ts` 在 `~/.config/vibench/credentials.json`（`VIBENCH_CONFIG_DIR` 可换目录）按 Server 地址记录申请。批准后用令牌替换待批准条目，包括清除 device code。创建临时文件时设 0600，然后在同目录原子替换。登录和退出用相邻的 `.lock` 文件持有 macOS 独占文件锁，进程终止时内核释放。另一终端的读取照常进行。
+1. `login [--name 名字] [--server 地址] [--wait 秒] [--new]` 向选定的 Server 申请，先用两行说明这是为终端里的 Agent 或脚本申请权限、不用输入用户名和密码、网页密码用 `vibench user <用户名>` 重设，再打印验证码；续等同一个申请时也一样。Server 给出的批准链接包含 `/account/cli/authorize?code=…`。连回环地址时，本机浏览器可打开本机入口；手机可打开托管 Web。连非回环地址时只显示可用的托管链接和验证码。回环的 Web 地址只标为本机浏览器；账号页也可手工输入验证码。名字默认取主机名，等待默认 60 秒。最多同时有 5 条待批准的申请，每条自申请起 20 分钟后失效。`--wait 0` 发送一次轮询，已批准就登录，仍待批准就退出 4；下次可接着等。`--new` 领到新验证码后才原子替换此 Server 的待批准条目。申请失败且旧码仍有效时，CLI 会显示旧验证码，可在账号页批准后运行 `vibench login` 续等。已有有效令牌时直接显示身份，不显示那两行说明。轮询按 Server 给的间隔进行，拒绝或过期会提示原因，下次可重新申请。
+2. `src/login.ts` 在 `~/.config/vibench/credentials.json`（`VIBENCH_CONFIG_DIR` 可换目录）按 Server 地址记录申请。批准后用令牌替换待批准条目，包括清除 device code。创建临时文件时设 0600，然后在同目录原子替换。登录和退出用相邻的 `.lock` 文件持有独占文件锁（macOS 是打开时的 `O_EXLOCK`，Linux 没有这个选项，用 `src/flock.ts` 的 `flock(2)`），进程终止时内核释放。另一终端的读取照常进行。
 3. Server 地址依次取 `--server`、`VIBENCH_SERVER`、登录文件中唯一的地址、本机安装配置的 `server.port`。最后一项拼成 `http://127.0.0.1:<端口>`，缺少配置时取 4630。只装 Dispatcher 的子设备也按这个顺序选择，不读取 `dispatcher.toml` 的配对地址或凭据。首次在其他设备上登录可运行 `vibench login --server http://mini.example.ts.net:4631`，把示例主机名换成主机的 tailnet 地址、端口换成实际的 `devices.port`。多个地址共用文件，各自保存申请、令牌；指定地址退出只清理该条。托管 Web 用于批准，CLI 登录和读取走直连。
 4. `whoami` 每次向 Server 查名字和权限。`logout` 先请求 Server 撤销当前令牌，再删除这条本机凭据。Server 已撤销时也清除该条；连接失败可重试。`/api` 请求带共享的 API 与隧道版本头，版本不合时提示使用与主机相同版本的命令行。客户端的请求直连，登录和读取都不跟随重定向。
 5. `overview` 读取 Workbench，把每个项目轮到你、工作中和已搁置的 Issue 列出来，标签 `[轮到你 · <原因>]`、`[工作中]`、`[暂缓 · 已搁置 <原因>]`，和 Workbench 的 Tab 同一个分法（搁置之后 Agent 自己又在工作的算工作中），原因是 Server 的原值；草稿和已结束的不列；`projects` 列项目 id、名字和目录。`issues --project P` 和 Issue 读命令先取项目列表；id 优先，名字和 id 均忽略大小写。省略选项时按目录边界取最长匹配，同一路径有多个项目或重名时列出候选 id，无匹配时列出全部。在项目以外的 worktree 用 `--project`。
@@ -152,11 +152,17 @@ tags:
   - 会话里没有 `VIBENCH_DEVICE_HOME`（启动它的 Dispatcher 比 0.16.0 的命令行旧）：同样不替换，什么都不说。理由：没有这个变量就分不出二进制属于哪个根目录，替换是改别人的文件，宁可不做；主设备上命令行由升级或安装和 Dispatcher 一起换，Dispatcher 一重启会话就都有这个变量；子设备的旧 Dispatcher 只在协议版本变了时自我更新，在那之前它的会话里命令行停在当时的版本、读命令照常。
   - 这两种情况下参数读不懂时也不问版本（不替换就问了也没用），照原样报用法错误。
   - 拦的是替换这一步：防误操作，不是权限边界（`env` 改一下变量就能绕过）。0.16.0 之前的二进制没有这条规则，它被手写路径运行时仍按旧规则只升不降。
-- **下载、核对、替换**（`installUpdate`）：下载 `/cli/download/darwin-arm64`，核对 `X-Vibench-Sha256`，在同一目录写临时文件、`chmod 0755`，把下载响应头 `X-Vibench-Cli-Version` 写成 `<临时文件>.version`，运行它的 `--version`：必须**等于** Agent 接口响应头里的版本才替换（Server 的两个回答不一致、或者旧二进制不读版本文件而编译时的版本不对，都不替换）。先 `rename` 二进制，再 `rename` 版本文件到 `<二进制>.version`（中途崩溃只会让版本文件偏旧，下次多下载一次，不会偏新）。下载响应没有版本头（0.16.0 之前的 Server）时，只要二进制自己报的版本等于 Agent 接口的头也装上，版本文件写成这个版本，盖掉旧的。读命令再以 `process.execve` 用原参数重新执行（丢弃本次响应）；`report` 不重新执行，保留本次响应。
+- **下载、核对、替换**（`installUpdate`）：下载 `/cli/download/<平台>`（规则在 `@vibench/protocol/device-download`，见 `kb/docs/dispatcher-protocol.md`「版本预检与自动升级」；整个下载另有 120 秒的上限，因为 Agent 的命令在等它），核对 `X-Vibench-Sha256`，在同一目录写临时文件、`chmod 0755`，把下载响应头 `X-Vibench-Cli-Version` 写成 `<临时文件>.version`，运行它的 `--version`：必须**等于** Agent 接口响应头里的版本才替换（Server 的两个回答不一致、或者旧二进制不读版本文件而编译时的版本不对，都不替换）。先 `rename` 二进制，再 `rename` 版本文件到 `<二进制>.version`（中途崩溃只会让版本文件偏旧，下次多下载一次，不会偏新）。下载响应没有版本头（0.16.0 之前的 Server）时，只要二进制自己报的版本等于 Agent 接口的头也装上，版本文件写成这个版本，盖掉旧的。读命令再以 `process.execve` 用原参数重新执行（丢弃本次响应）；`report` 不重新执行，保留本次响应。
 - **退避**：每次尝试先在二进制旁边记下 `.vibench-update.json`（Server 的版本号和时间），没装上就留着：同一个 Server 版本 10 分钟内不再下载（约 75 MB，0.33.0 起含 Server，0.33.1 起是字节码），重新执行的二进制也不会再下载。装上了就删掉它；它只是退避记录，可以手动删。
 - **失败不影响命令**：继续用旧版本输出结果，在标准错误里说一句，退出码照常。sha256 对不上时这句带上收到的字节数、算出的哈希和 Server 给的哈希（0.18.0 起，KI-125），用来分辨下载被截断还是内容不同。
 - **参数读不懂时先问版本**（0.15.0 起，KI-100，`readArguments`）：新命令、新选项在旧版本里是用法错误，不发请求就退出，以前要等 Agent 碰巧跑一个读命令才升级。现在编译出的二进制解析参数失败（任何退出码 2 的用法错误）、三个会话变量都在、并且归本会话替换时，先 `GET /agent/v1/issues`，只读响应头 `X-Vibench-Cli-Version`（Server 的每个 `/agent/v1` 响应都带，401、404 也带，状态码不看），限时 3 秒（`client.ts` 的 `VERSION_CHECK_TIMEOUT_MS`）。版本不同就照上面替换，以原参数重新执行，`report` 也重跑：解析失败时还没发过请求，所以只交一次。新版本仍读不懂时它自己再问一次：它已经是 Server 的版本，不会再下载，所以最多重跑一次。源码模式、没有会话变量、不归本会话替换、Server 的版本和自己相同、连不上或 3 秒没回应：照原样报用法错误，取版本的失败不另说。`--help` 和停用命令不经过这里。只对 0.15.0 及以后的版本有效：更旧的版本仍要先跑一次别的命令才会升级。
 - **测试**：`test/update.test.ts`；编译产物的在 `test/binary.test.ts`，其中「arguments only a newer version knows」里较新的版本是测试里复制源码、教它认识 `next-command` 和 `--next-option` 后编译的。升级不核对签名（下载的是主机装的那份）。
+
+- **代理**：请求主机一律不走代理；主机回跳转时，去 GitHub 的那几跳用启动时环境里的代理和 `NO_PROXY`（`client.ts` 的 `throughProxy`），完了再恢复不走代理。
+
+## 只能当设备的机器
+
+不是 Apple 芯片 Mac 的机器（现在是 Intel Mac 和 Linux）只能作为设备接入。`main.ts` 最先问 `src/host-refusal.ts`：管理命令和隐藏入口在那里一律退出 1，说明主机要装在哪、这台机器怎么接入，不加载 `src/admin/`。会话里的命令和客户端命令照常。`--help` 不列被拒绝的命令。测试在 `test/platforms.test.ts`，用 preload 换掉 `process.platform`。
 
 ## 手动安装
 
@@ -171,14 +177,14 @@ tags:
 
 0.17.0 加入（P3a spec T4、C3–C5、D1）。名单在 `src/admin/commands.ts`：`setup`、`status`、`diagnostics`、`upgrade`、`rollback`、`pair-link`、`user`、`relay`、`direct`、`logs`、`service`、`config`、`uninstall`、`dir`、`service-run`（launchd 用），运维 `import-issues`、`stop-session`、`remove-verification`、`import-dev`、`sync-dev`。
 
-`src/admin/` 各文件：`home.ts`（根目录）、`config.ts`（`config.toml`）、`manifest.ts`、`launchd.ts`（plist、`launchctl`）、`launcher.ts`（`service-run`）是地基；`context.ts`（`AdminContext`）、`io.ts`（问答、确认）、`package.ts`（解包、核对）、`state.ts`（`run/state.json`、`run/upgrade.json`、`current`/`previous`、锁）、`upgrade.ts`（升级、回滚、恢复、清理）、`signature.ts`、`portless.ts`、`services.ts`（起停和健康检查）、`node-admin.ts`、`owner.ts`（owner socket）、`setup.ts`、`status.ts`、`unattended.ts`、`ops.ts`（user、relay、logs、service、运维）、`config-command.ts`（含 D1 的 `devices.bind` 检查）、`uninstall.ts`。
+`src/admin/` 各文件：`home.ts`（根目录）、`config.ts`（`config.toml`）、`manifest.ts`、`launchd.ts`（plist、`launchctl`）、`launcher.ts`（`service-run`）是地基；`context.ts`（`AdminContext`）、`io.ts`（问答、确认）、`package.ts`（解包、核对）、`devices.ts`（包旁边的设备程序）、`state.ts`（`run/state.json`、`run/upgrade.json`、`current`/`previous`、锁）、`upgrade.ts`（升级、回滚、恢复、清理）、`signature.ts`、`portless.ts`、`services.ts`（起停和健康检查）、`node-admin.ts`、`owner.ts`（owner socket）、`setup.ts`、`status.ts`、`unattended.ts`、`ops.ts`（user、relay、logs、service、运维）、`config-command.ts`（含 D1 的 `devices.bind` 检查）、`uninstall.ts`。
 
 - **会话内的管理命令**（C5）：`main.ts` 动态加载管理命令之前用 `allowedInSession` 检查完整参数。只允许帮助、`status [--json]` 和 `sessionUpgradeSource` 认出的显式升级。升级由 `sessionUpgrade` 在独立进程组执行，详见 [升级与回滚](deployment.md#升级与回滚)。`test/admin/refusal.test.ts`、`binary.test.ts` 守着。
 - **互斥和中断**：`withLock` 的锁，pid 已不在的自动接管。`run/upgrade.json` 在时照常的只读命令（`cli.ts` 的 `readsOnly`）是 `status`、`logs`、`dir`、`config get|list`、`relay status`、`direct status`、`service status`、`pair-link`。
 - **碰库的事交给版本自己的程序**（T4、T5，不在管理命令的进程里开库）：快照、迁移条数、迁移演练经 `dbTools(ctx, <版本目录>)`，当前版本和新包各跑各的。版本目录没有 `node/`（0.33.0 起的包，[Server 迁到 Bun](../plans/2026-12-07-runtime-layering/server-on-bun.md)）就跑它的 `bin/vibench __db-tools <子命令和参数>`；有就用它的 Node 跑 `server/cli/db-tools.mjs`，两者参数、输出和退出码相同，环境都只有 `HOME PATH TMPDIR`。`user`、`relay`、运维命令是当前版本的 `bin/vibench __server-cli <脚本>`（`node-admin.ts` 的 `runServerScript`；带 `node/` 的版本仍是它的 `server/cli/*.mjs`），环境和 `service-run` 给 Server 的相同。带 Node 的两条分支留到可回滚的版本里不再有带 `node/` 的。
 - **新包里不能有任何 `node/` 条目**：旧版本的 `vibench` 见到 `<版本目录>/node` 就用它跑 db-tools（0.32.3 过渡版的分流规则）。
 - **测试用的坏包**：`build.json` 带 `testOnly` 的包只在 `VIBENCH_ALLOW_TEST_PACKAGE=1` 时接受，并打印醒目的警告。
-- **包的核对是 `deploy/release/manifest.ts` 的副本**（`package.ts` 的 `parseBuild`、`parseRelease`、`contentIdOf`、`checkTree`）：`binary.test.ts` 只复制 `src/` 去编译，引不到 `deploy/`。改了那边的格式要同步改这边，`test/admin/package.test.ts` 最后一条核对两边一致。
+- **包的核对是 `deploy/release/manifest.ts` 的副本**（`package.ts` 的 `parseBuild`、`parseRelease`、`contentIdOf`、`checkTree`）：`binary.test.ts` 只复制 `src/` 去编译，引不到 `deploy/`。改了那边的格式要同步改这边，`test/admin/package.test.ts` 最后一条核对两边一致。`devices.ts` 对 `devices.json` 的检查同样是 `deploy/release/devices.ts` 的副本，由 `test/admin/devices.test.ts` 核对；它不认平台名单，新平台的包旧命令行也能带进来。
 
 ### 卸载
 
@@ -209,7 +215,7 @@ tags:
 | `__server-cli <脚本> …` | `apps/server/src/cli/<脚本>.ts`：`relay`、`direct`、`set-user`、`session-stop`、`verification-remove`、`dev-to-live`、`smoke` | `ops.ts`、`direct.ts`，`smoke` 给 `deploy/release/verify.ts` |
 
 - **会话里拒绝**：`main.ts` 最先看第一个参数，是隐藏入口且在会话里（`inSession`）就以 `SESSION_REFUSAL` 退出 1，带 `--help` 也一样，不加载 Server 的任何代码。`test/entries.test.ts` 守着。
-- **入口只做自己参数里的事**：不解析根目录、不读 `config.toml`、不套生产根目录守卫（升级时它从 `versions/.incoming-<pid>/bin/vibench` 运行）。`process.argv` 去掉入口自己的词后交给 Server 的模块，模块照原样读 `process.argv.slice(2)`；`verification-remove`、`dev-to-live` 只在 `import.meta.main` 时自己运行，这里调它们导出的函数。`__db-tools migrate-check` 不给 `--migrations` 时，默认目录在二进制里不存在，报 `usage`。
+- **入口只做自己参数里的事**：不解析根目录、不读 `config.toml`、不套生产根目录守卫（升级时它从 `versions/.incoming-<pid>/bin/vibench` 运行）。`process.argv` 去掉入口自己的词后交给 Server 的模块，模块照原样读 `process.argv.slice(2)`；例外是 `__db-tools migrate-check` 先看系统版本，低于 macOS 15 就按 db-tools 的失败格式报 `macos_unsupported`，旧版的 `vibench upgrade` 靠它在停服务之前拒绝（`deployment.md`「系统要求」）；`verification-remove`、`dev-to-live` 只在 `import.meta.main` 时自己运行，这里调它们导出的函数。`__db-tools migrate-check` 不给 `--migrations` 时，默认目录在二进制里不存在，报 `usage`。
 - **`import 'reflect-metadata'` 必须是 `main.ts` 的第一条语句**（M12）：拿掉它，编译出的 `__server` 启动就报 `tsyringe requires a reflect polyfill`（实测，`@simplewebauthn/server` → `@peculiar/x509` → `tsyringe`）。
 - **`import('…' as string)`**：Bun 照样打包这个模块，tsc 不跟进去。Server 的源码由它自己的 tsconfig（Node 的类型）检查，命令行的 tsconfig 是 Bun 的类型，跟进去会报 6 处只是类型环境不同的错。测试里引 Server 的模块也用路径变量，不写字面量。
 - **测试用的坏包在编译时注入**：`package.json` 的 `build` 带 `--define VIBENCH_TEST_BREAK=null`，`build:test-break` 带 `"server-start"`，此外完全相同（`test/build.test.ts` 守着）。打包器把 `null` 时的分支整段裁掉，正式的 `bin/vibench` 里没有这段代码，也不能被环境变量打开；从源码运行时这个名字没有定义，同样不走。
@@ -253,7 +259,7 @@ tags:
 - 写入先检查再原子替换，0600。
 - `list` 遮住 `secrets.*`、名字含 KEY/TOKEN/SECRET/PASSWORD/AUTH/CREDENTIAL 的 `agent_env`、URL 里的密码。
 - Server 自己有默认值的键（`login_*`、`command_timeout_ms`、`auto_resume`、`idle_timeout_minutes`、`host.name`）不写进文件，只在设了时传。
-- `dispatcher.claude_proxy` 是 `config` 命令里的伪键，读写 `dispatcher.toml`：不能 unset（要直连就设 `none`，写明是有意不用代理），没设时 `list` 显示「（没有设置，不走代理）」。
+- `dispatcher.claude_proxy` 是 `config` 命令里的伪键，读写 `dispatcher.toml`：不能 unset（要直连就设 `none`，写明是有意不用代理），没设时 `list` 显示「（没有设置，不走代理）」。同样的伪键还有 `dispatcher.agy_proxy`、`dispatcher.codex_path`、`dispatcher.agy_path`（`config-command.ts` 的 `dispatcherKeys`），这三个可以 unset。两个路径只检查写法（绝对路径或以 `~/` 开头），不检查文件；没设时 `list` 写自动查找的顺序（`pathFallbacks`）。
 
 ### `service-run` 与 LaunchAgent
 

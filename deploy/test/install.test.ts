@@ -9,7 +9,7 @@ import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { buildRelease } from '../release/build.ts';
 import type { ReleaseManifest } from '../release/manifest.ts';
-import { FAKE_CODESIGN, fakeSteps, fixtureRepo, scratch, write } from './release-fixture.ts';
+import { FAKE_CODESIGN, NO_INTEL, fakeSteps, fixtureRepo, scratch, write } from './release-fixture.ts';
 
 const script = join(import.meta.dirname, '../release/install.sh');
 const SYSTEM_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
@@ -24,7 +24,12 @@ const UTF8 = { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' };
 type T = { after(fn: () => void): void };
 
 /** Packages of one fixture repository, by version. */
-async function packages(t: T, versions: string[], steps = fakeSteps({ smoke: false })) {
+async function packages(
+  t: T,
+  versions: string[],
+  steps = fakeSteps({ smoke: false }),
+  compression?: 'gzip' | 'xz',
+) {
   const fixture = fixtureRepo(t);
   const out = join(scratch(t, 'vibench install pkg '), 'releases');
   const built: Record<string, { archive: string; release: string }> = {};
@@ -36,9 +41,11 @@ async function packages(t: T, versions: string[], steps = fakeSteps({ smoke: fal
       {
         repo: fixture.repo,
         codesign: FAKE_CODESIGN,
+        arch: NO_INTEL,
         ref: 'HEAD',
         out,
         version,
+        compression,
         now: () => new Date('2026-11-13T05:07:00Z'),
       },
       steps,
@@ -243,7 +250,7 @@ test('below macOS 15: refused before any download, an installation already there
   write(mac.root, 'config.toml', 'version = 1\n');
   const tree = () => readdirSync(mac.root, { recursive: true }).sort();
   const before = tree();
-  for (const macos of ['14.7.1', '14.0', '14', '9.0'])
+  for (const macos of ['14.8.3', '14.0', '14', '13.7.1', '9.0'])
     for (const r of await mac.run(macos)) {
       assert.equal(r.status, 1, `${macos} ${r.args}`);
       assert.equal(r.stderr, `vibench 安装：Vibench 需要 macOS 15 或更新版本，这台是 macOS ${macos}\n`);
@@ -256,7 +263,7 @@ test('below macOS 15: refused before any download, an installation already there
 
 test('macOS 15 and later go on to the download', async (t) => {
   const mac = macWithoutNetwork(t);
-  for (const macos of ['15.0', '15', '15.8.3', '26.0', '27.3.2', '100.1'])
+  for (const macos of ['15.0', '15', '15.8.3', '26.0', '26.6.1', '27.3.2', '100.1'])
     for (const r of await mac.run(macos)) {
       assert.equal(r.asked, true, `${macos} ${r.args}: ${r.stderr}`);
       assert.doesNotMatch(r.stderr, /macOS/);
@@ -268,8 +275,11 @@ test('a macOS version that cannot be read is refused, saying so', async (t) => {
   for (const macos of ['fail', '', 'macOS 27', '.26', 'v27'])
     for (const r of await mac.run(macos)) {
       assert.equal(r.status, 1, `${macos} ${r.args}`);
-      const said = macos === 'fail' || macos === '' ? '（读不出版本）' : macos;
-      assert.equal(r.stderr, `vibench 安装：Vibench 需要 macOS 15 或更新版本，这台是 macOS ${said}\n`);
+      const said = macos === 'fail' ? '' : macos;
+      assert.equal(
+        r.stderr,
+        `vibench 安装：读不出这台 Mac 的系统版本（sw_vers -productVersion 输出「${said}」），Vibench 需要 macOS 15 或更新版本\n`,
+      );
       assert.equal(r.asked, false, `${macos} ${r.args}`);
       assert.ok(!existsSync(mac.root));
     }
@@ -329,6 +339,16 @@ test('a package whose checksum is not the one in release.json installs nothing',
   const s = await install(home, ['--package', pkg.archive, '--release', newer]);
   assert.equal(s.status, 1);
   assert.match(s.stderr, /格式版本是 2，这个安装脚本只认 1/);
+});
+
+test('a package compressed with xz installs like any other, under its name that ends in .tar.gz', async (t) => {
+  const pkg = (await packages(t, ['1.2.3'], undefined, 'xz'))['1.2.3']!;
+  assert.equal(readFileSync(pkg.archive).subarray(1, 5).toString(), '7zXZ');
+  const { home, root } = account(t);
+  const result = await install(home, ['--package', pkg.archive]);
+  assert.equal(result.status, 0, result.stderr);
+  const build = JSON.parse(read(join(root, 'current/build.json')));
+  assert.equal(build.contentId, JSON.parse(read(pkg.release)).contentId);
 });
 
 test('a package without an App fails even with the local override', async (t) => {
@@ -490,15 +510,32 @@ test('anything but macOS on Apple Silicon is refused before fetching the pointer
   const { home, root } = account(t);
   const tools = scratch(t);
   write(tools, 'intel/uname', '#!/bin/sh\n[ "$1" = -m ] && echo x86_64 || echo Darwin\n', 0o755);
+  // As on a Mac with an Intel processor, which knows no such name.
+  write(tools, 'intel/sysctl', '#!/bin/sh\necho "sysctl: unknown oid" >&2\nexit 1\n', 0o755);
   write(tools, 'linux/uname', '#!/bin/sh\n[ "$1" = -m ] && echo aarch64 || echo Linux\n', 0o755);
-  for (const kind of ['intel', 'linux']) {
+  write(tools, 'bsd/uname', '#!/bin/sh\n[ "$1" = -m ] && echo amd64 || echo FreeBSD\n', 0o755);
+  for (const kind of ['intel', 'linux', 'bsd']) {
     const r = await install(home, [], {
       PATH: `${join(tools, kind)}:${SYSTEM_PATH}`,
     });
     assert.notEqual(r.status, 0, kind);
     assert.match(r.stderr, /Apple Silicon/, kind);
+    assert.match(r.stderr, /https:\/\/github\.com\/reorx\/vibench\/blob\/master\/kb\/docs\/multi-device\.md/, kind);
+    // An Intel Mac and a Linux machine can be a device.
+    assert.equal(/这台机器只能作为设备接入/.test(r.stderr), kind !== 'bsd', r.stderr);
+    assert.equal(/添加设备/.test(r.stderr), kind !== 'bsd', r.stderr);
   }
   assert.ok(!existsSync(root));
+});
+
+test('a terminal under Rosetta on Apple silicon says x86_64, and installs all the same', async (t) => {
+  const pkgs = await packages(t, ['0.16.0-local.1']);
+  const { home, root } = account(t);
+  write(home, 'uname', '#!/bin/sh\n[ "$1" = -m ] && echo x86_64 || echo Darwin\n', 0o755);
+  write(home, 'sysctl', '#!/bin/sh\n[ "$*" = "-n sysctl.proc_translated" ] && echo 1\n', 0o755);
+  const r = await install(home, ['--package', pkgs['0.16.0-local.1']!.archive]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readlinkSync(join(root, 'current')), 'versions/0.16.0-local.1');
 });
 
 test('clears the quarantine flag a browser puts on a downloaded package', async (t) => {

@@ -44,21 +44,19 @@ async function checkWorker(w: Seam, id: string, name: string, sessionId: string,
 it('snapshots the default and explicit settings only on creation, and reads old rows without backfilling', async () => {
   const w = await seam();
   const fresh = w.create({ features: undefined });
-  expect(w.coordinator(fresh).features).toEqual({ notify_router: false, worker_messages: true });
+  const read = { notify_router: false, worker_messages: true, quota_alerts: true };
+  expect(w.coordinator(fresh).features).toEqual(read);
   const id = w.create({ features: { notify_router: false, worker_messages: true, other: 1 } });
-  expect(w.coordinator(id).features).toEqual({ notify_router: false, worker_messages: true, other: 1 });
+  expect(w.coordinator(id).features).toEqual({ ...read, other: 1 });
   updateCoordinator(w.db, fresh, { features: {} });
   w.restart();
   await w.settle();
-  expect(w.coordinators.get(fresh)?.features).toEqual({ notify_router: false, worker_messages: true });
-  expect(w.coordinators.list().find((c) => c.id === fresh)?.features).toEqual({
-    notify_router: false,
-    worker_messages: true,
-  });
+  expect(w.coordinators.get(fresh)?.features).toEqual(read);
+  expect(w.coordinators.list().find((c) => c.id === fresh)?.features).toEqual(read);
   await checkWorker(w, fresh, 'builder', await start(w, fresh), false);
   expect(w.coordinator(fresh).features).toEqual({});
   await checkWorker(w, id, 'builder', await start(w, id), false);
-  expect(w.coordinator(id).features).toEqual({ notify_router: false, worker_messages: true, other: 1 });
+  expect(w.coordinator(id).features).toEqual({ ...read, other: 1 });
 });
 
 it('keeps the advisor tool and instructions together across restart and replacement, even without Task writes', async () => {

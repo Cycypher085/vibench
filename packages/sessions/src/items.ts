@@ -10,6 +10,7 @@ import type {
   PlanReview,
   RequestBody as HttpRequestBody,
   RequestState,
+  RetryCause,
   ToolCallState,
   ToolResult,
   TurnOutcome,
@@ -216,6 +217,8 @@ export interface DerivedView {
   planCandidate?: { id: string; turnId: string; text: string };
   completedTurn?: { id: string; successful: boolean };
   turnActive?: boolean;
+  /** The Agent tries its request to the model again; null: the model answered; left out: the event says neither. */
+  retry?: { cause: RetryCause } | null;
   backgroundTasks?: number;
   observedModel?: string;
   authSource?: string;

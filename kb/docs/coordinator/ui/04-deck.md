@@ -1,6 +1,6 @@
 ---
 created: 2026-12-10
-updated: 2026-12-16
+updated: 2026-12-22
 tags:
   - coordinator
   - ui
@@ -44,7 +44,7 @@ https://claude.ai/artifact/HJNSKBmby4aRzcRc8xZ4Dk （Design 类型）。源文�
 | 层级 | 例子 | 样子 |
 |---|---|---|
 | 栏标题 | Issue、等你处理、进行中的 Coordinator、工作量、抽屉里的「动态」 | 14px，加粗，中灰（#707070）。字大、颜色退一步，和下面的组名分开 |
-| 组名 | 正在进行、准备做、其余；Coordinator 里的、Issue 事件 | 12.5px，加粗，墨色 |
+| 组名 | 正在进行、准备做、其余；「等你处理」分组后的 Coordinator 名字 | 12.5px，加粗，墨色 |
 | 条目 | 每个 Issue、每条等你处理的事、每个 Coordinator | 14px，常规，深灰（#3d3d3d），悬停和选中变墨色 |
 | 元信息 | 时间、Project 名、第二行 | 12 到 12.5px，中灰（#707070） |
 
@@ -108,13 +108,14 @@ https://claude.ai/artifact/HJNSKBmby4aRzcRc8xZ4Dk （Design 类型）。源文�
 
 ### 等你处理
 
-- 分两组（D372），各自能折叠：「Coordinator 里的」（Question 组、挡着工作的 Flag、Router 停下了）和「Issue 事件」（Issue 执行会话里等你的事）。没有 Issue 事件时不显示两个组名。每组里等得最久的在上，不写排序的说明。
+- 只列 Coordinator 里的事：Question 组、一次请你审阅的文件、挡着工作的 Flag、Router 停下了。默认不分组，等得最久的在上，不写排序的说明。画布上的「Issue 事件」那一组（D372）没有了：Issue 执行会话里等你的事只在 Signal Box 里，菜单里有件数。
+- 标题右边两个图标按钮（2026-12-23，画布没画，原型见 `kb/plans/2026-12-23-waiting-list-group/index.md`）：按 Coordinator 分组，换成从新到旧。规则见[中栏的等待和工作页](../../web/home-and-projects.md#中栏的等待和工作页)。
 - 一行（D401）：
-  - 左边状态图标，和第一行文字居中对齐：Question 是琥珀色的 `waiting_user`，Flag 是一面琥珀色的旗子，Router 停下了是红色的 `error`。
+  - 左边状态图标，和第一行文字居中对齐：Question 是琥珀色的 `waiting_user`，请你审阅的是琥珀色的文件（2026-12-22，画布没画），Flag 是一面琥珀色的旗子，Router 停下了是红色的 `error`。
   - 第一行是这件事：Q4、F2、Q2–Q3、#198 这些标号和标题同色同字号，是标题的一部分，不高亮、不能单独点。
-  - 第二行只写是哪个 Coordinator 的，不写细节，细节进去看；Issue 事件写种类（「验证没通过」「plan 等你审阅」）。
-  - 右边上面是等了多久（琥珀色），下面是 Project（「全部」时才有）。
-- 点一行：Coordinator 里的进到它的工作页（Question 打开那一组的答题面板，Flag 在左栏定位到它，停下了停在那一块）；Issue 事件去它原来的 Issue 页（D364）。不能在 Deck 上直接回答（PRD「不做的事」）。
+  - 第二行只写是哪个 Coordinator 的，不写细节，细节进去看。请你审阅的例外，后面接「要你看：…」。分组时不写是谁的，只有请你审阅的还有第二行。
+  - 右边上面是等了多久（琥珀色），下面是 Project（「全部」时才有，分组时写在组名右边）。
+- 点一行进到它的工作页：Question 打开那一组的答题面板，请你审阅的打开查看器，Flag 在左栏定位到它，停下了停在那一块。不能在 Deck 上直接回答（PRD「不做的事」）。
 - 没有时一行灰字「没有在等你的事」。
 
 ### 进行中的 Coordinator
@@ -122,7 +123,8 @@ https://claude.ai/artifact/HJNSKBmby4aRzcRc8xZ4Dk （Design 类型）。源文�
 - 一行一个，最近有活动的在上，不写排序的说明。和「等你处理」之间的空白和输入框到「等你处理」一样（约 40）。
 - 一行：左边 state 图标；第一行 `title`，后面灰字是它带着的 Issue 的编号；第二行「N 个在工作」，后面接「等你 N」（琥珀色）或「Router 停下了」（红色）；右边上面是最近一次活动的时间，下面是 Project（「全部」时才有，D402）。
 - 点一行进到它的工作页。
-- 下面折起「最近结束的 · N」，展开后 `title` 是灰的，第二行写哪天 end 的，悬停出「重新打开」。
+- 悬停出 ⋯，在时间下面，盖住 Project 名，时间一直看得到。点开是「结束」；配置文件里写了额度提醒的规则时，上面多一项「关闭额度提醒」，关着时写「打开额度提醒」，只管这一个 Coordinator，没成功的原因写在行下面。会打断事情的先确认，确认浮在 ⋯ 下面。结束的留在原处变灰，⋯ 换成「重新打开」。原型在 `kb/plans/2026-12-22-deck-end-coordinator/mockups/end-coordinator.html`，规则见 `kb/docs/web/home-and-projects.md`。
+- 下面折起「最近结束的 · N」，展开后 `title` 是灰的，第二行写哪天 end 的，悬停出「重新打开」，和 ⋯ 同一个位置。
 
 ### 打开的 Issue
 
@@ -183,7 +185,7 @@ https://claude.ai/artifact/HJNSKBmby4aRzcRc8xZ4Dk （Design 类型）。源文�
 | 6 额度显示在哪 | 不显示，看设备（D404） |
 | 7 Issue 同时在几个 Coordinator 里 | 左栏的行不写；打开后「在做」一节列出每一个；开工时输入框下面提示（D397，后两样按建议） |
 | 8 常用的几个 Project 怎么定 | 没定。画布上是固定的前几个加「另外 N 个」 |
-| 9 等你处理的先后 | 等得最久的在上（按建议，用户没有另外表态） |
+| 9 等你处理的先后 | 默认等得最久的在上，能换成从新到旧，也能按 Coordinator 分组（2026-12-23 用户定） |
 | 10 最小宽度、三栏能不能收起 | 左栏头部有收起按钮；收起后的样子和最小宽度没定 |
 
 ## 没画的

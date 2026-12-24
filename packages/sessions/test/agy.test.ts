@@ -240,11 +240,11 @@ describe('a tool call', () => {
   });
 
   it('names the files it changed and the commands it ran', () => {
-    expect(fileTraces('edit_file', { Path: '/a' })).toEqual({ paths: ['/a'], commands: [] });
-    expect(fileTraces('write_file', { Path: '/b' })).toEqual({ paths: ['/b'], commands: [] });
-    expect(fileTraces('read_file', { Path: '/c' })).toEqual({ paths: [], commands: [] });
-    expect(fileTraces('run_command', { CommandLine: 'ls' })).toEqual({ paths: [], commands: ['ls'] });
-    expect(fileTraces('run_command', {})).toEqual({ paths: [], commands: [] });
+    expect(fileTraces('edit_file', { Path: '/a' })).toEqual({ paths: ['/a'], commands: [], opened: [] });
+    expect(fileTraces('write_file', { Path: '/b' })).toEqual({ paths: ['/b'], commands: [], opened: [] });
+    expect(fileTraces('read_file', { Path: '/c' })).toEqual({ paths: [], commands: [], opened: ['/c'] });
+    expect(fileTraces('run_command', { CommandLine: 'ls' })).toEqual({ paths: [], commands: ['ls'], opened: [] });
+    expect(fileTraces('run_command', {})).toEqual({ paths: [], commands: [], opened: [] });
   });
 });
 

@@ -1,6 +1,8 @@
 ---
 created: 2026-12-13
 status: unused
+used_in:
+  - kb/plans/2026-12-19-worker-messages.md
 tags:
   - multi-agent
   - coordinator

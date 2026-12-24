@@ -66,10 +66,12 @@ function inspect(text: string, path: string, list: Check[], hits: Set<string>) {
 
 function leaks(dir: string, temp: string) {
   const output = join(temp, 'leaks.json');
-  const args = ['dir', '--no-banner', '--redact', '--report-format=json', '--report-path', output, '--exit-code=10'];
-  const ignore = resolve('.gitleaksignore');
-  if (existsSync(ignore)) args.push('--gitleaks-ignore-path', ignore);
-  // 指纹里的文件路径必须相对公开树根目录，不带随机临时目录前缀。
+  // 误报登记读当前工作区的，登记后不用改源提交。缺了它 gitleaks 会改用扫描目录（源提交）里的那份。
+  const config = resolve('.gitleaks.toml');
+  if (!existsSync(config)) throw new Error('缺少 .gitleaks.toml');
+  const args = ['dir', '--no-banner', '--redact', '--config', config, '--report-format=json'];
+  args.push('--report-path', output, '--exit-code=10');
+  // 登记里的文件路径相对公开树根目录，不带随机临时目录前缀。
   const result = spawnSync('gitleaks', [...args, '.'], { cwd: dir });
   if (result.status === 0) return [];
   if (result.status !== 10) throw new Error('gitleaks 执行失败，请检查安装及配置');
@@ -97,9 +99,12 @@ export function scan(
   for (const { path, bytes } of blobs(files)) {
     const added = changed.has(path);
     if (added) {
-      const target = join(dir, path);
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, bytes, { flag: 'wx' });
+      // gitleaks 会自动读扫描目录里的 .gitleaksignore，源提交不能靠它放行。
+      if (path !== '.gitleaksignore') {
+        const target = join(dir, path);
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, bytes, { flag: 'wx' });
+      }
       if (/\.(png|jpe?g|svg|gif|webp|ico|avif|bmp|tiff?|heic)$/i.test(path)) images.push(path);
     }
     inspect(path, path, exact, hard);

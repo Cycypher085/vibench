@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_version",
+  "name": "agent.version",
+  "ok": true,
+  "payload": {
+    "agent": "claude",
+    "current": "2.1.354"
+  }
+}

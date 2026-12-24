@@ -31,7 +31,7 @@ import {
 import { CommandError } from './errors.ts';
 import { LocalRunner, type LocalRunnerOptions } from './local-runner.ts';
 import type { Logger } from './log.ts';
-import type { DeviceStore } from './session-store.ts';
+import type { DeviceStore, OpenStore } from './session-store.ts';
 
 /** How often the package and the sync are ticked. */
 const TICK_MS = 1000;
@@ -68,7 +68,9 @@ export class DeviceSessions {
   private ending: Promise<void> = Promise.resolve();
   private closed = false;
   /** The store's close: kept apart from the running half, which a failure drops while the store stays open. */
-  private closeStore?: () => void;
+  private closeStore?: OpenStore['close'];
+  /** The store gave an error: its close leaves no clean mark, so that the next start checks it. */
+  private storeFailed = false;
 
   constructor(private readonly options: DeviceSessionsOptions) {
     const { store } = options;
@@ -86,7 +88,7 @@ export class DeviceSessions {
         reason: this.reason,
         stack: stackOf(error),
       });
-      store.close();
+      store.close('failed');
       return;
     }
     const tickMs = options.tickMs === undefined ? TICK_MS : options.tickMs;
@@ -120,6 +122,7 @@ export class DeviceSessions {
     try {
       return inspectEvents(store.db, deviceId, payload, now?.().getTime() ?? Date.now());
     } catch {
+      this.storeFailed = true;
       throw new CommandError('store_unavailable', 'cannot read events');
     }
   }
@@ -190,7 +193,7 @@ export class DeviceSessions {
     }
   }
 
-  /** The dispatcher is done: no more ticks; the store is closed. */
+  /** The dispatcher is done: no more ticks; the store is closed, with the clean mark unless it failed. */
   close(): void {
     if (this.closed) return;
     this.closed = true;
@@ -199,7 +202,7 @@ export class DeviceSessions {
     this.running = undefined;
     this.reason ??= 'closed';
     running?.close();
-    this.closeStore?.();
+    this.closeStore?.(this.storeFailed ? 'failed' : undefined);
     this.closeStore = undefined;
   }
 
@@ -281,6 +284,7 @@ export class DeviceSessions {
     const running = this.running;
     if (!running) return;
     this.running = undefined;
+    this.storeFailed = true;
     this.failedRunner = running.runner;
     this.reason = `write_failed: ${messageOf(error)}`.slice(0, 500);
     clearInterval(this.timer);

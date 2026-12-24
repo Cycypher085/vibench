@@ -1,7 +1,7 @@
 import { createFormDock } from '@/features/form-dock/dock-store.ts';
 import { createKeptDraftStore } from '@/lib/coordinator-draft.ts';
 import { onlineManager, QueryCache, QueryClient } from '@tanstack/react-query';
-import { createApiClient, retryQuery } from '@/lib/api/client.ts';
+import { ApiError, createApiClient, retryQuery } from '@/lib/api/client.ts';
 import { loginPathFor, LOGIN_PATH } from '@/lib/auth-redirect.ts';
 import { onlineWhileVersionsAllow } from '@/lib/connection/online.ts';
 import { keepDataOnVersionError } from '@/lib/connection/queries.ts';
@@ -11,12 +11,14 @@ import { VersionGate } from '@/lib/connection/version-gate.ts';
 import type { WebAuthn } from '@/lib/passkey.ts';
 import { followNotice, type NoticeMessage } from '@/lib/notice-intent.ts';
 import { createPushClient, type NoticeMarks } from '@/lib/push-client.ts';
+import { createAnnotationDrafts } from '@/lib/coordinator-annotations.ts';
 import { createAnswerStore } from '@/lib/coordinator-answer-draft.ts';
 import { createPermissionAsksStore } from '@/lib/permissions.ts';
 import { clearQuestionDrafts } from '@/lib/question-draft.ts';
 import type { ShellUpdates } from '@/lib/shell-update.ts';
 import { type DisconnectResult, disconnectHost, pushCleaned, pushCleanupPending } from '@/lib/tunnel/disconnect.ts';
 import { offerFromHost } from './direct-path.ts';
+import { createPageOutbox } from './outbox.ts';
 import { browserWebAuthn } from './webauthn.ts';
 import { queryKeys } from '@/lib/query-keys.ts';
 import { createPagePresence, followPage } from '@/lib/page-presence.ts';
@@ -33,6 +35,7 @@ import type { PairingStore } from '@/lib/tunnel/store.ts';
 import { WEB_BUILD } from '@/lib/web-build.ts';
 import { incidents } from '@/lib/diagnostics.ts';
 import { followLogin, followOtherTabs } from './feedback-session.ts';
+import { firstPage, startFirstReads } from './first-reads.ts';
 
 // The long-lived objects of the app. Created once, outside React, without touching the network:
 // `startRuntime` starts them, once the page knows how it reaches the server (the Mac's own origin,
@@ -126,6 +129,9 @@ export const coordinatorDrafts = createKeptDraftStore(drafts);
 /** The answer panel's drafts, in this tab's storage, and the submissions on their way. */
 export const answerDrafts = createAnswerStore(tabStorage);
 
+/** Annotations on Artifacts not sent yet, in this browser's storage by host. */
+export const annotationDrafts = createAnnotationDrafts(localStorageOf);
+
 /** Per-device macOS permission waiting state; outlives remounts across breakpoints/steps (R9). */
 export const permissionAsks = createPermissionAsksStore();
 
@@ -205,6 +211,16 @@ export const stream = new PushStream({
   onGaveUp: () => void api.me().catch(() => undefined),
 });
 
+/** The messages on their way to a Coordinator or a Worker: they outlive the pages, and a reload. */
+export const coordinatorOutbox = createPageOutbox({
+  stream,
+  storage: tabStorage,
+  deliver: (id, row, signal) => sync.coordinators.deliver(id, row, signal),
+  // The browser says no more than that a request failed; the tunnel knows what it never handed over.
+  surelyUnsent: (error) =>
+    hosted.connection !== undefined && error instanceof ApiError && error.code === 'network_error',
+});
+
 /**
  * The hosted page asks its host for its direct address and hands it to the connection
  * (app/direct-path.ts): once logged in (AppLayout; the route needs the login) and each time the
@@ -244,8 +260,9 @@ export type RuntimeMode =
     };
 
 /**
- * Starts the app's objects: the service worker, the version check, and the page's listeners. The
- * hosted page passes its tunnel: requests and the push channel go through it, a version difference
+ * Starts the app's objects: the service worker, the version check, the page's listeners, and what the
+ * page at this address asks first (first-reads.ts), without waiting for one another. The hosted page
+ * passes its tunnel: requests and the push channel go through it, a version difference
  * it confirms may reload the page once (into the offline shell's new build, once it has one), and
  * coming back to the foreground shakes hands again. A reload into the shell's new build hands the
  * drafts over as one the versions ask for does.
@@ -261,9 +278,13 @@ export function startRuntime(mode: RuntimeMode = { kind: 'local' }): void {
   }
   sync.deck.setHost(mode.kind === 'hosted' ? 'host:' + mode.hostId : 'local');
   dock.start(mode.kind === 'hosted' ? `host:${mode.hostId}` : 'local');
+  annotationDrafts.start(mode.kind === 'hosted' ? `host:${mode.hostId}` : 'local');
+  coordinatorOutbox.start(mode.kind === 'hosted' ? `host:${mode.hostId}` : 'local');
   const connection = mode.kind === 'hosted' ? mode.connection : undefined;
   if (mode.kind === 'hosted') {
     transport = mode.connection;
+    // Its versions come with the tunnel, which every request waits for anyway.
+    version.readsAhead = false;
     hosted.connection = mode.connection;
     mode.connection.watch(() => incidents.connection(mode.connection.state.status));
     hosted.shell = mode.shell;
@@ -304,6 +325,9 @@ export function startRuntime(mode: RuntimeMode = { kind: 'local' }): void {
   // While the versions differ, reads pause with what they hold (connection/online.ts).
   onlineManager.setEventListener((setOnline) => onlineWhileVersionsAllow(version, setOnline));
   void version.check();
+  // As usePhone has it: a page wrongly guessed only reads what it does not show.
+  const phone = !window.matchMedia('(min-width: 768px)').matches;
+  startFirstReads(firstPage(window.location, phone), { queryClient, api, sync, stream });
   followPage({
     window,
     document,
@@ -354,6 +378,8 @@ export function forgetHost(): void {
   queryClient.getMutationCache().clear();
   drafts.clear();
   coordinatorDrafts.clear();
+  coordinatorOutbox.clear();
+  annotationDrafts.clear();
   dock.clear();
   clearQuestionDrafts(tabStorage());
   answerDrafts.clearAll();

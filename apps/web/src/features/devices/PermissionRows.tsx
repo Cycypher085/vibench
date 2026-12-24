@@ -36,7 +36,6 @@ export interface PermissionPanelProps {
   checkError?: Error | null;
   onOpen: (id: PermissionId, mode?: DevicePermissionRequestMode) => void;
   onCheck: () => void;
-  onSettle?: (id: PermissionId) => void;
 }
 
 const HOLDER = 'Vibench';
@@ -51,7 +50,6 @@ export function PermissionPanel({
   checkError,
   onOpen,
   onCheck,
-  onSettle,
 }: PermissionPanelProps) {
   const summary = report && permissionSummary(report, asks);
   const holder = report?.holder.name || HOLDER;
@@ -82,6 +80,8 @@ export function PermissionPanel({
               key={id}
               id={id}
               state={summary?.states[id] ?? null}
+              blind={summary?.blind.includes(id)}
+              noDialog={summary?.noDialog}
               device={device}
               holder={holder}
               holderPath={holderPath}
@@ -90,7 +90,6 @@ export function PermissionPanel({
               screenFollowUp={id === 'screen_recording' && asks.screenFollowUp}
               requestError={asks.error?.id === id ? asks.error : null}
               onOpen={(mode) => onOpen(id, mode)}
-              onSettle={onSettle ? () => onSettle(id) : undefined}
             />
           ))}
         </Group>
@@ -131,6 +130,10 @@ interface RowProps {
   id: PermissionId;
   /** null: the device has not reported yet, the user turns it on by hand. */
   state: PermissionState | null;
+  /** macOS does not let anyone look it up on this Mac. */
+  blind?: boolean;
+  /** The one waited for was refused before: macOS shows no dialog again, only its switch is there. */
+  noDialog?: boolean;
   device: string;
   /** Whose name it is kept under, as System Settings lists it. */
   holder: string;
@@ -144,13 +147,14 @@ interface RowProps {
   /** Error from the last request on this row, if any. */
   requestError?: PermissionRequestError | null;
   onOpen: (mode?: DevicePermissionRequestMode) => void;
-  onSettle?: () => void;
 }
 
 /** One permission. Its state becomes looks and words only here (setup-guide.md「一项授权的状态」). */
 export function PermissionRow({
   id,
   state,
+  blind,
+  noDialog,
   device,
   holder,
   holderPath = '',
@@ -159,7 +163,6 @@ export function PermissionRow({
   screenFollowUp,
   requestError,
   onOpen,
-  onSettle,
 }: RowProps) {
   const words = permissionWords(id, holder);
   const path = settingsPath(words.pane);
@@ -201,6 +204,7 @@ export function PermissionRow({
       {state !== 'on' && state !== 'na' && errorNote}
     </div>
   );
+  const dialog = noDialog ? undefined : words.asks;
   switch (state) {
     case null:
       return row({
@@ -232,7 +236,7 @@ export function PermissionRow({
     case 'wait':
       return row({
         mark: 'wait',
-        act: `等你在「${device}」上${words.asks ? '点「允许」' : '打开'}…`,
+        act: `等你在「${device}」上${dialog ? '点「允许」' : '打开'}…`,
         tone: 'wait',
         children: (
           <Waiting
@@ -242,8 +246,8 @@ export function PermissionRow({
             holder={holder}
             holderPath={holderPath}
             path={path}
+            dialog={dialog}
             onOpen={onOpen}
-            onSettle={onSettle}
             disabled={disabled}
           />
         ),
@@ -275,9 +279,9 @@ export function PermissionRow({
       });
     case 'unavailable':
       return row({
-        mark: 'unknown',
-        hint: '系统不让查开没开',
-        act: open('去点一下'),
+        mark: blind ? 'unknown' : 'off',
+        hint: blind ? '系统不让查开没开' : undefined,
+        act: open(blind ? '去点一下' : '去打开'),
         children: (
           <>
             <Facts words={words} />
@@ -314,13 +318,27 @@ export function PermissionRow({
     case 'asked':
       return row({
         mark: 'unknown',
-        act: (
-          <LinkButton disabled={disabled} onClick={() => onOpen()}>
-            再点一次
+        act: words.addByPath ? (
+          <LinkButton disabled={disabled} onClick={() => onOpen('settings')}>
+            再打开一次
           </LinkButton>
+        ) : (
+          <>
+            <LinkButton disabled={disabled} onClick={() => onOpen()}>
+              再点一次
+            </LinkButton>
+            <LinkButton disabled={disabled} onClick={() => onOpen('settings')}>
+              打开系统设置
+            </LinkButton>
+          </>
         ),
         done: true,
-        children: <p className="wide">点过了，系统不让查结果。{words.blind}</p>,
+        children: (
+          <>
+            <p className="wide">{words.blind?.(device) ?? '点过了，系统不让查结果。'}</p>
+            {words.addByPath && holderPath && <Cmd text={holderPath} />}
+          </>
+        ),
       });
     case 'off':
       return row({ mark: 'off', act: open('去打开'), children: <Facts words={words} /> });
@@ -353,9 +371,9 @@ function Waiting({
   holder,
   holderPath,
   path,
+  dialog,
   disabled,
   onOpen,
-  onSettle,
 }: {
   id: PermissionId;
   words: PermissionWords;
@@ -363,9 +381,10 @@ function Waiting({
   holder: string;
   holderPath: string;
   path: string;
+  /** What the system's dialog asks; undefined when no dialog comes, only the switch in System Settings. */
+  dialog?: string;
   disabled?: boolean;
   onOpen: (mode?: DevicePermissionRequestMode) => void;
-  onSettle?: () => void;
 }) {
   return (
     <div className="sg-wait wide">
@@ -373,17 +392,8 @@ function Waiting({
         {words.addByPath ? (
           <>
             <p>
-              {id === 'full_disk_access' ? (
-                <>
-                  列表里通常没有 <b>{holder}</b>。点列表下面的「+」，按 ⇧⌘G 粘贴下面路径，选中 <b>{holder}</b>{' '}
-                  后打开开关；也可以把访达里已经选中的 <b>{holder}</b> 直接拖进列表。打开后这里几秒内会变成「已允许」。
-                </>
-              ) : (
-                <>
-                  列表里没有 <b>{holder}</b> 的话，点列表下面的「+」，按 ⇧⌘G 粘贴下面路径，选中 <b>{holder}</b>{' '}
-                  后打开开关；也可以把访达里已经选中的 <b>{holder}</b> 直接拖进列表。系统不让查这一项，打开后回来接着做就行。
-                </>
-              )}
+              列表里通常没有 <b>{holder}</b>。点列表下面的「+」，按 ⇧⌘G 粘贴下面路径，选中 <b>{holder}</b>{' '}
+              后打开开关；也可以把访达里已经选中的 <b>{holder}</b> 直接拖进列表。打开后这里几秒内会变成「已允许」。
             </p>
             {holderPath && <Cmd text={holderPath} />}
             <p>
@@ -391,15 +401,9 @@ function Waiting({
               <LinkButton disabled={disabled} onClick={() => onOpen('settings')}>
                 再打开一次
               </LinkButton>
-              {words.blind && onSettle && (
-                <>
-                  {' · '}
-                  <LinkButton onClick={onSettle}>点好了</LinkButton>
-                </>
-              )}
             </p>
           </>
-        ) : words.asks ? (
+        ) : dialog ? (
           <>
             <p>
               {id === 'automation' ? (
@@ -408,7 +412,7 @@ function Waiting({
                 </>
               ) : (
                 <>
-                  「{device}」上弹出了一个框，点<b>「允许」</b>。系统不让查这一项，点完回来接着做就行。
+                  「{device}」上弹出了一个框，点<b>「允许」</b>。点完这里几秒内会变成「已允许」。
                 </>
               )}
             </p>
@@ -418,18 +422,14 @@ function Waiting({
                 打开系统设置
               </LinkButton>
               （{path}）
-              {words.blind && onSettle && (
-                <>
-                  {' · '}
-                  <LinkButton onClick={onSettle}>点好了</LinkButton>
-                </>
-              )}
             </p>
           </>
         ) : (
           <>
             <p>
-              在「{device}」的系统设置里，打开 <b>{holder}</b> 旁边的开关。打开后这里几秒内会变成「已允许」。
+              在「{device}」的系统设置里，打开 <b>{holder}</b>{' '}
+              {words.switches ? `下面${words.switches.join('和 ')} 的开关` : '旁边的开关'}
+              。打开后这里几秒内会变成「已允许」。
             </p>
             {id === 'screen_recording' && (
               <p>
@@ -437,7 +437,7 @@ function Waiting({
               </p>
             )}
             <p>
-              没看到框？
+              {words.asks ? '没看到？' : '没看到框？'}
               <LinkButton disabled={disabled} onClick={() => onOpen('settings')}>
                 打开系统设置
               </LinkButton>
@@ -446,14 +446,33 @@ function Waiting({
           </>
         )}
       </div>
-      {words.asks ? <Dialog text={words.asks} letter={holder} /> : <SettingsWindow pane={words.pane} holder={holder} />}
+      <figure className="sg-fig">
+        <figcaption>
+          {dialog
+            ? `示意图。真的框在「${device}」的屏幕上，这里点不了。`
+            : `示意图。开关在「${device}」的系统设置里，这里点不了。`}
+        </figcaption>
+        {dialog ? (
+          <Dialog text={dialog} letter={holder} />
+        ) : (
+          <SettingsWindow pane={words.pane} holder={holder} switches={words.switches} />
+        )}
+      </figure>
     </div>
   );
 }
 
 const letterOf = (name: string) => Array.from(name)[0]?.toUpperCase();
 
-function SettingsWindow({ pane, holder }: { pane: string; holder: string }) {
+function SettingsWindow({
+  pane,
+  holder,
+  switches,
+}: {
+  pane: string;
+  holder: string;
+  switches?: PermissionWords['switches'];
+}) {
   return (
     <div className="sg-mac" aria-hidden="true">
       <header>
@@ -465,13 +484,19 @@ function SettingsWindow({ pane, holder }: { pane: string; holder: string }) {
       <div className="line">
         <span className="app" />
         {holder === '终端' ? '其他 App' : '终端'}
-        <span className="tgl" />
+        {!switches && <span className="tgl" />}
       </div>
       <div className="line us">
         <span className="app">{letterOf(holder)}</span>
         {holder}
-        <span className="tgl" />
+        {!switches && <span className="tgl" />}
       </div>
+      {switches?.map((name) => (
+        <div key={name} className="line us sub">
+          {name}
+          <span className="tgl" />
+        </div>
+      ))}
     </div>
   );
 }

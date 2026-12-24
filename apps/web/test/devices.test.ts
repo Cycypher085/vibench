@@ -8,6 +8,8 @@ import {
   ownCheckTime,
   fixIsCommand,
   deviceTags,
+  isMac,
+  memoryNote,
   masterCheckTarget,
   pairedDevice,
   processesLine,
@@ -21,6 +23,7 @@ import {
   shortDeviceId,
   sshTargetProblem,
   sshTargetPrefill,
+  thisMachine,
   upgradeAdvice,
   upgradeRefreshAt,
 } from '../src/lib/devices.ts';
@@ -385,6 +388,15 @@ describe('SSH 地址', () => {
     expect(sshTargetProblem('me@[::1]')).toBe('SSH 地址应为 user@host[:port]');
     expect(sshTargetProblem('me@atlas.local:70000')).toBe('SSH 端口应为 1–65535');
     expect(sshTargetProblem(' me@atlas.local')).toBe('SSH 地址应为 user@host[:port]');
+  });
+});
+
+describe('按设备的系统说话', () => {
+  it('Mac 照旧；别的系统不说「这台 Mac」，也不提 macOS', () => {
+    expect([isMac({ os: 'darwin' }), isMac({ os: 'linux' })]).toEqual([true, false]);
+    expect(thisMachine({ os: 'darwin' }, '的')).toBe('这台 Mac 的');
+    expect(memoryNote({ os: 'darwin' })).toContain('macOS');
+    for (const said of [thisMachine({ os: 'linux' }, '的'), memoryNote({ os: 'linux' })]) expect(said).not.toMatch(/mac/i);
   });
 });
 

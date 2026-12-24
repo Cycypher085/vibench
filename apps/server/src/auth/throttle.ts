@@ -5,8 +5,8 @@ export interface ThrottleOptions {
 }
 
 /**
- * Limits consecutive failed logins. There is one user, so there is one counter for
- * everybody: the address of a client behind a tunnel cannot be trusted anyway.
+ * Limits consecutive failures for one group. Password login uses separate
+ * counters for loopback and all other peers. Pairing uses one per IP.
  *
  * Once the limit is reached logins are locked for a while. After the lock every further
  * failure locks again at once, until a login succeeds.

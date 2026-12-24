@@ -777,6 +777,7 @@ describe('pairing spec 3 · the local entry', () => {
         ingress: 'local',
         password: true,
         passkey: false,
+        accountMissing: false,
       });
       for (const [path, body] of [
         ['/api/auth/passkey/link', { token: 'A'.repeat(43) }],

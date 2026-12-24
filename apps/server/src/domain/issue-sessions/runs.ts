@@ -12,7 +12,7 @@ import { dequeue } from './queue.ts';
 function defaultRun({ id, number }: Pick<typeof issues.$inferSelect, 'id' | 'number'>): typeof issueRuns.$inferSelect {
   return {
     issueId: id, taskBranch: `vibench/${number}`, deviceId: null,
-    agent: 'claude', provider: 'subscription', model: 'claude-opus-5-5', effort: null,
+    agent: 'claude', provider: 'subscription', model: 'opus', effort: null,
     initialKind: 'planning', designSkills: true, planMode: true, workspace: 'main', extraRequirements: null,
     executeAgent: null, executeProvider: null, executeModel: null, executeEffort: null,
     autoReview: false, reviewAgent: null, reviewProvider: null, reviewModel: null, reviewEffort: null,

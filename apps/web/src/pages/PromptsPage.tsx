@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { AGENT_DEFAULT_KINDS } from '@/features/prompts/FollowUpAgentSettings.tsx';
 import { ListRow, promptIcon, RowPlate } from '@/features/prompts/PromptRow.tsx';
 import { ListSkeleton, TemplateList } from '@/features/prompts/SessionTemplates.tsx';
+import { latestName } from '@/lib/agent-picker.ts';
 import type { AgentDefaultKind, PromptView } from '@/lib/api/types.ts';
 import { followUpDefaultText } from '@/lib/follow-ups.ts';
 import { changedWhen, groupPrompts } from '@/lib/prompts.ts';
@@ -116,11 +117,14 @@ function FollowUpSetting({ kind }: { kind: AgentDefaultKind }) {
 
 function SideAgentSetting() {
   const settings = useSideAgentSettings();
+  const latest = settings.data && latestName(settings.data);
   return (
     <>
       模型：
       {settings.data ? (
-        <span className="font-mono text-foreground">{settings.data.model}</span>
+        <span className={latest ? 'font-semibold text-foreground' : 'font-mono text-foreground'}>
+          {latest ?? settings.data.model}
+        </span>
       ) : settings.error ? (
         '读不到'
       ) : (

@@ -88,7 +88,10 @@ export const COORDINATOR_NOTE: Partial<Record<GuideAgent, string>> = {
 };
 
 /** The errors of an inspection that did answer: not installed, not logged in. */
-const ANSWERED = ['agent_not_found', 'agent_not_authenticated'];
+export const ANSWERED = ['agent_not_found', 'agent_not_authenticated'];
+
+/** What the user runs in a terminal of the device to log an agent in. */
+export const LOGIN: Record<GuideAgent, string> = { claude: 'claude', codex: 'codex login', agy: 'agy login' };
 
 const usable = (entry: AgentEntry | undefined) =>
   !!entry?.inspection?.installed && entry.inspection.authenticated && !entry.error && !entry.inspection.error;

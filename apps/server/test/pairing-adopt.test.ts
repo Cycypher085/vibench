@@ -209,6 +209,7 @@ describe('owner socket 的 server_status', () => {
       listeners: {
         server: { host: '127.0.0.1', port: Number(new URL(server.url).port), listening: true, error: null },
         web: null,
+        lan: null,
         devices: null,
       },
     });

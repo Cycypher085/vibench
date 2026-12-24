@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_update",
+  "name": "agent.update",
+  "ok": false,
+  "error": {
+    "code": "agent_update_unsupported",
+    "message": "codex comes with ChatGPT.app, which updates it"
+  }
+}

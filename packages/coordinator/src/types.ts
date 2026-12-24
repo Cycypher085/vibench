@@ -1,5 +1,6 @@
+import type { PageMark, PageResult } from '@vibench/prompts';
 import type { TaskRow } from './schema.ts';
-import type { OpenOptions } from '@vibench/sessions';
+import type { BackgroundTaskDetail, OpenOptions } from '@vibench/sessions';
 import type { AgentId } from '@vibench/protocol';
 
 // The package's own types: a coordinator, its Thread's entries, the Router's state and why
@@ -97,22 +98,37 @@ export interface RouterReason {
 }
 
 /**
- * crd_notices.event: what the user is to be told of (a question asked or waiting; the Router needing a person,
- * 10a; a reply to the user, a Flag starting to block, 11b).
+ * crd_notices.event: what the user is to be told of (a question asked, files to review, either of them waiting
+ * (question_reminder); the Router needing a person, 10a; a reply to the user, a Flag starting to block, 11b).
  */
-export type NoticeEvent = 'question' | 'question_reminder' | 'router_stopped' | 'reply' | 'flag';
+export type NoticeEvent = 'question' | 'review' | 'question_reminder' | 'router_stopped' | 'reply' | 'flag';
 
 /** How a notice was settled (11b): told, user active after the notice, no longer so, too old, nobody to tell. */
 export type NoticeSettlement = 'delivered' | 'seen' | 'obsolete' | 'expired' | 'no_targets';
 
-/** crd_notices.payload of a new group or a reminder for all open Questions. */
+/**
+ * crd_notices.payload of a new group or a reminder for all open Questions and files to review: of the oldest
+ * of them, a file's title taking the place of the question.
+ */
 export interface QuestionNoticePayload {
   question: string;
   forWorker: string | null;
   askedEntry: number;
+  /** How many Questions wait. */
   count?: number;
+  /** A notice again: how many files wait for the user to review them; not there: a notice of before them. */
+  files?: number;
+  /** The oldest is a file. */
+  file?: true;
   /** A notice again (10b): how long the group has waited since it was asked. */
   waitedMs?: number;
+}
+
+/** crd_notices.payload of a request to review files: each as the user sees it then. */
+export interface ReviewNoticePayload {
+  entry: number;
+  note: string | null;
+  artifacts: { id: string; title: string; forUser: string | null }[];
 }
 
 /** crd_notices.payload when the Router comes to need a person (10a): why, and the attempt it stopped at. */
@@ -139,7 +155,66 @@ export interface FlagNoticePayload {
   title: string;
 }
 
-export type NoticePayload = QuestionNoticePayload | RouterNoticePayload | ReplyNoticePayload | FlagNoticePayload;
+export type NoticePayload =
+  | QuestionNoticePayload
+  | ReviewNoticePayload
+  | RouterNoticePayload
+  | ReplyNoticePayload
+  | FlagNoticePayload;
+
+/**
+ * crd_reviews.state: the user was asked to review the file and has not dealt with it / gave LGTM / wrote on it /
+ * put it aside for now, which approves nothing / the Router took the request back.
+ */
+export type ReviewState = 'waiting' | 'lgtm' | 'comments' | 'shelved' | 'withdrawn';
+
+/** What the user does with a file in one of their messages; artifact: the version they looked at. */
+export interface MessageReview {
+  artifact: string;
+  verdict: 'lgtm' | 'shelved';
+}
+
+/** What an item of a page shows: a picture by its file name, or the exact text of the product. */
+export type PageShown = { image: string } | { text: string };
+
+export interface PageItem {
+  /** C<n>, kept by later versions of the page while the item stays. */
+  id: string;
+  title: string;
+  result: PageResult;
+  note?: string;
+  before?: PageShown;
+  now?: PageShown;
+  /** Of a plan page, in place of now: how it will be. */
+  after?: PageShown;
+}
+
+/** An acceptance page or a plan page, as its Worker wrote it, checked when submitted (files/acceptance-page.ts). */
+export interface AcceptancePage {
+  format: 1;
+  /** What makes it a plan page (pageKind): where the complete plan was on the device, made absolute when submitted. */
+  plan?: string;
+  summary: string;
+  items: PageItem[];
+}
+
+/** What the Workers' sessions say of an acceptance page (files/page-checks.ts). */
+export interface PageChecks {
+  /** When each picture last changed on the device, by its name, as it was submitted. */
+  changedAt: Record<string, string>;
+  /** Settled once, when the turn that submitted the page has ended; null: it has not. */
+  unmatched: PageMark[] | null;
+}
+
+export interface RequestReviewArgs {
+  artifacts: string[];
+  note?: string;
+}
+
+export interface WithdrawReviewArgs {
+  artifacts: string[];
+  reason: string;
+}
 
 export interface AgentChoice {
   agent: AgentId;
@@ -171,6 +246,8 @@ export interface UserMessageContent {
   via?: 'session';
   /** Said in a session, the first words of a direct talk: the Worker was not in one when they were said. */
   opens?: true;
+  /** What they did with the files they were asked to review. */
+  review?: MessageReview[];
   /** The attachments' file ids. */
   attachments?: string[];
 }
@@ -273,11 +350,23 @@ export interface OverviewText {
   text: string;
   refs: string[];
 }
+export interface OverviewReview {
+  /** The latest version then. */
+  artifact: string;
+  state: 'waiting' | 'shelved';
+  /** The version it was asked for, or shelved. */
+  version: number;
+  title: string;
+  /** The Task it belongs to. */
+  task: number | null;
+}
 export interface OverviewCard {
   highlight: OverviewText | null;
   waiting: (OverviewText & { tasks: number[] })[];
   lines: { name: string; now: OverviewText | null; rows: (OverviewText & { tasks: number[] })[] }[];
   unplaced: number[];
+  /** The files waiting for the user to review them or shelved when it was written; not there: a card of before. */
+  reviews?: OverviewReview[];
   raw?: string;
   returned?: true;
   tasks: { n: number; status: TaskRow['status']; workers: string[] }[];
@@ -324,14 +413,18 @@ export type ReminderStatus = 'pending' | 'fired' | 'cancelled';
 export type StallLine = 'silent' | 'turn';
 
 /**
- * The four system records of the clocks (10b, kb/plans/coordinator/clocks-and-recovery.md「四种系统记录」):
- * from system, for the Router to act on. How long is never stored: the entry's at less since.
+ * The system records of the clocks (10b, kb/plans/coordinator/clocks-and-recovery.md「四种系统记录」, and the
+ * wait check): from system, for the Router to act on, the wait check only to read. How long is never stored:
+ * the entry's at less since.
  */
 export interface ReminderDueContent {
   event: 'reminder_due';
   /** R<n>, what the Router wrote, when it was due; every reminder due in that round. */
   reminders: { id: string; text: string; dueAt: string }[];
 }
+
+/** A background task as a record keeps it. What may tell of private words is left out: description null, no command, no path (workers/stall.ts). */
+export type ShownBackgroundTask = Omit<BackgroundTaskDetail, 'taskId' | 'description'> & { description: string | null };
 
 export interface WorkerStalledContent {
   event: 'worker_stalled';
@@ -352,7 +445,22 @@ export interface WorkerStalledContent {
   tasks: string[];
   /** Its turn has ended and only background tasks run. */
   backgroundOnly: boolean;
-  backgroundTaskDetails?: { description: string | null; startedAt: string; timedOut: boolean }[];
+  backgroundTaskDetails?: ShownBackgroundTask[];
+}
+
+/** The Worker was asked about its background tasks (clocks/wait.ts); for the Router to read with the reply. */
+export interface WorkerWaitCheckContent {
+  event: 'worker_wait_check';
+  worker: string;
+  /** The session's number (crd_worker_sessions.n). */
+  session: number;
+  /** The how-manyth time in this wait. */
+  count: number;
+  /** When the task that has run longest began. */
+  oldestSince: string;
+  /** The Tasks on its hands (T<n>). */
+  tasks: string[];
+  backgroundTaskDetails: NonNullable<WorkerStalledContent['backgroundTaskDetails']>;
 }
 
 export interface WorkerIdleContent {
@@ -371,9 +479,102 @@ export interface QuietContent {
   tasks: { id: string; status: string }[];
   /** Every active Worker's state. */
   workers: { name: string; state: string }[];
+  /** The files the user shelved, as the version they shelved, each with its Task (T<n>); not there: none. */
+  shelved?: { id: string; task: string | null }[];
 }
 
-export type ClockRecordContent = ReminderDueContent | WorkerStalledContent | WorkerIdleContent | QuietContent;
+/**
+ * Unfinished Tasks nobody works on and nothing open blocks (clocks/task-check.ts), each past its time in that round.
+ * How long is the entry's at less since, as everywhere here.
+ */
+export interface TaskCheckContent {
+  event: 'task_check';
+  tasks: {
+    /** T<n>. */
+    id: string;
+    status: string;
+    /** The last thing that happened to it. */
+    since: string;
+    /** The how-manyth time it is told since. */
+    count: number;
+    /** The active Workers it is assigned to; waiting: for background tasks, the system's check of them unanswered. */
+    workers: { name: string; state: 'idle' | 'error' | 'waiting' }[];
+    /** It was assigned, if only to Workers archived since. */
+    assigned: boolean;
+    /** The Tasks it depends on (T<n>), all done. */
+    dependsOn: string[];
+  }[];
+}
+
+/** What a look at the open Flags found (clocks/flag-check.ts), those the Router muted left out. */
+export interface FlagCheckContent {
+  event: 'flag_check';
+  /** The working time a Flag may go without an update, and between two looks. */
+  everyMs: number;
+  flags: {
+    /** F<n>. */
+    id: string;
+    openedAt: string;
+    updatedAt: string;
+    /** Not updated for everyMs of working time. */
+    stale: boolean;
+    /** The Tasks it names (T<n>), when all are done or dropped. */
+    finished: { id: string; status: string }[];
+  }[];
+}
+
+/** crd_coordinators.quota_alerted: the quota alerts in force, by `<agent>/<below>/<window>`. */
+export type AlertsInForce = Record<string, { at: string; seq: number; resetsAt: string | null }>;
+
+/** An alert in force, as a record names it. */
+export interface AlertInForce {
+  agent: string;
+  /** The quota's own name, such as seven_day or codex:10080. */
+  window: string;
+  below: number;
+  /** The entry of its quota_alert. */
+  alertSeq: number;
+}
+
+/** A 7-day quota went below a line of the file's `quota_alerts` (clocks/quota-alert.ts). */
+export interface QuotaAlertContent {
+  event: 'quota_alert';
+  agent: string;
+  window: string;
+  /** The whole percentage left; 0: used up. */
+  left: number;
+  below: number;
+  resetsAt: string | null;
+  /** The user's words of the rule. */
+  instructions: string;
+}
+
+/** That quota was reset, or is back at the line. */
+export interface QuotaRecoveredContent extends AlertInForce {
+  event: 'quota_recovered';
+}
+
+/** The user turned the quota alerts on or off. With any in force then, the Router is told too. */
+export interface QuotaAlertsSwitchedContent {
+  event: 'quota_alerts_switched';
+  on: boolean;
+  /** The host's id of the user. */
+  by: string;
+  /** Those that were when they were turned off, and are not any more; turned on: none. */
+  inForce: AlertInForce[];
+}
+
+export type ClockRecordContent =
+  | ReminderDueContent
+  | WorkerStalledContent
+  | WorkerWaitCheckContent
+  | WorkerIdleContent
+  | QuietContent
+  | TaskCheckContent
+  | FlagCheckContent
+  | QuotaAlertContent
+  | QuotaRecoveredContent
+  | QuotaAlertsSwitchedContent;
 
 export function isBuiltinCall(content: unknown): content is RouterBuiltinCallContent {
   return typeof content === 'object' && content !== null && (content as { builtin?: unknown }).builtin === true;

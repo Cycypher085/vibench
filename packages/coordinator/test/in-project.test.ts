@@ -94,8 +94,9 @@ describe('the start of an in-project Router', () => {
     const isolated = await opened('isolated');
     const isolatedPrompt = start(isolated.w, isolated.first).systemPrompt!;
     // The same whole prompt, one section more.
-    expect(payload.systemPrompt!.startsWith(isolatedPrompt.split('\n\n').slice(0, -1).join('\n\n'))).toBe(true);
-    expect(payload.systemPrompt!.length).toBeGreaterThan(isolatedPrompt.length);
+    const [sections, isolatedSections] = [payload.systemPrompt!, isolatedPrompt].map((text) => text.split('\n\n'));
+    expect(sections!.filter((section) => isolatedSections!.includes(section))).toEqual(isolatedSections!);
+    expect(sections).toHaveLength(isolatedSections!.length + 1);
     expect(w.coordinator(id).routerState).toBe('processing');
   });
 });

@@ -1,5 +1,6 @@
 import type { AgentPreset, DeviceCoordinatorPreferenceResponse } from '@/lib/api/types.ts';
 import type { ApiClient } from '@/lib/api/client.ts';
+import type { FakeVersion } from './agent-versions.ts';
 import type { HeldUpload } from './attachments.ts';
 import type { SetupGuide } from '@vibench/http';
 import type { ReloadTarget } from '@/lib/connection/reload.ts';
@@ -8,6 +9,7 @@ import type { VersionPair } from '@/lib/connection/versions.ts';
 
 import type {
   AgentEntry,
+  AgentId,
   AppearanceSettings,
   AuthMethods,
   Category,
@@ -520,6 +522,14 @@ export interface World {
   devicePreference?: DeviceCoordinatorPreferenceResponse;
   /** A device's own model directory, by device id; the others offer `agents`. */
   directories?: Record<string, AgentEntry[]>;
+  /** What a refresh finds on a device, by device id: its directory from then on, for the agent asked. */
+  foundOnRefresh?: Record<string, AgentEntry[]>;
+  /** What GET …/agents/versions adds to the directories, by device and agent. Not named: up to date, with no session running. */
+  agentVersions?: Record<string, Partial<Record<AgentId, FakeVersion>>>;
+  /** How long an update runs; held: until the story ends it (endHeldUpdates). */
+  agentUpdateMs?: number | 'held';
+  /** The updates that fail, by device and agent; the others bring what a refresh finds (foundOnRefresh). */
+  failedUpdates?: Record<string, Partial<Record<AgentId, { output: string; error: ProtocolError }>>>;
   /** Each session's timeline, oldest first. */
   items: Record<string, Item[]>;
   /** The input and result of the Issue sessions' tool calls, by item id. */

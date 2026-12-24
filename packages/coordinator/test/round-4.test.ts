@@ -85,6 +85,10 @@ function seedTask(w: Seam, id: string, facts: Pick<TaskRow, 'n' | 'status' | 'cr
     droppedReason: null,
     createdAt: at,
     updatedAt: at,
+    checkCount: 0,
+    checkAt: null,
+    checkMutedUntil: null,
+    checkMuteReason: null,
   });
 }
 

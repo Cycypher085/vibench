@@ -4,14 +4,17 @@ import type {
   CoordinatorDecision,
   CoordinatorDetail,
   CoordinatorFlag,
+  CoordinatorQuestion,
   CoordinatorTaskVNext,
 } from '../../lib/api/types.ts';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
 import { decisionMark, flagRows, shortSpan, taskLine, taskRows } from '../../lib/coordinator-work.ts';
 import { formatClock, formatFull } from '../../lib/format.ts';
+import { QuestionSection } from './QuestionSection.tsx';
 import { HoverTip } from './HoverTip.tsx';
 import { ArtifactSection } from './Artifacts.tsx';
-import { Ic, Inline, onControl, Rich, Section, TaskIcon } from './parts.tsx';
+import { approvalWords, CutShort, Ic, Inline, Rich, Section, TaskIcon } from './parts.tsx';
+import type { StatusTab } from './StatusDialog.tsx';
 import { type ListToggle, WorkHead } from './WorkHead.tsx';
 
 // The left column of the work page (ui/02-work.md「左栏」): the Coordinator's five components.
@@ -22,10 +25,17 @@ interface Props {
   onRecord: (id: string) => void;
   title: string | null;
   status: CoordinatorDetail['status'];
+  /** Opens it whole, at one of its two tabs; `opener`: the block pressed. */
+  onStatus: (tab: StatusTab, opener: HTMLElement) => void;
   flags: readonly CoordinatorFlag[];
   tasks: readonly CoordinatorTaskVNext[];
   decisions: readonly CoordinatorDecision[];
   artifacts: readonly CoordinatorArtifact[];
+  /** Every one ever asked, by group; none, no section. */
+  questions: readonly CoordinatorQuestion[];
+  /** Opens a group of them (`askedEntry`). */
+  onQuestions: (askedEntry: number) => void;
+  ended: boolean;
   workers: readonly WorkerView[];
   /** Tasks that just changed, drawn with a short flash. */
   fresh: ReadonlySet<number>;
@@ -47,10 +57,14 @@ export function LeftColumn({
   onRecord,
   title,
   status,
+  onStatus,
   flags,
   tasks,
   decisions,
   artifacts,
+  questions,
+  onQuestions,
+  ended,
   workers,
   fresh,
   focusFlag = null,
@@ -132,9 +146,10 @@ export function LeftColumn({
         }}
       >
         <Section title="Status" meta={status.updatedAt ? `${formatClock(status.updatedAt)} 更新` : null}>
-          <StatusBody status={status} workers={workers} onWorker={onWorker} />
+          <StatusBody status={status} workers={workers} onWorker={onWorker} onOpen={onStatus} />
         </Section>
         {openFlags.length > 0 && flagsSection}
+        <QuestionSection {...{ questions, tasks, ended, phone, now }} onGroup={onQuestions} />
         <Section title="Tasks" count={rows.open.length + rows.finished.length} reveal={focusTask}>
           <TaskList
             rows={rows}
@@ -183,43 +198,76 @@ export function LeftColumn({
   );
 }
 
+/** How the Status begins, in two blocks. Either opens it whole (StatusDialog.tsx). */
 function StatusBody({
-  status,
+  status: { goal, summary, next },
   workers,
   onWorker,
+  onOpen,
 }: {
   status: CoordinatorDetail['status'];
   workers: readonly WorkerView[];
   onWorker: (name: string) => void;
+  onOpen: Props['onStatus'];
 }) {
-  const [full, setFull] = useState(false);
-  if (!status.goal && !status.summary && !status.next)
-    return <p className="sec-empty">Coordinator 写了 Status 会出现在这里</p>;
+  if (!goal && !summary && !next) return <p className="sec-empty">Coordinator 写了 Status 会出现在这里</p>;
+  const markdown = (title: string, text: string) => (
+    <>
+      <p className="lbl">{title}</p>
+      <div className="st-md st-cut">
+        <Rich text={text} workers={workers} onWorker={onWorker} />
+      </div>
+    </>
+  );
   return (
-    <div className="st">
-      {status.goal ? (
-        <p className="st-goal">
-          <Inline text={status.goal} workers={workers} onWorker={onWorker} />
-        </p>
-      ) : null}
-      {status.summary ? (
-        <div
-          className={`st-sum st-md${full ? '' : ' clamp'}`}
-          onClick={(event) => {
-            if (!onControl(event.target)) setFull(!full);
-          }}
-        >
-          <Rich text={status.summary} workers={workers} onWorker={onWorker} />
-        </div>
-      ) : null}
-      {status.next ? (
-        <div className="st-next">
-          <p className="lbl">下一步</p>
-          <div className="st-md">
-            <Rich text={status.next} workers={workers} onWorker={onWorker} />
-          </div>
-        </div>
-      ) : null}
+    <CutShort value>
+      <div className="st">
+        {goal || summary ? (
+          <StatusPart
+            title={[goal && '目标', summary && '进展'].filter(Boolean).join('和')}
+            onOpen={(opener) => onOpen('summary', opener)}
+          >
+            {goal ? (
+              <>
+                <p className="lbl">目标</p>
+                <p className="st-goal st-cut">
+                  <Inline text={goal} workers={workers} onWorker={onWorker} />
+                </p>
+              </>
+            ) : null}
+            {summary ? markdown('进展', summary) : null}
+          </StatusPart>
+        ) : null}
+        {next ? (
+          <StatusPart title="下一步" onOpen={(opener) => onOpen('next', opener)}>
+            {markdown('下一步', next)}
+          </StatusPart>
+        ) : null}
+      </div>
+    </CutShort>
+  );
+}
+
+/** The button lies under the words, which let the mouse through: a number or a name in them is still its own. */
+function StatusPart({
+  title,
+  onOpen,
+  children,
+}: {
+  title: string;
+  onOpen: (opener: HTMLElement) => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="st-part">
+      <button
+        type="button"
+        className="st-hit"
+        aria-haspopup="dialog"
+        aria-label={`${title}，看全文`}
+        onClick={(event) => onOpen(event.currentTarget)}
+      />
+      {children}
     </div>
   );
 }
@@ -271,6 +319,12 @@ function TaskList({
             <span className="id">T{task.n}</span>
             {task.title}
           </span>
+          {task.approval && (
+            <span className="mt-1 flex flex-wrap gap-1">
+              <span className="achip [overflow-wrap:anywhere]">{approvalWords(task.approval)}</span>
+              {task.approval.staleSince !== null && <span className="amber text-xs">认可之后又有改动</span>}
+            </span>
+          )}
           {blockedBy !== null || second ? (
             <span className="t2">
               {blockedBy !== null ? (

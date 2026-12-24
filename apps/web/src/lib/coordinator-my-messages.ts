@@ -1,10 +1,14 @@
 import type { CoordinatorQuestion } from './api/types.ts';
+import { pointedComments } from './coordinator-annotations.ts';
 import { answerLines, answerRange, questionNumber } from './coordinator-question.ts';
+import { dealtLine } from './coordinator-reviews.ts';
+import { quotedMessages, REPLY_UNREAD, replyLabel, replyTo } from './coordinator-refs.ts';
 import { isCancelled, sentDirectTo, talkedInSession, type ThreadEntry } from './coordinator-thread.ts';
 import { firstMessage } from './deck-work.ts';
 
-// 「我的消息」 (kb/docs/coordinator/ui/02-work.md「跳到我的消息」): what the user said in the Thread and the
-// answers they gave, among the entries read so far. The rail on the desktop and the list share it.
+// 「我的消息」 (kb/docs/coordinator/ui/02-work.md「搜索消息」): what the user said in the Thread and the answers they
+// gave, among the entries read so far, for the rail on the desktop. The Server's search has the same rule over the
+// whole Thread (packages/coordinator/src/search.ts), held to this one by coordinator-fake-contract.test.ts.
 
 export interface MyMessage {
   seq: number;
@@ -18,6 +22,10 @@ export interface MyMessage {
   files: number;
   /** The Worker the words went straight to. */
   to: string | null;
+  /** What the words replied to, 「回复 search-cli」; null for words that replied to none. */
+  reply: string | null;
+  /** What was done with files, 「LGTM A5-1，给 A3-2 提了 3 条意见」; null for nothing. */
+  reviewed: string | null;
 }
 
 /** Said by the user to the Thread: not cancelled, not a command, not talked in a Worker's session. */
@@ -42,6 +50,12 @@ export function myMessages(
   questions: readonly CoordinatorQuestion[] = [],
 ): MyMessage[] {
   const seen = new Set<number>();
+  const quoted = quotedMessages(entries);
+  const replied = (entry: ThreadEntry) => {
+    const seq = replyTo(entry);
+    if (seq === null) return null;
+    return quoted[seq] ? replyLabel(quoted[seq]) : REPLY_UNREAD;
+  };
   return [...entries]
     .sort((a, b) => a.seq - b.seq)
     .filter((entry) => mine(entry) && !seen.has(entry.seq) && seen.add(entry.seq))
@@ -57,38 +71,27 @@ export function myMessages(
         range: answer ? answerRange(entry.links) || null : null,
         files: entry.attachments?.length ?? 0,
         to: sentDirectTo(entry),
+        reply: replied(entry),
+        reviewed:
+          dealtLine((entry.kind === 'user.message' && entry.content.review) || [], pointedComments(entry)) || null,
       };
     });
 }
 
-/** What the list writes under a message: what it answered, its files, whom it went straight to. */
-export function mineNote(item: MyMessage): string {
+/** What a note is made of. A search result knows less of what the words point at than the entry does. */
+type MineNoted = Pick<MyMessage, 'range' | 'files' | 'to'> & Partial<Pick<MyMessage, 'reply' | 'reviewed'>>;
+
+/** What is said under a message: what it answered, replied to or did with files, its attachments, whom it went straight to. */
+export function mineNote(item: MineNoted): string {
   return [
     item.range ? `回答 ${item.range}` : '',
+    item.reply ?? '',
+    item.reviewed ?? '',
     item.files > 0 ? `${item.files} 个附件` : '',
     item.to ? `直接发给了 ${item.to}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
-}
-
-/** A message found, with where in its text each hit is, `[start, end)`. */
-export interface MineFound {
-  item: MyMessage;
-  hits: [number, number][];
-}
-
-/** The messages whose text or note holds `query`, any case. A blank query finds them all, marking nothing. */
-export function findMine(list: readonly MyMessage[], query: string): MineFound[] {
-  const wanted = query.trim().toLowerCase();
-  if (!wanted) return list.map((item) => ({ item, hits: [] }));
-  return list.flatMap((item) => {
-    const text = item.text.toLowerCase();
-    const hits: [number, number][] = [];
-    for (let at = text.indexOf(wanted); at >= 0; at = text.indexOf(wanted, at + wanted.length))
-      hits.push([at, at + wanted.length]);
-    return hits.length > 0 || mineNote(item).toLowerCase().includes(wanted) ? [{ item, hits }] : [];
-  });
 }
 
 /**

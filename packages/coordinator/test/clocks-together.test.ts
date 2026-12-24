@@ -4,7 +4,7 @@ import { type ClockRecord, clockStory, MIN, tally } from './support/clock-story.
 import { ScriptedRouter } from './support/scripted-router.ts';
 import { seam, type WorldOptions } from './support/world.ts';
 
-// The five clocks together after a long stop (kb/plans/coordinator/clocks-and-recovery.md「实施步骤」B5;
+// The clocks together after a long stop (kb/plans/coordinator/clocks-and-recovery.md「实施步骤」B5;
 // criterion 18): each clock makes at most one record for each thing, the next counted from then; only
 // reminders are owed, the ones due in between in one record. The pace of tick is clock-pace.test.ts.
 
@@ -55,6 +55,10 @@ describe('the clocks after a long stop (criterion 18)', () => {
       [`question_reminder ${story.busy}`]: 1,
       quiet: 1,
       [`quiet ${story.still}`]: 1,
+      // slow has T1 in its turn, so only the two nobody has.
+      task_check: 2,
+      [`task_check ${story.still} T1`]: 1,
+      [`task_check ${story.still} T2`]: 1,
     });
     // Both reminders due while it was down, in one record.
     expect(first.find((r) => r.kind === 'reminder_due')!.detail).toBe('R1,R2');
@@ -112,6 +116,9 @@ describe('the clocks after a long stop (criterion 18)', () => {
         ['quiet', story.still, '2'],
         ['reminder_due', story.busy, 'R1,R2'],
         ['worker_stalled', 'slow', 'silent:2026-12-01T10:00:00.000Z'],
+        // Not due before the stop, so for the first time.
+        ['task_check', `${story.still} T1`, '1'],
+        ['task_check', `${story.still} T2`, '1'],
       ].sort(),
     );
     // Each next one from the tick it came back on: the stall at its line times two to its count (2).
@@ -167,5 +174,9 @@ describe('the clocks after a long stop (criterion 18)', () => {
     within(notedAgain! - noted!, 2 * 10 * MIN, 2 * 10 * MIN + MIN);
     expect(at('worker_stalled')).toEqual([]);
     expect(at('reminder_due')).toEqual([]);
+    // Every Task nobody works on now (slow was stopped), counting from the reopen, not from two days ago.
+    const checked = after.filter((r) => r.kind === 'task_check');
+    expect(checked.map((r) => r.about).sort()).toEqual([`${story.busy} T1`, `${story.still} T1`, `${story.still} T2`].sort());
+    for (const r of checked) within(Date.parse(r.at) - reopened, 20 * MIN, 20 * MIN + MIN);
   });
 });

@@ -13,13 +13,16 @@ import {
 import { AtSign } from 'lucide-react';
 import type { ExtraProps, Options } from 'react-markdown';
 import Markdown from '../../components/Markdown.tsx';
-import { useIssues } from '@/app/queries.ts';
+import { Image } from '../../components/Prose.tsx';
+import { ExternalLink } from '../timeline/parts.tsx';
+import { useIssueRefs } from '@/app/queries.ts';
 import { IssueProject, OpenIssueDialog, type OpenIssue } from './open-issue.ts';
 import { HoverAction, HoverTip } from './HoverTip.tsx';
-import type { CoordinatorArtifact, CoordinatorTaskVNext } from '../../lib/api/types.ts';
+import type { CoordinatorArtifact, CoordinatorReview, CoordinatorTaskVNext } from '../../lib/api/types.ts';
+import type { AnnotationDraft, TakenBack } from '../../lib/coordinator-annotations.ts';
 import { namedArtifact, parseArtifactId } from '../../lib/coordinator-artifacts.ts';
 import { rehypeRefs } from '../../lib/coordinator-markdown.ts';
-import { inlineTokens } from '../../lib/coordinator-thread.ts';
+import { inlineTokens, type ThreadEntry } from '../../lib/coordinator-thread.ts';
 import { redrawn } from '../../lib/redraws.ts';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
 import { stateWords, workerFacts, workerKey } from '../../lib/coordinator-work.ts';
@@ -50,6 +53,16 @@ export function TaskIcon({ task }: { task: CoordinatorTaskVNext }) {
   );
 }
 
+export function approvalWords({ kind, by }: NonNullable<CoordinatorTaskVNext['approval']>) {
+  const label = {
+    independent: '独立验证',
+    self: '实现者自己验的',
+    user: '你认可的',
+    coordinator: 'Coordinator 标的',
+  }[kind];
+  return by ? label + ' · ' + by : label;
+}
+
 export function taskWords(status: string): string {
   return TASK_WORDS[status] ?? status;
 }
@@ -60,18 +73,40 @@ interface RichProps {
   onWorker?: (name: string) => void;
 }
 
-/** Takes the user to a Question's answer card: wherever `Q2` is written, it can be followed. */
+/** Opens one Question, wherever `Q2` is written: the answer panel while it can be answered, else all there is of it. */
 export const GoQuestion = createContext<((n: number) => void) | null>(null);
+
+/** Takes the user to where a Question was asked: the answer panel while its group can be answered, else its card. */
+export const GoAsked = createContext<((n: number) => void) | null>(null);
+
+/** What was done with a version (`A3-2`) and is not sent, in this browser. */
+export interface UnsentAnnotations {
+  draft: (artifact: string) => AnnotationDraft;
+  /** What of that is back from a message that was cancelled. */
+  back: (entry: ThreadEntry) => TakenBack;
+  subscribe: (listener: () => void) => () => void;
+}
 
 /** The Coordinator's Artifacts, and what opens one in the viewer. */
 export interface ArtifactAccess {
   list: readonly CoordinatorArtifact[];
-  /** Opens this version; `among` is the group it is stepped through, every file without. Absent without a viewer. */
-  open?: (artifact: CoordinatorArtifact, among?: readonly CoordinatorArtifact[]) => void;
+  /**
+   * Opens this version; `among` is the group it is stepped through, every file without. `focus`: with its
+   * comments beside it, at those of a message when it names one. One that waits to be reviewed opens with those the
+   * user was asked to look at together with it. Absent without a viewer.
+   */
+  open?: (
+    artifact: CoordinatorArtifact,
+    among?: readonly CoordinatorArtifact[],
+    focus?: { entry?: number },
+  ) => void;
+  unsent?: UnsentAnnotations;
+  /** Where each file the user was asked to review stands. */
+  reviews: readonly CoordinatorReview[];
 }
 
 /** For the tags and the `A3-1`s deep in the columns: wherever an Artifact is named, it can be opened. */
-export const Artifacts = createContext<ArtifactAccess>({ list: [] });
+export const Artifacts = createContext<ArtifactAccess>({ list: [], reviews: [] });
 
 /**
  * A section of the left column under its small heading, which folds it. `aside` stands at the
@@ -86,7 +121,8 @@ export function Section({
   children,
 }: {
   title: string;
-  count?: number;
+  /** How many, in words where a number alone would not say of what. */
+  count?: number | string;
   meta?: string | null;
   aside?: ReactNode;
   /** The row in it the user is taken to: a folded section opens for it. */
@@ -153,7 +189,7 @@ export function WorkerRef({ name, workers, onWorker }: { name: string } & Omit<R
   const worker = (useContext(LiveWorkers) ?? workers).find((each) => each.name === name);
   return (
     <WorkerHint worker={worker}>
-      <button type="button" className="wref" onClick={() => onWorker?.(name)}>
+      <button type="button" className="wref" tabIndex={useTabStop()} onClick={() => onWorker?.(name)}>
         {worker ? <WorkerIcon worker={worker} /> : null}
         <span data-wc={worker?.color}>{name}</span>
       </button>
@@ -275,31 +311,52 @@ export function NamedWords({ text, workers, onWorker }: RichProps) {
   );
 }
 
+/** What a short ID says on hover. `when`: a line of its own under it; `waits`: it waits for the user. */
+export interface Preview {
+  title: string;
+  summary: string;
+  when?: string;
+  waits?: boolean;
+}
+
+/** Tasks, Flags, Decisions and Questions by their short ID; `open` is for the first three. */
 export const RecordLinks = createContext<{
   phone: boolean;
   open: (id: string) => void;
-  previews: ReadonlyMap<string, { title: string; summary: string }>;
+  previews: ReadonlyMap<string, Preview>;
 } | null>(null);
 
+/**
+ * Words drawn cut short: a reference in them may be out of sight, so the keyboard does not stop at any. They are
+ * reached where the words are whole.
+ */
+export const CutShort = createContext(false);
+const useTabStop = () => (useContext(CutShort) ? -1 : undefined);
+
 /** Both inline text and Markdown go through here. Leave unknown IDs as ordinary text. */
-function ShortRef({ id }: { id: string }) {
+export function ShortRef({ id }: { id: string }) {
   const goQuestion = useContext(GoQuestion);
   const { list, open } = useContext(Artifacts);
   const records = useContext(RecordLinks);
   const project = useContext(IssueProject);
   const showIssue = useContext(OpenIssueDialog);
+  const tabIndex = useTabStop();
   if (id.startsWith('#'))
     return project && showIssue ? (
       <IssueRef id={id} project={project} phone={!!records?.phone} open={showIssue} />
     ) : (
       <>{id}</>
     );
-  if (id.startsWith('Q') && goQuestion)
+  if (id.startsWith('Q') && goQuestion) {
+    const go = () => goQuestion(Number(id.slice(1)));
+    const asked = records?.previews.get(id);
+    if (records && asked) return <PreviewRef id={id} preview={asked} phone={records.phone} onOpen={go} />;
     return (
-      <button type="button" className="ref" onClick={() => goQuestion(Number(id.slice(1)))}>
+      <button type="button" className="ref" tabIndex={tabIndex} onClick={go}>
         {id}
       </button>
     );
+  }
   const isArtifact = parseArtifactId(id) !== null;
   if (isArtifact) {
     // `A4` is also a paper size: only what names an Artifact there is reads as a reference.
@@ -307,7 +364,13 @@ function ShortRef({ id }: { id: string }) {
     if (!artifact) return <>{id}</>;
     if (open)
       return (
-        <button type="button" className="ref" aria-label={`查看 ${id}`} onClick={() => open(artifact)}>
+        <button
+          type="button"
+          className="ref"
+          tabIndex={tabIndex}
+          aria-label={`查看 ${id}`}
+          onClick={() => open(artifact)}
+        >
           {id}
         </button>
       );
@@ -320,13 +383,13 @@ function ShortRef({ id }: { id: string }) {
 
 function IssueRef({ id, project, phone, open }: { id: string; project: string; phone: boolean; open: OpenIssue }) {
   const n = Number(id.slice(1));
-  const issue = useIssues(project).data?.find((row) => row.number === n);
+  const issue = useIssueRefs(project).data?.find((row) => row.number === n);
   if (!issue) return <>{id}</>;
   return (
     <PreviewRef
       id={id}
       phone={phone}
-      preview={{ title: issue.title, summary: issue.description }}
+      preview={{ title: issue.title, summary: issue.summary }}
       onOpen={(opener) => open(n, opener)}
     />
   );
@@ -339,7 +402,7 @@ function PreviewRef({
   onOpen,
 }: {
   id: string;
-  preview: { title: string; summary: string };
+  preview: Preview;
   phone: boolean;
   onOpen: (opener: HTMLElement) => void;
 }) {
@@ -347,6 +410,7 @@ function PreviewRef({
     <button
       type="button"
       className="ref record-ref"
+      tabIndex={useTabStop()}
       aria-label={`查看 ${id}`}
       aria-haspopup="dialog"
       onClick={(event) => {
@@ -365,7 +429,10 @@ function PreviewRef({
           <strong className="line-clamp-2">
             {id} · {preview.title}
           </strong>
-          {preview.summary && <span className="mt-1 line-clamp-3 opacity-80">{preview.summary}</span>}
+          {preview.summary && (
+            <span className={`mt-1 line-clamp-3 ${preview.waits ? 'tip-waits' : 'opacity-80'}`}>{preview.summary}</span>
+          )}
+          {preview.when && <span className="tip-when">{preview.when}</span>}
         </span>
       }
     >
@@ -418,12 +485,11 @@ function Table({ node: _, ...props }: ComponentProps<'table'> & ExtraProps) {
   );
 }
 
-/** What an agent wrote does not make the page fetch: an image is read as its description. */
-function Image({ alt }: ComponentProps<'img'> & ExtraProps) {
-  return <>{alt}</>;
+function Link({ node: _, ...props }: ComponentProps<'a'> & ExtraProps) {
+  return <ExternalLink {...props} tabIndex={useTabStop()} />;
 }
 
-const DRAWN = { span: Span, table: Table, img: Image };
+const DRAWN = { a: Link, span: Span, table: Table, img: Image };
 
 /** Whether a click on the words is for something in them, a reference or a link, and not for the words themselves. */
 export function onControl(target: EventTarget): boolean {

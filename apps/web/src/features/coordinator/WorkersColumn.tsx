@@ -9,7 +9,13 @@ import {
   useState,
 } from 'react';
 import { Maximize2, Minimize2, Pin, X } from 'lucide-react';
-import type { CoordinatorQuestion, CoordinatorTaskVNext, Item, ToolCallItem } from '../../lib/api/types.ts';
+import type {
+  CoordinatorQuestion,
+  CoordinatorTaskVNext,
+  Item,
+  SessionRetry,
+  ToolCallItem,
+} from '../../lib/api/types.ts';
 import {
   type BackgroundWait,
   backgroundWait,
@@ -26,11 +32,14 @@ import {
   workerLine,
   workerFailingNote,
   workerModel,
+  workerRetry,
   workerStalled,
   workerInfoLine,
   workerTasks,
 } from '../../lib/coordinator-work.ts';
 import { commandFailure } from '../../lib/coordinator-error.ts';
+import { inFlight, landing } from '../../lib/coordinator-outbox.ts';
+import { waitingFiles, workerReview } from '../../lib/coordinator-reviews.ts';
 import type { DraftStore } from '../../lib/coordinator-draft.ts';
 import {
   takeoverRow,
@@ -56,12 +65,14 @@ import { dayLabel, formatSpan } from '../../lib/format.ts';
 import { useFollowEnd } from '../workbench/use-follow-end.ts';
 import { type QuestionGroup, questionGroups, workerQuestionCards } from '../../lib/coordinator-question.ts';
 import { HoverTip } from './HoverTip.tsx';
-import { Ic, Rich, TaskIcon, taskWords, WorkerIcon, WorkerName } from './parts.tsx';
+import { RetryLine } from './RetryLine.tsx';
+import { Artifacts, Ic, Rich, TaskIcon, taskWords, WorkerIcon, WorkerName } from './parts.tsx';
 import { GroupCard } from './QuestionCard.tsx';
 import { useScrollAnchor } from './use-scroll-anchor.ts';
 import { WorkerSteps, StepDetails } from './WorkerSteps.tsx';
 import { WorkerComposer } from './WorkerComposer.tsx';
-import { useDraft } from './use-draft-store.ts';
+import { Pictures } from './MessageFiles.tsx';
+import { PendingNote, PendingSaid, showPending, useOutgoing, useOwnPictures } from './PendingSaid.tsx';
 
 // The Workers column (ui/03-workers.md): the list grouped by whose turn it is, or one Worker's
 // session in its place, same width. In the session the user talks with the Worker at its foot, hands
@@ -85,8 +96,8 @@ export interface WorkerTalk {
   onCompose: (name: string) => () => void;
   /** Files can go with the words to a Worker; without it its input takes words only. */
   attachments?: boolean;
-  /** Sends that Worker's draft in its session, reactivating an archived one. */
-  onSend: (name: string, reactivate: boolean) => Promise<unknown>;
+  /** Sends that Worker's draft in its session, reactivating an archived one: from then on it is on its way (PendingSaid.tsx). */
+  onSend: (name: string, reactivate: boolean) => void;
   offer: boolean;
   onDismiss: (name: string) => void;
   onTakeOver: (name: string) => Promise<unknown>;
@@ -318,6 +329,8 @@ function WorkerList({
   // Untouched it follows whether Archived is the only group; once tapped it follows the user.
   const [archivedTapped, setArchivedTapped] = useState<boolean | null>(null);
   const groups = workerGroups(workers);
+  const { reviews, list } = useContext(Artifacts);
+  const files = waitingFiles(reviews, list);
   const archivedOpen = archivedTapped ?? groups.every((group) => group.key === 'archived');
   if (groups.length === 0)
     return (
@@ -352,13 +365,14 @@ function WorkerList({
             {folded ? null : (
               <div className="rows">
                 {group.workers.map((worker) => {
-                  const line = workerLine(worker, { tasks, questions, now });
+                  const review = workerReview(worker.name, files)?.words;
+                  const line = workerLine(worker, { tasks, questions, review, now });
                   const stalled = workerStalled(worker);
                   const mark = stalled ? <span className="amber stall">停滞</span> : null;
                   const hands = workerTasks(worker.name, tasks);
                   const { model, effort } = workerModel(worker);
                   return (
-                    <div key={worker.name}>
+                    <div key={worker.name} className={group.key === 'archived' ? 'wk-past' : undefined}>
                       <div className="wrow">
                         <button type="button" className="row w" onClick={() => onOpen(worker.name)}>
                           <span className="ico">
@@ -382,6 +396,10 @@ function WorkerList({
                             ) : line && 'words' in line ? (
                               <span className="t2">
                                 <Wait wait={line} />
+                              </span>
+                            ) : line && 'retrying' in line ? (
+                              <span className="t2">
+                                <RetryLine retry={line.retrying} />
                               </span>
                             ) : workerKey(worker) === 'working' ? (
                               <span className="worker-progress">
@@ -525,6 +543,22 @@ function WorkerSession({
   const current = pastSessionTarget(worker, session.sessionId);
   // Words go into the session it has now: they wait at the foot of that one only.
   const unsent = current === null && session.items !== null ? cancelledRows(unsentTalk(entries, worker.name)) : [];
+  // Those on their way after them, until the timeline has them: the host has the words some 30 ms before, longer
+  // when the session is resumed first, and long before while the device is away.
+  const { sendKey, rows: outgoing, outbox } = useOutgoing(worker.name);
+  const sent = useMemo(() => {
+    if (current !== null) return { pending: [], landed: [], passed: null };
+    const { landed, hidden, passed } = landing(
+      outgoing,
+      { sessionId: session.sessionId ?? '', items: session.items, hasOlder: session.hasOlder },
+      entries,
+    );
+    const away = new Set([...landed, ...hidden]);
+    return { landed, passed, pending: outgoing.filter((row) => !away.has(row.sendId)) };
+  }, [current, outgoing, session.sessionId, session.items, session.hasOlder, entries]);
+  const { pending, landed, passed } = sent;
+  useEffect(() => outbox?.drop(sendKey, landed, passed), [outbox, sendKey, landed, passed]);
+  const field = useRef<HTMLTextAreaElement>(null);
   const cancelFailure = useContext(CancelMessages)?.failure;
   const progress =
     phone && current === null && !worker.takeover && handBackProgress(worker.name, entries, blocks, session.items);
@@ -547,7 +581,7 @@ function WorkerSession({
   const recoveryError = providerErrorWords(recovery?.error?.code, SIGNAL_BOX_AGENTS);
   const scroll = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const { hold, following } = useFollowEnd(scroll, content, {
+  const { hold, following, end } = useFollowEnd(scroll, content, {
     loaded: items !== null,
     lastId: items?.at(-1)?.id,
     ownLast: false,
@@ -722,7 +756,7 @@ function WorkerSession({
                   正在读 session
                 </p>
               )
-            ) : turns.length === 0 && asked.length === 0 ? (
+            ) : turns.length === 0 && asked.length === 0 && pending.length === 0 ? (
               <p className="wnote">还没有内容</p>
             ) : null}
             {turns.map((turn) => {
@@ -740,6 +774,7 @@ function WorkerSession({
                   <Turn
                     turn={turn}
                     live={workerKey(worker) === 'working' && turn === turns.at(-1)}
+                    retrying={current === null ? workerRetry(worker) : null}
                     workers={workers}
                     onWorker={onWorker}
                   />
@@ -755,6 +790,7 @@ function WorkerSession({
                 </CancelledLine>
               ),
             )}
+            <PendingSaid rows={pending} sendKey={sendKey} field={field} takenOver={!!worker.takeover} />
             {cancelFailure && current === null ? (
               <p className="wd-err" role="alert">
                 {cancelFailure}
@@ -794,6 +830,20 @@ function WorkerSession({
       ) : talk && !paneled ? (
         <WorkerComposer
           phone={phone}
+          field={field}
+          note={
+            <PendingNote
+              rows={pending}
+              drawn
+              scroll={scroll}
+              onShow={(sendId) => {
+                end();
+                if (!showPending(scroll.current, sendId)) return;
+                hold();
+                moved();
+              }}
+            />
+          }
           worker={worker}
           drafts={talk.drafts}
           draftKey={talk.draftKey(worker.name)}
@@ -817,14 +867,17 @@ function WorkerSession({
 function UnsentWords({ entry }: { entry: ThreadEntry }) {
   const text = entry.kind === 'user.message' ? entry.content.text : '';
   const held = heldWords(entry);
+  const pictures = useOwnPictures(entry.sendId);
   return (
     <div className="ub-wrap" data-anchor={`unsent-${entry.seq}`}>
-      <SentMessage
-        text={text}
-        at={entry.at}
-        files={entry.attachments}
-        preview={entry.truncated ? entry.seq : undefined}
-      />
+      <Pictures.Provider value={pictures}>
+        <SentMessage
+          text={text}
+          at={entry.at}
+          files={entry.attachments}
+          preview={entry.truncated ? entry.seq : undefined}
+        />
+      </Pictures.Provider>
       {held ? (
         <span
           role="status"
@@ -863,8 +916,9 @@ function TakeoverControls({
   };
   const offer = 'detail' in row && row.detail;
   const taken = row.action === '交回';
-  const draft = useDraft(talk.drafts, talk.draftKey(name));
-  const busy = talk.busy || (taken && draft.sending !== null);
+  // What was said while it is taken over goes first: handed back meanwhile, it would be refused.
+  const { rows } = useOutgoing(name);
+  const busy = talk.busy || (taken && inFlight(rows));
   return (
     <div className="wd-talk" data-choosing={choosing || undefined} data-handback={taken || undefined}>
       {choosing ? (
@@ -922,12 +976,15 @@ function TakeoverControls({
 function Turn({
   turn,
   live,
+  retrying,
   workers,
   onWorker,
 }: {
   turn: SessionTurn;
   /** It is working now: an unfinished turn shows its step and 「工作中」. */
   live: boolean;
+  /** The session looked at tries the model again: said in place of 「工作中」. */
+  retrying: SessionRetry | null;
   workers: readonly WorkerView[];
   onWorker: (name: string) => void;
 }) {
@@ -970,7 +1027,7 @@ function Turn({
             <i />
             <i />
           </span>
-          <span>工作中</span>
+          {retrying ? <RetryLine retry={retrying} /> : <span>工作中</span>}
         </div>
       ) : null}
     </>

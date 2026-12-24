@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, lt, lte, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, lt, lte, max, min, ne, not, notExists, notInArray, or, sql } from 'drizzle-orm';
 import type {
   AgentId,
   CommandPayload,
@@ -29,6 +29,7 @@ import {
 } from '../host.ts';
 import { ANY_OWNER } from '../outbox.ts';
 import {
+  among,
   currentTurn,
   interruptOutcome,
   inputsUnhandled,
@@ -37,7 +38,9 @@ import {
   readInputText,
   readItem,
   readSession,
-  toState,
+  readSessions,
+  saidQuery,
+  toStates,
 } from '../reads.ts';
 import type { RunnerResult } from '../runner.ts';
 import type { ItemRow, SessionRow } from '../schema.ts';
@@ -56,9 +59,11 @@ import type {
   RequestReply,
   SessionChange,
   SessionError,
+  SessionState,
   SessionsEvent,
 } from '../types.ts';
 import type { RequestBody } from '../items.ts';
+import { readSeen } from '../seen.ts';
 import { waitOf } from '../wait.ts';
 import { itemRowProblem, reportProblem, sessionRowProblem } from './check.ts';
 import {
@@ -263,12 +268,19 @@ function wireOptions(options: OpenOptions): WireOptions {
   return Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined)) as WireOptions;
 }
 
-/** Rows compared column by column, in the table's order. */
-function sameRow(a: Row | undefined, b: Row): boolean {
+/** Rows compared column by column, in the table's order; except: the columns left out. */
+function sameRow(a: Row | undefined, b: Row, except?: ReadonlySet<string>): boolean {
   if (!a) return false;
-  for (const key of Object.keys(b)) if (JSON.stringify(a[key] ?? null) !== JSON.stringify(b[key] ?? null)) return false;
+  for (const key of Object.keys(b))
+    if (!except?.has(key) && JSON.stringify(a[key] ?? null) !== JSON.stringify(b[key] ?? null)) return false;
   return true;
 }
+
+/**
+ * The columns every event of the Agent moves and nothing shows. Named here rather than the ones that show: a column
+ * added later counts as a change until somebody says otherwise.
+ */
+const COUNTERS: ReadonlySet<string> = new Set(['lastSeq', 'updatedAt'] satisfies (keyof SessionRow)[]);
 
 const replicaItemOf = (tx: Tx, sessionId: string, inputId: string) =>
   tx
@@ -276,6 +288,25 @@ const replicaItemOf = (tx: Tx, sessionId: string, inputId: string) =>
     .from(asReplicaItems)
     .where(and(eq(asReplicaItems.sessionId, sessionId), eq(asReplicaItems.inputUuid, inputId)))
     .get();
+
+/** A send whose input the device has not shown yet: pending, on its way or answered, no item of it in the replica. */
+const sendNotShown = (tx: Tx) =>
+  and(
+    eq(asCommands.kind, 'send'),
+    inArray(asCommands.state, ['pending', 'sent', 'done']),
+    notExists(
+      tx
+        .select({ id: asReplicaItems.id })
+        .from(asReplicaItems)
+        .where(and(eq(asReplicaItems.sessionId, asCommands.sessionId), eq(asReplicaItems.inputUuid, asCommands.key))),
+    ),
+  );
+
+/** A command that says whether the session is to run or to stop (lastWord). */
+const WORD = and(
+  inArray(asCommands.kind, ['open', 'send', 'stop', 'answer', 'compact']),
+  ne(asCommands.state, 'failed'),
+);
 
 /** Reads pending inputs from the replica and commands in the caller’s database or transaction. */
 export function readProxyPendingInputs(tx: Tx, sessionId: string): PendingInput[] {
@@ -364,13 +395,7 @@ export function createSessionsProxy(host: SessionsProxyHost): SessionsProxy {
     tx
       .select()
       .from(asCommands)
-      .where(
-        and(
-          eq(asCommands.sessionId, sessionId),
-          inArray(asCommands.kind, ['open', 'send', 'stop', 'answer', 'compact']),
-          ne(asCommands.state, 'failed'),
-        ),
-      )
+      .where(and(eq(asCommands.sessionId, sessionId), WORD))
       .orderBy(desc(asCommands.id))
       .limit(1)
       .get();
@@ -382,16 +407,9 @@ export function createSessionsProxy(host: SessionsProxyHost): SessionsProxy {
     tx
       .select()
       .from(asCommands)
-      .where(
-        and(
-          eq(asCommands.sessionId, sessionId),
-          eq(asCommands.kind, 'send'),
-          inArray(asCommands.state, ['pending', 'sent', 'done']),
-        ),
-      )
+      .where(and(eq(asCommands.sessionId, sessionId), sendNotShown(tx)))
       .orderBy(asc(asCommands.id))
-      .all()
-      .filter((command) => !replicaItemOf(tx, sessionId, command.key));
+      .all();
 
   // ---- events: the device's and the proxy's own, handed to the users as the package hands its own ----
 
@@ -465,7 +483,8 @@ export function createSessionsProxy(host: SessionsProxyHost): SessionsProxy {
     });
   };
 
-  const notify = (sessionId: string, created: number[] = [], updated: number[] = []) => {
+  /** session: whether the session itself may have changed (SessionChange.session). */
+  const notify = (sessionId: string, created: number[] = [], updated: number[] = [], session = true) => {
     if (closed) return;
     const row = replicaRow(db, sessionId);
     if (!row) return;
@@ -474,7 +493,7 @@ export function createSessionsProxy(host: SessionsProxyHost): SessionsProxy {
       owner: row.owner,
       created: [...new Set(created)],
       updated: [...new Set(updated)].filter((id) => !created.includes(id)),
-      session: true,
+      session,
     };
     for (const listener of changeListeners) {
       try {
@@ -1117,6 +1136,8 @@ export function createSessionsProxy(host: SessionsProxyHost): SessionsProxy {
     const balances: CredentialBalanceChange[] = [];
     const now = iso();
     let lost = false;
+    // A whole push also goes over the commands, and the first frame makes the session the device's: both may show.
+    let shows = frame.full === true || sync.origin !== 'device';
     db.transaction((tx) => {
       const items = frame.items as Row[];
       if (frame.full) replace(tx, sessionId, frame.after ?? 0, items, frame.last, out);
@@ -1145,7 +1166,9 @@ export function createSessionsProxy(host: SessionsProxyHost): SessionsProxy {
         return;
       }
       const session = frame.session as Row;
-      if (!sameRow(replicaRow(tx, sessionId) as Row | undefined, session)) {
+      const old = replicaRow(tx, sessionId) as Row | undefined;
+      shows ||= !sameRow(old, session, COUNTERS);
+      if (!sameRow(old, session)) {
         tx.delete(asReplicaSessions).where(eq(asReplicaSessions.id, sessionId)).run();
         tx.insert(asReplicaSessions)
           .values(session as never)
@@ -1209,7 +1232,8 @@ export function createSessionsProxy(host: SessionsProxyHost): SessionsProxy {
     }
     for (const change of balances) host.credentialBalance?.(change, sessionId);
     reply();
-    notify(sessionId, out.created, out.updated);
+    // What a session is doing is read from its items too (the inputs not handled, the requests).
+    notify(sessionId, out.created, out.updated, shows || out.created.length > 0 || out.updated.length > 0);
     deliverSoon();
     pump(sessionId);
   };
@@ -1268,6 +1292,13 @@ export function createSessionsProxy(host: SessionsProxyHost): SessionsProxy {
         touched.add(sessionId);
       }
             for (const sync of sessionsOn(tx, deviceId)) if (confirm(tx, sync.sessionId, now)) touched.add(sync.sessionId);
+      // Its replaying is over now, which no frame says: told while it lasted, the screens show the session unseen.
+      for (const { id } of tx
+        .select({ id: asReplicaSessions.id })
+        .from(asReplicaSessions)
+        .where(and(eq(asReplicaSessions.deviceId, deviceId), ne(asReplicaSessions.status, 'ended')))
+        .all())
+        touched.add(id);
     });
     synced.add(deviceId);
     // A forget's command has no sync row left: the commands' sessions are gone over too (开工前要核对 28).
@@ -1325,12 +1356,41 @@ export function createSessionsProxy(host: SessionsProxyHost): SessionsProxy {
 
   // ---- the reads (D27) ----
 
-    /** The session's last command is a stop (or an open carrying one) the replica may not show yet. */
-  const stopShown = (tx: Tx, sessionId: string): boolean => {
-    const last = lastWord(tx, sessionId);
-    if (!last || (last.state === 'done' && last.confirmed)) return false;
-    return last.kind === 'stop' || (last.kind === 'open' && last.payload.stop === true);
+  /** Of these sessions, those whose last word is a stop (or an open carrying one) the replica may not show yet. */
+  const stopping = (tx: Tx, sessionIds: string[]): Set<string> => {
+    const last = tx
+      .select({ id: max(asCommands.id) })
+      .from(asCommands)
+      .where(and(among(asCommands.sessionId, sessionIds), WORD))
+      .groupBy(asCommands.sessionId);
+    const rows = tx
+      .select({ id: asCommands.sessionId })
+      .from(asCommands)
+      .where(
+        and(
+          inArray(asCommands.id, last),
+          not(and(eq(asCommands.state, 'done'), eq(asCommands.confirmed, true))!),
+          or(
+            eq(asCommands.kind, 'stop'),
+            and(eq(asCommands.kind, 'open'), sql`json_type(${asCommands.payload}, '$.stop') = 'true'`),
+          ),
+        ),
+      )
+      .all();
+    return new Set(rows.map((row) => row.id));
   };
+
+  /** When the first send the device has not shown yet was asked for, of those of these sessions that have one. */
+  const firstNotShown = (tx: Tx, sessionIds: string[]): Map<string, string> =>
+    new Map(
+      tx
+        .select({ id: asCommands.sessionId, at: min(asCommands.createdAt) })
+        .from(asCommands)
+        .where(and(among(asCommands.sessionId, sessionIds), sendNotShown(tx)))
+        .groupBy(asCommands.sessionId)
+        .all()
+        .map((row) => [row.id, row.at!]),
+    );
 
   /**
    * The device is connected and has not said sessions.synced on this connection (clocks-and-recovery.md S1): the
@@ -1338,22 +1398,57 @@ export function createSessionsProxy(host: SessionsProxyHost): SessionsProxy {
    */
   const replaying = (deviceId: string) => host.link.online(deviceId) && !synced.has(deviceId);
 
-  const stateOf = (tx: Tx, row: SessionRow) => {
-    const state = toState(tx, R, row, replaying(row.deviceId));
-    if (!state.stopRequested && stopShown(tx, row.id)) state.stopRequested = true;
-    const sync = syncRow(tx, row.id);
+  /** Whether the replica has all these sessions did, as far as the server can know. */
+  const wholeRecords = (tx: Tx, sessionIds: readonly string[]): boolean => {
+    const syncs = tx.select().from(asReplicaSync).where(among(asReplicaSync.sessionId, sessionIds)).all();
+    return (
+      syncs.length === new Set(sessionIds).size &&
+      syncs.every((sync) => sync.origin === 'device' && !sync.lost && sync.partialSeq === null && !replaying(sync.deviceId))
+    );
+  };
+
+  const statesOf = (tx: Tx, sessionIds: readonly string[]): Map<string, SessionState> => {
+    const rows = readSessions(tx, R, sessionIds);
+    if (!rows.length) return new Map();
+    const ids = rows.map((row) => row.id);
+    const states = toStates(tx, R, rows, (row) => replaying(row.deviceId));
+    const syncs = new Map(
+      tx
+        .select()
+        .from(asReplicaSync)
+        .where(among(asReplicaSync.sessionId, ids))
+        .all()
+        .map((sync) => [sync.sessionId, sync]),
+    );
+    const stops = stopping(tx, ids);
+    const unshown = firstNotShown(tx, ids);
+    for (const row of rows)
+      withCommands(states.get(row.id)!, row, {
+        sync: syncs.get(row.id),
+        stopping: stops.has(row.id),
+        earliest: unshown.get(row.id),
+      });
+    return states;
+  };
+
+  /** The replica's state with what only the server knows; earliest: when its first send not shown was asked for. */
+  const withCommands = (
+    state: SessionState,
+    row: SessionRow,
+    known: { sync: ReplicaSyncRow | undefined; stopping: boolean; earliest: string | undefined },
+  ): void => {
+    const { sync, earliest } = known;
+    if (known.stopping) state.stopRequested = true;
     // dead only rises: a row the device pushes alive again (its store went back) does not bring it back, nor does
     // the replica of a session the device lost or one from before (review rl-p6-rev3 B3).
     if (!usableSync(row, sync)) state.dead = true;
-    const pending = notShown(tx, row.id).filter((command) => command.state !== 'failed');
-        if (pending.length && row.status !== 'ended') {
+    if (earliest !== undefined && row.status !== 'ended') {
       // As the package's send marks the session busy at once (refreshBusy); an ended one it only marks recovering.
-      const earliest = pending.map((command) => command.createdAt).sort()[0]!;
-            if (state.busySince === null) state.quietSince = null;
+      if (state.busySince === null) state.quietSince = null;
       state.busySince = state.busySince !== null && state.busySince < earliest ? state.busySince : earliest;
       state.working = true;
       state.interruptible = interruptOutcome(row, true) === 'turn';
-    } else if (pending.length && !state.dead) state.recovering = true;
+    } else if (earliest !== undefined && !state.dead) state.recovering = true;
     if (!state.wait && sync?.offline?.reported)
       state.wait = {
         kind: 'device_offline',
@@ -1362,7 +1457,6 @@ export function createSessionsProxy(host: SessionsProxyHost): SessionsProxy {
         manual: false,
         manualReason: null,
       };
-    return state;
   };
 
   const inputOf = (tx: Tx, sessionId: string, inputId: string): InputState | undefined => {
@@ -1472,6 +1566,14 @@ export function createSessionsProxy(host: SessionsProxyHost): SessionsProxy {
       });
       soon(tx, sessionId);
       return inputId;
+    },
+
+    replaceInput(tx, sessionId, inputId, text) {
+      const command = commandOf(tx, sessionId, inputId);
+      // Sent once, the device may have it whatever its answer was.
+      if (command?.kind !== 'send' || command.state !== 'pending' || command.sentAt !== null) return false;
+      setCommand(tx, command.id, { payload: { ...command.payload, text } });
+      return true;
     },
 
     cancelRequest(tx, sessionId, requestId, { inputId, native }) {
@@ -1650,10 +1752,8 @@ export function createSessionsProxy(host: SessionsProxyHost): SessionsProxy {
       soon(tx, sessionId, cancelled);
     },
 
-    get: (sessionId, tx = db) => {
-      const row = replicaRow(tx, sessionId);
-      return row && stateOf(tx, row);
-    },
+    get: (sessionId, tx = db) => statesOf(tx, [sessionId]).get(sessionId),
+    states: (sessionIds, tx = db) => statesOf(tx, sessionIds),
     currentTurn: (sessionId, tx = db) => currentTurn(tx, R, sessionId),
     input: (sessionId, inputId, tx = db) => inputOf(tx, sessionId, inputId),
     inputText: (sessionId, inputId, tx = db) => inputTextOf(tx, sessionId, inputId),
@@ -1670,6 +1770,8 @@ export function createSessionsProxy(host: SessionsProxyHost): SessionsProxy {
         .get()?.count ?? 0,
     items: (sessionId, page = {}, tx = db) => listItems(tx, R, sessionId, page),
     item: (sessionId, itemId, options = {}, tx = db) => readItem(tx, R, sessionId, itemId, options.detail ?? true),
+    said: (sessionIds, words, tx = db) => saidQuery(tx, R, sessionIds, words).all(),
+    seen: (sessionIds, look, tx = db) => (wholeRecords(tx, sessionIds) ? readSeen(tx, R, sessionIds, look) : undefined),
     owns: (sessionId) => replicaRow(db, sessionId) !== undefined,
     describe(sessionId) {
       const row = replicaRow(db, sessionId);

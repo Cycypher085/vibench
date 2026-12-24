@@ -21,6 +21,8 @@ export class FakeCodex implements RpcTransport {
   }
   result(method: string, params: JsonObject): any {
     if (method === 'initialize') return { userAgent: 'vibench/0.161.0' };
+    if (method === 'getAuthStatus') return { authMethod: 'chatgpt', authToken: null, requiresOpenaiAuth: true };
+    if (method === 'accountSession/list') return { activeSessionId: null, sessions: [] };
     if (method === 'account/read') return { account: { type: 'chatgpt' }, requiresOpenaiAuth: true };
     if (method === 'collaborationMode/list') return { data: [{mode:'plan'},{mode:'default'}] };
     if (method === 'model/list') return { data: [{model:'gpt-6.1-sol',displayName:'Sol',isDefault:true,supportedReasoningEfforts:[{reasoningEffort:'low'}],defaultReasoningEffort:'low'}],nextCursor:null };

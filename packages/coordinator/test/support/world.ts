@@ -17,6 +17,7 @@ import {
   type Coordinators,
   type CoordinatorsHost,
   type CreateInput,
+  type DeviceBoot,
   type DeviceFiles,
   ROUTER_MCP,
   type ToolDef,
@@ -52,7 +53,7 @@ import { checkHiddenAtEnd } from './hidden.ts';
 // of events stays, so that it can resend after the restart. scripted() runs on an in-memory database;
 // its reopen() makes a new package on the same one.
 
-const DEVICE = 'mac';
+export const DEVICE = 'mac';
 
 class Clock {
   at = Date.parse('2026-12-01T10:00:00.000Z');
@@ -87,6 +88,8 @@ function registeredTools(options: WorldOptions): HostTool[] | undefined {
 }
 
 export interface WorldOptions {
+  /** seam(): takes what checks and closes the world. Default: the end of the test that made it; tests that share one give another. */
+  atEnd?: (run: () => void) => void;
   /** The host cannot give the Router's directory. */
   noRouterDir?: boolean;
   /** The host gives no plans directory: an advisor stays read-only. */
@@ -105,30 +108,52 @@ export interface WorldOptions {
   advisorCacheContextLimit?: number;
   /** The device's files (default: through the sessions package's fake runner). */
   deviceFiles?: DeviceFiles;
+  artifactBundleMaxBytes?: number;
+  artifactBundleMaxFiles?: number;
   /** The host's bytes for attachments and Artifacts. */
   files?: CoordinatorFiles;
   /** The device's $HOME. */
   deviceHome?: string;
+  /** Of the host's machine (default UTC). */
+  timeZone?: string;
+  /** The start of the device its last hello said, read when it is needed: a test changes it. */
+  boot?: DeviceBoot;
+  /** What the host has of a session's process; none when not given. */
+  sessionProcess?: CoordinatorsHost['sessionProcess'];
   // 10b's options, given to the package as they are (its defaults when not given).
   stallSilentMs?: number;
   stallTurnMs?: number;
+  waitCheckMs?: number;
+  waitRepeatMs?: number;
   idleRemindMs?: number;
   conversationIdleMs?: number;
   questionRemindMs?: number;
   quietMs?: number;
+  taskCheckMs?: number;
+  flagCheckMs?: number;
+  muteTaskMaxMs?: number;
+  muteFlagMaxMs?: number;
+  quotaAlertEveryMs?: number;
   backoffCapMs?: number;
   clockEveryMs?: number;
-  /** Clocks other than the package's five. */
+  /** Clocks other than the package's own. */
   clocks?: PackageClock[];
 }
 
 const CLOCK_OPTIONS = [
   'stallSilentMs',
   'stallTurnMs',
+  'waitCheckMs',
+  'waitRepeatMs',
   'idleRemindMs',
   'conversationIdleMs',
   'questionRemindMs',
   'quietMs',
+  'taskCheckMs',
+  'flagCheckMs',
+  'muteTaskMaxMs',
+  'muteFlagMaxMs',
+  'quotaAlertEveryMs',
   'backoffCapMs',
   'clockEveryMs',
 ] as const;
@@ -286,9 +311,10 @@ function logger(logs: LogLine[]) {
 export async function seam(options: WorldOptions = {}, router?: ScriptedRouter): Promise<Seam> {
   const file = await tempFileDb();
   let testDb = file.first;
+  const atEnd = options.atEnd ?? onTestFinished;
   // Before the closing: a test's finishing callbacks run in the order they were registered.
-  checkHiddenAtEnd(() => testDb);
-  onTestFinished(() => {
+  checkHiddenAtEnd(() => testDb, atEnd);
+  atEnd(() => {
     if (testDb.client.isOpen) testDb.client.close();
     file.remove();
   });
@@ -338,6 +364,7 @@ export async function seam(options: WorldOptions = {}, router?: ScriptedRouter):
     background: options.background,
     db: testDb.db,
     now: clock.now,
+    timeZone: () => options.timeZone ?? 'UTC',
     random,
     newId: () => `crd_${++coordinatorIds}`,
     sessions: proxy(sessions),
@@ -350,8 +377,12 @@ export async function seam(options: WorldOptions = {}, router?: ScriptedRouter):
     contextLimit: options.contextLimit,
     advisorCacheContextLimit: options.advisorCacheContextLimit,
     ...clockOptions(options),
+    ...(options.artifactBundleMaxBytes !== undefined ? { artifactBundleMaxBytes: options.artifactBundleMaxBytes } : {}),
+    ...(options.artifactBundleMaxFiles !== undefined ? { artifactBundleMaxFiles: options.artifactBundleMaxFiles } : {}),
     ...(options.files ? { files: options.files } : {}),
     deviceHome: () => options.deviceHome,
+    deviceBoot: () => options.boot,
+    sessionProcess: options.sessionProcess,
     log: logger(logs),
   });
   let host = makeHost();
@@ -485,6 +516,7 @@ export async function scripted(options: WorldOptions = {}): Promise<Scripted> {
   const host: CoordinatorsHost = {
     db: testDb.db,
     now: clock.now,
+    timeZone: () => options.timeZone ?? 'UTC',
     random: seeded(),
     newId: () => `crd_${++coordinatorIds}`,
     routerDir: (_deviceId, id) => (options.noRouterDir ? undefined : `/vb/coordinators/${id}/router`),
@@ -492,6 +524,8 @@ export async function scripted(options: WorldOptions = {}): Promise<Scripted> {
     claudeRuntime: () => ({ ...RUNTIME, manualOnlySkills: [] }),
     ...(options.batchLimit !== undefined ? { batchLimit: options.batchLimit } : {}),
     ...(options.truncateLimit !== undefined ? { truncateLimit: options.truncateLimit } : {}),
+    deviceBoot: () => options.boot,
+    sessionProcess: options.sessionProcess,
     ...clockOptions(options),
     log: logger(logs),
   };

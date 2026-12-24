@@ -20,15 +20,15 @@ const frames = () =>
 
 async function openAtReply() {
   await page.viewport(375, 812);
-  queryClient.removeQueries({ queryKey: queryKeys.issues('p-vibench') });
+  queryClient.removeQueries({ queryKey: queryKeys.issueRefs('p-vibench') });
   const world = issuesWorld();
-  world.answers.listIssues = { holdResponse: true };
+  world.answers.listIssueRefs = { holdResponse: true };
   const url = paths.coordinator(ISSUES_ID, { target: { kind: 'reply', n: 8 } });
   const Work = composeStory({ ...Phone, play: undefined, parameters: { ...Phone.parameters, url, world } }, meta);
   await Work.run();
   const thread = await within(document.body).findByRole('main', { name: 'Thread' }, LONG);
   const reply = await within(thread).findByText(/手机版的通知记成了 #130/, undefined, LONG);
-  await waitFor(() => expect(server.responseHeld('listIssues')).toBe(true), LONG);
+  await waitFor(() => expect(server.responseHeld('listIssueRefs')).toBe(true), LONG);
   await frames();
   return { thread, reply };
 }
@@ -42,7 +42,7 @@ test('列表到了，操作行不变高，定位到的回复不动', async () =>
   expect(before.heights).toHaveLength(7);
   expect(new Set(before.heights)).toEqual(new Set([28]));
 
-  server.releaseResponse('listIssues');
+  server.releaseResponse('listIssueRefs');
   await waitFor(() => expect(thread.querySelector('button.th-issue')).not.toBeNull(), LONG);
   await frames();
 
@@ -54,8 +54,8 @@ test('列表读不到，操作行也不变高', async () => {
   const { thread, reply } = await openAtReply();
   const before = { top: reply.getBoundingClientRect().top, heights: heights(thread) };
 
-  server.releaseResponse('listIssues', { status: 500, code: 'internal', message: '读不到' });
-  await waitFor(() => expect(queryClient.getQueryState(queryKeys.issues('p-vibench'))?.status).toBe('error'), LONG);
+  server.releaseResponse('listIssueRefs', { status: 500, code: 'internal', message: '读不到' });
+  await waitFor(() => expect(queryClient.getQueryState(queryKeys.issueRefs('p-vibench'))?.status).toBe('error'), LONG);
   await frames();
 
   expect(reply.getBoundingClientRect().top - before.top).toBeCloseTo(0, 0);

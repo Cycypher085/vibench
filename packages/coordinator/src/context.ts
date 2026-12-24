@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { Clock } from './clocks/index.ts';
+import { DEFAULT_WORK_HOURS } from './clocks/work-hours.ts';
 import type { RouterRun } from './control/router.ts';
 import { type CoordinatorsHost, type CoordinatorsLog, DEFAULTS, type Tx } from './host.ts';
 import { type CoordinatorRow, crdCoordinators } from './schema.ts';
@@ -56,6 +57,8 @@ export interface Limits {
   truncate: number;
   batch: number;
   artifactMaxBytes: number;
+  artifactBundleMaxBytes: number;
+  artifactBundleMaxFiles: number;
   artifactReadMs: number;
   mentionLimit: number;
   attachmentRetryMs: number;
@@ -72,6 +75,8 @@ export interface Limits {
   workerFailureCap: number;
   stallSilentMs: number;
   stallTurnMs: number;
+  waitCheckMs: number;
+  waitRepeatMs: number;
   idleRemindMs: number;
   conversationIdleMs: number;
   questionRemindMs: number;
@@ -79,6 +84,11 @@ export interface Limits {
   noticePresenceMs: number;
   noticeConfirmMs: number;
   quietMs: number;
+  taskCheckMs: number;
+  flagCheckMs: number;
+  muteTaskMaxMs: number;
+  muteFlagMaxMs: number;
+  quotaAlertEveryMs: number;
   backoffCapMs: number;
   clockEveryMs: number;
 }
@@ -93,12 +103,22 @@ export interface Limits {
  */
 export const MAX_SPAN_MS = 100 * 365.25 * 24 * 60 * 60 * 1000;
 
-const WHOLE = ['contextLimit', 'advisorCacheContextLimit', 'briefRecentEntries', 'briefBudgetChars', 'workerFailureCap'] as const;
+const WHOLE = [
+  'artifactBundleMaxBytes',
+  'artifactBundleMaxFiles',
+  'contextLimit',
+  'advisorCacheContextLimit',
+  'briefRecentEntries',
+  'briefBudgetChars',
+  'workerFailureCap',
+] as const;
 const SPANS = [
   'routerTurnTimeoutMs',
   'uncertainGraceMs',
   'stallSilentMs',
   'stallTurnMs',
+  'waitCheckMs',
+  'waitRepeatMs',
   'idleRemindMs',
   'conversationIdleMs',
   'questionRemindMs',
@@ -106,6 +126,11 @@ const SPANS = [
   'noticePresenceMs',
   'noticeConfirmMs',
   'quietMs',
+  'taskCheckMs',
+  'flagCheckMs',
+  'muteTaskMaxMs',
+  'muteFlagMaxMs',
+  'quotaAlertEveryMs',
   'backoffCapMs',
 ] as const;
 
@@ -134,6 +159,50 @@ export function routerContextLimit(ctx: Ctx, row: Pick<CoordinatorRow, 'preferen
   return { defaultTokens, overrideTokens, tokens: overrideTokens ?? defaultTokens };
 }
 
+/** The spans of the check of every Task: the Coordinator's own (`checks` in its file as last read), else the host's. */
+export function taskCheckLimits({ limits }: Pick<Ctx, 'limits'>, row: Pick<CoordinatorRow, 'preference'>) {
+  const checks = row.preference?.router.checks;
+  return {
+    backoffCapMs: limits.backoffCapMs,
+    taskCheckMs: checks?.taskAfterMs ?? limits.taskCheckMs,
+    muteTaskMaxMs: checks?.muteTaskMaxMs ?? limits.muteTaskMaxMs,
+    muteFlagMaxMs: checks?.muteFlagMaxMs ?? limits.muteFlagMaxMs,
+  };
+}
+
+export interface FlagCheckLimits {
+  flagCheckMs: number;
+  /** As the file has them (clocks/work-hours.ts). */
+  workHours: readonly string[];
+  timeZone: string;
+}
+
+/** What the check of the Flags goes by, from the same places as taskCheckLimits. */
+export function flagCheckLimits(
+  { limits, host }: Pick<Ctx, 'limits' | 'host'>,
+  row: Pick<CoordinatorRow, 'preference'>,
+): FlagCheckLimits {
+  const router = row.preference?.router;
+  return {
+    flagCheckMs: router?.checks?.flagEveryMs ?? limits.flagCheckMs,
+    workHours: router?.workHours ?? DEFAULT_WORK_HOURS,
+    timeZone: host.timeZone(),
+  };
+}
+
+/** Both as `work_hours` and `checks` of the file would have them, for showing them. */
+export function checksInForce(ctx: Pick<Ctx, 'limits' | 'host'>, row: Pick<CoordinatorRow, 'preference'>) {
+  const { taskCheckMs, muteTaskMaxMs, muteFlagMaxMs } = taskCheckLimits(ctx, row);
+  const { flagCheckMs, workHours } = flagCheckLimits(ctx, row);
+  return {
+    workHours: [...workHours],
+    taskAfterMs: taskCheckMs,
+    flagEveryMs: flagCheckMs,
+    muteTaskMaxMs,
+    muteFlagMaxMs,
+  };
+}
+
 export interface Ctx {
   host: CoordinatorsHost;
   db: Tx;
@@ -159,6 +228,8 @@ export interface Ctx {
    * on a restart, which only runs a round early (the clocks keep their next times in the data, K12).
    */
   clocksRanAt: number | null;
+  /** When the quotas were last looked at for each Coordinator, in memory as clocksRanAt (clocks/quota-alert.ts). */
+  quotaLookedAt: Map<string, number>;
   tools: Map<string, ToolDef>;
   workerTools: Map<string, ToolDef>;
   fullContextTools: Map<string, ToolDef>;
@@ -192,6 +263,8 @@ export function makeCtx(host: CoordinatorsHost): Omit<Ctx, 'kick' | 'changed' | 
       truncate: host.truncateLimit ?? DEFAULTS.truncateLimit,
       batch: host.batchLimit ?? DEFAULTS.batchLimit,
       artifactMaxBytes: host.artifactMaxBytes ?? DEFAULTS.artifactMaxBytes,
+      artifactBundleMaxBytes: host.artifactBundleMaxBytes ?? DEFAULTS.artifactBundleMaxBytes,
+      artifactBundleMaxFiles: host.artifactBundleMaxFiles ?? DEFAULTS.artifactBundleMaxFiles,
       artifactReadMs: host.artifactReadMs ?? DEFAULTS.artifactReadMs,
       mentionLimit: host.mentionLimit ?? DEFAULTS.mentionLimit,
       attachmentRetryMs: host.attachmentRetryMs ?? DEFAULTS.attachmentRetryMs,
@@ -208,6 +281,8 @@ export function makeCtx(host: CoordinatorsHost): Omit<Ctx, 'kick' | 'changed' | 
       workerFailureCap: host.workerFailureCap ?? DEFAULTS.workerFailureCap,
       stallSilentMs: host.stallSilentMs ?? DEFAULTS.stallSilentMs,
       stallTurnMs: host.stallTurnMs ?? DEFAULTS.stallTurnMs,
+      waitCheckMs: host.waitCheckMs ?? DEFAULTS.waitCheckMs,
+      waitRepeatMs: host.waitRepeatMs ?? DEFAULTS.waitRepeatMs,
       idleRemindMs: host.idleRemindMs ?? DEFAULTS.idleRemindMs,
       conversationIdleMs: host.conversationIdleMs ?? DEFAULTS.conversationIdleMs,
       questionRemindMs: host.questionRemindMs ?? DEFAULTS.questionRemindMs,
@@ -215,10 +290,16 @@ export function makeCtx(host: CoordinatorsHost): Omit<Ctx, 'kick' | 'changed' | 
       noticePresenceMs: host.noticePresenceMs ?? DEFAULTS.noticePresenceMs,
       noticeConfirmMs: host.noticeConfirmMs ?? DEFAULTS.noticeConfirmMs,
       quietMs: host.quietMs ?? DEFAULTS.quietMs,
+      taskCheckMs: host.taskCheckMs ?? DEFAULTS.taskCheckMs,
+      flagCheckMs: host.flagCheckMs ?? DEFAULTS.flagCheckMs,
+      muteTaskMaxMs: host.muteTaskMaxMs ?? DEFAULTS.muteTaskMaxMs,
+      muteFlagMaxMs: host.muteFlagMaxMs ?? DEFAULTS.muteFlagMaxMs,
+      quotaAlertEveryMs: host.quotaAlertEveryMs ?? DEFAULTS.quotaAlertEveryMs,
       backoffCapMs: host.backoffCapMs ?? DEFAULTS.backoffCapMs,
       clockEveryMs: host.clockEveryMs ?? DEFAULTS.clockEveryMs,
     }),
     clocksRanAt: null,
+    quotaLookedAt: new Map(),
     files: NO_FILES,
     pending: { deliveries: new Map(), lookups: new Set(), lookupAfter: new Map(), generation: 0 },
     closed: false,
@@ -232,4 +313,9 @@ export function makeCtx(host: CoordinatorsHost): Omit<Ctx, 'kick' | 'changed' | 
 
 export function coordinatorRow(tx: Tx, id: string): CoordinatorRow | undefined {
   return tx.select().from(crdCoordinators).where(eq(crdCoordinators.id, id)).get();
+}
+
+/** Every Coordinator of the same project, this one and the ended ones too: those with the host's same mark. */
+export function sameProject(tx: Tx, coordinator: Pick<CoordinatorRow, 'hostTag'>): CoordinatorRow[] {
+  return tx.select().from(crdCoordinators).where(eq(crdCoordinators.hostTag, coordinator.hostTag)).all();
 }

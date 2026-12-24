@@ -116,11 +116,23 @@ describe('permissionState', () => {
     expect(permissionState('local_network', unknown, asks({ unavailable: 'local_network' }))).toBe('unavailable');
   });
 
-  it('从终端启动：只有本地网络不适用，别的照常', () => {
-    const terminal = report({ local_network: 'unknown' }, { holder: TERMINAL });
-    expect(permissionState('local_network', terminal, NO_ASKS)).toBe('na');
-    expect(permissionState('accessibility', terminal, NO_ASKS)).toBe('off');
+  it('本地网络查得到时和别的项一样：允许、没问过、拒绝过各是各的', () => {
+    expect(permissionState('local_network', report({ local_network: 'granted' }), NO_ASKS)).toBe('on');
+    expect(permissionState('local_network', report(), NO_ASKS)).toBe('off');
+    expect(permissionState('local_network', report({ local_network: 'denied' }), NO_ASKS)).toBe('denied');
+    // 没连局域网时点过，之后查到拒绝：说拒绝过，不再说没连局域网
+    const refused = report({ local_network: 'denied' });
+    expect(permissionState('local_network', refused, asks({ unavailable: 'local_network' }))).toBe('denied');
   });
+
+  it.each(['granted', 'denied', 'not_determined', 'unknown'] as const)(
+    '从终端启动：本地网络报 %s 也是不适用，别的照常',
+    (status) => {
+      const terminal = report({ local_network: status }, { holder: TERMINAL });
+      expect(permissionState('local_network', terminal, NO_ASKS)).toBe('na');
+      expect(permissionState('accessibility', terminal, NO_ASKS)).toBe('off');
+    },
+  );
 });
 
 describe('permissionSummary', () => {
@@ -135,6 +147,23 @@ describe('permissionSummary', () => {
     expect(permissionSummary(one, asks({ waiting: { id: 'automation', since: 0 } })).next).toBeNull();
     const three = report({ full_disk_access: 'granted', accessibility: 'granted', screen_recording: 'granted' });
     expect(permissionSummary(three, NO_ASKS)).toMatchObject({ next: null, all: true, suggested: '都打开了' });
+  });
+
+  it('「查不到」只看报告，不看是哪一项', () => {
+    expect(permissionSummary(report(), NO_ASKS).blind).toEqual([]);
+    expect(permissionSummary(report({ developer_tools: 'unknown' }), NO_ASKS).blind).toEqual(['developer_tools']);
+    expect(permissionSummary(report({ local_network: 'unknown' }), NO_ASKS).blind).toEqual(['local_network']);
+  });
+
+  it.each([
+    ['local_network', { local_network: 'denied' }],
+    ['automation', { automation_finder: 'denied' }],
+  ] as const)('拒绝过的 %s 去设置里等：Mac 上没有弹框', (id, statuses) => {
+    const denied = report(statuses);
+    const waiting = { id, since: 0 } as const;
+    expect(permissionSummary(denied, asks({ waiting: { ...waiting, refused: true } })).noDialog).toBe(true);
+    expect(permissionSummary(report(), asks({ waiting })).noDialog).toBe(false);
+    expect(permissionSummary(denied, NO_ASKS).noDialog).toBe(false);
   });
 });
 
@@ -219,7 +248,119 @@ describe('createPermissionAsksStore · 2 秒复查 / 2 分钟超时 / 重挂不�
     }
   });
 
-  it('unknown 项等满 2 分钟收成 asked，不转 late；unavailable / screen_locked / already_granted / mode=settings 正确处理', async () => {
+  it.each([
+    ['developer_tools', 'settings_opened'],
+    ['local_network', 'prompted'],
+    ['local_network', 'settings_opened'],
+  ] as const)('查不到的 %s 收到 %s：直接是点过了，不等也不起定时器', async (id, outcome) => {
+    vi.useFakeTimers();
+    try {
+      const store = createPermissionAsksStore();
+      const current = report({ local_network: 'unknown', developer_tools: 'unknown' });
+      const check = vi.fn(async () => current);
+      const request = vi.fn(async (): Promise<{ outcome: DevicePermissionOutcome }> => ({ outcome }));
+      const detach = store.mount('dev1', { online: true, check, request });
+      await store.open('dev1', id, undefined, { report: current, request, check });
+      expect(store.get('dev1').waiting).toBeNull();
+      expect(store.get('dev1').asked).toEqual([id]);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(permissionState(id, current, store.get('dev1'))).toBe('asked');
+
+      // 重挂以后还是点过了 (R9)
+      detach();
+      store.mount('dev1', { online: true, check, request });
+      expect(permissionState(id, current, store.get('dev1'))).toBe('asked');
+      await vi.advanceTimersByTimeAsync(PERMISSION_WAIT_MS);
+      expect(check).not.toHaveBeenCalled();
+      expect(store.get('dev1').late).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('等着一项时点查不到的项：原来那项接着等', async () => {
+    vi.useFakeTimers();
+    try {
+      const store = createPermissionAsksStore();
+      let current = report({ developer_tools: 'unknown' });
+      const check = vi.fn(async () => current);
+      const request = vi.fn(async (): Promise<{ outcome: DevicePermissionOutcome }> => ({ outcome: 'settings_opened' }));
+      store.mount('dev1', { online: true, check, request });
+      await store.open('dev1', 'accessibility', undefined, { report: current, request, check });
+      await store.open('dev1', 'developer_tools', undefined, { report: current, request, check });
+      expect(store.get('dev1').waiting?.id).toBe('accessibility');
+      expect(store.get('dev1').asked).toEqual(['developer_tools']);
+
+      current = report({ developer_tools: 'unknown', accessibility: 'granted' });
+      await vi.advanceTimersByTimeAsync(PERMISSION_POLL_MS);
+      expect(store.get('dev1').waiting).toBeNull();
+      expect(permissionState('accessibility', current, store.get('dev1'))).toBe('on');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['local_network', { local_network: 'granted' }, 'on'],
+    ['local_network', { local_network: 'denied' }, 'denied'],
+    ['automation', { automation_finder: 'granted', automation_system_events: 'granted' }, 'on'],
+    ['automation', { automation_finder: 'denied' }, 'denied'],
+  ] as const)('没问过的 %s 点完进等待，下一次查到 %o 就结束，显示 %s', async (id, answer, state) => {
+    vi.useFakeTimers();
+    try {
+      const store = createPermissionAsksStore();
+      let current = report();
+      const check = vi.fn(async () => current);
+      const request = vi.fn(async (): Promise<{ outcome: DevicePermissionOutcome }> => ({ outcome: 'prompted' }));
+      store.mount('dev1', { online: true, check, request });
+      await store.open('dev1', id, undefined, { report: current, request, check });
+      await vi.advanceTimersByTimeAsync(PERMISSION_POLL_MS);
+      expect(permissionState(id, current, store.get('dev1'))).toBe('wait');
+
+      current = report(answer);
+      await vi.advanceTimersByTimeAsync(PERMISSION_POLL_MS);
+      expect(store.get('dev1').waiting).toBeNull();
+      expect(store.get('dev1').late).toEqual([]);
+      expect(store.get('dev1').asked).toEqual([]);
+      expect(permissionState(id, current, store.get('dev1'))).toBe(state);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('拒绝过的去设置里打开：查到的还是拒绝时接着等，打开以后变已允许', async () => {
+    vi.useFakeTimers();
+    try {
+      const store = createPermissionAsksStore();
+      let current = report({ local_network: 'denied' });
+      const check = vi.fn(async () => current);
+      const request = vi.fn(async (): Promise<{ outcome: DevicePermissionOutcome }> => ({ outcome: 'settings_opened' }));
+      store.mount('dev1', { online: true, check, request });
+      store.syncReport('dev1', current);
+      await store.open('dev1', 'local_network', 'settings', { report: current, request, check });
+      await vi.advanceTimersByTimeAsync(PERMISSION_POLL_MS * 3);
+      expect(check).toHaveBeenCalledTimes(3);
+      expect(permissionState('local_network', current, store.get('dev1'))).toBe('wait');
+      expect(permissionSummary(current, store.get('dev1')).noDialog).toBe(true);
+
+      // 有一次没读出来，再读还是拒绝：也接着等
+      current = report({ local_network: 'unknown' });
+      await vi.advanceTimersByTimeAsync(PERMISSION_POLL_MS);
+      current = report({ local_network: 'denied' });
+      await vi.advanceTimersByTimeAsync(PERMISSION_POLL_MS);
+      expect(permissionState('local_network', current, store.get('dev1'))).toBe('wait');
+
+      current = report({ local_network: 'granted' });
+      await vi.advanceTimersByTimeAsync(PERMISSION_POLL_MS);
+      expect(permissionState('local_network', current, store.get('dev1'))).toBe('on');
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('unavailable / screen_locked / already_granted / mode=settings / 命令超时正确处理', async () => {
     vi.useFakeTimers();
     try {
       const store = createPermissionAsksStore();
@@ -244,15 +385,6 @@ describe('createPermissionAsksStore · 2 秒复查 / 2 分钟超时 / 重挂不�
       await store.open('dev1', 'accessibility', 'settings', { report: current, request, check });
       expect(request).toHaveBeenLastCalledWith('accessibility', 'settings');
       expect(check).toHaveBeenCalledTimes(1);
-
-      request.mockResolvedValueOnce({ outcome: 'settings_opened' });
-      await store.open('dev1', 'developer_tools', undefined, { report: current, request, check });
-      expect(store.get('dev1').waiting?.id).toBe('developer_tools');
-      expect(store.get('dev1').asked).toContain('developer_tools');
-      await vi.advanceTimersByTimeAsync(PERMISSION_WAIT_MS);
-      expect(store.get('dev1').waiting).toBeNull();
-      expect(store.get('dev1').late).not.toContain('developer_tools');
-      expect(permissionState('developer_tools', current, store.get('dev1'))).toBe('asked');
 
       // R5: 命令超时时记录不确定错误，不自动重试
       const timeoutError = Object.assign(new Error('命令超时'), { code: 'command_timeout' });

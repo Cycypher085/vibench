@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentPreset } from '../src/lib/api/types.ts';
+import type { AgentEntry, AgentPreset } from '../src/lib/api/types.ts';
 import {
   agentLine,
+  BUILT_IN_EXECUTION,
   cardFace,
   cardWidth,
+  currentSelection,
   currentText,
   defaultExecution,
   effortLevel,
@@ -11,6 +13,7 @@ import {
   markWidth,
   missingModel,
   modelLabel,
+  modelOf,
   moreBarNote,
   moreWidth,
   narrowRow,
@@ -145,7 +148,7 @@ describe('下拉框里怎么写', () => {
   it('目录还没读到：当前写模型的 id，没写的 effort 写「默认」', () => {
     expect(
       currentText(
-        { label: '内置默认', current: { agent: 'claude', model: 'claude-opus-5-5', effort: null } },
+        { label: '跟随最新的 Opus', current: { agent: 'claude', model: 'claude-opus-5-5', effort: null } },
         undefined,
       ),
     ).toBe('当前：Claude 订阅 · claude-opus-5-5 · 默认');
@@ -179,8 +182,6 @@ describe('没有可用 preset 时新 Issue 用哪档 effort newIssueEffort', () 
 });
 
 describe('新建 Issue 的执行行默认选什么 defaultExecution', () => {
-  // The fixture's Opus has low, medium, high, max: no xhigh, so its highest.
-  const opusTop = { agent: 'claude', model: 'claude-opus-5-5', effort: 'max' };
   /** A device like the real one: Opus gives five efforts, xhigh among them. */
   const withXhigh = () => {
     const agents = agentDirectory();
@@ -196,29 +197,27 @@ describe('新建 Issue 的执行行默认选什么 defaultExecution', () => {
     });
   });
 
-  it('没有 preset，或者没用过、用过的已经删了：Claude 的默认模型 Opus，effort 是 xhigh', () => {
-    const opusXhigh = { agent: 'claude', model: 'claude-opus-5-5', effort: 'xhigh' };
-    expect(defaultExecution({ presets: [], lastUsedId: null }, withXhigh())).toEqual(opusXhigh);
-    expect(defaultExecution({ presets, lastUsedId: null }, withXhigh())).toEqual(opusXhigh);
-    expect(defaultExecution({ presets, lastUsedId: 'pre_gone' }, withXhigh())).toEqual(opusXhigh);
+  it('没有 preset，或者没用过、用过的已经删了：跟随最新的 Opus，存的是不带版本号的名字', () => {
+    expect(defaultExecution({ presets: [], lastUsedId: null }, withXhigh())).toEqual(BUILT_IN_EXECUTION);
+    expect(defaultExecution({ presets, lastUsedId: null }, withXhigh())).toEqual(BUILT_IN_EXECUTION);
+    expect(defaultExecution({ presets, lastUsedId: 'pre_gone' }, withXhigh())).toEqual(BUILT_IN_EXECUTION);
   });
 
-  it('Opus 没有 xhigh：取它最高的那一档', () => {
-    expect(defaultExecution({ presets: [], lastUsedId: null }, entries)).toEqual(opusTop);
+  it('现在的 Opus 没有 xhigh：存的还是跟随，开会话时才取最高的那一档', () => {
+    expect(defaultExecution({ presets: [], lastUsedId: null }, entries)).toEqual(BUILT_IN_EXECUTION);
   });
 
-  it('最近用过的 preset 这台设备用不了（没有那个模型、不支持那档 effort、Agent 没登录）：同样退回 Opus 的 xhigh', () => {
-    const opusXhigh = { agent: 'claude', model: 'claude-opus-5-5', effort: 'xhigh' };
+  it('最近用过的 preset 这台设备用不了（没有那个模型、不支持那档 effort、Agent 没登录）：同样退回跟随最新的 Opus', () => {
     const retired = { ...solXhigh, model: 'gpt-retired' };
-    expect(defaultExecution({ presets: [retired], lastUsedId: retired.id }, withXhigh())).toEqual(opusXhigh);
+    expect(defaultExecution({ presets: [retired], lastUsedId: retired.id }, withXhigh())).toEqual(BUILT_IN_EXECUTION);
     const ultra = { ...solXhigh, effort: 'ultra' };
-    expect(defaultExecution({ presets: [ultra], lastUsedId: ultra.id }, withXhigh())).toEqual(opusXhigh);
+    expect(defaultExecution({ presets: [ultra], lastUsedId: ultra.id }, withXhigh())).toEqual(BUILT_IN_EXECUTION);
     const loggedOut = withXhigh();
     loggedOut[1]!.inspection!.authenticated = false;
-    expect(defaultExecution({ presets, lastUsedId: solXhigh.id }, loggedOut)).toEqual(opusXhigh);
+    expect(defaultExecution({ presets, lastUsedId: solXhigh.id }, loggedOut)).toEqual(BUILT_IN_EXECUTION);
   });
 
-  it('preset 没写 effort：模型有默认 effort 时能用，没有时退回 Opus 的最高一档', () => {
+  it('preset 没写 effort：模型有默认 effort 时能用，没有时退回跟随最新的 Opus', () => {
     const bare = { ...opusHigh, effort: null };
     expect(defaultExecution({ presets: [bare], lastUsedId: bare.id }, entries)).toEqual({
       agent: 'claude',
@@ -227,34 +226,26 @@ describe('新建 Issue 的执行行默认选什么 defaultExecution', () => {
     });
     const noDefault = agentDirectory();
     delete noDefault[0]!.inspection!.models[0]!.defaultEffort;
-    expect(defaultExecution({ presets: [bare], lastUsedId: bare.id }, noDefault)).toEqual(opusTop);
+    expect(defaultExecution({ presets: [bare], lastUsedId: bare.id }, noDefault)).toEqual(BUILT_IN_EXECUTION);
   });
 
-  it('目录还没读到：先当最近用过的 preset 能用；没有 preset 时是 Claude 的默认模型，不写 effort', () => {
+  it('目录还没读到：先当最近用过的 preset 能用；没有 preset 时跟随最新的 Opus', () => {
     expect(defaultExecution({ presets, lastUsedId: solXhigh.id }, undefined)).toEqual({
       agent: 'codex',
       model: 'gpt-6.1-sol',
       effort: 'xhigh',
     });
-    expect(defaultExecution({ presets: [], lastUsedId: null }, undefined)).toEqual({
-      agent: 'claude',
-      model: 'claude-opus-5-5',
-      effort: null,
-    });
+    expect(defaultExecution({ presets: [], lastUsedId: null }, undefined)).toEqual(BUILT_IN_EXECUTION);
   });
 
-  it('设备上没有 Claude 的默认模型：照样是它，不写 effort', () => {
+  it('设备上没有 Opus：照样跟随它', () => {
     const noOpus = agentDirectory();
     noOpus[0]!.inspection!.models.shift();
-    expect(defaultExecution({ presets: [], lastUsedId: null }, noOpus)).toEqual({
-      agent: 'claude',
-      model: 'claude-opus-5-5',
-      effort: null,
-    });
+    expect(defaultExecution({ presets: [], lastUsedId: null }, noOpus)).toEqual(BUILT_IN_EXECUTION);
   });
 
   it('presets 还没读到：先按没有 preset 算', () => {
-    expect(defaultExecution(undefined, entries)).toEqual(opusTop);
+    expect(defaultExecution(undefined, entries)).toEqual(BUILT_IN_EXECUTION);
   });
 });
 
@@ -262,7 +253,6 @@ describe('这台设备没登录 Claude 时的新 Issue defaultExecution(…, las
   // 设置向导 sets the execute default to an agent that is signed in (kb/plans/2026-12-17-onboarding/setup-guide.md「Issue 默认 Agent」).
   const none = { presets: [], lastUsedId: null };
   const execute = { agent: 'codex', model: 'gpt-6.1-sol', effort: 'xhigh' } as const;
-  const opus = expect.objectContaining({ agent: 'claude', model: 'claude-opus-5-5' });
   const claude = (change: { installed?: boolean; authenticated?: boolean }) => {
     const agents = agentDirectory();
     Object.assign(agents[0]!.inspection!, change);
@@ -274,18 +264,18 @@ describe('这台设备没登录 Claude 时的新 Issue defaultExecution(…, las
     expect(defaultExecution(none, claude({ installed: false }), null, execute)).toEqual(execute);
   });
 
-  it('Claude 能用、没有答复、目录还没读到：还是 Opus', () => {
-    expect(defaultExecution(none, entries, null, execute)).toEqual(opus);
+  it('Claude 能用、没有答复、目录还没读到：还是跟随最新的 Opus', () => {
+    expect(defaultExecution(none, entries, null, execute)).toEqual(BUILT_IN_EXECUTION);
     const unanswered = agentDirectory();
     unanswered[0]!.inspection = null;
-    expect(defaultExecution(none, unanswered, null, execute)).toEqual(opus);
-    expect(defaultExecution(none, undefined, null, execute)).toEqual(opus);
+    expect(defaultExecution(none, unanswered, null, execute)).toEqual(BUILT_IN_EXECUTION);
+    expect(defaultExecution(none, undefined, null, execute)).toEqual(BUILT_IN_EXECUTION);
   });
 
-  it('执行的默认没设，或者这台设备也用不了：还是 Opus', () => {
+  it('执行的默认没设，或者这台设备也用不了：还是跟随最新的 Opus', () => {
     const out = claude({ authenticated: false });
-    expect(defaultExecution(none, out, null, null)).toEqual(opus);
-    expect(defaultExecution(none, out, null, { ...execute, model: 'gpt-retired' })).toEqual(opus);
+    expect(defaultExecution(none, out, null, null)).toEqual(BUILT_IN_EXECUTION);
+    expect(defaultExecution(none, out, null, { ...execute, model: 'gpt-retired' })).toEqual(BUILT_IN_EXECUTION);
   });
 
   it('上次的选择、最近用过的 preset 能用时先用它们', () => {
@@ -300,20 +290,19 @@ describe('新建 Issue 沿用上次的选择 defaultExecution(…, last)', () =>
   // 上次新建 Issue 时初始会话的模型配置 (kb/docs/server-api.md「新建 Issue 的上次选择」): before the
   // preset used last; like it, only while this device can run it.
   const last = { agent: 'claude', model: 'claude-opus-5-5', effort: 'high' } as const;
-  const opusTop = { agent: 'claude', model: 'claude-opus-5-5', effort: 'max' };
 
   it('上次选的这台设备能用：就是它，不看最近用过的 preset', () => {
     expect(defaultExecution({ presets, lastUsedId: solXhigh.id }, entries, last)).toEqual(last);
   });
 
-  it('上次选的这台设备用不了：退回最近用过的 preset，再退回 Opus 的最高一档', () => {
+  it('上次选的这台设备用不了：退回最近用过的 preset，再退回跟随最新的 Opus', () => {
     const unknown = { ...last, effort: 'ultra' };
     expect(defaultExecution({ presets, lastUsedId: solXhigh.id }, entries, unknown)).toEqual({
       agent: 'codex',
       model: 'gpt-6.1-sol',
       effort: 'xhigh',
     });
-    expect(defaultExecution({ presets: [], lastUsedId: null }, entries, unknown)).toEqual(opusTop);
+    expect(defaultExecution({ presets: [], lastUsedId: null }, entries, unknown)).toEqual(BUILT_IN_EXECUTION);
   });
 
   it('目录还没读到：先当上次选的能用；没有上次的选择照旧', () => {
@@ -372,7 +361,7 @@ describe('跟随卡下面的小字 followNote（大字是「跟随」）', () =>
 
   it('不以「跟随」开头的照写', () => {
     expect(followNote('与执行相同')).toBe('与执行相同');
-    expect(followNote('内置默认')).toBe('内置默认');
+    expect(followNote('跟随最新的 Opus')).toBe('最新的 Opus');
   });
 });
 
@@ -385,6 +374,72 @@ describe('档位条有几格 effortLevel', () => {
     expect(effortLevel(null)).toBe(0);
     expect(effortLevel(undefined)).toBe(0);
     expect(effortLevel('ultra')).toBe(0);
+  });
+});
+
+describe('跟随最新版本：不带版本号的名字现在是哪个模型（kb/plans/2026-12-23-issue-default-model/index.md）', () => {
+  /** A device that has Opus 5.6 beside 5.5; the server says which one opus is. */
+  const newer = (efforts = ['low', 'medium', 'high', 'xhigh', 'max']): AgentEntry[] => {
+    const agents = agentDirectory();
+    const opus = agents[0]!.inspection!.models[0]!;
+    agents[0]!.inspection!.models.push({ ...opus, id: 'claude-opus-5-6', displayName: 'Opus 5.6', efforts });
+    agents[0]!.latest = { opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-5' };
+    return agents;
+  };
+  const sonnet = { agent: 'claude', model: 'sonnet', effort: null } as const;
+
+  it('按 Server 说的找；写了版本的就是那个版本；这台设备没有的找不到', () => {
+    expect(modelOf(newer(), BUILT_IN_EXECUTION)?.id).toBe('claude-opus-5-6');
+    expect(modelOf(newer(), sonnet)?.id).toBe('claude-sonnet-5-5');
+    expect(modelOf(newer(), { agent: 'claude', model: 'claude-opus-5-5', effort: null })?.id).toBe('claude-opus-5-5');
+    const none = newer();
+    delete none[0]!.latest;
+    expect(modelOf(none, BUILT_IN_EXECUTION)).toBeUndefined();
+    expect(missingModel(none, BUILT_IN_EXECUTION)).toBe(true);
+    expect(missingModel(newer(), BUILT_IN_EXECUTION)).toBe(false);
+  });
+
+  it('开会话时的样子：具体的模型，xhigh 不在就取最高一档，没有档位就不写', () => {
+    const now = (efforts?: string[]) => currentSelection(newer(efforts), BUILT_IN_EXECUTION);
+    expect(now()).toEqual({ agent: 'claude', model: 'claude-opus-5-6', effort: 'xhigh' });
+    expect(now(['low', 'high'])).toEqual({ agent: 'claude', model: 'claude-opus-5-6', effort: 'high' });
+    expect(now([])).toEqual({ agent: 'claude', model: 'claude-opus-5-6', effort: null });
+  });
+
+  it('只有默认那一份会换档位：用户自己选的 effort 照旧；写了版本的、目录还没读到的原样', () => {
+    expect(currentSelection(newer(['low', 'high']), { ...BUILT_IN_EXECUTION, effort: 'max' }).effort).toBe('max');
+    const fixed = { agent: 'claude', model: 'claude-opus-5-5', effort: 'xhigh' } as const;
+    expect(currentSelection(newer(), fixed)).toEqual(fixed);
+    expect(currentSelection(undefined, BUILT_IN_EXECUTION)).toEqual(BUILT_IN_EXECUTION);
+  });
+
+  it('执行、合并这些弹层里认得出是哪个 preset，写出来、存成 preset 的都是具体的模型', () => {
+    const top = { ...opusHigh, id: 'pre_56', model: 'claude-opus-5-6', modelName: 'Opus 5.6', effort: 'xhigh' };
+    expect(presetOf([...presets, top], BUILT_IN_EXECUTION, newer())).toBe(top);
+    expect(resolvedSelection(newer(), sonnet)).toMatchObject({ model: 'claude-sonnet-5-5', effort: 'medium' });
+    expect(selectionText(BUILT_IN_EXECUTION, newer())).toBe('Claude 订阅 · claude-opus-5-6 · xhigh');
+  });
+
+  it('当前：写这台设备上现在的版本；读到目录之前写「最新的 Opus」，不写版本号', () => {
+    const follow = { label: '跟随最新的 Opus', current: BUILT_IN_EXECUTION };
+    expect(currentText(follow, newer())).toBe('当前：Claude 订阅 · Opus 5.6 · xhigh');
+    expect(currentText(follow, undefined)).toBe('当前：Claude 订阅 · 最新的 Opus · xhigh');
+    expect(modelLabel(sonnet, undefined)).toBe('最新的 Sonnet');
+  });
+
+  it('只写配置、不读目录的地方：agentLine 写「最新的 Opus」「最新的 Sonnet」，别家的模型名不动', () => {
+    expect(agentLine('claude', 'opus', 'xhigh')).toBe('Claude 订阅 · 最新的 Opus · xhigh');
+    expect(agentLine('claude', 'sonnet', null)).toBe('Claude 订阅 · 最新的 Sonnet · 默认');
+    expect(agentLine('codex', 'opus', null)).toBe('Codex · opus · 默认');
+  });
+
+  it('上次新建 Issue 选了跟随：新 Issue 仍然跟随，不变成现在正好相同的那个 preset', () => {
+    const top = { ...opusHigh, id: 'pre_56', model: 'claude-opus-5-6', modelName: 'Opus 5.6', effort: 'xhigh' };
+    const state = { presets: [top, solXhigh], lastUsedId: solXhigh.id };
+    const last = { ...BUILT_IN_EXECUTION, provider: 'subscription' as const };
+    expect(defaultExecution(state, newer(), last)).toEqual(last);
+    // An Opus without xhigh runs it at its highest, so the choice holds there too.
+    expect(defaultExecution(state, newer(['low', 'high']), last)).toEqual(last);
   });
 });
 

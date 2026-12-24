@@ -5,10 +5,7 @@ import { stepStatus } from '@/lib/setup-guide.ts';
 import { Btn, Group, StepPage, useDeviceWords, useGuide, useOffline } from './parts.tsx';
 import { useGuideAgents } from './use-guide-agents.ts';
 
-type Permissions = Pick<
-  PermissionPanelProps,
-  'report' | 'asks' | 'checking' | 'checkError' | 'onOpen' | 'onCheck' | 'onSettle'
->;
+type Permissions = Pick<PermissionPanelProps, 'report' | 'asks' | 'checking' | 'checkError' | 'onOpen' | 'onCheck'>;
 
 /** 第 1 步. Nothing here holds the user back: going on with some of them off is remembered as skipped. */
 export function PermissionsStep({ permissions }: { permissions?: Permissions }) {

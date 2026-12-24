@@ -9,6 +9,15 @@ import { configureAccess, updateAuthorizedKeys } from '../src/commands/access.ts
 let home: string, root: string, vh: string;
 beforeEach(() => { home=realpathSync(mkdtempSync(join(tmpdir(),'vibench-access-'))); root=join(home,'repo');mkdirSync(root);writeFileSync(join(root,'file'),'yes');symlinkSync(home,join(root,'escape'));vh=join(home,'vibench home'); });
 afterEach(()=>rmSync(home,{recursive:true,force:true}));
+// Real public keys made for this test. macOS 26's ssh-keygen can neither make nor read a DSA one.
+const DSA='ssh-dss AAAAB3NzaC1kc3MAAACBAL1SPoWo3V8pp3QBgN82OztqYymxLNzUIBSy7t0tOwSurLsQJY14TArHN/HhDQN8a1dN5CCPmX9QyJssh6OR38aIjz6xugjYjE7jhJMlcm+ZvITqdG+0ftFi5lIqfeLbRAAuFJNqkUz/y+v66z65Bz7s1b8M/+pI+xM1JzQ/eHwdAAAAFQCGZhUDvdcb2153crLvBHdCVkW0BQAAAIAaDt0dldnvx8M0hgSd2unMGxdxJj60cwuwkQd+BBgQ77MYsuyaiQrZN9XoeDqijfn4QeQn/EsfCkwZwUGMKjUW2zF5cRVruZlRVl6P9K9SkJ3kf+xYZvm1tDNAAvSf7D0fhSQ1IWrZTzhTAl9jocatdO9+uwsvMDCI9PgA2BfKgQAAAIAZWgdslVZX7+nSkIXUBqYyjjI5E+gzYjPlEjgcayyFSgi7vh1qkxXyXy8B5H0CWGIX7g16zuKF0clk4z2Eb0YNQB8GJQZ9LJrWoJr8M0Q3QR9yG8NI7uYnKlnEHFpFUkAb3ZdgyiYxbtK/3J7g9PMm2AvCaQdbt+VLo0XiHZDCxw==';
+const ED25519='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA3nXO9OC5a/kjQA1SZiWTk60zDhOeDmuShEl/CMvx/h';
+/** Host keys that are not this Mac's. The stand-in for ssh-keygen reads every key, as macOS 15's reads a DSA one. */
+function hostKeys(keys: Record<string,string>={dsa:DSA,ed25519:ED25519},sshKeygen='/usr/bin/true'){
+ const hostKeyDirectory=mkdtempSync(join(home,'etc-ssh-'));
+ for(const [type,key] of Object.entries(keys))writeFileSync(join(hostKeyDirectory,`ssh_host_${type}_key.pub`),`${key} root@master\n`);
+ return {hostKeyDirectory,sshKeygen};
+}
 const policy=()=>({roots:[root],gitPath:'/usr/bin/git',home,hooks:join(home,'hooks')});
 test('gate permits ping and exact git roots, enforcing receive configuration',()=>{
  expect(gateCommand('vibench-gate ping',policy())).toEqual({ping:true});
@@ -81,8 +90,8 @@ test('source authorize downloads a checksum-verified gate and writes the hook be
  const {createHash}=await import('node:crypto');const bytes=Buffer.from('fixture executable');
  const server=Bun.serve({port:0,fetch:()=>new Response(bytes,{headers:{'X-Vibench-Protocol':String(PROTOCOL_VERSION),'X-Vibench-Sha256':createHash('sha256').update(bytes).digest('hex')}})});
  try{
-  const result=await authorizeAccess({deviceId:'sub',publicKey:'ssh-ed25519 AAAA',roots:[root]},{home,vibenchHome:vh,serverUrl:server.url.toString()});
-  expect(result.hostKeys.length).toBeGreaterThan(0);expect(result.hostKeys.some(k=>k.startsWith('ssh-dss'))).toBe(false);
+  const result=await authorizeAccess({deviceId:'sub',publicKey:'ssh-ed25519 AAAA',roots:[root]},{home,vibenchHome:vh,serverUrl:server.url.toString(),...hostKeys()});
+  expect(result.hostKeys).toEqual([ED25519]);
   const binary=join(vh,'bin/vibench-dispatcher');
   expect(readFileSync(binary)).toEqual(bytes);
   expect(readFileSync(join(vh,'ssh-gate/hooks/pre-receive'),'utf8')).toBe(`#!/bin/sh\nexec '${binary}' ssh-gate pre-receive --vibench-home '${vh}'\n`);
@@ -91,10 +100,24 @@ test('source authorize downloads a checksum-verified gate and writes the hook be
   expect(existsSync(join(home,'.vibench'))).toBe(false);
  }finally{server.stop(true);}
 });
+test.each(['/usr/bin/true','/usr/bin/ssh-keygen'])('a DSA host key is left out, whether or not %s reads it',async(keygen)=>{
+ const {authorizeAccess}=await import('../src/commands/access.ts');
+ const env={home,vibenchHome:vh,executable:join(root,'file')},grant={deviceId:'sub',publicKey:'ssh-ed25519 AAAA',roots:[root]};
+ expect((await authorizeAccess(grant,{...env,...hostKeys(undefined,keygen)})).hostKeys).toEqual([ED25519]);
+ await expect(authorizeAccess(grant,{...env,...hostKeys({dsa:DSA},keygen)})).rejects.toThrow('No usable SSH host keys');
+});
+test('a host key ssh-keygen cannot read is left out; one it reads in another format still stops the grant',async()=>{
+ const {authorizeAccess}=await import('../src/commands/access.ts');
+ const env={home,vibenchHome:vh,executable:join(root,'file')},grant={deviceId:'sub',publicKey:'ssh-ed25519 AAAA',roots:[root]};
+ const keys={dsa:DSA,ed25519:ED25519,rsa:'ssh-rsa not/a key'};
+ await expect(authorizeAccess(grant,{...env,...hostKeys({...keys,rsa:'ssh-other AAAA'})})).rejects.toThrow('Invalid SSH public key');
+ expect(existsSync(join(home,'.ssh/authorized_keys'))).toBe(false);
+ expect((await authorizeAccess(grant,{...env,...hostKeys(keys,'/usr/bin/ssh-keygen')})).hostKeys).toEqual([ED25519]);
+});
 test('bad download cannot install a key',async()=>{
  const {authorizeAccess}=await import('../src/commands/access.ts');const {existsSync}=await import('node:fs');
  const server=Bun.serve({port:0,fetch:()=>new Response('bad',{headers:{'X-Vibench-Protocol':String(PROTOCOL_VERSION),'X-Vibench-Sha256':'bad'}})});
- try{await expect(authorizeAccess({deviceId:'sub',publicKey:'ssh-ed25519 AAAA',roots:[root]},{home,vibenchHome:vh,serverUrl:server.url.toString()})).rejects.toThrow('checksum');expect(existsSync(join(home,'.ssh/authorized_keys'))).toBe(false);}finally{server.stop(true);}
+ try{await expect(authorizeAccess({deviceId:'sub',publicKey:'ssh-ed25519 AAAA',roots:[root]},{home,vibenchHome:vh,serverUrl:server.url.toString(),...hostKeys()})).rejects.toThrow('checksum');expect(existsSync(join(home,'.ssh/authorized_keys'))).toBe(false);}finally{server.stop(true);}
 });
 test('runGate reads the policy under --vibench-home; old grant lines without it read ~/.vibench/ssh-gate',async()=>{
  const policyIn=(dir:string)=>{mkdirSync(dir,{recursive:true});writeFileSync(join(dir,'allow.json'),JSON.stringify({roots:[root],gitPath:'/usr/bin/git'}));};
@@ -118,10 +141,10 @@ test('the gate it installs carries its version: the one the download says, or no
  const server=Bun.serve({port:0,fetch:()=>new Response(bytes,{headers:{'X-Vibench-Protocol':String(PROTOCOL_VERSION),'X-Vibench-Sha256':createHash('sha256').update(bytes).digest('hex'),...(version===null?{}:{'X-Vibench-Version':version})}})});
  try{
   const label=join(vh,'bin/vibench-dispatcher.version');
-  await authorizeAccess({deviceId:'sub',publicKey:'ssh-ed25519 AAAA',roots:[root]},{home,vibenchHome:vh,serverUrl:server.url.toString()});
+  await authorizeAccess({deviceId:'sub',publicKey:'ssh-ed25519 AAAA',roots:[root]},{home,vibenchHome:vh,serverUrl:server.url.toString(),...hostKeys()});
   expect(readFileSync(label,'utf8')).toBe('0.16.0-local.202611131200\n');
   version=null;
-  await authorizeAccess({deviceId:'sub',publicKey:'ssh-ed25519 AAAA',roots:[root]},{home,vibenchHome:vh,serverUrl:server.url.toString()});
+  await authorizeAccess({deviceId:'sub',publicKey:'ssh-ed25519 AAAA',roots:[root]},{home,vibenchHome:vh,serverUrl:server.url.toString(),...hostKeys()});
   expect(existsSync(label)).toBe(false);
  }finally{server.stop(true);}
 });

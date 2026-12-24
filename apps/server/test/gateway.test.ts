@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import { sessionItems } from '../src/db/schema.ts';
 import { FakeDispatcher } from './support/fake-dispatcher.ts';
 import { loadFixture } from './support/fixtures.ts';
-import { SECRET, getIssue, getItems, startSession, startTestServer, waitFor } from './support/harness.ts';
+import { SECRET, getIssue, getItems, startSession, startTestServer, waitFor, type TestServer } from './support/harness.ts';
 import { sleep } from './support/wait.ts';
 import { issueService, runEngine } from './support/engine.ts';
 import { stopsSessions, turnEnds } from './support/queue.ts';
@@ -28,6 +28,46 @@ function upgradeStatus(url: string, protocol: string): Promise<number> {
     req.on('error', reject);
     req.end();
   });
+}
+
+const IDLE_LIMIT_MS = 61_234; // no other timer has this delay
+
+/**
+ * The gateway's idle timers run by hand, together with the server's clock: against real waits, a busy machine passes the
+ * limit between two pings. Made before the Dispatcher connects.
+ */
+function idleTimersByHand(server: TestServer) {
+  server.clock.freeze();
+  const now = () => server.clock.now().getTime();
+  const armed = new Map<unknown, { due: number; run: () => void }>();
+  const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  const sets = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((...call: Parameters<typeof setTimeout>) => {
+    const [run, ms] = call;
+    if (ms !== IDLE_LIMIT_MS) return real.setTimeout(...call);
+    const handle = real.setTimeout(() => {}, 0);
+    armed.set(handle, { due: now() + ms, run });
+    return handle;
+  }) as never);
+  const clears = vi.spyOn(globalThis, 'clearTimeout').mockImplementation(((handle: never) => {
+    armed.delete(handle);
+    real.clearTimeout(handle);
+  }) as never);
+  return {
+    /** Lets time pass; how many connections it dropped for their silence. */
+    pass(ms: number): number {
+      server.clock.advance(ms);
+      const due = [...armed].filter(([, timer]) => timer.due <= now());
+      for (const [handle, timer] of due) {
+        armed.delete(handle);
+        timer.run();
+      }
+      return due.length;
+    },
+    restore() {
+      sets.mockRestore();
+      clears.mockRestore();
+    },
+  };
 }
 
 describe('Dispatcher 网关：建立连接', () => {
@@ -173,25 +213,38 @@ describe('Dispatcher 网关：建立连接', () => {
   });
 
   it('超过时限没有收到任何数据时，断开连接', async () => {
-    const server = await startTestServer({ connectionTimeoutMs: 80 });
-    const dispatcher = await server.connectDispatcher();
+    const server = await startTestServer({ connectionTimeoutMs: IDLE_LIMIT_MS });
+    const idle = idleTimersByHand(server);
+    try {
+      const dispatcher = await server.connectDispatcher();
 
-    await dispatcher.waitForClose();
+      expect(idle.pass(IDLE_LIMIT_MS - 1)).toBe(0);
+      expect(server.runtime.gateway.isOnline(DEVICE_ID)).toBe(true);
+      expect(idle.pass(1)).toBe(1);
+      await dispatcher.waitForClose();
 
-    expect(server.runtime.gateway.isOnline(DEVICE_ID)).toBe(false);
+      expect(server.runtime.gateway.isOnline(DEVICE_ID)).toBe(false);
+    } finally {
+      idle.restore();
+    }
   });
 
   it('按时发 ping 的连接不会被断开', async () => {
-    const server = await startTestServer({ connectionTimeoutMs: 80 });
-    const dispatcher = await server.connectDispatcher();
+    const server = await startTestServer({ connectionTimeoutMs: IDLE_LIMIT_MS });
+    const idle = idleTimersByHand(server);
+    try {
+      const dispatcher = await server.connectDispatcher();
 
-    for (let i = 0; i < 8; i++) {
-      dispatcher.ping();
-      await sleep(25);
+      for (let i = 0; i < 8; i++) {
+        await dispatcher.heartbeat();
+        expect(idle.pass(IDLE_LIMIT_MS / 2)).toBe(0);
+      }
+
+      expect(dispatcher.closed).toBeUndefined();
+      expect(server.runtime.gateway.isOnline(DEVICE_ID)).toBe(true);
+    } finally {
+      idle.restore();
     }
-
-    expect(dispatcher.closed).toBeUndefined();
-    expect(server.runtime.gateway.isOnline(DEVICE_ID)).toBe(true);
   });
 
   // A frame the Dispatcher sent before it saw the close still arrives. A timer armed by it would be out of

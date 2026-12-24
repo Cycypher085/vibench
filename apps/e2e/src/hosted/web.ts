@@ -39,12 +39,14 @@ export interface BuildOptions {
   sandboxOrigin?: string;
   /** VIBENCH_DIRECT_ORIGINS, set only by checks that need a different allowlist from the release. */
   directOrigins?: string;
+  /** apps/web of another checkout. */
+  webDir?: string;
 }
 
 /** `pnpm run build:hosted` with only what the release passes; with apiVersion, the same config through Vite's API. */
 export function buildHostedWeb(
   dir: string,
-  { origin, relayUrl, build = 'e2e', apiVersion, sandboxOrigin, directOrigins }: BuildOptions,
+  { origin, relayUrl, build = 'e2e', apiVersion, sandboxOrigin, directOrigins, webDir = WEB_DIR }: BuildOptions,
 ): HostedBuild {
   const env = {
     PATH: process.env.PATH ?? '',
@@ -59,7 +61,7 @@ export function buildHostedWeb(
   };
   const result = apiVersion
     ? spawnSync(process.execPath, [join(E2E_DIR, 'src', 'hosted', 'build-web.ts'), dir], { cwd: WEB_DIR, env, encoding: 'utf8' })
-    : spawnSync('pnpm', ['run', 'build:hosted', '--outDir', dir, '--emptyOutDir'], { cwd: WEB_DIR, env, encoding: 'utf8' });
+    : spawnSync('pnpm', ['run', 'build:hosted', '--outDir', dir, '--emptyOutDir'], { cwd: webDir, env, encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`the hosted Web did not build:\n${result.stdout}\n${result.stderr}`);
   const record = JSON.parse(readFileSync(join(dir, 'build.json'), 'utf8')) as {
     csp: string;

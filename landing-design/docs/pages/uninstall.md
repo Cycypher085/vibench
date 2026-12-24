@@ -1,7 +1,7 @@
 ---
 title: 卸载与数据位置
 summary: Vibench 在你的 Mac 哪些位置存数据、怎么保留数据卸载或彻底清理、哪些外部数据需要自行处理
-order: 11
+order: 12
 group: 查阅
 ---
 
@@ -106,6 +106,7 @@ Vibench 的绝大多数文件集中在安装根目录内——默认是 `~/.vibe
 | `bin/`、`versions/`、`current`、`previous`、`Vibench.app` | 两个命令二进制与 `.version` 版本文件、已安装各版、版本切换软链接，以及后台应用身份（只安装未完成设置时可能没有 `Vibench.app`） | 删除；目录内软链接只删链接本身 |
 | `config.toml`、`dispatcher.toml`、`run/`、`logs/` | 主机与设备设置、密钥、设备配对令牌、升级与启动状态、锁文件、服务与 launchd 日志、升级日志 | 删除（普通卸载会先把 `config.toml` 复制到 `backups/uninstall-<时间>/config.toml`，并保留 `dispatcher.toml`） |
 | `data/vibench.sqlite`、`dispatcher/<设备>@<地址>/sessions.sqlite` | 业务库（项目、账号、Issue、Coordinator、会话副本、附件与产物）与设备库（会话和事件），含 SQLite `-wal`/`-shm` 辅助文件和迁移副本 | 删除本机副本；其他机器上的库不受影响 |
+| `dispatcher/<设备>@<地址>/shells/` | 用 Claude Code 运行会话时生成的小脚本，让会话里的命令以较低的优先级运行，不拖慢你自己的操作 | 删除 |
 | `relay/`、`backups/` | 中转注册信息、主机密钥、直连记录、控制 socket，以及升级快照、身份或配置备份 | 全部删除；外接盘、离机备份和中转侧记录保留 |
 | `worktrees/`、`issues/`、`coordinators/`、`attachments/` | 项目工作副本、下载的 plan、隔离工作目录和投递的文件 | 确认后删除；原项目、分支、目录外 worktree 和仓库中的登记保留，建议事前在项目里核对处理，不自动全仓库 prune |
 | `ssh/`、`ssh-gate/`、`agy/`、`agy-agents/` | 多设备专用 SSH 密钥、连接配置、授权策略与钩子，以及 Antigravity 附加配置和会话目录 | 删除目录内文件；不动外部 Agent 自己的配置 |

@@ -22,17 +22,28 @@ export const paths = {
   /**
    * A Coordinator's work page. `target` is what the user came for from the home page: a Flag on the
    * left, a Question's answer card, or the Router's stop and its current block; a Task on the left, gone to from a
-   * Worker's chip. A reply is addressed by its Thread seq. The Worker opened on the right is `?worker=`.
+   * Worker's chip. A reply is addressed by its Thread seq; a file to review opens in the viewer, and so do
+   * the files of a request, which a notification names by the request's seq. The Worker opened on the right is `?worker=`.
    */
   coordinator: (
     id: string,
-    { target }: { target?: { kind: 'router' } | { kind: 'flag' | 'question' | 'task' | 'reply'; n: number } } = {},
+    {
+      target,
+    }: {
+      target?:
+        | { kind: 'router' }
+        | { kind: 'flag' | 'question' | 'task' | 'reply' | 'request'; n: number }
+        | { kind: 'review'; artifact: string };
+    } = {},
   ) =>
-    `/coordinators/${encodeURIComponent(id)}${
-      target ? (target.kind === 'router' ? '?focus=router' : `?${target.kind}=${target.n}`) : ''
-    }`,
-  coordinatorArtifact: (id: string, version: string) =>
-    `/coordinators/${encodeURIComponent(id)}?artifact=${encodeURIComponent(version)}`,
+    target?.kind === 'review'
+      ? paths.coordinatorArtifact(id, target.artifact)
+      : `/coordinators/${encodeURIComponent(id)}${
+          target ? (target.kind === 'router' ? '?focus=router' : `?${target.kind}=${target.n}`) : ''
+        }`,
+  /** `file`: one that came along with that version, by its path there, open over it. */
+  coordinatorArtifact: (id: string, version: string, file?: string) =>
+    `/coordinators/${encodeURIComponent(id)}?${new URLSearchParams({ artifact: version, ...(file && { file }) })}`,
   /** Private inspection links carry only an optional Thread sequence number. */
   coordinatorContext: (id: string, call?: number) =>
     `/coordinators/${encodeURIComponent(id)}/context` + (call ? '#call=' + call : ''),
@@ -44,6 +55,8 @@ export const paths = {
   welcome: (step?: SetupStepId) => (step ? `/welcome?step=${step}` : '/welcome'),
   /** What Vibench takes on each device. */
   storage: () => '/storage',
+  /** The agents of every device: version, login and models, and checking them again. */
+  models: () => '/models',
   /** The devices and each one's page (系统授权, access, processes): shared with the old interface. */
   devices: () => '/devices',
   device: (deviceId: string) => `/devices/${deviceId}`,

@@ -501,5 +501,21 @@ describe('预览的读取', () => {
       const t = setup({ '/x': () => Promise.reject(new Error('tunnel down')) });
       await expect(t.loader.acquireDocument('/x').result).rejects.toMatchObject({ reason: 'failed' });
     });
+
+    it('带文件的页面：页面用到的文件经同一条隧道读进来写进页面，页面和文件合起来也不超过 10 MiB', async () => {
+      const t = setup({
+        '/p': ok(new TextEncoder().encode('<!doctype html><img src="a.png">')),
+        '/q': ok(new TextEncoder().encode('<!doctype html><img src="a.png">')),
+        '/a': ok(new Uint8Array([1, 2, 3])),
+        '/big': ok(new Uint8Array(10 * MiB)),
+      });
+      const inline = (url: string) => async (html: string, read: (url: string) => Promise<Uint8Array>) =>
+        html.replace('a.png', String(await read(url)));
+      expect(await t.loader.acquireDocument('/p', inline('/a')).result).toBe('<!doctype html><img src="1,2,3">');
+      // Kept apart from the same page read without its files.
+      expect(await t.loader.acquireDocument('/p').result).toBe('<!doctype html><img src="a.png">');
+      await expect(t.loader.acquireDocument('/q', inline('/big')).result).rejects.toMatchObject({ reason: 'too_large' });
+      expect(t.fetched).toEqual(['/p', '/a', '/p', '/q', '/big']);
+    });
   });
 });

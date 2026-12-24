@@ -6,14 +6,18 @@ import sirv from 'sirv';
 const YEAR_SECONDS = 31_536_000;
 
 // Main, device and tunnel listeners all share the app. No request header grants this capability.
-const webRequests = new WeakMap<Request, string>();
+const webRequests = new WeakMap<Request, { origin: string; lan: boolean }>();
 
 export function webRequestOrigin(request: Request): string | undefined {
-  return webRequests.get(request);
+  return webRequests.get(request)?.origin;
+}
+
+export function isLanWebAddress(request: Request): boolean {
+  return webRequests.get(request)?.lan === true;
 }
 
 /** Only trusted listener configuration goes through URL normalisation. Match incoming authorities literally. */
-export function webAddresses(port: number, portlessName?: string) {
+export function webAddresses(port: number, portlessName?: string, webBind?: string) {
   const origins = new Map<string, string>();
   function add(address: string) {
     const url = new URL(address);
@@ -24,6 +28,7 @@ export function webAddresses(port: number, portlessName?: string) {
   const local = add('http://127.0.0.1:' + port);
   add('http://localhost:' + port);
   if (portlessName) add('https://' + portlessName + '.localhost');
+  const lan = webBind ? add('http://' + webBind + ':' + port) : undefined;
   function match(host: string | undefined, target = '/'): string | undefined {
     if (!host || !/^[a-zA-Z0-9.:-]+$/.test(host)) return;
     const origin = origins.get(host.toLowerCase());
@@ -32,7 +37,7 @@ export function webAddresses(port: number, portlessName?: string) {
     if (absolute && origin.startsWith(absolute[1] + '://') && origins.get(absolute[2]!.toLowerCase()) === origin)
       return origin;
   }
-  return { local, match, port };
+  return { local, lan, match, port };
 }
 
 type Addresses = ReturnType<typeof webAddresses>;
@@ -67,7 +72,7 @@ function forbidden(res: ServerResponse, api: boolean, head: boolean, port: numbe
 <main style="max-width:36em;margin:12vh auto;padding:1rem;font:1rem/1.7 system-ui;overflow-wrap:anywhere">
 <h1 style="font-size:1.5rem">${message}</h1>
 <p>请在运行 Vibench 的 Mac 上打开 ${where}。如果安装时设置了 Portless，也可以使用安装时显示的地址。</p>
-<p>目前不支持通过局域网 IP 访问，也不能自行添加允许的地址。</p></main></html>`,
+<p>要从局域网里的其他设备访问，在这台 Mac 上运行 <code>vibench config set server.web_bind &lt;这台 Mac 的 IP&gt;</code>，说明见文档的『远程访问』。</p></main></html>`,
   );
 }
 
@@ -107,17 +112,18 @@ export function createWebEntry(options: WebEntryOptions): RequestListener {
     // A response that sets its own (an artifact file: SAMEORIGIN) wins, writeHead() merges over this.
     res.setHeader('X-Frame-Options', 'DENY');
     const path = routePath(req);
+    const addresses = options.addresses();
+    const peer = addresses?.lan ? ' ' + (req.socket.remoteAddress ?? 'unknown') : '';
     if (path !== '/api/usage/pages')
       res.once('close', () =>
-        options.log(`${req.method} ${pathOf(req)} ${res.statusCode} ${Date.now() - startedAt}ms`),
+        options.log(`${req.method} ${pathOf(req)} ${res.statusCode} ${Date.now() - startedAt}ms${peer}`),
       );
     const api = path.startsWith('/api/');
-    const addresses = options.addresses();
     const origin = addresses?.match(singleHost(req), req.url);
     if (!origin) return forbidden(res, api, req.method === 'HEAD', addresses?.port);
     if (api) {
       return getRequestListener((request, bindings) => {
-        webRequests.set(request, origin);
+        webRequests.set(request, { origin, lan: origin === addresses?.lan });
         return options.fetch(request, bindings);
       })(req, res);
     }

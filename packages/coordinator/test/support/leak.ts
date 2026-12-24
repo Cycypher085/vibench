@@ -2,8 +2,18 @@ import { artifactId } from '../../src/components/artifacts.ts';
 import { expect } from '@vibench/test-kit';
 import { routerBrief, workerBrief } from '../../src/composer/brief.ts';
 import type { ToolCaller } from '../../src/index.ts';
-import { crdArtifacts, crdDecisions, crdQuestions, crdTasks, crdWorkers } from '../../src/schema.ts';
-import { eq } from 'drizzle-orm';
+import {
+  crdArtifacts,
+  crdCoordinators,
+  crdDecisions,
+  crdEntries,
+  crdQuestions,
+  crdTasks,
+  crdWorkers,
+} from '../../src/schema.ts';
+import { and, eq, gt } from 'drizzle-orm';
+import { claude } from '@vibench/sessions/testing';
+import type { DirectWorld } from './direct.ts';
 import type { ScriptedRouter } from './scripted-router.ts';
 import { testCtx } from './worker.ts';
 import type { Seam } from './world.ts';
@@ -20,7 +30,7 @@ export interface Seen {
 }
 
 const ROUTER_LISTS = ['tasks', 'flags', 'workers', 'decisions', 'questions', 'artifacts', 'reminders', 'entries'];
-const WORKER_LISTS = ['tasks', 'flags', 'workers', 'decisions', 'questions', 'artifacts'];
+const ADVISOR_LISTS = ROUTER_LISTS.filter((what) => what !== 'reminders');
 
 /** Every id there is to read: each entry, each Worker (archived too), each Task, Artifact, Decision, Question. */
 function ids(w: Seam, id: string): string[] {
@@ -60,33 +70,116 @@ function ids(w: Seam, id: string): string[] {
   ];
 }
 
+/** Words to search for: the start of every marker of these stories, and what nearly every entry has. */
+const QUERIES = ['qzx', 'e', 'o'];
+
 /**
- * What one reader's read tools return: read_status, each list, read of each id. A refusal says the id it
- * was asked for (no such entry): that id is not counted as told.
+ * One reader, whose every call sees the Thread as it is now: a call of the Router's is recorded, and the ids
+ * it is made to ask for here are no words of its own. A refusal says the id it was asked for and a search the
+ * words it looked for: those are not counted as told.
  */
-function reads(w: Seam, who: string, caller: ToolCaller, lists: string[], every: string[]): Seen[] {
+function reader(w: Seam, who: string, caller: ToolCaller) {
   const seen: Seen[] = [];
+  const last = w.thread(caller.coordinatorId).at(-1)?.seq ?? 0;
   const call = (tool: string, args: Record<string, unknown>) => {
     const result = w.coordinators.callTool(caller, tool, args);
-    const asked = typeof args.id === 'string' ? args.id : null;
-    const text = result.ok ? result.text : asked ? result.reason.replaceAll(asked, '<asked>') : result.reason;
+    w.db
+      .delete(crdEntries)
+      .where(and(eq(crdEntries.coordinatorId, caller.coordinatorId), gt(crdEntries.seq, last)))
+      .run();
+    let text = result.ok ? result.text : result.reason;
+    const asked = args.id ?? args.around;
+    if (!result.ok && typeof asked === 'string') text = text.replaceAll(asked, '<asked>');
+    if (tool === 'search') text = text.replaceAll(`"${args.query}"`, '<looked for>');
     seen.push({ where: `${who} ${tool} ${JSON.stringify(args)}`, text });
+    return { ok: result.ok, text };
   };
+  /** Each search to its end, page after page, with all that is around each hit. */
+  const search = (args: Record<string, unknown>) => {
+    for (const query of QUERIES) {
+      call('search', { query, project: true });
+      for (let before: string | undefined, more = true; more; ) {
+        const { text } = call('search', { query, context: 5, limit: 30, ...args, ...(before ? { before } : {}) });
+        const next = /before "(E:\d+)"/.exec(text)?.[1];
+        more = next !== undefined && next !== before;
+        before = next;
+      }
+    }
+  };
+  /**
+   * Each id read, here or in another Coordinator; and lists around entries: every one that cannot be read, and
+   * of the others enough for each to be in one.
+   */
+  const records = (every: string[], where: Record<string, unknown>) => {
+    for (const [n, id] of every.entries()) {
+      const { ok } = call('read', { id, ...where });
+      if (id.startsWith('E:') && (!ok || n % 4 === 0))
+        call('list', { what: 'entries', around: id, limit: 9, ...where });
+    }
+  };
+  return { seen, call, search, records };
+}
+
+/** What one reader's read tools return: read_status, each list, read of each id; the searches and what is around each entry. */
+function reads(w: Seam, who: string, caller: ToolCaller, lists: string[], every: string[]): Seen[] {
+  const { seen, call, search, records } = reader(w, who, caller);
   call('read_status', {});
   for (const what of lists) call('list', what === 'entries' ? { what, limit: 100 } : { what });
-  for (const each of every) call('read', { id: each });
+  records(every, {});
+  search({});
   return seen;
+}
+
+/** The same Coordinator, read from another of its project: its entries and records, by the three tools that can. */
+function readsFrom(w: Seam, who: string, caller: ToolCaller, id: string, every: string[]): Seen[] {
+  const { seen, call, search, records } = reader(w, who, caller);
+  call('list', { what: 'entries', limit: 100, coordinator: id });
+  records(every, { coordinator: id });
+  search({ coordinator: id });
+  return seen;
+}
+
+/** Opens another Coordinator in the same project, with an advisor when named: they read the first one too. */
+export async function neighbour(t: DirectWorld, advisor?: string): Promise<string> {
+  const { w, answer } = t;
+  const id = w.create({ hostTag: w.coordinator(t.id).hostTag });
+  w.say(id, 'Look around.');
+  await w.settle();
+  await answer();
+  if (!advisor) return id;
+  expect(w.call(id, 'open_worker', { name: advisor, role: 'advisor', message: 'Stand by.' }).ok).toBe(true);
+  await w.settle();
+  const { sessionId } = w.coordinators.worker(id, advisor)!.sessions[0]!;
+  await w.started(id, { sessionId });
+  w.device.emitAll(sessionId, claude.turn({ inputs: [w.inputs(id, sessionId)[0]!.inputId], reply: 'Standing by.' }));
+  await w.settle();
+  await answer();
+  return id;
+}
+
+/** The Coordinator beside this one in its project, whose Router and advisor are asked too: every story has one. */
+function beside(w: Seam, id: string): string {
+  const { hostTag } = w.coordinator(id);
+  const other = w.db
+    .select()
+    .from(crdCoordinators)
+    .where(eq(crdCoordinators.hostTag, hostTag))
+    .all()
+    .find((row) => row.id !== id && row.status === 'open');
+  if (!other) throw new Error('a story of the leak test needs a second Coordinator in the project');
+  return other.id;
 }
 
 /**
  * Everything given to the Router and to the advisors, as of now: every attempt's text and every batch (a
  * brief of a new session among them), the Router's brief as it would be built now, each advisor's brief,
- * and what their read tools return. The ids are taken first and the advisors read before the Router: the
- * Router's calls are recorded, and the ids it is made to ask for here are no words of its own.
+ * and what their read tools return; and what the Router and the advisors of another Coordinator of the
+ * project read of this one.
  */
 export function routerSees(w: Seam, id: string, router: ScriptedRouter, advisors: string[] = []): Seen[] {
   const ctx = testCtx(w);
   const every = ids(w, id);
+  const other = beside(w, id);
   return [
     ...router.sent.map((sent, n) => ({ where: `attempt ${n + 1}`, text: sent.text })),
     ...w.batches(id).map((batch) => ({ where: `batch ${batch.n}`, text: batch.text })),
@@ -95,21 +188,26 @@ export function routerSees(w: Seam, id: string, router: ScriptedRouter, advisors
       const sessionId = w.coordinators.worker(id, name)!.sessions.at(-1)!.sessionId;
       return [
         { where: `${name}’s brief`, text: workerBrief(ctx, w.db, id, name, { suffix: 'leak00' }) },
-        ...reads(w, name, { coordinatorId: id, sessionId }, WORKER_LISTS, every),
+        ...reads(w, name, { coordinatorId: id, sessionId }, ADVISOR_LISTS, every),
       ];
     }),
     ...reads(w, 'Router', { coordinatorId: id, sessionId: w.current(id) }, ROUTER_LISTS, every),
+    ...w.coordinators.workers(other).flatMap(({ name, sessions }) => {
+      const caller = { coordinatorId: other, sessionId: sessions.at(-1)!.sessionId };
+      return readsFrom(w, `${name} of ${other}`, caller, id, every);
+    }),
+    ...readsFrom(w, `Router of ${other}`, { coordinatorId: other, sessionId: w.current(other) }, id, every),
   ];
 }
 
-/** Check references and compact Thread line numbers, excluding only the fixed example in the header. */
+/** Check references and compact Thread line numbers, excluding only the fixed example in the headers. */
 export function expectNoLeak(seen: Seen[], hidden: { markers: string[]; seqs: number[] }): void {
   const leaks = seen.flatMap(({ where, text }) => {
-    const body = text.replace(/^ROUTER is you\. Unnamed tool calls are yours\. In tools write entry 12 as E:12\./m, '');
+    const body = text.replace(/In tools write entry 12 as E:12\b/g, '');
     return [
       ...hidden.markers.filter((marker) => text.includes(marker)).map((marker) => `${where}: ${marker}`),
       ...hidden.seqs
-        .filter((seq) => new RegExp(`E:${seq}(?!\\d)|^${seq} `, 'm').test(body))
+        .filter((seq) => new RegExp(`E:${seq}(?!\\d)|^(?:> )?${seq} `, 'm').test(body))
         .map((seq) => `${where}: E:${seq}`),
     ];
   });

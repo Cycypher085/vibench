@@ -2,13 +2,15 @@ import type {
   CoordinatorAttachment,
   CoordinatorDetail,
   CoordinatorEntryVNext,
+  CoordinatorMessageReview,
   CoordinatorOverviewCard,
   CoordinatorQuestionGroupAnswerInput,
+  CoordinatorRef,
   Item,
 } from '../../lib/api/types.ts';
 import type { CoordinatorWork as PageWork } from '../../features/coordinator/CoordinatorWorkPage.tsx';
 import type { WorkerView } from '../../lib/coordinator-view.ts';
-import { excerpt } from '../../lib/coordinator-thread.ts';
+import { excerpt, type ThreadEntry } from '../../lib/coordinator-thread.ts';
 import {
   type DemoTask,
   decision,
@@ -25,11 +27,14 @@ import {
   userGroupAnswers,
   userOverview,
   userRecap,
+  userPoints,
+  userReviews,
   userSays,
   worker,
   workerReply,
   working,
 } from './build.ts';
+import { overviewReviews } from './reviews.ts';
 
 // The Coordinator work page's story: one piece of work already going (Issue 全文搜索), and the user
 // carrying on with one more thing. The fixture holds the interaction: what the user sends is queued
@@ -67,6 +72,7 @@ export function routerAt(state: string, since: string, session: { n: number; id:
     sessions: session ? [session] : [],
     authSource: null,
     authMismatch: false,
+    retrying: null,
     currentBlock: null,
     pending: { count: 0 },
   } as CoordinatorWork['router'];
@@ -77,7 +83,8 @@ export function registerRouter(router: CoordinatorWork['router'], id: string): C
   // What it was opened with is the projection's to say (project.ts).
   const entry = { n: (router.sessions.at(-1)?.n ?? 0) + 1, id };
   const session = { ...entry, startedAt: router.since } as NonNullable<CoordinatorWork['router']['session']>;
-  return { ...router, session, sessions: [...router.sessions, entry], authSource: null, authMismatch: false };
+  const unseen = { authSource: null, authMismatch: false, retrying: null };
+  return { ...router, session, sessions: [...router.sessions, entry], ...unseen };
 }
 
 function restartRouter(router: CoordinatorWork['router'], since: string): CoordinatorWork['router'] {
@@ -195,6 +202,7 @@ export function demoStart(): WorkDemo {
       ],
       decisions: [decision(1, '用 SQLite FTS5 的 trigram', '不加依赖；两个字以上的中文能搜到')],
       artifacts: [],
+      reviews: [],
       workers: [
         worker('search-index', idle(at(10)), { role: 'execute' }),
         worker('search-api', working(at(14)), {
@@ -243,8 +251,23 @@ export function demoNext(demo: WorkDemo): string | null {
   return replyNext(demo);
 }
 
+/** The last thing the user said, with what its sender calls it, as the Server keeps it (API 185). */
+export function sentAs(entries: readonly ThreadEntry[], sendId: string | undefined): ThreadEntry[] {
+  const last = entries.at(-1);
+  return last?.kind === 'user.message' && sendId !== undefined
+    ? [...entries.slice(0, -1), { ...last, sendId }]
+    : [...entries];
+}
+
 /** The user's words, exactly as typed: queued for the Router. */
-export function demoSend(demo: WorkDemo, text: string, attachments: CoordinatorAttachment[] = []): WorkDemo {
+export function demoSend(
+  demo: WorkDemo,
+  text: string,
+  attachments: CoordinatorAttachment[] = [],
+  refs: CoordinatorRef[] = [],
+  review: CoordinatorMessageReview[] = [],
+  sendId?: string,
+): WorkDemo {
   const seq = nextSeq(demo);
   // The Server marks what it takes for a Recap or an Overview by this rule (packages/coordinator commands.ts say).
   const at = demo.now.toISOString();
@@ -252,13 +275,13 @@ export function demoSend(demo: WorkDemo, text: string, attachments: CoordinatorA
     ? userRecap(seq, at, text)
     : /^\/overview(?:\s|$)/.test(text)
       ? userOverview(seq, at, text)
-      : userSays(seq, at, text);
+      : userReviews(userPoints(userSays(seq, at, text), refs), review);
   return {
     ...demo,
     fresh: [],
     work: {
       ...demo.work,
-      entries: [...demo.work.entries, attachments.length > 0 ? { ...said, attachments } : said],
+      entries: sentAs([...demo.work.entries, attachments.length > 0 ? { ...said, attachments } : said], sendId),
     },
   };
 }
@@ -484,7 +507,10 @@ export function replyAdvance(demo: WorkDemo, reply?: (said: string | null) => st
   const current = demo.work.blocks.find((block) => block.state === 'processing');
   const n = current?.n ?? Math.max(0, ...demo.work.blocks.map((block) => block.n)) + 1;
   const work = current ? demo.work : takeQueued(demo.work, n, iso);
-  const said = work.entries.find((entry) => entry.placement.inBatch === n && entry.kind === 'user.message');
+  // Files shelved with nothing said are only taken along.
+  const said = work.entries.find(
+    (entry) => entry.placement.inBatch === n && entry.kind === 'user.message' && entry.expects !== 'info',
+  );
   const text = said?.kind === 'user.message' ? excerpt(said.content.text) : null;
   const recap = said?.kind === 'user.message' && said.content.recap && !reply;
   const overview = said?.kind === 'user.message' && said.content.overview && !reply;
@@ -554,6 +580,7 @@ function demoOverview(work: CoordinatorWork, seq: number, iso: string, n: number
     ],
     unplaced: [],
     tasks: work.tasks.map(({ n, status, workers }) => ({ n, status, workers })),
+    reviews: overviewReviews(work.entries, work.artifacts),
     cited: {},
   };
   return [overviewMaterials(seq, iso, n), overviewWritten(seq + 1, iso, n, card)];
@@ -565,6 +592,36 @@ function demoOverview(work: CoordinatorWork, seq: number, iso: string, n: number
 export function demoRename(demo: WorkDemo, text: string): WorkDemo {
   const title = text.trim();
   return { ...demo, work: { ...demo.work, title, titleSetBy: 'user' } };
+}
+
+/**
+ * The user turned the quota alerts on or off (packages/coordinator setQuotaAlerts). Off with an alert in force, the
+ * Router is told, for its reference, that what it was asked for then no longer holds.
+ */
+export function demoQuotaAlerts(demo: WorkDemo, on: boolean, by: string): WorkDemo {
+  const inForce = on ? [] : alertsInForce(demo.work.entries);
+  const record = systemRecord(nextSeq(demo), demo.now.toISOString(), {
+    event: 'quota_alerts_switched',
+    on,
+    by,
+    inForce,
+  });
+  const told = inForce.length > 0 && { to: 'router', expects: 'info' as const };
+  return { ...demo, work: { ...demo.work, entries: [...demo.work.entries, { ...record, ...told }] } };
+}
+
+/** The alerts whose quota was not reset since, and that no turning off took back. */
+function alertsInForce(entries: readonly ThreadEntry[]) {
+  const held = new Map<number, { agent: string; window: string; below: number; alertSeq: number }>();
+  for (const { kind, seq, content } of [...entries].sort((a, b) => a.seq - b.seq)) {
+    if (kind !== 'system.event') continue;
+    if (content.event === 'quota_alert') {
+      const { agent, window, below } = content;
+      held.set(seq, { agent, window, below, alertSeq: seq });
+    } else if (content.event === 'quota_recovered') held.delete(content.alertSeq);
+    else if (content.event === 'quota_alerts_switched') held.clear();
+  }
+  return [...held.values()];
 }
 
 /**

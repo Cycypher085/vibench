@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fc } from '../../../packages/connection/test/support/property.ts';
 import type { ThreadEntry } from '../src/lib/coordinator-thread.ts';
-import { findMine, myMessages, newBelow, railSlots } from '../src/lib/coordinator-my-messages.ts';
+import { mineNote, myMessages, newBelow, railSlots } from '../src/lib/coordinator-my-messages.ts';
 import {
   question,
   routerReply,
@@ -10,6 +10,8 @@ import {
   userGroupAnswers,
   userMentions,
   userOverview,
+  userPoints,
+  userReviews,
   userRecap,
   userSays,
   userTalks,
@@ -39,6 +41,21 @@ describe('我的消息：从已读到的条目里取', () => {
       [7, true],
       [8, false],
     ]);
+  });
+
+  it('指向别的东西的话：说明里写回复了谁、对哪一版做了什么', () => {
+    const list = myMessages([
+      userPoints(userSays(1, AT, '', 1), [
+        { to: 'A3-2', quote: '一段', text: '改' },
+        { to: 'A3-2', quote: '另一段', text: '也改' },
+      ]),
+      userSays(2, AT, '只是一句话', 1),
+      userReviews(userSays(3, AT, '', 1), [{ artifact: 'A5-1', verdict: 'lgtm' }]),
+      userReviews(userPoints(userSays(4, AT, '', 1), [{ to: 'A3-2', text: '等数据' }]), [
+        { artifact: 'A3-2', verdict: 'shelved' },
+      ]),
+    ]);
+    expect(list.map(mineNote)).toEqual(['给 A3-2 提了 2 条意见', '', 'LGTM A5-1', '搁置了 A3-2']);
   });
 
   it('回答按题拼成几行，带题号范围；整组的补充在最后', () => {
@@ -98,27 +115,6 @@ describe('我的消息：从已读到的条目里取', () => {
         }
       }),
     );
-  });
-});
-
-describe('在我的消息里找', () => {
-  const list = myMessages([
-    userSays(1, AT, '搜索太慢，先查 Index'),
-    userMentions(2, AT, 'search-fix', '把 index 重建一下'),
-    userSays(3, AT, '好'),
-  ]);
-  it('按原文过滤，不分大小写，标出每处命中', () => {
-    const found = findMine(list, 'index');
-    expect(found.map(({ item, hits }) => [item.seq, hits])).toEqual([
-      [1, [[8, 13]]],
-      [2, [[2, 7]]],
-    ]);
-  });
-  it('说明里的字也能找到（直接发给了谁）；只在说明里命中的没有标记', () => {
-    expect(findMine(list, 'search-fix').map(({ item, hits }) => [item.seq, hits])).toEqual([[2, []]]);
-  });
-  it('空的或只有空格的搜索给出全部', () => {
-    expect(findMine(list, '  ')).toHaveLength(3);
   });
 });
 

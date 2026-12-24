@@ -1,9 +1,10 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import { usagePages } from '@vibench/connection/usage';
 import { resolveVibenchHome } from '@vibench/home';
+import { openDatabaseReadOnly } from '../db/client.ts';
 import { API_ROUTES } from '../http/api-contract.ts';
 import { localDay, sources } from '../http/usage.ts';
 
@@ -54,7 +55,7 @@ if (import.meta.main) {
     values.db ??
     process.env.VIBENCH_DB_PATH ??
     join(resolveVibenchHome(process.env, homedir()), 'data', 'vibench.sqlite');
-  const db = new DatabaseSync(path, { readOnly: true });
+  const db = openDatabaseReadOnly(path);
   try {
     console.log(usageReport(db, Number(values.days), new Date()));
   } finally {

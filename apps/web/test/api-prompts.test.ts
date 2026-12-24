@@ -188,5 +188,12 @@ describe('Side Agent 的设置和设备的模型目录', () => {
       '/api/devices/dsp_1/agents?refresh=1',
       '/api/devices/dsp_1/agents',
     ]);
+    requests.length = 0;
+    await api.listAgentVersions('dsp_1');
+    await api.updateAgent('dsp_1', 'codex');
+    expect(requests.map(([method, url]) => [method, url])).toEqual([
+      ['GET', '/api/devices/dsp_1/agents/versions'],
+      ['POST', '/api/devices/dsp_1/agents/codex/update'],
+    ]);
   });
 });

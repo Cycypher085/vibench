@@ -82,20 +82,82 @@ function versionError(code: string, versions: unknown, status = 409): Response {
 const versionQueries = (asked: Asked[]) => asked.filter((one) => one.url === '/api/version').length;
 
 describe('版本闸门：查询', () => {
-  it('首个业务请求等版本查询回来、一致才发出，并带上两个版本头；查询自己不带版本、不用缓存', async () => {
-    const { host, fetch } = fakeHost();
+  /** A server whose version query answers only once `answer` is called. */
+  function slowVersion(versions: VersionInfo = SAME) {
+    const server = fakeHost(versions);
+    const held = Promise.withResolvers<void>();
+    const fetch: typeof server.fetch = vi.fn(async (input: string, init?: RequestInit) => {
+      const response = server.fetch(input, init);
+      if (input === '/api/version') await held.promise;
+      return response;
+    });
+    return { ...server, fetch, answer: () => held.resolve() };
+  }
+
+  it('打开页面：读取和版本查询同时发出，写操作等查到一致才发出；都带上两个版本头；查询自己不带版本、不用缓存', async () => {
+    const { host, fetch, answer } = slowVersion();
     const gate = new VersionGate({ fetch, client: CLIENT });
-    const api = createApiClient({ fetch: gate.fetch });
+    const write = gate.fetch('/api/projects', { method: 'POST' });
 
-    await api.listProjects().catch(() => undefined);
+    await gate.fetch('/api/projects');
 
-    expect(host.asked.map((asked) => asked.url)).toEqual(['/api/version', '/api/projects']);
-    const [query, business] = host.asked;
+    expect(gate.state).toEqual({ status: 'checking' });
+    expect(host.asked.map((asked) => `${asked.method} ${asked.url}`)).toEqual([
+      'GET /api/version',
+      'GET /api/projects',
+    ]);
+    answer();
+    await write;
+    const [query, ...business] = host.asked;
     expect(query!.headers.has('X-Vibench-Api-Version')).toBe(false);
     expect(query!.cache).toBe('no-store');
-    expect(business!.headers.get('X-Vibench-Api-Version')).toBe('1');
-    expect(business!.headers.get('X-Vibench-Tunnel-Version')).toBe('1');
+    expect(business.map((asked) => asked.method)).toEqual(['GET', 'POST']);
+    for (const asked of business) {
+      expect(asked.headers.get('X-Vibench-Api-Version')).toBe('1');
+      expect(asked.headers.get('X-Vibench-Tunnel-Version')).toBe('1');
+    }
     expect(gate.state).toEqual({ status: 'equal', host: SAME });
+  });
+
+  it('托管页面不抢先：版本随隧道来，读取也等查到一致', async () => {
+    const { fetch, business, answer } = slowVersion();
+    const gate = new VersionGate({ fetch, client: CLIENT });
+    gate.readsAhead = false;
+    const read = gate.fetch('/api/projects');
+    await Promise.resolve();
+    expect(business()).toHaveLength(0);
+    answer();
+    await read;
+    expect(business()).toHaveLength(1);
+  });
+
+  it('抢先发出的读取：版本先查到不一致，迟到的回答也不用；回答自己带着别的版本，当场就知道', async () => {
+    const late = Promise.withResolvers<Response>();
+    const newer = { ...SAME, apiVersion: 2 };
+    const gate = new VersionGate({
+      fetch: async (input) => (input === '/api/version' ? json(200, newer) : late.promise),
+      client: CLIENT,
+    });
+    const read = gate.fetch('/api/projects');
+    await gate.ready();
+    late.resolve(json(200, { projects: [] }, versionHeaders(SAME)));
+    await expect(read).rejects.toBeInstanceOf(VersionMismatchError);
+
+    const { fetch, answer } = slowVersion(newer);
+    const early = new VersionGate({ fetch, client: CLIENT });
+    await expect(early.fetch('/api/projects')).rejects.toBeInstanceOf(VersionMismatchError);
+    expect(early.state).toMatchObject({ status: 'mismatch', direction: 'web_older' });
+    answer();
+  });
+
+  it.each([
+    ['断网', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['代理替停掉的 Server 回答 5xx', async () => new Response('', { status: 502 })],
+  ])('抢先发出的读取没人回答（%s）：原因由版本查询说，和等着的请求一样', async (_name, respond) => {
+    const gate = new VersionGate({ fetch: respond, client: CLIENT });
+    const api = createApiClient({ fetch: gate.fetch });
+    await expect(api.listProjects()).rejects.toMatchObject({ code: 'network_error', detail: '版本查询没有回答' });
+    expect(gate.state).toEqual({ status: 'offline' });
   });
 
   it('同时发出的请求、反复的检查只查一次版本', async () => {
@@ -676,8 +738,23 @@ describe('推送通道与版本', () => {
     vi.useRealTimers();
   });
 
-  it('建流前先查版本；地址带两个版本和订阅的会话', async () => {
-    const { stream, host } = streamSetup();
+  it('打开页面：建流和版本查询同时发出；地址带两个版本和订阅的会话', async () => {
+    const { stream, host, gate } = streamSetup();
+    stream.subscribe('ses_a');
+
+    stream.start();
+
+    expect(FakeEventSource.opened).toHaveLength(1);
+    expect(FakeEventSource.latest().url).toBe('/api/stream?sessionId=ses_a&apiVersion=1&tunnelVersion=1');
+    await gate.ready();
+    expect(versionQueries(host.asked)).toBe(1);
+    expect(FakeEventSource.opened).toHaveLength(1);
+    expect(FakeEventSource.latest().readyState).toBe(CONNECTING);
+  });
+
+  it('托管页面不抢先：建流前先查版本；地址带两个版本和订阅的会话', async () => {
+    const { stream, host, gate } = streamSetup();
+    gate.readsAhead = false;
     stream.subscribe('ses_a');
 
     stream.start();
@@ -688,15 +765,18 @@ describe('推送通道与版本', () => {
     expect(FakeEventSource.latest().url).toBe('/api/stream?sessionId=ses_a&apiVersion=1&tunnelVersion=1');
   });
 
-  it('版本不一致时不建流', async () => {
+  it('查到版本不一致：抢先建的关掉，之后不再建流', async () => {
     const { stream, gate } = streamSetup({ ...SAME, apiVersion: 2 });
 
     stream.start();
     await gate.ready();
     await Promise.resolve();
 
-    expect(FakeEventSource.opened).toHaveLength(0);
+    expect(FakeEventSource.latest().readyState).toBe(CLOSED);
     expect(stream.state).toBe('closed');
+    stream.reconnect();
+    await Promise.resolve();
+    expect(FakeEventSource.opened).toHaveLength(1);
   });
 
   it('ready 带着一致的版本才补拉', async () => {
@@ -714,7 +794,7 @@ describe('推送通道与版本', () => {
     vi.useFakeTimers();
     const { stream, gate, onReady } = streamSetup();
     stream.start();
-    await vi.waitFor(() => expect(FakeEventSource.opened).toHaveLength(1));
+    await gate.ready();
     const source = FakeEventSource.latest();
 
     source.send({ type: 'ready', versions: { ...SAME, apiVersion: 2 } });
@@ -732,9 +812,9 @@ describe('推送通道与版本', () => {
     ['ready 的版本读不懂', { type: 'ready', versions: { apiVersion: 1 } }],
     ['业务事件早于 ready', { type: 'issue.updated', issue: { id: 'iss_1' } }],
   ])('%s：断开、不补拉、不交出事件，并重新查询版本', async (_name, first) => {
-    const { stream, onReady, onEvent, host } = streamSetup();
+    const { stream, onReady, onEvent, host, gate } = streamSetup();
     stream.start();
-    await vi.waitFor(() => expect(FakeEventSource.opened).toHaveLength(1));
+    await gate.ready();
     const source = FakeEventSource.latest();
 
     source.send(first);
@@ -749,7 +829,7 @@ describe('推送通道与版本', () => {
     vi.useFakeTimers();
     const { stream, host, gate } = streamSetup();
     stream.start();
-    await vi.waitFor(() => expect(FakeEventSource.opened).toHaveLength(1));
+    await gate.ready();
     host.versions = { ...SAME, apiVersion: 2 };
 
     FakeEventSource.latest().fail();
@@ -777,19 +857,20 @@ describe('推送通道与版本', () => {
     const { stream, host, gate } = streamSetup({ ...SAME, apiVersion: 2 });
     stream.start();
     await gate.ready();
-    expect(FakeEventSource.opened).toHaveLength(0);
+    expect(FakeEventSource.latest().readyState).toBe(CLOSED);
 
     host.versions = SAME;
     await gate.check();
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(FakeEventSource.opened).toHaveLength(1);
+    expect(FakeEventSource.opened).toHaveLength(2);
+    expect(FakeEventSource.latest().readyState).toBe(CONNECTING);
   });
 
   it('反复的重连和检查（回到前台、网络恢复）只查一次版本', async () => {
     const { stream, gate, host } = streamSetup();
     stream.start();
-    await vi.waitFor(() => expect(FakeEventSource.opened).toHaveLength(1));
+    await gate.ready();
     const before = versionQueries(host.asked);
 
     void gate.check();
@@ -803,6 +884,7 @@ describe('推送通道与版本', () => {
 
   it('停下之后迟到的版本结果不再建流', async () => {
     const { stream, gate } = streamSetup();
+    gate.readsAhead = false;
     stream.start();
     stream.stop();
     await gate.ready();

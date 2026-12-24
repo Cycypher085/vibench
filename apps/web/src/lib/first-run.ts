@@ -14,6 +14,8 @@ export interface FirstRunFacts {
   workers: readonly Pick<WorkerView, 'status' | 'state'>[];
   /** Questions of the Coordinator waiting for the user. */
   asking: boolean;
+  /** How many files wait for the user to review them. */
+  reviewing: number;
   /** The agent the Coordinator runs on, as its name is shown. */
   agent: { id: string; name: string };
   /** When it was opened, and now, in ms. */
@@ -30,7 +32,7 @@ export type FirstRun =
 const SLOW_MS = 20_000;
 
 export function firstRun(facts: FirstRunFacts): FirstRun {
-  const { completed, ended, router, workers, asking, agent, startedAt, now } = facts;
+  const { completed, ended, router, workers, asking, reviewing, agent, startedAt, now } = facts;
   if (completed) return { kind: 'done' };
   if (ended)
     return { kind: 'failed', title: '这个 Coordinator 已经结束了', text: '它还没有交出结果。回到向导，再开始一次。', retry: false };
@@ -47,6 +49,7 @@ export function firstRun(facts: FirstRunFacts): FirstRun {
     return { kind: 'running', text: now - startedAt > SLOW_MS ? slow(agent) : 'Coordinator 正在启动。' };
   }
   if (asking) return { kind: 'running', text: 'Coordinator 问了你一个问题，回答以后它接着做。' };
+  if (reviewing > 0) return { kind: 'running', text: `Coordinator 请你审阅 ${reviewing} 个文件，看完它接着做。` };
   // It answered, or never got going: without a Worker's result the step is not done.
   if (now - startedAt <= SLOW_MS) return { kind: 'running', text: 'Coordinator 正在启动。' };
   return workers.length

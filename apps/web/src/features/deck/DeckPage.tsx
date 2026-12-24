@@ -5,6 +5,7 @@ import { useEntryScroll } from '@/app/entry-memory.ts';
 import { paths } from '@/app/paths.ts';
 import { useDeckProjects, useDeckStats } from '@/app/queries.ts';
 import { sync } from '@/app/runtime.ts';
+import { underDialog, useShortcut } from '@/app/shortcuts.tsx';
 import { ApiError } from '@/lib/api/client.ts';
 import { deckScope } from '@/lib/deck-shell.ts';
 import { AddProject } from './AddProject.tsx';
@@ -62,11 +63,22 @@ function Deck({ scope }: ScopeProps) {
   const composer = useRef<StartComposerHandle>(null);
   const scroll = useRef<HTMLDivElement>(null);
   useEntryScroll(scroll, 'deck-center-' + scope);
-  const tag = (issue: DeckTag) => {
+  const showComposer = () => {
     setOverlay(null);
     setDrawer(null);
+  };
+  const tag = (issue: DeckTag) => {
+    showComposer();
     composer.current?.addIssue(issue);
   };
+  // The input is on the page: no dialog. While one of the page's own is open it is answered with nothing.
+  const startHere = () => {
+    if (underDialog(scroll.current)) return true;
+    showComposer();
+    composer.current?.focus();
+    return true;
+  };
+  useShortcut('o', startHere, active);
 
   return (
     <>

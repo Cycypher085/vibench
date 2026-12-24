@@ -7,6 +7,7 @@ import { appStart, freshCoordinator } from '@/storybook/coordinator/home-demo.ts
 import type { World } from '@/storybook/fake-server.ts';
 import { storyRouter } from '@/storybook/route.ts';
 import { server } from '@/storybook/runtime.ts';
+import { shortcut } from '@/storybook/shortcut.ts';
 import { coordinatorWorld } from '@/storybook/scenes/coordinators.ts';
 import { CoordinatorPage } from './CoordinatorPage.tsx';
 
@@ -56,6 +57,9 @@ const address = () => {
   const { pathname, search } = storyRouter.current!.state.location;
   return pathname + search;
 };
+
+/** The details of c-proc's Flag, over the page. */
+const flagOpen = () => within(document.body).findByRole('dialog', { name: 'Flag F2' }, LONG);
 
 /** The page by its parts. Both layers of the left column have a head, so each is asked for its own. */
 function parts(canvasElement: HTMLElement) {
@@ -206,7 +210,7 @@ export const Switching: Story = {
 };
 
 export const Locating: Story = {
-  name: '点 Flag：列表让开，折着的 Flags 展开；再打开列表后开 Worker，列表不关',
+  name: '点 Flag：打开它的弹窗，列表让开，折着的 Flags 展开；关掉后能再点一次；再打开列表后开 Worker，列表不关',
   beforeEach: openAlready,
   parameters: { url: paths.coordinator('c-proc') },
   play: async ({ canvasElement }) => {
@@ -220,9 +224,13 @@ export const Locating: Story = {
       await userEvent.click(await page.row(/F2.*node 连不上/));
       await waitFor(() => expect(page.list()).toBeNull());
       await expect(address()).toBe(paths.coordinator('c-proc', { target: { kind: 'flag', n: 2 } }));
+      await expect(await flagOpen()).toHaveTextContent('node 连不上');
       await expect(page.left().querySelector('[data-flag=F2]')).toHaveClass('fresh');
       await expect(page.left().querySelector('[data-flag=F2]')).toBeVisible();
-      await expect(page.toggle()).toHaveFocus();
+      await userEvent.keyboard('{Escape}');
+      await closed();
+      await waitFor(() => expect(page.toggle()).toHaveFocus());
+      await expect(address()).toBe(paths.coordinator('c-proc'));
     }
     await userEvent.click(page.toggle());
     const workers = page.canvas.getByRole('complementary', { name: 'Workers' });
@@ -248,15 +256,52 @@ export const Locating: Story = {
   },
 };
 
+export const Grouped: Story = {
+  name: '等你处理按 Coordinator 分组：换一个 Coordinator，选择和收起的组都还在；点组里的 Flag 照样打开弹窗',
+  beforeEach: openAlready,
+  play: async ({ canvasElement }) => {
+    const page = parts(canvasElement);
+    await page.thread();
+    await expect(await page.row(/Q2–Q3/)).toHaveTextContent('Issue 全文搜索');
+    await userEvent.click(page.inList().getByRole('button', { name: '按 Coordinator 分组' }));
+    const row = await page.row(/Q2–Q3/);
+    await expect(row).not.toHaveTextContent('Issue 全文搜索');
+    // The time is on the first line, the title beside it.
+    const [title, time] = ['.id', '.tm'].map((part) => row.querySelector(part)!.getBoundingClientRect());
+    await expect(Math.abs(title!.top - time!.top)).toBeLessThan(6);
+
+    await userEvent.click(page.inList().getByRole('button', { name: /^Issue 全文搜索/ }));
+    await expect(page.inList().queryByRole('link', { name: /Q2–Q3/ })).toBeNull();
+    await userEvent.click(await page.row('站点的第 1 件事'));
+    await waitFor(() => expect(address()).toBe(paths.coordinator('c-notes-1')));
+    await page.thread();
+    const fold = page.inList().getByRole('button', { name: /^Issue 全文搜索/ });
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await expect(fold).toHaveTextContent('· 1');
+
+    await userEvent.click(await page.row(/F2.*node 连不上/));
+    await waitFor(() => expect(page.list()).toBeNull());
+    await expect(address()).toBe(paths.coordinator('c-proc', { target: { kind: 'flag', n: 2 } }));
+    await flagOpen();
+    await expect(page.left().querySelector('[data-flag=F2]')).toBeVisible();
+  },
+};
+
 export const ArrivingAtFlag: Story = {
-  name: '列表开着，从首页或通知带着 Flag 进来：先看到左栏',
+  name: '列表开着，从首页或通知带着 Flag 进来：打开它的弹窗，关掉后光标在输入框里，刷新不再打开',
   beforeEach: openAlready,
   parameters: { url: paths.coordinator('c-proc', { target: { kind: 'flag', n: 2 } }) },
   play: async ({ canvasElement }) => {
     const page = parts(canvasElement);
-    await page.thread();
+    await flagOpen();
     await expect(page.list()).toBeNull();
     await expect(page.left().querySelector('[data-flag=F2]')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await closed();
+    const input = within(await page.thread()).getByRole('textbox');
+    await waitFor(() => expect(input).toHaveFocus());
+    // Not in the address any more, which a reload goes to again.
+    await expect(address()).toBe(paths.coordinator('c-proc'));
   },
 };
 
@@ -278,6 +323,9 @@ export const QuestionAgain: Story = {
 
 async function openDialog(page: ReturnType<typeof parts>) {
   await userEvent.click(page.inList().getByRole('button', { name: '新建 Coordinator' }));
+  return dialogOpen();
+}
+async function dialogOpen() {
   const dialog = within(await within(document.body).findByRole('dialog', { name: '新建 Coordinator' }, LONG));
   const input = dialog.getByRole('textbox', { name: '写一句话开工' });
   await waitFor(() => expect(input).toHaveFocus());
@@ -398,6 +446,130 @@ export const StartEscape: Story = {
     await expect(page.inList().getByRole('button', { name: '新建 Coordinator' })).toHaveFocus();
     await storyRouter.current!.navigate(paths.deck());
     await expect(await page.canvas.findByRole('button', { name: '选 Project' }, LONG)).toBeVisible();
+  },
+};
+
+export const Shortcuts: Story = {
+  name: '⌘L 加回车去最近活动的另一个，直接打字，选当前这个也一样，连按两次交还浏览器，选过 Project 就只在它里面去；⌘O 开着弹窗时也能换走；⌘F 开关搜索消息',
+  play: async ({ canvasElement }) => {
+    const page = parts(canvasElement);
+    const body = within(document.body);
+    const bar = () => body.findByRole('dialog', { name: 'Coordinator' });
+    await page.thread();
+
+    await expect(await shortcut('l')).toBe(true);
+    const list = within(await bar());
+    const current = await list.findByRole('option', { name: /Issue 全文搜索.*当前/ }, LONG);
+    await expect(current).toHaveAttribute('aria-selected', 'false');
+    // The current project's tab is the first after 「全部」.
+    await expect(list.getAllByRole('tab')[1]).toHaveTextContent('vibench');
+    const next = list.getAllByRole('option').find((row) => row !== current)!;
+    await expect(next).toHaveAttribute('aria-selected', 'true');
+    await expect(await shortcut('l')).toBe(false);
+    await closed();
+
+    // Over 新建 Coordinator: going away from the bar leaves the dialog too.
+    await expect(await shortcut('o')).toBe(true);
+    const { project } = await dialogOpen();
+    await expect(await project('vibench')).toBeVisible();
+    await shortcut('l');
+    const href = next.getAttribute('href')!;
+    await within(await bar()).findByRole('option', { selected: true });
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(address()).toBe(href));
+    await closed();
+    await expect(storyRouter.current!.state.location.state).toMatchObject({ deck: { projectId: 'p-vibench' } });
+
+    const thread = await page.thread();
+    const input = await within(thread).findByRole('textbox', undefined, LONG);
+    await waitFor(() => expect(input).toHaveFocus());
+    await userEvent.keyboard('接着做');
+    await expect(input).toHaveValue('接着做');
+    input.blur();
+    await shortcut('l');
+    await userEvent.click(await within(await bar()).findByRole('option', { name: /当前/ }));
+    await closed();
+    await expect(input).toHaveFocus();
+    await expect(await shortcut('f')).toBe(true);
+    const search = within(await body.findByRole('dialog', { name: '搜索消息' }));
+    await waitFor(() => expect(search.getByRole('searchbox')).toHaveFocus());
+    await userEvent.keyboard('{Escape}');
+    await closed();
+    await waitFor(() => expect(input).toHaveFocus());
+    await shortcut('f');
+    await body.findByRole('dialog', { name: '搜索消息' });
+    await expect(await shortcut('f')).toBe(false);
+    await closed();
+    await waitFor(() => expect(input).toHaveFocus());
+
+    // Left on another project, it is of that one alone the next time.
+    await shortcut('l');
+    await userEvent.click(within(await bar()).getByRole('tab', { name: /notes-site/ }));
+    await userEvent.keyboard('{Escape}');
+    await closed();
+    await shortcut('l');
+    const sites = within(await bar());
+    await expect(sites.getByRole('combobox', { name: /^在 notes-site 里/ })).toHaveFocus();
+    await expect(sites.getByRole('option', { selected: true })).toHaveTextContent('站点的第');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(address()).toContain('c-notes-'));
+    await closed();
+    await waitFor(async () => expect(within(await page.thread()).getByRole('textbox')).toHaveFocus(), LONG);
+  },
+};
+
+/** c-search on today's clock: ended there, it is within the last seven days, which the list still has. */
+function endingWorld(): World {
+  const made = listWorld();
+  made.coordinators!.find((each) => each.id === 'c-search')!.demo.now = new Date();
+  return made;
+}
+
+export const EndCurrent: Story = {
+  name: '在列表里结束打开着的这个：确认不被左栏裁掉，留在这一页变成只读，行留在原处',
+  beforeEach: () => {
+    openAlready();
+    const { now } = Date;
+    return () => {
+      Date.now = now;
+    };
+  },
+  parameters: { world: endingWorld() },
+  play: async ({ canvasElement }) => {
+    const page = parts(canvasElement);
+    const thread = await page.thread();
+    const row = await page.row(/Issue 全文搜索.*vibench/);
+    const list = within(page.inList().getByRole('region', { name: '进行中的 Coordinator' }));
+    const titles = () => list.getAllByRole('link').map((each) => each.getAttribute('title'));
+    const before = titles();
+    const { key } = storyRouter.current!.state.location;
+
+    await userEvent.click(list.getByRole('button', { name: '「Issue 全文搜索」的操作' }));
+    await userEvent.click(await page.inList().findByRole('menuitem', { name: '结束' }));
+    const asked = await page.inList().findByRole('dialog', { name: '结束「Issue 全文搜索」？' });
+    // Wider than the column: all of it is in front of the Thread.
+    const box = asked.getBoundingClientRect();
+    await expect(box.right).toBeGreaterThan(page.list()!.getBoundingClientRect().right);
+    for (const [x, y] of [
+      [box.left + 4, box.top + 14],
+      [box.right - 4, box.top + 14],
+      [box.right - 4, box.bottom - 14],
+    ] as const)
+      await expect(asked.contains(document.elementFromPoint(x, y))).toBe(true);
+    // A click here does not bring the real pointer over the list, which gives the row up after three seconds.
+    const pressed = Date.now();
+    Date.now = () => pressed;
+    await userEvent.click(within(asked).getByRole('button', { name: '结束' }));
+
+    await expect(await within(thread).findByText('已经 end，只能看', undefined, LONG)).toBeVisible();
+    await expect(await list.findByRole('button', { name: '重新打开' })).toBeVisible();
+    // Ended by the mouse, nothing in the list has the keyboard's focus: that would keep the row there for good.
+    await expect(page.list()!.querySelector(':focus-visible')).toBeNull();
+    await expect(row).toHaveTextContent('刚刚结束');
+    await expect(row).toHaveAttribute('aria-current', 'true');
+    await expect(titles()).toEqual(before);
+    await expect(storyRouter.current!.state.location.key).toBe(key);
+    await expect(address()).toBe(paths.coordinator('c-search'));
   },
 };
 

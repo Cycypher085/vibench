@@ -1,11 +1,13 @@
 // Transport checks against the real relay and Server processes; no Dispatcher, no Agent. They run
 // in `pnpm test:hosted`. Numbers refer to the acceptance criteria of the hosted PWA plan.
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { RELAY_PROTOCOL, RELAY_SUBPROTOCOL } from '@vibench/connection/relay';
 import { encodeFrame } from '@vibench/connection/tunnel';
 import { API_VERSION } from '@vibench/connection/version';
-import { RP_ID, TunnelHarness, type TunnelOptions, WEB_ORIGIN, hostPublicKey } from '../src/tunnel/harness.ts';
+import { E2E_DIR } from '../src/run.ts';
+import { RP_ID, TunnelHarness, type TunnelOptions, WEB_ORIGIN, hostPublicKey, serverHooks } from '../src/tunnel/harness.ts';
 import { TransportError, versions } from '../src/tunnel/device.ts';
 import { parseOffer } from '../src/tunnel/offer.ts';
 import { SoftAuthenticator } from '../src/tunnel/soft-authenticator.ts';
@@ -57,6 +59,17 @@ async function enrol(h: TunnelHarness, name = 'transport phone') {
 
 const contains = (records: { bytes: Uint8Array }[], secret: string) =>
   records.some((record) => Buffer.from(record.bytes).includes(Buffer.from(secret)));
+
+describe('the Server of another checkout (ui-bench --compare)', () => {
+  it('is spoken to in the API version it has, not in this checkout\'s', async () => {
+    const h = await start({
+      checkout: resolve(E2E_DIR, '..', '..'),
+      serverEnv: serverHooks({ apiVersion: API_VERSION - 1 }),
+    });
+    expect(h.hostApiVersion).toBe(API_VERSION - 1);
+    expect((await h.localApi('GET', '/api/passkeys')).status).toBe(200);
+  });
+});
 
 describe('11 · the relay only carries opaque records', () => {
   it('requests, responses, cookies, link tokens and passkey data never appear in a relayed frame', async () => {
@@ -226,6 +239,7 @@ describe('14 · what a channel can reach', () => {
     expect((await device.request('/api/auth/methods', 'GET', undefined, forged)).json).toMatchObject({
       ingress: 'tunnel',
       password: false,
+      accountMissing: false,
     });
     expect((await device.request('/api/auth/me', 'GET', undefined, forged)).status).toBe(401);
     const local = await fetch(`${h.local}/api/auth/login`, {
@@ -244,12 +258,21 @@ describe('17 · a lost response', () => {
     const h = await start();
     const { device } = await enrol(h);
     const passkey = (await device.request('/api/passkeys')).json.passkeys[0];
-    // Down records for a PATCH with a body: request credit, then the response. Cut the connection at the response.
-    let seen = 0;
-    h.proxy.fault = (frame) => (frame.role === 'device' && frame.direction === 'down' && ++seen === 2 ? 'close' : 'forward');
+    // The PATCH goes up as four records: request, response credit, body, end. The first one down after them is its
+    // answer: cut there. Not the second one down: a cancel of the GET above (answered before its own end had come)
+    // may still be on its way, and would be counted.
+    let up = 0;
+    let cut = false;
+    h.proxy.fault = (frame) => {
+      if (frame.role !== 'device' || cut) return 'forward';
+      if (frame.direction === 'up') up++;
+      else if (up >= 4) cut = true;
+      return cut ? 'close' : 'forward';
+    };
     await expect(
       device.request(`/api/passkeys/${passkey.id}`, 'PATCH', { name: 'renamed-once' }),
     ).rejects.toMatchObject({ code: 'outcome_unknown' });
+    expect(cut).toBe(true);
     expect((await h.localApi('GET', '/api/passkeys')).json.passkeys[0].name).toBe('renamed-once');
     expect((await h.localApi('PATCH', `/api/passkeys/${passkey.id}`, { name: 'changed-locally' })).status).toBe(200);
     const fresh = await h.device();

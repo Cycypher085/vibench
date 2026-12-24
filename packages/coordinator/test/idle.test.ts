@@ -32,6 +32,7 @@ async function idle(options: WorldOptions = {}, role?: 'advisor', tasks: string[
       stallTurnMs: 1_000 * MIN,
       quietMs: 1_000 * MIN,
       questionRemindMs: 1_000 * MIN,
+      taskCheckMs: 1_000 * MIN,
       ...options,
     },
     router,

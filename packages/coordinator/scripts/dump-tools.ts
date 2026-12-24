@@ -29,6 +29,7 @@ const sessions = createSessions({
 const coordinators = createCoordinators({
   db,
   now,
+  timeZone: () => 'UTC',
   newId: () => 'crd_dump_tools',
   random: () => 0.5,
   sessions,

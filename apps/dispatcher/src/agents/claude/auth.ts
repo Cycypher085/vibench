@@ -1,6 +1,8 @@
 import type { ClaudeAuth } from '@vibench/protocol';
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { CommandError } from '../../errors.ts';
+import { claudeEnvironment } from './proxy.ts';
 
 // Flag settings override env from the user, project and local settings. Strip the same keys
 // before exec: some of them are read before Claude applies settings. Keep regular settings,
@@ -124,6 +126,30 @@ export function claudeAuthLaunch(auth: ClaudeAuth | undefined, stateDir: string 
     redactText,
     redact: (value) => redactValue(value, redactText) as typeof value,
   };
+}
+
+/** claudeAuthLaunch for a command: what went wrong with the directory is not the caller's to know. */
+export function prepareClaudeAuth(auth: ClaudeAuth | undefined, stateDir: string | undefined): ClaudeAuthLaunch {
+  try {
+    return claudeAuthLaunch(auth, stateDir);
+  } catch {
+    throw new CommandError('capability_unavailable', CLAUDE_AUTH_UNAVAILABLE);
+  }
+}
+
+/** The CLI flag settings of every claude: the only layer above the user's own settings. */
+export function authSettings(auth: ClaudeAuthLaunch, proxy: string, direct?: string[]) {
+  return {
+    apiKeyHelper: auth.apiKeyHelper,
+    env: claudeEnvironment(proxy, auth.settingsEnv, direct) as Record<string, string>,
+  };
+}
+
+export function safeSdkError(error: unknown, auth: ClaudeAuthLaunch): unknown {
+  if (!auth.apiKey) return error;
+  if (error instanceof CommandError)
+    return new CommandError(error.code, auth.redactText(error.message), error.detail && auth.redactText(error.detail));
+  return new Error(auth.redactText(error instanceof Error ? error.message : String(error)));
 }
 
 export function claudeKeyRedactor(apiKey: string): (text: string) => string {

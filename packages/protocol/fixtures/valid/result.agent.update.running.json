@@ -1,0 +1,10 @@
+{
+  "kind": "result",
+  "id": "cmd_update",
+  "name": "agent.update",
+  "ok": false,
+  "error": {
+    "code": "agent_update_running",
+    "message": "an update of claude is running already"
+  }
+}

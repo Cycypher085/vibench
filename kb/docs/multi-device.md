@@ -1,25 +1,70 @@
 ---
 created: 2026-10-21
-updated: 2026-12-18
+updated: 2026-12-23
 tags:
   - multi-device
   - installation
   - troubleshooting
 ---
 
-# 把另一台 Mac 接入 Vibench
+# 把另一台设备接入 Vibench
 
-本文给拥有多台 Mac 的用户，说明如何安装 Dispatcher、补齐环境、授权项目访问，以及连接失败时从哪里查起。当前安装产物支持 Apple Silicon（macOS arm64）。从项目页进入「设备」，可添加设备、查看检查清单和管理访问授权；HTTP 接口见文末。
+本文给拥有多台机器的用户，说明如何安装 Dispatcher、补齐环境、授权项目访问，以及连接失败时从哪里查起。设备可以是 Mac（macOS 15 及以上），也可以是 Linux。Intel 芯片的 Mac 和 Linux 是试用，见「Linux 设备（试用）」「Intel Mac 设备（试用）」。安装脚本在下载之前检查。主机只能装在 Apple Silicon 的 Mac 上。从项目页进入「设备」，可添加设备、查看检查清单和管理访问授权；HTTP 接口见文末。
 
 ## 接入前准备
 
-每台 Mac 都要能访问同一个 Vibench Server。要使用仓库授权时，子设备还需要能通过 SSH 访问存放项目的主设备，例如两台设备在同一局域网或同一个 Tailscale 网络。Vibench 不替你配置网络。主设备是项目登记时选择的设备；同一台 Mac 可以是一个项目的主设备、另一个项目的子设备。
+每台设备都要能访问同一个 Vibench Server。要使用仓库授权时，子设备还需要能通过 SSH 访问存放项目的主设备，例如两台设备在同一局域网或同一个 Tailscale 网络。Vibench 不替你配置网络。主设备是项目登记时选择的设备；同一台设备可以是一个项目的主设备、另一个项目的子设备。
 
-Server 管理者先按[部署说明](deployment.md#多设备安装与升级入口)配置 `VIBENCH_PUBLIC_URL`，让 `/dispatcher/install.sh`、`/dispatcher/download/darwin-arm64`、`/dispatcher/pair` 和 `/dispatcher/ws` 在这个地址可用，并编译匹配当前 Server 的 Dispatcher。地址必须是新 Mac 能访问的 HTTP(S) 地址；`localhost`、`127.0.0.1` 和 `.localhost` 域名只指向访问者自己，不能当作跨设备入口。局域网以外使用 HTTPS 或可信私有网络。安装版 live 通过独立的子设备入口提供这些路径，浏览器入口仍对 `/dispatcher/*` 返回 404（见下一节）。
+Server 管理者先按[部署说明](deployment.md#多设备安装与升级入口)配置 `VIBENCH_PUBLIC_URL`，让 `/dispatcher/install.sh`、`/dispatcher/download/<平台>`、`/cli/download/<平台>`、`/dispatcher/pair` 和 `/dispatcher/ws` 在这个地址可用，并编译匹配当前 Server 的 Dispatcher。地址必须是新设备能访问的 HTTP(S) 地址；`localhost`、`127.0.0.1` 和 `.localhost` 域名只指向访问者自己，不能当作跨设备入口。局域网以外使用 HTTPS 或可信私有网络。安装版 live 通过独立的子设备入口提供这些路径，浏览器入口仍对 `/dispatcher/*` 返回 404（见下一节）。
 
 主机是安装版（`vibench setup` 装的）时，不用设环境变量，见下一节「安装版的子设备入口」。
 
-在新 Mac 上登录要长期运行 Dispatcher 的用户，打开终端执行安装；服务属于这个用户的 GUI 登录会话，注销后不保证继续运行，重新登录会自动启动。无需 sudo。macOS 的 `curl`、`shasum` 和 `launchctl` 用于安装。不要用另一个管理员账号代装。
+在新 Mac 上登录要长期运行 Dispatcher 的用户，打开终端执行安装；服务属于这个用户的 GUI 登录会话，注销后不保证继续运行，重新登录会自动启动。无需 sudo。macOS 的 `curl`、`shasum` 和 `launchctl` 用于安装。不要用另一个管理员账号代装。Linux 见下一节。
+
+## Linux 设备（试用）
+
+x86_64 和 arm64 两种芯片都是试用：安装、后台服务、进程识别和自动升级在 x86_64 的 Ubuntu 24.04 上实测过；**真实的 Agent 会话没有在 Linux 上跑过**，arm64 只编译过、没有在真机上运行过（2026-12-23）。
+
+**要什么**（安装脚本在下载之前逐项检查，缺了就说缺什么、怎么装，什么都不写）：
+
+- 普通用户，不是 root。用 root 执行时，脚本打印建一个 `vibench` 用户的三条命令然后退出，不替你建。以这个用户直接用 SSH 登录再执行安装命令，不要用 `su` 或 `sudo` 切过去：切过去的终端连不上它的 systemd 用户服务。Agent 也用这个用户安装和登录。
+- glibc 的发行版（Ubuntu、Debian、Fedora 等）、内核 5.1 及以上、systemd 240 及以上，用户服务能用。Alpine 这类 musl 的不支持。
+- `git`、`rsync`、`curl`、`ssh`、`ssh-keygen`、`kill`、`find`、`du`、`getent`、`sha256sum`。Ubuntu 和 Debian 上：`sudo apt install git openssh-client rsync curl procps`。
+
+**后台服务**是 systemd 的用户服务 `vibench-dispatcher`，单元文件在 `~/.config/systemd/user/vibench-dispatcher.service`。退出后 10 秒自动重启。没人登录时也要运行，靠这个用户的 linger：安装时自动打开，打不开时终端会打印要用管理员执行的 `sudo loginctl enable-linger <用户>`，没执行的话你一退出登录服务就停。
+
+```sh
+systemctl --user status vibench-dispatcher     # 看状态
+systemctl --user restart vibench-dispatcher    # 重启（会中断正在运行的会话）
+systemctl --user stop vibench-dispatcher       # 停掉
+```
+
+**和 Mac 不一样的地方**：
+
+| | Linux 上 |
+|---|---|
+| 系统授权、隐私授权 | 没有，设备页不显示「系统授权」 |
+| 内存压力 | 没有数据；已用内存是总量减去内核报的可用内存 |
+| 会话占用的磁盘 | 没装 `sqlite3` 时，设备页的会话一项显示读不出，其余照常 |
+| herdr | 不接 |
+| 给 Agent 跑的命令降优先级 | 不做，和别的程序一样抢 CPU |
+| 设备重启后告诉 Router | 不报 |
+| `vibench` 命令行 | Agent 用的和客户端命令都能用；`setup`、`status`、`upgrade` 这些管理主机的命令拒绝执行 |
+
+**程序从哪来**：主机的安装包里只有 Mac 的程序。主机是稳定版时，设备向主机要，主机给出版本号、协议版本和 SHA-256，再跳转到 GitHub 上同一个版本的文件，所以设备要能访问 GitHub；内容和主机给的 SHA-256 对不上就不装。两个程序共约 236 MB，下载在兑换配对码之前，而配对码 15 分钟过期：平均不到约 260 KB/s 的网络装不完，要换快一点的网络或代理再试。主机是本地构建的版本时由主机自己发，程序由 `vibench upgrade --from` 从包旁边带进来，没有时安装命令会说明先在主机上装稳定版（见[部署说明](deployment.md#设备程序)）。
+
+`<根目录>` 默认也是 `~/.vibench`，布局和 Mac 相同。
+
+## Intel Mac 设备（试用）
+
+Intel 芯片的 Mac 只能当设备，不能当主机。要 macOS 15 及以上。安装命令、后台服务、系统授权、自动升级和 Apple Silicon 的 Mac 是同一套，照下文做就行，安装脚本自己按芯片选程序。
+
+**实测到哪里**（2026-12-23）：在 Apple Silicon 的 Mac 上用 Rosetta 走过安装脚本、配对、真实的 Claude 会话、打断、重启后恢复和自动升级，没有装后台服务。**没有在真的 Intel Mac 上装过**：后台服务、长时间的会话、升级后系统授权还在不在，都还没有结果。
+
+- **有的版本可能不带 Intel 的程序。** 每个版本打包前都先试运行它们，稳定版在 GitHub 的 Intel Mac 上试，没通过就不带，其他平台照常发布。主机装了这样的版本，安装命令会说主机没有这个平台的程序；已经接入的 Intel Mac 在协议版本变了之后会离线，等主机升到带 Intel 程序的版本才回来。
+- **下载**：两个程序共约 216 MB，从哪下载和 Linux 设备一样（见上一节「程序从哪来」）。配对码 15 分钟过期，平均不到约 240 KB/s 的网络装不完。
+- **`vibench` 命令行**：Agent 用的和客户端命令都能用；`setup`、`status`、`upgrade` 这些管理主机的命令拒绝执行。
+- Apple Silicon 的 Mac 在 Rosetta 终端里执行安装命令，装的仍是 Apple Silicon 的程序。
 
 ## 安装版的子设备入口
 
@@ -66,14 +111,14 @@ vibench status
    curl -fsSL 'https://你的-server/dispatcher/install.sh' | sh -s -- ABCD-EFGH
    ```
 
-2. 在新 Mac 的终端执行。Vibench 在这台 Mac 上的文件都放在一个根目录里，默认 `~/.vibench`（下文写作 `<根目录>`）。要放到别处，执行时设 `VIBENCH_HOME`（绝对路径或 `~/` 开头）：`curl -fsSL '…/dispatcher/install.sh' | VIBENCH_HOME=/某个/目录 sh -s -- ABCD-EFGH`；之后这台 Mac 上手动运行的命令也要带同一个 `VIBENCH_HOME`。脚本下载二进制并核对 SHA-256，写入 `<根目录>/bin/vibench-dispatcher`；再下载 Agent 用的命令行，同样核对后写入 `<根目录>/bin/vibench`（见下面「Agent 的命令行」）；然后兑换设备凭据，注册后台服务。凭据保存在 `<根目录>/dispatcher.toml`，权限为 0600；不要分享这个文件。SSH 密钥、日志、事件暂存、附件副本和 worktree 也都在根目录下。
+2. 在新设备的终端执行。Vibench 在这台设备上的文件都放在一个根目录里，默认 `~/.vibench`（下文写作 `<根目录>`）。要放到别处，执行时设 `VIBENCH_HOME`（绝对路径或 `~/` 开头）：`curl -fsSL '…/dispatcher/install.sh' | VIBENCH_HOME=/某个/目录 sh -s -- ABCD-EFGH`；之后这台设备上手动运行的命令也要带同一个 `VIBENCH_HOME`。脚本按这台机器的系统和芯片下载 Dispatcher 和 Agent 用的命令行（见下面「Agent 的命令行」），都核对过 SHA-256 才写入 `<根目录>/bin/vibench-dispatcher` 和 `<根目录>/bin/vibench`；然后兑换设备凭据，注册后台服务。连续 30 秒没有收到数据就放弃，重跑即可。凭据保存在 `<根目录>/dispatcher.toml`，权限为 0600；不要分享这个文件。SSH 密钥、日志、事件暂存、附件副本和 worktree 也都在根目录下。
 3. 在设备列表等它上线，再打开设备详情的检查清单。安装不会自动安装 Git、Agent 或开发环境；它们未准备好时，设备可以在线但尚未就绪。
 
 配对码只能兑换一次，15 分钟有效。码过期或已用且本机还没成功配对时，在页面生成新命令。安装中断可以重跑；本机已有同一 Server 的完整配对配置时，会保留身份，不会再次兑换或登记设备。已有其他 Server 或不完整配置时，安装明确报错，不覆盖配置。
 
 2026-11-13 之前配对的设备，配置在旧位置 `~/.config/vibench/dispatcher.toml`。根目录是默认的 `~/.vibench` 时，Dispatcher 在 `<根目录>/dispatcher.toml` 不存在的情况下照样读旧位置，并在日志里提示；老的后台服务带着 `--config <旧位置>` 启动，也照样能读，自动升级后不会掉线。**升级到新位置**：在那台 Mac 上重跑安装命令（用页面生成的新配对码即可，码不会被兑换）：配对看到旧位置已有同一 Server 的完整配置就直接通过，`service install` 把旧文件原样挪到 `<根目录>/dispatcher.toml`，并换成不带 `--config` 的 plist、重新加载服务。设了 `VIBENCH_HOME` 的根目录从不读旧位置。
 
-设备从 Server 移除后，其旧凭据失效。重新接入时，先在该 Mac 停止旧服务，把 `<根目录>/dispatcher.toml`（还没升级的设备是 `~/.config/vibench/dispatcher.toml`）移到安全位置留作备份，然后取得新配对码并重新安装。停止命令如下，只在要重新接入的那台 Mac 上执行：
+设备从 Server 移除后，其旧凭据失效。重新接入时，先在该设备停止旧服务，把 `<根目录>/dispatcher.toml`（还没升级的设备是 `~/.config/vibench/dispatcher.toml`）移到安全位置留作备份，然后取得新配对码并重新安装。停止命令如下，只在要重新接入的那台 Mac 上执行（Linux 用 `systemctl --user stop vibench-dispatcher`）：
 
 ```sh
 launchctl bootout "gui/$(id -u)/com.vibench.dispatcher"
@@ -83,9 +128,9 @@ launchctl bootout "gui/$(id -u)/com.vibench.dispatcher"
 
 ## 补齐工具和 Agent
 
-设备详情给出每项的检查时间、结果和修复办法。子设备需要 Git、Git 提交姓名和邮箱、rsync，以及 mise 或 uv 至少一个；还需安装并登录你准备使用的 Claude Code 或 Codex。请以该 Mac 的终端和同一用户完成登录，再重新检查。Claude 的保护暂停仍然有效。
+设备详情给出每项的检查时间、结果和修复办法。子设备需要 Git、Git 提交姓名和邮箱、rsync，以及 mise 或 uv 至少一个；还需安装并登录你准备使用的 Claude Code 或 Codex。请以该设备的终端和同一用户完成登录，再重新检查。Claude 的保护暂停仍然有效。
 
-Claude 默认不走代理（2026-11-14 起；之前默认是 `http://127.0.0.1:7897`）。安装命令不写代理，这台 Mac 的 Claude 要经代理访问时，在本机配置 `<根目录>/dispatcher.toml`（还没升级的设备是 `~/.config/vibench/dispatcher.toml`）里写 `claude_proxy`，设为该机可用的 HTTP(S) 代理地址；`claude_proxy = "none"` 和不写一样是直连。不要填空串。修改后重启服务，设备详情会显示脱敏后的代理方式（直连显示「不走代理」）。以前靠默认值走 7897 的子设备，升级到这之后的版本就变成直连，要先写上这个键。详见[Claude 安全调用](claude-safety.md)。
+Claude 默认不走代理（2026-11-14 起；之前默认是 `http://127.0.0.1:7897`）。安装命令不写代理，这台设备的 Claude 要经代理访问时，在本机配置 `<根目录>/dispatcher.toml`（还没升级的设备是 `~/.config/vibench/dispatcher.toml`）里写 `claude_proxy`，设为该机可用的 HTTP(S) 代理地址；`claude_proxy = "none"` 和不写一样是直连。不要填空串。修改后重启服务，设备详情会显示脱敏后的代理方式（直连显示「不走代理」）。以前靠默认值走 7897 的子设备，升级到这之后的版本就变成直连，要先写上这个键。详见[Claude 安全调用](claude-safety.md)。
 
 后台服务的 PATH 是安装时终端 PATH 的快照。后来安装的工具不在旧 PATH 中时，在能找到工具的终端里重跑安装命令，或执行：
 
@@ -93,7 +138,7 @@ Claude 默认不走代理（2026-11-14 起；之前默认是 `http://127.0.0.1:7
 ~/.vibench/bin/vibench-dispatcher service install
 ```
 
-根目录不是默认的，换成 `VIBENCH_HOME=<根目录> <根目录>/bin/vibench-dispatcher service install`：不带 `VIBENCH_HOME` 时它按 `~/.vibench` 算，而二进制不在 `~/.vibench/bin` 下，会直接报错退出。配置没变时它会 kickstart；PATH 或其他 plist 内容变化时会重新加载服务。只运行 kickstart 不会更新已加载的 PATH。服务重启会中断现有 Agent，会话按既有机制恢复；应在可以接受中断时操作。
+根目录不是默认的，换成 `VIBENCH_HOME=<根目录> <根目录>/bin/vibench-dispatcher service install`：不带 `VIBENCH_HOME` 时它按 `~/.vibench` 算，而二进制不在 `~/.vibench/bin` 下，会直接报错退出。Mac 上，配置没变时它会 kickstart；PATH 或其他 plist 内容变化时会重新加载服务。只运行 kickstart 不会更新已加载的 PATH。Linux 上它每次都重写单元文件并重启服务。服务重启会中断现有 Agent，会话按既有机制恢复；应在可以接受中断时操作。
 
 `<根目录>/bin/vibench-dispatcher` 之外的 Dispatcher（开发 checkout 里的源码、`dist/` 下编译出的二进制、测试的副本）都不许用 `~/.vibench`：不设 `VIBENCH_HOME` 或设成它，启动时就以 1 退出，什么都不写。
 
@@ -102,13 +147,13 @@ Claude 默认不走代理（2026-11-14 起；之前默认是 `http://127.0.0.1:7
 Vibench 的会话里，Agent 用命令行 `vibench` 按项目内序号查同项目的 Issue：描述、验收标准、plan 和批注、前面的会话。它装在每台运行 Agent 的设备的 `<根目录>/bin/vibench`，读取可覆盖同项目其他 Issue，写操作仍只作用于当前会话所属 Issue。会话说明里写着它的绝对路径和命令，Agent 不用自己找：Dispatcher 在 hello 里报出自己的根目录，Server 用它拼路径；还没升级、不报根目录的 Dispatcher 按 `<HOME>/.vibench` 算。
 
 - **新配对的设备**：安装命令装好 Dispatcher 之后顺带装它。Server 那边没有命令行、下载或校验失败时，Dispatcher 照样装好、配对，终端里提示补装的命令。
-- **已经配对的设备**（命令行出现之前配对的）：Dispatcher 的自动升级不会带上它，在那台 Mac 的终端里补装一次：
+- **已经配对的设备**（命令行出现之前配对的）：Dispatcher 的自动升级不会带上它，在那台设备的终端里补装一次：
 
   ```sh
   curl -fsSL 'https://你的-server/dispatcher/install.sh' | sh -s -- --cli-only
   ```
 
-  它只从 `/cli/download/darwin-arm64` 下载命令行、核对 SHA-256、放到 `<根目录>/bin/vibench`，不碰 Dispatcher，也不配对，不需要配对码。地址和配对用的公开地址相同。安装时设过 `VIBENCH_HOME` 的设备，补装时也要设同一个（`| VIBENCH_HOME=<根目录> sh -s -- --cli-only`），否则会装到 `~/.vibench/bin/vibench`，会话说明指的却是根目录下那个。
+  它只从 `/cli/download/<平台>` 下载命令行、核对 SHA-256、放到 `<根目录>/bin/vibench`，不碰 Dispatcher，也不配对，不需要配对码。地址和配对用的公开地址相同。安装时设过 `VIBENCH_HOME` 的设备，补装时也要设同一个（`| VIBENCH_HOME=<根目录> sh -s -- --cli-only`），否则会装到 `~/.vibench/bin/vibench`，会话说明指的却是根目录下那个。
 - **主设备**：开发 checkout 里运行 `pnpm --filter @vibench/cli install-local`，编译后装到 dev 的根目录 `~/.vibench.dev/bin/vibench`；live 的 `~/.vibench/bin/vibench` 由 发布包安装和升级，见[部署说明](deployment.md)。
 - **升级**：命令行每次运行时看 Server 带着的版本号，和自己的不同（升或降：0.16.0 起跟主机同版本，主机回滚之后也跟着降）就从同一个 Server 下载、核对后替换自己，再接着执行这次的命令。只替换本会话所在设备根目录下的那一份（KI-94），所以 dev 和 live 的会话各换各的，不会来回替换。Server 给的版本号：开发 checkout 里来自 `apps/cli/package.json`，管理者编译的命令行（`pnpm --filter @vibench/cli build`，或 `VIBENCH_CLI_BINARY` 指向的产物）要和它一致；安装版来自发布包的 `release.json`。0.15.x 的命令行只认纯数字版本，看到带预发布号的版本不升级、照旧能用，重跑安装命令（`--cli-only`）换上新的。
 - **地址**：Server 在启动会话时把自己的地址和这条会话的凭据交给 Agent。Dispatcher 和 Server 在同一台 Mac 上时用 `127.0.0.1`；子设备用 `VIBENCH_PUBLIC_URL`，所以子设备上的命令行同样要求配置公开地址，没有配置时会话说明写明这条会话不能用。经 `tailscale serve --tcp` 这类本机转发连进来的子设备，Server 按它请求的主机名认出它不在本机，仍给公开地址。
@@ -116,7 +161,7 @@ Vibench 的会话里，Agent 用命令行 `vibench` 按项目内序号查同项�
 
 ## 授权主设备访问
 
-1. 在主设备的「系统设置 → 通用 → 共享」开启「远程登录」，允许存放项目的那个 macOS 用户登录。
+1. 在主设备的「系统设置 → 通用 → 共享」开启「远程登录」，允许存放项目的那个 macOS 用户登录。主设备是 Linux 时，装好并启动 OpenSSH 的服务端（Ubuntu 和 Debian：`sudo apt install openssh-server`）；端口改过的，检查清单会按 sshd 的配置去探测，第 2 步的地址里也要写上端口。
 2. 在主设备详情填写子设备能访问的 SSH 地址，例如 `alice@mini.local` 或 `alice@100.64.0.10:22`。端口默认 22；不支持 IPv6 字面量，可以使用 DNS 名。Vibench 不读你自己的 `~/.ssh/config`，那里的主机别名在这里不能用；平时用别名连主设备的，在子设备上运行 `ssh -G <别名>`，把输出里的 `user`、`hostname`、`port` 填成 `user@host:port`。
 3. 确认两台设备在线，在子设备详情对主设备点「授权访问」。授权后立即检查免交互连接和每个项目仓库是否可读。
 4. 项目位于 Documents 等受保护目录且提示权限失败时，在主设备远程登录设置中检查「允许远程用户完全磁盘访问」。本机实测 Documents 可读，其他 Mac 的 TCC 权限可能不同，必须以那台机器的仓库检查为准。
@@ -141,9 +186,11 @@ Git 服务端判断的是是否非快进，而不是客户端有没有写 `-f`�
 
 ## 自动升级
 
-安装命令写入 `auto_update = true`。Server 在握手时发现协议不兼容，会通知期望版本，设备从同一 Server 下载二进制，核对协议头及 SHA-256，然后原子替换自身并以非零退出，由 launchd 重启。没有协议变化的普通发布不会自动触发下载。主 Mac 原来以 process-compose 运行的 Dispatcher 默认不自动升级，继续沿用原来的更新方式。实测（2026-11-15，live 从协议 17 升到 18）：node 在 Server 重启后 12 秒内自己下载、替换、由 launchd 重启并重连，没人动手。
+安装命令写入 `auto_update = true`。Server 在握手时发现协议不兼容，会通知期望版本，设备从同一 Server 下载二进制，核对协议头及 SHA-256，然后原子替换自身并以非零退出，由 launchd（Linux 上是 systemd）重启。没有协议变化的普通发布不会自动触发下载。自动升级只换二进制，不重写后台服务的 plist 或单元文件。主 Mac 原来以 process-compose 运行的 Dispatcher 默认不自动升级，继续沿用原来的更新方式。实测（2026-11-15，live 从协议 17 升到 18）：node 在 Server 重启后 12 秒内自己下载、替换、由 launchd 重启并重连，没人动手。
 
 设备页在第一次版本不匹配后显示「升级中」；10 分钟后仍没有兼容的 hello，显示「升级未完成」。重新尝试不会重置这 10 分钟，兼容连接成功才清除状态。校验、网络或安装失败会保留旧二进制，并用本地退避记录限制为每 10 分钟最多尝试一次。升级会中断现有会话，重新连接后按现有恢复机制处理。第 5 期起协议加了两版（26、27）：子设备第一次升级到 27 时 Dispatcher 在 `state_dir` 里建设备库 `sessions.sqlite`（Coordinator 的会话在设备上跑，见 [部署说明](deployment.md)「设备库」）；建不了就不带会话包运行，Issue 的会话照常，原因在 Dispatcher 日志里。设备侧会话包的行为变了、协议没变的发布，子设备不会自动升级，所以这种改动一律加协议版本。
+
+2026-12-22 起 plist 里写 `ProcessType` = `Interactive`，机器忙时会话更快得到 CPU（`kb/docs/dispatcher-internals.md`「进程的优先级」）。之前安装的子设备升级后，在那台 Mac 上重跑一次 `~/.vibench/bin/vibench-dispatcher service install` 才完整生效，它会重启服务、中断正在运行的会话。不重跑就和升级前一样快。
 
 ## 出错时看哪里
 
@@ -152,21 +199,23 @@ Git 服务端判断的是是否非快进，而不是客户端有没有写 `-f`�
 | 安装命令生成失败，public_url_missing | Server 没配置公开地址，联系 Server 管理者。 |
 | curl 连接失败或脚本 404 | 核对网络、入口路由和 Server 地址；当前 live 不提供这些路由。 |
 | dispatcher_binary_missing / 下载 404 | 管理者在同一 checkout 编译 Dispatcher，并确认下载路径。 |
+| device_binary_missing（Linux、Intel Mac） | 主机没有这个平台的程序：主机装的是本地构建的版本、升级时没有带上，或者这个版本没有发布它（Intel 的程序没通过试运行时就不带）。在主机上装稳定版或升级主机，然后重跑安装命令；本地构建的见[部署说明](deployment.md#设备程序)「第一次要多做一步」。 |
+| systemd does not run services for the user（Linux） | 终端是用 `su` 或 `sudo` 切过来的。以这个用户直接用 SSH 登录，重跑安装命令。 |
 | checksum / protocol mismatch | 产物、代理缓存或传输内容不一致；不要跳过校验，修复下载源后重跑。 |
 | 配对失败 | 读取终端错误；过期/已用生成新码，次数过多等待锁定解除。 |
 | launchctl bootstrap 失败 | 用同一 GUI 登录用户的终端运行，确认没有 sudo 代装；查看终端原始错误后重跑。 |
-| 安装成功但设备离线 | 看 `<根目录>/logs/dispatcher.stderr.log`（默认 `~/.vibench/logs/`；安装时设过 `VIBENCH_HOME` 的在那个根目录下，安装结束时终端也打印了这个路径），并用 `launchctl print "gui/$(id -u)/com.vibench.dispatcher"` 看服务状态。日志里有 `refusing to use … as the Vibench home`：服务的二进制不在根目录的 `bin/` 下，在那台 Mac 上重跑安装命令。 |
+| 安装成功但设备离线 | 看 `<根目录>/logs/dispatcher.stderr.log`（默认 `~/.vibench/logs/`；安装时设过 `VIBENCH_HOME` 的在那个根目录下，安装结束时终端也打印了这个路径），并用 `launchctl print "gui/$(id -u)/com.vibench.dispatcher"`（Linux 上是 `systemctl --user status vibench-dispatcher`）看服务状态。日志里有 `refusing to use … as the Vibench home`：服务的二进制不在根目录的 `bin/` 下，在那台设备上重跑安装命令。 |
 | 4401 | 凭据无效或设备已移除；按上文重新配对，不要一直重跑旧配置。 |
 | Coordinator 的会话在这台设备上不动、页面上一直显示等设备 | 设备库用不了：Dispatcher 日志里有 `the device store cannot be used; running without the sessions of this device` 加原因（`cannot open the store`、`store_ahead`、`migration_failed`、`triggers_missing`、`write_failed` 等），设备页上看不到这一项。库打不开时 Dispatcher 不退出，Issue 的会话照常。程序回滚到不认识库里迁移的版本是 `store_ahead`：升回去，不要删库。 |
 | 升级未完成 | 看 stderr 的 self-update 错误；管理者确认产物与 Server 同步，再重跑安装命令。退避记录在 state_dir（默认 `<根目录>/dispatcher/<设备 id>@<Server 主机>/`）下 `self-update-backoff.json`。 |
 | 终端有工具，检查清单却找不到 | 更新 PATH 快照，重跑 service install，然后重新检查。 |
-| 安装时提示 vibench command line was not installed | Server 没有编译命令行（`cli_binary_missing`）或下载被改动。管理者编译后，在这台 Mac 上运行 `--cli-only` 的补装命令。 |
+| 安装时提示 vibench command line was not installed | Server 没有编译命令行（`cli_binary_missing`）或下载被改动。管理者编译后，在这台设备上运行 `--cli-only` 的补装命令。 |
 | 会话说明写着 vibench command line is not available | 子设备连进来了，但 Server 没有配置 `VIBENCH_PUBLIC_URL`。配置后重启 Server。之后新开的会话写上用法；已有的会话恢复之后也能用，会话说明里还是原来那句。 |
 | 机器变慢、内存吃紧 | 看设备页的「进程」：每条会话的进程占多少内存和 CPU，空闲的可以【释放】（回复时自动恢复）；「不属于任何会话的进程」可以【结束】。整机内存看内存压力，不看已用：macOS 的已用常年接近总量。曲线看最近 24 小时或 7 天的会话数、负载和 Agent 内存，断开的地方是设备离线或 Dispatcher 没在运行。 |
 | Dispatcher 被强制结束后还有 claude、codex 在跑 | 新的 Dispatcher 启动时按 `state_dir` 里 `agent-processes/` 的登记收掉上一个进程留下的进程组（`kb/docs/dispatcher-protocol.md`「Dispatcher 重启」），收不掉的出现在设备页「不属于任何会话的进程」里。不要 `pkill claude`：同一台机器上你自己开的 claude、另一套 Vibench（dev 和 live）的都会被结束。Agent 用 `&` 放到后台的命令（开发服务器、监视脚本之类）和自己另起会话（`setsid`）的进程不在登记的进程组里，收不掉，设备页上也看不到（KI-129）。 |
 | SSH 连接失败 | 核对主设备在线、地址、远程登录、授权、主机密钥与项目 TCC 权限。主设备拒绝日志在主设备的 `<根目录>/ssh-gate/gate.log`（2026-11-13 之前授权的，在 `~/.vibench/ssh-gate/gate.log`）。 |
 
-后台服务的 plist 在 `~/Library/LaunchAgents/com.vibench.dispatcher.plist`，stdout 与 stderr 在 `<根目录>/logs/`。不要把凭据或私钥复制进报错截图。
+后台服务的 plist 在 `~/Library/LaunchAgents/com.vibench.dispatcher.plist`，Linux 的单元文件在 `~/.config/systemd/user/vibench-dispatcher.service`，stdout 与 stderr 都在 `<根目录>/logs/`。不要把凭据或私钥复制进报错截图。
 
 ## Issue 的执行设备
 
@@ -179,6 +228,23 @@ Issue 只在登记项目的主设备上执行。旧的子设备会话可以查�
 **安装例外仅限测试机的 `~/vibench-remote/`**。专用工具（含 Python 3.12）、依赖、浏览器、裸仓库、两个检出目录和日志都在这里。不装系统工具或常驻服务，不改代理、休眠和系统设置，不动 Dispatcher 或 `~/.vibench`。运行规则见[测试说明](testing.md#什么时候用哪台)。
 
 在开发主机仓库根目录用 `pnpm test:remote status` 确认无人运行或排队，留好要用的日志，再用 `pnpm test:remote clean` 删除整个专用目录。下次运行重新安装。命令会列出可能共用的缓存并保留。首次实测在目录外新建了 `~/Library/Caches/bun`、`~/Library/Caches/org.webkit.Playwright`、`~/Library/WebKit/org.webkit.Playwright` 和空的 `/tmp/vibench-test-heavy.lock.queue`，确认归属后均已清理。以后只清理能确认由本次新建且无人共用的项，无法确认就保留并报告。
+
+### Spotlight 排除
+
+测试机不索引代码和测试相关的目录。用户 2026-12-23 在「搜索隐私」里加了排除项，这是用户同意的系统设置改动；当天用新建文件核对过。以后测试机上多了代码或测试目录，照下面的办法补进去。
+
+- **能不能挡住**（macOS 27.0.1 实测）：目录名以点开头或以 `.noindex` 结尾的不索引（`~/.cargo`、`~/.cache` 等本来就没进索引），名字以 `.git` 结尾的裸仓库也没进。普通目录里放 `.metadata_never_index` 文件、设 `chflags hidden` 都挡不住。
+- **现有目录怎么排除**：在测试机的图形界面打开「系统设置 > 聚焦 > 搜索隐私…」，把目录拖进列表。`~/vibench-remote/` 整个加一次就够，里面以后新建的子目录随它走。`pnpm test:remote clean` 删掉再重建之后排除项是否还在没试过，重建后核对一次。要加的其余目录见 `kb/confidential/local-operations.md`。
+- **怎么改回来**：在同一个列表里选中条目删掉。
+- **怎么核对**：在目录里新建一个文件，几分钟后 `mdfind -onlyin <目录> -name <文件名>` 查不到。忙时索引会晚一两分钟，同时在没排除的目录里建一个对照文件，对照查得到了再看结果。不在两个检出目录里试，测试开始时会清掉多出来的文件。
+- **效果**：同一个提交各跑两遍 `pnpm test:remote unit`。测试用时没有明显变化（约 130 秒）。
+
+  | | 加排除项之前 | 之后 |
+  |---|---|---|
+  | Spotlight 各进程平均占用 | 0.58、0.45 核 | 0.05、0.06 核 |
+  | 摘要里「我们的测试之外平均占 CPU」 | 1.4、1.3 核 | 0.5、0.6 核 |
+
+  之前两遍在 12-22 深夜，第 1 遍另一条道在跑 stories；之后两遍在 12-23 下午，另一条道空闲。第二行里别的项目的占用两次可能不同，不能全算作排除的效果。
 
 ## 安装和升级验证账号
 

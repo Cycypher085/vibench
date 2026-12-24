@@ -72,6 +72,11 @@ export class ScriptedRouter implements RouterRun {
     return this.take(attempt, session.n, session.sessionId);
   }
 
+  /** What it was given has gone. */
+  rewrite(): boolean {
+    return false;
+  }
+
   stop(): void {}
 
   retire(tx: Tx, coordinatorId: string): void {

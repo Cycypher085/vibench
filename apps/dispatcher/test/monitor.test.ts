@@ -5,9 +5,11 @@ import { cpus, totalmem, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { MonitorStateMessage } from '@vibench/protocol';
 import { monitorStateMessageSchema } from '@vibench/protocol';
-import { ProcessMonitor, readMachine } from '../src/monitor.ts';
-import { processTable, readProcessTable, recordAgentProcess, type ProcessInfo } from '../src/orphans.ts';
+import { output, parseMeminfo, ProcessMonitor, readMachine } from '../src/monitor.ts';
+import { processTable, recordAgentProcess, type ProcessInfo } from '../src/orphans.ts';
+import { processes } from '../src/process-table.ts';
 import { readRecord, seenAfterMembers, setSeenAt } from './support/agent-records.ts';
+import linuxProc from './fixtures/linux-proc.json';
 
 const dir = mkdtempSync(join(tmpdir(), 'vibench-monitor-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -40,7 +42,10 @@ function stateDir(): string {
   return path;
 }
 
-/** A detached group led by a child of this test, as the dispatcher starts claude. */
+/**
+ * A detached group led by a child of this test, as the dispatcher starts claude. Every tool runs its own program by
+ * then: just forked, it still has the leader's command line.
+ */
 async function group(script: string, members: number) {
   const child = spawn('sh', [script], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
   const pid = child.pid!;
@@ -48,7 +53,7 @@ async function group(script: string, members: number) {
   const deadline = Date.now() + 5000;
   for (;;) {
     const found = processTable().filter((info) => info.pgid === pid);
-    if (found.length >= members) {
+    if (found.filter((info) => info.command === 'sleep 300').length >= members - 1) {
       started.push(...found.map((info) => info.pid));
       break;
     }
@@ -88,7 +93,7 @@ function monitorOf(state: string, running = new Map<number, string>()) {
     timing: { sampleMs: 3_600_000 },
     machine: async () => MACHINE,
     processTable: async () => {
-      const table = await readProcessTable();
+      const table = await processes.read();
       tables.push(table);
       return table;
     },
@@ -293,5 +298,28 @@ describe('整机', () => {
     expect(['normal', 'warn', 'critical']).toContain(machine.memPressure!);
     expect(machine.diskFreeBytes).toBeLessThanOrEqual(machine.diskTotalBytes);
     expect(machine.load1).toBeGreaterThanOrEqual(0);
+  });
+
+  it('Linux：已用 = MemTotal − MemAvailable，读自真实的 /proc/meminfo；压力没有；其余照常', async () => {
+    expect(parseMeminfo(linuxProc.meminfo)).toBe((4009868 - 2329092) * 1024);
+    const meminfo = join(dir, 'meminfo');
+    writeFileSync(meminfo, linuxProc.meminfo);
+    const machine = await readMachine(dir, { platform: 'linux', meminfo });
+    expect(machine).toMatchObject({ memUsedBytes: (4009868 - 2329092) * 1024, memPressure: null });
+    expect(machine.cpuCount).toBe(cpus().length);
+    expect(machine.memTotalBytes).toBe(totalmem());
+    expect(machine.diskTotalBytes).toBeGreaterThan(0);
+  });
+
+  it('Linux：缺一项（老内核没有 MemAvailable）或读不到文件时只有已用是 null', async () => {
+    expect(parseMeminfo('MemTotal: 4009868 kB\nMemFree: 1 kB\n')).toBeNull();
+    expect(parseMeminfo('MemAvailable: 1 kB\n')).toBeNull();
+    expect(parseMeminfo('')).toBeNull();
+    const machine = await readMachine(dir, { platform: 'linux', meminfo: join(dir, 'none') });
+    expect(machine).toMatchObject({ memUsedBytes: null, memPressure: null, cpuCount: cpus().length });
+  });
+
+  it('系统里没有要跑的程序：那一项没有，不抛错', async () => {
+    expect(await output([join(dir, 'no-such-sysctl')])).toBeUndefined();
   });
 });

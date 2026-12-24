@@ -1,7 +1,7 @@
 import { TunnelBudget } from './budget.ts';
 import { TUNNEL_LIMITS, type TunnelMetadata, type TunnelRequest } from '@vibench/connection/tunnel';
 import type { VersionInfo } from '@vibench/http';
-import { tunnelRoute, type DispatchTunnel, type TunnelContext } from './ingress.ts';
+import { tunnelRoute, type DispatchTunnel, type TunnelContext, type TunnelTiming } from './ingress.ts';
 import type { Logger } from '../logger.ts';
 import { BODY_LIMITS } from '../http/body.ts';
 
@@ -33,6 +33,11 @@ interface Flow {
    */
   pending?: Uint8Array;
   touched: number;
+  startedAt: number;
+  timing: TunnelTiming;
+  status?: number;
+  /** The response's end is queued. */
+  answered: boolean;
 }
 
 /** Framing overhead of one body record on top of its bytes: length prefix, metadata JSON, AEAD tag. */
@@ -196,6 +201,9 @@ export class HttpTunnel {
       pumping: false,
       waiting: false,
       touched: this.now(),
+      startedAt: this.now(),
+      timing: {},
+      answered: false,
       ...(lengths[0] ? { requestExpected: parseLength(lengths[0][1]) } : {}),
     };
     this.flows.set(request.id, flow);
@@ -261,6 +269,7 @@ export class HttpTunnel {
           return shared.loginHash;
         },
         budget: shared.budget,
+        timing: flow.timing,
         canLogin: () => shared.canLogin(),
         authenticate: (login) => shared.authenticate(login),
         logout: () => {
@@ -270,6 +279,7 @@ export class HttpTunnel {
       };
       const response = await this.options.dispatch(flow.request, body, flow.abort.signal, context);
       flow.responded = true;
+      flow.status = response.status;
       if (!this.live(flow)) {
         await response.body?.cancel();
         return;
@@ -344,6 +354,7 @@ export class HttpTunnel {
   private endResponse(flow: Flow): void {
     if (flow.expected !== undefined && flow.expected !== flow.sent) throw Error('invalid_length');
     if (!this.emit(flow, { kind: 'end', id: flow.request.id, direction: 'response' })) return;
+    flow.answered = true;
     if (flow.requestEnd) return this.retire(flow, false);
     // Answered before the upload finished: stop the rest of it.
     if (!this.emit(flow, { kind: 'cancel', id: flow.request.id, reason: 'aborted' })) return;
@@ -398,6 +409,7 @@ export class HttpTunnel {
     if (this.flows.get(flow.request.id) !== flow) return;
     this.flows.delete(flow.request.id);
     this.bury(flow.request.id, abort);
+    this.log(flow);
     this.budget.release(flow.inputBytes);
     flow.inputBytes = 0;
     flow.pending = undefined;
@@ -407,6 +419,20 @@ export class HttpTunnel {
       if (!flow.requestEnd) flow.input?.error(Error('aborted'));
     }
     void flow.reader?.cancel().catch(() => {});
+  }
+
+  /** One line per request, as the browser entrance has (http/web-entry.ts), by its route: the raw path has IDs. */
+  private log({ request, startedAt, timing, status, sent, answered }: Flow): void {
+    const route = timing.route ?? `${request.method} (no route)`;
+    if (route.endsWith(' /api/usage/pages')) return;
+    const round = (ms: number | undefined) => ms && Math.round(ms);
+    this.options.logger?.info('tunnel', {
+      access: `${route} ${status ?? '-'} ${this.now() - startedAt}ms`,
+      handleMs: round(timing.handleMs),
+      gzipMs: round(timing.gzipMs),
+      bytes: sent,
+      ...(answered ? {} : { cut: true }),
+    });
   }
 
   /** A stream waiting on its peer for 30 seconds is cut; a slow handler is bounded by its own timeouts. */

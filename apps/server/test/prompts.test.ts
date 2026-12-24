@@ -71,7 +71,7 @@ describe('Reporter prompts and session instructions', () => {
       }),
     ).toContain('Vibench keeps the plan');
   });
-  it('lists Reporter in place of the removed prompts, and uses Sonnet', () => {
+  it('lists Reporter in place of the removed prompts, and uses the newest Sonnet', () => {
     const { db } = fixture();
     const prompts = new PromptService(
       db,
@@ -88,7 +88,7 @@ describe('Reporter prompts and session instructions', () => {
       'review',
       'verification',
     ]);
-    expect(REPORTER_DEFAULT).toEqual({ agent: 'claude', model: 'claude-sonnet-5-5', effort: null });
+    expect(REPORTER_DEFAULT).toEqual({ agent: 'claude', model: 'sonnet', effort: null });
     for (const prompt of prompts.list('').prompts)
       expect(prompts.preview('', prompt.key, prompt.defaultContent)).not.toMatch(/\{\{/);
   });

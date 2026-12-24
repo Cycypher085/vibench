@@ -315,3 +315,121 @@ export function versionsWorld(contents?: 'kept' | 'cleared' | 'reopened', parts:
     ...parts,
   });
 }
+
+export const BUNDLES_ID = 'crd_bundles';
+export const CHECKER = 'ui-check';
+const CHECK_DIR = '/Users/me/code/vibench/tmp/2026-12-22-ui-check';
+
+/** A file an Artifact brought, by its path in the group: its id says whose. */
+const member = (n: number, path: string, mime: string, size = 48 * 1024) => ({
+  path,
+  fileId: `cfl_a${n}_${path.replaceAll('/', '_')}`,
+  name: path.split('/').at(-1)!,
+  mime,
+  size,
+});
+
+const CHECK_PAGE = `<!doctype html><html><head><link rel="stylesheet" href="check.css"></head><body>
+<h1>界面检查</h1><img src="shot-1.png" alt="首页"><img src="./shot-2.png" alt="列表"><img src="https://example.com/x.png" alt="网上的">
+</body></html>`;
+export const REPORT_TEXT = `# 验证报告
+
+三处都看过了。
+
+![首页](screens/home.png)
+
+![列表](screens/list.png)
+
+![详情](screens/detail.png)
+
+![网上的图](https://example.com/remote.png)
+
+![没带上的图](../outside.png)
+`;
+const INDEX_TEXT = `# 搜索改版的 plan
+
+总的思路在这里，细节见 [第一期的 spec](spec-a.md)。
+`;
+const SPEC_TEXT = `# 第一期 spec
+
+![流程图](img/flow.png)
+
+回到 [总 plan](index.md)。
+`;
+
+/**
+ * Artifacts that brought files along (artifact-bundles.md): A1 a page with its two screenshots and a
+ * stylesheet, A2 a Markdown report with three screenshots (and an image from the web and one outside
+ * its directory, not brought), A3 a plan whose `spec-a.md` has an image of its own. One turn submitted
+ * all three. `cleared`: the Coordinator ended and their contents cleared, the lists kept.
+ */
+function bundlesCoordinator(cleared: boolean): { record: DemoCoordinator; texts: Record<string, string> } {
+  const where = { project: 'vibench', device: 'Atlas', cwd: '~/code/vibench' };
+  const record = freshCoordinator(BUNDLES_ID, 'p-vibench', 'dev_local', where, new Date(at(4, 40)));
+  const clearedAt = cleared ? at(20, 0) : null;
+  const one = (n: number, title: string, name: string, mime: string, files: CoordinatorArtifact['files']) =>
+    artifact(n, title, { worker: CHECKER, name, path: `${CHECK_DIR}/${name}`, mime, files, clearedAt, createdAt: at(4, 30 + n) });
+  const list = [
+    one(1, '界面检查页', 'check.html', 'text/html', [
+      member(1, 'shot-1.png', 'image/png'),
+      member(1, 'shot-2.png', 'image/png'),
+      member(1, 'check.css', 'text/css', 120),
+    ]),
+    one(2, '验证报告', 'report.md', 'text/markdown', [
+      member(2, 'screens/home.png', 'image/png'),
+      member(2, 'screens/list.png', 'image/png'),
+      member(2, 'screens/detail.png', 'image/png'),
+    ]),
+    one(3, '搜索改版的 plan', 'index.md', 'text/markdown', [
+      member(3, 'spec-a.md', 'text/markdown', 800),
+      member(3, 'img/flow.png', 'image/png'),
+    ]),
+  ];
+  const texts: Record<string, string> = cleared
+    ? {}
+    : {
+        [list[0]!.fileId]: CHECK_PAGE,
+        [list[0]!.files[2]!.fileId]: 'h1 { color: rgb(200, 0, 0); }',
+        [list[1]!.fileId]: REPORT_TEXT,
+        [list[2]!.fileId]: INDEX_TEXT,
+        [list[2]!.files[0]!.fileId]: SPEC_TEXT,
+      };
+  const entries: CoordinatorEntryVNext[] = [];
+  const seq = () => entries.length + 1;
+  entries.push(userSays(seq(), at(4, 20), '把界面检查做完，交报告', 1));
+  for (const { n, createdAt } of list) entries.push(workerSubmit(seq(), createdAt, CHECKER, [`A${n}-1`]));
+  const reply = workerReply(seq(), at(4, 34), CHECKER, '检查做完了，报告在 A2。', { inBatch: 1 });
+  entries.push({
+    ...reply,
+    content: {
+      ...reply.content,
+      artifacts: list.map(({ n, title, path, files }) => ({ id: `A${n}-1`, title, path, files: files.length })),
+    },
+  } as CoordinatorEntryVNext);
+  entries.push(routerReply(seq(), at(4, 35), 1, '报告是 A2，截图都在里面。'));
+  return {
+    texts,
+    record: {
+      ...record,
+      script: 'none',
+      demo: {
+        ...record.demo,
+        work: {
+          ...record.demo.work,
+          title: '界面检查',
+          ...(cleared ? { life: { state: 'ended', endedAt: at(5, 0) } } : {}),
+          status: { goal: null, summary: null, next: '等你看报告。', updatedAt: at(4, 35) },
+          workers: [worker(CHECKER, idle(at(4, 34)), { role: 'verify' })],
+          artifacts: list,
+          entries,
+          blocks: [{ n: 1, state: 'done' }],
+        },
+      },
+    },
+  };
+}
+
+export function bundlesWorld(cleared = false, parts: Partial<World> = {}): World {
+  const { record, texts } = bundlesCoordinator(cleared);
+  return coordinatorWorld({ coordinators: [record], coordinatorTexts: texts, ...parts });
+}

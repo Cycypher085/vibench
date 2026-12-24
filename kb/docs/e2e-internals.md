@@ -25,6 +25,7 @@ tags:
    - **Vibench 根目录**：每个 Dispatcher 都是 `VIBENCH_HOME=<临时目录>/vibench-home`（`src/vibench-home.ts`）。附件、worktree、ssh 目录都由它推出；`state_dir` 显式给成它下面的 `dispatcher/<设备 id>/`，只按 id 分，同一个设备 id 换了 Server 地址再启动，读回的也是它上一次留下的。Dispatcher 上报这个根目录，所以会话说明和 Reporter 拿到的都是本次的 CLI 路径。
    - **断言**：`startDispatcher` 和 `buildCli` 断言根目录在临时目录下、经链接也不是正式的 `~/.vibench`，调用方在 `env` 里给了别的就抛错；Dispatcher 自己的入口守卫另外拦着正式目录。
    - **HOME**：Dispatcher 用临时的 HOME（`agent-home/`），用户的 git、ssh 配置不进来。claude 经包装器恢复本机 HOME 和默认认证环境（用本机的登录和设置，不复制凭据）；显式配置的未登录目录仍保留。
+   - **钥匙串**：`agent-home/Library/Keychains` 链接到用户的 `~/Library/Keychains`（重启时已有就不动），删临时目录只删链接。macOS 按 HOME 找默认钥匙串，codex 没有恢复 HOME 的包装器，没有这个链接时它启动的每个 Chrome 都报 -25307，并在用户桌面上弹「Keychain Not Found」。代价：codex 的命令也读得到用户的登录钥匙串，包括 git 的 `osxkeychain` 凭据（claude 本来就用本机 HOME，一直读得到）。只给截图脚本加 `--use-mock-keychain` 不够，Agent 会自己写命令启动 Chrome。
    - **命名 herdr session**（只有 stack 的 `--herdr-session`，KI-105）：herdr 把它放在用户的配置目录（`$XDG_CONFIG_HOME`，没有就是 `~/.config`），Dispatcher 的 herdr 桥按自己的 HOME 找 `<HOME>/.config/herdr/sessions/<名字>/herdr.sock`。所以 `agent-home/.config/herdr/sessions/<名字>` 链接到用户的同名目录（可以先于 session 建，重启时已有就不动），删临时目录只删链接。经链接的 socket 路径超出 macOS 的 104 字节：Dispatcher（Bun）照样连得上，接管终端时它运行的 herdr 命令行连不上，所以另给 `VIBENCH_HERDR_PATH=agent-home/herdr`，这个包装器恢复本机 HOME，再运行 Dispatcher 用本机 HOME 时会挑的 herdr（`~/.local/bin/herdr`，没有就是 `PATH` 里的）。
    - **Claude 代理**：显式给 `VIBENCH_CLAUDE_PROXY`（`src/claude-proxy.ts`）：外层的 `VIBENCH_CLAUDE_PROXY`，没有就读 dev 的 `~/.vibench.dev/dispatcher.toml` 里的 `claude_proxy`（只读，只认顶层的字符串，别的写法报错），都没有是 `none`。规则与 `apps/dispatcher/test/support/claude-proxy.ts` 相同，两个包各写一份。
 4. **仓库**。每个场景在临时目录里新建一个 git 仓库并添加为项目，Agent 只在这些仓库里运行。
@@ -39,8 +40,9 @@ tags:
 | 文件 | 作用 |
 |---|---|
 | `src/harness.ts` | 启动 Server、中继和主 Dispatcher，编译 CLI，登录，把 Reporter 设成 Haiku 和短提示词，收尾。日志目录可用 `VIBENCH_E2E_LOGS` 换。 |
-| `src/run.ts` | 临时目录、子进程（`childEnv`、`isForeign`）、仓库、停止和清理。 |
-| `src/server.ts`、`src/dispatcher.ts` | 两个子进程怎么启动；Server 怎么强制结束、怎么在同一个端口上再启动。 |
+| `src/run.ts` | 临时目录、子进程（`childEnv`、`isForeign`）、仓库、停止和清理。`keepNothing`：日志也在临时目录里，被强杀时什么都不留，给用着用户数据的运行（`ui-bench`）。 |
+| `src/ui-bench/` | `pnpm ui-bench`（`kb/docs/ui-bench.md`）：`main.ts` 参数和流程，`interactive.ts` 放进临时的 launchd 任务，`data.ts` 副本、选 Coordinator 和共用的锁，`side.ts` 一份代码的 Server 和页面，`slow-link.ts` 手机的网络，`page.ts` 装进页面的读数，`measure.ts` 每一步，`report.ts` 输出。 |
+| `src/server.ts`、`src/dispatcher.ts` | 两个子进程怎么启动；Server 怎么强制结束、怎么在同一个端口上再启动。`startServer` 可以用别的 checkout 的 `apps/server`；运行目录里已有 `server.sqlite` 时先启动（迁移由 Server 做）再设用户。 |
 | `src/vibench-home.ts`、`src/claude-proxy.ts` | 本次运行的 Vibench 根目录和它的断言；Dispatcher 的 Claude 代理怎么取。 |
 | `src/cli.ts` | 把 `apps/cli` 编译进临时目录；照 `server-api.md` 另写的会话凭据和三个环境变量；以会话之外的环境（再加上给定的变量）运行命令行。`runCli` 是同步的，`runCliAsync` 给要 Server 去问主 Dispatcher 的命令用（原因见 `apps/e2e/AGENTS.md`「写检查的规则」）。 |
 | `src/api.ts`、`src/types.ts` | Server 的 HTTP 接口，类型照 `kb/docs/server-api.md` 另写。`sessionRecord` 只读本次运行的 `as_replica_sessions` 和 `as_replica_outbox`，补 HTTP 未公开的原生 ID、路径、启动记录和启动配置。`createIssue` 的默认配置见 `apps/e2e/AGENTS.md`「前提」。 |
@@ -75,8 +77,8 @@ tags:
 
 | 文件 | 作用 |
 |---|---|
-| `src/tunnel/harness.ts` | 起中转（可带 `relayLimits`）、代理（可指定端口）、Server（可指定它报告的 API 版本、登录寿命、推送去向、复查间隔），三者同时启动，再经邀请码 `relay join`，等中转认下主机。`setPassword` 在 Server 运行中经 owner socket 改密码（`set-user`；`offline` 时用别的 state dir 走命令行的离线路径），`loginLocal` 重新登录本机入口。`startRelay`、`relayAdmin`、`hostCli`、`joinRelay`、`hostConnected` 也给 stack 用。Server 的钩子由 `serverHooks` 组合进 `BUN_OPTIONS`。 |
-| `src/tunnel/proxy.ts` | 中转前面的代理：记录每一帧和每段连接的关闭（谁先关），注入故障。生产中转没有这样的端口。 |
+| `src/tunnel/harness.ts` | 起中转（可带 `relayLimits`）、代理（可指定端口）、Server（可指定它报告的 API 版本、登录寿命、推送去向、复查间隔；`checkout`、`database`、`serverEnv`、`keepNothing` 给 `ui-bench` 用），三者同时启动，再经邀请码 `relay join`，等中转认下主机。`setPassword` 在 Server 运行中经 owner socket 改密码（`set-user`；`offline` 时用别的 state dir 走命令行的离线路径），`loginLocal` 重新登录本机入口。`startRelay`、`relayAdmin`、`hostCli`、`joinRelay`、`hostConnected` 也给 stack 用。Server 的钩子由 `serverHooks` 组合进 `BUN_OPTIONS`。 |
+| `src/tunnel/proxy.ts` | 中转前面的代理：记录每一帧和每段连接的关闭（谁先关），注入故障；`delayMs` 给设备和主机之间加单程延迟。生产中转没有这样的端口。 |
 | `src/tunnel/device.ts` | 按共享包写的参考设备：声明哪个版本就在每个请求帧里带哪个版本；请求正文只按主机给的 credit 发；回复正文边收边补 credit，多大都能读完。 |
 | `src/tunnel/soft-authenticator.ts` | WebAuthn 软认证器：记下注册选项的 `user.id`，登录回应带它作 `userHandle`。 |
 | `src/tunnel/offer.ts` | 配对链接 `<origin>/#offer=<b64>` 的解析，照 `kb/docs/server-api.md`「配对链接」另写：路径、canonical base64url、五个键和顺序不对就失败。 |
@@ -117,6 +119,7 @@ Server 经 `BUN_OPTIONS=--preload` 加载（Bun 不认 `NODE_OPTIONS`，用错�
 | `test/dispatcher-selection.test.ts`、`test/vibench-home.test.ts`、`test/claude-proxy.test.ts`、`test/selection.test.ts` | Dispatcher 的启动环境、根目录的断言、代理的取值、三个开关、命名 herdr session 的接线。 |
 | `test/api-version.test.ts` | 起一个隔离的 Server，验证 Api 的各个助手都带版本。 |
 | `test/proxy.test.ts` | 临时阻断中继（`withBlocked`）之后恢复连接，场景等待超时也恢复；用本地 HTTP 服务，不消耗 Agent 额度。 |
+| `test/ui-bench.test.ts` | `ui-bench` 的慢速链路、中转延迟、选 Coordinator、排队、强杀后的清理和对比的表。 |
 | `test/harness.test.ts` | 换 Dispatcher 时先等旧的离线、再等新的连上。 |
 | `test/stack-repo.test.ts`、`test/stack-herdr.test.ts` | `new-repo` 的仓库忽略 `tmp/`；`--herdr-session` 传给 Dispatcher。 |
 | `test/hosted-changes.test.ts`、`test/server-timing-hook.test.ts`、`test/png.test.ts` | `--changed` 的规则；计时钩子替换的表达式还在 Server 的源码里；PNG。 |

@@ -48,8 +48,11 @@ export interface PermissionRequestError {
 
 /** What the user did on this page; survives remounts (R9) via permissionAsksStore. */
 export interface PermissionAsks {
-  /** The one opened and not yet seen granted, with when; opening another takes its place. */
-  waiting: { id: PermissionId; since: number } | null;
+  /**
+   * The one opened and not yet seen granted, with when; opening another that can be looked up takes its place.
+   * refused: it was already refused when opened, so its switch in System Settings is waited for.
+   */
+  waiting: { id: PermissionId; since: number; refused?: boolean } | null;
   /** Opened, and nothing seen before the deadline. */
   late: readonly PermissionId[];
   /** Opened, for one macOS does not let anyone look up. */
@@ -112,21 +115,27 @@ export function permissionRowStatus(id: PermissionId, report: DevicePermissionRe
   return 'not_determined';
 }
 
+/** macOS does not say whether it is on. Only the report tells: 本地网络 can be looked up on some Macs and not on others. */
+function isBlind(id: PermissionId, report: DevicePermissionReport | null): boolean {
+  return report !== null && permissionRowStatus(id, report) === 'unknown';
+}
+
 export function permissionState(
   id: PermissionId,
   report: DevicePermissionReport,
   asks: PermissionAsks,
 ): PermissionState {
+  // Before the status: a terminal is exempt, whatever is kept under its name.
+  if (id === 'local_network' && report.holder.bundleId !== VIBENCH) return 'na';
   const status = permissionRowStatus(id, report);
   if (status === 'granted') return 'on';
-  if (id === 'local_network' && report.holder.bundleId !== VIBENCH) return 'na';
   if (asks.waiting?.id === id) return 'wait';
   if (asks.locked === id && (report.screenLocked || (asks.lockedAt != null && asks.lockedAt === report.checkedAt))) {
     return 'locked';
   }
+  if (status === 'denied') return 'denied';
   if (asks.unavailable === id) return 'unavailable';
   if (status === 'unknown') return asks.asked.includes(id) ? 'asked' : 'unknown';
-  if (status === 'denied') return 'denied';
   return asks.late.includes(id) ? 'late' : 'off';
 }
 
@@ -143,8 +152,10 @@ export interface PermissionWords {
   granted: string;
   /** The system's own question, for one that is asked in a dialog. */
   asks?: string;
-  /** 点过了: what to go by, as macOS does not say. */
-  blind?: string;
+  /** 点过了: what was done on the device and what to do there, as macOS does not say whether it is on. */
+  blind?: (device: string) => string;
+  /** The switches under its name in System Settings, for one kept per app; otherwise the one beside its name. */
+  switches?: readonly string[];
   /** Usually absent from the System Settings list; needs '+' and ⇧⌘G or drag from Finder. */
   addByPath?: boolean;
 }
@@ -186,6 +197,7 @@ export function permissionWords(id: PermissionId, holder: string): PermissionWor
         off: '第一次用到时才弹框，没人点，等 2 分钟后失败。',
         granted: 'Agent 能用脚本让访达等 App 做事。',
         asks: `“${holder}”想要控制“访达”`,
+        switches: ['访达', 'System Events'],
       };
     case 'local_network':
       return {
@@ -195,7 +207,8 @@ export function permissionWords(id: PermissionId, holder: string): PermissionWor
         off: '连不上局域网里的机器和 NAS。',
         granted: 'Agent 能连你局域网里的机器。',
         asks: `“${holder}”想要查找本地网络上的设备`,
-        blind: '连不上局域网的机器时，再来点一次。',
+        blind: (device) =>
+          `已从「${device}」连了一次局域网。弹了框就点「允许」；没弹框说明之前选过，去${settingsPath('本地网络')}看 ${holder} 的开关。`,
       };
     case 'developer_tools':
       return {
@@ -204,7 +217,8 @@ export function permissionWords(id: PermissionId, holder: string): PermissionWor
         on: '新编译的程序第一次运行，不用等系统检查。',
         off: '只是慢一点，什么都不会坏。',
         granted: '新编译的程序第一次运行不用等系统检查。',
-        blind: `想确认的话，去系统设置里看 ${holder} 的开关。`,
+        blind: (device) =>
+          `已在「${device}」上打开系统设置的「开发者工具」，并在访达里选中了 ${holder}。列表里没有 ${holder} 的话，点列表下面的「+」，按 ⇧⌘G 粘贴下面的路径，选中 ${holder} 后打开开关。系统不让查这一项，打开后直接往下做就行。`,
         addByPath: true,
       };
   }
@@ -233,6 +247,10 @@ export interface PermissionSummary {
   next: PermissionId | null;
   all: boolean;
   any: boolean;
+  /** The ones macOS does not let anyone look up on this Mac. */
+  blind: readonly PermissionId[];
+  /** The one waited for was refused before: macOS shows no dialog again, only its switch is there. */
+  noDialog: boolean;
 }
 
 export function permissionSummary(report: DevicePermissionReport, asks: PermissionAsks): PermissionSummary {
@@ -248,6 +266,8 @@ export function permissionSummary(report: DevicePermissionReport, asks: Permissi
     next: waiting ? null : (SUGGESTED.find((id) => states[id] === 'off') ?? null),
     all,
     any: Object.values(states).includes('on'),
+    blind: PERMISSION_IDS.filter((id) => isBlind(id, report)),
+    noDialog: asks.waiting?.refused === true,
   };
 }
 
@@ -345,13 +365,12 @@ export function createPermissionAsksStore(clock: { now?: () => number } = {}) {
     const waiting = slot.asks.waiting;
     if (!waiting) return;
     stopTimer(slot);
-    const status = slot.report ? permissionRowStatus(waiting.id, slot.report) : 'not_determined';
-    const isUnknown = status === 'unknown' || waiting.id === 'local_network' || waiting.id === 'developer_tools';
+    const blind = isBlind(waiting.id, slot.report);
     setAsks(deviceId, {
       ...slot.asks,
       waiting: null,
-      late: isUnknown ? slot.asks.late : addUnique(slot.asks.late, waiting.id),
-      asked: isUnknown ? addUnique(slot.asks.asked, waiting.id) : slot.asks.asked,
+      late: blind ? slot.asks.late : addUnique(slot.asks.late, waiting.id),
+      asked: blind ? addUnique(slot.asks.asked, waiting.id) : slot.asks.asked,
     });
   };
 
@@ -381,14 +400,18 @@ export function createPermissionAsksStore(clock: { now?: () => number } = {}) {
           late: removeItem(next.late, waiting.id),
           screenFollowUp: screenJustGranted ? true : next.screenFollowUp,
         };
+      } else if (status === 'denied' && !waiting.refused) {
+        // Refused in the dialog just now. One refused earlier is waited for: its switch is being turned on.
+        stopTimer(slot);
+        next = { ...next, waiting: null };
       } else if (now() - waiting.since >= PERMISSION_WAIT_MS) {
         stopTimer(slot);
-        const isUnknown = status === 'unknown' || waiting.id === 'local_network' || waiting.id === 'developer_tools';
+        const blind = isBlind(waiting.id, report);
         next = {
           ...next,
           waiting: null,
-          late: isUnknown ? next.late : addUnique(next.late, waiting.id),
-          asked: isUnknown ? addUnique(next.asked, waiting.id) : next.asked,
+          late: blind ? next.late : addUnique(next.late, waiting.id),
+          asked: blind ? addUnique(next.asked, waiting.id) : next.asked,
         };
       }
     }
@@ -523,13 +546,18 @@ export function createPermissionAsksStore(clock: { now?: () => number } = {}) {
       switch (outcome) {
         case 'prompted':
         case 'settings_opened': {
-          const status = slot.report ? permissionRowStatus(id, slot.report) : 'not_determined';
-          const isUnknown = status === 'unknown' || id === 'local_network' || id === 'developer_tools';
-          setAsks(deviceId, {
-            ...base,
-            waiting: { id, since: now() },
-            asked: isUnknown ? addUnique(base.asked, id) : base.asked,
-          });
+          if (isBlind(id, slot.report)) {
+            // Looking again would never tell: it is 点过了 at once. Another one waited for goes on.
+            if (base.waiting?.id === id) stopTimer(slot);
+            setAsks(deviceId, {
+              ...base,
+              waiting: base.waiting?.id === id ? null : base.waiting,
+              asked: addUnique(base.asked, id),
+            });
+            return;
+          }
+          const refused = slot.report !== null && permissionRowStatus(id, slot.report) === 'denied';
+          setAsks(deviceId, { ...base, waiting: { id, since: now(), ...(refused && { refused }) } });
           schedulePoll(deviceId);
           return;
         }
@@ -567,18 +595,6 @@ export function createPermissionAsksStore(clock: { now?: () => number } = {}) {
           return;
         }
       }
-    },
-
-    /** Manually finishes waiting on an unknown (blind) permission so it folds to 点过了. */
-    settle(deviceId: string, id: PermissionId): void {
-      const slot = slotOf(deviceId);
-      if (slot.asks.waiting?.id !== id) return;
-      stopTimer(slot);
-      setAsks(deviceId, {
-        ...slot.asks,
-        waiting: null,
-        asked: addUnique(slot.asks.asked, id),
-      });
     },
 
     /** Clears every device's waiting state and active timers (stories and host disconnect). */

@@ -1,13 +1,15 @@
 import { X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { createContext, type ReactNode, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useClosedByJump } from '@/features/cmd-bar/page-shell.ts';
 import type { CoordinatorAttachment } from '@/lib/api/types.ts';
 import { attachmentPathParts, type FileRef, wordParts } from '@/lib/attachment-paths.ts';
 import { descriptionParts } from '@/lib/attachments.ts';
 import { foldMessage, messageHead } from '@/lib/coordinator-message.ts';
+import { COPY_FAILED, copyText } from '@/lib/copy-text.ts';
 import { formatFull } from '@/lib/format.ts';
 import { isBlank } from '@/lib/forms.ts';
-import { AttachmentLink, FileLinks, MessageFiles, type MessageFileLinks } from './MessageFiles.tsx';
+import { AttachmentLink, FileLinks, MessageFiles, type MessageFileLinks, OpenFiles } from './MessageFiles.tsx';
 import { Ic } from './parts.tsx';
 import type { MobileWork } from './use-mobile-work.ts';
 
@@ -16,6 +18,8 @@ interface Message {
   at: string;
   files?: readonly CoordinatorAttachment[];
   worker?: boolean;
+  /** On its way: the host does not have its files yet. */
+  unsent?: boolean;
 }
 
 interface FullMessage extends Message {
@@ -56,6 +60,7 @@ export function SentMessages({
     back.current = null;
     setMessage(null);
   };
+  useClosedByJump(close, message !== null);
   const show = (value: FullMessage) => {
     setMessage(value);
     mobile?.open('message');
@@ -64,8 +69,14 @@ export function SentMessages({
     <Messages value={{ show, load }}>
       {children}
       {message && (
-        <FileLinks value={links}>
-          <MessageDialog message={message} close={close} />
+        <FileLinks value={message.unsent ? undefined : links}>
+          {message.unsent ? (
+            <OpenFiles value={null}>
+              <MessageDialog message={message} close={close} />
+            </OpenFiles>
+          ) : (
+            <MessageDialog message={message} close={close} />
+          )}
         </FileLinks>
       )}
       {mobile?.layer === 'message' && !message && (
@@ -81,10 +92,10 @@ function MessageDialog({ message, close }: { message: FullMessage; close: () => 
   const [label, setLabel] = useState('复制全文');
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(message.text);
+      await copyText(message.text);
       setLabel('已复制');
     } catch {
-      setLabel('复制失败，请手动选中');
+      setLabel(COPY_FAILED);
     }
   };
   return (
@@ -168,6 +179,7 @@ export function SentMessage({
   at,
   files,
   worker,
+  unsent,
   preview,
   side,
   renderText,
@@ -195,7 +207,7 @@ export function SentMessage({
             <button
               type="button"
               aria-haspopup="dialog"
-              onClick={(event) => messages?.show({ text, at, worker, files, count, opener: event.currentTarget })}
+              onClick={(event) => messages?.show({ text, at, worker, unsent, files, count, opener: event.currentTarget })}
             >
               <Ic name="page" />
               查看全文<span>{count}</span>

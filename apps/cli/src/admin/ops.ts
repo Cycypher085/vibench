@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import type { AdminContext } from './context.ts';
 import { leaveWithDirectCleanup } from './direct.ts';
-import { confirmStop } from './io.ts';
+import { confirm, confirmStop } from './io.ts';
 import { LABELS, SERVICES, type ServiceName } from './launchd.ts';
 import { scriptFailure, serverScript, type Ran, type RelayStatus } from './node-admin.ts';
 import { logOf, stopAll } from './services.ts';
@@ -44,9 +44,22 @@ export function pairLink(ctx: AdminContext): void {
   printed(ctx, serverScript(ctx, 'relay', ['pair-link'], { timeoutMs: 30_000 }), '生成配对链接');
 }
 
-/** set-user.mjs: the password on standard input. False when another user already exists (one account per host). */
-export function setUser(ctx: AdminContext, name: string, password: string): boolean {
-  const ran = serverScript(ctx, 'set-user', [name], { input: `${password}\n`, timeoutMs: 30_000 });
+/** set-user.mjs --show: the name of this Mac's account, as the database has it now; null when there is none. */
+export function currentUser(ctx: AdminContext): string | null {
+  const ran = serverScript(ctx, 'set-user', ['--show'], { timeoutMs: 30_000 });
+  if (ran.code !== 0) throw new Error(`读不到这台 Mac 的账号：${scriptFailure(ran)}`);
+  return (JSON.parse(ran.stdout) as { username: string | null }).username;
+}
+
+/**
+ * set-user.mjs: the password on standard input. False when another user already exists (one account per host),
+ * unless `rename` gives that one this name.
+ */
+export function setUser(ctx: AdminContext, name: string, password: string, options: { rename?: boolean } = {}): boolean {
+  const ran = serverScript(ctx, 'set-user', [name, ...(options.rename ? ['--rename'] : [])], {
+    input: `${password}\n`,
+    timeoutMs: 30_000,
+  });
   if (ran.code === 0) return true;
   if (scriptFailure(ran) === 'user_exists') return false;
   throw new Error(`设置账号失败：${scriptFailure(ran)}`);
@@ -60,12 +73,39 @@ export async function askPassword(ctx: AdminContext): Promise<string> {
   return first;
 }
 
-/** `vibench user <name>`: creates the account, or sets a new password (every login is signed out). */
-export async function userCommand(ctx: AdminContext, name: string): Promise<void> {
+/**
+ * `vibench user [<name>]`: without a name, shows the account's; with one, creates the account, sets a new password,
+ * or, for another name than the account's, renames it once confirmed. A change signs every login out.
+ */
+export async function userCommand(ctx: AdminContext, name?: string, options: { yes?: boolean } = {}): Promise<void> {
+  const current = currentUser(ctx);
+  if (!name) {
+    ctx.io.out(
+      current === null
+        ? '这台 Mac 还没有设置账号。运行 vibench setup 完成设置。\n'
+        : `这台 Mac 上 Vibench 的用户名：${current}\n重设密码：vibench user ${current}\n`,
+    );
+    return;
+  }
+  const rename = current !== null && current !== name;
+  if (rename && !options.yes) await confirmRename(ctx, current, name);
   const password = await askPassword(ctx);
-  if (!setUser(ctx, name, password))
-    throw new Error('这台主机已经有另一个账号了（一台主机只有一个账号）：改密码用 vibench user <那个名字>');
-  ctx.io.out(`已为 ${name} 设置密码，原来的登录都已退出。\n`);
+  // Only when an account was made since the name was read.
+  if (!setUser(ctx, name, password, { rename }))
+    throw new Error('这台 Mac 已经有另一个账号了，什么都没有改。运行 vibench user 查看用户名');
+  ctx.io.out(
+    rename
+      ? `账号已改名为 ${name} 并设了新密码，原来的登录都已退出。\n`
+      : `已为 ${name} 设置密码，原来的登录都已退出。\n`,
+  );
+}
+
+/** Before the password is asked for: a mistyped name must not become the account's. */
+async function confirmRename(ctx: AdminContext, current: string, name: string): Promise<void> {
+  const account = `这台 Mac 已经有账号 ${current}（一台 Mac 只有一个账号）。`;
+  if (!ctx.io.interactive) throw new Error(`${account}没有终端可以确认改名为 ${name}，要继续就加 --yes`);
+  if (!(await confirm(ctx.io, `${account}把它改名为 ${name} 并设新密码吗？原来的登录都会退出。`)))
+    throw new Error('没有确认，什么都没有改');
 }
 
 /** `vibench relay join|status|on|off|leave|pair-link`. */

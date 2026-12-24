@@ -24,7 +24,7 @@ export type {
   ViewContext,
 } from './items.ts';
 export { MAX_SUMMARY_CHARS, MAX_TOOL_RESULT_CHARS } from './items.ts';
-export type { FileTraces, QuotaObservation, ReplyPiece, TurnReader, ViewAdapter } from './adapters/interface.ts';
+export type { CallReader, FileTraces, QuotaObservation, ReplyPiece, TurnReader, ViewAdapter } from './adapters/interface.ts';
 export { claudeTurnReader } from './adapters/claude/turns.ts';
 export { codexTurnReader } from './adapters/codex/turns.ts';
 export { agyTurnReader } from './adapters/agy/turns.ts';
@@ -46,6 +46,9 @@ export {
   createSessions,
   type ItemsPage,
   type ItemsQuery,
+  type Look,
+  type SaidText,
+  type Seen,
   type Sessions,
   type SessionsApi,
   type SessionsDevice,
@@ -113,7 +116,8 @@ export {
 // Where the sessions run elsewhere (sessions-on-device.md「新模块」): the server's proxy, and the device's side.
 export { allowResponse } from './adapters/allow.ts';
 // The server reads a replicated session as the old module's columns (facts.ts): its inputs not handled yet are work.
-export { inputsUnhandled } from './reads.ts';
+// among: a read of many rows by one parameter, for the packages that read their own tables beside these.
+export { among, inputsUnhandled } from './reads.ts';
 export * from './remote/index.ts';
 export * from './device/index.ts';
 export type * from './types.ts';

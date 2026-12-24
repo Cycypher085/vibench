@@ -2,7 +2,10 @@ import { storeTurnReport } from '../report-fixture.ts';
 import type { SaveAgentPresetInput } from '@/lib/api/types.ts';
 import { type ApiClient, ApiError, type ItemsQuery, OutcomeUnknownError } from '@/lib/api/client.ts';
 import type {
+  AgentSelection,
   Category,
+  CoordinatorMessageReview,
+  CoordinatorRef,
   CreateSessionInput,
   Device,
   DeviceAgent,
@@ -28,6 +31,7 @@ import type {
   Session,
   StartIssueInput,
 } from '@/lib/api/types.ts';
+import { currentSelection } from '@/lib/agent-picker.ts';
 import type { EventSourceLike } from '@/lib/stream.ts';
 import { fixtureRequest } from '../agent-fixtures.ts';
 import { categoryTypeFor, countTurns } from '../fixtures.ts';
@@ -187,8 +191,13 @@ export class Stage {
     name?: string;
     via?: string;
     reactivate?: boolean;
+    quotaAlerts?: boolean;
     /** The names of the uploads sent with the words, when there are any. */
     files?: string[];
+    /** What the words point at, when they do. */
+    refs?: CoordinatorRef[];
+    /** What they do with files the user was asked to review. */
+    review?: CoordinatorMessageReview[];
   }> = [];
   private readonly heldResponses = new Map<keyof ApiClient, Array<(failure?: Failure) => void>>();
   private readonly sources = new Set<FakeEventSource>();
@@ -833,6 +842,12 @@ export function apiError(failure: Failure): ApiError {
 
 export function notFound(): ApiError {
   return apiError({ status: 404, code: 'not_found', message: '对象不存在' });
+}
+
+/** What a session opens on (the server's resolveSelection, of which only a name without a version is played): opus as the model it is now. */
+export function openedOn(stage: Stage, selection: AgentSelection): { model: string; effort: string | null } {
+  const { model, effort } = currentSelection(stage.world.agents, selection);
+  return { model, effort: effort ?? null };
 }
 
 export function isAlive(session: Session): boolean {

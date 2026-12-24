@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
 import { PageLoading, type PageLoadingWidth } from './PageLoading.tsx';
 import { Navigate, type RouteObject, useLocation } from 'react-router';
 import { usePhone } from '@/features/coordinator/CoordinatorFrame.tsx';
@@ -8,6 +8,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage.tsx';
 import { ProjectsPage } from '@/pages/ProjectsPage.tsx';
 import { legacyRoutes, signalBox } from './legacy-routes.ts';
 import { AppLayout, CoordinatorLayout, SignalBoxLayout } from './AppLayout.tsx';
+import { coordinatorCode, deckCode, pageCode, type PageCode } from './first-reads.ts';
 import { paths } from './paths.ts';
 import { CoordinatorLoading } from '@/features/coordinator/CoordinatorLoading.tsx';
 import { SetupOpens } from '@/features/setup-guide/SetupOpens.tsx';
@@ -16,7 +17,7 @@ const HomePage = lazyPage(
   () => import('@/pages/HomePage.tsx').then((module) => ({ default: module.HomePage })),
   'wide',
 );
-const DeckPage = lazyPages(() => import('@/features/deck/DeckPage.tsx'), <CoordinatorLoading />)('DeckPage');
+const DeckPage = lazyPages(deckCode, <CoordinatorLoading />)('DeckPage');
 const ProjectSettingsPage = lazyPage(() =>
   import('@/features/deck/ProjectSettingsPage.tsx').then((module) => ({ default: module.ProjectSettingsPage })),
 );
@@ -83,7 +84,7 @@ const WorkbenchPage = lazyPage(
   'full',
 );
 
-const coordinatorPage = lazyPages(() => import('@/pages/coordinator-routes.ts'), <CoordinatorLoading />);
+const coordinatorPage = lazyPages(coordinatorCode, <CoordinatorLoading />);
 const CoordinatorsPage = coordinatorPage('CoordinatorsPage');
 const ContextPage = lazyPages(() => import('@/pages/ContextPage.tsx'), <CoordinatorLoading />)('ContextPage');
 const CoordinatorPage = coordinatorPage('CoordinatorPage');
@@ -91,6 +92,7 @@ const SetupGuidePage = lazyPages(
   () => import('@/features/setup-guide/SetupGuidePage.tsx'),
   <CoordinatorLoading />,
 )('SetupGuidePage');
+const ModelsPage = lazyPages(() => import('@/pages/ModelsPage.tsx'), <CoordinatorLoading />)('ModelsPage');
 const StoragePage = lazyPages(() => import('@/pages/StoragePage.tsx'), <CoordinatorLoading />)('StoragePage');
 const WorkReportPage = lazyPages(() => import('@/pages/WorkReportPage.tsx'), <CoordinatorLoading />)('WorkReportPage');
 const WorkReportPublishPage = lazyPages(
@@ -188,6 +190,7 @@ export const routes: RouteObject[] = [
           { path: 'coordinators/:coordinatorId/report', Component: WorkReportPage },
           { path: 'coordinators/:coordinatorId/report/publish', Component: WorkReportPublishPage },
           { path: 'welcome', Component: SetupGuidePage },
+          { path: 'models', Component: ModelsPage },
           { path: 'storage', Component: StoragePage },
           { path: '*', Component: NotFoundPage },
         ],
@@ -211,11 +214,16 @@ export function lazyPage(load: () => Promise<{ default: ComponentType }>, width:
 /**
  * Pages of one chunk behind one lazy(), with a stand-in of their own: once one of them has been drawn, the
  * others are drawn straight away. A lazy() each would not do: each shows its stand-in the first time, even
- * with the code already here, and React then holds the page back for 300ms.
+ * with the code already here, and React then holds the page back for 300ms. Code already here when the page
+ * is first drawn (first-reads.ts asked for it as the app opened) is drawn without the lazy(), for the same reason.
  */
-export function lazyPages<Name extends string>(load: () => Promise<Record<Name, ComponentType>>, fallback: ReactNode) {
+export function lazyPages<Name extends string>(
+  load: (() => Promise<Record<Name, ComponentType>>) | PageCode<Record<Name, ComponentType>>,
+  fallback: ReactNode,
+) {
+  const code = pageCode(load);
   const Loaded = lazy(() =>
-    load().then((pages) => ({
+    code().then((pages) => ({
       default: ({ name }: { name: Name }) => {
         const Page: ComponentType = pages[name];
         return <Page />;
@@ -224,10 +232,8 @@ export function lazyPages<Name extends string>(load: () => Promise<Record<Name, 
   );
   return (name: Name) =>
     function DeferredPage() {
-      return (
-        <Suspense fallback={fallback}>
-          <Loaded name={name} />
-        </Suspense>
-      );
+      // Settled once: a page drawn one way is not drawn anew the other way when the code arrives.
+      const [Page] = useState<ComponentType | undefined>(() => code.here?.[name]);
+      return <Suspense fallback={fallback}>{Page ? <Page /> : <Loaded name={name} />}</Suspense>;
     };
 }

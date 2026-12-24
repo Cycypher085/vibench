@@ -16,7 +16,7 @@ import { parseRelease, parseBuild } from './package.ts';
 import { identity, info, ownedFile, printable } from './uninstall-shared.ts';
 import { stamp } from './upgrade.ts';
 
-const PROGRAMS = ['run', 'config.toml', 'Vibench.app', 'previous', 'versions', 'current', 'bin'];
+const PROGRAMS = ['run', 'config.toml', 'Vibench.app', 'previous', 'versions', 'device-binaries', 'current', 'bin'];
 const DATA = [
   'worktrees',
   'issues',

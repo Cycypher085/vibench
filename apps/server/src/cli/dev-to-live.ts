@@ -257,7 +257,7 @@ function addDraft(tx: Tx, projectId: string, issue: ImportIssue, timestamp: stri
     taskBranch: `vibench/${number}`,
     deviceId: null,
     agent: 'claude',
-    model: 'claude-opus-5-5',
+    model: 'opus',
     effort: null,
     planMode: false,
     workspace: 'main',

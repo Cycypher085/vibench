@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import type { FileSignature } from '../../src/admin/signature.ts';
 import { readState } from '../../src/admin/state.ts';
 import { upgrade } from '../../src/admin/upgrade.ts';
-import { fixedSystem } from './support/context.ts';
+import { fixedSystem, SW_VERS } from './support/context.ts';
 import { readDb, serverStarts, testRuntime } from './support/fake-package.ts';
 import { healthy, installedHost } from './support/host.ts';
 import { tempDir } from '../support/run.ts';
@@ -109,6 +109,34 @@ test('stable pointer checks, refuses an incomplete download, upgrades and stops 
 });
 
 describe.concurrent('upgrade', () => {
+  test('below macOS 15: refused before anything is downloaded, unpacked or stopped; --check still answers', async () => {
+    let requests = 0;
+    let manifest: unknown;
+    const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => (requests++, Response.json(manifest)) });
+    const host = await installedHost(root(), {
+      system: fixedSystem({ outputs: { [SW_VERS]: '14.8.3' } }),
+      config: { 'update.manifest_url': server.url.href + 'release.json' },
+      running: false,
+    });
+    try {
+      const b = host.build({ version: '1.2.3', migrations: 3 });
+      manifest = { ...JSON.parse(readFileSync(b.release, 'utf8')), channel: 'stable' };
+      const tree = () => readdirSync(host.home, { recursive: true }).sort();
+      const before = tree();
+      for (const from of [undefined, b.archive])
+        for (const force of [false, true])
+          await expect(upgrade(host.ctx, { from, yes: true, force })).rejects.toThrow(
+            new Error('Vibench 需要 macOS 15 或更新版本，这台是 macOS 14.8.3'),
+          );
+      expect(requests).toBe(0);
+      expect(tree()).toEqual(before);
+      await upgrade(host.ctx, { check: true, json: true, yes: false, force: false });
+      expect(JSON.parse(host.io.stdout)).toMatchObject({ latest: '1.2.3', available: true });
+    } finally {
+      server.stop(true);
+    }
+  });
+
   test('success: stop, snapshot, switch, start with the new version; one copy of the database only', async () => {
     const host = await installedHost(root());
     try {

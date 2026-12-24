@@ -24,7 +24,7 @@ export const AGENT_DEFAULT_KINDS = [
 const TEXT: Record<AgentDefaultKind, { title: string; note: string }> = {
   execute: {
     title: '执行的默认 Agent',
-    note: 'Issue 的执行这一行选「跟随提示词页」时用它；Issue 上单独选了的，用 Issue 上的。内置默认：Claude Code · claude-opus-5-5 · xhigh。改动只影响之后开的会话。',
+    note: 'Issue 的执行这一行选「跟随提示词页」时用它；Issue 上单独选了的，用 Issue 上的。没有另选时跟随最新的 Opus，effort 用 xhigh。改动只影响之后开的会话。',
   },
   review: {
     title: 'Code Review 的默认 Agent',
@@ -44,7 +44,7 @@ const TEXT: Record<AgentDefaultKind, { title: string; note: string }> = {
  * The default agent of a session after the initial one, beside its prompt on its page (follow-up
  * PRD「提示词页」, To Merge plan「Agents 区块的合并行」, session-kinds spec A「提示词页」): what execute,
  * Code Review, verification or merge sessions run on when the issue's row follows the prompts page. At
- * first (null) the execute row's is 内置默认, Claude Code · claude-opus-5-5 · xhigh, and the others'
+ * first (null) the execute row's follows the newest Opus at xhigh (the built-in default), and the others'
  * 与执行相同, what the issue's execute row runs on; or a preset, or a choice of its own. One per
  * account and kind, for every project. The prompts page belongs to no project, so the models are those of one device's
  * directory (`directoryDevice`); a model that device lacks is said so and still saved: the session
@@ -126,10 +126,10 @@ function SettingsForm({
         directory={directory}
         value={value}
         onChange={choose}
-        // The built-in default as that device has it: xhigh, or the model's highest without it.
+        // The built-in default as that device has it: its newest Opus, at xhigh or the highest without it.
         follow={
           kind === 'execute'
-            ? { label: '内置默认', current: builtInExecution(directory.data) }
+            ? { label: '跟随最新的 Opus', current: builtInExecution(directory.data) }
             : { label: '与执行相同', current: null }
         }
         disabled={save.isPending}

@@ -81,6 +81,16 @@ function heading(title, intro) {
   $('h1').textContent = text(title);
   $('#intro').textContent = intro;
 }
+function statement() {
+  const dialog = $('#statement');
+  $('#open-privacy').onclick = () => dialog.showModal();
+  $('#close-privacy').onclick = () => dialog.close();
+  dialog.onclick = ({ clientX, clientY }) => {
+    const box = dialog.getBoundingClientRect();
+    const inside = clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom;
+    if (!inside) dialog.close();
+  };
+}
 function render() {
   heading('title', text('intro'));
   for (const [id, q] of Object.entries(form.questions)) {
@@ -95,6 +105,11 @@ function render() {
   Object.assign(email, { name: 'email', type: 'email', required: true, autocomplete: 'email', maxLength: 254 });
   email.placeholder = text('emailPlaceholder');
   email.setAttribute('aria-label', text('email'));
+  $('#summary').textContent = text('privacySummary');
+  $('#open-privacy').textContent = text('privacyOpen');
+  $('#statement-title').textContent = text('privacyOpen');
+  $('#close-privacy').textContent = text('privacyClose');
+  statement();
   $('#storage').textContent = text('privacy');
   $('#delivery').textContent = text('delivery');
   contact('#deletion', 'deletion');

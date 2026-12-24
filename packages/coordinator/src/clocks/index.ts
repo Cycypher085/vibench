@@ -2,35 +2,57 @@ import { eq } from 'drizzle-orm';
 import type { Ctx } from '../context.ts';
 import type { Tx } from '../host.ts';
 import { crdCoordinators } from '../schema.ts';
+import { flagCheckClock } from './flag-check.ts';
 import { idleClock } from './idle.ts';
+import { quotaAlertClock } from './quota-alert.ts';
 import { questionClock } from './questions.ts';
 import { quietClock } from './quiet.ts';
 import { reminderClock } from './reminders.ts';
+import { type RoundReads, roundReads } from './round.ts';
 import { stallClock } from './stall.ts';
+import { taskCheckClock } from './task-check.ts';
+import { waitClock } from './wait.ts';
 
-// The clocks of 10b (kb/plans/coordinator/clocks-and-recovery.md「时钟」): reminders, stalls, idle Workers,
-// Questions waiting, nothing moving. tick (control/kick.ts) runs a round after the Router's clock; a round
+// The clocks of 10b (kb/plans/coordinator/clocks-and-recovery.md「时钟」): reminders, stalls, Workers waiting for
+// background tasks, idle Workers, Questions waiting, nothing moving, Tasks nobody works on, Flags nobody updates, a quota
+// that runs low. tick (control/kick.ts) runs a round after the Router's clock; a round
 // runs at most every clockEveryMs, whatever tick's pace: when the last one ran is this instance's own, in
 // memory (ctx.clocksRanAt), and losing it only runs a round early, each clock keeping its next time in the
 // data (K12). A round runs each open coordinator's clocks in order, each in a transaction of its own: one
-// that throws is logged and costs only itself that round. The quiet runs last, so what the others just
-// wrote counts as something moving. The clocks never reach a session themselves (test/boundaries.test.ts):
-// what they know of one comes from reads.ts (readWorkers) and the work layer.
+// that throws is logged and costs only itself that round. The quiet runs after those, so what they just
+// wrote counts as something moving; the checks of the Tasks and the Flags and the quota alerts run last, and for the quiet nothing moves by them. The clocks never reach a session themselves (test/boundaries.test.ts):
+// what they know of one comes from reads.ts, once for the clocks of a round (round.ts), and the work layer.
 
-export type ClockName = 'reminders' | 'stall' | 'idle' | 'questions' | 'quiet';
+export type ClockName =
+  | 'reminders'
+  | 'stall'
+  | 'wait'
+  | 'idle'
+  | 'questions'
+  | 'quiet'
+  | 'taskCheck'
+  | 'flagCheck'
+  | 'quotaAlert';
 
 export interface Clock {
   name: ClockName;
-  /** One coordinator's turn of the clock, in the round's transaction for it; now: the round's time (ISO). */
-  run(ctx: Ctx, tx: Tx, coordinatorId: string, now: string): void;
+  /**
+   * One coordinator's turn of the clock, in the round's transaction for it; now: the round's time (ISO); reads:
+   * what the clocks of this round share.
+   */
+  run(ctx: Ctx, tx: Tx, coordinatorId: string, now: string, reads: RoundReads): void;
 }
 
 export const CLOCKS: readonly Clock[] = [
   { name: 'reminders', run: reminderClock },
   { name: 'stall', run: stallClock },
+  { name: 'wait', run: waitClock },
   { name: 'idle', run: idleClock },
   { name: 'questions', run: questionClock },
   { name: 'quiet', run: quietClock },
+  { name: 'taskCheck', run: taskCheckClock },
+  { name: 'flagCheck', run: flagCheckClock },
+  { name: 'quotaAlert', run: quotaAlertClock },
 ];
 
 /**
@@ -48,11 +70,12 @@ export function runClocks(ctx: Ctx, now: string): void {
     .from(crdCoordinators)
     .where(eq(crdCoordinators.status, 'open'))
     .all();
-  for (const { id } of open)
+  for (const { id } of open) {
+    const reads = roundReads(ctx, id, now);
     for (const clock of ctx.clocks) {
       if (ctx.closed) return;
       try {
-        ctx.db.transaction((tx) => clock.run(ctx, tx, id, now));
+        ctx.db.transaction((tx) => clock.run(ctx, tx, id, now, reads));
       } catch (error) {
         ctx.log.error('a clock of a coordinator failed', {
           coordinatorId: id,
@@ -61,4 +84,5 @@ export function runClocks(ctx: Ctx, now: string): void {
         });
       }
     }
+  }
 }

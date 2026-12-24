@@ -78,7 +78,9 @@ function ending(w: Scripted, kind: Exclude<Extract<Action, { end: unknown }>['en
 }
 
 describe("the Router's clock", () => {
-  it("retries a batch by itself at most twice between two of a person's actions, never after giving up, one move a tick", async () => {
+  // Fifteen draws a test: all 150 in one went past its five seconds on a busy machine.
+  const firsts = Array.from({ length: 10 }, (_, nth) => nth * 15);
+  it.each(firsts)("from draw %i: retries a batch by itself at most twice between two of a person's actions, never after giving up, one move a tick", async (from) => {
     await fc.assert(
       fc.asyncProperty(fc.array(action, { minLength: 1, maxLength: 50 }), async (actions) => {
         // tick visits every open Coordinator, so a draw must start without earlier draws' work.
@@ -166,7 +168,8 @@ describe("the Router's clock", () => {
           w.client.close();
         }
       }),
-      { numRuns: runs(150) },
+      // A path of one number starts at that draw of the seed's.
+      { numRuns: runs(15), path: String(from) },
     );
   });
 });

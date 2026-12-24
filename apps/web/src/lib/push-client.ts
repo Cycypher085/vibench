@@ -78,6 +78,7 @@ export function createPushClient(): PushClient {
       standalone:
         window.matchMedia('(display-mode: standalone)').matches ||
         (navigator as Navigator & { standalone?: boolean }).standalone === true,
+      secure: window.isSecureContext,
       hasServiceWorker: 'serviceWorker' in navigator,
       hasPushManager: 'PushManager' in window,
       hasNotification: 'Notification' in window,

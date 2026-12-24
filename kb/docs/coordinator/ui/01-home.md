@@ -47,13 +47,13 @@ Coordinator 自己的首页，管两件事：所有 Coordinator 的列表和新�
 - 头部「等你处理 · N」，N 是下面一共几条。
 - 按 Coordinator 分组，组的标题是 `title`，后面灰字写项目；点组的标题进到那个 Coordinator。有新事的组在上。
 - 每条一行：
-  - 一组 Question 是一条（D301），不是每题一条。
-  - 图标：Question 是琥珀色的 `waiting_user`，`blocking` 的 Flag 是琥珀色的旗子，Router 停下了是红色的 `error`。
-  - 第一行：短 ID（灰）和标题。一组 Question 写 ID 范围（`Q1–Q3`）和「问了 3 个问题：第一题的问题」，只有一题的照旧写那一题（画布没画）。Router 停下了没有 ID，写「Router 停下了」。
-  - 第二行：Question 写谁问的、影响（一组取第一题的）；Flag 写「挡着工作」和在等什么；Router 停下了写原因和能怎么办（进去换一条 session 再试）。
+  - 一组 Question 是一条（D301），不是每题一条。一次请你审阅的几个文件也是一条（2026-12-22，画布没画）。
+  - 图标：Question 是琥珀色的 `waiting_user`，请你审阅的是琥珀色的文件，`blocking` 的 Flag 是琥珀色的旗子，Router 停下了是红色的 `error`。
+  - 第一行：短 ID（灰）和标题。一组 Question 写 ID 范围（`Q1–Q3`）和「问了 3 个问题：第一题的问题」，只有一题的照旧写那一题（画布没画）。已取消的题不算，范围、题数和第一题都只看还在等的（#177）。请你审阅的写第一个文件的编号和标题，「A3-1 搜索接口的 plan，另有 2 个文件」。Router 停下了没有 ID，写「Router 停下了」。
+  - 第二行：Question 写谁问的、影响（一组取第一道还在等的题的）；请你审阅的写「要你看：…」；Flag 写「挡着工作」和在等什么；Router 停下了写原因和能怎么办（进去换一条 session 再试）。
   - 右边是等了多久，琥珀色。
 - 10a 起 Router 要不要人管只看 Server 给的 `attention` 里有没有 `router` 那一项（`routerNeedsUser`：用完了自动重试的停下，或等额度要人来管）：还在自动重试的停下不标红、不算进等你处理；等额度要人来管写「Router 在等额度」。第二行是工作页输入框上面那一条的说明，里面已经写了该点什么（`lib/coordinator-home.ts`）。新建菜单的「高级」现在只有「Router 能不能读项目」一样，选了「可以读项目」收着时标题写「高级 · Router 可以读项目」。
-- 点一条直达：Question 进到工作页并打开这一组的答题面板（D302）；Flag 进到工作页，左栏定位到它；Router 停下了进到那个 Coordinator 的工作页，Thread 滚到停下的那一块（画框 ⑥ 回首页，「Issue 全文搜索」也列在这里）。
+- 点一条直达：Question 进到工作页并打开这一组的答题面板（D302）；请你审阅的直接打开查看器，关掉后是工作页；Flag 进到工作页，左栏定位到它；Router 停下了进到那个 Coordinator 的工作页，Thread 滚到停下的那一块（画框 ⑥ 回首页，「Issue 全文搜索」也列在这里）。
 - 一条都没有时，中间写「没有在等你的事」。
 - 在首页不能直接答 Question，点进去答（D263）：答题面板要和 Thread 里前后的经过一起看，也只有一个地方答。
 - Question 等得再久也只是这一条的时间变长，不会因为等待多出一条 `blocking` 的 Flag（D198）。画框里「Issue 全文搜索」只有 `Q2`；挡着工作的 Flag 的例子是「Dispatcher 进程登记重构」的 `F2`。

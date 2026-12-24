@@ -16,8 +16,10 @@ const facts: fc.Arbitrary<BallFacts> = fc.record({
     { maxLength: 4 },
   ),
   openQuestions: fc.nat({ max: 3 }),
+  openReviews: fc.nat({ max: 3 }),
   blockingFlag: fc.boolean(),
   pendingReminders: fc.nat({ max: 3 }),
+  mutedTask: fc.boolean(),
   routerState: fc.constantFrom('idle', 'processing', 'waiting', 'stopped' as const),
   pending: fc.record({ wakes: fc.boolean(), blockedBy: fc.option(fc.integer({ min: 1, max: 50 }), { nil: null }) }),
 });
@@ -29,8 +31,10 @@ function byTheTable(f: BallFacts): string[] {
     ['waiting_system', f.workers.some((w) => w.state === 'waiting_system')],
     ['waiting_user', f.workers.some((w) => w.state === 'waiting_user')],
     ['question', f.openQuestions > 0],
+    ['review', f.openReviews > 0],
     ['flag', f.blockingFlag],
     ['reminder', f.pendingReminders > 0],
+    ['muted', f.mutedTask === true],
     ['router', f.routerState !== 'idle'],
     ['pending', f.pending.wakes || f.pending.blockedBy !== null],
     ['reply', f.workers.some((w) => w.replyInFlight)],
@@ -47,14 +51,24 @@ describe('where the ball is (property, fixed seed)', () => {
     );
   });
 
-  it('someone has it: the six of the first kind; the Router or on its way: the other three', () => {
-    expect([...HOLDERS].sort()).toEqual(['flag', 'question', 'reminder', 'waiting_system', 'waiting_user', 'working']);
+  it('someone has it: the eight of the first kind; the Router or on its way: the other three', () => {
+    expect([...HOLDERS].sort()).toEqual([
+      'flag',
+      'muted',
+      'question',
+      'reminder',
+      'review',
+      'waiting_system',
+      'waiting_user',
+      'working',
+    ]);
   });
 
   it('nobody and nothing: nowhere', () => {
     const none: BallFacts = {
       workers: [{ state: 'idle', replyInFlight: false }],
       openQuestions: 0,
+      openReviews: 0,
       blockingFlag: false,
       pendingReminders: 0,
       routerState: 'idle',

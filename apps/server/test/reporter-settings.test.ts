@@ -4,11 +4,11 @@ const SONNET = 'claude-sonnet-5-5';
 const OPUS = 'claude-opus-5-5';
 async function settingsServer() { return { server: await startTestServer() }; }
 describe('Reporter settings', () => {
-  it('defaults to Sonnet and requires authentication', async () => {
+  it('defaults to the newest Sonnet and requires authentication', async () => {
     const { server } = await settingsServer();
     expect((await server.api.get('/api/side-agent-settings')).body.settings).toEqual({
       agent: 'claude',
-      model: SONNET,
+      model: 'sonnet',
       effort: null,
       provider: 'subscription',
     });
@@ -46,6 +46,14 @@ describe('Reporter settings', () => {
       expect(response.status, JSON.stringify(body)).toBe(400);
       expect(response.body.error.code).toBe('invalid_request');
     }
-    expect((await server.api.get('/api/side-agent-settings')).body.settings.model).toBe(SONNET);
+    expect((await server.api.get('/api/side-agent-settings')).body.settings.model).toBe('sonnet');
+  });
+
+  it('选过别的模型以后能存回 sonnet，又跟随最新的 Sonnet', async () => {
+    const { server } = await settingsServer();
+    const initial = (await server.api.get('/api/side-agent-settings')).body.settings;
+    await server.api.put('/api/side-agent-settings', { agent: 'claude', model: OPUS, effort: 'low' });
+    const back = await server.api.put('/api/side-agent-settings', { agent: 'claude', model: 'sonnet', effort: null });
+    expect(back.body.settings).toEqual(initial);
   });
 });

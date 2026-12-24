@@ -230,6 +230,7 @@ const READ_ONLY = {
   canResume: false,
   paused: false,
   busy: false,
+  retrying: null,
   waitingForUser: null,
   waitingRequestId: null,
   compaction: null,

@@ -35,6 +35,42 @@ test('Tailscale’s ranges', () => {
     expect(inTailnet(address)).toBe(false);
 });
 
+describe.concurrent('server.web_bind', () => {
+  const key = 'server.web_bind';
+  test('明文风险需要确认，拒绝时不写，--yes 跳过，unset 关闭', async () => {
+    const h = await host(['n', 'y']);
+    const set = ['set', key, '192.168.1.5'];
+    await expect(configCommand(h.ctx, set, OPTIONS)).rejects.toThrow('没有确认');
+    expect(h.io.stderr).toContain('网页入口在 192.168.1.5 上是明文 HTTP');
+    expect(value(h, key)).toBeUndefined();
+    await configCommand(h.ctx, set, OPTIONS);
+    expect(value(h, key)).toBe('192.168.1.5');
+    expect(h.io.stdout).toContain('vibench service restart server');
+    await configCommand(h.ctx, ['set', key, '10.2.3.4'], { ...OPTIONS, yes: true });
+    expect(value(h, key)).toBe('10.2.3.4');
+    await configCommand(h.ctx, ['unset', key], OPTIONS);
+    expect(value(h, key)).toBeUndefined();
+  });
+
+  test('tailnet IPv4 不问，其他网段不能靠 --allow-any 打开', async () => {
+    const h = await host([], false);
+    await configCommand(h.ctx, ['set', key, '100.64.0.7'], OPTIONS);
+    expect(h.io.stderr).toBe('');
+    for (const [ip, reason] of [
+      ['0.0.0.0', '通配'],
+      ['::', '通配'],
+      ['127.0.0.1', '回环'],
+      ['8.8.8.8', '公网'],
+      ['fd7a:115c:a1e0::1', 'IPv6'],
+      ['host.local', 'IPv4'],
+    ] as const)
+      await expect(configCommand(h.ctx, ['set', key, ip], { ...OPTIONS, yes: true, allowAny: true })).rejects.toThrow(
+        reason,
+      );
+    expect(value(h, key)).toBe('100.64.0.7');
+  });
+});
+
 describe.concurrent('devices.bind', () => {
   test('a tailnet address: set, and the next step said', async () => {
     const h = await host();
@@ -102,6 +138,46 @@ describe.concurrent('other keys', () => {
     await expect(
       configCommand(h.ctx, ['set', 'dispatcher.agy_proxy', 'socks5://localhost:1080'], OPTIONS),
     ).rejects.toThrow('none 或 http(s)');
+  });
+
+  test('Codex 的路径：设了看得到，清掉回到自动查找；相对路径被拒绝，什么都不写', async () => {
+    const h = await host();
+    const key = 'dispatcher.codex_path';
+    const path = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex';
+    const file = () => readFileSync(h.ctx.paths.dispatcherToml, 'utf8');
+    const listed = async () => {
+      const before = h.io.stdout.length;
+      await configCommand(h.ctx, ['list'], OPTIONS);
+      return h.io.stdout.slice(before).split('\n');
+    };
+    await configCommand(h.ctx, ['get', key], OPTIONS);
+    expect(h.io.stdout).toBe('\n');
+    expect(await listed()).toContain(
+      `${key} = （在 PATH 中查找，找不到再看 ChatGPT 应用自带的）  （dispatcher.toml）`,
+    );
+    expect(await listed()).toContain('dispatcher.agy_path = （在 PATH 中查找）  （dispatcher.toml）');
+
+    const before = file();
+    for (const relative of ['codex', './bin/codex', '~codex', ''])
+      await expect(configCommand(h.ctx, ['set', key, relative], OPTIONS)).rejects.toThrow(
+        'dispatcher.codex_path 必须是绝对路径或以 ~/ 开头',
+      );
+    expect(file()).toBe(before);
+
+    // Not there on this machine, or perhaps not: nobody looks.
+    for (const value of ['~/nowhere/codex', path]) {
+      await configCommand(h.ctx, ['set', key, value], OPTIONS);
+      expect(h.io.stdout).toEndWith(
+        `已设置 ${key}。vibench service restart dispatcher（会结束进行中的会话，之后自动恢复） 之后生效。\n`,
+      );
+      await configCommand(h.ctx, ['get', key], OPTIONS);
+      expect(h.io.stdout).toEndWith(`${value}\n`);
+      expect(await listed()).toContain(`${key} = ${value}  （dispatcher.toml）`);
+    }
+    expect(readDispatcherToml(h.ctx.paths.dispatcherToml)).toMatchObject({ codex_path: path });
+    await configCommand(h.ctx, ['unset', key], OPTIONS);
+    expect(readDispatcherToml(h.ctx.paths.dispatcherToml)).not.toHaveProperty('codex_path');
+    expect(readDispatcherToml(h.ctx.paths.dispatcherToml)).toMatchObject({ claude_proxy: 'none', token: 'tok_a' });
   });
 
   test('dispatcher.claude_proxy lives in dispatcher.toml; it cannot be unset, only set to none', async () => {

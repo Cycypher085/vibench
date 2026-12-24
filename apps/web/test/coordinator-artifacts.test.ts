@@ -7,6 +7,7 @@ import {
   artifactGroups,
   artifactId,
   artifactKind,
+  listedKind,
   namedArtifact,
   newerThan,
   parseArtifactId,
@@ -48,6 +49,10 @@ describe('Artifact 是哪一类', () => {
     expect(artifactKind('application/json')).toBe('text');
     expect(artifactKind('application/pdf')).toBe('other');
     expect(artifactKind('application/zip')).toBe('other');
+    const page = { kind: 'acceptance' as const, done: 1, not_done: 0, not_checked: 0, needs_user: 0, planned: 0, unsure: 0, left_out: 0 };
+    expect(listedKind({ mime: 'application/json', page })).toBe('acceptance-page');
+    expect(listedKind({ mime: 'application/json', page: { ...page, kind: 'plan' } })).toBe('plan-page');
+    expect(listedKind({ mime: 'application/json', page: null })).toBe('text');
   });
 });
 
@@ -163,6 +168,54 @@ describe('左栏的分组', () => {
       ['其他', ['A5-1']],
     ]);
     expect(rest).toBe(0);
+  });
+});
+
+describe('等你审阅的和已搁置的排在前面', () => {
+  // A1 waits, A3 is shelved; both are the oldest of their day.
+  const list = [
+    artifact(1, 'plan', { path: '/d/1.md', mime: 'text/markdown', entry: 1, createdAt: at(1) }),
+    artifact(2, '说明', { path: '/d/2.md', mime: 'text/markdown', entry: 2, createdAt: at(1, 5), worker: 'search-api' }),
+    artifact(3, '首页', { path: '/d/3.html', entry: 3, createdAt: at(0), worker: 'search-api' }),
+    artifact(4, '列表页', { path: '/d/4.html', entry: 4, createdAt: at(0, 5) }),
+    artifact(5, '用法', { path: '/d/5.md', mime: 'text/markdown', entry: 5, createdAt: at(0, 9) }),
+  ];
+  const rank = ({ n }: CoordinatorArtifact) => (n === 1 ? 0 : n === 3 ? 1 : 2);
+  const drawn = (by: 'time' | 'type' | 'worker', limit: number | null, files = list) => {
+    const { groups, rest } = artifactGroups(artifactFiles(files), { by, now: NOW, limit, rank });
+    return { groups: groups.map((group) => [group.label, group.rows.map(latest)]), rest };
+  };
+
+  it('按时间：单独在最上面，不写日子；其余照旧按天', () => {
+    expect(drawn('time', null).groups).toEqual([
+      [null, ['A1-1', 'A3-1']],
+      ['今天', ['A5-1', 'A4-1']],
+      ['昨天', ['A2-1']],
+    ]);
+    expect(drawn('time', null, list.slice(2)).groups).toEqual([[null, ['A3-1', 'A5-1', 'A4-1']]]);
+  });
+
+  it('按时间：比显示的几条还多时也全部显示', () => {
+    expect(drawn('time', 1)).toEqual({ groups: [[null, ['A1-1', 'A3-1']]], rest: 3 });
+    expect(drawn('time', 3)).toEqual({ groups: [[null, ['A1-1', 'A3-1', 'A5-1']]], rest: 2 });
+  });
+
+  it('按类型、按 Worker：只在各组内排前，组的先后不变', () => {
+    expect(drawn('type', null).groups).toEqual([
+      ['页面', ['A3-1', 'A4-1']],
+      ['文档', ['A1-1', 'A5-1', 'A2-1']],
+    ]);
+    // search-api has the one ranked first, and still comes second.
+    const { groups } = artifactGroups(artifactFiles(list), {
+      by: 'worker',
+      now: NOW,
+      limit: null,
+      rank: ({ n }) => (n === 2 ? 0 : n === 1 ? 1 : 2),
+    });
+    expect(groups.map((group) => [group.label, group.rows.map(latest)])).toEqual([
+      [list[0]!.worker, ['A1-1', 'A5-1', 'A4-1']],
+      ['search-api', ['A2-1', 'A3-1']],
+    ]);
   });
 });
 
@@ -283,6 +336,21 @@ describe('问题卡整组的参考文件', () => {
       main: ['A3-1'],
       rest: ['A1-1', 'A5-1'],
       label: '另有 2 个文件',
+    });
+  });
+
+  it('plan 页和 plan 一样是要看的；验收页只是附带的材料', () => {
+    const page = { done: 0, not_done: 0, not_checked: 0, needs_user: 1, planned: 1, unsure: 0, left_out: 0 };
+    const json = { mime: 'application/json' };
+    const pages = [
+      artifact(1, '页面图', { path: '/d/1.html', mime: 'text/html', entry: 1 }),
+      artifact(2, '规划', { ...json, path: '/d/2.plan.json', entry: 2, page: { kind: 'plan', ...page } }),
+      artifact(3, '做完的', { ...json, path: '/d/3.acceptance.json', entry: 3, page: { kind: 'acceptance', ...page } }),
+    ];
+    expect(questionFiles([question(1, '可以吗？', { materials: ['A1-1', 'A2-1', 'A3-1'] })], pages)).toEqual({
+      main: ['A1-1', 'A2-1'],
+      rest: ['A3-1'],
+      label: '另有 1 个文件',
     });
   });
 

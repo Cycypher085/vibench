@@ -1,8 +1,19 @@
 // session.start env (protocol v9): the VIBENCH_ variables the server hands over reach the Agent's
 // process, so every command the Agent runs (the vibench CLI) sees them; the proxy stays ours.
 // The dispatcher's own VIBENCH_ variables never do.
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test } from 'bun:test';
+import type { ChildProcess } from 'node:child_process';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
@@ -11,6 +22,7 @@ import { SdkDriver } from '../src/agents/claude/sdk-driver.ts';
 import { AgyDriver } from '../src/agents/agy/driver.ts';
 import { startAgy } from '../src/agents/agy/process.ts';
 import { CodexDriver } from '../src/agents/codex/driver.ts';
+import { PROCESS_TYPE_VARIABLE } from '../src/agents/priority.ts';
 import { loadConfig } from '../src/config.ts';
 import { Probes } from '../src/permissions/children.ts';
 import { runtimeHome } from '../src/home.ts';
@@ -62,6 +74,76 @@ function tempDir() {
 }
 
 /**
+ * For a case that now and then hangs to its 5-second limit, for no known reason: past 3.5 seconds it prints the steps it
+ * got to and its processes, as VBTRACE lines. How to read them: kb/flaky-tests.md. It starts nothing before that.
+ */
+function traceHang(test: string) {
+  const began = performance.now();
+  const at = () => Math.round(performance.now() - began);
+  const steps: string[] = [];
+  const pids: number[] = [];
+  const step = (what: string) => void steps.push(`${at()} ${what}`);
+  const print = (when: string, more: object) =>
+    console.log(`VBTRACE ${JSON.stringify({ test, when, at: at(), steps, ...more })}`);
+  const unwatch = watchSpawns(step);
+  const watch = setTimeout(() => {
+    // Before ps, which is a child process as well and may hang like the others, or collect what Bun had not.
+    print('stuck', { left: pids.map((pid) => `${pid} ${leftOf(pid)}`) });
+    print('processes', { processes: processesOf(pids) });
+  }, 3500);
+  const end = () => {
+    clearTimeout(watch);
+    unwatch();
+    // Without a 'stuck' line before it: something held this thread, and the timer never had its turn.
+    if (at() >= 3500) print('end', {});
+  };
+  return { step, end, started: (pid: number) => (pids.push(pid), step(`started ${pid}`)) };
+}
+
+/** By signal 0, starting nothing: 'there' while it runs or is a zombie nobody collected, ESRCH once it was collected. */
+function leftOf(pid: number): string {
+  try {
+    process.kill(pid, 0);
+    return 'there';
+  } catch (error) {
+    return (error as { code?: string }).code ?? String(error);
+  }
+}
+
+/**
+ * Notes what is started by Bun.spawn and Bun.spawnSync while the case runs. A Claude process is followed by
+ * `kill -TERM` and `kill -0` of its group once its 'exit' has come (spawnClaude): a pid with none never had it.
+ */
+function watchSpawns(step: (what: string) => void): () => void {
+  const { spawn, spawnSync } = Bun;
+  const said = (command: unknown) =>
+    (Array.isArray(command) ? command : (command as { cmd: string[] }).cmd).slice(0, 4).join(' ').slice(0, 80);
+  const noted = ((...args: Parameters<typeof spawn>) => {
+    step(`spawn ${said(args[0])}`);
+    return spawn(...args);
+  }) as typeof spawn;
+  const notedSync = ((...args: Parameters<typeof spawnSync>) => {
+    step(`sync ${said(args[0])}`);
+    const result = spawnSync(...args);
+    step(`sync done ${result.exitCode}`);
+    return result;
+  }) as typeof spawnSync;
+  Object.assign(Bun, { spawn: noted, spawnSync: notedSync });
+  return () => void Object.assign(Bun, { spawn, spawnSync });
+}
+
+/** What ps says of this process's children, and of everything in the process groups of `pids`. */
+function processesOf(pids: number[]): string[] {
+  const ps = Bun.spawnSync(['/bin/ps', '-axo', 'pid,ppid,pgid,stat,etime,comm'], { timeout: 1000 });
+  const [head = '', ...lines] = ps.stdout.toString().trimEnd().split('\n');
+  const ours = lines.filter((line) => {
+    const [pid, ppid, pgid] = line.trim().split(/\s+/).map(Number);
+    return pid !== ps.pid && (ppid === process.pid || pids.includes(pgid!));
+  });
+  return [ps.exitCode === 0 ? head : `ps did not finish: ${ps.exitCode}`, ...ours];
+}
+
+/**
  * JavaScript for the value of the variables a test process looks at, and no others: a failed
  * assertion prints what it got, and the rest of the environment has secrets. Double quotes only,
  * so it fits in a shell script's single quotes.
@@ -72,7 +154,10 @@ const PICKED = `Object.fromEntries(Object.entries(process.env).filter(([k]) => k
  * Spawns a process the way the SDK spawns claude: through our spawnClaudeCodeProcess, with
  * options.env in place of process.env. Returns the variables PICKED keeps.
  */
-async function claudeProcessEnvironment(sdkOptions: Options): Promise<Record<string, string>> {
+async function claudeProcessEnvironment(
+  sdkOptions: Options,
+  trace?: ReturnType<typeof traceHang>,
+): Promise<Record<string, string>> {
   const child = sdkOptions.spawnClaudeCodeProcess!({
     command: process.execPath,
     args: ['-e', `console.log(JSON.stringify(${PICKED}))`],
@@ -80,8 +165,15 @@ async function claudeProcessEnvironment(sdkOptions: Options): Promise<Record<str
     env: { ...sdkOptions.env, ...Object.fromEntries(AUTH_VARIABLES.map((name) => [name, 'synthetic-sdk-env'])) },
     signal: new AbortController().signal,
   });
+  if (trace) {
+    const { pid } = child as unknown as ChildProcess;
+    trace.started(pid!);
+    child.on('exit', (code, signal) => trace.step(`${pid} exit ${code ?? signal}`));
+    (child as unknown as ChildProcess).on('close', () => trace.step(`${pid} close`));
+  }
   let output = '';
   for await (const chunk of child.stdout) output += chunk.toString();
+  trace?.step('output read to its end');
   return JSON.parse(output);
 }
 
@@ -104,9 +196,12 @@ function claudeDriver(sdk: FakeSdk, claudePath = process.execPath, stateDir?: st
 }
 
 test('Claude auth clears both layers and enforces auth even if SDK spawn puts variables back', async () => {
+  const trace = traceHang('session-env');
+  onTestFinished(trace.end);
   const apiKey = 'synthetic-account-key-for-testing';
   const stateDir = tempDir();
   for (const claudeAuth of [undefined, { mode: 'subscription' }, { mode: 'api_key', apiKey }] as const) {
+    trace.step(`opening, auth ${claudeAuth?.mode}`);
     const sdk = new FakeSdk();
     const session = await claudeDriver(sdk, process.execPath, stateDir).create(
       {
@@ -122,12 +217,14 @@ test('Claude auth clears both layers and enforces auth even if SDK spawn puts va
       },
       () => {},
     );
+    trace.step('open');
     let keyPath: string | undefined;
     try {
       const settings = sdk.options!.settings as { apiKeyHelper: string; env: Record<string, string> };
       if (claudeAuth?.mode === 'api_key') {
         expect(sdk.options!.settingSources).toEqual([]);
         const helper = Bun.spawnSync(['/bin/sh', '-c', settings.apiKeyHelper], { env: { PATH: '/usr/bin:/bin' } });
+        trace.step('key helper ran');
         expect(helper.stdout.toString()).toBe(apiKey);
         keyPath = settings.apiKeyHelper.match(/'([^']+)'$/)?.[1];
         expect(statSync(keyPath!).mode & 0o777).toBe(0o600);
@@ -142,11 +239,13 @@ test('Claude auth clears both layers and enforces auth even if SDK spawn puts va
         expect(settings.env[name]).toBe('');
       }
       expect(settings.env.HTTPS_PROXY).toBe(PROXY);
-      const seen = await claudeProcessEnvironment(sdk.options!);
+      const seen = await claudeProcessEnvironment(sdk.options!, trace);
       for (const name of AUTH_VARIABLES) expect(seen[name]).toBeUndefined();
       expect(seen).toMatchObject({ ...env, ...USER_VARIABLES, HTTPS_PROXY: PROXY, NO_PROXY: '' });
     } finally {
+      trace.step('stopping');
       await session.stop();
+      trace.step('stopped');
     }
     if (keyPath) expect(existsSync(keyPath)).toBe(false);
   }
@@ -199,6 +298,245 @@ test('Claude: the env of session.start is in the claude process, on create and o
       await session.stop();
     }
   }
+});
+
+describe('Claude: the first turn does not wait for the MCP servers of the user’s settings', () => {
+  // The Agent SDK makes it wait for all of them, up to 30 s, only because Vibench hands over a server of its own.
+  const WAIT = 'CLAUDE_CODE_MCP_STARTUP_WAIT_MS';
+  const mcpServers = [{ name: 'coordinator', url: 'http://127.0.0.1:4620/mcp/crd_1/worker' }];
+  let saved: string | undefined;
+  beforeEach(() => {
+    saved = process.env[WAIT];
+    delete process.env[WAIT];
+  });
+  afterEach(() => {
+    if (saved === undefined) delete process.env[WAIT];
+    else process.env[WAIT] = saved;
+  });
+
+  async function waitOf(open: Partial<OpenOptions>, resume = false) {
+    const sdk = new FakeSdk();
+    sdk.mcpStatus = [[{ name: 'coordinator', status: 'connected' }]];
+    const all = { ...options, ...open };
+    const session = resume
+      ? await claudeDriver(sdk).resume({ agent: 'claude', agentSessionId: 'saved' }, all, () => {})
+      : await claudeDriver(sdk).create(all, () => {});
+    await session.stop();
+    return sdk.options!.env![WAIT];
+  }
+
+  test('a session with our MCP servers has a wait of 0, on create and on resume', async () => {
+    expect(await waitOf({ mcpServers })).toBe('0');
+    expect(await waitOf({ mcpServers }, true)).toBe('0');
+  });
+
+  test('a wait the user has set in the environment stays', async () => {
+    process.env[WAIT] = '4000';
+    expect(await waitOf({ mcpServers })).toBe('4000');
+  });
+
+  test('without MCP servers of ours claude keeps its own rule', async () => {
+    expect(await waitOf({})).toBeUndefined();
+  });
+});
+
+describe('Claude: the commands it runs give way to what the user does', () => {
+  const NAME = 'CLAUDE_CODE_SHELL';
+  const PATH = '/usr/bin:/bin';
+
+  async function shellOf(own: Record<string, string>, stateDir?: string) {
+    const sdk = new FakeSdk();
+    const session = await claudeDriver(sdk, process.execPath, stateDir).create(
+      { ...options, env: { ...env, PATH, ...own } },
+      () => {},
+    );
+    await session.stop();
+    return sdk.options!.env![NAME];
+  }
+  const saved: Record<string, string | undefined> = {};
+  beforeEach(() => {
+    for (const name of [NAME, PROCESS_TYPE_VARIABLE]) saved[name] = process.env[name];
+    delete process.env[NAME];
+    process.env[PROCESS_TYPE_VARIABLE] = 'Interactive';
+  });
+  afterEach(() => {
+    for (const [name, value] of Object.entries(saved))
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+  });
+
+  test('not in a dispatcher that is background work itself: a plist from before, a terminal', async () => {
+    delete process.env[PROCESS_TYPE_VARIABLE];
+    const stateDir = tempDir();
+    expect(await shellOf({ SHELL: '/bin/zsh' }, stateDir)).toBeUndefined();
+    expect(existsSync(join(stateDir, 'shells'))).toBe(false);
+  });
+
+  test('its shell is a file of the state directory that runs the one claude would pick', async () => {
+    const stateDir = tempDir();
+    for (const [SHELL, real] of [
+      ['/bin/zsh', '/bin/zsh'],
+      ['/bin/bash', '/bin/bash'],
+      ['/opt/homebrew/bin/fish', '/bin/zsh'],
+    ] as const) {
+      const file = await shellOf({ SHELL }, stateDir);
+      expect(file).toBe(join(stateDir, 'shells', real));
+      expect(Bun.spawnSync([file!, '-c', 'echo "$0"']).stdout.toString()).toBe(`${real}\n`);
+    }
+  });
+
+  test('a session after the file was deleted has it again', async () => {
+    const stateDir = tempDir();
+    const file = await shellOf({ SHELL: '/bin/zsh' }, stateDir);
+    rmSync(join(stateDir, 'shells'), { recursive: true });
+    expect(await shellOf({ SHELL: '/bin/zsh' }, stateDir)).toBe(file);
+    expect(existsSync(file!)).toBe(true);
+  });
+
+  test('nothing is written through a link in the state directory; claude then picks its shell by itself', async () => {
+    const [stateDir, elsewhere] = [tempDir(), tempDir()];
+    symlinkSync(elsewhere, join(stateDir, 'shells'));
+    expect(await shellOf({ SHELL: '/bin/zsh' }, stateDir)).toBeUndefined();
+    expect(readdirSync(elsewhere)).toEqual([]);
+  });
+
+  test('a shell the user has named for claude stays', async () => {
+    process.env[NAME] = '/opt/homebrew/bin/bash';
+    expect(await shellOf({ SHELL: '/bin/zsh' }, tempDir())).toBe('/opt/homebrew/bin/bash');
+  });
+});
+
+describe('Claude: pkill and killall of its commands are ours', () => {
+  const PATH = '/usr/bin:/bin';
+
+  for (const resume of [false, true])
+    test(`first on the PATH, with the pid of this process, on ${resume ? 'resume' : 'create'}`, async () => {
+      const [sdk, stateDir] = [new FakeSdk(), tempDir()];
+      const driver = claudeDriver(sdk, process.execPath, stateDir);
+      // Neither variable is for the server to set.
+      const open = { ...options, env: { ...env, PATH, VIBENCH_AGENT_PARENT: '1' } };
+      const session = resume
+        ? await driver.resume({ agent: 'claude', agentSessionId: 'saved' }, open, () => {})
+        : await driver.create(open, () => {});
+      try {
+        const seen = await claudeProcessEnvironment(sdk.options!);
+        expect(seen.PATH).toBe(`${join(stateDir, 'guards/bin')}:${PATH}`);
+        expect(vibench(seen)).toEqual({ ...env, VIBENCH_AGENT_PARENT: String(process.pid) });
+        for (const name of ['pkill', 'killall']) expect(Bun.which(name, { PATH: seen.PATH })).toBe(join(stateDir, 'guards/bin', name));
+      } finally {
+        await session.stop();
+      }
+    });
+
+  test('one that cannot be written keeps no session from starting', async () => {
+    const [sdk, stateDir] = [new FakeSdk(), tempDir()];
+    writeFileSync(join(stateDir, 'guards'), '');
+    const session = await claudeDriver(sdk, process.execPath, stateDir).create({ ...options, env: { ...env, PATH } }, () => {});
+    await session.stop();
+    expect(sdk.options!.env!.PATH).toBe(PATH);
+    expect(vibench(sdk.options!.env as Record<string, string>)).toEqual(env);
+  });
+});
+
+describe('Codex: pkill and killall of its commands are ours', () => {
+  const PATH = '/usr/bin:/bin';
+  /** What Codex puts before the PATH of its process, with apply_patch in it. */
+  const OWN = '/codex/arg0';
+  const KEY = 'shell_environment_policy.set.PATH';
+
+  async function opened(open: Partial<OpenOptions> = {}, { resume = false, exec = {} as object, guards = '' } = {}) {
+    const [rpc, stateDir, warnings] = [new FakeCodex(), tempDir(), [] as string[]];
+    if (guards) writeFileSync(join(stateDir, 'guards'), guards);
+    rpc.handle = async (method, params) => {
+      if (method !== 'command/exec') return rpc.result(method, params);
+      if (exec instanceof Error) throw exec;
+      return { exitCode: 0, stdout: `${OWN}:${rpc.env!.PATH}\n`, stderr: '', ...exec };
+    };
+    const log = { ...createLogger('error'), warn: (message: string) => void warnings.push(message) };
+    const driver = new CodexDriver(() => '/codex', rpc.factory, undefined, undefined, undefined, { log, stateDir });
+    // Neither variable is for the server to set.
+    const all = { ...options, ...open, env: { ...env, PATH, VIBENCH_AGENT_PARENT: '1' } };
+    const session = resume
+      ? await driver.resume({ agent: 'codex', agentSessionId: 'thread-1' }, all, () => {})
+      : await driver.create(all, () => {});
+    await session.stop();
+    const thread = rpc.calls.find(({ method }) => method.startsWith('thread/'))!;
+    const asked = rpc.calls.filter(({ method }) => method === 'command/exec').length;
+    return { env: rpc.env!, guards: join(stateDir, 'guards/bin'), config: thread.params.config as Record<string, unknown>, asked, warnings };
+  }
+
+  // Its shell reads the user's startup files, which put /usr/bin first again: the PATH is set once more after them.
+  for (const resume of [false, true])
+    test(`the process has them first, and its commands the PATH the process says it has, on ${resume ? 'resume' : 'create'}`, async () => {
+      const seen = await opened({}, { resume });
+      expect(seen.env).toEqual({ ...env, PATH: `${seen.guards}:${PATH}`, VIBENCH_AGENT_PARENT: String(process.pid) });
+      expect(seen.config[KEY]).toBe(`${OWN}:${seen.guards}:${PATH}`);
+      expect(seen.warnings).toEqual([]);
+    });
+
+  test.each([
+    ['refuses to say', new Error('no such method')],
+    ['cannot run the command', { exitCode: 1, stdout: '' }],
+    // The user has set one for the commands of Codex: that one stays.
+    ['has a PATH without them', { stdout: '/user/bin:/usr/bin\n' }],
+  ])('a Codex that %s starts as it is, with a warning', async (_, exec) => {
+    const { config, warnings } = await opened({}, { exec });
+    expect(config).not.toHaveProperty([KEY]);
+    expect(warnings).toEqual(['pkill and killall of this session are not guarded']);
+  });
+
+  test('one that cannot be written keeps no session from starting', async () => {
+    const seen = await opened({}, { guards: 'a file' });
+    expect(seen).toMatchObject({ asked: 0, warnings: ['pkill and killall of this session are not guarded'] });
+    expect(seen.env.PATH).toBe(PATH);
+    expect(seen.config).not.toHaveProperty([KEY]);
+  });
+
+  test('a session without commands is not asked', async () => {
+    const seen = await opened({ builtinTools: 'none' });
+    expect(seen.asked).toBe(0);
+    expect(seen.config).not.toHaveProperty([KEY]);
+  });
+
+  test('an inspection has none of it', async () => {
+    const [rpc, stateDir] = [new FakeCodex(), tempDir()];
+    const driver = new CodexDriver(() => '/codex', rpc.factory, undefined, undefined, 0, { log: createLogger('error'), stateDir });
+    await driver.inspect(AbortSignal.timeout(5000));
+    await driver.close();
+    expect(rpc.env ?? {}).toEqual({});
+    expect(rpc.calls.map(({ method }) => method)).not.toContain('command/exec');
+  });
+});
+
+describe('agy: pkill and killall of its commands are ours', () => {
+  const PATH = '/usr/bin:/bin';
+
+  /** The variables each `agy acp` the driver starts would have. The process fails at once: only its start counts. */
+  async function started(stateDir: string, resume = false) {
+    const seen: Record<string, string>[] = [];
+    const refused = Object.assign(new Error('not in this test'), { code: 'internal_error' });
+    const driver = new AgyDriver(() => '/agy', createLogger('error'), { home: tempDir(), stateDir }, (_path, _options, process) => {
+      seen.push(process.env ?? {});
+      return { pid: 0, request: () => Promise.reject(refused), notification: () => {}, close: async () => {} } as never;
+    });
+    const open = { ...options, env: { ...env, PATH, VIBENCH_AGENT_PARENT: '1' } };
+    const opening = resume ? driver.resume({ agent: 'agy', agentSessionId: 'saved' }, open, () => {}) : driver.create(open, () => {});
+    await expect(opening).rejects.toThrow('not in this test');
+    return seen;
+  }
+
+  for (const resume of [false, true])
+    test(`first on the PATH, with the pid of this process, on ${resume ? 'resume' : 'create'}`, async () => {
+      const stateDir = tempDir();
+      const PATHS = `${join(stateDir, 'guards/bin')}:${PATH}`;
+      expect(await started(stateDir, resume)).toEqual([{ ...env, PATH: PATHS, VIBENCH_AGENT_PARENT: String(process.pid) }]);
+    });
+
+  test('one that cannot be written keeps no session from starting', async () => {
+    const stateDir = tempDir();
+    writeFileSync(join(stateDir, 'guards'), '');
+    expect((await started(stateDir))[0]!.PATH).toBe(PATH);
+  });
 });
 
 test('Claude: env cannot change the proxy, even with names the protocol would refuse', async () => {
@@ -348,7 +686,8 @@ describe("the dispatcher's own VIBENCH_ variables stay out of every claude, code
         accountInfo: async () => ({ tokenSource: 'oauth' }),
         supportedModels: async () => [],
       })) as FakeSdk['factory'];
-    const driver = new SdkDriver(() => claude, createLogger('error'), 'test', factory, undefined, PROXY);
+    // With a state directory: probes run no commands of an agent, and get no guard for them.
+    const driver = new SdkDriver(() => claude, createLogger('error'), 'test', factory, undefined, PROXY, undefined, undefined, dir);
     expect((await driver.inspect(AbortSignal.timeout(10000))).version).toBe('2.9.0');
     expect(readFileSync(join(dir, 'version-env'), 'utf8')).toBe('');
     expect(vibench(await claudeProcessEnvironment(sdk.options!))).toEqual({});
@@ -368,7 +707,8 @@ describe("the dispatcher's own VIBENCH_ variables stay out of every claude, code
     // Writes down the names each of its processes has; without a model directory the inspection goes on to a probe.
     writeFileSync(agy, `#!/bin/sh\nenv | grep '^VIBENCH_' | cut -d= -f1 > '${dir}/'"$1"'-env'\n[ "$1" = --version ] && echo 1.5.32 && exit\nexit 1\n`);
     chmodSync(agy, 0o755);
-    const driver = new AgyDriver(() => agy, createLogger('error'), { home: dir });
+    // With a state directory: neither runs commands of an agent, and they get no guard for them.
+    const driver = new AgyDriver(() => agy, createLogger('error'), { home: dir, stateDir: tempDir() });
     await driver.inspect(AbortSignal.timeout(10000)).catch(() => {});
     for (const process of ['--version', 'models', 'acp']) expect(readFileSync(join(dir, `${process}-env`), 'utf8')).toBe('');
   });

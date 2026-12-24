@@ -179,14 +179,39 @@ describe('the sessions and Coordinator packages’ tables (K23)', () => {
     const migrated = readTables(client);
     expect(schemaDiff(migrated, readTables(defined))).toEqual([]);
     expect([...migrated.keys()].sort()).toEqual([
-      'as_commands', 'as_device_stores', 'as_replica_items', 'as_replica_outbox', 'as_replica_sessions', 'as_replica_sync',
+      'as_commands',
+      'as_device_stores',
+      'as_replica_items',
+      'as_replica_outbox',
+      'as_replica_sessions',
+      'as_replica_sync',
+      'crd_artifact_files',
       'crd_artifacts',
       'crd_assignments',
-      'crd_attachments', 'crd_batch_attempts', 'crd_batches', 'crd_coordinators', 'crd_decisions',
-      'crd_entries', 'crd_flags', 'crd_notices', 'crd_questions', 'crd_read_marks', 'crd_reminders', 'crd_reply_files',
-      'crd_router_sessions', 'crd_task_notes', 'crd_tasks', 'crd_worker_sessions', 'crd_workers',
+      'crd_attachments',
+      'crd_batch_attempts',
+      'crd_batches',
+      'crd_coordinators',
+      'crd_decisions',
+      'crd_entries',
+      'crd_flags',
+      'crd_notices',
+      'crd_questions',
+      'crd_read_marks',
+      'crd_reminders',
+      'crd_reply_files',
+      'crd_reviews',
+      'crd_router_sessions',
+      'crd_task_notes',
+      'crd_tasks',
+      'crd_worker_sessions',
+      'crd_workers',
     ]);
-    expect(migrated.get('crd_workers')?.columns.get('tasks_after')).toMatchObject({ type: 'integer', notNull: false, default: null });
+    expect(migrated.get('crd_workers')?.columns.get('tasks_after')).toMatchObject({
+      type: 'integer',
+      notNull: false,
+      default: null,
+    });
     expect(migrated.get('crd_batches')?.columns.get('through_entry')).toMatchObject({ type: 'integer', notNull: true });
   });
 

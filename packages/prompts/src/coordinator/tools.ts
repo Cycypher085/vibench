@@ -1,4 +1,4 @@
-import { THREAD_KEY, threadEntry, type ThreadEntry } from './thread.ts';
+import { threadEntry, type ThreadEntry, threadKey, type ThreadOf } from './thread.ts';
 // The Router's tools as it sees them (kb/plans/coordinator/coordinator-loop.md「这一期的工具」): each tool's
 // description and its parameters', what a call returns, and why one is turned away. Plain data in,
 // text out: the coordinator package reads the values and has cut the long ones already.
@@ -21,7 +21,7 @@ export const ROUTER_TOOL_TEXT = {
   },
   record_decision: {
     description:
-      'Record a user choice from chat or a direct conversation that later work must follow. Do not record Question answers: a Question keeps its answer. Exception: an answer that changes or ends an existing Decision, linked with that Decision. Exclude proposals and work assignments.',
+      'Record a user choice that later work must follow, made in chat, in a direct conversation or in a group note that goes beyond the Questions asked. Link the user’s message or the answer entry with the note, and any Question whose answer it changes. Do not record Question answers: a Question keeps its answer. Exception: an answer that changes or ends an existing Decision, linked with that Decision. Exclude proposals and work assignments.',
     params: {
       chose: 'What was chosen.',
       why: 'Why it was chosen.',
@@ -41,6 +41,26 @@ export const ROUTER_TOOL_TEXT = {
       before:
         'Entries only. List entries before this ID, which is E: followed by a positive integer without leading zeros. Default: the latest.',
       limit: 'Entries only: how many, at most 100. Default 20.',
+      around:
+        'Entries only. List this entry (E: followed by its number) with those before and after it, limit in all. Not with before.',
+      coordinator: 'Entries only. Another Coordinator of this project, by its ID.',
+    },
+  },
+  search: {
+    description:
+      'Find something said or done earlier: the latest Thread entries with the given words, one line each with the time, who, and the words around the match. Narrow with from, since and until. Use context to see what came before and after each match, or list entries with around for a single entry. Use read for the full text of an entry.',
+    params: {
+      query:
+        'One to eight words, separated by spaces. An entry matches when it has all of them, as written; only the case of ASCII letters is ignored.',
+      from: 'user, router or the name of a Worker: only what they said or did.',
+      since: 'Local date or time, such as 2026-12-18 or 2026-12-18T14:00.',
+      until: 'Same form as since. A date includes that whole day.',
+      context: 'How many entries to show before and after each match, at most 5. Default 0.',
+      project:
+        'Search every Coordinator of this project, ended ones included: how many matches each has and its latest three. Not with coordinator, before or context.',
+      coordinator: 'Search another Coordinator of this project, by its ID. Default: this one.',
+      before: 'Only matches before this entry: E: followed by its number.',
+      limit: 'How many matches, at most 30. Default 10. The latest are shown.',
     },
   },
   read: {
@@ -63,9 +83,28 @@ export const ROUTER_TOOL_TEXT = {
       id: 'Reminder ID, such as R3.',
     },
   },
+  mute_check: {
+    description:
+      'Keep the system from checking a Task or Flag for some time, when it is right that nobody works on it or updates it until then. The mute ends early when the Task changes status or a Worker of its starts a turn, or when the Flag is updated or closed. A second call replaces the first.',
+    params: {
+      id: 'Task or Flag ID, such as T12 or F3.',
+      minutes: 'Minutes from now until you should look at it again. An hour or two is usual for a Task, a day or two for a Flag; take longer only when it cannot move sooner. 0 ends the mute. A time longer than allowed is cut, and the result says until when.',
+      reason: 'Why it is right to wait, in the user’s language, shown to them. At most 300 characters.',
+    },
+  },
 } as const satisfies Record<string, RouterToolText>;
 
 export type RouterToolName = keyof typeof ROUTER_TOOL_TEXT;
+
+export const LIST_ERRORS = {
+  only: 'Use around and coordinator only to list entries',
+  both: 'Use either before or around',
+};
+export const SEARCH_ERRORS = {
+  query: 'Supply one to eight words',
+  time: 'Supply a local date such as 2026-12-18 or a local time such as 2026-12-18T14:00',
+  project: 'Use project without coordinator, before and context',
+};
 
 export const reminderTextError =
   'Supply reminder text with 1 to 500 characters and at least one non-whitespace character';
@@ -76,6 +115,14 @@ export function reminderSetText(id: string, dueAt: string): string {
 
 export function reminderCancelledText(id: string): string {
   return `Reminder ${id} cancelled.`;
+}
+
+export const muteReasonError = 'Supply a reason with 1 to 300 characters and at least one non-whitespace character';
+
+/** until null: the mute is taken back. cut: the time asked for was longer than allowed. */
+export function muteCheckReceipt({ id, until, cut }: { id: string; until: string | null; cut: boolean }): string {
+  if (until === null) return `${id} is checked again, counting from now.`;
+  return `The check of ${id} is muted until ${until}${cut ? ', the longest allowed' : ''}.`;
 }
 
 /** What write_status returns: the parts it wrote; the user's title, when it kept that one. */
@@ -102,6 +149,7 @@ export type RouterToolRejection =
   | { kind: 'not_found'; ids: string[] }
   | { kind: 'decision_answer'; ids: string[] }
   | { kind: 'reminder_missing' | 'reminder_fired' | 'reminder_cancelled'; id: string }
+  | { kind: 'check_over'; id: string }
   | { kind: 'failed'; message: string };
 
 export function composeToolRejection(rejection: RouterToolRejection): string {
@@ -125,13 +173,15 @@ export function composeToolRejection(rejection: RouterToolRejection): string {
     case 'not_found':
       return `Unavailable to this call: ${rejection.ids.join(', ')}. Use IDs from records visible to you.`;
     case 'decision_answer':
-      return `Not recorded: a Question keeps its answer (${rejection.ids.join(', ')}). Record an answer only when it changes or ends an existing Decision, and link that Decision.`;
+      return `Not recorded: a Question keeps its answer (${rejection.ids.join(', ')}). Record an answer only when it changes or ends an existing Decision, and link that Decision. To record a choice the user made in chat or in a group note, link that message or answer entry. The Questions can stay in links.`;
     case 'reminder_missing':
       return `No reminder ${rejection.id} exists here. Use list reminders to find pending IDs.`;
     case 'reminder_fired':
       return `Reminder ${rejection.id} has already fired.`;
     case 'reminder_cancelled':
       return `Reminder ${rejection.id} was already cancelled.`;
+    case 'check_over':
+      return `${rejection.id} is finished and not checked any more. Nothing was muted.`;
     case 'failed':
       return `The tool failed: ${rejection.message}. Report the failure before relying on this action.`;
   }
@@ -149,15 +199,21 @@ export function routerDecisionLine(line: RouterDecisionLine): string {
 
 export type RouterListInput =
   | { what: 'decisions'; lines: RouterDecisionLine[] }
-  | { what: 'entries'; lines: ThreadEntry[]; earlier: string | null };
+  | { what: 'entries'; of: ThreadOf; lines: ThreadEntry[]; earlier: string | null; later?: string | null };
 
-/** What list returns. entries: oldest first; earlier is the id to list before for more. */
+/**
+ * What list returns. entries: oldest first; earlier is the id to list before for more, later (those around an
+ * entry) the one to list around for what comes after.
+ */
 export function composeRouterList(input: RouterListInput): string {
   if (input.what === 'decisions')
     return input.lines.length ? input.lines.map(routerDecisionLine).join('\n') : 'No Decisions yet.';
   if (!input.lines.length) return 'No entries.';
-  const lines = [THREAD_KEY, ...input.lines.map(threadEntry)];
-  if (input.earlier !== null) lines.push(`More before these: list with before "${input.earlier}".`);
+  const { of, earlier, later } = input;
+  const lines = [threadKey(of), ...input.lines.map(threadEntry)];
+  const there = of.coordinator ? `, coordinator "${of.coordinator.id}"` : '';
+  if (earlier !== null) lines.push(`More before these: list with before "${earlier}"${there}.`);
+  if (later) lines.push(`More after these: list with around "${later}"${there}.`);
   return lines.join('\n');
 }
 

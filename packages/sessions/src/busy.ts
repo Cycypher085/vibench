@@ -159,6 +159,7 @@ export const ENDED_WORK = {
   pendingDeclines: [],
   activity: null,
   activitySince: null,
+  retrying: null,
   turnReply: null,
   compacting: null,
   backgroundWaitSince: null,

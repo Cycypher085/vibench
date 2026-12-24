@@ -13,12 +13,29 @@ export interface QuotaObservation {
   resetsAt: string | null;
 }
 /**
- * What a tool call says about the files a session worked on: the paths it wrote or edited, and the
- * text of each command it ran, where a path may appear. Calls that only read give neither.
+ * What a tool call says about the files a session worked on: the paths it wrote or edited, the text of
+ * each command it ran, where a path may appear, and the files it opened for the Agent to look at.
  */
 export interface FileTraces {
   paths: string[];
   commands: string[];
+  opened: string[];
+}
+/** What an agent's stored tool calls say of what it saw (seen.ts), by the names it gives its tools. */
+export interface CallReader {
+  fileTraces(name: string, input: Record<string, unknown>): FileTraces;
+  /** The tools whose calls open a file (fileTraces gives which). */
+  readonly opens: readonly string[];
+  /** The tools that may hand work to other Agents, whose own calls are in no item. */
+  readonly delegates: readonly string[];
+  /** The tools that answer with what the Agent wrote itself. */
+  readonly writes: readonly string[];
+  /** Stands in a result's text for a picture that was in it. */
+  readonly picture: string;
+  /** Of a delegates call: false when its result shows that the Agent does the work itself. Without it, true. */
+  delegated?(name: string, result: string): boolean;
+  /** What of a result's text the tool put out; without it, all of it. */
+  output?(name: string, result: string): string;
 }
 export interface ViewAdapter {
   readQuota?(event: SessionEvent): QuotaObservation[];

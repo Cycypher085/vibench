@@ -17,6 +17,7 @@ url = "https://vibench.dev/"
 docs = "/docs"
 repo = "https://github.com/reorx/vibench"
 contact = "/survey"
+discord = "https://vibench.dev/discord"
 
 # ───── 网页标题和分享 ─────
 
@@ -26,7 +27,7 @@ intent = "浏览器标签和分享卡片的标题"
 keep = "用户定的 T2（Q174），标点照原样"
 
 ["meta.description"]
-text = "Vibench 在你自己的 Mac 上把各家 Agent*编成一队。你只管跟带队的 Coordinator 说话，它会统一拆解任务、分派多个 Worker 并行推进，替你接下多线操作和盯梢，使你能专注在思考和决策上，并确保在真正需要你的时候能随时、随地介入。"
+text = "Vibench 在你自己的 Mac 上把各家 Agent编成一队。你只管跟带队的 Coordinator 说话，它会统一拆解任务、分派多个 Worker 并行推进，替你接下多线操作和盯梢，使你能专注在思考和决策上，并确保在真正需要你的时候能随时、随地介入。"
 intent = "搜索结果和分享卡片里的一句介绍"
 
 ["meta.image_alt"]
@@ -43,6 +44,11 @@ intent = "去同站的文档（/docs）"
 ["nav.github"]
 text = "GitHub"
 intent = "去源码"
+
+["nav.discord"]
+text = "Discord"
+intent = "顶栏和页脚：去社区"
+keep = "用户定的（Q185，2026-12-21）"
 
 ["nav.install"]
 text = "安装"
@@ -465,7 +471,7 @@ intent = "行动"
 keep = "用户定的说法"
 
 ["install.need"]
-text = "需要一台 Apple Silicon 芯片的 Mac，并已登录 Claude Code、Codex、Antigravity 中的任意一个。"
+text = "需要一台 Apple Silicon 芯片、macOS 15 或更新的 Mac，并已登录 Claude Code、Codex、Antigravity 中的任意一个。"
 intent = "先说清楚要什么，免得装到一半才发现不行"
 keep = "两个条件都是硬要求；「登录」指订阅账号，只有 Claude API Key 的人走不完设置向导。如果 1.0.0 赶不上 Codex、Antigravity 运行 Coordinator，这句和 mac.account.say 要改回「登录了 Claude Code」"
 
@@ -508,6 +514,21 @@ intent = "去文档"
 ["install.source"]
 text = "GitHub 上的源码"
 intent = "去源码"
+
+["install.community"]
+text = "加入 Discord 社区"
+intent = "安装段下面那排按钮的第三个，去社区"
+keep = "用户定的（Q185，2026-12-21）"
+
+["install.copied"]
+text = "安装遇到问题、想第一时间知道新版本，来 {discord} 找我们。"
+intent = "点了「复制」以后命令下面出现的一行，给刚要动手装的人：卡住了去哪问，以后去哪看更新"
+keep = "用户定的（Q185，2026-12-21）。{discord} 是链接，文字在 install.copied.link"
+
+["install.copied.link"]
+text = "Discord 社区"
+intent = "install.copied 里的链接文字"
+keep = "用户定的（Q185，2026-12-21）"
 
 ["install.license"]
 text = "源码公开，按 AGPL-3.0 授权。"

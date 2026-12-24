@@ -1,14 +1,12 @@
-import { afterAll, describe, expect, it } from '@vibench/test-kit';
+import { describe, expect, it } from '@vibench/test-kit';
 import type { SessionsReplicaMessage } from '@vibench/protocol';
-import { DEVICE, ProxyWorld, removeCopies, rowsOf } from './support/proxy.ts';
+import { DEVICE, ProxyWorld, rowsOf } from './support/proxy.ts';
 import { group2, group2Run } from './support/proxy-faults.ts';
 
 // KI-152 (kb/known-issues.md): the server's database and the device's store both went back in time, to commits of
 // two different histories with the same change numbers; the device's next partial frame is laid on the wrong base.
 // Where it clashes with the replica (an item's ord or input id held by another item there) only that session is
 // lost: read-only as a dead one, the rest of the device in step. Where it does not clash it is not caught.
-
-afterAll(removeCopies);
 
 type Row = Record<string, unknown>;
 

@@ -14,15 +14,17 @@ import type {
 } from '@/lib/api/types.ts';
 import { defaultCategories } from '../fixtures.ts';
 import { start, ISSUE_DEVICE_LOCKED, wrongDevice } from './sessions.ts';
+import { issueRef } from '@vibench/connection/issue-ref';
 import { composeLaunch } from '@vibench/prompts';
 import { initialInput } from './prompts.ts';
 import { followUpSelection } from './submissions.ts';
-import { BUILT_IN_EXECUTION } from '@/lib/follow-ups.ts';
+import { BUILT_IN_EXECUTION } from '@/lib/agent-picker.ts';
 import { apiError, notFound, type Stage } from './stage.ts';
 import type { StoredPreset } from './world.ts';
 import { savedOverride } from './claude-runtime.ts';
 import { providerFailure } from './claude-api.ts';
 import { directoryEntries } from './agent-directory.ts';
+import { recheckAgents } from './coordinators.ts';
 import { setStep } from './setup-guide.ts';
 import { providerOf } from '@/lib/claude-provider.ts';
 import { ended, record } from './activities.ts';
@@ -54,6 +56,7 @@ export function projectCalls(
   | 'listCategories'
   | 'moveIssue'
   | 'listIssues'
+  | 'listIssueRefs'
   | 'getIssue'
   | 'createIssue'
   | 'updateIssue'
@@ -122,10 +125,11 @@ export function projectCalls(
       ),
     me: () => stage.answer('me', () => stage.world.user),
 
-    listAgents: (deviceId, _projectId, _refresh, agent) =>
-      stage.answer('listAgents', () =>
-        directoryEntries(stage, deviceId).filter((entry) => agent === undefined || entry.agent === agent),
-      ),
+    listAgents: (deviceId, _projectId, refresh, agent) =>
+      stage.answer('listAgents', () => {
+        if (refresh) recheckAgents(stage, deviceId, agent);
+        return directoryEntries(stage, deviceId).filter((entry) => agent === undefined || entry.agent === agent);
+      }),
     listDevices: () => {
       stage.deviceReads++;
       // A removed device is no longer listed.
@@ -153,6 +157,13 @@ export function projectCalls(
         stage.world.issues
           .filter((issue) => issue.projectId === projectId)
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      ),
+    listIssueRefs: (projectId) =>
+      stage.answer('listIssueRefs', () =>
+        stage.world.issues
+          .filter((issue) => issue.projectId === projectId)
+          .sort((a, b) => b.number - a.number)
+          .map(issueRef),
       ),
     getIssue: (issueId) => stage.answer('getIssue', () => stage.issue(issueId)),
     createIssue: (projectId, input, { start }) => {
@@ -323,7 +334,7 @@ export function createIssue(
     deviceId: input.deviceId ?? null,
     agent: input.agent ?? 'claude',
     provider: input.agent && input.agent !== 'claude' ? null : (input.provider ?? 'subscription'),
-    model: input.model ?? 'claude-opus-5-5',
+    model: input.model ?? BUILT_IN_EXECUTION.model,
     effort: input.effort ?? null,
     initialKind: input.initialKind ?? 'planning',
     designSkills: input.designSkills ?? true,

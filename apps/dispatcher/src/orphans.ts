@@ -10,7 +10,8 @@
 // Every Agent process (sessions and probes) is started in a process group of its own (`detached`),
 // and recorded in <state_dir>/agent-processes/<pid>.json with the start time of its leader. A record
 // is only removed once the whole group is gone. Signals only go to recorded groups whose pid and start
-// time both match: never to a process found by its command line, never across the machine.
+// time both match (process-table.ts says what a start is on each system): never to a process found by its
+// command line, never across the machine.
 //
 // A group whose leader is gone is only taken for the recorded one when that can be proven: once every
 // member of a group has exited, its number can go to another program, whose group would look the same
@@ -22,23 +23,22 @@ import { type AgentId, agentIdSchema } from '@vibench/protocol';
 import { existsSync, mkdirSync, writeFileSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Logger } from './log.ts';
+import {
+  processes,
+  sameProcess,
+  type Birth,
+  type Moment,
+  type ProcessInfo,
+  type ProcessReader,
+  type ProcessStart,
+} from './process-table.ts';
+
+export { processTable, type ProcessInfo } from './process-table.ts';
 
 /** How long a process gets to exit on SIGTERM before it is killed. */
 const GRACE_MS = 3000;
 /** How long to wait for a killed process to disappear from the process table. */
 const KILL_WAIT_MS = 2000;
-
-export interface ProcessInfo {
-  pid: number;
-  ppid: number;
-  pgid: number;
-  /** `ps` lstart, to the second, as an ISO time. With pid it tells one process from a later one with the same pid. */
-  startedAt: string;
-  /** User and system CPU time so far. */
-  cpuSeconds: number;
-  rssBytes: number;
-  command: string;
-}
 
 /** Hands a freshly started Agent process to the records; injected into the drivers, which do not know state_dir. */
 export type RecordProcess = (pid: number, agent: AgentId) => void;
@@ -46,7 +46,10 @@ export type RecordProcess = (pid: number, agent: AgentId) => void;
 export interface AgentProcessRecord {
   /** The process group id: the pid of its leader. */
   pid: number;
+  /** As the leader's was when it was recorded; the protocol names the group by it. */
   startedAt: string;
+  /** Linux only: which process the leader is. */
+  birth?: Birth;
   agent: AgentId;
   /** Left out for a probe, and until the session's driver reported the pid. */
   sessionId?: string;
@@ -55,6 +58,10 @@ export interface AgentProcessRecord {
    * them. Only in this file, never sent. A record from before it existed goes by startedAt.
    */
   seenAt?: string;
+  /** Linux only: seenAt in ticks of the leader's boot, to compare with the births of members. */
+  seenTicks?: number;
+  /** Linux only: the dispatcher that started the group. While it runs, the group is not left over (holderOf). */
+  dispatcher?: { pid: number; birth: Birth };
 }
 
 /** A recorded group with members still alive. */
@@ -74,11 +81,22 @@ const RECORDS_DIR = 'agent-processes';
 export function recordAgentProcess(
   stateDir: string,
   { pid, agent, sessionId }: { pid: number; agent: AgentId; sessionId?: string },
+  reader: ProcessReader = processes,
 ): AgentProcessRecord | undefined {
-  const seenAt = new Date().toISOString();
-  const startedAt = startTimeOf(pid);
-  if (!startedAt) return undefined;
-  const record: AgentProcessRecord = { pid, startedAt, agent, ...(sessionId !== undefined && { sessionId }), seenAt };
+  const seen = reader.moment();
+  const leader = reader.find(pid);
+  if (!leader) return undefined;
+  const { startedAt, birth } = leader;
+  const own = birth && reader.find(process.pid)?.birth;
+  const record: AgentProcessRecord = {
+    pid,
+    startedAt,
+    ...(birth && { birth }),
+    agent,
+    ...(sessionId !== undefined && { sessionId }),
+    ...seenFields(seen),
+    ...(own && { dispatcher: { pid: process.pid, birth: own } }),
+  };
   writeRecord(stateDir, record);
   return record;
 }
@@ -115,11 +133,15 @@ export function claimAgentProcess(stateDir: string, pid: number, agent: AgentId,
  * recorded one, is removed; the processes are not touched. A record that cannot be read stays for
  * whoever looks into it, and is skipped.
  */
-export function readAgentProcesses(stateDir: string, log?: Logger): { groups: RecordedGroup[]; table: ProcessInfo[] } {
+export function readAgentProcesses(
+  stateDir: string,
+  log?: Logger,
+  reader: ProcessReader = processes,
+): { groups: RecordedGroup[]; table: ProcessInfo[] } {
   const listed = listRecords(stateDir, log);
-  const seenAt = Date.now();
-  const table = listed.length ? processTable() : [];
-  return { groups: reconcileRecords(listed, table, seenAt, log), table };
+  const seen = reader.moment();
+  const table = listed.length ? reader.table() : [];
+  return { groups: reconcileRecords(listed, table, seen, log), table };
 }
 
 export interface ListedRecord {
@@ -127,10 +149,10 @@ export interface ListedRecord {
   record: AgentProcessRecord;
 }
 
-/** readAgentProcesses for records listed before the table was taken; seenAt is the time just before it was. */
-export function reconcileRecords(listed: ListedRecord[], table: ProcessInfo[], seenAt: number, log?: Logger): RecordedGroup[] {
+/** readAgentProcesses for records listed before the table was taken; seen is the moment just before it was. */
+export function reconcileRecords(listed: ListedRecord[], table: ProcessInfo[], seen: Moment, log?: Logger): RecordedGroup[] {
   return listed.flatMap((entry) => {
-    const group = reconcileRecord(entry, table, seenAt, log);
+    const group = reconcileRecord(entry, table, seen, log);
     return group ? [group] : [];
   });
 }
@@ -140,9 +162,9 @@ export function reconcileRecords(listed: ListedRecord[], table: ProcessInfo[], s
  * record removed. Removing it leaves the processes alone; when some are left in a group that could not be
  * proven to be the recorded one, that is logged.
  */
-export function reconcileRecord({ path, record }: ListedRecord, table: ProcessInfo[], seenAt: number, log?: Logger): RecordedGroup | undefined {
+export function reconcileRecord({ path, record }: ListedRecord, table: ProcessInfo[], seen: Moment, log?: Logger): RecordedGroup | undefined {
   const group = groupOf(record, table);
-  if (group) return markSeen(path, group, seenAt);
+  if (group) return markSeen(path, group, seen);
   rmSync(path, { force: true });
   const strangers = table.filter((info) => info.pgid === record.pid);
   if (strangers.length && !table.some((info) => info.pid === record.pid))
@@ -155,24 +177,37 @@ export function reconcileRecord({ path, record }: ListedRecord, table: ProcessIn
 }
 
 /**
- * The group was seen with members at seenAt: the record says so from now on. The file is read again
+ * The group was seen with members at that moment: the record says so from now on. The file is read again
  * first: the session may have been claimed since it was listed, and a record removed meanwhile stays removed.
  */
-function markSeen(path: string, group: RecordedGroup, seenAt: number): RecordedGroup {
-  const at = new Date(seenAt).toISOString();
+function markSeen(path: string, group: RecordedGroup, seen: Moment): RecordedGroup {
   const current = existsSync(path) ? parseRecord(readFileSync(path, 'utf8')) : undefined;
-  const same = current && current.pid === group.record.pid && current.startedAt === group.record.startedAt;
-  if (same && seenAtOf(current) < seenAt) writeRecordFile(path, { ...current, seenAt: at });
-  return seenAtOf(group.record) < seenAt ? { ...group, record: { ...group.record, seenAt: at } } : group;
+  const same = current && current.pid === group.record.pid && sameProcess(current, group.record);
+  if (same && seenBefore(current, seen)) writeRecordFile(path, { ...current, ...seenFields(seen) });
+  return seenBefore(group.record, seen) ? { ...group, record: { ...group.record, ...seenFields(seen) } } : group;
+}
+
+function seenFields({ at, ticks }: Moment): Pick<AgentProcessRecord, 'seenAt' | 'seenTicks'> {
+  return { seenAt: new Date(at).toISOString(), ...(ticks !== undefined && { seenTicks: ticks }) };
+}
+
+/** In ticks where the record has them: the clock may have been set back since. */
+function seenBefore(record: AgentProcessRecord, seen: Moment): boolean {
+  if (record.seenTicks !== undefined && seen.ticks !== undefined) return record.seenTicks < seen.ticks;
+  return seenAtOf(record) < seen.at;
 }
 
 function seenAtOf(record: AgentProcessRecord): number {
   return Date.parse(record.seenAt ?? record.startedAt);
 }
 
-/** ps gives a start to the second, rounded down: a process counts as started before `at` only when its whole second is. */
-function startedBefore(info: ProcessInfo, at: number): boolean {
-  return Date.parse(info.startedAt) + 1000 <= at;
+/**
+ * Whether a process had started when the recorded group was last seen. ps gives a start to the second, rounded down: it
+ * counts only when its whole second is before. On Linux both are ticks, also rounded down, and only of the same boot.
+ */
+function startedBefore({ startedAt, birth }: ProcessStart, record: AgentProcessRecord): boolean {
+  if (birth) return birth.boot === record.birth?.boot && birth.ticks < (record.seenTicks ?? record.birth.ticks);
+  return Date.parse(startedAt) + 1000 <= seenAtOf(record);
 }
 
 /** The records on disk, before any process table is taken. */
@@ -196,11 +231,11 @@ export function groupOf(record: AgentProcessRecord, table: ProcessInfo[]): Recor
   const byPid = table.find((info) => info.pid === record.pid);
   // Another process has the pid now. It cannot be in the old group either: a group id is not handed
   // out again while the group has members.
-  if (byPid && byPid.startedAt !== record.startedAt) return undefined;
+  if (byPid && !sameProcess(byPid, record)) return undefined;
   const inGroup = table.filter((info) => info.pgid === record.pid);
   // Without its leader, the group is the recorded one only if a member has been in it since the recorded
   // group was last seen alive: then it never emptied, and its number was never handed out again.
-  if (!byPid && !inGroup.some((info) => startedBefore(info, seenAtOf(record)))) return undefined;
+  if (!byPid && !inGroup.some((info) => startedBefore(info, record))) return undefined;
   const seen = new Set<number>();
   const members: ProcessInfo[] = [];
   const add = (info: ProcessInfo) => {
@@ -216,9 +251,24 @@ export function groupOf(record: AgentProcessRecord, table: ProcessInfo[]): Recor
 }
 
 /**
+ * The process that still holds a group, undefined when nobody does: its leader is gone, or the dispatcher that
+ * started it is. macOS hands the children of a dead process to launchd, pid 1. On Linux they go to the nearest
+ * subreaper, the user's systemd, whose pid says nothing; there the record names the dispatcher.
+ */
+export function holderOf({ record, leader }: RecordedGroup, table: ProcessInfo[]): number | undefined {
+  if (!leader) return undefined;
+  const { dispatcher } = record;
+  if (!dispatcher) return leader.ppid === 1 ? undefined : leader.ppid;
+  return table.some((info) => info.pid === dispatcher.pid && isBirth(info.birth, dispatcher.birth))
+    ? dispatcher.pid
+    : undefined;
+}
+
+const isBirth = (a: Birth | undefined, b: Birth) => a?.boot === b.boot && a.ticks === b.ticks;
+
+/**
  * Resolves once nothing is left of what the previous process of this dispatcher started. Goes by the
- * records in state_dir; a group is only ended when nobody holds it: its leader is gone, or its parent
- * is launchd (the dispatcher that started it is gone). A group whose leader still has another parent
+ * records in state_dir; a group is only ended when nobody holds it (holderOf). One that is still held
  * belongs to a dispatcher that is alive and is left alone. Never by pid or command line alone: only the
  * records say which groups are this dispatcher's (B10 removed the older way, which went by the pids of the
  * event log's files).
@@ -227,16 +277,18 @@ export async function reapOrphans(
   stateDir: string,
   log: Logger,
   graceMs = GRACE_MS,
+  reader: ProcessReader = processes,
 ): Promise<void> {
   const recorded = listRecords(stateDir, log);
-  const seenAt = Date.now();
-  const table = processTable();
+  const seen = reader.moment();
+  const table = reader.table();
   const groups = recorded.flatMap((entry) => {
     const { path, record } = entry;
-    const group = reconcileRecord(entry, table, seenAt, log);
+    const group = reconcileRecord(entry, table, seen, log);
     if (!group) return [];
-    if (group.leader && group.leader.ppid !== 1) {
-      log.warn('a recorded agent process group still has its parent, left alone', { pid: record.pid, parent: group.leader.ppid });
+    const holder = holderOf(group, table);
+    if (holder !== undefined) {
+      log.warn('a recorded agent process group still has its parent, left alone', { pid: record.pid, parent: holder });
       return [];
     }
     if (includesSelf(group)) {
@@ -253,7 +305,7 @@ export async function reapOrphans(
         leaderAlive: group.leader !== undefined,
         members: group.members.length,
       });
-      if (await endGroup(group, graceMs)) rmSync(path, { force: true });
+      if (await endGroup(group, graceMs, reader)) rmSync(path, { force: true });
       else log.warn('an agent process group is still there after SIGKILL', { pid: group.record.pid });
     }),
   );
@@ -268,18 +320,18 @@ function includesSelf(group: RecordedGroup): boolean {
  * SIGTERM to the group and every member, SIGKILL to what is left after graceMs, including members
  * that appeared meanwhile. Tells whether the whole group is gone. Throws for a group this dispatcher is in.
  */
-export async function endGroup(group: RecordedGroup, graceMs = GRACE_MS): Promise<boolean> {
+export async function endGroup(group: RecordedGroup, graceMs = GRACE_MS, reader: ProcessReader = processes): Promise<boolean> {
   if (includesSelf(group)) throw new Error(`refusing to signal process group ${group.record.pid}: this dispatcher is in it`);
   const { pid } = group.record;
   signal(-pid, 'SIGTERM');
   for (const info of group.members) signal(info.pid, 'SIGTERM');
   await gone(group.members.map((info) => info.pid), graceMs);
-  let left = groupOf(group.record, processTable());
+  let left = groupOf(group.record, reader.table());
   if (!left) return true;
   signal(-pid, 'SIGKILL');
   for (const info of left.members) signal(info.pid, 'SIGKILL');
   await gone(left.members.map((info) => info.pid), KILL_WAIT_MS);
-  left = groupOf(group.record, processTable());
+  left = groupOf(group.record, reader.table());
   return left === undefined;
 }
 
@@ -291,60 +343,6 @@ async function gone(pids: number[], timeoutMs: number): Promise<boolean> {
     await Bun.sleep(25);
   }
   return true;
-}
-
-const PS_COLUMNS = 'pid=,ppid=,pgid=,lstart=,time=,rss=,command=';
-// lstart is five words in the C locale: `Sun Nov 15 13:21:15 2026`.
-const PS_LINE = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+\w{3}\s+(\w{3})\s+(\d{1,2})\s+(\d\d):(\d\d):(\d\d)\s+(\d{4})\s+(\S+)\s+(\d+)\s?(.*)$/;
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-// lstart in UTC, read as UTC: the runtime's own time zone may differ from the system's (bun test sets
-// UTC for JavaScript only), and a local time is ambiguous around a DST change.
-const PS_ENV = { ...process.env, LC_ALL: 'C', TZ: 'UTC' };
-
-/** The whole process table, read synchronously: for startup and process.end. */
-export function processTable(): ProcessInfo[] {
-  return parseProcessTable(Bun.spawnSync(['/bin/ps', '-axww', '-o', PS_COLUMNS], { env: PS_ENV }).stdout.toString());
-}
-
-/** The whole process table without blocking: `ps` takes about 100 ms with a thousand processes. */
-export async function readProcessTable(): Promise<ProcessInfo[]> {
-  const ps = Bun.spawn(['/bin/ps', '-axww', '-o', PS_COLUMNS], { env: PS_ENV, stdout: 'pipe', stderr: 'ignore' });
-  const output = await new Response(ps.stdout).text();
-  await ps.exited;
-  return parseProcessTable(output);
-}
-
-function parseProcessTable(output: string): ProcessInfo[] {
-  return output.split('\n').flatMap((line) => {
-    const match = PS_LINE.exec(line);
-    if (!match) return [];
-    const [, pid, ppid, pgid, month, day, hours, minutes, seconds, year, time, rss, command] = match;
-    const startedAt = utcTime(year!, month!, day!, hours!, minutes!, seconds!);
-    if (!startedAt) return [];
-    return [{
-      pid: Number(pid), ppid: Number(ppid), pgid: Number(pgid), startedAt,
-      cpuSeconds: cpuSeconds(time!), rssBytes: Number(rss) * 1024, command: command!,
-    }];
-  });
-}
-
-function utcTime(year: string, month: string, day: string, hours: string, minutes: string, seconds: string): string | undefined {
-  const index = MONTHS.indexOf(month);
-  if (index < 0) return undefined;
-  return new Date(Date.UTC(Number(year), index, Number(day), Number(hours), Number(minutes), Number(seconds))).toISOString();
-}
-
-/** `ps` time: `[[dd-]hh:]mm:ss.cc`, minutes may exceed 59 (`985:30.90`). */
-function cpuSeconds(time: string): number {
-  const [days, clock] = time.includes('-') ? time.split('-') : ['0', time];
-  const parts = clock!.split(':').map(Number).reverse();
-  const [secondsPart = 0, minutesPart = 0, hoursPart = 0] = parts;
-  return Number(days) * 86400 + hoursPart * 3600 + minutesPart * 60 + secondsPart;
-}
-
-function startTimeOf(pid: number): string | undefined {
-  const output = Bun.spawnSync(['/bin/ps', '-ww', '-o', PS_COLUMNS, '-p', String(pid)], { env: PS_ENV }).stdout.toString();
-  return parseProcessTable(output).find((info) => info.pid === pid)?.startedAt;
 }
 
 function writeRecord(stateDir: string, record: AgentProcessRecord): void {
@@ -375,13 +373,23 @@ function parseRecord(text: string): AgentProcessRecord | undefined {
   if (record.sessionId !== undefined && (typeof record.sessionId !== 'string' || !record.sessionId)) return undefined;
   // An unreadable seenAt is as good as none: the record then goes by its start time.
   const seenAt = typeof record.seenAt === 'string' && !Number.isNaN(Date.parse(record.seenAt)) ? record.seenAt : undefined;
+  const birth = parseBirth(record.birth);
+  const holder = parseBirth(record.dispatcher?.birth);
   return {
     pid: record.pid!,
     startedAt: record.startedAt,
+    ...(birth && { birth }),
     agent: agent.data,
     ...(record.sessionId && { sessionId: record.sessionId }),
     ...(seenAt && { seenAt }),
+    ...(Number.isSafeInteger(record.seenTicks) && { seenTicks: record.seenTicks }),
+    ...(holder && Number.isSafeInteger(record.dispatcher?.pid) && { dispatcher: { pid: record.dispatcher!.pid, birth: holder } }),
   };
+}
+
+function parseBirth(value: Partial<Birth> | undefined): Birth | undefined {
+  if (typeof value?.boot !== 'string' || !Number.isSafeInteger(value.ticks)) return undefined;
+  return { boot: value.boot, ticks: value.ticks! };
 }
 
 function descendants(table: ProcessInfo[], pid: number): number[] {
@@ -418,7 +426,7 @@ export async function reapHerdrOrphans(stateDir: string, log: Logger, graceMs = 
   const dir = join(stateDir, 'herdr-controls');
   if (!existsSync(dir)) return;
   const files = readdirSync(dir, { withFileTypes: true });
-  const table = processTable();
+  const table = processes.table();
   for (const file of files) {
     if (!file.isFile() || !/^\d+\.json$/.test(file.name)) continue;
     const path = join(dir, file.name);

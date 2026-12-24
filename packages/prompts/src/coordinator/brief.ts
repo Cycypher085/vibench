@@ -135,7 +135,7 @@ export function routerBriefHistoryTitle(): string {
     THREAD_KEY +
     ' ' +
     THREAD_INDENT +
-    ' Use read for text ending in " …" or marked "chars omitted". Calls to set_task_status, read, read_status, list and initial_instructions are omitted:'
+    ' Use read for text ending in " …" or marked "chars omitted". Calls to set_task_status, read, read_status, list, search and initial_instructions are omitted:'
   );
 }
 

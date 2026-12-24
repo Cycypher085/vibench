@@ -7,12 +7,16 @@
     "start": "mise exec -- bun run src/main.ts",
     "test": "mise exec -- node ../../scripts/test-lock.ts bun test --",
     "typecheck": "tsc -p tsconfig.json",
-    "build": "mise exec -- bun build --compile --target=bun-darwin-arm64 --no-compile-autoload-dotenv --no-compile-autoload-bunfig --asset=LICENSE.ws src/main.ts --outfile dist/vibench-dispatcher"
+    "build": "mise exec -- env -u BUN_OPTIONS bun build --compile --target=bun-darwin-arm64 --no-compile-autoload-dotenv --no-compile-autoload-bunfig --asset=LICENSE.ws src/main.ts --outfile dist/vibench-dispatcher",
+    "build:darwin-x64": "mise exec -- env -u BUN_OPTIONS bun build --compile --target=bun-darwin-x64 --no-compile-autoload-dotenv --no-compile-autoload-bunfig --asset=LICENSE.ws src/main.ts --outfile dist/darwin-x64/vibench-dispatcher",
+    "build:linux-x64": "mise exec -- env -u BUN_OPTIONS bun build --compile --target=bun-linux-x64 --no-compile-autoload-dotenv --no-compile-autoload-bunfig --asset=LICENSE.ws src/main.ts --outfile dist/linux-x64/vibench-dispatcher",
+    "build:linux-arm64": "mise exec -- env -u BUN_OPTIONS bun build --compile --target=bun-linux-arm64 --no-compile-autoload-dotenv --no-compile-autoload-bunfig --asset=LICENSE.ws src/main.ts --outfile dist/linux-arm64/vibench-dispatcher"
   },
   "devDependencies": {
     "@types/bun": "^1.4.2",
     "@types/ws-unix": "npm:@types/ws@^8.18.1",
     "@vibench/prompts": "workspace:*",
+    "fast-check": "^4.10.2",
     "typescript": "^7.0.2"
   },
   "dependencies": {

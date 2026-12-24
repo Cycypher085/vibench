@@ -46,6 +46,8 @@ test('additional fields are accepted; absent unused optional endpoints do not di
  };
  const driver=new CodexDriver(()=>'/codex',rpc.factory);
  expect((await driver.inspect(AbortSignal.timeout(1000))).authenticated).toBe(true);
+ // The inspection ends its process behind its answer; here the session has the same one.
+ await new Promise(resolve=>setImmediate(resolve));
  const session=await driver.create(options,()=>{});await session.send('normal');await session.stop();
  expect(rpc.calls.some(c=>c.method==='collaborationMode/list'||c.method==='experimentalFeature/list')).toBe(false);
 });
@@ -93,10 +95,10 @@ test('critical malformed lifecycle is rejected before forwarding; unrelated noti
 test('native operation errors retain their original diagnostic reason and numeric code',async()=>{
  for(const [code,reason] of [[-32603,'workspace routing discovery timed out'],[-32001,'authentication token expired']] as const) {
   const {rpc,driver}=setup('unused',{});
-  rpc.handle=async(method,params)=>{if(method==='account/read')throw new RpcError(code,reason);return rpc.result(method,params);};
+  rpc.handle=async(method,params)=>{if(method==='model/list')throw new RpcError(code,reason);return rpc.result(method,params);};
   const error=await driver.inspect(AbortSignal.timeout(1000)).catch(e=>e);
   expect(error.code).toBe('internal_error');expect(error.message).toContain(reason);expect(error.message).toContain(String(code));
-  expect(error.message).toContain('account/read');expect(rpc.closes).toBe(1);
+  expect(error.message).toContain('model/list');expect(rpc.closes).toBe(1);
  }
 });
 test('RPC rejection carries operation diagnostics, while invalid send receipts remain unknown with no resend',async()=>{

@@ -1,15 +1,14 @@
 import { and, eq } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from '@vibench/test-kit';
+import { describe, expect, it } from '@vibench/test-kit';
 import { asCommands, asReplicaItems } from '../src/remote/schema.ts';
 import { claude } from '../src/testing.ts';
 import type { SessionChange, SessionsEvent } from '../src/types.ts';
 import { deviceDb } from './support/db.ts';
-import { copyOf, DEVICE, ProxyWorld, removeCopies, rowsOf } from './support/proxy.ts';
+import { DEVICE, ProxyWorld, rowsOf } from './support/proxy.ts';
+import { copyOf } from './support/db.ts';
 
 // The review of step 8 (kb/reviews/2026-12-09-rl-p5-s8-rev.md), one example each: B2–B4 and S1–S3 (B1 is in
 // proxy-credentials, B5 mended where the tests were). Each was seen failing before the fix.
-
-afterAll(removeCopies);
 
 async function world(): Promise<ProxyWorld> {
   const w = await ProxyWorld.create();

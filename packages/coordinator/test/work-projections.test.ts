@@ -90,6 +90,11 @@ it('rereads the submitted turn as sent after completing its Task with an earlier
   const warning = `T1 was approved by E:${approval!.seq} before a later implementation turn.`;
   expect(call('read_status', {}, sent)).toContain(warning);
   expect(call('read', { id: 'T1' }, sent)).toContain(warning);
+  expect(w.coordinators.tasksWithNotes(id)[0]!.approval).toEqual({
+    kind: 'independent',
+    by: 'checker',
+    staleSince: implementation!.seq,
+  });
   expect(call('read', { id: entryId }, sent)).toBe(before);
 });
 

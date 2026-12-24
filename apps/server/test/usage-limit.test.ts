@@ -54,7 +54,10 @@ async function becomes(s: Setup, ok: (issue: any) => boolean, what: string) {
 
 it('A1/A2/A3: real hit creates quota outcome, attention, snapshot and persisted schedule; empty results do not end it', async () => {
   const s = await setup();
+  // An empty turn of claude's own handles nothing: the first words still wait for theirs.
   await emit(s, fixture['98']);
+  expect((await getIssue(s.server, s.issue.id)).run.session.busy).toBe(true);
+  await emit(s, { type: 'result', subtype: 'success', is_error: false, num_turns: 1, result: 'done' });
   await emit(s, fixture['94']);
   expect((await getIssue(s.server, s.issue.id)).run.session.busy).toBe(false);
   const issue = await hit(s);
@@ -230,11 +233,13 @@ it('A16: Codex errors never create Claude quota waits', async () => {
   await emit(s, { method: 'turn/completed', params: { threadId: 'thread', turn: { id: 'turn', status: 'failed', error: { message: fixture['95'].result } } } });
   expect((await getIssue(s.server, s.issue.id)).run.session.usageLimit).toBeNull();
 });
-it('concurrent automatic/manual continues send only once; ordinary running issue is refused', async () => {
+it('a manual continue is refused while the automatic one is on its way; ordinary running issue is refused', async () => {
   const s = await setup(); expect((await postContinue(s)).body.error.code).toBe('not_usage_limited');
   await hit(s); const release = s.dispatcher.hold('session.send');
   s.server.clock.advance(400_000); await s.dispatcher.heartbeat(); const auto = checkUsageLimits(s.server, s.dispatcher);
   await s.dispatcher.waitForCommand('session.send', s.base);
+  // The device continues on its own and tells the server after. A manual one in between is taken as well (server-api.md).
+  await waitFor(() => row(s).usageLimit?.phase === 'continuing' || undefined, 'the server to know of the continue');
   expect((await postContinue(s)).body.error.code).toBe('continue_in_progress');
   release(); await auto; expect(sent(s)).toHaveLength(1);
 });
@@ -260,6 +265,9 @@ for (const by of ['manual']) {
     const s = await setup(); const before = await hit(s); await ended(s);
     s.server.clock.advance(400_000); await s.dispatcher.heartbeat();
     s.dispatcher.on('agent.inspect', command => ({ kind: 'result', name: 'agent.inspect', ok: false, error: { code: 'model_unavailable', message: 'preflight unavailable' } }));
+    // The older "yes" would let it go on (agent-known-answer.test.ts).
+    const { id } = (await s.server.api.get('/api/devices')).body.devices[0];
+    await s.server.api.get(`/api/devices/${id}/agents?refresh=1`);
     if (by === 'auto') await checkUsageLimits(s.server, s.dispatcher);
     else expect((await postContinue(s)).body.startError.code).toBe('model_unavailable');
     expect((await getIssue(s.server, s.issue.id)).run).toMatchObject({ status: before.run.status, session: { usageLimit: before.run.session.usageLimit } });

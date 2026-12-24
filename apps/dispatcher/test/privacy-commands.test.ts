@@ -11,7 +11,7 @@ import { DriverStartError } from '../src/agents/interface.ts';
 import { Dispatcher, type Timing } from '../src/dispatcher.ts';
 import { CommandError } from '../src/errors.ts';
 import { createLogger } from '../src/log.ts';
-import { defaultPrivacy, type AgentDeadlines, type PrivacyOptions } from '../src/privacy.ts';
+import { DEFAULT_DEADLINES, defaultPrivacy, type AgentDeadlines, type PrivacyOptions } from '../src/privacy.ts';
 import { FakeDriver } from './support/fake-driver.ts';
 import { FakeServer } from './support/fake-server.ts';
 import { fixture } from './support/fixtures.ts';
@@ -83,7 +83,7 @@ function protectedHome(name: string) {
   symlinkSync(join(cloud, 'settings.json'), join(home, '.claude', 'settings.json'));
   return { root, cloud, home };
 }
-const SHORT: AgentDeadlines = { inspectMs: 150, openMs: 150, probeLeadMs: 100 };
+const SHORT: AgentDeadlines = { ...DEFAULT_DEADLINES, inspectMs: 150, openMs: 150, probeLeadMs: 100 };
 const hang = () => ['/bin/sleep', '5'];
 // Answers by itself: its probeMs is long, a busy machine takes more than a moment to start a shell.
 const refuse = () => ['/bin/sh', '-c', 'echo "head: x: Operation not permitted" >&2; exit 1'];

@@ -11,8 +11,8 @@ import { DEVICE, openSession, rig, sendInput, type Rig } from './support/host.ts
 
 const SEED = 20261211;
 
-type Step = 'completed' | 'error' | 'interrupted' | 'background' | 'empty' | 'restart';
-const steps = fc.array(fc.constantFrom<Step>('completed', 'error', 'interrupted', 'background', 'empty', 'restart'), {
+type Step = 'completed' | 'error' | 'interrupted' | 'background' | 'own' | 'empty' | 'restart';
+const steps = fc.array(fc.constantFrom<Step>('completed', 'error', 'interrupted', 'background', 'own', 'empty', 'restart'), {
   minLength: 1,
   maxLength: 8,
 });
@@ -24,9 +24,9 @@ async function play(r: Rig, id: string, step: Step, at: number): Promise<void> {
     await r.settle();
     return;
   }
-  if (step === 'empty') {
-    // A result with no input of ours: the turn claude opens itself, or the empty one a usage limit leaves.
-    device.emit(id, claude.emptyResult());
+  if (step === 'own' || step === 'empty') {
+    // The turns claude opens itself: one with a reply is a turn, an empty one is none.
+    device.emit(id, step === 'own' ? claude.result({ reply: 'the task is done' }) : claude.emptyResult());
     await r.settle();
     return;
   }
@@ -43,7 +43,9 @@ async function play(r: Rig, id: string, step: Step, at: number): Promise<void> {
 }
 
 describe('a counted turn is a turn_ended handed over', () => {
-  it('property (fixed seed): after any run of turns, the turns counted are the turn_ended events taken', async () => {
+  // Four draws a test: all forty in one went past its five seconds on a busy machine.
+  const firsts = Array.from({ length: 10 }, (_, nth) => nth * 4);
+  it.each(firsts)('property (fixed seed), from draw %i: after any run of turns, the turns counted are the turn_ended events taken', async (from) => {
     await fc.assert(
       fc.asyncProperty(steps, async (list) => {
         const r = await rig();
@@ -58,7 +60,8 @@ describe('a counted turn is a turn_ended handed over', () => {
         }
         r.client.close();
       }),
-      { seed: SEED, numRuns: 40 },
+      // A path of one number starts at that draw of the seed's.
+      { seed: SEED, numRuns: 4, path: String(from) },
     );
   });
 });

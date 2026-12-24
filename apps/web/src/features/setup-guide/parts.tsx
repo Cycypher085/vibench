@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import type { SetupGuide, SetupStepId } from '@vibench/http';
+import { COPY_FAILED, copyText } from '@/lib/copy-text.ts';
 import { Ic } from '../coordinator/parts.tsx';
 
 // Small pieces of 设置向导 (setup-guide.css). What a step says is decided in lib/setup-guide.ts.
@@ -43,17 +44,16 @@ export function LinkButton({ children, ...rest }: Omit<React.ComponentProps<'but
 
 /** A command to run in a terminal, with 复制. */
 export function Cmd({ text }: { text: string }) {
-  const [state, setState] = useState<'复制' | '已复制' | '选中再复制'>('复制');
+  const [state, setState] = useState('复制');
   return (
     <div className="sg-cmd wide">
       <code className="select-all">{text}</code>
       <Btn
         aria-label={`复制 ${text}`}
         onClick={() =>
-          // Without the permission, or on a page that is not secure, the user copies it by hand.
-          void (navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'))).then(
+          void copyText(text).then(
             () => setState('已复制'),
-            () => setState('选中再复制'),
+            () => setState(COPY_FAILED),
           )
         }
       >

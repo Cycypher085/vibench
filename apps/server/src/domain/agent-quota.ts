@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm';
+import type { AgentQuotaWindow } from '@vibench/coordinator';
 import type { AgentId } from '@vibench/protocol';
 import type { SessionEvent } from '@vibench/sessions';
 import type { DeviceAgentQuota } from '@vibench/http';
@@ -24,6 +25,21 @@ export function recordQuota(tx: Tx, deviceId: string, agent: AgentId, event: Pic
     changed = true;
   }
   return changed;
+}
+
+/** The quotas of the accounts the device's Agents are logged in with now; one with no login known has the rows without one. */
+export function currentQuotas(db: Db, deviceId: string, now: Date): AgentQuotaWindow[] {
+  const logins = db
+    .select({ agent: deviceAgents.agent, account: deviceAgents.account })
+    .from(deviceAgents)
+    .where(eq(deviceAgents.deviceId, deviceId))
+    .all();
+  return (['claude', 'codex', 'agy'] as const).flatMap((agent) => {
+    const account = logins.find((login) => login.agent === agent)?.account?.label ?? '';
+    return presentQuota(db, deviceId, agent, account, true, now).windows.map(
+      ({ window, usedPercent, resetsAt, exhausted }) => ({ agent, window, usedPercent, resetsAt, exhausted }),
+    );
+  });
 }
 
 export function presentQuota(db: Db, deviceId: string, agent: AgentId, account: string, online: boolean, now: Date): DeviceAgentQuota {

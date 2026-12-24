@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { ChevronRight, Flag, MessageCircle } from 'lucide-react';
+import { ChevronRight, FileText, Flag, MessageCircle } from 'lucide-react';
+import { useCoordinatorPrefetch } from '@/app/coordinator-prefetch.ts';
 import { paths } from '@/app/paths.ts';
 import { sync } from '@/app/runtime.ts';
 import { errorWords } from '@/lib/coordinator-error.ts';
@@ -67,6 +68,7 @@ export function ItemRows({
   onPick: (item: MobileItem) => void;
   owners?: boolean;
 }) {
+  const prefetch = useCoordinatorPrefetch();
   return items.map((item) => (
     <button
       type="button"
@@ -74,14 +76,17 @@ export function ItemRows({
       className="mob-item"
       onAuxClick={middleButton(item.coordinator, item.target)}
       onClick={() => onPick(item)}
+      {...prefetch(item.coordinator)}
     >
       <span aria-hidden="true">
         {item.kind === 'flag' ? (
           <Flag className="amber" size={17} />
+        ) : item.kind === 'review' ? (
+          <FileText className="amber" size={17} />
         ) : item.kind === 'reply' ? (
           <MessageCircle size={17} />
         ) : (
-          <i className={'si si-' + (item.kind === 'question' ? 'waiting_user' : 'error')} />
+          <i className={'si si-' + (item.kind === 'router' ? 'error' : 'waiting_user')} />
         )}
       </span>
       <span className="mob-copy">
@@ -99,6 +104,7 @@ export function ItemRows({
 
 export function MobileInbox({ inbox }: { inbox: PhoneInbox }) {
   const navigate = useNavigate();
+  const prefetch = useCoordinatorPrefetch();
   const [picked, setPicked] = useState<string>();
   const first = inbox.items[0];
   const pick = (item: MobileItem) => {
@@ -130,6 +136,7 @@ export function MobileInbox({ inbox }: { inbox: PhoneInbox }) {
           disabled={inbox.loading}
           onAuxClick={middleButton(first.coordinator, first.target)}
           onClick={() => pick(first)}
+          {...prefetch(first.coordinator)}
         >
           {inbox.total === 1 && first.target.kind === 'flag' ? (
             '查看未解除的 F' + first.target.n

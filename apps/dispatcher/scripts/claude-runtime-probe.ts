@@ -1,8 +1,8 @@
 // What does claude actually get when the dispatcher starts it with a given Claude runtime
 // (kb/plans/2026-11-03-claude-runtime-settings.md)? Each case opens a real claude session through
 // SdkDriver with the case's runtime as session.start carries it (the driver translates it with
-// claudeRuntimeOptions), the same SDK options the dispatcher uses, with ANTHROPIC_BASE_URL pointed at a local
-// fake API. The fake API keeps the requests and answers 400, so no model runs and no usage is
+// claudeRuntimeOptions), the same SDK options the dispatcher uses, with its API at a local fake one
+// (test/support/local-claude.ts). The fake API keeps the requests and answers 400, so no model runs and no usage is
 // spent. From the main request it counts the Artifact tools, the skills by source, the manual-only
 // names still listed, the git instructions and the git snapshot, and it keeps the tools and skills
 // of `system/init`. The `invoke-*` cases send `/<skill>` instead of a prompt: claude loads the
@@ -17,17 +17,17 @@
 // (system prompt, messages, tools; no headers) to cases/<name>.request.json.
 //
 // Safety (kb/docs/claude-safety.md): ~/.halt.claude stops it like any dispatcher session (the
-// driver's ClaudeGuard), and claude's traffic goes through a proxy (VIBENCH_CLAUDE_PROXY, else the dev
-// Dispatcher's claude_proxy, see test/support/claude-proxy.ts; `none` is refused). Only 127.0.0.1 and localhost bypass it,
-// to reach the fake API (see probeOnly). The requests carry claude's login: the fake API keeps the
+// driver's ClaudeGuard). Nothing leaves this machine: claude's proxy is a local one that refuses everything, and only
+// 127.0.0.1 and localhost bypass it, to reach the fake API. The hosts it was asked for are printed at the end.
+// The requests carry claude's login: the fake API keeps the
 // bodies in memory only and no headers but the user-agent. Writes into <out> (default
 // tmp/claude-runtime-probe/<timestamp>/): table.md, summary.json and cases/<name>.json with the
 // names it counted.
 //
 // The probe leaves nothing in ~/.claude: sessions are not persisted, the empty project directory
 // claude makes for the temporary repository is removed, claude's own config is only read. Cases
-// with claude.ai sync on (baseline, ai-skills-on, inherited-baseline) run a sync round like any
-// claude would, which rewrites the bookkeeping in ~/.claude/skills/synced. To check that turning
+// with claude.ai sync on (baseline, ai-skills-on, inherited-baseline) cannot sync and show what was
+// synced before. To check that turning
 // sync off only hides the synced skills and plugins, compare those directories and their `.trash`
 // before and after a run of the cases with sync off.
 import { query, type Options } from '@anthropic-ai/claude-agent-sdk';
@@ -47,29 +47,17 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { resolveClaudePath } from '../src/config.ts';
 import { ClaudeGuard, readHalt } from '../src/agents/claude/guard.ts';
-import { claudeProxy } from '../test/support/claude-proxy.ts';
+import { atLocalApi, refusedText, refusingProxy } from '../test/support/local-claude.ts';
 import { claudeRuntimeOptions } from '../src/agents/claude/runtime.ts';
 import { SdkDriver } from '../src/agents/claude/sdk-driver.ts';
 import type { DriverEvent } from '../src/agents/interface.ts';
 import { transcriptPath } from '../src/agents/claude/transcript.ts';
 import { createLogger } from '../src/log.ts';
 
-const LOOPBACK = '127.0.0.1,localhost';
-
 /** What only the probe changes. None of it touches the Artifact tools, the skills or the git instructions. */
 function probeOnly(options: Options, apiUrl: string): Options {
-  const settings = options.settings as { env: Record<string, string> };
-  return {
-    ...options,
-    env: { ...options.env, ANTHROPIC_BASE_URL: apiUrl },
-    // Through the proxy, claude's requests to the fake API end in 502 and are retried (curl through
-    // the same proxy gets through). Only loopback is exempt, in the settings env because the driver
-    // clears NO_PROXY in the process env; the rest of claude's traffic still goes through the proxy.
-    settings: { ...settings, env: { ...settings.env, NO_PROXY: LOOPBACK, no_proxy: LOOPBACK } },
-    // No transcripts in ~/.claude/projects, and no MCP servers to wait for.
-    persistSession: false,
-    strictMcpConfig: true,
-  };
+  // No transcripts in ~/.claude/projects, and no MCP servers to wait for.
+  return { ...atLocalApi(options, apiUrl), persistSession: false, strictMcpConfig: true };
 }
 
 // ---------- cases ----------
@@ -414,13 +402,17 @@ async function runCase(spec: Case, ctx: Context) {
         skills: (message.skills as string[]) ?? [],
       };
   };
-  // The session takes the inherited variables from the process environment when it is created.
+  // The session takes the inherited variables from the process environment in the call that creates it, before
+  // anything is waited for: they are gone again before another case is created.
   const saved = Object.fromEntries(Object.keys(spec.inherit ?? {}).map((name) => [name, process.env[name]]));
   Object.assign(process.env, spec.inherit);
   try {
-    const session = await driver
-      .create({ permissions: 'full', cwd: ctx.cwd, planMode: false, model: ctx.model, claudeRuntime: spec.runtime }, onEvent)
-      .finally(() => restoreEnv(saved));
+    const opening = driver.create(
+      { permissions: 'full', cwd: ctx.cwd, planMode: false, model: ctx.model, claudeRuntime: spec.runtime },
+      onEvent,
+    );
+    restoreEnv(saved);
+    const session = await opening;
     try {
       await session.send(spec.invoke === undefined ? 'say ok' : `/${spec.invoke}`);
       const deadline = Date.now() + 90_000;
@@ -509,6 +501,9 @@ function removeProjectDir(cwd: string) {
 
 // ---------- main ----------
 
+/** Each case is mostly waiting for its claude to start and to leave. */
+const AT_ONCE = 3;
+
 type Row = Awaited<ReturnType<typeof runCase>>['row'];
 
 function table(rows: Row[]): string {
@@ -567,8 +562,6 @@ async function main() {
   if (unknown.length)
     throw new Error(`unknown case ${unknown.join(', ')}; known: ${CASES.map((c) => c.name).join(', ')}`);
   const selected = values.case?.length ? CASES.filter((c) => values.case!.includes(c.name)) : CASES;
-  const proxy = claudeProxy();
-  if (proxy === 'none') throw new Error('the probe must go through the proxy; VIBENCH_CLAUDE_PROXY=none is refused');
   const halt = readHalt(join(homedir(), '.halt.claude'));
   if (halt.halted) throw new Error(`~/.halt.claude is present: ${halt.reason}`);
   // Start like a dispatcher outside any claude session: nothing inherited from the shell that runs
@@ -580,6 +573,7 @@ async function main() {
     values.out ?? join('tmp', 'claude-runtime-probe', new Date().toISOString().replace(/[:.]/g, '-')),
   );
   mkdirSync(join(out, 'cases'), { recursive: true });
+  const proxy = await refusingProxy();
   const guard = new ClaudeGuard();
   guard.start();
   const log = createLogger(process.env.VIBENCH_LOG_LEVEL === 'debug' ? 'debug' : 'error');
@@ -587,26 +581,34 @@ async function main() {
   const plugins = syncedPluginNames();
   const rows: Row[] = [];
   try {
-    for (const spec of selected) {
-      process.stderr.write(`case ${spec.name}: ${spec.note}\n`);
-      const { row, request, body, skillBody } = await runCase(spec, {
-        claudePath,
-        proxy,
-        model: values.model,
-        guard,
-        cwd,
-        plugins,
-        log,
-      });
-      const file = (suffix: string) => join(out, 'cases', `${spec.name}${suffix}`);
-      writeFileSync(file('.json'), `${JSON.stringify({ ...row, request }, null, 2)}\n`);
-      if (skillBody !== undefined) writeFileSync(file('.skill.md'), skillBody);
-      if (values.dump) writeFileSync(file('.request.json'), `${JSON.stringify(body, null, 2)}\n`);
-      process.stderr.write(`  ${row.result}${row.failures.length ? `: missing ${row.failures.join('; ')}` : ''}\n`);
-      rows.push(row);
-    }
+    const waiting = [...selected.entries()];
+    const probe = async () => {
+      for (let next = waiting.shift(); next; next = waiting.shift()) {
+        const [at, spec] = next;
+        const { row, request, body, skillBody } = await runCase(spec, {
+          claudePath,
+          proxy: proxy.url,
+          model: values.model,
+          guard,
+          cwd,
+          plugins,
+          log,
+        });
+        const file = (suffix: string) => join(out, 'cases', `${spec.name}${suffix}`);
+        writeFileSync(file('.json'), `${JSON.stringify({ ...row, request }, null, 2)}\n`);
+        if (skillBody !== undefined) writeFileSync(file('.skill.md'), skillBody);
+        if (values.dump) writeFileSync(file('.request.json'), `${JSON.stringify(body, null, 2)}\n`);
+        process.stderr.write(`${spec.name} (${spec.note}): ${row.result}${row.failures.length ? `: missing ${row.failures.join('; ')}` : ''}\n`);
+        rows[at] = row;
+      }
+    };
+    // A failed case is reported once the others are over: the cleanup below takes their repository away.
+    const ended = await Promise.allSettled(Array.from({ length: AT_ONCE }, probe));
+    const failed = ended.find((result) => result.status === 'rejected');
+    if (failed) throw failed.reason;
   } finally {
     guard.close();
+    proxy.stop();
     removeProjectDir(cwd);
     rmSync(cwd, { recursive: true, force: true });
   }
@@ -617,7 +619,7 @@ async function main() {
   );
   const report = `claude ${versions.claude}, Agent SDK ${versions.sdk}, model ${rows[0]?.counts.model}; synced plugins: ${[...plugins].join(', ') || '(none)'}\n\n${table(rows)}\n`;
   writeFileSync(join(out, 'table.md'), report);
-  process.stdout.write(`${report}\n${out}\n`);
+  process.stdout.write(`${report}\n${refusedText(proxy)}\n${out}\n`);
   if (rows.some((r) => r.result === 'FAIL')) process.exit(1);
 }
 

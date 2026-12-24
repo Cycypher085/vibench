@@ -159,7 +159,7 @@ function relayLine(relay: HostStatus['relay']): string {
 }
 
 function serverLines(server: HostStatus['server']): string[] {
-  if ('error' in server) return [`设备：读不到（${server.error}）`];
+  if ('error' in server) return [`设备：读不到（${server.error}）`, `局域网入口：读不到（${server.error}）`];
   const devices = server.devices.map(
     (d) =>
       `  ${d.name}（${d.id}${d.loopback ? '，本机' : ''}）：${d.online ? '在线' : '离线'}，${d.version || '版本未知'}` +
@@ -167,13 +167,24 @@ function serverLines(server: HostStatus['server']): string[] {
         ? ''
         : `，${d.readiness.state}${d.readiness.reasons.length ? `：${d.readiness.reasons.map((r) => r.message).join('；')}` : ''}`),
   );
+  const lan = server.listeners.lan;
+  const lanLine = !lan
+    ? '局域网入口：没有开（vibench config set server.web_bind <IP>）'
+    : lan.listening
+      ? `局域网入口：监听 http://${lan.host}:${lan.port}`
+      : `局域网入口：没有监听上 ${lan.host}:${lan.port}（${lan.error ?? '原因未知'}）`;
   const entry = server.listeners.devices;
   const entryLine = !entry
     ? '子设备入口：没有开（vibench config set devices.bind <IP>）'
     : entry.listening
       ? `子设备入口：监听 ${entry.host}:${entry.port}`
       : `子设备入口：没有监听上 ${entry.host}:${entry.port}（${entry.error ?? '原因未知'}）`;
-  return [`设备（库里已有 ${server.migrations} 条迁移）：${devices.length ? '' : '还没有'}`, ...devices, entryLine];
+  return [
+    `设备（库里已有 ${server.migrations} 条迁移）：${devices.length ? '' : '还没有'}`,
+    ...devices,
+    entryLine,
+    lanLine,
+  ];
 }
 
 export function renderStatus(s: HostStatus): string {
