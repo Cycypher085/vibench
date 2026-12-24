@@ -12,13 +12,13 @@ group: 上手
 ## 装之前确认三件事
 
 <!-- 意图：三个硬条件，一条一句，不满足就别往下走。 -->
-<!-- 事实：只支持 Apple Silicon 芯片的 Mac（facts: C-req-1） -->
+<!-- 事实：主机只能装在 Apple Silicon 芯片的 Mac 上（facts: C-req-1）；Intel Mac 和 Linux 只能当设备（deploy/release/install.sh，#175） -->
 <!-- 事实：macOS 15 或更新（#163）。1.2.4、1.2.5 在 macOS 15 上 Server 起不来，1.2.6 起修好 -->
 <!-- 事实：至少一家 Agent 已用订阅登录：Claude Code、Codex、Antigravity 任意一个就够（facts: G2-0、U-agents） -->
 <!-- 事实：只有 Claude 的 API Key、没有订阅时，只能跑单独的 Issue，不能运行 Coordinator（facts: H12） -->
 <!-- 贯穿：G2 -->
 <!-- 事实：G2 在这里只说一句：一家就够；有 Claude 的订阅最好，Coordinator 优先用它（链到 how-it-works.md「为什么 Coordinator 优先用 Claude」） -->
-- **Apple Silicon 芯片的 Mac，macOS 15 或更新版本**。Intel 芯片的 Mac 不支持。
+- **Apple Silicon 芯片的 Mac，macOS 15 或更新版本**。Intel 芯片的 Mac（需 macOS 15 或更新）和 Linux 机器不能安装，只能作为设备接入这台 Mac（试用），见[常见问题](faq.md#我的电脑能用吗windowslinux-和-intel-芯片的-mac-呢)。
 - **至少一家 Agent 已用订阅登录**：Claude Code、Codex、Antigravity 任意一个就够。如果你有 Claude 的订阅，Coordinator 优先用它，原因见[为什么 Coordinator 优先用 Claude](how-it-works.md#为什么-coordinator-优先用-claude)。
 - **只有 Claude API Key、没有订阅时**：只能跑单独开的 Issue，不能运行 Coordinator。想用 Coordinator，需要登录 Claude Code、Codex 或 Antigravity 任意一家的订阅。
 

@@ -27,7 +27,7 @@ Vibench 在你的 Mac 上运行，这页逐条列出数据存在哪、什么会�
 <!-- 贯穿：G1 -->
 <!-- 事实：Agent 和它自己的模型服务商通信，和你平时用它一样；Vibench 不转发你和 Agent 的对话（facts: H1、P2） -->
 <!-- 事实：每天查一次新版：向 app.vibench.dev/release.json 发一个普通请求，不带版本、设备 ID、账号，对方看得到 IP；可以关：vibench config set update.check false（facts: C-upd-1、C-upd-2、C-upd-3） -->
-<!-- 事实：升级时从 GitHub Releases 下载安装包（facts: C-up-7） -->
+<!-- 事实：升级时从 GitHub Releases 下载安装包（facts: C-up-7）；主机是稳定版时，Linux 和 Intel Mac 设备的程序由主机给出校验值、跳转到 GitHub 下载（kb/docs/multi-device.md「程序从哪来」） -->
 <!-- 事实：加入中转后，Mac 主动连 relay.vibench.dev，手机经它连回来；内容端到端加密（facts: P2、P3） -->
 <!-- 事实：你开了通知时，通知加密后经 Apple 等推送服务送到手机，推送服务只看得到地址、时效、时间和大小这类元数据（facts: P4b） -->
 <!-- 事实：你在设置里测试 Claude API Key 时，会请求 api.anthropic.com（facts: P2） -->
@@ -37,7 +37,7 @@ Vibench 在你的 Mac 上运行，这页逐条列出数据存在哪、什么会�
 <!-- 事实：Tailscale 直连用同一条 Noise 隧道（remote-access.md「用 Tailscale 直连」）；局域网入口是明文 HTTP（remote-access.md「为什么不推荐用局域网 IP」；apps/cli/src/admin/web-bind.ts） -->
 - **Agent 与自己的模型服务商通信**：Claude Code、Codex、Antigravity 照常连各自的模型服务商，和你平时在终端里用它们一样。Vibench 不转发你和 Agent 的对话。
 - **每天查一次新版**：向 `https://app.vibench.dev/release.json` 发一个普通请求，不带版本、设备编号和账号（对方能看到 IP）。可以在终端运行 `vibench config set update.check false`，再运行 `vibench service restart server` 重启主服务后生效。
-- **升级下载**：运行升级命令时从 GitHub Releases 下载安装包。
+- **升级下载**：运行升级命令时从 GitHub Releases 下载安装包。Linux 机器和 Intel 芯片的 Mac 作为设备接入时，也从那里下载自己要用的程序，之后自动升级时也从那里下载。
 - **查 Agent 的新版本**：你打开「模型」页面时，会向各家 Agent 自己的发布地址查一次最新版本号：Claude Code 是 `downloads.claude.ai`，Codex 是 `releases.openai.com`，Antigravity 是它的自动更新服务。对方能看到 IP。用 Homebrew、npm 装的或应用自带的不查；不打开这个页面就不会查。
 - **手机中转**：你主动加入中转后，Mac 会连上 `relay.vibench.dev`，手机经它连回来；内容端到端加密。
 - **Tailscale 直连**（默认关闭）：你开启后，设备经 Tailscale 直接连到 Mac，内容同样端到端加密，见[远程访问](remote-access.md#用-tailscale-直连)。

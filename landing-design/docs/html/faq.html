@@ -53,34 +53,55 @@
 </ul>
 <p>Agent 产出的代码和文档归你，不受 AGPL 约束。如果你打算修改 Vibench 后对外分发或作为服务提供，又不愿按 AGPL 公开修改，或者公司政策不允许使用 AGPL 软件，需要另谈商业授权，见仓库里的 <code>COMMERCIAL.md</code>。</p>
 <h3 id="我的电脑能用吗windowslinux-和-intel-芯片的-mac-呢">我的电脑能用吗？Windows、Linux 和 Intel 芯片的 Mac 呢？</h3>
-<p>目前只支持 Apple Silicon 芯片的 Mac。</p>
+<p>Vibench 要装在一台 Apple Silicon 芯片的 Mac 上，这台叫主机。Linux 机器和 Intel 芯片的 Mac 不能当主机，但可以作为<a href="/docs/glossary#主机设备">设备</a>接入它，让 Agent 在上面干活。这两种设备目前还在试用。</p>
 <table>
 <thead>
 <tr>
-<th>你的设备</th>
-<th>能不能用</th>
+<th>你的电脑</th>
+<th>能装 Vibench 吗</th>
+<th>能作为设备接入吗</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>Apple Silicon 芯片的 Mac，macOS 15 或更新</td>
 <td>能</td>
+<td>能</td>
 </tr>
 <tr>
 <td>Apple Silicon 芯片的 Mac，系统比 macOS 15 旧</td>
 <td>先升级系统</td>
+<td>先升级系统</td>
 </tr>
 <tr>
-<td>Intel 芯片的 Mac</td>
-<td>不支持</td>
+<td>Intel 芯片的 Mac，macOS 15 或更新</td>
+<td>不能</td>
+<td>能，试用</td>
 </tr>
 <tr>
-<td>Windows、Linux</td>
-<td>不支持</td>
+<td>Intel 芯片的 Mac，系统比 macOS 15 旧</td>
+<td>不能</td>
+<td>先升级系统</td>
+</tr>
+<tr>
+<td>Linux</td>
+<td>不能</td>
+<td>能，试用</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>不能</td>
+<td>不能</td>
 </tr>
 </tbody>
 </table>
-<p>不确定是哪种芯片的话，点屏幕左上角苹果菜单里的「关于本机」：显示「芯片」且为 Apple M 系列（如 M1、M2、M3、M4）的就是 Apple Silicon；显示「处理器」且写着 Intel 的就不支持。</p>
+<p>「试用」表示还没有在真实环境里完整测过，目前只测到这里：</p>
+<ul>
+<li><strong>Linux</strong>：在 x86_64 的 Ubuntu 24.04 上测过安装、后台运行和自动升级，还没有跑过真实的 Agent 会话。arm64 的程序只编译过，没有在真机上运行过。</li>
+<li><strong>Intel 芯片的 Mac</strong>：在 Apple Silicon 芯片的 Mac 上用 Rosetta 测过安装、真实的 Claude 会话和自动升级，还没有在真的 Intel Mac 上装过。</li>
+</ul>
+<p>接入前要准备什么、具体怎么做，见<a href="https://github.com/reorx/vibench/blob/master/kb/docs/multi-device.md">把另一台设备接入 Vibench</a>。</p>
+<p>不确定是哪种芯片的话，点屏幕左上角苹果菜单里的「关于本机」：显示「芯片」且为 Apple M 系列（如 M1、M2、M3、M4）的就是 Apple Silicon；显示「处理器」且写着 Intel 的，不能安装 Vibench，系统是 macOS 15 或更新时可以作为设备接入（试用）。</p>
 <p>另外，还需要至少用订阅登录一家 Agent：Claude Code、Codex 或 Antigravity 任意一家都行。</p>
 <p>安装命令会先检查芯片和系统版本，不符合就直接提示并停下，不会装到一半。至于手机，它只是通过网页连回你的 Mac，见<a href="/docs/phone">在手机上用</a>。</p>
 <p>准备好了就看<a href="/docs/install">安装</a>。</p>
@@ -109,11 +130,12 @@
 <p>每一项去哪、带什么、能不能关，逐条列在<a href="/docs/privacy">隐私与数据</a>里。</p>
 <h3 id="装了-vibench会对电脑和现有的-agent-配置有什么影响">装了 Vibench，会对电脑和现有的 Agent 配置有什么影响？</h3>
 <p>不会改动你现有的 Agent 配置。Vibench 不安装 hooks，也不碰 Claude Code、Codex、Antigravity 各自的配置文件。它的运行方式和你平时在终端里启动 Agent 差不多：直接调用你电脑上装好的程序，只在 Vibench 启动的会话里附带一些选项（比如用哪个模型、怎样接入 Coordinator）。这些选项只对 Vibench 启动的会话生效，你在终端里平时开的会话不受影响。</p>
-<p>不过，有三件事会和平时不一样：</p>
+<p>不过，有四件事会和平时不一样：</p>
 <ul>
 <li><strong>额度是共用的</strong>：Vibench 里的 Agent 用的就是你现有的订阅，它们消耗得多，你自己可用的额度就少。</li>
 <li><strong>你的个人设置同样会生效</strong>：干活的 Worker 会带着你的 <code>CLAUDE.md</code>、skill、MCP 和 hooks 运行。比如你配过「完成时发通知」这类 hook，在 Vibench 的会话里也会触发。</li>
 <li><strong>Agent 不会每一步停下来问你</strong>：不管你在终端里习惯哪种权限模式，Vibench 启动的会话都是放手让它做，详见<a href="/docs/privacy#agent-在你的-mac-上能做什么">隐私与数据</a>。</li>
+<li><strong>限制会话里的 <code>pkill</code>、<code>killall</code></strong>：在 Vibench 的会话里运行这两个命令时，如果匹配到不是本会话启动的进程，整条命令会被拦下，避免写错参数误停你 Mac 上的其他程序和会话。你自己的终端不受影响。</li>
 </ul>
 <p>至于电脑本身，Vibench 会装在 <code>~/.vibench</code>，注册两个登录后自动启动的后台服务，并在终端配置里加上它的命令路径。完整清单和卸载方式见<a href="/docs/uninstall">卸载与数据位置</a>。</p>
 <h2 id="用起来">用起来</h2>

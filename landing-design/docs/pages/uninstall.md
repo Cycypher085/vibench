@@ -23,7 +23,7 @@ group: 查阅
 **关于官方中转名额与多设备**：
 
 - 删除这台 Mac 的主机身份后，手机和其他设备都必须重新配对。**本地卸载不会释放官方中转名额。** 这台 Mac 可以用原准入码重新加入。如果仍在用旧版，请先升级并连上中转一次再卸载。换机或中转未认出原机时，请用申请邮箱联系 `vibench-support@intake.llc`，由维护者撤销旧主机资格后再发新码（请勿在邮件中附上准入码）。
-- 如果只卸载一台独立子设备，彻底卸载只清理这台子设备本机的安装；主机上的设备记录、授权和副本仍需在主机侧另行处理。
+- 如果只卸载一台独立子设备，彻底卸载只清理这台子设备本机的安装；主机上的设备记录、授权和副本仍需在主机侧另行处理。Linux 机器和 Intel 芯片的 Mac（试用）上不能运行 `vibench uninstall`；卸载时请手动停掉后台服务，再删除服务文件和安装目录。停止命令和文件位置见[把另一台设备接入 Vibench]({repo}/blob/master/kb/docs/multi-device.md)。
 
 ## 三种卸载怎么选
 
@@ -100,13 +100,13 @@ Vibench 的绝大多数文件集中在安装根目录内——默认是 `~/.vibe
 
 ### 默认安装目录内（默认 `~/.vibench`）
 
-<!-- 事实：deploy/release/install.sh、packages/home/src/index.ts、apps/server/src/domain/storage.ts、apps/server/src/relay/identity.ts、apps/dispatcher/src/config.ts -->
+<!-- 事实：deploy/release/install.sh、packages/home/src/index.ts、apps/server/src/domain/storage.ts、apps/server/src/relay/identity.ts、apps/dispatcher/src/config.ts、apps/dispatcher/src/agents/{priority,kill-guard}.ts、apps/cli/src/admin/devices.ts -->
 | 位置 | 产生条件与内容 | 彻底卸载处理 |
 |---|---|---|
-| `bin/`、`versions/`、`current`、`previous`、`Vibench.app` | 两个命令二进制与 `.version` 版本文件、已安装各版、版本切换软链接，以及后台应用身份（只安装未完成设置时可能没有 `Vibench.app`） | 删除；目录内软链接只删链接本身 |
+| `bin/`、`versions/`、`current`、`previous`、`Vibench.app` | 两个命令二进制与 `.version` 版本文件、已安装各版、版本切换软链接，以及后台应用身份（只安装未完成设置时可能没有 `Vibench.app`）。用自己构建的安装包升级时，还可能有 `device-binaries/`，里面存放其他平台设备的程序 | 删除；目录内软链接只删链接本身 |
 | `config.toml`、`dispatcher.toml`、`run/`、`logs/` | 主机与设备设置、密钥、设备配对令牌、升级与启动状态、锁文件、服务与 launchd 日志、升级日志 | 删除（普通卸载会先把 `config.toml` 复制到 `backups/uninstall-<时间>/config.toml`，并保留 `dispatcher.toml`） |
 | `data/vibench.sqlite`、`dispatcher/<设备>@<地址>/sessions.sqlite` | 业务库（项目、账号、Issue、Coordinator、会话副本、附件与产物）与设备库（会话和事件），含 SQLite `-wal`/`-shm` 辅助文件和迁移副本 | 删除本机副本；其他机器上的库不受影响 |
-| `dispatcher/<设备>@<地址>/shells/` | 用 Claude Code 运行会话时生成的小脚本，让会话里的命令以较低的优先级运行，不拖慢你自己的操作 | 删除 |
+| `dispatcher/<设备>@<地址>/` 下的 `shells/`、`guards/` | 会话用的小脚本。`shells/` 在用 Claude Code 运行会话时生成，让会话里的命令以较低的优先级运行，不拖慢你自己的操作；`guards/` 会在会话里的 `pkill`、`killall` 匹配到非本会话启动的进程时拦下命令，避免误停其他程序和会话 | 删除 |
 | `relay/`、`backups/` | 中转注册信息、主机密钥、直连记录、控制 socket，以及升级快照、身份或配置备份 | 全部删除；外接盘、离机备份和中转侧记录保留 |
 | `worktrees/`、`issues/`、`coordinators/`、`attachments/` | 项目工作副本、下载的 plan、隔离工作目录和投递的文件 | 确认后删除；原项目、分支、目录外 worktree 和仓库中的登记保留，建议事前在项目里核对处理，不自动全仓库 prune |
 | `ssh/`、`ssh-gate/`、`agy/`、`agy-agents/` | 多设备专用 SSH 密钥、连接配置、授权策略与钩子，以及 Antigravity 附加配置和会话目录 | 删除目录内文件；不动外部 Agent 自己的配置 |

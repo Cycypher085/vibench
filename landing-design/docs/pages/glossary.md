@@ -109,8 +109,8 @@ Vibench 的首页，把所有项目里「等你处理」的事、正在做的 Co
 ## 设备和连接
 
 ### 主机、设备
-<!-- 事实：设备是一台运行 Vibench 后台服务的 Mac；主机是装了 Vibench、你登录的那台（kb/docs/glossary.md「容易混的词」设备、主设备、主机；只写用户需要的一层，不讲后台程序各自的名字） -->
-主机是装了 Vibench、你登录的那台 Mac；设备是一台运行 Vibench 后台服务的 Mac（单台 Mac 使用时指的就是同一台）。从右上角菜单进「设备」可以查看状态和系统授权。
+<!-- 事实：设备是一台运行 Vibench 后台服务的机器，Mac 或 Linux（试用，kb/docs/multi-device.md）；主机是装了 Vibench、你登录的那台 Mac（kb/docs/glossary.md「容易混的词」设备、主设备、主机；只写用户需要的一层，不讲后台程序各自的名字） -->
+主机是装了 Vibench、你登录的那台 Mac；设备是一台运行 Vibench 后台服务的机器，可以是 Mac，也可以是 Linux 机器（Intel 芯片的 Mac 和 Linux 目前还在试用）。只用一台 Mac 时，主机和设备就是同一台。从右上角菜单进「设备」可以查看状态，Mac 还可以查看系统授权。
 
 ### 账号
 <!-- 事实：vibench setup 第 1 步在终端里设，存在这台 Mac 的库里，一台 Mac 一个账号（apps/cli/src/admin/setup.ts 的 account；apps/server/src/auth/service.ts 的 setUserHash；facts: C-setup-1、P4） -->

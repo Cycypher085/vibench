@@ -56,13 +56,17 @@
 <h3 id="task">Task</h3>
 <p>能交给 Worker 的一件具体工作，编号 <code>T1</code>、<code>T2</code>……，建好以后内容不改，要改就另建一个。列表、五种状态和详情页说明见<a href="/docs/coordinator-ui#tasks任务清单">Coordinator 界面 · Tasks</a>。</p>
 <h3 id="提问答题面板">提问、答题面板</h3>
-<p>Coordinator 要你定夺的事，编号 <code>Q1</code>、<code>Q2</code>……，会攒成一组一次问完；答题面板是你集中回答这组问题的地方。提问条和答题面板的用法见<a href="/docs/coordinator-ui#提问条与答题面板">Coordinator 界面 · 提问条与答题面板</a>。</p>
+<p>Coordinator 要你定夺的事，编号 <code>Q1</code>、<code>Q2</code>……，会攒成一组一次问完；答题面板是你集中回答这组问题的地方。问过的问题都列在左栏的 <code>Questions</code> 里，答完以后也能回来看。提问条和答题面板的用法见<a href="/docs/coordinator-ui#提问条与答题面板">Coordinator 界面 · 提问条与答题面板</a>。</p>
 <h3 id="decision决定">Decision（决定）</h3>
 <p>已经定下来、之后要照着做的决定，编号 <code>D1</code>、<code>D2</code>……，见<a href="/docs/coordinator-ui#decisions决定">Coordinator 界面 · Decisions</a>。</p>
 <h3 id="flag提请注意的事">Flag（提请注意的事）</h3>
 <p>Coordinator 觉得你迟早要知道的事，或者只能由你动手做的操作，编号 <code>F1</code>、<code>F2</code>……，挡着工作的会标出来。详情和阻塞显示见<a href="/docs/coordinator-ui#flags提请注意的事">Coordinator 界面 · Flags</a>。</p>
 <h3 id="artifact">Artifact</h3>
 <p>Worker 交上来给你看的文件（方案、报告、设计稿、截图等），编号带版本（如 <code>A3-1</code>），交了就不改，再交就是下一版。分组和文件查看器见<a href="/docs/coordinator-ui#artifacts交上来的文件">Coordinator 界面 · Artifacts</a>。</p>
+<h3 id="审阅lgtm搁置">审阅、LGTM、搁置</h3>
+<p>Coordinator 请你看一份文件，等你表态。<code>LGTM</code>（Looks Good To Me）表示同意，可以照着做；也可以写意见让它改；「搁置」表示先不看，不算同意，等这份文件的工作会先停着。见<a href="/docs/coordinator-ui#审阅文件">Coordinator 界面 · 审阅文件</a>。</p>
+<h3 id="验收页">验收页</h3>
+<p>Worker 做完一件你能看到效果的 Task 后交的一页说明：现在有什么不同，哪些没做到、没验到，哪些要你看。见<a href="/docs/coordinator-ui#验收页">Coordinator 界面 · 验收页</a>。</p>
 <h3 id="status现状">Status（现状）</h3>
 <p>这个 Coordinator 的目标、当前进展和下一步，由 Coordinator 维护，位于左栏最上方。见<a href="/docs/coordinator-ui#status现状">Coordinator 界面 · Status</a>。</p>
 <h3 id="时间线">时间线</h3>
@@ -84,13 +88,13 @@
 <p>轻量的记录：突然想到的事可以在首页开工框按 <code>⌘↵</code> 先记下来，以后再挑一条开工；Coordinator 在工作过程中也会自己建 Issue、写评论。</p>
 <h2 id="设备和连接">设备和连接</h2>
 <h3 id="主机设备">主机、设备</h3>
-<p>主机是装了 Vibench、你登录的那台 Mac；设备是一台运行 Vibench 后台服务的 Mac（单台 Mac 使用时指的就是同一台）。从右上角菜单进「设备」可以查看状态和系统授权。</p>
+<p>主机是装了 Vibench、你登录的那台 Mac；设备是一台运行 Vibench 后台服务的机器，可以是 Mac，也可以是 Linux 机器（Intel 芯片的 Mac 和 Linux 目前还在试用）。只用一台 Mac 时，主机和设备就是同一台。从右上角菜单进「设备」可以查看状态，Mac 还可以查看系统授权。</p>
 <h3 id="账号">账号</h3>
-<p>登录 Vibench 网页用的用户名和密码，安装时在 Mac 的终端里设。它只保存在那台 Mac 上，一台 Mac 一个账号，不是云端账号，换一台 Mac 要另设一组。忘了可以在终端里重设，见<a href="/docs/troubleshooting#忘了用户名或密码">忘了用户名或密码</a>。</p>
+<p>登录 Vibench 网页用的用户名和密码，安装时在 Mac 的终端里设。它只保存在那台 Mac 上，一台 Mac 一个账号，不是云端账号，换一台 Mac 要另设一组。忘了可以在终端里查用户名、重设密码，见<a href="/docs/troubleshooting#忘了用户名或密码">忘了用户名或密码</a>。</p>
 <h3 id="中转">中转</h3>
 <p><code>relay.vibench.dev</code>，手机连回 Mac 时经过的服务器。它只原样转发端到端加密后的数据，看不到内容，详见<a href="/docs/privacy#中转看得到什么">隐私与数据</a>。</p>
 <h3 id="准入码">准入码</h3>
-<p>Vibench 1.2.6 中让 Mac 加入官方中转的凭证，首次使用须在 7 天内。在<a href="/survey">调查页</a>填写调查、勾选同意说明并留下邮箱后，系统会安排向该邮箱发送与邮箱绑定的准入码（也请留意垃圾邮件）；拿到后在 Mac 设置向导第 4 步或「登录与通知 → 连接新设备」里粘贴加入（或在终端运行 <code>vibench relay join</code>）。一个邮箱限一台主机，仅限本人使用；请保密、不要转发。同一台 Mac 可用原码重新加入，取代旧登记，不另占名额。已加入的主机重连时无需填码，换机需联系维护者撤旧再发，手机另行扫码配对。详见<a href="/docs/phone">在手机上用</a>。</p>
+<p>Vibench 1.3.1 中让 Mac 加入官方中转的凭证，首次使用须在 7 天内。在<a href="/survey">调查页</a>填写调查、勾选同意说明并留下邮箱后，系统会安排向该邮箱发送与邮箱绑定的准入码（也请留意垃圾邮件）；拿到后在 Mac 设置向导第 4 步或「登录与通知 → 连接新设备」里粘贴加入（或在终端运行 <code>vibench relay join</code>）。一个邮箱限一台主机，仅限本人使用；请保密、不要转发。同一台 Mac 可用原码重新加入，取代旧登记，不另占名额。已加入的主机重连时无需填码，换机需联系维护者撤旧再发，手机另行扫码配对。详见<a href="/docs/phone">在手机上用</a>。</p>
 <h3 id="排队">排队</h3>
 <p>官方中转满额时，调查页收到的申请和遇满的有效准入码会进入同一条队列。前 300 位申请者在第一枚准入码的 7 天内优先递补，之后按先后。轮到时发邮件，名额为你保留 48 小时。在调查页「查看申请」里验证邮箱可以看到名次。详见<a href="/docs/phone">在手机上用</a>。</p>
 <h3 id="邀请码">邀请码</h3>
@@ -130,6 +134,8 @@
 <a href="#decision决定" class="sub">Decision（决定）</a>
 <a href="#flag提请注意的事" class="sub">Flag（提请注意的事）</a>
 <a href="#artifact" class="sub">Artifact</a>
+<a href="#审阅lgtm搁置" class="sub">审阅、LGTM、搁置</a>
+<a href="#验收页" class="sub">验收页</a>
 <a href="#status现状" class="sub">Status（现状）</a>
 <a href="#时间线" class="sub">时间线</a>
 <a href="#recap" class="sub">Recap</a>

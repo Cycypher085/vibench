@@ -50,7 +50,7 @@
 <h2 id="它会怎么做">它会怎么做</h2>
 <p>进了工作页，桌面端分成三栏：</p>
 <ul>
-<li><strong>左栏</strong>：单独记着这件事的结构化信息，包含 <code>Status</code>、<code>Flags</code>、<code>Tasks</code>、<code>Artifacts</code>、<code>Decisions</code> 五个面板（<code>Status</code> 在最前、<code>Decisions</code> 在最后，有未关闭的 Flag 时 <code>Flags</code> 排在第二）。</li>
+<li><strong>左栏</strong>：单独记着这件事的结构化信息，最多包含 <code>Status</code>、<code>Flags</code>、<code>Questions</code>、<code>Tasks</code>、<code>Artifacts</code>、<code>Decisions</code> 六个面板（<code>Status</code> 在最前、<code>Decisions</code> 在最后，有未关闭的 Flag 时 <code>Flags</code> 排在第二，有了提问才有 <code>Questions</code>）。</li>
 <li><strong>中间</strong>：时间线，按先后记着你说的话、Coordinator 做的每个动作，以及 Worker 交回来的结果。</li>
 <li><strong>右栏</strong>：<code>Workers</code>，列出正在干活或待命的各个 Worker。</li>
 </ul>
@@ -60,10 +60,13 @@
 <h2 id="它问你时">它问你时</h2>
 <p>需要你定夺的事会攒成一组题一起发过来。你会在这三个地方看到：首页的「等你处理」、时间线上的「Coordinator 问了 N 个问题」（带「去回答」按钮），以及输入框上方的提问条（Coordinator 自己提问时显示「Coordinator 问：」或「Coordinator 问了 N 个问题：」加第一题；代某个 Worker 提问时，开头显示的是那个 Worker 的名字）；在手机上配对并在「登录与通知」页点「在这台设备上接收通知」打开通知后（iPhone 需使用主屏幕 App），手机也会收到通知（见<a href="/docs/phone">在手机上用</a>）。</p>
 <p>点「去回答」打开答题面板：相关的方案和设计稿就摆在题目旁边，边看边想。选中选项不会马上发出，可以逐题答完，拿不准的可以先点「跳过这题」（提交后 Coordinator 会看到「没回答」）。选完或跳过最后一题会自动进入核对页并出现「提交」，中途想提前看核对页也可以点「核对答案」，核对无误后点「提交」。如果有整段补充意见，也可以直接在输入框里说。</p>
+<h2 id="它请你审阅文件时">它请你审阅文件时</h2>
+<p>方案、设计稿这类要你同意才往下做的文件，Coordinator 会请你审阅。从首页的「等你处理」、时间线上的「Coordinator 请你审阅 N 个文件」、输入框上方的「需要你审阅」或手机通知，都能打开。</p>
+<p>看完以后选一个：同意就点「LGTM」；想改就点「写意见」，Markdown 文件还可以选中一段正文，只针对那一段写；现在没空看就点「搁置」，等它的工作会先停着，别的照常进行。选好后点「Send」才会发给 Coordinator；一次请你看几个文件时，可以逐份处理完再一次发。详见<a href="/docs/coordinator-ui#审阅文件">Coordinator 界面 · 审阅文件</a>。</p>
 <h2 id="想插手某个-worker">想插手某个 Worker</h2>
 <p>平时只跟 Coordinator 对话就行；想直接找干活的那个 Worker，有两种办法：</p>
 <ul>
-<li><strong>在输入框里 <code>@</code> 它</strong>：输入框提示「对 Coordinator 说，或用 @名字 对某个 Worker 说」，<code>@</code> 它的名字就能直接给它补一句。</li>
+<li><strong>在输入框里 <code>@</code> 它</strong>：在消息开头输入 <code>@</code>，从列出的 Worker 里选一个，后面写的话就会直接发给它。</li>
 <li><strong>接管它的会话</strong>：在右栏点开那个 Worker 看它的会话，点「接管」。接管期间它只听你的，页面会提示「你已接管，Coordinator 看不到这段对话」。聊完点「交回」：选「写总结再交回」，Coordinator 才知道你们刚才聊了什么；不需要它知道就选「直接交回」。</li>
 </ul>
 <h2 id="离开再回来">离开再回来</h2>
@@ -73,7 +76,7 @@
 <p>每个角色用什么模型写在 <code>~/.agents/coordinator.yaml</code> 里（如果项目里有 <code>.agents/coordinator.yaml</code>，会整份替换它）。想换某个角色的模型，或者改它的做事规矩，不用自己编辑文件——直接跟 Coordinator 说，它会派 Worker 去改。配置在会话开始时定下，改完只影响之后新开的会话。</p>
 <p>内置配置里 Coordinator 默认用 Claude；如果你想把 Coordinator 自己换到别家，记得先看<a href="/docs/how-it-works#为什么-coordinator-优先用-claude">为什么 Coordinator 优先用 Claude</a>。</p>
 <h2 id="做完了">做完了</h2>
-<p>一个 Coordinator 跟着一个目标走，可以跨几天。这件事做完后，点标题菜单里的 <strong>End</strong>，确认「End 这个 Coordinator？」。结束后只能看，不能再说话；以后想接着做，点 <strong>Reopen</strong> 就能恢复。新的目标，回首页开一个新的 Coordinator。</p>
+<p>一个 Coordinator 跟着一个目标走，可以跨几天。这件事做完后，点标题菜单里的 <strong>End</strong>，确认「End 这个 Coordinator？」。结束后只能看，不能再说话；以后想接着做，点 <strong>Reopen</strong> 就能恢复。桌面端也可以直接在首页结束它：把鼠标移到对应那一行，点 <code>⋯</code> →「结束」。新的目标，回首页开一个新的 Coordinator。</p>
     </article>
     <footer><nav aria-label="翻页"><a rel="prev" href="/docs/setup"><small>上一篇</small>第一次设置</a>
 <a rel="next" href="/docs/coordinator-ui"><small>下一篇</small>Coordinator 界面</a></nav></footer>
@@ -84,6 +87,7 @@
 <a href="#一句话开工">一句话开工</a>
 <a href="#它会怎么做">它会怎么做</a>
 <a href="#它问你时">它问你时</a>
+<a href="#它请你审阅文件时">它请你审阅文件时</a>
 <a href="#想插手某个-worker">想插手某个 Worker</a>
 <a href="#离开再回来">离开再回来</a>
 <a href="#换模型改规矩">换模型、改规矩</a>

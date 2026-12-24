@@ -1,6 +1,16 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -40,6 +50,8 @@ beforeAll(() => {
   mkdirSync(join(tools, 'getent'));
   for (const [name, body] of Object.entries(TOOLS)) writeFileSync(join(tools, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   writeFileSync(join(tools, 'getent/getent'), '#!/bin/sh\n', { mode: 0o755 });
+  // With this one the script gets as far as looking for its tools without /usr/bin on its PATH.
+  symlinkSync('/usr/bin/awk', join(tools, 'awk'));
 });
 afterAll(() => rmSync(tools, { recursive: true, force: true }));
 
@@ -331,10 +343,11 @@ describe('安装脚本，Linux：不满足要求时在建目录之前退出', ()
 
   it('缺必需的工具：列出缺哪些', async () => {
     const { script } = await host({ local: BOTH });
-    const linux = machine(script, {}, `${tools}:/usr/bin:/bin`);
+    // Not /usr/bin: a real Linux machine has getent and the others there, and then nothing is missing.
+    const linux = machine(script, {}, tools);
     const result = await linux.run('ABCD-EFGH');
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('missing here: getent\n');
+    expect(result.stderr).toContain('missing here: git rsync getent\n');
     expect(existsSync(linux.root)).toBe(false);
   });
 

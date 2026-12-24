@@ -117,13 +117,31 @@ vibench direct on
 <p>在运行 Vibench 的 Mac 上，如果配置了 Portless，优先打开安装时显示的 <code>https://名称.localhost</code>，用密码登录。这里不用准入码，「连接」页显示「本机入口」，没有中转和直连可选。</p>
 <p>也可以用 Chrome 打开 <code>http://localhost:4638</code> 或 <code>http://127.0.0.1:4638</code>，用密码登录。改过端口就换成实际端口。Safari 在本机 HTTP 地址上无法保存带 <code>Secure</code> 标记的登录 cookie。</p>
 <h2 id="为什么不推荐用局域网-ip">为什么不推荐用局域网 IP</h2>
-<p>当前稳定版的网页入口只监听本机。即使连着同一个 Wi-Fi，也不能把 <code>localhost</code> 换成 Mac 的局域网 IP 来访问。</p>
+<p>网页入口默认只监听本机。没有开启局域网入口时，即使连着同一个 Wi-Fi，也不能把 <code>localhost</code> 换成 Mac 的局域网 IP 来访问。</p>
 <p>用局域网 IP 通过明文 HTTP 访问，能监听这段网络流量的人就能看到密码、登录 cookie 和页面内容。检查请求里的主机名也挡不住拿到密码的人。</p>
 <p>拿到登录凭证的人可以让 Agent 在你的 Mac 上运行命令，还可以配对新设备、保存 Claude API Key。Agent 能访问哪些系统资源，取决于你给 Vibench 的<a href="/docs/privacy#agent-在你的-mac-上能做什么">系统授权</a>。</p>
 <p>浏览器不把 <code>http://192.168.1.10</code> 这样的地址当作安全上下文，无法接收推送通知、安装主屏幕 App，复制内容也可能要手动操作。需要这些功能，建议用托管网页。</p>
+<h3 id="仍然要用时怎么开启">仍然要用时怎么开启</h3>
+<p>只在你信任的网络里开启。先在 Mac 的「系统设置 → 网络」里选正在用的 Wi-Fi 或以太网，点「详细信息…」查看 IP 地址。把下面的 <code>192.168.1.20</code> 换成这个地址，在终端依次运行：</p>
+<pre><code class="language-sh">vibench config set server.web_bind 192.168.1.20
+vibench service restart server
+vibench status
+</code></pre>
+<p>第一条命令会提醒明文 HTTP 的风险，输入 <code>y</code> 确认。等状态里的「局域网入口」显示监听的地址，就可以在同一网络的其他设备上打开它，例如 <code>http://192.168.1.20:4638</code>，用 Vibench 的用户名和密码登录。如果打不开，macOS 防火墙可能拦住了传入连接。</p>
+<p>这里只能填 Mac 自己的一个局域网或 Tailscale IPv4 地址，不能填 <code>0.0.0.0</code>、公网地址或 IPv6 地址。不要在路由器上把端口映射到公网。从公网 IP 或域名打开，包括用 DDNS 和内网穿透，都会被拒绝。</p>
+<p>准入码也会明文经过局域网，建议在 Mac 本机网页里填。</p>
+<h3 id="ip-变了怎么办">IP 变了怎么办</h3>
+<p>Mac 换了网络，或路由器给它分配了新的 IP，原来的地址就打不开了。查到新的 IP，重新运行上面三条命令。不想每次都改，可以在路由器上给这台 Mac 固定 IP，路由器里常叫「DHCP 保留」或「静态地址分配」。</p>
+<p>如果状态显示「没有监听上」和 <code>EADDRNOTAVAIL</code>，说明 Mac 现在没有你设置的那个 IP。Mac 本机网页照常能用，Vibench 每 10 秒重试一次，这个 IP 恢复后会自动开启。</p>
+<h3 id="关闭局域网入口">关闭局域网入口</h3>
+<p>在 Mac 的终端依次运行：</p>
+<pre><code class="language-sh">vibench config unset server.web_bind
+vibench service restart server
+</code></pre>
+<p>如果怀疑密码已经泄露，关闭后再<a href="/docs/troubleshooting#忘了用户名或密码">重设密码</a>，已有的登录会全部退出。</p>
 <h2 id="其他办法">其他办法</h2>
 <h3 id="在另一台电脑上用-ssh-转发">在另一台电脑上用 SSH 转发</h3>
-<p>这个办法不用加入中转，只适合电脑。网页内容经 SSH 加密传输，浏览器打开的是 <code>localhost</code>，没有上面局域网 IP 的安全上下文限制。</p>
+<p>这个办法不用加入中转，也不用开启局域网入口，只适合电脑。网页内容经 SSH 加密传输，浏览器打开的是 <code>localhost</code>，没有上面局域网 IP 的安全上下文限制。</p>
 <p>在运行 Vibench 的 Mac 上打开「系统设置 → 通用 → 共享 → 远程登录」，确认「允许访问」里有你的 macOS 账户。然后在另一台电脑的终端运行下面的命令，把 <code>用户名</code> 换成这个 macOS 账户的名称（不是 Vibench 的用户名），把 <code>192.168.1.20</code> 换成 Mac 的 IP。两边都在用 Tailscale 时，也可以填 Mac 的 Tailscale IP。</p>
 <pre><code class="language-sh">ssh -N -L 4638:127.0.0.1:4638 用户名@192.168.1.20
 </code></pre>
@@ -145,6 +163,9 @@ vibench direct on
 <a href="#查看状态或关闭直连" class="sub">查看状态或关闭直连</a>
 <a href="#在-mac-本机打开">在 Mac 本机打开</a>
 <a href="#为什么不推荐用局域网-ip">为什么不推荐用局域网 IP</a>
+<a href="#仍然要用时怎么开启" class="sub">仍然要用时怎么开启</a>
+<a href="#ip-变了怎么办" class="sub">IP 变了怎么办</a>
+<a href="#关闭局域网入口" class="sub">关闭局域网入口</a>
 <a href="#其他办法">其他办法</a>
 <a href="#在另一台电脑上用-ssh-转发" class="sub">在另一台电脑上用 SSH 转发</a>
   </nav>
