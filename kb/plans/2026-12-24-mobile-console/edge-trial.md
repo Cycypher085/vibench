@@ -1,0 +1,97 @@
+# 公网中转与手机工作台联调
+
+2026-12-25 · 试验 · 承接[回环验证](lab.md)，基线 `fccfe4e`。仅使用用户批准的独立测试资源与合成数据。未部署到原站点，未授权任何人接入日常工作环境。测试分支上的 Pages 项目以 lab 作为自己的默认分支。Cloudflare 将这些测试部署显示为 production。
+
+## 结果与限制
+
+| 检查 | 观察 |
+| --- | --- |
+| 隔离 | 新建 1 个 Worker、1 个 SQLite DO 命名空间、2 个 Direct Upload Pages 项目。测试主站发布三版，沙箱一版。未更改已有 Worker、Pages、域名、订阅和权限。 |
+| 分站 | app 的 /、/build.json、/sw.js 与构建文件一致，独立沙箱 /frame.html 经 308 到 200，正文一致。两站响应头 CSP 独立。主站禁止 eval，沙箱不能联网。 |
+| WebKit | 390 × 844，模拟 Safari 与 standalone 标志。配对页宽度合适，均未打开 WebSocket。不能替代真机安装、系统通行密钥、键盘、网络切换、锁屏或后台推送测试。 |
+| WSS | 普通 HTTP 与错误 Origin 拒绝，一次性邀请和 attach 重放被拒绝。真实协议客户端跑到加密握手并传输记录。曾在静置 15.8 秒后收到控制心跳回复，未单独证明 DO 已被驱逐再唤醒。 |
+| 浏览器 | API 195 实验中 Chromium 虚拟通行密钥经真实 Pages、Worker、DO、临时 Mac Server 和两套合成适配器，完成两个目标各一次消息、委派与答复、项目和模型页、离线禁写、重载保留草稿、消息无重复及解除配对。 |
+| 异常样本 | 部分 WSS 在建连后约 3 秒异常断开。独立的三条未认证空连接中两条在约 3 秒收到 1006，一条约 5 秒收到预期 4408。不同运行出现过配对未确认、消息未确认与动作回执丢失。统计中也能看到 clientDisconnected 和 responseStreamDisconnected，原因尚未定论。通过的浏览器走查有重连，脚本在写入前等待连接稳定至少 3.8 秒，产品未强制等待。 |
+| 费用 | 用户已确认 Workers Free。未开付费、购买资源或绑定现有域名。账户订阅 API 无 Billing Read。请求数、断线次数、SQLite 行操作与账单口径不同，不能据此声称已验证零增量账单。 |
+
+## API 195 与重连
+
+Tunnel 仍为 1。`GET /api/companion/snapshot` 增加可选字段 `confirmedActions`，最多 32 个 UUID。仅包含当前设备和会话代次已确认接受的操作。取消请求被接受后仍需看任务是否到达终态。缺省为空，未知不能算成功。旧版适配器仍可提供快照，Web 与 Server 需同步升级。
+
+```json
+{"confirmedActions":["5d164311-d5aa-41f2-bae1-6e82f6ae11a0"]}
+```
+
+客户端以请求号与原目标核对，重连时按可见页重读。发送文字或委派任务以同号 run 为证据，只清除对应输入框中未再编辑的原文。答复或取消只认同号确认记录。问题消失可能是其他设备处理，不能单独用来解锁。查不到时保留人工核对，绝不自动重送。咨询记录进程内有效。假 Server 保留无确认字段的兼容样本，合成适配器返回成功记录。
+
+## 复现顺序
+
+仅在获准的隔离环境执行。参考[回环文档](lab.md)创建私有 LAB 和临时项目，保证 `VIBENCH_EDGE_LAB` 与 `VIBENCH_MOBILE_DIR` 属当前用户且均为 0700，全程 umask 077。保留两台站点的真实独立来源，不使用通配符。每次试验使用不同的十位小写十六进制后缀。不能接入真实项目、模型、个人素材或已有配对。
+
+1. 在获准的账号新建两个无 Git 自动发布的测试项目。主站 `vb-mobile-后缀.pages.dev`、沙箱 `vb-frame-后缀.pages.dev`。Worker 名 `vb-relay-后缀`，WSS 为该 Worker 在自己 workers.dev 子域的 /ws。仅为该新 Worker 启用 workers.dev，关闭预览与正文日志。使用 `apps/relay/edge/wrangler.jsonc` 的模块、迁移和绑定，部署前覆盖名称并确认无同名资源。不要修改账户级子域。
+2. 在可信本机一次性生成 32 字节随机值，按 base64url 无填充编码并加 `ri_` 前缀，以 0600 写入实验目录的 invite 文件。`INVITE_HASH` 只传 `vibench-relay:invite:v1`、空字节和完整邀请串的 SHA-256 十六进制摘要。`INVITE_UNTIL` 和 `LAB_UNTIL` 分别为邀请和试验结束的 Unix 毫秒时间字符串。本次邀请 20 分钟，实验 27 小时。`WEB_ORIGIN` 只填主站源。未设置 LAB_UNTIL 会沿用回环策略，云测必须设置。
+3. 设置 `VIBENCH_SYNTHETIC_EDGE` 为上述后缀。`VIBENCH_WEB_ORIGIN`、`VIBENCH_SANDBOX_ORIGIN`、`VIBENCH_RELAY_URL` 为对应 HTTPS 与 WSS 地址，`VIBENCH_DIRECT_ORIGINS` 为空，`VIBENCH_BUILD_ID` 每版不同，`VITE_COMPANION=1`。同回环文档 build:hosted 和 pages-package 拆包，主站和沙箱单独发布。只上传清单内文件和所属站点的 _headers。核验 Pages 版本标记后再配对。
+4. 仅在 Mac 需要且已信任该代理时设置 `VIBENCH_MOBILE_RELAY_PROXY`，格式为 `http://127.0.0.1:端口`。只影响显式移动实例的 WSS 注册、控制和数据连接，TLS 验证保持开启。测试浏览器可使用同一个代理。不要写入全局配置。
+5. 在仓库根部执行下列命令。合成分支强制改用全新的测试套接字。预检只看未配对状态。完整验收使用临时私有目录内的一次性链接，需安装该工作区对应的 Chromium 和 WebKit。不要把测试链接发给用户或放进日志。
+
+```sh
+node apps/web/build/pages-trial.mjs --preflight
+node apps/server/test/support/edge-trial.mjs --join
+pnpm --dir apps/server test test/mobile-lab.test.ts
+# 另一个同环境终端，在 ready 1 后
+node apps/web/build/pages-trial.mjs 1
+touch "$VIBENCH_EDGE_LAB/end"
+```
+
+6. 使用全新的实验时段单测空闲。确认合成 Server 已退出，设置 `VIBENCH_LAB_UNTIL` 等于 Worker 的 LAB_UNTIL，剩余时间需超过 24 小时。运行 `node apps/server/test/support/edge-trial.mjs --idle`。只保持控制连接和 20 秒一次的心跳，无监听端口、无消息正文、无真实 Agent。若需提前停止，创建 `$VIBENCH_EDGE_LAB/stop-idle`。观测写入同目录 idle.json，包含起止、最近采样、断线、计时缺口与收发数量。到达 24 小时、4,320 次发送、64 次连接尝试、收到设备连接或拒绝时停止。机器休眠或进程被终止会影响覆盖，不能仅凭墙钟认定通过。
+
+## 实测与复查
+
+通过 Cloudflare 连接器部署并读取 GraphQL，无需把用户密钥写入本地项目。时间窗口用 UTC，左闭右开。空闲探针从 2026-12-24 16:09:26 开始，最多 24 小时。云端入口在 2026-12-25 18:20:13 失效。前端静态站点不会随入口自动删除。
+
+| 2026-12-24 UTC | Worker 请求 | DO 调用 / 错误 | DO 时长 GB-s | SQLite 读 / 写行 | DO 出站消息 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 测试资源 15:00 到 16:40，含多轮失败、重试、空闲 | 107 | 1,429 / 54 | 0.4611 | 3,617 / 1,240 | 1,194 |
+| 其中空闲 16:10 到 16:40 | 无新完成记录 | 131 / 0 | 0.0791 | 270 / 90 | 90 |
+
+- 首行 DO 的 54 个错误均属于断线，50 个 clientDisconnected、4 个 responseStreamDisconnected。未观察到 CPU、内存超限或致命内部错误。Worker 对同一时段报 0 个 errors，但 status 有 75 次客户端断开、2 次响应流断开。两个层级不能相加。关页、故意断网和异常中断都可能影响这些计数。仍需在不同网络和真机验证短连接。
+- 当日 00:00 到 16:40 的账户聚合请求、DO 时长、SQLite 行数与测试窗口读数一致。数据会延迟，未完成的长连接不能按 0 次理解。入站消息使用休眠接口时会反映在调用统计里，平台对入站 WebSocket 消息的计费折算不会改变原始分析数。详见 [DO 分析](https://developers.cloudflare.com/durable-objects/observability/metrics-and-analytics/) 与 [计价](https://developers.cloudflare.com/durable-objects/platform/pricing/)。
+- 将这 30 分钟乘以 48，仅作单宿主持续空闲的估算，约 4,320 次写行、12,960 次读行、3.8 GB-s，写行约占 Free 每日上限 4.32%。不能外推活跃流量或替代 24 小时记录。临时 8,000 次上限会与聊天共享，不能据此给正式环境定容量。
+
+复测使用下列只读查询。变量 tag、ns、worker 分别从当前获准的测试账户、独立命名空间与脚本获取。start、end 使用带 Z 的 ISO 时间，分 UTC 日查询。不要把实际变量值提交到仓库。审查 idle.json 时检查最后更新时间、状态、断线、覆盖时间和最长采样间隔。仅依据进程存在或截止日期不能宣布完成。
+
+```graphql
+query LabUsage($tag:String!, $ns:String!, $worker:String!, $start:Time!, $end:Time!) {
+  viewer {
+    accounts(filter:{accountTag:$tag}) {
+      workersInvocationsAdaptive(limit:32, filter:{scriptName:$worker, datetime_geq:$start, datetime_lt:$end}) {
+        dimensions { status }
+        sum { requests errors }
+      }
+      durableObjectsInvocationsAdaptiveGroups(limit:32, filter:{namespaceId:$ns, datetime_geq:$start, datetime_lt:$end}) {
+        dimensions { status }
+        sum { requests errors }
+      }
+      durableObjectsPeriodicGroups(limit:1, filter:{namespaceId:$ns, datetime_geq:$start, datetime_lt:$end}) {
+        sum {
+          duration cpuTime activeTime rowsRead rowsWritten outboundWebsocketMsgCount
+          exceededCpuErrors exceededMemoryErrors fatalInternalErrors
+        }
+      }
+    }
+  }
+}
+```
+
+## 代码回归
+
+- `pnpm typecheck` 和 `pnpm api:contract --base fccfe4e` 通过。R1 已核对，假 Server 保留缺少可选字段的样本，旧 e2e 不依赖助手接口，合成测试覆盖有确认记录的分支。
+- 未配置 remoteTestHost，回退本机。`pnpm test --changed fccfe4e` 首轮有 CLI 安装、设备安装、会话环境、herdr 断开重连四项超时。分别补跑 6、35、36、22 条通过。Web 逻辑 5,081 条通过，中转 107 条通过。
+- `pnpm test:hosted --changed fccfe4e` 的登录用例首轮超时，停止该轮挂起进程。其余六个托管文件完成，构建 57 条通过。单独跑 hosted.test.ts 的 20 条通过。未将两次运行合记成首次全绿。现场见[偶发记录](../../flaky-tests.md)。
+- `pnpm test:stories` 通过 777 条，跳过 8 条。新版回环另跑浏览器配对、隔离助手实机答复、任务、离线草稿与断开清理。未在公网使用真实模型、接管项目或开放生产权限。
+
+## 限额与回滚
+
+云测每天按 UTC 最多接受 8,000 次升级及入站消息合计。到期拒绝入口，同时按闹钟清理已有连接。此上限不包括平台在处理前已计入的请求、失败请求和其他项目。2026-12-25 核对 Cloudflare 全球公开 Free 规则，币种 USD。Workers 每日 100,000 请求，DO 每日 100,000 请求、13,000 GB-s、SQLite 每日 100,000 行写。账户共享，需同时核对 [Workers](https://developers.cloudflare.com/workers/platform/pricing/)、[DO](https://developers.cloudflare.com/durable-objects/platform/pricing/) 和 [Pages](https://developers.cloudflare.com/pages/platform/limits/)。后台聚合值会滞后，需单独核对账期及平台分析。存储行统计见上表，存储总字节数另验。
+
+停用先停实验浏览器和临时 Server，结束探针并确认进程退出，再关闭该 Worker 的公开入口。过期拒绝请求不等于删除资源。按试验标识核对两个 Pages 项目与 DO，保留汇总证据后再处理测试资源，禁止批量删除或碰原项目。回滚前后端必须成对切回同一 API 版本。已使用凭据、临时配对链接、日志、截图均不入库。
