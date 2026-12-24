@@ -18,6 +18,7 @@ const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 export function inbox() {
   const generation = randomUUID(),
     threadId = randomUUID();
+  const confirmedActions: string[] = [];
   const runs: Run[] = [],
     seen = new Map<string, { digest: string; value: Promise<Response> }>();
   let owner = '',
@@ -49,7 +50,8 @@ export function inbox() {
         label: 'Codex',
         target: 'codex',
         observedAt: Date.now(),
-        revision: hash(JSON.stringify(runs)),
+        revision: hash(JSON.stringify([runs, confirmedActions])),
+        confirmedActions,
         waiting: [],
         runs,
         models: agent.models.map((m) => ({
@@ -101,6 +103,8 @@ export function inbox() {
         r.version = randomUUID();
         try {
           await agent.cancel();
+          confirmedActions.push(requestId);
+          if (confirmedActions.length > 32) confirmedActions.shift();
         } catch {
           if (active === r) r.state = 'running';
           return refuse();

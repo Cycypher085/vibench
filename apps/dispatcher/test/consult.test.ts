@@ -41,6 +41,22 @@ test('deduplicate across simultaneous calls, bind owner, refuse stale generation
   expect(n).toBe(1);
   expect((await send('messages', { ...data, text: 'other' })).status).toBe(409);
   expect((await q.handle(agent, 'b'.repeat(64), 'snapshot', {})).status).toBe(403);
+  const current = async () =>
+    (await (await send('snapshot')).json()) as { runs: Array<{ version: string }>; confirmedActions: string[] };
+  const cancel = {
+    threadId,
+    generation,
+    requestId: crypto.randomUUID(),
+    target: 'codex',
+    targetId: 'fixture',
+    kind: 'cancel',
+    version: (await current()).runs[0]!.version,
+  };
+  expect((await send('actions', { ...cancel, requestId: crypto.randomUUID(), version: 'old' })).status).toBe(409);
+  expect((await current()).confirmedActions).toEqual([]);
+  expect((await send('actions', cancel)).status).toBe(200);
+  expect((await send('actions', cancel)).status).toBe(200);
+  expect((await current()).confirmedActions).toEqual([cancel.requestId]);
   q.finish('ok', 'completed');
   expect((await send('snapshot')).status).toBe(200);
 });
