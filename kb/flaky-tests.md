@@ -74,7 +74,7 @@
 | `apps/web/src/features/deck/DeckPage.stories.tsx` 的 `Filter`（#124） | 未分 | 1 | 12-22，没记 | 没有了 | 像是负载高时超时，单独跑三次都通过 |
 | `apps/web/src/pages/CoordinatorMessages.stories.tsx` 的 `Folded`（#124） | 未分 | 1 | 12-15，没记 | `stories-20261215-161439.log` | 等不到「第 30 个任务做完了。」这句。失败的那个分支当时正在改消息折叠，复核通过 |
 | `packages/coordinator/test/quiet.test.ts`「a whole turn just before the first span is over (a round every 1000 ms)…」 | 未分 | 1 | 12-23，18.1 | `unit-20261223-012744.log` | 整 5 秒超时，平时 0.6 到 1.2 秒。单独补跑整个文件 1.3 秒通过。`Failed query: begin` 是超时后收尾关了库带出来的 |
-| `apps/dispatcher/test/session-env.test.ts`「agy: only the variables of env in a session…」 | 未分 | 1 | 12-23，18.1 | `unit-20261223-012744.log` | 整 5 秒超时，平时约 2.5 秒。单独补跑通过。和表里第一行同一个文件，是不是同一个现象没有查 |
+| `apps/dispatcher/test/session-env.test.ts`「agy: only the variables of env in a session…」 | 未分 | 2 | 12-24，9.8 | `unit-20261224-212850.log`、`unit-20261223-012744.log` | 整 5 秒超时，平时约 2.5 秒。单独补跑通过。和表里第一行同一个文件，是不是同一个现象没有查 |
 | `packages/coordinator/test/task-check.test.ts`「7: nothing done: after 40 minutes, then 80…」 | 未分 | 1 | 12-23，28.9 | `unit-20261223-011141.log` | 超过时限，同一次共 8 条都是这样。同时有另一组测试在跑。单独跑文件通过 |
 | `packages/coordinator/test/in-project.test.ts`「more than a page (100) of calls in one turn read at its end…」 | 未分 | 1 | 12-23，28.9 | `unit-20261223-011141.log` | 超过时限，同一次共 8 条都是这样。同时有另一组测试在跑。单独跑文件通过 |
 | `packages/sessions/test/codex-input.test.ts`「Codex 0.178 echoes clientId on both item notifications…」 | 未分 | 1 | 12-23，28.9 | `unit-20261223-011141.log` | 超过时限，同一次共 8 条都是这样。同时有另一组测试在跑。单独跑文件通过 |
@@ -84,3 +84,8 @@
 | `apps/cli/test/admin/refusal.test.ts`「dir works without an installation…」 | 未分 | 1 | 12-23，28.9 | `unit-20261223-011141.log` | 超过时限，同一次共 8 条都是这样。同时有另一组测试在跑。单独跑文件通过 |
 | `apps/web/test/coordinator-send-keys.test.tsx`「手机：没发出去的放回输入框…和等答复时加的同名附件不撞名…」 | 未分 | 2 | 12-23，15.4 | `stories-20261223-174526.log`、`stories-20261223-163048.log` | 用了 4.1 秒，报 `Unable to find role="textbox" and name "对 Coordinator 说，或用 @名字 对某个 Worker 说"`，DOM 里还停在「正在读 Coordinator」。`b37b3d14e` 上的 `test:remote all`，同一台测试机另有托管检查在跑。单独跑这个文件 14 条全过，这一条 0.8 秒。和那次发布带的改动有没有关系没查出来：读取中的这段页面没改，`CoordinatorPage.tsx` 读到之后的部分改过（T91）。第 2 次在 `853b3d038` 的 `test:remote all`：同一句报错、同样停在读取中，同时有托管检查在跑，单独跑 14 条全过 |
 | `apps/server/test/issue-lifecycle.test.ts`「启动失败无 Agent 会话 ID，重开回到 error…」 | 未分 | 1 | 12-23，64.6 | `unit-20261223-190625.log` | 重试之后 `attention` 应当是空的，读到的还是 `reopened`，用了 1.0 秒。同一次别的都通过，前一次几乎相同的代码整组里它也通过。单独跑文件 25 条全过 |
+| `apps/dispatcher/test/session-env.test.ts`「none of the variables the dispatcher reads…」 | 未分 | 1 | 12-24，9.8 | `unit-20261224-212850.log` | 单独补跑通过 |
+| `apps/server/test/device-install.test.ts`「安装脚本 Linux x86_64」 | 未分 | 1 | 12-24，9.8 | `unit-20261224-212850.log` | 10 秒超时，单独补跑通过 |
+| `apps/dispatcher/test/herdr-bridge.test.ts`「缺少二进制、socket 不在、方法不支持和 snapshot 错误分别报告原因」 | 未分 | 1 | 12-24，9.8 | `unit-20261224-212850.log` | 约 2 秒超时，补跑本条通过，文件仍有其他超时 |
+| `apps/dispatcher/test/herdr-bridge.test.ts`「初次订阅的 pane 已退出时重读快照，空 session 也能接上」 | 未分 | 1 | 12-24，9.8 | `unit-20261224-212850.log` | 约 2 秒超时，补跑本条通过，文件仍有其他超时 |
+| `apps/web/test/coordinator-send-keys.test.tsx`「答题：按住 Enter 只前进一题…」 | 未分 | 1 | 12-24，4.5 | `stories-20261224-214522.log` | 单文件 14 条补跑通过 |
