@@ -4,7 +4,7 @@ import { CautionBox, FaultBox } from '@/components/signals.tsx';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Wordmark } from '@/components/wordmark.tsx';
+import { PairBrand } from './PairBrand.tsx';
 import { ApiError } from '@/lib/api/client.ts';
 import { upgradeNotice } from '@/lib/connection/version-notice.ts';
 import { CopyUpgrade } from './CopyUpgrade.tsx';
@@ -45,9 +45,7 @@ export function PairPage({
   );
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5 py-10">
-      <div className="mb-10">
-        <Wordmark />
-      </div>
+      <PairBrand />
       <Step state={state} flow={flow} device={device} back={back} onReload={onReload} />
       <ShellFeedback step={() => flow.state} />
       <BuildLine className="mt-12 font-mono text-xs text-muted-foreground" />

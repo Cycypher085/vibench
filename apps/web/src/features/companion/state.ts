@@ -1,7 +1,7 @@
 export type Tab = 'assistant' | 'codex' | 'desk' | 'device';
 export type Theme = { v: 1; colour: 'iris' | 'jade' | 'rose'; density: 'airy' | 'compact'; motion: 'auto' | 'still' };
 export function settings(input: string): Theme {
-  const base: Theme = { v: 1, colour: 'iris', density: 'airy', motion: 'auto' };
+  const base: Theme = { v: 1, colour: 'iris', density: 'compact', motion: 'auto' };
   try {
     const { v, colour, density, motion } = JSON.parse(input);
     if (

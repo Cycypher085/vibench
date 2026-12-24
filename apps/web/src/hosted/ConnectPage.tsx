@@ -5,7 +5,7 @@ import { CautionBox } from '@/components/signals.tsx';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Wordmark } from '@/components/wordmark.tsx';
+import { PairBrand, mobileTrial } from './PairBrand.tsx';
 import { asksForHomeScreen, type ShellDevice } from '@/lib/hosted-shell.ts';
 import { type OfferBuild, type OfferProblem, offerProblemText, parseOffer } from '@/lib/pairing/offer.ts';
 import { WEB_BUILD } from '@/lib/web-build.ts';
@@ -37,13 +37,17 @@ export function ConnectPage({
   const [pasting, setPasting] = useState(problem !== undefined);
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5 py-10">
-      <div className="mb-10">
-        <Wordmark />
-      </div>
+      <PairBrand />
       <h1 className="text-[1.0625rem] font-bold tracking-[0.01em]">连接你的 Mac</h1>
       <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">
-        Vibench 和它管理的 Claude Code、Codex 都运行在你自己的 Mac 上。用 Mac
-        给出的配对链接连上它，就能在这台设备上看进展、做决定、启动任务。
+        {mobileTrial ? (
+          '本次只连接临时测试环境。助手、Codex 和项目都使用模拟数据，请勿输入私人内容。'
+        ) : (
+          <>
+            Vibench 和它管理的 Claude Code、Codex 都运行在你自己的 Mac 上。用 Mac
+            给出的配对链接连上它，就能在这台设备上看进展、做决定、启动任务。
+          </>
+        )}
       </p>
       {fromNotice && (
         <CautionBox className="mt-5">
@@ -67,7 +71,9 @@ export function ConnectPage({
             通过链接配对
           </Button>
           <p id="pairing-note" className="text-[0.8125rem] leading-relaxed text-muted-foreground">
-            在 Mac 上打开 Vibench 的账号页，点「连接新设备」得到配对链接，复制后粘贴到这里。
+            {mobileTrial
+              ? '从 Mac 复制本次测试的专用链接，在这里粘贴。'
+              : '在 Mac 上打开 Vibench 的账号页，点「连接新设备」得到配对链接，复制后粘贴到这里。'}
           </p>
         </div>
       )}
@@ -120,7 +126,7 @@ function PasteLink({
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          placeholder="https://app.vibench.dev/#offer=…"
+          placeholder={mobileTrial ? '粘贴测试链接' : 'https://app.vibench.dev/#offer=…'}
           className="min-h-24 font-mono text-[0.8125rem] break-all"
           aria-invalid={problem !== undefined && text !== '' ? true : undefined}
           aria-describedby="pairing-link-note"

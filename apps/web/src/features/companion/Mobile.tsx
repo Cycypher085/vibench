@@ -71,16 +71,7 @@ function useView(target: CompanionTarget, visible: boolean) {
   });
 }
 type Sheet =
-  | 'brief'
-  | 'note'
-  | 'task'
-  | 'wait'
-  | 'appearance'
-  | 'run'
-  | 'diagnostic'
-  | 'pending'
-  | 'disconnect'
-  | 'cancel';
+  'brief' | 'note' | 'task' | 'wait' | 'appearance' | 'run' | 'diagnostic' | 'pending' | 'disconnect' | 'cancel';
 export default function Mobile() {
   const [tab, pick] = useState<Tab>(() => choose(location.search, read(base + 'tab'))),
     [theme, setTheme] = useState(() => settings(read('console.style', true)));
@@ -92,7 +83,8 @@ export default function Mobile() {
   );
   const [selected, select] = useState(new URLSearchParams(location.search).get('question') || '');
   const [source, setSource] = useState<CompanionTarget>('assistant'),
-    [compact, shrink] = useState(false),
+    [keyboard, shrink] = useState(false),
+    [short, setShort] = useState(() => window.innerHeight <= 480),
     [visible, see] = useState(!document.hidden);
   const [kind, taskKind] = useState<NonNullable<CompanionMessage['task']>>('draft');
   const [notice, tell] = useState('');
@@ -221,9 +213,13 @@ export default function Mobile() {
     const el = root.current!,
       viewport = visualViewport;
     function resize() {
-      el.style.height = (viewport?.height ?? innerHeight) + 'px';
-      el.style.top = (viewport?.offsetTop ?? 0) + 'px';
-      shrink((viewport?.height ?? innerHeight) < innerHeight * 0.78);
+      const height = viewport?.height ?? innerHeight;
+      const top = viewport?.offsetTop ?? 0;
+      el.style.setProperty('--visible-height', height + 'px');
+      el.style.setProperty('--covered-bottom', Math.max(0, innerHeight - top - height) + 'px');
+      el.style.top = top + 'px';
+      setShort(innerHeight <= 480);
+      shrink(height < innerHeight * 0.78);
     }
     const changed = () => {
       see(!document.hidden);
@@ -234,12 +230,14 @@ export default function Mobile() {
       }
     };
     resize();
+    window.addEventListener('resize', resize);
     viewport?.addEventListener('resize', resize);
     viewport?.addEventListener('scroll', resize);
     document.addEventListener('visibilitychange', changed);
     const timer = setInterval(() => tick(Date.now()), 2500);
     return () => {
       clearInterval(timer);
+      window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', changed);
       viewport?.removeEventListener('resize', resize);
       viewport?.removeEventListener('scroll', resize);
@@ -247,16 +245,23 @@ export default function Mobile() {
   }, []);
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && v) {
+    if (el && v && search === null) {
       const old = read(position);
       el.scrollTop = old ? Number(old) : el.scrollHeight;
       bottom.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
     }
-  }, [position, tab]);
+  }, [position, tab, search === null]);
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && (bottom.current || compact)) el.scrollTop = el.scrollHeight;
-  }, [v?.revision, compact, expanded]);
+    if (!el || search !== null) return;
+    const follow = () => {
+      if (bottom.current) el.scrollTop = el.scrollHeight;
+    };
+    follow();
+    const observer = new ResizeObserver(follow);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [v?.revision, position, tab, search]);
   useEffect(() => {
     for (const t of ['assistant', 'codex'] as const) {
       const id = stuck(t),
@@ -332,7 +337,7 @@ export default function Mobile() {
     { id: 'desk', text: '协作', i: Users },
     { id: 'device', text: '设备', i: Monitor },
   ] as const;
-  const profile = tab === 'assistant' && !expanded && !compact;
+  const profile = tab === 'assistant' && !expanded && !keyboard && !short && search === null;
   const stopped = stale(query);
   const current = running.find((r) => r.id === ask?.id);
   const tabTitle = nav.find((t) => t.id === tab)!.text;
@@ -353,7 +358,7 @@ export default function Mobile() {
         theme.colour +
         ' ' +
         theme.density +
-        (compact ? ' keyboard' : '') +
+        (keyboard ? ' keyboard' : '') +
         (theme.motion === 'still' ? ' still' : '')
       }
     >
@@ -407,38 +412,44 @@ export default function Mobile() {
               </button>
             )}
             <div className="line">
-              <button
-                onClick={() => {
-                  find(null);
-                  expand(!expanded);
-                }}
-              >
-                {expanded ? <ChevronDown /> : <MessageCircleMore />}
-                {tab === 'codex' ? '独立上下文 · 无工具' : expanded ? '收起对话' : '展开对话'}
-              </button>
-              <button
-                aria-label="搜索对话"
-                onClick={() => {
-                  find(search === null ? '' : null);
-                  expand(true);
-                }}
-              >
-                <Search />
-              </button>
+              {search !== null ? (
+                <>
+                  <input
+                    aria-label="查找消息"
+                    placeholder="搜索当前话题"
+                    autoFocus
+                    enterKeyHint="search"
+                    value={search}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape' && !e.nativeEvent.isComposing) find(null);
+                    }}
+                    onChange={(e) => find(e.target.value)}
+                  />
+                  <button aria-label="关闭搜索" onClick={() => find(null)}>
+                    <X />
+                  </button>
+                </>
+              ) : (
+                <>
+                  {tab === 'codex' || short || keyboard ? (
+                    <span>{tab === 'codex' ? '独立上下文 · 无工具' : '当前对话'}</span>
+                  ) : (
+                    <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
+                      {expanded ? <ChevronDown /> : <MessageCircleMore />}
+                      {expanded ? '收起对话' : '展开对话'}
+                    </button>
+                  )}
+                  <button aria-label="搜索对话" onClick={() => find('')}>
+                    <Search />
+                  </button>
+                </>
+              )}
             </div>
-            {search !== null && (
-              <input
-                aria-label="查找消息"
-                placeholder="搜索当前话题"
-                autoFocus
-                value={search}
-                onChange={(e) => find(e.target.value)}
-              />
-            )}
             <div
               className="scroll thread"
               ref={scroller}
               onScroll={(e) => {
+                if (search !== null) return;
                 const el = e.currentTarget;
                 bottom.current = el.scrollHeight - el.clientHeight - el.scrollTop < 36;
                 save(position, bottom.current ? '' : String(el.scrollTop));
@@ -451,10 +462,12 @@ export default function Mobile() {
                     key={r.id}
                     onClick={() => {
                       bottom.current = false;
+                      expand(true);
                       find(null);
-                      requestAnimationFrame(() =>
-                        document.getElementById('msg-' + r.id)?.scrollIntoView({ block: 'start' }),
-                      );
+                      requestAnimationFrame(() => {
+                        bottom.current = false;
+                        document.getElementById('msg-' + r.id)?.scrollIntoView({ block: 'start' });
+                      });
                     }}
                   >
                     {r.title.slice(0, 64)}
@@ -481,7 +494,7 @@ export default function Mobile() {
                 </div>
               )}
             </div>
-            {!compact && tab === 'assistant' && (
+            {!keyboard && search === null && tab === 'assistant' && (
               <div className="quick">
                 <button onClick={() => show('brief')}>
                   <History />
@@ -505,6 +518,7 @@ export default function Mobile() {
             {notice && !sheet && <button onClick={() => tell('')}>{notice}</button>}
             <form
               className="compose"
+              hidden={search !== null}
               onSubmit={(e) => {
                 e.preventDefault();
                 void send(target, text, draft);
@@ -667,8 +681,8 @@ export default function Mobile() {
             )}
           </div>
         )}
-        {!compact && (
-          <nav>
+        {!keyboard && (
+          <nav aria-label="工作台">
             {nav.map((t) => (
               <button aria-current={tab === t.id ? 'page' : undefined} key={t.id} onClick={() => go(t.id)}>
                 <t.i />
@@ -856,19 +870,22 @@ export default function Mobile() {
               <>
                 <h2>外观预览</h2>
                 <p>仅此设备</p>
-                {(['iris', 'rose', 'jade'] as const).map((x, i) => (
-                  <button key={x} aria-pressed={theme.colour === x} onClick={() => style({ colour: x })}>
-                    {['星紫', '暮玫', '墨玉'][i]}
-                  </button>
-                ))}
+                <div className="swatches" role="group" aria-label="配色">
+                  {(['iris', 'rose', 'jade'] as const).map((x, i) => (
+                    <button key={x} aria-pressed={theme.colour === x} onClick={() => style({ colour: x })}>
+                      <span className={x} />
+                      {['星紫', '暮玫', '墨玉'][i]}
+                    </button>
+                  ))}
+                </div>
                 <button
                   className="row"
                   onClick={() => style({ density: theme.density === 'airy' ? 'compact' : 'airy' })}
                 >
-                  间距 · {theme.density === 'airy' ? '舒展' : '紧凑'}
+                  间距 · {theme.density === 'airy' ? '舒展' : '紧凑'} <ChevronRight />
                 </button>
                 <button className="row" onClick={() => style({ motion: theme.motion === 'still' ? 'auto' : 'still' })}>
-                  动效 · {theme.motion === 'still' ? '静止' : '跟随系统'}
+                  动效 · {theme.motion === 'still' ? '静止' : '跟随系统'} <ChevronRight />
                 </button>
                 <button onClick={() => style(settings(''))}>恢复默认</button>
               </>

@@ -114,12 +114,33 @@ if (n === '--preflight') {
   const snap = async (k) => page.screenshot({ path: LAB + '/proof-' + n + '-' + k + '.png' });
   const title = (t) => page.getByText(t, { exact: true }).first().waitFor({ timeout: 45000 });
   try {
-    await page.goto(link, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    // Match Home Screen launch: paste the link in the PWA instead of opening it in Safari.
+    await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await btn('通过链接配对').click();
+    await field('配对链接').fill(link);
+    await btn('连接').click();
     console.log('loaded', count, Date.now());
     await btn('添加通行密钥并连接').click({ timeout: 68000 });
     console.log('registration');
     await title('与 Mac 同步');
     await snap('home');
+    for (const [width, height] of [
+      [320, 568],
+      [360, 740],
+      [430, 932],
+      [844, 390],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(430);
+      await checkGeometry(page);
+    }
+    await btn('外观预览').click();
+    await btn('间距 · 紧凑').click();
+    await btn('间距 · 舒展').click();
+    await snap('appearance');
+    await checkGeometry(page);
+    await btn('关闭').click();
     console.log('paired');
     await settled();
     await field('发给 助手').fill('第一次联调');
@@ -130,7 +151,13 @@ if (n === '--preflight') {
     await field('任务范围').fill('做一个测试选择');
     await settled();
     await btn('确认委派给 助手').click();
+    await page.locator('.attention').waitFor({ timeout: 25000 });
+    await btn('展开对话').click();
+    await page.waitForTimeout(410);
+    await checkGeometry(page);
+    await snap('expanded');
     await page.locator('.attention').click();
+    await checkGeometry(page);
     await field('我的答复').fill('向北');
     await settled();
     await btn('确认答复').click();
@@ -138,6 +165,13 @@ if (n === '--preflight') {
     await page.locator('.panel').waitFor({ state: 'hidden', timeout: 28000 });
     console.log('answer');
     await field('发给 助手').fill('未发草稿');
+    await btn('搜索对话').click();
+    await field('查找消息').fill('第一次联调');
+    assert.equal(await page.locator('.thread .row').count(), 1);
+    assert.equal(await page.locator('.compose').isVisible(), false);
+    await checkGeometry(page);
+    await btn('关闭搜索').click();
+    assert.equal(await field('发给 助手').inputValue(), '未发草稿');
     await tab('Codex');
     assert.equal(await field('发给 Codex').inputValue(), '');
     await field('发给 Codex').fill('第二次联调');
@@ -147,10 +181,12 @@ if (n === '--preflight') {
     console.log('second channel');
     await tab('协作');
     await page.locator('summary').filter({ hasText: '移动版 · 首次配对' }).first().waitFor();
+    await checkGeometry(page);
     await snap('desk');
     await tab('设备');
     await title('模型与任务');
     await page.locator('summary').filter({ hasText: 'sample-assistant' }).first().waitFor();
+    await checkGeometry(page);
     await snap('device');
     await tab('助手');
     assert.equal(await field('发给 助手').inputValue(), '未发草稿');
@@ -178,4 +214,35 @@ if (n === '--preflight') {
     console.log('requests', count, failed);
     await browser.close();
   }
+}
+
+async function checkGeometry(page) {
+  const errors = await page.evaluate(() => {
+    const scope = document.querySelector('dialog[open]') || document.querySelector('.mb-frame');
+    const faults = [];
+    if (!scope || scope.scrollWidth > scope.clientWidth + 1) return ['frame'];
+    const nodes = [...scope.querySelectorAll('button,summary,select,input,textarea')].filter(
+      (el) => el.getClientRects().length && !el.closest('[inert],details:not([open]) :not(summary)'),
+    );
+    const rects = nodes.map((node) => node.getBoundingClientRect());
+    for (const [i, r] of rects.entries()) {
+      if (!r.width || !r.height) continue;
+      if (r.width < 43.95 || r.height < 43.95 || r.left < -1 || r.right > innerWidth + 1)
+        faults.push(['size', i, r.width, r.height]);
+      for (let j = 0; j < i; j++) {
+        const t = rects[j];
+        if (
+          Math.min(r.right, t.right) > Math.max(r.left, t.left) + 1 &&
+          Math.min(r.bottom, t.bottom) > Math.max(r.top, t.top) + 1
+        )
+          faults.push(['overlap', j, i]);
+      }
+    }
+    const frame = document.querySelector('.mb-console.compact');
+    if (!frame) faults.push('density');
+    const field = scope.querySelector('.compose:not([hidden])');
+    if (field && field.getBoundingClientRect().bottom > innerHeight) faults.push('composer');
+    return faults;
+  });
+  assert.deepEqual(errors, []);
 }

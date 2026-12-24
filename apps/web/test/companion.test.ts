@@ -23,6 +23,9 @@ it('drafts are bound to host, destination, topic and intent', () => {
 });
 it('theme input is data only and the first view honours an explicit waiting link', () => {
   expect(settings('{"colour":"url(x)","html":"alert(1)","density":99}')).toEqual(settings(''));
+  expect(settings('').density).toBe('compact');
+  const saved = { ...settings(''), density: 'airy' };
+  expect(settings(JSON.stringify(saved))).toEqual(saved);
   expect(choose('?question=q', 'codex')).toBe('assistant');
   expect(choose('', 'codex')).toBe('codex');
   expect(choose('', null)).toBe('assistant');

@@ -93,3 +93,4 @@
 | `apps/dispatcher/test/session-env.test.ts`「Codex: only the variables of env, and none without env」 | 未分 | 1 | 12-25，8.6 | `unit-20261225-001411.log` | 3 秒超时，单文件 36 条补跑通过 |
 | `apps/dispatcher/test/herdr-bridge.test.ts`「disconnect 后清空目录、退避重连并重新准入」 | 未分 | 1 | 12-25，8.6 | `unit-20261225-001411.log` | 2 秒超时，单文件 22 条补跑通过 |
 | `apps/e2e/test/hosted.test.ts`「uses the app with a passkey login…」 | 未分 | 1 | 12-25，6.6 | `hosted-20261225-001653.log` | 300 秒超时，停掉该轮挂起进程后单文件 20 条补跑通过，该项 2.85 秒 |
+| `apps/e2e/test/hosted-pairing.test.ts`「cancelling the system verification leaves the page as it was…」 | 未分 | 1 | 12-25，3.5 | `hosted-20261225-014034.log` | 首轮 300 秒超时，停止挂起测试，单文件 20 通过、1 跳过，本项 3.64 秒 |

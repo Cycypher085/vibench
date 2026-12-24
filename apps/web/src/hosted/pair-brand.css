@@ -1,0 +1,88 @@
+/* Only the companion build renders this mark. The login and update flows stay in the hosted shell. */
+main:has(> .mb-brand) {
+  --foreground: #f8f3ff;
+  --muted-foreground: #cac3db;
+  --card: #28223b;
+  --card-foreground: var(--foreground);
+  --secondary: #38304f;
+  --secondary-foreground: var(--foreground);
+  --panel-edge: #ffdfac30;
+  --input: #a299b966;
+  --background: #17142b;
+  --action: #ffda91;
+  --action-ink: #24162c;
+  --ring: var(--action);
+  color-scheme: dark;
+  color: var(--foreground);
+  max-width: none;
+  padding: max(20px, env(safe-area-inset-top)) max(22px, calc(50% - 185px)) max(18px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(ellipse at 90% 10%, #492b55, transparent 54%),
+    radial-gradient(ellipse at 8% 86%, #292143, transparent 55%), linear-gradient(145deg, #1e1935, #100d20);
+  overflow-wrap: anywhere;
+
+  & .mb-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 21px;
+    font:
+      600 14px / 1 Georgia,
+      serif;
+    letter-spacing: 2.5px;
+    color: #ffda91;
+  }
+  & .mb-brand svg {
+    width: 22px;
+    height: 22px;
+    stroke-width: 1.6;
+  }
+  & .mb-brand small {
+    border-left: 1px solid var(--panel-edge);
+    font:
+      12px / 1.1 system-ui,
+      sans-serif;
+    color: var(--muted-foreground);
+    padding-left: 10px;
+    letter-spacing: 1px;
+  }
+  & h1 {
+    font:
+      600 22px / 1.45 Georgia,
+      "Songti SC",
+      serif;
+    letter-spacing: 1px;
+  }
+  & > p {
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  & > .mt-6 {
+    margin-top: 16px;
+  }
+  & > .mt-12 {
+    margin-top: 18px;
+    font-size: 11px;
+  }
+  & button {
+    min-height: 44px;
+    border-radius: 13px;
+    font-size: 14px;
+    box-shadow: none;
+    touch-action: manipulation;
+  }
+  & [data-variant="default"] {
+    color: var(--action-ink);
+    background: linear-gradient(105deg, #ffe6b7, var(--action));
+  }
+  & input,
+  & textarea {
+    font-size: 16px;
+    min-height: 44px;
+    background: #ffffff0d;
+    color: var(--foreground);
+  }
+  & #pairing-link {
+    min-height: 72px;
+  }
+}
