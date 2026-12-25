@@ -69,3 +69,17 @@ export function reconcileDraft(
   if (unchanged) save(field, '');
   return { task: match.task, unchanged };
 }
+
+// Both version recovery and the shell must defer to an unresolved local write.
+export function consoleSettled() {
+  const keys=new Set(fallback.keys());
+  try{
+    if(typeof sessionStorage!=='undefined')for(let i=0;i<sessionStorage.length;i++)keys.add(sessionStorage.key(i)??'');
+  }catch{ /* in-memory drafts still take precedence */ }
+  for(const k of keys){
+    if(!k.startsWith('console.v1/')||!/(?:\/(?:pending|outbox|message|task|note|answer\.[^/]+))$/.test(k))continue;
+    const value=read(k);
+    if(value && !(k.endsWith('/outbox')&&value==='[]'))return false;
+  }
+  return true;
+}
