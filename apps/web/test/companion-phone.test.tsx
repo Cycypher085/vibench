@@ -159,3 +159,19 @@ it('caps multiline input and follows the visible keyboard area', async () => {
   expect(root.style.getPropertyValue('--visible-height')).toBe('390px');
   expect(root.classList.contains('keyboard')).toBe(true);
 });
+it('keeps distinct identical texts in order, ignores double taps', async () => {
+  await mount();
+  mock.send.mockImplementation(async x => ({ ...x, messageId: x.requestId }));
+  const network=vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  fireEvent(window,new Event('offline'));
+  write('同文');
+  fireEvent.click(screen.getByLabelText('发送给 助手'));
+  write('同文');
+  expect(mock.send).not.toHaveBeenCalled();
+  network.mockReturnValue(true);
+  fireEvent(window,new Event('online'));
+  await waitFor(()=>expect(mock.send).toHaveBeenCalledTimes(2));
+  const ids=mock.send.mock.calls.map(([m])=>m.requestId);
+  expect(new Set(ids).size).toBe(2);
+  expect(ids.every(Boolean)).toBe(true);
+});
