@@ -35,7 +35,7 @@ fireEvent.change = (el: HTMLElement, { target }: {target: {value:string}}) => {
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(el, target.value);
   fireEvent(el,new Event('input',{bubbles:true}));
 };
-import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
+import { QueryClientProvider, QueryClient, onlineManager } from '@tanstack/react-query';
 import Mobile from '../src/features/companion/Mobile.tsx';
 import { clearConsole } from '../src/features/companion/state.ts';
 const mock = vi.hoisted(() => ({ send: vi.fn(), snapshot: vi.fn() }));
@@ -51,6 +51,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   vi.restoreAllMocks();
+  onlineManager.setOnline(true);
 });
 async function mount() {
   vi.stubGlobal(
@@ -185,4 +186,40 @@ it('coalesces repeated background notifications and resumes only the visible ses
   fireEvent(document,new Event('visibilitychange'));
   await waitFor(()=>expect(mock.snapshot).toHaveBeenCalledTimes(1));
   expect(mock.snapshot.mock.calls[0]![0]).toBe('assistant');
+});
+it('retains the 41st draft, prevents stale delivery after remount, clears on unpair', async()=>{
+  await mount();
+  const network=vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
+  fireEvent(window,new Event('offline'));
+  for(let i=0;i<41;i++)write('排队'+i);
+  expect(screen.getByText(/已满/)).toBeTruthy();
+  expect((screen.getByLabelText('发给 助手') as HTMLTextAreaElement).value).toBe('排队40');
+  const key=Object.keys(sessionStorage).find(k=>k.endsWith('/outbox'))!;
+  const rows=JSON.parse(sessionStorage.getItem(key)!);
+  expect(rows).toHaveLength(40);
+  cleanup();client.clear();
+  sessionStorage.setItem(key,JSON.stringify([{...rows[0],at:Date.now()-1800001}]));
+  network.mockReturnValue(true);
+  onlineManager.setOnline(true);
+  await mount();
+  await screen.findByText(/已过发送时限/);
+  expect(mock.send).not.toHaveBeenCalled();
+  clearConsole();
+  expect(sessionStorage.getItem(key)).toBeNull();
+});
+it('reconciles a lost receipt only by id in the original generation',async()=>{
+  await mount();
+  mock.send.mockRejectedValue(new Error('network'));
+  write('未确认');
+  await screen.findByText(/回执未知/);
+  const id=mock.send.mock.calls[0]![0].requestId;
+  let generation='other';
+  mock.snapshot.mockImplementation(async()=>({target:'assistant',label:'助手',threadId:'t',generation,
+    runs:[{id,title:'未确认',version:'1',task:false,state:'done',created:Date.now(),response:'已处理'}],waiting:[],models:[]}));
+  fireEvent.click(screen.getByLabelText('刷新连接'));
+  await screen.findByText('已处理');
+  expect(screen.getByText(/回执未知/)).toBeTruthy();
+  generation='g';fireEvent.click(screen.getByLabelText('刷新连接'));
+  await waitFor(()=>expect(screen.queryByText(/回执未知/)).toBeNull());
+  expect(mock.send).toHaveBeenCalledTimes(1);
 });

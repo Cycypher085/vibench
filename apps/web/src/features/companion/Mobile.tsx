@@ -86,12 +86,16 @@ function useView(service: typeof api.companion, target: CompanionTarget, visible
   });
 }
 type Letter = {
+  at?: number;
   id: string;
   text: string;
   generation?: string;
   thread?: string;
   state: 'local' | 'checking' | 'accepted' | 'rejected';
 };
+function expired(x:Letter,now:number){
+  return !x.at || !Number.isSafeInteger(x.at) || x.at>now+5000 || now-x.at>=30*60*1000;
+}
 function outbox(k: string): Letter[] {
   try {
     const rows = JSON.parse(read(k) || '[]');
@@ -224,7 +228,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
   };
   const mailKey = (t: CompanionTarget) => base + t + '/outbox';
   const box = mailKey(target);
-  const letters = outbox(box).filter((x) => !messages.some((m) => m.id === x.id));
+  const letters = outbox(box).filter((x) => x.generation!==v?.generation||x.thread!==v?.threadId||!messages.some((m) => m.id === x.id));
   const first = letters.find((x) => x.state !== 'accepted');
   function updateMail(k: string, id: string, state?: Letter['state']) {
     const rows = outbox(k);
@@ -243,6 +247,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
     const next: Letter = {
       id: requestUuid(),
       text: value,
+      at:Date.now(),
       generation: v?.generation,
       thread: v?.threadId,
       state: 'local',
@@ -370,12 +375,12 @@ export default function Mobile({service = api.companion, connection = hosted.con
       const k = mailKey(t),
         rows = outbox(k);
       if (data && rows.length) {
-        const keep = rows.filter((x) => !data.runs.some((r) => r.id === x.id));
+        const keep = rows.filter((x) => x.thread!==data.threadId||x.generation!==data.generation||!data.runs.some((r) => r.id === x.id));
         if (keep.length !== rows.length) edit(k, JSON.stringify(keep));
       }
       const receipt =
-        data && reconcileDraft(id, data.runs, rows.some((x) => x.id === id) ? null : key(t, 'message'), base + 'task');
-      const action = id && data?.confirmedActions?.includes(id);
+        data && !rows.some(x=>x.id===id && (x.thread!==data.threadId||x.generation!==data.generation)) ? reconcileDraft(id, data.runs, rows.some((x) => x.id === id) ? null : key(t, 'message'), base + 'task') : undefined;
+      const action = id && !rows.some(x=>x.id===id) && data?.confirmedActions?.includes(id);
       if (action || receipt) {
         save(base + t + '/pending', '');
         if (
@@ -395,6 +400,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
       (tab !== 'assistant' && tab !== 'codex') ||
       !first ||
       first.state !== 'local' ||
+      expired(first,Date.now()) ||
       !v ||
       !available(target) ||
       isBusy ||
@@ -441,7 +447,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
     try {
       const start=performance.now();
       const receipt = await service.send(body);
-      if (receipt.requestId !== requestId) throw Error();
+      if (receipt.requestId !== requestId||receipt.messageId!==(item?.id??requestId)) throw Error();
       linkMetrics.sample('receipt',performance.now()-start);
       if (read(k) !== requestId) return;
       if (letterId) updateMail(mailKey(t), letterId, 'accepted');
@@ -710,8 +716,10 @@ export default function Mobile({service = api.companion, connection = hosted.con
                           ? '未接受 · 请核对'
                           : mismatch
                             ? '会话未确认 · 请手动取回'
+                            : expired(x,clock)
+                              ? '已过发送时限 · 请取回编辑'
                             : stopped
-                              ? '仅存本机 · 等待连接'
+                              ? '仅存本机当前窗口 · 关闭可能丢失'
                               : first?.id !== x.id
                                 ? '本机排队 · 等待上一条'
                                 : isBusy
@@ -1131,6 +1139,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
               <>
                 <h2>等待核对</h2>
                 <p>请求 {stuck(target)} 未确认。请先核对 Mac 上的记录，再解除发送限制。</p>
+                <p>按原编号核对。未确认的文本仅在当前窗口暂存，关闭后可能丢失。</p>
                 <button onClick={() => void query.refetch()}>刷新回执</button>
                 <button
                   onClick={() => {
