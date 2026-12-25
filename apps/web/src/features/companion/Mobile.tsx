@@ -1,3 +1,4 @@
+import { linkMetrics } from '../../lib/tunnel/metrics.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -62,7 +63,11 @@ function useView(service: typeof api.companion, target: CompanionTarget, visible
   return useQuery({
     queryKey: ['mobile', host, target],
     enabled: visible,
-    queryFn: ({ signal }) => service.snapshot(target, signal),
+    queryFn: async ({ signal }) => {
+      linkMetrics.sample('snapshot');
+      try {return await service.snapshot(target,signal)}
+      catch(e){if((e as {status?:number})?.status===429)linkMetrics.sample('429');throw e}
+    },
     retry: false,
     refetchInterval: (q) =>
       visible ? (q.state.data?.runs.some((r) => r.state === 'running' || r.state === 'queued') ? 2500 : 18000) : false,
@@ -125,6 +130,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
   }, [sheet]);
   useEffect(() => {
     function change() {
+      linkMetrics.sample('network');
       verifyAfter.current = Date.now();
       network(navigator.onLine);
     }
@@ -432,8 +438,10 @@ export default function Mobile({service = api.companion, connection = hosted.con
     if (letterId) updateMail(mailKey(t), letterId, 'checking');
     tell('');
     try {
+      const start=performance.now();
       const receipt = await service.send(body);
       if (receipt.requestId !== requestId) throw Error();
+      linkMetrics.sample('receipt',performance.now()-start);
       if (read(k) !== requestId) return;
       if (letterId) updateMail(mailKey(t), letterId, 'accepted');
       save(k, '');
@@ -876,6 +884,12 @@ export default function Mobile({service = api.companion, connection = hosted.con
                 <button className="row" onClick={() => show('appearance')}>
                   外观预览 <SlidersHorizontal />
                 </button>
+                <details><summary>连接记录 · 仅此页面</summary>
+                  {linkMetrics.report().slice(-3).reverse().map(h=><p key={h.hour}>
+                    {time(h.hour*3600000)} · 首次回执 {h.receipt.p50??'—'} ms · 恢复 {h.recovery.p50??'—'} ms
+                    <br/>{Object.entries(h.counts).map(([event,n])=>event+' × '+n).join(' · ')}
+                  </p>)}
+                </details>
                 <button onClick={() => show('disconnect')}>断开这台设备</button>
               </>
             ) : (

@@ -1,3 +1,4 @@
+import { linkMetrics } from '../../lib/tunnel/metrics.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { CompanionView } from '@vibench/http';
 import { api } from '@/app/runtime.ts';
@@ -30,6 +31,7 @@ export async function readAsset(
     }
     let part;
     try {
+      linkMetrics.sample('asset');
       part = await read(slot, offset, signal);
     } catch (e) {
       signal.throwIfAborted();
