@@ -279,7 +279,6 @@ export default function Mobile({service = api.companion, connection = hosted.con
   function go(t: Tab) {
     save(base + 'tab', t);
     if (location.search) history.replaceState(history.state, '', location.pathname);
-    orbit(null);
     pick(t);
     expand(false);
     find(null);
@@ -834,7 +833,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
                           {i ? 'Codex' : name} · {stale(q) ? '连接待核对' : '已连接'}{' '}
                           {q.data && time(q.data.observedAt)}
                         </h3>
-                        {i === 1 && <p>Mac 启动会话 · 云端推理 · 当前无项目工具</p>}
+                        <p>{i===1?'Mac 启动会话 · 云端推理 · 当前无项目工具':'Mac 宿主 · 助手会话'} · {stale(q)?'待同步':(q.data?.runs.length??0)+' 条近期记录'}</p>
                         <details key={'models' + i}>
                           <summary>模型与调用 · {q.data?.models.length ?? '—'}</summary>
                           {q.data?.models.map((m) => (
@@ -843,11 +842,13 @@ export default function Mobile({service = api.companion, connection = hosted.con
                                 {m.id}
                                 <small>
                                   {m.source === 'local' ? '本地' : '云端'} ·{' '}
-                                  {m.availability === 'unknown' ? '可用性未知' : '目录可见'} ·{' '}
+                                  {stale(q)||m.availability !== 'available' ? '可用性未知' : '目录可见'} ·{' '}
                                   {stale(q) ? '活跃情况未知' : m.calls.filter((x) => !x.ended).length + ' 个活跃调用'}
                                 </small>
                               </summary>
-                              <p>{m.efforts?.join(' / ') || '驻留状态未知'}</p>
+                              <p>{m.source==='cloud'?'远端服务':stale(q)||m.resident==null?'驻留状态未知':m.resident?'本机已驻留':'本机未驻留'}</p>
+                              {m.efforts?.length ? <p>{m.efforts.join(' / ')}</p>:null}
+                              {!m.calls.length&&<p>{stale(q)?'调用记录待核对':'当前记录中没有调用'}</p>}
                               {m.calls
                                 .slice()
                                 .reverse()

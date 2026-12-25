@@ -252,3 +252,17 @@ it.each([360,390,430])('keeps composition and multiline edits inside the viewpor
   await waitFor(()=>expect(box.getBoundingClientRect().bottom).toBeLessThanOrEqual(width+1));
   expect(box.value).toBe('改短');
 });
+it('keeps the selected star on return and treats disconnected inventory as unknown',async()=>{
+  await page.viewport(390,844);await mount();
+  fireEvent.click(screen.getByText('设备'));
+  fireEvent.click(screen.getByText('Mac · 助手'));
+  expect(screen.getByText('驻留状态未知')).toBeTruthy();
+  expect(screen.getByText('当前记录中没有调用')).toBeTruthy();
+  fireEvent.click(container.querySelector<HTMLElement>('nav button')!);
+  fireEvent.click(screen.getByText('设备'));
+  expect(screen.getByText(/模型与调用/).closest('details')?.open).toBe(false);
+  vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
+  fireEvent(window,new Event('offline'));
+  await screen.findByText('调用记录待核对');
+  expect(screen.queryByText('当前记录中没有调用')).toBeNull();
+});
