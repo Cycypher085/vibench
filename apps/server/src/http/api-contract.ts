@@ -1134,6 +1134,7 @@ export const API_ROUTES = [
   {"method":"POST","path":"/api/companion/actions","requests":["readBody(c, mobile.action)"],"statuses":[]},
   {"method":"GET","path":"/api/companion/asset","requests":["parse(mobile.asset, c.req.query())","c.req.query()"],"statuses":[]},
   {"method":"GET","path":"/api/companion/desk","requests":[],"statuses":["200"]},
+  {"method":"GET","path":"/api/companion/journal","requests":["parse(mobile.journal, c.req.query())","c.req.query()"],"statuses":[]},
   {"method":"POST","path":"/api/companion/messages","requests":["readBody(c, mobile.message)"],"statuses":[]},
   {"method":"GET","path":"/api/companion/snapshot","requests":["parse(mobile.snapshot, c.req.query())","c.req.query()"],"statuses":[]},
   { method: 'POST', path: '/api/usage/pages', requests: ['readBody(c, usagePageBody)'], statuses: ['204'] },

@@ -1,5 +1,5 @@
 import { it as test, expect } from '@vibench/test-kit';
-import { permitted, message, action, asset } from '../src/http/companion.ts';
+import { permitted, message, action, asset, journal, journalView } from '../src/http/companion.ts';
 test('isolated profile blocks all command paths including aliases', () => {
   for (const path of [
     '/api/stream',
@@ -12,6 +12,20 @@ test('isolated profile blocks all command paths including aliases', () => {
   ])
     expect(permitted('POST', path)).toBe(false);
   expect(permitted('GET', '/api/companion/snapshot')).toBe(true);
+});
+test('only a paired reader can select an opaque journal entry, never a path or external image', () => {
+  const entry = {generation:'g',entry:'index'};
+  expect(permitted('GET','/api/companion/journal')).toBe(true);
+  expect(permitted('POST','/api/companion/journal')).toBe(false);
+  expect(journal.safeParse(entry).success).toBe(true);
+  expect(journal.safeParse({...entry,entry:'../notes'}).success).toBe(false);
+  expect(journal.safeParse({...entry,target:'codex'}).success).toBe(false);
+  const example = {generation:'g',editionAt:0,news:[],entries:[]};
+  expect(journalView.safeParse(example).success).toBe(true);
+  const place={name:'Hotel',url:'https://example.org/'};
+  const article={id:crypto.randomUUID(),kind:'guide',title:'Trip',state:'ready',created:1,body:'Day one'};
+  for (const fields of [{url:'javascript:example'}, {photo:'https://example.org/'},{phone:'911;#1'}])
+    expect(journalView.safeParse({...example,article:{...article,places:[{...place,...fields}]}}).success).toBe(false);
 });
 test('strict target, version, asset and answer contracts', () => {
   const x = { threadId: 'current', requestId: crypto.randomUUID(), target: 'assistant', generation: 'g', text: 'hi' };
@@ -38,7 +52,10 @@ test('requires a bound passkey, projects only the desk and denies terminal and f
     const server = await hostedServer();
     const guest = new TunnelClient(server);
     expect((await guest.request('GET', '/api/companion/desk')).status).toBe(401);
+    expect((await guest.request('GET', '/api/companion/journal?generation=g&entry=index')).status).toBe(401);
+    expect((await server.api.get('/api/companion/journal?generation=g&entry=index')).status).toBe(403);
     const { device } = await registerDevice(server);
+    expect((await device.request('GET', '/api/companion/journal?entry=private')).status).toBe(400);
     expect((await device.request('GET', '/api/companion/desk')).status).toBe(200);
     const denied = await device.request('GET', '/api/projects');
     expect(denied.status).toBe(403);

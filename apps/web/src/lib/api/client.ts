@@ -1,4 +1,4 @@
-import type {CompanionView,CompanionTarget,CompanionAction,CompanionMessage,CompanionReceipt,CompanionChunk,CompanionDesk} from '@vibench/http';
+import type {CompanionJournal,CompanionView,CompanionTarget,CompanionAction,CompanionMessage,CompanionReceipt,CompanionChunk,CompanionDesk} from '@vibench/http';
 import type { AgentUpdateResponse, AgentVersionsResponse, CoordinatorPresenceInput } from '@vibench/http';
 import { textOpening } from '../text-opening.ts';
 import { headerVersions, type VersionState, withVersionQuery } from '../connection/versions.ts';
@@ -395,6 +395,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
   return {
     companion: {
+      journal:(generation:string,entry:string,signal:AbortSignal)=>get<CompanionJournal>('/api/companion/journal?'+new URLSearchParams({generation,entry}),signal),
       snapshot:(target: CompanionTarget,signal?:AbortSignal)=>get<CompanionView>('/api/companion/snapshot?target='+target,signal),
       desk:(signal?:AbortSignal)=>get<CompanionDesk>('/api/companion/desk',signal),
       asset:(slot:'poster'|'film'|'icon',offset:number,signal:AbortSignal)=>get<CompanionChunk>('/api/companion/asset?slot='+slot+'&offset='+offset,signal),

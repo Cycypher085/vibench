@@ -438,6 +438,9 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
     return next();
   });
   const paired = (c: Ctx) => c.get('authenticated').passkeyId!;
+  app.get('/api/companion/journal', (c) =>
+    mobile.forward(mobileDir!, paired(c), 'journal', parse(mobile.journal, c.req.query())),
+  );
   app.get('/api/companion/snapshot', (c) =>
     mobile.forward(mobileDir!, paired(c), 'snapshot', parse(mobile.snapshot, c.req.query())),
   );

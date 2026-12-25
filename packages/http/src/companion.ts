@@ -54,3 +54,18 @@ export type CompanionDesk = {
   issues: CompanionWork[];
   coordinators: CompanionWork[];
 };
+
+/** Read on demand, separately from the frequently refreshed conversation. Never public-cache these. */
+export type JournalEntry = {
+  id: string; title: string; created: number; kind: 'note'|'guide'; state: 'writing'|'ready'|'partial';
+};
+export type JournalPlace = {
+  name: string; url: string; address?: string; phone?: string; photo?: string; caption?: string; checked?: number;
+};
+export type CompanionJournal = {
+  generation: string;
+  editionAt: number;
+  news: {section:string; source:string; title:string; url:string; published:number; summary?:string}[];
+  entries: JournalEntry[];
+  article?: JournalEntry & {body:string; places:JournalPlace[]};
+};
