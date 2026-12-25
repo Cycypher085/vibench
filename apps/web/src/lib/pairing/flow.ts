@@ -36,11 +36,7 @@ import type { TabSync } from '../tunnel/tabs.ts';
 // logs in; only then is the pairing written to IndexedDB, with its login, in one transaction, and
 // only into an empty slot. Nothing is written before, so giving up leaves nothing behind.
 
-type LinkProblemCode =
-  | 'passkey_link_used'
-  | 'passkey_link_revoked'
-  | 'passkey_link_expired'
-  | 'passkey_link_invalid';
+type LinkProblemCode = 'passkey_link_used' | 'passkey_link_revoked' | 'passkey_link_expired' | 'passkey_link_invalid';
 
 const LINK_CODES: readonly string[] = [
   'passkey_link_used',
@@ -87,7 +83,7 @@ export type PairingState =
       notice: PairingNotice | undefined;
     }
   | { step: 'host_unavailable'; reason: PairingUnavailableReason }
-  | { step: 'failed'; error: unknown }
+  | { step: 'failed'; phase: 'discovery' | 'link' | 'session'; error: unknown }
   /** This device is paired already: a link never replaces a pairing. */
   | { step: 'already_paired'; hostName: string | null }
   | { step: 'storage_failed' }
@@ -251,7 +247,7 @@ export class PairingFlow implements PairingControl {
       case 'mismatch':
         return this.set({ step: 'version', direction: versions.direction, host: versions.host });
       case 'unreadable':
-        return this.set({ step: 'failed', error: new VersionMismatchError(versions) });
+        return this.set({ step: 'failed', phase: 'discovery', error: new VersionMismatchError(versions) });
       default:
         return this.stalled();
     }
@@ -263,7 +259,7 @@ export class PairingFlow implements PairingControl {
     if (connection.status === 'identity_failed') return this.set({ step: 'identity_failed' });
     if (['host_offline', 'relay_unreachable', 'busy', 'reconnecting'].includes(connection.status))
       return this.set({ step: 'waiting', connection });
-    this.set({ step: 'failed', error: refusalError(connection) });
+    this.set({ step: 'failed', phase: 'discovery', error: refusalError(connection) });
   }
 
   private connectionChanged = (): void => {
@@ -283,7 +279,13 @@ export class PairingFlow implements PairingControl {
       if (code) return this.ready({ kind: 'problem', code });
       const reason = pairingReasonOf(error);
       if (reason) return this.set({ step: 'host_unavailable', reason });
-      return this.set({ step: 'failed', error });
+      // A lost link-state read has no side effects. Resume discovery on the next
+      // authenticated connection. Never replay WebAuthn or registration writes.
+      if (this.closed) return;
+      const { status } = this.connection.state;
+      if (['identity_failed', 'host_offline', 'relay_unreachable', 'busy', 'reconnecting'].includes(status))
+        return this.stalled();
+      return this.set({ step: 'failed', phase: 'link', error });
     }
     // Noise proved the key; a host naming another one for its link is not the one the link was for.
     if (link.host.id !== this.offer.hostId || link.host.publicKey !== this.offer.hostPublicKey)
@@ -340,7 +342,11 @@ export class PairingFlow implements PairingControl {
     this.set({ step: 'saving' });
     const session = (await this.candidate.paired())?.session;
     if (!session)
-      return this.set({ step: 'failed', error: new ApiError(0, 'session_missing', '主机没有给这台设备登录') });
+      return this.set({
+        step: 'failed',
+        phase: 'session',
+        error: new ApiError(0, 'session_missing', '主机没有给这台设备登录'),
+      });
     let result: KeepResult;
     try {
       result = await this.options.store.keep(this.input(hostName), session);

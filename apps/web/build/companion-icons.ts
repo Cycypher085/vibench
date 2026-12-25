@@ -23,7 +23,19 @@ export function companionIcons(out: string, name: string, source: string | undef
     )
       throw new Error('Invalid icon: ' + stem);
     const dest = path.join(out, 'icons', stem + '.png');
-    writeFileSync(path.join(out, 'icons', 'companion-' + stem + '.png'), b);
+    if (stem === 'apple-touch-icon') {
+      // The installer can fetch the icon separately from the open Safari page.
+      // Serve real PNGs at the conventional roots too, never the SPA fallback HTML.
+      for (const filename of [
+        'apple-touch-icon.png',
+        'apple-touch-icon-180x180.png',
+        'apple-touch-icon-precomposed.png',
+      ])
+        writeFileSync(path.join(out, filename), b);
+      writeFileSync(path.join(out, 'icons', 'companion-apple-touch-icon.png'), b);
+    } else {
+      writeFileSync(path.join(out, 'icons', 'companion-home-' + stem + '.png'), b);
+    }
     unlinkSync(dest);
   }
   unlinkSync(path.join(out, 'icons/favicon.svg'));
@@ -44,13 +56,17 @@ export function companionIcons(out: string, name: string, source: string | undef
       'name="apple-mobile-web-app-title" content="Vibench"',
       'name="apple-mobile-web-app-title" content="' + name + '"',
     )
-    .replace('/icons/apple-touch-icon.png', '/icons/companion-apple-touch-icon.png')
-    .replace('/icons/favicon.svg" type="image/svg+xml"', '/icons/companion-icon-192.png" type="image/png"')
+    .replace(
+      'rel="apple-touch-icon" href="/icons/apple-touch-icon.png"',
+      'rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-180x180.png"',
+    )
+    .replace('/icons/favicon.svg" type="image/svg+xml"', '/icons/companion-home-icon-192.png" type="image/png"')
     .replace('name="theme-color" content="#ffffff"', 'name="theme-color" content="#17142b"');
   if (
     !html.includes('<title>' + name + '</title>') ||
     html.includes('content="Vibench"') ||
-    !html.includes('/icons/companion-apple-touch-icon.png') ||
+    !html.includes('rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-180x180.png"') ||
+    !html.includes('href="/icons/companion-home-icon-192.png"') ||
     html.includes('favicon.svg')
   )
     throw new Error('Companion shell markup mismatch');
@@ -60,7 +76,7 @@ export function companionIcons(out: string, name: string, source: string | undef
     const m = JSON.parse(readFileSync(dest, 'utf8'));
     m.name = m.short_name = file.startsWith('probe') ? name + ' 探测' : name;
     m.theme_color = m.background_color = '#17142b';
-    for (const icon of m.icons) icon.src = icon.src.replace('/icons/', '/icons/companion-');
+    for (const icon of m.icons) icon.src = icon.src.replace('/icons/', '/icons/companion-home-');
     writeFileSync(dest, JSON.stringify(m, null, 2) + '\n');
   }
 }

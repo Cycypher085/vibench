@@ -97,10 +97,19 @@ function Step({
           {back}
         </Said>
       );
-    case 'failed':
+    case 'failed': {
+      const [heading, detail] =
+        state.phase === 'discovery'
+          ? ['没能核对 Mac 的版本', '还没有向 Mac 提交配对码。请确认 Mac 在线，网络恢复后重试。']
+          : state.phase === 'session'
+            ? ['未收到登录凭据', '这台设备还没有保存配对。请先用已有通行密钥登录。']
+            : state.error instanceof ApiError && state.error.status > 0
+              ? ['Mac 已响应，暂时无法核对配对码', '还没有添加通行密钥。可用当前链接重试。']
+              : ['没收到配对码的核对结果', '已连过 Mac，但无法确认这次请求是否送达。重试只会重新核对。'];
       return (
         <section>
-          <h1 className="text-[1.0625rem] font-bold tracking-[0.01em]">没能读出这条配对链接</h1>
+          <h1 className="text-[1.0625rem] font-bold tracking-[0.01em]">{heading}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{detail}</p>
           <ErrorBox error={state.error} className="mt-4" />
           <Button type="button" variant="secondary" size="lg" className="mt-6 w-full" onClick={() => void flow.retry()}>
             <RotateCw />
@@ -109,6 +118,7 @@ function Step({
           {back}
         </section>
       );
+    }
     case 'already_paired':
       return (
         <Said

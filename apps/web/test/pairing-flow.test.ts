@@ -314,6 +314,27 @@ describe('打开链接：先核对主机，再把 token 交给它', () => {
     }
   });
 
+  it('收不到配对码核对结果时只恢复读取，不重放注册或登录', async () => {
+    const path = 'POST /api/auth/passkey/link';
+    const t = await setup({ routes: (key) => ({ [path]: cutOnce(host(key)[path]!) }) });
+    expect(t.flow.state.step).toBe('waiting');
+    await t.flow.retry();
+    await flush();
+    expect(t.flow.state).toMatchObject({ step: 'ready', link: { kind: 'valid' } });
+    expect(t.auth.calls).toEqual([]);
+    expect(paths(t.seen)).toEqual([path, path]);
+    expect((await t.store.read()).status).not.toBe('paired');
+    t.flow.close();
+  });
+
+  it('Mac 核对配对链接返回错误时标明阶段，不写入登录', async () => {
+    const t = await setup({ routes: () => ({ 'POST /api/auth/passkey/link': () => refused(503, 'unavailable') }) });
+    expect(t.flow.state).toMatchObject({ step: 'failed', phase: 'link', error: { status: 503 } });
+    expect(t.auth.calls).toEqual([]);
+    expect((await t.store.read()).status).not.toBe('paired');
+    t.flow.close();
+  });
+
   it('主机现在不能配对（没加入中转等）：说原因', async () => {
     const t = await setup({ routes: () => ({ 'POST /api/auth/passkey/link': () => refused(409, 'relay_unjoined') }) });
     expect(t.flow.state).toMatchObject({ step: 'host_unavailable', reason: 'relay_unjoined' });
