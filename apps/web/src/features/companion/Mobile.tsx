@@ -8,7 +8,7 @@ import {
   History,
   KeyboardOff,
   MessageCircleMore,
-  Monitor,
+  BookOpen,
   MoonStar,
   PenLine,
   Search,
@@ -22,6 +22,7 @@ import {
 import type { CompanionMessage, CompanionAction, CompanionRun, CompanionTarget } from '@vibench/http';
 import { api, companionHost as host, disconnectHere, hosted } from '@/app/runtime.ts';
 import { settings, choose, scopeKey, canWrite, read, save, reconcileDraft, type Tab, type Theme } from './state.ts';
+import { Journal } from './Journal.tsx';
 import { Art, useAssets } from './Art.tsx';
 import { WEB_BUILD } from '@/lib/web-build.ts';
 import { API_VERSION } from '@vibench/connection/version';
@@ -160,7 +161,8 @@ export default function Mobile({service = api.companion, connection = hosted.con
   const [, render] = useState(0),
     [notes, list] = useState(() => read(base + 'notes'));
   const finger = useRef<{ y: number; x: number; hero: boolean } | null>(null);
-  const [planet, orbit] = useState<number | null>(null);
+  const [inventory,setInventory]=useState(false);
+  const [entry,setEntry]=useState('index');
   const composing=useRef(false);
   const pinUntil=useRef(0);
   const inputBox = useRef<HTMLTextAreaElement>(null);
@@ -171,7 +173,20 @@ export default function Mobile({service = api.companion, connection = hosted.con
     mutex = useRef(new Set<CompanionTarget>());
   const live=visible && online && connected;
   const a = useView(service, 'assistant', live && tab !== 'codex'),
-    c = useView(service, 'codex', live && (tab === 'codex' || tab === 'device'));
+    c = useView(service, 'codex', live && (tab === 'codex' || (inventory && tab === 'device')));
+  const book=useQuery({
+    queryKey:['mobile',host,'journal',a.data?.generation,entry],
+    queryFn:({signal})=>service.journal(a.data!.generation,entry,signal),
+    enabled:!!a.data && tab==='device' && !inventory && live && typeof service.journal==='function',
+    retry:false,refetchOnWindowFocus:false,staleTime:30000,gcTime:0,
+    refetchInterval:q=>{
+      const edition=q.state.data;
+      if(!edition || q.state.error) return false;
+      if(edition.article?.state==='writing'||edition.entries.some(e=>e.state==='writing'))return 10000;
+      if(entry==='index'&&q.state.dataUpdateCount<5&&(!edition.editionAt||edition.news.some(n=>!n.summary)))return 20000;
+      return false;
+    },
+  });
   const desk = useQuery({
     queryKey: ['mobile', host, 'desk'],
     queryFn: ({ signal }) => service.desk(signal),
@@ -286,6 +301,8 @@ export default function Mobile({service = api.companion, connection = hosted.con
   function go(t: Tab) {
     save(base + 'tab', t);
     if (location.search) history.replaceState(history.state, '', location.pathname);
+    setEntry('index');
+    setInventory(false);
     pick(t);
     expand(false);
     find(null);
@@ -534,7 +551,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
     { id: 'assistant', text: name, i: MoonStar },
     { id: 'codex', text: 'Codex', i: CodeXml },
     { id: 'desk', text: '协作', i: Users },
-    { id: 'device', text: '设备', i: Monitor },
+    { id: 'device', text: '星刊', i: BookOpen },
   ] as const;
   const stopped = stale(query);
   const current = running.find((r) => r.id === ask?.id);
@@ -741,6 +758,8 @@ export default function Mobile({service = api.companion, connection = hosted.con
                           ))}
                       </span>
                     </div>
+                    {target==='assistant'&&/^(我把这趟旅行放进星刊了|我在星刊里给你开了一页手记)/.test(r.response??'')&&
+                      <button className="row" onClick={()=>{go('device');setEntry(r.id);}}><BookOpen/>展开手记<ChevronRight/></button>}
                     {active(r) && <button onClick={() => inspect(r.id, target)}>{stage(r.state)} · 查看</button>}
                   </article>
                 ))
@@ -862,42 +881,30 @@ export default function Mobile({service = api.companion, connection = hosted.con
             </form>
           </>
         ) : (
-          <div className="scroll panels">
+          <div className="scroll panels" key={tab+inventory+entry}>
             {tab === 'device' ? (
               <>
-                <h2>设备星图</h2>
-                <div className="orbits">
-                  {([a, c] as const).map((q, i) => (
-                    <button
-                      key={i}
-                      className={'world world-' + i}
-                      aria-expanded={planet === i}
-                      onClick={() => orbit(planet === i ? null : i)}
-                    >
-                      <span aria-hidden="true" className="sphere" />
-                      <strong>{i ? 'Codex' : 'Mac · ' + name}</strong>
-                      <small>
-                        {stale(q)
-                          ? '连接待核对'
-                          : i
-                            ? '独立咨询'
-                            : q.data?.models.flatMap((m) => m.calls).filter((x) => !x.ended).length + ' 个活跃调用'}
-                      </small>
-                    </button>
-                  ))}
+                <div className="issue-switch">
+                  <button aria-pressed={!inventory} onClick={()=>{setEntry('index');setInventory(false);}}>今日与手记</button>
+                  <button aria-pressed={inventory} onClick={()=>setInventory(true)}>本机模型</button>
                 </div>
-                {([a, c] as const).map(
-                  (q, i) =>
-                    planet === i && (
+                {!inventory ? <Journal edition={book.data} busy={book.isFetching} note={entry} local={notes}
+                  open={setEntry} reload={()=>{if(live && a.data)void book.refetch();}}
+                  compose={prefix=>{
+                    const draftKey=key('assistant','message');
+                    if(!read(draftKey)&&!read(scopeKey(host,'assistant','unknown','message')))save(draftKey,prefix);
+                    go('assistant');
+                  }}/> : <>
+                  <h2>我的 Mac</h2>
+                  {([a,c] as const).map((q,i)=>(
                       <section key={i}>
                         <h3>
-                          {i ? 'Codex' : name} · {stale(q) ? '连接待核对' : '已连接'}{' '}
+                          {i ? 'Codex' : '本地模型'} · {stale(q) ? '连接待核对' : '已连接'}{' '}
                           {q.data && time(q.data.observedAt)}
                         </h3>
                         <p>{i===1?'Mac 启动会话 · 云端推理 · 当前无项目工具':'Mac 宿主 · 助手会话'} · {stale(q)?'待同步':(q.data?.runs.length??0)+' 条近期记录'}</p>
-                        <details key={'models' + i}>
-                          <summary>模型与调用 · {q.data?.models.length ?? '—'}</summary>
-                          {q.data?.models.map((m) => (
+                        {!i&&!q.data?.models.some(m=>m.source==='local')&&<p>{stale(q)?'等待 Mac 返回模型目录':'暂未发现本机模型'}</p>}
+                          {q.data?.models.filter(m=>i||m.source==='local').map((m) => (
                             <details key={m.source + m.id}>
                               <summary>
                                 {m.id}
@@ -944,7 +951,6 @@ export default function Mobile({service = api.companion, connection = hosted.con
                                 ))}
                             </details>
                           ))}
-                        </details>
                       </section>
                     ),
                 )}
@@ -968,7 +974,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
                     <br/>{Object.entries(h.counts).map(([event,n])=>event+' × '+n).join(' · ')}
                   </p>)}
                 </details>
-                <button onClick={() => show('disconnect')}>断开这台设备</button>
+                <button onClick={() => show('disconnect')}>断开这台设备</button></>}
               </>
             ) : (
               <>

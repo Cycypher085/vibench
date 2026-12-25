@@ -38,10 +38,10 @@ fireEvent.change = (el: HTMLElement, { target }: {target: {value:string}}) => {
 import { QueryClientProvider, QueryClient, onlineManager } from '@tanstack/react-query';
 import Mobile from '../src/features/companion/Mobile.tsx';
 import { clearConsole } from '../src/features/companion/state.ts';
-const mock = vi.hoisted(() => ({ send: vi.fn(), snapshot: vi.fn() }));
+const mock = vi.hoisted(() => ({ journal: vi.fn(), send: vi.fn(), snapshot: vi.fn() }));
 vi.mock('@/lib/web-build.ts', () => ({ WEB_BUILD: { appName: '助手' } }));
 vi.mock('@/lib/local-id.ts', () => ({ localId: () => crypto.randomUUID().replaceAll('-', '') }));
-vi.mock('@vibench/connection/version', () => ({ API_VERSION: 195 }));
+vi.mock('@vibench/connection/version', () => ({ API_VERSION: 196 }));
 vi.mock('../src/features/companion/Art.tsx', () => ({ Art: () => null, useAssets: () => ({}) }));
 let client: QueryClient;
 afterEach(() => {
@@ -61,6 +61,7 @@ async function mount() {
       disconnect() {}
     },
   );
+  mock.journal.mockResolvedValue({news:[], entries:[], generation:'g',editionAt:0});
   mock.snapshot.mockImplementation(async (target: string) => ({
     target,
     threadId: 't',
@@ -104,10 +105,10 @@ it('queues offline, sends once on reconnect, checks lost receipt without replay'
 });
 it('keeps device inventory collapsed until requested', async () => {
   await mount();
-  fireEvent.click(screen.getByText('设备'));
+  fireEvent.click(screen.getByText('星刊'));
   expect(screen.queryByText('fixture-model')).toBeNull();
-  fireEvent.click(screen.getByText('Mac · 助手'));
-  expect(screen.getByText(/模型与调用/).closest('details')?.open).toBe(false);
+  fireEvent.click(screen.getByText('本机模型'));
+  expect(screen.getByText('fixture-model').closest('details')?.open).toBe(false);
 });
 it('distinguishes a delivery receipt from a reply', async () => {
   await mount();
@@ -253,15 +254,16 @@ it.each([360,390,430])('keeps composition and multiline edits inside the viewpor
   await waitFor(()=>expect(box.getBoundingClientRect().bottom).toBeLessThanOrEqual(width+1));
   expect(box.value).toBe('改短');
 });
-it('keeps the selected star on return and treats disconnected inventory as unknown',async()=>{
+it('defaults to the edition on return and treats disconnected inventory as unknown',async()=>{
   await page.viewport(390,844);await mount();
-  fireEvent.click(screen.getByText('设备'));
-  fireEvent.click(screen.getByText('Mac · 助手'));
+  fireEvent.click(screen.getByText('星刊'));
+  fireEvent.click(screen.getByText('本机模型'));
   expect(screen.getByText('驻留状态未知')).toBeTruthy();
   expect(screen.getByText('当前记录中没有调用')).toBeTruthy();
   fireEvent.click(container.querySelector<HTMLElement>('nav button')!);
-  fireEvent.click(screen.getByText('设备'));
-  expect(screen.getByText(/模型与调用/).closest('details')?.open).toBe(false);
+  fireEvent.click(screen.getByText('星刊'));
+  fireEvent.click(screen.getByText('本机模型'));
+  expect(screen.getByText('fixture-model').closest('details')?.open).toBe(false);
   vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
   fireEvent(window,new Event('offline'));
   await screen.findByText('调用记录待核对');
@@ -269,7 +271,8 @@ it('keeps the selected star on return and treats disconnected inventory as unkno
 });
 it('only inserts explicitly selected diagnostic fields into a fresh independent draft',async()=>{
   await page.viewport(390,844);await mount();
-  fireEvent.click(screen.getByText('设备'));
+  fireEvent.click(screen.getByText('星刊'));
+  fireEvent.click(screen.getByText('本机模型'));
   fireEvent.click(screen.getByText(/交给 Codex 排查/));
   const btn=screen.getByText('放入 Codex 草稿') as HTMLButtonElement;
   expect(btn.disabled).toBe(true);
@@ -277,7 +280,7 @@ it('only inserts explicitly selected diagnostic fields into a fresh independent 
   await waitFor(()=>expect(btn.disabled).toBe(false));
   fireEvent.click(btn);
   const draft=(screen.getByLabelText('发给 Codex') as HTMLTextAreaElement).value;
-  expect(draft).toBe('请只分析以下状态，给我排查建议。API 195');
+  expect(draft).toBe('请只分析以下状态，给我排查建议。API 196');
   expect(mock.send).not.toHaveBeenCalled();
 });
 
@@ -367,5 +370,32 @@ it('tracks a panned standalone iPhone even when innerHeight already excludes the
   fireEvent(window,new Event('pageshow'));
   await waitFor(()=>expect(frame.getBoundingClientRect().top).toBe(0));
   expect(box.value).toBe('正在整理攻略');
+  expect(mock.send).not.toHaveBeenCalled();
+});
+
+it('reads the magazine, opens a linked itinerary and prepares a draft without sending it',async()=>{
+  await page.viewport(320,640);
+  await mount();
+  const id=crypto.randomUUID(), now=Date.now(), row={id,kind:'guide',created:now,state:'ready',title:'夜行手册'};
+  mock.journal.mockImplementation(async (_g:string,entry:string)=>({
+    generation:'g',editionAt:now,entries:entry==='index'?[row]:[],
+    article:entry===id?{...row,body:'## 第 1 天\n09:00  去看庭院',places:[{name:'庭院',url:'https://example.org/',address:'北区',phone:'+81 234 567 890'}]}:undefined,
+    news:[{section:'开发',source:'原文',title:'技术周报',url:'https://example.org/feed',published:now}],
+  }));
+  fireEvent.click(screen.getByText('星刊'));
+  await screen.findByText('技术周报');
+  expect(container.querySelector('.cutting')?.getAttribute('rel')).toContain('noreferrer');
+  fireEvent.click(screen.getByText('夜行手册'));
+  await screen.findByText('去看庭院');
+  expect(container.querySelector('a[href^="tel"]')?.getAttribute('href')).toBe('tel:+81234567890');
+  expect(container.querySelector('.folio-view')!.getBoundingClientRect().right).toBeLessThanOrEqual(320);
+  fireEvent.click(screen.getByText('全部手记'));
+  fireEvent.click(screen.getByText('旅行攻略'));
+  const box=container.querySelector('textarea')!;
+  expect(box.value).toContain('旅行攻略');
+  fireEvent.change(box,{target:{value:'保留我的草稿'}});
+  fireEvent.click(screen.getByText('星刊'));
+  fireEvent.click(screen.getByText('整理笔记'));
+  expect(container.querySelector('textarea')!.value).toBe('保留我的草稿');
   expect(mock.send).not.toHaveBeenCalled();
 });
