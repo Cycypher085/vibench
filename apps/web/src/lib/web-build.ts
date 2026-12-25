@@ -12,6 +12,9 @@ export interface WebBuild {
   /** The hosted page's own address and the relay it connects to; null for the local page. */
   origin: string | null;
   relayUrl: string | null;
+  /** Optional browser transport for this exact relay. Not a direct host address. */
+  relayGateway?: string;
+  appName?: string;
   /**
    * The site the hosted page runs HTML artifacts on (lib/page-sandbox.ts); null for the local page,
    * and for a hosted build not given one, which shows them in a frame that runs nothing.

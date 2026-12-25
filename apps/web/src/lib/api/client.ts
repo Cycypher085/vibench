@@ -1,3 +1,4 @@
+import type {CompanionView,CompanionTarget,CompanionAction,CompanionMessage,CompanionReceipt,CompanionChunk,CompanionDesk} from '@vibench/http';
 import type { AgentUpdateResponse, AgentVersionsResponse, CoordinatorPresenceInput } from '@vibench/http';
 import { textOpening } from '../text-opening.ts';
 import { headerVersions, type VersionState, withVersionQuery } from '../connection/versions.ts';
@@ -393,6 +394,12 @@ export function createApiClient(options: ApiClientOptions = {}) {
   const post = <T>(path: string, body: unknown = {}) => request<T>('POST', path, body);
 
   return {
+    companion: {
+      snapshot:(target: CompanionTarget,signal?:AbortSignal)=>get<CompanionView>('/api/companion/snapshot?target='+target,signal),
+      desk:(signal?:AbortSignal)=>get<CompanionDesk>('/api/companion/desk',signal),
+      asset:(slot:'poster'|'film'|'icon',offset:number,signal:AbortSignal)=>get<CompanionChunk>('/api/companion/asset?slot='+slot+'&offset='+offset,signal),
+      send:(body:CompanionAction|CompanionMessage)=>post<CompanionReceipt>('/api/companion/'+('kind' in body?'actions':'messages'),body),
+    },
     // ---- herdr terminal: every write passes the same version and login gate ----
     herdrTerminalInput: (viewer: string, input: HerdrTerminalTextInput) =>
       post<void>(terminalPath(viewer, '/input'), input),

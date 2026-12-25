@@ -1,0 +1,97 @@
+import { it as test, expect } from '@vibench/test-kit';
+import { permitted, message, action, asset } from '../src/http/companion.ts';
+test('isolated profile blocks all command paths including aliases', () => {
+  for (const path of [
+    '/api/stream',
+    '/api/herdr/terminal/stream',
+    '/api/projects',
+    '/api/companion/../../api/issues',
+    '/api/relay/join',
+    '/api/auth/login',
+    '/api/coordinators',
+  ])
+    expect(permitted('POST', path)).toBe(false);
+  expect(permitted('GET', '/api/companion/snapshot')).toBe(true);
+});
+test('strict target, version, asset and answer contracts', () => {
+  const x = { threadId: 'current', requestId: crypto.randomUUID(), target: 'assistant', generation: 'g', text: 'hi' };
+  expect(message.safeParse(x).success).toBe(true);
+  for (const extra of [
+    { op: 'clear' },
+    { url: 'https://external' },
+    { target: 'other' },
+    { text: '  ' },
+    { task: 'draft', target: 'codex' },
+  ])
+    expect(message.safeParse({ ...x, ...extra }).success).toBe(false);
+  expect(action.safeParse({ ...x, kind: 'answer' }).success).toBe(false);
+  expect(asset.safeParse({ slot: '../key', offset: '0' }).success).toBe(false);
+});
+
+import { hostedServer, registerDevice } from './support/passkeys.ts';
+import { TunnelClient } from './support/tunnel-client.ts';
+
+test('requires a bound passkey, projects only the desk and denies terminal and full issue routes', async () => {
+  const before = process.env.VIBENCH_MOBILE_DIR;
+  process.env.VIBENCH_MOBILE_DIR = '/missing';
+  try {
+    const server = await hostedServer();
+    const guest = new TunnelClient(server);
+    expect((await guest.request('GET', '/api/companion/desk')).status).toBe(401);
+    const { device } = await registerDevice(server);
+    expect((await device.request('GET', '/api/companion/desk')).status).toBe(200);
+    const denied = await device.request('GET', '/api/projects');
+    expect(denied.status).toBe(403);
+    expect(denied.headers.get('x-vibench-api-version')).toBeTruthy();
+    expect((await device.request('POST', '/api/coordinators', {})).status).toBe(403);
+    expect((await device.request('GET', '/api/companion/snapshot?target=assistant')).status).toBe(503);
+    expect((await device.request('POST', '/api/companion/messages', { op: 'anything' })).status).toBe(400);
+    expect((await server.api.get('/api/companion/desk')).status).toBe(403);
+  } finally {
+    if (before === undefined) delete process.env.VIBENCH_MOBILE_DIR;
+    else process.env.VIBENCH_MOBILE_DIR = before;
+  }
+});
+
+import { mobileAgent, mobileTransport } from '../src/relay/mobile-agent.ts';
+test('relay proxy is explicit, TLS only and confined to loopback on a mobile host', () => {
+  const url = 'wss://relay.example/ws';
+  const env = { VIBENCH_MOBILE_RELAY_PROXY: 'http://127.0.0.1:3456' };
+  expect(mobileAgent(url, env)).toEqual({});
+  const on = { ...env, VIBENCH_MOBILE_DIR: '/tmp/test' };
+  expect(mobileAgent('ws://localhost:15987/ws', on)).toEqual({});
+  expect(mobileAgent(url, on).agent).toBeTruthy();
+  for (const proxy of ['http://user@127.0.0.1:5', 'https://elsewhere:3', 'http://127.0.0.1:99999']) {
+    expect(() => mobileAgent(url, { ...on, VIBENCH_MOBILE_RELAY_PROXY: proxy })).toThrow();
+  }
+});
+
+test('only the paired synthetic origin may carry host traffic', () => {
+  const url = 'wss://vb-relay-abc1234567.lab.workers.dev/ws';
+  const env = {
+    VIBENCH_PAGE_RELAY: '1', VIBENCH_SYNTHETIC_EDGE: 'abc1234567', VIBENCH_EDGE_LAB: 'lab',
+    VIBENCH_MOBILE_DIR: 'demo', VIBENCH_WEB_ORIGIN: 'https://vb-mobile-abc1234567.pages.dev', VIBENCH_RELAY_URL: url,
+  };
+  expect(mobileTransport(url, env)).toBe('wss://vb-mobile-abc1234567.pages.dev/host-ws');
+  expect(mobileTransport(url, { ...env, VIBENCH_PAGE_RELAY: '0' })).toBe(url);
+  expect(mobileTransport(url, { ...env, VIBENCH_EDGE_LAB: '' })).toBe(url);
+  expect(() => mobileTransport(url + '?x', env)).toThrow();
+  expect(() => mobileTransport(url, { ...env, VIBENCH_WEB_ORIGIN: 'https://other.example' })).toThrow();
+  expect(() => mobileTransport(url, { ...env, VIBENCH_SYNTHETIC_EDGE: 'abc1234568' })).toThrow();
+});
+
+test('the supervised host needs its own isolated state and cannot mix real and fixture switches', () => {
+  const url = 'wss://vb-relay-abc1234567.lab.workers.dev/ws';
+  const env = {
+    VIBENCH_PAGE_RELAY: '1',
+    VIBENCH_COMPANION_EDGE: 'abc1234567',
+    VIBENCH_RELAY_STATE_DIR: 'state',
+    VIBENCH_MOBILE_DIR: 'adapters',
+    VIBENCH_WEB_ORIGIN: 'https://vb-mobile-abc1234567.pages.dev',
+    VIBENCH_RELAY_URL: url,
+  };
+  expect(mobileTransport(url, env)).toBe('wss://vb-mobile-abc1234567.pages.dev/host-ws');
+  expect(mobileTransport(url, { ...env, VIBENCH_RELAY_STATE_DIR: '' })).toBe(url);
+  expect(() => mobileTransport(url, { ...env, VIBENCH_SYNTHETIC_EDGE: 'abc1234567' })).toThrow();
+  expect(() => mobileTransport(url, { ...env, VIBENCH_COMPANION_EDGE: 'abc1234568' })).toThrow();
+});

@@ -1,4 +1,4 @@
-import { shortBuild } from '../web-build.ts';
+import { shortBuild, WEB_BUILD } from '../web-build.ts';
 import type { VersionView } from './version-control.ts';
 import type { HostVersions, VersionPair } from './versions.ts';
 
@@ -19,6 +19,11 @@ export interface VersionNotice {
 
 export const UPGRADE_COMMAND = 'vibench upgrade';
 export function upgradeNotice(direction: 'mixed' | 'host_older' | 'web_older', pairing = false) {
+  if (WEB_BUILD.appName) return {
+    title: '网页和 Mac 的版本对不上',
+    body: '请刷新网页并确认 Mac 上的服务已更新。' + (pairing ? '更新后再用新的配对链接。' : ''),
+    copy: undefined,
+  };
   const next = pairing ? '更新后再用新的配对链接。' : '';
   if (direction === 'web_older')
     return {

@@ -1,9 +1,10 @@
+import { WEB_BUILD } from '@/lib/web-build.ts';
 import { FeedbackButton } from '@/app/FeedbackButton.tsx';
 import { ArrowRightLeft, Link2Off, RefreshCw, RotateCw } from 'lucide-react';
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { CautionBox, FaultBox } from '@/components/signals.tsx';
 import { Button } from '@/components/ui/button';
-import { Wordmark } from '@/components/wordmark.tsx';
+import { PairBrand } from '@/hosted/PairBrand.tsx';
 import { DisconnectSheet } from '@/features/account/DisconnectSheet.tsx';
 import { BuildLine } from '@/hosted/shell-parts.tsx';
 import type { ConnectionControl } from '@/lib/tunnel/connection.ts';
@@ -59,7 +60,7 @@ export function ConnectionGate({
           <ShellColumn>
             <h1 className="text-[1.0625rem] font-bold tracking-[0.01em]">暂时不能使用</h1>
             <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">
-              网页和主机的版本对不上，上面写着差在哪里、该做什么。在 Mac 上仍然可以照常直接打开 Vibench。
+              网页和主机的版本对不上，上面写着差在哪里、该做什么。在 Mac 上仍然可以照常直接打开 {WEB_BUILD.appName ?? 'Vibench'}。
             </p>
           </ShellColumn>
         </>
@@ -82,9 +83,7 @@ export function ConnectionGate({
 function ShellColumn({ children }: { children: ReactNode }) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5 py-10">
-      <div className="mb-10">
-        <Wordmark />
-      </div>
+      <PairBrand />
       {children}
       <BuildLine className="mt-12 font-mono text-xs text-muted-foreground" />
     </main>
@@ -167,7 +166,7 @@ function NoticePage({
           {notice.disconnect}
         </Button>
       )}
-      <FeedbackButton className="mt-2 w-full" />
+      {!WEB_BUILD.appName && <FeedbackButton className="mt-2 w-full" />}
       {/* Gone with the notice's offer: a disconnect IndexedDB refused shows 断开没有完成 in its place. */}
       {confirming && notice.disconnect && (
         <DisconnectSheet disconnect={disconnect} onClose={() => setConfirming(false)} />

@@ -221,6 +221,8 @@ export interface Config {
   portlessName?: string;
   /** What a device that pairs is told this Mac is called; only for people, never an identity. */
   hostName: string;
+  /** Public display label only. The passkey RP ID still comes from the web origin. */
+  passkeyDisplayName?: string;
   pushProxy?: string;
   anthropicProxy?: string;
   pushSubject?: string;

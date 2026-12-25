@@ -44,6 +44,7 @@ export function Facts({ rows, mono = [] }: { rows: Array<[string, string]>; mono
 
 /** Which web this is: its build id and the API and tunnel versions it speaks. */
 export function BuildLine({ className }: { className?: string }) {
+  if (WEB_BUILD.appName) return null;
   return (
     <p className={className ?? 'font-mono text-xs text-muted-foreground'}>
       网页 构建 {shortBuild(WEB_BUILD.build)} · API {CLIENT_VERSIONS.apiVersion} · 隧道 {CLIENT_VERSIONS.tunnelVersion}

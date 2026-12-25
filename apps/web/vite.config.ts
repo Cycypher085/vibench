@@ -12,6 +12,7 @@ import {
   type ResolvedConfig,
 } from 'vite';
 import {
+  connections,
   holdStylesheets,
   HOSTED_OUT_DIR,
   hostedCsp,
@@ -30,6 +31,7 @@ import {
   workspaceNotices,
   writeBuildRecord,
 } from './build/web-build.ts';
+import { companionIcons } from './build/companion-icons.ts';
 import { writeSandboxShell } from './build/sandbox-shell.ts';
 import { workReportTemplate } from './build/work-report-template.ts';
 import { NO_SHELL, type ShellManifest } from './src/lib/shell-protocol.ts';
@@ -76,6 +78,7 @@ function serviceWorker(web: WebBuild, afterBuilt?: (outDir: string) => Promise<v
       if (resolved.command !== 'build') return;
       const outDir = path.resolve(resolved.root, resolved.build.outDir);
       // Every file of the page is written by now; sw.js and build.json are not part of the shell.
+      if (web.appName) companionIcons(outDir, web.appName, process.env.VIBENCH_COMPANION_ICONS);
       await build(bundle(outDir, true, web.mode === 'hosted' ? shellManifest(outDir, web.build) : NO_SHELL));
       // The last file of the build is in: what needs them all (build.json) goes now.
       await afterBuilt?.(outDir);
@@ -124,7 +127,7 @@ function hostedPage(web: WebBuild): Plugin {
       order: 'pre',
       handler: (html, context) => {
         const page = withBootNotice(hostedEntry(html));
-        return context.server ? page : withPageCsp(page, pageCsp(relayUrl, sandboxOrigin, web.directOrigins));
+        return context.server ? page : withPageCsp(page, pageCsp(relayUrl, sandboxOrigin, connections(web)));
       },
     },
     configureServer(server) {

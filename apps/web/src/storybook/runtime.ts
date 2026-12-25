@@ -206,3 +206,6 @@ export function tunnelReplaced(): void {
 }
 
 export const dock = createFormDock(() => (typeof window === 'undefined' ? undefined : window.localStorage));
+
+/** Scoped to this browser fixture. Never bind stories to a real pairing. */
+export const companionHost = 'fixture';

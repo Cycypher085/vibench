@@ -2,7 +2,7 @@ import type { PairingOffer } from '@vibench/http';
 import { browserWebAuthn } from '@/app/webauthn.ts';
 import { PAGE_DISCOVERY } from '@/lib/connection/versions.ts';
 import { type PairingControl, PairingFlow } from '@/lib/pairing/flow.ts';
-import type { SocketLike } from '@/lib/tunnel/channel.ts';
+import { browserSocket } from '@/hosted/relay-browser.ts';
 import { PairingStore } from '@/lib/tunnel/store.ts';
 import { createTabSync } from '@/lib/tunnel/tabs.ts';
 
@@ -15,8 +15,7 @@ export function browserPairing(offer: PairingOffer): PairingControl {
     offer,
     store: new PairingStore(indexedDB),
     versions: PAGE_DISCOVERY,
-    // The browser's WebSocket, as the narrower shape the tunnel uses.
-    createSocket: (url, protocol) => new WebSocket(url, protocol) as unknown as SocketLike,
+    createSocket: browserSocket,
     webauthn: browserWebAuthn,
     tabs: createTabSync(),
   });

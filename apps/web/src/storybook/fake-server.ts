@@ -108,6 +108,12 @@ export class FakeServer extends Stage {
   readonly terminals = new HerdrTerminals(this);
 
   readonly api: ApiClient = {
+    companion: {
+      snapshot: async target => ({ target, label: '助手', threadId: 'story', generation: 'one', revision: 'one', observedAt: Date.now(), models: [], runs: [], waiting: [] }),
+      desk: async () => ({ projects: [], issues: [], coordinators: [] }),
+      asset: async () => { throw Error('No paired media in stories'); },
+      send: async () => { throw Error('Unpaired'); },
+    },
     ...this.terminals.calls,
     ...accountCalls(this),
     ...cliClientCalls(this),

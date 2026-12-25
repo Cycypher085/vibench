@@ -1,5 +1,6 @@
 import { machineHeaders } from './machine.ts';
 import WebSocket from 'ws-npm';
+import { mobileAgent } from './mobile-agent.ts';
 import {
   RELAY_JOIN_OUTCOMES,
   RELAY_PROTOCOL,
@@ -21,6 +22,7 @@ export function redeemInvite(url: string, invite: string, timeoutMs = 8000, mach
       settled = false;
     const ws = new WebSocket(url, [RELAY_SUBPROTOCOL, RELAY_JOIN_OUTCOMES], {
       headers: machineHeaders(machine),
+      ...mobileAgent(url),
       perMessageDeflate: false,
       maxPayload: RELAY_JSON_MAX_BYTES,
       handshakeTimeout: timeoutMs,

@@ -9,7 +9,7 @@ import { Unpaired } from '@/hosted/Unpaired.tsx';
 import { PAGE_DISCOVERY } from '@/lib/connection/versions.ts';
 import type { PairingControl } from '@/lib/pairing/flow.ts';
 import type { ShellUpdates } from '@/lib/shell-update.ts';
-import type { SocketLike } from '@/lib/tunnel/channel.ts';
+import { browserSocket } from '@/hosted/relay-browser.ts';
 import { TunnelConnection } from '@/lib/tunnel/connection.ts';
 import type { Pairing, PairingStore } from '@/lib/tunnel/store.ts';
 import { createTabSync } from '@/lib/tunnel/tabs.ts';
@@ -37,8 +37,7 @@ export function mountHostedApp(root: Root, store: PairingStore, pairing: Pairing
   const connection = new TunnelConnection({
     store,
     versions: PAGE_DISCOVERY,
-    // The browser's WebSocket, as the narrower shape the tunnel uses.
-    createSocket: (url, protocol) => new WebSocket(url, protocol) as unknown as SocketLike,
+    createSocket: browserSocket,
     tabs: createTabSync(),
     onPairingChanged: forgetHost,
     onLoggedOut: loginAgain,

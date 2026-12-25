@@ -1,8 +1,9 @@
+import { CompanionLoading } from '@/hosted/PairBrand.tsx';
 import { FeedbackButton } from '@/app/FeedbackButton.tsx';
 import { FormDock } from '@/features/form-dock/FormDock.tsx';
 import { AccountMenuScope } from '@/components/app-header.tsx';
 import { ClaudeGuardBanner } from './ClaudeGuardBanner.tsx';
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Outlet, ScrollRestoration, useMatch, useLocation } from 'react-router';
 import { agentCheckKey } from '@vibench/connection/usage';
 import { pageReport } from '@/lib/usage.ts';
@@ -58,14 +59,17 @@ function PendingPage() {
   ) : null;
 }
 
+const Mobile = lazy(() => import('@/features/companion/Mobile.tsx'));
 function AppPages() {
   const me = useMe();
   const loggedIn = me.data !== undefined;
-  useAppliedSignals(loggedIn);
+  const location = useLocation();
+  const mobile = import.meta.env.VITE_COMPANION === '1' && !!hosted.connection && location.pathname === '/';
+  useAppliedSignals(loggedIn && !mobile);
   const { pathname } = useLocation();
   const lastPage = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!loggedIn) {
+    if (!loggedIn || mobile) {
       lastPage.current = undefined;
       return;
     }
@@ -76,15 +80,15 @@ function AppPages() {
       const report = pageReport(pathname, localStorage.getItem(agentCheckKey) === '1');
       if (report) void api.reportPage(report).catch(() => {});
     } catch {}
-  }, [loggedIn, pathname]);
+  }, [loggedIn, pathname,mobile]);
 
   useEffect(() => {
-    if (!loggedIn) return;
+    if (!loggedIn || mobile) return;
     stream.start();
     // Logged in: the hosted page asks its host for a direct address (before, the route answers 401).
     if (hosted.connection) void askHost();
     return () => stream.stop();
-  }, [loggedIn]);
+  }, [loggedIn,mobile]);
 
   const versionOnly = (
     <TopBanners>
@@ -96,7 +100,7 @@ function AppPages() {
     return (
       <>
         {versionOnly}
-        <PendingPage />
+        {mobile ? <CompanionLoading /> : <PendingPage />}
       </>
     );
   // A lost login is handled by the API client: it goes to the login page by itself. Versions that
@@ -120,6 +124,7 @@ function AppPages() {
       </>
     );
   }
+  if (mobile) return <>{versionOnly}<Suspense fallback={<CompanionLoading />}><Mobile /></Suspense></>;
   return (
     <>
       <ScrollRestoration />

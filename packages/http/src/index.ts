@@ -52,3 +52,4 @@ export type * from './deck.ts';
 export type * from './setup-guide.ts';
 export type * from './permissions.ts';
 export type * from './storage.ts';
+export type * from './companion.ts';

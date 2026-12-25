@@ -1,3 +1,4 @@
+import { clearConsole } from '@/features/companion/state.ts';
 import { createFormDock } from '@/features/form-dock/dock-store.ts';
 import { createKeptDraftStore } from '@/lib/coordinator-draft.ts';
 import { onlineManager, QueryCache, QueryClient } from '@tanstack/react-query';
@@ -87,6 +88,7 @@ let transport: Transport = {
  * The hosted page's connection to its host, for what the page shows about it, and its offline shell's
  * new versions (lib/shell-update.ts); undefined on the Mac's own page.
  */
+export let companionHost = '';
 export const hosted: { connection: ConnectionControl | undefined; shell: ShellUpdates | undefined } = {
   connection: undefined,
   shell: undefined,
@@ -285,6 +287,7 @@ export function startRuntime(mode: RuntimeMode = { kind: 'local' }): void {
     transport = mode.connection;
     // Its versions come with the tunnel, which every request waits for anyway.
     version.readsAhead = false;
+    companionHost = mode.hostId + '.' + mode.connection.generation;
     hosted.connection = mode.connection;
     mode.connection.watch(() => incidents.connection(mode.connection.state.status));
     hosted.shell = mode.shell;
@@ -367,6 +370,7 @@ async function openNotice(message: NoticeMessage | 'old'): Promise<void> {
  * downloads, and the address (an Issue of the old host is not where the next pairing starts).
  */
 export function forgetHost(): void {
+  clearConsole();
   incidents.reset(false);
   if (artifacts.access.kind === 'tunnel') artifacts.access.downloads.abortAll();
   stream.stop();
