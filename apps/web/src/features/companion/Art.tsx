@@ -95,7 +95,8 @@ export function useAssets(assets: Assets, still: boolean, connected: boolean, in
     mq.addEventListener('change', f);
     return () => mq.removeEventListener('change', f);
   }, []);
-  const animated = !still && !reduced;
+  const network = (navigator as Navigator & { connection?: { saveData?:boolean; effectiveType?:string } }).connection;
+  const animated = !still && !reduced && !network?.saveData && !['slow-2g','2g'].includes(network?.effectiveType??'');
   const film = useArt(assets, 'film', connected && inScene && animated && !!poster.url);
   return {
     poster: poster.url,

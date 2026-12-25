@@ -198,7 +198,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
   const art = useAssets(
     a.data?.assets,
     theme.motion === 'still',
-    online && connected,
+    live && !mutex.current.size && !read(base+target+'/pending') && !outbox(base+target+'/outbox').some(x=>x.state==='local'),
     profile && visible && !mutex.current.size && !a.data?.runs.some((r) => !r.task && active(r)),
   );
   const name = a.data?.label || WEB_BUILD.appName || '助手',
