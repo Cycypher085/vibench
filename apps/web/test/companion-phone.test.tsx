@@ -310,3 +310,29 @@ it('keeps the current reply visible when the keyboard shrinks both viewports and
   expect(box.getBoundingClientRect().height).toBe(22);
   expect(mock.send).not.toHaveBeenCalled();
 });
+
+it('keeps new text and queue entries when session storage allows reads but refuses writes', async () => {
+  await mount();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  fireEvent(window, new Event('offline'));
+  write('第一条');
+  const field = screen.getByLabelText('发给 助手') as HTMLTextAreaElement;
+  fireEvent.change(field, { target: { value: '先前的草稿' } });
+  const full = () => { throw new DOMException('full', 'QuotaExceededError'); };
+  const put = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(full);
+  const drop = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(full);
+  try {
+    fireEvent.change(field, { target: { value: '第二条' } });
+    expect(field.value).toBe('第二条');
+    fireEvent.click(screen.getByLabelText('发送给 助手'));
+    expect(field.value).toBe('');
+    expect(screen.getByText('第一条')).toBeTruthy();
+    expect(screen.getByText('第二条')).toBeTruthy();
+    expect(mock.send).not.toHaveBeenCalled();
+  } finally {
+    put.mockRestore();
+    drop.mockRestore();
+  }
+  fireEvent.change(field, { target: { value: '恢复后继续写' } });
+  expect(field.value).toBe('恢复后继续写');
+});

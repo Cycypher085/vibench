@@ -942,6 +942,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
                   外观预览 <SlidersHorizontal />
                 </button>
                 <details><summary>连接记录 · 仅此页面</summary>
+                  <p>页面版本 · {WEB_BUILD.build}</p>
                   {linkMetrics.report().slice(-3).reverse().map(h=><p key={h.hour}>
                     {time(h.hour*3600000)} · 首次回执 {h.receipt.p50??'—'} ms · 恢复 {h.recovery.p50??'—'} ms
                     <br/>{Object.entries(h.counts).map(([event,n])=>event+' × '+n).join(' · ')}

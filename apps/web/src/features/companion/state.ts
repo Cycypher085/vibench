@@ -25,7 +25,11 @@ export const scopeKey = (host: string, tab: string, generation: string, kind: st
 export const canWrite = (observed: number, now: number, stale: boolean, pending: boolean) =>
   observed > 0 && now - observed < 30000 && !stale && !pending;
 const fallback = new Map<string, string>();
+// Safari may allow reading the previous value but refuse a write (e.g. quota).
+// In that case only, keep the latest edit, including an explicit deletion, authoritative.
+const overrides = new Set<string>();
 export function read(key: string, local = false) {
+  if (overrides.has(key)) return fallback.get(key) ?? '';
   try {
     return (local ? localStorage : sessionStorage).getItem(key) ?? fallback.get(key) ?? '';
   } catch {
@@ -38,19 +42,24 @@ export function save(key: string, value: string, local = false) {
     const store = local ? localStorage : sessionStorage;
     if (value) store.setItem(key, value);
     else store.removeItem(key);
-  } catch {}
+    overrides.delete(key);
+  } catch {
+    overrides.add(key);
+  }
 }
 
 /** The pairing may be forgotten in another tab. Keep only device-wide preferences. */
 export function clearConsole() {
   const privateKey = (key: string) => key.startsWith('console.v1/');
-  for (const key of fallback.keys()) if (privateKey(key)) fallback.delete(key);
+  const keys = new Set([...fallback.keys(), ...overrides]);
   try {
-    for (let i = sessionStorage.length - 1; i >= 0; i--) {
-      const key = sessionStorage.key(i);
-      if (key && privateKey(key)) sessionStorage.removeItem(key);
-    }
-  } catch {}
+    for (let i = 0; i < sessionStorage.length; i++) keys.add(sessionStorage.key(i) ?? '');
+  } catch { /* Also clear the in-memory console when storage is unavailable. */ }
+  for (const key of keys) {
+    if (!privateKey(key)) continue;
+    save(key, '');
+    fallback.delete(key);
+  }
 }
 
 // A sent task and a sent message each have their own draft. A later edit
