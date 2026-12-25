@@ -17,6 +17,7 @@
   height: var(--visible-height, 100dvh);
   isolation: isolate;
   overflow: hidden;
+  -webkit-text-size-adjust: 100%;
   color: var(--paper);
   background: #0d0b18;
   font:
@@ -396,16 +397,15 @@
     outline: none;
   }
   & .compose textarea {
-    flex: 1;
+    flex: none;
     min-width: 0;
     font-size: 16px;
     background: none;
     border: 0;
     line-height: 22px;
-    padding: 11px 0;
+    padding: 0;
     caret-color: var(--gold);
-    field-sizing: content;
-    max-height: 99px;
+    field-sizing: fixed;
     outline: none;
   }
   & .compose button {
@@ -692,13 +692,15 @@ body:has(.mb-console) {
 .mb-console .compose textarea {
   field-sizing: fixed;
   appearance: none;
-  background-color: transparent;
+  -webkit-appearance: none;
+  -webkit-text-fill-color: var(--paper);
+  background: transparent;
   color: var(--paper);
-  height: 44px;
-  max-height: min(110px, calc(var(--visible-height, 100dvh) * 0.3));
+  height: 22px;
+  min-height: 22px;
+  max-height: var(--input-limit, 88px);
   overflow-y: auto;
-  width: 0;
-  flex: 1 1 0;
+  width: 100%;
   overscroll-behavior: contain;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -791,3 +793,45 @@ body:has(.mb-console) {
     inset 1px 1px 5px #ffefcb,
     0 0 34px #ffde99ab;
 }
+
+/* All editors share the dark surface, even inside native sheets on iOS. */
+.mb-console textarea::placeholder, .mb-console input::placeholder {
+  color: #b5abc5;
+  -webkit-text-fill-color: #b5abc5;
+  opacity: 1;
+}
+.mb-console .panel, .mb-console .panel textarea, .mb-console .line input {
+  box-sizing: border-box;
+  color-scheme: dark;
+  -webkit-appearance: none;
+}
+.mb-console .compose {
+  background: linear-gradient(105deg, #302842, #251f36);
+  border-color: #ffdfac54;
+  box-shadow: inset 0 1px #ffffff08;
+  padding-inline: 15px 3px;
+  border-radius: 21px;
+}
+.mb-console .compose:focus-within {
+  border-color: #ffda91c7;
+  box-shadow: inset 0 1px #ffffff0b, 0 0 0 2px #ffda9110;
+}
+.mb-console .compose textarea:focus-visible { outline: none; }
+.mb-console.keyboard .attention { display: none; }
+.mb-console.keyboard .mb-frame { padding-bottom: 0; }
+.mb-console.keyboard.tight header { display: none; }
+.mb-console.keyboard.tight .line { height: 44px; min-height: 44px; }
+.mb-console.keyboard.tight .mb-frame { gap: 0; }
+.mb-console.keyboard.tight .thread { mask-image: none; }
+.mb-console.keyboard.tight .alert { min-height: 26px; font-size: 12px; }
+.mb-console .thread { overflow-anchor: none; }
+.mb-console .compose textarea { border-radius: 0; }
+.mb-console .compose .composer-field {
+  display: block;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  padding: 11px 0;
+  cursor: text;
+}
+.mb-console .line button[aria-label="收起键盘"] { margin-left: auto; }

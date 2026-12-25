@@ -154,7 +154,8 @@ it('caps multiline input and follows the visible keyboard area', async () => {
   const box = screen.getByLabelText('发给 助手') as HTMLTextAreaElement;
   Object.defineProperty(box, 'scrollHeight', { value: 700 });
   fireEvent.change(box, { target: { value: '一行\n'.repeat(30) } });
-  expect(box.style.height).toBe('110px');
+  expect(box.style.height).toBe('88px');
+  expect(box.closest('.composer-field')!.getBoundingClientRect().height).toBe(110);
   const root = box.closest<HTMLElement>('.mb-console')!;
   expect(root.style.top).toBe('37px');
   expect(root.style.getPropertyValue('--visible-height')).toBe('390px');
@@ -277,5 +278,35 @@ it('only inserts explicitly selected diagnostic fields into a fresh independent 
   fireEvent.click(btn);
   const draft=(screen.getByLabelText('发给 Codex') as HTMLTextAreaElement).value;
   expect(draft).toBe('请只分析以下状态，给我排查建议。API 195');
+  expect(mock.send).not.toHaveBeenCalled();
+});
+
+it('keeps the current reply visible when the keyboard shrinks both viewports and the draft overflows', async()=>{
+  await page.viewport(390,844);
+  const view=Object.assign(new EventTarget(),{height:844,scale:1,offsetTop:0});
+  vi.stubGlobal('visualViewport',view);
+  await mount();
+  const box=screen.getByLabelText('发给 助手') as HTMLTextAreaElement;
+  box.focus();
+  vi.stubGlobal('innerHeight',295);
+  view.height=295;
+  fireEvent(view,new Event('resize'));
+  fireEvent.change(box,{target:{value:'长文和候选词\n'.repeat(20)}});
+  await waitFor(()=>{
+    expect(box.closest('.mb-console')!.classList.contains('keyboard')).toBe(true);
+    expect(container.querySelector('.thread')!.getBoundingClientRect().height).toBeGreaterThan(100);
+    expect(box.closest('form')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(295);
+    expect(box.clientHeight%22).toBe(0);
+    expect(box.scrollTop+box.clientHeight).toBeGreaterThanOrEqual(box.scrollHeight-1);
+  });
+  view.height=179;
+  fireEvent(view,new Event('resize'));
+  await waitFor(()=>{
+    expect(box.scrollTop+box.clientHeight).toBeGreaterThanOrEqual(box.scrollHeight-1);
+    expect(box.closest('form')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(179);
+  });
+  fireEvent.change(box,{target:{value:'短句'}});
+  expect(box.scrollTop).toBe(0);
+  expect(box.getBoundingClientRect().height).toBe(22);
   expect(mock.send).not.toHaveBeenCalled();
 });

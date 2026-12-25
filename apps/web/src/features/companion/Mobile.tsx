@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CodeXml,
   History,
+  KeyboardOff,
   MessageCircleMore,
   Monitor,
   MoonStar,
@@ -120,6 +121,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
   const [selected, select] = useState(new URLSearchParams(location.search).get('question') || '');
   const [source, setSource] = useState<CompanionTarget>('assistant'),
     [keyboard, shrink] = useState(false),
+    [tight, setTight] = useState(false),
     [short, setShort] = useState(() => window.innerHeight <= 480),
     [visible, see] = useState(!document.hidden);
   const [kind, taskKind] = useState<NonNullable<CompanionMessage['task']>>('draft');
@@ -160,6 +162,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
   const finger = useRef<{ y: number; x: number; hero: boolean } | null>(null);
   const [planet, orbit] = useState<number | null>(null);
   const composing=useRef(false);
+  const pinUntil=useRef(0);
   const inputBox = useRef<HTMLTextAreaElement>(null);
   const [away, setAway] = useState(false);
   const scroller = useRef<HTMLDivElement>(null),
@@ -263,10 +266,13 @@ export default function Mobile({service = api.companion, connection = hosted.con
   useLayoutEffect(() => {
     const el = inputBox.current;
     if (!el) return;
-    el.style.height = '44px';
-    el.style.height = Math.min(110, Math.max(44, el.scrollHeight)) + 'px';
-    if (el.selectionEnd === el.value.length) el.scrollTop = el.scrollHeight;
-  }, [text, tab, keyboard, search,short]);
+    const prior=el.scrollTop;
+    // Keep the caret visible after a paste or selection edit. Do not force a
+    // middle-of-message edit back to the last line on every keystroke.
+    el.style.height = '22px';
+    el.style.height = Math.min(88, Math.max(22, el.scrollHeight)) + 'px';
+    el.scrollTop = el.selectionEnd === el.value.length ? el.scrollHeight : prior;
+  }, [text, tab, keyboard, search,short,tight]);
   const position = key(target, 'scroll');
   useEffect(() => {
     if (tab==='device') return;
@@ -302,10 +308,14 @@ export default function Mobile({service = api.companion, connection = hosted.con
   useEffect(() => {
     const el = root.current!,
       viewport = window.visualViewport;
-    let frame = 0;
+    let frame = 0, settled = 0;
+    const heights = new Map<boolean, number>();
     const settle = () => {
       cancelAnimationFrame(frame);
+      clearTimeout(settled);
       frame = requestAnimationFrame(resize);
+      // Safari can publish the final candidate-bar geometry after focusout.
+      settled = window.setTimeout(resize, 350);
     };
     const html = document.documentElement,
       body = document.body;
@@ -314,25 +324,41 @@ export default function Mobile({service = api.companion, connection = hosted.con
     el.addEventListener('focusin', settle);
     el.addEventListener('focusout', settle);
     function resize() {
-      if (viewport && viewport.scale !== 1) return;
-      const height = viewport?.height ?? innerHeight;
-      const typing =
-        height < innerHeight * 0.78 || (document.activeElement === inputBox.current && innerHeight - height > 80);
-      const top = viewport?.offsetTop ?? 0;
+      if (viewport && Math.abs(viewport.scale-1)>0.01) return;
+      const height = Math.floor(viewport?.height ?? innerHeight);
+      if(height<1 || innerHeight<1)return;
+      const editing=!!document.activeElement?.matches('textarea, input:not([type=checkbox]), [contenteditable=true]');
+      // Some standalone webviews resize both viewports. In that case the
+      // usual visual/layout ratio stays at 1 with the keyboard fully open.
+      const landscape=matchMedia('(orientation: landscape)').matches;
+      if(!editing)heights.set(landscape,innerHeight);
+      const base=Math.max(innerHeight,heights.get(landscape)??0);
+      const typing = height < innerHeight * 0.78 ||
+        (editing && (base-height>60 || height<=480));
+      const top = typing? Math.min(Math.max(0,Math.round(viewport?.offsetTop??0)),Math.max(0,innerHeight-height)):0;
+      if(bottom.current)pinUntil.current=performance.now()+450;
+      const rows=Math.max(2,Math.min(5,Math.floor((height*0.31)/22)));
+      el.style.setProperty('--input-limit', (rows-1)*22+'px');
+      const input=inputBox.current;
+      if(input && input.selectionEnd===input.value.length)input.scrollTop=input.scrollHeight;
+      setTight(typing && height<=358);
       el.style.setProperty('--visible-height', height + 'px');
       el.style.setProperty('--covered-bottom', Math.max(0, innerHeight - top - height) + 'px');
       // Ignore the visual viewport's rubber-band offsets outside keyboard mode.
       el.style.top = (typing ? Math.max(0, top) : 0) + 'px';
-      setShort(innerHeight <= 480);
+      setShort(height <= 480);
       shrink(typing);
     }
     const changed = () => {
       verifyAfter.current = Date.now();
+      if(!document.hidden)settle();
       see(!document.hidden);
       tick(Date.now());
       // Re-enable only the visible query. Do not wake the other session.
     };
     resize();
+    window.addEventListener('pageshow', settle);
+    window.addEventListener('orientationchange', settle);
     window.addEventListener('resize', resize);
     viewport?.addEventListener('resize', resize);
     viewport?.addEventListener('scroll', resize);
@@ -340,6 +366,9 @@ export default function Mobile({service = api.companion, connection = hosted.con
     const timer = setInterval(() => tick(Date.now()), 2500);
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(settled);
+      window.removeEventListener('pageshow', settle);
+      window.removeEventListener('orientationchange', settle);
       el.removeEventListener('focusin', settle);
       el.removeEventListener('focusout', settle);
       [html.style.backgroundColor, body.style.backgroundColor] = before;
@@ -505,12 +534,14 @@ export default function Mobile({service = api.companion, connection = hosted.con
         ' ' +
         theme.density +
         (keyboard ? ' keyboard' : '') +
+        (tight ? ' tight' : '') +
         (theme.motion === 'still' ? ' still' : '')
       }
     >
       <div
         className="mb-frame"
         onTouchStart={(e) => {
+          pinUntil.current=0;
           const el = e.target as Element;
           const point = e.touches[0];
           finger.current =
@@ -628,6 +659,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
                       <ChevronDown />
                     </button>
                   )}
+                  {keyboard && <button type="button" aria-label="收起键盘" onClick={()=>inputBox.current?.blur()}><KeyboardOff /></button>}
                   <button aria-label="搜索对话" onClick={() => find('')}>
                     <Search />
                   </button>
@@ -637,9 +669,14 @@ export default function Mobile({service = api.companion, connection = hosted.con
             <div
               className="scroll thread"
               ref={scroller}
+              onWheel={()=>{pinUntil.current=0}}
               onScroll={(e) => {
                 if (search !== null) return;
                 const el = e.currentTarget;
+                if(bottom.current && !finger.current && performance.now()<pinUntil.current) {
+                  el.scrollTop=el.scrollHeight;
+                  return;
+                }
                 bottom.current = el.scrollHeight - el.clientHeight - el.scrollTop < 3;
                 setAway(!bottom.current);
                 save(position, bottom.current ? '' : String(Math.max(0, el.scrollTop)));
@@ -775,11 +812,14 @@ export default function Mobile({service = api.companion, connection = hosted.con
                 enqueue();
               }}
             >
+              <label className="composer-field">
               <textarea
                 ref={inputBox}
                 onCompositionStart={()=>{composing.current=true}}
                 onCompositionEnd={()=>{composing.current=false}}
                 onBlur={()=>{composing.current=false}}
+                autoCapitalize="sentences"
+                enterKeyHint="enter"
                 rows={1}
                 maxLength={4000}
                 aria-label={'发给 ' + title}
@@ -793,7 +833,10 @@ export default function Mobile({service = api.companion, connection = hosted.con
                   }
                 }}
               />
-              <button disabled={!text.trim()} aria-label={'发送给 ' + title}>
+              </label>
+              <button
+                onPointerDown={e=>{if(document.activeElement===inputBox.current&&!composing.current)e.preventDefault()}}
+                disabled={!text.trim()} aria-label={'发送给 ' + title}>
                 <SendHorizontal />
               </button>
             </form>
