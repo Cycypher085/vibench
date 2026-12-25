@@ -58,12 +58,13 @@ export function clearConsole() {
 export function reconcileDraft(
   id: string,
   rows: readonly { id: string; title: string; task: boolean }[],
-  messageKey: string,
+  messageKey: string | null,
   taskKey: string,
 ) {
   const match = id && rows.find((item) => item.id === id);
   if (!match) return;
   const field = match.task ? taskKey : messageKey;
+  if (field === null) return { task: false, unchanged: false };
   const unchanged = read(field) === match.title;
   if (unchanged) save(field, '');
   return { task: match.task, unchanged };
