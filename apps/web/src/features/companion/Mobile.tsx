@@ -158,6 +158,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
     [notes, list] = useState(() => read(base + 'notes'));
   const finger = useRef<{ y: number; x: number; hero: boolean } | null>(null);
   const [planet, orbit] = useState<number | null>(null);
+  const composing=useRef(false);
   const inputBox = useRef<HTMLTextAreaElement>(null);
   const [away, setAway] = useState(false);
   const scroller = useRef<HTMLDivElement>(null),
@@ -239,6 +240,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
     );
   }
   function enqueue() {
+    if(composing.current)return;
     const value = read(draft);
     if (!value.trim()) return;
     const rows = outbox(box);
@@ -263,7 +265,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
     el.style.height = '44px';
     el.style.height = Math.min(110, Math.max(44, el.scrollHeight)) + 'px';
     if (el.selectionEnd === el.value.length) el.scrollTop = el.scrollHeight;
-  }, [text, tab, keyboard, search]);
+  }, [text, tab, keyboard, search,short]);
   const position = key(target, 'scroll');
   useEffect(() => {
     if (tab==='device') return;
@@ -778,6 +780,9 @@ export default function Mobile({service = api.companion, connection = hosted.con
             >
               <textarea
                 ref={inputBox}
+                onCompositionStart={()=>{composing.current=true}}
+                onCompositionEnd={()=>{composing.current=false}}
+                onBlur={()=>{composing.current=false}}
                 rows={1}
                 maxLength={4000}
                 aria-label={'发给 ' + title}

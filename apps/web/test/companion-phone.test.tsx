@@ -223,3 +223,32 @@ it('reconciles a lost receipt only by id in the original generation',async()=>{
   await waitFor(()=>expect(screen.queryByText(/回执未知/)).toBeNull());
   expect(mock.send).toHaveBeenCalledTimes(1);
 });
+import {page} from 'vitest/browser';
+it.each([360,390,430])('keeps composition and multiline edits inside the viewport at %i',async width=>{
+  await page.viewport(width,820);
+  const viewport=Object.assign(new EventTarget(),{height:402,scale:1,offsetTop:24});
+  vi.stubGlobal('visualViewport',viewport);
+  await mount();
+  const box=screen.getByLabelText('发给 助手') as HTMLTextAreaElement;
+  box.focus();
+  fireEvent(box,new CompositionEvent('compositionstart',{bubbles:true}));
+  fireEvent.change(box,{target:{value:'pin'}});
+  fireEvent(box.closest('form')!,new Event('submit',{cancelable:true,bubbles:true}));
+  expect(mock.send).not.toHaveBeenCalled();
+  fireEvent(box,new CompositionEvent('compositionend',{bubbles:true,data:'拼'}));
+  for(const text of ['拼音和长文\n'.repeat(90),'改短']){
+    fireEvent.change(box,{target:{value:text}});
+    await waitFor(()=>{
+      const r=box.getBoundingClientRect();
+      expect(r.bottom).toBeLessThanOrEqual(427);
+      expect(r.top).toBeGreaterThanOrEqual(24);
+      expect(r.right).toBeLessThanOrEqual(width);
+      expect(box.scrollHeight-box.scrollTop).toBeLessThanOrEqual(box.clientHeight+2);
+    });
+  }
+  await page.viewport(820,width);
+  viewport.height=width;viewport.offsetTop=0;
+  fireEvent(viewport,new Event('resize'));
+  await waitFor(()=>expect(box.getBoundingClientRect().bottom).toBeLessThanOrEqual(width+1));
+  expect(box.value).toBe('改短');
+});
