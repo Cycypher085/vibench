@@ -45,6 +45,12 @@ export interface ConnectorOptions {
 export function retryDelay(attempt: number, random: number, base = 1000): number {
   return Math.round(Math.min(30000, base * 2 ** Math.min(attempt, 5)) * (0.8 + 0.4 * random));
 }
+// Only an observed 429 changes the handshake backoff. A network error or an
+// abnormal close contains no evidence about a daily limit or a user's identity.
+export function refusalDelay(header: string | undefined, random: number) {
+  const seconds = header && /^\d{1,8}$/.test(header) ? Number(header) : 0;
+  return Math.min(300000, Math.max(seconds * 1000, 30000 + Math.round(random * 15000)));
+}
 export class Connector {
   private ws?: WebSocket;
   private retry?: NodeJS.Timeout;
@@ -96,6 +102,7 @@ export class Connector {
     this.state = 'connecting';
     let readyAt = 0,
       generation: string | undefined,
+      refused = 0,
       retryAfter = 0,
       failure: RelayErrorCode | typeof UNEXPECTED | undefined;
     let nonce: string | undefined,
@@ -196,13 +203,15 @@ export class Connector {
     // Set here too, not left to 'error': after terminate() in `unexpected-response` Bun emits no 'error'.
     const unreachable = () => {
       if (this.ws === ws && !this.stopped) {
-        this.error = 'relay_unreachable';
+        this.error = refused ? 'http_429' : 'relay_unreachable';
         this.state = 'error';
       }
     };
     ws.on('unexpected-response', (_request, response) => {
-      // For the log only: Bun otherwise shows nothing but close code 1002 (server-on-bun M9). With a listener here,
-      // ending the attempt is up to us; the status and the retry stay as before.
+      // Bun otherwise reports close 1002. A refusal is not a revoked registration.
+      if (response.statusCode === 429) {
+        refused = refusalDelay(response.headers?.['retry-after'], (this.options.random ?? Math.random)());
+      }
       this.options.logger?.warn('relay refused the connection', { status: response.statusCode });
       unreachable();
       ws.terminate();
@@ -232,6 +241,7 @@ export class Connector {
       this.error ??= 'relay_disconnected';
       if (readyAt && Date.now() - readyAt >= 60000) this.attempt = 0;
       const delay = Math.max(
+        refused,
         Math.min(60000, retryAfter),
         retryDelay(this.attempt++, (this.options.random ?? Math.random)(), this.options.retryBaseMs),
       );
