@@ -51,6 +51,14 @@ export function refusalDelay(header: string | undefined, random: number) {
   const seconds = header && /^\d{1,8}$/.test(header) ? Number(header) : 0;
   return Math.min(300000, Math.max(seconds * 1000, 30000 + Math.round(random * 15000)));
 }
+// Only the isolated page relay has a known 60 s host lease. Leave 20 s for
+// network jitter and event-loop stalls. Honour other server cadences as sent.
+export function pageRelayInterval(announced: number, isolated: boolean) {
+  return isolated && announced === 20000 ? 40000 : announced;
+}
+export function pageRefusalWait(retry: number, consecutive: number) {
+  return Math.min(300000, retry * 2 ** Math.min(4, Math.max(0, consecutive - 1)));
+}
 export class Connector {
   private ws?: WebSocket;
   private retry?: NodeJS.Timeout;
@@ -59,6 +67,7 @@ export class Connector {
   private stopped = true;
   private data?: RelayData;
   private attempt = 0;
+  private throttles = 0;
   private state: RelayStatus['connection'] = 'stopped';
   private error: string | null = null;
   private readonly registration: Registration;
@@ -109,7 +118,9 @@ export class Connector {
       pongAt = Date.now();
     let rejects: number = REJECT_LIMITS.burst,
       rejectAt = Date.now();
-    const ws = new WebSocket(mobileTransport(this.registration.relayUrl), RELAY_SUBPROTOCOL, {
+    const endpoint = mobileTransport(this.registration.relayUrl);
+    const pageRelay = endpoint !== this.registration.relayUrl && !!process.env.VIBENCH_COMPANION_EDGE;
+    const ws = new WebSocket(endpoint, RELAY_SUBPROTOCOL, {
       headers: machineHeaders(this.options.machine),
       ...mobileAgent(this.registration.relayUrl),
       perMessageDeflate: false,
@@ -169,6 +180,7 @@ export class Connector {
         if (m.kind === 'host_ready' && !generation) {
           clearTimeout(this.deadline);
           generation = m.generation;
+          this.throttles = 0;
           readyAt = Date.now();
           pongAt = readyAt;
           this.state = 'connected';
@@ -180,7 +192,7 @@ export class Connector {
               nonce = randomUUID();
               ws.send(JSON.stringify({ kind: 'ping', nonce }));
             }
-          }, this.options.heartbeatMs ?? m.heartbeatMs);
+          }, this.options.heartbeatMs ?? pageRelayInterval(m.heartbeatMs, pageRelay));
           return;
         }
         if (!generation) return fail(UNEXPECTED);
@@ -211,6 +223,7 @@ export class Connector {
       // Bun otherwise reports close 1002. A refusal is not a revoked registration.
       if (response.statusCode === 429) {
         refused = refusalDelay(response.headers?.['retry-after'], (this.options.random ?? Math.random)());
+        if (pageRelay) refused = pageRefusalWait(refused, ++this.throttles);
       }
       this.options.logger?.warn('relay refused the connection', { status: response.statusCode });
       unreachable();
@@ -219,6 +232,7 @@ export class Connector {
     ws.on('error', unreachable);
     ws.on('close', (code, reason) => {
       if (this.ws !== ws) return;
+      if (!refused) this.throttles = 0;
       this.closeData();
       clearTimeout(this.deadline);
       clearInterval(this.heartbeat);

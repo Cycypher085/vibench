@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, expect, it, vi } from '@vibench/test-kit';
 import type { Logger } from '../src/logger.ts';
-import { Connector, refusalDelay } from '../src/relay/connector.ts';
+import { Connector, refusalDelay, pageRelayInterval, pageRefusalWait } from '../src/relay/connector.ts';
 import { HostRelay } from '../src/relay/host.ts';
 import type { DispatchTunnel } from '../src/relay/ingress.ts';
 import type { StreamRegistry } from '../src/relay/streams.ts';
@@ -117,4 +117,14 @@ it('429 only from the real handshake, bounded retry, no revocation', async () =>
   await vi.waitFor(() => expect(connector.status().lastError).toBe('http_429'), {timeout: 4000, interval: 5});
   expect(terminal).not.toHaveBeenCalled();
   expect(relay.attempts()).toBe(1);
+});
+
+it('only reduces idle control traffic for the known 60s companion lease', () => {
+  expect(pageRelayInterval(20_000, false)).toBe(20_000);
+  expect(pageRelayInterval(10_000, true)).toBe(10_000);
+  const period = pageRelayInterval(20_000, true);
+  expect(86_400_000 / period).toBe(2160);
+  expect(period + 19_000).toBeLessThan(60_000);
+  expect([1, 2, 3, 4, 5, 50].map(n => pageRefusalWait(30_000, n)))
+    .toEqual([30_000, 60_000, 120_000, 240_000, 300_000, 300_000]);
 });
