@@ -266,3 +266,16 @@ it('keeps the selected star on return and treats disconnected inventory as unkno
   await screen.findByText('调用记录待核对');
   expect(screen.queryByText('当前记录中没有调用')).toBeNull();
 });
+it('only inserts explicitly selected diagnostic fields into a fresh independent draft',async()=>{
+  await page.viewport(390,844);await mount();
+  fireEvent.click(screen.getByText('设备'));
+  fireEvent.click(screen.getByText(/交给 Codex 排查/));
+  const btn=screen.getByText('放入 Codex 草稿') as HTMLButtonElement;
+  expect(btn.disabled).toBe(true);
+  fireEvent.click(screen.getByText('接口版本').querySelector('input')!);
+  await waitFor(()=>expect(btn.disabled).toBe(false));
+  fireEvent.click(btn);
+  const draft=(screen.getByLabelText('发给 Codex') as HTMLTextAreaElement).value;
+  expect(draft).toBe('请只分析以下状态，给我排查建议。API 195');
+  expect(mock.send).not.toHaveBeenCalled();
+});

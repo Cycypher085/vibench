@@ -124,7 +124,8 @@ export default function Mobile({service = api.companion, connection = hosted.con
     [visible, see] = useState(!document.hidden);
   const [kind, taskKind] = useState<NonNullable<CompanionMessage['task']>>('draft');
   const [notice, tell] = useState('');
-  const [project, filterProject] = useState('');
+  const [project, filterProject] = useState(()=>read(base+'project'));
+  const [diagnostics,setDiagnostics]=useState<string[]>([]);
   const [online, network] = useState(navigator.onLine);
   const verifyAfter = useRef(0);
   const [connected, connect] = useState(() => connection?.state.status === 'connected');
@@ -489,15 +490,12 @@ export default function Mobile({service = api.companion, connection = hosted.con
   const stopped = stale(query);
   const current = running.find((r) => r.id === ask?.id);
   const tabTitle = nav.find((t) => t.id === tab)!.text;
-  const diag =
-    '请只分析以下状态，给我排查建议。' +
-    (stale(a) ? '助手连接未确认' : '助手可达') +
-    ' / API ' +
-    API_VERSION +
-    ' / ' +
-    time(a.dataUpdatedAt || clock) +
-    ' / ' +
-    (detail ? stage(detail.state) : '状态检查');
+  const diagnosticFields=[
+    ['连接状态',stale(a)?'助手连接未确认':'助手可达'],
+    ['接口版本','API '+API_VERSION],
+    ['快照时间',a.dataUpdatedAt?time(a.dataUpdatedAt):'未同步'],
+  ] as const;
+  const diag='请只分析以下状态，给我排查建议。'+diagnosticFields.filter(([key])=>diagnostics.includes(key)).map(([,value])=>value).join(' / ');
   return (
     <div
       ref={root}
@@ -891,6 +889,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
                   className="row"
                   onClick={() => {
                     select('');
+                    setDiagnostics([]);
                     show('diagnostic');
                   }}
                 >
@@ -921,11 +920,13 @@ export default function Mobile({service = api.companion, connection = hosted.con
                     </button>
                   ))}
                 {desk.isError && <button onClick={() => void desk.refetch()}>项目暂时离线 · 重查</button>}
-                {live && !desk.isError && !desk.isFetching && desk.data && (
+                {live && !desk.isError && clock-desk.dataUpdatedAt<30000 && desk.data && (
                   <>
                     <p>Mac 授权的项目 · 只读诊断 · 不调用模型</p>
                     {!desk.data.projects.length && <p>暂无可读项目，独立咨询仍可使用。</p>}
-                    <select aria-label="当前项目" value={project} onChange={(e) => filterProject(e.target.value)}>
+                    <select aria-label="当前项目" value={project} onChange={(e) => {
+                      filterProject(e.target.value);save(base+'project',e.target.value);
+                    }}>
                       <option value="">全部项目 · {desk.data.projects.length}</option>
                       {desk.data.projects.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -1130,15 +1131,19 @@ export default function Mobile({service = api.companion, connection = hosted.con
             {sheet === 'diagnostic' && (
               <>
                 <h2>排查预览</h2>
-                <p>{diag}</p>
+                {diagnosticFields.map(([label])=><label key={label} className="row">
+                  <input type="checkbox" checked={diagnostics.includes(label)} onChange={e=>setDiagnostics(e.target.checked?[...diagnostics,label]:diagnostics.filter(x=>x!==label))}/>
+                  {label}
+                </label>)}
+                <p>{diagnostics.length?diag:'只将勾选的状态放入草稿。'}</p>
                 {read(key('codex', 'message')) && <p>请先处理 Codex 里的草稿，原文已保留。</p>}
                 <button
                   disabled={
-                    !c.data || !!read(key('codex', 'message')) || !!read(scopeKey(host, 'codex', 'unknown', 'message'))
+                    !diagnostics.length || stale(c) || !c.data || !!read(key('codex', 'message')) || !!read(scopeKey(host, 'codex', 'unknown', 'message'))
                   }
                   className="primary"
                   onClick={() => {
-                    if (read(key('codex', 'message'))) return;
+                    if (!diagnostics.length||stale(c)||read(key('codex', 'message'))) return;
                     edit(key('codex', 'message'), diag);
                     go('codex');
                   }}
