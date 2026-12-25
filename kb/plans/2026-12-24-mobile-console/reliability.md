@@ -30,3 +30,5 @@
 ### 复核记录
 
 `pnpm typecheck`、`pnpm api:contract --base 5f0d766`、`pnpm test --changed 5f0d766`、`pnpm test:stories` 和 hosted 构建通过。远程执行器退出 75 后本机补跑。浏览器 792 通过、8 跳过，6 个 hosted 文件分别复跑合计 64 通过、1 跳过，整组有超时，见[偶发记录](../../flaky-tests.md)。定向检查用 `pnpm --dir apps/dispatcher test test/companion-project.test.ts test/session-env.test.ts test/consult.test.ts`。40 条通过。编译夹具另测授权、断开、工作树差异和撤回。回环浏览器用临时 WebAuthn、合成项目及咨询，不对真实主机发起项目动作。
+
+增补 M01。观察命令末尾可加 `--codes`，匿名分类保留控制通道不可用、状态过期、网络不可达、已观察到的 HTTP 429、协议限流、容量和超时。旧宿主无法补录 HTTP 码。新连接器对真实握手 429 随机等候 30–45 秒，允许整数秒 Retry-After 延长至最多 5 分钟，未收到明确拒绝时保持原重试策略。回退到旧观察格式可去掉参数。只读观察不改主机注册。
