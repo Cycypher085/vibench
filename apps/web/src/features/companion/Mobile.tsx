@@ -921,8 +921,10 @@ export default function Mobile({service = api.companion, connection = hosted.con
                     </button>
                   ))}
                 {desk.isError && <button onClick={() => void desk.refetch()}>项目暂时离线 · 重查</button>}
-                {desk.data && (
+                {live && !desk.isError && !desk.isFetching && desk.data && (
                   <>
+                    <p>Mac 授权的项目 · 只读诊断 · 不调用模型</p>
+                    {!desk.data.projects.length && <p>暂无可读项目，独立咨询仍可使用。</p>}
                     <select aria-label="当前项目" value={project} onChange={(e) => filterProject(e.target.value)}>
                       <option value="">全部项目 · {desk.data.projects.length}</option>
                       {desk.data.projects.map((p) => (
@@ -931,6 +933,10 @@ export default function Mobile({service = api.companion, connection = hosted.con
                         </option>
                       ))}
                     </select>
+                    {project && desk.data.projects.some(p=>p.id===project) && <details>
+                      <summary>项目状态</summary>
+                      <p>{[...desk.data.issues,...desk.data.coordinators].filter(i=>i.projectId===project).reduce((n,i)=>n+i.attention,0)} 件待确认 · 仅汇总已授权记录</p>
+                    </details>}
                     {(['issues', 'coordinators'] as const).map((group) => {
                       const items = desk.data[group]
                         .filter((i) => !project || i.projectId === project)

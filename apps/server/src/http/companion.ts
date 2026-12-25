@@ -144,3 +144,18 @@ export async function forward(
     return fail(503);
   }
 }
+
+// Owner-issued read capability. A handset cannot pick a directory or a native thread.
+// Read on every desk projection; removing the file or the device revokes the next read.
+export function projectGrants(dir:string,passkey:string,now=Date.now()) {
+  const empty=new Map<string,string>();
+  try {
+    const path=join(dir,'projects.json'),st=lstatSync(path),parent=lstatSync(dir);
+    if(!parent.isDirectory()||!st.isFile()||st.size>65536||st.nlink!==1||
+      [parent,st].some(s=>s.uid!==process.getuid!()||!!(s.mode&0o077)))return empty;
+    const device=createHash('sha256').update('mobile-v1\0'+passkey).digest('hex');
+    const rows=z.array(z.object({device:digest,project:id,alias:z.string().regex(/^[\p{L}\p{N} _-]{1,40}$/u),
+      until:z.number().int().safe()}).strict()).max(100).parse(JSON.parse(readFileSync(path,'utf8')));
+    return new Map(rows.filter(r=>r.device===device&&now<r.until&&r.until-now<=86400000).map(r=>[r.project,r.alias]));
+  }catch{return empty}
+}

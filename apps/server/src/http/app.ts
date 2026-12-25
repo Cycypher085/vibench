@@ -451,29 +451,32 @@ export function createHttpApp(deps: HttpDeps): Hono<Env> {
     mobile.forward(mobileDir!, paired(c), 'actions', await readBody(c, mobile.action)),
   );
   app.get('/api/companion/desk', (c) => {
+    const grants=mobile.projectGrants(mobileDir!,paired(c));
     const { projects: all, cards } = issues.listWorkbench();
+    const permittedProjects=all.filter(p=>grants.has(p.id)).slice(0,100);
+    const allowed=new Set<string>(permittedProjects.map(p=>p.id));
     return c.json({
-      projects: all.slice(0, 100).map((p) => ({ id: p.id, title: p.name })),
-      issues: cards.slice(0, 100).map(({ issue: i, glance }) => ({
+      projects: permittedProjects.map((p) => ({ id: p.id, title: grants.get(p.id)! })),
+      issues: cards.filter(({issue})=>allowed.has(issue.projectId)).slice(0, 100).map(({ issue: i, glance }) => ({
         id: i.id,
         projectId: i.projectId,
-        title: i.title,
+        title: 'Issue '+String(i.id).slice(-6),
         state: i.run.status,
         updatedAt: i.updatedAt,
         attention: glance.question?.count ?? 0,
-        recap: glance.lastText?.excerpt.slice(0, 240),
+
       })),
       coordinators: deps.coordinator
         .list(c.get('user').id)
-        .coordinators.slice(0, 100)
+        .coordinators.filter(t=>allowed.has(t.projectId)).slice(0, 100)
         .map((t) => ({
           id: t.id,
           projectId: t.projectId,
-          title: t.title ?? 'Coordinator',
+          title: 'Coordinator '+String(t.id).slice(-6),
           state: t.state,
           updatedAt: t.lastActivityAt ?? t.createdAt,
           attention: t.attentionCount,
-          recap: t.settledReply?.preview.slice(0, 240),
+
         })),
     } satisfies import('@vibench/http').CompanionDesk);
   });

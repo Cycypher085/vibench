@@ -95,3 +95,52 @@ test('the supervised host needs its own isolated state and cannot mix real and f
   expect(() => mobileTransport(url, { ...env, VIBENCH_SYNTHETIC_EDGE: 'abc1234567' })).toThrow();
   expect(() => mobileTransport(url, { ...env, VIBENCH_COMPANION_EDGE: 'abc1234568' })).toThrow();
 });
+import {projectGrants} from '../src/http/companion.ts';
+import {createHash} from 'node:crypto';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+test('desk filters by Mac grant, device and expiry and fails closed on paths or thread overrides',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'desk-grants-'));
+  try{
+    const file=join(dir,'projects.json');
+    const row={device:createHash('sha256').update('mobile-v1\0fixture').digest('hex'),project:'project-a',alias:'Example',until:200};
+    const put=(value:object)=>writeFileSync(file,JSON.stringify([value]),{mode:0o600});
+    expect(projectGrants(dir,'fixture',100).size).toBe(0);
+    put(row);
+    expect(projectGrants(dir,'fixture',100).get('project-a')).toBe('Example');
+    expect(projectGrants(dir,'other',100).size).toBe(0);
+    expect(projectGrants(dir,'fixture',200).size).toBe(0);
+    for(const bad of [{thread:'override'},{project:'../secret'},{path:'/home'}]){
+      put({...row,...bad});expect(projectGrants(dir,'fixture',100).size).toBe(0);
+    }
+  }finally{rmSync(dir,{recursive:true,force:true})}
+});
+import {createIssue,createProject} from './support/harness.ts';
+test('paired project projection works without assistant and drops unlisted data on revocation',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'desk-scope-'));
+  const before=process.env.VIBENCH_MOBILE_DIR;
+  process.env.VIBENCH_MOBILE_DIR=dir;
+  try{
+    const server=await hostedServer();
+    const {device}=await registerDevice(server);
+    await server.connectDispatcher();
+    const project=await createProject(server,join(dir,'private-path'));
+    await createIssue(server,project.id,{title:'private-title',description:'private-content'});
+    const passkey=server.runtime.db.$client.prepare('SELECT passkeyId FROM logins WHERE passkeyId IS NOT NULL').get()?.passkeyId;
+    const desk=async()=> (await device.json('GET','/api/companion/desk')).body;
+    expect((await desk()).projects).toHaveLength(0);
+    const grant={device:createHash('sha256').update('mobile-v1\0'+String(passkey)).digest('hex'),project:project.id,alias:'Example',until:Date.now()+60000};
+    const file=join(dir,'projects.json');
+    writeFileSync(file,JSON.stringify([grant]),{mode:0o600});
+    const value=await desk();
+    expect(value.projects).toEqual([{id:project.id,title:'Example'}]);
+    expect(value.issues).toHaveLength(1);
+    expect(JSON.stringify(value)).not.toContain('private-');
+    rmSync(file);
+    expect((await desk()).issues).toHaveLength(0);
+  }finally{
+    if(before===undefined)delete process.env.VIBENCH_MOBILE_DIR;else process.env.VIBENCH_MOBILE_DIR=before;
+    rmSync(dir,{recursive:true,force:true});
+  }
+});
