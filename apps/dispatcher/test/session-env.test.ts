@@ -765,3 +765,31 @@ test('storage du never inherits dispatcher credentials', async () => {
   expect(await proc.exited).toBe(0);
   expect((await new Response(proc.stdout).text()).trim()).toBe('4096');
 });
+
+test('project review and worktree Git calls drop dispatcher credentials', async () => {
+  const dir=tempDir();
+  const path=join(dir,'git');
+  const real=Bun.which('git')!;
+  writeFileSync(path,`#!/bin/sh
+if /usr/bin/env | /usr/bin/grep -q "^VIBENCH_"; then exit 98; fi
+exec "${real}" "$@"
+`,{mode:0o700});
+  const proc=Bun.spawn([process.execPath,'-e',`
+    import {ProjectSession} from './src/companion-project.ts';
+    import {agentEnvironment} from './src/agents/environment.ts';
+    import {writeFileSync} from 'node:fs';
+    const dir=${JSON.stringify(dir)};
+    const repo=dir+'/demo';
+    const git=(...args)=>{
+      if(Bun.spawnSync(['git',...args],{env:agentEnvironment()}).exitCode!==0)throw Error('failed to seed');
+    };
+    git('init','-b','main',repo);
+    writeFileSync(repo+'/sample.md','sample');
+    git('-C',repo,'add','sample.md');
+    git('-C',repo,'-c','user.name=fixture','-c','user.email=demo@example.invalid','-c','commit.gpgsign=false','commit','-m','demo');
+    const session=await ProjectSession.open(repo,dir+'/reviews','a'.repeat(64),'project',['sample.md'],Date.now()+60000,()=>true);
+    if(session.inspect(session.handle).files.length!==1)throw Error('not visible');
+    session.preview(session.handle,'sample.md','proposed');
+  `],{env:{...process.env,PATH:dir+':'+process.env.PATH,VIBENCH_DISPATCHER_TOKEN:'test-only'},stdout:'ignore',stderr:'pipe'});
+  expect(await proc.exited).toBe(0);
+});
