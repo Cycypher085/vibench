@@ -109,7 +109,7 @@ it('keeps device inventory collapsed until requested', async () => {
   fireEvent.click(screen.getByText('Mac · 助手'));
   expect(screen.getByText(/模型与调用/).closest('details')?.open).toBe(false);
 });
-it('distinguishes acceptance from reply', async () => {
+it('distinguishes a delivery receipt from a reply', async () => {
   await mount();
   mock.send.mockImplementation(async (x) => ({ ...x, messageId: x.requestId }));
   write('你好');

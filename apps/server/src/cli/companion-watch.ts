@@ -1,4 +1,5 @@
 // Read the local control channel only. No remote probes, credentials or personal payloads.
+import { setTimeout as delay } from 'node:timers/promises';
 import { callManagement } from '../relay/rpc.ts';
 import { openSync, writeSync, closeSync } from 'node:fs';
 import type { RelayStatus } from '../relay/state.ts';
@@ -34,7 +35,7 @@ if(import.meta.main){
         online=s.connection==='connected';active=s.devices>0;
       }catch{}
       writeSync(fd,JSON.stringify({at:Date.now(),online,active})+'\n');
-      await Bun.sleep(Math.max(0,Math.min(60000,end-Date.now())));
+      await delay(Math.max(0,Math.min(60000,end-Date.now())));
     }while(Date.now()<end);
   }finally{closeSync(fd)}
 }
