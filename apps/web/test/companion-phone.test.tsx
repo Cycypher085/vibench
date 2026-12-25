@@ -336,3 +336,36 @@ it('keeps new text and queue entries when session storage allows reads but refus
   fireEvent.change(field, { target: { value: '恢复后继续写' } });
   expect(field.value).toBe('恢复后继续写');
 });
+
+it('tracks a panned standalone iPhone even when innerHeight already excludes the keyboard', async () => {
+  await page.viewport(402,874);
+  const view=Object.assign(new EventTarget(),{height:874,scale:1,offsetTop:0});
+  vi.stubGlobal('visualViewport',view);
+  await mount();
+  const box=screen.getByLabelText('发给 助手') as HTMLTextAreaElement;
+  box.focus();
+  fireEvent.change(box,{target:{value:'正在整理攻略'}});
+  vi.stubGlobal('innerHeight',486);
+  view.height=486;
+  view.offsetTop=388;
+  fireEvent(view,new Event('resize'));
+  const frame=box.closest<HTMLElement>('.mb-console')!;
+  for(const shift of [388,320,12]){
+    view.offsetTop=shift;
+    fireEvent(view,new Event('scroll'));
+    await waitFor(()=>{
+      const r=box.getBoundingClientRect();
+      expect(frame.getBoundingClientRect().top).toBe(shift);
+      expect(r.bottom-shift).toBeGreaterThan(440);
+      expect(r.bottom-shift).toBeLessThanOrEqual(486);
+    });
+  }
+  box.blur();
+  vi.stubGlobal('innerHeight',874);
+  view.height=874;
+  view.offsetTop=0;
+  fireEvent(window,new Event('pageshow'));
+  await waitFor(()=>expect(frame.getBoundingClientRect().top).toBe(0));
+  expect(box.value).toBe('正在整理攻略');
+  expect(mock.send).not.toHaveBeenCalled();
+});

@@ -308,7 +308,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
   useEffect(() => {
     const el = root.current!,
       viewport = window.visualViewport;
-    let frame = 0, settled = 0;
+    let frame = 0, settled = 0, finalFrame = 0;
     const heights = new Map<boolean, number>();
     const settle = () => {
       cancelAnimationFrame(frame);
@@ -316,6 +316,8 @@ export default function Mobile({service = api.companion, connection = hosted.con
       frame = requestAnimationFrame(resize);
       // Safari can publish the final candidate-bar geometry after focusout.
       settled = window.setTimeout(resize, 350);
+      clearTimeout(finalFrame);
+      finalFrame = window.setTimeout(resize, 720);
     };
     const html = document.documentElement,
       body = document.body;
@@ -323,6 +325,15 @@ export default function Mobile({service = api.companion, connection = hosted.con
     html.style.backgroundColor = body.style.backgroundColor = '#100e1e';
     el.addEventListener('focusin', settle);
     el.addEventListener('focusout', settle);
+    function align() {
+      if (!viewport || Math.abs(viewport.scale-1)>0.01) return;
+      const editing = el.contains(document.activeElement) && document.activeElement?.matches('textarea, input, [contenteditable=true]');
+      // The layout window may already have shrunk. Safari can still pan the
+      // visual viewport independently, or scroll a containing block on focus.
+      const target = (editing || el.dataset.raised === 'yes') ? Math.max(0,Math.round(viewport.offsetTop || 0)) : 0;
+      const delta = target - el.getBoundingClientRect().top;
+      if (Math.abs(delta) >= 0.75) el.style.top = Math.round((parseFloat(el.style.top)||0)+delta) + 'px';
+    }
     function resize() {
       if (viewport && Math.abs(viewport.scale-1)>0.01) return;
       const height = Math.floor(viewport?.height ?? innerHeight);
@@ -333,9 +344,11 @@ export default function Mobile({service = api.companion, connection = hosted.con
       const landscape=matchMedia('(orientation: landscape)').matches;
       if(!editing)heights.set(landscape,innerHeight);
       const base=Math.max(innerHeight,heights.get(landscape)??0);
+      const offset = Math.max(0, Math.round(viewport?.offsetTop || 0));
       const typing = height < innerHeight * 0.78 ||
-        (editing && (base-height>60 || height<=480));
-      const top = typing? Math.min(Math.max(0,Math.round(viewport?.offsetTop??0)),Math.max(0,innerHeight-height)):0;
+        (editing && (base-height>60 || height<=480 || offset>40 || Math.abs(window.scrollY)>40));
+      el.dataset.raised = typing ? 'yes' : 'no';
+      const top = typing || editing ? offset : 0;
       if(bottom.current)pinUntil.current=performance.now()+450;
       const rows=Math.max(2,Math.min(5,Math.floor((height*0.31)/22)));
       el.style.setProperty('--input-limit', (rows-1)*22+'px');
@@ -344,8 +357,8 @@ export default function Mobile({service = api.companion, connection = hosted.con
       setTight(typing && height<=358);
       el.style.setProperty('--visible-height', height + 'px');
       el.style.setProperty('--covered-bottom', Math.max(0, innerHeight - top - height) + 'px');
-      // Ignore the visual viewport's rubber-band offsets outside keyboard mode.
-      el.style.top = (typing ? Math.max(0, top) : 0) + 'px';
+      el.style.top = top + 'px';
+      align();
       setShort(height <= 480);
       shrink(typing);
     }
@@ -360,6 +373,9 @@ export default function Mobile({service = api.companion, connection = hosted.con
     window.addEventListener('pageshow', settle);
     window.addEventListener('orientationchange', settle);
     window.addEventListener('resize', resize);
+    window.addEventListener('scroll', align, {passive:true});
+    el.addEventListener('compositionend', settle);
+    el.addEventListener('input', align);
     viewport?.addEventListener('resize', resize);
     viewport?.addEventListener('scroll', resize);
     document.addEventListener('visibilitychange', changed);
@@ -367,6 +383,10 @@ export default function Mobile({service = api.companion, connection = hosted.con
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(settled);
+      clearTimeout(finalFrame);
+      window.removeEventListener('scroll', align);
+      el.removeEventListener('compositionend', settle);
+      el.removeEventListener('input', align);
       window.removeEventListener('pageshow', settle);
       window.removeEventListener('orientationchange', settle);
       el.removeEventListener('focusin', settle);
