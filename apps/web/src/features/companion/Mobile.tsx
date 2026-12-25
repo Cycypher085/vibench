@@ -60,19 +60,28 @@ const greeting = () => {
   return h < 5 ? '夜深了' : h < 11 ? '早上好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
 };
 function useView(service: typeof api.companion, target: CompanionTarget, visible: boolean) {
+  const errors=useRef(0);
   return useQuery({
     queryKey: ['mobile', host, target],
     enabled: visible,
     queryFn: async ({ signal }) => {
       linkMetrics.sample('snapshot');
-      try {return await service.snapshot(target,signal)}
-      catch(e){if((e as {status?:number})?.status===429)linkMetrics.sample('429');throw e}
+      try {
+        const view=await service.snapshot(target,signal);
+        errors.current=0;
+        return view;
+      }
+      catch(e){if(!signal.aborted)errors.current+=1;
+        if((e as {status?:number})?.status===429)linkMetrics.sample('429');throw e}
     },
     retry: false,
-    refetchInterval: (q) =>
-      visible ? (q.state.data?.runs.some((r) => r.state === 'running' || r.state === 'queued') ? 2500 : 18000) : false,
-    refetchOnWindowFocus: 'always',
-    refetchOnReconnect: 'always',
+    refetchInterval: (q) => {
+      if(!visible)return false;
+      if(q.state.status==='error')return Math.min(60000,5000*2**Math.min(4,errors.current));
+      return q.state.data?.runs.some((r) => r.state === 'running' || r.state === 'queued') ? 2500 : 24000;
+    },
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     gcTime: 0,
   });
 }
@@ -151,12 +160,13 @@ export default function Mobile({service = api.companion, connection = hosted.con
     root = useRef<HTMLDivElement>(null),
     bottom = useRef(true),
     mutex = useRef(new Set<CompanionTarget>());
-  const a = useView(service, 'assistant', visible && tab !== 'codex'),
-    c = useView(service, 'codex', visible && (tab === 'codex' || tab === 'device'));
+  const live=visible && online && connected;
+  const a = useView(service, 'assistant', live && tab !== 'codex'),
+    c = useView(service, 'codex', live && (tab === 'codex' || tab === 'device'));
   const desk = useQuery({
     queryKey: ['mobile', host, 'desk'],
     queryFn: ({ signal }) => service.desk(signal),
-    enabled: tab === 'desk',
+    enabled: live && tab === 'desk',
     retry: false,
     refetchInterval: 15000,
     gcTime: 0,
@@ -171,10 +181,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
       verifyAfter.current = Date.now();
       previous = ready;
       connect(ready);
-      if (!ready || document.hidden) return;
-      if (tab !== 'codex') void a.refetch({ cancelRefetch: false });
-      if (tab === 'codex' || tab === 'device') void c.refetch({ cancelRefetch: false });
-      if (tab === 'desk') void desk.refetch({ cancelRefetch: false });
+      // The enabled edge schedules a single generation check for the visible tabs.
     }
     update();
     return tunnel.watch(update);
@@ -254,17 +261,14 @@ export default function Mobile({service = api.companion, connection = hosted.con
   }, [text, tab, keyboard, search]);
   const position = key(target, 'scroll');
   useEffect(() => {
-    const q = tab === 'assistant' ? a : c;
-    if ((tab === 'assistant' || tab === 'codex') && Date.now() - q.dataUpdatedAt > 5000) void q.refetch();
-  }, [tab]);
-  useEffect(() => {
+    if (tab==='device') return;
     if (!v) return;
     const provisional = scopeKey(host, target, 'unknown', 'message');
     if (read(provisional) && !read(draft)) {
       save(draft, read(provisional));
       edit(provisional, '');
     }
-  }, [draft, v?.generation]);
+  }, [draft, v?.generation,tab]);
   function go(t: Tab) {
     save(base + 'tab', t);
     if (location.search) history.replaceState(history.state, '', location.pathname);
@@ -319,10 +323,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
       verifyAfter.current = Date.now();
       see(!document.hidden);
       tick(Date.now());
-      if (!document.hidden) {
-        void a.refetch();
-        void c.refetch();
-      }
+      // Re-enable only the visible query. Do not wake the other session.
     };
     resize();
     window.addEventListener('resize', resize);

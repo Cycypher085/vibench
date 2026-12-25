@@ -175,3 +175,14 @@ it('keeps distinct identical texts in order, ignores double taps', async () => {
   expect(new Set(ids).size).toBe(2);
   expect(ids.every(Boolean)).toBe(true);
 });
+it('coalesces repeated background notifications and resumes only the visible session', async()=>{
+  await mount();
+  const hidden=vi.spyOn(document,'hidden','get').mockReturnValue(true);
+  mock.snapshot.mockClear();
+  for(let i=0;i<3;i++)fireEvent(document,new Event('visibilitychange'));
+  expect(mock.snapshot).not.toHaveBeenCalled();
+  hidden.mockReturnValue(false);
+  fireEvent(document,new Event('visibilitychange'));
+  await waitFor(()=>expect(mock.snapshot).toHaveBeenCalledTimes(1));
+  expect(mock.snapshot.mock.calls[0]![0]).toBe('assistant');
+});
