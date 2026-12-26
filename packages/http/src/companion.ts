@@ -1,7 +1,7 @@
 /** Paired, single-host mobile profile. IDs are opaque and scoped to the current device. */
 export type CompanionTarget = 'assistant' | 'codex';
 export type CompanionScope = { target: CompanionTarget; threadId: string; generation: string; requestId: string };
-export type CompanionMessage = CompanionScope & { text: string; task?: 'draft' | 'review' | 'inquiry' };
+export type CompanionMessage = CompanionScope & { text: string; project?: 'review'|'edit'|'status'; task?: 'draft' | 'review' | 'inquiry' };
 export type CompanionAction = CompanionScope & { targetId: string; version: string } & (
     | { kind: 'answer'; answer: string }
     | { kind: 'cancel' }
@@ -28,6 +28,8 @@ export type CompanionModel = {
 export type CompanionView = {
   target: CompanionTarget;
   label: string;
+  projectAccess?: boolean;
+  edition?: {style:'atlas'|'bloom'|'noir';seed:number};
   threadId: string;
   generation: string;
   observedAt: number;

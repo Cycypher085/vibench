@@ -29,6 +29,9 @@ test('only a paired reader can select an opaque journal entry, never a path or e
 });
 test('strict target, version, asset and answer contracts', () => {
   const x = { threadId: 'current', requestId: crypto.randomUUID(), target: 'assistant', generation: 'g', text: 'hi' };
+  expect(message.safeParse({...x,target:'codex',project:'review'}).success).toBe(true);
+  expect(message.safeParse({...x,target:'codex',project:'merge'}).success).toBe(false);
+  expect(message.safeParse({...x,project:'edit'}).success).toBe(false);
   expect(message.safeParse(x).success).toBe(true);
   for (const extra of [
     { op: 'clear' },

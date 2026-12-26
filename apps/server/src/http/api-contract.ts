@@ -2714,6 +2714,7 @@ export const API_COORDINATOR_END_CAUSE = {
 
 /** API 192. Optional companion profile. No fallback to normal execution routes. */
 export const API_COMPANION = {
+  scope: 'API 197 snapshot projectAccess? boolean, edition? {style:atlas|bloom|noir,seed:1..999999}. Codex messages project? review|edit|status. Project runs have task=true.',
   reads: 'GET /companion/{snapshot?target,asset?slot&offset,desk}, paired channel only, no store',
   writes: 'POST /companion/{messages,actions}, UUID, thread and generation, answer/cancel require target version',
   stale: '409 conflicts, 503 unconfirmed. Reconcile with a snapshot. Never replay automatically.',

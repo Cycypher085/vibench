@@ -756,3 +756,38 @@ body:has(.mb-console) {
   cursor: text;
 }
 .mb-console .line button[aria-label="收起键盘"] { margin-left: auto; }
+
+.mb-console .answer code { color: var(--gold); font-size: .92em; }
+.mb-console .mb-frame[data-edition] {
+  isolation: isolate;
+  & .edition { position:absolute; inset:0; z-index:-1; pointer-events:none; color:var(--gold); width:100%; height:100%; }
+  & .hero:not(.closed) { margin-inline: 0; }
+  & nav { border:0; }
+  & nav [aria-current=page]::before { display:none; }
+  & nav [aria-current=page] { background:#ffffff0d; }
+  & header strong { color: var(--gold); }
+}
+.mb-console .mb-frame[data-edition=atlas] {
+  --top: #081e29; --halo:#245256; --gold:#f6d59b;
+  & .sky { border-radius: 50% / 24%; border: 1px solid #fff0c86e; mask-image:none; }
+  & .mine { border-radius:22px 3px; border-right:2px solid var(--gold); }
+  & .line, & nav { letter-spacing:.08em; }
+  & nav [aria-current=page] { border-radius: 50% 50% 0 0; box-shadow:inset 0 1px #f6d59b91; }
+}
+.mb-console .mb-frame[data-edition=bloom] {
+  --top:#241329; --halo:#693756; --gold:#ffcfba;
+  & header strong, & .line, & .journal h2 { font-family: Georgia, 'Songti SC', serif; }
+  & .sky { border-radius: 48% 16px 48% 16px; mask-image:none; box-shadow:0 1px 0 #ffcfbab0; }
+  & .mine { border-radius: 16px 24px 24px 3px; background:#ffcbbc22; }
+  & nav { margin-inline:0; }
+  & nav [aria-current=page] { border-radius:50% 8px; box-shadow:inset 0 0 0 1px #ffcfba55; }
+}
+.mb-console .mb-frame[data-edition=noir] {
+  --top:#120f1d; --halo:#45223b; --gold:#ffc465;
+  & header strong { transform:skew(-8deg); font-weight:900; letter-spacing:-1px; }
+  & .sky { clip-path:polygon(0 7%,100% 0,100% 91%,0 100%); mask-image:none; }
+  & .mine { border-radius:0; border-left:3px solid var(--gold); box-shadow:3px 3px #090710; }
+  & .answer { border-bottom:1px dashed #fff2; padding-bottom:8px; }
+  & nav [aria-current=page] { background:#ffc465; color:#191021; clip-path:polygon(15% 0,100% 0,85% 100%,0 100%); }
+}
+.mb-console.keyboard .mb-frame .edition { display:none; }

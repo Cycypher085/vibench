@@ -41,7 +41,7 @@ import { clearConsole } from '../src/features/companion/state.ts';
 const mock = vi.hoisted(() => ({ journal: vi.fn(), send: vi.fn(), snapshot: vi.fn() }));
 vi.mock('@/lib/web-build.ts', () => ({ WEB_BUILD: { appName: '助手' } }));
 vi.mock('@/lib/local-id.ts', () => ({ localId: () => crypto.randomUUID().replaceAll('-', '') }));
-vi.mock('@vibench/connection/version', () => ({ API_VERSION: 196 }));
+vi.mock('@vibench/connection/version', () => ({ API_VERSION: 197 }));
 vi.mock('../src/features/companion/Art.tsx', () => ({ Art: () => null, useAssets: () => ({}) }));
 let client: QueryClient;
 afterEach(() => {
@@ -289,7 +289,7 @@ it('only inserts explicitly selected diagnostic fields into a fresh independent 
   await waitFor(()=>expect(btn.disabled).toBe(false));
   fireEvent.click(btn);
   const draft=(screen.getByLabelText('发给 Codex') as HTMLTextAreaElement).value;
-  expect(draft).toBe('请只分析以下状态，给我排查建议。API 196');
+  expect(draft).toBe('请只分析以下状态，给我排查建议。API 197');
   expect(mock.send).not.toHaveBeenCalled();
 });
 
@@ -444,4 +444,42 @@ it('uses document coordinates once when standalone WebKit reports a stale keyboa
   field.blur(); view.height=874; view.offsetTop=0;
   fireEvent(view,new Event('resize'));
   expect(field.value).toBe('想说的话');
+});
+it('separates consultation drafts from scoped reads and explicit copy edits',async()=>{
+  await mount();
+  mock.snapshot.mockImplementation(async(target:string)=>({
+    target,threadId:'t',generation:'g',projectAccess:target==='codex',label:target==='codex'?'Codex':'助手',runs:[
+      {id:'first',task:false,title:'测试咨询',response:'**重点**',state:'done',created:1},
+      {id:'project',task:true,title:'副本消息',response:'独立副本',state:'done',created:2},
+    ],models:[],waiting:[],observedAt:Date.now()
+  }));
+  mock.send.mockImplementation(async({requestId})=>({requestId,messageId:requestId,state:'running'}));
+  fireEvent.click(screen.getByText('Codex'));
+  expect((await screen.findByText('重点')).tagName).toBe('STRONG');
+  const type=(value:string)=>fireEvent.change(screen.getByLabelText('发给 Codex'),{target:{value}});
+  const choose=(s:string)=>{fireEvent.click(screen.getByLabelText('切换 Codex 范围'));fireEvent.click(Array.from(container.querySelectorAll<HTMLElement>('button.row')).find(x=>x.textContent===s)!)};
+  type('私人草稿');
+  choose('查看副本');
+  expect(screen.queryByText('测试咨询')).toBeNull();
+  expect(screen.getByText('副本消息')).toBeTruthy();
+  expect((screen.getByLabelText('发给 Codex') as HTMLTextAreaElement).value).toBe('');
+  type('修改副本：不会写入');
+  fireEvent.click(screen.getByLabelText('发送给 Codex'));
+  await waitFor(()=>expect(mock.send).toHaveBeenCalledWith(expect.objectContaining({threadId:'t',project:'review',text:'修改副本：不会写入'})));
+  choose('修改副本');
+  type('修改提示');
+  fireEvent.click(screen.getByLabelText('发送给 Codex'));
+  await waitFor(()=>expect(mock.send).toHaveBeenCalledWith(expect.objectContaining({threadId:'t',project:'edit',text:'修改提示'})));
+  choose('独立咨询');
+  expect((screen.getByLabelText('发给 Codex') as HTMLTextAreaElement).value).toBe('私人草稿');
+});
+it('builds a bounded daily graphic without changing the draft or task identity',async()=>{
+  await mount();
+  fireEvent.change(screen.getByLabelText('发给 助手'),{target:{value:'明天继续'}});
+  for(const style of ['noir','atlas','bloom']){
+    mock.snapshot.mockResolvedValue({target:'assistant',generation:'g',threadId:'t',label:'助手',runs:[],waiting:[],models:[],edition:{style,seed:731},observedAt:Date.now()});
+    await client.refetchQueries();
+    await waitFor(()=>expect(container.querySelector('[data-edition="'+style+'"] svg.edition path')).toBeTruthy());
+    expect((screen.getByLabelText('发给 助手') as HTMLTextAreaElement).value).toBe('明天继续');
+  }
 });

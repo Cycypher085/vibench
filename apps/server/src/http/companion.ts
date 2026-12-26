@@ -23,9 +23,9 @@ const text = z
   .max(4000)
   .refine((v) => !!v.trim());
 export const message = z
-  .object({ ...scope, text, task: z.enum(['draft', 'review', 'inquiry']).optional() })
+  .object({ ...scope, text, project:z.enum(['review','edit','status']).optional(), task: z.enum(['draft', 'review', 'inquiry']).optional() })
   .strict()
-  .refine((v) => !v.task || v.target === 'assistant');
+  .refine((v) => (!v.task || v.target === 'assistant') && (!v.project || v.target === 'codex'));
 export const action = z
   .object({ ...scope, kind: z.enum(['answer', 'cancel']), targetId: id, version: id, answer: text.optional() })
   .strict()
@@ -59,6 +59,8 @@ const model = z.object({
 const view = z.object({
   target,
   label: z.string().max(32),
+  projectAccess: z.boolean().optional(),
+  edition: z.object({style:z.enum(['atlas','bloom','noir']),seed:z.number().int().min(1).max(999999)}).strict().optional(),
   revision: id,
   threadId: id,
   generation: id,
