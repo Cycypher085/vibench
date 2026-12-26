@@ -160,14 +160,33 @@ try {
     assert.ok(!JSON.stringify(stats).includes(credential));
     mobile.send(new Uint8Array(65536));
     assert.equal(await new Promise((ok) => mobile.ws.once('close', ok)), 4400);
+    // Replace the deployment twice without replacing the binding, object name or host.
+    // New data sockets must still require a fresh attach and prove the pinned key.
+    for (const expiry of [Date.now() + 240000, Number(bindings.LAB_UNTIL)]) {
+      await mf.setOptions(makeOptions({ ...bindings, LAB_UNTIL: String(expiry) }));
+      url.host = (await mf.ready).host;
+      host = await open();
+      host.send(login);
+      assert.equal((await host.read()).kind,'host_ready');
+      const socket = await pair();
+      const phone = createInitiator(x25519.getPublicKey(k));
+      socket.mobile.send(phone.start());
+      const server = createResponder(k).accept(await socket.attach.read());
+      socket.attach.send(server.reply);
+      socket.mobile.send(phone.finish(await socket.mobile.read()).seal(body));
+      assert.deepEqual(Buffer.from(server.transport.open(await socket.attach.read())), body);
+    }
     const again = await open();
     again.send(login);
     assert.equal((await again.read()).kind, 'host_ready');
     host = again;
     const p = await pair();
     const closed = new Promise((ok) => p.mobile.ws.once('close', ok));
-    await stub.fetch('http://internal/revoke', { method: 'POST' });
+    const current = await mf.getDurableObjectNamespace('ROOM');
+    await current.get(current.idFromName('personal-v1')).fetch('http://internal/revoke', { method: 'POST' });
     assert.equal(await closed, 4403);
+    await mf.setOptions(makeOptions(bindings));
+    url.host = (await mf.ready).host;
     const stale = await open();
     stale.send(login);
     assert.equal((await stale.read()).code, 'host_revoked');

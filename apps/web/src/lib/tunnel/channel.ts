@@ -1,3 +1,4 @@
+import { linkMetrics } from './metrics.ts';
 import {
   parseRelayText,
   RELAY_PROTOCOL,
@@ -114,7 +115,10 @@ export class TunnelChannel {
     this.socket.binaryType = 'arraybuffer';
     this.socket.onopen = () => this.guard(() => this.opening());
     this.socket.onmessage = (event) => this.guard(() => this.message(event.data));
-    this.socket.onclose = () => this.closed();
+    this.socket.onclose = (event) => {
+      if(event?.code===1006)linkMetrics.sample('1006');
+      this.closed();
+    };
     this.socket.onerror = () => {};
     if (!direct) this.limit(PAIR_MS);
     else if (direct.connectDeadline) this.limit(DIRECT_OPEN_MS, { kind: 'direct_unreachable' });
@@ -215,6 +219,7 @@ export class TunnelChannel {
     }
     clearTimeout(this.deadline);
     this.state = 'ready';
+    linkMetrics.sample('ready');
     this.pinger = setInterval(() => this.guard(() => this.ping()), PING_MS);
     this.options.onReady(host);
   }
@@ -224,6 +229,7 @@ export class TunnelChannel {
     for (const sent of this.pings.values()) if (now - sent >= PONG_TIMEOUT_MS) return this.fail({ kind: 'dropped' });
     const nonce = randomNonce();
     this.pings.set(nonce, now);
+    linkMetrics.sample('ping');
     this.send({ kind: 'ping', nonce });
   }
 

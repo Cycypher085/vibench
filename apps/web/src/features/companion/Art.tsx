@@ -1,3 +1,4 @@
+import { linkMetrics } from '../../lib/tunnel/metrics.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { CompanionView } from '@vibench/http';
 import { api } from '@/app/runtime.ts';
@@ -30,6 +31,7 @@ export async function readAsset(
     }
     let part;
     try {
+      linkMetrics.sample('asset');
       part = await read(slot, offset, signal);
     } catch (e) {
       signal.throwIfAborted();
@@ -93,7 +95,8 @@ export function useAssets(assets: Assets, still: boolean, connected: boolean, in
     mq.addEventListener('change', f);
     return () => mq.removeEventListener('change', f);
   }, []);
-  const animated = !still && !reduced;
+  const network = (navigator as Navigator & { connection?: { saveData?:boolean; effectiveType?:string } }).connection;
+  const animated = !still && !reduced && !network?.saveData && !['slow-2g','2g'].includes(network?.effectiveType??'');
   const film = useArt(assets, 'film', connected && inScene && animated && !!poster.url);
   return {
     poster: poster.url,

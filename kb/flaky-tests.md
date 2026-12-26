@@ -85,13 +85,13 @@
 | `apps/web/test/coordinator-send-keys.test.tsx`「手机：没发出去的放回输入框…和等答复时加的同名附件不撞名…」 | 未分 | 2 | 12-23，15.4 | `stories-20261223-174526.log`、`stories-20261223-163048.log` | 用了 4.1 秒，报 `Unable to find role="textbox" and name "对 Coordinator 说，或用 @名字 对某个 Worker 说"`，DOM 里还停在「正在读 Coordinator」。`b37b3d14e` 上的 `test:remote all`，同一台测试机另有托管检查在跑。单独跑这个文件 14 条全过，这一条 0.8 秒。和那次发布带的改动有没有关系没查出来：读取中的这段页面没改，`CoordinatorPage.tsx` 读到之后的部分改过（T91）。第 2 次在 `853b3d038` 的 `test:remote all`：同一句报错、同样停在读取中，同时有托管检查在跑，单独跑 14 条全过 |
 | `apps/server/test/issue-lifecycle.test.ts`「启动失败无 Agent 会话 ID，重开回到 error…」 | 未分 | 1 | 12-23，64.6 | `unit-20261223-190625.log` | 重试之后 `attention` 应当是空的，读到的还是 `reopened`，用了 1.0 秒。同一次别的都通过，前一次几乎相同的代码整组里它也通过。单独跑文件 25 条全过 |
 | `apps/dispatcher/test/session-env.test.ts`「none of the variables the dispatcher reads…」 | 未分 | 1 | 12-24，9.8 | `unit-20261224-212850.log` | 单独补跑通过 |
-| `apps/server/test/device-install.test.ts`「安装脚本 Linux x86_64」 | 未分 | 3 | 12-25，5.4 | `unit-20261225-025148.log`、`unit-20261225-001411.log`、`unit-20261224-212850.log` | 10 秒超时，单文件补跑 35 条通过 |
+| `apps/server/test/device-install.test.ts`「安装脚本 Linux x86_64」 | 未分 | 6 | 12-25，6.2 | `unit-20261225-173055.log`、`unit-20261225-160838.log`、`unit-20261225-155505.log`、`unit-20261225-025148.log`、`unit-20261225-001411.log`、`unit-20261224-212850.log` | 10 秒超时，单文件补跑 35 条通过 |
 | `apps/dispatcher/test/herdr-bridge.test.ts`「缺少二进制、socket 不在、方法不支持和 snapshot 错误分别报告原因」 | 未分 | 1 | 12-24，9.8 | `unit-20261224-212850.log` | 约 2 秒超时，补跑本条通过，文件仍有其他超时 |
 | `apps/dispatcher/test/herdr-bridge.test.ts`「初次订阅的 pane 已退出时重读快照，空 session 也能接上」 | 未分 | 1 | 12-24，9.8 | `unit-20261224-212850.log` | 约 2 秒超时，补跑本条通过，文件仍有其他超时 |
 | `apps/web/test/coordinator-send-keys.test.tsx`「答题：按住 Enter 只前进一题…」 | 未分 | 1 | 12-24，4.5 | `stories-20261224-214522.log` | 单文件 14 条补跑通过 |
 | `apps/cli/test/install.test.ts`「explicit development installation can replace a newer version」 | 未分 | 1 | 12-25，8.6 | `unit-20261225-001411.log` | 5 秒超时，单文件 6 条补跑通过 |
 | `apps/dispatcher/test/session-env.test.ts`「Codex: only the variables of env, and none without env」 | 未分 | 1 | 12-25，8.6 | `unit-20261225-001411.log` | 3 秒超时，单文件 36 条补跑通过 |
 | `apps/dispatcher/test/herdr-bridge.test.ts`「disconnect 后清空目录、退避重连并重新准入」 | 未分 | 1 | 12-25，8.6 | `unit-20261225-001411.log` | 2 秒超时，单文件 22 条补跑通过 |
-| `apps/e2e/test/hosted.test.ts`「uses the app with a passkey login…」 | 未分 | 2 | 12-25，3.9 | `hosted-20261225-084457.log` | 300 秒超时，结束挂起的该轮 Vitest 后原文件 20 项通过，该项 2.75 秒 |
+| `apps/e2e/test/hosted.test.ts`「uses the app with a passkey login…」 | 未分 | 3 | 12-25，2.9 | `hosted-20261225-152459.log`、`hosted-20261225-084457.log` | 300 秒超时，结束挂起的该轮 Vitest 后原文件 20 项通过，该项本次 2.97 秒 |
 | `apps/web/test/build/hosted-build.test.ts`「WebKit：样式表在入口运行前就下载失败了…」 | 未分 | 1 | 12-25，3.9 | `hosted-20261225-084457.log` | locator.waitFor 15 秒超时，单文件原样补跑 50 项通过 |
-| `apps/e2e/test/hosted-pairing.test.ts`「cancelling the system verification leaves the page as it was…」 | 未分 | 2 | 12-25，3.0 | `hosted-20261225-030616.log`、`hosted-20261225-014034.log` | 首轮 300 秒超时，停止挂起测试，单文件 20 通过、1 跳过，本项 3.94 秒 |
+| `apps/e2e/test/hosted-pairing.test.ts`「cancelling the system verification leaves the page as it was…」 | 未分 | 3 | 12-25，7.3 | `hosted-20261225-151006.log`、`hosted-20261225-030616.log`、`hosted-20261225-014034.log` | 首轮 300 秒超时，停止挂起测试，单文件 20 通过、1 跳过，本项本次 3.68 秒 |

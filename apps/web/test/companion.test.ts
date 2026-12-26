@@ -60,3 +60,15 @@ it('reconciles only a confirmed run in its own composer and never erases a later
   save('chat', '');
   save('task', '');
 });
+import {consoleSettled} from '../src/features/companion/state.ts';
+it('blocks automatic shell replacement on unsent work or missing receipt',()=>{
+  clearConsole();
+  for(const name of ['pending','outbox','message','answer.abc','task','note']){
+    const k=scopeKey('h','assistant','g',name);
+    save(k,'x');expect(consoleSettled()).toBe(false);
+    save(k,name==='outbox'?'[]':'');expect(consoleSettled()).toBe(true);
+  }
+  save(scopeKey('h','assistant','g','scroll'),'85');
+  expect(consoleSettled()).toBe(true);
+  clearConsole();
+});

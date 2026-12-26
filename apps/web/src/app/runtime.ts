@@ -1,4 +1,4 @@
-import { clearConsole } from '@/features/companion/state.ts';
+import { clearConsole, consoleSettled } from '@/features/companion/state.ts';
 import { createFormDock } from '@/features/form-dock/dock-store.ts';
 import { createKeptDraftStore } from '@/lib/coordinator-draft.ts';
 import { onlineManager, QueryCache, QueryClient } from '@tanstack/react-query';
@@ -151,7 +151,7 @@ export const versionControl = new VersionControl(version, {
   mode: { kind: 'local' },
   reloader: {
     marks: typeof window === 'undefined' ? undefined : tabStorage(),
-    flushDrafts: drafts.flush,
+    flushDrafts: () => drafts.flush() && consoleSettled(),
     reload: () => window.location.reload(),
   },
 });
@@ -291,7 +291,7 @@ export function startRuntime(mode: RuntimeMode = { kind: 'local' }): void {
     hosted.connection = mode.connection;
     mode.connection.watch(() => incidents.connection(mode.connection.state.status));
     hosted.shell = mode.shell;
-    mode.shell?.useReloader({ flushDrafts: drafts.flush, reload: () => window.location.reload() });
+    mode.shell?.useReloader({ flushDrafts: () => drafts.flush() && consoleSettled(), reload: () => window.location.reload() });
     pairingStore = mode.store;
     versionControl.reset(
       { kind: 'hosted', relayOrigin: mode.relayOrigin, hostId: mode.hostId, trusted: true },

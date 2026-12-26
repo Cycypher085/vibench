@@ -1,3 +1,5 @@
+import {Edition} from './Edition.tsx';
+import { linkMetrics } from '../../lib/tunnel/metrics.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -5,8 +7,9 @@ import {
   ChevronRight,
   CodeXml,
   History,
+  KeyboardOff,
   MessageCircleMore,
-  Monitor,
+  BookOpen,
   MoonStar,
   PenLine,
   Search,
@@ -20,6 +23,7 @@ import {
 import type { CompanionMessage, CompanionAction, CompanionRun, CompanionTarget } from '@vibench/http';
 import { api, companionHost as host, disconnectHere, hosted } from '@/app/runtime.ts';
 import { settings, choose, scopeKey, canWrite, read, save, reconcileDraft, type Tab, type Theme } from './state.ts';
+import { Journal } from './Journal.tsx';
 import { Art, useAssets } from './Art.tsx';
 import { WEB_BUILD } from '@/lib/web-build.ts';
 import { API_VERSION } from '@vibench/connection/version';
@@ -59,25 +63,42 @@ const greeting = () => {
   return h < 5 ? '夜深了' : h < 11 ? '早上好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
 };
 function useView(service: typeof api.companion, target: CompanionTarget, visible: boolean) {
+  const errors=useRef(0);
   return useQuery({
     queryKey: ['mobile', host, target],
     enabled: visible,
-    queryFn: ({ signal }) => service.snapshot(target, signal),
+    queryFn: async ({ signal }) => {
+      linkMetrics.sample('snapshot');
+      try {
+        const view=await service.snapshot(target,signal);
+        errors.current=0;
+        return view;
+      }
+      catch(e){if(!signal.aborted)errors.current+=1;
+        if((e as {status?:number})?.status===429)linkMetrics.sample('429');throw e}
+    },
     retry: false,
-    refetchInterval: (q) =>
-      visible ? (q.state.data?.runs.some((r) => r.state === 'running' || r.state === 'queued') ? 2500 : 18000) : false,
-    refetchOnWindowFocus: 'always',
-    refetchOnReconnect: 'always',
+    refetchInterval: (q) => {
+      if(!visible)return false;
+      if(q.state.status==='error')return Math.min(60000,5000*2**Math.min(4,errors.current));
+      return q.state.data?.runs.some((r) => r.state === 'running' || r.state === 'queued') ? 2500 : 24000;
+    },
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     gcTime: 0,
   });
 }
 type Letter = {
+  at?: number;
   id: string;
   text: string;
   generation?: string;
   thread?: string;
   state: 'local' | 'checking' | 'accepted' | 'rejected';
 };
+function expired(x:Letter,now:number){
+  return !x.at || !Number.isSafeInteger(x.at) || x.at>now+5000 || now-x.at>=30*60*1000;
+}
 function outbox(k: string): Letter[] {
   try {
     const rows = JSON.parse(read(k) || '[]');
@@ -87,7 +108,7 @@ function outbox(k: string): Letter[] {
   }
 }
 type Sheet =
-  'brief' | 'note' | 'task' | 'wait' | 'appearance' | 'run' | 'diagnostic' | 'pending' | 'disconnect' | 'cancel';
+  'workspace' | 'inventory' | 'brief' | 'note' | 'task' | 'wait' | 'appearance' | 'run' | 'diagnostic' | 'pending' | 'disconnect' | 'cancel';
 export default function Mobile({service = api.companion, connection = hosted.connection}: {
   service?: typeof api.companion; connection?: typeof hosted.connection;
 } = {}) {
@@ -102,11 +123,14 @@ export default function Mobile({service = api.companion, connection = hosted.con
   const [selected, select] = useState(new URLSearchParams(location.search).get('question') || '');
   const [source, setSource] = useState<CompanionTarget>('assistant'),
     [keyboard, shrink] = useState(false),
+    [tight, setTight] = useState(false),
     [short, setShort] = useState(() => window.innerHeight <= 480),
     [visible, see] = useState(!document.hidden);
   const [kind, taskKind] = useState<NonNullable<CompanionMessage['task']>>('draft');
   const [notice, tell] = useState('');
-  const [project, filterProject] = useState('');
+  const [project, filterProject] = useState(()=>read(base+'project'));
+  const [scope,setScope]=useState<'consult'|'review'|'edit'>('consult');
+  const [diagnostics,setDiagnostics]=useState<string[]>([]);
   const [online, network] = useState(navigator.onLine);
   const verifyAfter = useRef(0);
   const [connected, connect] = useState(() => connection?.state.status === 'connected');
@@ -125,6 +149,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
   }, [sheet]);
   useEffect(() => {
     function change() {
+      linkMetrics.sample('network');
       verifyAfter.current = Date.now();
       network(navigator.onLine);
     }
@@ -138,19 +163,35 @@ export default function Mobile({service = api.companion, connection = hosted.con
   const [, render] = useState(0),
     [notes, list] = useState(() => read(base + 'notes'));
   const finger = useRef<{ y: number; x: number; hero: boolean } | null>(null);
-  const [planet, orbit] = useState<number | null>(null);
+  const [entry,setEntry]=useState('index');
+  const composing=useRef(false);
+  const pinUntil=useRef(0);
   const inputBox = useRef<HTMLTextAreaElement>(null);
   const [away, setAway] = useState(false);
   const scroller = useRef<HTMLDivElement>(null),
     root = useRef<HTMLDivElement>(null),
     bottom = useRef(true),
     mutex = useRef(new Set<CompanionTarget>());
-  const a = useView(service, 'assistant', visible && tab !== 'codex'),
-    c = useView(service, 'codex', visible && (tab === 'codex' || tab === 'device'));
+  const live=visible && online && connected;
+  const a = useView(service, 'assistant', live && (tab !== 'codex' || sheet === 'inventory' || (sheet==='run' && source==='assistant'))),
+    c = useView(service, 'codex', live && (tab === 'codex' || sheet==='inventory' || sheet==='diagnostic' || (sheet==='run' && source==='codex')));
+  const book=useQuery({
+    queryKey:['mobile',host,'journal',a.data?.generation,entry],
+    queryFn:({signal})=>service.journal(a.data!.generation,entry,signal),
+    enabled:!!a.data && tab==='device' && !sheet && live && typeof service.journal==='function',
+    retry:false,refetchOnWindowFocus:false,staleTime:30000,gcTime:0,
+    refetchInterval:q=>{
+      const edition=q.state.data;
+      if(!edition || q.state.error) return false;
+      if(edition.article?.state==='writing'||edition.entries.some(e=>e.state==='writing'))return 10000;
+      if(entry==='index'&&q.state.dataUpdateCount<5&&(!edition.editionAt||edition.news.some(n=>!n.summary)))return 20000;
+      return false;
+    },
+  });
   const desk = useQuery({
     queryKey: ['mobile', host, 'desk'],
     queryFn: ({ signal }) => service.desk(signal),
-    enabled: tab === 'desk',
+    enabled: live && tab === 'desk',
     retry: false,
     refetchInterval: 15000,
     gcTime: 0,
@@ -165,10 +206,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
       verifyAfter.current = Date.now();
       previous = ready;
       connect(ready);
-      if (!ready || document.hidden) return;
-      if (tab !== 'codex') void a.refetch({ cancelRefetch: false });
-      if (tab === 'codex' || tab === 'device') void c.refetch({ cancelRefetch: false });
-      if (tab === 'desk') void desk.refetch({ cancelRefetch: false });
+      // The enabled edge schedules a single generation check for the visible tabs.
     }
     update();
     return tunnel.watch(update);
@@ -176,11 +214,14 @@ export default function Mobile({service = api.companion, connection = hosted.con
   const target = tab === 'codex' ? 'codex' : 'assistant',
     query = target === 'codex' ? c : a,
     v = query.data;
+  const edition=a.data?.edition;
+  const access=!!c.data?.projectAccess;
+  const workspace=target==='codex' && scope!=='consult';
   const profile = tab === 'assistant' && !expanded && !keyboard && !short && search === null;
   const art = useAssets(
     a.data?.assets,
     theme.motion === 'still',
-    online && connected,
+    live && !mutex.current.size && !read(base+target+'/pending') && !outbox(base+target+'/outbox').some(x=>x.state==='local'),
     profile && visible && !mutex.current.size && !a.data?.runs.some((r) => !r.task && active(r)),
   );
   const name = a.data?.label || WEB_BUILD.appName || '助手',
@@ -189,14 +230,14 @@ export default function Mobile({service = api.companion, connection = hosted.con
     waiting = a.data?.waiting || [],
     ask = waiting.find((x) => x.id === selected) ?? (!selected ? waiting[0] : undefined);
   const detail = (source === 'assistant' ? a : c).data?.runs.find((r) => r.id === selected);
-  const messages = v?.runs.filter((r) => !r.task).sort((x, y) => x.created - y.created) ?? [];
+  const messages = v?.runs.filter((r) => Boolean(r.task)===workspace).sort((x, y) => x.created - y.created) ?? [];
   const latest = messages.at(-1);
-  const isBusy = target === 'codex' && messages.some((r) => active(r) || r.state === 'stopping');
+  const isBusy = target === 'codex' && !!v?.runs.some((r) => active(r) || r.state === 'stopping');
   const stale = (q: typeof a) =>
     !online || !connected || q.isError || !visible || !q.data || clock - q.dataUpdatedAt >= 30000;
   const key = (t: CompanionTarget, intent: string) =>
     scopeKey(host, t, (t === 'codex' ? c : a).data?.generation ?? 'unknown', intent);
-  const draft = key(target, 'message'),
+  const draft = key(target, workspace ? 'copy.'+scope : 'message'),
     text = read(draft);
   const answerKey = key('assistant', 'answer.' + ask?.id + '.' + running.find((x) => x.id === ask?.id)?.version);
   const stuck = (t: CompanionTarget) => read(base + t + '/pending');
@@ -211,7 +252,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
   };
   const mailKey = (t: CompanionTarget) => base + t + '/outbox';
   const box = mailKey(target);
-  const letters = outbox(box).filter((x) => !messages.some((m) => m.id === x.id));
+  const letters = workspace ? [] : outbox(box).filter((x) => x.generation!==v?.generation||x.thread!==v?.threadId||!messages.some((m) => m.id === x.id));
   const first = letters.find((x) => x.state !== 'accepted');
   function updateMail(k: string, id: string, state?: Letter['state']) {
     const rows = outbox(k);
@@ -222,14 +263,22 @@ export default function Mobile({service = api.companion, connection = hosted.con
     );
   }
   function enqueue() {
+    if(composing.current)return;
     const value = read(draft);
     if (!value.trim()) return;
     const rows = outbox(box);
+    if(workspace){
+      if (!access||!available('codex')||isBusy||rows.length) return tell('请先核对连接和待发咨询，项目草稿已保留');
+      if (value.length>3900) return tell('项目请求最多 3900 字，请拆分发送');
+      void send('codex',value,draft);
+      return;
+    }
     if (target === 'assistant' && value.length > 3000) return tell('单条消息最多 3000 字，请拆分发送');
     if (rows.length >= 40) return tell('待处理消息已满，输入已保留，请先核对回执');
     const next: Letter = {
       id: requestUuid(),
       text: value,
+      at:Date.now(),
       generation: v?.generation,
       thread: v?.threadId,
       state: 'local',
@@ -242,27 +291,28 @@ export default function Mobile({service = api.companion, connection = hosted.con
   useLayoutEffect(() => {
     const el = inputBox.current;
     if (!el) return;
-    el.style.height = '44px';
-    el.style.height = Math.min(110, Math.max(44, el.scrollHeight)) + 'px';
-    if (el.selectionEnd === el.value.length) el.scrollTop = el.scrollHeight;
-  }, [text, tab, keyboard, search]);
-  const position = key(target, 'scroll');
+    const prior=el.scrollTop;
+    // Keep the caret visible after a paste or selection edit. Do not force a
+    // middle-of-message edit back to the last line on every keystroke.
+    el.style.height = '22px';
+    el.style.height = Math.min(88, Math.max(22, el.scrollHeight)) + 'px';
+    el.scrollTop = el.selectionEnd === el.value.length ? el.scrollHeight : prior;
+  }, [text, tab, keyboard, search,short,tight]);
+  const position = key(target, workspace ? 'copy.scroll' : 'scroll');
   useEffect(() => {
-    const q = tab === 'assistant' ? a : c;
-    if ((tab === 'assistant' || tab === 'codex') && Date.now() - q.dataUpdatedAt > 5000) void q.refetch();
-  }, [tab]);
-  useEffect(() => {
-    if (!v) return;
+    if (tab==='device') return;
+    if (!v||workspace) return;
     const provisional = scopeKey(host, target, 'unknown', 'message');
     if (read(provisional) && !read(draft)) {
       save(draft, read(provisional));
       edit(provisional, '');
     }
-  }, [draft, v?.generation]);
+  }, [draft, v?.generation,tab]);
   function go(t: Tab) {
+    setScope('consult');
     save(base + 'tab', t);
     if (location.search) history.replaceState(history.state, '', location.pathname);
-    orbit(null);
+    setEntry('index');
     pick(t);
     expand(false);
     find(null);
@@ -285,10 +335,16 @@ export default function Mobile({service = api.companion, connection = hosted.con
   useEffect(() => {
     const el = root.current!,
       viewport = window.visualViewport;
-    let frame = 0;
+    let frame = 0, settled = 0, finalFrame = 0;
+    const heights = new Map<boolean, number>();
     const settle = () => {
       cancelAnimationFrame(frame);
+      clearTimeout(settled);
       frame = requestAnimationFrame(resize);
+      // Safari can publish the final candidate-bar geometry after focusout.
+      settled = window.setTimeout(resize, 350);
+      clearTimeout(finalFrame);
+      finalFrame = window.setTimeout(resize, 720);
     };
     const html = document.documentElement,
       body = document.body;
@@ -296,40 +352,93 @@ export default function Mobile({service = api.companion, connection = hosted.con
     html.style.backgroundColor = body.style.backgroundColor = '#100e1e';
     el.addEventListener('focusin', settle);
     el.addEventListener('focusout', settle);
+    // Use one document coordinate space. A fixed layer is composited separately
+    // on iOS. Adding offsetTop to that layer can move the whole page twice.
+    function pageOrigin() {
+      const y=viewport?.pageTop;
+      if (typeof y==='number' && Number.isFinite(y)) return Math.max(0,Math.round(y));
+      return Math.max(0,Math.round(window.scrollY + (viewport?.offsetTop || 0)));
+    }
+    function align() {
+      if(viewport && Math.abs(viewport.scale-1)>0.01)return;
+      const top=el.dataset.raised==='yes'||el.contains(document.activeElement) ? pageOrigin() : 0;
+      const value=top+'px';
+      if(el.style.top!==value)el.style.top=value;
+    }
     function resize() {
-      if (viewport && viewport.scale !== 1) return;
-      const height = viewport?.height ?? innerHeight;
-      const typing =
-        height < innerHeight * 0.78 || (document.activeElement === inputBox.current && innerHeight - height > 80);
-      const top = viewport?.offsetTop ?? 0;
+      if (viewport && Math.abs(viewport.scale-1)>0.01) return;
+      const height = Math.floor(viewport?.height ?? innerHeight);
+      if(height<1 || innerHeight<1)return;
+      const editing=!!document.activeElement?.matches('textarea, input:not([type=checkbox]), [contenteditable=true]');
+      // Some standalone webviews resize both viewports. In that case the
+      // usual visual/layout ratio stays at 1 with the keyboard fully open.
+      const landscape=matchMedia('(orientation: landscape)').matches;
+      if(!editing)heights.set(landscape,innerHeight);
+      const base=Math.max(innerHeight,heights.get(landscape)??0);
+      const offset = Math.max(0, Math.round(viewport?.offsetTop || 0));
+      const typing = height < innerHeight * 0.78 ||
+        (editing && (base-height>60 || height<=480 || offset>40 || Math.abs(window.scrollY)>40));
+      el.dataset.raised = typing ? 'yes' : 'no';
+      const top = typing || editing ? pageOrigin() : 0;
+      if(bottom.current)pinUntil.current=performance.now()+450;
+      const rows=Math.max(2,Math.min(5,Math.floor((height*0.31)/22)));
+      el.style.setProperty('--input-limit', (rows-1)*22+'px');
+      const input=inputBox.current;
+      if(input && input.selectionEnd===input.value.length)input.scrollTop=input.scrollHeight;
+      setTight(typing && height<=358);
       el.style.setProperty('--visible-height', height + 'px');
       el.style.setProperty('--covered-bottom', Math.max(0, innerHeight - top - height) + 'px');
-      // Ignore the visual viewport's rubber-band offsets outside keyboard mode.
-      el.style.top = (typing ? Math.max(0, top) : 0) + 'px';
-      setShort(innerHeight <= 480);
+      const value = top + 'px';
+      if(el.style.top!==value)el.style.top=value;
+      setShort(height <= 480);
       shrink(typing);
     }
+    // Some iOS standalone builds publish geometry after resize and keyboard animation.
+    let geometry=0;
+    function reconcile() {
+      if(document.hidden||!el.contains(document.activeElement))return;
+      const h=Math.round(viewport?.height??innerHeight);
+      if(Math.abs(h-parseFloat(el.style.getPropertyValue('--visible-height')))>1) resize();
+      else align();
+    }
+    function startCheck(){ clearInterval(geometry); geometry=window.setInterval(reconcile,210); }
+    function stopCheck(){ clearInterval(geometry); }
+    el.addEventListener('focusin',startCheck);
+    el.addEventListener('focusout',stopCheck);
     const changed = () => {
       verifyAfter.current = Date.now();
+      if(!document.hidden)settle();
       see(!document.hidden);
       tick(Date.now());
-      if (!document.hidden) {
-        void a.refetch();
-        void c.refetch();
-      }
+      // Re-enable only the visible query. Do not wake the other session.
     };
     resize();
+    window.addEventListener('pageshow', settle);
+    window.addEventListener('orientationchange', settle);
     window.addEventListener('resize', resize);
+    window.addEventListener('scroll', align, {passive:true});
+    el.addEventListener('compositionend', settle);
+    el.addEventListener('input', align);
     viewport?.addEventListener('resize', resize);
     viewport?.addEventListener('scroll', resize);
     document.addEventListener('visibilitychange', changed);
     const timer = setInterval(() => tick(Date.now()), 2500);
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(settled);
+      clearTimeout(finalFrame);
+      window.removeEventListener('scroll', align);
+      el.removeEventListener('compositionend', settle);
+      el.removeEventListener('input', align);
+      window.removeEventListener('pageshow', settle);
+      window.removeEventListener('orientationchange', settle);
       el.removeEventListener('focusin', settle);
       el.removeEventListener('focusout', settle);
       [html.style.backgroundColor, body.style.backgroundColor] = before;
       clearInterval(timer);
+      stopCheck();
+      el.removeEventListener('focusin',startCheck);
+      el.removeEventListener('focusout',stopCheck);
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', changed);
       viewport?.removeEventListener('resize', resize);
@@ -363,12 +472,12 @@ export default function Mobile({service = api.companion, connection = hosted.con
       const k = mailKey(t),
         rows = outbox(k);
       if (data && rows.length) {
-        const keep = rows.filter((x) => !data.runs.some((r) => r.id === x.id));
+        const keep = rows.filter((x) => x.thread!==data.threadId||x.generation!==data.generation||!data.runs.some((r) => r.id === x.id));
         if (keep.length !== rows.length) edit(k, JSON.stringify(keep));
       }
       const receipt =
-        data && reconcileDraft(id, data.runs, rows.some((x) => x.id === id) ? null : key(t, 'message'), base + 'task');
-      const action = id && data?.confirmedActions?.includes(id);
+        data && !rows.some(x=>x.id===id && (x.thread!==data.threadId||x.generation!==data.generation)) ? reconcileDraft(id, data.runs, rows.some((x) => x.id === id) ? null : key(t, 'message'), base + 'task') : undefined;
+      const action = id && !rows.some(x=>x.id===id) && data?.confirmedActions?.includes(id);
       if (action || receipt) {
         save(base + t + '/pending', '');
         if (
@@ -388,6 +497,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
       (tab !== 'assistant' && tab !== 'codex') ||
       !first ||
       first.state !== 'local' ||
+      expired(first,Date.now()) ||
       !v ||
       !available(target) ||
       isBusy ||
@@ -417,6 +527,8 @@ export default function Mobile({service = api.companion, connection = hosted.con
     if (!data || !available(t) || (!input.trim() && !cancel) || (t === 'codex' && isBusy && !item)) return;
     const requestId = letterId ?? requestUuid(),
       k = base + t + '/pending';
+    const project:CompanionMessage['project']=t==='codex' && workspace && !letterId && !item
+      ? (/^(状态|项目状态|查看改动)[？?。]?$/.test(input.trim())?'status':scope) : undefined;
     const common = { target: t, requestId, generation: data.generation, threadId: data.threadId };
     const body: CompanionMessage | CompanionAction = item
       ? {
@@ -425,15 +537,17 @@ export default function Mobile({service = api.companion, connection = hosted.con
           targetId: item.id,
           ...(cancel ? { kind: 'cancel' } : { kind: 'answer', answer: input }),
         }
-      : { ...common, text: input, ...(task ? { task } : {}) };
+      : { ...common, text: input, ...(project?{project}:{}), ...(task ? { task } : {}) };
     mutex.current.add(t);
     render((n) => n + 1);
     save(k, requestId);
     if (letterId) updateMail(mailKey(t), letterId, 'checking');
     tell('');
     try {
+      const start=performance.now();
       const receipt = await service.send(body);
-      if (receipt.requestId !== requestId) throw Error();
+      if (receipt.requestId !== requestId||receipt.messageId!==(item?.id??requestId)) throw Error();
+      linkMetrics.sample('receipt',performance.now()-start);
       if (read(k) !== requestId) return;
       if (letterId) updateMail(mailKey(t), letterId, 'accepted');
       save(k, '');
@@ -468,20 +582,17 @@ export default function Mobile({service = api.companion, connection = hosted.con
     { id: 'assistant', text: name, i: MoonStar },
     { id: 'codex', text: 'Codex', i: CodeXml },
     { id: 'desk', text: '协作', i: Users },
-    { id: 'device', text: '设备', i: Monitor },
+    { id: 'device', text: '星刊', i: BookOpen },
   ] as const;
   const stopped = stale(query);
   const current = running.find((r) => r.id === ask?.id);
   const tabTitle = nav.find((t) => t.id === tab)!.text;
-  const diag =
-    '请只分析以下状态，给我排查建议。' +
-    (stale(a) ? '助手连接未确认' : '助手可达') +
-    ' / API ' +
-    API_VERSION +
-    ' / ' +
-    time(a.dataUpdatedAt || clock) +
-    ' / ' +
-    (detail ? stage(detail.state) : '状态检查');
+  const diagnosticFields=[
+    ['连接状态',stale(a)?'助手连接未确认':'助手可达'],
+    ['接口版本','API '+API_VERSION],
+    ['快照时间',a.dataUpdatedAt?time(a.dataUpdatedAt):'未同步'],
+  ] as const;
+  const diag='请只分析以下状态，给我排查建议。'+diagnosticFields.filter(([key])=>diagnostics.includes(key)).map(([,value])=>value).join(' / ');
   return (
     <div
       ref={root}
@@ -491,12 +602,14 @@ export default function Mobile({service = api.companion, connection = hosted.con
         ' ' +
         theme.density +
         (keyboard ? ' keyboard' : '') +
+        (tight ? ' tight' : '') +
         (theme.motion === 'still' ? ' still' : '')
       }
     >
       <div
-        className="mb-frame"
+        className="mb-frame" data-edition={edition?.style}
         onTouchStart={(e) => {
+          pinUntil.current=0;
           const el = e.target as Element;
           const point = e.touches[0];
           finger.current =
@@ -523,10 +636,11 @@ export default function Mobile({service = api.companion, connection = hosted.con
           if (dy > 0 && (e.target as Element).closest('.line')) expand(false);
         }}
       >
+        {edition&&<Edition {...edition}/>}
         <header>
           <MoonStar />
           <strong>{tabTitle}</strong>
-          <small>{tab === 'assistant' ? '星 蚀' : tab === 'codex' ? '独立咨询' : '工作台'}</small>
+          <small>{tab === 'assistant' ? '星 蚀' : tab === 'codex' ? workspace?'项目副本':'独立咨询' : tab === 'device' ? '今日与手记' : '工作台'}</small>
           <button onClick={() => void query.refetch()} aria-label="刷新连接">
             <i className={stopped ? '' : 'up'} />
             {stopped
@@ -537,9 +651,9 @@ export default function Mobile({service = api.companion, connection = hosted.con
                   : '暂时离线'
               : target === 'assistant'
                 ? '与 Mac 同步'
-                : '只读咨询'}
+                : workspace ? scope==='edit'?'隔离编辑':'只读检查' : '只读咨询'}
           </button>
-          <button className="settings" aria-label="外观预览" onClick={() => show('appearance')}>
+          <button className="settings" aria-label="设置" onClick={() => show('appearance')}>
             {art.icon ? <img src={art.icon} alt="" /> : <SlidersHorizontal />}
           </button>
         </header>
@@ -591,7 +705,10 @@ export default function Mobile({service = api.companion, connection = hosted.con
                 </>
               ) : (
                 <>
-                  {tab === 'codex' || short || keyboard ? (
+                  {tab === 'codex' && (access||workspace) ?
+                    <button onClick={()=>show('workspace')} aria-label="切换 Codex 范围">
+                    {workspace ? scope==='edit'?'修改副本':'查看副本':'切换到项目'}<ChevronDown /></button>
+                  : tab === 'codex' || short || keyboard ? (
                     <span>{tab === 'codex' ? 'Mac 会话 · 仅咨询，无工具' : '当前对话'}</span>
                   ) : (
                     <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
@@ -614,6 +731,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
                       <ChevronDown />
                     </button>
                   )}
+                  {keyboard && <button type="button" aria-label="收起键盘" onClick={()=>inputBox.current?.blur()}><KeyboardOff /></button>}
                   <button aria-label="搜索对话" onClick={() => find('')}>
                     <Search />
                   </button>
@@ -623,9 +741,14 @@ export default function Mobile({service = api.companion, connection = hosted.con
             <div
               className="scroll thread"
               ref={scroller}
+              onWheel={()=>{pinUntil.current=0}}
               onScroll={(e) => {
                 if (search !== null) return;
                 const el = e.currentTarget;
+                if(bottom.current && !finger.current && performance.now()<pinUntil.current) {
+                  el.scrollTop=el.scrollHeight;
+                  return;
+                }
                 bottom.current = el.scrollHeight - el.clientHeight - el.scrollTop < 3;
                 setAway(!bottom.current);
                 save(position, bottom.current ? '' : String(Math.max(0, el.scrollTop)));
@@ -658,7 +781,8 @@ export default function Mobile({service = api.companion, connection = hosted.con
                     <div className="answer">
                       <b>✦</b>
                       <span>
-                        {r.response ||
+                        {r.response ? workspace ? r.response : r.response.split(/(\*\*[^*\n]{1,240}\*\*|`[^`\n]{1,240}`)/g).map((s,i)=>
+                          i%2===0?s:s.startsWith('**')?<strong key={i}>{s.slice(2,-2)}</strong>:<code key={i}>{s.slice(1,-1)}</code>) :
                           (active(r) ? (
                             <span className="thinking" role="status" aria-label="正在回复">
                               •••
@@ -670,6 +794,8 @@ export default function Mobile({service = api.companion, connection = hosted.con
                           ))}
                       </span>
                     </div>
+                    {target==='assistant'&&/^(我把这趟旅行放进星刊了|我在星刊里给你开了一页手记)/.test(r.response??'')&&
+                      <button className="row" onClick={()=>{go('device');setEntry(r.id);}}><BookOpen/>展开手记<ChevronRight/></button>}
                     {active(r) && <button onClick={() => inspect(r.id, target)}>{stage(r.state)} · 查看</button>}
                   </article>
                 ))
@@ -682,7 +808,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
                         ? title + ' 暂时不可用，轻点上方重试'
                         : '等待连接恢复'
                       : tab === 'codex'
-                        ? '想一起推敲哪个问题？'
+                        ? workspace?'输入「状态」核对副本，或告诉我想看哪段代码。':'想一起推敲哪个问题？'
                         : '我在呢。今天过得怎么样？'}
                   </span>
                 </div>
@@ -701,8 +827,10 @@ export default function Mobile({service = api.companion, connection = hosted.con
                           ? '未接受 · 请核对'
                           : mismatch
                             ? '会话未确认 · 请手动取回'
+                            : expired(x,clock)
+                              ? '已过发送时限 · 请取回编辑'
                             : stopped
-                              ? '仅存本机 · 等待连接'
+                              ? '仅存本机当前窗口 · 关闭可能丢失'
                               : first?.id !== x.id
                                 ? '本机排队 · 等待上一条'
                                 : isBusy
@@ -759,12 +887,18 @@ export default function Mobile({service = api.companion, connection = hosted.con
                 enqueue();
               }}
             >
+              <label className="composer-field">
               <textarea
                 ref={inputBox}
+                onCompositionStart={()=>{composing.current=true}}
+                onCompositionEnd={()=>{composing.current=false}}
+                onBlur={()=>{composing.current=false}}
+                autoCapitalize="sentences"
+                enterKeyHint="enter"
                 rows={1}
                 maxLength={4000}
                 aria-label={'发给 ' + title}
-                placeholder={'和 ' + title + ' 说点什么…'}
+                placeholder={workspace ? scope==='edit'?'只改独立副本…':'想检查哪段代码…' : '和 ' + title + ' 说点什么…'}
                 value={text}
                 onChange={(e) => edit(draft, e.target.value)}
                 onKeyDown={(e) => {
@@ -774,109 +908,25 @@ export default function Mobile({service = api.companion, connection = hosted.con
                   }
                 }}
               />
-              <button disabled={!text.trim()} aria-label={'发送给 ' + title}>
+              </label>
+              <button
+                onPointerDown={e=>{if(document.activeElement===inputBox.current&&!composing.current)e.preventDefault()}}
+                disabled={!text.trim()} aria-label={'发送给 ' + title}>
                 <SendHorizontal />
               </button>
             </form>
           </>
         ) : (
-          <div className="scroll panels">
+          <div className="scroll panels" key={tab+entry}>
             {tab === 'device' ? (
               <>
-                <h2>设备星图</h2>
-                <div className="orbits">
-                  {([a, c] as const).map((q, i) => (
-                    <button
-                      key={i}
-                      className={'world world-' + i}
-                      aria-expanded={planet === i}
-                      onClick={() => orbit(planet === i ? null : i)}
-                    >
-                      <span aria-hidden="true" className="sphere" />
-                      <strong>{i ? 'Codex' : 'Mac · ' + name}</strong>
-                      <small>
-                        {stale(q)
-                          ? '连接待核对'
-                          : i
-                            ? '独立咨询'
-                            : q.data?.models.flatMap((m) => m.calls).filter((x) => !x.ended).length + ' 个活跃调用'}
-                      </small>
-                    </button>
-                  ))}
-                </div>
-                {([a, c] as const).map(
-                  (q, i) =>
-                    planet === i && (
-                      <section key={i}>
-                        <h3>
-                          {i ? 'Codex' : name} · {stale(q) ? '连接待核对' : '已连接'}{' '}
-                          {q.data && time(q.data.observedAt)}
-                        </h3>
-                        {i === 1 && <p>Mac 启动会话 · 云端推理 · 当前无项目工具</p>}
-                        <details key={'models' + i}>
-                          <summary>模型与调用 · {q.data?.models.length ?? '—'}</summary>
-                          {q.data?.models.map((m) => (
-                            <details key={m.source + m.id}>
-                              <summary>
-                                {m.id}
-                                <small>
-                                  {m.source === 'local' ? '本地' : '云端'} ·{' '}
-                                  {m.availability === 'unknown' ? '可用性未知' : '目录可见'} ·{' '}
-                                  {stale(q) ? '活跃情况未知' : m.calls.filter((x) => !x.ended).length + ' 个活跃调用'}
-                                </small>
-                              </summary>
-                              <p>{m.efforts?.join(' / ') || '驻留状态未知'}</p>
-                              {m.calls
-                                .slice()
-                                .reverse()
-                                .map((call) => (
-                                  <div key={call.id}>
-                                    {!call.ended && stale(q) ? '待核对' : stage(call.state)} ·{' '}
-                                    {Math.max(
-                                      0,
-                                      Math.floor(
-                                        ((call.ended || (stale(q) ? q.data!.observedAt : clock)) - call.started) / 1000,
-                                      ),
-                                    )}
-                                    s · {call.id.slice(0, 7)}
-                                    {call.runIds.length
-                                      ? call.runIds.map((id) => {
-                                          const r = q.data!.runs.find((x) => x.id === id);
-                                          return r ? (
-                                            <button
-                                              className="row"
-                                              key={id}
-                                              onClick={() => inspect(id, q.data!.target)}
-                                            >
-                                              {r.title.slice(0, 50)}
-                                              <ChevronRight />
-                                            </button>
-                                          ) : (
-                                            <span key={id}>历史任务</span>
-                                          );
-                                        })
-                                      : '未归属'}
-                                  </div>
-                                ))}
-                            </details>
-                          ))}
-                        </details>
-                      </section>
-                    ),
-                )}
-                <button
-                  className="row"
-                  onClick={() => {
-                    select('');
-                    show('diagnostic');
-                  }}
-                >
-                  交给 Codex 排查 <ChevronRight />
-                </button>
-                <button className="row" onClick={() => show('appearance')}>
-                  外观预览 <SlidersHorizontal />
-                </button>
-                <button onClick={() => show('disconnect')}>断开这台设备</button>
+                <Journal edition={book.data} busy={book.isFetching} note={entry} local={notes}
+                  open={setEntry} reload={()=>{if(live && a.data)void book.refetch();}}
+                  compose={prefix=>{
+                    const draftKey=key('assistant','message');
+                    if(!read(draftKey)&&!read(scopeKey(host,'assistant','unknown','message')))save(draftKey,prefix);
+                    go('assistant');
+                  }}/>
               </>
             ) : (
               <>
@@ -892,9 +942,13 @@ export default function Mobile({service = api.companion, connection = hosted.con
                     </button>
                   ))}
                 {desk.isError && <button onClick={() => void desk.refetch()}>项目暂时离线 · 重查</button>}
-                {desk.data && (
+                {live && !desk.isError && clock-desk.dataUpdatedAt<30000 && desk.data && (
                   <>
-                    <select aria-label="当前项目" value={project} onChange={(e) => filterProject(e.target.value)}>
+                    <p>Mac 授权的项目 · 只读诊断 · 不调用模型</p>
+                    {!desk.data.projects.length && <p>暂无可读项目，独立咨询仍可使用。</p>}
+                    <select aria-label="当前项目" value={project} onChange={(e) => {
+                      filterProject(e.target.value);save(base+'project',e.target.value);
+                    }}>
                       <option value="">全部项目 · {desk.data.projects.length}</option>
                       {desk.data.projects.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -902,6 +956,10 @@ export default function Mobile({service = api.companion, connection = hosted.con
                         </option>
                       ))}
                     </select>
+                    {project && desk.data.projects.some(p=>p.id===project) && <details>
+                      <summary>项目状态</summary>
+                      <p>{[...desk.data.issues,...desk.data.coordinators].filter(i=>i.projectId===project).reduce((n,i)=>n+i.attention,0)} 件待确认 · 仅汇总已授权记录</p>
+                    </details>}
                     {(['issues', 'coordinators'] as const).map((group) => {
                       const items = desk.data[group]
                         .filter((i) => !project || i.projectId === project)
@@ -972,6 +1030,88 @@ export default function Mobile({service = api.companion, connection = hosted.con
             <button className="close" aria-label="关闭" onClick={() => show(null)}>
               <X />
             </button>
+            {sheet === 'inventory' && <>
+                <h2>我的 Mac</h2>
+                  {([a,c] as const).map((q,i)=>(
+                      <section key={i}>
+                        <h3>
+                          {i ? 'Codex' : '本地模型'} · {stale(q) ? '连接待核对' : '已连接'}{' '}
+                          {q.data && time(q.data.observedAt)}
+                        </h3>
+                        <p>{i===1?'Mac 启动会话 · 云端推理 · 当前无项目工具':'Mac 宿主 · 助手会话'} · {stale(q)?'待同步':(q.data?.runs.length??0)+' 条近期记录'}</p>
+                        {!i&&!q.data?.models.some(m=>m.source==='local')&&<p>{stale(q)?'等待 Mac 返回模型目录':'暂未发现本机模型'}</p>}
+                          {q.data?.models.filter(m=>i||m.source==='local').map((m) => (
+                            <details key={m.source + m.id}>
+                              <summary>
+                                {m.id}
+                                <small>
+                                  {m.source === 'local' ? '本地' : '云端'} ·{' '}
+                                  {stale(q)||m.availability !== 'available' ? '可用性未知' : '目录可见'} ·{' '}
+                                  {stale(q) ? '活跃情况未知' : m.calls.filter((x) => !x.ended).length + ' 个活跃调用'}
+                                </small>
+                              </summary>
+                              <p>{m.source==='cloud'?'远端服务':stale(q)||m.resident==null?'驻留状态未知':m.resident?'本机已驻留':'本机未驻留'}</p>
+                              {m.efforts?.length ? <p>{m.efforts.join(' / ')}</p>:null}
+                              {!m.calls.length&&<p>{stale(q)?'调用记录待核对':'当前记录中没有调用'}</p>}
+                              {m.calls
+                                .slice()
+                                .reverse()
+                                .map((call) => (
+                                  <div key={call.id}>
+                                    {!call.ended && stale(q) ? '待核对' : stage(call.state)} ·{' '}
+                                    {Math.max(
+                                      0,
+                                      Math.floor(
+                                        ((call.ended || (stale(q) ? q.data!.observedAt : clock)) - call.started) / 1000,
+                                      ),
+                                    )}
+                                    s · {call.id.slice(0, 7)}
+                                    {call.runIds.length
+                                      ? call.runIds.map((id) => {
+                                          const r = q.data!.runs.find((x) => x.id === id);
+                                          return r ? (
+                                            <button
+                                              className="row"
+                                              key={id}
+                                              onClick={() => inspect(id, q.data!.target)}
+                                            >
+                                              {r.title.slice(0, 50)}
+                                              <ChevronRight />
+                                            </button>
+                                          ) : (
+                                            <span key={id}>历史任务</span>
+                                          );
+                                        })
+                                      : '未归属'}
+                                  </div>
+                                ))}
+                            </details>
+                          ))}
+                      </section>
+                    ),
+                )}
+                <button
+                  className="row"
+                  onClick={() => {
+                    select('');
+                    setDiagnostics([]);
+                    show('diagnostic');
+                  }}
+                >
+                  交给 Codex 排查 <ChevronRight />
+                </button>
+                <button className="row" onClick={() => show('appearance')}>
+                  返回设置 <SlidersHorizontal />
+                </button>
+                <details><summary>连接记录 · 仅此页面</summary>
+                  <p>页面版本 · {WEB_BUILD.build}</p>
+                  {linkMetrics.report().slice(-3).reverse().map(h=><p key={h.hour}>
+                    {time(h.hour*3600000)} · 首次回执 {h.receipt.p50??'—'} ms · 恢复 {h.recovery.p50??'—'} ms
+                    <br/>{Object.entries(h.counts).map(([event,n])=>event+' × '+n).join(' · ')}
+                  </p>)}
+                </details>
+                <button onClick={() => show('disconnect')}>断开这台设备</button>
+              </>}
             {sheet === 'brief' && (
               <>
                 <h2>今日简报</h2>
@@ -1092,18 +1232,32 @@ export default function Mobile({service = api.companion, connection = hosted.con
                 )}
               </>
             )}
+            {sheet === 'workspace' && <>
+              <h2>这次让 Codex 做什么？</h2>
+              <p>项目范围仅限 Mac 为这部手机准备的 {name} 源码副本。相关代码片段会发给 Codex。改动留在副本，合入前由你确认。</p>
+              {(['consult','review','edit'] as const).map((s,i)=>
+                <button key={s} className="row" disabled={pending||(s!=='consult'&&!access)}
+                  onClick={()=>{setScope(s);find(null);show(null);tell('');bottom.current=true;setAway(false)}}>
+                  {['独立咨询','查看副本','修改副本'][i]}<ChevronRight/>
+                </button>)}
+              {workspace&&access&&<button className="primary" disabled={isBusy||!available('codex')} onClick={()=>void send('codex','状态','')}>查看改动</button>}
+            </>}
             {sheet === 'diagnostic' && (
               <>
                 <h2>排查预览</h2>
-                <p>{diag}</p>
+                {diagnosticFields.map(([label])=><label key={label} className="row">
+                  <input type="checkbox" checked={diagnostics.includes(label)} onChange={e=>setDiagnostics(e.target.checked?[...diagnostics,label]:diagnostics.filter(x=>x!==label))}/>
+                  {label}
+                </label>)}
+                <p>{diagnostics.length?diag:'只将勾选的状态放入草稿。'}</p>
                 {read(key('codex', 'message')) && <p>请先处理 Codex 里的草稿，原文已保留。</p>}
                 <button
                   disabled={
-                    !c.data || !!read(key('codex', 'message')) || !!read(scopeKey(host, 'codex', 'unknown', 'message'))
+                    !diagnostics.length || stale(c) || !c.data || !!read(key('codex', 'message')) || !!read(scopeKey(host, 'codex', 'unknown', 'message'))
                   }
                   className="primary"
                   onClick={() => {
-                    if (read(key('codex', 'message'))) return;
+                    if (!diagnostics.length||stale(c)||read(key('codex', 'message'))) return;
                     edit(key('codex', 'message'), diag);
                     go('codex');
                   }}
@@ -1116,6 +1270,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
               <>
                 <h2>等待核对</h2>
                 <p>请求 {stuck(target)} 未确认。请先核对 Mac 上的记录，再解除发送限制。</p>
+                <p>按原编号核对。未确认的文本仅在当前窗口暂存，关闭后可能丢失。</p>
                 <button onClick={() => void query.refetch()}>刷新回执</button>
                 <button
                   onClick={() => {
@@ -1131,13 +1286,15 @@ export default function Mobile({service = api.companion, connection = hosted.con
             {sheet === 'disconnect' && (
               <>
                 <h2>解除配对</h2>
-                <p>这台设备将清除当前标签页的草稿和手记，再次使用需要配对。Mac 上的任务继续执行。</p>
+                <p>此窗口的草稿和随手记将清除。星刊手记保留在 Mac，重新配对后不能沿用旧配对的手记。Mac 上的任务继续执行。</p>
                 <button onClick={() => void disconnectHere()}>确认断开</button>
               </>
             )}
             {sheet === 'appearance' && (
               <>
-                <h2>外观预览</h2>
+                <h2>设置</h2>
+                <button className="row" onClick={()=>show('inventory')}>模型与连接 <ChevronRight/></button>
+                <h3>外观预览</h3>
                 <p>仅此设备</p>
                 <div className="swatches" role="group" aria-label="配色">
                   {(['iris', 'rose', 'jade'] as const).map((x, i) => (

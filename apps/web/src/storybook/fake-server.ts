@@ -110,6 +110,7 @@ export class FakeServer extends Stage {
   readonly api: ApiClient = {
     companion: {
       snapshot: async target => ({ target, label: '助手', threadId: 'story', generation: 'one', revision: 'one', observedAt: Date.now(), models: [], runs: [], waiting: [] }),
+      journal: async generation => ({ generation, editionAt: 0, news: [], entries: [] }),
       desk: async () => ({ projects: [], issues: [], coordinators: [] }),
       asset: async () => { throw Error('No paired media in stories'); },
       send: async () => { throw Error('Unpaired'); },
