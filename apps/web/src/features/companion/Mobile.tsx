@@ -107,7 +107,7 @@ function outbox(k: string): Letter[] {
   }
 }
 type Sheet =
-  'brief' | 'note' | 'task' | 'wait' | 'appearance' | 'run' | 'diagnostic' | 'pending' | 'disconnect' | 'cancel';
+  'inventory' | 'brief' | 'note' | 'task' | 'wait' | 'appearance' | 'run' | 'diagnostic' | 'pending' | 'disconnect' | 'cancel';
 export default function Mobile({service = api.companion, connection = hosted.connection}: {
   service?: typeof api.companion; connection?: typeof hosted.connection;
 } = {}) {
@@ -161,7 +161,6 @@ export default function Mobile({service = api.companion, connection = hosted.con
   const [, render] = useState(0),
     [notes, list] = useState(() => read(base + 'notes'));
   const finger = useRef<{ y: number; x: number; hero: boolean } | null>(null);
-  const [inventory,setInventory]=useState(false);
   const [entry,setEntry]=useState('index');
   const composing=useRef(false);
   const pinUntil=useRef(0);
@@ -172,12 +171,12 @@ export default function Mobile({service = api.companion, connection = hosted.con
     bottom = useRef(true),
     mutex = useRef(new Set<CompanionTarget>());
   const live=visible && online && connected;
-  const a = useView(service, 'assistant', live && tab !== 'codex'),
-    c = useView(service, 'codex', live && (tab === 'codex' || (inventory && tab === 'device')));
+  const a = useView(service, 'assistant', live && (tab !== 'codex' || sheet === 'inventory' || (sheet==='run' && source==='assistant'))),
+    c = useView(service, 'codex', live && (tab === 'codex' || sheet==='inventory' || sheet==='diagnostic' || (sheet==='run' && source==='codex')));
   const book=useQuery({
     queryKey:['mobile',host,'journal',a.data?.generation,entry],
     queryFn:({signal})=>service.journal(a.data!.generation,entry,signal),
-    enabled:!!a.data && tab==='device' && !inventory && live && typeof service.journal==='function',
+    enabled:!!a.data && tab==='device' && !sheet && live && typeof service.journal==='function',
     retry:false,refetchOnWindowFocus:false,staleTime:30000,gcTime:0,
     refetchInterval:q=>{
       const edition=q.state.data;
@@ -302,7 +301,6 @@ export default function Mobile({service = api.companion, connection = hosted.con
     save(base + 'tab', t);
     if (location.search) history.replaceState(history.state, '', location.pathname);
     setEntry('index');
-    setInventory(false);
     pick(t);
     expand(false);
     find(null);
@@ -608,7 +606,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
         <header>
           <MoonStar />
           <strong>{tabTitle}</strong>
-          <small>{tab === 'assistant' ? '星 蚀' : tab === 'codex' ? '独立咨询' : '工作台'}</small>
+          <small>{tab === 'assistant' ? '星 蚀' : tab === 'codex' ? '独立咨询' : tab === 'device' ? '今日与手记' : '工作台'}</small>
           <button onClick={() => void query.refetch()} aria-label="刷新连接">
             <i className={stopped ? '' : 'up'} />
             {stopped
@@ -621,7 +619,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
                 ? '与 Mac 同步'
                 : '只读咨询'}
           </button>
-          <button className="settings" aria-label="外观预览" onClick={() => show('appearance')}>
+          <button className="settings" aria-label="设置" onClick={() => show('appearance')}>
             {art.icon ? <img src={art.icon} alt="" /> : <SlidersHorizontal />}
           </button>
         </header>
@@ -881,100 +879,16 @@ export default function Mobile({service = api.companion, connection = hosted.con
             </form>
           </>
         ) : (
-          <div className="scroll panels" key={tab+inventory+entry}>
+          <div className="scroll panels" key={tab+entry}>
             {tab === 'device' ? (
               <>
-                <div className="issue-switch">
-                  <button aria-pressed={!inventory} onClick={()=>{setEntry('index');setInventory(false);}}>今日与手记</button>
-                  <button aria-pressed={inventory} onClick={()=>setInventory(true)}>本机模型</button>
-                </div>
-                {!inventory ? <Journal edition={book.data} busy={book.isFetching} note={entry} local={notes}
+                <Journal edition={book.data} busy={book.isFetching} note={entry} local={notes}
                   open={setEntry} reload={()=>{if(live && a.data)void book.refetch();}}
                   compose={prefix=>{
                     const draftKey=key('assistant','message');
                     if(!read(draftKey)&&!read(scopeKey(host,'assistant','unknown','message')))save(draftKey,prefix);
                     go('assistant');
-                  }}/> : <>
-                  <h2>我的 Mac</h2>
-                  {([a,c] as const).map((q,i)=>(
-                      <section key={i}>
-                        <h3>
-                          {i ? 'Codex' : '本地模型'} · {stale(q) ? '连接待核对' : '已连接'}{' '}
-                          {q.data && time(q.data.observedAt)}
-                        </h3>
-                        <p>{i===1?'Mac 启动会话 · 云端推理 · 当前无项目工具':'Mac 宿主 · 助手会话'} · {stale(q)?'待同步':(q.data?.runs.length??0)+' 条近期记录'}</p>
-                        {!i&&!q.data?.models.some(m=>m.source==='local')&&<p>{stale(q)?'等待 Mac 返回模型目录':'暂未发现本机模型'}</p>}
-                          {q.data?.models.filter(m=>i||m.source==='local').map((m) => (
-                            <details key={m.source + m.id}>
-                              <summary>
-                                {m.id}
-                                <small>
-                                  {m.source === 'local' ? '本地' : '云端'} ·{' '}
-                                  {stale(q)||m.availability !== 'available' ? '可用性未知' : '目录可见'} ·{' '}
-                                  {stale(q) ? '活跃情况未知' : m.calls.filter((x) => !x.ended).length + ' 个活跃调用'}
-                                </small>
-                              </summary>
-                              <p>{m.source==='cloud'?'远端服务':stale(q)||m.resident==null?'驻留状态未知':m.resident?'本机已驻留':'本机未驻留'}</p>
-                              {m.efforts?.length ? <p>{m.efforts.join(' / ')}</p>:null}
-                              {!m.calls.length&&<p>{stale(q)?'调用记录待核对':'当前记录中没有调用'}</p>}
-                              {m.calls
-                                .slice()
-                                .reverse()
-                                .map((call) => (
-                                  <div key={call.id}>
-                                    {!call.ended && stale(q) ? '待核对' : stage(call.state)} ·{' '}
-                                    {Math.max(
-                                      0,
-                                      Math.floor(
-                                        ((call.ended || (stale(q) ? q.data!.observedAt : clock)) - call.started) / 1000,
-                                      ),
-                                    )}
-                                    s · {call.id.slice(0, 7)}
-                                    {call.runIds.length
-                                      ? call.runIds.map((id) => {
-                                          const r = q.data!.runs.find((x) => x.id === id);
-                                          return r ? (
-                                            <button
-                                              className="row"
-                                              key={id}
-                                              onClick={() => inspect(id, q.data!.target)}
-                                            >
-                                              {r.title.slice(0, 50)}
-                                              <ChevronRight />
-                                            </button>
-                                          ) : (
-                                            <span key={id}>历史任务</span>
-                                          );
-                                        })
-                                      : '未归属'}
-                                  </div>
-                                ))}
-                            </details>
-                          ))}
-                      </section>
-                    ),
-                )}
-                <button
-                  className="row"
-                  onClick={() => {
-                    select('');
-                    setDiagnostics([]);
-                    show('diagnostic');
-                  }}
-                >
-                  交给 Codex 排查 <ChevronRight />
-                </button>
-                <button className="row" onClick={() => show('appearance')}>
-                  外观预览 <SlidersHorizontal />
-                </button>
-                <details><summary>连接记录 · 仅此页面</summary>
-                  <p>页面版本 · {WEB_BUILD.build}</p>
-                  {linkMetrics.report().slice(-3).reverse().map(h=><p key={h.hour}>
-                    {time(h.hour*3600000)} · 首次回执 {h.receipt.p50??'—'} ms · 恢复 {h.recovery.p50??'—'} ms
-                    <br/>{Object.entries(h.counts).map(([event,n])=>event+' × '+n).join(' · ')}
-                  </p>)}
-                </details>
-                <button onClick={() => show('disconnect')}>断开这台设备</button></>}
+                  }}/>
               </>
             ) : (
               <>
@@ -1078,6 +992,88 @@ export default function Mobile({service = api.companion, connection = hosted.con
             <button className="close" aria-label="关闭" onClick={() => show(null)}>
               <X />
             </button>
+            {sheet === 'inventory' && <>
+                <h2>我的 Mac</h2>
+                  {([a,c] as const).map((q,i)=>(
+                      <section key={i}>
+                        <h3>
+                          {i ? 'Codex' : '本地模型'} · {stale(q) ? '连接待核对' : '已连接'}{' '}
+                          {q.data && time(q.data.observedAt)}
+                        </h3>
+                        <p>{i===1?'Mac 启动会话 · 云端推理 · 当前无项目工具':'Mac 宿主 · 助手会话'} · {stale(q)?'待同步':(q.data?.runs.length??0)+' 条近期记录'}</p>
+                        {!i&&!q.data?.models.some(m=>m.source==='local')&&<p>{stale(q)?'等待 Mac 返回模型目录':'暂未发现本机模型'}</p>}
+                          {q.data?.models.filter(m=>i||m.source==='local').map((m) => (
+                            <details key={m.source + m.id}>
+                              <summary>
+                                {m.id}
+                                <small>
+                                  {m.source === 'local' ? '本地' : '云端'} ·{' '}
+                                  {stale(q)||m.availability !== 'available' ? '可用性未知' : '目录可见'} ·{' '}
+                                  {stale(q) ? '活跃情况未知' : m.calls.filter((x) => !x.ended).length + ' 个活跃调用'}
+                                </small>
+                              </summary>
+                              <p>{m.source==='cloud'?'远端服务':stale(q)||m.resident==null?'驻留状态未知':m.resident?'本机已驻留':'本机未驻留'}</p>
+                              {m.efforts?.length ? <p>{m.efforts.join(' / ')}</p>:null}
+                              {!m.calls.length&&<p>{stale(q)?'调用记录待核对':'当前记录中没有调用'}</p>}
+                              {m.calls
+                                .slice()
+                                .reverse()
+                                .map((call) => (
+                                  <div key={call.id}>
+                                    {!call.ended && stale(q) ? '待核对' : stage(call.state)} ·{' '}
+                                    {Math.max(
+                                      0,
+                                      Math.floor(
+                                        ((call.ended || (stale(q) ? q.data!.observedAt : clock)) - call.started) / 1000,
+                                      ),
+                                    )}
+                                    s · {call.id.slice(0, 7)}
+                                    {call.runIds.length
+                                      ? call.runIds.map((id) => {
+                                          const r = q.data!.runs.find((x) => x.id === id);
+                                          return r ? (
+                                            <button
+                                              className="row"
+                                              key={id}
+                                              onClick={() => inspect(id, q.data!.target)}
+                                            >
+                                              {r.title.slice(0, 50)}
+                                              <ChevronRight />
+                                            </button>
+                                          ) : (
+                                            <span key={id}>历史任务</span>
+                                          );
+                                        })
+                                      : '未归属'}
+                                  </div>
+                                ))}
+                            </details>
+                          ))}
+                      </section>
+                    ),
+                )}
+                <button
+                  className="row"
+                  onClick={() => {
+                    select('');
+                    setDiagnostics([]);
+                    show('diagnostic');
+                  }}
+                >
+                  交给 Codex 排查 <ChevronRight />
+                </button>
+                <button className="row" onClick={() => show('appearance')}>
+                  返回设置 <SlidersHorizontal />
+                </button>
+                <details><summary>连接记录 · 仅此页面</summary>
+                  <p>页面版本 · {WEB_BUILD.build}</p>
+                  {linkMetrics.report().slice(-3).reverse().map(h=><p key={h.hour}>
+                    {time(h.hour*3600000)} · 首次回执 {h.receipt.p50??'—'} ms · 恢复 {h.recovery.p50??'—'} ms
+                    <br/>{Object.entries(h.counts).map(([event,n])=>event+' × '+n).join(' · ')}
+                  </p>)}
+                </details>
+                <button onClick={() => show('disconnect')}>断开这台设备</button>
+              </>}
             {sheet === 'brief' && (
               <>
                 <h2>今日简报</h2>
@@ -1242,13 +1238,15 @@ export default function Mobile({service = api.companion, connection = hosted.con
             {sheet === 'disconnect' && (
               <>
                 <h2>解除配对</h2>
-                <p>这台设备将清除当前标签页的草稿和手记，再次使用需要配对。Mac 上的任务继续执行。</p>
+                <p>此窗口的草稿和随手记将清除。星刊手记保留在 Mac，重新配对后不能沿用旧配对的手记。Mac 上的任务继续执行。</p>
                 <button onClick={() => void disconnectHere()}>确认断开</button>
               </>
             )}
             {sheet === 'appearance' && (
               <>
-                <h2>外观预览</h2>
+                <h2>设置</h2>
+                <button className="row" onClick={()=>show('inventory')}>模型与连接 <ChevronRight/></button>
+                <h3>外观预览</h3>
                 <p>仅此设备</p>
                 <div className="swatches" role="group" aria-label="配色">
                   {(['iris', 'rose', 'jade'] as const).map((x, i) => (

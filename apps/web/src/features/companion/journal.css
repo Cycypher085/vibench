@@ -1,8 +1,3 @@
-.mb-console .issue-switch {
- display:flex; gap:20px; margin-bottom:14px; border-bottom:1px solid var(--fine);
- & button{color:var(--dim); font-weight:550; border-bottom:2px solid transparent}
- & [aria-pressed=true]{color:var(--gold); border-color:currentColor}
-}
 .mb-console .folio-view {
  --book: 'Songti SC','STSong',serif;
  padding-bottom:28px; line-height:1.62; overflow-wrap:anywhere;

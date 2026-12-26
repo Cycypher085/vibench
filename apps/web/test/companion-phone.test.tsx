@@ -107,7 +107,9 @@ it('keeps device inventory collapsed until requested', async () => {
   await mount();
   fireEvent.click(screen.getByText('星刊'));
   expect(screen.queryByText('fixture-model')).toBeNull();
-  fireEvent.click(screen.getByText('本机模型'));
+  expect(screen.queryByText('模型与连接')).toBeNull();
+  fireEvent.click(screen.getByLabelText('设置'));
+  fireEvent.click(screen.getByText('模型与连接'));
   expect(screen.getByText('fixture-model').closest('details')?.open).toBe(false);
 });
 it('distinguishes a delivery receipt from a reply', async () => {
@@ -257,12 +259,17 @@ it.each([360,390,430])('keeps composition and multiline edits inside the viewpor
 it('defaults to the edition on return and treats disconnected inventory as unknown',async()=>{
   await page.viewport(390,844);await mount();
   fireEvent.click(screen.getByText('星刊'));
-  fireEvent.click(screen.getByText('本机模型'));
+  expect(screen.queryByText('模型与连接')).toBeNull();
+  fireEvent.click(screen.getByLabelText('设置'));
+  fireEvent.click(screen.getByText('模型与连接'));
   expect(screen.getByText('驻留状态未知')).toBeTruthy();
   expect(screen.getByText('当前记录中没有调用')).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('关闭'));
   fireEvent.click(container.querySelector<HTMLElement>('nav button')!);
   fireEvent.click(screen.getByText('星刊'));
-  fireEvent.click(screen.getByText('本机模型'));
+  expect(screen.queryByText('模型与连接')).toBeNull();
+  fireEvent.click(screen.getByLabelText('设置'));
+  fireEvent.click(screen.getByText('模型与连接'));
   expect(screen.getByText('fixture-model').closest('details')?.open).toBe(false);
   vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
   fireEvent(window,new Event('offline'));
@@ -272,7 +279,9 @@ it('defaults to the edition on return and treats disconnected inventory as unkno
 it('only inserts explicitly selected diagnostic fields into a fresh independent draft',async()=>{
   await page.viewport(390,844);await mount();
   fireEvent.click(screen.getByText('星刊'));
-  fireEvent.click(screen.getByText('本机模型'));
+  expect(screen.queryByText('模型与连接')).toBeNull();
+  fireEvent.click(screen.getByLabelText('设置'));
+  fireEvent.click(screen.getByText('模型与连接'));
   fireEvent.click(screen.getByText(/交给 Codex 排查/));
   const btn=screen.getByText('放入 Codex 草稿') as HTMLButtonElement;
   expect(btn.disabled).toBe(true);
@@ -379,7 +388,7 @@ it('reads the magazine, opens a linked itinerary and prepares a draft without se
   const id=crypto.randomUUID(), now=Date.now(), row={id,kind:'guide',created:now,state:'ready',title:'夜行手册'};
   mock.journal.mockImplementation(async (_g:string,entry:string)=>({
     generation:'g',editionAt:now,entries:entry==='index'?[row]:[],
-    article:entry===id?{...row,body:'## 第 1 天\n09:00  去看庭院',places:[{name:'庭院',url:'https://example.org/',address:'北区',phone:'+81 234 567 890'}]}:undefined,
+    article:entry===id?{...row,body:'## 第 1 天\n09:00  去看庭院\n'+'14:00  逛公园\n'.repeat(9),places:[{name:'庭院',url:'https://example.org/',address:'北区',phone:'+81 234 567 890'}]}:undefined,
     news:[{section:'开发',source:'原文',title:'技术周报',url:'https://example.org/feed',published:now}],
   }));
   fireEvent.click(screen.getByText('星刊'));
@@ -389,6 +398,15 @@ it('reads the magazine, opens a linked itinerary and prepares a draft without se
   await screen.findByText('去看庭院');
   expect(container.querySelector('a[href^="tel"]')?.getAttribute('href')).toBe('tel:+81234567890');
   expect(container.querySelector('.folio-view')!.getBoundingClientRect().right).toBeLessThanOrEqual(320);
+  const article=container.querySelector('.panels')!;
+  article.scrollTop=48;
+  const offset=article.scrollTop;
+  expect(offset).toBeGreaterThan(0);
+  fireEvent.click(screen.getByLabelText('设置'));
+  fireEvent.click(screen.getByText('模型与连接'));
+  fireEvent.click(screen.getByLabelText('关闭'));
+  expect(screen.getByText('去看庭院')).toBeTruthy();
+  expect(container.querySelector('.panels')!.scrollTop).toEqual(offset);
   fireEvent.click(screen.getByText('全部手记'));
   fireEvent.click(screen.getByText('旅行攻略'));
   const box=container.querySelector('textarea')!;
