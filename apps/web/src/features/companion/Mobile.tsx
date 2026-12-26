@@ -340,14 +340,18 @@ export default function Mobile({service = api.companion, connection = hosted.con
     html.style.backgroundColor = body.style.backgroundColor = '#100e1e';
     el.addEventListener('focusin', settle);
     el.addEventListener('focusout', settle);
+    // Use one document coordinate space. A fixed layer is composited separately
+    // on iOS. Adding offsetTop to that layer can move the whole page twice.
+    function pageOrigin() {
+      const y=viewport?.pageTop;
+      if (typeof y==='number' && Number.isFinite(y)) return Math.max(0,Math.round(y));
+      return Math.max(0,Math.round(window.scrollY + (viewport?.offsetTop || 0)));
+    }
     function align() {
-      if (!viewport || Math.abs(viewport.scale-1)>0.01) return;
-      const editing = el.contains(document.activeElement) && document.activeElement?.matches('textarea, input, [contenteditable=true]');
-      // The layout window may already have shrunk. Safari can still pan the
-      // visual viewport independently, or scroll a containing block on focus.
-      const target = (editing || el.dataset.raised === 'yes') ? Math.max(0,Math.round(viewport.offsetTop || 0)) : 0;
-      const delta = target - el.getBoundingClientRect().top;
-      if (Math.abs(delta) >= 0.75) el.style.top = Math.round((parseFloat(el.style.top)||0)+delta) + 'px';
+      if(viewport && Math.abs(viewport.scale-1)>0.01)return;
+      const top=el.dataset.raised==='yes'||el.contains(document.activeElement) ? pageOrigin() : 0;
+      const value=top+'px';
+      if(el.style.top!==value)el.style.top=value;
     }
     function resize() {
       if (viewport && Math.abs(viewport.scale-1)>0.01) return;
@@ -363,7 +367,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
       const typing = height < innerHeight * 0.78 ||
         (editing && (base-height>60 || height<=480 || offset>40 || Math.abs(window.scrollY)>40));
       el.dataset.raised = typing ? 'yes' : 'no';
-      const top = typing || editing ? offset : 0;
+      const top = typing || editing ? pageOrigin() : 0;
       if(bottom.current)pinUntil.current=performance.now()+450;
       const rows=Math.max(2,Math.min(5,Math.floor((height*0.31)/22)));
       el.style.setProperty('--input-limit', (rows-1)*22+'px');
@@ -372,11 +376,23 @@ export default function Mobile({service = api.companion, connection = hosted.con
       setTight(typing && height<=358);
       el.style.setProperty('--visible-height', height + 'px');
       el.style.setProperty('--covered-bottom', Math.max(0, innerHeight - top - height) + 'px');
-      el.style.top = top + 'px';
-      align();
+      const value = top + 'px';
+      if(el.style.top!==value)el.style.top=value;
       setShort(height <= 480);
       shrink(typing);
     }
+    // Some iOS standalone builds publish geometry after resize and keyboard animation.
+    let geometry=0;
+    function reconcile() {
+      if(document.hidden||!el.contains(document.activeElement))return;
+      const h=Math.round(viewport?.height??innerHeight);
+      if(Math.abs(h-parseFloat(el.style.getPropertyValue('--visible-height')))>1) resize();
+      else align();
+    }
+    function startCheck(){ clearInterval(geometry); geometry=window.setInterval(reconcile,210); }
+    function stopCheck(){ clearInterval(geometry); }
+    el.addEventListener('focusin',startCheck);
+    el.addEventListener('focusout',stopCheck);
     const changed = () => {
       verifyAfter.current = Date.now();
       if(!document.hidden)settle();
@@ -408,6 +424,9 @@ export default function Mobile({service = api.companion, connection = hosted.con
       el.removeEventListener('focusout', settle);
       [html.style.backgroundColor, body.style.backgroundColor] = before;
       clearInterval(timer);
+      stopCheck();
+      el.removeEventListener('focusin',startCheck);
+      el.removeEventListener('focusout',stopCheck);
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', changed);
       viewport?.removeEventListener('resize', resize);

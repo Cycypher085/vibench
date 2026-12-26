@@ -12,7 +12,7 @@
   --safe-left: max(var(--gutter), env(safe-area-inset-left));
   --safe-right: max(var(--gutter), env(safe-area-inset-right));
   --baseline: env(safe-area-inset-bottom);
-  position: fixed;
+  position: absolute;
   inset: 0 0 auto;
   height: var(--visible-height, 100dvh);
   isolation: isolate;

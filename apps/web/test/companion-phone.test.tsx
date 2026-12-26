@@ -417,3 +417,31 @@ it('reads the magazine, opens a linked itinerary and prepares a draft without se
   expect(container.querySelector('textarea')!.value).toBe('保留我的草稿');
   expect(mock.send).not.toHaveBeenCalled();
 });
+
+it('uses document coordinates once when standalone WebKit reports a stale keyboard pan',async()=>{
+  await page.viewport(402,874);
+  const view=Object.assign(new EventTarget(),{height:874,scale:1,offsetTop:0,pageTop:0});
+  vi.stubGlobal('visualViewport',view);
+  await mount();
+  fireEvent.click(screen.getByText('Codex'));
+  const field=screen.getByLabelText('发给 Codex') as HTMLTextAreaElement;
+  field.focus();
+  fireEvent.change(field,{target:{value:'想说的话'}});
+  view.height=415;
+  view.offsetTop=397;
+  vi.stubGlobal('innerHeight',415);
+  const shell=field.closest<HTMLElement>('.mb-console')!;
+  for(const top of [0,43,397,397,0]){
+    view.pageTop=top;
+    fireEvent(view,new Event('resize'));
+    fireEvent(window,new Event('scroll'));
+    await waitFor(()=>{
+      expect(shell.getBoundingClientRect().top+window.scrollY).toBe(top);
+      expect(field.getBoundingClientRect().bottom+window.scrollY-top).toBeLessThanOrEqual(view.height);
+      expect(field.getBoundingClientRect().bottom+window.scrollY-top).toBeGreaterThan(350);
+    });
+  }
+  field.blur(); view.height=874; view.offsetTop=0;
+  fireEvent(view,new Event('resize'));
+  expect(field.value).toBe('想说的话');
+});
