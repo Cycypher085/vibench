@@ -1,3 +1,4 @@
+import { linkMetrics } from '../../lib/tunnel/metrics.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { CompanionView } from '@vibench/http';
 import { api } from '@/app/runtime.ts';
@@ -5,7 +6,7 @@ import { Pause, Play, RotateCw } from 'lucide-react';
 
 type Assets = CompanionView['assets'];
 type Slot = 'film' | 'poster' | 'icon';
-type Transfer = { url?: string; failed?: boolean };
+type Transfer = { url?: string; failed?: boolean; folio?: boolean; transit?: boolean };
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 // Keep only verified blobs. A transport failure retries just the missing offset.
@@ -30,6 +31,7 @@ export async function readAsset(
     }
     let part;
     try {
+      linkMetrics.sample('asset');
       part = await read(slot, offset, signal);
     } catch (e) {
       signal.throwIfAborted();
@@ -51,7 +53,15 @@ export async function readAsset(
   ).join('');
   if (sum !== sha256) throw Error('incomplete');
   signal.throwIfAborted();
-  return new Blob([bytes], { type: slot === 'film' ? 'video/mp4' : slot === 'icon' ? 'image/png' : 'image/webp' });
+  const png = [137,80,78,71,13,10,26,10].every((n,i)=>bytes[i]===n);
+  return new Blob([bytes], { type: slot === 'film' ? 'video/mp4' : slot === 'icon' || png ? 'image/png' : 'image/webp' });
+}
+
+// Use this layout only with the authenticated matching canvas. A future PNG may have a different contact point.
+export async function isOrbitPoster(blob: Blob, width=1402, height=1122) {
+  if (blob.type !== 'image/png' || blob.size < 26) return false;
+  const header = new DataView(await blob.slice(0, 24).arrayBuffer());
+  return header.getUint32(12) === 0x49484452 && header.getUint32(16) === width && header.getUint32(20) === height;
 }
 
 function useArt(assets: Assets, slot: Slot, enabled: boolean) {
@@ -68,10 +78,12 @@ function useArt(assets: Assets, slot: Slot, enabled: boolean) {
     let owned = '';
     const ctrl = new AbortController();
     void readAsset(slot, file.size, file.sha256, ctrl.signal, () => ready.current && !document.hidden)
-      .then((blob) => {
+      .then(async (blob) => {
+        const folio = slot === 'poster' && await isOrbitPoster(blob,1024,1536);
+        const transit = folio || slot === 'poster' && await isOrbitPoster(blob);
         if (ctrl.signal.aborted) return;
         owned = URL.createObjectURL(blob);
-        set({ url: owned });
+        set({ url: owned, transit, folio });
       })
       .catch(() => {
         if (!ctrl.signal.aborted) set({ failed: true });
@@ -93,9 +105,12 @@ export function useAssets(assets: Assets, still: boolean, connected: boolean, in
     mq.addEventListener('change', f);
     return () => mq.removeEventListener('change', f);
   }, []);
-  const animated = !still && !reduced;
+  const network = (navigator as Navigator & { connection?: { saveData?:boolean; effectiveType?:string } }).connection;
+  const animated = !still && !reduced && !network?.saveData && !['slow-2g','2g'].includes(network?.effectiveType??'');
   const film = useArt(assets, 'film', connected && inScene && animated && !!poster.url);
   return {
+    folio: !!poster.folio && !assets?.film,
+    transit: !!poster.transit && !assets?.film,
     poster: poster.url,
     icon: icon.url,
     film: animated ? film.url : undefined,

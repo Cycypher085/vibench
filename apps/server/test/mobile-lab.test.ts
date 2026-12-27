@@ -1,4 +1,5 @@
 // Explicit WebAuthn lab. The opt-in remote variant only uses fresh synthetic sockets.
+import { createHash } from 'node:crypto';
 import { syntheticMobile } from './support/mobile-fixture.ts';
 import { it, expect } from '@vibench/test-kit';
 import { readFileSync, writeFileSync, lstatSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -53,6 +54,8 @@ if (dir && process.env.VIBENCH_MOBILE_DIR) {
       }
       const project = await createProject(server, join(dir, 'example'));
       await createIssue(server, project.id, { title: '移动版 · 首次配对', description: '检查断线后的恢复' });
+      const localGrant=!cloud&&process.env.VIBENCH_LAB_GRANT==='1';
+      if(localGrant)clean.push(await syntheticMobile(process.env.VIBENCH_MOBILE_DIR!,'codex'));
       let n = 0;
       while (existsSync(join(dir, 'pair-' + (n + 1)))) n++;
       let first = true;
@@ -63,6 +66,16 @@ if (dir && process.env.VIBENCH_MOBILE_DIR) {
           expect(result.status).toBe(200);
           writeFileSync(join(dir, 'pair-' + ++n), result.body.url, { mode: 0o600, flag: 'wx' });
           console.log('ready', n);
+        }
+        if(localGrant&&!existsSync(join(dir,'fixture-device'))){
+          const paired=server.runtime.db.$client.prepare('SELECT passkeyId FROM logins WHERE passkeyId IS NOT NULL').get()?.passkeyId;
+          if(paired){
+            const device=createHash('sha256').update('mobile-v1\0'+String(paired)).digest('hex');
+            writeFileSync(join(process.env.VIBENCH_MOBILE_DIR!,'projects.json'),JSON.stringify([
+              {device,project:project.id,alias:'Example',until:Date.now()+300000}
+            ]),{mode:0o600,flag:'wx'});
+            writeFileSync(join(dir,'fixture-device'),device,{mode:0o600,flag:'wx'});
+          }
         }
         await delay(500);
       }

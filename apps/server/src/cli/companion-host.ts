@@ -70,7 +70,7 @@ async function main() {
       if (line !== 'status' && line !== 'pair') break;
       const status = (await callManagement(state, { command: 'status' })) as RelayStatus;
       if (line === 'status' || status.connection !== 'connected') {
-        console.log(status.connection === 'connected' ? 'online' : 'waiting');
+        console.log(status.connection === 'connected' ? 'online' : status.lastError === 'http_429' ? 'limited' : 'waiting');
         continue;
       }
       const pair = (await callManagement(state, { command: 'pair_link' })) as PasskeyLink;

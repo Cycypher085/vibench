@@ -46,6 +46,7 @@ export async function consultation(
   binary: string,
   finish: (text: string, status: string) => void,
   offline: () => void,
+  systemPrompt = 'Answer only in text. You have no workspace, tools, or authority to perform actions.',
 ) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'consult-')));
   let thread = '',
@@ -112,7 +113,7 @@ export async function consultation(
       mcpStrict: true,
       builtinTools: 'none',
       loadSettings: false,
-      systemPrompt: 'Answer only in text. You have no workspace, tools, or authority to perform actions.',
+      systemPrompt,
     });
     thread = opened.thread.id;
     return {

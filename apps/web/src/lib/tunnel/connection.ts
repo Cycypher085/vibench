@@ -1,3 +1,4 @@
+import { linkMetrics } from './metrics.ts';
 import { API_VERSION_HEADER, TUNNEL_VERSION_HEADER } from '@vibench/connection/version';
 import type { VersionInfo } from '@vibench/http';
 import { ApiError, markBodyFailure, OutcomeUnknownError } from '../api/client.ts';
@@ -931,10 +932,12 @@ export class TunnelConnection implements ConnectionControl {
       case 'relay_unreachable':
         return this.later('relay_unreachable');
       case 'timeout':
+        linkMetrics.sample('timeout');
         return this.later(end.paired ? 'host_offline' : 'relay_unreachable');
       case 'dropped':
         return this.later(wasReady ? 'reconnecting' : 'host_offline');
       case 'relay_error':
+        if(end.code==='rate_limited'||end.code==='capacity'||end.code==='timeout')linkMetrics.sample(end.code);
         if (end.code === 'rate_limited' || end.code === 'capacity')
           return this.later('busy', Math.min(Math.max(end.retryAfterMs ?? 1000, 1000), 30_000));
         if (end.code === 'unsupported_relay_protocol')

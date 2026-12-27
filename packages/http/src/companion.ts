@@ -1,7 +1,7 @@
 /** Paired, single-host mobile profile. IDs are opaque and scoped to the current device. */
 export type CompanionTarget = 'assistant' | 'codex';
 export type CompanionScope = { target: CompanionTarget; threadId: string; generation: string; requestId: string };
-export type CompanionMessage = CompanionScope & { text: string; task?: 'draft' | 'review' | 'inquiry' };
+export type CompanionMessage = CompanionScope & { text: string; project?: 'review'|'edit'|'status'; task?: 'draft' | 'review' | 'inquiry' };
 export type CompanionAction = CompanionScope & { targetId: string; version: string } & (
     | { kind: 'answer'; answer: string }
     | { kind: 'cancel' }
@@ -28,6 +28,8 @@ export type CompanionModel = {
 export type CompanionView = {
   target: CompanionTarget;
   label: string;
+  projectAccess?: boolean;
+  edition?: {style:'atlas'|'bloom'|'noir';seed:number};
   threadId: string;
   generation: string;
   observedAt: number;
@@ -53,4 +55,19 @@ export type CompanionDesk = {
   projects: { id: string; title: string }[];
   issues: CompanionWork[];
   coordinators: CompanionWork[];
+};
+
+/** Read on demand, separately from the frequently refreshed conversation. Never public-cache these. */
+export type JournalEntry = {
+  id: string; title: string; created: number; kind: 'note'|'guide'; state: 'writing'|'ready'|'partial';
+};
+export type JournalPlace = {
+  name: string; url: string; address?: string; phone?: string; photo?: string; caption?: string; checked?: number;
+};
+export type CompanionJournal = {
+  generation: string;
+  editionAt: number;
+  news: {section:string; source:string; title:string; url:string; published:number; summary?:string}[];
+  entries: JournalEntry[];
+  article?: JournalEntry & {body:string; places:JournalPlace[]};
 };

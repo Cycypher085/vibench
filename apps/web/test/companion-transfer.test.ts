@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
-import { readAsset } from '../src/features/companion/Art.tsx';
+import { readAsset, isOrbitPoster } from '../src/features/companion/Art.tsx';
 
 vi.mock('@/app/runtime.ts', () => ({ api: { companion: {} } }));
 
@@ -74,4 +74,24 @@ it('does not retry an access denial or continue after leaving the view', async (
     ),
   ).rejects.toMatchObject({ name: 'AbortError' });
   expect(read).toHaveBeenCalledTimes(1);
+});
+it('yields between chunks until the foreground receipt, never fetching a second copy',async()=>{
+  let busy=false;
+  const order:string[]=[];
+  await readAsset('film',4,sum,new AbortController().signal,()=>!busy,async(_,offset)=>{
+    order.push('read '+offset);
+    busy=offset===0;
+    return {offset,data:btoa(offset?'cd':'ab')};
+  },async()=>{order.push('receipt');busy=false});
+  expect(order).toEqual(['read 0','receipt','read 2']);
+});
+
+it('requires both a verified PNG and the expected canvas for the orbit hotspot', async () => {
+  const data = Buffer.from('89504e470d0a1a0a0000000d494844520000057a000004620806', 'hex');
+  const poster = await readAsset('poster', data.length, createHash('sha256').update(data).digest('hex'),
+    new AbortController().signal, connected, async (_, offset) => ({ offset, data: data.toString('base64') }), tick);
+  expect(await isOrbitPoster(poster)).toBe(true);
+  expect(await isOrbitPoster(new Blob([data], { type: 'image/webp' }))).toBe(false);
+  data.writeUInt32BE(1024, 16);
+  expect(await isOrbitPoster(new Blob([data], { type: 'image/png' }))).toBe(false);
 });

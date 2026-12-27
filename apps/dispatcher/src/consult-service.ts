@@ -4,6 +4,8 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { consultation } from './agents/codex/consult.ts';
 
+import { ProjectCopy, projectAgent } from './project-copy.ts';
+
 type Run = {
   id: string;
   version: string;
@@ -11,11 +13,11 @@ type Run = {
   state: string;
   created: number;
   response?: string;
-  task: false;
+  task: boolean;
   ended?: number;
 };
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
-export function inbox() {
+export function inbox(copy?:ProjectCopy) {
   const generation = randomUUID(),
     threadId = randomUUID();
   const confirmedActions: string[] = [];
@@ -31,8 +33,9 @@ export function inbox() {
     active.ended = Date.now();
     active = undefined;
   };
+  const editor=copy?projectAgent(copy,finish):undefined;
   const refuse = (status = 409) => new Response(null, { status });
-  const copy = async (value: Promise<Response>) => {
+  const replay = async (value: Promise<Response>) => {
     const r = await value;
     return new Response(await r.clone().text(), { status: r.status });
   };
@@ -43,17 +46,20 @@ export function inbox() {
     body: Record<string, string>,
   ) {
     if (!/^[a-f0-9]{64}$/.test(device) || (owner && owner !== device)) return refuse(403);
+    const projectAllowed=copy?.enabled(device)??false;
+    const project=body.project!==undefined;
+    if(project&&(op!=='messages'||!['review','edit','status'].includes(body.project!)))return refuse();
     if (op === 'snapshot') {
       return Response.json({
         threadId,
         generation,
-        label: 'Codex',
+        label:'Codex',projectAccess:projectAllowed,
         target: 'codex',
         observedAt: Date.now(),
-        revision: hash(JSON.stringify([runs, confirmedActions])),
+        revision: hash(JSON.stringify([runs, confirmedActions,projectAllowed])),
         confirmedActions,
         waiting: [],
-        runs,
+        runs: runs.filter(r=>!r.task||projectAllowed),
         models: agent.models.map((m) => ({
           ...m,
           source: 'cloud',
@@ -67,11 +73,11 @@ export function inbox() {
       });
     }
     const { requestId = '', text = '', kind, targetId, version } = body;
-    if (body.threadId !== threadId || body.generation !== generation || body.target !== 'codex' || !requestId)
+    if ((project && !projectAllowed) || body.threadId !== threadId || body.generation !== generation || body.target !== 'codex' || !requestId)
       return refuse();
     const digest = hash(JSON.stringify([op, body]));
     const prior = seen.get(requestId);
-    if (prior) return prior.digest === digest ? copy(prior.value) : refuse();
+    if (prior) return prior.digest === digest ? replay(prior.value) : refuse();
     if (seen.size >= 1024) return refuse(429);
     const send = async () => {
       if (op === 'messages' && !active && text.trim() && text.length <= 4000 && !body.task) {
@@ -81,13 +87,19 @@ export function inbox() {
           version: randomUUID(),
           title: text,
           state: 'running',
-          task: false,
+          task: project,
           created: Date.now(),
         };
         runs.push(r);
         if (runs.length > 40) runs.shift();
         active = r;
-        await agent.start(text);
+        try{
+          if(project) await editor!.start(device,body.project==='status'?'状态':(body.project==='edit'?'修改副本：':'只读检查：')+text);
+          else await agent.start(text);
+        }catch{
+          if(active===r)finish('没有完成这次请求，请核对连接。','failed');
+          return refuse(503);
+        }
         return Response.json({ messageId: r.id, requestId, state: r.state });
       }
       if (
@@ -102,7 +114,8 @@ export function inbox() {
         r.state = 'stopping';
         r.version = randomUUID();
         try {
-          await agent.cancel();
+          if(r.task) editor?.cancel();
+          else await agent.cancel();
           confirmedActions.push(requestId);
           if (confirmedActions.length > 32) confirmedActions.shift();
         } catch {
@@ -115,7 +128,7 @@ export function inbox() {
     };
     const value = send().catch(() => refuse(503));
     seen.set(requestId, { value, digest });
-    return copy(value);
+    return replay(value);
   }
   return { finish, handle };
 }
@@ -126,7 +139,12 @@ if (import.meta.main) {
   if (!st.isDirectory() || st.uid !== process.getuid!() || st.mode & 0o077) throw Error('private directory required');
   const secret = randomBytes(32).toString('hex'),
     path = join(dir, 'codex.sock');
-  const queue = inbox();
+  let copy:ProjectCopy|undefined;
+  if(process.env.VIBENCH_PROJECT_COPY){
+    try { copy=new ProjectCopy(process.env.VIBENCH_PROJECT_COPY); }
+    catch { /* a missing or invalid grant disables only project tools */ }
+  }
+  const queue = inbox(copy);
   const agent = await consultation('codex', queue.finish, () => {
     process.exitCode = 1;
     process.exit(1);
