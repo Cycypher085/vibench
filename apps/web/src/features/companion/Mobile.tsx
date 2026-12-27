@@ -29,6 +29,8 @@ import { WEB_BUILD } from '@/lib/web-build.ts';
 import { API_VERSION } from '@vibench/connection/version';
 import { localId } from '@/lib/local-id.ts';
 import './mobile.css';
+import { Orbit } from './Orbit.tsx';
+import './orbit.css';
 // UUID v4 on browsers without randomUUID, using the shared secure byte source.
 function requestUuid() {
   const h = localId();
@@ -164,6 +166,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
     [notes, list] = useState(() => read(base + 'notes'));
   const finger = useRef<{ y: number; x: number; hero: boolean } | null>(null);
   const [entry,setEntry]=useState('index');
+  const [orbitPage,setOrbitPage]=useState<'recent'|'notes'>('recent');
   const composing=useRef(false);
   const pinUntil=useRef(0);
   const inputBox = useRef<HTMLTextAreaElement>(null);
@@ -178,7 +181,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
   const book=useQuery({
     queryKey:['mobile',host,'journal',a.data?.generation,entry],
     queryFn:({signal})=>service.journal(a.data!.generation,entry,signal),
-    enabled:!!a.data && tab==='device' && !sheet && live && typeof service.journal==='function',
+    enabled:!!a.data && (tab==='device'||(tab==='assistant' && orbitPage==='notes' && !expanded && !keyboard)) && !sheet && live && typeof service.journal==='function',
     retry:false,refetchOnWindowFocus:false,staleTime:30000,gcTime:0,
     refetchInterval:q=>{
       const edition=q.state.data;
@@ -224,6 +227,18 @@ export default function Mobile({service = api.companion, connection = hosted.con
     live && !mutex.current.size && !read(base+target+'/pending') && !outbox(base+target+'/outbox').some(x=>x.state==='local'),
     profile && visible && !mutex.current.size && !a.data?.runs.some((r) => !r.task && active(r)),
   );
+  const landing=profile && art.transit && !away && !read(base+target+'/pending')
+    && !outbox(base+target+'/outbox').length && !a.data?.runs.some(r=>!r.task && active(r));
+  function latestChat(){
+    bottom.current=true;
+    save(position,'');
+    setAway(false);
+    expand(true);
+    requestAnimationFrame(()=>{
+      const el=scroller.current;
+      if(el) el.scrollTop=el.scrollHeight;
+    });
+  }
   const name = a.data?.label || WEB_BUILD.appName || '助手',
     title = target === 'codex' ? 'Codex' : name;
   const running = a.data?.runs || [],
@@ -285,6 +300,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
     };
     bottom.current = true;
     setAway(false);
+    if (landing) latestChat();
     save(box, JSON.stringify([...rows, next]));
     edit(draft, '');
   }
@@ -607,7 +623,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
       }
     >
       <div
-        className="mb-frame" data-edition={edition?.style}
+        className={'mb-frame'+(art.transit?' polar':'')+(landing?' in-orbit':'')} data-edition={art.transit?undefined:edition?.style}
         onTouchStart={(e) => {
           pinUntil.current=0;
           const el = e.target as Element;
@@ -636,11 +652,11 @@ export default function Mobile({service = api.companion, connection = hosted.con
           if (dy > 0 && (e.target as Element).closest('.line')) expand(false);
         }}
       >
-        {edition&&<Edition {...edition}/>}
+        {edition&&!art.transit&&<Edition {...edition}/>}
         <header>
           <MoonStar />
           <strong>{tabTitle}</strong>
-          <small>{tab === 'assistant' ? '星 蚀' : tab === 'codex' ? workspace?'项目副本':'独立咨询' : tab === 'device' ? '今日与手记' : '工作台'}</small>
+          <small>{tab === 'assistant' ? art.transit?'极 光':'星 蚀' : tab === 'codex' ? workspace?'项目副本':'独立咨询' : tab === 'device' ? '今日与手记' : '工作台'}</small>
           <button onClick={() => void query.refetch()} aria-label="刷新连接">
             <i className={stopped ? '' : 'up'} />
             {stopped
@@ -662,8 +678,8 @@ export default function Mobile({service = api.companion, connection = hosted.con
             <div className={'hero ' + (profile ? '' : 'closed')} aria-hidden={!profile} inert={!profile}>
               <Art art={art} showing={profile && visible} open={() => show('brief')} />
               <div className="greet">
-                <small>E C L I P S E</small>
-                <h1>{greeting()}</h1>
+                <small>{landing?'A U R O R A':'E C L I P S E'}</small>
+                <h1>{greeting()}{landing?'。':''}</h1>
                 <span>
                   {new Date(clock).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' })}
                 </span>
@@ -685,6 +701,11 @@ export default function Mobile({service = api.companion, connection = hosted.con
                 <ChevronRight />
               </button>
             )}
+            {landing&&<Orbit page={orbitPage} select={setOrbitPage} runs={running}
+              loading={book.isFetching} failed={book.isError} notes={book.data?.entries}
+              open={id=>{go('device');setEntry(id)}} inspect={id=>inspect(id)}
+              retry={()=>{if(live&&a.data)void book.refetch()}}
+              chat={latestChat} search={()=>{expand(true);find('')}} task={()=>show('task')} compose={()=>show('note')}/>}
             <div className="line">
               {search !== null ? (
                 <>
@@ -711,9 +732,9 @@ export default function Mobile({service = api.companion, connection = hosted.con
                   : tab === 'codex' || short || keyboard ? (
                     <span>{tab === 'codex' ? 'Mac 会话 · 仅咨询，无工具' : '当前对话'}</span>
                   ) : (
-                    <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
+                    <button aria-expanded={expanded} onClick={() => {if(art.transit&&expanded)setAway(false);expand(!expanded)}}>
                       {expanded ? <ChevronDown /> : <MessageCircleMore />}
-                      {expanded ? '收起对话' : '展开对话'}
+                      {expanded ? art.transit?'回到星图':'收起对话' : '展开对话'}
                     </button>
                   )}
                   {away && (
@@ -857,7 +878,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
                   );
                 })}
             </div>
-            {!keyboard && search === null && tab === 'assistant' && (
+            {!landing && !keyboard && search === null && tab === 'assistant' && (
               <div className="quick">
                 <button onClick={() => show('brief')}>
                   <History />
@@ -890,6 +911,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
               <label className="composer-field">
               <textarea
                 ref={inputBox}
+                onFocus={()=>{if(landing)latestChat()}}
                 onCompositionStart={()=>{composing.current=true}}
                 onCompositionEnd={()=>{composing.current=false}}
                 onBlur={()=>{composing.current=false}}

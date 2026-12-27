@@ -38,14 +38,15 @@ fireEvent.change = (el: HTMLElement, { target }: {target: {value:string}}) => {
 import { QueryClientProvider, QueryClient, onlineManager } from '@tanstack/react-query';
 import Mobile from '../src/features/companion/Mobile.tsx';
 import { clearConsole } from '../src/features/companion/state.ts';
-const mock = vi.hoisted(() => ({ journal: vi.fn(), send: vi.fn(), snapshot: vi.fn() }));
+const mock = vi.hoisted(() => ({ transit: false, journal: vi.fn(), send: vi.fn(), snapshot: vi.fn() }));
 vi.mock('@/lib/web-build.ts', () => ({ WEB_BUILD: { appName: '助手' } }));
 vi.mock('@/lib/local-id.ts', () => ({ localId: () => crypto.randomUUID().replaceAll('-', '') }));
 vi.mock('@vibench/connection/version', () => ({ API_VERSION: 197 }));
-vi.mock('../src/features/companion/Art.tsx', () => ({ Art: () => null, useAssets: () => ({}) }));
+vi.mock('../src/features/companion/Art.tsx', () => ({ Art: () => null, useAssets: () => ({ transit: mock.transit }) }));
 let client: QueryClient;
 afterEach(() => {
   cleanup();
+  mock.transit=false;
   client.clear();
   clearConsole();
   vi.unstubAllGlobals();
@@ -482,4 +483,23 @@ it('builds a bounded daily graphic without changing the draft or task identity',
     await waitFor(()=>expect(container.querySelector('[data-edition="'+style+'"] svg.edition path')).toBeTruthy());
     expect((screen.getByLabelText('发给 助手') as HTMLTextAreaElement).value).toBe('明天继续');
   }
+});
+
+it('keeps the orbit index separate from conversation and opens the notebook on demand', async () => {
+  mock.transit=true;
+  await mount();
+  const carousel = screen.getByLabelText('切换近况与手记');
+  expect(carousel).toBeTruthy();
+  expect(mock.journal).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText('切换到手记'));
+  await waitFor(()=>expect(mock.journal).toHaveBeenCalled());
+  fireEvent.click(screen.getByLabelText('切换到近况'));
+  fireEvent.click(screen.getByLabelText('继续对话'));
+  expect(queryByText('近况')).toBeNull();
+  fireEvent.change(screen.getByLabelText('发给 助手'),{target:{value:'保留草稿'}});
+  fireEvent.click(await screen.findByText('回到星图'));
+  expect((screen.getByLabelText('发给 助手') as HTMLTextAreaElement).value).toBe('保留草稿');
+  fireEvent.click(screen.getByText('Codex'));
+  expect(queryByText('近况')).toBeNull();
+  expect((screen.getByLabelText('发给 Codex') as HTMLTextAreaElement).value).toBe('');
 });

@@ -1,0 +1,259 @@
+.mb-console .mb-frame.polar {
+  --paper: #f0f4ff;
+  --top: #0c0f20;
+  --halo: #223040;
+  --gold: #a6fbe0;
+  --dim: #a6aebf;
+  --fine: #cedaff22;
+  background: radial-gradient(ellipse at 12% 9%, #20263e, transparent 61%), #0d101d;
+  & header strong {
+    font-family: Georgia, serif;
+    color: #f9f7ff;
+  }
+  & header > svg {
+    color: var(--gold);
+  }
+  & nav {
+    background: #0d101d;
+    color: #eff7ff;
+  }
+  & nav [aria-current='page']::before {
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  }
+  & .compose {
+    background: #ffffff0b;
+    border: 1px solid #c9d8ff36;
+    box-shadow: none;
+  }
+  & .compose button {
+    background: radial-gradient(circle, var(--gold) 0 54%, transparent 56%);
+  }
+  & .mine {
+    background: #27403f;
+    color: #d2fff4;
+  }
+  & .answer svg {
+    color: var(--gold);
+  }
+}
+.mb-console .mb-frame.polar.in-orbit {
+  background: #0d101d;
+  & .line,
+  & .thread {
+    display: none;
+  }
+  & .hero {
+    height: clamp(155px, min(37dvh, 79vw), 410px);
+    touch-action: pan-y;
+    flex-shrink: 1.5;
+    min-height: 112px;
+    margin-inline: calc(-1 * var(--safe-left)) calc(-1 * var(--safe-right));
+  }
+  & .sky {
+    mask-image: none;
+  }
+  & .sky img {
+    object-position: 50% 26%;
+  }
+  & .sky:after {
+    content: '';
+    position: absolute;
+    inset: 0 0 -1px;
+    pointer-events: none;
+    background:
+      linear-gradient(0deg, #0d101d 1%, transparent 53%),
+      linear-gradient(50deg, #08091ccc, transparent 46%);
+  }
+  & .sky button {
+    z-index: 2;
+  }
+  & .sky .nova {
+    left: 19.84%;
+    top: calc(26% + 4.2vw);
+    color: #ffeab1;
+    font-size: 17px;
+  }
+  & .greet {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    inset: auto auto 5% 7%;
+    text-shadow: 0 2px 9px #040613;
+    height: auto;
+    padding: 0;
+    pointer-events: none;
+  }
+  & .greet h1 {
+    font:
+      500 clamp(30px, 9vw, 47px) / 1.2 'Songti SC',
+      'STSong',
+      serif;
+    letter-spacing: 1px;
+    margin: 0;
+    color: #fff;
+  }
+  & .greet small {
+    color: var(--gold);
+    font:
+      600 10px -apple-system,
+      sans-serif;
+    letter-spacing: 2px;
+  }
+  & .greet span {
+    font:
+      13px -apple-system,
+      sans-serif;
+    letter-spacing: 1px;
+  }
+  & .compose {
+    margin-top: 6px;
+    flex-shrink: 0;
+  }
+  & .attention {
+    margin: 0;
+  }
+  & .orbit-index {
+    background: transparent;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+    margin: 0 5px;
+    flex: 1 1 160px;
+    min-height: 65px;
+    overflow: auto;
+    touch-action: pan-y pinch-zoom;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  & .orbit-track {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    height: 62px;
+    align-items: center;
+    justify-content: space-between;
+    background: #0d101d;
+  }
+  & .orbit-track > svg {
+    color: #8493b2a6;
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  & .orbit-track button {
+    position: relative;
+    padding: 0 12px 0 5px;
+    background: #0d101d;
+    height: 44px;
+    color: var(--dim);
+    font-size: 15px;
+    font-weight: 500;
+    gap: 9px;
+    letter-spacing: 0.1em;
+  }
+  & .orbit-track button.orbit-search {
+    border: 1px solid var(--fine);
+    border-radius: 50%;
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+    justify-content: center;
+    color: #cbc4f8;
+  }
+  & .orbit-track button[aria-pressed='true'] {
+    color: var(--gold);
+    filter: none;
+  }
+  & .orbit-track button[aria-pressed='true'] svg {
+    fill: var(--gold);
+    filter: drop-shadow(0 0 6px #94ffdb90);
+  }
+  & .orbit-list p {
+    color: var(--dim);
+    margin: 10px 0;
+  }
+  & button.orbit-row {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    padding: 14px 4px;
+    border-radius: 0;
+    border-bottom: 1px solid var(--fine);
+    text-align: left;
+    font-size: 15px;
+    min-height: 56px;
+  }
+  & button.orbit-row > svg:first-child {
+    border: 1px solid #beb1fa32;
+    background: #292643;
+    color: #c4b6ff;
+    border-radius: 50%;
+    width: 34px;
+    height: 34px;
+    padding: 7px;
+  }
+  & button.orbit-row.done > svg:first-child,
+  & button.orbit-row.latest > svg:first-child {
+    color: var(--gold);
+    background: #1d3a3e;
+  }
+  & .orbit-row > span {
+    min-width: 0;
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.5;
+  }
+  & .orbit-row > small,
+  & .orbit-row small {
+    display: block;
+    color: var(--dim);
+    font-size: 12px;
+    margin-top: 3px;
+  }
+  & .orbit-row.done small {
+    color: var(--gold);
+    background-color: #0d101d;
+    font-weight: 500;
+  }
+  & .orbit-row > svg:last-child {
+    color: #aaaac3;
+  }
+}
+@media (max-height: 710px) {
+  .mb-console .mb-frame.polar.in-orbit .hero {
+    height: min(29dvh, 67vw);
+  }
+  .mb-console .mb-frame.polar.in-orbit .greet small {
+    display: none;
+  }
+  .mb-console .mb-frame.polar.in-orbit .greet h1 {
+    font-size: 26px;
+  }
+  .mb-console .mb-frame.polar.in-orbit .orbit-track {
+    height: 46px;
+  }
+  .mb-console .mb-frame.polar.in-orbit button.orbit-row {
+    padding: 9px 2px;
+    min-height: 46px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mb-console:not(.still) .orbit-list {
+    animation: orbit-rise 0.22s ease-out both;
+  }
+  @keyframes orbit-rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}
