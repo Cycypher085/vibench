@@ -623,7 +623,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
       }
     >
       <div
-        className={'mb-frame'+(art.transit?' polar':'')+(landing?' in-orbit':'')} data-edition={art.transit?undefined:edition?.style}
+        className={'mb-frame'+(art.transit?' polar':'')+(landing?' in-orbit':'')+(art.folio?' folio':'')} data-edition={art.transit?undefined:edition?.style}
         onTouchStart={(e) => {
           pinUntil.current=0;
           const el = e.target as Element;
@@ -656,7 +656,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
         <header>
           <MoonStar />
           <strong>{tabTitle}</strong>
-          <small>{tab === 'assistant' ? art.transit?'极 光':'星 蚀' : tab === 'codex' ? workspace?'项目副本':'独立咨询' : tab === 'device' ? '今日与手记' : '工作台'}</small>
+          <small>{tab === 'assistant' ? art.folio?'日 行':art.transit?'极 光':'星 蚀' : tab === 'codex' ? workspace?'项目副本':'独立咨询' : tab === 'device' ? '今日与手记' : '工作台'}</small>
           <button onClick={() => void query.refetch()} aria-label="刷新连接">
             <i className={stopped ? '' : 'up'} />
             {stopped
@@ -678,7 +678,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
             <div className={'hero ' + (profile ? '' : 'closed')} aria-hidden={!profile} inert={!profile}>
               <Art art={art} showing={profile && visible} open={() => show('brief')} />
               <div className="greet">
-                <small>{landing?'A U R O R A':'E C L I P S E'}</small>
+                <small>{art.folio?'D A Y T R I P':landing?'A U R O R A':'E C L I P S E'}</small>
                 <h1>{greeting()}{landing?'。':''}</h1>
                 <span>
                   {new Date(clock).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' })}
@@ -701,7 +701,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
                 <ChevronRight />
               </button>
             )}
-            {landing&&<Orbit page={orbitPage} select={setOrbitPage} runs={running}
+            {landing&&<Orbit folio={art.folio} page={orbitPage} select={setOrbitPage} runs={running}
               loading={book.isFetching} failed={book.isError} notes={book.data?.entries}
               open={id=>{go('device');setEntry(id)}} inspect={id=>inspect(id)}
               retry={()=>{if(live&&a.data)void book.refetch()}}
@@ -734,7 +734,7 @@ export default function Mobile({service = api.companion, connection = hosted.con
                   ) : (
                     <button aria-expanded={expanded} onClick={() => {if(art.transit&&expanded)setAway(false);expand(!expanded)}}>
                       {expanded ? <ChevronDown /> : <MessageCircleMore />}
-                      {expanded ? art.transit?'回到星图':'收起对话' : '展开对话'}
+                      {expanded ? art.folio?'回到站台':art.transit?'回到星图':'收起对话' : '展开对话'}
                     </button>
                   )}
                   {away && (

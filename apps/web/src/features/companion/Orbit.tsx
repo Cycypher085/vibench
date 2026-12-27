@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
@@ -14,6 +14,7 @@ import type { CompanionRun } from '@vibench/http';
 type Page = 'recent' | 'notes';
 type Entry = { id: string; title: string; created: number };
 type Props = {
+  folio?: boolean;
   page: Page;
   select: (p: Page) => void;
   runs: CompanionRun[];
@@ -46,12 +47,13 @@ function row(r: Entry, icon: ReactNode, detail: string, open: () => void, done =
 export function Orbit(p: Props) {
   const start = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
+  const [unfolded, unfold] = useState(false);
   const recent = p.page === 'recent';
   const jobs = p.runs.filter((r) => r.task).sort((x, y) => y.created - x.created);
   const latest = p.runs.filter((r) => !r.task).sort((x, y) => y.created - x.created)[0];
   return (
     <section
-      className="orbit-index"
+      className={'orbit-index' + (p.folio && !unfolded ? ' folded' : '')}
       aria-label="切换近况与手记"
       onPointerDownCapture={() => {
         swiped.current = false;
@@ -77,13 +79,22 @@ export function Orbit(p: Props) {
         start.current = null;
         if (!s || !t || e.touches.length) return;
         const dx = t.clientX - s.x;
+        if (p.folio && Math.abs(t.clientY-s.y)>45 && Math.abs(dx)<22 && e.currentTarget.scrollTop<=0) {
+          swiped.current=true;
+          unfold(t.clientY<s.y);
+        }
         if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(t.clientY - s.y) * 1.6) {
           swiped.current = true;
+          if (p.folio) unfold(true);
           p.select(dx < 0 ? 'notes' : 'recent');
         }
       }}
     >
-      <div className="orbit-track">
+      {p.folio && <button className="day-pass" aria-expanded={unfolded} onClick={()=>unfold(!unfolded)}>
+        <BookOpen/><span>随行手札<small>近况　/　手记</small></span>
+        <i aria-hidden="true"/><b>{unfolded?'收起':'翻开'}</b><ChevronRight/>
+      </button>}
+      <div className="orbit-track" hidden={p.folio && !unfolded}>
         <svg viewBox="0 0 340 50" fill="none" preserveAspectRatio="none" aria-hidden="true">
           <path d="M-8 32 Q85 4 164 25 T349 19" stroke="currentColor" />
           <circle cx="120" cy="17" r="1.6" fill="currentColor" />
@@ -101,7 +112,7 @@ export function Orbit(p: Props) {
           手记
         </button>
       </div>
-      <div key={p.page} className="orbit-list">
+      <div key={p.page} className="orbit-list" hidden={p.folio && !unfolded}>
         {recent ? (
           <>
             <button className="orbit-row latest" aria-label="继续对话" onClick={p.chat}>

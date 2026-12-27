@@ -6,7 +6,7 @@ import { Pause, Play, RotateCw } from 'lucide-react';
 
 type Assets = CompanionView['assets'];
 type Slot = 'film' | 'poster' | 'icon';
-type Transfer = { url?: string; failed?: boolean; transit?: boolean };
+type Transfer = { url?: string; failed?: boolean; folio?: boolean; transit?: boolean };
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 // Keep only verified blobs. A transport failure retries just the missing offset.
@@ -58,10 +58,10 @@ export async function readAsset(
 }
 
 // Use this layout only with the authenticated matching canvas. A future PNG may have a different contact point.
-export async function isOrbitPoster(blob: Blob) {
+export async function isOrbitPoster(blob: Blob, width=1402, height=1122) {
   if (blob.type !== 'image/png' || blob.size < 26) return false;
   const header = new DataView(await blob.slice(0, 24).arrayBuffer());
-  return header.getUint32(12) === 0x49484452 && header.getUint32(16) === 1402 && header.getUint32(20) === 1122;
+  return header.getUint32(12) === 0x49484452 && header.getUint32(16) === width && header.getUint32(20) === height;
 }
 
 function useArt(assets: Assets, slot: Slot, enabled: boolean) {
@@ -79,10 +79,11 @@ function useArt(assets: Assets, slot: Slot, enabled: boolean) {
     const ctrl = new AbortController();
     void readAsset(slot, file.size, file.sha256, ctrl.signal, () => ready.current && !document.hidden)
       .then(async (blob) => {
-        const transit = slot === 'poster' && await isOrbitPoster(blob);
+        const folio = slot === 'poster' && await isOrbitPoster(blob,1024,1536);
+        const transit = folio || slot === 'poster' && await isOrbitPoster(blob);
         if (ctrl.signal.aborted) return;
         owned = URL.createObjectURL(blob);
-        set({ url: owned, transit });
+        set({ url: owned, transit, folio });
       })
       .catch(() => {
         if (!ctrl.signal.aborted) set({ failed: true });
@@ -108,6 +109,7 @@ export function useAssets(assets: Assets, still: boolean, connected: boolean, in
   const animated = !still && !reduced && !network?.saveData && !['slow-2g','2g'].includes(network?.effectiveType??'');
   const film = useArt(assets, 'film', connected && inScene && animated && !!poster.url);
   return {
+    folio: !!poster.folio && !assets?.film,
     transit: !!poster.transit && !assets?.film,
     poster: poster.url,
     icon: icon.url,

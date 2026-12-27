@@ -257,3 +257,41 @@
     }
   }
 }
+
+/* Fold the index like a train ticket. Keep the composer in the normal viewport flow. */
+.mb-console .mb-frame.polar.folio.in-orbit {
+ --gold:#f9d17e;
+ --paper:#fff5dc;
+ --dim:#cbc4c8;
+ background:#231d30;
+ & header{height:47px;min-height:43px}
+ & header strong{font-style:italic;letter-spacing:-1px;color:#fff3cc}
+ & .hero{height:auto;flex:1 1 0;min-height:70px;overflow:hidden;background:#201931}
+ & .sky:before,& .sky:after{display:none}
+ & .sky img{object-fit:contain;object-position:50% 50%}
+ & .sky .nova{left:auto;right:18px;top:26px;color:#fff3ce;background:#251c35cc;border-radius:50%;width:39px;height:39px}
+ & .greet {left:0;bottom:6%;gap:2px;color:#432037;background:#ffedc5;padding:9px 14px 10px 17px;box-shadow:3px 3px 0 #a94032;text-shadow:none; border-radius:0 3px 3px 0}
+ & .greet small{color:#9a362b;font-weight:800;letter-spacing:1px}
+ & .greet h1{font-size:18px;color:inherit}
+ & .greet span{font-size:11px;letter-spacing:0}
+ & .orbit-index{flex:0 1 47%;max-height:420px;margin:6px 0 0;min-height:64px;}
+ & .orbit-index.folded{flex:0 0 64px;overflow:hidden;touch-action:pan-x pinch-zoom}
+ & .orbit-index [hidden]{display:none}
+ & .day-pass{display:flex;width:100%;height:61px;padding:0 14px;align-items:center;gap:12px;color:#321f32;background:#ffe7b6;border-radius:6px}
+ & .day-pass>svg{width:23px;height:23px}
+ & .day-pass span{text-align:left;font:700 17px 'Songti SC',serif;letter-spacing:.09em}
+ & .day-pass small{display:block;font:11px -apple-system,sans-serif;margin-top:2px}
+ & .day-pass i{width:15%;height:29px;margin-left:auto;background:repeating-linear-gradient(90deg,#452f3c 0 1px,transparent 1px 3px,#452f3c 3px 6px,transparent 6px 8px,#452f3c 8px 10px,transparent 10px 14px)}
+ & .day-pass b{border-left:1px dashed #924b49;padding:12px 0 12px 12px;font-size:14px}
+ & .day-pass svg:last-child{transform:rotate(-90deg);width:17px;margin-left:-6px}
+ & .day-pass[aria-expanded=true] svg:last-child{transform:rotate(90deg)}
+ & .orbit-track,& .orbit-track button,& .orbit-row.done small,& nav{background:#231d30}
+ & .compose{margin-top:4px}
+}
+@media (max-height:720px){
+ .mb-console .mb-frame.polar.folio.in-orbit .greet{padding:6px 8px}
+ .mb-console .mb-frame.polar.folio.in-orbit .greet h1{font-size:14px}
+}
+@media (prefers-reduced-motion:no-preference){
+ .mb-console:not(.still) .mb-frame.folio.in-orbit .orbit-index {transition:flex-basis .23s ease}
+}
